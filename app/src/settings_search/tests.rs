@@ -53,6 +53,14 @@ fn rows() -> Vec<Entry> {
         row(
             Section::Window,
             None,
+            "Show unseen notifications on favorites",
+            Some(
+                "A favorite's tile counts the notifications its page posted while the tab wasn't shown.",
+            ),
+        ),
+        row(
+            Section::Window,
+            None,
             "Sidebar position",
             Some("The side of the window the sidebar and the window's buttons are on."),
         ),
@@ -119,6 +127,22 @@ fn the_looks_rows_are_found_under_window() {
     }
 }
 
+#[test]
+fn badges_find_the_favorites_row_by_another_name() {
+    assert_eq!(names("badges"), ["Show unseen notifications on favorites"]);
+    assert_eq!(
+        names("notification count"),
+        ["Show unseen notifications on favorites"]
+    );
+    assert_eq!(
+        names("unseen notifications"),
+        ["Show unseen notifications on favorites"]
+    );
+}
+
+/// The drawings have no words to find, so the row's other names hold its sides: either side's
+/// word finds it, as its name does (#2407).
+>>>>>>> 9795cf541 (feat(core): a favorite's tile counts its unseen notifications and draws the count as a badge)
 #[test]
 fn either_side_finds_sidebar_position() {
     assert_eq!(names("sidebar position"), ["Sidebar position"]);

@@ -135,6 +135,7 @@ struct Settings {
   bool ask_where_to_save = false;
   double page_zoom = 1;
   bool notification_prompts = true;
+  bool favorite_notification_badges = true;
   int appearance = 0;
   bool space_header = false;
   settings_values::Values values;

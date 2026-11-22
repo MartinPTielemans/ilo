@@ -20,6 +20,7 @@
 #include "browser_core/link_preview_rule.h"
 #include "browser_core/page_in_field_rule.h"
 #include "browser_core/pages_to_forget.h"
+#include "browser_core/notification_count.h"
 #include "browser_core/platform/system_page.h"
 #include "browser_core/protected_move_rule.h"
 #include "browser_core/public/browser_core.h"
@@ -68,6 +69,8 @@ class Tab : public content::WebContentsObserver,
   static content::WebContents* FromId(bc_id id);
   static std::vector<Tab*> All();
   static void InFieldsMayChange();
+||||||| parent of 1de68f7f9 (feat(core): a favorite's tile counts its unseen notifications and draws the count as a badge)
+  static Tab* HoldingDocument(const GURL& document, Profile* profile);
   static bool Loaded(bc_id id);
   static GURL PageUrl(content::WebContents* contents);
   static void LinkTargetChanged(BrowserWindowInterface* browser,
@@ -147,6 +150,10 @@ class Tab : public content::WebContentsObserver,
   void Media(int action);
   void PauseMedia();
   bool muted() const;
+
+  int notifications() const { return notifications_.count(); }
+  void NotificationPosted(const std::string& notification);
+  void Shown();
 
   void SetPageMayClose(bool may);
   bool page_may_close() const { return page_may_close_; }
@@ -376,6 +383,13 @@ class Tab : public content::WebContentsObserver,
   };
   SystemPageIconState system_page_icon_ = SystemPageIconState::kShown;
   bool system_page_icon_none_ = false;
+  // The page's unseen notifications (notifications.cc), apart so its rule is tested alone: the
+  // count the app's badge draws, and the ids it counted, so one Chromium holds for two
+  // notifications, once it's displayed twice for one (NotificationDisplayQueue re-displays a
+  // queued one as a blocker lifts), doesn't count twice. Cleared as the window shows the tab
+  // again. Not kept across a quit: a notification that came while the browser wasn't running is
+  // gone with it.
+  NotificationCount notifications_;
   base::WeakPtrFactory<Tab> weak_factory_{this};
 };
 

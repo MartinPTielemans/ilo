@@ -15,6 +15,7 @@
 #include "browser_core/favicon.h"
 #include "browser_core/idle_unload.h"
 #include "browser_core/install_question.h"
+#include "browser_core/notifications.h"
 #include "browser_core/link_target.h"
 #include "browser_core/profiles.h"
 #include "browser_core/public/browser_core.h"
@@ -263,6 +264,18 @@ bool bc_ask_where_to_save(void) {
 void bc_set_ask_where_to_save(bool ask) {
   browser_core::UserSettings().ask_where_to_save = ask;
   browser_core::ApplyEveryday(browser_core::Everyday::kAskWhereToSave);
+  browser_core::SessionChanged();
+}
+
+bool bc_favorite_notification_badges(void) {
+  return browser_core::UserSettings().favorite_notification_badges;
+}
+
+void bc_set_favorite_notification_badges(bool on) {
+  browser_core::UserSettings().favorite_notification_badges = on;
+  if (!on) {
+    browser_core::ClearFavoriteNotificationCounts();
+  }
   browser_core::SessionChanged();
 }
 

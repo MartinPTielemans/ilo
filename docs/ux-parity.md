@@ -36,6 +36,7 @@ Open parity items not yet built or verified. For shipped behavior, the code (`ap
 | [ ] | Inactive, Reduce Transparency, Increase Contrast | MVP | Built: AppKit material follows active state and accessibility settings. Inactive and Reduce Transparency measured on VM. To tick: verify Increase Contrast via System Settings switch on a Mac VM | Dia 1.50.1 cap |
 | [ ] | No gap switching loaded tabs | MVP | `./check.sh switch-frames` passes on Mac and Windows; fails on Linux under X11 where Space switches still blank (#1438) | Arc 1.171 RE |
 | [ ] | ⌘W's note for an archived tab | MVP | Not shown; unverified whether Arc shows one | Arc 1.170 rec |
+| [ ] | Favorite badges | MVP | a favorite's tile counts the notifications its page posted while the tab wasn't shown, drawn as a pill in the tile's top left, at most 99; showing the tab, or turning Settings › Tabs & Sidebar › Show unseen notifications on favorites off, clears the count; a worker's notification counts for nothing and an agent's tab never counts (the count's source is open, #679's to settle). Built: the core's per-profile observer (`core/notifications.cc`), the badge in `app/src/shell/favorites.rs`. To tick: a capture of a tile with its badge, after a page's notification, in `./check.sh favorites` | ours |
 
 ## Phase 4
 

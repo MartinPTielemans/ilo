@@ -101,6 +101,8 @@ const NOT_ONE_OF_FOUR: &[&str] = &[
     "site-controls.beak-foot-radius",
     "shell.split-targets.half-glyph-radius",
     "shell.extensions.badge-radius",
+    // A favorite tile's badge is a pill too, its corners half its height (Site notifications).
+    "shell.tile-badge-radius",
     "shell.recent-downloads.preview-radius",
     "shell.library.download-tile-radius",
     "shell.library.download-bar-radius",
@@ -217,6 +219,7 @@ fn a_corner_inside_another_is_concentric() {
     assert_eq!(menu::RADIUS, menu::ROW_RADIUS + menu::PADDING);
     assert_eq!(menu::QUIET_RADIUS, menu::QUIET_ROW_RADIUS + menu::PADDING);
     assert_eq!(extensions::BADGE_RADIUS, extensions::BADGE_HEIGHT / 2.);
+    assert_eq!(shell::TILE_BADGE_RADIUS, shell::TILE_BADGE_HEIGHT / 2.);
 }
 
 #[test]

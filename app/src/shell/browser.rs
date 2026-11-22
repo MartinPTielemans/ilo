@@ -736,6 +736,7 @@ pub struct Page {
     pub loading: bool,
     pub unloaded: bool,
     pub away_from_pinned_url: bool,
+    pub notifications: u32,
     pub audible: bool,
     pub muted: bool,
     pub volume: Volume,

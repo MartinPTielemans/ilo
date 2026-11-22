@@ -48,6 +48,7 @@ typedef struct bc_tab_state {
   bool loading;
   bool unloaded;
   bool away_from_pinned_url;
+  int notifications;
   bool audible;
   bool muted;
   double volume;
@@ -1365,6 +1366,8 @@ BC_EXPORT double bc_page_zoom(void);
 BC_EXPORT void bc_set_page_zoom(double factor);
 BC_EXPORT bool bc_notification_prompts(void);
 BC_EXPORT void bc_set_notification_prompts(bool on);
+BC_EXPORT bool bc_favorite_notification_badges(void);
+BC_EXPORT void bc_set_favorite_notification_badges(bool on);
 BC_EXPORT bool bc_relay_calls(void);
 BC_EXPORT void bc_set_relay_calls(bool on);
 BC_EXPORT bool bc_auto_picture_in_picture(void);
@@ -1786,6 +1789,8 @@ BC_EXPORT size_t bc_tab_name(bc_id tab, char* name, size_t capacity);
 BC_EXPORT void bc_tab_rename(bc_id tab, const char* name);
 
 BC_EXPORT void bc_tab_set_icon(bc_id tab, const char* icon);
+
+BC_EXPORT int bc_tab_notifications(bc_id tab);
 
 BC_EXPORT void bc_tab_set_muted(bc_id tab, bool muted);
 

@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use gpui::{
-    App, Context, Hsla, MouseButton, MouseDownEvent, Rgba, Role, canvas, div, img, prelude::*, px,
-    svg,
+    App, Context, Hsla, MouseButton, MouseDownEvent, Rgba, Role, SharedString, canvas, div, hsla,
+    img, prelude::*, px, rgb, rgba, svg,
 };
 
 use super::return_mark::{Bitmap, Source};
@@ -22,12 +22,14 @@ use super::{
     rows::capture_glyph,
     title,
 };
-use crate::palette::{Palette, composite, luminance};
+use crate::palette::{PAPER, Palette, Tone, composite, luminance};
 use crate::tokens::shell::{TILE_TINT, TILE_TINT_LEAST};
 
 pub(super) const MOST_FAVORITES: usize = 12;
 
-use crate::tokens::shell::SPLIT_TILE_FAVICON;
+use crate::tokens::shell::{
+    SPLIT_TILE_FAVICON, TILE_BADGE_HEIGHT, TILE_BADGE_RADIUS, TILE_BADGE_TEXT,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FavoritesScope {
@@ -427,6 +429,7 @@ impl Shell {
             })
             .child(self.framed(tab, ring_width))
             .children(self.tile_mark(tab))
+            .children(self.tile_badge(tab))
             .children(self.keyed_ring(tab, TILE_RADIUS))
             .children(self.icon_drawn(tab))
     }
@@ -443,6 +446,30 @@ impl Shell {
                 .right(px(TILE_MARK_INSET))
                 .size(px(TILE_MARK))
                 .text_color(self.palette.text(SECONDARY)),
+        )
+    }
+
+    fn tile_badge(&self, tab: u64) -> Option<impl IntoElement + use<>> {
+        let count = self.page(tab).notifications;
+        if count == 0 {
+            return None;
+        }
+        Some(
+            div()
+                .absolute()
+                .top(px(TILE_MARK_INSET))
+                .left(px(TILE_MARK_INSET))
+                .h(px(TILE_BADGE_HEIGHT))
+                .min_w(px(TILE_BADGE_HEIGHT))
+                .px(px(TILE_BADGE_TEXT / 2.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(TILE_BADGE_RADIUS))
+                .bg(self.palette.accent)
+                .text_size(px(TILE_BADGE_TEXT))
+                .text_color(rgb(PAPER))
+                .child(badge_words(count)),
         )
     }
 
@@ -710,6 +737,13 @@ impl Shell {
                 .w(px(self.width()))
                 .children(tiles)
         })
+    }
+}
+
+fn badge_words(count: u32) -> SharedString {
+    match count {
+        1..=99 => count.to_string().into(),
+        _ => "99".into(),
     }
 }
 
