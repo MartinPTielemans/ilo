@@ -69,7 +69,6 @@ class Tab : public content::WebContentsObserver,
   static content::WebContents* FromId(bc_id id);
   static std::vector<Tab*> All();
   static void InFieldsMayChange();
-||||||| parent of 1de68f7f9 (feat(core): a favorite's tile counts its unseen notifications and draws the count as a badge)
   static Tab* HoldingDocument(const GURL& document, Profile* profile);
   static bool Loaded(bc_id id);
   static GURL PageUrl(content::WebContents* contents);

@@ -531,11 +531,6 @@ void bc_tab_set_muted(bc_id id, bool muted) {
   }
 }
 
-int bc_tab_notifications(bc_id id) {
-  const browser_core::Tab* tab = browser_core::Tab::Get(id);
-  return tab ? tab->notifications() : 0;
-}
-
 void bc_tab_set_volume(bc_id id, double volume) {
   if (browser_core::Tab* tab = browser_core::Tab::Get(id)) {
     tab->SetVolume(volume);

@@ -140,9 +140,6 @@ fn badges_find_the_favorites_row_by_another_name() {
     );
 }
 
-/// The drawings have no words to find, so the row's other names hold its sides: either side's
-/// word finds it, as its name does (#2407).
->>>>>>> 9795cf541 (feat(core): a favorite's tile counts its unseen notifications and draws the count as a badge)
 #[test]
 fn either_side_finds_sidebar_position() {
     assert_eq!(names("sidebar position"), ["Sidebar position"]);
