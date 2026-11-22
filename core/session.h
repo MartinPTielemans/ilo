@@ -117,6 +117,7 @@ struct Settings {
   bool warn_before_quitting = true;
   bool archive_noted = false;
   bool restore_windows = true;
+  bool restore_pinned_urls = false;
   bool warn_moving_profiles = true;
   int favorites_scope = BC_FAVORITES_PROFILE;
   bool unload_idle_tabs = true;
