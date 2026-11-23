@@ -711,6 +711,12 @@ go_from_bar "${site}badges.html"
 await "^browser: title $a badges ready$" || fail "the badges page didn't paint in the restored favorite"
 
 send key 2 cmd
+if [ "$active" != 1 ]; then
+  exec 3>&-
+  quit
+  echo "skip: the Mac came back in use, so the badges weren't checked"
+  exit 0
+fi
 expect "^browser: selected $x\( in .*\)\{0,1\}\$" "⌘2 didn't show the second favorite over the first"
 expect "^browser: tile $a drawn with badge 1\$" "the favorite's tile didn't count its page's notification"
 
@@ -734,6 +740,12 @@ expect "^browser: agent activity claude-code $user_tab navigate refused: The tab
   "the refusal didn't reach the activity log"
 
 send key 1 cmd
+if [ "$active" != 1 ]; then
+  exec 3>&-
+  quit
+  echo "skip: the Mac came back in use, so the rest of the badges weren't checked"
+  exit 0
+fi
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "⌘1 didn't show the favorite again"
 expect "^browser: tile $a drawn with badge none\$" "showing the favorite didn't take its badge away"
 await "^browser: title $x badges posted 1$" || fail "the second favorite's badges page didn't post as it hid"
@@ -741,6 +753,12 @@ none_since "^browser: tile $a drawn with badge [0-9]" ||
   fail "the second favorite's notification reached the first's badge"
 
 send key 2 cmd
+if [ "$active" != 1 ]; then
+  exec 3>&-
+  quit
+  echo "skip: the Mac came back in use, so the rest of the badges weren't checked"
+  exit 0
+fi
 expect "^browser: selected $x\( in .*\)\{0,1\}\$" "⌘2 didn't show the second favorite over the first again"
 expect "^browser: tile $a drawn with badge 1\$" "the favorite's tile didn't count its page's second notification"
 
@@ -774,6 +792,12 @@ await "^browser: selected $x\( in .*\)\{0,1\}\$" || fail "the relaunch didn't sh
 go_from_bar "${site}badges.html"
 await "^browser: title $x badges ready$" || fail "the badges page didn't paint in the last favorite shown"
 send key 1 cmd
+if [ "$active" != 1 ]; then
+  exec 3>&-
+  quit
+  echo "skip: the Mac came back in use, so the badges' switch wasn't checked"
+  exit 0
+fi
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "⌘1 didn't show the first favorite again"
 await "^browser: title $x badges posted 1$" || fail "the second favorite's page didn't post as it hid"
 
