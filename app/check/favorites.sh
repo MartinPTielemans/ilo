@@ -802,6 +802,15 @@ fi
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "⌘1 didn't show the first favorite again"
 await "^browser: title $x badges posted 1$" || fail "the second favorite's page didn't post as it hid"
 
+send key 2 cmd
+if [ "$active" != 1 ]; then
+  exec 3>&-
+  quit
+  echo "skip: the Mac came back in use, so the badges' switch wasn't checked"
+  exit 0
+fi
+expect "^browser: selected $x\( in .*\)\{0,1\}\$" "⌘2 didn't show the second favorite for the quit"
+
 send click $sidebar_point
 send key , cmd
 expect '^browser: command settings via ui$' "⌘, from the UI didn't run Settings"
