@@ -320,16 +320,6 @@ void Tab::InFieldsMayChange() {
   }
 }
 
-Tab* Tab::HoldingDocument(const GURL& document, Profile* profile) {
-  for (Tab* tab : All()) {
-    if (tab->profile() == profile && tab->web_contents() &&
-        tab->web_contents()->GetLastCommittedURL() == document) {
-      return tab;
-    }
-  }
-  return nullptr;
-}
-
 bc_id Tab::Restore(Profile* profile, const SavedTab& saved) {
   return profile ? Make(profile, std::string(), saved) : 0;
 }

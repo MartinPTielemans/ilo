@@ -432,6 +432,7 @@ impl Shell {
             .children(self.tile_badge(tab))
             .children(self.keyed_ring(tab, TILE_RADIUS))
             .children(self.icon_drawn(tab))
+            .child(self.badge_drawn(tab))
     }
 
     fn tile_mark(&self, tab: u64) -> Option<impl IntoElement + use<>> {
@@ -489,6 +490,27 @@ impl Shell {
             .absolute()
             .inset_0()
         })
+    }
+
+    fn badge_drawn(&self, tab: u64) -> impl IntoElement + use<> {
+        let (drawn, count) = (self.tile_badges_drawn.clone(), self.page(tab).notifications);
+        canvas(
+            move |_, _, _| {
+                let before = drawn.borrow_mut().insert(tab, count);
+                if before.map_or(count > 0, |before| before != count) {
+                    // check.sh reads this line.
+                    let words: SharedString = if count == 0 {
+                        "none".into()
+                    } else {
+                        badge_words(count)
+                    };
+                    log!("browser: tile {tab} drawn with badge {words}");
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
     }
 
     pub(super) fn pressed_tile(

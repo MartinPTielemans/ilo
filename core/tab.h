@@ -69,7 +69,6 @@ class Tab : public content::WebContentsObserver,
   static content::WebContents* FromId(bc_id id);
   static std::vector<Tab*> All();
   static void InFieldsMayChange();
-  static Tab* HoldingDocument(const GURL& document, Profile* profile);
   static bool Loaded(bc_id id);
   static GURL PageUrl(content::WebContents* contents);
   static void LinkTargetChanged(BrowserWindowInterface* browser,
