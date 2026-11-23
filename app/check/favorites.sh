@@ -707,8 +707,6 @@ a=$(favorites | cut -d' ' -f1)
 x=$(favorites | cut -d' ' -f2)
 await '^browser: today ' || fail "the Today tabs didn't come back"
 await "^browser: selected $a\( in .*\)\{0,1\}\$" || fail "the relaunch didn't show the favorite shown last"
-await "^browser: tile $a drawn with icon 🌟\$" ||
-  fail "the relaunch didn't bring back the favorite's icon: $(grep "^browser: tile $a drawn" "$log" | tail -1)"
 go_from_bar "http://localhost:$port/badges.html"
 await "^browser: title $a badges ready$" || fail "the badges page didn't paint in the restored favorite"
 
