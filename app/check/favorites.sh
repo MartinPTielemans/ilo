@@ -667,7 +667,7 @@ if (document.hidden) post();
 send front
 send click 41 114
 expect '^browser: command select via favorite$' "a click on the favorite's tile didn't show it"
-go_from_bar "http://localhost:$port/badges.html"
+go_from_bar "${site}badges.html"
 await '^browser: title [0-9][0-9]* badges ready$' || fail "the badges page didn't paint"
 echo "key q cmd" >&3
 exec 3>&-
@@ -707,19 +707,19 @@ a=$(favorites | cut -d' ' -f1)
 x=$(favorites | cut -d' ' -f2)
 await '^browser: today ' || fail "the Today tabs didn't come back"
 await "^browser: selected $a\( in .*\)\{0,1\}\$" || fail "the relaunch didn't show the favorite shown last"
-go_from_bar "http://localhost:$port/badges.html"
+go_from_bar "${site}badges.html"
 await "^browser: title $a badges ready$" || fail "the badges page didn't paint in the restored favorite"
 
 send key 2 cmd
 expect "^browser: selected $x\( in .*\)\{0,1\}\$" "⌘2 didn't show the second favorite over the first"
 expect "^browser: tile $a drawn with badge 1\$" "the favorite's tile didn't count its page's notification"
 
-go_from_bar "http://localhost:$port/badges.html"
+go_from_bar "${site}badges.html"
 await "^browser: title $x badges ready$" || fail "the second favorite's badges page didn't paint"
 
 post agentspace claude-code Claude Code
 expect '^browser: made space [1-9][0-9]* for agent claude-code$' "the agent's Space wasn't made"
-send agentopen claude-code "http://localhost:$port/badges.html"
+send agentopen claude-code "${site}badges.html"
 expect "^browser: agent claude-code opened [0-9]*\$" "the agent didn't open the badges page"
 agent_tab=$(grep "^browser: agent claude-code opened " "$log" | tail -1 | cut -d' ' -f5)
 await "^browser: title $agent_tab badges posted 1$" ||
@@ -771,7 +771,7 @@ a=$(favorites | cut -d' ' -f1)
 x=$(favorites | cut -d' ' -f2)
 await '^browser: today ' || fail "the Today tabs didn't come back"
 await "^browser: selected $x\( in .*\)\{0,1\}\$" || fail "the relaunch didn't show the favorite shown last"
-go_from_bar "http://localhost:$port/badges.html"
+go_from_bar "${site}badges.html"
 await "^browser: title $x badges ready$" || fail "the badges page didn't paint in the last favorite shown"
 send key 1 cmd
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "⌘1 didn't show the first favorite again"
