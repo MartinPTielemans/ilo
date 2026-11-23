@@ -719,6 +719,7 @@ if [ "$active" != 1 ]; then
 fi
 expect "^browser: selected $x\( in .*\)\{0,1\}\$" "⌘2 didn't show the second favorite over the first"
 expect "^browser: tile $a drawn with badge 1\$" "the favorite's tile didn't count its page's notification"
+../tools/window-screenshot.sh "$pid" "$out/favorite-badge.png" || fail "no window to capture"
 
 go_from_bar "${site}badges.html"
 await "^browser: title $x badges ready$" || fail "the second favorite's badges page didn't paint"
