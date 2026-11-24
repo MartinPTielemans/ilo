@@ -1,6 +1,8 @@
 #import <Cocoa/Cocoa.h>
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 namespace {
@@ -38,26 +40,61 @@ int main() {
                   [window orderFront:nil];
                   Say([NSString stringWithFormat:@"ready %d", getpid()]);
                 }];
+    [NSNotificationCenter.defaultCenter
+        addObserverForName:NSWindowDidEnterFullScreenNotification
+                    object:window
+                     queue:nil
+                usingBlock:^(NSNotification*) {
+                  Say(@"fullscreen");
+                }];
+    [NSNotificationCenter.defaultCenter
+        addObserverForName:NSWindowDidExitFullScreenNotification
+                    object:window
+                     queue:nil
+                usingBlock:^(NSNotification*) {
+                  Say(@"windowed");
+                }];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       char line[64];
       while (fgets(line, sizeof line, stdin)) {
         int pid = 0;
-        if (sscanf(line, "back %d", &pid) != 1) {
-          continue;
+        if (sscanf(line, "back %d", &pid) == 1) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            NSRunningApplication* to =
+                [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            if (!to) {
+              Say([NSString stringWithFormat:@"no app of process %d", pid]);
+              return;
+            }
+            // Always, as the check runs on macOS 15, but this builds for older SDKs too.
+            if (@available(macOS 14, *)) {
+              [NSApp yieldActivationToApplication:to];
+              [to activateFromApplication:NSRunningApplication.currentApplication options:0];
+            }
+            Say([NSString stringWithFormat:@"yielded to %d", pid]);
+          });
+        } else if (strncmp(line, "fullscreen", 10) == 0) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            // The browser's own screen, as the host picks it (platform/mac/host.mm), so the full
+            // screen takes the Space the Mini Player is on and not the main display's.
+            NSScreen* screen = NSScreen.screens.firstObject;
+            if (strcmp(getenv("BROWSER_DISPLAY") ?: "", "builtin") == 0) {
+              for (NSScreen* each in NSScreen.screens) {
+                if (CGDisplayIsBuiltin([each.deviceDescription[@"NSScreenNumber"]
+                                        unsignedIntValue])) {
+                  screen = each;
+                }
+              }
+            }
+            [window setFrameOrigin:NSMakePoint(screen.frame.origin.x + 20,
+                                               screen.frame.origin.y + 20)];
+            [window toggleFullScreen:nil];
+          });
+        } else if (strncmp(line, "windowed", 8) == 0) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            [window toggleFullScreen:nil];
+          });
         }
-        dispatch_async(dispatch_get_main_queue(), ^{
-          NSRunningApplication* to =
-              [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
-          if (!to) {
-            Say([NSString stringWithFormat:@"no app of process %d", pid]);
-            return;
-          }
-          if (@available(macOS 14, *)) {
-            [NSApp yieldActivationToApplication:to];
-            [to activateFromApplication:NSRunningApplication.currentApplication options:0];
-          }
-          Say([NSString stringWithFormat:@"yielded to %d", pid]);
-        });
       }
       dispatch_async(dispatch_get_main_queue(), ^{
         [NSApp terminate:nil];
