@@ -100,6 +100,14 @@ void GiveKeyboardBack(views::Widget* window) {
 }
 #endif
 
+#if BUILDFLAG(IS_MAC)
+void WidgetMoveToActiveFullscreenSpace(base::WeakPtr<views::Widget> window) {
+  if (window) {
+    window->MoveToActiveFullscreenSpace();
+  }
+}
+#endif
+
 class MiniPlayerWatch : public views::WidgetObserver {
  public:
   void Watch(views::Widget* widget) {
@@ -113,8 +121,9 @@ class MiniPlayerWatch : public views::WidgetObserver {
     }
 #if BUILDFLAG(IS_MAC)
     widget->SetCanAppearInExistingFullscreenSpaces(true);
-    widget->SetVisibleOnAllWorkspaces(true);
-    widget->MoveToActiveFullscreenSpace();
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&WidgetMoveToActiveFullscreenSpace,
+                                  widget->GetWeakPtr()));
 #endif
     LogHandover("mini player shows", widget->GetWindowBoundsInScreen().size().ToString());
     if (ui::Compositor* compositor = widget->GetCompositor()) {
