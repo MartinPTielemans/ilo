@@ -19,7 +19,8 @@ int main() {
     NSApplication* app = NSApplication.sharedApplication;
     app.activationPolicy = NSApplicationActivationPolicyRegular;
     NSWindow* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(20, 20, 240, 120)
-                                                   styleMask:NSWindowStyleMaskTitled
+                                                   styleMask:NSWindowStyleMaskTitled |
+                                                            NSWindowStyleMaskResizable
                                                      backing:NSBackingStoreBuffered
                                                        defer:NO];
     window.title = @"Other app";
