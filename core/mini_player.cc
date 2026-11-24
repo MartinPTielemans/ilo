@@ -114,6 +114,7 @@ class MiniPlayerWatch : public views::WidgetObserver {
 #if BUILDFLAG(IS_MAC)
     widget->SetCanAppearInExistingFullscreenSpaces(true);
     widget->SetVisibleOnAllWorkspaces(true);
+    widget->MoveToActiveFullscreenSpace();
 #endif
     LogHandover("mini player shows", widget->GetWindowBoundsInScreen().size().ToString());
     if (ui::Compositor* compositor = widget->GetCompositor()) {
