@@ -13,7 +13,9 @@ outputs:
   app_windows:
     value: ${{ steps.detect.outputs.app_windows }}
   mobile_ios:
-    value: ${{ steps.detect.outputs.mobile_ios }}
+    value: ${{ steps.detect.outputs.mobile_ios == 'true' && steps.rework.outputs.rework != 'true' }}
+  mobile_android:
+    value: ${{ steps.detect.outputs.mobile_android }}
   site:
     value: ${{ steps.detect.outputs.site }}
   check_scripts:
