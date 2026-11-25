@@ -105,6 +105,8 @@ void DrawPageIn(views::Widget* widget,
 
 void PassPointerThrough(views::Widget* widget);
 
+void JoinSpacesBeforeFirstShow(views::Widget* widget);
+
 base::ScopedClosureRunner WatchOutlineMoves(views::Widget* widget,
                                             base::RepeatingCallback<void(const gfx::Point&)> moved);
 

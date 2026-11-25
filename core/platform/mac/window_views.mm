@@ -2,6 +2,7 @@
 
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
 
 #include <cmath>
 #include <cstdio>
@@ -294,6 +295,35 @@ void Unhide(NSView* view, bool hidden) {
   view.autoresizingMask = NSViewNotSizable;
   view.hidden = hidden;
   view.wantsLayer = YES;
+}
+
+const void* const kJoinsFullScreenSpacesKey = &kJoinsFullScreenSpacesKey;
+
+IMP g_is_nonactivating_panel = nullptr;
+
+BOOL MarkedNonactivatingPanel(id window) {
+  return objc_getAssociatedObject(window, kJoinsFullScreenSpacesKey) != nil ||
+         (g_is_nonactivating_panel &&
+          reinterpret_cast<BOOL (*)(id, SEL)>(g_is_nonactivating_panel)(
+              window, @selector(_isNonactivatingPanel)));
+}
+
+void AnswerNonactivatingPanel() {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Method method = class_getInstanceMethod(NSWindow.class, @selector(_isNonactivatingPanel));
+    if (!method) {
+      return;
+    }
+    g_is_nonactivating_panel = method_getImplementation(method);
+    IMP marked = imp_implementationWithBlock(^BOOL(NSWindow* window) {
+      return MarkedNonactivatingPanel(window);
+    });
+    if (!class_addMethod(NSWindow.class, @selector(_isNonactivatingPanel), marked,
+                         method_getTypeEncoding(method))) {
+      method_setImplementation(method, marked);
+    }
+  });
 }
 
 void RoundCorners(NSView* view, double radius, CACornerMask corners) {
@@ -755,6 +785,19 @@ bool FocusSettledOnActivation() {
 }
 
 void PassPointerThrough(views::Widget*) {
+}
+
+void JoinSpacesBeforeFirstShow(views::Widget* widget) {
+  NSWindow* window = widget->GetNativeWindow().GetNativeNSWindow();
+  if (window.visible) {
+    return;
+  }
+  AnswerNonactivatingPanel();
+  objc_setAssociatedObject(window, kJoinsFullScreenSpacesKey, @YES,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  // The public form of the joining bits, which clears Primary and FullScreenPrimary and sets
+  // FullScreenAuxiliary beside the CanJoinAllSpaces Init already set.
+  widget->SetCanAppearInExistingFullscreenSpaces(true);
 }
 
 base::ScopedClosureRunner WatchOutlineMoves(views::Widget*,

@@ -1286,6 +1286,10 @@ void PassPointerThrough(views::Widget* widget) {
   new PassThrough(widget);
 }
 
+void JoinSpacesBeforeFirstShow(views::Widget* widget) {
+  // No desktop keeps a window off the workspace it shows on, so there is nothing to join.
+}
+
 std::optional<base::TimeTicks> PointerEventTime() {
   return std::nullopt;
 }

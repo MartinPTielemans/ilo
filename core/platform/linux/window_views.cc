@@ -1535,6 +1535,10 @@ void PassPointerThrough(views::Widget* widget) {
   }
 }
 
+void JoinSpacesBeforeFirstShow(views::Widget* widget) {
+  // No window manager keeps a window off the workspace it shows on, so there is nothing to join.
+}
+
 base::ScopedClosureRunner WatchOutlineMoves(views::Widget*,
                                             base::RepeatingCallback<void(const gfx::Point&)>) {
   return base::ScopedClosureRunner();
