@@ -308,11 +308,16 @@ BOOL MarkedNonactivatingPanel(id window) {
               window, @selector(_isNonactivatingPanel)));
 }
 
-void AnswerNonactivatingPanel() {
+bool AnswerNonactivatingPanel() {
   static dispatch_once_t once;
+  // Static, so every caller reads the one install's answer; a __block local would read its own
+  // false once the first call's block had run.
+  static bool installed = false;
   dispatch_once(&once, ^{
     Method method = class_getInstanceMethod(NSWindow.class, @selector(_isNonactivatingPanel));
     if (!method) {
+      // check.sh reads this line.
+      fprintf(stderr, "browser: no _isNonactivatingPanel to answer for the Mini Player\n");
       return;
     }
     g_is_nonactivating_panel = method_getImplementation(method);
@@ -323,7 +328,9 @@ void AnswerNonactivatingPanel() {
                          method_getTypeEncoding(method))) {
       method_setImplementation(method, marked);
     }
+    installed = true;
   });
+  return installed;
 }
 
 void RoundCorners(NSView* view, double radius, CACornerMask corners) {
@@ -792,7 +799,11 @@ void JoinSpacesBeforeFirstShow(views::Widget* widget) {
   if (window.visible) {
     return;
   }
-  AnswerNonactivatingPanel();
+  // Only a window whose answer is in place is marked: a mark with no answer behind it promises
+  // the joining bits a macOS that won't keep them.
+  if (!AnswerNonactivatingPanel()) {
+    return;
+  }
   objc_setAssociatedObject(window, kJoinsFullScreenSpacesKey, @YES,
                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   // The public form of the joining bits, which clears Primary and FullScreenPrimary and sets
