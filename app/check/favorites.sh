@@ -24,6 +24,26 @@ tile="114 110"
 tiled_row() {
   echo "100 $(($(row "$1" | cut -d' ' -f2) + 44))"
 }
+# Ends the run when another app has taken the Mac, as the badges guards below do.
+skip_cards() {
+  exec 3>&-
+  quit
+  echo "skip: the Mac came back in use, so the hover cards weren't checked"
+  exit 0
+}
+# expect, for a card line: another app taking the Mac mid-wait closes the card with the keyboard
+# (#968), so the wait skips the run instead of reading the close as a failure the app never made.
+expect_card() {
+  wait_begins
+  for _ in $(seq 100); do
+    logged "$1" "${3:-}" && return 0
+    since "${3:-}" | grep -q '^browser: app activated ' && skip_cards
+    exited_without "$1" "$2" "${3:-}"
+    sleep 0.1
+  done
+  ran_out "$1" "${3:-$step}"
+  fail "$2"
+}
 open_from_bar "http://localhost:$port/two.html"
 b=$tab
 expect_tabs "$b $a" "$b" "after opening a tab"
@@ -55,16 +75,16 @@ expect "^browser: favorites $a\$" \
   "the row dragged onto the Space's name didn't make the tab a favorite: \"$(favorites)\""
 expect "^browser: today $b\$" "the favorite is still in Today: Today is \"$(today)\""
 send move $tile
-expect "^browser: hover card shown $a unfavorite none\$" \
+expect_card "^browser: hover card shown $a unfavorite none\$" \
   "resting on the tile the row was dropped on didn't show its card" "$released"
 send move 100 400
 expect '^browser: hover card hidden$' "the pointer leaving the tile didn't hide its card"
 switch "2 cmd" "$b"
 send move $tile
-expect "^browser: hover card shown $a unfavorite \(picture\|favicon\)\$" \
+expect_card "^browser: hover card shown $a unfavorite \(picture\|favicon\)\$" \
   "resting on the tile again didn't show its card"
-expect '^browser: hover card window shown$' "the tile's card didn't show"
-expect '^browser: hover card settled$' "the tile's card didn't come to rest"
+expect_card '^browser: hover card window shown$' "the tile's card didn't show"
+expect_card '^browser: hover card settled$' "the tile's card didn't come to rest"
 since_move() {
   sed -n "/^browser: drive $step: /,\$p" "$log" | grep "$1" | tail -1
 }
@@ -476,9 +496,9 @@ if [ "$active" != 1 ]; then
 fi
 switch "1 cmd" "$a"
 send move 169 113
-expect "^browser: hover card shown $x unfavorite \(picture\|favicon\)\$" \
+expect_card "^browser: hover card shown $x unfavorite \(picture\|favicon\)\$" \
   "resting on the split's tile didn't show its card"
-expect '^browser: hover card settled$' "the split's card didn't settle"
+expect_card '^browser: hover card settled$' "the split's card didn't settle"
 ../tools/window-screenshot.sh "$pid" "$out/favorite-split-card.png" || fail "no window to capture"
 send move $page_point
 post rightclick 169 113
@@ -561,14 +581,15 @@ card_settled() {
   for _ in $(seq 100); do
     [ "$(grep -E '^browser: hover card (settled|hidden)$' "$log" | tail -1)" = 'browser: hover card settled' ] &&
       return 0
+    since | grep -q '^browser: app activated ' && skip_cards
     sleep 0.1
   done
   fail "$1"
 }
 beside() {
   send move $1 110
-  expect "^browser: hover card shown $2 " "resting on the tile at $1 didn't show tab $2's card"
-  expect '^browser: hover card window at ' "tab $2's card wasn't put over the window"
+  expect_card "^browser: hover card shown $2 " "resting on the tile at $1 didn't show tab $2's card"
+  expect_card '^browser: hover card window at ' "tab $2's card wasn't put over the window"
   asked=$(since_move '^browser: hover card at ')
   placed=$(since_move '^browser: hover card window at ')
   echo "$asked $placed" | awk -v window=$(drawn_width) '
