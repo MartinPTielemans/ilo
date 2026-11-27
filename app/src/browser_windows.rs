@@ -177,10 +177,14 @@ pub(crate) unsafe extern "C" fn tab_page_pressed(_: *mut c_void, tab: bc::bc_id)
     });
 }
 
-pub(crate) fn update_shells(change: impl Fn(&mut Shell, &mut Context<Shell>)) {
+pub(crate) fn update_shells(change: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) {
     let Some(cx) = CX.with_borrow(Clone::clone) else {
         return;
     };
+    if gpui::AsyncApp::is_updating(&cx) {
+        update_app_later(move |cx| update_shells_in(cx, change));
+        return;
+    }
     cx.update(|cx| update_shells_in(cx, change));
 }
 
