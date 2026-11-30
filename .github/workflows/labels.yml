@@ -49,7 +49,7 @@ jobs:
               ["queue:ready", "0e8a16", "Lane done: waiting for the integrator's next train."],
               ["queue:held", "d93f0b", "Held: a comment says why and who owns the next step."],
               ["queue:train", "1d76db", "In the integrator's current train; a comment names the train and its run."],
-              ["agent-context-increase", "bfdadc", "A maintainer accepts this PR's growth of the agent context."],
+              ["agent-context-increase", "bfdadc", "A maintainer accepts this growth of the agent context."],
             ];
 
             const repo = { owner: context.repo.owner, repo: context.repo.repo };
