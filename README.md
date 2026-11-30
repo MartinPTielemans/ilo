@@ -1,44 +1,45 @@
 # woven
 
-a good tool.
+An open-source, Arc-style browser built on Chromium and Rust: fast to use, and built to be the browser AI agents work in.
 
-<img alt="woven: a window with the sidebar of Spaces and tabs on the left and a web page on the right" src="docs/images/woven-light.webp">
+<img alt="woven showing the Work Space sidebar on the left (favorites, pinned tabs, a Launch folder, Today tabs, and the Space switcher at the foot) beside the Tailwind CSS website on the right" src="docs/images/woven.webp">
 
-woven is an open-source web browser. Your tabs live in a sidebar, in Spaces: each Space keeps its own pinned tabs and today's tabs, and today's tabs you leave alone move to the archive. A command bar opens pages, tabs and commands, and two pages can share a window side by side. Underneath is Chromium, by way of ungoogled-chromium, so websites work as they should, and extensions install from the Chrome Web Store.
+## What makes woven different
 
-woven brings your tabs, bookmarks and history over from the other browsers on your computer, and your passwords from a file you export, and syncs with a woven account, end-to-end encrypted. It saves your passwords and fills them in, and blocks ads and trackers from the first page. Protected video plays on the Mac through macOS's own engine and on Linux with Widevine; on Windows it's untested on real hardware.
+### Arc's sidebar and Spaces, on Chromium
 
-woven is also the browser AI agents work in. Claude Code, Codex or any MCP client can work in your logged-in sessions, in tabs of its own you can watch, with only the permissions you give it, and it never reads your passwords or cookies. Agents are off until you turn them on.
+Your tabs live in a sidebar organized into Spaces. Favorites sit at the top, each Space keeps its own pinned tabs, folders, and Today tabs that archive automatically when left alone, and profiles stay separate from Spaces so several Spaces can share cookies, logins, and extensions.
 
-woven is free and licensed under the GPL. It has no paid features, no license checks and no ads, and it doesn't sell your data. Services that hold your data, such as sync, can be self-hosted.
+A command bar (`⌘T` / `Ctrl+T`) opens pages, tabs, and commands. Split view, Peek, Little Window, link rules, and Space themes are built in. Underneath is [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium), so sites work as they should, extensions install from the Chrome Web Store, and uBlock Origin blocks ads and trackers from the first page. Passwords, autofill, passkeys, and import from other browsers (plus exported passwords) come included.
+
+### Speed is the product
+
+Hot-path UI is compiled Rust using [GPUI](https://www.gpui.rs/), drawn directly beneath Chromium's native page views. There is no JavaScript UI runtime, no off-screen page rendering, and no background polling waking an idle browser. Every hot path is tracked against Chrome in the [performance gate](docs/roadmap.md#performance-gate).
+
+### The browser AI agents work in: sessions, never secrets
+
+Ask your own Claude Code or Codex CLI from the command bar, using your existing Claude or ChatGPT plan, or connect any MCP client to woven's built-in local MCP server. woven has no AI service or assistant of its own.
+
+Agents work in isolated tabs of their own while you keep browsing, never stealing your focus or cursor. You choose what each thread can do (*Look only*, *Work on pages*, or *Full access*), block sites you want off limits, step in at logins, 2FA, or CAPTCHAs, and inspect every action in the activity log. Agents never read your passwords, cookies, or autofill data, and stay off until you turn them on.
+
+### Free, open source, and yours to keep
+
+woven is licensed under the GPL-3.0-or-later, with no paid features, no license checks, no ads, and no data selling. Sync your Spaces, bookmarks, passwords, and open tabs between devices end-to-end encrypted with 24 recovery words, using woven's sync server or one you host yourself.
 
 ## Install
 
-Every release is on [GitHub Releases](https://github.com/MartinPTielemans/woven/releases), with its notes. Once installed, woven keeps itself up to date.
+> [!NOTE]
+> woven's first build isn't out yet. Until it is, the latest download is [ilo 0.3.0](https://github.com/MartinPTielemans/woven/releases/tag/v0.3.0), woven's earlier release.
 
-### macOS
+Releases are published on [GitHub Releases](https://github.com/MartinPTielemans/woven/releases) for macOS, Windows, and Linux (beta). Once installed, woven updates itself on macOS and Windows, and through Flatpak on Linux.
 
-macOS 15 (Sequoia) or later, on Apple silicon. Download [woven-mac-arm64.dmg](https://github.com/MartinPTielemans/woven/releases/latest/download/woven-mac-arm64.dmg), open it and drag woven into Applications.
-
-### Windows
-
-Windows 10 (1809) or later, on x64. Download [woven-windows-x64-setup.exe](https://github.com/MartinPTielemans/woven/releases/latest/download/woven-windows-x64-setup.exe) and run it. It isn't signed yet, so Windows may warn you before it runs.
-
-woven will also be on winget (`winget install woven.woven`) and in the Microsoft Store, once each has accepted it.
-
-### Linux
-
-x86-64, as a Flatpak:
-
-```bash
-flatpak install --user https://github.com/MartinPTielemans/woven/releases/latest/download/woven.flatpakref
-```
-
-Then start woven from your apps. It updates with your other Flatpaks.
+- **macOS** (macOS 15 Sequoia or later, Apple silicon): download the `.dmg` from GitHub Releases, open it, and drag the app into Applications. Protected video plays through macOS's own engine.
+- **Windows** (64-bit Windows 10 1809 or later): download and run the `-setup.exe` installer from GitHub Releases. Builds aren't signed yet, so Windows may warn before running. Protected video is untested on real Windows hardware.
+- **Linux** (x86-64, native Wayland and X11): install the Flatpak from GitHub Releases (`flatpak install --user <file>.flatpak` or open it in your software center). Protected video uses Google's Widevine module, downloaded only if you opt in.
 
 ## Build from source
 
-The app builds on a prebuilt engine that `app/setup.sh` downloads, so you don't need to build Chromium:
+`app/setup.sh` downloads a prebuilt Chromium engine so you don't need to compile Chromium:
 
 ```bash
 cd app
@@ -46,22 +47,28 @@ cd app
 ./build.sh
 ```
 
-- **macOS:** this makes `app/build/Browser.app`.
-- **Linux:** this makes `app/build/Browser`, and `tools/flatpak.sh` packs it as a Flatpak.
-- **Windows:** run `./setup.sh` in Git Bash, then `cargo build --release --manifest-path windows/Cargo.toml` builds `Browser.dll`, which the engine's `chrome.exe` loads.
+- **macOS:** makes `app/build/Browser.app`.
+- **Linux:** makes `app/build/Browser`; `tools/flatpak.sh` packs it as a Flatpak.
+- **Windows:** run `./setup.sh` and `./build.sh` in Git Bash to make `app/build/Browser` (`chrome.exe` loads `Browser.dll`).
+
+For UI-only work without the engine, run `cargo run --profile fast --bin preview` and `cargo test --profile fast --lib` in `app/`. To build the Chromium engine itself, see [engine/README.md](engine/README.md).
+
+## Contributing
+
+woven is in beta on macOS, Windows, and Linux. Report bugs in [Issues](https://github.com/MartinPTielemans/woven/issues/new/choose); in woven, **Help › Report a Problem…** prefills your build details.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Focused bug fixes, reliability, and performance work are likeliest to land; new features start with an agreed issue. Contributions use [DCO sign-off](CONTRIBUTING.md#sign-off) (`git commit -s`), not a CLA.
 
 ## Documentation
 
 - [Decisions](docs/decisions.md): why woven is built the way it is.
-- [Roadmap](docs/roadmap.md): what comes next.
-- [Building the engine](engine/README.md): Chromium and woven's patches.
-- [Releasing](docs/releasing.md): how a release is made.
-- [Managed policies](docs/policies.md): where an administrator sets woven's policies on each system.
-
-## Contributing
-
-woven is in beta on macOS, Windows and Linux. Please report bugs in [Issues](https://github.com/MartinPTielemans/woven/issues/new/choose); in woven, Help › Report a Problem… fills in the details for you. [CONTRIBUTING.md](CONTRIBUTING.md) says what's likely to land and how to send it. Contributions use the [Developer Certificate of Origin](CONTRIBUTING.md#sign-off), not a CLA.
+- [Roadmap](docs/roadmap.md): phases and the performance gate.
+- [Building the engine](engine/README.md): Chromium pins and woven's patches.
+- [Releasing](docs/releasing.md): release branches, nightlies, and packaging.
+- [Managed policies](docs/policies.md): where an administrator sets woven's policies on each OS.
 
 ## License
 
-GPL-3.0-or-later, except the website in `site/`, which is MIT ([site/LICENSE](site/LICENSE)). See [LICENSE](LICENSE), and [NOTICE](NOTICE) for the other projects woven uses and carries; in the app, Settings › About opens both. The name woven and its icon are the project's trademarks and aren't covered by the license. Forks are welcome under their own name: replace `app/branding/` and recompile the icon with `app/icon.sh`. On Windows the engine carries the name too, so a fork builds its own Windows engine ([engine/README.md](engine/README.md)).
+GPL-3.0-or-later, except the website in `site/`, which is MIT ([site/LICENSE](site/LICENSE)). See [LICENSE](LICENSE), and [NOTICE](NOTICE) for third-party projects woven uses and carries; in the app, **Settings › About** opens both.
+
+The name `woven` and its icon are the project's trademarks and aren't covered by the license. Forks are welcome under their own name: replace `app/branding/` and recompile the icon with `app/icon.sh`. On Windows, the engine carries the name too, so a fork builds its own Windows engine ([engine/README.md](engine/README.md)).
