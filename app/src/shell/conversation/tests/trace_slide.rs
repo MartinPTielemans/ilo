@@ -211,13 +211,23 @@ fn under_reduce_motion_the_column_fades_to_its_place(cx: &mut TestAppContext) {
         );
         assert!((first - from).abs() < 0.5, "it moved at once: {first}");
         let at = frames(opening, &shell, &view, cx);
-        let half = (crate::motion::LARGE / FRAME / 2.) as usize;
-        for (frame, middle) in at.iter().enumerate() {
-            let place = if frame <= half { from } else { to };
-            assert!(
-                (middle - place).abs() < 0.5,
-                "frame {frame} at {middle}: {at:?}"
-            );
+        let half = crate::motion::LARGE / 2.;
+        let mut gone = false;
+        for (frame, &middle) in at.iter().enumerate() {
+            let (here, there) = ((middle - from).abs() < 0.5, (middle - to).abs() < 0.5);
+            assert!(here || there, "frame {frame} drawn between: {at:?}");
+            assert!(!(gone && here), "frame {frame} went back: {at:?}");
+            gone |= there;
+            // A frame is drawn later than the clock it was set by, by however long a busy
+            // machine takes to draw it, so the one within a frame of the half may be either side.
+            let since = FRAME * frame as f32;
+            if (since - half).abs() >= FRAME {
+                let place = if since < half { from } else { to };
+                assert!(
+                    (middle - place).abs() < 0.5,
+                    "frame {frame} at {middle}: {at:?}"
+                );
+            }
         }
     }
 }
