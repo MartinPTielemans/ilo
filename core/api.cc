@@ -5,6 +5,7 @@
 #include "base/functional/bind.h"
 #include "base/time/time.h"
 #include "browser_core/api_internal.h"
+#include "browser_core/host.h"
 #include "browser_core/main_delegate.h"
 #include "browser_core/profiles.h"
 #include "browser_core/public/browser_core.h"
