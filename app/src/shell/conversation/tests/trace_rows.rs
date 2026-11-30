@@ -1,5 +1,3 @@
-//! A trace's rows at the column's width, and its notes as its steps fold (#4528).
-
 use gpui::{FontWeight, Pixels, TestAppContext, VisualTestContext, WindowTextSystem, px, size};
 
 use super::{its_trace, redraw, shown, stepping};
@@ -9,7 +7,6 @@ use crate::tokens::shell::conversation::{TRACE_HANG, TRACE_TEXT};
 use crate::tooltip::text_width;
 use gpui::Entity;
 
-/// Where `name` was drawn in the last frame, if it was.
 fn drawn(
     view: &Entity<super::super::TalkView>,
     name: &str,
@@ -18,7 +15,6 @@ fn drawn(
     view.read_with(cx, |view, _| view.rows_drawn.borrow().get(name).copied())
 }
 
-/// The column's left edge and width, inside the plates the lines' scroll leaves room for.
 fn column(view: &Entity<super::super::TalkView>, cx: &mut VisualTestContext) -> (Pixels, Pixels) {
     let lines = drawn(view, "conversation-lines", cx).expect("no lines");
     (
@@ -27,9 +23,6 @@ fn column(view: &Entity<super::super::TalkView>, cx: &mut VisualTestContext) -> 
     )
 }
 
-/// Makes the window as narrow as leaves the column just room for `row`'s line with `words` whole:
-/// they start where they do, and what follows them on the line keeps its room. The width the
-/// words take.
 fn fitted(
     row: &str,
     words: &str,
@@ -67,8 +60,6 @@ fn fitted(
     width
 }
 
-/// A live stretch's rows at a column just as wide as their words keep them whole, with no
-/// ellipsis: the fold label over its earlier steps, and the row under way (#4528).
 #[gpui::test]
 fn a_traces_rows_use_the_columns_whole_width(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -97,15 +88,11 @@ fn a_traces_rows_use_the_columns_whole_width(cx: &mut TestAppContext) {
     }
 }
 
-/// A note the agent wrote as it worked goes with the step it leads to: folding a live stretch's
-/// earlier steps hides each with its note, a shown step keeps its own, and opening the fold
-/// brings both back (#4528).
 #[gpui::test]
 fn a_folded_step_takes_its_note_with_it(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
     let mut talk = stepping(7, true);
     let trace = its_trace(&mut talk);
-    // Item 1 leads to step 1, which folds; item 4 to step 3, which shows.
     trace
         .items
         .insert(1, TraceItem::Said("Reading the first page".into()));
@@ -141,7 +128,6 @@ fn a_folded_step_takes_its_note_with_it(cx: &mut TestAppContext) {
     assert_eq!(shown(cx), (false, false, true), "folded again");
 }
 
-/// Task-1's stretch on three steps, the second's answer having carried GitHub's skill.
 fn skilled() -> crate::agents::task::Conversation {
     let mut talk = stepping(3, true);
     if let TraceItem::Step(step) = &mut its_trace(&mut talk).items[1] {
@@ -150,7 +136,6 @@ fn skilled() -> crate::agents::task::Conversation {
     talk
 }
 
-/// The trace's lines as a screen reader meets them, in order: each line's role, words and hint.
 fn heard(
     shell: &Entity<Shell>,
     view: &Entity<super::super::TalkView>,
@@ -169,8 +154,6 @@ fn heard(
         .collect()
 }
 
-/// A skill a step's answer carried has its own row, just before that step: SK1 with the skill's
-/// name, read as a link with its hint (SK1s), and no row for a step without one (#4532).
 #[gpui::test]
 fn a_skill_read_has_its_own_row_before_its_step(cx: &mut TestAppContext) {
     use gpui::accesskit::Role;
@@ -200,7 +183,6 @@ fn a_skill_read_has_its_own_row_before_its_step(cx: &mut TestAppContext) {
     assert_eq!(rows.count(), 1, "{lines:?}");
 }
 
-/// A click on the skill's row opens that skill in Settings, as the user's own press (#4532).
 #[gpui::test]
 fn a_skills_row_opens_it_in_settings(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -214,8 +196,6 @@ fn a_skills_row_opens_it_in_settings(cx: &mut TestAppContext) {
     assert_eq!(host.take(), ["skill GitHub"]);
 }
 
-/// The skill's row at a column just as wide as its words keeps them whole, as a step's does
-/// (#4528, #4532).
 #[gpui::test]
 fn a_skills_row_uses_the_columns_whole_width(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);

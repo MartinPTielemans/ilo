@@ -1,6 +1,3 @@
-//! Which tabs' links to other sites open in a link preview, on a host that records what the shell
-//! asks.
-
 use std::rc::Rc;
 
 use gpui::{AppContext, Entity, Pixels, Point, TestAppContext, VisualTestContext, point, px};
@@ -8,8 +5,6 @@ use gpui::{AppContext, Entity, Pixels, Point, TestAppContext, VisualTestContext,
 use crate::link_preview::Closed;
 use crate::shell::{Command, Folders, Shell, page_menu::made_up, recorder::Recorder};
 
-/// A pinned tab and a favorite keep their own site, so their links to others preview. A Today
-/// tab's go where they lead, and an agent's tab, in a Space the window never shows, previews none.
 #[gpui::test]
 fn pinned_tabs_and_favorites_preview_links(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -47,13 +42,10 @@ fn pinned_tabs_and_favorites_preview_links(cx: &mut TestAppContext) {
         assert!(shell.previews_links_of(10));
         assert!(shell.previews_links_of(30));
         assert!(!shell.previews_links_of(11));
-        // A tab of a Space not shown isn't in this window.
         assert!(!shell.previews_links_of(20));
     });
 }
 
-/// A closed preview comes back over its tab with ⌘Z, and ⇧⌘Z closes it again. ⇧⌘T opens it while
-/// no tab has closed since, which leaves ⌘Z nothing of it, and a tab closed after it comes first.
 #[gpui::test]
 fn a_closed_preview_comes_back_with_undo_and_reopen(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -109,7 +101,6 @@ fn a_closed_preview_comes_back_with_undo_and_reopen(cx: &mut TestAppContext) {
         ["open preview over 10 https://example.org/a from 400,200"]
     );
     assert_eq!(run(Command::Redo, cx), ["close preview over 10"]);
-    // Redo's close tells the shell too, which the history has already.
     shell.update(cx, |shell, cx| {
         shell.preview_closed(closed.clone(), true, cx)
     });
@@ -125,8 +116,6 @@ fn a_closed_preview_comes_back_with_undo_and_reopen(cx: &mut TestAppContext) {
     assert_eq!(run(Command::ReopenClosedTab, cx), ["reopen closed tab"]);
 }
 
-/// A window showing the user's Space 1, with a pinned tab 10 and Today tabs 11 and 12, 11 shown,
-/// beside an agent's Space 2 with a Today tab 20.
 fn window_showing_today_tab(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
@@ -180,12 +169,10 @@ fn window_showing_today_tab(
 
 const CALL: &str = "https://meet.google.com/abc-defg-hij";
 
-/// The core asks, as for a ⇧-click, for the call's link at `at` in `tab`'s page.
 fn ask(shell: &Entity<Shell>, tab: u64, at: Point<Pixels>, cx: &mut VisualTestContext) -> bool {
     shell.update(cx, |shell, cx| shell.preview_link(tab, CALL.into(), at, cx))
 }
 
-/// The titles of the last menu shown.
 fn menu(host: &Recorder) -> Vec<String> {
     let menus = host.menus.borrow();
     menus
@@ -196,10 +183,6 @@ fn menu(host: &Recorder) -> Vec<String> {
         .collect()
 }
 
-/// A link ⇧-clicked in any tab's page, here a Today tab's to a call, opens in a link preview over
-/// the window, growing from the link: link rules and meeting links route only a plain click's. A
-/// page the window doesn't show, as an agent's never is, gets none, and the core opens the link as
-/// it would.
 #[gpui::test]
 fn a_link_asked_for_opens_in_a_preview_from_any_tab(cx: &mut TestAppContext) {
     let (shell, host, cx) = window_showing_today_tab(cx);
@@ -217,8 +200,6 @@ fn a_link_asked_for_opens_in_a_preview_from_any_tab(cx: &mut TestAppContext) {
     assert_eq!(host.take(), Vec::<String>::new());
 }
 
-/// A link's menu has Open Link in Peek after Open Link in New Tab, which runs the core's row; the
-/// core then asks for the preview as for a ⇧-click. An agent's page's menu has none.
 #[gpui::test]
 fn a_links_menu_opens_it_in_a_preview(cx: &mut TestAppContext) {
     let (shell, host, cx) = window_showing_today_tab(cx);
@@ -243,8 +224,6 @@ fn a_links_menu_opens_it_in_a_preview(cx: &mut TestAppContext) {
     assert!(!menu(&host).contains(&"Open Link in Peek".to_string()));
 }
 
-/// With link previews turned off in Settings, a ⇧-click gets none and goes as Chrome's would, and
-/// a link's menu has no Open Link in Peek, its other rows still running their own.
 #[gpui::test]
 fn with_previews_off_no_link_is_asked_into_one(cx: &mut TestAppContext) {
     let (shell, host, cx) = window_showing_today_tab(cx);

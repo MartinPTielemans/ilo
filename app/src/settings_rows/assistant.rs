@@ -1,26 +1,17 @@
-//! Your assistant's rows (#4100): one for each assistant tasks run on, and another app's.
-
 use super::*;
 
-/// An assistant's one button to sign in, as its row says it.
 pub const SIGN_IN: &str = "Sign In";
-/// The line under the assistants' rows (M1): what a sign-in leaves where.
 pub const SIGN_INS_STAY: &str = "Sign-ins stay on this computer.";
-/// ChatGPT's row's line, signed in.
 const CHATGPT_SIGNED_IN: &str = "Your ChatGPT plan";
 
-/// The row's line before it's signed in, its program here or not: whose plan it works on.
 fn on_plan(cli: crate::agents::runner::Cli) -> String {
     format!("On your {} plan", assistant_name(cli))
 }
 
-/// What an assistant's row calls it: the one the user signs in to, as its provider names it.
 pub fn assistant_name(cli: crate::agents::runner::Cli) -> &'static str {
     cli.account_name()
 }
 
-/// The ring that turns while a sign-in is under way: the product's one sign of work, a turn a
-/// loop (motion.rs), drawn only while it is.
 fn working(look: &Look, index: usize) -> impl IntoElement {
     use gpui::{Animation, AnimationExt as _, Radians, Transformation};
     svg()
@@ -39,25 +30,15 @@ fn working(look: &Look, index: usize) -> impl IntoElement {
         )
 }
 
-/// What a press on an assistant's row asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Act {
-    /// Get: the maker's install page.
     Get,
-    /// Sign in or Try Again.
     SignIn,
     Cancel,
-    /// The mark, which has tasks run on it.
     Mark,
-    /// The ⋯ menu, a press on its button.
     Menu,
 }
 
-/// An assistant's row (#4100), one component for Settings › Agents' Your assistant and first run's
-/// assistant step, a login now: Claude's or ChatGPT's glyph, its name and what `shown` says of it,
-/// then Sign In (its maker's page, where its program is missing), Cancel or Try Again, or, signed in, its ⋯ menu, opening at `menu_at`, and the mark,
-/// `marked` when tasks run on it. A press calls `act`. `press_at` and `mark_at` are drawn in the
-/// row's button, ⋯ included, and its mark, where check.sh clicks them.
 pub fn assistant_row(
     look: &Look,
     cli: crate::agents::runner::Cli,
@@ -72,7 +53,6 @@ pub fn assistant_row(
     use crate::agents::sign_in::Offer;
     let index = cli as usize;
     let name = assistant_name(cli);
-    // Each offer has one button, so the one drawn is the one pressed.
     let press_at = std::cell::Cell::new(Some(press_at.into_any_element()));
     let press = |id: &'static str, title: SharedString, what: Act| {
         let act = act.clone();
@@ -82,8 +62,6 @@ pub fn assistant_row(
             .on_click(move |_, window, cx| act(what, window, cx))
             .into_any_element()
     };
-    // A login now: Sign In whether its program is here (its own sign-in), missing (its maker's
-    // page, as Get opened) or its last sign-in failed; a task's card keeps Offer's own words.
     let sign_in = || SharedString::from(SIGN_IN);
     let controls = match shown.offer {
         Offer::Nothing => Vec::new(),
@@ -95,12 +73,10 @@ pub fn assistant_row(
         )],
         Offer::SignIn => vec![press("assistant-sign-in", sign_in(), Act::SignIn)],
         Offer::TryAgain => vec![press("assistant-try-again", sign_in(), Act::SignIn)],
-        // Its program missing, its maker's installer and then its sign-in (AS1), from one press.
         Offer::Install | Offer::TryInstall => {
             let title = shown.offer.label(cli).unwrap_or_default().into();
             vec![press("assistant-install", title, Act::SignIn)]
         }
-        // Under way, the ring the product turns while it works, and the way out.
         Offer::Cancel => vec![
             working(look, index).into_any_element(),
             press(
@@ -135,10 +111,8 @@ pub fn assistant_row(
             vec![more.into_any_element(), mark.into_any_element()]
         }
     };
-    // The table's words where it has them; its others as the assistant's state says them.
     let line: SharedString = match shown.offer {
         Offer::Get | Offer::SignIn => on_plan(cli).into(),
-        // ChatGPT's signed in says whose plan, not the program it runs through (M2).
         Offer::SignedIn if matches!(cli, crate::agents::runner::Cli::Codex) => {
             CHATGPT_SIGNED_IN.into()
         }
@@ -151,9 +125,6 @@ pub fn assistant_row(
     wrapping(look, cli.glyph(), text, controls)
 }
 
-/// The line under an assistant's row once ilo installed its program (AS6), there while the program
-/// is, signed in or out (AS7), with How to Uninstall, which `uninstall` opens: its maker's page,
-/// since ilo never removes it. A program the user installed has none.
 pub fn installed_row(
     look: &Look,
     cli: crate::agents::runner::Cli,
@@ -179,7 +150,6 @@ pub fn installed_row(
         .child(end([button.into_any_element()]))
 }
 
-/// An assistant's ⋯, which opens its menu at `menu_at` with a press.
 fn more(
     look: &Look,
     cli: crate::agents::runner::Cli,
@@ -197,11 +167,6 @@ fn more(
         .when(a11y, |more| named_button(more, format!("{name} options")))
 }
 
-/// First run's form of an assistant's row (v9 §4): its line as `shown` words it, then Sign In,
-/// the ring and Cancel while it waits, the ring alone while a look or a sign-out is under way, or,
-/// signed in, `done` (the card's check disc) alone: no ⋯, as signing out on the step just signed
-/// in on is nothing first run needs, and nothing in first run opens Settings (#4448). Its name
-/// and glyph are the provider's.
 pub fn first_run_row(
     look: &Look,
     cli: crate::agents::runner::Cli,
@@ -242,9 +207,6 @@ pub fn first_run_row(
         ],
         Offer::SignedIn => vec![done.into_any_element()],
     };
-    // One line in every state (FR19), so the row is never taller in one than another: each
-    // state's words are written to fit the card's column, and one that doesn't is cut where it's
-    // drawn but read whole.
     let words = SharedString::from(shown.line.clone());
     let said = div()
         .id(("assistant-line", index))
@@ -263,9 +225,6 @@ pub fn first_run_row(
     )
 }
 
-/// An assistant's row while the inside switch is off and the user hasn't clicked it on this
-/// showing of the page: its glyph and name alone, since its state would mean running its program.
-/// A click calls `look`; while that look is under way, `looking`, the ring turns at its end.
 pub fn assistant_name_alone(
     look: &Look,
     cli: crate::agents::runner::Cli,
@@ -287,10 +246,6 @@ pub fn assistant_name_alone(
     div().child(row)
 }
 
-/// An assistant's row, or another app's: its glyph, its name and line, then its controls at the
-/// end. Where the row has no room for the whole name beside them, as first run's half of the
-/// sheet has none beside Sign In to Claude Code, the controls go under it, at the row's end, so a
-/// name is never cut.
 fn wrapping(
     look: &Look,
     glyph: &'static str,
@@ -313,8 +268,6 @@ fn wrapping(
         .when(any, |row| row.child(end(controls).ml_auto()))
 }
 
-/// A row's name and the line under it, for `wrapping`. Only the name asks for room: the line,
-/// which wraps, takes the width the name's leaves it.
 fn named(name: impl Into<SharedString>, line: Option<gpui::Div>) -> gpui::Div {
     let name: SharedString = name.into();
     let selector = name.clone();
@@ -325,13 +278,10 @@ fn named(name: impl Into<SharedString>, line: Option<gpui::Div>) -> gpui::Div {
         .children(line.map(|line| line.w_0().min_w_full()))
 }
 
-/// A row's line, in its grey, under its name.
 fn lined(look: &Look) -> gpui::Div {
     detail_type().mt(px(DETAIL_TOP)).text_color(look.detail)
 }
 
-/// A row's text whose line has a command in it, set in the face a terminal shows it in, which only
-/// the computer's fonts can say, so it's found as it's drawn.
 #[derive(IntoElement)]
 struct Commanded {
     look: Look,
@@ -381,8 +331,6 @@ impl RenderOnce for Commanded {
     }
 }
 
-/// Your assistant's last row: another app, which connects as Apps that connect has it, where
-/// How to Connect goes.
 pub fn another_agent_row(
     look: &Look,
     a11y: bool,
@@ -391,7 +339,6 @@ pub fn another_agent_row(
     another_app(look, a11y, how, Some("Any app that uses MCP".into()))
 }
 
-/// First run's Another app: its name alone, centred on the row's height, and How to Connect.
 pub fn another_agent_name_row(
     look: &Look,
     a11y: bool,
@@ -424,7 +371,6 @@ mod tests {
     use super::*;
     use crate::agents::runner::Cli;
 
-    /// A row looking for its assistant, its ring turning at its end.
     struct Looking;
 
     impl Render for Looking {
@@ -439,8 +385,6 @@ mod tests {
         }
     }
 
-    /// The ring turns while a sign-in is under way, asking for frame after frame, and under Reduce
-    /// Motion (motion.rs) it stands still and asks for none.
     #[gpui::test]
     fn under_reduce_motion_the_sign_in_ring_does_not_turn(cx: &mut TestAppContext) {
         let frames_asked = |cx: &mut TestAppContext, still| {

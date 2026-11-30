@@ -1,8 +1,6 @@
 import IloSync
 import SwiftUI
 
-/// The page's actions in one sheet: the four most used as big buttons right above the bar, which
-/// turns into back, forward and reload, and the rarer ones as rows over them.
 struct ActionSheet: View {
   let tab: WebTab
 
@@ -19,8 +17,6 @@ struct ActionSheet: View {
     VStack(spacing: 0) {
       SheetRows {
         if isPrivate {
-          // What private means, where the rows it leaves out would be: it has no history to open,
-          // and is nothing to pin, to favour or to move.
           Text("Private: no history, cookies go when it closes, not synced. Files you download stay.")
             .scaled(13, relativeTo: .footnote)
             .foregroundStyle(palette.soft)
@@ -33,7 +29,6 @@ struct ActionSheet: View {
         }
         ReadingRows(tab: tab)
         if tab.isPDF {
-          // A document has nothing to block and no other site to ask for: its rows keep it.
           SheetRow(symbol: "folder", title: "Save to Files") {
             if let url = tab.url { browser.downloads.save(url, from: tab.webView, listed: !isPrivate) }
             browser.sheet = nil
@@ -41,7 +36,6 @@ struct ActionSheet: View {
         } else {
           BlockingRow(tab: tab)
           if tab.exception != nil, tab.failure == nil {
-            // The way back from Visit Anyway, listed while a page that came in by it is up.
             SheetRow(symbol: States.brokenLock, title: "Stop trusting this site") {
               tab.stopTrusting()
               browser.sheet = nil
@@ -106,7 +100,6 @@ struct ActionSheet: View {
         .sensoryFeedback(.success, trigger: copied)
         if let url = tab.url {
           if tab.isPDF {
-            // A document is sent as the file it is, not as a link to it.
             Button {
               Task { browser.shared = await browser.copy(of: tab) ?? browser.link(url, from: tab) }
             } label: {
@@ -127,7 +120,6 @@ struct ActionSheet: View {
         RoundButton(symbol: "arrow.right", label: "Forward", dimmed: !tab.canGoForward) { tab.webView.goForward() }
         HostLabel(url: tab.url, isPrivate: isPrivate, distrusted: tab.distrusted)
           .frame(maxWidth: .infinity)
-        // The name stays centred between two buttons and one.
         Color.clear.frame(width: 34)
         RoundButton(symbol: tab.isLoading ? "xmark" : "arrow.clockwise", label: tab.isLoading ? "Stop" : "Reload") {
           if tab.isLoading {
@@ -141,8 +133,6 @@ struct ActionSheet: View {
     }
   }
 
-  /// Closes the private tab that's up: its page goes to its card, as the bar's Tabs takes it,
-  /// and the card goes from the Space.
   private func close() {
     let id = tab.id
     withAnimation(reduceMotion ? Motion.quick : Motion.page) {
@@ -175,8 +165,6 @@ private struct SheetRow: View {
   }
 }
 
-/// "Move to Space" for the page that's up, which stays up in the Space it's moved to. Absent
-/// with nowhere to move to.
 private struct MoveRow: View {
   let tab: WebTab
 
@@ -191,11 +179,9 @@ private struct MoveRow: View {
         RowLabel(title: "Move to Space") {
           Image(systemName: MoveTargets.symbol).settingsIcon()
         }
-        // One thing to VoiceOver, which reads a menu's symbol by its file name otherwise.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Move to Space")
       }
-      // The Spaces in the account's order from the top, as a tile's menu has them.
       .menuOrder(.fixed)
       .buttonStyle(RowStyle())
     }
@@ -227,7 +213,6 @@ private struct BigLabel: View {
   }
 }
 
-/// The phone's few settings, the most used nearest the thumb.
 struct SettingsSheet: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
@@ -318,8 +303,6 @@ struct SettingsSheet: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
 
-      // What the phone keeps, as big buttons nearest the thumb. Each takes an even share of the
-      // row, so the next one joins by being added.
       HStack(spacing: 8) {
         Button {
           browser.sheet = .history
@@ -353,7 +336,6 @@ struct SettingsSheet: View {
   }
 }
 
-/// The dock's tiles this phone hides, each with the way back. Absent with nothing hidden.
 private struct HiddenTiles: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
@@ -419,7 +401,6 @@ private struct HiddenTiles: View {
 }
 
 struct ChipStyle: ButtonStyle {
-  /// What's after the chip: the row's end, or nothing when another control follows.
   var trailing = Column.inset
 
   @Environment(\.palette) private var palette
@@ -454,8 +435,6 @@ extension View {
   }
 }
 
-/// The field over a page, opened by a tap on the site's name: the page's address, selected, to
-/// type over. Return sends this page there; a match switches to its tab.
 struct PageSearch: View {
   let tab: WebTab
 
@@ -468,7 +447,6 @@ struct PageSearch: View {
 
   var body: some View {
     let typed = site != nil || (query != address && !query.trimmingCharacters(in: .whitespaces).isEmpty)
-    // A private tab's field stands on ink, over its page too: its glass is made for that ground.
     let inked = tab.isPrivate
     VStack(spacing: 0) {
       if typed {
@@ -480,7 +458,6 @@ struct PageSearch: View {
           .accessibilityLabel("Close")
           .accessibilityAddTraits(.isButton)
           .overlay(alignment: .bottom) {
-            // A new private tab's words ride over the field while the keyboard is up.
             if inked, !tab.hasPage { PrivateWords(overField: true).padding(.bottom, PrivateMark.overField) }
           }
       }
@@ -490,7 +467,6 @@ struct PageSearch: View {
     }
     .foregroundStyle(palette.text)
     .background {
-      // Typing covers the page, so the matches read on the Space's own ground.
       if typed || inked {
         Ground()
       } else {

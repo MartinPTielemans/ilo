@@ -1,14 +1,9 @@
 import Observation
 import UIKit
 
-/// What this phone remembers of a tab without a web view: a picture of its page for its card, and
-/// the web view's state, which brings back its history and scroll position. Both are files named
-/// after the tab's id, gone when the tab is.
 @Observable
 final class TabCache {
   nonisolated struct Saved: Codable, Sendable {
-    /// The address the account had for the tab when the state was saved. Another device may
-    /// have sent the tab elsewhere since.
     var url: URL?
     var state: Data
   }
@@ -16,8 +11,6 @@ final class TabCache {
   private var pictures: [String: UIImage] = [:]
   @ObservationIgnored private var asked: Set<String> = []
   @ObservationIgnored private let directory: URL
-  /// The last write of typed text or move of a tab's files, which the next waits for: they
-  /// land in the order made.
   @ObservationIgnored private var typedWrite: Task<Void, Never>?
 
   init(directory: URL = URL.cachesDirectory.appending(path: "tabs", directoryHint: .isDirectory)) {
@@ -28,11 +21,9 @@ final class TabCache {
     pictures[id]
   }
 
-  /// Reads a tab's picture from disk, once, when its card first shows.
   func load(_ id: String) async {
     guard pictures[id] == nil, asked.insert(id).inserted else { return }
     if let picture = await Self.read(file(id, "jpg")) {
-      // One taken meanwhile is newer.
       if pictures[id] == nil { pictures[id] = picture }
     }
   }
@@ -43,10 +34,8 @@ final class TabCache {
     Task { await Self.write(picture, to: file) }
   }
 
-  /// Lets go of a tab's picture alone, when its page gave way to something the picture isn't of.
   func forgetPicture(of id: String) {
     pictures[id] = nil
-    // Nothing reads back the file that's on its way out.
     asked.insert(id)
     let file = file(id, "jpg")
     Task { await Self.remove([file]) }
@@ -61,8 +50,6 @@ final class TabCache {
     await Self.readSaved(file(id, "state"))
   }
 
-  /// What the user typed into the tab's page and hasn't sent, or nil once it's sent or left. It
-  /// outlives the app, in a file only readable while the phone is unlocked.
   func keep(_ typed: TypedText?, of id: String) {
     let file = file(id, "typed")
     let before = typedWrite
@@ -77,11 +64,9 @@ final class TabCache {
     return await Self.readTyped(file(id, "typed"))
   }
 
-  /// A tab that was pinned or unpinned has a new id, and so has a pinned tab moved to another Space.
   func rename(_ id: String, to new: String) {
     pictures[new] = pictures.removeValue(forKey: id)
     let moves = ["jpg", "state", "typed"].map { (file(id, $0), file(new, $0)) }
-    // After what was typed is written, or the text stays behind under the old id.
     let before = typedWrite
     typedWrite = Task {
       await before?.value
@@ -96,7 +81,6 @@ final class TabCache {
     Task { await Self.remove(files) }
   }
 
-  /// Drops the files of tabs the account no longer has, such as ones closed on another device.
   func prune(keeping ids: some Sequence<String>) {
     let names = Set(ids.map(Self.name))
     for id in pictures.keys where !names.contains(Self.name(id)) { pictures[id] = nil }
@@ -108,7 +92,6 @@ final class TabCache {
     directory.appending(path: Self.name(id) + "." + ending)
   }
 
-  /// A tab's id as a file's name: a Today tab's has a colon.
   private nonisolated static func name(_ id: String) -> String {
     String(id.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
   }
@@ -142,7 +125,6 @@ final class TabCache {
   @concurrent private nonisolated static func readTyped(_ file: URL) async -> TypedText? {
     guard let data = try? Data(contentsOf: file) else { return nil }
     if let typed = try? PropertyListDecoder().decode(TypedText.self, from: data) { return typed }
-    // A file an older build wrote may hold what this one never keeps.
     try? FileManager.default.removeItem(at: file)
     return nil
   }

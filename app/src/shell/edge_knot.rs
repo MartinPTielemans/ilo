@@ -1,11 +1,3 @@
-//! The edge knot: with the sidebar hidden, a small tab at the window's edge on the sidebar's side,
-//! only while a thread needs the user, that brings the sidebar out when clicked
-//! (docs/ux-spec.md › Sidebar). GPUI can't draw over the page's native view, so it's a
-//! window of its own, the browser window's child, as the reveal's panel is. It's drawn from the
-//! threads' own state alone and carries nothing more than that one needs the user: no title, no
-//! site, no count, and no tooltip, so a look-alike a page draws learns nothing. Nothing logs
-//! whether it shows.
-
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -24,28 +16,17 @@ use crate::tokens::shell::edge_knot::{
     HEIGHT, MARGIN, MARK, MARK_NUDGE, RADIUS, SHADOW, SHADOW_BLUR, SHADOW_Y, TOP, WIDTH,
 };
 
-/// What a screen reader calls it (words table, XK1).
 pub const EDGE_KNOT_NAME: &str = "A thread needs you";
 
-/// How long after it comes a press on it does nothing, so a click meant for the page's edge as it
-/// appears by itself, as a thread starts to need the user or the sidebar brought out goes away,
-/// isn't taken for one on it.
 pub const PRESS_GUARD: Duration = Duration::from_millis(500);
 
 impl Shell {
-    /// Notes whether a thread of this window's Spaces needs the user, after the threads' cards
-    /// change. A thread that waits is in every Space's list (`task_cards::lists_in`), so any
-    /// Space's counts.
     pub(super) fn note_waiting(&mut self) {
         let homes: Vec<u64> = self.spaces.iter().map(|space| space.id).collect();
         self.thread_waits = (self.task_cards.iter())
             .any(|card| card.dot == Dot::Waiting && homes.contains(&card.home));
     }
 
-    /// Where the knot goes, its top down the window's content, or None while it doesn't show: with
-    /// the sidebar hidden and still, its panel in, the Library shut, no page full screen, in a
-    /// window that has a sidebar to bring out and isn't private, and a thread of any Space needing
-    /// the user. A fixed place, under where the window's controls show on hover.
     pub(super) fn edge_knot_top(&self) -> Option<f32> {
         let shows = self.sidebar_hidden
             && self.library.is_none()
@@ -57,11 +38,7 @@ impl Shell {
         shows.then_some(TOP)
     }
 
-    /// Shows the knot's window where it goes, or hides it, as the frame drawn now has it. Only a
-    /// change reaches the host, so a still window asks nothing of it.
     pub(super) fn place_edge_knot(&mut self, cx: &mut Context<Self>) {
-        // The host finds the window's edge as it shows it, so a resize or the sidebar changing
-        // sides shows it again.
         let at =
             (self.edge_knot_top()).map(|top| (top, f32::from(self.viewport.width), self.right));
         if at == self.edge_knot_at {
@@ -73,7 +50,6 @@ impl Shell {
             (Some(_), Some(_)) => self.edge_knot_since,
         };
         self.edge_knot_at = at;
-        // A wait that comes again breathes from full strength.
         if at.is_none() {
             self.edge_knot_sign = knot::Timed::default();
             self.edge_knot_moving = false;
@@ -84,29 +60,19 @@ impl Shell {
         }
     }
 
-    /// Whether the knot's window shows, for its window to draw only then.
     pub fn edge_knot_shown(&self) -> bool {
         self.edge_knot_at.is_some()
     }
 
-    /// Whether the knot moved in the frame drawn last, so its window draws the next on the
-    /// breath's clock.
     pub fn edge_knot_moving(&self) -> bool {
         self.edge_knot_moving
     }
 
-    /// What the knot's drawing reads, so its window draws again only as that changes.
     pub fn edge_knot_look(&self) -> (bool, bool, crate::palette::Palette) {
         (self.right, self.a11y, self.palette)
     }
 
-    /// What the knot's window shows: the tab, flush with the window's edge, its other corners
-    /// rounded, in the floating fill with its rim inside, its shadow in the room round it, and the
-    /// knot in it, in its waiting motion. The window is the tab and that room on each side but the
-    /// edge's.
     pub fn render_edge_knot(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        // Dark in either look, as the board draws it in a light window: it lies on the site's page,
-        // not on the window's own colours, so it stands out from a page of any colour the same way.
         let fill = rgba(FILL);
         let rim = rgba(RIM);
         let palette = Palette {
@@ -125,8 +91,6 @@ impl Shell {
             spread_radius: px(0.),
             inset: false,
         };
-        // The knot moves as the conversation's does while its thread waits, on the loading dots'
-        // clock, only where it can be seen to and motion isn't reduced: still, it asks for no frame.
         let now = self.clock.now();
         let strength =
             (self.edge_knot_sign).strength(Some(Knot::Waiting), now, knot::moves(window, cx));
@@ -159,8 +123,6 @@ impl Shell {
                 }),
             )
             .child(knot::knot(MARK, &palette, Some(Knot::Waiting), strength));
-        // Square and rimless where it meets the window's edge, and the knot as far past the middle
-        // the other way.
         let tab = match self.right {
             true => (tab.right_0().border_r(px(0.)).rounded_l(px(RADIUS))).pr(px(2. * MARK_NUDGE)),
             false => (tab.left_0().border_l(px(0.)).rounded_r(px(RADIUS))).pl(px(2. * MARK_NUDGE)),
@@ -168,10 +130,6 @@ impl Shell {
         div().size_full().child(tab).into_any_element()
     }
 
-    /// A press on the knot brings the sidebar out over the page, where the thread waiting is in
-    /// whichever Space it shows, and does nothing more: unless it came by itself less than
-    /// `PRESS_GUARD` ago. The keyboard goes on to that thread's line once the ring goes into the
-    /// sidebar brought out (the one-line thread's slices).
     pub(super) fn edge_knot_pressed(&mut self, cx: &mut Context<Self>) {
         let now: Instant = self.clock.now();
         let Some(since) = self.edge_knot_since else {

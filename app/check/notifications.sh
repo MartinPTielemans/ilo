@@ -1,22 +1,5 @@
 # check.sh runs this at 510.
-# A click on a site's notification brings up the tab that sent it, its Space and its window, as
-# Arc's does, whether or not the page's click handler focuses its tab (#685). On Linux the page's
-# notification goes to the desktop's notification server through Chromium's own bridge, and the
-# run's server, check/notify-server.py on a session bus of the run's own, takes it and clicks it
-# with ActionInvoked, as a desktop's does: the page's tab sits in a Space its window doesn't show,
-# with another window in front, and the click shows the Space and the tab in that window and makes
-# it the key window. A page whose click handler focuses its tab too, as many sites' do, switches
-# once. On the Mac the banner is macOS's own, which check/banner.mm presses through the accessibility
-# API as a click does, after Allow on the banner asking whether the app may notify. It does so only
-# in a check VM with System Integrity Protection off, where check-mac.yml grants the run
-# Accessibility, and never on a Mac in use, whose banners aren't the run's to press. On Windows a
-# click on a toast comes as a launch with the toast's id, which notification_helper.exe runs and
-# Chrome hands to the browser running, as in links.sh (#1426). Windows shows a toast only for an
-# installed copy, which the run's isn't, so the run sends that launch for the click.
 
-# What macOS keeps of the leave to notify of the app and of its alert helper, the two that post, as
-# "<id> allowed|refused <flags>" lines. On macOS 26 it's in usernoted's own preferences, by bundle
-# id, where bit 25 of an app's flags is Settings' Allow Notifications; ncprefs holds none (#2396).
 kept_answers() {
   python3 -I -c '
 import os, plistlib, sys
@@ -40,20 +23,12 @@ if [ "$(uname)" = Darwin ]; then
   if [ "$(sysctl -n kern.hv_vmm_present)" != 1 ] || ! csrutil status | grep -q disabled; then
     echo "skip: notifications, which presses macOS's banners only in a check VM with System Integrity Protection off."
   else
-    # build.sh makes the alert helpers the app's and signs them again, as their Info.plist is
-    # sealed, then the framework that holds them (#2126).
     codesign --verify --deep --strict --verbose=2 "$app"/Contents/Frameworks/*Framework.framework \
       > "$out/notifications-codesign.txt" 2>&1 ||
       fail "the framework's signature doesn't hold: $(tail -3 "$out/notifications-codesign.txt")"
-    # macOS asks only an app it has no answer for, and keeps that answer, so one allowed before,
-    # as on a VM that ran this check, is asked no more. The run never changes what macOS keeps, as
-    # it runs on real Macs too; a check VM clears it before the run to be asked as a new app is
-    # (#2396).
     allowed=$(kept_answers | grep -c ' allowed ' || true)
     clang++ -fobjc-arc -framework Cocoa -o "$out/banner" check/banner.mm 2> "$out/banner-build.log" ||
       fail "check/banner.mm didn't build: $(cat "$out/banner-build.log")"
-    # The hosted runner's image turns Notification Center's agent off, which draws the banners:
-    # usernoted delivers them to it, finding none. It's started before the app posts any.
     if ! pgrep -x NotificationCenter > /dev/null; then
       agent=gui/$(id -u)/com.apple.notificationcenterui.agent
       launchctl enable "$agent" || true
@@ -81,8 +56,6 @@ if [ -n "$notify" ]; then
   serve
   log="$out/notifications.log"
   step=0
-  # The page posts a notification each time it's hidden, as its Space goes from its window: the
-  # first with a click handler that focuses its tab too, the second with one that only says so.
   printf '%s' '<title>loading</title><script src="painted.js"></script><script>
 let posted = 0;
 painted(() => document.title = "notify ready");
@@ -98,7 +71,6 @@ document.onvisibilitychange = () => {
   };
 };
 </script>' > "$out/site/notify.html"
-  # The site may notify, in the profile, before the app reads it, and not after the run.
   site_notifications() {
     MSYS2_ARG_CONV_EXCL='*' python3 -I - "$(native_path "$profile_dir/Default/Preferences")" \
       "${site%/},*" "$1" << 'PY' || fail "the profile's notifications for the site couldn't be set"
@@ -124,7 +96,6 @@ PY
   : > "$notes"
   session=
   if [ "$notify" = linux ]; then
-    # The run's session bus, with its notification server on it before the app looks for one.
     started=$(dbus-daemon --session --fork --print-address=1 --print-pid=1 2> /dev/null | tr '\n' ' ')
     session=$(echo "$started" | cut -d' ' -f1)
     buses=$(echo "$started" | cut -d' ' -f2)
@@ -139,7 +110,6 @@ PY
     done
     grep -q '^ready$' "$notes" || fail "the notification server didn't take its name: $(cat "$notes")"
   fi
-  # Waits for notification $1 to reach the desktop's server, keeping its id for click.
   notified() {
     [ "$notify" = linux ] || return 0
     for _ in $(seq 100); do
@@ -149,10 +119,6 @@ PY
     id=$(grep "^notify [0-9]* ilo check $1\$" "$notes" | tail -1 | cut -d' ' -f2)
     [ -n "$id" ] || fail "the page's notification didn't reach the desktop's server: $(cat "$notes")"
   }
-  # On the Mac, Allow on the banners macOS shows as the app starts, asking whether the app may
-  # notify, and its alert helper, which posts alert-style ones, each in one of its own, as the user
-  # answering them does: a notification posted before is delivered to no banner. Each names the
-  # app, never Chromium (#2126). The banner's log is in $notes.
   allow() {
     [ "$notify" = mac ] || return 0
     if [ "$allowed" = 2 ]; then
@@ -164,8 +130,6 @@ PY
       "$out/banner" Notifications Allow >> "$notes" 2>&1 || break
     done
     if ! grep -q '^pressed .* with Name:Allow: done$' "$notes"; then
-      # usernoted writes an answer to its file some seconds after it's given, as a new entry
-      # without leave first, so a run close behind one that pressed Allow reads that until then.
       for _ in $(seq 20); do
         kept=$(kept_answers)
         [ "$(echo "$kept" | grep -c ' allowed ' || true)" = 2 ] && break
@@ -181,33 +145,20 @@ PY
       return
     fi
     asked=$(grep '^pressed .* with Name:Allow' "$notes" | sed 's/^pressed \(“[^”]*”\) Notifications.*/\1/')
-    # macOS 14 names the alert helper by its file, which build.sh names after the app's
-    # CFBundleName and " Alerts" when it says so in the Info.plist (#4475); later ones read the
-    # helper's Info.plist name, the app's.
     alerts=$app_name
     if [ "$(plutil -extract BrowserCoreAlertHelperNamed raw -o - "$app/Contents/Info.plist" 2> /dev/null)" = true ]; then
       alerts="$(plutil -extract CFBundleName raw -o - "$app/Contents/Info.plist") Alerts"
     fi
     while read -r each; do
-      # Braced: bash 3.2 on the Mac reads the quote's first byte as a letter of the name.
       [ "$each" = "“${app_name}”" ] || [ "$each" = "“${alerts}”" ] ||
         fail "macOS asked whether $each may notify, not $app_name or $alerts"
-    # A here-document: sh doesn't parse bash's <<<, and a pipe's loop would fail only its subshell.
     done <<EOF
 $asked
 EOF
     echo "$asked" | tr '\n' ' ' > "$out/notifications-asked.txt"
   }
-  # Clicks notification $1: the server sends its click, as a desktop's does, on Windows the run
-  # sends the toast's launch, or on the Mac it presses macOS's banner. One that's gone to
-  # Notification Center's list sits in a stack with the app's others, where the first press only
-  # spreads the stack out, and the page hears nothing (#2159), so the run presses again while the
-  # page hasn't said it was clicked.
   click() {
     if [ "$notify" = linux ]; then
-      # Under Wayland the server sends the click's activation token first, as a desktop's does,
-      # with which the page's window can come forward: one for a click in another app's window,
-      # as the desktop's for a click in its notification is (other_app_click).
       token=
       if [ -n "${WAYLAND_DISPLAY:-}" ]; then
         other_app_click
@@ -217,9 +168,6 @@ EOF
       return
     fi
     if [ "$notify" = windows ]; then
-      # The toast's id: a click, on a page's notification, the profile's, the app's name, not
-      # private, the site, and the notification, which Chrome names by the site and its tag. Its |
-      # and # are the id's own, which Git Bash would take a path list of.
       MSYS2_ARG_CONV_EXCL='*' "$app/chrome.exe" "--user-data-dir=$(cygpath -w "$profile_dir")" \
         "--notification-launch-id=0|1|Default|$(cat branding/name)|0|$site|n#${site%/}#check $1" \
         < /dev/null >> "$notes" 2>&1 || true
@@ -237,8 +185,6 @@ EOF
       echo "banner: press $press on notification $1 reached no page" >> "$notes"
     done
   }
-  # What macOS made of the app's notifications, for the run's artifact: its notification processes,
-  # what usernoted logged, and what it keeps of the app's leave to notify.
   mac_notifications_said() {
     {
       echo "processes:"
@@ -250,7 +196,6 @@ EOF
       kept_answers
     } > "$out/notifications-macos.txt"
   }
-  # Waits for more lines matching $1 in the app's log than the $2 there were, for up to 10 s.
   more() {
     for _ in $(seq 100); do
       [ "$(grep -c "$1" "$log" || true)" -gt "$2" ] && return 0
@@ -260,7 +205,6 @@ EOF
   }
 
   rm -f "$saved" "$launch_frame"
-  # Without env, which can't run Windows' $browser, a function.
   if [ -n "$session" ]; then
     DBUS_SESSION_BUS_ADDRESS=$session BROWSER_DRIVE=1 BROWSER_URL="${site}notify.html" \
       "$browser" < "$out/drive" > "$log" 2>&1 &
@@ -282,9 +226,6 @@ EOF
     quit
     echo "skip: notifications. Browser wasn't the active app, so the page ignored the click."
   else
-    # A new Space hides the page, which posts its first notification, whose click handler focuses
-    # its tab, as many sites' do. The click shows the tab's Space and the tab once, not again for
-    # the page's own focus.
     send menu New Space…
     expect '^browser: space [0-9]* in ' "New Space didn't show a new Space"
     other=$(space)
@@ -299,16 +240,12 @@ EOF
       fail "the notification's click didn't reach the page: $(cat "$notes")"
     more "^browser: window $first shows $tab\$" "$shows" ||
       fail "the click didn't show the page's tab in its window: $(grep '^browser: window [0-9]* shows ' "$log" | tail -1)"
-    # A round trip, by which the app has heard all that the page's own focus asked for.
     send layout
     [ "$(grep -c "^browser: window $first shows $tab\$" "$log")" = "$((shows + 1))" ] ||
       fail "the click and the page's own focus showed its tab twice"
     [ "$(grep -c "^browser: space $home\( in .*\)\{0,1\}\$" "$log")" = "$((homed + 1))" ] ||
       fail "the click and the page's own focus switched Spaces twice, or not once"
 
-    # The second, whose click handler only says so, with the page's Space hidden again and a
-    # second window in front: the click shows the Space and the tab in the page's window, which
-    # takes the keyboard.
     send click $page_point
     send key 2 ctrl
     expect "^browser: space $other\( in .*\)\{0,1\}\$" "⌃2 didn't show the other Space"

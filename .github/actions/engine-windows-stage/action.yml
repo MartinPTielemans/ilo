@@ -1,5 +1,3 @@
-# One stage of the Windows engine's build, which resumes the last stage's tree from an artifact
-# and runs build.py until it finishes or nears the job's time limit (engine-windows.yml).
 name: Engine build stage
 description: Runs build.py for up to 3.5 hours, handing the tree to the next stage
 inputs:

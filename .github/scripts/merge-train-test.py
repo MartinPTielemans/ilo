@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Tests of merge-train.py's decisions that need no GitHub: the files a head changes, on a local
-repository, whether its runs are green, and the gated list. The merge-train workflow runs these
-before it decides anything.
-
-Usage: python3 -I .github/scripts/merge-train-test.py
-"""
 import importlib.util
 import os
 import re
@@ -56,7 +50,6 @@ class ChangedFiles(unittest.TestCase):
         git(self.repo, "mv", "app/check/lib.sh", "docs/lib.sh")
         git(self.repo, "commit", "-q", "-m", "move")
         head = git(self.repo, "rev-parse", "HEAD")
-        # git diff finds this rename unless told not to, and names only docs/lib.sh then.
         self.assertIn("R100", git(self.repo, "diff", "--name-status", "-M", self.base, head))
         files = mt.changed_files(self.base, head)
         self.assertEqual(sorted(files), ["app/check/lib.sh", "docs/lib.sh"])

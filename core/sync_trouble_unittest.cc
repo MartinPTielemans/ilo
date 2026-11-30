@@ -16,7 +16,6 @@ bc_sync_activity Shown(const Cycles& cycles) {
   return activity;
 }
 
-// A cycle that took no time, ending at |at|.
 bool End(Cycles& cycles, int trouble, base::Time at, const Refused& refused = Refused()) {
   return cycles.Ended(trouble, refused, at, at);
 }
@@ -45,7 +44,6 @@ TEST(SyncTroubleTest, EachErrorIsItsKind) {
             BC_SYNC_TROUBLE_THROTTLED);
   EXPECT_EQ(Classify(SyncerError::ProtocolError(syncer::NOT_MY_BIRTHDAY), ok, none),
             BC_SYNC_TROUBLE_SERVER);
-  // A commit's.
   EXPECT_EQ(Classify(ok, SyncerError::NetworkError(-106), none), BC_SYNC_TROUBLE_OFFLINE);
   EXPECT_EQ(Classify(ok, SyncerError::ProtocolError(syncer::CONFLICT), none),
             BC_SYNC_TROUBLE_NONE);
@@ -56,7 +54,6 @@ TEST(SyncTroubleTest, EachErrorIsItsKind) {
             BC_SYNC_TROUBLE_REFUSED);
   EXPECT_EQ(Classify(ok, SyncerError::ProtocolError(syncer::INVALID_MESSAGE), three),
             BC_SYNC_TROUBLE_REFUSED);
-  // The download's says what stopped a cycle that couldn't download.
   EXPECT_EQ(Classify(SyncerError::NetworkError(-106),
                      SyncerError::ProtocolError(syncer::TRANSIENT_ERROR), three),
             BC_SYNC_TROUBLE_OFFLINE);
@@ -78,20 +75,17 @@ TEST(SyncTroubleTest, KindsAreSettingsNames) {
   EXPECT_EQ(mixed.kind(), BC_SYNC_KIND_OTHER);
 }
 
-// One failed cycle, or two, then one that goes through, shows nothing (#3435's report).
 TEST(SyncTroubleTest, AMissedCycleShowsNothing) {
   Cycles cycles;
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_OFFLINE, kStart));
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_OFFLINE, kStart + base::Seconds(30)));
   EXPECT_EQ(Shown(cycles).trouble, BC_SYNC_TROUBLE_NONE);
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_NONE, kStart + base::Seconds(60)));
-  // The count starts again.
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_SERVER, kStart + base::Seconds(90)));
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_SERVER, kStart + base::Seconds(100)));
   EXPECT_EQ(Shown(cycles).trouble, BC_SYNC_TROUBLE_NONE);
 }
 
-// The third failure in a row shows, since the first, and the next good cycle clears it.
 TEST(SyncTroubleTest, ThreeInARowShowSinceTheFirst) {
   Cycles cycles;
   End(cycles, BC_SYNC_TROUBLE_OFFLINE, kStart);
@@ -101,7 +95,6 @@ TEST(SyncTroubleTest, ThreeInARowShowSinceTheFirst) {
   EXPECT_EQ(shown.trouble, BC_SYNC_TROUBLE_SERVER);
   EXPECT_EQ(shown.since, kStart.InMillisecondsFSinceUnixEpoch());
   EXPECT_EQ(shown.refused, 0);
-  // Another of the same changes nothing.
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_SERVER, kStart + base::Seconds(40)));
   EXPECT_TRUE(End(cycles, BC_SYNC_TROUBLE_NONE, kStart + base::Seconds(80)));
   shown = Shown(cycles);
@@ -109,7 +102,6 @@ TEST(SyncTroubleTest, ThreeInARowShowSinceTheFirst) {
   EXPECT_EQ(shown.since, 0);
 }
 
-// Cycles back off as they fail, so two minutes of failures can be two cycles.
 TEST(SyncTroubleTest, TwoMinutesOfFailuresShow) {
   Cycles cycles;
   End(cycles, BC_SYNC_TROUBLE_OFFLINE, kStart);
@@ -120,15 +112,12 @@ TEST(SyncTroubleTest, TwoMinutesOfFailuresShow) {
   EXPECT_EQ(Shown(later).trouble, BC_SYNC_TROUBLE_OFFLINE);
 }
 
-// A cycle that fails as the Mac sleeps and one that fails as it wakes, hours apart, aren't a run:
-// sync waits at most syncer::kMaxBackoffTime between tries, so nothing ran in between.
 TEST(SyncTroubleTest, ASleepBetweenFailuresStartsTheRunAgain) {
   Cycles cycles;
   End(cycles, BC_SYNC_TROUBLE_OFFLINE, kStart);
   const base::Time woke = kStart + base::Hours(8);
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_OFFLINE, woke));
   EXPECT_EQ(Shown(cycles).trouble, BC_SYNC_TROUBLE_NONE);
-  // Two more in a row make three since the wake, shown since the first of them.
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_OFFLINE, woke + base::Seconds(1)));
   EXPECT_TRUE(End(cycles, BC_SYNC_TROUBLE_OFFLINE, woke + base::Seconds(3)));
   const bc_sync_activity shown = Shown(cycles);
@@ -136,7 +125,6 @@ TEST(SyncTroubleTest, ASleepBetweenFailuresStartsTheRunAgain) {
   EXPECT_EQ(shown.since, woke.InMillisecondsFSinceUnixEpoch());
 }
 
-// A wait of sync's longest between two failed cycles still keeps them one run.
 TEST(SyncTroubleTest, TheLongestRetryWaitKeepsTheRun) {
   Cycles cycles;
   End(cycles, BC_SYNC_TROUBLE_SERVER, kStart);
@@ -163,7 +151,6 @@ TEST(SyncTroubleTest, ARefusalSaysHowManyOfWhat) {
   EXPECT_EQ(shown.since, kStart.InMillisecondsFSinceUnixEpoch());
 }
 
-// Being told to wait is the server's answer: it shows from its cycle and ends a run of failures.
 TEST(SyncTroubleTest, ThrottledShowsAtOnce) {
   Cycles cycles;
   End(cycles, BC_SYNC_TROUBLE_OFFLINE, kStart);
@@ -188,5 +175,5 @@ TEST(SyncTroubleTest, ResetForgetsTheRun) {
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_SIGN_IN, kStart + base::Seconds(9)));
 }
 
-}  // namespace
-}  // namespace browser_core::sync_trouble
+}
+}

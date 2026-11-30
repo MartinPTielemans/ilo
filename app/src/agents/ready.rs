@@ -1,8 +1,3 @@
-//! Whether each task CLI is installed and signed in (Agent task). The browser learns it when
-//! Settings › Agents or ⌘T's ask first shows in a run, and after a task fails, on a background
-//! thread, and keeps the last answer till then, across runs too, so ⇥ lists the agents at once:
-//! never on a timer, and never while ⌘T opens or takes keys.
-
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -16,14 +11,11 @@ use serde_json::Value;
 
 use super::runner::Cli;
 
-/// What the browser last learned of a CLI.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Ready {
-    /// Not looked yet.
     #[default]
     Unknown,
     NotFound,
-    /// Installed, but older than the one the browser runs (AP27): no thread starts on it.
     NeedsUpdate,
     SignedOut,
     SignedIn,
@@ -51,36 +43,24 @@ impl Ready {
     }
 }
 
-/// A CLI as found: whether it's ready, and what runs it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
     pub ready: Ready,
     pub program: Option<PathBuf>,
-    /// The PATH it runs with: the user's login shell's.
     pub path: Option<String>,
-    /// The models it listed itself when last asked, or None till it answers: one that lists none
-    /// has its own default alone, by the assistant's name, never names ilo keeps for it.
     pub models: Option<Models>,
-    /// The plan the account is on, where the CLI says, as its row shows it: never saved.
     pub plan: Option<String>,
 }
 
-/// The models a CLI lists for the signed-in account, in the CLI's order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Models {
-    /// Each as id and name, its own default left out: the pop-up's Default stands for it.
     pub listed: Vec<(String, String)>,
-    /// Which model its default is, by name, where the CLI says.
     pub default: Option<String>,
-    /// That model by id, the menu's checked row while nothing else is picked (Z54).
     pub default_id: Option<String>,
-    /// The models it lists but keeps out of its own picker, which the menu offers behind
-    /// More Models (Z54c), as id and name.
     pub more: Vec<(String, String)>,
 }
 
 impl Found {
-    /// As the agents' settings keep it.
     pub fn saved(&self) -> Value {
         serde_json::json!({
             "ready": self.ready.id(),
@@ -115,8 +95,6 @@ impl Found {
 }
 
 impl Models {
-    /// As `Found::saved` keeps them, or as a browser before #2455 kept Codex's, as a bare list
-    /// whose emptiness said nothing.
     fn from_saved(saved: &Value) -> Option<Models> {
         let pairs = |list: &Value| -> Vec<(String, String)> {
             (list.as_array().into_iter().flatten())
@@ -143,11 +121,9 @@ impl Models {
     }
 }
 
-/// Looks for `cli` and asks it whether the user is signed in. Blocks: runs the CLI.
 pub fn look(cli: Cli) -> Found {
     let (found, path) = locate(cli);
     let Some(program) = found else {
-        // check.sh reads this line.
         log!("browser: task agent {} is NotFound", cli.id());
         return Found {
             ready: Ready::NotFound,
@@ -163,7 +139,6 @@ pub fn look(cli: Cli) -> Found {
             if let Some(path) = &path {
                 command.env("PATH", path);
             }
-            // Where its sign-in is woven's own, it's asked of woven's home for it.
             if Cli::Claude.signs_in_boxed() {
                 command.envs(super::wall::claude_sets());
             }
@@ -181,7 +156,6 @@ pub fn look(cli: Cli) -> Found {
         }
         Cli::Codex => codex_look(&program, path.as_deref()),
     };
-    // check.sh reads this line.
     log!(
         "browser: task agent {} is {ready:?} at {}",
         cli.id(),
@@ -190,7 +164,6 @@ pub fn look(cli: Cli) -> Found {
     let models = match (cli, ready) {
         (Cli::Claude, Ready::SignedIn) => match boxed_models(&program, path.as_deref()) {
             Ok(models) => Some(models),
-            // Why, in a check's log alone: the menu then has the assistant's own default alone.
             Err(why) => {
                 log!("browser: task agent {} lists no models: {why}", cli.id());
                 None
@@ -215,8 +188,6 @@ pub fn look(cli: Cli) -> Found {
     }
 }
 
-/// Where `cli` is, and the PATH it runs with: the login shell's, or on Windows, where it may be
-/// claude.exe, claude.cmd, codex.cmd or codex.exe, the one a terminal opened now has (#1676).
 #[cfg(not(windows))]
 fn locate(cli: Cli) -> (Option<PathBuf>, Option<String>) {
     let path = login_path().clone();
@@ -228,8 +199,6 @@ fn locate(cli: Cli) -> (Option<PathBuf>, Option<String>) {
     (find(cli.program(), &search).or_else(installed), path)
 }
 
-/// Where its maker's installer puts `cli` in `home`, which a login shell's PATH may not have yet, as
-/// Claude Code's installer only says to add: ~/.local/bin (install.rs).
 #[cfg(not(windows))]
 fn installed_at(cli: Cli, home: &Path) -> Option<PathBuf> {
     let program = (cli.installs()).then(|| home.join(".local/bin").join(cli.program()))?;
@@ -244,11 +213,8 @@ fn locate(cli: Cli) -> (Option<PathBuf>, Option<String>) {
     }
 }
 
-/// How long a CLI has to list its models before it's left.
 const LIST_WAIT: Duration = Duration::from_secs(10);
 
-/// Claude Code's arguments for asking its models: a task's lockdown (runner::claude_args), with no
-/// MCP server, so its default is the one a task gets and nothing of the user's is loaded.
 const CLAUDE_ASK: [&str; 13] = [
     "-p",
     "--input-format",
@@ -265,9 +231,6 @@ const CLAUDE_ASK: [&str; 13] = [
     "--no-session-persistence",
 ];
 
-/// The models Claude lists, asked where Claude Code runs (wall.rs `runs`): in a box of the ask's
-/// own, in a folder of its own that goes with it, or outside one where there's no sandbox. Where
-/// it doesn't run, none. Without them, why, in words that name no path.
 fn boxed_models(program: &Path, path: Option<&str>) -> Result<Models, &'static str> {
     use super::wall::{self, Runs};
     match wall::runs(Cli::Claude, wall::available()) {
@@ -293,11 +256,6 @@ fn boxed_models(program: &Path, path: Option<&str>) -> Result<Models, &'static s
     }
 }
 
-/// The models Claude lists for the signed-in account, which change with their plan and Claude's
-/// version: the answer to its stream-json initialize, which starts no turn and sends nothing to a
-/// model (checked on 2.1.322). Its input closes after that one request, so a Claude too old to
-/// answer ends at once; it's left after LIST_WAIT either way. In `boxed`, a box and the folder it
-/// was made for, if given, whose system's word that it's inside comes before the request.
 fn claude_models(
     program: &Path,
     path: Option<&str>,
@@ -382,8 +340,6 @@ fn claude_models(
     models
 }
 
-/// The models in Claude's answer to initialize, or None from a Claude too old to list them. Its
-/// first is "default", which names no model but resolves to one, as another of the list does.
 pub fn claude_listed(answer: &Value) -> Option<Models> {
     fn id(model: &Value) -> Option<&str> {
         model.get("value").and_then(Value::as_str)
@@ -415,9 +371,6 @@ pub fn claude_listed(answer: &Value) -> Option<Models> {
     })
 }
 
-/// A Claude model's name with its version, read from the id it resolves to: `claude-opus-5-5` is
-/// `Opus 5.5`, with a release date at its end dropped. None for an id of any other shape, such as
-/// one with a suffix in brackets, which then keeps the name Claude gives it: nothing is hand-kept.
 pub fn claude_version_name(resolved: &str) -> Option<String> {
     let mut parts = resolved.strip_prefix("claude-")?.split('-');
     let family = parts
@@ -437,7 +390,6 @@ pub fn claude_version_name(resolved: &str) -> Option<String> {
     Some(format!("{name} {}", version.join(".")))
 }
 
-/// `output`'s lines as they come, read on a thread of their own.
 fn lines_of(output: impl std::io::Read + Send + 'static) -> mpsc::Receiver<String> {
     let (send, lines) = mpsc::channel();
     std::thread::spawn(move || {
@@ -450,12 +402,7 @@ fn lines_of(output: impl std::io::Read + Send + 'static) -> mpsc::Receiver<Strin
     lines
 }
 
-/// Whether Codex is signed in, its plan, and the models it lists for the account, which change with
-/// the plan and Codex's version: asked of its app-server, as its own sign-in is, which starts no
-/// thread for it, and left after LIST_WAIT. `account/read` says an expired sign-in is out, where
-/// `codex login status` said in (#4099).
 fn codex_look(program: &Path, path: Option<&str>) -> (Ready, Option<String>, Option<Models>) {
-    // One older than the browser runs says so before any thread starts, rather than failing it.
     let mut version = command(program);
     version.arg("--version");
     if let Some(path) = path {
@@ -471,7 +418,6 @@ fn codex_look(program: &Path, path: Option<&str>) -> (Ready, Option<String>, Opt
         }
         Ok(_) => {}
     }
-    // In its home of ilo's, where it signs in for ilo, never the user's (codex.rs `home`).
     let Ok(home) = super::codex::made_home() else {
         log!("browser: codex's home couldn't be made");
         return (Ready::SignedOut, None, None);
@@ -533,17 +479,12 @@ fn codex_look(program: &Path, path: Option<&str>) -> (Ready, Option<String>, Opt
             }
         }
     })();
-    // Its input closes first: killing an npm shim's cmd.exe leaves the node it started, which
-    // ends as its input does.
     drop(stdin);
     _ = child.kill();
     _ = child.wait();
     (ready, plan, models)
 }
 
-/// Whether Codex's answer to `account/read` says it can run a task, and the ChatGPT plan it's on.
-/// Only the account's kind and plan are read, never its email. A provider that needs no OpenAI
-/// sign-in runs one signed out.
 pub fn codex_account(answer: &Value) -> (Ready, Option<String>) {
     let Some(result) = answer.get("result") else {
         return (Ready::SignedOut, None);
@@ -560,7 +501,6 @@ pub fn codex_account(answer: &Value) -> (Ready, Option<String>) {
     (ready, plan)
 }
 
-/// A plan's name as the row says it, for the plans the makers name: none for another.
 pub fn plan_name(plan: &str) -> Option<String> {
     let name = match plan.to_ascii_lowercase().as_str() {
         "free" => "Free",
@@ -577,8 +517,6 @@ pub fn plan_name(plan: &str) -> Option<String> {
     Some(name.to_string())
 }
 
-/// The models in Codex's answer to model/list, the hidden ones apart for More Models, and the one
-/// it marks its default, by id and name.
 pub fn codex_listed(answer: &Value) -> Models {
     let listed = answer.pointer("/result/data").and_then(Value::as_array);
     let named = |model: &Value| {
@@ -603,10 +541,6 @@ pub fn codex_listed(answer: &Value) -> Models {
     }
 }
 
-/// Whether `claude auth status --json` says the user is signed in.
-/// Whether a Claude Code that says it's signed in is signed in for woven. Where its sign-in is
-/// woven's own, from its box, that's only while the box's file `kept` is there, which is looked
-/// for and never read: a sign-in the user made in a terminal is where the box can't reach (#4497).
 pub fn claude_signed_in_here(kept: Option<&Path>) -> Ready {
     let there = |file: &Path| std::fs::symlink_metadata(file).is_ok_and(|meta| meta.is_file());
     match kept {
@@ -623,7 +557,6 @@ pub fn claude_signed_in(said: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// The executable `program` in the first directory of `path` that has it.
 pub fn find(program: &str, path: &str) -> Option<PathBuf> {
     std::env::split_paths(path)
         .map(|dir| dir.join(program))
@@ -643,9 +576,6 @@ fn is_executable(path: &Path) -> bool {
     metadata.is_file()
 }
 
-/// The PATH of the user's login shell, which an app opened from the Dock doesn't have: where npm,
-/// Homebrew and the CLIs' own installers put them. Asked once a run, of the shell alone: the CLI
-/// itself never runs through it, as an alias there could change its flags.
 #[cfg(not(windows))]
 fn login_path() -> &'static Option<String> {
     static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();

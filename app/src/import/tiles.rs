@@ -1,8 +1,3 @@
-//! The favorites an import offers, as tiles (#1673), one part for the first launch's Favorites
-//! step and Settings' end of an import: the site's letter on a plate over its name, ticked in the
-//! look's on colour at the cards' badge place, which a click unticks. They're four to a row across
-//! the view, and land as the cards do, in order of most visits.
-
 use std::time::Instant;
 
 use gpui::{AnyElement, Div, FontWeight, div, prelude::*, px, relative, svg};
@@ -16,29 +11,22 @@ use crate::tokens::shell::import::{
     BADGE, BADGE_INSET, CARD_GAP, TILE_HEIGHT, TILE_LETTER, TILE_NAME, TILE_NAME_GAP,
     TILE_NAME_LINE, TILE_PLATE, TILE_UNTICKED, TILES_PER_ROW,
 };
-// A badge changes as a glyph does, ux-spec's Glyph change, in `SWAP` all told.
 use crate::tokens::shell::swap::motion::SWAP;
 use crate::tokens::shell::task::motion::{CHIPS, CHIPS_STAGGER};
 
-/// A favorite offered, as its tile shows it.
 pub struct Tile {
-    /// The site's name, as the favorite's row would be named: "news.example.org".
     pub name: String,
     pub on: bool,
-    /// Its place among the tiles, which lands this many staggers after the first.
     pub index: usize,
-    /// When the tiles first showed, and when this one was last ticked or unticked.
     pub shown: Instant,
     pub toggled: Option<Instant>,
 }
 
 impl Tile {
-    /// When it starts landing.
     fn lands(&self) -> Instant {
         self.shown + std::time::Duration::from_secs_f32(CHIPS_STAGGER * self.index as f32)
     }
 
-    /// Whether it still moves at `now`: landing, or its badge changing.
     pub fn moving(&self, now: Instant) -> bool {
         let since = |at: Instant| now.saturating_duration_since(at).as_secs_f32();
         now < self.lands()
@@ -47,11 +35,8 @@ impl Tile {
     }
 }
 
-/// One tile, `settings`' on its group's fill, else on the first launch's ground; unticked, an
-/// outline with its letter and name quiet.
 pub fn tile(tile: &Tile, look: &Look, settings: bool, still: bool, now: Instant) -> Div {
     let (rise, came) = pose(tile.lands(), now, still);
-    // The plate a step further from the ground than the tile, as a control's hover is from it.
     let (fill, plate_fill) = match settings {
         true => (look.control, look.hovered),
         false => (look.surface, look.control),
@@ -111,8 +96,6 @@ pub fn tile(tile: &Tile, look: &Look, settings: bool, still: bool, now: Instant)
         )
 }
 
-/// The badge: the look's on colour with a tick, or an empty ring; for a moment after a click, the one
-/// before leaving as the new comes, each about the badge's middle.
 fn badge(tile: &Tile, look: &Look, still: bool, now: Instant) -> Div {
     let elapsed = tile
         .toggled
@@ -153,17 +136,12 @@ fn badge(tile: &Tile, look: &Look, still: bool, now: Instant) -> Div {
         .child(mark(tile.on, new_scale, new))
 }
 
-/// The tiles in rows of `tiles-per-row`, each a row's share wide less the gap. A single row is
-/// centred, under the view's centred heading and button; more rows keep their left edge, the
-/// last one's places left empty.
 pub fn grid(tiles: Vec<AnyElement>, look: &Look, settings: bool) -> Div {
     let per = TILES_PER_ROW as usize;
     let one_row = tiles.len() <= per;
     let mut rows = Vec::new();
     let mut tiles = tiles.into_iter().peekable();
     while tiles.peek().is_some() {
-        // Each tile in a place of its own, half the gap in from each side, so a row's places are
-        // its share wide whether it's full or not.
         let places = tiles.by_ref().take(per).map(|tile| {
             div()
                 .flex()
@@ -197,8 +175,6 @@ mod tests {
 
     use super::*;
 
-    /// The tiles land one stagger after another, and a tile ticked or unticked moves only while
-    /// its badge changes, so the offer asks for no frames once it's still.
     #[test]
     fn tiles_move_only_while_they_land_or_their_badge_changes() {
         let shown = Instant::now();

@@ -1,5 +1,3 @@
-//! The dialog's keys and clicks, on a host that records what the dialog asks of its window.
-
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px, size};
@@ -7,7 +5,6 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px, size};
 use super::*;
 use crate::settling::SETTLING;
 
-/// What the dialog asks of its window, and apart, in order, its holds of the keys around its hide.
 #[derive(Default)]
 struct Recorder(RefCell<Vec<String>>, RefCell<Vec<&'static str>>);
 
@@ -44,8 +41,6 @@ impl Host for Recorder {
     }
 }
 
-/// What the dialog asks of the host about the keys as it starts leaving: it holds them, and on the
-/// Mac it lets go of the clicks and the keyboard too (#3681).
 fn leaving() -> &'static [&'static str] {
     match LETS_GO_AS_IT_LEAVES {
         true => &["hold", "let go"],
@@ -53,7 +48,6 @@ fn leaving() -> &'static [&'static str] {
     }
 }
 
-/// The dialog, asking to delete a Space. The action records itself on the host when it runs.
 struct Asking {
     cx: VisualTestContext,
     host: Rc<Recorder>,
@@ -89,7 +83,6 @@ impl Asking {
         self.cx.run_until_parked();
     }
 
-    /// What the dialog asked of the host since the last time, once it has had time to leave.
     fn calls(&mut self) -> Vec<String> {
         self.cx
             .executor()
@@ -99,9 +92,6 @@ impl Asking {
     }
 }
 
-/// The keys typed as the dialog leaves, such as ⌥⌘N right after Esc, are held from the answer
-/// until it has hidden, then given to the browser window, which has the keyboard back by then,
-/// rather than lost to the dialog going (#1930). A click's answer holds them the same way.
 #[gpui::test]
 fn the_keys_typed_as_it_leaves_wait_for_the_window(cx: &mut TestAppContext) {
     let mut dialog = Asking::new(cx);
@@ -119,9 +109,6 @@ fn the_keys_typed_as_it_leaves_wait_for_the_window(cx: &mut TestAppContext) {
     );
 }
 
-/// On the Mac a page's question taken back, as its tab closed, lets go of the clicks and the
-/// keyboard as it starts to leave, and still holds the keys until it has hidden: a click on the
-/// page as it leaves reaches the page, and a key typed after it goes there (#3681).
 #[gpui::test]
 fn a_question_taken_back_lets_go_as_it_leaves_on_the_mac(cx: &mut TestAppContext) {
     let mut dialog = Asking::page(page_question(Vec::new(), None), cx);
@@ -139,8 +126,6 @@ fn a_question_taken_back_lets_go_as_it_leaves_on_the_mac(cx: &mut TestAppContext
     );
 }
 
-/// A question answered or taken back keeps the app's shortcuts waiting no longer, though it still
-/// draws its leaving: on Linux the keys are the browser window's at once (#3617).
 #[gpui::test]
 fn the_apps_shortcuts_wait_only_while_it_awaits_its_answer(cx: &mut TestAppContext) {
     let mut dialog = Asking::page(page_question(Vec::new(), None), cx);
@@ -178,7 +163,6 @@ fn escape_cancels(cx: &mut TestAppContext) {
 #[gpui::test]
 fn asked_to_close_it_cancels_and_its_window_stays(cx: &mut TestAppContext) {
     let mut dialog = Asking::new(cx);
-    // As Windows asks for Alt+F4 (#1362).
     assert!(
         !dialog.cx.simulate_close(),
         "the dialog's window let itself be closed"
@@ -191,7 +175,6 @@ fn return_deletes_once_the_dialog_has_gone(cx: &mut TestAppContext) {
     let mut dialog = Asking::new(cx);
     dialog.keys("enter");
     assert_eq!(dialog.host.0.borrow().as_slice(), ["show"]);
-    // A second ↩ while it leaves does nothing more.
     dialog.keys("enter");
     assert_eq!(dialog.calls(), ["show", "hide", "delete"]);
 }
@@ -199,15 +182,12 @@ fn return_deletes_once_the_dialog_has_gone(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_click_around_the_card_cancels(cx: &mut TestAppContext) {
     let mut dialog = Asking::new(cx);
-    // The card's middle, and then the dimmed window above it.
     dialog.click(400., 300.);
     assert_eq!(dialog.calls(), ["show"]);
     dialog.click(400., 40.);
     assert_eq!(dialog.calls(), ["hide"]);
 }
 
-/// VoiceOver reads the card as an alert by its question, with its detail after, and its buttons
-/// by their labels, and its press on one answers as a click does (#1381).
 #[gpui::test]
 fn voiceover_reads_the_question_and_its_buttons(cx: &mut TestAppContext) {
     use gpui::accesskit::{Action, Role};
@@ -259,7 +239,6 @@ fn a_window_s_question_shows_over_that_window(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
     cx.update(|cx| open(host.clone(), cx))
         .expect("no window for the dialog");
-    // A window behind another asks from its sidebar's context menu (#1432).
     cx.update(|cx| {
         let delete = Box::new(|_: &mut App| {});
         ask(
@@ -275,8 +254,6 @@ fn a_window_s_question_shows_over_that_window(cx: &mut TestAppContext) {
     assert_eq!(*host.0.borrow(), ["show in 2"]);
 }
 
-/// The dialog asking to quit, with "Quit, and don't ask again" at the left. Each answer records
-/// itself on the host when it runs.
 fn asking_to_quit(cx: &mut TestAppContext) -> Asking {
     let host = Rc::new(Recorder::default());
     let window = cx
@@ -327,15 +304,12 @@ fn return_quits_and_escape_doesnt(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_left_button_gives_the_other_answer(cx: &mut TestAppContext) {
     let mut dialog = asking_to_quit(cx);
-    // The card is centred in the 800 × 600 window, still 32 above its place as it comes down:
-    // 172 tall with no detail, its buttons 107 under its top and the left one 29 in.
     let card = (800. - WIDTH) / 2.;
     let buttons = (600. - 172.) / 2. - DROP + 1. + TEXT_INSET + TITLE_LINE + BUTTONS_UNDER_TITLE;
     dialog.click(card + 1. + BUTTON_INSET + 40., buttons + BUTTON_HEIGHT / 2.);
     assert_eq!(dialog.calls(), ["show", "hide", "always"]);
 }
 
-/// Chrome's question whether to add an extension, which records the answer on `host`.
 fn add_extension(action: &str, host: &Rc<Recorder>, cx: &mut App) {
     let question = Question {
         choice: None,
@@ -366,7 +340,6 @@ fn add_extension(action: &str, host: &Rc<Recorder>, cx: &mut App) {
     ask_chrome(question, answered, cx);
 }
 
-/// The dialog, open and asking nothing.
 fn opened(cx: &mut TestAppContext) -> (VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let window = cx
@@ -378,7 +351,6 @@ fn opened(cx: &mut TestAppContext) -> (VisualTestContext, Rc<Recorder>) {
 }
 
 impl Asking {
-    /// The dialog, asking Chrome's question.
     fn chrome(action: &str, cx: &mut TestAppContext) -> Self {
         let (cx, host) = opened(cx);
         cx.cx.update(|cx| add_extension(action, &host, cx));
@@ -386,7 +358,6 @@ impl Asking {
         Asking { cx, host }
     }
 
-    /// The dialog has been on screen long enough to take a yes.
     fn settle(&mut self) {
         self.cx.executor().advance_clock(SETTLING);
         self.cx.run_until_parked();
@@ -402,8 +373,6 @@ fn return_adds_the_extension_once_the_dialog_has_gone(cx: &mut TestAppContext) {
     assert_eq!(dialog.calls(), ["show", "hide", "yes"]);
 }
 
-/// A page can bring Chrome's question up under a double-click the user started, so for its first
-/// moment on screen ↩ doesn't add the extension, while escape still cancels.
 #[gpui::test]
 fn chromes_question_takes_no_yes_for_its_first_moment(cx: &mut TestAppContext) {
     let mut dialog = Asking::chrome("Add extension", cx);
@@ -435,12 +404,10 @@ fn a_question_chrome_takes_back_leaves_untold(cx: &mut TestAppContext) {
     let mut dialog = Asking::chrome("Add extension", cx);
     dialog.cx.cx.update(withdraw_chrome);
     assert_eq!(dialog.calls(), ["show", "hide"]);
-    // ↩ while it leaves answers nothing.
     dialog.keys("enter");
     assert_eq!(dialog.calls(), Vec::<String>::new());
 }
 
-/// Chrome's question whether to quit with a download running, where ↩ keeps it, as in Chrome's.
 fn asking_about_downloads(cx: &mut TestAppContext) -> Asking {
     let (cx, host) = opened(cx);
     let answers = host.clone();
@@ -471,7 +438,6 @@ fn asking_about_downloads(cx: &mut TestAppContext) -> Asking {
     Asking { cx, host }
 }
 
-/// The drivers choose a button by its label, as they do an alert's on the Mac.
 #[gpui::test]
 fn a_driver_chooses_a_button_by_its_label(cx: &mut TestAppContext) {
     let mut dialog = asking_about_downloads(cx);
@@ -482,7 +448,6 @@ fn a_driver_chooses_a_button_by_its_label(cx: &mut TestAppContext) {
     let mut dialog = asking_about_downloads(cx);
     assert!(dialog.cx.cx.update(|cx| choose("Continue Downloading", cx)));
     assert_eq!(dialog.calls(), ["show", "hide", "continue"]);
-    // With nothing asked, there's nothing to choose.
     assert!(!dialog.cx.cx.update(|cx| choose("Quit", cx)));
     let mut dialog = asking_about_downloads(cx);
     dialog.settle();
@@ -512,7 +477,6 @@ fn chromes_next_question_takes_the_place_of_the_last(cx: &mut TestAppContext) {
         .cx
         .cx
         .update(|cx| add_extension("Re-enable", &host, cx));
-    // The first leaves untold, and the second comes up after it.
     assert_eq!(dialog.calls(), ["show", "hide", "show"]);
     dialog.settle();
     dialog.keys("enter");
@@ -526,7 +490,6 @@ fn with_no_dialog_chrome_hears_no_at_once(cx: &mut TestAppContext) {
     assert_eq!(host.0.take(), ["no"]);
 }
 
-/// The account's question whether to add a device, which records the answer on `host`.
 fn add_device(host: &Rc<Recorder>, cx: &mut App) {
     let pairing = crate::account::Pairing {
         id: "p".into(),
@@ -545,9 +508,6 @@ fn add_device(host: &Rc<Recorder>, cx: &mut App) {
     ask_account(crate::account::pairing_question(&pairing), answered, cx);
 }
 
-/// Another device asks to be added while Chrome asks about an extension: it waits its turn, and
-/// neither takes the other's place. ↩ is Not me, even once it has settled, so a key meant for the
-/// page can't add a device: Add takes a click.
 #[gpui::test]
 fn the_accounts_question_waits_for_chromes_and_return_is_not_me(cx: &mut TestAppContext) {
     let mut dialog = Asking::chrome("Add extension", cx);
@@ -562,8 +522,6 @@ fn the_accounts_question_waits_for_chromes_and_return_is_not_me(cx: &mut TestApp
     assert_eq!(dialog.calls(), ["hide", "not me"]);
 }
 
-/// The core takes the account's question back, as another device took the request: it leaves
-/// untold, and Chrome's waiting behind it comes up.
 #[gpui::test]
 fn the_account_takes_its_question_back(cx: &mut TestAppContext) {
     let (cx, host) = opened(cx);
@@ -580,8 +538,6 @@ fn the_account_takes_its_question_back(cx: &mut TestAppContext) {
     assert_eq!(dialog.calls(), ["hide", "no"]);
 }
 
-/// A page's question, over its tab's card at `x`, which records its answer, with what was typed,
-/// on `host`.
 fn ask_from_page(
     (tab, id): (u64, u64),
     question: Question,
@@ -592,8 +548,6 @@ fn ask_from_page(
     ask_from_pane((tab, id), question, x, false, host, cx);
 }
 
-/// Asks as `ask_from_page` does, at rest if `rests`, where a click that focuses its pane says
-/// "focus pane" on `host`.
 fn ask_from_pane(
     (tab, id): (u64, u64),
     question: Question,
@@ -619,7 +573,6 @@ fn ask_from_pane(
     ask_page((tab, id), question, over, rests, focus_pane, answered, cx);
 }
 
-/// What a page asks: a confirm(), or with `fields` such as a prompt's, and a checkbox.
 fn page_question(fields: Vec<Field>, check: Option<&'static str>) -> Question {
     Question {
         choice: None,
@@ -646,7 +599,6 @@ fn field(text: &str, secure: bool) -> Field {
 }
 
 impl Asking {
-    /// The dialog, asking a page's `question` of tab 1, as its dialog 7.
     fn page(question: Question, cx: &mut TestAppContext) -> Self {
         let (cx, host) = opened(cx);
         cx.cx.update(crate::text_input::bind_keys);
@@ -657,8 +609,6 @@ impl Asking {
     }
 }
 
-/// What a page's dialog asked of the host from `shown` on, answered with `answer`: as it starts
-/// leaving on Linux, whose page has the keyboard back then, and once it has hidden elsewhere.
 fn left(shown: &[&str], answer: &str) -> Vec<String> {
     let mut calls: Vec<String> = shown.iter().map(|call| call.to_string()).collect();
     match PAGE_ANSWERED_AS_IT_LEAVES {
@@ -668,9 +618,6 @@ fn left(shown: &[&str], answer: &str) -> Vec<String> {
     calls
 }
 
-/// On Linux the page has the keyboard back as its dialog starts leaving, and Chromium drops its keys
-/// until its question is answered, so a shortcut typed right after Esc, such as ⌘L, needs the answer
-/// at once (#1711, #1963).
 #[gpui::test]
 fn a_pages_question_is_answered_once_the_page_has_the_keyboard_back(cx: &mut TestAppContext) {
     let mut dialog = Asking::page(page_question(Vec::new(), None), cx);
@@ -681,7 +628,6 @@ fn a_pages_question_is_answered_once_the_page_has_the_keyboard_back(cx: &mut Tes
 }
 
 impl Asking {
-    /// The dialog, asking a page's confirm() of tab 1 at rest, over a split view's other pane.
     fn resting(cx: &mut TestAppContext) -> Self {
         let (cx, host) = opened(cx);
         cx.cx.update(crate::text_input::bind_keys);
@@ -701,7 +647,6 @@ impl Asking {
         self.cx.run_until_parked();
     }
 
-    /// The card's bounds in the dialog's window, as it last drew.
     fn card(&mut self) -> Bounds<Pixels> {
         self.cx.cx.update(|cx| {
             let window = cx.global::<DialogWindow>().0;
@@ -717,7 +662,6 @@ impl Asking {
         })
     }
 
-    /// A point on OK, the card's last button, by its bottom right corner.
     fn on_ok(&mut self) -> (f32, f32) {
         let card = self.card();
         let x = f32::from(card.right()) - BUTTON_INSET - 12.;
@@ -731,14 +675,12 @@ fn a_pages_question_at_rest_leaves_the_keyboard_and_shortcuts(cx: &mut TestAppCo
     let mut dialog = Asking::resting(cx);
     let waits = |dialog: &mut Asking| dialog.cx.cx.update(|cx| (asking(cx), awaits_answer(cx)));
     assert_eq!(dialog.calls(), ["show over 100 at rest"]);
-    // The app's shortcuts wait for no question at rest: they're the page beside's.
     assert_eq!(
         waits(&mut dialog),
         (false, false),
         "at rest it held the keys"
     );
     assert!(dialog.cx.cx.update(|cx| asks_page(cx)));
-    // Its pane focused, it's live with the keyboard, and back at rest when the user leaves it.
     dialog.rest(false);
     assert_eq!(dialog.calls(), ["show over 100"]);
     assert_eq!(
@@ -762,7 +704,6 @@ fn a_click_on_a_resting_card_focuses_its_pane_without_answering(cx: &mut TestApp
     let card = dialog.card();
     dialog.click(f32::from(card.center().x), f32::from(card.top()) + 20.);
     assert_eq!(dialog.calls(), ["focus pane"]);
-    // And one on its dim beside the card, which a live one's leaves be.
     dialog.click(110., 20.);
     assert_eq!(dialog.calls(), ["focus pane"]);
 }
@@ -778,8 +719,6 @@ fn a_click_on_a_resting_ok_answers_it(cx: &mut TestAppContext) {
     assert!(calls.contains(&"focus pane".to_string()), "{calls:?}");
 }
 
-/// The click on a resting OK focuses its pane, so the shell asks again, live, while the card leaves
-/// with its answer, before the shell hears it: the answered question never shows again (#3231).
 #[gpui::test]
 fn a_resting_ok_answered_isnt_asked_again_as_its_pane_comes_live(cx: &mut TestAppContext) {
     let mut dialog = Asking::resting(cx);
@@ -801,8 +740,6 @@ fn a_resting_ok_answered_isnt_asked_again_as_its_pane_comes_live(cx: &mut TestAp
     assert!(dialog.calls().is_empty());
 }
 
-/// A page's question taken back, as its tab no longer shows, and asked again while it leaves, as
-/// the tab shows again, comes back once it has gone.
 #[gpui::test]
 fn a_pages_question_taken_back_and_asked_again_as_it_leaves_comes_back(cx: &mut TestAppContext) {
     let mut dialog = Asking::resting(cx);
@@ -812,9 +749,6 @@ fn a_pages_question_taken_back_and_asked_again_as_it_leaves_comes_back(cx: &mut 
     assert_eq!(dialog.calls(), ["hide", "show over 100 at rest"]);
 }
 
-/// A card at rest stays on screen while the user picks View › Appearance, which redraws every
-/// window before the shell gives the new palette, so the card draws again once the palette changes,
-/// where it kept the old tone on the dialogs run under Wayland.
 #[gpui::test]
 fn a_resting_card_draws_in_the_windows_new_tone(cx: &mut TestAppContext) {
     let mut dialog = Asking::resting(cx);
@@ -852,7 +786,6 @@ fn a_card_over_a_narrow_pane_takes_its_width(cx: &mut TestAppContext) {
     });
     dialog.cx.run_until_parked();
     let card = dialog.card();
-    // Inside its border, which the card's width takes in.
     assert_eq!(f32::from(card.size.width) + 2., 300. - 2. * PANE_MARGIN);
 }
 
@@ -872,8 +805,6 @@ fn a_click_on_the_cards_dim_leaves_a_pages_question(cx: &mut TestAppContext) {
     assert_eq!(dialog.calls(), left(&[], "cancel "));
 }
 
-/// A prompt's field stays as the window under the card goes from dark to light and back, and draws
-/// in the palette the card draws in each time, not in the one it was made in.
 #[gpui::test]
 fn a_prompts_field_follows_the_look(cx: &mut TestAppContext) {
     use crate::palette::{Palette, Tone as Look};
@@ -908,18 +839,13 @@ fn a_prompts_field_follows_the_look(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_prompt_answers_what_was_typed(cx: &mut TestAppContext) {
     let mut dialog = Asking::page(page_question(vec![field("Ada", false)], None), cx);
-    // What it starts with is selected, so typing replaces it.
     dialog.cx.simulate_input("Grace");
     dialog.keys("enter");
     assert_eq!(dialog.calls(), left(&["show over 100"], "accept Grace"));
 }
 
-/// An input method composes "ぴ" in the prompt's field, or with `commit` ends its composition as it
-/// does when it takes the key itself: committing `commit` in its place, or with it empty dropping
-/// it. Returns what the field shows, and whether it's marked.
 fn input_method(dialog: &mut Asking, commit: Option<&str>) -> (String, bool) {
     use gpui::EntityInputHandler as _;
-    // The test's window is the dialog's.
     let shown = dialog.cx.update(|window, cx| {
         let dialog = window
             .root::<Dialog>()
@@ -938,7 +864,6 @@ fn input_method(dialog: &mut Asking, commit: Option<&str>) -> (String, bool) {
     shown
 }
 
-/// What the prompt's field shows, and whether it's marked.
 fn marked(dialog: &mut Asking) -> (String, bool) {
     dialog.cx.update(|window, cx| {
         let dialog = window
@@ -950,9 +875,6 @@ fn marked(dialog: &mut Asking) -> (String, bool) {
     })
 }
 
-/// ↩ while an input method composes in a prompt's field is the composition's: it answers nothing
-/// and leaves the marked text for the method. Once the method has committed it, the next ↩
-/// answers with it.
 #[gpui::test]
 fn return_while_composing_answers_nothing(cx: &mut TestAppContext) {
     let mut dialog = Asking::page(page_question(vec![field("", false)], None), cx);
@@ -974,9 +896,6 @@ fn return_while_composing_answers_nothing(cx: &mut TestAppContext) {
     assert_eq!(dialog.calls(), left(&[], "accept aぴ"));
 }
 
-/// Esc while an input method composes in a prompt's field is the composition's: it cancels
-/// nothing and leaves the marked text for the method. Once the method has dropped it, the next Esc
-/// cancels.
 #[gpui::test]
 fn escape_while_composing_cancels_nothing(cx: &mut TestAppContext) {
     let mut dialog = Asking::page(page_question(vec![field("", false)], None), cx);
@@ -1024,7 +943,6 @@ fn a_reply_never_shows_what_was_typed(cx: &mut TestAppContext) {
         !shown.contains("secret") && !shown.contains("ada"),
         "{shown}"
     );
-    // Nor does the field show it, though it answers it.
     let mut dialog = Asking::page(page_question(vec![field("", true)], None), cx);
     dialog.cx.simulate_input("secret");
     let shown = dialog.cx.cx.update(|cx| {
@@ -1065,7 +983,6 @@ fn a_pages_question_taken_back_leaves_untold(cx: &mut TestAppContext) {
     let mut dialog = Asking::page(page_question(Vec::new(), None), cx);
     dialog.cx.cx.update(withdraw_page);
     assert_eq!(dialog.calls(), ["show over 100", "hide"]);
-    // Another tab's comes up in its place.
     let host = dialog.host.clone();
     dialog
         .cx
@@ -1086,16 +1003,13 @@ fn the_checkbox_answers_with_a_click(cx: &mut TestAppContext) {
             .update(cx, |dialog, _, cx| dialog.toggle_check(cx))
             .unwrap();
     });
-    // ↩ cancels, so a page can't time a key to open an app.
     dialog.keys("enter");
     assert_eq!(dialog.calls(), left(&["show over 100"], "cancel  checked"));
 }
 
-/// A window with a button all over it, and its own dialog, as Settings has on Linux.
 struct Covered {
     dialog: Entity<Dialog>,
     host: Rc<Recorder>,
-    /// Whether what's under hears a bare release as well as a click.
     hears_releases: bool,
 }
 
@@ -1156,7 +1070,6 @@ fn a_windows_own_dialog_covers_it_until_it_has_gone(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
     ask(cx);
-    // A click around the card cancels, and doesn't reach the window under it.
     click(342., 30., cx);
     assert_eq!(host.0.take(), ["show", "hide"]);
     click(342., 30., cx);
@@ -1167,7 +1080,6 @@ fn a_windows_own_dialog_covers_it_until_it_has_gone(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(host.0.take(), ["show", "hide", "delete"]);
 
-    // One that only a click answers: ↩ does nothing, and escape still cancels.
     on_return.set(Return::Nothing);
     ask(cx);
     cx.simulate_keystrokes("enter");
@@ -1186,8 +1098,6 @@ fn a_windows_own_dialog_covers_it_until_it_has_gone(cx: &mut TestAppContext) {
     assert_eq!(host.0.take(), ["hide"]);
 }
 
-/// The dialog is a large surface (motion.rs): it comes down into place over `LARGE`, opaque after
-/// `LARGE_OPAQUE`, and leaves back up the way it came, over the same time on the same curve.
 #[test]
 fn the_dialog_moves_as_a_large_surface() {
     let rest = Pose::arriving(LARGE);
@@ -1209,7 +1119,6 @@ fn the_dialog_moves_as_a_large_surface() {
     assert_eq!(rest.leaving(LARGE).raised, DROP);
 }
 
-/// Under Reduce Motion the dialog doesn't drop into place: it fades in where it rests (#1380).
 #[gpui::test]
 fn under_reduce_motion_the_dialog_fades_in_where_it_rests(cx: &mut TestAppContext) {
     let mut dialog = Asking::new(cx);
@@ -1235,8 +1144,6 @@ fn under_reduce_motion_the_dialog_fades_in_where_it_rests(cx: &mut TestAppContex
     assert_eq!(dialog.calls(), ["show", "hide"]);
 }
 
-/// The open-app dialog's "Always allow" line wraps inside the card, as its detail does, however
-/// long the site's name, and its box sits beside the label's first line (#1920).
 #[gpui::test]
 fn the_checkbox_label_wraps_inside_the_card(cx: &mut TestAppContext) {
     let label = "Always allow https://sign-in.a-very-long-identity-provider.example.com:8443 to \
@@ -1261,7 +1168,6 @@ fn the_checkbox_label_wraps_inside_the_card(cx: &mut TestAppContext) {
     let drawn = drawn.expect("the dialog asks nothing");
     let (card, check, label) = (drawn.card, drawn.check, drawn.label);
     assert!(card.size.width > px(0.), "the card wasn't drawn: {drawn:?}");
-    // Inside the card's text inset, as the detail's lines are.
     let right = card.right() - px(TEXT_INSET);
     assert!(
         label.right() <= right + px(0.5),
@@ -1273,7 +1179,6 @@ fn the_checkbox_label_wraps_inside_the_card(cx: &mut TestAppContext) {
         "the long label didn't wrap: {:?}",
         label.size.height
     );
-    // The box's middle is the first line's.
     let first_line = label.top() + px(DETAIL_LINE / 2.);
     let middle = check.top() + check.size.height / 2.;
     assert!(
@@ -1282,9 +1187,6 @@ fn the_checkbox_label_wraps_inside_the_card(cx: &mut TestAppContext) {
     );
 }
 
-/// A window's own dialog takes every press while it asks, and none once it's answered and
-/// leaving: a press then reaches what's under it, as a layer animating out is inert (#4108). The
-/// press that cancelled it stays spent until it's let go, so not even its release lands.
 #[gpui::test]
 fn a_press_as_a_windows_dialog_leaves_reaches_what_is_under_it(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -1311,7 +1213,6 @@ fn a_press_as_a_windows_dialog_leaves_reaches_what_is_under_it(cx: &mut TestAppC
     });
     cx.run_until_parked();
     let leaving = |cx: &mut VisualTestContext| cx.update(|_, cx| asks(&view.read(cx).dialog, cx));
-    // A press around the card cancels; held and let go, neither half reaches the window.
     let around = point(px(342.), px(30.));
     cx.simulate_mouse_down(around, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
@@ -1323,7 +1224,6 @@ fn a_press_as_a_windows_dialog_leaves_reaches_what_is_under_it(cx: &mut TestAppC
         ["show"],
         "the cancelling press reached the window"
     );
-    // A press as it leaves, where the card still is, goes to the window.
     assert!(leaving(cx), "the dialog had gone before the press");
     cx.simulate_click(point(px(342.), px(325.)), Modifiers::none());
     cx.run_until_parked();
@@ -1334,7 +1234,6 @@ fn a_press_as_a_windows_dialog_leaves_reaches_what_is_under_it(cx: &mut TestAppC
     );
 }
 
-/// A window with a control that opens its own dialog, and a root, which Settings is on Linux.
 struct Opened {
     dialog: Entity<Dialog>,
     root: FocusHandle,
@@ -1351,15 +1250,11 @@ impl Render for Opened {
     }
 }
 
-/// A window's own dialog gives the keyboard back to what opened it once it has gone, before its
-/// answer runs, so an answer that hands the keyboard on, as a login's Remove does to the row that
-/// takes its place, starts from the opener (#4108). If the opener has gone, the window has it.
 #[gpui::test]
 fn a_windows_own_dialog_gives_the_keyboard_back_before_its_answer(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
     let (view, cx) = cx.add_window_view(|window, cx| {
         let dialog = in_window(host.clone(), cx);
-        // As Settings' observer on Linux does.
         let mut asked = false;
         cx.observe_in(
             &dialog,
@@ -1395,7 +1290,6 @@ fn a_windows_own_dialog_gives_the_keyboard_back_before_its_answer(cx: &mut TestA
     let ask = |cx: &mut VisualTestContext| {
         let answered = host.clone();
         let window = cx.window_handle();
-        // Read as it answers, so the test holds no opener that went.
         let opened = view.clone();
         let remove = Box::new(move |cx: &mut App| {
             let had = (window.update(cx, |_, window, cx| {
@@ -1444,13 +1338,11 @@ fn a_windows_own_dialog_gives_the_keyboard_back_before_its_answer(cx: &mut TestA
     leave(cx);
     assert_eq!(host.0.take(), ["show", "hide", "remove at the opener"]);
     assert_eq!(focused(cx), "opener");
-    // Cancelled, the same.
     ask(cx);
     cx.simulate_keystrokes("escape");
     leave(cx);
     assert_eq!(host.0.take(), ["show", "hide"]);
     assert_eq!(focused(cx), "opener");
-    // The opener went as it asked: the window takes the keyboard.
     ask(cx);
     view.update(cx, |opened, cx| {
         opened.opener = None;
@@ -1463,8 +1355,6 @@ fn a_windows_own_dialog_gives_the_keyboard_back_before_its_answer(cx: &mut TestA
     assert_eq!(focused(cx), "root");
 }
 
-/// Escape goes to the topmost layer (#4108): the field's menu over a page's prompt, closed by its
-/// keys (as its Escape closes it), closes alone, and the next Escape cancels the prompt.
 #[gpui::test]
 fn escape_in_a_fields_menu_closes_the_menu_and_the_next_the_dialog(cx: &mut TestAppContext) {
     let mut dialog = Asking::page(page_question(vec![field("Ada", false)], None), cx);

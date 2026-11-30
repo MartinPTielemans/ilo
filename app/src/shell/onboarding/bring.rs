@@ -1,9 +1,3 @@
-//! Bring your stuff (first-run-v9 §5), on the import view's own state (crate::import, bring.rs):
-//! the browsers found in a row, none picked until the user picks one (#4449), which lifts in its
-//! cell on the selected plate; a copy of its icon at the flow's left end, a chip for each kind it
-//! has with its count, strands from the copy through each chip to the knot, and as an import
-//! writes each kind its strand draws. Then the favourites, as the step's second state.
-
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -19,30 +13,21 @@ use crate::product::PRODUCT;
 use crate::settings_rows::{named_button, named_check};
 use crate::tokens::shell::onboarding::card as t;
 
-/// The step's motion, the card's own: the view keeps what is picked and written.
 #[derive(Default)]
 pub(super) struct BringMotion {
-    /// The browser picked last and when, its icon lifting in its cell from then.
     pub(super) lift: Option<(usize, Instant)>,
-    /// Each kind written as the card shows it, its strand drawing from then.
     written: Vec<(Kind, Instant)>,
-    /// When the card said All here., the import over and every strand drawn.
     pub(super) all_here: Option<Instant>,
-    /// More… shows the browsers past the row's.
     more: bool,
-    /// The card goes on once All here. has shown, a timer set once an import.
     going: bool,
-    /// The last frame drew something moving, so the card asks for another.
     pub(super) moving: bool,
 }
 
-/// DRAW, the curve a cord drawing takes.
 fn drawing(x: f32) -> f32 {
     let [x1, y1, x2, y2] = t::DRAW;
     cubic_bezier(x1, y1, x2, y2, x.clamp(0., 1.))
 }
 
-/// A kind's glyph on its chip.
 fn glyph(kind: Kind) -> &'static str {
     match kind {
         Kind::Spaces => "icons/spaces.svg",
@@ -56,7 +41,6 @@ fn glyph(kind: Kind) -> &'static str {
     }
 }
 
-/// What a chip's count says: extensions are listed, never installed.
 fn counted(chip: &Chip) -> String {
     match chip.kind {
         Kind::Extensions => format!("{} listed", chip.count),
@@ -64,13 +48,11 @@ fn counted(chip: &Chip) -> String {
     }
 }
 
-/// The centre of the `at`th of `count` chips, on the step's centre line.
 fn chip_y(at: usize, count: usize) -> f32 {
     let [_, centre, _, _, _, pitch] = t::BRING_CHIP;
     centre + (at as f32 - (count.saturating_sub(1)) as f32 / 2.) * pitch
 }
 
-/// The point `along` a cubic from `from` to `to` that leaves and arrives level.
 fn strand_at(from: (f32, f32), to: (f32, f32), along: f32) -> (f32, f32) {
     let mid = (from.0 + to.0) / 2.;
     let (p0, p1, p2, p3) = (from, (mid, from.1), (mid, to.1), to);
@@ -86,7 +68,6 @@ fn strand_at(from: (f32, f32), to: (f32, f32), along: f32) -> (f32, f32) {
     (x, y)
 }
 
-/// A strand from `from` to `to`, `drawn` of it, in `ink`, at the card's `origin`.
 fn paint_strand(
     origin: gpui::Point<gpui::Pixels>,
     from: (f32, f32),
@@ -114,14 +95,12 @@ fn paint_strand(
 }
 
 impl Shell {
-    /// The import view the card holds.
     pub(super) fn bring_view(&self) -> Option<gpui::Entity<ImportView>> {
         self.importing
             .as_ref()
             .map(|importing| importing.view.clone())
     }
 
-    /// What the import view has for the card, its icons at the slot's size on `window`.
     pub(super) fn bring_state(&self, window: &Window, cx: &mut Context<Self>) -> Option<Bring> {
         let [_, _, slot] = t::BRING_SLOT;
         let pixels = (slot * window.scale_factor()).round() as u32;
@@ -129,7 +108,6 @@ impl Shell {
         Some(view.update(cx, |view, _| view.card_state(pixels)))
     }
 
-    /// The step as this frame draws it: what the view has, paced as the card shows it.
     pub(super) fn bring_now(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Bring> {
         let bring = self.bring_state(window, cx)?;
         self.bring_follow(&bring, cx);
@@ -140,8 +118,6 @@ impl Shell {
         Some(bring)
     }
 
-    /// The card's motion follows what the view says: a new pick lifts, each kind written takes its
-    /// time at least the step's gap after the one before, and once all are drawn, All here.
     fn bring_pace(&mut self, bring: &Bring) {
         let Some(onboarding) = self.onboarding.as_mut() else {
             return;
@@ -176,7 +152,6 @@ impl Shell {
         }
     }
 
-    /// The import view said something: the card paces it as a frame would.
     pub(super) fn bring_heard(&mut self, cx: &mut Context<Self>) {
         let Some(view) = self.bring_view() else {
             return;
@@ -185,8 +160,6 @@ impl Shell {
         self.bring_follow(&bring, cx);
     }
 
-    /// Paces what the view says, and once All here. is set, goes on after it has shown, to the
-    /// favourites where the import offers some.
     fn bring_follow(&mut self, bring: &Bring, cx: &mut Context<Self>) {
         self.bring_pace(bring);
         let Some(onboarding) = self.onboarding.as_mut() else {
@@ -215,8 +188,6 @@ impl Shell {
         .detach();
     }
 
-    /// The step's heading and its line: the kind being written while an import runs, then All
-    /// here.
     pub(super) fn bring_words(&self, bring: Option<&Bring>) -> Option<SharedString> {
         let onboarding = self.onboarding.as_ref()?;
         let Bringing::Running { chips, .. } = &bring?.state else {
@@ -235,15 +206,12 @@ impl Shell {
         Some(format!("{}…", kind.label()).into())
     }
 
-    /// Imports the chips on, from outside this update, as the import reads the Shell (#2428).
     pub(super) fn bring_import(&mut self, cx: &mut Context<Self>) {
         if let Some(view) = self.bring_view() {
             cx.defer(move |cx| view.update(cx, |view, cx| view.import(cx)));
         }
     }
 
-    /// Try Again: asks a stalled import's profiles again, as the view's own button does, or reads
-    /// again the browser that couldn't be read.
     pub(super) fn bring_try_again(&mut self, cx: &mut Context<Self>) {
         let Some(view) = self.bring_view() else {
             return;
@@ -258,7 +226,6 @@ impl Shell {
         }
     }
 
-    /// Whether the step is drawing: a pick's lift, a strand or the knot's gap.
     pub(super) fn bring_moving(&self, bring: Option<&Bring>) -> bool {
         let Some(onboarding) = self.onboarding.as_ref() else {
             return false;
@@ -268,7 +235,6 @@ impl Shell {
         let [rise, _] = t::BRING_LIFT;
         let lifting = (motion.lift)
             .is_some_and(|(_, at)| now.saturating_duration_since(at).as_secs_f32() < rise);
-        // A stalled import's knot stands still until it's asked again.
         let running = matches!(
             bring.map(|b| &b.state),
             Some(Bringing::Running { stalled: None, .. })
@@ -279,9 +245,6 @@ impl Shell {
         lifting || (running && closing)
     }
 
-    /// The step's controls over the whole card: the row of browsers, the picked one's copy, the
-    /// chips and their strands, and the knot; the line asking for a pick before one; or what keeps
-    /// the browser from being read.
     pub(super) fn bring_controls(
         &mut self,
         bring: Option<&Bring>,
@@ -306,8 +269,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The browsers found in a row, the rest past five behind More…. The one picked keeps its icon
-    /// in its cell, lifted on the one look's selected plate (#4401), so the row never has a gap.
     fn bring_browsers(
         &self,
         bring: &Bring,
@@ -336,7 +297,6 @@ impl Shell {
                     lift * super::arrive(now.saturating_duration_since(since).as_secs_f32() / rise)
                 }
             });
-        // check.sh clicks a browser where this says it is.
         let logged = (self.bring_view()).map(|view| view.read(cx).card_drawn());
         let plate = |name: &str, icon: Option<std::sync::Arc<gpui::RenderImage>>| match icon {
             Some(icon) => gpui::img(icon)
@@ -456,7 +416,6 @@ impl Shell {
             .children(cells)
     }
 
-    /// More…'s menu: the browsers past the row's, each a pick.
     fn bring_more(
         &self,
         rest: Vec<(usize, String)>,
@@ -499,7 +458,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// Picks the browser `at` in the card, which reads it.
     pub(super) fn bring_pick(&mut self, at: usize, cx: &mut Context<Self>) {
         if let Some(view) = self.bring_view() {
             view.update(cx, |view, cx| view.bring_from(at, cx));
@@ -507,8 +465,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// A copy of the picked browser's icon at the flow's left end, where its strands start: the
-    /// row keeps its own (#4449), and another pick swaps it with the counts.
     fn bring_copy(&self, bring: &Bring, inks: Inks) -> Option<AnyElement> {
         let (name, image) = bring.browsers.get(bring.picked?)?;
         let [slot_x, slot_y, slot] = t::BRING_SLOT;
@@ -527,7 +483,6 @@ impl Shell {
         )
     }
 
-    /// Before a pick, in the flow's place: the one line that asks for one.
     fn bring_unpicked(&self, inks: Inks) -> AnyElement {
         let [_, centre, ..] = t::BRING_CHIP;
         let [_, size, height] = t::LINE;
@@ -547,8 +502,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The chips in their column, the strands through them and the knot, or what keeps the browser
-    /// from being read.
     fn bring_kinds(
         &self,
         bring: &Bring,
@@ -571,7 +524,6 @@ impl Shell {
         };
         let running = matches!(bring.state, Bringing::Running { .. });
         let motion = self.onboarding.as_ref().map(|o| &o.bring);
-        // How long since `kind`'s strand began drawing, once it has.
         let written_at = |kind: Kind| {
             (motion?.written.iter())
                 .find(|(each, at)| *each == kind && *at <= now)
@@ -589,7 +541,6 @@ impl Shell {
         let icon_end = (slot_x + slot, slot_y + slot / 2.);
         let knot_start = (knot_x - knot / 2., knot_y);
         let _ = centre;
-        // Each strand: icon → chip, then chip → knot, each with its ghost and how far it's drawn.
         let strands: Vec<((f32, f32), (f32, f32), f32, f32)> = (chips.iter().enumerate())
             .flat_map(|(at, chip)| {
                 let y = chip_y(at, count);
@@ -686,7 +637,6 @@ impl Shell {
                                 .child(counted(chip)),
                         )
                         .children(self.place(Step::Import, chip_place(at)))
-                        // check.sh clicks a chip where this says it is.
                         .children(logged.clone().map(|logged| {
                             crate::settings_rows::drawn(format!("import-chip {label}"), logged)
                         })),
@@ -716,8 +666,6 @@ impl Shell {
         drawn
     }
 
-    /// Safari without Full Disk Access: the notice in Settings' form beside the icon, its way to
-    /// System Settings, read again as the app comes back.
     fn bring_notice(&self, name: &str, inks: Inks, cx: &mut Context<Self>) -> AnyElement {
         let [left, width] = t::BRING_NOTICE;
         let [_, slot_y, slot] = t::BRING_SLOT;
@@ -754,9 +702,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// What keeps the import from going on, `said`, with Try Again: a browser that couldn't be
-    /// read, which reads it again, another still to be picked; or a run whose profile hasn't
-    /// opened, which asks it again.
     fn bring_again(&self, said: String, inks: Inks, cx: &mut Context<Self>) -> AnyElement {
         let [_, centre, ..] = t::BRING_CHIP;
         let [_, size, height] = t::LINE;
@@ -782,8 +727,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The favourites, the step's second state: up to eight tiles, a click leaving one out, with
-    /// the picked icon's copy and the knot staying either side.
     pub(super) fn bring_tiles(
         &mut self,
         bring: Option<&Bring>,
@@ -894,7 +837,6 @@ impl Shell {
     }
 }
 
-/// A plate with a name's first letter, for a browser whose icon the system didn't give.
 fn letter_plate(name: &str, size: f32, inks: Inks) -> gpui::Div {
     let letter: String = (name.chars().next())
         .map(|c| c.to_uppercase().collect())
@@ -912,10 +854,8 @@ fn letter_plate(name: &str, size: f32, inks: Inks) -> gpui::Div {
         .child(letter)
 }
 
-/// The line in the flow's place until a browser is picked (#4449).
 pub(super) const PICK_A_BROWSER: &str = "Pick a browser to see what comes over.";
 
-/// What a test calls a browser's icon in its cell.
 fn icon_place(at: usize) -> &'static str {
     ["icon 0", "icon 1", "icon 2", "icon 3", "icon 4"]
         .get(at)
@@ -923,7 +863,6 @@ fn icon_place(at: usize) -> &'static str {
         .unwrap_or("icon")
 }
 
-/// What a test calls a browser's cell, a chip and a tile.
 fn browser_place(at: usize) -> &'static str {
     [
         "browser 0",
@@ -955,15 +894,12 @@ fn tile_place(at: usize) -> &'static str {
     .unwrap_or("tile")
 }
 
-/// The browser picked, by name.
 fn picked_name(bring: &Bring) -> String {
     (bring.picked)
         .and_then(|at| bring.browsers.get(at))
         .map_or(String::new(), |(name, _)| name.clone())
 }
 
-/// What keeps the import from going on, in the failure's place: a browser that couldn't be read,
-/// or a run whose profile is taking too long (FR20; v9 draws no stall).
 pub(super) fn bring_held(bring: &Bring) -> Option<String> {
     let name = picked_name(bring);
     match &bring.state {

@@ -1,12 +1,4 @@
 # check.sh runs this at 85.
-# A thread searches with the search engine of its Space's profile, whichever Space the window
-# shows: one asked from a Space in a second profile, which picked Microsoft Bing, searches Bing
-# while the window shows the first profile's Space, and one asked from that Space searches
-# DuckDuckGo while the window shows the second's. Each thread runs on a stand-in for claude, found
-# where Claude Code's installer puts it, in a home of the run's own, never a real account: it
-# searches with the browser's own tool once the run says go. A core from before
-# bc_profile_search_url searches by the window's Space, which the app says as it starts, and the
-# run skips. The Mac's, as the stand-in thread runs there.
 
 if [ "$(uname)" != Darwin ]; then
   echo "skip: a thread's search by its Space's profile. The stand-in thread runs on the Mac."
@@ -18,12 +10,6 @@ rm -f "$saved" "$launch_frame"
 home="$PWD/$out/thread-search-home"
 rm -rf "$home"
 mkdir -p "$home/.local/bin"
-# The stand-in, in the system's Perl, which a task's box lets its program start where it doesn't
-# the run's Python: signed in, nothing for the models ask, and on a task the words its first
-# message asks for after "Search for ", searched once go-<words> is beside the waiting-<words> it
-# leaves in its own temporary folder, the one folder of the profile it writes. The page load proves
-# the search, as a runner may never get an engine's answer (#1875), so the turn ends as the run
-# quits.
 cat > "$home/.local/bin/claude" << 'PL'
 #!/usr/bin/perl
 use strict;
@@ -90,9 +76,7 @@ chmod +x "$home/.local/bin/claude"
 echo 'export PATH="$HOME/.local/bin:$PATH"' > "$home/.zshrc"
 agents_file="$(dirname "$saved")/Agents"
 printf '{"on":true,"agents":[]}' > "$agents_file"
-# The stand-in says it's signed in, which the browser believes only beside its box's sign-in.
 claude_box_signed_in
-# The PATH the Dock and Finder give an app, and zsh's files from the run's home.
 HOME="$home" ZDOTDIR="$home" SHELL=/bin/zsh PATH=/usr/bin:/bin:/usr/sbin:/sbin BROWSER_DRIVE=1 \
   BROWSER_URL='data:text/html,<title>thread search</title>' "$browser" < "$out/drive" > "$log" 2>&1 &
 pid=$!
@@ -108,7 +92,6 @@ if grep -q '^browser: core searches by window$' "$log"; then
 fi
 first=$(space)
 default=$(sed -n "s/^browser: profiled space $first \([0-9]*\)\$/\1/p" "$log" | tail -1)
-# A second Space, empty, which the command bar's New Profile puts in a new profile.
 send menu New Space…
 expect "^browser: spaces $first [0-9]*\$" "New Space didn't make a second Space"
 second=$(grep '^browser: spaces' "$log" | tail -1 | cut -d' ' -f4)
@@ -117,8 +100,6 @@ send type work
 send key return
 expect "^browser: create space $second work\$" "return didn't name the Space"
 expect '^browser: space form gone$' "the form didn't leave after return"
-# The Space shows no page, so it rests on ⌘T's bar drawn in place, which ⌘L gives the keyboard
-# rather than opening the command bar over it (#4140): the same bar, its commands the same.
 resting_key l "new Space"
 send type "new profile"
 expect '^browser: command bar commands "new profile": New Profile' "the resting bar didn't find New Profile first"
@@ -129,7 +110,6 @@ send key return
 expect '^browser: create profile [0-9]* Profile 2$' "New Profile didn't make a profile"
 work=$(sed -n 's/^browser: create profile \([0-9]*\) .*/\1/p' "$log" | tail -1)
 expect "^browser: profiled space $second $work\$" "the second Space didn't go into the new profile"
-# The second profile searches with Microsoft Bing, the first keeping DuckDuckGo.
 send menu Settings…
 settings_on_general "Settings… didn't show Settings"
 post clickkey $(drawn "scope")
@@ -142,10 +122,6 @@ send choose Microsoft Bing
 expect "^browser: profile $work searches with Microsoft Bing\$" "choosing Bing didn't set the second profile's"
 send key w cmd
 expect '^browser: settings hidden$' "⌘W didn't hide Settings"
-# search <words> <Space it's asked from> <Space then shown> <⌃ key for it> <engine's search URL>:
-# a thread asked from the one searches for words with the engine of its profile while the window
-# shows the other. The second Space shows no page, so there ⌘T gives the keyboard to its resting
-# bar, ⌘T's drawn in place, whose ⇥ asks as the command bar's does (#4140).
 search() {
   if [ "$2" = "$second" ]; then
     resting_key t "second Space"
@@ -156,7 +132,6 @@ search() {
   send type "Search for $1"
   send key tab
   expect '^browser: command bar asks an agent$' "⇥ didn't make what was typed a task"
-  # A launch looks for no assistant: the ask's first showing does (Agents::task_ask_shown).
   await "^browser: task agent claude is SignedIn at $home/.local/bin/claude\$" ||
     fail "the stand-in claude wasn't found signed in: $(grep '^browser: task agent claude ' "$log" | tail -1)"
   send key return
@@ -185,7 +160,6 @@ search() {
 search "night trains" "$second" "$first" 1 'https://www\.bing\.com/search?q='
 search "sleeper trains" "$first" "$second" 2 'https://duckduckgo\.com/?q='
 ../tools/window-screenshot.sh "$pid" "$out/thread-search.png" || fail "no window to capture"
-# Closing the last window quits, and each task ends without the browser crashing on its Space.
 quit
 [ "$(grep -c '^browser: task task-[0-9]* dropped$' "$log")" = 2 ] ||
   fail "quitting didn't end both tasks: $(grep '^browser: task ' "$log" | tail -2)"

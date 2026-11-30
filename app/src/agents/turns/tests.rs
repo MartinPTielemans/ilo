@@ -1,5 +1,3 @@
-//! A conversation's every order: what the user says, the model streams and the tools answer.
-
 use std::time::{Duration, Instant};
 
 use serde_json::json;
@@ -29,7 +27,6 @@ fn call(id: &str, name: &str) -> Delta {
     }
 }
 
-/// The request of the one Model step among `steps`, and its turn.
 fn model(steps: &[Step]) -> (u32, &Request) {
     let models: Vec<_> = steps
         .iter()
@@ -97,7 +94,6 @@ fn parallel_calls_run_as_they_come_and_the_model_goes_on_with_every_result_in_ca
     );
     let steps = turns.delta(turn, call("b", "read"), now);
     assert!(matches!(steps.last(), Some(Step::Run { id, .. }) if id == "b"));
-    // The second result in before the model's end: it waits for the first and for the end.
     assert!(turns.result("b", text("page b"), false).is_empty());
     assert!(turns.delta(turn, Delta::Ended(Stop::Calls), now).is_empty());
     let steps = turns.result("a", text("page a"), false);
@@ -199,14 +195,12 @@ fn stopping_answers_each_call_out_cancels_the_turn_and_keeps_the_queue() {
             error: true
         })
     );
-    // The stopped turn's stream and its call's answer aren't heard.
     assert!(
         turns
             .delta(turn, Delta::Text("late".into()), now)
             .is_empty()
     );
     assert!(turns.result("a", text("opened"), false).is_empty());
-    // What waited goes first, the steer it was given ahead of the queue.
     let queued: Vec<_> = turns.queued().cloned().collect();
     assert_eq!(queued, [text("Aisle"), text("Later")]);
     let steps = turns.say(text("Go on"), false);
@@ -287,8 +281,6 @@ fn signed_reasoning_stays_in_place_before_what_followed_it() {
 
 #[test]
 fn older_results_give_way_to_a_line_naming_them_once_the_request_nears_the_context() {
-    // 1000 tokens of context, 800 of room, less 100 out: 700, so two 1200-character results fit
-    // and a third doesn't.
     let mut turns = turns(1000);
     let now = Instant::now();
     let page = "x".repeat(1200);
@@ -325,7 +317,6 @@ fn a_conversation_still_too_long_is_summed_up_before_the_users_latest_turn() {
     let (turn, _) = model(&turns.say(text(&long), false));
     turns.delta(turn, Delta::Text("Read it.".into()), now);
     turns.delta(turn, Delta::Ended(Stop::Done), now);
-    // Nothing to drop but the first turn itself: it's summed up, and nothing of that is shown.
     let steps = turns.say(text("Now book"), false);
     assert!(outs(&steps).is_empty());
     let (summing, request) = model(&steps);
@@ -344,8 +335,6 @@ fn a_conversation_still_too_long_is_summed_up_before_the_users_latest_turn() {
     );
 }
 
-/// What a kept file holds is what the next call sends: a result made room for is its stub there
-/// too, never the words it dropped.
 #[test]
 fn the_kept_conversation_holds_a_dropped_results_stub_and_never_its_words() {
     let mut turns = turns(1000);
@@ -363,8 +352,6 @@ fn the_kept_conversation_holds_a_dropped_results_stub_and_never_its_words() {
     assert!(file.contains(&pages[2]));
 }
 
-/// A result from a page whose words are never kept is read by the model as it came, and kept as
-/// `WITHHELD` with its call's id, so the conversation is still one a maker takes.
 #[test]
 fn a_withheld_result_goes_to_the_model_and_is_kept_as_its_stub() {
     let mut turns = turns(100_000);
@@ -390,8 +377,6 @@ fn a_withheld_result_goes_to_the_model_and_is_kept_as_its_stub() {
     assert!(!file.contains("hunter2"));
 }
 
-/// A conversation printed by mistake, as in a log line or a crash report, says its items' kinds
-/// and lengths alone.
 #[test]
 fn an_item_prints_its_kind_and_lengths_alone() {
     let items = [
@@ -416,9 +401,6 @@ fn an_item_prints_its_kind_and_lengths_alone() {
     );
 }
 
-/// Summing up lists the tools, as a maker takes no conversation with calls in it without them,
-/// but lets none be called, and reads the conversation as it may be kept: a withheld result's
-/// words never reach the summary, which the kept file holds (#4538).
 #[test]
 fn a_summing_up_calls_no_tool_and_never_reads_a_withheld_result() {
     let tool = Tool {
@@ -431,7 +413,6 @@ fn a_summing_up_calls_no_tool_and_never_reads_a_withheld_result() {
     let secret = "vault-secret ".repeat(260);
     let (turn, _) = model(&turns.say(text("Read my vault"), false));
     turns.delta(turn, call("a", "read"), now);
-    // Two messages steered in, which go with the result.
     turns.say(text("Also the notes"), true);
     turns.say(text("And the dates"), true);
     turns.delta(turn, Delta::Ended(Stop::Calls), now);

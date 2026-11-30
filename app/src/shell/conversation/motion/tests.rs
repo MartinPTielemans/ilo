@@ -1,5 +1,3 @@
-//! What moves in a conversation as it changes, and when, from the changes alone.
-
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -226,7 +224,6 @@ fn what_is_written_fades_in_only_where_it_grew_at_most_once_a_frame() {
         "a new block starts its own"
     );
 
-    // Once a run has faded in, it goes, and only the newer still fade.
     motion.settle(at(start, 0.03 + STREAM + 0.005));
     assert_eq!(motion.runs(1).len(), 1);
 }
@@ -251,7 +248,6 @@ fn a_character_fades_with_the_run_it_came_in() {
     assert_eq!(now[0].0, 0..4);
     assert_eq!(now[1].0, 4..9);
     assert!(now[0].1 > now[1].1, "the older run is further in");
-    // Once the first has come, only the second fades.
     let later = fading(&runs, 0, 9, at(start, STREAM + 0.01));
     assert_eq!(
         later
@@ -260,7 +256,6 @@ fn a_character_fades_with_the_run_it_came_in() {
             .collect::<Vec<_>>(),
         [4..9]
     );
-    // A block before the runs shows as it is.
     assert!(
         fading(&runs[1..], 0, 9, at(start, 0.12))
             .iter()
@@ -350,7 +345,6 @@ fn chips_rise_in_one_after_another() {
     );
 }
 
-/// A trace at work as `trace` gives it, with `helpers` helpers' lines before its steps (#4102).
 fn with_helpers(helpers: usize, steps: usize) -> Line {
     let Line::Trace(mut trace) = trace(true, steps) else {
         unreachable!()
@@ -367,8 +361,6 @@ fn with_helpers(helpers: usize, steps: usize) -> Line {
     Line::Trace(trace)
 }
 
-/// The fold over a stretch of work counts nothing, so a helper that comes changes none of its words:
-/// the helper's line rises in as a step's does, and nothing crossfades.
 #[test]
 fn a_helper_that_comes_changes_nothing_on_the_fold() {
     let start = Instant::now();

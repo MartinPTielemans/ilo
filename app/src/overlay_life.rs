@@ -1,91 +1,49 @@
-//! An overlay's life, from hidden to shown and back, as one state and the events that move it
-//! (#2584). An overlay is a window kept hidden and shown again over a browser window, and four bugs
-//! in one week were a hidden window's state gone stale, each an order of events no one wrote down:
-//! the pointer's capture after a menu (#2516), the drawing device after an adapter restart (#2536),
-//! the scale it was told while hidden (#2541), and the keyboard Windows gave a hidden one (#2545).
-//! The host keeps one `Life` an overlay and carries out the `Actions` each event returns: Windows'
-//! (platform/windows/host.cc) through `browser_overlay_step`.
-
-/// Where an overlay is in its life.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Life {
-    /// The UI has it hidden, and it's off screen.
     Hidden = 0,
-    /// The UI shows it, but it's off screen with its minimized browser window, until that comes
-    /// back.
     Placed = 1,
-    /// On screen, without the keyboard.
     Shown = 2,
-    /// On screen, with the keyboard.
     Key = 3,
-    /// The UI has hidden it, and it fades out on screen.
     Hiding = 4,
 }
 
-/// What happened to an overlay, from the UI, the user or the OS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
-    /// The UI shows it, with the keyboard if `keyboard`. Over a browser window that's `minimized`
-    /// it would stand alone over nothing. `later`, it goes on screen at a later `Show`, once the UI
-    /// has drawn it as it is now. Again while shown, it's placed again.
     Show {
         keyboard: bool,
         minimized: bool,
         later: bool,
     },
-    /// The UI hides it, fading out if `fade`.
-    Hide { fade: bool },
-    /// Its fade out ended.
+    Hide {
+        fade: bool,
+    },
     Faded,
-    /// A press went to it, which takes the pointer's capture until its release.
     Pressed,
-    /// A press went to another of the app's windows while it was on screen.
     ClickedOutside,
-    /// Its browser window's scale changed.
     ScaleChanged,
-    /// The drawing device was lost, and a new one made.
     DeviceLost,
-    /// Its browser window was minimized, and the OS took it off screen with it. Only one on screen
-    /// hears it.
     Minimized,
-    /// Its browser window came back, and the OS puts it back on screen. Only one it took off hears
-    /// it.
     Restored,
-    /// It became the active window, by the user or by the OS.
     Activated,
-    /// It stopped being the active window.
     Deactivated,
 }
 
-/// What the host does for an event, in this order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Actions(pub u16);
 
 impl Actions {
     pub const NONE: Self = Self(0);
-    /// A press held in another window lets go of the pointer, which this one takes with the
-    /// keyboard: its release may never reach that window, as the menu's hook takes it (#2516).
     pub const TAKE_POINTER: Self = Self(1 << 0);
-    /// Moved and sized over its browser window.
     pub const PLACE: Self = Self(1 << 1);
-    /// Told its browser window's scale, which one off screen may not have heard (#2541).
     pub const TELL_SCALE: Self = Self(1 << 2);
-    /// Put on screen, which draws it.
     pub const ON_SCREEN: Self = Self(1 << 3);
-    /// Given the keyboard.
     pub const TAKE_KEYBOARD: Self = Self(1 << 4);
-    /// Lets go of the pointer if it holds it, so its moves don't go where nothing shows.
     pub const LET_GO: Self = Self(1 << 5);
-    /// Taken off screen.
     pub const OFF_SCREEN: Self = Self(1 << 6);
-    /// Gives the keyboard, if it has it, back to what had it before (#2545).
     pub const GIVE_BACK: Self = Self(1 << 7);
-    /// Stays off screen as the OS puts it back with its browser window (#1346).
     pub const KEEP_OFF: Self = Self(1 << 8);
-    /// Draws again, on the new device (#2536).
     pub const DRAW: Self = Self(1 << 9);
-    /// Tells the UI the user left it, or that it can't show, which hides it.
     pub const DISMISS: Self = Self(1 << 10);
 
     pub fn has(self, action: Self) -> bool {
@@ -100,22 +58,18 @@ impl std::ops::BitOr for Actions {
     }
 }
 
-/// The life after `event`, and what the host does for it.
 pub fn step(life: Life, event: Event) -> (Life, Actions) {
     use Actions as A;
     use Event::*;
     use Life::*;
     let on_screen = matches!(life, Shown | Key | Hiding);
     match (life, event) {
-        // One the OS took off with its window comes back with it.
         (
             Placed,
             Show {
                 minimized: true, ..
             },
         ) => (Placed, A::NONE),
-        // Alone on screen it would stand where the window was, as the menu and the command bar
-        // never have (#1346).
         (
             Hidden | Shown | Key | Hiding,
             Show {
@@ -147,49 +101,34 @@ pub fn step(life: Life, event: Event) -> (Life, Actions) {
         }
         (_, Faded) => (life, A::NONE),
 
-        // The OS sends a press only to a window on screen, which GPUI captures the pointer for.
         (_, Pressed) => (life, A::NONE),
         (Shown | Key, ClickedOutside) => (life, A::DISMISS),
         (_, ClickedOutside) => (life, A::NONE),
 
-        // One off screen is told as it's shown.
         (_, ScaleChanged) if on_screen => (life, A::TELL_SCALE),
         (_, ScaleChanged) => (life, A::NONE),
-        // One off screen draws as it's shown.
         (_, DeviceLost) if on_screen => (life, A::DRAW),
         (_, DeviceLost) => (life, A::NONE),
 
-        // Off screen with its window, it holds nothing a press gave it.
         (Shown | Key, Minimized) => (Placed, A::LET_GO),
-        // Faded out off screen.
         (Hiding, Minimized) => (Hidden, A::LET_GO),
         (_, Minimized) => (life, A::NONE),
         (Placed, Restored) => (Shown, A::TELL_SCALE),
-        // The UI hid it meanwhile.
         (Hidden, Restored) => (Hidden, A::KEEP_OFF),
         (_, Restored) => (life, A::NONE),
 
-        // With the keyboard it takes the pointer, however it came to have it.
         (Shown, Activated) => (Key, A::TAKE_POINTER),
         (Key, Activated) => (Key, A::NONE),
-        // The UI doesn't show it: what Windows made active after Win+D (#2545).
         (Hidden | Placed | Hiding, Activated) => (life, A::GIVE_BACK),
-        // Whether the user left it is the host's to say: a menu over it or its own browser window
-        // taking the keyboard isn't the user leaving it.
         (Key, Deactivated) => (Shown, A::NONE),
         (_, Deactivated) => (life, A::NONE),
     }
 }
 
-/// `Show`'s and `Hide`'s flags, as `browser_overlay_step` takes them.
 pub const KEYBOARD: u8 = 1 << 0;
 pub const MINIMIZED: u8 = 1 << 1;
-/// `Show`'s `later`, or `Hide`'s `fade`.
 pub const LATER: u8 = 1 << 2;
 
-/// `step` for the Windows host (platform/windows/host.cc): `life` and `event` as `Life` and the
-/// order of `Event` number them, with `flags` for `Show` and `Hide`, to the next life in the low
-/// byte and the actions above it.
 #[unsafe(no_mangle)]
 pub extern "C" fn browser_overlay_step(life: u8, event: u8, flags: u8) -> u32 {
     let life = match life {
@@ -228,7 +167,6 @@ mod tests {
 
     use super::*;
 
-    /// Who has the keyboard or the pointer's capture.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     enum Holder {
         Nobody,
@@ -239,16 +177,12 @@ mod tests {
 
     const OVERLAYS: usize = 2;
 
-    /// A browser window, two overlays over it and the OS around them, as the host sees it.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     struct World {
         life: [Life; OVERLAYS],
         on_screen: [bool; OVERLAYS],
-        /// Whether each has the scale its browser window has now.
         scaled: [bool; OVERLAYS],
-        /// Whether each last drew on the device there is now.
         drawn: [bool; OVERLAYS],
-        /// Those the OS took off screen with the minimized window, which it puts back.
         taken_off: [bool; OVERLAYS],
         minimized: bool,
         keyboard: Holder,
@@ -269,7 +203,6 @@ mod tests {
             }
         }
 
-        /// Steps overlay `i` with `event` and carries out what it returns, as the host does.
         fn deliver(&mut self, i: usize, event: Event, depth: usize) {
             let (life, actions) = step(self.life[i], event);
             self.life[i] = life;
@@ -298,15 +231,12 @@ mod tests {
                 self.on_screen[i] = false;
             }
             if actions.has(Actions::GIVE_BACK) && self.keyboard == Holder::Overlay(i) {
-                // To its browser window, unless that's minimized.
                 if !self.minimized {
                     self.give_keyboard(Holder::Browser, depth);
                 }
             }
         }
 
-        /// The OS moves the keyboard to `to`, telling the overlay that had it and the one that
-        /// has it, whose answers may move it again.
         fn give_keyboard(&mut self, to: Holder, depth: usize) {
             let from = self.keyboard;
             if from == to {
@@ -324,7 +254,6 @@ mod tests {
             }
         }
 
-        /// Every next world, by any one thing the UI, the user or the OS can do now.
         fn next(&self) -> Vec<(String, World)> {
             let mut next = Vec::new();
             let mut add = |what: String, change: &dyn Fn(&mut World)| {
@@ -339,8 +268,6 @@ mod tests {
                             format!("ui shows {i}, keyboard {keyboard}, later {later}"),
                             &|w| {
                                 let minimized = w.minimized;
-                                // Without the keyboard while its window is minimized, which is never
-                                // in front.
                                 let keyboard = keyboard && !minimized;
                                 w.deliver(
                                     i,
@@ -376,8 +303,6 @@ mod tests {
                         }
                     });
                 }
-                // Windows activates a window the browser window owns as that comes back, hidden
-                // or not (#2545), and the user one on screen.
                 if !self.minimized {
                     add(format!("the OS activates {i}"), &|w| {
                         w.give_keyboard(Holder::Overlay(i), 0)
@@ -399,7 +324,6 @@ mod tests {
                 w.give_keyboard(Holder::OtherApp, 0)
             });
             add("scale changes".into(), &|w| {
-                // Told no window: the OS tells one on screen, but the model doesn't count on it.
                 w.scaled = [false; OVERLAYS];
                 for i in 0..OVERLAYS {
                     w.deliver(i, Event::ScaleChanged, 0);
@@ -414,8 +338,6 @@ mod tests {
             if self.minimized {
                 add("restored".into(), &|w| {
                     w.minimized = false;
-                    // Windows tells only those it took off, and puts back those it isn't told to
-                    // keep off.
                     let taken_off: Vec<_> = (0..OVERLAYS).filter(|&i| w.taken_off[i]).collect();
                     for i in taken_off {
                         let (_, actions) = step(w.life[i], Event::Restored);
@@ -432,7 +354,6 @@ mod tests {
                 add("minimized".into(), &|w| {
                     w.minimized = true;
                     w.give_keyboard(Holder::OtherApp, 0);
-                    // Windows takes off and tells only those on screen.
                     for i in 0..OVERLAYS {
                         w.taken_off[i] = w.on_screen[i];
                         w.on_screen[i] = false;
@@ -446,7 +367,6 @@ mod tests {
             next
         }
 
-        /// What an overlay's life promises, or the first promise broken.
         fn broken(&self) -> Option<String> {
             let keys = (0..OVERLAYS).filter(|&i| self.life[i] == Life::Key).count();
             if keys > 1 {
@@ -496,8 +416,6 @@ mod tests {
         }
     }
 
-    /// Every world reachable from launch, by any order of events of any length, keeps every
-    /// promise, and the path to the first that doesn't is the failure.
     #[test]
     fn every_order_of_events_keeps_an_overlays_promises() {
         let start = World::new();
@@ -515,7 +433,6 @@ mod tests {
                 }
             }
         }
-        // Each life is reached, so none is left untested.
         for life in [
             Life::Hidden,
             Life::Placed,
@@ -530,10 +447,8 @@ mod tests {
         }
     }
 
-    /// The four bugs of #2563, as the orders that made them.
     #[test]
     fn a_hidden_window_keeps_nothing_it_held() {
-        // #2516: a press held in the browser window, and the menu shown with the keyboard.
         let mut world = World::new();
         world.capture = Holder::Browser;
         world.deliver(
@@ -551,7 +466,6 @@ mod tests {
             "the browser window kept the pointer"
         );
 
-        // #2541: the scale changed while it was hidden.
         let mut world = World::new();
         world.scaled = [false; OVERLAYS];
         world.deliver(
@@ -568,7 +482,6 @@ mod tests {
             "shown at the scale it was told while hidden"
         );
 
-        // #2545: Win+D and back, and Windows activates the hidden command bar.
         let mut world = World::new();
         world.give_keyboard(Holder::Overlay(0), 0);
         assert_eq!(
@@ -577,7 +490,6 @@ mod tests {
             "the hidden bar kept the keyboard"
         );
 
-        // #2536: the device lost under the open bar.
         let mut world = World::new();
         world.deliver(
             0,

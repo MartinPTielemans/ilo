@@ -1,10 +1,3 @@
-// Asks GitHub how ilo stands and writes it where the site reads it: its stars and the people who
-// have written it in src/github.json, and each of their faces in public/media/contributors, so a
-// visitor's browser asks GitHub for nothing. The deploy runs it before the build
-// (.github/workflows/site.yml), and nothing commits what it writes: what's committed is what the
-// site shows when GitHub doesn't answer, which is never a reason not to deploy.
-//
-//   node tools/numbers.mjs        (GH_TOKEN, if set, is who asks)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const REPO = "MartinPTielemans/ilo";
@@ -19,7 +12,6 @@ const ask = async (path) => {
   if (!answer.ok) throw new Error(`GitHub answered ${answer.status} for ${path}`);
   return answer.json();
 };
-/** A picture's file ending, from what GitHub says it is. */
 const ENDING = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -30,12 +22,10 @@ const ENDING = {
 try {
   const before = JSON.parse(readFileSync(json, "utf8"));
   const { stargazers_count: stars } = await ask("");
-  // People only, most commits first, as GitHub lists them. Bots have written none of ilo.
   const people = (await ask("/contributors?per_page=100")).filter((one) => one.type === "User");
   mkdirSync(faces, { recursive: true });
   const contributors = [];
   for (const { login, avatar_url: picture } of people) {
-    // The face it had, if GitHub won't give this one now.
     let face = before.contributors.find((one) => one.login === login)?.face;
     if (face && !existsSync(new URL(face, faces))) face = undefined;
     try {

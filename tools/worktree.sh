@@ -1,11 +1,4 @@
 #!/bin/bash
-# Makes a worktree ready to work in (#3917): the branch checked out at <dir>, then the app's setup,
-# which shares the GPUI tree, the archives and the prebuilt engine through ~/.cache/ilo-setup, so
-# only the first worktree downloads them. --from names the base of a branch neither this repository
-# nor origin has, origin/main by default. --engine sets up the engine too, which the Mac's builds
-# need and the unit tests don't. --test builds and runs the unit tests, at the cost of a cold
-# compile and a target of its own. Each step says how long it took.
-# Usage: tools/worktree.sh <dir> <branch> [--from <ref>] [--engine] [--test]
 set -uo pipefail
 usage() { echo "usage: tools/worktree.sh <dir> <branch> [--from <ref>] [--engine] [--test]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
@@ -20,8 +13,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
-# The repository is shared with every other worktree, which a gc or maintenance started here would
-# repack under them.
 git() { command git -C "$repo" -c gc.auto=0 -c maintenance.auto=false "$@"; }
 
 [ ! -e "$dir" ] || { echo "worktree: $dir is there already; pick a new folder" >&2; exit 1; }

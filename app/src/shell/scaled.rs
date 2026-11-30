@@ -1,13 +1,8 @@
-//! An element painted smaller or larger than it's laid out, as a layer's transform would. Under
-//! Reduce Motion it's painted at its own size (`motion::scale`).
-
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
     LayoutId, Pixels, Point, Window, point,
 };
 
-/// `child`, painted at `factor` its size about `origin`, in the window's coordinates. It's laid
-/// out and hit where it would be at full size.
 pub fn scaled(child: impl IntoElement, factor: f32, origin: Point<Pixels>) -> Scaled {
     Scaled {
         child: child.into_any_element(),
@@ -16,7 +11,6 @@ pub fn scaled(child: impl IntoElement, factor: f32, origin: Point<Pixels>) -> Sc
     }
 }
 
-/// `child`, painted at `factor` its size about the middle of its top edge.
 pub fn scaled_from_top(child: impl IntoElement, factor: f32) -> Scaled {
     Scaled {
         child: child.into_any_element(),
@@ -25,7 +19,6 @@ pub fn scaled_from_top(child: impl IntoElement, factor: f32) -> Scaled {
     }
 }
 
-/// `child`, painted at `factor` its size about its middle.
 pub fn scaled_from_middle(child: impl IntoElement, factor: f32) -> Scaled {
     Scaled {
         child: child.into_any_element(),
@@ -40,10 +33,8 @@ pub struct Scaled {
     origin: Origin,
 }
 
-/// Where a scaled element stays put.
 enum Origin {
     At(Point<Pixels>),
-    /// The middle of its top edge.
     Top,
     Middle,
 }
@@ -109,7 +100,6 @@ impl Element for Scaled {
             Origin::Top => point(bounds.center().x, bounds.top()),
             Origin::Middle => bounds.center(),
         };
-        // The glass under a plate it paints follows it (glass.rs).
         crate::glass::scaled(factor, origin, || {
             window.with_scale(factor, origin, |window| self.child.paint(window, cx))
         });

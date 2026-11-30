@@ -1,7 +1,3 @@
-//! The UI alone, with made-up tabs, for working on how it looks: it needs no engine and rebuilds in
-//! seconds. `cargo run --release --bin preview`. The browser's own rules for tabs live in the core,
-//! so the ones here are only stand-ins.
-
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{
     cell::{Cell, RefCell},
@@ -45,34 +41,23 @@ use gpui::{
 };
 
 thread_local! {
-    /// The preview window's size, where its menus may go.
     static PREVIEW_AREA: Cell<Size<Pixels>> = Cell::new(size(px(1280.), px(800.)));
-    /// Its top left on screen, where an overlay opened later goes from.
     static PREVIEW_ORIGIN: Cell<Point<Pixels>> = Cell::new(point(px(0.), px(0.)));
-    /// Whether the dialog's window has opened, the first time the preview asks something.
     static DIALOG_OPEN: Cell<bool> = const { Cell::new(false) };
-    /// Whether the tooltip's window has opened, where the first tooltip asked for hangs.
     static TOOLTIP_OPEN: Cell<bool> = const { Cell::new(false) };
 }
 
 unsafe extern "C" {
-    // platform/mac/host.mm: where a window goes, centered on the main display or, with
-    // BROWSER_DISPLAY=builtin, on the Mac's own.
     fn host_centered(width: f64, height: f64, x: *mut f64, y: *mut f64);
-    // platform/windows/host.cc: no border round the overlays, which here no host adopts.
     #[cfg(target_os = "windows")]
     fn host_preview_frameless();
 }
 
-// The made-up states, one file per surface, in preview/ beside this file.
 #[path = "preview/states/mod.rs"]
 mod states;
 use states::*;
 
-// Two Spaces, so the switcher shows, the second in Dia's pink. The tabs are in the first, the top
-// two pinned, the second in a folder.
 const SPACES: [(&str, Option<u32>); 2] = [("Space 1", None), ("Reading", Some(0xbf556a))];
-// The colours of the Spaces past those two, in turn, with PREVIEW_SPACES.
 const MORE_COLORS: [u32; 6] = [0x4f7cff, 0x2f9e6e, 0xd98a2b, 0x8a5cd6, 0x2aa3b8, 0xc44f3a];
 const TABS: [(&str, &str); 5] = [
     (
@@ -85,7 +70,6 @@ const TABS: [(&str, &str); 5] = [
     ("", "https://example.com/"),
 ];
 
-// The second Space's tabs, the first pinned, for its card in the Library.
 const READING: [(&str, &str); 4] = [
     ("The Rust Book", "https://doc.rust-lang.org/book/"),
     ("Lobsters", "https://lobste.rs/"),
@@ -93,9 +77,6 @@ const READING: [(&str, &str); 4] = [
     ("Wikipedia", "https://www.wikipedia.org/"),
 ];
 
-// The favorites, which every Space shows above its tabs, with made-up icons whose main colour
-// tints a selected tile, or doesn't (docs/ux-spec.md › Favorites): red twice, four colours, a dark
-// disc and a white one with no colour, and no icon. PREVIEW_FAVORITE=<index> shows one selected.
 const FAVORITES: [(&str, &str, Icon); 6] = [
     ("Gmail", "https://mail.google.com/", Icon::Envelope),
     ("Calendar", "https://calendar.google.com/", Icon::Blocks),
@@ -111,20 +92,14 @@ const FAVORITES: [(&str, &str, Icon); 6] = [
 
 #[derive(Clone, Copy)]
 enum Icon {
-    /// A red tile with a white band.
     Envelope,
-    /// Four blocks of different colours, with room around them.
     Blocks,
-    /// A circle of one colour on nothing.
     Disc([f32; 3]),
-    /// A red rounded tile with a white triangle.
     Play,
-    /// No favicon at all, which draws a globe.
     None,
 }
 
 impl Icon {
-    /// The icon as a 32 px PNG, as Chromium hands the UI a favicon.
     fn png(self) -> Option<Vec<u8>> {
         const SIDE: u32 = 32;
         let rounded = |x: f32, y: f32, edge: f32, radius: f32| {
@@ -154,7 +129,6 @@ impl Icon {
                     [colour[0], colour[1], colour[2], 1.]
                 }
                 Icon::Play if rounded(fx, fy, 1., 8.) => {
-                    // Right of x = 12, between the lines from (12, 9) and (12, 22) to (23, 15.5).
                     let inside = fx >= 12. && (fy - 15.5).abs() <= 6.5 * (23. - fx) / 11.;
                     if inside {
                         [1., 1., 1., 1.]
@@ -177,7 +151,6 @@ impl Icon {
     }
 }
 
-/// Reports the Space shown with `today` as its Today tabs.
 fn set_today(shell: &mut Shell, today: Vec<u64>, cx: &mut gpui::Context<Shell>) {
     set_lists(shell, shell.pinned().to_vec(), today, cx);
 }
@@ -187,14 +160,12 @@ fn set_lists(shell: &mut Shell, pinned: Vec<u64>, today: Vec<u64>, cx: &mut gpui
     shell.set_tabs(shell.space(), pinned, today, splits, folders, cx);
 }
 
-/// The folders holding `row`, innermost first.
 fn holders(folders: &Folders, row: u64) -> impl Iterator<Item = u64> + '_ {
     std::iter::successors(folders.parents.get(&row).copied(), |folder| {
         folders.parents.get(folder).copied()
     })
 }
 
-/// Where `row`'s rows end in `pinned`: past what's in it, if it's a folder.
 fn end_of(pinned: &[u64], folders: &Folders, row: u64) -> usize {
     let at = pinned
         .iter()
@@ -206,7 +177,6 @@ fn end_of(pinned: &[u64], folders: &Folders, row: u64) -> usize {
     at + within.count()
 }
 
-/// Where `index` in `folder`, else in the pinned tabs, is in `pinned`, as the core counts.
 fn pinned_at(pinned: &[u64], folders: &Folders, folder: u64, index: usize) -> usize {
     let start = pinned
         .iter()
@@ -221,8 +191,6 @@ fn pinned_at(pinned: &[u64], folders: &Folders, folder: u64, index: usize) -> us
     (start..end).filter(parent).nth(index).unwrap_or(end)
 }
 
-/// Moves `row`, with what's in it if it's a folder, to `index` in `folder`, else in the pinned
-/// tabs, as the core does.
 fn move_pinned(
     shell: &mut Shell,
     row: u64,
@@ -255,27 +223,18 @@ fn now() -> f64 {
 
 struct Fake {
     shell: WeakEntity<Shell>,
-    /// Shared with the changes it makes later, which make ids too.
     next_id: Rc<Cell<u64>>,
     spaces: RefCell<Vec<SpaceEntry>>,
     archive: RefCell<Vec<(u64, &'static str, &'static str, f64)>>,
     downloads: RefCell<Vec<Download>>,
-    /// The onboarding's two switches, both offered and off to begin with.
     opt_ins: Cell<(bool, bool)>,
     daily_count: Cell<bool>,
-    /// Settings' switches first run shows too, each as it starts, on; and a tab's wait before the
-    /// archive, Settings' 12 hours.
     settings: RefCell<HashMap<browser::shell::Setting, bool>>,
     archive_after: Cell<f64>,
-    /// The tab each Space opens on where the site names one.
     opens_on: RefCell<HashMap<u64, u64>>,
-    /// The tab each Space showed as it was left, which it shows again, and its page beside shows
-    /// while it pages, as the core keeps them.
     shows: Rc<RefCell<HashMap<u64, u64>>>,
 }
 
-/// The tab the shown Space opens on, where the site names none: its first Today tab, the page in
-/// use rather than a pinned app, else its first pinned one.
 fn opening_tab(shell: &Shell) -> u64 {
     shell
         .today()
@@ -287,7 +246,6 @@ fn opening_tab(shell: &Shell) -> u64 {
 
 impl Fake {
     fn report_archive(&self, cx: &mut App) {
-        // Each closed in the first Space, so an empty window of its profile lists the latest.
         let space = self.spaces.borrow().first().map_or(0, |space| space.0);
         let archive = self
             .archive
@@ -298,7 +256,6 @@ impl Fake {
                 url: url.into(),
                 title: title.into(),
                 archived,
-                // Every fourth, so the archive's filter shows (Little ilo).
                 little: id % 4 == 0,
                 space,
             })
@@ -311,7 +268,6 @@ impl Fake {
         self.later(cx, move |shell, cx| shell.set_downloads(downloads, cx));
     }
 
-    /// Changes a folder's name or whether it's open.
     fn change_folder(
         &self,
         folder: u64,
@@ -334,7 +290,6 @@ impl Fake {
         self.later(cx, move |shell, cx| shell.set_spaces(spaces, cx));
     }
 
-    /// Changes the shell once the current update is over, as the engine reports back.
     fn later(
         &self,
         cx: &mut App,
@@ -346,7 +301,6 @@ impl Fake {
         });
     }
 
-    /// Changes `tab`'s split view, as the core reports it changed.
     fn change_split(&self, tab: u64, cx: &mut App, change: impl Fn(&mut Split) + 'static) {
         self.later(cx, move |shell, cx| {
             let mut splits = shell.splits();
@@ -361,8 +315,6 @@ impl Fake {
     }
 }
 
-/// PREVIEW_LIBRARY=boards: four made-up Boards in a profile folder of their own, two with a
-/// picture, changed hours to a week ago, the last never named; =boards-empty, none.
 fn preview_boards_folder() -> Option<std::path::PathBuf> {
     let which = states::var("PREVIEW_LIBRARY").ok()?;
     (which == "boards" || which == "boards-empty").then_some(())?;
@@ -398,8 +350,6 @@ fn preview_boards_folder() -> Option<std::path::PathBuf> {
                     browser::boards::write_name(&folder, &id, name).ok()?;
                 }
                 if let Some([r, g, b]) = colour {
-                    // A Board's picture as its page saves it, with no ground: a note in its
-                    // fill and a plain one in the picture's grey.
                     let [_, gr, gg, gb] = browser::tokens::board::PICTURE.to_be_bytes();
                     let thumb = image::RgbaImage::from_fn(96, 96, |x, y| {
                         image::Rgba(if (12..44).contains(&x) && (14..50).contains(&y) {
@@ -418,9 +368,6 @@ fn preview_boards_folder() -> Option<std::path::PathBuf> {
         .clone()
 }
 
-/// PREVIEW_BOOST_CARD=list, nofit or changed: the Boost of the first tab's site, its CSS and an
-/// arrangement of four changes in a profile folder of its own, the last that no longer fits with
-/// nofit, and off as it changed outside ilo with changed.
 fn preview_boost_folder() -> Option<std::path::PathBuf> {
     states::var_os("PREVIEW_BOOST_CARD")?;
     let folder = std::env::temp_dir().join(format!("ilo-preview-boost-{}", std::process::id()));
@@ -503,7 +450,6 @@ impl Browser for Fake {
         });
     }
 
-    // Under the tab, with its title and page, as the core does.
     fn duplicate(&self, tab: u64, cx: &mut App) -> u64 {
         let copy = self.next_id.get();
         self.next_id.set(copy + 1);
@@ -522,7 +468,6 @@ impl Browser for Fake {
         copy
     }
 
-    // The made-up tabs stay in their Space.
     fn move_to_space(&self, _: u64, _: u64, _: &dyn Fn(u64) -> SharedString, _: &mut App) {}
 
     fn move_folder_to_space(&self, _: u64, _: u64, _: &mut App) {}
@@ -533,7 +478,6 @@ impl Browser for Fake {
 
     fn set_warn_moving_profiles(&self, _: bool, _: &mut App) {}
 
-    // As the core does: pinned at the bottom of the pinned tabs, unpinned at the top of Today.
     fn set_pinned(&self, tab: u64, pinned: bool, cx: &mut App) {
         self.later(cx, move |shell, cx| {
             let mut tabs = [shell.pinned().to_vec(), shell.today().to_vec()];
@@ -555,7 +499,6 @@ impl Browser for Fake {
             let favorite = favorites.contains(&tab);
             favorites.retain(|&id| id != tab);
             favorites.insert(index.min(favorites.len()), tab);
-            // The core reports a tab in its new place before it leaves the old.
             shell.set_favorites(favorites.into_iter().map(|tab| (tab, 0)).collect(), cx);
             if !favorite {
                 let (mut pinned, mut today) = (shell.pinned().to_vec(), shell.today().to_vec());
@@ -572,7 +515,6 @@ impl Browser for Fake {
         });
     }
 
-    /// The preview's favorites are each one tab: a split's dragged tab goes alone.
     fn move_split_to_favorites(&self, tab: u64, index: usize, cx: &mut App) {
         self.move_to_favorites(tab, index, cx)
     }
@@ -597,8 +539,6 @@ impl Browser for Fake {
         });
     }
 
-    // The preview's window has no host to take a drop.
-    // A Live Folder's row pressed: its item's tab opens in the folder and shows, as the core does.
     fn open_at(&self, urls: &[String], _: bool, folder: u64, index: usize, cx: &mut App) -> u64 {
         let pressed = LIVE_TABS
             .iter()
@@ -673,21 +613,16 @@ impl Browser for Fake {
         });
     }
 
-    // The stand-in for the core's fetch: the mock's made-up pull requests, or with
-    // PREVIEW_LIVE_FOLDER=signed-out or failed, that answer.
     fn fetch_live_folder(&self, folder: u64, _: LiveSource, _: bool, cx: &mut App) {
         let answer = live_stand_in();
         let mode = states::var("PREVIEW_LIVE_FOLDER").unwrap_or_default();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
         let now = now.unwrap_or_default().as_millis() as i64;
         self.later(cx, move |shell, cx| match (mode.as_str(), answer) {
-            // The rows came 12 minutes ago; the refresh now didn't.
             ("failed", answer) => {
                 shell.set_live_answer(folder, answer, now - 12 * 60 * 1000, cx);
                 shell.set_live_answer(folder, LiveAnswer::Failed, now, cx);
             }
-            // The answer before had no #412, so it's new, and #57 has merged since, so this one
-            // has left it out.
             ("states", LiveAnswer::Items(items)) => {
                 let before = items.iter().filter(|item| item.number != 412);
                 let before = LiveAnswer::Items(before.cloned().collect());
@@ -713,7 +648,6 @@ impl Browser for Fake {
         });
     }
 
-    // As the core does: the copy under the folder, with a copy of each row in it.
     fn duplicate_folder(&self, folder: u64, cx: &mut App) -> u64 {
         let copy = self.next_id.get();
         let next = self.next_id.clone();
@@ -758,7 +692,6 @@ impl Browser for Fake {
         self.change_folder(folder, cx, move |entry| entry.1 = open);
     }
 
-    // The preview keeps the rows of the Space shown alone.
     fn set_pinned_open(&self, space: u64, open: bool, cx: &mut App) {
         self.later(cx, move |shell, cx| {
             if space != shell.space() {
@@ -799,7 +732,6 @@ impl Browser for Fake {
         });
     }
 
-    // As the core does, without the undo or split views.
     fn clear(&self, cx: &mut App) -> u64 {
         self.later(cx, |shell, cx| {
             let selected = shell.selected();
@@ -844,8 +776,6 @@ impl Browser for Fake {
         page: (Bounds<Pixels>, f32),
         cx: &mut App,
     ) {
-        // As PREVIEW_PEEK's, once the shell's update is done, with the shell's page showing
-        // through the card.
         cx.defer(move |cx| {
             let bounds = Bounds::new(PREVIEW_ORIGIN.get(), PREVIEW_AREA.get());
             link_preview::open_at(Rc::new(PreviewPeek), bounds, true, cx);
@@ -892,13 +822,11 @@ impl Browser for Fake {
         false
     }
 
-    // Takes it out of the archive, without opening it.
     fn restore_archived(&self, archived: u64, cx: &mut App) {
         self.archive.borrow_mut().retain(|&(id, ..)| id != archived);
         self.report_archive(cx);
     }
 
-    // The preview has nothing to undo, so no removal has an id.
     fn remove_archived(&self, archived: u64, cx: &mut App) -> u64 {
         self.archive.borrow_mut().retain(|&(id, ..)| id != archived);
         self.report_archive(cx);
@@ -911,7 +839,6 @@ impl Browser for Fake {
         0
     }
 
-    // The made-up pages before `before`, those with each of the text's words.
     fn list_history(
         &self,
         profile: u64,
@@ -946,12 +873,10 @@ impl Browser for Fake {
         true
     }
 
-    // The row goes, and nothing else keeps the made-up pages.
     fn remove_history(&self, _: u64, _: &str, _: i64, _: i64, _: &mut App) -> bool {
         true
     }
 
-    // Opening and showing a file do nothing here.
     fn act_on_download(&self, download: u64, action: DownloadAction, cx: &mut App) {
         let mut downloads = self.downloads.borrow_mut();
         let Some(index) = downloads.iter().position(|each| each.id == download) else {
@@ -982,13 +907,10 @@ impl Browser for Fake {
         self.report_downloads(cx);
     }
 
-    // The made-up files have the file glyph.
     fn download_icon(&self, _: u64, _: &mut App) {}
 
-    // And no previews.
     fn file_preview(&self, _: u64, _: &str, _: &mut App) {}
 
-    // Nor videos.
     fn open_video(&self, _: u64, _: &str, _: u32, _: &mut App) -> bool {
         false
     }
@@ -999,10 +921,8 @@ impl Browser for Fake {
 
     fn close_video(&self, _: u64, _: &mut App) {}
 
-    // Nor captures.
     fn list_captures(&self, _: &mut App) {}
 
-    // The made-up downloads have no files, so each is gone already and none drags.
     fn trash(&self, _: &str, _: &mut App) -> bool {
         true
     }
@@ -1011,15 +931,12 @@ impl Browser for Fake {
         false
     }
 
-    // The made-up pages have the globe.
     fn page_favicon(&self, _: &str, _: &mut App) {}
 
     fn url_site(&self, url: &str) -> Option<String> {
         browser::sort_by_site::made_up_site(url)
     }
 
-    // In UTC, with weeks from Monday.
-    // Library › Agents' made-up past tasks: two today, one yesterday, one last week.
     fn agent_history(&self, _: u64) -> String {
         let at = (now() / 1000.) as u64;
         let past =
@@ -1035,7 +952,6 @@ impl Browser for Fake {
                         .collect(),
                     orders,
                     messages,
-                    // A step a minute, on its pages, and one refused.
                     steps: (0..pages)
                         .flat_map(|n| {
                             let at = at - ago - 300 + 60 * n as u64;
@@ -1063,7 +979,6 @@ impl Browser for Fake {
                         }])
                         .collect(),
                     answers: "claude-code".into(),
-                    // One the user stopped and one whose assistant broke, among those done.
                     end: Some(match id {
                         "session-3" => browser::agents::kept::End::Stopped,
                         "task-2" => browser::agents::kept::End::Failed,
@@ -1097,7 +1012,6 @@ impl Browser for Fake {
         ])
     }
 
-    // The made-up agent may always act on the first page's site and never on the second's.
     fn agent_answers(&self, key: &str, _: &App) -> Vec<(String, bool)> {
         match key {
             "claude-code" => vec![
@@ -1108,19 +1022,16 @@ impl Browser for Fake {
         }
     }
 
-    // Every made-up tab is a page on the web, and the user's.
     fn tabs_to_hand(&self, _: Option<&str>, _: u64, tabs: &[u64], _: &App) -> Vec<u64> {
         tabs.to_vec()
     }
 
     fn day_starts(&self) -> [f64; 4] {
         let today = now() - now() % DAY;
-        // 1 January 1970 was a Thursday.
         let week = today - ((today / DAY + 3.) % 7.) * DAY;
         [today, today - DAY, week, week - 7. * DAY]
     }
 
-    // The made-up pages have no history to go through.
     fn back_to_pinned_url(&self, _: u64, _: &mut App) {}
 
     fn set_muted(&self, tab: u64, muted: bool, cx: &mut App) {
@@ -1133,10 +1044,8 @@ impl Browser for Fake {
         });
     }
 
-    // The made-up pages share nothing.
     fn share_instead(&self, _: u64, _: &mut App) {}
 
-    // The made-up pages have no video.
     fn show_video(&self, _: u64, _: Option<Bounds<Pixels>>, _: f32, _: &mut App) {}
 
     fn set_volume(&self, tab: u64, volume: f32, cx: &mut App) {
@@ -1157,7 +1066,6 @@ impl Browser for Fake {
                 MediaAction::Previous | MediaAction::Next => shell.page(tab).media_playing,
                 MediaAction::PictureInPicture => shell.page(tab).media_playing,
             };
-            // A made-up page floats nothing, but its player's button goes as a real one's would.
             let media_picture_in_picture = (shell.page(tab).media_picture_in_picture)
                 && action != MediaAction::PictureInPicture;
             let page = Page {
@@ -1211,25 +1119,19 @@ impl Browser for Fake {
         self.later(cx, move |shell, cx| shell.set_pair(tab, None, cx));
     }
 
-    // Casting starting closes the dialog, as the core's does.
     fn cast_to(&self, tab: u64, _: SharedString, cx: &mut App) {
         self.later(cx, move |shell, cx| shell.set_cast(tab, None, cx));
     }
 
-    // Safari's engine is the Mac's alone, so elsewhere the note offers what each system's does. A
-    // note only the Mac's engine gives (preview_moves) draws as on the Mac anywhere.
     fn can_use_system_engine(&self) -> bool {
         cfg!(target_os = "macos") || preview_moves().is_some()
     }
 
-    // PREVIEW_DRM=default draws the note as where ilo is the system's default browser.
     fn elsewhere(&self) -> Option<browser::shell::Elsewhere> {
         let default = || states::var("PREVIEW_DRM").is_ok_and(|drm| drm == "default");
         browser::shell::Elsewhere::on(self.os(), default)
     }
 
-    // PREVIEW_SAFE_START=1 shows a safe start's card at the sidebar's foot, with Settings' ad
-    // blocking on, or =unblocked with it off.
     fn safe_start(&self) -> bool {
         states::var_os("PREVIEW_SAFE_START").is_some()
     }
@@ -1238,9 +1140,6 @@ impl Browser for Fake {
         states::var("PREVIEW_SAFE_START").map_or(true, |state| state != "unblocked")
     }
 
-    // PREVIEW_BROOM=<idle|sorting|failed|nothing> gives the broom before Clear that state, which
-    // a click doesn't change: nothing here sorts. An idle one is drawn with the pointer over the
-    // sidebar, as PREVIEW_HOVER puts it, and one with nothing to sort never.
     fn broom(&self) -> Option<Broom> {
         match states::var("PREVIEW_BROOM").ok()?.as_str() {
             "idle" => Some(Broom::Idle),
@@ -1302,12 +1201,8 @@ impl Browser for Fake {
 
     fn set_developer_mode(&self, _: u64, _: bool, _: &mut App) {}
 
-    // The made-up pages ask nothing.
     fn answer_permission(&self, _: u64, _: shell::Answer, _: &mut App) {}
 
-    // The preview has no agents.
-
-    // The made-up pages ask no dialogs.
     fn show_page_dialog(&self, _: Option<shell::ShownPageDialog>, _: &mut App) {}
     fn answer_page_dialog(&self, _: u64, _: u64, _: shell::PageReply, _: &mut App) {}
 
@@ -1315,7 +1210,6 @@ impl Browser for Fake {
 
     fn zoom(&self, _: u64, _: i32, _: &mut App) {}
 
-    // The made-up pages have no source and no DevTools.
     fn view_source(&self, _: u64, _: &mut App) {}
     fn save_page(&self, _: u64, _: &mut App) {}
 
@@ -1327,7 +1221,6 @@ impl Browser for Fake {
 
     fn task_manager(&self, _: &mut App) {}
 
-    // The preview has no engine to trace, nor the toast's window.
     fn start_trace(&self) -> bool {
         false
     }
@@ -1336,7 +1229,6 @@ impl Browser for Fake {
 
     fn trace_note(&self, _: Option<Rc<dyn Fn(&mut App)>>, _: &mut App) {}
 
-    // The preview has no menu bar and no extensions.
     fn set_menus(&self, _: &MenuBar, _: &mut App) {}
 
     fn set_window_title(&self, _: &str, _: &mut App) {}
@@ -1407,8 +1299,6 @@ impl Browser for Fake {
         _: Option<Bounds<Pixels>>,
         cx: &mut App,
     ) {
-        // No command bar here: a new tab opens at once. PREVIEW_BAR's bar is ⌘T's, up already
-        // when the shell's command asks for it, so there is nothing to open.
         if editing.is_some() || command_bar::is_open(cx) {
             return;
         }
@@ -1422,8 +1312,6 @@ impl Browser for Fake {
         });
     }
 
-    // No command bar here, as for a new tab.
-    // No Little ilo window here.
     fn command_bar_in(
         &self,
         _: Option<(u64, SharedString)>,
@@ -1438,11 +1326,8 @@ impl Browser for Fake {
 
     fn search_tabs(&self, _: Vec<BarTab>, _: &mut App) {}
 
-    // The made-up pages have nothing to find.
     fn find(&self, _: u64, _: &mut App) {}
 
-    // PREVIEW_SITE_CONTROLS=1 opens them over a made-up site, in a window where the panel goes, as
-    // the preview's host can't move one.
     fn site_controls(
         &self,
         tab: u64,
@@ -1502,7 +1387,6 @@ impl Browser for Fake {
 
     fn jump_to_selection(&self, _: u64, _: &mut App) {}
 
-    // The preview has no Settings window.
     fn settings(&self, _: &mut App) {}
 
     fn passwords(&self, _: u64, _: &mut App) {}
@@ -1515,14 +1399,12 @@ impl Browser for Fake {
 
     fn task(&self, _: SharedString, _: browser::agents::task::TaskAction, _: &mut App) {}
 
-    // Each card's click shows the working task's conversation, as the Agents send it.
     fn show_task(&self, agent: SharedString, cx: &mut App) {
         self.later(cx, move |shell, cx| {
             shell.set_conversation(Some(task_conversation(agent)), cx)
         });
     }
 
-    // A task's Space is known by its agent's id, as the core's are.
     fn space_agent(&self, space: u64) -> SharedString {
         match (FIRST_TASK..FIRST_TASK + TASKS.len() as u64).contains(&space) {
             true => format!("task-{space}").into(),
@@ -1530,7 +1412,6 @@ impl Browser for Fake {
         }
     }
 
-    // English, for PREVIEW_TRANSLATE's pages to offer translating into.
     fn translation_target(&self) -> Option<SharedString> {
         states::var_os("PREVIEW_TRANSLATE").map(|_| "en".into())
     }
@@ -1598,7 +1479,6 @@ impl Browser for Fake {
         self.report_spaces(cx);
     }
 
-    // The preview's tabs have no page title to go back to, so an empty name leaves the title.
     fn rename_tab(&self, tab: u64, name: &str, cx: &mut App) {
         let name: SharedString = name.to_string().into();
         if !name.is_empty() {
@@ -1680,14 +1560,12 @@ impl Browser for Fake {
         self.report_spaces(cx);
     }
 
-    // The preview has the one profile.
     fn create_profile(&self, _: &str, _: &mut App) -> u64 {
         0
     }
 
     fn rename_profile(&self, _: u64, _: &str, _: &mut App) {}
 
-    // The tests' made-up Arc, so the import's step shows a browser to pick.
     fn import_host(&self) -> Rc<dyn browser::import::Host> {
         let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/src/import/fixture");
         let roots = Roots::under(std::path::Path::new(fixture), Os::Mac);
@@ -1696,7 +1574,6 @@ impl Browser for Fake {
 
     fn delete_profile(&self, _: u64, _: &mut App) {}
 
-    // On, as a new profile has it; the preview keeps no setting.
     fn secure_connections(&self, _: u64) -> Option<bool> {
         Some(true)
     }
@@ -1713,14 +1590,12 @@ impl Browser for Fake {
         false
     }
 
-    // The preview's window is GPUI's own, which has the keyboard already.
     fn focus_ui(&self, _: &mut App) {}
 
     fn focus_page(&self, _: &mut App) {}
 
     fn focus_page_end(&self, _: bool, _: &mut App) {}
 
-    // There's no page, and the window's buttons stay where GPUI put them.
     fn lay_out_page(&self, _: Bounds<Pixels>, _: f32, _: &mut App) {}
 
     fn set_agent_page_size(&self, _: Size<Pixels>, _: &mut App) {}
@@ -1729,21 +1604,17 @@ impl Browser for Fake {
 
     fn set_page_color(&self, _: u32, _: &mut App) {}
 
-    // The preview has no material: its window is the tint over GPUI's clear.
     fn set_window_light(&self, _: bool, _: &mut App) {}
 
-    // The preview keeps nothing for a next launch.
     fn set_appearance(&self, _: Appearance, _: &mut App) {}
     fn keep_lone_header(&self, _: bool, _: &mut App) {}
 
     fn page_moving(&self, _: bool, _: &mut App) {}
 
-    // Its pages are the shell's own drawing, which the cards scale.
     fn set_page_scale(&self, _: f32, _: &mut App) {}
 
     fn set_pane_corner(&self, _: f32, _: f32, _: f32, _: &mut App) {}
 
-    // No command bar here, as for a new tab, and no split views but the made-up one.
     fn command_bar_open(&self, _: &App) -> bool {
         false
     }
@@ -1829,10 +1700,8 @@ impl Browser for Fake {
     fn split_with(&self, _: u64, _: u64, _: bool, _: &mut App) {}
     fn open_split_at(&self, _: &str, _: u64, _: bool, _: bool, _: &mut App) {}
 
-    // The targets' window is the app's, over the page, which the preview has neither of.
     fn show_drop_targets(&self, _: bool, _: &mut App) {}
 
-    // The preview has no page for the pointer to be over.
     fn pointer(&self, _: &mut App) -> Option<Point<Pixels>> {
         None
     }
@@ -1849,7 +1718,6 @@ impl Browser for Fake {
 
     fn set_on_top(&self, _: bool, _: &mut App) {}
 
-    // The preview's window is GPUI's own, which GPUI moves.
     fn start_window_move(&self, _: &mut App) {}
 
     fn start_window_resize(&self, _: bool, _: &mut App) {}
@@ -1862,7 +1730,6 @@ impl Browser for Fake {
         false
     }
 
-    // The reveal's window is the app's, over the page, which the preview has neither of.
     fn show_reveal(&self, _: f32, _: &mut App) {}
 
     fn hide_reveal(&self, _: &mut App) {}
@@ -1871,7 +1738,6 @@ impl Browser for Fake {
         true
     }
 
-    // PREVIEW_SIDEBAR=<width> starts the sidebar at that width, such as its narrowest, 164.
     fn saved_sidebar_width(&self) -> Option<f32> {
         states::var("PREVIEW_SIDEBAR").ok()?.parse().ok()
     }
@@ -1880,12 +1746,10 @@ impl Browser for Fake {
 
     fn detent(&self, _: &mut App) {}
 
-    // The preview doesn't hear ⌃ go up, so each ⌃Tab there ends its walk.
     fn watch_control(&self, cx: &mut App) {
         self.later(cx, |shell, cx| shell.control_released(cx));
     }
 
-    // The preview leaves the clipboard alone, and shares nothing.
     fn copy(&self, _: &str, _: &mut App) {}
 
     fn pasted(&self, cx: &mut App, done: browser::clipboard::Done) {
@@ -1898,7 +1762,6 @@ impl Browser for Fake {
 
     fn share(&self, _: &str, _: &str, _: usize, _: &mut App) {}
 
-    // The toast's window is one the app's host lays over the browser window.
     fn toast(&self, _: &str, _: Option<(&str, &str)>, _: Duration, _: &mut App) {}
 
     fn toast_undo(&self, _: &str, _: Rc<dyn Fn(&mut App)>, _: Duration, _: &mut App) {}
@@ -1931,12 +1794,8 @@ impl Browser for Fake {
         false
     }
 
-    // The toast is a window over the page, which the preview has neither of.
     fn hang_note(&self, _: u64, _: bool, _: &mut App) {}
 
-    // The tooltip's window is the app's, over the page, which the preview has neither of, but with
-    // PREVIEW_HOVER the preview opens it on its own, for its look, where the first tooltip asked for
-    // hangs, as the preview's host can't move one.
     fn tooltip(
         &self,
         tip: Option<(browser::tooltip::Tip, browser::tooltip::Anchor)>,
@@ -1958,8 +1817,6 @@ impl Browser for Fake {
         }
     }
 
-    // The hover card's window is the app's too, and there's no engine to picture a page, but for
-    // PREVIEW_RECENT's card, which shows in a window of its own beside its row, as the app's does.
     fn hover_card(&self, hover: browser::hover_card::Hover, cx: &mut App) {
         preview_card(hover, cx);
     }
@@ -1968,7 +1825,6 @@ impl Browser for Fake {
         preview_recent().is_some()
     }
 
-    // PREVIEW_RECENT's made-up answer, a moment after the card shows, as the site's would come.
     fn fetch_recent(&self, tab: u64, cx: &mut App) {
         let Some(answers) = preview_recent().map(|state| recent_answers(&state)) else {
             return;
@@ -1987,15 +1843,12 @@ impl Browser for Fake {
         .detach();
     }
 
-    // And the folder preview's.
     fn folder_preview(&self, _: browser::folder_preview::Ask, _: &mut App) {}
 
-    // And the tab switcher's: its walk ends at each ⌃Tab (watch_control).
     fn tab_switcher(&self, _: browser::tab_switcher::Ask, _: &mut App) {}
 
     fn card_picture(&self, _: u64, _: f32, _: &mut App) {}
 
-    // The same for the link target's, which the preview's made-up pages have no links for.
     fn link_target(
         &self,
         _: Option<(
@@ -2016,7 +1869,6 @@ impl Browser for Fake {
         chosen: Box<dyn FnOnce(Option<usize>, &mut App)>,
         cx: &mut App,
     ) {
-        // PREVIEW_MENU_LOOK=light shows it as a light theme's Space does.
         let light = states::var("PREVIEW_MENU_LOOK").is_ok_and(|look| look == "light");
         let look = menu::Look {
             light: light || look.light,
@@ -2046,9 +1898,6 @@ impl Browser for Fake {
         false
     }
 
-    // The dialog's window is one the app's host lays over the browser window. With PREVIEW_DIALOG=1
-    // it opens over the preview's the first time it asks, on top of it, such as when the Space
-    // menu's Delete Space, through PREVIEW_MENU, asks.
     fn confirm(
         &self,
         message: String,
@@ -2067,26 +1916,20 @@ impl Browser for Fake {
         dialog::ask(None, message, detail, action, confirmed, cx);
     }
 
-    // The preview keeps no session, so there's nothing to do first.
     fn quit(&self, _: Rc<dyn Fn(&mut App)>, cx: &mut App) {
         cx.quit();
     }
 
-    // The preview has one window.
     fn new_window(&self, _: &mut App) {}
 
-    // It has no host to show first run's window, which opens on screen.
     fn shows_first_run_at_open(&self) -> bool {
         true
     }
 
-    // Nor one to grow it, so its exit is the cross-fade.
     fn grows_first_run(&self) -> bool {
         false
     }
 
-    // A made-up account, signed out, so the onboarding opens on its Welcome; elsewhere none, as
-    // the other states show a build that names no sync server.
     fn account_host(&self) -> Option<Rc<dyn browser::account::Host>> {
         let onboarding = states::var_os("PREVIEW_ONBOARDING").is_some()
             || states::var_os("PREVIEW_ONBOARDING_STEP").is_some();
@@ -2095,12 +1938,10 @@ impl Browser for Fake {
         onboarding.then_some(account)
     }
 
-    // So the onboarding shows its step for it.
     fn is_default_browser(&self) -> bool {
         false
     }
 
-    // The US's list as the core gives it, Google last, so the onboarding shows its step.
     fn search_engines(&self, _: u64) -> (Vec<(SharedString, SharedString)>, SharedString) {
         let engines = [
             ("duckduckgo.com", "DuckDuckGo"),
@@ -2174,7 +2015,6 @@ impl Browser for Fake {
     }
 }
 
-/// The command bar's requests, for the preview: it goes nowhere, but a search goes to a search.
 struct PreviewBar;
 
 impl command_bar::Host for PreviewBar {
@@ -2216,7 +2056,6 @@ impl command_bar::Host for PreviewBar {
         shell::bar_commands(text, cx)
     }
 
-    /// Made up: Claude ready, so ⇥ shows the ask without an agent's CLI.
     fn task_agents(&self, _: &App) -> Option<command_bar::TaskAgents> {
         let claude = command_bar::TaskAgent {
             id: "claude".into(),
@@ -2278,7 +2117,6 @@ impl command_bar::Host for PreviewBar {
 
     fn tooltip(&self, _: Option<(browser::tooltip::Tip, browser::tooltip::Anchor)>, _: &mut App) {}
 
-    /// PREVIEW_BAR=places's closed tabs, one closed two hours ago and one three days ago.
     fn archived(&self, url: &str, _: &App) -> Option<(u64, f64)> {
         let hours = match url {
             "https://doc.rust-lang.org/std/collections/struct.HashMap.html" => 2.,
@@ -2293,7 +2131,6 @@ impl command_bar::Host for PreviewBar {
     }
 }
 
-/// A made-up page's request for a device, as PREVIEW_CHOOSER names it.
 fn preview_chooser(name: &str) -> Option<shell::Chooser> {
     use shell::{Chooser, ChooserDevice, DeviceKind, Scan};
     let device = |id: &str, name: &str, detail: &str| ChooserDevice {
@@ -2344,8 +2181,6 @@ fn preview_chooser(name: &str) -> Option<shell::Chooser> {
     })
 }
 
-/// PREVIEW_THEME=#RRGGBB gives the first Space a theme of that colour alone, and
-/// PREVIEW_THEME="x=… y=… colors=3 …" the theme as the core keeps it.
 fn preview_theme() -> Option<Theme> {
     let text = states::var("PREVIEW_THEME").ok()?;
     match text.strip_prefix('#') {
@@ -2354,8 +2189,6 @@ fn preview_theme() -> Option<Theme> {
     }
 }
 
-/// PREVIEW_PROFILES=Personal,Work names the profiles, the Spaces' the first, as a second one
-/// shows the profile in the name row and Site Controls (#2339).
 fn preview_profiles() -> Vec<(u64, SharedString)> {
     let names = states::var("PREVIEW_PROFILES").unwrap_or_else(|_| "Default".into());
     (0..)
@@ -2363,8 +2196,6 @@ fn preview_profiles() -> Vec<(u64, SharedString)> {
         .collect()
 }
 
-/// The assistants' rows for PREVIEW_ONBOARDING_ASSISTANTS: checking, start, waiting, failed or
-/// signed-in.
 fn onboarding_assistants(
     state: &str,
 ) -> Option<
@@ -2377,7 +2208,6 @@ fn onboarding_assistants(
     use browser::agents::runner::Cli;
     use browser::agents::sign_in::{Row, shown};
     let idle = |ready| (ready, Row::Idle);
-    // Each row as a press would leave it: first run's words come from these.
     let ([claude, codex], plan) = match state {
         "checking" => ([idle(Ready::Unknown), idle(Ready::Unknown)], None),
         "start" => ([idle(Ready::SignedOut), idle(Ready::NotFound)], None),
@@ -2401,8 +2231,6 @@ fn onboarding_assistants(
     ])
 }
 
-/// PREVIEW_APPEARANCE=light or =dark draws the window as if the system's appearance were that,
-/// as a headless session has none to switch.
 fn preview_tone() -> Option<Tone> {
     match states::var("PREVIEW_APPEARANCE").ok()?.as_str() {
         "light" => Some(Tone::Light),
@@ -2411,10 +2239,6 @@ fn preview_tone() -> Option<Tone> {
     }
 }
 
-/// PREVIEW_TASK_THINKING=run (with PREVIEW_TASKS=open) opens the working task's thread at its
-/// send, THINKING_LEAD after the first frame so a recording that starts late still has the
-/// moment, then moves its first turn on a stage at a time after its gap, as the Agents send its
-/// conversation again at each step (#4527).
 fn preview_thinking_run(shell: WeakEntity<Shell>, agent: SharedString, cx: &mut App) {
     cx.spawn(async move |cx| {
         cx.background_executor()
@@ -2424,7 +2248,6 @@ fn preview_thinking_run(shell: WeakEntity<Shell>, agent: SharedString, cx: &mut 
         if send.is_err() {
             return;
         }
-        // A capture lines its frames up with these.
         eprintln!("preview: thinking run stage 0");
         for (stage, gap) in (1..).zip(THINKING_GAPS) {
             cx.background_executor()
@@ -2443,8 +2266,6 @@ fn preview_thinking_run(shell: WeakEntity<Shell>, agent: SharedString, cx: &mut 
     .detach();
 }
 
-/// PREVIEW_TASK_RING=<stop> (with PREVIEW_TASKS=open) watches the working task's page, and
-/// rings the stop named, as Tab from the window does: none, header, back, page or stop (#3220). PREVIEW_TASK's bench stands on its page the same way, with no ring.
 fn preview_task_ring(shell: WeakEntity<Shell>, cx: &mut App) {
     let bench = states::var_os("PREVIEW_TASK").is_some();
     let Some(stop) = states::var("PREVIEW_TASK_RING")
@@ -2453,7 +2274,6 @@ fn preview_task_ring(shell: WeakEntity<Shell>, cx: &mut App) {
     else {
         return;
     };
-    // Tabs after the strip's first stop, the task's header.
     let tabs = match stop.as_str() {
         "header" => Some(0),
         "back" => Some(1),
@@ -2461,18 +2281,14 @@ fn preview_task_ring(shell: WeakEntity<Shell>, cx: &mut App) {
         "stop" => Some(3),
         _ => None,
     };
-    // The task's first page, which its Space has from the start.
     let tab = FIRST_TASK + 200;
     let agent: SharedString = format!("task-{FIRST_TASK}").into();
     cx.spawn(async move |cx| {
-        // After the conversation the card's click opens.
         cx.background_executor()
             .timer(Duration::from_millis(300))
             .await;
         shell
             .update(cx, |shell, cx| {
-                // The helpers' pages (#4102) came after the conversation opened, on Talk, so it
-                // stays there with all four on Pages.
                 if let Some(count) = bench_helpers().filter(|count| *count > 1) {
                     let mut talk = task_conversation(agent.clone());
                     talk.tabs = helper_tabs();
@@ -2482,19 +2298,14 @@ fn preview_task_ring(shell: WeakEntity<Shell>, cx: &mut App) {
                 shell.watch_task_page(tab, Bounds::default(), None, false, cx);
                 shell.set_space(FIRST_TASK, cx);
                 shell.set_selected(tab, cx);
-                // A task that has ended is at work nowhere.
                 if bench_ended().is_some() {
                     return;
                 }
-                // With helpers, the user holds the page one of them handed over for a sign-in.
                 let held = match bench_helper_waits() {
                     true => {
-                        // What the helper asked of them, as it would word it: the page's tile
-                        // and strip have its site already.
                         let (tab, _) = helper_tabs().swap_remove(HELPER_WAITING);
                         vec![(tab, "Sign in".into())]
                     }
-                    // Its one page, handed to the user for a sign-in.
                     false if bench_yours() => vec![(tab, "Sign in".into())],
                     false => Vec::new(),
                 };
@@ -2506,13 +2317,11 @@ fn preview_task_ring(shell: WeakEntity<Shell>, cx: &mut App) {
                     held,
                 };
                 shell.set_agent_status(vec![status], cx);
-                // A page handed to the user has nothing at work on it, so no ring.
                 if !bench_yours() {
                     shell.agent_acted(agent, tab, cx);
                 }
             })
             .ok();
-        // Once the page is in place, which is when the ring reaches it.
         cx.background_executor()
             .timer(Duration::from_millis(900))
             .await;
@@ -2527,13 +2336,11 @@ fn preview_task_ring(shell: WeakEntity<Shell>, cx: &mut App) {
                 cx.notify();
             })
             .ok();
-        // A capture of the strip starts once this is logged.
         eprintln!("preview: task ring on {stop}");
     })
     .detach();
 }
 
-/// Opens the command bar at `at`, with the suggestions for what `mode` has typed.
 fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
     let page = |text: &str, detail: &str, url: &str, tab: u64| Suggestion {
         url: url.into(),
@@ -2547,7 +2354,6 @@ fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
         text: text.to_string().into(),
         ..Suggestion::default()
     };
-    // The Space's tabs, which the bar lists before anything is typed.
     let tabs: Vec<shell::BarTab> = [
         ("The Browser Company", "https://thebrowser.company/", 1),
         (
@@ -2579,8 +2385,6 @@ fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
                     matched,
                 })
             };
-            // Arc's "clear": the best command above the search row, others whose names start
-            // with it under it, and a weaker one after the suggestions.
             let (cache, cookies) = (
                 Command::ClearCacheAndRefresh,
                 Command::ClearCookiesAndRefresh,
@@ -2606,8 +2410,6 @@ fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
             ];
             ("clear", rows)
         }
-        // Where a result is (#2337): an open tab, a tab in the archive and a page only in the
-        // history.
         "places" => {
             let now = command_bar::Host::now(&PreviewBar);
             let history = |hours: f64, row: Suggestion| Suggestion {
@@ -2653,7 +2455,6 @@ fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
             ];
             ("rust", rows)
         }
-        // The bar adds Open Library… itself, whose glyph the sidebar foot's button shares.
         "library" => ("library", vec![search("library")]),
         "sites" => (
             "wik",
@@ -2673,7 +2474,6 @@ fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
             vec![
                 page("Example Domain", "", "https://example.com/", 5),
                 search("e"),
-                // Only in the history, which Arc marks with a clock.
                 Suggestion {
                     removable: true,
                     ..page(
@@ -2705,7 +2505,6 @@ fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
             ],
         ),
     };
-    // The command the bar adds for what's typed takes a row too.
     let rows_shown = rows.len() + usize::from(mode == "library");
     let bounds = Bounds::new(
         at,
@@ -2762,26 +2561,16 @@ fn main() {
             browser::face::register(cx);
             shell::bind_keys(cx);
             browser::text_input::bind_keys(cx);
-            // PREVIEW_SIDEBAR_RIGHT=1 puts the sidebar on the window's right, as Settings' Sidebar
-            // position does.
             if states::var_os("PREVIEW_SIDEBAR_RIGHT").is_some() {
                 cx.set_global(shell::SidebarRight(true));
             }
-            // PREVIEW_RECENT's cards have both switches on, as Settings keeps them by default.
             if preview_recent().is_some() {
                 browser::recent::set_switches(true, Default::default(), cx);
             }
-            // PREVIEW_UPDATE=ready or =available shows the update banner on a made-up 0.1.5, opened
-            // as under the pointer with =ready-open or =available-open, and PREVIEW_UPDATE_CHECKS=off
-            // as with the updater's automatic checks off.
             let update = states::var("PREVIEW_UPDATE").ok();
             if let Some(update) = &update {
                 preview_update(update, cx);
             }
-            // PREVIEW_APPEARANCE_PICKER=automatic, light or dark shows Settings › Appearance,
-            // Appearance's drawings with that one chosen and Settings drawn in it, Automatic's as
-            // PREVIEW_APPEARANCE has the system (#2429, #4092); PREVIEW_SIDEBAR_POSITION=left or
-            // right shows it with that side chosen (#2407), either alone.
             let picked = states::var("PREVIEW_APPEARANCE_PICKER").ok();
             let side = states::var("PREVIEW_SIDEBAR_POSITION").ok();
             if picked.is_some() || side.is_some() {
@@ -2800,18 +2589,14 @@ fn main() {
                 );
                 return;
             }
-            // PREVIEW_THREADS=on or off shows Settings › Threads' first row, its switch so.
             if let Ok(state) = states::var("PREVIEW_THREADS") {
                 preview_pictures(Pictures::Threads { on: state == "on" }, cx);
                 return;
             }
-            // PREVIEW_SETTINGS_GENERAL=1 shows Settings › General, on made-up values (#4092).
             if states::var("PREVIEW_SETTINGS_GENERAL").is_ok() {
                 preview_pictures(Pictures::General, cx);
                 return;
             }
-            // PREVIEW_SHARE_FAVORITES=every, profile or space shows Settings › Tabs & Sidebar's
-            // Share favorites group alone, its drawings with that scope chosen (#2430).
             if let Ok(chosen) = states::var("PREVIEW_SHARE_FAVORITES") {
                 let chosen = match chosen.as_str() {
                     "every" => browser::shell::FavoritesScope::Every,
@@ -2821,9 +2606,6 @@ fn main() {
                 preview_pictures(Pictures::Favorites(chosen), cx);
                 return;
             }
-            // PREVIEW_COMMAND_LINE=off, on or unsearched shows Settings › Agents' apps that connect
-            // and the ilo command's row under them, not there, there, or there in a folder the
-            // shell doesn't search, and flatpak-off or flatpak-on as a Flatpak's (#3667).
             if let Ok(state) = states::var("PREVIEW_COMMAND_LINE") {
                 let state = match state.as_str() {
                     "on" => CommandLine::On,
@@ -2835,13 +2617,7 @@ fn main() {
                 preview_pictures(Pictures::CommandLine(state), cx);
                 return;
             }
-            // PREVIEW_ASSISTANTS=start or signed-in shows Settings › Agents' Your assistant, its
-            // rows in each state before a sign-in and while and after it fails, or signed in and
-            // signing out, with the same rows as Settings draws (#4100).
-            // =models shows one signed in, its Model chosen, and one not, then Notifications.
             if let Ok(state) = states::var("PREVIEW_ASSISTANTS") {
-                // =install shows Claude Code's install from its row, missing, installing and
-                // failed; =installed, installed by ilo with its way out, signed out and in.
                 let shown = match state.as_str() {
                     "models" => Pictures::Models,
                     "install" => Pictures::Install { installed: false },
@@ -2853,22 +2629,16 @@ fn main() {
                 preview_pictures(shown, cx);
                 return;
             }
-            // PREVIEW_SITE_NOTES=open or closed shows Settings › Agents' Site notes (#4122), its
-            // switch and its row a site, the first one's note open to read or none.
             if let Ok(state) = states::var("PREVIEW_SITE_NOTES") {
                 let open = state == "open";
                 preview_pictures(Pictures::SiteNotes { open }, cx);
                 return;
             }
-            // PREVIEW_ACCOUNT=signed-out, no-server, words, waiting or signed-in shows Settings ›
-            // Account in that state, alone, no-server's for a build that names no sync server; =approve
-            // shows another device's request over the browser window.
             let account = states::var("PREVIEW_ACCOUNT").ok();
             if let Some(state) = account.as_deref().filter(|state| *state != "approve") {
                 preview_account(state, cx);
                 return;
             }
-            // PREVIEW_SIZE=<width>x<height> opens the window at that size.
             let (width, height) = states::var("PREVIEW_SIZE")
                 .ok()
                 .and_then(|size| {
@@ -2889,7 +2659,6 @@ fn main() {
                 titlebar: Some(TitlebarOptions {
                     title: None,
                     appears_transparent: true,
-                    // Arc's: 16 pt buttons centred at (20, 24), 23 apart.
                     traffic_light_position: Some(point(px(12.), px(16.))),
                 }),
                 ..Default::default()
@@ -2897,14 +2666,8 @@ fn main() {
             let window = cx.open_window(options, |window, cx| {
                 let shell = cx.new(|cx| {
                     let first_space = TABS.len() as u64 + 1;
-                    // PREVIEW_AGENT=1 makes Reading Claude Code's Space and shows it, with the agent at
-                    // work in its third tab and its last loading; =loading has the third load too.
                     let agent = states::var("PREVIEW_AGENT").ok();
-                    // The preview's Spaces and favorites are in its one profile, 0.
-                    // PREVIEW_SPACE_ICONS=1 gives them glyphs, for the footer's row of icons.
                     let glyphs = states::var_os("PREVIEW_SPACE_ICONS").is_some();
-                    // PREVIEW_SPACES=<count> makes that many, those past the two named by number, for
-                    // a switcher and a Library's Spaces that run out of room.
                     let count = states::var("PREVIEW_SPACES").ok();
                     let count = count.and_then(|count| count.parse().ok());
                     let count: usize = count.unwrap_or(SPACES.len()).max(SPACES.len());
@@ -2927,8 +2690,6 @@ fn main() {
                             (id, name.into(), color, 0, icon.into(), agent, "".into())
                         })
                         .collect();
-                    // The move's rich profile is an ilo user's, whose Spaces each have a colour,
-                    // so its picture shows them behind one another in their own (#4510).
                     let moved_rich =
                         states::var("PREVIEW_ONBOARDING_MOVED").as_deref() == Ok("rich");
                     if moved_rich {
@@ -2938,13 +2699,9 @@ fn main() {
                         spaces[0].2 = Some(theme.main_color());
                         spaces[0].6 = theme.to_text().into();
                     }
-                    // PREVIEW_TASKS=1 shows three tasks' cards in Today, one at work, one
-                    // stopped and one done; =open shows the first's conversation, as its card's
-                    // click does.
-                    let tasks = states::var("PREVIEW_TASKS").ok().or_else(|| {
-                        // The bench's states show the working task's conversation.
-                        states::var_os("PREVIEW_TASK").map(|_| "open".to_string())
-                    });
+                    let tasks = states::var("PREVIEW_TASKS")
+                        .ok()
+                        .or_else(|| states::var_os("PREVIEW_TASK").map(|_| "open".to_string()));
                     if tasks.is_some() {
                         spaces.extend((FIRST_TASK..).take(TASKS.len()).map(task_space));
                     }
@@ -2962,8 +2719,6 @@ fn main() {
                                 id,
                                 name: name.into(),
                                 url: url.into(),
-                                // PREVIEW_DOWNLOADS=files gives the finished ones made-up files:
-                                // the Library button's plate lists a finished one only with one.
                                 path: match state {
                                     DownloadState::Done if files => {
                                         format!("/preview/{name}").into()
@@ -2981,8 +2736,6 @@ fn main() {
                             },
                         )
                         .collect();
-                    // In a private window, the running one and the first finished one are its
-                    // session's, which its Library lists alone.
                     let mut downloads: Vec<Download> = downloads;
                     if states::var("PREVIEW_EMPTY").as_deref() == Ok("private") {
                         for (index, download) in downloads.iter_mut().enumerate() {
@@ -2998,7 +2751,6 @@ fn main() {
                         spaces: RefCell::new(spaces.clone()),
                         archive: RefCell::new(archive),
                         downloads: RefCell::new(downloads),
-                        // PREVIEW_KNOT turns threads on, so the recents list one.
                         opt_ins: Cell::new((false, preview_knot())),
                         daily_count: Cell::new(false),
                         settings: RefCell::default(),
@@ -3008,16 +2760,6 @@ fn main() {
                     });
                     browser.report_archive(cx);
                     browser.report_downloads(cx);
-                    // PREVIEW_EMPTY=1 shows no page, as a fresh ⌘N window does; =reading does so in the
-                    // second Space, for its colour, =private in a private window with no tabs, and =new
-                    // in a Space with no tabs and no favorites, as a new user's after the onboarding.
-                    // PREVIEW_WELCOME=1 shows no page with the first run's welcome, and
-                    // PREVIEW_ONBOARDING=1, =light or =dark the onboarding over it first, and
-                    // PREVIEW_ONBOARDING_STEP=<a step's number, 1 to 6 or 3b> opens it at that
-                    // step.
-                    // PREVIEW_ONBOARDING_MOVED=rich opens the move's Welcome on the preview's
-                    // Spaces, and =sparse on one Space with no pinned tabs, as a profile with
-                    // little in it (#4510).
                     let moved = states::var("PREVIEW_ONBOARDING_MOVED").ok();
                     let onboarding_step = states::var("PREVIEW_ONBOARDING_STEP")
                         .ok()
@@ -3040,8 +2782,6 @@ fn main() {
                     shell.set_profiles(preview_profiles(), cx);
                     shell.set_spaces(spaces, cx);
                     shell.set_space(first_space, cx);
-                    // PREVIEW_KNOT's thread ended an hour ago, so the Library and the resting
-                    // bar's recents list it beside the archived tabs.
                     if preview_knot() {
                         let hey = browser::agents::task::ArchivedTask {
                             agent: "task-hey".into(),
@@ -3055,7 +2795,6 @@ fn main() {
                         };
                         shell.set_archived_tasks(vec![hey], cx);
                     }
-                    // The shell forgets what it knows of a tab in no list, so the lists come first.
                     shell.set_favorites(favorites.iter().map(|&tab| (tab, 0)).collect(), cx);
                     for (&tab, (title, url, icon)) in favorites.iter().zip(FAVORITES) {
                         shell.set_title(tab, title.into(), cx);
@@ -3074,12 +2813,10 @@ fn main() {
                     }
                     for (index, (title, url)) in TABS.iter().enumerate() {
                         let tab = index as u64 + 1;
-                        // PREVIEW_RECENT's pinned tab is on GitHub, for its card's rows.
                         let (title, url) = match index == 0 && preview_recent().is_some() {
                             true => (&"Pull requests", &"https://github.com/pulls"),
                             false => (title, url),
                         };
-                        // PREVIEW_KNOT's tab is on Google, with a favicon, settled and silent.
                         let google = index == 2 && preview_knot();
                         let (title, url) = match google {
                             true => (&"Google", &"https://www.google.com/"),
@@ -3088,9 +2825,6 @@ fn main() {
                         shell.set_title(tab, (*title).into(), cx);
                         let page = Page {
                             url: (*url).into(),
-                            // The first tab has been somewhere before, so back shows bright, and it's
-                            // pinned somewhere else. The second is a pinned tab closed, and the third
-                            // is still loading and plays sound.
                             can_go_back: index == 0,
                             away_from_pinned_url: index == 0,
                             unloaded: index == 1,
@@ -3107,8 +2841,6 @@ fn main() {
                             shell.set_favicon(tab, favicon, cx);
                         }
                     }
-                    // PREVIEW_ICONS=<rrggbb>,… gives today's tabs, in turn, favicons of a disc in
-                    // those colours, for the open tab's light (#4398).
                     if let Ok(icons) = states::var("PREVIEW_ICONS") {
                         for (index, hex) in icons.split(',').enumerate() {
                             let Ok(rgb) = u32::from_str_radix(hex, 16) else {
@@ -3122,10 +2854,6 @@ fn main() {
                             shell.set_favicon(index as u64 + 1, favicon, cx);
                         }
                     }
-                    // PREVIEW_DRM=1 has the first tab's page ask for video ilo can't play, so its
-                    // note shows, offering what this system's does (#2468). =moved,
-                    // moved-ad-blocking, typed or capturing shows the note the core gives on a press
-                    // of play instead, the moved ones in Safari's engine.
                     if let Some(note) = preview_moves() {
                         if note.starts_with("moved") {
                             let page = Page {
@@ -3138,13 +2866,9 @@ fn main() {
                     } else if states::var_os("PREVIEW_DRM").is_some() {
                         shell.set_media_unsupported(1, "com.widevine.alpha", cx);
                     }
-                    // PREVIEW_CHOOSER=serial, hid, usb, bluetooth, stopped, none, off or denied has the
-                    // first tab's page ask for a device, so its chooser shows.
                     if let Ok(chooser) = states::var("PREVIEW_CHOOSER") {
                         shell.set_chooser(1, preview_chooser(&chooser), cx);
                     }
-                    // PREVIEW_PAIR=pin, confirm or passkey has a Bluetooth device the first tab's
-                    // page pairs with ask, so its card shows.
                     if let Ok(pair) = states::var("PREVIEW_PAIR") {
                         let kind = match pair.as_str() {
                             "pin" => shell::PairKind::Pin,
@@ -3154,7 +2878,6 @@ fn main() {
                         let device = "Polar H10 7E37D222".into();
                         shell.set_pair(1, Some(shell::Pair { device, kind }), cx);
                     }
-                    // The second in a folder, and the last two in a split view.
                     let pinned = vec![1, folder, 2];
                     let folders = Folders {
                         folders: [(folder, ("Docs".into(), true))].into(),
@@ -3167,8 +2890,6 @@ fn main() {
                         ..Split::default()
                     };
                     shell.set_tabs(first_space, pinned, today, vec![split], folders, cx);
-                    // PREVIEW_LIVE_FOLDER=open, closed, signed-out, failed or states adds a Live Folder of
-                    // pull requests after the pinned tabs, as the Space's menu makes one (#2979).
                     if let Ok(live) = states::var("PREVIEW_LIVE_FOLDER") {
                         let made = LIVE_FOLDER;
                         let mut folders = shell.folders();
@@ -3224,8 +2945,6 @@ fn main() {
                     if agent.is_some() {
                         shell.set_space(first_space + 1, cx);
                         shell.agent_acted("claude-code".into(), reading[2], cx);
-                        // =handoff has it hand its fourth tab to the user, shown, for a sign-in;
-                        // =back has the user take that tab over, and the agent ask for it back.
                         let back = agent.as_deref() == Some("back");
                         let handoff = back || agent.as_deref() == Some("handoff");
                         let why: SharedString = match back {
@@ -3243,7 +2962,6 @@ fn main() {
                             space: first_space + 1,
                             doing: "Clicked · en.wikipedia.org".into(),
                             held,
-                            // =back's tab is the one the user took over.
                         };
                         shell.set_agent_status(vec![status], cx);
                         if handoff {
@@ -3291,12 +3009,9 @@ fn main() {
                         (None, Some(&tab)) => shell.set_selected(tab, cx),
                         (None, None) => shell.set_selected(1, cx),
                     }
-                    // A Live Folder's tab is the one selected, as the mock's #2961 is.
                     if states::var("PREVIEW_LIVE_FOLDER").as_deref() == Ok("states") {
                         shell.set_selected(LIVE_TABS[0].0, cx);
                     }
-                    // PREVIEW_PAGE=<rrggbb>[,<tab>] says the page of the tab shown, or of that
-                    // tab, which it shows, is that colour, as the core reports a page's own.
                     if let Ok(page) = states::var("PREVIEW_PAGE") {
                         let mut parts = page.split(',');
                         let color = parts
@@ -3308,15 +3023,12 @@ fn main() {
                         let shown = shell.selected();
                         shell.set_tab_background(shown, color, cx);
                     }
-                    // PREVIEW_TRANSLATE=<language> says the made-up pages are in that language,
-                    // so the URL field offers to translate them.
                     if let Ok(language) = states::var("PREVIEW_TRANSLATE") {
                         for tab in 0..=TABS.len() as u64 {
                             shell.set_page_language(tab, &language, cx);
                         }
                     }
                     if let Some(tasks) = &tasks {
-                        // Each task's Space holds its pages, which its group lists.
                         for (at, space) in (FIRST_TASK..).take(TASKS.len()).enumerate() {
                             let pages = task_pages(at);
                             let tabs = pages.iter().map(|&(tab, ..)| tab).collect();
@@ -3335,12 +3047,10 @@ fn main() {
                             }
                         }
                         let cards = task_cards(first_space);
-                        // The working task is at work in its first page.
                         let working = cards.iter().find(|card| card.word == Word::Working);
                         if let Some(card) = working {
                             shell.agent_acted(card.agent.clone(), FIRST_TASK + 200, cx);
                         }
-                        // The task that needs the user handed them its third page, to sign in.
                         let waits = cards.iter().find(|card| card.word == Word::NeedsYou);
                         if let Some(card) = waits.filter(|_| group_state().is_some()) {
                             let status = browser::agents::Status {
@@ -3352,9 +3062,6 @@ fn main() {
                             };
                             shell.set_agent_status(vec![status], cx);
                         }
-                        // A task whose assistant is missing ended out of sight, so its card keeps
-                        // its fix until its conversation shows, as one ending while the user is
-                        // elsewhere does.
                         if group_state().as_deref() == Some("not-installed") {
                             let working = (cards.iter().cloned())
                                 .map(|mut card| {
@@ -3366,13 +3073,10 @@ fn main() {
                             shell.set_task_cards(working, cx);
                         }
                         shell.set_task_cards(cards, cx);
-                        // After the first frame, which sets the palette the reply field takes, as
-                        // a click on the header comes after it.
                         if let Some(at) = shown_task(tasks) {
                             let agent = format!("task-{}", FIRST_TASK + at as u64);
                             let shown = cx.weak_entity();
                             window.on_next_frame(move |_, cx| {
-                                // The scripted run opens its thread at its send, after the lead.
                                 if thinking_runs() {
                                     preview_thinking_run(shown, agent.into(), cx);
                                     return;
@@ -3384,9 +3088,6 @@ fn main() {
                             });
                         }
                     }
-                    // PREVIEW_TROUBLE=crashed shows the tab shown's page died, =hung that it stopped
-                    // answering, which shows in its row (the note is the toast's, a window the preview
-                    // hasn't), and =split that the second page of the split view died beside the first.
                     let trouble = match states::var("PREVIEW_TROUBLE").as_deref() {
                         Ok("crashed") => Some((1, Trouble::Crashed)),
                         Ok("hung") => Some((1, Trouble::Hung)),
@@ -3406,8 +3107,6 @@ fn main() {
                             cx,
                         );
                     }
-                    // PREVIEW_DEVELOPER_MODE=1 has the tab shown, the third tab and the GitHub
-                    // favorite in Developer Mode, so its outline and contrast show.
                     if states::var_os("PREVIEW_DEVELOPER_MODE").is_some() {
                         for tab in [shell.selected(), 3, favorites[2]] {
                             let page = Page {
@@ -3423,8 +3122,6 @@ fn main() {
                     if moved.as_deref() == Some("sparse") {
                         shell.onboarding_sparse(cx);
                     }
-                    // =dark:7 opens it at that step, and =dark:7:on turns Help improve on
-                    // there.
                     if let Some(given) = &onboarding {
                         let mut parts = given.split(':');
                         let appearance = parts.next();
@@ -3435,13 +3132,10 @@ fn main() {
                         if parts.next() == Some("on") {
                             shell.onboarding_count_on(cx);
                         }
-                        // PREVIEW_ONBOARDING_ASSISTANTS=checking, =start, =waiting, =failed or
-                        // =signed-in gives the assistants' step its rows in each state they read.
                         let assistants = states::var("PREVIEW_ONBOARDING_ASSISTANTS").ok();
                         if let Some(rows) = assistants.as_deref().and_then(onboarding_assistants) {
                             shell.onboarding_show_assistants(rows, cx);
                         }
-                        // PREVIEW_ONBOARDING_PICK=<n> picks the nth palette at the Space step.
                         let pick = states::var("PREVIEW_ONBOARDING_PICK").ok();
                         if let Some(index) = pick.and_then(|pick| pick.parse().ok()) {
                             shell.onboarding_pick_palette(index, cx);
@@ -3454,9 +3148,6 @@ fn main() {
             });
             let shell_window = window.as_ref().ok().copied();
             match window {
-                // PREVIEW_LIBRARY=1 opens the Library, and PREVIEW_LIBRARY=downloads, =spaces,
-                // =history, =agents, =boosts, =boards or =boards-empty opens it there; =rename opens
-                // its Spaces with the first card's name in its field.
                 Ok(window) if states::var_os("PREVIEW_LIBRARY").is_some() => {
                     window
                         .update(cx, |shell, window, cx| {
@@ -3477,8 +3168,6 @@ fn main() {
                             }
                         })
                         .ok();
-                    // PREVIEW_LIBRARY_ROW=n rings the list's nth row, as ↓ n times from the field
-                    // does, once the Library has drawn its rows.
                     let rows = states::var("PREVIEW_LIBRARY_ROW").ok();
                     if let Some(rows) = rows.and_then(|rows| rows.parse().ok()) {
                         window
@@ -3503,16 +3192,11 @@ fn main() {
                     cx.quit();
                 }
             }
-            // PREVIEW_BAR=tabs, sites, commands, library or places shows the command bar over the window,
-            // with made-up suggestions.
             if let Ok(mode) = states::var("PREVIEW_BAR") {
                 let left = x + (width - command_bar::WIDTH as f64) / 2.;
                 let top = y as f32 + command_bar::centered_top(height as f32);
                 let at = point(px(left as f32), px(top));
                 preview_bar(&mode, at, cx);
-                // The bar is ⌘T's, so the shell runs ⌘T's command as it does in the app and New
-                // Tab's row has the plate under it: a frame without it differs from the app in
-                // what a look is judged by (#4091).
                 if let Some(shell) = shell_window {
                     shell
                         .update(cx, |shell, _, cx| shell.run(Command::NewTab, "preview", cx))
@@ -3533,8 +3217,6 @@ fn main() {
                 };
                 dialog::ask_account(account::pairing_question(&pairing), Box::new(|_, _| {}), cx);
             }
-            // PREVIEW_ICON_PICKER=<glyph:name, emoji, or empty> shows the icon picker for a Space
-            // with that glyph or none, and for a tab with an emoji, as a Space's offers no emoji.
             if let Ok(icon) = states::var("PREVIEW_ICON_PICKER") {
                 let left = x as f32 + 40.;
                 let top = y as f32 + 120.;
@@ -3559,8 +3241,6 @@ fn main() {
                     icon_picker::show(0, subject, icon.into(), point(0., 0.), picked, cx);
                 }
             }
-            // PREVIEW_THEME_PICKER=1 shows the theme picker for the first Space, with PREVIEW_THEME's
-            // theme.
             if states::var_os("PREVIEW_THEME_PICKER").is_some() {
                 let bounds = Bounds::new(
                     point(px(x as f32 + 230.), px(y as f32 + 100.)),
@@ -3573,9 +3253,6 @@ fn main() {
                     theme_picker::show(0, 1, preview_theme(), at, false, f32::MAX, changed, cx);
                 }
             }
-            // PREVIEW_BOOST_EDITOR=new shows the Boost editor for a site's new Boost, its hint up
-            // and its dots unplaced, =edited for one with its edits made, and =advanced for that
-            // one with Advanced open and its sliders moved.
             if let Some(kind) = states::var_os("PREVIEW_BOOST_EDITOR") {
                 let edited = Style {
                     ground: Some(boost_style::Dot { x: -0.3, y: 0.86 }),
@@ -3623,8 +3300,6 @@ fn main() {
                     );
                 }
             }
-            // PREVIEW_FOCUS_SIDEBAR=1 gives the sidebar the keyboard, as Tab from the window does, its
-            // ring on the tab shown's row, or New Tab's in an empty Space (#3151).
             if let Some(shell) =
                 shell_window.filter(|_| states::var_os("PREVIEW_FOCUS_SIDEBAR").is_some())
             {
@@ -3634,7 +3309,6 @@ fn main() {
                     })
                     .ok();
             }
-            // PREVIEW_BOOST_CARD opens the Boost card of the tab shown (preview_boost_folder).
             if let Some(shell) =
                 shell_window.filter(|_| states::var_os("PREVIEW_BOOST_CARD").is_some())
             {
@@ -3644,23 +3318,16 @@ fn main() {
                     })
                     .ok();
             }
-            // PREVIEW_FOOT_BAR=arrange shows the foot bar over the page's bottom centre with one
-            // line, as Arrange's, =point with two, as pointing's, and =long with a question past
-            // its two lines.
             if let Ok(kind) = states::var("PREVIEW_FOOT_BAR")
                 && let Some(shell) = shell_window
             {
                 preview_foot_bar(&kind, shell, bounds, cx);
             }
-            // PREVIEW_EDGE_KNOT=1 hides the sidebar and, once it's in and the shell shows the edge
-            // knot, opens the knot's window where the host puts it. With PREVIEW_TASKS=needs-you.
             if let Some(shell) =
                 shell_window.filter(|_| states::var_os("PREVIEW_EDGE_KNOT").is_some())
             {
                 preview_edge_knot(shell, bounds, cx);
             }
-            // PREVIEW_PURE=1 hides the sidebar, so the page, a web page's or ilo's own, is the
-            // whole window.
             if let Some(shell) = shell_window.filter(|_| states::var_os("PREVIEW_PURE").is_some()) {
                 shell
                     .update(cx, |shell, _, cx| {
@@ -3668,14 +3335,10 @@ fn main() {
                     })
                     .ok();
             }
-            // PREVIEW_REVEAL=1 hides the sidebar and brings it out over the page, as ⌥ does, in a
-            // window of its own as the app's host gives it.
             if let Some(shell) = shell_window.filter(|_| states::var_os("PREVIEW_REVEAL").is_some())
             {
                 preview_reveal(shell, bounds, cx);
             }
-            // PREVIEW_SITE_CONTROLS=1 opens the Site Controls of the tab shown, once the shell has
-            // drawn the URL field they hang from.
             let site_controls = states::var_os("PREVIEW_SITE_CONTROLS").is_some();
             if let Some(shell) = shell_window.filter(|_| site_controls) {
                 cx.spawn(async move |cx| {
@@ -3690,16 +3353,12 @@ fn main() {
                 })
                 .detach();
             }
-            // PREVIEW_SWIPE=1 brings the Library out with fingers going right on the first Space, and
-            // takes it back with them going left, through the gesture's own code, then does the
-            // same with clicks, for a recording of its motion (#2375).
             if let Some(shell) = shell_window.filter(|_| states::var_os("PREVIEW_SWIPE").is_some())
             {
                 cx.spawn(async move |cx| {
                     let executor = cx.background_executor().clone();
                     let wait = |ms| executor.timer(Duration::from_millis(ms));
                     wait(1000).await;
-                    // Fingers 1.2 Library widths each way in half a second, a frame at a time.
                     for way in [1., -1.] {
                         log!(
                             "browser: preview swipe {}",
@@ -3734,8 +3393,6 @@ fn main() {
                 })
                 .detach();
             }
-            // PREVIEW_PEEK=1 opens a link of the page shown in Peek, once the shell has laid the page
-            // out, with the shell's page showing through the card, as it does on Linux and Windows.
             if let Some(shell) = shell_window.filter(|_| states::var_os("PREVIEW_PEEK").is_some()) {
                 let peek_bounds = Bounds::new(PREVIEW_ORIGIN.get(), PREVIEW_AREA.get());
                 cx.spawn(async move |cx| {
@@ -3754,56 +3411,37 @@ fn main() {
                 })
                 .detach();
             }
-            // PREVIEW_MINI_BAR=selected shows Arrange's mini bar over a made-up thing selected on the
-            // page, with Hide and Put back; =float adds the pin, the thing staying on screen, and
-            // =scrolls the pin with the thing scrolling with the page.
             if let Ok(kind) = states::var("PREVIEW_MINI_BAR")
                 && let Some(shell) = shell_window
             {
                 preview_mini_bar(&kind, shell, bounds, cx);
             }
-            // PREVIEW_MENU=<x>,<y>[,<key>…] right-clicks there in the window, as on a row or a Space's
-            // name, and then presses the keys in ilo's menu, such as `m,right` for a submenu.
             if let Ok(what) = states::var("PREVIEW_MENU") {
                 if let Some(shell) = shell_window {
                     preview_menu(shell.into(), bounds, &what, gpui::MouseButton::Right, cx);
                 }
             }
-            // PREVIEW_HOVER=<x>,<y> rests the pointer there in the window, as on a folder's row, and
-            // shows the tooltip that brings in a window of its own, which sway places on Wayland.
             if let Ok(what) = states::var("PREVIEW_HOVER") {
                 if let Some(shell) = shell_window {
                     preview_hover(shell.into(), &what, cx);
                 }
             }
-            // PREVIEW_PRESS=<x>,<y>[,<ms>] presses there in the window, as on a Live Folder's row,
-            // half a second in or <ms> in, and takes the pointer off the sidebar after, so no row
-            // is hovered.
             if let Ok(what) = states::var("PREVIEW_PRESS") {
                 if let Some(shell) = shell_window {
                     preview_press(shell.into(), &what, cx);
                 }
             }
-            // PREVIEW_CLICK=<x>,<y> clicks there in the window, as on an archived tab's row.
             if let Ok(what) = states::var("PREVIEW_CLICK") {
                 if let Some(shell) = shell_window {
                     preview_menu(shell.into(), bounds, &what, gpui::MouseButton::Left, cx);
                 }
             }
-            // PREVIEW_MODEL_MENU=<claude|codex>[,<model>] shows Settings › Agents' Model menu for that
-            // CLI as it opens, from the CLI's recorded list, on Default or the model chosen, light
-            // with PREVIEW_APPEARANCE=light (#2455).
-            // PREVIEW_MODEL_MENU=composer[,<key>…] shows the composer's model menu instead, with its
-            // search, Claude's recorded models and Codex not signed in, then types the keys in it.
             if let Ok(cli) = states::var("PREVIEW_MODEL_MENU") {
                 match cli.strip_prefix("composer") {
                     Some(keys) => preview_composer_model_menu(bounds, keys, cx),
                     None => preview_model_menu(bounds, &cli, cx),
                 }
             }
-            // PREVIEW_PAGE_MENU=<link|image|text|field>,<x>,<y>[,<key>…] shows a page's menu there, made
-            // up as Chrome builds it for a link, an image, selected text or a misspelt word in a text
-            // field, and then presses the keys in ilo's menu, such as `s,right` for a submenu.
             if let Ok(what) = states::var("PREVIEW_PAGE_MENU") {
                 PREVIEW_AREA.set(bounds.size);
                 if let Some(shell) = shell_window {
@@ -3838,10 +3476,8 @@ fn preview_menu(
     let Some(window) = menu::open_at(Rc::new(PreviewMenu), bounds, cx) else {
         return;
     };
-    // Not the menu's own handle, whose update would hold the menu the keys go to.
     let window: gpui::AnyWindowHandle = window.into();
     cx.spawn(async move |cx| {
-        // Once the shell has drawn its rows, whose boxes the click finds.
         cx.background_executor()
             .timer(Duration::from_millis(500))
             .await;
@@ -3879,10 +3515,6 @@ impl browser::tooltip::Host for PreviewTooltip {
     fn hide(&self) {}
 }
 
-/// Moves the pointer to `what`, an x and a y in the shell's window, once its rows are drawn, and
-/// once the tooltip's window that the first move opened is on screen, off onto the page and back:
-/// its coming ends the tooltip it came for, as the pointer leaving on X11 and the row's hover read
-/// again on Windows, and only coming onto the row again asks for it.
 fn preview_hover(shell: gpui::AnyWindowHandle, what: &str, cx: &mut App) {
     let mut parts = what.split(',').map(|part| part.trim().parse::<f32>().ok());
     let (Some(Some(x)), Some(Some(y))) = (parts.next(), parts.next()) else {
@@ -3914,7 +3546,6 @@ fn preview_press(shell: gpui::AnyWindowHandle, what: &str, cx: &mut App) {
     let (Some(Some(x)), Some(Some(y))) = (parts.next(), parts.next()) else {
         return;
     };
-    // Once the folder's rows are drawn, whose boxes the press finds, or later, for frames of it.
     let after = parts.next().flatten().map_or(500, |ms| ms as u64);
     let page = f32::from(PREVIEW_AREA.get().width) - 10.;
     cx.spawn(async move |cx| {
@@ -3948,7 +3579,6 @@ fn preview_press(shell: gpui::AnyWindowHandle, what: &str, cx: &mut App) {
                 modifiers,
             }),
         ];
-        // tools/parity.sh times the press's frames from this line.
         log!("browser: preview press");
         shell
             .update(cx, |_, window, cx| {
@@ -3961,7 +3591,6 @@ fn preview_press(shell: gpui::AnyWindowHandle, what: &str, cx: &mut App) {
     .detach();
 }
 
-/// Presses `keys` in ilo's menu's `window`, as `PREVIEW_MENU` and `PREVIEW_PAGE_MENU` name them.
 async fn press_keys(window: gpui::AnyWindowHandle, keys: Vec<String>, cx: &mut gpui::AsyncApp) {
     for key in keys {
         cx.background_executor()
@@ -4003,7 +3632,6 @@ fn preview_page_menu(
             .timer(Duration::from_millis(500))
             .await;
         let at = point(px(x), px(y));
-        // In this system's case, as its Chromium writes the menu.
         let items = shell::made_up_page_menu(&kind, cfg!(target_os = "macos"));
         shell
             .update(cx, |shell, _, cx| shell.show_page_menu(1, items, at, cx))
@@ -4013,10 +3641,6 @@ fn preview_page_menu(
     .detach();
 }
 
-/// A CLI's Model menu as Settings › Agents opens it with its default checked, its models as the
-/// CLI's recorded answer lists them, in the light or dark Settings.
-/// The models the provider `id` lists in the answers recorded from its program, Claude's for any
-/// other id.
 fn recorded_models(id: &str) -> browser::agents::ready::Models {
     use browser::agents::ready::{claude_listed, codex_listed};
     let answer = |text: &str| serde_json::from_str(text).unwrap_or_default();
@@ -4060,8 +3684,6 @@ fn preview_model_menu(bounds: Bounds<Pixels>, cli: &str, cx: &mut App) {
     .detach();
 }
 
-/// The composer's model menu as the command bar builds it, from Claude's recorded list and with
-/// Codex not signed in, then `keys`, comma-separated, typed in its search.
 fn preview_composer_model_menu(bounds: Bounds<Pixels>, keys: &str, cx: &mut App) {
     use browser::agents::{ready::claude_listed, runner::Cli, task};
     let answer = serde_json::from_str(include_str!(
@@ -4118,23 +3740,17 @@ fn preview_composer_model_menu(bounds: Bounds<Pixels>, keys: &str, cx: &mut App)
     .detach();
 }
 
-/// ilo's menu over the preview's window, whose host can't move it: its window covers the preview's.
 struct PreviewMenu;
 
 thread_local! {
-    /// Where the mini bar asked to go.
     static MINI_BAR_PLACE: std::cell::Cell<Option<Bounds<Pixels>>> =
         const { std::cell::Cell::new(None) };
 }
 
-/// PREVIEW_RECENT=rows, none, draft, signedout, failed, stale or loading: what the site answers a
-/// pinned GitHub tab's or favorite's card (#3074), made up, with both switches on. Stale is rows,
-/// then a failed ask; loading never answers.
 fn preview_recent() -> Option<String> {
     states::var("PREVIEW_RECENT").ok()
 }
 
-/// PREVIEW_DRM's note of a press of play on the Mac (drm_note), if it names one.
 fn preview_moves() -> Option<&'static str> {
     let drm = states::var("PREVIEW_DRM").ok()?;
     ["moved", "moved-ad-blocking", "typed", "capturing"]
@@ -4143,11 +3759,9 @@ fn preview_moves() -> Option<&'static str> {
 }
 
 thread_local! {
-    /// Whether PREVIEW_RECENT's card window has opened.
     static CARD_OPEN: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The card's window stays where it opened: the preview has no host to move or hide it.
 struct PreviewCard;
 
 impl browser::hover_card::Host for PreviewCard {
@@ -4155,8 +3769,6 @@ impl browser::hover_card::Host for PreviewCard {
     fn hide(&self) {}
 }
 
-/// With PREVIEW_RECENT, the first card asked for opens its window beside its row, at its tallest,
-/// which a card with rows always is, and every card goes to it.
 fn preview_card(hover: browser::hover_card::Hover, cx: &mut App) {
     use browser::hover_card::{self as card, Hover};
     if preview_recent().is_none() {
@@ -4187,9 +3799,6 @@ impl mini_bar::Host for PreviewMiniBar {
     fn hide(&self) {}
 }
 
-/// Shows Arrange's mini bar over a made-up thing selected on the page of the preview's `window` at
-/// `bounds` (`mini_bar::sample`). The bar sizes its window to what it shows, so a hidden one lays it
-/// out first, as the host would place it.
 fn preview_mini_bar(
     kind: &str,
     window: gpui::WindowHandle<Shell>,
@@ -4216,11 +3825,9 @@ fn preview_mini_bar(
     let Some(place) = MINI_BAR_PLACE.get() else {
         return;
     };
-    // The bar's window is the bar and the margin its shadow draws in.
     let at = Bounds::new(bounds.origin + place.origin, place.size).dilate(px(mini_bar::MARGIN));
     if mini_bar::open_at(Rc::new(PreviewMiniBar), at, true, cx).is_some() {
         mini_bar::show(0, Some((shown, on_press)), cx);
-        // The made-up box, for the captures.
         let (x, y) = (f32::from(selection.origin.x), f32::from(selection.origin.y));
         let (w, h) = (
             f32::from(selection.size.width),
@@ -4236,7 +3843,6 @@ impl menu::Host for PreviewMenu {
     fn hide(&self) {}
 }
 
-/// Rings the Library's `rows`th row at the first frame its list has rows, trying `frames` more.
 fn ring_library_row(
     shell: gpui::Entity<Shell>,
     rows: usize,
@@ -4251,7 +3857,6 @@ fn ring_library_row(
     });
 }
 
-/// The edge knot's window, which the app's host shows over the page.
 struct PreviewEdgeKnot(Entity<Shell>);
 
 impl Render for PreviewEdgeKnot {
@@ -4261,8 +3866,6 @@ impl Render for PreviewEdgeKnot {
     }
 }
 
-/// Hides the sidebar of the preview's window at `bounds`, then opens the edge knot's window where
-/// the host would put it, once the shell shows it.
 fn preview_edge_knot(window: gpui::WindowHandle<Shell>, bounds: Bounds<Pixels>, cx: &mut App) {
     use browser::tokens::shell::edge_knot::{HEIGHT, MARGIN, TOP, WIDTH};
     let Ok(shell) = window.update(cx, |_, _, cx| cx.entity()) else {
@@ -4320,8 +3923,6 @@ impl Render for PreviewReveal {
     }
 }
 
-/// Hides the sidebar of the preview's window at `bounds`, then brings it out with ⌥ and opens the
-/// reveal's window at the window's left edge, as the app's host does.
 fn preview_reveal(window: gpui::WindowHandle<Shell>, bounds: Bounds<Pixels>, cx: &mut App) {
     use browser::shell::SIDEBAR_WIDTH;
     use browser::tokens::shell::REVEAL_INSET;
@@ -4341,7 +3942,6 @@ fn preview_reveal(window: gpui::WindowHandle<Shell>, bounds: Bounds<Pixels>, cx:
                 log!("preview: reveal not shown");
                 return;
             }
-            // Room for the panel at its inset either side and its overshoot.
             let width = SIDEBAR_WIDTH + 4. * REVEAL_INSET;
             let at = Bounds::new(bounds.origin, size(px(width), bounds.size.height));
             let options = WindowOptions {
@@ -4366,9 +3966,7 @@ fn preview_reveal(window: gpui::WindowHandle<Shell>, bounds: Bounds<Pixels>, cx:
     .detach();
 }
 
-/// The icon picker over the preview's window, whose host can't move it: it opened where it's to be.
 thread_local! {
-    /// Where the foot bar asked to go.
     static FOOT_BAR_PLACE: std::cell::Cell<Option<foot_bar::Place>> =
         const { std::cell::Cell::new(None) };
 }
@@ -4383,9 +3981,6 @@ impl foot_bar::Host for PreviewFootBar {
     fn hide(&self) {}
 }
 
-/// Shows the foot bar with made-up words over the page of the preview's `window` at `bounds`.
-/// The host sizes the bar's window to what it shows, so a hidden one lays it out first, as the
-/// host would place it.
 fn preview_foot_bar(
     kind: &str,
     window: gpui::WindowHandle<Shell>,
@@ -4442,14 +4037,11 @@ impl theme_picker::Host for PreviewPicker {
 impl boost_editor::Host for PreviewPicker {
     fn show(&self, _: u64, _: f32, _: f32, _: &[(f32, f32, f32)]) {}
 
-    // The preview's window is opened at the height it shows at.
     fn resize(&self, _: f32, _: &[(f32, f32, f32)]) {}
 
     fn hide(&self) {}
 }
 
-/// Peek over the preview's window, which it covers. There's no page of its own, so the shell's
-/// shows through its card.
 struct PreviewPeek;
 
 impl link_preview::Host for PreviewPeek {
@@ -4464,12 +4056,10 @@ impl link_preview::Host for PreviewPeek {
     }
 
     fn open_waits(&self) -> bool {
-        // No core says when a page is on screen here.
         false
     }
 
     fn shown_at_once(&self) -> bool {
-        // Nor any page that could be anywhere but where it's laid out.
         true
     }
 
@@ -4483,11 +4073,9 @@ impl link_preview::Host for PreviewPeek {
 
     fn closed(&self, _: u64, _: link_preview::Closed, _: bool, _: &mut App) {}
 
-    // The tooltip's window is the app's, over the page, which the preview has neither of.
     fn tooltip(&self, _: Option<(browser::tooltip::Tip, browser::tooltip::Anchor)>, _: &mut App) {}
 }
 
-/// The dialog over the preview's window, which it covers, for its host can't move it.
 struct PreviewDialog;
 
 impl dialog::Host for PreviewDialog {
@@ -4496,8 +4084,6 @@ impl dialog::Host for PreviewDialog {
     fn hide(&self) {}
 }
 
-/// The Site Controls over the preview's window, opened where they're to be: their host can't move
-/// them, and the made-up site can't change.
 struct PreviewSiteControls;
 
 impl site_controls::Host for PreviewSiteControls {
@@ -4559,9 +4145,6 @@ mod tests {
 
     use super::Fake;
 
-    /// A Space left keeps the tab it showed: its page beside, sliding out once the next Space is
-    /// shown, draws that tab's URL field, not an empty one's, and the Space shows it again on its
-    /// return, as the core's do.
     #[gpui::test]
     fn a_space_left_keeps_the_tab_it_showed(cx: &mut TestAppContext) {
         let fake: Rc<RefCell<Option<Rc<Fake>>>> = Rc::default();

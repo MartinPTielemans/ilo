@@ -1,20 +1,11 @@
-//! A page that is using the camera or the microphone is only read below Full access: a tool that
-//! isn't on the list such a page answers is refused there at once, whatever page of the thread's
-//! it is, and one made later is refused until it's placed.
-
 use super::*;
 use crate::agents::access::IN_USE_ANSWERS;
 use crate::agents::tier::IN_USE_TOLD;
 
-/// The tools and steps a page in use refuses below Full access: each navigates the page or
-/// changes what it does.
 const REFUSED: [&str; 6] = ["navigate", "click", "type", "select", "press_key", "upload"];
 
-/// A thread's own tools a page in use refuses below Full access, as it does any tool not placed:
-/// a search given the tab takes the page to its results, and a strand works in the tab it's given.
 const THREADS_REFUSED: [&str; 2] = [tools::SEARCHED, tools::STRAND];
 
-/// What a call of `tool` on tab 20 says.
 fn said(tool: &str) -> Value {
     match tool {
         "navigate" => json!({ "tab": 20, "url": "https://www.example.com/next" }),
@@ -25,7 +16,6 @@ fn said(tool: &str) -> Value {
     }
 }
 
-/// Claude Code with a session under way on tab 20, whose page is in use.
 fn on_a_page_in_use(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     let (agents, browser, _) = connected(cx);
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
@@ -34,15 +24,11 @@ fn on_a_page_in_use(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     (agents, browser)
 }
 
-/// What the core was asked to do in a page, or where to take one, so far.
 fn asked(browser: &Made) -> (usize, usize) {
     let (pages, navigated) = (browser.pages.borrow(), browser.navigated.borrow());
     (pages.len(), navigated.len())
 }
 
-/// Every tool an agent from outside or a thread is offered, and every step a run takes, is on
-/// exactly one list, answered or refused, and no list names anything else: a new one fails here
-/// until it's placed, and is refused on a page in use until then.
 #[test]
 fn every_tool_and_step_is_answered_or_refused_on_a_page_in_use() {
     let mut every: Vec<String> = ["claude-code", "task-1"]
@@ -57,7 +43,6 @@ fn every_tool_and_step_is_answered_or_refused_on_a_page_in_use() {
             .count();
         assert_eq!(on, 1, "{name} is on {on} of the lists");
     }
-    // The file tools are a Unix system's alone until the path floor runs elsewhere.
     let here = |name: &&&str| cfg!(unix) || !tools::FILE_TOOLS.contains(*name);
     let lists = (IN_USE_ANSWERS.iter().chain(&REFUSED)).chain(&THREADS_REFUSED);
     for name in lists.filter(here) {
@@ -65,10 +50,6 @@ fn every_tool_and_step_is_answered_or_refused_on_a_page_in_use() {
     }
 }
 
-/// Below Full access each tool that isn't a read is refused at once on a page in use: the
-/// assistant hears the one text, the log's entry has the user's line by the page's host alone,
-/// the thread shows the refusal with Full access as the level that lifts it, and the core is
-/// asked nothing. A call that names no tab is on that page too.
 #[gpui::test]
 fn a_page_in_use_refuses_all_but_reads_below_full_access(cx: &mut TestAppContext) {
     let (agents, browser) = on_a_page_in_use(cx);
@@ -101,8 +82,6 @@ fn a_page_in_use_refuses_all_but_reads_below_full_access(cx: &mut TestAppContext
     }
 }
 
-/// A read is answered on a page in use at every level, as on any page, and so is each tool that
-/// leaves the page as it is.
 #[gpui::test]
 fn a_page_in_use_answers_its_reads_at_every_level(cx: &mut TestAppContext) {
     let (agents, browser) = on_a_page_in_use(cx);
@@ -125,8 +104,6 @@ fn a_page_in_use_answers_its_reads_at_every_level(cx: &mut TestAppContext) {
     }
 }
 
-/// At Full access nothing is refused for the page being in use, and on a page that isn't in use
-/// nothing changes at any level.
 #[gpui::test]
 fn full_access_and_a_page_not_in_use_are_as_ever(cx: &mut TestAppContext) {
     let (agents, browser) = on_a_page_in_use(cx);
@@ -137,7 +114,6 @@ fn full_access_and_a_page_not_in_use_are_as_ever(cx: &mut TestAppContext) {
                 assert_ne!(answer.text, IN_USE_TOLD, "{tool}");
             }
         }
-        // The core was asked for the navigate and for the key, which need no ref of the page.
         assert_ne!(asked(&browser), before);
         let stops = stops(&agents, cx);
         assert_eq!(stops.iter().find(|stop| stop.why == Why::InUse), None);
@@ -149,8 +125,6 @@ fn full_access_and_a_page_not_in_use_are_as_ever(cx: &mut TestAppContext) {
     goes(cx);
 }
 
-/// A run is judged step by step on a page in use: its reads are taken, and it stops at the first
-/// step that isn't one, with the one text and what it had done.
 #[gpui::test]
 fn a_run_on_a_page_in_use_stops_at_its_first_step_that_isnt_a_read(cx: &mut TestAppContext) {
     let (agents, browser) = on_a_page_in_use(cx);
@@ -182,8 +156,6 @@ fn a_run_on_a_page_in_use_stops_at_its_first_step_that_isnt_a_read(cx: &mut Test
     );
 }
 
-/// A site the user set to Never for the agent keeps its own line, which no level lifts, on a page
-/// in use too.
 #[gpui::test]
 fn a_never_keeps_its_line_on_a_page_in_use(cx: &mut TestAppContext) {
     let (agents, browser) = on_a_page_in_use(cx);
@@ -205,8 +177,6 @@ fn a_never_keeps_its_line_on_a_page_in_use(cx: &mut TestAppContext) {
     assert_eq!(stop.tier.lifting(stop.why), None);
 }
 
-/// A tab that isn't the agent's, and one the user holds, are refused as they are: the call hears
-/// nothing of what the page is doing, and no refusal of this kind shows.
 #[gpui::test]
 fn a_tab_not_the_agents_or_held_by_the_user_says_nothing_of_its_page(cx: &mut TestAppContext) {
     let (agents, browser) = on_a_page_in_use(cx);
@@ -214,7 +184,6 @@ fn a_tab_not_the_agents_or_held_by_the_user_says_nothing_of_its_page(cx: &mut Te
     let theirs = json!({ "tab": 10, "key": "Enter" });
     let answer = call(&agents, "claude-code", "press_key", theirs, cx);
     assert_ne!(answer.try_recv().expect("refused").text, IN_USE_TOLD);
-    // The user holds the tab once the agent hands them a step in it (#4462).
     let _handed = call(
         &agents,
         "claude-code",

@@ -1,13 +1,9 @@
-//! Edit › AutoFill on a host that records what the shell asks of the core: Chrome's dropdown at the
-//! field of the page with the keyboard, or Settings › Passwords with no field there.
-
 use std::rc::Rc;
 
 use gpui::{AppContext, Entity, TestAppContext};
 
 use crate::shell::{Command, Folders, Shell, recorder::Recorder};
 
-/// A window showing Space 1, with tab 11 shown if `tab`.
 fn window(cx: &mut TestAppContext, tab: bool) -> (Entity<Shell>, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let shell = cx.new(|cx| Shell::new(host.clone(), cx));
@@ -25,7 +21,6 @@ fn window(cx: &mut TestAppContext, tab: bool) -> (Entity<Shell>, Rc<Recorder>) {
     (shell, host)
 }
 
-/// What Edit › AutoFill's three items asked of the host, each after the one before.
 fn autofill(shell: &Entity<Shell>, host: &Recorder, cx: &mut TestAppContext) -> Vec<String> {
     let mut asked = Vec::new();
     for command in [
@@ -48,8 +43,6 @@ fn autofill(shell: &Entity<Shell>, host: &Recorder, cx: &mut TestAppContext) -> 
     asked
 }
 
-/// With a field of the page focused, Contact… and Credit Card… open the field's own dropdown, as a
-/// click in it does, and Passwords… one with every login, and none opens Settings.
 #[gpui::test]
 fn autofill_opens_chromes_dropdown_at_the_focused_field(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, true);
@@ -65,8 +58,6 @@ fn autofill_opens_chromes_dropdown_at_the_focused_field(cx: &mut TestAppContext)
     );
 }
 
-/// With no field of the page focused, or no page, each opens Settings › Passwords on the Space's
-/// profile, as Chrome's do.
 #[gpui::test]
 fn autofill_opens_settings_with_no_field_focused(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, true);

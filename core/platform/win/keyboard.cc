@@ -12,14 +12,11 @@
 namespace browser_core::platform {
 
 std::string LatinKey(const input::NativeWebKeyboardEvent& event) {
-  // Windows' layouts give a key that isn't Latin the virtual key of its place on the US layout,
-  // such as VK_T for Russian's "е", and Chrome's shortcuts match by it.
   const int code = event.windows_key_code;
   const bool shift = event.GetModifiers() & blink::WebInputEvent::kShiftKey;
   if (code >= 'A' && code <= 'Z') {
     return std::string(1, static_cast<char>(shift ? code : code - 'A' + 'a'));
   }
-  // The US layout's characters, unshifted and with ⇧, as Chromium names a page's key with ⇧.
   struct Key {
     int code;
     char typed;
@@ -44,9 +41,6 @@ std::string LatinKey(const input::NativeWebKeyboardEvent& event) {
 
 const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent& event) {
   static base::NoDestructor<SplitLayoutCache> layouts;
-  // A layout is a thread's on Windows: the one of the thread whose window has the key, which is
-  // the UI thread this runs on, as GenerateDomKeyboardLayoutMap reads it. A key with no message
-  // behind it, as an agent's, is the UI thread's.
   const ui::Event* key = event.os_event;
   const HWND window = key && key->HasNativeEvent() ? key->native_event().hwnd : nullptr;
   const HKL layout = GetKeyboardLayout(window ? GetWindowThreadProcessId(window, nullptr) : 0);
@@ -54,7 +48,6 @@ const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent& event) {
                       [] { return ui::GenerateDomKeyboardLayoutMap(); });
 }
 
-// Windows' layouts are compared when a split key asks, as no notice of theirs reaches the core.
 void StopHearingLayouts() {}
 
-}  // namespace browser_core::platform
+}

@@ -37,7 +37,7 @@ int64_t KeyOf(const std::map<bc_id, int64_t>& key, bc_id tab) {
   return it == key.end() ? 0 : it->second;
 }
 
-}  // namespace
+}
 
 std::vector<std::vector<bc_id>> SplitsIn(const std::vector<bc_id>& list,
                                          const std::map<bc_id, int64_t>& key) {
@@ -84,7 +84,6 @@ std::vector<bc_id> Gathered(const std::vector<bc_id>& list, const std::map<bc_id
 std::vector<FavoriteUnit> MergeUnits(const std::vector<std::vector<FavoriteUnit>>& lists,
                                      std::vector<bc_id>& losers) {
   std::vector<FavoriteUnit> merged;
-  // Where each is, by its URLs and by how many like it come before it in its list.
   std::map<std::pair<std::vector<std::string>, int>, size_t> at;
   for (const std::vector<FavoriteUnit>& list : lists) {
     std::map<std::vector<std::string>, int> counts;
@@ -104,4 +103,4 @@ std::vector<FavoriteUnit> MergeUnits(const std::vector<std::vector<FavoriteUnit>
   return merged;
 }
 
-}  // namespace browser_core
+}

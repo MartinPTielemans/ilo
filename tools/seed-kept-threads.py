@@ -21,7 +21,6 @@ import zlib
 
 
 def png(width, height, seed):
-    """A made-up picture: rows of one colour each, from `seed`."""
     rows = b""
     for y in range(height):
         colour = bytes([(seed * 40 + y) % 256, (seed * 90) % 256, (y * 3) % 256, 255])

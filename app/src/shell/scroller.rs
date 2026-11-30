@@ -1,8 +1,3 @@
-//! The list's scroller, Arc 1.170's, which is AppKit's own: a knob with no track at the
-//! sidebar's edge, shown as the rows scroll and then faded, or always while they overflow when the
-//! system shows scroll bars always, with the rows giving up room for it (docs/ux-spec.md › Tab
-//! rows).
-
 use std::time::Duration;
 use std::time::Instant;
 
@@ -15,19 +10,13 @@ use crate::tokens::shell::scroller::{
 
 use super::Shell;
 
-/// Whether the system shows scroll bars always, as macOS's Show scroll bars: Always, or only
-/// while scrolling. main reads it from the system at launch and as the app comes back from
-/// another, such as System Settings; without it they show while scrolling.
 pub struct ScrollBarsShown(pub bool);
 
 impl Global for ScrollBarsShown {}
 
-/// Reads the system's scroll bars' setting into `ScrollBarsShown`, redrawing the windows if it
-/// changed.
 pub fn follow_scroll_bars(cx: &mut App) {
     let shown = !cx.should_auto_hide_scrollbars();
     if cx.try_global::<ScrollBarsShown>().map(|bars| bars.0) != Some(shown) {
-        // check.sh reads this line.
         crate::log!(
             "browser: scroll bars {}",
             if shown { "always" } else { "while scrolling" }
@@ -37,33 +26,24 @@ pub fn follow_scroll_bars(cx: &mut App) {
     }
 }
 
-/// Where the list was scrolled at the last frame, and since when the user has stopped scrolling
-/// it, for the overlay knob.
 #[derive(Default)]
 pub(super) struct Scroller {
     at: f32,
     moved: Option<Instant>,
-    /// Wakes the window once the knob has held long enough to fade.
     wake: Option<Task<()>>,
-    /// Whether the legacy knob was drawn, as it is while the list overflows.
     legacy_shown: bool,
 }
 
 impl Shell {
-    /// Whether the knob is the legacy one, always there with room of its own, as the system
-    /// shows scroll bars always.
     fn scroll_bars_shown(&self, cx: &App) -> bool {
         cx.try_global::<ScrollBarsShown>()
             .is_some_and(|bars| bars.0)
     }
 
-    /// Whether the list's rows go past its foot, as it was last laid out.
     fn list_overflows(&self) -> bool {
         f32::from(self.list_scroll.max_offset().y) > 0.5
     }
 
-    /// What the rows give up at the sidebar's edge for the knob: the legacy knob's room while the
-    /// list overflows, as Arc's rows do.
     pub(super) fn scroller_gutter(&self) -> f32 {
         if self.legacy_scroller && self.list_overflows() {
             GUTTER
@@ -72,14 +52,10 @@ impl Shell {
         }
     }
 
-    /// How wide the list's rows are, the knob's room taken out.
     pub(super) fn rows_width(&self) -> f32 {
         self.width() - self.scroller_gutter()
     }
 
-    /// Notes the list scrolled `to`, unless `glided` there: the knob comes as the user scrolls
-    /// and fades once they've stopped, and a glide to a row brings none (ours: AppKit shows its
-    /// overlay knob for the user's scrolls only).
     pub(super) fn step_scroller(
         &mut self,
         to: f32,
@@ -91,7 +67,6 @@ impl Shell {
         let legacy_shown = self.legacy_scroller && self.list_overflows();
         if legacy_shown != self.scroller.legacy_shown {
             self.scroller.legacy_shown = legacy_shown;
-            // check.sh reads these lines.
             let shown = if legacy_shown { "shown" } else { "hidden" };
             crate::log!("browser: legacy scroller {shown}");
         }
@@ -99,7 +74,6 @@ impl Shell {
             self.scroller.at = to;
             if !glided && !self.legacy_scroller {
                 if self.scroller.moved.is_none() && self.list_overflows() {
-                    // check.sh waits for these lines.
                     crate::log!("browser: scroller shown");
                 }
                 self.scroller.moved = Some(self.clock.now());
@@ -118,8 +92,6 @@ impl Shell {
         }
     }
 
-    /// Wakes the window as the knob starts fading, waiting on until it's held as long since the
-    /// last scroll, so a scroll draws no frames of its own while the knob holds.
     fn wake_scroller(&mut self, cx: &mut Context<Self>) {
         if self.scroller.wake.is_some() {
             return;
@@ -145,8 +117,6 @@ impl Shell {
         }));
     }
 
-    /// How far the knob shows: always while the legacy one's list overflows, and the overlay one
-    /// while the user scrolls, fading once they've stopped.
     fn scroller_shown(&self) -> f32 {
         if !self.list_overflows() {
             return 0.;
@@ -161,9 +131,6 @@ impl Shell {
         (1. - (since - HOLD).max(0.) / FADE).clamp(0., 1.)
     }
 
-    /// Where the knob's rect is down the list's scrolled part, and how long: as long against its
-    /// track as the rows in view are against all of them, down it as far as the list is scrolled.
-    /// Its track is the scrolled part less `END` at each end.
     fn scroller_place(&self) -> (f32, f32) {
         let height = f32::from(self.list_scroll.bounds().size.height);
         let most = f32::from(self.list_scroll.max_offset().y).max(0.);
@@ -176,8 +143,6 @@ impl Shell {
         (END + (track - length) * down, length)
     }
 
-    /// The knob at the sidebar's edge, `head` down the list's place, where its scrolled part
-    /// starts. The legacy knob is drawn `KNOB_INSET` inside its rect, as AppKit's is.
     pub(super) fn scroller_knob(&self, head: f32) -> Option<impl IntoElement + use<>> {
         let shown = self.scroller_shown();
         let (top, length) = self.scroller_place();
@@ -208,12 +173,10 @@ mod tests {
     use super::{FADE, GUTTER, HOLD, ScrollBarsShown};
     use crate::shell::{Folders, Shell, recorder::Recorder};
 
-    /// A Space whose Today tabs overflow its list, drawn.
     fn overflowing(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         list_of((10..40).collect(), 340., cx)
     }
 
-    /// A Space with `today`'s tabs in a window `height` tall, drawn.
     fn list_of(
         today: Vec<u64>,
         height: f32,
@@ -241,7 +204,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// Puts the user's last scroll `seconds` further back, as the frames since would have it.
     fn age(shell: &Entity<Shell>, seconds: f32, cx: &mut VisualTestContext) {
         shell.update(cx, |shell, _| {
             let back = Duration::from_secs_f32(seconds);
@@ -270,12 +232,9 @@ mod tests {
         assert_eq!(shown(&shell, cx), 0., "the knob stayed");
     }
 
-    /// The knob is as long against its track as the rows in view against all of them, and at the
-    /// track's foot once the list is scrolled all the way, 3 from the sidebar's edge.
     #[gpui::test]
     fn the_knob_is_where_the_rows_in_view_are(cx: &mut TestAppContext) {
         let (shell, cx) = overflowing(cx);
-        // Tall enough that the knob is longer than its shortest.
         cx.simulate_resize(size(px(1000.), px(700.)));
         shell.update(cx, |shell, _| {
             shell.list_scroll.set_offset(point(px(0.), px(-1e4)))
@@ -314,8 +273,6 @@ mod tests {
         assert_eq!(shown(&shell, cx), 0., "the glide brought the knob");
     }
 
-    /// With the system's scroll bars shown always, the knob stays while the rows overflow, and
-    /// they give up the legacy knob's room, their plates ending that much further in.
     #[gpui::test]
     fn with_scroll_bars_always_the_knob_stays_and_the_rows_give_up_room(cx: &mut TestAppContext) {
         let (shell, cx) = overflowing(cx);
@@ -334,7 +291,6 @@ mod tests {
             wide - GUTTER,
             "the rows didn't give up the knob's room"
         );
-        // A list that fits, the room after its last row too, has neither.
         let (fits, cx) = list_of(vec![10, 11], 700., cx);
         cx.update(|_, cx| cx.set_global(ScrollBarsShown(true)));
         draw(&fits, cx);

@@ -31,7 +31,6 @@ ShareItem Folder(std::string title, std::vector<ShareItem> items) {
   return item;
 }
 
-// A 1×1 PNG's bytes, padded past |size| if asked, as a favicon.
 std::string Png(size_t size = 0) {
   std::string png("\x89PNG\r\n\x1a\n", 8);
   png += "IHDR-and-the-rest";
@@ -54,7 +53,6 @@ ShareSnapshot Lisbon() {
   return snapshot;
 }
 
-// A blob of |json| as a modified client or server could make one, past what SealShare makes.
 std::vector<uint8_t> RawBlob(std::string_view json, const ShareLink& link, uint8_t version = 1) {
   z_stream stream = {};
   deflateInit2(&stream, 9, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
@@ -140,7 +138,6 @@ TEST(ShareSnapshot, AnotherKeyAnotherIdOrAChangedByteOpensNothing) {
   EXPECT_FALSE(OpenShare(blob, key).snapshot);
   EXPECT_EQ(OpenShare(blob, key).refusal, ShareRefusal::kKey);
 
-  // The id is in the sealed data, so a blob served under another id doesn't open.
   ShareLink id = link;
   id.id = NewShareLink().id;
   EXPECT_EQ(OpenShare(blob, id).refusal, ShareRefusal::kKey);
@@ -164,7 +161,6 @@ TEST(ShareSnapshot, ABlobOverTheCapIsRefusedUnread) {
   EXPECT_EQ(OpenShare(blob, link).refusal, ShareRefusal::kTooBig);
 }
 
-// A few kilobytes that inflate past the cap stop at it.
 TEST(ShareSnapshot, ASmallBlobThatInflatesPastTheCapIsRefused) {
   const ShareLink link = NewShareLink();
   const std::string padded =
@@ -189,8 +185,6 @@ TEST(ShareSnapshot, AtMostTheCapsTabsAndFoldersAndDepth) {
   EXPECT_EQ(OpenShare(RawBlob(Snapshot(tabs(kShareItemCap + 1)), link), link).refusal,
             ShareRefusal::kTooBig);
 
-  // Folders count with tabs: a few kilobytes of empty folders would otherwise open as a page of
-  // megabytes, and add as that many folders.
   auto folders = [](size_t count) {
     std::string items = "[";
     for (size_t i = 0; i < count; ++i) {
@@ -204,7 +198,6 @@ TEST(ShareSnapshot, AtMostTheCapsTabsAndFoldersAndDepth) {
   EXPECT_TRUE(OpenShare(RawBlob(Snapshot(folders(kShareItemCap)), link), link).snapshot);
   EXPECT_EQ(OpenShare(RawBlob(Snapshot(folders(kShareItemCap + 1)), link), link).refusal,
             ShareRefusal::kTooBig);
-  // Half the cap of tabs and one past half of folders, in one list.
   const std::string half = tabs(kShareItemCap / 2);
   const std::string more = folders(kShareItemCap / 2 + 1);
   const std::string mixed =
@@ -233,7 +226,6 @@ TEST(ShareSnapshot, TitlesAreCutAtACharacterAndOtherAddressesLeftOut) {
       base::StrCat({"https://a.example/", std::string(kShareAddressCap, 'p')});
   const std::string items = base::StrCat(
       {R"([{"title":")", long_title, R"(","url":"https://a.example/"},)",
-       // "x(" delimits these, as their scripts hold the )" that would end R"(.
        R"x({"title":"js","url":"javascript:alert(1)"},)x",
        R"x({"title":"data","url":"data:text/html,<script>alert(1)</script>"},)x",
        R"({"title":"file","url":"file:///etc/passwd"},)",
@@ -286,7 +278,6 @@ TEST(ShareSnapshot, FaviconsGoFirstWhenALinkWouldBeTooBig) {
   }
   EXPECT_FALSE(SealShare(snapshot, link, 64));
 
-  // As when the server said a link was too big for it.
   const std::optional<SealedShare> asked = SealShare(snapshot, link, kShareBlobCap, false);
   ASSERT_TRUE(asked);
   EXPECT_FALSE(asked->favicons);
@@ -297,8 +288,6 @@ TEST(ShareSnapshot, FaviconsGoFirstWhenALinkWouldBeTooBig) {
   EXPECT_FALSE(SealShare(plain, link, kShareBlobCap)->favicons);
 }
 
-// What SealShare makes OpenShare opens: past a cap OpenShare has, SealShare makes nothing, which
-// the core tells the app as BC_SHARE_PROBLEM_TOO_BIG.
 TEST(ShareSnapshot, ALinkIloMakesOpensInIlo) {
   const ShareLink link = NewShareLink();
   auto opens = [&](const ShareSnapshot& snapshot) {
@@ -330,7 +319,6 @@ TEST(ShareSnapshot, ALinkIloMakesOpensInIlo) {
   EXPECT_TRUE(opens(nested(kShareDepthCap)));
   EXPECT_FALSE(seals(nested(kShareDepthCap + 1)));
 
-  // Long addresses alike deflate well under the blob's cap but inflate past the snapshot's.
   ShareSnapshot long_addresses;
   const std::string path(kShareAddressCap - 64, 'p');
   for (size_t i = 0; long_addresses.items.size() * path.size() <= kShareInflatedCap; ++i) {
@@ -341,7 +329,6 @@ TEST(ShareSnapshot, ALinkIloMakesOpensInIlo) {
   long_addresses.items.resize(long_addresses.items.size() / 2);
   EXPECT_TRUE(opens(long_addresses));
 
-  // A Space's icon past an emoji's few characters goes without it, as OpenShare drops it.
   ShareSnapshot space = Lisbon();
   space.icon = std::string(kShareIconCap + 1, 'x');
   const std::optional<SealedShare> sealed = SealShare(space, link, kShareBlobCap);
@@ -382,5 +369,5 @@ TEST(ShareSnapshot, ThePageEscapesWhatItShowsAndLinksOnlyHttp) {
   }
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

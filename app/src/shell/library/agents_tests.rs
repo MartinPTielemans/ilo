@@ -1,6 +1,3 @@
-//! Library › Agents: the profile's past tasks, kept 30 days, each one deleted with its ✕, all with
-//! Clear or with the profile's history of their time, and never in a private window (#1080).
-
 use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext, px};
@@ -36,8 +33,6 @@ fn past(id: &str, ended: u64) -> Past {
     }
 }
 
-/// A window on Space 1 of profile 0, whose file keeps task 2, a minute old, task 1, a day old,
-/// and task 0, 30 days old, with the Library open on Agents.
 fn agents(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
     let now = crate::usage::now();
     let kept = [
@@ -48,7 +43,6 @@ fn agents(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, &mut VisualT
     keeping(&kept, cx)
 }
 
-/// A window on Space 1 of profile 0, whose file keeps `kept`, with the Library open on Agents.
 fn keeping<'a>(
     kept: &[Past],
     cx: &'a mut TestAppContext,
@@ -103,8 +97,6 @@ fn file(host: &Recorder) -> Vec<String> {
     read(&text).into_iter().map(|past| past.id).collect()
 }
 
-/// It lists what the file keeps, newest first, under Clear, and a task that ended 30 days ago goes,
-/// from the list and from the file.
 #[gpui::test]
 fn agents_lists_the_profiles_past_tasks_for_30_days(cx: &mut TestAppContext) {
     let (shell, host, cx) = agents(cx);
@@ -116,8 +108,6 @@ fn agents_lists_the_profiles_past_tasks_for_30_days(cx: &mut TestAppContext) {
     );
 }
 
-/// A thread of the user's own has the knot where the list's marks stand, in a favicon's place,
-/// still, as it's over, and its title where a session's is; a session keeps its mark.
 #[gpui::test]
 fn a_past_thread_has_the_knot_where_a_past_session_has_its_mark(cx: &mut TestAppContext) {
     use crate::tokens::shell::FAVICON_DRAWN;
@@ -151,8 +141,6 @@ fn a_past_thread_has_the_knot_where_a_past_session_has_its_mark(cx: &mut TestApp
     );
 }
 
-/// A row's ✕ deletes it alone at once, which ⌘Z brings back, and Clear the rest, which can't come
-/// back, so it asks first (#4409).
 #[gpui::test]
 fn one_deletes_alone_and_clear_takes_them_all(cx: &mut TestAppContext) {
     let (shell, host, cx) = agents(cx);
@@ -178,9 +166,6 @@ fn one_deletes_alone_and_clear_takes_them_all(cx: &mut TestAppContext) {
     assert!(file(&host).is_empty());
 }
 
-/// Clear's count is the threads the list shows: a sort's entry, which draws nowhere, is no thread
-/// of it, and stays. Confirmed, Clear has the profile's kept conversations removed, as its words
-/// say (#4537).
 #[gpui::test]
 fn clear_counts_what_it_shows_and_removes_their_conversations(cx: &mut TestAppContext) {
     let (shell, host, cx) = agents(cx);
@@ -221,8 +206,6 @@ fn clear_counts_what_it_shows_and_removes_their_conversations(cx: &mut TestAppCo
     );
 }
 
-/// ⌘Z after a thread's ✕ brings back that thread alone: a thread kept since stays, and those
-/// Clear removed since stay gone (#4537).
 #[gpui::test]
 fn undoing_a_threads_delete_puts_back_it_alone(cx: &mut TestAppContext) {
     let (shell, host, cx) = agents(cx);
@@ -244,8 +227,6 @@ fn undoing_a_threads_delete_puts_back_it_alone(cx: &mut TestAppContext) {
     assert_eq!(file(&host), ["2"], "⌘Z brought back what Clear removed");
 }
 
-/// Deleting the profile's history takes the past tasks that ran in the time it deleted, and all
-/// of them with all of it. Opening Clear Browsing Data deletes nothing: the user may cancel it.
 #[gpui::test]
 fn deleting_history_deletes_them(cx: &mut TestAppContext) {
     let (shell, host, cx) = agents(cx);
@@ -262,14 +243,12 @@ fn deleting_history_deletes_them(cx: &mut TestAppContext) {
     };
     cx.update(|_, cx| history_deleted(0, hour, cx));
     assert_eq!(file(&host), ["1"]);
-    // Another profile's history going leaves this one's.
     cx.update(|_, cx| history_deleted(1, HistoryDeleted::All, cx));
     assert_eq!(file(&host), ["1"]);
     cx.update(|_, cx| history_deleted(0, HistoryDeleted::All, cx));
     assert!(file(&host).is_empty());
 }
 
-/// A private window lists none, and reads none.
 #[gpui::test]
 fn a_private_window_lists_no_past_tasks(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -308,9 +287,6 @@ fn page(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     })
 }
 
-/// A row opens its task's page in the list's place: its sites, each with its agent's answer there
-/// for good, then its steps, newest first. Revoke takes an answer, as Settings › Agents' does, and
-/// Back, or a search, goes back to the list (#1080).
 #[gpui::test]
 fn a_past_tasks_page_lists_its_steps_and_sites_with_revoke(cx: &mut TestAppContext) {
     let (shell, host, cx) = agents(cx);
@@ -353,12 +329,10 @@ fn a_past_tasks_page_lists_its_steps_and_sites_with_revoke(cx: &mut TestAppConte
         [("elsewhere.example".to_string(), false)]
     );
     assert_eq!(page(&shell, cx)[2], "taberna.example None");
-    // Revoke on a site that asks first does nothing.
     shell.update(cx, |shell, cx| shell.revoke_past_site(1, cx));
     assert_eq!(host.agent_answers.borrow()["claude-code"].len(), 1);
     shell.update(cx, |shell, cx| shell.close_past_task(cx));
     assert_eq!(listed(&shell, cx), ["clear", "2", "1"]);
-    // A search from the page goes back to the list, to find in it.
     shell.update(cx, |shell, cx| shell.open_past_task("1", cx));
     assert_eq!(page(&shell, cx)[0], "head 1");
     let search = shell.read_with(cx, |shell, _| {
@@ -373,8 +347,6 @@ fn a_past_tasks_page_lists_its_steps_and_sites_with_revoke(cx: &mut TestAppConte
     assert_eq!(listed(&shell, cx), ["clear", "2", "1"]);
 }
 
-/// A past task's failed step says so as the trace does (TS2): why in a step's few words, or with
-/// no known reason its verb alone, and a step that worked doesn't (#3823).
 #[gpui::test]
 fn a_past_tasks_failed_step_says_why_as_its_trace_does(cx: &mut TestAppContext) {
     let (shell, _, cx) = agents(cx);
@@ -398,7 +370,6 @@ fn a_past_tasks_failed_step_says_why_as_its_trace_does(cx: &mut TestAppContext) 
     assert!(!titles[0].starts_with("Couldn't"), "{titles:?}");
 }
 
-/// The node with `role` named `label` in what the window last told VoiceOver, if there's one.
 fn named(
     cx: &mut VisualTestContext,
     role: gpui::accesskit::Role,
@@ -408,9 +379,6 @@ fn named(
     (tree.nodes.into_iter()).find(|(_, node)| node.role() == role && node.label() == Some(label))
 }
 
-/// A request among a past task's steps opens, as in Settings › Agents, to show where it went and
-/// what it sent, eight lines at most until Show all, and closes again; a step that sent nothing
-/// doesn't open (#2326).
 #[gpui::test]
 fn a_past_request_opens_to_what_it_sent(cx: &mut TestAppContext) {
     use crate::agents::request::Sent;
@@ -466,11 +434,6 @@ fn a_past_request_opens_to_what_it_sent(cx: &mut TestAppContext) {
     assert_eq!(node.is_expanded(), Some(false));
 }
 
-/// A thread that ended with no title of its own reads one title wherever it has a row: on its
-/// card, in its panel, in the Archive and here, the first tab's it was started with, as one
-/// function answers each (`handed::titled`). The file keeps the thread's own title, which is
-/// empty, and nothing of the tab's, so after a quit and a launch each of the four reads
-/// `New Thread`.
 #[cfg(unix)]
 #[gpui::test]
 fn a_thread_with_no_title_reads_the_same_in_every_row(cx: &mut TestAppContext) {
@@ -484,7 +447,6 @@ fn a_thread_with_no_title_reads_the_same_in_every_row(cx: &mut TestAppContext) {
         let panel = threads.conversation(&agent, cx).expect("its conversation");
         (card.expect("its card").title, panel.title)
     });
-    // Its record, as the browser keeps it at its end, then its row in the Archive.
     let mut ended = threads.update(cx, |threads, cx| threads.take_ended(cx));
     let (_, record) = ended.pop().expect("its record");
     assert_eq!(record.title, "");
@@ -498,7 +460,6 @@ fn a_thread_with_no_title_reads_the_same_in_every_row(cx: &mut TestAppContext) {
     assert!(!kept.contains(tab), "the file has the tab's title");
     host.agent_history.borrow_mut().insert(0, kept);
     let shells = [shell.downgrade()];
-    // The window's two rows of the thread, as it is sent them: the Archive's and the one here.
     let rows = |archived, stood: &[_], cx: &mut VisualTestContext| {
         cx.update(|_, cx| crate::shell::send_past_stand_ins(stood, &shells, cx));
         shell.update(cx, |shell, cx| shell.set_archived_tasks(archived, cx));
@@ -513,7 +474,6 @@ fn a_thread_with_no_title_reads_the_same_in_every_row(cx: &mut TestAppContext) {
         assert_eq!(title, tab);
     }
 
-    // After a quit, the launch has the file and the kept thread, and nothing that stood in.
     let threads = relaunch(cx);
     let (card, panel, archived, stood) = threads.read_with(cx, |threads, cx| {
         let archived = threads.archived_tasks(cx);

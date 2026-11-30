@@ -1,15 +1,3 @@
-//! A page asking for a device, as `navigator.serial.requestPort()`, `hid.requestDevice()`,
-//! `usb.requestDevice()` and `bluetooth.requestDevice()` do, in the page's question card in place
-//! of Chrome's chooser bubble, which hangs from a toolbar our layout hasn't: "<site> wants to" over
-//! what for, then each device the core finds, its name over what tells two alike apart. One click
-//! on a row grants it, once the card and the row have been on screen a moment (settling.rs); ×
-//! cancels, and the page gets NotFoundError as from Chrome's Cancel. USB, HID and serial lists are
-//! live: a device plugged in joins the end, and one unplugged dims where it was, so nothing moves
-//! under the pointer. Bluetooth scans, says so at the list's foot, and offers Scan again once the
-//! scan stops. There are no keys on the list: a grant is one deliberate click. The core keeps each
-//! tab's request while another tab is shown, as it keeps a question, and cancels one an agent's
-//! tab makes, as a device is the user's alone to give.
-
 use std::time::Instant;
 use std::{cell::Cell, rc::Rc};
 
@@ -26,18 +14,14 @@ use crate::settling::{SETTLING, Settling};
 use crate::tokens::shell::cast::{GLYPH, LIST_TOP};
 use crate::tokens::shell::permission::DETAIL;
 
-/// A page's request for a device, as the core reports it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Chooser {
-    /// Who asks, as the user should see it.
     pub site: SharedString,
     pub kind: DeviceKind,
-    /// What the core has found, in the order it found them.
     pub devices: Vec<ChooserDevice>,
     pub scan: Scan,
 }
 
-/// What a page asks for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     Serial,
@@ -47,7 +31,6 @@ pub enum DeviceKind {
 }
 
 impl DeviceKind {
-    /// What the page asks to do, after "wants to", in Chrome's words.
     fn asks(self) -> &'static str {
         match self {
             DeviceKind::Serial => "Connect to a serial port",
@@ -57,7 +40,6 @@ impl DeviceKind {
         }
     }
 
-    /// Its glyph, in the chooser's rows and the Site Controls'.
     pub fn glyph(self) -> &'static str {
         match self {
             DeviceKind::Bluetooth => "icons/bluetooth.svg",
@@ -66,34 +48,22 @@ impl DeviceKind {
     }
 }
 
-/// A device the core found for the page.
 #[derive(Clone, PartialEq, Debug)]
 pub struct ChooserDevice {
-    /// The core's, for `Browser::choose_device`.
     pub id: SharedString,
     pub name: SharedString,
-    /// What tells two alike apart: a serial port's path, a USB or HID device's ids, or Bluetooth's
-    /// "Paired". Empty for none.
     pub detail: SharedString,
 }
 
-/// How a list comes by its devices.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Scan {
-    /// It follows what's plugged in, as USB, HID and serial's do.
     Live,
-    /// Bluetooth is looking.
     Scanning,
-    /// Bluetooth stopped looking, and Scan again looks again.
     Stopped,
-    /// Bluetooth is off. The core looks once it's on.
     Off,
-    /// The system hasn't let ilo use Bluetooth, as the Mac asks first.
     Denied,
 }
 
-/// A tab's request as its card shows it: every device the core has reported, in the order they
-/// came.
 pub(super) struct Asked {
     site: SharedString,
     kind: DeviceKind,
@@ -103,18 +73,12 @@ pub(super) struct Asked {
 
 struct Row {
     device: ChooserDevice,
-    /// The core still lists it.
     here: bool,
-    /// When it takes a click: a moment after it came, as a row that appears under a click on its
-    /// way somewhere else mustn't take it.
     from: Instant,
-    /// Where it was last drawn, which check.sh reads.
     drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 impl Asked {
-    /// The core's latest list: a device that left keeps its place, dimmed, and one that comes back
-    /// takes it again, so the rows under the pointer stay put. A new one joins the end.
     fn update(&mut self, chooser: Chooser, now: Instant) {
         self.site = chooser.site;
         self.kind = chooser.kind;
@@ -147,14 +111,12 @@ impl Asked {
         }
     }
 
-    /// Whether a click on `id` now grants it.
     fn takes(&self, id: &str, now: Instant) -> bool {
         self.rows
             .iter()
             .any(|row| row.device.id == id && row.here && now >= row.from)
     }
 
-    /// The note under what the page asks, if the list can't offer anything yet.
     fn note(&self) -> Option<&'static str> {
         match self.scan {
             Scan::Off => Some("Bluetooth is off"),
@@ -171,8 +133,6 @@ impl Asked {
 }
 
 impl Shell {
-    /// The core reports what `tab`'s page asks for, as it finds devices, or that the request ended
-    /// (None): granted, cancelled, the page gone or the tab closed.
     pub fn set_chooser(&mut self, tab: u64, chooser: Option<Chooser>, cx: &mut Context<Self>) {
         match chooser {
             Some(chooser) => {
@@ -184,7 +144,6 @@ impl Shell {
                     rows: Vec::new(),
                 });
                 asked.update(chooser, now);
-                // The card needs the sidebar, so a hidden one comes out with it.
                 if tab == self.selected && self.can_reveal() {
                     self.set_revealed(true, cx);
                 }
@@ -195,15 +154,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// The request of the tab shown, unless its page's question has the card.
     pub(super) fn chooser(&self) -> Option<&Asked> {
         self.choosers
             .get(&self.selected)
             .filter(|_| self.question().is_none())
     }
 
-    /// Whether the tab shown's page asks the user something, a permission, a device or a device's
-    /// pairing, whose card has the place under the URL field and keeps a revealed sidebar out.
     pub(super) fn page_asks(&self) -> bool {
         self.question().is_some() || self.chooser().is_some() || self.pairing().is_some()
     }
@@ -234,7 +190,6 @@ impl Shell {
         }
     }
 
-    /// Scan again: the devices that left go, and the foot says it's looking at once.
     fn scan_again(&mut self, tab: u64, cx: &mut Context<Self>) {
         let Some(asked) = self.choosers.get_mut(&tab) else {
             return;
@@ -246,10 +201,8 @@ impl Shell {
         cx.notify();
     }
 
-    /// The tab shown's request, as a card under the URL field.
     pub(super) fn chooser_card(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let Some(asked) = self.chooser() else {
-            // Drawn again, it's logged again, and settles again.
             self.chooser_drawn.set(None);
             self.chooser_settling.replace(None);
             return None;
@@ -303,7 +256,6 @@ impl Shell {
             }
             _ => {}
         }
-        // Linux has no one place where Bluetooth is turned on, so there it's the note alone.
         let settings = match asked.scan {
             Scan::Off if cfg!(not(target_os = "linux")) => Some("Bluetooth Settings…"),
             Scan::Denied => Some("System Settings…"),
@@ -335,8 +287,6 @@ impl Shell {
                         .pr(px(BESIDE_CLOSE))
                         .text_color(self.palette.text(TITLE))
                         .font_weight(FontWeight::MEDIUM)
-                        // Kept together, so "to" doesn't wrap alone under a long site, which breaks
-                        // between its parts (#3748).
                         .child(crate::address_wrap::text(&format!(
                             "{} wants\u{a0}to",
                             asked.site

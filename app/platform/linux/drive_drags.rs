@@ -1,22 +1,3 @@
-//! The Wayland driver's drags from another app (drive_wayland.rs): dragover, dragdrop and
-//! dragleave, which drive.rs makes X11's through XDND. Wayland lets a client drag only what it
-//! offers, from a surface of its own, with the serial of a press on it. So the driver has a client
-//! of its own, as another app is, on a thread of its own: a small clear surface in the corner of
-//! the output with sway's focus, on its overlay layer, which takes no keyboard, so the browser
-//! window keeps it. The driver's virtual pointer presses there, the client starts the drag with
-//! what it carries, and the pointer carries it over the window, where the compositor hands it to
-//! the surface under it, Chromium's on a page and GPUI's on the UI, as it hands a real app's.
-//!
-//! The answer each dragover logs, "browser: drag over <view> taken" or "refused", is what the
-//! source last heard: the type the target accepts, if any, and the action it agreed to. GPUI's
-//! surface answers each move, and the answer counts once it has come and the source has heard
-//! nothing more for a moment. Chromium accepts on entering and then tells the source only when its
-//! answer changes, so over a page no word for a second is the answer standing, and the pointer
-//! moves a point back and forth meanwhile, as a hand does, since Chromium hands a page the drag
-//! only as it moves. dragdrop then lets go, and the source hears whether the target took it, as
-//! XDND's source does: "browser: drag dropped", or "browser: drag refused". dragleave carries the
-//! drag back to its own surface and lets go there, where nothing takes it.
-
 use std::{
     cell::Cell,
     io::Write as _,
@@ -39,46 +20,32 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::{drive, drive_wayland};
 
-/// The source's surface, a square this many points across.
 const SIZE: i32 = 8;
-/// How long the driver waits for its client to have done what it asked, as its surface showing.
 const STEP: Duration = Duration::from_secs(2);
-/// After a move, how long the source hears nothing more before GPUI's answer counts; and over a
-/// page, how long Chromium's word stands, and how long it has to say nothing for that.
 const SETTLED: Duration = Duration::from_millis(100);
 const STANDS: Duration = Duration::from_secs(1);
 const QUIET: Duration = Duration::from_millis(500);
-/// How long the target gets before its silence is taken for a no, as drive.rs's XDND source gives.
 const UNANSWERED: Duration = Duration::from_secs(5);
-/// How often the pointer moves a point over a page while the answer waits.
 const NUDGE: Duration = Duration::from_millis(100);
 
-/// What the client has heard, which the driver reads.
 #[derive(Default)]
 struct Heard {
-    /// The drag it's of, by the number the driver gave it.
     drag: u32,
-    /// The source's surface has shown, the pointer has come into it, and the drag has started.
     shown: bool,
     entered: bool,
     started: bool,
-    /// The type the target accepts, how many times it has said, and the action it agreed to.
     accepted: Option<String>,
     targets: u32,
     action: u32,
-    /// When the source last heard anything of the drag.
     last: Option<Instant>,
-    /// How the drag ended: taken, as the target finished with it, or not.
     ended: Option<bool>,
 }
 
-/// What the driver asks its client: a drag of the types and data given, or the drag's end.
 enum Ask {
     Start(u32, Vec<(String, Vec<u8>)>),
     End,
 }
 
-/// The driver's side of its client: how to ask it, and wake it to read what was asked.
 struct Client {
     connection: Connection,
     queue: QueueHandle<State>,
@@ -100,7 +67,6 @@ impl Client {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Waits up to STEP for `done` to be true of what the client has heard.
     fn await_heard(&self, done: impl Fn(&Heard) -> bool) -> bool {
         let (heard, changed) = &*self.heard;
         let heard = heard
@@ -113,9 +79,6 @@ impl Client {
     }
 }
 
-/// What the driver waits for after a dragover or dragdrop: the target's answer at `at` in sway's
-/// layout, over `view`, which counts once the source has heard more than `targets` answers, and
-/// then with `drop` lets go; or, after the drop, whether the target took it.
 #[derive(Clone, Copy)]
 enum Waiting {
     Answer {
@@ -132,10 +95,8 @@ enum Waiting {
 }
 
 thread_local! {
-    /// A drag is held, from the point in sway's layout where it started.
     static DRAGGING: Cell<Option<(f64, f64)>> = const { Cell::new(None) };
     static WAITING: Cell<Option<Waiting>> = const { Cell::new(None) };
-    /// The last drag's number.
     static DRAGS: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -153,8 +114,6 @@ fn client() -> Option<&'static Client> {
         .as_ref()
 }
 
-/// Moves the drag to (`x`, `y`) in the driven browser window, starting it with what `carried` says
-/// if there's none, and has the target say whether it takes it there, then with `drop` let go.
 pub(crate) fn over(x: f64, y: f64, carried: Option<(&str, &str)>, drop: bool) -> Option<()> {
     let (id, at) = drive_wayland::in_driven_window(x, y)?;
     if DRAGGING.get().is_none() {
@@ -168,7 +127,6 @@ pub(crate) fn over(x: f64, y: f64, carried: Option<(&str, &str)>, drop: bool) ->
         drop,
         since: now,
         targets: client()?.heard().targets,
-        // AppKit's names for the views a drag there goes to, as drive.rs's.
         view: if page {
             "WebContentsViewCocoa"
         } else {
@@ -182,13 +140,9 @@ pub(crate) fn over(x: f64, y: f64, carried: Option<(&str, &str)>, drop: bool) ->
     Some(())
 }
 
-/// Starts a drag of `kind` carrying `value`, as drive.rs's XDND source carries it: a URL as a link
-/// is, as Chromium and GPUI read one, a file's as a URI list, and text as text; or the app's tab,
-/// as host_drag_tab carries one from another of its windows.
 fn start(kind: &str, value: &str) -> Option<()> {
     let text = |value: &str| value.as_bytes().to_vec();
     let data: Vec<(&str, Vec<u8>)> = match kind {
-        // A browser's link: Chromium reads a URI list alone as files.
         "url" => vec![
             (
                 "text/x-moz-url",
@@ -221,7 +175,6 @@ fn start(kind: &str, value: &str) -> Option<()> {
     let number = DRAGS.get() + 1;
     DRAGS.set(number);
     client.ask(Ask::Start(number, data.collect()))?;
-    // What the client hears of this drag, not of the last one.
     let of_it = |heard: &Heard, what: fn(&Heard) -> bool| heard.drag == number && what(heard);
     let corner = drive_wayland::output_corner(f64::from(SIZE))?;
     let fail = |why: &str| {
@@ -245,8 +198,6 @@ fn start(kind: &str, value: &str) -> Option<()> {
     Some(())
 }
 
-/// Carries the drag back to its own surface and lets go there, where nothing takes it, as a drag
-/// cancelled is: the target hears it leave.
 pub(crate) fn leave() {
     WAITING.set(None);
     let Some((x, y)) = DRAGGING.get() else {
@@ -269,9 +220,6 @@ fn end() {
     }
 }
 
-/// Whether the drag waits for its target's answer, from the loop that reports the command done,
-/// which asks again until it doesn't: logs the answer, and with a drop lets go and waits for the
-/// target to have taken it or not.
 pub(crate) fn waits() -> bool {
     let (Some(waiting), Some(client)) = (WAITING.get(), CLIENT.get().and_then(Option::as_ref))
     else {
@@ -344,8 +292,6 @@ pub(crate) fn waits() -> bool {
                 WAITING.set(None);
                 return false;
             }
-            // Let go there: the compositor drops it on a target that took it, and cancels it on
-            // one that didn't.
             drive_wayland::left_button(false);
             WAITING.set(Some(Waiting::Taken(Instant::now())));
             true
@@ -369,7 +315,6 @@ pub(crate) fn waits() -> bool {
     }
 }
 
-/// The client's own connection, its globals bound, and its thread, which reads its events.
 fn connect() -> Result<Client, String> {
     let connection = Connection::connect_to_env().map_err(|e| e.to_string())?;
     let (globals, queue) = registry_queue_init::<State>(&connection).map_err(|e| e.to_string())?;
@@ -419,7 +364,6 @@ fn connect() -> Result<Client, String> {
     })
 }
 
-/// The client, on its thread.
 struct State {
     connection: Connection,
     qh: QueueHandle<State>,
@@ -434,7 +378,6 @@ struct State {
     heard: Arc<(Mutex<Heard>, Condvar)>,
 }
 
-/// A drag's surface, the layer it's on, its clear picture, and the source with what it carries.
 struct Drag {
     surface: wl_surface::WlSurface,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
@@ -444,7 +387,6 @@ struct Drag {
     data: Vec<(String, Vec<u8>)>,
 }
 
-/// What a sync's callback says is done once the compositor has handled what came before it.
 #[derive(Clone, Copy)]
 enum Synced {
     Woken,
@@ -453,7 +395,6 @@ enum Synced {
 }
 
 impl State {
-    /// Has the driver hear `change`, and wakes it.
     fn hear(&self, change: impl FnOnce(&mut Heard)) {
         let (heard, changed) = &*self.heard;
         let mut heard = heard
@@ -476,8 +417,6 @@ impl State {
         }
     }
 
-    /// Shows the drag's surface on the overlay layer, in the corner, its picture clear, and makes
-    /// the source of what it carries.
     fn start(&mut self, data: Vec<(String, Vec<u8>)>) {
         let qh = &self.qh;
         let Ok(file) = clear_picture() else {
@@ -528,7 +467,6 @@ impl State {
     }
 }
 
-/// A file holding a clear square of SIZE, gone from the disk once open.
 fn clear_picture() -> std::io::Result<std::fs::File> {
     let path = std::env::temp_dir().join(format!("ilo-drive-drag-{}", std::process::id()));
     let mut file = (std::fs::File::options())
@@ -641,7 +579,6 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
             wl_pointer::Event::Leave { surface, .. } if surface == drag.surface => {
                 state.hear(|heard| heard.entered = false);
             }
-            // The press on its surface, whose serial the compositor starts the drag with.
             wl_pointer::Event::Button {
                 serial,
                 state: WEnum::Value(wl_pointer::ButtonState::Pressed),
@@ -683,7 +620,6 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for State {
                 heard.action = action.bits();
                 heard.last = now;
             }),
-            // The target reads what it carries, as its type.
             wl_data_source::Event::Send { mime_type, fd } => {
                 if let Some((_, data)) = drag.data.iter().find(|(kind, _)| *kind == mime_type) {
                     _ = std::fs::File::from(fd).write_all(data);
@@ -691,8 +627,6 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for State {
                 state.hear(|heard| heard.last = now);
             }
             wl_data_source::Event::DndDropPerformed => state.hear(|heard| heard.last = now),
-            // Its first end is how it ended: wlroots cancels a source the target has finished with
-            // once the offer goes, which isn't a drag refused.
             wl_data_source::Event::DndFinished => state.hear(|heard| {
                 heard.ended.get_or_insert(true);
             }),

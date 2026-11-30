@@ -16,4 +16,4 @@ void PagesToForget::Kept(int unique_id) {
   }
 }
 
-}  // namespace browser_core
+}

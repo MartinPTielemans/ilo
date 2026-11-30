@@ -17,8 +17,6 @@ COLOR_DESKTOP = 1
 
 
 def set_desktop(picture, colour):
-    # Neither change is written to the user's profile: SPIF_UPDATEINIFILE isn't passed, and
-    # SetSysColors lasts for the session.
     index = (ctypes.c_int * 1)(COLOR_DESKTOP)
     value = (w.DWORD * 1)(colour)
     if not user32.SetSysColors(1, index, value):
@@ -35,7 +33,6 @@ def main():
         user32.SystemParametersInfoW(SPI_GETDESKWALLPAPER, len(picture), picture, 0)
         print(f"{user32.GetSysColor(COLOR_DESKTOP)}|{picture.value}")
         rgb = int(sys.argv[2], 16)
-        # COLORREF is 0x00BBGGRR.
         set_desktop("", (rgb & 0xFF) << 16 | (rgb & 0xFF00) | rgb >> 16)
     else:
         colour, picture = sys.argv[2].split("|", 1)

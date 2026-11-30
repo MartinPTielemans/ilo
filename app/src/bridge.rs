@@ -1,5 +1,3 @@
-//! `mcp-bridge <socket>`: what an MCP client runs to reach the browser (src/agents/bridge.rs).
-
 use browser::agents::bridge;
 
 fn main() {

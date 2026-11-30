@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-# Prints the third-party Rust crates linked into one of the app's builds, each with its licence and
-# the licence files it ships, from `cargo metadata` and the crates' own folders. Build scripts,
-# proc-macros and dev-dependencies stay out, as none of them reach the build. tools/licences.sh
-# writes it into each package as THIRD-PARTY.txt; NOTICE has the rest, chrome://credits Chromium's.
-# Usage: tools/third-party.py <Cargo.toml> <target triple> [cargo metadata flags...]
 import hashlib
 import json
 import os
@@ -20,7 +15,6 @@ meta = json.loads(subprocess.run(
 packages = {p["id"]: p for p in meta["packages"]}
 nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
 
-# Ours are the path crates in app/ outside .deps/, where Zed's are.
 def ours(p):
     path = p["manifest_path"]
     return p["source"] is None and path.startswith(app) and os.sep + ".deps" + os.sep not in path
@@ -55,7 +49,6 @@ def licence_files(p):
     files = sorted(f for f in os.listdir(dir) if LICENCE.match(f) and os.path.isfile(os.path.join(dir, f)))
     if p["license_file"] and os.path.basename(p["license_file"]) not in files:
         files.append(p["license_file"])
-    # A crate in a repository's crates/ folder, as Zed's are, may keep its licence at the top.
     while not files and p["source"] is None and os.path.basename(dir) != ".deps":
         dir = os.path.dirname(dir)
         files = sorted(f for f in os.listdir(dir) if LICENCE.match(f) and os.path.isfile(os.path.join(dir, f)))

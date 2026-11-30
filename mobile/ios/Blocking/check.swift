@@ -1,6 +1,3 @@
-// Compiles each rules-N.json in a folder with WebKit's own compiler, as the phone will, so a rule
-// WebKit refuses fails the build and not the phone: swift check.swift FOLDER. The compiled lists
-// go in a temporary folder that's removed.
 import Foundation
 import WebKit
 

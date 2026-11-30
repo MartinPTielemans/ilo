@@ -1,7 +1,3 @@
-//! The import on made-up profiles: Arc's sidebar in `fixture/`, laid out as a Mac's home folder,
-//! and each system's browsers, with their bookmarks and history, in folders the tests make. Never a
-//! real browser's data.
-
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -40,7 +36,6 @@ fn sidebar() -> Found {
     .unwrap()
 }
 
-/// The fixture's sidebar, with its Spaces or its favorites left out.
 fn picked(spaces: bool, favorites: bool) -> Found {
     let mut found = sidebar();
     if !spaces {
@@ -65,9 +60,6 @@ fn tab_of(url: &str) -> Tab {
     }
 }
 
-/// Spaces, their pinned tabs and folders, their profiles and the favorites come in; Arc's own
-/// pages, the welcome card, Today tabs and ids that name nothing don't. A split view comes in as
-/// one, and a folder named inside itself comes in once.
 #[test]
 fn arcs_sidebar_reads_as_its_spaces_and_favorites() {
     let sidebar = sidebar();
@@ -127,10 +119,6 @@ fn arcs_sidebar_reads_as_its_spaces_and_favorites() {
     assert_eq!(urls(theirs), ["https://linear.app/"]);
 }
 
-/// A gradient's first colour is the main one, its colours as many as ours go, each other one at
-/// its own place in the field and its third overlaid one exactly, with Arc's intensity, grain,
-/// texture and appearance; a colour outside sRGB is brought in. A Space with a light and a dark
-/// look that follows the system keeps both.
 #[test]
 fn arcs_theme_becomes_the_spaces_theme() {
     let sidebar = sidebar();
@@ -144,13 +132,11 @@ fn arcs_theme_becomes_the_spaces_theme() {
         personal.main_color(),
         Theme::of_color(0x3366cc).main_color()
     );
-    // Arc's second, (1.1, 0.5, -0.05), is orange's hue and lightness, not the main one's opposite.
     let ((x, y), orange) = (personal.handle(1), Theme::of_color(0xff8000));
     assert!(
         (x - orange.x).abs() < 1e-3 && (y - orange.y).abs() < 1e-3,
         "at {x}, {y}"
     );
-    // The third's handle is where its teal is, the window taking the teal itself.
     let ((x, y), teal) = (personal.handle(2), Theme::of_color(0x33cc99));
     assert!(
         (x - teal.x).abs() < 1e-3 && (y - teal.y).abs() < 1e-3,
@@ -180,9 +166,6 @@ fn arcs_theme_becomes_the_spaces_theme() {
     assert_eq!(work.shown(false).main_color(), work.main_color());
 }
 
-/// Arc's appearance: `windowAppearance` forces light or dark, a dark theme taking its dark look;
-/// without it one look follows its `translucencyStyle`, else the system. A gradient's second
-/// overlay colour is its third.
 #[test]
 fn arcs_appearance_comes_from_its_window_appearance_else_its_look() {
     let pink = r#"{"blendedSingleColor": {"_0": {"color": {"red": 0.9, "green": 0.6, "blue": 0.7}, "translucencyStyle": "light"}}}"#;
@@ -227,7 +210,6 @@ fn arcs_appearance_comes_from_its_window_appearance_else_its_look() {
     assert!(auto.dark.is_some());
 }
 
-/// The fixture's Reading folder, with its split view's item edited by `edit` and `items` added.
 fn reading_with(edit: &str, items: &str) -> Vec<Node> {
     let arc = fixture().join("Library/Application Support/Arc");
     let json = fs::read_to_string(arc.join("StorableSidebar.json")).unwrap();
@@ -241,8 +223,6 @@ fn reading_with(edit: &str, items: &str) -> Vec<Node> {
     children.clone()
 }
 
-/// A split view keeps the name and orientation the user gave it in Arc, and its icon if it's an
-/// emoji, as a split's icon is here: Arc's glyphs have no place on a split.
 #[test]
 fn an_arc_split_view_keeps_its_name_icon_and_orientation() {
     let split = |name: &str, icon: &str, stacked| {
@@ -265,8 +245,6 @@ fn an_arc_split_view_keeps_its_name_icon_and_orientation() {
     assert_eq!(reading_with(glyph, "")[1], split("Docs", "", false));
 }
 
-/// A split here holds three pages, so an Arc split's fourth tab comes in after it, and a split
-/// with one page that opens here comes in as that tab.
 #[test]
 fn an_arc_split_view_holds_what_a_split_here_does() {
     let tab_item = |id: &str, url: &str| {
@@ -313,7 +291,6 @@ fn a_file_that_isnt_arcs_sidebar_says_so() {
     assert!(arc::parse(r#"{"sidebar": {"containers": [{"global": {}}]}}"#, None).is_err());
 }
 
-/// A folder the test makes, empty, for one test's browsers.
 pub(crate) fn home(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ilo-import-{}-{name}", std::process::id()));
     _ = fs::remove_dir_all(&dir);
@@ -327,7 +304,6 @@ pub(crate) fn write(path: PathBuf, text: &str) -> PathBuf {
     path
 }
 
-/// Marks a file used `ago` seconds ago.
 pub(crate) fn used(path: &Path, ago: u64) {
     let file = fs::File::options().write(true).open(path).unwrap();
     file.set_modified(SystemTime::now() - Duration::from_secs(ago))
@@ -343,7 +319,6 @@ fn found(roots: &Roots) -> Vec<(&'static str, Vec<String>)> {
         .collect()
 }
 
-/// On the Mac, Arc's profiles by the names its `Local State` gives them, with its sidebar.
 #[test]
 fn the_mac_finds_arc_with_its_profiles() {
     let roots = Roots::under(&fixture(), Os::Mac);
@@ -355,8 +330,6 @@ fn the_mac_finds_arc_with_its_profiles() {
     assert!(super::sidebar::has(arc));
 }
 
-/// A browser whose sidebar isn't read yet, such as Dia's or Zen's, shows what its family does,
-/// with no Spaces, and reading what a sidebar would add brings nothing (#4051).
 #[test]
 fn a_sidebar_not_read_yet_adds_nothing() {
     let home = home("sidebar-not-read");
@@ -376,8 +349,6 @@ fn a_sidebar_not_read_yet_adds_nothing() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// What a browser has with no place here is one line, each kind counted in the words every
-/// source shares, in the order its reader found them; none when there's nothing of the kind.
 #[test]
 fn what_wont_be_imported_is_one_line() {
     use super::found::{LIVE_FOLDER, NOT_WEB_PAGE, SPACE_ICON};
@@ -407,8 +378,6 @@ fn what_wont_be_imported_is_one_line() {
     );
 }
 
-/// A blank tab and a browser's own new tab, home or private window page drop without a word,
-/// whatever its scheme; its other pages are tabs that aren't web pages.
 #[test]
 fn a_new_tab_drops_quietly_and_a_browsers_own_page_is_counted() {
     for url in [
@@ -435,8 +404,6 @@ fn a_new_tab_drops_quietly_and_a_browsers_own_page_is_counted() {
     }
 }
 
-/// What won't be imported is said while any of a sidebar comes, its Spaces, Today tabs or
-/// favorites, as it's read with them, and not with only history.
 #[test]
 fn what_wont_be_imported_goes_with_the_sidebar() {
     let source = &sources::find(&Roots::under(&fixture(), Os::Mac))[0];
@@ -450,9 +417,6 @@ fn what_wont_be_imported_goes_with_the_sidebar() {
     assert!(kept.left_out.is_empty());
 }
 
-/// Arc's link rules come only with its Spaces, as each goes to the Space its Arc Space becomes:
-/// its routing file is read with any of its sidebar, but its favorites or Today tabs alone, read
-/// or kept, bring no rule and nowhere for everything else.
 #[test]
 fn arcs_link_rules_come_only_with_its_spaces() {
     let source = &sources::find(&Roots::under(&fixture(), Os::Mac))[0];
@@ -473,8 +437,6 @@ fn arcs_link_rules_come_only_with_its_spaces() {
     }
 }
 
-/// On Windows, Arc in the folder the Store gives it, Chrome in Local AppData and Firefox's
-/// profiles in Roaming, the one used last first; a folder with no profile in it is no browser.
 #[test]
 fn windows_finds_each_browser_where_it_keeps_its_profiles() {
     let home = home("windows");
@@ -520,8 +482,6 @@ fn windows_finds_each_browser_where_it_keeps_its_profiles() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// On Linux, Chrome in `~/.config` and Firefox in `~/.mozilla`; Opera keeps its one profile in
-/// its folder itself. Arc and Safari aren't looked for.
 #[test]
 fn linux_finds_each_browser_where_it_keeps_its_profiles() {
     let home = home("linux");
@@ -548,7 +508,6 @@ fn linux_finds_each_browser_where_it_keeps_its_profiles() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// The names the browsers found under `roots` are listed by, the one used last first.
 fn listed(roots: &Roots) -> Vec<String> {
     sources::find(roots)
         .iter()
@@ -556,12 +515,10 @@ fn listed(roots: &Roots) -> Vec<String> {
         .collect()
 }
 
-/// A Chromium user data folder with its default profile, used `ago` seconds ago.
 fn chromium_dir(dir: PathBuf, ago: u64) {
     used(&write(dir.join("Default/Preferences"), "{}"), ago);
 }
 
-/// A Firefox folder with one profile, used `ago` seconds ago.
 pub(crate) fn firefox_dir(dir: PathBuf, ago: u64) {
     write(
         dir.join("profiles.ini"),
@@ -570,9 +527,6 @@ pub(crate) fn firefox_dir(dir: PathBuf, ago: u64) {
     used(&write(dir.join("p.default/places.sqlite"), ""), ago);
 }
 
-/// On Linux, each browser where its Flatpak, its Snap or Firefox's newer `~/.config/mozilla`
-/// keeps it, named by how it was installed only beside another install of the same browser, and a
-/// folder linked from another place the table names found once.
 #[test]
 fn linux_finds_flatpak_snap_and_xdg_installs() {
     let home = home("linux-installs");
@@ -617,8 +571,6 @@ fn linux_finds_flatpak_snap_and_xdg_installs() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// On Windows, the Chromium family in Local AppData, Opera's one profile in Roaming, and Firefox
-/// from its Microsoft Store package beside the one from its installer; none of Linux's folders.
 #[test]
 fn windows_finds_the_chromium_family_operas_profile_and_store_installs() {
     let home = home("windows-installs");
@@ -663,8 +615,6 @@ fn windows_finds_the_chromium_family_operas_profile_and_store_installs() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Inside a Flatpak, `XDG_CONFIG_HOME` is the app's own, so the browsers are looked for in the
-/// user's `~/.config`, or where the host moved it.
 #[test]
 fn a_flatpak_looks_for_browsers_in_the_users_config() {
     let home = Path::new("/home/u");
@@ -686,9 +636,6 @@ fn a_flatpak_looks_for_browsers_in_the_users_config() {
     assert_eq!(config(&moved), Path::new("/x"));
 }
 
-/// The Passwords box names where each browser found exports, once a browser however many
-/// installs, else the browsers most people on that system come from, which on Linux and Windows
-/// aren't Safari.
 #[test]
 fn the_passwords_box_names_exports_for_the_system() {
     let names = |places: Vec<String>| -> Vec<String> {
@@ -719,54 +666,35 @@ fn the_passwords_box_names_exports_for_the_system() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// The browser as the import sees it: profiles, Spaces with their pinned rows, and favorites.
-/// A Space's profile changes only once `load` stands in for the profile having loaded.
 #[derive(Default)]
 pub(crate) struct Browser {
     roots: Option<Roots>,
     state: RefCell<State>,
     waiting: RefCell<Vec<Box<dyn FnOnce(&mut App)>>>,
-    /// History and addresses the core is adding: how many were new, and what waits to hear it.
     adding: RefCell<Vec<(usize, Box<dyn FnOnce(usize, &mut App)>)>>,
-    /// What waits for the app to come back to the front.
     active: RefCell<Vec<Box<dyn FnOnce(&mut App)>>>,
-    /// The file of passwords the user picks in the open panel, or none to cancel it.
     pub(crate) passwords_file: RefCell<Option<PathBuf>>,
-    /// The bookmarks file the user picks.
     bookmarks_file: RefCell<Option<PathBuf>>,
-    /// The passwords file the core is importing, and what waits to hear what came of it.
     importing: RefCell<Option<(PathBuf, Box<dyn FnOnce(Passwords, &mut App)>)>>,
-    /// Reads the window's Shell, as the core's existing() does for each Today tab's URL, once
-    /// `reads_shell` gives it one.
     shell: RefCell<Option<Box<dyn Fn(&App)>>>,
 }
 
 #[derive(Default)]
 struct State {
-    /// The browsers, by their rows' names, whose app the system has an icon for, and the sizes
-    /// the view asked for, in pixels.
     icons: Vec<String>,
     icon_pixels: Vec<u32>,
-    /// Each browser's last import, as the record keeps it.
     imports: Vec<(String, SystemTime)>,
     next: u64,
     profiles: Vec<(u64, String)>,
     spaces: Vec<Space>,
     favorites: Vec<(u64, Tab)>,
     link_rules: Vec<Rule>,
-    /// Where everything else opens, once an import sets it; Little ilo before.
     link_otherwise: Option<u64>,
-    /// Spaces put in a profile that hasn't loaded yet.
     loading: Vec<(u64, u64)>,
-    /// Profiles made that haven't loaded yet.
     unloaded: Vec<u64>,
-    /// Each page in a profile's history: its URL and last visit.
     history: Vec<(u64, String, i64)>,
-    /// Each profile's saved addresses.
     addresses: Vec<(u64, Address)>,
-    /// How many times the import showed System Settings' Full Disk Access.
     asked_access: usize,
-    /// The Web Store pages the import opened, for the user to add an extension.
     store_pages: Vec<String>,
 }
 
@@ -778,7 +706,6 @@ struct Space {
     icon: String,
     theme: Option<Theme>,
     rows: Vec<FakeRow>,
-    /// Its Today tabs, top first.
     today: Vec<Tab>,
 }
 
@@ -818,7 +745,6 @@ fn folder_rows(rows: &mut Vec<FakeRow>, folder: u64) -> Option<&mut Vec<FakeRow>
 }
 
 impl Browser {
-    /// A browser as a first launch leaves it: one profile and one empty Space.
     pub(crate) fn new(roots: Option<Roots>) -> Browser {
         let browser = Browser {
             roots,
@@ -841,7 +767,6 @@ impl Browser {
         browser
     }
 
-    /// The new profiles have loaded: the Spaces waiting for them move in, and the Spaces changed.
     pub(crate) fn load(&self, cx: &mut App) {
         let mut state = self.state.borrow_mut();
         state.unloaded.clear();
@@ -861,43 +786,35 @@ impl Browser {
         self.state.borrow().spaces.clone()
     }
 
-    /// From now on, existing() reads the Shell `read` reads for each Today tab, as the core's
-    /// does for their URLs (#2428).
     pub(crate) fn reads_shell(&self, read: impl Fn(&App) + 'static) {
         *self.shell.borrow_mut() = Some(Box::new(read));
     }
 
-    /// The URLs of the Today tabs the browser has, in each Space.
     pub(crate) fn today(&self) -> Vec<String> {
         let state = self.state.borrow();
         let tabs = state.spaces.iter().flat_map(|space| &space.today);
         tabs.map(|tab| tab.url.clone()).collect()
     }
 
-    /// The user came back to the app.
     pub(crate) fn activate(&self, cx: &mut App) {
         for then in self.active.take() {
             then(cx);
         }
     }
 
-    /// The core is done with the passwords file it was given.
     pub(crate) fn imported(&self, passwords: Passwords, cx: &mut App) {
         let (_, then) = self.importing.take().unwrap();
         then(passwords, cx);
     }
 
-    /// The core has added the history and addresses it was given.
     pub(crate) fn added(&self, cx: &mut App) {
         for (added, then) in self.adding.take() {
             then(added, cx);
         }
     }
 
-    /// What the browser has, as existing() says it.
     fn here(&self) -> Existing {
         fn rows(of: &[FakeRow]) -> Vec<Row> {
-            // The core lists a split's tabs as it lists any pinned tab.
             of.iter()
                 .flat_map(|row| match row {
                     FakeRow::Tab(tab) => vec![Row::Tab(tab.url.clone())],
@@ -1020,8 +937,6 @@ impl Host for Browser {
 
     fn add_favorite(&self, space: u64, tab: &Tab) {
         let mut state = self.state.borrow_mut();
-        // First run adds them to the window's own Space, which this core didn't make: its first
-        // profile's.
         let profile =
             (state.spaces.iter().find(|each| each.id == space)).map_or(0, |each| each.profile);
         state.favorites.push((profile, tab.clone()));
@@ -1045,7 +960,6 @@ impl Host for Browser {
         !self.state.borrow().unloaded.contains(&profile)
     }
 
-    /// As the core does: a page it has with a visit as late is skipped.
     fn add_history(
         &self,
         profile: u64,
@@ -1072,7 +986,6 @@ impl Host for Browser {
         true
     }
 
-    /// As the core does: an address the profile has, or one with nothing in it, is skipped.
     fn add_addresses(
         &self,
         profile: u64,
@@ -1106,7 +1019,6 @@ impl Host for Browser {
         self.active.borrow_mut().push(then);
     }
 
-    /// As the system's panel answers, after the click that opened it.
     fn choose_file(
         &self,
         exported: Exported,
@@ -1154,8 +1066,6 @@ impl Host for Browser {
     }
 }
 
-/// Rows as text: a tab's URL, after its name if it has one, a split's tabs, after its icon, name
-/// and orientation if it has them, and a folder's name with its rows.
 fn shape(rows: &[FakeRow]) -> String {
     let rows: Vec<String> = rows
         .iter()
@@ -1199,7 +1109,6 @@ fn profile_names() -> Vec<(String, String)> {
     ]
 }
 
-/// Runs a whole import of `found` into `browser`, its profiles loading at once.
 fn import(browser: &Browser, found: &Found, cx: &mut App) {
     let plan = plan::plan(found, &profile_names(), &browser.here());
     let job = super::Job::start(plan, browser);
@@ -1208,9 +1117,6 @@ fn import(browser: &Browser, found: &Found, cx: &mut App) {
     job.finish(browser, cx);
 }
 
-/// Arc's default profile is the one the browser started with, and its other profile a new one
-/// named as Arc named it. Each Space comes in after the others, with its icon and theme, and its
-/// pinned tabs and folders only once it's in its profile. Each profile's favorites go to it.
 #[gpui::test]
 fn an_import_brings_in_spaces_folders_and_favorites(cx: &mut TestAppContext) {
     let browser = Browser::new(None);
@@ -1246,10 +1152,6 @@ fn an_import_brings_in_spaces_folders_and_favorites(cx: &mut TestAppContext) {
     );
 }
 
-/// Arc's link rules that match a link's URL come in, in Arc's order, to one of its Spaces whichever
-/// way the file names it, to Little Arc or to the Space in front, and so does where it opens
-/// everything else; one that matches the app a link came from or goes to a Space that's gone
-/// doesn't, nor does a file that can't be read.
 #[test]
 fn arcs_link_rules_read_as_ours() {
     let rule = |condition, text: &str, to| LinkRule {
@@ -1285,7 +1187,6 @@ fn arcs_link_rules_read_as_ours() {
         let routing = format!(r#"{{"defaultDestination": {to}, "rules": []}}"#);
         arc::parse(&json, Some(&routing)).unwrap().link_otherwise
     };
-    // Little Arc is ours' default too, so it changes nothing.
     assert_eq!(
         otherwise(r#"{"littleArc": {"_0": {"mostRecent": {}}}}"#),
         None
@@ -1296,10 +1197,6 @@ fn arcs_link_rules_read_as_ours() {
     assert!(unread.link_rules.is_empty() && unread.link_otherwise.is_none());
 }
 
-/// Arc's link rules go after the user's, each to the Space its Arc Space became, Little ilo or
-/// the Space in front, and everything else to the Space Arc sends it to. One the user has
-/// already, to the Space of that name here or the Space in front, doesn't come twice, and a Space
-/// the user picked for everything else stays.
 #[gpui::test]
 fn arcs_link_rules_go_to_the_spaces_they_became(cx: &mut TestAppContext) {
     let rule = |condition, text: &str, space| Rule {
@@ -1341,8 +1238,6 @@ fn arcs_link_rules_go_to_the_spaces_they_became(cx: &mut TestAppContext) {
     assert_eq!(plan.link_otherwise, None);
 }
 
-/// A Space here that an import gives only Today tabs is still the one its link rules go to; where
-/// everything else opens, set the first time, is set already.
 #[gpui::test]
 fn link_rules_go_to_a_space_that_gains_only_today_tabs(cx: &mut TestAppContext) {
     let browser = Browser::new(None);
@@ -1366,8 +1261,6 @@ fn link_rules_go_to_a_space_that_gains_only_today_tabs(cx: &mut TestAppContext) 
     assert_eq!(state.link_rules, rules);
 }
 
-/// Running it again finds everything there, so it adds nothing: no Space, profile, folder, tab
-/// or favorite twice.
 #[gpui::test]
 fn running_it_again_adds_nothing(cx: &mut TestAppContext) {
     let browser = Browser::new(None);
@@ -1376,8 +1269,6 @@ fn running_it_again_adds_nothing(cx: &mut TestAppContext) {
     assert!(plan.is_empty(), "{plan:?}");
 }
 
-/// A Space of Arc's name in the same profile is the one it joins: what it has already stays as it
-/// is, a folder of the same name gets what it lacks, and the Space keeps its own look.
 #[gpui::test]
 fn a_space_already_here_gets_only_what_it_lacks(cx: &mut TestAppContext) {
     let browser = Browser::new(None);
@@ -1422,8 +1313,6 @@ fn a_space_already_here_gets_only_what_it_lacks(cx: &mut TestAppContext) {
     );
 }
 
-/// A split view comes in once: importing again adds nothing, and one with a page already in its
-/// place brings only the pages that aren't, a single one as a tab.
 #[gpui::test]
 fn an_arc_split_view_comes_in_once(cx: &mut TestAppContext) {
     let found = picked(true, false);
@@ -1454,7 +1343,6 @@ fn an_arc_split_view_comes_in_once(cx: &mut TestAppContext) {
     );
 }
 
-/// A profile of Arc's name here already is the one its Spaces and favorites go to.
 #[test]
 fn a_profile_of_arcs_name_is_the_one_used() {
     let existing = Existing {
@@ -1470,10 +1358,6 @@ fn a_profile_of_arcs_name_is_the_one_used() {
     assert_eq!(work, Some(plan::ProfileRef::Existing(7)));
 }
 
-/// The view, as the first launch shows it: the browsers found, Arc's choices, the import, which
-/// reads Arc's files away from the UI and waits for the new profile, then what came in, and Done.
-/// The view says once it has read and goes on by itself, and when it finishes, for a host to show
-/// while the view doesn't.
 #[gpui::test]
 fn the_view_imports_what_the_user_picks(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -1499,7 +1383,6 @@ fn the_view_imports_what_the_user_picks(cx: &mut TestAppContext) {
         view.import(cx);
     });
     cx.run_until_parked();
-    // The Work Space waits for its profile, empty.
     view.read_with(cx, |view, _| {
         assert_eq!(view.running().as_deref(), Some("Importing from Arc…"));
     });
@@ -1528,7 +1411,6 @@ fn the_view_imports_what_the_user_picks(cx: &mut TestAppContext) {
             ImportEvent::Done
         ]
     );
-    // Again, there's nothing new.
     view.update(cx, |view, cx| {
         view.pick(0, cx);
         view.import(cx);
@@ -1542,11 +1424,6 @@ fn the_view_imports_what_the_user_picks(cx: &mut TestAppContext) {
     });
 }
 
-/// Each state's one button, the one that does what it's for, is the host's primary: in Settings
-/// the text colour, never green (the owner's), or the first launch's Signal. The list has none, as
-/// each browser's Import… is one of many, and an import going on by itself none until a profile
-/// hasn't opened, when it's Try Again. At the end it's Add Favorites while there are favorites to
-/// add, else Done.
 #[gpui::test]
 fn each_states_one_button_is_the_hosts_primary(cx: &mut TestAppContext) {
     let signal = gpui::rgb(crate::tokens::shell::onboarding::SIGNAL);
@@ -1561,7 +1438,6 @@ fn each_states_one_button_is_the_hosts_primary(cx: &mut TestAppContext) {
         view.read_with(cx, |view, _| view.primary())
     };
 
-    // Arc's import, which waits for its Work profile.
     let browser = Rc::new(Browser::new(None));
     let host: Rc<dyn Host> = browser.clone();
     let view = cx.new(|_| ImportView::new(host, false).look(ground));
@@ -1590,7 +1466,6 @@ fn each_states_one_button_is_the_hosts_primary(cx: &mut TestAppContext) {
         "Arc's favorites come with it, so none are offered"
     );
 
-    // Chrome's, whose end offers the favorites its history visits most.
     let made = chrome("chrome-primary", &[("Default", "Me")], SystemTime::now());
     let browser = Rc::new(Browser::new(Some(Roots::under(&made, Os::Linux))));
     let host: Rc<dyn Host> = browser.clone();
@@ -1607,9 +1482,6 @@ fn each_states_one_button_is_the_hosts_primary(cx: &mut TestAppContext) {
     fs::remove_dir_all(made).unwrap();
 }
 
-/// Esc in a browser's choices goes back to the list, as Back does, and keeps the browser picked
-/// with what was switched off, so its Import… shows them as they were left. On the list, Esc is
-/// left to the host.
 #[gpui::test]
 fn escape_from_the_choices_goes_back_to_the_list_keeping_the_pick(cx: &mut TestAppContext) {
     let made = chrome("chrome-escape", &[("Default", "Me")], SystemTime::now());
@@ -1651,7 +1523,6 @@ fn escape_from_the_choices_goes_back_to_the_list_keeping_the_pick(cx: &mut TestA
         );
         assert!(picked.contains(&Kind::Bookmarks));
     });
-    // Back keeps it too; on the list Esc does nothing of the view's.
     view.update(cx, |view, cx| view.back(cx));
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |view, _| {
@@ -1661,7 +1532,6 @@ fn escape_from_the_choices_goes_back_to_the_list_keeping_the_pick(cx: &mut TestA
     fs::remove_dir_all(made).unwrap();
 }
 
-/// What the view says, as the user reads it: how the import under way goes, or what came in.
 fn says(view: &Entity<ImportView>, cx: &mut TestAppContext) -> String {
     view.read_with(cx, |view, _| match &view.step {
         super::Step::Running { name, run, .. } => super::progress(name, run).to_string(),
@@ -1670,10 +1540,6 @@ fn says(view: &Entity<ImportView>, cx: &mut TestAppContext) -> String {
     })
 }
 
-/// The cards come in the order the core makes the Spaces, each under the profile it goes into:
-/// Arc's Personal in the profile the browser started with, Work in the one the import makes,
-/// waiting with none of their tabs in while Work's profile loads. Chrome's card ticks once its
-/// tabs are in, while the core still adds its history.
 #[gpui::test]
 fn cards_come_as_the_core_makes_the_spaces_and_tick_once_their_tabs_are_in(
     cx: &mut TestAppContext,
@@ -1718,7 +1584,6 @@ fn cards_come_as_the_core_makes_the_spaces_and_tick_once_their_tabs_are_in(
     fs::remove_dir_all(made).unwrap();
 }
 
-/// Picks the browser the view found first and imports all it offers.
 fn import_first(view: &Entity<ImportView>, cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.pick(0, cx);
@@ -1727,8 +1592,6 @@ fn import_first(view: &Entity<ImportView>, cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-/// Back while the browser picked is still read, with Import pressed meanwhile, leaves it: what
-/// the read finds never comes in.
 #[gpui::test]
 fn back_while_the_pick_reads_brings_nothing_in(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -1748,10 +1611,6 @@ fn back_while_the_pick_reads_brings_nothing_in(cx: &mut TestAppContext) {
     assert_eq!(browser.spaces().len(), spaces);
 }
 
-/// Cancel while the import waits for the profile it made stops it, "Stopped.", with the Spaces it
-/// made left empty, even once the profile opens, and Import Again the one thing to do: it reads the
-/// browser again with what was switched on and fills them. The record of the import comes only
-/// with its end, and the list then says when it ran, with Import Again….
 #[gpui::test]
 fn cancel_leaves_the_spaces_empty_and_import_again_fills_them(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -1794,7 +1653,6 @@ fn cancel_leaves_the_spaces_empty_and_import_again_fills_them(cx: &mut TestAppCo
         None,
         "a stopped import was kept as one"
     );
-    // Import Again is its button.
     view.update(cx, |view, cx| view.press(cx));
     cx.run_until_parked();
     assert_eq!(
@@ -1814,7 +1672,6 @@ fn cancel_leaves_the_spaces_empty_and_import_again_fills_them(cx: &mut TestAppCo
         );
         assert_eq!(view.row_button(arc), "Import Again…");
     });
-    // A view made again, as Settings' is each time it shows, reads the record.
     let host: Rc<dyn Host> = browser.clone();
     let again = cx.new(|_| ImportView::new(host, false));
     again.read_with(cx, |view, _| {
@@ -1822,9 +1679,6 @@ fn cancel_leaves_the_spaces_empty_and_import_again_fills_them(cx: &mut TestAppCo
     });
 }
 
-/// The record of an import lasts the run alone, kept by the host in memory: a new session's host,
-/// as after a relaunch, has none, so Arc's row is Import… again with its profiles alone, and
-/// importing Arc again still adds nothing twice, as the import skips what's here.
 #[gpui::test]
 fn a_new_session_lists_a_browser_as_never_imported(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -1834,7 +1688,6 @@ fn a_new_session_lists_a_browser_as_never_imported(cx: &mut TestAppContext) {
     cx.update(|cx| browser.load(cx));
     assert!(browser.last_import("Arc").is_some());
 
-    // The next session: the same Spaces here, a host with no record.
     let next = Rc::new(Browser::new(None));
     next.state.replace(browser.state.take());
     next.state.borrow_mut().imports.clear();
@@ -1849,8 +1702,6 @@ fn a_new_session_lists_a_browser_as_never_imported(cx: &mut TestAppContext) {
     assert_eq!(says(&view, cx), "Everything from Arc is here already.");
 }
 
-/// A stopped import's Esc goes back to Settings' page, as its Done does; on the first launch it
-/// skips the step, which its corner says.
 #[gpui::test]
 fn esc_from_a_stopped_import_goes_back_to_the_list(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -1872,9 +1723,6 @@ fn esc_from_a_stopped_import_goes_back_to_the_list(cx: &mut TestAppContext) {
     });
 }
 
-/// A profile the import made that hasn't opened after STALL ends the wait, naming the profile and
-/// the Spaces that wait for it, with Try Again the one thing to do, which asks for it again and
-/// waits as long again; once it opens, the import goes on, and the wait's end no longer comes.
 #[gpui::test]
 fn a_profile_that_doesnt_open_offers_try_again(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -1904,7 +1752,6 @@ fn a_profile_that_doesnt_open_offers_try_again(cx: &mut TestAppContext) {
         assert_eq!(guide.button.as_deref(), Some("Try Again"));
     });
     let asked = browser.state.borrow().loading.len();
-    // Try Again is the stalled import's button.
     view.update(cx, |view, cx| view.press(cx));
     assert_eq!(browser.state.borrow().loading.len(), asked + 1);
     assert_eq!(says(&view, cx), "Importing from Arc…");
@@ -1917,9 +1764,6 @@ fn a_profile_that_doesnt_open_offers_try_again(cx: &mut TestAppContext) {
     assert_eq!(says(&view, cx), said);
 }
 
-/// Once the wait for Work's profile has ended, Work's card is held, dimmed with ⚠ and still, while
-/// Personal's, whose profile is open, waits on as it was; Cancel then leaves both Spaces it made as
-/// cards, outlined and empty. Before the wait ends, and once Work opens, none is held.
 #[gpui::test]
 fn a_stalled_profiles_card_is_held_and_cancel_leaves_the_made_ones_empty(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -1953,8 +1797,6 @@ fn a_stalled_profiles_card_is_held_and_cancel_leaves_the_made_ones_empty(cx: &mu
     assert_eq!(view.read_with(cx, |view, _| view.held_and_stopped()), none);
 }
 
-/// While the core adds the history and addresses, the view says what came in so far, and what
-/// it's still adding, each as it comes; then there's nothing left to cancel.
 #[gpui::test]
 fn counts_show_as_they_come_in(cx: &mut TestAppContext) {
     let home = chrome("chrome-progress", &[("Default", "Me")], SystemTime::now());
@@ -1984,8 +1826,6 @@ fn counts_show_as_they_come_in(cx: &mut TestAppContext) {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// A Chromium `Bookmarks` file with `bar` on its bookmarks bar, a folder of other bookmarks and
-/// the phone's.
 fn bookmarks_file(bar: &str) -> String {
     format!(
         r#"{{"roots": {{
@@ -2002,9 +1842,6 @@ fn bookmark(name: &str, url: &str) -> String {
     format!(r#"{{"type": "url", "name": "{name}", "url": "{url}"}}"#)
 }
 
-/// A short bar's bookmarks are the Space's first pinned tabs and folders, then the other
-/// bookmarks in a folder of their name. A bookmarklet, a browser's own page and a folder left
-/// empty stay out, and the phone's empty folder too.
 #[test]
 fn bookmarks_become_pinned_tabs_and_folders() {
     let bar = [
@@ -2042,7 +1879,6 @@ fn bookmarks_become_pinned_tabs_and_folders() {
     assert!(chromium::bookmarks("{}").is_err());
 }
 
-/// A bar longer than the sidebar can hold comes in as a folder of its name.
 #[test]
 fn a_long_bookmarks_bar_comes_as_a_folder() {
     let bar: Vec<String> = (0..=read::BAR_ROWS)
@@ -2059,7 +1895,6 @@ fn a_long_bookmarks_bar_comes_as_a_folder() {
     assert_eq!(pinned.len(), 2);
 }
 
-/// Microseconds since 1601, as Chromium's History keeps times, for `ago` seconds before `now`.
 fn chromium_time(now: SystemTime, ago: u64) -> i64 {
     let since_1970 = (now - Duration::from_secs(ago))
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -2067,8 +1902,6 @@ fn chromium_time(now: SystemTime, ago: u64) -> i64 {
     since_1970.as_micros() as i64 + 11_644_473_600_000_000
 }
 
-/// A Chromium `History` file at `path` with `pages`: URL, title, visits, typed, seconds ago and
-/// whether it's hidden.
 fn history_file(path: &Path, now: SystemTime, pages: &[(&str, Option<&str>, i64, i64, u64, bool)]) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     _ = fs::remove_file(path);
@@ -2089,8 +1922,6 @@ fn history_file(path: &Path, now: SystemTime, pages: &[(&str, Option<&str>, i64,
     }
 }
 
-/// The pages of the last 90 days, the latest first, with their titles, visits and times; not the
-/// pages Chromium hides, those older, nor its own. The file itself is only read.
 #[test]
 fn history_is_the_last_90_days_of_pages() {
     let home = home("history");
@@ -2135,8 +1966,6 @@ fn history_is_the_last_90_days_of_pages() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Chrome on Linux, as the tests make it: `profiles` by folder and name, each with a short bar, two
-/// tabs open, one of them a bookmark's, two pages of history and an address.
 pub(crate) fn chrome(name: &str, profiles: &[(&str, &str)], now: SystemTime) -> PathBuf {
     let home = home(name);
     let chrome = home.join(".config/google-chrome");
@@ -2195,9 +2024,6 @@ const NAME_FULL: i32 = 7;
 const CITY: i32 = 33;
 const COUNTRY: i32 = 36;
 
-/// A Web Data file with each of `fields` of an address in `table`: its address's guid, then its
-/// FieldType, value and VerificationStatus, as Chromium keeps them. Cards are in a table of their
-/// own, encrypted, which the import never reads.
 fn web_data(path: &Path, table: &str, fields: &[(&str, i32, &str, i32)]) {
     let db = rusqlite::Connection::open(path).unwrap();
     db.execute_batch(&format!(
@@ -2231,8 +2057,6 @@ fn address(fields: &[(i32, &str, i32)]) -> Address {
     }
 }
 
-/// The addresses a profile saved come field by field, its own and its account's, from the table
-/// the Web Data of its version has, with what's empty left out.
 #[test]
 fn a_profiles_addresses_come_from_its_web_data() {
     let home = home("web-data");
@@ -2255,7 +2079,6 @@ fn a_profiles_addresses_come_from_its_web_data() {
             address(&[(CITY, "Paris", 4)]),
         ]
     );
-    // Before version 134, the user's own and their account's were apart.
     let old = home.join("Old Web Data");
     web_data(
         &old,
@@ -2279,8 +2102,6 @@ const TAB_CLOSED: u8 = 16;
 const PRUNED: u8 = 24;
 const MARKER: u8 = 255;
 
-/// A session file as Chromium writes one: "SNSS" and its version, then each command's size, id
-/// and what it says.
 fn session_file(version: i32, commands: &[(u8, Vec<u8>)]) -> Vec<u8> {
     let mut file = b"SNSS".to_vec();
     file.extend(version.to_le_bytes());
@@ -2299,8 +2120,6 @@ fn ints(values: &[i32]) -> Vec<u8> {
         .collect()
 }
 
-/// An UpdateTabNavigation's pickle: the tab, the page's index, its URL and title, and the start of
-/// what follows them, padded as base::Pickle pads.
 fn navigation(tab: i32, index: i32, url: &str) -> Vec<u8> {
     let pad = |bytes: &mut Vec<u8>| bytes.resize(bytes.len().next_multiple_of(4), 0);
     let mut payload = ints(&[tab, index, url.len() as i32]);
@@ -2316,9 +2135,6 @@ fn navigation(tab: i32, index: i32, url: &str) -> Vec<u8> {
     pickle
 }
 
-/// A session's open tabs come window by window in their order, each at the page it showed, as
-/// Chromium would restore them: not a popup's, a closed tab's or one Chromium's own page shows. A
-/// page updated again is the later one, and a tab whose page was pruned shows the one before.
 #[test]
 fn a_session_reads_as_the_tabs_it_had_open() {
     let tab = |window, tab, index| {
@@ -2376,15 +2192,11 @@ fn a_session_reads_as_the_tabs_it_had_open() {
         ]
     );
     assert!(tabs.iter().all(|tab| tab.name.is_empty()));
-    // A last command a crash cut short is left out, and the rest still come.
     let mut cut = session_file(3, &commands);
     cut.extend([40, 0, NAVIGATION, 1, 2]);
     assert_eq!(session::parse(&cut).unwrap(), tabs);
 }
 
-/// The newest session Chromium would restore is the one read: an encrypted one, which import never
-/// decrypts, and one left before its first state was written are passed over, as are the
-/// recently closed tabs in Tabs_ and a file that isn't a session.
 #[test]
 fn a_session_chromium_wouldnt_restore_is_passed_over() {
     let profile = home("sessions");
@@ -2430,8 +2242,6 @@ fn a_session_chromium_wouldnt_restore_is_passed_over() {
     fs::remove_dir_all(profile).unwrap();
 }
 
-/// A browser with more than one profile gets a Space for each, named after the browser and the
-/// profile; what was left off doesn't come.
 #[test]
 fn each_profile_of_a_browser_gets_a_space_named_after_it() {
     let now = SystemTime::now();
@@ -2471,9 +2281,6 @@ fn each_profile_of_a_browser_gets_a_space_named_after_it() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Chrome's bookmarks come in as a Space named Chrome in the profile the browser started with,
-/// and its history and addresses once the core has added them, by as many as were new. Again, the
-/// core finds every one there, and nothing new came.
 #[gpui::test]
 fn chromes_bookmarks_and_history_come_in(cx: &mut TestAppContext) {
     let home = chrome("chrome-view", &[("Default", "Me")], SystemTime::now());
@@ -2494,7 +2301,6 @@ fn chromes_bookmarks_and_history_come_in(cx: &mut TestAppContext) {
         })
     };
     import(cx);
-    // The history and addresses are still going in.
     view.read_with(cx, |view, _| {
         assert_eq!(view.running().as_deref(), Some("Importing from Chrome…"))
     });
@@ -2511,7 +2317,6 @@ fn chromes_bookmarks_and_history_come_in(cx: &mut TestAppContext) {
         "Mail=https://mail.example.com/, https://example.com/, \
          Other bookmarks[Docs=https://docs.example.com/]"
     );
-    // The open tab that's a bookmark is pinned already.
     let today: Vec<&str> = chrome.today.iter().map(|tab| tab.url.as_str()).collect();
     assert_eq!(today, ["https://open.example.com/"]);
     import(cx);
@@ -2522,8 +2327,6 @@ fn chromes_bookmarks_and_history_come_in(cx: &mut TestAppContext) {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// With no browser to import from, the view says it's empty, so a first launch leaves its step
-/// out.
 #[gpui::test]
 fn a_machine_with_no_browser_is_empty(cx: &mut TestAppContext) {
     let home = home("empty");
@@ -2536,8 +2339,6 @@ fn a_machine_with_no_browser_is_empty(cx: &mut TestAppContext) {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// On a host's ground, the rows' lines, controls and grey text are its ink over it, edged so the
-/// groups stand off a ground with no card, light or dark.
 #[test]
 fn rows_on_a_hosts_ground_mix_its_ink() {
     let light = Look::on(
@@ -2549,8 +2350,6 @@ fn rows_on_a_hosts_ground_mix_its_ink() {
     assert_eq!(light.edge, Some(light.line));
 }
 
-/// A control under the pointer is a quiet step toward pressed and short of it, on Settings' card
-/// and on a host's ground alike, so it shows it can be clicked and a press still shows more.
 #[test]
 fn a_control_under_the_pointer_is_a_step_short_of_pressed() {
     let light = |color: gpui::Rgba| color.r + color.g + color.b;
@@ -2571,9 +2370,6 @@ fn a_control_under_the_pointer_is_a_step_short_of_pressed() {
     );
 }
 
-/// Firefox's default profile is the one its install section names, as Firefox starts with it,
-/// else the one marked default, else the first; its things go to the profile this browser
-/// started with.
 #[test]
 fn firefoxs_default_profile_is_the_one_it_starts_with() {
     let home = home("firefox-default");
@@ -2609,9 +2405,6 @@ fn firefoxs_default_profile_is_the_one_it_starts_with() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// A `places.sqlite` at `path` as Firefox lays one out, with its own folders, in write-ahead mode
-/// with the log kept, as while Firefox runs: what goes in stays in the log while the connection
-/// it returns is open.
 pub(crate) fn places_file(path: &Path) -> rusqlite::Connection {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     _ = fs::remove_file(path);
@@ -2632,8 +2425,6 @@ pub(crate) fn places_file(path: &Path) -> rusqlite::Connection {
     db
 }
 
-/// A page in `db`'s `moz_places`, visited `visits` times, last `ago` seconds before `now`, and
-/// its id.
 fn place(db: &rusqlite::Connection, url: &str, title: &str, visits: i64, ago: Option<u64>) -> i64 {
     let now = SystemTime::now();
     let last = ago.map(|ago| read::micros(now - Duration::from_secs(ago)));
@@ -2653,7 +2444,6 @@ fn place(db: &rusqlite::Connection, url: &str, title: &str, visits: i64, ago: Op
     db.last_insert_rowid()
 }
 
-/// A bookmark (type 1) of `place` or a folder (type 2) in `parent`, after what's there.
 fn mark(db: &rusqlite::Connection, id: i64, parent: i64, title: &str, place: Option<i64>) {
     db.execute(
         "INSERT INTO moz_bookmarks(id, type, fk, parent, position, title) VALUES \
@@ -2669,9 +2459,6 @@ fn mark(db: &rusqlite::Connection, id: i64, parent: i64, title: &str, place: Opt
     .unwrap();
 }
 
-/// Firefox, as the tests make it on Linux: one profile whose toolbar has a bookmark and a folder,
-/// whose menu and phone each have one, with a tag that isn't a bookmark, and two pages visited
-/// lately. The connection is open, so all of it is in the log.
 fn firefox(name: &str) -> (PathBuf, rusqlite::Connection) {
     let home = home(name);
     let firefox = home.join(".mozilla/firefox");
@@ -2711,9 +2498,6 @@ fn firefox(name: &str) -> (PathBuf, rusqlite::Connection) {
     (home, db)
 }
 
-/// Firefox's toolbar comes as the bar, its menu, other bookmarks and phone's in folders, but for
-/// its tags and its own pages; its history is the last 90 days' pages but for those it hides. It
-/// reads what Firefox still holds in its log.
 #[test]
 fn firefoxs_bookmarks_and_history_come_from_places() {
     let (home, db) = firefox("firefox-places");
@@ -2762,13 +2546,10 @@ fn firefoxs_bookmarks_and_history_come_from_places() {
     );
     let only = firefox::read(&profile, &[Kind::History], since).unwrap();
     assert!(only.pinned.is_empty() && only.pages.len() == 2);
-    // Windows doesn't delete a file while it's open.
     drop(db);
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Firefox's bookmarks come in as a Space named Firefox in the profile the browser started with,
-/// as Firefox's default profile, and its history with them; again, nothing new comes.
 #[gpui::test]
 fn firefoxs_bookmarks_and_history_come_in(cx: &mut TestAppContext) {
     let (home, db) = firefox("firefox-view");
@@ -2800,7 +2581,6 @@ fn firefoxs_bookmarks_and_history_come_in(cx: &mut TestAppContext) {
     assert_eq!((space.name.as_str(), space.profile), ("Firefox", 1));
     assert_eq!(browser.state.borrow().profiles.len(), 1);
     assert_eq!(import(cx), "Everything from Firefox is here already.");
-    // Windows doesn't delete a file while it's open.
     drop(db);
     fs::remove_dir_all(home).unwrap();
 }
@@ -2829,8 +2609,6 @@ fn safari_list(title: &str, children: Vec<plist::Value>) -> plist::Value {
     ])
 }
 
-/// Safari's `Bookmarks.plist`, as it keeps it: the history's proxy, the bar with a bookmark and a
-/// folder, the menu, the Reading List, a folder of the user's and a bookmark outside any.
 fn safari_bookmarks() -> plist::Value {
     let proxy = plist_dict(&[
         ("WebBookmarkType", "WebBookmarkTypeProxy".into()),
@@ -2879,9 +2657,6 @@ fn node_shape(nodes: &[Node]) -> String {
     nodes.join(", ")
 }
 
-/// Safari's bar comes as the bar, its menu, with what's outside any folder, and the user's
-/// folders in folders, and its Reading List in one of its own when it's picked; the binary file
-/// and the XML one read the same.
 #[test]
 fn safaris_bookmarks_and_reading_list_become_pinned_tabs() {
     let mut binary = Vec::new();
@@ -2906,8 +2681,6 @@ fn safaris_bookmarks_and_reading_list_become_pinned_tabs() {
     assert!(safari::bookmarks(b"not a plist", true, true).is_err());
 }
 
-/// Safari's `History.db` at `path`, its pages as (URL, visits, and each visit's title and seconds
-/// before `now`).
 fn safari_history(path: &Path, now: SystemTime, pages: &[(&str, i64, &[(&str, u64)])]) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     _ = fs::remove_file(path);
@@ -2937,7 +2710,6 @@ fn safari_history(path: &Path, now: SystemTime, pages: &[(&str, i64, &[(&str, u6
     }
 }
 
-/// Safari's history is the last 90 days' pages, the latest first, each by its last visit's title.
 #[test]
 fn safaris_history_is_the_last_90_days_of_pages() {
     let home = home("safari-history");
@@ -2974,8 +2746,6 @@ fn safaris_history_is_the_last_90_days_of_pages() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Safari's folder as the tests make it on the Mac, its bookmarks file kept from the app as macOS
-/// keeps it without Full Disk Access, unless the tests run where nothing can be kept from them.
 #[cfg(unix)]
 pub(crate) fn safari(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
@@ -3006,11 +2776,6 @@ pub(crate) fn let_read(home: &Path) {
     fs::set_permissions(bookmarks, fs::Permissions::from_mode(0o644)).unwrap();
 }
 
-/// Picking a browser reads it, away from the UI, and its choices then say how much of each kind
-/// comes, with the profiles it goes into: Arc's Spaces by name, a new profile for its Work, and
-/// Chrome's bookmarks, open tabs, history and address. A kind with nothing to bring isn't a choice:
-/// they fold into one line that names them. Until the read is in, each says it's counting, and
-/// Import pressed then goes on once it is.
 #[gpui::test]
 fn picking_a_browser_shows_its_kinds_with_their_counts(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -3057,7 +2822,6 @@ fn picking_a_browser_shows_its_kinds_with_their_counts(cx: &mut TestAppContext) 
     });
     cx.run_until_parked();
     cx.update(|cx| browser.added(cx));
-    // Import pressed while it counted went on once it had, without what was switched off.
     assert_eq!(
         says(&view, cx),
         "1 Space, 3 pinned tabs, 2 pages of history and 1 address came in from Chrome."
@@ -3084,8 +2848,6 @@ fn picking_a_browser_shows_its_kinds_with_their_counts(cx: &mut TestAppContext) 
     fs::remove_dir_all(made).unwrap();
 }
 
-/// Reading everything a browser offers as it's picked, then leaving out what's switched off,
-/// gives what reading what's switched on alone would, for each set of Arc's and Chrome's kinds.
 #[test]
 fn what_is_left_of_a_whole_read_is_what_a_read_of_the_picked_gives() {
     let made = chrome("chrome-keep", &[("Default", "Me")], SystemTime::now());
@@ -3111,7 +2873,6 @@ fn what_is_left_of_a_whole_read_is_what_a_read_of_the_picked_gives() {
     fs::remove_dir_all(made).unwrap();
 }
 
-/// The counts read as people read them: thousands apart, and one of a thing in the singular.
 #[test]
 fn counts_read_with_their_thousands_apart() {
     let tally = read::Tally {
@@ -3137,9 +2898,6 @@ fn counts_read_with_their_thousands_apart() {
     );
 }
 
-/// Picking Safari, whose files the system keeps from the app, asks for Full Disk Access at once,
-/// before its choices, with Open System Settings the one thing to do and a line saying it waits.
-/// Nothing has started, so the view says nothing has ended either.
 #[cfg(unix)]
 #[gpui::test]
 fn a_read_that_needs_access_shows_full_disk_access(cx: &mut TestAppContext) {
@@ -3173,7 +2931,6 @@ fn a_read_that_needs_access_shows_full_disk_access(cx: &mut TestAppContext) {
         assert_eq!(view.crumb().as_deref(), Some("Safari"));
     });
     assert!(events.borrow().is_empty(), "{:?}", events.borrow());
-    // Back leaves it, and coming back to the app then reads nothing.
     view.update(cx, |view, cx| view.back(cx));
     cx.update(|cx| browser.activate(cx));
     cx.run_until_parked();
@@ -3183,9 +2940,6 @@ fn a_read_that_needs_access_shows_full_disk_access(cx: &mut TestAppContext) {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Safari's row says it imports from Safari, as every browser's does, though the system keeps its
-/// files from the app until it has Full Disk Access: a screen reader hears "Import from Safari…",
-/// and once it's picked, the access it waits for has Open System Settings by its title (#1911).
 #[cfg(unix)]
 #[gpui::test]
 fn safaris_row_says_it_imports_from_safari(cx: &mut TestAppContext) {
@@ -3217,8 +2971,6 @@ fn safaris_row_says_it_imports_from_safari(cx: &mut TestAppContext) {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Back in the app with access still off, the wait says so and what to do; once access is on,
-/// coming back shows Safari's choices with their counts, and Import brings them in.
 #[cfg(unix)]
 #[gpui::test]
 fn returning_with_access_still_off_says_still_no_access(cx: &mut TestAppContext) {
@@ -3240,7 +2992,6 @@ fn returning_with_access_still_off_says_still_no_access(cx: &mut TestAppContext)
         assert_eq!(view.access(), Some(still.clone()));
         assert_eq!(view.primary(), Some("Open System Settings"));
     });
-    // Still off, it says so again, and keeps waiting.
     cx.update(|cx| browser.activate(cx));
     cx.run_until_parked();
     view.read_with(cx, |view, _| assert_eq!(view.access(), Some(still.clone())));
@@ -3263,8 +3014,6 @@ fn returning_with_access_still_off_says_still_no_access(cx: &mut TestAppContext)
     fs::remove_dir_all(home).unwrap();
 }
 
-/// A file the system keeps from the app is no access, which asks for Full Disk Access; one that
-/// isn't there is nothing to bring.
 #[cfg(unix)]
 #[test]
 fn a_file_kept_from_the_app_is_no_access() {
@@ -3290,13 +3039,9 @@ fn a_file_kept_from_the_app_is_no_access() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// A passwords export as Chrome writes one, of made-up logins.
 pub(crate) const PASSWORDS: &str = "name,url,username,password,note\n\
     example.com,https://example.com/,check@example.test,not-a-real-password,\n";
 
-/// Passwords come from a file the user chooses: the view gives it to the core, says how many came
-/// in and how many conflicted, and offers to delete the file, which holds them in plain text. The
-/// view says when it finishes, never that it goes on without the view, as its end is the offer.
 #[gpui::test]
 fn a_passwords_file_comes_in_and_the_view_offers_to_delete_it(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -3309,7 +3054,6 @@ fn a_passwords_file_comes_in_and_the_view_offers_to_delete_it(cx: &mut TestAppCo
             events.borrow_mut().push(event.clone())
         })
     });
-    // Cancelling the panel imports nothing.
     view.update(cx, |view, cx| view.choose_passwords(cx));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
@@ -3345,7 +3089,6 @@ fn a_passwords_file_comes_in_and_the_view_offers_to_delete_it(cx: &mut TestAppCo
         assert_eq!(shown.as_ref(), said);
         assert_eq!(view.passwords_file.as_ref(), Some(&file));
     });
-    // Its end offers to delete the file, so it never goes on without the view.
     assert_eq!(*events.borrow(), [ImportEvent::Finished(said.into())]);
     assert!(file.exists());
     view.update(cx, |view, cx| view.delete_passwords_file(cx));
@@ -3367,8 +3110,6 @@ fn a_passwords_file_comes_in_and_the_view_offers_to_delete_it(cx: &mut TestAppCo
     fs::remove_dir_all(file.parent().unwrap()).unwrap();
 }
 
-/// A file Chrome's importer can't take says why, and isn't offered for deleting, as the user may
-/// want it again.
 #[gpui::test]
 fn a_file_that_isnt_a_passwords_export_says_so(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -3392,8 +3133,6 @@ fn a_file_that_isnt_a_passwords_export_says_so(cx: &mut TestAppContext) {
     fs::remove_dir_all(file.parent().unwrap()).unwrap();
 }
 
-/// With more than one profile, the summary names the one they went to, and rows that weren't
-/// logins are counted.
 #[test]
 fn the_passwords_summary_names_the_profile_and_what_it_skipped() {
     let passwords = Passwords::Imported {
@@ -3416,8 +3155,6 @@ fn the_passwords_summary_names_the_profile_and_what_it_skipped() {
     assert_eq!(said.as_ref(), "No passwords came in from export.csv.");
 }
 
-/// An extension in a made-up profile's `Extensions` folder: its id, the manifest of its version,
-/// and its messages in English, if any.
 fn extension(profile: &Path, id: &str, manifest: &str, messages: Option<&str>) {
     let version = profile.join("Extensions").join(id).join("1.0_0");
     write(version.join("manifest.json"), manifest);
@@ -3429,8 +3166,6 @@ fn extension(profile: &Path, id: &str, manifest: &str, messages: Option<&str>) {
 const STORE: &str = r#""update_url": "https://clients2.google.com/service/update2/crx""#;
 const UBLOCK: &str = "cjpalhdlnbpafiamejdnhcphjbkeiagm";
 
-/// Gives Chrome's default profile under `home` a pinned extension named by its messages, one not
-/// pinned, uBlock Origin, a theme and one from outside the Web Store.
 fn chrome_extensions(home: &Path) -> PathBuf {
     let profile = home.join(".config/google-chrome/Default");
     let pinned = r#"{"extensions": {"pinned_extensions": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}}"#;
@@ -3454,9 +3189,6 @@ fn chrome_extensions(home: &Path) -> PathBuf {
     profile
 }
 
-/// A profile's Web Store extensions come by their names, from their messages when the manifest
-/// leaves it to them, with the pins of its `Preferences`; themes and extensions from elsewhere
-/// don't, and an ad blocker is known as one.
 #[test]
 fn a_profiles_extensions_come_with_their_pins() {
     let home = home("extensions");
@@ -3488,9 +3220,6 @@ fn a_profiles_extensions_come_with_their_pins() {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Chrome's extensions are listed after the import, uBlock Origin left off the list, as the
-/// browser blocks ads itself; Add… takes one off and opens its Web Store page, and Add Anyway does
-/// the same for the ad blocker. One that was pinned in Chrome is pinned once it comes in, once.
 #[gpui::test]
 fn chromes_extensions_are_listed_to_add_and_keep_their_pins(cx: &mut TestAppContext) {
     let home = chrome("chrome-extensions", &[("Default", "Me")], SystemTime::now());
@@ -3535,15 +3264,12 @@ fn chromes_extensions_are_listed_to_add_and_keep_their_pins(cx: &mut TestAppCont
             format!("https://chromewebstore.google.com/detail/{UBLOCK}"),
         ]
     );
-    // Dark Reader comes in, unpinned here: it's pinned, and only the once.
     let now = [(dark_reader, false), (UBLOCK, false)];
     assert_eq!(extensions::to_pin(&[], now), [dark_reader]);
     assert!(extensions::to_pin(&[], now).is_empty());
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Choose folders lists the bar's own bookmarks by the bar's name and each top folder, and a
-/// folder unticked stays out of the import.
 #[gpui::test]
 fn a_bookmark_folder_unticked_stays_out(cx: &mut TestAppContext) {
     let now = SystemTime::now();
@@ -3591,9 +3317,6 @@ fn a_bookmark_folder_unticked_stays_out(cx: &mut TestAppContext) {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// The favorites offered are the sites visited most, once a site however its pages and `www.`
-/// differ, at its root: not one visited once or twice, a favorite already, or the user's own
-/// machine or network.
 #[test]
 fn the_sites_visited_most_are_offered_as_favorites() {
     let page = |url: &str, visits| Page {
@@ -3633,8 +3356,6 @@ fn the_sites_visited_most_are_offered_as_favorites() {
     assert_eq!(suggested::favorites(&many, &[]).len(), suggested::MOST);
 }
 
-/// An import offers the sites its history visited most once it's read them, and none when it
-/// brought favorites of its own, as Arc's does.
 #[gpui::test]
 fn an_import_offers_favorites_from_its_history(cx: &mut TestAppContext) {
     let home = chrome("chrome-suggested", &[("Default", "Me")], SystemTime::now());
@@ -3670,8 +3391,6 @@ fn an_import_offers_favorites_from_its_history(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| assert_eq!(view.suggested(), Some(&[][..])));
 }
 
-/// Chrome's export: its bar marked as the toolbar folder, then Other bookmarks. A page of the
-/// browser's own stays out, and the names and addresses read their character references.
 const CHROME_BOOKMARKS_HTML: &str = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <!-- This is an automatically generated file.
      It will be read and overwritten.
@@ -3699,8 +3418,6 @@ const CHROME_BOOKMARKS_HTML: &str = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
 </DL><p>
 "#;
 
-/// Firefox's export: its menu's bookmarks outside any folder, under the file's heading, with a
-/// separator and descriptions, then its toolbar and Other Bookmarks.
 const FIREFOX_BOOKMARKS_HTML: &str = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; img-src data: *; object-src 'none'"></meta>
@@ -3741,8 +3458,6 @@ fn a_bookmarks_file_comes_in_as_its_browser_kept_it() {
     );
 }
 
-/// Safari's export marks no bar: what's outside any folder is the bar, and every folder comes as
-/// one, its Reading List too. Tags in any case, unquoted values and a file cut short read alike.
 #[test]
 fn a_bookmarks_file_without_a_bar_keeps_its_folders() {
     let safari = "\u{feff}<!doctype netscape-bookmark-file-1>\n<html><head><title>Bookmarks</title>\
@@ -3757,7 +3472,6 @@ fn a_bookmarks_file_without_a_bar_keeps_its_folders() {
     );
 }
 
-/// A bar of more than read::BAR_ROWS comes in as a folder of its name.
 #[test]
 fn a_long_bar_in_a_bookmarks_file_comes_as_a_folder() {
     let rows: String = (0..=read::BAR_ROWS)
@@ -3782,8 +3496,6 @@ fn a_file_that_isnt_bookmarks_says_so() {
     );
 }
 
-/// Bookmarks from a file come in as a Space named Bookmarks, in the profile this browser started
-/// with, and a second time add nothing.
 #[gpui::test]
 fn a_bookmarks_file_comes_in_once(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
@@ -3795,7 +3507,6 @@ fn a_bookmarks_file_comes_in_once(cx: &mut TestAppContext) {
             _ => panic!("still importing"),
         })
     };
-    // Cancelling the panel imports nothing.
     view.update(cx, |view, cx| view.choose_bookmarks(cx));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
@@ -3841,9 +3552,6 @@ fn a_bookmarks_file_comes_in_once(cx: &mut TestAppContext) {
     fs::remove_dir_all(file.parent().unwrap()).unwrap();
 }
 
-/// On Windows a Chromium installed for the user has its exe beside its profiles, then its name for
-/// the registry's App Paths; Chromium's own, whose name is Chrome's, is looked for beside its
-/// profiles alone, and a browser with no exe the host can find, as the Store's Arc, has none.
 #[test]
 fn windows_knows_a_browsers_app_by_its_exe() {
     let source = |name: &str, dir: &str| sources::Source {
@@ -3885,9 +3593,6 @@ fn windows_knows_a_browsers_app_by_its_exe() {
     );
 }
 
-/// Each browser's row has its app's icon where the system has one, and the globe plate where it
-/// hasn't, the names lining up either way; on Linux the app is known by its desktop entry, a
-/// Flatpak's by its app id from where its profiles are.
 #[gpui::test]
 fn a_browser_with_no_app_icon_has_the_globe_plate_and_the_names_line_up(cx: &mut TestAppContext) {
     let home = chrome("chrome-icons", &[("Default", "Me")], SystemTime::now());
@@ -3941,7 +3646,6 @@ fn a_browser_with_no_app_icon_has_the_globe_plate_and_the_names_line_up(cx: &mut
         x("Chrome (Flatpak)"),
         "the names don't line up"
     );
-    // Asked once each, at a plate's 28 points in the window's pixels.
     let scale = cx.update(|window, _| window.scale_factor());
     let pixels = (28. * scale).round() as u32;
     assert_eq!(browser.state.borrow().icon_pixels, [pixels, pixels]);
@@ -3949,9 +3653,6 @@ fn a_browser_with_no_app_icon_has_the_globe_plate_and_the_names_line_up(cx: &mut
     fs::remove_dir_all(flatpak).unwrap();
 }
 
-/// Favorite tiles that fit on one row are centred under the view's centred heading and button, two
-/// as much as one; with more rows the grid keeps its left edge, the last row's tiles under the
-/// first's.
 #[gpui::test]
 fn one_row_of_tiles_is_centred_and_more_keep_their_left_edge(cx: &mut TestAppContext) {
     let made = chrome("chrome-tiles-row", &[("Default", "Me")], SystemTime::now());
@@ -3964,7 +3665,6 @@ fn one_row_of_tiles_is_centred_and_more_keep_their_left_edge(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     cx.update(|_, cx| browser.added(cx));
-    // Offers `sites`, and says where the grid's middle and each tile's were drawn, across.
     let offer = |sites: &[&str], cx: &mut gpui::VisualTestContext| {
         let tabs = (sites.iter())
             .map(|site| Tab {
@@ -4019,9 +3719,6 @@ fn one_row_of_tiles_is_centred_and_more_keep_their_left_edge(cx: &mut TestAppCon
     fs::remove_dir_all(made).unwrap();
 }
 
-/// The favorites offered are tiles, all ticked at first: a click on one unticks it and the button
-/// counts those left, "Add 2 Favorites", then "Add 1 Favorite", and with none, "Add Favorites",
-/// dimmed; Add adds the ticked ones alone.
 #[gpui::test]
 fn favorite_tiles_tick_and_untick_at_a_click_and_the_button_counts_them(cx: &mut TestAppContext) {
     let made = chrome("chrome-tiles", &[("Default", "Me")], SystemTime::now());
@@ -4052,7 +3749,6 @@ fn favorite_tiles_tick_and_untick_at_a_click_and_the_button_counts_them(cx: &mut
         view.read_with(cx, |view, _| view.add_favorites_title().to_string())
     };
     assert_eq!(title(cx), "Add 3 Favorites");
-    // Where each tile was drawn, as check.sh reads it from the log.
     let at = |name: &str, cx: &mut gpui::VisualTestContext| {
         let lines = view.read_with(cx, |view, _| view.drawn_at.borrow().lines().to_vec());
         let prefix = format!("browser: settings import-favorite {name} at ");
@@ -4085,9 +3781,6 @@ fn favorite_tiles_tick_and_untick_at_a_click_and_the_button_counts_them(cx: &mut
     fs::remove_dir_all(made).unwrap();
 }
 
-/// The end of an import from Settings offers the favorites it worked out from the history, each
-/// ticked; a click unticks one, Add Favorites adds those ticked to the first Space and says so, and
-/// the offer ends. A passwords file's end, after, offers none.
 #[gpui::test]
 fn the_end_of_an_import_offers_its_favorites(cx: &mut TestAppContext) {
     let made = chrome("chrome-offer", &[("Default", "Me")], SystemTime::now());
@@ -4142,7 +3835,6 @@ fn the_end_of_an_import_offers_its_favorites(cx: &mut TestAppContext) {
     );
     view.read_with(cx, |view, _| assert_eq!(view.suggested(), Some(&[][..])));
 
-    // An offer left with Done isn't made again at a passwords file's end.
     view.update(cx, |view, cx| view.done(cx));
     browser.state.borrow_mut().favorites.clear();
     import(cx);
@@ -4167,8 +3859,6 @@ fn the_end_of_an_import_offers_its_favorites(cx: &mut TestAppContext) {
     fs::remove_dir_all(file.parent().unwrap()).unwrap();
 }
 
-/// A browser's row names its profiles only when it has several: Chrome's one, "Me", says nothing
-/// its name doesn't, and two are each named.
 #[gpui::test]
 fn a_browser_names_its_profiles_only_when_it_has_several(cx: &mut TestAppContext) {
     let now = SystemTime::now();
@@ -4196,8 +3886,6 @@ fn a_browser_names_its_profiles_only_when_it_has_several(cx: &mut TestAppContext
     }
 }
 
-/// Done says what came in as one row, the browser over its counts, and comes at the foot, under
-/// the extensions left to add, as what's left to do comes before it.
 #[gpui::test]
 fn done_comes_at_the_foot_after_the_extensions_to_add(cx: &mut TestAppContext) {
     let home = chrome("chrome-done-foot", &[("Default", "Me")], SystemTime::now());
@@ -4238,10 +3926,6 @@ fn done_comes_at_the_foot_after_the_extensions_to_add(cx: &mut TestAppContext) {
     fs::remove_dir_all(home).unwrap();
 }
 
-/// Every control of the import has a role and a name, on its list, the choices for the browser
-/// picked and the end with its favorites, and ⇥ stops only at those (#1911): a browser's button
-/// says which browser, the kinds are switches by their names, the favorites boxes to tick by
-/// their sites, and Add Favorites says it's off with none ticked.
 #[gpui::test]
 fn every_control_in_the_import_has_a_name(cx: &mut TestAppContext) {
     use crate::settings_rows::spoken::{Said, pressable, stops, unnamed};
@@ -4340,10 +4024,6 @@ fn every_control_in_the_import_has_a_name(cx: &mut TestAppContext) {
     fs::remove_dir_all(made).unwrap();
 }
 
-/// The first launch's list says what comes from the browser picked as chips: a click on one leaves
-/// out all it brings, and another brings it back; Import from … then brings the browser at once,
-/// with what was left out left out. The passwords chip asks for a file, and a click on it once one
-/// is chosen leaves it out again.
 #[gpui::test]
 fn the_guided_lists_chips_leave_out_what_they_bring(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));

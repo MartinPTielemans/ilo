@@ -1,12 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
-<!--
-  ilo's AppleScript dictionary (#704): the windows, the user's Spaces and their tabs, what each
-  shows, and the commands a click gives, carried out through the UI (scripting.mm, scripting_host.rs).
-  Nothing reads a page, its cookies or its passwords, and nothing runs JavaScript (principle 3).
-  Every property is read-only. Settings › Other apps' "Let scripts control the browser" lets scripts
-  in, and lists what each did. The codes are Chromium's where it had the same term.
--->
 <dictionary title="ilo Terminology">
   <suite name="Standard Suite" code="core" description="The commands every app has.">
     <command name="count" code="corecnte" description="The number of elements of a kind in an object.">

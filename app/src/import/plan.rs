@@ -1,26 +1,13 @@
-//! What an import adds, worked out against what the browser has, so that running it again adds
-//! nothing: a Space joins the Space here with its name and profile, a folder the one with its name
-//! in the same place, a tab or favorite whose URL is already there is skipped, as is an open
-//! tab whose URL the Space has among its pinned or Today tabs, and so is a link rule the user has.
-//! History and addresses are added whole, and the core skips the pages and addresses it has
-//! (bc_profile_add_history, bc_profile_add_addresses).
-
 use super::found::{Address, Destination, Found, FromProfile, Node, Page, Split, Tab};
 use crate::link_rules::{Condition, FRONT, LITTLE, Rule};
 use crate::theme::Theme;
 
-/// What the browser has, as far as an import needs to know.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Existing {
-    /// The profiles, by id and name, the one the browser started with first.
     pub profiles: Vec<(u64, String)>,
-    /// The user's Spaces, never an agent's.
     pub spaces: Vec<ExistingSpace>,
-    /// Each favorite's profile and URL.
     pub favorites: Vec<(u64, String)>,
-    /// The link rules, in order.
     pub link_rules: Vec<Rule>,
-    /// Where everything else opens, as `link_rules::Rules` holds it.
     pub link_otherwise: u64,
 }
 
@@ -42,11 +29,9 @@ pub struct ExistingSpace {
     pub name: String,
     pub profile: u64,
     pub pinned: Vec<Row>,
-    /// Its Today tabs' URLs.
     pub today: Vec<String>,
 }
 
-/// A pinned row: a tab by the URL it's pinned at, or a folder with what's in it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
     Tab(String),
@@ -57,11 +42,9 @@ pub enum Row {
     },
 }
 
-/// A profile an import puts things in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProfileRef {
     Existing(u64),
-    /// The plan's `new_profiles` at this index, made by the import.
     New(usize),
 }
 
@@ -69,19 +52,13 @@ pub enum ProfileRef {
 pub struct Plan {
     pub new_profiles: Vec<String>,
     pub spaces: Vec<SpacePlan>,
-    /// Favorites to add, each with the profile it's for.
     pub favorites: Vec<(ProfileRef, Tab)>,
-    /// Each profile's history.
     pub history: Vec<(ProfileRef, Vec<Page>)>,
-    /// Each profile's addresses.
     pub addresses: Vec<(ProfileRef, Vec<Address>)>,
-    /// Link rules to add after the user's, in order.
     pub link_rules: Vec<PlannedRule>,
-    /// Where everything else is to open, if the import changes it.
     pub link_otherwise: Option<SpaceRef>,
 }
 
-/// A link rule to add, to a Space that's here or one the plan makes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlannedRule {
     pub condition: Condition,
@@ -89,39 +66,29 @@ pub struct PlannedRule {
     pub space: SpaceRef,
 }
 
-/// Where a link rule goes: a Space, or in place of one, Little ilo or the Space in front.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SpaceRef {
     Existing(u64),
-    /// The plan's `spaces` at this index.
     Planned(usize),
     Little,
     Front,
 }
 
-/// How much a plan brings in.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Counts {
-    /// Spaces it makes.
     pub spaces: usize,
     pub pinned: usize,
-    /// Tabs it opens among the Today tabs.
     pub today: usize,
     pub favorites: usize,
-    /// Pages of history, which may be here already.
     pub pages: usize,
-    /// Addresses, which may be here already.
     pub addresses: usize,
-    /// Link rules, which aren't here already, and where everything else opens if it changes.
     pub link_rules: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpacePlan {
     pub into: Target,
-    /// What to add to its pinned tabs, at their ends.
     pub pinned: Vec<Add>,
-    /// What to open at the top of its Today tabs, in this order.
     pub today: Vec<Tab>,
 }
 
@@ -136,11 +103,9 @@ pub enum Target {
     },
 }
 
-/// A pinned tab to add, or a folder: one to make, or one that's here, and what goes in it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Add {
     Tab(Tab),
-    /// A split view of its tabs not here yet, two or more.
     Split(Split),
     Folder {
         existing: Option<u64>,
@@ -187,9 +152,6 @@ impl Plan {
     }
 }
 
-/// What importing `found` adds to `existing`. `names` are the browser's profiles' names by
-/// folder, from its `Local State`. Its default profile is the one this browser started with, and
-/// each other joins the profile here with its name, or a new one.
 pub fn plan(found: &Found, names: &[(String, String)], existing: &Existing) -> Plan {
     let mut plan = Plan::default();
     let start = existing.profiles.first().map_or(0, |(id, _)| *id);
@@ -214,7 +176,6 @@ pub fn plan(found: &Found, names: &[(String, String)], existing: &Existing) -> P
             });
         ProfileRef::New(at)
     };
-    // Where each found Space goes, for the link rules to it.
     let mut went = Vec::new();
     for space in &found.spaces {
         let profile = resolve(&space.profile, &mut plan);
@@ -222,7 +183,6 @@ pub fn plan(found: &Found, names: &[(String, String)], existing: &Existing) -> P
             .spaces
             .iter()
             .find(|each| each.name == space.name && profile == ProfileRef::Existing(each.profile));
-        // Two Spaces of one name and profile become one here, as a rerun would merge them.
         let planned = plan.spaces.iter().position(|each| match &each.into {
             Target::New {
                 name,
@@ -248,8 +208,6 @@ pub fn plan(found: &Found, names: &[(String, String)], existing: &Existing) -> P
                 today.push(tab.clone());
             }
         }
-        // Where the found Space goes, for the link rules to it: a Space here that gains Today tabs
-        // alone is one the plan adds to too.
         went.push(match (planned, here) {
             (Some(at), _) => SpaceRef::Planned(at),
             (None, Some(here)) if adds.is_empty() && today.is_empty() => {
@@ -320,7 +278,6 @@ pub fn plan(found: &Found, names: &[(String, String)], existing: &Existing) -> P
             });
         }
     }
-    // Only over ours' default, so a Space the user picked for everything else stays theirs.
     if existing.link_otherwise == LITTLE {
         plan.link_otherwise = (found.link_otherwise)
             .and_then(|to| place(to, &went, &plan.spaces))
@@ -329,9 +286,6 @@ pub fn plan(found: &Found, names: &[(String, String)], existing: &Existing) -> P
     plan
 }
 
-/// Where `to` goes, by `went`, where each found Space goes among the plan's `spaces`: a Space the
-/// plan only adds to is here already, and may have the rule. None for a found Space that doesn't
-/// come.
 fn place(to: Destination, went: &[SpaceRef], spaces: &[SpacePlan]) -> Option<SpaceRef> {
     Some(match to {
         Destination::Little => SpaceRef::Little,
@@ -346,8 +300,6 @@ fn place(to: Destination, went: &[SpaceRef], spaces: &[SpacePlan]) -> Option<Spa
     })
 }
 
-/// The id a rule to `place` has here, as `link_rules::Rule` holds it; none for a Space the plan
-/// makes.
 fn id(place: SpaceRef) -> Option<u64> {
     match place {
         SpaceRef::Existing(id) => Some(id),
@@ -357,7 +309,6 @@ fn id(place: SpaceRef) -> Option<u64> {
     }
 }
 
-/// Adds to `adds` what of `nodes` isn't among `rows`, the rows already in that place.
 fn add(nodes: &[Node], rows: &[Row], adds: &mut Vec<Add>) {
     for node in nodes {
         match node {
@@ -369,8 +320,6 @@ fn add(nodes: &[Node], rows: &[Row], adds: &mut Vec<Add>) {
                     adds.push(Add::Tab(tab.clone()));
                 }
             }
-            // Its tabs that aren't in this place yet make it, as a tab's would come; one alone
-            // comes as a tab.
             Node::Split(split) => {
                 let new = |tab: &&Tab| {
                     !rows
@@ -407,7 +356,6 @@ fn add(nodes: &[Node], rows: &[Row], adds: &mut Vec<Add>) {
                 });
                 match (planned, here) {
                     (Some(planned), _) => merge(planned, inner),
-                    // A folder that's here and gets nothing new is left as it is.
                     (None, Some(_)) if inner.is_empty() => {}
                     (None, here) => adds.push(Add::Folder {
                         existing: here.map(|(id, _)| id),
@@ -420,7 +368,6 @@ fn add(nodes: &[Node], rows: &[Row], adds: &mut Vec<Add>) {
     }
 }
 
-/// Whether a tab at `url` is among `rows`, in a folder or not.
 fn has(rows: &[Row], url: &str) -> bool {
     rows.iter().any(|row| match row {
         Row::Tab(each) => each == url,
@@ -428,7 +375,6 @@ fn has(rows: &[Row], url: &str) -> bool {
     })
 }
 
-/// Whether a tab at `url` is among `adds`, in a folder or not.
 fn planning(adds: &[Add], url: &str) -> bool {
     adds.iter().any(|add| match add {
         Add::Tab(tab) => tab.url == url,
@@ -437,7 +383,6 @@ fn planning(adds: &[Add], url: &str) -> bool {
     })
 }
 
-/// Whether `adds` has a tab at `url` in its own place, not in a folder: a tab's or a split's.
 fn lists(adds: &[Add], url: &str) -> bool {
     adds.iter().any(|add| match add {
         Add::Tab(tab) => tab.url == url,
@@ -446,7 +391,6 @@ fn lists(adds: &[Add], url: &str) -> bool {
     })
 }
 
-/// Puts `more` into `adds`, skipping what's there already.
 fn merge(adds: &mut Vec<Add>, more: Vec<Add>) {
     for each in more {
         match each {

@@ -1,29 +1,17 @@
 import WebKit
 
-/// ilo's own scripts for reading a page. They run in a world of their own, apart from the page's
-/// scripts: the page can't see or change them, and nothing the page wrote is ever run.
 enum ArticleScript {
   static let world = WKContentWorld.world(name: "ilo.reading")
 
-  /// Where the scripts keep what they found, between one call and the next. A page's own
-  /// elements answer to their names on the window in every world, so it's kept under a key no
-  /// element can be named.
   static let state = "globalThis[Symbol.for('ilo.reading')]"
 
-  /// The elements whose words are never the article's.
   static let furniture =
     "['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'NAV', 'ASIDE', 'FOOTER', 'FORM', 'BUTTON', 'SELECT', 'TEXTAREA', 'INPUT', "
     + "'IFRAME', 'SVG', 'CANVAS', 'DIALOG', 'MENU', 'VIDEO', 'AUDIO', 'OBJECT', 'EMBED', 'LABEL']"
 
-  /// The most blocks and pictures read of one page, which may hold any number.
   static let mostBlocks = 2000
   static let mostPictures = 40
 
-  /// Finds the page's prose and answers it as JSON. The way is the one reader modes use: every
-  /// real paragraph gives its length to the elements it's inside, the smallest element holding
-  /// most of that text is the article, and the article is walked in order, passing over what
-  /// reads as furniture. The elements it found stay in this world, by number, as the anchors,
-  /// under the name `reading` that the app gave this reading of the page.
   static let extract = #"""
     const state = \#(state) || (\#(state) = {});
     // Blocks an earlier reading translated get their own words back first: it's the page's own
@@ -321,8 +309,6 @@ enum ArticleScript {
     });
     """#
 
-  /// Whether the page still holds a reading, by the name the app gave it: not after the document
-  /// it was read from has gone, nor once the page has redrawn itself without it.
   static let holds = #"""
     const state = \#(state);
     if (!state || state.reading !== reading || !state.blocks || !state.blocks.length) return false;
@@ -331,8 +317,6 @@ enum ArticleScript {
     return here * 2 >= state.blocks.length;
     """#
 
-  /// Scrolls the page to a block of a reading and marks it for a moment. Answers whether the
-  /// block is there to be seen.
   static let show = #"""
     const state = \#(state);
     const el = state && state.reading === reading && state.blocks && state.blocks[block];
@@ -371,7 +355,6 @@ enum ArticleScript {
     return true;
     """#
 
-  /// The block of a reading at the top of what the page shows now.
   static let top = #"""
     const state = \#(state);
     const blocks = (state && state.reading === reading && state.blocks) || [];
@@ -387,8 +370,6 @@ enum ArticleScript {
 }
 
 extension WebTab {
-  /// The page's readable content, or nil for a page that can't be read, such as one that failed.
-  /// `reading` names this reading of the page, for everything asked of its blocks afterwards.
   func readArticle(as reading: String) async -> Article? {
     guard failure == nil, let scheme = url?.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return nil }
     guard
@@ -398,15 +379,12 @@ extension WebTab {
     return await Task.detached { try? Article(json: Data(json.utf8)) }.value
   }
 
-  /// Whether the page still holds a reading: the document it was read from is the one there now.
   func holds(_ reading: String) async -> Bool {
     let held = try? await webView.callAsyncJavaScript(
       ArticleScript.holds, arguments: ["reading": reading], in: nil, contentWorld: ArticleScript.world)
     return held as? Bool == true
   }
 
-  /// Scrolls the page to a block of a reading: in the middle of the screen, marked, for a
-  /// passage being checked, or at its top for a place being kept.
   @discardableResult
   func show(block: Int, of reading: String, centred: Bool = true, smooth: Bool = true) async -> Bool {
     let arguments: [String: Any] = [
@@ -416,15 +394,12 @@ extension WebTab {
     return found as? Bool == true
   }
 
-  /// A reading's block at the top of the screen, for the Reader to open at.
   func topBlock(of reading: String) async -> Int? {
     let id = try? await webView.callAsyncJavaScript(
       ArticleScript.top, arguments: ["reading": reading], in: nil, contentWorld: ArticleScript.world) as? Int
     return id.flatMap { $0 >= 0 ? $0 : nil }
   }
 
-  /// Goes where a link in the Reader says, as a link tapped in the page does: without its
-  /// tracking parameters, and over a pinned tab when it leaves the tab's site.
   func follow(_ link: URL) {
     let clean = Blocker.shared.withoutTracking(link) ?? link
     if browser?.peeks(clean, from: self) != true { load(clean, entered: true) }

@@ -34,11 +34,6 @@ namespace browser_core {
 
 namespace {
 
-// Gives the classes and ids the document has that it hasn't given yet, once there are some: at
-// first those already there, then those of the elements the page adds or changes, as uBlock
-// Origin's content script watches them. A promise, for the agent to await. In an isolated world of
-// its own, so the page can neither see it nor change what it gives; it keeps what it has given
-// there for as long as the document is shown.
 constexpr char kWatch[] = R"((() => {
   let watch = globalThis.adBlockWatch;
   if (!watch) {
@@ -98,7 +93,6 @@ constexpr char kWatch[] = R"((() => {
   });
 })())";
 
-// The strings of |list|, a list of them.
 std::vector<std::string> Strings(const base::ListValue* list) {
   std::vector<std::string> strings;
   if (list) {
@@ -126,7 +120,6 @@ class AdBlockPageAgent : public content::RenderFrameObserver,
   AdBlockPageAgent& operator=(const AdBlockPageAgent&) = delete;
   ~AdBlockPageAgent() override = default;
 
-  // mojom::AdBlockPage:
   void UseForNextDocument(const std::string& url,
                           const std::string& css,
                           const std::string& script,
@@ -135,16 +128,13 @@ class AdBlockPageAgent : public content::RenderFrameObserver,
     next_ = Next{url, css, script, isolated, std::move(hide)};
   }
 
-  // content::RenderFrameObserver:
   void DidCreateNewDocument() override {
     script_.clear();
     isolated_.clear();
     hide_.reset();
-    // What the last document's watch gives after this isn't this one's.
     watching_.InvalidateWeakPtrs();
   }
 
-  // The document's element is there for the style sheet, and none of the page's scripts has run.
   void DidCreateDocumentElement() override {
     if (!next_) {
       return;
@@ -153,17 +143,13 @@ class AdBlockPageAgent : public content::RenderFrameObserver,
     next_.reset();
     blink::WebLocalFrame* frame = render_frame()->GetWebFrame();
     blink::WebDocument document = frame->GetDocument();
-    // What the browser sent for another document, one that never committed, isn't this one's.
     if (GURL(document.Url()).spec() != next.url) {
       return;
     }
     if (!next.css.empty()) {
-      // As the user's, as uBlock Origin's are, so a page's own !important can't show what it
-      // hides.
       document.InsertStyleSheet(blink::WebString::FromUtf8(next.css), nullptr,
                                 blink::WebCssOrigin::kUser);
     }
-    // Blink forbids script here, so they wait for RunScriptsAtDocumentStart, next.
     script_ = std::move(next.script);
     isolated_ = std::move(next.isolated);
     if (next.hide) {
@@ -175,14 +161,12 @@ class AdBlockPageAgent : public content::RenderFrameObserver,
     if (!script_.empty()) {
       std::string script = std::move(script_);
       script_.clear();
-      // In the page's own world, as uBlock Origin's are, since they replace what the page sees.
       render_frame()->GetWebFrame()->ExecuteScript(
           blink::WebScriptSource(blink::WebString::FromUtf8(script)));
     }
     if (!isolated_.empty()) {
       std::string isolated = std::move(isolated_);
       isolated_.clear();
-      // In the watch's world, as uBlock Origin's content script runs its procedural filters.
       render_frame()->GetWebFrame()->ExecuteScriptInIsolatedWorld(
           world_, blink::WebScriptSource(blink::WebString::FromUtf8(isolated)),
           blink::BackForwardCacheAware::kAllow);
@@ -204,12 +188,9 @@ class AdBlockPageAgent : public content::RenderFrameObserver,
   };
 
   void Bind(mojo::PendingAssociatedReceiver<mojom::AdBlockPage> receiver) {
-    // The browser asks for the interface again for each document.
     receivers_.Add(this, std::move(receiver));
   }
 
-  // Waits for the document's next classes and ids, without a timer: the watch's promise settles
-  // only once the page adds some.
   void Watch() {
     const blink::WebScriptSource source(blink::WebString::FromUtf8(kWatch));
     render_frame()->GetWebFrame()->RequestExecuteScript(
@@ -222,7 +203,6 @@ class AdBlockPageAgent : public content::RenderFrameObserver,
   }
 
   void Watched(std::optional<base::Value> names, base::TimeTicks) {
-    // None once the document goes, or if the watch couldn't run.
     if (!names || !names->is_dict() || !hide_.is_bound()) {
       return;
     }
@@ -239,19 +219,16 @@ class AdBlockPageAgent : public content::RenderFrameObserver,
     }
   }
 
-  // The isolated world the watch runs in, Chrome's for the ad blocker.
   const int32_t world_;
   std::optional<Next> next_;
   std::string script_;
   std::string isolated_;
-  // The document's, where its page's generic rules apply.
   mojo::Remote<mojom::AdBlockHide> hide_;
   mojo::AssociatedReceiverSet<mojom::AdBlockPage> receivers_;
-  // The document's watch and its answers, which go with it.
   base::WeakPtrFactory<AdBlockPageAgent> watching_{this};
 };
 
-}  // namespace
+}
 
 void CreateAdBlockPageAgent(content::RenderFrame* frame, int32_t world) {
   new AdBlockPageAgent(frame, world);
@@ -263,4 +240,4 @@ void RunAdBlockScriptsAtDocumentStart(content::RenderFrame* frame) {
   }
 }
 
-}  // namespace browser_core
+}

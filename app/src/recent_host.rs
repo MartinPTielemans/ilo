@@ -1,22 +1,16 @@
-//! The core's side of what's recent on a pinned tab's or favorite's card (#3074): the ask, and
-//! its answer, to the window that asked.
-
 use super::*;
 
 use browser::recent::{Answer, List, Row};
 
 thread_local! {
-    /// The window that asked for each tab's rows, whose card the answer is for.
     static ASKED: RefCell<HashMap<bc::bc_id, bc::bc_id>> = RefCell::default();
 }
 
-/// Asks the core for `tab`'s rows, for `window`'s card.
 pub(crate) fn fetch(window: bc::bc_id, tab: bc::bc_id) {
     ASKED.with_borrow_mut(|asked| asked.insert(tab, window));
     unsafe { bc::bc_tab_recent_fetch(tab) };
 }
 
-// Once an ask, from a task of the core's own, never inside bc_tab_recent_fetch.
 pub(crate) unsafe extern "C" fn tab_recent_answered(
     _: *mut c_void,
     tab: bc::bc_id,

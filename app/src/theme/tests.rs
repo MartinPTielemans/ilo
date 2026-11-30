@@ -1,7 +1,5 @@
 use super::*;
 
-/// A point in Arc's field, measured in the window at 2×, in the field's units: its centre is at
-/// (437, 265) and its half width 170 pt.
 fn field(x: f32, y: f32) -> (f32, f32) {
     ((x - 437.) / 170., (y - 265.) / 170.)
 }
@@ -21,7 +19,6 @@ fn close(color: u32, expected: [i32; 3], within: i32) -> bool {
         .all(|(a, b)| (a - b).abs() <= within)
 }
 
-/// The field gives the colours Arc's handles showed where they stood.
 #[test]
 fn the_field_gives_arcs_colours() {
     for (x, y, expected) in [
@@ -37,14 +34,12 @@ fn the_field_gives_arcs_colours() {
     }
 }
 
-/// A second colour is the first's complement; with a third, the two sit 150° and 210° round.
 #[test]
 fn more_colours_go_round_the_main_one() {
     let (x, y) = field(477., 356.);
     let two = Theme::at(x, y).with_count(2);
     let (cx, cy) = two.handle(1);
     assert!((cx + x).abs() < 1e-4 && (cy + y).abs() < 1e-4);
-    // Arc's second handle at 18.12 s.
     let arc = field(397., 173.);
     assert!((cx - arc.0).abs() < 0.03 && (cy - arc.1).abs() < 0.03);
     let three = two.with_count(3);
@@ -57,9 +52,6 @@ fn more_colours_go_round_the_main_one() {
     assert_eq!(three.with_count(0).count, 1);
 }
 
-/// The main colour carries the others with it, round the field and out or in; another colour
-/// goes alone where it's let go, and keeps that place round the main one as it moves. A count
-/// puts them back at the set angles.
 #[test]
 fn the_main_colour_moves_them_together_and_another_moves_alone() {
     let near =
@@ -77,7 +69,6 @@ fn the_main_colour_moves_them_together_and_another_moves_alone() {
         color_at(0., -0.3, 1.),
         "the window takes it from its place"
     );
-    // A quarter turn and 0.2 further out: the third turned and lifted with it.
     let carried = alone.moved(0, 0., 0.7);
     assert!(
         near(carried.handle(2), (0.5, 0.)),
@@ -90,13 +81,11 @@ fn the_main_colour_moves_them_together_and_another_moves_alone() {
         carried.with_count(3).handle(2),
         Theme::at(0., 0.7).with_count(3).handle(2)
     );
-    // Past the edge, the colour stays on it, white.
     let out = theme.moved(0, 3., 4.);
     assert!((out.x - 0.6).abs() < 1e-4 && (out.y - 0.8).abs() < 1e-4);
     assert_eq!(out.main_color(), 0xffffff);
 }
 
-/// The centre is black, and lightness grows outward.
 #[test]
 fn the_field_runs_from_black_to_white() {
     assert_eq!(color_at(0., 0., 1.), 0x000000);
@@ -104,7 +93,6 @@ fn the_field_runs_from_black_to_white() {
     assert_eq!(color_at(0.5, 0., 1.), 0xff0000);
 }
 
-/// What the core keeps reads back as the same theme, and text without a place is no theme.
 #[test]
 fn a_theme_survives_its_text() {
     let theme = Theme {
@@ -136,8 +124,6 @@ fn a_theme_survives_its_text() {
     assert!((back.saturation - 0.6).abs() < 1e-3);
     assert_eq!((back.texture, back.third), (Texture::Weave, Some(0x33cc99)));
     assert_eq!(back.places, theme.places);
-    // The field's own saturation goes unsaid, as before swatches kept theirs, and so do noise, an
-    // exact third colour and the set angles, as before textures, Arc's thirds and placed colours.
     let plain = Theme::at(0.5, 0.).with_count(3).to_text();
     assert!(
         ["saturation", "texture", "third", "places"]
@@ -147,7 +133,6 @@ fn a_theme_survives_its_text() {
     assert_eq!(Theme::parse("x=0.5 y=0 places=1,2").unwrap().places, None);
     assert_eq!(Theme::parse("x=0.5 y=0").unwrap().saturation, 1.);
     assert_eq!(Theme::parse(""), None);
-    // A dark look comes back with it, and a theme of one look says none.
     let dark = Look {
         x: 0.1,
         y: -0.2,
@@ -238,7 +223,6 @@ fn a_theme_survives_its_text() {
     );
 }
 
-/// A colour from before themes opens the picker at its hue and lightness.
 #[test]
 fn a_colour_finds_its_place() {
     let theme = Theme::of_color(0xff0000);
@@ -248,8 +232,6 @@ fn a_colour_finds_its_place() {
     assert!((pink.x.hypot(pink.y) - hsla.l).abs() < 1e-3);
 }
 
-/// A swatch's theme is the swatch's own colour, and its other colours keep its saturation; a
-/// handle dragged takes the field's colour.
 #[test]
 fn a_swatch_keeps_its_own_colour_until_a_drag() {
     for swatch in crate::theme_picker::SWATCHES {
@@ -264,11 +246,9 @@ fn a_swatch_keeps_its_own_colour_until_a_drag() {
     let dragged = slate.moved(0, slate.x + 0.1, slate.y);
     assert_eq!(dragged.saturation, 1.);
     assert_eq!(dragged.main_color(), color_at(dragged.x, dragged.y, 1.));
-    // A press that doesn't move it leaves the swatch's colour.
     assert_eq!(slate.moved(0, slate.x, slate.y), slate);
 }
 
-/// OKLab mixing keeps its ends and stays between them.
 #[test]
 fn oklab_mixing_keeps_its_ends() {
     let (a, b) = (Rgba::from(rgb(0xff8800)), Rgba::from(rgb(0x0044ff)));
@@ -276,8 +256,6 @@ fn oklab_mixing_keeps_its_ends() {
     assert_eq!(packed(mix_oklab(a, b, 1.)), 0x0044ff);
 }
 
-/// Arc's third colour stands in for the placed one until the colours are moved or counted again,
-/// when the picker places all three, as it makes them.
 #[test]
 fn a_third_colour_from_arc_stays_until_the_colours_change() {
     let theme = Theme {
@@ -301,8 +279,6 @@ fn a_third_colour_from_arc_stays_until_the_colours_change() {
     );
 }
 
-/// Every texture moves the window's colours as much as the noise does at the same grain, and
-/// neither lightens nor darkens them on the whole, so grain reads the same in each.
 #[test]
 fn every_texture_moves_the_window_as_much_as_the_noise() {
     let strength = |texture: Texture| {

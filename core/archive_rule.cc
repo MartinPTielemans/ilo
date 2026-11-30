@@ -23,4 +23,4 @@ std::optional<base::TimeDelta> InSpace(bool agent, std::optional<base::TimeDelta
   return after;
 }
 
-}  // namespace browser_core::archive_rule
+}

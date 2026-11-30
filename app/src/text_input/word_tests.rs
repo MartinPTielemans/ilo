@@ -1,5 +1,3 @@
-//! A field's word and line keys and its double- and triple-click, as the user presses them (#1385).
-
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 use super::*;
@@ -12,7 +10,6 @@ impl Render for Shows {
     }
 }
 
-/// A field holding `text`, focused, with the caret at its end, taking `keys`' platform's keys.
 struct Field {
     input: Entity<TextInput>,
     cx: VisualTestContext,
@@ -39,8 +36,6 @@ impl Field {
         Self::new(text, Keys::Mac, false, cx)
     }
 
-    /// Presses `keys` and gives the selection, as `start..end`, with the caret first where it's
-    /// at the start.
     fn press(&mut self, keys: &str) -> (usize, usize) {
         self.cx.simulate_keystrokes(keys);
         self.cx.run_until_parked();
@@ -62,7 +57,6 @@ impl Field {
             .read_with(&self.cx, |input, _| input.text().to_string())
     }
 
-    /// Where `fraction` of the way across the character at `index` is in the window.
     fn over(&mut self, index: usize, fraction: f32) -> Point<Pixels> {
         self.input.update_in(&mut self.cx, |input, _, _| {
             let (bounds, line) = (
@@ -75,7 +69,6 @@ impl Field {
         })
     }
 
-    /// Clicks `clicks` times in a row over the middle of the character at `index`.
     fn click(&mut self, index: usize, clicks: usize) -> Range<usize> {
         let position = self.over(index, 0.5);
         self.press_at(position, clicks, Modifiers::default());
@@ -120,8 +113,6 @@ impl Field {
         self.selected()
     }
 
-    /// Starts an input method composing `text` at the caret, as Japanese input does before the
-    /// user commits it.
     fn compose(&mut self, text: &str) {
         self.input.update_in(&mut self.cx, |input, window, cx| {
             input.replace_and_mark_text_in_range(None, text, None, window, cx)
@@ -137,8 +128,6 @@ impl Field {
     }
 }
 
-/// ⌥← and ⌥→ go a word, by the stops a Mac field makes, and with ⇧ the caret's end of the
-/// selection goes a word while the other stays.
 #[gpui::test]
 fn option_arrows_move_by_words_and_with_shift_select_them(cx: &mut TestAppContext) {
     let mut field = Field::mac("example.com/some/path", cx);
@@ -156,7 +145,6 @@ fn option_arrows_move_by_words_and_with_shift_select_them(cx: &mut TestAppContex
         "past where it began, it turns"
     );
     assert_eq!(field.press("shift-alt-left"), (16, 0));
-    // A move without ⇧ goes a word from the selection's end the way it goes.
     assert_eq!(field.press("alt-right"), (21, 21));
     assert_eq!(
         field.press("shift-alt-left shift-alt-left alt-left"),
@@ -165,8 +153,6 @@ fn option_arrows_move_by_words_and_with_shift_select_them(cx: &mut TestAppContex
     assert_eq!(field.text(), "example.com/some/path");
 }
 
-/// ⇧⌘← and ⇧⌘→ select to an end, as ⇧Home and ⇧End do, and ⌃A and ⌃E go there, with ⇧
-/// selecting, as Emacs's keys do in any Mac field.
 #[gpui::test]
 fn cmd_shift_arrows_and_emacs_keys_go_to_the_ends(cx: &mut TestAppContext) {
     let mut field = Field::mac("hello world", cx);
@@ -185,7 +171,6 @@ fn cmd_shift_arrows_and_emacs_keys_go_to_the_ends(cx: &mut TestAppContext) {
     assert_eq!(field.press("shift-end"), (6, 11));
 }
 
-/// ⌥⌦ deletes to the end of the word after the caret, or the selection where there is one.
 #[gpui::test]
 fn option_forward_delete_deletes_the_word_after_the_caret(cx: &mut TestAppContext) {
     let mut field = Field::mac("example.com/some/path", cx);
@@ -203,8 +188,6 @@ fn option_forward_delete_deletes_the_word_after_the_caret(cx: &mut TestAppContex
     assert_eq!(field.text(), "");
 }
 
-/// On the Mac a selection made whole, by a double-click or Select All, grows the way the first key
-/// goes, where a selection made by keys moves the end the caret's at.
 #[gpui::test]
 fn a_whole_selection_grows_the_way_the_key_goes(cx: &mut TestAppContext) {
     let mut field = Field::mac("one two three", cx);
@@ -224,8 +207,6 @@ fn a_whole_selection_grows_the_way_the_key_goes(cx: &mut TestAppContext) {
     );
 }
 
-/// A double-click selects the word under it, or the run of spaces or the mark, and a
-/// triple-click the whole field, as its one line.
 #[gpui::test]
 fn a_double_click_selects_a_word_and_a_triple_click_the_line(cx: &mut TestAppContext) {
     let mut field = Field::mac("hello world  foo", cx);
@@ -236,7 +217,6 @@ fn a_double_click_selects_a_word_and_a_triple_click_the_line(cx: &mut TestAppCon
         field.click(2, 1).is_empty(),
         "one click puts the caret down"
     );
-    // Over the right half of hello's "o" it's still hello's, not the space after it.
     let position = field.over(4, 0.9);
     field.press_at(position, 2, Modifiers::default());
     field.release(position, 2);
@@ -246,7 +226,6 @@ fn a_double_click_selects_a_word_and_a_triple_click_the_line(cx: &mut TestAppCon
     assert_eq!(url.click(5, 2), 5..6);
 }
 
-/// A drag from a double-click selects whole words, both ways from the one it started on.
 #[gpui::test]
 fn a_drag_from_a_double_click_selects_by_words(cx: &mut TestAppContext) {
     let mut field = Field::mac("hello world  foo", cx);
@@ -260,8 +239,6 @@ fn a_drag_from_a_double_click_selects_by_words(cx: &mut TestAppContext) {
     assert_eq!(field.drag_to(foo), (11, 0), "after the release it's done");
 }
 
-/// A password field gives away no word lengths: its word moves go to its ends, ⌥⌫ deletes all of
-/// it, and a double-click selects all of it, as a Mac's does.
 #[gpui::test]
 fn a_secure_field_moves_and_selects_whole(cx: &mut TestAppContext) {
     let mut field = Field::new("hunter2 is mine", Keys::Mac, true, cx);
@@ -272,8 +249,6 @@ fn a_secure_field_moves_and_selects_whole(cx: &mut TestAppContext) {
     assert_eq!(field.text(), "");
 }
 
-/// While an input method composes, the word and line keys it leaves the field change nothing, and
-/// once it commits they go by the words it wrote.
 #[gpui::test]
 fn an_input_methods_composition_keeps_its_text_from_word_keys(cx: &mut TestAppContext) {
     let mut field = Field::mac("abc ", cx);
@@ -305,8 +280,6 @@ fn an_input_methods_composition_keeps_its_text_from_word_keys(cx: &mut TestAppCo
     assert_eq!(field.press("alt-left alt-right"), (3, 3));
 }
 
-/// On Linux Ctrl moves and deletes by words, to a word's end going right, as GTK's and Chrome's
-/// fields there do, and Alt+← stays the browser's Back.
 #[gpui::test]
 fn ctrl_moves_by_words_on_linux(cx: &mut TestAppContext) {
     let mut field = Field::new("hello world  foo", Keys::Linux, false, cx);
@@ -322,8 +295,6 @@ fn ctrl_moves_by_words_on_linux(cx: &mut TestAppContext) {
     assert_eq!(field.text(), " world  ");
 }
 
-/// On Windows Ctrl+→ goes to the start of the next word and Ctrl+Delete deletes up to it, as
-/// Windows' own fields and Chrome's there do.
 #[gpui::test]
 fn ctrl_right_goes_to_the_next_words_start_on_windows(cx: &mut TestAppContext) {
     let mut field = Field::new("hello world  foo", Keys::Windows, false, cx);

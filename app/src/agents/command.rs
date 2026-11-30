@@ -1,8 +1,3 @@
-//! What `ilo-command` does with its arguments (agents::cli): each run is one connection to the
-//! server as the `ilo` command's agent, one tool call, and the answer printed. Its words map onto
-//! the server's tools, whose list it reads each time, so help and the arguments it takes can't
-//! drift from them. It decides nothing: every refusal, question and handoff is the browser's.
-
 use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 
@@ -12,27 +7,17 @@ use serde_json::{Map, Value, json};
 use super::cli::LINK;
 use crate::product::PRODUCT;
 
-/// The variable that names the agent for its card, as `--as` does: the command's name, upper
-/// case, then `_AS` (build.rs).
 pub const NAME: &str = env!("PRODUCT_AS");
 
-/// The card's name for an agent that gives none.
 pub const UNNAMED: &str = "Shell agent";
 
-/// How a run ends, as a script reads it.
 pub mod exit {
-    /// The browser answered with an error, or refused.
     pub const REFUSED: i32 = 1;
-    /// The command line isn't one the command takes.
     pub const USAGE: i32 = 2;
-    /// The browser isn't running, or agents are off.
     pub const NOT_RUNNING: i32 = 3;
-    /// The browser doesn't know the command's agent: Remove or Revoke took it away.
     pub const UNKNOWN: i32 = 4;
 }
 
-/// A word the agent types, the tool it calls, and the arguments it takes in order, as help lists
-/// them.
 struct Word {
     word: &'static str,
     tool: &'static str,
@@ -43,8 +28,6 @@ const fn word(word: &'static str, tool: &'static str, args: &'static [&'static s
     Word { word, tool, args }
 }
 
-/// The words, in help's order. `wait`, `run` and `request` are run_steps' and request's with
-/// arguments of their own (call).
 const WORDS: &[Word] = &[
     word("tabs", "list_tabs", &[]),
     word("open", "open_tab", &["url"]),
@@ -75,19 +58,14 @@ const WORDS: &[Word] = &[
     word("done", "done", &[]),
 ];
 
-/// A run's command line, read.
 #[derive(Debug, Default, PartialEq)]
 pub struct Line {
     pub words: Vec<String>,
-    /// --json: the answer as JSON, for a script.
     pub json: bool,
-    /// --as: the agent's name, for its card.
     pub name: Option<String>,
-    /// -o: where a screenshot goes.
     pub output: Option<PathBuf>,
 }
 
-/// Takes the command's own options out of `args`, wherever they are; the rest are the tool's.
 pub fn line(args: impl IntoIterator<Item = String>) -> Result<Line, String> {
     let mut line = Line::default();
     let mut args = args.into_iter();
@@ -104,8 +82,6 @@ pub fn line(args: impl IntoIterator<Item = String>) -> Result<Line, String> {
     Ok(line)
 }
 
-/// The tool `words` call, with its arguments, as the server's `tools` list types them. Text read
-/// from stdin is `input`, for `run` and `request`.
 pub fn call(
     words: &[String],
     tools: &[Value],
@@ -192,7 +168,6 @@ pub fn call(
                 let Some(value) = positional.get(index) else {
                     break;
                 };
-                // The last takes the words left, as `type e12 Lisbon museums` types both.
                 let value = match index + 1 == names.len() {
                     true => positional[index..].join(" "),
                     false => value.clone(),
@@ -209,13 +184,11 @@ pub fn call(
     Ok((tool.into(), Value::Object(arguments)))
 }
 
-/// A run_steps step from a line of `run`'s input, in the commands' own words: `type e12 "Lisbon"`.
 fn step(line: &str) -> Result<Value, String> {
     let words = split(line)?;
     let Some((first, rest)) = words.split_first() else {
         return Err("A step is empty.".into());
     };
-    // wait is a step of its own, not run_steps as its command is.
     let known = WORDS
         .iter()
         .find(|word| word.word == first && word.word != "wait");
@@ -266,7 +239,6 @@ fn step(line: &str) -> Result<Value, String> {
         step.insert((*name).into(), json!(word));
         index += 1;
     }
-    // `wait --gone "Loading"`: the text is what's to go.
     if step.get("gone") == Some(&Value::Null) {
         let text = step.remove("text").unwrap_or(json!(""));
         step.insert("gone".into(), text);
@@ -274,7 +246,6 @@ fn step(line: &str) -> Result<Value, String> {
     Ok(Value::Object(step))
 }
 
-/// A line's words, as a shell splits them: spaces between, and quotes around words with spaces.
 fn split(line: &str) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
     let mut word: Option<String> = None;
@@ -297,8 +268,6 @@ fn split(line: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-/// The words before the options, and the options as the tool's arguments: `-t N` its tab, and
-/// `--name value`, or `--name` alone for a boolean, any property the tool takes.
 fn options(
     words: &[String],
     schema: &Value,
@@ -316,7 +285,6 @@ fn options(
                 continue;
             }
         };
-        // wait's own options, which become its step's.
         let kind = match name.as_str() {
             "gone" => Some("boolean"),
             "for" => Some("number"),
@@ -341,7 +309,6 @@ fn options(
     Ok((positional, arguments))
 }
 
-/// The tool's schema in the server's list.
 fn schema<'a>(tools: &'a [Value], tool: &str) -> Option<&'a Value> {
     tools
         .iter()
@@ -349,8 +316,6 @@ fn schema<'a>(tools: &'a [Value], tool: &str) -> Option<&'a Value> {
         .and_then(|tool| tool.get("inputSchema"))
 }
 
-/// A property the tool takes, or one of each item of a list it takes, as each request's body
-/// is, for the command that makes one item.
 fn property<'a>(schema: &'a Value, name: &str) -> Option<&'a Value> {
     let properties = schema.get("properties")?.as_object()?;
     properties.get(name).or_else(|| {
@@ -376,7 +341,6 @@ fn typed(schema: &Value, name: &str, value: &str) -> Result<Value, String> {
     typed_as(kind, name, value)
 }
 
-/// `value` as the tool's schema types it: a number as a number, JSON for anything that isn't text.
 fn typed_as(kind: &str, name: &str, value: &str) -> Result<Value, String> {
     let wrong = || format!("{name} takes {kind}, not {value}.");
     Ok(match kind {
@@ -388,7 +352,6 @@ fn typed_as(kind: &str, name: &str, value: &str) -> Result<Value, String> {
     })
 }
 
-/// How a word is written, for help and a usage error.
 fn synopsis(word: &Word) -> String {
     let args = word.args.iter().map(|arg| format!(" <{arg}>"));
     let extra = match word.word {
@@ -408,9 +371,6 @@ fn usage() -> String {
     )
 }
 
-/// What `ilo help` prints: the server's instructions, then each command the server has a tool
-/// for, with its tool's first sentence; or with a command, its tool's whole description and
-/// options.
 pub fn help(about: Option<&str>, instructions: &str, tools: &[Value]) -> Result<String, String> {
     let description = |tool: &Value| {
         tool.get("description")
@@ -470,7 +430,6 @@ pub fn help(about: Option<&str>, instructions: &str, tools: &[Value]) -> Result<
     Ok(text)
 }
 
-/// What a run prints, and how it ends.
 #[derive(Debug, PartialEq)]
 pub struct Printed {
     pub out: String,
@@ -478,7 +437,6 @@ pub struct Printed {
     pub code: i32,
 }
 
-/// A picture of a page, which may be a signed-in one, is the user's alone to read.
 #[cfg(unix)]
 fn private(options: &mut std::fs::OpenOptions) -> &mut std::fs::OpenOptions {
     std::os::unix::fs::OpenOptionsExt::mode(options, 0o600)
@@ -489,8 +447,6 @@ fn private(options: &mut std::fs::OpenOptions) -> &mut std::fs::OpenOptions {
     options
 }
 
-/// Writes `bytes` to a file at `path`, which the caller chose with -o, only the user's to read
-/// when the run makes it.
 fn save_at(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     private(options.write(true).create(true).truncate(true))
@@ -498,9 +454,6 @@ fn save_at(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .write_all(bytes)
 }
 
-/// Writes `bytes` to a new file of its own in `dir`, a shared one such as /tmp: under a name no
-/// one can guess, made by this run, so nothing already there, a file or a link, is written
-/// through, and only the user's to read.
 fn save_new(dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
     let mut tries = 0;
     loop {
@@ -517,7 +470,6 @@ fn save_new(dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
     }
 }
 
-/// Writes `bytes` to a file at `path` that this call makes, never one that's there.
 fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     private(options.write(true).create_new(true))
@@ -525,11 +477,6 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .write_all(bytes)
 }
 
-/// The tool's `result` as the run prints it: its text on stdout, or on stderr if it's an error;
-/// a picture in `output`, or a file of its own, whose path it prints.
-/// Where a screenshot without `-o` goes: the system's temporary folder, or in a Flatpak, whose
-/// /tmp the host can't see, the user's Downloads folder, which the sandbox shares with the host at
-/// the same path, so the path printed is right there.
 fn shots() -> PathBuf {
     if super::bridge::flatpak_id().is_none() {
         return std::env::temp_dir();
@@ -541,8 +488,6 @@ fn shots() -> PathBuf {
     downloads(&home, user_dirs.as_deref())
 }
 
-/// The Downloads folder a user-dirs.dirs file's `user_dirs` names, `$HOME` being `home`, or
-/// `~/Downloads` without one.
 pub fn downloads(home: &Path, user_dirs: Option<&str>) -> PathBuf {
     let named = (user_dirs.unwrap_or_default().lines())
         .filter_map(|line| line.trim().strip_prefix("XDG_DOWNLOAD_DIR="))
@@ -551,7 +496,6 @@ pub fn downloads(home: &Path, user_dirs: Option<&str>) -> PathBuf {
             Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
             None => value.starts_with('/').then(|| PathBuf::from(value)),
         });
-    // The spec's "$HOME/" names the home itself, which is no Downloads folder.
     named
         .filter(|folder| folder != home)
         .unwrap_or_else(|| home.join("Downloads"))
@@ -620,14 +564,11 @@ pub fn printed(result: &Value, json: bool, output: Option<&Path>) -> Printed {
     }
 }
 
-/// What the agent file says, for a run to connect with.
 pub struct Agent {
     pub address: PathBuf,
     pub token: String,
 }
 
-/// The agent the agent file in the profile directory `profile` names, which Add writes: none
-/// before, as in the Store's copy, whose `ilo` is on PATH from install.
 pub fn added(profile: &Path) -> Option<Agent> {
     let agent = super::cli::Agent::read(&super::cli::agent_file(profile))?;
     Some(Agent {
@@ -636,10 +577,6 @@ pub fn added(profile: &Path) -> Option<Agent> {
     })
 }
 
-/// What the program prints and exits with when run under `name`, the name it was run as, if that
-/// isn't the command's: a link or script from before the command took the product's name, which
-/// Install Again takes away. The command's own link, and the program run by its own name, as the
-/// Flatpak's script and the Mac's bundle run it, go on to `run`.
 pub fn renamed(name: &std::ffi::OsStr) -> Option<Printed> {
     let stem = Path::new(name).file_stem()?;
     let own = [
@@ -658,7 +595,6 @@ pub fn renamed(name: &std::ffi::OsStr) -> Option<Printed> {
     })
 }
 
-/// Runs the command line `args` as the agent the agent file names, with `input` for stdin.
 pub fn run(
     args: Vec<String>,
     named: Option<String>,
@@ -718,7 +654,6 @@ pub fn run(
     }
 }
 
-/// A connection to the server, as the command's agent, initialized.
 struct Session {
     writer: super::server::Stream,
     reader: BufReader<super::server::Stream>,
@@ -735,8 +670,6 @@ impl Session {
         let mut reader = BufReader::new(stream);
         let answer = super::server::read_line(&mut reader).ok_or_else(not_running)?;
         let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
-        // The server refuses with agents' off answer while other apps' agents are off, which a
-        // script reads as it does agents off.
         match answer.get("error").and_then(Value::as_str) {
             Some(refused) if refused == super::bridge::off() => return Err(not_running()),
             Some(refused) => return Err((exit::UNKNOWN, refused.into())),
@@ -766,7 +699,6 @@ impl Session {
         Ok(session)
     }
 
-    /// Sends a request, and waits for its answer's result.
     fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {
         let gone = || "The browser closed the connection.".to_string();
         let id = self.next;
@@ -816,8 +748,6 @@ mod tests {
         call(&words, &tools(), || input.to_string())
     }
 
-    /// Each word calls its tool, the words after it its arguments in order, the last taking what's
-    /// left, and -t the tab, typed as the server's list types them.
     #[test]
     fn words_call_the_servers_tools() {
         assert_eq!(called("tabs").unwrap(), ("list_tabs".into(), json!({})));
@@ -856,11 +786,9 @@ mod tests {
                 json!({ "reason": "Sign in to your bank", "tab": 5 })
             )
         );
-        // A tool with no word of its own is called by its name.
         assert_eq!(called("list_split").unwrap().0, "list_split");
     }
 
-    /// wait and run make run_steps' steps, run's from stdin in the commands' own words.
     #[test]
     fn wait_and_run_make_steps() {
         assert_eq!(
@@ -891,7 +819,6 @@ mod tests {
         assert!(called_with("run", "type \"open\n").is_err());
     }
 
-    /// request takes a method and a path with a JSON body, or the requests as JSON on stdin.
     #[test]
     fn request_sends_one_or_what_stdin_gives() {
         assert_eq!(
@@ -910,8 +837,6 @@ mod tests {
         );
     }
 
-    /// A word the server has no tool for, a missing argument, an option the tool doesn't take
-    /// and a tab that isn't a number are usage errors, sent nowhere.
     #[test]
     fn a_wrong_line_is_a_usage_error() {
         assert!(
@@ -926,7 +851,6 @@ mod tests {
         assert!(call(&[], &tools(), String::new).is_err());
     }
 
-    /// The command's own options come out wherever they are.
     #[test]
     fn its_own_options_come_out() {
         let read = line(
@@ -949,15 +873,12 @@ mod tests {
         assert_eq!(read.name.as_deref(), Some("Researcher"));
     }
 
-    /// Help lists each command the server has a tool for, from its description, and one command's
-    /// options from its schema, so it can't drift from the tools.
     #[test]
     fn help_reads_the_tools() {
         let text = help(None, "The instructions.", &tools()).unwrap();
         assert!(text.starts_with("The instructions."));
         assert!(text.contains(&format!("{LINK} click <ref>")));
         assert!(text.contains(&format!("{LINK} hand-off <reason>")));
-        // Not on this server: no done tool, so no done command.
         let has_done = tools().iter().any(|tool| tool["name"] == "done");
         assert_eq!(text.contains(&format!("{LINK} done")), has_done);
         let click = help(Some("click"), "", &tools()).unwrap();
@@ -966,8 +887,6 @@ mod tests {
         assert!(help(Some("fly"), "", &tools()).is_err());
     }
 
-    /// An answer's text goes to stdout, an error's to stderr with exit 1, a picture to a file whose
-    /// path it prints, and with --json all of it as one object.
     #[test]
     fn answers_print_as_scripts_read_them() {
         let text = json!({ "content": [{ "type": "text", "text": "tab 3 · example.com" }] });
@@ -1003,8 +922,6 @@ mod tests {
         _ = std::fs::remove_file(&file);
     }
 
-    /// In a Flatpak a screenshot without -o goes in the Downloads folder the user's user-dirs.dirs
-    /// names, which the host shares at the same path, or ~/Downloads without one.
     #[test]
     fn a_flatpaks_screenshot_goes_in_downloads() {
         let home = Path::new("/home/someone");
@@ -1024,8 +941,6 @@ mod tests {
         assert_eq!(named("XDG_DOWNLOAD_DIR=relative"), home.join("Downloads"));
     }
 
-    /// A screenshot without -o is a new file only the user can read, under a name of its own: a
-    /// file or a link already at a path it would take isn't written through.
     #[cfg(unix)]
     #[test]
     fn a_screenshot_is_a_new_file_only_the_user_reads() {
@@ -1059,9 +974,6 @@ mod tests {
         _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Run under the name it had before it took the product's, as an old link or a script names it,
-    /// the command says what it's called now and refuses, before it reads or calls anything. Under
-    /// its own name, or its program's, it runs.
     #[test]
     fn under_its_old_name_the_command_says_its_new_one() {
         let said = format!(
@@ -1091,7 +1003,6 @@ mod tests {
         }
     }
 
-    /// Without an agent file there's nothing to connect as, and the run says where to install it.
     #[test]
     fn a_run_without_the_agent_file_says_where_to_install_it() {
         let printed = run(vec!["tabs".into()], None, None, String::new);
@@ -1102,8 +1013,6 @@ mod tests {
         assert!(printed.err.contains(&said), "{}", printed.err);
     }
 
-    /// The command before Add, as the Store's alias is from install: the profile's server hears
-    /// nothing of it, and it ends not added.
     #[cfg(unix)]
     #[test]
     fn before_add_nothing_reaches_the_server() {

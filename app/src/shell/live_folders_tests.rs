@@ -1,5 +1,3 @@
-//! What a Live Folder's answers leave of its rows, and how old they read (#2979).
-
 use std::time::Duration;
 
 use std::time::Instant;
@@ -29,7 +27,6 @@ fn review(number: u32) -> LiveItem {
     )
 }
 
-/// The numbers of its item rows, and its headings by their list's first letter.
 fn shown(rows: &[LiveRow]) -> Vec<String> {
     (rows.iter())
         .map(|row| match row {
@@ -48,7 +45,6 @@ fn an_answer_the_core_kept_reads_as_old_as_the_sites() {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let now = now.unwrap().as_millis() as i64;
     let mut folder = LiveFolder::default();
-    // The core kept it from 90 s ago, inside its two minutes, and gives it again with that time.
     folder.answer(LiveAnswer::Items(vec![mine(1)]), answered_at(now - 90_000));
     assert_eq!(
         folder.age(Instant::now()).as_deref(),
@@ -59,7 +55,6 @@ fn an_answer_the_core_kept_reads_as_old_as_the_sites() {
         folder.age(Instant::now()).as_deref(),
         Some("Updated just now")
     );
-    // A time ahead of this computer's clock is now, never later.
     assert!(answered_at(now + 60_000) <= Instant::now());
 }
 
@@ -83,7 +78,6 @@ fn a_list_with_no_rows_has_no_heading() {
     let mut folder = LiveFolder::default();
     folder.answer(LiveAnswer::Items(vec![mine(7)]), Instant::now());
     assert_eq!(shown(&folder.rows(|_| None)), ["C", "7"]);
-    // Its one item open as a tab, the tab's row stands for it, in its place.
     let open = mine(7).url();
     assert_eq!(
         shown(&folder.rows(|url| (url == open).then_some(30))),
@@ -98,7 +92,6 @@ fn an_item_that_leaves_the_lists_leaves_its_tab_a_plain_one() {
     folder.answer(LiveAnswer::Items(vec![mine(7), mine(9)]), Instant::now());
     let gone = mine(9).url();
     assert_eq!(folder.item_at(&gone), Some(&mine(9)));
-    // Merged or closed, it isn't in the next answer, so its tab no longer stands for it.
     folder.answer(LiveAnswer::Items(vec![mine(7)]), Instant::now());
     assert_eq!(folder.item_at(&gone), None);
     assert_eq!(
@@ -115,12 +108,10 @@ fn items_after_the_first_answer_are_new_until_opened() {
     assert_eq!(shown(&folder.rows(|_| None)), ["R", "3"]);
     folder.answer(LiveAnswer::Items(vec![review(4), review(3)]), start);
     assert_eq!(shown(&folder.rows(|_| None)), ["R", "4*", "3"]);
-    // A failed refresh keeps the rows and what's new.
     folder.answer(LiveAnswer::Failed, start);
     assert_eq!(shown(&folder.rows(|_| None)), ["R", "4*", "3"]);
     folder.opened(&review(4).url());
     assert_eq!(shown(&folder.rows(|_| None)), ["R", "4", "3"]);
-    // One that leaves and comes back is new again.
     folder.answer(LiveAnswer::Items(vec![review(3)]), start);
     folder.answer(LiveAnswer::Items(vec![review(3), review(4)]), start);
     assert_eq!(shown(&folder.rows(|_| None)), ["R", "3", "4*"]);
@@ -134,7 +125,6 @@ fn signed_out_it_has_the_sign_in_row_alone() {
     folder.answer(LiveAnswer::SignedOut, now);
     assert_eq!(shown(&folder.rows(|_| None)), ["sign in"]);
     assert_eq!(folder.waiting(), 0);
-    // Signing in fills it, with nothing new: the lists before aren't known.
     folder.answer(LiveAnswer::Items(vec![review(3), mine(7)]), now);
     assert_eq!(shown(&folder.rows(|_| None)), ["R", "3", "C", "7"]);
 }

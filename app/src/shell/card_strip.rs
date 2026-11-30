@@ -1,6 +1,3 @@
-//! The Library's Spaces cards once they don't fit: they scroll across under two fingers and a
-//! wheel, as Arc 1.171's do, one to one and elastic at both ends.
-
 use std::time::Instant;
 
 use gpui::Context;
@@ -12,26 +9,17 @@ use super::{
 };
 use crate::tokens::shell::library::COLUMN_WIDTH;
 
-/// Past either end fingers take the cards on less and less, 17 for a 340 pull as Arc's, and never
-/// as far as the Library's own band.
 const CARD_BAND: f32 = 80.;
 const CARD_BAND_STIFFNESS: f32 = 0.0635;
 
-/// How far the Spaces cards have scrolled across.
 #[derive(Default)]
 pub(super) struct CardStrip {
-    /// How far left the cards have gone, in points, where fingers or the wheel last left them.
     at: f32,
-    /// Springing back to the end fingers let them go past: from where, and since when.
     settle: Option<(f32, Instant)>,
-    /// Whether the momentum after the fingers lift still carries the cards.
     coasting: bool,
-    /// When the wheel last moved them, as at their end it leaves the Library only after a rest.
     wheeled: Option<Instant>,
 }
 
-/// Where fingers that took the cards `raw` left have them in a strip that has `room` to scroll:
-/// one to one between its ends, and past them on the band.
 pub(super) fn card_band(raw: f32, room: f32) -> f32 {
     match raw {
         raw if raw < 0. => -band(-raw, CARD_BAND, CARD_BAND_STIFFNESS),
@@ -41,8 +29,6 @@ pub(super) fn card_band(raw: f32, room: f32) -> f32 {
 }
 
 impl Shell {
-    /// How far the Spaces cards can scroll: what they need past the Library's width, or 0 while
-    /// they fit or another section shows.
     pub(super) fn cards_room(&self) -> f32 {
         if self.library.is_none() || self.section != Section::Spaces {
             return 0.;
@@ -50,8 +36,6 @@ impl Shell {
         (spaces_content(self.spaces.len()) - self.library_width()).max(0.)
     }
 
-    /// How far left the Spaces cards are: under the fingers, springing back, or at rest, never past
-    /// an end once the room shrinks.
     pub(super) fn cards_at(&self) -> f32 {
         let room = self.cards_room();
         if let Some(raw) = self.swipe.as_ref().and_then(|swipe| swipe.cards) {
@@ -63,7 +47,6 @@ impl Shell {
         }
     }
 
-    /// Where the cards springing back are, and how fast they go, or None once they're there.
     fn card_settle(&self, room: f32) -> Option<(f32, f32)> {
         let (from, start) = self.card_strip.settle?;
         let to = if from < 0. { 0. } else { room };
@@ -71,11 +54,8 @@ impl Shell {
         spring_to(t, from, to, 0., LIBRARY_RESPONSE, LIBRARY_DAMPING)
     }
 
-    /// Whether `x` across the window is over the Spaces cards, with the Library open where it
-    /// opens and the cards with room to scroll.
     pub(super) fn over_cards(&self, x: f32) -> bool {
         let (panel, width) = (self.library_x(), self.library_width());
-        // On the right they're left of the column.
         let (left, right) = match self.right {
             true => (panel, panel + width - COLUMN_WIDTH),
             false => (panel + COLUMN_WIDTH, panel + width),
@@ -84,24 +64,17 @@ impl Shell {
         open && self.cards_room() > 0. && x >= left && x < right
     }
 
-    /// The cards are scrolled to `at` by a card dragged to an end of them: any momentum or spring
-    /// back stops.
     pub(super) fn scroll_cards_to(&mut self, at: f32) {
         self.card_strip.settle = None;
         self.card_strip.coasting = false;
         self.card_strip.at = at.clamp(0., self.cards_room());
     }
 
-    /// Fingers came down at `x`: the momentum of the last swipe stops, and over the cards, which
-    /// way they go first decides whether they scroll them (`catch_cards`).
     pub(super) fn fingers_down(&mut self, x: f32) -> Option<f32> {
         self.card_strip.coasting = false;
         self.over_cards(x).then_some(0.)
     }
 
-    /// Fingers that came down over the cards and went `across` first: they scroll the cards,
-    /// catching them as they spring back or coast, unless the cards are at rest at the end they
-    /// push past, when the swipe is the Library's (Arc 1.171). Returns where they have the cards.
     pub(super) fn catch_cards(&mut self, across: f32) -> Option<f32> {
         let (room, at) = (self.cards_room(), self.cards_at());
         let at_end = match across {
@@ -116,18 +89,13 @@ impl Shell {
         Some(at)
     }
 
-    /// Fingers on the cards, which had them `raw` left, go `across`: one to one, as a scroll
-    /// view's content. Returns where they have them now, before the band.
     pub(super) fn move_cards(&mut self, raw: f32, across: f32, cx: &mut Context<Self>) -> f32 {
         let (raw, room) = (raw - across, self.cards_room());
-        // Where they stay if the swipe goes without a lift, as when the Library closes under it.
         self.card_strip.at = card_band(raw, room).clamp(0., room);
         cx.notify();
         raw
     }
 
-    /// The fingers lift from the cards `raw` left: past an end they spring back, and between
-    /// them the momentum carries them on.
     pub(super) fn release_cards(&mut self, raw: f32, cx: &mut Context<Self>) {
         let room = self.cards_room();
         let at = card_band(raw, room);
@@ -139,8 +107,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The momentum after fingers lifted from the cards, `across` points, carries them up to an
-    /// end. Returns whether the cards took it.
     pub(super) fn coast_cards(&mut self, across: f32, cx: &mut Context<Self>) -> bool {
         if !self.card_strip.coasting {
             return false;
@@ -150,9 +116,6 @@ impl Shell {
         true
     }
 
-    /// A wheel's `lines` across over the cards at `x` scroll them 10 a line (Arc 1.171). At their
-    /// end it goes on to the Library's paging, which leaves it, but only once the wheel has rested
-    /// since it last moved them. Returns whether the cards took the ticks.
     pub(super) fn wheel_cards(&mut self, lines: f32, x: f32, cx: &mut Context<Self>) -> bool {
         if !self.over_cards(x) {
             return false;
@@ -177,7 +140,6 @@ impl Shell {
         true
     }
 
-    /// Steps the cards springing back for a frame. Returns whether they're still going.
     pub(super) fn step_cards(&mut self) -> bool {
         if self.card_strip.settle.is_none() {
             return false;
@@ -186,12 +148,10 @@ impl Shell {
             return true;
         }
         self.card_strip.settle = None;
-        // check.sh waits for this line.
         log!("browser: library cards at {:.0}", self.cards_at());
         false
     }
 
-    /// The cards start at their first again, as the Library shows its Spaces anew.
     pub(super) fn reset_cards(&mut self) {
         self.card_strip = CardStrip::default();
     }
@@ -210,12 +170,8 @@ mod tests {
     use super::card_band;
     use crate::shell::{Section, Shell, recorder::Recorder};
 
-    /// The cards' room to scroll: Arc's measured 1284, and as much more as the drawn column is
-    /// wider than Arc's 112, as the cards start that much further along.
     const ROOM: f32 = 1284. + super::COLUMN_WIDTH - 112.;
 
-    /// Arc's measured window: 8 Spaces, 1100 wide, the Library open on them at rest, so the
-    /// Library is 1044 and its cards have `ROOM` to scroll.
     fn eight_spaces(
         cx: &mut TestAppContext,
     ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -258,7 +214,6 @@ mod tests {
         shell.read_with(cx, |shell, _| f(shell))
     }
 
-    /// Two fingers at `x`, down, across by each of `moves`, and, if `lift`, up.
     fn fingers(cx: &mut VisualTestContext, x: f32, moves: &[f32], lift: bool) {
         let event = |touch_phase, dx: f32| ScrollEvent {
             position: point(px(x), px(350.)),
@@ -276,7 +231,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// The fingers at `x` lift.
     fn lift(cx: &mut VisualTestContext, x: f32) {
         cx.simulate_event(ScrollEvent {
             position: point(px(x), px(350.)),
@@ -287,7 +241,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// A wheel's `lines` across at `x`, as a shift held with a wheel's turn sends them.
     fn wheel(cx: &mut VisualTestContext, x: f32, lines: f32) {
         cx.simulate_event(ScrollEvent {
             position: point(px(x), px(350.)),
@@ -304,9 +257,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// Over the cards, two fingers across scroll them one to one, the Library staying where it
-    /// opens; the momentum after they lift carries them on, a click lands on the card now under
-    /// it, and fingers going along don't move them.
     #[gpui::test]
     fn fingers_over_the_cards_scroll_them_one_to_one(cx: &mut TestAppContext) {
         let (shell, cx, host) = eight_spaces(cx);
@@ -342,13 +292,10 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(read(&shell, cx, |shell| shell.cards_at()), 450.);
-        // Space 4's card is at 112 + 28 + 3 × 264 = 932 before the scroll, 482 after it.
         click(cx, point(px(482. + 120.), px(350.)));
         assert_eq!(*host.shown.borrow(), [4]);
     }
 
-    /// A swipe that starts in the cards stays theirs: past either end the cards give on the band,
-    /// the Library staying open, and spring back once the fingers lift.
     #[gpui::test]
     fn a_swipe_in_the_cards_never_leaves_the_library(cx: &mut TestAppContext) {
         let (shell, cx, _) = eight_spaces(cx);
@@ -383,9 +330,6 @@ mod tests {
         assert!(read(&shell, cx, |shell| shell.library_open));
     }
 
-    /// A swipe that starts with the cards at rest at the end it pushes past is the Library's:
-    /// out at their last, taking the Library away, and at their first, taking it on past where it
-    /// opens. Over the column, fingers move the Library wherever the cards are.
     #[gpui::test]
     fn a_swipe_from_the_cards_end_is_the_librarys(cx: &mut TestAppContext) {
         let (shell, cx, _) = eight_spaces(cx);
@@ -426,8 +370,6 @@ mod tests {
         assert_eq!(read(&shell, cx, |shell| shell.cards_at()), 300.);
     }
 
-    /// A wheel's ticks across scroll the cards 10 a line. At their last they go no further, and
-    /// once the wheel has rested, the next ticks take the Library away (Arc 1.171).
     #[gpui::test]
     fn the_wheel_scrolls_the_cards_and_leaves_at_their_end(cx: &mut TestAppContext) {
         let (shell, cx, _) = eight_spaces(cx);
@@ -454,8 +396,6 @@ mod tests {
         );
     }
 
-    /// Between their ends the cards go one to one with the fingers, and past either end they give
-    /// as Arc's do, 17 for a 340 pull, and less and less after.
     #[test]
     fn the_cards_follow_the_fingers_and_give_past_their_ends() {
         assert_eq!(card_band(0., 500.), 0.);

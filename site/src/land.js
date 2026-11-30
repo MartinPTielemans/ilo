@@ -1,22 +1,10 @@
-// The land every page stands on, and what follows it: the bar that gathers into its pill, the page's accent, the
-// Space switcher and the clips. It is the browser's own script, put in each page as it is written here
-// (src/components/shell.tsx), so it is plain JavaScript that uses nothing but the page it is in.
 (() => {
   "use strict";
 
-  /* The land: plain data and one pure function, shade(), that colours a pixel. The fragment shader further down is a
-     line-by-line port of it, and the 2D fallback calls it directly, so both draw the same place.
-     Seen from straight above, the land is fields, one under each part of the page. A field takes a Space's colours and
-     is planted in rows of one of the wordmark's three marks (a dot, a stem or a ring), a few rows of one bloom and then
-     a few of the next, with a furrow between. Wind crosses it in wave trains, and where a wave is the marks stand tall.
-     Sunlight and cloud shade drift over it. Where words stand, the crop is cleared and no light lifts the ground, so
-     white type always sits on the Space's own ground tone or a deeper one. */
-  const K = 0.8; // the land pans at 0.8 of the page, so panels float over it
-  const WIND = 0.52; // wind heading, radians
+  const K = 0.8;
+  const WIND = 0.52;
   const MAX_CLEAR = 8;
-  const HOLD = 1.6; // how strongly a block of words keeps its own field under it
-  /* one tone ladder per Space: shade, ground, lit, three blooms, high; ink is for type on white.
-     White on every ground is at least 5:1; lit is lighter than that and never comes near words. */
+  const HOLD = 1.6;
   const SPACES = [
     {
       name: "meadow",
@@ -65,9 +53,6 @@
     },
   ];
   const NS = SPACES.length;
-  /* Three fields for each of the page's seven parts: the one its words stand in, and one to each side.
-     Per field: where it sits across the land (viewport heights from the centre), how far up or down from its part's
-     middle, its crop (0 dot, 1 stem, 2 ring), the angle of its rows, and its tone (0, or -1 deeper). */
   const PARTS = 7;
   const MAIN_X = [0.05, 0.22, -0.12, 0.1, -0.18, 0.15, 0.0];
   const MAIN_A = [-0.24, -0.42, 0.2, -0.12, 0.34, -0.3, 0.16];
@@ -122,10 +107,6 @@
       uy,
     );
   };
-  /* which field a point (in viewport heights) is in, its nearest neighbour, and how far the point is from the edge
-     between them. S holds x, y and a weight per field; the weights put each edge where one part of the page ends.
-     Words keep their part's own field under them: where the ground is cleared (by g), the field `home` reaches further,
-     so an edge that would cross a block of words goes round it instead. The bar's words keep no field. */
   const fieldAt = (qx, qy, S, home, g, out) => {
     const wx = qx + 0.045 * (vn(qx * 1.9 + 3.1, qy * 1.9 + 1.7) - 0.5),
       wy = qy + 0.045 * (vn(qx * 1.9 + 17.4, qy * 1.9 + 9.2) - 0.5);
@@ -151,7 +132,6 @@
     out.j = i2;
     out.edge = (d2 - d1) / (2 * Math.hypot(S[i2 * 3] - S[i1 * 3], S[i2 * 3 + 1] - S[i1 * 3 + 1]));
   };
-  /* the wind: bending wave trains that travel along WIND, with lulls between them; 0 calm .. 1 a gust */
   const wind = (qx, qy, t) => {
     const c = Math.cos(WIND),
       s = Math.sin(WIND),
@@ -163,11 +143,9 @@
     const lull = smooth(0.22, 0.72, vn(al * 0.9 - t * 0.05 + 11.0, ac * 0.8 + 23.0));
     return smooth(0.18, 0.92, wave) * mix(0.22, 1.0, lull);
   };
-  /* the light: broad pools of sun and of cloud shade that drift across the land; 0 shade .. 1 sun */
   const light = (qx, qy, t) =>
     0.62 * vn(qx * 0.85 + t * 0.016 + 5.0, qy * 0.85 - t * 0.007 + 2.0) +
     0.38 * vn(qx * 2.1 - t * 0.022 + 31.0, qy * 2.1 + t * 0.011 + 17.0);
-  /* the three marks, as distances in CSS px: the dot, the stem and the ring (its stroke is 24 to a radius of 50, as the wordmark's) */
   const markDist = (crop, x, y, t) => {
     if (crop === 0) return Math.hypot(x, y) - mix(1.1, 5.3, t);
     if (crop === 1)
@@ -175,9 +153,7 @@
     const R = mix(2.6, 8.4, t);
     return Math.abs(Math.hypot(x, y) - R * 0.76) - R * 0.24;
   };
-  /* clearings: how tall the crop may stand at a point on the screen. Inside a block of words it is the block's own
-     cap (0 for type), and it comes back over about 190 px along an uneven edge, so no box shows. */
-  let capHome = -1; // the field of the block of words that capAt() last found nearest
+  let capHome = -1;
   const capAt = (sx, sy, clear) => {
     let cap = 1;
     capHome = -1;
@@ -200,9 +176,6 @@
   };
   const F1 = { i: 0, j: 0, edge: 0 },
     F2 = { i: 0, j: 0, edge: 0 };
-  /* One pixel. x, y in CSS px from the viewport's top left.
-     u = { w, h, dpr, time, scroll, sun: [x, y], ptr: [headX, headY, tailX, tailY, strength], clear: [[l, t, r, b, cap, home], ...],
-           sites: Float32Array, shift: [from, to], wave: [x, y, radius, on] } */
   const shade = (x, y, u) => {
     const wx = x - 0.5 * u.w,
       wy = y + u.scroll * K,
@@ -214,7 +187,6 @@
       crop = CROP[fi],
       ang = ANG[fi];
     const edgePx = F1.edge * u.h;
-    /* the Space: every field moves on by the same number of colours; the switcher's wave carries a new number out from its dot */
     const wv = u.wave,
       on = wv[3] > 0;
     const inG =
@@ -222,14 +194,12 @@
       Math.hypot(x - wv[0], y - wv[1]) + 44 * (vn(qx * 3.1 + 7.7, qy * 3.1 + 2.3) - 0.5) < wv[2];
     const slot = (SLOT[fi] + (inG ? u.shift[1] : u.shift[0])) % NS,
       pal = PAL[slot];
-    /* ground: the field's own tone, lit where the sun falls (never near words), deeper under cloud */
     const lt = light(qx, qy, u.time),
       sunA = smooth(0.52, 0.72, lt),
       shA = 1 - smooth(0.28, 0.48, lt);
     let col = TONE[fi] < 0 ? mix3(pal.ground, pal.shade, 0.5) : pal.ground;
     col = mix3(col, pal.lit, 0.78 * sunA * smooth(0.5, 1, capG));
     col = mix3(col, pal.shade, 0.5 * shA);
-    /* this field's rows: a lattice turned to the field's angle, every other row set half a step along */
     const ca = Math.cos(ang),
       sa = Math.sin(ang);
     let lx = ca * wx + sa * wy;
@@ -238,7 +208,6 @@
       ch = crop === 0 ? 12 : crop === 1 ? 21 : 19;
     const row = Math.floor(ly / ch),
       shift = (crop === 2 ? 0 : 0.5 * cw) * (row - 2 * Math.floor(row / 2));
-    /* rows are planted in bands of one bloom, with a bare furrow after each band */
     const bn = crop === 0 ? 6 : crop === 1 ? 3 : 4,
       band = Math.floor(row / bn),
       furrow = row - band * bn > bn - 1.5;
@@ -248,7 +217,6 @@
     const cl = Math.floor(lx / cw);
     const px = (fract(lx / cw) - 0.5) * cw,
       py = (fract(ly / ch) - 0.5) * ch;
-    /* the mark's own place, back on the land (c) and on the screen (s) */
     const mx = (cl + 0.5) * cw - shift,
       my = (row + 0.5) * ch;
     const cx = ca * mx - sa * my,
@@ -262,7 +230,6 @@
       0.78 * wind(cx / u.h, cy / u.h, u.time) +
       0.16 * (rnd(cl + 71 * crop, row) - 0.5) +
       0.1 * sunA;
-    /* the wave from the switcher: a mark takes its new colour whole, and stands tall as the front passes */
     let palM = pal;
     if (on) {
       const dm =
@@ -272,7 +239,6 @@
       const z = (dm - wv[2]) / 70;
       t += 0.7 * Math.exp(-z * z);
     }
-    /* the pointer: a wake between where it is and where it was */
     if (u.ptr[4] > 0) {
       const ax = u.ptr[0],
         ay = u.ptr[1],
@@ -283,10 +249,8 @@
       t += 0.75 * u.ptr[4] * (1 - smooth(18, mix(150, 70, h), dp));
     }
     t = Math.min(clamp(t, 0, 1), capS);
-    /* no marks in a furrow, on a field's edge, or over it */
     t *= !furrow && F2.i === fi ? smooth(5, 13, F2.edge * u.h) : 0;
     if (t > 0.02) {
-      /* each mark throws a short shadow away from the sun, then the mark itself, paler on its sunward side */
       const ox = ca * u.sun[0] + sa * u.sun[1],
         oy = -sa * u.sun[0] + ca * u.sun[1];
       const sh = clamp(0.5 - markDist(crop, px - ox, py - oy, t) * u.dpr, 0, 1);
@@ -300,16 +264,13 @@
         smooth(0.3, 0.6, t);
       col = mix3(col, palM.high, 0.7 * hl * a);
     }
-    /* paths: a pale one between two Spaces, a thin dark one between two fields of the same Space; both stop short of words */
     const other = SLOT[F1.j] !== SLOT[fi];
     const line =
       (other ? clamp((2.6 - edgePx) * u.dpr, 0, 1) : 0.7 * clamp((1.0 - edgePx) * u.dpr, 0, 1)) *
       smooth(0, 0.6, capG);
     return mix3(col, other ? PATH : pal.shade, line);
   };
-  /* WORLD-END */
 
-  /* The same function for the GPU. Constants and the field table are written in from the data above. */
   const fl = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
   const VERT = `#version 300 es
 in vec2 aPos;
@@ -511,19 +472,15 @@ void main() {
   oc = vec4(col, 1.0);
 }`;
 
-  /* ---- the page ---- */
-  const T0 = 9; // the wind's clock on the first frame
-  const IDLE_MS = 20000; // with no input for this long the wind dies down and nothing is drawn
-  const WAVE_MS = 1150; // how long a new colour takes to cross the screen
+  const T0 = 9;
+  const IDLE_MS = 20000;
+  const WAVE_MS = 1150;
   const root = document.documentElement;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-  /* The page's parts, each with three fields under it: what the page marks with data-part, or, where it marks none,
-     slices of it a little over a screen tall. The land holds seven parts' fields, so on a longer page it holds the
-     seven around the screen: part p stands on set p % PARTS, and a set changes parts only while it is screens away. */
   const marked = [...document.querySelectorAll("main [data-part]")];
   const main = document.querySelector("main");
-  let parts = []; // [top, height] of each part, down the page
-  let first = 0; // the first of the seven parts the land holds now
+  let parts = [];
+  let first = 0;
   const partTop = (p) =>
     p < parts.length ? parts[p][0] : main.offsetHeight + (p - parts.length) * vh;
   const partTall = (p) => (p < parts.length ? parts[p][1] : vh);
@@ -549,17 +506,16 @@ void main() {
     lastInput = performance.now();
   let scrollY = window.scrollY,
     drawnScroll = -1;
-  let clears = []; // [l, top, r, bottom, cap, pinned, home]: on the page, or on the screen when pinned
+  let clears = [];
   let bar = 0,
-    barWant = 0; // how far the bar is gathered into its pill; at 1 the crop has grown back where its words stood
+    barWant = 0;
   const sites = new Float32Array(NF * 3);
   const ptr = { x: 0, y: 0, hx: 0, hy: 0, tx: 0, ty: 0, s: 0, seen: 0, has: false };
-  let part = -1; // the part of the page under the middle of the screen
+  let part = -1;
   let shift = 0,
-    shiftFrom = 0; // how many colours on every field is, and was before the wave now out
+    shiftFrom = 0;
   const wave = { on: false, x: 0, y: 0, t0: 0, r: 0 };
 
-  /* shadows fall away from the sun: short at noon, longer and leaning in the morning and the evening, by the visitor's clock */
   const sun = () => {
     const d = new Date(),
       a = ((clamp(d.getHours() + d.getMinutes() / 60, 7, 19) - 12) / 6) * 1.1,
@@ -573,8 +529,6 @@ void main() {
     vw = box.width || window.innerWidth;
     vh = box.height || window.innerHeight;
     scrollY = window.scrollY;
-    /* words keep 14 px of bare ground to each side and 8 above and below before the crop starts to come back */
-    /* the bar's words clear the ground where they stand with the bar open, which its measurements give whatever it is doing now */
     const ns = getComputedStyle(nav),
       px = (name) => parseFloat(ns.getPropertyValue(name));
     const barW = Math.min(nav.clientWidth, px("--bar-w")),
@@ -609,7 +563,6 @@ void main() {
     }
     place();
   };
-  /* a field under each part the land holds, with its edges where the part begins and ends */
   const place = () => {
     const land = (y) => (vh / 2 + (y - vh / 2) * K) / vh;
     let weight = 0;
@@ -631,7 +584,7 @@ void main() {
   };
   const uniforms = (ratio) => {
     const open = smooth(0, 1, bar),
-      clear = []; // the bar's clearing closes as the bar gathers into its own dark pill
+      clear = [];
     for (const r of clears) {
       const top = r[5] ? r[1] : r[1] - scrollY,
         bottom = r[5] ? r[3] : r[3] - scrollY;
@@ -652,13 +605,10 @@ void main() {
       wave: [wave.x, wave.y, wave.r, wave.on ? 1 : 0],
     };
   };
-  /* the Space under the middle of the screen gives the page its accent: the wordmark's dot, the buttons' ink, the switcher */
   const accent = (force) => {
     const now = partAt(scrollY + vh / 2);
     if (now === part && !force) return;
     part = now;
-    /* the land moves on with the page: once the screen is two parts from an end of the seven it holds, it holds the
-       seven around the screen, and the sets that change parts are the ones farthest from it */
     const want = clamp(now - 3, 0, Math.max(0, parts.length - PARTS));
     if (want !== first && (force || now - first < 2 || now - first > 4)) {
       first = want;
@@ -672,10 +622,9 @@ void main() {
     root.style.setProperty("--mark", s.marks[0]);
     root.style.setProperty("--ink", s.ink);
     picks.forEach((b, i) => b.setAttribute("aria-pressed", i === k ? "true" : "false"));
-    theme.content = s.ground; // a phone's status bar takes the field's colour
+    theme.content = s.ground;
   };
 
-  /* ---- WebGL2 ---- */
   let gl = null,
     prog = null,
     loc = null;
@@ -750,7 +699,6 @@ void main() {
     return true;
   };
   const sizeGL = () => {
-    /* at most two device px per CSS px, and no more than about 5.5 million of them */
     dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(5.5e6 / (vw * vh)));
     const w = Math.max(1, Math.round(vw * dpr)),
       h = Math.max(1, Math.round(vh * dpr));
@@ -789,7 +737,6 @@ void main() {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
-  /* ---- the loop: runs only while something is changing ---- */
   let raf = 0,
     last = 0,
     lastDraw = 0,
@@ -805,7 +752,6 @@ void main() {
     if (still || (want === 0 && gust < 0.004)) gust = 0;
     clock += dt * gust;
 
-    /* the switcher's wave: out from its dot to the far corner, quick at first */
     if (wave.on) {
       const p = (now - wave.t0) / WAVE_MS;
       if (p >= 1 || still) {
@@ -818,8 +764,6 @@ void main() {
       dirty = true;
     }
 
-    /* the bar: the crop grows back where its words stood as they gather into the pill, and lies down a little quicker
-       when they come back out, so the ground is bare by the time they arrive */
     if (bar !== barWant) {
       bar = still
         ? barWant
@@ -829,7 +773,6 @@ void main() {
       dirty = true;
     }
 
-    /* the wake's head follows the pointer closely and its tail slowly; it fades a moment after the pointer rests */
     const active = !still && ptr.has && now - ptr.seen < 1400;
     ptr.s += ((active ? 1 : 0) - ptr.s) * (1 - Math.exp(-dt * (active ? 6 : 2.2)));
     if (!active && ptr.s < 0.004) ptr.s = 0;
@@ -839,7 +782,6 @@ void main() {
     ptr.ty += (ptr.y - ptr.ty) * (1 - Math.exp(-dt * 3.2));
 
     const moved = scrollY !== drawnScroll || ptr.s > 0 || dirty;
-    /* scroll, the pointer and the wave draw every frame; the wind alone draws at half that */
     if (moved || now - lastDraw > 30) {
       drawGL();
       lastDraw = now;
@@ -855,7 +797,6 @@ void main() {
     if (gl && !raf && onScreen && !document.hidden) raf = requestAnimationFrame(frame);
   };
 
-  /* ---- 2D fallback: the same shade(), one still picture, redrawn when the page comes to rest ---- */
   let job = 0,
     shownScroll = 0,
     settle = 0;
@@ -885,7 +826,6 @@ void main() {
         requestAnimationFrame(step);
         return;
       }
-      /* the canvas stays clear, with the page's own ground showing through, until the picture is whole */
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -899,7 +839,6 @@ void main() {
     step();
   };
   const start2d = () => {
-    /* a canvas that has given out a WebGL context can't give a 2D one, so take a fresh canvas */
     const fresh = canvas.cloneNode(false);
     canvas.replaceWith(fresh);
     canvas = fresh;
@@ -907,7 +846,6 @@ void main() {
     redraw();
   };
 
-  /* ---- wiring ---- */
   let useGL = false;
   const redraw = () => {
     if (useGL) {
@@ -918,8 +856,6 @@ void main() {
       settle = setTimeout(draw2d, 140);
     }
   };
-  /* the bar gathers once the page has moved; the land follows it in time, or at once where nothing eases
-     (the still picture, reduced motion, a page still loading) */
   const gather = (compact) => {
     nav.classList.toggle("compact", compact);
     barWant = compact ? 1 : 0;
@@ -938,7 +874,7 @@ void main() {
     sizeGL();
     drawGL();
     drawnScroll = scrollY;
-    dirty = false; // the first frame, before anything moves
+    dirty = false;
     wake(false);
     canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
@@ -955,7 +891,6 @@ void main() {
     start2d();
   }
 
-  /* pick a Space: the colour under the screen becomes the one picked, and every other field moves on with it */
   const turn = (to, x, y) => {
     to = ((to % NS) + NS) % NS;
     if (to === shift) return;
@@ -1054,15 +989,12 @@ void main() {
     accent(true);
     redraw();
   });
-  /* stills and clips change the page's height as they arrive, and the fields follow the page */
   if ("ResizeObserver" in window)
     new ResizeObserver(() => {
       clearTimeout(resizing);
       resizing = setTimeout(onResize, 60);
     }).observe(main);
 
-  /* ---- clips: each plays only while it is on the screen, and never when motion is reduced. Then it gets controls,
-     and shows the moment its caption is about instead of the frame it starts on ---- */
   const clips = [...document.querySelectorAll("video")];
   const stillClips = () =>
     clips.forEach((v) => {
@@ -1085,9 +1017,6 @@ void main() {
   }
   if (reduce.matches) stillClips();
 
-  /* ---- the Spaces clip leads the page: at each swipe in it, every field moves on (or back) a colour as the window
-     does, in a wave out from where the fingers are. The clip ends on the Space it began on, so a loop leaves the page
-     as it was; a clip that stops part way is wound back, and the page with it. ---- */
   const lead = document.getElementById("swipes");
   if (lead) {
     const swipes = lead.dataset.swipes.split(",").map((w) => w.split(":").map(Number));
@@ -1103,7 +1032,7 @@ void main() {
     };
     const watch = () => {
       const t = lead.currentTime;
-      if (t < last) next = 0; // it looped
+      if (t < last) next = 0;
       last = t;
       while (next < swipes.length && t >= swipes[next][0]) send(swipes[next++][1]);
       watching = lead.paused ? 0 : requestAnimationFrame(watch);
@@ -1125,7 +1054,6 @@ void main() {
       try {
         lead.currentTime = 0;
       } catch {
-        /* not loaded yet */
       }
     });
   }
@@ -1135,8 +1063,6 @@ void main() {
     redraw();
   });
 
-  /* From here the bar and the colours ease. Not before: a browser puts a reloaded page's scroll back after the first
-     frame, and the bar would be seen gathering itself from the top of the page. */
   const live = () =>
     requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add("live")));
   if (document.readyState === "complete") live();

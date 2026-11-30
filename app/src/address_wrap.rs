@@ -1,28 +1,9 @@
-//! Where a web address in a line that wraps may break: after a scheme's `//`, after each dot of
-//! its host (and each hyphen of a long label) and before its `:port`, so a long host fills each
-//! line with whole parts of itself rather than "http:/" over "/sign-in…localhos" over "t:49217"
-//! (#3748). The address is never
-//! shortened, elided or reordered, and what is copied, sent or logged stays the text as it is.
-//!
-//! A break hint in the string can't do it: GPUI finds a line's breaks from the shaped glyphs, and
-//! CoreText and DirectWrite give a zero-width space no glyph of its own, so only Linux's shaper
-//! would break there. So a line holding an address is drawn as a row of its parts that wraps
-//! between them, each part a text of its own, and a part wider than the line breaks inside, as
-//! GPUI breaks any word with no place to break before. A line with no address is one text, as
-//! before, so prose and a page's long alert cost nothing more. The parts have no id, so they add
-//! nothing to what a screen reader reads: the dialog and the cards name their own text.
-
 use gpui::{AnyElement, IntoElement, ParentElement, SharedString, Styled, div};
 
-/// Where a part ends, in the marked text, drawn as nothing.
 const BREAK: char = '\u{200B}';
 
-/// A label longer than this also breaks after its hyphens, so it flows in the row with the rest of
-/// the line: as one part, a label wider than the line takes a line of its own, the rest of the
-/// text starting under it, and a preview deployment's or a bucket's labels are that long.
 const LONG_LABEL: usize = 20;
 
-/// `text` drawn so each web address in it wraps between its parts.
 pub fn text(text: &str) -> AnyElement {
     let Some(lines) = lines(text) else {
         return SharedString::from(text.to_owned()).into_any_element();
@@ -43,9 +24,6 @@ pub fn text(text: &str) -> AnyElement {
         .into_any_element()
 }
 
-/// The lines of `text`, each as the parts it wraps between, or None if it holds no web address.
-/// A line with no address is one part, so it wraps as text does; one with an address breaks after
-/// each space and at the address's places. An empty line is a space, so it keeps its height.
 fn lines(text: &str) -> Option<Vec<Vec<String>>> {
     let marked = marked(text);
     if !marked.contains(BREAK) {
@@ -65,7 +43,6 @@ fn lines(text: &str) -> Option<Vec<Vec<String>>> {
             if c != BREAK {
                 part.push(c);
             }
-            // A no-break space joins, as "wants\u{a0}to" does.
             if (c == BREAK || c == ' ') && !part.is_empty() {
                 parts.push(std::mem::take(&mut part));
             }
@@ -78,7 +55,6 @@ fn lines(text: &str) -> Option<Vec<Vec<String>>> {
     Some(lines.collect())
 }
 
-/// `text` with a BREAK at each of its web addresses' places to break, and the rest as it was.
 fn marked(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 16);
     for piece in text.split_inclusive(char::is_whitespace) {
@@ -101,13 +77,9 @@ fn marked(text: &str) -> String {
     out
 }
 
-/// What a sentence puts around an address: quotes and brackets before it, and those and its
-/// punctuation after. A `[` stays, as it opens an IPv6 host.
 const OPENING: &[char] = &['(', '<', '"', '\'', '“', '‘'];
 const CLOSING: &[char] = &['.', ',', ';', ':', '!', '?', ')', '>', '"', '\'', '”', '’'];
 
-/// `word` with its places to break, if it's a web address: a scheme's, or a host with a dot, a
-/// bracketed IPv6 host or a host with a port, with or without a path after it.
 fn broken(word: &str) -> Option<String> {
     let (scheme, rest) = match word.split_once("://") {
         Some((scheme, rest)) if is_scheme(scheme) => (&word[..scheme.len() + 3], rest),
@@ -115,7 +87,6 @@ fn broken(word: &str) -> Option<String> {
     };
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, path) = rest.split_at(end);
-    // A user name before the host is drawn as it is; only the host and port break.
     let user = authority.rfind('@').map_or(0, |at| at + 1);
     let (user, host_port) = authority.split_at(user);
     let (host, port) = match host_port.strip_prefix('[') {
@@ -144,7 +115,6 @@ fn broken(word: &str) -> Option<String> {
     }
     out.push_str(user);
     match bracketed {
-        // An IPv6 host's colons aren't a port's, and it has no dots.
         true => out.push_str(host),
         false => {
             let mut labels = host.split('.').peekable();
@@ -165,8 +135,6 @@ fn broken(word: &str) -> Option<String> {
     Some(out)
 }
 
-/// `label` onto `out`, with a BREAK after each of its hyphens if it's long. A run of hyphens, such
-/// as punycode's `xn--`, stays whole, so no part starts with a hyphen.
 fn hyphens_broken(label: &str, out: &mut String) {
     if label.chars().count() <= LONG_LABEL {
         out.push_str(label);
@@ -187,10 +155,6 @@ fn is_scheme(scheme: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
-/// Whether `host` is a host's name: labels of letters, digits and hyphens, in any script, between
-/// dots. Without a scheme, one with a port needs a dot or a letter, so a time such as "12:30"
-/// isn't taken for one, and one without a port a dot and a last label of two or more characters
-/// with a letter, so prose such as "e.g" or "2.5" isn't.
 fn is_host(host: &str, scheme: bool, port: bool) -> bool {
     let labels: Vec<&str> = host.split('.').collect();
     let named = labels
@@ -214,12 +178,10 @@ fn is_host(host: &str, scheme: bool, port: bool) -> bool {
 mod tests {
     use super::*;
 
-    /// `marked` with each break shown as `|`, for reading.
     fn shown(text: &str) -> String {
         marked(text).replace(BREAK, "|")
     }
 
-    /// The marked text is the text with breaks added and nothing else.
     fn same_text(text: &str) {
         assert_eq!(marked(text).replace(BREAK, ""), text, "{text}");
     }
@@ -281,7 +243,6 @@ mod tests {
             shown("https://my-app-git-feature-branch-team.example.app/"),
             "https://|my-|app-|git-|feature-|branch-|team.|example.|app/"
         );
-        // Twenty characters, so it's whole.
         assert_eq!(
             shown("one-two-three-four-5.example.com"),
             "one-two-three-four-5.|example.|com"
@@ -297,7 +258,6 @@ mod tests {
             "xn--|a-|long-|label-|for-|the-|test-|qva.|example"
         );
         same_text(host);
-        // Each part ends at a hyphen or a dot, and none starts with one.
         let parts: Vec<String> = lines(host).unwrap().concat();
         assert!(parts.iter().all(|part| !part.starts_with('-')), "{parts:?}");
         assert_eq!(parts.concat(), host);
@@ -391,8 +351,6 @@ mod tests {
         }
     }
 
-    /// Where GPUI breaks `text` drawn wrapped at `chars` characters a line: the index each line
-    /// after the first starts at. Tests draw every character as wide as any other.
     fn breaks(text: &str, chars: f32, cx: &mut gpui::VisualTestContext) -> Vec<usize> {
         use gpui::{TextRun, px};
         let (font, size) = (gpui::font(crate::face::UI), px(10.));
@@ -420,9 +378,6 @@ mod tests {
         })
     }
 
-    /// GPUI's wrapping, which every text and each part here uses (app/patches/gpui-scale.patch): a
-    /// path that fits a line goes down whole, one longer than a line breaks before its slashes,
-    /// and a sentence breaks at its spaces (#3790).
     #[gpui::test]
     fn a_path_that_fits_a_line_wraps_whole(cx: &mut gpui::TestAppContext) {
         let cx = cx.add_empty_window();

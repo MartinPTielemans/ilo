@@ -1,7 +1,3 @@
-//! A right-click on the sidebar's empty space shows New Tab and the menu of the Space whose page
-//! is under the pointer, in a window, on a host that records what the shell asks of the core;
-//! rows keep their own menus (#433).
-
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
@@ -11,8 +7,6 @@ use gpui::{
 
 use crate::shell::{Folders, NAME_HEIGHT, ROW_PITCH, Shell, Slot, TODAY_GAP, recorder::Recorder};
 
-/// A window on Spaces 1 and 2, showing 1. Space 1 has pinned tab 10 and Today tab 11, and Space 2
-/// has `second`'s Today tabs.
 fn window(
     cx: &mut TestAppContext,
     second: Vec<u64>,
@@ -43,14 +37,12 @@ fn window(
     (shell, cx, host)
 }
 
-/// Where in the window `slot` of the Space shown starts, `x` in from the sidebar's edge.
 fn at_slot(shell: &Entity<Shell>, cx: &mut VisualTestContext, slot: Slot, x: f32) -> (f32, f32) {
     shell.read_with(cx, |shell, _| {
         (x, shell.drawn_list_top() + shell.layout()[&slot])
     })
 }
 
-/// Where in the window the sidebar's empty space is, under the Space's last row.
 fn under_rows(shell: &Entity<Shell>, cx: &mut VisualTestContext, x: f32) -> (f32, f32) {
     shell.read_with(cx, |shell, _| {
         let last = shell.layout().into_values().fold(0., f32::max);
@@ -58,7 +50,6 @@ fn under_rows(shell: &Entity<Shell>, cx: &mut VisualTestContext, x: f32) -> (f32
     })
 }
 
-/// Right-clicks at `(x, y)` and returns the titles of each menu it showed, lines as "—".
 fn right_click(
     cx: &mut VisualTestContext,
     host: &Recorder,
@@ -82,7 +73,6 @@ fn right_click(
         .collect()
 }
 
-/// Space 1's menu with New Tab before it: the menu a right-click on its empty space shows.
 fn space_one_menu(menu: &[String]) -> bool {
     let head = [
         "New Tab",
@@ -97,7 +87,6 @@ fn space_one_menu(menu: &[String]) -> bool {
         && menu.last().is_some_and(|last| last == "Delete Space")
 }
 
-/// Chooses New Tab in the last menu, and returns the Spaces the shell asked the core to show.
 fn new_tab(cx: &mut VisualTestContext, host: &Recorder) -> Vec<u64> {
     host.shown.borrow_mut().clear();
     host.command_bars.borrow_mut().clear();
@@ -111,9 +100,6 @@ fn new_tab(cx: &mut VisualTestContext, host: &Recorder) -> Vec<u64> {
     host.shown.borrow().clone()
 }
 
-/// Under the last row and in the gap between pinned and Today, a right-click shows New Tab, New
-/// Folder…, a line and the Space's menu as its name's shows it, its Profile submenu under its own
-/// item, and New Tab opens the command bar as ⌘T does, in the Space shown.
 #[gpui::test]
 fn a_right_click_on_empty_space_shows_new_tab_and_the_spaces_menu(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, vec![20]);
@@ -143,7 +129,6 @@ fn a_right_click_on_empty_space_shows_new_tab_and_the_spaces_menu(cx: &mut TestA
         "New Tab showed another Space"
     );
 
-    // The line over Today leads with Today's own commands, then the same menu (#2344).
     let (x, top) = at_slot(&shell, cx, Slot::Divider, 30.);
     let menus = right_click(cx, &host, (x, top + TODAY_GAP / 2.));
     assert_eq!(menus.len(), 1, "{menus:?}");
@@ -162,7 +147,6 @@ fn a_right_click_on_empty_space_shows_new_tab_and_the_spaces_menu(cx: &mut TestA
         "the Set Profile submenu moved"
     );
 
-    // The line itself is the New Tab line's, after its label, and shows the same menu.
     let (x, top) = at_slot(&shell, cx, Slot::NewTab, 140.);
     let menus = right_click(cx, &host, (x, top + ROW_PITCH / 2.));
     assert_eq!(menus.len(), 1, "{menus:?}");
@@ -173,7 +157,6 @@ fn a_right_click_on_empty_space_shows_new_tab_and_the_spaces_menu(cx: &mut TestA
     );
 }
 
-/// A Space with no tabs is all empty space under its New Tab row, and it's that Space's menu.
 #[gpui::test]
 fn an_empty_spaces_empty_space_shows_its_menu(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, Vec::new());
@@ -193,7 +176,6 @@ fn an_empty_spaces_empty_space_shows_its_menu(cx: &mut TestAppContext) {
         menus[0][..4],
         ["New Tab", "New Folder…", "—", "Change Space Icon…"]
     );
-    // Delete Space is on: Space 1 is left.
     assert!(
         host.menus.borrow()[0]
             .last()
@@ -205,9 +187,6 @@ fn an_empty_spaces_empty_space_shows_its_menu(cx: &mut TestAppContext) {
     );
 }
 
-/// Mid-swipe, with the second Space's page coming in beside the first's, a right-click is for the
-/// Space whose page is under the pointer, and its New Tab opens in that Space. Mid-slide after a
-/// switch, where the incoming page isn't yet, it's for the Space switched to (#240).
 #[gpui::test]
 fn a_right_click_mid_swipe_is_for_the_space_under_the_pointer(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, vec![20]);
@@ -246,8 +225,6 @@ fn a_right_click_mid_swipe_is_for_the_space_under_the_pointer(cx: &mut TestAppCo
         "New Tab left the first Space"
     );
     cx.simulate_event(fingers(TouchPhase::Cancelled, 0.));
-    // Moves this close together are a flick, so the pages settle on Space 2. That slide ends here,
-    // as a slow runner could have it end by ⌃2's first frame, which would then start none (#2087).
     shell.update(cx, |shell, cx| {
         if let Some(settle) = &mut shell.settle {
             settle.start -= Duration::from_secs(1);
@@ -256,7 +233,6 @@ fn a_right_click_mid_swipe_is_for_the_space_under_the_pointer(cx: &mut TestAppCo
     });
     cx.run_until_parked();
 
-    // ⌃2: Space 2's page slides in from the right over Space 1's.
     host.shown.borrow_mut().clear();
     shell.update(cx, |shell, cx| shell.set_space(2, cx));
     cx.run_until_parked();
@@ -280,8 +256,6 @@ fn a_right_click_mid_swipe_is_for_the_space_under_the_pointer(cx: &mut TestAppCo
     );
 }
 
-/// A row, the Space's name and the New Tab row keep what a right-click on them did: a tab's menu,
-/// the Space's menu without New Tab, and nothing.
 #[gpui::test]
 fn rows_keep_their_own_menus(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, vec![20]);

@@ -1,63 +1,32 @@
-//! A new window's life from ⌘N or ⇧⌘N to its command bar, as one state and the events that move it
-//! (#2584). It waits for the window's first frame, then, from a full-screen window, for its full
-//! screen and the desktop macOS moves it to. AppKit, the shell and macOS each say their part in no
-//! fixed order: AppKit can take the window full screen as it opens (#2482), the shell can hear it
-//! from the window's bounds or from the host, and the window can leave full screen on the way.
-//! The shell keeps one `Life` a window and carries out the `Actions` each event returns.
-
-/// Where a new window is on its way to its command bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Life {
-    /// Not drawn on screen yet: GPUI draws a window some frames after it's put on screen, and a
-    /// bar opened before would open over nothing.
     Unseen,
-    /// Not drawn on screen yet, and from a full-screen window, so it goes full screen first.
     UnseenToGo,
-    /// Drawn, and to go full screen, as the shell doesn't have it yet.
     ToGo,
-    /// Asked for full screen, once, until the shell has it.
     Entering,
-    /// Waiting for the window's desktop, out of full screen.
     Moving,
-    /// Waiting for the window's desktop, full screen: macOS moves a window to a desktop of its own
-    /// as its full screen begins, and a bar opened before is left on the one it came from.
     MovingThere,
-    /// Its command bar has opened.
     Open,
 }
 
-/// What happened, from the window, the shell or the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Event {
-    /// A frame is drawn with the window visible: whether the shell has it full screen, from the
-    /// window's bounds or the host, and whether it's on the macOS desktop shown.
     Frame { full_screen: bool, on_space: bool },
-    /// The host said the window went full screen or left it, which can come twice between frames.
     Heard { full_screen: bool },
-    /// The answer to the ask for full screen: whether the window was already, as AppKit takes a
-    /// window opened from a full-screen one there itself, and asking again would take it out.
     Asked { already: bool },
 }
 
-/// What the shell does for an event, in this order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Actions(u8);
 
 impl Actions {
     pub const NONE: Self = Self(0);
-    /// Logs the time from the key to the first frame, which check.sh reads.
     pub const FIRST_FRAME: Self = Self(1 << 0);
-    /// Asks the window to go full screen, and steps `Asked` with the answer.
     pub const ASK: Self = Self(1 << 1);
-    /// Takes the full screen the window had: the shell's layout and its note follow.
     pub const TAKE: Self = Self(1 << 2);
-    /// Logs that it went full screen, which check.sh reads.
     pub const WENT: Self = Self(1 << 3);
-    /// Opens ⌘T's command bar.
     pub const OPEN_BAR: Self = Self(1 << 4);
-    /// Draws another frame, which steps `Frame` then.
     pub const NEXT_FRAME: Self = Self(1 << 5);
-    /// Steps `Frame` again in this one, as what it reads may have changed.
     pub const AGAIN: Self = Self(1 << 6);
 
     pub fn has(self, action: Self) -> bool {
@@ -72,8 +41,6 @@ impl std::ops::BitOr for Actions {
     }
 }
 
-/// A window ⌘N opened, from a full-screen window if `full_screen`, and `drawn` if its first frame
-/// came on screen with it, as on the Mac (#2141).
 pub(crate) fn start(full_screen: bool, drawn: bool) -> Life {
     match (full_screen, drawn) {
         (false, false) => Life::Unseen,
@@ -83,7 +50,6 @@ pub(crate) fn start(full_screen: bool, drawn: bool) -> Life {
     }
 }
 
-/// The life after `event`, and what the shell does for it.
 pub(crate) fn step(life: Life, event: Event) -> (Life, Actions) {
     use Actions as A;
     use Event::*;
@@ -93,8 +59,6 @@ pub(crate) fn step(life: Life, event: Event) -> (Life, Actions) {
         (UnseenToGo, Frame { .. }) => (ToGo, A::FIRST_FRAME | A::AGAIN),
         (Unseen | UnseenToGo, _) => (life, A::NONE),
 
-        // The shell already has it, which it can have heard from the bounds before it drew, so
-        // it never asks (#2482).
         (
             ToGo | Entering,
             Frame {
@@ -109,13 +73,9 @@ pub(crate) fn step(life: Life, event: Event) -> (Life, Actions) {
         ) => (Entering, A::ASK),
         (ToGo, _) => (ToGo, A::NONE),
 
-        // AppKit took it there before the window could say so, and the shell takes it from here.
         (Entering, Asked { already: true }) => (MovingThere, A::TAKE | A::AGAIN),
         (Entering, Asked { already: false }) => (Entering, A::NONE),
-        // The host says so, then a frame reads it.
         (Entering, Heard { full_screen: true }) => (Entering, A::NEXT_FRAME),
-        // It went full screen and left before a frame read it: the bar opens out of full screen,
-        // where the window is.
         (Entering, Heard { full_screen: false }) => (Moving, A::NEXT_FRAME),
         (
             Entering,
@@ -124,7 +84,6 @@ pub(crate) fn step(life: Life, event: Event) -> (Life, Actions) {
             },
         ) => (Entering, A::NONE),
 
-        // It left full screen on the way, and the bar opens where the window went.
         (
             MovingThere,
             Frame {
@@ -159,42 +118,28 @@ mod tests {
 
     use super::*;
 
-    /// A new window, the shell over it and macOS around it, as the shell sees them.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     struct World {
         life: Life,
-        /// Whether the window ⌘N came from was full screen.
         from_full: bool,
-        /// Whether GPUI has the window visible, which it draws only once it is.
         visible: bool,
-        /// Whether the window is full screen or on its way, as AppKit has it at once.
         full: bool,
-        /// Whether it was asked to go full screen and hasn't got there.
         pending: bool,
-        /// Whether the shell has it full screen.
         heard: bool,
-        /// The changes of full screen the host hasn't told the shell yet, which it tells each of,
-        /// in order, once macOS's transition is over: the next is the opposite of the last told.
         owed: u8,
         told: bool,
-        /// How many times AppKit or the user changed it, kept small so the worlds are few.
         changes: u8,
-        /// Whether it's on the macOS desktop shown.
         on_space: bool,
-        /// Whether AppKit or the user took it out of full screen.
         left: bool,
         frames_logged: u8,
         asks: u8,
         asked_while_heard: bool,
         went: u8,
         bars: u8,
-        /// What held as the bar opened: drawn, on the desktop shown, full screen, the shell had it.
         opened: Option<(bool, bool, bool, bool)>,
     }
 
     impl World {
-        /// Every way a window can open: from full screen or not, drawn as it came on screen or
-        /// not, and taken full screen by AppKit as it opened or not.
         fn starts() -> Vec<World> {
             let mut starts = Vec::new();
             for from_full in [false, true] {
@@ -228,8 +173,6 @@ mod tests {
             starts
         }
 
-        /// Steps `event` and carries out what it returns, as `step_opening` and `opening_heard`
-        /// do.
         fn deliver(&mut self, event: Event) -> Actions {
             let (life, mut actions) = step(self.life, event);
             self.life = life;
@@ -270,7 +213,6 @@ mod tests {
             actions
         }
 
-        /// A frame with the window visible, which the shell steps until it says no more.
         fn frame(&mut self) {
             for _ in 0..8 {
                 let actions = self.deliver(Event::Frame {
@@ -301,7 +243,6 @@ mod tests {
             self.changes += 1;
         }
 
-        /// The host tells the shell the next change it owes.
         fn tell(&mut self) {
             self.owed -= 1;
             self.told = !self.told;
@@ -311,8 +252,6 @@ mod tests {
             });
         }
 
-        /// Every next world, by any one thing GPUI, AppKit, macOS, the shell or the user can do
-        /// now.
         fn next(&self) -> Vec<(&'static str, World)> {
             let mut next = Vec::new();
             let mut add = |what: &'static str, change: &dyn Fn(&mut World)| {
@@ -336,7 +275,6 @@ mod tests {
                 add("macOS shows its desktop", &|w| w.on_space = true);
             }
             if self.full && !self.heard {
-                // The bounds say it's full screen before the host does, and step nothing.
                 add("the shell hears from the bounds", &|w| w.heard = true);
             }
             if self.owed > 0 {
@@ -345,7 +283,6 @@ mod tests {
             next
         }
 
-        /// What a new window promises, or the first promise broken.
         fn broken(&self) -> Option<String> {
             if self.bars > 1 {
                 return Some(format!("its bar opened {} times", self.bars));
@@ -391,9 +328,6 @@ mod tests {
             None
         }
 
-        /// The world once nothing else happens: GPUI shows the window, the asked full screen
-        /// comes, the host tells the shell what it owes, macOS shows its desktop, and frames are
-        /// drawn.
         fn settled(mut self) -> World {
             for _ in 0..16 {
                 if self.bars > 0 {
@@ -415,9 +349,6 @@ mod tests {
         }
     }
 
-    /// Every world reachable from every way a window opens, by any order of events of any
-    /// length, keeps every promise, and its bar opens once things settle. The path to the first
-    /// that doesn't is the failure.
     #[test]
     fn every_order_of_events_opens_a_new_windows_bar_once_where_it_should() {
         let mut seen = HashSet::new();
@@ -449,7 +380,6 @@ mod tests {
                 }
             }
         }
-        // Each life is reached, so none is left untested.
         for life in [
             Life::Unseen,
             Life::UnseenToGo,

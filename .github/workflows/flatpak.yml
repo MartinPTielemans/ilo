@@ -1,18 +1,6 @@
-# ilo's Flatpak (tools/flatpak.sh) from the prod build on the prebuilt Linux engine, as an artifact,
-# then installed and started on X11 in Xvfb to see that its first window draws.
-# Run it by hand to build from a branch whose packaging didn't change. release.yml calls it for a
-# release's Flatpak, the `ilo-flatpak` artifact, and its crash reports' symbols, and check-linux.yml
-# beside its shards, on main each night and after each merge train.
-# A push or a run by hand whose core/public/browser_core.h no published Linux engine has is
-# skipped, as nothing can run it, as check-linux.yml skips it (#882). A release fails instead: it
-# needs its commit's engine.
 name: Flatpak
 
 on:
-  # Branches only: an engine release's tag, pushed with the owner's token, starts nothing here. Also
-  # the check runs its steps do (Sign in, Policies, Paste and Page menu) and sync-account's server,
-  # which change apart from the packaging (#3059), the action and script it installs its packages
-  # with (#3760), and the script that keeps the app's backtraces (#3859).
   push:
     branches: ['**']
     paths:
@@ -51,7 +39,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      # engine/fetch.sh finds the engine by the commits in the history its releases are named for.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -78,7 +65,6 @@ jobs:
           *) exit "$status" ;;
           esac
 
-      # The UI's build as in app-linux.yml; Xvfb and ImageMagick to start the bundle and see it.
       - name: Install tools
         if: ${{ steps.engine.outputs.found == 'true' }}
         uses: ./.github/actions/apt-install
@@ -89,12 +75,8 @@ jobs:
       - if: ${{ steps.engine.outputs.found == 'true' }}
         run: |
           rustup update stable --no-self-update
-          # Ubuntu's AppArmor keeps bubblewrap, which flatpak builds and runs in, from making
-          # user namespaces.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      # Every ref reads main's build cache, and main alone saves one: a copy saved by each
-      # branch pushed main's out of the repository's 10 GB (#1969).
       - id: cache
         if: ${{ steps.engine.outputs.found == 'true' }}
         uses: actions/cache/restore@v4
@@ -118,8 +100,6 @@ jobs:
             app/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      # The engine's and the app's files as the bundle has them: its build strips nothing
-      # (no-debuginfo), so chrome and libBrowser.so keep their symbol tables.
       - name: Crash reports' symbols
         if: ${{ inputs.symbols && steps.engine.outputs.found == 'true' }}
         env:
@@ -136,7 +116,6 @@ jobs:
           path: app/build/ilo.flatpak
           retention-days: ${{ inputs.try && 1 || 14 }}
 
-      # When the app dies on a signal in a step below, its backtrace is kept as text (#3859).
       - name: Catch the app's cores
         id: catch
         if: ${{ steps.engine.outputs.found == 'true' }}
@@ -163,12 +142,6 @@ jobs:
           cat ilo.log
           grep -q "browser: UI shown" ilo.log
 
-      # The ilo command reaches the browser from the host as a client's bridge does, run in the
-      # sandbox by Flatpak, as the script the row's line writes runs it (#3667): help lists the
-      # server's tools, and open opens a page as the command's agent. The agent file and its token
-      # are seeded as Add writes them, which the UI's check drives elsewhere. BROWSER_CHECK has the
-      # app log the server's address, and the onboarding, which the start above left unplayed, is
-      # skipped, as check.sh skips it.
       - name: The ilo command
         id: command
         if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
@@ -223,8 +196,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
 
-      # A crash of each kind of process leaves a minidump in the sandbox (#2454), once the engine
-      # has the patch that reads a crashed process without ptrace, which Flatpak's seccomp refuses.
       - name: Crash dumps
         if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
         run: |
@@ -233,7 +204,6 @@ jobs:
             echo "::notice::Skipped crash dumps: the engine (${engine:0:12}) predates the patch for them."
             exit 0
           fi
-          # It crashes the app on purpose, so no core of it is kept.
           touch "$RUNNER_TEMP/cores/hold"
           trap 'rm -f "$RUNNER_TEMP/cores/hold"' EXIT
           dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
@@ -247,10 +217,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
 
-      # The Flatpak signs in to sync as the build does, by check.sh's sync-account run, driven in its
-      # sandbox (BROWSER_FLATPAK), on an ilo-server of the run's own, on SQLite with a throwaway
-      # account, never the hosted one, at the commit check-linux.yml builds. Not in a release,
-      # which a check's flake would hold up.
       - id: server
         if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
         uses: actions/checkout@v4
@@ -259,7 +225,6 @@ jobs:
           ref: 882f2736e5a3b228543ae33b821aeeb52f80426d
           path: app/.deps/ilo-server
 
-      # Main alone saves, as for the build cache above (#1969).
       - id: server-cache
         if: ${{ steps.server.outcome == 'success' }}
         uses: actions/cache/restore@v4
@@ -276,7 +241,6 @@ jobs:
         if: ${{ steps.server.outcome == 'success' }}
         working-directory: app
         env:
-          # The runner's C.UTF-8 names no country, as check-linux.yml says.
           LANG: en_US.UTF-8
         run: |
           (cd .deps/ilo-server && cargo build --release --locked)
@@ -297,8 +261,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
 
-      # An administrator's policies reach the Flatpak through its extension point (docs/policies.md),
-      # as check.sh's policies run sets URLBlocklist in an unmanaged extension of the run's own.
       - if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
         uses: ./.github/actions/apt-install
         with:
@@ -321,9 +283,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
 
-      # What another app copies pastes into the UI's fields in the sandbox (#2463), by check.sh's
-      # paste run: under Xvfb on X11, and in a headless sway session on Wayland, where the sandbox
-      # gives the app no X11. Each leg's files are moved aside, as each run starts build/check anew.
       - if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
         uses: ./.github/actions/apt-install
         with:
@@ -354,9 +313,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
 
-      # A link's Copy Link Address in the sandbox, by check.sh's page-menu run: the browser goes on,
-      # which it does only while the app's own feature list, Link copied's toast off among them,
-      # outlasts the one Cobalt gives Chromium (#3158).
       - name: Page menu
         id: page-menu
         if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
@@ -375,7 +331,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
 
-      # Nothing runs past this on a job whose app never died on a signal.
       - id: cores
         if: ${{ always() && steps.catch.outcome == 'success' }}
         run: |

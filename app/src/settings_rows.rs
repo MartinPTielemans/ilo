@@ -1,6 +1,3 @@
-//! The Settings window's groups of rows and their controls, which the views it shows from the
-//! library, such as the import, draw with too.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -45,40 +42,29 @@ pub use assistant::{
     assistant_name_alone, assistant_row, first_run_row, installed_row,
 };
 
-/// The places `drawn` logged, one a control, shared by a view's controls.
 pub type Drawn = Rc<RefCell<DrawnLog>>;
 
 #[derive(Default)]
 pub struct DrawnLog {
     logged: Vec<String>,
-    /// What the frame being drawn has drawn so far, for `frame`.
     this_frame: Vec<String>,
 }
 
 impl DrawnLog {
-    /// Starts a frame: what the last one didn't draw logs its place again when it's drawn, even
-    /// where it was, as a press before that frame lands on what was there instead (#3887). A view
-    /// calls it as it renders; one that doesn't logs a control again only where it moves.
     pub fn frame(&mut self) {
         self.logged = std::mem::take(&mut self.this_frame);
     }
 
-    /// Forgets every place, so each is logged again where it's drawn. The frame's too, or the
-    /// next `frame` would bring back what the last one drew (#3841's show, #3894).
     pub fn clear(&mut self) {
         self.logged.clear();
         self.this_frame.clear();
     }
 
-    /// The lines logged, one a control.
     pub fn lines(&self) -> &[String] {
         &self.logged
     }
 
-    /// Whether it logged `line`, which is `what`'s: "browser: settings `what` at x y", or with
-    /// another view's word in "settings"' place.
     fn draw(&mut self, what: &str, line: String) -> bool {
-        // Once a place: forget where it was drawn before.
         let at = line.find(&format!(" {what} at "));
         let at = line[..at.map_or(line.len(), |at| at + what.len() + 5)].to_owned();
         self.this_frame.retain(|each| !each.starts_with(&at));
@@ -93,14 +79,10 @@ impl DrawnLog {
     }
 }
 
-/// Fills the relative element it's put in and logs where that is drawn, its centre in the window,
-/// as "browser: settings `what` at x y", each time it moves, for check.sh to click it there, and
-/// after a frame without it where the view starts each frame (`DrawnLog::frame`).
 pub fn drawn(what: String, logged: Drawn) -> gpui::Canvas<()> {
     drawn_of("settings", what, logged)
 }
 
-/// `drawn` for a view that isn't Settings: the line is "browser: `of` `what` at x y".
 pub fn drawn_of(of: &'static str, what: String, logged: Drawn) -> gpui::Canvas<()> {
     canvas(
         |_, _, _| {},
@@ -114,13 +96,10 @@ pub fn drawn_of(of: &'static str, what: String, logged: Drawn) -> gpui::Canvas<(
     .inset_0()
 }
 
-/// What an assistive app reads of a button: a button called `name`, as Site Controls' are (#1381).
-/// Put on while one asks (`Window::is_a11y_active`).
 pub fn named_button<E: StatefulInteractiveElement>(control: E, name: impl Into<SharedString>) -> E {
     control.role(Role::Button).aria_label(name)
 }
 
-/// What an assistive app reads of a switch: a switch called by its row's `name`, on or off.
 pub fn named_switch<E: StatefulInteractiveElement>(
     control: E,
     name: impl Into<SharedString>,
@@ -133,8 +112,6 @@ pub fn named_switch<E: StatefulInteractiveElement>(
         .aria_toggled(toggled)
 }
 
-/// What an assistive app reads of a box to tick: a checkbox called `name`, ticked or not, as the
-/// dialog's check row is.
 pub fn named_check<E: StatefulInteractiveElement>(
     control: E,
     name: impl Into<SharedString>,
@@ -147,8 +124,6 @@ pub fn named_check<E: StatefulInteractiveElement>(
         .aria_toggled(toggled)
 }
 
-/// A button called `name` that's dimmed and takes no click until `enabled`, as an assistive app
-/// says it is.
 pub fn named_dimmed<E: StatefulInteractiveElement>(
     control: E,
     name: impl Into<SharedString>,
@@ -161,8 +136,6 @@ pub fn named_dimmed<E: StatefulInteractiveElement>(
     }
 }
 
-/// What an assistive app reads of a pop-up button: a button called by its row's `name`, its value
-/// the item it shows, which says it opens a menu, as Site Controls' rows do.
 pub fn named_popup<E: StatefulInteractiveElement>(
     control: E,
     name: impl Into<SharedString>,
@@ -175,8 +148,6 @@ pub fn named_popup<E: StatefulInteractiveElement>(
         .a11y_synthetic_children(|builder| builder.parent_node().set_has_popup(HasPopup::Menu))
 }
 
-/// Settings' push button: a tab stop as every button here is, which an assistive app, while one
-/// asks (`a11y`), reads as a button called `title`.
 pub fn stop_button(
     look: &Look,
     id: impl Into<gpui::ElementId>,
@@ -187,8 +158,6 @@ pub fn stop_button(
     button(look, id, title.clone()).when(a11y, |button| named_button(button, title))
 }
 
-/// Settings' switch, `on`, `slid` of the way there: ⇥ reaches it, Space or Return flips it as its
-/// caller's click does, and an assistive app reads it as a switch called by its row's `name`.
 pub fn stop_switch(
     look: &Look,
     id: impl Into<gpui::ElementId>,
@@ -209,8 +178,6 @@ pub fn stop_switch(
         .child(switch(look, on, slid, accent))
 }
 
-/// Settings' pop-up button showing `item`: ⇥ reaches it, its caller opens its menu on a press or
-/// on Space or Return, and an assistive app reads it by its row's `name`, with `item` its value.
 pub fn stop_popup(
     look: &Look,
     id: impl Into<gpui::ElementId>,
@@ -229,7 +196,6 @@ pub fn stop_popup(
         .focus_visible(ring(look.ink))
 }
 
-/// What a Shortcuts chip holds: keys that can change, keys that can't, or none.
 #[derive(Clone, Copy)]
 pub enum Chip {
     Keys,
@@ -237,8 +203,6 @@ pub enum Chip {
     None,
 }
 
-/// Keys as a chip, in `base`, the window's ink, as the command bar shows a command's: quieter for
-/// keys that can't change, and quieter still for None.
 pub fn chip(base: Rgba, keys: SharedString, kind: Chip) -> gpui::Div {
     let (fill, text) = match kind {
         Chip::Keys => (CHIP, CHIP_TEXT),
@@ -260,9 +224,6 @@ pub fn chip(base: Rgba, keys: SharedString, kind: Chip) -> gpui::Div {
         .child(keys)
 }
 
-/// A command's chip whose keys can change: ⇥ reaches it, Space or Return records new keys as its
-/// caller's click does, and an assistive app reads it as its row does, "New Tab, ⌘T", by the row's
-/// `name` and the `keys` it shows.
 pub fn stop_chip(
     look: &Look,
     base: Rgba,
@@ -284,9 +245,6 @@ pub fn stop_chip(
         .active(move |chip| chip.bg(pressed))
 }
 
-/// ↺ beside a changed command's chip, which gives the command its row's `name` its own keys back:
-/// ⇥ reaches it, and an assistive app reads it as "Restore Defaults for New Tab", as the page's
-/// Restore Defaults does for every command.
 pub fn stop_restore(
     look: &Look,
     id: impl Into<gpui::ElementId>,
@@ -317,58 +275,33 @@ pub fn stop_restore(
         )
 }
 
-/// A switch's knob slides across over 150 ms (ours).
 pub const SLIDE: f32 = 0.15;
 
-/// The colours rows are drawn in: Settings' own, or those of the ground another view puts them on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
-    /// A group's fill.
     pub surface: Rgba,
-    /// A row's name.
     pub ink: Rgba,
     pub line: Rgba,
-    /// A row's grey text, under its name or at its end.
     pub detail: Rgba,
     pub control: Rgba,
-    /// A segmented choice's track: the field's plate.
     pub field: Rgba,
-    /// A control under the pointer.
     pub hovered: Rgba,
     pub pressed: Rgba,
     pub switch_off: Rgba,
-    /// A switch's knob while it's off.
     pub knob: Rgba,
-    /// What's on: a switch's track, a ticked box, a chosen radio. Settings' is neutral, the
-    /// text colour (#4092); a look on another view's ground takes that ground's accent.
     pub on: Rgba,
-    /// A switch's knob on `on`, and the tick on a ticked box.
     pub knob_on: Rgba,
-    /// The plate a feature's glyph sits on, and the glyph while it's on.
     pub glyph_plate: Rgba,
     pub glyph: Rgba,
-    /// A heading over a group, on the ground the groups are on.
     pub heading: Rgba,
-    /// A group's edge, where its fill alone wouldn't stand off the ground.
     pub edge: Option<Rgba>,
-    /// The one button that does what the view is for, and its label: Settings' is the text colour
-    /// with the other look's ink on it, as the owner drew it; a look on another view's ground
-    /// keeps that ground's accent with white.
     pub primary: Rgba,
     pub on_primary: Rgba,
-    /// That button under the pointer and pressed: Settings', the text's ink, a step toward its
-    /// label and a step further; a ground's accent each channel darker, as every filled button.
     pub primary_hovered: Rgba,
     pub primary_pressed: Rgba,
 }
 
 impl Look {
-    /// Settings' own, on its card, as drawn (docs/ux-spec.md › Settings): the paper over
-    /// the overlay's fill in dark, the ink over the dialog's in light, as the window's other text
-    /// is. Its groups are filled plates of the ink in both looks, [group]'s, with a hairline between
-    /// rows and no outline (#4402). Its controls are neutral: a switch that's on is the text colour with the other look's
-    /// ink for its knob, and one that's off the shown plate with a knob of the text colour. Its
-    /// one main action is the text colour too, as the app's window isn't a Space's (#319).
     pub fn settings(dark: bool) -> Look {
         let (card, base, other) = match dark {
             true => (rgb(OVERLAY_DARK), rgb(PAPER), rgb(INK)),
@@ -403,8 +336,6 @@ impl Look {
         }
     }
 
-    /// Groups filled with `surface`, in `ink`, the rest `ink` over `surface`, and edged in their
-    /// line, as the first launch's ground has no card to set them off, with that ground's `accent`.
     pub fn on(surface: Rgba, ink: Rgba, accent: Rgba) -> Look {
         let mix = |amount: f32| surface.blend(ink.opacity(amount));
         let line = mix(ON_LINE);
@@ -418,10 +349,8 @@ impl Look {
             hovered: mix(ON_HOVERED),
             pressed: mix(ON_PRESSED),
             switch_off: mix(ON_SWITCH_OFF),
-            // Off, the knob is the text's ink, as the one look's switch has it (#4401).
             knob: ink,
             on: accent,
-            // GROUND_KNOB is a colour, 0xRRGGBB: read as rgba it was cyan.
             knob_on: rgb(GROUND_KNOB),
             glyph_plate: mix(GLYPH_PLATE_FILL),
             glyph: mix(GLYPH_ON),
@@ -434,18 +363,15 @@ impl Look {
         }
     }
 
-    /// The name of a feature that's off, quieter than one that's on.
     pub fn off(&self) -> Rgba {
         self.surface.blend(self.ink.opacity(NAME_OFF / NAME))
     }
 
-    /// Whether it's dark ink on a light ground, which its pop-ups' menus follow.
     pub fn light(&self) -> bool {
         let lum = |c: Rgba| c.r + c.g + c.b;
         lum(self.ink) < lum(self.surface)
     }
 
-    /// What a field among the rows draws in: its placeholder their grey, its caret their ink.
     pub fn field(&self) -> Colors {
         Colors {
             placeholder: self.detail.into(),
@@ -455,8 +381,6 @@ impl Look {
     }
 }
 
-/// A field's colours as it draws, in the look its `owner` has then: the field stays as the rows
-/// go from dark to light with their window.
 pub fn field_colors<V: 'static>(
     owner: &Context<V>,
     look: fn(&V) -> Look,
@@ -469,14 +393,10 @@ pub fn field_colors<V: 'static>(
     }
 }
 
-/// A group of `rows`, with a hairline across it between them.
 pub fn group(look: &Look, rows: impl IntoIterator<Item = gpui::Div>) -> gpui::Div {
     group_lined(look, rows.into_iter().map(|row| (row, 0.)))
 }
 
-/// A group of rows, each with the hairline over it starting `x` in, as a feature's own settings
-/// have theirs from where their text starts under its name, and ending where it starts: across
-/// the group from 0, else 14 short of its end.
 pub fn group_lined(look: &Look, rows: impl IntoIterator<Item = (gpui::Div, f32)>) -> gpui::Div {
     let rows = rows.into_iter().enumerate().map(|(index, (row, x))| {
         let line = div()
@@ -500,7 +420,6 @@ pub fn group_lined(look: &Look, rows: impl IntoIterator<Item = (gpui::Div, f32)>
         .children(rows)
 }
 
-/// A row's frame: at least as tall as a row with a line, its text 14 in and its content centred.
 pub fn frame() -> gpui::Div {
     div()
         .min_h(px(ROW_HEIGHT))
@@ -510,16 +429,12 @@ pub fn frame() -> gpui::Div {
         .items_center()
 }
 
-/// A row's line's type, which says more under its name, and any line that describes as a row's
-/// does.
 pub fn detail_type() -> gpui::Div {
     div()
         .text_size(px(DETAIL_SIZE))
         .line_height(px(DETAIL_LINE))
 }
 
-/// A row's text: its name, at medium, and the line under it that says more, if any, which wraps,
-/// a row with one at least 52 tall.
 pub fn text(look: &Look, name: impl Into<SharedString>, line: Option<SharedString>) -> gpui::Div {
     let lined = line.is_some();
     let line = line.map(|line| {
@@ -541,7 +456,6 @@ pub fn text(look: &Look, name: impl Into<SharedString>, line: Option<SharedStrin
         .children(line)
 }
 
-/// A row's name, at medium, on one line.
 fn name_of(name: impl Into<SharedString>) -> gpui::Div {
     div()
         .truncate()
@@ -549,9 +463,6 @@ fn name_of(name: impl Into<SharedString>) -> gpui::Div {
         .child(name.into())
 }
 
-/// A row's text whose line sets what the user or an agent types in `mono`, the face a terminal
-/// shows it in, as the `ilo` command's row has (agents::cli::Detail). Its line to paste goes
-/// under the row (`command_export`).
 pub fn command_text(
     look: &Look,
     name: impl Into<SharedString>,
@@ -584,9 +495,6 @@ pub fn command_text(
         .child(small().child(gpui::StyledText::new(line.clone()).with_runs(runs)))
 }
 
-/// The line to paste under a `frame().flex_wrap()` row's text and controls, across the row from
-/// its text's edge, so the shell profile's line stays one line down to Settings' least width. A
-/// Flatpak's longer one wraps at its spaces, and Copy Line copies it whole.
 pub fn command_export(
     look: &Look,
     export: impl Into<SharedString>,
@@ -603,7 +511,6 @@ pub fn command_export(
         .child(export.into())
 }
 
-/// A row's end, its controls 20 after its text and 8 apart.
 pub fn end(controls: impl IntoIterator<Item = gpui::AnyElement>) -> gpui::Div {
     div()
         .flex_none()
@@ -614,14 +521,12 @@ pub fn end(controls: impl IntoIterator<Item = gpui::AnyElement>) -> gpui::Div {
         .children(controls)
 }
 
-/// A row: its name, and its control at the end.
 pub fn row(name: impl Into<SharedString>, control: gpui::AnyElement) -> gpui::Div {
     frame()
         .child(name_of(name).flex_1().min_w_0())
         .child(end([control]))
 }
 
-/// A row with a grey line under its name, and its control, if any, at the end.
 pub fn detailed_row(
     look: &Look,
     name: impl Into<SharedString>,
@@ -633,9 +538,6 @@ pub fn detailed_row(
         .children(control.map(|c| end([c])))
 }
 
-/// A row whose control is drawn pictures (settings_pictures), such as Appearance: its name and
-/// `line`, and the pictures at its end, their ring's room outside the row's padding so the
-/// drawings keep to the row's edge (#4092).
 pub fn pictured(
     look: &Look,
     name: impl Into<SharedString>,
@@ -652,9 +554,6 @@ pub fn pictured(
     )
 }
 
-/// A row whose control is too wide for its end, such as Transparency's pictures: its name and
-/// `line`, then the control across the row under them, `inset` wider on each side than the text,
-/// so the control's own room keeps what it draws in the text's column.
 pub fn stacked(
     look: &Look,
     name: impl Into<SharedString>,
@@ -669,7 +568,6 @@ pub fn stacked(
         .child(div().mt(px(STACKED_GAP)).mx(px(-inset)).child(control))
 }
 
-/// A feature's glyph on its quiet plate, 12 before its name, quieter while it's off.
 pub fn glyph_plate(look: &Look, glyph: &'static str, on: bool) -> gpui::Div {
     let color = if on {
         look.glyph
@@ -688,7 +586,6 @@ pub fn glyph_plate(look: &Look, glyph: &'static str, on: bool) -> gpui::Div {
         .child(svg().path(glyph).size(px(GLYPH)).text_color(color))
 }
 
-/// A push button, a step toward its pressed fill under the pointer, and that fill while pressed.
 pub fn button(
     look: &Look,
     id: impl Into<gpui::ElementId>,
@@ -699,8 +596,6 @@ pub fn button(
         .child(title.into())
 }
 
-/// A square icon button with `glyph` on it, such as a list's + and −: bare, with a plate under the
-/// pointer and the pressed step under a press (#4401).
 pub fn icon_button(
     look: &Look,
     id: impl Into<gpui::ElementId>,
@@ -719,8 +614,6 @@ pub fn icon_button(
         )
 }
 
-/// The push button that does what the view is for, one at most in sight: its label on the look's
-/// primary at semibold, with the look's own steps under the pointer and pressed.
 pub fn primary(
     look: &Look,
     id: impl Into<gpui::ElementId>,
@@ -743,12 +636,9 @@ pub fn primary(
         .child(title.into())
 }
 
-/// A button's plate, [button]'s secondary, lit under the pointer and pressed.
 fn lit(look: &Look, control: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     let (hovered, pressed) = (look.hovered, look.pressed);
     control
-        // The keyboard reaches it with ⇥, and Space or Return clicks it. A press clicks it and
-        // leaves the keyboard where a press put it before it was a stop: with the view around it.
         .tab_index(0)
         .focus_from_keys_only()
         .focus_visible(ring(look.ink))
@@ -762,10 +652,6 @@ fn lit(look: &Look, control: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::
         .active(move |button| button.bg(pressed))
 }
 
-/// A pop-up button `width` wide showing `label`, with its chevrons at its end, lit as a button is
-/// under the pointer and pressed while its menu is `open`. Its text stays at its start, where its
-/// menu puts the chosen item's. It opens on a press, as a pop-up button does, which its caller
-/// listens for.
 pub fn popup(look: &Look, label: impl Into<SharedString>, width: f32, open: bool) -> gpui::Div {
     let chevrons = svg()
         .flex_none()
@@ -792,9 +678,6 @@ pub fn popup(look: &Look, label: impl Into<SharedString>, width: f32, open: bool
         .child(chevrons)
 }
 
-/// A pop-up naming a folder, as Save downloads to's: the folder before its `name`, with no
-/// chevrons, lit as a button is. Its caller opens the system's folder picker on a click, and an
-/// assistive app, while one asks (`a11y`), reads it by its row's `spoken` name with the folder's.
 pub fn folder_popup(
     look: &Look,
     id: impl Into<gpui::ElementId>,
@@ -825,9 +708,6 @@ pub fn folder_popup(
         .child(div().min_w_0().truncate().child(name))
 }
 
-/// A short choice of words: each of `choices` a segment in a track, the `chosen` one plated. An
-/// assistive app, while one asks (`a11y`), reads each as a radio button by its words, chosen or
-/// not. `each` gives a segment what it does when clicked, by its index.
 pub fn segmented(
     look: &Look,
     id: impl Into<SharedString>,
@@ -887,9 +767,6 @@ pub fn segmented(
         .children(segments)
 }
 
-/// Whose settings a group shows, beside its heading: "For" and the profile's `name`, with a
-/// chevron, on a button's plate, the shown plate while its menu is `open`. Its caller opens the
-/// profiles' menu on a press.
 pub fn scope(look: &Look, name: impl Into<SharedString>, open: bool) -> gpui::Div {
     let chevron = svg()
         .flex_none()
@@ -923,7 +800,6 @@ pub fn scope(look: &Look, name: impl Into<SharedString>, open: bool) -> gpui::Di
         .child(chevron)
 }
 
-/// A row with the app's mark before its text, as Default browser's, and its controls at its end.
 pub fn mark_row(
     look: &Look,
     name: impl Into<SharedString>,
@@ -943,7 +819,6 @@ pub fn mark_row(
         .when(!controls.is_empty(), |row| row.child(end(controls)))
 }
 
-/// A switch, on or off, with its knob `slid` of the way to that side.
 pub fn switch(look: &Look, on: bool, slid: f32, accent: Rgba) -> impl IntoElement {
     let travel = SWITCH_WIDTH - KNOB - 2. * KNOB_INSET;
     let way = if on { slid } else { 1. - slid };
@@ -965,7 +840,6 @@ pub fn switch(look: &Look, on: bool, slid: f32, accent: Rgba) -> impl IntoElemen
         )
 }
 
-/// A checkbox, ticked in `accent` with a `tick`, else a line round the switch's off fill.
 pub fn checkbox(look: &Look, on: bool, accent: Rgba, tick: Rgba) -> gpui::Div {
     let tick = svg()
         .path("icons/check.svg")
@@ -984,13 +858,10 @@ pub fn checkbox(look: &Look, on: bool, accent: Rgba, tick: Rgba) -> gpui::Div {
         })
 }
 
-/// The mark that picks one of a list, as Your assistant's picks the assistant tasks run on: a
-/// checkbox, round.
 pub fn mark(look: &Look, on: bool, accent: Rgba, tick: Rgba) -> gpui::Div {
     checkbox(look, on, accent, tick).rounded_full()
 }
 
-/// A row with a checkbox before its name, as a list to tick from has.
 pub fn checked_row(
     look: &Look,
     on: bool,
@@ -1004,8 +875,6 @@ pub fn checked_row(
         .child(div().flex_1().min_w_0().truncate().child(name.into()))
 }
 
-/// How many of a request's `count` lines of what it sent an opened row shows, and whether "Show
-/// all" takes the last of its places: every one if they fit, or once the user showed them all.
 pub fn sent_shown(count: usize, all: bool) -> (usize, bool) {
     let most = SENT_LINES as usize;
     match all || count <= most {
@@ -1014,8 +883,6 @@ pub fn sent_shown(count: usize, all: bool) -> (usize, bool) {
     }
 }
 
-/// The chevron's place at the end of a row in a list whose rows may open: down, or up while
-/// `opened`, or empty for a row that doesn't open, so every row's time ends on one edge.
 pub fn chevron_slot(opened: Option<bool>, color: gpui::Hsla) -> gpui::Div {
     let chevron = opened.map(|opened| chevron(opened, color));
     div()
@@ -1037,12 +904,6 @@ fn chevron(up: bool, color: gpui::Hsla) -> gpui::Svg {
         .text_color(color)
 }
 
-/// What an agent's request shows opened under its title (#2326): first what the agent said it
-/// does, `said` ("Claude Code said: “…”"), whole and in one paragraph as the agent's words, never
-/// the row's head (#3548); then "To" and its whole address, then "Sent", or "Not sent" if it was
-/// refused, a line a field, cut at the edge until `all`, when a long value wraps whole. Past
-/// eight lines the eighth is "Show all", which calls `show_all`. Its caller places it under the
-/// row's title, at the title's start.
 #[allow(clippy::too_many_arguments)]
 pub fn sent_part(
     id: impl Into<gpui::ElementId>,
@@ -1085,7 +946,6 @@ pub fn sent_part(
                 .min_w_0()
                 .pl(px(SENT_INDENT * f32::from(line.depth)));
             let row = match (line.name.is_empty(), line.value.is_empty()) {
-                // An object's name, over its fields.
                 (false, true) => row.child(small(line.name.clone().into()).text_color(detail)),
                 (true, _) => {
                     row.child(cut(small(line.value.clone().into()).min_w_0()).text_color(ink))
@@ -1131,7 +991,6 @@ pub fn sent_part(
         .flex()
         .flex_col()
         .gap(px(SENT_GAP))
-        // Readers hear the agent's sentence first too, as it shows.
         .children(said.map(|said| {
             let line = small(said.clone().into()).text_color(ink);
             match a11y {
@@ -1147,8 +1006,6 @@ pub fn sent_part(
         .when(!lines.is_empty(), |part| part.child(labelled(label, lines)))
 }
 
-/// The name of the row for the `kept` threads, which is their count (table KT1), and whether it
-/// has Remove All…: not with none, where there is nothing to remove.
 pub fn kept_row(kept: usize) -> (String, bool) {
     let name = match kept {
         0 => "No threads on this computer".to_string(),
@@ -1164,8 +1021,6 @@ mod tests {
 
     const NAME: &str = "browser: settings profile 2 at 484 210";
 
-    /// A control drawn where it was logs once; gone for a frame, as a profile's name is while
-    /// it's in a field, it logs again where it comes back, for check.sh to click after (#3887).
     #[test]
     fn a_control_back_after_a_frame_without_it_logs_its_place_again() {
         let mut log = DrawnLog::default();
@@ -1185,8 +1040,6 @@ mod tests {
         assert!(log.draw("profile 2", NAME.into()), "back where it was");
     }
 
-    /// Cleared, as Settings' log is at each show, a control logs again where it was, though the
-    /// frame before the clear drew it there.
     #[test]
     fn a_cleared_log_logs_a_control_again_where_it_was() {
         let mut log = DrawnLog::default();
@@ -1202,9 +1055,6 @@ mod tests {
         );
     }
 
-    /// Settings clears its log in the frame that says it drew, after the frame has started: frames
-    /// drawn before the window was on screen logged the places first, and that frame logs each again
-    /// after its line, once, for check.sh's places from after it (#3841).
     #[test]
     fn the_log_after_a_drew_frame_holds_that_frames_places() {
         let mut log = DrawnLog::default();
@@ -1225,7 +1075,6 @@ mod tests {
         assert_eq!(log.lines(), [NAME]);
     }
 
-    /// A view that never starts a frame logs a control again only where it moves.
     #[test]
     fn without_frames_a_control_logs_only_where_it_moves() {
         let mut log = DrawnLog::default();
@@ -1235,8 +1084,6 @@ mod tests {
         assert_eq!(log.lines(), ["browser: settings profile 2 at 484 260"]);
     }
 
-    /// A request's opened row shows what it sent in eight lines at most, the eighth "Show all"
-    /// when there are more, and every line once the user shows them all.
     #[test]
     fn what_was_sent_shows_in_eight_lines_until_all() {
         assert_eq!(sent_shown(0, false), (0, false));
@@ -1246,7 +1093,6 @@ mod tests {
         assert_eq!(sent_shown(200, true), (200, false));
     }
 
-    /// A button, a switch and a pop-up, named as Settings names them while VoiceOver asks.
     struct Named;
 
     impl Render for Named {
@@ -1275,9 +1121,6 @@ mod tests {
         }
     }
 
-    /// VoiceOver reads Settings' controls by their rows' names: a button by its title, a switch
-    /// on, and a pop-up with the item it shows, opening a menu (#1381). With no assistive app
-    /// asking, there's no tree to read.
     #[gpui::test]
     fn voiceover_reads_the_controls_by_their_rows(cx: &mut gpui::TestAppContext) {
         use gpui::accesskit::{HasPopup, Role, Toggled};
@@ -1310,9 +1153,6 @@ mod tests {
         (lum(color) - lum(look.surface)).abs()
     }
 
-    /// In dark and light alike, each step of a control stands further off its group than the
-    /// last, a name most, so a press shows more than the pointer does. The line is no further
-    /// off than a control's plate: the drawing gives the hairline and a button one strength.
     #[test]
     fn each_step_stands_further_off_the_group() {
         for dark in [true, false] {
@@ -1336,10 +1176,6 @@ mod tests {
         }
     }
 
-    /// Settings' quieter text still reads at WCAG AA's 4.5:1 for small text, in dark and light,
-    /// on what it's drawn over: a row's line on its group, the page's sentence and a heading on
-    /// the card, the keys that can't change and None on their chips, and the sections and the
-    /// field's "Search" and ⌘F (#1636, where 0.4 read at 2.4:1).
     #[test]
     fn the_quiet_text_reads_in_dark_and_light() {
         use crate::palette::contrast;
@@ -1373,7 +1209,6 @@ mod tests {
         }
     }
 
-    /// Dark is the paper over the dark card and light the ink over the light one.
     #[test]
     fn dark_is_light_on_dark() {
         let lum = |c: Rgba| c.r + c.g + c.b;
@@ -1384,9 +1219,6 @@ mod tests {
         assert!(on.edge.is_some());
     }
 
-    /// In Settings what's on is the text's colour, a switch's knob on it the card's, never green
-    /// (#4092): it stands off the group as far as a name does, and its knob reads on it at WCAG's
-    /// 3:1 for a control. Off Settings' card, on is still the ground's accent.
     #[test]
     fn whats_on_is_the_text_colour_not_the_green() {
         for dark in [true, false] {
@@ -1404,9 +1236,6 @@ mod tests {
         assert_eq!(elsewhere.on, signal);
     }
 
-    /// Settings' main button is the text colour, not the green (the owner's), and its label
-    /// reads on it at WCAG's 4.5:1 for text in dark and light. Off Settings' card it keeps the
-    /// ground's accent.
     #[test]
     fn the_main_button_is_the_text_colour_and_its_label_reads() {
         for dark in [true, false] {
@@ -1421,10 +1250,6 @@ mod tests {
         assert_eq!(elsewhere.primary, signal);
     }
 
-    /// Settings' main button is the text's ink, which has no darker to go to in light: under the
-    /// pointer it goes a step toward its label and pressed a step further, each a step that
-    /// tells with the label still reading as text, in dark and light. A ground's accent goes each
-    /// channel darker, as every filled button does.
     #[test]
     fn the_main_button_tells_under_the_pointer_in_both_looks() {
         use crate::palette::{TELLS, TEXT, contrast};
@@ -1459,27 +1284,20 @@ mod tests {
         );
     }
 
-    /// The row for the threads kept is named by how many there are, in a form of its own for
-    /// none, for one and for more, and offers Remove All… only where there is one to remove.
     #[test]
     fn the_kept_row_is_named_by_its_count_and_removes_only_what_there_is() {
         let (none, one, two, many) = (kept_row(0), kept_row(1), kept_row(2), kept_row(12));
         assert!(!none.1, "Remove All… with nothing kept");
         assert!(one.1 && two.1 && many.1);
-        // None is said in words, one is one thread, and more are counted.
         assert!(!none.0.contains(|c: char| c.is_ascii_digit()), "{}", none.0);
         assert!(one.0.starts_with("1 thread ") && !one.0.contains("threads"));
         assert!(two.0.starts_with("2 threads ") && many.0.starts_with("12 threads "));
-        // Where they are is said the same way in each.
         let (_, place) = one.0.split_once("thread").unwrap();
         for name in [&none.0, &two.0, &many.0] {
             assert!(name.ends_with(place), "{name}");
         }
     }
 
-    /// Threads' Notify as Settings lays a setting out (its line_row), in the page's column at
-    /// Settings' least width: the window's, less the sidebar, the plane's margin and the page's
-    /// sides.
     struct NotifyRow;
 
     impl Render for NotifyRow {
@@ -1505,9 +1323,6 @@ mod tests {
         }
     }
 
-    /// At Settings' least width, every one of Notify's values is drawn whole, its segment as wide
-    /// as its words and inside the row, and an assistive app reads each whole. Where each was
-    /// drawn is read from what the assistive app is told, which a release build keeps too.
     #[gpui::test]
     fn every_notify_value_is_whole_at_the_least_width(cx: &mut gpui::TestAppContext) {
         use crate::needs_you::Notify;
@@ -1559,14 +1374,11 @@ mod tests {
     }
 }
 
-/// What an assistive app finds of a Settings view drawn in a test's window, once one asks: each
-/// place ⇥ stops, front to back, and each control it can press, with the role and name it reads.
 #[cfg(test)]
 pub mod spoken {
     use gpui::accesskit::{Action, Role};
     use gpui::{InputEvent, VisualTestContext};
 
-    /// A control as an assistive app reads it: its role, its name, and its value, if any.
     pub type Said = (Role, String, Option<String>);
 
     fn said(node: &gpui::accesskit::Node) -> Said {
@@ -1574,8 +1386,6 @@ pub mod spoken {
         (node.role(), name, node.value().map(str::to_string))
     }
 
-    /// Turns on what an assistive app sees, and lists what VoiceOver's press can press: every
-    /// node that takes a click, a pop-up's and a switch's too.
     pub fn pressable(cx: &mut VisualTestContext) -> Vec<Said> {
         cx.simulate_a11y_activation();
         cx.run_until_parked();
@@ -1586,7 +1396,6 @@ pub mod spoken {
             .collect()
     }
 
-    /// Each place ⇥ stops, from the first round to it again, as an assistive app reads it.
     pub fn stops(cx: &mut VisualTestContext) -> Vec<Said> {
         cx.simulate_a11y_activation();
         cx.update(|window, cx| {
@@ -1612,7 +1421,6 @@ pub mod spoken {
         stops
     }
 
-    /// `key` pressed and let go, as a keyboard sends it: Space and Return click on the release.
     pub fn press(key: &'static str, cx: &mut VisualTestContext) {
         cx.simulate_keystrokes(key);
         let keystroke = gpui::Keystroke::parse(key).unwrap();
@@ -1622,7 +1430,6 @@ pub mod spoken {
         cx.run_until_parked();
     }
 
-    /// Those of `said` an assistive app can't tell apart: no name, or no role of a control.
     pub fn unnamed(said: &[Said]) -> Vec<Said> {
         (said.iter())
             .filter(|(role, name, _)| {
@@ -1634,9 +1441,6 @@ pub mod spoken {
     }
 }
 
-/// A site's note in Settings › Agents' Site notes (#4122): the site's name over what its note
-/// holds, and a button that opens the note's own text under them, as an agent gets it, and
-/// closes it again. A press calls `toggle`.
 pub fn site_note_row(
     look: &Look,
     note: &'static crate::agents::notes::Note,
@@ -1656,8 +1460,6 @@ pub fn site_note_row(
     let head = frame()
         .child(text(look, name, Some(note.about().into())))
         .child(end([read.into_any_element()]));
-    // A line each, as the note's text has them: a part's name in a row's name's ink, its
-    // sentences grey under it, so an open note reads as its three parts.
     let words = opened.then(|| {
         let lines = note.text().trim_end().lines().map(|line| {
             let ink = match crate::agents::notes::PARTS.contains(&line) {

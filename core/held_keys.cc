@@ -35,12 +35,8 @@ namespace browser_core::held_keys {
 
 namespace {
 
-// The page answers the shortcut and the field it opens takes the keyboard well within it, on any
-// machine, so only a page that never answers, or a field that never opens, lasts it. Safari's
-// engine's pages say only when they don't keep a key, so one that keeps it lasts it too.
 constexpr base::TimeDelta kHoldFor = base::Seconds(1);
 
-// Which key a hold waits on the answer to.
 struct Key {
   base::TimeTicks time;
   int code = 0;
@@ -54,7 +50,6 @@ struct Key {
 
 void Unclaimed();
 
-// Hears the page's answer to the key a hold waits on, from the widget it went to.
 class Answer : public content::RenderWidgetHost::InputEventObserver,
                public content::RenderWidgetHostObserver {
  public:
@@ -74,7 +69,6 @@ class Answer : public content::RenderWidgetHost::InputEventObserver,
     ++generation_;
   }
 
-  // Whether it waits on the answer to |event|.
   bool Awaits(const blink::WebInputEvent& event) const { return key_ && key_->Is(event); }
 
   void OnInputEventAck(const content::RenderWidgetHost&,
@@ -86,13 +80,9 @@ class Answer : public content::RenderWidgetHost::InputEventObserver,
     }
     acks_.Reset();
     gone_.Reset();
-    // Chromium asks the app about a key the page didn't keep right after this (Answered), unless
-    // the page is hidden. A key the page kept, or one the app wasn't asked about, has no field.
     UnclaimedSoon();
   }
 
-  // Ends the hold as unclaimed after the task running, unless it has an answer by then. The keys
-  // go to the page from a task of their own, not from inside Chromium's answer to the key.
   void UnclaimedSoon() {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
@@ -104,7 +94,6 @@ class Answer : public content::RenderWidgetHost::InputEventObserver,
                        base::Unretained(this), generation_));
   }
 
-  // A page replaced before it answered, as one a navigation leaves, never will.
   void RenderWidgetHostDestroyed(content::RenderWidgetHost*) override {
     acks_.Reset();
     gone_.Reset();
@@ -113,7 +102,6 @@ class Answer : public content::RenderWidgetHost::InputEventObserver,
 
  private:
   std::optional<Key> key_;
-  // Counts the keys waited on, so a check made for one isn't the next one's.
   unsigned generation_ = 0;
   base::ScopedObservation<content::RenderWidgetHost, content::RenderWidgetHost::InputEventObserver>
       acks_{this};
@@ -121,13 +109,9 @@ class Answer : public content::RenderWidgetHost::InputEventObserver,
 };
 
 struct State {
-  // The page whose keys are held, or 0.
   bc_id tab = 0;
-  // The core holds them, rather than the host.
   bool in_core = false;
-  // The presses held, in the order typed.
   std::vector<input::NativeWebKeyboardEvent> keys;
-  // Their keys, whose releases are held too, so the page never gets a release before its press.
   std::set<int> down;
   Answer answer;
   base::OneShotTimer timer;
@@ -140,8 +124,6 @@ State& Held() {
   return *state;
 }
 
-// An input method composes past the hold, which has only keys: under Wayland, what it composes
-// while |tab|'s keys are held goes to the field they're held for, or back to the page.
 void HoldComposition(bc_id tab, bool hold, bool claimed) {
 #if BUILDFLAG(IS_LINUX)
   if (Window* window = Window::Showing(tab); window && window->widget()) {
@@ -150,8 +132,6 @@ void HoldComposition(bc_id tab, bool hold, bool claimed) {
 #endif
 }
 
-// Ends the hold, |claimed| by the field it was for or not. Returns the page whose keys were held
-// and the presses.
 std::pair<bc_id, std::vector<input::NativeWebKeyboardEvent>> End(bool claimed) {
   State& held = Held();
   held.timer.Stop();
@@ -163,7 +143,6 @@ std::pair<bc_id, std::vector<input::NativeWebKeyboardEvent>> End(bool claimed) {
   return {std::exchange(held.tab, 0), std::move(held.keys)};
 }
 
-// The page's focused frame's widget, which a key goes to, or null once the page went.
 content::RenderWidgetHost* WidgetOf(bc_id tab) {
   content::WebContents* contents = Tab::FromId(tab);
   if (!contents) {
@@ -173,14 +152,11 @@ content::RenderWidgetHost* WidgetOf(bc_id tab) {
   return (frame ? frame : contents->GetPrimaryMainFrame())->GetRenderWidgetHost();
 }
 
-// No field takes the keys: the page kept the shortcut, or nothing used it. So the page gets them as
-// typed, each press with the character it types and its release, which never reached the page:
-// Chromium drops what follows a press the browser kept. A host holding them is told to give them.
 void Unclaimed() {
   if (!Held().tab) {
     return;
   }
-  auto [tab, keys] = End(/*claimed=*/false);
+  auto [tab, keys] = End(false);
   if (const auto unclaimed = Host().held_keys_unclaimed) {
     unclaimed(Host().context);
   }
@@ -188,7 +164,6 @@ void Unclaimed() {
     fprintf(stderr, "browser: held %zu keys went to the page\n", keys.size());
   }
   for (const input::NativeWebKeyboardEvent& press : keys) {
-    // A key can close the page.
     content::RenderWidgetHost* widget = WidgetOf(tab);
     if (!widget) {
       return;
@@ -208,7 +183,7 @@ void Unclaimed() {
   }
 }
 
-}  // namespace
+}
 
 base::AutoReset<Asking> AskingAbout(bc_id tab, const input::NativeWebKeyboardEvent& key) {
   return base::AutoReset<Asking>(&g_asking, Asking{tab, &key});
@@ -218,7 +193,6 @@ void Hold(bool in_core) {
   if (!g_asking.tab || !g_asking.key) {
     return;
   }
-  // Another page's hold, which can't be the field's, ends as if nothing took its keys.
   if (Held().tab && Held().tab != g_asking.tab) {
     Unclaimed();
   }
@@ -243,7 +217,6 @@ bool Holds(bc_id tab, const input::NativeWebKeyboardEvent& event) {
     case blink::WebInputEvent::Type::kKeyUp:
       return held.down.contains(event.dom_code);
     default:
-      // The character a press the page got types, such as the shortcut's.
       return false;
   }
 }
@@ -259,14 +232,12 @@ void Answered(bc_id tab, const input::NativeWebKeyboardEvent& key, bool used) {
   }
   held.answer.Forget();
   if (!held.in_core) {
-    // The field opens, and the host holds the keys for it from here.
-    End(/*claimed=*/true);
+    End(true);
   }
-  // Otherwise they're held until the field has the keyboard (Give), or for kHoldFor.
 }
 
 void Give(void (*take)(void* context, const bc_key* keys, size_t count), void* context) {
-  auto [tab, keys] = End(/*claimed=*/true);
+  auto [tab, keys] = End(true);
   if (keys.empty() || !take) {
     return;
   }
@@ -275,7 +246,6 @@ void Give(void (*take)(void* context, const bc_key* keys, size_t count), void* c
   for (size_t i = 0; i < keys.size(); i++) {
     names.push_back(Tab::KeyName(keys[i], &modifiers[i]));
   }
-  // Not the page's: they go to the app's field.
   std::vector<bc_key> given;
   for (size_t i = 0; i < keys.size(); i++) {
     given.push_back({names[i].c_str(), modifiers[i], false, ""});
@@ -283,4 +253,4 @@ void Give(void (*take)(void* context, const bc_key* keys, size_t count), void* c
   take(context, given.data(), given.size());
 }
 
-}  // namespace browser_core::held_keys
+}

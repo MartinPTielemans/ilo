@@ -14,7 +14,6 @@ namespace browser_core {
 
 namespace {
 
-// A worker with no page asks with no frame, and is in no tab.
 bool Refused(content::RenderFrameHost* frame) {
   return frame && RefusesInAgentSpace(agent_space_rule::Ask::kDevice, frame);
 }
@@ -66,7 +65,7 @@ class BluetoothDelegate : public ChromeBluetoothDelegate {
   }
 };
 
-}  // namespace
+}
 
 std::unique_ptr<content::UsbDelegate> MakeUsbDelegate() {
   return std::make_unique<UsbDelegate>();
@@ -84,4 +83,4 @@ std::unique_ptr<content::BluetoothDelegate> MakeBluetoothDelegate() {
   return std::make_unique<BluetoothDelegate>(std::make_unique<ChromeBluetoothDelegateImplClient>());
 }
 
-}  // namespace browser_core
+}

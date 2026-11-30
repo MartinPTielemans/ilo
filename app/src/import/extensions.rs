@@ -1,19 +1,10 @@
-//! A Chromium profile's extensions, which the import lists with their Chrome Web Store pages and
-//! never installs (docs/ux-spec.md › Import from other browsers): their names from the manifests
-//! in its `Extensions` folder, and which were pinned from its `Preferences`. Another ad blocker
-//! stays off the list, as the browser blocks ads itself, until the user asks for it. One the user
-//! adds from the list that was pinned there is pinned here once it's in (owner, 2026-10-29).
-
 use std::cell::RefCell;
 use std::path::Path;
 
 use serde_json::Value;
 
-/// Where a Web Store extension's manifest says its updates come from.
 const WEB_STORE_UPDATES: &str = "https://clients2.google.com/service/update2/crx";
 
-/// The Web Store's ad blockers most people use, by id: uBlock Origin and its Lite, AdBlock,
-/// Adblock Plus, AdGuard and Ghostery. Others are known by their names (Extension::blocks_ads).
 const AD_BLOCKERS: [&str; 6] = [
     "cjpalhdlnbpafiamejdnhcphjbkeiagm",
     "ddkjiahejlhfcafbddmgiahcphecmpfh",
@@ -25,10 +16,8 @@ const AD_BLOCKERS: [&str; 6] = [
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Extension {
-    /// Chrome's id for it, the same in the Web Store and here.
     pub id: String,
     pub name: String,
-    /// It was pinned to the other browser's toolbar.
     pub pinned: bool,
 }
 
@@ -37,7 +26,6 @@ impl Extension {
         format!("https://chromewebstore.google.com/detail/{}", self.id)
     }
 
-    /// Whether it blocks ads, which the browser does itself with uBlock Origin built in.
     pub fn blocks_ads(&self) -> bool {
         let name = self.name.to_lowercase();
         AD_BLOCKERS.contains(&self.id.as_str())
@@ -47,8 +35,6 @@ impl Extension {
     }
 }
 
-/// The Web Store extensions the profile at `path` has, by name, but for themes and apps, which
-/// don't come here.
 pub fn read(path: &Path) -> Vec<Extension> {
     let pinned = pinned(path);
     let Ok(folders) = std::fs::read_dir(path.join("Extensions")) else {
@@ -67,7 +53,6 @@ pub fn read(path: &Path) -> Vec<Extension> {
     extensions
 }
 
-/// The ids of the extensions pinned to the toolbar, from the profile's `Preferences`.
 fn pinned(path: &Path) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(path.join("Preferences")) else {
         return Vec::new();
@@ -85,8 +70,6 @@ fn pinned(path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The name of the Web Store extension in `folder`, from its newest version's manifest, in its
-/// default language; none for one that isn't the Web Store's, a theme or an app.
 fn name(folder: &Path) -> Option<String> {
     let mut versions: Vec<_> = std::fs::read_dir(folder)
         .ok()?
@@ -110,7 +93,6 @@ fn name(folder: &Path) -> Option<String> {
     else {
         return Some(name.to_string());
     };
-    // A name the manifest leaves to its messages, which Chrome looks up ignoring case.
     let locale = text("default_locale").unwrap_or("en");
     let messages = version.join("_locales").join(locale).join("messages.json");
     let messages: Value = serde_json::from_str(&std::fs::read_to_string(messages).ok()?).ok()?;
@@ -122,8 +104,6 @@ fn name(folder: &Path) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
-/// The extensions the last import listed, from the browser named `from`, for the import view to
-/// show wherever it's drawn, in Settings or the first launch, until each is added or the app quits.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Listed {
     pub from: String,
@@ -132,12 +112,9 @@ pub struct Listed {
 
 thread_local! {
     static LISTED: RefCell<Listed> = RefCell::default();
-    /// The extensions added from the list that were pinned in the other browser, to pin once
-    /// they're in.
     static TO_PIN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Lists `extensions` from `from`, in place of what an import listed before.
 pub fn list(from: &str, extensions: Vec<Extension>) {
     LISTED.set(Listed {
         from: from.into(),
@@ -149,8 +126,6 @@ pub fn listed() -> Listed {
     LISTED.with_borrow(Listed::clone)
 }
 
-/// Takes the extension `id` off the list, as the user adds it, and returns it. One that was
-/// pinned is pinned once it's in (to_pin).
 pub fn take(id: &str) -> Option<Extension> {
     let at =
         LISTED.with_borrow(|listed| listed.extensions.iter().position(|each| each.id == id))?;
@@ -161,8 +136,6 @@ pub fn take(id: &str) -> Option<Extension> {
     Some(extension)
 }
 
-/// Of a profile's extensions `now`, each with whether it's pinned, those that weren't among `had`,
-/// were pinned in the other browser and aren't pinned here yet: each comes once, to pin.
 pub fn to_pin<'a>(had: &[&str], now: impl IntoIterator<Item = (&'a str, bool)>) -> Vec<String> {
     let added: Vec<(&str, bool)> = now
         .into_iter()

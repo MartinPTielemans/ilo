@@ -1,6 +1,5 @@
 use super::*;
 
-/// A folder of the test's own, empty.
 fn root(name: &str) -> PathBuf {
     let made = std::env::temp_dir().join(format!("thread-cards-{}-{name}", std::process::id()));
     _ = std::fs::remove_dir_all(&made);
@@ -8,7 +7,6 @@ fn root(name: &str) -> PathBuf {
     made.join(FOLDER)
 }
 
-/// A made-up picture: 3 by 2 pixels, each its own colour.
 fn picture() -> Pixels {
     Pixels {
         bgra: (0..24).map(|at| (at * 10) as u8).collect(),
@@ -25,8 +23,6 @@ fn names(folder: &Path) -> Vec<String> {
     names
 }
 
-/// An id is 32 hex digits of its own making, a new one each time; only that shape reads back,
-/// and printing one prints none of it.
 #[test]
 fn a_card_id_is_random_hex_and_prints_nothing() {
     let (one, other) = (CardId::new(), CardId::new());
@@ -45,9 +41,6 @@ fn a_card_id_is_random_hex_and_prints_nothing() {
     assert!(!format!("{one:?}").contains(one.as_str()));
 }
 
-/// A card is a folder named by its id alone, which only its owner can open, holding its line
-/// and its picture under the names of this file's own, each only its owner can read. They read
-/// back as written.
 #[test]
 fn a_card_is_its_line_and_picture_in_a_folder_of_its_own() {
     let root = root("written");
@@ -77,8 +70,6 @@ fn a_card_is_its_line_and_picture_in_a_folder_of_its_own() {
     assert_eq!(card.picture, Some(picture()));
 }
 
-/// Written again, a card holds what it was given that time alone: no picture leaves none of the
-/// one before, and with neither, nothing is left of it.
 #[test]
 fn a_card_written_again_keeps_nothing_of_the_one_before() {
     let root = root("again");
@@ -92,8 +83,6 @@ fn a_card_written_again_keeps_nothing_of_the_one_before() {
     assert!(!root.join(id.as_str()).exists());
 }
 
-/// A file someone changed reads as nothing: a line too long or with a control character, a
-/// picture that isn't a PNG or is too large, and anything that's a link.
 #[test]
 fn a_changed_card_reads_as_nothing() {
     let root = root("changed");
@@ -120,7 +109,6 @@ fn a_changed_card_reads_as_nothing() {
         _ = std::fs::remove_file(folder.join("line"));
         std::os::unix::fs::symlink(&elsewhere, folder.join("line")).unwrap();
         assert_eq!(read(&root, &id).line, None);
-        // Written over, the link goes and what it pointed to stays as it was.
         write(&root, &id, Some("Mine."), &Picture::Leave, None);
         assert_eq!(
             std::fs::read_to_string(&elsewhere).unwrap(),
@@ -130,7 +118,6 @@ fn a_changed_card_reads_as_nothing() {
     }
 }
 
-/// Removing one card leaves the others; Remove All leaves nothing.
 #[test]
 fn remove_takes_one_card_and_remove_all_takes_every_one() {
     let root = root("removed");
@@ -149,8 +136,6 @@ fn remove_takes_one_card_and_remove_all_takes_every_one() {
     assert!(!root.exists());
 }
 
-/// At launch, a card no kept record holds goes, and one a record holds stays. Anything not named
-/// as a card is left alone; with no card left, neither is the folder.
 #[test]
 fn the_sweep_takes_a_card_with_no_record_and_leaves_one_with_a_record() {
     let root = root("swept");
@@ -176,10 +161,6 @@ fn the_sweep_takes_a_card_with_no_record_and_leaves_one_with_a_record() {
     assert!(!root.exists());
 }
 
-/// Asked one after another, the jobs run in that order, each finding what the one before left: a
-/// card Remove All took is written again by a later Done; one taken out and written again holds
-/// only what came after; a sweep takes only what no record holds, a card written just before it
-/// too. Asked again once the queue is empty, it runs again.
 #[gpui::test]
 fn the_queue_runs_its_jobs_in_the_order_asked(cx: &mut gpui::TestAppContext) {
     let root = root("queue");
@@ -224,10 +205,6 @@ fn the_queue_runs_its_jobs_in_the_order_asked(cx: &mut gpui::TestAppContext) {
     assert_eq!(card(&second).line.as_deref(), Some("Back."));
 }
 
-/// A card's log is a file of its folder's own, only its owner can read, and reads back as the
-/// records written. One the app didn't write, or over a log's most, reads as none, and the rest
-/// of the card stays. A write with no log takes the one there out, as one over the most at the
-/// thread's Done is never written.
 #[test]
 fn a_cards_log_is_a_file_of_its_own_read_back_whole_or_not_at_all() {
     use crate::agents::kept::log::{self, Record};
@@ -266,7 +243,6 @@ fn a_cards_log_is_a_file_of_its_own_read_back_whole_or_not_at_all() {
 
     assert!(write(&root, &id, Some("Line."), &Picture::Remove, None));
     assert_eq!(names(&folder), ["line"]);
-    // A log alone is a card's.
     assert!(write(&root, &id, None, &Picture::Remove, Some(&text)));
     assert_eq!(names(&folder), ["log"]);
     assert!(remove(&root, &id));

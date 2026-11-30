@@ -1,16 +1,3 @@
-"""Which copy of the urlhaus list uBlock Origin keeps in a profile: its `! Updated:` day and the host
-it came from, such as `2026-10-14 malware-filter.pages.dev`, or `none` with no copy kept.
-
-uBlock Origin takes each list update from one of the list's mirrors at random, and the urlhaus
-list's mirrors have served copies a month apart and 2.5 against 12 MB, which put the launches on a
-selfie made from them in two modes 200 ms or more apart (#2906). So perf's selfie rows name the copy.
-
-The store is its extension storage, a LevelDB: its log (*.log) and tables (*.ldb), each record
-numbered as written, the newest standing. A table compresses its blocks with Snappy, and only a
-block's first 64 KB come out of it: a block ends with the entry that takes it past 4 KB, so a value
-that large starts in them, and the list's day is in its first lines.
-Usage: python3 -I check/ublock_urlhaus.py STORE"""
-
 import glob
 import os
 import re
@@ -34,7 +21,6 @@ def varint(b, i):
 
 
 def unsnappy(b, want):
-    """The block's length, and its first `want` bytes or more."""
     n, i = varint(b, 0)
     out = bytearray()
     while i < len(b) and len(out) < want:
@@ -72,7 +58,6 @@ def block_entries(data, offset, size, found):
     raw = data[offset : offset + size]
     n, b = unsnappy(raw, HEAD) if data[offset + size] == 1 else (size, raw)
     whole = len(b) >= n
-    # Past the block's last entry are its restarts and their count.
     end = n - 4 - 4 * struct.unpack_from("<I", b, n - 4)[0] if whole else len(b)
     i, key = 0, b""
     while i < end:
@@ -84,7 +69,7 @@ def block_entries(data, offset, size, found):
         tag = struct.unpack("<Q", key[-8:])[0]
         found.append((tag >> 8, tag & 0xFF, key[:-8], b[i : i + min(length, HEAD)]))
         if i + length > len(b):
-            return  # a value past what came out ends its block
+            return
         i += length
 
 
@@ -116,7 +101,6 @@ def log_entries(path, found):
     data = open(path, "rb").read()
     record, i = b"", 0
     while i + 7 <= len(data):
-        # Records don't cross a 32 KB block, whose last few bytes are left as zeros.
         if 32768 - i % 32768 < 7:
             i += 32768 - i % 32768
             continue

@@ -6,15 +6,8 @@ import { PAGE } from "../page";
 import { DownloadLink } from "./download";
 import { Wordmark } from "./wordmark";
 
-/** The pages the bar names, which mark the one a visitor is on. */
 export type Here = "/changelog" | "/help";
 
-/**
- * What every page is made of: the land it stands on, the bar, the page's own `children`, and the
- * foot, with `fine` as its fine print and `after` for what a page puts over itself. No React runs in
- * the browser, so nothing here or in a page can keep state or run an effect: what a page does is in
- * its two scripts, src/page.ts and then src/land.js, which measures the page the first has finished.
- */
 export function Shell({
   here,
   name,
@@ -23,7 +16,6 @@ export function Shell({
   children,
 }: {
   here?: Here;
-  /** The page's class on `main`, for what only it lays out. */
   name?: string;
   fine?: ReactNode;
   after?: ReactNode;
@@ -33,7 +25,6 @@ export function Shell({
   return (
     <>
       <canvas id="land" aria-hidden />
-      {/* Open on the land at the top of a page, and gathered into one dark pill once it moves. */}
       <header className="nav" id="nav">
         <div className="nav-in">
           <a className="nav-brand" href="/" aria-label="ilo, home" data-clear="0" data-pin="">

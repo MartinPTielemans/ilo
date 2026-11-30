@@ -1,8 +1,5 @@
-//! Extensions: their actions, questions, side panels and popups.
-
 use super::*;
 
-/// Where Add Extension… goes, as Dia's does.
 pub(crate) const WEB_STORE: &str = "https://chromewebstore.google.com/";
 
 pub(crate) unsafe extern "C" fn extensions_changed(
@@ -55,7 +52,6 @@ pub(crate) unsafe extern "C" fn extensions_changed(
         })
         .collect();
     update_shells(|shell, cx| shell.set_extensions(profile, extensions.clone(), cx));
-    // Over the window in front, once.
     update_window(front().0, |shell, cx| {
         shell.tell_crashed_extension(profile, cx)
     });
@@ -102,7 +98,6 @@ pub(crate) unsafe extern "C" fn window_extension_question(
 ) {
     let Some(question) = (unsafe { question.as_ref() }) else {
         if window == front().0 {
-            // check.sh waits for this line.
             log!("browser: extension question none");
             update_app(dialog::withdraw_chrome);
         }
@@ -122,7 +117,6 @@ pub(crate) unsafe extern "C" fn window_extension_question(
             .collect(),
     };
     let warnings = lines(question.warnings);
-    // check.sh waits for this line.
     log!(
         "browser: extension question {} asks {}",
         text(question.extension),
@@ -145,7 +139,6 @@ pub(crate) unsafe extern "C" fn window_extension_question(
             Arc::new(Image::from_bytes(ImageFormat::Png, png.to_vec()))
         }),
         message: text(question.title).into(),
-        // Chrome's heading, such as "It can:", leads its warnings, and there's none without them.
         detail: if list.is_empty() {
             "".into()
         } else {
@@ -169,7 +162,6 @@ pub(crate) unsafe extern "C" fn window_extension_question(
             dialog::ask_chrome(question, answered, cx);
         });
     }
-    // With no UI to ask in, Chrome isn't left waiting.
     if !asked {
         unsafe { bc::bc_extension_answer(id, false) };
     }
@@ -206,7 +198,6 @@ pub(crate) unsafe extern "C" fn window_extension_popup(
 ) {
     let extension = unsafe { CStr::from_ptr(extension) }.to_string_lossy();
     if WINDOWS.with_borrow(|windows| windows.iter().any(|open| open.id == window)) {
-        // check.sh waits for these lines.
         match extension.is_empty() {
             true => log!("browser: extension popup none"),
             false => log!("browser: extension popup {extension}"),

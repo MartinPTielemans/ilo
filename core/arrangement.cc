@@ -20,20 +20,15 @@ namespace browser_core::arrangement {
 
 namespace {
 
-// Each site's record: the SHA-256 of the arrangement turned on, in lowercase hex.
 constexpr char kRecords[] = "browser_core.arrangements";
 
-// The file, its list of changes, a change, a neighbour, its target and its fingerprint: deeper is
-// never the schema. JSONReader's depth counts the top level once more, so six containers take 7.
 constexpr size_t kMaxDepth = 7;
-// Further than any page is long or wide, in CSS pixels.
 constexpr double kMaxPlace = 1e6;
 
 std::string Hash(std::string_view bytes) {
   return base::ToLowerASCII(base::HexEncode(crypto::hash::Sha256(base::as_byte_span(bytes))));
 }
 
-// A Boost's site as Boosts::SiteOf makes it from a page's host, which names the app's files.
 bool IsSite(std::string_view site) {
   if (site.empty() || site.size() > 253 || site.front() == '.' || site.back() == '.' ||
       site.find("..") != std::string_view::npos) {
@@ -47,8 +42,6 @@ bool IsSite(std::string_view site) {
   return true;
 }
 
-// Whether |dict| has no key but |keys|: a field the schema doesn't name refuses the file, so
-// nothing unchecked rides along to the page.
 bool OnlyKeys(const base::DictValue& dict, std::initializer_list<std::string_view> keys) {
   for (const auto [key, value] : dict) {
     bool known = false;
@@ -62,8 +55,6 @@ bool OnlyKeys(const base::DictValue& dict, std::initializer_list<std::string_vie
   return true;
 }
 
-// Copies the string |key| of |from| to |to|. False if it's missing and |required|, or isn't a
-// string within the limit.
 bool CopyString(const base::DictValue& from,
                 std::string_view key,
                 base::DictValue& to,
@@ -97,7 +88,6 @@ std::optional<base::DictValue> Fingerprint(const base::Value* value) {
                        "nth"})) {
     return std::nullopt;
   }
-  // A tag name, as getElementsByTagName takes it.
   const std::string* tag = from.FindString("tag");
   if (!tag || tag->empty() || tag->size() > 64) {
     return std::nullopt;
@@ -110,7 +100,7 @@ std::optional<base::DictValue> Fingerprint(const base::Value* value) {
   base::DictValue fp;
   fp.Set("tag", *tag);
   for (std::string_view key : {"id", "role", "label", "name", "href", "src", "landmark", "text"}) {
-    if (!CopyString(from, key, fp, /*required=*/false)) {
+    if (!CopyString(from, key, fp, false)) {
       return std::nullopt;
     }
   }
@@ -124,7 +114,6 @@ std::optional<base::DictValue> Fingerprint(const base::Value* value) {
   return fp;
 }
 
-// "target": a path, a fingerprint or both, each of which must find exactly one element.
 std::optional<base::DictValue> Target(const base::Value* value) {
   if (!value || !value->is_dict()) {
     return std::nullopt;
@@ -134,7 +123,7 @@ std::optional<base::DictValue> Target(const base::Value* value) {
     return std::nullopt;
   }
   base::DictValue target;
-  if (!CopyString(from, "path", target, /*required=*/false) ||
+  if (!CopyString(from, "path", target, false) ||
       (target.FindString("path") && target.FindString("path")->empty())) {
     return std::nullopt;
   }
@@ -148,10 +137,9 @@ std::optional<base::DictValue> Target(const base::Value* value) {
   return target;
 }
 
-// An element's "name", "role" and "target" from |from| into |to|.
 bool Element(const base::DictValue& from, base::DictValue& to) {
-  if (!CopyString(from, "name", to, /*required=*/true) ||
-      !CopyString(from, "role", to, /*required=*/true)) {
+  if (!CopyString(from, "name", to, true) ||
+      !CopyString(from, "role", to, true)) {
     return false;
   }
   std::optional<base::DictValue> target = Target(from.Find("target"));
@@ -162,7 +150,6 @@ bool Element(const base::DictValue& from, base::DictValue& to) {
   return true;
 }
 
-// A settle's or a trade's other element.
 std::optional<base::DictValue> Neighbour(const base::Value* value) {
   if (!value || !value->is_dict() || !OnlyKeys(value->GetDict(), {"name", "role", "target"})) {
     return std::nullopt;
@@ -186,7 +173,6 @@ std::optional<base::DictValue> Change(const base::Value& value) {
   base::DictValue change;
   change.Set("kind", *kind);
   if (*kind == "settle") {
-    // Placed against one neighbour, before or after it, never both.
     const bool before = from.Find("before");
     if (before == static_cast<bool>(from.Find("after")) ||
         !OnlyKeys(from, {"kind", "name", "role", "target", before ? "before" : "after"})) {
@@ -238,7 +224,7 @@ std::optional<base::DictValue> Change(const base::Value& value) {
   return change;
 }
 
-}  // namespace
+}
 
 std::optional<base::DictValue> Parse(std::string_view bytes) {
   if (bytes.size() > kMaxBytes) {
@@ -269,7 +255,6 @@ std::string Write(const base::DictValue& arrangement) {
 }
 
 void RegisterPrefs(user_prefs::PrefRegistrySyncable* registry) {
-  // No sync flag: the record never leaves this computer.
   registry->RegisterDictionaryPref(kRecords);
 }
 
@@ -319,4 +304,4 @@ std::string Shadow(const Lift& lift) {
   return base::JoinString(parts, ", ");
 }
 
-}  // namespace browser_core::arrangement
+}

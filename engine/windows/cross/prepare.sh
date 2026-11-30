@@ -1,25 +1,9 @@
 #!/bin/bash
-# Prepares Chromium for Windows in <work>/src, cross-compiled on x64 Linux as Chromium's
-# docs/win_cross.md says, at the tags pins.ini names: the source tarball as
-# ungoogled-chromium-portablelinux unpacks it, with ungoogled-chromium's patches and
-# ungoogled-chromium-windows's, the Windows-only sources and GN args the latter adds, and Chrome's
-# win64 optimization profile. ungoogled-chromium-windows builds on Windows with its own LLVM and
-# Rust; here the tools are portablelinux's (Google's Linux clang and Rust, and the patches it needs
-# for the host), so the Windows patches that only serve its host or its toolchain are left out.
-# Microsoft's compiler, linker and SDK come from the zip in $ILO_WIN_TOOLCHAIN (engine/README.md,
-# Windows). Then links the core in as //browser_core, applies our series and puts ilo's icon in
-# Chromium's place (tree.sh). Prints the tree's path. build.sh builds from it, and
-# .github/workflows/engine-windows-cross.yml keeps one on its runner. Needs about 40 GB, and as much
-# again while a new version comes in.
-#
-# As in linux/prepare.sh, a new tag is prepared whole in <work>/next and copied over the tree by
-# content, so the next build recompiles only what changed.
 set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: prepare.sh <work directory>" >&2 && exit 2; }
 work=$(mkdir -p "$1" && cd "$1" && pwd)
 . "$(dirname "$0")/../../tree.sh"
 src=$work/src
-# Their scripts log to stdout; this prints only the tree's path there.
 exec 3>&1 1>&2
 
 fail() {
@@ -27,9 +11,6 @@ fail() {
   exit 1
 }
 
-# Microsoft's toolchain, checked before anything is downloaded: the zip
-# depot_tools/win_toolchain/package_from_installed.py made, named by its hash, and vs_files beside
-# it, a case-insensitive mount (ciopfs) for the SDK, whose headers include each other in any case.
 toolchain=${ILO_WIN_TOOLCHAIN:-}
 [ -n "$toolchain" ] || fail "ILO_WIN_TOOLCHAIN isn't set: the directory with the Windows toolchain's zip (engine/README.md, Windows)"
 zips=("$toolchain"/*.zip)
@@ -58,8 +39,6 @@ ucl_tag=$(git config -f "$engine/pins.ini" ungoogled-chromium-portablelinux.tag)
 ucw=$work/ucw
 ucl=$work/ucl
 clone ungoogled-chromium-windows "$ucw_tag" "$ucw"
-# On the pinned Chromium, Windows takes portablelinux's host patches as the Linux engine does,
-# rebased by ilo if it was (tree.sh).
 ucl_stamp=$ucl_tag
 [ "${ucw_tag%%-*}" != "$(git config -f "$engine/pins.ini" chromium.version)" ] ||
   ucl_stamp=$(platform_stamp ungoogled-chromium-portablelinux "$ucl_tag")
@@ -76,20 +55,13 @@ check_ungoogled "$ucw/ungoogled-chromium" "ungoogled-chromium-windows $ucw_tag"
 . "$ucl/scripts/shared.sh"
 setup_paths
 
-# The patches after ungoogled-chromium's. Each one left out is named, so a tag that drops or renames
-# one stops here to be looked at again.
 windows_skipped=(
-  # Its host's Microsoft rc.exe, in place of rc.py, which runs here with Google's Linux rc.
   windows-disable-rcpy windows-fix-rc windows-fix-rc-terminating-error
-  # Building gn and finding Python on Windows.
   windows-fix-building-gn windows-fix-python
-  # Its host runs midl and mc again; here, as in Chromium's cross builds, their outputs are copied.
   windows-disable-win-build-output
-  # Its own LLVM, Rust and Windows TypeScript.
   windows-fix-building-with-rust windows-fix-complex-builtins windows-disable-clang-version-check
   windows-fix-unsupported-llvm-flags windows-fix-typescript-lib-dom
 )
-# portablelinux's patches for a Linux host's Python, Node, esbuild and TypeScript.
 host_patches=(
   chromium-138-drop-nodejs-version-check chromium-153-revert-hermetic-python
   chromium-154-use-system-tsc chromium-155-use-system-esbuild chromium-156-revert-use-typescript-go
@@ -112,24 +84,11 @@ done
   printf 'ungoogled-chromium/portablelinux/%s.patch\n' "${host_patches[@]}"
 } >"$patches/series"
 
-# ungoogled-chromium prunes the outputs of Microsoft's midl and mc that Chromium keeps in
-# win_build_output, and the import libraries the windows-rs crates link, as binaries. Its Windows
-# build makes them again with Microsoft's tools and downloads the libraries again; neither runs on
-# Linux, where Chromium's cross build copies them from the tree, so they stay.
 grep -vE '(^|/)win_build_output/|^chrome/app/etw_events/|^third_party/rust/chromium_crates_io/vendor/windows_[a-z0-9_]+_msvc-v0_52/lib/' \
   "$_main_repo/pruning.list" >"$work/pruning.list"
 
-# update.py downloads clang's Windows runtime when the .gclient beside src targets Windows.
 echo "target_os = ['win']" >"$work/.gclient"
 
-# ungoogled-chromium's GN args and ungoogled-chromium-windows's, less its LLVM's version and its
-# own Crubit build's root, and with portablelinux's sysroot and V8 metagen settings for the Linux
-# host, which builds the build's tools. Chromium's Rust package has Crubit where the root defaults
-# to, //third_party/rust-toolchain, and metagen's libclang is one of the paths ungoogled-chromium
-# prunes. V8's snapshot goes into chrome.dll: a cross build has no context snapshot, as making one
-# would build Blink for Linux too, and the plain snapshot_blob.bin it would load instead is in
-# neither FILES.cfg nor mini_installer's dependencies, which stops gn gen. PlayReady, which Chromium
-# turns on only for Chrome's own builds, plays protected video on Windows (decision 1).
 write_args() {
   mkdir -p "$1"
   {
@@ -140,9 +99,6 @@ write_args() {
   } >"$1/args.gn"
 }
 
-# The Windows target's tools Google builds for Linux hosts, which the tarball lacks: rc, the
-# resource compiler rc.py runs, checked against the hash in the tree; and the win64 optimization
-# profile (chrome_pgo_phase=2), from where ungoogled-chromium's git checkout gets it.
 target_tools() {
   local tree=$1 rc sha pgo
   rc=$tree/build/toolchain/win/rc/linux64/rc
@@ -163,8 +119,6 @@ target_tools() {
 
 tags="$ucw_tag $ucl_stamp"
 if [ "$(cat "$src/.windows-tags" 2>/dev/null)" != "$tags" ]; then
-  # portablelinux's scripts/build.sh, with the Windows patches and downloads, in the scratch tree.
-  # Each step leaves a stamp there, so a run that stopped goes on where it was.
   _src_dir=$work/next
   _out_dir=$_src_dir/out/Default
   fetch_sources false false
@@ -202,16 +156,11 @@ target_tools "$src"
 remove_agent_instructions "$src"
 apply_series "$src"
 windows_icons "$src"
-# Rewritten only when they change, as a newer args.gn makes ninja run gn again.
 args=$(mktemp -d)
 trap 'rm -rf "$args"' EXIT
 write_args "$args"
 cmp -s "$args/args.gn" "$src/out/Default/args.gn" || cp "$args/args.gn" "$src/out/Default/args.gn"
 
-# The toolchain unpacked into the mount, and build/win_toolchain.json pointing at it, which is how
-# GN's Windows toolchain finds it. depot_tools hashes what it unpacked and remembers it, so this is
-# quick once done. vs_toolchain.py would mount ciopfs itself, which the runner can't; it calls
-# nothing here as long as the toolchain's Visual Studio is the one Chromium packages.
 vs_wanted=$(sed -n "s/^ *('\([0-9]*\)', '[0-9.]*'), *# The VS version in our packaged toolchain.*/\1/p" "$src/build/vs_toolchain.py")
 sdk_wanted=$(sed -n "s/^SDK_VERSION = '\(.*\)'$/\1/p" "$src/build/vs_toolchain.py")
 [ -n "$vs_wanted" ] && [ -n "$sdk_wanted" ] ||
@@ -225,7 +174,6 @@ vs=$(cat "$toolchain/vs_files/$toolchain_hash/VS_VERSION")
 [ -d "$toolchain/vs_files/$toolchain_hash/Windows Kits/10/Include/$sdk_wanted" ] ||
   fail "the Windows toolchain lacks the Windows SDK $sdk_wanted (engine/README.md, Windows)"
 
-# The toolchain as setup_toolchain gives it to gn's bootstrap, in the tree it's now in.
 clang=$src/third_party/llvm-build/Release+Asserts/bin
 export CC=$clang/clang CXX=$clang/clang++ AR=$clang/llvm-ar NM=$clang/llvm-nm LLVM_BIN=$clang
 resource="-resource-dir=$("$CC" --print-resource-dir) -B$clang"

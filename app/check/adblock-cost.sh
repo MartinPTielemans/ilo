@@ -1,14 +1,4 @@
 # check.sh runs this at 760, only when named.
-# Ad blocking's cost against the performance gate (principle 1, docs/roadmap.md): adblock-parity's
-# sites, each in a new profile, first with Settings' Block ads and trackers on, as adblock-parity
-# loads them with uBlock Origin, then with it turned off there before the first site. It gives each
-# pass's median load, from Return in the command bar to the page's load, over the sites both
-# loaded, and the memory of every process of the browser's after the last site, each with ad
-# blocking on and off. Numbers, not a pass or fail: a page's load over the internet moves from run to
-# run. It needs the network and the sites, so it runs only when named: ./check.sh adblock-cost.
-# It leaves adblock-parity/ and adblock-off/, with each pass's sites.tsv and memory.json, and no
-# pictures, which only adblock-parity takes.
-# Neither pass is held to another run's table: the off pass blocks nothing by design.
 ADBLOCK_PARITY_BASELINE=
 ADBLOCK_PARITY_NO_CAPTURE=1
 engine=ublock

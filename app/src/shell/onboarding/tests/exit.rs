@@ -1,5 +1,3 @@
-//! First run's exit (first-run v9 §10) and the hint it leaves under the landing field.
-
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui::{
@@ -17,7 +15,6 @@ use crate::theme::Appearance;
 use crate::tokens::shell::onboarding::card as t;
 use crate::tokens::shell::onboarding::exit as x;
 
-/// The card at its last step, its lines heard from here.
 fn at_the_end(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let (shell, cx, host) = first_window(cx);
     started(&shell, cx);
@@ -28,19 +25,15 @@ fn at_the_end(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
     (shell, cx, host)
 }
 
-/// The window the host grew first run's to in these tests.
 const GROWN: (f32, f32) = (1200., 800.);
 
-/// The last step's Start Browsing pressed where the host grows first run's window, and grown.
 fn pressed_and_grown(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) {
     host.grows_first_run.set(true);
     cx.simulate_keystrokes("enter");
-    // The host grows the window as it answers.
     cx.simulate_resize(size(px(GROWN.0), px(GROWN.1)));
     later(shell, cx, x::CONTENT);
 }
 
-/// The plates the layer has drawn since the press, none for a frame with no card.
 fn plates() -> Vec<Option<Plate>> {
     DRAWN.with_borrow(|drawn| {
         drawn
@@ -50,12 +43,10 @@ fn plates() -> Vec<Option<Plate>> {
     })
 }
 
-/// How many of the heard lines are `line`.
 fn heard(lines: &[String], line: &str) -> usize {
     lines.iter().filter(|each| *each == line).count()
 }
 
-/// What the host was asked to shape first run's window to, in order: width, height, radius.
 fn shapes(said: &[String]) -> Vec<(f32, f32, f32)> {
     said.iter()
         .filter_map(|said| said.strip_prefix("first run shaped "))
@@ -70,9 +61,6 @@ fn shapes(said: &[String]) -> Vec<(f32, f32, f32)> {
         .collect()
 }
 
-/// Start Browsing asks the host once, at the press, whether it grows first run's window, and only
-/// at the exit's end says first run is done, once, closes first run's window, opens the new tab
-/// and puts up the hint, in that order.
 #[gpui::test]
 fn the_exit_ends_once_and_in_order(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -110,8 +98,6 @@ fn the_exit_ends_once_and_in_order(cx: &mut TestAppContext) {
     );
 }
 
-/// Where the host doesn't grow the window, the card fades whole over the cross-fade alone, and
-/// the host is never asked to shape it.
 #[gpui::test]
 fn without_a_grow_the_card_cross_fades(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -123,9 +109,6 @@ fn without_a_grow_the_card_cross_fades(cx: &mut TestAppContext) {
     assert!(shapes(&host.take()).is_empty(), "shaped on a no");
 }
 
-/// Where the host grows it, the card grows from its own size to the window's as the window is
-/// on each frame, the host's glass shaped after it, ending at the window's bounds and the
-/// window's corners, and the exit ends with the grow.
 #[gpui::test]
 fn with_a_grow_the_card_grows_to_its_window(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -156,13 +139,10 @@ fn with_a_grow_the_card_grows_to_its_window(cx: &mut TestAppContext) {
     assert_eq!(step(&shell, cx), None);
 }
 
-/// A grown exit ends once the card is within `rest` of its window on every side, before the
-/// grow's curve reaches its length, whose tail moves it less than that.
 #[gpui::test]
 fn a_grown_exit_ends_at_rest_before_the_curves_length(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
     pressed_and_grown(&shell, cx, &host);
-    // When the curve brings the card within `rest` of the window, by the exit's own frames.
     let rest = (0..=1000)
         .map(|i| x::CONTENT + x::GROW * i as f32 / 1000.)
         .find(|&at| {
@@ -180,9 +160,6 @@ fn a_grown_exit_ends_at_rest_before_the_curves_length(cx: &mut TestAppContext) {
     assert_eq!(step(&shell, cx), None, "ended at rest");
 }
 
-/// The frame a grown exit ends on still draws the card, the whole window: first run's window
-/// stays on screen until the browser window is, and a frame of it with no card is its glass bare.
-/// The cross-fade's last frame, the card faded out, draws none.
 #[gpui::test]
 fn a_grown_exits_last_frame_is_the_grown_card(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -194,8 +171,6 @@ fn a_grown_exits_last_frame_is_the_grown_card(cx: &mut TestAppContext) {
     assert_eq!(plates().last(), Some(&Some(whole)), "the frame it ends on");
 }
 
-/// First run's end reaches the host with the shell free to draw, so the Mac's host can draw the
-/// browser window before it puts it on screen, and the window comes drawn rather than blank.
 #[gpui::test]
 fn the_browser_window_can_draw_as_first_run_ends(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -223,11 +198,6 @@ fn a_cross_fades_last_frame_draws_no_card(cx: &mut TestAppContext) {
     assert_eq!(plates().last(), Some(&None));
 }
 
-/// As the card grows, the host's glass is given each frame's own shape and the card is drawn in
-/// that shape on the same frame, centred in its window: the host commits the shape as it's told it,
-/// so the glass goes out with the frame that draws the card in it, never a frame behind it, and the
-/// fill and the glass grow together. The frame the exit ends on draws the grown card whole, its
-/// glass told the same.
 #[gpui::test]
 fn the_exits_card_is_drawn_in_its_glass_shape_on_each_frame(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -258,18 +228,14 @@ fn the_exits_card_is_drawn_in_its_glass_shape_on_each_frame(cx: &mut TestAppCont
         }
     }
     assert!(grew >= 4, "the glass grew frame by frame: {drawn:?}");
-    // The frame it ends on is the grown card and its glass the same, the last the host was told.
     let ((_, _, w, h, radius), _, glass) = *frames.last().unwrap();
     assert_eq!(glass, (w, h, radius));
     assert_eq!(shapes(&host.take()).last().copied(), Some(glass));
 }
 
-/// The step's knot fades with the card's words and the plate grows plain: the exit draws no knot
-/// of its own, so each of its frames draws as many as a frame of the step at rest.
 #[gpui::test]
 fn the_exit_draws_no_knot_of_its_own(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
-    // Each frame of the layer draws the step's knot.
     let knots = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         let frames = plates().len();
         KNOTS.set(0);
@@ -283,9 +249,6 @@ fn the_exit_draws_no_knot_of_its_own(cx: &mut TestAppContext) {
     assert_eq!(growing, frames, "one a frame as the card grows");
 }
 
-/// The grown card's fill ends on the browser window's tint alone, the ground the window shows
-/// with none of its content, so the window takes the card's place unseen: never the tint with
-/// the pages' card over it, which over the window's own material reads as the tint twice.
 fn the_fill_ends_on_the_tint(appearance: Appearance, cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
     shell.update(cx, |shell, cx| {
@@ -294,7 +257,6 @@ fn the_fill_ends_on_the_tint(appearance: Appearance, cx: &mut TestAppContext) {
     cx.run_until_parked();
     let page = shell.read_with(cx, |shell, _| shell.window_tint());
     pressed_and_grown(&shell, cx, &host);
-    // How far the last frame's fill is from the tint, at most, in a channel.
     let off = || {
         let (_, fill, _) = DRAWN.with_borrow(|drawn| drawn.last().copied().flatten().unwrap());
         [
@@ -324,9 +286,6 @@ fn the_grown_cards_fill_ends_on_the_tint_in_light(cx: &mut TestAppContext) {
     the_fill_ends_on_the_tint(Appearance::Light, cx);
 }
 
-/// Where the card grows to the browser window, the press opens the window's first Space and its
-/// bar at once, as ⌘T has it, its hint with it, under the card with the window, so the window
-/// takes the card's place with them drawn; the exit's end opens no second.
 #[gpui::test]
 fn a_grown_exit_opens_the_bar_at_the_press(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -353,14 +312,10 @@ fn a_grown_exit_opens_the_bar_at_the_press(cx: &mut TestAppContext) {
     assert_eq!(heard(&lines, "browser: onboarding done"), 1);
 }
 
-/// How far the browser window's content has come in, as its next frame draws it.
 fn content_shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> f32 {
     shell.read_with(cx, |shell, _| shell.content_shown())
 }
 
-/// The browser window's own content waits through a grown exit, the window its tint alone under
-/// the card, then comes in over `reveal` from the frame the window takes the card's place, and
-/// stays whole after. A cross-fade's window has it whole throughout.
 #[gpui::test]
 fn the_windows_content_comes_in_once_it_takes_the_cards_place(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -410,7 +365,6 @@ fn a_cross_fades_window_has_its_content_whole(cx: &mut TestAppContext) {
     assert_eq!(content_shown(&shell, cx), 1.);
 }
 
-/// With Reduce Motion the exit is the cross-fade alone, and the host is never asked to grow.
 #[gpui::test]
 fn reduce_motion_never_asks_for_a_grow(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -424,7 +378,6 @@ fn reduce_motion_never_asks_for_a_grow(cx: &mut TestAppContext) {
     assert_eq!(host.asked_to_grow.get(), 0);
 }
 
-/// While the exit plays, a key or a click reaches no button of the card and opens nothing.
 #[gpui::test]
 fn the_exit_takes_no_key_or_click(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -440,8 +393,6 @@ fn the_exit_takes_no_key_or_click(cx: &mut TestAppContext) {
     assert_eq!(host.command_bars.borrow().len(), 1, "one bar, the end's");
 }
 
-/// A press on the card away from its controls moves the window, but not while it leaves, when
-/// the card may be the whole window. The test window panics at a move, so this one would fail.
 #[gpui::test]
 fn the_exit_moves_no_window(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -463,8 +414,6 @@ fn the_exit_moves_no_window(cx: &mut TestAppContext) {
     assert_eq!(step(&shell, cx), None);
 }
 
-/// First run has ended as Start Browsing is pressed: ⌘Q in the exit leaves no step to resume,
-/// and the exit still ends, with no new tab for the quit.
 #[gpui::test]
 fn a_quit_in_the_exit_leaves_first_run_ended(cx: &mut TestAppContext) {
     let dir = kept_dir(cx);
@@ -483,7 +432,6 @@ fn a_quit_in_the_exit_leaves_first_run_ended(cx: &mut TestAppContext) {
     assert_eq!(heard(&crate::heard::take(), "browser: onboarding done"), 1);
 }
 
-/// The card ended, its hint up.
 fn ended(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let (shell, cx, host) = at_the_end(cx);
     cx.simulate_keystrokes("enter");
@@ -493,7 +441,6 @@ fn ended(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<
     (shell, cx, host)
 }
 
-/// The hint goes at the first key, not at a modifier alone, and nothing brings it back.
 #[gpui::test]
 fn the_hint_goes_at_the_first_key_for_good(cx: &mut TestAppContext) {
     let (shell, cx, _) = ended(cx);
@@ -510,8 +457,6 @@ fn the_hint_goes_at_the_first_key_for_good(cx: &mut TestAppContext) {
     assert!(shell.read_with(cx, |shell, _| !shell.in_hint));
 }
 
-/// An input method's first mark in a bar's field takes the hint away though no key observer
-/// hears it, and nothing of what it marked is logged.
 #[gpui::test]
 fn a_compositions_first_mark_takes_the_hint(cx: &mut TestAppContext) {
     let (shell, cx, host) = ended(cx);
@@ -530,7 +475,6 @@ fn a_compositions_first_mark_takes_the_hint(cx: &mut TestAppContext) {
     );
 }
 
-/// Closing ⌘T's bar the end left up takes the hint with it, as it was under the bar's field.
 #[gpui::test]
 fn the_hint_goes_with_the_bar(cx: &mut TestAppContext) {
     let (shell, cx, _) = ended(cx);
@@ -538,7 +482,6 @@ fn the_hint_goes_with_the_bar(cx: &mut TestAppContext) {
     assert!(shell.read_with(cx, |shell, _| !shell.in_hint));
 }
 
-/// The hint says the new tab's own key, as the user has it bound, and none where it has none.
 #[gpui::test]
 fn the_hint_says_the_new_tabs_own_key(cx: &mut TestAppContext) {
     let (shell, cx, _) = ended(cx);
@@ -548,16 +491,12 @@ fn the_hint_says_the_new_tabs_own_key(cx: &mut TestAppContext) {
     assert!(drawn, "⌘T is bound by default");
 }
 
-/// Draws the next frame, if anything asked for one, and says how many the card has drawn since
-/// the press.
 fn next_frame(cx: &mut VisualTestContext) -> usize {
     cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
     plates().len()
 }
 
-/// Start Browsing pressed where the host grows first run's window, with the new tab's bar
-/// waiting to draw its first frame as the Mac's host has it, and the press's own frame drawn.
 fn pressed_with_the_bar_waiting(cx: &mut VisualTestContext, host: &Recorder) -> usize {
     host.grows_first_run.set(true);
     host.bar_waits.set(true);
@@ -567,10 +506,6 @@ fn pressed_with_the_bar_waiting(cx: &mut VisualTestContext, host: &Recorder) -> 
     next_frame(cx)
 }
 
-/// Under a grown card, the exit's next frame waits for the new tab's bar, opened at the press, to
-/// draw its first, which the Mac's host draws behind the card's queued frames (#4490): one frame
-/// alone, in the content's fade, and the card draws on once the bar has drawn. Nothing after it
-/// waits again.
 #[gpui::test]
 fn a_grown_exit_holds_one_frame_for_the_bars_first(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -614,8 +549,6 @@ fn a_grown_exit_holds_one_frame_for_the_bars_first(cx: &mut TestAppContext) {
     );
 }
 
-/// A bar that doesn't draw holds the card's frame `bar-hold` and no longer, and the exit ends on
-/// its grown card as ever.
 #[gpui::test]
 fn a_held_exit_frame_waits_bar_hold_at_most(cx: &mut TestAppContext) {
     let (shell, cx, host) = at_the_end(cx);
@@ -626,7 +559,6 @@ fn a_held_exit_frame_waits_bar_hold_at_most(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(next_frame(cx) > drawn, "held past bar-hold");
 
-    // The frame the exit ends on isn't held, the bar drawn or not.
     later(&shell, cx, x::GROW);
     assert_eq!(step(&shell, cx), None, "the exit ended");
     let [_, to_radius] = x::CORNERS;
@@ -634,8 +566,6 @@ fn a_held_exit_frame_waits_bar_hold_at_most(cx: &mut TestAppContext) {
     assert_eq!(plates().last(), Some(&Some(whole)), "the frame it ends on");
 }
 
-/// With the bar's first frame drawn already, as a host that draws it as it's asked has it, and
-/// where the card fades whole, no frame waits.
 #[gpui::test]
 fn no_exit_frame_waits_for_a_bar_that_drew(cx: &mut TestAppContext) {
     let (_, cx, host) = at_the_end(cx);

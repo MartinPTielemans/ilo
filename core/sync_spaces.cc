@@ -63,12 +63,8 @@ namespace {
 
 using Entity = sync_spaces_pb::SpaceEntity;
 
-// Long enough that a run of changes, such as ten links opened at once or a redirect chain, is one
-// look and one commit, and short enough that the other devices have it within about 2 s.
 constexpr base::TimeDelta kSettle = base::Seconds(1);
 
-// How far on a Today tab's last showing must be from what the account has before it's sent: about
-// once an hour a tab, never on every switch, close enough for auto-archive's 6 hours or more.
 constexpr int64_t kSeenStep = 60 * 60;
 
 std::string Key(const base::Uuid& id) {
@@ -79,8 +75,6 @@ std::string TodayKey(const base::Uuid& id) {
   return kTodayPrefix + Key(id);
 }
 
-// The node id in |key|, an entity's id: a Today tab's or today's folder's after its prefix, which
-// Index() goes by, as a tab or folder keeps its node as it's pinned or unpinned.
 std::string NodeKey(const std::string& key) {
   return base::StartsWith(key, kTodayPrefix) ? key.substr(sizeof(kTodayPrefix) - 1) : key;
 }
@@ -109,7 +103,6 @@ std::optional<Entity> Parse(const syncer::EntityData& data) {
   return entity;
 }
 
-// A change of what a newer ilo wrote.
 bool Newer(const std::unique_ptr<syncer::EntityChange>& change) {
   if (change->type() == syncer::EntityChange::ACTION_DELETE) {
     return false;
@@ -125,21 +118,16 @@ std::unique_ptr<syncer::EntityData> DataOf(const Entity& entity) {
   return data;
 }
 
-// The Spaces sync keeps, the user's: an agent's goes with its agent.
 bool Synced(const Space* space) {
   return !space->agent() && space->node().id.is_valid();
 }
 
-// Whether |node|, a row's node id as NodeKey gives it, is that of a tab the user handed an agent
-// (handed.h): theirs still, though in no Space sync keeps for as long as the agent has it.
 bool Handed(const std::string& node) {
   return std::ranges::any_of(handed::All(), [&](const auto& each) {
     return each.second.node.id.is_valid() && Key(each.second.node.id) == node;
   });
 }
 
-// The device's own first Space, made because a browser needs one, while it gives way to the
-// account's (space_default.h): its only one, which the user hasn't made theirs. Else null.
 Space* UntouchedDefault() {
   std::vector<Space*> own = Space::All();
   std::erase_if(own, [](Space* space) { return !Synced(space); });
@@ -157,22 +145,16 @@ Space* UntouchedDefault() {
   return GivesWay(first) ? space : nullptr;
 }
 
-// Whether a Today tab at |url| syncs its page: not one that can't open on another computer, or that
-// holds the page itself, such as a data: URL.
 bool Syncs(const GURL& url) {
   return url.is_valid() && !url.SchemeIs(url::kDataScheme) && !url.SchemeIsBlob() &&
          !url.SchemeIs(url::kJavaScriptScheme) && !url.SchemeIsFileSystem() &&
          !url.SchemeIs(url::kAboutScheme);
 }
 
-// When |row|, a Today tab, was last shown here, in seconds: now while a window shows it.
 int64_t SeenHere(bc_id row, const Tab& tab) {
   return (Window::Showing(row) ? base::Time::Now() : tab.last_seen()).ToTimeT();
 }
 
-// Every Space, pinned tab, folder and Today tab as sync knows them now, by id. A Today tab's last
-// showing is |known|'s unless it's an hour on from it, and one with no page that syncs, as a tab
-// yet to start loading or one on a data: URL, is as |known| has it, if at all.
 std::map<std::string, Entity> Current(const std::map<std::string, Entity>& known) {
   std::map<std::string, Entity> all;
   for (Space* space : Space::All()) {
@@ -216,7 +198,6 @@ std::map<std::string, Entity> Current(const std::map<std::string, Entity>& known
         }
       }
     }
-    // Its today's folders, by name and icon alone, as a pinned folder is.
     for (bc_id folder : space->TodayFolders()) {
       const Space::Node* node = space->NodeOf(folder);
       if (!node || !node->id.is_valid()) {
@@ -262,8 +243,6 @@ std::map<std::string, Entity> Current(const std::map<std::string, Entity>& known
       const bool sent = was != known.end() && was->second.has_seen();
       each.set_seen(sent && here < was->second.seen() + kSeenStep ? was->second.seen() : here);
     }
-    // A tab the user handed an agent out of this Space, a Today tab or a pinned one, is as |known|
-    // has it, if at all (sync_spaces_handed.h). Back in the Space, it's sent as it is then.
     for (const auto& [tab, mark] : handed::All()) {
       if (mark.home == space->id() && mark.node.id.is_valid()) {
         SendAsKnown(mark.pin ? Key(mark.node.id) : TodayKey(mark.node.id), known, all);
@@ -273,13 +252,10 @@ std::map<std::string, Entity> Current(const std::map<std::string, Entity>& known
   return all;
 }
 
-// Whether |row| is one of |space|'s Today tabs or today's folders.
 bool IsToday(const Space& space, bc_id row) {
   return row && (std::ranges::contains(space.today(), row) || space.IsTodayFolder(row));
 }
 
-// Whether |a| and |b| differ only in their title, which rides along with the next change rather
-// than being sent alone, as a page's title changes as it loads and after.
 bool OnlyTitle(const Entity& a, const Entity& b) {
   Entity a_untitled = a;
   Entity b_untitled = b;
@@ -288,10 +264,8 @@ bool OnlyTitle(const Entity& a, const Entity& b) {
   return a_untitled.SerializeAsString() == b_untitled.SerializeAsString();
 }
 
-// Where a Space, pinned tab, folder or Today tab is on this device.
 struct Local {
   Space* space = nullptr;
-  // The pinned tab, folder or Today tab, or 0 for the Space itself.
   bc_id row = 0;
 };
 
@@ -338,16 +312,10 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
 
   bool paused() const { return paused_; }
 
-  // syncer::DataTypeSyncBridge:
   std::unique_ptr<syncer::MetadataChangeList> CreateMetadataChangeList() override {
     return std::make_unique<syncer::InMemoryMetadataChangeList>();
   }
 
-  // The first sync of this device's Spaces with the account's: each side keeps its own and gets the
-  // other's, as a first sync of bookmarks does, since neither knows which the user meant to keep.
-  // But where the account has Spaces, the device's own first one goes if the user never touched it,
-  // as Arc's does on a new device, rather than adding an empty Space to every device; its Today
-  // tabs move to the account's first Space, so nothing the user had open goes.
   std::optional<syncer::ModelError> MergeFullSyncData(
       std::unique_ptr<syncer::MetadataChangeList> metadata_changes,
       syncer::EntityChangeList changes) override {
@@ -375,9 +343,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     if (!store_) {
       return std::nullopt;
     }
-    // What a newer ilo wrote can't go in the sidebar, or be written again from it, without losing
-    // what this version can't read, so the Spaces stop syncing here until ilo is updated. The
-    // batch's metadata isn't kept, so the account sends it again to the updated browser.
     if (paused_ || std::ranges::any_of(changes, Newer)) {
       if (!paused_) {
         LOG(ERROR) << "browser: sync spaces paused, as a newer ilo wrote them";
@@ -410,7 +375,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     store_->CommitWriteBatch(std::move(batch),
                              base::BindOnce(&Bridge::OnCommit, weak_factory_.GetWeakPtr()));
     Apply(std::move(put), deleted);
-    // Sends what applying them changed here, such as a row given a new place among its siblings.
     Changed();
     return std::nullopt;
   }
@@ -442,7 +406,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     return GetClientTag(data);
   }
 
-  // Signed out: the Spaces stay on the device, which forgets what the account had.
   void ApplyDisableSyncChanges(
       std::unique_ptr<syncer::MetadataChangeList> metadata_changes) override {
     timer_.Stop();
@@ -461,13 +424,11 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     return Parse(data).has_value();
   }
 
-  // The specifics' one field is the core's own message, which this version reads all of.
   sync_pb::EntitySpecifics TrimAllSupportedFieldsFromRemoteSpecifics(
       const sync_pb::EntitySpecifics& specifics) const override {
     return sync_pb::EntitySpecifics();
   }
 
-  // ProfileObserver: the browser is quitting, and nothing here changes any more.
   void OnProfileWillBeDestroyed(Profile* profile) override {
     timer_.Stop();
     profile_observation_.Reset();
@@ -517,16 +478,10 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     }
   }
 
-  // Sends what changed here since sync last heard: each Space, pinned tab and folder that's new or
-  // different, and each that's gone.
   void Look() {
-    // Before the session is back there are no Spaces, which isn't the user deleting them all.
     if (!store_ || paused_ || !change_processor()->IsTrackingMetadata() || Space::All().empty()) {
       return;
     }
-    // The store writes as each change goes; the session a while after. So the first look after a
-    // launch puts back what the store has and the session missed, such as a Space that came from
-    // another device just before the browser went, rather than deleting it from the account.
     if (restoring_) {
       restoring_ = false;
       const std::map<std::string, Entity> current = Current(known_);
@@ -547,8 +502,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     for (auto& [key, entity] : current) {
       auto it = known_.find(key);
       if (entity.kind() == Entity::TODAY) {
-        // Its page is sent only once it navigated here. One another device's navigation reached
-        // while it was shown here keeps its page, unloaded nowhere, and isn't sent back.
         const std::string here = entity.url();
         auto was = pages_.find(key);
         if (it != known_.end() && it->second.kind() == Entity::TODAY &&
@@ -570,7 +523,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       bytes += entity.ByteSizeLong();
     }
     for (auto it = known_.begin(); it != known_.end();) {
-      // One waiting for its Space or folder to come isn't here yet, rather than gone.
       if (current.contains(it->first) || waiting_.contains(it->first)) {
         ++it;
         continue;
@@ -585,22 +537,14 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
                              base::BindOnce(&Bridge::OnCommit, weak_factory_.GetWeakPtr()));
     pages_ = std::move(pages);
     if (sent || gone) {
-      // check.sh counts these lines, for what a busy session sends.
       LOG(ERROR) << "browser: sync spaces sent " << sent << " deleted " << gone << " bytes "
                  << bytes;
     }
   }
 
-  // Makes the sidebar match what came from the account: |put| new or changed, |deleted| gone.
   void Apply(std::vector<Entity> put, const std::vector<std::string>& deleted) {
-    // A tab the user handed an agent is in no Space sync keeps, so what another device made of it
-    // would open it here a second time. That stays in known_, and the tab is sent as it is once
-    // it's back.
     std::erase_if(put, [](const Entity& entity) { return Handed(NodeKey(entity.id())); });
     std::map<std::string, Local> index = Index();
-    // A tab pinned or unpinned on another device is deleted under the one id and put under the
-    // other, so it moves rather than going: with the put in this batch, or the row here already the
-    // other kind, as the put came first.
     std::set<std::string> putting;
     for (const Entity& entity : put) {
       putting.insert(NodeKey(entity.id()));
@@ -614,15 +558,12 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       Remove(it->second);
       index = Index();
     }
-    // Those still waiting for their Space or folder may be able to go in now.
     for (const std::string& key : waiting_) {
       if (auto it = known_.find(key); it != known_.end()) {
         put.push_back(it->second);
       }
     }
     waiting_.clear();
-    // Spaces first, in their order, then each row once its Space and folder are here, so each goes
-    // in where its place puts it among its siblings.
     std::ranges::stable_sort(put, [](const Entity& a, const Entity& b) {
       if ((a.kind() == Entity::SPACE) != (b.kind() == Entity::SPACE)) {
         return a.kind() == Entity::SPACE;
@@ -632,8 +573,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     for (bool progress = true; progress && !put.empty();) {
       progress = false;
       for (auto it = put.begin(); it != put.end();) {
-        // A Today tab waits for its Space alone: its parent, a pinned folder's field, is
-        // nothing to it, and it goes in its today's folder once that's made (MakeTodayFolders).
         const bool ready =
             it->kind() == Entity::SPACE ||
             (index.contains(it->space()) &&
@@ -648,8 +587,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
         progress = true;
       }
     }
-    // A row whose folder never came goes in its Space, outside any folder; one whose Space never
-    // came waits for it.
     for (Entity& entity : put) {
       if (index.contains(entity.space())) {
         entity.clear_parent();
@@ -660,12 +597,9 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       }
     }
     MakeTodayFolders();
-    // A tab now in a Space here leaves the command bar's list of another computer's.
     RefreshOtherTabs();
   }
 
-  // Each today's folder the account has that isn't here, around the Today tabs here that name it,
-  // once two do. Not in a Space sync doesn't keep, as an agent's, nor one it hasn't got.
   void MakeTodayFolders() {
     std::map<std::string, Local> index;
     for (const auto& [key, folder] : known_) {
@@ -697,8 +631,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     }
   }
 
-  // Deletes |space|, which sync never had, once its Today tabs are in the first of the Spaces sync
-  // has, in their order.
   void Drop(bc_id space) {
     Space* dropped = Space::FromId(space);
     std::vector<Space*> others = Space::All();
@@ -706,7 +638,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     if (!dropped || others.empty()) {
       return;
     }
-    // Each goes to the top of the Today tabs there, so the bottom one goes first.
     const std::vector<bc_id> today = dropped->today();
     for (auto it = today.rbegin(); it != today.rend(); ++it) {
       Window::MoveToSpace(*it, others.front()->id());
@@ -718,10 +649,8 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     if (!local.row) {
       Window::DeleteSpace(local.space->id());
     } else if (local.space->IsFolder(local.row)) {
-      // What was in it is deleted, or moves, on its own.
       local.space->DeleteFolder(local.row);
     } else {
-      // check.sh waits for this line.
       LOG(ERROR) << "browser: synced close " << local.row;
       Window::CloseTab(local.row);
     }
@@ -749,8 +678,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       PutTodayFolder(entity, space, here != index.end() ? here->second : Local());
       return;
     }
-    // A Today tab moved to another Space keeps its id, so it moves here too, as it did there: into
-    // another profile's Space as a new tab of that profile's, which takes the id.
     if (here != index.end() && here->second.space != space && entity.kind() == Entity::TODAY &&
         IsToday(*here->second.space, here->second.row)) {
       Window::MoveToSpace(here->second.row, space->id());
@@ -760,9 +687,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
         return;
       }
     }
-    // A pinned tab or folder moved to another Space has a new id there, so one found in another
-    // Space was deleted and made again with its id, which only happens to an id the core made up
-    // itself.
     if (here != index.end() && here->second.space != space) {
       Remove(here->second);
       here = index.end();
@@ -773,7 +697,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       return;
     }
     const bc_id folder = entity.parent().empty() ? 0 : index.at(entity.parent()).row;
-    // Where its place puts it among the rows directly in its folder, without it.
     size_t at = 0;
     for (bc_id sibling : space->pinned_rows()) {
       const Space::Node* each = space->NodeOf(sibling);
@@ -787,7 +710,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       row = space->AddFolder(entity.name(), folder, at);
       space->SetFolderIcon(row, entity.icon());
     } else if (!row) {
-      // Without its page until it's first shown, as a pinned tab the session brings back.
       SavedTab saved;
       sessions::SerializedNavigationEntry& page = saved.history.emplace_back();
       page.set_index(0);
@@ -798,7 +720,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       page.set_timestamp(base::Time::Now());
       saved.name = entity.name();
       saved.icon = entity.icon();
-      // In the Space's profile, waiting for it if it's still loading.
       row = Tab::Restore(space->profile(), saved);
       if (!row) {
         return;
@@ -806,18 +727,15 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       space->AddPinned(row, folder, at, url);
     } else {
       const Space::Node* was = space->NodeOf(row);
-      // A Today tab pinned on another device is pinned here, at the URL it was pinned at there.
       const bool today = IsToday(*space, row);
       if (space->IsTodayFolder(row)) {
-        // A today's folder pinned on another device, its tabs pinned at their pages until their
-        // own entities say where.
-        space->MoveFolder(row, /*pinned=*/true, folder, at, [](bc_id tab) {
+        space->MoveFolder(row, true, folder, at, [](bc_id tab) {
           const Tab* each = Tab::Get(tab);
           return each ? each->Url() : GURL();
         });
       } else if (today || space->FolderOf(row) != folder || !was ||
                  !was->position.Equals(node.position)) {
-        space->Move(row, /*pinned=*/true, folder, at, [&](bc_id) { return url; });
+        space->Move(row, true, folder, at, [&](bc_id) { return url; });
       }
       if (space->IsFolder(row)) {
         space->RenameFolder(row, entity.name());
@@ -829,17 +747,13 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     space->RestoreNodes(space->node(), {{row, node}});
   }
 
-  // Puts the today's folder |entity| in |space|, as |here| if it's here: renamed as it is there,
-  // at its place among them. A pinned folder unpinned on another device goes at the top of the
-  // Today tabs, its tabs' own entities saying where they go. One not here is made once two of its
-  // tabs are (MakeTodayFolders), and one in another Space here goes as its tabs leave it.
   void PutTodayFolder(const Entity& entity, Space* space, const Local& here) {
     const bc_id row = here.space == space ? here.row : 0;
     if (!row || !space->IsFolder(row)) {
       return;
     }
     if (!space->IsTodayFolder(row)) {
-      space->MoveFolder(row, /*pinned=*/false, 0, 0, [](bc_id) { return GURL(); });
+      space->MoveFolder(row, false, 0, 0, [](bc_id) { return GURL(); });
       if (!space->IsTodayFolder(row)) {
         return;
       }
@@ -851,11 +765,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
                                 PositionOf(entity)}}});
   }
 
-  // Puts the Today tab |entity| in |space| at its place, in its today's folder if that's here, as
-  // |row| if it's here already. A new one has no page until it's clicked, as one the session
-  // brings back, so sync never loads a page. One another device navigated goes there without its
-  // page too, unless a window here shows it, which keeps its page; and its last showing is the
-  // account's if that's later than here.
   void PutToday(const Entity& entity,
                 Space* space,
                 bc_id row,
@@ -871,7 +780,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
         folder = it->second.row;
       }
     }
-    // Where its place puts it among the Today tabs, or its folder's, without it.
     size_t at = 0;
     for (bc_id sibling : folder ? space->TodayFolderTabs(folder) : space->today()) {
       const Space::Node* each = space->NodeOf(sibling);
@@ -896,14 +804,13 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       saved.name = entity.name();
       saved.icon = entity.icon();
       saved.last_seen = seen;
-      // In the Space's profile, waiting for it if it's still loading.
       row = Tab::Restore(space->profile(), saved);
       if (!row) {
         return;
       }
       if (folder) {
         space->AddAt(row, 0);
-        space->Move(row, /*pinned=*/false, folder, at, [](bc_id) { return GURL(); });
+        space->Move(row, false, folder, at, [](bc_id) { return GURL(); });
       } else {
         space->AddAt(row, at);
       }
@@ -911,12 +818,10 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       const Space::Node* was = space->NodeOf(row);
       if (!IsToday(*space, row) || space->FolderOf(row) != folder || !was ||
           !was->position.Equals(node.position)) {
-        // A pinned tab unpinned on another device is unpinned here.
-        space->Move(row, /*pinned=*/false, folder, at, [](bc_id) { return GURL(); });
+        space->Move(row, false, folder, at, [](bc_id) { return GURL(); });
       }
       Tab* tab = Tab::Get(row);
       if (tab && Syncs(url) && url != tab->Url() && !Window::Showing(row)) {
-        // Its page here goes, keeping its history, which goes on to where the other device went.
         if (tab->web_contents()) {
           tab->Unload();
         }
@@ -927,7 +832,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       }
     }
     space->RestoreNodes(space->node(), {{row, node}});
-    // check.sh waits for this line.
     const Tab* tab = Tab::Get(row);
     if (Checked()) {
       LOG(ERROR) << "browser: synced today " << row << " in space " << space->id() << " at " << at
@@ -937,33 +841,21 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
 
   base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
   std::unique_ptr<syncer::DataTypeStore> store_;
-  // What sync last had of each Space, pinned tab and folder, as the store keeps it, by id.
   std::map<std::string, Entity> known_;
-  // Those that came before their Space.
   std::set<std::string> waiting_;
-  // Each Today tab's page here at the last look, by id, which tells a navigation here from one
-  // another device made.
   std::map<std::string, std::string> pages_;
-  // Until the first look after the store is read.
   bool restoring_ = true;
-  // A newer ilo wrote the account's Spaces, so this device stopped syncing them, until it signs
-  // out or the browser starts again.
   bool paused_ = false;
   base::OneShotTimer timer_;
   base::WeakPtrFactory<Bridge> weak_factory_{this};
 };
 
-// Each profile's whose sync was made, as Chromium makes it while the profile loads, before the
-// core knows its start profile. Only the start profile's sync has the browser's account, so only
-// its bridge ever tracks the account's Spaces; the others wait, doing nothing. Never destroyed:
-// sync's controller calls its bridge until the profile's sync has shut down, after the profile
-// says it's going.
 std::map<Profile*, Bridge*>& Bridges() {
   static base::NoDestructor<std::map<Profile*, Bridge*>> bridges;
   return *bridges;
 }
 
-}  // namespace
+}
 
 std::unique_ptr<syncer::DataTypeController> Controller(Profile* profile) {
   Bridge*& bridge = Bridges()[profile];
@@ -972,7 +864,6 @@ std::unique_ptr<syncer::DataTypeController> Controller(Profile* profile) {
   }
   syncer::DataTypeControllerDelegate* delegate =
       bridge->change_processor()->GetControllerDelegate().get();
-  // The same in transport mode, as the account is always signed in that way.
   return std::make_unique<syncer::DataTypeController>(
       syncer::ILO_SPACE,
       std::make_unique<syncer::ForwardingDataTypeControllerDelegate>(delegate),
@@ -989,4 +880,4 @@ bool NeedsUpdate() {
   return std::ranges::any_of(Bridges(), [](const auto& each) { return each.second->paused(); });
 }
 
-}  // namespace browser_core::sync_spaces
+}

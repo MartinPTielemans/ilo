@@ -32,8 +32,6 @@ namespace {
 
 bool g_settings_read = false;
 
-// The proxy the profile's network uses, from its prefs, the command line, policies and the
-// system's settings, as Chrome's own ProxyConfigMonitor follows it for the network service.
 class ProxyFollower : public KeyedService, public net::ProxyConfigService::Observer {
  public:
   explicit ProxyFollower(Profile* profile) : prefs_(profile->GetPrefs()) {
@@ -71,22 +69,18 @@ class ProxyFollower : public KeyedService, public net::ProxyConfigService::Obser
                             net::ProxyConfigService::ConfigAvailability availability) override {
     const net::ProxyConfig& proxy = config.value();
     known_ = true;
-    // Auto-detection alone doesn't count: it's on by default in Windows' settings, where it
-    // mostly finds no proxy, and would relay nearly every call there.
     proxied_ = availability == net::ProxyConfigService::CONFIG_VALID &&
                (!proxy.proxy_rules().empty() || proxy.has_pac_url());
     Apply();
   }
 
   const raw_ptr<PrefService> prefs_;
-  // In ProxyConfigMonitor's order, the tracker going first.
   std::unique_ptr<net::ProxyConfigService> service_;
   std::unique_ptr<PrefProxyConfigTracker> tracker_;
   bool known_ = false;
   bool proxied_ = false;
 };
 
-// A private window's profile shares its profile's defaults, so only the profile has one.
 class FollowerFactory : public ProfileKeyedServiceFactory {
  public:
   static FollowerFactory* GetInstance() {
@@ -112,14 +106,14 @@ class FollowerFactory : public ProfileKeyedServiceFactory {
   }
 };
 
-}  // namespace
+}
 
 void RegisterWebRtc() {
   FollowerFactory::GetInstance();
 }
 
 void FollowProxy(Profile* profile) {
-  if (ProxyFollower* follower = FollowerFactory::For(profile, /*create=*/true)) {
+  if (ProxyFollower* follower = FollowerFactory::For(profile, true)) {
     follower->Apply();
   }
 }
@@ -131,10 +125,10 @@ void ApplyWebRtc() {
     return;
   }
   for (Profile* profile : manager->GetLoadedProfiles()) {
-    if (ProxyFollower* follower = FollowerFactory::For(profile, /*create=*/false)) {
+    if (ProxyFollower* follower = FollowerFactory::For(profile, false)) {
       follower->Apply();
     }
   }
 }
 
-}  // namespace browser_core
+}

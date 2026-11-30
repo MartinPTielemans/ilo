@@ -1,25 +1,8 @@
 # check.sh runs this at 330.
-# A crash leaves a minidump in the profile's Crashpad folder: --crash-after-start crashes the
-# browser once it has started, Crashpad's handler is up and the profile's Preferences say its
-# session crashed, the handler writes the report, and no Chromium process outlives the crash, the
-# handler included. Nor does one outlive a quit.
-# A new profile's first launch offers crash reports in Help improve, the switch the daily count
-# shares at its onboarding's last step (7), as the run names a collector, check/collector.py, where
-# a prod build alone names the real one. Left off there, nothing goes to the collector: the launch
-# after a crash offers to send that crash's report in a toast, and keeps it. Turned on at a new
-# first launch's step, nothing is sent while the step shows, and as Start Browsing leaves it the
-# report goes, the minidump and Sentry's field saying to keep no IP address, without cookies and with
-# no annotation naming the profile's folder or the home, and is deleted once the collector has it.
-# One the collector refuses waits for the next launch, and turning the switch off in Settings ›
-# Privacy deletes it, which only the Mac's run clicks so far.
-# On Windows it runs on the folder check/git-bash.sh gives chrome.exe, as only the prod build's
-# lines up by itself.
 
 crashpad="$(dirname "$saved")/Crashpad"
 rm -rf "$crashpad"
 rm -f "$saved" "$launch_frame"
-# The profile's session ended cleanly, as a quit leaves it, so the offer after the crash comes from
-# the mark the crash test's launch writes as it starts, not one an earlier try left.
 python3 -I -c '
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
@@ -28,8 +11,6 @@ prefs.setdefault("profile", {})["exit_type"] = "Normal"
 with open(sys.argv[1], "w", encoding="utf-8") as f:
     json.dump(prefs, f)
 ' "$prefs" || fail "the session couldn't be marked clean in $prefs"
-# What no annotation may have: the switch that gives the profile, its folder and the home, which
-# have the user's name, as Windows writes them there.
 user_data=$(dirname "$saved")
 home=$HOME
 ! windows || { user_data=$(cygpath -w "$user_data") && home=$(cygpath -w "$HOME"); }
@@ -44,14 +25,11 @@ done
 collector_url="http://127.0.0.1:$(cat "$out/collector-port")"
 reports="$collector_url/api/1/minidump/?sentry_key=check"
 page='data:text/html,<title>crash</title>'
-# The reports waiting to be sent: Crashpad's pending folder, or on Windows its reports folder, which
-# holds them all, and only unsent ones as its handler sends none.
 waiting="$crashpad/pending"
 ! windows || waiting="$crashpad/reports"
 pending() {
   find "$waiting" -name '*.dmp' 2>/dev/null | wc -l | tr -d ' '
 }
-# Waits up to 10 s for $1 reports to be waiting.
 await_pending() {
   for _ in $(seq 20); do
     [ "$(pending)" = "$1" ] && return 0
@@ -59,8 +37,6 @@ await_pending() {
   done
   return 1
 }
-# Crashes the browser with the crash test, with $1 as the collector, and waits for the report. It
-# logs to its own file, which keeps the first launches' logs.
 crash() {
   log="$out/crash.log"
   "$browser" --crash-after-start "--crash-upload-url=$1" < /dev/null > "$log" 2>&1 &
@@ -74,7 +50,6 @@ crash() {
   status=0
   wait "$pid" || status=$?
   [ "$status" -ne 0 ] || fail "the app exited cleanly from its crash test"
-  # The handler writes the report as the browser dies, and may still be at it.
   await_pending 1 || fail "Crashpad wrote no minidump in $waiting"
   dump=$(find "$waiting" -name '*.dmp' | head -1)
   head -c 4 "$dump" | grep -q '^MDMP$' || fail "$dump isn't a minidump"
@@ -87,7 +62,6 @@ crash() {
   pgrep -f "$procs" > /dev/null && fail "Chromium processes outlived the crash"
   return 0
 }
-# Launches the browser driven, with $1 as the collector, and waits for its page.
 launch() {
   step=0
   BROWSER_DRIVE=1 BROWSER_URL="$page" "$browser" "--crash-upload-url=$1" < "$out/drive" \
@@ -96,10 +70,6 @@ launch() {
   exec 3> "$out/drive"
   await_load
 }
-# Launches a new profile, whose saved Spaces are gone, logging to $1, and goes on through its
-# onboarding, taking nothing it offers, to the last step, whose Help improve offers crash reports as
-# a collector is named. Its import home is empty, so the import never lists this desk's browsers
-# and leaves its step out.
 mkdir -p "$out/crash-home"
 import_home="$PWD/$out/crash-home"
 ! windows || import_home=$(cygpath -w "$import_home")
@@ -115,14 +85,12 @@ first_launch() {
   walk_steps 6 "the first launch: "
   expect '^browser: onboarding help-improve at ' "the last step didn't draw Help improve's switch"
 }
-# Leaves the last step with Return, Start Browsing, which ends the onboarding.
 start_browsing() {
   send key return
   expect '^browser: onboarding left 6$' "Return didn't leave the last step"
   expect '^browser: onboarding done$' "Return at the last step didn't end the onboarding"
 }
 
-# The first launch offers crash reports, and Start Browsing goes on with them off.
 first_launch "$out/crash-first.log"
 ../tools/window-screenshot.sh "$pid" "$out/crash-help-improve.png" || fail "no window to capture"
 start_browsing
@@ -132,7 +100,6 @@ quit
 crash "$reports"
 bytes=$(wc -c < "$dump" | tr -d ' ')
 
-# Off, as it starts, the launch after the crash offers to send its report, and sends nothing.
 log="$out/crash-off.log"
 launch "$reports"
 await '^browser: crash report offered$' || fail "the launch after the crash didn't offer its report"
@@ -140,7 +107,6 @@ await "^browser: toast shown $product quit unexpectedly\. \[send, don't send\]\$
   fail "the offer's toast didn't show"
 await '^browser: toast settled$' || fail "the offer's toast didn't settle"
 ../tools/window-screenshot.sh "$pid" "$out/crash-offer.png" || fail "no window to capture"
-# Whole, its plate inside the toast's window, as the archive's note is in the restore run (#1462).
 await '^browser: toast plate .* in [0-9]* [0-9]*$' ||
   fail "the offer's toast didn't say where its plate is"
 plate=$(grep '^browser: toast plate' "$log" | tail -1)
@@ -152,9 +118,6 @@ quit
 [ -s "$out/collector.log" ] && fail "a report was sent while Send Crash Reports was off"
 [ "$(pending)" = 1 ] || fail "the report didn't wait while Send Crash Reports was off"
 
-# Turned on at a new first launch's last step, it sends the report waiting as Start Browsing leaves
-# the step, and deletes it. The switch takes a click on its knob, where the app says it's drawn
-# once the step has come (#1286).
 first_launch "$out/crash-on.log"
 send click $(grep '^browser: onboarding help-improve at ' "$log" | tail -1 | cut -d' ' -f5-6)
 expect '^browser: onboarding switch slid$' "a click on Help improve's switch didn't turn it"
@@ -171,15 +134,12 @@ await_pending 0 || fail "the report sent wasn't deleted"
 exec 3>&-
 quit
 
-# A report the collector refuses waits, and Send Crash Reports turned off in Settings deletes it.
 crash "$reports"
 log="$out/crash-refused.log"
 launch "$collector_url/refuse/"
 await '^browser: crash report not sent$' || fail "the refused report wasn't tried"
 [ "$(pending)" = 1 ] || fail "the refused report didn't wait"
 send click $page_point
-# The Mac's driven clicks need the app active; the other drivers' reach Settings where it drew, as
-# preview's switch has them.
 if [ "$(uname)" != Darwin ] || [ "$active" = 1 ]; then
   send key , cmd
   settings_on_general "⌘, didn't show Settings"

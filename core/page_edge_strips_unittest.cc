@@ -6,7 +6,6 @@
 namespace browser_core {
 namespace {
 
-// A window 1200 across, in pixels at a scale of 2, its strips 6 wide.
 constexpr int kWidth = 1200;
 constexpr int kStrip = 6;
 
@@ -16,13 +15,11 @@ TEST(PageEdgeStripsTest, APageTheWholeWindowLeavesBothSides) {
 }
 
 TEST(PageEdgeStripsTest, APageShortOfTheSidesKeepsItAll) {
-  // Beside the docked sidebar, 16 in from the window's top, right and bottom.
   const gfx::Rect docked(480, 16, kWidth - 480 - 16, 768);
   EXPECT_EQ(PageWithoutEdgeStrips(docked, kWidth, kStrip, EdgeSides::kBoth), docked);
 }
 
 TEST(PageEdgeStripsTest, PanesLeaveOnlyTheSideTheyReach) {
-  // A split's two panes, the window's width between them, 20 apart.
   EXPECT_EQ(PageWithoutEdgeStrips(gfx::Rect(0, 0, 590, 800), kWidth, kStrip, EdgeSides::kBoth),
             gfx::Rect(kStrip, 0, 590 - kStrip, 800));
   EXPECT_EQ(PageWithoutEdgeStrips(gfx::Rect(610, 0, 590, 800), kWidth, kStrip, EdgeSides::kBoth),
@@ -72,8 +69,6 @@ TEST(PageEdgeStripsTest, TheMacHasTheSidebarsSideAndLittleIloNone) {
   EXPECT_EQ(SidebarEdge(true, true), EdgeSides::kNone);
 }
 
-// The rule takes only the page, the window's width and the sides, so a window in full screen,
-// whose width is the screen's, keeps its strips as any other does.
 TEST(PageEdgeStripsTest, FullScreenKeepsTheStrips) {
   constexpr int kScreen = 3024;
   EXPECT_EQ(
@@ -83,5 +78,5 @@ TEST(PageEdgeStripsTest, FullScreenKeepsTheStrips) {
   EXPECT_TRUE(InPageEdgeStrip(kScreen - 1, kScreen, kStrip, EdgeSides::kBoth));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

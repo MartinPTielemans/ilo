@@ -30,7 +30,6 @@ TEST(CrashReportFields, NameTheReleaseAndChannel) {
 }
 
 TEST(CrashReportFields, KeepNoAddress) {
-  // The dictionary outlives the pointer into it.
   base::DictValue fields = Fields("0.3.1", "rework");
   const std::string* infer_ip = fields.FindStringByDottedPath("sdk.settings.infer_ip");
   ASSERT_TRUE(infer_ip);
@@ -38,7 +37,6 @@ TEST(CrashReportFields, KeepNoAddress) {
 }
 
 TEST(CrashReportFields, LeaveOutWhatIsntAVersionOrAChannel) {
-  // A build that passes neither, and anything else a switch could carry.
   for (const char* release : {"", "0.3.1-dev", "/Users/someone", "1.2.3 rework"}) {
     EXPECT_FALSE(Fields(release, "release").FindString("release")) << release;
   }
@@ -48,5 +46,5 @@ TEST(CrashReportFields, LeaveOutWhatIsntAVersionOrAChannel) {
   EXPECT_TRUE(Fields("", "").FindDict("sdk"));
 }
 
-}  // namespace
-}  // namespace browser_core::crash_reports
+}
+}

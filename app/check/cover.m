@@ -1,11 +1,3 @@
-// Another app's window for little.sh on the Mac (#1689), as app-windows.py's cover is on Windows:
-// a plain window at X, Y, WIDTH by HEIGHT points from the main display's top-left corner, in front
-// of every app's window without taking the activation, as a window another app puts up while the
-// user is in ilo is. It says "cover <window number>" once it's on screen and ends at SIGTERM,
-// handing the activation back to process PID first if it has it, as the app the user goes back to.
-// A signal rather than the end of its input, which any process the run starts meanwhile would keep
-// open.
-// Usage: cover PID X Y WIDTH HEIGHT
 #import <Cocoa/Cocoa.h>
 #include <signal.h>
 
@@ -17,7 +9,6 @@ int main(int argc, const char* argv[]) {
     }
     const pid_t ilo = atoi(argv[1]);
     NSApplication* app = NSApplication.sharedApplication;
-    // No Dock icon, and nothing makes it active as it starts, but it can be.
     app.activationPolicy = NSApplicationActivationPolicyAccessory;
     const CGFloat top = NSHeight(NSScreen.screens.firstObject.frame);
     const double width = atof(argv[4]), height = atof(argv[5]);

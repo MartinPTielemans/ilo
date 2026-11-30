@@ -1,19 +1,3 @@
-//! The panel that sets a Space's look (P6, the drawing's screen 14): it hangs beside the Space's
-//! name, 8 right of the sidebar, with the palettes, the pad where the colours' handles lie, the
-//! Points chip and the value field, and the bars for the intensity and the glass. Every change
-//! shows in the window as it is made and is kept as the pointer lets go; there's no Save. Like the
-//! icon picker, it's a window of its own that the host shows over the browser window, as its
-//! child; what it asks of that window goes through `Host`.
-//!
-//! The keyboard (ours: the drawing has none): tab and shift-tab go round the appearance, the
-//! palettes, the Points
-//! chip, the value field, each bar and Reset, ringed as Focus Sidebar rings a row; left and right
-//! go along the appearance, the palettes or the chip, or move a bar by 1, with shift by 10; space and return press
-//! what's ringed. The handles stay the mouse's: a palette or a typed value sets a colour.
-//!
-//! The Boost editor keeps the form today's picker had, its arrow and its card (`corners_of`,
-//! `placed_of`, `card_x`, `FORM_WIDTH`).
-
 mod layout;
 
 use std::{cell::Cell, cell::RefCell, rc::Rc, sync::Arc};
@@ -64,61 +48,38 @@ use crate::tokens::theme_picker::{
     MARGIN as FORM_MARGIN, RADIUS as FORM_RADIUS,
 };
 
-/// The panel's window: the panel, with no arrow.
 pub const WIDTH: f32 = crate::tokens::theme_panel::WIDTH;
 pub const HEIGHT: f32 = layout::height();
-/// The form today's picker had, the Boost editor's: its arrow's room and its card.
 pub const FORM_WIDTH: f32 = ARROW + CARD_WIDTH;
 const TIP_SHORT: f32 = ARROW_TIP_RADIUS * (std::f32::consts::SQRT_2 - 1.);
-/// What an assistive app hears of the empty pad.
 const HINT: &str = "Tap to pick a color for this space";
-/// The keyboard's ring keeps this far out from a disc or the thumb it rings.
 const RING_GAP: f32 = 1.;
-/// A bar's step by key, a point on its 0 to 100, and with shift ten (the spec's).
 const KEY_STEP: f32 = 0.01;
 const KEY_FAR: f32 = 0.1;
 
-/// What the panel asks of its window.
 pub trait Host {
-    /// Shows the panel's window with its top left at `left`, `top` in browser window `window`,
-    /// the one that asked for it, with the keyboard, in the shape of `corners` (x, y and radius,
-    /// clockwise from the first, which it grows in from).
     fn show(&self, window: u64, left: f32, top: f32, corners: &[(f32, f32, f32)]);
-    /// Hides it, and the browser window gets the keyboard back.
     fn hide(&self);
-    /// A detent on the trackpad, as a drag reaches a stop, if the user has haptics on.
     fn detent(&self);
 }
 
-/// The theme as the user makes it, and whether they're done: false while they drag, true once
-/// they let go or click, for it to be kept.
 pub type Changed = Rc<dyn Fn(Theme, bool, &mut App)>;
 
-/// What else the panel sets for its Space beside its theme: its glass on the Transparency bar as
-/// the user moves it, done as `Changed` is; and its colours taken away, by the first palette or
-/// Reset.
 #[derive(Clone)]
 pub struct Also {
-    /// Where the Space's glass sits on the bar as the panel opens.
     pub transparency: f32,
     pub glassed: Rc<dyn Fn(f32, bool, &mut App)>,
     pub cleared: Rc<dyn Fn(&mut App)>,
 }
 
-/// What a press in the panel lands on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
     Appearance(Appearance),
-    /// A palette's disc, the first being no colour.
     Palette(usize),
-    /// A colour's handle, the main one 0.
     Handle(usize),
     Pad,
-    /// A colour's disc in the Points chip.
     Point(usize),
-    /// The chip's plus.
     Add,
-    /// The value field.
     Value,
     Bar(Bar),
     Reset,
@@ -126,7 +87,6 @@ pub enum Target {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Drag {
-    /// A handle, and where in it the pointer took it, from its middle, on the panel.
     Handle(usize, f32, f32),
     Bar(Bar),
 }
@@ -134,29 +94,18 @@ enum Drag {
 struct Editing {
     space: u64,
     theme: Option<Theme>,
-    /// The Space's glass on its Transparency bar, as the panel makes it.
     glass: f32,
-    /// The appearance chosen before there's a colour, for the first one to take.
     appearance: Appearance,
     changed: Changed,
     also: Option<Also>,
-    /// Whether it opened to the left of what opened it, from a sidebar on the right.
     left: bool,
-    /// False once it's closing: what it shows stays, for the host's shrink out.
     open: bool,
     drag: Option<Drag>,
-    /// The colour the chip has chosen, whose value the field shows.
     chosen: usize,
-    /// The value field while a value is typed in it.
     typing: Option<Entity<TextInput>>,
-    /// What the keyboard is on, ringed, once tab has put it somewhere.
     keyed: Option<Target>,
-    /// Whether a frame of it has been drawn on screen since it opened.
     drawn: bool,
-    /// How many colour handles the last frame drew at rest, and what it drew held.
     drawn_handles: Option<(usize, Option<Drag>)>,
-    /// What it draws with: the Space's palette as it opened, which holds while the user drags
-    /// through themes that would change it.
     palette: Palette,
 }
 
@@ -164,12 +113,8 @@ pub struct ThemePicker {
     host: Rc<dyn Host>,
     focus: FocusHandle,
     editing: Option<Editing>,
-    /// How its parts are set out: the panel's, or first run's Space step's.
     form: Form,
-    /// Drawn in another view rather than its own window (`inline`): it has no card, no head and no
-    /// note, Esc is the view's, and the keyboard goes back to `rest` as a typed value ends.
     rest: Option<FocusHandle>,
-    /// Where its top left was last drawn in the window, which a press and a drag are read from.
     origin: Rc<Cell<Point<Pixels>>>,
 }
 
@@ -177,14 +122,11 @@ struct ThemePickerWindow(WindowHandle<ThemePicker>);
 
 impl Global for ThemePickerWindow {}
 
-/// Opens the panel's window, hidden, for `host` to show over the browser window, ahead of time as
-/// the icon picker's is.
 pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<ThemePicker>> {
     let bounds = Bounds::new(point(px(0.), px(0.)), size(px(WIDTH), px(HEIGHT)));
     open_at(host, bounds, false, cx)
 }
 
-/// Opens the panel's window at `bounds`, shown if `show`, which the preview does.
 pub fn open_at(
     host: Rc<dyn Host>,
     bounds: Bounds<Pixels>,
@@ -194,7 +136,6 @@ pub fn open_at(
     bind_keys(cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        // The preview's has none, so it hasn't the window buttons the host's takes off.
         titlebar: (!show).then_some(TitlebarOptions {
             title: None,
             appears_transparent: true,
@@ -206,7 +147,6 @@ pub fn open_at(
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // The panel's shape is drawn, so the window around it is clear.
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
@@ -246,9 +186,6 @@ fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// The panel's parts for another view to draw, set out in `form` on a sheet of `tone`, editing
-/// `space`'s `theme` and `also` its glass: first run's Space step (first-run-v9 §6). It never
-/// takes the keyboard but for a typed value, which gives it back to `rest`.
 #[allow(clippy::too_many_arguments)]
 pub fn inline(
     host: Rc<dyn Host>,
@@ -288,8 +225,6 @@ pub fn inline(
     })
 }
 
-/// The ink of what's on the pad, its chips' plus and the value field: the panel's own second ink,
-/// and drawn inline on a light sheet, where the pad stays dark, the dark sheet's.
 fn pad_ink(palette: &Palette, theme: Option<&Theme>, inline: bool) -> Hsla {
     match inline {
         true => {
@@ -300,21 +235,13 @@ fn pad_ink(palette: &Palette, theme: Option<&Theme>, inline: bool) -> Hsla {
     }
 }
 
-/// Where the panel opens in the browser window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum At {
-    /// Beside a row: the Create a Space form's Choose a Theme row, or a Library card's brush, at
-    /// the middle of the row's end toward the page, the panel's head level with it.
     Row(Point<f32>),
-    /// Against the sidebar's edge this far across, at the window's top.
     Edge(f32),
-    /// Beside the Space's name, 8 right of the sidebar's edge `edge` across, its top at the name
-    /// row's top `top` down (the spec's).
     Beside { edge: f32, top: f32 },
 }
 
-/// The panel's corners, clockwise from its top corner on the side it opens from, which it grows
-/// in from: its top left, or opened to the left, its top right.
 pub fn corners(left: bool) -> Vec<(f32, f32, f32)> {
     let corners = [
         (0., 0., RADIUS),
@@ -332,9 +259,6 @@ pub fn corners(left: bool) -> Vec<(f32, f32, f32)> {
     corners
 }
 
-/// The form's corners from its window's top left, each with the radius it's rounded by, clockwise
-/// from where it grows in from: the arrow's tip `arrow_y` down the window, or with no arrow the
-/// card's top corner on the sidebar's side, for a card `height` tall, as the Boost editor's is.
 pub fn corners_of(arrow_y: Option<f32>, left: bool, height: f32) -> Vec<(f32, f32, f32)> {
     let card = [
         (ARROW, 0., FORM_RADIUS),
@@ -355,8 +279,6 @@ pub fn corners_of(arrow_y: Option<f32>, left: bool, height: f32) -> Vec<(f32, f3
         }
     };
     if left {
-        // Mirrored, the same corners run anticlockwise, so the rest go round the other way from
-        // the first.
         for corner in &mut corners {
             corner.0 = FORM_WIDTH - corner.0;
         }
@@ -365,20 +287,14 @@ pub fn corners_of(arrow_y: Option<f32>, left: bool, height: f32) -> Vec<(f32, f3
     corners
 }
 
-/// Where the form's card starts across its window: past the arrow's room on the window's left,
-/// or at it with the arrow on its right.
 pub fn card_x(left: bool) -> f32 {
     if left { 0. } else { ARROW }
 }
 
-/// Where the panel's window goes in a browser window `height` tall: its top left, kept `MARGIN`
-/// off the window's bottom and top, and no arrow. `left` opens it to the left of `at`, toward the
-/// page from a sidebar on the right.
 pub fn placed(at: At, left: bool, height: f32) -> (f32, f32, Option<f32>) {
     let (x, top) = match at {
         At::Beside { edge, top } => (edge, top),
         At::Edge(edge) => (edge, MARGIN),
-        // Its head, the first thing read, level with the row.
         At::Row(anchor) => (anchor.x, anchor.y - PADDING - HEAD / 2.),
     };
     let top = top.min(height - MARGIN - HEIGHT).max(MARGIN);
@@ -386,12 +302,8 @@ pub fn placed(at: At, left: bool, height: f32) -> (f32, f32, Option<f32>) {
     (x, top, None)
 }
 
-/// Where the form's window goes, `card` tall, in a browser window `height` tall: its top left,
-/// and the arrow's tip down it if it has one. Beside a row, the card centres on the arrow, as
-/// Arc's does, unless that takes it past the browser window's top or bottom.
 pub fn placed_of(at: At, left: bool, height: f32, card: f32) -> (f32, f32, Option<f32>) {
     let anchor = match at {
-        // The window is as wide as the card and its arrow, so it starts that far left of the card.
         At::Edge(x) | At::Beside { edge: x, .. } if left => {
             return (x - EDGE_INSET - CARD_WIDTH, EDGE_INSET, None);
         }
@@ -403,7 +315,6 @@ pub fn placed_of(at: At, left: bool, height: f32, card: f32) -> (f32, f32, Optio
     let top = (anchor.y - card / 2.)
         .min(height - FORM_MARGIN - card)
         .max(FORM_MARGIN);
-    // The tip keeps clear of the card's rounded corners.
     let reach = FORM_RADIUS + ARROW + ARROW_FOOT_RADIUS;
     let arrow_y = (anchor.y - top).clamp(reach, card - reach);
     let x = if left {
@@ -414,9 +325,6 @@ pub fn placed_of(at: At, left: bool, height: f32, card: f32) -> (f32, f32, Optio
     (x, top, Some(arrow_y))
 }
 
-/// Shows the panel for `space`, which has `theme` or none yet, `at` its place in browser window
-/// `over`, `height` tall. `changed` gets the theme as the user makes it. A context menu in a
-/// window behind another asks for it there.
 pub fn show(
     over: u64,
     space: u64,
@@ -433,7 +341,6 @@ pub fn show(
     };
     window
         .update(cx, |picker, window, cx| {
-            // check.sh reads this line.
             log!("browser: theme picker for {space}");
             let (x, top, _) = placed(at, left, height);
             picker.editing = Some(Editing {
@@ -451,7 +358,6 @@ pub fn show(
                 keyed: None,
                 drawn: false,
                 drawn_handles: None,
-                // The panel is a dark sheet over a dark or a light window, as the icon picker is.
                 palette: Palette::of(theme.as_ref(), Tone::Dark),
             });
             window.focus(&picker.focus, cx);
@@ -461,8 +367,6 @@ pub fn show(
         .ok();
 }
 
-/// What the panel shown sets for its Space beside its theme: its glass, from `also.transparency`,
-/// and its colours taken away.
 pub fn also(also: Also, cx: &mut App) {
     if let Some(window) = cx.try_global::<ThemePickerWindow>().map(|picker| picker.0) {
         window
@@ -477,7 +381,6 @@ pub fn also(also: Also, cx: &mut App) {
     }
 }
 
-/// The user left the panel, such as with a click outside it.
 pub fn dismissed(cx: &mut App) {
     if let Some(window) = cx.try_global::<ThemePickerWindow>().map(|picker| picker.0) {
         let close = Close::left(cx.active_window().is_none());
@@ -487,8 +390,6 @@ pub fn dismissed(cx: &mut App) {
     }
 }
 
-/// The Space it edits is going from under it, as a swipe turns the page: it closes as Esc closes
-/// it, where `dismissed` hears of a close the host has made.
 pub fn leave(cx: &mut App) {
     if let Some(window) = cx.try_global::<ThemePickerWindow>().map(|picker| picker.0) {
         window
@@ -499,12 +400,10 @@ pub fn leave(cx: &mut App) {
     }
 }
 
-/// Whether the panel shows, for a click on what opened it to close it rather than open it again.
 pub fn is_open(cx: &App) -> bool {
     open_for(cx).is_some()
 }
 
-/// The Space the panel shows for, if it shows.
 pub fn open_for(cx: &App) -> Option<u64> {
     let picker = cx.try_global::<ThemePickerWindow>()?.0.read(cx).ok()?;
     picker
@@ -514,8 +413,6 @@ pub fn open_for(cx: &App) -> Option<u64> {
         .map(|editing| editing.space)
 }
 
-/// Opens the value field, as a press in it does, and types `text` there without keeping it: for
-/// the browser window's tests, which can't reach the panel's layout.
 #[cfg(test)]
 pub(crate) fn type_value_for_test(text: &str, cx: &mut gpui::TestAppContext) {
     let window = cx.update(|cx| cx.global::<ThemePickerWindow>().0);
@@ -530,17 +427,14 @@ pub(crate) fn type_value_for_test(text: &str, cx: &mut gpui::TestAppContext) {
     cx.run_until_parked();
 }
 
-/// The panel, for the window it opens over to watch whether it still shows.
 pub fn entity(cx: &App) -> Option<Entity<ThemePicker>> {
     cx.try_global::<ThemePickerWindow>()?.0.entity(cx).ok()
 }
 
-/// What a press at `x`, `y` from the panel's top left lands on, with `theme` on the pad.
 pub fn target(x: f32, y: f32, theme: Option<&Theme>) -> Option<Target> {
     target_in(&PANEL, x, y, theme)
 }
 
-/// What a press at `x`, `y` from the top left of parts set out in `form` lands on.
 pub fn target_in(form: &Form, x: f32, y: f32, theme: Option<&Theme>) -> Option<Target> {
     let within = |left: f32, top: f32, width: f32, height: f32| {
         (left..=left + width).contains(&x) && (top..=top + height).contains(&y)
@@ -578,7 +472,6 @@ pub fn target_in(form: &Form, x: f32, y: f32, theme: Option<&Theme>) -> Option<T
     }
     let (pad_left, pad_top) = form.pad();
     if within(pad_left, pad_top, form.inner(), form.pad_height) {
-        // The main handle lies over the others.
         if let Some(theme) = theme {
             let mut order: Vec<usize> = (1..theme.count).collect();
             order.insert(0, 0);
@@ -609,8 +502,6 @@ fn handle_size(index: usize) -> f32 {
     if index == 0 { MAIN_HANDLE } else { HANDLE }
 }
 
-/// What an assistive app calls the swatch of `color`: its hue's name, or for one with little
-/// colour, how light it is, a bluish grey being slate.
 pub(crate) fn swatch_name(color: u32) -> &'static str {
     let [r, g, b] = [16, 8, 0].map(|shift| ((color >> shift) & 0xff) as f32 / 255.);
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));
@@ -642,8 +533,6 @@ pub(crate) fn swatch_name(color: u32) -> &'static str {
     }
 }
 
-/// What an assistive app reads of a bar called `name` at `value` of 0 to 1, in percent, a point a
-/// step, which its increment and decrement move by, as `step` does.
 fn slider(
     element: Stateful<Div>,
     name: &'static str,
@@ -668,8 +557,6 @@ fn slider(
         .on_a11y_action(Action::Decrement, move |_, _, cx| down(-KEY_STEP, cx))
 }
 
-/// A bar's value in the panel: Intensity's and Grain's the theme's, none without a colour, and
-/// Transparency's the Space's glass.
 fn bar_value(bar: Bar, theme: Option<&Theme>, glass: f32) -> Option<f32> {
     match bar {
         Bar::Intensity => theme.map(|theme| theme.intensity),
@@ -678,7 +565,6 @@ fn bar_value(bar: Bar, theme: Option<&Theme>, glass: f32) -> Option<f32> {
     }
 }
 
-/// How bar `bar` reads beside its label: Grain at none is Off, as drawn.
 fn reading(bar: Bar, value: f32) -> String {
     match bar {
         Bar::Grain if value <= 0. => "Off".into(),
@@ -686,14 +572,10 @@ fn reading(bar: Bar, value: f32) -> String {
     }
 }
 
-/// How a bar's value reads beside its label, in whole percent.
 fn percent(value: f32) -> String {
     format!("{}%", (value * 100.).round() as i32)
 }
 
-/// The stops tab goes round, top to bottom, each a row that left and right go along: the
-/// palettes, the chip, the value field, each bar and Reset. The chip, the field and Intensity
-/// wait for a colour, as their clicks do.
 fn key_stops(theme: Option<&Theme>) -> Vec<Vec<Target>> {
     let appearances = Appearance::ALL.iter().map(|&each| Target::Appearance(each));
     let palettes = (0..layout::palette_count()).map(Target::Palette).collect();
@@ -715,8 +597,6 @@ fn key_stops(theme: Option<&Theme>) -> Vec<Vec<Target>> {
     stops
 }
 
-/// Where tab lands in `stop`: the appearance chosen, the palette the Space has, the colour
-/// chosen, else the first.
 fn key_entry(stop: &[Target], theme: Option<&Theme>, chosen: usize, look: Appearance) -> Target {
     let palette = layout::palette_of(theme);
     let answers = |target: &&Target| match target {
@@ -728,8 +608,6 @@ fn key_entry(stop: &[Target], theme: Option<&Theme>, chosen: usize, look: Appear
     *stop.iter().find(answers).unwrap_or(&stop[0])
 }
 
-/// A theme of `count` colours with colour `index` made `color`, the rest where they were: the main
-/// one moves the theme, as its handle does, and another is placed alone.
 fn with_color(theme: &Theme, index: usize, color: u32) -> Theme {
     let made = Theme::of_color(color);
     if index == 0 {
@@ -744,8 +622,6 @@ fn with_color(theme: &Theme, index: usize, color: u32) -> Theme {
 }
 
 impl ThemePicker {
-    /// Closes the panel for `close`, hiding it unless the host already has, as the user left it.
-    /// A value being typed is kept as Return would keep it, and what's held as letting go would.
     fn close(&mut self, close: Close, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_value(window, cx);
         self.release(cx);
@@ -756,14 +632,12 @@ impl ThemePicker {
         editing.drag = None;
         cx.notify();
         if !matches!(close.why, Why::PressOutside | Why::WindowLeft) {
-            // check.sh reads this line.
             log!("browser: theme picker dismissed");
             self.host.hide();
         }
     }
 
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
-        // Esc in the value field puts back the value it showed, and the panel stays.
         if let Some(editing) = self.editing.as_mut()
             && editing.typing.take().is_some()
         {
@@ -777,15 +651,12 @@ impl ThemePicker {
         self.close(Close::new(Why::Escape, By::Keyboard), window, cx);
     }
 
-    /// Hands the theme on: kept, once `done`.
     fn changed(&mut self, done: bool, cx: &mut Context<Self>) {
         let Some(editing) = &self.editing else {
             return;
         };
         if let Some(theme) = editing.theme {
-            // In first run's card a line never says what was picked (floor 8).
             if done && self.rest.is_none() {
-                // check.sh reads this line.
                 log!(
                     "browser: theme picker set {} {}",
                     editing.space,
@@ -797,7 +668,6 @@ impl ThemePicker {
         cx.notify();
     }
 
-    /// Hands the glass on: kept, once `done`.
     fn glassed(&mut self, done: bool, cx: &mut Context<Self>) {
         let Some(editing) = &self.editing else {
             return;
@@ -815,7 +685,6 @@ impl ThemePicker {
         cx.notify();
     }
 
-    /// Takes the Space's colours away.
     fn cleared(&mut self, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut() else {
             return;
@@ -831,7 +700,6 @@ impl ThemePicker {
         cx.notify();
     }
 
-    /// Sets bar `bar` to `value` and hands it on, kept if `done`; Intensity waits for a colour.
     fn set_bar(&mut self, bar: Bar, value: f32, done: bool, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
             return;
@@ -874,8 +742,6 @@ impl ThemePicker {
         }
     }
 
-    /// Moves bar `bar` `by`, as a key or VoiceOver's increment and decrement do, onto the steps,
-    /// and keeps it; a bump as it gets to an end.
     fn step(&mut self, bar: Bar, by: f32, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_ref().filter(|editing| editing.open) else {
             return;
@@ -883,7 +749,6 @@ impl ThemePicker {
         let Some(before) = bar_value(bar, editing.theme.as_ref(), editing.glass) else {
             return;
         };
-        // Onto the points, so a thumb a drag left between them lands on one.
         let value = (((before + by) / KEY_STEP).round() * KEY_STEP).clamp(0., 1.);
         if value != before {
             self.set_bar(bar, value, true, cx);
@@ -898,14 +763,12 @@ impl ThemePicker {
         };
         let theme = editing.theme;
         let target = target_in(&form, x, y, theme.as_ref());
-        // A press off the value field keeps what's typed in it, as Return does.
         if target != Some(Target::Value) {
             self.commit_value(window, cx);
         }
         let Some(editing) = self.editing.as_mut() else {
             return;
         };
-        // The ring is the keyboard's, and goes as the mouse takes over.
         editing.keyed = None;
         let Some(target) = target else {
             cx.notify();
@@ -934,7 +797,6 @@ impl ThemePicker {
                 editing.drag = Some(Drag::Handle(index, x - hx, y - hy));
                 editing.chosen = index;
             }
-            // The first colour goes where the pad is pressed, and follows the pointer from there.
             (Target::Pad, None) => {
                 let (across, down) = form.on_pad(x, y);
                 let (fx, fy) = layout::field_point(across, down);
@@ -952,8 +814,6 @@ impl ThemePicker {
         cx.notify();
     }
 
-    /// Presses a palette, a point, the plus or Reset, by click or key, and says whether it
-    /// answered: the plus doesn't at three colours or without one.
     fn pick(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
             return false;
@@ -979,7 +839,6 @@ impl ThemePicker {
             }
             (Target::Value, Some(_)) => self.type_value(window, cx),
             (Target::Reset, _) => {
-                // The look a new Space comes with: no colour, its glass at the start.
                 if editing.theme.is_some() {
                     self.cleared(cx);
                 }
@@ -993,8 +852,6 @@ impl ThemePicker {
         true
     }
 
-    /// Gives the Space palette `index`'s colours, the first taking them away, as a press on its
-    /// disc does; false for no palette.
     pub fn palette(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
             return false;
@@ -1014,8 +871,6 @@ impl ThemePicker {
         true
     }
 
-    /// The palette `by` along from the one chosen, held at the row's ends: ← and → where the view
-    /// it's drawn in has the keyboard. From none chosen, → starts at the first.
     pub fn palette_by(&mut self, by: isize, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_ref().filter(|editing| editing.open) else {
             return;
@@ -1031,19 +886,15 @@ impl ThemePicker {
         }
     }
 
-    /// The keyboard back where it was as a typed value ends: the panel's, or the view's it's drawn
-    /// in.
     fn give_back(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(self.rest.as_ref().unwrap_or(&self.focus), cx);
     }
 
-    /// A point in the window, from the parts' top left.
     fn local(&self, position: Point<Pixels>) -> (f32, f32) {
         let at = position - self.origin.get();
         (f32::from(at.x), f32::from(at.y))
     }
 
-    /// Puts the value field into typing, its value chosen, with the keyboard.
     fn type_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
             return;
@@ -1065,14 +916,11 @@ impl ThemePicker {
             input.reset(layout::color_text(shown).into(), window, cx)
         });
         window.focus(&input.focus_handle(cx), cx);
-        // Or the press that chose it gives the panel the keyboard back.
         window.prevent_default();
         editing.typing = Some(input);
         cx.notify();
     }
 
-    /// Keeps the value typed in the field, if it names a colour: six hex digits, with or without
-    /// the sign. Anything else is refused and the old value stays.
     fn commit_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut() else {
             return;
@@ -1081,7 +929,6 @@ impl ThemePicker {
             return;
         };
         let typed = input.read(cx);
-        // A value still being composed in an input method is kept as it's shown.
         let typed = if typed.composing() {
             typed.text().to_owned()
         } else {
@@ -1101,8 +948,6 @@ impl ThemePicker {
         self.changed(true, cx);
     }
 
-    /// Return in the value field keeps it, and is the field's while an input method composes in
-    /// it; with no field open the key is the ringed part's.
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let typing = self
             .editing
@@ -1117,7 +962,6 @@ impl ThemePicker {
         true
     }
 
-    /// Tab, or shift-tab back: the ring goes to the next stop round, or the first.
     fn key_stop(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_value(window, cx);
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
@@ -1141,8 +985,6 @@ impl ThemePicker {
         cx.notify();
     }
 
-    /// Left or right: along the row the ring is in, stopping at its ends, or a bar's thumb `by`
-    /// down or up, kept as each press would be.
     fn key_along(&mut self, right: bool, by: f32, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
             return;
@@ -1168,7 +1010,6 @@ impl ThemePicker {
         cx.notify();
     }
 
-    /// Space or return: presses what's ringed.
     fn key_press(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.submit(window, cx) {
             return;
@@ -1193,7 +1034,6 @@ impl ThemePicker {
                 let before = bar_value(bar, editing.theme.as_ref(), editing.glass);
                 let value = form.value_at(x);
                 let at_end = |value: f32| value <= 0. || value >= 1.;
-                // A bump as it gets to an end, not while it's held there (the owner's call).
                 if before.is_some_and(|before| before != value && !at_end(before)) && at_end(value)
                 {
                     self.host.detent();
@@ -1226,19 +1066,16 @@ impl ThemePicker {
         }
     }
 
-    /// The Space it's making a theme for, and the theme as it is, while it shows.
     pub fn editing(&self) -> Option<(u64, Option<Theme>)> {
         let editing = self.editing.as_ref().filter(|editing| editing.open)?;
         Some((editing.space, editing.theme))
     }
 
-    /// The palette its Space's look is, if it is one: the first for none.
     pub fn palette_shown(&self) -> Option<usize> {
         let editing = self.editing.as_ref().filter(|editing| editing.open)?;
         layout::palette_of(editing.theme.as_ref())
     }
 
-    /// Draws on a sheet of `tone`, as the view it's drawn in turns light or dark.
     pub fn retone(&mut self, tone: Tone, cx: &mut Context<Self>) {
         if let Some(editing) = self.editing.as_mut() {
             editing.palette = Palette::of(editing.theme.as_ref(), tone);
@@ -1246,7 +1083,6 @@ impl ThemePicker {
         }
     }
 
-    /// The glass it's making for its Space, while it shows.
     pub fn glass(&self) -> Option<f32> {
         let editing = self.editing.as_ref().filter(|editing| editing.open)?;
         Some(editing.glass)
@@ -1254,10 +1090,6 @@ impl ThemePicker {
 }
 
 impl Editing {
-    /// Logs the colour handles as they're drawn at rest, and what's held. GPUI draws no frame
-    /// between a press and the next mouse event, and only a frame drawn while a handle or a thumb
-    /// is held listens for the drag's moves, so check.sh waits for these lines before it presses
-    /// and before it drags.
     fn log_handles(&mut self) {
         let held = self.drag.map(|drag| match drag {
             Drag::Handle(index, ..) => Drag::Handle(index, 0., 0.),
@@ -1288,8 +1120,6 @@ thread_local! {
     static DOTS: RefCell<Vec<(Form, Arc<RenderImage>)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The pad's dots for `form`, drawn once at 2×, each in the colour a handle takes where it lies, so
-/// the pad is a picture of the colours on it.
 fn dots_image(form: Form) -> Arc<RenderImage> {
     DOTS.with(|dots| {
         if let Some((_, image)) = dots.borrow().iter().find(|(each, _)| *each == form) {
@@ -1306,7 +1136,7 @@ fn dots_image(form: Form) -> Arc<RenderImage> {
                 (reach_across / DOT_PITCH).round() as usize + 1,
                 (reach_down / DOT_PITCH).round() as usize + 1,
             );
-            let radius = DOT_SIZE; // at 2×, half the dot's size twice over
+            let radius = DOT_SIZE;
             for row in 0..down {
                 for column in 0..across {
                     let (u, v) = (
@@ -1349,19 +1179,16 @@ fn dots_image(form: Form) -> Arc<RenderImage> {
     })
 }
 
-/// A shadow under a handle or a thumb, as drawn.
 fn drop_shadow(color: u32, y: f32, blur: f32) -> Vec<gpui::BoxShadow> {
     vec![gpui::BoxShadow {
         color: rgba(color).into(),
         offset: point(px(0.), px(y)),
-        // GPUI's blur is the Gaussian's deviation, half of CSS's.
         blur_radius: px(blur / 2.),
         spread_radius: px(0.),
         inset: false,
     }]
 }
 
-/// `color` at `alpha`.
 fn at_alpha(color: u32, alpha: f32) -> Hsla {
     Hsla::from(rgb(color)).opacity(alpha)
 }
@@ -1378,10 +1205,6 @@ impl Render for ThemePicker {
             .key_context(KEY_CONTEXT)
             .size_full()
             .font_family(crate::face::UI);
-        // The pointer's moves anywhere in the window and its release, in every frame: a press and
-        // its first move or its release can both come before the next frame, which would
-        // otherwise be drawn without a listener for them (#2605). A move with nothing dragged
-        // does nothing.
         let entity = cx.weak_entity();
         let origin = self.origin.clone();
         let listener = canvas(
@@ -1405,14 +1228,9 @@ impl Render for ThemePicker {
         )
         .absolute()
         .size_0();
-        // GPUI hands a press to what the last frame drew, which before an opening's first frame is
-        // the empty one drawn as the window was made. So every frame takes the keys, the press and
-        // the release, the press read against the panel as it is now, and a click as the panel
-        // appears isn't lost.
         let a11y = window.is_a11y_active();
         let picker = div()
             .id("theme-picker")
-            // Inline it's part of the view it's drawn in, which names itself.
             .when(a11y && self.rest.is_none(), |picker| {
                 picker.role(Role::Dialog).aria_label("Space Theme")
             })
@@ -1450,14 +1268,10 @@ impl Render for ThemePicker {
         let Some(editing) = &mut self.editing else {
             return root.child(picker);
         };
-        // AppKit puts the window on screen some frames after it's asked to, and only then does
-        // GPUI draw it. In first run's card the lines are the card's, which never say what was
-        // picked (floor 8).
         let inline = self.rest.is_some();
         if editing.open && !editing.drawn && !inline {
             if window.is_visible() {
                 editing.drawn = true;
-                // check.sh waits for this line.
                 log!("browser: theme picker drawn");
             } else {
                 window.request_animation_frame();
@@ -1477,8 +1291,6 @@ impl Render for ThemePicker {
         let text_3 = palette.on_overlay(palette.tertiary());
         let pad_text = pad_ink(&palette, theme.as_ref(), inline);
         let ring_color = palette.plate(KEYED);
-        // The keyboard's ring, as Focus Sidebar's, `RING_GAP` round what it rings, `width` by
-        // `height` about `x`, `y`.
         let ring = |x: f32, y: f32, width: f32, height: f32| {
             let reach = 2. * (RING_GAP + KEYED_RING);
             let (width, height) = (width + reach, height + reach);
@@ -1553,7 +1365,6 @@ impl Render for ThemePicker {
             .left_0()
             .size_full()
         });
-        // The Space's colours over the fill, as drawn: the first fading to the second.
         let tint = colors.first().filter(|_| !inline).map(|&first| {
             let second = colors.get(1).copied().unwrap_or(first);
             div()
@@ -1567,7 +1378,6 @@ impl Render for ThemePicker {
                 ))
         });
 
-        // A label row, its name on the left and what it says on the right.
         let label_row = |top: f32, name: SharedString, name_color: Hsla, value: Option<String>| {
             div()
                 .absolute()
@@ -1598,7 +1408,6 @@ impl Render for ThemePicker {
                 .child("Theme")
         });
 
-        // Auto · Light · Dark, the Space's appearance, at the head's right.
         let look = theme.map_or(editing.appearance, |theme| theme.appearance);
         let frame = 3. * SEGMENT_WIDTH + 2. * SEGMENT_INSET;
         let segments = div()
@@ -1622,7 +1431,6 @@ impl Render for ThemePicker {
                 let (left, top) = form.segment(index);
                 div()
                     .id(name)
-                    // The panel answers presses where they land, so its press is a click there.
                     .when(a11y, |segment| {
                         segment
                             .role(Role::RadioButton)
@@ -1715,8 +1523,6 @@ impl Render for ThemePicker {
                 )
         });
 
-        // The pad, its dots, its shade, the line between the handles, the handles, the chip and
-        // the field, in the pad's own points.
         let (pad_left, pad_top) = form.pad();
         let dots = canvas(
             |_, _, _| {},
@@ -1741,7 +1547,6 @@ impl Render for ThemePicker {
             .rounded(px(PAD_RADIUS))
             .bg(linear_gradient(
                 SHADE_ANGLE,
-                // The shade fades in from none of it.
                 linear_color_stop(Hsla::from(rgba(SHADE)).opacity(0.), SHADE_FROM),
                 linear_color_stop(rgba(SHADE), 1.),
             ));
@@ -1764,7 +1569,6 @@ impl Render for ThemePicker {
                         let mut path = PathBuilder::stroke(px(LINE));
                         path.move_to(at(from));
                         path.line_to(at(to));
-                        // The blend between the two, from the one to the other along the line.
                         let angle = 90. + (to.1 - from.1).atan2(to.0 - from.0).to_degrees();
                         let blend = linear_gradient(
                             angle,
@@ -1780,7 +1584,6 @@ impl Render for ThemePicker {
             .absolute()
             .size_full()
         };
-        // The main handle last, over the others.
         let handle_dots = (1..handles.len())
             .chain((!handles.is_empty()).then_some(0))
             .map(|index| {
@@ -1918,8 +1721,6 @@ impl Render for ThemePicker {
                 };
                 pad.role(Role::Group)
                     .aria_label(colours)
-                    // Its press on the empty pad places the first colour in its middle, as a
-                    // click does.
                     .when(count == 0, |pad| {
                         pad.aria_description(HINT)
                             .a11y_synthetic_children(|builder| {
@@ -1950,7 +1751,6 @@ impl Render for ThemePicker {
                     .border_color(at_alpha(WHITE, PAD_RIM)),
             );
 
-        // The bars: each a label row, its track a small picture of what it changes, and a thumb.
         let (track_left, track_length) = form.track();
         let bars = BARS.iter().map(|&bar| {
             let value = bar_value(bar, theme.as_ref(), editing.glass);
@@ -2029,7 +1829,6 @@ impl Render for ThemePicker {
                                 )
                                 .corner_radii(right_round),
                             );
-                            // Panes of glass in three rows, the middle one a dash along.
                             for (row, shift) in [(0., 0.), (1., GLASS_DASH), (2., 0.)] {
                                 let mut x = shift;
                                 while x < track_length {
@@ -2054,8 +1853,6 @@ impl Render for ThemePicker {
                             window.paint_quad(
                                 fill(part(0., 1.), field).corner_radii(gpui::Corners::all(round)),
                             );
-                            // Three rows of dots, the middle one half a step along and a dot
-                            // shorter at each end, fading in from none at the left.
                             let end = track_length - 2.;
                             let rows = [(2., 2.5, end), (4.5, 6., end + 0.5), (2., 9.5, end)];
                             for (start, y, end) in rows {
@@ -2125,7 +1922,6 @@ impl Render for ThemePicker {
                 .w(px(track_length))
                 .h(px(THUMB));
             let spoken = a11y.then(|| slider(spoken, bar.name(), value, stepper));
-            // With no colour Intensity and Grain are dimmed and don't move (the spec's).
             div()
                 .absolute()
                 .size_full()
@@ -2174,8 +1970,6 @@ impl Render for ThemePicker {
                 .child("Reset")
         });
 
-        // The appearance radios and the palette radios each a group a reader hears by its name
-        // (ZT7, ZT8), laid over the whole panel so their places stay the panel's.
         let group = |id: &'static str, name: &'static str| {
             div()
                 .id(id)

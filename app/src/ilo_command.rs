@@ -1,6 +1,3 @@
-//! The command an agent in a terminal runs to use the browser, one tool call a run, as the agent
-//! Settings › Agents › Command line added (src/agents/command.rs).
-
 use std::io::{Read, Write};
 
 use browser::agents::command;

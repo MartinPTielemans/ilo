@@ -6,9 +6,6 @@
 
 namespace browser_core::platform {
 
-// No system engine off the Mac: Windows plays protected video with Chromium's own PlayReady
-// (decision 1).
-
 bool SystemPage::Available() {
   return false;
 }
@@ -54,4 +51,4 @@ void SystemPage::GetCookies(const SystemStore&,
   std::move(done).Run({});
 }
 
-}  // namespace browser_core::platform
+}

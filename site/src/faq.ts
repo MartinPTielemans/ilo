@@ -1,8 +1,5 @@
 import { PLATFORMS, STAGE } from "./downloads";
 
-// The questions people ask about ilo, answered in a sentence or two that stands on its own, so a
-// search engine or an AI answer can quote it whole. Help shows them, and gives them to search
-// engines as an FAQPage. Every answer says no more than the rest of the site does.
 export const FAQ: { question: string; answer: string }[] = [
   {
     question: "What is ilo?",
@@ -60,7 +57,6 @@ export const FAQ: { question: string; answer: string }[] = [
   },
 ];
 
-/** The questions as schema.org's FAQPage, for search engines and answer engines. */
 export const faqData = () => ({
   "@context": "https://schema.org",
   "@type": "FAQPage",

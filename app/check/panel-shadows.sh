@@ -1,21 +1,4 @@
 # check.sh runs this at 677.
-# On Windows, the four panels the host floats in a window of their own size, the command bar, the
-# tab switcher, the find bar and the offer, draw their shadow themselves, in a margin round them in
-# that window, as the menus do: Windows' own shadow came only with its own corner, which left a
-# sliver of the window round the panel's (#2988). Each panel, over a white page and a dark one, in
-# Light and in Dark, at the display's 100% and 150%: the margin never shows, as every pixel of the
-# page on its window's outer edge is as it was before the panel opened, and the page under the
-# panel's bottom edge is darker, its shadow. Each closed leaves no shadow behind: the page under
-# where the panel and its shadow were is as it was. The command bar is closed every way a user
-# leaves it, with Escape, a click further out, a click in its margin over a link, another app,
-# Win+D and minimizing, and the click in its margin is one outside it: the bar closes and the link
-# opens, as a click further out reaches the page. Captured as panel-shadows-<page>-<appearance>-
-# <scale>-<panel>.png, and panel-shadows-out-<way>.png after each way out. Past the browser window's
-# frame, over another app's window under it, each panel's margin is clipped and its panel isn't:
-# panel-shadows-edge.txt says how far each reaches past each edge and how much of that is margin,
-# that the panel shows whole, that a press in the margin there reaches the other app and not ilo,
-# and that the screen there is the same with the panel open as closed.
-# Real input needs CI's hosted desktop, and the display's scale is the runner's own to change.
 
 if ! windows; then
   echo "skip: panel-shadows. The Mac's and Linux's hosts draw these panels' shadows in a window under the panel, not in the panel's own (#2988)."
@@ -27,10 +10,6 @@ if [ -z "${CI:-}" ]; then
 fi
 
 serve
-# Each page's colour fills it, and nothing else on it shows: a link over all but its bottom 80
-# pixels, to its twin, and under that a strip that counts presses. Its twin and the page a login
-# lands on look the same, so a capture of one is a capture of the other. The login page posts to
-# its folder's login, which the site answers with that folder's welcome.html.
 for colour in white:#ffffff dark:#1e1e1e; do
   name=${colour%%:*} fill=${colour#*:}
   mkdir -p "$out/site/$name"
@@ -69,19 +48,15 @@ exec 3> "$out/drive"
 await_load
 await '^browser: title [0-9]* ready$' || fail "the white page didn't draw"
 m=$(today | awk '{ print $1 }')
-# The page's rectangle in points, from the layout: $press_point in the strip that counts presses,
-# $user_point in a login page's username field, and $page_top and $page_bottom.
 page_points() {
   send layout
   set -- $(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout' | sed -n \
     's/^browser: layout content \([0-9]*\)x\([0-9]*\),.*WebContentsViewCocoa \(-*[0-9]*\),\(-*[0-9]*\) \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4 \5 \6/p')
   [ $# = 6 ] || fail "the layout named no page"
-  # The layout's y counts from the content's bottom.
   page_top=$(($2 - $4 - $6)) page_bottom=$(($2 - $4))
   press_point="$(($3 + $5 / 2)) $((page_bottom - 40))"
   user_point="$(($3 + $5 / 2)) $((page_top + $6 / 4))"
 }
-# Shows the tab $1, wherever Today has it, unless it's shown.
 show_tab() {
   local i=0 id
   [ "$(grep '^browser: selected ' "$log" | tail -1 | cut -d' ' -f3)" != "$1" ] || return 0
@@ -92,12 +67,10 @@ show_tab() {
   send click $(row $i)
   expect "^browser: selected $1\( in \|\$\)" "a click on row $i of Today didn't show its tab $1"
 }
-# Has the tab shown, the run's or $4, show $1's page $2, whose title says $3 once it's drawn.
 go_to() {
   go_from_bar "${site}$1/$2.html"
   expect "^browser: title ${4:-$m} $3\$" "the $1 $2 page didn't draw"
 }
-# The panel $1's line since the step $opened: "X Y W H in its window X Y W H".
 panel_line() {
   sed -n "/^browser: drive $opened: /,\$p" "$log" | grep "^browser: $1 panel " | tail -1 |
     sed "s/^browser: $1 panel //"
@@ -105,9 +78,6 @@ panel_line() {
 shot() {
   ../tools/window-screenshot.sh "$pid" "$1" all || fail "no window to capture"
 }
-# Rests the pointer on the page's press strip, and waits for a tab's hover card, which a click on
-# a sidebar row can leave, to be off the screen, so a capture before a panel opens has only the page
-# where the panel and its shadow go.
 rest_pointer() {
   send move $press_point
   for _ in $(seq 20); do
@@ -118,9 +88,6 @@ rest_pointer() {
   done
   fail "a tab's hover card stayed on screen with the pointer on the page: $(grep '^browser: stack ' "$log" | tail -1)"
 }
-# Captures the panel $1, opened from the step $opened over $before, as $2, until its margin and
-# shadow read as they should, its shadow $3 levels darker than the page under its bottom edge at
-# least, for up to 10 captures, as the panel's first frames may still be on their way.
 shadow_shown() {
   local said=
   for _ in $(seq 10); do
@@ -135,8 +102,6 @@ shadow_shown() {
   done
   fail "the $1's margin showed, or its shadow didn't, in $2: ${said:-it logged no panel line since step $opened}"
 }
-# Captures what's left once the panel $1 has closed, as $2, until the page where it and its shadow
-# were is as it was in $before, for up to 10 captures.
 shadow_gone() {
   local said=
   for _ in $(seq 10); do
@@ -146,7 +111,6 @@ shadow_gone() {
   done
   fail "after $3, the $1 left its shadow on the page, in $2: $said"
 }
-# The page hears a click in its strip, as it does once ilo's window is back and active.
 page_hears() {
   local pressed
   pressed=$(grep -c "^browser: title $m pressed " "$log" || true)
@@ -158,7 +122,6 @@ page_hears() {
   fail "the page didn't hear a click $1"
 }
 offers=0
-# Opens the panel $1 over the page $2 as a user does, having captured the page as $3.before.png.
 open_panel() {
   case "$1" in
     'command bar')
@@ -176,7 +139,6 @@ open_panel() {
       post key f cmd
       expect '^browser: find bar shown$' "⌘F didn't open the find bar"
       ;;
-    # ⌃Tab twice, ⌃ held, shows it at once.
     'tab switcher')
       send click $press_point
       before="$3.before.png"
@@ -187,8 +149,6 @@ open_panel() {
       send key tab ctrl
       expect '^browser: tab switcher shown$' "⌃Tab twice with ⌃ held didn't show the tab switcher" "$pressed"
       ;;
-    # Over the page a login lands on, which before is taken of first. Each login has a username of
-    # its own, as Chrome stops offering for a site and username once a few offers went unanswered.
     offer)
       go_to "$2" welcome welcome
       before="$3.before.png"
@@ -207,7 +167,6 @@ open_panel() {
       ;;
   esac
 }
-# Closes the panel $1, opened by open_panel, as a user does.
 close_panel() {
   case "$1" in
     'command bar' | 'find bar')
@@ -219,7 +178,6 @@ close_panel() {
       expect '^browser: tab switcher hidden$' "letting go of Ctrl didn't close the tab switcher"
       show_tab $m
       ;;
-    # The offer doesn't take the keyboard: another tab shown closes it, as passwords' does.
     offer)
       show_tab $other
       expect '^browser: offer hidden$' "showing the other tab didn't close the offer"
@@ -227,8 +185,6 @@ close_panel() {
       ;;
   esac
 }
-# Opens the panel $1 over the page $2, captures it as $3 and checks its margin and shadow, closes
-# it, and checks no shadow is left.
 panel() {
   rest_pointer
   open_panel "$@"
@@ -239,7 +195,6 @@ panel() {
   [ "$1" != offer ] || go_to "$2" page ready
 }
 
-# The tab switcher's other tab, $other.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send insert "${site}white/twin.html"
@@ -261,7 +216,6 @@ read -r scale_at scale_least scale_most << EOF
 $(python3 -I check/scale.py get)
 EOF
 scales=100
-# 150% is two steps up from 100%, the display's own on the runner.
 if [ -n "$scale_most" ] && [ "$scale_most" -ge $((scale_at + 2)) ]; then
   scales="100 150"
 else
@@ -274,8 +228,6 @@ for scale in $scales; do
     content_was="$page_top $page_bottom"
     run_undo="python3 -I check/scale.py set $scale_at"
     dpi=$(python3 -I check/scale.py set $((scale_at + 2)))
-    # The helper's own window still at 100%'s 96 is the runner's display not changing its scale,
-    # as on windows-2025's, which has no GPU; ilo has no part in it.
     if [ "$dpi" = 96 ]; then
       python3 -I check/scale.py set "$scale_at" > /dev/null
       run_undo=
@@ -284,7 +236,6 @@ for scale in $scales; do
       break
     fi
     [ "$dpi" = 144 ] || fail "two steps up the display's scale made it $dpi DPI, not 150%'s 144"
-    # The UI lays out again once it has heard the scale: the page in points moves.
     for _ in $(seq 20); do
       page_points
       [ "$page_top $page_bottom" != "$content_was" ] && break
@@ -295,8 +246,6 @@ for scale in $scales; do
   fi
   page_points
   for page in white dark; do
-    # ⌃Tab shows the other tab behind the tab switcher, which shows the page's colour's twin, so
-    # what's behind the switcher's margin is the colour it was before.
     show_tab $other
     go_to $page twin twin $other
     show_tab $m
@@ -320,12 +269,9 @@ if [ "$scales" = "100 150" ]; then
   run_undo=
 fi
 
-# The command bar closed each way a user leaves it, over the white page in Light at 100%. Each opens
-# it over $before and leaves $line its panel's.
 send menu "$(cased "Appearance › Light")"
 expect '^browser: window light true$' "View › Appearance › Light didn't change the window"
 go_to white page ready
-# Back at 100%, once the UI has laid out at it again.
 if [ -n "${content_was:-}" ]; then
   for _ in $(seq 20); do
     page_points
@@ -343,7 +289,6 @@ bar_out() {
   expect '^browser: command bar shown$' "⌘T didn't open the command bar before $2"
   shadow_shown 'command bar' "$out/panel-shadows-out-$1.shown.png" 10
 }
-# A click further out reaches the page, and the bar closes.
 bar_out further "a click further out"
 pressed=$(grep -c "^browser: title $m pressed " "$log" || true)
 send click $press_point
@@ -356,9 +301,6 @@ done
   fail "a click on the page further out than the command bar's margin didn't reach the page"
 shadow_gone 'command bar' "$out/panel-shadows-out-further.png" "a click further out"
 
-# A click in the margin under the bar, where its shadow is, over the page's link: the host hit-tests
-# the margin as outside the panel (HTTRANSPARENT), so the click goes to the browser window under it,
-# and the link opens its twin, which looks the same.
 bar_out margin "a click in its margin"
 set -- ${line%% in its window *}
 margin_point="$(($1 + $3 / 2)) $(($2 + $4 + 40))"
@@ -370,7 +312,6 @@ expect "^browser: title $m twin\$" "a click in the command bar's margin, at $mar
 shadow_gone 'command bar' "$out/panel-shadows-out-margin.png" "a click in its margin"
 go_to white page ready
 
-# Another app's window over ilo's, with the foreground in a window of that app's.
 bar_out app "another app"
 covered=$step
 python3 -I -u check/app-windows.py cover "$(cat "/proc/$pid/winpid")" away \
@@ -383,7 +324,6 @@ done
 grep -q '^cover ' "$out/panel-shadows-cover.log" ||
   fail "another app's window didn't open over ilo's: $(cat "$out/panel-shadows-cover.log")"
 expect '^browser: command bar hidden$' "another app taking the foreground didn't close the command bar" "$covered"
-# By its Windows id, as Git Bash's kill may not end a native process.
 taskkill //F //PID "$(cat "/proc/$helper/winpid")" > /dev/null 2>&1 || true
 for _ in $(seq 50); do
   send stack
@@ -393,7 +333,6 @@ done
 page_hears "once the other app had gone"
 shadow_gone 'command bar' "$out/panel-shadows-out-app.png" "another app"
 
-# Win+D and back, real keys.
 bar_out win-d "Win+D"
 send realkey d win
 expect '^browser: command bar hidden$' "Win+D didn't close the command bar"
@@ -401,7 +340,6 @@ send realkey d win
 page_hears "once the window was back from Win+D"
 shadow_gone 'command bar' "$out/panel-shadows-out-win-d.png" "Win+D"
 
-# Minimized and back, as #2616's left the bar standing alone where the window was.
 bar_out minimize "minimizing"
 send minimize
 expect '^browser: command bar hidden$' "minimizing the window didn't close the command bar"
@@ -409,13 +347,6 @@ send minimize
 page_hears "once the window was back from minimized"
 shadow_gone 'command bar' "$out/panel-shadows-out-minimize.png" "minimizing"
 
-# Past the browser window's edge. HTTRANSPARENT hands a press on a panel's margin only to this
-# thread's windows under it, so past the browser window's frame, over another app's, the margin
-# would take the press: the host clips each panel's margin to the frame, and leaves the panel whole.
-# With another app's window under ilo's, reaching past its frame, each panel says how far its
-# window reaches past each edge, and how much of that is margin; its panel's left and right edges
-# show; past the side it reaches furthest, a press in the margin reaches the other app and not ilo,
-# and the screen there is as it is once the panel has closed, with no shadow past the edge.
 send place 300 150 1100 700
 was_bottom=$page_bottom
 for _ in $(seq 20); do
@@ -425,11 +356,7 @@ for _ in $(seq 20); do
 done
 [ "$page_bottom" != "$was_bottom" ] || fail "the window placed at 1100 by 700 kept its page's layout"
 under_log="$out/panel-shadows-under.log"
-# Opens the other app's window under ilo's, which reads the frame's size, the browser window's own
-# rectangle round it and its content's top left, from the frame's top left.
 open_under() {
-  # Emptied here, not by the helper's own redirect, which Git Bash opens some time after the fork:
-  # until then the loop can read the line the helper before this one left (#4035).
   : > "$under_log"
   python3 -I -u check/under-window.py open "$(cat "/proc/$pid/winpid")" > "$under_log" 2>&1 &
   under=$!
@@ -446,10 +373,6 @@ open_under() {
 open_under
 edges="$out/panel-shadows-edge.txt"
 : > "$edges"
-# The panel $1, at $2 $3, $4 by $5 from the frame's top left, shows whole: its left and right edges,
-# across its middle rows, which its corners leave straight, are none of the other app's colour,
-# and where the panel itself reaches past the frame, all of that part shows the panel too. Only
-# its margin is cut at the frame.
 panel_whole() {
   local rows_top=$(($3 + $5 / 2 - 2)) rows_bottom=$(($3 + $5 / 2 + 2)) from to said side
   for side in left right; do
@@ -457,7 +380,6 @@ panel_whole() {
       left) from=$(($2 + 1)) to=$(($2 < 0 ? 0 : $2 + 5)) ;;
       right) from=$(($2 + $4 > frame_width ? frame_width : $2 + $4 - 5)) to=$(($2 + $4 - 1)) ;;
     esac
-    # Read again until the panel has drawn there, as its line comes as it's placed.
     for _ in $(seq 20); do
       said=$(python3 -I check/under-window.py strip "$(cat "/proc/$pid/winpid")" \
         $from $rows_top $to $rows_bottom "$out/panel-shadows-edge-panel.raw") ||
@@ -472,9 +394,6 @@ panel_whole() {
     echo "the $1's panel at its $side edge, $said" >> "$edges"
   done
 }
-# The panel $1, open since the step $opened: how far its window reaches past each edge of the frame,
-# and past the side it reaches furthest, a press, which the other app hears and ilo doesn't, unless
-# $3 says why not, with the screen there read as $2.shown.raw. False where it reaches past none.
 edge() {
   local x y w h left right above below most side box
   local name=$1 file=$2 why=${3:-}
@@ -497,7 +416,6 @@ edge() {
   [ $right -gt 0 ] || right=0
   [ $above -gt 0 ] || above=0
   [ $below -gt 0 ] || below=0
-  # How much of each reach is the panel's own, not its margin's.
   local panel_left=$((-px)) panel_right=$((px + pw - frame_width)) panel_above=$((-py))
   local panel_below=$((py + ph - frame_height))
   [ $panel_left -gt 0 ] || panel_left=0
@@ -511,10 +429,6 @@ edge() {
   [ $above -le $most ] || { most=$above side=top; }
   [ $below -le $most ] || { most=$below side=bottom; }
   [ $most -gt 0 ] || return 1
-  # The part of its window past that side, and a point in its middle, in pixels from the frame.
-  # Past the browser window's own rectangle too: the clear border Windows leaves round its frame is
-  # the browser window's, which takes a press there to resize it, panel or not. In the content's
-  # points, as the driver clicks, at 100%.
   local from to
   case $side in
     left)
@@ -543,7 +457,6 @@ edge() {
       ;;
   esac
   [ $from -lt $to ] || nopress="all of it is over the browser window's own border round its frame, from $from to $to, which takes a press there to resize it, panel or not"
-  # Beside the frame: along that side, it's kept to the frame's length.
   set -- "$1" "$2" "$3" $box
   case $side in
     left | right)
@@ -577,8 +490,6 @@ edge() {
     fail "ilo heard the press past the frame's $side edge at $press, which the other app also heard: $(sed -n "/^browser: drive $pressed_at: /,\$p" "$log" | grep -m1 '^browser: drive: real press in')"
   echo "a press at $press in the content's points, past the frame's $side edge in the $1's margin, reached the other app, $(tail -1 "$under_log") from the frame, and not ilo" >> "$edges"
 }
-# The screen past the edge, read as $2.shown.raw while the panel $1 showed, is as it is now it's
-# closed: its shadow didn't draw past the frame.
 edge_gone() {
   python3 -I check/under-window.py strip "$(cat "/proc/$pid/winpid")" $strip_box "$2.gone.raw" \
     "$2.shown.raw" >> "$edges" ||
@@ -596,8 +507,6 @@ for name in 'command bar' 'find bar' 'tab switcher' offer; do
     [ "$name" != offer ] || go_to white page ready
     continue
   fi
-  # The other app took the foreground with a press: ilo's window back in front, the panel closed
-  # if it's still open, as a user would.
   [ -n "$pressed_at" ] || name="$name unpressed"
   case "$name" in
     *' unpressed')
@@ -624,7 +533,6 @@ for name in 'command bar' 'find bar' 'tab switcher' offer; do
   edge_gone "$name" "$file"
   [ "$name" != offer ] || go_to white page ready
 done
-# The command bar over the URL field, a click on which opens it there, at its field's left.
 rest_pointer
 opened=$((step + 1))
 send click 90 50
@@ -639,7 +547,6 @@ else
   expect '^browser: command bar hidden$' "Escape didn't close the command bar over the URL field"
 fi
 [ ! -f "$file.shown.raw" ] || edge_gone 'command bar' "$file"
-# The command bar in the middle of a window narrower than it and its margin.
 send place 300 150 760 520
 for _ in $(seq 20); do
   page_points
@@ -651,7 +558,6 @@ open_under
 rest_pointer
 file="$out/panel-shadows-edge-narrow-command-bar"
 open_panel 'command bar' white "$file"
-# The bar is wider than this window's frame: the capture shows its panel whole past it.
 shot "$file.png"
 if edge 'command bar' "$file" && [ -n "$pressed_at" ]; then
   expect '^browser: command bar hidden$' "a press on another app's window past the narrow frame didn't close the command bar" "$pressed_at"

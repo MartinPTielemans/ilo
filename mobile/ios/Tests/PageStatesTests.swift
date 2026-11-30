@@ -6,7 +6,6 @@ import os
 
 @testable import ilo
 
-/// What WebKit's handlers for a test's challenges were called with, and how often.
 @MainActor private final class Answers {
   var given: [(disposition: URLSession.AuthChallengeDisposition, credential: URLCredential?)] = []
 
@@ -21,7 +20,6 @@ private nonisolated final class NoSender: NSObject, URLAuthenticationChallengeSe
   func cancel(_ challenge: URLAuthenticationChallenge) {}
 }
 
-/// A server's side of a TLS challenge, with a trust a test made.
 private nonisolated final class TrustSpace: URLProtectionSpace, @unchecked Sendable {
   private let trust: SecTrust
 
@@ -40,7 +38,6 @@ private func challenge(_ space: URLProtectionSpace, failures: Int = 0) -> URLAut
     protectionSpace: space, proposedCredential: nil, previousFailureCount: failures, failureResponse: nil, error: nil, sender: NoSender())
 }
 
-/// A site's question for a name and password, as WebKit hands one over.
 private func question(
   host: String = "printer.example", port: Int = 443, scheme: String = "https", realm: String? = "Printer admin",
   method: String = NSURLAuthenticationMethodHTTPBasic, failures: Int = 0
@@ -48,9 +45,7 @@ private func question(
   challenge(URLProtectionSpace(host: host, port: port, protocol: scheme, realm: realm, authenticationMethod: method), failures: failures)
 }
 
-/// A load that failed.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct FailedLoadTests {
-  /// A site whose `/broken` hangs up without an answer while it's `down`.
   private func site(_ down: OSAllocatedUnfairLock<Bool>) async throws -> Loopback {
     try await Loopback { request in
       if request.path == "/broken", down.withLock({ $0 }) { return nil }
@@ -59,7 +54,6 @@ private func question(
   }
 
   @Test func `a port nothing listens on is a failed load, with the address that was asked for`() async throws {
-    // A port that was a server's a moment ago, and is nobody's now.
     var gone: Loopback? = try await Loopback { _ in nil }
     let address = try #require(gone?.url("/timetables"))
     gone = nil
@@ -76,7 +70,6 @@ private func question(
   }
 
   @Test func `an address WebKit won't open at all is a failed load too`() async throws {
-    // A port WebKit keeps every page from, whatever listens there.
     let address = URL(string: "http://127.0.0.1:9/timetables")!
     let browser = testBrowser()
     browser.openNew(address, typed: true)
@@ -85,12 +78,9 @@ private func question(
     #expect(page.failure == .unopened)
     #expect(page.url == address)
     #expect(await eventually { !page.isLoading })
-    // The first page of its tab, so there's none to go back to, and no state of an empty page to
-    // keep: an iOS that puts one in the address's place has none, and one that says an error has no page.
     #expect(!page.canLeaveFailure)
     #expect(page.state == nil || page.webView.backForwardList.currentItem == nil)
 
-    // Try Again asks again and says the same.
     page.reload()
     #expect(page.failure == .unopened)
     #expect(await eventually { !page.webView.isLoading && !page.isLoading })
@@ -140,9 +130,7 @@ private func question(
       #expect(failure.certificate == nil)
       titles.insert(failure.title)
     }
-    // WebKit's no to an address is said as the empty page an earlier iOS shows for one is.
     #expect(PageFailure(NSError(domain: "WebKitErrorDomain", code: 103, userInfo: [NSLocalizedDescriptionKey: systems])) == .unopened)
-    // Offline, no such host, timed out, not answering and lost each have their own words.
     #expect(titles.count >= 8)
     let other = PageFailure(NSError(domain: "WebKitErrorDomain", code: 101, userInfo: [NSLocalizedDescriptionKey: systems]))
     let digits = (other.title + other.reason).contains { $0.isNumber }
@@ -158,7 +146,6 @@ private func question(
     #expect(await eventually { page.failure != nil })
     let said = page.failure
 
-    // Still down: the same words, with nothing else shown between.
     let tries = server.requests(to: "/broken")
     page.reload()
     #expect(page.failure == said)
@@ -228,7 +215,6 @@ private func question(
   }
 
   @Test func `Go Back while another try is on its way is the page before, and the try brings nothing after it`() async throws {
-    // Down at first, and then so slow that the second try stays on its way.
     let down = OSAllocatedUnfairLock(initialState: true)
     let gate = Loopback.Gate()
     let server = try await Loopback { request in
@@ -286,7 +272,6 @@ private func question(
     #expect(back.url == server.url("/broken"))
     #expect(back.failure?.certificate == nil)
 
-    // Try Again is that page's.
     down.withLock { $0 = false }
     back.reload()
     #expect(await eventually { await back.shows("/broken") })
@@ -327,18 +312,15 @@ private func question(
     #expect(await eventually { page.failure != nil })
     #expect(browser.cache.picture(of: page.id) == nil)
     #expect(browser.state(of: page.id) == .failed)
-    // And none is taken of a page that isn't showing.
     #expect(await page.picture() == nil)
   }
 }
 
-/// A site that asks for a name and password.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct SiteSignInTests {
   private static let name = "ada-7f3a"
   private static let password = "lovelace-91c2-secret"
   private static var header: String { "Basic " + Data("\(name):\(password)".utf8).base64EncodedString() }
 
-  /// A site that shows its pages to one name and password, and its own refusal to anyone else.
   private func site(identity: SecIdentity? = nil) async throws -> Loopback {
     let header = Self.header
     return try await Loopback(identity: identity) { request in
@@ -364,7 +346,6 @@ private func question(
     #expect(request.realm == "Printer admin")
     #expect(request.page == nil)
     #expect(!request.wrong)
-    // Plain http, and Basic sends the password as it is.
     #expect(request.unencrypted)
     #expect(page.pageState == .signIn)
     #expect(browser.signingIn == nil)
@@ -374,7 +355,6 @@ private func question(
     #expect(await eventually { await page.run("return document.title") as? String == "in" })
     #expect(server.requests.contains { $0.headers["authorization"] == Self.header })
 
-    // For the session: the next page behind the same door comes without a question.
     page.load(server.url("/next"), entered: true)
     #expect(await eventually { await page.shows("/next") })
     #expect(await page.run("return document.title") as? String == "in")
@@ -418,7 +398,6 @@ private func question(
     let server = try await site()
     let browser = testBrowser()
     let door = other.url("/door").absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
-    // The page is at localhost, and its frame at the machine's number: two sites.
     browser.openNew(server.url("/open?frame=\(door)", host: "localhost"))
     let page = try #require(browser.page)
     #expect(await eventually { page.signIn != nil })
@@ -471,9 +450,7 @@ private func question(
     #expect(credential.user == Self.name)
     #expect(credential.password == Self.password)
     #expect(credential.persistence == .forSession)
-    // Nothing of it is in the phone's own store of credentials.
     #expect(URLCredentialStorage.shared.allCredentials.values.allSatisfy { $0[Self.name] == nil })
-    // And a second answer to the same question is nobody's.
     tab.answer(request, name: "other", password: "other")
     tab.cancelSignIn()
     #expect(answers.given.count == 1)
@@ -505,7 +482,6 @@ private func question(
     #expect(answers.given.first?.disposition == .cancelAuthenticationChallenge)
     #expect(page.signIn == nil)
 
-    // The sheet that was up for it answers nothing now.
     page.answer(request, name: Self.name, password: Self.password)
     #expect(await eventually { await page.shows("/elsewhere") })
     #expect(answers.given.count == 1)
@@ -582,7 +558,6 @@ private func question(
     browser.sheet = .actions
     #expect(browser.signingIn == nil)
     browser.sheet = nil
-    // In the Space the question waits, as a state of its tab.
     browser.leave()
     #expect(browser.signingIn == nil)
     #expect(page.signIn != nil)
@@ -607,7 +582,6 @@ private func question(
     #expect(await eventually { await page.run("return document.title") as? String == "in" })
     #expect(await eventually { !page.isLoading && page.state != nil })
 
-    // Everything the phone writes of a tab when the app leaves the screen.
     browser.background()
     #expect(await eventually { (try? await store.visits(limit: 10))?.isEmpty == false })
     #expect(await eventually { await browser.cache.saved(of: page.id) != nil })
@@ -632,7 +606,6 @@ private func question(
   }
 }
 
-/// A certificate that can't be trusted.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct CertificateTests {
   private static let day: TimeInterval = 86_400
 
@@ -667,7 +640,6 @@ private func question(
     #expect(lines.first == .init(label: "Made out to", value: "other.example"))
     #expect(lines.contains(.init(label: "The name doesn't match", value: "bank.example")))
 
-    // Asked for by its own name, the same certificate has nothing wrong with its name.
     let own = try #require(Certificates.read(other.trust(for: "other.example"), host: "other.example", port: 443, now: .now))
     #expect(!own.facts.faults.contains(.wrongName))
   }
@@ -710,7 +682,6 @@ private func question(
     #expect(exceptions.knows(host: "nas.example", port: 8443))
     #expect(!exceptions.knows(host: "nas.example", port: 443))
 
-    // Taken back, it's trusted no more, and a page that still shows it keeps its mark.
     exceptions.stop(trusted)
     #expect(!exceptions.trusts(trusted))
     #expect(exceptions.marks(trusted))
@@ -730,22 +701,17 @@ private func question(
       return answers.given.first?.disposition
     }
 
-    // Before the user says anything, the phone's refusal stands.
     #expect(await asked(nas, host: "nas.example", port: 8443) == .performDefaultHandling)
 
     let fault = try #require(Certificates.read(nas.trust(for: "nas.example"), host: "nas.example", port: 8443, now: .now))
     tab.exceptions.trust(fault.exception)
     #expect(await asked(nas, host: "nas.example", port: 8443) == .useCredential)
     #expect(await asked(nas, host: "NAS.example", port: 8443) == .useCredential)
-    // Another host with the same certificate, which is made out to it too.
     #expect(await asked(nas, host: "other.example", port: 8443) == .performDefaultHandling)
-    // Another port, with another certificate and with the same one.
     #expect(await asked(changed, host: "nas.example", port: 9443) == .performDefaultHandling)
     #expect(await asked(nas, host: "nas.example", port: 9443) == .performDefaultHandling)
-    // A new certificate at the very same address.
     #expect(await asked(changed, host: "nas.example", port: 8443) == .performDefaultHandling)
 
-    // Another tab of the browser's goes on past it too, until ilo quits; taken back, none does.
     let second = WebTab(id: "u", role: .today, browser: browser)
     #expect(second.exceptions === tab.exceptions)
     tab.exceptions.stop(fault.exception)
@@ -768,7 +734,6 @@ private func question(
     #expect(!browser.exceptions.trusts(exception))
     #expect(!browser.exceptions.knows(host: "nas.example", port: 8443))
 
-    // And the other way: what the user went on past in an ordinary tab isn't a private tab's.
     browser.exceptions.trust(exception)
     #expect(!second.exceptions.trusts(exception))
 
@@ -779,15 +744,12 @@ private func question(
   }
 
   @Test func `nothing of an exception can be written down`() {
-    // Neither can be encoded for a file or for the account: the compiler would have to be told how.
     #expect(!((CertificateException(host: "a", port: 1, fingerprint: Data()) as Any) is any Encodable))
     #expect(!((CertificateExceptions() as Any) is any Encodable))
     #expect(!((CertificateExceptions() as Any) is any NSCoding))
   }
 }
 
-/// A certificate that can't be trusted, over a TLS server on this machine whose certificate the
-/// test made.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct CertificatePageTests {
   private func site(_ certificate: TestCertificate) async throws -> Loopback {
     try await Loopback(identity: certificate.identity()) { request in
@@ -818,7 +780,6 @@ private func question(
     #expect(page.pageState == .distrusted)
     #expect(server.requests.isEmpty)
 
-    // Try Again alone changes nothing.
     page.reload()
     #expect(await eventually { !page.isLoading })
     #expect(page.failure?.certificate == fault)
@@ -826,19 +787,16 @@ private func question(
 
     page.visitAnyway()
     #expect(await eventually { await page.shows("/home") })
-    // The warning stays over the page until its certificate is read, a moment after it's in.
     #expect(await eventually { page.failure == nil })
     #expect(await eventually { page.exception == fault.exception })
     #expect(page.distrusted)
 
-    // The same server by another name is another host: stopped at again, with nothing asked of it.
     page.load(server.url("/home", host: "localhost"), entered: true)
     #expect(await eventually { page.failure?.certificate != nil })
     #expect(page.failure?.certificate?.exception.host == "localhost")
     #expect(!browser.exceptions.knows(host: "localhost", port: Int(server.port)))
     #expect(server.requests(to: "/home") == 1)
 
-    // Go Back is the page that was let in, with its mark.
     #expect(page.canLeaveFailure)
     page.leaveFailure()
     #expect(page.failure == nil)
@@ -868,19 +826,15 @@ private func question(
     #expect(await eventually { page.exception == exception })
     #expect(await eventually { !page.isLoading && page.state != nil })
 
-    // Everything the phone writes of a tab when the app leaves the screen.
     browser.background()
     #expect(await eventually { (try? await store.visits(limit: 10))?.contains { $0.url == server.url("/home") } == true })
     #expect(await eventually { await browser.cache.saved(of: page.id) != nil })
 
-    // The certificate and its fingerprint, as bytes and as they'd be written out.
     let print = exception.fingerprint
     let hex = print.map { String(format: "%02x", $0) }.joined()
     let der = SecCertificateCopyData(certificate.certificate) as Data
     let written = [hex, hex.uppercased(), print.base64EncodedString(), der.base64EncodedString()]
     let marks = [print, der] + written.map { Data($0.utf8) } + written.compactMap { $0.data(using: .utf16LittleEndian) }
-    // The host is in the page's own address, which history and the tab keep as any page's. So
-    // there it's the certificate that's looked for, which an exception written down would name.
     let address = Data("\(exception.host):\(exception.port)".utf8)
     var addressed = 0
     let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)
@@ -889,10 +843,8 @@ private func question(
       for mark in marks { #expect(bytes.range(of: mark) == nil, "\(file.lastPathComponent)") }
       if bytes.range(of: address) != nil { addressed += 1 }
     }
-    // The search reads what's written: the visit and the tab are there, at the page's address.
     #expect(addressed > 1)
 
-    // The settings, as the defaults have them to write: every key and value.
     var kept: [Data] = []
     func gather(_ value: Any) {
       switch value {
@@ -905,7 +857,6 @@ private func question(
     }
     gather(defaults.persistentDomain(forName: suite) ?? [:])
     #expect(!kept.isEmpty)
-    // No address belongs in them, so the host there would be the exception's.
     let host = Data(exception.host.utf8)
     for bytes in kept {
       for mark in marks { #expect(bytes.range(of: mark) == nil) }
@@ -932,14 +883,11 @@ private func question(
     let trusted = try #require(page.exception)
     page.stopTrusting()
     #expect(!browser.exceptions.trusts(trusted))
-    // The warning is back in the page's place, whether WebKit asked the server again or came
-    // over the connection it had.
     #expect(await eventually { !page.isLoading && page.failure?.certificate?.exception == trusted })
     #expect(page.exception == nil)
     #expect(page.distrusted)
     #expect(browser.state(of: page.id) == .distrusted)
 
-    // Trying again doesn't bring the page back: only Visit Anyway does.
     page.reload()
     #expect(page.failure?.certificate != nil)
     #expect(await eventually { !page.isLoading })
@@ -977,7 +925,6 @@ private func question(
     #expect(await eventually { await tab.shows("/home") })
     #expect(await eventually { tab.exception != nil })
 
-    // An ordinary tab is stopped at the same certificate.
     browser.openNew(server.url("/home"))
     let page = try #require(browser.page)
     #expect(page !== tab)
@@ -1000,7 +947,6 @@ private func question(
     page.visitAnyway()
     #expect(await eventually { page.signIn != nil })
     let request = try #require(page.signIn)
-    // Over TLS the password isn't sent in the open.
     #expect(!request.unencrypted)
     page.answer(request, name: "a", password: "b")
     #expect(await eventually { await page.run("return document.title") as? String == "in" })

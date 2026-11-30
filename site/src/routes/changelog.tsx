@@ -18,13 +18,11 @@ export const Route = createFileRoute("/changelog")({
 
 const name = (id: string) => PLATFORMS.find((platform) => platform.id === id)?.name ?? id;
 
-/** A release's day as the index has room for it: "21 Nov". */
 const short = (date: string) => {
   const [day, month] = date.split(" ");
   return `${day} ${month?.slice(0, 3)}`;
 };
 
-/** A change in a list, marked with the platforms it's for when it isn't for all, which the filter reads. */
 function Listed({ change }: { change: Change }) {
   return (
     <li data-os={change.only?.join(" ")}>
@@ -39,11 +37,6 @@ function Listed({ change }: { change: Change }) {
   );
 }
 
-/**
- * A release: its summary, the changes that have a clip, then the rest by kind and, in each kind, by
- * the part of ilo they're in. A long one that isn't the newest folds its Changed and Fixed behind a
- * button (src/page.ts), so the page reads as what's new, with everything else a press away.
- */
 function ReleasePanel({ release, newest }: { release: Release; newest: boolean }) {
   const shown = release.changes.filter((change) => change.clip);
   const listed = release.changes.filter((change) => !change.clip);
@@ -105,7 +98,6 @@ function ReleasePanel({ release, newest }: { release: Release; newest: boolean }
       {KINDS.map(({ kind, label }) => {
         const mine = listed.filter((change) => change.kind === kind);
         if (!mine.length) return null;
-        // By area, in the order each first comes up.
         const areas = [...new Set(mine.map((change) => change.area))];
         return (
           <div
@@ -150,7 +142,6 @@ function Changelog() {
     <Shell
       here="/changelog"
       after={
-        // Where a clip stands up at a size to read (src/page.ts).
         <dialog className="view" aria-label="Clip">
           <button type="button" className="shut" aria-label="Close">
             <svg viewBox="0 0 14 14" aria-hidden>

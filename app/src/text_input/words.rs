@@ -1,11 +1,3 @@
-//! Where a field's words start and end, as a Mac text field finds them for ⌥← ⌥→ ⌥⌫ ⌥⌦ and a
-//! double-click: UAX #29's word segments, each a word if it holds a letter, number, mark or
-//! symbol. So `example.com` and `can't` are one word, `=` and an emoji are words, and spaces and
-//! punctuation such as `/`, `:`, `?` and `。` aren't. The tests hold AppKit's own answers, from
-//! NSAttributedString's `nextWord(from:forward:)` and `doubleClick(at:)` (#1385). AppKit splits
-//! Japanese and Chinese by a dictionary, which UAX #29 doesn't, so here kanji and hiragana go a
-//! character at a time and a katakana run is one word.
-
 use std::ops::Range;
 
 use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
@@ -23,7 +15,6 @@ fn is_word(segment: &str) -> bool {
     })
 }
 
-/// `text`'s word segments, as byte ranges, with whether each is a word.
 fn segments(text: &str) -> impl DoubleEndedIterator<Item = (Range<usize>, bool)> + '_ {
     let segments = text.split_word_bound_indices();
     segments.map(|(at, segment)| (at..at + segment.len(), is_word(segment)))
@@ -33,8 +24,6 @@ fn words(text: &str) -> impl DoubleEndedIterator<Item = Range<usize>> + '_ {
     segments(text).filter_map(|(range, word)| word.then_some(range))
 }
 
-/// Where ⌥← goes from `offset`: the start of the word it's in or of the one before it, else the
-/// text's start.
 pub(super) fn start_before(text: &str, offset: usize) -> usize {
     words(text)
         .rev()
@@ -43,8 +32,6 @@ pub(super) fn start_before(text: &str, offset: usize) -> usize {
         .unwrap_or(0)
 }
 
-/// Where ⌥→ goes from `offset`, and Ctrl+→ on Linux: the end of the word it's in or of the
-/// one after it, else the text's end.
 pub(super) fn end_after(text: &str, offset: usize) -> usize {
     words(text)
         .map(|word| word.end)
@@ -52,7 +39,6 @@ pub(super) fn end_after(text: &str, offset: usize) -> usize {
         .unwrap_or(text.len())
 }
 
-/// Where Ctrl+→ goes from `offset` on Windows: the start of the next word, else the text's end.
 pub(super) fn next_start(text: &str, offset: usize) -> usize {
     words(text)
         .map(|word| word.start)
@@ -60,9 +46,6 @@ pub(super) fn next_start(text: &str, offset: usize) -> usize {
         .unwrap_or(text.len())
 }
 
-/// What a double-click at `offset` selects: the word there, or the run of spaces or the mark of
-/// punctuation, and past the text's end, its last. With `trailing_spaces`, as on Windows, a word
-/// takes the spaces after it too.
 pub(crate) fn at(text: &str, offset: usize, trailing_spaces: bool) -> Range<usize> {
     let mut segments = segments(text).peekable();
     while let Some((range, word)) = segments.next() {
@@ -84,7 +67,6 @@ pub(crate) fn at(text: &str, offset: usize, trailing_spaces: bool) -> Range<usiz
 mod tests {
     use super::*;
 
-    /// Where repeated moves go from one end, as `nextWord(from:forward:)` answered for each.
     fn walk(text: &str, step: fn(&str, usize) -> usize, from: usize) -> Vec<usize> {
         let mut at = from;
         let mut stops = Vec::new();
@@ -106,7 +88,6 @@ mod tests {
         walk(text, end_after, 0)
     }
 
-    /// AppKit's own stops, in UTF-16 units, which these texts share with bytes.
     #[test]
     fn option_arrows_stop_where_a_mac_fields_do() {
         assert_eq!(forward("example.com/some/path"), [11, 16, 21]);
@@ -141,8 +122,6 @@ mod tests {
         );
     }
 
-    /// Bytes, where AppKit counts UTF-16: "über" is 5 bytes and 4 units, the thumb with its tone
-    /// 8 and 4, and "テキスト" 12 and 4.
     #[test]
     fn a_word_is_whole_characters_in_any_script() {
         assert_eq!(
@@ -159,7 +138,6 @@ mod tests {
         assert_eq!(walk("example.com/some/path", next_start, 0), [12, 17, 21]);
     }
 
-    /// What `doubleClick(at:)` printed for each offset, as `start+length`.
     fn double_clicks(text: &str) -> String {
         let each = (0..text.len()).map(|offset| at(text, offset, false));
         each.map(|word| format!("{}+{}", word.start, word.len()))

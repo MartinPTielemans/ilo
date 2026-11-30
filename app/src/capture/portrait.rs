@@ -1,25 +1,15 @@
-//! Portrait Mode (#673): Arc's Capture in Portrait Mode, a picture of the page to share. The page,
-//! at its window's corners and over a soft shadow, sits on a background the user picks: the
-//! desktop's picture, white or one of the theme picker's colours, as Arc's offers its wallpaper,
-//! white or a colour from its slider. The sizes are ours (`[capture.portrait]`), as Arc's weren't
-//! recorded, and nothing is written on the picture, where Arc puts its mark.
-
 use image::{RgbaImage, imageops};
 
 use crate::tokens::capture::portrait::{MARGIN, SHADOW, SHADOW_BLUR, SHADOW_Y};
 
-/// What the page sits on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Background {
-    /// The desktop's picture, as Arc's first. Where the system gives none, white.
     Desktop,
     White,
-    /// One of the theme picker's colours, 0xrrggbb.
     Colour(u32),
 }
 
 impl Background {
-    /// The name it's kept and logged as: "desktop", "white" or "#rrggbb".
     pub fn name(self) -> String {
         match self {
             Background::Desktop => "desktop".into(),
@@ -43,14 +33,12 @@ impl Background {
     }
 }
 
-/// What the picture's ground is made of, once the desktop's picture is read.
 pub enum Ground {
     Colour([u8; 3]),
     Picture(RgbaImage),
 }
 
 impl Ground {
-    /// `background`'s ground, with `desktop`, the desktop's picture as a PNG, if there's one.
     pub fn of(background: Background, desktop: Option<&[u8]>) -> Ground {
         let white = Ground::Colour([255; 3]);
         match background {
@@ -65,8 +53,6 @@ impl Ground {
     }
 }
 
-/// The distance from `(x, y)` to the edge of the box `width` by `height` at the origin with corners
-/// of `radius`: negative inside.
 fn distance(x: f32, y: f32, width: f32, height: f32, radius: f32) -> f32 {
     let (half_w, half_h) = (width / 2., height / 2.);
     let qx = (x - half_w).abs() - half_w + radius;
@@ -82,15 +68,12 @@ fn mix(under: &mut [u8], over: [u8; 3], amount: f32) {
     }
 }
 
-/// The picture: `page`, in pixels at `scale` to a point, with corners of `radius` points, over its
-/// shadow on `ground`, MARGIN points around it.
 pub fn compose(page: &RgbaImage, ground: &Ground, scale: f32, radius: f32) -> RgbaImage {
     let margin = (MARGIN * scale).round() as u32;
     let (page_w, page_h) = page.dimensions();
     let (width, height) = (page_w + 2 * margin, page_h + 2 * margin);
     let mut picture = match ground {
         Ground::Colour([r, g, b]) => RgbaImage::from_pixel(width, height, [*r, *g, *b, 255].into()),
-        // As the desktop shows it: filling the picture, its middle kept.
         Ground::Picture(desktop) => {
             let (desk_w, desk_h) = desktop.dimensions();
             let fill = (width as f32 / desk_w as f32).max(height as f32 / desk_h as f32);
@@ -110,10 +93,8 @@ pub fn compose(page: &RgbaImage, ground: &Ground, scale: f32, radius: f32) -> Rg
     let (radius, blur, drop) = (radius * scale, SHADOW_BLUR * scale, SHADOW_Y * scale);
     let (page_w, page_h, margin) = (page_w as f32, page_h as f32, margin as f32);
     for (x, y, pixel) in picture.enumerate_pixels_mut() {
-        // Each pixel at its middle, from the page's top left.
         let (px, py) = (x as f32 + 0.5 - margin, y as f32 + 0.5 - margin);
         let shade = distance(px, py - drop, page_w, page_h, radius);
-        // Darkest under the page, fading to none `blur` outside it.
         let fade = (1. - (shade + blur / 2.) / blur).clamp(0., 1.);
         mix(&mut pixel.0[..3], [0; 3], SHADOW * fade * fade);
         let cover = (0.5 - distance(px, py, page_w, page_h, radius)).clamp(0., 1.);
@@ -133,8 +114,6 @@ pub fn compose(page: &RgbaImage, ground: &Ground, scale: f32, radius: f32) -> Rg
     picture
 }
 
-/// `png`, the page's picture, `width` points wide, as Portrait Mode's PNG with its size in pixels,
-/// or none if it doesn't decode.
 pub fn portrait_png(
     png: &[u8],
     ground: &Ground,
@@ -143,7 +122,6 @@ pub fn portrait_png(
 ) -> Option<(Vec<u8>, (u32, u32))> {
     let page = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
     let page = page.into_rgba8();
-    // In pixels at the display's scale, as the core gives it.
     let scale = (page.width() as f32 / width.max(1.)).max(1.);
     let picture = compose(&page, ground, scale, radius);
     let size = picture.dimensions();
@@ -171,7 +149,6 @@ mod tests {
         assert_eq!(Background::parse("blue"), None);
     }
 
-    /// The page sits MARGIN in on the ground, its corners round and its shadow under it.
     #[test]
     fn the_page_sits_on_its_ground_with_its_corners_and_shadow() {
         let page = RgbaImage::from_pixel(400, 300, Rgba([10, 200, 30, 255]));
@@ -186,14 +163,12 @@ mod tests {
         );
         let middle = picture.get_pixel(margin + 200, margin + 150);
         assert_eq!(middle.0, [10, 200, 30, 255], "the page");
-        // A corner of the page is cut round, so the ground shows there.
         let corner = picture.get_pixel(margin, margin);
         assert_ne!(
             corner.0,
             [10, 200, 30, 255],
             "the page's corner isn't round"
         );
-        // Under the page is darker than the ground, and above it hardly.
         let under = picture.get_pixel(margin + 200, margin + 300 + 4);
         let over = picture.get_pixel(margin + 200, margin - 4);
         assert!(
@@ -202,7 +177,6 @@ mod tests {
         );
     }
 
-    /// The desktop's picture fills the ground, its middle kept; with none, it's white.
     #[test]
     fn the_desktops_picture_fills_the_ground() {
         let page = RgbaImage::from_pixel(100, 100, Rgba([0, 0, 0, 255]));

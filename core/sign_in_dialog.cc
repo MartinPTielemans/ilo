@@ -13,12 +13,10 @@
 
 namespace browser_core {
 
-// static
 std::unique_ptr<LoginHandler> SignInDialog::Create(
     const net::AuthChallengeInfo& auth_info,
     content::WebContents* web_contents,
     content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback) {
-  // The constructor is LoginHandler's, which is protected.
   return base::WrapUnique(
       new SignInDialog(auth_info, web_contents, std::move(auth_required_callback)));
 }
@@ -36,7 +34,6 @@ SignInDialog::~SignInDialog() {
 bool SignInDialog::BuildViewImpl(const std::u16string& authority,
                                  const std::u16string& explanation,
                                  LoginModelData* login_model_data) {
-  // As Chrome's, which needs a tab's dialog host: with none, LoginHandler cancels the sign-in.
   if (!web_contents() || !Tab::FromWebContents(web_contents())) {
     return false;
   }
@@ -62,14 +59,12 @@ void SignInDialog::CloseDialog() {
 }
 
 void SignInDialog::Answered(const PageDialog::Reply& reply) {
-  // Answered, so there's nothing to take back.
   id_ = 0;
-  // Either can delete this, as the tab's LoginTabHelper lets go of it once it's answered.
   if (reply.accept) {
     SetAuth(reply.text, reply.password);
   } else {
-    CancelAuth(/*notify_others=*/true);
+    CancelAuth(true);
   }
 }
 
-}  // namespace browser_core
+}

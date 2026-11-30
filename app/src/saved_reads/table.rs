@@ -1,33 +1,17 @@
-//! The table kind's reader: the tables of a page's HTML, each laid out as a grid, so a cell that
-//! spans rows or columns fills each place it covers and never shifts the cells after it. It's a
-//! walk over the page's tags with link_card's scanner, not a browser's parse: nothing on the page
-//! runs, and what it can't place for certain reads as broken rather than as other rows. A table in
-//! a comment, a script, a style, a template, a noscript or a textarea is text there, not a table;
-//! a table inside a cell is its own table, not the outer one's rows; a cell or row with no end tag
-//! ends where the next one starts, as HTML has it; and rows in a tfoot (totals, as a rule) aren't
-//! rows.
-
 use crate::link_card::page::{attribute, entities, find_ascii_ci, tag_end};
 
-/// The most columns a table's grid is laid out to, and the most a cell spans.
 const COLUMNS_LAID: usize = 200;
-/// The most rows a cell spans; a rowspan of 0 spans the rest of its section.
 const ROWS_SPANNED: usize = 1000;
-/// The most of a cell's text read before it's cut, in bytes.
 const CELL_READ: usize = 4 * super::VALUE_KEPT * 4;
-/// The most tables read from a page.
 const TABLES_READ: usize = 200;
-/// The most rows read from a table.
 const ROWS_READ: usize = 5000;
 
-/// A table as a grid: its header's names, a column each, and its rows' cells under them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Table {
     pub headers: Vec<String>,
     pub rows: Vec<Vec<Cell>>,
 }
 
-/// A cell's text, as one line, and the address of its first link, as the page wrote it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cell {
     pub text: String,
@@ -53,12 +37,10 @@ struct Written {
 #[derive(Debug)]
 struct Row {
     section: Section,
-    /// Which row group it's in, counting each thead, tbody and tfoot, so a rowspan ends at its own.
     group: usize,
     cells: Vec<Written>,
 }
 
-/// A table the walk is in.
 #[derive(Debug)]
 struct Open {
     section: Section,
@@ -103,7 +85,6 @@ impl Open {
     }
 }
 
-/// The tables in `html`, in the order they start, each laid out as a grid.
 pub fn tables(html: &str) -> Vec<Table> {
     let mut open: Vec<(usize, Open)> = Vec::new();
     let mut done: Vec<(usize, Vec<Row>)> = Vec::new();
@@ -198,7 +179,6 @@ pub fn tables(html: &str) -> Vec<Table> {
             _ => {}
         },
     });
-    // A table the page never closed ends with it, as HTML has it.
     while let Some((at, mut table)) = open.pop() {
         table.end_row();
         done.push((at, table.rows));
@@ -207,7 +187,6 @@ pub fn tables(html: &str) -> Vec<Table> {
     done.into_iter().map(|(_, rows)| laid_out(rows)).collect()
 }
 
-/// Tags that end a line of a cell's text, so the words either side don't run together.
 fn breaks(name: &str) -> bool {
     matches!(
         name,
@@ -229,11 +208,6 @@ fn breaks(name: &str) -> bool {
     )
 }
 
-/// The rows as a grid: a cell covers each place its spans reach, and a row's next cell takes the
-/// first place no cell above already covers. A rowspan reaches no further than its section, as
-/// in HTML. The header is the first row with a header cell and the rows of header cells right
-/// under it, a column's name its cells' words top to bottom; the rows are the body's after it
-/// with a data cell, so a header repeated down the table isn't a row.
 fn laid_out(rows: Vec<Row>) -> Table {
     let mut grid: Vec<(Section, Vec<Option<Written>>)> = Vec::new();
     let mut above: Vec<Option<Written>> = Vec::new();
@@ -243,8 +217,6 @@ fn laid_out(rows: Vec<Row>) -> Table {
             above.clear();
             group = Some(row.group);
         }
-        // `above` holds, for each column, the cell spanning down into this row and how many rows
-        // it still covers, this one included; `below` the same for the next row.
         let mut laid: Vec<Option<Written>> = Vec::new();
         let mut below: Vec<Option<Written>> = vec![None; above.len()];
         let carry =
@@ -282,7 +254,6 @@ fn laid_out(rows: Vec<Row>) -> Table {
             }
             at = (at + cell.columns).min(COLUMNS_LAID);
         }
-        // What spans from above past the row's last cell still fills its place.
         while at < above.len() {
             carry(at, &mut laid, &mut below);
             at += 1;
@@ -351,7 +322,6 @@ fn laid_at(laid: &mut Vec<Option<Written>>, at: usize, cell: Option<Written>) {
     laid[at] = cell;
 }
 
-/// A cell's text as one line, without its footnote marks, such as "[1]", "[a]" or "[note 3]".
 pub fn cell_text(text: &str) -> String {
     let line = super::text(text, usize::MAX / 8);
     let mut out = String::with_capacity(line.len());
@@ -386,9 +356,6 @@ enum Token<'a> {
     Text(&'a str),
 }
 
-/// Calls `each` with the page's start tags (a lower-case name and its attributes' text), end
-/// tags and text between them, in order. Comments, doctypes and processing instructions are
-/// passed over, and what's inside a script, style, template, noscript or textarea isn't markup.
 fn walk(html: &str, mut each: impl FnMut(Token<'_>)) {
     let mut at = 0;
     let mut name_buffer = String::new();
@@ -419,7 +386,6 @@ fn walk(html: &str, mut each: impl FnMut(Token<'_>)) {
             .find(|c: char| !c.is_ascii_alphanumeric())
             .unwrap_or(body.len());
         if name_len == 0 || !body.as_bytes()[0].is_ascii_alphabetic() {
-            // A "<" that starts no tag is text, as HTML reads it.
             each(Token::Text("<"));
             at = open + 1;
             continue;

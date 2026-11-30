@@ -20,15 +20,11 @@ import re
 import subprocess
 import sys
 
-# A tool's Co-Authored-By is told by what only a tool has: its maker's address, a bot's GitHub
-# address, or a name that is the tool's own fixed trailer. A person called Claude or Devin passes.
 CO_AUTHOR = re.compile(r"^co-authored-by:\s*([^<]*?)\s*(?:<([^<>\s]*)>)?\s*$", re.I)
 TOOL_ADDRESS = re.compile(r"@(?:[\w-]+\.)*(?:anthropic\.com|openai\.com|cursor\.com|cognition\.ai)$"
                           r"|^(?:\d+\+)?(?:copilot|[\w-]+\[bot\])@users\.noreply\.github\.com$", re.I)
 TOOL_NAME = re.compile(r"^(?:claude code|claude (?:opus|sonnet|haiku|fable)\b.*|(?:github )?copilot"
                        r"|cursor agent|devin ai|chatgpt)$", re.I)
-# Nobody signs as generated, so any tool's name there will do. The line starts with it, or with the
-# robot Claude Code puts before it, so one quoted in a table or in code is a quotation.
 GENERATED = re.compile(r"^(?:\U0001F916\s*)?generated (with|by)\b.*\b(claude|anthropic|openai|codex|copilot|cursor"
                        r"|chatgpt|gpt|gemini|devin)\b", re.I)
 PARITY = re.compile(r"^Parity: \S", re.M)
@@ -46,7 +42,6 @@ def credits_a_tool(line):
 
 
 def broken(body, branch, files):
-    """The rules the PR breaks, each as what to do."""
     found = []
     for line in body.splitlines():
         if credits_a_tool(line):
@@ -77,7 +72,6 @@ def main():
     args = parser.parse_args()
     pr = json.loads(gh("pr", "view", str(args.number), "--repo", args.repo,
                        "--json", "body,headRefName"))
-    # The API's file list, as gh pr view's stops at 100.
     files = gh("api", "--paginate", f"repos/{args.repo}/pulls/{args.number}/files",
                "--jq", ".[].filename").split()
     found = broken(pr["body"] or "", pr["headRefName"], files)

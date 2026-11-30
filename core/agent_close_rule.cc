@@ -22,7 +22,6 @@ AgentCloseAsk::Step AgentCloseAsk::PageAnswered(bool proceed) {
 }
 
 AgentCloseAsk::Step AgentCloseAsk::Navigated() {
-  // Once the page agreed, Chromium is closing it, and its going answers.
   if (agreed_) {
     return {};
   }
@@ -68,7 +67,6 @@ AgentArchive::Does AgentArchive::What() const {
   return Does::kArchives;
 }
 
-// static
 AgentArchive::Came AgentArchive::After(bool returned, bool gone) {
   if (!returned) {
     return Came::kStaysHanded;
@@ -76,4 +74,4 @@ AgentArchive::Came AgentArchive::After(bool returned, bool gone) {
   return gone ? Came::kArchived : Came::kReturned;
 }
 
-}  // namespace browser_core
+}

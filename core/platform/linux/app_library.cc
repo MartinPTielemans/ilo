@@ -13,12 +13,8 @@ const bc_host* LoadApp(const std::vector<std::string>& given,
   base::FilePath dir;
   base::PathService::Get(base::DIR_EXE, &dir);
   const base::FilePath path = dir.Append(BC_APP_LIBRARY);
-  // Resolved now, so a library built against another engine's C API fails here, by name, rather
-  // than at its first call. It finds the API in chrome, which exports it (chrome.map).
   void* app = dlopen(path.value().c_str(), RTLD_NOW | RTLD_LOCAL);
   if (!app) {
-    // Read before LOG, whose timestamp calls localtime_r, which Chromium's libc interceptor
-    // answers with a dlsym of localtime64_r that fails on x86-64 and replaces this error.
     const std::string error = dlerror();
     LOG(ERROR) << error;
     return nullptr;
@@ -37,8 +33,7 @@ const bc_host* LoadApp(const std::vector<std::string>& given,
   for (int i = 0; i < argc; ++i) {
     switches->push_back(argv[i]);
   }
-  // The library stays loaded for as long as the process runs: Chromium calls into it until exit.
   return host;
 }
 
-}  // namespace browser_core::platform
+}

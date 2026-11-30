@@ -15,7 +15,6 @@ import sys
 import time
 import zlib
 
-# Git Bash's grep reads UTF-8 lines ending in \n alone.
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32
@@ -29,9 +28,6 @@ kernel32.GlobalSize.restype = ctypes.c_size_t
 
 
 def top_left(png):
-    """`png`, an 8-bit RGB or RGBA PNG, to its end, which the clipboard's memory may run past, and
-    its first pixel as rrggbb. Every PNG filter leaves the first row's first pixel as it is, as it
-    has nothing left of it or above it."""
     at, idat, colour = 8, b"", None
     while at < len(png):
         size, kind = struct.unpack(">I4s", png[at : at + 8])
@@ -54,7 +50,6 @@ def main():
         sys.argv[1:2] == ["png"] and len(sys.argv) != 3
     ):
         sys.exit(__doc__.splitlines()[-1])
-    # Another process, the app, may hold it open for a moment.
     for _ in range(50):
         if user32.OpenClipboard(None):
             break

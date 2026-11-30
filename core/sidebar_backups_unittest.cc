@@ -8,7 +8,6 @@
 namespace browser_core {
 namespace {
 
-// Noon by the user's clock, so a day's daylight saving change never moves one to another date.
 base::Time Noon(int year, int month, int day) {
   base::Time::Exploded exploded = {.year = year, .month = month, .day_of_month = day, .hour = 12};
   base::Time time;
@@ -16,12 +15,10 @@ base::Time Noon(int year, int month, int day) {
   return time;
 }
 
-// Monday 15 June 2026.
 base::Time Now() {
   return Noon(2026, 6, 15);
 }
 
-// One a day, newest first, from |from| days ago to |to| days ago.
 std::vector<base::Time> Daily(int from, int to) {
   std::vector<base::Time> times;
   for (int ago = from; ago <= to; ++ago) {
@@ -52,16 +49,12 @@ TEST(SidebarBackupsTest, TheNewestOfEachOfTheTenDaysBeforeIsKept) {
   EXPECT_EQ(BackupsKept(times, Now()), newest);
 }
 
-// Weeks start on Monday: from 11 to 31 days back that's Thursday 4 June, then the Sundays 31, 24
-// and 17 May, whose weeks' older days go.
 TEST(SidebarBackupsTest, TheNewestOfEachWeekIsKeptToAMonthBack) {
   const std::vector<base::Time> expected = {Noon(2026, 6, 4), Noon(2026, 5, 31),
                                             Noon(2026, 5, 24), Noon(2026, 5, 17)};
   EXPECT_EQ(BackupsKept(Daily(11, 31), Now()), expected);
 }
 
-// From 32 days back to a year back, the newest of each month: 14 May, then the last of each month
-// to June 2025. Older ones go.
 TEST(SidebarBackupsTest, TheNewestOfEachMonthIsKeptToAYearBack) {
   const std::vector<base::Time> kept = BackupsKept(Daily(32, 400), Now());
   ASSERT_EQ(kept.size(), 12u);
@@ -75,19 +68,16 @@ TEST(SidebarBackupsTest, TheNewestOfEachMonthIsKeptToAYearBack) {
   }
 }
 
-// Each kind is kept from the whole list at once, as BackUp prunes it.
 TEST(SidebarBackupsTest, TheScheduleKeepsEachKindTogether) {
   std::vector<base::Time> times = {Now(), Now() - base::Hours(2)};
   std::ranges::copy(Daily(1, 400), std::back_inserter(times));
-  // 2 today, 10 days, 4 weeks and 12 months.
   EXPECT_EQ(BackupsKept(times, Now()).size(), 28u);
 }
 
-// One from a clock set back counts as today's rather than going.
 TEST(SidebarBackupsTest, OneFromTheFutureCountsAsToday) {
   const std::vector<base::Time> times = {Now() + base::Days(3), Now()};
   EXPECT_EQ(BackupsKept(times, Now()), times);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

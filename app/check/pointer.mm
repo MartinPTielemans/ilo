@@ -1,11 +1,3 @@
-// A drag with the real pointer, for what macOS moves with it alone, such as Chrome's Picture in
-// Picture window, which the window server moves and sizes itself and the driver's events, posted
-// to the app's own windows, never reach. It posts mouse events at the HID level, as a mouse
-// would, so it moves the desktop's pointer and presses on whatever is under it: it runs only in a
-// GitHub Actions job (GITHUB_ACTIONS=true), never on someone's Mac, and puts the pointer back
-// where it found it. Its process needs Accessibility, which check-mac.yml grants to the job's.
-// Usage: pointer drag X Y X2 Y2, in points from the main display's top-left, as drive.mm's place.
-// It says "dragged X Y to X2 Y2". Built with clang++ -fobjc-arc -framework Cocoa.
 #import <Cocoa/Cocoa.h>
 
 #include <unistd.h>
@@ -21,7 +13,7 @@ void Post(CGEventType type, CGPoint at) {
   CFRelease(event);
 }
 
-}  // namespace
+}
 
 int main(int argc, char** argv) {
   @autoreleasepool {
@@ -43,7 +35,6 @@ int main(int argc, char** argv) {
     CGEventRef now = CGEventCreate(NULL);
     const CGPoint was = CGEventGetLocation(now);
     CFRelease(now);
-    // Paced as a hand is, a frame apart, so the window server sees a press, a drag and a let-go.
     Post(kCGEventMouseMoved, from);
     usleep(100000);
     Post(kCGEventLeftMouseDown, from);

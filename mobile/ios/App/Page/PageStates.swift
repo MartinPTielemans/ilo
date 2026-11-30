@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// What stands in a page's place when it can't be shown: a load that failed, or a certificate
-/// the phone doesn't trust. Its words and everything to press sit at the foot, over the bar.
 struct StatePage: View {
   let failure: PageFailure
   let tab: WebTab
@@ -10,12 +8,10 @@ struct StatePage: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  /// Whether the certificate's facts are up, and the way on with them.
   @State private var detailed = false
 
   var body: some View {
     GeometryReader { room in
-      // A list of one, so that a pull tries again as it does on a page, and the largest type scrolls.
       ScrollView {
         words
           .frame(minHeight: room.size.height, alignment: .bottom)
@@ -25,7 +21,6 @@ struct StatePage: View {
     .foregroundStyle(palette.text)
     .background { Ground() }
     .simultaneousGesture(back)
-    // Another certificate's facts are asked for again.
     .onChange(of: failure.certificate?.exception) { detailed = false }
   }
 
@@ -107,13 +102,11 @@ struct StatePage: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// The safe way: back to the page before, or out of a tab that has none.
   private var leave: some View {
     Button(closes ? "Close Tab" : "Go Back", action: goBack)
       .buttonStyle(PlateButtonStyle())
   }
 
-  /// A Today tab or a private one with no page to go back to is closed; a pinned tab stays pinned.
   private var closes: Bool {
     !tab.canLeaveFailure && (tab.role == .today || tab.isPrivate)
   }
@@ -123,7 +116,6 @@ struct StatePage: View {
     if tab.role == .peek { return browser.closePeek() }
     let id = tab.id
     let closes = closes
-    // The page goes to its card, as the bar's Tabs takes it, and a closed tab's card goes from the Space.
     withAnimation(reduceMotion ? Motion.quick : Motion.page) {
       browser.leave()
     } completion: {
@@ -132,7 +124,6 @@ struct StatePage: View {
     }
   }
 
-  /// A swipe to the right leaves what didn't load, as it leaves a page.
   private var back: some Gesture {
     DragGesture(minimumDistance: States.swipe)
       .onEnded { drag in
@@ -144,8 +135,6 @@ struct StatePage: View {
   }
 }
 
-/// A tab's card while its page is in a state: the state's ground and its one glyph, where a
-/// picture of the page before would be a lie.
 struct StateCard: View {
   let state: PageState
 
@@ -172,8 +161,6 @@ struct StateCard: View {
   }
 }
 
-/// A site's question for a name and password: a sheet from the foot that rides the keyboard,
-/// for the page in front.
 struct SiteSignInLayer: View {
   @Environment(Browser.self) private var browser
 
@@ -182,7 +169,6 @@ struct SiteSignInLayer: View {
     BottomSheet(isPresented: tab != nil, ground: .glass, dismiss: { tab?.cancelSignIn() }) {
       if let tab, let request = tab.signIn {
         SiteSignInSheet(tab: tab, request: request)
-          // A question asked again is a new sheet, with nothing typed in it.
           .id(request.id)
       }
     }
@@ -198,14 +184,11 @@ private struct SiteSignInSheet: View {
 
   @Environment(\.palette) private var palette
   @State private var name = ""
-  /// Read once, by the answer to the site.
   @State private var password = ""
   @FocusState private var focus: Field?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      // Over the keyboard with the phone on its side there's room for one field and the buttons:
-      // the words and the fields scroll, to the field being typed in.
       ScrollViewReader { rows in
         SheetRows {
           VStack(alignment: .leading, spacing: 0) {
@@ -239,8 +222,6 @@ private struct SiteSignInSheet: View {
               .modifier(SignInField())
               .id(Field.name)
             SecureField("Password", text: $password)
-              // Not called a password to the system, which would offer to keep one in the Keychain
-              // under ilo's name once the sheet goes: this one is the session's alone.
               .textContentType(.oneTimeCode)
               .submitLabel(.go)
               .focused($focus, equals: .password)
@@ -252,7 +233,6 @@ private struct SiteSignInSheet: View {
         .onChange(of: focus) {
           if let focus { rows.scrollTo(focus, anchor: .bottom) }
         }
-        // The keyboard takes its room after the field has it, and a turn takes more.
         .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, _ in
           if let focus { rows.scrollTo(focus, anchor: .bottom) }
         }
@@ -273,8 +253,6 @@ private struct SiteSignInSheet: View {
     }
   }
 
-  /// What's said under the heading: the site's own words, quoted as its words; who asks, when
-  /// it isn't the page; and where the password would go unprotected.
   private var notes: [String] {
     var notes: [String] = []
     if let realm = request.realm { notes.append("It calls this “\(realm)”.") }
@@ -288,7 +266,6 @@ private struct SiteSignInSheet: View {
   }
 }
 
-/// A field of the sign-in sheet: a plate as tall as a bar.
 private struct SignInField: ViewModifier {
   @Environment(\.palette) private var palette
 

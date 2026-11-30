@@ -1,9 +1,3 @@
-//! The hold on Linux (browser::awake), over D-Bus. The desktop's own, through the portal's Inhibit
-//! with its Suspend flag: GNOME's and KDE's idle suspend read the session's inhibitors, and the
-//! portal answers in a Flatpak too. Where no portal has one, logind's "idle" lock, which its
-//! IdleAction reads and `systemd-inhibit --list` lists. Neither stops a closed lid or a suspend the
-//! user asks for, and the display still blanks.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -13,25 +7,19 @@ use zbus::zvariant::{OwnedFd, OwnedObjectPath, Value};
 use browser::awake::REASON;
 use browser::log;
 
-/// The portal's Inhibit flag for a suspend.
 const SUSPEND: u32 = 4;
 
-/// A hold taken: the portal's request, which closing ends, or logind's lock, a file descriptor
-/// that closing lets go.
 enum Lock {
     Portal(zbus::Connection, OwnedObjectPath),
     Logind(OwnedFd),
 }
 
 thread_local! {
-    /// What the Agents last asked for, the lock held for it, and whether one is being taken.
     static WANTED: Cell<bool> = const { Cell::new(false) };
     static TAKING: Cell<bool> = const { Cell::new(false) };
     static LOCK: RefCell<Option<Lock>> = const { RefCell::new(None) };
 }
 
-/// Takes the hold with `on`, or lets it go. A lock that comes after it was let go meanwhile goes
-/// at once.
 pub(crate) fn hold(on: bool, cx: &mut App) {
     WANTED.set(on);
     if !on {

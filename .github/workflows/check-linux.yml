@@ -1,21 +1,6 @@
-# The browser on Linux, run and checked by app/check.sh (AGENTS.md, Verifying) under Xvfb and
-# openbox, on X11, or by hand in a headless sway session on its Xwayland, or under Xvfb and KWin,
-# whose blur shows under the overlays (#2134), then in sway's session on Wayland, and by
-# app/check/drops.sh under Wayland, on the Linux engine built from this commit's
-# core: the safety net for what the Mac and Linux share. It runs on main each night and by hand,
-# which the integrator does on main after each merge train (#871), on GitHub's hosted runners: never
-# a pull request, and never the self-hosted runner, which builds the engine. It never builds an
-# engine: it takes the newest engine-linux release in this commit's history (engine/fetch.sh), and a
-# commit whose core/public/browser_core.h no published engine has fails, saying so, as nothing can
-# run it, and is checked the night after one is. Each session's runs are a job of their own, split
-# into shards when they're long, side by side, and the check job gathers them: every run in
-# app/check/ shows in X11's summary: passed, failed, or skipped and why, with the lines a run that
-# passed skipped; Wayland's lists those it did. A failure on main opens an issue, which the next run
-# that passes closes (.github/scripts/main-check.sh).
 name: Check on Linux
 
 on:
-  # 03:23 UTC, before Windows' and the Mac's, which wait for their nightly engines.
   schedule:
     - cron: '23 3 * * *'
   workflow_dispatch:
@@ -48,17 +33,12 @@ on:
 
 concurrency:
   group: check-linux-${{ github.ref }}
-  # Main's run in progress finishes, and while it runs a newer dispatch's or the night's pending run
-  # replaces the older pending one; a branch's newer dispatch cancels its older run.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 env:
-  # The runs that pass on X11 so far. live-folder-site asks GitHub, so it's here and not Wayland's:
-  # each X11 run with this list (nights, trains, a dispatch naming none) trips if its signed-out
-  # answer changes shape (#2979).
   LINUX_RUNS: >-
     tabs window find agents spaces crash profiles private blank quit quit-history mcp appearance access history
     load preview import adblock adblock-lists adblock-cosmetic adblock-page passkeys onboarding links link-cards
@@ -69,7 +49,6 @@ env:
     webrtc tab-drag count ranking everyday hosts policies translate pictures boosts rules
     switch-frames foot-bar later-launch peek-motion safe-start mini-bar page-menu arrange-card
     arrange arrange-trade arrange-drop arrange-order paste share
-  # The runs that pass on Wayland so far, in the headless sway session.
   WAYLAND_RUNS: >-
     load keys tabs popup history spaces agents profiles restore relaunch find pinned clear split
     favorites cards extensions adblock adblock-lists adblock-cosmetic adblock-page private little capture board
@@ -81,8 +60,6 @@ env:
     media pictures boosts links link-cards notifications switch-frames foot-bar peek-motion rules later-launch
     safe-start mini-bar page-menu arrange-card
     arrange arrange-trade arrange-drop arrange-order paste share
-  # The runs that don't apply to Linux, a line each with why, which the summary gives. They're
-  # skipped even when named.
   LINUX_SKIPS: |
     keychain: it checks the Mac's Keychain across a change of signing identity, in a check VM
     scripting: AppleScript is the Mac's alone
@@ -91,8 +68,6 @@ env:
     overlays: it reads the Windows host's overlays; #2563 audits the Mac's and Linux's
 
 jobs:
-  # Whether to check this commit: a scheduled run, in ilo itself and not a fork, checks only a commit
-  # no run has checked yet; a dispatched one always does. And the legs that check it.
   gate:
     if: github.event_name != 'schedule' || github.repository == 'MartinPTielemans/ilo'
     runs-on: ubuntu-24.04
@@ -110,18 +85,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/main-check.sh seen
-      # A leg for each session's runs, in check.sh's order, those that apply to Linux. The full set
-      # of a session is dealt round its shards, so each takes about 13 min of runs (42210352224's
-      # 40 min on X11 and 20 on Wayland, after a 7 min build). One leg does drops.sh and ime.sh.
       - id: plan
         env:
           RUNS: ${{ inputs.runs }}
           SESSION: ${{ inputs.session || 'xvfb' }}
           EVENT: ${{ github.event_name }}
         run: |
-          # check.sh's own list, the runs it does with no names and the ones it does only when named.
           all=$(sh app/check.sh --runs)
-          # X11's runs, then Wayland's, unless runs are named or Wayland's alone are asked for.
           case $SESSION in
           wayland) sessions=wayland ;;
           *) sessions=$SESSION; [ -n "$RUNS" ] || sessions="$SESSION wayland" ;;
@@ -130,12 +100,6 @@ jobs:
           for session in $sessions; do
             passing=$LINUX_RUNS
             [ "$session" != wayland ] || passing=$WAYLAND_RUNS
-            # The night's alone: adblock-native makes uBlock Origin's pass of the 50 sites and then
-            # the native engine's, on one snapshot, so a parity regression shows before the flip
-            # (#2111); and shots, on Wayland, makes the Store's and the README's pictures of live
-            # sites and checks nothing past getting to them (#4074). A train's red has to be about
-            # the PRs in it, and two loads of 50 live sites minutes apart can go red on a site that
-            # changed between them, as a train's shots did on a GitHub that didn't answer.
             if [ "$EVENT" = schedule ]; then
               [ "$session" = wayland ] || passing="$passing adblock-native"
               [ "$session" != wayland ] || passing="$passing shots"
@@ -167,8 +131,6 @@ jobs:
           echo "legs=[${legs%,}]" | tee -a "$GITHUB_OUTPUT"
           echo "all=$all" >> "$GITHUB_OUTPUT"
 
-  # The app, built once for every leg, or taken from another check of this commit, which kept it for
-  # 3 days (app-artifact.sh, #2199).
   build:
     needs: gate
     if: needs.gate.outputs.check == 'true'
@@ -177,7 +139,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    # The run that has the app, none when there's no engine to build it on.
     outputs:
       run: ${{ steps.kept.outputs.run || (steps.upload.outcome == 'success' && github.run_id) || '' }}
     defaults:
@@ -187,7 +148,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # The shards' Engine step says why when there's none.
       - id: engine
         run: |
           status=0
@@ -206,14 +166,10 @@ jobs:
           run=
           [ "$REBUILD" = true ] || run=$(../.github/scripts/app-artifact.sh find "app-linux-$GITHUB_SHA")
           echo "run=$run" | tee -a "$GITHUB_OUTPUT"
-      # bindgen reads the core's header with libclang, and GPUI links fontconfig, Wayland, xcb and
-      # xkbcommon.
       - if: ${{ steps.engine.outputs.found == 'true' && steps.kept.outputs.run == '' }}
         uses: ./.github/actions/apt-install
         with:
           packages: libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
-      # Every ref reads main's build cache, and main alone saves one: a copy saved by each
-      # branch pushed main's out of the repository's 10 GB (#1969).
       - id: cache
         if: ${{ steps.engine.outputs.found == 'true' && steps.kept.outputs.run == '' }}
         uses: actions/cache/restore@v4
@@ -257,13 +213,10 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.gate.outputs.legs) }}
     runs-on: ubuntu-24.04
-    # A shard of the full set takes about 20 min; runs named, such as "all", may take far longer.
     timeout-minutes: 180
     permissions:
       contents: read
-      # A re-run reads the run's earlier attempts (main-check.sh rerun).
       actions: read
-    # Every leg finds the same engine, or none.
     outputs:
       found: ${{ steps.engine.outputs.found }}
       why: ${{ steps.engine.outputs.why }}
@@ -271,21 +224,17 @@ jobs:
       run:
         working-directory: app
     steps:
-      # When the job started, for the Runs step's limit below.
       - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
         working-directory: .
-      # With the history, where fetch.sh looks for the engine's commit.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # A re-run's pass would show over the failure of the attempt before it.
       - if: ${{ github.run_attempt != '1' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: ../.github/scripts/main-check.sh rerun
 
-      # With no engine the leg checks nothing and passes; the check job fails, saying why, once.
       - id: engine
         name: Engine
         run: |
@@ -301,21 +250,6 @@ jobs:
           *) exit "$status" ;;
           esac
 
-      # bindgen reads the core's header with libclang; GPUI links xcb and xkbcommon, and draws with
-      # Vulkan, which the GPU-less runner has in Mesa's software driver, lavapipe. check.sh runs
-      # the app under Xvfb and openbox (BROWSER_XVFB), parks Xvfb's pointer with xdotool, captures
-      # it with ImageMagick's import and reads pixels with ImageMagick, whose `magick` Ubuntu's 6.9
-      # calls `convert`, and records it with ffmpeg (tools/window-record.sh). sway, grim and Xwayland
-      # run the headless sessions (tools/headless.sh), and wl-clipboard's wl-paste reads their
-      # clipboard (check/lib.sh's clipboard_holds). The access run reads the app's tree over
-      # AT-SPI, on buses of its own from dbus-daemon and at-spi2-core, and the notifications and mcp runs'
-      # notification server is python3-gi's, on a bus of its own. check/ime.sh types through
-      # fcitx5, with check/vkbd's keyboard, whose keymap xkbcli makes, and Korean through
-      # fcitx5-hangul, drawn in its captures with fonts-nanum's Hangul.
-      # Ubuntu's AppArmor denies Chromium's sandbox the user namespaces it needs, so the runner
-      # allows them, and the sandbox stays on.
-      # The packages come from the Actions cache, and from the mirror only on a miss (#1969), in
-      # each leg.
       - if: ${{ steps.engine.outputs.found == 'true' }}
         uses: ./.github/actions/apt-install
         with:
@@ -328,40 +262,25 @@ jobs:
       - if: ${{ steps.engine.outputs.found == 'true' }}
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          # The image pipes a crashed process's core to systemd-coredump whatever its limit, which
-          # holds a crashed renderer more than 30 s on the runner before the browser hears it went
-          # (#2179). Written as a file instead, the runner's limit of 0 leaves none.
           sudo sysctl -w kernel.core_pattern=core
-          # The runner has no sound card, so a page's audio would fail to open ALSA's default, which
-          # ALSA reports on the shared standard error in pieces, and a browser: line written between
-          # them is lost to a check's wait (#2734). Its null device opens and plays to nothing.
           printf 'pcm.!default { type null }\n' > ~/.asoundrc
           rustup update stable --no-self-update
           mkdir -p "$RUNNER_TEMP/bin"
-          # ImageMagick 6 has a tool for each of 7's magick subcommands, such as headless.sh's
-          # magick compare, and convert for the rest.
           printf '#!/bin/sh\ncase $1 in compare|montage|identify) tool=$1; shift; exec "$tool" "$@" ;; esac\nexec convert "$@"\n' \
             > "$RUNNER_TEMP/bin/magick"
           chmod +x "$RUNNER_TEMP/bin/magick"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      # KWin's session, the only one whose compositor blurs (check.sh's BROWSER_XVFB=kwin), which
-      # xprop sees is ready and dbus-run-session gives its bus.
       - if: ${{ steps.engine.outputs.found == 'true' && matrix.session == 'kwin' }}
         uses: ./.github/actions/apt-install
         with:
           packages: kwin-x11 x11-utils dbus-bin
 
-      # The updates run builds ilo's Flatpak (tools/flatpak.sh) and updates it through Flatpak's
-      # portal and permission store, which only it needs. The leg's runs alone decide, so main's
-      # nightly check, which names no runs, installs them too; before, updates skipped there as passed.
       - if: ${{ steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' updates ') }}
         uses: ./.github/actions/apt-install
         with:
           packages: flatpak flatpak-builder ostree xdg-desktop-portal
 
-      # The build job's app, unless this leg compiles for itself: the ime leg's drops.sh and ime.sh
-      # build their tools into target/, and a named updates or nightly run builds the app again.
       - id: own
         if: ${{ steps.engine.outputs.found == 'true' }}
         env:
@@ -383,9 +302,6 @@ jobs:
       - if: ${{ steps.engine.outputs.found == 'true' && steps.own.outputs.own != 'true' }}
         run: ../.github/scripts/app-artifact.sh unpack "$(../engine/fetch.sh)" "$RUNNER_TEMP/app/app.tar"
 
-      # main's build cache, which the build job saves. An updates leg takes it even with the build
-      # job's app, as its Flatpak's prod build would otherwise fetch every crate and git dependency
-      # from scratch while the check runs, where one failed fetch fails the run (#3632).
       - id: cache
         if: ${{ steps.own.outputs.own == 'true' || (steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' updates ')) }}
         uses: actions/cache/restore@v4
@@ -402,9 +318,6 @@ jobs:
       - if: ${{ steps.own.outputs.own == 'true' }}
         run: ./setup.sh && ./build.sh
 
-      # The sync-account, sync-devices, sync-extensions and sync-versions runs sign in to an
-      # ilo-server of their own, on SQLite with a throwaway account, never the hosted one: built from
-      # the server's repo at the commit ilo's sync was last checked against, in the leg that has them.
       - id: server
         if: ${{ steps.engine.outputs.found == 'true' && (contains(format(' {0} ', matrix.runs), ' sync-account ') || contains(format(' {0} ', matrix.runs), ' sync-devices ') || contains(format(' {0} ', matrix.runs), ' sync-extensions ') || contains(format(' {0} ', matrix.runs), ' sync-versions ')) }}
         uses: actions/checkout@v4
@@ -413,7 +326,6 @@ jobs:
           ref: 882f2736e5a3b228543ae33b821aeeb52f80426d
           path: app/.deps/ilo-server
 
-      # Main alone saves, as for the build cache above (#1969).
       - id: server-cache
         if: ${{ steps.server.outcome == 'success' }}
         uses: actions/cache/restore@v4
@@ -433,9 +345,6 @@ jobs:
           path: app/.deps/ilo-server/target
           key: ilo-server-882f2736e5a3b228543ae33b821aeeb52f80426d
 
-      # The sync-versions run syncs with an older ilo, the release ILO_OLD names, as its users
-      # have it: ilo's Flatpak, installed from the release's bundle, which runs in bubblewrap's
-      # user namespaces as Chromium's sandbox does.
       - if: ${{ steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' sync-versions ') }}
         uses: ./.github/actions/apt-install
         with:
@@ -446,9 +355,6 @@ jobs:
           OLD: 0.1.12
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          # The image pipes a crashed process's core to systemd-coredump whatever its limit, which
-          # holds a crashed renderer more than 30 s on the runner before the browser hears it went
-          # (#2179). Written as a file instead, the runner's limit of 0 leaves none.
           sudo sysctl -w kernel.core_pattern=core
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           dir=$(mktemp -d)
@@ -457,8 +363,6 @@ jobs:
           flatpak info --user app.ilo.browser
           echo "ILO_OLD=$OLD" >> "$GITHUB_ENV"
 
-      # The devices run grants a HID device, a fake one the kernel's uhid makes (check/uhid.py),
-      # which stays plugged in for the job: in the leg that has it.
       - if: ${{ steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' devices ') }}
         run: |
           sudo modprobe uhid
@@ -471,8 +375,6 @@ jobs:
           grep -q '^/dev/hidraw' "$RUNNER_TEMP/uhid.log"
           echo "BROWSER_CHECK_HID=ilo check HID" >> "$GITHUB_ENV"
 
-      # The lists an earlier run's adblock-parity downloaded, on any OS, for this run's to block
-      # with, so the OSes' runs compare the engines on one snapshot (#2111).
       - if: ${{ steps.engine.outputs.found == 'true' && matrix.session != 'ime' && inputs.lists_from != '' }}
         uses: actions/download-artifact@v4
         with:
@@ -481,11 +383,6 @@ jobs:
           run-id: ${{ inputs.lists_from }}
           github-token: ${{ github.token }}
 
-      # The Runs step's limit: what's left of the job's 180 minutes, less 5 for the steps after it,
-      # which took up to 67 s on main's last five runs. A job cut at its own limit is cancelled and
-      # runs nothing more, not even if: always() steps, so its results, its artifact and the run it
-      # was in are lost (45117074436, on Windows); a step cut at its limit is killed, and the job
-      # goes on to name the run and upload what it has (#4036).
       - id: limit
         working-directory: .
         run: |
@@ -493,9 +390,6 @@ jobs:
           [ "$minutes" -ge 1 ] || minutes=1
           echo "minutes=$minutes" | tee -a "$GITHUB_OUTPUT"
 
-      # Each run alone, so one failing doesn't hide the rest, and each keeps its own build/check. A
-      # run's result goes in the leg's results for the check job, which fails on it: the leg fails
-      # only when it couldn't finish.
       - name: Runs
         id: checks
         if: ${{ steps.engine.outputs.found == 'true' && matrix.session != 'ime' }}
@@ -507,8 +401,6 @@ jobs:
           RUNNING: ${{ runner.temp }}/running
           CHECK_TRACE_CATEGORIES: ${{ inputs.trace }}
           ADBLOCK_PARITY_LISTS: ${{ inputs.lists_from != '' && 'build/given-lists' || '' }}
-          # The runner's C.UTF-8 names no country, for which Chromium's search engines leave out
-          # DuckDuckGo, the one the core picks, so the command bar would offer no search.
           LANG: en_US.UTF-8
         run: |
           out=$RUNNER_TEMP/check
@@ -526,23 +418,16 @@ jobs:
           for run in $RUNS; do
             start=$SECONDS
             status=0
-            # The updates run builds a Flatpak first, perf measures Chrome beside the app, and a lone
-            # adblock-native makes uBlock Origin's pass of the 50 sites before its own (#3260).
             limit=20m
             [ "$run" != updates ] || limit=45m
             [ "$run" != perf ] || limit=40m
             [ "$run" != adblock-native ] || limit=40m
-            # The run going, for the step after this one if this step is cut at its limit.
             echo "$run" > "$RUNNING"
             timeout "$limit" ./check.sh "$run" > "$dir/$run.log" 2>&1 || status=$?
             [ ! -d build/check ] || mv build/check "$dir/$run"
             pkill -9 -f "$PWD/build/Browser/" || true
             rm -f "$RUNNING"
-            # A run that passes may have skipped steps, or all of itself, such as when the app
-            # wasn't the active one.
             skipped=$(grep '^skip: ' "$dir/$run.log" | cut -c7- | tr '|\t\n' '/ ;' | sed 's/;$//')
-            # A run that skips all of itself, as one whose build lacks what it checks, says why on a
-            # "skip all: " line, and its row says skip, so nobody reads it as a pass (#2284).
             whole=$(grep -m1 '^skip all: ' "$dir/$run.log" | cut -c11- | tr '|\t' '/ ') || true
             if [ "$status" = 0 ] && [ -n "$whole" ]; then
               result="skip: $whole"
@@ -556,9 +441,6 @@ jobs:
             echo "| $run | $result |"
           done
 
-      # A Runs step cut at its limit names the run it was in, with that run's last lines, and gives
-      # it a failed row, so the results and the leg's artifact below say which run it was (#4036).
-      # The runs after it have no row, which the check job names.
       - name: Cut run
         if: ${{ always() && steps.checks.outcome != 'skipped' }}
         env:
@@ -583,7 +465,6 @@ jobs:
           tail -40 "$dir$run.log" 2> /dev/null || echo "(no log)"
           exit 1
 
-      # Drags from other apps under Wayland, which check.sh's driver, X11's, can't make.
       - if: ${{ !cancelled() && steps.engine.outputs.found == 'true' && matrix.session == 'ime' && (inputs.runs == '' || inputs.runs == 'all' || contains(inputs.runs, 'drops')) }}
         env:
           RESULTS: ${{ runner.temp }}/results/ime-1.tsv
@@ -604,8 +485,6 @@ jobs:
           fi
           printf 'drops\t%s\n' "$result" | tee -a "$RESULTS"
 
-      # Typing through an input method, fcitx5, on Wayland and on sway's Xwayland, which check.sh's
-      # driver, typing plain keys, can't.
       - if: ${{ !cancelled() && steps.engine.outputs.found == 'true' && matrix.session == 'ime' && (inputs.runs == '' || inputs.runs == 'all' || contains(inputs.runs, 'ime')) }}
         env:
           RESULTS: ${{ runner.temp }}/results/ime-1.tsv
@@ -626,9 +505,6 @@ jobs:
           fi
           printf 'ime\t%s\n' "$result" | tee -a "$RESULTS"
 
-      # A run that failed and left Crashpad's dump in its folder (check/lib.sh) crashed, and the dump's
-      # frames in the app can be named only from this build's libBrowser.so, which the job throws
-      # away (#2223): its symbol table goes in the leg's artifact then, and only then.
       - name: Symbols
         if: ${{ !cancelled() && steps.engine.outputs.found == 'true' }}
         env:
@@ -651,8 +527,6 @@ jobs:
           id=$(readelf -n build/Browser/libBrowser.so | sed -n 's/^ *Build ID: //p')
           echo "::warning::$crashed crashed: libBrowser.so's symbols, build id $id, are in symbols/ in the artifact. addr2line -f -C -e libBrowser.so.debug names a frame's offset."
 
-      # The lists this run's adblock-parity blocked with, for a run on another OS to take with
-      # lists_from (#2111). A few MB, apart from the check's artifact, which can be a GB.
       - if: ${{ !cancelled() && steps.engine.outputs.found == 'true' && hashFiles('app/build/adblock-parity-lists/snapshot.txt') != '' }}
         uses: actions/upload-artifact@v4
         with:
@@ -660,7 +534,6 @@ jobs:
           path: app/build/adblock-parity-lists
           overwrite: true
 
-      # The check job puts the legs' files back together as one check-linux artifact.
       - if: ${{ always() && steps.engine.outputs.found == 'true' }}
         uses: actions/upload-artifact@v4
         with:
@@ -676,9 +549,6 @@ jobs:
           name: results-${{ matrix.session }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/results
           if-no-files-found: ignore
-      # A failed first try gets a second, as a name lookup or GitHub's side can fail for a moment
-      # (ENOTFOUND on main's 44965780143). The first's failure alone doesn't fail the job; the
-      # second's does, and complete still fails a shard whose rows never came.
       - if: ${{ always() && steps.results.outcome == 'failure' }}
         run: sleep 15
       - if: ${{ always() && steps.results.outcome == 'failure' }}
@@ -689,23 +559,18 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
-  # The verdict, from the legs' results: the summary, the errors and the artifact a single job had,
-  # under its name, which main-check.sh's seen and rerun read.
   check:
     needs: [gate, shards]
     if: ${{ always() && needs.gate.outputs.check == 'true' }}
-    # Named apart when it does other runs than the default ones, so it's no verdict on the commit.
     name: ${{ (inputs.runs != '' || inputs.session == 'sway' || inputs.session == 'kwin' || inputs.session == 'wayland') && 'check (runs asked for)' || 'check' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      # A re-run reads the run's earlier attempts (main-check.sh rerun).
       actions: read
     outputs:
       found: ${{ steps.engine.outputs.found }}
     steps:
-      # With app/check, whose quarantine.linux the verdict reads.
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
@@ -717,8 +582,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/main-check.sh rerun
 
-      # A run with no engine checks nothing, so it fails rather than pass, and the night after takes
-      # it as not checked (main-check.sh seen), as the Mac's does (#1563).
       - id: engine
         name: Engine
         env:
@@ -756,7 +619,6 @@ jobs:
           RESULTS: ${{ runner.temp }}/results
         run: |
           failed=0
-          # What the results of session $1's leg with run $2 say of it, or that the leg didn't finish.
           result() {
             leg=$(printf '%s' "$LEGS" | jq -r --arg s "$1" --arg r "$2" 'first(.[] | select(.session == $s
               and ($s == "ime" or ((" " + .runs + " ") | contains(" " + $r + " "))))) | "\(.shard) \(.of)"')
@@ -770,8 +632,7 @@ jobs:
             [ "$4" = 1 ] || name="$name $3/$4"
             echo "not run: $name didn't finish"
           }
-          # A failed run fails the check, with an error, unless its failure is quarantined (#2197).
-          failure() { # <session> <run> <result> <error>
+          failure() {
             if issue=$(sh app/check/quarantine.sh match linux "$2" "$1" "${3#*): }"); then
               result="quarantined, $issue: $3"
               echo "::warning::$4 Quarantined under $issue."
@@ -780,7 +641,6 @@ jobs:
               echo "::error::$4"
             fi
           }
-          # A run with no result fails the check, with an error once for its leg.
           unfinished=
           unfinished() {
             failed=1
@@ -864,7 +724,6 @@ jobs:
           { echo; sh app/check/quarantine.sh list linux; } | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$failed"
 
-      # The legs' files, together as one job's were: X11's at the top, Wayland's in wayland/.
       - if: ${{ always() && steps.engine.outputs.found == 'true' }}
         uses: actions/upload-artifact/merge@v4
         continue-on-error: true
@@ -873,12 +732,6 @@ jobs:
           pattern: check-linux-*
           delete-merged: true
 
-  # ilo's Flatpak, built, started and signed in to sync in its sandbox (flatpak.yml), beside the
-  # shards. Its own trigger is its packaging's paths, which the app's and the checks' changes that
-  # break it don't touch, so four of its runs failed unseen (#3059). With the default runs or all
-  # alone, so a run asked for by name doesn't pay its 20 min, and on the default X11 leg alone, as
-  # the report is, so a train's sway, KWin and Wayland legs don't build and sign in the same bundle
-  # again: its own steps cover the sessions they need. With no engine it skips, as a shard does.
   flatpak:
     needs: gate
     if: needs.gate.outputs.check == 'true' && (inputs.runs == '' || inputs.runs == 'all') && inputs.session != 'sway' && inputs.session != 'kwin' && inputs.session != 'wayland'
@@ -887,9 +740,6 @@ jobs:
     with:
       release: false
 
-  # The default runs' verdict on main, the night's or a train's, keeps the workflow's issue: a
-  # dispatched run reports too, as its pass is the only one the night won't repeat on that commit.
-  # The Flatpak failing fails it too, and the issue names its job and step.
   report:
     needs: [gate, check, flatpak]
     if: ${{ always() && needs.gate.outputs.check == 'true' && github.ref == 'refs/heads/main' && github.repository == 'MartinPTielemans/ilo' && inputs.runs == '' && inputs.session != 'sway' && inputs.session != 'kwin' && inputs.session != 'wayland' }}
@@ -901,7 +751,6 @@ jobs:
       checks: read
       issues: write
     steps:
-      # With app/check, whose quarantine keeps a quarantined run's issue open.
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
@@ -909,8 +758,6 @@ jobs:
             app/check
       - env:
           GH_TOKEN: ${{ github.token }}
-          # The check's, unless it passed and the Flatpak didn't: then the Flatpak's, failure or
-          # cancelled.
           RESULT: ${{ needs.check.result == 'success' && needs.flatpak.result != 'success' && needs.flatpak.result || needs.check.result }}
           FOUND: ${{ needs.check.outputs.found }}
         run: .github/scripts/main-check.sh report "$RESULT" "$FOUND"

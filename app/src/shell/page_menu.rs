@@ -1,27 +1,17 @@
-//! A page's own menu, from a right-click on it: Chrome's, as the core builds it with its
-//! extensions' items and spelling suggestions, shown in ilo's menu over the page (#332).
-
 use gpui::{Context, Pixels, Point, SharedString};
 
 use super::{MenuEntry, Shell};
 use crate::bc::BC_PAGE_MENU_PREVIEW_LINK;
 
-/// A row of a page's menu, as the core gives it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PageMenuItem {
-    /// What the core runs once it's chosen.
     pub command: i32,
-    /// "" for a line between rows.
     pub title: SharedString,
-    /// The row whose submenu it's in, which comes before it.
     pub parent: Option<usize>,
     pub enabled: bool,
     pub checked: bool,
 }
 
-/// ilo's menu's entries for the page menu's `items`, one for each, so a choice's index is the
-/// row's. A row can only be in the submenu of one before it, as the menu lays out a submenu's
-/// parent first; one the core says is in another's goes at the top.
 fn entries(items: &[PageMenuItem]) -> Vec<MenuEntry> {
     (items.iter().enumerate())
         .map(|(at, item)| MenuEntry {
@@ -32,7 +22,6 @@ fn entries(items: &[PageMenuItem]) -> Vec<MenuEntry> {
         .collect()
 }
 
-/// `items` without the rows that run `command`, each submenu's rows still under their own.
 fn without(items: Vec<PageMenuItem>, command: i32) -> Vec<PageMenuItem> {
     let gone: Vec<usize> = (items.iter().enumerate())
         .filter(|(_, item)| item.command == command)
@@ -50,11 +39,6 @@ fn without(items: Vec<PageMenuItem>, command: i32) -> Vec<PageMenuItem> {
         .collect()
 }
 
-/// A made-up page menu of `kind` (link, image, text or field), as Chromium 156 builds it once the
-/// core has taken out what Arc's leaves out and added Open Link in Peek, for the preview to show
-/// without the engine. On the Mac it's in title case, with the Mac's Look Up, Speech and Writing
-/// Direction; elsewhere it's in Chromium's sentence case, and a misspelt word's Language settings
-/// is in Spell check instead.
 pub fn made_up(kind: &str, mac: bool) -> Vec<PageMenuItem> {
     let row = |command: i32, title: &str| PageMenuItem {
         command,
@@ -165,8 +149,6 @@ pub fn made_up(kind: &str, mac: bool) -> Vec<PageMenuItem> {
 }
 
 impl Shell {
-    /// Shows the page menu of `tab`, the core's `items`, with its top left at `at` in the window,
-    /// and once it closes tells the core the row chosen, or none.
     pub fn show_page_menu(
         &mut self,
         tab: u64,
@@ -174,8 +156,6 @@ impl Shell {
         at: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        // The core offers Open Link in Peek for any web link, as only the app knows where a link
-        // preview can open.
         let items = match self.peeks_links_of(tab) {
             true => items,
             false => without(items, BC_PAGE_MENU_PREVIEW_LINK),
@@ -188,8 +168,6 @@ impl Shell {
             Some(title) => with_translate(items, title),
             None => items,
         };
-        // A tab the user handed the thread shown has the way back first, as the thread's own act
-        // on the tab rather than one of the page's.
         let returns = (self.talk.as_ref())
             .filter(|talk| talk.hands(tab, cx))
             .map(|talk| talk.agent.clone());
@@ -198,14 +176,12 @@ impl Shell {
             false => items,
         };
         let commands: Vec<i32> = items.iter().map(|item| item.command).collect();
-        // Over the page, so in the window even while the sidebar is hidden.
         self.context_menu_in(
             entries(&items),
             at,
             false,
             Box::new(move |chosen, shell, cx| {
                 let command = chosen.and_then(|at| commands.get(at).copied());
-                // The app's own rows, which the core knows nothing of.
                 if command == Some(RETURN_TAB)
                     && let Some(agent) = returns.clone()
                 {
@@ -227,15 +203,10 @@ impl Shell {
     }
 }
 
-/// The command of the page menu's translation row, which the app runs itself: none of the core's,
-/// which are Chrome's ids above 0 and its own just below, as BC_PAGE_MENU_PREVIEW_LINK is.
 const TRANSLATE: i32 = i32::MIN;
 
-/// The command of the way back's row on a tab the user handed a thread, which the app runs
-/// itself, as it does the translation row.
 const RETURN_TAB: i32 = i32::MIN + 1;
 
-/// `items` under the way back's row (Z34) and a line, each submenu's rows still under their own.
 fn with_return(items: Vec<PageMenuItem>) -> Vec<PageMenuItem> {
     let row = PageMenuItem {
         command: RETURN_TAB,
@@ -256,14 +227,10 @@ fn with_return(items: Vec<PageMenuItem>) -> Vec<PageMenuItem> {
     [row, line].into_iter().chain(moved).collect()
 }
 
-/// Chrome's page items, for where the translation row goes.
 const VIEW_SOURCE: i32 = 35002;
 const PRINT: i32 = 35003;
 const CAST: i32 = 35011;
 
-/// `items` with the translation row `title`, where Chrome's and Arc's page menu has Translate:
-/// after Print… and Cast…, before the line over View Page Source. Only a page's menu has those, so
-/// a link's, an image's or a selection's gets none.
 fn with_translate(mut items: Vec<PageMenuItem>, title: SharedString) -> Vec<PageMenuItem> {
     let top = |command: i32| {
         (items.iter()).rposition(|item| item.command == command && item.parent.is_none())
@@ -274,7 +241,6 @@ fn with_translate(mut items: Vec<PageMenuItem>, title: SharedString) -> Vec<Page
     let Some(after) = top(CAST).or_else(|| top(PRINT)) else {
         return items;
     };
-    // The rows after it that point at a row at or past it point one further.
     for item in &mut items[after + 1..] {
         if let Some(parent) = item.parent.as_mut().filter(|parent| **parent > after) {
             *parent += 1;
@@ -316,7 +282,6 @@ mod tests {
         row(0, "")
     }
 
-    /// Chrome's menu for a misspelt word in a text field, with its Writing Direction submenu.
     fn field_menu() -> Vec<PageMenuItem> {
         vec![
             row(1, "receive"),
@@ -405,8 +370,6 @@ mod tests {
         items.iter().map(|item| item.title.as_ref()).collect()
     }
 
-    /// The made-up link menu's items read as Chromium's do on each system, as check/split.sh
-    /// chooses them there.
     #[test]
     fn the_made_up_link_menu_is_in_each_systems_case() {
         assert_eq!(
@@ -441,8 +404,6 @@ mod tests {
         );
     }
 
-    /// Look Up, Speech and Writing Direction are the Mac's, and off it Language settings moves to
-    /// Spell check, which a misspelt word's menu leaves out. Each submenu row is under its own.
     #[test]
     fn the_macs_own_items_are_only_on_the_mac() {
         let macs = [
@@ -557,7 +518,6 @@ mod tests {
         assert_eq!(host.take(), ["page menu 10 closes"]);
     }
 
-    /// Chrome's menu for a page, as Arc's has it.
     fn page_menu() -> Vec<PageMenuItem> {
         vec![
             row(33000, "Back"),
@@ -573,7 +533,6 @@ mod tests {
         ]
     }
 
-    /// The translation row goes after Cast…, or Print… without it, and only in a page's menu.
     #[test]
     fn the_translation_row_goes_where_arcs_translate_is() {
         let with = with_translate(page_menu(), "Translate to English".into());
@@ -596,12 +555,10 @@ mod tests {
         let uncast = without(page_menu(), CAST);
         let with = with_translate(uncast, "Use Original".into());
         assert_eq!(titles(&with)[5..7], ["Print…", "Use Original"]);
-        // A link's has neither View Page Source nor Print….
         let link = made_up("link", true);
         assert_eq!(with_translate(link.clone(), "Use Original".into()), link);
     }
 
-    /// A submenu after the row still opens under its own row.
     #[test]
     fn a_submenu_after_the_translation_row_keeps_its_row() {
         let mut items = page_menu();
@@ -615,8 +572,6 @@ mod tests {
         assert_eq!(with[12].parent, Some(11));
     }
 
-    /// A page in a language the user doesn't read has Translate to English in its menu, which
-    /// translates it, and then Use Original, which takes it back.
     #[gpui::test]
     fn the_page_menu_translates_and_takes_it_back(cx: &mut TestAppContext) {
         let (shell, host) = window_showing_tab(cx);

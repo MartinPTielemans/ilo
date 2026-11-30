@@ -1,7 +1,3 @@
-//! A Blank Window (⌃⌘N, Arc's): one Space of its own, unsaved and in no other window, named for
-//! what it is with the square glyph before the name, with no favorites, Space switcher or
-//! Library, and its tabs' way out to one of the user's Spaces of its profile (#669).
-
 use std::rc::Rc;
 
 use gpui::{AppContext, Entity, TestAppContext, point, px};
@@ -24,8 +20,6 @@ fn blank(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>) {
             "".into(),
             "".into(),
         );
-        // An Agent Space without a theme, and a user Space with one: Move to follows the agent,
-        // not the theme.
         let agent = (
             3,
             "Agent".into(),
@@ -58,8 +52,6 @@ fn blank(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>) {
     (shell, host)
 }
 
-/// Its one Space is its own, named Blank Window with the square glyph before the name, and the
-/// user's Spaces don't come into it.
 #[gpui::test]
 fn a_blank_window_shows_its_own_space_alone(cx: &mut TestAppContext) {
     let (shell, host) = blank(cx);
@@ -79,7 +71,6 @@ fn a_blank_window_shows_its_own_space_alone(cx: &mut TestAppContext) {
         host.menu_bar.borrow().spaces.is_empty(),
         "the Spaces menu lists the user's Spaces"
     );
-    // No Library, no new Space and no favorites from it.
     shell.update(cx, |shell, cx| shell.run(Command::ViewLibrary, "ui", cx));
     assert!(
         !shell.read_with(cx, |shell, _| shell.library_open),
@@ -92,8 +83,6 @@ fn a_blank_window_shows_its_own_space_alone(cx: &mut TestAppContext) {
     );
 }
 
-/// A tab's menu offers Move to › the user's Spaces of its profile, not an agent's or another
-/// profile's, and choosing one moves the tab out.
 #[gpui::test]
 fn a_blank_windows_tab_moves_out_to_a_space(cx: &mut TestAppContext) {
     let (shell, host) = blank(cx);
@@ -115,8 +104,6 @@ fn a_blank_windows_tab_moves_out_to_a_space(cx: &mut TestAppContext) {
     );
 }
 
-/// ⌃⌘N runs New Blank Window on the Mac; off the Mac it has no key, as Ctrl+Alt+N there is ⌥⌘N's
-/// Little ilo Window.
 #[gpui::test]
 fn ctrl_cmd_n_is_the_macs_blank_window(cx: &mut TestAppContext) {
     let keys = crate::shell::UserKeys::default();
@@ -131,8 +118,6 @@ fn ctrl_cmd_n_is_the_macs_blank_window(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"new blank window".to_string()));
 }
 
-/// Made from a window that heard the Spaces, before they change again, a Blank Window's tab
-/// offers them as Move to all the same.
 #[gpui::test]
 fn a_blank_window_takes_the_spaces_from_the_window_it_came_from(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -151,8 +136,6 @@ fn a_blank_window_takes_the_spaces_from_the_window_it_came_from(cx: &mut TestApp
     assert!(shown.contains("Move to › Work"), "{shown}");
 }
 
-/// A themed user Space is a Move to target and an Agent Space isn't: the filter reads the agent
-/// a Space belongs to, not its theme (#4539).
 #[gpui::test]
 fn a_blank_windows_move_to_is_the_users_spaces_themed_or_not(cx: &mut TestAppContext) {
     let (shell, host) = blank(cx);

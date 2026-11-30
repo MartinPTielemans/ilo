@@ -3,9 +3,6 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use super::*;
 use crate::agents::files::Row;
 
-/// A made-up home with a granted folder, ilo's copies of attached files, a file outside both and
-/// a key on the never list, in a tree of the test's own. On the Mac it's under the user's caches,
-/// as the temporary folder is under /private, which the never list holds.
 struct Home {
     base: PathBuf,
     never: Never,
@@ -71,9 +68,6 @@ fn refused(index: usize, why: Refused) -> Result<Vec<PathBuf>, NotGiven> {
     Err(NotGiven::File { index, why })
 }
 
-/// A file outside the set the thread was given is refused: at Look only, as no upload is; at Work
-/// on pages, which asks before it, as outside its folders until the ask exists; and a file on the never list at
-/// every level, Full access too. Nothing is copied for any of them.
 #[test]
 fn a_file_outside_the_given_set_is_refused() {
     let home = Home::new("outside");
@@ -103,12 +97,9 @@ fn a_file_outside_the_given_set_is_refused() {
         );
     }
     assert!(!home.uploads().exists());
-    // Full access gives what's outside its folders, but never the never list.
     assert!(home.give(Tier::Full, &[outside], false).is_ok());
 }
 
-/// From Work on pages up, a file in its folders and an attached file are given, as the app's own
-/// copies with the same bytes and name, never the files themselves.
 #[test]
 fn a_file_in_its_folders_and_an_attached_file_are_given_as_copies() {
     let home = Home::new("given");
@@ -130,8 +121,6 @@ fn a_file_in_its_folders_and_an_attached_file_are_given_as_copies() {
     }
 }
 
-/// What the page reads, minutes later as its form is sent, is the file as it was checked: a change
-/// to the file, or another put under its name, after the upload reaches nothing of the page's.
 #[test]
 fn the_copy_holds_the_bytes_as_of_the_check() {
     let home = Home::new("later");
@@ -152,8 +141,6 @@ fn the_copy_holds_the_bytes_as_of_the_check() {
     );
 }
 
-/// A link in a granted folder is judged where it lands, so one out to the never list or outside
-/// its folders is refused as that place is.
 #[test]
 fn a_link_out_of_a_granted_folder_is_judged_where_it_lands() {
     let home = Home::new("link");
@@ -177,8 +164,6 @@ fn a_link_out_of_a_granted_folder_is_judged_where_it_lands() {
     );
 }
 
-/// A field that takes one file gets one; none is no upload; and one refused file among several
-/// puts none of them, as nothing is copied before all are checked.
 #[test]
 fn the_field_gets_all_the_files_or_none() {
     let home = Home::new("count");
@@ -193,7 +178,6 @@ fn the_field_gets_all_the_files_or_none() {
     assert!(!home.uploads().exists());
 }
 
-/// A folder never goes in, as the page would get read access under it, nor a name with nothing.
 #[test]
 fn a_folder_or_a_missing_file_is_refused() {
     let home = Home::new("folder");
@@ -207,8 +191,6 @@ fn a_folder_or_a_missing_file_is_refused() {
     );
 }
 
-/// Where a path is is judged before whether anything's there, so a missing file outside the
-/// thread's folders is refused as any file there is, never said to be missing.
 #[test]
 fn a_missing_file_outside_its_folders_is_refused_as_any_file_there() {
     let home = Home::new("missing");
@@ -222,7 +204,6 @@ fn a_missing_file_outside_its_folders_is_refused_as_any_file_there() {
     }
 }
 
-/// The copies go with the thread: closed, deleted, or a private window's at its close.
 #[test]
 fn a_threads_uploads_go_when_its_forgotten() {
     let home = Home::new("forget");
@@ -236,11 +217,9 @@ fn a_threads_uploads_go_when_its_forgotten() {
         home.at("home/Taxes/payslip.pdf").exists(),
         "the file itself stays"
     );
-    // Forgetting twice, or a thread that never uploaded, is nothing.
     forget(&home.uploads());
 }
 
-/// The upload's lines name each file by its name alone and the site, as the table writes them.
 #[test]
 fn an_uploads_lines_are_the_tables() {
     use words::*;
@@ -293,7 +272,6 @@ fn an_uploads_lines_are_the_tables() {
         not(&one, file(0, Refused::Needs(Tier::Full))),
         "Couldn't upload to tax.example: \u{201c}annual statement.pdf\u{201d} needs Full access"
     );
-    // A refusal with no clause of the upload's own is the step's failed line.
     assert_eq!(
         not(&one, file(0, Refused::Changed)),
         "Couldn't upload \u{201c}annual statement.pdf\u{201d} to tax.example"
@@ -335,12 +313,10 @@ fn an_uploads_lines_are_the_tables() {
         not(&two, copy(0, true)),
         "Couldn't upload to tax.example: the disk is full"
     );
-    // No files is no line: only the assistant is told.
     assert_eq!(
         not_uploaded(&[], site, NotUploaded::Given(NotGiven::None)),
         None
     );
-    // No line names a path.
     for why in [
         file(0, Refused::Never),
         outside,
@@ -351,8 +327,6 @@ fn an_uploads_lines_are_the_tables() {
     }
 }
 
-/// ilo keeps its copies of a thread's attached files in its own folder, which is on the never
-/// list: they're still given as attached, and nothing else there is.
 #[test]
 fn attached_copies_in_ilos_own_folder_are_given() {
     let home = Home::new("own-folder");

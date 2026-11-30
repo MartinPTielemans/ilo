@@ -1,42 +1,16 @@
-"""Reads the frames check/peek-motion.sh filmed of Peek opening and closing (#2519).
-
-  peek_motion.py <frames-dir> <content-width> <page x y w h> <from x y>
-
-<frames-dir> holds open-1/, close-1/, open-2/ and so on, each a motion's pictures of the window's
-content, named for the seconds since 1970 they were asked for (tools/window-frames.sh). The page
-rests at <page>, in points from the content's top left, growing from <from>. Prints a line a frame
-and a verdict for each motion; exits 1 if a frame shows Peek's page outside the card, 2 if the
-frames can't tell yet, as when none was taken mid-motion, the dim isn't drawn blended, or
-more than LEFT_OUT filmings of a motion stopped before its dim reached its rest.
-
-Each frame says where the motion is itself. The dim over the window's page darkens it linearly as
-the preview opens and closes, so a point of the window's page outside the card, D, gives the
-motion's progress, and with it the card's scale on the preview's curves (link_preview.rs). A point
-inside the page's resting frame, P, near the corner furthest from where it grows, is outside the
-card until the card's scale reaches it: until then P must show the window's own page, as it does
-on the Mac, and never Peek's. A point inside the card at every scale, Q, must never show the
-window's page as it is, undimmed, while the dim is up: the card has its plate there, or Peek's page.
-"""
 import os
 import struct
 import sys
 import zlib
 
-# link_preview.rs: the dim's colour and opacity, the scale it grows from, and the curves.
 DIM, DIM_OPACITY, FROM_SCALE = 0x15, 0.4, 0.5
 OPEN_CURVE, CLOSE_CURVE = (0.0, 0.0, 0.58, 1.0), (0.42, 0.0, 1.0, 1.0)
 RIM = 1.0
-# Inside the resting frame by this share of its size from the far corner, and the scale's margin
-# either side of where the card reaches it, against a frame read between two of the app's.
 IN, MARGIN = 0.05, 0.04
-# The filmings of one motion whose dim fell short of its rest that are left out before the motion
-# is unread: past it the screen trailed on too many to pass on the few read.
 LEFT_OUT = 2
 
 
 def read_png(path, last=None):
-    """The PNG's width, height, bytes a pixel and rows, decoded up to the pixel `last` (x, y): what
-    the reads need, as a whole frame takes seconds here."""
     data = open(path, "rb").read()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", path
     at, idat = 8, b""
@@ -77,7 +51,6 @@ def read_png(path, last=None):
 
 
 def bezier(x1, y1, x2, y2, x):
-    """The cubic Bézier easing at time `x`, as shell::cubic_bezier."""
     if x <= 0 or x >= 1:
         return min(max(x, 0.0), 1.0)
     low, high = 0.0, 1.0
@@ -93,16 +66,12 @@ def main():
     folder, content_width = sys.argv[1], float(sys.argv[2])
     px, py, pw, ph = (float(each) for each in sys.argv[3:7])
     fx, fy = float(sys.argv[7]), float(sys.argv[8])
-    # P, near the resting frame's corner furthest from where it grows, and the scale at which the
-    # card's page reaches it: the larger of the two axes'.
     right = fx < px + pw / 2
     down = fy < py + ph / 2
     p = (px + pw * (1 - IN) if right else px + pw * IN, py + ph * (1 - IN) if down else py + ph * IN)
     edge = (px + pw if right else px, py + ph if down else py)
     reach = max((p[0] - fx) / (edge[0] - fx), (p[1] - fy) / (edge[1] - fy))
-    # D, the window's page under the dim, below the card, or above it if the card is low.
     d = (px + pw / 2, py + ph + RIM + 12)
-    # Q, the resting frame's centre drawn in toward where it grows to its smallest scale.
     q = (fx + (px + pw / 2 - fx) * FROM_SCALE, fy + (py + ph / 2 - fy) * FROM_SCALE)
     print("P %.0f,%.0f (inside the resting frame; the card reaches it at scale %.2f), D %.0f,%.0f "
           "(the window's page, below the card), Q %.0f,%.0f (inside the card at every scale)"
@@ -145,17 +114,11 @@ def main():
                 return tuple(picture[y][x * size:x * size + 3])
 
             rows.append((name[:-4], at(p), at(d), at(q)))
-        # The window's page as it is, at D in the first frame, before the click.
         if base is None:
             base = rows[0][2]
             print("the window's page at D before the click: %s" % (base,))
-        # The dim's progress at D, from its green: 0 is the page as it is, 1 the dim at rest.
         g0 = base[1]
         dims = [max(0.0, min(1.0, (g0 - dd[1]) / ((g0 - DIM) * DIM_OPACITY))) for _, _, dd, _ in rows]
-        # Left out, rather than leaving the run unread: on Wayland the screen can trail the app's
-        # word that the card has settled, which stops an open's filming, most on a first open. The
-        # motion is still unread past LEFT_OUT of them, or if no filming of it caught the card
-        # moving, below.
         if max(dims) < 0.8:
             print("%s: the dim never reached its rest at D (%.2f at most), so this filming can't say "
                   "where the motion is and is left out" % (filming, max(dims)))
@@ -168,8 +131,6 @@ def main():
                 scale = FROM_SCALE + (1 - FROM_SCALE) * bezier(*OPEN_CURVE, dim)
             else:
                 scale = 1 + (FROM_SCALE - 1) * bezier(*CLOSE_CURVE, 1 - dim)
-            # Outside the card: before the overlay's first frame, as it moves short of P, and once
-            # the overlay has gone after the close.
             outside = dim <= 0.05 or scale < reach - MARGIN
             inside = 0.05 < dim and scale > reach + MARGIN
             mid = 0.05 < dim < 0.95

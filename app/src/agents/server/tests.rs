@@ -1,6 +1,3 @@
-//! The server as an MCP client's bridge reaches it, over a real socket, or on Windows a real named
-//! pipe.
-
 use std::io::{BufReader, Cursor, ErrorKind, Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
@@ -15,7 +12,6 @@ use super::*;
 
 const TOKEN: &str = "s3cret";
 
-/// A socket or pipe of the test's own, for a folder of its own, so tests run beside each other.
 pub fn socket() -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let number = NEXT.fetch_add(1, Ordering::SeqCst);
@@ -24,12 +20,10 @@ pub fn socket() -> PathBuf {
     address(&folder)
 }
 
-/// A server with Claude Code's token.
 fn server() -> (Server, Tokens, UnboundedReceiver<Event>) {
     server_waiting(TOKEN_WAIT)
 }
 
-/// A server with Claude Code's token that gives a connection `token_wait` to send one.
 fn server_waiting(token_wait: Duration) -> (Server, Tokens, UnboundedReceiver<Event>) {
     let tokens: Tokens = Arc::default();
     tokens
@@ -44,7 +38,6 @@ fn server_waiting(token_wait: Duration) -> (Server, Tokens, UnboundedReceiver<Ev
     )
 }
 
-/// Both switches on, the product's own threads and other apps' agents, as the user may have them.
 fn on() -> Switches {
     Switches {
         threads: Arc::new(AtomicBool::new(true)),
@@ -53,12 +46,8 @@ fn on() -> Switches {
     }
 }
 
-/// How long a bounded client's read waits for the server.
 const BOUND: Duration = Duration::from_secs(10);
 
-/// One byte's read, again when a signal interrupts it, as `read_exact` reads, while BOUND hasn't
-/// passed: the tests run beside others that start and reap processes, whose signals interrupt a
-/// read on Linux (#3734).
 fn read_byte(reader: &mut impl Read) -> std::io::Result<usize> {
     let start = Instant::now();
     loop {
@@ -69,7 +58,6 @@ fn read_byte(reader: &mut impl Read) -> std::io::Result<usize> {
     }
 }
 
-/// A client's connection, as its bridge makes it.
 struct Client {
     writer: Stream,
     reader: BufReader<Stream>,
@@ -84,8 +72,6 @@ impl Client {
         }
     }
 
-    /// Opens one whose reads give up after BOUND, set as it connects: the Mac refuses a socket's
-    /// timeout once the server has closed the connection (EINVAL).
     fn open_bounded(server: &Server) -> Client {
         let client = Client::open(server);
         client
@@ -96,7 +82,6 @@ impl Client {
         client
     }
 
-    /// Asserts the server has closed this connection, which a bounded client sees within BOUND.
     fn closed(mut self) {
         match read_byte(&mut self.reader) {
             Ok(0) => {}
@@ -107,7 +92,6 @@ impl Client {
         }
     }
 
-    /// Connects and sends `token` first, and gives the server's answer to it.
     fn with(server: &Server, token: &str) -> (Client, Value) {
         let mut client = Client::open(server);
         let answer = client.ask(json!({ "token": token }));
@@ -124,7 +108,6 @@ impl Client {
         writeln!(self.writer, "{message}").unwrap();
     }
 
-    /// The server's next line, or None once it has closed the connection.
     fn read(&mut self) -> Option<Value> {
         read_line(&mut self.reader).map(|line| serde_json::from_str(&line).unwrap())
     }
@@ -150,7 +133,6 @@ fn next(handed: &mut UnboundedReceiver<Event>) -> Option<Event> {
     futures::executor::block_on(handed.next())
 }
 
-/// The socket is the user's alone, a socket where the server said, and gone once the server is.
 #[cfg(unix)]
 #[test]
 fn the_socket_is_the_users_alone() {
@@ -164,7 +146,6 @@ fn the_socket_is_the_users_alone() {
     assert!(!path.exists(), "the socket stayed once the server stopped");
 }
 
-/// A socket a browser that didn't stop left behind gives way to the new server's.
 #[cfg(unix)]
 #[test]
 fn a_socket_left_behind_gives_way() {
@@ -180,8 +161,6 @@ fn a_socket_left_behind_gives_way() {
     );
 }
 
-/// The pipe is the browser's own: a second server can't make it while the first has it, a client
-/// reaches it no more once the server has stopped, and the next server makes it again.
 #[cfg(windows)]
 #[test]
 fn the_pipe_is_the_servers_alone() {
@@ -200,8 +179,6 @@ fn the_pipe_is_the_servers_alone() {
     assert!(connect(again.path()).is_ok());
 }
 
-/// A connection without a token the browser gave, or one that starts with a message instead,
-/// is told why and closed, and the UI hears nothing of it.
 #[test]
 fn a_connection_without_a_valid_token_is_refused() {
     let (server, _, mut handed) = server();
@@ -223,12 +200,9 @@ fn a_connection_without_a_valid_token_is_refused() {
     );
 }
 
-/// A client that finds every place taken is told so, through its bridge, rather than turned away
-/// without a word (#3700).
 #[test]
 fn a_full_server_says_so() {
     use super::super::bridge;
-    // Long enough that no connection gives way while the test runs.
     let (server, _, _handed) = server_waiting(Duration::from_secs(60));
     let _silent: Vec<Client> = (0..MAX_CONNECTIONS)
         .map(|_| Client::open(&server))
@@ -242,13 +216,9 @@ fn a_full_server_says_so() {
     assert_eq!(refused.unwrap_err(), FULL);
 }
 
-/// Connections that come while the server is full and neither send nor read hold up no one: the
-/// server says it's full to each and goes on, and a client once places are free is served. Each
-/// still reads the line late, after the server closed its end.
 #[test]
 fn connections_that_never_read_hold_up_no_one() {
     let (server, _, _handed) = server_waiting(Duration::from_secs(1));
-    // Bounded where the server keeps them: its close is what each waits for.
     let silent: Vec<Client> = (0..MAX_CONNECTIONS)
         .map(|_| Client::open_bounded(&server))
         .collect();
@@ -256,8 +226,6 @@ fn connections_that_never_read_hold_up_no_one() {
     for client in silent {
         client.closed();
     }
-    // Were the line to the connections that don't read wait on them, the server would take no
-    // other: the connection would fail, or its answer wouldn't come.
     let stream = connect(server.path())
         .expect("no connection once places were free, behind connections that never read");
     stream
@@ -280,8 +248,6 @@ fn connections_that_never_read_hold_up_no_one() {
     }
 }
 
-/// A read a signal interrupts is read again, so a test sees the server's close and not the signal
-/// (#3734).
 #[test]
 fn an_interrupted_read_is_read_again() {
     struct Interrupted(usize);
@@ -299,12 +265,9 @@ fn an_interrupted_read_is_read_again() {
     assert_eq!(read_byte(&mut Interrupted(3)).unwrap(), 0);
 }
 
-/// A connection that sends no token is closed once its time is up, so connections that send
-/// nothing can't keep a client out (#3700).
 #[test]
 fn connections_that_send_no_token_give_way() {
     let (server, _, _handed) = server_waiting(Duration::from_millis(200));
-    // Bounded where the server keeps them: its close is what each waits for.
     let silent: Vec<Client> = (0..MAX_CONNECTIONS)
         .map(|_| Client::open_bounded(&server))
         .collect();
@@ -316,8 +279,6 @@ fn connections_that_send_no_token_give_way() {
     assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 1, "result": {} }));
 }
 
-/// initialize begins a session, in the version the client asked for, says what the server is and
-/// how to use it, and tells the UI which agent said hello.
 #[test]
 fn initialize_begins_a_session() {
     let (server, _, mut handed) = server();
@@ -354,7 +315,6 @@ fn initialize_begins_a_session() {
     assert_eq!(newest["result"]["protocolVersion"], VERSIONS[0]);
 }
 
-/// The name a client's card shows is the title MCP gives it for display, else its name, trimmed.
 #[test]
 fn hello_gives_the_clients_title_else_its_name() {
     let (server, _, mut handed) = server();
@@ -381,8 +341,6 @@ fn hello_gives_the_clients_title_else_its_name() {
     }
 }
 
-/// A connection's hello and its calls carry its number, which tells the UI's sessions apart: two
-/// connections of one agent have two.
 #[test]
 fn hello_and_calls_carry_their_connection() {
     let (server, _, mut handed) = server();
@@ -408,8 +366,6 @@ fn hello_and_calls_carry_their_connection() {
     assert!(![on_first.connection, on_second.connection].contains(&connection));
 }
 
-/// The tools list says what each takes; a notification is answered with nothing; an unknown
-/// method, a line that isn't JSON and a batch are errors, and the connection goes on.
 #[test]
 fn the_server_answers_what_needs_no_browser() {
     let (server, _, _handed) = server();
@@ -455,7 +411,6 @@ fn the_server_answers_what_needs_no_browser() {
     );
     assert_eq!(list["id"], "a");
     client.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-    // The next line is the ping's, so the notification had none.
     let ping = client.ask(json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" }));
     assert_eq!(
         (ping["id"].clone(), ping["result"].clone()),
@@ -473,7 +428,6 @@ fn the_server_answers_what_needs_no_browser() {
     );
 }
 
-/// A tool call waits for the UI thread's answer, and gives it as MCP's result.
 #[test]
 fn a_tool_call_is_the_ui_threads_to_answer() {
     let (server, _, mut handed) = server();
@@ -506,7 +460,6 @@ fn a_tool_call_is_the_ui_threads_to_answer() {
     assert_eq!(answer["result"]["isError"], false);
 }
 
-/// A call the UI drops, as when the user turns agents off, is answered with an error.
 #[test]
 fn a_dropped_call_is_an_error() {
     let (server, _, mut handed) = server();
@@ -521,8 +474,6 @@ fn a_dropped_call_is_an_error() {
     assert_eq!(calling.join().unwrap()["result"]["isError"], true);
 }
 
-/// Each connection closing tells the UI which closed, and the agent's last tells it after that
-/// the agent's gone, and not before.
 #[test]
 fn each_connection_closing_says_so_and_the_last_says_bye() {
     let (server, _, mut handed) = server();
@@ -564,9 +515,6 @@ fn each_connection_closing_says_so_and_the_last_says_bye() {
     assert!(next(&mut handed).is_none(), "the agent said bye twice");
 }
 
-/// A client that closes its end while its call waits on the user, as on an ask before a payment,
-/// ends its session: the UI hears the agent go and drops the call, as it drops what waits for an
-/// agent that went, and the server closes the connection, which the bridge waits for.
 #[test]
 fn a_client_closing_while_a_call_waits_ends_its_session() {
     let (server, _, mut handed) = server();
@@ -591,13 +539,10 @@ fn a_client_closing_while_a_call_waits_ends_its_session() {
     assert_eq!(client.read(), None, "the server kept the connection open");
 }
 
-/// A call before initialize is refused there and never reaches the UI, which then has no session
-/// of the connection's to free as it closes (#4536).
 #[test]
 fn a_call_before_initialize_is_refused() {
     let (server, _, mut handed) = server();
     let mut client = Client::connect(&server);
-    // Bounded, so a call that waits on the UI fails here rather than hanging the run.
     (client.reader.get_ref().set_read_timeout(Some(BOUND))).unwrap();
     let answer = client.ask(json!({
         "jsonrpc": "2.0", "id": 3, "method": "tools/call",
@@ -606,7 +551,6 @@ fn a_call_before_initialize_is_refused() {
     assert_eq!(answer["id"], 3);
     assert!(answer.get("error").is_some(), "{answer}");
     assert!(no_call(&mut handed), "the call reached the UI");
-    // Once initialized, its calls go.
     client.initialize();
     assert!(matches!(next(&mut handed), Some(Event::Hello { .. })));
     client.send(json!({
@@ -619,15 +563,12 @@ fn a_call_before_initialize_is_refused() {
     );
 }
 
-/// A connection's messages waiting their turn are capped: a client that sends more than the cap
-/// while its calls wait, a line of up to 4 MiB each, is closed, and its session ends (#4536).
 #[test]
 fn a_connection_that_floods_its_queue_closes() {
     let (server, _, mut handed) = server();
     let (mut writer, _answers) = session(&server, &mut handed);
     send_call(&mut writer, 1, "snapshot", json!({ "tab": 20 }));
     let held = next_call(&mut handed).expect("the first call");
-    // Each waits behind the first, on its tab.
     for id in 2..(2 + MAX_WAITING as u64 + 1) {
         if writeln!(
             writer,
@@ -653,8 +594,6 @@ fn a_connection_that_floods_its_queue_closes() {
     assert!(closed, "a flooded connection stayed open");
 }
 
-/// Once the user disconnects the agent, its connection answers no more: the server closes it,
-/// and a token taken away stops the next message too.
 #[test]
 fn a_disconnected_agents_connection_closes() {
     let (server, tokens, _handed) = server();
@@ -668,7 +607,6 @@ fn a_disconnected_agents_connection_closes() {
     assert_eq!(later.read(), None);
 }
 
-/// A line is read up to its end, and one too long ends the connection.
 #[test]
 fn lines_are_read_one_after_another() {
     let mut reader = Cursor::new(&b"{\"a\":1}\r\n{\"b\":2}\nlast"[..]);
@@ -680,7 +618,6 @@ fn lines_are_read_one_after_another() {
     assert_eq!(read_line(&mut Cursor::new(endless.as_bytes())), None);
 }
 
-/// What the bridge writes, for the test to read once it's done.
 #[derive(Clone, Default)]
 struct Output(Arc<Mutex<Vec<u8>>>);
 
@@ -695,8 +632,6 @@ impl Write for Output {
     }
 }
 
-/// The bridge carries a client's stdio to the server and back until the client closes its end,
-/// and with a token the browser didn't give it fails, saying why.
 #[test]
 fn the_bridge_carries_a_clients_stdio() {
     use super::super::bridge;
@@ -728,10 +663,6 @@ fn the_bridge_carries_a_clients_stdio() {
     assert!(off.unwrap_err().contains(&said));
 }
 
-/// With other apps' agents off, an app's agent is answered as with agents off, word for word and
-/// with the same exit, through its bridge and through the `ilo` command, and the UI hears nothing
-/// of it; a task's own token is still taken. Turned off mid-session, the app's next message is
-/// answered no more (#4260).
 #[test]
 fn with_other_apps_off_an_apps_agent_is_answered_as_with_agents_off() {
     use super::super::{bridge, command};
@@ -779,12 +710,10 @@ fn with_other_apps_off_an_apps_agent_is_answered_as_with_agents_off() {
     }
 }
 
-/// The UI's next call, past what else it hears, or None if none comes in a second.
 fn next_call(handed: &mut UnboundedReceiver<Event>) -> Option<Call> {
     call_within(handed, 1000)
 }
 
-/// Whether no call reaches the UI in a while, as one that waits its turn doesn't.
 fn no_call(handed: &mut UnboundedReceiver<Event>) -> bool {
     call_within(handed, 100).is_none()
 }
@@ -801,7 +730,6 @@ fn call_within(handed: &mut UnboundedReceiver<Event>, milliseconds: u64) -> Opti
     None
 }
 
-/// A connection's session, its client sending calls and reading answers on threads of its own.
 fn session(
     server: &Server,
     handed: &mut UnboundedReceiver<Event>,
@@ -834,15 +762,12 @@ fn answered(answers: &mpsc::Receiver<Value>) -> Value {
         .clone()
 }
 
-/// A page slow to answer holds only its own tab: the call on the next tab reaches the UI and is
-/// answered while the first still waits, each answer by its call's id (#1476).
 #[test]
 fn a_slow_call_on_one_tab_holds_no_other_tab() {
     let (server, _, mut handed) = server();
     let (mut writer, answers) = session(&server, &mut handed);
     send_call(&mut writer, 2, "click", json!({ "tab": 1, "ref": "e1" }));
     send_call(&mut writer, 3, "click", json!({ "tab": 2, "ref": "e1" }));
-    // The two tabs' calls go at once, so either can reach the UI first.
     let mut calls = [
         next_call(&mut handed).expect("a tab's call"),
         next_call(&mut handed).expect("one tab's call waited for the other's"),
@@ -860,8 +785,6 @@ fn a_slow_call_on_one_tab_holds_no_other_tab() {
     assert_eq!(answered(&answers), 2);
 }
 
-/// One tab's calls go in the order they came, the next waiting for the one before it, and a call
-/// with no tab, which acts in the tab used last, waits for the tabs' calls before it.
 #[test]
 fn a_tabs_calls_keep_their_order() {
     let (server, _, mut handed) = server();
@@ -894,8 +817,6 @@ fn a_tabs_calls_keep_their_order() {
     assert_eq!(last.tool, "press_key");
 }
 
-/// What asks the user asks one at a time, the next waiting its turn, while calls on other tabs go
-/// on; and a turn's tabs open at once.
 #[test]
 fn asks_come_one_at_a_time() {
     let (server, _, mut handed) = server();
@@ -903,7 +824,6 @@ fn asks_come_one_at_a_time() {
     send_call(&mut writer, 2, "ask_for_tab", json!({ "tab": 1 }));
     send_call(&mut writer, 3, "ask_for_tab", json!({ "tab": 2 }));
     send_call(&mut writer, 4, "click", json!({ "tab": 3, "ref": "e1" }));
-    // The first ask and tab 3's call go at once, so either can reach the UI first.
     let first = next_call(&mut handed).expect("the first ask_for_tab or tab 3's call");
     let second = next_call(&mut handed).expect("tab 3's call or the first ask_for_tab waited");
     let (asking, click) = match first.tool.as_str() {
@@ -933,8 +853,6 @@ fn asks_come_one_at_a_time() {
     assert_eq!(opening.len(), 10, "a turn's tabs opened one after another");
 }
 
-/// A hand-off is its tab's alone: two tabs handed off at once both reach the UI, neither waiting
-/// for the other, and each is answered when its own tab is handed back, in whatever order.
 #[test]
 fn hand_offs_on_two_tabs_wait_for_neither() {
     let (server, _, mut handed) = server();
@@ -963,7 +881,6 @@ fn hand_offs_on_two_tabs_wait_for_neither() {
     assert_eq!(answered(&answers), 3, "tab 2's hand-off waited for tab 1's");
     one.reply.send(ToolResult::text("Handed back.")).unwrap();
     assert_eq!(answered(&answers), 2);
-    // A call on a handed-off tab still waits for its tab.
     send_call(
         &mut writer,
         4,
@@ -982,8 +899,6 @@ fn hand_offs_on_two_tabs_wait_for_neither() {
     assert_eq!(next_call(&mut handed).expect("tab 1's click").tool, "click");
 }
 
-/// Stopped by the user, a connection answers the call under way, refuses the calls after it
-/// without the UI hearing them, then closes, and the UI hears the agent's bye (#1080).
 #[test]
 fn a_stopped_agents_connection_closes_once_it_has_answered() {
     let (server, _, mut handed) = server();
@@ -1026,9 +941,6 @@ fn a_stopped_agents_connection_closes_once_it_has_answered() {
     assert!(bye, "the UI didn't hear the stopped agent's bye");
 }
 
-/// done has no tab, so on its connection it waits for the calls before it, as a task's finish does:
-/// sent while a hand_off waits on the user, it's answered once that is, never beside a question
-/// (#3652).
 #[test]
 fn done_waits_for_the_calls_before_it() {
     let line = |tool: &str, arguments: &str| {
@@ -1051,8 +963,6 @@ fn done_waits_for_the_calls_before_it() {
     }
 }
 
-/// A connection's kind is the agent id its token maps to, and nothing else: a task's id is inside,
-/// an app's is outside, and any other is neither, which no switch lets in.
 #[test]
 fn a_kind_is_the_agent_id_alone() {
     assert_eq!(side("task-12"), Some(Side::Inside));
@@ -1066,8 +976,6 @@ fn a_kind_is_the_agent_id_alone() {
     }
 }
 
-/// What a connection's first line says of itself besides its token changes nothing: an app's
-/// token naming a task is still an app's, and a task's naming an app still a task's.
 #[test]
 fn a_connections_kind_is_its_tokens_alone() {
     let tokens: Tokens = Arc::default();
@@ -1102,9 +1010,6 @@ fn a_connections_kind_is_its_tokens_alone() {
     assert_ne!(first(TOKEN, as_task), json!({ "ok": true }), "outside off");
 }
 
-/// Over both switches each way: a task's token is let in only with the inside switch on, an
-/// app's only with the outside one on, an id of neither kind and an unknown token never. A
-/// task's connection open as the inside switch goes off is answered no more.
 #[test]
 fn a_task_token_is_inside_only() {
     let tokens: Tokens = Arc::default();

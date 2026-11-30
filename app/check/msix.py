@@ -1,10 +1,3 @@
-"""Sends a link to an installed MSIX as Windows sends the default browser's links: ShellExecuteEx on
-the ProgId the package registered for the link's scheme, which activates the package, its own
-chrome.exe with what its manifest passes (#1427). The ProgId is the one the package's application
-lists in its Capabilities, as Default apps reads them, so the user's own default browser, which
-the http and https associations name, isn't asked.
-Usage: msix.py PACKAGE_FULL_NAME URL"""
-
 import ctypes
 import ctypes.wintypes as w
 import sys
@@ -28,7 +21,6 @@ def subkeys(key):
 
 
 def tree(key, path, depth):
-    """The keys and values under `key`, for a failure to say what Windows registered."""
     lines = [path]
     i = 0
     while True:
@@ -65,13 +57,11 @@ class SHELLEXECUTEINFOW(ctypes.Structure):
 
 
 SEE_MASK_CLASSNAME = 0x1
-# Returns once the activation is handed over, as the run's process ends right after.
 SEE_MASK_NOASYNC = 0x100
 SEE_MASK_FLAG_NO_UI = 0x400
 SW_SHOWNORMAL = 1
 
 progid = prog_id()
-# The activation's handler is a COM object, as for a click in another app.
 ctypes.windll.ole32.CoInitializeEx(None, 0x2 | 0x4)
 info = SHELLEXECUTEINFOW()
 info.cbSize = ctypes.sizeof(info)

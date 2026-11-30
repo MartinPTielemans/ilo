@@ -1,8 +1,3 @@
-// AppleScript (ilo.sdef, #704). AppKit's Cocoa scripting resolves a script's `tab 2 of window 1`
-// through the keys ilo.sdef names, on the objects here, which hold an id each and nothing else:
-// every read and every command goes to the app (host_scripting), which answers from what its UI
-// shows and carries out a command as a click would, and logs each Apple Event once.
-
 #import <Cocoa/Cocoa.h>
 
 #include <libproc.h>
@@ -25,7 +20,6 @@ pid_t SenderPID() {
   return [CurrentEvent() attributeDescriptorForKeyword:keySenderPIDAttr].int32Value;
 }
 
-// The Apple Event handled now, as its sender's pid and its return ID.
 uint64_t EventID() {
   const uint64_t pid = static_cast<uint32_t>(SenderPID());
   return pid << 32 | static_cast<uint32_t>(CurrentEvent().returnID);
@@ -35,7 +29,6 @@ NSString* AppName(pid_t pid) {
   return [NSRunningApplication runningApplicationWithProcessIdentifier:pid].localizedName;
 }
 
-// Who sent it, by its app's name, or a tool's with the app it runs in, as osascript in Terminal.
 std::string Sender() {
   const pid_t pid = SenderPID();
   if (NSString* name = AppName(pid)) {
@@ -62,14 +55,12 @@ std::string Sender() {
   return tool;
 }
 
-// The script's command fails with |why|, as macOS fails one it may not send.
 void Refuse(NSString* why) {
   NSScriptCommand* command = [NSScriptCommand currentCommand];
   command.scriptErrorNumber = errAEEventNotPermitted;
   command.scriptErrorString = why;
 }
 
-// Whether scripts may read, which the app asks Settings › Other apps' switch and logs.
 bool Allowed() {
   if (!g_scripting) {
     return false;
@@ -85,7 +76,6 @@ NSString* Text(const std::vector<char>& buffer) {
   return [NSString stringWithUTF8String:buffer.data()] ?: @"";
 }
 
-// What |read| copies for |id|, as bc_space_name copies.
 NSString* Read(size_t (*read)(uint64_t, char*, size_t), uint64_t id) {
   std::vector<char> buffer(1024);
   const size_t length = read(id, buffer.data(), buffer.size());
@@ -108,19 +98,17 @@ std::vector<uint64_t> Ids(List list) {
   return ids;
 }
 
-// A command's why, if the app refused it.
 struct Why {
   std::vector<char> buffer = std::vector<char>(512, 0);
   NSString* text() const { return Text(buffer); }
 };
 
-}  // namespace
+}
 
 void host_set_scripting(const host_scripting* scripting) {
   g_scripting = scripting;
 }
 
-// What a script names: an id, in its container under the key ilo.sdef gives.
 @interface ILOScriptObject : NSObject
 @property(nonatomic, readonly) uint64_t ident;
 @property(nonatomic, readonly, strong) id container;
@@ -279,7 +267,6 @@ void host_set_scripting(const host_scripting* scripting) {
 
 @end
 
-// The application's windows, front to back.
 @interface NSApplication (ILOScripting)
 - (NSArray<ILOScriptWindow*>*)iloWindows;
 @end
@@ -300,8 +287,6 @@ void host_set_scripting(const host_scripting* scripting) {
 
 @end
 
-// make new window, and make new tab with properties {URL:…} at a window, at a Space, or at the
-// application, which opens as a link from another app does.
 @interface ILOMakeCommand : NSCreateCommand
 @end
 

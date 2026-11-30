@@ -1,8 +1,3 @@
-//! The extensions of the shown Space's profile: the menu bar's Extensions menu lists and runs them,
-//! as their toolbar buttons do in Chrome, the pinned ones' actions show at the URL field's end, the
-//! Site Controls' grid lists every turned-on one's, and their keyboard commands run from the page
-//! and the UI (docs/ux-spec.md › Extensions).
-
 use std::sync::Arc;
 
 use gpui::{
@@ -28,58 +23,41 @@ use crate::tokens::shell::extensions::BADGE_TEXT;
 use crate::tokens::shell::extensions::BADGE_TEXT_COLOR;
 use crate::tokens::shell::extensions::HOST_ROOM;
 
-/// An extension of a profile's, one Chrome's extensions page lists.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Extension {
     pub id: SharedString,
     pub name: SharedString,
     pub enabled: bool,
-    /// Its action shows at the URL field's end.
     pub pinned: bool,
-    /// The page its options are on, or "" for none.
     pub options: SharedString,
     pub commands: Vec<ExtensionCommand>,
-    /// The user may remove it, which the browser's own ad blocker they turn off in Settings instead.
     pub removable: bool,
-    /// The user allowed it in Incognito, so it runs in private windows too.
     pub incognito: bool,
-    /// The browser turned it off as it crashed twice, and the user hasn't been told.
     pub crashed: bool,
 }
 
 impl Extension {
-    /// Whether it runs in a window, `private` or not: Chrome runs only the extensions the user
-    /// allowed in Incognito in a private session.
     pub fn runs(&self, private: bool) -> bool {
         self.enabled && (self.incognito || !private)
     }
 }
 
-/// One of an extension's keyboard commands that has a key.
 #[derive(Clone, PartialEq, Debug)]
 pub struct ExtensionCommand {
-    /// Its name in the manifest, or "_execute_action" for its action.
     pub name: SharedString,
     pub description: SharedString,
-    /// Its key, as the browser's shortcuts write them: "shift-cmd-y".
     pub keystroke: SharedString,
-    /// The key is the one the extension suggested, not one the user set.
     pub suggested: bool,
 }
 
-/// An extension's action as the window shows it, for the tab shown.
 #[derive(Clone)]
 pub struct ExtensionAction {
     pub id: SharedString,
     pub title: SharedString,
     pub icon: Option<Arc<Image>>,
     pub badge: SharedString,
-    /// 0xAARRGGBB, or 0 for Chrome's.
     pub badge_color: u32,
-    /// It acts on the tab.
     pub enabled: bool,
-    /// It shows at the URL field's end. The core reports the others only while the Site Controls
-    /// show.
     pub pinned: bool,
 }
 
@@ -91,8 +69,6 @@ struct RunExtension(SharedString);
 #[action(namespace = browser, no_json)]
 struct PinExtension(SharedString);
 
-/// `id` as a number a `Command` can carry, as Chrome's ids are 32 letters from a to p, four bits
-/// each. None for any other id.
 pub(super) fn id_number(id: &str) -> Option<u128> {
     if id.len() != 32 {
         return None;
@@ -103,7 +79,6 @@ pub(super) fn id_number(id: &str) -> Option<u128> {
     })
 }
 
-/// The id `id_number` made `number` from.
 pub(super) fn id_text(number: u128) -> String {
     (0..32)
         .rev()
@@ -111,19 +86,16 @@ pub(super) fn id_text(number: u128) -> String {
         .collect()
 }
 
-/// The menu bar's item that runs `extension`.
 pub fn menu_item(extension: &Extension) -> MenuItem {
     MenuItem::action(extension.name.clone(), RunExtension(extension.id.clone()))
 }
 
-/// The menu bar's item that pins `extension`'s action or unpins it, checked while it's pinned.
 pub fn pin_menu_item(extension: &Extension) -> MenuItem {
     MenuItem::action(extension.name.clone(), PinExtension(extension.id.clone()))
         .checked(extension.pinned)
 }
 
 pub(super) fn bind(cx: &mut App) {
-    // While the UI has the keyboard. The page hands its keys over before it sees them.
     cx.intercept_keystrokes(|event, _, cx| {
         if crate::dialog::awaits_answer(cx) {
             return;
@@ -163,14 +135,12 @@ pub(super) fn bind(cx: &mut App) {
 }
 
 impl Shell {
-    /// `profile`'s extensions, by name.
     pub fn set_extensions(
         &mut self,
         profile: u64,
         extensions: Vec<Extension>,
         cx: &mut Context<Self>,
     ) {
-        // check.sh reads these lines.
         let ids: Vec<&str> = extensions
             .iter()
             .map(|extension| extension.id.as_ref())
@@ -195,8 +165,6 @@ impl Shell {
                 keys.join(", ")
             );
         }
-        // One the user added from an import's list that the other browser pinned is pinned as it
-        // comes in, by whichever window hears of it first.
         if let Some(had) = self.extensions.get(&profile) {
             let had: Vec<&str> = had.iter().map(|extension| extension.id.as_ref()).collect();
             let now = extensions
@@ -211,13 +179,10 @@ impl Shell {
         self.update_menus(cx);
     }
 
-    /// The actions the window shows, for its tab shown: the pinned ones, then, while the Site
-    /// Controls show, the others, which only their grid lists.
     pub fn set_extension_actions(&mut self, actions: Vec<ExtensionAction>, cx: &mut Context<Self>) {
         let (pinned, unpinned) = actions.into_iter().partition(|action| action.pinned);
         self.extension_actions = pinned;
         self.unpinned_actions = unpinned;
-        // check.sh waits for this line.
         let shown: Vec<String> = (self.extension_actions.iter())
             .map(|action| match action.badge.is_empty() {
                 true => action.id.to_string(),
@@ -230,23 +195,18 @@ impl Shell {
         if let Some(line) = titles_line(actions, driven) {
             log!("{line}");
         }
-        // The panel takes them only while it shows for the tab.
         let grid = self.site_controls_extensions();
         self.browser
             .site_controls_extensions(self.selected, grid, cx);
         cx.notify();
     }
 
-    /// The Site Controls' grid: every turned-on extension of the shown Space's profile, as its
-    /// action is for the tab shown.
     pub(super) fn site_controls_extensions(&self) -> Vec<site_controls::Extension> {
         let profile = self.shown_space().map_or(0, |space| space.profile);
         let extensions = self.extensions.get(&profile).map_or(&[][..], Vec::as_slice);
         grid(&self.extension_actions, &self.unpinned_actions, extensions)
     }
 
-    /// The name of the extension whose page `url` is, in the shown Space's profile, which the URL
-    /// field shows in place of its id, as Chrome's omnibox does.
     pub(super) fn extension_name(&self, url: &str) -> Option<SharedString> {
         let id = url.strip_prefix("chrome-extension://")?.split('/').next()?;
         let profile = self.shown_space()?.profile;
@@ -255,10 +215,6 @@ impl Shell {
         Some(extension.name.clone())
     }
 
-    /// Runs the extension's action on the tab shown, as a click on its toolbar button does in
-    /// Chrome. Its popup hangs from the action's button if it's shown, or the overflow button it's
-    /// behind, else under the URL field, or from the page's top left corner while the sidebar is
-    /// hidden.
     pub fn run_extension(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.selected == 0 {
             return;
@@ -279,10 +235,6 @@ impl Shell {
         self.run_extension_from(id, anchor, cx);
     }
 
-    /// The command bar's row for each extension that runs in the window, found by its name, which
-    /// runs its action on the tab shown as the Extensions menu does (Arc's webContentExtension).
-    /// None with no tab shown, which an action needs. No hidden words, so "ext" doesn't lift every
-    /// extension above Manage Extensions….
     pub(super) fn extension_bar_rows(&self) -> Vec<super::commands::NamedRow> {
         if self.selected == 0 {
             return Vec::new();
@@ -301,14 +253,11 @@ impl Shell {
             .collect()
     }
 
-    /// Runs the extension's action on the tab shown, its popup hanging from `anchor` in the
-    /// window, as from its Site Controls tile.
     pub fn run_extension_from(&mut self, id: &str, anchor: Bounds<Pixels>, cx: &mut Context<Self>) {
         if self.selected == 0 {
             return;
         }
         let ran = self.browser.run_extension(id, anchor, cx);
-        // check.sh waits for these lines.
         let (origin, size) = (anchor.origin, anchor.size);
         log!(
             "browser: run extension {id} from {} {} {} {}",
@@ -323,9 +272,6 @@ impl Shell {
         );
     }
 
-    /// Runs the keyboard command that `keystroke` is in the shown Space's profile, if there's one,
-    /// and says whether it ran: an action runs as a click on its button does, and another command
-    /// runs if its extension is listening.
     pub fn run_extension_key(
         &mut self,
         keystroke: &str,
@@ -347,13 +293,11 @@ impl Shell {
             }
             name => self.browser.run_extension_command(&id, name, cx),
         };
-        // check.sh waits for this line.
         let result = if ran { "ran" } else { "refused" };
         log!("browser: extension command {id} {name} {result} via {via}");
         ran
     }
 
-    /// Pins the extension's action in the shown Space's profile, or unpins it.
     fn toggle_pinned(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(profile) = self.shown_space().map(|space| space.profile) else {
             return;
@@ -362,7 +306,6 @@ impl Shell {
         let pinned = extensions
             .filter(|extension| extension.id == id)
             .any(|each| each.pinned);
-        // check.sh waits for this line.
         log!(
             "browser: {} extension {id}",
             if pinned { "unpin" } else { "pin" }
@@ -370,8 +313,6 @@ impl Shell {
         self.browser.set_extension_pinned(profile, id, !pinned, cx);
     }
 
-    /// Makes the extension's action the first pinned in the shown Space's profile, pinning it if it
-    /// isn't. The core pins after the others, so the others pinned go again, in their order.
     fn move_to_top(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(profile) = self.shown_space().map(|space| space.profile) else {
             return;
@@ -381,7 +322,6 @@ impl Shell {
             .iter()
             .map(|action| action.id.clone())
             .collect();
-        // check.sh waits for this line.
         log!("browser: move extension {id} to top");
         if !pinned.iter().any(|each| each == id) {
             self.browser.set_extension_pinned(profile, id, true, cx);
@@ -392,7 +332,6 @@ impl Shell {
         }
     }
 
-    /// Does what the extension's Site Controls tile's menu chose, as the pinned action's menu does.
     pub fn extension_item(
         &mut self,
         id: &SharedString,
@@ -421,11 +360,7 @@ impl Shell {
         }
     }
 
-    /// How many of the actions show, and whether the overflow button follows them, in the places
-    /// that leave the host its room with the field's button shown, so they keep their places as
-    /// it comes and goes.
     pub(super) fn shown_actions(&self) -> (usize, bool) {
-        // A Little ilo window's end its bar's title, leaving it the room for its favicon and host.
         if let Some(title) = self.little_title() {
             let room = f32::from(title.size.width) - NAV_SIZE - HOST_ROOM;
             let places = (room / URL_BUTTON_SIZE).floor().max(0.) as usize;
@@ -437,12 +372,10 @@ impl Shell {
         fit_actions(places, self.extension_actions.len())
     }
 
-    /// Where a Little ilo window's bar's title was last drawn, whose end holds its buttons.
     fn little_title(&self) -> Option<Bounds<Pixels>> {
         self.little.as_ref().and_then(|little| little.title.get())
     }
 
-    /// Place `index`'s button in the window, the places in a row at the URL field's end.
     fn action_bounds(&self, index: usize) -> Bounds<Pixels> {
         let (shown, overflow) = self.shown_actions();
         if let Some(title) = self.little_title() {
@@ -463,8 +396,6 @@ impl Shell {
         )
     }
 
-    /// The shown actions' buttons, for the URL field's end: a click runs one, and a right-click
-    /// shows its menu. Then the overflow button, whose menu runs the others.
     pub(super) fn action_buttons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let (shown, overflow) = self.shown_actions();
         let places = shown + overflow as usize;
@@ -476,7 +407,6 @@ impl Shell {
                 let badge = (!action.badge.is_empty()).then(|| {
                     let color = match action.badge_color {
                         0 => rgb(BADGE_COLOR),
-                        // 0xAARRGGBB to GPUI's 0xRRGGBBAA.
                         argb => rgba(argb << 8 | argb >> 24),
                     };
                     div()
@@ -554,8 +484,6 @@ impl Shell {
         buttons
     }
 
-    /// The overflow button's menu, under it: the actions that don't fit, by title, each of which
-    /// runs its action, its popup hanging from the button.
     fn overflow_menu(&mut self, cx: &mut Context<Self>) {
         let (shown, _) = self.shown_actions();
         let items: Vec<(MenuEntry, MenuAction)> = (self.extension_actions.iter().skip(shown))
@@ -569,9 +497,6 @@ impl Shell {
         self.show_menu(items, button.bottom_left(), None, cx);
     }
 
-    /// A pinned action's menu, as Chrome's toolbar gives one: Unpin, Options if it has them, Open
-    /// Side Panel if it has one for the tab, Remove if the user may, and Manage Extension, which
-    /// opens its details on Chrome's extensions page.
     fn action_menu(&mut self, id: SharedString, position: Point<Pixels>, cx: &mut Context<Self>) {
         let profile = self.shown_space().map_or(0, |space| space.profile);
         let Some(extension) = (self.extensions.get(&profile).into_iter().flatten())
@@ -617,7 +542,6 @@ impl Shell {
         self.show_menu(items, position, None, cx);
     }
 
-    /// Removes the extension from the profile once the user confirms, as Chrome asks first.
     fn remove_extension(
         &mut self,
         profile: u64,
@@ -634,7 +558,6 @@ impl Shell {
                 shell
                     .update(cx, |shell, cx| {
                         let removed = shell.browser.remove_extension(profile, &id, cx);
-                        // check.sh waits for this line.
                         let result = if removed { "removed" } else { "refused" };
                         log!("browser: remove extension {id} {result}");
                     })
@@ -644,10 +567,6 @@ impl Shell {
         );
     }
 
-    /// Tells the user, in the browser's dialog, of an extension of `profile`'s that the browser
-    /// turned off as it crashed twice: Turn On Again turns it on, Keep Off leaves it off, and
-    /// Remove… asks to remove it. The core hears once it's been told, so it asks once, and it asks
-    /// at the next launch if the dialog was busy or the browser went first.
     pub fn tell_crashed_extension(&mut self, profile: u64, cx: &mut Context<Self>) {
         let extensions = self.extensions.get(&profile).map_or(&[][..], Vec::as_slice);
         let Some(extension) = extensions
@@ -697,7 +616,6 @@ impl Shell {
             question,
             Box::new(move |_, cx| {
                 let on = browser.turn_on_extension(profile, &turn_on, cx);
-                // check.sh waits for this line.
                 log!(
                     "browser: turn on extension {turn_on} {}",
                     if on { "on" } else { "refused" }
@@ -707,15 +625,11 @@ impl Shell {
         );
         if asked {
             self.browser.extension_crash_told(profile, &id, cx);
-            // check.sh waits for this line.
             log!("browser: told extension {id} crashed");
         }
     }
 }
 
-/// The command `keystroke` runs among the `extensions`' that run in a window, `private` or not,
-/// as Chrome gives them keys: never one of the browser's reserved shortcuts, and one of its others
-/// only if the user set it, as a suggested key that's taken isn't given.
 fn command_for<'a>(
     keystroke: &str,
     extensions: &'a [Extension],
@@ -736,8 +650,6 @@ fn command_for<'a>(
         })
 }
 
-/// `keystroke` as the browser's shortcuts write it, with the modifiers in their order, and off the
-/// Mac in the Mac's names, as the core lists the extensions' keys.
 pub(super) fn keystroke_text(keystroke: &Keystroke) -> String {
     let modifiers = &keystroke.modifiers;
     let mut text = String::new();
@@ -751,13 +663,9 @@ pub(super) fn keystroke_text(keystroke: &Keystroke) -> String {
             text.push_str(name);
         }
     }
-    // Off the Mac the extensions' keys are written as the page's: cmd-y for ctrl-y.
     written_as(&(text + &keystroke.key))
 }
 
-/// The Site Controls' grid, from the window's `pinned` and `unpinned` actions and the profile's
-/// `extensions`, which are by name: the pinned in the URL field's order, then the others by name,
-/// leaving out any the profile has turned off. An action that doesn't act on the tab is dimmed.
 fn grid(
     pinned: &[ExtensionAction],
     unpinned: &[ExtensionAction],
@@ -790,8 +698,6 @@ fn grid(
     pinned.chain(others).map(tile).collect()
 }
 
-/// How many of `count` actions show in `places`, and whether the overflow button takes the last
-/// place, for the rest.
 fn fit_actions(places: usize, count: usize) -> (usize, bool) {
     match count <= places {
         true => (count, false),
@@ -799,9 +705,6 @@ fn fit_actions(places: usize, count: usize) -> (usize, bool) {
     }
 }
 
-/// The actions' titles as a line for check.sh, whose extension says in its title how far its
-/// popup's page has got (#2241), or None unless the driver runs the app (BROWSER_DRIVE): a title
-/// can say what the user does, as an unread count, so the app never writes it in normal use.
 fn titles_line<'a>(
     actions: impl Iterator<Item = &'a ExtensionAction>,
     driven: bool,
@@ -846,8 +749,6 @@ mod tests {
         }
     }
 
-    /// An extension the browser turned off as it crashed twice is told of once, in the browser's
-    /// dialog, whose Turn On Again turns it on; with the dialog busy, it waits to be told.
     #[gpui::test]
     fn a_crashed_extension_is_told_of_once_and_turns_on_again(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -880,7 +781,6 @@ mod tests {
         cx.update(|cx| turn_on(Vec::new(), cx));
         assert!(host.take().contains(&"turn on 3 wallet".to_string()));
 
-        // Told, the core reports it no longer crashed, and nothing asks again.
         shell.update(cx, |shell, cx| {
             let told = Extension {
                 crashed: false,
@@ -892,7 +792,6 @@ mod tests {
         assert_eq!(host.told.borrow().len(), 1);
     }
 
-    /// A dialog's host that shows nothing, for a test that needs a dialog asking.
     struct NoDialogHost;
 
     impl crate::dialog::Host for NoDialogHost {
@@ -900,9 +799,6 @@ mod tests {
         fn hide(&self) {}
     }
 
-    /// An extension's menu item, one of the shortcuts that wait for a dialog's answer, runs while
-    /// a page's dialog rests over a split view's other pane, as the page beside has the keys, and
-    /// waits while the dialog is live (#3461).
     #[gpui::test]
     fn an_extensions_item_runs_beside_a_resting_dialog_and_waits_for_a_live_one(
         cx: &mut TestAppContext,
@@ -970,8 +866,6 @@ mod tests {
         assert!(!pinned(cx), "the item ran over a live dialog");
     }
 
-    /// The browser's own ad blocker comes back at each launch, so its menu offers no Remove: the
-    /// user turns it off in Settings.
     #[gpui::test]
     fn the_ad_blockers_menu_has_no_remove(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1010,8 +904,6 @@ mod tests {
         assert_eq!(menu("ublock", cx), ["Unpin", "Manage Extension"]);
     }
 
-    /// A key the user set wins over the browser's, except a reserved one, and a key an extension
-    /// suggested never takes one of the browser's.
     #[test]
     fn extension_keys_give_way_to_the_browsers_as_in_chrome() {
         let extensions = [
@@ -1038,8 +930,6 @@ mod tests {
         assert_eq!(run("alt-shift-p"), None);
     }
 
-    /// A private window runs the keys of, and lists in its menu bar, only the extensions the user
-    /// allowed in Incognito, as Chrome runs only those in a private session.
     #[gpui::test]
     fn a_private_window_runs_only_extensions_allowed_in_incognito(cx: &mut TestAppContext) {
         let allowed = extension("allowed", true, &[("go", "shift-cmd-y", true)]);
@@ -1070,8 +960,6 @@ mod tests {
         assert_eq!(listed, ["allowed"]);
     }
 
-    /// A private window opened after the core reported the extensions lists those allowed in
-    /// Incognito from the window it opened from, as it hears them only once they change.
     #[gpui::test]
     fn a_private_window_lists_the_allowed_extensions_its_opener_heard(cx: &mut TestAppContext) {
         let allowed = Extension {
@@ -1107,9 +995,6 @@ mod tests {
         }
     }
 
-    /// The Site Controls list every turned-on extension of the shown Space's profile: the pinned
-    /// ones first, in the URL field's order, then the others by name, which the core reports once
-    /// the panel opens. A turned-off one stays off the grid, and the URL field keeps the pinned.
     #[gpui::test]
     fn site_controls_list_every_turned_on_extension_pinned_first(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1132,7 +1017,6 @@ mod tests {
                 extension.pinned = true;
                 extension
             };
-            // By name, as the core lists them.
             let extensions = vec![
                 extension("alpha", true, &[]),
                 pinned(extension("beta", true, &[])),
@@ -1141,7 +1025,6 @@ mod tests {
                 pinned(extension("zeta", true, &[])),
             ];
             shell.set_extensions(7, extensions, cx);
-            // Zeta was pinned first.
             shell.set_extension_actions(vec![action("zeta", true), action("beta", true)], cx);
             shell.run(Command::SiteControls, "ui", cx);
         });
@@ -1174,8 +1057,6 @@ mod tests {
         assert_eq!(toolbar, ["zeta", "beta"]);
     }
 
-    /// Move to Top makes an extension the first pinned, pinning it if it isn't: the core pins after
-    /// the others, so the others pinned go again, in their order.
     #[gpui::test]
     fn move_to_top_pins_it_first(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1219,8 +1100,6 @@ mod tests {
         );
     }
 
-    /// The command bar finds an extension that runs in the window by its name, and its row runs its
-    /// action on the tab shown, as Arc's bar does; one that's off, or with no tab shown, has none.
     #[gpui::test]
     fn the_command_bar_runs_an_extension_by_its_name(cx: &mut TestAppContext) {
         const DARK: &str = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
@@ -1241,7 +1120,6 @@ mod tests {
             let extensions = vec![
                 named(DARK, "Dark Reader", true),
                 named(OFF, "Dark Mode Off", false),
-                // Not an id Chrome gives, so nothing could run it.
                 named("notes", "Dark Notes", true),
             ];
             shell.set_extensions(4, extensions, cx);
@@ -1271,8 +1149,6 @@ mod tests {
         assert!(ran.iter().any(|call| call.starts_with(&prefix)), "{ran:?}");
     }
 
-    /// A Chrome extension id goes into a command and comes back out as it was; anything else
-    /// doesn't go in.
     #[test]
     fn an_extension_id_fits_in_a_command() {
         for id in [
@@ -1290,19 +1166,15 @@ mod tests {
         assert_eq!(super::id_number("Eimadpbcbfnmbkopoojfekhnkhdbieeh"), None);
     }
 
-    /// Every pinned action has a place to be run from: its own, or the overflow button's.
     #[test]
     fn actions_that_dont_fit_are_behind_the_overflow_button() {
         assert_eq!(fit_actions(2, 0), (0, false));
         assert_eq!(fit_actions(2, 2), (2, false));
         assert_eq!(fit_actions(2, 3), (1, true));
         assert_eq!(fit_actions(1, 5), (0, true));
-        // With no place at all, the Extensions menu runs them.
         assert_eq!(fit_actions(0, 1), (0, false));
     }
 
-    /// The titles line, which can say what the user does, is written only while the driver runs
-    /// the app, as for check.sh, and is silent in normal use.
     #[test]
     fn action_titles_are_logged_only_for_the_driver() {
         let action = ExtensionAction {

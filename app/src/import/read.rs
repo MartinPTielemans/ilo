@@ -1,10 +1,3 @@
-//! Reading what the user picked from a browser, whichever its family: what can come from each,
-//! the rules every family's bookmarks follow, and the copy of a database it reads in place of the
-//! one the browser keeps open.
-//!
-//! A browser without Spaces gets one here for each of its profiles, named after the browser, whose
-//! pinned tabs and folders are its bookmarks and whose Today tabs are the tabs it had open.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,34 +7,23 @@ use super::found::{Address, Found, FromProfile, Node, Page, Space, SpaceFrom, Ta
 use super::sources::{Family, Profile, Source};
 use super::{chromium, firefox, safari};
 
-/// The most a bookmarks bar puts straight among the pinned tabs; a longer one comes in as a folder
-/// of its name, as more would push the Space's Today tabs off the sidebar.
 pub const BAR_ROWS: usize = 12;
 
-/// How far back history comes: as far as Chromium keeps it, so all of it is kept here too.
 pub const HISTORY_DAYS: u64 = 90;
 
-/// What the user can bring from a browser, each shown as a switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// A sidebar's Spaces (sidebar.rs), with their pinned tabs and folders, and Arc's link rules.
     Spaces,
-    /// A sidebar's favorites.
     Favorites,
     Bookmarks,
-    /// The tabs a Chromium-based browser had open in its last session, or a sidebar's Today tabs.
     OpenTabs,
-    /// Safari's Reading List, as a folder beside its bookmarks.
     ReadingList,
     History,
-    /// A Chromium-based browser's saved addresses, never its cards.
     Addresses,
-    /// A Chromium browser's Web Store extensions, listed to add from the store, never installed.
     Extensions,
 }
 
 impl Kind {
-    /// Its name in the choices, with what of it comes on the line under it (Tally).
     pub fn label(self) -> &'static str {
         match self {
             Kind::Spaces => "Spaces",
@@ -56,11 +38,8 @@ impl Kind {
     }
 }
 
-/// Why a browser's files couldn't be read.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ReadError {
-    /// The system keeps them from this app until the user gives it Full Disk Access, as macOS
-    /// does Safari's.
     NoAccess,
     Failed(String),
 }
@@ -95,9 +74,6 @@ impl From<String> for ReadError {
     }
 }
 
-/// What can come from `source`: a sidebar of its own first, its Spaces, Today tabs and favorites,
-/// beside its bookmarks, but for Arc's, which it doesn't show; and the extensions of Chromium's
-/// family, which Firefox's and Safari's aren't.
 pub fn kinds(source: &Source) -> &'static [Kind] {
     match (source.browser.family, super::sidebar::has(source)) {
         (Family::Chromium, true) if source.browser.name == "Arc" => &[
@@ -136,13 +112,10 @@ pub fn kinds(source: &Source) -> &'static [Kind] {
     }
 }
 
-/// Whether `source` has anything of `kinds(source)` to bring.
 pub fn has_any(source: &Source) -> bool {
     let files: &[&str] = match source.browser.family {
         Family::Chromium => &["Bookmarks", "History"],
         Family::Firefox => &["places.sqlite"],
-        // macOS hides what's in Safari's folder until the user gives Full Disk Access, which the
-        // import asks for once it's picked.
         Family::Safari => return true,
     };
     super::sidebar::has(source)
@@ -150,8 +123,6 @@ pub fn has_any(source: &Source) -> bool {
             .any(|profile| files.iter().any(|file| profile.path.join(file).is_file()))
 }
 
-/// Reads what of `picked` `source` has, for the import to bring in. History goes back
-/// HISTORY_DAYS from `now`. Slow for a long history, so it runs away from the UI.
 pub fn read(source: &Source, picked: &[Kind], now: SystemTime) -> Result<Found, ReadError> {
     let mut found = Found::default();
     let wants = |kind| picked.contains(&kind);
@@ -162,7 +133,6 @@ pub fn read(source: &Source, picked: &[Kind], now: SystemTime) -> Result<Found, 
             .any(|kind| wants(*kind))
         && let Some(mut sidebar) = super::sidebar::read(source)?
     {
-        // Arc's link rules come with its Spaces, each to the Space its Arc Space becomes.
         keep_spaces(&mut sidebar, picked);
         found.spaces = sidebar.spaces;
         found.link_rules = sidebar.link_rules;
@@ -178,7 +148,6 @@ pub fn read(source: &Source, picked: &[Kind], now: SystemTime) -> Result<Found, 
     let since = now
         .checked_sub(Duration::from_secs(HISTORY_DAYS * 24 * 60 * 60))
         .unwrap_or(UNIX_EPOCH);
-    // A sidebar's open tabs are its Today tabs, never its profiles' session's.
     let picked: Vec<Kind> = (picked.iter().copied())
         .filter(|kind| !sidebar || *kind != Kind::OpenTabs)
         .collect();
@@ -192,7 +161,6 @@ pub fn read(source: &Source, picked: &[Kind], now: SystemTime) -> Result<Found, 
         if !read.pinned.is_empty() || !read.today.is_empty() {
             found.spaces.push(Space {
                 from: SpaceFrom::Bookmarks,
-                // One Space for the browser, or one for each of its profiles, by its name.
                 name: if source.profiles.len() == 1 {
                     name.into()
                 } else {
@@ -225,9 +193,6 @@ pub fn read(source: &Source, picked: &[Kind], now: SystemTime) -> Result<Found, 
     Ok(found)
 }
 
-/// Leaves of `found`, as `read` read it for every kind `source` offers, what of `picked` comes,
-/// as `read` would have read it for `picked` alone; none where the two can't be told apart once
-/// read, as Safari's Reading List, a folder among its bookmarks, when only one of them comes.
 pub fn keep(found: &Found, source: &Source, picked: &[Kind]) -> Option<Found> {
     let wants = |kind| picked.contains(&kind);
     if source.browser.family == Family::Safari && wants(Kind::Bookmarks) != wants(Kind::ReadingList)
@@ -251,11 +216,6 @@ pub fn keep(found: &Found, source: &Source, picked: &[Kind]) -> Option<Found> {
     Some(found)
 }
 
-/// Leaves of the Spaces in `found` what of `picked` comes. From a sidebar, with Spaces, every
-/// Space with its pinned tabs and folders, and the link rules to them, and with Open tabs, each
-/// Space's Today tabs, which bring their Space where Spaces stay off, as a Today tab belongs to
-/// one. From bookmarks, with Bookmarks or Safari's Reading List, their Space's pinned tabs and
-/// folders, and with Open tabs its Today tabs, a Space with neither staying out.
 fn keep_spaces(found: &mut Found, picked: &[Kind]) {
     let wants = |kind| picked.contains(&kind);
     let spaces = wants(Kind::Spaces);
@@ -280,34 +240,27 @@ fn keep_spaces(found: &mut Found, picked: &[Kind]) {
         found.link_rules.clear();
         found.link_otherwise = None;
     }
-    // What a sidebar has that won't be imported is said while any of it comes, as it's read then.
     if !(spaces || wants(Kind::OpenTabs) || wants(Kind::Favorites)) {
         found.left_out.clear();
     }
 }
 
-/// How much of each kind a browser has, as its choices say before anything comes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Tally {
-    /// A sidebar's Spaces, the tabs pinned in them and their folders, and Arc's link rules.
     pub spaces: usize,
     pub pinned: usize,
     pub folders: usize,
     pub link_rules: usize,
     pub favorites: usize,
-    /// Bookmarks, and the folders they're in.
     pub bookmarks: usize,
     pub bookmark_folders: usize,
     pub open_tabs: usize,
-    /// The pages in Safari's Reading List.
     pub reading_list: usize,
     pub pages: usize,
     pub addresses: usize,
-    /// The extensions listed to add, which leave out another ad blocker.
     pub extensions: usize,
 }
 
-/// Counts what `found`, read for every kind `source` offers, has of each.
 pub fn tally(found: &Found, source: &Source) -> Tally {
     fn count(nodes: &[Node], tally: &mut (usize, usize)) {
         for node in nodes {
@@ -336,7 +289,6 @@ pub fn tally(found: &Found, source: &Source) -> Tally {
     let safari = source.browser.family == Family::Safari;
     for space in &found.spaces {
         let mut pinned = &space.pinned[..];
-        // Safari's Reading List is the folder after its bookmarks (safari::bookmarks).
         if safari
             && let Some((Node::Folder { name, children }, rest)) = pinned.split_last()
             && name == "Reading List"
@@ -362,8 +314,6 @@ pub fn tally(found: &Found, source: &Source) -> Tally {
     tally
 }
 
-/// What the bookmarks bar is called in `family`'s browsers, for its bookmarks that come in loose
-/// among the pinned tabs, not in a folder.
 pub fn bar_name(family: Family) -> &'static str {
     match family {
         Family::Chromium => "Bookmarks Bar",
@@ -372,9 +322,6 @@ pub fn bar_name(family: Family) -> &'static str {
     }
 }
 
-/// The folders `source`'s bookmarks come in as, by name, once each however many profiles have
-/// one, to choose from: the bar's own bookmarks by its name (bar_name), each of the bar's folders,
-/// or the bar's folder past BAR_ROWS, and the other top folders, as they come in.
 pub fn folders(source: &Source, now: SystemTime) -> Result<Vec<String>, ReadError> {
     let found = read(source, &[Kind::Bookmarks], now)?;
     let bar = bar_name(source.browser.family);
@@ -391,8 +338,6 @@ pub fn folders(source: &Source, now: SystemTime) -> Result<Vec<String>, ReadErro
     Ok(names)
 }
 
-/// Leaves out of what `found` brings the folders named among `left_out`, and the bar's own
-/// bookmarks if its name (bar_name of `family`) is; a Space left with nothing doesn't come.
 pub fn leave_out(found: &mut Found, left_out: &[String], family: Family) {
     if left_out.is_empty() {
         return;
@@ -408,7 +353,6 @@ pub fn leave_out(found: &mut Found, left_out: &[String], family: Family) {
     found.spaces.retain(|space| !space.pinned.is_empty());
 }
 
-/// What a family's reader found in one profile.
 #[derive(Default)]
 pub struct Read {
     pub pinned: Vec<Node>,
@@ -418,9 +362,6 @@ pub struct Read {
     pub extensions: Vec<Extension>,
 }
 
-/// The profile here that `profile`'s things go to: the one this browser started with for the
-/// browser's own default, else one of its name. Each sidebar reader gives its profiles' things
-/// to the same profile this does.
 pub(super) fn from(profile: &Profile) -> FromProfile {
     if profile.default {
         FromProfile::Default
@@ -429,9 +370,6 @@ pub(super) fn from(profile: &Profile) -> FromProfile {
     }
 }
 
-/// A profile's bookmarks as pinned tabs and folders: the bar's at the top, or in a folder of its
-/// name once it holds more than BAR_ROWS, then each of `folders` in a folder of its name. Folders
-/// left empty stay out.
 pub fn pinned(bar: Option<(String, Vec<Node>)>, folders: Vec<(String, Vec<Node>)>) -> Vec<Node> {
     let mut pinned = Vec::new();
     if let Some((name, children)) = bar.filter(|(_, children)| !children.is_empty()) {
@@ -449,7 +387,6 @@ pub fn pinned(bar: Option<(String, Vec<Node>)>, folders: Vec<(String, Vec<Node>)
     pinned
 }
 
-/// A folder's name as it comes in: an unnamed one is "Folder".
 pub fn folder_name(name: &str) -> String {
     match name.trim() {
         "" => "Folder".into(),
@@ -457,9 +394,6 @@ pub fn folder_name(name: &str) -> String {
     }
 }
 
-/// A copy of the database at `path`, with what its write-ahead log holds that the browser hasn't
-/// written into it yet, in a folder of its own that goes when it does. The browser keeps the file
-/// open, and locked, while it runs.
 pub struct Copy {
     dir: PathBuf,
     pub path: PathBuf,
@@ -491,7 +425,6 @@ impl Copy {
         Ok(copy)
     }
 
-    /// Opens the copy, which is the import's own, so SQLite can fold its log into it.
     pub fn open(&self) -> Result<rusqlite::Connection, ReadError> {
         Ok(rusqlite::Connection::open(&self.path)?)
     }
@@ -503,7 +436,6 @@ impl Drop for Copy {
     }
 }
 
-/// Microseconds since 1970 of `time`.
 pub fn micros(time: SystemTime) -> i64 {
     time.duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_micros() as i64)

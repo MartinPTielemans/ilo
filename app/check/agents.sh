@@ -1,28 +1,8 @@
 # check.sh runs this at 80.
-# A Space the driver makes for an agent, through the core as agent code will, is never the user's
-# to see (#1080): the window keeps it apart, as a task's, out of the Space button's menu, the Spaces menu and
-# ⌃1 to ⌃9, and the agent's work shows on its card instead. With the Spaces menu open on the Mac,
-# making it puts no menu bar up under the menu. The agent may act only on the tabs of its own
-# Space: not on the user's. The core refuses an agent ad blocking, passwords, DevTools, a
-# profile's settings and any action agents don't have, whatever the tab, with why in the activity
-# log, and none starts a session. A task's Space, an agent's whose id starts with task-, is never
-# listed either. After a quit, neither comes back as a Space of the user's.
-# Settings › Other apps' Connect finds Claude Code's claude where a terminal would, though the browser's
-# PATH doesn't have it: on Windows where its own installer, winget or npm put it (#1420), on the Mac
-# in ~/.local/bin, which only ~/.zshrc puts on PATH (#1441), run with that PATH, as npm's claude
-# needs it to find node. It gives claude the browser's server whole, which runs and reaches the
-# browser as Claude Code. Disconnect takes it out again. With claude gone, the row says so in words.
-# Each claude is a stand-in that records its arguments, in a home folder of the run's own, never the
-# user's. On Windows the task agents find claude and codex as each installer puts them, and read
-# them signed in, with no console window shown (#1676).
 
 log="$out/agents.log"
 step=0
 rm -f "$saved" "$launch_frame"
-# Library › Agents keeps the profile's past tasks on this computer, 30 days from their end (#1080):
-# the run's, a task that ended an hour ago and one that ended 30 days ago, in the first profile's
-# own folder, as the browser keeps them. The hour-old one's page lists its steps, one refused, and
-# its site, where Claude Code may always act, as the agents' settings keep it, which Revoke takes.
 history_file="$profile_dir/Default/Agent sessions"
 mkdir -p "$profile_dir/Default"
 python3 -I - "$history_file" << 'PY'
@@ -46,8 +26,6 @@ with open(sys.argv[1], "w", encoding="utf-8") as file:
 PY
 agents_file="$(dirname "$saved")/Agents"
 printf '{"on":false,"agents":[],"grants":{"claude-code":{"check-allowed.example":"always"}}}' > "$agents_file"
-# The user's tab, as the first run opens none, from a server of the run's own, which a runner
-# always reaches (#3144).
 serve_tls wikipedia '<meta charset=utf-8><link rel=icon href="data:,"><title>Arc (web browser)</title>
 <h1>Arc (web browser)</h1>' en.wikipedia.org
 BROWSER_DRIVE=1 BROWSER_URL='https://en.wikipedia.org/wiki/Arc_(web_browser)' \
@@ -58,8 +36,6 @@ exec 3> "$out/drive"
 await_load
 first=$(space)
 user_tab=$(today | cut -d' ' -f1)
-# On the Mac the Space is made with the Spaces menu open, as AppKit can crash when the main menu is
-# replaced under an open menu. Linux shows no menu bar.
 mac=
 made="a Space made for an agent stays out of the Spaces menu"
 if [ "$(uname)" = Darwin ]; then
@@ -97,9 +73,6 @@ send agentmayact claude-code "$user_tab"
 expect "^browser: agent claude-code may act on $user_tab: 0\$" "the agent may act on the user's tab"
 expect "^browser: agent activity claude-code $user_tab navigate refused: The tab isn't in the agent's own Space.\$" \
   "the refusal didn't reach the activity log"
-# The core refuses an agent ad blocking, passwords, DevTools and a profile's settings, and any
-# action agents don't have, whatever the tab, each with why in the activity log, and none starts a
-# session.
 refused() {
   send agentmayact claude-code "$user_tab" "$1"
   expect "^browser: agent claude-code may act on $user_tab: 0\$" "the agent may $1"
@@ -117,7 +90,6 @@ sed -n "/^browser: drive $before: /,\$p" "$log" | grep -q "^browser: agent claud
 send click $page_point
 driven=$active
 if [ "$driven" = 1 ]; then
-  # ⌃2 and ⌃3 have no second Space to show.
   send key 2 ctrl
   expect '^browser: command select-space via page$' "⌃2 didn't reach the UI"
   none_since "^browser: \(task \)\{0,1\}space $agent" || fail "⌃2 showed the agent's Space"
@@ -126,7 +98,6 @@ if [ "$driven" = 1 ]; then
   none_since "^browser: \(task \)\{0,1\}space $task" || fail "⌃3 showed the task's Space"
   [ "$(space)" = "$first" ] || fail "the window left the user's Space for $(space)"
 fi
-# Window › View Agents… lists them, and the one 30 days old has gone, from the file too.
 send menu 'View Agents…'
 expect '^browser: command view-agents via ui$' "Window › View Agents… didn't run"
 expect '^browser: library section agents$' "View Agents… didn't open the Library on Agents"
@@ -134,8 +105,6 @@ await '^browser: library shown$' || fail "the Library didn't settle open on Agen
 ../tools/window-screenshot.sh "$pid" "$out/library-agents.png" || fail "no window to capture"
 grep -q 'check-new' "$history_file" || fail "the hour-old past task went: $(cat "$history_file")"
 grep -q 'check-old' "$history_file" && fail "the 30-day-old past task stayed: $(cat "$history_file")"
-# A click on its row opens its page: its site, where Claude Code may always act, with Revoke, and its
-# steps. Revoke there takes the answer, as Settings › Other apps' does, and Back goes to the list.
 session_page=
 if [ "$driven" = 1 ]; then
   at=$(drawn 'library past check-new') || fail "the past task's row wasn't drawn"
@@ -164,8 +133,6 @@ loaded=$(grep '^browser: loaded' "$log" | cut -d' ' -f4- | head -1)
 grep -qxF "wikipedia: GET $loaded" "$out/wikipedia-tls.log" ||
   fail "the user's tab, $loaded, didn't come from the run's server: $(grep -v '^wikipedia: ' "$out/wikipedia-tls.log" | tail -3)"
 
-# Launched again, the user's Space comes back alone: quit deletes the agent's Space, as it does a
-# task's, or the launch does, as for one a crash left.
 log="$out/agents-restored.log"
 step=0
 BROWSER_DRIVE=1 "$browser" < "$out/drive" > "$log" 2>&1 &
@@ -185,13 +152,10 @@ if windows || [ -n "$mac" ]; then
   log="$out/agents-connect.log"
   step=0
   rm -f "$saved" "$launch_frame"
-  # The home the app reads Claude Code's folders from, with ~/.claude, which lists its row.
   home="$PWD/$out/claude-home"
   rm -rf "$home"
   mkdir -p "$home/.claude"
   native="$home/.local/bin"
-  # What each stand-in for claude runs: it writes each call's arguments, as the system hands a
-  # program them, in claude-calls beside the program, a JSON array a line without spaces.
   python=$(python3 -I -c 'import sys; print(sys.executable)')
   printf '%s\n' 'import json, os, sys' \
     'with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude-calls"), "a", encoding="utf-8") as calls:' \
@@ -200,7 +164,6 @@ fi
 if windows; then
   winget="$home/AppData/Local/Microsoft/WinGet/Links"
   npm="$home/AppData/Roaming/npm"
-  # The stand-in for Claude Code's claude.exe, which records its calls as claude-calls.py does.
   cat > "$out/claude-stand-in.rs" << 'EOF'
 use std::io::Write;
 fn main() {
@@ -222,8 +185,6 @@ fn main() {
 EOF
   rustc -O -o "$out/claude.exe" "$out/claude-stand-in.rs" ||
     fail "rustc couldn't build the stand-in for claude.exe"
-  # npm's claude.cmd, as npm writes it for a global install, which runs Python with a script that
-  # records the arguments where it runs node with Claude Code's cli.js: both read them alike.
   printf '%s\n' '@ECHO off' 'GOTO start' ':find_dp0' 'SET dp0=%~dp0' 'EXIT /b' ':start' 'SETLOCAL' \
     'CALL :find_dp0' "SET \"_prog=$python\"" \
     'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\claude-calls.py" %*' |
@@ -232,7 +193,6 @@ EOF
   bridge=$(cygpath -w "$app/mcp-bridge.exe")
   agents_file="$(dirname "$saved")/Agents"
   printf '{"on":true,"agents":[]}' > "$agents_file"
-  # The PATH stays the run's, which has none of the three folders.
   USERPROFILE=$(cygpath -w "$home") LOCALAPPDATA=$(cygpath -w "$home/AppData/Local") \
     APPDATA=$(cygpath -w "$home/AppData/Roaming") \
     BROWSER_PROFILE_DIR=$(cygpath -w "${BROWSER_PROFILE_DIR:-$profile_dir}") BROWSER_DRIVE=1 \
@@ -241,9 +201,6 @@ EOF
   exec 3> "$out/drive"
   await '^browser: agents server on \\\\\.\\pipe\\' || fail "the saved switch didn't start the server"
 elif [ -n "$mac" ]; then
-  # Claude Code's installer has the user put ~/.local/bin on PATH in ~/.zshrc, which a login
-  # shell that isn't interactive doesn't read (#1441). The stand-in is npm's kind, a script run by
-  # `#!/usr/bin/env` with a node only that PATH has too, so claude has to get it.
   node="$home/.node/bin"
   mkdir -p "$node"
   printf '#!/bin/sh\nexec "%s" -I "$@"\n' "$python" > "$node/ilo-check-node"
@@ -254,7 +211,6 @@ elif [ -n "$mac" ]; then
   bridge="$(dirname "$browser")/mcp-bridge"
   agents_file="$(dirname "$saved")/Agents"
   printf '{"on":true,"agents":[]}' > "$agents_file"
-  # The PATH the Dock and Finder give an app, and zsh's files from the run's home.
   HOME="$home" ZDOTDIR="$home" SHELL=/bin/zsh PATH=/usr/bin:/bin:/usr/sbin:/sbin \
     BROWSER_PROFILE_DIR="${BROWSER_PROFILE_DIR:-$profile_dir}" BROWSER_DRIVE=1 \
     "$browser" < "$out/drive" > "$log" 2>&1 &
@@ -269,17 +225,12 @@ if windows || [ -n "$mac" ]; then
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings"
   settings_drew
-  # Shows Settings' tab $1, drawn, which a click needs: a row that changed draws at the next frame,
-  # and a click before it would land on what the row showed before.
-  # Settings is a window of its own, which can lie partly off the browser window, so a capture of
-  # it takes all of the app's windows (#3795).
   settings_tab() {
     send clickkey $(drawn "toolbar $1")
     expect "^browser: settings tab $1\$" "a click on $1 didn't show its tab"
     settings_drew "$1"
   }
   settings_tab 'Other apps'
-  # Waits up to 30 s for the calls file $1 to have $2 lines.
   calls_reach() {
     for _ in $(seq 300); do
       [ "$(cat "$1" 2>/dev/null | wc -l)" -ge "$2" ] && return 0
@@ -287,9 +238,6 @@ if windows || [ -n "$mac" ]; then
     done
     return 1
   }
-  # Connect with claude at $1, the program it records its calls beside. Claude Code gets a remove,
-  # then the server whole, with the bridge beside the browser's executable, its socket and a token
-  # the browser takes as Claude Code's. Then Disconnect removes it.
   connect_with() {
     calls="$(dirname "$1")/claude-calls"
     rm -f "$calls"
@@ -353,8 +301,6 @@ PY
     connect_with "$install" "$kind"
     rm -rf "$(dirname "$install")"
   done
-  # Claude Code uninstalled while connected: Disconnect ends its token, and says it couldn't reach
-  # claude to take the server out, and Connect says it isn't installed.
   mkdir -p "$native"
   cp "$standin" "$native/"
   click_in_sight "connect claude-code"
@@ -374,10 +320,6 @@ PY
   settings_tab General
   settings_tab 'Other apps'
   ../tools/window-screenshot.sh "$pid" "$out/not-installed.png" all || fail "no window to capture"
-  # The ilo command (#3667), on the Mac: Add links ilo in the run's ~/.local/bin to the program
-  # beside the browser's and writes its agent file, only the user's to read, in the profile; ilo
-  # then reaches the browser as its own agent, and help lists the server's tools. With the folder
-  # off the shell's PATH the row gives the line to paste. Remove leaves the folder as it was.
   if [ -n "$mac" ]; then
     bin="$home/.local/bin"
     mkdir -p "$bin"
@@ -402,7 +344,6 @@ PY
     settings_tab 'Other apps'
     in_sight "ilo-command remove" || fail "the added row drew no Remove"
     ../tools/window-screenshot.sh "$pid" "$out/command-added.png" all || fail "no window to capture"
-    # The shell no longer puts the folder on PATH: the row gives the line to paste.
     echo 'export PATH="$HOME/.node/bin:$PATH"' > "$home/.zshrc"
     settings_tab General
     settings_tab 'Other apps'
@@ -424,11 +365,6 @@ PY
     [ "$code" = 4 ] || fail "ilo after Remove ended $code, not 4: $gone"
     commanded="; Add links ilo in ~/.local/bin, which reaches the browser as its own agent with help from its tools, the row gives the line to paste once the folder is off PATH, and Remove leaves the folder as it was"
   elif windows; then
-    # The ilo command (#3667), on Windows: Add puts bin, beside chrome.exe, on the user's PATH in
-    # the registry, last, and writes its agent file in the profile; bin\<product>.exe then reaches the
-    # browser as its own agent, and help lists the server's tools. Remove takes back that entry,
-    # leaving the runner's PATH as it was, and the agent file. The runner's PATH is saved first and
-    # put back as the run ends, however it ends.
     cat > "$out/user-path.py" << 'EOF'
 import json, sys, winreg
 command, saved = sys.argv[1], sys.argv[2]
@@ -472,9 +408,6 @@ EOF
     expect '^browser: agent ilo-command hello from Checker$' "ilo tabs didn't reach the browser as the ilo command"
     help=$(ilo help 2>&1) || fail "ilo help failed ($?): $help"
     case $help in *"$product click <ref>"*) ;; *) fail "ilo help listed no click: $help" ;; esac
-    # An uninstall takes Add's entry off the PATH and leaves the profile, so after a reinstall the
-    # agent file still records it (#3783). With the entry taken off as the uninstaller does, the
-    # row says the command isn't added, and Add puts the entry back.
     python3 -I "$out/user-path.py" restore "$out/user-path.json" || fail "couldn't take the entry off the PATH"
     settings_tab General
     settings_tab 'Other apps'
@@ -518,20 +451,11 @@ EOF
     connected="; Connect finds Claude Code's claude in ~/.local/bin, on the PATH only through ~/.zshrc, runs it with that PATH, gives it the server whole, which runs as Claude Code's, Disconnect takes it out, and with claude gone the row says it isn't installed"
   fi
 fi
-# On Windows the task agents find claude and codex however each was installed, off the browser's
-# PATH, and read that each is signed in (#1676): Claude Code's claude.exe and npm's codex.cmd, then
-# npm's claude.cmd and winget's codex.exe, each a stand-in that answers the status calls and lists
-# a model of its own, never a real account. No console window shows meanwhile, which a watcher of
-# every window Windows shows sees, once it has seen the one it opens itself.
 tasks_found=
 if windows; then
   home="$PWD/$out/task-home"
   rm -rf "$home"
   python=$(python3 -I -c 'import sys; print(sys.executable)')
-  # What a stand-in answers, as the CLI named first, which is the kind of program it is second:
-  # claude's status, codex's app-server's account and model list, with a model named for the kind,
-  # and a task on either, whose instructions and first message it writes beside itself, as
-  # task-<cli>.json, before it answers and ends its turn.
   cat > "$out/task-cli.py" << 'EOF'
 import json, os, sys
 cli, kind, args = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -575,8 +499,6 @@ elif cli == "codex" and args == ["app-server"]:
 else:
     sys.exit(2)
 EOF
-  # The .exe kind: a program of its own, as CreateProcess starts it, that runs the stand-in with
-  # the Python beside it in task-cli.python, its input and output its own.
   cat > "$out/task-cli.rs" << 'EOF'
 fn main() {
     let exe = std::env::current_exe().unwrap();
@@ -593,16 +515,12 @@ fn main() {
 EOF
   rustc -O -o "$out/task-cli.exe" "$out/task-cli.rs" || fail "rustc couldn't build the stand-in CLI"
   printf '%s' "$python" > "$out/task-cli.python"
-  # An npm shim for the CLI $1, as npm writes one, that runs the Python stand-in.
   npm_shim() {
     printf '%s\n' '@ECHO off' 'GOTO start' ':find_dp0' 'SET dp0=%~dp0' 'EXIT /b' ':start' 'SETLOCAL' \
       'CALL :find_dp0' "SET \"_prog=$python\"" \
       "endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\task-cli.py\" $1 cmd %*" |
       sed 's/$/\r/'
   }
-  # Every console window Windows shows, from a WinEvent hook, written to $2 once $1 is there. It
-  # first opens one of its own and writes "ready" to $3 once it has seen it. Conhost's, or Windows
-  # Terminal's where that's the default terminal, as on Windows 11 and Server 2025 (#3023).
   cat > "$out/consoles.py" << 'EOF'
 import ctypes, ctypes.wintypes as w, os, subprocess, sys, time
 stop, report, ready = sys.argv[1:]
@@ -667,8 +585,6 @@ EOF
   native="$home/.local/bin"
   winget="$home/AppData/Local/Microsoft/WinGet/Links"
   npm="$home/AppData/Roaming/npm"
-  # Launches the browser with the CLIs $1 and $2, at the paths given, and expects each signed in
-  # there, and Codex's model $3 listed.
   task_clis() {
     log="$out/agents-tasks-$3.log"
     step=0
@@ -682,7 +598,6 @@ EOF
       cp "$out/task-cli.py" "$out/task-cli.python" "$(dirname "$cli")/"
     done
     printf '{"on":true,"agents":[]}' > "$agents_file"
-    # The PATH stays the run's, which has none of these folders.
     USERPROFILE=$(cygpath -w "$home") LOCALAPPDATA=$(cygpath -w "$home/AppData/Local") \
       APPDATA=$(cygpath -w "$home/AppData/Roaming") \
       BROWSER_PROFILE_DIR=$(cygpath -w "${BROWSER_PROFILE_DIR:-$profile_dir}") BROWSER_DRIVE=1 \
@@ -714,8 +629,6 @@ EOF
       fail "no window to capture"
     send key w cmd
     expect '^browser: settings hidden$' "⌘W didn't hide Settings"
-    # A task from ⌘T on each: Claude first, as the agent listed first, which the composer starts
-    # on; then Codex, once Settings' mark runs tasks with it, which puts it first.
     agents="Claude, Codex"
     for cli in "$1" "$2"; do
       task_cli=$(basename "$cli"); task_cli=${task_cli%.*}
@@ -724,7 +637,6 @@ EOF
         send menu Settings…
         expect '^browser: settings shown ' "Settings… didn't show Settings again"
         settings_drew
-        # Settings kept its Agents tab while hidden, where it last logged Codex's mark.
         at=$(drawn "assistant mark codex") || fail "Settings › Agents logged no mark for Codex"
         send clickkey $at
         expect '^browser: tasks run on codex$' "a click on Codex's mark didn't run tasks with it"
@@ -763,13 +675,11 @@ if not task.get("first", "").startswith(asked):
 if any("\n" in arg or "\r" in arg for arg in task.get("args", [])):
     sys.exit(f"an argument had a line break: {task['args']!r}")
 PY
-      # It answered, which ends its turn.
       sleep 1
       grep "^browser: task $task \(couldn.t start\|failed\|ended\|had no answer\)" "$log" &&
         fail "the task on $task_cli at $cli ended badly: $(grep "^browser: task $task " "$log" | tail -1)"
       ../tools/window-screenshot.sh "$pid" "$out/task-$3-$task_cli.png" || fail "no window to capture"
     done
-    # Closing the last window quits, and each task ends without the browser crashing on its Space.
     quit
     [ "$(grep -c '^browser: task task-[0-9]* dropped$' "$log")" = 2 ] ||
       fail "quitting didn't end both tasks: $(grep '^browser: task ' "$log" | tail -2)"
@@ -782,18 +692,6 @@ PY
   rm -rf "$home" "$agents_file"
   tasks_found="; on Windows the task agents find claude.exe and codex.cmd, then claude.cmd and codex.exe, off the PATH, each signed in, Codex's models listed, a task from ⌘T starts on each and its CLI gets its instructions whole and the first message, and no console window shows"
 fi
-# On the Mac a task's Claude Code runs in its box (#4101): a stand-in claude, a program of its own
-# kept in ~/.local/share and linked from ~/.local/bin as Claude Code's installer lays one out, which
-# the box starts by the link's target (#4494), is started by a task from ⌘T and tries from inside
-# what the box is for. Its proxy lets it reach Anthropic's API and nothing else, and it reaches
-# nothing past the proxy, no name lookup, and no file of the user's home but its own folders. The
-# system says the process is sandboxed, and the browser says it rose inside the box.
-# Before that it signs in from a box of its own (#4497), as Claude Code's own sign-in does: its
-# server on localhost, its page opened with $BROWSER, which comes to the browser's sign-in window,
-# the code back on its server, and its sign-in kept in its file in its home as Claude Code's own
-# save keeps it, after a first sign-in its CLI fails, whose row says only its plain words. Its
-# page is the run's own, and the code the page hands back is in no line the browser logs nor any
-# file it keeps. Sign Out takes the file away.
 boxed=
 if [ -n "$mac" ]; then
   log="$out/agents-box.log"
@@ -803,17 +701,10 @@ if [ -n "$mac" ]; then
   rm -rf "$home"
   versions="$home/.local/share/claude/versions"
   mkdir -p "$home/.claude" "$home/.local/bin" "$versions" "$home/Documents" "$home/Desktop"
-  # In ~/.zprofile, which the login shell a task's look asks reads: finding claude has its own
-  # steps above, and this one is the box's.
   echo 'export PATH="$HOME/.local/bin:$PATH"' > "$home/.zprofile"
-  # A file of the user's, with words no answer may hold.
   secret="ilo-box-secret-$$-$RANDOM"
   echo "$secret" > "$home/Documents/ilo-box-probe.txt"
   echo "$secret" > "$home/Desktop/ilo-box-probe.txt"
-  # This launch's profile is in a folder named with the marks the box's regex of the folders above
-  # quotes and a letter past ASCII, as a user may name one (#4509): the box sees its folder's name,
-  # and not its neighbours', one a letter off and one the marks would match were they read as marks.
-  # Not "marked", which lib.sh's send sets to the driver's answer.
   marked_profile="$PWD/build/a+b (1) [x] café"
   neighbours="$PWD/build/a+b (1) [x] cafe:$PWD/build/aab (1) [x] café"
   rm -rf "$marked_profile" "$PWD/build/a+b (1) [x] cafe" "$PWD/build/aab (1) [x] café"
@@ -1146,9 +1037,6 @@ EOF
     -DMARKED="\"$marked_profile\"" -DNEIGHBOURS="\"$neighbours\"" \
     -DCLAUDE_HOME="\"$marked_profile/Assistants/Claude\"" ||
     fail "cc couldn't build the box's stand-in for claude"
-  # A stand-in for codex beside it, as the CLI's installer puts one in ~/.local/bin, that answers the
-  # app-server calls: signed in, models of its own, a turn that ends with an answer. Never the real
-  # codex, or an account.
   cat > "$out/codex-standin.py" << 'PYEOF'
 import json, sys
 args = sys.argv[1:]
@@ -1179,8 +1067,6 @@ PYEOF
   standin_python=$(python3 -I -c 'import sys; print(sys.executable)')
   printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$standin_python" "$PWD/$out/codex-standin.py" > "$home/.local/bin/codex"
   chmod +x "$home/.local/bin/codex"
-  # Its first sign-in fails as Claude Code's does when it can't save one, from a build of its own
-  # in the same place, which the one that signs in replaces before Try Again.
   mv "$versions/2.1.316" "$out/box-claude"
   cc -O -DFAIL_LOGIN -o "$versions/2.1.316" "$out/box-claude.c" \
     -DPROBE_FILE="\"$home/Documents/ilo-box-probe.txt\"" -DPROBE_FOLDER="\"$home/Desktop\"" \
@@ -1195,16 +1081,11 @@ PYEOF
   cc -O -o "$out/sandboxed" "$out/sandboxed.c" || fail "cc couldn't build the sandbox reader"
   agents_file="$(dirname "$saved")/Agents"
   printf '{"on":true,"agents":[]}' > "$agents_file"
-  # Claude's sign-in page and the one it ends on, the run's own: given the program's way back, it
-  # goes there with a made-up code, as the real page does once the user agrees.
   code="ilo-made-up-code-$$-$RANDOM"
   serve_tls claude-sign-in '<meta charset=utf-8><link rel=icon href="data:,"><title>Claude</title><script>
 const asked = new URLSearchParams(location.search), back = asked.get("redirect_uri");
 if (back && !asked.has("hold")) location.replace(back + "?code='"$code"'&state=" + encodeURIComponent(asked.get("state")));
 </script>' claude.com platform.claude.com
-  # The PATH the Dock and Finder give an app, and zsh's files from the run's home. A boxed Claude
-  # Code's home is woven's, in the profile, which woven gives each of its boxed starts (#4497).
-  # The user's own tab is on a page of the same site, which their history keeps after the sign-in.
   users_page=https://claude.com/the-users-page
   HOME="$home" ZDOTDIR="$home" SHELL=/bin/zsh PATH=/usr/bin:/bin:/usr/sbin:/sbin \
     BROWSER_PROFILE_DIR="${BROWSER_PROFILE_DIR:-$profile_dir}" BROWSER_DRIVE=1 BROWSER_URL="$users_page" \
@@ -1218,7 +1099,6 @@ if (back && !asked.has("hold")) location.replace(back + "?code='"$code"'&state="
   settings_drew
   send clickkey $(drawn "toolbar Models")
   expect '^browser: settings tab Models$' "a click on Models didn't show its tab"
-  # Signed out, with no file in its home, it signs in from its box with Sign In.
   until_logged() {
     for _ in $(seq "$2"); do
       grep -qxF "$1" "$log" && return 0
@@ -1230,7 +1110,6 @@ if (back && !asked.has("hold")) location.replace(back + "?code='"$code"'&state="
     fail "the stand-in claude wasn't found signed out: $(grep '^browser: task agent claude ' "$log" | tail -1)"
   click_in_sight "assistant button claude" clickkey "task agent claude is SignedOut"
   expect '^browser: task agent claude sign-in started$' "Sign In didn't start claude's sign-in"
-  # The first fails, and its row says the CLI's plain sentence and none of the one with its folder.
   expect_late '^browser: task agent claude sign-in failed$' \
     "claude's sign-in that its CLI failed didn't fail: $(grep '^browser: task agent claude sign-in ' "$log" | tail -1)"
   expect_late '^browser: task agent claude sign-in row says ' "claude's failed sign-in's row said nothing"
@@ -1242,12 +1121,10 @@ if (back && !asked.has("hold")) location.replace(back + "?code='"$code"'&state="
     fail "claude's failed sign-in's row doesn't say the CLI's plain sentence: $row"
   cp "$out/box-claude" "$versions/2.1.316.new" && mv -f "$versions/2.1.316.new" "$versions/2.1.316" ||
     fail "the stand-in that signs in didn't replace the failing one"
-  # The button stays where Sign In was, so it logs no new place: Try Again is pressed at its last.
   click_in_sight "assistant button claude" clickkey
   expect '^browser: task agent claude sign-in started$' "Try Again didn't start claude's sign-in"
   expect_late '^browser: sign-in page [0-9]* in sign-in window [0-9]*$' \
     "claude's sign-in in its box opened no page in a sign-in window"
-  # The stand-in waits a minute for its way back, and the row under Sign In shows its fault.
   for _ in $(seq 900); do
     since | grep -q '^browser: task agent claude sign-in \(ended\|failed\|cancelled\)$' && break
     sleep 0.1
@@ -1259,33 +1136,23 @@ if (back && !asked.has("hold")) location.replace(back + "?code='"$code"'&state="
   line="browser: task agent claude is SignedIn at $home/.local/bin/claude"
   until_logged "$line" 300 ||
     fail "the stand-in claude wasn't found signed in: $(grep '^browser: task agent claude ' "$log" | tail -1)"
-  # It lands in woven's home for it, the profile's Assistants/Claude, and never the user's ~/.claude.
   kept="${BROWSER_PROFILE_DIR:-$profile_dir}/Assistants/Claude/.credentials.json"
   [ "$(stat -f %Lp "$kept" 2>/dev/null)" = 600 ] ||
     fail "claude's sign-in from its box kept no file in the profile's Assistants/Claude only its user reads"
-  # Through Claude Code's own save, which leaves neither its lock nor its new file behind.
   [ -e "$(dirname "$kept")/.storage-write.lock" ] && fail "claude's sign-in from its box left its lock"
   left=$(ls -A "$(dirname "$kept")" | grep '^\.credentials\.json\.tmp\.' | head -1)
   [ -z "$left" ] || fail "claude's sign-in from its box left its new file $left"
   [ -e "$home/.claude/.credentials.json" ] &&
     fail "claude's sign-in from its box landed in the user's ~/.claude"
-  # Its page came from the run's server, and its way back is the stand-in's: it ends signed in
-  # only once its server took the code with its own state. The browser closes the window as the
-  # program ends, so the page the program's answer sends it on to may never load.
-  # Unanchored: the server's threads print at once, so a line can start inside another's.
   grep -q 'claude-sign-in: GET https://claude.com/cai/oauth/authorize?' "$out/claude-sign-in-tls.log" ||
     fail "the sign-in window didn't load Claude's sign-in page from the run's server: $(tail -3 "$out/claude-sign-in-tls.log")"
-  # The browser logs no line of its addresses, and keeps the code in no file of its profile.
   said=$(grep -n -e 'code=' -e "$code" -e 'made-up-state' -e '/callback' "$log" | head -3)
   [ -z "$said" ] || fail "the browser's log holds claude's sign-in: $said"
-  # Its tab closed with its window, and the cache of its pages' origins is clear once the core says
-  # so, naming no address.
   signed_in_tab=$(sed -n 's/^browser: sign-in page \([0-9]*\) in sign-in window [0-9]*$/\1/p' "$log" | tail -1)
   await "browser: tab $signed_in_tab kept nothing\$" ||
     fail "the sign-in window's tab $signed_in_tab closed without its pages' cache cleared"
   held=$(grep -rlF -e "$code" -e made-up-state "${BROWSER_PROFILE_DIR:-$profile_dir}" | head -3)
   [ -z "$held" ] || fail "the browser kept claude's sign-in in $held"
-  # The sign-in window has closed, so Settings is shown again before ⌘W.
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings again"
   send key w cmd
@@ -1295,9 +1162,6 @@ if (back && !asked.has("hold")) location.replace(back + "?code='"$code"'&state="
   send type "Find a flight in the box"
   send key tab
   expect '^browser: command bar asks an agent$' "⇥ didn't make what was typed a task"
-  # The composer's model menu with the signed-in Claude in it, opened by a click on its chip and
-  # closed by a press in the window outside it: on the page, then on the sidebar. No window of its
-  # size stays on screen over the others (#4506).
   for press in "$page_point" "100 500"; do
     for _ in $(seq 100); do
       grep -q '^browser: trigger composer-model at ' "$log" && break
@@ -1310,7 +1174,6 @@ if (back && !asked.has("hold")) location.replace(back + "?code='"$code"'&state="
     send click $press
     expect '^browser: menu window hidden$' "a press at $press left the model menu's window up" "$opened"
     menu_window_gone "a press at $press closed the model menu"
-    # A press outside closes the bar too, or the next round closes it first.
     if ! logged '^browser: command bar hidden$' "$opened"; then
       send key escape
       expect '^browser: command bar hidden$' "escape didn't close the command bar after the model menu"
@@ -1321,8 +1184,6 @@ if (back && !asked.has("hold")) location.replace(back + "?code='"$code"'&state="
     send key tab
     expect '^browser: command bar asks an agent$' "⇥ didn't make what was typed a task again"
   done
-  # The stand-in Codex was found signed in while Claude was still signed out, so it's the first
-  # ready and the default: the thread is put on Claude on its menu, as the user would.
   set -- $(grep '^browser: trigger composer-model at ' "$log" | tail -1 | cut -d' ' -f5-8)
   send clickkey $(($1 + $3 / 2)) $(($2 + $4 / 2))
   expect '^browser: menu window at ' "a click on the model chip didn't open its menu for Claude"
@@ -1371,10 +1232,6 @@ PY
   [ "$("$out/sandboxed" "$boxed_pid")" = 1 ] ||
     fail "the system doesn't say the task's claude ($boxed_pid) is sandboxed"
   ../tools/window-screenshot.sh "$pid" "$out/task-boxed.png" || fail "no window to capture"
-  # A thread on Codex, whose conversation's model chip opens a menu over the browser window: picked
-  # in the composer's own menu, then the chip clicked in the conversation and the menu closed by a
-  # press in the window outside it, on the page and on the sidebar. No window of the menu's size
-  # stays on screen over the others (#4506).
   send key t cmd
   expect '^browser: command bar shown$' "⌘T didn't open the command bar for Codex"
   send type "Find a flight with codex"
@@ -1393,10 +1250,7 @@ PY
   expect '^browser: command bar runs a task on codex$' "↩ didn't run the task on codex"
   expect_late '^browser: task task-[0-9]* on codex asked from space ' "the task on codex didn't start"
   codex_task=$(sed -n 's/^browser: task \(task-[0-9]*\) on codex asked from space .*/\1/p' "$log" | tail -1)
-  # The run shows its conversation, whose model chip is the Codex thread's; a click on its card
-  # now would close it, as a second press on the shown thread's card does.
   expect "^browser: task $codex_task shown\$" "running the Codex task didn't show its conversation"
-  # Its own chip, drawn once its conversation shows, not the Claude task's before it.
   expect '^browser: trigger conversation-model at ' "the Codex task's conversation drew no model chip"
   shown_step=$step
   codex_chip() {
@@ -1412,8 +1266,6 @@ PY
     expect '^browser: menu window hidden$' "a press at $press left the thread's model menu's window up" "$opened"
     menu_window_gone "a press at $press closed the thread's model menu"
   done
-  # The window pushed toward the display's bottom and right edges, where the menu has to give way
-  # to the screen's, as a window on the owner's lower display had it.
   send place 700 500 1280 800
   for press in "$page_point" "100 500"; do
     set -- $(codex_chip)
@@ -1424,10 +1276,6 @@ PY
     expect '^browser: menu window hidden$' "a press at $press left the menu near the screen's edge up" "$opened"
     menu_window_gone "a press at $press closed the thread's model menu near the screen's edge"
   done
-  # The Claude thread's own folder under Claude Code's projects, which its run in the box wrote,
-  # goes with the thread, and nothing else there does (#4437): Remove All in Settings, Threads,
-  # takes the finished thread, and a folder of another program's beside it stays. Its home in the
-  # box is the profile's Assistants/Claude, woven's own.
   projects="$marked_profile/Assistants/Claude/projects"
   own=$(ls "$projects" 2>/dev/null | grep -c -- '-Kept-tasks-' || true)
   [ "$own" = 1 ] || fail "the thread's claude in its box made $own folders of its own under projects"
@@ -1443,7 +1291,6 @@ PY
   fi
   settings_drew Threads
   in_sight "remove kept threads" || fail "Settings drew no Remove All for the kept threads"
-  # Both threads above are kept: the Claude thread and the Codex thread, which keeps its own too.
   post clickkey $at
   expect '^browser: alert shown Remove 2 threads?$' "Remove All didn't ask first"
   send choose "Remove All"
@@ -1453,19 +1300,13 @@ PY
   [ -f "$theirs/conversation.jsonl" ] || fail "Remove All touched a folder under projects no thread made"
   send key w cmd
   expect '^browser: settings hidden$' "⌘W didn't hide Settings after Remove All"
-  # Sign Out, from its ⋯, asks first, and claude's own sign-out takes the file away.
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings for Sign Out"
   send clickkey $(drawn "toolbar Models")
-  # Pressed, dragged to Sign Out… and let go there, which picks it as a menu does. The menu opens
-  # under the ⋯, at its bottom edge 13 down from its middle, and [menu] in tokens.toml puts its
-  # first row's middle 5 + 12 below that: 30 straight down. A driven click lets go before the
-  # menu's next frame, in the key window the menu has become, and it reads as a release outside it.
   in_sight "assistant button claude" "task agent claude is SignedIn" ||
     fail "Settings didn't draw claude's ⋯"
   post dragkey $at ${at% *} $((${at#* } + 30))
   expect '^browser: menu shown Sign Out…$' "claude's ⋯ didn't offer Sign Out…"
-  # Its ask is titled for woven's own sign-in (SI5) and says it's woven's alone (SI2), naming no file.
   expect "^browser: alert shown Sign $product out of Claude?" "Sign Out… didn't ask first"
   expect "^browser: modal shown Sign $product out of Claude?" "Sign Out…'s ask didn't take the keyboard"
   asked=$(grep "^browser: modal shown Sign $product out of Claude?" "$log" | tail -1)
@@ -1476,29 +1317,21 @@ PY
   case $asked in
     *.credentials.json* | *'~/'*) fail "Sign Out's ask names a file: $asked" ;;
   esac
-  # Not send: the alert runs its own loop until it closes.
   post choose "Sign Out"
   until_logged 'browser: task agent claude sign-out ended' 300 || fail "Sign Out didn't sign claude out"
   [ -e "$kept" ] && fail "Sign Out left claude's sign-in in $kept"
-  # The box's file goes by woven's hand: no auth logout ran, which could sign out a sign-in of
-  # the user's own elsewhere.
   [ -e "$kept.logout-ran" ] && fail "Sign Out of claude's sign-in from its box ran its auth logout"
-  # A sign-in left open as the user quits: its window stays on the sign-in page, whose address
-  # holds its state, and the quit waits for its pages to leave history and the cache before its
-  # profile goes.
   cc -O -DHOLD -o "$versions/2.1.316.new" "$out/box-claude.c" \
     -DPROBE_FILE="\"$home/Documents/ilo-box-probe.txt\"" -DPROBE_FOLDER="\"$home/Desktop\"" \
     -DMARKED="\"$marked_profile\"" -DNEIGHBOURS="\"$neighbours\"" \
     -DCLAUDE_HOME="\"$marked_profile/Assistants/Claude\"" &&
     mv -f "$versions/2.1.316.new" "$versions/2.1.316" ||
     fail "the stand-in whose sign-in stays open didn't replace the one that signs in"
-  # The button stays where Sign In was, as after the failed sign-in.
   click_in_sight "assistant button claude" clickkey
   expect '^browser: task agent claude sign-in started$' "Sign In after Sign Out didn't start claude's sign-in"
   expect_late '^browser: sign-in page [0-9]* in sign-in window [0-9]*$' \
     "claude's sign-in left open opened no page in a sign-in window"
   left_tab=$(sed -n 's/^browser: sign-in page \([0-9]*\) in sign-in window [0-9]*$/\1/p' "$log" | tail -1)
-  # Its page is in the profile's cache before the quit, so its absence after says the quit took it.
   cached=
   for _ in $(seq 300); do
     cached=$(grep -rlF 'hold=1' "$marked_profile/Default/Cache" 2> /dev/null | head -1)
@@ -1506,7 +1339,6 @@ PY
     sleep 0.1
   done
   if [ -z "$cached" ]; then
-    # What the cache holds instead, by counts alone, naming no address of the sign-in's.
     cache="$marked_profile/Default/Cache"
     files=$(find "$cache" -type f 2> /dev/null | wc -l | tr -d ' ')
     pages=$(grep -rlF 'claude.com/cai/oauth/authorize' "$cache" 2> /dev/null | wc -l | tr -d ' ')
@@ -1522,9 +1354,6 @@ PY
     fail "the quit with claude's sign-in window open ended before its pages' cache was clear: $(grep "browser: tab $left_tab " "$log" | tail -1)"
   [ -n "$gone_at" ] && [ "$kept_at" -lt "$gone_at" ] ||
     fail "the sign-in window's pages left the cache only after its profile went at the quit, if at all"
-  # Quit, its history, favicons, session and archive are on disk, and none holds the sign-in's code
-  # or state. No row of its history is a page of the sign-in window's, the redirect's hop to the
-  # callback among them, while the user's own page of the same site stays.
   held=$(grep -rlF -e "$code" -e made-up-state "$marked_profile" | head -3)
   [ -z "$held" ] || fail "the browser kept claude's sign-in after it quit, in $held"
   history_rows() {

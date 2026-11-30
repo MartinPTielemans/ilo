@@ -1,5 +1,3 @@
-//! The count and the notifications, on a host that records them, with ilo active or not.
-
 use std::cell::{Cell, RefCell};
 
 use gpui::TestAppContext;
@@ -14,11 +12,9 @@ struct Recorder {
     badges: RefCell<Vec<usize>>,
     notified: RefCell<Vec<(u64, String, String)>>,
     active: Cell<bool>,
-    /// The Space the key window shows, while one of the app's windows is key.
     key: Cell<Option<u64>>,
 }
 
-/// The app in front with its key window on Space `space`, or behind another app with `None`.
 fn in_front(host: &Recorder, space: Option<u64>) {
     host.active.set(space.is_some());
     host.key.set(space);
@@ -78,7 +74,6 @@ fn card(agent: &str, name: &str, dot: Dot) -> Card {
     }
 }
 
-/// `agent`'s card, waiting on the step `id` that is the user's, `why`.
 fn waiting(agent: &str, name: &str, id: u64, why: &str) -> Card {
     let question = Question {
         id,
@@ -104,14 +99,12 @@ fn follow_as(cards: &[Card], when: Notify, cx: &mut TestAppContext) {
     cx.update(|cx| follow(cards, when, cx));
 }
 
-/// What was posted since last asked, each notification's title and body.
 fn posted(host: &Recorder) -> Vec<(String, String)> {
     (host.notified.take().into_iter())
         .map(|(_, title, body)| (title, body))
         .collect()
 }
 
-/// An outside agent's session, as its card has it: its agent's name, and a title of its own.
 fn session(agent: &str, dot: Dot) -> Card {
     Card {
         replies: false,
@@ -131,12 +124,10 @@ fn the_count_follows_the_tasks_that_wait_and_clears(cx: &mut TestAppContext) {
         "a working task showed a count"
     );
 
-    // A ⌘T task's handoff and an outside agent's count alike.
     let sign_in = waiting("task-1", "Claude", 7, "Sign in to github.com");
     let order = waiting("session-1", "Claude Code", 8, "Choose a file for “CV”.");
     follow_cards(&[sign_in.clone(), order.clone()], cx);
     assert_eq!(host.badges.take(), [2]);
-    // Cards sent again as another task changes leave the count as it is.
     follow_cards(
         &[sign_in.clone(), order, card("task-2", "Codex", Dot::Done)],
         cx,
@@ -150,13 +141,10 @@ fn the_count_follows_the_tasks_that_wait_and_clears(cx: &mut TestAppContext) {
         [0],
         "the count stayed with nothing waiting"
     );
-    // Never silences the notifications, not the count.
     follow_as(&[card("task-3", "Codex", Dot::Waiting)], Notify::Never, cx);
     assert_eq!(host.badges.take(), [1]);
 }
 
-/// A tab waiting on a permission, a sign-in or a dialog counts as a thread that waits does, in
-/// whichever window it is, until it's answered or closed (#4410).
 #[gpui::test]
 fn the_count_has_the_tabs_that_wait(cx: &mut TestAppContext) {
     let host = opened(cx);
@@ -166,7 +154,6 @@ fn the_count_has_the_tabs_that_wait(cx: &mut TestAppContext) {
     };
     tab_waits(10, true, cx);
     assert_eq!(host.badges.take(), [1]);
-    // Said again, as a second dialog comes on the same tab, it's still one.
     tab_waits(10, true, cx);
     assert!(host.badges.take().is_empty());
     tab_waits(20, true, cx);
@@ -188,7 +175,6 @@ fn a_need_posts_once_a_task_and_only_while_ilo_is_in_the_background(cx: &mut Tes
     let sign_in = waiting("task-1", "Claude", 7, "Sign in to github.com");
     follow_cards(std::slice::from_ref(&sign_in), cx);
     assert!(posted(&host).is_empty(), "ilo active, a notification came");
-    // The same need, once ilo has gone to the background, posts nothing: it's never repeated.
     in_front(&host, None);
     follow_cards(std::slice::from_ref(&sign_in), cx);
     assert!(
@@ -196,7 +182,6 @@ fn a_need_posts_once_a_task_and_only_while_ilo_is_in_the_background(cx: &mut Tes
         "a need seen while active posted later"
     );
 
-    // Its words are the task's title and nothing of the step it waits on.
     let order = waiting("task-2", "Codex", 8, "");
     follow_cards(&[sign_in.clone(), order.clone()], cx);
     let notified = host.notified.take();
@@ -210,8 +195,6 @@ fn a_need_posts_once_a_task_and_only_while_ilo_is_in_the_background(cx: &mut Tes
     follow_cards(&[sign_in.clone(), order.clone()], cx);
     assert!(posted(&host).is_empty(), "the same need posted again");
 
-    // Answered, then asked again, a standing chat that waits again posts again: each time it
-    // starts waiting is a notification (#4411).
     follow_cards(
         &[
             card("task-1", "Claude", Dot::Working),
@@ -231,7 +214,6 @@ fn a_need_posts_once_a_task_and_only_while_ilo_is_in_the_background(cx: &mut Tes
 #[gpui::test]
 fn each_turn_that_ends_posts_replied(cx: &mut TestAppContext) {
     let host = opened(cx);
-    // A task ilo first sees done, as one kept from a run before, posts nothing.
     follow_cards(&[card("task-1", "Claude", Dot::Done)], cx);
     assert!(posted(&host).is_empty(), "a task done before posted");
 
@@ -243,18 +225,14 @@ fn each_turn_that_ends_posts_replied(cx: &mut TestAppContext) {
         posted(&host),
         [("Flight to Lisbon · Replied".to_string(), String::new())]
     );
-    // A thread never finishes: its next turn's end posts again (#4411).
     follow_cards(&[working], cx);
     follow_cards(&[done], cx);
     assert_eq!(posted(&host).len(), 1, "a second turn's end posted nothing");
-    // The user stopped it, so there's nothing to tell them.
     follow_cards(&[card("task-3", "Codex", Dot::Working)], cx);
     follow_cards(&[card("task-3", "Codex", Dot::Ended)], cx);
     assert!(posted(&host).is_empty(), "a stopped task posted");
 }
 
-/// A thread that fails or reaches its plan's limit while the user is away posts, so one dying
-/// overnight isn't silent (#4411).
 #[gpui::test]
 fn a_fail_and_a_limit_post(cx: &mut TestAppContext) {
     let host = opened(cx);
@@ -285,12 +263,9 @@ fn a_fail_and_a_limit_post(cx: &mut TestAppContext) {
     );
 }
 
-/// In front means the thread's own window is key: with the app active on another window, or on
-/// another Space, the wait posts; with its window key, it posts nothing, then or later (#4411).
 #[gpui::test]
 fn only_the_threads_key_window_keeps_it_quiet(cx: &mut TestAppContext) {
     let host = opened(cx);
-    // The cards' home is Space 1.
     in_front(&host, Some(1));
     follow_cards(&[card("task-1", "Claude", Dot::Working)], cx);
     follow_cards(&[card("task-1", "Claude", Dot::Waiting)], cx);
@@ -345,10 +320,6 @@ fn a_session_is_named_by_its_agent_never_by_its_title(cx: &mut TestAppContext) {
     );
 }
 
-/// A thread with no title yet is drawn titled by a tab of the user's. The system's notification
-/// has none of that title, which the system would keep: it reads New Thread in its place, need
-/// and finish alike. What a screen reader is told still says the title as it is drawn, and once
-/// the thread is named its notification has its name.
 #[gpui::test]
 fn an_unnamed_threads_notification_never_has_its_tabs_title(cx: &mut TestAppContext) {
     const TABS: &str = "Re: your test results";
@@ -361,7 +332,6 @@ fn an_unnamed_threads_notification_never_has_its_tabs_title(cx: &mut TestAppCont
     follow_cards(&[unnamed(Dot::Working)], cx);
     follow_cards(&[unnamed(Dot::Waiting)], cx);
     follow_cards(&[unnamed(Dot::Done)], cx);
-    // A finished turn is told as Replied, as each turn that ends is (#4411).
     let words = [Word::NeedsYou.after_name(), "Replied"];
     assert_eq!(
         posted(&host),
@@ -372,7 +342,6 @@ fn an_unnamed_threads_notification_never_has_its_tabs_title(cx: &mut TestAppCont
         format!("{TABS} · {}", words[1])
     );
 
-    // Another thread, named by its assistant in those very words: its notification has its name.
     let named = |dot| Card {
         title: TABS.into(),
         ..card("task-2", "Claude", dot)

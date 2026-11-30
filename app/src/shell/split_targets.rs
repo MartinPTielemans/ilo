@@ -1,12 +1,3 @@
-//! Add Split View's targets (Dia, docs/ux-spec.md › Split view › Drag targets): a tab dragged out
-//! of the sidebar over the page becomes a picture of a window, and one target slides in, as Arc's
-//! one region, at the card's side nearest the pointer, its top and bottom too as Arc's stacks them.
-//! Let go over it, the tab joins the page shown in a split view on that side. A link dragged over
-//! the page brings the same target once it's by the page's edge, and let go on it it opens in a
-//! pane there.
-//! GPUI can't draw over the page's native view, so the app draws them in a window of its own over
-//! the browser window, which the mouse goes through (`Browser::show_drop_targets`).
-
 use std::time::Instant;
 
 use gpui::{
@@ -17,25 +8,15 @@ use gpui::{
 use super::{FAVICON_DRAWN, Place, Shell, TITLE_GAP};
 use crate::palette::{Palette, TARGET_ACCENT, TARGET_PLATE};
 
-/// Each target's width and height as a fraction of the card's, and how far it is in from the
-/// card's side: as it slides in, grown, and under the tab, where it leans TARGET_LEAN of the way
-/// toward the pointer.
 const TARGET_REST: (f32, f32, f32) = (0.132, 0.383, 37.5);
 const TARGET_GROWN: (f32, f32, f32) = (0.215, 0.611, 30.);
 const TARGET_UNDER: (f32, f32) = (0.241, 0.69);
 const TARGET_LEAN: f32 = 0.43;
-/// The top and bottom targets' height and width as a fraction of the card's, and their inset, the
-/// sides' turned, but only as wide as the room between the side targets grown (ours, as Arc's
-/// aren't measured).
 const STACK_REST: (f32, f32, f32) = (0.132, 0.28, 37.5);
 const STACK_GROWN: (f32, f32, f32) = (0.215, 0.45, 30.);
 const STACK_UNDER: (f32, f32) = (0.241, 0.51);
-/// The targets slide in, then grow, and the one under the tab grows again, each on an ease-out
-/// cubic with no overshoot.
 const TARGET_SLIDE: f32 = 0.11;
 const TARGET_GROW: f32 = 0.12;
-/// A target's dashed line, TARGET_DASH_INSET inside its edge: its dashes, as long as its gaps, and
-/// its width, away from the tab and under it.
 use crate::tokens::shell::split_targets::TARGET_DASH_INSET;
 use crate::tokens::shell::split_targets::TARGET_RADIUS;
 const TARGET_DASH: (f32, f32) = (6., 1.75);
@@ -43,16 +24,9 @@ const TARGET_DASH_UNDER: (f32, f32) = (7., 2.);
 use crate::tokens::shell::split_targets::TARGET_DASHES;
 use crate::tokens::shell::split_targets::TARGET_EDGE;
 use crate::tokens::shell::split_targets::TARGET_TEXT;
-/// Arc 1.170 draws the window's content at about 0.92 of its size while a tab or a link is over the
-/// page, about its centre, and back after. How long it takes isn't measured: ours, the targets'
-/// slide and grow, on their ease-out.
 const CONTENT_SCALE: f32 = 0.92;
 const CONTENT_SCALE_TIME: f32 = TARGET_SLIDE + TARGET_GROW;
-/// Dia's targets came once the pointer was 26 pt into the page from its top strip. Ours: the same
-/// past the card's left edge, until Arc's is measured.
 const TARGET_TRIGGER: f32 = 26.;
-/// The picture of a window the tab becomes over the page, centred on the pointer (Dia), and ours:
-/// its corners, rim, traffic lights and the page in it.
 const PICTURE: (f32, f32) = (209., 109.5);
 use crate::elevation::Level;
 use crate::tokens::shell::split_targets::HALF_GLYPH_RADIUS;
@@ -64,7 +38,6 @@ use crate::tokens::shell::split_targets::PICTURE_RADIUS;
 use crate::tokens::shell::split_targets::PICTURE_TOP;
 use crate::tokens::text;
 
-/// The pages' scale on its way to `to`, from `from` at `since`.
 #[derive(Clone, Copy)]
 pub(super) struct ContentScale {
     from: f32,
@@ -93,7 +66,6 @@ impl ContentScale {
     }
 }
 
-/// `bounds` drawn at `scale` of their size about `centre`.
 pub(super) fn scaled_about(
     bounds: Bounds<Pixels>,
     centre: Point<Pixels>,
@@ -106,7 +78,6 @@ pub(super) fn scaled_about(
     )
 }
 
-/// Where a target is on the card, and so where the tab joins the page.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Edge {
     Left,
@@ -116,12 +87,10 @@ enum Edge {
 }
 
 impl Edge {
-    /// Whether the split it makes shows its pages top to bottom.
     fn stacked(self) -> bool {
         matches!(self, Edge::Top | Edge::Bottom)
     }
 
-    /// Whether the tab comes before the page it joins.
     fn first(self) -> bool {
         matches!(self, Edge::Left | Edge::Top)
     }
@@ -136,21 +105,11 @@ impl Edge {
     }
 }
 
-/// A dragged tab over the page, where it can join the page shown in a split view.
 pub(super) struct OverPage {
-    /// The tab it would join.
     with: u64,
-    /// Where the pointer is in the window.
     pointer: Point<Pixels>,
-    /// Each target, as one split has one orientation: all four for a page alone, else the two
-    /// along its split's. For each, whether the tab is over it, since when, and how far it had
-    /// grown toward its size under the tab then.
     targets: Vec<(Edge, bool, Instant, f32)>,
-    /// The one target shown, at the card's edge nearest the pointer, as Arc's one region, or the
-    /// one under the tab while it's there; and since when, as it slides in from that edge.
     shown: (Edge, Instant),
-    /// The dragged tab, where its press showed it in place of the page it would join, which shows
-    /// under the targets instead: it shows again once they go without it let go on one.
     back: Option<u64>,
 }
 
@@ -165,7 +124,6 @@ impl OverPage {
         log!("browser: drop targets for {with}");
         let since = Instant::now();
         let shown = (nearest(&edges, card, pointer), since);
-        // check.sh reads this line.
         log!("browser: drop target shown {}", shown.0.name());
         let targets = edges
             .into_iter()
@@ -180,12 +138,10 @@ impl OverPage {
         }
     }
 
-    /// The dragged tab to show again once the targets go without it let go on one.
     pub(super) fn back(&self) -> Option<u64> {
         self.back
     }
 
-    /// The target the tab is over.
     fn edge(&self) -> Option<Edge> {
         self.targets
             .iter()
@@ -193,30 +149,23 @@ impl OverPage {
             .map(|(edge, ..)| *edge)
     }
 
-    /// The pointer is at `position` over `card`: a target it's in grows toward it, and the one it
-    /// was under shrinks once it leaves it, from `now` (`motion::start`).
     fn point(&mut self, card: Bounds<Pixels>, position: Point<Pixels>, now: Instant) {
         let edge = self.edge();
         self.pointer = position;
-        // The one under the tab lets it go once the pointer leaves it.
         for target in &mut self.targets {
             let (at, under, since, from) = *target;
             if under && !under_bounds(card, at, position).contains(&position) {
                 *target = (at, false, now, grown(true, since, from));
             }
         }
-        // It stays shown while the tab is over it, so the pointer passing nearer another edge on
-        // its way in doesn't take away the target it's aiming at.
         let edges: Vec<Edge> = self.targets.iter().map(|(at, ..)| *at).collect();
         let shown = self
             .edge()
             .unwrap_or_else(|| nearest(&edges, card, position));
         if shown != self.shown.0 {
             self.shown = (shown, now);
-            // check.sh reads this line.
             log!("browser: drop target shown {}", shown.name());
         }
-        // The one shown is under the tab once the pointer is in it grown.
         for target in &mut self.targets {
             let (at, under, since, from) = *target;
             if !under && at == shown && target_bounds(card, at, grown_at(at)).contains(&position) {
@@ -224,7 +173,6 @@ impl OverPage {
             }
         }
         if self.edge() != edge {
-            // check.sh reads this line.
             log!(
                 "browser: drop target {}",
                 self.edge().map_or("none", Edge::name)
@@ -233,17 +181,12 @@ impl OverPage {
     }
 }
 
-/// A link dragged over the page, from it or from another app, with the targets where it can open
-/// in a pane beside the page shown.
 pub(super) struct LinkOver {
     url: String,
     over: OverPage,
 }
 
 impl Shell {
-    /// The tab a dragged `tab` would join in a split view on the page: the one shown, or for the
-    /// tab shown alone, the one shown before it (Dia). None where the page has no targets for it:
-    /// a favorite, a folder, a split view's row, a tab of the split shown, or a split shown full.
     pub(super) fn split_partner(&self, tab: u64) -> Option<u64> {
         if self.is_folder(tab) || self.panes(tab).len() > 1 {
             return None;
@@ -263,10 +206,6 @@ impl Shell {
             .find(|&other| other != tab && in_space(&other))
     }
 
-    /// The dragged tab is at `position` in the window. Past TARGET_TRIGGER into the card, where it
-    /// can join the page shown, the targets slide in and the tab becomes a picture of a window, and
-    /// a target it's over grows toward it. Returns whether it's over the page. Back over the
-    /// sidebar, it's a row again.
     pub(super) fn drag_over_page(
         &mut self,
         position: Point<Pixels>,
@@ -276,9 +215,6 @@ impl Shell {
             return false;
         };
         let card = self.page_frame(self.viewport).0;
-        // A file's row, past the trigger, hands its file to the system's drag to upload it to the
-        // page, as a download's row does, in place of the targets, and the row goes back.
-        // Past the trigger from the card's edge by the sidebar.
         let into_page = match self.right() {
             true => position.x < card.right() - px(TARGET_TRIGGER),
             false => position.x > card.left() + px(TARGET_TRIGGER),
@@ -290,7 +226,6 @@ impl Shell {
             .flatten()
             && self.browser.drag_file(&path, cx)
         {
-            // check.sh waits for this line.
             log!("browser: tab {tab} file drag");
             if let Some(drag) = &mut self.drag {
                 drag.moving = true;
@@ -301,15 +236,12 @@ impl Shell {
         let Some(drag) = &self.drag else {
             return false;
         };
-        // The sidebar shown while hidden lies over the page, so a row dragged in it is over the
-        // page from the start and would show the targets at once.
         let with = match drag.from {
             Place::List(..) if !self.sidebar_hidden => self.split_partner(drag.tab),
             Place::List(..) | Place::Favorite(_) => None,
         };
         let Some(with) = with.filter(|_| into_page) else {
             if let Some(over) = self.drag.as_mut().and_then(|drag| drag.over_page.take()) {
-                // check.sh reads this line.
                 log!("browser: drop targets gone");
                 self.show_back(over.back(), cx);
                 cx.notify();
@@ -317,14 +249,11 @@ impl Shell {
             return false;
         };
         let edges = self.edges_for(with);
-        // The page under the targets is the one the tab would join, so where the press showed the
-        // tab in its place, that page shows again while they're up (#1467).
         let coming = drag.over_page.is_none();
         let back = (coming && !self.panes(self.tab_asked()).contains(&with)).then_some(tab);
         if back.is_some() {
             self.select(with, cx);
         }
-        // Where the pages are drawn now, smaller once the tab is over them.
         let card = self.scaled_card();
         let Some(drag) = &mut self.drag else {
             return false;
@@ -338,16 +267,12 @@ impl Shell {
         true
     }
 
-    /// Draws the pages smaller while a tab or a link is over them, and at their size again once it
-    /// isn't, a step each frame, telling the core each step. Under Reduce Motion they keep their
-    /// size.
     pub(super) fn step_content_scale(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.scale_content(cx) {
             window.request_animation_frame();
         }
     }
 
-    /// The step of `step_content_scale`: returns whether the pages are still on their way.
     fn scale_content(&mut self, cx: &mut Context<Self>) -> bool {
         let over = (self.drag.as_ref()).is_some_and(|drag| drag.over_page.is_some())
             || self.link_over.is_some();
@@ -368,21 +293,17 @@ impl Shell {
             self.content_scale_told = scale;
             self.browser.set_page_scale(scale, cx);
             if scale == to {
-                // check.sh waits for this line.
                 log!("browser: page scale {scale}");
             }
         }
         scale != to
     }
 
-    /// The card as the pages are drawn now: smaller under a tab or a link over them.
     pub(super) fn scaled_card(&self) -> Bounds<Pixels> {
         let card = self.page_frame(self.viewport).0;
         scaled_about(card, card.center(), self.content_scale.now())
     }
 
-    /// The targets a tab or a link can join `with` at: all four for a page alone, else the two
-    /// along its split's orientation.
     fn edges_for(&self, with: u64) -> Vec<Edge> {
         match (self.panes(with).len() > 1, self.stacked(with)) {
             (false, _) => vec![Edge::Left, Edge::Right, Edge::Top, Edge::Bottom],
@@ -391,7 +312,6 @@ impl Shell {
         }
     }
 
-    /// Where `tab`'s page is in the window, if it's one of the pages shown.
     fn shown_pane(&self, tab: u64) -> Option<Bounds<Pixels>> {
         let panes = self.panes(self.selected);
         let (frame, _) = self.page_frame(self.viewport);
@@ -403,11 +323,6 @@ impl Shell {
             .map(|at| frames[at])
     }
 
-    /// A link to `url` is dragged over `tab`'s page, at `point` in it. Over a page shown that has
-    /// room for another, once the pointer is in its outer LINK_EDGE_ZONE at an edge with a target,
-    /// the target slides in as for a tab, and grows once the pointer is in it.
-    /// Returns whether the pointer is on one, where the drag is the app's and the page doesn't see
-    /// it.
     pub fn link_over_page(
         &mut self,
         tab: u64,
@@ -429,8 +344,6 @@ impl Shell {
             .as_ref()
             .is_none_or(|link| link.over.with != with)
         {
-            // A drag in the page's middle is the page's and its extensions': the targets wait
-            // until the link is by an edge they're at, then stay as a tab's do (#4493).
             let edges = self.edges_for(with);
             if !in_edge_zone(&edges, card, position) {
                 self.link_left_page(cx);
@@ -451,17 +364,13 @@ impl Shell {
         link.over.edge().is_some()
     }
 
-    /// The link dragged over the page left it, or the drag ended: the targets go.
     pub fn link_left_page(&mut self, cx: &mut Context<Self>) {
         if self.link_over.take().is_some() {
-            // check.sh reads this line.
             log!("browser: drop targets gone");
             cx.notify();
         }
     }
 
-    /// The link was let go at `point` in `tab`'s page. On a target, it opens in a new tab joining
-    /// the page shown on that side. Returns whether it opened, else the page has the drop.
     pub fn link_dropped(&mut self, tab: u64, point: Point<Pixels>, cx: &mut Context<Self>) -> bool {
         let url = self
             .link_over
@@ -477,21 +386,14 @@ impl Shell {
             log!("browser: drop targets gone");
             return false;
         };
-        // check.sh waits for this line.
         log!("browser: link dropped {}", edge.name());
         let alone = self.panes(link.over.with).len() == 1;
-        // A page alone has every target, and the top and bottom ones stack its new split.
         let stacked = alone && edge.stacked();
         self.browser
             .open_split_at(&link.url, link.over.with, edge.first(), stacked, cx);
         true
     }
 
-    /// The pointer let go of a tab over the page: over a target, it joins the page shown in a split
-    /// view on that side and shows there, and anywhere else it opens in a window of its own, as big
-    /// as this one and centred on the pointer, where the picture of a window was (Dia). A private or
-    /// Little ilo window's tab, which no other window takes, goes back to its row. Returns whether
-    /// it was over the page.
     pub(super) fn drop_over_page(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(drag) = &self.drag else {
             return false;
@@ -503,18 +405,15 @@ impl Shell {
         let pointer = point(f32::from(over.pointer.x), f32::from(over.pointer.y));
         let alone = self.panes(with).len() == 1;
         let own = self.private || self.little.is_some();
-        // The release that ends the drag isn't a click.
         self.dragged = true;
         self.settle_drag(cx);
         match edge {
-            // A page alone has every target, and the top and bottom ones stack its new split.
             Some(edge) => self.join_split(tab, with, edge.first(), alone && edge.stacked(), cx),
             None if own => self.show_back(back, cx),
             None => {
                 let at = self.browser.screen_point(pointer);
                 let size = self.viewport;
                 let middle = point(f32::from(size.width) / 2., f32::from(size.height) / 2.);
-                // check.sh waits for this line.
                 log!("browser: tab {tab} let go off the targets");
                 self.browser.tab_to_new_window(tab, at, middle, cx);
             }
@@ -523,8 +422,6 @@ impl Shell {
         true
     }
 
-    /// Shows the dragged tab `back` again, as its press did, once the targets that showed the page
-    /// it would join have gone without it let go on one.
     pub(super) fn show_back(&mut self, back: Option<u64>, cx: &mut Context<Self>) {
         if let Some(tab) = back {
             self.select(tab, cx);
@@ -532,10 +429,7 @@ impl Shell {
         }
     }
 
-    /// What the window over the page draws while a dragged tab is over it: the targets, clipped to
-    /// the card, and the tab as a picture of a window under the pointer.
     pub fn drop_targets(&self, window: &mut Window) -> AnyElement {
-        // A tab's, or a link's, whose picture the system draws under the pointer.
         let dragged =
             (self.drag.as_ref()).and_then(|drag| Some((drag.over_page.as_ref()?, drag.tab)));
         let link = self.link_over.as_ref().map(|link| (&link.over, 0));
@@ -553,7 +447,6 @@ impl Shell {
         if growing || t < TARGET_SLIDE + TARGET_GROW {
             window.request_animation_frame();
         }
-        // Only the one shown: one the pointer left for another edge goes at once.
         let targets = over
             .targets
             .iter()
@@ -597,11 +490,6 @@ impl Shell {
     }
 }
 
-/// How far a target has grown toward its size under the tab: `from` at `since`, going to all the
-/// way if `under`, else none.
-/// Which of `edges` is nearest `pointer`, each as a fraction of the card's width or height, so its
-/// diagonals split it, the first of them on a tie.
-/// Whether `pointer` is in `card`'s outer LINK_EDGE_ZONE at one of `edges`.
 fn in_edge_zone(edges: &[Edge], card: Bounds<Pixels>, pointer: Point<Pixels>) -> bool {
     let (x, y) = (
         card.size.width * LINK_EDGE_ZONE,
@@ -641,7 +529,6 @@ fn ease_out(progress: f32) -> f32 {
     1. - (1. - progress.clamp(0., 1.)).powi(3)
 }
 
-/// The target at `edge`'s rest and grown sizes: `(across, along, inset)`.
 fn rest_at(edge: Edge) -> (f32, f32, f32) {
     if edge.stacked() {
         STACK_REST
@@ -658,9 +545,6 @@ fn grown_at(edge: Edge) -> (f32, f32, f32) {
     }
 }
 
-/// The target at `edge`'s bounds in `card`: `(across, along, inset)`, its size across the card's
-/// edge and along it as fractions of the card's, and how far in it is from that edge, centred
-/// along it.
 fn target_bounds(card: Bounds<Pixels>, edge: Edge, at: (f32, f32, f32)) -> Bounds<Pixels> {
     let (across, along, inset) = at;
     let (width, height) = if edge.stacked() {
@@ -679,7 +563,6 @@ fn target_bounds(card: Bounds<Pixels>, edge: Edge, at: (f32, f32, f32)) -> Bound
     Bounds::new(origin, size)
 }
 
-/// A target under the tab: bigger, its centre leaning across the card toward the pointer.
 fn under_bounds(card: Bounds<Pixels>, edge: Edge, pointer: Point<Pixels>) -> Bounds<Pixels> {
     let grown = target_bounds(card, edge, grown_at(edge));
     let (across, along) = if edge.stacked() {
@@ -703,8 +586,6 @@ fn under_bounds(card: Bounds<Pixels>, edge: Edge, pointer: Point<Pixels>) -> Bou
     Bounds::new(centre - point(size.width / 2., size.height / 2.), size)
 }
 
-/// Where a target is `t` seconds after the tab came over the page: sliding in at its first size
-/// from outside the card's edge, then growing.
 fn arriving(card: Bounds<Pixels>, edge: Edge, t: f32) -> Bounds<Pixels> {
     let rest = target_bounds(card, edge, rest_at(edge));
     if t < TARGET_SLIDE {
@@ -733,8 +614,6 @@ fn mix_bounds(from: Bounds<Pixels>, to: Bounds<Pixels>, way: f32) -> Bounds<Pixe
     )
 }
 
-/// A target at `bounds` in the window, drawn in `card`, `way` of the way to its look under the
-/// tab: its fill, edge and dashed line, with a glyph of the half it adds over its title.
 fn target(
     bounds: Bounds<Pixels>,
     card: Bounds<Pixels>,
@@ -803,7 +682,6 @@ fn target(
         )
 }
 
-/// A rounded rectangle at `bounds` with corners of `radius`, clockwise from its top left.
 pub(super) fn rounded_rect(path: &mut PathBuilder, bounds: Bounds<Pixels>, radius: Pixels) {
     let (left, top, right, bottom) = (bounds.left(), bounds.top(), bounds.right(), bounds.bottom());
     let radii = point(radius, radius);
@@ -819,7 +697,6 @@ pub(super) fn rounded_rect(path: &mut PathBuilder, bounds: Bounds<Pixels>, radiu
     path.close();
 }
 
-/// A ≈ 19 pt rectangle with the half at `edge` filled.
 fn half_glyph(edge: Edge, color: Hsla) -> impl IntoElement {
     let half = div().absolute().bg(color);
     let half = match edge {
@@ -839,8 +716,6 @@ fn half_glyph(edge: Edge, color: Hsla) -> impl IntoElement {
         .child(half)
 }
 
-/// The dragged tab over the page: a picture of a window centred on `pointer`, its page showing the
-/// tab's favicon and title.
 fn picture(
     pointer: Point<Pixels>,
     fill: Hsla,
@@ -910,7 +785,6 @@ mod tests {
     use crate::shell::drag::detents::{X, drag_to, press, shell_with};
     use crate::shell::{Folders, Shell, Split, recorder::Recorder};
 
-    /// A Space whose Today holds 10, 11 and 12, with 10 shown alone in a window 1200 by 800.
     fn shown_alone(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, Bounds<Pixels>) {
         let (shell, host) = shell_with(cx, &[], &[10, 11, 12], Folders::default());
         let card = shell.update(cx, |shell, cx| {
@@ -922,14 +796,10 @@ mod tests {
         (shell, host, card)
     }
 
-    /// `at` in the window, as a point in the page's view.
     fn in_page(card: Bounds<Pixels>, at: Point<Pixels>) -> Point<Pixels> {
         at - card.origin
     }
 
-    /// A link dragged over a page alone finds a target at each of the card's edges, which take the
-    /// drag from the page, and let go on one it opens in a pane on that side, the top and bottom
-    /// ones stacking the split, as a tab let go there does.
     #[gpui::test]
     fn a_link_let_go_on_a_target_opens_in_a_pane_there(cx: &mut TestAppContext) {
         let url = "https://example.org/";
@@ -956,15 +826,12 @@ mod tests {
         }
     }
 
-    /// Off the targets, the page keeps the drag and the drop, and the targets go as the link leaves
-    /// the page. A split with no room for another page shows none.
     #[gpui::test]
     fn a_link_off_the_targets_is_the_pages(cx: &mut TestAppContext) {
         let (shell, host, card) = shown_alone(cx);
         let middle = in_page(card, card.center());
         let near_left = point(card.size.width * 0.05, card.size.height * 0.1);
         let url = "https://example.org/";
-        // In by the left edge, which brings them, and on to the middle, off them.
         assert!(!shell.update(cx, |shell, cx| shell.link_over_page(10, near_left, url, cx)));
         assert!(!shell.update(cx, |shell, cx| shell.link_over_page(10, middle, url, cx)));
         assert!(
@@ -1001,9 +868,6 @@ mod tests {
         );
     }
 
-    /// One target shows, Arc's one region, at the card's edge nearest the pointer as a fraction
-    /// of its width or height, and the one under the tab stays shown while it's there, though the
-    /// pointer comes nearer another edge.
     #[gpui::test]
     fn one_target_shows_at_the_edge_nearest_the_pointer(cx: &mut TestAppContext) {
         let (shell, _host, card) = shown_alone(cx);
@@ -1022,9 +886,7 @@ mod tests {
                 (over.shown.0.name(), over.edge().map(Edge::name))
             })
         };
-        // In by the page's edge, off its targets, as a link's only come there (#4493).
         shown(0.05, 0.1);
-        // Off the targets grown, which reach about a quarter of the way in.
         assert_eq!(shown(0.3, 0.5), ("left", None));
         assert_eq!(shown(0.5, 0.3), ("top", None));
         assert_eq!(shown(0.6, 0.7), ("bottom", None));
@@ -1044,10 +906,6 @@ mod tests {
         );
     }
 
-    /// A link dragged from the page brings no targets in the page's middle, where the drag stays
-    /// the page's and its extensions'; they come once the pointer is in the page's outer
-    /// LINK_EDGE_ZONE at an edge with a target, that edge's, and stay until the link leaves the
-    /// page. A tab dragged from the sidebar brings them at once, in the middle too (#4493).
     #[gpui::test]
     fn a_links_targets_wait_for_the_pages_edge_and_a_tabs_come_at_once(cx: &mut TestAppContext) {
         use crate::tokens::shell::split_targets::LINK_EDGE_ZONE;
@@ -1075,7 +933,6 @@ mod tests {
             shell.update(cx, |shell, cx| shell.link_left_page(cx));
             assert_eq!(over(0.5, 0.5, cx), None);
             assert_eq!(over(x, y, cx), Some(name), "at {x}, {y}");
-            // Back to the middle, they stay, and a drop there is the page's.
             assert!(over(0.5, 0.5, cx).is_some(), "they went in the middle");
         }
         let middle = at(0.5, 0.5);
@@ -1085,7 +942,6 @@ mod tests {
             "a drop in the middle wasn't the page's"
         );
 
-        // A tab from the sidebar: in the middle at once.
         let (shell, _host, card) = shown_alone(cx);
         press_to_drag(&shell, cx, 11, true);
         let middle = card.center();
@@ -1096,8 +952,6 @@ mod tests {
         assert!(shown, "a tab in the page's middle has no targets");
     }
 
-    /// A tab's row pressed, which shows it at once, and the drag it becomes: `reported` once the
-    /// core has said it's shown. Returns where the row was pressed, down its middle.
     fn press_to_drag(
         shell: &Entity<Shell>,
         cx: &mut TestAppContext,
@@ -1113,11 +967,6 @@ mod tests {
         y
     }
 
-    /// A tab its press showed in place of the page alone, dragged out over the page: the page it
-    /// would join shows under the targets, whether or not the core has shown the tab yet, and the
-    /// tab shows again once they go back over the sidebar. Let go on one, it joins the page shown
-    /// under them (#1467); let go off them, it opens in a window of its own centred on the pointer,
-    /// and the page under the targets stays.
     #[gpui::test]
     fn the_page_under_the_targets_is_the_one_the_tab_joins(cx: &mut TestAppContext) {
         let (shell, host, card) = shown_alone(cx);
@@ -1152,7 +1001,6 @@ mod tests {
             "the tab let go on a target showed alone"
         );
 
-        // Over the page before the core has shown the tab pressed, and let go off the targets.
         let (shell, host, card) = shown_alone(cx);
         press_to_drag(&shell, cx, 12, false);
         host.take();
@@ -1164,7 +1012,6 @@ mod tests {
             "the press's switch under way showed the tab"
         );
         shell.update(cx, |shell, cx| shell.drop_row(cx));
-        // The recorder's window is at 100, 50 on the screen, and 1200 by 800.
         let (x, y) = (f32::from(middle.x) + 100., f32::from(middle.y) + 50.);
         assert_eq!(
             host.take(),
@@ -1172,7 +1019,6 @@ mod tests {
             "let go off the targets"
         );
         assert!(host.take_edits().is_empty());
-        // Escape over them puts the tab back too.
         press_to_drag(&shell, cx, 11, true);
         drag_to(&shell, cx, f32::from(middle.x), f32::from(middle.y));
         host.take();
@@ -1184,8 +1030,6 @@ mod tests {
         );
     }
 
-    /// In a private window, whose tabs no other window takes, a tab let go off the targets goes
-    /// back to its row.
     #[gpui::test]
     fn a_private_windows_tab_let_go_off_the_targets_stays(cx: &mut TestAppContext) {
         let (shell, host, card) = shown_alone(cx);
@@ -1198,9 +1042,6 @@ mod tests {
         assert_eq!(host.take(), ["select 11", "focus page"]);
     }
 
-    /// A tab dragged over the page draws the pages at Arc's 0.92 of their size about the card's
-    /// centre, with the targets on the card drawn so, and back over the sidebar at their own size
-    /// again.
     #[gpui::test]
     fn a_tab_over_the_page_draws_the_pages_smaller(cx: &mut TestAppContext) {
         let (shell, host, card) = shown_alone(cx);
@@ -1230,8 +1071,6 @@ mod tests {
         assert_eq!(drawn, card);
     }
 
-    /// The tab shown dragged over its own page splits with the one used before it (Dia), which
-    /// shows under the targets too.
     #[gpui::test]
     fn the_tab_shown_dragged_over_its_page_shows_the_one_before_it(cx: &mut TestAppContext) {
         let (shell, host, card) = shown_alone(cx);

@@ -1,13 +1,3 @@
-// Updates on Windows (docs/ux-spec.md › Updates), for a copy installed with winget or from the
-// website: every 8 hours, and when asked, it reads the Mac's appcast for a newer Windows installer,
-// downloads it in the background and checks its EdDSA signature against the key built in, then
-// says it's ready, which Restart to Update in the sidebar and Settings › About finish. The
-// installer runs silently once ilo has gone: after Restart to Update it relaunches ilo, after any
-// other quit it doesn't, so the next launch is the new version, as Sparkle does on the Mac. Nothing
-// shows a window of its own. WinSparkle, which this replaces, showed one before every download and
-// ran the installer in front of the user (#1418), and has no way not to. A copy from the Microsoft
-// Store is an MSIX, which the Store updates, so it never starts.
-
 #include <windows.h>
 
 #include <appmodel.h>
@@ -30,18 +20,12 @@
 
 #include "../host.h"
 
-// host.cc's: runs |task| on the main thread.
 void HostLater(void (*task)(void));
-// ed25519.cc's.
 bool Ed25519Verify(const uint8_t signature[64], const uint8_t public_key[32],
                    const uint8_t hash[64]);
 
 namespace {
 
-// A release build's, from build.rs: the feed, the key its updates are signed with, and the version
-// and build number the appcast's are, as chrome.exe's own version resource is Chromium's. A nightly
-// feed beside it, if the build carries one. A check build's (UPDATE_CHECK_BUILD) are on the check's
-// own server instead (check/nightly.sh).
 #if defined(UPDATE_FEED) && defined(UPDATE_PUBLIC_KEY) && defined(APP_VERSION) && defined(APP_BUILD)
 constexpr bool kReleaseBuild = true;
 #else
@@ -62,47 +46,31 @@ constexpr bool kCheckBuild = false;
 #define WIDE2(s) L##s
 #define WIDE(s) WIDE2(s)
 
-// How long between checks, as Sparkle's on the Mac, in 100 ns, as a FILETIME counts.
 constexpr ULONGLONG kInterval = 8ULL * 60 * 60 * 10'000'000;
-// Where the last check's time is kept, under HKEY_CURRENT_USER, so a launch doesn't check again
-// before it's due, and the build a quit started installing, so the next launch can tell whether it
-// went in, with its release notes, which that build's first launch opens. A check build's are its
-// own, so it never moves a copy of ilo's next check.
 constexpr const wchar_t* kSettings =
     kCheckBuild ? L"Software\\ilo\\Updates (check)" : L"Software\\ilo\\Updates";
 constexpr wchar_t kInstalling[] = L"Installing";
 constexpr wchar_t kInstallingNotes[] = L"InstallingNotes";
-// No appcast is this big, and no installer: past it, the download stops.
 constexpr size_t kMostFeed = 4 << 20;
 constexpr ULONGLONG kMostInstaller = 1ULL << 30;
 
 void (*g_restart)(void) = nullptr;
 void (*g_changed)(int stage, const char* version) = nullptr;
-// Wakes the thread to check now.
 HANDLE g_wake = nullptr;
-// The stage the thread last said and its version, for the main thread to tell.
 std::mutex g_said_lock;
 int g_stage = HOST_UPDATE_IDLE;
 std::string g_version;
-// The installer, once verified, held open so nothing can change it until it runs, the build it
-// installs and its release notes, and whether the quit it runs at is a restart that went ahead,
-// which it relaunches ilo after.
 std::atomic<bool> g_ready{false};
 std::wstring g_installer;
-// Whether the checks read the nightly feed (host_follow_nightly).
 std::atomic<bool> g_nightly{false};
-// Whether the timer checks when one is due (host_set_automatic_update_checks), and whether the
-// thread was woken to time its wait again rather than to check.
 std::atomic<bool> g_automatic{true};
 std::atomic<bool> g_rewait{false};
-// Check for Updates… asked, which a wake to time the wait again doesn't swallow.
 std::atomic<bool> g_asked{false};
 ULONGLONG g_build = 0;
 std::string g_notes;
 HANDLE g_held = INVALID_HANDLE_VALUE;
 bool g_relaunch = false;
 
-// An MSIX has a package identity; winget's and the website's installs don't.
 bool FromTheStore() {
   UINT32 length = 0;
   return GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE;
@@ -131,7 +99,6 @@ std::vector<uint8_t> Base64(const std::string& text) {
   return bytes;
 }
 
-// The key built in, 32 bytes, or empty if it isn't one.
 const std::vector<uint8_t>& PublicKey() {
   static const std::vector<uint8_t> key = [] {
     std::vector<uint8_t> bytes = Base64(UPDATE_PUBLIC_KEY);
@@ -148,7 +115,6 @@ std::wstring Wide(const std::string& text) {
   return wide;
 }
 
-// Where updates are downloaded: %LOCALAPPDATA%\ilo\Updates, with a backslash.
 std::wstring DownloadFolder() {
   PWSTR local = nullptr;
   std::wstring folder;
@@ -159,7 +125,6 @@ std::wstring DownloadFolder() {
   return folder;
 }
 
-// Removes what an earlier launch downloaded: installed by now, or not, and checked for again.
 void ClearFolder(const std::wstring& folder) {
   WIN32_FIND_DATAW found;
   HANDLE find = FindFirstFileW((folder + L"*").c_str(), &found);
@@ -168,7 +133,6 @@ void ClearFolder(const std::wstring& folder) {
   }
   do {
     if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-      // An installer still running after the last quit can't go; the next launch takes it.
       DeleteFileW((folder + found.cFileName).c_str());
     }
   } while (FindNextFileW(find, &found));
@@ -206,7 +170,6 @@ void TellStage() {
   }
 }
 
-// From the thread: the main thread tells the app.
 void Said(int stage, const std::string& version = "") {
   {
     std::lock_guard<std::mutex> lock(g_said_lock);
@@ -216,9 +179,6 @@ void Said(int stage, const std::string& version = "") {
   HostLater(TellStage);
 }
 
-// GETs |url|, which must be https, as it redirects only to https, handing |take| each piece of
-// the body until it says to stop. Whether the whole body came, with status 200. A check build's
-// feed is http, on the check's own server at 127.0.0.1.
 bool Get(const std::string& url, const std::function<bool(const uint8_t*, DWORD)>& take) {
   const std::wstring wide = Wide(url);
   URL_COMPONENTS parts = {sizeof parts};
@@ -244,7 +204,6 @@ bool Get(const std::string& url, const std::function<bool(const uint8_t*, DWORD)
                                       local ? 0 : WINHTTP_FLAG_SECURE)
                  : nullptr;
   if (request) {
-    // WinHTTP's default too: GitHub's release downloads redirect, but never to http.
     DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
     WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof policy);
     WinHttpSetTimeouts(request, 0, 30'000, 30'000, 60'000);
@@ -294,7 +253,6 @@ std::string Unescaped(std::string text) {
   return text;
 }
 
-// The value of attribute |name| in |tag|, unescaped, or empty.
 std::string Attribute(const std::string& tag, const std::string& name) {
   const std::string key = name + "=\"";
   for (size_t at = tag.find(key); at != std::string::npos; at = tag.find(key, at + 1)) {
@@ -306,7 +264,6 @@ std::string Attribute(const std::string& tag, const std::string& name) {
   return "";
 }
 
-// The text of |item|'s element |name|, unescaped, or empty.
 std::string Element(const std::string& item, const std::string& name) {
   const std::string open = "<" + name + ">", close = "</" + name + ">";
   const size_t start = item.find(open);
@@ -319,7 +276,6 @@ std::string Element(const std::string& item, const std::string& name) {
                                                           end - start - open.size()));
 }
 
-// A build number, or 0 if |text| isn't one.
 ULONGLONG Build(const std::string& text) {
   if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) {
     return 0;
@@ -330,13 +286,10 @@ ULONGLONG Build(const std::string& text) {
 struct Update {
   ULONGLONG build = 0;
   std::string version, url, signature;
-  // The release notes' https address, else empty.
   std::string notes;
   ULONGLONG length = 0;
 };
 
-// The newest Windows installer in |feed| newer than this build, if there is one: marked for
-// Windows, as a Mac's never is, at an https address, with a signature.
 Update Newest(const std::string& feed) {
   const ULONGLONG own = Build(APP_BUILD);
   Update newest;
@@ -380,7 +333,6 @@ Update Newest(const std::string& feed) {
   return newest;
 }
 
-// SHA-512, with Windows' own CNG.
 class Sha512 {
  public:
   Sha512() {
@@ -408,8 +360,6 @@ class Sha512 {
   BCRYPT_HASH_HANDLE hash_ = nullptr;
 };
 
-// Downloads |update| into the folder and checks its length and signature as it comes: whether it
-// can be installed.
 bool Download(const Update& update) {
   const std::wstring folder = DownloadFolder();
   const int made = folder.empty() ? ERROR_PATH_NOT_FOUND
@@ -418,7 +368,6 @@ bool Download(const Update& update) {
     fprintf(stderr, "browser: update: no folder to download into (%d)\n", made);
     return false;
   }
-  // The version names the file, so only what a version has goes into its name.
   std::string name;
   for (char c : update.version) {
     name += isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' ? c : '_';
@@ -431,7 +380,6 @@ bool Download(const Update& update) {
     fprintf(stderr, "browser: update: can't write the download (%lu)\n", GetLastError());
     return false;
   }
-  // Ed25519 signs SHA-512(R || A || M): the signature's first half, the key, then the installer.
   const std::vector<uint8_t> signature = Base64(update.signature);
   Sha512 hash;
   hash.Add(signature.data(), 32);
@@ -459,7 +407,6 @@ bool Download(const Update& update) {
     DeleteFileW(part.c_str());
     return false;
   }
-  // Read-only to everyone else from here until it runs, so what runs is what was verified.
   g_held = CreateFileW(installer.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                        FILE_ATTRIBUTE_NORMAL, nullptr);
   if (g_held == INVALID_HANDLE_VALUE) {
@@ -473,7 +420,6 @@ bool Download(const Update& update) {
 void Check() {
   Said(HOST_UPDATE_CHECKING);
   SetLastCheck(Now());
-  // The log names the feed, which the nightly run waits for.
   const char* url = g_nightly && *UPDATE_FEED_NIGHTLY ? UPDATE_FEED_NIGHTLY : UPDATE_FEED;
   fprintf(stderr, "browser: update feed %s\n", url);
   std::string feed;
@@ -502,14 +448,11 @@ void Check() {
   Said(HOST_UPDATE_READY, update.version);
 }
 
-// Checks when one is due and whenever asked, until an update is ready, which waits for the quit.
 DWORD WINAPI Watch(void*) {
   for (;;) {
     DWORD wait = INFINITE;
-    // Off, it waits until it's asked: Check for Updates…, or turned on again.
     if (!g_ready && g_automatic) {
       const ULONGLONG due = LastCheck() + kInterval, now = Now();
-      // Never past one interval, should the clock have gone back since the last check.
       wait = due <= now ? 0 : static_cast<DWORD>((std::min)(due - now, kInterval) / 10'000);
       fprintf(stderr, "browser: update check in %lu s\n", static_cast<unsigned long>(wait / 1000));
     }
@@ -524,7 +467,7 @@ DWORD WINAPI Watch(void*) {
   }
 }
 
-}  // namespace
+}
 
 bool host_updated_by_store(void) {
   static const bool store = FromTheStore();
@@ -536,8 +479,6 @@ bool host_updates_available(void) {
     if (!kReleaseBuild) {
       return false;
     }
-    // A release build without its updater says why, once, as the run that waits for a check
-    // build's updater reads (check/update-checks.sh).
     const char* off = FromTheStore()        ? "the Store updates it"
                       : PublicKey().empty() ? "its update key isn't one"
                                             : nullptr;
@@ -549,7 +490,6 @@ bool host_updates_available(void) {
   return available;
 }
 
-// build.rs defines APP_NIGHTLY for a build with APP_TRACK=nightly.
 bool host_nightly_build(void) {
 #ifdef APP_NIGHTLY
   return true;
@@ -562,7 +502,6 @@ bool host_nightly_feed(void) {
   return host_updates_available() && *UPDATE_FEED_NIGHTLY;
 }
 
-// The thread reads it at each check.
 void host_follow_nightly(bool nightly) {
   g_nightly = nightly;
 }
@@ -597,13 +536,10 @@ void host_take_install(bool (*installed)(uint64_t build, uint64_t own)) {
   const ULONGLONG own = Build(APP_BUILD);
   if (!installed(build, own)) {
     fprintf(stderr, "browser: update build %llu didn't install: this is build %llu\n", build, own);
-    // About's "The update didn't install" stays for the user's Try Again, as no check due at
-    // launch moves it on.
     SetLastCheck(Now());
   }
 }
 
-// Check for Updates…, whose stages the app shows in Settings › About.
 void host_check_for_updates(void) {
   if (g_wake && !g_ready) {
     g_asked = true;
@@ -618,14 +554,12 @@ void host_check_for_updates_quietly(void) {
 void host_set_automatic_update_checks(bool on) {
   g_automatic = on;
   fprintf(stderr, "browser: update checks automatic %s\n", on ? "on" : "off");
-  // The thread times its wait again, from the last check, without checking now.
   if (g_wake) {
     g_rewait = true;
     SetEvent(g_wake);
   }
 }
 
-// Restart to Update: the restart's quit runs the installer, which relaunches ilo once it's in.
 void host_install_update(void) {
   if (!g_ready || !g_restart) {
     return;
@@ -634,8 +568,6 @@ void host_install_update(void) {
   g_restart();
 }
 
-// Any restart with an update ready, which the installer relaunches into, as Chrome starting this
-// build again would hold files it replaces.
 bool host_relaunch_into_update(void) {
   if (!g_ready) {
     return false;
@@ -644,14 +576,10 @@ bool host_relaunch_into_update(void) {
   return true;
 }
 
-// Chromium is quitting: a ready update installs once this process has gone, silently, as ilo.iss
-// waits for it to, and relaunches ilo after a restart. Not as Windows shuts down, which
-// would stop the installer halfway.
 void host_finish_update(void) {
   if (!g_ready || GetSystemMetrics(SM_SHUTTINGDOWN)) {
     return;
   }
-  // Before it starts, so one that never starts counts as one that failed.
   RegSetKeyValueW(HKEY_CURRENT_USER, kSettings, kInstalling, REG_QWORD, &g_build, sizeof g_build);
   const std::wstring notes = Wide(g_notes);
   if (notes.empty()) {
@@ -668,7 +596,6 @@ void host_finish_update(void) {
   }
   STARTUPINFOW startup = {sizeof startup};
   PROCESS_INFORMATION process = {};
-  // Out of any job ilo was started in, which could end the installer with it.
   bool started = CreateProcessW(g_installer.c_str(), command.data(), nullptr, nullptr, FALSE,
                                 CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &startup, &process) ||
                  CreateProcessW(g_installer.c_str(), command.data(), nullptr, nullptr, FALSE, 0,
@@ -683,8 +610,6 @@ void host_finish_update(void) {
   CloseHandle(process.hProcess);
 }
 
-// The first launch of the build a quit installed opens its notes, once. Before host_take_install,
-// which forgets them with the build.
 void host_take_update_notes(void (*notes)(const char* url)) {
   ULONGLONG build = 0;
   DWORD size = sizeof build;

@@ -1,4 +1,3 @@
-// The engine's patch to leveldb's LRU cache, chromium-leveldb-release-evicts.patch (#2316).
 #include <cstddef>
 #include <memory>
 
@@ -8,7 +7,6 @@
 namespace browser_core {
 namespace {
 
-// leveldb's cache has 16 shards, each holding a 16th of its capacity.
 constexpr size_t kShard = 100;
 
 int deleted = 0;
@@ -36,7 +34,6 @@ TEST_F(LevelDbCache, AReleasedEntryLargerThanItsShardIsEvicted) {
 
 TEST_F(LevelDbCache, AnEntryLargerThanItsShardStaysWhileHeld) {
   leveldb::Cache::Handle* held = cache_->Insert("block", nullptr, 4 * kShard, &Delete);
-  // A second hold, released, leaves the first.
   leveldb::Cache::Handle* again = cache_->Lookup("block");
   ASSERT_NE(again, nullptr);
   cache_->Release(again);
@@ -51,7 +48,6 @@ TEST_F(LevelDbCache, AnEntryLargerThanItsShardStaysWhileHeld) {
   EXPECT_EQ(deleted, 1);
 }
 
-// The eviction is only past the shard's capacity: a released entry that fits stays cached.
 TEST_F(LevelDbCache, AReleasedEntryThatFitsItsShardStays) {
   cache_->Release(cache_->Insert("block", nullptr, kShard / 2, &Delete));
   leveldb::Cache::Handle* found = cache_->Lookup("block");
@@ -62,5 +58,5 @@ TEST_F(LevelDbCache, AReleasedEntryThatFitsItsShardStays) {
   EXPECT_EQ(deleted, 0);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

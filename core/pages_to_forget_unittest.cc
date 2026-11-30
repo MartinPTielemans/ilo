@@ -39,5 +39,5 @@ TEST(PagesToForgetTest, EachNavigationIsNotedOnceAndNoneForNoEntry) {
   EXPECT_EQ(pages.navigations(), (std::set<int>{7, 8}));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

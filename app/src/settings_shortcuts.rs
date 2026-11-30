@@ -1,23 +1,15 @@
-//! Settings › Shortcuts' rows: each command the user can give keys, by its name in
-//! `Command::names`, and the keys the app binds itself.
-
 use crate::shell::{Command, keystroke_label};
 use crate::theme::Appearance;
 
-/// The keys a row of the Shortcuts tab shows: a command's shortcut, or keys the app binds itself.
-/// Or the switch for whether those keys count the favorites, or whether Last Tab is the ninth.
 pub enum Keys {
     Of(Command),
-    /// Keys no command holds, which can't be changed: a binding's keystroke.
     Fixed(&'static str),
-    /// The click that opens a link, a tab or + New Tab in a split view, which no command holds.
     SplitClick,
     FavoritesNumbered,
     LastTabNinth,
 }
 
 impl Keys {
-    /// A row's keys that can't be changed, as a menu shows them.
     pub fn fixed(&self) -> Option<String> {
         match *self {
             Keys::Of(_) | Keys::FavoritesNumbered | Keys::LastTabNinth => None,
@@ -27,8 +19,6 @@ impl Keys {
     }
 }
 
-/// The click that splits: ⌥-click, and on Linux Shift+Alt-click too, since Openbox and Xfce take
-/// every Alt-click for themselves but leave one with Shift (#2755).
 fn split_click() -> &'static str {
     match (cfg!(target_os = "macos"), cfg!(target_os = "linux")) {
         (true, _) => "⌥-click",
@@ -37,8 +27,6 @@ fn split_click() -> &'static str {
     }
 }
 
-/// A Shortcuts row for `command`, by its name with no "…", as the tab lists a command it doesn't
-/// open.
 const fn of(command: Command) -> (&'static str, Keys) {
     let name = command.title();
     let name = match name.as_bytes() {
@@ -48,7 +36,6 @@ const fn of(command: Command) -> (&'static str, Keys) {
     (name, Keys::Of(command))
 }
 
-/// The Shortcuts tab, every command the user can give keys, in the menus' order and names.
 pub const SHORTCUTS: &[(&str, &[(&str, Keys)])] = &[
     (
         "Tabs",
@@ -69,8 +56,6 @@ pub const SHORTCUTS: &[(&str, &[(&str, Keys)])] = &[
             of(Command::NextTab),
             of(Command::PreviousTab),
             of(Command::RecentTab),
-            // Each its own row, as the Spaces', so ⌘1–⌘9 can go to them (#4491); the command
-            // bar's name for them.
             ("Go to Sidebar Item 1", Keys::Of(Command::SelectTab(0))),
             ("Go to Sidebar Item 2", Keys::Of(Command::SelectTab(1))),
             ("Go to Sidebar Item 3", Keys::Of(Command::SelectTab(2))),
@@ -209,7 +194,6 @@ pub const SHORTCUTS: &[(&str, &[(&str, Keys)])] = &[
             of(Command::PrivacyPolicy),
             of(Command::Passwords),
             of(Command::SiteSearchSettings),
-            // main.rs binds these.
             (concat!("Hide ", env!("PRODUCT_NAME")), Keys::Fixed("cmd-h")),
             ("Hide Others", Keys::Fixed("alt-cmd-h")),
             ("Minimize", Keys::Fixed("cmd-m")),

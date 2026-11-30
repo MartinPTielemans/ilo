@@ -32,8 +32,6 @@ namespace {
 using autofill::AddressDataManager;
 using autofill::AutofillProfile;
 
-// An address as Chromium's Web Data table makes one from its type tokens
-// (AddressAutofillTable::GetAutofillProfile): its country first, then each field it keeps.
 AutofillProfile ProfileOf(const bc_address& address) {
   std::string country;
   for (size_t i = 0; i < address.count; ++i) {
@@ -58,9 +56,6 @@ AutofillProfile ProfileOf(const bc_address& address) {
   return profile;
 }
 
-// Waits for the profile's addresses to load, as the store reads them after the profile opens, so
-// it knows which it has. It deletes itself once it's added them, or if the profile goes first:
-// the store tells its observers nothing as it shuts down.
 class AddAddresses : public AddressDataManager::Observer, public ProfileObserver {
  public:
   AddAddresses(Profile* profile,
@@ -70,19 +65,16 @@ class AddAddresses : public AddressDataManager::Observer, public ProfileObserver
       : addresses_(addresses), id_(id), add_(std::move(add)) {
     profile_observation_.Observe(profile);
     addresses_observation_.Observe(&addresses);
-    // Never before bc_profile_add_addresses returns, so the app has its answer first.
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&AddAddresses::OnAddressDataChanged,
                                   weak_factory_.GetWeakPtr()));
   }
 
-  // AddressDataManager::Observer:
   void OnAddressDataChanged() override {
     if (!addresses_->has_initial_load_finished()) {
       return;
     }
     const std::string& locale = g_browser_process->GetApplicationLocale();
-    // AddProfile adds in a task of its own, so GetProfiles doesn't yet list those added here.
     std::vector<const AutofillProfile*> had = addresses_->GetProfiles();
     std::vector<const AutofillProfile*> added;
     for (const AutofillProfile& profile : add_) {
@@ -97,7 +89,6 @@ class AddAddresses : public AddressDataManager::Observer, public ProfileObserver
     Done(added.size());
   }
 
-  // ProfileObserver:
   void OnProfileWillBeDestroyed(Profile* profile) override { Done(0); }
 
  private:
@@ -117,7 +108,7 @@ class AddAddresses : public AddressDataManager::Observer, public ProfileObserver
   base::WeakPtrFactory<AddAddresses> weak_factory_{this};
 };
 
-}  // namespace
+}
 
 bool AddImportedAddresses(Profile* profile, bc_id id, const bc_address* addresses, size_t count) {
   if (!profile || profile->IsOffTheRecord()) {
@@ -133,9 +124,8 @@ bool AddImportedAddresses(Profile* profile, bc_id id, const bc_address* addresse
   for (size_t i = 0; i < count; ++i) {
     add.push_back(ProfileOf(addresses[i]));
   }
-  // Deletes itself.
   new AddAddresses(profile, data->address_data_manager(), id, std::move(add));
   return true;
 }
 
-}  // namespace browser_core
+}

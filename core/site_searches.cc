@@ -22,13 +22,10 @@ constexpr char kSeeded[] = "browser_core.site_searches_seeded";
 
 struct SiteSearch {
   std::string_view name;
-  // The site's host, as Chrome names a site's search, which Tab is offered for.
   std::string_view keyword;
   std::string_view url;
 };
 
-// Arc's, which it seeds active into Chromium's keywords table. X has twitter.com's too, so a search
-// typed by its old name finds it. The list is the owner's to trim.
 constexpr SiteSearch kSiteSearches[] = {
     {"Google Drive", "drive.google.com", "https://drive.google.com/drive/search?q={searchTerms}"},
     {"Gmail", "mail.google.com", "https://mail.google.com/mail/u/0/#search/{searchTerms}"},
@@ -52,7 +49,7 @@ constexpr SiteSearch kSiteSearches[] = {
     {"Spotify", "spotify.com", "https://open.spotify.com/search/{searchTerms}"},
 };
 
-}  // namespace
+}
 
 void RegisterSiteSearchesPrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterBooleanPref(kSeeded, false);
@@ -76,7 +73,6 @@ void SeedSiteSearches(PrefService* prefs, TemplateURLService* engines) {
     data.SetShortName(base::UTF8ToUTF16(site.name));
     data.SetKeyword(keyword);
     data.SetURL(std::string(site.url));
-    // As one the user added, which Chrome never replaces with the site's own.
     data.safe_for_autoreplace = false;
     data.is_active = TemplateURLData::ActiveStatus::kTrue;
     engines->Add(std::make_unique<TemplateURL>(data));
@@ -90,8 +86,7 @@ const TemplateURL* SiteStarted(TemplateURLService* engines, const std::u16string
     return nullptr;
   }
   TemplateURLService::TemplateURLVector started;
-  engines->AddMatchingKeywords(prefix, /*supports_replacement_only=*/true, &started);
-  // Chrome's @ keywords search its own pages, and the engines it adds by itself stay inactive.
+  engines->AddMatchingKeywords(prefix, true, &started);
   auto engine = std::ranges::find_if(started, [](const TemplateURL* engine) {
     return engine->type() == TemplateURL::NORMAL && engine->CanBeUsedForKeywordMatching() &&
            engine->starter_pack_id() == template_url_starter_pack_data::StarterPackId::kNone &&
@@ -100,4 +95,4 @@ const TemplateURL* SiteStarted(TemplateURLService* engines, const std::u16string
   return engine == started.end() ? nullptr : *engine;
 }
 
-}  // namespace browser_core
+}

@@ -1,9 +1,4 @@
 # check.sh runs this at 480.
-# A Bluetooth device a page pairs with asks the user in the page's card, not in Chrome's dialogs
-# (#1701), which Chrome shows only on Linux and Windows. CI's runners have no Bluetooth, so the
-# driver's pair command asks as "Check device" would, through the core's own prompt
-# (bc_tab_pair_for_testing). For a PIN the card's field has the keyboard, and ↩ pairs with the PIN
-# as typed; for a passkey the card's × cancels; for a plain question its Pair agrees, with no PIN.
 
 log="$out/pair.log"
 step=0
@@ -14,7 +9,6 @@ exec 3> "$out/drive"
 await_load
 await '^browser: selected [0-9]' || fail "the app showed no tab"
 pair_tab=$(grep '^browser: selected [0-9]' "$log" | tail -1 | cut -d' ' -f3)
-# Where the card is: x y width height.
 pair_at() {
   grep "^browser: pair $pair_tab at " "$log" | tail -1 | cut -d' ' -f5-
 }
@@ -35,7 +29,6 @@ expect "^browser: pair $pair_tab Check device Passkey(\"123456\")\$" \
   "the core's passkey prompt didn't reach the app"
 expect "^browser: pair $pair_tab at " "the passkey prompt's card wasn't drawn"
 ../tools/window-screenshot.sh "$pid" "$out/pair-passkey.png" || fail "no window to capture"
-# The card's ×, 7 inside its top right corner and 22 square, as the chooser's.
 read -r pair_x pair_y pair_w pair_h << EOF
 $(pair_at)
 EOF
@@ -47,7 +40,6 @@ expect "^browser: pair $pair_tab ended\$" "× didn't take the card away"
 send pair "$pair_tab" confirm
 expect "^browser: pair $pair_tab Check device Confirm\$" "the core's question didn't reach the app"
 expect "^browser: pair $pair_tab at " "the question's card wasn't drawn"
-# Pair is the card's last row, 12 inside its bottom and left edges and 28 high.
 read -r pair_x pair_y pair_w pair_h << EOF
 $(pair_at)
 EOF

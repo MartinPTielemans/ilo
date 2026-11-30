@@ -6,8 +6,6 @@ use gpui::{AppContext, TestAppContext, point, px};
 use super::file_name;
 use crate::shell::{Command, Folders, Page, Shell, Split, recorder::Recorder};
 
-/// The shell with Work (1), its pinned tabs, a folder and Today tabs, one a split view, and Home
-/// (2), empty, Work shown.
 fn work(cx: &mut TestAppContext) -> (Rc<Recorder>, gpui::Entity<Shell>) {
     let host = Rc::new(Recorder::default());
     host.pinned_urls.borrow_mut().extend([
@@ -70,8 +68,6 @@ fn work(cx: &mut TestAppContext) -> (Rc<Recorder>, gpui::Entity<Shell>) {
     (host, shell)
 }
 
-/// The Space's menu saves it as Markdown named for it: its pinned rows, a folder holding its own
-/// nested under it, then its Today tabs, each tab of a split view a link.
 #[gpui::test]
 fn the_space_menu_exports_its_tabs_as_markdown(cx: &mut TestAppContext) {
     let (host, shell) = work(cx);
@@ -88,8 +84,6 @@ fn the_space_menu_exports_its_tabs_as_markdown(cx: &mut TestAppContext) {
     assert_eq!(saved, [("Work.md".to_string(), markdown.to_string(), 6)]);
 }
 
-/// The command bar's Export Space as Markdown… saves the Space shown, and an empty one is its
-/// name alone.
 #[gpui::test]
 fn the_command_exports_the_space_shown(cx: &mut TestAppContext) {
     let (host, shell) = work(cx);
@@ -103,7 +97,6 @@ fn the_command_exports_the_space_shown(cx: &mut TestAppContext) {
     );
 }
 
-/// A private window's Space is kept nowhere, so it has nothing to export.
 #[gpui::test]
 fn a_private_window_doesnt_export(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -115,7 +108,6 @@ fn a_private_window_doesnt_export(cx: &mut TestAppContext) {
     assert!(host.saved_markdown.take().is_empty());
 }
 
-/// A Space's file takes its name, without what a file's name can't hold anywhere.
 #[test]
 fn a_spaces_file_is_named_for_it() {
     assert_eq!(file_name("Work"), "Work.md");
@@ -124,9 +116,6 @@ fn a_spaces_file_is_named_for_it() {
     assert_eq!(file_name(""), "Space.md");
 }
 
-/// Settings' Export… saves each of the user's Spaces with its favorites and its pinned tabs,
-/// folders holding theirs nested under them, as the Space's menu writes them, and leaves an
-/// agent's Space and Today tabs out.
 #[gpui::test]
 fn settings_exports_every_space(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());

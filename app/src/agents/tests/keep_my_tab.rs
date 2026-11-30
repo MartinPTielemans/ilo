@@ -1,9 +1,3 @@
-//! Keep as My Tab (#4462 point 5), as the user does it from a tile's ⋯ menu: the page moves out of
-//! the thread into the user's own tabs in the Space they're in, the thread says so in one quiet
-//! line, and a later call of the thread's on it is refused with why (KT3). An assistant that asks
-//! to take a tab out is refused (KT4). Dragging it back onto the thread's card gives it back. The
-//! same for the product's own threads and for an outside app's.
-
 use super::kept::Run;
 use super::*;
 use crate::agents::keep::{GIVE_TO_USER, KEPT_THEIRS, ONLY_THE_USER};
@@ -11,7 +5,6 @@ use crate::agents::runner::Cli;
 use crate::agents::task::ilo::IloKind;
 use crate::agents::task::{Card, Line, TaskAction};
 
-/// The thread's Space, the first the browser makes, and its pages.
 const SPACE: u64 = 100;
 const SEATS: u64 = 41;
 const MAP: u64 = 43;
@@ -34,14 +27,12 @@ fn act(agents: &Entity<Agents>, key: &str, action: TaskAction, cx: &mut TestAppC
     cx.run_until_parked();
 }
 
-/// The Space `tab` is in, 0 for none.
 fn space_of(browser: &Made, tab: u64) -> u64 {
     (browser.tabs.borrow().iter())
         .find(|each| each.0 == tab)
         .map_or(0, |each| each.1)
 }
 
-/// The answer to `agent`'s call of `tool` on `tab`, refused at once or not.
 fn refusal(
     agents: &Entity<Agents>,
     agent: &str,
@@ -61,9 +52,6 @@ fn card(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) -> Card {
     (cards.into_iter().find(|card| card.agent == key)).expect("its card")
 }
 
-/// Keep as My Tab moves the page to the top of the user's Space in view, its sound on, and the
-/// thread's conversation says so in one quiet line with no button, by the page's title. The log
-/// has the user's keep, by its site.
 #[gpui::test]
 fn keep_as_my_tab_moves_the_page_to_the_users_tabs_and_says_so(cx: &mut TestAppContext) {
     let (run, thread) = started("keep-moves", cx);
@@ -72,7 +60,6 @@ fn keep_as_my_tab_moves_the_page_to_the_users_tabs_and_says_so(cx: &mut TestAppC
     assert_eq!(space_of(&run.browser, SEATS), 7);
     assert_eq!(run.browser.tabs.borrow()[0].0, SEATS, "at the top of Today");
     assert!(run.browser.muted.borrow().contains(&(SEATS, false)));
-    // The other page stays the thread's.
     assert_eq!(space_of(&run.browser, MAP), SPACE);
     let kept: Vec<_> = (run.talk(&thread, cx).lines.into_iter())
         .filter_map(|line| match line {
@@ -102,8 +89,6 @@ fn keep_as_my_tab_moves_the_page_to_the_users_tabs_and_says_so(cx: &mut TestAppC
     assert_eq!(card(&run.agents, &thread, cx).kept, [SEATS]);
 }
 
-/// Once kept, every call of the thread's on that tab is refused with KT3, never acted on, while
-/// its other page is still its own.
 #[gpui::test]
 fn a_call_on_a_kept_tab_is_refused_as_the_users(cx: &mut TestAppContext) {
     let (run, thread) = started("keep-refuses", cx);
@@ -124,8 +109,6 @@ fn a_call_on_a_kept_tab_is_refused_as_the_users(cx: &mut TestAppContext) {
     assert_eq!(refusal(&run.agents, &thread, "read_page", MAP, cx), None);
 }
 
-/// An assistant can't take a tab out of its thread: its give_tab_to_user, which a thread and an
-/// outside app both have, is refused with KT4 and moves nothing, and the log has the refusal.
 #[gpui::test]
 fn only_the_user_takes_a_tab_out_of_a_thread(cx: &mut TestAppContext) {
     let (run, thread) = started("keep-only-user", cx);
@@ -143,7 +126,6 @@ fn only_the_user_takes_a_tab_out_of_a_thread(cx: &mut TestAppContext) {
         "{:?}",
         log(&run.agents, &thread, cx)
     );
-    // Its step says the refusal, once.
     let did = crate::agents::tools::Did {
         tool: GIVE_TO_USER.into(),
         ..Default::default()
@@ -164,8 +146,6 @@ fn only_the_user_takes_a_tab_out_of_a_thread(cx: &mut TestAppContext) {
     }
 }
 
-/// The way back: the kept tab dragged onto the thread's card is the thread's again, in its Space,
-/// and its calls on it go on. Another tab of the user's isn't taken.
 #[gpui::test]
 fn a_kept_tab_given_back_is_the_threads_again(cx: &mut TestAppContext) {
     let (run, thread) = started("keep-back", cx);
@@ -183,8 +163,6 @@ fn a_kept_tab_given_back_is_the_threads_again(cx: &mut TestAppContext) {
     );
 }
 
-/// An outside app's session, as its tile's menu does it: the tab goes to the user's Space, the
-/// app's next call on it is refused with KT3, and dragged back it's the session's again.
 #[gpui::test]
 fn an_outside_apps_tab_is_kept_and_given_back_the_same(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -221,11 +199,9 @@ fn an_outside_apps_tab_is_kept_and_given_back_the_same(cx: &mut TestAppContext) 
     );
 }
 
-/// A private window's Space, which a private thread is asked from (#4465).
 #[cfg(header_space_private)]
 const PRIVATE: u64 = 9;
 
-/// A thread asked from the private window `PRIVATE`, with its two pages in its Space there.
 #[cfg(header_space_private)]
 fn started_private(name: &str, cx: &mut TestAppContext) -> (Run, String) {
     let run = Run::new(name, cx);
@@ -245,7 +221,6 @@ fn started_private(name: &str, cx: &mut TestAppContext) -> (Run, String) {
     (run, thread)
 }
 
-/// The thread's quiet lines of a keep.
 #[cfg(header_space_private)]
 fn keeps(run: &Run, thread: &str, cx: &mut TestAppContext) -> usize {
     (run.talk(thread, cx).lines.iter())
@@ -255,11 +230,6 @@ fn keeps(run: &Run, thread: &str, cx: &mut TestAppContext) -> usize {
         .count()
 }
 
-/// A private window's thread's tab, kept, goes into that window's own Space, the one move the core
-/// allows out of a private session, and never into a Space of the profile, whose history and
-/// cookies it would keep. The thread says so as any does (KT2), its later calls on the tab are
-/// refused (KT3), and the assistant still can't take one out itself (KT4). Its card offers no way
-/// back, as the core gives no tab into a private session's Space.
 #[cfg(header_space_private)]
 #[gpui::test]
 fn a_private_threads_tab_is_kept_in_its_own_private_window(cx: &mut TestAppContext) {
@@ -293,9 +263,6 @@ fn a_private_threads_tab_is_kept_in_its_own_private_window(cx: &mut TestAppConte
     assert_eq!(space_of(&run.browser, SEATS), PRIVATE);
 }
 
-/// Where the core refuses the keep, as once the private session has ended or on an engine without
-/// the move, nothing moves: the tab stays the thread's, to act on, the thread says no keep, and
-/// the activity log has the refusal.
 #[cfg(header_space_private)]
 #[gpui::test]
 fn a_refused_keep_leaves_the_tab_with_the_private_thread(cx: &mut TestAppContext) {

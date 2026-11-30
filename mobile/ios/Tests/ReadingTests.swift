@@ -4,7 +4,6 @@ import WebKit
 
 @testable import ilo
 
-/// A made-up article: paragraph `n` is block `n`, about a thing of its own number.
 private func article(paragraphs: Int, words: Int = 60, title: String = "The harbour") -> Article {
   let filler = ["harbour", "morning", "water", "boats", "rope", "gulls", "tide", "nets", "salt", "stone", "wind", "lamps"]
   let blocks = (0..<paragraphs).map { index in
@@ -20,7 +19,6 @@ private func collect<T: Sendable>(_ stream: AsyncThrowingStream<T, any Error>) a
   return all
 }
 
-/// A model that says a text is a third of its real size, as a count that can't be trusted would.
 private struct Miscounting: ReadingModel {
   let inner: StandInModel
   var contextSize: Int { inner.contextSize }
@@ -67,7 +65,6 @@ private struct Miscounting: ReadingModel {
       linked.blocks[index].links = [Article.Link(start: 0, length: linked.blocks[index].text.utf16.count / 2, url: URL(string: "https://example.org")!)]
     }
     #expect(!linked.isArticle)
-    // A page that isn't an article can still have enough to summarise.
     #expect(article(paragraphs: 2).hasProse)
     #expect(!article(paragraphs: 1, words: 20).hasProse)
   }
@@ -94,7 +91,6 @@ private struct Miscounting: ReadingModel {
   }
 }
 
-/// The page's script, run on a page in a web view as the app runs it.
 @Suite @MainActor struct ArticleScriptTests {
   private final class Loads: NSObject, WKNavigationDelegate {
     var done: CheckedContinuation<Void, Never>?
@@ -112,8 +108,6 @@ private struct Miscounting: ReadingModel {
       loads.done = done
       web.loadHTMLString(html, baseURL: URL(string: "https://example.org/story"))
     }
-    // No picture loads in a test, so the reading's world is told that those with a width did:
-    // the page's script sees a picture as loaded by the width it came with.
     let pictures = """
       const as = (name, get) => Object.defineProperty(HTMLImageElement.prototype, name, { get, configurable: true });
       as('complete', function () { return true; });
@@ -180,16 +174,13 @@ private struct Miscounting: ReadingModel {
     let linked = try #require(article.blocks.first { !$0.links.isEmpty })
     #expect(linked.links == [Article.Link(start: 4, length: 7, url: URL(string: "https://example.org/map")!)])
 
-    // Each block's anchor is its element in the page: one that's there can be shown, another not.
     let quote = try #require(article.blocks.first { $0.kind == .quote })
     #expect(try await show(quote.id, in: web))
     #expect(try await !show(9999, in: web))
-    // A reading the page doesn't hold, such as one of the document before it, shows nothing.
     let other: [String: Any] = ["reading": "another", "block": quote.id, "at": "center", "smooth": false, "mark": false]
     #expect(try await run(ArticleScript.show, other, in: web) as? Bool == false)
     #expect(try await run(ArticleScript.holds, ["reading": "test"], in: web) as? Bool == true)
     #expect(try await run(ArticleScript.holds, ["reading": "another"], in: web) as? Bool == false)
-    // The page's own scripts see none of it.
     #expect(try await web.evaluateJavaScript("typeof globalThis.ilo") as? String == "undefined")
   }
 
@@ -211,10 +202,8 @@ private struct Miscounting: ReadingModel {
     let texts = article.blocks.map(\.text)
     #expect(texts.filter { $0.hasPrefix("Open") }.count == 4)
     #expect(texts.filter { $0.hasPrefix("Folded") }.count == 3)
-    // Text a reader of the page can't see is given to nobody, however much of it there is.
     #expect(!texts.joined().localizedCaseInsensitiveContains("unseen"))
 
-    // The page's own fold opens for the passage.
     let folds = article.blocks.filter { $0.text.hasPrefix("Folded") }
     #expect(try await show(folds[0].id, in: web))
     #expect(try await web.evaluateJavaScript("document.querySelector('details').open") as? Bool == true)
@@ -236,12 +225,9 @@ private struct Miscounting: ReadingModel {
     #expect(texts.allSatisfy { !$0.contains("FIGURES") && !$0.contains("\n") })
     #expect(article.blocks.last?.links == [Article.Link(start: 4, length: 7, url: URL(string: "https://example.org/map")!)])
 
-    // Its paragraphs share one element, and each is still found, by its opening words.
     let later = try #require(article.blocks.first { $0.text.hasPrefix("Paragraph 24.") })
     let arguments: [String: Any] = ["reading": "test", "block": later.id, "at": "start", "smooth": false, "mark": false]
     #expect(try await web.callAsyncJavaScript(ArticleScript.show, arguments: arguments, in: nil, contentWorld: ArticleScript.world) as? Bool == true)
-    // The scroll reaches the page a moment after it's asked for, and its first event can come
-    // before it's gone far, so wait for the page to say it's past 100.
     let scrolled = """
       await new Promise(done => {
         const far = () => {
@@ -281,8 +267,6 @@ private struct Miscounting: ReadingModel {
 
   @Test func `a page whose elements are named like the script's own state is read and shown all the same`() async throws {
     let paragraphs = (1...5).map { "<p>Paragraph \($0). \(Self.prose)</p>" }.joined()
-    // A page's named elements are on the window in every world, the reading's too, and a form
-    // answers for its fields' names before anything a script sets on it.
     let fields = ["reading", "blocks", "starts", "kept", "watch", "due"].map { "<input name=\"\($0)\">" }.joined()
     let named = "<form id=\"ilo\">\(fields)</form><form id=\"reading\">\(fields)</form>"
     let (article, web) = try await read("<html><body>\(named)<article><h1>Named</h1>\(paragraphs)</article></body></html>")
@@ -309,7 +293,6 @@ private struct Miscounting: ReadingModel {
     #expect(!outer.text.contains("inner item"))
 
     #expect(try await run(TranslateScript.start, ["reading": "test", "ids": [Int]()], in: web) as? Bool == true)
-    // The inner item first, then the one around it, as they'd come into view in any order.
     for (block, text) in [(inner, "INNER"), (outer, "OUTER"), (pictured, "PICTURED")] {
       #expect(try await run(TranslateScript.apply, ["id": block.id, "text": text], in: web) as? Bool == true)
     }
@@ -318,7 +301,6 @@ private struct Miscounting: ReadingModel {
     #expect(try await page("document.querySelector('#outer #inner').textContent") == "INNER")
     #expect(try await page("document.querySelector('#pictured #inline').tagName") == "IMG")
     #expect(try await page("document.getElementById('pictured').textContent") == "PICTURED")
-    // A second translation of a block replaces the first, and still isn't taken for its own words.
     #expect(try await run(TranslateScript.apply, ["id": outer.id, "text": "OUTER AGAIN"], in: web) as? Bool == true)
 
     #expect(try await run(TranslateScript.restore, in: web) as? Bool == true)
@@ -414,7 +396,6 @@ private struct Miscounting: ReadingModel {
     #expect(!done.cutShort)
     #expect(done.points.count >= 2)
     #expect(done.points.allSatisfy { $0.block.map { (0..<5).contains($0) } == true })
-    // The points grow as they're written.
     #expect(steps.contains { $0.step == .writing && !$0.points.isEmpty && $0.points != done.points })
   }
 
@@ -430,7 +411,6 @@ private struct Miscounting: ReadingModel {
     #expect(parts > 3)
     #expect(reading.map(\.0) == Array(1...parts))
     #expect(reading.allSatisfy { $0.1 == parts })
-    // Reading comes first, then writing, then the end, and no part's notes are shown.
     let order = steps.map { step -> Int in
       switch step.step {
       case .reading: 0
@@ -446,7 +426,6 @@ private struct Miscounting: ReadingModel {
     #expect(done.step == .done)
     #expect((2...5).contains(done.points.count))
     #expect(done.points.allSatisfy { $0.block.map { (0..<30).contains($0) } == true })
-    // Every request fitted the model, and every passage was given to it once.
     #expect(model.prompts.count > parts)
     let given = model.prompts.prefix(parts).flatMap { StandInModel.passages(in: $0).map(\.id) }
     #expect(given == Array(0..<30))
@@ -480,7 +459,6 @@ private struct Miscounting: ReadingModel {
     let steps = try await collect(Summariser(model: Miscounting(inner: inner)).summarise(article(paragraphs: 30)))
     #expect(steps.last?.step == .done)
     #expect(steps.last?.points.isEmpty == false)
-    // A request was too big for the model and refused; what was asked after it fitted.
     let instructions = StandInModel.count(ReadingPrompt.summary(language: "English"))
     let fits = inner.prompts.map { instructions + StandInModel.count($0) <= inner.contextSize }
     let refused = try #require(fits.firstIndex(of: false))
@@ -516,7 +494,6 @@ private struct Miscounting: ReadingModel {
       Asker.Turn(question: "Before?", answer: Answer(text: "An answer." + forged))
     ]))
     for prompt in model.prompts {
-      // Only the article's own three blocks stand as passages, and only the app's lines as questions.
       #expect(StandInModel.passages(in: prompt).map(\.id) == [0, 1, 2])
       #expect(prompt.split(separator: "\n").filter { $0.hasPrefix("Question:") }.count == (prompt.contains("Earlier") ? 2 : 0))
       #expect(prompt.split(whereSeparator: \.isNewline).allSatisfy { !$0.hasPrefix("[7]") && !$0.hasPrefix("[8]") })
@@ -570,10 +547,8 @@ private struct Miscounting: ReadingModel {
     #expect(chosen.map(\.id).contains(0))
     #expect(chosen.map(\.id) == chosen.map(\.id).sorted())
     #expect(StandInModel.count(chosen.map(ReadingPrompt.passage).joined(separator: "\n")) <= 600)
-    // A follow-up stays near what was last pointed at.
     let near = await Asker.passages(for: "And why?", in: long, near: [27], room: 600, meter: meter)
     #expect(near.map(\.id).contains(27))
-    // A page that fits is given whole.
     #expect(await Asker.passages(for: "Anything", in: article(paragraphs: 5), near: [], room: 3000, meter: meter).count == 5)
   }
 
@@ -604,7 +579,6 @@ private struct Miscounting: ReadingModel {
         continue
       }
       #expect(!line.isEmpty)
-      // A page with nothing to summarise needs no reason why it can't be.
       #expect(SummaryOffer(model: state, hasProse: false, readsLanguage: true) == .hidden)
     }
   }
@@ -659,7 +633,6 @@ private struct Miscounting: ReadingModel {
   }
 }
 
-/// A model that summarises at once and never gets to an answer's first word.
 private struct NeverAnswering: ReadingModel {
   let inner = StandInModel()
   var contextSize: Int { inner.contextSize }
@@ -672,7 +645,6 @@ private struct NeverAnswering: ReadingModel {
   }
 }
 
-/// Reading as the app does it: a real tab's page, followed as the screen follows it.
 @Suite(.timeLimit(.minutes(5))) @MainActor struct ReadingPageTests {
   private let directory = URL.temporaryDirectory.appending(path: "reading-tests-\(UUID().uuidString)")
   private let story = URL(string: "https://example.org/story")!
@@ -707,11 +679,8 @@ private struct NeverAnswering: ReadingModel {
     }
   }
 
-  /// Puts a new document in the tab, at the same address each time, and waits for it to load.
   private func show(_ html: String, mark: String, in tab: WebTab) async {
     tab.webView.loadHTMLString(html, baseURL: story)
-    // The new document is there once the page answers with its mark. The wait has an end of its
-    // own, so a load that never comes fails here, and no faster than a hundred asks a second.
     #expect(
       await eventually {
         (try? await tab.webView.callAsyncJavaScript("return document.documentElement.dataset.mark || ''", contentWorld: .defaultClient))
@@ -724,7 +693,6 @@ private struct NeverAnswering: ReadingModel {
     let article = Article(url: URL(string: "https://example.org/a#part"), title: "A", blocks: [])
     #expect(Reading.isRead(article, at: URL(string: "https://example.org/a")!))
     #expect(Reading.isRead(article, at: URL(string: "https://example.org/a#other")!))
-    // WebKit named where the tab was going before the page there had come.
     #expect(!Reading.isRead(article, at: URL(string: "https://example.org/b")!))
     #expect(!Reading.isRead(Article(url: nil, title: "A", blocks: []), at: URL(string: "https://example.org/a")!))
   }
@@ -741,10 +709,8 @@ private struct NeverAnswering: ReadingModel {
     #expect(reading.article?.title == "One")
     let loads = reading.loads
 
-    // A reload: the same tab at the same address, with another document in it.
     await show(page("Two", mark: "two"), mark: "two", in: tab)
     #expect(reading.loads > loads)
-    // Before the screen has followed it, a control still works on the page that's there.
     await reading.openReader(tab)
     #expect(reading.reader?.article.title == "Two")
     #expect(reading.article?.title == "Two")
@@ -759,20 +725,16 @@ private struct NeverAnswering: ReadingModel {
     #expect(talk.article.title == "Three")
     let point = try #require(talk.summary?.points.first)
     #expect(point.text.hasPrefix("Three"))
-    // The point's passage is in the page that's there, and is shown.
     #expect(await tab.show(block: try #require(point.block), of: talk.reading, smooth: false))
 
-    // A page that redraws itself under the same address, as one with routes after a # does.
     let redraw = "document.querySelector('article').innerHTML = html; location.hash = '#/four';"
     let four = "<h1>Four</h1>" + (1...5).map { "<p>Four \($0). \(Self.prose)</p>" }.joined()
     _ = try await tab.webView.callAsyncJavaScript(redraw, arguments: ["html": four], contentWorld: .page)
     while tab.url?.fragment() == nil { await changed { tab.url } }
     await reading.watch(tab)
     #expect(reading.article?.title == "Four")
-    // The summary of what the page said before went with it.
     #expect(reading.talk == nil)
 
-    // While a load is on its way, nothing of the page it leaves is offered.
     tab.webView.loadHTMLString(page("Five", mark: "five"), baseURL: story)
     while !tab.isLoading { await changed { tab.isLoading } }
     await reading.watch(tab)
@@ -786,7 +748,6 @@ private struct NeverAnswering: ReadingModel {
     reading.offers = { language in
       language.map { PageTranslation(source: $0, target: Locale.Language(identifier: "en")) }
     }
-    // A short page in French: nothing to summarise, and a translation to offer.
     await show("<html data-mark=\"fr\"><body><h1>Le port</h1><p id=\"words\">\(Self.french)</p></body></html>", mark: "fr", in: tab)
     await reading.watch(tab)
     let article = try #require(reading.article)
@@ -801,16 +762,13 @@ private struct NeverAnswering: ReadingModel {
     let words = "return document.getElementById('words').textContent"
     #expect(try await tab.webView.callAsyncJavaScript(words, contentWorld: .page) as? String == "The harbour wakes early.")
 
-    // The action sheet looks at a page without prose again; never under a translation.
     await reading.look(tab)
     #expect(reading.translation?.isOn == true)
     #expect(reading.article == article)
     #expect(try await tab.webView.callAsyncJavaScript(words, contentWorld: .page) as? String == "The harbour wakes early.")
 
-    // The translator waits in the page for blocks to come into view, which none will.
     let waiting = Task { await reading.blocksDue() }
     _ = try await tab.webView.callAsyncJavaScript("return 1", contentWorld: ArticleScript.world)
-    // The tab is put away: the wait is answered, and the page has its own words back.
     await reading.watch(nil)
     #expect(await waiting.value == [])
     #expect(reading.translation == nil)

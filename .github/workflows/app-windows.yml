@@ -1,23 +1,13 @@
-# The UI builds and its tests pass on Windows, and its screens are captured there (AGENTS.md, Hit
-# every surface: Platforms). The browser needs the engine engine-windows-cross.yml builds to link,
-# so this is the UI's library and the preview, which need none, and the browser checked without
-# linking. GitHub's hosted runners only: the self-hosted one never runs a pull request's code.
 name: UI on Windows
 
 on:
-  # Main alone: a branch runs this at queue:ready, below (#2199). An engine release's tag, pushed
-  # with the owner's token, starts nothing here. The action and script its jobs run are its own
-  # too (#3760).
   push:
     branches: [main]
     paths: [app/**, core/public/**, tools/parity.sh, tools/window-capture.ps1, .github/workflows/app-windows.yml, .github/actions/tree-proof/**, .github/scripts/tree-proven.sh, '!**/*.md']
-  # A pull request as it's labelled queue:ready, and each push to it after; a fork's on each push.
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     paths: [app/**, core/public/**, tools/parity.sh, tools/window-capture.ps1, .github/workflows/app-windows.yml, .github/actions/tree-proof/**, .github/scripts/tree-proven.sh, '!**/*.md']
-  # A branch's head before its pull request is ready, such as a lane's Windows code.
   workflow_dispatch:
-  # CI's run for a branch's push that touches what only Windows compiles (.github/scripts/ci-changes.cjs).
   workflow_call:
     inputs:
       from_ci:
@@ -28,18 +18,11 @@ on:
 permissions:
   contents: read
 
-# A pull request's newer push cancels its older run, as does a branch's newer dispatch. Main's runs
-# each get a group of their own, so none is cancelled, or replaced while it waits. So does a run
-# another label started, which skips its job: in the pull request's group it would cancel the run
-# in progress, which the merge queue reads as a failure (#1506). CI's call gets one of its own, as
-# a push's CI run is never cancelled: the next push's would check only what that push added.
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.from_ci && github.run_id || github.event.label && github.event.label.name != 'queue:ready' && github.run_id || github.event.pull_request.number || github.ref != 'refs/heads/main' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  # A push to main whose tree a pull request or a dispatch already passed the tests on skips them,
-  # saying which run passed them (#2198). The tests record the tree they passed on at their end.
   proven:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -62,8 +45,6 @@ jobs:
 
   test:
     needs: proven
-    # 10.9 minutes of a Windows runner, so a pull request from a branch here runs it once it's
-    # labelled queue:ready, not at each push before (#2199).
     if: >-
       !cancelled() && !needs.proven.outputs.test && (
       github.event_name != 'pull_request' ||
@@ -77,15 +58,12 @@ jobs:
         shell: bash
         working-directory: app
     steps:
-      # setup.sh and the patches it applies need the repository's line endings.
       - run: git config --global core.autocrlf false
         working-directory: .
       - uses: actions/checkout@v4
 
       - run: rustup update stable --no-self-update
 
-      # Every ref reads main's build cache, and main alone saves one: a copy saved by each
-      # branch pushed main's out of the repository's 10 GB (#1969).
       - id: cache
         uses: actions/cache/restore@v4
         with:
@@ -99,20 +77,14 @@ jobs:
       - run: ./setup.sh
       - run: cargo test --release --lib
       - run: cargo build --release --bin preview
-      # The bridge an agent's MCP client runs to reach the browser's named pipe, and the ilo command,
-      # which reaches it as one more client.
       - run: cargo build --release --bin mcp-bridge --bin ilo-command
-      # windows/Cargo.lock pins what ships, seeded from ../Cargo.lock (#3966); a stale one fails here,
-      # with the fix in its error, before the check below.
       - name: Is windows/Cargo.lock seeded from Cargo.lock?
         run: |
           cargo metadata --locked --format-version 1 --manifest-path windows/Cargo.toml >/dev/null || {
             echo "::error file=app/windows/Cargo.lock::app/windows/Cargo.lock is behind app/Cargo.lock. In app/, run: cp Cargo.lock windows/Cargo.lock && cargo metadata --format-version 1 --manifest-path windows/Cargo.toml >/dev/null, and commit windows/Cargo.lock."
             exit 1
           }
-      # The browser, Browser.dll, unlinked, as it links the engine: its Windows code and the driver's.
       - run: cargo check --release --locked --manifest-path windows/Cargo.toml --target-dir target
-      # What follows decides nothing, so this tree has passed.
       - uses: ./.github/actions/tree-proof
         with:
           job: app-windows-test
@@ -126,10 +98,6 @@ jobs:
             app/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      # The screens tools/parity.sh captures on Linux, here on the runner's desktop, which GPUI draws
-      # on with Direct3D's software adapter. The desktop starts at 1024 by 768, smaller than the
-      # preview's window. It only reports: nothing here fails the job. The sheet is ImageMagick's, which
-      # the runner's image has (actions/runner-images, its Windows toolset).
       - name: Capture the parity screens
         continue-on-error: true
         run: |

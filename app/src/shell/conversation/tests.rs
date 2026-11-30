@@ -1,6 +1,3 @@
-//! A task's card and its conversation in the page area, on a host that records what the shell asks
-//! of the core.
-
 use gpui::EntityInputHandler as _;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -27,7 +24,6 @@ use crate::text_input::TextInput;
 use crate::tokens::shell::conversation::ilo::TEXT_LINE as ILO_TEXT_LINE;
 use crate::tokens::shell::conversation::{INSET, SITE, SITE_GAP, STRETCH_GAP, TRACE_LINE};
 
-/// How tall `lines` of a stretch stand, one over the next with the log's gap between.
 fn lines_high(lines: f32) -> f32 {
     lines * TRACE_LINE + (lines - 1.) * STRETCH_GAP
 }
@@ -65,7 +61,6 @@ pub(super) fn card() -> Card {
     }
 }
 
-/// A step of a trace, under way or done.
 pub(super) fn step(key: usize, title: &str, running: bool) -> TraceStep {
     TraceStep {
         kind: Default::default(),
@@ -83,7 +78,6 @@ pub(super) fn step(key: usize, title: &str, running: bool) -> TraceStep {
     }
 }
 
-/// Task-1's conversation as it works, `steps` steps in.
 pub(super) fn conversation(steps: usize) -> Conversation {
     let items = (0..steps)
         .map(|key| TraceItem::Step(step(key, "Opened skyscanner.net", key + 1 == steps)))
@@ -124,8 +118,6 @@ pub(super) fn conversation(steps: usize) -> Conversation {
     }
 }
 
-/// The request the conversation's view holds out for `tab`'s picture, as it asked for it. Not the
-/// app's counter less one: the tests run on threads of one process, which all take from it.
 fn picture_request(shell: &Entity<Shell>, tab: u64, cx: &mut VisualTestContext) -> u64 {
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
     view.read_with(cx, |view, _| {
@@ -135,16 +127,12 @@ fn picture_request(shell: &Entity<Shell>, tab: u64, cx: &mut VisualTestContext) 
     })
 }
 
-/// The user's Space 1 with tabs 10 and 11, 10 shown, and task-1's Space 3 with tab 30, whose card
-/// is at the top of Space 1's Today; a click on the card shows its conversation. Without motion,
-/// so the area is in place at once.
 pub(super) fn shown(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
     shown_with(card(), cx)
 }
 
-/// As `shown`, with `card` for task-1's.
 fn shown_with(
     card: Card,
     cx: &mut TestAppContext,
@@ -210,10 +198,6 @@ fn shown_with(
     (shell, host, cx)
 }
 
-/// The conversation the Agents send a window that shows it is made before the window's shell
-/// changes: the core reads its pages from a window's shell, which can't be read while it's being
-/// changed. Made inside the change, it took the app down once a task changed with its
-/// conversation open.
 #[gpui::test]
 fn the_agents_send_a_shown_conversation_made_before_its_shell_changes(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -221,7 +205,6 @@ fn the_agents_send_a_shown_conversation_made_before_its_shell_changes(cx: &mut T
     let weak = shell.downgrade();
     cx.update(|_, cx| {
         let reads = weak.clone();
-        // As the core's Browser::tab reads a page's title and address from the window's shell.
         let made = move |agent: &str, cx: &gpui::App| {
             reads.upgrade()?.read(cx).talk_agent()?;
             (agent == "task-1").then(|| conversation(1))
@@ -242,8 +225,6 @@ fn the_agents_send_a_shown_conversation_made_before_its_shell_changes(cx: &mut T
     );
 }
 
-/// Task-1's conversation shown, its page 30 its card's last and one whose picture the agents'
-/// rules let a kept card keep.
 fn kept_card_shown(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
@@ -257,10 +238,6 @@ fn kept_card_shown(
     (shell, host, cx)
 }
 
-/// Whether a kept card may keep a page's picture is the agents' rules', asked as the
-/// conversation the Agents send is set, inside the shell's change, so the question carries the
-/// page's address. Looked up from the shell there, the app went down at the first thread opened
-/// by its card.
 #[gpui::test]
 fn the_agents_send_a_conversation_whose_pictures_are_judged_before_its_shell_changes(
     cx: &mut TestAppContext,
@@ -287,9 +264,6 @@ fn the_agents_send_a_conversation_whose_pictures_are_judged_before_its_shell_cha
     );
 }
 
-/// A picture the conversation asked for comes while the shell changes, as the core answers in
-/// the shell's update: whether its card may keep it is still judged, without reading the shell,
-/// and the card is told.
 #[gpui::test]
 fn a_picture_that_comes_is_judged_for_its_card_without_reading_the_shell(cx: &mut TestAppContext) {
     let (shell, host, cx) = kept_card_shown(cx);
@@ -308,9 +282,6 @@ fn a_picture_that_comes_is_judged_for_its_card_without_reading_the_shell(cx: &mu
     );
 }
 
-/// A page watched over the conversation goes back into its picture after its pages changed: the
-/// pictures taken again are judged for the card from inside the shell's change, without reading
-/// the shell.
 #[gpui::test]
 fn pictures_taken_again_are_judged_for_the_card_without_reading_the_shell(cx: &mut TestAppContext) {
     let (shell, host, cx) = kept_card_shown(cx);
@@ -328,8 +299,6 @@ fn pictures_taken_again_are_judged_for_the_card_without_reading_the_shell(cx: &m
     );
 }
 
-/// A click on the notification a task's need posted opens its card's conversation, as the card's
-/// click does, and leaves it open if it shows already, where the card's click would put it away.
 #[gpui::test]
 fn a_needs_notification_opens_its_task(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -364,7 +333,6 @@ fn a_needs_notification_opens_its_task(cx: &mut TestAppContext) {
     );
 }
 
-/// A host for the needs that says ilo is in the background and posts nowhere.
 struct NoNeeds;
 
 impl crate::needs_you::Host for NoNeeds {
@@ -378,9 +346,6 @@ impl crate::needs_you::Host for NoNeeds {
     fn notify(&self, _: u64, _: &str, _: &str) {}
 }
 
-/// A click on the card shows its conversation in the page area, with the reply field's keyboard;
-/// its pages are pictured only while it shows, and again as what it does changes. Return sends
-/// the reply and ⌘. stops the task.
 #[gpui::test]
 fn the_card_shows_its_conversation(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -416,8 +381,6 @@ fn the_card_shows_its_conversation(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"task task-1 Stop".to_string()));
 }
 
-/// ↩ that ends a Japanese composition in the reply field is the input method's: it commits the
-/// text and sends nothing, and the next ↩ sends what was committed.
 #[gpui::test]
 fn return_committing_japanese_in_the_reply_field_sends_nothing(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -452,9 +415,6 @@ fn return_committing_japanese_in_the_reply_field_sends_nothing(cx: &mut TestAppC
     );
 }
 
-/// An outside agent's session shows its steps one by one, with no ask, and in the reply field's
-/// place a line that says to talk to it where it was started: the window keeps the keyboard, so
-/// typing and Return send nothing, and ⌘. still stops it.
 #[gpui::test]
 fn a_sessions_conversation_has_no_reply_field(cx: &mut TestAppContext) {
     let session = Card {
@@ -479,7 +439,6 @@ fn a_sessions_conversation_has_no_reply_field(cx: &mut TestAppContext) {
     };
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    // Its trace opens as it first draws, and shimmers from the next frame.
     for _ in 0..2 {
         view.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
@@ -504,9 +463,6 @@ fn a_sessions_conversation_has_no_reply_field(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"task session-1 Stop".to_string()));
 }
 
-/// Esc steps back to the Space's tab and never stops the task, its pictures let go; a second click
-/// shows it again, pictured again, and ⌘W then leaves it as Esc does: the thread keeps working
-/// and its card stays in the list (#4412). ⌘. alone stops it, from the UI and from a page.
 #[gpui::test]
 fn escape_and_command_w_leave_and_only_command_period_stops(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -555,8 +511,6 @@ fn escape_and_command_w_leave_and_only_command_period_stops(cx: &mut TestAppCont
             );
         });
     }
-    // ⌘. stops it, with the reply field's keyboard and with a page's. Its card's click shows it,
-    // and closes it once shown.
     for page in [false, true] {
         shell.update(cx, |shell, cx| {
             if shell.talk_agent().is_none() {
@@ -576,9 +530,6 @@ fn escape_and_command_w_leave_and_only_command_period_stops(cx: &mut TestAppCont
     }
 }
 
-/// A task's pages stand in a rail beside its conversation, one view with no switch: a tile's click
-/// opens its page, focusing no page; Esc puts the page back in its tile with the keyboard back in
-/// the reply field, and Esc again closes the task.
 #[gpui::test]
 fn two_pages_stand_in_the_rail_beside_the_conversation(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -625,9 +576,6 @@ fn two_pages_stand_in_the_rail_beside_the_conversation(cx: &mut TestAppContext) 
     assert_eq!(shell.read_with(cx, |shell, _| shell.task_shown()), None);
 }
 
-/// A tile's menu, from its ⋯ and from a right click on the tile, has Keep as My Tab (KT1), which
-/// asks the core to keep that page as the user's. The ⋯'s press opens the menu and doesn't show
-/// the page, as the tile's own click would.
 #[gpui::test]
 fn a_tiles_menu_keeps_its_page_as_the_users(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -643,9 +591,7 @@ fn a_tiles_menu_keeps_its_page_as_the_users(cx: &mut TestAppContext) {
     use crate::tokens::shell::task::{RAIL_HEAD, RAIL_HEAD_X};
     let keep = super::KEEP_AS_MY_TAB;
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    // Each tile's picture, under its head.
     let pictures = view.read_with(cx, |view, _| view.drawn.borrow().clone());
-    // The ⋯ ends the tile's head, at its inset from the tile's right edge.
     let picture = pictures[0].1;
     let more = point(
         picture.right() - px(RAIL_HEAD_X + SPACE_MORE / 2.),
@@ -674,8 +620,6 @@ fn a_tiles_menu_keeps_its_page_as_the_users(cx: &mut TestAppContext) {
     );
 }
 
-/// The thread's line of the keep reads as one quiet sentence after the mark, by the page's title
-/// (KT2).
 #[gpui::test]
 fn a_kept_tabs_line_says_the_user_kept_it(_: &mut TestAppContext) {
     let head = super::ilo_head(
@@ -690,9 +634,6 @@ fn a_kept_tabs_line_says_the_user_kept_it(_: &mut TestAppContext) {
     );
 }
 
-/// One view at every width: wide, the tiles stand one under another at the area's right edge, past
-/// the conversation's column; narrow, they fall to one row under the header. Either way the
-/// conversation's lines and its reply field show with them.
 #[gpui::test]
 fn one_view_at_every_width(cx: &mut TestAppContext) {
     use crate::tokens::shell::task::RAIL_BREAKPOINT;
@@ -708,7 +649,6 @@ fn one_view_at_every_width(cx: &mut TestAppContext) {
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
     let draw = |wide: f32, cx: &mut VisualTestContext| {
         cx.simulate_resize(size(px(wide), px(900.)));
-        // The first frame learns the area's width; the second lays the rail out by it.
         for _ in 0..2 {
             view.update(cx, |_, cx| cx.notify());
             cx.run_until_parked();
@@ -749,9 +689,6 @@ fn one_view_at_every_width(cx: &mut TestAppContext) {
     );
 }
 
-/// The column is the reference's 832 at most (#4396), and beside the rail never under 520: the
-/// rail goes where the column at its least, its insets and the 300-wide rail at its edge don't
-/// all fit.
 #[test]
 fn the_rail_goes_where_the_column_at_its_least_wouldnt_fit() {
     use crate::tokens::shell::conversation::{COLUMN, COLUMN_LEAST};
@@ -763,8 +700,6 @@ fn the_rail_goes_where_the_column_at_its_least_wouldnt_fit() {
     );
 }
 
-/// The thread's area as drawn at `area` points across, with its pages or none: where its column
-/// and its reply field are, and the rail's tiles.
 fn stage_at(
     area: f32,
     pages: bool,
@@ -785,7 +720,6 @@ fn stage_at(
     stage_drawn(area, &shell, &view, cx)
 }
 
-/// As `stage_at`, its window resized so the area is `area` across.
 fn stage_drawn(
     area: f32,
     shell: &Entity<Shell>,
@@ -799,14 +733,12 @@ fn stage_drawn(
     use gpui::size;
     let drawn = |wide: f32, cx: &mut VisualTestContext| {
         cx.simulate_resize(size(px(wide), px(900.)));
-        // The first frame learns the area's width; the second lays the rail out by it.
         for _ in 0..2 {
             redraw(shell, view, cx);
         }
         view.read_with(cx, |view, _| view.drawn_at.get())
             .expect("no area")
     };
-    // The window is the area and the sidebar beside it.
     let beside = 2000. - f32::from(drawn(2000., cx).size.width);
     let at = drawn(area + beside, cx);
     assert_eq!(at.size.width, px(area), "the area");
@@ -815,16 +747,10 @@ fn stage_drawn(
     (at, column, tiles)
 }
 
-/// At a narrow, a middle and a wide area, with the rail shut and open, the column is the room
-/// left of the rail less its insets, at most 832, in that room's middle; beside the rail it's never
-/// under 520, and the rail is 300 wide at its edge. Narrower than the rail allows, the pages fall
-/// to a row under the header and the column has the area.
 #[gpui::test]
 fn the_column_keeps_its_width_in_the_middle_of_the_room_left_of_the_rail(cx: &mut TestAppContext) {
     use crate::tokens::shell::conversation::{COLUMN, COLUMN_LEAST};
     use crate::tokens::shell::task::{RAIL_BREAKPOINT, RAIL_EDGE, RAIL_WIDTH};
-    // The owner's 1800-wide window less the sidebar, a middle one, the narrowest with the rail
-    // beside and one just under it, and a narrow one.
     for area in [1572., 1100., RAIL_BREAKPOINT, RAIL_BREAKPOINT - 1., 700.] {
         for pages in [false, true] {
             let (at, column, tiles) = stage_at(area, pages, cx);
@@ -848,7 +774,6 @@ fn the_column_keeps_its_width_in_the_middle_of_the_room_left_of_the_rail(cx: &mu
                         assert_eq!(at.right() - tile.right(), px(RAIL_EDGE), "{case}");
                     }
                 }
-                // Across, under the header, over the column.
                 (true, false) => assert!(
                     tiles.iter().all(|(_, tile)| tile.bottom() < column.top()),
                     "{case}: {tiles:?}"
@@ -858,8 +783,6 @@ fn the_column_keeps_its_width_in_the_middle_of_the_room_left_of_the_rail(cx: &mu
     }
 }
 
-/// A resize moves the column and the rail at once, with no slide: only the thread's pages coming
-/// and going do (full screen is a resize of its own).
 #[gpui::test]
 fn a_resize_moves_the_column_with_no_slide(cx: &mut TestAppContext) {
     use crate::tokens::shell::task::RAIL_BREAKPOINT;
@@ -876,8 +799,6 @@ fn a_resize_moves_the_column_with_no_slide(cx: &mut TestAppContext) {
     }
 }
 
-/// While its task works every page says Working, where each reads `page_mark`: the rail's tile.
-/// A page that has finished loading, or that the task isn't in, is still Working: Done comes only with the task.
 #[gpui::test]
 fn a_working_tasks_pages_all_say_working_where_each_is_read(cx: &mut TestAppContext) {
     let mut working = card();
@@ -915,9 +836,6 @@ fn a_working_tasks_pages_all_say_working_where_each_is_read(cx: &mut TestAppCont
     assert_eq!(tiles, [Some("Working"); 2], "the rail's tiles");
 }
 
-/// A tile whose word turns to Needs you is brought into sight once, where the rail holds more
-/// than fit, its tiles in their order; one the user scrolls away again stays away. Its page opens
-/// by itself and takes no keyboard.
 #[gpui::test]
 fn a_tile_turning_to_needs_you_comes_into_sight_once(cx: &mut TestAppContext) {
     use crate::agents::Status;
@@ -968,7 +886,6 @@ fn a_tile_turning_to_needs_you_comes_into_sight_once(cx: &mut TestAppContext) {
     let tiles = view.read_with(cx, |view, _| view.drawn.borrow().clone());
     let after: Vec<u64> = tiles.iter().map(|(tab, _)| *tab).collect();
     assert_eq!(after, order, "the tiles changed their order");
-    // With no page in the area, the page that needs the user opens as itself (i).
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.watched_task_page().map(|(_, tab)| tab)),
         Some(35),
@@ -980,7 +897,6 @@ fn a_tile_turning_to_needs_you_comes_into_sight_once(cx: &mut TestAppContext) {
         "the page ilo opened took the keyboard: {calls:?}"
     );
 
-    // The user scrolls back to the start: the tile isn't brought back again.
     view.update(cx, |view, _| {
         view.rail_scroll.set_offset(point(px(0.), px(0.)))
     });
@@ -991,8 +907,6 @@ fn a_tile_turning_to_needs_you_comes_into_sight_once(cx: &mut TestAppContext) {
     );
 }
 
-/// A page that comes to need the user while the page they left goes back into its picture opens
-/// only once that one is in its thumbnail, never over it on its way.
 #[gpui::test]
 fn a_needs_you_page_opens_once_the_page_left_is_back(cx: &mut TestAppContext) {
     use crate::agents::Status;
@@ -1051,7 +965,6 @@ fn a_needs_you_page_opens_once_the_page_left_is_back(cx: &mut TestAppContext) {
         "the page that needs the user opened over the one going back: {calls:?}"
     );
 
-    // The page left is in its thumbnail at the zoom's next step: then the other opens.
     cx.update(|_, cx| cx.set_reduce_motion(true));
     draw(cx);
     assert_eq!(
@@ -1067,8 +980,6 @@ fn a_needs_you_page_opens_once_the_page_left_is_back(cx: &mut TestAppContext) {
     );
 }
 
-/// A page ilo opens by itself while the user types in the reply field opens beside the panel, which
-/// keeps the field: the field keeps the keyboard and its text.
 #[gpui::test]
 fn a_needs_you_page_opens_beside_the_reply_field_in_use(cx: &mut TestAppContext) {
     let reply = needs_you_beside_typing(
@@ -1078,8 +989,6 @@ fn a_needs_you_page_opens_beside_the_reply_field_in_use(cx: &mut TestAppContext)
     assert_eq!(reply, "Two seats");
 }
 
-/// A composition under way is typing too, before the input method commits a word of it: the page
-/// opening beside it takes no keyboard mid-word. The field holds the marked text in its text.
 #[gpui::test]
 fn a_needs_you_page_keeps_a_composition_under_way(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler;
@@ -1090,8 +999,6 @@ fn a_needs_you_page_keeps_a_composition_under_way(cx: &mut TestAppContext) {
     assert_eq!(reply, "か", "the composition was lost");
 }
 
-/// Types into the focused reply field with `type_in`, turns a tile to Needs you, checks ilo
-/// opened the page beside the panel and left the field the keyboard, and gives back its text.
 fn needs_you_beside_typing(
     type_in: impl FnOnce(&mut TextInput, &mut gpui::Window, &mut gpui::Context<TextInput>),
     cx: &mut TestAppContext,
@@ -1156,8 +1063,6 @@ fn needs_you_beside_typing(
     reply.read_with(cx, |reply, _| reply.text().to_string())
 }
 
-/// A picture's click zooms its page out of it, at the picture's place and with its image; what
-/// the task does meanwhile isn't pictured under the page, but is once the page is back.
 #[gpui::test]
 fn a_picture_shows_its_page(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -1168,7 +1073,6 @@ fn a_picture_shows_its_page(cx: &mut TestAppContext) {
     let picture = PagePicture::from_bgra(vec![255; 4 * 4], 2, 2);
     shell.update(cx, |shell, cx| shell.page_pictured(request, picture, cx));
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    // One page has a rail of one.
     view.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
     let (tab, at) = view.read_with(cx, |view, _| view.drawn.borrow()[0]);
@@ -1189,7 +1093,6 @@ fn a_picture_shows_its_page(cx: &mut TestAppContext) {
         !host.take().contains(&"task picture 30".to_string()),
         "pictured under the page"
     );
-    // Esc steps back, though the reply field the conversation focused isn't drawn under the page.
     cx.simulate_keystrokes("escape");
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
@@ -1207,10 +1110,6 @@ fn a_picture_shows_its_page(cx: &mut TestAppContext) {
     );
 }
 
-/// While the page watched goes back into its picture, the conversation under it takes a press on a
-/// picture alone, which watches its page (#3496). The rest of it, which the user can't see yet,
-/// takes none: Stop doesn't stop the task, a picture's speaker mutes nothing, and the reply field
-/// doesn't take the keyboard.
 #[gpui::test]
 fn under_a_page_going_back_only_the_pictures_take_a_press(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -1254,7 +1153,6 @@ fn under_a_page_going_back_only_the_pictures_take_a_press(cx: &mut TestAppContex
     let reply = view.read_with(cx, |view, _| {
         view.reply_drawn.get().expect("the reply field")
     });
-    // The speaker starts the playing page's site line, under its picture.
     let speaker = point(
         seatmap.left() + px((text::SMALL + 1.) / 2.),
         seatmap.bottom() + px(SITE_GAP + SITE / 2.),
@@ -1275,7 +1173,6 @@ fn under_a_page_going_back_only_the_pictures_take_a_press(cx: &mut TestAppContex
     cx.run_until_parked();
     host.take();
 
-    // The strip under the page covers the reply field but for its top, which the page covers.
     let field = point(reply.center().x, reply.top() + px(2.));
     for at in [stop.center(), speaker, field] {
         cx.simulate_click(at, Modifiers::none());
@@ -1309,8 +1206,6 @@ fn under_a_page_going_back_only_the_pictures_take_a_press(cx: &mut TestAppContex
     );
 }
 
-/// A trace shows open while its stretch is under way and folds once it's over, unless the user
-/// opened or folded it, which holds across its end.
 #[gpui::test]
 fn a_trace_is_open_while_it_works_unless_the_user_says_otherwise(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -1332,9 +1227,6 @@ fn a_trace_is_open_while_it_works_unless_the_user_says_otherwise(cx: &mut TestAp
     assert!(open(cx, true));
 }
 
-/// A turn's same step on ten tabs is one line of its trace, folded, that opens to the ten tabs'
-/// lines; opening it opens none of them, and a tab's line that failed opens on its own to why
-/// (#1476).
 #[gpui::test]
 fn a_step_on_many_tabs_opens_to_each_tabs_line(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -1406,9 +1298,6 @@ fn a_step_on_many_tabs_opens_to_each_tabs_line(cx: &mut TestAppContext) {
     );
 }
 
-/// A reply the user sends shows Thinking under it, in view though they'd scrolled up to read,
-/// shimmering on frames while it shows, and still under Reduce Motion; the agent's first step
-/// takes its place, and with nothing under way, nothing asks for a frame.
 #[gpui::test]
 fn a_sent_reply_thinks_until_the_first_step(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -1445,7 +1334,6 @@ fn a_sent_reply_thinks_until_the_first_step(cx: &mut TestAppContext) {
         host.take()
             .contains(&r#"task task-1 Reply("What is my name?")"#.to_string())
     );
-    // The Agents' conversation on the reply, before the CLI says anything.
     talk.lines.extend([
         Line::you("What is my name?"),
         Line::Thinking {
@@ -1490,8 +1378,6 @@ fn a_sent_reply_thinks_until_the_first_step(cx: &mut TestAppContext) {
     assert!(!moving(false, cx), "a frame is asked once the turn is over");
 }
 
-/// The newest line stays in view as lines come while the user reads at the end; scrolled up to
-/// read, they stay where they are.
 #[gpui::test]
 fn the_newest_line_stays_in_view_at_the_end(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -1531,7 +1417,6 @@ fn the_newest_line_stays_in_view_at_the_end(cx: &mut TestAppContext) {
         "it pulled the user away from what they read"
     );
 
-    // Left and opened again, after the task went on meanwhile, it opens at its newest line.
     cx.simulate_keystrokes("escape");
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk(84)), cx));
     shell.update(cx, |shell, cx| shell.show_task("task-1".into(), cx));
@@ -1540,8 +1425,6 @@ fn the_newest_line_stays_in_view_at_the_end(cx: &mut TestAppContext) {
     let (offset, max) = scrolled(cx);
     assert_eq!(offset, -max, "it opened again where the user had left it");
 
-    // A shorter window keeps the end in view while the user reads there, and leaves a line above
-    // it where it is.
     let size = cx.update(|window, _| window.viewport_size());
     cx.simulate_resize(gpui::size(size.width, size.height - px(200.)));
     draw(cx);
@@ -1560,12 +1443,9 @@ fn the_newest_line_stays_in_view_at_the_end(cx: &mut TestAppContext) {
     );
 }
 
-/// The lines follow what comes at their end while the user reads there, on the curve it lands
-/// on, at once as the conversation opens or with motion reduced, and not once they've scrolled up.
 #[test]
 fn the_lines_follow_only_while_the_user_reads_at_their_end() {
     use super::{Follows, follows};
-    // grew, opening, pinned, moves
     assert_eq!(
         follows(false, false, true, true),
         Follows::Not,
@@ -1589,8 +1469,6 @@ fn the_lines_follow_only_while_the_user_reads_at_their_end() {
     assert_eq!(follows(true, false, true, true), Follows::Eased);
 }
 
-/// A step under way that shimmers while nothing else moves draws on the loading dots' clock, not
-/// at every display frame, as each frame draws the whole window again (#1700).
 #[gpui::test]
 fn the_shimmer_draws_on_the_loading_dots_clock(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -1605,7 +1483,6 @@ fn the_shimmer_draws_on_the_loading_dots_clock(cx: &mut TestAppContext) {
     }
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    // Its trace opens as it first draws, and shimmers from the next frame.
     for _ in 0..2 {
         view.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
@@ -1620,8 +1497,6 @@ fn the_shimmer_draws_on_the_loading_dots_clock(cx: &mut TestAppContext) {
     );
 }
 
-/// The reply field's placeholder follows a switch between light and dark while the conversation
-/// stays open, as its lines do, in the placeholder colour of the palette it's drawn in (#1659).
 #[gpui::test]
 fn the_reply_placeholder_follows_the_appearance(cx: &mut TestAppContext) {
     use crate::shell::Appearance;
@@ -1651,8 +1526,6 @@ fn the_reply_placeholder_follows_the_appearance(cx: &mut TestAppContext) {
     assert_eq!(colours[0], colours[2]);
 }
 
-/// The reply field says `Reply` at work and at rest alike (Q2): what typing does at work is the
-/// queued row's to show.
 #[gpui::test]
 fn the_reply_field_says_reply_at_work_and_at_rest(cx: &mut TestAppContext) {
     use crate::agents::task::Live;
@@ -1680,9 +1553,6 @@ fn the_reply_field_says_reply_at_work_and_at_rest(cx: &mut TestAppContext) {
     assert_eq!(said, [reply, reply, reply, reply]);
 }
 
-/// The line in the reply field's place says where to reply on an outside app's session, and that
-/// threads are off while they are, and nothing on a thread that takes a reply; the note under Full
-/// access says how long it lasts: the words table's C1 to C3, word for word.
 #[test]
 fn the_reply_fields_place_and_full_accesss_note_say_their_rows() {
     use super::words::{in_reply_place, note};
@@ -1699,8 +1569,6 @@ fn the_reply_fields_place_and_full_accesss_note_say_their_rows() {
     assert_eq!(note(&[IloButton::Raise(Tier::Work)]), None);
 }
 
-/// Task-1's conversation with ilo's line that it stopped Claude at Place order, under Work on
-/// pages, drawn, and its view.
 pub(super) fn stopped_at_order(
     cx: &mut TestAppContext,
 ) -> (
@@ -1732,7 +1600,6 @@ pub(super) fn stopped_at_order(
     (shell, host, view, cx)
 }
 
-/// Where an ilo line's button was drawn, and since when it has stood there.
 fn ilo_button(
     view: &Entity<super::TalkView>,
     key: (usize, IloButton),
@@ -1741,8 +1608,6 @@ fn ilo_button(
     view.read_with(cx, |view, _| view.ilo_drawn.borrow().get(&key).copied())
 }
 
-/// An ilo line is a kind of its own that only the app makes: what the agent writes, even ilo's
-/// words and its buttons' names, is the agent's text and draws no button.
 #[gpui::test]
 fn an_agents_text_never_draws_an_ilo_lines_buttons(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -1768,8 +1633,6 @@ fn an_agents_text_never_draws_an_ilo_lines_buttons(cx: &mut TestAppContext) {
     );
 }
 
-/// A site is never set in quotes on ilo's line, which is the app's to write; a page's own words
-/// are, so they read as the page's.
 #[gpui::test]
 fn a_site_is_never_in_quotes_and_a_pages_words_are(_: &mut TestAppContext) {
     use crate::agents::task::ilo::SignedInWith;
@@ -1798,7 +1661,6 @@ fn a_site_is_never_in_quotes_and_a_pages_words_are(_: &mut TestAppContext) {
         said(&signed_in),
         "filled and sent the sign-in form on tickets.example"
     );
-    // Its second line is a label: the login it filled, with no full stop (N5).
     assert_eq!(
         super::words::body(&signed_in, "tickets.example").as_deref(),
         Some("With your saved login, ana@example.com")
@@ -1811,7 +1673,6 @@ fn a_site_is_never_in_quotes_and_a_pages_words_are(_: &mut TestAppContext) {
         tier: Tier::Work,
         count: 1,
     };
-    // B1: the refused step as it was under way, its control's name in its own quotes alone.
     assert_eq!(
         super::words::head(&order, "Claude"),
         (
@@ -1819,7 +1680,6 @@ fn a_site_is_never_in_quotes_and_a_pages_words_are(_: &mut TestAppContext) {
             None
         )
     );
-    // With no step of its own traced, it names none.
     let untraced = IloKind::Stopped {
         tab: 30,
         at: "Place order".into(),
@@ -1832,7 +1692,6 @@ fn a_site_is_never_in_quotes_and_a_pages_words_are(_: &mut TestAppContext) {
         super::words::head(&untraced, "Claude"),
         ("stopped one of Claude's steps".into(), None)
     );
-    // O1: a step on one of several pages names its site, in the middle of ilo's words.
     let yours = IloKind::Yours {
         tab: 30,
         site: Some("boxoffice.example".into()),
@@ -1843,8 +1702,6 @@ fn a_site_is_never_in_quotes_and_a_pages_words_are(_: &mut TestAppContext) {
     assert_eq!(&line[at], "boxoffice.example");
 }
 
-/// The line of a run ilo ended over its tools says AP17 as written, and has nothing to press or
-/// to say under it.
 #[test]
 fn a_run_ended_over_its_tools_says_ap17() {
     let kind = IloKind::NotOurTools;
@@ -1862,9 +1719,6 @@ fn a_run_ended_over_its_tools_says_ap17() {
     assert!(crate::agents::task::ilo::buttons(&line).is_empty());
 }
 
-/// The line of a task the user stopped says the pages it held then by their count alone, and with
-/// none, no count (Z17). It names nothing, so no page's or site's words stand in it, and it has
-/// nothing to press.
 #[gpui::test]
 fn the_users_stop_says_its_pages_by_their_count_alone(cx: &mut TestAppContext) {
     let said = |pages| {
@@ -1877,7 +1731,6 @@ fn the_users_stop_says_its_pages_by_their_count_alone(cx: &mut TestAppContext) {
     assert_eq!(said(0), ("· You stopped it".into(), None));
     assert_eq!(said(1), ("· You stopped it · 1 page".into(), None));
     assert_eq!(said(3), ("· You stopped it · 3 pages".into(), None));
-    // An outside app's says where it resumes (TR6, #4419).
     let kind = IloKind::YouStopped {
         pages: 2,
         client: Some("Claude Code".into()),
@@ -1911,9 +1764,6 @@ fn the_users_stop_says_its_pages_by_their_count_alone(cx: &mut TestAppContext) {
     );
 }
 
-/// The stopped line of an outside agent's task offers its pages back until they're handed back:
-/// `Hand Back`, its one button, which gives the agent pages again and so takes no press until the
-/// line has stood a moment. Once it has, one press hands them back, and no key does.
 #[gpui::test]
 fn the_stopped_lines_hand_back_takes_no_press_until_it_has_stood(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -1958,7 +1808,6 @@ fn the_stopped_lines_hand_back_takes_no_press_until_it_has_stood(cx: &mut TestAp
             .collect::<Vec<_>>(),
         vec!["task task-1 PagesBack".to_string()],
     );
-    // Stood as long as it has, no key presses it.
     for keys in ["enter", "space", "tab enter", "cmd-enter"] {
         cx.simulate_keystrokes(keys);
     }
@@ -1968,9 +1817,6 @@ fn the_stopped_lines_hand_back_takes_no_press_until_it_has_stood(cx: &mut TestAp
     );
 }
 
-/// The Focus command's keys reach the stopped line's Hand Back as they do any ilo line's button,
-/// under the same wait as its click: ↩ presses it only once the keys have been there a moment
-/// and the button has stood where it is.
 #[gpui::test]
 fn the_focus_keys_press_hand_back_only_once_it_has_stood(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -2003,7 +1849,6 @@ fn the_focus_keys_press_hand_back_only_once_it_has_stood(cx: &mut TestAppContext
         Vec::<String>::new(),
         "a key as the keys came"
     );
-    // The keys have been there long enough, the button hasn't stood.
     let keys_waited = |view: &Entity<super::TalkView>, cx: &mut VisualTestContext| {
         view.update(cx, |view, _| {
             let keys = view.ilo_keys.as_mut().expect("the keys left the line");
@@ -2032,9 +1877,6 @@ fn the_focus_keys_press_hand_back_only_once_it_has_stood(cx: &mut TestAppContext
     assert_eq!(pressed(&host), ["task task-1 PagesBack"]);
 }
 
-/// The lines of what a task started without, and of what ilo ended that a run left running
-/// (#4101), each whole: what ilo did, then why, with the folder's or the file's name quoted as the
-/// user's own and nothing else of the line drawn as a name.
 #[gpui::test]
 fn a_line_of_what_a_task_went_without_says_what_ilo_did_and_why(_: &mut TestAppContext) {
     use super::words::{head, tail, with_name};
@@ -2117,14 +1959,10 @@ fn a_line_of_what_a_task_went_without_says_what_ilo_did_and_why(_: &mut TestAppC
     }
 }
 
-/// An ilo line's head is a sentence: where ilo is its subject the mark is its first word and a verb
-/// of ilo's follows ("ilo stopped Claude at …"); where it isn't, a middle dot sets the mark off
-/// and the sentence starts with a capital ("ilo · Claude needs this tab back").
 #[gpui::test]
 fn an_ilo_lines_head_reads_as_a_sentence_after_the_mark(_: &mut TestAppContext) {
     use super::words::head;
     use crate::agents::task::ilo::SignedInWith;
-    // ilo's verbs. A new head that starts with another word fails here, to be read as a sentence.
     const VERBS: [&str; 10] = [
         "stopped", "filled", "handed", "resumed", "started", "kept", "set", "couldn't", "ended",
         "revoked",
@@ -2236,13 +2074,11 @@ fn an_ilo_lines_head_reads_as_a_sentence_after_the_mark(_: &mut TestAppContext) 
         IloKind::Switched {
             model: "Opus 5.5".into(),
         },
-        // A kept log's line, as it stored one of the above.
         IloKind::Kept {
             words: super::words::stored(&IloKind::EndedLeft, "Claude").into(),
         },
     ];
     for kind in &every {
-        // Every kind is in the list above: a new one fails to compile here until it's added.
         match kind {
             IloKind::Stopped { .. }
             | IloKind::Yours { .. }
@@ -2284,8 +2120,6 @@ fn an_ilo_lines_head_reads_as_a_sentence_after_the_mark(_: &mut TestAppContext) 
     }
 }
 
-/// Under a fence's refusal, the app's own link opens Settings on the Off limits list and does
-/// nothing else: no task's access changes and no fence lifts. A refusal of another kind has none.
 #[gpui::test]
 fn a_fences_refusal_links_to_off_limits_and_changes_nothing(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -2318,8 +2152,6 @@ fn a_fences_refusal_links_to_off_limits_and_changes_nothing(cx: &mut TestAppCont
     assert_eq!(host.take(), ["off limits"]);
 }
 
-/// A step up on a Stopped line takes no press until the line has stood a moment, as an agent
-/// decides when it comes; once it has, one press raises the task's access, with no dialog.
 #[gpui::test]
 fn a_step_up_takes_no_press_until_its_line_has_stood(cx: &mut TestAppContext) {
     let (_shell, host, view, cx) = stopped_at_order(cx);
@@ -2335,7 +2167,6 @@ fn a_step_up_takes_no_press_until_its_line_has_stood(cx: &mut TestAppContext) {
         !host.take().iter().any(|line| line.contains("SetTier")),
         "a press as the line came raised the task"
     );
-    // As if it had stood there since longer ago than the wait.
     let long_ago = std::time::Instant::now() - std::time::Duration::from_secs(5);
     view.update(cx, |view, _| {
         view.ilo_drawn.borrow_mut().insert(raise, (at, long_ago));
@@ -2351,8 +2182,6 @@ fn a_step_up_takes_no_press_until_its_line_has_stood(cx: &mut TestAppContext) {
     );
 }
 
-/// No key presses an ilo line's button, wherever the keyboard is in the conversation: it reaches
-/// one only through the user's Focus command (#3955).
 #[gpui::test]
 fn no_key_presses_an_ilo_lines_button(cx: &mut TestAppContext) {
     let (_shell, host, view, cx) = stopped_at_order(cx);
@@ -2372,9 +2201,6 @@ fn no_key_presses_an_ilo_lines_button(cx: &mut TestAppContext) {
     );
 }
 
-/// The Focus command brings the keyboard to the newest line's first button, where a key typed at
-/// once presses nothing; after PROTECT Tab moves along the line and ↩ presses the ringed button,
-/// and Escape or the command again gives the keyboard back, pressing nothing (#3955).
 #[gpui::test]
 fn the_focus_command_alone_brings_the_keys_to_an_ilo_lines_buttons(cx: &mut TestAppContext) {
     let (shell, host, view, cx) = stopped_at_order(cx);
@@ -2382,7 +2208,6 @@ fn the_focus_command_alone_brings_the_keys_to_an_ilo_lines_buttons(cx: &mut Test
         view.update(cx, |view, _| {
             let keys = view.ilo_keys.as_mut().expect("the keys left the line");
             keys.last -= crate::agents::tier::PROTECT * 2;
-            // The buttons have stood, as a click needs too.
             for (_, since) in view.ilo_drawn.borrow_mut().values_mut() {
                 *since -= std::time::Duration::from_secs(5);
             }
@@ -2418,7 +2243,6 @@ fn the_focus_command_alone_brings_the_keys_to_an_ilo_lines_buttons(cx: &mut Test
         view.read_with(cx, |view, _| view.ilo_keys.is_none()),
         "Escape kept the keys"
     );
-    // The command again, after it brought them, gives them back too.
     shell.update(cx, |shell, cx| {
         shell.run(Command::FocusAgentQuestion, "ui", cx)
     });
@@ -2439,7 +2263,6 @@ fn the_focus_command_alone_brings_the_keys_to_an_ilo_lines_buttons(cx: &mut Test
     );
 }
 
-/// The Focus command, `from` the UI's keys or the page's.
 fn focus_command(shell: &Entity<Shell>, from: &str, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         shell.run(Command::FocusAgentQuestion, from, cx)
@@ -2447,7 +2270,6 @@ fn focus_command(shell: &Entity<Shell>, from: &str, cx: &mut VisualTestContext) 
     cx.run_until_parked();
 }
 
-/// Task-1's page 30 watched over its conversation from a picture's place, by the user.
 pub(super) fn watch_page(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     use gpui::{Bounds, size};
     let thumb = Bounds::new(point(px(400.), px(300.)), size(px(160.), px(100.)));
@@ -2457,7 +2279,6 @@ pub(super) fn watch_page(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Whether GPUI's focus is on one of the view's ilo buttons' handles.
 fn on_an_ilo_button(view: &Entity<super::TalkView>, cx: &mut VisualTestContext) -> bool {
     cx.update(|window, cx| {
         let stops = &view.read(cx).ilo_stops;
@@ -2465,8 +2286,6 @@ fn on_an_ilo_button(view: &Entity<super::TalkView>, cx: &mut VisualTestContext) 
     })
 }
 
-/// Beside a page of the task's watched, the Focus command keys the newest line in the panel, never
-/// the page, and the page stays watched; the command again gives the keyboard back.
 #[gpui::test]
 fn the_focus_command_beside_a_page_watched_keys_the_panels_line(cx: &mut TestAppContext) {
     let (shell, host, view, cx) = stopped_at_order(cx);
@@ -2491,8 +2310,6 @@ fn the_focus_command_beside_a_page_watched_keys_the_panels_line(cx: &mut TestApp
     );
 }
 
-/// A page the user has stays watched whatever the Focus command does, from the UI's keys or the
-/// page's: one they hold from its agent, as a sign-in handed to them, and one with the keyboard.
 #[gpui::test]
 fn the_focus_command_never_leaves_a_page_the_user_has(cx: &mut TestAppContext) {
     use crate::agents::Status;
@@ -2507,10 +2324,8 @@ fn the_focus_command_never_leaves_a_page_the_user_has(cx: &mut TestAppContext) {
             "{why}: the page was left"
         );
     };
-    // The page has the keyboard, as after a click in it.
     host.page_keys.set(Some(true));
     stays("the page has the keyboard", cx);
-    // The user holds it, with the keyboard in the UI, as after a click in the sidebar.
     host.page_keys.set(Some(false));
     let held = Status {
         agent: "task-1".into(),
@@ -2524,9 +2339,6 @@ fn the_focus_command_never_leaves_a_page_the_user_has(cx: &mut TestAppContext) {
     stays("the user holds the page", cx);
 }
 
-/// The keys on a line end the moment its conversation is no longer what the area draws, as with
-/// the area closed, and never come back by themselves: drawn again, no button is ringed and no key
-/// presses one until the Focus command, whose guard counts from then.
 #[gpui::test]
 fn the_keys_end_as_the_conversation_stops_being_drawn(cx: &mut TestAppContext) {
     let (shell, host, view, cx) = stopped_at_order(cx);
@@ -2554,7 +2366,6 @@ fn the_keys_end_as_the_conversation_stops_being_drawn(cx: &mut TestAppContext) {
     };
     focus_command(&shell, "ui", cx);
     assert_eq!(view.read_with(cx, |view, _| view.ilo_ring(7)), Some(0));
-    // The area closes with the keys on the line, and shows the conversation again.
     shell.update(cx, |shell, cx| shell.close_task(cx));
     cx.run_until_parked();
     unkeyed("the area closed", cx);
@@ -2562,12 +2373,10 @@ fn the_keys_end_as_the_conversation_stops_being_drawn(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(view.read_with(cx, |view, _| view.ilo_ring(7)), None);
     unkeyed("shown again", cx);
-    // Long after, no key presses.
     stood(&view, cx);
     host.take();
     cx.simulate_keystrokes("enter space");
     assert_eq!(pressed(&host), Vec::<String>::new(), "a key pressed");
-    // The command keys it again, and a key at once presses nothing: the guard counts from here.
     focus_command(&shell, "ui", cx);
     assert_eq!(view.read_with(cx, |view, _| view.ilo_ring(7)), Some(0));
     cx.simulate_keystrokes("enter");
@@ -2578,10 +2387,6 @@ fn the_keys_end_as_the_conversation_stops_being_drawn(cx: &mut TestAppContext) {
     );
 }
 
-/// Keys that end as a window of the app's own takes the keyboard, as the command bar opened over
-/// the line, leave GPUI's focus where the key again would have put the keyboard, on what the
-/// window draws: its keys are heard once the keyboard is back, the Focus command's too, with no
-/// click (#3869). Nothing is keyed by itself, and no key presses.
 #[gpui::test]
 fn keys_ended_by_a_window_over_the_line_leave_the_windows_keys_heard(cx: &mut TestAppContext) {
     let (shell, host, view, cx) = stopped_at_order(cx);
@@ -2618,7 +2423,6 @@ fn keys_ended_by_a_window_over_the_line_leave_the_windows_keys_heard(cx: &mut Te
         !host.take().iter().any(|line| line.contains("SetTier")),
         "a key after the window pressed an ilo line's button"
     );
-    // The command's own key, through the window's bindings.
     cx.simulate_keystrokes("alt-shift-cmd-a");
     cx.run_until_parked();
     assert_eq!(
@@ -2628,8 +2432,6 @@ fn keys_ended_by_a_window_over_the_line_leave_the_windows_keys_heard(cx: &mut Te
     );
 }
 
-/// A line that comes after the ring was drawn on another line's button is never pressed by the
-/// key meant for the ringed one: the keys end, and nothing is pressed.
 #[gpui::test]
 fn a_line_arriving_after_the_ring_takes_no_press(cx: &mut TestAppContext) {
     use super::ilo_keys::IloPress;
@@ -2660,8 +2462,6 @@ fn a_line_arriving_after_the_ring_takes_no_press(cx: &mut TestAppContext) {
         }
     });
     host.take();
-    // The line comes and the key with it, before a frame draws the line, the ring still on line
-    // 7's button.
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
         view.update(cx, |view, cx| view.ilo_press(&IloPress, window, cx));
@@ -2677,9 +2477,6 @@ fn a_line_arriving_after_the_ring_takes_no_press(cx: &mut TestAppContext) {
     );
 }
 
-/// What the checks wait on to press by key is the guard's own end: they're told only once a key
-/// on the ringed button would press, and once its line has moved under a button that widens they
-/// are told anew, again not before.
 #[gpui::test]
 fn the_checks_are_told_a_key_presses_only_at_the_guards_end(cx: &mut TestAppContext) {
     use super::ilo_keys::{Tell, Told};
@@ -2696,7 +2493,6 @@ fn the_checks_are_told_a_key_presses_only_at_the_guards_end(cx: &mut TestAppCont
         view.read_with(cx, |view, _| view.ilo_guard())
             .expect("no guard with the keys on a line")
     };
-    // As if `protect` had passed since the keyboard came, and `stood` since the buttons were drawn.
     let later = |view: &Entity<super::TalkView>, cx: &mut VisualTestContext, stood: Duration| {
         view.update(cx, |view, _| {
             view.ilo_keys.as_mut().unwrap().last -= crate::agents::tier::PROTECT * 2;
@@ -2710,7 +2506,6 @@ fn the_checks_are_told_a_key_presses_only_at_the_guards_end(cx: &mut TestAppCont
     let long = Duration::from_secs(5);
     host.take();
 
-    // The keyboard has been there long enough, the button hasn't stood: neither told nor pressed.
     later(&view, cx, Duration::ZERO);
     let first = guard(&view, cx);
     assert!(matches!(
@@ -2728,7 +2523,6 @@ fn the_checks_are_told_a_key_presses_only_at_the_guards_end(cx: &mut TestAppCont
         "told twice of one guard"
     );
 
-    // A line comes above it and the button moves: the guard starts anew, and so does the telling.
     let mut talk = view.read_with(cx, |view, _| view.shown.clone().unwrap());
     talk.lines
         .insert(0, Line::Said("Two seats are left.".into()));
@@ -2742,7 +2536,6 @@ fn the_checks_are_told_a_key_presses_only_at_the_guards_end(cx: &mut TestAppCont
     };
     cx.simulate_keystrokes("enter");
     assert!(!raised(&host), "a key pressed a button that had just moved");
-    // Its wait ends at the guard's end, and a moment short of it nothing is told.
     let moved = guard(&view, cx);
     let Tell::Wait(end_again) = told.step(moved, Instant::now(), false) else {
         panic!("told ready after a key that came too soon");
@@ -2754,14 +2547,11 @@ fn the_checks_are_told_a_key_presses_only_at_the_guards_end(cx: &mut TestAppCont
         Tell::Wait(_)
     ));
     assert_eq!(told.step(moved, end_again + short, true), Tell::Ready);
-    // And once that long has passed, the key presses.
     later(&view, cx, long);
     cx.simulate_keystrokes("enter");
     assert!(raised(&host), "a key after the guard's end didn't press");
 }
 
-/// What the checks read to press a line's button is the line's key, the button's own name and its
-/// place: nothing the line says, which may be a page's words or a site, is in it.
 #[gpui::test]
 fn a_buttons_place_for_the_checks_holds_no_word_of_its_line(cx: &mut TestAppContext) {
     use crate::agents::task::ilo;
@@ -2774,7 +2564,6 @@ fn a_buttons_place_for_the_checks_holds_no_word_of_its_line(cx: &mut TestAppCont
             })
             .expect("no ilo line")
     });
-    // The same stop at an Off limits site's door, where the line says the site.
     let mut site = order.clone();
     if let IloKind::Stopped { at, why, .. } = &mut site {
         *at = "seatmap.example".into();
@@ -2813,8 +2602,6 @@ fn a_buttons_place_for_the_checks_holds_no_word_of_its_line(cx: &mut TestAppCont
     }
 }
 
-/// The reply field's caret stands before its placeholder, not on its first letter; what's typed
-/// starts at the field's start, where the caret was.
 #[gpui::test]
 fn the_reply_fields_caret_stands_before_its_placeholder(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -2835,9 +2622,6 @@ fn the_reply_fields_caret_stands_before_its_placeholder(cx: &mut TestAppContext)
     );
 }
 
-/// A task that is done and takes no reply (#4105): ilo's line stands where its reply field was,
-/// so nothing typed is sent to it, and Start Again opens the command bar's ask with what the task
-/// was first asked, which sends nothing. Without the line its field is back.
 #[gpui::test]
 fn a_task_that_takes_no_reply_offers_start_again_in_its_fields_place(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -2890,7 +2674,6 @@ fn a_task_that_takes_no_reply_offers_start_again_in_its_fields_place(cx: &mut Te
     assert!(view.read_with(cx, |view, _| view.takes_reply()));
 }
 
-/// Task-1's conversation, done, with one of ilo's lines of `kind` at its end.
 fn ended(kind: IloKind) -> Conversation {
     Conversation {
         lines: vec![
@@ -2907,8 +2690,6 @@ fn ended(kind: IloKind) -> Conversation {
     }
 }
 
-/// Where the words of ilo's line 7 were drawn and how they were laid out, and where the
-/// conversation was, once it has drawn again.
 pub(super) fn ilo_words(
     view: &Entity<super::TalkView>,
     cx: &mut VisualTestContext,
@@ -2926,8 +2707,6 @@ pub(super) fn ilo_words(
     })
 }
 
-/// Narrows the window until the conversation is no wider than the panel beside a page, the
-/// narrowest it gets.
 fn narrowest(view: &Entity<super::TalkView>, cx: &mut VisualTestContext) {
     let (_, _, area) = ilo_words(view, cx);
     let size = cx.update(|window, _| window.viewport_size());
@@ -2944,9 +2723,6 @@ fn narrowest(view: &Entity<super::TalkView>, cx: &mut VisualTestContext) {
     );
 }
 
-/// One of ilo's lines wraps and is never cut (#4105): in a conversation as narrow as the panel
-/// beside a page, the line that says a conversation is kept lays its whole sentence out on more
-/// lines, inside the column.
 #[gpui::test]
 fn ilos_line_wraps_its_whole_sentence_in_the_narrowest_conversation(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -2956,7 +2732,6 @@ fn ilos_line_wraps_its_whole_sentence_in_the_narrowest_conversation(cx: &mut Tes
             shell.set_conversation(Some(ended(kind)), cx)
         });
     };
-    // Words that fit are one line, as tall as a trace's.
     show(IloKind::NotKept, cx);
     let (short, _, _) = ilo_words(&view, cx);
     assert_eq!(f32::from(short.size.height), TRACE_LINE);
@@ -2987,8 +2762,6 @@ fn ilos_line_wraps_its_whole_sentence_in_the_narrowest_conversation(cx: &mut Tes
     );
 }
 
-/// An ilo line has one left edge, its mark's (#4105): in the narrowest conversation the line its
-/// words wrap to starts under the mark, and its buttons start there too.
 #[gpui::test]
 fn ilos_wrapped_line_and_its_buttons_start_under_its_mark(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -3018,13 +2791,10 @@ fn ilos_wrapped_line_and_its_buttons_start_under_its_mark(cx: &mut TestAppContex
         "the mark isn't at its words' left edge"
     );
     let line = laid.line_height();
-    // The character at the mark's left edge, a line down: the first of the wrapped line.
     let wrapped = laid
         .index_for_position(point(mark.x, mark.y + line * 1.5))
         .expect("ilo's words didn't wrap under its mark");
     assert!(wrapped > super::words::MARK.len(), "{wrapped} of {text}");
-    // The tests' text system sets every character one advance wide, so the wrapped line's second
-    // character is as far from its start as the mark's second is from the mark's.
     let step = |from: usize| from + text[from..].chars().next().unwrap().len_utf8();
     let (in_mark, in_wrapped) = (
         laid.position_for_index(step(0)).unwrap(),
@@ -3043,8 +2813,6 @@ fn ilos_wrapped_line_and_its_buttons_start_under_its_mark(cx: &mut TestAppContex
     assert_eq!(button.left(), mark.x, "its buttons don't start under ilo");
 }
 
-/// Whether the level's chip under the reply field is drawn for task-1's conversation, done, with
-/// ilo's line of `kind` at its end, beside the page it watched.
 fn level_chip_with(kind: IloKind, cx: &mut TestAppContext) -> bool {
     let (shell, _host, cx) = shown(cx);
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
@@ -3056,8 +2824,6 @@ fn level_chip_with(kind: IloKind, cx: &mut TestAppContext) -> bool {
     view.read_with(cx, |view, _| view.level_drawn.get().is_some())
 }
 
-/// A thread's model whose program can't take another for the next message is its words alone: a
-/// click on them opens no menu and doesn't wear a plate.
 #[gpui::test]
 fn a_model_that_cant_change_opens_nothing(cx: &mut TestAppContext) {
     type Shown = Rc<RefCell<Option<(Vec<MenuEntry>, crate::text_input::Chosen)>>>;
@@ -3092,10 +2858,6 @@ fn a_model_that_cant_change_opens_nothing(cx: &mut TestAppContext) {
     assert_eq!(view.read_with(cx, |view, _| view.menu_open), None);
 }
 
-/// The composer's level trigger says the thread's own level, at Look only and at Full access,
-/// and a click on it opens the bar's own level menu (choices.rs) under it, that level checked,
-/// wearing its plate while it's open. A pick there is the user's press on the thread, the one way
-/// its level changes. Last is the words table's `Settings…`, which opens Settings › Agents at Access.
 #[gpui::test]
 fn the_level_trigger_says_the_threads_level_and_opens_the_bars_menu(cx: &mut TestAppContext) {
     type Shown = Rc<RefCell<Option<(Vec<MenuEntry>, crate::text_input::Chosen)>>>;
@@ -3161,12 +2923,6 @@ fn the_level_trigger_says_the_threads_level_and_opens_the_bars_menu(cx: &mut Tes
     }
 }
 
-/// The thread's composer has ⌘T's effort trigger and menu where its assistant's program takes an
-/// effort: before a pick it reads the level the program runs at when given none, where its
-/// provider says, else `Effort`; then the level picked. Its menu is ⌘T's own, the program's levels
-/// with no Default row, the one picked checked, or before a pick the program's own, whose row
-/// picks none. A pick is the user's press on the thread. A program that takes none has no trigger.
-/// All of it from the provider's Caps: a third one is listed and picked with no change here.
 #[gpui::test]
 fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
     use crate::agents::provider::Caps;
@@ -3220,7 +2976,6 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
             })
             .collect()
     };
-    // Opens the trigger's menu, and chooses its row `at`, which the thread is told as the user's.
     let open_and_choose = |at: usize, cx: &mut gpui::VisualTestContext| {
         let trigger = view.read_with(cx, |view, _| view.effort_drawn.get());
         cx.simulate_click(
@@ -3241,8 +2996,6 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
     let said = |cx: &mut gpui::VisualTestContext| {
         view.read_with(cx, |view, _| view.effort_said().map(String::from))
     };
-    // Claude on a model whose default isn't known: nothing is checked before a pick, and the
-    // checked row after one unpicks it.
     let claude = crate::agents::runner::Cli::Claude.caps();
     show(Some((claude.efforts.to_vec(), None, None)), &shell, cx);
     assert_eq!(said(cx).as_deref(), Some(crate::command_bar::EFFORT_NAME));
@@ -3262,8 +3015,6 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
         ["task task-1 PickEffort(None)"],
         "the checked row unpicks"
     );
-    // Claude on Opus 5.5, whose documented default is medium: checked and named, and picking it
-    // again after another clears the level, the program's own running.
     let medium = claude.effort_default("Opus 5.5");
     show(Some((claude.efforts.to_vec(), medium, None)), &shell, cx);
     assert_eq!(said(cx).as_deref(), Some("Medium"));
@@ -3279,8 +3030,6 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
         ["task task-1 PickEffort(None)"],
         "its default row clears the pick"
     );
-    // A third provider that says its level: checked and named before a pick, and its row goes
-    // on following it.
     show(
         Some((
             HERON.efforts.to_vec(),
@@ -3313,7 +3062,6 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
     assert_eq!(told, ["task task-1 PickEffort(Some(\"brisk\"))"]);
 }
 
-/// ⇧↩ in a thread's composer starts a line, and ↩ sends the lines as one reply.
 #[gpui::test]
 fn shift_enter_in_the_threads_composer_starts_a_line(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -3332,8 +3080,6 @@ fn shift_enter_in_the_threads_composer_starts_a_line(cx: &mut TestAppContext) {
     );
 }
 
-/// ⌘↩ in a thread's composer sends what's typed the other way from Q3's setting, with the
-/// keyboard in the field: the composer's, not Back to Pinned URL's.
 #[gpui::test]
 fn cmd_enter_sends_the_reply_the_other_way(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -3350,9 +3096,6 @@ fn cmd_enter_sends_the_reply_the_other_way(cx: &mut TestAppContext) {
     );
 }
 
-/// A double-click on Send sends once: the Stop it turns into under the pointer takes no press for
-/// a moment, while ⌘. stops at once, and Stop takes a press again once the moment has gone. A
-/// word typed and sent at once isn't held: only a press that sent arms it.
 #[gpui::test]
 fn a_double_click_on_send_doesnt_stop_what_it_sent(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -3395,8 +3138,6 @@ fn a_double_click_on_send_doesnt_stop_what_it_sent(cx: &mut TestAppContext) {
     );
 }
 
-/// What's typed in a thread's composer waits while another thread shows, and is back as it shows
-/// again, the caret after it. It's kept in memory only, so nothing writes it.
 #[gpui::test]
 fn a_threads_draft_waits_while_another_thread_shows(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -3432,7 +3173,6 @@ fn a_threads_draft_waits_while_another_thread_shows(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.focus(&field.focus_handle(cx), cx));
     cx.simulate_input("!");
     assert_eq!(typed(cx), "Also Porto\nunder 150!", "the caret is after it");
-    // A thread that goes takes its draft with it.
     shell.update(cx, |shell, cx| shell.show_task("task-2".into(), cx));
     cx.run_until_parked();
     let kept = |cx: &mut VisualTestContext| shell.read_with(cx, |shell, _| shell.drafts.len());
@@ -3444,8 +3184,6 @@ fn a_threads_draft_waits_while_another_thread_shows(cx: &mut TestAppContext) {
     assert_eq!(kept(cx), 0, "a gone thread's draft stayed");
 }
 
-/// ⌘. stops the thread at work from its composer, with words typed in the field too, where ↩
-/// would send them and ⇧↩ start a line.
 #[gpui::test]
 fn cmd_period_stops_the_thread_from_its_composer(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -3464,9 +3202,6 @@ fn cmd_period_stops_the_thread_from_its_composer(cx: &mut TestAppContext) {
     assert_eq!(typed, "Ryanair\nonly", "⌘. leaves what's typed");
 }
 
-/// A message waiting for the thread's turn to end is a row above the field (Q1): Send Now and
-/// Remove are the user's presses on that one; Edit puts its words back in the field, before
-/// what's typed, and takes it out of the queue.
 #[gpui::test]
 fn a_queued_message_has_its_row_above_the_field(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -3515,26 +3250,21 @@ fn a_queued_message_has_its_row_above_the_field(cx: &mut TestAppContext) {
     assert_eq!(typed, "Also Porto\ntoo");
 }
 
-/// A task that takes a reply keeps its level under the field, ended and picked up again too.
 #[gpui::test]
 fn a_task_that_takes_a_reply_keeps_its_level_under_the_field(cx: &mut TestAppContext) {
     assert!(level_chip_with(IloKind::KeptHere, cx));
 }
 
-/// With ilo's line and Start Again in the field's place there's no level to set, so the row under
-/// the field goes too (#4105): for a conversation the assistant no longer has,
 #[gpui::test]
 fn a_task_whose_conversation_is_gone_has_no_level_row(cx: &mut TestAppContext) {
     assert!(!level_chip_with(IloKind::Gone, cx));
 }
 
-/// for one that ended while Settings' switch was off,
 #[gpui::test]
 fn a_task_that_wasnt_kept_has_no_level_row(cx: &mut TestAppContext) {
     assert!(!level_chip_with(IloKind::NotKept, cx));
 }
 
-/// A helper's line on `step`, which its task gave no name.
 fn helper(step: TraceStep) -> TraceItem {
     TraceItem::Helper {
         step,
@@ -3546,9 +3276,6 @@ fn helper(step: TraceStep) -> TraceItem {
     }
 }
 
-/// A helper its task named says that name on its line after ilo's knot (screen 4c): not its step,
-/// its page's word or favicon, and nothing it found. The knot is whole while its step is under way
-/// and quieter once it isn't. One its task gave no name has its step's line.
 #[test]
 fn a_named_helpers_line_says_its_name_after_the_knot() {
     use super::{HelperPage, helper_line};
@@ -3563,11 +3290,9 @@ fn a_named_helpers_line_says_its_name_after_the_knot() {
         assert_eq!(line.text(), "Northwick Home price");
         assert_eq!((line.glyph, line.knot), (None, Some(running)));
     }
-    // A page that's gone leaves the name alone.
     let reading = step(10, "Reading shop.example", true);
     let line = helper_line(&reading, &name, None, None).expect("named");
     assert_eq!(line.text(), "Northwick Home price");
-    // With no name and an untitled page, nothing to be known by.
     let untitled = HelperPage {
         tab: 30,
         title: "".into(),
@@ -3575,9 +3300,6 @@ fn a_named_helpers_line_says_its_name_after_the_knot() {
     assert!(helper_line(&reading, &"".into(), Some(&untitled), None).is_none());
 }
 
-/// A helper's time stands at the right of its name line (screen 4c), counted from where its run
-/// split: its run's first start, so helpers that started apart count from the same moment. It
-/// counts up while the helper works and stops where it ended, in the fold's units.
 #[test]
 fn a_helpers_time_counts_from_the_split_and_stops_as_it_ends() {
     use super::{helper_line, helper_time, pages, split_began};
@@ -3602,23 +3324,17 @@ fn a_helpers_time_counts_from_the_split_and_stops_as_it_ends() {
     assert_eq!(split_began(&paged[1..1 + count]), Some(split));
     assert_eq!(split_began(&paged[..1]), None);
 
-    // At work it counts up to now; ended, it stands at its end however late it's drawn.
     assert_eq!(helper_time(split, None, at(21)), "21 s");
     assert_eq!(helper_time(split, None, at(72)), "1 min 12 s");
     assert_eq!(helper_time(split, Some(at(30)), at(500)), "30 s");
     assert_eq!(helper_time(split, None, split), "1 s");
 
-    // On the name line it's the note, which stands at the right.
     let reading = step(10, "Reading shop.example", true);
     let line = helper_line(&reading, &"Hexa".into(), None, Some("21 s".into())).expect("named");
     assert_eq!((line.title.as_ref(), line.note.as_ref()), ("Hexa", "21 s"));
     assert!(line.note_at_right());
 }
 
-/// A started helper its task gave no name has no empty line: its row appears with its first
-/// words, its page's title once it has a page with one, said as a name is. Until then it draws
-/// nothing, and its stretch's count alone shows it. One with a step and no titled page has its
-/// step's line.
 #[test]
 fn a_helper_with_no_name_has_no_line_until_its_page_has_a_title() {
     use super::{HelperPage, HelperRow, helper_row};
@@ -3627,7 +3343,6 @@ fn a_helper_with_no_name_has_no_line_until_its_page_has_a_title() {
         tab: 30,
         title: title.into(),
     };
-    // Started, with no step yet: its line has no words of its own.
     let began = step(10, "", true);
     assert!(matches!(
         helper_row(&began, &none, None, None),
@@ -3643,7 +3358,6 @@ fn a_helper_with_no_name_has_no_line_until_its_page_has_a_title() {
         };
         assert_eq!(line.text(), "Lamps · Northwick Home");
     }
-    // Its count is its stretch's, with or without a line.
     let trace = Trace {
         key: 1,
         running: true,
@@ -3652,19 +3366,15 @@ fn a_helper_with_no_name_has_no_line_until_its_page_has_a_title() {
         items: vec![helper(began.clone()), helper(began)],
     };
     assert_eq!(trace.helpers(), 2);
-    // With a step and no titled page, the step's line.
     let reading = step(11, "Reading shop.example", true);
     assert!(matches!(
         helper_row(&reading, &none, None, None),
         HelperRow::Step
     ));
-    // Named, it has its line from its start.
     let row = helper_row(&step(10, "", true), &"Lamp prices".into(), None, None);
     assert!(matches!(row, HelperRow::Known(line) if line.text() == "Lamp prices"));
 }
 
-/// Task-1's conversation as it works with `helpers` helpers (#4102), each reading its shop's
-/// page, and its own step under way after them.
 fn with_helpers(helpers: usize) -> Conversation {
     let mut talk = conversation(1);
     let items = (0..helpers)
@@ -3680,7 +3390,6 @@ fn with_helpers(helpers: usize) -> Conversation {
     talk
 }
 
-/// The one trace of `talk`.
 fn its_trace(talk: &mut Conversation) -> &mut Trace {
     match &mut talk.lines[0] {
         Line::Trace(trace) => trace,
@@ -3688,8 +3397,6 @@ fn its_trace(talk: &mut Conversation) -> &mut Trace {
     }
 }
 
-/// A step's line leads with the assistant's words and has the product's account at its right
-/// (T8), and what came of it gives way; a step with none is its account and what came of it.
 #[test]
 fn a_steps_line_is_the_assistants_words_then_the_account() {
     let said = TraceStep {
@@ -3711,8 +3418,6 @@ fn a_steps_line_is_the_assistants_words_then_the_account() {
         (title.as_ref(), note.as_ref()),
         ("Read brightcart.example", "3 s")
     );
-    // A failed step keeps the assistant's words, its account and why at the right (TS3, sheet
-    // 45), so the words can't hide the failure.
     let failed = TraceStep {
         says: "Trying the 1 TB model".into(),
         failed: true,
@@ -3725,9 +3430,6 @@ fn a_steps_line_is_the_assistants_words_then_the_account() {
     );
 }
 
-/// A stretch's fold says Z14's words while it works, its word and the time so far from its first
-/// step; done, its summary is the whole line, with no time (TS1a), a split leading it. It has no
-/// dot, whatever the card says. A step's line has no dot before its note.
 #[test]
 fn a_stretchs_fold_says_weaving_then_what_it_did() {
     use super::{TraceLine, summary_line};
@@ -3750,9 +3452,6 @@ fn a_stretchs_fold_says_weaving_then_what_it_did() {
     assert_eq!(step.text(), "Read shop.example");
 }
 
-/// A task at work with helpers says how many on its Working line, one in its own form, in place
-/// of its steps, and still once its turn is over, as its helpers' lines stay; without one, the
-/// line counts its steps as it did.
 #[test]
 fn a_working_line_counts_the_tasks_helpers() {
     let summary = |talk: &mut Conversation| {
@@ -3763,8 +3462,6 @@ fn a_working_line_counts_the_tasks_helpers() {
     assert_eq!(summary(&mut with_helpers(1)), "Working · 1 strand");
     assert_eq!(summary(&mut with_helpers(0)), "Working · 1 step");
 
-    // One of the four waits on the user and one has finished: each still has its line, so each
-    // still counts.
     let mut talk = with_helpers(4);
     its_trace(&mut talk).items[1] = helper(step(11, "Read shop.example", false));
     its_trace(&mut talk).items[2] = helper(step(12, "Handed you shop.example", false));
@@ -3775,9 +3472,6 @@ fn a_working_line_counts_the_tasks_helpers() {
     assert_eq!(summary(&mut talk), "Worked for 41 s · 4 strands");
 }
 
-/// Opened, as it is while it works, the Working line lists a line for each helper under the line
-/// that says the work split, with the task's own steps, and folds them away with a press, as any
-/// trace's.
 #[gpui::test]
 fn a_working_line_opens_to_a_line_for_each_helper(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -3802,7 +3496,6 @@ fn a_working_line_opens_to_a_line_for_each_helper(cx: &mut TestAppContext) {
         "the split's line, four helpers' lines and the task's own step"
     );
 
-    // A fifth line as a helper comes, and none goes as one finishes.
     let mut talk = with_helpers(5);
     its_trace(&mut talk).items[0] = helper(step(10, "Read shop.example", false));
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
@@ -3814,8 +3507,6 @@ fn a_working_line_opens_to_a_line_for_each_helper(cx: &mut TestAppContext) {
     assert_eq!(listed(cx), None, "folded, it still listed them");
 }
 
-/// The stage shows no page, so no page's row stands over its composer: the step under way is the
-/// log's last line, and a tile is the way to a page.
 #[gpui::test]
 fn the_stage_has_no_page_row_over_its_composer(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -3836,8 +3527,6 @@ fn the_stage_has_no_page_row_over_its_composer(cx: &mut TestAppContext) {
     );
 }
 
-/// The panel's page row names the step under way only: once that step has ended, as when its
-/// page moves on, or was refused, none is.
 #[test]
 fn the_page_row_names_only_the_step_under_way() {
     let said = |talk: &Conversation| super::under_way(&talk.lines).map(|step| step.title.clone());
@@ -3845,11 +3534,9 @@ fn the_page_row_names_only_the_step_under_way() {
         said(&conversation(3)).as_deref(),
         Some("Opened skyscanner.net")
     );
-    // The step handed over has ended once its page moves on.
     let mut ended = conversation(3);
     its_trace(&mut ended).items[2] = TraceItem::Step(step(2, "Handed you skyscanner.net", false));
     assert_eq!(said(&ended), None);
-    // A refused step is never the one under way.
     let mut refused = conversation(3);
     let mut row = step(2, "Couldn't click “Pay”", false);
     row.failed = true;
@@ -3857,9 +3544,6 @@ fn the_page_row_names_only_the_step_under_way() {
     assert_eq!(said(&refused), None);
 }
 
-/// A helper's line under way shimmers as a step's does, so the view asks for frames while one
-/// works, though the task's own step has finished; under Reduce Motion, which the view asks
-/// `motion::still`, it holds; and a helper waiting on the user, or done, moves nothing.
 #[gpui::test]
 fn a_helpers_line_under_way_shimmers_unless_motion_is_reduced(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -3875,12 +3559,10 @@ fn a_helpers_line_under_way_shimmers_unless_motion_is_reduced(cx: &mut TestAppCo
             view.read(cx).moving(still)
         })
     };
-    // `shown` reduces motion.
     assert!(!moving(cx), "a helper's line moved under Reduce Motion");
     cx.update(|_, cx| cx.set_reduce_motion(false));
     assert!(moving(cx), "a helper under way didn't shimmer");
 
-    // Three have finished and the fourth waits for the user to sign in.
     for at in 0..3 {
         its_trace(&mut talk).items[at] = helper(step(10 + at, "Read shop.example", false));
     }
@@ -3890,9 +3572,6 @@ fn a_helpers_line_under_way_shimmers_unless_motion_is_reduced(cx: &mut TestAppCo
     cx.update(|_, cx| cx.set_reduce_motion(true));
 }
 
-/// Its pages show live in their pictures in the rail, where the core can (#4115): a tile's click
-/// watches its page as that tile grown to the area, never the window's page (#3788), which goes
-/// back to its picture once the page is back, and every tile ends as the task closes.
 #[gpui::test]
 fn its_pages_are_live_in_the_rail_and_end_as_it_goes(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -3943,10 +3622,6 @@ fn its_pages_are_live_in_the_rail_and_end_as_it_goes(cx: &mut TestAppContext) {
     );
 }
 
-/// Standing on a page, the conversation is in its panel with no rail to place tiles in, so none
-/// of its other pages stays live: they end as the watch begins, and the tile of the page left
-/// behind ends as the user stands on another, whose own tile is the one shown. Only tiles move
-/// for it: no page is the window's, laid out or shown in its Space.
 #[gpui::test]
 fn standing_on_a_page_ends_the_conversations_other_tiles(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -4019,7 +3694,6 @@ fn standing_on_a_page_ends_the_conversations_other_tiles(cx: &mut TestAppContext
         "the page stood on isn't in its tile: {did:?}"
     );
     assert!(untouched(&did), "a page was the window's: {did:?}");
-    // Drawn again with nothing changed, nothing more is asked of either tile.
     let did = draw(cx);
     assert!(
         !did.iter().any(|line| line.contains("tile")),
@@ -4027,9 +3701,6 @@ fn standing_on_a_page_ends_the_conversations_other_tiles(cx: &mut TestAppContext
     );
 }
 
-/// A close a page of the user's refuses brings a page watched in its tile back in that tile grown
-/// to the area (#3788, #4202): it goes back to its picture for the close, and the window never
-/// shows the agent's tab.
 #[gpui::test]
 fn a_refused_close_brings_the_watched_tile_back(cx: &mut TestAppContext) {
     use crate::shell::{DialogKind, PageDialog, PageReply};
@@ -4093,9 +3764,6 @@ fn a_refused_close_brings_the_watched_tile_back(cx: &mut TestAppContext) {
     );
 }
 
-/// Only a picture wholly in the rail's view is live: where the row under the header holds more
-/// than fit, those past its edge keep their pictures until it scrolls to them, and those it
-/// scrolls away from end.
 #[gpui::test]
 fn only_a_picture_wholly_in_the_rails_view_is_live(cx: &mut TestAppContext) {
     use crate::tokens::shell::task::RAIL_BREAKPOINT;
@@ -4138,10 +3806,6 @@ fn only_a_picture_wholly_in_the_rails_view_is_live(cx: &mut TestAppContext) {
     );
 }
 
-/// Every door to a page goes through its tile where the core shows them, as the sidebar's row and
-/// the strip's key stop do through watch_task_page: the page only watched is never the window's.
-/// A handoff while the user types in the reply field beside it leaves the field its keyboard and
-/// its words, and asks no "focus page".
 #[gpui::test]
 fn a_watch_from_any_door_is_a_tile_and_a_handoff_leaves_the_reply_field(cx: &mut TestAppContext) {
     use crate::agents::Status;
@@ -4198,8 +3862,6 @@ fn a_watch_from_any_door_is_a_tile_and_a_handoff_leaves_the_reply_field(cx: &mut
     );
 }
 
-/// The thread of `card` shown with its page 30 watched, so the user stands on it beside the
-/// panel, and `lines` for its conversation's.
 fn standing_on_page_30(
     card: Card,
     lines: Vec<Line>,
@@ -4231,7 +3893,6 @@ fn standing_on_page_30(
     (shell, host, view, cx)
 }
 
-/// What Focus Agent Question's key from the UI wrote of leaving the page watched.
 fn focus_key_heard(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     crate::heard::listen();
     shell.update(cx, |shell, cx| {
@@ -4243,8 +3904,6 @@ fn focus_key_heard(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<Str
         .collect()
 }
 
-/// Standing on a thread's page with a question asked in the panel, Focus Agent Question's key
-/// takes the question: its first button rings, and the page stays watched.
 #[gpui::test]
 fn standing_on_a_page_the_focus_key_takes_the_question_asked(cx: &mut TestAppContext) {
     let asked = Line::Ilo(IloLine {
@@ -4271,7 +3930,6 @@ fn standing_on_a_page_the_focus_key_takes_the_question_asked(cx: &mut TestAppCon
     );
 }
 
-/// With nothing asked, the key takes the panel's field, and the page stays watched.
 #[gpui::test]
 fn standing_on_a_page_the_focus_key_takes_the_field_with_nothing_asked(cx: &mut TestAppContext) {
     let (shell, host, view, cx) = standing_on_page_30(card(), Vec::new(), cx);
@@ -4294,8 +3952,6 @@ fn standing_on_a_page_the_focus_key_takes_the_field_with_nothing_asked(cx: &mut 
     assert!(view.read_with(cx, |view, _| view.ilo_keys.is_none()));
 }
 
-/// Where the panel has neither, an outside app's thread with nothing asked, the key leaves the
-/// page for the conversation, and says so once.
 #[gpui::test]
 fn standing_on_a_page_the_focus_key_leaves_it_where_the_panel_has_neither(cx: &mut TestAppContext) {
     let outside = Card {
@@ -4310,11 +3966,9 @@ fn standing_on_a_page_the_focus_key_leaves_it_where_the_panel_has_neither(cx: &m
         !shell.read_with(cx, |shell, _| shell.task_standing()),
         "the page is still stood on"
     );
-    // Back in the conversation the key has nothing to leave.
     assert_eq!(focus_key_heard(&shell, cx), Vec::<String>::new());
 }
 
-/// Where task-1's folder chip under the reply field was drawn, with its conversation `talk`.
 fn folder_chip_with(
     talk: Conversation,
     cx: &mut TestAppContext,
@@ -4334,8 +3988,6 @@ fn folder_chip_with(
     (drawn, host, cx)
 }
 
-/// The folder a live task holds is under its reply field by its name, and its one act, Revoke,
-/// takes it back (#4101).
 #[gpui::test]
 fn the_folder_a_task_holds_is_under_its_reply_field_with_revoke(cx: &mut TestAppContext) {
     let talk = Conversation {
@@ -4361,14 +4013,12 @@ fn the_folder_a_task_holds_is_under_its_reply_field_with_revoke(cx: &mut TestApp
     );
 }
 
-/// A task that holds no folder has no folder chip.
 #[gpui::test]
 fn a_task_without_a_folder_has_no_folder_chip(cx: &mut TestAppContext) {
     let (drawn, _, _) = folder_chip_with(conversation(0), cx);
     assert!(drawn.is_none(), "a folder chip for a task that holds none");
 }
 
-/// Tab 30's page as the core reports it with `trouble`.
 fn page_in(trouble: Trouble) -> Page {
     Page {
         url: "https://skyscanner.net/".into(),
@@ -4377,11 +4027,6 @@ fn page_in(trouble: Trouble) -> Page {
     }
 }
 
-/// A page that died stands in the rail under the crash card's glyph, in its picture's middle
-/// (#3433). Its tile stays the core's, which hides it and shows it again: nothing here ends it or
-/// pictures it anew, so no page is asked to draw there, and a click still shows the page large,
-/// where the card is. Once the page loads again, whoever loaded it, the glyph goes and the tile
-/// is the live one it was.
 #[gpui::test]
 fn a_rail_tile_whose_page_died_has_the_cards_glyph_until_it_loads_again(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -4412,7 +4057,6 @@ fn a_rail_tile_whose_page_died_has_the_cards_glyph_until_it_loads_again(cx: &mut
     let did = draw(cx);
     let (_, tile) = view.read_with(cx, |view, _| view.drawn.borrow()[0]);
     let at = glyph(cx).expect("a dead page's tile has no glyph");
-    // To the half point either way, as the glyph is laid out on whole points and a tile isn't.
     let off = at.center() - tile.center();
     assert!(
         off.x.abs() <= px(0.5) && off.y.abs() <= px(0.5),
@@ -4459,8 +4103,6 @@ fn a_rail_tile_whose_page_died_has_the_cards_glyph_until_it_loads_again(cx: &mut
     );
 }
 
-/// A dead page's tile says its name alone: its state's word goes with the death and comes back
-/// with the load, and the other tiles keep theirs.
 #[gpui::test]
 fn a_dead_pages_tile_leaves_its_word_out_until_it_loads_again(cx: &mut TestAppContext) {
     let mut working = card();
@@ -4500,8 +4142,6 @@ fn a_dead_pages_tile_leaves_its_word_out_until_it_loads_again(cx: &mut TestAppCo
     );
 }
 
-/// The picture a dead page's tile ends on comes back empty, as there's no page to picture
-/// (#3433): the rail keeps the one it had, which the wash and the glyph stand over.
 #[gpui::test]
 fn an_empty_picture_at_a_dead_tiles_end_leaves_the_one_the_rail_had(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -4538,8 +4178,6 @@ fn an_empty_picture_at_a_dead_tiles_end_leaves_the_one_the_rail_had(cx: &mut Tes
     );
 }
 
-/// A stretch at work stands open, its steps flat at one indent with no page's line over them and
-/// going to a page among them; folded by the user, it opens to the same.
 #[gpui::test]
 fn a_stretch_at_work_stands_open_with_its_steps_flat(cx: &mut TestAppContext) {
     use crate::agents::task::OnPage;
@@ -4601,10 +4239,6 @@ fn a_stretch_at_work_stands_open_with_its_steps_flat(cx: &mut TestAppContext) {
     );
 }
 
-/// TS1 and TS1a: a done stretch's summary leads with its split into strands, then a clause for
-/// each of its searches, pages opened and pages read, in the order each came, at most three in
-/// all, in sentence case, joined with commas, from its counts alone; with none of those, how many
-/// steps it ran, a thought being none, or for thoughts alone how long it took.
 #[test]
 fn a_stretchs_summary_is_its_searches_and_pages_or_how_many_steps_it_ran() {
     use crate::agents::task::Folded;
@@ -4661,8 +4295,6 @@ fn a_stretchs_summary_is_its_searches_and_pages_or_how_many_steps_it_ran() {
     assert_eq!(summary(Vec::new(), 0), None);
 }
 
-/// The button under an answer copies the answer's Markdown as written (#4526), and the time it
-/// finished stands beside it.
 #[gpui::test]
 fn the_copy_button_copies_the_answers_markdown(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -4681,7 +4313,6 @@ fn the_copy_button_copies_the_answers_markdown(cx: &mut TestAppContext) {
     );
 }
 
-/// Copying an answer keeps every link's address after its words, once, and a bare address alone.
 #[test]
 fn a_copied_answer_keeps_its_links_addresses() {
     let copied = super::plain(
@@ -4693,8 +4324,6 @@ fn a_copied_answer_keeps_its_links_addresses() {
     );
 }
 
-/// An answer's link to one of the thread's pages shows that page; one to anywhere else on the web
-/// opens a tab of the user's Space, as a link always has; any other address is plain words.
 #[test]
 fn an_answers_link_shows_its_page_or_opens_the_web() {
     use super::Linked;
@@ -4713,8 +4342,6 @@ fn an_answers_link_shows_its_page_or_opens_the_web() {
     assert_eq!(to("javascript:alert(1)"), None);
 }
 
-/// A web link's click asks the core for a tab of the user's Space and nothing of the thread. No
-/// log line says the address.
 #[gpui::test]
 fn a_web_links_click_opens_a_tab_of_the_users_space(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -4737,9 +4364,6 @@ fn a_web_links_click_opens_a_tab_of_the_users_space(cx: &mut TestAppContext) {
     );
 }
 
-/// Where a link's words are themselves an address on another host than the link's, the link's
-/// real address is drawn in the words' place, and copied so; words on the same host, or not an
-/// address, stay.
 #[test]
 fn a_link_whose_words_name_another_host_draws_its_real_address() {
     let drawn = |source: &str| match super::markdown::blocks(source).remove(0) {
@@ -4767,8 +4391,6 @@ fn a_link_whose_words_name_another_host_draws_its_real_address() {
     );
 }
 
-/// An address with a `user:pass@` part opens and is drawn without it: the link's address loses
-/// it, words that hold it are drawn as the address without it, and Copy keeps neither.
 #[test]
 fn a_links_sign_in_part_is_never_opened_or_drawn() {
     let drawn = |source: &str| match super::markdown::blocks(source).remove(0) {
@@ -4802,8 +4424,6 @@ fn a_links_sign_in_part_is_never_opened_or_drawn() {
     assert!(!format!("{host}{rest}").contains("hunter2"));
 }
 
-/// A web link's tooltip says its host, then the rest of its address, each as plain text cut in the
-/// middle, a host in capitals as any.
 #[test]
 fn a_web_links_tooltip_is_its_address_plain_and_cut() {
     let (host, rest) = super::link_tip("https://maat.pt/agenda?day=sat").unwrap();
@@ -4818,10 +4438,8 @@ fn a_web_links_tooltip_is_its_address_plain_and_cut() {
         rest.starts_with("/aaa") && rest.ends_with("zzz") && rest.contains('\u{2026}'),
         "{rest}"
     );
-    // A host in capitals has its tooltip too, the host as it is found.
     let (host, rest) = super::link_tip("https://MAAT.PT/Agenda").unwrap();
     assert_eq!((host.as_ref(), rest.as_ref()), ("maat.pt", "/Agenda"));
-    // A host past the cap is cut as the rest is.
     let long = format!("https://{}.example/", "h".repeat(80));
     let (host, _) = super::link_tip(&long).unwrap();
     assert_eq!(host.chars().count(), 48);
@@ -4831,8 +4449,6 @@ fn a_web_links_tooltip_is_its_address_plain_and_cut() {
     );
 }
 
-/// An answer's link is one only to a page of its thread, the same address but for a closing slash
-/// or fragment; an address anywhere else isn't a link.
 #[test]
 fn the_answers_links_go_only_to_the_threads_pages() {
     let pages = [
@@ -4851,9 +4467,6 @@ fn the_answers_links_go_only_to_the_threads_pages() {
     );
 }
 
-/// Standing on the page the thread works on, the panel's row over the reply field has the step
-/// under way and no button, as the page stays the thread's (#4462); with the thread on no page of
-/// the user's, or nothing under way, there's no row.
 #[gpui::test]
 fn the_panels_page_row_names_the_step_under_way_on_the_page_shown(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -4875,9 +4488,6 @@ fn the_panels_page_row_names_the_step_under_way_on_the_page_shown(cx: &mut TestA
     assert_eq!(case(done, cx), None, "a row with nothing under way");
 }
 
-/// A thread's `primary`, under the round Stop and the held step's first button, is the same in
-/// every Space's colour, one per look, its words readable on it: never the Space's accent, so no
-/// control is green.
 #[test]
 fn a_threads_primary_is_never_the_spaces_colour() {
     use crate::palette::{Palette, Tone, contrast};
@@ -4901,8 +4511,6 @@ fn a_threads_primary_is_never_the_spaces_colour() {
     }
 }
 
-/// What came of a step sits at the column's right edge, its words filling the line between; a
-/// fold's head and a line read as one string keep theirs after their words.
 #[test]
 fn what_came_of_a_step_sits_at_the_columns_right() {
     use super::TraceLine;
@@ -4917,9 +4525,6 @@ fn what_came_of_a_step_sits_at_the_columns_right() {
     }
 }
 
-/// The assistant's words said between steps are in the text's ink, as the answer's are, and read
-/// on the window's ground the column sits on (#4396) in either look: never the quiet ink a
-/// thought and a step's past are in.
 #[test]
 fn said_words_between_steps_are_in_the_texts_ink() {
     use crate::palette::{Palette, Tone, contrast, over};
@@ -4939,9 +4544,6 @@ fn said_words_between_steps_are_in_the_texts_ink() {
     }
 }
 
-/// A failed line draws no colour that isn't the text's or text-2's, in either look: its words,
-/// its why and its glyph are the inks of the same line had it gone through, at rest and under the
-/// pointer, and each is the text's ink at some strength. The find bar's red is the find bar's.
 #[test]
 fn a_failed_line_wears_no_red() {
     use super::TraceLine;
@@ -4953,7 +4555,6 @@ fn a_failed_line_wears_no_red() {
         line.glyph = Some("icons/x.svg");
         line
     };
-    // One that opens to why, one that doesn't, and a turn that couldn't start.
     let opens = || TraceLine {
         chevron: Some(0.),
         ..step()
@@ -5003,8 +4604,6 @@ fn a_failed_line_wears_no_red() {
     }
 }
 
-/// Under Reduce Motion the step under way holds whole at the title's ink, the assistant's words
-/// and the account alike, in place of the shimmer (TS7); done, it's back in text-2.
 #[test]
 fn a_still_step_under_way_holds_at_the_titles_ink() {
     use super::{TITLE, TraceLine};
@@ -5038,8 +4637,6 @@ fn a_still_step_under_way_holds_at_the_titles_ink() {
     }
 }
 
-/// The user's message wraps inside the panel's column beside a page, a share of it, so none of it
-/// leaves the panel, in the panel's smaller type.
 #[test]
 fn a_users_message_in_the_panel_fits_its_column() {
     let (panel, stage) = (super::Bubble::of(true), super::Bubble::of(false));
@@ -5052,7 +4649,6 @@ fn a_users_message_in_the_panel_fits_its_column() {
     assert!(panel.text < stage.text && panel.line < stage.line);
 }
 
-/// Task-1's card `card` and conversation `talk`, standing on tab 30 with the panel beside it.
 fn standing_with(
     card: Card,
     talk: Conversation,
@@ -5066,7 +4662,6 @@ fn standing_with(
     let (shell, host, cx) = shown_with(card, cx);
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
     watch_page(&shell, cx);
-    // The core shows the task's Space and its page, as once the page is in place.
     shell.update(cx, |shell, cx| {
         shell.set_space(3, cx);
         shell.set_selected(30, cx);
@@ -5077,9 +4672,6 @@ fn standing_with(
     (shell, host, view, cx)
 }
 
-/// Standing on one of the thread's pages, the panel head's button of its other page stands on that
-/// one at once. Its press runs in the panel's own update, as here, so nothing the shell does for it
-/// may read the panel.
 #[gpui::test]
 fn the_panel_heads_button_of_its_other_page_stands_on_it(cx: &mut TestAppContext) {
     let talk = Conversation {
@@ -5099,7 +4691,6 @@ fn the_panel_heads_button_of_its_other_page_stands_on_it(cx: &mut TestAppContext
     });
     redraw(&shell, &view, cx);
     host.take();
-    // As the button's listener does: the stand runs inside the panel's own update.
     view.update(cx, |view, cx| view.stand(31, cx));
     cx.run_until_parked();
     assert_eq!(
@@ -5115,8 +4706,6 @@ fn redraw(shell: &Entity<Shell>, view: &Entity<super::TalkView>, cx: &mut Visual
     cx.run_until_parked();
 }
 
-/// The ring's stops once round from the window's Tab, the task's header left out, each checked as
-/// drawn where it rings: a page the user holds is gone into and left again, as the user's is.
 fn ring_round(
     shell: &Entity<Shell>,
     view: &Entity<super::TalkView>,
@@ -5149,7 +4738,6 @@ fn ring_round(
         if shell.read_with(cx, |shell, _| shell.keyed_strip).is_none() {
             assert_eq!(host.take(), ["focus page first"], "after {stop:?}");
             rung.push("into the page".into());
-            // Later than the press that went in, which a page with nothing to focus hands back.
             assert!(shell.update(cx, |shell, cx| {
                 shell.page_ends.entered = None;
                 shell.tab_focus_leaving(30, false, cx)
@@ -5160,20 +4748,12 @@ fn ring_round(
     rung
 }
 
-/// The page row in each of its cases, and an outside app's panel, which has no composer: what the
-/// ring goes round, and that Return on the row's button does what a click on it does. The thread
-/// works on the page shown: its words alone. The thread handed it to the user: the page itself.
-/// The thread ended with the page to move: Open alone, with ilo's line in the field's place too.
-/// An outside app's session: its words and Stop. Waiting on the user
-/// for a refused step or its question, at work on another page or between steps, the row holds
-/// nothing and the page is the agent's, which the ring never enters.
 #[gpui::test]
 fn the_page_row_answers_the_pointer_and_the_ring_alike_in_each_case(cx: &mut TestAppContext) {
     use crate::shell::page_ends::STOPS_DRAWN;
     let (session, session_talk) = session_panel();
     for case in row_cases() {
         let name = case.name;
-        // Only a held page's status changes the row; the agent at work is left out, as before.
         let status = case.status.clone().filter(|status| !status.held.is_empty());
         let calls = |pressed: bool, cx: &mut TestAppContext| {
             let (shell, host, view, cx) = standing_with(case.card.clone(), case.talk.clone(), cx);
@@ -5195,9 +4775,6 @@ fn the_page_row_answers_the_pointer_and_the_ring_alike_in_each_case(cx: &mut Tes
                 false => cx.simulate_click(at.center(), Modifiers::none()),
             }
             cx.run_until_parked();
-            // The way back's tip under the pointer is the pointer's alone, and no act of it: a click
-            // moves the pointer, which takes down a tooltip it rested under, such as an outside
-            // app's line's in the sidebar; a key doesn't.
             let calls: Vec<String> = (host.take().into_iter())
                 .filter(|call| {
                     !call.starts_with("focus")
@@ -5216,7 +4793,6 @@ fn the_page_row_answers_the_pointer_and_the_ring_alike_in_each_case(cx: &mut Tes
         );
     }
 
-    // An outside app's panel has no composer, where a task's has one.
     let (_, _, view, _) = standing_with(session, session_talk, cx);
     assert_eq!(view.read_with(cx, |view, _| view.reply_drawn.get()), None);
     let (_, _, view, _) = standing_with(card(), conversation(3), cx);
@@ -5226,23 +4802,17 @@ fn the_page_row_answers_the_pointer_and_the_ring_alike_in_each_case(cx: &mut Tes
     );
 }
 
-/// One of the page row's cases, standing on tab 30.
 #[derive(Clone)]
 struct RowCaseShown {
     name: &'static str,
     card: Card,
     talk: Conversation,
-    /// What the agents say of it.
     status: Option<Status>,
-    /// The ring's stops once round, the task's header left out.
     ring: Vec<&'static str>,
-    /// The row's last button, if it has one.
     button: Option<crate::shell::page_ends::StripStop>,
-    /// Whether ⌘. from the page stops the work.
     stops: bool,
 }
 
-/// The page row's cases, each standing on tab 30, and an outside app's panels.
 fn row_cases() -> Vec<RowCaseShown> {
     use crate::shell::page_ends::StripStop;
     let at_work = |agent: &str, name: &str| Status {
@@ -5278,7 +4848,6 @@ fn row_cases() -> Vec<RowCaseShown> {
         stoppable: false,
         ..conversation(3)
     };
-    // The task has gone: ilo's line says so in the field's place.
     let gone = Conversation {
         lines: vec![Line::Ilo(IloLine {
             key: 4,
@@ -5364,8 +4933,6 @@ fn row_cases() -> Vec<RowCaseShown> {
                 Some(at_work("task-1", "Claude")),
             )
         },
-        // A tab the user handed the thread: the way back after the row's button, and alone at the
-        // row's right where the row has no case.
         RowCaseShown {
             ring: vec!["Page", "Return"],
             button: Some(StripStop::Return),
@@ -5417,10 +4984,6 @@ fn row_cases() -> Vec<RowCaseShown> {
     ]
 }
 
-/// An outside app's panel has its card's line under the title, from the kind of its connection
-/// alone, and no reply field; a task's panel never has it, whatever either is named. However long
-/// the name, or made of the product's own state words, the line is one line where it was and the
-/// page row and Stop are as they were.
 #[gpui::test]
 fn an_outside_apps_panel_has_its_line_under_the_title(cx: &mut TestAppContext) {
     use crate::tokens::shell::task_card::FROM_LINE;
@@ -5452,7 +5015,6 @@ fn an_outside_apps_panel_has_its_line_under_the_title(cx: &mut TestAppContext) {
         let theirs = view.read_with(cx, |view, _| view.page_row_for(30, None));
         assert_eq!(theirs, row, "{name:?}");
     }
-    // A task's panel has none, even named as an app.
     let task = Card {
         name: "Claude Code".into(),
         ..card()
@@ -5461,7 +5023,6 @@ fn an_outside_apps_panel_has_its_line_under_the_title(cx: &mut TestAppContext) {
     assert_eq!(view.read_with(cx, |view, _| view.from_drawn.get()), None);
 }
 
-/// An outside app's session, standing on tab 30: its card, with no composer, and its step lines.
 fn session_panel() -> (Card, Conversation) {
     let session = Card {
         agent: "session-1".into(),
@@ -5481,10 +5042,6 @@ fn session_panel() -> (Card, Conversation) {
     (session, talk)
 }
 
-/// With the keyboard in the page, in each of the page row's cases and an outside app's panel: ⌘.
-/// is the browser's Stop and answers as it does with the keyboard in the UI, where the case has
-/// it; ⌘↩, ↩ and Space reach the page and press nothing of ours, even with the ring last on the
-/// row's button.
 #[gpui::test]
 fn from_the_page_the_commands_answer_and_return_and_space_press_nothing(cx: &mut TestAppContext) {
     for case in row_cases() {
@@ -5497,7 +5054,6 @@ fn from_the_page_the_commands_answer_and_return_and_space_press_nothing(cx: &mut
             });
             redraw(&shell, &view, cx);
         }
-        // The ring was last on the row's button, and the page took the keyboard.
         if let Some(button) = case.button {
             shell.update(cx, |shell, cx| shell.key_strip(button, cx));
         }
@@ -5520,7 +5076,6 @@ fn from_the_page_the_commands_answer_and_return_and_space_press_nothing(cx: &mut
                 "{name}: {key} from the page pressed"
             );
         }
-        // ⌘↩ is the page's: typing in a thread's page is using it, not taking it (#4462).
         let (kept, calls) = from_page("cmd-enter", cx);
         assert!(!kept && calls.is_empty(), "{name}: ⌘↩ answered: {calls:?}");
         let (kept, calls) = from_page("cmd-.", cx);
@@ -5536,8 +5091,6 @@ fn from_the_page_the_commands_answer_and_return_and_space_press_nothing(cx: &mut
     }
 }
 
-/// The page row has one button at a time, by what the thread is doing on the page shown, and
-/// none for a page the thread isn't on; an outside app's session adds its Stop while it works.
 #[gpui::test]
 fn the_page_row_holds_one_case_at_a_time(cx: &mut TestAppContext) {
     use super::{PageRow, RowCase};
@@ -5576,8 +5129,6 @@ fn the_page_row_holds_one_case_at_a_time(cx: &mut TestAppContext) {
     assert_eq!(row(ended, None, cx), PageRow::default());
 }
 
-/// The panel's head has the page shown's speaker only while the page plays or is muted, and its
-/// click mutes or unmutes the page as a row's does.
 #[gpui::test]
 fn the_panels_speaker_is_there_while_the_page_plays_or_is_muted(cx: &mut TestAppContext) {
     let (shell, host, view, cx) = standing_with(card(), conversation(3), cx);
@@ -5604,9 +5155,6 @@ fn the_panels_speaker_is_there_while_the_page_plays_or_is_muted(cx: &mut TestApp
     assert!(speaker(cx).is_some(), "a muted page has no speaker");
 }
 
-/// A kept card's picture that came back goes to the pass that frees pictures from the window's
-/// atlas once no card holds it: when its task is replied to and runs again, or when the card is
-/// removed. Every window is given the cards, so every window that drew it lets it go.
 #[gpui::test]
 fn a_kept_cards_picture_goes_when_its_card_does(cx: &mut TestAppContext) {
     let pixels = image::RgbaImage::from_pixel(3, 2, image::Rgba([40, 80, 120, 255]));
@@ -5620,7 +5168,6 @@ fn a_kept_cards_picture_goes_when_its_card_does(cx: &mut TestAppContext) {
         ..card()
     };
     let (shell, _, cx) = shown_with(kept.clone(), cx);
-    // What the cards' change hands on, read before the next frame lets it go.
     let freed = |cards: Vec<Card>, cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
             shell.stale_pictures.clear();
@@ -5645,10 +5192,6 @@ fn a_kept_cards_picture_goes_when_its_card_does(cx: &mut TestAppContext) {
     assert!(freed(Vec::new(), cx), "Remove or Remove All");
 }
 
-/// A picture the conversation takes goes to its task's kept card only if it could have been
-/// given to an agent both when it was asked and when it came: by the agents' rules, and not while
-/// the page uses the camera or the microphone, shares a screen, window or tab, or is captured. A
-/// private window tells the card nothing.
 #[gpui::test]
 fn a_kept_card_is_told_only_of_a_picture_an_agent_could_have_had(cx: &mut TestAppContext) {
     let card = Card {
@@ -5659,8 +5202,6 @@ fn a_kept_card_is_told_only_of_a_picture_an_agent_could_have_had(cx: &mut TestAp
     let (shell, host, cx) = shown_with(card, cx);
     host.keeps.borrow_mut().insert(30);
     let steps = std::cell::Cell::new(0);
-    // The conversation moves on, which asks for its page's picture; the core answers, with one
-    // if `came`, once `before` has changed the page.
     let answered = |before: &dyn Fn(&mut Shell, &mut gpui::Context<Shell>),
                     came: bool,
                     cx: &mut VisualTestContext| {
@@ -5690,7 +5231,6 @@ fn a_kept_card_is_told_only_of_a_picture_an_agent_could_have_had(cx: &mut TestAp
     for using in uses {
         let mut page = Page::default();
         using(&mut page);
-        // In use when it came, and when it was asked.
         let used = page.clone();
         let set = move |shell: &mut Shell, cx: &mut gpui::Context<Shell>| {
             shell.set_page(30, used.clone(), cx)
@@ -5700,25 +5240,20 @@ fn a_kept_card_is_told_only_of_a_picture_an_agent_could_have_had(cx: &mut TestAp
         let unset = |shell: &mut Shell, cx: &mut gpui::Context<Shell>| {
             shell.set_page(30, Page::default(), cx)
         };
-        // Asked while in use, it came after: still not.
         assert_eq!(taken(&unset, cx), told(false));
         assert_eq!(taken(&|_, _| {}, cx), told(true));
     }
-    // The agents' rules say no, as for a page the user held.
     host.keeps.borrow_mut().clear();
     assert_eq!(taken(&|_, _| {}, cx), told(false));
-    // With no picture either: the card's older one goes.
     assert_eq!(answered(&|_, _| {}, false, cx), told(false));
     host.keeps.borrow_mut().insert(30);
     assert_eq!(taken(&|_, _| {}, cx), told(true));
-    // No picture of a page that could be kept: the card keeps what it had.
     assert_eq!(answered(&|_, _| {}, false, cx), None);
 
     shell.update(cx, |shell, _| shell.private = true);
     assert_eq!(taken(&|_, _| {}, cx), None);
 }
 
-/// The thread's pages: tab 30 the user handed it and 31 one it opened, each loaded, shown.
 fn handed_and_opened(
     cx: &mut TestAppContext,
 ) -> (
@@ -5758,7 +5293,6 @@ fn handed_and_opened(
     (shell, host, view, cx)
 }
 
-/// What a screen reader has, each node's role and words.
 fn spoken(
     cx: &mut VisualTestContext,
 ) -> Vec<(gpui::Role, String, Option<gpui::Bounds<gpui::Pixels>>)> {
@@ -5778,9 +5312,6 @@ fn spoken(
         .collect()
 }
 
-/// Only a tab the user handed the thread has the way back on its tile, named Z34, and its tile
-/// is spoken with Z35 after its own words; a page the thread opened has neither. A click on it
-/// returns the tab, and isn't the tile's, which would stand on the page.
 #[gpui::test]
 fn only_a_handed_tabs_tile_has_the_way_back(cx: &mut TestAppContext) {
     use gpui::Role;
@@ -5817,8 +5348,6 @@ fn only_a_handed_tabs_tile_has_the_way_back(cx: &mut TestAppContext) {
     assert_eq!(calls, ["task task-1 ReturnTab(30)"], "the way back's click");
 }
 
-/// A handed tab's page menu has the way back first, over a line, and choosing it returns the
-/// tab without running any of the page's commands; a page the thread opened has no such row.
 #[gpui::test]
 fn a_handed_tabs_page_menu_has_the_way_back_first(cx: &mut TestAppContext) {
     use crate::shell::page_menu::PageMenuItem;
@@ -5861,7 +5390,6 @@ fn a_handed_tabs_page_menu_has_the_way_back_first(cx: &mut TestAppContext) {
     );
 }
 
-/// Task-1's conversation of `lines` lines of its own and then `last`, which scroll.
 fn foot_talk(lines: usize, last: Vec<Line>) -> Conversation {
     let mut talk = conversation(1);
     (talk.lines).extend((0..lines).map(|n| {
@@ -5873,7 +5401,6 @@ fn foot_talk(lines: usize, last: Vec<Line>) -> Conversation {
     talk
 }
 
-/// ilo's line handing tab 30 to the user, with Not Now.
 fn handed(key: usize) -> Line {
     Line::Ilo(IloLine {
         key,
@@ -5885,7 +5412,6 @@ fn handed(key: usize) -> Line {
     })
 }
 
-/// ilo's line that it stopped the task at an order on tab 30, with Show Page.
 fn stopped(key: usize) -> Line {
     Line::Ilo(IloLine {
         key,
@@ -5901,8 +5427,6 @@ fn stopped(key: usize) -> Line {
     })
 }
 
-/// The product puts the handed page 30 beside the conversation by itself, as at a hand-off
-/// (`open_needing_page`), and the core then shows its Space and page.
 fn hand_off(shell: &Entity<Shell>, view: &Entity<super::TalkView>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| shell.open_needing_page(30, cx));
     shell.update(cx, |shell, cx| {
@@ -5917,8 +5441,6 @@ fn hand_off(shell: &Entity<Shell>, view: &Entity<super::TalkView>, cx: &mut Visu
     );
 }
 
-/// Whether line `key`'s button was drawn whole inside the lines' scrolled area, by the scroll's
-/// own bounds and the place the button recorded as it was painted.
 fn in_view(
     view: &Entity<super::TalkView>,
     key: (usize, IloButton),
@@ -5938,7 +5460,6 @@ fn in_view(
     }
 }
 
-/// The scroll's offset and its most, as last laid out.
 fn foot_scrolled(
     view: &Entity<super::TalkView>,
     cx: &mut VisualTestContext,
@@ -5948,9 +5469,6 @@ fn foot_scrolled(
     })
 }
 
-/// At a hand-off the product puts the handed page beside the conversation, whose column narrows
-/// and wraps taller: read at its foot before, it's at its foot after, so the handed line's Hand
-/// Back and Not Now stand in view, and a line that needs the user after it is followed.
 #[gpui::test]
 fn a_hand_off_keeps_a_conversation_at_its_foot(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -5983,8 +5501,6 @@ fn a_hand_off_keeps_a_conversation_at_its_foot(cx: &mut TestAppContext) {
     });
 }
 
-/// The same with the lines still easing after the line before when the page goes beside: the
-/// follow ends at the foot of the narrower column, not short of it.
 #[gpui::test]
 fn a_follow_under_way_at_a_hand_off_ends_at_the_foot(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -5994,7 +5510,6 @@ fn a_follow_under_way_at_a_hand_off_ends_at_the_foot(cx: &mut TestAppContext) {
     });
     redraw(&shell, &view, cx);
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    // The question comes wide, at the foot: the lines start to follow it on their curve.
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(foot_talk(60, vec![stopped(900)])), cx)
     });
@@ -6003,8 +5518,6 @@ fn a_follow_under_way_at_a_hand_off_ends_at_the_foot(cx: &mut TestAppContext) {
         view.read_with(cx, |view, _| view.motion.follow.is_some()),
         "the question wasn't followed on a curve"
     );
-    // The curve takes a step wide, then the product hands the user the page in the same moment
-    // as its line comes, and the curve goes on a step a frame to its end.
     let step = |view: &Entity<super::TalkView>, cx: &mut VisualTestContext| {
         view.update(cx, |view, _| {
             if let Some(follow) = view.motion.follow.as_mut() {
@@ -6035,8 +5548,6 @@ fn a_follow_under_way_at_a_hand_off_ends_at_the_foot(cx: &mut TestAppContext) {
     }
 }
 
-/// Scrolled up before the hand-off, the lines stay where the user left them, and nothing that
-/// comes after moves them: the card's Needs you tells them.
 #[gpui::test]
 fn a_hand_off_leaves_lines_the_user_scrolled_up_where_they_are(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -6069,7 +5580,6 @@ fn a_hand_off_leaves_lines_the_user_scrolled_up_where_they_are(cx: &mut TestAppC
     );
 }
 
-/// Back from the page, the column wide again, a conversation that was at its foot still is.
 #[gpui::test]
 fn back_from_a_handed_page_a_conversation_stays_at_its_foot(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -6090,7 +5600,6 @@ fn back_from_a_handed_page_a_conversation_stays_at_its_foot(cx: &mut TestAppCont
     );
     let (offset, max) = foot_scrolled(&view, cx);
     assert_eq!(offset, -max, "back wide, it's off its foot");
-    // And a line that comes then is followed.
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(foot_talk(60, vec![handed(900), stopped(901)])), cx)
     });
@@ -6099,9 +5608,6 @@ fn back_from_a_handed_page_a_conversation_stays_at_its_foot(cx: &mut TestAppCont
         .unwrap_or_else(|miss| panic!("back wide, a new line wasn't followed: {miss}"));
 }
 
-/// The words a thread's model trigger says for each assistant: its default before it lists any,
-/// by the assistant's own name, then the models Claude lists (its answer to initialize, as
-/// recorded), then one longer than any of them, as a CLI can list: whole, and the model's own word.
 fn models_in_cli_lists() -> Vec<(String, String)> {
     use crate::agents::runner::Cli;
     let mut models = Vec::new();
@@ -6123,7 +5629,6 @@ fn models_in_cli_lists() -> Vec<(String, String)> {
     models
 }
 
-/// How wide `words` are at the panel's size, laid out whole, and their first word alone.
 fn panel_widths(words: &str, cx: &mut VisualTestContext) -> (f32, f32) {
     use crate::tokens::shell::conversation::panel::COMPOSER_LEVEL;
     let first = words
@@ -6145,18 +5650,11 @@ fn panel_widths(words: &str, cx: &mut VisualTestContext) -> (f32, f32) {
     })
 }
 
-/// The composer's inside edges in the 300 panel: the panel less its foot at each side and the
-/// composer's line of 1.
 fn composer_inside(panel: gpui::Bounds<gpui::Pixels>) -> (gpui::Pixels, gpui::Pixels) {
     use crate::tokens::shell::conversation::panel::FOOT;
     (panel.left() + px(FOOT + 1.), panel.right() - px(FOOT + 1.))
 }
 
-/// The panel's composer row fits the panel beside a page (300) with its plus drawn: the round
-/// button's right edge is the row's inset inside the composer, at Stop and at Send, at every
-/// level, for every model in Cli's lists. The model trigger draws the model's own word; nothing
-/// of the row is cut but that word, which gives way at its end and is never narrower than its
-/// first word. The level's words are always whole.
 #[gpui::test]
 fn the_panels_composer_row_fits_the_panel_with_its_plus(_: &mut TestAppContext) {
     use crate::tokens::command_bar::{TRIGGER_CHEVRON, TRIGGER_GAP};
@@ -6214,7 +5712,6 @@ fn the_panels_composer_row_fits_the_panel_with_its_plus(_: &mut TestAppContext) 
                         item.right()
                     );
                 }
-                // The level whole: its insets, its words and its chevron.
                 let whole = panel_widths(tier.label(), cx).0
                     + 2. * COMPOSER_LEVEL_X
                     + TRIGGER_GAP
@@ -6224,7 +5721,6 @@ fn the_panels_composer_row_fits_the_panel_with_its_plus(_: &mut TestAppContext) 
                     "{case}: the level is {:?} wide, its words cut (whole it's {whole})",
                     level.size.width
                 );
-                // The model's word: the trigger less its insets and its chevron, as it opens.
                 let drawn = f32::from(model.size.width)
                     - 2. * COMPOSER_LEVEL_X
                     - TRIGGER_GAP
@@ -6234,7 +5730,6 @@ fn the_panels_composer_row_fits_the_panel_with_its_plus(_: &mut TestAppContext) 
                     drawn + 1. >= least,
                     "{case}: the model's word is {drawn} wide, under its first word ({least})"
                 );
-                // Cut only where it has no room: it then stands against the round button.
                 if drawn + 1. < whole {
                     assert!(
                         model.right() + px(1.) >= end,
@@ -6251,8 +5746,6 @@ fn the_panels_composer_row_fits_the_panel_with_its_plus(_: &mut TestAppContext) 
     );
 }
 
-/// In the panel the model trigger draws the model's own word alone, without its assistant's
-/// name.
 #[gpui::test]
 fn the_panels_model_trigger_draws_the_models_own_word(cx: &mut TestAppContext) {
     use crate::tokens::shell::conversation::panel::COMPOSER_LEVEL_X;
@@ -6269,7 +5762,6 @@ fn the_panels_model_trigger_draws_the_models_own_word(cx: &mut TestAppContext) {
     let model = view
         .read_with(cx, |view, _| view.model_drawn.get())
         .expect("no model");
-    // A model that can't change has no chevron: the trigger is its insets and its word.
     let drawn = f32::from(model.size.width) - 2. * COMPOSER_LEVEL_X;
     let (sonnet, _) = panel_widths("Sonnet", cx);
     let (both, _) = panel_widths("Claude \u{b7} Sonnet", cx);
@@ -6279,10 +5771,6 @@ fn the_panels_model_trigger_draws_the_models_own_word(cx: &mut TestAppContext) {
     );
 }
 
-/// The panel's row alone, at the composer's width in the 300 panel and at a wider one, with and
-/// without the plus, at Stop and at Send: the round button stands the row's inset inside, and the
-/// model's word is cut at 300 only, never under its first word, and whole again where there's
-/// room.
 #[gpui::test]
 fn the_panels_row_cuts_the_model_only_where_it_hasnt_room(cx: &mut TestAppContext) {
     use crate::tokens::shell::conversation::panel::{COMPOSER_LEVEL_X, COMPOSER_ROW_X, FOOT};
@@ -6347,7 +5835,6 @@ fn the_panels_row_cuts_the_model_only_where_it_hasnt_room(cx: &mut TestAppContex
         }
     }
     let (_, long) = models_in_cli_lists().pop().unwrap();
-    // The composer's row inside the 300 panel: its foot at each side and the composer's line.
     let narrow = BESIDE - 2. * (FOOT + 1.);
     for width in [narrow, narrow + 240.] {
         for plus in [true, false] {
@@ -6390,7 +5877,6 @@ fn the_panels_row_cuts_the_model_only_where_it_hasnt_room(cx: &mut TestAppContex
     }
 }
 
-/// The sign, the knot in front of the thread's title, as last drawn: what it said, and where.
 fn sign_drawn(
     view: &Entity<super::TalkView>,
     cx: &mut VisualTestContext,
@@ -6399,10 +5885,6 @@ fn sign_drawn(
     drawn.map(|(sign, _, bounds)| (sign, bounds))
 }
 
-/// The sign says working while the thread's step or turn is under way, waiting while it waits on
-/// the user in each way its card does, and is gone once the thread can't be stopped, read from the
-/// thread's own state alone: an assistant's words that say it waits change nothing. A refusal
-/// alone leaves it at work (#4410).
 #[gpui::test]
 fn the_sign_says_working_waiting_or_nothing_from_the_threads_own_state(cx: &mut TestAppContext) {
     use super::Knot::{Waiting, Working};
@@ -6434,9 +5916,6 @@ fn the_sign_says_working_waiting_or_nothing_from_the_threads_own_state(cx: &mut 
     }
 }
 
-/// The thread's knot stands in front of its title where a tab's favicon stands in front of its
-/// own: at the favicon's drawn size, on the title's line, the title the task card's gap after it,
-/// in the stage and in the panel beside a page alike. At rest it stays, whole and still.
 #[gpui::test]
 fn the_knot_stands_in_front_of_the_title_in_the_stage_and_beside_a_page(cx: &mut TestAppContext) {
     use crate::tokens::shell::FAVICON_DRAWN;
@@ -6477,20 +5956,15 @@ fn the_knot_stands_in_front_of_the_title_in_the_stage_and_beside_a_page(cx: &mut
     assert_eq!(sign_strength(&view, cx), None, "the knot moves at rest");
 }
 
-/// The gap in the sign's cord as it was drawn last, if it was drawn moving.
 fn sign_strength(view: &Entity<super::TalkView>, cx: &mut VisualTestContext) -> Option<f32> {
     view.read_with(cx, |view, _| view.sign_drawn.get())
         .and_then(|(_, gap, _)| gap)
 }
 
-/// A thread at work, its turn under way with no step: nothing shimmers, and the sign alone moves.
 fn working_alone() -> Conversation {
     conversation(0)
 }
 
-/// A moving knot breathes a loading dot's breath, at work and waiting alike: it starts at full
-/// strength as its state does, eases down to the breath's low half a breath in and back, and goes
-/// again.
 #[test]
 fn a_moving_knot_breathes_from_full_strength() {
     use crate::shell::knot::strength;
@@ -6512,9 +5986,6 @@ fn a_moving_knot_breathes_from_full_strength() {
     assert!((strength(breath * 1.25) - strength(breath / 4.)).abs() < 1e-4);
 }
 
-/// The working sign moves on the shimmer's clock, which it keeps going with nothing else moving,
-/// and asks for no frame with motion reduced, where it stands whole and still, or while its window
-/// isn't shown.
 #[gpui::test]
 fn the_working_sign_asks_for_frames_only_while_it_can_be_seen_moving(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -6551,8 +6022,6 @@ fn the_working_sign_asks_for_frames_only_while_it_can_be_seen_moving(cx: &mut Te
             .advance_clock(std::time::Duration::from_millis(100));
         redraw(&shell, &view, cx);
     }
-    // The sidebar's card of a thread at work keeps the shimmer's clock by itself, so what the sign
-    // asks for is read from the sign: drawn still, it asks for no frame.
     assert_eq!(
         sign_strength(&view, cx),
         None,
@@ -6560,8 +6029,6 @@ fn the_working_sign_asks_for_frames_only_while_it_can_be_seen_moving(cx: &mut Te
     );
 }
 
-/// The header's knot keeps the knot's resting outline in every frame while its thread works, as
-/// the sidebar's does: only how strongly it's inked moves.
 #[gpui::test]
 fn every_frame_of_the_headers_moving_knot_has_its_resting_outline(cx: &mut TestAppContext) {
     use crate::shell::knot::DRAWN;
@@ -6581,7 +6048,6 @@ fn every_frame_of_the_headers_moving_knot_has_its_resting_outline(cx: &mut TestA
             assert_eq!(path, rest, "frame {frame} changes the outline");
             strengths.push(strength);
         }
-        // The head draws on the wall clock, so its knot's breath is moved on a frame's worth.
         view.update(cx, |view, _| {
             view.sign.rewind(std::time::Duration::from_millis(30))
         });
@@ -6594,8 +6060,6 @@ fn every_frame_of_the_headers_moving_knot_has_its_resting_outline(cx: &mut TestA
     );
 }
 
-/// The knot says what the thread's card says (#4410): a refused step alone leaves it at work; a
-/// step handed to the user and a question wait. An ended thread has none.
 #[test]
 fn the_knot_waits_where_the_card_does() {
     use super::Knot;
@@ -6611,10 +6075,6 @@ fn the_knot_waits_where_the_card_does() {
     }
 }
 
-/// At a wait with nothing else under way no line of the log moves and the sign is in its waiting
-/// motion, on the shimmer's clock; with a second tab's step under way, that step moves too; after
-/// the hand back the next step moves again and the sign works; with the window not shown nothing
-/// is scheduled.
 #[gpui::test]
 fn at_a_wait_the_sign_alone_moves(cx: &mut TestAppContext) {
     use super::Knot;
@@ -6627,11 +6087,9 @@ fn at_a_wait_the_sign_alone_moves(cx: &mut TestAppContext) {
         shell.update(cx, |shell, cx| {
             shell.set_conversation(Some(talk.clone()), cx)
         });
-        // Its trace opens as it first draws, and shimmers from the next frame.
         redraw(&shell, &view, cx);
         redraw(&shell, &view, cx);
     };
-    // Its step handed to the user: nothing under way.
     let mut talk = conversation(1);
     if let Line::Trace(trace) = &mut talk.lines[0] {
         trace.items = vec![TraceItem::Step(step(0, "Opened skyscanner.net", false))];
@@ -6653,7 +6111,6 @@ fn at_a_wait_the_sign_alone_moves(cx: &mut TestAppContext) {
     );
     assert!(pending(cx), "the waiting sign isn't on the shimmer's clock");
 
-    // A step under way on a second tab moves too, while the thread still waits.
     let mut second = talk.clone();
     if let Line::Trace(trace) = &mut second.lines[0] {
         trace
@@ -6670,7 +6127,6 @@ fn at_a_wait_the_sign_alone_moves(cx: &mut TestAppContext) {
         Some(Knot::Waiting)
     );
 
-    // Handed back, the next step moves and the sign works.
     let mut back = conversation(2);
     back.lines.insert(1, handed(1));
     show(&back, cx);
@@ -6683,7 +6139,6 @@ fn at_a_wait_the_sign_alone_moves(cx: &mut TestAppContext) {
         Some(Knot::Working)
     );
 
-    // Waiting again, in a window not shown: nothing is scheduled.
     show(&talk, cx);
     cx.simulate_visibility_change(gpui::WindowVisibility::Hidden);
     for _ in 0..3 {
@@ -6698,11 +6153,6 @@ fn at_a_wait_the_sign_alone_moves(cx: &mut TestAppContext) {
     );
 }
 
-/// The sign asks for frames only while it moves where it can be seen: a thread waiting on the user
-/// with nothing else under way has the shimmer's clock kept for its knots, the sign's and its
-/// card's; with motion reduced, in a window the system doesn't show, or once the thread has
-/// ended, the clock isn't kept for them. It never asks for the display's frames, which only what opens, folds
-/// or lands does.
 #[gpui::test]
 fn the_sign_asks_for_frames_only_while_it_moves_where_it_can_be_seen(cx: &mut TestAppContext) {
     let waits = Card {
@@ -6724,7 +6174,6 @@ fn the_sign_asks_for_frames_only_while_it_moves_where_it_can_be_seen(cx: &mut Te
             shell.set_conversation(Some(talk.clone()), cx)
         });
     };
-    // Whether the clock's next frame is out once its last has drawn.
     let asked = |cx: &mut VisualTestContext| {
         for _ in 0..3 {
             cx.executor()
@@ -6776,8 +6225,6 @@ fn the_sign_asks_for_frames_only_while_it_moves_where_it_can_be_seen(cx: &mut Te
     );
 }
 
-/// The user's message is as wide as its words, up to 0.8 of the column, at the column's right, in
-/// a wide window's 832 pt column and in a narrow one's (#4463).
 #[gpui::test]
 fn the_users_message_takes_its_share_of_the_column(cx: &mut TestAppContext) {
     use crate::tokens::shell::conversation::{BUBBLE_SHARE, COLUMN};
@@ -6834,7 +6281,6 @@ fn the_users_message_takes_its_share_of_the_column(cx: &mut TestAppContext) {
     );
 }
 
-/// The trace's lines as a screen reader reads them, in order, after a frame with it on.
 fn read_lines(
     shell: &Entity<Shell>,
     view: &Entity<super::TalkView>,
@@ -6850,8 +6296,6 @@ fn read_lines(
         .collect()
 }
 
-/// Task-1's conversation, its stretch `running` on steps `0..steps`, the last under way while it
-/// runs, each its own words.
 fn stepping(steps: usize, running: bool) -> Conversation {
     let mut talk = conversation(1);
     let trace = its_trace(&mut talk);
@@ -6868,15 +6312,11 @@ fn stepping(steps: usize, running: bool) -> Conversation {
     talk
 }
 
-/// Where `line` stands among `lines`, which must have it.
 fn at(lines: &[String], line: &str) -> usize {
     (lines.iter().position(|each| each == line))
         .unwrap_or_else(|| panic!("no line “{line}” among {lines:?}"))
 }
 
-/// A running stretch lists its done steps as lines, the one under way last; a sixth folds the
-/// first into “1 earlier step” at its top, which a click opens and folds again; and when the
-/// assistant speaks, the stretch folds to its summary, which a click opens (#4464).
 #[gpui::test]
 fn a_running_stretch_lists_its_newest_steps_and_folds_the_earlier(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -6932,7 +6372,6 @@ fn a_running_stretch_lists_its_newest_steps_and_folds_the_earlier(cx: &mut TestA
         "a second click didn't fold it"
     );
 
-    // The assistant speaks: the stretch is over, and folds to its summary.
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(stepping(6, false)), cx)
     });
@@ -6950,8 +6389,6 @@ fn a_running_stretch_lists_its_newest_steps_and_folds_the_earlier(cx: &mut TestA
     }
 }
 
-/// Task-1's working stretch with one named helper on `done` steps done and one under way, the
-/// last, until it ended in `times`.
 fn with_helper_steps(
     done: usize,
     times: Option<(std::time::Instant, std::time::Instant)>,
@@ -6976,9 +6413,6 @@ fn with_helper_steps(
     talk
 }
 
-/// Under a working helper's row its steps are lines as they're done, the one it's on last; its
-/// fourth folds the first into “1 earlier step”, which a click opens. Once it ends, its row folds
-/// to one line of what it did by kind, which a click opens to its steps (#4464).
 #[gpui::test]
 fn a_helpers_row_lists_its_newest_steps_and_folds_once_it_ends(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -7027,7 +6461,6 @@ fn a_helpers_row_lists_its_newest_steps_and_folds_once_it_ends(cx: &mut TestAppC
         "a click didn't open it"
     );
 
-    // It ends while its stretch works on: one line of what it did.
     let began = std::time::Instant::now();
     let times = Some((began, began + std::time::Duration::from_secs(12)));
     shell.update(cx, |shell, cx| {
@@ -7038,7 +6471,6 @@ fn a_helpers_row_lists_its_newest_steps_and_folds_once_it_ends(cx: &mut TestAppC
         let line = format!("Read shop {key}");
         assert!(!lines.contains(&line), "“{line}” still shows: {lines:?}");
     }
-    // Its row has its time now, at the right.
     let row = |lines: &[String]| {
         (lines.iter().position(|line| line.starts_with("Hexa ")))
             .unwrap_or_else(|| panic!("no row for Hexa among {lines:?}"))
@@ -7056,9 +6488,6 @@ fn a_helpers_row_lists_its_newest_steps_and_folds_once_it_ends(cx: &mut TestAppC
     assert!(places.is_sorted() && row(&lines) < places[0], "{lines:?}");
 }
 
-/// Between two steps, Thinking stands under the last, shimmering on frames while it shows and
-/// still under Reduce Motion; the head's time moves on its own second while the stretch runs and
-/// its thread shows, and nothing is out once it's done or the thread has gone (#4527).
 #[gpui::test]
 fn thinking_between_steps_and_the_heads_second(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -7087,14 +6516,12 @@ fn thinking_between_steps_and_the_heads_second(cx: &mut TestAppContext) {
     assert!(moving(false, cx), "Thinking doesn't shimmer");
     assert!(!moving(true, cx), "Thinking moves under Reduce Motion");
     let ticking = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.ticking());
-    // Motion is reduced here, so the head's second is the one thing out.
     assert!(ticking(cx), "the head's time stands still while it runs");
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(1100));
     cx.run_until_parked();
     assert!(ticking(cx), "the next second has none out");
 
-    // Done: nothing is out.
     if let Line::Trace(trace) = &mut talk.lines[0] {
         (trace.running, trace.took) = (false, Some(4));
         trace.items.pop();
@@ -7103,7 +6530,6 @@ fn thinking_between_steps_and_the_heads_second(cx: &mut TestAppContext) {
     assert!(!ticking(cx), "a tick is out once it's done");
     assert!(!moving(false, cx));
 
-    // Running again, then the thread goes: the one out ends and none follows.
     running(&mut talk, between);
     draw(&talk, cx);
     assert!(ticking(cx));
@@ -7115,8 +6541,6 @@ fn thinking_between_steps_and_the_heads_second(cx: &mut TestAppContext) {
     assert!(!ticking(cx), "a tick is out while the thread is hidden");
 }
 
-/// The header's title holds its place as the agent's name takes the request's: the same line,
-/// the same left edge, no jump (#4527).
 #[gpui::test]
 fn the_title_holds_its_place_as_the_name_lands(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -7141,9 +6565,6 @@ fn the_title_holds_its_place_as_the_name_lands(cx: &mut TestAppContext) {
     assert_eq!(asked.size.height, named.size.height);
 }
 
-/// An ended thread's chip, Limit's Retry or its assistant's fix, stands under its conversation's
-/// last line, where the sidebar's line no longer has it, and its click does the act. A thread
-/// that isn't ended has none there.
 #[gpui::test]
 fn an_ended_threads_chip_is_under_its_last_line(cx: &mut TestAppContext) {
     let limit = Card {
@@ -7182,8 +6603,6 @@ fn an_ended_threads_chip_is_under_its_last_line(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(chip(&view, cx), None);
 }
-/// Where the keyboard is in a shown thread, for the browser's keys beside it (#4523): the
-/// composer, or the conversation itself, as after a press in its words.
 fn thread_focused(composer: bool, shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
     let focus = view.read_with(cx, |view, cx| match composer {
@@ -7194,8 +6613,6 @@ fn thread_focused(composer: bool, shell: &Entity<Shell>, cx: &mut VisualTestCont
     cx.run_until_parked();
 }
 
-/// ⌘T over a thread opens the command bar as over a web tab, with the keyboard in its composer
-/// or elsewhere in it, and leaves the thread shown: the bar's page opens as a new tab (#4523).
 #[gpui::test]
 fn cmd_t_opens_the_bar_over_a_thread_wherever_its_keyboard_is(cx: &mut TestAppContext) {
     for composer in [true, false] {
@@ -7219,9 +6636,6 @@ fn cmd_t_opens_the_bar_over_a_thread_wherever_its_keyboard_is(cx: &mut TestAppCo
     }
 }
 
-/// ⌘L, ⌘W and ⇧⌘T reach the browser over a thread too, with the keyboard in its composer or
-/// elsewhere in it (#4523): ⌘L opens the bar for a new tab, as the conversation is no page, ⌘W
-/// leaves the thread (#4412) and ⇧⌘T reopens the tab closed last.
 #[gpui::test]
 fn the_browsers_keys_beside_cmd_t_work_over_a_thread(cx: &mut TestAppContext) {
     for composer in [true, false] {
@@ -7247,8 +6661,6 @@ fn the_browsers_keys_beside_cmd_t_work_over_a_thread(cx: &mut TestAppContext) {
     }
 }
 
-/// An Ask from ⌘T over a thread shows the thread it starts in the old one's place, as over a web
-/// tab, and the old one goes on, its card still listed and nothing stopping it (#4523).
 #[gpui::test]
 fn an_ask_from_cmd_t_over_a_thread_shows_the_thread_it_starts(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -7265,7 +6677,6 @@ fn an_ask_from_cmd_t_over_a_thread_shows_the_thread_it_starts(cx: &mut TestAppCo
         .borrow_mut()
         .insert(4, started.agent.clone());
     host.take();
-    // As the host does for the bar's ↩ in Ask, and as the Agents answer: the card, then its Space.
     shell.update(cx, |shell, cx| {
         shell.bar_starting();
         shell.composed_started(Some("task-2".into()));

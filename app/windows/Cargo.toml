@@ -5,9 +5,6 @@ edition = "2024"
 publish = false
 license = "GPL-3.0-or-later"
 
-# The browser on Windows: src/main.rs as Browser.dll, which the core loads into chrome.exe's browser
-# process (core/public/browser_core.h, bc_main), since the sandbox needs chrome.exe to start every
-# process.
 [lib]
 name = "Browser"
 path = "../src/main.rs"
@@ -21,12 +18,8 @@ browser = { path = ".." }
 gpui = { path = "../.deps/zed/crates/gpui" }
 gpui_platform = { path = "../.deps/zed/crates/gpui_platform" }
 gpui_windows = { path = "../.deps/zed/crates/gpui_windows" }
-# The version GPUI decodes with, as the browser crate has, for a video tile's frame (src/main.rs).
 image = { version = "0.25", default-features = false, features = ["png"] }
 raw-window-handle = "0.6"
-# For the check's stand-in translator (src/translate_host.rs), as the browser crate has it.
 serde_json = "1"
 
-# Its own, apart from the browser crate's, which has no workspace: Zed's crates in ../.deps would join one.
-# Seeded from ../Cargo.lock, so the two build the same versions.
 [workspace]

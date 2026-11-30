@@ -2,14 +2,12 @@ use super::*;
 use crate::agents::wall::leftovers::CONTROL;
 use crate::agents::wall::leftovers::Place as Places;
 
-/// The text's lines that allow a write, each as written.
 fn write_allows(text: &str) -> Vec<&str> {
     text.lines()
         .filter(|line| line.starts_with("(allow file-write"))
         .collect()
 }
 
-/// A folder of a test's own under the system's temp folder, gone with it.
 struct Folder(PathBuf);
 
 impl Folder {
@@ -41,8 +39,6 @@ fn codex_writes_in_its_home_its_four_sign_in_names_alone_each_directly_in_it() {
             "(allow file-write* (literal (string-append (param \"CLI_HOME\") \"/auth.json.lock\")))",
         ]
     );
-    // Claude Code's fallback file, made new beside it and renamed into place, and the lock it
-    // takes as a folder alone, and nothing else of its home (#4497).
     let text = home(Cli::Claude);
     let lock = "(literal (string-append (param \"CLI_HOME\") \"/.storage-write.lock\"))";
     assert_eq!(
@@ -68,7 +64,6 @@ fn no_allow_reaches_a_name_a_later_start_reads() {
         let denied = (text.lines())
             .find(|line| line.starts_with("(deny file-write* (") && line.contains("subpath"))
             .unwrap();
-        // The deny is made from the one list, name by name.
         for name in kept_out(cli) {
             assert!(denied.contains(&kept_out_filter(name)), "{name}");
             let bare = name.trim_end_matches(['/', '*']);
@@ -81,7 +76,6 @@ fn no_allow_reaches_a_name_a_later_start_reads() {
                 "{name}"
             );
         }
-        // And it comes after every allow, so it wins over each.
         let at = |line: &str| text.lines().position(|l| l == line).unwrap();
         assert!(
             write_allows(&text)
@@ -105,7 +99,6 @@ fn nothing_but_a_plain_file_is_made_under_a_sign_in_name_and_that_rule_is_last()
                  (require-not (vnode-type REGULAR-FILE))))"
             )
         );
-        // The system's own type names: `SYMLINK`, never `SYMBOLIC-LINK`, which starts nothing.
         assert!(!text.contains("SYMBOLIC-LINK"));
     }
 }
@@ -118,8 +111,6 @@ fn every_parameter_inside_a_regex_is_quoted() {
         .into_iter()
         .chain(texts)
     {
-        // But `ABOVE`, which is a regex itself, every character in it quoted as it's made
-        // (`matching`, and the_regex_above_matches_each_folder_alone).
         let above = format!("(regex (param \"{ABOVE}\"))");
         assert!(text.matches(&above).count() <= 1);
         let text = text.replace(&above, "");
@@ -149,7 +140,6 @@ fn each_parameter_is_where_its_links_lead() {
     let params = params(
         vec![
             (CLI_HOME, link.clone()),
-            // A file the first save makes: its folder resolved, its name kept.
             (CLAUDE_CONFIG, link.join("not-yet.json")),
         ],
         place.mark(),
@@ -188,7 +178,6 @@ fn the_mark_is_a_parameter_alone_and_no_line_allows_the_control() {
             assert!(!line.contains("\"ilo.mark."), "{line}");
         }
     }
-    // Every name of ilo's refused, then this wall's own allowed, as the Mac runs showed them.
     assert_eq!(
         mark(),
         "(deny mach-lookup (global-name-prefix \"ilo.mark.\"))\n\
@@ -224,12 +213,9 @@ fn every_line_closes_what_it_opens() {
     }
 }
 
-/// Every shape a text is made for: each assistant, kept or not, the program by its folder and
-/// alone, with and without an app's Developer folder, and three folders above.
 fn shapes() -> Vec<Shape> {
     let mut shapes = Vec::new();
     for cli in Cli::ALL {
-        // Only Claude Code keeps a run (kept.rs `keeps`).
         let projects: &[bool] = if cli == Cli::Claude {
             &[false, true]
         } else {
@@ -255,8 +241,6 @@ fn shapes() -> Vec<Shape> {
     shapes
 }
 
-/// The folders `ABOVE` matches of every folder the parameters name or are in, as the system's
-/// regexes match: each path the parameters name and every folder above one, tried.
 fn aboves(rules: &Rules) -> Vec<PathBuf> {
     let Some((_, regex)) = rules.params.iter().find(|(key, _)| *key == ABOVE) else {
         return Vec::new();
@@ -278,12 +262,9 @@ fn aboves(rules: &Rules) -> Vec<PathBuf> {
         .collect()
 }
 
-/// `ABOVE`'s regex matches each folder whole and nothing else, whatever its name holds: no
-/// character in a name of the user's widens it to another folder, one inside it or one above.
 #[test]
 fn the_regex_above_matches_each_folder_alone() {
     let mut names = vec!["/a/b.c", "/x|y", "/p(q)*", "/t[u]$", "/v^{2}?", "/w x"];
-    // A backslash is a separator on Windows, so there it names no one folder.
     if cfg!(unix) {
         names.push("/r\\s+");
     }
@@ -305,8 +286,6 @@ fn the_regex_above_matches_each_folder_alone() {
     assert_eq!(root_alone, "^(/a)$");
 }
 
-/// The folders are written as their tree, each name once, and match as each whole did: a folder
-/// they're in that isn't one of them, one inside the deepest, one a letter off, none matches.
 #[test]
 fn the_folders_above_are_one_tree_that_matches_each_alone() {
     let folders: Vec<PathBuf> = ["/a/b", "/a/b/c", "/a/d", "/x/y.z", "/x/y.z/w"]
@@ -339,9 +318,6 @@ fn the_folders_above_are_one_tree_that_matches_each_alone() {
     }
 }
 
-/// A folder named with the regexes' marks and a letter past ASCII, as a user may name one, is
-/// matched whole and alone: not by a neighbour a letter off, one its marks would match were they
-/// read as marks, nor a folder inside it.
 #[test]
 fn a_folder_named_with_marks_and_an_accent_matches_only_itself() {
     let folder = PathBuf::from("/Users/someone/a+b (1) [x] café");
@@ -362,11 +338,8 @@ fn a_folder_named_with_marks_and_an_accent_matches_only_itself() {
     assert!(!regex.is_match("/Users/someone").unwrap());
 }
 
-/// `ABOVE` takes up to `ABOVE_MAX` bytes and not one more: past it the box isn't put up, and the
-/// sentence says how many bytes it would have taken, with no path in it (#4509).
 #[test]
 fn the_folders_above_fit_to_the_last_byte_the_launcher_has() {
-    // A folder of `bytes`, which the regex takes with its four marks: "^(" and ")$".
     let folder = |bytes: usize| PathBuf::from(format!("/{}", "a".repeat(bytes - 1)));
     let fits = above_of(&[folder(ABOVE_MAX - 4)]).unwrap();
     assert_eq!(fits.len(), ABOVE_MAX);
@@ -377,7 +350,6 @@ fn the_folders_above_fit_to_the_last_byte_the_launcher_has() {
     );
     assert!(says_why(&why));
     assert!(!why.contains('/') && !why.contains("aa"), "{why}");
-    // As every name past UTF-8 is refused, in a sentence of its own.
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
@@ -388,8 +360,6 @@ fn the_folders_above_fit_to_the_last_byte_the_launcher_has() {
     }
 }
 
-/// A program named alone is one literal, read and mapped as the bridge is, with nothing of its
-/// folder; named by its folder, it's that folder's subpath and no literal.
 #[test]
 fn a_program_named_alone_is_its_one_file_and_nothing_of_its_folder() {
     for shape in shapes() {
@@ -422,14 +392,11 @@ fn a_program_named_alone_is_its_one_file_and_nothing_of_its_folder() {
     }
 }
 
-/// ilo's part of a text: what follows the base, which is upstream's as it is.
 fn ours(text: &str) -> &str {
     text.strip_prefix(BASE)
         .expect("the base comes first, whole")
 }
 
-/// Nothing the user picked or attached is in any text: no parameter but the box's own, and no
-/// subpath but the run's own, its program's, the system's and a kept run's folder.
 #[test]
 fn no_text_holds_a_folder_or_a_file_of_the_users() {
     let own = [TASK_DIR, TMP, PROGRAM_DIR, PROJECT, DEVELOPER, CLI_HOME];
@@ -446,9 +413,6 @@ fn no_text_holds_a_folder_or_a_file_of_the_users() {
     }
 }
 
-/// A kept run writes its own folder under the home's `projects` and makes `projects` itself as
-/// a folder where it isn't, both after the home's denies, which refuse `projects` whole; nothing
-/// but plain files and folders is made in its folder. A run that keeps nothing has none of it.
 #[test]
 fn a_kept_run_writes_its_own_folder_of_projects_alone() {
     for shape in shapes() {
@@ -482,8 +446,6 @@ fn a_kept_run_writes_its_own_folder_of_projects_alone() {
     }
 }
 
-/// No service that names a host is looked up from inside: the box reaches no resolver, so no
-/// name leaves it as a lookup.
 #[test]
 fn nothing_inside_looks_up_a_name() {
     for shape in shapes() {
@@ -499,7 +461,6 @@ fn the_base_comes_first_whole_and_the_mark_last_of_the_lookups() {
     for shape in shapes() {
         let text = text(&shape);
         let ours = ours(&text);
-        // The text ends with the mark's two lines, so no lookup rule after them reopens a name.
         assert!(ours.ends_with(&mark()));
         let lines: Vec<&str> = text.lines().collect();
         let deny = lines
@@ -566,7 +527,6 @@ fn the_folders_above_are_their_names_alone_in_one_regex() {
         ]
         .into_iter(),
     );
-    // The root is the system's, and no named path is its own folder above.
     let above: Vec<&str> = above.iter().map(|up| up.to_str().unwrap()).collect();
     assert_eq!(above, ["/a/b", "/a", "/a/b/c"]);
 }
@@ -580,7 +540,6 @@ fn no_system_root_is_a_users_or_a_volumes() {
         }
     }
     for (ops, filter, root) in roots {
-        // A regex root is the system's devices alone.
         if filter == "regex" {
             assert!(root.starts_with("^/dev/"), "{root}");
             continue;
@@ -599,15 +558,12 @@ fn no_system_root_is_a_users_or_a_volumes() {
                 .is_some_and(|rest| rest.starts_with('/'));
             assert!(!under, "{root}");
             if root == kept {
-                // The folder of homes is read for its name alone.
                 assert_eq!(
                     (ops, filter),
                     ("file-read-metadata file-test-existence", "literal")
                 );
             }
         }
-        // Nothing of /var or /private/var whole, which hold every user's temporary folders, nor
-        // the system's library whole, which holds its keychains and every service's bundle.
         if filter == "subpath" {
             let whole = [
                 "/",
@@ -622,8 +578,6 @@ fn no_system_root_is_a_users_or_a_volumes() {
     }
 }
 
-/// The system's Perl starts: its own tree is read and mapped, and nothing wider. The site's and
-/// the network's module folders, which someone other than the system writes, stay unread.
 #[test]
 fn the_systems_perl_is_its_own_tree_read_and_mapped() {
     let text = system::text();
@@ -637,9 +591,6 @@ fn the_systems_perl_is_its_own_tree_read_and_mapped() {
     );
 }
 
-/// The developer tools start from their own folder, read where the system's link says: the link
-/// for its name alone, the folder read and mapped, and nothing of an app's. The lookup that asks
-/// for them to be installed is refused, so no command of a task brings up the system's window.
 #[test]
 fn the_developer_tools_are_read_where_the_systems_link_says() {
     let text = system::text();
@@ -659,7 +610,6 @@ fn the_developer_tools_are_read_where_the_systems_link_says() {
              (subpath \"/Library/Developer/CommandLineTools\"))"
         ]
     );
-    // The folders above it are named alone: no other line names `/Library` itself.
     assert_eq!(lines("(literal \"/Library\")").len(), 1);
     assert!(!text.contains("(subpath \"/Library\")"));
     assert!(!text.contains("(subpath \"/Library/Developer\")"));
@@ -667,17 +617,12 @@ fn the_developer_tools_are_read_where_the_systems_link_says() {
         let text = super::text(&shape);
         assert!(!text.contains("installondemand"), "{shape:?}");
         assert!(!text.contains("dt.CommandLineTools"), "{shape:?}");
-        // Nothing of the system's per-user folders, where other programs' files are: the tools'
-        // cache there stays unmade.
         for folders in ["/var/folders", "xcrun"] {
             assert!(!text.contains(folders), "{shape:?} {folders}");
         }
     }
 }
 
-/// A walled command reads by pid only itself and what its own start made: every read of another
-/// process is refused after the base's allow, which comes again for its own wall alone, and no
-/// line after them names a process.
 #[test]
 fn a_walled_command_reads_by_pid_only_its_own_wall() {
     for shape in shapes() {
@@ -706,7 +651,6 @@ fn a_walled_command_reads_by_pid_only_its_own_wall() {
                     || *line == "(allow process-info* (target same-sandbox))"),
             "{shape:?}"
         );
-        // And a signal reaches its own wall alone, as the base has it, with nothing after.
         let signals: Vec<&str> = (lines.iter().copied())
             .filter(|line| line.contains("(allow signal") || line.contains("(deny signal"))
             .collect();
@@ -748,8 +692,6 @@ fn the_network_is_the_listener_and_the_sockets_alone() {
     }
 }
 
-/// A sign-in's box adds a server of the program's own on this computer's addresses and nothing
-/// else; a run's box has none, so nothing a run starts takes a connection (#4497).
 #[test]
 fn only_a_sign_ins_box_takes_a_connection_and_only_on_this_computer() {
     let server = [
@@ -777,8 +719,6 @@ fn only_a_sign_ins_box_takes_a_connection_and_only_on_this_computer() {
 
 #[test]
 fn the_home_writes_come_after_every_other_write_allow() {
-    // A kept run's own folder comes after them, as `a_kept_run_writes_its_own_folder_of_projects`
-    // reads.
     for shape in shapes().into_iter().filter(|shape| !shape.project) {
         let text = text(&shape);
         let lines: Vec<&str> = ours(&text).lines().collect();
@@ -790,7 +730,6 @@ fn the_home_writes_come_after_every_other_write_allow() {
             .iter()
             .rposition(|line| line.starts_with("(allow ") && line.contains("file-write"))
             .unwrap();
-        // The home's own allows sit just above its deny; every other is above them.
         assert!(last_allow < denied);
         let home_allows = write_allows(&home(shape.cli)).len();
         let others = lines[..denied - home_allows]
@@ -801,11 +740,6 @@ fn the_home_writes_come_after_every_other_write_allow() {
     }
 }
 
-/// A kept task whose profile and home sit deeper than an installed browser's, its program where
-/// the installer puts it, on a thread with two folders the user granted elsewhere, fits the
-/// launcher, and its count doesn't grow with how deep its folders are: the folders above take one
-/// parameter however many there are, and a granted folder none, as it reaches the model through
-/// ilo's tools alone (#4509).
 #[cfg(unix)]
 #[test]
 fn a_deep_profile_and_home_still_fit_the_launcher_at_any_depth() {
@@ -873,9 +807,6 @@ fn a_deep_profile_and_home_still_fit_the_launcher_at_any_depth() {
     assert_eq!(count("a/b/c/d"), count("a/b/c/d/e/f/g/h/i/j"));
 }
 
-/// A folder the rules name that is also above another they name, as Claude Code's home is above
-/// its `.claude.json` and its `projects`, has its name allowed as every folder above does, in the
-/// one parameter they all take (#4509).
 #[cfg(unix)]
 #[test]
 fn a_named_folder_above_another_spends_no_parameter_of_its_own() {
@@ -920,7 +851,6 @@ fn a_named_folder_above_another_spends_no_parameter_of_its_own() {
     ] {
         assert!(above.contains(folder), "{folder:?}");
     }
-    // Its eleven named paths, the mark, and the one parameter for every folder above them.
     assert_eq!(rules.params.len(), 11 + 1 + 1);
 }
 
@@ -963,25 +893,19 @@ fn the_rules_name_each_path_resolved_and_fit_the_launcher() {
     assert!(keys.len() <= PARAMETERS_MAX);
     let root = std::fs::canonicalize(&folder.0).unwrap();
     let ups = aboves(&rules);
-    // The test's own folder and each above it, and the folders in it with something named.
     assert!(ups.contains(&root) && ups.contains(&root.join("Tasks")));
     assert!(ups.contains(&root.join("Tasks/.tmp")));
     assert!(ups.contains(&root.join("ilo.app/Contents/MacOS")));
     assert_eq!(ups.len(), root.ancestors().count() - 1 + 2 + 3);
     assert!(rules.text.contains(&format!("(param \"{ABOVE}\")")));
-    // A text with no path in it: nothing of the test's folder.
     assert!(!rules.text.contains(root.to_str().unwrap()));
-    // The longest text leaves the launcher's hand-off room for every parameter at the length of
-    // an ordinary profile's paths; past it put_up refuses, and nothing starts.
     let longest = shapes()
         .iter()
         .map(|shape| text(shape).len())
         .max()
         .unwrap();
-    // Each named path at 64 bytes, and the regex above them at its longest.
     let named = 13 * (64 + 16);
     assert!(longest + named + 16 + ABOVE_MAX < super::super::launch::HANDOFF_MAX);
-    // A run's folder deeper than the parameters once reached is boxed, at the same count.
     let deep = (0..16).fold(task.clone(), |path, at| path.join(at.to_string()));
     std::fs::create_dir_all(&deep).unwrap();
     let deeper = rules_for(
@@ -995,8 +919,6 @@ fn the_rules_name_each_path_resolved_and_fit_the_launcher() {
     assert_eq!(deeper.params.len(), rules.params.len());
 }
 
-/// The bridge is read as the one file it is, by its parameter alone: no line reaches into ilo's
-/// bundle, and the folders above the bridge are their names alone.
 #[cfg(unix)]
 #[test]
 fn the_bridge_is_its_own_literal_and_nothing_of_the_bundle_is_a_subpath() {
@@ -1048,7 +970,6 @@ fn the_bridge_is_its_own_literal_and_nothing_of_the_bundle_is_a_subpath() {
         if *key == BRIDGE {
             assert_eq!(path, &bridge);
         } else if path.starts_with(&bundle) || bundle.starts_with(path) {
-            // The bundle's folders, and those above it, only ever by name.
             assert_eq!(*key, ABOVE);
             assert!(!rules.text.contains(&format!("(subpath (param \"{key}\"))")));
         }
@@ -1061,9 +982,6 @@ fn rules_for(paths: &Paths, mark: &Mark) -> io::Result<Rules> {
     rules(Cli::Codex, 49152, paths, mark, false)
 }
 
-/// The first run of the whole text: the system takes it, and a shell started inside it makes a
-/// file in its own temporary folder alone, and reads and writes nothing of a folder of the
-/// user's beside its own.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_shell_starts_inside_the_whole_text_and_reaches_no_folder_of_the_users() {
@@ -1122,10 +1040,6 @@ fn a_shell_starts_inside_the_whole_text_and_reaches_no_folder_of_the_users() {
     );
 }
 
-/// A sign-in's box lets Claude Code save its sign-in as its file store does when the Keychain
-/// refuses it (2.1.332): its lock taken as a folder, the file made new beside it, renamed into
-/// place, and the lock let go. Nothing goes inside the lock, and neither is made as anything else
-/// (#4497).
 #[cfg(target_os = "macos")]
 #[test]
 fn a_sign_ins_box_saves_claudes_sign_in_as_its_file_store_does() {
@@ -1184,8 +1098,6 @@ fn a_sign_ins_box_saves_claudes_sign_in_as_its_file_store_does() {
     assert!(!home.join(".storage-write.lock").exists());
 }
 
-/// The whole text with the program named alone, as a program kept loose in a folder of the
-/// user's is: the system takes it, and the program starts inside it.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_program_named_alone_starts_inside_the_whole_text() {
@@ -1237,9 +1149,6 @@ fn a_program_named_alone_starts_inside_the_whole_text() {
     );
 }
 
-/// A terminal's ttys are the base's alone: its pty extension decides which a walled program
-/// opens, so nothing after it names a tty or the pty master, which as a later rule would win and
-/// open the user's other terminals.
 #[test]
 fn no_tty_is_allowed_after_the_bases_pty_extension() {
     for shape in shapes() {
@@ -1255,8 +1164,6 @@ fn no_tty_is_allowed_after_the_bases_pty_extension() {
     }
 }
 
-/// A walled shell can't open a terminal it wasn't given: a pty made outside, as another
-/// terminal's is, is refused for reading and writing.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_walled_shell_opens_no_terminal_of_anothers() {
@@ -1332,8 +1239,6 @@ fn a_walled_shell_opens_no_terminal_of_anothers() {
     );
 }
 
-/// An app's Developer folder is taken in its one form alone: directly in the system's Applications
-/// folder, one app, its name not hidden, nothing above or beside it, nothing walking up.
 #[test]
 fn an_apps_developer_folder_is_taken_in_its_one_form_alone() {
     for taken in [
@@ -1376,9 +1281,6 @@ fn an_apps_developer_folder_is_taken_in_its_one_form_alone() {
     }
 }
 
-/// The folder the system's link picks is taken only as an administrator left it: the link, its
-/// folder, the app, its `Contents` and the Developer folder each the owner's and no one else's to
-/// write, no link on the way, and nothing in the user's home. Anything else is no folder at all.
 #[cfg(unix)]
 #[test]
 fn the_developer_folder_is_taken_only_as_an_administrator_left_it() {
@@ -1407,9 +1309,7 @@ fn the_developer_folder_is_taken_only_as_an_administrator_left_it() {
     assert_eq!(taken(owner, &home), None, "no link");
     point("/Applications/Xcode.app/Contents/Developer");
     assert_eq!(taken(owner, &home), Some(developer_dir.clone()));
-    // Another owner's, anywhere on the way.
     assert_eq!(taken(owner + 1, &home), None, "another owner");
-    // Anyone else may write one of them.
     for each in [&select, &app, &app.join("Contents"), &developer_dir] {
         mode(each, 0o775);
         assert_eq!(taken(owner, &home), None, "{each:?} group");
@@ -1417,7 +1317,6 @@ fn the_developer_folder_is_taken_only_as_an_administrator_left_it() {
         assert_eq!(taken(owner, &home), None, "{each:?} others");
         mode(each, 0o755);
     }
-    // A link at any level of the app's.
     for each in [app.clone(), app.join("Contents"), developer_dir.clone()] {
         let aside = each.with_extension("real");
         std::fs::rename(&each, &aside).unwrap();
@@ -1427,7 +1326,6 @@ fn the_developer_folder_is_taken_only_as_an_administrator_left_it() {
         std::fs::rename(&aside, &each).unwrap();
     }
     assert_eq!(taken(owner, &home), Some(developer_dir.clone()));
-    // The Command Line Tools, another form, or a folder in the home.
     for target in [
         "/Library/Developer/CommandLineTools",
         "/Applications/Xcode.app",
@@ -1446,9 +1344,6 @@ fn the_developer_folder_is_taken_only_as_an_administrator_left_it() {
     assert_eq!(taken(owner, &home), Some(developer_dir));
 }
 
-/// An app's Developer folder is read and mapped by its parameter alone, in one line, as the system's
-/// part has the Command Line Tools' folder: no name of an app and no `/Applications` in any text,
-/// and none of an app's other folders.
 #[test]
 fn the_developer_folder_is_its_parameter_and_never_in_the_text() {
     let line = format!(
@@ -1470,9 +1365,6 @@ fn the_developer_folder_is_its_parameter_and_never_in_the_text() {
     }
 }
 
-/// The Developer folder is a parameter with its folders above for their names, and its path is in
-/// no text; it joins only while every parameter still fits, so a task that fits without it is never
-/// refused for it, and starts without it instead.
 #[cfg(unix)]
 #[test]
 fn the_developer_folder_joins_only_while_the_parameters_fit() {
@@ -1527,7 +1419,6 @@ fn the_developer_folder_joins_only_while_the_parameters_fit() {
     assert!(!(without.params.iter()).any(|(key, _)| *key == DEVELOPER));
     assert!(!without.text.contains(DEVELOPER));
     assert!(!up(&without, &root.join("Applications")));
-    // However deep the run's folder, the folders above take one parameter, so it still joins.
     let deep = (0..16).fold(task.clone(), |path, at| path.join(at.to_string()));
     std::fs::create_dir_all(&deep).unwrap();
     let full = rules_for(

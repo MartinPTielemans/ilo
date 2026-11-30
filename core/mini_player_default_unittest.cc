@@ -19,8 +19,8 @@ class MiniPlayerDefaultTest : public testing::Test {
   MiniPlayerDefaultTest() {
     HostContentSettingsMap::RegisterProfilePrefs(prefs_.registry());
     map_ = base::MakeRefCounted<HostContentSettingsMap>(
-        &prefs_, /*is_off_the_record=*/false, /*store_last_modified=*/false,
-        /*restore_session=*/false, /*should_record_metrics=*/false);
+        &prefs_, false, false,
+        false, false);
   }
   ~MiniPlayerDefaultTest() override { map_->ShutdownOnUIThread(); }
 
@@ -31,33 +31,28 @@ class MiniPlayerDefaultTest : public testing::Test {
   scoped_refptr<HostContentSettingsMap> map_;
 };
 
-// Chrome asks a new site in the Mini Player itself, growing it to hold the question; the switch on
-// is the answer, so a new site floats with none (#3310).
 TEST_F(MiniPlayerDefaultTest, OnANewSiteFloatsWithNoQuestion) {
   ASSERT_EQ(For(GURL("https://video.test/")), CONTENT_SETTING_ASK);
-  SetMiniPlayerDefault(*map_, /*on=*/true);
+  SetMiniPlayerDefault(*map_, true);
   EXPECT_EQ(For(GURL("https://video.test/")), CONTENT_SETTING_ALLOW);
 }
 
-// A site the user blocked in its Site Controls, the way out for one site, stays blocked, and on
-// again after off allows the rest again.
 TEST_F(MiniPlayerDefaultTest, OnASiteTheUserBlockedStaysBlocked) {
   const GURL blocked("https://blocked.test/");
   map_->SetContentSettingDefaultScope(blocked, blocked, kAutoPip, CONTENT_SETTING_BLOCK);
-  SetMiniPlayerDefault(*map_, /*on=*/false);
-  SetMiniPlayerDefault(*map_, /*on=*/true);
+  SetMiniPlayerDefault(*map_, false);
+  SetMiniPlayerDefault(*map_, true);
   EXPECT_EQ(For(blocked), CONTENT_SETTING_BLOCK);
   EXPECT_EQ(For(GURL("https://video.test/")), CONTENT_SETTING_ALLOW);
 }
 
-// Off blocks every site but one the user allowed in its Site Controls.
 TEST_F(MiniPlayerDefaultTest, OffBlocksAllButASiteTheUserAllowed) {
   const GURL allowed("https://allowed.test/");
   map_->SetContentSettingDefaultScope(allowed, allowed, kAutoPip, CONTENT_SETTING_ALLOW);
-  SetMiniPlayerDefault(*map_, /*on=*/false);
+  SetMiniPlayerDefault(*map_, false);
   EXPECT_EQ(For(GURL("https://video.test/")), CONTENT_SETTING_BLOCK);
   EXPECT_EQ(For(allowed), CONTENT_SETTING_ALLOW);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

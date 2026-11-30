@@ -26,22 +26,16 @@ namespace browser_core {
 
 namespace {
 
-// The agent whose session holds each tab, by the tab's id. Only an agent's own Space's tabs are
-// its to act in, so a tab has one at most.
 std::map<bc_id, std::string>& Sessions() {
   static base::NoDestructor<std::map<bc_id, std::string>> sessions;
   return *sessions;
 }
 
-// The tabs the user holds from agents.
 std::set<bc_id>& Held() {
   static base::NoDestructor<std::set<bc_id>> held;
   return *held;
 }
 
-// |tab| becomes an agent's to act in: its page's focused field loses focus, as Blink hides the eye
-// in a password field then and masks what the user typed, so the agent's screenshot doesn't show
-// it.
 void Blur(bc_id tab) {
   if (content::WebContents* contents = Tab::FromId(tab)) {
     contents->ClearFocusedElement();
@@ -56,7 +50,6 @@ bool End(bc_id tab, std::optional<std::string_view> agent, int why) {
   const std::string held = std::move(it->second);
   Sessions().erase(it);
   AgentPage::SessionEnded(tab);
-  // One whose tab closed or left the agent's Space ended then, and the app saw it.
   if (!Space::AgentMayAct(held, tab)) {
     return false;
   }
@@ -66,7 +59,7 @@ bool End(bc_id tab, std::optional<std::string_view> agent, int why) {
   return true;
 }
 
-}  // namespace
+}
 
 void AgentActed(const std::string& agent, bc_id tab) {
   std::erase_if(Sessions(), [](const auto& session) {
@@ -87,7 +80,6 @@ bool EndAgentSession(const std::string& agent, bc_id tab, int why) {
 }
 
 size_t EndAgentSessions(const std::string& agent, int why) {
-  // Collected first, as the app hears of each end while this runs.
   std::vector<bc_id> tabs;
   for (const auto& [tab, held] : Sessions()) {
     if (held == agent) {
@@ -108,15 +100,11 @@ bool EndTabSession(bc_id tab, int why) {
 }
 
 std::string RefusedAction(std::string_view action) {
-  // The tools that act on a tab, the MCP server's, each something the user does in the page or
-  // to its tab, such as a split view, or handing the tab to the user. upload is the user's too:
-  // they choose the file.
   static constexpr auto kAllowed = base::MakeFixedFlatSet<std::string_view>(
       {"add_to_split", "back", "click", "close_tab", "forward", "hand_off", "list_split",
        "navigate", "pin_tab", "press_key", "read_page", "remove_tab", "request", "screenshot",
        "scroll", "select_option", "separate_tab", "snapshot", "split_tabs", "type", "unpin_tab",
        "upload"});
-  // Those agents ask for that the rules forbid outright, with why.
   static constexpr auto kForbidden = base::MakeFixedFlatMap<std::string_view, std::string_view>({
       {"ad_blocking", "Agents can't change ad blocking. It's the user's, in Site Controls."},
       {"devtools", "Agents get no DevTools or debugging port."},
@@ -135,9 +123,7 @@ std::string RefusedAction(std::string_view action) {
 
 void Hold(bc_id tab) {
   Held().insert(tab);
-  // The pages it moves to are read for the app, which ends a hand-off once one is past the step.
   held_page::Watch(tab);
-  // Chrome kept its saved logins from the agent's page, which is the user's now.
   FillForUser(tab);
 }
 
@@ -146,15 +132,11 @@ bool HandBack(bc_id tab) {
     return false;
   }
   held_page::Unwatch(tab);
-  // Where the user left a tab they handed the agent is where its history is theirs up to.
   handed::BoundHistory(tab);
   handed::PassedOn(tab);
   Blur(tab);
-  // A print preview the user opened while they held the tab doesn't stay over a thread's page.
   ClosePrintPreview(Tab::FromId(tab));
-  // Nor a certificate chooser, or anything else Chrome asked them over the page while they held it.
   CloseTabDialogs(Tab::FromId(tab));
-  // Chrome's warning before http, up and unanswered, isn't the agent's to answer.
   LeaveNoHttpWarning(tab);
   return true;
 }
@@ -163,4 +145,4 @@ bool IsHeld(bc_id tab) {
   return Held().contains(tab);
 }
 
-}  // namespace browser_core
+}

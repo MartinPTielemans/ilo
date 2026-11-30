@@ -1,5 +1,4 @@
 # Keeps the labels the issue templates and the PR checks apply, in one list. Adapted from T3 Code
-# (https://github.com/pingdotgg/t3code, MIT) at commit 570d4b03eef879bd60be3d74444046858c94dacd.
 name: Labels
 
 on:
@@ -22,7 +21,6 @@ jobs:
         with:
           script: |
             const labels = [
-              // Issue templates.
               ["bug", "d73a4a", "Something is broken or behaving incorrectly."],
               ["site", "e99695", "A site works in Chrome but not in woven."],
               ["crash", "b60205", "woven crashed or hung."],
@@ -30,22 +28,17 @@ jobs:
               ["agents", "5319e7", "Agents, the MCP server and their permissions."],
               ["via-triage", "c5def5", "Filed by an agent following .github/triage/PLAYBOOK.md."],
               ["needs-triage", "fbca04", "Needs a maintainer's first look."],
-              // Triage: the statuses that replace needs-triage, one at a time (CONTRIBUTING.md).
               ["ready", "c2e0c6", "Triaged and ready for work."],
               ["needs-repro", "bfd4f2", "Needs a reliable reproduction before work starts."],
               ["needs-decision", "f9d0c4", "Blocked on a maintainer call; states question, options and recommendation."],
               ["needs-mac-repro", "fef2c0", "macOS-only, needs reproduction or verification on a Mac."],
-              // stale-needs-more-info.yml closes these after 7 quiet days.
               ["needs-more-info", "d876e3", "Waiting on the reporter for details."],
               ["superseded", "ededed", "Replaced by another issue, PR or decision."],
-              // Beside a status, for contributors.
               ["good first issue", "7057ff", "Good for newcomers"],
               ["help wanted", "008672", "Extra attention is needed"],
-              // pr-vouch.yml.
               ["vouch:trusted", "1f883d", "PR author is a collaborator or in the VOUCHED list."],
               ["vouch:unvouched", "fbca04", "PR author is not in the VOUCHED list yet."],
               ["vouch:denounced", "d1242f", "PR author is denounced in the VOUCHED list."],
-              // PR size, review and merge queue.
               ["size:XS", "0e8a16", "0-9 changed lines (tests left out in mixed PRs)."],
               ["size:S", "5ebd3e", "10-29 changed lines (tests left out in mixed PRs)."],
               ["size:M", "fbca04", "30-99 changed lines (tests left out in mixed PRs)."],
@@ -56,7 +49,6 @@ jobs:
               ["queue:ready", "0e8a16", "Lane done: waiting for the integrator's next train."],
               ["queue:held", "d93f0b", "Held: a comment says why and who owns the next step."],
               ["queue:train", "1d76db", "In the integrator's current train; a comment names the train and its run."],
-              // agent-context-budget.yml.
               ["agent-context-increase", "bfdadc", "A maintainer accepts this PR's growth of the agent context."],
             ];
 

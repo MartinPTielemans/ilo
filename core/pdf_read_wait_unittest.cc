@@ -19,8 +19,6 @@ namespace {
 
 using mojom::PdfReadResult;
 
-// A reader in its process: it holds the read until the test answers it, or goes as a crash
-// would take its process.
 class Reader : public mojom::PdfReader {
  public:
   explicit Reader(mojo::PendingReceiver<mojom::PdfReader> receiver)
@@ -42,7 +40,6 @@ class Reader : public mojom::PdfReader {
   }
 
   bool asked() const { return !answer_.is_null(); }
-  // Whether the read let it go, which ends its process.
   bool left() const { return left_; }
 
  private:
@@ -83,8 +80,6 @@ class PdfReadWaitTest : public testing::Test {
   std::vector<Heard> heard_;
 };
 
-// A reader that never answers, as a hung one, doesn't keep the read waiting: at its deadline it's
-// timed out, with no pages, and the reader's process is let go.
 TEST_F(PdfReadWaitTest, AReadItsReaderNeverAnswersTimesOutAtItsDeadline) {
   Start();
   task_environment_.FastForwardBy(kPdfReadDeadline - base::Milliseconds(1));
@@ -99,8 +94,6 @@ TEST_F(PdfReadWaitTest, AReadItsReaderNeverAnswersTimesOutAtItsDeadline) {
   EXPECT_TRUE(reader_->left());
 }
 
-// A reader whose process goes, a crash too, breaks the read at once, in time, and the deadline
-// adds no second answer.
 TEST_F(PdfReadWaitTest, AReadWhoseReaderGoesIsBrokenAtOnce) {
   Start();
   reader_->Crash();
@@ -112,7 +105,6 @@ TEST_F(PdfReadWaitTest, AReadWhoseReaderGoesIsBrokenAtOnce) {
   EXPECT_EQ(heard_.size(), 1u);
 }
 
-// An answer in time is the reader's, its pages too, and the deadline adds none.
 TEST_F(PdfReadWaitTest, AnAnswerInTimeIsTheReadersAlone) {
   Start();
   std::vector<mojom::PdfPagePtr> pages;
@@ -130,7 +122,6 @@ TEST_F(PdfReadWaitTest, AnAnswerInTimeIsTheReadersAlone) {
   EXPECT_EQ(heard_.size(), 1u);
 }
 
-// A read dropped before its answer answers nothing here, and lets its reader go.
 TEST_F(PdfReadWaitTest, ADroppedReadAnswersNothingAndLetsItsReaderGo) {
   Start();
   wait_.reset();
@@ -139,5 +130,5 @@ TEST_F(PdfReadWaitTest, ADroppedReadAnswersNothingAndLetsItsReaderGo) {
   EXPECT_TRUE(reader_->left());
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

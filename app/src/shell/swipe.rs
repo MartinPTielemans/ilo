@@ -1,6 +1,3 @@
-//! Two fingers or a wheel across the sidebar, paging between Spaces and out to the
-//! Library (docs/ux-spec.md › Spaces › Switching), and the list's scroll edge.
-
 use std::collections::VecDeque;
 use std::time::Instant;
 
@@ -18,8 +15,6 @@ use super::{
 };
 
 impl Shell {
-    /// The Spaces' pages the sidebar draws, and where from its left edge: the shown Space's, and
-    /// while a swipe or a settle moves one, it and the page beside it.
     pub(super) fn pages(&self) -> Vec<(u64, f32)> {
         let swipe = self.swipe.as_ref().filter(|swipe| {
             let paging = swipe.across == Some(true) && swipe.cards.is_none();
@@ -40,8 +35,6 @@ impl Shell {
         pages
     }
 
-    /// The sidebar's last child while the Spaces' pages move, which notes how long the frame took
-    /// it from `started`, as it was built, to its paint: the hot path's number (principle 1).
     pub(super) fn paging_frame(&self, started: Instant) -> Option<impl IntoElement + use<>> {
         let frames = self.paging_frames.clone();
         let paint = move |_, _, _: &mut Window, _: &mut gpui::App| {
@@ -52,7 +45,6 @@ impl Shell {
         (self.pages().len() > 1).then(|| canvas(|_, _, _| {}, paint).absolute().size_0())
     }
 
-    /// Logs the frames drawn while the pages moved, as they settle. check.sh reads the line.
     pub(super) fn log_paging_frames(&self) {
         let mut frames = std::mem::take(&mut *self.paging_frames.borrow_mut());
         frames.sort_by(f32::total_cmp);
@@ -65,10 +57,6 @@ impl Shell {
         }
     }
 
-    /// Where a swipe has taken the page of the Space it began at: with the fingers, but
-    /// rubber-banding past the first and last Spaces, and past one Space either side. Past the
-    /// first Space is the Library, its width away. A swipe in the Library goes back that far, to
-    /// the Space shown, and past where it opens takes it and the card on, on the Library's band.
     pub(super) fn swiped_to(&self, swipe: &Swipe) -> f32 {
         if swipe.library && swipe.way > 0. {
             return self.past_library(swipe.way);
@@ -83,7 +71,6 @@ impl Shell {
             .unwrap_or(0);
         let width = self.width();
         let library = index == 0 && self.library_beside(swipe.from);
-        // From the first Space, fingers that brought the Library out and go on meet its band too.
         if library && swipe.way > self.library_width() {
             return self.library_width() + self.past_library(swipe.way - self.library_width());
         }
@@ -98,30 +85,22 @@ impl Shell {
         rubber_band(swipe.way, 0., high)
     }
 
-    /// Where fingers `way` past where the Library opens take the page: the card goes on by the
-    /// Library's band, and the page's way is the card's over its push.
     fn past_library(&self, way: f32) -> f32 {
         let push = (self.library_width() - self.card_left()).max(1.);
         self.library_width() * library_band(way) / push
     }
 
-    /// Shows the first Space as fingers or a wheel leave the Library, which sits left of it, though
-    /// it was opened from another (Arc 1.170 rec, three Spaces).
     fn show_first_space(&mut self, cx: &mut Context<Self>) {
         if let Some(first) = self.spaces.first() {
             self.show_space(first.id, cx);
         }
     }
 
-    /// Whether fingers going right from `space` bring out the Library: from the first Space, in the
-    /// docked sidebar, of any window but a Blank Window, which has none. A private window's holds
-    /// its own session's things alone (the owner's call, 27 Nov).
     fn library_beside(&self, space: u64) -> bool {
         let first = self.spaces.first().is_some_and(|first| first.id == space);
         first && !self.sidebar_hidden && !self.page_fullscreen && !self.blank
     }
 
-    /// How far out a swipe has taken the Library (`library_out`), while it moves the Library.
     pub(super) fn library_swiped(&self, swipe: &Swipe) -> Option<f32> {
         if swipe.across != Some(true) || swipe.cards.is_some() {
             return None;
@@ -134,20 +113,16 @@ impl Shell {
         }
     }
 
-    /// The Space whose page comes in beside `space`'s while that's at `x` (`beside`).
     fn beside(&self, space: u64, x: f32) -> Option<u64> {
         let form = self.form.as_ref().map(|form| (form.space, form.from));
         beside(&self.spaces, form, space, x)
     }
 
-    /// The Space whose page is nearest its place while `from`'s is at `x` (`nearest`).
     fn nearest(&self, from: u64, x: f32) -> Option<u64> {
         let form = self.form.as_ref().map(|form| (form.space, form.from));
         nearest(&self.spaces, form, from, x, self.width())
     }
 
-    /// The preview's fingers (PREVIEW_SWIPE): `x` across the sidebar since the last, down with
-    /// `phase`, through the gesture's own code, so a recording shows what fingers do.
     pub fn preview_fingers(
         &mut self,
         x: f32,
@@ -165,14 +140,10 @@ impl Shell {
         cx.notify();
     }
 
-    /// Fingers or a wheel over the sidebar. Across it they page between Spaces, and along it they
-    /// scroll the list. Over the Library's Spaces cards they scroll them across, if they don't
-    /// fit. Returns whether paging, or the cards, took the event.
     fn scroll(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.scroll_at(event, Instant::now(), window, cx)
     }
 
-    /// The same, with the event come at `now`.
     fn scroll_at(
         &mut self,
         event: &ScrollEvent,
@@ -180,7 +151,6 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        // The form pages back to the Space it was made from, but not while another Space shows.
         let form_hidden = self.form.is_some() && self.form().is_none();
         if form_hidden || self.renaming.is_some() || self.drag.is_some() {
             return false;
@@ -211,33 +181,25 @@ impl Shell {
             TouchPhase::Moved => {}
         }
         let Some(mut swipe) = self.swipe.take() else {
-            // The momentum after fingers lift from the cards carries them on.
             if self.coast_cards(delta.x, cx) {
                 return true;
             }
-            // A page swipe's momentum, across, doesn't scroll the list.
             return self.swiped && delta.x.abs() > delta.y.abs();
         };
         if swipe.across.is_none() && (delta.x != 0. || delta.y != 0.) {
             let across = delta.x.abs() > delta.y.abs();
             swipe.across = Some(across);
-            // check.sh waits for this line.
             log!("browser: swipe {}", if across { "across" } else { "along" });
-            // The page moves from under what floats over it, and no click outside closes it.
             if across {
                 self.leave_popovers(cx);
             }
-            // Over the Spaces cards, fingers scroll them, unless the cards are at the end they
-            // push past, where the swipe is the Library's (Arc 1.171).
             swipe.cards = swipe
                 .cards
                 .filter(|_| across)
                 .and_then(|_| self.catch_cards(delta.x));
             if swipe.cards.is_some() {
-                // check.sh waits for this line.
                 log!("browser: swipe cards");
             }
-            // Fingers catch a page, or the Library, that's still settling where it is.
             if across && swipe.library {
                 swipe.way = (self.library_out() - 1.) * self.library_width();
                 self.library_motion = None;
@@ -247,7 +209,6 @@ impl Shell {
             {
                 (swipe.from, swipe.way) = (settle.space, x);
             }
-            // Where letting go would take the pages before they move.
             if across {
                 swipe.landing = self.letting_go(&swipe, 0.);
             }
@@ -262,7 +223,6 @@ impl Shell {
             let was_past = past_end(self, &swipe);
             swipe.way += SWIPE_TRACKING * delta.x;
             if !was_past && past_end(self, &swipe) {
-                // check.sh waits for this line.
                 log!("browser: library past its end");
             }
             let x = self.swiped_to(&swipe);
@@ -279,10 +239,6 @@ impl Shell {
                 self.section = self.opening_section();
                 self.show_section(self.section, cx);
             }
-            // The trackpad clicks as where letting go would take the pages changes, by the rule
-            // the release goes by, so it's felt while the fingers are down: as a swipe takes the
-            // next Space, or the Library, and if it turns back (#1075). How fast they go is known
-            // from two moves; until then where it was stands.
             if let Some(velocity) = velocity(&swipe.samples, now) {
                 let landing = self.letting_go(&swipe, velocity);
                 if landing != swipe.landing {
@@ -296,9 +252,6 @@ impl Shell {
         across
     }
 
-    /// The fingers lifted. The pages settle on the next Space in the direction of a flick, else
-    /// on the one nearest its place, keeping the release's speed if it's heading there. Off the
-    /// form, that's Cancel, its page going out as the Space it was made from settles.
     fn release(&mut self, now: Instant, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(swipe) = self.swipe.take().filter(|swipe| swipe.across == Some(true)) else {
             return false;
@@ -313,7 +266,6 @@ impl Shell {
         if let Some(out) = self.library_swiped(&swipe) {
             let open = library_opens(out, velocity);
             if open != self.library_open {
-                // check.sh waits for this line.
                 log!("browser: command view-library via swipe");
             }
             if !open {
@@ -338,7 +290,6 @@ impl Shell {
         let velocity = if velocity * from < 0. { velocity } else { 0. };
         let cancel = space != swipe.from && self.form().is_some();
         let beside = cancel.then_some(swipe.from);
-        // The fingers' speed carries on, unless Reduce Motion has the pages land where they go.
         let start = crate::motion::start_at(cx.background_executor().now(), cx);
         self.settle = Some(Settle {
             space,
@@ -350,11 +301,9 @@ impl Shell {
             next_door: false,
         });
         if cancel {
-            // The user went to another Space, by the pointer.
             let close = Close::new(Why::FocusLeft, By::Pointer);
             self.form_going = self.close_form(close, window, cx);
         } else if space != self.space {
-            // check.sh waits for this line.
             log!("browser: command select-space via swipe");
             self.show_space(space, cx);
         }
@@ -362,9 +311,6 @@ impl Shell {
         true
     }
 
-    /// Where letting go now, going at `velocity`, would take the pages, as `release` decides: the
-    /// Library, or a Space, the first when the Library shuts. The pull past the last Space has its
-    /// own detent.
     fn letting_go(&self, swipe: &Swipe, velocity: f32) -> Option<Landing> {
         if let Some(out) = self.library_swiped(swipe) {
             if library_opens(out, velocity) {
@@ -376,9 +322,6 @@ impl Shell {
         self.nearest(swipe.from, toward).map(Landing::Space)
     }
 
-    /// A wheel's ticks across the sidebar page once per burst, then rest. Past the first Space they
-    /// open the Library, and back they close it. Back off the form they cancel it. Over the
-    /// Library's Spaces cards at `x`, they scroll them first.
     fn wheel(
         &mut self,
         lines: Point<f32>,
@@ -413,14 +356,10 @@ impl Shell {
         true
     }
 
-    /// One step along the row the pages go by, back (to the left) or forward, as a wheel's burst
-    /// or a mouse's button takes it: back from the first Space opens the Library, forward leaves
-    /// it for the first Space, and back off the form cancels it.
     fn page_step(&mut self, back: bool, via: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.leave_popovers(cx);
         let library = back && (self.library_open || self.library_beside(self.space));
         if library != self.library_open {
-            // check.sh waits for this line.
             log!("browser: command view-library via {via}");
             if !library {
                 self.show_first_space(cx);
@@ -435,15 +374,11 @@ impl Shell {
                 self.cancel_space(Close::new(Why::FocusLeft, By::Pointer), window, cx);
                 return;
             }
-            // check.sh waits for this line.
             log!("browser: command select-space via {via}");
             self.show_space(space, cx);
         }
     }
 
-    /// A mouse's back or forward button over the UI takes the pages a step, and forward from the
-    /// last Space makes a new one, as the pull past it does. A private or little window pages no
-    /// Spaces with it.
     pub(super) fn navigate(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.private || self.little.is_some() {
             return;
@@ -456,10 +391,6 @@ impl Shell {
         self.page_step(back, "mouse", window, cx);
     }
 
-    /// Fingers and wheels over the sidebar or the Library, heard ahead of the list, which would
-    /// scroll with them. In the browser's window that's left of the card's edge, and in the
-    /// reveal's, its panel. The rest of a swipe comes here wherever the pointer goes, as the
-    /// sidebar or the Library may slide or fade from under it.
     pub(super) fn scroll_listener(
         &self,
         in_window: bool,
@@ -493,35 +424,25 @@ impl Shell {
         .size_full()
     }
 
-    /// Moves the list on along its glide, then fades the edge under the favorites in once the list
-    /// is past its top and out back there, and the one at its foot in while rows are hidden under
-    /// it, the room after the last row not counting, and out once they're in view (Arc), and
-    /// brings the knob as the user scrolls.
     pub(super) fn step_scroll_edge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let glided = self.step_list_glide(window);
         let most = f32::from(self.list_scroll.max_offset().y).max(0.);
         let scrolled = (-f32::from(self.list_scroll.offset().y)).clamp(0., most);
-        // As the list was last laid out: none before its first layout.
         let height = f32::from(self.list_scroll.bounds().size.height);
         let rows_end = self.layout().into_values().fold(0., f32::max) + ROW_PITCH;
         let rows_end = rows_end + self.tiles_room() - self.fixed_head();
         let below = height > 0. && rows_end > scrolled + height + 0.5;
-        // The list's bounds are the last frame's: when what it's laid out from changes, as in the
-        // frame a resize draws, one more frame decides again once this one has measured it.
         let measured = (window.viewport_size(), self.pages_top(), self.list_bottom());
         if self.list_measured != measured {
             self.list_measured = measured;
             window.request_animation_frame();
         }
         for (edge, shown, name) in [
-            // Within half a point of its top, as Windows' wheel ticks of a fraction of a line
-            // leave it once summed down and back, the list is at its top.
             (&mut self.top_edge, scrolled > 0.5, "edge"),
             (&mut self.foot_edge, below, "foot edge"),
         ] {
             match edge.step(shown) {
                 Some(true) => window.request_animation_frame(),
-                // check.sh waits for these lines.
                 Some(false) => {
                     log!(
                         "browser: scroll {name} {}",
@@ -534,15 +455,11 @@ impl Shell {
         self.step_scroller(scrolled, glided, window, cx);
     }
 
-    /// The edge across the sidebar 2 over the scrolled rows' top, under the name row that stays
-    /// put (Arc 1.170), or under the URL field while the tiles scroll with the list and the name
-    /// row with them, while the rows go under it.
     pub(super) fn scroll_edge_line(&self) -> Option<impl IntoElement + use<>> {
         let top = self.pages_top() + self.fixed_head() - 2.;
         Some(self.edge_line(self.top_edge.at())?.top(px(top)))
     }
 
-    /// The edge across the sidebar 1 under the list's foot while rows are hidden under it (Arc).
     pub(super) fn foot_edge_line(&self) -> Option<impl IntoElement + use<>> {
         let line = self.edge_line(self.foot_edge.at())?;
         Some(line.bottom(px(self.list_bottom() - 2.)))
@@ -561,16 +478,13 @@ impl Shell {
     }
 }
 
-/// A line at an edge of the list, which fades in while it's shown and out once it isn't.
 #[derive(Default)]
 pub(super) struct EdgeLine {
     pub(super) shown: bool,
-    /// Its fade since it last turned, from how far in it was then.
     fade: Option<(Instant, f32)>,
 }
 
 impl EdgeLine {
-    /// How far it has faded in.
     fn at(&self) -> f32 {
         let to = if self.shown { 1. } else { 0. };
         self.fade.map_or(to, |(start, from)| {
@@ -578,7 +492,6 @@ impl EdgeLine {
         })
     }
 
-    /// Turns it to `shown`: Some(true) while it's fading, Some(false) the frame it ends.
     fn step(&mut self, shown: bool) -> Option<bool> {
         if shown != self.shown {
             self.fade = Some((Instant::now(), self.at()));
@@ -593,9 +506,6 @@ impl EdgeLine {
     }
 }
 
-/// The Space in `spaces` whose page comes in beside `space`'s while that's at `x`: the one before
-/// it for `x` right of its place, else the one after. The form's, `(space, from)`, comes in from
-/// the Space it was made from, before it, and has none after.
 fn beside(spaces: &[Space], form: Option<(u64, u64)>, space: u64, x: f32) -> Option<u64> {
     if let Some((_, from)) = form.filter(|&(form, _)| form == space) {
         let made_from = spaces.iter().any(|other| other.id == from);
@@ -610,8 +520,6 @@ fn beside(spaces: &[Space], form: Option<(u64, u64)>, space: u64, x: f32) -> Opt
     spaces.get(index).map(|other| other.id)
 }
 
-/// The Space whose page is nearest its place while `from`'s is at `x`, pages `width` wide: it or
-/// the one beside.
 fn nearest(
     spaces: &[Space],
     form: Option<(u64, u64)>,
@@ -626,15 +534,12 @@ fn nearest(
     }
 }
 
-/// Where letting go would take the pages (`Shell::letting_go`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Landing {
     Library,
     Space(u64),
 }
 
-/// How fast the page went over the last SWIPE_HISTORY before `now`, from `samples` of where it
-/// was, in points a second. None from fewer than two.
 fn velocity(samples: &VecDeque<(Instant, f32)>, now: Instant) -> Option<f32> {
     let mut recent = samples.iter().filter(|&&(at, _)| now - at <= SWIPE_HISTORY);
     let &(start, from) = recent.next()?;
@@ -642,8 +547,6 @@ fn velocity(samples: &VecDeque<(Instant, f32)>, now: Instant) -> Option<f32> {
     (end > start).then(|| (to - from) / (end - start).as_secs_f32())
 }
 
-/// Whether the Library, `out` of the way open, opens when let go going at `velocity`: on a flick
-/// toward it, else past halfway.
 fn library_opens(out: f32, velocity: f32) -> bool {
     if velocity.abs() >= SWIPE_FLICK {
         velocity > 0.
@@ -652,8 +555,6 @@ fn library_opens(out: f32, velocity: f32) -> bool {
     }
 }
 
-/// Where a page let go at `x`, going at `velocity` a second, heads: a page `width` that way on a
-/// flick, else where it is.
 fn heading(x: f32, velocity: f32, width: f32) -> f32 {
     if velocity.abs() >= SWIPE_FLICK {
         velocity.signum() * width
@@ -703,8 +604,6 @@ mod tests {
         ids.iter().map(space).collect()
     }
 
-    /// Where fingers let go of a page at `x` going at `velocity` land it, with Space 4's form
-    /// made from Space 1, pages 200 wide.
     fn lands(from: u64, x: f32, velocity: f32) -> Option<u64> {
         let spaces = spaces(&[1, 2, 3, 4]);
         nearest(
@@ -716,8 +615,6 @@ mod tests {
         )
     }
 
-    /// Back off the form, fingers land on the Space it was made from, not the one before it, past
-    /// halfway or on a flick; short of that, and going on past it, they land back on the form.
     #[test]
     fn a_swipe_back_off_the_form_lands_where_it_was_made() {
         assert_eq!(lands(4, 120., 0.), Some(1));
@@ -727,7 +624,6 @@ mod tests {
         assert_eq!(lands(4, 120., -300.), Some(4));
     }
 
-    /// Other Spaces page to their neighbours as before, and not past the first and last.
     #[test]
     fn other_spaces_land_beside_them() {
         assert_eq!(lands(2, 120., 0.), Some(1));
@@ -736,7 +632,6 @@ mod tests {
         assert_eq!(lands(1, 120., 0.), Some(1));
     }
 
-    /// A window showing Space `shown` of three, as the core leaves it.
     fn three_spaces(
         cx: &mut TestAppContext,
         shown: u64,
@@ -762,8 +657,6 @@ mod tests {
         (shell, host, cx)
     }
 
-    /// Two fingers across the sidebar: down, moved `way` of the page's way in one go, and, if
-    /// `lift`, up.
     fn fingers(
         shell: &mut Shell,
         way: f32,
@@ -783,20 +676,16 @@ mod tests {
         }
     }
 
-    /// Two fingers across the sidebar, down, moved `way` of the page's way in one go, and up.
     fn swipe(shell: &mut Shell, way: f32, window: &mut Window, cx: &mut Context<Shell>) {
         fingers(shell, way, true, window, cx);
     }
 
-    /// AppKit's buttons as macOS 26 and later draw them in an app built with an older SDK, as
-    /// 0.1.0 was: 12 across on a pitch of 20, where an app built with macOS 26's has 14 on 23.
     const OLDER_SDK: WindowButtonGeometry = WindowButtonGeometry {
         centres: [20., 40., 60.],
         y: 24.,
         diameter: 12.,
     };
 
-    /// A window of three Spaces on the first, whose host draws its buttons as `OLDER_SDK`.
     fn older_sdk_window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         let host = Rc::new(Recorder::default());
         host.window_buttons.set(Some(OLDER_SDK));
@@ -820,8 +709,6 @@ mod tests {
         (shell, cx)
     }
 
-    /// Fingers going `way` in `steps` across the sidebar, still down. At each step, after
-    /// `check`, says whether the window's own buttons show.
     fn fingers_by_steps(
         shell: &mut Shell,
         way: f32,
@@ -843,7 +730,6 @@ mod tests {
         }
     }
 
-    /// The copy the Library's panel draws of the window's buttons, where it is in the window.
     fn panel_copy(shell: &Shell) -> [Bounds<Pixels>; 3] {
         let left = px(shell.library_column_left());
         let moved = |frame: Bounds<Pixels>| Bounds {
@@ -853,7 +739,6 @@ mod tests {
         shell.window_button_frames().map(moved)
     }
 
-    /// Whether buttons' frames `a` are `b`'s size and row, and across to within `across`.
     fn same(a: [Bounds<Pixels>; 3], b: [Bounds<Pixels>; 3], across: f32) -> bool {
         a.iter().zip(&b).all(|(a, b)| {
             let near = |a: Pixels, b: Pixels, by: f32| (f32::from(a) - f32::from(b)).abs() <= by;
@@ -861,10 +746,6 @@ mod tests {
         })
     }
 
-    /// The copies of the window's buttons take the size and places the system draws its own at,
-    /// not Arc's under macOS 26's SDK, so a swipe into the Library can't show them change size
-    /// (#1310): the panel's copy is the window's own size all the way in, on them where they
-    /// swap, and the sidebar's, which recedes with it, is their size where it takes over.
     #[gpui::test]
     fn the_copies_of_the_windows_buttons_are_its_own_size_into_the_library(
         cx: &mut TestAppContext,
@@ -895,7 +776,6 @@ mod tests {
                     );
                 }
                 if sidebar && was_own {
-                    // Where the sidebar's copy takes over, it hasn't begun to recede.
                     assert!(
                         shell.sidebar_scale() > 0.999,
                         "at {}",
@@ -904,7 +784,6 @@ mod tests {
                     receded = true;
                 }
                 if own_up && !was_own {
-                    // Where the panel stops, to within a pixel's half.
                     assert!(
                         same(panel_copy(shell), own, 0.5),
                         "swapped off the window's own"
@@ -917,11 +796,6 @@ mod tests {
         });
     }
 
-    /// On the right, fingers going right still bring the Library out from the first Space, and
-    /// what they move goes with them: the sidebar's Space pages go right, out of the window, and
-    /// the Library follows them in from behind the card, its right edge on the sidebar's left all
-    /// the way, shown only from the card's edge. Past where it opens nothing goes further, and the
-    /// window's own buttons come up where the panel's copy has stopped on them, mirrored (#2375).
     #[gpui::test]
     fn on_the_right_the_library_follows_the_space_pages_in_from_the_page_side(
         cx: &mut TestAppContext,
@@ -970,7 +844,6 @@ mod tests {
                 }
             });
             assert!(swapped, "the window's own never came up");
-            // Past where it opens, nothing has gone on.
             let (library, card) = (shell.library_x(), shell.card_frames(shell.viewport).0);
             let rest = f32::from(across) - shell.library_width();
             assert_eq!(library, rest);
@@ -979,8 +852,6 @@ mod tests {
         });
     }
 
-    /// The copy the Library's panel draws of the window's buttons on the right, where it is in the
-    /// window: mirrored across its column, at the panel's right.
     fn panel_copy_right(shell: &Shell) -> [Bounds<Pixels>; 3] {
         let column = shell.library_x() + shell.library_width() - COLUMN_WIDTH;
         shell.window_button_frames().map(|frame| {
@@ -992,8 +863,6 @@ mod tests {
         })
     }
 
-    /// Back out of the Library, the panel's copy takes over on the window's own, at their size,
-    /// and stays their size as it goes.
     #[gpui::test]
     fn the_copies_of_the_windows_buttons_are_its_own_size_out_of_the_library(
         cx: &mut TestAppContext,
@@ -1013,8 +882,6 @@ mod tests {
             );
             let mut swapped = false;
             let (way, steps) = (-shell.library_width(), 600);
-            // The window's own go once the panel has left them by a pixel's half: the copy is
-            // then on them but for the step that took it there.
             let step = shell.library_width() / steps as f32;
             fingers_by_steps(shell, way, steps, window, cx, |shell| {
                 if shell.library_buttons() {
@@ -1033,14 +900,11 @@ mod tests {
         });
     }
 
-    /// Fingers taking the Library back land on the first Space, which it sits left of, though it
-    /// was opened from the second.
     #[gpui::test]
     fn a_swipe_back_from_the_library_lands_on_the_first_space(cx: &mut TestAppContext) {
         let (shell, host, cx) = three_spaces(cx, 2);
         shell.update(cx, |shell, cx| {
             shell.set_library(true, cx);
-            // At rest, open.
             shell.library_motion = None;
         });
         cx.run_until_parked();
@@ -1051,8 +915,6 @@ mod tests {
         assert_eq!(*host.shown.borrow(), [1]);
     }
 
-    /// One long swipe from the second of three Spaces stops on the first, however far the fingers
-    /// go, with the Library closed, and the next swipe from there brings the Library out.
     #[gpui::test]
     fn a_swipe_from_the_second_space_stops_on_the_first(cx: &mut TestAppContext) {
         let (shell, host, cx) = three_spaces(cx, 2);
@@ -1070,9 +932,6 @@ mod tests {
         assert_eq!(*host.shown.borrow(), [1]);
     }
 
-    /// On either side, one long swipe right from the second Space stops on the first and never
-    /// carries on into the Library, however far the fingers go, and the Library stays shut while
-    /// they're still down; the next swipe from the first brings it out (#2375).
     #[gpui::test]
     fn on_either_side_a_swipe_from_the_second_space_stops_on_the_first(cx: &mut TestAppContext) {
         for right in [false, true] {
@@ -1101,7 +960,6 @@ mod tests {
                     !shell.library_open,
                     "the swipe opened the Library, right {right}"
                 );
-                // The pages land on the first Space.
                 shell.set_space(1, cx);
                 shell.settle = None;
                 swipe(shell, 0.9 * shell.library_width(), window, cx);
@@ -1114,10 +972,6 @@ mod tests {
         }
     }
 
-    /// A flick, fingers lifted while they're still going, goes on to the next Space though they
-    /// went less than halfway, and lifted the same way back it goes back. check.sh's swipes go
-    /// past halfway, as a frame of the hosted runners' that takes longer than SWIPE_HISTORY can
-    /// fall between the last move and the lift there, which reads as fingers held still (#1869).
     #[gpui::test]
     fn a_flick_short_of_halfway_goes_on_to_the_next_space(cx: &mut TestAppContext) {
         let (shell, host, cx) = three_spaces(cx, 1);
@@ -1129,7 +983,6 @@ mod tests {
             };
             let flick =
                 |shell: &mut Shell, step: f32, window: &mut Window, cx: &mut Context<Shell>| {
-                    // A quarter of the way, in ten moves.
                     let step = step * 0.25 * shell.width() / SWIPE_TRACKING / 10.;
                     shell.scroll(&fingers(TouchPhase::Started, step), window, cx);
                     for _ in 0..9 {
@@ -1144,10 +997,6 @@ mod tests {
         assert_eq!(*host.shown.borrow(), [2, 1]);
     }
 
-    /// Two fingers as Direct Manipulation reports a precision touchpad's on Windows: the touch
-    /// comes with the first move, the lift ends the scroll, and the inertia after it goes on
-    /// across. The swipe stops at the next Space, the inertia carrying it no further and scrolling
-    /// nothing, and the next swipe goes on from there.
     #[gpui::test]
     fn a_touchpads_inertia_stops_at_the_next_space(cx: &mut TestAppContext) {
         let (shell, host, cx) = three_spaces(cx, 1);
@@ -1174,10 +1023,6 @@ mod tests {
         assert_eq!(*host.shown.borrow(), [2, 3]);
     }
 
-    /// The sidebar under the Library fades out whole and the Library fades in over it by what the
-    /// sidebar has lost, never a whole sheet over a half-faded sidebar, which would show only cut
-    /// along its edge: with fingers part of the way out, and on a click's close as the sidebar
-    /// comes back.
     #[gpui::test]
     fn the_library_fades_in_over_the_sidebar_both_ways(cx: &mut TestAppContext) {
         let (shell, _, cx) = three_spaces(cx, 1);
@@ -1198,7 +1043,6 @@ mod tests {
             shell.library_motion = None;
             shell.sidebar_fade = None;
             shell.set_library(false, cx);
-            // Halfway through the sidebar's fade back in, on a clock of the test's own.
             let start = Instant::now();
             shell.sidebar_fade = shell.sidebar_fade.map(|(from, _)| (from, start));
             let halfway = start + Duration::from_millis(145);
@@ -1210,9 +1054,6 @@ mod tests {
         });
     }
 
-    /// Under Reduce Motion the Library doesn't push the page aside or the sidebar back: it's open
-    /// from its first frame and closed from its first, while the sidebar under it still fades
-    /// (#1380).
     #[gpui::test]
     fn under_reduce_motion_the_library_comes_and_goes_at_once_and_the_sidebar_fades(
         cx: &mut TestAppContext,
@@ -1228,7 +1069,6 @@ mod tests {
             cx.set_reduce_motion(true);
             shell.set_library(true, cx);
             assert_eq!((shell.library_out(), shell.sidebar_scale()), (1., 1.));
-            // The sidebar has faded out under it.
             shell.sidebar_fade = shell
                 .sidebar_fade
                 .map(|(from, start)| (from, start - Duration::from_secs(1)));
@@ -1244,7 +1084,6 @@ mod tests {
             );
             cx.notify();
         });
-        // A frame, which ends the card's motion but not the sidebar's fade.
         cx.run_until_parked();
         shell.read_with(cx, |shell, _| {
             assert!(
@@ -1254,8 +1093,6 @@ mod tests {
         });
     }
 
-    /// Under Reduce Motion the pages still follow the fingers, and once they lift they're where
-    /// they land, without a spring (#1380).
     #[gpui::test]
     fn under_reduce_motion_a_swipe_follows_the_fingers_and_lands_without_a_spring(
         cx: &mut TestAppContext,
@@ -1276,14 +1113,10 @@ mod tests {
         assert_eq!(*host.shown.borrow(), [1]);
     }
 
-    /// Back off the form, the URL field and the favorites are drawn from the first frame, at the
-    /// offset of the page of the Space beside, as its rows are, while fingers move it and while it
-    /// settles after they lift, not hidden until the form is gone.
     #[gpui::test]
     fn the_url_field_and_favorites_come_back_with_the_rows_off_the_form(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
         let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(host.clone(), cx));
-        // The fourth Space's form, made from the third, in a profile with a favorite.
         shell.update(cx, |shell, cx| {
             let space = |id: u64| {
                 (
@@ -1315,7 +1148,6 @@ mod tests {
             "the form left a tile up"
         );
 
-        // Fingers 0.7 of the way back, down: the Space's page is 0.3 in from the left.
         shell.update_in(cx, |shell, window, cx| {
             let way = 0.7 * shell.width();
             fingers(shell, way, false, window, cx);
@@ -1330,15 +1162,12 @@ mod tests {
         let centre = rest[0] + rest[2] / 2. + page;
         let at = f32::from(tile_at.center().x);
         assert!((at - centre).abs() < 0.5, "the tile isn't with the rows");
-        // The field is where the page puts it: a press in its drawn part is the URL field's, which
-        // with no page shown goes to the page's own field (#4542).
         cx.simulate_click(point(px(100.), px(64.)), Modifiers::none());
         assert!(
             cx.update(|window, cx| shell.read(cx).field_asked(window, cx)),
             "the URL field wasn't drawn"
         );
 
-        // Fingers up past halfway: Cancel, and the page settles in with the form's going out.
         shell.update_in(cx, |shell, window, cx| {
             let way = 0.7 * shell.width();
             fingers(shell, way, true, window, cx);
@@ -1356,9 +1185,6 @@ mod tests {
         assert!(at < rest[0] + rest[2] / 2., "the tile isn't coming in");
     }
 
-    /// Every frame of a swipe and of a dot click's slide between Spaces of two profiles draws each
-    /// Space's URL field and favorites at its page's offset: the shown Space's live ones, and the
-    /// page beside's its own. Past the last Space, where the page rubber-bands, they stay put.
     #[gpui::test]
     fn the_url_field_and_favorites_page_with_their_space(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1382,9 +1208,6 @@ mod tests {
         cx.run_until_parked();
         let rest = shell.read_with(cx, |shell, _| shell.drawn_tiles()[&10][0]);
         let favorite = |space: u64| space * 10;
-        // Draws a frame and says how many pages it drew, and for each, the offsets it had just
-        // before and after the frame (a slide's runs on the clock), and where its tile and its URL
-        // field beside were drawn.
         type Drawn = Vec<((f32, f32), Option<f32>, Option<f32>)>;
         let frame = |shell: &Entity<Shell>, cx: &mut VisualTestContext| -> (usize, Drawn) {
             let before = shell.update(cx, |shell, cx| {
@@ -1432,8 +1255,6 @@ mod tests {
             }
         };
 
-        // Fingers move the second Space's page in a tenth at a time; on every frame both pages
-        // are drawn whole, and a press in the shown URL field where its page put it is its own.
         let width = shell.read_with(cx, |shell, _| shell.width());
         let move_by = |shell: &Entity<Shell>, cx: &mut VisualTestContext, phase, way: f32| {
             let event = ScrollEvent {
@@ -1450,7 +1271,6 @@ mod tests {
             assert_eq!(pages, 2, "the second Space's page isn't coming in");
             at_page(drawn);
         }
-        // The shown field's part still in the sidebar, at its left.
         let x = shell.read_with(cx, |shell, _| shell.top_offset());
         cx.simulate_click(point(px((x + width) / 2.), px(64.)), Modifiers::none());
         assert!(
@@ -1460,7 +1280,6 @@ mod tests {
         move_by(&shell, cx, TouchPhase::Ended, 0.);
         cx.run_until_parked();
 
-        // A click on the first Space's dot, from the second: its page slides in, frame by frame.
         shell.update(cx, |shell, cx| {
             if let Some(settle) = &mut shell.settle {
                 settle.start -= Duration::from_secs(1);
@@ -1486,7 +1305,6 @@ mod tests {
             "the slide drew {frames} frames with a page beside"
         );
 
-        // Past the last Space, its page rubber-bands under the URL field and favorites.
         shell.update(cx, |shell, cx| shell.set_space(2, cx));
         shell.update(cx, |shell, _| {
             if let Some(settle) = &mut shell.settle {
@@ -1508,8 +1326,6 @@ mod tests {
         );
     }
 
-    /// A window showing Space 1 of two, back from Space 2 as a click on its dot brings it, its
-    /// page sliding in from the left, or, `settled`, with the slide over.
     fn switched_back(
         cx: &mut TestAppContext,
         settled: bool,
@@ -1541,8 +1357,6 @@ mod tests {
         (shell, host, cx)
     }
 
-    /// Two fingers across the sidebar, `count` events of `dx`, held still past the moves a flick
-    /// is read from, then lifted: the spaces check's slow, short swipe.
     fn held_swipe(shell: &Entity<Shell>, cx: &mut VisualTestContext, dx: f32, count: usize) {
         let event = |touch_phase, dx| ScrollEvent {
             position: point(px(110.), px(500.)),
@@ -1567,9 +1381,6 @@ mod tests {
         });
     }
 
-    /// Fingers catch a page still sliding in from a switch where it is, so a short swipe back the
-    /// way it came, let go there, lands on the Space it left. Once the page has settled, the same
-    /// swipe is short of halfway and stays.
     #[gpui::test]
     fn a_short_swipe_lands_from_where_it_caught_the_page(cx: &mut TestAppContext) {
         let (shell, host, window) = switched_back(cx, false);
@@ -1581,8 +1392,6 @@ mod tests {
         assert!(host.shown.borrow().is_empty());
     }
 
-    /// Past the last Space, VoiceOver hears the New Space circle come out, and when letting go
-    /// makes the Space, as the trackpad's click says it.
     #[gpui::test]
     fn voiceover_hears_when_letting_go_makes_a_space(cx: &mut TestAppContext) {
         use gpui::accesskit::{Live, Role};
@@ -1606,7 +1415,6 @@ mod tests {
             Some(Live::Polite),
         ));
         assert_eq!(circle(cx), pulling);
-        // On, without letting go, against the page's rubber band.
         shell.update_in(cx, |shell, window, cx| {
             let on = -2. * shell.width() / SWIPE_TRACKING;
             let moved = ScrollEvent {
@@ -1620,9 +1428,6 @@ mod tests {
         assert_eq!(circle(cx), ready);
     }
 
-    /// Fingers across the sidebar, `dx` this event, 2 ms after the last on the test's `clock`, as
-    /// a trackpad sends them: the clock is the test's, not the runner's, as the fingers' speed
-    /// decides the clicks (#2446). Returns how many detents the trackpad has been asked for.
     fn finger(
         shell: &mut Shell,
         host: &Recorder,
@@ -1642,10 +1447,6 @@ mod tests {
         host.detents.get()
     }
 
-    /// A haptic is felt only with a finger on the trackpad, so a swipe's detent comes while the
-    /// fingers are down, as soon as letting go would take the next Space, even short of halfway,
-    /// where most swipes are let go. Nothing clicks at the lift or in the momentum after it
-    /// (#1075).
     #[gpui::test]
     fn a_swipe_clicks_as_it_takes_the_next_space_with_the_fingers_down(cx: &mut TestAppContext) {
         use TouchPhase::{Ended, Moved, Started};
@@ -1680,8 +1481,6 @@ mod tests {
         assert_eq!(*host.shown.borrow(), [3]);
     }
 
-    /// From the first Space, the fingers click as letting go would bring out the Library, and
-    /// again as they turn back and letting go would leave it shut.
     #[gpui::test]
     fn a_swipe_clicks_as_it_takes_the_library_and_as_it_turns_back(cx: &mut TestAppContext) {
         use TouchPhase::{Ended, Moved, Started};
@@ -1699,7 +1498,6 @@ mod tests {
                 "no click to the Library"
             );
             assert_eq!(finger(shell, &host, &mut clock, Moved, step, window, cx), 1);
-            // The moves out are past the ones the fingers' speed is read from.
             let before = clock - Duration::from_millis(500);
             for (at, _) in &mut shell.swipe.as_mut().expect("a swipe").samples {
                 *at = (*at).min(before);
@@ -1719,8 +1517,6 @@ mod tests {
         });
     }
 
-    /// Past the last Space, a swipe has no Space to take, and the trackpad clicks once, as the pull
-    /// readies a new Space, with the fingers down.
     #[gpui::test]
     fn a_swipe_past_the_last_space_clicks_as_the_pull_readies(cx: &mut TestAppContext) {
         use TouchPhase::{Moved, Started};

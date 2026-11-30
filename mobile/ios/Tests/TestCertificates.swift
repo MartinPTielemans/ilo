@@ -3,7 +3,6 @@ import Security
 
 @testable import ilo
 
-/// The few pieces of DER a certificate is written in.
 private nonisolated enum DER {
   static func tlv(_ tag: UInt8, _ body: [UInt8]) -> [UInt8] {
     var length = [UInt8(truncatingIfNeeded: body.count)]
@@ -40,7 +39,6 @@ private nonisolated enum DER {
     return tlv(0x06, body)
   }
 
-  /// A time as certificates write one: two digits of year until 2050, four from then.
   static func time(_ date: Date) -> [UInt8] {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -60,8 +58,6 @@ private nonisolated enum DER {
   }
 }
 
-/// A certificate a test makes, with the key it was made for: a server's own, or an authority's
-/// that signs others. Nothing the phone trusts signs any of them.
 nonisolated struct TestCertificate: @unchecked Sendable {
   let certificate: SecCertificate
   let key: SecKey
@@ -69,8 +65,6 @@ nonisolated struct TestCertificate: @unchecked Sendable {
 
   enum Failure: Error { case key, signature, certificate, identity(OSStatus) }
 
-  /// A certificate for a server called by `hosts` or reached at `addresses`, good from `from`
-  /// until `until`. Without an authority `signedBy`, it signs itself.
   static func make(
     _ name: String, hosts: [String] = [], addresses: [[UInt8]] = [], from: Date = .now.addingTimeInterval(-86_400),
     until: Date = .now.addingTimeInterval(30 * 86_400), authority: Bool = false, signedBy issuer: TestCertificate? = nil
@@ -90,10 +84,8 @@ nonisolated struct TestCertificate: @unchecked Sendable {
     let names = hosts.flatMap { DER.tlv(0x82, Array($0.utf8)) } + addresses.flatMap { DER.tlv(0x87, $0) }
     var extensions = DER.extension([2, 5, 29, 19], critical: true, DER.sequence(authority ? DER.yes : []))
     if authority {
-      // Signs certificates.
       extensions += DER.extension([2, 5, 29, 15], critical: true, DER.bits([0x86], unused: 1))
     } else {
-      // Signs a handshake, as a server.
       extensions += DER.extension([2, 5, 29, 15], critical: true, DER.bits([0x80], unused: 7))
       extensions += DER.extension([2, 5, 29, 37], DER.sequence(DER.oid([1, 3, 6, 1, 5, 5, 7, 3, 1])))
     }
@@ -110,15 +102,12 @@ nonisolated struct TestCertificate: @unchecked Sendable {
     return TestCertificate(certificate: certificate, key: key, name: name)
   }
 
-  /// A trust as a server at `host` would give it, with the certificates it sends after its own.
   func trust(for host: String, with others: [TestCertificate] = []) -> SecTrust {
     var trust: SecTrust?
     SecTrustCreateWithCertificates(([certificate] + others.map(\.certificate)) as CFArray, SecPolicyCreateSSL(true, host as CFString), &trust)
     return trust!
   }
 
-  /// The certificate and its key as one, for a server to prove itself with. The simulator's
-  /// keychain makes the pair, and holds it no longer than that takes.
   func identity() throws -> SecIdentity {
     let label = "page-states-\(UUID().uuidString)"
     let items: [[CFString: Any]] = [

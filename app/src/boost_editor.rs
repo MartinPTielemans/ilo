@@ -1,21 +1,3 @@
-//! A Boost's editor without code (#695), which the Boost card's Customize… opens: the theme
-//! picker's card beside the sidebar, its arrow at what opened it, with the Boost's name over a
-//! field of two dots, the page's ground and its links, then Invert lightness, the faces, the size
-//! and the case, and Edit CSS…, Edit Script… and Zap at its foot. Each change shows on the site's pages at once;
-//! a drag shows as it goes and is kept as it ends. What it sets is one block of the site's file
-//! (crate::boost_style), which the user's own lines and Zap's leave alone.
-//!
-//! Like the theme picker, it's a window of its own that the host shows over the browser window, as
-//! its child, and closes the same ways: Esc, or a click outside it. ⌘Z takes back its changes one
-//! at a time. The name's menu holds Rename…, Reset All Edits and Delete Boost…. Advanced, at
-//! Invert lightness's line's end, opens the page's contrast, brightness and saturation under it,
-//! the card growing down, and stays open or closed for the Boost as the user leaves it. The look
-//! and the layout are ours, as the owner approved the mock on 2026-11-10: Arc's editor isn't
-//! recorded.
-//!
-//! It has no agent path: a Boost's CSS could carry a page's values out, which agents never get
-//! (principle 3, decision 8).
-
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
@@ -45,9 +27,7 @@ use crate::{
 
 actions!(boost_editor, [Dismiss, Commit, Undo, Decrease, Increase]);
 
-/// The name's left edge, after the site's icon.
 const NAME_LEFT: f32 = INSET + SITE_ICON + GAP;
-/// Zap's chip, after Edit CSS… and Edit Script….
 const ZAP_X: f32 = INSET + EDIT_WIDTH + GAP + SCRIPT_WIDTH + GAP;
 
 pub use crate::tokens::boost_editor::HEIGHT;
@@ -69,40 +49,24 @@ use crate::tokens::{menu, radius::CONTROL, text};
 
 pub const WIDTH: f32 = theme_picker::FORM_WIDTH;
 const HINT: &str = "Drag a dot: big for the ground, small for links";
-/// Where the dots rest until the user places them, drawn as rings alone: the ground's toward the
-/// field's light edge and the links' among the full colours (ours).
 const REST: [Dot; 2] = [Dot { x: -0.15, y: 0.8 }, Dot { x: 0.45, y: -0.25 }];
-/// Where the controls start along a line, after its label.
 const CONTROL_X: f32 = INSET + LABEL_WIDTH + GAP;
-/// Where they end.
 const CONTROL_RIGHT: f32 = CARD_WIDTH - INSET;
-/// Advanced's chip's left edge, at the controls' right edge, and Reset's, left of it.
 const ADVANCED_X: f32 = CONTROL_RIGHT - ADVANCED_WIDTH;
 const RESET_X: f32 = ADVANCED_X - GAP - RESET_WIDTH;
-/// A slider's track's ends, where its knob's middle goes at its least and its most.
 const TRACK: (f32, f32) = (CONTROL_X, CONTROL_RIGHT - SLIDER_VALUE);
 
-/// What the editor asks of its window.
 pub trait Host {
-    /// Shows the editor's window with its top left at `left`, `top` in browser window `window`,
-    /// with the keyboard, in the shape of `corners`, as the theme picker's host does.
     fn show(&self, window: u64, left: f32, top: f32, corners: &[(f32, f32, f32)]);
-    /// Makes it `height` tall, keeping its top, in the shape of `corners`, as Advanced opens and
-    /// closes.
     fn resize(&self, height: f32, corners: &[(f32, f32, f32)]);
-    /// Hides it, and the browser window gets the keyboard back.
     fn hide(&self);
 }
 
-/// What the user asks of the site's Boost.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
-    /// Its edits, kept once the bool says so, and until then only shown, as during a drag.
     Style(Style, bool),
-    /// Its switch.
     On(bool),
     EditCss,
-    /// Edit Script…: the site's script in the user's editor (#2297).
     EditScript,
     Zap,
     Delete,
@@ -110,7 +74,6 @@ pub enum Request {
 
 pub type Requested = Rc<dyn Fn(Request, &mut App)>;
 
-/// The name's menu.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Item {
     Rename,
@@ -118,23 +81,19 @@ pub enum Item {
     Delete,
 }
 
-/// What a press in the card lands on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
     Name,
     Shuffle,
     Switch,
-    /// A dot: the ground's 0 and the links' 1.
     Dot(usize),
     Field,
     Invert,
-    /// A face's tile, the site's own none.
     Face(Option<Face>),
     Smaller,
     Larger,
     Case(Option<Case>),
     Advanced,
-    /// Advanced's Reset, which puts its three back.
     ResetAdvanced,
     Slider(Adjust),
     EditCss,
@@ -145,21 +104,15 @@ pub enum Target {
 
 struct Editing {
     site: String,
-    /// The site's icon, its page's favicon, or none for a globe.
     icon: Option<ImageSource>,
     style: Style,
     on: bool,
     requested: Requested,
-    /// The styles before each kept change, for ⌘Z.
     undo: Vec<Style>,
     arrow_y: Option<f32>,
-    /// Whether it opened to the left, its arrow on its right.
     left: bool,
-    /// False once it's closing: what it shows stays, for the host's shrink out.
     open: bool,
-    /// What's being dragged, and the style before the drag.
     drag: Option<(Drag, Style)>,
-    /// The slider the arrow keys move, the last one pressed while Advanced is open.
     focused: Option<Adjust>,
     menu: bool,
     renaming: Option<Entity<TextInput>>,
@@ -167,10 +120,8 @@ struct Editing {
     palette: Palette,
 }
 
-/// What a drag moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Drag {
-    /// A dot, the ground's 0 and the links' 1, and where in it the pointer took it.
     Dot(usize, (f32, f32)),
     Slider(Adjust),
 }
@@ -179,7 +130,6 @@ pub struct BoostEditor {
     host: Rc<dyn Host>,
     focus: FocusHandle,
     editing: Option<Editing>,
-    /// The face each tile draws its sample in, found as the editor first shows.
     families: Option<Vec<(Option<Face>, SharedString)>>,
 }
 
@@ -187,26 +137,21 @@ struct BoostEditorWindow(WindowHandle<BoostEditor>);
 
 impl Global for BoostEditorWindow {}
 
-/// How the app makes the editor's window and its host's overlay, the first time it's asked for:
-/// unlike the pickers', not at launch, as few windows ever show it.
 pub type Opener = Rc<dyn Fn(&mut App) -> Option<WindowHandle<BoostEditor>>>;
 
 struct Lazy(Opener);
 
 impl Global for Lazy {}
 
-/// Has `opener` make the editor's window as it's first shown.
 pub fn open_when_asked(opener: Opener, cx: &mut App) {
     cx.set_global(Lazy(opener));
 }
 
-/// Opens the editor's window, hidden, for `host` to show over the browser window.
 pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<BoostEditor>> {
     let bounds = Bounds::new(point(px(0.), px(0.)), size(px(WIDTH), px(HEIGHT)));
     open_at(host, bounds, false, cx)
 }
 
-/// Opens the editor's window at `bounds`, shown if `show`, which the preview does.
 pub fn open_at(
     host: Rc<dyn Host>,
     bounds: Bounds<Pixels>,
@@ -258,9 +203,6 @@ pub fn open_at(
     }
 }
 
-/// Shows the editor for `site`'s Boost, with its `icon`, `style` and `on`, `at` its place in browser window
-/// `over`, to its left if `left`, `height` tall, drawn in `palette`, the Space's on a dark sheet as the theme picker's.
-/// `requested` gets what the user asks of the Boost.
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     over: u64,
@@ -285,7 +227,6 @@ pub fn show(
     };
     window
         .update(cx, |editor, window, cx| {
-            // check.sh reads this line.
             log!("browser: boost editor for {site}");
             if editor.families.is_none() {
                 editor.families = Some(families(&cx.text_system().all_font_names()));
@@ -311,7 +252,6 @@ pub fn show(
             });
             window.focus(&editor.focus, cx);
             let corners = theme_picker::corners_of(arrow_y, left, card);
-            // At its height before it shows, as Advanced was left open or closed.
             editor.host.resize(card, &corners);
             editor.host.show(over, x, top, &corners);
             cx.notify();
@@ -319,7 +259,6 @@ pub fn show(
         .ok();
 }
 
-/// The user left the editor, such as with a click outside it.
 pub fn dismissed(cx: &mut App) {
     if let Some(window) = cx.try_global::<BoostEditorWindow>().map(|editor| editor.0) {
         window
@@ -330,7 +269,6 @@ pub fn dismissed(cx: &mut App) {
     }
 }
 
-/// The page it edits is going from under it: it closes as Esc closes it.
 pub fn leave(cx: &mut App) {
     if let Some(window) = cx.try_global::<BoostEditorWindow>().map(|editor| editor.0) {
         window
@@ -341,8 +279,6 @@ pub fn leave(cx: &mut App) {
     }
 }
 
-/// Opens the name field, as the menu's Rename does, and types `text` there without keeping it:
-/// for the browser window's tests, which can't reach the card's layout.
 #[cfg(test)]
 pub(crate) fn rename_for_test(text: &str, cx: &mut gpui::TestAppContext) {
     let window = cx.update(|cx| cx.global::<BoostEditorWindow>().0);
@@ -357,7 +293,6 @@ pub(crate) fn rename_for_test(text: &str, cx: &mut gpui::TestAppContext) {
     cx.run_until_parked();
 }
 
-/// The site the editor shows for, if it shows.
 pub fn open_for(cx: &App) -> Option<String> {
     let editor = cx.try_global::<BoostEditorWindow>()?.0.read(cx).ok()?;
     let editing = editor.editing.as_ref().filter(|editing| editing.open)?;
@@ -368,7 +303,6 @@ pub fn is_open(cx: &App) -> bool {
     open_for(cx).is_some()
 }
 
-/// Whether the user types in the editor's name.
 pub fn typing(cx: &mut App) -> bool {
     let Some(editor) = cx.try_global::<BoostEditorWindow>().map(|editor| editor.0) else {
         return false;
@@ -380,8 +314,6 @@ pub fn typing(cx: &mut App) -> bool {
         .unwrap_or(false)
 }
 
-/// The faces the editor offers, the site's own first: those this computer has, so no tile shows
-/// another's face in its place.
 pub fn faces() -> Vec<Option<Face>> {
     std::iter::once(None)
         .chain(
@@ -393,8 +325,6 @@ pub fn faces() -> Vec<Option<Face>> {
         .collect()
 }
 
-/// The family each tile draws its sample in, of the computer's `fonts`: the first it has of each
-/// face's, and the UI's otherwise.
 fn families(fonts: &[String]) -> Vec<(Option<Face>, SharedString)> {
     let first = |names: &[&'static str]| -> &'static str {
         names
@@ -423,47 +353,39 @@ fn families(fonts: &[String]) -> Vec<(Option<Face>, SharedString)> {
         .collect()
 }
 
-/// The card's height with `style`, taller while Advanced is open.
 pub fn height_of(style: &Style) -> f32 {
     HEIGHT + below(style)
 }
 
-/// How far what's under Advanced's sliders moves down while they show.
 fn below(style: &Style) -> f32 {
     if style.advanced { ADVANCED_HEIGHT } else { 0. }
 }
 
-/// A slider's line's middle.
 fn slider_y(adjust: Adjust) -> f32 {
     SLIDER_Y + adjust as usize as f32 * SLIDER_PITCH
 }
 
-/// Where along its track `adjust`'s knob lies with `style`, from 0 to 1.
 fn along(adjust: Adjust, style: &Style) -> f32 {
     let (least, most) = adjust.range();
     f32::from(adjust.of(style) - least) / f32::from(most - least)
 }
 
-/// The value of `adjust` with its knob at `x` in the card, before it's put on its step.
 fn value_at(adjust: Adjust, x: f32) -> i32 {
     let (least, most) = adjust.range();
     let along = ((x - TRACK.0) / (TRACK.1 - TRACK.0)).clamp(0., 1.);
     (f32::from(least) + along * f32::from(most - least)).round() as i32
 }
 
-/// A tile's left edge and width, of `count`.
 fn tile(index: usize, count: usize) -> (f32, f32) {
     let width = (CARD_WIDTH - 2. * INSET - TILE_GAP * (count as f32 - 1.)) / count as f32;
     (INSET + index as f32 * (width + TILE_GAP), width)
 }
 
-/// The left edges of Shuffle and the switch, at the header's right end.
 fn header_buttons() -> (f32, f32) {
     let switch = CARD_WIDTH - SWITCH_RIGHT - SWITCH_WIDTH;
     (switch - GAP - BUTTON, switch)
 }
 
-/// A case segment's left edge, the site's own first.
 fn segment_x(index: usize) -> f32 {
     CONTROL_X + SEGMENT_PADDING + index as f32 * (SEGMENT + SEGMENT_PADDING)
 }
@@ -475,7 +397,6 @@ const ITEMS: [(Item, &str); 3] = [
     (Item::Delete, "Delete Boost…"),
 ];
 
-/// An item's top in the name's menu, with a line before Delete Boost…, as destructive items have.
 fn item_top(index: usize) -> f32 {
     let line = if index == 2 { menu::LINE } else { 0. };
     MENU_TOP + menu::PADDING + index as f32 * menu::ROW + line
@@ -485,7 +406,6 @@ fn menu_height() -> f32 {
     item_top(2) + menu::ROW + menu::PADDING - MENU_TOP
 }
 
-/// Where `dot` lies in the card.
 fn in_card(dot: Dot) -> (f32, f32) {
     (
         FIELD_INSET + (dot.x + 1.) / 2. * FIELD,
@@ -493,7 +413,6 @@ fn in_card(dot: Dot) -> (f32, f32) {
     )
 }
 
-/// The field's point at `x`, `y` in the card, held inside it.
 fn field_dot(x: f32, y: f32) -> Dot {
     Dot {
         x: ((x - FIELD_INSET) / FIELD * 2. - 1.).clamp(-1., 1.),
@@ -501,7 +420,6 @@ fn field_dot(x: f32, y: f32) -> Dot {
     }
 }
 
-/// A dot as `style` has it, or where it rests until it's placed.
 fn dot_of(style: &Style, index: usize) -> Option<Dot> {
     if index == 0 {
         style.ground
@@ -514,8 +432,6 @@ fn handle_size(index: usize) -> f32 {
     if index == 0 { MAIN_HANDLE } else { HANDLE }
 }
 
-/// What a press at `x`, `y` from the card's top left lands on, with `style` in the field and the
-/// name's menu open if `menu`, which takes the press wherever it lands.
 pub fn target(x: f32, y: f32, style: &Style, menu: bool) -> Option<Target> {
     let within = |left: f32, width: f32, middle: f32, height: f32| {
         (left..left + width).contains(&x) && (y - middle).abs() <= height / 2.
@@ -543,7 +459,6 @@ pub fn target(x: f32, y: f32, style: &Style, menu: bool) -> Option<Target> {
     let in_field = (FIELD_INSET..FIELD_INSET + FIELD).contains(&x)
         && (FIELD_TOP..FIELD_TOP + FIELD_HEIGHT).contains(&y);
     if in_field {
-        // The links' dot first, as it's drawn over the ground's.
         let dot = [1, 0].into_iter().find(|&index| {
             let at = in_card(dot_of(style, index).unwrap_or(REST[index]));
             (x - at.0).hypot(y - at.1) <= handle_size(index) / 2.
@@ -561,7 +476,6 @@ pub fn target(x: f32, y: f32, style: &Style, menu: bool) -> Option<Target> {
         if within(RESET_X, RESET_WIDTH, INVERT_Y, BUTTON) {
             return Some(Target::ResetAdvanced);
         }
-        // The track and the knob past its ends, a line tall, so a press needn't hit 4 points.
         let (left, right) = (
             TRACK.0 - MEDIA_SLIDER_KNOB / 2.,
             TRACK.1 + MEDIA_SLIDER_KNOB / 2.,
@@ -622,19 +536,16 @@ pub fn target(x: f32, y: f32, style: &Style, menu: bool) -> Option<Target> {
 }
 
 impl BoostEditor {
-    /// Where the card starts across the editor's window, as it opened.
     fn card_x(&self) -> f32 {
         theme_picker::card_x(self.editing.as_ref().is_some_and(|editing| editing.left))
     }
 
-    /// Closes it for `close`, hiding it unless the host already has, as the user left it.
     fn close(&mut self, close: Close, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
             return;
         };
         editing.open = false;
         editing.menu = false;
-        // A rename typed and left by a click outside is kept, as a field's is.
         self.commit_rename(window, cx);
         self.release(cx);
         cx.notify();
@@ -643,8 +554,6 @@ impl BoostEditor {
         }
     }
 
-    /// Escape: ends a rename, then closes the menu, then the editor, a layer at a time. While an
-    /// input method composes in the name, it's the composition's.
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
         let renaming = (self.editing.as_ref()).and_then(|editing| editing.renaming.clone());
         let Some(close) = Close::escape_from(&renaming, cx) else {
@@ -658,15 +567,12 @@ impl BoostEditor {
         } else if editing.menu {
             editing.menu = false;
         } else {
-            // check.sh reads this line.
             log!("browser: boost editor dismissed");
             self.close(close, window, cx);
         }
         cx.notify();
     }
 
-    /// ↩ keeps a rename, unless it was an input method's, composing in the name (dismissal's
-    /// rule).
     fn commit(&mut self, _: &Commit, window: &mut Window, cx: &mut Context<Self>) {
         let renaming = (self.editing.as_ref()).and_then(|editing| editing.renaming.clone());
         if crate::dismissal::submits(&renaming, cx) {
@@ -681,23 +587,18 @@ impl BoostEditor {
         let Some(mut before) = editing.undo.pop() else {
             return;
         };
-        // The hint, once gone, stays gone, and Advanced stays as it's shown: opening it isn't an
-        // edit.
         before.dragged |= editing.style.dragged;
         before.advanced = editing.style.advanced;
-        // check.sh reads this line.
         log!("browser: boost editor undo");
         self.set(before, true, cx);
     }
 
-    /// Shows `style`, and hands it on: kept if `kept`.
     fn set(&mut self, style: Style, kept: bool, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut() else {
             return;
         };
         editing.style = style.clone();
         if kept {
-            // check.sh reads this line.
             log!(
                 "browser: boost editor set {} {}",
                 editing.site,
@@ -708,7 +609,6 @@ impl BoostEditor {
         cx.notify();
     }
 
-    /// Makes `change` to the style and keeps it, as one step for ⌘Z.
     fn keep(&mut self, change: impl FnOnce(&mut Style), cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut() else {
             return;
@@ -722,7 +622,6 @@ impl BoostEditor {
         }
     }
 
-    /// Hides the editor and asks for `request`, which goes on in the browser window.
     fn leave_for(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
         let Some(requested) = self
             .editing
@@ -744,7 +643,6 @@ impl BoostEditor {
             return;
         };
         if editing.renaming.is_some() {
-            // The field takes its own presses; one anywhere else keeps the name.
             if y < HEADER && x < header_buttons().0 {
                 return;
             }
@@ -755,7 +653,6 @@ impl BoostEditor {
         };
         let target = target(x, y, &editing.style, editing.menu);
         if editing.menu {
-            // A press anywhere closes the menu, and on an item chooses it.
             editing.menu = false;
             if let Some(Target::Item(item)) = target {
                 self.choose(item, window, cx);
@@ -763,7 +660,6 @@ impl BoostEditor {
             cx.notify();
             return;
         }
-        // The arrow keys move the slider last pressed, until a press lands elsewhere.
         editing.focused = match target {
             Some(Target::Slider(adjust)) => Some(adjust),
             _ => None,
@@ -791,12 +687,10 @@ impl BoostEditor {
                 editing.drag = Some((Drag::Dot(index, grab), editing.style.clone()));
                 self.drag_to(x, y, cx);
             }
-            // A press on the field places the ground there, and drags it from there.
             Target::Field => {
                 editing.drag = Some((Drag::Dot(0, (0., 0.)), editing.style.clone()));
                 self.drag_to(x, y, cx);
             }
-            // A press on a track puts the knob there, and drags it from there.
             Target::Slider(adjust) => {
                 editing.drag = Some((Drag::Slider(adjust), editing.style.clone()));
                 self.drag_to(x, y, cx);
@@ -804,7 +698,6 @@ impl BoostEditor {
             Target::Advanced => {
                 let mut style = editing.style.clone();
                 style.advanced = !style.advanced;
-                // check.sh reads this line.
                 log!("browser: boost editor advanced {}", style.advanced);
                 let corners =
                     theme_picker::corners_of(editing.arrow_y, editing.left, height_of(&style));
@@ -843,7 +736,6 @@ impl BoostEditor {
                     .clone()
                     .unwrap_or_else(|| editing.site.clone())
                     .into();
-                // The editor's palette as the field draws, the one its other text is drawn in.
                 let editor = cx.weak_entity();
                 let colors = move |cx: &App| {
                     let editing = editor
@@ -859,7 +751,6 @@ impl BoostEditor {
                 });
                 input.update(cx, |input, cx| input.reset(name, window, cx));
                 window.focus(&input.focus_handle(cx), cx);
-                // Or the press that chose it gives the editor the keyboard back.
                 window.prevent_default();
                 editing.renaming = Some(input);
             }
@@ -887,7 +778,6 @@ impl BoostEditor {
             return;
         };
         let typed = input.read(cx);
-        // A name still being composed in an input method is kept as it's shown.
         let typed = if typed.composing() {
             typed.text().to_owned()
         } else {
@@ -904,7 +794,6 @@ impl BoostEditor {
         cx.notify();
     }
 
-    /// Moves what's dragged to the pointer at `x`, `y` in the card, shown and not yet kept.
     fn drag_to(&mut self, x: f32, y: f32, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut() else {
             return;
@@ -929,7 +818,6 @@ impl BoostEditor {
         }
     }
 
-    /// Moves the focused slider a step by `steps`, as an arrow key does.
     fn step(&mut self, steps: i32, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_ref().filter(|editing| editing.open) else {
             return;
@@ -943,7 +831,6 @@ impl BoostEditor {
         self.slide(adjust, steps, cx);
     }
 
-    /// Moves `adjust` by `steps`, kept as one step for ⌘Z.
     fn slide(&mut self, adjust: Adjust, steps: i32, cx: &mut Context<Self>) {
         self.keep(
             |style| {
@@ -967,7 +854,6 @@ impl BoostEditor {
         self.drag_to(x, y, cx);
     }
 
-    /// The drag ends, and what it made is kept, as one step for ⌘Z.
     fn release(&mut self, cx: &mut Context<Self>) {
         let Some(editing) = self.editing.as_mut() else {
             return;
@@ -987,7 +873,6 @@ thread_local! {
     static DOTS: std::cell::OnceCell<Arc<RenderImage>> = const { std::cell::OnceCell::new() };
 }
 
-/// The field's dot grid, the theme picker's, drawn once at 2×.
 fn dots_image() -> Arc<RenderImage> {
     DOTS.with(|dots| {
         dots.get_or_init(|| {
@@ -1031,9 +916,6 @@ impl Render for BoostEditor {
             .key_context(KEY_CONTEXT)
             .size_full()
             .font_family(crate::face::UI);
-        // The pointer's moves anywhere in the window and its release, in every frame, as the theme
-        // picker's: a press and its first move or its release can come before the next frame
-        // (#2605).
         let entity = cx.weak_entity();
         let listener = canvas(
             |_, _, _| {},
@@ -1085,12 +967,9 @@ impl Render for BoostEditor {
         let Some(editing) = &mut self.editing else {
             return root.child(editor);
         };
-        // AppKit puts the window on screen some frames after it's asked to, and only then does
-        // GPUI draw it.
         if editing.open && !editing.drawn {
             if window.is_visible() {
                 editing.drawn = true;
-                // check.sh waits for this line.
                 log!("browser: boost editor drawn");
             } else {
                 window.request_animation_frame();
@@ -1103,7 +982,6 @@ impl Render for BoostEditor {
         let card_left = theme_picker::card_x(left);
         let card_x = |x: f32| px(card_left + x);
         let card_fill = palette::current(cx).card_drawn();
-        // One card, one shape and one fill, at the height Advanced gives it.
         let card_height = height_of(style);
         let below = below(style);
         let card = canvas(
@@ -1138,7 +1016,6 @@ impl Render for BoostEditor {
                 .child(name)
         };
 
-        // The header: the name and its menu, Shuffle and the switch.
         let (shuffle_x, switch_x) = header_buttons();
         let name = style.name.clone().unwrap_or_else(|| editing.site.clone());
         let name_width = shuffle_x - NAME_LEFT;
@@ -1217,7 +1094,6 @@ impl Render for BoostEditor {
             })
             .child(settings_rows::switch(&look, editing.on, 1., palette.accent));
 
-        // The field, its dots and the hint.
         let dots = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
@@ -1265,7 +1141,6 @@ impl Render for BoostEditor {
                     .child(HINT),
             );
         }
-        // The ground's dot, then the links' over it. One not yet placed is its ring alone.
         for index in [0, 1] {
             let dot = dot_of(style, index);
             let (x, y) = in_card(dot.unwrap_or(REST[index]));
@@ -1284,7 +1159,6 @@ impl Render for BoostEditor {
             );
         }
 
-        // Invert lightness.
         let invert = at(INSET, INVERT_Y, INVERT_WIDTH, BUTTON)
             .id("boost-invert")
             .when(a11y, |chip| {
@@ -1317,7 +1191,6 @@ impl Render for BoostEditor {
         let rules = RULES
             .map(|y| at(INSET, y + below, CARD_WIDTH - 2. * INSET, 1.).bg(palette.plate(RULE)));
 
-        // Advanced, at the line's end, and while it's open Reset beside it and its sliders.
         let advanced = at(ADVANCED_X, INVERT_Y, ADVANCED_WIDTH, BUTTON)
             .id("boost-advanced")
             .when(a11y, |chip| {
@@ -1387,7 +1260,6 @@ impl Render for BoostEditor {
             .flatten()
             .flatten();
 
-        // The faces, each in its own.
         let count = families.len();
         let tiles = families
             .into_iter()
@@ -1429,7 +1301,6 @@ impl Render for BoostEditor {
                 )
             });
 
-        // The size and the case.
         let step = |id: &'static str, glyph: &'static str, x: f32, enabled: bool| {
             at(x, SIZE_Y + below, BUTTON, BUTTON)
                 .id(id)
@@ -1511,7 +1382,6 @@ impl Render for BoostEditor {
                 .child(sample)
         });
 
-        // The footer: what the card under the URL field also offers.
         let chip = |id: &'static str, label: &'static str, x: f32, width: f32| {
             at(x, FOOTER_Y + below, width, BUTTON)
                 .id(id)
@@ -1535,7 +1405,6 @@ impl Render for BoostEditor {
         );
         let zap = chip("boost-editor-zap", "Zap", ZAP_X, ZAP_WIDTH);
 
-        // The name's menu, ilo's own menu's look, inside the card.
         let menu = editing.menu.then(|| {
             let light = palette::current(cx).tone == palette::Tone::Light;
             let look = crate::menu::Look::plain(light).palette();
@@ -1620,8 +1489,6 @@ impl Render for BoostEditor {
     }
 }
 
-/// One of Advanced's lines: its label, its slider filled from 100 % in the middle to the knob,
-/// and its value. Its knob has the accent's ring while the arrow keys move it.
 fn slider_line(
     adjust: Adjust,
     style: &Style,
@@ -1652,8 +1519,6 @@ fn slider_line(
         .text_size(px(text::SMALL))
         .text_color(palette.on_overlay(DIM))
         .child(adjust.title());
-    // The track as it is, not raised to the overlay's text floor as the fill is, or it reads as
-    // bright as the fill and the fill from 100 % can't be seen.
     let track = line(TRACK.0, width, MEDIA_SLIDER_TRACK)
         .rounded_full()
         .bg(palette.faint(SLIDER_TRACK_INK));

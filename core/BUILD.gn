@@ -1,28 +1,18 @@
-# Our layer in Chrome's framework (docs/decisions.md, decision 3). engine/setup.sh links this
-# directory into the tree as //browser_core, and engine/patches/ours/chromium-core-link.patch links
-# it into the framework.
-
 import("//build/config/sanitizers/sanitizers.gni")
 import("//mojo/public/tools/bindings/mojom.gni")
 import("//testing/test.gni")
 import("//third_party/protobuf/proto_library.gni")
 import("//ui/base/ui_features.gni")
 
-# What a page tells the core about the key system it asks for. Blink's encrypted media module calls
-# it (engine/patches/ours/chromium-drm-request.patch), so it has a Blink variant.
 mojom("drm_request") {
   sources = [ "drm_request.mojom" ]
   generate_blink = true
 }
 
-# What the browser's own ad blocker (#2111) has a frame's next document hide and run, from the
-# browser to the frame's agent.
 mojom("ad_block_page") {
   sources = [ "ad_block_page.mojom" ]
 }
 
-# The frame's side of it, which Chrome's renderer gives each frame
-# (engine/patches/ours/chromium-core-ad-block-page.patch), so it's apart from the browser's code.
 source_set("ad_block_page_agent") {
   sources = [
     "ad_block_page_agent.cc",
@@ -38,8 +28,6 @@ source_set("ad_block_page_agent") {
   ]
 }
 
-# The page a tab shows for a load that failed. Chrome's renderer calls it
-# (engine/patches/ours/chromium-core-error-page.patch), so it's apart from the browser's code.
 source_set("error_page") {
   sources = [
     "error_page.cc",
@@ -48,8 +36,6 @@ source_set("error_page") {
   deps = [ "//base" ]
 }
 
-# What keeps DuckDuckGo a profile's default and not its choice, and Google a choice and never the
-# default, apart from the browser's code so its test links without the browser.
 source_set("search_default") {
   sources = [
     "search_default.cc",
@@ -63,8 +49,6 @@ source_set("search_default") {
   ]
 }
 
-# The profile prefs that keep the sites the user turned ad blocking off on, and their carry-over
-# from uBlock Origin's extension prefs, apart so browser_core_unittests tests it alone.
 source_set("ad_block_off_sites") {
   sources = [
     "ad_block_off_sites.cc",
@@ -74,8 +58,6 @@ source_set("ad_block_off_sites") {
   public_deps = [ "//base" ]
 }
 
-# What a profile chose about sites for the system's engine, with the listed services, over its
-# prefs alone, apart so browser_core_unittests tests them alone (#3593).
 source_set("system_engine_choices") {
   sources = [
     "system_engine_choices.cc",
@@ -89,8 +71,6 @@ source_set("system_engine_choices") {
   public_deps = [ "//base" ]
 }
 
-# Which of a site's cookies cross between Chromium's store and the system's engine's, apart so
-# browser_core_unittests tests the rule alone (#4356).
 source_set("system_engine_cookies") {
   sources = [
     "system_engine_cookies.cc",
@@ -102,7 +82,6 @@ source_set("system_engine_cookies") {
   ]
 }
 
-# The site searches a new profile has, and the one a word typed starts (#1397).
 source_set("site_searches") {
   sources = [
     "site_searches.cc",
@@ -117,27 +96,19 @@ source_set("site_searches") {
   ]
 }
 
-# What the Spaces sync type's entities hold (sync_spaces.cc).
 proto_library("sync_spaces_proto") {
   sources = [ "sync_spaces.proto" ]
 }
 
-# What the settings sync type's entities hold (sync_settings.cc).
 proto_library("sync_settings_proto") {
   sources = [ "sync_settings.proto" ]
 }
 
 config("exports") {
-  # The framework exports only what chrome/app/framework.exports lists. This adds the C API.
   ldflags = [ "-Wl,-exported_symbols_list," + rebase_path("exports.txt", root_build_dir) ]
 }
 
 config("linux_exports") {
-  # On Linux the core is in the chrome executable, which exports nothing unless asked: the app
-  # library it loads (platform/linux/app_library.cc) calls the C API from there.
-  # engine/patches/ours/chromium-core-link-linux.patch lists it in chrome.map too.
-  # So is libwayland's client API, Chromium's copy, which the app's UI calls on Chromium's display
-  # (platform/linux/wayland.cc).
   ldflags = [
     "-Wl,--export-dynamic-symbol=bc_*",
     "-Wl,--export-dynamic-symbol=wl_*",
@@ -145,16 +116,12 @@ config("linux_exports") {
 }
 
 config("app_calls") {
-  # Clang's indirect-call check, on in official Linux builds, traps on the core's calls into the
-  # app (cfi_ignores.txt says why and how).
   if (is_cfi) {
     cflags = [ "-fsanitize-ignorelist=" + rebase_path("cfi_ignores.txt", root_build_dir) ]
     inputs = [ "cfi_ignores.txt" ]
   }
 }
 
-# The account secret's words and pairing's cryptography and rules, which need no browser, so
-# browser_core_unittests tests them alone.
 source_set("sync_keys") {
   sources = [
     "sync_pairing.cc",
@@ -170,8 +137,6 @@ source_set("sync_keys") {
   ]
 }
 
-# The tabs open on the account's other computers as the app hears of them, apart so
-# browser_core_unittests tests the list alone.
 source_set("other_tabs") {
   sources = [
     "other_tabs.cc",
@@ -184,8 +149,6 @@ source_set("other_tabs") {
   ]
 }
 
-# What the account's sync lets go to its server, on sync's own sequences, apart so
-# browser_core_unittests tests it alone.
 source_set("sync_guard") {
   sources = [
     "sync_guard.cc",
@@ -200,8 +163,6 @@ source_set("sync_guard") {
   ]
 }
 
-# Whether a device's first Space gives way to the account's, apart so browser_core_unittests
-# tests the rule alone.
 source_set("space_default") {
   sources = [
     "space_default.cc",
@@ -209,8 +170,6 @@ source_set("space_default") {
   ]
 }
 
-# What a sync cycle came to, and whether a trouble has lasted for Settings to say, apart so
-# browser_core_unittests tests the rule alone.
 source_set("sync_trouble") {
   sources = [
     "sync_trouble.cc",
@@ -220,8 +179,6 @@ source_set("sync_trouble") {
   public_deps = [ "//components/sync" ]
 }
 
-# Where the sign-in window goes and what a server's discovery says it offers, apart so
-# browser_core_unittests tests them alone.
 source_set("sync_sign_in") {
   sources = [
     "sync_sign_in.cc",
@@ -234,8 +191,6 @@ source_set("sync_sign_in") {
   ]
 }
 
-# Whether a newer ilo wrote one of the account's Spaces, apart so browser_core_unittests tests the
-# rule alone.
 source_set("sync_spaces_newer") {
   sources = [
     "sync_spaces_newer.cc",
@@ -244,8 +199,6 @@ source_set("sync_spaces_newer") {
   public_deps = [ ":sync_spaces_proto" ]
 }
 
-# What sync sends of a tab the user handed an agent, apart so browser_core_unittests tests the rule
-# alone.
 source_set("sync_spaces_handed") {
   sources = [
     "sync_spaces_handed.cc",
@@ -254,8 +207,6 @@ source_set("sync_spaces_handed") {
   public_deps = [ ":sync_spaces_proto" ]
 }
 
-# Which today's folder a synced Today tab goes in, apart so browser_core_unittests tests the rule
-# alone.
 source_set("sync_today_folders") {
   sources = [
     "sync_today_folders.cc",
@@ -264,8 +215,6 @@ source_set("sync_today_folders") {
   public_deps = [ ":sync_spaces_proto" ]
 }
 
-# Whether a site's arrangement is placed: its file checked against the schema and the record of
-# the one the user made or turned on, apart so browser_core_unittests tests the rule alone.
 source_set("arrangement") {
   sources = [
     "arrangement.cc",
@@ -279,8 +228,6 @@ source_set("arrangement") {
   ]
 }
 
-# What the ad blocker carries over from uBlock Origin's storage, apart so browser_core_unittests
-# tests the read alone.
 source_set("ad_block_carry") {
   sources = [
     "ad_block_carry.cc",
@@ -290,8 +237,6 @@ source_set("ad_block_carry") {
   deps = [ "//third_party/leveldatabase" ]
 }
 
-# When the ad blocker looks at its lists, and whether a download takes the place of a list's copy,
-# apart so browser_core_unittests tests the rules alone.
 source_set("ad_block_list_check") {
   sources = [
     "ad_block_list_check.cc",
@@ -300,8 +245,6 @@ source_set("ad_block_list_check") {
   public_deps = [ "//base" ]
 }
 
-# What the Mac's Keychain item for the profiles' key is called, apart so browser_core_unittests
-# tests the rule alone.
 source_set("keychain_item") {
   sources = [
     "keychain_item.cc",
@@ -310,7 +253,6 @@ source_set("keychain_item") {
   public_deps = [ "//base" ]
 }
 
-# Whether a pinned tab is at its pinned URL, apart so browser_core_unittests tests the rule alone.
 source_set("pinned_url") {
   sources = [
     "pinned_url.cc",
@@ -319,8 +261,6 @@ source_set("pinned_url") {
   deps = [ "//url" ]
 }
 
-# Sentry's fields beside a crash report: no IP address, and the build's release and channel, apart
-# so browser_core_unittests tests them alone.
 source_set("crash_report_fields") {
   sources = [
     "crash_report_fields.cc",
@@ -329,8 +269,6 @@ source_set("crash_report_fields") {
   deps = [ "//base" ]
 }
 
-# What ⇧⌘T brings back, and how the session keeps who closed each tab and window, apart so
-# browser_core_unittests tests the rule alone (#4408).
 source_set("closed_rule") {
   sources = [
     "closed_rule.cc",
@@ -342,8 +280,6 @@ source_set("closed_rule") {
   ]
 }
 
-# When auto-archive takes a Today tab, Never too, apart so browser_core_unittests tests the rule
-# alone.
 source_set("archive_rule") {
   sources = [
     "archive_rule.cc",
@@ -352,8 +288,6 @@ source_set("archive_rule") {
   deps = [ "//base" ]
 }
 
-# When a ⌘T thread's own tabs close once it's quiet, apart so browser_core_unittests tests the
-# rule alone.
 source_set("agent_tabs_close_rule") {
   sources = [
     "agent_tabs_close_rule.cc",
@@ -362,8 +296,6 @@ source_set("agent_tabs_close_rule") {
   public_deps = [ "//base" ]
 }
 
-# Settings' values over Chromium's preferences and the close time: defaults, the session file and
-# what follows the account, apart so browser_core_unittests tests them alone.
 source_set("settings_values") {
   sources = [
     "settings_values.cc",
@@ -376,8 +308,6 @@ source_set("settings_values") {
   ]
 }
 
-# What a Live Folder asks GitHub and what it takes from the answer, apart so
-# browser_core_unittests tests the rule alone (#2979).
 source_set("live_folder_rule") {
   sources = [
     "live_folder_rule.cc",
@@ -387,8 +317,6 @@ source_set("live_folder_rule") {
   public_deps = [ "//url" ]
 }
 
-# What a saved read (bc_profile_read, #3820) reads and refuses, apart so browser_core_unittests
-# tests the rule alone.
 source_set("saved_read_rule") {
   sources = [
     "saved_read_rule.cc",
@@ -397,8 +325,6 @@ source_set("saved_read_rule") {
   deps = [ "//url" ]
 }
 
-# A saved read's GET on a session's loader, apart from the profile so browser_core_unittests drives
-# it with a test loader factory or a network context of its own.
 source_set("saved_read") {
   sources = [
     "saved_read.cc",
@@ -416,8 +342,6 @@ source_set("saved_read") {
   ]
 }
 
-# What bc_tab_follow and bc_agent_navigate load, apart so browser_core_unittests tests the rule
-# alone (#3576).
 source_set("tab_follow_rule") {
   sources = [
     "tab_follow_rule.cc",
@@ -429,8 +353,6 @@ source_set("tab_follow_rule") {
   ]
 }
 
-# Which tabs' hover cards ask a site what's recent, and what each is answered, apart so
-# browser_core_unittests tests the rule alone (#3074).
 source_set("tab_recent_rule") {
   sources = [
     "tab_recent_rule.cc",
@@ -440,8 +362,6 @@ source_set("tab_recent_rule") {
   public_deps = [ ":live_folder_rule" ]
 }
 
-# When a tab may arrange and how giving one to an agent ends Arrange first, apart so
-# browser_core_unittests tests the rule alone.
 source_set("arrange_rule") {
   sources = [
     "arrange_rule.cc",
@@ -450,8 +370,6 @@ source_set("arrange_rule") {
   deps = [ "//base" ]
 }
 
-# Which of the user's tabs may be handed to an agent, apart so browser_core_unittests tests the rule
-# alone.
 source_set("handed_give_rule") {
   sources = [
     "handed_give_rule.cc",
@@ -459,8 +377,6 @@ source_set("handed_give_rule") {
   ]
 }
 
-# Which entries of its history a tab the user handed an agent may be taken to, apart so
-# browser_core_unittests tests the rule alone.
 source_set("handed_history") {
   sources = [
     "handed_history.cc",
@@ -468,8 +384,6 @@ source_set("handed_history") {
   ]
 }
 
-# Where a tab the user handed an agent goes among the Today tabs of the Space it left, apart so
-# browser_core_unittests tests the rule alone.
 source_set("handed_place") {
   sources = [
     "handed_place.cc",
@@ -477,8 +391,6 @@ source_set("handed_place") {
   ]
 }
 
-# Who answers as Tab leaves a page at either end, apart so browser_core_unittests tests the rule
-# alone (#3220).
 source_set("focus_leaving_rule") {
   sources = [
     "focus_leaving_rule.cc",
@@ -487,8 +399,6 @@ source_set("focus_leaving_rule") {
   deps = [ "//base" ]
 }
 
-# Which agent's tabs are tiles, and in which of the app's views, apart so browser_core_unittests
-# tests the rule alone (#4115).
 source_set("tile_rule") {
   sources = [
     "tile_rule.cc",
@@ -497,7 +407,6 @@ source_set("tile_rule") {
   deps = [ "//base" ]
 }
 
-# Which Space a window shows at launch, apart so browser_core_unittests tests it alone (#4230).
 source_set("launch_space_rule") {
   sources = [
     "launch_space_rule.cc",
@@ -505,8 +414,6 @@ source_set("launch_space_rule") {
   ]
 }
 
-# A Board's folder: its names, the pictures it keeps and its writes, apart so browser_core_unittests
-# tests them alone (#3073).
 source_set("board_store") {
   sources = [
     "board_store.cc",
@@ -516,8 +423,6 @@ source_set("board_store") {
   public_deps = [ "//crypto" ]
 }
 
-# What a window's removals take out of a profile's history and put back, apart so
-# browser_core_unittests tests them on a history service alone (#2337).
 source_set("history_removal") {
   sources = [
     "history_removal.cc",
@@ -531,8 +436,6 @@ source_set("history_removal") {
   ]
 }
 
-# Whether a load the user typed keeps its http:// (#2417), apart so browser_core_unittests tests
-# the rule alone.
 source_set("typed_http") {
   sources = [
     "typed_http.cc",
@@ -544,7 +447,6 @@ source_set("typed_http") {
   ]
 }
 
-# What a link card asks for and refuses, apart so browser_core_unittests tests the rules alone.
 source_set("link_card_rule") {
   sources = [
     "link_card_rule.cc",
@@ -557,8 +459,6 @@ source_set("link_card_rule") {
   ]
 }
 
-# A shared link's snapshot, sealed and opened under the caps, and the page the core shows for it,
-# apart so browser_core_unittests tests it alone.
 source_set("share_snapshot") {
   sources = [
     "share_snapshot.cc",
@@ -572,10 +472,6 @@ source_set("share_snapshot") {
   ]
 }
 
-# Where the keyboard goes as an overlay of the app's lets it go, apart so browser_core_unittests
-# tests the rule alone (#3587).
-# When a tab's dialog takes the keyboard back from the page under it, apart so browser_core_unittests
-# tests the rule alone (#3212).
 source_set("dialog_take_back_rule") {
   sources = [ "dialog_take_back_rule.h" ]
 }
@@ -588,8 +484,6 @@ source_set("overlay_lend") {
   deps = [ "//base" ]
 }
 
-# The key a page's key is named by for the app's shortcuts, apart so browser_core_unittests tests it
-# alone.
 source_set("shortcut_key") {
   sources = [
     "shortcut_key.cc",
@@ -598,7 +492,6 @@ source_set("shortcut_key") {
   public_deps = [ "//base" ]
 }
 
-# How an agent's typing goes to a page as key events, apart so browser_core_unittests tests it alone.
 source_set("typing_keys") {
   sources = [
     "typing_keys.cc",
@@ -607,7 +500,6 @@ source_set("typing_keys") {
   public_deps = [ "//base" ]
 }
 
-# How a check for idle tabs runs, apart so browser_core_unittests tests its order alone.
 source_set("idle_check") {
   sources = [
     "idle_check.cc",
@@ -616,8 +508,6 @@ source_set("idle_check") {
   deps = [ "//base" ]
 }
 
-# A native select's choices as an agent's outline gives them, apart so browser_core_unittests tests
-# the rule alone.
 source_set("select_choices") {
   sources = [
     "select_choices.cc",
@@ -629,37 +519,30 @@ source_set("select_choices") {
   ]
 }
 
-# The size an agent's page is made at, apart so browser_core_unittests tests the rule alone.
 source_set("agent_page_area") {
   sources = [
     "agent_page_area.cc",
     "agent_page_area.h",
   ]
 
-  # Its header's geometry is its callers' too, and the geometry's headers need base's.
   public_deps = [
     "//base",
     "//ui/gfx/geometry",
   ]
 }
 
-# The strips at a window's sides a page leaves to the UI, apart so browser_core_unittests tests the
-# rule alone.
 source_set("page_edge_strips") {
   sources = [
     "page_edge_strips.cc",
     "page_edge_strips.h",
   ]
 
-  # Its header's geometry is its callers' too, and the geometry's headers need base's.
   public_deps = [
     "//base",
     "//ui/gfx/geometry",
   ]
 }
 
-# The default the Mini Player's switch gives Chrome's automatic Picture in Picture setting, apart so
-# browser_core_unittests tests the rule alone (#3310).
 source_set("mini_player_default") {
   sources = [
     "mini_player_default.cc",
@@ -671,24 +554,18 @@ source_set("mini_player_default") {
   ]
 }
 
-# Where a video's Mini Player first shows, apart so browser_core_unittests tests the rule alone.
 source_set("mini_player_place") {
   sources = [
     "mini_player_place.cc",
     "mini_player_place.h",
   ]
 
-  # Its header's geometry is its callers' too, and the geometry's headers need base's.
   public_deps = [
     "//base",
     "//ui/gfx/geometry",
   ]
 }
 
-# The sheet a Boost's page takes with its Space's colours, apart so browser_core_unittests tests it
-# alone.
-# What an agent's page_log keeps and answers, its strip list and caps, apart so
-# browser_core_unittests tests them alone (#4377).
 source_set("page_log_rule") {
   sources = [
     "page_log_rule.cc",
@@ -706,8 +583,6 @@ source_set("boost_colors") {
   deps = [ "//base" ]
 }
 
-# Whether a Boost's script runs: the record of the one the user turned on, and its copy, apart so
-# browser_core_unittests tests the rule alone.
 source_set("boost_script") {
   sources = [
     "boost_script.cc",
@@ -721,8 +596,6 @@ source_set("boost_script") {
   ]
 }
 
-# Which sidebar backups Arc's schedule keeps, apart so browser_core_unittests tests the rule
-# alone.
 source_set("sidebar_backups") {
   sources = [
     "sidebar_backups.cc",
@@ -731,8 +604,6 @@ source_set("sidebar_backups") {
   deps = [ "//base" ]
 }
 
-# The splits' rules a Space and the favorites share, and how the favorites' scopes match a split
-# across their lists, apart so browser_core_unittests tests them alone.
 source_set("split_view") {
   sources = [
     "split_view.cc",
@@ -740,8 +611,6 @@ source_set("split_view") {
   ]
 }
 
-# A page's pop-up's report to the app, held for the native ad blocker's pop-up filters, apart so
-# browser_core_unittests tests the hold alone.
 source_set("popup_hold") {
   sources = [
     "popup_hold.cc",
@@ -750,8 +619,6 @@ source_set("popup_hold") {
   deps = [ "//base" ]
 }
 
-# An agent's page's vote in Chromium's priority voting while its job works, apart so
-# browser_core_unittests tests it on a graph alone.
 source_set("agent_job_voter") {
   sources = [
     "agent_job_voter.cc",
@@ -763,8 +630,6 @@ source_set("agent_job_voter") {
   ]
 }
 
-# The background colour of a tab's page kept for the UI, and when the UI hears of a change, apart so
-# browser_core_unittests tests the rule alone.
 source_set("tab_background") {
   sources = [
     "tab_background.cc",
@@ -773,8 +638,6 @@ source_set("tab_background") {
   public_deps = [ "//base" ]
 }
 
-# What an agent's close of a tab whose page has a beforeunload handler answers, apart so
-# browser_core_unittests tests the rule alone (#3256).
 source_set("agent_close_rule") {
   sources = [
     "agent_close_rule.cc",
@@ -782,8 +645,6 @@ source_set("agent_close_rule") {
   ]
 }
 
-# The addresses a tab that keeps nothing asked for, and their origins, apart so
-# browser_core_unittests tests the rule alone; forget_pages.cc forgets them.
 source_set("pages_to_forget") {
   sources = [
     "pages_to_forget.cc",
@@ -792,8 +653,6 @@ source_set("pages_to_forget") {
   deps = [ "//url" ]
 }
 
-# What recently closed loses of a tab that kept nothing, apart so browser_core_unittests tests it
-# on Chromium's own TabRestoreServiceHelper.
 source_set("closed_pages") {
   sources = [
     "closed_pages.cc",
@@ -805,8 +664,6 @@ source_set("closed_pages") {
   ]
 }
 
-# Whether an agent's tab's page has the user's keyboard in a field, said as it changes, apart so
-# browser_core_unittests tests the rule alone (#4462).
 source_set("page_in_field_rule") {
   sources = [
     "page_in_field_rule.cc",
@@ -814,8 +671,6 @@ source_set("page_in_field_rule") {
   ]
 }
 
-# What a held tab's page has that's the user's to do, apart so browser_core_unittests tests the rule
-# alone (#4361).
 source_set("held_page_rule") {
   sources = [
     "held_page_rule.cc",
@@ -827,14 +682,10 @@ source_set("held_page_rule") {
   ]
 }
 
-# PDFium's own headers include each other from its root, which its public config doesn't add, so
-# Chromium's //pdf adds it as this does.
 config("pdfium_includes") {
   include_dirs = [ "//third_party/pdfium" ]
 }
 
-# A PDF's pages, read by PDFium in the core's reader, a sandboxed utility process (bc_pdf_read,
-# #4367), apart so browser_core_unittests tests the reading alone.
 source_set("pdf_read") {
   configs += [ ":pdfium_includes" ]
   sources = [
@@ -852,7 +703,6 @@ source_set("pdf_read") {
   ]
 }
 
-# The reader's interface, from the browser to the utility process it reads in.
 mojom("pdf_reader") {
   sources = [ "pdf_reader.mojom" ]
   public_deps = [
@@ -861,8 +711,6 @@ mojom("pdf_reader") {
   ]
 }
 
-# One read in the reader, answered once, broken as its process goes or its deadline passes, apart
-# so browser_core_unittests tests its ending alone.
 source_set("pdf_read_wait") {
   sources = [
     "pdf_read_wait.cc",
@@ -875,8 +723,6 @@ source_set("pdf_read_wait") {
   ]
 }
 
-# Whether a file the user picks for an agent's file field goes into it, and whether a page may open
-# its own file dialog, apart so browser_core_unittests tests the rule alone (#3656).
 source_set("agent_file_field_rule") {
   sources = [
     "agent_file_field_rule.cc",
@@ -884,8 +730,6 @@ source_set("agent_file_field_rule") {
   ]
 }
 
-# Whether the app hears of files the user chose through a held tab's own page, apart so
-# browser_core_unittests tests the rule alone (#4520).
 source_set("held_files_rule") {
   sources = [
     "held_files_rule.cc",
@@ -893,19 +737,14 @@ source_set("held_files_rule") {
   ]
 }
 
-# What a page in an agent's Space is refused, apart so browser_core_unittests tests the rule alone.
 source_set("agent_space_rule") {
   sources = [
     "agent_space_rule.cc",
     "agent_space_rule.h",
   ]
-  # Its header holds a base::OnceCallback.
   public_deps = [ "//base" ]
 }
 
-# Which permissions a page in an agent's Space is refused, what its activity entry carries and
-# what becomes of a question for the user there, apart so browser_core_unittests tests the rules
-# alone.
 source_set("agent_permission_rule") {
   sources = [
     "agent_permission_rule.cc",
@@ -914,7 +753,6 @@ source_set("agent_permission_rule") {
   public_deps = [ ":agent_space_rule" ]
 }
 
-# Which link preview is a page's own link, apart so browser_core_unittests tests the rule alone.
 source_set("link_preview_rule") {
   sources = [
     "link_preview_rule.cc",
@@ -922,8 +760,6 @@ source_set("link_preview_rule") {
   ]
 }
 
-# A profile's Always use secure connections and an agent's page at Chrome's warning before http,
-# apart so browser_core_unittests tests the rules alone.
 source_set("secure_connections_rule") {
   sources = [
     "secure_connections_rule.cc",
@@ -932,8 +768,6 @@ source_set("secure_connections_rule") {
   public_deps = [ ":agent_space_rule" ]
 }
 
-# Whether a page's trees show only a splash, apart so browser_core_unittests tests the rule alone
-# (#3658).
 source_set("agent_splash_rule") {
   sources = [
     "agent_splash_rule.cc",
@@ -942,8 +776,6 @@ source_set("agent_splash_rule") {
   deps = [ "//base" ]
 }
 
-# Whether a page refused protected media moves its tab to the system's engine, apart so
-# browser_core_unittests tests the rule alone (#3593).
 source_set("protected_move_rule") {
   sources = [
     "protected_move_rule.cc",
@@ -952,8 +784,6 @@ source_set("protected_move_rule") {
   deps = [ "//base" ]
 }
 
-# How long an agent's job waits on its page's renderer, apart so browser_core_unittests tests the
-# limit alone (#3536).
 source_set("agent_reply_limit") {
   sources = [
     "agent_reply_limit.cc",
@@ -962,8 +792,6 @@ source_set("agent_reply_limit") {
   deps = [ "//base" ]
 }
 
-# How a quit waits for the system's engine to write its stores (#3685), apart so
-# browser_core_unittests tests the rule alone.
 source_set("quit_stores_wait") {
   sources = [
     "quit_stores_wait.cc",
@@ -972,8 +800,6 @@ source_set("quit_stores_wait") {
   deps = [ "//base" ]
 }
 
-# An agent's download, held until the user answers, apart so browser_core_unittests tests the hold
-# alone.
 source_set("agent_download_hold") {
   sources = [
     "agent_download_hold.cc",
@@ -985,8 +811,6 @@ source_set("agent_download_hold") {
   ]
 }
 
-# The tab a Space shows once a tab the user closed there has gone after the window left it, apart so
-# browser_core_unittests tests the rule alone (#3890).
 source_set("closing_way_back") {
   sources = [
     "closing_way_back.cc",
@@ -994,8 +818,6 @@ source_set("closing_way_back") {
   ]
 }
 
-# The frame a window the window manager maximized un-maximizes to, apart so browser_core_unittests
-# tests the rule alone.
 source_set("window_frames") {
   sources = [
     "window_frames.cc",
@@ -1007,8 +829,6 @@ source_set("window_frames") {
   ]
 }
 
-# A page's text as its accessibility tree has it, an element's too, with no field's value: what
-# bc_tab_read_text and Point read.
 source_set("ax_text") {
   sources = [
     "ax_text.cc",
@@ -1020,8 +840,6 @@ source_set("ax_text") {
   ]
 }
 
-# Which fields' contents an agent sees, and the hatch over those it doesn't in its pictures, apart
-# so browser_core_unittests tests the rule alone.
 source_set("withheld_fields") {
   sources = [
     "withheld_fields.cc",
@@ -1034,8 +852,6 @@ source_set("withheld_fields") {
   ]
 }
 
-# Which of a data folder's Safari-engine stores a profile still names, apart so
-# browser_core_unittests tests the rule alone.
 source_set("system_stores") {
   sources = [
     "system_stores.cc",
@@ -1048,8 +864,6 @@ source_set("system_stores") {
   ]
 }
 
-# Chrome's delegate for a profile's data removal, wrapped so Clear Browsing Data also reaches the
-# system's engine, apart so browser_core_unittests tests it with Chrome's delegate stubbed (#3600).
 source_set("clear_both_engines") {
   sources = [
     "clear_both_engines.cc",
@@ -1062,8 +876,6 @@ source_set("clear_both_engines") {
   ]
 }
 
-# The native engine's list updates, apart so browser_core_unittests drives them with a test
-# loader factory in place of the browser's.
 source_set("native_ad_block_lists") {
   sources = [
     "native_ad_block_lists.cc",
@@ -1425,8 +1237,6 @@ source_set("browser_core") {
     "//chrome/browser/serial",
     "//chrome/browser/sessions",
     "//chrome/browser/ssl",
-    # Not //chrome/browser/ui, which 157 folds into //chrome/browser; on 156 //chrome/browser links
-    # it, and both pass on its public dependencies.
     "//chrome/browser/ui:browser_tabrestore",
     "//chrome/browser/ui/webui:favicon_source",
     "//chrome/browser/ui:recently_audible_helper",
@@ -1579,13 +1389,10 @@ source_set("browser_core") {
       "platform/mac/system_page.mm",
       "platform/mac/window_views.mm",
     ]
-    # The keyboard's layouts, for keyboard.mm, and the app's own entitlements, for keychain.mm.
     frameworks = [
       "Carbon.framework",
       "Security.framework",
     ]
-    # WebKit isn't linked: system_page.mm starts it with the first system page, so a launch that
-    # shows none starts no WebKit process.
     deps += [
       ":keychain_item",
       "//chrome/browser:chrome_browser_application_mac",
@@ -1597,8 +1404,6 @@ source_set("browser_core") {
       "//components/remote_cocoa/app_shim",
       "//components/remote_cocoa/common:mojo",
     ]
-    # Only where Chrome lists the framework's exports (chrome/BUILD.gn): on its own, this list
-    # would be the only one, and hide ChromeMain. Elsewhere the API's visibility exports it.
     if (!is_component_build && !using_sanitizer) {
       all_dependent_configs = [ ":exports" ]
     }
@@ -1641,7 +1446,6 @@ source_set("browser_core") {
       "//ui/base/ime",
       "//ui/events:dom_keyboard_layout",
     ]
-    # PowerSettingRegisterNotification, for platform/win/battery.cc.
     libs = [ "powrprof.lib" ]
   } else {
     sources += [
@@ -1679,14 +1483,11 @@ source_set("browser_core") {
       "//ui/platform_window",
       "//ui/platform_window/wm",
     ]
-    # libxkbcommon, for the keyboard's layouts in keyboard.cc.
     configs += [ "//ui/events/ozone/layout:xkbcommon" ]
     all_dependent_configs = [ ":linux_exports" ]
   }
 }
 
-# The core's tests that run without the browser. engine/linux/build.sh builds them, and the Linux
-# engine's run runs them.
 test("browser_core_unittests") {
   sources = [
     "ad_block_carry_unittest.cc",
@@ -1698,7 +1499,6 @@ test("browser_core_unittests") {
     "arrange_rule_unittest.cc",
     "closed_rule_unittest.cc",
     "focus_leaving_rule_unittest.cc",
-    # A handed tab's way back, with Space alone as space_unittest.cc has it.
     "handed_back.cc",
     "handed_back_unittest.cc",
     "handed_give_rule_unittest.cc",
@@ -1742,11 +1542,9 @@ test("browser_core_unittests") {
     "boost_script_unittest.cc",
     "clear_both_engines_unittest.cc",
     "dialog_take_back_rule_unittest.cc",
-    # The removals the Library's History and the command bar undo on ⌘Z, on a history service.
     "history_removal_unittest.cc",
     "idle_check_unittest.cc",
 
-    # The engine's patch to leveldb's cache, through leveldb's own API.
     "leveldb_cache_unittest.cc",
     "link_card_rule_unittest.cc",
     "agent_page_area_unittest.cc",
@@ -1755,8 +1553,6 @@ test("browser_core_unittests") {
     "page_edge_strips_unittest.cc",
     "share_snapshot_unittest.cc",
 
-    # The engine patch that gives a history match its last visit, which the core's suggestions
-    # read.
     "omnibox_last_visit_unittest.cc",
     "other_tabs_unittest.cc",
     "overlay_lend_unittest.cc",
@@ -1769,7 +1565,6 @@ test("browser_core_unittests") {
     "sidebar_backups_unittest.cc",
     "site_searches_unittest.cc",
 
-    # Space alone, with what it asks of the rest of the core stubbed in its test.
     "space.cc",
     "space_default_unittest.cc",
     "space_unittest.cc",
@@ -1790,7 +1585,6 @@ test("browser_core_unittests") {
     "window_frames_unittest.cc",
     "withheld_fields_unittest.cc",
   ]
-  # Where the split view's keys run on each layout, which the app's tests read too (#3509).
   data = [ "split_keys_layouts.txt" ]
   deps = [
     ":ad_block_carry",

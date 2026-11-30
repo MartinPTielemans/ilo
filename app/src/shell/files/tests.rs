@@ -5,7 +5,6 @@ use gpui::{TestAppContext, point, px};
 use super::{FOLDER_ROWS, Listing, PANEL_PICKS_BOTH, file_path, list};
 use crate::shell::{Folders, Page, drag::detents::shell_with, file_url};
 
-/// A folder of its own under the system's temporary one, made empty.
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ilo-files-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -13,7 +12,6 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// `dir` holding "Notes" with "b.txt", "A.txt", a hidden ".cache" and "sub" with "c.txt".
 fn notes(dir: &Path) -> PathBuf {
     let notes = dir.join("Notes");
     std::fs::create_dir_all(notes.join("sub")).unwrap();
@@ -24,12 +22,10 @@ fn notes(dir: &Path) -> PathBuf {
     notes
 }
 
-/// `path`'s URL as the app makes it: on Windows "file:///C:/…", its backslashes slashes.
 fn url(path: &Path) -> String {
     file_url(&path.to_string_lossy())
 }
 
-/// A `file:` URL gives back the path it names, its escapes undone; other URLs give none.
 #[test]
 fn a_file_url_names_its_path() {
     let path = |url: &str| file_path(url).map(|path| path.to_string_lossy().into_owned());
@@ -47,7 +43,6 @@ fn a_file_url_names_its_path() {
     assert_eq!(path("file:relative"), None);
     let odd = "/tmp/a b#c%d日";
     assert_eq!(path(&file_url(odd)).as_deref(), Some(odd));
-    // A drive's, as Windows names it, with backslashes.
     if cfg!(windows) {
         let windows = r"C:\Users\a b\Notes\c.txt";
         assert_eq!(file_url(windows), "file:///C:/Users/a%20b/Notes/c.txt");
@@ -55,8 +50,6 @@ fn a_file_url_names_its_path() {
     }
 }
 
-/// A folder comes in by name, case aside, its hidden files left out, its folders listed too, and
-/// no more rows than it's given: its own first.
 #[test]
 fn a_folder_lists_its_files_and_folders_by_name() {
     let dir = scratch("list");
@@ -86,8 +79,6 @@ fn a_folder_lists_its_files_and_folders_by_name() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// A folder from the desktop becomes an open folder of the Space at the bottom of its pinned
-/// tabs, named for it, its folder closed inside it first, then a tab for each file, shown by none.
 #[gpui::test]
 fn a_folder_from_the_desktop_becomes_a_folder_of_its_files(cx: &mut TestAppContext) {
     let dir = scratch("drop");
@@ -143,8 +134,6 @@ fn a_folder_from_the_desktop_becomes_a_folder_of_its_files(cx: &mut TestAppConte
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// Picked with the +'s Add File or Folder…, a file opens at the top of Today and a folder comes
-/// in at the bottom of the pinned tabs.
 #[gpui::test]
 fn picked_files_open_and_picked_folders_come_in(cx: &mut TestAppContext) {
     let dir = scratch("pick");
@@ -168,8 +157,6 @@ fn picked_files_open_and_picked_folders_come_in(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// A tab showing a file on the desktop is a file's row, to drag onto a page; a folder's, a web
-/// page's or a file gone isn't.
 #[gpui::test]
 fn a_file_tab_is_a_file_row(cx: &mut TestAppContext) {
     let dir = scratch("row");
@@ -199,8 +186,6 @@ fn a_file_tab_is_a_file_row(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// The +'s menu ends with what adds from the desktop, after a line: one item where the system's
-/// panel picks files and folders together, else one for each.
 #[gpui::test]
 fn the_plus_menu_adds_files_and_folders(cx: &mut TestAppContext) {
     let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());

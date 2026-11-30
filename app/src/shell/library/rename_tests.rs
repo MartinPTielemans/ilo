@@ -1,5 +1,3 @@
-//! A Space card's name, typed over in place in the Library, and the icon slot and brush beside it.
-
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px};
@@ -13,7 +11,6 @@ use crate::shell::{Command, Naming, Pending, Section, Shell, recorder::Recorder}
 use crate::theme_picker;
 use crate::tokens::icon_picker::ARROW_X;
 
-/// A window with the Library open on Spaces, at rest, over the Spaces Home and Work, Home shown.
 fn library(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     cx.update(|cx| {
         crate::shell::commands::bind_keys(cx);
@@ -47,7 +44,6 @@ fn library(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, R
     (shell, cx, host)
 }
 
-/// `x` in from the left of the `index`th card's field, halfway down it.
 fn in_field(index: usize, x: f32) -> Point<Pixels> {
     let y = SPACES_INSET + CARD_NAME_TOP + CARD_NAME_HEIGHT / 2.;
     point(px(card_x(index) + CARD_FIELD_INSET + x), px(y))
@@ -73,7 +69,6 @@ fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {
     cx.run_until_parked();
 }
 
-/// The Space whose name is a field in its card, if one is.
 fn renaming_in_card(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<u64> {
     shell.read_with(cx, |shell, _| match shell.renaming.as_ref() {
         Some(renaming) if renaming.in_library => match renaming.naming {
@@ -88,8 +83,6 @@ fn library_open(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| shell.library_open)
 }
 
-/// A click on a card's name makes it a field there, with the Space left unshown and the Library
-/// open, and return keeps what was typed over it, as Rename Space does.
 #[gpui::test]
 fn a_click_on_a_card_s_name_edits_it_in_place(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -109,7 +102,6 @@ fn a_click_on_a_card_s_name_edits_it_in_place(cx: &mut TestAppContext) {
     assert!(library_open(&shell, cx), "return closed the Library");
 }
 
-/// Escape puts the old name back and leaves the Library open.
 #[gpui::test]
 fn escape_puts_back_the_card_s_old_name(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -122,7 +114,6 @@ fn escape_puts_back_the_card_s_old_name(cx: &mut TestAppContext) {
     assert!(library_open(&shell, cx), "escape closed the Library");
 }
 
-/// A name left empty is no name: the Space keeps its old one.
 #[gpui::test]
 fn an_empty_name_puts_back_the_old_one(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -133,8 +124,6 @@ fn an_empty_name_puts_back_the_old_one(cx: &mut TestAppContext) {
     assert_eq!(renaming_in_card(&shell, cx), None, "the field stayed");
 }
 
-/// A click outside the field keeps what was typed, and does what it would anyway: a click on
-/// the Library's empty top leaves it open, and one on the rest of a card shows its Space.
 #[gpui::test]
 fn a_click_outside_the_field_keeps_the_name(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -157,8 +146,6 @@ fn a_click_outside_the_field_keeps_the_name(cx: &mut TestAppContext) {
     assert!(!library_open(&shell, cx), "the Library stayed open");
 }
 
-/// A click in the field places the caret rather than showing the card's Space, and a click on
-/// another card's name keeps this one's first.
 #[gpui::test]
 fn clicks_in_the_field_stay_in_it(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -177,7 +164,6 @@ fn clicks_in_the_field_stay_in_it(cx: &mut TestAppContext) {
     );
 }
 
-/// Closing the Library, however it closes, keeps the name being typed in a card.
 #[gpui::test]
 fn closing_the_library_keeps_the_name(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -189,7 +175,6 @@ fn closing_the_library_keeps_the_name(cx: &mut TestAppContext) {
     assert_eq!(renaming_in_card(&shell, cx), None, "the field stayed");
 }
 
-/// Where a picker's window was put each time it showed: its top left in the browser window.
 type Placed = Rc<RefCell<Vec<(f32, f32)>>>;
 
 struct IconHost(Placed);
@@ -216,7 +201,6 @@ impl theme_picker::Host for ThemeHost {
     fn detent(&self) {}
 }
 
-/// The icon and theme pickers' windows, for `library` to open over, and where each was put.
 fn pickers(cx: &mut TestAppContext) -> (Placed, Placed) {
     let (icons, themes) = (Placed::default(), Placed::default());
     let (icon_host, theme_host) = (IconHost(icons.clone()), ThemeHost(themes.clone()));
@@ -231,8 +215,6 @@ fn shown(cx: &mut VisualTestContext) -> (Option<Subject>, Option<u64>) {
     cx.update(|_, cx| (icon_picker::open_for(cx), theme_picker::open_for(cx)))
 }
 
-/// The icon slot names itself on hover and hangs the icon picker for its Space from itself, the
-/// Library staying open and the Space shown where it was, so another can be changed next (#1074).
 #[gpui::test]
 fn the_icon_slot_hangs_the_icon_picker_from_itself(cx: &mut TestAppContext) {
     let (icons, _) = pickers(cx);
@@ -260,7 +242,6 @@ fn the_icon_slot_hangs_the_icon_picker_from_itself(cx: &mut TestAppContext) {
     assert!(!pending, "the sidebar's picker is waiting too");
 }
 
-/// The brush opens the theme picker for its Space beside itself, the Library staying open.
 #[gpui::test]
 fn the_brush_opens_the_theme_picker_beside_itself(cx: &mut TestAppContext) {
     let (_, themes) = pickers(cx);
@@ -283,9 +264,6 @@ fn the_brush_opens_the_theme_picker_beside_itself(cx: &mut TestAppContext) {
     assert_eq!(renaming_in_card(&shell, cx), None, "the brush renamed");
 }
 
-/// A click on another card's brush or slot moves the picker there, once the press has closed it,
-/// whichever the picker hears of first. One on the brush whose picker shows closes it, as the
-/// press outside the picker does, rather than opening it again.
 #[gpui::test]
 fn another_card_s_brush_or_slot_moves_the_picker_and_its_own_closes_it(cx: &mut TestAppContext) {
     let (icons, themes) = pickers(cx);
@@ -295,7 +273,6 @@ fn another_card_s_brush_or_slot_moves_the_picker_and_its_own_closes_it(cx: &mut 
         cx.run_until_parked();
     };
     click(cx, brush(0));
-    // The host closes the picker on the press, which the picker hears after the click on Linux,
     click(cx, brush(1));
     assert_eq!(
         themes.borrow().len(),
@@ -305,7 +282,6 @@ fn another_card_s_brush_or_slot_moves_the_picker_and_its_own_closes_it(cx: &mut 
     dismiss_theme(cx);
     assert_eq!(shown(cx), (None, Some(2)));
     assert_eq!(themes.borrow().len(), 2);
-    // and before it on the Mac.
     dismiss_theme(cx);
     click(cx, brush(0));
     assert_eq!(shown(cx), (None, Some(1)));
@@ -325,8 +301,6 @@ fn another_card_s_brush_or_slot_moves_the_picker_and_its_own_closes_it(cx: &mut 
     assert_eq!(icons.borrow().len(), 2);
 }
 
-/// While a picker shows for a card, its field stays lit, though the pointer has left it for the
-/// picker; and once the picker closes, Esc closes the Library (the owner, #1074).
 #[gpui::test]
 fn a_card_s_field_stays_lit_while_its_picker_shows_and_escape_then_closes_the_library(
     cx: &mut TestAppContext,
@@ -359,10 +333,6 @@ fn a_card_s_field_stays_lit_while_its_picker_shows_and_escape_then_closes_the_li
     assert!(!library_open(&shell, cx), "Esc left the Library open");
 }
 
-/// The command bar's Edit Theme…, Arc's, is the first command "theme" finds, and opens the theme
-/// picker for the Space shown, as its menu's Edit Theme Color… does, once the Library has gone:
-/// with its card 14 inside the sidebar's edge and the window's top, as Arc 1.171's is inside its
-/// window there.
 #[gpui::test]
 fn edit_theme_in_the_command_bar_opens_the_theme_picker(cx: &mut TestAppContext) {
     let keys = crate::shell::UserKeys::default();
@@ -380,8 +350,6 @@ fn edit_theme_in_the_command_bar_opens_the_theme_picker(cx: &mut TestAppContext)
         shell.picker_pending.map(|(picker, _)| picker)
     });
     assert_eq!(pending, Some(Pending::Theme(1)));
-    // It waits for the Library to have gone, its motion ended here, and for the name row to draw
-    // where it drew the frame before.
     shell.update(cx, |shell, _| {
         (shell.library_motion, shell.sidebar_fade) = (None, None)
     });
@@ -393,7 +361,6 @@ fn edit_theme_in_the_command_bar_opens_the_theme_picker(cx: &mut TestAppContext)
     let (edge, row) = shell.read_with(cx, |shell, _| (shell.width(), shell.name_row_before));
     let top = row.map(|row| f32::from(row.top()));
     let card = themes.borrow().last().map(|&(left, top)| (left, Some(top)));
-    // The panel hangs beside the Space's name, its top at the row's, 8 right of the sidebar.
     assert_eq!(
         card,
         Some((edge + crate::tokens::theme_panel::BESIDE, top)),
@@ -401,7 +368,6 @@ fn edit_theme_in_the_command_bar_opens_the_theme_picker(cx: &mut TestAppContext)
     );
 }
 
-/// Whether each card's field was last drawn with its plate, dashes and brush, by Space.
 fn fields_shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (bool, bool) {
     shell.read_with(cx, |shell, _| {
         let drawn = shell.fields_drawn.borrow();
@@ -414,9 +380,6 @@ fn move_to(cx: &mut VisualTestContext, at: Point<Pixels>) {
     cx.run_until_parked();
 }
 
-/// A card's field draws its plate, the slot's dashes and the brush only under the pointer, its own
-/// and not the card's, the slot and the brush included (#1074), and keeps them while its name is
-/// typed over (#811).
 #[gpui::test]
 fn a_card_s_field_shows_its_plate_under_the_pointer_or_while_renamed(cx: &mut TestAppContext) {
     let (shell, cx, _) = library(cx);
@@ -460,9 +423,6 @@ fn a_card_s_field_shows_its_plate_under_the_pointer_or_while_renamed(cx: &mut Te
     );
 }
 
-/// Each card says where its parts are drawn, at the places the layout puts them, and the pointer
-/// at the middle of the second's logged field shows that field's plate, as check/spaces.sh points
-/// at the parts where they're said to be.
 #[gpui::test]
 fn a_card_s_parts_are_where_they_say_they_are_drawn(cx: &mut TestAppContext) {
     let (shell, cx, _) = library(cx);
@@ -507,15 +467,12 @@ fn a_card_s_parts_are_where_they_say_they_are_drawn(cx: &mut TestAppContext) {
     );
 }
 
-/// The middle of the `index`th card's •••, at its foot.
 fn more(index: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
     let height = cx.update(|window, _| window.viewport_size().height);
     let foot = height - px(SPACES_INSET + CARD_MORE_Y);
     point(px(card_x(index) + CARD_WIDTH - CARD_MORE_X), foot)
 }
 
-/// The ••• at a card's foot opens that Space's menu, as a right-click on the card does, and
-/// leaves the Space unshown and the Library open.
 #[gpui::test]
 fn a_card_s_more_button_opens_its_space_s_menu(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -539,7 +496,6 @@ fn a_card_s_more_button_opens_its_space_s_menu(cx: &mut TestAppContext) {
     );
     assert!(host.shown.borrow().is_empty(), "the ••• showed the Space");
     assert!(library_open(&shell, cx), "the Library closed");
-    // It's the second card's Space's menu: its Rename Space… names Work, in the sidebar.
     cx.update(|_, cx| host.choose("Rename Space…", cx));
     cx.run_until_parked();
     let renamed = shell.read_with(cx, |shell, _| {
@@ -548,9 +504,6 @@ fn a_card_s_more_button_opens_its_space_s_menu(cx: &mut TestAppContext) {
     assert!(matches!(renamed, Some(Naming::Space(2))), "not Work's menu");
 }
 
-/// A click on one card's slot and then another's, with no frame between them, as the check's
-/// driver sends them under Wayland, shows no Space and leaves the Library open: the first card
-/// keeps no click of its own for the second's release (#2689).
 #[gpui::test]
 fn a_slot_s_click_leaves_its_card_no_click_for_the_next_release(cx: &mut TestAppContext) {
     use gpui::{MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput};

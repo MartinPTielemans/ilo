@@ -1,13 +1,9 @@
 import { PLATFORMS, type Platform, SOURCE, downloadUrl } from "./downloads";
 
-// What search engines and link previews read. Scrapers (Facebook, LinkedIn, Slack, iMessage…)
-// take only absolute URLs, so everything here names the site's origin.
 export const SITE = "https://ilobrowser.com";
 
-/** Where the changelog's feed is served (src/feed.ts). */
 export const FEED = "/changelog.xml";
 
-/** The picture every shared link shows, 1200 × 630: the home page's own hero, its wordmark and what it says. */
 export const SHARE_IMAGE = {
   url: `${SITE}/media/og.jpg`,
   width: 1200,
@@ -15,18 +11,12 @@ export const SHARE_IMAGE = {
   alt: 'ilo\'s wordmark over the words "a browser you get to keep.", on a green field of dots',
 };
 
-/**
- * A page's own head: its title and description for search results, the same for link previews,
- * its one canonical address, and `data`, what it is as structured data for search engines. The
- * root route gives what every page shares.
- */
 export function pageHead({
   path,
   title,
   description,
   data,
 }: {
-  /** The page's path, as "/help"; "/" for home. */
   path: string;
   title: string;
   description: string;
@@ -42,18 +32,12 @@ export function pageHead({
       { property: "og:url", content: url },
       { name: "twitter:title", content: title },
       { name: "twitter:description", content: description },
-      // In the head with the rest, so it's there on a page with no script of the framework's.
       ...(data ? [{ "script:ld+json": data }] : []),
     ],
     links: [{ rel: "canonical", href: url }],
   };
 }
 
-/**
- * The head of a platform's page, named for what people search: ilo for Linux. It's here, not with
- * the page, because the router loads every page's head with the home page's script, and the page
- * itself brings the changelog.
- */
 export const platformHead = (id: Platform["id"]) => {
   const { name, needs } = PLATFORMS.find((one) => one.id === id)!;
   return pageHead({
@@ -63,7 +47,6 @@ export const platformHead = (id: Platform["id"]) => {
   });
 };
 
-/** The meta every page shares, whatever it's about. */
 export const SITE_META = [
   { property: "og:site_name", content: "ilo" },
   { property: "og:type", content: "website" },
@@ -78,17 +61,12 @@ export const SITE_META = [
   { name: "twitter:image:alt", content: SHARE_IMAGE.alt },
 ];
 
-/** Each platform as schema.org's operatingSystem names it. */
 const OS: Record<(typeof PLATFORMS)[number]["id"], string> = {
   mac: "macOS",
   windows: "Windows",
   linux: "Linux",
 };
 
-/**
- * What ilo is, as structured data search engines read: the site's name, so results say "ilo",
- * and the browser as free software for each platform it's offered for.
- */
 export function structuredData(description: string) {
   return {
     "@context": "https://schema.org",

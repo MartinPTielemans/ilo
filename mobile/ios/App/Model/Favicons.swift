@@ -2,16 +2,11 @@ import ImageIO
 import Observation
 import UIKit
 
-/// Sites' icons, asked of the site itself and of nobody else: the icon its page links to, or its
-/// /favicon.ico. Kept on disk by host.
 @Observable
 final class Favicons {
   private var icons: [String: UIImage] = [:]
-  /// Hosts already looked for, so a site without an icon is asked once a launch.
   @ObservationIgnored private var asked: Set<String> = []
-  /// Hosts whose page has said which icon is theirs, which beats /favicon.ico.
   @ObservationIgnored private var told: Set<String> = []
-  /// Hosts already looked for on disk alone.
   @ObservationIgnored private var recalled: Set<String> = []
   @ObservationIgnored private let directory: URL
   @ObservationIgnored private let session: URLSession
@@ -28,7 +23,6 @@ final class Favicons {
     url?.host().flatMap { icons[$0] }
   }
 
-  /// Finds the icon of a site that's on screen: from disk, else its /favicon.ico.
   func find(for url: URL?) async {
     guard let url, let host = url.host(), ["http", "https"].contains(url.scheme), icons[host] == nil,
       asked.insert(host).inserted
@@ -41,21 +35,17 @@ final class Favicons {
     }
   }
 
-  /// Finds the icon of a site been to, from disk alone: reading history asks no site for anything.
   func recall(for url: URL?) async {
     guard let host = url?.host(), icons[host] == nil, recalled.insert(host).inserted else { return }
     if let icon = await Self.read(file(host)), icons[host] == nil { icons[host] = icon }
   }
 
-  /// A loaded page linked to its icon.
   func learn(_ icon: URL, for page: URL) async {
     guard let host = page.host(), told.insert(host).inserted else { return }
     asked.insert(host)
     await fetch(icon, for: host)
   }
 
-  /// The icon at an address for a private tab, which holds it itself: nothing here remembers the
-  /// site, in a file or for the launch. Asked as any icon is, in a session that keeps nothing.
   func passing(_ address: URL) async -> UIImage? {
     guard let data = await data(at: address) else { return nil }
     return await Self.decode(data, saveTo: nil)
@@ -84,8 +74,6 @@ final class Favicons {
     return await UIImage(data: data)?.byPreparingForDisplay()
   }
 
-  /// The image at the size the largest icon is drawn, 56 pt at 3×, so a 1024-pixel touch icon
-  /// isn't held whole for a 20 pt mark.
   @concurrent private nonisolated static func decode(_ data: Data, saveTo file: URL?) async -> UIImage? {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -103,8 +91,6 @@ final class Favicons {
     return icon
   }
 
-  /// A mark that's dark ink on nothing can't be seen on a dark Space, so it's put on a light
-  /// plate, as a tab strip's own ground does for it on a computer.
   nonisolated static func plated(_ image: CGImage) -> CGImage {
     let width = image.width, height = image.height
     let whole = CGRect(x: 0, y: 0, width: width, height: height)
@@ -121,7 +107,6 @@ final class Favicons {
     var ink = 0.0
     for at in stride(from: 0, to: width * height * 4, by: 4) {
       if pixels[at + 3] < 128 { clear += 1 }
-      // The colours are already multiplied by how solid the pixel is.
       light += 0.299 * Double(pixels[at]) + 0.587 * Double(pixels[at + 1]) + 0.114 * Double(pixels[at + 2])
       ink += Double(pixels[at + 3])
     }

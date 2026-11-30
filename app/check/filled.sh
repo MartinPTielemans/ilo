@@ -1,9 +1,4 @@
 # check.sh runs this at 490.
-# A page's full screen in a window that fills its screen, so that full screen keeps its size, as
-# one zoomed on a notched Mac with the Dock hidden does, the menu bar beside the camera. The page
-# fills the window full screen and comes back to the card after, and the Library opened then has
-# the page beside its list, not over it, as it had stayed for good (#1633). The run hides the Dock
-# and the menu bar for that and puts them back, so it runs only in a Mac check VM.
 
 [ "$(uname)" = Darwin ] && [ "$(sysctl -n kern.hv_vmm_present)" = 1 ] || {
   echo "skip: filled. It hides the Dock and the menu bar, so it runs only in a Mac check VM."
@@ -17,7 +12,6 @@ printf '%s' "<title>loading</title>
 <script>onkeydown = (e) => { if (e.key == 'f') document.documentElement.requestFullscreen(); };
 requestAnimationFrame(() => requestAnimationFrame(() => document.title = 'ready'));</script>" \
   > "$out/site/filled.html"
-# The menu bar hides only for the apps launched after.
 hide_bars
 BROWSER_DRIVE=1 BROWSER_URL="${site}filled.html" "$browser" < "$out/drive" > "$log" 2>&1 &
 pid=$!
@@ -32,18 +26,12 @@ if [ "$active" != 1 ]; then
   echo "skip: filled. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# The first screen's frame and its visible area, x, y up from the bottom, width and height, as a new
-# process's AppKit gives them.
 screen_areas() {
   osascript -l JavaScript -e 'ObjC.import("AppKit");
 const s = $.NSScreen.screens.objectAtIndex(0);
 [s.frame, s.visibleFrame].map((r) => [r.origin.x, r.origin.y, r.size.width, r.size.height].join(" "))
   .join(" ")' 2>&1 | tr '\n' ' '
 }
-# The Dock started hidden still takes its space, even from a new process, until an app is active
-# (#2633). The zoom fills what the app's AppKit leaves of the screen, so this waits, up to 20 s,
-# for that to be the whole screen, within the 4 pt a hidden Dock may keep.
-# Whether $visible is the whole of $at, the screen.
 whole() {
   echo "$at $visible" | awk 'NF == 8 { ok = $5 - $1 <= 4 && $6 - $2 <= 4 &&
     $1 + $3 - $5 - $7 <= 4 && $2 + $4 - $6 - $8 <= 4 } END { exit !ok }'
@@ -67,8 +55,6 @@ whole || {
   fail "the app's visible area stayed $visible of $at for 20 s: the Dock or the menu bar shows"
 }
 screen=$(echo "$at" | cut -d' ' -f3- | tr ' ' x)
-# Zoomed by a double-click on its header, unless System Settings sets that to something else, and
-# else placed over the screen.
 if [ "$(defaults read -g AppleActionOnDoubleClick 2>/dev/null || echo Maximize)" = Maximize ]; then
   send doubleclick 115 24
   expect '^browser: window zoomed 1$' "a double-click on the header didn't zoom the window"
@@ -83,7 +69,6 @@ send click $page_point
 send key f
 expect '^browser: page entered full screen$' "the page didn't go full screen"
 expect '^browser: window entered full screen$' "the page didn't take the window full screen"
-# The page goes to its frame there with the shell's next frame, after AppKit's word.
 expect '^browser: page laid in place, full screen 1$' "the page wasn't laid out in full screen"
 check_layout "with the page full screen in a window that filled its screen" fills
 [ "$content" = "$filled" ] || fail "full screen, the window is $content, not $filled as it was"

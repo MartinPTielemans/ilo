@@ -1,27 +1,5 @@
 # check.sh runs this at 90.
-# The New Space form's Profile row makes a profile, asks for its name, and puts the Space in it, and its Choose a Theme
-# row colours the Space. The Space's tabs open in the new profile, without the first profile's
-# cookies, from a command bar opened in the first profile's Space too, which follows the Space shown. While it's empty the Space's menu moves it between profiles, and with a tab it keeps its
-# own. The first Space keeps its cookie and its favorite, which shows only in the Spaces of its
-# profile, and a new Space made from a Space is in that Space's profile. After a relaunch each Space
-# is in its profile still. A tab moved to the other profile's Space loads there with that profile's
-# cookie, after a warning the first time. Settings' Profiles renames a profile, which the Space
-# menu then shows, and makes and deletes one. Each profile there has its own search engine, which
-# the command bar searches with in its Spaces, its own archive time, its own download folder, which
-# its Space's downloads go in, and Clear… for its browsing data, as ⇧⌘⌫ opens it for the Space
-# shown. Little ilo's bar picks the other profile for its page, which is kept for the site, and a
-# link from another app to the site opens in Little ilo in that profile. Each profile picks the
-# service New Note opens a new document in, under Settings › General, and ⌃⇧N, the command bar's
-# New Note, the Space button's menu and New Note Split open one in the Space's profile's service.
-# Deleting the Space leaves its profile with only a favorite, and Delete in the menu deletes it,
-# favorite and all, once the user confirms. From macOS 14, a page's icon in Safari's engine is kept
-# in its Space's profile alone.
 
-# The cookie page's title says whether it finds its cookie, p, never a value, since the app logs
-# every title, and "c" sets it. The cookie outlives the run, so its value is this run's start and an
-# earlier run's doesn't count. It's on localhost, as clear.sh's cookie is on 127.0.0.1. A key
-# sent before the page first paints can miss it, so the page draws text and says when it has
-# drawn. Its title also shows each click and key it gets, to show where one went.
 serve
 printf '%s' '<title>loading</title>
 <p>Cookie page</p>
@@ -44,7 +22,6 @@ onkeydown = e => {
 cookie_page="$(echo "$site" | sed 's/127\.0\.0\.1/localhost/')profile.html"
 log="$out/profiles.log"
 step=0
-# Links from other apps go to Little ilo, the rules' default, whatever a links run left.
 rm -f "$saved" "$launch_frame" "$(dirname "$saved")/Little ilo profiles" "$(dirname "$saved")/Link rules"
 BROWSER_DRIVE=1 BROWSER_URL="$cookie_page" "$browser" \
   < "$out/drive" > "$log" 2>&1 &
@@ -70,16 +47,12 @@ send key c
 expect "^browser: title $a cookie set\$" "c in the cookie page didn't set a cookie"
 send key r cmd
 expect "^browser: title $a cookie p\$" "the cookie page lost its cookie on ⌘R"
-# Dragged onto the Space's name, the tab becomes the first profile's favorite, which leaves the
-# first Space empty.
 send press $(row 0)
 send dragto 100 160
 send dragto 114 112
 expect '^browser: drag shape tile$' "the row dragged onto the Space's name didn't turn into a tile"
 send release 114 112
 expect "^browser: favorites $a\$" "the row dragged onto the Space's name didn't make a favorite"
-# In the empty Space, the command bar's New Profile asks for the new profile's name in the dialog,
-# as the Space menu's does, and Cancel makes none.
 bar_command change-profile "New Profile" "new profile"
 expect '^browser: dialog shown New Profile$' "the command bar's New Profile didn't ask for its name"
 ../tools/window-screenshot.sh "$pid" "$out/bar-new-profile.png" || fail "no window to capture"
@@ -88,8 +61,6 @@ expect '^browser: dialog cancelled$' "escape didn't cancel the new profile's dia
 expect '^browser: dialog hidden$' "the new profile's dialog didn't go"
 none_since 'browser: create profile' || fail "cancelling the dialog made a profile"
 
-# A new Space is in the profile of the Space it's made from. Its form's Profile row puts it in a
-# new profile, whose name Chrome's numbering gives, and its favorites aren't the first profile's.
 send menu New Space…
 expect "^browser: spaces $first [0-9]*\$" "New Space didn't make a second Space"
 second=$(grep '^browser: spaces' "$log" | tail -1 | cut -d' ' -f4)
@@ -97,7 +68,6 @@ expect "^browser: space $second in " "the window didn't show the new Space"
 expect "^browser: profiled space $second $default\$" \
   "the new Space isn't in the profile of the Space it was made from"
 expect "^browser: settled space $second\$" "the new Space's page didn't settle"
-# The form's Profile and Choose a Theme rows, under its name field.
 post click 100 255
 expect "^browser: menu shown $(cased 'Default (checked), New Profile')\$" \
   "the form's Profile row didn't show the profiles"
@@ -108,7 +78,6 @@ work=$(sed -n 's/^browser: create profile \([0-9]*\) .*/\1/p' "$log" | tail -1)
 expect "^browser: added profile $work Profile 2\$" "the new profile wasn't listed"
 expect "^browser: profiled space $second $work\$" "the form's Space didn't go into the new profile"
 expect '^browser: favorites $' "the new profile's Space showed the first profile's favorite"
-# The row asks for the profile's name at once, and escape keeps the numbered one.
 expect "^browser: rename profile $work\$" "the new profile's name didn't take the keyboard"
 ../tools/window-screenshot.sh "$pid" "$out/profile-name.png" || fail "no window to capture"
 send type personal
@@ -129,8 +98,6 @@ send key return
 expect "^browser: create space $second work\$" "return didn't name the Space"
 expect '^browser: space form gone$' "the form didn't leave after return"
 ../tools/window-screenshot.sh "$pid" "$out/profile-made.png" || fail "no window to capture"
-# Empty, its menu takes it back to the first profile, whose favorite shows again, and to the new
-# one again. The Space's name is under the URL field, and 47 lower under a row of tiles.
 name_point="100 112"
 tiled_name="100 159"
 post rightclick $name_point
@@ -149,9 +116,6 @@ New Folder…, Live Folders › GitHub Pull Requests, ${into}Export as Markdown�
 send choose Profile 2
 expect "^browser: profiled space $second $work\$" "Profile 2 didn't take the Space again"
 expect '^browser: favorites $' "the first profile's favorite stayed in the other profile's Space"
-# The bar opened in the first profile's Space follows another Space shown while it's open, as
-# Arc's does: ⌃2 shows this one, the bar asks this profile again for what's typed, and ↩ opens the
-# page here, in this profile, never in the first one, whose cookie the page would find.
 send key 1 ctrl
 expect "^browser: space $first in " "⌃1 didn't show the first profile's Space"
 send key t cmd
@@ -171,9 +135,6 @@ expect "^browser: title $b cookie none\$" \
   "the new profile's tab saw the first profile's cookie: $(grep "^browser: title $b" "$log" |
   tail -1)"
 ../tools/window-screenshot.sh "$pid" "$out/profile-space.png" || fail "no window to capture"
-# Held partway back, the first profile's Space comes in beside this one's whole: its URL field
-# with the tab it would show, its favorite and its rows at its offset, as this one's go out. X11
-# sends a touchpad's scrolling with no start or end, so two fingers never page there (#554).
 if [ "$(uname)" = Linux ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
   echo "skip: two fingers held partway between two profiles' Spaces: X11 sends no touch phases (#554)."
 else
@@ -184,7 +145,6 @@ else
   none_since '^browser: space [0-9]' || fail "a swipe let go short of halfway showed another Space"
   expect "^browser: settled space $second\$" "the Space's page didn't settle back"
 fi
-# Its menu, with a tab, can't change its profile.
 post rightclick $name_point
 expect "^browser: menu shown $(cased "Change Space Icon…, Rename Space…, $themed, Set Profile › Default (disabled), \
 Set Profile › Profile 2 (checked), Set Profile › New Profile (disabled), \
@@ -192,7 +152,6 @@ New Folder…, Live Folders › GitHub Pull Requests, ${into}Export as Markdown�
   "the menu of a Space with a tab offered another profile"
 own=$((step + 1))
 send choose Profile 2
-# A Space made from this one is in its profile. Cancel takes it away again.
 send menu New Space…
 expect "^browser: spaces $first $second [0-9]*\$" "New Space didn't make a third Space"
 none_since "^browser: profiled space $second " "$own" || fail "choosing its own profile changed the Space's"
@@ -206,7 +165,6 @@ content=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: la
 send click 114 $((${content#*x} - 74))
 expect "^browser: cancel space $third\$" "a click on Cancel didn't cancel"
 expect "^browser: spaces $first $second\$" "Cancel didn't delete the third Space"
-# The first profile's Space has its favorite and its cookie still.
 send key 1 ctrl
 expect "^browser: space $first in " "⌃1 didn't show the first Space"
 expect "^browser: favorites $a\$" "the first Space didn't show its profile's favorite"
@@ -214,21 +172,15 @@ expect "^browser: settled space $first\$" "the first Space's page didn't settle"
 send click $page_point
 send key r cmd
 expect "^browser: title $a cookie p\$" "the first profile's cookie went"
-# Little ilo's bar, with two profiles, has a profile picker, whose other profile opens the page in a
-# Little ilo window of its own, without the first profile's cookie, and is kept for the site.
 send key n cmd alt
 expect "^browser: little window opened [0-9]* profile $default home $first\$" \
   "⌥⌘N didn't open a Little ilo window in the first profile"
 little=$(grep '^browser: little window opened ' "$log" | tail -1 | cut -d' ' -f5)
-# A new window goes in front of the others, so it logs no "key window"; the page ⌘L loads below
-# being the one this window reopens shows it's key.
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the Little ilo window's command bar"
 send insert "$cookie_page"
 send key return
 expect "^browser: loaded [0-9]* $cookie_page\$" "the cookie page didn't load in the Little ilo window"
-# The picker comes before Copy Link and Open in <Space> ⌘O | ⌄, whose words set where it is, so
-# the bar logs its place, in the window's own points as Settings' are.
 for _ in $(seq 100); do
   picker=$(sed -n 's/^browser: little profile picker at //p' "$log" | tail -1)
   [ -n "$picker" ] && break
@@ -250,13 +202,8 @@ expect "^browser: little window opened $moved profile $work home $second\$" \
 expect "^browser: title [0-9]* cookie none\$" "the page in Profile 2 saw the first profile's cookie"
 grep -q "^localhost	Profile 2\$" "$(dirname "$saved")/Little ilo profiles" ||
   fail "Profile 2 wasn't kept for the site: $(cat "$(dirname "$saved")/Little ilo profiles" 2>&1)"
-# New too, so ⌘W closing it shows it's key.
 send key w cmd
 expect "^browser: window closed $moved\$" "the Profile 2 Little ilo window didn't come to the front: ⌘W didn't close it"
-# A link to the site from another app, as one clicked in Mail, opens in Little ilo in the profile
-# kept for the site, Profile 2, in its Space, though the window in front shows the first's (#693).
-# It's sent as the system sends one: on Windows by the command ilo.iss registers, on Linux by a
-# second launch, which hands it to the browser running, and on the Mac by open.
 send window 1
 linked="${cookie_page}?from-another-app"
 if [ "$(uname)" = Darwin ]; then
@@ -282,9 +229,6 @@ send window 1
 exec 3>&-
 quit
 
-# From macOS 14, the second profile's page in Safari's engine shows its own icon, which that profile
-# keeps and the first doesn't: the first profile's page of the site with no icon of its own shows
-# none, and the same page in the first profile keeps its icon as new (#3431).
 profile_icon=
 if [ "$(uname)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]; then
   forget_engine_sites
@@ -299,11 +243,9 @@ if [ "$(uname)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 1
   second=$(grep '^browser: spaces' "$log" | tail -1 | cut -d' ' -f4)
   default=$(sed -n 's/^browser: added profile \([0-9]*\) Default$/\1/p' "$log")
   work=$(sed -n 's/^browser: added profile \([0-9]*\) Profile 2$/\1/p' "$log")
-  # Each Space's profile is logged after the Spaces are listed.
   await "^browser: profiled space $first $default\$" &&
     await "^browser: profiled space $second $work\$" ||
     fail "the Spaces didn't come back in the first profile and the second"
-  # Opens $1 from ⌘T's bar in the Space shown, and sets $tab to its tab, whose title is $2.
   icon_page() {
     send key t cmd
     expect '^browser: command bar shown$' "⌘T didn't open the command bar"
@@ -312,12 +254,10 @@ if [ "$(uname)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 1
     expect "^browser: title [0-9]* $2\$" "$1 didn't open in Safari's engine"
     tab=$(sed -n "s/^browser: title \([0-9]*\) $2\$/\1/p" "$log" | tail -1)
   }
-  # Closes $tab, which the launch after doesn't expect.
   close_icon_page() {
     send key w cmd
     expect "^browser: tab $tab closed\$" "⌘W didn't close $tab"
   }
-  # The window says its Space after the Spaces are listed, and the one shown here is put back.
   await '^browser: space [0-9][0-9]*$' || fail "the launch's window showed no Space"
   shown=$(space)
   [ "$shown" = "$first" ] || {
@@ -343,11 +283,8 @@ if [ "$(uname)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 1
   grep -q "^browser: tab $tab icon already kept\$" "$log" &&
     fail "the first profile's icon page found the second profile's icon kept"
   close_icon_page
-  # Its Space showed its favorite at the quit before, which the launch after loads. The icon page
-  # opened over it, so closing the page shows it again (#3813).
   expect "^browser: window [0-9]* shows $favorite\$" \
     "closing the icon page didn't show the first profile's favorite it opened over"
-  # The Space shown at the quit is the one the launch after shows.
   [ "$shown" = "$first" ] || {
     send key 2 ctrl
     expect "^browser: space $second in " "⌃2 didn't show the second profile's Space again"
@@ -360,16 +297,11 @@ else
   echo "skip: each profile's icons in Safari's engine, which is the Mac's from macOS 14."
 fi
 
-# Launched again, each Space is in its profile, and each tab loads in its own.
 log="$out/profiles-restored.log"
 step=0
-# The folder as Windows names it, D:\a\..., which Chrome can move downloads into (#872), and
-# which the app logs as given.
 work_downloads="$(native_path "$PWD/$out/work-downloads")"
 mkdir -p "$work_downloads"
 rm -f "$work_downloads/profile.txt"
-# With a DevTools client that says when Clear browsing data's dialog has the keyboard (cdp.py), as
-# clear.sh's launch has, and no page of its own: the Spaces come back as they were.
 cdp_log="$out/profiles-cdp.log"
 scratch=$(mktemp -d)
 BROWSER_DOWNLOAD_FOLDER="$work_downloads"
@@ -396,9 +328,6 @@ expect "^browser: space $second in " "⌃2 after the relaunch didn't show the se
 expect '^browser: favorites $' "the second Space showed the first profile's favorite"
 b=$(today)
 expect "^browser: title $b cookie none\$" "the second Space's tab came back in the first profile"
-# Its menu moves it to the first profile's Space, after a warning the first time, as a tab
-# whose page loads there with that profile's cookie. Moved back, from under the favorite's tile,
-# it asks nothing.
 post rightclick $(row 0)
 expect '^browser: menu shown .*, Move to › Space 1, Move to › work (checked), ' \
   "the tab's menu didn't offer the other profile's Space"
@@ -423,9 +352,6 @@ expect "^browser: space $second\$" "the window didn't go with the tab moved back
 expect '^browser: today [0-9][0-9]*$' "the tab moved back isn't in the second Space"
 d=$(today)
 expect "^browser: title $d cookie none\$" "the tab moved back still saw the first profile's cookie"
-# In Every Space, the favorite has a twin in the other profile's Space. Taken away from its URL and
-# removed from the favorites, its twin goes too, and ⌘Z brings back both, each going back to the
-# favorite's URL in its own profile.
 printf '%s' '<title>away</title>' > "$out/site/away.html"
 printf '%s' '<title>elsewhere</title>' > "$out/site/elsewhere.html"
 away_page="$(echo "$site" | sed 's/127\.0\.0\.1/localhost/')away.html"
@@ -461,10 +387,7 @@ expect '^browser: favorites $' "Remove from Favorites left the tile"
 send key z cmd
 expect '^browser: command undo via \(ui\|page\)$' "⌘Z didn't undo Remove from Favorites"
 expect "^browser: favorites $a\$" "⌘Z didn't put the favorite back"
-# Today's rows slide down under the tile put back, and a press before they stop lands on the
-# Space's name.
 expect '^browser: rows settled$' "the rows didn't settle after ⌘Z put the favorite back"
-# Back to Favorite URL takes each twin to the URL the favorite had, in its own profile.
 post rightclick $tile
 expect "^browser: menu shown $(cased 'Back to Favorite URL, ')" "⌘Z put the favorite back without its URL"
 send choose "$(cased 'Back to Favorite URL')"
@@ -477,7 +400,6 @@ twin=$(grep '^browser: favorites' "$log" | tail -1 | cut -d' ' -f3)
 expect "^browser: settled space $second\$" "the second Space's page didn't settle"
 send click $tile
 expect "^browser: selected $twin\( in .*\)\{0,1\}\$" "a click on the twin's tile didn't show it"
-# The twin opens where the favorite is, so it goes to a page of its own.
 go_from_bar "$elsewhere_page"
 expect "^browser: title $twin elsewhere\$" "the twin didn't go to another page"
 post rightclick $tile
@@ -485,8 +407,6 @@ expect "^browser: menu shown $(cased 'Back to Favorite URL, ')" "the twin away f
 send choose "$(cased 'Back to Favorite URL')"
 expect "^browser: title $twin cookie none\$" \
   "the twin's Back to Favorite URL didn't load the favorite's URL in its own profile"
-# Back to In Each Profile's Spaces, each profile keeps the site as its own favorite. Removed and
-# closed, the second Space has only its tab again.
 send menu Settings…
 expect '^browser: settings shown Tabs & Spaces$' "Settings… didn't show Tabs & Spaces again"
 settings_drew 'Tabs & Spaces'
@@ -510,8 +430,6 @@ send click $page_point
 send key w cmd
 expect "^browser: today $d\$" "⌘W didn't close the removed favorite: Today is \"$(today)\""
 expect "^browser: selected $d\( in .*\)\{0,1\}\$" "⌘W didn't show the second Space's tab"
-# ⇧⌘⌫ opens Chromium's Clear browsing data in a tab of the Space shown, so in its profile, and ⌘W
-# closes it.
 send click $page_point
 send key backspace shift cmd
 expect '^browser: command clear-browsing-data via \(ui\|page\)$' "⇧⌘⌫ didn't run Clear Browsing Data"
@@ -521,21 +439,13 @@ expect "^browser: today [0-9]* $d\$" "Clear browsing data didn't open in the Spa
 ../tools/window-screenshot.sh "$pid" "$out/clear-browsing-data.png" || fail "no window to capture"
 send key w cmd
 expect "^browser: today $d\$" "⌘W didn't close Clear browsing data: Today is \"$(today)\""
-# Settings opens only once the tab ⌘W leaves is shown: its page, shown later, would take the
-# keyboard back from Settings, and the click on its section would go to the browser window.
 expect "^browser: selected $d\( in .*\)\{0,1\}\$" "⌘W didn't show the second Space's tab again"
-# Clear Browsing Data run from the bar is a pick, kept in the profile's folder. The dialog's Delete,
-# with the history it ticks, deletes the history of its time, which takes the pick: Cancel has the
-# keyboard, and Delete is after it.
 bar_command clear-browsing-data "Clear Browsing Data" "clear browsing"
 expect '^browser: command bar picks kept in ' "a pick in the command bar wasn't kept"
 picks=$(sed -n 's/^browser: command bar picks kept in //p' "$log" | tail -1)
 [ -e "$picks" ] || fail "the command bar's picks aren't where it said: $picks"
 expect '^browser: loaded [0-9]* chrome://settings/clearBrowserData$' \
   "the command bar didn't open Clear browsing data: $(grep '^browser: loaded' "$log" | tail -1)"
-# The dialog takes the keyboard a moment after its page loads, which the app's log can't tell: a
-# Tab sent before then follows the settings page's link instead, and the dialog opens under the keys
-# after. The run waits for its Cancel to have it, as cdp.py sees it, and Delete is after it.
 focused() {
   if ! kill -0 "$helper" 2>/dev/null; then
     echo "no DevTools client, as it exited: $(tail -1 "$cdp_log")"
@@ -562,18 +472,12 @@ done
 send key tab
 send key space
 expect '^browser: history deleted ' "Delete in Clear browsing data didn't delete the history: $(grep '^browser: link target ' "$log" | tail -1)"
-# A pattern of the path, whose backslashes on Windows grep would read as its own, \b in \browser-app.
 expect "^browser: command bar picks none in $(printf '%s\n' "$picks" | sed 's/[][\\.*^$]/\\&/g')\$" \
   "deleting the history kept the bar's picks"
 [ ! -e "$picks" ] || fail "deleting the history left the bar's picks: $picks"
 ../tools/window-screenshot.sh "$pid" "$out/clear-browsing-data-deleted.png" || fail "no window to capture"
 send key w cmd
 expect "^browser: today $d\$" "⌘W didn't close Clear browsing data: Today is \"$(today)\""
-# A profile's own settings sit in the sections they belong to: its search engine and download
-# folder in General, the first's until the chip by their heading picks another, its archive time
-# in Tabs & Spaces, a row per profile. Settings' Profiles lists the profiles, with New Profile
-# under them. Settings logs where it draws each control the run clicks. Save downloads to sends
-# the second profile's downloads to the folder the run named.
 send menu Settings…
 expect '^browser: settings shown Tabs & Spaces$' "Settings… didn't show Tabs & Spaces"
 settings_drew 'Tabs & Spaces'
@@ -590,9 +494,7 @@ in_sight "download folder $work" || fail "Settings didn't draw the second profil
 send clickkey $at
 expect "^browser: download folder of profile $work $(printf '%s\n' "$work_downloads" | sed 's/[][\\.*^$]/\\&/g') set\$" \
   "Change… didn't set the second profile's download folder: $(grep '^browser: download folder' "$log" | tail -1)"
-# Each profile picks its search engine and archive time, the first keeping its own.
 post clickkey $(drawn "search engine $work")
-# DuckDuckGo is marked as the engine a profile searches with until one is picked.
 expect '^browser: menu shown .*DuckDuckGo (default) (checked)' \
   "the second profile's Search engine didn't show the engines, with DuckDuckGo chosen and marked the default"
 ../tools/window-screenshot.sh "$pid" "$out/settings-search-engines.png" || fail "no window to capture"
@@ -619,12 +521,9 @@ expect '^browser: menu window at ' "the menu's window didn't take the keyboard"
 send key escape
 expect '^browser: menu closed$' "escape didn't close the second profile's times"
 ../tools/window-screenshot.sh "$pid" "$out/settings-profile-settings.png" || fail "no window to capture"
-# Each profile picks the service New Note opens a new document in, Google Docs until it picks one
-# (#698): the first Notion, the second Word.
 send clickkey $(drawn "toolbar General")
 expect '^browser: settings tab General$' "a click on General didn't show its section"
 settings_drew General
-# New Note is under General's own rows: in_sight scrolls it up, from this show's frame.
 in_sight "notes $work" '^browser: settings drew General$' ||
   fail "Settings didn't draw the second profile's New Note service"
 in_sight "notes $default" || fail "Settings didn't draw the first profile's New Note service"
@@ -643,9 +542,6 @@ expect "^browser: notes service $work Word\$" "choosing Word didn't set the seco
 send clickkey $(drawn "toolbar Tabs & Spaces")
 expect '^browser: settings tab Tabs & Spaces$' "a click on Tabs & Spaces didn't show its section"
 settings_drew 'Tabs & Spaces'
-# Rename, or a double-click on a name, puts it in a field, where escape leaves it and return
-# keeps a new one. Profiles is under Tabs & Spaces' own rows: in_sight scrolls it up, from this
-# show's frame.
 in_sight "rename profile $work" '^browser: settings drew Tabs & Spaces$' ||
   fail "Settings didn't draw Profile 2's Rename"
 send clickkey $at
@@ -654,7 +550,6 @@ send type personal
 send key escape
 expect '^browser: rename cancelled$' "escape didn't cancel the renaming"
 none_since '^browser: renamed profile' || fail "escape renamed the profile"
-# The name, which takes the double-click, is back in place of the field only from the next frame.
 drawn_after "profile $work" '^browser: rename cancelled$' > /dev/null ||
   fail "Settings didn't draw Profile 2's name again after escape"
 click_in_sight "profile $work" doubleclickkey
@@ -662,8 +557,6 @@ expect "^browser: rename profile $work\$" "a double-click on Profile 2 didn't pu
 send type personal
 send key return
 expect "^browser: renamed profile $work personal\$" "return didn't rename the profile"
-# New Profile makes one, with its name in a field, which takes Japanese input. Its Delete asks
-# first, and Cancel keeps it.
 click_in_sight "new profile"
 expect '^browser: create profile [0-9]* Profile 3$' "New Profile didn't make a profile"
 spare=$(sed -n 's/^browser: create profile \([0-9]*\) .*/\1/p' "$log" | tail -1)
@@ -680,15 +573,11 @@ send ime off
 send key return
 expect "^browser: renamed profile $spare spare 日本語\$" \
   "the new profile wasn't named: $(grep '^browser: renamed profile' "$log" | tail -1)"
-# What the app keeps for a profile goes in its folder, as the command bar's picks do, so it goes
-# with the profile. A Space in it would have made them; the run puts them there itself.
 spare_picks="$(sed -n "s/^browser: profile $spare folder //p" "$log" | tail -1)/Command bar picks"
 [ "$spare_picks" != "/Command bar picks" ] || fail "the app didn't log the new profile's folder"
 mkdir -p "$(dirname "$spare_picks")"
 printf 'New Window\t1\n' > "$spare_picks"
 ../tools/window-screenshot.sh "$pid" "$out/settings-profiles.png" || fail "no window to capture"
-# Settings asks in an alert, and off the Mac, which has none, in its dialog, where escape cancels
-# and return deletes. The dialog covers Settings, taking its clicks, until it has gone.
 asks=alert
 [ "$(uname)" = Linux ] && asks=dialog
 settings_answer() {
@@ -713,7 +602,6 @@ for _ in $(seq 300); do
   sleep 0.1
 done
 [ ! -e "$spare_picks" ] || fail "the deleted profile left its command bar picks: $spare_picks"
-# The first profile's Clear… in Privacy opens Clear browsing data in its Space, leaving Settings.
 send clickkey $(drawn "toolbar Privacy")
 expect '^browser: settings tab Privacy$' "a click on Privacy didn't show its section"
 settings_drew Privacy
@@ -725,9 +613,6 @@ expect "^browser: space $first\( in .*\)\{0,1\}\$" "Clear… didn't show the fir
 expect '^browser: loaded [0-9]* chrome://settings/clearBrowserData$' \
   "Clear… didn't open Clear browsing data: $(grep '^browser: loaded' "$log" | tail -1)"
 send key w cmd
-# The command bar searches with the engine of the profile shown: the first's DuckDuckGo, the
-# second's Bing. Neither search waits for its page, and ⌘W closes its tab once it's shown: sent
-# before, on GitHub's hosted Mac, it closed the tab shown before it (#2205).
 search_shown() {
   expect "^browser: page [0-9]* back 0 forward 0 loading 1 $1" "the search didn't open its tab"
   searched=$(grep "^browser: page [0-9]* back 0 forward 0 loading 1 $1" "$log" | tail -1 | cut -d' ' -f3)
@@ -741,8 +626,6 @@ expect '^browser: command bar go https://duckduckgo\.com/?q=ilo' \
   "the first profile's Space didn't search with DuckDuckGo: $(grep '^browser: command bar go' "$log" | tail -1)"
 search_shown 'https://duckduckgo\.com/?q=ilo'
 send key w cmd
-# A loading page's tab closes some time after ⌘W, and closed once its Space is left it leaves
-# that Space showing none, where New Note below needs the tab the search opened over.
 expect "^browser: tab $searched closed\$" "⌘W didn't close the first Space's search"
 send key 2 ctrl
 expect "^browser: space $second in " "⌃2 after ⌘W closed the first Space's search didn't show the second Space"
@@ -756,24 +639,18 @@ expect '^browser: command bar go https://www\.bing\.com/search?q=ilo' \
 search_shown 'https://www\.bing\.com/search?q=ilo'
 send key w cmd
 expect "^browser: selected $d\( in .*\)\{0,1\}\$" "⌘W didn't show the second Space's tab again"
-# ⌃⇧N opens a new document in the second profile's service, Word, at the top of Today.
 send key n ctrl shift
 expect '^browser: new note https://word\.new$' "⌃⇧N in the second profile's Space didn't open a new Word document"
 expect "^browser: today [0-9][0-9]* $d\$" "⌃⇧N's note didn't open at the top of Today: Today is \"$(today)\""
 send key w cmd
 expect "^browser: selected $d\( in .*\)\{0,1\}\$" "⌘W didn't close the second profile's note"
-# The second profile's page downloads into the folder Change… gave it.
 send click $page_point
 send type d
 expect '^browser: download [0-9]* done profile.txt$' "the second profile's page didn't download"
 [ -f "$work_downloads/profile.txt" ] ||
   fail "the second profile's download isn't in the folder Change… gave it"
-# Its icon flies to the Library button first, over the sidebar the drag below starts in.
 flight=$(grep '^browser: download [0-9]* done profile.txt$' "$log" | tail -1 | cut -d' ' -f3)
 expect "^browser: download landed $flight\$" "the second profile's download didn't land"
-# Its tab made the profile's favorite, the Space is empty, and deleted at once it leaves the
-# profile with a favorite no Space shows. The first Space's menu then deletes the profile, favorite
-# and all, once the user confirms (#1524).
 send press $(row 0)
 send dragto 100 160
 send dragto 114 112
@@ -788,7 +665,6 @@ expect "^browser: spaces $first\$" "Delete didn't delete the second Space"
 expect "^browser: space $first\( in .*\)\{0,1\}\$" "deleting the second Space didn't show the first"
 expect "^browser: settled space $first\$" "the first Space's page didn't settle"
 post rightclick $tiled_name
-# The Space is now the lone one, and unnamed, so its menu also offers to hide its name row.
 expect "^browser: menu shown $(cased "Change Space Icon…, Rename Space…, $colors, Hide Space Header, \
 Set Profile › Default (checked), Set Profile › personal, Set Profile › New Profile, Set Profile › Delete “personal”, \
 New Folder…, Live Folders › GitHub Pull Requests, ${into}Export as Markdown…, Manage Spaces…, Delete Space (disabled)")\$" \
@@ -799,9 +675,6 @@ expect '^browser: dialog settled$' "the dialog didn't settle"
 ../tools/window-screenshot.sh "$pid" "$out/profile-delete.png" || fail "no window to capture"
 send key return
 expect "^browser: removed profile $work personal\$" "the profile wasn't deleted"
-# The first profile's New Note opens a Notion page from the command bar and from the Space button's menu,
-# each at the top of Today, and New Note Split opens one beside the page shown (#698).
-# Picks the command bar's row $1, typed, with ↓ and ↩, once the core's rows are in among the bar's.
 bar_runs() {
   send key t cmd
   expect '^browser: command bar shown$' "⌘T didn't open the command bar"
@@ -820,10 +693,7 @@ bar_runs() {
   expect "^browser: command bar runs $1\$" "↩ on $1 ran another row"
 }
 before=$(today)
-# The note goes first in Today, ahead of what was there; with Today empty it's alone.
 atop="^browser: today [0-9][0-9]*${before:+ $before}\$"
-# The first Space still shows the tab its search and Clear browsing data opened over, which the
-# note opens over too, and closing the note shows it again (#3813), with a page to split.
 opener=$(sed -n 's/^browser: window [0-9]* shows \([0-9]*\)$/\1/p' "$log" | tail -1)
 [ -n "$opener" ] && [ "$opener" != 0 ] || fail "the first Space shows no tab before New Note"
 bar_runs "New Note"
@@ -833,23 +703,17 @@ send key w cmd
 expect "^browser: today $before\$" "⌘W didn't close the bar's note"
 expect "^browser: selected $opener\( in .*\)\{0,1\}\$" \
   "closing the bar's note didn't show tab $opener, which it opened over"
-# The Space button, where the footer logged it, lists the Spaces before New Space….
 post click $(sed -n 's/^browser: space button in window [0-9]* at //p' "$log" | tail -1)
 expect "^browser: menu shown \(.*, \)\{0,1\}$(cased 'New Space…, New Folder…, New Split View, New Board, New Note'), " \
   "the Space button's menu didn't offer New Note"
 send choose "$(cased 'New Note')"
 expect '^browser: new note https://notion\.new$' "the Space button's New Note didn't open a new Notion page"
 expect "$atop" "the Space button's note didn't open at the top of Today: Today is \"$(today)\""
-# New Note Split opens beside the page shown, as the bar offers it only with one, so the Space button's
-# note stays for it.
 shown=$(sed -n 's/^browser: selected \([0-9]*\).*/\1/p' "$log" | tail -1)
 bar_runs "New Note Split"
 expect '^browser: new note https://notion\.new split$' "New Note Split didn't open a new Notion page"
 expect "^browser: splits\(.* \)\{0,1\}$shown+[0-9][0-9]*" "New Note Split's note isn't beside the page"
 ../tools/window-screenshot.sh "$pid" "$out/new-note-split.png" || fail "no window to capture"
-# Off in Settings › General, as its neighbours can be, New Note leaves the Space button's menu and ⌃⇧N does
-# nothing; on again, ⌃⇧N opens one (#1636). Its switch: Settings' General section, then ⌘W.
-# Settings opens again on the section it showed last, so General is clicked only the first time.
 new_note_switch() {
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings for New Note's switch"
@@ -867,7 +731,6 @@ new_note_switch() {
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 }
 new_note_switch off
-# The app takes keys in order, so ⌘T's bar says ⌃⇧N has been handled.
 pressed=$((step + 1))
 send key n ctrl shift
 send key t cmd
@@ -886,8 +749,6 @@ expect '^browser: menu closed$' "escape didn't close the Space button's menu"
 new_note_switch on
 send key n ctrl shift
 expect '^browser: new note https://notion\.new$' "⌃⇧N didn't open a note once New Note was on again"
-# Quits before cdp.py's pipe closes: the browser ends by itself as the pipe goes, and a quit asked
-# then finds it ending, which the Mac answers with an error (#3870).
 quit
 exec 5>&-
 rm -rf "$scratch"

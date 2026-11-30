@@ -13,7 +13,6 @@
 namespace browser_core {
 namespace {
 
-// Each event as its type and text, "keyDown a", and the text the page gets, in order.
 std::vector<std::string> Events(const std::u16string& text) {
   std::vector<std::string> events;
   for (const base::DictValue& key : TypingKeys(text)) {
@@ -24,7 +23,6 @@ std::vector<std::string> Events(const std::u16string& text) {
   return events;
 }
 
-// What a page's editing inserts: each keyDown's and char's text, as keyUp inserts none.
 std::u16string Inserted(const std::u16string& text) {
   std::u16string inserted;
   for (const base::DictValue& key : TypingKeys(text)) {
@@ -47,8 +45,6 @@ TEST(TypingKeysTest, ACharacterIsAKeyDownAndUp) {
   EXPECT_EQ(TypingKeys(u"7")[0].FindInt("windowsVirtualKeyCode"), 55);
 }
 
-// A line break is never Enter's key down, which sends a chat's message or submits a form: it goes
-// in as text with the character beside it, in a keypress whose character isn't Enter's.
 TEST(TypingKeysTest, ALineBreakIsTextWithItsNeighbour) {
   EXPECT_EQ(Events(u"a\nb"),
             (std::vector<std::string>{"char a\n", "keyDown b", "keyUp b"}));
@@ -58,8 +54,6 @@ TEST(TypingKeysTest, ALineBreakIsTextWithItsNeighbour) {
        {u"line one\nline two\n\nline four", u"a\n\n\n\n\nb", u"\n\n\nx", u"😀\n\n", u"x\n\n\n"}) {
     EXPECT_EQ(Inserted(text), text);
     for (const base::DictValue& key : TypingKeys(text)) {
-      // The other characters are their own keys; each line break is in a keypress of more than
-      // a lone control character, which Blink doesn't insert, and at most 3 units.
       const std::string* typed = key.FindString("text");
       if (typed->find('\n') == std::string::npos) {
         continue;
@@ -69,12 +63,9 @@ TEST(TypingKeysTest, ALineBreakIsTextWithItsNeighbour) {
       EXPECT_LE(base::UTF8ToUTF16(*typed).size(), 3u) << *typed;
     }
   }
-  // Only a text that's a line break alone has Enter's keypress, as nothing else puts it in.
   EXPECT_EQ(Events(u"\n"), (std::vector<std::string>{"char \r"}));
 }
 
-// A character outside the BMP is one key, never half a pair, and combining marks and CJK text go in
-// exactly as given.
 TEST(TypingKeysTest, TextThatIsntOneKeyArrivesExact) {
   for (const std::u16string text : {u"😀", u"👩‍👩‍👧", u"日本語のテキスト", u"é", u"漢字\n😀"}) {
     EXPECT_EQ(Inserted(text), text);
@@ -88,7 +79,6 @@ TEST(TypingKeysTest, ATabIsItsKeypressAndOtherControlCharactersGo) {
   EXPECT_EQ(Inserted(u"a\x01" u"b"), u"ab");
 }
 
-// The segments Blink shows, by their names alone: "month" for -webkit-datetime-edit-month-field.
 std::vector<std::string> Segments(std::initializer_list<std::string_view> names) {
   std::vector<std::string> segments;
   for (std::string_view name : names) {
@@ -99,8 +89,6 @@ std::vector<std::string> Segments(std::initializer_list<std::string_view> names)
 
 using Pressed = std::vector<std::string>;
 
-// What each segment is pressed, its text as the page gets it and a key with no text by name,
-// "[ArrowUp]", or nothing when the text goes as keys alone. Each key goes down and comes up.
 std::optional<Pressed> Typed(std::string_view type,
                              std::string_view text,
                              std::initializer_list<std::string_view> names) {
@@ -133,8 +121,6 @@ std::optional<Pressed> Typed(std::string_view type,
   return pressed;
 }
 
-// A date goes into its segments in the order the locale shows them, never as typed, each part
-// with its width's digits (#4281).
 TEST(DateFieldKeysTest, ADateGoesInTheOrderItsSegmentsShow) {
   EXPECT_EQ(Typed("date", "2026-11-25", {"month", "day", "year"}),
             (Pressed{"11", "25", "2026"}));
@@ -157,8 +143,6 @@ TEST(DateFieldKeysTest, ATimeGoesInItsSegmentsWithSecondsWhereTheFieldHasThem) {
             (Pressed{"14", "30", "05", "007"}));
 }
 
-// A 12-hour field's hour is 01 to 12. Its AM or PM, whose labels are the locale's, is emptied,
-// then stepped up once to AM, the first, or twice to PM.
 TEST(DateFieldKeysTest, ATwelveHourTimeTypesItsHourAndStepsToAmOrPm) {
   const std::string am = "[Backspace][ArrowUp]";
   const std::string pm = "[Backspace][ArrowUp][ArrowUp]";
@@ -177,12 +161,10 @@ TEST(DateFieldKeysTest, ADateAndTimeAMonthAndAWeekGoInTheirSegments) {
             (Pressed{"25", "11", "2026", "21", "05"}));
   EXPECT_EQ(Typed("month", "2026-11", {"month", "year"}), (Pressed{"11", "2026"}));
   EXPECT_EQ(Typed("week", "2026-W08", {"week", "year"}), (Pressed{"08", "2026"}));
-  // 2026 starts on a Thursday, so it has a 53rd week, and 2025 doesn't.
   EXPECT_EQ(Typed("week", "2026-W53", {"week", "year"}), (Pressed{"53", "2026"}));
   EXPECT_EQ(Typed("week", "2025-W53", {"week", "year"}), std::nullopt);
 }
 
-// Text that isn't exactly the type's value form is typed as keys, as into any field.
 TEST(DateFieldKeysTest, AWrongFormIsTypedAsKeys) {
   const std::initializer_list<std::string_view> date = {"month", "day", "year"};
   for (std::string_view text : {"11/25/2026", "25 November 2026", "2026-11-31", "2025-02-29",
@@ -193,19 +175,15 @@ TEST(DateFieldKeysTest, AWrongFormIsTypedAsKeys) {
     EXPECT_EQ(Typed("time", text, {"hour", "minute", "second", "millisecond"}), std::nullopt)
         << text;
   }
-  // A space for the T is HTML's too, but not the value the input gives back.
   EXPECT_EQ(Typed("datetime-local", "2026-11-25 09:05", {"month", "day", "year", "hour", "minute"}),
             std::nullopt);
-  // Seconds the field has no segment for, or a segment the value has no seconds for.
   EXPECT_EQ(Typed("time", "14:30:05", {"hour", "minute"}), std::nullopt);
   EXPECT_EQ(Typed("time", "14:30", {"hour", "minute", "second"}), std::nullopt);
-  // Another input's value form, or an input that isn't a date's.
   EXPECT_EQ(Typed("month", "2026-11-25", {"month", "year"}), std::nullopt);
   EXPECT_EQ(Typed("text", "2026-11-25", date), std::nullopt);
   EXPECT_EQ(Typed("", "2026-11-25", date), std::nullopt);
 }
 
-// Segments that can't be read as the value's parts leave the text to be typed as keys.
 TEST(DateFieldKeysTest, AnOrderThatCantBeReadIsTypedAsKeys) {
   EXPECT_EQ(Typed("date", "2026-11-25", {}), std::nullopt);
   EXPECT_EQ(Typed("date", "2026-11-25", {"month", "day"}), std::nullopt);
@@ -230,5 +208,5 @@ TEST(DateFieldKeysTest, OnlyAValueFormIsWorthReadingTheFieldFor) {
   }
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

@@ -32,7 +32,6 @@ void PdfReadWait::Answer(PdfReadTime time,
   reader_.reset();
   deadline_.Stop();
   weak_.InvalidateWeakPtrs();
-  // Last, as what it runs may destroy this.
   std::move(done_).Run(time, result, page_count, std::move(pages));
 }
 
@@ -50,4 +49,4 @@ void PdfReadWait::TimedOut() {
   Answer(PdfReadTime::kTimedOut, mojom::PdfReadResult::kBroken, 0, {});
 }
 
-}  // namespace browser_core
+}

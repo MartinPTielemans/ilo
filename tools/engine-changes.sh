@@ -1,13 +1,4 @@
 #!/bin/bash
-# Which of this checkout's core and engine patch files the engine app/ links wasn't built with: a
-# line naming the engine, then one path per file, from the checkout's root. check/lib.sh's
-# engine_has reads it, and app/build.sh keeps it as build/engine-changes for a copy of the tree with
-# no repository, as a check VM's (#2554). Exits non-zero when it can't tell, saying why.
-# A prebuilt engine was built at a commit of ilo's, which git compares with. A local build, Release
-# or Dev, was built from the engine tree, which links a checkout's core and keeps a copy of each
-# patch it applied (engine/tree.sh): a file that differs from the tree's, or that changed there
-# after the build began (browser_core.h.built, engine/build.sh), isn't in it.
-# Usage: tools/engine-changes.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

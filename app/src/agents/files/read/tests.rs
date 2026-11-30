@@ -21,8 +21,6 @@ fn is_jpeg(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\xff\xd8\xff")
 }
 
-/// A file is what its first bytes say, whatever its name: so a PDF named .txt is read as a PDF and
-/// a PNG named .pdf as a picture, as the name never reaches the judging.
 #[test]
 fn a_file_is_judged_by_its_first_bytes() {
     assert_eq!(kind_of(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3"), Kind::Pdf);
@@ -42,11 +40,9 @@ fn a_file_is_judged_by_its_first_bytes() {
     assert_eq!(kind_of("Taxable income: 41,250 €\n".as_bytes()), Kind::Text);
     assert_eq!(kind_of(b""), Kind::Text);
     assert_eq!(kind_of(b"\0\x01\x02\xfe\xff"), Kind::Other);
-    // A text file that starts like a PDF's name isn't one, and a PDF's head is never text.
     assert_eq!(kind_of(b"PDF-1.7 notes"), Kind::Text);
 }
 
-/// HEIC is never decoded in the app, whatever its brand, until the walled worker exists.
 #[test]
 fn a_heic_picture_is_its_own_kind_and_never_an_image() {
     for brand in [b"heic", b"heix", b"mif1", b"msf1"] {
@@ -60,7 +56,6 @@ fn a_heic_picture_is_its_own_kind_and_never_an_image() {
             String::from_utf8_lossy(brand)
         );
     }
-    // A video's type box isn't a picture.
     assert_eq!(kind_of(b"\0\0\0\x18ftypmp42\0\0\0\0"), Kind::Other);
 }
 
@@ -71,7 +66,6 @@ fn an_image_is_a_jpeg_picture_at_its_own_size_when_small() {
     assert_eq!((picture.width, picture.height), (300, 200));
 }
 
-/// A large one is scaled so its long side is 1568, its sides kept in proportion.
 #[test]
 fn a_large_image_is_scaled_to_its_long_side() {
     let wide = picture(&png(4000, 1000), ImageFormat::Png).unwrap();
@@ -80,7 +74,6 @@ fn a_large_image_is_scaled_to_its_long_side() {
     assert_eq!((tall.width, tall.height), (500, LONGEST_SIDE));
 }
 
-/// PNG's CRC-32.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0u32;
     for byte in bytes {
@@ -92,15 +85,11 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// A picture that claims more pixels than the cap is refused from its header, before a pixel is
-/// decoded: this PNG's header says 9000 by 9000 and the file has no pixels at all.
 #[test]
 fn a_pixel_bomb_is_refused_before_its_decoded() {
     let mut bomb = png(1, 1);
-    // IHDR's width and height, after the signature, the chunk's length and its type.
     bomb[16..20].copy_from_slice(&9000u32.to_be_bytes());
     bomb[20..24].copy_from_slice(&9000u32.to_be_bytes());
-    // The chunk's CRC, of its type and data, so the header is read rather than refused as broken.
     let crc = crc32(&bomb[12..29]);
     bomb[29..33].copy_from_slice(&crc.to_be_bytes());
     assert_eq!(picture(&bomb, ImageFormat::Png), Err(Unread::Pixels));
@@ -113,11 +102,9 @@ fn a_broken_image_is_broken() {
         picture(b"\x89PNG\r\n\x1a\nnot really", ImageFormat::Png),
         Err(Unread::Broken)
     );
-    // A PNG's bytes said to be a JPEG's.
     assert_eq!(picture(&png(2, 2), ImageFormat::Jpeg), Err(Unread::Broken));
 }
 
-/// An animation is looked at by its first frame.
 #[test]
 fn an_animated_gifs_first_frame_is_the_picture() {
     use image::codecs::gif::GifEncoder;
@@ -145,7 +132,6 @@ fn an_animated_gifs_first_frame_is_the_picture() {
     );
 }
 
-/// What's see-through is white, as on paper, never black.
 #[test]
 fn a_see_through_image_is_on_white() {
     let clear = encoded(

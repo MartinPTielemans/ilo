@@ -1,11 +1,6 @@
 import Foundation
 import FoundationModels
 
-// The phone's own model, Apple's, which runs on the phone and nowhere else. ilo never uses the
-// one in Apple's cloud, and gives the model no tools: it reads passages and writes, nothing more.
-
-/// A point as the model writes it. The passage comes first, so the point is written about a
-/// passage the model has already chosen.
 @Generable
 nonisolated struct WrittenPoint {
   @Guide(description: "The number in square brackets of the one passage this point mostly came from.")
@@ -20,9 +15,6 @@ nonisolated struct WrittenSummary {
   var points: [WrittenPoint]
 }
 
-/// An answer as the model writes it. Whether it answered comes last, as its verdict on what it
-/// has just written: asked first, it has been seen to say yes and then write that the page
-/// doesn't say.
 @Generable
 nonisolated struct WrittenAnswer {
   @Guide(description: "The number in square brackets of the one passage that answers the question, or 0 if none does.")
@@ -59,12 +51,10 @@ nonisolated struct AppleModel: ReadingModel {
     }
   }
 
-  /// The same words for the same page, and an end to an answer that runs away.
   private static var options: GenerationOptions {
     GenerationOptions(samplingMode: .greedy, maximumResponseTokens: Pieces.answerRoom)
   }
 
-  /// One request in a session of its own, with no tools, whose drafts are passed on as they grow.
   private func stream<Content: Generable, Draft: Sendable>(
     _ instructions: String, _ respond: @escaping @Sendable (LanguageModelSession) -> LanguageModelSession.ResponseStream<Content>,
     draft: @escaping @Sendable (Content.PartiallyGenerated) -> Draft
@@ -85,7 +75,6 @@ nonisolated struct AppleModel: ReadingModel {
     }
   }
 
-  /// The system's errors in the app's words.
   static func failure(_ error: any Error) -> any Error {
     if error is CancellationError { return error }
     if let error = error as? LanguageModelSession.GenerationError {
@@ -115,9 +104,7 @@ nonisolated struct AppleModel: ReadingModel {
   }
 }
 
-/// Where the app gets its model, and what the system says of it.
 enum ReadingModels {
-  /// Read in a view, this follows the system: the model arriving, or Apple Intelligence turned on.
   static var state: ModelState {
     #if DEBUG
       if let pretended = StandInModel.pretended { return pretended }
@@ -138,7 +125,6 @@ enum ReadingModels {
     return AppleModel()
   }
 
-  /// Whether the model reads and writes a language.
   static func reads(_ language: Locale.Language?) -> Bool {
     #if DEBUG
       if StandInModel.pretended != nil { return true }
@@ -147,8 +133,6 @@ enum ReadingModels {
     return SystemLanguageModel.default.supportedLanguages.contains { $0.languageCode == code }
   }
 
-  /// The language summaries and answers are written in, by its English name: the user's if the
-  /// model writes it, else the page's.
   static func writes(page: Locale.Language?) -> String {
     let user = Locale.current.language
     let chosen = reads(user) ? user : (page ?? user)

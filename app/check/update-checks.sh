@@ -1,22 +1,9 @@
 # check.sh runs this at 800, only when named.
-# It builds a check copy of its own (build.sh updates), on the Mac and Windows, so it runs only
-# when named.
-# Settings › About's Check for updates automatically (#1793), on a check build (build.sh updates)
-# whose updater reads a feed the run serves, for updates signed with a key the run makes and
-# deletes after. Neither is ever the product's: the run never reads branding's feeds or the owner's
-# key. On, the default, About's line says the updater checks every 8 hours. Turned off, the profile
-# keeps it, and relaunched with a check due 25 s on, the updater asks the feed nothing past that,
-# not at launch and not on its schedule; About's Check for Updates then asks it once. Turned on
-# again, the updater schedules its next check from the last, with no relaunch. On the Mac and
-# Windows. On Linux, whose Flatpak's updates are Flathub's, About has no such switch.
 
-# Requests for the run's feed the server has had.
 update_checks_asked() {
   grep -c '"GET /updates/appcast.xml' "$out/site.log" 2> /dev/null || true
 }
 
-# Launches the check build, whose updater last checked $1 seconds ago, logging to
-# update-checks-$2.log.
 update_checks_launch() {
   log="$out/update-checks-$2.log"
   step=0
@@ -43,9 +30,6 @@ update_checks_launch() {
   fi
 }
 
-# Whether the check build carries the run's feed, which build.rs builds in only when it builds the
-# updater: one without it was built without the run's feed, so it has no updater. Only Windows and
-# the Mac make a check build; Linux's run stops at About's rows, before any launch.
 update_checks_built() {
   local feed="${site}updates/appcast.xml" file built
   if windows; then
@@ -65,7 +49,6 @@ update_checks_built() {
   fi
 }
 
-# Settings' About tab, drawn, with its update row's Check.
 update_checks_about() {
   send menu "About $product"
   expect '^browser: settings \(shown\|tab\|drew\) About$' \
@@ -75,7 +58,6 @@ update_checks_about() {
 
 update_checks_check() {
   if [ "$(uname)" = Linux ]; then
-    # The run's own app: About draws its rows, and none is the switch.
     log="$out/update-checks.log"
     step=0
     BROWSER_DRIVE=1 BROWSER_URL='data:text/html,<title>update checks</title>' "$browser" \
@@ -100,13 +82,10 @@ update_checks_check() {
   scratch=$(mktemp -d)
   mkdir "$scratch/profile" "$out/site/updates"
   local public build version
-  # The run's own key, in its temp dir, which cleanup deletes if the run fails.
   public=$(python3 -I ../tools/appcast.py key "$scratch/key")
   UPDATE_FEED="${site}updates/appcast.xml" UPDATE_PUBLIC_KEY="$public" \
     ./build.sh updates > "$out/update-checks-build.log" 2>&1 ||
     fail "build.sh updates didn't make the check build: $out/update-checks-build.log"
-  # The feed's one build is the one before this, which the updater never offers, so each check
-  # is a request and no more. Never downloaded, so its files are nowhere and its signature nothing.
   build=$(git rev-list --count HEAD)
   version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
   local signature os file items=
@@ -137,14 +116,13 @@ update_checks_check() {
     profile=$scratch/profile
   fi
 
-  # On, as a first launch has it; off, kept in the profile.
   update_checks_launch 0 on
   update_checks_about
   local at
   at=$(drawn "switch automatic update checks") ||
     fail "About has no Check for updates automatically"
   ../tools/window-screenshot.sh "$pid" "$out/update-checks-on.png" all || fail "no window to capture"
-  # shellcheck disable=SC2086 # x and y
+  # shellcheck disable=SC2086
   send clickkey $at
   expect '^browser: automatic update checks off$' "the switch didn't turn automatic checks off"
   expect '^browser: update checks automatic off$' "the updater wasn't told checks are off"
@@ -154,7 +132,6 @@ update_checks_check() {
   [ -e "$scratch/profile/no-automatic-update-checks" ] ||
     fail "the profile didn't keep automatic checks off"
 
-  # Relaunched off, with a check due 25 s after the launch: nothing goes to the feed past it.
   local before asked
   before=$(update_checks_asked)
   update_checks_launch 28775 off
@@ -168,9 +145,8 @@ update_checks_check() {
     fail "with automatic checks off, the updater asked the feed $((asked - before)) times on its own"
   grep -q '^browser: update check in ' "$log" &&
     fail "with automatic checks off, the updater scheduled a check: $(grep '^browser: update check in ' "$log")"
-  # Check for Updates…, from About, asks it once.
   update_checks_about
-  # shellcheck disable=SC2046 # x and y
+  # shellcheck disable=SC2046
   send clickkey $(drawn "update check")
   expect '^browser: update check asked$' "About's Check for Updates didn't ask the updater"
   for _ in $(seq 300); do
@@ -181,10 +157,9 @@ update_checks_check() {
     fail "Check for Updates with automatic checks off asked the feed $(($(update_checks_asked) - before)) times, not once"
   ../tools/window-screenshot.sh "$pid" "$out/update-checks-asked.png" all ||
     fail "no window to capture"
-  # On again, the updater schedules its next check from the last, with no relaunch.
   at=$(drawn "switch automatic update checks") ||
     fail "About has no Check for updates automatically"
-  # shellcheck disable=SC2086 # x and y
+  # shellcheck disable=SC2086
   send clickkey $at
   expect '^browser: automatic update checks on$' "the switch didn't turn automatic checks on again"
   expect '^browser: update checks automatic on$' "the updater wasn't told checks are on"

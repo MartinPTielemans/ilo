@@ -1,17 +1,10 @@
 #!/bin/bash
-# Looks for a Chromium security point release, for .github/workflows/engine-point-release.yml.
-# For each platform section in pins.ini it finds the newest tag on the pinned major and bumps
-# pins.ini to it, then dry-runs every patch the engine applies (ungoogled-chromium's, the
-# platform's and our series) on only the files they touch, from Chromium's source tarball. It
-# leaves what the workflow posts in the work directory: pr-title, pr-branch and pr-body when
-# pins.ini changed, and major-<n>.md for each new major, which needs the owner's go.
 set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: point-release.sh <work directory>" >&2 && exit 2; }
 mkdir -p "$1"
 work=$(cd "$1" && pwd)
 . "$(dirname "$0")/tree.sh"
 pins=$engine/pins.ini
-# Tests point this at local repositories with made-up tags.
 upstream=${POINT_RELEASE_UPSTREAM:-https://github.com/ungoogled-software}
 
 fail() {
@@ -23,15 +16,11 @@ for tool in git curl jq patch python3 sha256sum tar xz; do
   command -v "$tool" >/dev/null || fail "$tool is missing"
 done
 
-# A tag names the Chromium version it builds, then the platform's revision: 156.0.8078.47-1.1.
 version_of() { echo "${1%%-*}"; }
 major_of() { echo "${1%%.*}"; }
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
-# The newest tag of a repository that builds a version.
 tag_for() { awk -v v="$2" '$0 == v || index($0, v "-") == 1' "$work/$1.tags" | sort -V | tail -1; }
-# A quilt series' patches, in order, as ungoogled-chromium's utils/_common.py reads them.
 series() { sed -e '/^#/d' -e 's/ #.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$1" | grep -v '^$' || true; }
-# What Chrome's version history calls a section's platform.
 chrome_platform() { case $1 in *-macos) echo mac ;; *-windows) echo win ;; *) echo linux ;; esac; }
 
 version=$(git config -f "$pins" chromium.version)
@@ -42,12 +31,9 @@ for section in ungoogled-chromium-macos ungoogled-chromium-portablelinux ungoogl
   tag=$(git config -f "$pins" "$section.tag") || continue
   sections+=("$section")
   git ls-remote --tags --refs "$upstream/$section.git" | sed 's#.*refs/tags/##' >"$work/$section.tags"
-  # The sections on [chromium]'s version move together, with those ilo rebased onto it (tree.sh);
-  # one on its own alone.
   { [ "$(version_of "$tag")" = "$version" ] || rebased_platform "$section"; } && shared+=("$section")
 done
 
-# A new major is the owner's call: one file per major, listing the sections that have it.
 rm -f "$work"/major-*.md "$work"/pr-*
 for section in "${sections[@]}"; do
   pinned=$(major_of "$(git config -f "$pins" "$section.tag")")
@@ -59,10 +45,6 @@ for section in "${sections[@]}"; do
   echo "- $section $(awk -v m="$newest" 'index($0, m ".") == 1' "$work/$section.tags" | sort -V | tail -1), pinned at $(git config -f "$pins" "$section.tag")" >>"$file"
 done
 
-# The bump follows the Mac, which ships, so its patch lag never waits on another platform: the
-# newest version on the pinned major that it has a tag for, or ungoogled-chromium has while ilo
-# rebases the Mac's patches. Sections that have one too move with it, and rebased ones stay on their
-# tag with the new ungoogled-chromium. Each change is "<section> <old tag> <new tag> <version>".
 changes=() lagging=()
 target=
 leader=${shared[0]:-}
@@ -100,8 +82,6 @@ if [ -n "$target" ]; then
     fi
   done
 fi
-# A section off [chromium]'s version, such as a platform whose tag lags, follows on its own: to its
-# newest version on its major that isn't past [chromium]'s.
 cap=$(git config -f "$pins" chromium.version)
 for section in "${sections[@]}"; do
   old=$(git config -f "$pins" "$section.tag")
@@ -117,7 +97,6 @@ if [ ${#changes[@]} -eq 0 ]; then
   exit 0
 fi
 
-# Each moved section's repository at its new tag, and the files its patches and ours touch.
 conflicts=()
 for change in "${changes[@]}"; do
   read -r section old tag v <<<"$change"
@@ -132,18 +111,14 @@ for change in "${changes[@]}"; do
     series "$uc/patches/series" | sed "s#^#$uc/patches/#"
     series "$dir/patches/series" | sed "s#^#$dir/patches/#"
   } >"$dir.upstream"
-  # Our series as apply_series in tree.sh takes it for this platform's tree.
   platform=
   [ "$section" != ungoogled-chromium-macos ] || platform=mac
   ours=$(series_for "$(major_of "$v")" "$platform") || fail "engine/series doesn't read"
   sed "s#^#$engine/patches/#" <<<"$ours" >"$dir.ours"
-  # -p1 drops each path's first part, whatever it's called; a patch that adds a file has nothing
-  # to extract.
   cat "$dir.upstream" "$dir.ours" | xargs cat | sed -n 's#^[-+]\{3\} [^/]*/\([^[:space:]]*\).*#\1#p' |
     grep -v '^dev/null$' >>"$work/files-$v" || true
 done
 
-# Applies a patch as its series applies it, or lists it as a conflict and leaves the tree alone.
 try_patch() {
   local tree=$1 label=$2 file=$3
   shift 3
@@ -167,8 +142,6 @@ for v in $(for change in "${changes[@]}"; do read -r _ _ _ v <<<"$change" && ech
   rm -rf "$base"
   mkdir -p "$base"
   sort -u "$work/files-$v" | sed "s#^#chromium-$v/#" >"$base.list"
-  # Files a patch changes but the tarball lacks come from an earlier patch, or are a conflict the
-  # dry-run reports.
   tar -xJf "$tarball" -C "$base" --strip-components=1 -T "$base.list" 2>"$base.log" ||
     ! grep -v -e 'Not found in archive' -e 'Exiting with failure status' -e 'Error exit delayed' "$base.log" >&2 ||
     fail "${tarball##*/} didn't extract"
@@ -190,14 +163,12 @@ for v in $(for change in "${changes[@]}"; do read -r _ _ _ v <<<"$change" && ech
   done
 done
 
-# The PR. Patch lag is the days from Chrome's stable release of the version to this bump.
 versions=$(for change in "${changes[@]}"; do read -r _ _ _ v <<<"$change" && echo "$v"; done | sort -uV)
 if [ -n "$target" ]; then
   echo "fix(engine): the engine is on Chromium $target, a security point release" >"$work/pr-title"
 else
   echo "fix(engine): ${changes[0]%% *} is on Chromium $(echo "$versions" | head -1), a security point release" >"$work/pr-title"
 fi
-# Named for each section's new version, so a lagging platform's later bump gets a branch of its own.
 for change in "${changes[@]}"; do
   read -r section _ _ v <<<"$change"
   echo "${section#ungoogled-chromium-}-$v"

@@ -1,6 +1,3 @@
-//! The awake hold's host (browser::awake): the platform layer's, host_keep_awake on the Mac and
-//! Windows, and on Linux the desktop's or logind's over D-Bus (platform/linux/awake.rs).
-
 use super::*;
 
 pub(crate) struct Awake;
@@ -17,7 +14,6 @@ impl browser::awake::Host for Awake {
     }
 }
 
-/// Starts following the threads under way.
 pub(crate) fn start(cx: &mut App) {
     browser::awake::open(Rc::new(Awake), cx);
 }

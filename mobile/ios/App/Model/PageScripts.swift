@@ -1,14 +1,8 @@
 import WebKit
 
-/// The scripts ilo runs in every page, in a world of their own, apart from the page's scripts:
-/// the page can't see them, call what they call, or read what they send. All but `print`, which
-/// is the page's own to call, and sends nothing but that it was called.
 enum PageScripts {
-  /// The page called `print()`, which WebKit gives an app no other word of.
   static let printMessage = "iloPrint"
-  /// What the page says of each touch, for `SwipeRule`.
   static let touchMessage = "iloTouch"
-  /// What the page's fields hold, for `Unsent`.
   static let typedMessage = "iloTyped"
 
   static func add(to configuration: WKWebViewConfiguration, handler: any WKScriptMessageHandler) {
@@ -22,7 +16,6 @@ enum PageScripts {
     LoginScript.add(to: content, handler: handler)
   }
 
-  /// The page's `print()`, which does nothing in a web view left to itself.
   private static let print = """
     (() => {
       const handler = window.webkit && webkit.messageHandlers && webkit.messageHandlers.iloPrint;
@@ -30,12 +23,6 @@ enum PageScripts {
     })();
     """
 
-  /// Says, as a finger comes down, whether it's on something that takes a sideways gesture: a
-  /// part of the page that scrolls sideways, a field, a slider, a map or any canvas, a frame, or
-  /// anything under a `touch-action` that keeps sideways panning from the browser, which is how
-  /// a page that moves things by pointer events has to say so. Then says so again if the page's
-  /// own script keeps the touch or its first moves. The listeners are passive: they hold up
-  /// nothing.
   private static let touch = """
     (() => {
       const post = ok => { try { webkit.messageHandlers.iloTouch.postMessage(ok); } catch (error) {} };
@@ -73,13 +60,6 @@ enum PageScripts {
     })();
     """
 
-  /// Tells the app what the user has typed and not sent into the page's text areas and its plain
-  /// one-line fields that have an id or a name, and puts it back when asked. Never a field that
-  /// is or ever was a password's or is drawn as one, another field of a form that ever held a
-  /// password, a field outside any form on a page that ever held one, one a saved login was
-  /// filled into, a payment card's or a one-time code's, numbers alone, a field of eight characters
-  /// or fewer, or one the page marks autocomplete="off". Editable areas are left to their
-  /// editors, which keep their own drafts.
   private static let typed = """
     (() => {
       if (globalThis.iloTyped) return;
@@ -238,11 +218,6 @@ enum PageScripts {
     })();
     """
 
-  /// Marks what's at the top of the page as a turn starts, for `putPlace` to put back at the top
-  /// once WebKit has placed the page for its new width: WebKit keeps how far the page is
-  /// scrolled, which after a turn is other text. What the page fixes to its head is passed over,
-  /// since that stays where it is by itself. A turn back keeps what the turn before it kept, so
-  /// there and back ends where it began.
   static let markPlace = """
     let place = globalThis.iloPlace;
     globalThis.iloPlace = null;
@@ -282,8 +257,6 @@ enum PageScripts {
     globalThis.iloPlace = place;
     """
 
-  /// Puts the text `markPlace` marked back where it was, once. Run when WebKit has placed the
-  /// page for its new width, so nothing WebKit does for the turn moves it again.
   static let putPlace = """
     const place = globalThis.iloPlace;
     const wide = document.documentElement.clientWidth;

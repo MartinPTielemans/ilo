@@ -13,7 +13,6 @@ export const Route = createFileRoute("/ilo")({
   component: Meaning,
 });
 
-// The word's entry, as a dictionary gives it, on one panel.
 function Meaning() {
   return (
     <Shell name="meaning">

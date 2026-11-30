@@ -1,9 +1,3 @@
-//! read_file (#4367), the one file tool brought forward from road B's slice 4: a thread's
-//! assistant reads a text file, looks at a picture, or reads a PDF's pages, each judged by the
-//! path floor and road B's table as a read. What's read is what the held handle holds, judged by
-//! its first bytes, never its name. A PDF's pages are the engine's to read, in a sandboxed process
-//! of their own (bc_pdf_read); the rest is read here, off the UI thread.
-
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -19,24 +13,17 @@ use super::words::{self, Step, Unopened};
 use super::{Listed, Op, Refused, shown_name};
 use crate::product::PRODUCT;
 
-/// The most bytes of a text file read_file reads.
 pub const MOST_TEXT_BYTES: u64 = 1 << 20;
 
-/// What read_file was asked: the file, and which of its lines or pages.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
     pub path: PathBuf,
-    /// The first line, from 1.
     pub offset: usize,
     pub limit: usize,
-    /// The first page, from 0, and how many.
     pub first: usize,
     pub count: usize,
 }
 
-/// read_file's arguments, a relative path taken from the thread's first folder: what it asks,
-/// or what the assistant is told of a call it got wrong. The path is the assistant's string,
-/// shown to no one: only what it resolves to is judged or named.
 pub fn asked(arguments: &Value, folders: &[Listed]) -> Result<Asked, String> {
     let Some(path) = arguments.get("path").and_then(Value::as_str) else {
         return Err("read_file needs a path.".into());
@@ -74,7 +61,6 @@ pub fn asked(arguments: &Value, folders: &[Listed]) -> Result<Asked, String> {
     })
 }
 
-/// A `pages` of "31-60", "31" or 31: its first page from 0, and how many, at most `MOST_PAGES`.
 fn pages_asked(pages: &Value) -> Result<(usize, usize), String> {
     let wrong =
         || format!("pages takes a page or a range of at most {MOST_PAGES}, such as \"31-60\".");
@@ -97,8 +83,6 @@ fn pages_asked(pages: &Value) -> Result<(usize, usize), String> {
     }
 }
 
-/// What a read came to, off the UI thread: the file's name, as its step names it, and what was
-/// read of it, or why not.
 #[derive(Debug)]
 pub struct Read {
     pub name: String,
@@ -107,29 +91,21 @@ pub struct Read {
 
 #[derive(Debug)]
 pub enum Got {
-    /// The answer's text, its lines numbered.
     Text(String),
     Picture(Picture),
-    /// A PDF's bytes, for the engine's reader.
     Pdf(Vec<u8>),
 }
 
-/// Why a file wasn't read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotRead {
     Refused(Refused),
     Unread(Unread),
-    /// A HEIC picture, which nothing memory-safe decodes yet.
     Heif,
-    /// Not text, a PDF or a picture read_file reads.
     Other,
-    /// A text file over `MOST_TEXT_BYTES`.
     TooLarge,
-    /// The system wouldn't give its bytes.
     Failed,
 }
 
-/// Reads what `asked` names within `reach`. Off the UI thread.
 pub fn read(asked: &Asked, reach: &Reach) -> Read {
     let shown = shown_name(&asked.path);
     let (fd, name) = match give::open(&asked.path, reach) {
@@ -177,7 +153,6 @@ pub fn read(asked: &Asked, reach: &Reach) -> Read {
             .and_then(|bytes| read::picture(&bytes, format).map_err(NotRead::Unread))
             .map(Got::Picture),
         Kind::Heif => Err(NotRead::Heif),
-        // The head is too short to judge text by: the whole file is.
         Kind::Text | Kind::Other if size > MOST_TEXT_BYTES => Err(NotRead::TooLarge),
         Kind::Text | Kind::Other => {
             (rest(&mut file, MOST_TEXT_BYTES)).and_then(|bytes| match read::kind_of(&bytes) {
@@ -192,8 +167,6 @@ pub fn read(asked: &Asked, reach: &Reach) -> Read {
     Read { name, got }
 }
 
-/// A text's lines from `asked.offset`, numbered, up to its limit and an answer's room, with
-/// where to read on when there's more.
 fn lines(text: &str, asked: &Asked) -> String {
     let all: Vec<&str> = text.lines().collect();
     if all.is_empty() {
@@ -231,8 +204,6 @@ fn lines(text: &str, asked: &Asked) -> String {
     answer
 }
 
-/// A read's step line in the thread: the done line, naming the pages of a PDF read that isn't
-/// the whole of it (PD1), or a failed one with the table's reason where it has one.
 pub fn line(name: &str, read: Result<Option<(usize, usize, usize)>, NotRead>) -> String {
     let step = Step::Read(name);
     match read {
@@ -250,7 +221,6 @@ pub fn line(name: &str, read: Result<Option<(usize, usize, usize)>, NotRead>) ->
     }
 }
 
-/// The table's reason a PDF or picture wasn't read, for one it has a row for.
 fn unopened(why: Unread) -> Option<Unopened> {
     Some(match why {
         Unread::Locked => Unopened::Locked,
@@ -263,7 +233,6 @@ fn unopened(why: Unread) -> Option<Unopened> {
     })
 }
 
-/// What the assistant is told of a read that wasn't done.
 pub fn told(not: NotRead) -> String {
     match not {
         NotRead::Refused(Refused::TooLarge) | NotRead::TooLarge => {
@@ -283,7 +252,6 @@ pub fn told(not: NotRead) -> String {
     }
 }
 
-/// The real path of a thread's uploads, under the tasks' folder, which the never list holds.
 pub fn uploads(tasks: &Path, agent: &str) -> PathBuf {
     tasks.join("Uploads").join(agent)
 }

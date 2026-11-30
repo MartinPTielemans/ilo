@@ -1,37 +1,22 @@
 # check.sh runs this at 282.
-# On the Mac a launch with no -g, as the Dock's, Finder's and plain `open`'s are, makes the app the
-# active one, which the system does for that launch: the app activates itself only when a shell
-# starts it, as check.sh's driven runs do, which need it active. A launch that asks not to activate
-# the app, as `open -g` does for a script or an app working in the background, puts its window on
-# screen behind the app the user is in, which keeps the front and the keyboard, and the app stays
-# inactive once its UI has shown (#4519). The user's own action then brings it forward: the Dock
-# menu's New Window opens its window in front of Finder's, the app active (#4540). Each launch is
-# made with a Finder window in front. A Mac
-# whose system activates Calculator launched by `open -g` too, as GitHub's hosted macOS 26 runner
-# does, by `open -g` and by NSWorkspace with activates off alike (run 46233897220), skips that
-# launch, saying so: what the app does there can't be told from what the system does.
 
 if [ "$(uname)" != Darwin ]; then
   echo "skip: background: \`open -g\` and the activation it holds back are the Mac's alone"
   exit 0
 fi
 
-# The pid of the app in front as the system has it, or 0 with none.
 frontmost() {
   osascript -l JavaScript -e '
     ObjC.import("AppKit");
     const app = $.NSWorkspace.sharedWorkspace.frontmostApplication;
     app.isNil() ? 0 : app.processIdentifier;'
 }
-# 1 if the app is the active one as the system has it, else 0.
 app_active() {
   osascript -l JavaScript -e "
     ObjC.import('AppKit');
     const app = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($pid);
     !app.isNil() && app.isActive ? 1 : 0;"
 }
-# Brings Finder to the front with a window of the check's folder, the app the user is in for the
-# launch after.
 finder_in_front() {
   finder=$(pgrep -x Finder) || fail "Finder isn't running to be in front"
   open "$PWD/$out"
@@ -41,8 +26,6 @@ finder_in_front() {
   done
   fail "Finder didn't come to the front: the app in front is $(frontmost)"
 }
-# Launches the app by `open`, with -g when $1 is behind or acted, logging to background-$1.log, and
-# sets $pid once it runs. Acted's takes the driver's commands, which send writes to it.
 launch() {
   log="$out/background-$1.log"
   : > "$log"
@@ -52,13 +35,12 @@ launch() {
   if [ "$1" = acted ]; then
     rm -f "$out/drive"
     mkfifo "$out/drive"
-    # Read and written, so the open doesn't wait for the app to read it.
     exec 3<> "$out/drive"
     step=0
     set -- "$@" --env BROWSER_DRIVE=1 --stdin "$out/drive"
   fi
   shift
-  # shellcheck disable=SC2086 # -g or nothing
+  # shellcheck disable=SC2086
   open $g -a "$app" "$@" --stdout "$log" --stderr "$log"
   pid=
   for _ in $(seq 100); do
@@ -68,7 +50,6 @@ launch() {
   done
   [ -n "$pid" ] || fail "open $g didn't launch the app"
 }
-# Quits the app `open` launched, which isn't this shell's child to wait for.
 quit_launched() {
   quit_app
   for _ in $(seq 200); do
@@ -82,8 +63,6 @@ quit_launched() {
   done
   ! pgrep -f "$procs" > /dev/null || fail "Chromium helper processes were left running"
 }
-# 1 if Calculator, launched by `open -g`, comes forward within 5 s of its launch, else 0, and
-# quits it. The system's activation came about a second after the launch where it happened.
 system_activates_background() {
   pkill -x Calculator 2> /dev/null || true
   open -g -a Calculator
@@ -110,7 +89,6 @@ await '^browser: launched by the system$' ||
 await '^browser: first frame at ' || fail "the window launched in front didn't draw"
 ! grep -q '^browser: launched behind$' "$log" ||
   fail "the launch by open put its window behind, the system's activation having come at $(grep -m1 '^browser: activated by the system at ' "$log" | cut -d' ' -f7-)"
-# The system's activation comes from the launch, in its own time.
 for _ in $(seq 100); do
   [ "$(app_active)" = 1 ] && break
   sleep 0.1
@@ -126,7 +104,6 @@ if [ "$(system_activates_background)" = 1 ]; then
 fi
 finder_in_front
 launch behind
-# Whether the app was active at each step, for a failure to say when it came forward.
 steps=
 await '^browser: launched by the system$' ||
   fail "open -g's launch wasn't the system's: $(grep -m1 '^browser: launched ' "$log")"
@@ -135,8 +112,6 @@ await '^browser: window on screen at ' || fail "the window launched behind didn'
 steps="$steps shown:$(app_active)"
 grep -q '^browser: launched behind$' "$log" ||
   fail "the launch by open -g put its window in front, by step$steps: $(grep -m1 '^browser: activated by the system at ' "$log")"
-# The UI out from under the launch picture, the launch's last step, by which Chromium has shown the
-# window and the tabs it brought back.
 await '^browser: UI shown at ' || fail "the UI launched behind didn't come out from under the launch picture"
 steps="$steps ui:$(app_active)"
 [ "$(app_active)" = 0 ] ||
@@ -145,12 +120,6 @@ front=$(frontmost)
 [ "$front" = "$finder" ] || fail "the launch by open -g took the front from Finder, to $front"
 quit_launched
 
-# The user's own action after a launch by `open -g` brings the app forward, where the app's own
-# activations wait for the system's: the Dock menu's New Window, as the menu bar's Little ilo button
-# and a needs-you notification's click do too, opens its window in front, with the keyboard. It's
-# chosen in the Dock's own menu, through System Events, as the system lets an app come forward on
-# the user's action alone, which the driver's dock command, from inside the app, isn't.
-# Chooses $1 in the app's Dock menu, or fails where System Events isn't allowed to.
 dock_choose() {
   osascript - "$(basename "$app" .app)" "$1" << 'EOF' > "$out/background-dock.txt" 2>&1
 on run argv
@@ -190,7 +159,6 @@ for _ in $(seq 100); do
   sleep 0.1
 done
 active_after=$(app_active)
-# Driven, where it is: the last window opened, the Dock menu's.
 send window "$(grep -c '^browser: window opened ' "$log")" behind
 send stack
 ../tools/window-screenshot.sh "$pid" "$out/background-acted.png" all || fail "no window to capture"

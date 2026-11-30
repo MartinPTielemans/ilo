@@ -1,10 +1,5 @@
 import { TextPage } from "./text-page";
 
-/**
- * What an address with no page shows. The catch-all route renders it, and the build prerenders that
- * once as /404.html, which Cloudflare serves for any address it has no file for. Its title and
- * noindex are in the component, which React puts in the head.
- */
 export function NotFound() {
   return (
     <>

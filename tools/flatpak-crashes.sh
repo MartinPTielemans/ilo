@@ -1,12 +1,4 @@
 #!/bin/bash
-# Crashes each kind of process of the installed Flatpak on purpose and checks that each crash leaves
-# a minidump in the profile's Crashpad folder (#2454): a renderer, the GPU process and the browser,
-# each with SIGSEGV, and the browser with SIGABRT, as a Rust panic ends, since the prod app has no
-# way to start one. The signals come from outside, as Chromium's crash pages don't load from a
-# launch argument in the prod app. Each minidump must be of that kind of process, as its ptype
-# annotation says, and hold its threads' stacks. The profile is new, so Send Crash Reports is off
-# and nothing leaves the machine.
-# Usage: flatpak-crashes.sh <out>, in a session with a display, as flatpak.yml runs it.
 set -eu
 out=$1
 mkdir -p "$out"
@@ -20,8 +12,6 @@ pending() {
   find "$crashpad/pending" -name '*.dmp' 2> /dev/null | wc -l
 }
 
-# The app's processes as the host numbers them, each with its kind. Chromium's set their title,
-# which puts their arguments in one string.
 procs() {
   for p in $(pgrep -f '^/app/ilo/chrome'); do
     args=$(tr '\0' ' ' < "/proc/$p/cmdline" 2> /dev/null) || continue
@@ -30,19 +20,13 @@ procs() {
     echo "$p ${kind:-browser}"
   done
 }
-# Reads every line, as an awk that exits at the first match leaves procs writing to a closed pipe.
 pid_of() {
   procs | awk -v k="$1" '$2 == k && !found++ { print $1 }'
 }
 
-# Starts the Flatpak on a page of its own, logging to $out/$1.log, and waits for its UI and the
-# page's renderer.
 page='data:text/html,<title>crash</title><h1>crash</h1>'
 launch() {
   log=$out/$1.log
-  # A checked launch, as off a check the app has Chromium write no ERROR line (#3731). The
-  # "without ptrace" lines counted below are Crashpad's handler's, which never reads that switch,
-  # and this keeps the count from depending on it.
   flatpak run --env=BROWSER_URL="$page" --env=BROWSER_CHECK=1 app.ilo.browser > "$log" 2>&1 &
   fpid=$!
   for _ in $(seq 120); do
@@ -62,7 +46,6 @@ stop() {
   wait "$fpid" 2> /dev/null || true
 }
 
-# Sends signal $2 to the $1 and checks that a minidump of it comes within 30 s.
 crash() {
   kind=$1
   pid=$(pid_of "$kind")
@@ -75,7 +58,6 @@ crash() {
   done
   [ "$(pending)" -gt "$before" ] || fail "the $kind's SIG$2 left no minidump in $crashpad/pending"
   dump=$(ls -t "$crashpad"/pending/*.dmp | head -1)
-  # Its process's kind and how many of its threads have their stack, from the minidump.
   read -r ptype stacks threads <<< "$(python3 -I - "$check" "$dump" << 'EOF'
 import struct, sys
 sys.path.insert(0, sys.argv[1])

@@ -1,42 +1,4 @@
 #!/bin/bash
-# Captures the same screens of the preview at 1280 by 800 and lays them side by side in sheet.png,
-# so text that fits on the Mac but not in another system's faces or windows shows without anyone
-# taking screenshots: on Linux on Wayland and on X11, each in a headless sway session of its own
-# (tools/headless.sh), and on Windows, a CI runner's, its desktop (tools/window-capture.ps1).
-# The screens: the sidebar with tabs, on the left and on the right, where the window's buttons are
-# at the window's right corner (#2375), and with it on the right the Library and its Spaces, on the
-# sidebar's side, the window's buttons on its column (#2375), the command bar, a tab's context menu,
-# Site Controls, the icon picker, the delete-Space dialog, the sidebar of a Space whose theme has
-# three colours, whose dot in the switcher draws all three (#1354), Peek over the page, its card a
-# hole the shell's page shows through, and more Spaces than fit (#1401): 16 in the switcher of a
-# sidebar 300 wide, and 8 in the Library's Spaces in a window 1100 wide, and Settings › Sync signed
-# in, a page taller than the card, at Settings' 720 by 480 least size, scrolled, the section's name
-# held at the card's top (a page that fits never scrolls, #2102), and the URL
-# field's translate mark lit under the pointer, light and dark (#2112), the foot bar with two lines
-# over the page's bottom, as pointing's, whose keys read as this system's menus write them (#2380),
-# Settings › Agents' Model menu for Claude, Sonnet chosen, and for Codex, on its own default, which
-# names its model, light and dark (#2455), and its Model rows, one assistant signed in and one not,
-# then Access and Notifications under them, light and dark (#4100), and the safe-start card at the
-# sidebar's foot, light and dark,
-# and in the narrowest sidebar with ad blocking off (#2345), a Live Folder of made-up pull
-# requests, open light and dark, closed with its count, signed out and after a failed refresh,
-# light and dark, with its tooltip then, the Space's menu with Live Folders open, light and dark,
-# the folder's menu, and in the narrowest sidebar, and frames of a press on its row, 4 s in, for a
-# video of it (#2979), on Wayland, the footer's menu control, which only Linux and Windows draw, at
-# rest and with its menu open above it, light and dark (#3148), and Library › Boards, light and dark, a Board's row's menu,
-# and the protected-media note, whose card a Board's refused save follows in the page (#3073), the
-# keyboard's ring on New Tab's row in an empty Space, light and dark (#3151), and on Library ›
-# Boards' second row, light and dark (#3238), an outside agent's card at work, done, and done
-# with a page to open, light and dark (#3652), and Settings › Agents with the ilo command's row not
-# there, there, and in a folder the shell doesn't search, light and dark, and its two longest
-# lines in Settings' narrowest window, and a Flatpak's, not there and there with the line to run
-# on the host, light and dark and in the narrowest window (#3667), and first run's sheet at its welcome and its
-# colour, light and dark (#4093). The preview's Linux host places no window, so sway
-# puts Site Controls, the icon picker and the tooltip in the middle rather than where the Mac's host
-# would.
-# It reports: a screen that won't capture is a gap in the sheet and a line on stderr, never a
-# failure.
-# Usage: tools/parity.sh <preview> <output directory>
 set -uo pipefail
 [ $# -eq 2 ] || { echo "usage: $0 <preview> <output directory>" >&2; exit 2; }
 preview=$(realpath "$1")
@@ -45,11 +7,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 face=$here/../app/assets/fonts/Inter-Regular.ttf
 if command -v magick >/dev/null; then convert=(magick) montage=(magick montage); else convert=(convert) montage=(montage); fi
 
-# Each screen: its name, what it waits for in the preview's log, and the preview's settings, as
-# shell words, so a value with spaces is quoted, and for one taken under the pointer, what the
-# preview logs ending in the point the pointer goes to. An overlay, a window of its own, waits for
-# its line of the first frame seen: on X11 the picture can hold still before that frame reaches
-# the output, so a line logged as it's shown let a capture miss it (#3805).
 screens=(
   "sidebar|drawn at|"
   "sidebar-right|drawn at|PREVIEW_SIDEBAR_RIGHT=1"
@@ -140,11 +97,7 @@ case $(uname -s) in
     drag=$here/../app/target/release/drag
     ;;
 esac
-# Captures the screen, with the preview's settings in the environment, and with a point, again
-# with the pointer there, at the window's own point, as the window fills the output. A headless
-# sway seat has no pointer, so check/drag lends it one, which lives until the capture's taken; it
-# moves twice, as the window may take the seat's pointer only once the first move has given it one.
-capture() { # <system> <output.png> <ready> [<point>]
+capture() {
   local then=() point=()
   [ -z "${4:-}" ] || point=(-Point "$4")
   [ -z "${4:-}" ] || then=(--then "set -e; at=\$(grep -m1 '$4' \"\$LOG\" | awk '{ print \$(NF - 1), \$NF }')
@@ -176,13 +129,10 @@ for screen in "${screens[@]}"; do
     tiles+=(-label "$name, $system" "$png")
   done
 done
-# The frames: grim as fast as it goes once the folder's rows are still, to 2 s after the press,
-# which the preview logs, named by the ms since the first, with the press's ms in press. A press
-# before the first frame, or none in 10 s, is no capture, never frames that missed it.
 if [ "${systems[0]}" = wayland ]; then
   frames=$out/wayland/live-folder-press-frames
   mkdir -p "$frames"
-  # shellcheck disable=SC2016 # headless.sh runs it, with LOG its program's log.
+  # shellcheck disable=SC2016
   grab='set -e
     ms() { date +%s%3N; }
     ! grep -q "^browser: preview press$" "$LOG" || { echo "pressed before the first frame" >&2; exit 1; }

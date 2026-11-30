@@ -10,11 +10,9 @@
 namespace browser_core {
 namespace {
 
-// Where ExtensionPrefs keeps uBlock Origin's entry, and the list in it.
 constexpr char kExtensions[] = "extensions.settings";
 constexpr char kOldList[] = "oghkpboejbohceocapipmnjifoklonij.browser_core_off_sites";
 
-// A profile's prefs, with the sites uBlock Origin kept in its entry of the extension prefs.
 class AdBlockOffSitesTest : public testing::Test {
  protected:
   void SetUp() override {
@@ -25,7 +23,6 @@ class AdBlockOffSitesTest : public testing::Test {
     prefs_.SetDict(kExtensions, std::move(extensions));
   }
 
-  // uBlock Origin's list, as ExtensionPrefs::ReadPrefAsList gives it.
   const base::ListValue* Old() const {
     return prefs_.GetDict(kExtensions).FindListByDottedPath(kOldList);
   }
@@ -46,15 +43,12 @@ TEST_F(AdBlockOffSitesTest, CarriesTheOldListOverOnceInItsOrder) {
   CarryOverAdBlockOffSites(&prefs_, Old());
   EXPECT_EQ(Kept(), Sites());
   EXPECT_TRUE(prefs_.GetBoolean(kAdBlockOffSitesCarriedPref));
-  // The old list is left as it was, the way back for a release.
   ASSERT_TRUE(Old());
   EXPECT_EQ(*Old(), Sites());
 }
 
 TEST_F(AdBlockOffSitesTest, AnEmptiedListStaysEmpty) {
   CarryOverAdBlockOffSites(&prefs_, Old());
-  // The user turns ad blocking back on on every site, and the profile loads
-  // again.
   prefs_.SetList(kAdBlockOffSitesPref, base::ListValue());
   CarryOverAdBlockOffSites(&prefs_, Old());
   EXPECT_TRUE(Kept().empty());
@@ -63,8 +57,6 @@ TEST_F(AdBlockOffSitesTest, AnEmptiedListStaysEmpty) {
 }
 
 TEST_F(AdBlockOffSitesTest, ALaterOldListIsNotTakenUp) {
-  // A profile with no old list is done at once, so nothing it writes there
-  // later comes back.
   CarryOverAdBlockOffSites(&prefs_, nullptr);
   EXPECT_TRUE(prefs_.GetBoolean(kAdBlockOffSitesCarriedPref));
   CarryOverAdBlockOffSites(&prefs_, Old());
@@ -79,5 +71,5 @@ TEST_F(AdBlockOffSitesTest, TheProfilesOwnListWins) {
   EXPECT_EQ(*Old(), Sites());
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

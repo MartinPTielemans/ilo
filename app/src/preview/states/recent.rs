@@ -1,5 +1,3 @@
-//! Recent's made-up answers.
-
 use crate::*;
 
 pub(crate) fn recent_answers(state: &str) -> Vec<browser::recent::Answer> {

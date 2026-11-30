@@ -1,15 +1,8 @@
-//! A permission the browser refused a page a thread holds is one entry in the activity log, in the
-//! kind's own sentence with the site as the one stopped. The core's entry names the kind by a code
-//! word and gives a code word for a reason; the user reads neither.
-
 use super::*;
 use crate::product::PRODUCT;
 
-/// The reason the core gives with every such entry: a code word, the same for every kind.
 const REASON: &str = "agent_space";
 
-/// Each kind with a sentence of its own, by the core's code word, and what its site was stopped
-/// from.
 const KINDS: [(&str, &str); 20] = [
     ("camera", "using the camera"),
     ("camera_pan_tilt_zoom", "using the camera"),
@@ -36,10 +29,8 @@ const KINDS: [(&str, &str); 20] = [
     ("digital_identity", "asking for a digital ID"),
 ];
 
-/// Kinds with no sentence of their own.
 const OTHERS: [&str; 4] = ["midi", "local_fonts", "idle_detection", "a_kind_made_later"];
 
-/// The entry's row as the activity log draws it: its title, and what it says under it of why.
 fn row(action: &str, site: &str) -> (String, String) {
     let did = tools::Did {
         tool: action.into(),
@@ -73,8 +64,6 @@ fn every_other_kind_takes_the_one_sentence() {
     }
 }
 
-/// A page with no host to give, as a blank one, is `a page` in the site's place, from one place, in
-/// each kind's whole sentence.
 #[test]
 fn a_page_with_no_host_is_a_page_in_every_sentence() {
     assert_eq!(tools::stopped_site(""), "a page");
@@ -93,8 +82,6 @@ fn a_page_with_no_host_is_a_page_in_every_sentence() {
     }
 }
 
-/// A page's file dialog the core cancelled is the file picker's entry, whichever action it came
-/// under, and its row says the one sentence and nothing of why under it.
 #[test]
 fn a_cancelled_file_dialog_is_the_file_pickers_sentence() {
     let why = "Agents can't use system file dialogs, so the page was told it was cancelled.";
@@ -126,9 +113,6 @@ fn the_sentence_is_the_same_done_or_refused() {
     assert_eq!(tools::step_title(&did, tools::Tense::Now), failed);
 }
 
-/// The core's entry, as it comes for the page in tab 20 of Claude Code's Space, is in the log with
-/// the page's host alone, and its row never says the entry's code word or its reason. Nor the
-/// kind's, where the kind has no sentence of its own: it stands in the entry only.
 #[gpui::test]
 fn the_row_never_says_the_cores_code_words(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);
@@ -155,7 +139,6 @@ fn the_row_never_says_the_cores_code_words(cx: &mut TestAppContext) {
     }
 }
 
-/// A device's refusal keeps the chooser's sentence under its row, as any other refusal keeps its.
 #[test]
 fn another_refusal_keeps_its_sentence() {
     let chooser = "The page asked for a device, which only the user can give.";
@@ -163,9 +146,6 @@ fn another_refusal_keeps_its_sentence() {
     assert_eq!(tools::refusal_shown("click", "Not a tab."), "Not a tab.");
 }
 
-/// The reason the core gives for a question it cancelled in a handed tab the user themself took
-/// over is matched whole and kept as every other entry's. Anything that is not that code whole is
-/// kept as it came.
 #[test]
 fn the_users_hold_reason_is_kept_as_every_other_entrys() {
     assert_eq!(tools::kept_reason(tools::USERS_HOLD), REASON);
@@ -183,9 +163,6 @@ fn the_users_hold_reason_is_kept_as_every_other_entrys() {
     }
 }
 
-/// The core's entry with that reason, for the camera and for the microphone, is in the activity
-/// log by the reason every other has, and so are the line for the core's entry, the line for the
-/// log's own and the thread's file once it is over: none of them ever holds the code.
 #[gpui::test]
 fn neither_log_line_nor_the_past_threads_file_holds_the_users_hold_code(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -236,9 +213,6 @@ fn neither_log_line_nor_the_past_threads_file_holds_the_users_hold_code(cx: &mut
     assert!(!file.contains(tools::USERS_HOLD), "{file}");
 }
 
-/// No entry an agent's call can cause has that code for its reason: not by a tool of its name, by
-/// the code as any argument's words, or by any road an entry is made on. Only the core's own entry
-/// comes with it, and the log keeps that one by the other reason too.
 #[gpui::test]
 fn no_entry_an_agents_call_can_cause_has_the_users_hold_code_for_its_reason(
     cx: &mut TestAppContext,

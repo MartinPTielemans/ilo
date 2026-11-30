@@ -1,13 +1,4 @@
 #!/bin/bash
-# Proves tools/update-order.py: its port of Sparkle's comparator on Sparkle 2.10.1's own cases
-# (Tests/SUVersionComparisonTest.m), then the release shapes it meets, each a scratch history:
-# 0.3.0 tagged before version.sh, then a build that shows 0.1.0, which every updater is offered;
-# that release renamed ilo-v0.3.0, which is still the one before; a later release after version.sh;
-# and a build whose four-part version went down, as packaging the shown version would have, which
-# it refuses. It changes nothing here. On a Mac with SPARKLE_FRAMEWORKS naming the folder that
-# holds the Sparkle.framework app/setup.sh pins, every case also goes through that framework's own
-# comparator, which has to agree with the port.
-# Usage: [SPARKLE_FRAMEWORKS=<folder>] tools/update-order-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 scratch=$(mktemp -d)
@@ -17,8 +8,6 @@ export GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@example.test
 export GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@example.test
 failed=0
 
-# Sparkle's cases: a < b, a = b, a > b. Each pair, both ways round, goes in pairs.tsv with the
-# port's answer.
 python3 -I - "$here/tools" "$scratch/pairs.tsv" <<'EOF' || failed=1
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -66,7 +55,6 @@ print(f"comparator: {sum(map(len, (ascending, equal, descending)))} of Sparkle's
 sys.exit(1 if wrong else 0)
 EOF
 
-# The framework the Mac app ships, on the same pairs: -1, 0 or 1, as NSComparisonResult is.
 if [ -n "${SPARKLE_FRAMEWORKS:-}" ]; then
   cat > "$scratch/sparkle.m" <<'EOF'
 #import <Foundation/Foundation.h>
@@ -101,8 +89,6 @@ EOF
   fi
 fi
 
-# A commit on the scratch history, showing `$1` and holding `$2`'s version.sh: none, today's, or
-# one that packs the shown version, as package.sh did before.
 commit() {
   mkdir -p app/platform/windows/package
   printf '[package]\nname = "browser"\nversion = "%s"\n' "$1" > app/Cargo.toml
@@ -114,7 +100,6 @@ commit() {
   git add -A && git commit -q --allow-empty -m "$1"
 }
 
-# Runs update-order.py in the scratch history, and fails unless it exits `$1` and says `$2`.
 expect() {
   local out rc
   out=$(python3 -I "$here/tools/update-order.py" ${3:+"$3"} 2>&1)

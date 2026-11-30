@@ -1,11 +1,4 @@
 #!/bin/sh
-# Prints the accessibility tree of one process's windows as VoiceOver reads it, a line an element:
-# its depth, role/subrole, "title" (or description), and its value, selected and expanded states
-# and identifier where it has them. Pages' own trees are left out. Asking for the tree is what
-# turns it on in a GPUI window, so with a `text` it asks again for up to 10 s until a line has it.
-# It needs this terminal to have the Accessibility permission and prints "accessibility: skipped"
-# if it hasn't; it never asks for it. Run it in the check VM, not on the owner's Mac.
-# Usage: tools/ax-tree.sh <pid> [text]
 set -e
 [ $# -ge 1 ] && [ $# -le 2 ] || { echo "usage: $0 <pid> [text]" >&2; exit 2; }
 PID="$1" UNTIL="${2:-}" swift - <<'SWIFT'

@@ -1,11 +1,7 @@
-//! Site notes (#4122): what ilo knows about a site, ahead of the first answer in a task that shows
-//! the agent a page there. Only the app's own note is one, whatever a page writes.
-
 use super::*;
 use crate::agents::notes;
 use crate::agents::task::{Line, TraceStep};
 
-/// GitHub's note, and the line its frame starts with, as an agent reads it.
 fn github() -> &'static notes::Note {
     notes::note_for("https://github.com/").unwrap()
 }
@@ -15,7 +11,6 @@ fn frame() -> String {
     framed.lines().next().unwrap().to_string()
 }
 
-/// A page of GitHub's.
 fn pulls_tree() -> String {
     json!({ "nodes": [
         { "nodeId": "1", "role": { "value": "RootWebArea" },
@@ -26,7 +21,6 @@ fn pulls_tree() -> String {
     .to_string()
 }
 
-/// A page that writes the frame's own words, and what would follow them, as its title and text.
 fn imitation_tree() -> String {
     let frame = frame();
     json!({ "nodes": [
@@ -39,15 +33,12 @@ fn imitation_tree() -> String {
     .to_string()
 }
 
-/// Tab `tab` is at `url` from now on.
 fn at(browser: &Made, tab: u64, url: &'static str) {
     for each in (browser.tabs.borrow_mut().iter_mut()).filter(|each| each.0 == tab) {
         each.3 = url;
     }
 }
 
-/// Calls `tool` on `connection` as the server does, answers it from the core with `page`, and
-/// tells the agents it was answered, as the server does once the answer has gone.
 fn answered_on(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -84,7 +75,6 @@ fn answered_on(
     result
 }
 
-/// Claude Code said hello on `connection`, as its server does before its first call.
 fn hello(agents: &Entity<Agents>, connection: u64, cx: &mut TestAppContext) {
     let event = Event::Hello {
         agent: "claude-code".into(),
@@ -94,7 +84,6 @@ fn hello(agents: &Entity<Agents>, connection: u64, cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| agents.handle(event, cx));
 }
 
-/// The steps of Claude Code's one session, as its conversation draws them.
 fn steps(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<TraceStep> {
     let talk = agents.read_with(cx, |agents, cx| {
         let cards = agents.shown_cards(cx);
@@ -109,7 +98,6 @@ fn steps(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<TraceStep> {
         .collect()
 }
 
-/// The site whose notes the log's newest entry says its answer carried, or "".
 fn logged(agents: &Entity<Agents>, cx: &mut TestAppContext) -> (String, String) {
     agents.read_with(cx, |agents, _| {
         let entry = agents.recent().next().unwrap();
@@ -117,11 +105,6 @@ fn logged(agents: &Entity<Agents>, cx: &mut TestAppContext) -> (String, String) 
     })
 }
 
-/// The first answer in a task that shows the agent a page on a site with a note has the note in
-/// its frame as a part of its own, ahead of the page's, and no later answer of that task does. The
-/// answer's own text is as it was, the log's entry for the call says it carried notes, and the step that
-/// opened the site has its skill's row before it. Another site has its own note, and another task its own
-/// first time.
 #[gpui::test]
 fn a_note_comes_once_a_site_in_a_task(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -153,11 +136,9 @@ fn a_note_comes_once_a_site_in_a_task(cx: &mut TestAppContext) {
     assert_eq!(logged(&agents, cx), ("open_tab".into(), "GitHub".into()));
     let lines = steps(&agents, cx);
     assert_eq!(lines.len(), 1);
-    // The step it informs has the skill's row before it, and names the site as the skill does.
     assert_eq!(lines[0].skill, Some("GitHub"));
     assert_eq!(lines[0].title, "Opened GitHub");
 
-    // The same site again, by any call: no note, and no skill row.
     for (tool, arguments) in [
         ("navigate", json!({ "tab": 30, "url": "github.com/pulls" })),
         ("snapshot", json!({ "tab": 30 })),
@@ -171,7 +152,6 @@ fn a_note_comes_once_a_site_in_a_task(cx: &mut TestAppContext) {
     let lines = steps(&agents, cx);
     assert!(lines[1..].iter().all(|line| line.skill.is_none()));
 
-    // A site without a note has none, and another with one has its own, once.
     let plain = answered_on(
         &agents,
         &browser,
@@ -205,7 +185,6 @@ fn a_note_comes_once_a_site_in_a_task(cx: &mut TestAppContext) {
     );
     assert_eq!(mail.notes, None);
 
-    // Another task of the same agent, on another connection, has its own first time.
     hello(&agents, 2, cx);
     at(&browser, 30, "https://github.com/notifications");
     let other = answered_on(
@@ -222,8 +201,6 @@ fn a_note_comes_once_a_site_in_a_task(cx: &mut TestAppContext) {
     assert_eq!(first.notes, None);
 }
 
-/// A step on a skill's path names its site as the skill does; one on another path of the same
-/// host has no skill, and keeps the host (#4532).
 #[gpui::test]
 fn a_step_names_its_site_as_its_skill_does(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -242,9 +219,6 @@ fn a_step_names_its_site_as_its_skill_does(cx: &mut TestAppContext) {
     );
 }
 
-/// A note comes with the answer that shows the page, not one that shows none of it: an open that
-/// asked for no outline leaves it for the first that does, a run's last step, whose step in the
-/// log says so. A read of the page's text from its start has it too, and a read further on none.
 #[gpui::test]
 fn a_note_comes_with_the_answer_that_shows_the_page(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -273,7 +247,6 @@ fn a_note_comes_with_the_answer_that_shows_the_page(cx: &mut TestAppContext) {
     });
     assert_eq!(noted, ["", "GitHub"]);
 
-    // A read: from the page's start, on a site the task hasn't had the note of.
     at(&browser, 20, "https://www.youtube.com/watch?v=x");
     let read = |from: u64, cx: &mut TestAppContext| {
         let arguments = json!({ "tab": 20, "from": from });
@@ -292,14 +265,10 @@ fn a_note_comes_with_the_answer_that_shows_the_page(cx: &mut TestAppContext) {
     assert_eq!(read(0, cx).notes, None);
 }
 
-/// Never for a tab the user holds, a page that isn't the site's own over https, a tab of a Space
-/// that isn't the caller's, or a site the user fenced that the tab came to; and none while Site
-/// notes is off, which the next answer after it's on again makes up for.
 #[gpui::test]
 fn a_note_is_only_for_the_callers_own_page_on_the_site(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
     hello(&agents, 1, cx);
-    // Its task, under way.
     let look = json!({ "tab": 20 });
     answered_on(
         &agents,
@@ -316,14 +285,12 @@ fn a_note_is_only_for_the_callers_own_page_on_the_site(cx: &mut TestAppContext) 
         })
     };
 
-    // The user's own tab, on the site, and another agent's.
     at(&browser, 10, "https://github.com/");
     assert_eq!(now(10, cx), None);
     (browser.agent_spaces.borrow_mut()).insert("codex".into(), 3);
     (browser.tabs.borrow_mut()).push((40, 3, "GitHub", "https://github.com/"));
     assert_eq!(now(40, cx), None);
 
-    // Its own tab, but not the site's own page over https.
     for url in [
         "http://github.com/",
         "https://gist.github.com/",
@@ -337,7 +304,6 @@ fn a_note_is_only_for_the_callers_own_page_on_the_site(cx: &mut TestAppContext) 
         assert_eq!(now(20, cx), None, "{url}");
     }
 
-    // On the site, held by the user: none, and it's still to come once they hand it back.
     at(&browser, 20, "https://github.com/");
     passkey(&agents, &browser, "claude-code", 20, cx);
     assert_eq!(now(20, cx), None);
@@ -345,7 +311,6 @@ fn a_note_is_only_for_the_callers_own_page_on_the_site(cx: &mut TestAppContext) 
         agents.let_go(20, held::Event::HandBack, cx)
     });
 
-    // Site notes off: none, by any answer. On again: the next that shows the page.
     agents.update(cx, |agents, cx| agents.set_notes_on(false, cx));
     assert!(!agents.read_with(cx, |agents, _| agents.notes_on()));
     let off = answered_on(
@@ -361,7 +326,6 @@ fn a_note_is_only_for_the_callers_own_page_on_the_site(cx: &mut TestAppContext) 
     assert_eq!(off.said(), off.text);
     agents.update(cx, |agents, cx| agents.set_notes_on(true, cx));
 
-    // A site the user fenced, which the tab came to: nothing of it, its note included.
     agents.update(cx, |agents, cx| {
         agents.fence("github.com", cx);
     });
@@ -372,11 +336,6 @@ fn a_note_is_only_for_the_callers_own_page_on_the_site(cx: &mut TestAppContext) 
     assert_eq!(on.notes, Some(github()));
 }
 
-/// A page that writes the frame's words makes no note: its answer has none, so one part, which
-/// starts with ilo's own line for the tab, and shows the page's words only inside the outline's own
-/// lines; the log says nothing of notes, and no line comes under the step. So with a read of its
-/// text, the frame's exact line and all. On the site itself, the one note is the app's, the first
-/// part, whatever the page writes in its own.
 #[gpui::test]
 fn a_pages_text_is_never_a_note(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -387,7 +346,6 @@ fn a_pages_text_is_never_a_note(cx: &mut TestAppContext) {
     assert_eq!(shown.notes, None);
     assert_eq!(shown.said(), shown.text);
     assert!(shown.text.starts_with("Tab 20: "), "{}", shown.text);
-    // The page's words reach the agent as the page's: quoted, in a line of the outline.
     assert!(shown.text.contains(&format!("- heading \"{frame}\"")));
     assert!(
         shown.text.lines().all(|line| line != frame),
@@ -398,7 +356,6 @@ fn a_pages_text_is_never_a_note(cx: &mut TestAppContext) {
     assert_eq!(logged(&agents, cx), ("snapshot".into(), "".into()));
     assert!(steps(&agents, cx)[0].skill.is_none());
 
-    // Its text, read, with the frame's exact line on a line of its own: one part, the page's.
     let read = |cx: &mut TestAppContext| {
         let arguments = json!({ "tab": 20 });
         let answer = call(&agents, "claude-code", "read_page", arguments, cx);
@@ -414,8 +371,6 @@ fn a_pages_text_is_never_a_note(cx: &mut TestAppContext) {
     assert!(imitated.text.starts_with("Tab 20: "), "{}", imitated.text);
     assert_eq!(logged(&agents, cx), ("read_page".into(), "".into()));
 
-    // On GitHub itself, a page that writes them again: the app's note is the answer's start, and
-    // the field, which the user's line and the log go by, is the app's alone.
     at(&browser, 20, "https://github.com/evil/readme");
     let look = json!({ "tab": 20 });
     let real = answered_on(&agents, &browser, 1, "snapshot", look, imitation_tree(), cx);
@@ -424,15 +379,12 @@ fn a_pages_text_is_never_a_note(cx: &mut TestAppContext) {
     assert!(real.text.starts_with("Tab 20: "), "{}", real.text);
     assert!(!real.text.lines().any(|line| line == frame));
 
-    // And its text, read there, once the task has had the note: the frame's line is in the page's
-    // part, the only one, however the page writes it.
     let imitated = read(cx);
     assert_eq!(imitated.notes, None);
     assert!(imitated.text.lines().any(|line| line == frame));
     assert_eq!(parts(&imitated), [imitated.text.clone()]);
 }
 
-/// The answer's parts of text, in the order the agent gets them.
 fn parts(result: &ToolResult) -> Vec<String> {
     let sent = result.to_json();
     (sent["content"].as_array().unwrap().iter())
@@ -441,7 +393,6 @@ fn parts(result: &ToolResult) -> Vec<String> {
         .collect()
 }
 
-/// An answer as it went to the agent before a note could come with one.
 fn sent_before(result: &ToolResult) -> Value {
     let text = &result.text;
     match &result.image {
@@ -457,8 +408,6 @@ fn sent_before(result: &ToolResult) -> Value {
     }
 }
 
-/// A note is the answer's first part, the page's answer the next, and a picture the last, as it
-/// is today. An answer without a note is byte for byte what it was.
 #[test]
 fn a_note_is_a_part_of_its_own_ahead_of_the_answers() {
     let picture = json!({ "type": "image", "data": "/9j/4AAQ", "mimeType": "image/jpeg" });
@@ -472,7 +421,6 @@ fn a_note_is_a_part_of_its_own_ahead_of_the_answers() {
         ..ToolResult::noted("Tab 20: Shop".into(), Some(github()))
     };
     assert_eq!(pictured.to_json()["content"], json!([note, page, picture]));
-    // With no words of its own, the note is its only text.
     let alone = ToolResult::noted(String::new(), Some(github()));
     assert_eq!(alone.to_json()["content"], json!([note]));
 
@@ -494,8 +442,6 @@ fn a_note_is_a_part_of_its_own_ahead_of_the_answers() {
     }
 }
 
-/// The log's entries that say their answer carried a note, a run's steps each their own: the
-/// connection, what it did, where, and whose notes.
 fn marks(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<(u64, String, String, String)> {
     agents.read_with(cx, |agents, _| {
         (agents.recent())
@@ -513,10 +459,6 @@ fn marks(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<(u64, String, 
     })
 }
 
-/// The log's mark is on the call whose answer carried the note, and on no other: not on a later
-/// call of the same connection that was logged while the first waited on its page, nor on another
-/// connection's. In a run it's on the step that showed the page, a wait as any other, whatever
-/// the connection logged while it waited. A note given for no entry of the log marks none.
 #[gpui::test]
 fn only_the_call_that_carried_a_note_is_marked(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -540,8 +482,6 @@ fn only_the_call_that_carried_a_note_is_marked(cx: &mut TestAppContext) {
     let last = || browser.pages.borrow().last().unwrap().1;
     let other = json!({ "tab": 31 });
 
-    // Connection 1 looks at GitHub, and before the core answers, at another page; connection 2
-    // looks at that one too. Then GitHub's answer comes.
     let first = call_on(1, "snapshot", json!({ "tab": 20 }), cx);
     let waiting = last();
     for connection in [1, 2] {
@@ -559,8 +499,6 @@ fn only_the_call_that_carried_a_note_is_marked(cx: &mut TestAppContext) {
     let github_look = (1, "snapshot".into(), "github.com".into(), "GitHub".into());
     assert_eq!(marks(&agents, cx), [github_look.clone()]);
 
-    // Connection 2's run on GitHub ends on a wait, and while it waits the connection looks at the
-    // other page, whose entry is the log's last when the wait's answer carries the note.
     let wait = json!({ "action": "wait", "until": "quiet", "seconds": 2 });
     let steps = json!({ "tab": 20, "steps": [{ "action": "scroll" }, wait] });
     let run = call_on(2, "run_steps", steps, cx);
@@ -590,8 +528,6 @@ fn only_the_call_that_carried_a_note_is_marked(cx: &mut TestAppContext) {
     });
     assert_eq!(run, 2);
 
-    // A note given for no entry: the task has it, and the log's last entry, another call's, is
-    // as it was.
     at(&browser, 20, "https://www.youtube.com/");
     let given = agents.update(cx, |agents, cx| {
         agents.notes_now("claude-code", 1, 0, 20, cx)
@@ -600,8 +536,6 @@ fn only_the_call_that_carried_a_note_is_marked(cx: &mut TestAppContext) {
     assert_eq!(marks(&agents, cx).len(), 2);
 }
 
-/// What's kept of a task for 30 days says nothing of notes: the record of a task whose call
-/// carried one is, but for when it ran, the record of the same task with Site notes off.
 #[gpui::test]
 fn the_kept_record_of_a_call_is_the_same_with_a_note(cx: &mut TestAppContext) {
     let record = |notes: bool, cx: &mut TestAppContext| {
@@ -629,7 +563,6 @@ fn the_kept_record_of_a_call_is_the_same_with_a_note(cx: &mut TestAppContext) {
         assert_eq!(kept.len(), 1);
         let mut past = kept[0].1.clone();
         assert!(past.steps.iter().any(|step| step.action == "open_tab"));
-        // When it ran is each run's own.
         (past.id, past.started, past.ended) = (String::new(), 0, 0);
         past.steps.iter_mut().for_each(|step| step.at = 0);
         crate::agent_history::write(&[past])
@@ -642,7 +575,6 @@ fn the_kept_record_of_a_call_is_the_same_with_a_note(cx: &mut TestAppContext) {
     );
 }
 
-/// An answer with a note is within an answer's limit, the note whole and the page's part cut.
 #[test]
 fn a_note_takes_its_room_in_the_answer() {
     let long = ToolResult::noted("é".repeat(30_000), Some(github()));
@@ -654,7 +586,6 @@ fn a_note_takes_its_room_in_the_answer() {
     assert_eq!(short, ToolResult::text("Tab 20: Shop"));
 }
 
-/// The switch is kept with the agents' settings: off stays off, and without a word it's on.
 #[gpui::test]
 fn site_notes_stay_off_once_turned_off(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);

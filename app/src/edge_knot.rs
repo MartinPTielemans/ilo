@@ -1,7 +1,3 @@
-//! The edge knot's window. GPUI can't draw over the page's native view, so the tab the hidden
-//! sidebar leaves at the window's edge while a thread needs the user is a window of its own, the
-//! browser window's child. The shell draws the tab (shell/edge_knot.rs); this window only holds it.
-
 use std::ffi::c_void;
 
 use browser::log;
@@ -26,8 +22,6 @@ impl Render for EdgeKnot {
     }
 }
 
-/// Opens the knot's window for the browser window whose UI draws in `ui_view`, hidden, ahead of
-/// time, as the reveal's is. Returns its window.
 pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<AnyWindowHandle> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -39,7 +33,6 @@ pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<
             appears_transparent: true,
             traffic_light_position: None,
         }),
-        // A panel the host keeps from ever taking the keyboard.
         kind: WindowKind::PopUp,
         show: false,
         focus: false,
@@ -51,8 +44,6 @@ pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<
     };
     let window = cx.open_window(options, |_, cx| {
         cx.new(|cx| {
-            // It draws only as what it shows changes while it shows, and the knot's next frame
-            // while it moves, so a still tab costs nothing.
             let mut drawn = None;
             cx.observe(&shell, move |_, shell, cx| {
                 let shell = shell.read(cx);

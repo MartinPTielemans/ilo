@@ -13,7 +13,6 @@ TEST(TypedHttp, AnHttpAddressWrittenOutIsKept) {
 }
 
 TEST(TypedHttp, AHostWithoutASchemeIsntAChoiceOfHttp) {
-  // The bar's address for "example.com" is http too, which HTTPS-Upgrades tries over https first.
   EXPECT_FALSE(TypedHttp("example.com", GURL("http://example.com/")));
   EXPECT_FALSE(TypedHttp("", GURL("http://example.com/")));
 }
@@ -29,5 +28,5 @@ TEST(TypedHttp, HttpsAndOtherSchemesAreUntouched) {
   EXPECT_FALSE(TypedHttp("ftp://example.com", GURL("ftp://example.com/")));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

@@ -1,19 +1,9 @@
-//! A kept thread's conversation in ilo's own loop (#4465), as `transcript.jsonl` in its card's
-//! folder (cards.rs), one item a line: what the thread's next call of a model would send, so a
-//! reply after a quit, on this model or another, goes on from it. It's written from the loop's
-//! kept items (`Turns::kept`), never from what streamed: a result made room for is its stub here
-//! too, and one from a page the user held is `turns::WITHHELD`. Its folder goes with the card, so
-//! it's removed with the thread, Remove All, its profile and a launch's sweep, by the code that
-//! removes cards. A private window's thread has none.
-
 use serde_json::{Value, json};
 
 use crate::agents::model::{Item, Part, Signed};
 
-/// The largest file read back, in bytes: a conversation near a model's whole context is a few.
 pub const MOST: u64 = 32 << 20;
 
-/// `items` as the file holds them.
 pub fn write(items: &[Item]) -> String {
     let mut file = String::new();
     for item in items {
@@ -38,8 +28,6 @@ pub fn write(items: &[Item]) -> String {
     file
 }
 
-/// The items `file` holds, or None if any line isn't one the app wrote: a conversation with a
-/// piece missing is one no maker takes.
 pub fn read(file: &str) -> Option<Vec<Item>> {
     (file.lines().filter(|line| !line.trim().is_empty()))
         .map(|line| item(&serde_json::from_str(line).ok()?))

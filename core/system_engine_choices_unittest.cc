@@ -14,8 +14,6 @@
 namespace browser_core::system_engine {
 namespace {
 
-// Every listed service by its entry and the host it plays at, as the user reaches it. A new entry
-// needs its row here, so none ships untested: the checks never load a real service (#3593).
 struct Service {
   std::string_view entry;
   std::string_view host;
@@ -42,15 +40,11 @@ class SystemEngineChoicesTest : public testing::Test {
  protected:
   void SetUp() override { RegisterChoicePrefs(prefs_.registry()); }
 
-  // The tab's off, as bc_tab_set_system_engine(tab, false) makes it: forgotten, then its note
-  // closed.
   void TurnOff(const GURL& url) {
     choices_.Forget(url);
     choices_.CloseNote(url);
   }
 
-  // What every service other than |entry| opens in, whether it's kept in Chromium, and whether
-  // its note is closed.
   std::vector<std::tuple<bool, bool, bool>> Others(std::string_view entry) const {
     std::vector<std::tuple<bool, bool, bool>> others;
     for (const Service& each : kServices) {
@@ -87,7 +81,6 @@ TEST_F(SystemEngineChoicesTest, EachServiceOpensInTheSystemsEngineByItsHosts) {
   }
 }
 
-// A service's parent domain, its siblings and names that only look like it aren't listed.
 TEST_F(SystemEngineChoicesTest, NothingAroundAServiceIsListed) {
   for (std::string_view host :
        {"apple.com", "www.apple.com", "support.apple.com", "spotify.com", "www.spotify.com",
@@ -99,9 +92,6 @@ TEST_F(SystemEngineChoicesTest, NothingAroundAServiceIsListed) {
   EXPECT_FALSE(choices_.Remembered(GURL("file:///music.apple.com")));
 }
 
-// Off keeps a service in Chromium and lists it in Settings by its entry, On from that list takes
-// it back, the same for every service, and neither changes what any other service does: Apple
-// Music's off leaves Apple TV, on the same site, as it was.
 TEST_F(SystemEngineChoicesTest, OffAndOnAreTheSameForEachServiceAndItsAlone) {
   for (const Service& each : kServices) {
     SCOPED_TRACE(each.entry);
@@ -112,13 +102,11 @@ TEST_F(SystemEngineChoicesTest, OffAndOnAreTheSameForEachServiceAndItsAlone) {
     TurnOff(url);
     EXPECT_FALSE(choices_.Remembered(url));
     EXPECT_TRUE(choices_.KeptInChromium(url));
-    // Its note asks no more, and the shown one goes, as the closed note's ✕ does.
     EXPECT_TRUE(choices_.NoteClosed(url));
     EXPECT_EQ(choices_.KeptSites(), std::vector<std::string>{std::string(each.entry)});
     EXPECT_TRUE(choices_.Sites().empty());
     EXPECT_EQ(Others(each.entry), others);
 
-    // Settings' On, for the entry its list shows.
     ASSERT_TRUE(choices_.Offered(each.entry));
     choices_.Remember(At(each.entry));
     EXPECT_TRUE(choices_.Remembered(url));
@@ -130,8 +118,6 @@ TEST_F(SystemEngineChoicesTest, OffAndOnAreTheSameForEachServiceAndItsAlone) {
   }
 }
 
-// Apple Music's off is its own: the rest of apple.com, Apple TV and the site's other pages, keeps
-// its note and opens as before, and Settings offers Apple Music alone.
 TEST_F(SystemEngineChoicesTest, AppleMusicsOffLeavesTheRestOfAppleCom) {
   TurnOff(At("music.apple.com"));
   EXPECT_TRUE(choices_.Remembered(At("tv.apple.com")));
@@ -143,8 +129,6 @@ TEST_F(SystemEngineChoicesTest, AppleMusicsOffLeavesTheRestOfAppleCom) {
   EXPECT_EQ(choices_.KeptSites(), std::vector<std::string>{"music.apple.com"});
 }
 
-// A note the user closed at a service's site, apart from its off, shows beside the service in
-// Settings, the way back from it, and On for it leaves the service off.
 TEST_F(SystemEngineChoicesTest, AClosedNoteAtAServicesSiteShowsBesideIt) {
   choices_.CloseNote(At("www.apple.com"));
   TurnOff(At("music.apple.com"));
@@ -156,8 +140,6 @@ TEST_F(SystemEngineChoicesTest, AClosedNoteAtAServicesSiteShowsBesideIt) {
   EXPECT_EQ(choices_.KeptSites(), std::vector<std::string>{"music.apple.com"});
 }
 
-// An off from before a service's off counted alone closed its site's note too: where that site is
-// the entry, Settings shows it once, and On takes back both.
 TEST_F(SystemEngineChoicesTest, AnEarlierOffShowsOnce) {
   ScopedListPrefUpdate(&prefs_, kListedOffPref)->Append("netflix.com");
   ScopedListPrefUpdate(&prefs_, kClosedNotesPref)->Append("netflix.com");
@@ -168,8 +150,6 @@ TEST_F(SystemEngineChoicesTest, AnEarlierOffShowsOnce) {
   EXPECT_TRUE(choices_.KeptSites().empty());
 }
 
-// A site the user kept for the system's engine that holds a service doesn't override the
-// service's off, and the off leaves the site kept: each is its own choice.
 TEST_F(SystemEngineChoicesTest, AKeptSiteAndAServicesOffAreApart) {
   choices_.Remember(At("www.apple.com"));
   TurnOff(At("music.apple.com"));
@@ -179,7 +159,6 @@ TEST_F(SystemEngineChoicesTest, AKeptSiteAndAServicesOffAreApart) {
   EXPECT_EQ(choices_.KeptSites(), std::vector<std::string>{"music.apple.com"});
 }
 
-// Clearing a service's site data forgets its off, and it opens in the system's engine again.
 TEST_F(SystemEngineChoicesTest, ForgettingChoicesTakesBackAnOff) {
   for (const Service& each : kServices) {
     SCOPED_TRACE(each.entry);
@@ -192,7 +171,6 @@ TEST_F(SystemEngineChoicesTest, ForgettingChoicesTakesBackAnOff) {
   EXPECT_TRUE(choices_.KeptSites().empty());
 }
 
-// An unlisted site the user kept goes by its site, as it did before the list.
 TEST_F(SystemEngineChoicesTest, AnUnlistedSiteIsKeptBySite) {
   const GURL url("https://video.example.com/watch");
   choices_.Remember(url);
@@ -210,5 +188,5 @@ TEST_F(SystemEngineChoicesTest, TheChecksHostIsListedAsAService) {
   EXPECT_TRUE(choices_.ListedEntry(GURL("https://127.0.0.1:8443/")).empty());
 }
 
-}  // namespace
-}  // namespace browser_core::system_engine
+}
+}

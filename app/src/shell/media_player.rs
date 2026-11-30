@@ -1,21 +1,3 @@
-//! The players at the sidebar's foot (#700), as Arc 1.171's stack: a card for each tab whose page
-//! has media the browser can control while the window doesn't show it, playing or paused. At rest
-//! only the newest shows, its favicon (back to its tab), the previous track, play or pause, the
-//! next track and the tab's volume, evenly spaced, with up to two older ones peeking out behind it.
-//! Under the pointer every card grows, the oldest on top, and gains a title row with Picture in
-//! Picture while the page can float and nothing of it does, as Arc's Back to PiP, and × to put it
-//! away until the page plays again. A click elsewhere on a card shows its tab. The volume button
-//! opens a drawer over the controls with a slider for the tab's volume, which closes with the
-//! stack. The title is cut with an ellipsis where Arc's scrolls, as a marquee would draw every
-//! frame.
-//!
-//! Ours, as Arc's card has none (#2100): while the stack is open and still, the newest card whose
-//! page has a video shows it live above its title row. The core shows the page's own video there,
-//! by its compositor surface as Picture in Picture does, in a window over the band this view draws
-//! black, so nothing's copied and nothing runs while no card shows it. GPUI can't draw over that
-//! window, so the band holds only the video, and the video leaves while the stack or its drawer
-//! moves.
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -44,51 +26,33 @@ use crate::tokens::shell::{
     MEDIA_SLIDER_TRACK, MEDIA_TITLE, MEDIA_VIDEO_ASPECT,
 };
 
-/// The most cards in the stack: the newest and two peeking (Arc 1.171).
 const MOST: usize = 3;
 
-/// A previous or next track the page has no handler for: Arc's button stays, disabled.
 const DISABLED: f32 = 0.25;
 
-/// The stack's state beyond what the pages say.
 #[derive(Default)]
 pub(super) struct MediaStack {
-    /// The tabs with a player, in the order their players came, the newest last.
     order: RefCell<Vec<u64>>,
-    /// Whether the pointer is on the stack, and whether it has opened.
     hovered: bool,
     open: bool,
-    /// The open's motion: how open it was as it last turned, and when.
     from: f32,
     turned: Option<Instant>,
-    /// The pointer's rest before it opens.
     wait: Option<Task<()>>,
-    /// A card put away, folding: its tab, its place from the front, and when.
     leaving: Option<(u64, usize, Instant)>,
-    /// The last state logged, for check.sh.
     logged: Option<bool>,
-    /// Where the open card's video band was drawn, fully open, and what the core was last asked
-    /// to show: the tab, and where.
     video_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     video_shown: Option<(u64, Bounds<Pixels>)>,
-    /// The tab whose volume drawer shows, open or closing, whether it's open, and its motion as
-    /// the open's.
     drawer: Option<u64>,
     drawer_open: bool,
     drawer_from: f32,
     drawer_turned: Option<Instant>,
-    /// The volume the slider was moved to, shown until the drawer turns so it never jumps back
-    /// before the core says so, and whether the pointer holds it.
     slid: Option<f32>,
     sliding: bool,
-    /// Where the slider's track was drawn.
     pub(super) track: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// The drawer last logged, for check.sh.
     drawer_logged: Option<u64>,
 }
 
 impl Shell {
-    /// The tabs with a player, newest first, as many as stack.
     pub(super) fn media_players(&self) -> Vec<u64> {
         let mut playing: Vec<u64> = (self.tabs.iter())
             .filter(|(tab, each)| {
@@ -100,7 +64,6 @@ impl Shell {
             .map(|(tab, _)| *tab)
             .collect();
         playing.sort_unstable();
-        // The newest is the one whose player came last, not the newest tab.
         let mut order = self.media_stack.order.borrow_mut();
         order.retain(|tab| playing.contains(tab));
         for tab in playing {
@@ -111,20 +74,15 @@ impl Shell {
         order.iter().rev().take(MOST).copied().collect()
     }
 
-    /// Whether `tab` is a favorite or in one of the window's Spaces: every window hears every
-    /// tab, a private window's included, which no other window may show.
     pub(super) fn lists(&self, tab: u64) -> bool {
         let in_space = |space: &Space| space.pinned.contains(&tab) || space.today.contains(&tab);
         self.all_favorites.contains(&tab) || self.spaces.iter().any(in_space)
     }
 
-    /// Where the pages above the footer end, over Restart to Update and the players.
     pub(super) fn list_bottom(&self) -> f32 {
         self.over_safe_start() + self.update_banner_room() + self.media_room()
     }
 
-    /// The room the stack takes at rest, which the list ends over: its open grows over the list,
-    /// so the rows never move under the pointer.
     pub(super) fn media_room(&self) -> f32 {
         match self.media_players().len() {
             0 => 0.,
@@ -132,9 +90,6 @@ impl Shell {
         }
     }
 
-    /// The tab whose card shows its video, open: the newest whose page has one. Only one, as the
-    /// core shows one video at a time, and none in the reveal, a window of its own over the page,
-    /// which a video in the browser window's couldn't show over.
     fn media_video(&self) -> Option<u64> {
         if self.sidebar_hidden {
             return None;
@@ -142,14 +97,11 @@ impl Shell {
         (self.media_players().into_iter()).find(|tab| self.page(*tab).media_video)
     }
 
-    /// Whether the stack is open, or opening.
     #[cfg(test)]
     pub(super) fn media_open(&self) -> bool {
         self.media_stack.open
     }
 
-    /// × on `tab`'s player: it goes until the page plays again, folding away as the cards above
-    /// close up.
     pub(super) fn dismiss_media(&mut self, tab: u64, cx: &mut Context<Self>) {
         let place = self.media_players().iter().position(|each| *each == tab);
         if !self.media_dismissed.insert(tab) {
@@ -165,8 +117,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The pointer came onto the stack or left it: it opens once the pointer rests there, and
-    /// closes at once.
     pub(super) fn media_hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
         let stack = &mut self.media_stack;
         if stack.hovered == hovered {
@@ -175,7 +125,6 @@ impl Shell {
         stack.hovered = hovered;
         if !hovered {
             stack.wait = None;
-            // A slider dragged off the stack keeps it open until it's let go.
             if !stack.sliding {
                 self.turn_media(false, cx);
             }
@@ -199,7 +148,6 @@ impl Shell {
         }));
     }
 
-    /// Opens or closes the stack from where it is.
     fn turn_media(&mut self, open: bool, cx: &mut Context<Self>) {
         if !open {
             self.turn_drawer(None, cx);
@@ -213,14 +161,12 @@ impl Shell {
         stack.open = open;
         stack.wait = None;
         match crate::motion::still(cx) {
-            // Under Reduce Motion it's where it ends from its first frame.
             true => (stack.from, stack.turned) = (open as u8 as f32, None),
             false => (stack.from, stack.turned) = (from, Some(now)),
         }
         cx.notify();
     }
 
-    /// How open the stack is at `now`, from 0 at rest to 1.
     fn media_progress(&self, now: Instant) -> f32 {
         let stack = &self.media_stack;
         let to = stack.open as u8 as f32;
@@ -231,7 +177,6 @@ impl Shell {
         stack.from + (to - stack.from) * ease_out(t)
     }
 
-    /// Adjust Tab Volume on `tab`'s card: its drawer opens, with the stack, or closes.
     pub(super) fn toggle_volume(&mut self, tab: u64, cx: &mut Context<Self>) {
         let stack = &self.media_stack;
         let open = !(stack.drawer == Some(tab) && stack.drawer_open);
@@ -241,14 +186,12 @@ impl Shell {
         self.turn_drawer(open.then_some(tab), cx);
     }
 
-    /// Opens `tab`'s volume drawer, or with none closes the one open, from where it is.
     fn turn_drawer(&mut self, tab: Option<u64>, cx: &mut Context<Self>) {
         let stack = &self.media_stack;
         if stack.drawer_open == tab.is_some() && (tab.is_none() || stack.drawer == tab) {
             return;
         }
         let now = cx.background_executor().now();
-        // Another card's drawer opens from closed, as the one open closes at once.
         let from = match tab {
             Some(tab) if stack.drawer != Some(tab) => 0.,
             _ => self.drawer_progress(now),
@@ -264,7 +207,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// How open the volume drawer is at `now`, from 0 closed to 1.
     fn drawer_progress(&self, now: Instant) -> f32 {
         let stack = &self.media_stack;
         let to = stack.drawer_open as u8 as f32;
@@ -275,7 +217,6 @@ impl Shell {
         stack.drawer_from + (to - stack.drawer_from) * ease_out(t)
     }
 
-    /// How far `tab`'s volume drawer is out at `now`.
     fn drawer_out(&self, tab: u64, now: Instant) -> f32 {
         match self.media_stack.drawer == Some(tab) {
             true => self.drawer_progress(now),
@@ -283,7 +224,6 @@ impl Shell {
         }
     }
 
-    /// The volume `tab`'s card shows: where its slider was moved, else the page's.
     fn media_volume(&self, tab: u64) -> f32 {
         let stack = &self.media_stack;
         match (stack.drawer == Some(tab), stack.slid) {
@@ -292,7 +232,6 @@ impl Shell {
         }
     }
 
-    /// The slider was pressed or dragged to `x`: the tab's volume follows it, a hundredth a step.
     fn slide_volume(&mut self, tab: u64, x: f32, cx: &mut Context<Self>) {
         let Some(track) = self.media_stack.track.get() else {
             return;
@@ -312,14 +251,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// The slider let go: a stack the pointer left while it was held closes now.
     fn release_volume(&mut self, cx: &mut Context<Self>) {
         let stack = &mut self.media_stack;
         if !std::mem::take(&mut stack.sliding) {
             return;
         }
         if let Some(volume) = stack.slid {
-            // check.sh waits for this line.
             log!("browser: command media-volume {volume:.2} via player");
         }
         if !stack.hovered {
@@ -328,11 +265,9 @@ impl Shell {
         cx.notify();
     }
 
-    /// Steps the stack's motion for a frame, and once it's still, logs how it rests.
     pub(super) fn step_media_stack(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         if self.media_players().is_empty() && self.media_stack.leaving.is_none() {
-            // Gone with no pointer leaving it: the next stack starts at rest.
             let stack = &mut self.media_stack;
             (stack.hovered, stack.open, stack.turned) = (false, false, None);
             (stack.wait, stack.logged) = (None, None);
@@ -359,7 +294,6 @@ impl Shell {
         let shown = stack.drawer.filter(|_| stack.drawer_open);
         if !drawing && stack.drawer_logged != shown {
             stack.drawer_logged = shown;
-            // check.sh waits for this line before it drags the slider.
             match shown {
                 Some(tab) => log!("browser: media volume drawer {tab} open"),
                 None => log!("browser: media volume drawer closed"),
@@ -381,7 +315,6 @@ impl Shell {
         let stack = &mut self.media_stack;
         if stack.logged != Some(open) {
             stack.logged = Some(open);
-            // check.sh waits for this line before it clicks what the open stack shows.
             log!(
                 "browser: media stack {}",
                 if open { "open" } else { "rest" }
@@ -389,9 +322,6 @@ impl Shell {
         }
     }
 
-    /// Tells the core where the open card's video goes while the stack is `settled` open, and
-    /// that it's gone as the stack starts to close, the card goes or the band moves. The video is
-    /// a native view GPUI can't fade or draw over, so it shows only once the stack is still.
     fn place_media_video(&mut self, settled: bool, cx: &mut Context<Self>) {
         let drawn = self.media_stack.video_drawn.get();
         let want = (settled.then(|| self.media_video()).flatten()).zip(drawn);
@@ -400,14 +330,12 @@ impl Shell {
             return;
         }
         if let Some((tab, _)) = shown.filter(|(tab, _)| want.is_none_or(|(to, _)| to != *tab)) {
-            // check.sh waits for this line.
             log!("browser: card video {tab} none");
             self.browser.show_video(tab, None, 0., cx);
         }
         if let Some((tab, at)) = want {
             let (x, y) = (f32::from(at.origin.x), f32::from(at.origin.y));
             let (w, h) = (f32::from(at.size.width), f32::from(at.size.height));
-            // check.sh waits for this line, and captures the band from it.
             log!("browser: card video {tab} at {x} {y} {w} {h}");
             self.browser
                 .show_video(tab, Some(at), TILE_RADIUS - MEDIA_OPEN_GAP, cx);
@@ -415,23 +343,18 @@ impl Shell {
         self.media_stack.video_shown = want;
     }
 
-    /// The stack, over the footer and Restart to Update.
     pub(super) fn media_player_cards(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let tabs = self.media_players();
         if *self.media_logged.borrow() != tabs {
             let list: Vec<String> = tabs.iter().map(u64::to_string).collect();
-            // check.sh waits for this line.
             log!("browser: media players {}", list.join(" "));
             *self.media_logged.borrow_mut() = tabs.clone();
         }
-        // So a player back where the last one was is logged as drawn again.
         if tabs.is_empty() {
             self.media_drawn.set(None);
         }
         let now = cx.background_executor().now();
         let p = self.media_progress(now);
-        // The cards front to back, with one put away folding in its place: (tab, how much of it
-        // is left).
         let mut cards: Vec<(u64, f32)> = tabs.iter().map(|tab| (*tab, 1.)).collect();
         if let Some((tab, place, at)) = self.media_stack.leaving {
             let t = now.saturating_duration_since(at).as_secs_f32() / FOLD;
@@ -461,14 +384,12 @@ impl Shell {
                 false => MEDIA_OPEN,
             };
             let height = MEDIA_REST + (open - MEDIA_REST) * p;
-            // Its volume drawer grows it up from its bottom, which stays put.
             let drawer = self.drawer_out(tab, now);
             let h = (height + MEDIA_DRAWER * drawer) * left;
             open_bottom += (h + MEDIA_OPEN_GAP) * left.max(0.);
             top = top.max(bottom + h);
             placed.push((k, tab, bottom, inset, alpha, h, drawer));
         }
-        // Back to front, so the newest is over the rest.
         let cards: Vec<AnyElement> = (placed.into_iter().rev())
             .map(|(k, tab, bottom, inset, alpha, h, drawer)| {
                 let front = k == 0;
@@ -492,7 +413,6 @@ impl Shell {
                 .w(px(width))
                 .bottom(px(bottom))
                 .h(px(top))
-                // Over the list's last rows while it's open, which take none of its pointer.
                 .occlude()
                 .on_hover(
                     cx.listener(|shell, hovered: &bool, _, cx| shell.media_hover(*hovered, cx)),
@@ -502,8 +422,6 @@ impl Shell {
         )
     }
 
-    /// `tab`'s card, the front one or one behind it, with the stack `p` open, its volume drawer
-    /// `drawer` out, and with its video in a `band` this tall over the title row if it shows it.
     fn media_card(
         &self,
         tab: u64,
@@ -538,15 +456,12 @@ impl Shell {
                 log!("browser: command media-dismiss via player");
                 shell.dismiss_media(tab, cx);
             }));
-        // The black the video's fitted in, which the core draws the video over once the stack is
-        // still and open, and which shows until the page's first frame comes.
         let band = band.map(|height| {
             let drawn = self.media_stack.video_drawn.clone();
             let listener = canvas(
                 move |bounds, window, _| {
                     let at = (p >= 1.).then_some(bounds);
                     if drawn.replace(at) != at {
-                        // The shell tells the core where it's drawn at its next frame.
                         window.on_next_frame(|window, _| window.refresh());
                     }
                 },
@@ -596,7 +511,6 @@ impl Shell {
             true => ("icons/pause.svg", MediaAction::Pause),
             false => ("icons/play.svg", MediaAction::Play),
         };
-        // A card peeking out behind takes a press whole, so its controls act only once it shows.
         let live = front || self.media_stack.open;
         let back = self
             .media_control("media-back", tab, live)
@@ -609,7 +523,6 @@ impl Shell {
                 _ => "Play",
             })
             .child(self.media_glyph(glyph, TITLE));
-        // Previous and next without a handler stay, disabled, with no plate and no click.
         let skip = |id, glyph, name, action, acts: bool| {
             let alpha = if acts { SECONDARY } else { DISABLED };
             let control = self
@@ -660,7 +573,6 @@ impl Shell {
                 })),
             ),
         };
-        // Evenly spaced, each in a fifth of the card.
         let slot = |control: Stateful<Div>| div().flex_1().flex().justify_center().child(control);
         let controls = div()
             .flex_none()
@@ -684,7 +596,6 @@ impl Shell {
                 .px(px(MEDIA_CONTROL / 2. - 2.))
                 .child(self.media_slider(tab, volume, cx))
         });
-        // check.sh finds the front card's buttons from where it's drawn.
         let listener = front.then(|| card_listener("media player", &self.media_drawn, tab));
         let fill = self.window_fill().blend(self.palette.plate(TILE));
         let card = div()
@@ -707,8 +618,6 @@ impl Shell {
                     log!("browser: command media-show via player");
                     shell.select(tab, cx);
                 })),
-            // A press on a card peeking out behind opens the stack, and does nothing else: its
-            // edge is too thin to aim at.
             false => card.on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|shell, _, _, cx| {
@@ -719,8 +628,6 @@ impl Shell {
         }
     }
 
-    /// A control on the card's lower row: a plate under the pointer while it can act, as Arc's
-    /// disabled next track has none.
     fn media_control(&self, id: &'static str, tab: u64, acts: bool) -> Stateful<Div> {
         let control = div()
             .id((id, tab))
@@ -733,14 +640,11 @@ impl Shell {
         match acts {
             true => control
                 .hover(|style| style.bg(self.palette.plate(CLOSE_HOVERED)))
-                // Not the card's click, which would show the tab.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
             false => control,
         }
     }
 
-    /// The volume drawer's slider at `volume`: a press puts the knob under the pointer, which
-    /// drags it anywhere in the window until it's let go.
     fn media_slider(&self, tab: u64, volume: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let sliding = self.media_stack.sliding;
         let shell = cx.weak_entity();
@@ -752,7 +656,6 @@ impl Shell {
                 }
                 let moved = shell.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    // Only the drag's moves, as the side panel's edge takes them.
                     if phase == DispatchPhase::Capture
                         && event.pressed_button == Some(MouseButton::Left)
                     {
@@ -772,7 +675,6 @@ impl Shell {
         .absolute()
         .size_full();
         let knob = MEDIA_SLIDER_KNOB;
-        // The knob's centre runs the track's length, which check.sh reads from the log.
         let track = div()
             .relative()
             .flex_1()
@@ -836,14 +738,11 @@ impl Shell {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |shell, event: &MouseDownEvent, _, cx| {
-                    // Not the card's click, which would show the tab.
                     cx.stop_propagation();
                     shell.media_stack.sliding = true;
                     shell.slide_volume(tab, f32::from(event.position.x), cx);
                 }),
             )
-            // A release over the slider, which can come before the frame that listens in the whole
-            // window, as a click's does.
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|shell, _, _, cx| shell.release_volume(cx)),
@@ -858,7 +757,6 @@ impl Shell {
             .text_color(self.palette.text(alpha))
     }
 
-    /// A button on the card's title row, which a task's plate at the foot has for its ✕ too.
     pub(super) fn media_button(
         &self,
         id: &'static str,
@@ -875,13 +773,10 @@ impl Shell {
             .items_center()
             .justify_center()
             .child(self.media_glyph(glyph, SECONDARY))
-            // Not the player's click, which would show the tab.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     }
 }
 
-/// How the log names `action`.
-/// The height of the open card's video band, in a card `width` wide.
 fn media_video_band(width: f32) -> f32 {
     (width - 2. * MEDIA_OPEN_GAP) / MEDIA_VIDEO_ASPECT
 }
@@ -896,8 +791,6 @@ fn label(action: MediaAction) -> &'static str {
     }
 }
 
-/// The volume button's glyph: a speaker with full waves, one wave under half, or none at 0, as
-/// Arc's has 3 waves, 1 or none.
 fn volume_glyph(volume: f32) -> &'static str {
     match volume {
         volume if volume <= 0. => "icons/volume.svg",
@@ -931,7 +824,6 @@ mod tests {
         shell.set_selected(1, cx);
     }
 
-    /// One Space with tabs 1 to 5, tab 1 shown.
     fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>) {
         let host = Rc::new(Recorder::default());
         let shell = cx.new(|cx| Shell::new(host.clone(), cx));
@@ -939,7 +831,6 @@ mod tests {
         (shell, host)
     }
 
-    /// The same in a window, drawn.
     fn drawn(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
         let host = Rc::new(Recorder::default());
         let browser = host.clone();
@@ -959,8 +850,6 @@ mod tests {
         shell.set_page(tab, page, cx);
     }
 
-    /// The newest player is in front, by when it came rather than by tab, and two more peek
-    /// behind it; the list ends over them at rest.
     #[gpui::test]
     fn the_newest_player_is_in_front_and_two_peek(cx: &mut TestAppContext) {
         let (shell, _) = shell(cx);
@@ -972,14 +861,11 @@ mod tests {
             assert_eq!(shell.media_players(), [5, 3, 2]);
             let room = MEDIA_REST + 2. * MEDIA_PEEK + MEDIA_GAP;
             assert_eq!(shell.list_bottom(), bare + room);
-            // The front one put away, the one it hid comes back behind.
             shell.dismiss_media(5, cx);
             assert_eq!(shell.media_players(), [3, 2, 4]);
         });
     }
 
-    /// A tab playing out of sight has a player, the one shown none; a paused one keeps it, × puts
-    /// it away until the page plays again, and the list ends over the stack.
     #[gpui::test]
     fn a_tab_playing_out_of_sight_has_a_player_until_put_away(cx: &mut TestAppContext) {
         let (shell, _) = shell(cx);
@@ -1001,8 +887,6 @@ mod tests {
         });
     }
 
-    /// The stack opens once the pointer has rested on it, not as it passes, closes as it
-    /// leaves, and the list stays where it is.
     #[gpui::test]
     fn the_stack_opens_once_the_pointer_rests_and_closes_at_once(cx: &mut TestAppContext) {
         let (shell, _) = shell(cx);
@@ -1016,7 +900,6 @@ mod tests {
         cx.executor().advance_clock(wait / 2);
         shell.update(cx, |shell, cx| {
             assert!(!shell.media_open());
-            // Passing through: it never opens.
             shell.media_hover(false, cx);
         });
         cx.executor().advance_clock(wait);
@@ -1033,7 +916,6 @@ mod tests {
         });
     }
 
-    /// The open grows over `OPEN` from where it is, and under Reduce Motion is open at once.
     #[gpui::test]
     fn the_open_eases_and_reduce_motion_keeps_it_still(cx: &mut TestAppContext) {
         let (shell, _) = shell(cx);
@@ -1059,7 +941,6 @@ mod tests {
         assert_eq!(shell.read_with(cx, |shell, _| shell.media_progress(at)), 0.);
     }
 
-    /// A press on a card peeking out behind opens the stack and does nothing else.
     #[gpui::test]
     fn a_press_on_a_peeking_card_opens_the_stack_only(cx: &mut TestAppContext) {
         let (shell, cx, host) = drawn(cx);
@@ -1085,9 +966,6 @@ mod tests {
         );
     }
 
-    /// Open, the front card's title row has Picture in Picture while the page can float, which
-    /// floats it, and ×, which puts the card away as the stack stays open; a click elsewhere on
-    /// a card shows its tab.
     #[gpui::test]
     fn the_open_card_floats_the_page_and_puts_itself_away(cx: &mut TestAppContext) {
         let (shell, cx, host) = drawn(cx);
@@ -1102,13 +980,11 @@ mod tests {
         let front = shell
             .read_with(cx, |shell, _| shell.media_drawn.get())
             .expect("no player");
-        // Its page has a video, which it shows over its title row.
         let band = shell
             .read_with(cx, |shell, _| shell.media_stack.video_drawn.get())
             .expect("no video");
         let height = MEDIA_OPEN + MEDIA_OPEN_GAP + f32::from(band.size.height);
         assert_eq!(f32::from(front.size.height), height);
-        // From the right, 4.5 in: ×, then Picture in Picture 2 before it.
         let y = front.bottom() - px(MEDIA_REST + (MEDIA_OPEN - MEDIA_REST - MEDIA_OPEN_GAP) / 2.);
         let close = front.right() - px((MEDIA_REST - MEDIA_BUTTON) / 2. + MEDIA_BUTTON / 2.);
         let float = close - px(MEDIA_BUTTON + 2.);
@@ -1135,9 +1011,6 @@ mod tests {
         assert!(calls.contains(&"select 2".to_owned()), "{calls:?}");
     }
 
-    /// Open and still, the newest card whose page has a video shows it, over its title row and
-    /// fitted to the card, and the core is told where; as the stack closes, or in the reveal, it's
-    /// told it's gone. A page with only sound has no band.
     #[gpui::test]
     fn the_open_card_shows_the_newest_video_while_the_stack_is_open(cx: &mut TestAppContext) {
         let (shell, cx, host) = drawn(cx);
@@ -1153,7 +1026,6 @@ mod tests {
             shell.set_page(4, sound, cx);
         });
         cx.run_until_parked();
-        // At rest, nothing.
         let calls = host.take();
         assert!(!calls.iter().any(|call| call.starts_with("show video")));
         shell.update(cx, |shell, cx| {
@@ -1161,7 +1033,6 @@ mod tests {
             shell.turn_media(true, cx);
         });
         cx.run_until_parked();
-        // The frame after the band's drawn, which the app's window asks for.
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
         let band = shell
@@ -1183,7 +1054,6 @@ mod tests {
         shell.update(cx, |shell, cx| shell.media_hover(false, cx));
         cx.run_until_parked();
         assert!(host.take().contains(&"show video 3 none".to_owned()));
-        // Open in the reveal, nothing.
         shell.update(cx, |shell, cx| {
             shell.sidebar_hidden = true;
             shell.media_hover(true, cx);
@@ -1196,9 +1066,6 @@ mod tests {
         assert!(!calls.iter().any(|call| call.starts_with("show video")));
     }
 
-    /// Every window hears every tab, so a player is for the tabs this window lists: another
-    /// Space's or a favorite's, as Arc's shows in each window, but never a private window's in a
-    /// window of the profiles, nor theirs in the private window.
     #[gpui::test]
     fn a_player_is_for_the_tabs_its_window_lists(cx: &mut TestAppContext) {
         let (shell, host) = shell(cx);
@@ -1233,7 +1100,6 @@ mod tests {
         });
     }
 
-    /// Music in another Space draws its player as it starts, though its row isn't drawn.
     #[gpui::test]
     fn another_spaces_music_draws_its_player_as_it_starts(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1262,12 +1128,10 @@ mod tests {
         );
     }
 
-    /// The front card's drawn bounds.
     fn front(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Bounds<Pixels> {
         (shell.read_with(cx, |shell, _| shell.media_drawn.get())).expect("no player")
     }
 
-    /// The middle of the front card's control `slot`, of the five from the left.
     fn control(shell: &Entity<Shell>, cx: &mut VisualTestContext, slot: usize) -> Point<Pixels> {
         let card = front(shell, cx);
         let fifth = card.size.width / 5.;
@@ -1275,7 +1139,6 @@ mod tests {
         point(x, card.bottom() - px(MEDIA_REST / 2.))
     }
 
-    /// Tab 2 playing out of sight, with the stack open and still.
     fn open_player(
         cx: &mut TestAppContext,
     ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -1291,8 +1154,6 @@ mod tests {
         (shell, cx, host)
     }
 
-    /// Previous is the second of five controls, as Arc's: disabled with no plate while the page
-    /// has no handler for it, and with one, it skips back.
     #[gpui::test]
     fn previous_skips_back_once_the_page_has_a_handler(cx: &mut TestAppContext) {
         let (shell, cx, host) = open_player(cx);
@@ -1317,14 +1178,9 @@ mod tests {
         assert_eq!(host.take(), ["media 2 Previous"]);
     }
 
-    /// Adjust Tab Volume, the last control, opens a drawer that grows the card 33 with its bottom
-    /// put, the controls staying under the pointer. A press on its slider sets the volume where it
-    /// is, a drag follows the pointer, and the glyph shows the volume; the drawer closes with the
-    /// stack.
     #[gpui::test]
     fn the_volume_drawer_grows_the_card_and_its_slider_sets_the_volume(cx: &mut TestAppContext) {
         let (shell, cx, host) = open_player(cx);
-        // The card's video follows the card up as the drawer opens; this test reads the volume.
         let volumes = || -> Vec<String> {
             let calls = host.take().into_iter();
             calls
@@ -1342,8 +1198,6 @@ mod tests {
         let track =
             (shell.read_with(cx, |shell, _| shell.media_stack.track.get())).expect("no slider");
         let at = |part: f32| point(track.left() + track.size.width * part, track.center().y);
-        // A click lets go of the slider, its release coming before the next frame, as the
-        // driver's does.
         cx.update(|window, cx| {
             let (position, modifiers) = (at(0.5), Modifiers::none());
             let (button, click_count) = (MouseButton::Left, 1);
@@ -1374,7 +1228,6 @@ mod tests {
         cx.simulate_mouse_down(at(0.25), left, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(volumes(), ["volume 2 0.25"]);
-        // Dragged past the track's start, it stops at 0.
         let off = point(card.left() + px(2.), track.top() - px(6.));
         cx.simulate_mouse_move(off, left, Modifiers::none());
         cx.simulate_mouse_up(off, left, Modifiers::none());
@@ -1390,7 +1243,6 @@ mod tests {
         assert_eq!(f32::from(front(&shell, cx).size.height), MEDIA_REST);
     }
 
-    /// The drawer eases out from the card over `DRAWER`.
     #[gpui::test]
     fn the_drawer_eases_out(cx: &mut TestAppContext) {
         let (shell, _) = shell(cx);
@@ -1412,7 +1264,6 @@ mod tests {
         assert_eq!(shell.read_with(cx, |shell, _| shell.drawer_out(2, at)), 0.);
     }
 
-    /// The glyph has full waves, one under half, and none at 0, as Arc's 3, 1 or none.
     #[test]
     fn the_volume_glyph_shows_how_loud() {
         let glyphs = [1., 0.5, 0.49, 0.01, 0.].map(super::volume_glyph);

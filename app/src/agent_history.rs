@@ -1,97 +1,54 @@
-//! Library › Agents (docs/ux-spec.md › Library): the past tasks and sessions of a profile's
-//! agents, as their receipts showed them. Only what a receipt shows is kept: the task's title, its
-//! agent, when it ran, its pages' titles and addresses, the orders and messages the user allowed
-//! it, and its activity log's entries, each what it did, on which site, when, and why it was
-//! refused or failed, and for a request where it went and what it sent, without its secrets (#2326, which
-//! the owner approved). Never what a page said, what else on it the agent acted on, what was
-//! typed, a cookie or the conversation. Kept on this
-//! computer only, in the profile's own folder as `FILE` (the owner, 2026-11-04), never synced, and
-//! never for a private window, which offers no tasks. Each lives 30 days from when it ended, and
-//! goes with the history the user deletes of its time.
-
 use serde_json::{Value, json};
 
 use crate::agents::request::Sent;
 
-/// The file in a profile's folder its past tasks are kept in.
 pub const FILE: &str = "Agent sessions";
 
-/// How long an entry lives once its task ended: 30 days (the owner).
 pub const KEEP: u64 = 30 * 24 * 60 * 60;
 
-/// The most of a task's activity log an entry keeps, its last.
 pub const STEPS: usize = 200;
 
-/// An entry of a past task's activity log.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Step {
-    /// When, in seconds since 1970.
     pub at: u64,
-    /// The core's name for what it did, such as "read_page" (`agents::tools::describe`).
     pub action: String,
-    /// The host of the page it did it to, or empty.
     pub site: String,
-    /// Why it was refused, or empty if it wasn't.
     pub refused: String,
-    /// A request's method and path, its whole address, and what it sent, or would have; a web
-    /// search's count of the thread's searches, never their words; empty for any other step, and
-    /// for a request kept before they were.
     pub target: String,
     pub url: String,
     pub sent: Vec<Sent>,
-    /// The access its task had as it was judged, by its name, or empty for a step kept before.
     pub tier: String,
-    /// Why its call failed, in a step's few words, empty with no known reason; None if it didn't,
-    /// or for a step kept before failures were (#3823). Never what the call was given.
     pub failed: Option<String>,
 }
 
-/// A past task or session, as its receipt showed it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Past {
-    /// The task's own id and when it started, which a later turn of the same task keeps.
     pub id: String,
     pub title: String,
-    /// Its agent's name, such as "Claude Code".
     pub agent: String,
-    /// When it started and ended, in seconds since 1970.
     pub started: u64,
     pub ended: u64,
-    /// Its pages, each its title and address.
     pub pages: Vec<(String, String)>,
     pub orders: usize,
     pub messages: usize,
-    /// Its activity log, oldest first.
     pub steps: Vec<Step>,
-    /// Whose answers for good its agent's are, the key Settings › Agents lists them under: a
-    /// connected app's id, or a ⌘T CLI's (`agents::task_answers`). Empty for an entry from before
-    /// they were kept.
     pub answers: String,
-    /// How its last turn ended, or None for an entry from before that was kept, and for a sort.
     pub end: Option<crate::agents::kept::End>,
-    /// A sort of today's tabs into folders, in place of a task: then its entry is its counts, its
-    /// assistant's id in `agent`, and when it ran, and nothing else.
     pub sorted: Option<Sorted>,
 }
 
-/// What an entry keeps of a sort of today's tabs into folders (#4252): counts alone, never a
-/// title, a site or a folder's name. One for each list handed over, folders 0 if it failed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sorted {
-    /// The tabs handed over, the tabs put in folders, and the folders that took them.
     pub handed: usize,
     pub moved: usize,
     pub folders: usize,
 }
 
 impl Past {
-    /// Whether it was one of the user's own threads, asked from ⌘T, whose id is its task's,
-    /// task-N, and its start: an outside app's session's is session-N's.
     pub fn thread(&self) -> bool {
         self.id.starts_with("task-")
     }
 
-    /// A sort's entry, by `assistant`'s id, such as "claude", from `started` to `ended`.
     pub fn sort(assistant: &str, started: u64, ended: u64, sorted: Sorted) -> Past {
         Past {
             id: format!("sort-{started}"),
@@ -109,8 +66,6 @@ impl Past {
         }
     }
 
-    /// What its row says under its title, with `when` it ended as the list it's in says a time:
-    /// "Claude Code · 14:02 · 1 order placed · 3 pages".
     pub fn about(&self, when: &str) -> String {
         let count = |n: usize, one: &str, many: &str| match n {
             0 => None,
@@ -127,9 +82,6 @@ impl Past {
         parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
     }
 
-    /// What its row says under its title, with `when` it ended as W4 says a time, today's time or
-    /// an earlier day's date: how its last turn ended, "Stopped 14:02", or the time alone at rest,
-    /// "21 Nov" (#4412), and for an entry from before that was kept.
     pub fn ended(&self, when: &str) -> String {
         let word = self.end.map(|end| end.word().alone(&self.agent));
         match word.filter(|word| !word.is_empty()) {
@@ -138,8 +90,6 @@ impl Past {
         }
     }
 
-    /// What its page says under its title: "Claude Code · 12 min · 14:02 · 1 order placed · 3
-    /// pages", as its row with how long it ran.
     pub fn page_about(&self) -> String {
         let about = self.about(&crate::agents::local_time(self.ended));
         match about
@@ -151,7 +101,6 @@ impl Past {
         }
     }
 
-    /// How long it ran, as its page says it: "Under a minute", "12 min", "1 h 5 min".
     pub fn length(&self) -> String {
         let minutes = self.ended.saturating_sub(self.started) / 60;
         match (minutes / 60, minutes % 60) {
@@ -162,8 +111,6 @@ impl Past {
         }
     }
 
-    /// The sites it acted on, as its log names them, then its pages', each once, in the order it
-    /// came to them.
     pub fn sites(&self) -> Vec<String> {
         let pages = self.pages.iter().map(|(_, url)| crate::agents::site(url));
         let mut sites: Vec<String> = Vec::new();
@@ -176,7 +123,6 @@ impl Past {
     }
 
     pub(crate) fn to_json(&self) -> Value {
-        // No title or pages: a build from before sorts reads no task in the line, and skips it.
         if let Some(sorted) = self.sorted {
             return json!({
                 "id": self.id, "agent": self.agent, "started": self.started, "ended": self.ended,
@@ -202,7 +148,6 @@ impl Past {
                     kept["url"] = json!(step.url);
                     kept["sent"] = json!(sent);
                 }
-                // A search's entry holds its count alone, which its row says (Z46).
                 if step.action == crate::agents::tools::SEARCHED {
                     kept["target"] = json!(step.target);
                 }
@@ -254,7 +199,6 @@ impl Past {
                 Some((field("title")?, field("url")?))
             })
             .collect();
-        // Entries from before steps and answers were kept have neither.
         let steps = (value
             .get("steps")
             .and_then(Value::as_array)
@@ -300,7 +244,6 @@ impl Past {
             messages: number("messages")? as usize,
             steps,
             answers: text("answers").unwrap_or_default(),
-            // An entry from before its end was kept has none, nor one a later build ended otherwise.
             end: text("end").and_then(|end| {
                 (crate::agents::kept::End::ALL.into_iter()).find(|each| each.id() == end)
             }),
@@ -309,8 +252,6 @@ impl Past {
     }
 }
 
-/// A profile's entries as the file has them, a line each, newest first. A line it can't read is
-/// left out.
 pub fn read(text: &str) -> Vec<Past> {
     (text.lines())
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
@@ -318,7 +259,6 @@ pub fn read(text: &str) -> Vec<Past> {
         .collect()
 }
 
-/// The entries as a profile's lines of the file.
 pub fn write(entries: &[Past]) -> String {
     entries
         .iter()
@@ -326,15 +266,12 @@ pub fn write(entries: &[Past]) -> String {
         .collect()
 }
 
-/// Those that haven't lived `KEEP` past their end at `now`.
 pub fn living(entries: Vec<Past>, now: u64) -> Vec<Past> {
     (entries.into_iter())
         .filter(|past| past.ended.saturating_add(KEEP) > now)
         .collect()
 }
 
-/// `entries` with `past` kept, first, in place of an earlier turn of the same task, and those past
-/// `KEEP` gone.
 pub fn kept(entries: Vec<Past>, past: Past, now: u64) -> Vec<Past> {
     let rest: Vec<Past> = entries
         .into_iter()
@@ -343,16 +280,12 @@ pub fn kept(entries: Vec<Past>, past: Past, now: u64) -> Vec<Past> {
     living(std::iter::once(past).chain(rest).collect(), now)
 }
 
-/// `entries` without those that ran in the history the user deleted from `begin` to `end`, in
-/// seconds since 1970: none when `begin` isn't before `end`.
 pub fn outside(entries: Vec<Past>, begin: u64, end: u64) -> Vec<Past> {
     (entries.into_iter())
         .filter(|past| begin >= end || past.ended < begin || past.started > end)
         .collect()
 }
 
-/// `entries` with `past` back where it ended among them, newest first, unless one of its id is
-/// there.
 pub fn restored(mut entries: Vec<Past>, past: Past) -> Vec<Past> {
     if entries.iter().any(|each| each.id == past.id) {
         return entries;
@@ -364,7 +297,6 @@ pub fn restored(mut entries: Vec<Past>, past: Past) -> Vec<Past> {
     entries
 }
 
-/// `entries` without the one `id`.
 pub fn deleted(entries: Vec<Past>, id: &str) -> Vec<Past> {
     entries.into_iter().filter(|each| each.id != id).collect()
 }

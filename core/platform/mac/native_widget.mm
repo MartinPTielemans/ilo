@@ -14,16 +14,11 @@
 
 namespace {
 
-// The window's buttons sit in the app's first row, centred in the 44 points it's drawn in, the
-// first 13 from the left edge as Arc's is, so their centres are 20, 43 and 66 across and 22 down
-// (docs/ux-spec.md, Header and URL field).
 constexpr CGFloat kButtonRowHeight = 44;
 constexpr CGFloat kButtonInset = 13;
 
-}  // namespace
+}
 
-// AppKit's private calls that place the window's buttons, which Chrome's browser window overrides
-// too (components/remote_cocoa/app_shim/browser_native_widget_window_mac.mm).
 @interface NSWindow (BrowserCorePrivate)
 + (Class)frameViewClassForStyleMask:(NSWindowStyleMask)windowStyle;
 @end
@@ -33,7 +28,6 @@ constexpr CGFloat kButtonInset = 13;
 - (void)setStyleMask:(NSUInteger)styleMask;
 @end
 
-// The window's frame view, which puts the buttons in the header row.
 @interface BrowserCoreWindowFrame : NativeWidgetMacNSWindowTitledFrame
 @end
 
@@ -42,7 +36,6 @@ constexpr CGFloat kButtonInset = 13;
 }
 
 - (CGFloat)_titlebarHeight {
-  // Full screen keeps AppKit's title bar, which comes down with the menu bar.
   return _inFullScreen ? [super _titlebarHeight] : kButtonRowHeight;
 }
 
@@ -62,19 +55,14 @@ constexpr CGFloat kButtonInset = 13;
 @end
 
 @interface BrowserCoreNSWindow : NativeWidgetMacNSWindow
-// Ends a way out of full screen AppKit took the window and didn't finish, as it says it has.
 - (void)finishFullScreenExit;
-// Ends a way into full screen AppKit gave up, leaving the window windowed, as an exit's.
 - (void)finishFullScreenEnter;
 @end
 
 @implementation BrowserCoreNSWindow {
-  // AppKit said it's taking the window out of full screen and hasn't said it's done, from which
-  // display, and whether the window has gone to another meanwhile.
   BOOL _leaving;
   NSNumber* _leavingFrom;
   BOOL _leavingMoved;
-  // AppKit said it's taking the window into full screen and hasn't said it's done.
   BOOL _entering;
 }
 
@@ -131,20 +119,12 @@ constexpr CGFloat kButtonInset = 13;
 }
 
 - (void)didChangeScreen:(NSNotification*)notification {
-  // AppKit says the screen changed on its way out on the same display too.
   _leavingMoved |=
       _leaving && ![_leavingFrom isEqual:self.screen.deviceDescription[@"NSScreenNumber"]];
   [self finishFullScreenExit];
 }
 
 - (void)finishFullScreenExit {
-  // A window whose display goes away can come out of full screen on another with AppKit's will
-  // and no did (#415), or with neither. Chrome's widget then waits for the end of a transition
-  // that never comes, holding the page full screen and every request to go in or out, and the
-  // app keeps its full-screen layout. Any windowed window that Chrome still holds full screen, or
-  // that AppKit started out and moved without finishing, gets AppKit's missing notifications, as
-  // AppKit would have sent them, so Chrome's widget, its observers and the app all hear one end.
-  // A window AppKit is still taking out on its own screen is left to finish.
   if (self.styleMask & NSWindowStyleMaskFullScreen) {
     return;
   }
@@ -163,12 +143,6 @@ constexpr CGFloat kButtonInset = 13;
 }
 
 - (void)finishFullScreenEnter {
-  // AppKit tells only the window's delegate of a way into full screen it gave up, as when a press
-  // comes as a way out ends, and the window ends windowed with AppKit's will and no did. Chrome's
-  // occlusion checker passes over a window from AppKit's will until its did, so it never looks at
-  // this one again: a page shown in it later stays occluded, its keys going nowhere (#2248). The
-  // window gets the did AppKit sometimes sends after a failure, its exit's, which Chrome's widget
-  // takes as it is already windowed, so the checker, the widget and the app all hear one end.
   if (!_entering || (self.styleMask & NSWindowStyleMaskFullScreen)) {
     return;
   }
@@ -183,7 +157,6 @@ constexpr CGFloat kButtonInset = 13;
 }
 
 + (Class)frameViewClassForStyleMask:(NSWindowStyleMask)windowStyle {
-  // Nil if a future macOS has no NSThemeFrame, which leaves AppKit's own.
   if ((windowStyle & NSWindowStyleMaskTitled) && [BrowserCoreWindowFrame class]) {
     return [BrowserCoreWindowFrame class];
   }
@@ -202,7 +175,6 @@ class NativeWidget : public views::NativeWidgetMac {
       : views::NativeWidgetMac(widget), leaving_full_screen_(std::move(leaving_full_screen)) {}
 
   void SetFullscreen(bool fullscreen, int64_t target_display_id) override {
-    // A way out AppKit didn't finish is over first, so the request isn't kept waiting for it.
     NSWindow* window = GetNativeWindow().GetNativeNSWindow();
     if ([window isKindOfClass:[BrowserCoreNSWindow class]]) {
       [(BrowserCoreNSWindow*)window finishFullScreenExit];
@@ -211,16 +183,12 @@ class NativeWidget : public views::NativeWidgetMac {
   }
 
   void OnWindowFullscreenTransitionStart() override {
-    // Chrome's widget counts the window windowed from here, though its observers hear only once
-    // AppKit is done, and AppKit may never be, as when the window's display goes away (#415).
     if (!IsFullscreen()) {
       leaving_full_screen_.Run();
     }
   }
 
   void OnWindowFullscreenTransitionComplete() override {
-    // A way in AppKit gave up ends here, windowed, as Chrome's widget handles the failure. Its
-    // missing did comes on the next turn, out of that handling.
     NSWindow* window = GetNativeWindow().GetNativeNSWindow();
     if (IsFullscreen() || ![window isKindOfClass:[BrowserCoreNSWindow class]]) {
       return;
@@ -232,10 +200,8 @@ class NativeWidget : public views::NativeWidgetMac {
   }
 
  protected:
-  // As NativeWidgetNSWindowBridge::CreateNSWindow makes a default window, with the frame above.
   NativeWidgetMacNSWindow* CreateNSWindow(
       const remote_cocoa::mojom::CreateWindowParams* params) override {
-    // The app's UI fills the window, title bar and all.
     NativeWidgetMacNSWindow* window = [[BrowserCoreNSWindow alloc]
         initWithContentRect:ui::kWindowSizeDeterminedLater
                   styleMask:params->style_mask | NSWindowStyleMaskFullSizeContentView
@@ -254,12 +220,11 @@ class NativeWidget : public views::NativeWidgetMac {
   base::RepeatingClosure leaving_full_screen_;
 };
 
-}  // namespace
+}
 
 views::NativeWidget* NewNativeWidget(views::Widget* widget,
                                      base::RepeatingClosure leaving_full_screen) {
-  // It deletes itself as its window closes.
   return new NativeWidget(widget, std::move(leaving_full_screen));
 }
 
-}  // namespace browser_core::platform
+}

@@ -1,6 +1,3 @@
-//! A lone unnamed Space hides its name row, as Arc 1.171's does, and its menu brings it back, in a
-//! window on a host that records what the shell asks of the core (#1400).
-
 use std::rc::Rc;
 
 use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
@@ -12,7 +9,6 @@ use crate::theme::Appearance;
 use crate::theme_picker;
 use crate::tokens::shell::BLOCK_GAP;
 
-/// A Space `id` named `name`, with `icon`.
 fn space(id: u64, name: &str, icon: &str) -> SpaceEntry {
     (
         id,
@@ -25,7 +21,6 @@ fn space(id: u64, name: &str, icon: &str) -> SpaceEntry {
     )
 }
 
-/// A window on `spaces`, showing the first, which has pinned tab 10 and Today tab 11.
 fn window(
     cx: &mut TestAppContext,
     spaces: Vec<SpaceEntry>,
@@ -52,12 +47,10 @@ fn window(
     (shell, cx, host)
 }
 
-/// Where the first pinned row is under the list's top.
 fn first_row(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> f32 {
     shell.read_with(cx, |shell, _| shell.layout()[&Slot::Tab(10)])
 }
 
-/// The titles of the menu a right-click under the Space's rows shows.
 fn empty_space_menu(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -86,10 +79,6 @@ fn empty_space_menu(
     menu.iter().map(|(title, _)| title.to_string()).collect()
 }
 
-/// With the browser's only Space named "Space 1" and with no icon, the name row hides and the rows
-/// rise to where the name's line was, the block's gap under what's over them. Show Space Header, after Edit Theme Color… in the menu
-/// of the sidebar's empty space, brings it back in every window and keeps it for the next launch,
-/// and the item then says Hide Space Header, which hides it again.
 #[gpui::test]
 fn a_lone_unnamed_space_hides_its_name_row_until_show_space_header(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, vec![space(1, "Space 1", "")]);
@@ -133,9 +122,6 @@ fn a_lone_unnamed_space_hides_its_name_row_until_show_space_header(cx: &mut Test
     );
 }
 
-/// Show Space Header and View › Appearance as they came from the account (settings_synced) redraw
-/// the window: the name row comes back, the window takes the look, the menu offers Hide Space
-/// Header, and neither choice is kept again, as the core has them.
 #[gpui::test]
 fn the_accounts_space_header_and_appearance_redraw_the_window(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, vec![space(1, "Space 1", "")]);
@@ -185,7 +171,6 @@ fn the_accounts_space_header_and_appearance_redraw_the_window(cx: &mut TestAppCo
     );
 }
 
-/// Under the favorites the rows rise as far, the block's gap under the tiles.
 #[gpui::test]
 fn under_the_favorites_the_rows_rise_less(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx, vec![space(1, "Space 1", "")]);
@@ -194,8 +179,6 @@ fn under_the_favorites_the_rows_rise_less(cx: &mut TestAppContext) {
     assert_eq!(first_row(&shell, cx), BLOCK_GAP);
 }
 
-/// A Space the user named or gave an icon, or one of two, keeps its name row, and its menu has no
-/// Show Space Header.
 #[gpui::test]
 fn a_named_space_or_one_of_two_keeps_its_name_row(cx: &mut TestAppContext) {
     let cases = [
@@ -219,7 +202,6 @@ fn a_named_space_or_one_of_two_keeps_its_name_row(cx: &mut TestAppContext) {
     }
 }
 
-/// Rename Space… shows the name row for its field, and cancelled, the row hides again.
 #[gpui::test]
 fn renaming_shows_the_name_row_for_its_field(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx, vec![space(1, "Space 1", "")]);
@@ -241,8 +223,6 @@ impl theme_picker::Host for Themes {
     fn detent(&self) {}
 }
 
-/// Edit Theme Color… opens the theme picker against the sidebar's edge with the name row still
-/// hidden, as what's left of the row, which the picker waits for to settle, is drawn.
 #[gpui::test]
 fn edit_theme_color_opens_with_the_name_row_hidden(cx: &mut TestAppContext) {
     cx.update(|cx| theme_picker::open(Rc::new(Themes), cx));

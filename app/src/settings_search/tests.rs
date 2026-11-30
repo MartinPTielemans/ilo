@@ -1,6 +1,3 @@
-//! The search as the user meets it: what a few words find among Settings' rows, the found rows
-//! under their sections' names, a click there, and Esc.
-
 use std::cell::RefCell;
 
 use gpui::{Context, Focusable, Modifiers, TestAppContext, VisualTestContext, size};
@@ -8,8 +5,6 @@ use gpui::{Context, Focusable, Modifiers, TestAppContext, VisualTestContext, siz
 use super::*;
 use crate::settings_rows::{frame, text as row_text};
 
-/// Settings' rows that the searches below meet, as its sections name them: their names, lines
-/// and keys, the Little ilo's own settings under it.
 fn rows() -> Vec<Entry> {
     let row = |section, under: Option<&str>, name: &str, line: Option<&str>| Entry {
         section,
@@ -108,8 +103,6 @@ fn pip_finds_the_mini_player_by_another_name() {
     assert_eq!(names("link prev"), ["Peek"]);
 }
 
-/// The look's rows, on Window now as the owner drew no page of appearance settings, are each
-/// found by their names and other names, under Window alone.
 #[test]
 fn the_looks_rows_are_found_under_window() {
     let rows = rows();
@@ -126,8 +119,6 @@ fn the_looks_rows_are_found_under_window() {
     }
 }
 
-/// The drawings have no words to find, so the row's other names hold its sides: either side's
-/// word finds it, as its name does (#2407).
 #[test]
 fn either_side_finds_sidebar_position() {
     assert_eq!(names("sidebar position"), ["Sidebar position"]);
@@ -145,8 +136,6 @@ fn cmd_t_finds_the_commands_on_t() {
     assert_eq!(names(&keys), ["Restore Last Closed Tab"]);
 }
 
-/// "archive" names five rows in three sections. The line under Reopen your windows and tabs says
-/// the archive too, but a setting named by the word comes before every line that mentions it.
 #[test]
 fn archive_finds_five_rows_in_three_sections() {
     let rows = rows();
@@ -171,7 +160,6 @@ fn archive_finds_five_rows_in_three_sections() {
     );
 }
 
-/// Words no row is named by find the rows whose lines have them, in any order.
 #[test]
 fn a_line_finds_its_row_when_no_name_does() {
     assert_eq!(names("memory"), ["Unload tabs you haven't looked at"]);
@@ -180,8 +168,6 @@ fn a_line_finds_its_row_when_no_name_does() {
     assert!(names("  ").is_empty());
 }
 
-/// A group's heading finds the rows under it when no row is named by its words, and a name still
-/// finds its row alone (docs/ux-spec.md › Settings: labels, second lines and group headings).
 #[test]
 fn a_heading_finds_its_groups_rows_when_no_name_does() {
     let headed = |name: &str, group: &str| Entry {
@@ -201,15 +187,11 @@ fn a_heading_finds_its_groups_rows_when_no_name_does() {
     assert_eq!(find("quitting", &rows), [1]);
 }
 
-/// Settings in small: the column's field, and under it either the section's page or what the
-/// field finds, as Settings draws them.
 struct Searched {
     focus: gpui::FocusHandle,
     input: Entity<TextInput>,
     shown: Section,
-    /// Each section name clicked, with the row it was to show.
     clicked: Rc<RefCell<Vec<(Section, String)>>>,
-    /// Where each found group's section name was last drawn, by what check.sh calls it.
     names: Rc<RefCell<Vec<(String, gpui::Point<gpui::Pixels>)>>>,
 }
 
@@ -302,7 +284,6 @@ fn searched(cx: &mut TestAppContext) -> (Entity<Searched>, &mut VisualTestContex
     (view, cx)
 }
 
-/// ⌘F, Ctrl+F off the Mac, puts the keyboard in the field, and what's typed there searches.
 fn search(typed: &str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(if shell::OFF_THE_MAC {
         "ctrl-f"
@@ -313,7 +294,6 @@ fn search(typed: &str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Whether the last frame drew `what`.
 fn drew(view: &Entity<Searched>, what: &str, cx: &mut VisualTestContext) -> bool {
     view.read_with(cx, |view, _| {
         view.names.borrow().iter().any(|(each, _)| each == what)
@@ -324,8 +304,6 @@ fn field_text(view: &Entity<Searched>, cx: &mut VisualTestContext) -> String {
     view.read_with(cx, |view, cx| view.input.read(cx).text().to_string())
 }
 
-/// What's typed replaces the page with the rows found, and Esc empties the field, so the section
-/// shows again.
 #[gpui::test]
 fn esc_empties_the_field_and_shows_the_section_again(cx: &mut TestAppContext) {
     let (view, cx) = searched(cx);
@@ -338,7 +316,6 @@ fn esc_empties_the_field_and_shows_the_section_again(cx: &mut TestAppContext) {
     assert!(drew(&view, "page", cx), "the section didn't show again");
 }
 
-/// A search that finds nothing says so, in place of the page.
 #[gpui::test]
 fn a_search_that_finds_nothing_says_so(cx: &mut TestAppContext) {
     let (view, cx) = searched(cx);
@@ -350,8 +327,6 @@ fn a_search_that_finds_nothing_says_so(cx: &mut TestAppContext) {
     assert!(!drew(&view, "page", cx));
 }
 
-/// "archive" shows its rows under Tabs & Spaces, General › Little ilo and Shortcuts, and a click
-/// on Features shows that section at its row.
 #[gpui::test]
 fn a_click_on_a_section_name_shows_the_section_at_the_row(cx: &mut TestAppContext) {
     let (view, cx) = searched(cx);
@@ -378,8 +353,6 @@ fn a_click_on_a_section_name_shows_the_section_at_the_row(cx: &mut TestAppContex
     );
 }
 
-/// What an input method composes shows in the field and finds nothing until it commits, then the
-/// word committed finds its rows; Esc while it composes is the composition's, so the search stays.
 #[gpui::test]
 fn a_composition_finds_nothing_until_it_commits(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler as _;

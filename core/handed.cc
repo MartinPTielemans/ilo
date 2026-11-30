@@ -32,8 +32,6 @@ handed_history::Bounds& Bounds() {
   return *bounds;
 }
 
-// What the page of |tab| asks before it's taken to the entry at |index| of its history, by a page
-// (|from_page|) or by the browser.
 bool MayTraverse(bc_id tab, int index, bool from_page) {
   content::WebContents* contents = Tab::FromId(tab);
   content::NavigationEntry* entry =
@@ -41,7 +39,7 @@ bool MayTraverse(bc_id tab, int index, bool from_page) {
   return !entry || MayGoTo(tab, entry->GetUniqueID(), from_page);
 }
 
-}  // namespace
+}
 
 Mark Leaving(const Space& from, bc_id tab) {
   const Space::Node* node = from.NodeOf(tab);
@@ -57,7 +55,6 @@ Mark Leaving(const Space& from, bc_id tab) {
 }
 
 void Given(bc_id tab, Mark left) {
-  // A tab without its page is on no origin, and none is ever the one it was given on.
   if (content::WebContents* contents = Tab::FromId(tab)) {
     left.given_on = contents->GetPrimaryMainFrame()->GetLastCommittedOrigin();
   }
@@ -110,7 +107,6 @@ void Left(bc_id tab) {
   if (!Bounds().Free(tab)) {
     return;
   }
-  // Its history is all the user's again, and they go through it as they like.
   if (content::WebContents* contents = Tab::FromId(tab)) {
     content::SetHistoryTraversalFilter(contents, {});
   }
@@ -122,10 +118,7 @@ bool Return(bc_id tab, bool follows) {
   if (!kept || !in || !in->agent()) {
     return false;
   }
-  // The move takes the mark off.
   const Mark mark = *kept;
-  // A favorite goes back onto its tile, in no Space, while the tab that kept it is a favorite
-  // still.
   if (mark.tile &&
       handed_place::OnItsTile({.favorite = Favorites::Has(mark.tile),
                                .same_profile = Favorites::ProfileOf(mark.tile) == in->profile()}) &&
@@ -134,20 +127,16 @@ bool Return(bc_id tab, bool follows) {
     return true;
   }
   Space* home = Space::FromId(mark.home);
-  // The Space it left may be gone, or in another profile now, where the page couldn't go as it is.
   if (!home || home->agent() || home->own() || home->profile() != in->profile()) {
     return false;
   }
-  // An agent may pin a tab in its own Space; the user's goes back as it left, with the pin it had
-  // or none.
   if (in->IsPinned(tab)) {
     in->Unpin(tab);
   }
-  Window::MoveToSpace(tab, mark.home, /*to_agent=*/false, follows);
+  Window::MoveToSpace(tab, mark.home, false, follows);
   if (Space::Holding(tab) != home) {
     return false;
   }
-  // A favorite whose tile is gone stays where the move put it, at the top of Today.
   if (!mark.tile) {
     handed_back::Put(*home, tab, mark.node, mark.split, mark.pin, mark.today_folder);
   }
@@ -177,10 +166,8 @@ void BindHistory(bc_id tab) {
   for (int i = 0; i < controller.GetEntryCount(); ++i) {
     entries.push_back(controller.GetEntryAtIndex(i)->GetUniqueID());
   }
-  // No entry has the id 0, so a page on none yet keeps all it has for the user.
   const content::NavigationEntry* on = controller.GetLastCommittedEntry();
   Bounds().Set(tab, entries, on ? on->GetUniqueID() : 0);
-  // By the tab's id, so it holds nothing that could be gone when it's asked.
   content::SetHistoryTraversalFilter(contents, base::BindRepeating(&MayTraverse, tab));
 }
 
@@ -199,7 +186,7 @@ bool MayGoTo(bc_id tab, int entry, bool from_page) {
 }
 
 bool AgentMayGoTo(bc_id tab, int entry) {
-  return Bounds().MayGoTo(tab, entry, /*held=*/false, /*from_page=*/false);
+  return Bounds().MayGoTo(tab, entry, false, false);
 }
 
 bool MayStep(bc_id tab, int offset) {
@@ -211,13 +198,12 @@ bool MayStep(bc_id tab, int offset) {
     return IsHeld(tab);
   }
   const content::NavigationEntry* entry = contents->GetController().GetEntryAtOffset(offset);
-  return entry && MayGoTo(tab, entry->GetUniqueID(), /*from_page=*/false);
+  return entry && MayGoTo(tab, entry->GetUniqueID(), false);
 }
 
 handed_back::Today TodayWith(const Space& home) {
   std::vector<handed_back::HeldToday> held;
   for (const auto& [tab, mark] : Marks()) {
-    // A favorite is saved as its tile, and a pinned tab among the pinned rows.
     if (mark.home == home.id() && !mark.pin && !mark.tile) {
       held.push_back({.tab = tab, .node = mark.node, .folder = mark.today_folder});
     }
@@ -241,8 +227,6 @@ bool PlaceOf(bc_id tab, bc_handed_place* place) {
   if (!mark || !in || !in->agent() || !place) {
     return false;
   }
-  // As Return, in its order: a favorite onto its tile, whatever became of the Space it was given
-  // from.
   const bool same_profile = mark->tile && Favorites::ProfileOf(mark->tile) == in->profile();
   if (mark->tile && handed_place::OnItsTile({.favorite = Favorites::Has(mark->tile),
                                              .same_profile = same_profile})) {
@@ -253,7 +237,6 @@ bool PlaceOf(bc_id tab, bc_handed_place* place) {
   if (!home || home->agent() || home->own() || home->profile() != in->profile()) {
     return false;
   }
-  // A favorite whose tile is gone: the top of Today, where a tab moved to a Space goes.
   if (mark->tile) {
     *place = {.home = home->id()};
     return true;
@@ -284,4 +267,4 @@ bc_id OnTile(bc_id tile) {
   return kept == Marks().end() ? 0 : kept->first;
 }
 
-}  // namespace browser_core::handed
+}

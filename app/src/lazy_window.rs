@@ -1,7 +1,3 @@
-//! Overlay windows made the first time one is shown, not with the first browser window: a hidden
-//! GPUI window still holds what its drawing needs, which a user who never opens it shouldn't pay
-//! for (#2138). The command bar's is still made ahead, as it's the hot one.
-
 use std::any::TypeId;
 use std::collections::HashMap;
 
@@ -14,20 +10,17 @@ struct Openers(HashMap<TypeId, Opener>);
 
 impl Global for Openers {}
 
-/// Has `open` make view `V`'s window, and add it to the host, the first time [`ready`] asks.
 pub fn when_asked<V: 'static>(open: impl FnOnce(&mut App) + 'static, cx: &mut App) {
     cx.default_global::<Openers>()
         .0
         .insert(TypeId::of::<V>(), Box::new(open));
 }
 
-/// Whether view `V`'s window is still to be made, for a caller that asks whether it can show one.
 pub fn pending<V: 'static>(cx: &App) -> bool {
     cx.try_global::<Openers>()
         .is_some_and(|openers| openers.0.contains_key(&TypeId::of::<V>()))
 }
 
-/// Makes view `V`'s window now if it's still to be made, before it's shown.
 pub fn ready<V: 'static>(cx: &mut App) {
     let open = cx
         .try_global::<Openers>()

@@ -28,4 +28,4 @@ bool Bounds::Free(uint64_t tab) {
   return bound_.erase(tab) > 0;
 }
 
-}  // namespace browser_core::handed_history
+}

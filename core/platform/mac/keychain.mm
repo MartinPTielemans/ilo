@@ -34,8 +34,6 @@ namespace browser_core::platform {
 
 namespace {
 
-// On the thread pool: deletes the passkeys in |group| that |secret| says are the profile's. With
-// no secret, the profile wasn't loaded, and its own preferences have it if it ever made one.
 void DeletePasskeysBlocking(std::string group, std::string secret, base::FilePath path) {
   if (secret.empty()) {
     std::string json;
@@ -52,7 +50,6 @@ void DeletePasskeysBlocking(std::string group, std::string secret, base::FilePat
     }
     secret = *saved;
   }
-  // Saved in base64, as Chrome's delegate keeps it.
   std::string decoded;
   if (!base::Base64Decode(secret, &decoded) || decoded.empty()) {
     return;
@@ -62,11 +59,9 @@ void DeletePasskeysBlocking(std::string group, std::string secret, base::FilePat
   store.DeleteCredentialsSync(base::Time(), base::Time::Max());
 }
 
-}  // namespace
+}
 
 void NameKeychainItem() {
-  // The file's own values: -objectForInfoDictionaryKey: answers with a strings file's where
-  // InfoPlist.strings names the key, as it may the name the user sees.
   NSDictionary* plist = NSBundle.mainBundle.infoDictionary;
   std::optional<KeychainItem> item = KeychainItemFor([&](std::string_view key) {
     return base::SysNSStringToUTF8(
@@ -80,7 +75,6 @@ void NameKeychainItem() {
 }
 
 std::string PasskeyKeychainGroup() {
-  // The signature doesn't change while the app runs.
   static const base::NoDestructor<std::string> group([] {
     base::apple::ScopedCFTypeRef<SecTaskRef> task(SecTaskCreateFromSelf(kCFAllocatorDefault));
     if (!task) {
@@ -100,7 +94,6 @@ std::string PasskeyKeychainGroup() {
 }
 
 void DeletePasskeys(Profile* loaded, const base::FilePath& path, base::OnceClosure done) {
-  // Without the group, Chromium's authenticator was never available, so there are none.
   std::string group = PasskeyKeychainGroup();
   if (group.empty()) {
     std::move(done).Run();
@@ -116,4 +109,4 @@ void DeletePasskeys(Profile* loaded, const base::FilePath& path, base::OnceClosu
       std::move(done));
 }
 
-}  // namespace browser_core::platform
+}

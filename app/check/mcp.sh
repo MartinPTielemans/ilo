@@ -1,103 +1,8 @@
 # check.sh runs this at 380.
-# An MCP client reaches the browser through the bridge beside it once Settings › Threads is on and
-# it's connected, as the saved settings say here. The socket is the user's alone, and the bridge
-# gets nowhere without the agent's token. Its first call makes its Space, which no window lists, and
-# its first call that acts on a tab starts its card, one for each connection. Unnamed, the card
-# is titled by the web site it first acted on; title names it, its line leading with the client's
-# name, and a second name within a minute is refused. It may list and read
-# only the tabs there: its list leaves out the user's tab, a read of the user's tab is refused, with
-# an activity-log entry, and a read of the check's agent.html, opened in its Space, gives the page's text. A
-# link to an app (ms-word:) opens nothing and asks nothing, the tab staying on its page, and the
-# click's answer names the scheme. Ten
-# cases, each the same form in a tab of its own the user isn't looking at, move to Closed a step a
-# turn, a turn's ten calls answered at once, which logs the turns and how long they took. A page
-# that hasn't come once an action has waited for it is still loading, as the answer says. An app
-# in another site's frame, whose content comes after its load, is answered with its content or
-# as busy, never as its splash alone, and navigate waits for a text it names past the page's
-# settling. A tab
-# its page opens, by a link or window.open, goes in its Space, behind, and the click's answer names
-# it; the page's focus() on it later shows nothing and makes no window key. A page with fields gives its prose and none of their values in its text. Its outline gives
-# the page's own values and the agent's own typing, and of the rest only that they're filled: the
-# user's typing, a script's fill as autofill's is, a card's and a password's. The agent can't type
-# into the password field. It types into another, whose line then holds what it typed (#2355).
-# A frame nested two sites deep, one the page adds after its load and one it fills by posting a
-# form into it are in the page's outline and text too, an empty helper frame is in neither, and a
-# click two frames deep lands. A skip link in a frame, off the page until it's focused, is focused
-# and then clicked, as Tab would bring it, and a click on one off the page that can't take focus
-# is refused rather than answered as done.
-# It puts tabs of its own in a split view, adds one, lists it and separates one, each in the
-# activity log, and is refused a tab of the user's. A page it opens is the user's page area from
-# its start, so watching it lays nothing out again (#4355). On the Mac, the page in the tile watched
-# draws at the tile's size and the window's scale, as its tab then shows it, and the trackpad over
-# it scrolls it without taking it over or moving the keyboard (#4441).
-# Every answer is 12,000 characters at most: an article's, a 120-row table's, a JSON response's.
-# A page's frames, of its own site and of another, are in its outline, where the agent clicks and
-# types, each answered with what changed in the outline alone, and not into a frame's password
-# field. Its text leaves out a frame an extension puts in the page, which isn't the page's. Nor is
-# the rest of what an extension puts there (#2355): its button is in neither the outline nor the
-# text, a click or the wheel where its frame covers the page, or a frame of the page, is refused,
-# and so are keys while its frame has the keyboard, each with an activity-log entry, and its
-# listeners don't hear the agent's keys or typing. Neither the agent's click nor its ArrowDown and
-# Enter in a login field opens or accepts Chrome's suggestion of a saved login. Its keys, typed or
-# pressed, go to the page alone, and Escape the page doesn't keep runs no Stop of ilo's. Its Tab
-# past its page's last control stays in its page, whose next Tab starts it over, and never reaches
-# the user's ring. Where it
-# acts in the page watched, its pointer and a
-# ring with the element's ref show it. It opens a page, clicks its link, goes back, where the tab
-# takes the page's title again, scrolls, takes a screenshot and closes a tab, pins a tab of its own, unpins it and removes it. A close asks a page with a beforeunload
-# handler first, with no dialog: one whose handler doesn't ask closes at the first call, as does
-# one that asks no one clicked in, and one the agent clicked or typed in stays open until the agent
-# discards it. While a page's own alert is up in its tab, a call there answers at once and close_tab
-# closes the tab. A site's sign-in that the browser asks for hands its tab to the user, as hand_off
-# does, and shows over its page once they watch it; the call that met it waits until the page moves
-# past the sign-in (#4361), and the password they type never reaches the agent, the log or the
-# profile. A press, a scroll or ⌘↩ in a thread's page is using it, never taking it (#4462): the tab
-# stays the thread's, and ⌘↩ is the page's own. A hand-off with the
-# sidebar hidden leaves it hidden (#1080), the tab at the window's edge its sign, captured light
-# and dark on the Mac. Its download at Work on pages, where each
-# task starts, answers with the file, which the answer names. Its upload hands the field's step to
-# the user by the field's name, in a subdomain's frame, an object's or another site's, ilo opening
-# no dialog, and Not Now on ilo's line leaves it the user's; on the Mac, a file chosen through the
-# page's own Choose File… ends it (#4520). Before any
-# of that, upload is refused for a folder's field, a button, a sandboxed frame's field
-# and a field in a document whose root element frames none, and a field hidden behind its label is
-# outlined as the label's text with no ref (#3656). It sends requests to its tab's site, carrying a session it
-# never sees, and a change isn't part of Work on pages: ilo refuses it and it's never sent, a POST
-# whose override says GET too. A change without the agent's sentence of what it does is refused
-# for that first (#3548). Settings › Other apps opens each request to the agent's sentence, where it
-# went and what it sent, or that the refused one wasn't, and names each by the method sent. Paying,
-# an order, a message as the user and a sensitive site are stopped at Work on pages too, nothing
-# asked (#4086): each is ilo's line in the conversation with Give Full access, which the keys
-# press, and at Full access each goes through, with no answer kept for Settings › Other apps to
-# list.
-# A site the user adds to Settings › Access' Off limits is refused whatever the task's access, an
-# open of it and each call on a
-# tab that came there by a link, which gives nothing of the page meanwhile (#3724). A login the
-# user saved fills in neither as the agent's tab loads it nor from a dropdown, and fills once the
-# agent hands the tab to the user for its sign-in, without a reload. Closing the client's end ends its session with the tab.
-# Reconnected, its next call is a card of its own, whose Stop answers the call under way and closes
-# the client's connection. Turning Settings › Threads off takes the socket away and drops a client
-# connected. Relaunched, a call with a tab's id from before is refused as one from before ilo
-# restarted, its done, sent while its handoff waits on the user, ends its task once that's answered,
-# and its next task ends 3 s after it closed its last page (#3652). Its tools offer it nothing of
-# Boosts, which are the user's alone.
-# It scrolls in a panel and in another site's frame by their refs, until each answers that
-# nothing scrolled. A table's rows and a menu's items have refs it clicks by, and an answer says what
-# changed in an element, as a button now enabled.
-# Its picture of a page paints over each field whose contents its outline withholds: one filled by
-# the page's script, as the user's or a password manager's fill is, one it typed into that changed
-# since, a password field made a text field and a card's field, in another site's frame and half
-# out of view too, while its own unchanged typing and the page's own values show. An extension's
-# own frames, over the page and in its flow, are painted over whole, as its outline leaves them out.
-# Through all it does before the user first looks at its card, the user's Space, tab and focused
-# field stay as the user left them, and the user's next keys go into that field (decision 8).
 
 log="$out/mcp.log"
 step=0
 rm -f "$saved" "$launch_frame"
-# The throwaway login the run saves, on localhost, goes once it ends, however it ends, and one an
-# earlier run left goes before it starts: the import run counts the logins Settings lists. The
-# app has stopped by then, as Chrome keeps the file open while it runs.
 forget_login() {
   python3 -I - "$profile_dir/Default/Login Data" << 'PY'
 import os, sqlite3, sys
@@ -112,13 +17,8 @@ forget_login
 trap 'cleanup; forget_login' EXIT
 agents_file="$(dirname "$saved")/Agents"
 token=$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')
-# bank.localhost is a sensitive site the way the user makes one (#4369): marked in the profile, where
-# the Agents' file keeps each profile's marks. No host's name says a site is sensitive.
 printf '{"on":true,"agents":[{"client":"mcp-client","token":"%s","name":"%s"}],"sensitive":{"Default":["bank.localhost"]}}' "$token" "$product" > "$agents_file"
 chmod 600 "$agents_file"
-# An extension of the check's own, whose content script puts a frame of its page in the frames
-# page, as a password manager puts its own in pages. The frame tells the page it's there. In the
-# page with fields it puts two frames showing red text, one over the page and one in its flow.
 extension="$PWD/$out/frame-extension"
 mkdir -p "$extension"
 cat > "$extension/manifest.json" << 'EOF'
@@ -142,9 +42,6 @@ frame.src = chrome.runtime.getURL("frame.html");
 document.body.append(frame);' > "$extension/content.js"
 printf '%s' '<p>Extension text</p><script src=frame.js></script>' > "$extension/frame.html"
 printf '%s' 'parent.postMessage("extension frame", "*");' > "$extension/frame.js"
-# On the covered page it adds a button of its own, a frame of its page over the page's button, as a
-# password manager's menu is, and key and input listeners of its own that mark the page when they
-# hear one. In the other site's frame there, it covers the frame's page with a frame of its own.
 printf '%s' 'const button = document.createElement("button");
 button.textContent = "Extension button";
 document.body.append(button);
@@ -182,9 +79,6 @@ body { margin: 0; background: #fff; color: #f00; font: 60vh/1 monospace;
 </style><p style="margin: 20vh 5vw">██████</p><script src=shown.js></script>' > "$extension/shown.html"
 printf '%s' 'requestAnimationFrame(() => requestAnimationFrame(() =>
   parent.postMessage("extension painted", "*")));' > "$extension/shown.js"
-# On Linux the app's notifications go to the desktop's server: check/notify-server.py, on a session
-# bus of the run's own, takes them and clicks them, as a desktop's does. Without dbus-daemon and
-# python3-gi, the run says it skips them.
 notes=
 notify_buses=
 if [ "$(uname)" = Linux ] && command -v dbus-daemon > /dev/null &&
@@ -207,24 +101,12 @@ if [ "$(uname)" = Linux ] && command -v dbus-daemon > /dev/null &&
   export DBUS_SESSION_BUS_ADDRESS=$notify_bus
   trap 'cleanup; forget_login; kill $notify_buses 2> /dev/null' EXIT
 fi
-# With motion, as the run clicks Stop while a step's shimmer draws, which a system that reduces
-# motion has none of, as GitHub's hosted Windows runner does (main.rs, set_reduce_motion).
-# The user's own page: a field over all of it, which says when it takes the keyboard, loses it or is
-# typed in, and names itself once it has drawn. A URL drops its line breaks, so a line that goes on
-# from an attribute starts with a space.
 yours='data:text/html,<title>-</title><textarea id=f style="position:fixed;inset:0;width:100vw;height:100vh"
  onfocus="document.title=`yours focused`" onblur="document.title=`yours left`"
  oninput="document.title=`yours typed `+f.value"></textarea>
 <script>requestAnimationFrame(()=>requestAnimationFrame(()=>document.title="yours"))</script>'
-# A host of the check's server with no https, whose page never opens in an agent's tab and has
-# Chrome's warning before http in one the user holds. The profile remembers a host that fell back to http, so each run names a new one, as
-# history.sh's $plain.
 serve
 plain="mcp-plain-$(date +%s).example.com"
-# The client's calls pause for the run's own work between them, as engine_has's git does for over a
-# minute on Windows, so its task's quiet end after its last page waits an hour, past the run, with
-# the spec's ask and handoff waits; the waits relaunch below sees the quiet end (#3652). The keys
-# log says where each of ⌘↩'s presses went, which a lost one's failure names.
 BROWSER_LOG=keys BROWSER_DRIVE=1 BROWSER_MOTION=full BROWSER_URL="$yours" \
   "$browser" --load-extension="$(app_path "$extension")" --agent-waits=300,900,3600 \
   --host-resolver-rules="MAP $plain 127.0.0.1:$port" < "$out/drive" > "$log" 2>&1 &
@@ -233,8 +115,6 @@ exec 3> "$out/drive"
 await_load
 user_tab=$(today | cut -d' ' -f1)
 await "^browser: title $user_tab yours\$" || fail "the user's page didn't draw"
-# The user clicks into their field before the agent starts; where Browser isn't the active app, the
-# click reaches no field, and the check of their focus below says it skips.
 send click $page_point
 yours_step=
 if [ "$active" = 1 ]; then
@@ -244,17 +124,14 @@ if [ "$active" = 1 ]; then
   yours_focus=$focus
   yours_space=$(space)
 fi
-# A socket only the user can open, or on Windows a named pipe only they can.
 case "$(uname -s)" in
   MINGW* | MSYS*) on='^browser: agents server on \\\\\.\\pipe\\.*-agents-[0-9a-f]*$' ;;
   *) on='^browser: agents server on /.*/Agents\.sock$' ;;
 esac
 await "$on" || fail "the saved switch didn't start the server"
 socket=$(grep '^browser: agents server on' "$log" | tail -1 | sed 's/^browser: agents server on //')
-# Beside the executable, which on Windows is chrome.exe in the app's folder, run by a function.
 if windows; then bridge="$app/mcp-bridge.exe"; else bridge="$(dirname "$browser")/mcp-bridge"; fi
 await_log() { await "$1" || fail "$2"; }
-# Waits for more lines matching $1 than the $2 there were.
 await_more() {
   for _ in $(seq 300); do
     [ "$(grep -c "$1" "$log")" -gt "$2" ] && return 0
@@ -263,12 +140,6 @@ await_more() {
   done
   return 1
 }
-# Fails by name when what's on screen stopped following the log (#3507): the capture $2, taken
-# once the app's line said it drew $4 at "x y width height" ($3, in the window's points), shows
-# there what the capture $1, taken before it was asked for, did. In #3270's second sighting GPUI's
-# output stopped reaching the screen while its log ran on a hundred steps, and the run went red only
-# at the next Settings show, far from where it froze. Sets follows to the part of that place that
-# changed, in percent.
 follows_log() {
   send layout
   width=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout' |
@@ -283,8 +154,6 @@ follows_log() {
       sips -s format bmp "$capture" --out "$capture.bmp" > /dev/null || fail "sips couldn't read $capture"
     fi
   done
-  # Of every other pixel 8 points inside the place, the share that differs by more than 32 in a
-  # channel. The pictures are in pixels and the place in points, so the window's width scales it.
   follows=$(python3 -I - "$1.bmp" "$2.bmp" "$width" $3 << 'PY'
 import struct, sys
 def read(path):
@@ -322,7 +191,6 @@ case "$socket" in
   '\\.\pipe\'*) ;;
   *)
     [ -S "$socket" ] || fail "there's no socket at $socket"
-    # GNU stat on Linux, BSD stat on the Mac.
     mode=$(stat -c %a "$socket" 2>/dev/null || stat -f %Lp "$socket")
     [ "$mode" = 600 ] || fail "the socket is $mode, not the user's alone"
     ;;
@@ -333,11 +201,6 @@ if BROWSER_AGENT_TOKEN=0 "$bridge" "$socket" < /dev/null > /dev/null 2> "$out/mc
 fi
 grep -q 'Connect the client again in Settings › Other apps\.' "$out/mcp-refused" ||
   fail "a refused bridge said: $(cat "$out/mcp-refused")"
-# A copy from the Store names its bridge to clients by the alias its MSIX declares, which Windows
-# keeps in the user's WindowsApps folder across updates, as the package's own folder is named for
-# its version (#1442). check-windows.yml installs an MSIX of this build and names it in CHECK_MSIX.
-# A client starts the alias as Claude Code and Codex start a command, and it carries the client's
-# hello to this browser's pipe and the answer back.
 msix=
 if windows && [ -n "${CHECK_MSIX:-}" ]; then
   alias=$(cygpath -w "$(cygpath -u "$LOCALAPPDATA")/Microsoft/WindowsApps/$(cat branding/name)-mcp-bridge.exe")
@@ -356,8 +219,6 @@ PY
   msix=1
 fi
 
-# The client: the bridge on two pipes, which stay open until the session ends, its stderr added to
-# mcp-bridge.log.
 bridge_on() {
   rm -f "$out/mcp-in" "$out/mcp-out"
   mkfifo "$out/mcp-in" "$out/mcp-out"
@@ -373,23 +234,16 @@ bridge_on() {
 }
 rm -f "$out/mcp-bridge.log"
 bridge_on
-# Prints the bridge's next line within $1 seconds, 30 if not given, and fails after. sh has no read
-# -t on Linux, where it's dash, and the Mac has no timeout, so perl reads the line under its own
-# alarm, a byte at a time to take that line alone. An alarm doesn't outlive an exec under Git Bash,
-# whose exec starts a new process, so perl reads it itself rather than a shell it execs (#3286).
 next_answer() {
   perl -e 'alarm shift; my $line = "";
     while (sysread STDIN, my $byte, 1) { $line .= $byte; last if $byte eq "\n" }
     print $line; exit($line =~ /\n\z/ ? 0 : 1)' "${1:-30}" <&5
 }
-# Sends the JSON-RPC message $1 and, for a request, prints its answer, within 30 s.
 id=0
 mcp() {
   printf '%s\n' "$1" >&4
   case "$1" in *'"id":'*) answer=$(next_answer) || fail "the browser didn't answer $1"; printf '%s\n' "$answer" ;; esac
 }
-# Prints the answer on stdin to the call $1: its text, after "error: " if it's an error, or a
-# picture's type and size. An answer with no result, as a JSON-RPC error, fails the run with it.
 answered() {
   raw=$(cat)
   printf '%s\n' "$raw" | python3 -I -c '
@@ -402,13 +256,10 @@ else:
     print(("error: " if result["isError"] else "") + content["text"])' 2> /dev/null ||
     fail "the browser answered $1 with: $raw"
 }
-# The tools/call request for the tool $1 with the arguments $2, as they are: sh's echo would make
-# a JSON escape such as \n a line break.
 request() {
   id=$((id + 1))
   printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"
 }
-# Calls the tool $1 with the arguments $2, and prints its answer.
 call() {
   mcp "$(request "$1" "$2")" | answered "$1"
 }
@@ -421,13 +272,11 @@ await_log '^browser: agent mcp-client hello from check$' "the app didn't hear th
 mcp '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 mcp '{"jsonrpc":"2.0","id":100,"method":"tools/list"}' > "$out/mcp-tools.json"
 grep -q '"name":"read_page"' "$out/mcp-tools.json" || fail "tools/list didn't list read_page"
-# A Boost is the user's alone (decision 8), so no tool reads, writes or turns one on.
 grep -qi 'boost' "$out/mcp-tools.json" && fail "tools/list named a Boost among the agent's tools: $(grep -o '"name":"[^"]*"' "$out/mcp-tools.json" | tr '\n' ' ')"
 
 listed=$(call list_tabs '{}')
 await_log '^browser: made space [1-9][0-9]* for agent mcp-client$' "list_tabs didn't make the agent's Space"
 agent=$(grep '^browser: made space' "$log" | tail -1 | cut -d' ' -f4)
-# Its Space is the agent's alone, which no window lists (#1080), and list_tabs alone starts no card.
 await_log "^browser: task space $agent Another app\$" "the window didn't keep the agent's Space apart"
 grep -q "^browser: added space $agent " "$log" && fail "the agent's Space reached the Space button's menu"
 grep -q '^browser: session ' "$log" && fail "list_tabs alone started the client's card"
@@ -444,9 +293,6 @@ await_log "^browser: agent activity mcp-client $user_tab read_page refused: The 
   "the refused read didn't reach the activity log"
 grep -q "^browser: tab text $user_tab " "$log" && fail "the core read the user's tab"
 
-# A link to an app, as a Word document's in SharePoint (ms-word:), opens nothing outside the
-# browser and asks nothing: the tab stays on its page, which the agent can go on using, and the
-# click's answer names the scheme (#1443).
 serve
 printf '%s' '<!doctype html><title>Documents</title>
 <a href="ms-word:ofe|u|http://localhost/report.docx">Report</a>' > "$out/site/documents.html"
@@ -470,11 +316,6 @@ esac
 closed=$(call close_tab "{\"tab\":$documents}")
 case "$closed" in "Closed tab $documents."*) ;; *) fail "closing the documents tab answered: $closed" ;; esac
 
-# Every answer is 12,000 characters at most, on pages far bigger than that (#3657): an article,
-# which navigate answers with its text when asked and read_page reads in parts; a table of 120
-# orders, its rows a line each with their refs, which a click that draws it again answers with a
-# line; and a JSON response, which gives its start. Each answer's size goes in answer-sizes.txt,
-# all of them before any is checked, for the same pages on another build.
 chars() { python3 -I -c 'import sys; print(len(sys.stdin.buffer.read().decode()))'; }
 sized() { printf '%s %s\n' "$1" "$(printf '%s' "$2" | chars)" | tee -a "$out/answer-sizes.txt"; }
 python3 -I - "$out/site" << 'EOF'
@@ -524,7 +365,6 @@ case "$article_read" in
 esac
 article_next=$(call read_page "{\"tab\":$article,\"from\":10000}")
 case "$article_next" in
-  # Its 10,000th character is in the 15th paragraph, each about 700.
   *"15. The river rose"*) ;;
   *) fail "read_page from 10000 didn't go on with the article: $(printf '%s' "$article_next" | head -c 300)" ;;
 esac
@@ -548,23 +388,16 @@ for tab in "$article" "$orders" "$json"; do
   case "$closed" in "Closed tab $tab."*) ;; *) fail "closing tab $tab answered: $closed" ;; esac
 done
 
-# A tab an agent's tab opens follows the agent's rules from when it's made, as the agent's own tab
-# does, whether a link, a page's window.open or a redirect in it leads there (#2660).
 if engine_has ../core/space.cc ../core/window.cc ../core/tab.cc ../core/main_delegate.cc; then
-  # The tab open_tab made refused the link to an app above where the core decides, as it's the
-  # agent's from its first request: open_tab makes it so before its page starts.
   grep -q "browser: agent tab $documents refused ms-word\$" "$log" ||
     fail "the agent's own tab didn't refuse the link to an app; its last agent tab line:
 $(grep 'browser: agent tab ' "$log" | tail -1)"
-  # window.open by name: a handler's bare open() is the document's, which with one argument
-  # replaces the page and opens nothing.
   printf '%s' '<!doctype html><title>Opens</title>
 <a href="maps:?q=check" target="_blank">Link</a>
 <a href="bounce?to=maps%3A%3Fq%3Dcheck" target="_blank">Redirect</a>
 <button onclick="window.open(&quot;maps:?q=check&quot;)">Pop up</button>' > "$out/site/opens.html"
   opened=$(call open_tab "{\"url\":\"localhost:$port/opens.html\"}")
   opens=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
-  # The core's line carries Chromium's prefix.
   kept='browser: agent tab [0-9]* refused maps$'
   for target in 'link "Link"' 'link "Redirect"' 'button "Pop up"'; do
     ref=$(printf '%s\n' "$opened" | sed -n "s/.*- $target \[\(e[0-9]*\)\].*/\1/p" | head -1)
@@ -588,14 +421,6 @@ else
   echo "skip: mcp, a tab an agent's tab opens. This engine is from before such a tab was the agent's from when it's made (#2660)."
 fi
 
-# Ten cases of a web toolkit, each the same form on a page of its own, which an agent moves to
-# Closed in tabs the user isn't looking at, each step on all ten in one turn: cases.py, on the
-# client's own connection, so they're steps of its card. The server answers a turn's calls at once
-# (#1476). The form says Ready once
-# it has painted (painted.js, site.sh). Its status list opens on the next frame, as an animated
-# one does, which a tab drawing no frames never shows, and closes once focus leaves its button for
-# anything but the list, as the page losing focus takes it. Save saves on a timer, as a request
-# would, which a hidden page may throttle.
 serve
 printf '%s' '<script src="painted.js"></script>
 <h1 id=heading>Case</h1>
@@ -617,10 +442,6 @@ save.onclick = () => setTimeout(() => {
 }, 300);
 painted(() => { state.textContent = "Ready"; document.title = "case " + n; });
 </script>' > "$out/site/case.html"
-# Over pipes, as Python on Windows can't use a Git Bash fifo's descriptor as its stdin or stdout:
-# perl hands it the connection's answers, a byte at a time so as to take only its own, until the
-# answer to its closing ping, and cat sends on what it writes. The pipeline's status is cat's, so
-# its last line, there once the cases and their tabs' closing are done, says how it went.
 perl -e '$SIG{PIPE} = "IGNORE"; $| = 1; alarm 300; my $line = "";
   while (sysread STDIN, my $byte, 1) {
     $line .= $byte;
@@ -639,13 +460,6 @@ for n in $(seq 10); do
 done
 cases=$(sed -n 's/^cases: \(10 cases in .*\)/\1/p' "$out/cases.log")
 
-# An action waits for its element to take input and for its page to settle (#1436). The Load
-# button is enabled 4 s after the page shows, as a form's once its data is in: after open_tab's
-# answer, which waits for the page to settle and took 2.5 s on Windows' runner (#2079), and well
-# within the 5 s the click waits for it. Its click fetches /slow, which takes a second, then says
-# what came: the click's answer has it, with no wait step. Stall's fetch never comes, as a poll's
-# doesn't, while the page holds still: its click answers after 5 s saying so, not that the page may
-# change yet (#2355).
 printf '%s' '<script src="painted.js"></script>
 <h1>Settle</h1>
 <p><button id=load disabled>Load</button> <button id=stall>Stall</button> <span id=state></span></p>
@@ -686,12 +500,6 @@ settle="the settle page's click waited $(($(date +%s) - started)) s in all"
 closed=$(call close_tab "{\"tab\":$settle_tab}")
 case "$closed" in "Closed tab $settle_tab."*) ;; *) fail "closing the settle page answered: $closed" ;; esac
 
-# An app that loads in a frame (#3658): the page's own document is done at once, with a splash,
-# and the app is a frame of another site's that shows a progress bar until its content comes after
-# its load, by a fetch or by its own script alone. open_tab and navigate answer with the content,
-# or say the page was still busy, and never with the splash alone: the fetch is heard from the
-# page's commit on, and a frame that shows only a progress bar is a splash. Each answer's time is in
-# framed.txt.
 printf '%s' "<!doctype html><title>Framed</title><p id=splash>Loading Mail</p>
 <iframe title=App></iframe>
 <script>
@@ -735,8 +543,6 @@ done
 framed="$(paste -sd, - < "$out/framed.txt" | sed 's/,/, /g')"
 [ -z "$framed_wrong" ] ||
   fail "the framed app's answers had neither its content nor that it was busy${framed_wrong}: all were $framed"
-# One whose content comes after the page has settled, past the 5 s an answer waits, with nothing
-# that says it's loading, is answered once wait_for's text shows.
 started=$(now_ms)
 late=$(call navigate "{\"tab\":$framed_tab,\"url\":\"localhost:$port/framed.html?by=late\",\"wait_for\":\"Inbox\",\"seconds\":15}")
 took=$(($(now_ms) - started))
@@ -749,9 +555,6 @@ framed="$framed, navigate waiting for Inbox in $took ms"
 closed=$(call close_tab "{\"tab\":$framed_tab}")
 case "$closed" in "Closed tab $framed_tab."*) ;; *) fail "closing the framed app answered: $closed" ;; esac
 
-# A page whose first load hasn't committed once an action has waited 15 s for it (kLoadTimeout in
-# agent_page.cc) is still loading, which the answer says, naming the tab it opened, and not a page
-# agents may not use (#1461). /wait never comes.
 waited=$(call open_tab "{\"url\":\"localhost:$port/wait\"}")
 case "$waited" in
   "error: Opened tab "*". localhost is still loading after 15 s. Wait, or try again.") ;;
@@ -761,9 +564,6 @@ waiting_tab=$(printf '%s\n' "$waited" | sed -n '1s/^error: Opened tab \([0-9]*\)
 closed=$(call close_tab "{\"tab\":$waiting_tab}")
 case "$closed" in "Closed tab $waiting_tab."*) ;; *) fail "closing the tab still loading answered: $closed" ;; esac
 
-# A tab the agent's page opens, by a link to a new tab or a page's window.open, goes in its Space,
-# behind, with the agent's tab as its opener, and the click's answer names it. The user's tab stays
-# shown, and their Space gets none (#1470).
 printf '%s' '<!doctype html><title>Opener</title><a href="opened.html" target="_blank">Open</a>
 <button onclick="open(&quot;opened.html?popup&quot;, &quot;&quot;, &quot;popup&quot;)">Pop up</button>' \
   > "$out/site/opener.html"
@@ -783,7 +583,6 @@ for target in 'link "Open"' 'button "Pop up"'; do
     *) fail "the agent's click on its $target answered: $clicked" ;;
   esac
   call list_tabs '{}' | grep -q "^. $new_tab  " || fail "the tab its $target opened isn't in its Space"
-  # Beside the agent's tab, it's as quiet as the agent's own (#1080).
   await_log "^browser: page $new_tab audible 0 muted 1\$" "the tab its $target opened has sound"
   grep -q "^browser: selected $new_tab\( in .*\)\{0,1\}\$" "$log" &&
     fail "the tab the agent's $target opened was shown"
@@ -794,12 +593,6 @@ done
 closed=$(call close_tab "{\"tab\":$opener}")
 case "$closed" in "Closed tab $opener."*) ;; *) fail "closing the opener answered: $closed" ;; esac
 
-# An agent's navigate starts its tab a new browsing group, so a site it left keeps no hold on the
-# tab through a pop-up the site opened: the pop-up's message to its opener and its move of it go
-# nowhere (#3595). Before that, while they're related, the same presses in the pop-up do both, which
-# is what makes the step's green mean something. 127.0.0.1 is another site than localhost. The
-# message and the move are two presses: Blink may hold a message posted in a press until it next
-# draws, and a move in the same press can replace the opener's page first, which drops it.
 printf '%s' '<!doctype html><title>Steer</title>
 <button onclick="open(&quot;steers.html&quot;, &quot;&quot;, &quot;popup&quot;)">Pop up</button>
 <script>addEventListener("message", event => document.title = "messaged " + event.data)</script>' \
@@ -847,10 +640,6 @@ loads=$(grep -c "^browser: loaded $steer_tab " "$log" || true)
 call click "{\"tab\":$popup_tab,\"ref\":\"$message\"}" > /dev/null
 await_log "^browser: title $popup_tab sent 2\$" "the pop-up's second Message didn't run"
 call click "{\"tab\":$popup_tab,\"ref\":\"$steer\"}" > /dev/null
-# A frame's messages reach the browser in order, so by the title the browser has had the message
-# and the move. The move it let through would start at once, and the control's took well under a
-# second, so 5 s is room to see one. A message let through isn't dropped by a move here, since the
-# move is refused or fails the step itself.
 await_log "^browser: title $popup_tab tried 2\$" "the pop-up's second Steer didn't run"
 for _ in $(seq 50); do
   [ "$(grep -c "^browser: title $steer_tab messaged steered\$" "$log")" = "$messaged" ] ||
@@ -865,16 +654,10 @@ for tab in $popup_tab $steer_tab; do
   case "$closed" in "Closed tab $tab."*) ;; *) fail "closing the steer step's tab $tab answered: $closed" ;; esac
 done
 
-# The client's work is one card at the sidebar's foot, from its first call that acted on a tab, and
-# the cases' calls on its connection were steps of the same card (#1080). Its name is the one the
-# client gave.
 sessions=$(grep -c '^browser: session session-[0-9]* of agent mcp-client as check$' "$log" || true)
 [ "$sessions" = 1 ] || fail "the client's connection had $sessions cards, not one"
 session=$(sed -n 's/^browser: session \(session-[0-9]*\) of agent mcp-client as check$/\1/p' "$log")
 await_log "^browser: task plate task-${session#session-} at " "the client's card wasn't drawn"
-# Unnamed, it's titled by the web site it first acted on, the user's page off the web naming
-# none; named with title, it's the agent's words, and its line leads with the client's name, with
-# no step count. A different name within a minute is refused and changes nothing (#3690).
 await_log "^browser: task card $session titled localhost\$" \
   "the unnamed card wasn't titled by its site: $(grep "^browser: task card $session titled " "$log" | tail -1)"
 named=$(call title '{"text":"Check the pages"}')
@@ -890,9 +673,6 @@ renamed=$(call title '{"text":"Another name"}')
 [ "$renamed" = "error: The task was named under a minute ago; name it again when you move on to another task." ] ||
   fail "a second title within a minute answered: $renamed"
 grep -q "^browser: task card $session titled Another name\$" "$log" && fail "a second title within a minute took"
-# A second connection of the client's, as a second terminal's, is a card of its own, named as it
-# says, whose steps are its own: the first card's line stays as it was. Closing it ends its card
-# alone (#3663).
 first_line=$(grep "^browser: task card $session [A-Z][a-z]* " "$log" | tail -1)
 rm -f "$out/mcp2-in" "$out/mcp2-out"
 mkfifo "$out/mcp2-in" "$out/mcp2-out"
@@ -904,9 +684,7 @@ else
     2>> "$out/mcp-bridge.log" &
 fi
 second_pid=$!
-# 8 and 9, as 6 and 7 are the notification server's and the other client's.
 exec 8> "$out/mcp2-in" 9< "$out/mcp2-out"
-# Sends $1 on the second connection and prints its answer, as mcp does on the first.
 second() {
   printf '%s\n' "$1" >&8
   perl -e 'alarm 30; my $line = "";
@@ -934,22 +712,17 @@ exec 8>&- 9<&-
 for _ in $(seq 100); do kill -0 "$second_pid" 2>/dev/null || break; sleep 0.1; done
 await_log "^browser: session $second_session done\$" "closing the second connection didn't end its card"
 grep -q "^browser: session $session done\$" "$log" && fail "closing the second connection ended the first's card"
-# The agent's own page, with text to read and a link to follow, once a live site's (#3144).
 printf '%s' '<!doctype html><title>Agent page</title><h1>Agent page</h1>
 <p>A page of the check for the agent to read.</p><p><a href="two.html">Two</a></p>' \
   > "$out/site/agent.html"
 opened=$(call open_tab "{\"url\":\"localhost:$port/agent.html\"}")
 agent_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
 [ -n "$agent_tab" ] || fail "open_tab agent.html answered: $opened"
-# An agent's tab opens muted, until the user unmutes it or keeps it (#1080).
 await_log "^browser: page $agent_tab audible 0 muted 1\$" "the agent's tab didn't open muted"
-# Its page's picture in the card's conversation, once it shows: "x y width height".
 picture() {
   await_log "^browser: task picture $1 at " "the conversation didn't picture tab $1"
   grep "^browser: task picture $1 at " "$log" | tail -1 | cut -d' ' -f6-
 }
-# Watches the agent's tab $1 from its picture, from the conversation. A step's page opens by
-# itself as its picture turns to Needs you, and one watched already is left as it is, once in place.
 watch() {
   if [ "$(grep "^browser: task page $1 \(watched\|back\)\$" "$log" | tail -1)" = "browser: task page $1 watched" ]; then
     placed=$(awk -v w="browser: task page $1 watched" -v p="browser: task page $1 in place" \
@@ -962,9 +735,6 @@ watch() {
   read -r wx wy ww wh <<PICTURE
 $(picture "$1")
 PICTURE
-  # The rail holds more pictures than it shows once the task has many pages, and scrolls to the
-  # page that needs the user, so the one wanted may be past its top, where the first one drawn
-  # stood, or past the window's foot. The user's scroll over the rail brings it back.
   rail_top=$(grep '^browser: task picture [0-9]* at ' "$log" | head -1 | cut -d' ' -f7)
   tall=$(sed -n 's/^browser: layout content [0-9]*x\([0-9]*\),.*/\1/p' "$log" | tail -1)
   if [ -z "$tall" ]; then
@@ -980,7 +750,6 @@ PICTURE
 $(picture "$1")
 PICTURE
   fi
-  # Counted, as a page watched before has its lines already.
   watched=$(grep -c "^browser: task $session page $1\$" "$log" || true)
   placed=$(grep -c "^browser: task page $1 in place\$" "$log" || true)
   send click $((wx + ww / 2)) $((wy + wh / 2))
@@ -989,11 +758,6 @@ PICTURE
   await_more "^browser: task page $1 in place\$" "$placed" ||
     fail "tab $1's page didn't come to rest in place"
 }
-# A press, a scroll or a key in a thread's page is using it, never taking it (#4462): still_its <tab>
-# <what> asks list_tabs, after what the user did there, which it names, and the tab is still the
-# agent's, listed with its title and address, never as with the user. The press reaches the window
-# a turn after the click, which the state waits for. list_tabs acts on no tab, so it never waits on
-# the user's typing.
 still_its() {
   send state
   listed=$(call list_tabs '{}' | grep "^. $1  ")
@@ -1002,10 +766,6 @@ still_its() {
     *"With the user until they hand it back"*) fail "$2 took tab $1 from the agent: $listed" ;;
   esac
 }
-# The user does the step a hand-off of tab $1 asked of them, going on to $2 from the address bar,
-# or with $2 empty having done it already, and the page moves past it: the hand-off ends by itself,
-# the tab back with the agent, as the activity log says (#4361). $3 says what was handed. The call
-# that waited answers after. With $2 empty, $goes and $rows are counted before the step.
 moved_on() {
   went="^browser: agent mcp-client held $1 moved on\$"
   if [ -n "$2" ]; then
@@ -1018,14 +778,8 @@ moved_on() {
   await_more '^browser: agent logged mcp-client moved on ' "$rows" ||
     fail "the hand-off of $3 that ended as its page moved on isn't in the activity log"
 }
-# The tab at the window's edge is a child window of the browser window's, which the layout lists
-# as it shows; nothing logs whether it shows (#4091). Its window is the tab and the shadow's room
-# round it but on the edge's side. edge_side <left|right> <what> finds the child flush with that
-# edge, the tab's height or a shadow's room more, and sets knot_x and knot_y to the tab's middle
-# and content_w to the window's width, or fails saying what the layout had.
 knot_w=$(token shell.edge-knot width)
 knot_h=$(token shell.edge-knot height)
-# edge_found <left|right> reads the layout once, as edge_side does, and returns 1 if no child shows.
 edge_found() {
   send layout
   laid=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep '^browser: layout')
@@ -1047,9 +801,6 @@ edge_side() {
   edge_found "$1" ||
     fail "$2, the window has no child window flush with its $1 edge for the tab there: $(printf '%s\n' "$laid" | tr '\n' ';')"
 }
-# edge_back <left|right> <what>: as edge_side, once the tab is back. It comes back as the sidebar
-# brought out ends its way in, frames after "reveal hidden", and nothing logs that it shows, so
-# the layout is read again until it lists the tab, for as long as a wait waits.
 edge_back() {
   local until=$((SECONDS + 20))
   until edge_found "$1"; do
@@ -1057,7 +808,6 @@ edge_back() {
       fail "$2, the window had no child window flush with its $1 edge for the tab there after 20 s: $(printf '%s\n' "$laid" | tr '\n' ';')"
   done
 }
-# edge_gone <what>: the layout lists no child window of the tab's size flush with either edge.
 edge_gone() {
   send layout
   laid=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep '^browser: layout')
@@ -1069,16 +819,10 @@ edge_gone() {
       END { exit !found }' ||
     fail "$1, the tab at the window's edge still showed: $(printf '%s\n' "$laid" | tr '\n' ';')"
 }
-# The keyboard's holder in the layout edge_side or edge_gone read last: "none" for ilo's own UI, or
-# the page's frame.
 keyboard_laid() {
   printf '%s\n' "$laid" | sed -n 's/^browser: layout keyboard //p' | head -1
 }
-# Focus Agent Question's key (#3869).
 if [ "$(uname)" = Darwin ]; then card_key="a alt shift cmd"; else card_key="a ctrl shift"; fi
-# Presses the button named $1 on ilo's newest line that offers any, with the keys, as the user does
-# (#3955): Focus Agent Question's key rings the line's first button, Tab moves along its buttons as
-# they stand, and ↩ presses once the app says a key on the ringed one counts. Sets ilo to the line.
 ilo_press() {
   case "$1" in
     "Give Full access") ilo_button='Raise(Full)' ;;
@@ -1096,7 +840,6 @@ ilo_press() {
 $(sed -n "s/^browser: ilo line $ilo $1 at \\([0-9-]*\\) \\([0-9-]*\\) .*/\\1 \\2/p" "$log" | tail -1)
 AT
   [ -n "$ix" ] || fail "ilo's line $ilo, which Focus Agent Question's key went to, drew no $1"
-  # A Tab for each place a button stands before it on its row, each where it was last drawn.
   tabs=$(sed -n "s/^browser: ilo line $ilo \\(.*\\) at \\([0-9-]*\\) \\([0-9-]*\\) [0-9]* [0-9]*\$/\\2 \\3 \\1/p" "$log" |
     awk -v x="$ix" -v y="$iy" '{ name = $3; for (i = 4; i <= NF; i++) name = name " " $i; at[name] = $1; row[name] = $2 }
       END { for (name in at) if (row[name] == y && at[name] + 0 < x + 0) before[at[name]] = 1; n = 0; for (each in before) n++; print n }')
@@ -1112,9 +855,6 @@ AT
   send key return
   expect "^browser: ilo key pressed $ilo_button\$" "↩ on ilo's line didn't press $1"
 }
-# Agent actions never move the user's focus (decision 8): through all the agent did in its own Space
-# since the user clicked into their field, their Space, tab and keyboard stayed, and their next keys
-# go into the field.
 if [ -n "$yours_step" ]; then
   send state
   [ "$(space)" = "$yours_space" ] || fail "the agent's work moved the user to Space $(space)"
@@ -1122,8 +862,6 @@ if [ -n "$yours_step" ]; then
     grep -v "^browser: selected $user_tab\( in .*\)\{0,1\}\$" | head -1)
   [ -z "$shown" ] || fail "the agent's work showed another tab in the user's window: $shown"
   if windows && ! engine_has ../core/window.cc; then
-    # An engine from before the core stopped showing the window for an agent's page's tab, which
-    # on Windows gave the window itself the keyboard (#2225).
     echo "skip: mcp: the user's keyboard through the agent's work on Windows: the engine is from" \
       "before the core kept the window as it was for an agent's page's tab (#2225)"
   else
@@ -1133,10 +871,6 @@ if [ -n "$yours_step" ]; then
       fail "the user's field lost the keyboard while the agent worked"
     send type ok
     expect "^browser: title $user_tab yours typed ok\$" "the user's keys after the agent's work didn't reach their field"
-    # What a task's access doesn't cover is refused at once in ilo's own words, with nothing asked
-    # of the user (#4086): a change sent to a site without its page is Full access's, so at Work on
-    # pages the agent is told so and nothing reaches the site. The user's keyboard stays in their
-    # field through it, and Focus Agent Question's key takes it nowhere with no conversation shown.
     stops=$(grep -c '^browser: agent mcp-client stopped ' "$log" || true)
     unsent=$(call request "{\"tab\":$agent_tab,\"requests\":[{\"method\":\"PUT\",\"path\":\"/note\",\"body\":{},\"what\":\"Replace the note.\"}]}")
     case "$unsent" in
@@ -1155,15 +889,7 @@ if [ -n "$yours_step" ]; then
 else
   echo "skip: mcp: the user's focus through the agent's work. Browser wasn't the active app."
 fi
-# A page in an agent's tab that opened another can ask for it with focus(). The opened tab is the
-# agent's too, so it isn't selected, its Space isn't shown and its window, the first, which holds
-# the agent's tabs, isn't made key. The user is in a second window then, with the keyboard, which a
-# window made key would take: their window, Space and keyboard stay as they were.
 if [ -n "$yours_step" ]; then
-  # window.open by name: in an inline handler a bare open( is document.open first, which with one
-  # argument empties the page and opens nothing. focus() is a second press of its own: opening the
-  # tab uses up the first press's activation, and Blink asks the browser to show a page only for a
-  # frame that still has one (Frame::FocusPage), so a focus() after it never reaches the core.
   printf '%s' '<!doctype html><title>Focuser</title><script>let w</script>
 <button onclick="w = window.open(&quot;opened.html?focused&quot;)">Open</button>
 <button onclick="w.focus(); document.title = &quot;focused it&quot;">Focus</button>' \
@@ -1200,7 +926,6 @@ if [ -n "$yours_step" ]; then
   await_log "^browser: agent's tab $focused refused focus (page)\$" \
     "the agent's page's focus() on the tab it opened never reached the core"
   await_log "^browser: title $focuser focused it\$" "the agent's page never called focus() on the tab it opened"
-  # A call answered after the refusal, so a window made key in it has been by now.
   call list_tabs '{}' > /dev/null
   send order
   case "$(grep '^browser: order ' "$log" | tail -1)" in
@@ -1226,9 +951,6 @@ send click $page_point
 driven=$active
 still_its "$agent_tab" "a click on the page"
 if [ "$driven" = 1 ]; then
-  # A refused step is no wait (#4096): a click on the thread's line shows its conversation, the
-  # thread's page as the thread is, Working, and nothing opens by itself. The user watches the page
-  # from its picture, and Escape steps back from the page to the conversation.
   read -r px py pw ph <<PLATE
 $(grep "^browser: task plate task-${session#session-} at " "$log" | tail -1 | cut -d' ' -f6-)
 PLATE
@@ -1246,24 +968,13 @@ PLATE
   send key escape
   await_more "^browser: task page $agent_tab back\$" "$backs" ||
     fail "Escape didn't step back from the refused change's page to its conversation"
-  # Its one page so far stands in the rail beside the conversation, a tile to watch it from.
   picture "$agent_tab" > /dev/null
   ../tools/window-screenshot.sh "$pid" "$out/agent-pages.png" || fail "no window to capture"
-  # The change ilo refused stands in the conversation as ilo's line, with Show Page, for the user to
-  # do it there, and the step up that would allow it, each where the app says it drew it. Nothing
-  # offers to take the page over (#4462).
   await_log '^browser: ilo line [0-9]* Show Page at ' "the refused change's line drew no Show Page"
   await_log '^browser: ilo line [0-9]* Give Full access at ' \
     "the refused change's line drew no Give Full access"
   ../tools/window-screenshot.sh "$pid" "$out/agent-stopped.png" || fail "no window to capture"
-  # ⌘T over the thread opens the command bar as over a web tab, and Escape closes the bar with the
-  # thread still shown (#4523), wherever the keyboard is in it: where stepping back from its page
-  # left it, after a click on its page's tile and on ilo's line's words, and on the Mac after a
-  # notification's route showed it while the user's page had the keyboard and after another app
-  # was in front. ⌘ goes down on its own first, as a keyboard sends it.
   thread_t() {
-    # As a keyboard sends it, ⌘ down on its own first and up after T; the bar may show before
-    # ⌘'s release is done, so it's looked for from T on.
     send flags cmd
     local t=$((step + 1))
     send key t cmd
@@ -1282,7 +993,6 @@ PIC
   await_more "^browser: task page $agent_tab watched\$" "$watched" ||
     fail "a click on the page's tile didn't watch it"
   thread_t "with its page watched from the tile"
-  # Watched, ⌘T's bar put the page back in its tile, the conversation shown again.
   read -r wx wy ww wh <<WORDS
 $(grep '^browser: ilo line [0-9]* words at ' "$log" | tail -1 | sed 's/.* words at //')
 WORDS
@@ -1290,8 +1000,6 @@ WORDS
   send click $((wx + 6)) $((wy + wh / 2))
   thread_t "after a click on ilo's line's words"
   if [ "$(uname)" = Darwin ]; then
-    # Put away by its card's click, the user's page clicked, then shown as a needs-you
-    # notification's click shows it, with no click on the window.
     closes=$(grep -c '^browser: task area [0-9]* closed$' "$log" || true)
     send click $((px + pw / 2)) $((py + ph / 2))
     await_more '^browser: task area [0-9]* closed$' "$closes" || fail "the card's click didn't put the thread away"
@@ -1302,7 +1010,6 @@ WORDS
     await_more "^browser: task $session shown\$" "$shows" || fail "a notification's route didn't show the thread"
     thread_bar=$step
     thread_t "a notification showed with the page's keyboard"
-    # Finder in front, then the app again through Launch Services, as the Dock's click brings it.
     thread_active() {
       for _ in $(seq 50); do
         send state
@@ -1317,7 +1024,6 @@ WORDS
     thread_active 1 || fail "the app didn't come back from Finder"
     thread_t "after another app was in front"
   fi
-  # What's typed right after ⌘T over the thread, with no wait, lands in the bar.
   ahead=$((step + 1))
   post flags cmd
   post key t cmd
@@ -1328,29 +1034,18 @@ WORDS
   expect '^browser: command bar hidden$' "Escape didn't close the bar typed into over the thread"
   ! sed -n "/^browser: drive $thread_bar: /,\$p" "$log" | grep -q '^browser: task area [0-9]* closed$' ||
     fail "⌘T over the thread, or Escape from its bar, closed the thread"
-  # Focus Agent Question's key (#3955), ⌥⇧⌘A on the Mac and Alt+Shift+A elsewhere, gives the line's
-  # first button the keyboard and presses nothing, leaving the conversation's area as it is; ↩
-  # straight after it is ignored, and the key again gives the keyboard back.
   closed=$(grep -c '^browser: task area [0-9]* closed$' "$log" || true)
-  # ↩ goes in the driver's queue with the key, as it handles each command once the last is done:
-  # waiting for the key's done line first took Windows' shell past the protection.
   post key $card_key
   chord=$step
   send key return
   expect '^browser: ilo keys on [0-9]* ShowPage$' \
     "Focus Agent Question's key didn't give the refused change's line the keyboard on Show Page" "$chord"
-  # The keyboard reaches the ringed button with the next frame, so a ↩ that beats the frame goes
-  # where the keyboard was and one after it is ignored by the line: either way nothing is pressed.
   sed -n "/^browser: drive $chord: /,\$p" "$log" | grep -q '^browser: ilo key pressed ' &&
     fail "↩ straight after Focus Agent Question's key pressed the line's button"
   send key $card_key
   expect '^browser: ilo keys back by key$' "Focus Agent Question's key again didn't give the keyboard back"
   [ "$(grep -c '^browser: task area [0-9]* closed$' "$log" || true)" = "$closed" ] ||
     fail "Focus Agent Question's key closed the conversation's area"
-  # One of the app's own windows taking the keyboard from the line's keys (#3869): ⌘T's command
-  # bar ends them where they are, giving nobody the keyboard under it, and keeps it, a letter typed
-  # reaching the bar. Escape closes the bar and the line has no ring: ↩ presses nothing. Then the
-  # key rings the line again, and Escape gives the keyboard back, nothing pressed.
   ons=$(grep -c '^browser: ilo keys on ' "$log" || true)
   send key $card_key
   await_more '^browser: ilo keys on ' "$ons" ||
@@ -1371,7 +1066,6 @@ WORDS
   esac
   send key return
   send type y
-  # The key after them, once handled, says they were.
   readies=$(grep -c '^browser: ilo keys ready on ' "$log" || true)
   send key $card_key
   await_more '^browser: ilo keys on ' "$ons" ||
@@ -1385,8 +1079,6 @@ WORDS
   sed -n "/^browser: drive $chord: /,\$p" "$log" |
     grep -E '^browser: ilo key pressed |^browser: task [^ ]* access ' &&
     fail "ilo's line was pressed by a key that came too soon, after the command bar or by Escape"
-  # ↩ once the app says a key counts presses the ringed button: Show Page shows the refused
-  # change's page, by the keys alone, and the tab stays the agent's.
   watched=$(grep -c "^browser: task $session page $agent_tab\$" "$log" || true)
   placed=$(grep -c "^browser: task page $agent_tab in place\$" "$log" || true)
   ilo_press "Show Page"
@@ -1395,10 +1087,6 @@ WORDS
   await_more "^browser: task page $agent_tab in place\$" "$placed" ||
     fail "the page Show Page showed didn't come to rest in place"
   still_its "$agent_tab" "Show Page on the refused change's line"
-  # A click in the page, on its plain text, gives it the keyboard and takes nothing. Focus Agent
-  # Question's key from the page, with the conversation beside it, rings the line's first button,
-  # Show Page, and leaves the page where it is; Escape gives the page the keyboard back, nothing
-  # pressed.
   read -r px py pw ph <<PAGE
 $(grep "^browser: task page $agent_tab at " "$log" | tail -1 | cut -d' ' -f6-)
 PAGE
@@ -1422,10 +1110,6 @@ PAGE
     grep -E "^browser: ilo key pressed |^browser: focus key leaves task page |^browser: task page $agent_tab back\$" &&
     fail "Focus Agent Question's key from the page, or Escape after it, pressed a button or left the page"
   still_its "$agent_tab" "a click in the page Show Page showed"
-  # With the keyboard the window's, given by a click on the sidebar as the user's would, the key
-  # rings the same button from the UI, the refused change's line keeping it in sight beside the page
-  # watched (#4096), and Escape gives the window its keyboard back, nothing pressed and the page
-  # where it was.
   send click $sidebar_point
   ons=$(grep -c '^browser: ilo keys on ' "$log" || true)
   readies=$(grep -c '^browser: ilo keys ready on ' "$log" || true)
@@ -1443,8 +1127,6 @@ PAGE
     fail "Focus Agent Question's key from the window, or Escape after it, pressed a button or left the page"
   watch "$agent_tab"
   ../tools/window-screenshot.sh "$pid" "$out/agent-watched.png" || fail "no window to capture"
-  # The agent's navigate in its tab the user watches leaves the keyboard where the user has it, here
-  # the sidebar's, not in the page it loads (#3595). Then to its page again, for the steps after.
   send click $sidebar_point
   ui_key=$key ui_focus=$focus
   loaded="^browser: loaded $agent_tab http://localhost:$port/two.html\$"
@@ -1460,10 +1142,6 @@ PAGE
   loads=$(grep -c "$loaded" "$log" || true)
   call navigate "{\"tab\":$agent_tab,\"url\":\"localhost:$port/agent.html\"}" > /dev/null
   await_more "$loaded" "$loads" || fail "the agent's navigate back to its page didn't load it"
-  # A download the agent's page starts after its call answered is the agent's in the tab the
-  # conversation watches too (#3655): downloads are part of Work on pages, so it lands with nothing
-  # asked and is logged as the agent's. Its script starts it 2 s and 7 s after the page loads, on a
-  # host of its own.
   printf '%s' '<!doctype html><title>Later</title><script>
 const q = new URLSearchParams(location.search);
 onload = () => setTimeout(() => { location.href = q.get("file"); }, Number(q.get("ms")));
@@ -1486,10 +1164,6 @@ onload = () => setTimeout(() => { location.href = q.get("file"); }, Number(q.get
   call navigate "{\"tab\":$agent_tab,\"url\":\"localhost:$port/agent.html\"}" > /dev/null
 fi
 
-# Split views (#1597): the agent puts two tabs of its own side by side, adds a third, lists them
-# and separates one, each through the core's split calls and checked by its rules, with its entry
-# in the activity log. A tab of the user's is refused, and the split stays as it was. Each page is
-# taller than its pane, so the agent's scroll there scrolls rather than answering that nothing did.
 for page in a b c; do
   printf '%s' "<title>Split $page</title><p>Split page $page</p>
 <button onclick=\"document.title = 'pressed'\">Press $page</button>
@@ -1544,18 +1218,12 @@ refused=$(call separate_tab "{\"tab\":$user_tab}")
   fail "separating the user's tab answered: $refused"
 await_log "^browser: agent activity mcp-client $user_tab separate_tab refused: The tab isn't in the agent's own Space\.\$" \
   "the refused separate didn't reach the activity log"
-# The agent's own click in its page, as the window watches it, isn't the user's press: it comes
-# through DevTools, as the user's would reach the page, and takes nothing over (#3243). The same
-# for the page beside it in its watched split view. Its next action then isn't refused.
 if [ "$driven" = 1 ]; then
-  # Escape steps back to Pages from the page watched, $1, which goes back into its picture.
   to_pages() {
     back='^browser: task page [0-9]* back$'
     thumbnail='^browser: task page in its thumbnail$'
     before=$(grep -c "$back" "$log" || true)
     shrunk=$(grep -c "$thumbnail" "$log" || true)
-    # A page there can have the keyboard, as the one a press in the split view focused on X11,
-    # and keeps Escape: a click on the sidebar gives the UI the keyboard, as the user's would.
     send click $sidebar_point
     send key escape
     await_more "$back" "$before" || fail "Escape didn't step back to Pages from $1"
@@ -1577,10 +1245,6 @@ if [ "$driven" = 1 ]; then
   for tab in $split_a $split_c; do
     still_its "$tab" "the agent's own click in its watched split view"
   done
-  # The tab at the window's edge over a split view (#4091): the client hands the split's left page to
-  # the user, which turns its thread to wait, and with the split watched and the sidebar hidden the
-  # tab shows at the window's edge. The user's step done, its page moves on, and the hand-off ends
-  # by itself (#4361).
   waits=$(grep -c "^browser: task card $session Waiting " "$log" || true)
   request hand_off "{\"tab\":$split_a,\"reason\":\"Sign in over the split\"}" >&4
   await_log "^browser: agent mcp-client hands off $split_a: Sign in over the split\$" \
@@ -1601,12 +1265,6 @@ if [ "$driven" = 1 ]; then
     *) fail "the split view's hand_off answered: $split_handed" ;;
   esac
   to_pages "the split view"
-  # An agent's page is the user's size from the start, so watching it lays nothing out again
-  # (#4355). The page counts its resizes, and the agent's press sends its size and the count in
-  # one request, which no resize before it can overtake: once before the watch, once in it. A
-  # hidden page fires a resize only at the next frame it draws, which can be well after the resize,
-  # so a press reports at the frame after it, or half a second on if none comes, and each resize
-  # notes when it fired, the page's state then, its scale and its viewport, which a failure quotes.
   printf '%s' '<!doctype html><title>Sized</title><script>
 let resized = 0, presses = 0;
 const seen = [];
@@ -1649,12 +1307,6 @@ addEventListener("load", () => say("made", 0));
   to_pages "tab $sized_tab"
   closed=$(call close_tab "{\"tab\":$sized_tab}")
   case "$closed" in "Closed tab $sized_tab."*) ;; *) fail "close_tab on sized.html answered: $closed" ;; esac
-  # A page in its tile is as sharp as in a tab and scrolls under the pointer before any click
-  # (#4441), on the Mac, the one system with tiles. The core's line says what size and scale the
-  # tile's page draws at against the tile's, which must be the same. The trackpad over the tile
-  # scrolls its page, and the keyboard, the key window and the watch stay where they were. Then a
-  # click takes the page over, and the tab it is shows what the tile showed. Each miss is said, and
-  # the run fails at the end with all of them.
   if [ "$(uname)" = Darwin ]; then
     {
       printf '%s' '<!doctype html><title>Tile page</title><style>body{font:15px/1.4 -apple-system,sans-serif;margin:24px}</style>
@@ -1671,7 +1323,6 @@ addEventListener("load", () => say("made", 0));
     miss() { misses="${misses:+$misses; }$1"; }
     said="^browser: tile $tile_tab page [0-9.]*x[0-9.]* dsf [0-9.]* in tile [0-9.]*x[0-9.]* at ([0-9.-]*,[0-9.-]*) window scale [0-9.]*\$"
     await "$said" || fail "the core said nothing of tab $tile_tab's tile: $(grep "^browser: tile $tile_tab " "$log" | tail -2 | tr '\n' ' ')"
-    # The last, from the watch at rest, which a frame after its line places.
     send state
     read -r page_w page_h dsf tile_w tile_h tile_x tile_y backing <<TILE
 $(grep "$said" "$log" | tail -1 | sed 's/.* page \([0-9.]*\)x\([0-9.]*\) dsf \([0-9.]*\) in tile \([0-9.]*\)x\([0-9.]*\) at (\([0-9.-]*\),\([0-9.-]*\)) window scale \([0-9.]*\)$/\1 \2 \3 \4 \5 \6 \7 \8/')
@@ -1680,7 +1331,6 @@ TILE
       miss "the tile's page is laid out ${page_w} points wide in a tile ${tile_w} wide, so it's scaled"
     [ "$dsf" = "$backing" ] ||
       miss "the tile's page draws at scale $dsf in a window at $backing"
-    # The trackpad over the tile, as the user's two fingers.
     send state
     tile_key=$key tile_focus=$focus
     send order
@@ -1702,8 +1352,6 @@ TILE
     sed -n "/^browser: drive $wheel_step: /,\$p" "$log" | grep -q -E \
       "^browser: task page $tile_tab (back|out of its tile)\$|^browser: agent mcp-client taken over in $tile_tab\$" &&
       miss "the trackpad over the tile took it over or left the watch"
-    # A click on the tile is using its page, never taking it (#4462): the tab stays the agent's and
-    # its page stays in its tile.
     ../tools/window-screenshot.sh "$pid" "$out/tile-in-tile.png" || fail "no window to capture"
     click_step=$step
     send click $((${tile_x%.*} + ${tile_w%.*} / 2)) $((${tile_y%.*} + ${tile_h%.*} / 2))
@@ -1717,24 +1365,15 @@ TILE
   fi
   watch "$agent_tab"
 fi
-# The split views' pages close, so the conversation's grid has the pages the steps after it count on.
 for split_tab in $split_a $split_b $split_c; do
   closed=$(call close_tab "{\"tab\":$split_tab}")
   case "$closed" in "Closed tab $split_tab."*) ;; *) fail "closing the split view's page answered: $closed" ;; esac
 done
-# A page that answers only over http never opens in an agent's tab, from Chromium 157: where
-# Chrome's warning before http would come, whose Continue to site is the user's to press, the core
-# shows none and puts the tab back, closed if open_tab just made it and else back on the page it
-# had. The agent's step ends in the words a refused one has and no more, and the log has one entry
-# for each, by the site's host alone. The tab stays the agent's, so watched in its split view from
-# the conversation, where its split's pages share the watched page's place, it shows no warning,
-# and a press in the page beside it is using that page, never taking it (#4462).
 if [ "$driven" = 1 ]; then
   await '^browser: settings about Version .*, on Chromium [0-9]' || fail "the engine's version wasn't said"
   major=$(sed -n 's/^browser: settings about .*on Chromium \([0-9]*\)\..*/\1/p' "$log" | head -1)
 fi
 if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
-  # What a page that never opened leaves in the log: the core's line, and the entry's two.
   stopped="browser: tab [0-9]* not secure, not opened: an agent's tab\$"
   entry="^browser: agent activity mcp-client [0-9]* open_page site=$plain refused: not_secure\$"
   noted="^browser: agent logged mcp-client open_page $plain\$"
@@ -1743,7 +1382,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
     entries=$(grep -c "$entry" "$log" || true)
     notes=$(grep -c "$noted" "$log" || true)
   }
-  # One more page never opened since count_stopped, for $1: one more of each line, and one entry.
   one_stopped() {
     await_more "$stopped" "$stops" ||
       fail "the core didn't take the page at http://$plain from Chrome's warning before http, for $1: $(grep 'browser: tab [0-9]* error ' "$log" | tail -1)"
@@ -1755,7 +1393,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
     [ "$(grep -c "$entry" "$log" || true)" = $((entries + 1)) ] ||
       fail "the page at http://$plain that never opened, for $1, has $(($(grep -c "$entry" "$log" || true) - entries)) activity entries, not one"
   }
-  # open_tab to it: the tab it made, which had no page before, closes.
   count_stopped
   answer=$(call open_tab "{\"url\":\"http://$plain/split-a.html\"}")
   [ "$answer" = "error: The tab couldn't open." ] ||
@@ -1764,8 +1401,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
   gone=$(sed -n "s/.*browser: tab \([0-9]*\) not secure, not opened: an agent's tab\$/\1/p" "$log" | tail -1)
   await_log "^browser: tab $gone closed\$" \
     "the tab open_tab made for http://$plain/split-a.html, which never opened, stayed open"
-  # navigate to it, from a tab with a page: the tab goes back to its page, with the page that
-  # never opened ahead of it.
   warned=$(split_tab a)
   [ -n "$warned" ] || fail "open_tab didn't open the page the agent's navigate was to leave"
   put_back="^browser: page $warned back 0 forward 1 loading 0 http://localhost:$port/split-a\\.html\$"
@@ -1778,10 +1413,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
   one_stopped "the agent's navigate"
   await_log "$put_back" \
     "the agent's tab $warned wasn't put back on its page after its navigate to http://$plain/split-a.html never opened: $(grep "^browser: page $warned " "$log" | tail -1)"
-  # A click whose page then goes there is no open and no navigate of the agent's. The page is
-  # stopped as any, with its one entry, and the tab put back on the page with the link. The click
-  # went, so it's never answered as one that didn't: its step goes on and reads the page the tab is
-  # put back on, the link's, not the empty one the stopped load leaves for a moment.
   printf '%s' "<!doctype html><title>Link page</title>
 <a href=\"http://$plain/split-a.html\">Plain page</a>" > "$out/site/to-plain.html"
   opened=$(call open_tab "{\"url\":\"localhost:$port/to-plain.html\"}")
@@ -1805,9 +1436,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
   esac
   closed=$(call close_tab "{\"tab\":$linked}")
   case "$closed" in "Closed tab $linked."*) ;; *) fail "closing the link's tab answered: $closed" ;; esac
-  # A click whose page puts the stopped one in its own place has nothing behind it, so the tab
-  # closes. The click went, and hears so as a result, in the words that has: an error would have
-  # the agent click again. Its tab is the page's only one, so no other page is behind it either.
   went="The click went through. Its page then went on to a site with no secure connection, which ilo doesn't open for a task, so the tab closed. Don't repeat the click."
   printf '%s' "<!doctype html><title>Leaving page</title>
 <a href=\"#\" onclick=\"location.replace('http://$plain/split-a.html'); return false\">Leave page</a>" > "$out/site/replace-plain.html"
@@ -1825,9 +1453,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
   one_stopped "a click whose page put it in its own place"
   await_log "^browser: tab $replaced closed\$" \
     "the agent's tab $replaced, with no page behind the one that never opened, stayed open: $(grep "^browser: page $replaced " "$log" | tail -1)"
-  # Enter after a type's text, on a form whose page then does the same: the commonest road for a
-  # step that is no click. It went, and hears so as a result, in the words a step that is no click
-  # has; the tab closes, and the page was asked for that type once, never again.
   stepped="The step went through. The page then went on to a site with no secure connection, which ilo doesn't open for a task, so the tab closed. Don't repeat the step."
   printf '%s' "<!doctype html><title>Leaving form</title>
 <form onsubmit=\"location.replace('http://$plain/split-a.html'); return false\">
@@ -1849,8 +1474,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
   send state
   [ "$(grep -c "^browser: agent activity mcp-client $entered type" "$log" || true)" = 1 ] ||
     fail "the type whose Enter went was asked of tab $entered $(grep -c "^browser: agent activity mcp-client $entered type" "$log" || true) times, not once"
-  # An open whose page does the same as it loads, while the open still waits for it: not opened,
-  # in the words that has, and its tab closes.
   printf '%s' "<!doctype html><title>Gone page</title>
 <script>location.replace('http://$plain/split-a.html')</script>" > "$out/site/goes-plain.html"
   count_stopped
@@ -1865,11 +1488,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
   split=$(call split_tabs "{\"tabs\":[$warned,$beside]}")
   [ "$split" = "Tab $warned's split view, left to right: $warned, $beside." ] ||
     fail "split_tabs with the tab that was put back answered: $split"
-  # Tab round the ring never gives the watched agent's page the keyboard: its stop is the words of
-  # the panel's page row, so the handback into a page, which on Windows gives the shown page's pane
-  # the keyboard straight (#3396), never runs for it. Tab from the window's keyboard rings the
-  # page's stops, where F6 would leave the agent's Space for the user's (sidebar_keys.rs). Windows
-  # alone, the change's.
   ring_strip() {
     windows || return 0
     ringed=$((step + 1))
@@ -1888,15 +1506,11 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
         fail "Tab round the ring with the agent's split watched left the keyboard in $key, on $focus" ;;
     esac
   }
-  # The agent's tab $warned, watched in its split view, has no warning; $1 says when.
   no_warning() {
     send layout
     none_since '^browser: layout child ' ||
       fail "the agent's tab $warned, watched in its split view $1, showed a warning before http, which is the user's alone to answer: $(since | grep '^browser: layout child ')"
   }
-  # The agent's tab $warned has no warning, watched; $1 says how the user came to watch it, $2 is
-  # a step to take while it's watched, and $3, "watched", says it's watched already. $laid is the
-  # layout then.
   watch_unwarned() {
     [ "${3:-}" = watched ] || watch "$warned"
     no_warning "$1"
@@ -1904,12 +1518,6 @@ if [ "$driven" = 1 ] && [ "$major" -ge 157 ]; then
     send layout
     laid=$(since | grep -m1 '^browser: layout')
   }
-  # A click on the split's picture straight after Escape, while the page watched still goes back
-  # into its own, watches the split: the page going back lets the click through (#3496). The
-  # conversation first draws the split's picture as the page goes back, and the click is posted
-  # the moment it logs it, as send's and await's tenths would take most of the zoom's 0.2 s. It goes
-  # to the point of the split's picture nearest the agent's, which the page going back covers
-  # longest.
   read -r cx cy nw nh <<PICTURE
 $(picture "$agent_tab")
 PICTURE
@@ -1943,20 +1551,14 @@ PICTURE
     grep -q '^browser: task page' &&
     echo "skip: mcp: a click on a picture while the page watched goes back: tab $agent_tab was back in its picture before the click (#3496)."
   watch_unwarned "from Pages" ring_strip watched
-  # Linux's driver lists the pages the shell lays out, and the task area lays out a watched split
-  # as one, which the core divides: the capture shows its panes there.
   if [ "$(uname)" = Linux ]; then
     echo "skip: mcp: the watched split view's two pages in the layout, on Linux: the driver lists the shell's one frame for them. $out/agent-split.png shows them."
   else
-    # A tab switch keeps the page it left in the window, past the content's right edge, until the
-    # page it shows draws (#3769), so only the pages within the content are the split's.
     width=$(echo "$laid" | sed -n 's/^browser: layout content \([0-9]*\)x.*/\1/p')
     panes=$(echo "$laid" | grep -o 'WebContentsViewCocoa [0-9,]* [0-9x]*' | sed 's/^WebContentsViewCocoa //' |
       awk -v width="$width" '{ split($1, at, ","); split($2, size, "x"); if (at[1] + size[1] <= width) print }')
     [ -n "$width" ] && [ "$(echo "$panes" | wc -l)" -eq 2 ] ||
       fail "watching tab $warned didn't show its split view's two pages within the content, ${width:-?} wide: $laid"
-    # The page beside, the right pane, as split_tabs put them: a press in it is using it, and
-    # neither tab leaves the agent, nor does the press end its session where it acted last.
     pane=$(echo "$panes" | sort -t, -k1 -n | tail -1)
     pane_x=${pane%%,*} pane_y=${pane#*,}
     pane_y=${pane_y%% *} pane_size=${pane#* }
@@ -1979,11 +1581,6 @@ else
   echo "skip: mcp: a page with no secure connection in an agent's tab. Browser wasn't the active app, or the engine is before 157."
 fi
 
-# The agent's page watched dies, as macOS ends a renderer under memory pressure: its place shows the
-# crash card, as the user's own page's does, and a press on its Reload loads the page again
-# (#3433). It's the user using the agent's tab, as a press in its page is, which takes nothing: the
-# tab stays the agent's, listed with its page (#4462). The agent reads the page first, so it's at
-# work in the tab the press is in, as closing the split view's pages left it at work in none.
 if [ "$driven" = 1 ]; then
   at_work=$(grep -c "^browser: agent mcp-client at work in $agent_tab\$" "$log" || true)
   read=$(call read_page "{\"tab\":$agent_tab}")
@@ -2017,13 +1614,6 @@ RELOAD
   esac
 fi
 
-# upload asks the user for a file for a page's file field (#3656), and the core refuses one before
-# any card where it isn't a file field or names no site to give the file to: a folder's field, a
-# button, a field in a sandboxed frame, whose origin is opaque, and a field whose document's root
-# element frames no document, as an iframe the page put there after the snapshot or an object.
-# Each refusal says why, with an activity-log entry, and the core shows no field for a card. A file
-# field hidden behind its label is outlined as the label's text alone, with no ref to upload to.
-# A page told something to do waits for a file the run puts in the site (told.js).
 printf '%s' '// Runs then once the run puts name.go in the site, asked for every 100 ms till then.
 function told(name, then) {
   const ask = () => fetch(name + ".go", { cache: "no-store" })
@@ -2053,10 +1643,7 @@ object.data = "missing";
 object.append(document.querySelector("input"));
 document.replaceChild(object, document.documentElement);
 </script>' > "$out/site/upload-object-root.html"
-# The fields the core showed in tab $1, as its "file field <id> shown in <tab>" says.
 shown_fields() { grep -c "browser: file field [0-9]* shown in $1\$" "$log" || true; }
-# Calls upload for the ref $2 in tab $1, whose field is $3, and sets refused to its answer, failing
-# if the step was handed to the user, as an upload's is, or the core showed the field.
 upload_refused() {
   handed=$(grep -c "^browser: agent mcp-client hands off $1: Choose " "$log" || true)
   shown=$(shown_fields "$1")
@@ -2065,7 +1652,6 @@ upload_refused() {
     fail "upload for $3 handed the tab to the user, as: $refused"
   [ "$(shown_fields "$1")" = "$shown" ] || fail "the core showed $3, though upload answered: $refused"
 }
-# Opens the page $1 in a tab of the agent's and sets upload_tab to it and opened to the answer.
 upload_page() {
   opened=$(call open_tab "{\"url\":\"$1\"}")
   upload_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
@@ -2094,15 +1680,11 @@ upload_refused "$refused_tab" "$(ref_in "$outline" button "Sandboxed file")" "a 
 [ "$refused" = "error: $no_site_why" ] || fail "upload for a sandboxed frame's field answered: $refused"
 await_log "^browser: agent logged mcp-client upload localhost refused: $no_site_why\$" \
   "the refused upload for a sandboxed frame's field isn't in the activity log"
-# Chromium leaves a field the page hid out of the tree, and its label names no field the outline
-# has, so it's the label's text, with no ref. An agent there has no field to upload to.
 label=$(printf '%s\n' "$outline" | grep -F 'Upload your CV')
 [ -n "$label" ] || fail "the outline left out the label of the file field hidden behind it: $outline"
 case "$label" in
   *'[e'*) fail "the label of a file field hidden behind it was outlined with a ref, which upload's steps don't cover: $label" ;;
 esac
-# The page puts an iframe in its root element's place after the snapshot, the field inside it, where
-# it's never drawn: the field is gone, or is in a document whose root frames none, refused either way.
 upload_page "localhost:$port/upload-root.html"
 root_tab=$upload_tab
 root_ref=$(ref_in "$opened" button "Root file")
@@ -2114,7 +1696,6 @@ case "$refused" in
   "error: $no_site_why" | "error: The element isn't on the page any more. Take a new snapshot.") ;;
   *) fail "upload for a field the page moved into an iframe in its root element's place answered: $refused" ;;
 esac
-# An object as the root, its data missing, draws the field inside it as what it falls back to.
 upload_page "localhost:$port/upload-object-root.html"
 object_tab=$upload_tab
 object_ref=
@@ -2134,7 +1715,6 @@ for each in "$refused_tab" "$root_tab" "$object_tab"; do
 done
 
 if [ "$driven" = 1 ]; then
-  # The core lists the agent's Space alone: its tab, and not the user's Wikipedia tab in theirs.
   listed=$(call list_tabs '{}')
   case "$listed" in
     *"$agent_tab  Agent page  http://localhost:$port/agent.html"*) ;;
@@ -2151,11 +1731,7 @@ if [ "$driven" = 1 ]; then
   await_log "^browser: tab text $agent_tab [0-9]* [1-9][0-9]*\$" "the core didn't read the page"
   await_log "^browser: agent mcp-client at work in $agent_tab\$" "the agent's tab didn't show it at work"
 
-  # Sessions, never secrets: a page's text has its prose, and no field's value, whether the user
-  # typed it, the page filled it in as autofill does, or it's a password.
   serve
-  # The page names itself once its fields and their handlers are there, which its title in the
-  # head, read before them, wouldn't say, and it has painted (painted.js, site.sh).
   printf '%s' '<script src="painted.js"></script>
 <p style="position:relative;z-index:1;pointer-events:none">Fields for the agents check.</p>
 <label>Name <input id=typed style="position:fixed;inset:0;width:100%;height:100%;color:#f00"></label>
@@ -2190,7 +1766,6 @@ painted(() => document.title = "fields");
 </script>' > "$out/site/fields.html"
   call navigate "{\"tab\":$agent_tab,\"url\":\"localhost:$port/fields.html\"}" > /dev/null
   await_log "^browser: title $agent_tab fields\$" "the fields page didn't load in the agent's tab"
-  # A click while the page still loads can land before its field is drawn, and focus no field.
   await_log "^browser: page $agent_tab back 1 forward 0 loading 0 http://localhost:$port/fields\\.html\$" \
     "the fields page didn't finish loading"
   send click $page_point
@@ -2200,9 +1775,6 @@ painted(() => document.title = "fields");
   send key tab
   send type drafted-by-ada
   expect "^browser: title $agent_tab drafted\$" "typing didn't reach the page's textarea"
-  # ⌘↩ in the thread's page is the page's own, its form's Send, and typing there takes nothing: ilo
-  # keeps no key of it (#4462). The UI then takes the keyboard back, as the user's click on the
-  # sidebar does, so the agent's read never waits on the user's typing.
   send key return cmd
   expect "^browser: title $agent_tab sent\$" "⌘↩ in the thread's page didn't reach its form's Send"
   send click $sidebar_point
@@ -2219,11 +1791,6 @@ painted(() => document.title = "fields");
     case "$read" in *"$secret"*) fail "reading the fields page gave a field's value, $secret" ;; esac
   done
 
-  # The outline names the fields by ref and the password field off limits. A field shows what it
-  # holds only where that's the page's own, as the select's option marked selected is, and of any
-  # other only that it's filled: the user's typing, in a field whose page keeps its markup in step
-  # with what it holds too, and an input's or a textarea's text from the markup, which the core
-  # can't tell from that. A select's line names its options, the page's own (#2355).
   outline=$(call snapshot "{\"tab\":$agent_tab}")
   printf '%s\n' "$outline" > "$out/mcp-outline.txt"
   case "$outline" in
@@ -2242,7 +1809,6 @@ painted(() => document.title = "fields");
       *) fail "the $field field's line didn't say only that it was filled: $(line_of textbox $field)" ;;
     esac
   done
-  # Its picture paints over the user's typing in both, whose text is red: none is left.
   mcp "$(request screenshot "{\"tab\":$agent_tab}")" | python3 -I -c '
 import base64, json, sys
 content = json.load(sys.stdin)["result"]["content"][0]
@@ -2268,24 +1834,17 @@ open(sys.argv[1], "wb").write(base64.b64decode(content["data"]))' "$out/agent-ty
     "Typed into “Note”."*) ;;
     *) fail "typing into the note answered: $typed" ;;
   esac
-  # What changed in the outline is the note, which holds the agent's typing with the page's text.
   case "$typed" in
     *'- textbox "Note" [e'*'] (holds "'*by-the-agent*'")'*) ;;
     *) fail "typing into the note didn't answer with what the note holds now: $typed" ;;
   esac
   await_log "^browser: title $agent_tab noted\$" "the agent's typing didn't reach the field"
-  # The page watched from its card has its pointer: at the note it typed into, ringed and
-  # tagged with the note's ref, over the page in the window the mouse goes through. It goes a
-  # moment after.
   await_log "^browser: agent element $agent_tab [0-9]* at [0-9.]* [0-9.]* [1-9][0-9.]* [1-9][0-9.]*\$" \
     "the core didn't say where the note was"
   await_log "^browser: agent pointer $agent_tab $note at " "the agent's pointer didn't come to the note"
   ../tools/window-screenshot.sh "$pid" "$out/agent-pointer.png" || fail "no window to capture"
   await_log '^browser: agent pointer gone$' "the agent's pointer didn't go"
 
-  # A date field has a ref, and the agent's typing of its value form fills it: the core types each
-  # part into the segment the locale shows it in, as keys typed in order would give a wrong date
-  # (#4281). The page names the value the field then has, and the answer gives the field's line.
   printf '%s' '<script src="painted.js"></script>
 <label>Day <input id=day type=date></label>
 <script>
@@ -2311,17 +1870,6 @@ painted(() => document.title = "date");
     *) fail "the date field's line after the agent's typing didn't hold 2026-11-25: $typed" ;;
   esac
 
-  # A page's frames are part of it: the outline has what's in a frame of the page's site and in
-  # one of another, which Chromium puts in a process of its own, and the agent acts in both. A
-  # password field in a frame is as off limits as one in the page. The page names itself once the
-  # other site's frame has painted: until then Chromium hasn't the frame's drawing to find what's
-  # under a click in, and gives the click to the page around it. A third site's frame inside the
-  # other site's, a frame the page adds after it has loaded and one it fills by posting a form into
-  # it, as SharePoint posts Word's editor into its frame, are in the outline and the text too, in
-  # the page's order, and an empty helper frame is in neither. A click two frames deep lands
-  # (#1444). The posted frame's editor, built as Word for the web's document body is, an editable
-  # region of paragraphs and text runs, is a field: the outline names it and neither the outline
-  # nor the text has what it holds, as with any field's value.
   printf '%s' '<p>Inner text</p><button>Inner button</button><input aria-label="Inner field">' \
     > "$out/site/inner.html"
   printf '%s' '<style>.skip { position: absolute; top: -2000px } .skip:focus { top: 0 }</style>
@@ -2369,9 +1917,6 @@ addEventListener('message', (event) => {
     *) fail "the page with frames was outlined as: $outline" ;;
   esac
   frames_tab=$(printf '%s\n' "$outline" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
-  # The agent doesn't wait for that. The core gives a click to the frame it's in, so it lands
-  # before the window has drawn the other site's frame, which in a background tab it may not
-  # have yet (#1175).
   inner=$(ref_of button "Inner button")
   cross=$(ref_of button "Cross button")
   [ -n "$inner" ] && [ -n "$cross" ] && [ "$inner" != "$cross" ] ||
@@ -2396,8 +1941,6 @@ addEventListener('message', (event) => {
     "error: Password fields are off limits"*) ;;
     *) fail "typing into the frame's password field answered: $refused" ;;
   esac
-  # The extension's frame is the extension's, not the page's: the page's text has its frames'
-  # and not that one's.
   await_log "^browser: title $frames_tab frames with extension\$" \
     "the check's extension didn't put its frame in the frames page"
   await_log "^browser: title $frames_tab frames late\$" \
@@ -2424,9 +1967,6 @@ addEventListener('message', (event) => {
     "Clicked button “Deep button”."*"deep clicked"*) ;;
     *) fail "clicking two frames deep answered: $clicked" ;;
   esac
-  # A skip link, as Office's frame has, is above the page until it's focused, where no click
-  # reaches it: the agent's click focuses it first, as a keyboard user's Tab would (#2174). One off
-  # the page that can't take focus is refused, rather than pressed where nothing is.
   clicked=$(call click "{\"tab\":$frames_tab,\"ref\":\"$(ref_of link "Skip to cross")\"}")
   case "$clicked" in
     "Clicked link “Skip to cross”."*"skip clicked"*) ;;
@@ -2438,9 +1978,6 @@ addEventListener('message', (event) => {
     *) fail "clicking a button off the page that can't take focus answered: $refused" ;;
   esac
 
-  # select chooses an option by its text: in a select through the option's own action, and in a
-  # dropdown of the page's own by clicking it open and then the option. A miss chooses nothing and
-  # names the options.
   printf '%s' '<script src="painted.js"></script>
 <label for=status>Status</label>
 <select id=status><option>Open<option>Pending<option>Closed</select>
@@ -2481,8 +2018,6 @@ painted(() => document.title = "choose");
   esac
   [ -n "$status" ] && [ -n "$priority" ] ||
     fail "the choosing page's fields had the refs '$status' and '$priority'"
-  # A picker whose list is its child (aria-owns), as Chromium's tree has it, shows its options with
-  # refs. Its field is an input, whose text from the markup reads only as filled (#2355).
   city=$(printf '%s\n' "$outline" | grep -- '- combobox "City" \[')
   case "$city" in
     *Ber-by-ada*) fail "the picker's line gave its input's text from the markup: $city" ;;
@@ -2520,10 +2055,6 @@ painted(() => document.title = "choose");
   last=$(sed -n "s/^browser: title $choose_tab //p" "$log" | tail -1)
   [ "$last" = "priority High" ] || fail "a missed option changed the page, to $last"
 
-  # A name with a no-break space beside a space, or with any other of Unicode's spaces, is one
-  # space in the outline, and select takes it as the outline shows it, in a select and in a page's
-  # own dropdown. A miss echoes what was asked as it was asked, and its options as the outline
-  # shows them (#3190).
   printf '%s' '<script src="painted.js"></script>
 <label for=account>Account</label>
 <select id=account><option>Alpha 1234<option>Bravo 5678&nbsp; (closed)
@@ -2557,13 +2088,10 @@ painted(() => document.title = "spaces");
   [ -n "$account" ] && [ -n "$branch" ] ||
     fail "the page of names with Unicode spaces had the refs '$account' and '$branch'"
   shown='"Alpha 1234", "Bravo 5678 (closed)", "Charlie 9012 (open)"'
-  # It holds its first option, the page's own with none marked selected, before its options.
   case "$outline" in
     *"- combobox \"Account\" [$account] (holds \"Alpha 1234\") (options: $shown)"*) ;;
     *) fail "the select's line didn't name its options with one space each, as select takes them: $(printf '%s\n' "$outline" | grep Account)" ;;
   esac
-  # choose TEXT TITLE REF NAME: select's TEXT in the field REF answers that it holds TEXT, and the
-  # page's title becomes TITLE.
   choose() {
     chose=$(call select "{\"tab\":$spaces_tab,\"ref\":\"$3\",\"option\":\"$1\"}")
     case "$chose" in
@@ -2576,7 +2104,6 @@ painted(() => document.title = "spaces");
   choose "Charlie 9012 (open)" "account 2" "$account" Account
   choose "Bravo 5678 (closed)" "branch 1" "$branch" Branch
   choose "Echo 12 (open)" "branch 2" "$branch" Branch
-  # Two spaces and a no-break space, which match no option, come back as they were sent.
   nbsp=$(printf '\302\240')
   missed=$(call select "{\"tab\":$spaces_tab,\"ref\":\"$account\",\"option\":\"Bravo  5678\\u00a0(gone)\"}")
   options="Its options are “Alpha 1234”, “Bravo 5678 (closed)”, “Charlie 9012 (open)”."
@@ -2584,13 +2111,8 @@ painted(() => document.title = "spaces");
     fail "choosing an option the select hasn't, with two spaces and a no-break space, answered: $missed"
   last=$(sed -n "s/^browser: title $spaces_tab //p" "$log" | tail -1)
   [ "$last" = "branch 2" ] || fail "a missed option changed the page, to $last"
-  # Closed, as the conversation pictures each tab the agent keeps, and one more would put the
-  # sign-in page's picture below the window's bottom, where the check's click can't reach it.
   call close_tab "{\"tab\":$spaces_tab}" > /dev/null
 
-  # Choice tiles whose radios the page hid, with display: none and named by a label's "for" or
-  # inside it, show as those radios, named by the label's text and with which is chosen, and a
-  # click on one by its ref chooses it. A label with no control stays text (#2355).
   printf '%s' '<script src="painted.js"></script>
 <fieldset><legend>Account type</legend>
 <input type=radio name=kind id=personal value=personal hidden checked>
@@ -2638,9 +2160,6 @@ painted(() => document.title = "tiles");
     *"radio \"Personal For you\" [$personal] (checked)"*) fail "the tile left still showed as checked" ;;
   esac
 
-  # A console's list page: its table's rows and its side menu's items, which a person clicks, have
-  # refs, and a click on a row opens it. Ticking the box enables Continue, and the click's answer
-  # says what changed in each, not only that each did (#2355).
   printf '%s' '<script src="painted.js"></script>
 <ul aria-label=Menu><li onclick="document.title = this.textContent">Instances<li
  onclick="document.title = this.textContent">Volumes</ul>
@@ -2663,7 +2182,6 @@ painted(() => document.title = "console");
   await_log "^browser: title $console_tab console\$" "the console page didn't paint"
   outline=$(call snapshot "{\"tab\":$console_tab}")
   printf '%s\n' "$outline" > "$out/mcp-console.txt"
-  # A row is a line, its ref first and then its cells' (#3657).
   row=$(printf '%s\n' "$outline" | sed -n 's/.*- row \[\(e[0-9]*\)\]: "web-3" .*/\1/p' | head -1)
   volumes=$(ref_of listitem Volumes)
   agree=$(ref_of checkbox "I agree")
@@ -2679,9 +2197,6 @@ painted(() => document.title = "console");
     *) fail "ticking the box answered without saying Continue is now enabled: $ticked" ;;
   esac
 
-  # It scrolls in what it names by ref, a panel and another site's frame, as a wheel there does,
-  # and once one is at its end the answer says nothing scrolled. The page around them is too short
-  # to scroll, so only they can, and a scroll of the page says nothing did (#1445).
   printf '%s' '<p style="height:600px">Tall text</p><script src="painted.js"></script>
 <script>
 painted(() => parent.postMessage("painted", "*"));
@@ -2704,7 +2219,6 @@ addEventListener("scroll", () => parent.postMessage("tall scrolled", "*"), { onc
   panel=$(ref_of region Panel)
   frame=$(ref_of Iframe "Tall frame")
   [ -n "$panel" ] && [ -n "$frame" ] || fail "the scrolling page was outlined as: $outline"
-  # Scrolls in <ref>, named <name>, which titles the page <title> once it moves, then on to its end.
   scroll_to_end() {
     scrolled=$(call scroll "{\"tab\":$scroll_tab,\"ref\":\"$1\",\"direction\":\"down\"}")
     case "$scrolled" in
@@ -2731,8 +2245,6 @@ addEventListener("scroll", () => parent.postMessage("tall scrolled", "*"), { onc
   esac
   call close_tab "{\"tab\":$scroll_tab}" > /dev/null
 
-  # Scrolling to a field leaves room around it: one already whole on screen, just under a sticky
-  # header that covers its label, comes down far enough for the label to show (#2355).
   printf '%s' '<script src="painted.js"></script>
 <header style="position: sticky; top: 0; height: 60px; background: #ddd">Header</header>
 <div style="height: 1500px"></div>
@@ -2764,10 +2276,6 @@ painted(() => document.title = "sticky");
     "scrolling to the field left its label under the sticky header"
   call close_tab "{\"tab\":$sticky_tab}" > /dev/null
 
-  # Its keys go to the page alone: type with submit and press_key's Enter submit the form, Tab
-  # moves the keyboard to the next field, and Escape reaches the page. Escape the page doesn't keep
-  # is ilo's Stop while a page loads, and the agent's runs no shortcut of ilo's: the page goes on
-  # loading, and the tabs and the app stay as they were.
   printf '%s' '<script src="painted.js"></script>
 <form id=form><input id=first aria-label="First field"><input id=second aria-label="Second field">
 <button>Send</button></form>
@@ -2784,7 +2292,6 @@ second.onfocus = () => {
 };
 painted(() => document.title = "keys");
 </script>' > "$out/site/keys.html"
-  # Its picture never comes, so the page loads until its tab closes, with its field focused.
   printf '%s' '<title>still loading</title><input id=field aria-label="Loading field">
 <script>
 field.focus();
@@ -2819,8 +2326,6 @@ addEventListener("keydown", event => event.key == "Escape" && (document.title = 
   stopped="^browser: page $keys_tab back [01] forward [01] loading 0 "
   stops=$(grep -c "$stopped" "$log" || true)
   before=$(tabs)
-  # The agent waits out the load before it presses, 15 s (kLoadTimeout in agent_page.cc), and for
-  # the page to settle after, 5 s (kBusy), so the answer comes after the 30 s next_answer waits.
   request press_key "{\"tab\":$keys_tab,\"key\":\"Escape\"}" >&4
   await_log "^browser: title $keys_tab escape heard\$" "press_key Escape didn't reach the page"
   pressed=$(next_answer 60) ||
@@ -2834,8 +2339,6 @@ addEventListener("keydown", event => event.key == "Escape" && (document.title = 
   closed=$(call close_tab "{\"tab\":$keys_tab}")
   case "$closed" in "Closed tab $keys_tab."*) ;; *) fail "closing the keys page answered: $closed" ;; esac
 
-  # Its Tab past its page's last control stays in the page: the core asks the app only of a
-  # user's tab, so the user's ring and keyboard don't move (#3220).
   printf '%s' '<script src="painted.js"></script><input id=start aria-label="First field">
 <input id=last aria-label="Last field">
 <script>
@@ -2856,7 +2359,6 @@ painted(() => document.title = "end");
   call press_key "{\"tab\":$end_tab,\"key\":\"Tab\"}" > /dev/null
   await_log "^browser: tab $end_tab focus left its page at the end, kept by the agent's page\$" \
     "the agent's Tab past its page's last control wasn't kept in its page"
-  # Kept, the page has the keyboard with nothing in it focused, so its next Tab starts it over.
   call press_key "{\"tab\":$end_tab,\"key\":\"Tab\"}" > /dev/null
   await_log "^browser: title $end_tab start focused 2\$" \
     "the agent's Tab after its page's end didn't give it its first control again"
@@ -2864,11 +2366,6 @@ painted(() => document.title = "end");
     fail "the agent's Tab past its page's end reached the user's ring"
   call close_tab "{\"tab\":$end_tab}" > /dev/null
 
-  # Its typing is keys, as a keyboard's, so a field's own key handlers filter and format it as they
-  # do a user's, and a line break never sends or submits: a chat composer whose Enter sends gets
-  # the agent's lines as one unsent message. Text that isn't one key arrives exact, with no
-  # composition left open, and a long text loses nothing on a busy page (#2355). Each field says
-  # what it holds in the title; the run writes what each came to, then checks them.
   printf '%s' '<meta charset=utf-8><script>
 function report(name, text) { document.title = name + " " + text.replace(/\n/g, "|"); }
 let composing = false;
@@ -2906,7 +2403,6 @@ const expected = "日本語 😀👩‍👩‍👧 é";
   now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
   : > "$out/mcp-typing.txt"
   typing_wrong=
-  # Types $2 into the field named $1 and checks that what its title last said starts with $3.
   type_and_see() {
     field=$(ref_of textbox "$1")
     [ -n "$field" ] || fail "the typing page's outline had no $1 field: $outline"
@@ -2939,7 +2435,6 @@ const expected = "日本語 😀👩‍👩‍👧 é";
   [ -z "$typing_wrong" ] || fail "the agent's typing came out wrong${typing_wrong}"
   call close_tab "{\"tab\":$typing_tab}" > /dev/null
 
-  # An extension's controls in a page aren't the page's, and the agent can't act on them (#2355).
   printf '%s' '<title>covered loading</title>
 <button style="position: absolute; left: 20px; top: 20px; width: 200px; height: 60px"
   onclick="document.body.append(&quot;covered clicked&quot;)">Covered button</button>
@@ -2997,7 +2492,6 @@ addEventListener("message", (event) => {
     *"Covered button"*"Inner covered text"*) ;;
     *) fail "reading the covered page answered: $read" ;;
   esac
-  # The wheel finds what's under it in every frame it goes into, as a click does.
   refused=$(call scroll "{\"tab\":$covered_tab,\"ref\":\"$(ref_of Iframe "Inner frame")\",\"direction\":\"down\"}")
   case "$refused" in
     "error: An extension's control covers that spot"*) ;;
@@ -3017,12 +2511,7 @@ addEventListener("message", (event) => {
     "the refused key didn't reach the activity log"
   call close_tab "{\"tab\":$covered_tab}" > /dev/null
 
-  # It sends HTTP requests from its tab to the tab's own site, with the tab's session but never
-  # seeing it: reads go at once, their answers without the cookie the site sets or the token in its
-  # body, and a change isn't part of Work on pages: ilo refuses it and it's never sent.
   sent=$(call request "{\"tab\":$frames_tab,\"requests\":[{\"method\":\"GET\",\"path\":\"/api/me\"},{\"method\":\"GET\",\"path\":\"/api/me\"}]}")
-  # The frame's password field, which the outline has, puts a line before the answers: the page
-  # asks for a password, so the site may have answered as to someone signed out (#3661).
   case "$sent" in
     "Tab $frames_tab's page asks for a password, as a sign-in page does"*"hand_off"*"1. GET /api/me → 200 application/json"*"Ada"*"2. GET /api/me → 200"*) ;;
     *) fail "request answered: $sent" ;;
@@ -3035,8 +2524,6 @@ addEventListener("message", (event) => {
   stops='^browser: agent mcp-client stopped Request at Work on pages: localhost$'
   unsent="^browser: agent logged mcp-client request localhost refused: Sending changes to a site without its page isn't part of Work on pages\\.\$"
   posted="^POST localhost:$port/api/items cookie .*api=s3cret$port[; ]"
-  # A change without the agent's sentence of what it does is refused for that, before the task's
-  # access comes into it, and nothing is sent (#3548).
   before=$(grep -c "$stops" "$log" || true)
   unsaid=$(call request "{\"tab\":$frames_tab,\"requests\":[{\"method\":\"POST\",\"path\":\"/api/items\",\"body\":{\"title\":\"Milk\"}}]}")
   case "$unsaid" in
@@ -3046,10 +2533,6 @@ addEventListener("message", (event) => {
   [ "$(grep -c "$stops" "$log" || true)" = "$before" ] ||
     fail "a change without a sentence was stopped for the task's access, not for its sentence"
   milk='{"method":"POST","path":"/api/items","body":{"title":"Milk"},"what":"Add Milk to the shared shopping list under Dairy, so whoever shops next picks it up; it changes nothing else on the list and sends nothing else."}'
-  # Sends the changes $1, $2 of them, from the frames' tab. Sending a change without its page isn't
-  # part of Work on pages, so ilo refuses them at once: the call's answer says so and that only the
-  # user changes a task's access, the stop is logged, the activity log has each change as not sent,
-  # and nothing reaches the site. Sets changed to the answer.
   change_stopped() {
     before=$(grep -c "$stops" "$log" || true)
     noted=$(grep -c "$unsent" "$log" || true)
@@ -3065,12 +2548,8 @@ addEventListener("message", (event) => {
       fail "$what refused at Work on pages reached the site: $(tail -1 "$out/site.log")"
   }
   change_stopped "$milk" 1
-  # A delete is a change as a POST is, whatever its sentence says.
   draft='{"method":"DELETE","path":"/api/items/7","what":"Tidy up the old draft so your list is cleaner."}'
   change_stopped "$draft" 1
-  # Settings › Other apps lists each request by what it did, and a press opens it to where it went
-  # and what it sent, or, for a change ilo refused, that it wasn't sent (#2326). Each row's name
-  # holds its entry's id, which counts up, and its method.
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings"
   settings_drew
@@ -3084,9 +2563,6 @@ addEventListener("message", (event) => {
   read_id=$(sed -n 's/^browser: settings request \([0-9]*\) GET at .*/\1/p' "$log" | sort -nu | tail -1)
   [ -n "$read_id" ] && [ -n "$refused_id" ] ||
     fail "Settings › Other apps didn't list the read and the refused change: $(grep '^browser: settings request ' "$log")"
-  # Opens the request $1, sent with the method $2, and checks its line says it shows $3. The oldest
-  # first, the lowest, so a row opened doesn't move the next one. The name is whole, as in_sight
-  # finds a scrolled row by its fixed text.
   open_request() {
     in_sight "request $1 $2" || fail "Settings › Other apps didn't draw request $1"
     send clickkey $at
@@ -3096,18 +2572,14 @@ addEventListener("message", (event) => {
   }
   open_request "$read_id" GET "to http://localhost:$port/api/me, sent: "
   open_request "$refused_id" POST "to http://localhost:$port/api/items, not sent: title: Milk"
-  # The agent's sentence, whole and first, as its words; the row's head stays its method and path.
   said=$(sed -n "s/^browser: settings request $refused_id said: //p" "$log" | tail -1)
   [ "$said" = "$(printf '%s' "$milk" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["what"])')" ] ||
     fail "request $refused_id opened to the agent's sentence \"$said\""
   ../tools/window-screenshot.sh "$pid" "$out/settings-agents-requests.png" || fail "no window to capture"
-  # Back to General, for the visits below to click Other apps.
   send clickkey $(drawn "toolbar General")
   expect '^browser: settings tab General$' "a click on General didn't show its section"
   send key w cmd
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
-  # A POST whose override header says GET is a change too, as a server may take either: it goes
-  # nowhere, and Settings › Other apps names it by the method sent.
   oats='{"method":"POST","path":"/api/items","headers":{"X-HTTP-Method-Override":"GET"},"body":{"title":"Oats"},"what":"Add Oats to the list."}'
   change_stopped "$oats" 1
   grep -q 'Oats' "$out/site.log" && fail "the refused overridden POST reached the site"
@@ -3119,7 +2591,6 @@ addEventListener("message", (event) => {
     expect '^browser: settings tab Other apps$' "a click on Other apps didn't show its section"
   fi
   settings_drew 'Other apps'
-  # A frame logs its rows after its drew line, the newest first, so the newest is in once one is.
   expect '^browser: settings request [0-9]* [A-Z]* at ' "Settings › Other apps drew no request after the refused overridden POST"
   newest=$(sed -n 's/^browser: settings request \([0-9]*\) \([A-Z]*\) at .*/\1 \2/p' "$log" | sort -n | tail -1)
   [ "${newest#* }" = POST ] && [ "${newest% *}" -gt "$refused_id" ] ||
@@ -3128,33 +2599,15 @@ addEventListener("message", (event) => {
   expect '^browser: settings tab General$' "a click on General didn't show its section"
   send key w cmd
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
-  # A long address and body go nowhere either.
   picnic='{"method":"POST","path":"/api/lists/summer-2026/picnics/north-gate/saturday-noon/items/blankets-table-and-cooler/plates-cups-knife-and-bin-bags?draft=1&notify=everyone-on-the-list&note=meet-at-the-north-gate-of-the-park-at-noon","body":{"title":"Picnic","file":"menu\u202etxt.exe","notes":"Meet at the north gate of the park at noon on Saturday. Bring two blankets, the folding table and the blue cooler. Sandwiches: cheese and tomato, egg and cress, and a few plain ones for the children. Fruit: apples, grapes and a melon to cut there. Drinks: lemonade, water and a flask of tea. If it rains we move to the bandstand, and if the bandstand is taken we go to the café by the pond instead. Whoever arrives first saves the spot under the big oak by the lake, with a blanket and a sign.","items":["blankets","table","cooler","plates","cups","knife","bin bags"]},"what":"Save the picnic plan to your list."}'
   change_stopped "$picnic" 1
   grep -q 'Picnic' "$out/site.log" && fail "the refused long change reached the site"
-  # Several changes in one call are refused together, each listed, and none of them is sent.
   bread='{"method":"POST","path":"/api/items","body":{"title":"Bread"},"what":"Add Bread to the list."}'
   crumbs='{"method":"DELETE","path":"/api/items/9","what":"Remove the old crumbs entry."}'
   change_stopped "$bread,$crumbs" 2
   grep -q 'Bread' "$out/site.log" && fail "a refused change of several reached the site"
   grep -q '^DELETE ' "$out/site.log" && fail "a refused delete reached the site"
 
-  # The agent's picture of a page withholds what its outline does of a field, by one rule: a field
-  # holding what the agent typed and is unchanged shows it, as does the page's own value, a
-  # select's option its markup marks selected or a read-only or disabled field's; any other field
-  # with something in it is painted over and its line says only that it's filled, so a field filled
-  # by the page's script, as the user's typing or a password manager's fill would be, an input's
-  # value and a textarea's text from the markup, which the core can't tell from those, and fields
-  # whose page keeps their markup in step with what they hold, filled by the check's extension as a
-  # fill would be (the user's typing in such fields is the fields page's), one the agent typed into
-  # that the page or an extension changed since, which says it's not as the agent typed it, a
-  # password field the page made a text field and one it made a password again, a card's field and
-  # a one-time code's, even with the agent's own typing, in a frame of another site and half out of
-  # view too (#2355). Each field's text is red blocks: a field shown has red in the picture, and one
-  # withheld has none. The check's extension puts two frames of its
-  # own with red text in the page, one over it and one in its flow below the fields, which the
-  # outline leaves out, so the picture has no red there either. The site's frame has a rule of its
-  # own, as one for every iframe would place the extension's too.
   printf '%s' '<!doctype html><meta charset=utf-8><style>
 body { margin: 0; background: #fff }
 input, textarea { position: absolute; box-sizing: border-box; width: 40%; height: 40%; margin: 0;
@@ -3166,9 +2619,6 @@ input, textarea { position: absolute; box-sizing: border-box; width: 40%; height
 <script src="painted.js"></script>
 <script>document.querySelector("[aria-label=\"Frame filled\"]").value = "██████";
 painted(() => parent.postMessage("painted", "*"));</script>' > "$out/site/withheld-inner.html"
-  # The fields keep some of their background inside their border, as most pages' do, and the
-  # one-time code's has none, so its text reaches its edges: a withheld field's hatch is the same
-  # greys whatever the field holds, and a hatch taken from the field's pixels went red there (#3277).
   printf '%s' "<!doctype html><meta charset=utf-8><title>loading</title><style>
 body { margin: 0; background: #fff }
 input, textarea { position: absolute; box-sizing: border-box; width: 20vw; height: 12vh; margin: 0;
@@ -3231,7 +2681,6 @@ addEventListener('message', event => event.data == 'extension changed' && (docum
   await_log "^browser: title $fields_tab changed\$" "the check's extension didn't change its field"
   outline=$(call snapshot "{\"tab\":$fields_tab}")
   printf '%s\n' "$outline" > "$out/mcp-withheld-outline.txt"
-  # Each field's line ends as $2 says, a password's after it says it's off limits.
   seen_line() {
     line=$(printf '%s\n' "$outline" | grep -- "- [a-z]* \"$1\" \[e[0-9]*\]" | head -1)
     case "$line" in
@@ -3266,8 +2715,6 @@ if content["type"] != "image":
     sys.exit(content.get("text", "no picture"))
 open(sys.argv[1], "wb").write(base64.b64decode(content["data"]))' "$out/agent-fields.jpg" ||
     fail "the screenshot of the page with fields answered no picture"
-  # The share of red pixels between ($1, $2) and ($3, $4), as hundredths of the picture's width
-  # and height, in %, and their count; pixel leaves the picture as a BMP.
   pixel "$out/agent-fields.jpg" 0 0 > /dev/null
   reds() {
     python3 -I - "$out/pixel.bmp" "$@" << 'PY'
@@ -3288,8 +2735,6 @@ for y in range(int(y0 * abs(height)), int(y1 * abs(height))):
 print(red * 100 // max(total, 1), red)
 PY
   }
-  # A field's inside, $1 between ($2, $3) and ($4, $5), clear of its border: $6, shown with red,
-  # or withheld with none.
   see_field() {
     reddened=$(reds "$2" "$3" "$4" "$5" | cut -d' ' -f1)
     echo "$1: $reddened% red" >> "$out/mcp-pictured.txt"
@@ -3322,8 +2767,6 @@ PY
   see_field Below 3 95 21 99 withheld
   see_field "Extension frame over the page" 41 77 64 90 withheld
   see_field "Extension frame in the page" 3 77 26 90 withheld
-  # The user's typing on the fields page, in fields whose page keeps their markup in step: no red
-  # pixel at all, as a line of text is too small a share of the picture to count as one.
   pixel "$out/agent-typed.jpg" 0 0 > /dev/null
   typed_red=$(reds 0 0 100 100 | cut -d' ' -f2)
   echo "User's typing, copied to the markup: $typed_red red pixels" >> "$out/mcp-pictured.txt"
@@ -3331,7 +2774,6 @@ PY
     fail "the agent's picture showed the user's typing, which it may not: $typed_red red pixels"
   call close_tab "{\"tab\":$fields_tab}" > /dev/null
 
-  # It opens a page in its Space, clicks its link, scrolls a long page and takes a screenshot.
   opened=$(call open_tab "{\"url\":\"localhost:$port/agent.html\"}")
   case "$opened" in
     "Opened tab "*"URL: http://localhost:$port/agent.html"*) ;;
@@ -3339,8 +2781,6 @@ PY
   esac
   opened_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
   await_log "^browser: agent page $opened_tab [0-9]* [1-9][0-9]*\$" "the core didn't outline the opened page"
-  # A screenshot of a tab out of sight, just opened, answers, with its picture or, if the tab drew
-  # none in 15 s, with that, never not at all: call's 30 s would fail it.
   picture=$(call screenshot "{\"tab\":$opened_tab}")
   case "$picture" in
     "image/jpeg "[1-9]*) fresh_picture=a\ picture ;;
@@ -3348,8 +2788,6 @@ PY
       fresh_picture="the 15 s error" ;;
     *) fail "a screenshot of the tab just opened answered: $picture" ;;
   esac
-  # With the UI holding the keyboard, as after a click in the sidebar, nothing in the window changes,
-  # and a screenshot of a tab out of sight still answers with its picture, from its page's surface.
   send click 100 600
   picture=$(call screenshot "{\"tab\":$opened_tab}")
   case "$picture" in
@@ -3362,16 +2800,11 @@ PY
     "Clicked link"*"two.html"*) ;;
     *) fail "clicking agent.html's link answered: $clicked" ;;
   esac
-  # Back to a page it saw before, whose entry kept its title, the tab's row takes that title again
-  # (#1469).
   titles=$(grep -c "^browser: title $opened_tab Agent page\$" "$log" || true)
   went=$(call navigate "{\"tab\":$opened_tab,\"url\":\"back\"}")
   case "$went" in "Went back."*"Agent page"*) ;; *) fail "navigate back answered: $went" ;; esac
   await_more "^browser: title $opened_tab Agent page\$" "$titles" ||
     fail "back on agent.html, the tab kept the title of the page it left: $(grep "^browser: title $opened_tab " "$log" | tail -1)"
-  # agent.html is shorter than the view, where a scroll says nothing moved (#1445), so the tab
-  # goes on to a page taller than the view, whose heading the steps below wait for, and a scroll
-  # down, the steps' scroll up and the one after the user's press each move it.
   printf '%s' '<title>Long page</title><h1>Example Domain</h1>
 <p style="height:3000px">A page taller than the view.</p>' > "$out/site/long.html"
   call navigate "{\"tab\":$opened_tab,\"url\":\"localhost:$port/long.html\"}" > /dev/null
@@ -3380,7 +2813,6 @@ PY
   case "$scrolled" in "Scrolled down."*) ;; *) fail "scroll answered: $scrolled" ;; esac
   picture=$(call screenshot "{\"tab\":$opened_tab}")
   case "$picture" in "image/jpeg "[1-9]*) ;; *) fail "screenshot answered: $picture" ;; esac
-  # close_tab closes a tab of its own, which stays out of the user's archive (#1408).
   opened=$(call open_tab "{\"url\":\"localhost:$port/agent.html\"}")
   closing=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
   archived=$(sed -n 's/^browser: archive \([0-9]*\) tabs$/\1/p' "$log" | tail -1)
@@ -3388,15 +2820,10 @@ PY
   [ "$closed" = "Closed tab $closing." ] || fail "close_tab answered: $closed"
   await_log "^browser: agent activity mcp-client $closing close_tab\$" \
     "the close didn't reach the activity log"
-  # A round trip, by which the core has told the app of an archive the close changed.
   listed=$(call list_tabs '{}')
   printf '%s\n' "$listed" | grep -q "^. $closing  " && fail "list_tabs listed the closed tab"
   [ "$(sed -n 's/^browser: archive \([0-9]*\) tabs$/\1/p' "$log" | tail -1)" = "$archived" ] ||
     fail "the tab the agent closed went in the user's archive"
-  # A close asks a page with a beforeunload handler as the user's close does, and the answer
-  # waits for it (#3256). Chromium lets a handler ask only in a frame that was clicked or typed in,
-  # so the agent's click or typing first, as the user's would. Never a leave dialog, and each close
-  # has one activity-log entry, written as the page answered, after the core's line.
   printf '%s\n' '<!doctype html><title>Quiet</title><button>Note</button>
 <script>addEventListener("beforeunload", () => {})</script>' > "$out/site/quiet.html"
   printf '%s\n' '<!doctype html><title>Leave</title><p>Unsaved changes.</p><button>Note</button>
@@ -3404,15 +2831,11 @@ PY
   printf '%s\n' '<!doctype html><title>Form</title><label>Note <input></label>
 <script>let dirty = false; addEventListener("input", () => dirty = true);
 addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })</script>' > "$out/site/form.html"
-  # Opens $1 in a tab of the agent's own, and prints its id, then the ref of its "$2" "$3".
   open_with() {
     opened=$(call open_tab "{\"url\":\"localhost:$port/$1\"}")
     printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p'
     printf '%s\n' "$opened" | sed -n "s/.*- $2 \"$3\" \[\(e[0-9]*\)\].*/\1/p" | head -1
   }
-  # The close of $1 answered after the core asked its page and heard $2, with its one activity-log
-  # entry, "close_tab localhost" and $3, after that, and no leave dialog. The core's "agent
-  # activity" line is the permission check's, at the call, before the page is asked.
   asked_page() {
     asked=$(grep -n "browser: agent close $1 asks its page\$" "$log" | tail -1 | cut -d: -f1)
     [ -n "$asked" ] || fail "the close of tab $1 didn't ask its page"
@@ -3429,8 +2852,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
     grep -q "^browser: page $1 dialog [^n]" "$log" && fail "closing tab $1 showed a dialog"
     return 0
   }
-  # A handler that doesn't ask: the first call closes the tab, as the core closes any, out of the
-  # agent's list and out of the user's archive.
   set -- $(open_with quiet.html button Note)
   quiet=$1
   call click "{\"tab\":$quiet,\"ref\":\"$2\"}" > /dev/null
@@ -3442,15 +2863,11 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   call list_tabs '{}' | grep -q "^. $quiet  " && fail "list_tabs listed the closed tab"
   [ "$(sed -n 's/^browser: archive \([0-9]*\) tabs$/\1/p' "$log" | tail -1)" = "$archived" ] ||
     fail "the tab the agent closed went in the user's archive"
-  # A handler that asks, in a page no one clicked or typed in, can't: it closes as the user's
-  # close of it would, without a dialog.
   set -- $(open_with leave.html button Note)
   untouched=$1
   closed=$(call close_tab "{\"tab\":$untouched}")
   [ "$closed" = "Closed tab $untouched." ] || fail "closing a page no one clicked in answered: $closed"
   asked_page "$untouched" 0 '$'
-  # Once the agent clicked in it, it asks: the tab stays, and the answer says why. With discard it's
-  # asked again, and the agent's own tab closes without saving (#1447).
   set -- $(open_with leave.html button Note)
   leaving=$1
   call click "{\"tab\":$leaving,\"ref\":\"$2\"}" > /dev/null
@@ -3468,8 +2885,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   esac
   [ "$(grep -c "browser: agent close $leaving asks its page\$" "$log")" = 2 ] ||
     fail "the discard didn't ask the page first"
-  # The activity log has it as a discard, once, after the page was asked again. The permission
-  # check's "agent activity" line at the call names the tool, close_tab.
   await_log "^browser: agent logged mcp-client discard_tab localhost\$" \
     "the discard didn't reach the activity log"
   asked=$(grep -n "browser: agent close $leaving asks its page\$" "$log" | tail -1 | cut -d: -f1)
@@ -3477,7 +2892,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
     fail "the discard wasn't logged once after its page was asked"
   call list_tabs '{}' | grep -q "^. $leaving  " && fail "list_tabs listed the discarded tab"
   grep -q "^browser: page $leaving dialog [^n]" "$log" && fail "closing the leaving page showed a dialog"
-  # A form the agent typed in asks, as one the user typed in would.
   set -- $(open_with form.html textbox Note)
   form=$1
   call type "{\"tab\":$form,\"ref\":\"$2\",\"text\":\"by-the-agent\"}" > /dev/null
@@ -3490,11 +2904,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   closed=$(call close_tab "{\"tab\":$form,\"discard\":true}")
   [ "$closed" = "Closed tab $form without saving." ] || fail "discarding the form answered: $closed"
   grep -q "^browser: page $form dialog [^n]" "$log" && fail "closing the form showed a dialog"
-  # A page's own dialog in the agent's tab is the user's to answer, and no tool answers it (#3536).
-  # A call on the tab answers at once, naming the dialog, and reaches no page, and the activity log
-  # says the dialog paused the agent, without its words. close_tab closes the tab without asking
-  # its page, which can't answer while its dialog is up. The click arms the alert for later than a
-  # click's job can take, whose settling ends within 5 s, so the click has its answer first.
   printf '%s\n' '<!doctype html><title>Asks</title><button>Ask</button>
 <script>document.querySelector("button").onclick = () => setTimeout(() => alert("Hold the seats?"), 10000)</script>' > "$out/site/asks.html"
   set -- $(open_with asks.html button Ask)
@@ -3515,8 +2924,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   grep -q "browser: agent close $asks asks its page\$" "$log" && fail "the close asked the page under its alert"
   await_log "^browser: tab $asks closed\$" "the core didn't tell of the tab closed under its alert"
 
-  # It pins a tab of its own, which list_tabs says it pinned, unpins it, pins it again and removes
-  # it, to the archive. The user's tab isn't its to pin.
   opened=$(call open_tab "{\"url\":\"localhost:$port/agent.html\"}")
   pinning=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
   pinned=$(call pin_tab "{\"tab\":$pinning}")
@@ -3544,24 +2951,17 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   [ "$refused" = "error: The tab isn't in the agent's own Space." ] ||
     fail "pinning the user's tab answered: $refused"
 
-  # run_steps takes several actions in one call, in order, and waits for a page's text.
   ran=$(call run_steps "{\"tab\":$opened_tab,\"steps\":[{\"action\":\"scroll\",\"direction\":\"up\"},{\"action\":\"snapshot\"},{\"action\":\"wait\",\"text\":\"example domain\"}]}")
   case "$ran" in
     "Ran 3 steps."*"1. Scrolled up."*"2. Tab $opened_tab:"*"3. “example domain” showed."*) ;;
     *) fail "run_steps answered: $ran" ;;
   esac
 
-  # hand_off waits until the user's step is done, and nothing is asked in a card (#4086): the step
-  # is ilo's line in the conversation, with Not Now and nothing to hand back (#4462), and its page's
-  # tile says Needs you. While the user watches another of the task's pages, that one stays where it
-  # is. The step done, its page moves on, and the hand-off ends by itself (#4361).
   back="^browser: task page $agent_tab back\$"
   thumbnail='^browser: task page in its thumbnail$'
   opened_watched="^browser: task page $opened_tab watched\$"
   opens=$(grep -c "$opened_watched" "$log" || true)
   placed=$(grep -c "^browser: task page $opened_tab in place\$" "$log" || true)
-  # With the sidebar hidden, the thread turning to wait leaves it hidden: nothing slides over the
-  # page unasked, and the tab at the window's edge is the sign instead (#1080).
   send key s cmd
   hidden_at=$step
   expect '^browser: sidebar hidden$' "⌘S didn't hide the sidebar before the hand-off" "$hidden_at"
@@ -3576,7 +2976,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
     fail "a thread turning to wait brought the hidden sidebar out"
   edge_side left "with the sidebar hidden and the client's thread waiting"
   ../tools/window-screenshot.sh "$pid" "$out/edge-knot.png" all || fail "no window to capture"
-  # Light and dark, for its look.
   if [ "$(uname)" = Darwin ]; then
     for scheme in light dark; do
       item=Light
@@ -3589,8 +2988,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
     send menu "Appearance › Automatic"
     expect '^browser: appearance automatic$' "View › Appearance › Automatic didn't give back the system's appearance"
   fi
-  # With Settings' switch for the window's edge off it still shows, and a press on it still brings
-  # the sidebar out, which goes as the pointer leaves it, and the tab with it, back after (#4091).
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings with the sidebar hidden"
   settings_drew
@@ -3603,11 +3000,8 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
   edge_side left "with the edge's switch off"
   ../tools/window-screenshot.sh "$pid" "$out/edge-knot-edge-off.png" all || fail "no window to capture"
-  # The pointer comes to the tab before it clicks, as the user's does: the tab's window lets the
-  # mouse through but where a move put the pointer on the tab, and the driver's click moves nothing.
   send move $knot_x $knot_y
   moved_at=$step
-  # With the switch off the pointer at the edge brings nothing out: only the click does.
   send state
   none_since '^browser: reveal shown$' "$moved_at" ||
     fail "the pointer on the tab brought the sidebar out with the edge's switch off"
@@ -3617,7 +3011,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   send move $((content_w / 2)) 300
   expect '^browser: reveal hidden$' "the pointer leaving the sidebar the tab brought out didn't send it away"
   edge_back left "after the sidebar the tab brought out went"
-  # With the sidebar on the right the tab is at the window's right edge.
   send menu Settings…
   expect '^browser: settings shown Tabs & Spaces$' "Settings… didn't show Tabs & Spaces again"
   settings_drew "Tabs & Spaces"
@@ -3643,7 +3036,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   send key w cmd
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
   edge_side left "with the sidebar back on the left"
-  # ⌘S with the page focused brings the sidebar back for good, and the tab goes with it.
   send click $((content_w / 2)) 300
   edge_side left "after a click in the handed page"
   [ "$(keyboard_laid)" != none ] ||
@@ -3653,8 +3045,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   edge_gone "with the sidebar shown by ⌘S from the page"
   [ "$(grep -c "$opened_watched" "$log" || true)" = "$opens" ] ||
     fail "the page handed to the user took the place of the page they watched"
-  # Back in the conversation, the page handed to the user says so under its picture (#1080), and
-  # opens by itself, as the user has no other of the task's pages there now.
   before=$(grep -c "$back" "$log" || true)
   send key escape
   await_more "$back" "$before" || fail "Escape didn't step back to the conversation"
@@ -3663,20 +3053,16 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   await_more "$opened_watched" "$opens" || fail "the page handed to the user didn't open by itself"
   await_more "^browser: task page $opened_tab in place\$" "$placed" ||
     fail "the page handed to the user didn't come to rest in place"
-  # The tab shows over the thread's own conversation too, with the sidebar hidden (#4091).
   send key s cmd
   expect '^browser: sidebar hidden$' "⌘S didn't hide the sidebar over the conversation"
   edge_side left "with the sidebar hidden over the client's waiting conversation"
   ../tools/window-screenshot.sh "$pid" "$out/edge-knot-conversation.png" all || fail "no window to capture"
-  # ⌘S with ilo's own UI focused, the conversation's, brings the sidebar back too, the tab gone.
   [ "$(keyboard_laid)" = none ] ||
     fail "over the conversation a page had the keyboard, not ilo's UI: $(printf '%s\n' "$laid" | tr '\n' ';')"
   send key s cmd
   expect '^browser: sidebar shown$' "⌘S with the conversation focused didn't show the sidebar again"
   edge_gone "with the sidebar shown by ⌘S from the conversation"
   ../tools/window-screenshot.sh "$pid" "$out/agent-handoff.png" || fail "no window to capture"
-  # The keyboard stayed the window's as ilo opened the page, so Escape steps back from it, and the
-  # step's line stands in the conversation with its buttons.
   before=$(grep -c "^browser: task page $opened_tab back\$" "$log" || true)
   shrunk=$(grep -c "$thumbnail" "$log" || true)
   send key escape
@@ -3687,7 +3073,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   ../tools/window-screenshot.sh "$pid" "$out/agent-pages-needs-you.png" || fail "no window to capture"
   sed -n "/^browser: drive $hidden_at: /,\$p" "$log" | grep '^browser: ilo line [0-9]* Hand Back at ' &&
     fail "the step's line offered Hand Back"
-  # The user does the step in its page, which goes on past it.
   watch "$opened_tab"
   moved_on "$opened_tab" "localhost:$port/long.html?done" "the step for the check's sign-in"
   handed=$(next_answer) || fail "the browser didn't answer hand_off"
@@ -3698,14 +3083,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   esac
   watch "$agent_tab"
 
-  # A sign-in the browser asks for, which no agent may answer, hands the agent's tab to the user as
-  # hand_off does, its line's step the user's, and the call that met it waits (#3662). The page
-  # opens by itself as its tile turns to Needs you, and the dialog shows over it once it's watched,
-  # never before. Esc cancels it, and the page the site sends then has no sign-in on it, so the
-  # hand-off ends by itself (#4361) and the call answers. The agent's next ask, signed in, moves the
-  # page past it too, and that call answers then. Each call waits for its own hand-off meanwhile,
-  # and the agent's calls on the tab wait behind it, as behind hand_off's. The throwaway password
-  # typed reaches no answer and no log line.
   sign_in_from="^browser: task page $agent_tab back\$"
   before=$(grep -c "$sign_in_from" "$log" || true)
   shrunk=$(grep -c "$thumbnail" "$log" || true)
@@ -3714,19 +3091,15 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   await_more "$thumbnail" "$shrunk" || fail "the page watched didn't go back into its picture for the sign-in"
   settled=$(grep -c '^browser: dialog settled$' "$log" || true)
   opens=$(grep -c "$opened_watched" "$log" || true)
-  # A host as long as a sign-in's can be.
   sign_in_host=sign-in.accounts.a-long-example-host-for-the-card.localhost
   asked="^browser: page $opened_tab dialog SignIn Sign in\$"
   request navigate "{\"tab\":$opened_tab,\"url\":\"$sign_in_host:$port/sign-in?agent\"}" >&4
   await_log "$asked" "the site's sign-in didn't ask in the agent's tab"
-  # Its apostrophe is typographic, which a locale reads as one character or three, and the UI's
-  # tests hold it to the letter.
   sign_in_why="$(printf '%s' "$sign_in_host" | sed 's/\./\\./g') asks you to sign in\. Hand the tab back when you.*re done\."
   await_log "^browser: agent mcp-client hands off $opened_tab: $sign_in_why\$" \
     "the sign-in didn't hand the agent's tab to the user: $(grep "^browser: agent mcp-client hands off $opened_tab" "$log" | tail -1)"
   await_more "$opened_watched" "$opens" || fail "the page that asks the user to sign in didn't open by itself"
   await_more '^browser: dialog settled$' "$settled" || fail "the agent's sign-in didn't show over its page watched"
-  # The dialog's line comes after the page's: it never showed while the page wasn't watched.
   [ "$(grep -n '^browser: dialog settled$' "$log" | tail -1 | cut -d: -f1)" -gt \
     "$(grep -n "$opened_watched" "$log" | tail -1 | cut -d: -f1)" ] ||
     fail "the agent's sign-in showed while the user wasn't watching its page"
@@ -3758,7 +3131,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   send key return
   await_log "^browser: page $opened_tab dialog answered accept\$" "↩ didn't sign in in the agent's tab"
   await_log "^browser: title $opened_tab signed in ada\$" "the site didn't take the user's sign-in"
-  # The signed-in page has no sign-in on it, so the hand-off ends by itself.
   moved_on "$opened_tab" "" "the tab for the site's sign-in"
   waited=$(next_answer) || fail "the browser didn't answer the navigate that met the sign-in"
   waited=$(printf '%s\n' "$waited" | answered navigate)
@@ -3774,9 +3146,7 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   for said in "$waited" "$signed_said"; do
     case "$said" in *zq7lovelace*) fail "the password typed in the sign-in reached the agent: $said" ;; esac
   done
-  # The driver's own lines say what it typed.
   grep -v '^browser: drive ' "$log" | grep -q zq7lovelace && fail "the password typed in the agent's sign-in reached the log"
-  # The steps below scroll the tab, which the signed-in page, shorter than the view, can't do.
   longs=$(grep -c "^browser: title $opened_tab Long page\$" "$log" || true)
   call navigate "{\"tab\":$opened_tab,\"url\":\"localhost:$port/long.html\"}" > /dev/null
   await_more "^browser: title $opened_tab Long page\$" "$longs" || fail "the long page didn't load again after the sign-in"
@@ -3787,16 +3157,11 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   await_more "$thumbnail" "$shrunk" || fail "the signed-in page didn't go back into its picture"
   watch "$agent_tab"
 
-  # From the conversation, a press in the page watched is the user using the agent's tab, never
-  # taking it (#4462): the agent's next action there goes through, and its ask for the tab back has
-  # nothing to ask for, which the activity log says.
   before=$(grep -c "$back" "$log" || true)
   shrunk=$(grep -c "$thumbnail" "$log" || true)
   send key escape
   await_more "$back" "$before" || fail "Escape didn't step back to the conversation"
   await_more "$thumbnail" "$shrunk" || fail "the page watched didn't go back into its picture"
-  # Counted, as a page watched before has its lines already: the one read below is this watch's,
-  # where its tile came to rest.
   page_places=$(grep -c "^browser: task page $opened_tab at " "$log" || true)
   watch "$opened_tab"
   await_more "^browser: task page $opened_tab at " "$page_places" ||
@@ -3805,8 +3170,6 @@ addEventListener("beforeunload", event => { if (dirty) event.preventDefault() })
   read -r px py pw ph <<PAGE
 $(grep "^browser: task page $opened_tab at " "$log" | tail -1 | cut -d' ' -f6-)
 PAGE
-  # The middle of the page, from where the app logged it: the long page is plain text there,
-  # which takes no click, and the app draws nothing over it.
   send click $((px + pw / 2)) $((py + ph / 2))
   ../tools/window-screenshot.sh "$pid" "$out/agent-page-pressed.png" || fail "no window to capture"
   still_its "$opened_tab" "a press in the agent's page"
@@ -3823,17 +3186,10 @@ PAGE
   grep -q "^browser: agent mcp-client asks for $opened_tab back: " "$log" &&
     fail "ask_for_tab for a tab the user doesn't have put a line in the conversation"
 
-  # Nothing of the user's autofills in the agent's tab. A throwaway login, saved through the offer
-  # while the user holds the tab for a sign-in the agent handed them, on this run's own port, fills
-  # in neither as the page loads nor from a dropdown once the agent has the tab back. Handed to the
-  # user for its sign-in, the tab fills it at once, without a reload, and the dropdown offers it.
-  # Each sign-in done, its page moves on to the welcome page, and the hand-off ends by itself
-  # (#4361). sign_in_step <what> hands the tab watched to the user for its sign-in, $1 saying why.
   sign_in_step() {
     request hand_off "{\"tab\":$opened_tab,\"reason\":\"$1\"}" >&4
     await_log "^browser: agent mcp-client hands off $opened_tab: $1\$" "hand_off didn't hand the tab to the user to $1"
   }
-  # The hand-off's call answers once the page moved on: $1 says which.
   sign_in_done() {
     signed=$(next_answer) || fail "the browser didn't answer the hand-off $1"
     signed=$(printf '%s\n' "$signed" | answered hand_off)
@@ -3842,9 +3198,6 @@ PAGE
       *) fail "the hand-off $1 answered: $signed" ;;
     esac
   }
-  # Sets child_windows to how many child windows the browser window has, Chrome's autofill dropdown
-  # among them. It's called in the run's own shell, never in $(...): a send in a subshell loses its
-  # step, and every send after it waits on an earlier step's line (#3936).
   children() {
     send layout
     child_windows=$(sed -n "/^browser: drive $step: /,\$p" "$log" |
@@ -3860,9 +3213,6 @@ PAGE
   goes=$(grep -c "^browser: agent mcp-client held $opened_tab moved on\$" "$log" || true)
   rows=$(grep -c '^browser: agent logged mcp-client moved on ' "$log" || true)
   sign_in_step "Sign in to save the login"
-  # The page names itself once painted, which can be before its load ends, and a login typed then
-  # brought no offer to save it: the click and the keys go once the load has ended, as a person's
-  # would come after it.
   await_more "$login_loaded" "$login_loads" ||
     fail "the login page didn't finish loading in the agent's tab: $(grep "^browser: page $opened_tab " "$log" | tail -2 | tr '\n' ' ')"
   send click 600 60
@@ -3882,11 +3232,9 @@ PAGE
   ox=${child%%,*}
   oy=${child#*,}
   oy=${oy%% *}
-  # Return in the offer's username field saves.
   send click $((ox + 56)) $((oy + 70))
   send key return
   expect "^browser: offer $opened_tab answered Accept check@example.test\$" "return didn't save the login"
-  # The login took the page on to the welcome page, which asks nothing of the user.
   moved_on "$opened_tab" "" "the sign-in that saved the login"
   sign_in_done "for the sign-in that saved the login"
 
@@ -3896,7 +3244,6 @@ PAGE
     fail "the login page didn't load in the agent's tab"
   children
   shown=$child_windows
-  # The agent's own click in the username field, where Chrome's dropdown would offer the login.
   outline=$(call snapshot "{\"tab\":$opened_tab}")
   user_field=$(printf '%s\n' "$outline" | sed -n 's/.*- textbox[^[]*\[\(e[0-9]*\)\].*/\1/p' | head -1)
   [ -n "$user_field" ] || fail "the login page's outline had no username field: $outline"
@@ -3905,10 +3252,6 @@ PAGE
   floats=$(grep -c '^browser: drop targets shown$' "$log" || true)
   hidden=$(grep -c '^browser: drop targets hidden$' "$log" || true)
   call click "{\"tab\":$opened_tab,\"ref\":\"$user_field\"}" > /dev/null
-  # Chrome fills and offers a saved login within a moment of the load and the click. Here none
-  # may come. The agent's pointer comes to the field and goes 2 s later, longer than that moment,
-  # and where its window over the page is a child (the drop targets' float) that goes with it, so
-  # the children are counted after both (#1935).
   await_more "^browser: agent pointer $opened_tab " "$pointers" ||
     fail "the agent's pointer didn't come to the username field"
   await_more '^browser: agent pointer gone$' "$gone" || fail "the agent's pointer didn't go"
@@ -3919,7 +3262,6 @@ PAGE
   ../tools/window-screenshot.sh "$pid" "$out/agent-login-empty.png" || fail "no window to capture"
   children
   [ "$child_windows" = "$shown" ] || fail "the agent's tab offered the saved login in a dropdown"
-  # Nor do the agent's keys, which would open the dropdown and accept its login (#2355).
   call press_key "{\"tab\":$opened_tab,\"key\":\"ArrowDown\"}" > /dev/null
   children
   [ "$child_windows" = "$shown" ] || fail "the agent's ArrowDown offered the saved login in a dropdown"
@@ -3927,7 +3269,6 @@ PAGE
     fail "Chrome filled the saved password in the agent's tab"
   outline=$(call snapshot "{\"tab\":$opened_tab}")
   case "$outline" in *hunter2*) fail "the login page's outline gave the password" ;; esac
-  # With nothing offered, its Enter submits the empty form, which goes on to the welcome page.
   welcomes=$(grep -c "^browser: title $opened_tab welcome\$" "$log" || true)
   call press_key "{\"tab\":$opened_tab,\"key\":\"Enter\"}" > /dev/null
   await_more "^browser: title $opened_tab welcome\$" "$welcomes" ||
@@ -3959,8 +3300,6 @@ PAGE
   moved_on "$opened_tab" "" "the sign-in with the saved login"
   sign_in_done "for the sign-in with the saved login"
 
-  # open_tab at a file downloads it at Work on pages, with nothing asked of the user (#1446,
-  # #4086), and answers with its name and size, its empty tab closed.
   rm -f "$out/downloads/report"*
   printf 'report\n' > "$out/site/report.docx"
   stops=$(grep -c '^browser: agent mcp-client stopped ' "$log" || true)
@@ -3974,8 +3313,6 @@ PAGE
   printf '%s\n' "$listed" | grep -q "^. $file_tab  " && fail "the download's empty tab stayed open"
   [ "$(grep -c '^browser: agent mcp-client stopped ' "$log" || true)" = "$stops" ] ||
     fail "ilo stopped a download at Work on pages: $(grep '^browser: agent mcp-client stopped ' "$log" | tail -1)"
-  # As does one a tab the agent's tab opened starts (#2660): the tab is the agent's from when it's
-  # made, so its download lands at Work on pages too, in the activity log as the agent's.
   if [ -n "$opened_said" ]; then
     rm -f "$out/downloads/opened"*
     printf 'opened\n' > "$out/site/opened.docx"
@@ -3999,12 +3336,7 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
       fail "the opened tab's download isn't in the check's folder: $(ls -A "$out/downloads" | tr '\n' ' ')"
     [ "$(grep -c '^browser: agent mcp-client stopped ' "$log" || true)" = "$stops" ] ||
       fail "ilo stopped a download a tab the agent's tab opened started: $(grep '^browser: agent mcp-client stopped ' "$log" | tail -1)"
-    # Left open: the agent is at work in it, which the session's end below ends.
   fi
-  # A site whose page's download link the agent clicks with another app in front below (#3183). A
-  # .docx, which the check's server sends as a file, where a .txt would open as a page. The link
-  # opens a tab, which the download closes at once, as many sites' do: before #3104 that tab's
-  # window show asked the compositor to bring ilo forward.
   printf 'notes\n' > "$out/site/notes.docx"
   printf '%s' '<!doctype html><title>Notes</title><a href="notes.docx" target=_blank>Notes</a>' \
     > "$out/site/notes.html"
@@ -4019,12 +3351,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
   [ -n "$notes_tab" ] && [ -n "$notes_ref" ] ||
     fail "the agent's tab of the site it downloads from didn't open with its link: $saved_page"
 
-  # Paying, placing an order, sending a message as the user and a sensitive site aren't part of Work
-  # on pages, where every task starts: ilo refuses each at once, asking nothing (#4086), the agent
-  # hears that only the user changes a task's access, the stop is logged, and nothing is done on the
-  # page. Each refusal is ilo's line in the conversation, with the step up that would allow it, and
-  # once the user gives Full access there, by the keys, the same steps go through. $level says
-  # which the task has.
   level="Work on pages"
   printf '%s' "<title>Checkout</title>
 <form onsubmit=\"event.preventDefault(); document.title = 'Paid'\">
@@ -4032,8 +3358,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
 <label><input type=\"checkbox\"> Save this card</label></form>" > "$out/site/checkout.html"
   checkout_url="{\"url\":\"shop.localhost:$port/checkout.html\"}"
   shop_tab=
-  # Opens the checkout in a tab of the agent's, closing the last, and sets shop_tab, card_ref and
-  # save_ref.
   checkout() {
     [ -z "$shop_tab" ] || call close_tab "{\"tab\":$shop_tab}" > /dev/null
     opened=$(call open_tab "$checkout_url")
@@ -4045,11 +3369,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
     [ -n "$shop_tab" ] && [ -n "$card_ref" ] && [ -n "$save_ref" ] ||
       fail "the checkout didn't open with its fields: $opened"
   }
-  # Calls the tool $1 with $2 on the site $3's tab $4, an act ilo names by the words matching $5
-  # and refuses at Work on pages as $6, the row of the levels' table it's under; done, the page is
-  # titled $7. At Work on pages the answer says ilo stopped it and why, the stop is logged by those
-  # words and the page isn't titled so; at Full access the answer has the page titled so. Sets did
-  # to the answer.
   does_at() {
     stop="^browser: agent mcp-client stopped $6 at Work on pages: $5\$"
     before=$(grep -c "$stop" "$log" || true)
@@ -4074,11 +3393,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
     esac
     return 0
   }
-  # A key press that activates a control is judged as a click on it is, on a site that sends no
-  # messages (GHSA-hqw3-jp9p-3rhj): typing in a card's field with submit, Enter after typing in it,
-  # Space and Enter on its Pay now button, which Tab brought the keyboard to, and Enter on the box
-  # to save the card, which submits its form too, are each a payment. Whether the outline says the
-  # button has the keyboard is the stop's to say.
   pay_steps() {
     checkout
     does_at type "{\"tab\":$shop_tab,\"ref\":\"$card_ref\",\"text\":\"4242\",\"submit\":true}" shop.localhost "$shop_tab" \
@@ -4115,14 +3429,8 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
     esac
     does_at press_key "{\"tab\":$shop_tab,\"key\":\"Enter\"}" shop.localhost "$shop_tab" \
       'press Enter, which may click “Pay now”' Order Paid
-    # The last checkout stays open: the tab an agent last acted in shows it at work until it goes.
   }
 
-  # A Send is a message on a site that isn't one of the messaging sites once the page holds a
-  # message for it, and an order is one in another language (GHSA-6qxg-jpw9-5jrr): a forum's
-  # Comment with its form's multi-line field empty is a press as any other and posts at Work on
-  # pages, and with the agent's text in it is a message; a chat's Send in no form is one beside a
-  # rich-text editor holding text; a Danish shop's Betal is an order.
   printf '%s' "<title>Forum</title>
 <form onsubmit=\"event.preventDefault(); document.title = document.title + ' posted'\">
 <textarea aria-label=\"Body\"></textarea><button>Comment</button></form>" > "$out/site/forum.html"
@@ -4131,8 +3439,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
 <button onclick=\"document.title = 'Sent'\">Send</button>" > "$out/site/chat.html"
   printf '%s' "<title>Butik</title>
 <button onclick=\"document.title = 'Betalt'\">Betal</button>" > "$out/site/butik.html"
-  # Opens $1 on the site $2 in a tab of the agent's, closing the last of these, and sets said_tab
-  # and said_ref to the ref of its element named $3, of the role $4.
   said_tab=
   saying() {
     [ -z "$said_tab" ] || call close_tab "{\"tab\":$said_tab}" > /dev/null
@@ -4168,10 +3474,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
     does_at click "{\"tab\":$said_tab,\"ref\":\"$said_ref\"}" butik.localhost "$said_tab" \
       'click “Betal”' Order Betalt
   }
-  # A site the user marked sensitive isn't opened at Work on pages, and at Full access it is, where
-  # its Overfør moves money as any order there goes through; bank.localhost is marked in the Agents'
-  # file above. Its charset said, as the site's server says none and
-  # the page would read as Latin-1.
   bank="{\"url\":\"bank.localhost:$port/fields.html\"}"
   printf '%s' "<meta charset=utf-8><title>Konto</title>
 <button onclick=\"document.title = 'Overført'\">Overfør</button>" > "$out/site/move.html"
@@ -4198,9 +3500,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
         ;;
     esac
   }
-  # The refusals are read in the conversation, with no page of the task's watched: each stands
-  # there as ilo's line, the newest with Give Full access, and what's on screen follows the log,
-  # the button drawn where the log says it is.
   before=$(grep -c "^browser: task page $opened_tab back\$" "$log" || true)
   shrunk=$(grep -c "$thumbnail" "$log" || true)
   send key escape
@@ -4208,7 +3507,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
     fail "Escape didn't step back to the conversation for the refusals' lines"
   await_more "$thumbnail" "$shrunk" || fail "the page watched didn't go back into its picture for the refusals' lines"
   ../tools/window-screenshot.sh "$pid" "$out/agent-stops-before.png" || fail "no window to capture"
-  # The line drawn last with Give Full access, by its key, which counts up.
   gives() { sed -n 's/^browser: ilo line \([0-9]*\) Give Full access at .*/\1/p' "$log" | sort -n | tail -1; }
   pay_steps
   say_steps
@@ -4225,8 +3523,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
   follows_log "$out/agent-stops-before.png" "$out/agent-stops.png" \
     "$(sed -n "s/^browser: ilo line $newest Give Full access at //p" "$log" | tail -1)" \
     "Give Full access on ilo's newest line"
-  # The keys press it once the app says a key on it counts: the task's access goes up, and nothing
-  # of the agent's or a page's did it.
   raised='^browser: task [^ ]* access Work on pages to Full access$'
   grep -q "$raised" "$log" && fail "the task had Full access before the user gave it"
   ilo_press "Give Full access"
@@ -4239,8 +3535,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
   say_steps
   bank_steps
 
-  # Settings › Other apps has no answer kept for good to list or revoke (#4086): nothing was asked,
-  # and the access the user gave above is that task's alone.
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings"
   settings_drew
@@ -4249,12 +3543,9 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
   settings_drew 'Other apps'
   grep -q '^browser: settings revoke ' "$log" &&
     fail "Settings › Other apps listed an answer kept for good to revoke: $(grep '^browser: settings revoke ' "$log" | tail -1)"
-  # Off limits is Access'.
   send clickkey $(drawn "toolbar Access")
   expect '^browser: settings tab Access$' "a click on Access didn't show its section"
   settings_drew Access
-  # Off limits (#3724): Add Site… opens a field with the keyboard, where Return adds the site
-  # typed, which the list then shows with its Remove, and Remove takes it off.
   fence_add() {
     added=$(grep -c '^browser: agents fenced pension\.localhost$' "$log" || true)
     click_in_sight "fence open"
@@ -4270,17 +3561,14 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
   ../tools/window-screenshot.sh "$pid" "$out/settings-agents-fence.png" || fail "no window to capture"
   click_in_sight "unfence pension.localhost"
   expect '^browser: agents unfenced pension\.localhost$' "Remove didn't take the site off Off limits"
-  # Add Site… moves up with the row gone: its place from a frame drawn since, not the one before.
   drawn_after "fence open" '^browser: agents unfenced pension\.localhost$' > /dev/null ||
     fail "Off limits didn't draw again once its site was removed"
   fence_add
   in_sight "unfence pension.localhost" || fail "Off limits didn't list the site added again"
-  # At the Settings window's least size, the foot under Add Site… wraps whole.
   send resizekey 720 480
   await_log '^browser: settings drawn at 720x480$' \
     "Settings didn't draw at its least size: $(grep '^browser: settings drawn at ' "$log" | tail -1)"
   in_sight "fence open" || fail "Off limits didn't draw Add Site… at the least size"
-  # The foot's last line can be under the card's edge while Add Site… is in sight.
   in_sight "fence foot" || fail "Off limits didn't draw its foot at the least size"
   ../tools/window-screenshot.sh "$pid" "$out/settings-agents-fence-least.png" || fail "no window to capture"
   send resizekey 820 660
@@ -4288,12 +3576,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
   send key w cmd
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 
-  # upload for a file field hands its step to the user, as hand_off does (#3656, #4086): the file
-  # goes in by the page's own control, so ilo opens no dialog of its own and the agent hears only
-  # that the tab came back, never what went in. The step says which field by its name, whichever
-  # frame it's in: a frame of a subdomain of the tab's site, an object showing a page of it and
-  # another site's frame. The step's page opens by itself, its line has Not Now and nothing to hand
-  # back (#4462), and Not Now leaves the step, the tab staying the user's.
   printf '%s' '<input type=file aria-label="Frame file">' > "$out/site/upload-frame.html"
   printf '%s' '<input type=file aria-label="Object file">' > "$out/site/upload-object.html"
   printf '%s' '<input type=file aria-label="Cross file">' > "$out/site/upload-cross.html"
@@ -4305,9 +3587,6 @@ $(grep 'browser: agent .*download' "$log" | tail -3)"
 for (const each of document.querySelectorAll('iframe, object'))
   each.onload = () => --loading || (document.title = 'upload frames');</script>" \
     > "$out/site/upload-frames.html"
-  # Asks for a file for the field named $3, by the ref $2 in tab $1: the step is handed to the
-  # user by the field's name, its page opens by itself, and Escape steps back from it to the
-  # conversation, where the step's line stands.
   upload_handed() {
     handed="^browser: agent mcp-client hands off $1: Choose a file for “$3”\\.\$"
     before=$(grep -c "$handed" "$log" || true)
@@ -4327,7 +3606,6 @@ for (const each of document.querySelectorAll('iframe, object'))
       fail "Escape didn't step back from the page of the field “$3”"
     await_more "$thumbnail" "$shrunk" || fail "the page of the field “$3” didn't go back into its picture"
   }
-  # The steps' lines are pressed from the conversation, with no page of the task's watched.
   before=$(grep -c "^browser: task page $opened_tab back\$" "$log" || true)
   shrunk=$(grep -c "$thumbnail" "$log" || true)
   send key escape
@@ -4337,8 +3615,6 @@ for (const each of document.querySelectorAll('iframe, object'))
   dialogs=$(grep -c 'browser: file field [0-9]* dialog over window ' "$log" || true)
   for each in "Frame file|a subdomain's frame" "Object file|an object" "Cross file|another site's frame"; do
     name=${each%%|*} what=${each##*|}
-    # Each field in a tab of its own: Not Now leaves a step's tab the user's, which the agent
-    # can't upload to again.
     upload_page "a.localhost:$port/upload-frames.html"
     frames_upload_tab=$upload_tab
     await_log "^browser: title $frames_upload_tab upload frames\$" "the upload page's frames didn't load"
@@ -4355,7 +3631,6 @@ for (const each of document.querySelectorAll('iframe, object'))
       ../tools/window-screenshot.sh "$pid" "$out/agent-upload.png" || fail "no window to capture"
     fi
     ilo_press "Not Now"
-    # The step's line had Not Now, and nothing to hand back (#4462).
     [ "$(grep -c '^browser: ilo line [0-9]* Hand Back at ' "$log" || true)" = "$offered" ] ||
       fail "the upload's step for the field in $what offered Hand Back"
     left=$(next_answer) || fail "the browser didn't answer the upload for the field in $what"
@@ -4364,14 +3639,11 @@ for (const each of document.querySelectorAll('iframe, object'))
       "error: The user won't do the step on tab $frames_upload_tab now. It stays theirs; "*) ;;
       *) fail "Not Now on the upload's step for the field in $what answered: $left" ;;
     esac
-    # The tab is the user's still: the agent reads nothing of it.
     held=$(call snapshot "{\"tab\":$frames_upload_tab}")
     case "$held" in "error: "*) ;; *) fail "after Not Now, the agent read the tab left with the user: $held" ;; esac
   done
   [ "$(grep -c 'browser: file field [0-9]* dialog over window ' "$log" || true)" = "$dialogs" ] ||
     fail "an upload handed to the user opened a file dialog of ilo's"
-  # list_tabs lists a tab the user has from the agent with neither its title nor its address
-  # (#3694), as the agent reads nothing of it.
   listed=$(call list_tabs '{}' | grep "^. $frames_upload_tab  ")
   case "$listed" in
     *"With the user until they hand it back"*) ;;
@@ -4380,7 +3652,6 @@ for (const each of document.querySelectorAll('iframe, object'))
   case "$listed" in
     *"upload frames"* | *"upload-frames"*) fail "list_tabs gave the title or address of the tab left with the user: $listed" ;;
   esac
-  # ask_for_tab asks for it back on ilo's line, and Not Now there keeps it the user's.
   request ask_for_tab "{\"tab\":$frames_upload_tab,\"reason\":\"To finish the upload\"}" >&4
   await_log "^browser: agent mcp-client asks for $frames_upload_tab back: To finish the upload\$" \
     "ask_for_tab for the tab left with the user didn't ask on ilo's line"
@@ -4391,11 +3662,6 @@ for (const each of document.querySelectorAll('iframe, object'))
     fail "Not Now on the ask for the tab left with the user answered: $kept"
   held=$(call snapshot "{\"tab\":$frames_upload_tab}")
   case "$held" in "error: "*) ;; *) fail "the agent read the tab the user keeps: $held" ;; esac
-  # A file the user chooses through the page's own Choose File… ends the upload's step (#4520):
-  # the core tells the app a held tab's page took one, never which, and the agent hears what a
-  # reply would tell it, the log saying the tab was handed back. The driver picks the file in the
-  # page's open panel, kept off screen, through the panel's own handler; only the Mac's driver
-  # answers one, so Linux and Windows leave it out.
   if [ "$(uname)" = Darwin ]; then
     printf '%s' 'A file for the upload check.' > "$out/site/upload-pick.txt"
     printf '%s' '<title>upload pick</title>
@@ -4416,7 +3682,6 @@ for (const each of document.querySelectorAll('iframe, object'))
 $(grep "^browser: task page $pick_tab at " "$log" | tail -1 | cut -d' ' -f6-)
 PAGE
     send openpanel "$out/site/upload-pick.txt"
-    # The field fills the page, so its middle, from where the app logged the page, is the field's.
     send click $((px + pw / 2)) $((py + ph / 2))
     await_log '^browser: open panel answered$' "a click on the held page's file field didn't open its own Choose File…"
     await_log "^browser: page files chosen in held $pick_tab\$" \
@@ -4440,18 +3705,11 @@ PAGE
   fi
   watch "$opened_tab"
 
-  # A site the user put off limits is refused whatever the task's access, Full access here, with
-  # nothing asked (#3724, #4086): an open of it, and each call on a tab that comes there by another
-  # way, a link here, a read included; the click's answer and a forward's give nothing of the page.
-  # Off the site again, the tab is the agent's to use as before. Each refusal is in the activity
-  # log.
   printf '%s' '<!doctype html><title>Pension balance</title><p>Balance 1234</p>' \
     > "$out/site/pension.html"
   printf '%s' "<!doctype html><title>To the pension</title>
 <p><a href=\"http://pension.localhost:$port/pension.html\">Pension</a></p>" > "$out/site/to-pension.html"
   fence_stops="^browser: agent mcp-client stopped Fenced at $level: pension\\.localhost\$"
-  # Whether $1, the answer to $2, is ilo's refusal of $3 on the site, logged as its stop since
-  # $before.
   fence_refused() {
     [ "$1" = "error: $product stopped this: $3 pension.localhost. pension.localhost is off limits to agents, whatever a task's access. Only the user can change that, in $product. Don't try another way to the same end." ] ||
       fail "$2 answered: $1"
@@ -4468,11 +3726,8 @@ PAGE
   went=$(call open_tab "{\"url\":\"localhost:$port/to-pension.html\"}")
   fence_tab=$(printf '%s\n' "$went" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
   [ -n "$fence_tab" ] || fail "open_tab to-pension.html answered: $went"
-  # A read the tab sends from its page, which Settings › Other apps lists under the refusals to
-  # come.
   sent=$(call request "{\"tab\":$fence_tab,\"requests\":[{\"method\":\"GET\",\"path\":\"/api/me\"}]}")
   case "$sent" in *"GET /api/me → 200"*) ;; *) fail "a read from the tab beside the site off limits answered: $sent" ;; esac
-  # Comes to the site by the link.
   link=$(printf '%s\n' "$went" | sed -n 's/.*- link "Pension" \[\(e[0-9]*\)\].*/\1/p' | head -1)
   [ -n "$link" ] || fail "the page with a link to the site off limits answered: $went"
   clicked=$(call click "{\"tab\":$fence_tab,\"ref\":\"$link\"}")
@@ -4488,10 +3743,6 @@ PAGE
   fence_refused "$fenced" "the read of a tab that came to the site off limits" use
   await_log '^browser: agent logged mcp-client came_to pension\.localhost refused: pension\.localhost is on your Off limits list\.$' \
     "the refused read of a tab that came to the site off limits isn't in the activity log: $(grep '^browser: agent logged mcp-client came_to ' "$log" | tail -1)"
-  # Back off the site and forward onto it again is refused again, whether the page comes back
-  # from the back-forward cache or loads again; which it was goes in mcp-fence.txt. It guards the
-  # order the fence rests on: the core's report of the page's address reaches the app before the
-  # forward's answer, a restore's too, or the answer would carry the page.
   went=$(call navigate "{\"tab\":$fence_tab,\"url\":\"back\"}")
   case "$went" in "Went back."*'link "Pension"'*) ;; *) fail "back off the site off limits answered: $went" ;; esac
   loads=$(grep -c "^browser: loaded $fence_tab http://pension\.localhost:$port/pension\.html\$" "$log" || true)
@@ -4508,23 +3759,17 @@ PAGE
     "$loads") echo "forward onto the site off limits: restored from the back-forward cache, no load" ;;
     *) echo "forward onto the site off limits: loaded again" ;;
   esac >> "$out/mcp-fence.txt"
-  # Off the site, the tab is the agent's to read again.
   went=$(call navigate "{\"tab\":$fence_tab,\"url\":\"localhost:$port/to-pension.html\"}")
   case "$went" in *'link "Pension"'*) ;; *) fail "off the site off limits again, the tab answered: $went" ;; esac
-  # Settings › Other apps' log has the refusals at the tab that came there, in the words of using
-  # the site, over the read the tab sent before them.
   had=$(sed -n 's/^browser: settings request \([0-9]*\) GET at .*/\1/p' "$log" | sort -n | tail -1)
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings for the refusals' log"
   settings_drew
-  # Settings shows the section it was last on, Access since the foot's capture.
   if ! grep '^browser: settings shown ' "$log" | tail -1 | grep -q ' Other apps$'; then
     send clickkey $(drawn "toolbar Other apps")
     expect '^browser: settings tab Other apps$' "a click on Other apps didn't show its section for the log"
   fi
   settings_drew 'Other apps'
-  # The read's row is the newest that opens, under the refusals: with it in sight, they show over
-  # it. They open nothing, so draw no name. Its id is past every read's drawn before.
   for _ in $(seq 100); do
     newest=$(sed -n 's/^browser: settings request \([0-9]*\) GET at .*/\1/p' "$log" | sort -n | tail -1)
     [ "${newest:-0}" -gt "${had:-0}" ] && break
@@ -4535,13 +3780,10 @@ PAGE
   ../tools/window-screenshot.sh "$pid" "$out/settings-agents-fence-log.png" || fail "no window to capture"
   send key w cmd
   expect '^browser: settings hidden$' "⌘W didn't hide Settings after the refusals' log"
-  # The tab stays open, as the agent's last at work, which the end of its session reads.
 fi
-# The client closing its end ends its session, which ends its session with the tab.
 exec 4>&-
 for _ in $(seq 100); do kill -0 "$bridge_pid" 2>/dev/null || break; sleep 0.1; done
 if kill -0 "$bridge_pid" 2>/dev/null; then
-  # Who still holds the client's end open, if the bridge didn't hear it close.
   lsof "$out/mcp-in" >&2 || true
   fail "the bridge didn't stop once the client closed its end"
 fi
@@ -4549,23 +3791,15 @@ exec 5<&-
 if [ "$driven" = 1 ]; then
   await_log "^browser: agent session ended mcp-client $agent_tab disconnected\$" \
     "ending the client's session didn't end its session with the tab"
-  # Its card ends on its receipt, which names only what had consequences (#1080): the five key
-  # presses that paid at Full access, the Danish Betal and the bank's Overfør are its orders, the
-  # Comment and the chat's Send its messages; what ilo stopped at Work on pages is none of them, the
-  # bank's site it opened is no order or message, and its pages are Open's to count.
-  # Library › Agents keeps it, in its agent's profile (#1080).
   await_log '^browser: agents history keeps session-[0-9]*-[0-9]* in profile [1-9]' \
     "the client's ended session wasn't kept for Library › Agents: $(grep '^browser: agents history' "$log" | tail -1)"
   await_log '^browser: task card session-[0-9]* Done Done · 7 orders placed · 2 messages sent$' \
     "the client's card didn't count the seven orders it placed and two messages it sent: $(grep '^browser: task card session-[0-9]* Done ' "$log" | tail -1)"
   grep '^browser: task card session-[0-9]* Done ' "$log" | grep -q '[0-9] pages\{0,1\}' &&
     fail "the client's receipt counted its pages, which Open counts: $(grep '^browser: task card session-[0-9]* Done ' "$log" | tail -1)"
-  # The agent is at work in the tab it last acted in, which is still open.
   at=$(grep '^browser: agent mcp-client at work in ' "$log" | tail -1 | awk '{print $NF}')
   await_log "^browser: agent mcp-client done in $at\$" "the tab still shows a gone agent at work"
-  # The card on its receipt, its status rolled in by now.
   ../tools/window-screenshot.sh "$pid" "$out/agent-receipt.png" || fail "no window to capture"
-  # Library › Agents lists it under the title the agent gave it (#3690).
   send menu 'View Agents…'
   expect '^browser: library section agents$' "View Agents… didn't open the Library on Agents"
   await '^browser: library shown$' || fail "the Library didn't settle open on Agents"
@@ -4573,11 +3807,6 @@ if [ "$driven" = 1 ]; then
   send menu 'View Agents…'
   expect '^browser: library hidden$' "View Agents… didn't close the Library"
 
-  # Reconnected, the client's next call on a tab is a card of its own. Its conversation's Stop
-  # answers the call under way that the user stopped it, then closes the client's connection,
-  # which the bridge ends with, until the user reconnects it (#1080). The click comes while the
-  # hand_off waits on the user: a step handed to them isn't under way, so nothing of its
-  # conversation moves.
   hello='^browser: agent mcp-client hello from check$'
   initialize='{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
   bridge_on
@@ -4585,23 +3814,15 @@ if [ "$driven" = 1 ]; then
   mcp "$initialize" > /dev/null
   await_more "$hello" "$hellos" || fail "the app didn't hear the reconnected client's hello"
   sessions=$(grep -c '^browser: session session-[0-9]* of agent mcp-client as check$' "$log" || true)
-  # Quiet until it needs you (#1080): with ilo in the background, the handoff posts one
-  # notification. On Linux another app's window takes the keyboard, the run's server takes the
-  # notification and clicks it, and on X11 the window is marked urgent, which Wayland lets no
-  # client do to Chromium's surface. On Windows another app has the foreground and the toast is
-  # posted, which no run can click. The Mac's runner can't answer its leave for notifications, so
-  # there ilo stays active, and the need only counts on the Dock's badge.
   background=
   if [ "$(uname)" = Linux ] && [ -n "$notes" ] &&
     { [ -z "${BROWSER_WAYLAND:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
     rm -f "$out/other-in"
     mkfifo "$out/other-in"
     if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-      # check/drag's window, as lib.sh's other_app_click opens, which writes to it on fd 4, the
-      # bridge's here. sway gives it the keyboard.
       cargo build -q --release --manifest-path check/drag/Cargo.toml --target-dir target ||
         fail "check/drag didn't build"
-      : > "$out/other-window.log" # an earlier run's window stays named in it until emptied (#4040)
+      : > "$out/other-window.log"
       target/release/drag 1280x800 window < "$out/other-in" > "$out/other-window.log" 2>&1 &
       other=$!
       exec 7> "$out/other-in"
@@ -4611,7 +3832,7 @@ if [ "$driven" = 1 ]; then
       swaymsg '[app_id=ilo-drag] focus' > /dev/null ||
         fail "sway didn't give check/drag's window the keyboard"
     else
-      : > "$out/other-window.log" # an earlier run's window stays named in it until emptied (#4040)
+      : > "$out/other-window.log"
       python3 -I check/other-window.py < "$out/other-in" > "$out/other-window.log" 2>&1 &
       other=$!
       exec 7> "$out/other-in"
@@ -4620,8 +3841,6 @@ if [ "$driven" = 1 ]; then
       xdotool windowactivate --sync "$other_window" 2> /dev/null ||
         fail "another app's window didn't open and take the keyboard: $(cat "$out/other-window.log")"
     fi
-    # The driver reads the keyboard's window from the X server, as the app does, and under Wayland
-    # the app's own.
     send state
     [ "$active" = 0 ] || fail "another app's window left ilo active"
     background=linux
@@ -4638,17 +3857,12 @@ if [ "$driven" = 1 ]; then
       fail "another app didn't take the foreground: $(cat "$out/cover-needs.log")"
     background=windows
   fi
-  # An agent's download in its own Space, from a click in its page, while another app's window has
-  # the keyboard: ilo's window neither asks to come forward nor takes the keyboard (#3183), and the
-  # download is in the downloads area and the activity log all the same. Under Wayland sway marks a window that asks to come forward urgent, and says so.
   if [ -n "$background" ]; then
     logged='^browser: agent logged mcp-client download saved\.localhost$'
     logs=$(grep -c "$logged" "$log" || true)
     lists=$(grep -c '^browser: downloads [0-9]*$' "$log" || true)
     flying=$(grep -c '^browser: download flying ' "$log" || true)
-    # Not $marked, which send state sets to the driver's marked window.
     urgent_marks=$(grep -c '^browser: window [0-9]* urgent on$' "$log" || true)
-    # Its link's ref afresh, as the client reconnected since.
     saved_page=$(call snapshot "{\"tab\":$notes_tab}")
     notes_ref=$(printf '%s\n' "$saved_page" | sed -n 's/.*- link "Notes" \[\(e[0-9]*\)\].*/\1/p' | head -1)
     [ -n "$notes_ref" ] || fail "the agent's tab of the site it downloads from has no link: $saved_page"
@@ -4666,8 +3880,6 @@ if [ "$driven" = 1 ]; then
       fail "the agent's download took the keyboard from the other app's window: it's in $key, on $focus"
     [ "$(grep -c '^browser: window [0-9]* urgent on$' "$log" || true)" = "$urgent_marks" ] ||
       fail "the agent's download marked ilo's window urgent"
-    # Sway marks a window urgent when it asks to come forward while another has the keyboard, and
-    # keeps the mark until the window has the keyboard, so its tree says whether ilo's asked.
     if [ -n "${WAYLAND_DISPLAY:-}" ]; then
       asked=$(swaymsg -t get_tree | jq -r --argjson pid "$(app_pid)" \
         '.. | objects | select(.pid? == $pid and ((.urgent // false) or (.focused // false)))
@@ -4703,7 +3915,6 @@ if [ "$driven" = 1 ]; then
       need=$(sed -n "s/^browser: needs you notified \([0-9]*\) $needing\$/\1/p" "$log" | tail -1)
       await_log "^browser: needs you posted $need\$" \
         "the notification didn't reach the desktop: $(grep '^browser: needs you ' "$log" | tail -1)"
-      # Named by its client, never by its title or its step, which are the agent's words.
       note=$(grep '^notify [0-9]* check · Needs you$' "$notes" | tail -1 | cut -d' ' -f2)
       [ -n "$note" ] || fail "the desktop's server got no \"check · Needs you\": $(cat "$notes")"
       grep -qx "body $note " "$notes" ||
@@ -4711,8 +3922,6 @@ if [ "$driven" = 1 ]; then
       grep -x "hints $note .*" "$notes" | grep -q ' suppress-sound' ||
         fail "the notification may sound: $(grep "^hints $note " "$notes")"
       [ "$(grep -c '^notify ' "$notes")" = 1 ] || fail "a need posted more than once: $(cat "$notes")"
-      # Its click opens the task's card, the app asking to come forward, which the window manager
-      # decides; the run gives the keyboard back, as a click on the window would.
       echo "click $note" >&6
       await_log "^browser: needs you clicked $need $needing\$" "the notification's click reached no task"
       await_log "^browser: task $needing shown\$" "the notification's click didn't open its task's card"
@@ -4727,8 +3936,6 @@ if [ "$driven" = 1 ]; then
       await_log "^browser: needs you notified [0-9]* $needing\$" "the need in the background posted nothing"
       need=$(sed -n "s/^browser: needs you notified \([0-9]*\) $needing\$/\1/p" "$log" | tail -1)
       await_log "^browser: needs you posted $need" "the toast wasn't posted"
-      # Windows shows a toast only for a copy its installer gave a Start menu shortcut, or an MSIX,
-      # as Chrome's own, and the run's copy is neither: it's refused as unregistered.
       posted=$(grep "^browser: needs you posted $need" "$log" | tail -1)
       case "$posted" in
         "browser: needs you posted $need") ;;
@@ -4753,8 +3960,6 @@ if [ "$driven" = 1 ]; then
     windows) needs_said=", a handoff with another app in front counts on the taskbar button and asks for one toast, and none while ilo is active" ;;
     *) needs_said=", a handoff with ilo active counts on the Dock's badge and posts nothing" ;;
   esac
-  # On Linux the notification's click showed its conversation, which a click on the card would
-  # put away.
   if [ "$background" != linux ]; then
     read -r px py pw ph <<PLATE
 $(grep "^browser: task plate task-${session#session-} at " "$log" | tail -1 | cut -d' ' -f6-)
@@ -4762,9 +3967,6 @@ PLATE
     send click $((px + pw / 2)) $((py + ph / 2))
     expect "^browser: task $session shown\$" "a click on the new thread's waiting line didn't show its conversation"
   fi
-  # The handoff's page opens over the conversation shown, by itself on Linux's notification and
-  # by the click on its waiting line elsewhere, and Escape steps back from it to the conversation,
-  # where the task's Stop is.
   await_more "^browser: task page $opened_tab watched\$" "$opens" ||
     fail "the reconnected client's handoff didn't open its page once its conversation showed"
   await_more "^browser: task page $opened_tab in place\$" "$placed" ||
@@ -4773,19 +3975,11 @@ PLATE
   send key escape
   await_more "^browser: task page $opened_tab back\$" "$backs" ||
     fail "Escape didn't step back from the reconnected client's handoff's page"
-  # The conversation is drawn again by the time the page is back in its picture, and holds still
-  # while the step waits on the user: it never said it shimmers, or last said it's still.
   await_more "$thumbnail" "$shrunk" || fail "the reconnected client's handoff's page didn't go back into its picture"
   [ "$(grep "^browser: task $session \(shimmers\|still\)\$" "$log" | tail -1)" != "browser: task $session shimmers" ] ||
     fail "the conversation shimmered while its step waited on the user"
-  # A step that is really under way moves, and the driver reads its commands meanwhile, whatever
-  # the renderer (#1700): the thread carries on in another page while the first waits on the user,
-  # opening one whose picture never comes, so its step is under way for the 15 s the agent waits
-  # out a load (kLoadTimeout in agent_page.cc). That step alone moves (#4320), and the click on
-  # Stop comes while it does.
   shimmers=$(counted "^browser: task $session shimmers\$")
   request open_tab "{\"url\":\"localhost:$port/keys-loading.html\"}" >&4
-  # With motion reduced, as on GitHub's Windows runner, the step holds still rather than shimmer.
   if ! grep -q '^browser: reduce motion on$' "$log"; then
     await_more "^browser: task $session shimmers\$" "$shimmers" ||
       fail "the step under way in the thread's other page didn't shimmer while its first waited on the user"
@@ -4797,15 +3991,12 @@ STOP
   ../tools/window-screenshot.sh "$pid" "$out/agent-session.png" || fail "no window to capture"
   send click $((sx + sw / 2)) $((sy + sh / 2))
   expect '^browser: command stop-task via conversation$' "the click on Stop while a step was under way didn't arrive"
-  # The click arrived while the step shimmered: the conversation's last word before it is shimmers.
   if ! grep -q '^browser: reduce motion on$' "$log"; then
     [ "$(sed -n '/^browser: command stop-task via conversation$/q;p' "$log" |
       grep "^browser: task $session \(shimmers\|still\)\$" | tail -1)" = "browser: task $session shimmers" ] ||
       fail "the conversation held still before the click on Stop, with a step under way"
   fi
   expect '^browser: agent mcp-client stopped by the user$' "Stop didn't stop the client"
-  # No task waits once it's stopped, and the count and the urgency go with it.
-  # Waits for the last line matching $1 to be $2, for up to 10 s.
   last_is() {
     for _ in $(seq 100); do
       [ "$(grep "$1" "$log" | tail -1)" = "$2" ] && return 0
@@ -4814,13 +4005,11 @@ STOP
     return 1
   }
   last_is '^browser: needs you [0-9]*$' "browser: needs you 0" || fail "the count stayed once no task waited"
-  # Wayland has no urgency to take back (needs_you.rs).
   if [ "$background" = linux ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
     window_urgent=$(grep '^browser: window [0-9]* urgent ' "$log" | tail -1 | cut -d' ' -f3)
     last_is '^browser: window [0-9]* urgent ' "browser: window $window_urgent urgent off" ||
       fail "the window stayed urgent once no task waited"
   fi
-  # Both calls under way are answered, the hand_off and the page's opening.
   for under_way in 1 2; do
     stopped=$(next_answer) || fail "the browser didn't answer call $under_way of the two it stopped"
     stopped=$(printf '%s\n' "$stopped" | answered "a call it stopped")
@@ -4835,8 +4024,6 @@ STOP
   kill -0 "$bridge_pid" 2>/dev/null && fail "the bridge stayed connected once the user stopped its client"
   exec 4>&- 5<&-
 
-  # Off in Settings › Threads leaves an app's client connected and answered; off in Settings ›
-  # Other apps too takes the socket away and drops it (#4260).
   bridge_on
   hellos=$(grep -c "$hello" "$log" || true)
   mcp "$initialize" > /dev/null
@@ -4844,7 +4031,6 @@ STOP
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings"
   settings_drew
-  # Threads, unless Settings came back on it.
   if ! grep '^browser: settings shown ' "$log" | tail -1 | grep -q ' Threads$'; then
     send clickkey $(drawn "toolbar Threads")
     expect '^browser: settings tab Threads$' "a click on Threads didn't show its section"
@@ -4874,11 +4060,6 @@ STOP
 fi
 quit
 
-# A tab's id names it alone across launches (#1449): relaunched, a call with the user's tab's id
-# from before is refused as one from before ilo restarted, as the tab it comes back as has another.
-# The switch the run turned off goes back on. The launch waits 3 s for a handoff in place of the
-# spec's 15 minutes, which the time limit's step below reaches, and ends a task 3 s after its last
-# page closed in place of 60.
 printf '{"on":true,"agents":[{"client":"mcp-client","token":"%s","name":"%s"}]}' "$token" "$product" > "$agents_file"
 log="$out/mcp-waits.log"
 step=0
@@ -4895,16 +4076,12 @@ mcp '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 stale=$(call read_page "{\"tab\":$user_tab}")
 [ "$stale" = "error: The browser restarted, so the tabs you knew are gone. Call list_tabs for the tabs open now." ] ||
   fail "a call with a tab's id from before the relaunch answered: $stale"
-# The time limit (#2184): a handoff not handed back answers the agent's call, the tab staying the
-# user's.
 opened=$(call open_tab "{\"url\":\"localhost:$port/frames.html\"}")
 waits_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
 [ -n "$waits_tab" ] || fail "open_tab answered: $opened"
 request hand_off "{\"tab\":$waits_tab,\"reason\":\"Sign in later\"}" >&4
 await_log "^browser: agent mcp-client hands off $waits_tab: Sign in later\$" \
   "hand_off didn't hand the tab to the user"
-# done sent while the handoff waits on the user is answered after it, as a call with no tab waits
-# for the calls before it, so it never leaves a question behind (#3652).
 request done '{}' >&4
 handed=$(next_answer) || fail "the browser didn't answer the handoff once its 3 s wait ended"
 handed=$(printf '%s\n' "$handed" | answered hand_off)
@@ -4912,8 +4089,6 @@ case "$handed" in
   "error: The user hasn't handed tab $waits_tab back in 15 minutes."*) ;;
   *) fail "the handoff not handed back answered: $handed" ;;
 esac
-# Then done ends the agent's task: its card is done, the activity log says so, and its next done has
-# no task to end.
 waits_session=$(sed -n 's/^browser: session \(session-[0-9]*\) of agent mcp-client as check$/\1/p' "$log" | tail -1)
 said=$(next_answer) || fail "the browser didn't answer done once the handoff was answered"
 said=$(printf '%s\n' "$said" | answered done)
@@ -4925,8 +4100,6 @@ await_log "^browser: session $waits_session done\$" "done didn't end the agent's
 await_log '^browser: agent logged mcp-client done $' "done isn't in the activity log: $(grep '^browser: agent logged mcp-client done' "$log" | tail -2)"
 again=$(call done '{}')
 [ "$again" = "No task of yours is under way." ] || fail "a second done answered: $again"
-# Its next call is a new task, which ends once 3 s pass after its close of its last page, as one
-# that doesn't call done ends.
 opened=$(call open_tab "{\"url\":\"localhost:$port/frames.html\"}")
 quiet_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
 [ -n "$quiet_tab" ] || fail "open_tab after done answered: $opened"
@@ -4937,12 +4110,6 @@ case "$closed" in "Closed tab $quiet_tab."*) ;; *) fail "closing the new task's 
 await_log "^browser: session $quiet_session quiet for 3 s after its last page\$" \
   "the task didn't end once 3 s passed after its last page closed: $(grep '^browser: session ' "$log" | tail -2)"
 await_log "^browser: session $quiet_session done\$" "the quiet task's card didn't say it's done"
-# A page in the agent's tab that asks for a passkey never gets one for the agent (principle 3).
-# The agent's tab is out of the user's sight, its page unfocused, so Blink refuses the request
-# itself, as the page doesn't have focus. A page that has the focus reaches Chrome, where the
-# core hands the tab to the user before Chrome's dialog asks, with Touch ID's authenticator among
-# those found where the Mac has one, and the agent is refused the tab until they hand it back
-# (g_browser_core_refuse_passkey). Either way no passkey is made, and the run says which it saw.
 printf '%s' '<title>loading</title>
 <script>
 onload = () => {
@@ -4979,14 +4146,10 @@ else
 fi
 exec 4>&- 5<&-
 quit
-# Nothing of the password typed in the agent's sign-in is kept in the profile, the agents' 30-day
-# file in it among it (#3662).
 if grep -rlF zq7lovelace "$profile_dir" > "$out/mcp-sign-in-kept.txt" 2> /dev/null; then
   fail "the password typed in the agent's sign-in was kept: $(tr '\n' ' ' < "$out/mcp-sign-in-kept.txt")"
 fi
 forget_login
-# The window quit showing the client's Space, which with no window left stays for the next launch to
-# delete (#1676): launched with a page, the window shows the user's Space, with the page in front.
 log="$out/mcp-relaunch.log"
 step=0
 BROWSER_DRIVE=1 BROWSER_URL='data:text/html,<title>front</title>' "$browser" < "$out/drive" \
@@ -4999,11 +4162,6 @@ send state
 [ "$(grep '^browser: window [0-9]* shows ' "$log" | tail -1 | cut -d' ' -f5)" = "$front_tab" ] ||
   fail "the relaunch's page, tab $front_tab, isn't the one the window shows: $(grep '^browser: window [0-9]* shows ' "$log" | tail -1)"
 quit
-# An agent's tab has a page size from the start, the page area of the user's frontmost window
-# (#4355, which replaced the fixed size of #3788): on a new profile's Welcome, with no page for
-# Chromium's tab strip to size it by, it's still pictured, and in a smaller window it's pictured
-# smaller, laid out as that width asks. A pop-up its page opens has its opener's size. The page's
-# buttons follow its width, so its outline says which layout it has.
 own_size_said=
 if engine_has ../core/window.cc ../core/agent_page.cc; then
   printf '%s' '<!doctype html><title>Widths</title><style>
@@ -5023,12 +4181,9 @@ say(); middle.onchange = say;
   rm -rf "$profile_dir"
   mkdir -p "$profile_dir/Default"
   printf '{"on":true,"agents":[{"client":"mcp-client","token":"%s","name":"%s"}]}' "$token" "$product" > "$agents_file"
-  # The size the agent's last picture of |tab| had, as WxH.
   pictured_at() {
     grep "browser: agent picture of tab $1 at " "$log" | tail -1 | sed 's/.* at //'
   }
-  # The agent's tab of the widths page, pictured, then the pop-up it opens, as
-  # "<size> <layout> <pop-up's size> <answer>".
   own_size() {
     mcp '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}' \
       > /dev/null
@@ -5038,7 +4193,6 @@ say(); middle.onchange = say;
     [ -n "$sized_tab" ] || fail "open_tab of the widths page answered: $opened"
     picture=$(call screenshot "{\"tab\":$sized_tab}")
     size=$(pictured_at "$sized_tab")
-    # Its first word alone, as the size and the answer around it are split on spaces.
     layout=$(call snapshot "{\"tab\":$sized_tab}" | grep -o '"[A-Z][a-z]* layout"' | tr -d '"' |
       head -1 | cut -d' ' -f1)
     ref=$(printf '%s\n' "$opened" | sed -n 's/.*- button "Pop up" \[\(e[0-9]*\)\].*/\1/p' | head -1)
@@ -5071,7 +4225,6 @@ say(); middle.onchange = say;
   pid=$!
   exec 3> "$out/drive"
   await_log '^browser: title [0-9]* yours other$' "the user's page didn't load"
-  # Narrower than the window a new profile opens, so the user's page takes its middle layout.
   send resize 900 640
   await_log '^browser: title [0-9]* yours middle$' \
     "the user's page didn't take its middle layout in the window made 900 by 640"
@@ -5087,7 +4240,6 @@ say(); middle.onchange = say;
     *" image/jpeg "[1-9]*) ;;
     *) fail "the agent's tab opened while the user's window showed the Welcome wasn't pictured: $welcome" ;;
   esac
-  # Each picture's size, from the core's line, and each layout, from the outline, was read.
   for said in "$welcome" "$paged"; do
     for field in 1 3; do
       echo "$said" | cut -d' ' -f$field | grep -q '^[1-9][0-9]*x[1-9][0-9]*$' ||
@@ -5102,8 +4254,6 @@ say(); middle.onchange = say;
     [ "$(echo "$said" | cut -d' ' -f1)" = "$(echo "$said" | cut -d' ' -f3)" ] ||
       fail "the pop-up the agent's page opened took another size than its opener's: $(cat "$out/mcp-own-size.txt")"
   done
-  # The window made 900 by 640 is narrower and shorter than the one a new profile opens, so the
-  # agent's page, made in it, is too, and the layout its width asks for is the one it has.
   w_width=${welcome%%x*}; w_height=$(echo "${welcome%% *}" | cut -dx -f2)
   p_width=${paged%%x*}; p_height=$(echo "${paged%% *}" | cut -dx -f2)
   [ "$p_width" -lt "$w_width" ] && [ "$p_height" -lt "$w_height" ] ||
@@ -5120,8 +4270,6 @@ else
 fi
 trap cleanup EXIT
 rm -f "$agents_file" "$out/mcp-in" "$out/mcp-out"
-# The closing line, its clauses joined by a space: one a line, so two changes that each add a step's
-# clause merge by themselves, as they did not when the line was one (#3727).
 clauses() {
   (IFS=' '; printf '%s\n' "$*")
 }

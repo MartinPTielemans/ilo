@@ -42,8 +42,6 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<!-- A browser opens plain http pages, which the bar marks as not secure. Only pages get
-		     this: what the app itself asks for stays https. -->
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 		<key>NSAllowsLocalNetworking</key>

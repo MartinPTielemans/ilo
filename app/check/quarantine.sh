@@ -1,60 +1,29 @@
 #!/bin/sh
-# The runs of check.sh, or a step of one, that fail at times on an OS while their issue is open
-# (#2197), listed in check/quarantine.mac, quarantine.windows and quarantine.linux. A quarantined
-# run still runs and shows in its Check workflow's summary, but its failure doesn't fail the check,
-# on main or on a branch, and the summary lists the quarantine under the runs. Each line is:
-#
-#   <run>[@<session>] #<issue> <YYYY-MM-DD> [<its FAIL line's start, as the summary shows it>]
-#
-# With a FAIL line's start, only that step's failure is quarantined, and any other fails the check as
-# before. On Linux, @xvfb, @sway, @kwin or @wayland keeps the line to that session, and the runs
-# drops and ime are check/drops.sh and check/ime.sh. A line lasts 14 days, and its issue must stay
-# open: lint, which Check scripts runs on each change and each night, fails otherwise, so a run on
-# the list is fixed within two weeks or its line is renewed on purpose.
-#
-#   quarantine.sh match <os> <run> <session> <FAIL line>   prints the issue of the line that covers
-#                                                          that failure, or fails when none does
-#   quarantine.sh list <os>    the lines as a Markdown table, for a Check run's summary
-#   quarantine.sh lint         fails on a line that's malformed, names no run, is more than 14 days
-#                              old or whose issue isn't open, and on an issue main-check.sh opened
-#                              for a run red twice running that no line names an hour later
-#   quarantine.sh weeks [<n>]  how many lines each list had as each of the last n weeks (8) began,
-#                              and has now, as a Markdown table, from the lists' history in git
 set -eu
 dir=$(cd "$(dirname "$0")" && pwd)
 repo=${GITHUB_REPOSITORY:-MartinPTielemans/ilo}
 days=14
 
-# The lines of quarantine.$1, without comments and blank lines.
 lines() {
   strip < "$dir/quarantine.$1"
 }
 
-# Its input without comments and blank lines.
 strip() {
   sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d'
 }
 
-# $1 with each run of blanks made one space, and none at its ends.
 squeeze() {
   printf '%s\n' "$1" | sed -e 's/[[:space:]][[:space:]]*/ /g' -e 's/^ //' -e 's/ $//'
 }
 
-# Seconds since 1970 of the day $1, YYYY-MM-DD, with GNU date or the Mac's.
 day() {
   date -u -d "$1" +%s 2> /dev/null || date -u -j -f %Y-%m-%d "$1" +%s 2> /dev/null
 }
 
-# Seconds since 1970 of the time $1, as GitHub gives it: YYYY-MM-DDTHH:MM:SSZ.
 stamp() {
   date -u -d "$1" +%s 2> /dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$1" +%s 2> /dev/null
 }
 
-# Sets state to issue $1's, OPEN or CLOSED, or to why it's unread. GitHub's API now and then times
-# out on an open issue (HTTP 504, #3564), so a lookup that fails asks again 5, 15 and 30 s on. An
-# issue that doesn't exist is an answer, asked once. Once an issue goes unread after every try,
-# later ones are asked once each, so an outage still ends within Check scripts' 5 minutes. An
-# issue's answer serves each line naming it.
 known= gave_up=
 state_of() {
   case $known in
@@ -126,7 +95,7 @@ lint)
   now=$(day "$(date -u +%Y-%m-%d)")
   all=" $(sh "$dir/../check.sh" --runs) "
   named=
-  bad() { # <file> <line> <why>
+  bad() {
     status=1
     if [ -n "${GITHUB_ACTIONS:-}" ]; then
       echo "::error file=app/check/$1,line=$2::$3"
@@ -142,7 +111,7 @@ lint)
       n=$((n + 1))
       case $(squeeze "$line") in '' | '#'*) continue ;; esac
       set -f
-      # shellcheck disable=SC2086 # Split into its fields.
+      # shellcheck disable=SC2086
       set -- $line
       set +f
       name=${1:-} issue=${2:-} added=${3:-}
@@ -181,8 +150,6 @@ lint)
       fi
     done < "$dir/$file"
   done
-  # A run red on main twice running is fixed within the hour, which closes its issue
-  # (main-check.sh), or quarantined under it, so a known red doesn't sit on every branch's Check.
   clock=$(date -u +%s)
   gh issue list --repo "$repo" --state open --search 'in:title "fails on main twice running"' \
     --json number,title,createdAt -q '.[] | "\(.number) \(.createdAt) \(.title)"' > "${TMPDIR:-/tmp}/twice.$$" ||
@@ -197,16 +164,12 @@ lint)
   exit "$status"
   ;;
 weeks)
-  # Read, never kept: each count comes from main's history of the lists, first parents only, at
-  # each Monday 00:00 UTC, so the table shows whether the lists shrink.
   [ $# -le 2 ] || { echo "usage: quarantine.sh weeks [<n>]" >&2; exit 2; }
   n=${2:-8}
   case $n in '' | *[!0-9]* | 0*) echo "quarantine.sh: weeks takes a number of weeks, such as 8" >&2; exit 2 ;; esac
   at=$(git -C "$dir" rev-parse --show-prefix 2> /dev/null) &&
     [ "$(git -C "$dir" rev-parse --is-shallow-repository)" = false ] ||
     { echo "quarantine.sh: weeks reads the lists' history in git, which a shallow clone lacks" >&2; exit 2; }
-  # The lines of each list at commit $2, or now with none, under the row's name $1; – where the
-  # list wasn't there yet.
   row() {
     all=0 cells=
     for os in mac windows linux; do

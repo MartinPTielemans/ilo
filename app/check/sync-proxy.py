@@ -1,13 +1,3 @@
-# Between the browser and a run's ilo-server (ilo-server.sh, for a run that sets sync_faults): it
-# passes each request on, and while the file it's given says "drop", or "once" for the next one
-# alone, it closes sync's own requests unanswered, as a connection that drops does. Those are the
-# sync engine's, the ones whose query has a client_id (url_translator.cc); the sign-in pages, the
-# core's own calls and the relay's WebSocket always pass. It logs "dropped <path>" and "passed
-# <path>" for each of sync's. A connection takes one request, which asks the server to close after
-# its answer, so the next comes on a connection of its own; a WebSocket's is piped as it is.
-#
-# python3 -I sync-proxy.py <port> <server's port> <faults file>
-
 import socket
 import sys
 import threading
@@ -17,7 +7,6 @@ lock = threading.Lock()
 
 
 def faulted():
-    """Whether the faults file says to drop this request, taking a "once" as it does."""
     with lock:
         try:
             with open(faults) as f:
@@ -78,7 +67,6 @@ def serve(client):
             up = threading.Thread(target=pipe, args=(client, server), daemon=True)
             up.start()
             pipe(server, client)
-            # The browser may hold its side open: this wakes the thread reading it.
             try:
                 client.shutdown(socket.SHUT_RDWR)
             except OSError:

@@ -1,12 +1,3 @@
-// Walks every page of the built site in headless Chrome, at a desk's width and a phone's, and fails
-// on what a reader would trip over: a script error, a file that didn't load, a page wider than its
-// screen, a link to nowhere, a download for the wrong computer. It leaves a picture of each page's
-// top, middle and foot to look at, which is the other half of the check. It's for a check VM or a
-// Linux runner, never the owner's Mac: Chrome for Testing puts a status icon in the menu bar even
-// when headless, so on a Mac it refuses to run outside a virtual machine unless told to.
-//
-//   vp build && vp preview            (or any server of dist/client)
-//   node tools/walk.mjs <chrome> <origin, as http://127.0.0.1:4173> [out dir]
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,17 +25,13 @@ const proc = spawn(
   chrome,
   [
     "--headless=new",
-    // DevTools over fds 3 and 4: when this script dies, even by SIGKILL, the pipe closes and Chrome
-    // quits by itself, which no exit handler here could make it do.
     "--remote-debugging-pipe",
     `--user-data-dir=${profile}`,
     "--no-first-run",
     "--no-default-browser-check",
     "--hide-scrollbars",
-    // The land is WebGL, which a machine with no GPU draws in software, and the clips play unasked.
     "--enable-unsafe-swiftshader",
     "--autoplay-policy=no-user-gesture-required",
-    // Chrome for Testing turns on the "Open Search with Chromium" menu bar icon, headless or not.
     "--disable-features=OmniboxEverywhere",
     "about:blank",
   ],
@@ -52,17 +39,13 @@ const proc = spawn(
 );
 const [, , , toChrome, fromChrome] = proc.stdio;
 
-// Whatever ends this script, Chrome goes with it: a normal end, a thrown error, a rejected promise,
-// a signal or the watchdog. The exit handler runs synchronously, so it can still kill.
 let exited = false;
 const waiting = new Map();
 proc.on("exit", () => {
   exited = true;
-  // A call Chrome will never answer fails now instead of waiting for the watchdog.
   for (const done of waiting.values()) done({ error: { message: "Chrome exited" } });
   waiting.clear();
 });
-// Writing to a Chrome that has just gone fails here, not as an uncaught error.
 toChrome.on("error", () => {});
 function reap() {
   if (!exited) {
@@ -91,7 +74,6 @@ setTimeout(() => {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 let id = 0;
 let session;
-// What the page being walked said and failed to load, and whether it has finished loading.
 let errors = [];
 let failed = [];
 let loaded = false;
@@ -137,7 +119,6 @@ const report = { pages: {} };
 try {
   await walk();
 } finally {
-  // Ask Chrome to close, as browser.close() does, then make sure it did.
   session = undefined;
   if (!exited) await Promise.race([call("Browser.close"), sleep(2000)]);
   toChrome.end();
@@ -159,7 +140,6 @@ async function walk() {
   await send("Runtime.enable");
   await send("Network.enable");
 
-  /** Runs `expression` in the page; `pressed` as a visitor's press would, which fullscreen asks for. */
   const js = async (expression, pressed = false) => {
     const r = await send("Runtime.evaluate", {
       expression,
@@ -185,7 +165,6 @@ async function walk() {
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1",
   };
   const PLATFORM = { mac: "MacIntel", windows: "Win32", linux: "Linux x86_64", phone: "iPhone" };
-  /** The visitor: a desk's screen on `who`'s computer, or a phone, held under a finger, of the size given. */
   const visitor = async (who, width, height) => {
     const phone = who === "phone";
     await send("Emulation.setDeviceMetricsOverride", {
@@ -200,7 +179,6 @@ async function walk() {
       platform: PLATFORM[who],
     });
   };
-  /** Opens `path` and waits until it has loaded and its scripts have settled. */
   const visit = async (path) => {
     errors = [];
     failed = [];
@@ -212,7 +190,6 @@ async function walk() {
     await js(`document.fonts.ready.then(() => new Promise((done) => setTimeout(done, 500)))`);
   };
   const box = `(el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }`;
-  // What every page shares, as this page has it.
   const SHARED = `(() => {
     const box = ${box};
     const land = document.getElementById("land");
@@ -236,7 +213,6 @@ async function walk() {
       })(),
     };
   })()`;
-  // Where the bar's ink and the hero's mark are, and whether the mark shows.
   const MARK = `(() => {
     const at = (el) => el.getBoundingClientRect();
     const nav = document.getElementById("nav");
@@ -245,8 +221,6 @@ async function walk() {
     const m = at(mark);
     return { shows: parseFloat(getComputedStyle(mark).opacity), under: ink.some((b) => m.left < b.right && m.right > b.left && m.top < b.bottom && m.bottom > b.top) };
   })()`;
-  // What of the gathered bar lies outside it by the insets it's drawn with, 22 px before the mark and 8 after the
-  // button: each thing's name and how many px it's out.
   const INSIDE = `(() => {
     const bar = document.querySelector(".nav-in").getBoundingClientRect();
     const things = [document.querySelector(".nav-brand svg"), ...[...document.querySelectorAll(".nav-links a")].filter((a) => a.offsetParent)];
@@ -256,7 +230,6 @@ async function walk() {
       return [el.localName === "a" ? el.textContent.trim() : "the mark", Math.round(out * 10) / 10];
     }).filter(([, out]) => out > 0.5);
   })()`;
-  // Which of the hero's words the Space switcher sits on, if it shows.
   const SWITCHER = `(() => {
     const switcher = document.querySelector(".spaces");
     const style = getComputedStyle(switcher);
@@ -278,7 +251,6 @@ async function walk() {
     ["windows", "/windows"],
     ["linux", "/linux"],
     ["ilo", "/ilo"],
-    // An address with no page, which a host answers with 404.html.
     ["404", "/404.html"],
   ];
   const inner = new Set();
@@ -293,7 +265,6 @@ async function walk() {
       for (const link of page.inner) inner.add(link);
       delete page.inner;
       await shot(`${name}-${width}-top`);
-      // The bar gathers into its pill once the page moves.
       await js(
         `scrollTo(0, Math.min(innerHeight * 0.9, document.documentElement.scrollHeight - innerHeight))`,
       );
@@ -334,10 +305,6 @@ async function walk() {
     }
   }
 
-  // Gathered on a phone of any width from 320 px up, the bar holds its mark and its button whatever the button says:
-  // the phone's label (src/send.ts's brief one: the bar's button is the visitor's own download), and each computer's
-  // in a narrow window (src/downloads.ts), in its face, a step larger, and in the faces it falls back to before
-  // Figtree arrives. Larger and in a fallback face at once is only reported: at 320 the longest labels can't fit both.
   const LABELS = [
     "Send to my computer",
     "Download for Mac",
@@ -375,9 +342,6 @@ async function walk() {
     }
   }
 
-  // Home in a phone's own shapes: a wide phone with its browser's bars showing, and lying down. The first words
-  // keep off the screen's sides, the switcher stays off them at rest, and nowhere down the first screen does the
-  // bar lie over the hero's mark, which is back at the top of the page.
   for (const [width, height] of [
     [440, 760],
     [852, 340],
@@ -390,7 +354,6 @@ async function walk() {
     const page = await js(SHARED);
     const covered = await js(SWITCHER);
     await shot(`home-${width}-rest`);
-    // What eases is looked at where it comes to rest.
     await js(
       `document.head.appendChild(Object.assign(document.createElement("style"), { textContent: "* { transition: none !important; }" }))`,
     );
@@ -427,10 +390,8 @@ async function walk() {
     if (back !== 1) problems.push(`${at}: the hero's mark isn't back at the top of the page`);
   }
 
-  // Every page a link on the site names is there.
   report.inner = {};
   for (const link of inner) {
-    // Asked from the page, as a visitor's browser would.
     const status = await js(
       `fetch(${JSON.stringify(link.split("#")[0])}).then((answer) => answer.status)`,
     );
@@ -438,7 +399,6 @@ async function walk() {
     if (status !== 200) problems.push(`a link to ${link} gets ${status}`);
   }
 
-  // The download is for the visitor's computer on every page; a platform's page keeps its own too.
   report.downloads = {};
   const files = { windows: "ilo-windows-x64-setup.exe", linux: "ilo-linux-x86_64.flatpak" };
   for (const who of ["windows", "linux"]) {
@@ -456,7 +416,6 @@ async function walk() {
     }
   }
 
-  // Home: its type, the Space switcher, and a clip playing once it's on the screen.
   await visitor("mac");
   await visit("/");
   report.fonts = await js(
@@ -495,7 +454,6 @@ async function walk() {
   }
   for (const error of errors) problems.push(`home: ${error}`);
 
-  // The changelog: its index, a long release unfolded, one platform's changes, and a clip stood up.
   await visit("/changelog");
   const log = (report.changelog = {});
   log.releases = await js(`document.querySelectorAll(".release").length`);
@@ -539,7 +497,6 @@ async function walk() {
     problems.push(`changelog: Linux's changes are ${log.linux[0]} of ${log.linux[1]}`);
   for (const error of errors) problems.push(`changelog: ${error}`);
 
-  // On a phone a clip goes to the phone's own player, with the controls that leave it.
   await visitor("phone");
   await visit("/changelog");
   if (await js(`!!document.querySelector(".clips .zoom")`)) {
@@ -555,7 +512,6 @@ async function walk() {
     await sleep(500);
   }
 
-  // A page's index follows the reading.
   await visitor("mac");
   for (const path of ["/help", "/privacy"]) {
     await visit(path);
@@ -568,7 +524,6 @@ async function walk() {
       problems.push(`${path}: the index marks ${read[0]}, reading ${read[1]}`);
   }
 
-  // A visitor who asked for no motion: nothing plays, and each clip has its controls and its still.
   await send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
@@ -587,7 +542,6 @@ async function walk() {
   }
 }
 
-/** What the bar reads on a desk at `path`, with a star on the page the visitor is on. */
 function expectLinks(path) {
   return ["Changelog", "Help"]
     .map((name) => name + (path === "/" + name.toLowerCase() ? "*" : ""))

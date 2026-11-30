@@ -1,29 +1,5 @@
 # check.sh runs this at 190.
-# The browser blocks ads and trackers from a new profile's first page, with nothing to install:
-# uBlock Origin, in the framework, loads into every profile, and no extension list shows it, as
-# Settings › Privacy's Ad Blocking is all of its settings (#2107). Filters given for the check as My
-# filters, through the same managed settings the browser gives it its own, block the served page's
-# ad script and hide its ad. The run reports how long that first launch let requests through. Its
-# own lists take fbclid out of an address. The Site Controls' shield, the action row's last tile,
-# says how many requests it blocked on the page, and turns it off for the site, reloading the page,
-# which then shows the ad, and on again, counting afresh, by clicks and then by Tab's ring and space
-# and return. Off for the site, Settings › Privacy's Ad Blocking lists it, and its Turn On turns it
-# on there again. Its Block ads and trackers turns it off in every profile, which takes it out of
-# the Site Controls, and on again.
-# A filter list switched on there, found by Settings' search, blocks at once: uBlock filters –
-# Annoyances, off as it comes, which --ad-block-lists makes a list on the check's server. A rule
-# added in My filters hides an element, and its Remove shows it again. A private window blocks
-# too. The app ships the version ublock.ini pins, trusting no site, YouTube neither,
-# and launched again on the same profile, it blocks there too, from each launch's first page, which
-# the core holds until uBlock Origin is ready. Turned off in Chrome's extensions page, it blocks
-# again at the next launch, as Settings says (#3063). The browser's own engine, which blocks in its place
-# with --ad-block-engine=native (#2111), never loads, nor keeps anything in the profile.
-# Where the browser's own is the default, Settings' Block with uBlock Origin goes back to the
-# extension at the next launch and forward again, and the browser's own leaves its storage as it was.
 
-# The served ad page: its title says whether its script ran and whether its ad shows. uBlock Origin
-# hides the ad from a stylesheet of its own, which the page can't hear arrive, so it looks again
-# every 100 ms.
 serve
 printf '%s' 'self.adLoaded = true;' > "$out/site/check-ad.js"
 printf '%s' '<title>loading</title>
@@ -42,8 +18,6 @@ requestAnimationFrame(() => setTimeout(report));
 setInterval(report, 100);
 </script>' > "$out/site/ads.html"
 ads="${site}ads.html"
-# A page whose script only the annoyance list blocks, and one whose element only My filters' rule
-# added below hides.
 printf '%s' 'self.listedLoaded = true;' > "$out/site/listed-ad.js"
 printf '%s' '<title>loading</title>
 <script src="listed-ad.js"></script>
@@ -67,9 +41,6 @@ requestAnimationFrame(() => setTimeout(report));
 setInterval(report, 100);
 </script>' > "$out/site/filtered.html"
 filtered="${site}filtered.html"
-# The lists' source: uBlock Origin's assets.json with every remote address taken out, so nothing
-# reaches the network, as in adblock-lists, and uBlock filters – Annoyances, off as it comes, the
-# check's list blocking listed-ad.js.
 if [ -d "$app/ublock" ]; then
   ublock_dir="$app/ublock"
 else
@@ -101,8 +72,6 @@ EOF
 [ -s "$out/site/lists/assets.json" ] || fail "the run couldn't make its lists' source"
 lists="${site}lists/assets.json"
 ublock=oghkpboejbohceocapipmnjifoklonij
-# A profile of the run's own, so uBlock Origin starts as on a new install: it keeps the managed
-# settings it last read, and reads its lists into the profile on its first launch.
 profile_dir="$PWD/$out/adblock/profile"
 rm -rf "$profile_dir"
 mkdir -p "$profile_dir"
@@ -124,9 +93,6 @@ if [ "$active" != 1 ]; then
   echo "skip: adblock. Browser wasn't the active app, so the page didn't get its keys."
   exit 0
 fi
-# Reloads the tab until its page says $1, for at most 20 reloads, each waiting up to 2 s for the
-# page to say it. On a new profile, uBlock Origin lets everything through until it has read its
-# lists, a few seconds in. The page reports in titles starting $report.
 report="ad script "
 reload_until() {
   for _ in $(seq 20); do
@@ -141,30 +107,22 @@ reload_until() {
 }
 blocked="ad script blocked, element hidden"
 reload_until "$blocked" "the check's filter didn't block the ad script and hide the ad"
-# How long the first launch let requests through, to the reload that found the ad blocked: the
-# spec's about 3 s, which this bounds from above by the reload's wait.
 first_block=$(python3 -I -c 'import sys, time; print("%.1f" % (time.time() - float(sys.argv[1])))' \
   "$launched")
 reloads=$(grep -c "^browser: title $tab ad script " "$log" || true)
 echo "adblock: a new profile's first launch blocked within $first_block s, over $reloads loads"
 ../tools/window-screenshot.sh "$pid" "$out/adblock-blocked.png" || fail "no window to capture"
-# No extension list shows it, so its popup and dashboard never open: the Extensions menu leaves
-# it out, as the URL field's actions do (#2107).
 listed_ublock() {
   grep -e "^browser: extensions menu .*$ublock" -e "^browser: extension actions .*$ublock" "$log" |
     head -1
 }
 [ -z "$(listed_ublock)" ] || fail "an extension list showed uBlock Origin: $(listed_ublock)"
 
-# Its own lists take Facebook's click id out of an address before the page loads, and leave the
-# site's own parameters.
 go_from_bar "${ads#http://}?id=1&fbclid=2"
 expect "^browser: loaded $tab ${ads}.id=1\$" \
   "the tab kept fbclid in its address: $(grep "^browser: loaded $tab " "$log" | tail -1)"
 expect "^browser: title $tab $blocked\$" "the page without fbclid didn't block its ad"
 
-# Off for the site with the Site Controls' shield, which reloads the page with its ad, and on again.
-# The panel logs where it drew the shield.
 controls="^browser: site controls http://127.0.0.1:$port: [^;]*; "
 open_site_controls() {
   send key l cmd
@@ -176,7 +134,6 @@ open_site_controls() {
   expect '^browser: site controls settled$' "the Site Controls didn't open"
 }
 open_site_controls
-# With how many requests it blocked on the page, the ad script among them, as its badge counts.
 expect "${controls}Ad blocking On ([0-9>][0-9k]* blocked)" \
   "the Site Controls didn't list ad blocking as on, first, with what it blocked"
 blocked_count=$(grep "^${controls#^}" "$log" | sed -n 's/.*Ad blocking On (\([^)]*\) blocked).*/\1/p' |
@@ -190,11 +147,8 @@ expect "${controls}Ad blocking Off" "the Site Controls didn't show ad blocking a
 click_placed send shield
 expect '^browser: site controls set ad blocking on$' "a second click didn't turn it on again"
 expect "^browser: title $tab $blocked\$" "on again, the page didn't block its ad"
-# The open panel hears the badge of the page it reloaded, which counts afresh.
 expect "${controls}Ad blocking On ([0-9>][0-9k]* blocked)" \
   "on again, the open Site Controls didn't say what the reloaded page blocked"
-# From the keyboard: Tab takes the ring along the tiles to the shield, the row's last, however
-# many tiles the system has, and space and return turn it off and on as clicks do (#1382).
 keyed() { grep '^browser: site controls keyed ' "$log" | tail -1 | cut -d' ' -f5-; }
 for _ in 1 2 3 4 5 6 7 8; do
   send key tab
@@ -213,8 +167,6 @@ expect "^browser: title $tab $blocked\$" "on again from the keyboard, the page d
 send key escape
 expect '^browser: site controls hidden$' "escape didn't close the Site Controls"
 
-# Off for the site again, Settings lists it under Block ads and trackers, and its Turn On turns it
-# on again there.
 open_site_controls
 click_placed send shield
 expect '^browser: site controls set ad blocking off$' "a third click on the shield didn't run"
@@ -231,7 +183,6 @@ settings_drew Privacy
 expect '^browser: settings ad blocking off on 127\.0\.0\.1$' \
   "Settings didn't list the site ad blocking is off on, alone"
 expect '^browser: settings turn on 127\.0\.0\.1 at ' "Settings didn't draw the site's Turn On"
-# Ad Blocking is under Privacy's own rows: in_sight scrolls it up, from this show's frame.
 in_sight "turn on 127.0.0.1" '^browser: settings drew Privacy$' ||
   fail "Settings didn't draw the site's Turn On"
 turn_on=$at
@@ -244,8 +195,6 @@ expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 send click $page_point
 reload_until "$blocked" "turned on again in Settings' list, the page didn't block its ad"
 
-# Off everywhere in Settings, whose Ad Blocking, under Privacy where it opens again, leads with
-# Block ads and trackers.
 send menu Settings…
 expect '^browser: settings shown Privacy$' "Settings… didn't show Privacy again"
 settings_drew Privacy
@@ -277,8 +226,6 @@ expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 send click $page_point
 reload_until "$blocked" "turned on again in Settings, the page didn't block its ad"
 
-# A rule added in My filters hides an element at once, and its Remove shows it again: the page's
-# element shows until then. The filters given for the check are My filters' first two.
 go_from_bar "${filtered#http://}"
 expect "^browser: loaded $tab $filtered\$" "the tab didn't load the filtered page"
 expect "^browser: title $tab filtered element shown\$" "the filtered page's element didn't show first"
@@ -287,8 +234,6 @@ expect '^browser: settings shown Privacy$' "Settings… didn't show Privacy for 
 settings_drew Privacy
 in_sight "filter field" '^browser: settings drew Privacy$' || fail "Settings didn't draw My filters' field"
 send clickkey $at
-# Text gets into a field only from the frame that draws it with the keyboard, after the press, and
-# the driver's insert waits for nothing: one sent before that frame was lost (#2847).
 expect '^browser: field New filter has the keyboard$' \
   "a click on My filters' field didn't give it the keyboard in a frame drawn"
 send insert "127.0.0.1##.check-filtered"
@@ -314,8 +259,6 @@ expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 send click $page_point
 reload_until "filtered element shown" "My filters' rule removed, the page's element stayed hidden"
 
-# uBlock filters – Annoyances, off as it comes, lets the listed page's script load; switched on in
-# Settings, found by its search, it's fetched from the check's server and blocks it.
 go_from_bar "${listed#http://}"
 expect "^browser: loaded $tab $listed\$" "the tab didn't load the listed page"
 expect "^browser: title $tab listed script loaded\$" \
@@ -343,7 +286,6 @@ go_from_bar "${ads#http://}"
 expect "^browser: loaded $tab $ads\$" "the tab didn't load the ad page again"
 expect "^browser: title $tab $blocked\$" "back on the ad page, it didn't block its ad"
 
-# A private window blocks too.
 send key n cmd shift
 expect '^browser: private window opened [0-9]* profile [0-9]*$' "⇧⌘N didn't open a private window"
 new_window_bar
@@ -355,15 +297,12 @@ send key return
 expect "^browser: loaded [0-9]* $private_ads\$" "the private window didn't load the ad page"
 tab=$(sed -n "s|^browser: loaded \([0-9]*\) $private_ads\$|\1|p" "$log" | tail -1)
 expect "^browser: title $tab ad script " "the private window's ad page didn't report"
-# Its uBlock Origin is another, which reads its lists as it first starts.
 send window 2
 send click $page_point
 reload_until "$blocked" "the private window didn't block the ad"
 ../tools/window-screenshot.sh "$pid" "$out/adblock-private.png" all || fail "no window to capture"
 
 quit
-# Its housekeeping timers that re-armed themselves, waking an idle browser, as the app ships it
-# (#252): fetch-ublock.sh takes them out.
 if [ -d "$app/ublock" ]; then
   ublock_js="$app/ublock/js"
 else
@@ -374,21 +313,14 @@ rearming=$(cat "$ublock_js/tab.js" "$ublock_js/traffic.js" | grep -cxF \
   -e '        pageStoreJanitorTimer.on(pageStoreJanitorPeriod);' || true)
 [ "$rearming" = 0 ] || fail "uBlock Origin ships with $rearming timers that wake an idle browser"
 echo "adblock: uBlock Origin timers that wake an idle browser: $rearming"
-# The version ublock.ini pins, which fetch-ublock.sh checked against its sha256.
 pinned_version=$(git config -f ublock.ini ublock.version)
 shipped_version=$(sed -n 's/^ *"version": "\([^"]*\)",*$/\1/p' "$ublock_js/../manifest.json")
 [ "$shipped_version" = "$pinned_version" ] ||
   fail "the app ships uBlock Origin $shipped_version, not ublock.ini's $pinned_version"
-# It trusts no site to show its ads, YouTube neither, as Arc's did: by default it trusts only
-# extension pages, and the core's managed settings add none.
 trusted=$(sed -n '/^ *defaultTrustedSiteDirectives: \[$/,/^ *\],$/p' "$ublock_js/background.js")
 [ -n "$trusted" ] || fail "the run found no trusted sites in uBlock Origin's background.js"
 echo "$trusted" | grep -qi youtube && fail "uBlock Origin trusts YouTube by default: $trusted"
 
-# An existing profile blocks from its first page too, at each launch: launched again on it, uBlock
-# Origin reads the lists it kept, and the core holds the first page until it's ready (#744). Three
-# launches, as it raced the first page at every one. Each reports how long the page was held and
-# when the UI drew its first frame, which the hold mustn't move.
 for n in 2 3 4; do
   log="$out/adblock-launch-$n.log"
   step=0
@@ -418,11 +350,6 @@ for n in 2 3 4; do
     fail "no window to capture"
   [ "$n" = 4 ] || quit
 done
-# Settings › Ad blocking decides at each launch, whatever Chrome saved uBlock Origin off for
-# (#3063): the user's switch in Chrome's extensions page, or a reload a quit cut short. A load
-# keeps the reasons, and launch's own look at the setting can come before the load, so the core
-# looks again at each one. Turned off there with Ad blocking on, it blocks again at the next launch.
-# An engine without this tree's core turns it on only when launch's look comes after the load.
 if engine_has ../core/ad_block.cc; then
   before=$(today)
   send key t cmd
@@ -431,8 +358,6 @@ if engine_has ../core/ad_block.cc; then
   send key return
   expect "^browser: loaded [0-9]* chrome://extensions/?id=$ublock\$" \
     "Chrome's extensions page didn't open on uBlock Origin"
-  # The page focuses the back arrow as it shows. Next is the reload button an extension loaded
-  # from a folder has, then the switch.
   send key tab
   send key tab
   send key space
@@ -461,21 +386,13 @@ else
   relaunched=" The engine's ad blocking core isn't this tree's, so the run didn't turn uBlock Origin off in Chrome's extensions page and launch again."
 fi
 quit
-# uBlock Origin blocks unless --ad-block-engine=native, and then the browser's own engine never
-# loads, compiles or downloads a list, nor keeps anything in the profile.
 ! grep -h "^browser: ad block engine " "$out/adblock.log" "$out"/adblock-launch-*.log ||
   fail "without --ad-block-engine=native, the browser's own ad block engine loaded"
 [ ! -e "$profile_dir/Ad Blocking" ] ||
   fail "without --ad-block-engine=native, the profile has the native engine's folder:" \
     "$(ls "$profile_dir/Ad Blocking")"
-# The way back (#2111): in a build whose default is the browser's own engine, which
-# --ad-block-default=native makes this one for the check, Settings › Privacy's Block with
-# uBlock Origin goes back to the extension at the next launch, and the browser's own leaves its
-# data as it was. The relaunch is the restart's, with the switches it was given, as widevine.sh's:
-# a click on Restart would start an app outside the check, so the run reads that it's drawn.
 store="$profile_dir/Default/Local Extension Settings/$ublock"
 [ -d "$store" ] || fail "uBlock Origin kept no storage in the profile: $store"
-# Its files and what they hold, as one digest.
 store_digest() {
   python3 -I -c 'import hashlib, os, sys
 digest = hashlib.sha256()
@@ -485,7 +402,6 @@ for name in sorted(os.listdir(sys.argv[1])):
 print(digest.hexdigest())' "$store"
 }
 kept=$(store_digest)
-# The row among its neighbours in each tone, as the review of its look asks, named $1.
 way_back_captures() {
   local tone light
   for tone in light dark; do
@@ -529,7 +445,6 @@ for engine in native ublock; do
   settings_drew Privacy
   none_since '^browser: settings ad blocker restart at ' ||
     fail "the way back: the row offered a restart before a choice"
-  # The row before a choice, its line saying what going back means, in each tone.
   [ "$engine" = ublock ] || way_back_captures before
   in_sight "switch ad blocker" '^browser: settings drew Privacy$' ||
     fail "the way back: Settings didn't draw Block with uBlock Origin's switch"

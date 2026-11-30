@@ -1,6 +1,3 @@
-//! When the hover card shows, swaps and goes, on a host that records what it asks of its window,
-//! where it goes, and what its pictures do to it.
-
 use std::cell::RefCell;
 
 use gpui::{TestAppContext, point};
@@ -23,7 +20,6 @@ impl Host for Recorder {
     }
 }
 
-/// What the card told the shell, in order.
 type Told = Rc<RefCell<Vec<String>>>;
 
 fn open_card(cx: &mut TestAppContext) -> (Rc<Recorder>, Told) {
@@ -37,7 +33,6 @@ fn window() -> Size<Pixels> {
     size(px(1000.), px(700.))
 }
 
-/// The row of the tab `tab`, the sidebar's rows being 36 apart from 100 down.
 fn row(tab: u64) -> Anchor {
     let top = 100. + 36. * tab as f32;
     Anchor {
@@ -67,7 +62,6 @@ fn rest_on(cx: &mut TestAppContext, told: &Told, card: Card) {
     rest_in(cx, told, 1, card);
 }
 
-/// The pointer rests on `card`'s row in the sidebar of browser window `window`.
 fn rest_in(cx: &mut TestAppContext, told: &Told, window: u64, card: Card) {
     let told = told.clone();
     let events = Rc::new(move |tab: u64, event: Event, _: &mut App| {
@@ -105,7 +99,6 @@ fn after(cx: &mut TestAppContext, host: &Recorder, time: Duration) -> Vec<String
     host.0.take()
 }
 
-/// Where the host is told a card of `tab` goes, `height` tall, in browser window 1.
 fn shown(tab: u64, height: f32) -> String {
     shown_in(1, tab, height)
 }
@@ -115,7 +108,6 @@ fn shown_in(window: u64, tab: u64, height: f32) -> String {
     format!("show {left} {top} {WIDTH} {height} over {window}")
 }
 
-/// A card with a picture's box but no picture yet.
 fn waiting_height() -> f32 {
     height(picture_height(true, None))
 }
@@ -124,7 +116,6 @@ fn card_window(cx: &mut TestAppContext) -> WindowHandle<HoverCard> {
     cx.update(|cx| cx.global::<CardWindow>().0)
 }
 
-/// A picture `width` by `height` pixels, of no colour.
 fn picture(width: u32, height: u32) -> PagePicture {
     PagePicture::from_bgra(vec![0; (width * height * 4) as usize], width, height).unwrap()
 }
@@ -151,9 +142,6 @@ fn a_card_shows_once_the_pointer_has_rested_on_its_row_for_dia_s_half_second(
     );
 }
 
-/// A platform's timer can wake the card a little before its dwell is up, as Windows' can by up to
-/// its tick: it waits out the rest and shows, rather than waiting on with nothing to wake it, so
-/// that no rest on the row ever showed it again (#4108's Windows overlays run).
 #[gpui::test]
 fn a_wake_before_the_dwell_is_up_waits_out_the_rest(cx: &mut TestAppContext) {
     let (host, told) = open_card(cx);
@@ -192,7 +180,6 @@ fn the_next_row_swaps_in_at_once_while_a_card_shows(cx: &mut TestAppContext) {
     let (host, told) = open_card(cx);
     rest_on(cx, &told, card(1, true));
     after(cx, &host, DWELL);
-    // The pointer comes onto the next row before the one it left hears so, as GPUI may order them.
     rest_on(cx, &told, card(2, true));
     ask(cx, Hover::Left(1));
     assert_eq!(host.0.take(), [shown(2, waiting_height())]);
@@ -206,15 +193,12 @@ fn the_next_row_swaps_in_at_once_while_a_card_shows(cx: &mut TestAppContext) {
 #[gpui::test]
 fn it_shows_over_the_window_whose_row_the_pointer_rests_on(cx: &mut TestAppContext) {
     let (host, told) = open_card(cx);
-    // A window behind another still hears the pointer, so its row's card shows over it (#1432).
     rest_in(cx, &told, 2, card(4, true));
     assert_eq!(after(cx, &host, DWELL), [shown_in(2, 4, waiting_height())]);
     rest_in(cx, &told, 1, card(1, true));
     assert_eq!(host.0.take(), [shown_in(1, 1, waiting_height())]);
     ask(cx, Hover::Close);
     after(cx, &host, FADE * 4);
-    // The pointer crossing from one window's row to the other's before the dwell ends shows the
-    // card it rests on, over its own window.
     rest_in(cx, &told, 1, card(1, true));
     after(cx, &host, DWELL / 2);
     rest_in(cx, &told, 2, card(4, true));
@@ -243,7 +227,6 @@ fn leaving_the_rows_closes_the_card_after_a_moment(cx: &mut TestAppContext) {
         "it waits, then fades out"
     );
     assert_eq!(after(cx, &host, FADE), ["hide"]);
-    // The next row waits for its dwell again.
     rest_on(cx, &told, card(2, true));
     assert!(host.0.take().is_empty());
     assert_eq!(after(cx, &host, DWELL), [shown(2, waiting_height())]);
@@ -271,7 +254,6 @@ fn the_pointer_on_the_card_keeps_it(cx: &mut TestAppContext) {
             .unwrap()
     });
     assert_eq!(after(cx, &host, LEAVE + FADE), ["hide"]);
-    // The shell hears it come and go, as a hidden sidebar counts the card as its own (#830).
     assert_eq!(*told.borrow(), ["shown 1", "pointer 1 1", "pointer 0 1"]);
 }
 
@@ -297,10 +279,8 @@ fn a_press_a_scroll_or_a_menu_closes_it_at_once(cx: &mut TestAppContext) {
     rest_on(cx, &told, card(1, true));
     after(cx, &host, DWELL);
     ask(cx, Hover::Close);
-    // Its window stays while it fades out, and goes as the fade ends.
     assert!(after(cx, &host, FADE - Duration::from_millis(10)).is_empty());
     assert_eq!(after(cx, &host, Duration::from_millis(10)), ["hide"]);
-    // And one waiting for its dwell never comes.
     rest_on(cx, &told, card(2, true));
     ask(cx, Hover::Close);
     assert!(after(cx, &host, DWELL * 2).is_empty());
@@ -309,13 +289,11 @@ fn a_press_a_scroll_or_a_menu_closes_it_at_once(cx: &mut TestAppContext) {
 #[gpui::test]
 fn any_key_closes_it_as_a_press_does(cx: &mut TestAppContext) {
     let (host, told) = open_card(cx);
-    // The browser window, which has the keyboard while the card shows.
     let browser = cx.add_empty_window().window_handle();
     rest_on(cx, &told, card(1, true));
     after(cx, &host, DWELL);
     cx.simulate_keystrokes(browser, "x");
     assert_eq!(after(cx, &host, FADE), ["hide"]);
-    // And one waiting for its dwell never comes.
     rest_on(cx, &told, card(2, true));
     cx.simulate_keystrokes(browser, "shift-a");
     assert!(after(cx, &host, DWELL * 2).is_empty());
@@ -328,7 +306,6 @@ fn a_card_back_before_its_window_hid_stays(cx: &mut TestAppContext) {
     after(cx, &host, DWELL);
     let window = card_window(cx);
     ask(cx, Hover::Close);
-    // As a press on its button can show it again within the fade, on the shell's say.
     let events = Rc::new(|_, _, _: &mut App| {});
     let rest = Rest {
         window: 1,
@@ -344,15 +321,11 @@ fn a_card_back_before_its_window_hid_stays(cx: &mut TestAppContext) {
     assert_eq!(after(cx, &host, FADE * 4), [shown(2, waiting_height())]);
 }
 
-/// Windows can ask for the card's frame while the App is in an update, from a nested message pump,
-/// where the frame can't run. The card's motion still goes on to rest at the next frame, or the card
-/// stays on screen faded out and never settles, as in #2685's stall.
 #[gpui::test]
 fn a_frame_asked_while_the_app_is_busy_still_brings_the_card_to_rest(cx: &mut TestAppContext) {
     use gpui::RequestFrameOptions;
 
     let (host, told) = open_card(cx);
-    // As the app is, so the frames aren't throttled as a background window's are.
     cx.set_app_active(Some(true));
     rest_on(cx, &told, card(1, false));
     after(cx, &host, DWELL);
@@ -364,7 +337,6 @@ fn a_frame_asked_while_the_app_is_busy_still_brings_the_card_to_rest(cx: &mut Te
             .update(cx, |card, _, _| card.settled)
             .expect("no card window")
     };
-    // Its first frame on screen starts its motion, which asks for the next.
     frame();
     cx.run_until_parked();
     assert!(!settled(cx), "it came on screen at rest");
@@ -378,12 +350,10 @@ fn a_frame_asked_while_the_app_is_busy_still_brings_the_card_to_rest(cx: &mut Te
     );
 }
 
-/// Whether `pose` is `scale` big and `opacity` opaque, to a thousandth, as the curves solve.
 fn near(pose: Pose, scale: f32, opacity: f32) -> bool {
     (pose.scale - scale).abs() < 0.001 && (pose.opacity - opacity).abs() < 0.001
 }
 
-/// A small surface (motion.rs): it fades in over `SMALL` as it grows from 0.92.
 #[test]
 fn it_grows_from_0_92_as_it_fades_in_as_a_small_surface() {
     let start = Pose::arriving(0.);
@@ -399,12 +369,10 @@ fn it_grows_from_0_92_as_it_fades_in_as_a_small_surface() {
         faded_in.scale > 0.92 && faded_in.scale < 1.,
         "the spring goes on: {faded_in:?}"
     );
-    // ζ 0.75 swings a little past its size before it settles.
     assert!((0..60).any(|frame| Pose::arriving(frame as f32 / 120.).scale > 1.));
     assert!(near(Pose::arriving(1.), 1., 1.));
 }
 
-/// It fades out over a small surface's `SMALL`, and its window hides then (FADE).
 #[test]
 fn it_springs_back_toward_0_92_as_it_fades_out_as_a_small_surface() {
     let rest = Pose {
@@ -414,10 +382,8 @@ fn it_springs_back_toward_0_92_as_it_fades_out_as_a_small_surface() {
     assert!(near(rest.going(0.), 1., 1.));
     let gone = rest.going(SMALL);
     assert!(gone.opacity.abs() < 0.001, "{gone:?}");
-    // The 0.2 s spring has reached 0.92 and swung a little past it by then.
     assert!(gone.scale < 0.92 && gone.scale > 0.9, "{gone:?}");
     assert!(rest.going(0.05).scale < 1., "it shrinks as it fades");
-    // From midway in, it goes from where it was.
     let midway = Pose::arriving(0.05);
     assert!(near(midway.going(0.), midway.scale, midway.opacity));
     assert!(midway.going(0.05).opacity < midway.opacity);
@@ -445,11 +411,9 @@ fn a_picture_coming_while_its_card_shows_takes_the_page_s_shape(cx: &mut TestApp
     assert!(is_card_request(request));
     rest_on(cx, &told, card(1, true));
     after(cx, &host, DWELL);
-    // A page 1200 by 800 points, at 2×, scaled to fit the card's pixels.
     cx.update(|cx| answered(request, Some(picture(528, 352)), cx));
     cx.run_until_parked();
     assert_eq!(host.0.take(), [shown(1, height(INNER * 352. / 528.))]);
-    // Its next card has it at once.
     ask(cx, Hover::Close);
     after(cx, &host, FADE);
     rest_on(cx, &told, card(1, true));
@@ -459,9 +423,6 @@ fn a_picture_coming_while_its_card_shows_takes_the_page_s_shape(cx: &mut TestApp
     );
 }
 
-/// A tab renamed while its card shows, or waits for its dwell, shows its new name, not the one it
-/// had when the pointer came onto its row (#1452), and the card stays where it is. Another tab's
-/// change leaves it be.
 #[gpui::test]
 fn a_card_shows_its_tab_s_name_as_it_is_now(cx: &mut TestAppContext) {
     let (host, told) = open_card(cx);
@@ -529,8 +490,6 @@ fn the_tab_shown_has_no_picture_box(cx: &mut TestAppContext) {
     assert_eq!(after(cx, &host, DWELL), [shown(1, height(0.))]);
 }
 
-/// What's recent's box is the headings over three rows whatever the answer, so one replacing the
-/// rows' places on an open card doesn't move it, and only the stale line makes it taller.
 #[test]
 fn whats_recents_box_keeps_its_height_but_for_the_stale_line() {
     let with = |recent: Recent| {
@@ -557,7 +516,6 @@ fn whats_recents_box_keeps_its_height_but_for_the_stale_line() {
 fn the_picture_s_box_keeps_to_its_shares() {
     assert_eq!(picture_height(false, Some((528., 352.))), 0.);
     assert_eq!(picture_height(true, None), INNER * PICTURE_DEFAULT);
-    // A tall narrow page is cut to the most, a wide one to the least.
     assert_eq!(
         picture_height(true, Some((300., 600.))),
         INNER * PICTURE_MOST
@@ -566,8 +524,6 @@ fn the_picture_s_box_keeps_to_its_shares() {
         picture_height(true, Some((600., 100.))),
         INNER * PICTURE_LEAST
     );
-    // Its tallest fits the pixels the core is asked for at the window's scale, and a Retina
-    // window's are twice a 1× window's each way.
     let (across, down) = picture_pixels(1.);
     assert!(across as f32 >= INNER && down as f32 >= INNER * PICTURE_MOST);
     assert_eq!(picture_pixels(2.), (2 * across, 2 * down));
@@ -579,13 +535,11 @@ fn a_card_goes_beside_its_row_and_stays_inside_the_window() {
     let tall = height(INNER * PICTURE_MOST);
     let (left, top) = place(row(1), tall);
     assert_eq!((left, top), (8. + 224. + GAP, 136.));
-    // Near the window's bottom it rises to keep EDGE from it.
     let low = Anchor {
         row: Bounds::new(point(px(8.), px(660.)), size(px(224.), px(34.))),
         ..row(0)
     };
     assert_eq!(place(low, tall).1, 700. - tall - EDGE);
-    // In a window too narrow for it, it keeps EDGE from the right.
     let narrow = Anchor {
         window: size(px(400.), px(700.)),
         ..row(0)
@@ -593,8 +547,6 @@ fn a_card_goes_beside_its_row_and_stays_inside_the_window() {
     assert_eq!(place(narrow, tall).0, 400. - WIDTH - EDGE);
 }
 
-/// With the sidebar on the right, a card opens on its row's left, toward the page, as far from it as
-/// on the left, and keeps EDGE from the window's left edge (#2375).
 #[test]
 fn a_card_opens_toward_the_page_from_a_sidebar_on_the_right() {
     let tall = height(INNER * PICTURE_MOST);
@@ -613,8 +565,6 @@ fn a_card_opens_toward_the_page_from_a_sidebar_on_the_right() {
     assert_eq!(place(narrow, tall).0, EDGE);
 }
 
-/// Each button, clicked where the card draws it, as the pointer comes onto the card from the row,
-/// makes its call on that first click (#818).
 #[gpui::test]
 fn a_click_on_each_button_makes_its_call(cx: &mut TestAppContext) {
     let (host, told) = open_card(cx);
@@ -640,10 +590,6 @@ fn a_click_on_each_button_makes_its_call(cx: &mut TestAppContext) {
     }
 }
 
-/// The card's window keeps the last place it saw the pointer, on the button a click left it on,
-/// while the pointer goes on over the page. The next row's card, and its picture changing its
-/// height there, don't take that for the pointer coming onto the card or leaving it, which would
-/// end the card under a pointer resting on its row (#818's VM run, a pinned tab's card).
 #[gpui::test]
 fn a_card_after_a_click_doesn_t_take_the_pointer_left_on_a_button_for_its_own(
     cx: &mut TestAppContext,
@@ -664,11 +610,9 @@ fn a_card_after_a_click_doesn_t_take_the_pointer_left_on_a_button_for_its_own(
     window_cx.simulate_click(at, gpui::Modifiers::none());
     after(cx, &host, LEAVE + FADE);
     told.borrow_mut().clear();
-    // The pointer rests on the next row; the card's window hears nothing of it.
     let request = cx.update(|cx| asking(2, cx));
     rest_on(cx, &told, card(2, true));
     assert_eq!(after(cx, &host, DWELL), [shown(2, waiting_height())]);
-    // A wide page, whose picture makes the card shorter than the place the click was.
     cx.update(|cx| answered(request, Some(picture(528, 100)), cx));
     cx.run_until_parked();
     let shorter = height(picture_height(true, Some((528., 100.))));
@@ -704,8 +648,6 @@ fn a_picture_taken_before_the_cards_window_is_made_is_the_windows(cx: &mut TestA
     );
 }
 
-/// Its fade is a small surface's (motion.rs): in and out in 110 ms on ease-out cubic, both ways,
-/// going from however far in it was.
 #[test]
 fn it_fades_in_and_out_on_ease_out_cubic_over_110_ms() {
     use crate::motion::tests::ease_out_cubic;

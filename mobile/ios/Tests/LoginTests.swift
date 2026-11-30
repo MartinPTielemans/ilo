@@ -5,8 +5,6 @@ import WebKit
 
 @testable import ilo
 
-/// An account's passwords that answer with everything they have, whichever page asks: what the
-/// app does with a login for another site is the app's own.
 @MainActor private final class Saved: IloPasswords {
   var all: [SavedLogin]
   var asked: [URL] = []
@@ -51,7 +49,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
     #expect(offered(putAway: true, page: page, from: saved).isEmpty)
     #expect(offered(page: nil, from: saved).isEmpty)
     #expect(offered(page: page, from: nil).isEmpty)
-    // None of those so much as asked the account.
     #expect(saved.asked.isEmpty)
   }
 
@@ -73,7 +70,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
     #expect(!LoginOffer.mayFill(own, tapped: page, now: URL(string: "http://example.org/account/login")))
     #expect(!LoginOffer.mayFill(own, tapped: page, now: nil))
     #expect(!LoginOffer.mayFill(own, tapped: URL(string: "https://example.com/"), now: page))
-    // An https login never goes into the http page, and an http one only into its own.
     let plain = login("ann", at: "http://example.org/")
     #expect(!LoginOffer.mayFill(plain, tapped: page, now: page))
     #expect(LoginOffer.mayFill(plain, tapped: URL(string: "http://example.org/a"), now: URL(string: "http://example.org/b")))
@@ -98,7 +94,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
     let state = LoginState()
     state.heard(shows: true, mainFrame: false, origin: "https://example.org", page: page)
     #expect(!state.showsField)
-    // One still on its way from the page before.
     state.heard(shows: true, mainFrame: true, origin: "https://example.com", page: page)
     #expect(!state.showsField)
     state.heard(shows: true, mainFrame: true, origin: "https://example.org", page: nil)
@@ -117,7 +112,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
     state.fills()
     state.putAwayOffer()
     #expect(state.filled)
-    // What the page says of its fields afterwards changes nothing.
     state.heard(shows: false, mainFrame: true, origin: "https://example.org", page: page)
     #expect(state.filled)
     state.committed()
@@ -135,7 +129,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
   }
 }
 
-/// The login script on a page in a web view, added as the app adds it.
 @Suite @MainActor struct LoginScriptTests {
   private final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     var done: CheckedContinuation<Void, Never>?
@@ -179,7 +172,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
       page.done = done
       web.loadHTMLString("<html><body>\(body)</body></html>", baseURL: URL(string: "https://example.org/login"))
     }
-    // The script speaks once the page has loaded; its word comes over from the page's process.
     for _ in 0..<200 where page.said.isEmpty { try await Task.sleep(for: .milliseconds(25)) }
     return (web, page)
   }
@@ -191,7 +183,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
       contentWorld: .defaultClient) as? String
   }
 
-  /// What the page's own scripts see.
   private func page(_ web: WKWebView, _ script: String) async throws -> String? {
     try await web.callAsyncJavaScript("return String(\(script))", in: nil, contentWorld: .page) as? String
   }
@@ -227,26 +218,22 @@ private func login(_ username: String, at realm: String = "https://example.org/"
       try await page(web, "events.join()")
         == "user:input:ann@example.org,user:change:ann@example.org,pass:input:made-up \"pass\" \\ word,pass:change:made-up \"pass\" \\ word")
     #expect(try await page(web, "!!window.sent") == "false")
-    // The script that keeps unsent text heard those events and kept none of it.
     try await Task.sleep(for: .milliseconds(600))
     #expect(!heard.typed.contains { $0.contains("made-up") || $0.contains("ann@example.org") })
   }
 
-  /// Types into a field as the keyboard does, which the page hears as the user's own input.
   private func type(_ text: String, into field: String, of web: WKWebView) async throws {
     _ = try await web.callAsyncJavaScript(
       "const element = document.querySelector(field); element.focus(); return document.execCommand('insertText', false, text)",
       arguments: ["field": field, "text": text], in: nil, contentWorld: .page)
   }
 
-  /// Has the script that keeps unsent text say what it keeps now, and waits for its word.
   private func collect(_ web: WKWebView) async throws {
     _ = try await web.callAsyncJavaScript("iloTyped.collect()", in: nil, contentWorld: .defaultClient)
     _ = try await web.callAsyncJavaScript("return 1", in: nil, contentWorld: .defaultClient)
   }
 
   @Test func `with no form, a field that doesn't say it takes a username gets none`() async throws {
-    // A search box in the page's header comes before the password, and stays as it was.
     let (web, _) = try await open("<input type=text id=search name=q><input type=password id=pass>")
     #expect(try await fill(web) == "filled")
     #expect(try await page(web, "document.getElementById('search').value") == "")
@@ -273,7 +260,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
   }
 
   @Test func `a field a login was filled into is never kept as typed text, whatever was typed there first`() async throws {
-    // The username's field is in a form of its own, which has no password to keep it out.
     let (web, heard) = try await open("<form><input type=text id=who name=login></form><input type=password id=pass>")
     try await type("someone else entirely", into: "#who", of: web)
     try await collect(web)
@@ -283,9 +269,7 @@ private func login(_ username: String, at realm: String = "https://example.org/"
     #expect(try await page(web, "document.getElementById('who').value") == "ann@example.org")
     try await collect(web)
     #expect(!heard.typed.contains { $0.contains("ann@example.org") || $0.contains("made-up") })
-    // And what it held before is no longer kept either: the field holds something else now.
     #expect(heard.typed.last?.contains("someone else entirely") == false)
-    // Nor once the user types on in it.
     try await type(" and more", into: "#who", of: web)
     try await collect(web)
     #expect(!heard.typed.contains { $0.contains("ann@example.org") })
@@ -298,7 +282,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
     try await type("a note written by hand", into: "#note", of: web)
     try await collect(web)
     #expect(!heard.typed.contains { $0.contains("ann@example.org") || $0.contains("written by hand") })
-    // A page that takes its password field away after it was seen is still that page.
     _ = try await web.callAsyncJavaScript("document.getElementById('pass').remove()", in: nil, contentWorld: .page)
     try await type(" and more", into: "#note", of: web)
     try await collect(web)
@@ -330,7 +313,6 @@ private func login(_ username: String, at realm: String = "https://example.org/"
     let (web, heard) = try await open("<p>No form here.</p>")
     #expect(try await page(web, "typeof iloLogin") == "undefined")
     #expect(try await page(web, "typeof (window.webkit && webkit.messageHandlers && webkit.messageHandlers.iloLogin)") == "undefined")
-    // Whatever the page tries to post from its own world doesn't arrive.
     _ = try? await web.callAsyncJavaScript(
       "try { webkit.messageHandlers.iloLogin.postMessage(true) } catch (error) {}", in: nil, contentWorld: .page)
     try await Task.sleep(for: .milliseconds(300))

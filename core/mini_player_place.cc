@@ -13,13 +13,9 @@ namespace browser_core {
 
 namespace {
 
-// The spring's natural frequency, from its response, and its damping ratio.
 constexpr double kOmega = 2 * std::numbers::pi / 0.9;
 constexpr double kDamping = 0.9;
 
-// The least and most a Mini Player's origin goes along one of the work area's axes, from |start|
-// and |length| long, for a window |size| long: kMiniPlayerInset in from each end, or where the
-// work area is too short for that, its middle.
 struct Span {
   int least;
   int most;
@@ -35,8 +31,6 @@ Span SpanOf(int start, int length, int size) {
   return {middle, middle};
 }
 
-// Where |at| is caught along |span|: at its nearer end, if it's within kMiniPlayerCatch of it or
-// past it.
 std::optional<int> Caught(int at, const Span& span) {
   const int from_least = at - span.least;
   const int from_most = span.most - at;
@@ -46,7 +40,6 @@ std::optional<int> Caught(int at, const Span& span) {
   return from_most <= kMiniPlayerCatch ? std::optional<int>(span.most) : std::nullopt;
 }
 
-// The amplitude the spring along one axis decays from, from |offset| and |velocity|.
 double Amplitude(double offset, double velocity) {
   const double damped = kOmega * std::sqrt(1 - kDamping * kDamping);
   return std::hypot(offset, (velocity + kDamping * kOmega * offset) / damped);
@@ -59,7 +52,7 @@ double SpringAlong(double offset, double velocity, double seconds) {
           (velocity + kDamping * kOmega * offset) / damped * std::sin(damped * seconds));
 }
 
-}  // namespace
+}
 
 gfx::Rect FirstMiniPlayerPlace(const gfx::Size& size,
                                const std::optional<gfx::Rect>& left,
@@ -96,7 +89,6 @@ std::optional<gfx::Rect> MiniPlayerRest(const gfx::Rect& let_go,
     rest.AdjustToFit(work_area);
     return rest;
   }
-  // A last move long enough to throw it, of a release too slow to, says which way better.
   const gfx::Vector2dF way = fast ? velocity : last_move;
   const gfx::PointF from(std::clamp(let_go.x(), across.least, across.most),
                          std::clamp(let_go.y(), down.least, down.most));
@@ -104,7 +96,6 @@ std::optional<gfx::Rect> MiniPlayerRest(const gfx::Rect& let_go,
   for (const int x : {across.least, across.most}) {
     for (const int y : {down.least, down.most}) {
       const gfx::Vector2dF to = gfx::PointF(x, y) - from;
-      // Not the corner it's thrown from.
       if (to.IsZero()) {
         continue;
       }
@@ -118,7 +109,6 @@ std::optional<gfx::Rect> MiniPlayerRest(const gfx::Rect& let_go,
   if (nearest >= std::cos(std::numbers::pi / 4) - 1e-6) {
     return rest;
   }
-  // No corner within 45°: on along the throw until it meets a side.
   double reach = std::numeric_limits<double>::infinity();
   if (way.x() != 0) {
     reach = std::min<double>(reach, ((way.x() > 0 ? across.most : across.least) - from.x()) / way.x());
@@ -187,10 +177,9 @@ gfx::Vector2dF MiniPlayerSpring(const gfx::Vector2dF& offset,
 }
 
 double MiniPlayerSettleSeconds(const gfx::Vector2dF& offset, const gfx::Vector2dF& velocity) {
-  // Each axis is within its amplitude's envelope, which decays at the damping's rate.
   const double amplitude =
       std::max(Amplitude(offset.x(), velocity.x()), Amplitude(offset.y(), velocity.y()));
   return amplitude <= 0.5 ? 0 : std::log(amplitude / 0.5) / (kDamping * kOmega);
 }
 
-}  // namespace browser_core
+}

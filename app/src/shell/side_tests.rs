@@ -1,7 +1,3 @@
-//! Sidebar position (#2375): Right puts the sidebar, the window's buttons and the reveal on the
-//! window's right, and everything placed by the side is the left's mirrored across the window.
-//! Left is the default, and back on it everything is where it was.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -20,7 +16,6 @@ use crate::tokens::shell::library::{COLUMN_WIDTH, SEARCH_HEIGHT, SEARCH_TOP, SEA
 
 const WIDTH: f32 = 1000.;
 
-/// A window 1000 by 700 showing a Space with two tabs, the first selected, drawn.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let recorder = host.clone();
@@ -59,7 +54,6 @@ fn draw(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Settings' Sidebar position as the user sets it: every window reads it as it draws next.
 fn side(right: bool, shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         cx.set_global(SidebarRight(right));
@@ -68,7 +62,6 @@ fn side(right: bool, shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     draw(shell, cx);
 }
 
-/// Where the page is laid out.
 fn laid(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Bounds<Pixels> {
     shell.read_with(cx, |shell, _| shell.page_laid.expect("no page laid out").0)
 }
@@ -77,9 +70,6 @@ fn mirrored(frame: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(px(WIDTH) - frame.right(), frame.top()), frame.size)
 }
 
-/// The page goes to the left of the sidebar, as far in from the window's left as it was from its
-/// right, and the host hears to put the window's buttons and the reveal on the right. Back on the
-/// left, it's where it was.
 #[gpui::test]
 fn on_the_right_the_page_is_the_left_mirrored(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -94,7 +84,6 @@ fn on_the_right_the_page_is_the_left_mirrored(cx: &mut TestAppContext) {
     side(false, &shell, cx);
     assert_eq!(laid(&shell, cx), left, "back on the left, the page moved");
     assert!(host.take().contains(&"sidebar right false".to_owned()));
-    // Read again with nothing changed, it asks the host nothing.
     side(false, &shell, cx);
     assert!(
         !host
@@ -104,9 +93,6 @@ fn on_the_right_the_page_is_the_left_mirrored(cx: &mut TestAppContext) {
     );
 }
 
-/// The header's buttons in B's order: from the right edge the window's buttons, the sidebar
-/// button, and back, forward and reload in their usual order, as far from the page as they were
-/// from it on the left.
 #[gpui::test]
 fn the_header_is_in_bs_order_on_the_right(_: &mut TestAppContext) {
     for full_screen in [false, true] {
@@ -117,17 +103,12 @@ fn the_header_is_in_bs_order_on_the_right(_: &mut TestAppContext) {
         let navs = |places: [Option<f32>; 4]| places[1..].iter().flatten().copied().collect();
         let (left_navs, right_navs): (Vec<f32>, Vec<f32>) = (navs(left), navs(right));
         assert_eq!(left_navs.len(), right_navs.len());
-        // Back, forward and reload stay in their order, left to right.
         assert!(right_navs.windows(2).all(|pair| pair[0] < pair[1]));
-        // As far from the page: the last one's right from the column's right edge on the left,
-        // the first one's left from its left edge on the right.
         let to_page = 240. - (left_navs.last().unwrap() + CONTROLS_PLATE);
         assert_eq!(right_navs[0], to_page);
     }
 }
 
-/// The hidden sidebar comes out from the right edge, with the same move along it as on the left,
-/// and the left edge brings nothing out.
 #[gpui::test]
 fn the_hidden_sidebar_comes_out_from_the_right_edge(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);
@@ -151,10 +132,6 @@ fn the_hidden_sidebar_comes_out_from_the_right_edge(cx: &mut TestAppContext) {
     );
 }
 
-/// The edge's strip is the points the core leaves the UI over a page that reaches the window's
-/// side (`InPageEdgeStrip`): on the right its first point in, `WIDTH - EDGE_STRIP`, brings the
-/// hidden sidebar out, and the point past the window, `WIDTH`, doesn't, as on the left `0` does and
-/// `EDGE_STRIP` doesn't (#4484).
 #[gpui::test]
 fn the_edge_strip_is_the_points_the_core_leaves_the_ui(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);
@@ -188,8 +165,6 @@ fn the_edge_strip_is_the_points_the_core_leaves_the_ui(cx: &mut TestAppContext) 
     );
 }
 
-/// Out from the right, the pointer keeps the sidebar out or sends it away where it would at the
-/// mirrored place on the left, and the pointer gone sends it away on both.
 #[gpui::test]
 fn the_revealed_sidebar_hears_the_pointer_mirrored(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);
@@ -216,8 +191,6 @@ fn the_revealed_sidebar_hears_the_pointer_mirrored(cx: &mut TestAppContext) {
     assert!(!after(true, f32::MAX, cx), "the pointer gone kept it out");
 }
 
-/// On the right, a pointer that overshoots the window's right edge and comes back to it brings
-/// the sidebar out, as on the left (#3989).
 #[gpui::test]
 fn on_the_right_a_return_after_an_overshoot_reveals(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);
@@ -245,7 +218,6 @@ fn on_the_right_a_return_after_an_overshoot_reveals(cx: &mut TestAppContext) {
     );
 }
 
-/// The column's edge drags the width from the left of the column, between the same limits.
 #[gpui::test]
 fn the_edge_drags_the_width_from_the_columns_left(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);
@@ -270,8 +242,6 @@ fn the_edge_drags_the_width_from_the_columns_left(cx: &mut TestAppContext) {
     assert_eq!(drag(900., cx), SIDEBAR_MAX);
 }
 
-/// The command bar lists the move that acts, and runs it in every window through Settings' own
-/// setter, with the page keeping the keyboard: nothing asks for it.
 #[gpui::test]
 fn the_command_bar_moves_it_and_the_page_keeps_the_keyboard(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -304,7 +274,6 @@ fn the_command_bar_moves_it_and_the_page_keeps_the_keyboard(cx: &mut TestAppCont
         "{calls:?}"
     );
     assert_eq!(listed(cx), [("Move Sidebar to the Left".to_owned(), false)]);
-    // What sidebar-right.sh types, which lists that move alone.
     let names = cx.update(|_, cx| bar_commands("move sidebar", cx));
     let names: Vec<_> = names.iter().map(|row| row.name.to_string()).collect();
     assert_eq!(names, ["Move Sidebar to the Left"]);
@@ -315,8 +284,6 @@ fn the_command_bar_moves_it_and_the_page_keeps_the_keyboard(cx: &mut TestAppCont
     assert!(!shell.read_with(cx, |shell, _| shell.right));
 }
 
-/// In full screen the page fills the window either way, and the side still moves the hidden
-/// sidebar's edge and the header.
 #[gpui::test]
 fn in_full_screen_the_side_moves_the_edge(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);
@@ -338,9 +305,6 @@ fn in_full_screen_the_side_moves_the_edge(cx: &mut TestAppContext) {
     );
 }
 
-/// The Library's search field is over the list on either side, never over the column of sections:
-/// a press on the column at the field's height leaves the keyboard where it was, and one just inside
-/// the list's edge gives it to the field.
 #[gpui::test]
 fn the_search_field_is_over_the_list_on_either_side(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);
@@ -374,10 +338,6 @@ fn the_search_field_is_over_the_list_on_either_side(cx: &mut TestAppContext) {
     );
 }
 
-/// Open on the right, the Library takes the sidebar's side, list then sections, so the sections
-/// stay at the window's edge: the card's edge meets the list's, the empty list's line is drawn in
-/// the list, and a right-click on Archived Tabs is heard where the column says it drew the button,
-/// the left's mirrored, as check.sh clicks it. Back on the left, the button is where it was.
 #[gpui::test]
 fn on_the_right_the_library_s_columns_swap(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -385,7 +345,6 @@ fn on_the_right_the_library_s_columns_swap(cx: &mut TestAppContext) {
     shell.update(cx, |shell, cx| {
         shell.section = Section::Archive;
         shell.set_library(true, cx);
-        // At rest where it opens.
         shell.library_motion = None;
         shell.sidebar_fade = None;
     });
@@ -403,7 +362,6 @@ fn on_the_right_the_library_s_columns_swap(cx: &mut TestAppContext) {
         x >= library && x + across <= WIDTH - COLUMN_WIDTH,
         "the empty line isn't in the list: {drawn}"
     );
-    // Where the column last drew History's button, which its log line says, at its middle.
     let archive = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             shell.buttons_drawn.borrow()["archive"].center()

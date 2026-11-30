@@ -1,16 +1,9 @@
-// Runs a page's procedural filters, as uBlock Origin's content script does: `filters`, adblock-rust's
-// {selector, action} each, matched with procedural.js's selectors. One with no action hides what
-// it finds, and one with :style() styles it, by an attribute that the page's user style sheet
-// names: `hidden`, and in `styled` one for each style. The others take out the element, an
-// attribute or a class. Run again on the frame after the page adds or takes out elements, never
-// on a timer, so an idle page runs nothing.
 const run = (filters, hidden, styled) => {
   const compiled = [];
   for (const { selector, action } of filters) {
     try {
       compiled.push({ selector: compileProceduralSelector(selector), action });
     } catch {
-      // An operator procedural.js doesn't have: this filter alone does nothing, as in uBlock Origin.
     }
   }
   const mark = (element, name) => {
@@ -56,7 +49,6 @@ const run = (filters, hidden, styled) => {
   };
   if (compiled.length) {
     apply();
-    // The attributes it sets aren't watched, so marking an element doesn't run it again.
     new MutationObserver(later).observe(document, { childList: true, subtree: true });
   }
 };

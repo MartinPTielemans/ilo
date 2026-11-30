@@ -1,6 +1,3 @@
-//! The Boost editor's presses, drags and keys, on a host that records what it asks of its window
-//! and what it asks of the Boost.
-
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{Modifiers, PlatformInput, TestAppContext, VisualTestContext, point, px};
@@ -22,7 +19,6 @@ impl Host for Recorder {
     }
 
     fn resize(&self, height: f32, corners: &[(f32, f32, f32)]) {
-        // The card's bottom corners are at its height.
         let bottom = corners.iter().map(|corner| corner.1).fold(0., f32::max);
         self.calls
             .borrow_mut()
@@ -34,8 +30,6 @@ impl Host for Recorder {
     }
 }
 
-/// The editor, shown for news.example from browser window 2, its arrow at (240, 60) in a window
-/// 800 tall.
 struct Editor {
     cx: VisualTestContext,
     window: WindowHandle<BoostEditor>,
@@ -61,7 +55,6 @@ impl Editor {
             )
         });
         let mut cx = VisualTestContext::from_window(window.into(), cx);
-        // The host makes its window the key one as it shows it.
         (window.update(&mut cx.cx, |_, window, _| window.activate_window())).unwrap();
         cx.run_until_parked();
         Editor { cx, window, host }
@@ -89,8 +82,6 @@ impl Editor {
         self.cx.run_until_parked();
     }
 
-    /// A drag whose press and first move come in one frame, as a quick flick's or the driver's
-    /// do, with the editor drawn only before it's let go (#2605).
     fn quick_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
         let (from, to) = (Self::at(from.0, from.1), Self::at(to.0, to.1));
         self.cx.update(|window, cx| {
@@ -137,7 +128,6 @@ impl Editor {
             .unwrap()
     }
 
-    /// An input method composes "ぴ" in the name field being renamed, and the field.
     fn compose(&mut self) -> gpui::Entity<crate::text_input::TextInput> {
         use gpui::EntityInputHandler as _;
         let field = self.window.update(&mut self.cx.cx, |editor, window, cx| {
@@ -153,8 +143,6 @@ impl Editor {
         field.unwrap()
     }
 
-    /// The input method ends what it composes in `field`, as it does when it takes the key itself:
-    /// committing `text` in its place, or with `text` empty dropping it.
     fn end_composition(&mut self, field: &gpui::Entity<crate::text_input::TextInput>, text: &str) {
         use gpui::EntityInputHandler as _;
         self.cx.update(|window, cx| {
@@ -165,7 +153,6 @@ impl Editor {
         self.cx.run_until_parked();
     }
 
-    /// Whether the name field is there, renaming.
     fn renaming(&mut self) -> bool {
         self.window
             .read_with(&self.cx.cx, |editor, _| {
@@ -178,7 +165,6 @@ impl Editor {
         self.cx.cx.update(|cx| is_open(cx))
     }
 
-    /// What it asked of the Boost since the last look.
     fn requests(&mut self) -> Vec<Request> {
         self.host.requests.borrow_mut().drain(..).collect()
     }
@@ -188,7 +174,6 @@ impl Editor {
     }
 }
 
-/// Where the middle of what `wanted` is lies in the card, found by its target.
 fn find(wanted: Target, style: &Style, menu: bool) -> (f32, f32) {
     for y in (0..height_of(style) as i32).map(|y| y as f32 + 0.5) {
         let xs: Vec<f32> = (0..CARD_WIDTH as i32)
@@ -249,7 +234,6 @@ fn each_control_is_where_it_is_drawn() {
         target(INSET + 4., FOOTER_Y, &style, false),
         Some(Target::EditCss)
     );
-    // Between the lines, nothing.
     assert_eq!(target(CARD_WIDTH - INSET - 2., SIZE_Y, &style, false), None);
 }
 
@@ -265,7 +249,6 @@ fn only_the_faces_this_computer_has_are_offered() {
     for face in &faces {
         find(Target::Face(*face), &style, false);
     }
-    // A face with no family of its own here draws its sample in the UI's.
     let families = families(&["DejaVu Serif".to_string()]);
     let serif = families.iter().find(|(face, _)| *face == Some(Face::Serif));
     assert_eq!(
@@ -316,8 +299,6 @@ fn a_drag_shows_as_it_goes_and_is_kept_as_it_ends(cx: &mut TestAppContext) {
     assert_eq!(style.links, None, "the links' dot wasn't placed");
 }
 
-/// A dot and a slider still move when the drag's first move comes before the editor has drawn
-/// the press (#2605).
 #[gpui::test]
 fn a_drag_that_moves_before_the_press_is_drawn_still_moves(cx: &mut TestAppContext) {
     let open = Style {
@@ -446,9 +427,6 @@ fn rename_keeps_what_is_typed_and_escape_leaves_the_name(cx: &mut TestAppContext
     assert!(editor.open());
 }
 
-/// ↩ and Esc while an input method composes in the name are the composition's: ↩ keeps no name,
-/// Esc leaves the field open, and both leave the marked text for the method. Once the method has
-/// ended it, the next ↩ keeps the name and the next Esc leaves the field.
 #[gpui::test]
 fn return_and_escape_while_composing_are_the_compositions(cx: &mut TestAppContext) {
     let mut editor = Editor::new(Style::default(), cx);
@@ -516,8 +494,6 @@ fn the_switch_turns_the_boost_off_and_on(cx: &mut TestAppContext) {
     );
 }
 
-/// Advanced's chip is at Invert lightness's line's end, open or closed; Reset and the sliders take
-/// presses only while it's open, and what's under them moves down by as much as the card grows.
 #[test]
 fn advanced_moves_what_is_under_it() {
     let closed = Style::default();
@@ -556,7 +532,6 @@ fn advanced_moves_what_is_under_it() {
             Some(Target::Slider(adjust))
         );
     }
-    // The track starts where Size's stepper and Case's segment do.
     assert_eq!(TRACK.0, CONTROL_X);
     assert_eq!(height_of(&closed), HEIGHT);
     assert_eq!(height_of(&open), HEIGHT + ADVANCED_HEIGHT);
@@ -569,13 +544,10 @@ fn advanced_moves_what_is_under_it() {
         assert_eq!(target(x, y, &closed, false), Some(wanted));
         assert_eq!(target(x, y + shift, &open, false), Some(wanted));
     }
-    // The last slider's line ends above the rule over the faces.
     let last = slider_y(Adjust::Saturation) + SLIDER_PITCH / 2.;
     assert!(last <= RULES[0] + shift, "{last}");
 }
 
-/// Advanced opens and closes the card's lower part, the host making the card as tall, and it's
-/// kept with the Boost without being an edit ⌘Z takes back.
 #[gpui::test]
 fn advanced_opens_and_closes_as_the_boost_keeps_it(cx: &mut TestAppContext) {
     let mut editor = Editor::new(Style::default(), cx);
@@ -603,7 +575,6 @@ fn advanced_opens_and_closes_as_the_boost_keeps_it(cx: &mut TestAppContext) {
     );
 }
 
-/// A Boost left with Advanced open shows it open, the card as tall before it shows.
 #[gpui::test]
 fn advanced_shows_as_it_was_left(cx: &mut TestAppContext) {
     let style = Style {
@@ -615,7 +586,6 @@ fn advanced_shows_as_it_was_left(cx: &mut TestAppContext) {
     assert_eq!(calls[0], "resize 600 bottom 600", "{calls:?}");
 }
 
-/// A slider's drag shows as it goes and is kept as it ends, on its step, from 100 % in the middle.
 #[gpui::test]
 fn a_slider_drag_is_kept_on_its_step(cx: &mut TestAppContext) {
     let open = Style {
@@ -638,7 +608,6 @@ fn a_slider_drag_is_kept_on_its_step(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(kept.last(), Some(&true), "{kept:?}");
     assert_eq!(editor.style().adjust, [125, 100, 100]);
-    // Past the track's end, the most.
     let y = slider_y(Adjust::Saturation);
     editor.drag((middle, y), (CARD_WIDTH, y));
     assert_eq!(editor.style().adjust, [125, 100, 200]);
@@ -646,8 +615,6 @@ fn a_slider_drag_is_kept_on_its_step(cx: &mut TestAppContext) {
     assert_eq!(editor.style().adjust, [125, 100, 100], "a drag is one step");
 }
 
-/// The arrow keys move the slider last pressed a step at a time, each a step for ⌘Z, and nothing
-/// once a press lands elsewhere.
 #[gpui::test]
 fn arrow_keys_move_the_focused_slider(cx: &mut TestAppContext) {
     let open = Style {
@@ -678,8 +645,6 @@ fn arrow_keys_move_the_focused_slider(cx: &mut TestAppContext) {
     );
 }
 
-/// Reset puts Advanced's three back and leaves the rest; Reset All Edits puts them back too, and
-/// leaves Advanced open.
 #[gpui::test]
 fn both_resets_put_the_sliders_back(cx: &mut TestAppContext) {
     let style = Style {
@@ -702,7 +667,6 @@ fn both_resets_put_the_sliders_back(cx: &mut TestAppContext) {
     assert!(!reset.invert && reset.advanced, "{reset:?}");
 }
 
-/// A page dialog waits while the user types the Boost's name, and not once the field has gone.
 #[gpui::test]
 fn its_name_counts_as_typing_while_it_shows(cx: &mut TestAppContext) {
     let mut editor = Editor::new(Style::default(), cx);

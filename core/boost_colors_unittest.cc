@@ -18,7 +18,6 @@ TEST(BoostColors, ABoostThatNamesThemTakesTheSpacesColoursFirst) {
 }
 
 TEST(BoostColors, ABoostThatNamesNoneTellsTheSiteNothing) {
-  // The site's scripts could read them on the root, so a Boost that doesn't use them gets none.
   constexpr char kCss[] = "#ad { display: none !important; } /* Zap */";
   EXPECT_EQ(BoostSheet(&kColors, kCss), kCss);
 }
@@ -29,11 +28,10 @@ TEST(BoostColors, NoColoursLeavesTheBoostAsItIs) {
 }
 
 TEST(BoostColors, OnlyTheColoursValuesGoIn) {
-  // Bits above 0xRRGGBB are dropped, so each value is six hex digits and nothing else.
   constexpr bc_boost_colors kWide{0xff1c2a3b, 0xfff4f4f4, 0xff3366ff, 0xffffffff};
   constexpr char kCss[] = "a { color: var(--ilo-space-accent); }";
   EXPECT_EQ(BoostSheet(&kWide, kCss), std::string(kDeclared) + kCss);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

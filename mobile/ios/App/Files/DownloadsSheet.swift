@@ -1,11 +1,8 @@
 import SwiftUI
 
-/// The files the phone downloaded, by day, with the newest at the foot where the thumb is. A
-/// row's end holds one thing: a ring that stops a file on its way, Retry, or Share.
 struct DownloadsSheet: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
-  /// The row drawn aside, with Delete behind it. One at a time.
   @State private var aside: UUID?
 
   var body: some View {
@@ -25,7 +22,6 @@ struct DownloadsSheet: View {
           .padding(.horizontal, Column.inset)
           .frame(minHeight: 48)
       } else {
-        // A long list scrolls, from its foot; a short one is as tall as its rows.
         SheetRows(most: Dock.listHeight) { rows(days) }
       }
 
@@ -35,7 +31,6 @@ struct DownloadsSheet: View {
         .padding(.horizontal, Column.inset)
         .padding(.vertical, 8)
 
-      // Where the files are, which outlive this list.
       HStack(spacing: Column.gap) {
         RowLabel(title: "Files", detail: "On My iPhone › ilo") {
           Image(systemName: "folder").settingsIcon()
@@ -52,7 +47,6 @@ struct DownloadsSheet: View {
       downloads.prune()
       downloads.looked()
     }
-    // What begins or ends while the list is up is seen as it happens.
     .onChange(of: downloads.news) { if downloads.news { downloads.looked() } }
   }
 
@@ -81,7 +75,6 @@ private struct DownloadRow: View {
 
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
-  /// How far the finger has drawn the row.
   @State private var drag: CGFloat = 0
 
   var body: some View {
@@ -90,7 +83,6 @@ private struct DownloadRow: View {
     let shift = min(0, (isAside ? -Ring.swipe : 0) + drag)
     HStack(spacing: 0) {
       Button {
-        // A tap on a row drawn aside puts it back.
         if aside != nil {
           withAnimation(Motion.settle) { aside = nil }
         } else if row.state == .done {
@@ -128,7 +120,6 @@ private struct DownloadRow: View {
         .accessibilityLabel("Delete")
       }
     }
-    // A sideways drag draws the row aside over Delete, and a long one deletes outright.
     .gesture(
       Sideways { distance in
         drag = distance
@@ -158,7 +149,6 @@ private struct DownloadRow: View {
     if case .failed = row.state { true } else { false }
   }
 
-  /// What the row says after the name: how much has come, why it stopped, or its size.
   private var said: String {
     switch row.state {
     case .running:
@@ -179,7 +169,6 @@ private struct DownloadRow: View {
       Text(row.name)
         .scaled(16, relativeTo: .callout)
         .lineLimit(1)
-        // A name too long loses its middle: its end says what kind of file it is.
         .truncationMode(.middle)
       Text(said)
         .scaled(14, relativeTo: .footnote)
@@ -190,7 +179,6 @@ private struct DownloadRow: View {
       Spacer(minLength: 0)
     }
     .padding(.leading, Column.inset)
-    // What ends the row has room of its own around it.
     .padding(.trailing, 6)
     .frame(minHeight: 48)
   }
@@ -215,7 +203,6 @@ private struct DownloadRow: View {
         .contentShape(.rect)
       }
       .buttonStyle(PressStyle())
-      // The ring's edge on the line the chips end at.
       .padding(.trailing, Column.inset - (44 - Ring.row) / 2)
       .accessibilityLabel("Stop")
     case .stopped, .failed:

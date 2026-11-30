@@ -1,18 +1,6 @@
 # check.sh runs this at 520.
-# A tab in a call keeps its page however long it's unseen, as Arc never puts one to sleep (#686):
-# one using the camera and microphone, answered with Allow as the user would, and one holding a
-# WebRTC connection that takes nothing and makes no sound, two peers of its page on a data channel.
-# A tab in no call, unseen as long, lets go of its page beside them (core/idle_unload.cc). And each
-# time the system says memory is short, the tab with a page unseen longest that's in no call lets go
-# of its page, whatever its age, one a notification: DevTools' Memory domain says it, as the driver
-# can't (check/cdp.py). A tab opened behind, waiting to load until it's shown, has no page to let
-# go of, so it's passed over, though it's unseen longer.
 
 serve
-# Each page is named by its query, "call" without one. "c" calls with the camera and microphone,
-# "w" connects two peers of the page on a data channel, and "o" opens the next page of the names.
-# The call page is a link to the page named behind, which a ⌘-click, Ctrl off the Mac, opens in a tab
-# behind; a click alone does nothing.
 printf '%s' '<title>loading</title><body style="background:#333">
 <script>
 const names = ["call", "listening", "quiet", "last", "extra"];
@@ -61,10 +49,6 @@ onkeydown = async e => {
 
 log="$out/calls.log"
 step=0
-# A profile of the run's own, whose WebRTC may use the computer's own addresses, so the page's two
-# peers find each other: ungoogled-chromium's default sends WebRTC only through a proxy, and the
-# runner has none. Without mDNS names for those addresses, as a runner has no mDNS resolver, and
-# with the app's own disabled feature, which this switch would otherwise replace.
 profile_dir="$PWD/$out/calls/profile"
 rm -rf "$profile_dir"
 mkdir -p "$profile_dir/Default"
@@ -78,8 +62,6 @@ await '^browser: title [0-9]* call$' || fail "the call page didn't draw"
 a=$(today | cut -d' ' -f1)
 send click $page_point
 if [ "$active" != 1 ]; then
-  # Quits before cdp.py's pipe closes: the browser ends by itself as the pipe goes, and a quit
-  # asked then finds it ending, which the Mac answers with an error (#3870).
   quit
   exec 5>&-
   rm -rf "$scratch"
@@ -101,7 +83,6 @@ expect "^browser: page $a camera 1 microphone 1 sharing 0 shared 0\$" \
 send click $page_point cmd
 expect "^browser: tab [0-9]* opened by $a in the background\$" \
   "a ⌘-click on the call page's link didn't open a tab behind"
-# opened <name>: the page shown opens the page named <name>, which is shown, and sets $tab to it.
 opened() {
   send click $page_point
   send key o
@@ -122,8 +103,6 @@ d=$tab
 opened extra
 e=$tab
 
-# Sends Memory.simulatePressureNotification at critical, as the system says memory is short,
-# through check/cdp.py, which logs "cdp: pressure critical" once the browser has taken it.
 pressure() {
   taken=$(grep -c '^cdp: pressure critical$' "$cdp_log" || true)
   echo "pressure critical" >&5
@@ -134,14 +113,10 @@ pressure() {
   done
   fail "DevTools didn't take the memory pressure: $(tail -3 "$cdp_log")"
 }
-# The tabs that let go of their pages since the driver's command $1, by their ids.
 unloaded_since() {
   sed -n "/^browser: drive $1: /,\$p" "$log" |
     sed -n 's/^.*browser: tab \([0-9]*\) without its page$/\1/p' | tr '\n' ' '
 }
-# Each notification lets go of one page, the unseen longest's in no call, at any age, passing over
-# the tab opened behind: the quiet tab's, then the last's, then none, as the calls and the tab shown
-# keep theirs.
 send layout
 pressed=$step
 pressure
@@ -162,10 +137,6 @@ pressure
 send layout
 [ -z "$(unloaded_since "$pressed")" ] ||
   fail "memory short a third time, the tabs $(unloaded_since "$pressed")let go of their pages"
-# Unseen 2 hours, each tab but the one shown lets go of its page once another is switched to,
-# unless it's in a call. The tab named extra, which the pressure left with its page, is hidden by
-# showing the quiet tab, and the last tab is switched to once all are aged, each by its ⌘ number, as
-# a page's own tab shows without the switch that checks.
 n=$(today | tr ' ' '\n' | grep -nx "$c" | cut -d: -f1)
 switch "$((n + $(pinned | wc -w))) cmd" "$c"
 send age 7200

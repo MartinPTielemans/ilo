@@ -17,8 +17,6 @@ namespace {
 
 constexpr base::TimeDelta kAfter = base::Hours(2);
 
-// The core as a check sees it: tabs with when each was last seen, and a queue of posted tasks
-// that runs only when the test says.
 class FakeHost : public IdleCheck::Host {
  public:
   void Post(base::OnceClosure task) override { tasks.push_back(std::move(task)); }
@@ -34,7 +32,6 @@ class FakeHost : public IdleCheck::Host {
     auto it = seen.find(tab);
     return it == seen.end() ? std::nullopt : std::make_optional(it->second);
   }
-  // Each tab once, as the check that follows another takes the tabs that one unloaded again.
   void Unload(uint64_t tab) override {
     if (std::find(unloaded.begin(), unloaded.end(), tab) == unloaded.end()) {
       unloaded.push_back(tab);
@@ -42,7 +39,6 @@ class FakeHost : public IdleCheck::Host {
   }
   void Checked() override { ++checked; }
 
-  // As check.sh's age does.
   void Age(base::TimeDelta by) {
     for (auto& [tab, when] : seen) {
       when -= by;
@@ -66,8 +62,6 @@ class FakeHost : public IdleCheck::Host {
   int checked = 0;
 };
 
-// tabs' sign-in step on the Mac (#2388): a switch asks for a check, the tabs age before its task
-// starts, and the switch after that finds the check still posted. The check has to see the ageing.
 TEST(IdleCheckTest, TabsThatAgeBeforeAPostedCheckStartsAreUnloaded) {
   FakeHost host;
   IdleCheck check(host, kAfter);
@@ -75,7 +69,6 @@ TEST(IdleCheckTest, TabsThatAgeBeforeAPostedCheckStartsAreUnloaded) {
   host.seen = {{4, now}, {5, now}};
   check.Ask();
   host.Age(kAfter);
-  // The next switch leaves tab 5 for a new tab 6, so 5 was just seen.
   host.seen[5] = base::Time::Now();
   host.seen[6] = base::Time::Now();
   check.Ask();
@@ -129,8 +122,6 @@ TEST(IdleCheckTest, AClosedTabIsPassedOver) {
   EXPECT_EQ(host.checked, 1);
 }
 
-// The check took its tabs before tab 3 was idle, so another follows it, and only that one says
-// it's done.
 TEST(IdleCheckTest, AnAskWhileACheckRunsChecksAgainAfterIt) {
   FakeHost host;
   IdleCheck check(host, kAfter);
@@ -162,8 +153,6 @@ TEST(IdleCheckTest, NothingIsUnloadedWhileOffAndAskingAgainChecksAgain) {
   EXPECT_EQ(host.checked, 2);
 }
 
-// Memory short, as calls.sh raises it: each tab with when it was last seen and what the core
-// knows of it.
 struct PressureTabs {
   std::optional<uint64_t> Pick() {
     std::vector<std::pair<uint64_t, base::Time>> tabs;
@@ -175,7 +164,6 @@ struct PressureTabs {
       return facts[tab];
     });
   }
-  // As the pick's tab lets go of its page.
   void Unload(uint64_t tab) { facts[tab].has_page = false; }
 
   std::map<uint64_t, base::Time> seen;
@@ -183,8 +171,6 @@ struct PressureTabs {
   std::vector<uint64_t> asked;
 };
 
-// The fault in #686: a tab with no page, such as one put back at launch and not yet shown, stayed
-// the unseen longest, so every notification picked it and freed nothing.
 TEST(PressurePickTest, ATabWithNoPageIsPassedOverAndEachNotificationFreesAnother) {
   const base::Time now = base::Time::Now();
   PressureTabs tabs;
@@ -221,7 +207,6 @@ TEST(PressurePickTest, TheTabShownAndOneChromesChecksKeepAreKept) {
   EXPECT_EQ(tabs.Pick(), 2u);
 }
 
-// Chrome's checks cost a look at the page, so the pick stops at the first tab that may go.
 TEST(PressurePickTest, TabsAreAskedOldestFirstUntilOneMayGo) {
   const base::Time now = base::Time::Now();
   PressureTabs tabs;
@@ -231,8 +216,6 @@ TEST(PressurePickTest, TabsAreAskedOldestFirstUntilOneMayGo) {
   EXPECT_EQ(tabs.asked, (std::vector<uint64_t>{8, 9}));
 }
 
-// The 2-hour check lets a tab with no page go too, which costs nothing, but nothing else keeps a
-// tab the user would lose something in.
 TEST(MayUnloadTest, OnlyATabNothingKeepsMayGo) {
   EXPECT_TRUE(MayUnload(UnloadFacts{}));
   EXPECT_TRUE(MayUnload(UnloadFacts{.has_page = false}));
@@ -247,5 +230,5 @@ TEST(MayUnloadTest, OnlyATabNothingKeepsMayGo) {
   }
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

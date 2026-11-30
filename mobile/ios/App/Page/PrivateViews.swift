@@ -1,10 +1,6 @@
 import SwiftUI
 
-/// A new private tab says what it is, once, in the place a page will take: the heading with the
-/// one glyph, and what private means here.
 struct PrivateWords: View {
-  /// Over the open field, which runs the width of a phone on its side, the words start where it
-  /// does. Over the bar they stand in its column.
   var overField = false
 
   @Environment(\.palette) private var palette
@@ -14,7 +10,6 @@ struct PrivateWords: View {
       HStack(spacing: PrivateMark.headingGap) {
         Image(systemName: PrivateMark.symbol)
           .font(.system(size: PrivateMark.headingGlyph, weight: .medium))
-          // The symbol's own name is "Hide", which is what it would be called wherever it's read.
           .accessibilityLabel("Private")
           .accessibilityHidden(true)
         Text("Private tab")
@@ -35,14 +30,9 @@ struct PrivateWords: View {
   }
 }
 
-/// A private tab's card in the Space's grid: ink with the one glyph, and never a picture of its
-/// page, which nothing takes. Under it the page's icon and title, as any card's. A tap opens it;
-/// the button on its corner closes it.
 struct PrivateCard: View {
   let tab: WebTab
-  /// The page the user came from, ringed in the Space's colour.
   let current: Bool
-  /// How tall its picture is.
   let tall: CGFloat
 
   @Environment(Browser.self) private var browser
@@ -110,8 +100,6 @@ struct PrivateCard: View {
     .accessibilityElement(children: .contain)
   }
 
-  /// The site's icon the tab holds, else one this phone kept from an ordinary visit, or a
-  /// letter: a private tab's site is never asked for one that would be kept.
   @ViewBuilder
   private func icon(label: String) -> some View {
     if let icon = tab.icon {
@@ -136,9 +124,6 @@ struct PrivateCard: View {
   }
 }
 
-/// Covers the app in ink while it's off screen with a private tab's page or card on it. iOS keeps
-/// a picture of the app for its switcher, in a file among the app's own, and takes it once the
-/// app has heard it left the screen: what's put over the window then is what the picture shows.
 final class SwitcherCover {
   private var covers: [UIView] = []
   private var hearing: [any NSObjectProtocol] = []
@@ -148,7 +133,6 @@ final class SwitcherCover {
   init(browser: Browser) {
     self.browser = browser
     let center = NotificationCenter.default
-    // Heard where it's said, on the main thread, so the cover is on before the picture is taken.
     hearing.append(
       center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
         MainActor.assumeIsolated { self?.left() }
@@ -161,7 +145,6 @@ final class SwitcherCover {
 
   var isOn: Bool { !covers.isEmpty }
 
-  /// The app has left the screen.
   func left() {
     guard covers.isEmpty, browser?.showsPrivate == true else { return }
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)

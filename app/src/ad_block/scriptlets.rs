@@ -1,12 +1,3 @@
-//! uBlock Origin's scriptlets, which `+js(...)` filters run in a page, read from the modules in its
-//! js/resources. Each registers a function with `registerScriptlet(fn, { name, aliases,
-//! dependencies, requiresTrust })`, and uBlock Origin injects each function's own source, as
-//! `fn.toString()` gives it, after those it depends on. adblock-rust takes the same: a resource a
-//! function, named as uBlock Origin names it, its dependencies by name. So this reads the modules
-//! only as far as it needs to: each top-level function's and class's source and each registration,
-//! skipping strings, templates, regular expressions and comments, whose braces aren't the code's.
-//! A few it registers are its own code's, which the modules import from js/.
-
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -17,9 +8,6 @@ use base64::prelude::BASE64_STANDARD;
 
 use super::TRUSTED;
 
-/// The scriptlets in uBlock Origin's `folder`, as adblock-rust's resources. uBlock Origin runs a few
-/// in the page's isolated world; these all run in its main world, as Brave runs them, since
-/// adblock-rust has no worlds, and they touch only the page's DOM.
 pub fn scriptlets(folder: &Path) -> Vec<Resource> {
     let mut sources = Vec::new();
     if let Ok(entries) = fs::read_dir(folder.join("js").join("resources")) {
@@ -43,7 +31,6 @@ pub fn scriptlets(folder: &Path) -> Vec<Resource> {
     resources(&sources)
 }
 
-/// The modules of js/ that `source`, a module of js/resources, imports from: `from '../name.js'`.
 fn imports(source: &str) -> Vec<String> {
     let tokens = lex(source, 0).0;
     (tokens.windows(2))
@@ -56,7 +43,6 @@ fn imports(source: &str) -> Vec<String> {
         .collect()
 }
 
-/// What `registerScriptlet` was given.
 #[derive(Debug, Default)]
 struct Registered {
     function: String,
@@ -66,15 +52,12 @@ struct Registered {
     trusted: bool,
 }
 
-/// The resources registered in the modules `sources`, each with its function's source. A
-/// registration whose function isn't a function or class declaration in them is left out.
 fn resources(sources: &[String]) -> Vec<Resource> {
     let mut functions = HashMap::new();
     let mut registered = Vec::new();
     for source in sources {
         read(source, &mut functions, &mut registered);
     }
-    // A dependency is the function itself, which uBlock Origin names as it was registered.
     let names: HashMap<&str, &str> = (registered.iter())
         .map(|each| (each.function.as_str(), each.name.as_str()))
         .collect();
@@ -108,15 +91,11 @@ enum Token<'a> {
     Word(&'a str),
     Text(String),
     Mark(u8),
-    /// A template, a regular expression, or a character outside ASCII.
     Other,
 }
 
-/// A token, with where it starts and ends in the source.
 type Spanned<'a> = (Token<'a>, usize, usize);
 
-/// Adds the top-level functions and classes of `source` to `functions`, by name, and its
-/// registrations to `registered`.
 fn read(source: &str, functions: &mut HashMap<String, String>, registered: &mut Vec<Registered>) {
     let tokens = lex(source, 0).0;
     let mut depth = 0usize;
@@ -131,7 +110,6 @@ fn read(source: &str, functions: &mut HashMap<String, String>, registered: &mut 
                     _ => class(&tokens, at),
                 };
                 if let Some((name, end)) = declared {
-                    // An async function's source starts at its async.
                     let start = match at.checked_sub(1).map(|before| &tokens[before].0) {
                         Some(Token::Word("async")) => tokens[at - 1].1,
                         _ => tokens[at].1,
@@ -150,7 +128,6 @@ fn read(source: &str, functions: &mut HashMap<String, String>, registered: &mut 
     }
 }
 
-/// The name of the function declared at `tokens[at]`, `function`, and where its body ends.
 fn function<'a>(tokens: &[Spanned<'a>], at: usize) -> Option<(&'a str, usize)> {
     let Some((Token::Word(name), ..)) = tokens.get(at + 1) else {
         return None;
@@ -160,7 +137,6 @@ fn function<'a>(tokens: &[Spanned<'a>], at: usize) -> Option<(&'a str, usize)> {
     Some((name, tokens[body].2))
 }
 
-/// The name of the class declared at `tokens[at]`, `class`, and where its body ends.
 fn class<'a>(tokens: &[Spanned<'a>], at: usize) -> Option<(&'a str, usize)> {
     let Some((Token::Word(name), ..)) = tokens.get(at + 1) else {
         return None;
@@ -169,7 +145,6 @@ fn class<'a>(tokens: &[Spanned<'a>], at: usize) -> Option<(&'a str, usize)> {
     Some((name, tokens[body].2))
 }
 
-/// The index of the token that closes the `open` at `tokens[at]`.
 fn closing(tokens: &[Spanned], at: usize, open: u8, close: u8) -> Option<usize> {
     if tokens.get(at).map(|token| &token.0) != Some(&Token::Mark(open)) {
         return None;
@@ -190,7 +165,6 @@ fn closing(tokens: &[Spanned], at: usize, open: u8, close: u8) -> Option<usize> 
     None
 }
 
-/// The registration at `tokens[at]`, `registerScriptlet(fn, { ... })`.
 fn registration(tokens: &[Spanned], at: usize) -> Option<Registered> {
     let (Some(Token::Mark(b'(')), Some(Token::Word(function)), Some(Token::Mark(b','))) = (
         tokens.get(at + 1).map(|token| &token.0),
@@ -233,7 +207,6 @@ fn registration(tokens: &[Spanned], at: usize) -> Option<Registered> {
     (!each.name.is_empty()).then_some(each)
 }
 
-/// Words that end where an expression can start, so a `/` after them starts a regular expression.
 const BEFORE_EXPRESSION: &[&str] = &[
     "return",
     "typeof",
@@ -251,8 +224,6 @@ const BEFORE_EXPRESSION: &[&str] = &[
     "await",
 ];
 
-/// The tokens of the code at `source[start..]`, and where it stopped: at its end, or after a `}`
-/// it didn't open, which ends a template's `${...}`.
 fn lex(source: &str, start: usize) -> (Vec<Spanned<'_>>, usize) {
     let bytes = source.as_bytes();
     let mut tokens: Vec<Spanned> = Vec::new();
@@ -315,7 +286,6 @@ fn lex(source: &str, start: usize) -> (Vec<Spanned<'_>>, usize) {
     (tokens, at)
 }
 
-/// Whether a `/` after `last` starts a regular expression rather than divides.
 fn expression_starts(last: Option<&Token>) -> bool {
     match last {
         None => true,
@@ -325,7 +295,6 @@ fn expression_starts(last: Option<&Token>) -> bool {
     }
 }
 
-/// The string quoted at `source[at]`, unescaped as far as names need, and where it ends.
 fn quoted(source: &str, at: usize) -> (String, usize) {
     let bytes = source.as_bytes();
     let quote = bytes[at];
@@ -340,7 +309,6 @@ fn quoted(source: &str, at: usize) -> (String, usize) {
     )
 }
 
-/// Where the template at `source[at]` ends, after the code of each `${...}` in it.
 fn template(source: &str, at: usize) -> usize {
     let bytes = source.as_bytes();
     let mut end = at + 1;
@@ -355,7 +323,6 @@ fn template(source: &str, at: usize) -> usize {
     bytes.len()
 }
 
-/// Where the regular expression at `bytes[at]` ends, after its flags.
 fn expression(bytes: &[u8], at: usize) -> usize {
     let mut end = at + 1;
     let mut class = false;
@@ -387,8 +354,6 @@ mod tests {
 
     #[test]
     fn a_registered_function_comes_whole_with_its_dependencies_by_name() {
-        // Braces in a regular expression, a template, a string, a comment and a default argument
-        // aren't the body's.
         let helpers = r#"
 import { registerScriptlet } from './base.js';
 export function safeSelf() {
@@ -425,7 +390,6 @@ registerScriptlet(setConstant, {
             .unwrap();
         assert_eq!(set.aliases, ["set.js"]);
         assert_eq!(set.dependencies, ["safe-self.fn"]);
-        // Only a trusted list's filter runs it.
         assert!(
             set.permission
                 .is_injectable_by(PermissionMask::from_bits(TRUSTED))

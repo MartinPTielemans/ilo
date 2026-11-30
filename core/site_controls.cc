@@ -55,7 +55,6 @@ namespace {
 using content_settings::SettingSource;
 using media_session::mojom::MediaSessionAction;
 
-// A BC_DEVICE_ value for a chosen device's kind, which picks its glyph.
 int DeviceTypeOf(ContentSettingsType type) {
   switch (type) {
     case ContentSettingsType::SERIAL_CHOOSER_DATA:
@@ -69,7 +68,6 @@ int DeviceTypeOf(ContentSettingsType type) {
   }
 }
 
-// The panel's tab's, while it shows.
 std::unique_ptr<SiteControls>& Shown() {
   static base::NoDestructor<std::unique_ptr<SiteControls>> shown;
   return *shown;
@@ -85,7 +83,6 @@ const content_settings::PermissionSettingsInfo::Delegate* DelegateFor(ContentSet
   return info ? &info->delegate() : nullptr;
 }
 
-// A setting as one of the three the panel shows, as Chrome's page info words it.
 int ValueOf(const content_settings::PermissionSettingsInfo::Delegate& delegate,
             const PermissionSetting& setting) {
   if (delegate.IsAnyPermissionAllowed(setting)) {
@@ -94,8 +91,6 @@ int ValueOf(const content_settings::PermissionSettingsInfo::Delegate& delegate,
   return delegate.IsUndecided(setting) ? BC_SITE_ASK : BC_SITE_BLOCK;
 }
 
-// Chrome lets the user change only what the user set: not a policy's, an extension's or a
-// supervisor's, and its page info leaves out the choices a type doesn't take.
 uint32_t ChoicesFor(const content_settings::PermissionSettingsInfo::Delegate& delegate,
                     ChromePageInfoUiDelegate& ui_delegate,
                     const PageInfo::PermissionInfo& permission) {
@@ -113,21 +108,13 @@ uint32_t ChoicesFor(const content_settings::PermissionSettingsInfo::Delegate& de
   return choices;
 }
 
-// Chrome's page info shows its reset button for a setting the user made that it lets them change.
 bool Resettable(ChromePageInfoUiDelegate& ui_delegate, const PageInfo::PermissionInfo& permission) {
   return permission.source == SettingSource::kUser && permission.setting &&
          (ui_delegate.ShouldShowAllow(permission.type) ||
           ui_delegate.ShouldShowAsk(permission.type));
 }
 
-// What Site Controls list of Chrome's page info rows: what differs for the site (#2334). Chrome also
-// lists every type whose profile default stopped asking, which says nothing about this site; that
-// row shows here only once the site has its own value, a policy or an extension sets it, the
-// user changed it here since the page loaded (so a line doesn't vanish under their hand), or the
-// tab used it: played sound, registered for automatic Picture in Picture, or holds files open.
 bool Differs(content::WebContents* contents, const PageInfo::PermissionInfo& permission) {
-  // A request to show notifications held quietly lists them at the default (SetPermissionInfo),
-  // as the bell opens the panel there to answer it.
   if (permission.type == ContentSettingsType::NOTIFICATIONS &&
       PermissionQuestion::Quiet(Tab::IdOf(contents))) {
     return true;
@@ -143,14 +130,11 @@ bool Differs(content::WebContents* contents, const PageInfo::PermissionInfo& per
   return settings && settings->HasContentSettingChangedViaPageInfo(permission.type);
 }
 
-// The system page a tab shows in place of Chromium's, else null.
 platform::SystemPage* SystemPageOf(content::WebContents* contents) {
   const Tab* tab = Tab::FromWebContents(contents);
   return tab ? tab->system_page() : nullptr;
 }
 
-// Whether the page plays a video that Picture in Picture can take, or has, as the media session
-// that Chrome's media controls use says.
 int PictureInPictureOf(content::WebContents* contents) {
   content::MediaSession* session =
       SystemPageOf(contents) ? nullptr : content::MediaSession::GetIfExists(contents);
@@ -168,8 +152,6 @@ int PictureInPictureOf(content::WebContents* contents) {
              : BC_PICTURE_IN_PICTURE_NONE;
 }
 
-// The certificate the page shown came with, as Chrome's page info reads it, else null. WebKit
-// shows its own page's nowhere ilo can.
 net::X509Certificate* CertificateOf(content::WebContents* contents) {
   if (SystemPageOf(contents)) {
     return nullptr;
@@ -178,20 +160,17 @@ net::X509Certificate* CertificateOf(content::WebContents* contents) {
   return entry ? entry->GetSSL().certificate.get() : nullptr;
 }
 
-// The registry's name for the type, which the app picks a glyph by.
 const char* KeyOf(ContentSettingsType type) {
   const content_settings::WebsiteSettingsInfo* info =
       content_settings::WebsiteSettingsRegistry::GetInstance()->Get(type);
   return info ? info->name().c_str() : "";
 }
 
-// A BC_AD_BLOCKING_ value for the site of |contents|'s page.
 int AdBlockingOf(content::WebContents* contents) {
   const std::optional<bool> on = AdBlockingOnSite(contents);
   return !on ? BC_AD_BLOCKING_NONE : *on ? BC_AD_BLOCKING_ON : BC_AD_BLOCKING_OFF;
 }
 
-// A BC_DEVELOPER_MODE_ value for the site of |contents|'s page.
 int DeveloperModeOf(content::WebContents* contents) {
   Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
   const GURL& url = contents->GetLastCommittedURL();
@@ -201,14 +180,13 @@ int DeveloperModeOf(content::WebContents* contents) {
   return developer_mode::On(profile, url) ? BC_DEVELOPER_MODE_ON : BC_DEVELOPER_MODE_OFF;
 }
 
-}  // namespace
+}
 
 void SiteControls::Open(bc_id tab) {
   content::WebContents* contents = Tab::FromId(tab);
   if (!contents) {
     return;
   }
-  // The last first, as its window may be this one's, whose actions it puts back to the pinned.
   Shown().reset();
   Shown() = base::WrapUnique(new SiteControls(contents));
 }
@@ -231,16 +209,12 @@ void SiteControls::SetPermission(bc_id tab, int type, int value) {
       !(ChoicesFor(*delegate, *controls->ui_delegate_, *permission) & (1u << value))) {
     return;
   }
-  // Ask where asking is what the site gets by default is no setting of its own, which Chrome's
-  // page info passes as none.
   std::optional<PermissionSetting> setting;
   if (value != BC_SITE_ASK || !delegate->IsUndecided(permission->default_setting)) {
     setting = delegate->ToPermissionSetting(value == BC_SITE_ALLOW   ? CONTENT_SETTING_ALLOW
                                             : value == BC_SITE_BLOCK ? CONTENT_SETTING_BLOCK
                                                                      : CONTENT_SETTING_ASK);
   }
-  // Allow or Block for a request held quietly answers it, as the card would have, so the page
-  // hears. The answer goes first, as listing the permissions again drops the held row.
   const ContentSettingsType kind = permission->type;
   const std::optional<url::Origin> origin = permission->requesting_origin;
   if (kind == ContentSettingsType::NOTIFICATIONS && value != BC_SITE_ASK &&
@@ -248,8 +222,7 @@ void SiteControls::SetPermission(bc_id tab, int type, int value) {
     PermissionQuestion::Answer(
         tab, value == BC_SITE_ALLOW ? BC_PERMISSION_ALLOW : BC_PERMISSION_BLOCK);
   }
-  // PageInfo lists the permissions again, which reports them.
-  controls->page_info_->OnSitePermissionChanged(kind, setting, origin, /*is_one_time=*/false);
+  controls->page_info_->OnSitePermissionChanged(kind, setting, origin, false);
 }
 
 void SiteControls::RemoveDevice(bc_id tab, size_t index) {
@@ -261,7 +234,6 @@ void SiteControls::RemoveDevice(bc_id tab, size_t index) {
   if (device.chooser_object->source == content_settings::SettingSource::kPolicy) {
     return;
   }
-  // As Chrome's page info's delete button. PageInfo lists them again, which replaces |device|.
   const base::Value value(device.chooser_object->value.Clone());
   controls->page_info_->OnSiteChosenObjectDeleted(*device.ui_info, value);
 }
@@ -271,14 +243,12 @@ void SiteControls::Reset(bc_id tab) {
   if (!controls || !controls->page_info_) {
     return;
   }
-  // As Chrome's page info's button: each setting goes back to the default. A copy, as each
-  // change lists the permissions again.
   const PermissionInfoList permissions = controls->permissions_;
   for (const PageInfo::PermissionInfo& permission : permissions) {
     if (Resettable(*controls->ui_delegate_, permission)) {
       controls->page_info_->OnSitePermissionChanged(permission.type, std::nullopt,
                                                     permission.requesting_origin,
-                                                    /*is_one_time=*/false);
+                                                    false);
     }
   }
 }
@@ -303,7 +273,6 @@ void SiteControls::SetAdBlocking(bc_id tab, bool on) {
     return;
   }
   SetAdBlockingOnSite(controls->web_contents(), on);
-  // At once, as the page it reloads only reports once it commits.
   controls->Changed();
 }
 
@@ -331,12 +300,10 @@ void SiteControls::ShowCertificate(bc_id tab) {
 
 SiteControls::SiteControls(content::WebContents* contents)
     : content::WebContentsObserver(contents), tab_(Tab::IdOf(contents)) {
-  // Before the site, so the panel has its extensions as it first shows.
   if (Window* window = Window::Showing(tab_)) {
     window_ = window->id();
     window->ShowEveryExtensionAction(true);
   }
-  // Its private windows' too, as the dispatcher is the profile's.
   actions_.Observe(extensions::ExtensionActionDispatcher::Get(contents->GetBrowserContext()));
   Read();
 }
@@ -360,32 +327,23 @@ void SiteControls::Read() {
   site_ = base::UTF16ToUTF8(url_formatter::FormatUrlForSecurityDisplay(
       url, url_formatter::SchemeDisplay::OMIT_CRYPTOGRAPHIC));
   Profile* profile = Profile::FromBrowserContext(web_contents()->GetBrowserContext());
-  // Not for an agent's tab, which stays in Chromium at a listed service too.
   system_engine_ = system_engine::Remembered(profile, url) && system_engine::Allowed(tab_);
-  // Where the protected-media note's button would show the page there: a page of the tab asked,
-  // or the user closed the site's note or turned the site off, which this is the way back from.
   system_engine_offered_ =
       !system_engine_ && !page && system_engine::Allowed(tab_) &&
       (MediaUnsupported(web_contents()) || system_engine::NoteClosed(profile, url));
   if (page) {
-    // Chromium's permissions aren't the system page's, which asks for none, and WebKit says only
-    // whether the connection is secure.
     connection_ = page->secure() ? BC_CONNECTION_SECURE : BC_CONNECTION_NOT_SECURE;
     connection_summary_ = l10n_util::GetStringUTF16(
         page->secure() ? IDS_PAGE_INFO_SECURE_SUMMARY : IDS_PAGE_INFO_NOT_SECURE_SUMMARY);
   } else if (PageInfo::IsFileOrInternalPage(url)) {
-    // As Chrome's bubble for these, which says what the page is and lists nothing.
     connection_ = BC_CONNECTION_INTERNAL;
     connection_summary_ = l10n_util::GetStringUTF16(
         url.SchemeIsFile() ? IDS_PAGE_INFO_FILE_PAGE : IDS_PAGE_INFO_INTERNAL_PAGE);
   } else {
     page_info_ = std::make_unique<PageInfo>(
         std::make_unique<ChromePageInfoDelegate>(web_contents()), web_contents(), url);
-    // It lists the permissions and the connection now, and the cookies later, which the panel
-    // doesn't show.
     page_info_->InitializeUiState(this, base::DoNothing());
   }
-  // The browser's own ad blocker counts what it blocked on the page, which comes a moment later.
   if (NativeAdBlock()) {
     native_blocked_ = -1;
     WatchNativeAdBlocked(web_contents(), base::BindRepeating(&SiteControls::NativeAdBlocked,
@@ -397,8 +355,6 @@ void SiteControls::Read() {
 void SiteControls::SetPermissionInfo(const PermissionInfoList& permission_info_list,
                                      ChosenObjectInfoList chosen_object_info_list) {
   permissions_ = permission_info_list;
-  // A page holding a request to show notifications quietly lists them, at the default, as
-  // Chrome's page info does on Android alone: the bell in the URL field opens the panel there.
   if (PermissionQuestion::Quiet(tab_) &&
       std::ranges::find(permissions_, ContentSettingsType::NOTIFICATIONS,
                         &PageInfo::PermissionInfo::type) == permissions_.end()) {
@@ -426,7 +382,6 @@ void SiteControls::SetIdentityInfo(const IdentityInfo& identity_info) {
 }
 
 void SiteControls::PrimaryPageChanged(content::Page& page) {
-  // Chromium's page waits under the system page, whose commits come from PageChanged.
   if (!SystemPageOf(web_contents())) {
     Read();
   }
@@ -448,7 +403,6 @@ void SiteControls::MediaPictureInPictureChanged(bool is_picture_in_picture) {
 }
 
 void SiteControls::WebContentsDestroyed() {
-  // PageInfo can't outlive its tab. This destroys this.
   Close();
 }
 
@@ -483,17 +437,13 @@ void SiteControls::Report() {
   if (!Host().tab_site_controls) {
     return;
   }
-  // The panel shows once, at its full height, so it waits for the profile's logins the first time
-  // they're read, which reports again.
   Passwords* passwords =
       Passwords::Of(Profile::FromBrowserContext(web_contents()->GetBrowserContext()));
   if (passwords && !passwords->ready()) {
     return;
   }
-  // uBlock Origin never sees the pages the system's engine shows.
   const int ad_blocking =
       SystemPageOf(web_contents()) ? BC_AD_BLOCKING_NONE : AdBlockingOf(web_contents());
-  // It waits for the browser's own ad blocker's count too, which reports again.
   if (ad_blocking == BC_AD_BLOCKING_ON && NativeAdBlock() && native_blocked_ < 0) {
     return;
   }
@@ -551,7 +501,6 @@ void SiteControls::Report() {
                  : native_blocked_ > 0 ? base::NumberToString(native_blocked_)
                                        : std::string();
   }
-  // Chrome counts every row it lists in its button's words; these are the lines the panel shows.
   const std::string reset =
       resettable ? base::UTF16ToUTF8(l10n_util::GetPluralStringFUTF16(
                        IDS_PAGE_INFO_RESET_PERMISSIONS, static_cast<int>(permissions.size())))
@@ -578,4 +527,4 @@ void SiteControls::Report() {
   Host().tab_site_controls(Host().context, tab_, &controls);
 }
 
-}  // namespace browser_core
+}

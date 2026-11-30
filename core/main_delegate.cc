@@ -140,7 +140,6 @@
 #include "ui/ozone/public/ozone_switches.h"
 #endif
 #if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_LINUX)
-// chrome_main.cc's entry point, in the same framework.
 extern "C" int ChromeMain(int argc, const char** argv);
 #endif
 
@@ -150,9 +149,6 @@ namespace {
 
 bc_host g_host;
 
-// The product's name as the user reads it (bc_host's product), kept here alone: the app's
-// pointer needn't last, and g_host has none, so nothing but Chrome's warning before http is
-// handed it.
 std::string& ProductName() {
   static base::NoDestructor<std::string> name;
   return *name;
@@ -162,13 +158,10 @@ std::u16string ShownProductName() {
   return base::UTF8ToUTF16(ProductName());
 }
 
-// Whether the app opens |url| from another app. Only pages and files: Chrome strips its own
-// direct-launch scheme first, and any other scheme an app sends is no page to show.
 bool Opens(const GURL& url) {
   return url.is_valid() && (url.SchemeIsHTTPOrHTTPS() || url.SchemeIsFile());
 }
 
-// The links another app sent, to the app.
 void OpenLinks(const std::vector<GURL>& urls) {
   std::vector<std::string> specs;
   for (const GURL& url : urls) {
@@ -187,29 +180,16 @@ void OpenLinks(const std::vector<GURL>& urls) {
 }
 
 #if !BUILDFLAG(IS_MAC)
-// The switch of a launch that opens a new Little ilo window (OpenCommandLine).
 constexpr char kNewLittleWindow[] = "new-little-window";
 
-// The links in a launch's command line, read as Chrome reads them: paths relative to |cur_dir|,
-// and "? words" searched with the profile's engine, which needs a profile. A later launch with none
-// the app opens, as from the Start menu, brings a window forward, as Chrome's would open one: the
-// launch can't go unanswered.
 void OpenCommandLine(const base::CommandLine& command_line,
                      const base::FilePath& cur_dir,
                      Profile* profile,
                      bool process_startup) {
 #if BUILDFLAG(IS_LINUX)
-  // Under Wayland, the activation token the launcher gave the launch, for the window the app
-  // brings forward for it (WaylandToplevelWindow::Activate). Chrome's own windows read it from the
-  // switch (StartupBrowserCreatorImpl::OpenTabsInBrowser), which a launch the core takes skips.
-  // Without it the window asks with a token of its own, which no click in it backs, and the
-  // compositor may only mark it.
   base::CommandLine with_token(command_line);
   base::nix::ExtractXdgActivationTokenFromCmdLine(with_token);
 #endif
-  // A launch for a new Little ilo window, as the jump list's task and the Linux launcher's action
-  // run one: the app opens it for the Space in front, as the Mac's Dock item does (#693). The first
-  // launch's own, the app reads once its windows are up.
   if (command_line.HasSwitch(kNewLittleWindow)) {
     if (!process_startup && g_host.window_open_little) {
       g_host.window_open_little(g_host.context, 0, "", 0);
@@ -226,7 +206,6 @@ void OpenCommandLine(const base::CommandLine& command_line,
       urls.push_back(tab.url);
     }
   }
-  // A desktop file's or jump list's New Window or New Incognito Window, Chrome's switches.
   const bool private_window = command_line.HasSwitch("incognito");
   const bool new_window = private_window || command_line.HasSwitch("new-window");
   if (std::ranges::any_of(urls, &Opens)) {
@@ -239,8 +218,6 @@ void OpenCommandLine(const base::CommandLine& command_line,
 }
 #endif
 
-// A host's manifest from another browser's folders, said in the log, as the user can't see where
-// a host came from.
 base::FilePath FindNativeHost(const std::string& name) {
   fprintf(stderr, "browser: native host lookup %s\n", name.c_str());
   base::FilePath manifest = platform::FindOtherBrowsersNativeHost(name);
@@ -251,33 +228,19 @@ base::FilePath FindNativeHost(const std::string& name) {
   return manifest;
 }
 
-// The core's app-wide prefs, beside Chrome's in the data folder's Local State.
 void RegisterLocalState(PrefRegistrySimple* registry) {
   RegisterMiniPlayerPrefs(registry);
   system_engine::RegisterLocalStatePrefs(registry);
 }
 
-// Keeps the browser process up while it has no windows, which Chrome would otherwise quit at, and
-// tells the app when it can call in and when it has to stop. After that it logs the stages of
-// Chrome's teardown as each starts, with the time since the stop, so a slow quit says which it
-// was in (#959): the profiles, Chrome's known hang on the Mac, then the threads and their
-// blocking tasks.
 class ExtraParts : public ChromeBrowserMainExtraParts,
                    public ProfileManagerObserver,
                    public ProfileObserver {
  public:
-  // Chrome has just set its crash keys again, with the switches about:flags added.
   void PreCreateThreads() override {
     crash_reports::LeaveOutFolders();
-    // Before Chrome's performance manager makes its battery sampler, as its threads are made.
     InstallBatterySampler();
 #if BUILDFLAG(IS_WIN)
-    // A work account whose organisation requires a compliant device signs in only with Windows'
-    // own Microsoft sign-in, which Chromium leaves off unless a policy turns it on (#1345). It's
-    // on by default on a device joined or registered to a work or school directory, and stays off
-    // anywhere else, a home PC signed in with a personal Microsoft account too. The
-    // CloudAPAuthEnabled policy wins either way. Windows' answer is kept, and Chrome asks for it
-    // on this thread anyway as it loads the first profile, unless the device is in a local domain.
     if (base::win::IsJoinedToAzureAD()) {
       g_browser_process->local_state()->SetDefaultPrefValue(prefs::kCloudApAuthEnabled,
                                                             base::Value(1));
@@ -285,7 +248,6 @@ class ExtraParts : public ChromeBrowserMainExtraParts,
 #endif
   }
 
-  // Before Chrome stops taking factories, as the first profile is made.
   void PreProfileInit() override {
     system_engine::RegisterProfilePrefs();
     RegisterSearchPrefs();
@@ -306,14 +268,10 @@ class ExtraParts : public ChromeBrowserMainExtraParts,
   }
 
   void PreBrowserStart() override {
-    // A tab's "Leave site?" asks with the app's dialog, in place of the NSAlert Chrome installed.
     LeaveDialog::Install();
-    // Before any Browser, so before any page can float a window.
     WatchFloatingPages();
     keep_alive_ = std::make_unique<ScopedKeepAlive>(KeepAliveOrigin::APP_CONTROLLER,
                                                     KeepAliveRestartOption::DISABLED);
-    // A quit can start in Chrome too, such as from the Dock or the system logging out, and Chrome
-    // only says it's terminating once every Browser has closed.
     app_terminating_ = browser_shutdown::AddAppTerminatingCallback(
         base::BindOnce(&ExtraParts::OnAppTerminating, base::Unretained(this)));
   }
@@ -329,7 +287,6 @@ class ExtraParts : public ChromeBrowserMainExtraParts,
     sync::Start();
     WatchBatterySaver();
     AddAgentJobVoter();
-    // Once the Spaces the last launch saved are read, and so once the run loop is running.
     LoadSession(base::BindOnce([] {
       if (g_host.started) {
         g_host.started(g_host.context);
@@ -340,7 +297,6 @@ class ExtraParts : public ChromeBrowserMainExtraParts,
   }
 
   void PostMainMessageLoopRun() override {
-    // Their Browsers are gone: quitting closed them, and the run loop waited for that.
     widevine::Stop();
     FlushSession();
     Window::CloseAll();
@@ -364,8 +320,6 @@ class ExtraParts : public ChromeBrowserMainExtraParts,
     }
   }
 
-  // Every thread has stopped, the thread pool's blocking tasks done; then Chrome lets go of the
-  // browser process and returns to the app. Not after a start that never ran the loop.
   void PostDestroyThreads() override {
     if (!stopped_.is_null()) {
       LogStage("threads stopped");
@@ -390,28 +344,17 @@ class ExtraParts : public ChromeBrowserMainExtraParts,
   }
 
   void OnAppTerminating() {
-    // The line names the way a quit came, whatever started it: the app's own (bc_quit) logs its
-    // reason before this, and the system's Apple Event on the Mac too.
     fprintf(stderr, "browser: terminating, %s\n",
             ShutdownName(browser_shutdown::GetShutdownType()));
-    // Before the app's own hold goes, so the quit waits for the system's engine's stores.
     system_engine::WriteStoresAtQuit();
-    // And for a sign-in window's pages to leave history and the cache (bc_tab_keep_nothing), while
-    // their profile is still there: its tab closes only after this.
     for (Tab* tab : Tab::All()) {
       tab->ForgetKept();
     }
     keep_alive_.reset();
-    // The session keeps each regular window's frame and state while Chrome still has its native
-    // window: it closes them all as this returns (OnAppExiting's CloseAllWidgets), and a quit no
-    // page's tab kept as it closed would otherwise be kept at Window::CloseAll, with none (#3494).
     if (std::ranges::any_of(Window::All(), [](const Window* each) { return !each->own_space(); })) {
       KeepSession();
     }
-    // A remote-debugging switch, with the window Chrome doesn't open at startup, has Chrome hold
-    // the browser up until a client closes it over the protocol, so the user's quit never ended.
     ChromeDevToolsManagerDelegate::AllowBrowserToClose();
-    // Chrome clears its restart whenever a quit is stopped, in one place for every way one can be.
     PrefService* local_state = g_browser_process->local_state();
     const bool restarting = local_state->GetBoolean(prefs::kRestartLastSessionOnShutdown);
     if (g_host.quit_going_ahead && g_host.quit_going_ahead(g_host.context, restarting) &&
@@ -446,10 +389,6 @@ class ExtraParts : public ChromeBrowserMainExtraParts,
   base::ScopedMultiSourceObservation<Profile, ProfileObserver> profile_observations_{this};
 };
 
-// Chrome's provider of a digital ID, but a page in an agent's Space the user doesn't hold hears
-// that the user declined before Chrome's provider starts, so nothing is shown and no phone is
-// looked for (agent_permission_rule.h). Posted, as Chrome's provider answers later too: the request
-// that owns this lets go of it as it hears the answer.
 class AgentDigitalIdentityProvider : public content::DigitalIdentityProvider {
  public:
   explicit AgentDigitalIdentityProvider(std::unique_ptr<content::DigitalIdentityProvider> chrome)
@@ -492,7 +431,6 @@ class AgentDigitalIdentityProvider : public content::DigitalIdentityProvider {
   }
 
  private:
-  // Whether the request of the page in |contents| is declined, which |callback| then hears.
   static bool Declined(content::WebContents* contents, DigitalIdentityCallback& callback) {
     if (!NoDigitalIdentity(contents)) {
       return false;
@@ -518,12 +456,6 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
     return parts;
   }
 
-  // Chrome's, but a profile's session cookies, those with no expiry a sign-in often lives in, come
-  // back at every launch, as Chrome brings them back only when it restores the last session or
-  // after a crash (ProfileImpl::ShouldRestoreOldSessionCookies). ilo always brings its tabs back
-  // itself, with no startup preference for Chrome to read, so it keeps what they were signed in
-  // with too (#1934). Only where Chrome keeps them on disk at all: a profile's main partition, not
-  // an off-the-record profile's or an app's partition.
   void ConfigureNetworkContextParams(
       content::BrowserContext* context,
       bool in_memory,
@@ -539,10 +471,6 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
     }
   }
 
-  // Chrome's, and neither for a page in an agent's Space: the clipboard is read by a paste there
-  // only while the user holds the tab, and the picker for their files is never shown
-  // (agent_space_rule.h). Each is asked as the page reads or opens one, so a refusal has its
-  // entry in the activity log.
   bool IsClipboardPasteAllowed(content::RenderFrameHost* frame) override {
     if (RefusesInAgentSpace(agent_space_rule::Ask::kPaste, frame)) {
       NoteRefused(agent_permission_rule::Kind::kClipboardRead, frame);
@@ -558,9 +486,6 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
     return ChromeContentBrowserClient::IsFileSystemAccessApiFilePickerAllowed(contents);
   }
 
-  // Chrome's, but a load for a page in an agent's Space that the user doesn't hold is shown no
-  // chooser for a certificate of the user's: it ends as the engine cancels one, with nothing
-  // remembered for the site, and has its entry in the activity log.
   base::OnceClosure SelectClientCertificate(
       content::BrowserContext* context,
       int process_id,
@@ -569,17 +494,12 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
       net::ClientCertIdentityList certificates,
       std::unique_ptr<content::ClientCertificateDelegate> delegate) override {
     if (NoClientCertificate(contents, !certificates.empty())) {
-      // Letting go of |delegate| unanswered cancels the request.
       return base::OnceClosure();
     }
     return ChromeContentBrowserClient::SelectClientCertificate(
         context, process_id, contents, request, std::move(certificates), std::move(delegate));
   }
 
-  // Chrome's, but a page in an agent's Space the user doesn't hold gets the engine's own
-  // controller, which shows nothing and ends each of its asks as dismissed: no sheet offers it the
-  // user's accounts with another site. One is made for each request to sign in, so the hold is
-  // read at each.
   std::unique_ptr<content::IdentityRequestDialogController> CreateIdentityRequestDialogController(
       content::WebContents* contents) override {
     if (NoFederatedSignIn(contents)) {
@@ -588,16 +508,12 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
     return ChromeContentBrowserClient::CreateIdentityRequestDialogController(contents);
   }
 
-  // Chrome's, wrapped so a page in an agent's Space the user doesn't hold is shown nothing for a
-  // digital ID. One is made for each request, and the hold is read at each of its asks.
   std::unique_ptr<content::DigitalIdentityProvider> CreateDigitalIdentityProvider() override {
     std::unique_ptr<content::DigitalIdentityProvider> chrome =
         ChromeContentBrowserClient::CreateDigitalIdentityProvider();
     return chrome ? std::make_unique<AgentDigitalIdentityProvider>(std::move(chrome)) : nullptr;
   }
 
-  // Chrome's, but a page in an agent's Space opens no Picture in Picture window for a document,
-  // asked by its script or by Chrome for it as its tab is hidden (agent_space_rule.h).
   bool CanCreateWindow(content::RenderFrameHost* opener,
                        const GURL& opener_url,
                        const GURL& opener_top_level_frame_url,
@@ -621,7 +537,6 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
         no_javascript_access);
   }
 
-  // Chrome's, which give a page in an agent's Space none of its site's devices (agent_devices.h).
   content::UsbDelegate* GetUsbDelegate() override {
     if (!usb_delegate_) {
       usb_delegate_ = MakeUsbDelegate();
@@ -647,15 +562,12 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
     return bluetooth_delegate_.get();
   }
 
-  // Chrome's, answering as Tab leaves a tab's page at either end (focus_leaving.h).
   std::unique_ptr<content::WebContentsViewDelegate> GetWebContentsViewDelegate(
       content::WebContents* web_contents) override {
     return AnswerFocusLeaving(
         web_contents, ChromeContentBrowserClient::GetWebContentsViewDelegate(web_contents));
   }
 
-  // Every video's Picture in Picture window is the core's, which shows it at its media card while
-  // one asks, and in Chrome's own otherwise (card_video.h).
   std::unique_ptr<content::VideoOverlayWindow> CreateWindowForVideoPictureInPicture(
       content::VideoPictureInPictureWindowController* controller) override {
     return NewVideoWindow(
@@ -668,7 +580,6 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
                         base::Unretained(this), base::Unretained(controller)));
   }
 
-  // Chrome's, and the browser's own ad blocker where it blocks (ad_block.h).
   void WillCreateURLLoaderFactory(
       content::BrowserContext* browser_context,
       content::RenderFrameHost* frame,
@@ -694,8 +605,6 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
                     factory_builder);
   }
 
-  // Chrome's, but a tab the UI lets close itself (bc_tab_set_page_may_close) may, as Blink refuses
-  // window.close() to a page its own script didn't open once it has more than one history entry.
   void OverrideWebPreferences(content::WebContents* web_contents,
                               content::SiteInstance& main_frame_site,
                               blink::web_pref::WebPreferences* prefs) override {
@@ -728,9 +637,6 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
       content::RenderFrameHost* initiator_document,
       const net::IsolationInfo& isolation_info,
       mojo::PendingRemote<network::mojom::URLLoaderFactory>* out_factory) override {
-    // A page in an agent's Space opens no other app, as one Chrome's own agent acts on doesn't,
-    // and a saved "Always allow" doesn't count there. Handled, the navigation stops where it was,
-    // with no error page in place of the page, and the agent hears why (#1443).
     content::WebContents* contents = web_contents_getter.Run();
     if (contents && !OpenAppDialog::MayOpen(contents)) {
       LOG(ERROR) << "browser: agent tab " << Tab::IdOf(contents) << " refused " << url.scheme();
@@ -750,13 +656,12 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
   std::unique_ptr<content::BluetoothDelegate> bluetooth_delegate_;
 };
 
-// Chrome's, but for the page's URL and top origin, which Chrome records for its crash reports.
 class ContentClient : public ChromeContentClient {
  public:
   void SetActiveURL(const GURL& url, std::string top_origin) override {}
 };
 
-}  // namespace
+}
 
 const bc_host& Host() {
   return g_host;
@@ -765,12 +670,10 @@ const bc_host& Host() {
 namespace {
 
 bc_id g_last_id = 0;
-// The first id handed out once the last launch's session was read, or 0 without one.
 bc_id g_first_of_launch = 0;
-// Covers the ids a launch hands out after it last saved its session, should it then crash.
 constexpr bc_id kIdsSinceSaved = 1000;
 
-}  // namespace
+}
 
 bc_id NewId() {
   return ++g_last_id;
@@ -789,9 +692,6 @@ bool FromEarlierLaunch(bc_id id) {
   return id < g_first_of_launch;
 }
 
-// Keeps the app's callbacks and puts the core's hooks in Chrome. It runs before ChromeMain makes
-// the AtExitManager, so nothing here or in what it calls may reach a Chromium Singleton (#3636
-// crashed every launch so); that waits for ExtraParts.
 void Install(const bc_host& host) {
   g_host = host;
   ProductName() = host.product ? host.product : "";
@@ -799,9 +699,7 @@ void Install(const bc_host& host) {
   g_browser_core_product_name = &ShownProductName;
   g_browser_core_supplies_windows = true;
   g_browser_core_adjust_navigate = &Window::AdjustNavigate;
-  // A tab's Cast dialog is the app's card, in place of the Views dialog.
   g_browser_core_cast_dialog = &CastDialog::For;
-  // An agent's tab never has Chrome's warning before http, whose Continue to site is the user's.
   g_browser_core_no_http_warning = &TakesHttpWarning;
   g_browser_core_can_dock_devtools = &Window::CanDockDevTools;
   g_browser_core_update_devtools = &Window::UpdateDevTools;
@@ -861,17 +759,14 @@ void Install(const bc_host& host) {
 
 int Run(int argc, const char** argv, const bc_host& host) {
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
-  // Chromium's own executable starts Chromium here, and loads the app (platform/app_library.h).
   return 1;
 #else
   Install(host);
-  // Only the browser's process logs its end: a helper's has a type.
   const bool browser = std::none_of(argv, argv + argc, [](const char* arg) {
     return std::string_view(arg).starts_with("--type=");
   });
   const int status = ChromeMain(argc, argv);
   if (browser) {
-    // check.sh reads this line, the last the browser logs as it ends cleanly.
     fprintf(stderr, "browser: exited with status %d\n", status);
   }
   return status;
@@ -879,15 +774,11 @@ int Run(int argc, const char** argv, const bc_host& host) {
 }
 
 void Quit() {
-  // Posted, so the quit starts once the event that asked for it is done: started from inside the
-  // app's key event for ⌘Q, the tab closed and its Browser never did.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
                                                               base::BindOnce(&chrome::AttemptExit));
 }
 
 void Restart() {
-  // Posted as Quit is. Chrome starts its executable again with this one's switches once it has
-  // quit, and --no-startup-window keeps Chrome from bringing back its own windows over the app's.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&chrome::AttemptRestart));
 }
@@ -901,10 +792,6 @@ std::optional<int> MainDelegate::BasicStartupComplete() {
   base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
   if (!command_line->HasSwitch(switches::kProcessType)) {
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
-    // First, so the features below join the app's rather than being replaced by them. The app's
-    // switches go after the ones Chromium was given, which still win.
-    // The arguments the process was given, which the app reads its switches from, as Chromium read
-    // them: on Linux it has since written its process title over them (#605).
     std::vector<std::string> given;
     for (const base::CommandLine::StringType& arg : command_line->argv()) {
 #if BUILDFLAG(IS_WIN)
@@ -929,59 +816,32 @@ std::optional<int> MainDelegate::BasicStartupComplete() {
       app_argv.push_back(app_switch);
 #endif
     }
-    command_line->AppendArguments(base::CommandLine(app_argv), /*include_program=*/false);
+    command_line->AppendArguments(base::CommandLine(app_argv), false);
 #endif
 #if BUILDFLAG(IS_LINUX)
-    // The desktop's own protocol, not Chrome's auto pick: the app's UI joins the browser window on
-    // the same connection, as a subsurface on Wayland and a child window on X11
-    // (platform/linux/window_views.cc).
     if (!command_line->HasSwitch(switches::kOzonePlatform)) {
       const bool wayland = getenv("WAYLAND_DISPLAY") && *getenv("WAYLAND_DISPLAY");
       command_line->AppendSwitchASCII(switches::kOzonePlatform, wayland ? "wayland" : "x11");
     }
 #endif
-    // The app opens windows through the core, and Chrome's first run and default-browser prompts
-    // are Chrome's UI, not ours.
     command_line->AppendSwitch(switches::kNoStartupWindow);
     command_line->AppendSwitch(switches::kNoFirstRun);
     command_line->AppendSwitch(switches::kNoDefaultBrowserCheck);
-    // A pinned tab the user closes unloads in place, keeping its tab and the id the app knows it by.
-    // A discard of Chrome's own then keeps theirs too.
     std::string features = command_line->GetSwitchValueASCII(switches::kEnableFeatures);
     features += features.empty() ? "" : ",";
-    // And a page asks to share the screen only from a click or a key, as the spec and the other two
-    // engines have it, so none puts the picker up unasked; the promise it gets otherwise is refused,
-    // with no UI of ours (decision 12, #2456). As a feature, not a Blink one: the browser reads it to
-    // tell the page whether a call needs the click (capture_policy_utils.cc), and Blink's own follows
-    // it. Blink's alone refused nothing, as the browser said no click was needed.
     command_line->AppendSwitchASCII(
         switches::kEnableFeatures,
         features + features::kWebContentsDiscard.name + "," +
             blink::features::kGetDisplayMediaRequiresUserActivation.name);
-    // A profile's sessionStorage stays on disk across a launch, as Chrome keeps it when it restores
-    // the last session, for the tabs the Spaces bring back to find theirs again; the core deletes
-    // what no tab came back for once they're back (RestoreSession). Chrome otherwise clears it all
-    // as the profile starts, ilo having no startup preference for it to read (#1934).
     std::string disabled = command_line->GetSwitchValueASCII(switches::kDisableFeatures);
     disabled += disabled.empty() ? "" : ",";
-    // And a new extension isn't pinned, as on 156, unless the browser imported from pinned it (the
-    // app's import/extensions.rs): Chromium 157 pins each one as it's installed. And Chrome's urgent
-    // discarding, on the Mac and Windows, doesn't let a page go when memory is short by Chrome's
-    // checks alone, which keep neither a call that only listens, an agent's tab nor a page that asks
-    // before it's left: the core's own listener picks by its checks (idle_unload.cc).
     command_line->AppendSwitchASCII(
         switches::kDisableFeatures,
         disabled + features::kClearSessionStorageDiskStateOnStartup.name + "," +
             features::kExtensionsPinnedByDefault.name + "," +
             performance_manager::features::kUrgentPageDiscarding.name);
-    // Blink's eye in a password field, Chrome's on Windows: it shows only once the user types into
-    // the empty field, and goes, masking it again, as the field loses focus or is filled in or set
-    // by the page, so a saved password is never shown. The core blurs a tab's page each time the
-    // tab becomes an agent's to act in, so no agent sees one the user showed (agent_session.cc).
     std::string blink = command_line->GetSwitchValueASCII(switches::kEnableBlinkFeatures);
     blink += blink.empty() ? "" : ",";
-    // And ⌥-click on a link opens it in a split view, as Arc's does, not Chrome's download
-    // (chromium-core-alt-click-split.patch).
     command_line->AppendSwitchASCII(switches::kEnableBlinkFeatures,
                                     blink + "PasswordReveal,AltClickSplitView");
 #if BUILDFLAG(IS_MAC)
@@ -992,20 +852,16 @@ std::optional<int> MainDelegate::BasicStartupComplete() {
 }
 
 void MainDelegate::PreSandboxStartup() {
-  // Chrome's starts Crashpad, which in the browser process reads where to write its reports.
   if (!base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kProcessType)) {
     crash_reports::PlaceReports();
   }
   ChromeMainDelegate::PreSandboxStartup();
 #if BUILDFLAG(IS_LINUX)
-  // An administrator's policies, under ilo's name rather than every Chromium's /etc/chromium
-  // (docs/policies.md). The Flatpak, whose /etc is its runtime's, reads them where its extension
-  // point mounts them, as Flathub's Chromium does. Not created: only an administrator makes it.
   const base::FilePath policies(base::PathExists(base::FilePath("/.flatpak-info"))
                                     ? "/app/ilo/extensions/policies"
                                     : "/etc/ilo/policies");
   base::PathService::OverrideAndCreateIfNeeded(chrome::DIR_POLICY_FILES, policies,
-                                               /*is_absolute=*/true, /*create=*/false);
+                                               true, false);
 #endif
   crash_reports::LeaveOutPages();
   crash_reports::LeaveOutFolders();
@@ -1013,7 +869,6 @@ void MainDelegate::PreSandboxStartup() {
 
 #if BUILDFLAG(IS_LINUX)
 void MainDelegate::ZygoteForked() {
-  // Chrome's starts Crashpad in a page's process as the zygote forks it.
   ChromeMainDelegate::ZygoteForked();
   crash_reports::LeaveOutPages();
   crash_reports::LeaveOutFolders();
@@ -1021,19 +876,13 @@ void MainDelegate::ZygoteForked() {
 #endif
 
 content::ContentClient* MainDelegate::CreateContentClient() {
-  // In place of ChromeMainDelegate's, which is its member, in every process.
   static base::NoDestructor<ContentClient> content_client;
   return content_client.get();
 }
 
 #if BUILDFLAG(IS_MAC)
-// The Mac hears launching before Chromium takes the profile's lock, about 20 ms sooner, as it has
-// no early thread to lose and only a hand-run binary makes a second process, whose launch window
-// shows until the running ilo answers (#2494).
 std::optional<int> MainDelegate::PreBrowserMain() {
   std::optional<int> exit_code = ChromeMainDelegate::PreBrowserMain();
-  // Chrome's PreBrowserMain made NSApp, which the app can't make before it: Chrome's class reads
-  // the command line as it's made.
   if (!exit_code && g_host.launching) {
     g_host.launching(g_host.context);
   }
@@ -1042,9 +891,6 @@ std::optional<int> MainDelegate::PreBrowserMain() {
 #else
 std::optional<int> MainDelegate::PostEarlyInitialization(InvokedIn invoked_in) {
   std::optional<int> exit_code = ChromeMainDelegate::PostEarlyInitialization(invoked_in);
-  // In the browser process, once Chromium has the profile's lock: a launch that hands its links to
-  // the browser running already has an exit code here and goes, so it puts nothing on screen and
-  // starts nothing the app would have to stop, even when two launch at once (#2494).
   if (!exit_code && std::holds_alternative<InvokedInBrowserProcess>(invoked_in) &&
       g_host.launching) {
     g_host.launching(g_host.context);
@@ -1054,16 +900,14 @@ std::optional<int> MainDelegate::PostEarlyInitialization(InvokedIn invoked_in) {
 #endif
 
 content::ContentBrowserClient* MainDelegate::CreateContentBrowserClient() {
-  // As ChromeMainDelegate's, with our client in place of Chrome's.
   chrome_content_browser_client_ = std::make_unique<ContentBrowserClient>();
   chrome_content_browser_client_->SetSamplingProfiler(std::move(sampling_profiler_));
   return chrome_content_browser_client_.get();
 }
 
 content::ContentUtilityClient* MainDelegate::CreateContentUtilityClient() {
-  // As ChromeMainDelegate's, with ours in place of Chrome's, which ours runs first.
   utility_client_ = std::make_unique<UtilityClient>();
   return utility_client_.get();
 }
 
-}  // namespace browser_core
+}

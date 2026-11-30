@@ -1,15 +1,7 @@
-//! AppleScript's way in (scripting.mm, ilo.sdef, #704): what the Mac's host asks for a script, which
-//! the app answers from what each window's sidebar shows, and the commands, which go through the
-//! UI's own paths, as a click's do: Shell's for a Space or a tab shown, ⌘N's window, ⌘T's tab, a
-//! link from another app's. Settings › Other apps' switch lets scripts in, and the Agents log each
-//! Apple Event once (agents/scripts.rs).
-
 use super::*;
 use browser::agents::scripts;
 use browser::product::PRODUCT;
 
-/// Copies `text` into `out` as bc_space_name copies: up to `capacity` less one bytes, then a nul,
-/// and returns its whole length.
 fn copy_out(text: &str, out: *mut c_char, capacity: usize) -> usize {
     if !out.is_null() && capacity > 0 {
         let bytes = text.as_bytes();
@@ -39,8 +31,6 @@ fn text_in(text: *const c_char) -> String {
         .into_owned()
 }
 
-/// Logs the Apple Event `event`, refused for `refused` if that isn't empty, and says why it may
-/// not go ahead, if it may not: the switch off, else `refused`.
 fn logged(
     event: u64,
     sender: *const c_char,
@@ -69,7 +59,6 @@ fn logged(
     }
 }
 
-/// The regular window in front, whose Spaces every regular window lists, not a private one's.
 fn front_regular() -> u64 {
     WINDOWS.with_borrow(|windows| {
         (windows.iter())
@@ -78,12 +67,10 @@ fn front_regular() -> u64 {
     })
 }
 
-/// What the front regular window's shell says, as every one lists the same Spaces and tabs.
 fn read_front<R: Default>(read: impl FnOnce(&mut Shell) -> R) -> R {
     update_window(front_regular(), |shell, _| read(shell)).unwrap_or_default()
 }
 
-/// Whether `tab` is one of the user's Spaces' in `shell`, which a script may read.
 fn users_tab(shell: &Shell, tab: u64) -> bool {
     (shell.script_spaces().into_iter()).any(|space| shell.script_tabs(space).contains(&tab))
 }
@@ -93,7 +80,6 @@ extern "C" fn allowed(event: u64, sender: *const c_char, action: *const c_char) 
 }
 
 extern "C" fn windows(out: *mut u64, capacity: usize) -> usize {
-    // The core's, front to back, which leaves private windows out, of those the app has.
     let open: Vec<u64> = WINDOWS.with_borrow(|windows| {
         (windows.iter())
             .filter(|window| !window.private)
@@ -211,7 +197,6 @@ extern "C" fn new_window(
         return 0;
     }
     let mut opened = 0;
-    // As ⌘N's: from the regular window in front, showing its Space with no page.
     update_app(|cx| opened = open_window_after(front_regular(), cx).unwrap_or(0));
     opened
 }
@@ -239,8 +224,6 @@ extern "C" fn new_tab(
         copy_out(&refused, why, capacity);
         return 0;
     }
-    // At the application: as a link from another app, which Settings › Links sends where its
-    // rules say, by default to Little ilo, which opens once this is over.
     if window == 0 {
         let shown = open_links_in(front().0, &[url]).unwrap_or(front().0);
         return unsafe { bc::bc_window_selected(shown) };
@@ -250,7 +233,6 @@ extern "C" fn new_tab(
     {
         return 0;
     }
-    // As ⌘T's tab with the address typed: at the top of Today in the Space shown, shown.
     let tab = open_tab_behind(window, &url, false);
     if tab != 0 {
         unsafe { bc::bc_window_select(window, tab) };
@@ -258,7 +240,6 @@ extern "C" fn new_tab(
     tab
 }
 
-/// Why a command was refused, as the script's error says it.
 fn refusal(refused: &str) -> String {
     match refused {
         "" | scripts::OFF => format!("Scripts are off in {PRODUCT}'s Settings › Other apps."),
@@ -270,7 +251,6 @@ fn refusal(refused: &str) -> String {
     }
 }
 
-/// The host of `url`, as the log names a page.
 fn site_of(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
@@ -294,7 +274,6 @@ static SCRIPTING: platform::host_scripting = platform::host_scripting {
     new_tab,
 };
 
-/// Answers scripts, on the Mac, from now on.
 pub(crate) fn answer_scripts() {
     #[cfg(target_os = "macos")]
     unsafe {

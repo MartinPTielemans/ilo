@@ -3,7 +3,6 @@ import SwiftUI
 import WebKit
 
 extension AccountError {
-  /// The error in a sentence for the user.
   var sentence: String {
     switch self {
     case .server(let said): said
@@ -17,21 +16,15 @@ private func sentence(for error: any Error) -> String {
   (error as? AccountError)?.sentence ?? error.localizedDescription
 }
 
-/// Signing in, in one sheet from the foot of the screen: the server, then the recovery words or
-/// a pairing, then the first download. It closes itself when the account's Spaces are open, and
-/// put away before that it leaves the phone's own tabs as they were.
 struct SignInSheet: View {
   @Environment(Browser.self) private var browser
   @Environment(PhoneAccount.self) private var phone
-  /// The server's sign-in page, over the sheet. Kept here, where no step's leaving takes it down.
   @State private var page: SignInPage?
   @State private var problem: String?
   @State private var working = false
 
   var body: some View {
     let phase = phone.accountPhase
-    // Over the keyboard with the phone on its side a step is taller than its room: it scrolls
-    // from its controls, which are its lowest.
     SheetRows {
       VStack(alignment: .leading, spacing: 0) {
         switch phase {
@@ -80,8 +73,6 @@ struct SignInSheet: View {
   }
 }
 
-/// What every step starts with: what it is, and one sentence. The words keep the lists' text
-/// column, and the plates under them hang out to the sheet's edge.
 private struct StepHead: View {
   let title: String
   let text: String
@@ -104,7 +95,6 @@ private struct StepHead: View {
   }
 }
 
-/// A line that says what went wrong, right above the controls it concerns.
 private struct ProblemLine: View {
   let text: String?
 
@@ -120,7 +110,6 @@ private struct ProblemLine: View {
   }
 }
 
-/// A quiet way out or aside, under or beside a step's main control.
 private struct QuietButton: View {
   let title: String
   let action: () -> Void
@@ -138,7 +127,6 @@ private struct QuietButton: View {
   }
 }
 
-/// No account on this phone: which server, then its own sign-in page.
 private struct ServerStep: View {
   let problem: String?
   let working: Bool
@@ -153,7 +141,6 @@ private struct ServerStep: View {
 
   var body: some View {
     StepHead(title: "Sign in", text: "Your Spaces and tabs sync between this phone and ilo on your computer.")
-    // The account's own word comes when it signed this phone out by itself.
     ProblemLine(text: notAnAddress ? "That isn't a server's address." : problem ?? phone.accountProblem)
 
     if ownServer {
@@ -204,8 +191,6 @@ private struct ServerStep: View {
   }
 }
 
-/// Signed in, but the account's data stays closed until this phone has its secret: the 24
-/// recovery words, or a yes from a device that has it.
 private struct WordsStep: View {
   @Environment(Browser.self) private var browser
   @Environment(PhoneAccount.self) private var phone
@@ -248,16 +233,13 @@ private struct WordsStep: View {
         problem = nil
         guard new.contains(where: \.isNewline) else { return }
         if new.filter({ !$0.isNewline }) == old {
-          // Return: the way on when the words are all there, and never a new line.
           text = old
           if complete, !working { submit() }
         } else {
-          // A list pasted a word to a line.
           text = new.split(whereSeparator: \.isNewline).joined(separator: " ")
         }
       }
 
-    // Right above the keyboard: the words the one being typed could be, or the way on.
     Group {
       if complete {
         Button(working ? "Opening…" : "Open my account", action: submit)
@@ -317,7 +299,6 @@ private struct WordsStep: View {
   }
 }
 
-/// Another of the account's devices is asked whether to let this phone in.
 private struct PairingStep: View {
   let code: String
 
@@ -355,7 +336,6 @@ private struct PairingStep: View {
   }
 }
 
-/// The first download of the account's Spaces.
 private struct StartingStep: View {
   @Environment(PhoneAccount.self) private var phone
   @Environment(\.palette) private var palette
@@ -372,7 +352,6 @@ private struct StartingStep: View {
   }
 }
 
-/// Out of an account that hasn't opened yet. The phone's own tabs were never its, and stay.
 private struct SignOutButton: View {
   @Environment(Browser.self) private var browser
 
@@ -384,17 +363,11 @@ private struct SignOutButton: View {
   }
 }
 
-/// Lifts a sheet over the keyboard by the keyboard's own frame as the system announces it: the
-/// system's inset goes stale behind the sign-in page's cover.
 struct OverKeyboard: ViewModifier {
-  /// Where the screen ends and where the keyboard starts, both down the screen.
   @State private var end: CGFloat = 0
   @State private var keyboard = CGFloat.infinity
 
   func body(content: Content) -> some View {
-    // The sheet lies over a filler that is the screen's room and no more: a frame around the sheet
-    // would grow with a sheet that wants more than the room over the keyboard, and what grows past
-    // the screen moves everything laid out with it.
     Color.clear
       .overlay(alignment: .bottom) { content.padding(.bottom, max(0, end - keyboard)) }
       .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end = $0 }
@@ -406,11 +379,7 @@ struct OverKeyboard: ViewModifier {
   }
 }
 
-/// Keeps what's under a sheet with a field in it where it was while the sheet rides the keyboard,
-/// and until a keyboard the sheet leaves behind has gone: one still on its way out would squeeze
-/// the Space for a moment.
 struct UnderFieldSheet: ViewModifier {
-  /// Whether the sheet is up.
   let up: Bool
   @State private var keyboardUp = false
   @State private var leaving = false
@@ -420,7 +389,6 @@ struct UnderFieldSheet: ViewModifier {
       .ignoresSafeArea(.keyboard, edges: up || leaving ? .bottom : [])
       .onChange(of: up) { if !up { leaving = keyboardUp } }
       .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-        // A keyboard coming up is another field's, which the Space makes room for as ever.
         keyboardUp = true
         leaving = false
       }
@@ -431,11 +399,8 @@ struct UnderFieldSheet: ViewModifier {
   }
 }
 
-/// The server's sign-in page, in a web view that keeps nothing afterwards. The address it sends
-/// the page on to when it's done is taken, not loaded.
 private struct SignInWeb: View {
   let page: SignInPage
-  /// The redirect the page ended on, or nothing if the user closed it.
   let done: (URL?) -> Void
 
   @Environment(\.palette) private var palette
@@ -467,7 +432,6 @@ private struct SignInWeb: View {
       }
       Pill {
         RoundButton(symbol: "xmark", label: "Close") { done(nil) }
-        // Where the password is going, for the user to check.
         HostLabel(url: model?.url ?? page.url)
           .foregroundStyle(palette.text)
           .frame(maxWidth: .infinity)
@@ -476,7 +440,6 @@ private struct SignInWeb: View {
       .padding(.horizontal, Bar.side)
       .padding(.bottom, Bar.gap)
     }
-    // The status bar's band takes the page's colour, as a tab's does.
     .background { Color(uiColor: model?.ground ?? .systemBackground).ignoresSafeArea() }
     .onAppear {
       if model == nil { model = SignInModel(page: page, done: done) }
@@ -504,7 +467,6 @@ private final class SignInModel: NSObject, WKNavigationDelegate {
     self.page = page
     self.done = done
     let configuration = WKWebViewConfiguration()
-    // The account's password is typed here: nothing of the visit stays on the phone.
     configuration.websiteDataStore = .nonPersistent()
     webView = WKWebView(frame: .zero, configuration: configuration)
     webView.scrollView.contentInset.bottom = Bar.height + Bar.gap
@@ -522,7 +484,6 @@ private final class SignInModel: NSObject, WKNavigationDelegate {
     guard let url = action.request.url else { return .cancel }
     let redirect = page.redirect
     if url.scheme == redirect.scheme, url.host() == redirect.host(), url.port == redirect.port, url.path() == redirect.path() {
-      // The page's keyboard goes with the page, before the next step brings its own.
       webView.endEditing(true)
       done(url)
       return .cancel
@@ -541,7 +502,6 @@ private final class SignInModel: NSObject, WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
     let error = error as NSError
-    // The redirect that ends the sign-in is stopped on purpose.
     if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
     if error.domain == "WebKitErrorDomain", error.code == 102 { return }
     failure = error.localizedDescription

@@ -1,12 +1,4 @@
 # check.sh runs this at 351.
-# A page that steps its own history without pause, back and forth between two entries of one
-# document as an app's router does, and has a beforeunload listener that answers at once: ⌘W
-# closes its tab, and ⌘Q, answering Quit, quits, the first time each is asked. Chromium committed
-# each step in the page's own frame and cleared there its wait for the page's answer to the close
-# or the quit, then dropped the answer, so neither came (#3920). Blink lets a page make 200 such
-# steps in 10 s, which this page would use up before either is asked, so the launch lifts that
-# limit: a router stepping at the limit's 20 a second meets the same drop, only less often. Each
-# row has a launch of its own, and the check says how each went before it fails.
 
 serve
 printf '%s' '<title>history</title>
@@ -20,8 +12,6 @@ addEventListener("popstate", () => setTimeout(step));
 addEventListener("load", () => setTimeout(step));
 </script>' > "$out/site/quit-history.html"
 
-# Starts the app for the row $1, its log quit-history-$1.log, on a profile with no Spaces saved,
-# with the page, and waits until the page's history is stepping. Sets $tab to the page's tab.
 start() {
   row=$1
   log="$out/quit-history-$row.log"
@@ -36,8 +26,6 @@ start() {
   await "^browser: page $tab back [0-9]* forward 1 " ||
     fail "$row: the page's history didn't step back, so there was nothing for the row to ask during"
 }
-# The row missed what it waited for: notes the wait with the row's lines, for the end, and ends
-# the app, which a close or quit still waiting on the page would leave running.
 missed() {
   missing="$missing
 FAIL: $1

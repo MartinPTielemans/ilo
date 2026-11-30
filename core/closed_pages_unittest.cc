@@ -52,14 +52,12 @@ class FakeClient : public sessions::TabRestoreServiceClient {
   void GetLastSession(sessions::GetLastSessionCallback) override {}
 };
 
-// Chromium's own helper keeps the entries and deletes from them, as TabRestoreServiceImpl's does;
-// only the saving is left out.
 class FakeService : public sessions::TabRestoreService {
  public:
   FakeService() : helper_(this, &client_, nullptr) {}
 
   void Add(std::unique_ptr<sessions::tab_restore::Entry> entry) {
-    ASSERT_TRUE(helper_.AddEntry(std::move(entry), /*notify=*/true, /*to_front=*/true));
+    ASSERT_TRUE(helper_.AddEntry(std::move(entry), true, true));
   }
   int deletions() const { return deletions_; }
 
@@ -112,7 +110,6 @@ class FakeService : public sessions::TabRestoreService {
   int deletions_ = 0;
 };
 
-// A closed tab whose navigations have these unique ids, at its last.
 std::unique_ptr<Tab> ClosedTab(const std::vector<int>& navigations) {
   auto tab = std::make_unique<Tab>();
   for (int id : navigations) {
@@ -153,7 +150,6 @@ TEST_F(ClosedPagesTest, ATabMadeOnlyOfPagesThatKeptNothingIsTakenOutAsItIsRecord
   closed.Forget({11, 12});
   EXPECT_EQ(service_.deletions(), 0) << "an entry holding none of them is left as it is";
 
-  // Recorded after the tab let them go, as a window that closes with the quit is.
   service_.Add(ClosedTab({11, 12}));
   ASSERT_EQ(service_.entries().size(), 1u);
   const auto& kept = *service_.entries().front();
@@ -168,7 +164,6 @@ TEST_F(ClosedPagesTest, AWindowWithOneTabThatKeptNothingKeepsItsOtherTabs) {
   tabs.push_back(ClosedTab({1, 21}));
   tabs.push_back(ClosedTab({2, 3}));
   tabs.push_back(ClosedTab({4}));
-  // Recorded before the tab closes, as a window that closes with the tab in it is.
   service_.Add(ClosedWindow(std::move(tabs)));
   closed.Forget({1, 21});
 
@@ -198,11 +193,10 @@ TEST_F(ClosedPagesTest, AWindowLeftWithOneTabIsKeptAsThatTabAsChromiumKeepsIt) {
 TEST_F(ClosedPagesTest, AnEntryReadBackFromTheDiskIsNeverTakenForOne) {
   ClosedPages closed(&service_);
   closed.Forget({0, 41});
-  // The file keeps no ids, so what it read back has 0.
   service_.Add(ClosedTab({0, 0}));
   ASSERT_EQ(service_.entries().size(), 1u);
   EXPECT_EQ(service_.deletions(), 0);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

@@ -1,22 +1,7 @@
-//! The arguments the app gives Chromium as the browser starts.
-
-/// Chromium's arguments from the app's `own` switches and the arguments the process was `given`,
-/// its program first. The switches given come after the app's, so they override them: Chromium
-/// keeps a repeated switch's last value. The feature lists are the exception: the app's and the
-/// given ones are joined into one switch each, so a launcher's own list, as the Flatpak's Cobalt
-/// gives, doesn't turn the app's back off (#3158).
-///
-/// On the Mac the app starts Chromium (`bc_main`) with all of them: the program, the switches, and
-/// the pages and files it was given. On Windows and Linux Chromium has `started` with the given
-/// arguments, and the core adds what the app returns to them (`BC_APP_ENTRY`), so there it's the
-/// switches alone: the program, or a page given, would be one more argument there, which Chromium
-/// reads as a link from another app to open (#911). The core adds the joined lists after the given
-/// ones, so they're the ones Chromium keeps.
 pub fn chromium_args(given: Vec<String>, own: Vec<String>, started: bool) -> Vec<String> {
     let mut given = given.into_iter();
     let program = given.next();
     let mut given: Vec<String> = given.collect();
-    // Chromium reads what follows a bare "--" as arguments, never switches.
     let after = given.split_off(
         given
             .iter()
@@ -34,11 +19,8 @@ pub fn chromium_args(given: Vec<String>, own: Vec<String>, started: bool) -> Vec
         .collect()
 }
 
-/// The feature lists Chromium reads, each of which it keeps only the last of.
 const FEATURE_LISTS: [&str; 2] = ["enable-features", "disable-features"];
 
-/// `args` with each feature list's switches joined into one, where the first was, its features in
-/// order and each once.
 fn join_feature_lists(args: impl IntoIterator<Item = String>) -> Vec<String> {
     let args: Vec<String> = args.into_iter().collect();
     let mut joined: [Vec<&str>; 2] = Default::default();
@@ -72,7 +54,6 @@ fn join_feature_lists(args: impl IntoIterator<Item = String>) -> Vec<String> {
     out
 }
 
-/// Which of FEATURE_LISTS `arg` gives, and its features, as Chromium reads the switch.
 fn feature_list(arg: &str) -> Option<(usize, &str)> {
     let name = ["--", "-"]
         .iter()
@@ -84,8 +65,6 @@ fn feature_list(arg: &str) -> Option<(usize, &str)> {
         .find_map(|(list, switch)| Some((list, name.strip_prefix(switch)?.strip_prefix('=')?)))
 }
 
-/// Whether Chromium reads `arg` as a switch: "--name", "-name", or on Windows "/name" too
-/// (base::CommandLine).
 fn is_switch(arg: &str) -> bool {
     let prefixes: &[&str] = if cfg!(windows) {
         &["--", "-", "/"]
@@ -97,14 +76,8 @@ fn is_switch(arg: &str) -> bool {
         .any(|prefix| arg.len() > prefix.len() && arg.starts_with(prefix))
 }
 
-/// The switch that keeps Chromium to its FATAL lines in a launch the checks don't run (`checked`),
-/// unless the arguments it was `given` ask for its logging, as a launch to debug it does. A
-/// release build writes Chromium's ERROR lines to stderr, which a desktop can keep, and the core's
-/// and Chromium's own can name a site the user browses (#3731). A check reads the core's lines, so
-/// a launch it runs keeps them.
 pub fn quiet_log_level(checked: bool, given: &[String]) -> Option<String> {
     const ASKED: [&str; 4] = ["enable-logging", "v", "vmodule", "log-level"];
-    // Chromium reads what follows a bare "--" as arguments, never switches.
     let asked = given
         .iter()
         .take_while(|arg| *arg != "--")
@@ -113,14 +86,9 @@ pub fn quiet_log_level(checked: bool, given: &[String]) -> Option<String> {
             let name = arg.trim_start_matches(['-', '/']);
             ASKED.contains(&name.split('=').next().unwrap_or(name))
         });
-    // 3 is logging::LOGGING_FATAL, which Chromium writes at any level.
     (!checked && !asked).then(|| "--log-level=3".to_string())
 }
 
-/// Whether this launch will exit as soon as Chromium has read the `profile`'s lock, as it reads it
-/// just after the app's `launching`: it hands its links to the ilo that holds the lock, or the
-/// lock is another computer's (ProcessSingleton::NotifyOtherProcessWithTimeout). Work the app
-/// starts for a window must not run then: the process exits under it (#2488).
 #[cfg(target_os = "linux")]
 pub fn exits_at_lock(profile: &std::path::Path) -> bool {
     let Ok(lock) = std::fs::read_link(profile.join("SingletonLock")) else {
@@ -139,9 +107,6 @@ pub fn exits_at_lock(profile: &std::path::Path) -> bool {
     )
 }
 
-/// exits_at_lock for a lock reading `lock`, "<host>-<pid>", on `host` in process `own`, with
-/// `runs_this_program` saying whether a process is another copy of this program, as Chromium's
-/// IsChromeProcess does.
 #[cfg(target_os = "linux")]
 fn lock_exits(lock: &str, host: &str, own: u32, runs_this_program: impl Fn(u32) -> bool) -> bool {
     let Some((lock_host, pid)) = lock.rsplit_once('-') else {
@@ -150,14 +115,10 @@ fn lock_exits(lock: &str, host: &str, own: u32, runs_this_program: impl Fn(u32) 
     let Ok(pid) = pid.parse::<u32>() else {
         return false;
     };
-    // Chromium takes a lock it finds stale, whose process is gone or isn't ilo, or is this one.
     let held = pid != own && runs_this_program(pid);
     !lock_host.is_empty() && (held || lock_host != host)
 }
 
-/// exits_at_lock on Windows, where the ilo that holds the `profile` keeps its "lockfile" open
-/// with no one else let write to it (ProcessSingleton::Create): an ilo that has quit, even
-/// crashed, has closed it.
 #[cfg(target_os = "windows")]
 pub fn exits_at_lock(profile: &std::path::Path) -> bool {
     const ERROR_SHARING_VIOLATION: i32 = 32;
@@ -234,7 +195,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ilo-lock-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert!(!exits_at_lock(&dir));
-        // A lock this test process holds is its own, which Chromium takes.
         let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
         let lock = dir.join("SingletonLock");
         std::os::unix::fs::symlink(format!("{}-{}", host.trim(), std::process::id()), &lock)
@@ -251,7 +211,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ilo-lock-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert!(!exits_at_lock(&dir), "no lockfile");
-        // As Chromium holds it: open for writing, others only let read.
         let held = std::fs::OpenOptions::new()
             .write(true)
             .create(true)
@@ -269,8 +228,6 @@ mod tests {
         args.iter().map(|arg| arg.to_string()).collect()
     }
 
-    /// The links Chromium opens on Windows and Linux: the arguments it started with that aren't
-    /// switches, then the ones in what the app returned, which the core adds after them.
     fn opened(given: &[&str]) -> Vec<String> {
         let own = strings(&["--user-data-dir=/profile"]);
         let added = chromium_args(strings(given), own, true);
@@ -286,7 +243,6 @@ mod tests {
 
     #[test]
     fn a_launch_opens_only_the_pages_and_files_it_was_given_once() {
-        // On Windows a path starting with "/" is a switch, as Chromium reads it.
         let file = if cfg!(windows) {
             r"C:\Users\ada\page.html"
         } else {
@@ -333,7 +289,6 @@ mod tests {
 
     #[test]
     fn a_launchers_feature_lists_join_the_apps_own() {
-        // As the Flatpak's Cobalt gives them (#3158): Chromium would keep only the last.
         let own = strings(&[
             "--user-data-dir=/profile",
             "--disable-features=LinkCopiedToast,TabHoverCardImages",

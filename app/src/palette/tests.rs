@@ -4,8 +4,6 @@ use crate::theme::Appearance;
 use crate::tokens::palette::{LIGHT_SPACE_TINT, LIGHT_TINT, SPACE_TINT, TINT};
 use crate::tokens::space_transparency::{HOVERED_TITLE, HOVERED_TITLE_PAST};
 
-/// A theme as the design sweep (#320) names one: `count` colours, the main one at `hue` degrees,
-/// HSL `saturation` and `lightness` (its distance from the field's centre).
 fn theme(
     count: usize,
     grain: f32,
@@ -35,22 +33,16 @@ fn hex(color: Rgba) -> u32 {
     theme::packed(color)
 }
 
-/// The window over a black and a white backdrop: the same everywhere on it, as a Space's tint is
-/// flat.
 fn fine_window(palette: &Palette) -> Vec<Rgba> {
     palette.window().to_vec()
 }
 
-/// What fails: each of the chrome's components drawn as the shell draws it, with its alpha
-/// from the token ladder, on every point of a window of `tone`, below its WCAG minimum, gray
-/// text below the user's level's.
 fn failures(theme: Option<&Theme>, tone: Tone) -> Vec<String> {
     let palette = Palette::of(theme, tone);
     let window = fine_window(&palette);
     failures_over(theme, &palette, &window, gray_text(transparency()))
 }
 
-/// What fails of `palette`'s chrome drawn on each point of `window`, gray text held to `gray`.
 fn failures_over(
     theme: Option<&Theme>,
     palette: &Palette,
@@ -66,7 +58,6 @@ fn failures_over(
         .collect();
     let plated =
         |plate: f32| -> Vec<Rgba> { window.iter().map(|&at| over(at, ink, plate)).collect() };
-    // A plate as the palette draws it, shaded on its ground.
     let laid = |plate: Hsla| -> Vec<Rgba> {
         let plate = Rgba::from(plate);
         window.iter().map(|&at| over(at, plate, plate.a)).collect()
@@ -84,24 +75,18 @@ fn failures_over(
             .map(|&at| contrast(over(at, color, color.a), at))
             .fold(f32::MAX, f32::min)
     };
-    // The sidebar's text and glyphs (#320 rule 5's ladder).
     let selected = Rgba::from(palette.selected(0.));
     let selected: Vec<Rgba> = window
         .iter()
         .map(|&at| over(at, selected, selected.a))
         .collect();
     check("selected title", on(palette.text(1.), &selected), TEXT);
-    // The tab shown's row, in the Space's colour, at rest and under the pointer (#4091).
     for (name, hover) in [("shown title", 0.), ("hovered shown title", 1.)] {
         let shown = Rgba::from(palette.shown(hover));
         let shown: Vec<Rgba> = window.iter().map(|&at| over(at, shown, shown.a)).collect();
         check(name, on(palette.text(1.), &shown), TEXT);
     }
     check("unselected title", on(palette.text(0.78), &grained), TEXT);
-    // A dark window's plate under the pointer tells from the window first, and its title reads
-    // what that leaves: 4.5, past the bar's last stretch, where today's More sits, 4.2, and on a
-    // Space's colour, fitted to 4.5 on the bare window, 3.6
-    // (`a_plate_under_the_pointer_tells_and_its_title_reads_at_every_level`).
     let under_the_pointer = match (tone, theme) {
         (Tone::Light, _) => TEXT,
         (Tone::Dark, Some(_)) => 3.6,
@@ -128,7 +113,6 @@ fn failures_over(
     check("New Tab +", on(palette.glyph(0.45), &grained), GLYPH);
     check("Space dot", on(palette.glyph(0.6), &grained), GLYPH);
     check("other Space dot", on(palette.glyph(0.35), &grained), GLYPH);
-    // The accent, wherever it's drawn, and its label.
     let accent = palette.accent;
     let against = |grounds: &[Rgba]| {
         grounds
@@ -157,8 +141,6 @@ fn failures_over(
         against(&plated(SECTION_PLATE)),
         GLYPH,
     );
-    // The shown section's glyph, name and count, on the window under the selected plate, as the
-    // Library's column has no fill of its own.
     let plate = Rgba::from(palette.selected(0.));
     let shown_section: Vec<Rgba> = window.iter().map(|&at| over(at, plate, plate.a)).collect();
     check(
@@ -176,10 +158,8 @@ fn failures_over(
         .map(|&at| over(at, accent, TARGET_ACCENT))
         .collect();
     check("split target dashes", against(&targets), GLYPH);
-    // What floats over the page.
     check("overlay text", contrast(ink, palette.overlay), TEXT);
     check("dialog text", contrast(ink, palette.dialog), TEXT);
-    // The pickers' card over the window, and the text on it.
     let cards: Vec<Rgba> = window
         .iter()
         .map(|&at| over(at, palette.card, palette.card.a))
@@ -199,16 +179,12 @@ fn failures_over(
         .map(|&at| contrast(rgb(CARD_LABEL), at))
         .fold(f32::MAX, f32::min);
     check("picker segment label", label, TEXT);
-    // A Library card is its Space's window, drawn in its palette, split segments too.
     let card = palette.window().to_vec();
     check(
         "card split segment title",
         on(palette.text(0.78), &card),
         TEXT,
     );
-    // The theme picker's panel is the pickers' card over the window, with plates of the dark
-    // palette's ink on it, as the picker is dark on either window; and the site controls the
-    // overlay, with plates of the ink.
     let overlay = palette.overlay;
     let on_overlay = |plates: &[f32]| -> Vec<Rgba> {
         plates
@@ -231,7 +207,6 @@ fn failures_over(
             on(picker.on_overlay_glyph(APPEARANCE_COLOR), &chosen),
             GLYPH,
         );
-        // − and + keep Arc's white 0.35 beside the count they change, under 3:1 on the card.
         let field = on_card(&[FIELD_FILL]);
         check(
             "picker handle ring",
@@ -262,16 +237,12 @@ fn failures_over(
             GLYPH,
         );
         check("site controls on line glyph", against(&[overlay]), GLYPH);
-        // A switch or the shield while on: the accent's glyph on the tile tinted with it, at rest,
-        // as the action tiles' glyphs are checked on their resting plate.
         let tinted: Vec<Rgba> = on_overlay(&[TILE_TOP, TILE_BOTTOM])
             .iter()
             .map(|&at| over(at, accent, crate::tokens::site_controls::TINT))
             .collect();
         check("site controls on switch glyph", against(&tinted), GLYPH);
     }
-    // Every surface's controls in each of the ladder's states over their resting fills (#318):
-    // the text on them at 4.5:1 and the glyphs at 3:1.
     for (name, content, minimum, on_states) in states(palette, window, gray) {
         check(
             &format!("{name}, every state"),
@@ -279,7 +250,6 @@ fn failures_over(
             minimum,
         );
     }
-    // The Space's swatch, ringed where its edge doesn't reach 3:1 on the window.
     let swatch = match theme {
         Some(theme) => Window::of(theme, tone, palette.glass).swatch(),
         None => vec![tone.ink()],
@@ -300,14 +270,10 @@ fn failures_over(
     failed
 }
 
-/// Each control drawn on a state of the ladder, off the sidebar, whose measured states the ladder
-/// is: its name, what's drawn on it, the contrast that needs, and the grounds it's drawn on, its
-/// resting fill under each state it takes, over each point of `window`. Gray text needs `gray`.
 fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f32, Vec<Rgba>)> {
     use crate::tokens::{command_bar, dialog, offer, shell, site_controls, toast};
     const PRESSABLE: [f32; 2] = [STATE_PRESSED, STATE_HOVERED];
     let ink = palette.ink;
-    // A control resting at `rest`, a plate of the ink, on `grounds`, in each of `states`.
     let lay = |grounds: &[Rgba], rest: f32, states: &[f32]| -> Vec<Rgba> {
         let alphas: Vec<f32> = states
             .iter()
@@ -318,7 +284,6 @@ fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f
             .flat_map(|&at| alphas.iter().map(move |&alpha| over(at, ink, alpha)))
             .collect()
     };
-    // The same on `ground`, shaded as the palette draws it there.
     let lay_on = |ground: Ground, grounds: &[Rgba], rest: f32, states: &[f32]| -> Vec<Rgba> {
         let plates: Vec<Rgba> = states
             .iter()
@@ -329,7 +294,6 @@ fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f
             .flat_map(|&at| plates.iter().map(move |&plate| over(at, plate, plate.a)))
             .collect()
     };
-    // The same on a surface that's dark on any theme, in Paper.
     let paper = rgb(PAPER);
     let lay_dark = |fill: Rgba, rest: f32, states: &[f32]| -> Vec<Rgba> {
         states
@@ -340,8 +304,6 @@ fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f
     let white = |alpha: f32| Hsla::from(WHITE).opacity(alpha);
     let (overlay, dialog) = (vec![palette.overlay], vec![palette.dialog]);
     let mut states = vec![
-        // On the window.
-        // A section's row, at rest, under the pointer and pressed; the shown one's apart.
         (
             "Library section label",
             palette.text(TEXT_PRIMARY),
@@ -426,7 +388,6 @@ fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f
             TEXT,
             lay_on(Ground::Chip, window, toast::CHIP_FILL, &PRESSABLE),
         ),
-        // On the overlays.
         (
             "command bar row",
             palette.on_overlay(command_bar::DIM),
@@ -481,8 +442,6 @@ fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f
             ),
         ),
     ];
-    // Dark on any theme: the find bar, and the icon picker, on the pickers' card over the window,
-    // its segments on their track.
     use crate::tokens::{find_bar, icon_picker};
     let cards: Vec<Rgba> = window
         .iter()
@@ -526,7 +485,6 @@ fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f
         .collect()
 }
 
-/// The themes of a grid over the picker's output: colours, field, intensity, grain, appearance.
 fn grid(hues: &[f32], saturations: &[f32], lightnesses: &[f32], intensities: &[f32]) -> Vec<Theme> {
     let mut themes = Vec::new();
     for count in 1..=3 {
@@ -556,7 +514,6 @@ fn grid(hues: &[f32], saturations: &[f32], lightnesses: &[f32], intensities: &[f
     themes
 }
 
-/// What fails for each of `themes` on a dark and on a light window.
 fn sweep(themes: &[Theme]) -> Vec<String> {
     themes
         .iter()
@@ -569,9 +526,6 @@ fn sweep(themes: &[Theme]) -> Vec<String> {
         .collect()
 }
 
-/// A Space with no theme has the measured window, black at `tint` over the material and nothing
-/// more, and the text's ink for its accent with Ink on it, and everything passes, at every
-/// transparency level: primary text at 4.5:1 and gray text at the level's (#4090).
 #[test]
 fn no_theme_is_the_measured_window_and_the_texts_ink_with_ink() {
     let palette = Palette::of(None, Tone::Dark);
@@ -595,8 +549,6 @@ fn no_theme_is_the_measured_window_and_the_texts_ink_with_ink() {
     }
 }
 
-/// A light window is its material under white 0.8 with Ink on it, a theme's colours over it at
-/// Dia's light layer's alpha, and with no theme its accent the Ink too; everything passes.
 #[test]
 fn a_light_window_is_white_over_the_material_with_ink() {
     let palette = Palette::of(None, Tone::Light);
@@ -628,13 +580,8 @@ fn a_light_window_is_white_over_the_material_with_ink() {
     );
 }
 
-/// A theme lies over the window as a Space's colour did before themes, on the glass the window
-/// has without one, never shaded (#4090), and only a theme the ink can't read on lies fainter, by
-/// the least step that lets it read.
 #[test]
 fn a_theme_only_fades_where_the_ink_needs_it() {
-    // check/window.sh's black Space: the tint's own alpha, as any colour's, on the window without
-    // a theme.
     let none = Palette::of(None, Tone::Dark);
     let black = Palette::of(Some(&Theme::at(0., 0.)), Tone::Dark);
     assert_eq!(
@@ -643,8 +590,6 @@ fn a_theme_only_fades_where_the_ink_needs_it() {
     );
     let violet = Palette::of(Some(&Theme::of_color(0x5a2a9a)), Tone::Dark);
     assert_eq!((violet.tint, violet.layer_alpha), (none.tint, SPACE_TINT));
-    // The picker's palest swatch, which faded under the glow, lies at its own alpha: the tint is
-    // faint enough for Paper to read on it over white, the window's lightest (#4402).
     let pale = Theme::of_color(0xf0eae5);
     let palette = Palette::of(Some(&pale), Tone::Dark);
     let window = Window::of(&pale, Tone::Dark, START);
@@ -658,10 +603,6 @@ fn a_theme_only_fades_where_the_ink_needs_it() {
     assert!(reads, "Paper doesn't read on the pale tint");
 }
 
-/// A Space's colour only lies its tint over the window: under it, its window is the window without
-/// a theme, the same tint over the same material, in both looks and at every transparency level,
-/// so it's as see-through as the user's level says (#4090); and the tint is the main colour, flat,
-/// at the tint's alpha (#4402).
 #[test]
 fn a_themed_window_is_the_glass_of_one_without_under_its_tint() {
     let themes = grid(
@@ -696,11 +637,6 @@ fn a_themed_window_is_the_glass_of_one_without_under_its_tint() {
     set_transparency(Transparency::Standard);
 }
 
-/// The pickers' card takes the least step from the floating fill toward its colour, opaque, at
-/// which its text reads, none on the HUD window's material, over the black Space as with no theme,
-/// as a theme leaves the window's glass as it is (#4090), and Capture's menu, ilo's menu's panel, reads in both looks: its glyphs, in the
-/// secondary colour, at 3:1, and its field's words, in the label's, as text on the field's tint of
-/// the line colour.
 #[test]
 fn the_pickers_card_and_captures_menu_read() {
     let black = Palette::of(Some(&Theme::at(0., 0.)), Tone::Dark);
@@ -735,10 +671,6 @@ fn the_pickers_card_and_captures_menu_read() {
     }
 }
 
-/// The selected Library section's glyph is the accent where the accent reads on the Library's
-/// column under the section's plate, and otherwise, alone, the nearest colour at its hue that
-/// reads, the accent staying. With no theme on the HUD window's material the accent is the ink,
-/// which reads there as it is.
 #[test]
 fn the_selected_library_section_glyph_reads_without_moving_the_accent() {
     use crate::tokens::shell::library::{COLUMN, LIBRARY_PLATE};
@@ -763,10 +695,6 @@ fn the_selected_library_section_glyph_reads_without_moving_the_accent() {
     assert_eq!(violet.section_glyph, violet.accent);
 }
 
-/// The switcher's icon for the Space shown is in its accent, which reads at 3:1 or more on the
-/// footer for every theme, light and dark, over a black and a white backdrop, its grain moving it
-/// toward the ink, wherever the window's height puts the footer on its gradient (#469): the
-/// accent's own lift at its hue covers it. Without a colour it's the ink.
 #[test]
 fn the_shown_spaces_icon_reads_on_the_footer_light_and_dark() {
     let themes = grid(
@@ -798,7 +726,6 @@ fn the_shown_spaces_icon_reads_on_the_footer_light_and_dark() {
         }
     }
     assert!(worst.0 >= GLYPH, "{:.2} on {}", worst.0, worst.1);
-    // A Space with no colour draws it in the ink.
     let none = Palette::of(None, Tone::Dark);
     assert!(
         none.window_samples(None)
@@ -807,7 +734,6 @@ fn the_shown_spaces_icon_reads_on_the_footer_light_and_dark() {
     );
 }
 
-/// The themes that came out worst for each component in the design sweep, today's and v3's.
 #[test]
 fn the_design_sweeps_worst_themes_pass() {
     let worst = [
@@ -842,7 +768,6 @@ fn the_design_sweeps_worst_themes_pass() {
         .map(|&(n, g, app, hue, s, l, i)| theme(n, g, app, hue, s, l, i))
         .collect();
     let mut themes = themes;
-    // The picker's own swatches, and the field's extremes.
     for color in [
         0xf0eae5, 0xe59eba, 0x9e749b, 0xe1676f, 0xef8c63, 0xf2d46c, 0x73e49b, 0x7eb6d5, 0x656786,
     ] {
@@ -854,7 +779,6 @@ fn the_design_sweeps_worst_themes_pass() {
     assert_eq!(sweep(&themes), Vec::<String>::new());
 }
 
-/// Every theme of a coarse grid over the picker's output keeps every component readable.
 #[test]
 fn every_theme_of_a_coarse_sweep_reads() {
     let themes = grid(
@@ -866,8 +790,6 @@ fn every_theme_of_a_coarse_sweep_reads() {
     assert_eq!(sweep(&themes), Vec::<String>::new());
 }
 
-/// A filled button of a Space's colour pressed goes a step darker than under the pointer, whatever
-/// its label (the owner, #707), not lighter.
 #[test]
 fn a_pressed_accent_goes_darker_than_hovered() {
     let themes = grid(
@@ -888,8 +810,6 @@ fn a_pressed_accent_goes_darker_than_hovered() {
     }
 }
 
-/// A filled button of a Space's colour under the pointer goes 0.9 darker, whatever its label (the
-/// owner, 2026-10-26): the dialog's OK too, not lighter.
 #[test]
 fn a_hovered_accent_goes_darker() {
     let themes = grid(
@@ -915,10 +835,6 @@ fn a_hovered_accent_goes_darker() {
     }
 }
 
-/// A button filled with the text's ink, a Space's with no colour, has no darker to go to in a light
-/// window: under the pointer its fill goes the token's share toward its label and pressed the
-/// token's further share, in both looks at every level. Each step tells, pressed from rest more
-/// than hovered does, and the label still reads as text on both.
 #[test]
 fn an_ink_button_goes_toward_its_label_under_the_pointer() {
     use crate::tokens::palette::{INK_HOVER_MIX, INK_PRESSED_MIX};
@@ -956,11 +872,6 @@ fn an_ink_button_goes_toward_its_label_under_the_pointer() {
     }
 }
 
-/// A Space with no colour wears no green (spec-bar-composer.md, The greens still worn): in both
-/// looks, at every transparency level, its accent is the text's ink with the other look's ink on
-/// it, as a switch that's on is, and so are the selected section's glyph and its swatch. Its
-/// selection is the text at the token's share, under text that still reads on it, and on a fill
-/// that's dark in either look it wears the dark look's ink. A Space with a colour keeps its own.
 #[test]
 fn a_space_with_no_colour_wears_the_texts_ink() {
     use crate::tokens::palette::{NO_THEME_SELECTION, SELECTION};
@@ -1029,8 +940,6 @@ fn a_space_with_no_colour_wears_the_texts_ink() {
     }
 }
 
-/// The design sweep's grid, 1,197,504 themes: `cargo test --release --lib -- --ignored
-/// full_sweep`, or a part of it at a time with SWEEP_PART=1/8 to 8/8.
 #[test]
 #[ignore]
 fn full_sweep() {
@@ -1082,8 +991,6 @@ fn full_sweep() {
     );
 }
 
-/// A swatch that reads on its ground has no ring; one that doesn't takes Ink or Paper, whichever
-/// stands out there.
 #[test]
 fn a_swatch_is_ringed_only_where_it_fades_into_its_ground() {
     let garden = Theme::of_color(0x00ff6a);
@@ -1099,9 +1006,6 @@ fn a_swatch_is_ringed_only_where_it_fades_into_its_ground() {
     );
 }
 
-/// The palette is worked out once a theme changes, not while drawing, so it has to be quick. The
-/// fastest of 20 is timed: a busy machine only ever adds time to a run, so one of them still runs
-/// with the processor to itself, where a mean of them failed under load (#2470).
 #[test]
 fn a_palette_takes_well_under_a_frame() {
     let theme = theme(3, 1., "automatic", 300., 1., 0.95, 1.);
@@ -1116,9 +1020,6 @@ fn a_palette_takes_well_under_a_frame() {
     assert!(fastest < std::time::Duration::from_millis(4), "{fastest:?}");
 }
 
-/// A shimmer's highlight goes from where the floor puts the text to the ink, so it shows on a
-/// window that raises the text near the ink, as the dark default does: there 0.5 to 0.95 drew
-/// 0.88 to 0.95, a highlight hardly seen.
 #[test]
 fn a_shimmer_shows_however_far_the_floor_raises_the_text() {
     let palette = Palette::of(None, Tone::Dark);
@@ -1137,8 +1038,6 @@ fn a_shimmer_shows_however_far_the_floor_raises_the_text() {
     );
 }
 
-/// A shimmer's highlight shows in the colour GPUI draws text in, which keeps the text's own alpha
-/// under a highlight's colour: lit as a colour of the same ink, the card's status never moved.
 #[test]
 fn a_shimmer_draws_as_lit() {
     let palette = Palette::of(None, Tone::Dark);
@@ -1160,11 +1059,6 @@ fn a_shimmer_draws_as_lit() {
     }
 }
 
-/// A Space's swatch of two colours reads as its main colour, the one its accents take, with the
-/// second the smaller part, lying as the window's gradient does (#1849). GPUI's 135° runs a disc
-/// from its top left edge at 0 to its bottom right at 1, so the middle, and most of the disc, lies
-/// nearer the main colour there, and the second still shows whole at the far edge. The window's
-/// own 75 % left the middle two thirds of the way to the second.
 #[test]
 fn a_two_colour_swatch_reads_as_its_main_colour() {
     let orange_blue = theme(2, 0., "automatic", 30., 1., 0.55, DEFAULT_INTENSITY);
@@ -1187,7 +1081,6 @@ fn a_two_colour_swatch_reads_as_its_main_colour() {
         );
         assert_eq!(hex(color(0.)), hex(main), "{which} top left");
         assert_eq!(hex(color(1.)), hex(second), "{which} bottom right");
-        // The disc's share nearer the main colour, at points 1/40 of it apart.
         let points: Vec<f32> = (0..40)
             .flat_map(|i| {
                 (0..40).map(move |j| ((i as f32 + 0.5) / 40. - 0.5, (j as f32 + 0.5) / 40. - 0.5))
@@ -1207,8 +1100,6 @@ fn a_two_colour_swatch_reads_as_its_main_colour() {
     }
 }
 
-/// The pickers' card shows what's behind it only where the host blurs it: elsewhere, Linux's
-/// Wayland and every compositor that blurs no overlay, and Windows, it's opaque (#3676).
 #[test]
 fn the_pickers_card_is_opaque_where_nothing_blurs_what_is_behind_it() {
     let bright = theme(3, 1., "automatic", 300., 1., 0.95, 1.);
@@ -1237,9 +1128,6 @@ fn the_pickers_card_is_opaque_where_nothing_blurs_what_is_behind_it() {
     }
 }
 
-/// The tab shown's row keeps its Space's colour, and its title reads on it at 4.5:1 at rest and
-/// under the pointer, wherever the window's glow puts it, on every Space colour the picker makes,
-/// on a dark window and a light one, over a black and a white backdrop (#4091).
 #[test]
 fn the_tab_shown_reads_on_every_space_colour_dark_and_light() {
     let mut themes = grid(
@@ -1271,7 +1159,6 @@ fn the_tab_shown_reads_on_every_space_colour_dark_and_light() {
                     }
                 }
             }
-            // It is the Space's colour: its hue kept wherever it has one.
             let main = rgb(theme.main_color());
             let shown = palette
                 .shown
@@ -1287,9 +1174,6 @@ fn the_tab_shown_reads_on_every_space_colour_dark_and_light() {
     assert!(worst.0 >= TEXT, "{:.2} on {}", worst.0, worst.1);
 }
 
-/// The neutrals hold their order, and text at the secondary strength reads at 4.5:1 on a window
-/// of either tone over either end of its backdrop, the ground tokens' (#4089): the floor lifts it
-/// where 0.6 alone falls short.
 #[test]
 fn secondary_text_reads_at_both_ends_of_each_window() {
     assert!(TEXT_TERTIARY < TEXT_SECONDARY && TEXT_SECONDARY < TEXT_PRIMARY);
@@ -1304,7 +1188,6 @@ fn secondary_text_reads_at_both_ends_of_each_window() {
     }
 }
 
-/// What 0.6 of the ink alone reads at, at each end of each window, for the PR to report.
 #[test]
 #[ignore]
 fn secondary_text_unlifted() {
@@ -1317,13 +1200,9 @@ fn secondary_text_unlifted() {
     }
 }
 
-/// What the HUD window's material, which what floats lies on, makes of a white page, a mid grey
-/// one, a black one and a photo, untinted, in each look: run 6 in the VM (#4087), as captured.
 const MATERIAL_DARK: [u32; 4] = [0xadacac, 0x646464, 0x1f1f1f, 0x733e50];
 const MATERIAL_LIGHT: [u32; 4] = [0xf5f5f4, 0xbcbcbb, 0x7c7c7c, 0xcf98ab];
 
-/// What AppKit draws in the material's place with Reduce Transparency or Increase Contrast, an
-/// opaque ground, dark and light.
 const OPAQUE_MATERIAL_DARK: u32 = crate::tokens::palette::MATERIAL_SOLID;
 const OPAQUE_MATERIAL_LIGHT: u32 = crate::tokens::palette::LIGHT_MATERIAL_SOLID;
 
@@ -1334,7 +1213,6 @@ fn material(tone: Tone) -> [u32; 4] {
     }
 }
 
-/// The lowest contrast of `surface`'s ink at `strength`, at `level` in `tone`, over `grounds`.
 fn least_on(
     surface: Float,
     tone: Tone,
@@ -1353,16 +1231,11 @@ fn least_on(
         .fold(f32::MAX, f32::min)
 }
 
-/// Each transparency level holds its rule over what the material makes of any page (#4090). Less
-/// holds the floor before levels, the look's quiet ink (0.6 of Paper, 0.65 of Ink: #4276) at 4.5:1
-/// over a white, grey and black page. Standard and More hold text at full strength at 4.5:1 and at
-/// 0.6 at 3:1 over all of them and a photo.
 #[test]
 fn each_transparency_level_holds_its_rule_over_any_page() {
     let mut failures = Vec::new();
     for surface in Float::ALL {
         for tone in [Tone::Dark, Tone::Light] {
-            // One drawn dark in both looks lies on the dark material.
             let grounds = material(surface.tone(tone));
             let quiet = match surface.tone(tone) {
                 Tone::Dark => TEXT_SECONDARY,
@@ -1387,9 +1260,6 @@ fn each_transparency_level_holds_its_rule_over_any_page() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// Each level shows more of what's behind than the one before, and the dark and light fills step
-/// together, so the user's choice reads the same in both looks. What wears the floating fill, a
-/// menu and the pickers' card, keeps its own alpha at every level: the level is the window's glass.
 #[test]
 fn each_transparency_level_shows_more_than_the_one_before() {
     use crate::tokens::floating::{FILL, LIGHT_FILL};
@@ -1412,8 +1282,6 @@ fn each_transparency_level_shows_more_than_the_one_before() {
     }
 }
 
-/// Reduce Transparency and Increase Contrast win at every level: AppKit draws an opaque ground
-/// in the material's place, and text at 0.6 of the ink holds 4.5:1 on any level's fill over it.
 #[test]
 fn reduce_transparency_wins_at_every_level() {
     for surface in Float::ALL {
@@ -1430,8 +1298,6 @@ fn reduce_transparency_wins_at_every_level() {
     }
 }
 
-/// With no material under it, what floats is opaque, its colour at every level, so text at 0.6
-/// of its ink holds 4.5:1 on any page.
 #[test]
 fn what_floats_is_opaque_with_no_material_under_it() {
     for surface in Float::ALL {
@@ -1472,8 +1338,6 @@ fn the_window_takes_the_users_level_and_shows_more_of_what_is_behind_it_at_each_
     }
 }
 
-/// At Less the window is as opaque as before levels, so no plate is shaded and no text of
-/// either ink, primary or gray, is under 4.5:1 (#4090).
 #[test]
 fn at_less_nothing_is_shaded_and_no_text_is_under_4_5() {
     set_transparency(Transparency::Less);
@@ -1489,9 +1353,6 @@ fn at_less_nothing_is_shaded_and_no_text_is_under_4_5() {
     }
 }
 
-/// With Reduce Transparency or Increase Contrast, AppKit draws an opaque ground in the window's
-/// material's place and the level's tint lies over it: no text of either ink is under 4.5:1 on it,
-/// shaded plates and all, at any level (#4090).
 #[test]
 fn reduce_transparency_holds_the_windows_text_at_every_level() {
     for tone in [Tone::Dark, Tone::Light] {
@@ -1512,16 +1373,6 @@ fn reduce_transparency_holds_the_windows_text_at_every_level() {
     }
 }
 
-/// The selected row's plate reads apart from a hovered row's at every level on a dark window,
-/// shaded grounds and all: the lighter of the two by 1.15:1 at every point of the window. With no
-/// shade they're 1.18:1 apart at worst, at More over white, where a hovered plate shaded less than
-/// the selected one ended the lighter (#4090). A light window's two are the ink at two strengths,
-/// the shown one the firmer (`a_light_windows_plates_are_the_ink_and_hold_their_floors`).
-///
-/// A dark window at More is the one place it doesn't hold: there a plate under the pointer has
-/// to tell from a bright window at 1.2:1 and lets its title give, the selected one tells as much
-/// as its title's 4.5:1 leaves, and over a white backdrop the pointer's is the lighter, by under
-/// 1.02:1.
 #[test]
 fn the_selected_plate_reads_apart_from_the_hovered_one_at_every_level() {
     const APART: f32 = 1.15;
@@ -1548,9 +1399,6 @@ fn the_selected_plate_reads_apart_from_the_hovered_one_at_every_level() {
     }
 }
 
-/// What the palette reckons the window over black, grey 128 and white, which check/window.sh reads
-/// the sidebar against, is the window it draws at its darkest and lightest, tint and all: over
-/// black on a black desktop, and over white with the most a desktop picture lifts it.
 #[test]
 fn the_window_reckoned_over_greys_is_the_one_drawn() {
     for (theme, tone) in [
@@ -1565,8 +1413,6 @@ fn the_window_reckoned_over_greys_is_the_one_drawn() {
     }
 }
 
-/// A dragged row's or Space's drop line shows on every point of the window, dark and light, with a
-/// Space's colour or none, at every level: a glyph's 3:1 against the window under it.
 #[test]
 fn the_drop_line_shows_on_either_window() {
     for level in [
@@ -1598,10 +1444,6 @@ fn the_drop_line_shows_on_either_window() {
     }
 }
 
-/// Gray text is gray: at every level, in either look, a secondary line meets the level's gray
-/// contrast on every point of the window, the lightest included, and is drawn dimmer than a
-/// primary line beside it there by 1.15:1, the step this file already holds two plates apart by
-/// (above), so a row's detail reads as less than its title at a glance (#4128).
 #[test]
 fn secondary_text_reads_as_gray_beside_primary_at_every_level() {
     use crate::tokens::palette::{TEXT_PRIMARY, TEXT_SECONDARY};
@@ -1635,22 +1477,9 @@ fn secondary_text_reads_as_gray_beside_primary_at_every_level() {
     }
 }
 
-/// The plate under the foot's shown card in a dark window with no Space colour, as the real app
-/// composed it, read from its own pixels: over the check VM's desktop at Standard and at More
-/// (f98ded880), and at Standard with a white window behind (469483355), its lightest measured.
-/// And a shown page row's at More, from another capture, over a lighter spot of what was behind.
 const CARD_PLATE_DARK: [u32; 3] = [0x6b6a65, 0x696762, 0x6d6d6b];
 const PAGE_PLATE_DARK_MORE: u32 = 0x706e69;
 
-/// Gray text on a plate in a dark window is one ink at every level, whatever alpha its place gives
-/// it off a plate, and holds text's 4.5:1 with the palette's margin on the shown card's plate as
-/// measured, where the state line's own gray read 3.39 to 4.28. A light window's is the gray it
-/// has off a plate, or its own lift where that is more (#4276).
-///
-/// A test has no window material, so this knows the token's ink over the grounds measured on one
-/// desktop and one window behind it, and no others: what another backdrop makes of the plate is
-/// the real app's to be measured on. A shown page row's measured plate is held to the same: Paper,
-/// which was under 4.5:1 there until it went neutral (#4401), now holds it with the margin.
 #[test]
 fn gray_on_a_dark_plate_is_one_ink_that_reads_on_the_measured_card() {
     use crate::tokens::palette::PLATE_GRAY;
@@ -1671,7 +1500,6 @@ fn gray_on_a_dark_plate_is_one_ink_that_reads_on_the_measured_card() {
         );
         let ink = Rgba::from(inks[0]);
         assert!(ink.a >= PLATE_GRAY && ink.a >= dark.gray_floor, "{level:?}");
-        // Paper holds the page row's plate too since it went neutral (#4401).
         for plate in CARD_PLATE_DARK
             .into_iter()
             .chain([PAGE_PLATE_DARK_MORE])
@@ -1695,17 +1523,6 @@ fn gray_on_a_dark_plate_is_one_ink_that_reads_on_the_measured_card() {
     }
 }
 
-/// Gray text on a dark window's plate holds text's 4.5:1 by the plate's own ground, however much
-/// of a bright window comes through: on the foot's shown card's and shown page row's plate, at
-/// rest and under the pointer, over every point of the window over a black and a white backdrop,
-/// with a Space's colour and with none, at every level. The plates take the palette's shade as
-/// the window's tint asks, so this follows the tint's tokens wherever they end. The plate a card,
-/// the count or a page row has under the pointer is the next test's.
-///
-/// What it knows is the palette's own account of the window: the material's measured greys under
-/// the tint, lifted as a desktop picture lifts it. At Standard with no colour that account's
-/// lightest shown plate is #6d6d6b, the real app's own pixel with a white window behind (at
-/// 469483355). A material that reads lighter than its account is the real app's to be measured on.
 #[test]
 fn gray_on_a_dark_plate_reads_over_a_bright_window_at_every_level() {
     use crate::tokens::shell::task::STATUS;
@@ -1740,29 +1557,11 @@ fn gray_on_a_dark_plate_reads_over_a_bright_window_at_every_level() {
     }
 }
 
-/// A plate under the pointer over the window that isn't a sidebar row's (a card's at the sidebar's
-/// foot, a row of the Space form) holds two things at once, over every point of the window over a
-/// black and a white backdrop, at every level: it tells from the window, and the title on it
-/// reads, as a dark window's gray does, which is the title's ink there. With no Space colour both
-/// hold in both looks.
-///
-/// A Space's colour can leave a dark window too bright for both: the ink reads on the bare window
-/// at little over 4.5, and a plate that tells takes a fifth of that. There the plate still tells,
-/// on every colour, and its title, under the pointer alone, reads what that leaves. A light
-/// window's plate is the ink at the ladder's step, as it was, and with a Space's colour holds
-/// both over a white backdrop.
-///
-/// As the test above, it knows the palette's own account of the window and no real material.
 #[test]
 fn a_plate_under_the_pointer_tells_and_its_title_reads_at_every_level() {
     use crate::tokens::shell::{HOVERED, task::STATUS};
-    // 1.2 is what a dark window's plate has at Standard over a white backdrop, where it's plain to
-    // see; 4.2 is what a plate that tells leaves the title at More, where most comes through.
     let (tells, at_more) = (1.2, 4.2);
-    // A Space's colour is fitted so the ink reads on the bare window at 4.5, and a plate that
-    // tells is at most a step past its aim over that, 1.25: 4.5 over 1.25 is the title's least.
     let on_a_colour = 3.6;
-    // The least a plate tells and the least its title, and a dark window's gray, read over `window`.
     let least = |palette: &Palette, window: &[Rgba]| {
         let plate = Rgba::from(palette.hovered_plate());
         let gray = Rgba::from(palette.gray_on_plate(STATUS));
@@ -1819,7 +1618,6 @@ fn a_plate_under_the_pointer_tells_and_its_title_reads_at_every_level() {
                 light.plate(HOVERED),
                 "{level:?} {theme:?}"
             );
-            // The window over a white backdrop is the second of each point's two.
             let white: Vec<Rgba> = fine_window(&light).into_iter().skip(1).step_by(2).collect();
             let (told, read) = least(&light, &white);
             assert!(
@@ -1834,10 +1632,6 @@ fn a_plate_under_the_pointer_tells_and_its_title_reads_at_every_level() {
     }
 }
 
-/// A sidebar row's plate under the pointer on a dark window is the plate anything has under the
-/// pointer there, with a Space's colour and with none, at every level, so a row's and a card's at
-/// the sidebar's foot are one form and what the test above holds of one it holds of the other. A
-/// light window's row is the ink at the same step, with the shade a row's words ask.
 #[test]
 fn a_rows_plate_under_the_pointer_is_the_one_a_card_has_on_a_dark_window() {
     use crate::tokens::shell::HOVERED;
@@ -1866,27 +1660,13 @@ fn a_rows_plate_under_the_pointer_is_the_one_a_card_has_on_a_dark_window() {
     }
 }
 
-/// The plate of what's shown is never the fainter of the two beside a plate under the pointer. On
-/// a dark window with no Space colour, at Less and at Standard, it tells from the window at TELLS
-/// at least and no less than a row's plate under the pointer does, at rest and under the pointer
-/// itself, and its title keeps its bar, on every point of the window over both backdrops.
-///
-/// At More the ink reads 5.45 on the window's brightest point, which a plate that tells at TELLS
-/// and a title at its bar take between them whole. There the shown plate still tells at TELLS
-/// with its title at its bar on the colour a screen shows, and the pointer's, which tells first
-/// and lets its title give, is ahead of it by 0.025 at most.
-///
-/// With a Space's colour the window leaves less than both take, and this holds neither to it.
 #[test]
 fn the_shown_plate_is_never_the_fainter_where_its_title_keeps_its_bar() {
-    // What the pointer's plate may tell over the shown one at More, where the shown one's title
-    // keeps 4.5 and the pointer's doesn't.
     let ahead_at_more = 0.025;
     for level in Transparency::ALL {
         set_transparency(level);
         let palette = Palette::of(None, Tone::Dark);
         let window = fine_window(&palette);
-        // The least `plate` tells from the window, and the least the ink reads on it.
         let least = |plate: Hsla| {
             let plate = Rgba::from(plate);
             window
@@ -1918,18 +1698,6 @@ fn the_shown_plate_is_never_the_fainter_where_its_title_keeps_its_bar() {
     }
 }
 
-/// The Library's search field is a plate of the ink on the window, and its placeholder gray text
-/// on it: there it holds the level's bar for gray text in both looks, with a Space's colour and
-/// with none, over every point of the window over a black and a white backdrop.
-///
-/// But for one case, which is the window's and not the placeholder's: at Less, whose bar for gray
-/// text is text's own, a Space's colour can leave a dark window on which Paper itself is under
-/// that bar on a plate. There the placeholder is the ink whole, the most there is, and reads what
-/// a title on a plate under the pointer holds there (`failures_over`).
-///
-/// Only the look's own gray reads. With no Space colour the other look's, on the same field, is
-/// under every level's bar in both looks, almost the field's own colour, which is why the field
-/// takes its colours from the palette it's drawn with and keeps none.
 #[test]
 fn the_library_search_placeholder_reads_on_its_field_at_every_level() {
     use crate::tokens::shell::library::{LIBRARY_PLATE, SEARCH_PLACEHOLDER};
@@ -1940,7 +1708,6 @@ fn the_library_search_placeholder_reads_on_its_field_at_every_level() {
         &[0.2, 0.45, 0.8],
         &[crate::theme::DEFAULT_INTENSITY],
     );
-    // The least gray text of `ink` reads on `palette`'s field anywhere on its window.
     let least = |palette: &Palette, ink: Hsla| {
         let ink = Rgba::from(ink);
         fine_window(palette)
@@ -1984,11 +1751,6 @@ fn the_library_search_placeholder_reads_on_its_field_at_every_level() {
     }
 }
 
-/// The shown row's title reads at text's minimum on its plate as a screen shows it, 8 bits a
-/// channel, at every level, on a dark window with no Space's colour, where the plate's shade is
-/// solved to the least that reads (`solve_selected`): over the window's darkest ground and over
-/// its lightest, a white backdrop with the most a desktop picture lifts the material. Solved on
-/// the unrounded colour, the plate read 4.49 at More once drawn.
 #[test]
 fn the_shown_rows_title_reads_on_the_plate_as_drawn_at_every_level() {
     for level in Transparency::ALL {
@@ -2013,13 +1775,10 @@ fn the_shown_rows_title_reads_on_the_plate_as_drawn_at_every_level() {
     set_transparency(Transparency::Standard);
 }
 
-/// A Space's glass on its bar, from solid to clearest, in hundredths.
 fn bar() -> impl Iterator<Item = f32> {
     (0..=100).map(|step| step as f32 / 100.)
 }
 
-/// The least gray text reads over `palette`'s window, both backdrops and every glow, less what it
-/// has to hold there.
 fn gray_margin(palette: &Palette) -> f32 {
     let gray = Rgba::from(palette.gray(0.));
     let window = fine_window(palette);
@@ -2029,10 +1788,6 @@ fn gray_margin(palette: &Palette) -> f32 {
     worst - gray_text_at(palette.glass)
 }
 
-/// A Space's glass anywhere on its bar keeps every floor of the window and what lies on it, gray
-/// text at the one where its glass sits, over a black and a white backdrop: a sweep from solid to
-/// clear in hundredths, in Dark and Light, with no colour and with one. The title on a plate under
-/// the pointer may read less past the bar's last stretch, as at today's More.
 #[test]
 fn a_spaces_glass_holds_every_floor_across_its_bar() {
     let colored = Theme::at(0.3, -0.5);
@@ -2056,14 +1811,10 @@ fn a_spaces_glass_holds_every_floor_across_its_bar() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// The least gray text reads on a Space's window at `glass`, over a black and a white backdrop and
-/// every glow.
 fn gray_reads(theme: Option<&Theme>, tone: Tone, glass: f32) -> f32 {
     gray_margin(&Palette::at(theme, tone, glass)) + gray_text_at(glass)
 }
 
-/// Gray text holds 4.5:1 from solid up to where Less sits, and then what today's levels hold where
-/// they sit, never less than More's.
 #[test]
 fn gray_text_holds_what_todays_level_did_where_it_sits() {
     for level in Transparency::ALL {
@@ -2074,8 +1825,6 @@ fn gray_text_holds_what_todays_level_did_where_it_sits() {
     assert!(GRAY_TEXT_LESS >= TEXT, "Less's gray holds 4.5");
 }
 
-/// A Space carried over at today's level is the window it was: its palette at that place on the
-/// bar is the app's at the level.
 #[test]
 fn a_space_at_a_levels_place_is_that_levels_window() {
     let colored = Theme::at(0.3, -0.5);
@@ -2093,8 +1842,6 @@ fn a_space_at_a_levels_place_is_that_levels_window() {
     set_transparency(Transparency::Standard);
 }
 
-/// The window shows more of what's behind it the further along the bar its Space's glass is, from
-/// solid at 0.
 #[test]
 fn a_spaces_glass_shows_more_further_along_its_bar() {
     for tone in [Tone::Dark, Tone::Light] {
@@ -2109,8 +1856,6 @@ fn a_spaces_glass_shows_more_further_along_its_bar() {
     }
 }
 
-/// A window's overlay and dialog fills are the same whatever its Space's glass: a Space's value
-/// changes only the window's glass.
 #[test]
 fn overlay_and_dialog_fills_dont_follow_a_spaces_glass() {
     for level in Transparency::ALL {
@@ -2126,7 +1871,6 @@ fn overlay_and_dialog_fills_dont_follow_a_spaces_glass() {
     set_transparency(Transparency::Standard);
 }
 
-/// What gray text reads at the bar's points under 4.5:1 until the contrast floor, for the DEV.
 #[test]
 #[ignore]
 fn gray_text_under_4_5_on_the_bar() {
@@ -2141,8 +1885,6 @@ fn gray_text_under_4_5_on_the_bar() {
     }
 }
 
-/// Every fifth level of each channel, every grey, and the greys' neighbours where Ink and Paper
-/// both fall short of text: the colours a page may report as its own.
 fn page_colours() -> impl Iterator<Item = Rgba> {
     let levels = || (0..=255u32).step_by(5);
     let stepped = levels()
@@ -2161,7 +1903,6 @@ fn text_on_a_pages_own_colour_reads_whatever_the_colour() {
         let palette = Palette::of(None, window);
         for fill in page_colours() {
             let on = palette.on_fill(fill);
-            // The dimmest a title, a host's line or a glyph is asked for: the floor carries it.
             for (ink, bar) in [
                 (on.text(0.), TEXT),
                 (on.gray(0.), gray_text(transparency())),
@@ -2190,19 +1931,13 @@ fn the_ink_on_a_pages_colour_is_the_colours_alone_not_the_windows() {
         let (on_dark, on_light) = (dark.on_fill(fill), light.on_fill(fill));
         assert_eq!(on_dark.ink, on_light.ink, "on {:06x}", hex(fill));
         assert_eq!(on_dark.tone, on_light.tone, "on {:06x}", hex(fill));
-        // A light ink is a dark page's: the tone its plates and quiet steps follow.
         let lit = luminance(on_dark.ink) > luminance(fill);
         assert_eq!(on_dark.tone == Tone::Dark, lit, "on {:06x}", hex(fill));
     }
-    // Paper on a dark page and Ink on a light one, as the window's own text is.
     assert_eq!(dark.on_fill(rgb(0x101014)).ink, rgb(PAPER));
     assert_eq!(dark.on_fill(rgb(0xffffff)).ink, rgb(INK));
 }
 
-/// Every word that floats over the window, gray or not, as its float draws it: the menu's label and
-/// its shortcut, chevron, detail and heading; Site Controls' text, link and secondary; the tab
-/// switcher's title and host; the hover card's title and host and its rows' hint; the link
-/// preview's secondary; the dialog's lines. Each as (dark alpha, light alpha), raised to the floor.
 fn float_words() -> Vec<(&'static str, f32, f32)> {
     use crate::tokens::{
         command_bar, dialog, folder_preview, hover_card, menu, shell, site_controls,
@@ -2279,10 +2014,6 @@ const FLOAT_LEVELS: [Option<Transparency>; 4] = [
     Some(Transparency::More),
 ];
 
-/// Every word on what floats holds 4.5:1 at all three levels and opaque, at rest and on a row's
-/// plate under the pointer with its shade, over the material's worst for its ink (#4090); and a
-/// glyph 3:1 at its floor. The menu's words take the floor at rest alone, as its row under the
-/// pointer draws them whole.
 #[test]
 fn every_word_that_floats_reads_at_rest_and_under_the_pointer_at_every_level() {
     for level in FLOAT_LEVELS {
@@ -2319,8 +2050,6 @@ fn every_word_that_floats_reads_at_rest_and_under_the_pointer_at_every_level() {
     }
 }
 
-/// The material's worst under a float is what the check VM's menu showed (#4090): its panel over
-/// a white page in dark and a deep blue one in light, within one step of 8 bits a channel.
 #[test]
 fn the_worst_ground_under_a_float_is_the_panel_the_check_vm_measured() {
     for (tone, level, panel) in [
@@ -2329,8 +2058,6 @@ fn the_worst_ground_under_a_float_is_the_panel_the_check_vm_measured() {
         (Tone::Light, Transparency::Standard, 0xdddcd8),
         (Tone::Light, Transparency::More, 0xbbbaba),
     ] {
-        // The VM's menu was in the warm fill the chrome had before #4401, so the material this
-        // holds is laid under that fill, at the alpha the fill has now.
         let warm = match tone {
             Tone::Dark => 0x1f1d17,
             Tone::Light => 0xf3f0e8,
@@ -2351,8 +2078,6 @@ fn the_worst_ground_under_a_float_is_the_panel_the_check_vm_measured() {
     }
 }
 
-/// The pickers' card is what floats' fill over the material (#4090), dark in both looks: its hint
-/// and its segments' labels read on it at every level, over the material's worst.
 #[test]
 fn the_pickers_hint_and_labels_read_on_their_card_at_every_level() {
     for level in FLOAT_LEVELS {
@@ -2370,8 +2095,6 @@ fn the_pickers_hint_and_labels_read_on_their_card_at_every_level() {
     }
 }
 
-/// Off the material a row's plate under the pointer takes no shade, as its words read there at
-/// the floor, so a float without one draws as it did.
 #[test]
 fn off_the_material_the_plate_under_the_pointer_takes_no_shade() {
     for tone in [Tone::Dark, Tone::Light] {
@@ -2379,7 +2102,6 @@ fn off_the_material_the_plate_under_the_pointer_takes_no_shade() {
     }
 }
 
-/// A word on what floats is never fainter over the material than it is on the opaque fill.
 #[test]
 fn a_float_over_the_material_is_never_grayer_than_it_is_opaque() {
     for tone in [Tone::Dark, Tone::Light] {
@@ -2394,12 +2116,6 @@ fn a_float_over_the_material_is_never_grayer_than_it_is_opaque() {
     }
 }
 
-/// The foot's buttons' plates tell from the window around them at TELLS at every level, in either
-/// look: the Library button's under the pointer and while the Library is open, and the +'s one
-/// plate, under the pointer and while its menu is up. The first row's plate under the pointer,
-/// which the + had, tells at 1.15 there.
-///
-/// As the tests above, it knows the palette's own account of the window and no real material.
 #[test]
 fn the_foots_plates_tell_from_the_window_at_every_level() {
     use crate::tokens::shell::{LIBRARY_OPEN_PLATE, LIGHT_LIBRARY_OPEN_PLATE, PLUS_PLATE};
@@ -2430,10 +2146,6 @@ fn the_foots_plates_tell_from_the_window_at_every_level() {
     }
 }
 
-/// A dark window's palette as numbers a float's last bit can't move: each colour as it's drawn in
-/// 8 bits and each floor and shade in thousandths, at `glass`. A colour that is the palette's ink
-/// itself is written "ink", so the pin below holds what Dark solves and not what the ink is. What
-/// floats is left to `dark_floats`: the palette's own answer for it follows the host's material.
 fn dark_solved(theme: Option<&Theme>, glass: f32) -> String {
     let palette = Palette::at(theme, Tone::Dark, glass);
     let colour = |c: Rgba| match hex(c) == INK && c.a == 1. {
@@ -2472,8 +2184,6 @@ fn dark_solved(theme: Option<&Theme>, glass: f32) -> String {
     format!("{colours} | {numbers}")
 }
 
-/// How a dark window's ink reads on what floats, in thousandths: with no material under it, then
-/// at each level over one, whichever this host has.
 fn dark_floats() -> String {
     [None]
         .into_iter()
@@ -2491,14 +2201,6 @@ fn dark_floats() -> String {
         .join(" | ")
 }
 
-/// Light's pass (#4276) moves the palette's ink and Light's plates, and a dark window draws as it
-/// did before it: with no theme, each of the picker's swatches and the field's extremes, at the
-/// bar's two ends and its three old levels, and what floats at each level. Only where Dark draws
-/// the ink itself, as a label on a light accent, does it follow the ink. With no theme the accent,
-/// the selected section's glyph and the swatch are the text's ink since the greens went
-/// (spec-bar-composer.md, The greens still worn); nothing else of Dark's moved with them. Its
-/// greys and Paper went neutral since (#4401), which moved it once more, and the Space's glows
-/// became one flat tint (#4402), which moved it again.
 #[test]
 fn lights_pass_leaves_a_dark_windows_palette_as_it_was() {
     let themes: Vec<Option<Theme>> = [
@@ -2518,7 +2220,6 @@ fn lights_pass_leaves_a_dark_windows_palette_as_it_was() {
             all.push('\n');
         }
     }
-    // FNV-1a, so the pin is one number and not eighty lines.
     let pin = all.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
         (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3)
     });
@@ -2528,9 +2229,6 @@ fn lights_pass_leaves_a_dark_windows_palette_as_it_was() {
     );
 }
 
-/// What a light window's plates read (#4276), with no theme and on the picker's swatches, at every
-/// step of the Space's Transparency bar, on every point of the window over a black backdrop and a
-/// white one: `(what, the least it reads anywhere, the least over a white backdrop alone)`.
 fn light_plates_read() -> Vec<(&'static str, f32, f32)> {
     let themes: Vec<Option<Theme>> = [
         0xf0eae5, 0xe59eba, 0x9e749b, 0xe1676f, 0xef8c63, 0xf2d46c, 0x73e49b, 0x7eb6d5, 0x656786,
@@ -2560,7 +2258,6 @@ fn light_plates_read() -> Vec<(&'static str, f32, f32)> {
                 Rgba::from(palette.hovered_row()),
                 Rgba::from(palette.hovered_plate()),
             );
-            // `window_at` gives each point over the black backdrop, then over the white one.
             for (index, at) in fine_window(&palette).into_iter().enumerate() {
                 let on = |plate: Rgba| over(at, plate, plate.a);
                 let word = |ink: Rgba, ground: Rgba| contrast(over(ground, ink, ink.a), ground);
@@ -2571,7 +2268,6 @@ fn light_plates_read() -> Vec<(&'static str, f32, f32)> {
                     word(title, on(card)),
                     contrast(on(row), at),
                     contrast(on(card), at),
-                    // Only a Space with no colour has the ink's plate; a colour's may be lighter.
                     match theme {
                         None => (luminance(at) + 0.05) / (luminance(on(shown)) + 0.05),
                         Some(_) => f32::MAX,
@@ -2593,13 +2289,6 @@ fn light_plates_read() -> Vec<(&'static str, f32, f32)> {
     read.to_vec()
 }
 
-/// A light window has no white plate: the shown plate is the ink, darker than the window under it
-/// everywhere, and what's written on a plate holds its floor all along the Space's Transparency
-/// bar (#4276). A title holds 4.5:1 on the shown plate and on a plate under the pointer, over a
-/// black backdrop as over a white one, so no light title needs the 4.2 a dark window's is let down
-/// to past the bar's `hovered-title-past`. Gray on the shown plate holds 4.5:1 with a white window
-/// behind, which takes the lift `light-plate-gray` on a Space's colour. A plate under the pointer
-/// tells from its ground at 1.2:1, and the shown plate is the firmer of the two beside it.
 #[test]
 fn a_light_windows_plates_are_the_ink_and_hold_their_floors() {
     let read = light_plates_read();
@@ -2609,7 +2298,6 @@ fn a_light_windows_plates_are_the_ink_and_hold_their_floors() {
         .iter()
         .zip(floors)
         .filter(|&(&(what, least, white), floor)| {
-            // Gray's floor is the one with a white window behind; the rest hold everywhere.
             let held = match what {
                 "the shown plate's gray" => white,
                 _ => least,
@@ -2623,9 +2311,6 @@ fn a_light_windows_plates_are_the_ink_and_hold_their_floors() {
     assert!(failed.is_empty(), "{failed:#?}\nall: {read:#?}");
 }
 
-/// The light look's red is for the words or the glyph of an action that destroys (#4276), so it
-/// holds text's 4.5:1 where such words lie: on the floating fill over the material at its worst
-/// for a dark ink, and on an own page all along the Transparency bar with a white window behind.
 #[test]
 fn a_light_windows_red_reads_as_words_on_what_floats_and_on_an_own_page() {
     use crate::tokens::menu::LIGHT_DESTRUCTIVE;
@@ -2651,8 +2336,6 @@ fn a_light_windows_red_reads_as_words_on_what_floats_and_on_an_own_page() {
     }
 }
 
-/// The main button (#4401), filled with the ink, keeps its label, the other look's ink, readable at
-/// rest, under the pointer and pressed, in both looks.
 #[test]
 fn the_main_buttons_label_reads_on_its_ink_in_every_state() {
     for tone in [Tone::Dark, Tone::Light] {
@@ -2673,17 +2356,12 @@ fn the_main_buttons_label_reads_on_its_ink_in_every_state() {
     }
 }
 
-/// Amber says a thread waits on the user (#4402), in its knot and its words, so it holds text's
-/// 4.5:1 on the sidebar's ground, as its text does, in both looks, all along the Transparency
-/// bar.
 #[test]
 fn a_waiting_threads_amber_reads_as_words_on_the_sidebar() {
     for tone in [Tone::Dark, Tone::Light] {
         for glass in bar() {
             let palette = Palette::at(None, tone, glass);
             let amber = palette.needs_you;
-            // The sidebar's own ground, where a card that isn't shown lies, as the text's floor
-            // samples it.
             for ground in Window::of_none(tone, glass).samples(0.) {
                 assert!(
                     contrast(amber, ground) >= TEXT,

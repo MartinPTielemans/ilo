@@ -6,25 +6,18 @@
 
 #include "browser_core/public/browser_core.h"
 #include "build/build_config.h"
-// Compiled into chrome_dll, which links this directory in.
-#include "chrome/app/chrome_main_delegate.h"  // nogncheck
+#include "chrome/app/chrome_main_delegate.h"
 
 namespace browser_core {
 
 class UtilityClient;
 
-// Runs Chromium with the app's callbacks and returns its exit code.
 int Run(int argc, const char** argv, const bc_host& host);
 
-// Asks Chrome to quit. Once its Browsers have closed, the core lets go of the browser process, which
-// stays up with no windows until then.
 void Quit();
 
-// Quits as Quit does, then starts the browser again (bc_restart).
 void Restart();
 
-// Chrome's main delegate in every process of ours. chrome_main.cc makes this one instead
-// (engine/patches/ours/chromium-core-main.patch).
 class MainDelegate : public ChromeMainDelegate {
  public:
   explicit MainDelegate(const StartupTimestamps& timestamps);
@@ -43,13 +36,12 @@ class MainDelegate : public ChromeMainDelegate {
 #endif
   content::ContentClient* CreateContentClient() override;
   content::ContentBrowserClient* CreateContentBrowserClient() override;
-  // Chrome's, with the core's own services too (UtilityClient).
   content::ContentUtilityClient* CreateContentUtilityClient() override;
 
  private:
   std::unique_ptr<UtilityClient> utility_client_;
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_MAIN_DELEGATE_H_
+#endif

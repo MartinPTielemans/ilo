@@ -1,5 +1,3 @@
-//! Settings › Sync, driven as the user does, on a host that records what it asks of the core.
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -9,25 +7,17 @@ use crate::dialog;
 
 use super::*;
 
-/// 24 words, as the core gives them: lowercase, one space between them.
 const WORDS: &str = "abandon ability able about above absent absorb abstract absurd abuse access \
                      accident account accuse achieve acid acoustic acquire across act action \
                      actor actress actual";
 
-/// The core, as the view asks it, recording each call.
 #[derive(Default)]
 struct Recorder {
     calls: RefCell<Vec<String>>,
-    /// What set_server and enter_recovery_words answer.
     refuse: Cell<bool>,
-    /// The question asked, and what confirming it does, until a test answers.
     asked: RefCell<Option<(String, Box<dyn FnOnce(&mut App)>)>>,
-    /// Where it asks instead, as Settings does on Linux, for a test that answers with keys.
     dialog: RefCell<Option<Entity<dialog::Dialog>>>,
-    /// What activity answers.
     activity: RefCell<Activity>,
-    /// Whether it copies a secret as Linux's host does, which can't itself: through GPUI's
-    /// clipboard, with the clear after (copy_for).
     copies_through_gpui: Cell<bool>,
 }
 
@@ -145,7 +135,6 @@ impl Host for Recorder {
     }
 }
 
-/// The Sync tab under the dialog it asks in, as Settings draws it on Linux.
 struct Page {
     account: Entity<Account>,
     dialog: Entity<dialog::Dialog>,
@@ -160,7 +149,6 @@ impl Render for Page {
     }
 }
 
-/// The dialog's window, which is the tab's own.
 struct InWindow;
 
 impl dialog::Host for InWindow {
@@ -175,7 +163,6 @@ struct Shown<'a> {
     host: Rc<Recorder>,
 }
 
-/// The Sync tab, drawn, as the core says it is in `state`.
 fn shown(state: State, cx: &mut TestAppContext) -> Shown<'_> {
     cx.update(|cx| {
         crate::text_input::bind_keys(cx);
@@ -227,7 +214,6 @@ impl Shown<'_> {
             .is_some()
     }
 
-    /// Clicks the button named `name`, which must be drawn.
     fn click(&mut self, name: &str) {
         let bounds = self
             .account
@@ -247,7 +233,6 @@ impl Shown<'_> {
         self.cx.run_until_parked();
     }
 
-    /// Answers the question asked with its action.
     fn confirm(&mut self) {
         let (_, confirmed) = self.host.asked.take().expect("nothing was asked");
         self.cx.update(|_, cx| confirmed(cx));
@@ -260,7 +245,6 @@ impl Shown<'_> {
     }
 }
 
-/// Signed out, Sign In opens the sign-in window, and while it's open Cancel closes it.
 #[gpui::test]
 fn sign_in_and_cancel(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::SignedOut), cx);
@@ -274,8 +258,6 @@ fn sign_in_and_cancel(cx: &mut TestAppContext) {
     assert!(tab.drawn("sign-in"));
 }
 
-/// Change… shows the server's address in a field, all selected: ↩ keeps what's typed over it,
-/// unless the core won't take it, and escape leaves it as it was.
 #[gpui::test]
 fn change_takes_the_servers_address(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::SignedOut), cx);
@@ -307,8 +289,6 @@ fn change_takes_the_servers_address(cx: &mut TestAppContext) {
     );
 }
 
-/// The address's field stays as Settings goes from dark to light and back, and draws in the look
-/// the page has each time, not in the one it was made in.
 #[gpui::test]
 fn the_servers_field_follows_the_look(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::SignedOut), cx);
@@ -330,9 +310,6 @@ fn the_servers_field_follows_the_look(cx: &mut TestAppContext) {
     assert_eq!(colours[0], colours[2]);
 }
 
-/// ↩ and esc while an input method composes in the server's address are the composition's: ↩
-/// keeps no address, esc leaves the field open, and both leave the marked text for the method.
-/// Once the method has committed it, the next ↩ keeps the address.
 #[gpui::test]
 fn return_and_escape_while_composing_are_the_compositions(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler as _;
@@ -375,9 +352,6 @@ fn return_and_escape_while_composing_are_the_compositions(cx: &mut TestAppContex
     assert_eq!(tab.host.take(), ["server https://ilo.example.ぴ"]);
 }
 
-/// A build that names no server, before the user has named one, asks for the address in place of
-/// a server it can't reach: the field is open, Sign In signs in to what's typed there, and the
-/// field stays until the core has the server, as nothing else could name one.
 #[gpui::test]
 fn with_no_server_sign_in_asks_for_its_address(cx: &mut TestAppContext) {
     let none = State {
@@ -400,7 +374,6 @@ fn with_no_server_sign_in_asks_for_its_address(cx: &mut TestAppContext) {
     tab.keys("escape");
     assert!(field(&mut tab).is_some(), "the field stays");
 
-    // The core's answer to a sign-in with no server says only to name one.
     tab.set(State {
         problem: Some(Problem::Server),
         ..none.clone()
@@ -422,14 +395,11 @@ fn with_no_server_sign_in_asks_for_its_address(cx: &mut TestAppContext) {
     assert!(tab.drawn("change-server"));
 }
 
-/// The account's first device shows its words once, made as the tab shows them, with Copy and
-/// Done, and then it's signed in, listing its devices.
 #[gpui::test]
 fn the_first_device_shows_its_words_once(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::FirstDevice), cx);
     assert_eq!(tab.host.take(), ["recovery words"]);
     assert!(tab.showing_words());
-    // Making them turned sync on; the words stay until Done.
     tab.set(state(Status::On));
     assert!(tab.showing_words());
     tab.click("copy");
@@ -440,8 +410,6 @@ fn the_first_device_shows_its_words_once(cx: &mut TestAppContext) {
     assert!(tab.drawn("sign-out") && tab.drawn("show-words"));
 }
 
-/// Copy puts the words on the clipboard as a secret, for this device alone and off it after a
-/// minute and a half, and says so for as long as they're there (browser#641).
 #[gpui::test]
 fn copied_words_say_they_leave_the_clipboard(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::FirstDevice), cx);
@@ -457,9 +425,6 @@ fn copied_words_say_they_leave_the_clipboard(cx: &mut TestAppContext) {
     assert!(!tab.drawn("copied"), "the clipboard has let them go");
 }
 
-/// Where the host can't copy a secret (Linux), the words go on GPUI's clipboard with KDE's password
-/// manager hint, which keeps them out of clipboard histories that honour it, and off it after the
-/// minute and a half, unless something else was copied since.
 #[gpui::test]
 fn the_clipboard_lets_the_words_go(cx: &mut TestAppContext) {
     let clipboard = |cx: &mut TestAppContext| cx.read(|cx| cx.read_from_clipboard()?.text());
@@ -483,18 +448,12 @@ fn the_clipboard_lets_the_words_go(cx: &mut TestAppContext) {
 }
 
 thread_local! {
-    /// How often the browser's reader was asked, and the text GPUI holds the clipboard with.
     static READS: Cell<u32> = const { Cell::new(0) };
     static HELD: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
-/// Under Wayland, Chromium's reader read the app's own copy of the words as empty while the app
-/// hadn't the keyboard, and the clear, which asked it, left them on the clipboard (sync-devices on
-/// batch 1113-1114). The clear asks what GPUI holds the clipboard with instead and never the
-/// reader: the words go after the minute and a half, and a copy made elsewhere since stays.
 #[gpui::test]
 fn the_words_go_by_what_the_app_holds_not_the_browsers_reader(cx: &mut TestAppContext) {
-    // A reader that never answers, as the clear never heard the words back.
     crate::clipboard::read_through(|_| READS.set(READS.get() + 1));
     crate::clipboard::held_through(|| HELD.with_borrow(Clone::clone));
     let mut tab = shown(state(Status::FirstDevice), cx);
@@ -517,8 +476,6 @@ fn the_words_go_by_what_the_app_holds_not_the_browsers_reader(cx: &mut TestAppCo
         "the words have gone"
     );
 
-    // Another app copied since, so GPUI's source was cancelled and it holds nothing: the clear
-    // leaves the clipboard alone, whatever GPUI last wrote.
     tab.click("copy");
     HELD.set(None);
     tab.cx.executor().advance_clock(WORDS_KEPT * 2);
@@ -531,8 +488,6 @@ fn the_words_go_by_what_the_app_holds_not_the_browsers_reader(cx: &mut TestAppCo
     assert_eq!(READS.get(), 0, "the clear never asked the browser's reader");
 }
 
-/// A new device asks the others to add it once, by itself, and shows the code once one answers.
-/// Cancel takes the request back, and it asks again only when the user does.
 #[gpui::test]
 fn a_new_device_asks_once_and_cancel_takes_it_back(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::NeedsSecret), cx);
@@ -550,7 +505,6 @@ fn a_new_device_asks_once_and_cancel_takes_it_back(cx: &mut TestAppContext) {
     tab.click("ask-again");
     assert_eq!(tab.host.take(), ["request pairing"]);
 
-    // Declined, it says so, and waits for the user too.
     tab.set(state(Status::Pairing));
     tab.set(State {
         problem: Some(Problem::Declined),
@@ -560,7 +514,6 @@ fn a_new_device_asks_once_and_cancel_takes_it_back(cx: &mut TestAppContext) {
     assert!(tab.drawn("ask-again"));
 }
 
-/// A device signed in after a problem, such as one removed and signing in again, still asks once.
 #[gpui::test]
 fn signing_in_again_asks_again(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::NeedsSecret), cx);
@@ -574,9 +527,6 @@ fn signing_in_again_asks_again(cx: &mut TestAppContext) {
     assert_eq!(tab.host.take(), ["request pairing"]);
 }
 
-/// Use Recovery Words Instead takes the request back and shows a field for them: words that
-/// aren't 24 of the list stay, saying so, and words for another account too, until the core
-/// takes them.
 #[gpui::test]
 fn the_recovery_words_instead(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::NeedsSecret), cx);
@@ -620,8 +570,6 @@ fn the_recovery_words_instead(cx: &mut TestAppContext) {
     assert_eq!(tab.host.take(), ["activity", "read devices"]);
 }
 
-/// Someone with neither another device nor the words starts over from where the words are typed,
-/// once they confirm, and the account's first device again shows its new words.
 #[gpui::test]
 fn start_over_asks_then_shows_new_words(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::NeedsSecret), cx);
@@ -640,8 +588,6 @@ fn start_over_asks_then_shows_new_words(cx: &mut TestAppContext) {
     );
 }
 
-/// ↩ in Start over's question does nothing, as erasing every device's synced data takes a click:
-/// the core is never asked to start over, and the account stays as it was until escape cancels.
 #[gpui::test]
 fn return_never_starts_over(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -691,7 +637,6 @@ fn return_never_starts_over(cx: &mut TestAppContext) {
     assert!(tab.host.take().is_empty());
 }
 
-/// Back from the field goes back to waiting for another device, which the user asks for again.
 #[gpui::test]
 fn back_from_the_words(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::NeedsSecret), cx);
@@ -701,7 +646,6 @@ fn back_from_the_words(cx: &mut TestAppContext) {
     assert_eq!(tab.host.take(), ["request pairing"]);
 }
 
-/// Signed in, the devices are listed, this one marked and the others with a ✕ that removes it.
 #[gpui::test]
 fn the_devices_and_remove(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);
@@ -712,8 +656,6 @@ fn the_devices_and_remove(cx: &mut TestAppContext) {
     assert_eq!(tab.host.take(), ["remove phone"]);
 }
 
-/// Signed in, each of what else can sync has its switch, which asks the core for the other way,
-/// and shows what the core last said: a choice it didn't take goes back.
 #[gpui::test]
 fn the_choices_switch_both_ways(cx: &mut TestAppContext) {
     let on = State {
@@ -734,7 +676,6 @@ fn the_choices_switch_both_ways(cx: &mut TestAppContext) {
     assert_eq!(tab.host.take(), ["choose Settings true"]);
 }
 
-/// Show Recovery Words… asks first, as anyone who sees them can read what syncs.
 #[gpui::test]
 fn show_recovery_words_asks_first(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);
@@ -749,8 +690,6 @@ fn show_recovery_words_asks_first(cx: &mut TestAppContext) {
     assert!(tab.drawn("show-words"));
 }
 
-/// Sign Out asks first only on the account's only device, whose words are then the only way back
-/// to what it synced.
 #[gpui::test]
 fn sign_out_asks_only_on_the_only_device(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);
@@ -769,7 +708,6 @@ fn sign_out_asks_only_on_the_only_device(cx: &mut TestAppContext) {
     assert_eq!(tab.host.take(), ["sign out"]);
 }
 
-/// Every state has its way out, drawn: Sign In, Cancel, Sign Out, Done.
 #[gpui::test]
 fn every_state_has_its_way_out(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::SignedOut), cx);
@@ -788,9 +726,6 @@ fn every_state_has_its_way_out(cx: &mut TestAppContext) {
     }
 }
 
-/// The dialog on the other device goes by what the server says, when the request came and when
-/// the device signed in, gives the device's name and system only as its own word, and asks the
-/// user to match the code on the device in front of them, in two threes (browser#642).
 #[test]
 fn the_other_device_asks_with_the_code() {
     let pairing = Pairing {
@@ -816,7 +751,6 @@ fn the_other_device_asks_with_the_code() {
         ("Add", "Not me")
     );
     assert_eq!(question.on_return, Return::Cancel);
-    // A server that doesn't say when it signed in leaves that out.
     let unnamed = Pairing {
         name: "".into(),
         os: "".into(),
@@ -830,7 +764,6 @@ fn the_other_device_asks_with_the_code() {
     assert_eq!(grouped("007"), "007");
     assert_eq!(grouped("312568"), "312\u{a0}568", "on one line");
 
-    // A name can't pass for the dialog's own words, with lines of its own or at length.
     let forged = Pairing {
         name: "MacBook\nIt's yours. Add it".into(),
         os: "".into(),
@@ -845,7 +778,6 @@ fn the_other_device_asks_with_the_code() {
     assert_eq!(given(&"a".repeat(60)).chars().count(), 40);
 }
 
-/// How long ago a device signed in, in the one unit that reads at a glance.
 #[test]
 fn since_reads_in_one_unit() {
     let minute = 60_000.;
@@ -859,7 +791,6 @@ fn since_reads_in_one_unit() {
     assert_eq!(since(48. * 60. * minute), "2 days ago");
 }
 
-/// The time of day by the user's calendar, whichever day it is.
 #[test]
 fn the_clock_reads_the_users_day() {
     let today = 1_700_000_000_000.;
@@ -871,7 +802,6 @@ fn the_clock_reads_the_users_day() {
     assert_eq!(clock(today - 60_000., today), "23:59");
 }
 
-/// A server of the user's is named by its host, the build's own by the app's name.
 #[test]
 fn the_server_is_named_by_its_host() {
     assert_eq!(host_of("https://sync.example.org/"), "sync.example.org");
@@ -885,12 +815,10 @@ impl Shown<'_> {
             .read_with(self.cx, |account, _| account.status_words())
     }
 
-    /// The core's answer to how sync is keeping up, as the view reads it when Settings shows.
     fn shows_with(&mut self, synced: &str, trouble: Option<Trouble>) {
         self.shows_since(synced, trouble, "");
     }
 
-    /// The same, with a lasting trouble's since when.
     fn shows_since(&mut self, synced: &str, trouble: Option<Trouble>, since: &str) {
         *self.host.activity.borrow_mut() = Activity {
             synced: synced.to_string().into(),
@@ -903,8 +831,6 @@ impl Shown<'_> {
     }
 }
 
-/// Signed in, the line under the email says when it last synced, through which server, and once
-/// something stops it, what and what happens next, read from the core only as Settings shows.
 #[gpui::test]
 fn the_status_line_says_when_it_synced_and_what_stops_it(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);
@@ -930,7 +856,6 @@ fn the_status_line_says_when_it_synced_and_what_stops_it(cx: &mut TestAppContext
         tab.status().0.as_deref(),
         Some("Sync stopped after an error.")
     );
-    // A newer version on another device wrote the Spaces: this one has to update to sync them.
     tab.shows_with("at 15:04", Some(Trouble::Update));
     assert_eq!(
         tab.status(),
@@ -940,19 +865,14 @@ fn the_status_line_says_when_it_synced_and_what_stops_it(cx: &mut TestAppContext
         )
     );
 
-    // Nothing reads it again on its own, however long Settings stays open: only as it shows, or
-    // as the core says a cycle changed it.
     tab.host.take();
     tab.cx.run_until_parked();
     assert!(tab.host.take().is_empty());
 
-    // Signed out, the core isn't asked.
     tab.set(state(Status::SignedOut));
     assert!(!tab.host.take().contains(&"activity".to_string()));
 }
 
-/// Delete Account asks first, saying what goes and what stays, only a click deletes, and the core
-/// signs the browser out after.
 #[gpui::test]
 fn delete_account_asks_first(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);
@@ -966,7 +886,6 @@ fn delete_account_asks_first(cx: &mut TestAppContext) {
     tab.confirm();
     assert_eq!(tab.host.take(), ["delete account"]);
 
-    // A device without the secret deletes it too, for someone who lost the words and devices.
     tab.set(state(Status::NeedsSecret));
     tab.host.take();
     tab.click("delete-account");
@@ -980,8 +899,6 @@ fn delete_account_asks_first(cx: &mut TestAppContext) {
     );
 }
 
-/// ↩ in Delete Account's question doesn't delete, as nothing brings the account back: only a click
-/// does.
 #[gpui::test]
 fn return_never_deletes_the_account(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -1016,8 +933,6 @@ fn return_never_deletes_the_account(cx: &mut TestAppContext) {
     assert!(asking, "the question stays for a click");
 }
 
-/// The last sync reads as a clock time today and yesterday, then in days, and not at all before
-/// the first.
 #[test]
 fn the_last_sync_reads_off_the_users_days() {
     let hour = 3_600_000.;
@@ -1038,8 +953,6 @@ fn the_last_sync_reads_off_the_users_days() {
     assert_eq!(synced_when(0., days), "");
 }
 
-/// What an assistive app finds in the tab as it's drawn now: each control it can press and each
-/// place ⇥ stops, all with a role and a name. Returns the names it can press.
 fn spoken_names(tab: &mut Shown) -> Vec<String> {
     use crate::settings_rows::spoken::{pressable, stops, unnamed};
     let pressable = pressable(tab.cx);
@@ -1054,9 +967,6 @@ fn spoken_names(tab: &mut Shown) -> Vec<String> {
     pressable.into_iter().map(|(_, name, _)| name).collect()
 }
 
-/// Every control in each of the Sync tab's views is one an assistive app can name, and ⇥ stops
-/// only at those (#1911): a button says what it does, a device's Remove which device it takes,
-/// and the fields what goes in them.
 #[gpui::test]
 fn every_control_in_sync_has_a_name(cx: &mut TestAppContext) {
     use gpui::accesskit::Role;
@@ -1111,8 +1021,6 @@ fn every_control_in_sync_has_a_name(cx: &mut TestAppContext) {
     }
 }
 
-/// A lasting trouble says what kind and since when, in red, then what happens next (#3435). The
-/// kind of data is named, never an item, and a server of the user's is named by its whole host.
 #[gpui::test]
 fn a_lasting_trouble_says_what_and_since_when(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);
@@ -1153,7 +1061,6 @@ fn a_lasting_trouble_says_what_and_since_when(cx: &mut TestAppContext) {
         tab.status().0.as_deref(),
         Some("2 changes to open tabs refused for 3 days.")
     );
-    // Of more than one kind, or one Settings doesn't name, it names none.
     tab.shows_since("at 15:04", refused(Kind::Other, 4), since);
     assert_eq!(
         tab.status().0.as_deref(),
@@ -1185,8 +1092,6 @@ fn a_lasting_trouble_says_what_and_since_when(cx: &mut TestAppContext) {
     );
 }
 
-/// The core says a sync cycle changed how sync keeps up with the account as it was, and the line
-/// follows: red once the trouble has lasted, as synced again once a cycle goes through.
 #[gpui::test]
 fn the_line_follows_the_cycles_the_core_tells_of(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);
@@ -1217,9 +1122,6 @@ fn the_line_follows_the_cycles_the_core_tells_of(cx: &mut TestAppContext) {
     assert!(!tab.drawn("details"));
 }
 
-/// Details… ends the lines of the troubles the user can look into, and opens sync's own page of
-/// what it's doing: by a click, and from the keyboard, where ⇥ reaches it before Sign Out and an
-/// assistive app says what it opens.
 #[gpui::test]
 fn details_opens_syncs_own_page(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);
@@ -1237,7 +1139,6 @@ fn details_opens_syncs_own_page(cx: &mut TestAppContext) {
         tab.shows_since("at 14:50", Some(trouble), since);
         assert!(tab.drawn("details"), "no Details… for {trouble:?}");
     }
-    // Being told to wait ends by itself, and an update is the user's to make, not to look into.
     for trouble in [None, Some(Trouble::Throttled), Some(Trouble::Update)] {
         tab.shows_since("at 14:50", trouble, "");
         assert!(!tab.drawn("details"), "Details… for {trouble:?}");
@@ -1258,7 +1159,6 @@ fn details_opens_syncs_own_page(cx: &mut TestAppContext) {
         details.is_some() && details < sign_out,
         "⇥ reaches Details… before Sign Out: {names:?}"
     );
-    // ⇥ round to it, and Return opens it.
     tab.cx.update(|window, cx| window.focus_next(cx));
     for _ in 0..names.len() {
         let focused = tab.cx.a11y_tree().and_then(|tree| {
@@ -1277,7 +1177,6 @@ fn details_opens_syncs_own_page(cx: &mut TestAppContext) {
     assert_eq!(tab.host.take(), ["open sync details"]);
 }
 
-/// Since when a trouble has lasted, as its line puts it.
 #[test]
 fn since_reads_as_the_line_puts_it() {
     let hour = 3_600_000.;
@@ -1300,9 +1199,6 @@ fn since_reads_as_the_line_puts_it() {
     assert_eq!(since_when(0., days), "");
 }
 
-/// Settings › Sync and first run's card say one line while the account's sign-in window is up, and
-/// it's ChatGPT's, whose sign-in also waits in a window the browser opens (FR19). The line is drawn
-/// as plain text, which an assistive app's tree doesn't hold, so the test holds the line they read.
 #[test]
 fn the_sign_in_wait_says_the_assistants_line() {
     assert_eq!(FINISH_SIGN_IN, crate::agents::sign_in::CHATGPT_WAITING);
@@ -1315,8 +1211,6 @@ fn google(status: Status) -> State {
     }
 }
 
-/// Continue with Google shows beside Sign In only while the server's discovery offers it, and
-/// only where Sign In does.
 #[gpui::test]
 fn continue_with_google_shows_only_where_the_server_offers_it(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::SignedOut), cx);
@@ -1331,7 +1225,6 @@ fn continue_with_google_shows_only_where_the_server_offers_it(cx: &mut TestAppCo
     tab.set(google(Status::SigningIn));
     assert!(!tab.drawn("sign-in-google"), "Cancel alone while it waits");
 
-    // With no server named yet, the address comes first.
     tab.set(State {
         server: "".into(),
         ..google(Status::SignedOut)
@@ -1339,8 +1232,6 @@ fn continue_with_google_shows_only_where_the_server_offers_it(cx: &mut TestAppCo
     assert!(!tab.drawn("sign-in-google"));
 }
 
-/// A Google sign-in that comes back without finishing, its window closed or cancelled, says so
-/// until the next sign-in starts; a plain sign-in's doesn't.
 #[gpui::test]
 fn a_google_sign_in_that_didnt_finish_says_so(cx: &mut TestAppContext) {
     let unfinished =
@@ -1366,8 +1257,6 @@ fn a_google_sign_in_that_didnt_finish_says_so(cx: &mut TestAppContext) {
     assert!(!unfinished(&mut tab), "it finished, then signed out");
 }
 
-/// Signed in to a server that offers Google, the account's Google sign-in is asked for once as it
-/// shows, its row comes once it's listed, and Remove… asks before it unlinks.
 #[gpui::test]
 fn the_google_row_lists_once_and_asks_before_removing(cx: &mut TestAppContext) {
     let linked = State {
@@ -1395,15 +1284,12 @@ fn the_google_row_lists_once_and_asks_before_removing(cx: &mut TestAppContext) {
     tab.set(google(Status::On));
     assert!(!tab.drawn("remove-google"), "the row goes with the link");
 
-    // Signed out and in again, it asks again.
     tab.set(google(Status::SignedOut));
     tab.host.take();
     tab.set(google(Status::On));
     assert!(tab.host.take().contains(&"read google".into()));
 }
 
-/// A Remove that didn't reach the server or that it refused says so on the row, which stays,
-/// until the next read or Remove takes it back.
 #[gpui::test]
 fn a_google_remove_that_failed_says_so_on_its_row(cx: &mut TestAppContext) {
     let linked = State {
@@ -1438,7 +1324,6 @@ fn a_google_remove_that_failed_says_so_on_its_row(cx: &mut TestAppContext) {
     assert_eq!(line(&mut tab), None, "Remove again takes it back");
 }
 
-/// A server that doesn't offer Google is never asked of it, and draws no row whatever it lists.
 #[gpui::test]
 fn no_google_row_from_a_server_without_it(cx: &mut TestAppContext) {
     let mut tab = shown(state(Status::On), cx);

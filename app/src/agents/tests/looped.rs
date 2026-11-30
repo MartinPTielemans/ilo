@@ -1,8 +1,3 @@
-//! A thread in ilo's own loop (#4465) on a maker ilo has no adapter for: one Wire more, and the
-//! model menu offers its account, its levels are its listing's, and a thread on it runs a tool
-//! step through the one gate, with no other change. A failed call there is a step of the thread's
-//! record, and its header names the model its chip checks.
-
 use std::sync::Arc;
 
 use super::*;
@@ -13,7 +8,6 @@ use crate::agents::tier::Tier;
 use crate::agents::turns::run::Account;
 use crate::model_menu::{ModelPick, TaskAgents, account_agents, model_choices};
 
-/// The stand-in maker's listing, as its own shapes say it.
 fn listing() -> Answer {
     let listing = json!({ "models": [
         { "key": "fake-1", "title": "Fake One", "window": 64000, "levels": ["quick", "deep"] },
@@ -26,7 +20,6 @@ fn listing() -> Answer {
     ))
 }
 
-/// The user's account at the stand-in, its models as its listing gave them.
 fn account(stand: &Stand) -> Account {
     let endpoint = Arc::new(endpoint(stand));
     let models = http::list(&FAKE, &endpoint).expect("its listing");
@@ -39,7 +32,6 @@ fn account(stand: &Stand) -> Account {
     }
 }
 
-/// Runs the app until `done` holds, as the loop's threads answer from threads of their own.
 fn until(cx: &mut TestAppContext, mut done: impl FnMut(&mut TestAppContext) -> bool) {
     for _ in 0..500 {
         cx.run_until_parked();
@@ -59,7 +51,6 @@ fn a_makers_account_is_a_group_of_the_model_menu_with_its_listings_levels() {
         panic!("{agents:?}")
     };
     assert_eq!(agent.efforts("fake-1"), ["quick", "deep"]);
-    // A model whose listing names no levels has no trigger and sends none.
     assert!(agent.efforts("fake-2").is_empty());
     let offered = TaskAgents {
         agents: agents.clone(),
@@ -71,8 +62,6 @@ fn a_makers_account_is_a_group_of_the_model_menu_with_its_listings_levels() {
     let heading = names.iter().position(|name| name == "Fake Maker");
     let heading = heading.unwrap_or_else(|| panic!("no group: {names:?}"));
     assert!(items[heading].header);
-    // Its first model is the one a thread starts on: checked, its row picking none, as a
-    // program's default's does.
     let rows: Vec<(&str, bool, &ModelPick)> = (items.iter().zip(&picks).skip(heading + 1))
         .map(|(item, pick)| (item.title.as_ref(), item.checked, pick))
         .collect();
@@ -142,10 +131,8 @@ fn a_thread_on_a_makers_model_runs_its_tool_steps_through_the_one_gate(cx: &mut 
     let seen = stand.seen.lock().unwrap();
     assert_eq!(seen.len(), 3, "the listing and two steps");
     let first: Value = serde_json::from_str(&seen[1].body).unwrap();
-    // The level its listing gave, and the tools the server lists the thread.
     assert_eq!(first["effort"], "deep");
     assert!(first["tools"].as_u64().unwrap() > 0, "{first}");
-    // The gate answered the call, and its answer went back to the model with the call's id.
     let second: Value = serde_json::from_str(&seen[2].body).unwrap();
     let result = (second["log"].as_array().unwrap().iter())
         .find_map(|item| item.get("result"))
@@ -154,12 +141,10 @@ fn a_thread_on_a_makers_model_runs_its_tool_steps_through_the_one_gate(cx: &mut 
     let text = result["text"].as_str().unwrap();
     assert!(!text.is_empty() && text != STOPPED, "{text}");
     drop(seen);
-    // The thread's step is its trace's, as an outside agent's call is.
     let trace = agents.read_with(cx, |agents, _| agents.task(&agent).unwrap().trace.len());
     assert!(trace > 0, "no step in its trace");
 }
 
-/// The browser on `profile`, its threads on, with the user's account at the stand-in.
 fn on_profile(
     profile: &std::path::Path,
     account: Account,
@@ -195,9 +180,6 @@ fn transcript(
     std::fs::read_to_string(root.join(card.as_str()).join("transcript.jsonl")).expect("its file")
 }
 
-/// A thread in the loop keeps its conversation in its card's folder, but never what came from a
-/// page the user held: the model reads it live, the file holds the stub in its place with the
-/// call's id. After a quit the thread is listed again, and a reply goes on from the file.
 #[gpui::test]
 fn a_kept_thread_holds_no_held_pages_words_and_goes_on_from_its_file_after_a_quit(
     cx: &mut TestAppContext,
@@ -225,7 +207,6 @@ fn a_kept_thread_holds_no_held_pages_words_and_goes_on_from_its_file_after_a_qui
     let agent = agents
         .update(cx, |agents, cx| {
             let agent = agents.start_task(road, "What's open?", None, 1, Tier::default(), cx)?;
-            // A page of the thread's the user holds, whose title is the stand-in secret.
             let space = agents.task(&agent).unwrap().space;
             browser
                 .tabs
@@ -240,7 +221,6 @@ fn a_kept_thread_holds_no_held_pages_words_and_goes_on_from_its_file_after_a_qui
             matches!(agents.task(&agent).unwrap().state, State::Done { .. })
         })
     });
-    // The model read the page's words live.
     let live = stand.seen.lock().unwrap()[2].body.clone();
     assert!(live.contains(SECRET), "{live}");
     let file = transcript(&profile, &agents, &agent, cx);
@@ -252,7 +232,6 @@ fn a_kept_thread_holds_no_held_pages_words_and_goes_on_from_its_file_after_a_qui
     assert!(file.contains("Your vault is open."));
     drop(agents);
 
-    // The next launch, on the same profile and account.
     let again = account(&stand);
     let (_, next) = on_profile(&profile, again, cx);
     next.update(cx, |agents, cx| agents.take_old_kept(cx));
@@ -275,7 +254,6 @@ fn a_kept_thread_holds_no_held_pages_words_and_goes_on_from_its_file_after_a_qui
     });
     let resumed: Value = serde_json::from_str(&stand.seen.lock().unwrap()[4].body).unwrap();
     let log = resumed["log"].to_string();
-    // What the file held, then the reply alone, as the conversation goes on from it.
     assert!(
         log.contains("What's open?") && log.contains("Your vault is open."),
         "{log}"
@@ -287,8 +265,6 @@ fn a_kept_thread_holds_no_held_pages_words_and_goes_on_from_its_file_after_a_qui
     _ = std::fs::remove_dir_all(&profile);
 }
 
-/// A call in the loop that failed is kept as a step that failed, as an outside agent's is
-/// (#3823): the thread's activity log says so on its entry.
 #[gpui::test]
 fn a_failed_call_in_the_loop_is_kept_as_a_failed_step(cx: &mut TestAppContext) {
     use super::switched::{account, browser_with, done, listing};
@@ -325,8 +301,6 @@ fn a_failed_call_in_the_loop_is_kept_as_a_failed_step(cx: &mut TestAppContext) {
     assert_eq!(failed, [true]);
 }
 
-/// A thread in the loop at rest names in its header the model its chip checks, by its account's
-/// name for it, never its maker's (AL4).
 #[gpui::test]
 fn a_loop_threads_header_names_the_model_its_chip_checks(cx: &mut TestAppContext) {
     use super::switched::{account, browser_with, done, listing};
@@ -358,9 +332,6 @@ fn a_loop_threads_header_names_the_model_its_chip_checks(cx: &mut TestAppContext
     );
 }
 
-/// A tab picked in a reply to a thread in the loop goes with that message as its address, as a
-/// start's pages do, whether it waits for the turn or is steered in; a message with no pick gives
-/// none.
 #[gpui::test]
 fn a_tab_picked_in_a_reply_goes_to_the_loops_model_with_that_message(cx: &mut TestAppContext) {
     use crate::agents::task::{PickedPage, TaskAction, with_added};
@@ -399,10 +370,8 @@ fn a_tab_picked_in_a_reply_goes_to_the_loops_model_with_that_message(cx: &mut Te
             matches!(agents.task(&agent).unwrap().state, State::Done { .. })
         })
     };
-    // Mid-turn, it waits for the turn (Q3's default).
     reply("Also these parks", true, cx);
     until(cx, done);
-    // Between turns it goes, with no pick; then one steered into that turn, with the pick.
     reply("And the trains", false, cx);
     agents.update(cx, |agents, cx| agents.set_goes_in_now(true, cx));
     reply("Look at these too", true, cx);
@@ -424,14 +393,12 @@ fn a_tab_picked_in_a_reply_goes_to_the_loops_model_with_that_message(cx: &mut Te
     );
 }
 
-/// A status the stand-in answers a turn with.
 fn status(code: u16) -> Answer {
     Answer::Send(format!(
         "HTTP/1.1 {code} Status\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
     ))
 }
 
-/// A thread in the loop started on the stand-in's first model, at `effort`.
 fn started(
     stand: &Stand,
     asked: &str,
@@ -462,13 +429,10 @@ fn state_of(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) -> St
     agents.read_with(cx, |agents, _| agents.task(agent).unwrap().state.clone())
 }
 
-/// What the stand-in's last turn was sent.
 fn last_sent(stand: &Stand) -> Value {
     serde_json::from_str(&stand.seen.lock().unwrap().last().unwrap().body).unwrap()
 }
 
-/// A thread in the loop whose maker refuses its key fails with why, as a program's thread does,
-/// and Retry goes on from there (#4538).
 #[gpui::test]
 fn a_loop_thread_whose_maker_refuses_it_fails_and_retries(cx: &mut TestAppContext) {
     let stand = stand(vec![
@@ -496,8 +460,6 @@ fn a_loop_thread_whose_maker_refuses_it_fails_and_retries(cx: &mut TestAppContex
     assert_eq!(stand.seen.lock().unwrap().len(), 3);
 }
 
-/// The effort menu of a thread in the loop picks among its model's levels, and its next message
-/// runs at the one picked (#4538).
 #[gpui::test]
 fn a_loop_threads_effort_pick_runs_its_next_message_at_that_level(cx: &mut TestAppContext) {
     use crate::agents::task::TaskAction;
@@ -510,7 +472,6 @@ fn a_loop_threads_effort_pick_runs_its_next_message_at_that_level(cx: &mut TestA
     assert_eq!(last_sent(&stand)["effort"], "quick");
     agents.update(cx, |agents, cx| {
         agents.task_action(&agent, TaskAction::PickEffort(Some("deep".into())), cx);
-        // One its model doesn't list changes nothing.
         agents.task_action(&agent, TaskAction::PickEffort(Some("max".into())), cx);
     });
     let effort = agents.read_with(cx, |agents, _| agents.task(&agent).unwrap().effort.clone());
@@ -520,8 +481,6 @@ fn a_loop_threads_effort_pick_runs_its_next_message_at_that_level(cx: &mut TestA
     assert_eq!(last_sent(&stand)["effort"], "deep");
 }
 
-/// A thread in the loop is told, as its turn goes on, that the user raised its access, in ilo's
-/// words (#4538).
 #[gpui::test]
 fn a_loop_thread_is_told_its_access_changed(cx: &mut TestAppContext) {
     let stop = || events(&[json!({ "say": "Done." }), json!({ "done": "stop" })]);
@@ -538,9 +497,6 @@ fn a_loop_thread_is_told_its_access_changed(cx: &mut TestAppContext) {
     assert!(heard.into_iter().any(|said| said.contains(&told)), "{log}");
 }
 
-/// A kept thread in the loop reads its conversation back off the UI's thread before its run
-/// starts: a Stop meanwhile starts nothing, and a message the user sends meanwhile goes with its
-/// start (#4538).
 #[gpui::test]
 fn a_loop_threads_transcript_read_neither_outlives_a_stop_nor_drops_a_reply(
     cx: &mut TestAppContext,
@@ -571,7 +527,6 @@ fn a_loop_threads_transcript_read_neither_outlives_a_stop_nor_drops_a_reply(
         agents.tasks.kept.listed().next().map(String::from)
     });
     let past = past.expect("listed");
-    // Stopped while its card is read: nothing starts once it's read.
     next.update(cx, |agents, cx| {
         agents.restore_task(Some(&past), cx);
         agents.reply(&past, "Is it sunny?", cx);
@@ -591,7 +546,6 @@ fn a_loop_threads_transcript_read_neither_outlives_a_stop_nor_drops_a_reply(
     );
     _ = std::fs::remove_dir_all(&profile);
 
-    // On another profile: two messages while its card is read both reach the model.
     let stand = self::stand(vec![listing(), stop("First."), listing(), stop("Both.")]);
     let profile = self::profile("read-two");
     let (_, agents) = on_profile(&profile, account(&stand), cx);

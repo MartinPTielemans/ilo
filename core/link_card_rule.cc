@@ -43,4 +43,4 @@ size_t LinkCardKeep(std::string_view read) {
   return end == within.end() ? within.size() : (end - within.begin()) + kEnd.size();
 }
 
-}  // namespace browser_core
+}

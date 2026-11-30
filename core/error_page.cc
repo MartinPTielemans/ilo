@@ -10,11 +10,6 @@ namespace browser_core {
 
 namespace {
 
-// The page's look is ours (docs/ux-spec.md › Pages that break): the words in the middle of the
-// pane, on its colour, which the tab gives the page (Tab::SetPageColor), at the sizes and colours of
-// the app's cards, in white, or in Light the palette's ink, as the pane is light then. One script
-// draws it from Chromium's strings, at first and again when Chromium's DNS probe sends new ones.
-// Offline, it offers ilo's game (docs/ux-spec.md › Offline game).
 constexpr char kPage[] = R"html(<!doctype html>
 <html dir="$dir" lang="$lang">
 <head>
@@ -376,18 +371,16 @@ std::string Text(const base::DictValue& strings, const char* key) {
   return value ? *value : std::string();
 }
 
-}  // namespace
+}
 
 std::string ErrorPageHtml(const base::DictValue& strings) {
   std::string json = base::WriteJson(strings).value_or("{}");
-  // In a script element, where "</script>" in a host or URL would end it.
   base::ReplaceSubstringsAfterOffset(&json, 0, "<", "\\u003c");
   std::string dir = Text(strings, "textdirection");
   if (dir != "rtl") {
     dir = "ltr";
   }
   std::string html = kPage;
-  // Last first, so each placeholder's first match is its own, not one in a value put in before it.
   base::ReplaceFirstSubstringAfterOffset(&html, 0, "$strings", json);
   base::ReplaceFirstSubstringAfterOffset(&html, 0, "$title",
                                          base::EscapeForHTML(Text(strings, "title")));
@@ -397,4 +390,4 @@ std::string ErrorPageHtml(const base::DictValue& strings) {
   return html;
 }
 
-}  // namespace browser_core
+}

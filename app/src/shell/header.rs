@@ -1,6 +1,3 @@
-//! The sidebar's header: the buttons to hide the sidebar and go back, forward and
-//! reload, and the URL field under them.
-
 use std::time::Instant;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -32,8 +29,6 @@ use super::{
 };
 use crate::tooltip::{Anchor, Tip};
 
-/// Where a sidebar button's tooltip hangs: under it, as a tile's does, or right of it, as Arc's
-/// does beside the footer's Library button.
 #[derive(Clone, Copy)]
 pub(super) enum TipSide {
     Under,
@@ -51,9 +46,6 @@ use crate::tokens::shell::{ICON_INK, WINDOW_BUTTON_SIZE};
 use crate::tokens::text;
 
 impl Shell {
-    /// The tab whose page the header is about, the one in the page area: a task's page watched in
-    /// place, none while a task's conversation is there, else the tab selected. The URL field
-    /// shows its address, and its buttons act on it.
     pub(super) fn field_tab(&self) -> u64 {
         match self.task_area {
             Some(_) => self.task_page_live().unwrap_or(0),
@@ -61,8 +53,6 @@ impl Shell {
         }
     }
 
-    /// A header button at `x`, with the glyph `icon`, that runs `command`. One that can't dims, as
-    /// back does on a page with no history.
     fn nav_button(
         &self,
         x: f32,
@@ -76,7 +66,6 @@ impl Shell {
             Command::ToggleSidebar => CONTROLS_SIDEBAR_GLYPH,
             _ => CONTROLS_GLYPH,
         };
-        // Reload and stop are one button, which changes with the tab shown's page.
         let glyph = match matches!(command, Command::Reload | Command::Stop) {
             true => self
                 .swaps
@@ -108,9 +97,7 @@ impl Shell {
                     }
                 })
         });
-        // Back and forward list the tab's history that way, held or right-clicked (history.rs).
         let lists = matches!(command, Command::Back | Command::Forward);
-        // A dimmed one names itself too, as the system's tooltips do.
         let button = self
             .with_tooltip(button, command, TipSide::Under, cx)
             .when(enabled, |button| {
@@ -127,7 +114,6 @@ impl Shell {
                         }
                     }))
             })
-            // Back, forward and reload shrink a little while they're held.
             .when(enabled && command != Command::ToggleSidebar, |button| {
                 let release = |shell: &mut Shell,
                                _: &MouseUpEvent,
@@ -147,7 +133,6 @@ impl Shell {
                     .on_mouse_up(MouseButton::Left, cx.listener(release))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(release))
             })
-            // Reload's lists its kinds of reload, right-clicked, also while it's stop (menus.rs).
             .when(
                 matches!(command, Command::Reload | Command::Stop),
                 |button| {
@@ -171,8 +156,6 @@ impl Shell {
         scaled_from_middle(button, self.nav_scale(x, cx.background_executor().now()))
     }
 
-    /// The pointer pressed the header button at `x`, which runs `command`. Its times are the
-    /// executor's, as the timer for its menu is, so a test's clock moves the two together (#3373).
     fn hold_nav(&mut self, x: f32, command: Command, cx: &mut Context<Self>) {
         let pressed = cx.background_executor().now();
         self.held_nav = Some(HeldNav {
@@ -185,7 +168,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The pointer let go of the header button it pressed, or its menu took the press over.
     pub(super) fn let_go_nav(&mut self, cx: &mut Context<Self>) {
         if let Some(held) = self.held_nav.as_mut().filter(|held| held.let_go.is_none()) {
             held.let_go = Some(cx.background_executor().now());
@@ -193,8 +175,6 @@ impl Shell {
         }
     }
 
-    /// How small the header button at `x` is drawn, plate and glyph: smaller while it's held,
-    /// growing back from where it is once it's let go, as a row's plate does.
     pub(super) fn nav_scale(&self, x: f32, now: Instant) -> f32 {
         let Some(held) = self.held_nav.as_ref().filter(|held| held.x == x) else {
             return 1.;
@@ -202,8 +182,6 @@ impl Shell {
         1. - (1. - NAV_PRESS_SCALE) * held_depth(held.pressed, held.let_go, now)
     }
 
-    /// Lets the held header button go once it has grown back, and asks for the next frame only
-    /// while it's shrinking or growing, so a button at rest costs no frames.
     pub(super) fn step_held_nav(&mut self, window: &mut Window, cx: &App) {
         let Some(held) = &mut self.held_nav else {
             return;
@@ -214,7 +192,6 @@ impl Shell {
             held_depth(held.pressed, held.let_go, cx.background_executor().now()),
         ) {
             (Some(_), 0.) => {
-                // check.sh waits for these lines.
                 log!("browser: nav {name} at rest drawn");
                 self.held_nav = None;
             }
@@ -227,9 +204,6 @@ impl Shell {
         }
     }
 
-    /// Gives `button`, a sidebar button's plate that runs `command`, a tooltip with the command's
-    /// name and the keys of the shortcut the menus show for it, as Arc's Library button has, hung
-    /// `side` of the plate. A press ends it.
     pub(super) fn with_tooltip(
         &self,
         button: Stateful<Div>,
@@ -243,8 +217,6 @@ impl Shell {
         self.with_tip_frame(button, command, cx)
     }
 
-    /// The rest of `with_tooltip`, for a button whose own hover handler calls `hover_button`, as
-    /// GPUI takes one hover handler an element.
     pub(super) fn with_tip_frame(
         &self,
         button: Stateful<Div>,
@@ -262,8 +234,6 @@ impl Shell {
             .child(self.button_frame(command.name()))
     }
 
-    /// Keeps the frame a button is drawn in as `key`, the name of the command it runs if it runs
-    /// one, for its tooltip to hang from, since GPUI gives a hover handler no bounds.
     pub(super) fn button_frame(&self, key: &'static str) -> impl IntoElement + use<> {
         let frames = self.button_frames.clone();
         canvas(
@@ -276,8 +246,6 @@ impl Shell {
         .size_full()
     }
 
-    /// The pointer, at `pointer`, has come onto or left the button that runs `command`. One whose
-    /// press ended its tooltip asks for none until the pointer has been off it.
     pub(super) fn hover_button(
         &self,
         command: Command,
@@ -320,16 +288,12 @@ impl Shell {
         self.hover_tip(tip, cx);
     }
 
-    /// What a sidebar button's tooltip calls `command`: the menus' name, as Arc's Library button
-    /// says "View Library" where its command bar says "Open Library…", else the bar's. The sidebar
-    /// button's is what Arc labels it, what a click does now.
     pub(super) fn button_name(&self, command: Command) -> Option<&'static str> {
         match command {
             Command::ToggleSidebar if self.sidebar_hidden => Some("Lock Sidebar"),
             Command::ToggleSidebar => Some("Hide Sidebar"),
             Command::ViewLibrary => Some("View Library"),
             Command::ViewDownloads => Some("View Downloads"),
-            // A translated page's mark opens the card that takes it back, so it says what it shows.
             Command::TranslatePage
                 if self.translations.get(&self.field_tab()) == Some(&Translation::Translated) =>
             {
@@ -341,8 +305,6 @@ impl Shell {
         }
     }
 
-    /// The window became the one the user is in, or stopped being, as the host says: its header's
-    /// glyphs take the disabled alpha while it isn't, as Arc's do.
     pub fn set_window_main(&mut self, main: bool, cx: &mut Context<Self>) {
         if self.window_main != main {
             self.window_main = main;
@@ -350,8 +312,6 @@ impl Shell {
         }
     }
 
-    /// A header button's glyph colour: the disabled alpha while it's disabled, raised to the glyph
-    /// floor, and the same alpha as it is, under the floor, while the window isn't the user's.
     pub(super) fn nav_glyph(&self, enabled: bool) -> Hsla {
         match (self.window_main, enabled) {
             (false, _) => self.palette.faint(NAV_INACTIVE),
@@ -360,12 +320,9 @@ impl Shell {
         }
     }
 
-    /// The sidebar button, back, forward, and reload, which is stop while the page loads, as many
-    /// as fit.
     pub(super) fn nav_buttons(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let dimmed = !self.window_main;
         if self.nav_dimmed_drawn.replace(Some(dimmed)) != Some(dimmed) {
-            // check.sh reads this line.
             log!("browser: nav glyphs dimmed {dimmed}");
         }
         let page = self.page(self.field_tab());
@@ -381,12 +338,9 @@ impl Shell {
             ),
         };
         if self.reload_drawn.replace(Some(reload.2)) != Some(reload.2) {
-            // check.sh reads this line: a press hits the button the window drew last, which
-            // follows the page's loading a frame behind.
             log!("browser: nav shows {}", reload.2.name());
         }
         if self.back_drawn.replace(Some(page.can_go_back)) != Some(page.can_go_back) {
-            // check.sh reads this line too, before a click on back.
             log!(
                 "browser: nav back drawn {}",
                 if page.can_go_back { "on" } else { "dimmed" }
@@ -426,10 +380,6 @@ impl Shell {
             .collect()
     }
 
-    /// A mouse's back and forward buttons anywhere over the UI walk the row a swipe pages, the
-    /// Library, the Spaces and a new Space, a step a press (the owner's call, #1852); over a page,
-    /// the page takes them itself and goes back and forward. The window hears them, and the
-    /// reveal's window over the page, as the sidebar keeps its presses from what's under it.
     pub(super) fn navigate_listener(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let shell = cx.weak_entity();
         canvas(
@@ -453,13 +403,11 @@ impl Shell {
         .size_0()
     }
 
-    /// The URL field's box in the window, while the docked sidebar shows it.
     pub(super) fn url_field_bounds(&self) -> Option<Bounds<Pixels>> {
         let docked = !self.page_fullscreen && !self.sidebar_hidden && self.sidebar_motion.is_none();
         (docked && self.form().is_none() && self.library.is_none()).then(|| self.field_frame())
     }
 
-    /// The URL field's box in the window, in the sidebar's column wherever that is.
     pub(super) fn field_frame(&self) -> Bounds<Pixels> {
         Bounds::new(
             point(px(self.column_x() + PLATE_INSET), px(URL_FIELD_TOP)),
@@ -467,13 +415,10 @@ impl Shell {
         )
     }
 
-    /// The URL field's width, as `url_field` lays it out and `field_part_at` reads it.
     pub(super) fn field_width(&self) -> f32 {
         self.width() - 2. * PLATE_INSET
     }
 
-    /// Where the Site Controls button ends, in from the URL field's end: Arc's place, or before
-    /// the pinned extensions' buttons.
     fn site_controls_end(&self) -> f32 {
         let (shown, overflow) = self.shown_actions();
         match shown + overflow as usize {
@@ -482,9 +427,6 @@ impl Shell {
         }
     }
 
-    /// Opens the Site Controls under the URL field, hanging from their button, or with the field
-    /// hidden at the page's top left corner, as an extension's popup is; or closes them. They list
-    /// every turned-on extension, the pinned ones first, which the core reports once they show.
     pub(super) fn site_controls(&mut self, cx: &mut Context<Self>) {
         if self.field_tab() == 0 {
             return;
@@ -508,9 +450,6 @@ impl Shell {
             .site_controls(tab, place, self.viewport, favicon, extensions, profiles, cx);
     }
 
-    /// The tab's profile and the user's others, for the Site Controls' chip, while there's more
-    /// than one (#2339). A window with a Space of its own has none: a private one's session shares
-    /// none of the profile's logins, and Little ilo's bar has its own picker.
     pub(super) fn site_controls_profiles(&self) -> Option<crate::site_controls::Profiles> {
         if self.private || self.blank || self.little.is_some() || self.profiles.len() < 2 {
             return None;
@@ -527,16 +466,12 @@ impl Shell {
         Some(crate::site_controls::Profiles { name, others })
     }
 
-    /// The first of the user's Spaces in `profile`, in the sidebar's order: agents' aren't theirs.
     fn users_space_in(&self, profile: u64) -> Option<u64> {
         (self.spaces.iter())
             .find(|space| space.profile == profile && space.agent.is_empty())
             .map(|space| space.id)
     }
 
-    /// Site Controls' Open in <profile> (#2339): the tab's page in a new tab of the first of the
-    /// user's Spaces in `profile`, shown, as Little ilo's picker goes to that profile's first
-    /// Space. It loads fresh there, as the profile's cookies are its own (decision 5).
     pub fn open_in_profile(&mut self, tab: u64, profile: u64, cx: &mut Context<Self>) {
         let url = self.page(tab).url;
         let Some(space) = self.users_space_in(profile) else {
@@ -546,14 +481,10 @@ impl Shell {
         self.browser.open_page(&url, cx);
     }
 
-    /// Site Controls' New Space in <profile>…, for a profile none of the user's Spaces is in: New
-    /// Space's form, its Space in `profile`.
     pub fn new_space_in_profile(&mut self, profile: u64, cx: &mut Context<Self>) {
         self.new_space_from(None, Some(profile), cx);
     }
 
-    /// A button at the URL field's end, `end` in from it, shown while the pointer is over the
-    /// sidebar and taking clicks only then.
     fn field_tool(&self, id: &'static str, end: f32) -> gpui::Stateful<gpui::Div> {
         div()
             .id(id)
@@ -568,10 +499,6 @@ impl Shell {
             .rounded(px(NAV_RADIUS))
     }
 
-    /// What the URL field says, in its colour: the page's host, the thread's title on a thread
-    /// with no page of its in place, or with no page shown, the command bar's placeholder, there
-    /// from the frame the card's mark is, or at once with a task's conversation, which shows at
-    /// once.
     pub(super) fn url_field_words(&self, url: &str, cx: &App) -> (SharedString, Hsla) {
         if let Some(title) = self.thread_title_shown() {
             return (title, self.palette.text(SECONDARY).into());
@@ -583,9 +510,6 @@ impl Shell {
         self.url_words(self.field_tab(), url, shown)
     }
 
-    /// The title of the thread the page area shows, while none of its pages is in place: the
-    /// card's, already cleaned as the card draws it, and never an address, so the field's click
-    /// and Copy URL go on seeing no tab. A thread with no title yet keeps the placeholder.
     pub(super) fn thread_title_shown(&self) -> Option<SharedString> {
         if self.task_area.is_none() || self.field_tab() != 0 {
             return None;
@@ -594,9 +518,6 @@ impl Shell {
         (!title.trim().is_empty()).then(|| title.clone())
     }
 
-    /// What a URL field showing `tab`, at `url`, says, in its colour: the page's host, "Board" for
-    /// a Board's, its whole URL in Developer Mode, as Chrome's Always Show Full URLs has it, or with no tab, the command
-    /// bar's placeholder, `shown` of the way in.
     pub(super) fn url_words(&self, tab: u64, url: &str, shown: f32) -> (SharedString, Hsla) {
         if tab == 0 {
             let mut color = self.palette.gray(URL_PLACEHOLDER);
@@ -605,7 +526,6 @@ impl Shell {
         }
         let words = match self.extension_name(url) {
             Some(name) => name,
-            // A Board's address is an id, which says nothing; the row has its name.
             None if crate::boards::id_in(url).is_some() => "Board".into(),
             None if self.page(tab).developer_mode => url.to_string().into(),
             None => host(url).to_string().into(),
@@ -617,9 +537,6 @@ impl Shell {
         let url = self.url(self.field_tab());
         let (words, color) = self.url_field_words(&url, cx);
         if *self.url_field_drawn.borrow() != words {
-            // check.sh reads this line. A sign-in's page's address can hold its code or a token
-            // (#4100), so its line names none of it, its host neither.
-            // A thread's title is the assistant's words, so its line doesn't carry them either.
             if self.thread_title_shown().is_some() {
                 log!("browser: url field (a thread's title)");
             } else if crate::agents::sign_in::quiet(self.field_tab()) {
@@ -629,8 +546,6 @@ impl Shell {
             }
             self.url_field_drawn.replace(words.clone());
         }
-        // The pinned extensions' actions, at the field's end, and Copy URL and Site Controls
-        // before them, where the host stops short of them.
         let actions = self.action_buttons(cx);
         let buttons_width = actions.len() as f32 * URL_BUTTON_SIZE;
         let live = self.tools_live();
@@ -640,7 +555,6 @@ impl Shell {
             let button = self.field_tool("copy-url", end + TOOL_PITCH);
             let button = button.when(self.a11y, |button| button.button_named("Copy URL"));
             self.with_tooltip(button, Command::CopyUrl, TipSide::Under, cx)
-                // Fading out, it takes no click.
                 .when(live, |button| {
                     button
                         .block_mouse_except_scroll()
@@ -670,8 +584,6 @@ impl Shell {
                     button
                         .block_mouse_except_scroll()
                         .hover(|style| style.bg(self.palette.plate(NAV_HOVERED)))
-                        // On the press, as a pop-up button opens: a click while the panel shows
-                        // closes it first, and its press then toggles rather than opens it again.
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|shell, _, _, cx| {
@@ -687,8 +599,6 @@ impl Shell {
                         .text_color(self.palette.glyph(NAV)),
                 )
         });
-        // In Developer Mode, DevTools before them, as ⌥⌘I opens them (ours, as Arc's buttons
-        // aren't recorded). Agents get no DevTools, so it's the user's alone.
         let devtools = (tools && self.page(self.field_tab()).developer_mode).then(|| {
             let button = self.field_tool("devtools", end + 2. * TOOL_PITCH);
             let button = button.when(self.a11y, |button| button.button_named("Developer Tools"));
@@ -708,9 +618,6 @@ impl Shell {
                         .text_color(self.palette.glyph(NAV)),
                 )
         });
-        // While Battery Saver is on, its leaf, before the tools and in that place while they're
-        // gone, so it says so whether or not the pointer's over the sidebar. A press shows its
-        // toast again, with Turn Off (battery.rs).
         let slots = if self.page(self.field_tab()).developer_mode {
             3.
         } else {
@@ -723,7 +630,6 @@ impl Shell {
                 move |bounds, _, _| {
                     if drawn.replace(Some(bounds)) != Some(bounds) {
                         let (origin, size) = (bounds.origin, bounds.size);
-                        // check.sh reads this line.
                         log!(
                             "browser: battery saver leaf at {} {} {} {}",
                             f32::from(origin.x),
@@ -758,9 +664,6 @@ impl Shell {
                 .child(frame)
         });
         let engine = self.engine_mark(self.field_tab());
-        // The password manager's key, after the host (ours, for Chrome's key icon): a click brings
-        // back the offer showing another tab closed, or opens the Site Controls, which list the
-        // site's logins. On the press, as Site Controls' button opens them.
         let key = (self.field_tab() != 0)
             .then(|| self.keys.get(&self.field_tab()).copied())
             .flatten();
@@ -771,7 +674,6 @@ impl Shell {
                 .ml(px(KEY_GAP - KEY_REACH))
                 .p(px(KEY_REACH))
                 .when(self.a11y, |button| button.button_named("Passwords"))
-                // It lights under the pointer as the field's other buttons do (#2112).
                 .rounded(px(NAV_RADIUS))
                 .hover(|style| style.bg(self.palette.plate(NAV_HOVERED)))
                 .on_mouse_down(
@@ -790,7 +692,6 @@ impl Shell {
                         .child(key_frame(self.button_frames.clone())),
                 )
         });
-        // A page in another language offers to translate it, after the key (translate.rs).
         let translate = self.translate_mark(cx);
         let text_end = match tools {
             true if devtools.is_some() => end + 2. * TOOL_PITCH + URL_BUTTON_SIZE,
@@ -802,8 +703,6 @@ impl Shell {
             Some(_) => text_end.max(leaf_end + URL_BUTTON_SIZE),
             None => text_end,
         };
-        // A button, as it is: a press opens the command bar on the URL, where it's edited. It's
-        // called what it shows, the host.
         let field = div().id("url-field").when(self.a11y, |field| {
             field
                 .button_named(words.clone())
@@ -831,10 +730,8 @@ impl Shell {
                 shell.clicked_bar_target(Command::EditUrl, "sidebar", cx)
             }))
             .bg(self.palette.ground_plate(Ground::Field, URL_FIELD))
-            // It brightens under the pointer as a tile does, from the same white 0.10 (ours).
             .hover(|style| style.bg(self.palette.ground_plate(Ground::Field, TILE_HOVERED)))
             .text_size(px(text::BODY))
-            // The inner line a favorite's tile has, over the fill and under what the field holds.
             .child(
                 div()
                     .absolute()
@@ -860,9 +757,6 @@ impl Shell {
             .children(actions)
     }
 
-    /// What of the URL field rests `x` in from its left, as `url_field` lays it out: its Copy URL,
-    /// Site Controls or DevTools button while they take clicks, a pinned extension's action, or
-    /// the field.
     pub(super) fn field_part_at(&self, x: f32) -> AtRest {
         let width = self.field_width();
         let (shown, overflow) = self.shown_actions();
@@ -884,7 +778,6 @@ impl Shell {
         }
     }
 
-    /// The password manager's key for `tab`'s page, or none for a page it has nothing for.
     pub fn set_key(&mut self, tab: u64, key: Option<Key>, cx: &mut Context<Self>) {
         let changed = match key {
             Some(key) => self.keys.insert(tab, key) != Some(key),
@@ -897,7 +790,6 @@ impl Shell {
 
     fn key_clicked(&mut self, key: Key, cx: &mut Context<Self>) {
         let tab = self.field_tab();
-        // check.sh reads this line.
         log!("browser: key {tab} clicked");
         match key {
             Key::Offer => self.browser.show_offer(tab),
@@ -905,7 +797,6 @@ impl Shell {
         }
     }
 
-    /// The key's glyph, quiet as the engine's mark.
     fn key_glyph(&self) -> gpui::Svg {
         let mut quiet = self.palette.text(SECONDARY);
         quiet.a *= 0.6;
@@ -915,8 +806,6 @@ impl Shell {
             .text_color(quiet)
     }
 
-    /// A tab showing its page in Safari's engine says so after the host, quietly (ours): the Site
-    /// Controls name it and turn it off.
     fn engine_mark(&self, tab: u64) -> Option<gpui::Svg> {
         (tab != 0 && self.page(tab).system_engine).then(|| {
             let mut quiet = self.palette.text(SECONDARY);
@@ -930,9 +819,6 @@ impl Shell {
         })
     }
 
-    /// The URL field on the page of a Space beside the shown one's, as it shows `tab` once that
-    /// Space is shown, with Copy URL and the Site Controls while the shown field has them, but not
-    /// the pinned extensions' actions, which are its profile's. It takes no input.
     pub(super) fn still_url_field(&self, tab: u64) -> Div {
         let url = self.url(tab);
         let (words, color) = self.url_words(tab, &url, 1.);
@@ -1001,21 +887,14 @@ impl Shell {
         field
     }
 
-    /// Whether the sidebar draws Clear and the URL field's button, which it does from the pointer
-    /// coming over it until they've faded out again (Arc).
     pub(super) fn tools_shown(&self) -> bool {
         self.tools_opacity() > 0.
     }
 
-    /// Whether they take clicks: while the pointer is over the sidebar, and not while they fade
-    /// out. The reveal's panel shows only under the pointer. VoiceOver's cursor is no pointer,
-    /// so they stay for it.
     pub(super) fn tools_live(&self) -> bool {
         self.sidebar_hovered || self.sidebar_hidden || self.a11y
     }
 
-    /// How far they've faded in. The reveal's panel shows them at once, as the sidebar does while
-    /// an assistive app reads it.
     pub(super) fn tools_opacity(&self) -> f32 {
         if self.sidebar_hidden || self.a11y {
             return 1.;
@@ -1026,8 +905,6 @@ impl Shell {
         })
     }
 
-    /// Starts the fade as the pointer comes or goes, from where it is, and runs frames only while
-    /// it does.
     pub(super) fn step_tools(&mut self, window: &mut Window) {
         if self.sidebar_hidden {
             self.tools_fade = None;
@@ -1046,7 +923,6 @@ impl Shell {
         let shown = self.tools_shown();
         if shown != self.drawn_tools {
             self.drawn_tools = shown;
-            // check.sh waits for these lines, so a capture after one shows that state.
             log!(
                 "browser: sidebar tools {}",
                 if shown { "shown" } else { "hidden" }
@@ -1055,8 +931,6 @@ impl Shell {
     }
 }
 
-/// Keeps the frame the key is drawn in, as button_frame does, and says where it is when it moves,
-/// for check.sh to click.
 fn key_frame(frames: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>) -> impl IntoElement {
     canvas(
         move |bounds, _, _| {
@@ -1074,11 +948,8 @@ fn key_frame(frames: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>) -> impl
     .size_full()
 }
 
-/// The URL field's DevTools button's glyph in Developer Mode: Lucide's code, the command bar's
-/// View Source glyph, beside Developer Mode's own square-code.
 const DEVTOOLS_GLYPH: &str = "icons/code.svg";
 
-/// The header's reload, which is stop while the page loads.
 pub(super) fn reload_glyph(loading: bool) -> &'static str {
     if loading {
         "icons/x.svg"
@@ -1087,17 +958,8 @@ pub(super) fn reload_glyph(loading: bool) -> &'static str {
     }
 }
 
-/// Where the first row's buttons' plates start in a sidebar `width` wide: the sidebar button, then
-/// back, forward and reload, each None where it doesn't fit. The row's parts are CONTROLS_INSET in
-/// from the sidebar's own inset and CONTROLS_GAP apart, glyph to glyph: the sidebar button follows
-/// the window's buttons, or starts the row in full screen, where they're gone, and the others end
-/// it. A narrow sidebar loses reload, then forward, while back's glyph would come nearer the
-/// sidebar button's than the gap. With the sidebar on the `right` the row is mirrored, the sidebar
-/// button by the window's buttons at the right edge, but back, forward and reload keep their
-/// order, back nearest the page (#2375).
 pub(super) fn nav_places(width: f32, full_screen: bool, right: bool) -> [Option<f32>; 4] {
     let edge = PLATE_INSET + CONTROLS_INSET;
-    // A glyph is centred on its plate, which is the pitch across, so the plates meet.
     let plate = |glyph_left: f32, glyph: f32| glyph_left - (CONTROLS_PLATE - glyph) / 2.;
     let after_buttons = WINDOW_BUTTONS[2].0 + WINDOW_BUTTON_SIZE / 2. + CONTROLS_GAP;
     let sidebar = plate(

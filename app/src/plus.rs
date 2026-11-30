@@ -1,9 +1,3 @@
-//! The plus and its add menu: one form for each field a thread is asked from, the bar's composer
-//! and the reply field under a thread. The field gives the rows; with none the plus stays in its
-//! place, disabled, taking no press and showing nothing (the lead's call, 24 Nov). Each row is a
-//! `MenuEntry` and what its pick does. An @ typed in the field opens the same menu, searched: one
-//! menu, two triggers (the lead, 29 Nov).
-
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -16,26 +10,17 @@ use gpui::{
 use crate::menu::{Closed, EntriesMenu};
 use crate::shell::{BarTab, MenuEntry};
 
-/// FP1: the plus, spoken, its menu's own name.
 pub const NAME: &str = "Add";
-/// AT1: the @ menu's spoken name, which its search field shows until something is typed.
 pub const ADD_TO_THREAD: &str = "Add to thread";
-/// AT3.
 pub const FILE: &str = "File\u{2026}";
 pub const FOLDER: &str = "Folder\u{2026}";
-/// AT4, with what's typed for `{query}`.
 pub const NO_TAB_MATCHES: &str = "No tabs match \u{201c}{query}\u{201d}";
-/// AT5.
 pub const NO_OPEN_TABS: &str = "No open tabs";
 const FILE_ICON: &str = "icons/file.svg";
 const FOLDER_ICON: &str = "icons/folder.svg";
 
-/// The rows of a row's second menu, listed as the add menu opens.
 type Under = Box<dyn FnOnce(&mut App) -> Vec<Row>>;
 
-/// A row of the add menu, or of a second menu: its entry, and what a pick of it does; or the
-/// rows of the second menu it opens; or, in a second menu, nothing but what its entry does each
-/// time it's chosen (`MenuEntry::stays`, `Row::staying`).
 pub struct Row {
     entry: MenuEntry,
     picked: Option<Box<dyn FnOnce(&mut Window, &mut App)>>,
@@ -51,9 +36,6 @@ impl Row {
         }
     }
 
-    /// A row that opens a second menu, as the user's tabs' does (`crate::tab_picks`): `under`
-    /// lists its rows once, as the add menu opens and not before, and with none the row is left
-    /// out of the menu.
     pub fn over(entry: MenuEntry, under: impl FnOnce(&mut App) -> Vec<Row> + 'static) -> Self {
         Row {
             entry,
@@ -62,7 +44,6 @@ impl Row {
         }
     }
 
-    /// A second menu's row that leaves the menu open, doing what `entry`'s `stays` does.
     pub fn staying(entry: MenuEntry) -> Self {
         Row {
             entry,
@@ -72,26 +53,19 @@ impl Row {
     }
 }
 
-/// What a pick of a file or folder row gives its field: the paths the system's panel gave.
 pub type Added = Rc<dyn Fn(Vec<PathBuf>, &mut App)>;
 
-/// The Space's tabs a field hands a thread, each as AT2 shows it, and what a pick of one does.
 pub struct Tabs {
     pub tabs: Vec<BarTab>,
     pub picked: Rc<dyn Fn(BarTab, &mut App)>,
 }
 
-/// The add menu's rows, the same for the plus and an @ (`searched`): the Space's web pages where
-/// the field hands a thread a tab (AT2), or AT5 with none, then File… and Folder… where files
-/// can be added (AT3). An @'s menu opens on its search field (AT1), whose words narrow the tabs
-/// by title and site, AT4 saying so when none is left; File… and Folder… stay whatever is typed.
 pub fn rows(tabs: Option<Tabs>, added: Option<Added>, searched: bool) -> Vec<Row> {
     let mut rows = Vec::new();
     if searched {
         rows.push(Row::new(MenuEntry::search(ADD_TO_THREAD), |_, _| {}));
     }
     if let Some(Tabs { tabs, picked }) = tabs {
-        // Only a web page goes to a thread, and only by its address (`Start::pages`).
         let pages: Vec<BarTab> = (tabs.into_iter())
             .filter(|tab| tab.url.starts_with("https://") || tab.url.starts_with("http://"))
             .collect();
@@ -116,14 +90,12 @@ pub fn rows(tabs: Option<Tabs>, added: Option<Added>, searched: bool) -> Vec<Row
         rows.push(panel_row(FILE, FILE_ICON, false, added.clone()));
         rows.push(panel_row(FOLDER, FOLDER_ICON, true, added));
     }
-    // A field with nothing to add has no menu, searched or not.
     if !rows.iter().any(|row| row.entry.enabled) {
         rows.clear();
     }
     rows
 }
 
-/// A tab's title and site as its row and its chip show them: its site for a tab with no title.
 pub fn titled(tab: &BarTab) -> (SharedString, SharedString) {
     let site: SharedString = crate::link_preview::site_of(&tab.url).to_string().into();
     match tab.title.trim().is_empty() {
@@ -132,7 +104,6 @@ pub fn titled(tab: &BarTab) -> (SharedString, SharedString) {
     }
 }
 
-/// AT2: a tab's row, its title with its site dimmed after it, said as a tab.
 fn tab_entry(tab: &BarTab) -> MenuEntry {
     let (title, site) = titled(tab);
     MenuEntry {
@@ -144,8 +115,6 @@ fn tab_entry(tab: &BarTab) -> MenuEntry {
     }
 }
 
-/// AT3's row: the system's panel, for files, several at once, or for a folder. Once it closes,
-/// `added` gets what the user picked there, none on Cancel.
 fn panel_row(title: &'static str, icon: &'static str, folder: bool, added: Added) -> Row {
     let entry = MenuEntry::new(title, true).icon(icon).kept();
     Row::new(entry, move |_, cx| {
@@ -153,7 +122,6 @@ fn panel_row(title: &'static str, icon: &'static str, folder: bool, added: Added
             files: !folder,
             directories: folder,
             multiple: !folder,
-            // The system's own word on its button: the table gives no other.
             prompt: None,
         });
         cx.spawn(async move |cx| {
@@ -167,13 +135,8 @@ fn panel_row(title: &'static str, icon: &'static str, folder: bool, added: Added
     })
 }
 
-/// What opens the add menu typed alone: @, and the full-width ＠ an input method commits.
 pub const AT_SIGNS: [char; 2] = ['@', '\u{ff20}'];
 
-/// Where an @ or ＠ was just typed in a field that read `before` and reads `now`, its caret at
-/// `caret`, by its byte: one character added before the caret, at the start or after a space or
-/// line, so an address such as name@example.com opens nothing. The field calls this only once an
-/// input method has committed, so a ＠ still composing opens nothing.
 pub fn at_typed(before: &str, now: &str, caret: usize) -> Option<usize> {
     let sign = now.get(..caret)?.chars().next_back()?;
     let at = caret - sign.len_utf8();
@@ -186,12 +149,9 @@ pub fn at_typed(before: &str, now: &str, caret: usize) -> Option<usize> {
     (added && alone).then_some(at)
 }
 
-/// `rows`, each of whose picks first does `first`: an @'s menu takes the @ out of its field
-/// before the pick goes on, and a dismissal leaves it as typed.
 pub fn after(rows: Vec<Row>, first: Rc<dyn Fn(&mut Window, &mut App)>) -> Vec<Row> {
     (rows.into_iter())
         .map(|mut row| {
-            // A row with no pick, such as one that opens a menu over it, is left as it is.
             if let Some(picked) = row.picked.take() {
                 let first = first.clone();
                 row.picked = Some(Box::new(move |window, cx| {
@@ -204,9 +164,6 @@ pub fn after(rows: Vec<Row>, first: Rc<dyn Fn(&mut Window, &mut App)>) -> Vec<Ro
         .collect()
 }
 
-/// How a field draws its plus: a square `side` wide at `radius`, its glyph `glyph` wide in `ink`,
-/// on `open` while its menu is open, and none at rest; at `off` of its ink with nothing to add.
-/// Its menu hangs `drop` under it.
 pub struct Look {
     pub side: f32,
     pub radius: f32,
@@ -215,12 +172,9 @@ pub struct Look {
     pub open: Hsla,
     pub off: f32,
     pub drop: f32,
-    /// Whether a screen reader is on, for its role and name.
     pub a11y: bool,
 }
 
-/// A field's plus, kept by the view that draws it: where it was last drawn, for its menu to hang
-/// from, and whether its menu is open.
 #[derive(Clone, Default)]
 pub struct Plus {
     drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -228,8 +182,6 @@ pub struct Plus {
 }
 
 impl Plus {
-    /// The plus `id` over `rows`, in `view`, which is drawn again as its menu opens and closes. A
-    /// click shows its menu; with no row it is drawn disabled and takes no press.
     pub fn draw(
         &self,
         id: &'static str,
@@ -278,8 +230,6 @@ impl Plus {
             )
     }
 
-    /// Shows the menu of `rows` `drop` under the plus as last drawn, as a click on it does: a pick
-    /// runs its row. Nothing with no row, or before the plus is drawn.
     pub fn open(
         &self,
         rows: Vec<Row>,
@@ -292,7 +242,6 @@ impl Plus {
             return;
         };
         let menu = menu.0.clone();
-        // Each row, then those of its second menu under it by its place.
         let (mut entries, mut picks) = (Vec::new(), Vec::new());
         for row in rows {
             let under = row.under.map(|list| list(cx));
@@ -328,13 +277,10 @@ impl Plus {
         menu(entries, at, false, window, chosen, cx);
     }
 
-    /// Where it was last drawn, if the last frame drew it.
     pub fn drawn(&self) -> Option<Bounds<Pixels>> {
         self.drawn.get()
     }
 
-    /// Forgets where it was drawn, before a frame that may not draw it, so its menu never hangs
-    /// from where it no longer is.
     pub fn forget(&self) {
         self.drawn.set(None);
     }

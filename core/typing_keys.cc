@@ -17,16 +17,12 @@ namespace browser_core {
 
 namespace {
 
-// A date or time value's parts by Blink's names for its segments: year, month, day, week, hour,
-// minute, second and millisecond.
 using Parts = std::map<std::string_view, int>;
 
-// The text of a value, read from its start.
 class Reader {
  public:
   explicit Reader(std::string_view text) : text_(text) {}
 
-  // From |fewest| to |most| digits, as a number from |low| to |high|.
   bool Number(size_t fewest, size_t most, int low, int high, int& value) {
     size_t count = 0;
     int read = 0;
@@ -61,7 +57,6 @@ bool Leap(int year) {
   return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
 }
 
-// HTML's year has four digits or more, and Blink's fields stop at 275760.
 bool ReadYear(Reader& reader, Parts& parts) {
   return reader.Number(4, 6, 1, 275760, parts["year"]);
 }
@@ -81,7 +76,6 @@ bool ReadDate(Reader& reader, Parts& parts) {
   return reader.Number(2, 2, 1, days, parts["day"]);
 }
 
-// A year has a 53rd week when it starts on a Thursday, or on a Wednesday in a leap year.
 bool ReadWeek(Reader& reader, Parts& parts) {
   if (!ReadYear(reader, parts) || !reader.Literal('-') || !reader.Literal('W')) {
     return false;
@@ -92,7 +86,6 @@ bool ReadWeek(Reader& reader, Parts& parts) {
   return reader.Number(2, 2, 1, long_year ? 53 : 52, parts["week"]);
 }
 
-// Hours and minutes, and seconds and their fraction where the value has them.
 bool ReadTime(Reader& reader, Parts& parts) {
   if (!reader.Number(2, 2, 0, 23, parts["hour"]) || !reader.Literal(':') ||
       !reader.Number(2, 2, 0, 59, parts["minute"])) {
@@ -110,7 +103,6 @@ bool ReadTime(Reader& reader, Parts& parts) {
   if (!reader.Literal('.')) {
     return false;
   }
-  // A fraction of one to three digits, in milliseconds.
   for (size_t digits = 3; digits >= 1; --digits) {
     Reader fraction = reader;
     int value = 0;
@@ -123,7 +115,6 @@ bool ReadTime(Reader& reader, Parts& parts) {
   return false;
 }
 
-// The parts of |text|, when it's exactly |type|'s value form.
 std::optional<Parts> ValueParts(std::string_view type, std::string_view text) {
   Reader reader(text);
   Parts parts;
@@ -145,7 +136,7 @@ std::optional<Parts> ValueParts(std::string_view type, std::string_view text) {
   return parts;
 }
 
-}  // namespace
+}
 
 bool IsDateValueForm(std::string_view text) {
   return std::ranges::any_of(
@@ -163,7 +154,6 @@ std::optional<std::vector<std::vector<base::DictValue>>> DateFieldKeys(
   }
   static constexpr std::string_view kPrefix = "-webkit-datetime-edit-";
   static constexpr std::string_view kSuffix = "-field";
-  // Each part Blink shows, with the digits it's typed as: a year has four at least.
   using Width = std::pair<std::string_view, size_t>;
   static constexpr Width kWidths[] = {
       {"year", 4},   {"month", 2},  {"day", 2},         {"week", 2}, {"hour", 2},
@@ -182,7 +172,6 @@ std::optional<std::vector<std::vector<base::DictValue>>> DateFieldKeys(
     }
     named.push_back(*known);
   }
-  // Each of the value's parts in a segment of its own, and AM or PM only with an hour.
   const bool twelve = seen.contains("ampm");
   if ((twelve && !parts->contains("hour")) || named.size() != parts->size() + (twelve ? 1 : 0)) {
     return std::nullopt;
@@ -225,7 +214,6 @@ std::optional<std::vector<std::vector<base::DictValue>>> DateFieldKeys(
 }
 
 std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
-  // The text's characters, a surrogate pair one.
   std::vector<std::u16string> characters;
   for (size_t at = 0; at < text.size();) {
     const size_t size =
@@ -244,7 +232,6 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
   };
   for (size_t at = 0; at < characters.size();) {
     const std::u16string& character = characters[at];
-    // A run of line breaks, with the character before it or, at the text's start, after it.
     const bool printable = character.size() == 2 || character[0] >= u' ';
     const bool before = printable && at + 1 < characters.size() && characters[at + 1] == u"\n";
     if (character == u"\n" || before) {
@@ -255,7 +242,6 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
       if (character == u"\n" && end < characters.size()) {
         ++end;
       }
-      // Pieces of 2 or 3 units, each more than a lone control character.
       std::vector<std::u16string> pieces;
       for (size_t each = at; each < end; ++each) {
         if (pieces.empty() || pieces.back().size() + characters[each].size() > 3) {
@@ -269,7 +255,6 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
       }
       for (const std::u16string& piece : pieces) {
         if (piece == u"\n") {
-          // The text is a line break alone, which only Enter's command puts in.
           keys.push_back(base::DictValue()
                              .Set("type", "char")
                              .Set("key", "Enter")
@@ -285,8 +270,6 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
       continue;
     }
     ++at;
-    // A tab goes in by its keypress's command; another control character not at all, as it didn't
-    // reach the field from a keyboard either.
     if (character == u"\t") {
       inserted(character);
       continue;
@@ -297,7 +280,6 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
     const std::string utf8 = base::UTF16ToUTF8(character);
     base::DictValue key =
         base::DictValue().Set("key", utf8).Set("text", utf8).Set("unmodifiedText", utf8);
-    // A letter, a digit and the space bar have the key codes a page's handlers look for.
     const char16_t only = character.size() == 1 ? character[0] : 0;
     if (base::IsAsciiAlpha(only)) {
       const char upper = static_cast<char>(base::ToUpperASCII(only));
@@ -320,4 +302,4 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
   return keys;
 }
 
-}  // namespace browser_core
+}

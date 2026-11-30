@@ -4,10 +4,9 @@ namespace browser_core {
 
 namespace {
 
-// Enough for the moves a window manager makes on its way to the maximized frame.
 constexpr size_t kKept = 4;
 
-}  // namespace
+}
 
 void KeepNormalFrame(std::vector<gfx::Rect>& frames, const gfx::Rect& frame) {
   if (frame.IsEmpty() || (!frames.empty() && frames.back() == frame)) {
@@ -28,4 +27,4 @@ gfx::Rect FrameBeforeMaximized(const std::vector<gfx::Rect>& frames, const gfx::
   return maximized;
 }
 
-}  // namespace browser_core
+}

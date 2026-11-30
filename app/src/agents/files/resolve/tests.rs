@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
 
-/// A tree of the test's own, by its real name (the Mac's temporary folder is behind a link).
 struct Tree(PathBuf);
 
 impl Tree {
@@ -41,7 +40,6 @@ fn read(path: &Path) -> Result<Resolved, Unresolved> {
     resolve(path, For::Read, &NeverIds::default())
 }
 
-/// What the held end holds, read by its handle.
 fn text_of(resolved: &Resolved) -> String {
     let held = resolved.target.as_ref().expect("something is there");
     let mut file = std::fs::File::from(held.fd.try_clone().unwrap());
@@ -125,7 +123,6 @@ fn a_loop_and_the_33rd_link_are_refused() {
     tree.link("one", "two");
     tree.link("two", "one");
     assert_eq!(read(&tree.at("one")).unwrap_err(), Unresolved::Loop);
-    // A chain of links, each to the next, the last to the file.
     let chain = |count: usize| {
         let name = |n: usize| format!("chain-{count}-{n}");
         for n in 0..count {
@@ -151,7 +148,6 @@ fn a_climb_out_stops_at_the_root_and_follows_folders_not_names() {
     let root = read(&PathBuf::from(format!("/{ups}"))).unwrap();
     assert_eq!(root.real, Path::new("/"));
     assert_eq!(root.target.as_ref().unwrap().kind, Kind::Folder);
-    // `..` after a link climbs from where the link landed, as the system's own walk does.
     tree.file("far/away/note.md", "far");
     tree.link("a/to-away", tree.at("far/away"));
     let back = read(&tree.at("a/to-away/../away/note.md")).unwrap();
@@ -203,7 +199,6 @@ fn a_never_root_is_known_by_its_identity_whatever_name_reaches_it() {
     assert!(through.never);
     let own = resolve(&tree.at("work/plan.md"), For::Read, &never).unwrap();
     assert!(!own.never);
-    // The folder itself, and a never root given by a link, which is known by where it leads.
     assert!(resolve(&tree.at("keys"), For::Read, &never).unwrap().never);
     let by_link = NeverIds::of(&[tree.at("work/keys")]);
     assert!(
@@ -211,7 +206,6 @@ fn a_never_root_is_known_by_its_identity_whatever_name_reaches_it() {
             .unwrap()
             .never
     );
-    // On a disk whose names are the same whatever their case, as the Mac's is by default.
     if std::fs::metadata(tree.at("KEYS")).is_ok() {
         assert!(
             resolve(&tree.at("KEYS/id"), For::Read, &never)
@@ -230,7 +224,6 @@ fn a_file_put_in_its_place_after_the_resolve_is_not_the_one_held() {
     std::fs::rename(tree.at("other.md"), &file).unwrap();
     assert!(!resolved.still_named());
     assert_eq!(text_of(&resolved), "plan");
-    // And a name made where nothing was.
     let new = read(&tree.at("new.md")).unwrap();
     tree.file("new.md", "made");
     assert!(!new.still_named());
@@ -247,8 +240,6 @@ fn a_parent_moved_away_keeps_its_handle_and_its_file() {
     assert_eq!(text_of(&resolved), "plan");
 }
 
-/// A thread swaps a folder on the path for a link to another, back and forth, while the resolve
-/// runs: each answer's real path is the one the held handle reads, never the one swapped in.
 #[test]
 fn a_folder_swapped_for_a_link_as_it_resolves_is_named_as_held() {
     let tree = Tree::new("race");
@@ -295,9 +286,6 @@ fn a_folder_swapped_for_a_link_as_it_resolves_is_named_as_held() {
     assert!(inside + outside > 0, "nothing resolved");
 }
 
-/// A link in a granted folder that leads out of it is judged where it lands: outside the folder,
-/// and never when it lands on the never list, by name or by identity. Not on the Mac, whose
-/// temporary folder is under /private, which is on the never list itself.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn a_link_out_of_a_granted_folder_is_judged_where_it_lands() {
@@ -324,10 +312,6 @@ fn a_link_out_of_a_granted_folder_is_judged_where_it_lands() {
     assert_eq!(at("home/code/site/keys/id_ed25519"), At::Never);
 }
 
-/// A link in a listed folder that leads into `~/Library`'s credential floor, or into a dot-entry
-/// of the home's whatever its name, is never reached, at whichever row the folder is listed: the
-/// floor judges the path each access resolves to, never the one named. Not on the Mac, for the
-/// reason above.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn a_link_out_of_a_listed_folder_into_the_library_or_a_dot_entry_is_never_reached() {
@@ -366,8 +350,6 @@ fn a_link_out_of_a_listed_folder_into_the_library_or_a_dot_entry_is_never_reache
     }
 }
 
-/// The Mac's /tmp, /var and /etc are links into /private: the floor resolves them to their real
-/// names, which the never list refuses.
 #[cfg(target_os = "macos")]
 #[test]
 fn the_macs_short_system_names_resolve_into_private_and_are_never_reached() {

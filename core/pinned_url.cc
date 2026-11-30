@@ -8,4 +8,4 @@ bool AtPinnedUrl(const GURL& pinned, const GURL& url, const GURL& requested) {
   return pinned.is_valid() && (url == pinned || requested == pinned);
 }
 
-}  // namespace browser_core
+}

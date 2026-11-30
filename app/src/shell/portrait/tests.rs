@@ -34,7 +34,6 @@ fn window(
     (shell, host, cx)
 }
 
-/// What the shell asked of Portrait Mode, leaving out the rest it asked.
 fn captured(host: &Recorder) -> Vec<String> {
     (host.take().into_iter())
         .filter(|call| call.starts_with("capture portrait"))
@@ -49,8 +48,6 @@ fn chosen(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Backgroun
     shell.read_with(cx, |shell, _| shell.portrait_card.map(|(_, chosen)| chosen))
 }
 
-/// Capture in Portrait Mode asks on the card, whose swatch chooses the background and whose
-/// Capture captures the page on it; the next card starts on the one chosen. Escape closes it.
 #[gpui::test]
 fn the_card_chooses_the_background_and_captures_on_it(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(false, cx);
@@ -58,7 +55,6 @@ fn the_card_chooses_the_background_and_captures_on_it(cx: &mut TestAppContext) {
         shell.run(Command::CapturePortrait, "ui", cx)
     });
     cx.run_until_parked();
-    // Without the desktop's picture, white is first.
     assert_eq!(chosen(&shell, cx), Some(Background::White));
     assert_eq!(
         captured(&host),
@@ -73,7 +69,6 @@ fn the_card_chooses_the_background_and_captures_on_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(chosen(&shell, cx), Some(Background::Colour(colour)));
 
-    // Capture is the right of the buttons along the card's bottom.
     let card = shell.read_with(cx, |shell, _| shell.portrait_card_drawn.get());
     let card = card.expect("Capture in Portrait Mode opened no card");
     let bottom = card.origin.y + card.size.height;
@@ -97,8 +92,6 @@ fn the_card_chooses_the_background_and_captures_on_it(cx: &mut TestAppContext) {
     assert_eq!(captured(&host), Vec::<String>::new());
 }
 
-/// The desktop's picture comes first where the host reads one, and a kept one where it doesn't
-/// falls back to white. Capture's pane is the page's.
 #[gpui::test]
 fn the_desktops_picture_is_first_where_theres_one(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(true, cx);
@@ -137,7 +130,6 @@ fn the_desktops_picture_is_first_where_theres_one(cx: &mut TestAppContext) {
     assert_eq!(chosen(&shell, cx), Some(Background::White));
 }
 
-/// ⌥ on Site Controls' Capture Full Page captures on the background kept, with no card.
 #[gpui::test]
 fn portrait_mode_now_captures_without_asking(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(false, cx);

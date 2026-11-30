@@ -1,23 +1,4 @@
 #!/usr/bin/env python3
-"""Splits app/src/main.rs into modules by feature, by moving its top-level items by name.
-
-Lanes keep changing main.rs, so this is a recipe rather than a branch: run it on the newest main
-and the tree it leaves builds. It reads main.rs as Rust tokens, never by line or by layout, so it
-works before and after `cargo fmt`. Each moved item keeps its text, comments and #[cfg]; what
-moving requires is all that changes:
-
-- a moved item, field or inherent method with no visibility gets `pub(crate)`, as it was visible
-  to the whole crate from the crate root;
-- each new module starts with `use super::*;`, so it sees main.rs's imports and items as before;
-- main.rs declares each module and imports it whole with `use name::*;`, so `crate::item` paths
-  in the other modules still resolve;
-- once app/rustfmt.toml exists, rustfmt formats main.rs and the new files.
-
-An item the recipe names and main.rs no longer has is reported and skipped; an item main.rs has
-and the recipe doesn't name stays in main.rs. `--list` prints main.rs's items and where each goes.
-
-    tools/split-main.py [--list]
-"""
 
 import re
 import subprocess
@@ -27,13 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAIN = ROOT / "app" / "src" / "main.rs"
 
-# ---------------------------------------------------------------------------------------------
-# Tokens
-
 
 def tokenize(src):
-    """Returns (kind, start, end) for each token: 'ws', 'comment', 'ident', 'lifetime', 'lit'
-    or 'punct'. Whitespace and comments are kept so items carry them."""
     tokens = []
     i, n = 0, len(src)
     while i < n:
@@ -93,7 +69,6 @@ def tokenize(src):
 
 
 class Toks:
-    """The meaningful tokens (no whitespace or comments) of a source, with their text."""
 
     def __init__(self, src):
         self.src = src
@@ -105,7 +80,6 @@ class Toks:
         return self.src[t[1] : t[2]]
 
     def matching(self, k):
-        """The index of the bracket closing the one at k."""
         pairs = {"(": ")", "[": "]", "{": "}"}
         stack = []
         while True:
@@ -119,9 +93,6 @@ class Toks:
             k += 1
 
 
-# ---------------------------------------------------------------------------------------------
-# Items
-
 ITEM_KEYWORDS = {"fn", "struct", "enum", "union", "trait", "impl", "mod", "const", "static",
                  "type", "use", "extern", "macro_rules"}
 
@@ -129,9 +100,9 @@ ITEM_KEYWORDS = {"fn", "struct", "enum", "union", "trait", "impl", "mod", "const
 class Item:
     def __init__(self, kind, name, start, end, head, kw):
         self.kind, self.name = kind, name
-        self.start, self.end = start, end  # code token range [start, end]
-        self.head = head  # first token after the attributes
-        self.kw = kw  # the token naming the kind (fn, struct, impl, ...)
+        self.start, self.end = start, end
+        self.head = head
+        self.kw = kw
 
     @property
     def key(self):
@@ -139,7 +110,6 @@ class Item:
 
 
 def joined(t, ks):
-    """Tokens' text with a space only between two words, as `dialog::Host for DialogHost`."""
     out, word = "", False
     for k in ks:
         w = t.code[k][0] in ("ident", "lit", "lifetime")
@@ -157,12 +127,10 @@ def skip_vis(t, k):
 
 
 def items(t):
-    """Splits a file's tokens into its top-level items."""
     out = []
     k, n = 0, len(t.code)
     while k < n:
         start = k
-        # Inner attributes (#![...]) are items of their own; outer ones belong to the next item.
         if t.text(k) == "#" and t.text(k + 1) == "!":
             end = t.matching(k + 2)
             out.append(Item("inner", t.src[t.code[k][1] : t.code[end][2]], start, end, k, k))
@@ -172,7 +140,6 @@ def items(t):
             k = t.matching(k + 1) + 1
         head = k
         k = skip_vis(t, k)
-        # Qualifiers before the keyword.
         while t.text(k) in ("unsafe", "async", "default", "safe") or (
             t.text(k) == "const" and t.text(k + 1) in ("fn", "unsafe", "async", "extern")
         ) or (t.text(k) == "extern" and t.code[k + 1][0] == "lit" and t.text(k + 2) in ("fn", "unsafe")):
@@ -180,7 +147,6 @@ def items(t):
         kw = k
         word = t.text(k)
         if t.code[k][0] == "ident" and t.text(k + 1) == "!" and word != "macro_rules":
-            # A macro call: thread_local! { static NAME ... }, actions!(ns, [A, B]), ...
             body = k + 2
             close = t.matching(body)
             end = close + 1 if close + 1 < n and t.text(close + 1) == ";" else close
@@ -204,7 +170,6 @@ def items(t):
         assert word in ITEM_KEYWORDS, f"unknown item at {t.src[t.code[k][1]:t.code[k][1]+60]!r}"
         if word == "extern" and t.text(k + 1) == "crate":
             word = "extern crate"
-        # The item ends at a ; outside brackets, or at the close of its body.
         braced = word in ("fn", "struct", "enum", "union", "trait", "impl", "mod", "extern")
         j = k + 1
         while True:
@@ -219,9 +184,7 @@ def items(t):
                 j = t.matching(j)
             j += 1
         if word == "impl":
-            # Named by its header without generics: `impl dialog::Host for DialogHost`.
             header, j = [], k + 1
-            # Skip impl<...> generics.
             if t.text(j) == "<":
                 depth = 0
                 while True:
@@ -235,7 +198,6 @@ def items(t):
                 j += 1
             name = joined(t, header)
         elif word == "extern":
-            # extern "C" { ... }: named by its first function.
             names = [t.text(x + 1) for x in range(k, end) if t.text(x) == "fn"]
             name = names[0] if names else "?"
         elif word == "use":
@@ -247,16 +209,12 @@ def items(t):
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-# Visibility
-
 
 def has_vis(t, k):
     return t.text(k) == "pub"
 
 
 def to_end(t, j, close, fn_ends_at_body):
-    """The last token of the member, field or static starting at j, before `close`."""
     while j < close:
         s = t.text(j)
         if s == ";" or (s == "," and not fn_ends_at_body):
@@ -270,8 +228,6 @@ def to_end(t, j, close, fn_ends_at_body):
 
 
 def vis_inserts(t, item):
-    """Where `pub(crate) ` goes in a moved item: before the item if it has no visibility, and
-    before each field, inherent method or thread-local static that has none."""
     at = []
     kind = item.kind
     if kind == "thread_local!":
@@ -311,7 +267,6 @@ def vis_inserts(t, item):
                     break
                 if not has_vis(t, j):
                     at.append(j)
-                # A field ends at a , outside brackets and generics.
                 depth = 0
                 while j < close:
                     s = t.text(j)
@@ -347,9 +302,6 @@ def vis_inserts(t, item):
     return at
 
 
-# ---------------------------------------------------------------------------------------------
-# The split
-
 
 def line_start(src, a):
     return src.rfind("\n", 0, a) + 1
@@ -374,7 +326,6 @@ def split(plan, list_only=False):
                     sys.exit(f"{key} is in both {where[id(it)]} and {module}")
                 where[id(it)] = module
 
-    # A module declared `mod name;` is in its own file already.
     if all(it.kind == "mod" and t.text(it.end) == ";" for it in its if id(it) in where):
         sys.exit("main.rs is split already")
 
@@ -386,9 +337,7 @@ def split(plan, list_only=False):
             print(f"missing for {module}: {key}", file=sys.stderr)
         return
 
-    # Each item's text runs from the comments before it, back to the previous item, to its end
-    # and a comment on its closing line.
-    edits = []  # (start, end, replacement) in src
+    edits = []
     texts = {module: [] for module, _, _ in plan}
     own_files = {}
     prev_end = 0
@@ -412,9 +361,8 @@ def split(plan, list_only=False):
         if src[line_start(src, lead) : lead].strip():
             sys.exit(f"{it.key} shares its first line with what's before it; give it a line")
         if it.kind == "mod" and t.text(it.end) == ";":
-            continue  # A file of its own already.
+            continue
         if it.kind == "mod" and plan_keys(plan, module) == [f"mod {module}"]:
-            # An inline module moves to a file of its own; its declaration and docs stay.
             body_open = next(k for k in range(it.kw, it.end) if t.text(k) == "{")
             body = src[t.code[body_open][2] : t.code[it.end][1]]
             own_files[module] = dedent(body)
@@ -426,7 +374,6 @@ def split(plan, list_only=False):
             text += src[pos:at] + "pub(crate) "
             pos = at
         texts[module].append(text + src[pos:end])
-        # The cut takes its lines and the blank lines after them.
         cut_end = end
         while cut_end < len(src) and src[cut_end] in " \t\r":
             cut_end += 1
@@ -436,7 +383,6 @@ def split(plan, list_only=False):
                 cut_end = n.end()
         edits.append((line_start(src, lead), cut_end, ""))
 
-    # The modules' declarations go after main.rs's last `mod name;`.
     decls = [it for it in its if it.kind == "mod" and t.text(it.end) == ";" and id(it) not in where]
     at = t.code[decls[-1].end][2] if decls else 0
     new = [m for m, _, _ in plan if texts[m]]
@@ -462,8 +408,6 @@ def split(plan, list_only=False):
     for a, b, text in sorted(edits, key=lambda e: (e[0], e[1]), reverse=True):
         out = out[:a] + text + out[b:]
     MAIN.write_text(out)
-    # Once the app's Rust is kept formatted (app/rustfmt.toml), so is what moved: `pub(crate)` can
-    # take a line past the width.
     if (MAIN.parent.parent / "rustfmt.toml").exists():
         subprocess.run(["rustfmt", "--config-path", str(MAIN.parent.parent / "rustfmt.toml"),
                         *map(str, written)], check=True)
@@ -476,7 +420,6 @@ def plan_keys(plan, module):
 
 
 def dedent(body):
-    """An inline module's body as a file: its indent taken off, if every line has it."""
     lines = body.strip("\n").split("\n")
     indents = [len(line) - len(line.lstrip(" ")) for line in lines if line.strip()]
     cut = min(indents, default=0)
@@ -484,10 +427,6 @@ def dedent(body):
         cut = 0
     return "\n".join(line[cut:] for line in lines) + "\n"
 
-
-# ---------------------------------------------------------------------------------------------
-# The recipe: each module, its doc line, and the items it takes from main.rs, as `kind name`
-# (`--list` prints main.rs's). What isn't named stays in main.rs: startup and wiring.
 
 PLAN = [
     ("platform", "", ["mod platform"]),

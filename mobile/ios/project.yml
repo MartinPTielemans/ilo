@@ -1,4 +1,3 @@
-# ilo for iPhone. `xcodegen` here writes ilo.xcodeproj, which isn't committed.
 name: ilo
 options:
   deploymentTarget:
@@ -21,10 +20,7 @@ targets:
     type: application
     platform: iOS
     sources:
-      # App holds the phone's own icon, App/ilo.icon: the desktop's design redrawn for iOS's tile
-      # and its Clear and Tinted styles. The desktop's is tuned for the Dock and stays as it is.
       - App
-      # The blocking rules, which Blocking/build.sh makes; run it once before xcodegen.
       - path: Blocking/Rules
         type: folder
         buildPhase: resources
@@ -34,13 +30,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.ilo.browser.ios
         INFOPLIST_FILE: App/Info.plist
-        # iPhone only. Set on the target: XcodeGen's iOS preset puts "1,2" there, over the project's.
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: ilo
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        # Apple's default-browser entitlement, com.apple.developer.web-browser, which Apple has
-        # granted the owner's team. NO for another team: no profile of its own carries it, and
-        # signing fails.
         DEFAULT_BROWSER_ENTITLEMENT: YES
         CODE_SIGN_ENTITLEMENTS: $(DEFAULT_BROWSER_ENTITLEMENTS_$(DEFAULT_BROWSER_ENTITLEMENT))
         DEFAULT_BROWSER_ENTITLEMENTS_YES: App/System/DefaultBrowser.entitlements
@@ -66,7 +58,6 @@ schemes:
       config: Debug
     test:
       config: Debug
-      # The tests run inside the app, which needs an account to start.
       commandLineArguments:
         "-fixture": true
       targets:

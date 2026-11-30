@@ -6,7 +6,6 @@ import WebKit
 @testable import ilo
 
 @Suite struct BarShrinkTests {
-  /// A long page: 3,000 pt to scroll with the bar whole, which frees 51 as it shrinks.
   private func scroll(_ bar: inout BarShrink, to offset: CGFloat, byUser: Bool = true, whole: CGFloat = 3000) {
     bar.scrolled(to: offset, of: whole - (bar.shrunk ? 51 : 0), freed: 51, byUser: byUser)
   }
@@ -47,7 +46,6 @@ import WebKit
     var bar = BarShrink()
     scroll(&bar, to: 2900)
     #expect(bar.shrunk)
-    // Past the end and back to it: 2,949 is as far as the page goes with the bar small.
     for offset in [2949.0, 2990, 3030, 2980, 2949] { scroll(&bar, to: offset) }
     #expect(bar.shrunk)
     scroll(&bar, to: 2920)
@@ -71,19 +69,16 @@ import WebKit
   }
 
   @Test func `the bar's own change of the page's range isn't a scroll`() {
-    // Near the page's end, where shrinking takes 46 pt off what the page can scroll: 1,000 to 954.
     var bar = BarShrink()
     bar.grow(at: 954)
     bar.scrolled(to: 979, of: 1000, freed: 46, byUser: true)
     #expect(bar.shrunk)
-    // The page is now past its shorter end and comes back to it, which is no scroll back up.
     bar.scrolled(to: 980, of: 954, freed: 46, byUser: true)
     #expect(bar.shrunk)
     bar.scrolled(to: 981, of: 1000, freed: 46, byUser: true)
     #expect(bar.shrunk)
     for offset in [975.0, 960, 954] { bar.scrolled(to: offset, of: 954, freed: 46, byUser: true) }
     #expect(bar.shrunk)
-    // The finger going back up from there still grows it.
     bar.scrolled(to: 925, of: 954, freed: 46, byUser: true)
     #expect(!bar.shrunk)
   }
@@ -102,7 +97,6 @@ import WebKit
 }
 
 @Suite struct SwipeRuleTests {
-  /// A quick level flick to the right from the middle of plain content, with a page to go back to.
   private func touch(_ change: (inout SwipeRule.Touch) -> Void = { _ in }) -> SwipeRule.Touch {
     var touch = SwipeRule.Touch(
       page: .free, start: 200, width: 402, held: 0.05, velocity: CGVector(dx: 600, dy: 40), canGoBack: true, canGoForward: false)
@@ -152,7 +146,6 @@ import WebKit
     #expect(SwipeRule.completes(.back, translation: 220, velocity: 0, width: 402))
     #expect(SwipeRule.completes(.back, translation: 60, velocity: 900, width: 402))
     #expect(!SwipeRule.completes(.back, translation: 60, velocity: 100, width: 402))
-    // Dragged far and then flicked back.
     #expect(!SwipeRule.completes(.back, translation: 300, velocity: -400, width: 402))
     #expect(SwipeRule.completes(.forward, translation: -220, velocity: 0, width: 402))
   }
@@ -179,10 +172,8 @@ import WebKit
     unsent.ask(.leaves)
     unsent.start()
     #expect(unsent.commit() == .forget)
-    // The page before, from its own process, after the next one came.
     #expect(unsent.typed(text, on: URL(string: "https://example.com/next")) == nil)
     #expect(!unsent.holdsText)
-    // And a page still loading has no say over what the page on screen holds.
     var held = Unsent(held: text)
     #expect(held.typed(TypedText(url: URL(string: "https://example.com/next")!, fields: []), on: page) == nil)
     #expect(held.holdsText)
@@ -242,7 +233,6 @@ import WebKit
     _ = live.show("a")
     _ = live.show("b")
     #expect(live.show("c", holding: ["a"]) == ["b"])
-    // When every other tab holds some, the one shown longest ago goes.
     #expect(live.show("d", holding: ["a", "c"]) == ["a"])
   }
 }
@@ -283,7 +273,6 @@ import WebKit
     try #require(sites.first { $0.host == host })
   }
 
-  /// The field's text as each key lands, the keyboard's own replacements among them.
   private func chip(typing texts: [String], among sites: [SiteSearch]? = nil) -> SiteSearch? {
     var before = ""
     for text in texts {
@@ -299,8 +288,6 @@ import WebKit
     ("apple music", "music.apple.com"),
   ])
   func `a site's name and two spaces turn the field into its search`(name: String, host: String) {
-    // The keyboard makes a full stop and a space of the two, or leaves them where that's off,
-    // and holds every other space of a run as one that doesn't break.
     #expect(chip(typing: [name, name + " ", name + ". "])?.host == host)
     #expect(chip(typing: [name, name + " ", name + "  "])?.host == host)
     #expect(chip(typing: [name, name + " ", name + " \u{00A0}"])?.host == host)
@@ -311,7 +298,6 @@ import WebKit
     ["youtube"], ["youtube", "youtube "], ["y", "y ", "y. "], [" ", "  "], ["small tools", "small tools ", "small tools. "],
     [" youtube", " youtube ", " youtube. "], ["how to youtube", "how to youtube ", "how to youtube. "],
     ["nosuchsite", "nosuchsite ", "nosuchsite. "],
-    // Pasted, or put there whole: nothing was typed after a first space.
     ["youtube. "], ["youtube  "], ["you", "you. "], ["you", "you  "],
   ])
   func `anything else stays what was typed`(texts: [String]) {
@@ -323,7 +309,6 @@ import WebKit
     #expect(chip(typing: keys) == nil)
     #expect(chip(typing: ["you", "you.", "you. "]) == nil)
     #expect(chip(typing: ["wiki", "wiki ", "wiki .", "wiki . "]) == nil)
-    // Two spaces after the same letters still ask for the site.
     #expect(chip(typing: ["d", "dr", "dr ", "dr. "])?.host == "drive.google.com")
   }
 
@@ -338,7 +323,6 @@ import WebKit
     #expect(SiteSearch.left(of: "you. ", as: "you.") == "you")
     #expect(SiteSearch.left(of: "youtube  ", as: "youtube ") == "youtube")
     #expect(SiteSearch.left(of: "apple music. ", as: "apple music.") == "apple music")
-    // Typed over, the field holds what was typed.
     #expect(SiteSearch.left(of: "you. ", as: "x") == "x")
     #expect(SiteSearch.left(of: "you. ", as: "") == "")
   }
@@ -364,8 +348,6 @@ import WebKit
     #expect(try site("github.com").query(of: URL(string: "https://example.com/search?q=ilo")) == nil)
   }
 
-  /// The list is the computer's, in core/site_searches.cc. The chips' colours are the phone's own:
-  /// the computer's chips have none (#4401).
   @Test func `the built-in sites are the computer's own list`() throws {
     let root = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../..").standardizedFileURL
     let core = try String(contentsOf: root.appending(path: "core/site_searches.cc"), encoding: .utf8)
@@ -379,10 +361,8 @@ import WebKit
   }
 }
 
-/// The page script that says what was typed, in a web view of its own.
 @Suite @MainActor struct TypedScriptTests {
   private final class Page: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
-    /// What the script last said the page's fields hold.
     var fields: [[String: String]] = []
     var done: CheckedContinuation<Void, Never>?
 
@@ -410,22 +390,18 @@ import WebKit
     return (web, page)
   }
 
-  /// The page's own scripts' side, where the user's typing lands too.
   @discardableResult private func page(_ web: WKWebView, _ script: String, _ arguments: [String: Any] = [:]) async throws -> Any? {
     try await web.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .page)
   }
 
-  /// Types into a field as the keyboard does, which the page hears as the user's own input.
   private func type(_ text: String, into field: String, of web: WKWebView) async throws {
     try await page(
       web, "const element = document.querySelector(field); element.focus(); return document.execCommand('insertText', false, text)",
       ["field": field, "text": text])
   }
 
-  /// What the script keeps of the page now, by each field's id or name.
   private func kept(_ web: WKWebView, _ heard: Page) async throws -> [String: String] {
     _ = try await web.callAsyncJavaScript("iloTyped.collect()", in: nil, contentWorld: .defaultClient)
-    // What it said comes over from the page's process before the answer to this.
     _ = try await web.callAsyncJavaScript("return 1", in: nil, contentWorld: .defaultClient)
     var byName: [String: String] = [:]
     for field in heard.fields {
@@ -457,24 +433,18 @@ import WebKit
   }
 
   @Test(arguments: [
-    // A card's number, by any name and of any type, its date and the three digits on its back.
     ("<input type=tel name=number>", "4242 4242 4242 4242"), ("<input name='payment[number]'>", "4242-4242-4242-4242"),
     ("<input name=expiry>", "12/29"), ("<input name=verification_value>", "123"),
     ("<input name=holder autocomplete=cc-name>", "Ann Example"),
-    // One-time codes and PINs, letters among them, and a phone number.
     ("<input pattern='[0-9]*' maxlength=6 name=code>", "123456"), ("<input name=pin_code>", "4821"), ("<input id=userPin>", "4821"),
     ("<input name=voucher maxlength=8>", "AB12CD34"), ("<input name=sms autocomplete=one-time-code>", "G-123456"),
     ("<input name=mobile>", "+31 (0)6 1234.5678"),
-    // A password by another name, drawn as one, or shown as text from the start with a name that says so.
     ("<input type=password name=credential>", "open sesame"), ("<input name=credential style='-webkit-text-security: disc'>", "open sesame"),
     ("<input name=user_password>", "open sesame"),
-    // A sign-in form's other fields, and what the page asks not to be kept.
     ("<form><input type=email name=login><input type=password></form>", "ann@example.org"),
     ("<input name=answer autocomplete=off>", "a blue bicycle"), ("<form autocomplete=off><textarea name=note></textarea></form>", "a blue bicycle"),
-    // A field nothing names, and an editor's own area.
     ("<input>", "a blue bicycle"), ("<textarea></textarea>", "a blue bicycle"),
     ("<div contenteditable id=editor>Hello</div>", " a whole thread"),
-    // Two that are the same, as a thread's reply boxes are.
     ("<form action='/reply'><textarea name=body></textarea></form><form action='/reply'><textarea name=body></textarea></form>", "a blue bicycle"),
   ])
   func `nothing secret, unnamed or an editor's is kept`(field: String, text: String) async throws {
@@ -494,14 +464,12 @@ import WebKit
 
   @Test func `a password shown before it's typed is still a password`() async throws {
     let form = "<form><input name=who><input type=password name=credential id=credential><button type=button id=eye>Show</button></form>"
-    // The eye makes the field a plain one.
     var (web, heard) = await open(form + "<textarea name=comment></textarea>")
     try await page(web, "document.getElementById('eye').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.getElementById('credential').type = 'text'")
     try await type("open sesame", into: "#credential", of: web)
     try await type("kept", into: "[name=comment]", of: web)
     #expect(try await kept(web, heard) == ["comment": "kept"])
 
-    // The eye puts another field in its place, in the form or out of it.
     for place in ["form", "body"] {
       (web, heard) = await open(form + "<textarea name=comment></textarea>")
       try await page(
@@ -541,12 +509,9 @@ import WebKit
   }
 
   @Test(arguments: [
-    // The site brought its own draft back, or the field now comes filled in.
     "<form action='/post'><textarea name=comment>Saved by the site</textarea></form>",
-    // The same name in a form sent elsewhere, in no form at all, or on another kind of field.
     "<form action='/search'><textarea name=comment></textarea></form>", "<textarea name=comment></textarea>",
     "<form action='/post'><input name=comment></form>",
-    // Two it could be.
     "<form action='/post'><textarea name=comment></textarea></form><form action='/post'><textarea name=comment></textarea></form>",
   ])
   func `it goes back into nothing else`(body: String) async throws {

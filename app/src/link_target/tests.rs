@@ -13,12 +13,10 @@ use super::{
 };
 use crate::palette::Palette;
 
-/// Every character 7 points wide, so a test counts characters.
 fn measure(text: &str) -> f32 {
     7. * text.chars().count() as f32
 }
 
-/// A link whose site is the part of `text` that reads `site`.
 fn target(text: &str, site: &str) -> Target {
     let start = text.find(site).unwrap();
     Target {
@@ -50,7 +48,6 @@ fn a_long_path_loses_its_middle_and_the_site_stays() {
     let path = "/a/very/long/path/that/goes/on/and/on/and/ends/in/report-final.pdf";
     let text = format!("login.example.co.uk{path}");
     let plate = plate(&target(&text, "example.co.uk"), 240., measure);
-    // 240 less 2 × 10 of padding takes 31 characters.
     assert!(plate.width <= 240.);
     assert_eq!(plate.before.as_ref(), "login.");
     assert_eq!(plate.site.as_ref(), "example.co.uk");
@@ -100,7 +97,6 @@ fn an_address_with_no_host_has_no_site() {
     );
     assert_eq!(plate.site.as_ref(), "");
     assert_eq!(plate.text(), "mailto:someone@example.com");
-    // A range that isn't in the text, or splits a character, is no site either.
     let wrong = Target {
         text: "日本語.jp/".into(),
         domain: 1..4,
@@ -185,8 +181,6 @@ fn the_plates_window_stays_inside_a_card_wider_than_it_from_either_corner() {
     }
 }
 
-/// What the plate asks of its window, and a mouse button the test holds down or lets go. The
-/// outlines its window tells are apart, as each frame that draws differently tells one.
 #[derive(Default)]
 struct Recorder {
     asked: RefCell<Vec<String>>,
@@ -232,7 +226,6 @@ fn open_plate(cx: &mut TestAppContext) -> Rc<Recorder> {
     host
 }
 
-/// The pointer comes onto a link in browser window 1, whose plate goes at `frame`.
 fn on_link(cx: &mut TestAppContext, frame: Bounds<gpui::Pixels>) {
     let plate = Plate {
         before: "".into(),
@@ -272,7 +265,6 @@ fn the_plate_shows_after_its_delay_with_no_button_down(cx: &mut TestAppContext) 
     assert_eq!(after(cx, &host, DELAY), vec![shown_at(frame)]);
 }
 
-/// Whether the plate's window has a timer it waits on.
 fn waiting(cx: &mut TestAppContext) -> bool {
     cx.update(|cx| {
         let window = cx.global::<super::LinkTargetWindow>().0;
@@ -280,8 +272,6 @@ fn waiting(cx: &mut TestAppContext) -> bool {
     })
 }
 
-/// The pointer crossing from one link to the next: the next plate shows at once within GRACE of
-/// the last going, and waits its delay again after it.
 #[gpui::test]
 fn the_next_links_plate_shows_at_once_within_its_grace_and_not_after(cx: &mut TestAppContext) {
     let host = open_plate(cx);
@@ -307,8 +297,6 @@ fn the_next_links_plate_shows_at_once_within_its_grace_and_not_after(cx: &mut Te
     assert_eq!(after(cx, &host, DELAY), vec![shown_at(frame)]);
 }
 
-/// The pointer leaving a link before the delay: nothing shows, no timer is left to wake the
-/// browser, and the next link waits its delay, as none went.
 #[gpui::test]
 fn leaving_a_link_before_the_delay_shows_nothing_and_leaves_no_timer(cx: &mut TestAppContext) {
     let host = open_plate(cx);
@@ -378,7 +366,6 @@ fn a_shown_plate_moves_only_at_the_release(cx: &mut TestAppContext) {
     assert_eq!(after(cx, &host, RELEASE_POLL), vec![shown_at(moved)]);
 }
 
-/// The link card's state in the plate's window: its id, its state's name, and whether it shows.
 fn card_state(cx: &mut TestAppContext) -> Option<(u64, &'static str, bool)> {
     cx.update(|cx| {
         let window = cx.global::<super::LinkTargetWindow>().0;
@@ -389,7 +376,6 @@ fn card_state(cx: &mut TestAppContext) -> Option<(u64, &'static str, bool)> {
 
 const PAGE: &str = "https://example.com/docs";
 
-/// The plate shows for example.com/docs, and ⇧ asked for card 5.
 fn asked(cx: &mut TestAppContext) -> Rc<Recorder> {
     let host = open_plate(cx);
     on_link(cx, place(card(), 120., Side::Left));
@@ -447,18 +433,15 @@ fn the_window_tells_the_outline_it_draws_the_plate_then_the_card_as_it_grows(
     cx: &mut TestAppContext,
 ) {
     let host = asked(cx);
-    // The plate, at the window's bottom left past its margin, with the plate's corners.
     let bottom = WINDOW_MARGIN + WINDOW_HEIGHT;
     let plate = Bounds::new(
         point(px(WINDOW_MARGIN), px(bottom - HEIGHT)),
         size(px(120.), px(HEIGHT)),
     );
     assert_eq!(host.outlines.take(), vec![(plate, RADIUS)]);
-    // A frame that draws the same tells nothing.
     cx.update(|cx| cx.refresh_windows());
     cx.run_until_parked();
     assert_eq!(host.outlines.take(), vec![]);
-    // The card the plate grew into, at the same corner, each of its states once, as each is taller.
     let mut heights = Vec::new();
     let mut card_told = || {
         let told = host.outlines.take();
@@ -487,7 +470,6 @@ fn the_window_tells_the_outline_it_draws_the_plate_then_the_card_as_it_grows(
         heights[0] > HEIGHT && heights[2] > heights[1],
         "the card's outline didn't grow from the plate's: {heights:?}"
     );
-    // Esc takes the card, and the window tells the plate's outline again.
     assert!(cx.update(super::close_card));
     cx.run_until_parked();
     assert_eq!(host.outlines.take(), vec![(plate, RADIUS)]);
@@ -498,7 +480,6 @@ fn the_pages_answer_shows_the_card_at_once(cx: &mut TestAppContext) {
     let host = asked(cx);
     fetched(cx, 200, "text/html", b"<title>Docs</title>");
     assert_eq!(card_state(cx), Some((5, "page", true)));
-    // With no picture to ask, the core's card, kept for it, goes.
     assert_eq!(host.asked.take(), vec!["card 5 cancel".to_string()]);
 }
 
@@ -541,7 +522,6 @@ fn a_failed_fetch_says_so_and_moving_on_says_nothing(cx: &mut TestAppContext) {
     assert_eq!(card_state(cx), Some((5, "failed", true)));
 
     let host = asked(cx);
-    // net::ERR_ABORTED: a key, press or wheel in the page within the core's wait.
     fetched(cx, -3, "", b"");
     assert_eq!(card_state(cx), None);
     assert_eq!(
@@ -605,7 +585,6 @@ fn the_path_is_dimmer_than_the_site_on_a_dark_window_as_on_a_light_one() {
     use crate::palette::{TEXT, Tone, contrast, over};
     for tone in [Tone::Dark, Tone::Light] {
         let palette = Palette::of(None, tone);
-        // The window's colour with no theme, opaque, which the plate and the card are filled with.
         let fill = Hsla::from(palette.underlay);
         let (path, site) = address_colors(fill, &palette);
         assert!(
@@ -615,7 +594,6 @@ fn the_path_is_dimmer_than_the_site_on_a_dark_window_as_on_a_light_one() {
             site.a
         );
     }
-    // However light or dark the fill, the path still reads on it.
     for step in 0..=20 {
         let level = step as f32 / 20.;
         let fill = Rgba {

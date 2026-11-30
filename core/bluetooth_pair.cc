@@ -39,7 +39,6 @@ const char* KindName(int kind) {
   return "confirm";
 }
 
-// Tells the app the tab's prompt ended, unless a newer one has taken the tab since.
 void ReportEnded(bc_id tab) {
   if (Pairs().contains(tab) || !Host().tab_pair) {
     return;
@@ -47,15 +46,13 @@ void ReportEnded(bc_id tab) {
   Host().tab_pair(Host().context, tab, nullptr, 0, nullptr);
 }
 
-}  // namespace
+}
 
-// static
 void BluetoothPair::Show(content::RenderFrameHost* frame,
                          const std::u16string& device,
                          BluetoothDelegate::PairPromptCallback callback,
                          BluetoothDelegate::PairingKind kind,
                          const std::optional<std::u16string>& passkey) {
-  // Chrome's dialogs: its credentials one for a PIN, its confirm one for the others.
   int pair;
   switch (kind) {
     case BluetoothDelegate::PairingKind::kProvidePin:
@@ -68,7 +65,6 @@ void BluetoothPair::Show(content::RenderFrameHost* frame,
       pair = passkey ? BC_PAIR_PASSKEY : BC_PAIR_CONFIRM;
       break;
     default:
-      // Chrome asks for no other kind.
       std::move(callback).Run(
           BluetoothDelegate::PairPromptResult(BluetoothDelegate::PairPromptStatus::kCancelled));
       return;
@@ -86,7 +82,6 @@ void BluetoothPair::Show(content::RenderFrameHost* frame,
           std::move(callback)));
 }
 
-// static
 void BluetoothPair::ShowForTesting(bc_id tab, int kind) {
   content::WebContents* contents = Tab::FromId(tab);
   if (!contents || (kind != BC_PAIR_PIN && kind != BC_PAIR_CONFIRM && kind != BC_PAIR_PASSKEY)) {
@@ -96,7 +91,6 @@ void BluetoothPair::ShowForTesting(bc_id tab, int kind) {
       kind == BC_PAIR_PASSKEY ? std::optional<std::string>("123456") : std::nullopt,
       base::BindOnce(
           [](bc_id tab, std::optional<std::string> pin) {
-            // check.sh reads these lines.
             if (!pin) {
               LOG(ERROR) << "browser: tab " << tab << " pairing cancelled";
             } else if (pin->empty()) {
@@ -108,7 +102,6 @@ void BluetoothPair::ShowForTesting(bc_id tab, int kind) {
           tab));
 }
 
-// static
 void BluetoothPair::Ask(content::WebContents* contents,
                         std::string device,
                         int kind,
@@ -121,8 +114,6 @@ void BluetoothPair::Ask(content::WebContents* contents,
     return;
   }
   if (const Space* space = Space::Holding(tab); space && space->agent()) {
-    // Pairing is the user's alone to agree to, and an agent's Space has no user watching it, as
-    // its device chooser ends: the page's connect fails, and the activity log says why.
     LOG(ERROR) << "browser: bluetooth pair " << tab << " ended: an agent's tab";
     if (Host().agent_activity) {
       const bc_agent_activity entry = {
@@ -137,7 +128,6 @@ void BluetoothPair::Ask(content::WebContents* contents,
     std::move(answer).Run(std::nullopt);
     return;
   }
-  // A newer prompt takes the tab's card, as Chrome's dialog for the older one would close.
   End(tab, std::nullopt);
   Pairs()[tab] = base::WrapUnique(new BluetoothPair(contents, tab, std::move(device), kind,
                                                     std::move(passkey), std::move(answer)));
@@ -149,7 +139,6 @@ void BluetoothPair::Ask(content::WebContents* contents,
   }
 }
 
-// static
 void BluetoothPair::Pair(bc_id tab, const char* pin) {
   auto found = Pairs().find(tab);
   if (found == Pairs().end()) {
@@ -160,7 +149,6 @@ void BluetoothPair::Pair(bc_id tab, const char* pin) {
     End(tab, "");
     return;
   }
-  // As Chrome's OK: a PIN needs a digit, and goes trimmed.
   const std::string typed(base::TrimWhitespaceASCII(pin ? pin : "", base::TRIM_ALL));
   if (!std::ranges::any_of(typed, [](char c) { return base::IsAsciiDigit(c); })) {
     return;
@@ -169,7 +157,6 @@ void BluetoothPair::Pair(bc_id tab, const char* pin) {
   End(tab, typed);
 }
 
-// static
 void BluetoothPair::Cancel(bc_id tab) {
   if (Pairs().contains(tab)) {
     LOG(ERROR) << "browser: bluetooth pair " << tab << " cancelled";
@@ -177,13 +164,11 @@ void BluetoothPair::Cancel(bc_id tab) {
   End(tab, std::nullopt);
 }
 
-// static
 void BluetoothPair::End(bc_id tab, std::optional<std::string> pin) {
   auto found = Pairs().find(tab);
   if (found == Pairs().end()) {
     return;
   }
-  // Out of the map first: the answer can start another prompt for the tab.
   std::unique_ptr<BluetoothPair> ending = std::move(found->second);
   Pairs().erase(found);
   std::move(ending->answer_).Run(std::move(pin));
@@ -214,4 +199,4 @@ void BluetoothPair::WebContentsDestroyed() {
   Cancel(tab_);
 }
 
-}  // namespace browser_core
+}

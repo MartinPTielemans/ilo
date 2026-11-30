@@ -35,7 +35,6 @@ std::map<bc_id, std::unique_ptr<DeviceChooser>>& Choosers() {
   return *choosers;
 }
 
-// Whether |title| is Chrome's chooser title |id|, whatever site it names.
 bool IsTitle(const std::u16string& title, int id) {
   const std::u16string marked = l10n_util::GetStringFUTF16(id, u"\x1f");
   const size_t mark = marked.find(u'\x1f');
@@ -48,8 +47,6 @@ bool IsTitle(const std::u16string& title, int id) {
          title.ends_with(after);
 }
 
-// What the page asks for, which Chrome's controllers tell apart only by their titles, and
-// Bluetooth's by its Re-scan.
 int KindOf(const permissions::ChooserController& controller) {
   if (controller.ShouldShowReScanButton()) {
     return BC_DEVICE_BLUETOOTH;
@@ -76,7 +73,6 @@ const char* KindName(int kind) {
   return "usb";
 }
 
-// Chrome's option text, "Arduino Uno (cu.usbmodem14101)", as a name and what's in its brackets.
 std::pair<std::string, std::string> Split(const std::u16string& option) {
   const std::string text = base::UTF16ToUTF8(option);
   const size_t open = text.rfind(" (");
@@ -86,9 +82,8 @@ std::pair<std::string, std::string> Split(const std::u16string& option) {
   return {text.substr(0, open), text.substr(open + 2, text.size() - open - 3)};
 }
 
-}  // namespace
+}
 
-// static
 base::OnceClosure DeviceChooser::Show(content::RenderFrameHost* owner,
                                       std::unique_ptr<permissions::ChooserController> controller) {
   content::WebContents* contents = content::WebContents::FromRenderFrameHost(owner);
@@ -100,8 +95,6 @@ base::OnceClosure DeviceChooser::Show(content::RenderFrameHost* owner,
     return base::DoNothing();
   }
   if (const Space* space = AgentSpaceOf(tab)) {
-    // A device is the user's alone to give, and an agent's Space has no user watching it, so the
-    // page hears a cancel, as from Chrome's Cancel, and the activity log says why.
     LOG(ERROR) << "browser: device chooser " << tab << " " << KindName(kind)
               << " ended: an agent's tab";
     if (Host().agent_activity) {
@@ -118,7 +111,6 @@ base::OnceClosure DeviceChooser::Show(content::RenderFrameHost* owner,
     controller->Cancel();
     return base::DoNothing();
   }
-  // A newer request takes the tab's card, as Chrome's bubble for the older one would close.
   End(tab, nullptr, base::BindOnce(&permissions::ChooserController::Close));
   auto chooser = base::WrapUnique(new DeviceChooser(contents, tab, kind, std::move(controller)));
   base::WeakPtr<DeviceChooser> weak = chooser->weak_factory_.GetWeakPtr();
@@ -133,7 +125,6 @@ base::OnceClosure DeviceChooser::Show(content::RenderFrameHost* owner,
       tab, weak);
 }
 
-// static
 void DeviceChooser::Choose(bc_id tab, const char* id) {
   auto found = Choosers().find(tab);
   if (found == Choosers().end() || !id) {
@@ -154,13 +145,11 @@ void DeviceChooser::Choose(bc_id tab, const char* id) {
   }
 }
 
-// static
 void DeviceChooser::Cancel(bc_id tab) {
   LOG(ERROR) << "browser: device chooser " << tab << " cancelled";
   End(tab, nullptr, base::BindOnce(&permissions::ChooserController::Cancel));
 }
 
-// static
 void DeviceChooser::Scan(bc_id tab) {
   auto found = Choosers().find(tab);
   if (found == Choosers().end() || found->second->kind_ != BC_DEVICE_BLUETOOTH) {
@@ -169,7 +158,6 @@ void DeviceChooser::Scan(bc_id tab) {
   found->second->controller_->RefreshOptions();
 }
 
-// static
 void DeviceChooser::Settings(bc_id tab) {
   auto found = Choosers().find(tab);
   if (found == Choosers().end()) {
@@ -183,7 +171,6 @@ void DeviceChooser::Settings(bc_id tab) {
     return;
   }
   if (chooser.adapter_off_) {
-    // Where Bluetooth is turned on; Linux has no one place for it.
 #if BUILDFLAG(IS_MAC)
     platform_util::OpenExternal(GURL("x-apple.systempreferences:com.apple.BluetoothSettings"));
 #elif BUILDFLAG(IS_WIN)
@@ -199,7 +186,6 @@ DeviceChooser::DeviceChooser(content::WebContents* contents,
     : content::WebContentsObserver(contents),
       tab_(tab),
       kind_(kind),
-      // As the page's permission question names the site.
       site_(base::UTF16ToUTF8(url_formatter::FormatUrlForSecurityDisplay(
           contents->GetPrimaryMainFrame()->GetLastCommittedOrigin().GetURL(),
           url_formatter::SchemeDisplay::OMIT_CRYPTOGRAPHIC))),
@@ -214,7 +200,6 @@ DeviceChooser::~DeviceChooser() {
   }
 }
 
-// static
 void DeviceChooser::End(bc_id tab,
                         const DeviceChooser* chooser,
                         base::OnceCallback<void(permissions::ChooserController*)> answer) {
@@ -222,7 +207,6 @@ void DeviceChooser::End(bc_id tab,
   if (found == Choosers().end() || (chooser && found->second.get() != chooser)) {
     return;
   }
-  // Out of the map first: the answer can come back here, through the closure Show returned.
   std::unique_ptr<DeviceChooser> ending = std::move(found->second);
   Choosers().erase(found);
   ending->controller_->set_view(nullptr);
@@ -315,7 +299,6 @@ void DeviceChooser::Report() {
   const size_t count = controller_->NumOptions();
   LOG(ERROR) << "browser: device chooser " << tab_ << " reports " << count << " scan "
              << ScanState();
-  // The strings first, as a device's point into them.
   std::vector<std::string> ids, names, details;
   for (size_t index = 0; index < count; ++index) {
     auto [name, detail] = Split(controller_->GetOption(index));
@@ -338,13 +321,11 @@ void DeviceChooser::Report() {
                      ScanState());
 }
 
-// static
 void DeviceChooser::ReportEnded(bc_id tab) {
-  // A newer request may have taken the tab since.
   if (Choosers().contains(tab) || !Host().tab_chooser) {
     return;
   }
   Host().tab_chooser(Host().context, tab, nullptr, 0, nullptr, 0, 0);
 }
 
-}  // namespace browser_core
+}

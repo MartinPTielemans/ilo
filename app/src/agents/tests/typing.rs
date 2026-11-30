@@ -1,11 +1,6 @@
-//! An agent's call on a tab whose page has the user's keyboard in a field waits until the field
-//! lets it go, as the core says it (tab_page_in_field), with no timer: its step says so (FW1), the
-//! log has one entry once it goes on (FW2), and its other tabs' calls go on meanwhile (#4462).
-
 use super::*;
 use crate::agents::task::Line;
 
-/// Claude Code's session, having read its tab 20 and with a second tab, 21, in its Space.
 fn reading(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     let (agents, browser, _) = connected(cx);
     (browser.tabs.borrow_mut()).push((21, 2, "Shop", "https://shop.example/"));
@@ -14,12 +9,10 @@ fn reading(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     (agents, browser)
 }
 
-/// The core saying whether the user's keyboard is in a field of `tab`'s page.
 fn in_field(agents: &Entity<Agents>, tab: u64, typing: bool, cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| agents.page_in_field(tab, typing, cx));
 }
 
-/// The title of the session's last step, and whether it moves as work under way.
 fn last_step(agents: &Entity<Agents>, cx: &mut TestAppContext) -> (String, bool) {
     let key = session_key(agents, "claude-code", cx);
     agents.read_with(cx, |agents, cx| {
@@ -39,9 +32,6 @@ fn click(agents: &Entity<Agents>, tab: u64, cx: &mut TestAppContext) -> mpsc::Re
     call(agents, "claude-code", "click", at, cx)
 }
 
-/// While the user types in tab 20's page, the agent's click there waits and says so, with nothing
-/// told to the agent and no entry yet; once the field lets the keyboard go, by the user clicking
-/// out, the UI taking the keyboard or the window losing key, it runs, with one entry.
 #[gpui::test]
 fn a_step_waits_while_a_field_of_its_page_has_the_keyboard(cx: &mut TestAppContext) {
     let (agents, browser) = reading(cx);
@@ -64,7 +54,6 @@ fn a_step_waits_while_a_field_of_its_page_has_the_keyboard(cx: &mut TestAppConte
 
     in_field(&agents, 20, false, cx);
     assert_eq!(browser.pages.borrow().len(), pages + 1, "it didn't go on");
-    // Newest first: the wait's entry, then the click's.
     let log = log(&agents, "claude-code", cx);
     let waited = (
         "waited while typing".into(),
@@ -78,7 +67,6 @@ fn a_step_waits_while_a_field_of_its_page_has_the_keyboard(cx: &mut TestAppConte
     assert_ne!(last_step(&agents, cx).0, "Waiting while you type");
 }
 
-/// A call on the thread's other tab goes on while the user types in one: the wait is that tab's.
 #[gpui::test]
 fn a_step_on_another_tab_goes_on_while_the_user_types(cx: &mut TestAppContext) {
     let (agents, browser) = reading(cx);
@@ -89,7 +77,6 @@ fn a_step_on_another_tab_goes_on_while_the_user_types(cx: &mut TestAppContext) {
     assert!(!page_done(&agents, &browser, clicked, shop_tree(), cx).error);
 }
 
-/// A call that names no tab acts on the one used last, so it waits on that one's field too.
 #[gpui::test]
 fn a_step_on_the_tab_used_last_waits_too(cx: &mut TestAppContext) {
     let (agents, browser) = reading(cx);
@@ -102,8 +89,6 @@ fn a_step_on_the_tab_used_last_waits_too(cx: &mut TestAppContext) {
     assert_eq!(browser.pages.borrow().len(), pages + 1);
 }
 
-/// ⌘. while a step waits on the user's typing stops it, answered as stopped, and it never runs
-/// once the field lets go: the way out that isn't leaving the field.
 #[gpui::test]
 fn stop_ends_a_step_waiting_while_the_user_types(cx: &mut TestAppContext) {
     let (agents, browser) = reading(cx);

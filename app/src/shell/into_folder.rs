@@ -1,8 +1,3 @@
-//! Export "name" into Folder ›, in a Space's menu (Arc 1.171): the Space becomes a folder at the
-//! bottom of another Space's pinned tabs, with its name and emoji and its pinned tabs and folders in
-//! order, its Today tabs go to the top of that Space's Today, the window shows them there, and the
-//! Space goes. One ⌘Z brings it back as it was (docs/ux-spec.md › Spaces › Renaming and deleting).
-
 use gpui::{Context, SharedString};
 
 use super::{
@@ -11,9 +6,6 @@ use super::{
 };
 
 impl Shell {
-    /// The Spaces the menu lists for `space` to go into: every one of the user's, each with
-    /// whether it can. Not itself, as Arc's lists it dimmed, and not another profile's, where its
-    /// tabs would go as new ones with nothing for ⌘Z to give back (ours).
     pub(super) fn folder_targets(&self, space: u64) -> Vec<(u64, SharedString, bool)> {
         let profile = self.spaces.iter().find(|each| each.id == space);
         let profile = profile.map(|each| each.profile);
@@ -26,14 +18,11 @@ impl Shell {
             .collect()
     }
 
-    /// Makes `space` a folder in `into`, for ⌘Z to take back.
     pub(super) fn export_into_folder(&mut self, space: u64, into: u64, cx: &mut Context<Self>) {
         let edit = Edit::Export { space, into }.apply(self, cx);
         self.keep(What::EXPORT_INTO_FOLDER, edit, cx);
     }
 
-    /// Does what Export into Folder does, and returns the steps that put it all back: the Space
-    /// first, then each row in its place, then the folder going, as `Edit::Many` orders them.
     pub(super) fn export_now(
         &mut self,
         space: u64,
@@ -61,18 +50,14 @@ impl Shell {
                 .chain(&today)
                 .filter_map(|&row| self.back_from(row)),
         );
-        // There first, so the Space goes from a window that no longer shows it, and the user sees
-        // where its rows went.
         self.show_space(into, cx);
         let folder = self.browser.create_folder(into, &name, 0, usize::MAX, cx);
         if folder == 0 {
             return None;
         }
-        // A folder's icon is an emoji; a Space's glyph has no place there.
         if !icon.is_empty() && !icon.starts_with("glyph:") {
             self.browser.set_folder_icon(folder, &icon, cx);
         }
-        // Each at the top, last first, so they keep their order.
         for &row in pinned.iter().rev() {
             self.send_row(row, into, cx);
             match self.is_folder_anywhere(row) {
@@ -87,13 +72,11 @@ impl Shell {
         if !self.browser.delete_space(space, cx) {
             return None;
         }
-        // check.sh waits for this line.
         log!("browser: space {space} exported into folder {folder} in {into}");
         back.push(Edit::Delete(folder));
         Some(Edit::Many(back))
     }
 
-    /// The step that puts the row `row` back where it is: with its split view, as one.
     fn back_from(&self, row: u64) -> Option<Edit> {
         let Some((tabs, look)) = self.split_of(row) else {
             return self.put_back(row);
@@ -102,7 +85,6 @@ impl Shell {
         Some(Edit::MoveSplit { tabs, look, spot })
     }
 
-    /// Moves the row `row` to `space`: a folder with what's in it, a split view whole.
     fn send_row(&mut self, row: u64, space: u64, cx: &mut Context<Self>) {
         if self.is_folder_anywhere(row) {
             return self.browser.move_folder_to_space(row, space, cx);

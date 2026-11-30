@@ -1,35 +1,22 @@
-//! What a page says about itself, read from the head the core fetched (bc_tab_link_card): its title,
-//! description and picture, as a link card shows them. Pure, so it runs off the main thread and its
-//! tests run without the engine. Nothing in it trusts the page: every string is decoded, cleaned of
-//! controls and direction marks, collapsed to one line and capped, and the picture's address is
-//! resolved and kept only if it's http(s).
-
 use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
 use url::Url;
 
-/// The most of each the card keeps, in characters; the card clamps them to lines as well.
 pub const TITLE_MAX: usize = 300;
 pub const DESCRIPTION_MAX: usize = 500;
-/// The longest picture address the card asks, in bytes.
 pub const PICTURE_URL_MAX: usize = 2048;
-/// How far into the bytes a <meta> charset is looked for, as the HTML standard's prescan does.
 const PRESCAN: usize = 1024;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Page {
     pub title: Option<String>,
     pub description: Option<String>,
-    /// An absolute http(s) address, for bc_link_card_picture.
     pub picture: Option<String>,
 }
 
-/// Reads |bytes|, the head of the page at |url| whose answer's type was |mime|, with the charset
-/// the server named after ";charset=" if it did.
 pub fn read(bytes: &[u8], mime: &str, url: &str) -> Page {
     let text = decode(bytes, mime);
     let mut found = Found::default();
     scan(&text, &mut found);
-    // As a browser does, a <base> that doesn't resolve leaves the page's own address.
     let base = Url::parse(url).ok().map(|url| {
         found
             .base
@@ -59,9 +46,6 @@ pub fn read(bytes: &[u8], mime: &str, url: &str) -> Page {
     }
 }
 
-/// The page's text: its byte order mark first, then the charset the server named, then its own
-/// <meta>'s, then UTF-8 if it's valid, else Windows-1252, as a browser falls back to for the web's
-/// unlabelled pages.
 pub(crate) fn decode(bytes: &[u8], mime: &str) -> String {
     if let Some((encoding, _)) = Encoding::for_bom(bytes) {
         return encoding.decode_with_bom_removal(bytes).0.into_owned();
@@ -88,8 +72,6 @@ pub(crate) fn decode(bytes: &[u8], mime: &str) -> String {
     encoding.decode_without_bom_handling(bytes).0.into_owned()
 }
 
-/// A <meta charset> or <meta http-equiv content="…; charset=…"> in |bytes|, read as ASCII, as the
-/// labels are.
 fn meta_charset(bytes: &[u8]) -> Option<&'static Encoding> {
     let text = String::from_utf8_lossy(bytes);
     let mut found = None;
@@ -124,7 +106,6 @@ struct Found {
     twitter_title: Option<String>,
     twitter_description: Option<String>,
     twitter_image: Option<String>,
-    /// The first <base>'s href, which relative addresses resolve against.
     base: Option<String>,
 }
 
@@ -156,12 +137,10 @@ fn scan(text: &str, found: &mut Found) {
             "description" => &mut found.description,
             _ => return,
         };
-        // The first of each, as the sites that repeat a tag put the main one first.
         if slot.is_none() {
             *slot = Some(entities(&content));
         }
     });
-    // The title's text runs from its tag's end to the next "</title", in any case.
     if let Some(at) = title_at {
         let rest = &text[at..];
         let start = rest.find('>').map_or(rest.len(), |end| end + 1);
@@ -171,8 +150,6 @@ fn scan(text: &str, found: &mut Found) {
     }
 }
 
-/// Calls |each| with every start tag's lowercase name and its attributes' text, skipping comments
-/// and the insides of <script>, <style>, <template> and <noscript>, whose text isn't markup.
 fn each_tag(text: &str, mut each: impl FnMut(&str, &str)) {
     let mut at = 0;
     while let Some(open) = text[at..].find('<').map(|found| at + found) {
@@ -191,7 +168,6 @@ fn each_tag(text: &str, mut each: impl FnMut(&str, &str)) {
             continue;
         }
         let name = rest[..name_len].to_ascii_lowercase();
-        // A tag the cap cut before its end is no tag: its last value may be half of one.
         let Some(end) = tag_end(&rest[name_len..]) else {
             return;
         };
@@ -209,7 +185,6 @@ fn each_tag(text: &str, mut each: impl FnMut(&str, &str)) {
     }
 }
 
-/// Where a tag's ">" is in |rest|, past quoted attribute values.
 pub(crate) fn tag_end(rest: &str) -> Option<usize> {
     let mut quote = None;
     for (i, c) in rest.char_indices() {
@@ -223,7 +198,6 @@ pub(crate) fn tag_end(rest: &str) -> Option<usize> {
     None
 }
 
-/// The value of |name| in a tag's |attributes|, quoted or not; entities left for the caller.
 pub(crate) fn attribute(attributes: &str, name: &str) -> Option<String> {
     let bytes = attributes.as_bytes();
     let mut i = 0;
@@ -282,8 +256,6 @@ pub(crate) fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
     })
 }
 
-/// |text| with its character references replaced: every numeric one, and the named ones pages'
-/// titles and descriptions use. Any other stays as written.
 pub(crate) fn entities(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -427,16 +399,12 @@ fn named(name: &str) -> Option<char> {
     })
 }
 
-/// |text| as one line the card can show: controls and direction marks gone, so a page can't
-/// reorder the card's text or the address beside it; every run of white space, line breaks
-/// included, one space; trimmed, and at most |max| characters.
 pub fn clean(text: &str, max: usize) -> String {
     let mut out = String::new();
     let mut space = false;
     let mut count = 0;
     for c in text.chars() {
         if c.is_whitespace() || c.is_control() {
-            // A control that isn't white space is dropped, as a soft hyphen is, without a space.
             space |= c.is_whitespace();
             continue;
         }
@@ -462,7 +430,6 @@ pub fn clean(text: &str, max: usize) -> String {
     out
 }
 
-/// |address| resolved against the page's |url|, if it's http(s) and short enough to ask.
 fn picture(address: &str, base: &Url) -> Option<String> {
     let address = clean(address, PICTURE_URL_MAX);
     if address.is_empty() {
@@ -614,7 +581,6 @@ mod tests {
             .as_deref(),
             Some("https://cdn.example.net/a/i.png")
         );
-        // Only the first <base> counts, as in a browser.
         assert_eq!(
             at("<base href='/x/'><base href='/y/'><meta property='og:image' content='i.png'>")
                 .as_deref(),
@@ -675,7 +641,6 @@ mod tests {
             read(b"<html><head></head>", "text/html", AT),
             Page::default()
         );
-        // An unclosed tag at the cap's cut.
         assert_eq!(
             read(
                 b"<meta property=\"og:title\" content=\"cut",

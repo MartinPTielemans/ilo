@@ -1,15 +1,9 @@
-//! Help › Restore Earlier Sidebar: the core backs up each profile's sidebar as it saves the Spaces,
-//! and the menu lists the shown Space's profile's backups for the user to bring one back
-//! (docs/ux-spec.md › Menus › Help), as the command bar's Restore Earlier Sidebar… does where
-//! there's no menu bar.
-
 use gpui::{Context, point, px};
 
 use super::{MenuEntry, Shell, SidebarBackup, menus::MenuAction};
 use crate::command_bar;
 
 impl Shell {
-    /// The core listed the profile's sidebar backups, newest first.
     pub fn set_sidebar_backups(
         &mut self,
         profile: u64,
@@ -17,28 +11,22 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         if let Some(newest) = backups.first() {
-            // check.sh chooses it by this line.
             log!("browser: newest sidebar backup {profile} {}", newest.label);
         }
         self.sidebar_backups.insert(profile, backups);
         self.update_menus(cx);
     }
 
-    /// Whether the shown Space's profile has a backup to bring back, which Settings › Tabs &
-    /// Sidebar offers once it has.
     pub fn has_sidebar_backups(&self) -> bool {
         !self.shown_backups().is_empty()
     }
 
-    /// The shown Space's profile's backups, newest first; none in an agent's Space.
     pub(super) fn shown_backups(&self) -> &[SidebarBackup] {
         let shown = self.shown_space().filter(|space| space.agent.is_empty());
         let backups = shown.and_then(|space| self.sidebar_backups.get(&space.profile));
         backups.map(Vec::as_slice).unwrap_or_default()
     }
 
-    /// The command bar's Restore Earlier Sidebar…, for Linux and Windows, which show no menu bar:
-    /// the backups in ilo's menu, newest first, where the bar was, each asking as Help's does.
     pub(super) fn list_sidebar_backups(&mut self, cx: &mut Context<Self>) {
         let items: Vec<(MenuEntry, MenuAction)> = (self.shown_backups().iter())
             .map(|backup| {
@@ -56,8 +44,6 @@ impl Shell {
         self.show_menu(items, point(px(left), px(top)), None, cx);
     }
 
-    /// Brings back the backup taken at `time` once the user confirms, as it replaces the whole
-    /// sidebar, though the one it replaces stays in the same menu.
     pub(super) fn restore_sidebar(&mut self, time: u64, cx: &mut Context<Self>) {
         let Some(space) = self.shown_space().filter(|space| space.agent.is_empty()) else {
             return;
@@ -68,7 +54,6 @@ impl Shell {
         else {
             return;
         };
-        // Named only where there's another profile it could be.
         let whose = match self.profiles.iter().find(|(id, _)| *id == profile) {
             Some((_, name)) if self.profiles.len() > 1 => format!("the “{name}” profile's"),
             _ => "this profile's".into(),
@@ -111,8 +96,6 @@ mod tests {
         }
     }
 
-    /// Help lists the shown Space's profile's backups, and one chosen is restored once the user
-    /// confirms, never before.
     #[gpui::test]
     fn a_backup_chosen_from_help_is_restored_once_confirmed(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());
@@ -125,7 +108,6 @@ mod tests {
             shell.set_sidebar_backups(0, backups.clone(), cx)
         });
         assert_eq!(host.menu_bar.borrow().sidebar_backups, backups);
-        // Another profile's aren't this Space's.
         shell.update(cx, |shell, cx| {
             shell.set_sidebar_backups(7, vec![backup(5, "x")], cx)
         });
@@ -150,15 +132,12 @@ mod tests {
         cx.update(confirmed);
         assert!(host.take().contains(&"restore sidebar 2000".to_string()));
 
-        // One the core no longer lists asks nothing.
         shell.update(cx, |shell, cx| {
             shell.run(Command::RestoreSidebar(3000), "ui", cx)
         });
         assert!(host.confirming.borrow().is_none());
     }
 
-    /// Where there's no menu bar, the command bar offers Restore Earlier Sidebar… once there's a
-    /// backup, and lists the profile's by their labels, newest first. One chosen asks first.
     #[gpui::test]
     fn the_command_bar_lists_the_backups_and_restores_one_once_confirmed(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());
@@ -196,8 +175,6 @@ mod tests {
         assert!(host.take().contains(&"restore sidebar 1000".to_string()));
     }
 
-    /// An agent's Space, though in the profile, offers no restore: the restore replaces the user's
-    /// Spaces, and the agent works in its own.
     #[gpui::test]
     fn an_agents_space_offers_no_restore(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());

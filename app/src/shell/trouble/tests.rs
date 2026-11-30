@@ -1,13 +1,9 @@
-//! Pages that break, on a host that records what the shell asks of the core.
-
 use std::rc::Rc;
 
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
 use crate::shell::{Folders, Page, Shell, Split, Trouble, recorder::Recorder};
 
-/// A drawn shell showing one Space with Today tabs 10, 11 and 12, the first two in a split view
-/// when `split`, and tab 10 shown.
 fn window_with_tabs(
     cx: &mut TestAppContext,
     split: bool,
@@ -64,7 +60,6 @@ fn select(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64) {
     cx.run_until_parked();
 }
 
-/// Where the card's Reload is drawn, if it is.
 fn reload_button(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -77,8 +72,6 @@ fn reload_button(
     shell.read_with(cx, |shell, _| shell.crash_reload_drawn.get())
 }
 
-/// The card shows in the pane of the tab shown whose page died, and its Reload asks the core to
-/// load that tab's page again.
 #[gpui::test]
 fn a_page_that_died_shows_the_card_and_reload_loads_it_again(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_tabs(cx, false);
@@ -96,13 +89,10 @@ fn a_page_that_died_shows_the_card_and_reload_loads_it_again(cx: &mut TestAppCon
     cx.simulate_click(button.center(), Modifiers::none());
     assert_eq!(host.take(), ["reload 10"]);
 
-    // Once the core says the page is back, the card goes.
     report(&shell, cx, 10, Trouble::Fine);
     assert!(reload_button(&shell, cx).is_none());
 }
 
-/// Only the tab shown has a card: another tab shown in its place has its page, and the card is
-/// there again once the dead tab is.
 #[gpui::test]
 fn only_the_tab_shown_has_the_card(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_tabs(cx, false);
@@ -113,7 +103,6 @@ fn only_the_tab_shown_has_the_card(cx: &mut TestAppContext) {
     assert!(reload_button(&shell, cx).is_some());
 }
 
-/// In a split view, the card is in the dead page's own pane, and the page beside it keeps its.
 #[gpui::test]
 fn in_a_split_view_the_card_is_in_its_own_pane(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_tabs(cx, true);
@@ -126,7 +115,6 @@ fn in_a_split_view_the_card_is_in_its_own_pane(cx: &mut TestAppContext) {
     );
 }
 
-/// A page that died or hung marks its row; one with an error page, which says so itself, doesn't.
 #[gpui::test]
 fn the_row_is_marked_while_its_page_died_or_hung(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_tabs(cx, false);
@@ -145,8 +133,6 @@ fn the_row_is_marked_while_its_page_died_or_hung(cx: &mut TestAppContext) {
     }
 }
 
-/// The note shows while the tab shown is hung, goes with another tab shown or the page answering,
-/// and never shows for a tab behind.
 #[gpui::test]
 fn the_hang_note_follows_the_tab_shown(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_tabs(cx, false);
@@ -167,8 +153,6 @@ fn the_hang_note_follows_the_tab_shown(cx: &mut TestAppContext) {
     assert_eq!(host.take(), ["hang note 12 hidden"]);
 }
 
-/// A window behind another notes its page's hang once it comes in front, as the note shows over
-/// the window in front (#1432).
 #[gpui::test]
 fn a_window_behind_notes_its_hang_once_in_front(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_tabs(cx, false);

@@ -1,6 +1,3 @@
-//! What a profile of Firefox, or of a browser made from it such as Zen or LibreWolf, holds: its
-//! bookmarks and history, both in its `places.sqlite`.
-
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::SystemTime;
@@ -12,9 +9,6 @@ use super::{
     read::{Copy, micros, pinned},
 };
 
-/// Firefox's own folders, by the ids every profile gives them, in the order they come in, with
-/// the names they're shown by. The toolbar comes first, as Chromium's bar does; tags aren't
-/// bookmarks.
 const TOOLBAR: &str = "toolbar_____";
 const FOLDERS: &[(&str, &str)] = &[
     ("menu________", "Bookmarks Menu"),
@@ -22,8 +16,6 @@ const FOLDERS: &[(&str, &str)] = &[
     ("mobile______", "Mobile Bookmarks"),
 ];
 
-/// What of `picked` the profile at `path` has, its history since `since`. It reads a copy, as
-/// Firefox keeps the file locked while it runs.
 pub fn read(path: &Path, picked: &[Kind], since: SystemTime) -> Result<Read, ReadError> {
     let places = path.join("places.sqlite");
     let wants = |kind| picked.contains(&kind);
@@ -47,7 +39,6 @@ pub fn read(path: &Path, picked: &[Kind], since: SystemTime) -> Result<Read, Rea
     })
 }
 
-/// A bookmark or folder, by the folder it's in.
 struct Entry {
     id: i64,
     folder: bool,
@@ -55,10 +46,7 @@ struct Entry {
     url: Option<String>,
 }
 
-/// The profile's bookmarks as pinned tabs and folders, by read.rs's rules: the toolbar as the
-/// bar, then the menu, the other bookmarks and the phone's, each in a folder.
 pub fn bookmarks(db: &rusqlite::Connection) -> Result<Vec<Node>, ReadError> {
-    // Separators (type 3) and anything newer have no place here.
     let mut query = db.prepare(
         "SELECT b.id, b.type, b.parent, b.title, p.url, b.guid FROM moz_bookmarks b \
          LEFT JOIN moz_places p ON p.id = b.fk WHERE b.type IN (1, 2) \
@@ -103,8 +91,6 @@ pub fn bookmarks(db: &rusqlite::Connection) -> Result<Vec<Node>, ReadError> {
     Ok(pinned(bar, folders))
 }
 
-/// How deep folders go before the rest is left out, as a file whose folders hold themselves would
-/// otherwise never end.
 const DEEPEST: usize = 64;
 
 fn nodes(folder: i64, children: &HashMap<i64, Vec<Entry>>, depth: usize) -> Vec<Node> {
@@ -132,8 +118,6 @@ fn nodes(folder: i64, children: &HashMap<i64, Vec<Entry>>, depth: usize) -> Vec<
         .collect()
 }
 
-/// The pages visited since `since`, the latest first, but for those Firefox hides, such as a
-/// frame's, and those that can't open here.
 pub fn history(db: &rusqlite::Connection, since: SystemTime) -> Result<Vec<Page>, ReadError> {
     let mut query = db.prepare(
         "SELECT url, title, visit_count, typed, last_visit_date FROM moz_places \
@@ -145,7 +129,6 @@ pub fn history(db: &rusqlite::Connection, since: SystemTime) -> Result<Vec<Page>
             url: row.get(0)?,
             title: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
             visits: row.get::<_, i64>(2)?.max(0) as u32,
-            // Firefox keeps only whether the page was ever typed.
             typed: row.get::<_, Option<i64>>(3)?.unwrap_or(0).clamp(0, 1) as u32,
             last_visit: row.get(4)?,
         })

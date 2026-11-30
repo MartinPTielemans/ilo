@@ -1,9 +1,3 @@
-//! A kept thread's own folder under Claude Code's `projects` goes with the thread (#4437), each way
-//! a thread goes: removed by hand, with Remove All, with its profile and by the Archive's own
-//! limit. The run is in a stand-in box that names the folder, in a home under the test's profile,
-//! never the user's own; the box makes the folder, as the run inside would write it. Nothing ilo
-//! didn't record there is touched, and no purge is asked of the assistant.
-
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -15,7 +9,6 @@ use crate::agents::task::TaskAction;
 use crate::agents::tier::Tier;
 use crate::agents::wall::{Wall, WallFor};
 
-/// A run whose Claude Code runs in a stand-in box, with its home's `projects` in the profile.
 fn boxed(name: &str, cx: &mut TestAppContext) -> (Run, PathBuf) {
     let run = Run::new(name, cx);
     let projects = run.profile.join("home/.claude/projects");
@@ -37,7 +30,6 @@ fn boxed(name: &str, cx: &mut TestAppContext) -> (Run, PathBuf) {
     (run, projects)
 }
 
-/// The folders under `projects`, by name.
 fn under(projects: &Path) -> Vec<String> {
     let mut names: Vec<String> = (std::fs::read_dir(projects).unwrap())
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -46,7 +38,6 @@ fn under(projects: &Path) -> Vec<String> {
     names
 }
 
-/// A finished kept thread, by its agent and the folder its run made under `projects`.
 fn finished(run: &Run, projects: &Path, home: u64, cx: &mut TestAppContext) -> (String, PathBuf) {
     let before = under(projects);
     let agent = (run.agents)
@@ -63,14 +54,11 @@ fn finished(run: &Run, projects: &Path, home: u64, cx: &mut TestAppContext) -> (
     (agent, projects.join(&made[0]))
 }
 
-/// The assistant was asked to purge nothing: the box kept its runs to the folders ilo removed.
 fn purged_none(run: &Run, cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(!beside(&run.program, "purge").exists(), "purge was asked");
 }
 
-/// Folders under `projects` no record names: another program's, and one shaped as a kept run's
-/// of a thread ilo has no record of. Each with a file in it.
 fn unrecorded(projects: &Path) -> Vec<PathBuf> {
     let theirs = projects.join("-Users-someone-Code-app");
     let shaped = projects.join(format!("-tmp-Kept-tasks-{}", Id::new().as_str()));
@@ -138,7 +126,6 @@ fn the_archives_limit_takes_the_oldest_threads_projects_folder(cx: &mut TestAppC
         });
     };
     dismiss(&oldest, cx);
-    // Each thread dismissed after it pushes it further down the Archive, until it goes for good.
     let mut after = Vec::new();
     while (run.agents).read_with(cx, |agents, _| agents.task(&oldest).is_some()) {
         assert!(after.len() < 30, "the Archive kept it");

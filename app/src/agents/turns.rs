@@ -1,14 +1,3 @@
-//! A conversation with a model ilo calls itself (#4465), with no IO of its own: it takes what the
-//! user says, the model's deltas and the tools' results, and gives the steps to take, so every
-//! order of them is a test. Its caller calls the model, runs each tool call through the browser's
-//! one gate (`Agents::check`) and shows the outputs as it shows a CLI's.
-//!
-//! A turn's tool calls run as they come, and the model is called again once it has ended and every
-//! result is in, in the order it called them. What the user sends meanwhile goes in with those
-//! results where the model takes that, and otherwise waits for the turn's end. Stopping keeps the
-//! conversation whole: each call still out gets a result saying it was stopped. A model's deltas
-//! carry its turn's number, so one stopped or replaced is never heard.
-
 use std::collections::{HashSet, VecDeque};
 use std::time::Instant;
 
@@ -21,73 +10,52 @@ pub mod run;
 #[cfg(test)]
 mod tests;
 
-/// The share of its context a request may fill before older results make room.
 const ROOM: (u32, u32) = (4, 5);
-/// What a picture is taken to cost in tokens, as makers price one of about a megapixel.
 const PICTURE: usize = 1600;
-/// What the model is told, as a call it made is stopped. Its words, never the user's.
 const STOPPED: &str = "The user stopped this before it finished.";
-/// What the model is told when it's asked to sum up the conversation so far.
 const SUMMARIZE: &str = "Summarize the conversation so far for yourself to go on from: what the \
      user asked, what you found and did, and what is left. Keep names, addresses and numbers \
      exactly. Write only the summary.";
-/// What the summary is headed by in the conversation it stands in for.
 const SUMMARY: &str = "The conversation before this point, summarized:";
-/// What a kept conversation holds in place of a result from a page the user held, or one an agent
-/// typed into what may not be shown (kept/unkept.rs): the model read it live, the file never.
 pub const WITHHELD: &str = "[page not kept]";
 
-/// What the caller does next.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    /// Call the model: its deltas come back to `delta` with this turn's number.
     Model {
         turn: u32,
         request: Request,
     },
-    /// Stop the model's turn: nothing more of it is heard.
     Cancel(u32),
-    /// Run a tool call through the gate, and hand its answer to `result`.
     Run {
         id: String,
         name: String,
         args: Value,
     },
     Out(Out),
-    /// The turn ended, and the conversation waits for the user: well, or with why not.
     Ended(Option<Failure>),
 }
 
-/// A call made and its result, once it's in.
 struct Waiting {
     id: String,
     result: Option<(Vec<Part>, bool)>,
 }
 
 pub struct Turns {
-    /// The conversation as the model is shown it, older results made room for.
     pub items: Vec<Item>,
     instructions: String,
     tools: Vec<Tool>,
     effort: Option<String>,
     max_out: u32,
     caps: Caps,
-    /// Messages for after the turn, in the order sent.
     queued: VecDeque<Vec<Part>>,
-    /// Messages for the model's next step.
     steer: Vec<Vec<Part>>,
-    /// The last turn's number.
     turn: u32,
-    /// The model's turn being streamed.
     calling: Option<u32>,
-    /// The turn summing up the conversation before `items[cut]`, and its summary so far.
     summing: Option<(u32, usize, String)>,
-    /// Whether the conversation was summed up since the user last spoke, so it isn't again.
     summed: bool,
     waiting: Vec<Waiting>,
     writing: String,
     thinking: Option<(String, Instant)>,
-    /// The calls whose results are never kept (`withhold`).
     withheld: HashSet<String>,
 }
 
@@ -119,20 +87,14 @@ impl Turns {
         }
     }
 
-    /// Goes on from `items`, a conversation kept before (kept/transcript.rs), as if it had
-    /// happened here.
     pub fn resume(&mut self, items: Vec<Item>) {
         self.items = items;
     }
 
-    /// The result of call `id` is from a page whose words are never kept: the model reads it,
-    /// and `kept` holds `WITHHELD` in its place.
     pub fn withhold(&mut self, id: &str) {
         self.withheld.insert(id.to_string());
     }
 
-    /// The conversation as a kept file holds it: as the next call would send it, older results
-    /// made room for and earlier turns summed up, with each withheld result's words left out.
     pub fn kept(&self) -> Vec<Item> {
         (self.items.iter())
             .map(|item| match item {
@@ -146,18 +108,14 @@ impl Turns {
             .collect()
     }
 
-    /// Whether a turn is under way.
     pub fn busy(&self) -> bool {
         self.calling.is_some() || self.summing.is_some() || !self.waiting.is_empty()
     }
 
-    /// The messages waiting for the turn's end.
     pub fn queued(&self) -> impl Iterator<Item = &Vec<Part>> {
         self.queued.iter()
     }
 
-    /// The user says something: to the model now if it's idle, and otherwise with the next tool
-    /// results if `now` and the model takes that, or after the turn.
     pub fn say(&mut self, parts: Vec<Part>, now: bool) -> Vec<Step> {
         if self.busy() {
             match now && self.caps.steer == Steer::BetweenCalls {
@@ -166,7 +124,6 @@ impl Turns {
             }
             return Vec::new();
         }
-        // What waited from a turn the user stopped goes first, as it was sent first.
         let queued: Vec<_> = self.queued.drain(..).collect();
         self.items.extend(queued.into_iter().map(Item::User));
         self.items.push(Item::User(parts));
@@ -174,7 +131,6 @@ impl Turns {
         self.ask()
     }
 
-    /// What the model's turn `turn` streamed, at `at`.
     pub fn delta(&mut self, turn: u32, delta: Delta, at: Instant) -> Vec<Step> {
         if let Some((summing, cut, summary)) = &mut self.summing
             && *summing == turn
@@ -262,8 +218,6 @@ impl Turns {
         }
     }
 
-    /// A tool call's answer, `error` where it failed. One for a call no longer waited for, as the
-    /// user stopped its turn, isn't heard.
     pub fn result(&mut self, id: &str, parts: Vec<Part>, error: bool) -> Vec<Step> {
         let Some(waiting) = self
             .waiting
@@ -276,7 +230,6 @@ impl Turns {
         self.go_on()
     }
 
-    /// The user stops the turn. What waited for its end still waits.
     pub fn stop(&mut self) -> Vec<Step> {
         if !self.busy() {
             return Vec::new();
@@ -293,8 +246,6 @@ impl Turns {
         steps
     }
 
-    /// The model is called again once its turn has ended and every result is in, with what the
-    /// user sent meanwhile.
     fn go_on(&mut self) -> Vec<Step> {
         if self.calling.is_some() || self.waiting.iter().any(|it| it.result.is_none()) {
             return Vec::new();
@@ -308,7 +259,6 @@ impl Turns {
         self.ask()
     }
 
-    /// The turn ended with nothing to run: the next message, or the user's turn.
     fn next(&mut self) -> Vec<Step> {
         self.requeue();
         match self.queued.pop_front() {
@@ -326,7 +276,6 @@ impl Turns {
         vec![Step::Ended(Some(failure))]
     }
 
-    /// Each call still out is answered as stopped, so the conversation stays one a maker takes.
     fn answer_waiting(&mut self) {
         for Waiting { id, result } in self.waiting.drain(..) {
             let (parts, error) = result.unwrap_or_else(|| (vec![Part::Text(STOPPED.into())], true));
@@ -335,14 +284,12 @@ impl Turns {
         self.requeue();
     }
 
-    /// Messages meant for a next step that won't come wait for the next turn, ahead of the rest.
     fn requeue(&mut self) {
         for parts in self.steer.drain(..).rev() {
             self.queued.push_front(parts);
         }
     }
 
-    /// The model is called on the conversation, made room for first.
     fn ask(&mut self) -> Vec<Step> {
         self.make_room();
         self.turn += 1;
@@ -351,7 +298,6 @@ impl Turns {
             && let Some(cut) = self.cut()
         {
             self.summing = Some((self.turn, cut, String::new()));
-            // What's summed up is kept in its place, so it's read as the kept file holds it.
             let mut items = self.kept();
             items.truncate(cut);
             items.push(Item::User(vec![Part::Text(SUMMARIZE.into())]));
@@ -391,7 +337,6 @@ impl Turns {
         }
     }
 
-    /// What it wrote is said, before any call it goes on to.
     fn said(&mut self, calling: bool) -> Vec<Step> {
         let text = std::mem::take(&mut self.writing);
         let text = text.trim();
@@ -406,7 +351,6 @@ impl Turns {
         steps
     }
 
-    /// Its thinking is a thought once something else comes, which took until then.
     fn thought(&mut self, at: Instant) -> Vec<Step> {
         match self.thinking.take() {
             Some((text, since)) if !text.trim().is_empty() => vec![Step::Out(Out::Thought {
@@ -422,7 +366,6 @@ impl Turns {
             .saturating_sub(self.max_out as usize)
     }
 
-    /// The tokens the request would take, at four characters to one.
     fn estimate(&self) -> usize {
         let parts = |parts: &[Part]| -> usize {
             parts
@@ -453,8 +396,6 @@ impl Turns {
         self.instructions.len() / 4 + items + tools
     }
 
-    /// The oldest results give way to a line naming them, until the request fits. The last step's
-    /// results and what the user said since stay, as the model is about to read them.
     fn make_room(&mut self) {
         let fresh = self.items.len()
             - self
@@ -463,7 +404,6 @@ impl Turns {
                 .rev()
                 .take_while(|item| matches!(item, Item::Result { .. } | Item::User(_)))
                 .count();
-        // Each call by its step, counting from the conversation's first.
         let steps: Vec<(String, String)> = self
             .items
             .iter()
@@ -496,8 +436,6 @@ impl Turns {
         }
     }
 
-    /// Where the turns to sum up end: the start of the user's latest turn, where there's one
-    /// before it.
     fn cut(&self) -> Option<usize> {
         (1..self.items.len()).rev().find(|&index| {
             matches!(self.items[index], Item::User(_))

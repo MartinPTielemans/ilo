@@ -1,18 +1,3 @@
-// The Mac's launcher for the files wall (#4101): ilo starts it in place of an assistant's program.
-// It reads its rules from its input, closes every handle but the standard three, puts the rules on
-// itself and becomes the program. It links libSystem alone, so nothing of ilo's and no framework
-// runs inside the wall before the program does. It writes to no stream: ilo learns how it went
-// from the system, as the exec or as one of the exit codes below.
-//
-// Started as: wall-launcher <program, an absolute path> [its arguments...]
-//
-// The hand-off, on handle 0, little-endian, read once and to the byte, as what follows it on
-// that handle is the program's:
-//   "ILOW", u32 version, u32 length of the rest
-//   the rules:       u32 length, the text, a zero byte
-//   the parameters:  u32 count, then a key and a value for each, each written as the rules are
-//   the names kept:  u32 count, then each name of the environment, written as the rules are
-
 #include <errno.h>
 #include <fcntl.h>
 #include <libproc.h>
@@ -21,21 +6,18 @@
 #include <sys/proc_info.h>
 #include <unistd.h>
 
-// The Rust that writes the hand-off holds the same numbers, and a test of its reads these lines.
 #define WALL_HANDOFF_VERSION 1
 #define WALL_HANDOFF_MAX 16384
 #define WALL_PARAMETERS_MAX 32
 #define WALL_KEPT_MAX 64
 
-// How it ends when nothing was started. ilo has a sentence for each.
 enum {
-  NO_RULES = 112,    // the hand-off: missing, short, malformed or over a cap
-  NO_HANDLES = 113,  // the handles it was started with couldn't be closed or set aside
-  NO_WALL = 114,     // the system refused the rules, or a parameter they use wasn't given
-  NO_PROGRAM = 115,  // no program, a relative one, or one that couldn't be started
+  NO_RULES = 112,
+  NO_HANDLES = 113,
+  NO_WALL = 114,
+  NO_PROGRAM = 115,
 };
 
-// In no public header: libSystem's, and what Chromium's helpers are walled with.
 int sandbox_init_with_parameters(const char *profile, uint64_t flags,
                                  const char *const parameters[], char **error);
 
@@ -48,7 +30,6 @@ static const char *names[WALL_KEPT_MAX];
 static char *kept[WALL_KEPT_MAX + 1];
 static struct proc_fdinfo handles[1024];
 
-// Exactly `count` bytes of handle 0, and never one more.
 static int read_all(unsigned char *to, size_t count) {
   while (count > 0) {
     ssize_t got = read(0, to, count);
@@ -64,7 +45,6 @@ static uint32_t number(const unsigned char *at) {
   return (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24;
 }
 
-// Where the reading of the body is, and where it ends.
 struct cursor {
   size_t at;
   size_t end;
@@ -77,7 +57,6 @@ static int take_number(struct cursor *from, uint32_t *number_out) {
   return 1;
 }
 
-// A text of the hand-off, which ends in the one zero byte it holds, or NULL.
 static const char *take_text(struct cursor *from) {
   uint32_t length;
   if (!take_number(from, &length)) return NULL;
@@ -99,7 +78,6 @@ static int same(const char *a, const char *b) {
   return *a == *b;
 }
 
-// Whether `name` can be an environment's: not empty, and no equals sign.
 static int a_name(const char *name) {
   if (*name == 0) return 0;
   for (; *name; name++) {
@@ -108,7 +86,6 @@ static int a_name(const char *name) {
   return 1;
 }
 
-// Whether `entry`, as the environment holds it, is the value of `name`.
 static int named(const char *entry, const char *name) {
   while (*name && *entry == *name) {
     entry++;
@@ -117,7 +94,6 @@ static int named(const char *entry, const char *name) {
   return *name == 0 && *entry == '=';
 }
 
-// The program's environment: of what the launcher was started with, the names kept and no other.
 static void keep(char **environment, uint32_t count) {
   size_t next = 0;
   for (uint32_t i = 0; i < count; i++) {
@@ -131,9 +107,7 @@ static void keep(char **environment, uint32_t count) {
   kept[next] = NULL;
 }
 
-// Closes every handle but 0, 1 and 2, so the program inherits none ilo happened to have open.
 static int close_handles(void) {
-  // Each round closes what it lists, so a full list means there may be more.
   for (int round = 0; round < 256; round++) {
     int size = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, handles, (int)sizeof handles);
     if (size <= 0) return 0;
@@ -146,9 +120,6 @@ static int close_handles(void) {
   return 0;
 }
 
-// Puts the rules on this process. The system's library writes what it finds wrong in them to
-// handle 2, with their text, and that handle is the program's, which ilo keeps the last of: for
-// the call it's the null device.
 static int wall(const char *rules) {
   int null = open("/dev/null", O_WRONLY | O_CLOEXEC);
   if (null < 0) return NO_HANDLES;
@@ -190,7 +161,6 @@ int main(int argc, char **argv, char **environment) {
   }
   if (from.at != from.end) _exit(NO_RULES);
 
-  // By its whole path, so no PATH of anyone's picks what runs.
   if (argc < 2 || argv[1][0] != '/') _exit(NO_PROGRAM);
   keep(environment, kept_count);
   if (!close_handles()) _exit(NO_HANDLES);

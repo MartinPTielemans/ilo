@@ -1,18 +1,4 @@
 #!/bin/bash
-# Downloads the prebuilt engine, checked against its hash, into .deps/prebuilt, and prints the path
-# of its Chromium.app, or on Linux and Windows its Chromium directory. It's the nearest engine-mac,
-# engine-linux or engine-windows release built from a commit in this checkout's history with this
-# commit's core, or else the nearest, in the repository prebuilt.ini names: the owner's Mac
-# publishes the Mac's (tools/mac-engine-publish.sh), and .github/workflows/engine-linux.yml and
-# engine-windows-cross.yml the others. It exits with 2 when no engine fits this checkout, which CI
-# takes for a reason to skip, and 1 on any other failure.
-# `fetch.sh symbols` does the same for the engine's symbols, for crash reports (tools/symbols.sh):
-# the Windows engine's PDBs, which its release has beside it, and on the Mac the engine with its
-# dSYMs unpacked beside Chromium.app, where app/build.sh looks, printing their directory. A release
-# without them exits with 2, as one without an engine does. `fetch.sh commit` only prints the
-# commit that engine was built from, without the header's check or a download
-# (tools/mac-nightly.sh).
-# Usage: fetch.sh [symbols|commit]
 set -euo pipefail
 symbols=
 [ "${1:-}" != symbols ] || symbols=1
@@ -49,14 +35,6 @@ case $(uname -sm) in
 esac
 
 repo=$(git config -f prebuilt.ini prebuilt.repository)
-# A release is named for the commit it was built from, which is ilo's, not the engine repository's,
-# where its tag is. The nearest one in this history whose core is this commit's wins, or with none,
-# the nearest: by commit count alone, an engine built on main after a batch branched is nearer than
-# the batch's own once the batch lands, and lacks its core (#2913). tools/engine-changed.sh picks
-# the same way. An engine the nearest was built over has this commit's core, when the nearest
-# hasn't, only if a later commit reverted the core, where the nearest serves anyway, so only
-# engines off the nearest's history are compared: on a core branch, which no engine has yet, they
-# are the few a landing brought in, not every engine since the first.
 built=
 while read -r _ ref; do
   case $ref in *"^{}") continue ;; esac
@@ -85,13 +63,8 @@ if [ -n "$only_commit" ]; then
   exit 0
 fi
 url=$repo/releases/download/engine-$platform-${commit:0:12}/$asset
-# --retry tries a host's 5xx again, as GitHub's 503 that stopped a whole Check on Linux (#2074),
-# but not a 404, a release without its engine yet.
 sha256=$(curl -fsSL --retry 5 "$url.sha256") || none "the release engine-$platform-${commit:0:12} has no $asset yet."
 
-# The engine holds the core of the commit it was built from. A different header would bind the app
-# to functions or layouts the engine doesn't have. One that differs only in its comments is the same
-# to the compiler (tools/core-same.sh, #2195).
 git cat-file -e "$commit^{commit}" 2>/dev/null ||
   fail "the prebuilt engine's commit ${commit:0:12} isn't in this clone. Fetch the history with git fetch --unshallow."
 status=0
@@ -102,17 +75,11 @@ case $status in
 *) fail "couldn't compare core/public/browser_core.h with the prebuilt engine's (${commit:0:12})." ;;
 esac
 
-# Off CI, the engines are in a cache every checkout shares, with app/setup.sh's GPUI (#3917), and
-# one fetch or setup at a time changes it, as there. Each is made whole in .part, then moved, and
-# never changed or deleted after: not made read-only, as the Mac's build signs its copy of the
-# engine, which keeps the engine's modes. CI and Git Bash keep theirs in .deps/prebuilt.
 cache=${ILO_SETUP_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/ilo-setup}
 [ -z "${GITHUB_ACTIONS:-}" ] || cache=
 [ "$platform" != windows ] || cache=
 prebuilt=$PWD/.deps/prebuilt
 [ -z "$cache" ] || prebuilt=$cache/prebuilt
-# The lock is a link naming its holder's process, made in one step. One left by a process that was
-# killed outright is named, not taken, as only the user knows none still runs.
 locked=
 lock() {
   [ -n "$cache" ] && [ -z "$locked" ] || return 0
@@ -142,7 +109,6 @@ unlock() {
 }
 
 dir=$prebuilt/$sha256
-# Looked for again once locked, as the fetch waited on may have made it.
 [ -d "$dir" ] || lock
 if [ ! -d "$dir" ]; then
   mkdir -p "$prebuilt"
@@ -160,8 +126,6 @@ if [ ! -d "$dir" ]; then
   esac
   rm "$archive"
   mv "$dir.part" "$dir"
-  # Earlier prebuilt engines go, but not for the symbols, which go with the next engine, and not
-  # from the cache. A built app keeps its own copy.
   [ -n "$symbols" ] || [ -n "$cache" ] ||
     find .deps/prebuilt -mindepth 1 -maxdepth 1 ! -name "$sha256" -exec rm -rf {} +
 fi
@@ -180,8 +144,6 @@ if [ -n "$symbols" ] && [ "$platform" = mac ]; then
     mkdir "$dir.dSYMs"
     tar -xf "$archive" -C "$dir.dSYMs"
     rm "$archive"
-    # Each moves in whole, the framework's last, as it's what says they're all there. One a killed
-    # fetch already moved stays.
     for each in "$dir.dSYMs"/*.dSYM; do
       [ "${each##*/}" = "Chromium Framework.dSYM" ] || [ -e "$dir/${each##*/}" ] || mv "$each" "$dir"
     done

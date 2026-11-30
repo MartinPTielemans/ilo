@@ -1,10 +1,5 @@
-//! A colour, a corner radius or a type size written into `app/src` instead of `design/tokens.toml`
-//! fails the tests, and so does a weight off the scale, so the design file can't miss a value the
-//! UI draws with.
-
 use std::{fs, path::Path};
 
-/// The literals that stay in the code: the file, a piece of the line, and why.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
         "theme.rs",
@@ -56,7 +51,6 @@ fn look_values_come_from_the_token_file() {
     for (file, text) in sources(&src, false) {
         let lines: Vec<&str> = text.lines().collect();
         for (n, line) in lines.iter().enumerate() {
-            // A file's tests come last, and their made-up colours aren't the look.
             let next = lines.get(n + 1);
             if line.starts_with("#[cfg(test)]")
                 && next.is_some_and(|l| l.starts_with("mod tests {"))
@@ -96,12 +90,8 @@ fn look_values_come_from_the_token_file() {
     );
 }
 
-/// The `radius` keys that aren't one of the four: the shapes of a beak and a glyph, which round a
-/// point, not a corner, and what the rule derives, which the concentric test below checks.
 const NOT_ONE_OF_FOUR: &[&str] = &[
-    // The three buttons' corner (#4401), between a control's and a row's.
     "button.radius",
-    // Stop's square in a thread's composer's round button, which rounds a glyph, not a corner.
     "shell.conversation.composer-square-radius",
     "icon-picker.arrow-tip-radius",
     "icon-picker.arrow-foot-radius",
@@ -112,60 +102,39 @@ const NOT_ONE_OF_FOUR: &[&str] = &[
     "shell.split-targets.half-glyph-radius",
     "shell.extensions.badge-radius",
     "shell.recent-downloads.preview-radius",
-    // The Library's downloads as drawn (values-library-foot.md, 33): the file's tile and the row's
-    // buttons at 8, and the bar at 2.
     "shell.library.download-tile-radius",
     "shell.library.download-bar-radius",
     "shell.library.download-button-radius",
-    // The page's own corner, as the redesign draws it: between a control's and a row's.
     "shell.card-radius",
-    // The hidden sidebar's edge knot as the lead drew it (Paper 1b, 26 Nov), between a row's and a
-    // panel's.
     "shell.edge-knot.radius",
-    // The menu's glass, concentric round its rows as the rework's mocks draw it (#4090).
     "menu.radius",
     "menu.row-radius",
     "menu.quiet-radius",
     "menu.quiet-row-radius",
-    // A drawing of the window, its corners and its page card's at the drawing's scale (#2407).
     "settings.side-radius",
     "settings.side-page-radius",
-    // Settings in the owner's drawing (docs/ux-spec.md › Settings): its pages' rows at 8, the page's plane
-    // at 10 inside the window's 12, and the search field's ⌘F chip at 5.
     "settings.form.row-radius",
     "settings.form.panel-radius",
     "settings.form.chip-radius",
-    // Share favorites' Spaces and their tiles at the drawing's scale (#2430).
     "settings.share-space-radius",
     "settings.share-tile-radius",
     "mini-bar.radius",
-    // The Transparency picker's small ilo, at the drawing's scale (#4129).
     "transparency.picture-radius",
     "transparency.bright-radius",
     "transparency.window-radius",
     "transparency.row-radius",
     "transparency.page-radius",
     "transparency.menu-row-radius",
-    // A card's recent rows, inside its picture's box (#3074).
     "hover-card.recent-row-radius",
-    // A thread's stage, at the drawing's values (docs/ux-spec.md › Spaces › Threads): the rail's tiles, and the
-    // user's message, rounder than a row as the drawing's bubble is.
     "shell.task.tile-radius",
     "shell.conversation.radius",
-    // A held step's buttons, at the drawing's 8.
     "shell.conversation.ilo.held-button-radius",
-    // The page buttons in the panel beside a page, at the drawing's 8.
     "shell.conversation.panel.page-radius",
-    // The theme panel's Auto · Light · Dark: a segment concentric inside its frame, as drawn.
     "theme-panel.segment-frame-radius",
     "theme-panel.segment-radius",
-    // A thread card's button, at the drawing's 8 (spec-thread-card).
     "shell.task-card.button-radius",
-    // Settings' segmented track, concentric round its segments at the control radius.
     "settings.segment-radius",
-    // The foot's plates in the owner's drawing (spec-library-foot-theme.md): 28 square at 8.
     "shell.foot-plate-radius",
-    // The downloads plate in the same drawing: a row at 9 and its tile at 7.
     "shell.recent-downloads.row-radius",
     "shell.recent-downloads.tile-radius",
 ];
@@ -209,7 +178,6 @@ fn a_corner_inside_another_is_concentric() {
         command_bar, foot_bar, hover_card, menu, mini_bar, radius, shell, shell::extensions,
         site_controls, toast,
     };
-    // outer = inner + inset, where the inset is a token (or two).
     assert_eq!(foot_bar::RADIUS, foot_bar::BUTTON_RADIUS + foot_bar::RIGHT);
     assert_eq!(
         foot_bar::TALL_RADIUS,
@@ -241,16 +209,13 @@ fn a_corner_inside_another_is_concentric() {
         shell::REVEAL_RADIUS,
         shell::PLATE_RADIUS + shell::PLATE_INSET
     );
-    // The toast's chips sit as far in from its top as its corner needs, to half a point.
     let inset = (toast::HEIGHT - toast::CHIP_HEIGHT) / 2.;
     assert!(
         (toast::RADIUS - toast::CHIP_RADIUS - inset).abs() < 0.5,
         "{inset}"
     );
-    // ilo's menu: its panel is its rows' corner and its padding, quiet rows or not.
     assert_eq!(menu::RADIUS, menu::ROW_RADIUS + menu::PADDING);
     assert_eq!(menu::QUIET_RADIUS, menu::QUIET_ROW_RADIUS + menu::PADDING);
-    // A pill's corners are half its height.
     assert_eq!(extensions::BADGE_RADIUS, extensions::BADGE_HEIGHT / 2.);
 }
 
@@ -294,15 +259,11 @@ fn finds_colours_and_radii_but_not_tokens() {
     }
 }
 
-/// A test that asserts a constant is a literal, as WIDTH is 765, fails on every design
-/// change and catches no behaviour (#2196). A relation between constants, or what a function
-/// answers, is a test.
 #[test]
 fn no_test_restates_a_constant() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut found = Vec::new();
     for (file, text) in sources(&src, true) {
-        // Not the needle below, which is in quotes.
         for (at, _) in text
             .match_indices("assert_eq!(")
             .filter(|(at, _)| !text[..*at].ends_with('"'))
@@ -344,12 +305,10 @@ fn finds_a_constant_against_a_literal_but_not_a_relation() {
     }
 }
 
-/// Whether one side is a literal and the other constants and literals alone.
 fn restates(a: &str, b: &str) -> bool {
     matches!((constant(a), constant(b)), (Some(x), Some(y)) if x != y)
 }
 
-/// Whether `side` names a constant, if it's made of constants, literals and arithmetic alone.
 fn constant(side: &str) -> Option<bool> {
     let screaming = |w: &str| {
         w.len() > 1
@@ -376,9 +335,13 @@ fn constant(side: &str) -> Option<bool> {
         let name = path.pop()?;
         let literal = word.starts_with(|c: char| c.is_ascii_digit())
             || ["true", "false", "Duration::ZERO"].contains(&word)
-            // Its argument comes next, as a word of its own.
-            || (["px", "Duration::from_millis", "Duration::from_secs", "Duration::from_secs_f32"]
-                .contains(&word)
+            || ([
+                "px",
+                "Duration::from_millis",
+                "Duration::from_secs",
+                "Duration::from_secs_f32",
+            ]
+            .contains(&word)
                 && rest.starts_with('('));
         if literal {
             continue;
@@ -394,7 +357,6 @@ fn constant(side: &str) -> Option<bool> {
     }
 }
 
-/// The arguments of the macro call whose text starts after its `(`, split at its top-level commas.
 fn macro_args(text: &str) -> Vec<String> {
     let (mut args, mut arg, mut depth, mut chars) = (Vec::new(), String::new(), 0, text.chars());
     while let Some(c) = chars.next() {
@@ -427,7 +389,6 @@ fn macro_args(text: &str) -> Vec<String> {
     args
 }
 
-/// Every Rust file under `dir`, by its path from there, with the test files or without.
 fn sources(dir: &Path, tests: bool) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut dirs = vec![dir.to_path_buf()];
@@ -451,10 +412,6 @@ fn sources(dir: &Path, tests: bool) -> Vec<(String, String)> {
     out
 }
 
-/// The first colour, radius, type size, line height, shadow or weight written as a number in
-/// `code`: a hex colour (six or eight digits), `rgb` or `rgba` of a number, `hsla` of four numbers,
-/// a corner radius, text size or line height of a number, a shadow's offset, blur or spread of a
-/// number but nought, or a weight other than the scale's three.
 fn look_literal(code: &str) -> Option<&str> {
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let starts = |at: usize| !code[..at].ends_with(word);
@@ -471,7 +428,6 @@ fn look_literal(code: &str) -> Option<&str> {
             "FontWeight::MEDIUM",
             "FontWeight::SEMIBOLD",
         ];
-        // The type itself, as in `weight: FontWeight`, names no weight.
         let bare = code[at..end] == *"FontWeight" && !code[end..].starts_with('(');
         if !bare && !named.contains(&&code[at..end]) {
             return Some(&code[at..(end + 1).min(code.len())]);
@@ -509,7 +465,6 @@ fn look_literal(code: &str) -> Option<&str> {
         "line_height",
     ] {
         for (at, _) in code.match_indices(call).filter(|(at, _)| starts(*at)) {
-            // `rounded` names a family: `rounded_tl` and the rest.
             let name = at + call.len();
             let open = match call {
                 "rounded" => name + code[name..].find(|c: char| !word(c)).unwrap_or(0),
@@ -529,7 +484,6 @@ fn look_literal(code: &str) -> Option<&str> {
             }
         }
     }
-    // A shadow's offset, blur or spread of a number but nought, which is no look.
     let some = |arg: &str| {
         let arg = arg.trim().trim_start_matches("px(").trim_end_matches(')');
         number(arg) && arg.contains(|c: char| ('1'..='9').contains(&c))
@@ -551,8 +505,6 @@ fn look_literal(code: &str) -> Option<&str> {
     None
 }
 
-/// The weights the code names are the scale's, and every surface's own type size is one of its four
-/// sizes, the badge's aside.
 #[test]
 fn type_is_on_the_scale() {
     use super::text;
@@ -611,9 +563,6 @@ fn type_is_on_the_scale() {
     }
 }
 
-/// The chrome has one grey, neutral, and one colour of its own, amber (#4401): none of the warm
-/// blacks and creams it had, no site's colour on the command bar's rows, and no green for an agent
-/// at work. The Board's page keeps its own.
 #[test]
 fn the_chrome_has_no_warm_grey_and_no_colour_but_amber() {
     let toml = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("design/tokens.toml"))
@@ -628,7 +577,6 @@ fn the_chrome_has_no_warm_grey_and_no_colour_but_amber() {
                 "the site colours are back"
             );
         } else if table != "[board]" && !line.starts_with('#') {
-            // A value's digits, without the underscores that group them, as `0xf3f0_e8eb`.
             let lower = line.to_ascii_lowercase().replace('_', "");
             if warm.iter().any(|grey| lower.contains(grey)) || line.starts_with("status-agent") {
                 found.push(format!("{table} {line}"));
@@ -642,9 +590,6 @@ fn the_chrome_has_no_warm_grey_and_no_colour_but_amber() {
     );
 }
 
-/// The surfaces on the one look (#4402) take every colour and shadow from the tokens: none names
-/// white or black, fades a colour by a number of its own, or gives a shadow helper a number but
-/// nought. `look_literal` already finds hex colours and literal shadows across `app/src`.
 const ONE_LOOK: &[&str] = &[
     "command_bar.rs",
     "command_bar/choices.rs",
@@ -732,8 +677,6 @@ fn finds_white_black_a_numbers_fade_and_a_shadows_number() {
     }
 }
 
-/// The first white or black, fade by a number other than nought or one, or call of a shadow helper
-/// with a number other than nought in `code`.
 fn surface_literal(code: &str) -> Option<&str> {
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let starts = |at: usize| !code[..at].ends_with(|c: char| word(c));

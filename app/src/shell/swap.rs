@@ -1,7 +1,3 @@
-//! A glyph changing into another on the same thing, such as reload into stop as the tab's page
-//! starts loading: the old one fades and shrinks as the new one fades and grows in, as Arc's do.
-//! Lucide's check draws itself along its stroke.
-
 use std::time::Duration;
 use std::time::Instant;
 
@@ -12,35 +8,23 @@ use gpui::{
 
 use super::{Folders, Page, cubic_bezier, header::reload_glyph, rows::speaker_glyph};
 
-/// What a changing glyph belongs to. Only a change on the same one moves, so a tab switch, which
-/// asks for another tab's, shows its glyph at once.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Swapped {
-    /// The header's reload, stop while the tab's page loads.
     Reload(u64),
-    /// The speaker after a tab's favicon, crossed out while it's muted.
     Speaker(u64),
-    /// A folder's icon in the sidebar, open or closed.
     Folder(u64),
-    /// The URL field's Copy URL, a check for a while after a click.
     CopyUrl,
-    /// A pinned tab's or favorite's return mark, while it's away from its pinned URL.
     Away(u64),
 }
 
 pub(super) const CHECK: &str = "icons/check.svg";
 pub(super) const LINK: &str = "icons/link.svg";
 pub(super) const UNDO: &str = "icons/undo-2.svg";
-/// No glyph, for one that comes and goes.
 pub(super) const NONE: &str = "";
-// The check draws in 250 ms, ease-in-out (ours), while the link leaves as above.
 const CHECK_DRAW: f32 = 0.25;
-// Lucide's check in its 24 box, from its left end down to its point and up to its right end,
-// stroked as the icons are, with round ends and join.
 const CHECK_LINE: [(f32, f32); 3] = [(4., 12.), (9., 17.), (20., 6.)];
 use crate::tokens::shell::swap::CHECK_BOX;
 use crate::tokens::shell::swap::CHECK_STROKE;
-// A glyph's change, [shell.swap.motion]: an import tile's badge changes by it too.
 use crate::tokens::shell::swap::motion::{COME, LEAVE, SHRUNK, SMALL, SWAP};
 
 struct Swap {
@@ -56,14 +40,10 @@ impl Swap {
     }
 }
 
-/// The glyphs changing now. It's empty but for a moment after a change, so a frame that draws a
-/// glyph only looks through an empty list.
 #[derive(Default)]
 pub(super) struct Swaps(Vec<Swap>);
 
 impl Swaps {
-    /// `what`'s glyph changes from `from` to `to`. One changed back before it's done goes back
-    /// from where it is.
     pub(super) fn start(
         &mut self,
         what: Swapped,
@@ -78,7 +58,6 @@ impl Swaps {
         if let Some(index) = self.0.iter().position(|swap| swap.what == what) {
             let was = self.0.remove(index);
             if (was.from, was.to) == (to, from) {
-                // The glyph coming in leaves from as far as it had come.
                 let left = 1. - arrived(was.to, was.elapsed(now));
                 let back = left * LEAVE;
                 start = now
@@ -94,8 +73,6 @@ impl Swaps {
         });
     }
 
-    /// Starts what a report on `tab`'s page changes: the header's reload or stop, only for the tab
-    /// shown, the tab's speaker, only while it stays shown, and its return mark.
     pub(super) fn page_changed(
         &mut self,
         tab: u64,
@@ -113,7 +90,6 @@ impl Swaps {
             let (from, to) = (speaker_glyph(before.muted), speaker_glyph(after.muted));
             self.start(Swapped::Speaker(tab), from, to, now);
         }
-        // A tab's first report draws its row, whose mark shows at once.
         if !before.url.is_empty() {
             let mark = |page: &Page| {
                 if page.away_from_pinned_url {
@@ -126,8 +102,6 @@ impl Swaps {
         }
     }
 
-    /// Starts each folder of the Space shown that opened or closed, to its dots if it lists the
-    /// tab shown over folders it hides, `eliding` before and after.
     pub(super) fn folders_changed(
         &mut self,
         before: &Folders,
@@ -147,27 +121,20 @@ impl Swaps {
         }
     }
 
-    /// Shows `what`'s glyph at once, as on a thing just drawn.
     pub(super) fn end(&mut self, what: Swapped) {
         self.0.retain(|swap| swap.what != what);
     }
 
-    /// Whether `what`'s glyph is changing.
     pub(super) fn changing(&self, what: Swapped) -> bool {
         self.0.iter().any(|swap| swap.what == what)
     }
 
-    /// How far `what`'s glyph has come toward `path`, ease-in-out over the whole change, for the
-    /// room a glyph that comes and goes makes as it does, at `now` on the list's clock. None while
-    /// it isn't changing.
     pub(super) fn toward(&self, what: Swapped, path: &'static str, now: Instant) -> Option<f32> {
         let swap = self.0.iter().find(|swap| swap.what == what)?;
         let way = ease(swap.elapsed(now) / lasts(swap.to));
         Some(if swap.to == path { way } else { 1. - way })
     }
 
-    /// Lets the changes done by `now`, on the list's clock, go, and asks for the next frame while
-    /// one isn't.
     pub(super) fn step(&mut self, window: &mut Window, now: Instant) {
         if self.0.is_empty() {
             return;
@@ -178,8 +145,6 @@ impl Swaps {
         }
     }
 
-    /// `what`'s glyph, `path`, `side` square in `color`, coming in over the one before while it
-    /// changes.
     pub(super) fn glyph(
         &self,
         what: Swapped,
@@ -202,9 +167,7 @@ impl Swaps {
                     .into_any_element(),
             };
         };
-        // On the executor's clock, the real one in the app and the test's in a test (#3468).
         let elapsed = swap.elapsed(cx.background_executor().now());
-        // Under Reduce Motion the glyphs cross-fade at their size.
         let glyph = |path: &'static str, opacity: f32, scale: f32| {
             if path == NONE {
                 return div().into_any_element();
@@ -236,8 +199,6 @@ impl Swaps {
     }
 }
 
-/// A folder's glyph on its line, open or closed, and closed with three dots while it lists the tab
-/// shown with folders hidden between them (#1405): the line's own drawings, at its lighter stroke.
 pub(super) fn folder_glyph(open: bool, elided: bool) -> &'static str {
     match (open, elided) {
         (true, _) => "icons/row-folder-open.svg",
@@ -246,7 +207,6 @@ pub(super) fn folder_glyph(open: bool, elided: bool) -> &'static str {
     }
 }
 
-/// How long a change to `to` takes.
 fn lasts(to: &'static str) -> f32 {
     match to {
         CHECK => CHECK_DRAW,
@@ -254,34 +214,27 @@ fn lasts(to: &'static str) -> f32 {
     }
 }
 
-/// How far the old glyph has gone, `elapsed` seconds into its change, 0 to 1.
 fn leaving(elapsed: f32) -> f32 {
     (elapsed / LEAVE).clamp(0., 1.)
 }
 
-/// How far the new glyph has faded in, 0 to 1.
 fn coming(elapsed: f32) -> f32 {
     (elapsed / COME).clamp(0., 1.)
 }
 
-/// How far the new glyph has grown, 0 to 1.
 fn grown(elapsed: f32) -> f32 {
     (elapsed / SWAP).clamp(0., 1.)
 }
 
-/// The old glyph's opacity and scale, `elapsed` seconds into its change.
 pub(crate) fn going(elapsed: f32) -> (f32, f32) {
     let gone = leaving(elapsed);
     (1. - gone, 1. - (1. - SHRUNK) * gone)
 }
 
-/// The new glyph's opacity and scale, `elapsed` seconds into its change.
 pub(crate) fn arriving(elapsed: f32) -> (f32, f32) {
     (coming(elapsed), SMALL + (1. - SMALL) * grown(elapsed))
 }
 
-/// How far a change to `to` has come, `elapsed` seconds in, 0 to 1: the check drawn, or another
-/// glyph faded in.
 fn arrived(to: &'static str, elapsed: f32) -> f32 {
     match to {
         CHECK => ease(elapsed / CHECK_DRAW),
@@ -289,7 +242,6 @@ fn arrived(to: &'static str, elapsed: f32) -> f32 {
     }
 }
 
-/// Ease-in-out, exactly 0 and 1 at its ends, which the curve's search only comes near.
 fn ease(t: f32) -> f32 {
     match t {
         ..=0. => 0.,
@@ -298,7 +250,6 @@ fn ease(t: f32) -> f32 {
     }
 }
 
-/// The points of Lucide's check drawn `way` of its length along, from its left end, in its 24 box.
 fn check_line(way: f32) -> Vec<(f32, f32)> {
     let length = |(ax, ay): (f32, f32), (bx, by): (f32, f32)| (bx - ax).hypot(by - ay);
     let total: f32 = CHECK_LINE
@@ -324,7 +275,6 @@ fn check_line(way: f32) -> Vec<(f32, f32)> {
     line
 }
 
-/// The check, drawn `way` of the way along its stroke.
 pub(crate) fn drawing_check(way: f32, color: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| {},
@@ -336,8 +286,6 @@ pub(crate) fn drawing_check(way: f32, color: Hsla) -> impl IntoElement {
             let scale = f32::from(bounds.size.width) / CHECK_BOX;
             let at = |(x, y): (f32, f32)| bounds.origin + point(px(x * scale), px(y * scale));
             let width = px(CHECK_STROKE * scale);
-            // A stretch at a time and a dot at each point make Lucide's round ends and join, which
-            // GPUI's stroke doesn't draw.
             for pair in line.windows(2) {
                 let mut path = PathBuilder::stroke(width);
                 path.move_to(at(pair[0]));
@@ -369,8 +317,6 @@ mod tests {
         (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3
     }
 
-    /// The check starts at its left end, reaches its point 5/16 of its length along, as the
-    /// stroke down is 5√2 of its 16√2, then goes up toward the right end, which it reaches at 1.
     #[test]
     fn the_check_draws_from_its_left_end_down_then_up() {
         assert_eq!(check_line(0.), vec![(4., 12.)]);
@@ -390,8 +336,6 @@ mod tests {
         assert_eq!(check_line(2.), check_line(1.));
     }
 
-    /// Both glyphs move from the start: the new one has faded in before the old one has gone, and
-    /// has grown to full size by the end, as Arc's reload and stop do.
     #[test]
     fn the_old_glyph_leaves_as_the_new_one_comes() {
         assert_eq!((leaving(0.), coming(0.), grown(0.)), (0., 0., 0.));
@@ -402,23 +346,18 @@ mod tests {
         assert_eq!((leaving(LEAVE), grown(SWAP)), (1., 1.));
     }
 
-    /// What a glyph and an import tile's badge both draw: the old one from whole to gone at
-    /// `SHRUNK`, the new one from nothing at `SMALL` to whole, in the change's own time.
     #[test]
     fn a_change_goes_from_whole_to_shrunk_and_from_small_to_whole() {
         assert_eq!(going(0.), (1., 1.));
         assert_eq!(going(LEAVE), (0., SHRUNK));
         assert_eq!(arriving(0.), (0., SMALL));
         assert_eq!(arriving(SWAP), (1., 1.));
-        // At `COME` the new one has faded in while the old one is still going and both still move.
         let (old, old_scale) = going(COME);
         let (new, new_scale) = arriving(COME);
         assert!(0. < old && old < 1. && SHRUNK < old_scale && old_scale < 1.);
         assert!(new == 1. && SMALL < new_scale && new_scale < 1.);
     }
 
-    /// A page starting to load turns the reload of the tab shown into stop, but not a tab behind
-    /// it, so switching to that tab shows its glyph at once. A mute changes its speaker's glyph.
     #[test]
     fn only_a_change_on_the_tab_shown_moves_its_reload() {
         let now = Instant::now();
@@ -457,8 +396,6 @@ mod tests {
         assert!(swaps.changing(Swapped::Speaker(3)));
     }
 
-    /// A pinned tab leaving its pinned URL, or going back, moves its return mark, on any tab, as
-    /// its row shows whichever is shown; a tab's first report shows it at once.
     #[test]
     fn a_return_mark_comes_and_goes_but_shows_at_once_on_a_new_row() {
         let now = Instant::now();
@@ -478,7 +415,6 @@ mod tests {
             "a new row's mark shows at once"
         );
         swaps.page_changed(4, 1, &home, &away, now);
-        // It's read on the list's clock as the change starts.
         assert!(
             swaps
                 .toward(Swapped::Away(4), UNDO, now)
@@ -493,8 +429,6 @@ mod tests {
         );
     }
 
-    /// Changed back mid-way, a glyph goes back from where it was: the one coming in leaves from
-    /// as far as it had come.
     #[test]
     fn a_change_undone_goes_back_from_where_it_is() {
         let start = Instant::now();

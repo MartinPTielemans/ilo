@@ -1,7 +1,3 @@
-//! A thread's reply is its answer, never finish's summary of it (#4525): on each road, a run that
-//! writes its answer and then finishes with a result that only points at it shows the answer,
-//! whole, however many pieces it came in, with the result under it.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -19,15 +15,12 @@ const ASKED: &str = "What goes into the BBC Good Food pancakes?";
 const ANSWER: &str = "Ingredients:\n- 100 g plain flour\n- 2 large eggs\n- 300 ml milk";
 const RESULT: &str = "Its ingredients are listed in the reply.";
 const SUMMARY: &str = "Pancakes: 3 ingredients";
-/// The answer as a CLI says it in two messages, a paragraph each.
 const IN_TWO: &str = "Ingredients:\n- 100 g plain flour\n\n- 2 large eggs\n- 300 ml milk";
 
 fn finish() -> Value {
     json!({ "result": RESULT, "summary": SUMMARY })
 }
 
-/// Agents on, with `cli` signed in and no program, so a task starts without one and the test is
-/// its CLI.
 fn ready(cli: Cli, cx: &mut TestAppContext) -> Entity<Agents> {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
     let agents = agents(&browser, &configs, None, cx);
@@ -66,8 +59,6 @@ fn hear(agents: &Entity<Agents>, agent: &str, outs: Vec<Out>, cx: &mut TestAppCo
     }
 }
 
-/// The thread shows `answer` as its reply, whole and once, with finish's result under it and the
-/// summary on its card; none of them stands in for the answer.
 fn shows_the_answer(agents: &Entity<Agents>, agent: &str, answer: &str, cx: &mut TestAppContext) {
     let lines = agents.read_with(cx, |agents, cx| {
         agents.conversation(agent, cx).unwrap().lines
@@ -124,8 +115,6 @@ fn delta(text: &str) -> Value {
         "delta": { "type": "text_delta", "text": text } } })
 }
 
-/// Claude's stream-json: a step, then its answer streamed in pieces and come whole as two text
-/// blocks with a thought between, then finish, then the words it winds down with.
 #[gpui::test]
 fn claudes_reply_is_its_answer_not_finishs_summary(cx: &mut TestAppContext) {
     let agents = ready(Cli::Claude, cx);
@@ -176,8 +165,6 @@ fn claudes_reply_is_its_answer_not_finishs_summary(cx: &mut TestAppContext) {
     shows_the_answer(&agents, &agent, IN_TWO, cx);
 }
 
-/// Codex's app-server: a step, then its answer as two agent messages, then finish as an MCP call,
-/// then the turn's end.
 #[gpui::test]
 fn codexs_reply_is_its_answer_not_finishs_summary(cx: &mut TestAppContext) {
     let agents = ready(Cli::Codex, cx);
@@ -240,8 +227,6 @@ fn codexs_reply_is_its_answer_not_finishs_summary(cx: &mut TestAppContext) {
     shows_the_answer(&agents, &agent, IN_TWO, cx);
 }
 
-/// ilo's own loop, on any maker: a step, then its answer streamed in pieces in the same step as
-/// its finish call, then the step after, which says nothing more.
 #[gpui::test]
 fn the_loops_reply_is_its_answer_not_finishs_summary(cx: &mut TestAppContext) {
     use super::switched::{account, browser_with, done, listing};

@@ -1,21 +1,5 @@
 # check.sh runs this at 250.
-# ⇧⌘2 from the page opens capture mode over it, with the keyboard, and the pointer over an element
-# lights the box the core hit tests. A click takes it, and the menu's Copy copies a picture of just
-# that box to a pasteboard of the run's own and shows the toast with Save and Share. ⇧⌘-drag on
-# the page takes the rectangle dragged at once. Save to
-# Library, the menu's first row, saves it into the profile's Media and says so, and the Library's
-# Media shows it first, opens it in a tab and deletes it from its menu, and then says it is empty
-# in a line that wraps in its list, narrow and wide, light and dark. On Windows the toast's Save
-# saves it where the system's save dialog is told, and the page has the keyboard back after.
-# Escape and a second ⇧⌘2 leave capture mode and give the page the keyboard back. File › Capture
-# Full Page copies a picture of the whole long page, past its view. Capture in Portrait Mode's card
-# picks White, and its Capture copies the page on it. A drag takes the rectangle dragged, and a
-# click outside capture mode and a resize leave it. Add to Board's Boards open beside the menu, and
-# one puts the box's picture into the Board's arrivals; a full Board's refusal says what to do.
 
-# The line saying the PNG was copied to the run's own pasteboard, and the toast's buttons after it.
-# On Linux check.sh runs in a display of its own, whose clipboard is the run's, and there's no share
-# menu, so the toast has no Share. Windows has its share sheet, and CI's runner a desktop of its own.
 if [ "$(uname)" = Darwin ]; then
   copied='^browser: pasteboard png [0-9]* bytes, private$'
   buttons='save, share'
@@ -26,7 +10,6 @@ else
   copied='^browser: clipboard png [0-9]* bytes$'
   buttons=save
 fi
-# A page longer than any view, with a box and a link at known places in it.
 page='data:text/html;charset=utf-8,<title>loading</title>
 <body style="margin:0;height:6000px">
 <div style="position:absolute;left:300px;top:200px;width:200px;height:100px;background:teal"></div>
@@ -34,9 +17,6 @@ page='data:text/html;charset=utf-8,<title>loading</title>
   style="position:absolute;left:20px;top:20px;font:24px system-ui">a link</a>
 <script>requestAnimationFrame(() => setTimeout(() => document.title = "ready"));</script>'
 log="$out/capture.log"
-# Two Boards of the profile's, made on disk as New Board makes them, for Add to Board (#3073):
-# Kyoto trip, changed last so it's listed first, and Reading list, whose arrivals hold the most a
-# Board may have waiting, 100 stored files' names, so the core refuses it a capture.
 boards="$profile_dir/Default/Boards"
 kyoto="$boards/$(printf 'd%.0s' $(seq 32))"
 reading="$boards/$(printf 'e%.0s' $(seq 32))"
@@ -67,8 +47,6 @@ if [ "$active" != 1 ]; then
   exit 0
 fi
 
-# ⇧⌘2 from the page: capture mode shows over it, with the keyboard. Sets $left and $top to where
-# the page is in the window.
 capture_mode() {
   send key 2 cmd shift
   expect "^browser: command capture via $1\$" "⇧⌘2 from the $1 didn't run Capture"
@@ -77,16 +55,11 @@ capture_mode() {
     sed 's/^browser: capture mode at //')
   left=$(echo "$frame" | cut -d' ' -f1)
   top=$(echo "$frame" | cut -d' ' -f2)
-  # The window shows on the main queue's next turn, after the picture of the page is decoded.
   expect '^browser: capture shown at ' "capture mode's window didn't show"
 }
-# Points in the window, from $1 and $2 in the page.
 in_page() {
   awk -v x="$1" -v y="$2" -v left="$left" -v top="$top" 'BEGIN { print x + left, y + top }'
 }
-# Moves the pointer onto the box, 200 by 100 at 300, 200 in the page, and waits for it to light,
-# else fails with $1. The pointer leaves the box first. wlroots sends no motion to where the pointer
-# is already, and the last click on the box left it there (#1578).
 light_box() {
   send move $(in_page 100 100)
   send move $(in_page 400 250)
@@ -96,13 +69,10 @@ light_box() {
 capture_mode page
 light_box "the pointer over the box didn't light it"
 ../tools/window-screenshot.sh "$pid" "$out/capture-element.png" || fail "no window to capture"
-# The pointer over the page is ilo's camera, as on the Mac (#1279), where the display's own pointer
-# shows it. Linux's captures can draw the pointer; the Mac's never do.
 if [ "$(uname)" = Linux ]; then
   send layout
   content=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout' |
     sed 's/^browser: layout content \([0-9]*x[0-9]*\),.*/\1/')
-  # The camera's dark body, left of its lens and below it, in fractions of the window.
   body=$(echo "$(in_page 400 250) $content" |
     awk '{ split($3, size, "x"); print ($1 - 7) / size[1], ($2 + 3) / size[2] }')
   send warp $(in_page 400 250)
@@ -111,8 +81,6 @@ if [ "$(uname)" = Linux ]; then
     POINTER=1 ../tools/window-screenshot.sh "$pid" "$out/capture-pointer.png" ||
       fail "no window to capture"
     seen=$(pixel "$out/capture-pointer.png" $body)
-    # Within 12 of the body's rgb(30, 41, 48) in each channel, where the lit box is teal. Headless
-    # sway draws its pointer into every capture, so there's no capture of the page without it.
     echo "$seen" | awk '{ exit !($1 >= 18 && $1 <= 42 && $2 >= 29 && $2 <= 53 && $3 >= 36 &&
       $3 <= 60) }' && shown=1 && break
   done
@@ -122,8 +90,6 @@ fi
 send click $(in_page 400 250)
 expect '^browser: capture chose 300 200 200 100$' "a click on the box didn't take it"
 ../tools/window-screenshot.sh "$pid" "$out/capture-chosen.png" || fail "no window to capture"
-# The menu is 10 in from the ring's left, level with its top; Copy is its second row, 61 to 85
-# down, under Send To…, a line and Save to Library.
 send click $(in_page 442 269)
 expect '^browser: capture run copy$' "the menu's Copy didn't run"
 expect '^browser: tab [0-9]* captured [0-9]*: [0-9]*x[0-9]*, [0-9]* bytes$' \
@@ -143,11 +109,6 @@ expect '^browser: capture hidden$' "capture mode's window didn't hide after Copy
 send state
 in_browser RenderWidgetHostViewCocoa "after Copy"
 
-# Windows: the toast's Save asks where in the system's save dialog and saves the picture there.
-# The dialog's loop runs the UI's tasks, such as the toast's leaving, which crashed the app while
-# the dialog opened inside the click (#1358). Save is the toast's first button: the toast ends 18
-# in from the window's edge, Share 13.5 in from its own and 31 wide, and Save, about 46 wide, 8
-# before it, all 41 down.
 saved_to=
 if windows; then
   bytes=$(grep -m1 '^browser: clipboard png ' "$log" |
@@ -177,10 +138,6 @@ if windows; then
   saved_to=" The toast's Save saved it to $picture, from $out/capture-save-dialog.png."
 fi
 
-# Edit (#673): the menu's Edit shows its bar under the box in place of the menu. A drag on the box
-# draws the pen's red line, the bar's Arrow an arrow, which ⌘Z takes back, and Return brings the
-# menu back, whose Copy copies the picture with the line on it. Edit is the row after Save, or
-# after Messages on the Mac, each 24 down from Save to Library's 37 to 61.
 capture_mode page
 light_box "the pointer over the box didn't light it for Edit"
 send click $(in_page 400 250)
@@ -188,7 +145,6 @@ expect '^browser: capture chose 300 200 200 100$' "a click on the box didn't tak
 if [ "$(uname)" = Darwin ]; then edit_row=341; else edit_row=317; fi
 send click $(in_page 442 $edit_row)
 expect '^browser: capture run edit$' "the menu's Edit didn't run"
-# The bar is at the ring's left, 8 under it: 12 buttons of 28, 4 apart, in the menu's 5 of padding.
 expect '^browser: capture markup drawn [a-z]* at 296 312 390 38$' \
   "Edit's bar didn't show under the box: $(grep '^browser: capture markup drawn' "$log" | tail -1)"
 send move $(in_page 320 250)
@@ -198,7 +154,6 @@ send dragto $(in_page 400 270)
 send dragto $(in_page 480 250)
 send release $(in_page 480 250)
 expect '^browser: capture mark pen ff3b30$' "a drag on the box didn't draw the pen's line"
-# The bar's Arrow, its second button, 4 + 32 + 14 in and 4 + 14 down.
 send click $(in_page 346 330)
 expect '^browser: capture markup chose arrow$' "the bar's Arrow didn't choose it"
 send move $(in_page 320 215)
@@ -217,8 +172,6 @@ send click $(in_page 442 269)
 expect '^browser: capture run copy$' "the menu's Copy didn't run after Edit"
 expect '^browser: capture marked 1$' "Copy didn't draw Edit's line on the picture"
 expect "$copied" "Copy didn't copy the marked PNG to the run's pasteboard"
-# The picture itself, to look at, where the run's clipboard is a headless session's that wl-paste
-# reads. The Mac's pasteboard is the run's own, and Xvfb's has no reader here.
 case "${BROWSER_HEADLESS:-xvfb}" in
   xvfb) ;;
   *) WAYLAND_DISPLAY="$BROWSER_HEADLESS" wl-paste -t image/png > "$out/capture-marked.png" ||
@@ -227,9 +180,6 @@ esac
 expect '^browser: capture left (copy)$' "capture mode didn't leave after Copy with Edit's line"
 expect '^browser: capture hidden$' "capture mode's window didn't hide after Copy with Edit's line"
 
-# ⇧⌘-drag on the page, as Arc's, starts capture mode dragging and takes the rectangle dragged at
-# once, with the menu at its corner. The page's window keeps the pointer, so the core hands capture
-# mode the drag. The app's lines may come at any of the drag's steps.
 from=$((step + 1))
 send press $(in_page 320 210) cmd shift
 send dragto $(in_page 330 220) cmd shift
@@ -246,7 +196,6 @@ send key escape
 expect '^browser: capture left (escape)$' "escape didn't leave capture mode after ⇧⌘-drag"
 expect '^browser: capture hidden$' "capture mode's window didn't hide after ⇧⌘-drag"
 
-# Save to Library, 37 to 61 down, saves the box's picture without a question and says so.
 capture_mode page
 light_box "the pointer over the box didn't light it the second time"
 send click $(in_page 400 250)
@@ -258,8 +207,6 @@ expect '^browser: toast shown Saved to Library$' "Save to Library didn't say so"
 expect '^browser: saved to library ' "Save to Library didn't save the picture"
 library=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: saved to library ' |
   sed 's/^browser: saved to library //')
-# The app names it as its OS does, C:\... on Windows, where the check's paths are Unix ones, and
-# the log lines naming it are matched with its name as itself, since Windows' has backslashes.
 file=$library
 ! windows || file=$(cygpath -u "$library")
 named=$(printf '%s\n' "$library" | sed 's/[][\\.*^$]/\\&/g')
@@ -271,16 +218,12 @@ esac
 expect '^browser: toast settled$' "Save to Library's toast didn't settle"
 ../tools/window-screenshot.sh "$pid" "$out/capture-library.png" || fail "no window to capture"
 
-# Window › View Media… opens the Library on Media, the capture its first tile, as the newest. A
-# click on the tile, under the first heading, opens it in a tab and closes the Library.
 send menu 'View Media…'
 expect '^browser: command view-media via ui$' "Window › View Media… didn't run"
 expect '^browser: library section media$' "View Media… didn't open the Library on Media"
 expect '^browser: library captures [1-9][0-9]*$' "Media didn't list the capture saved"
 expect '^browser: library shown$' "the Library didn't settle open on Media"
 ../tools/window-screenshot.sh "$pid" "$out/library-media.png" || fail "no window to capture"
-# Rows from the Library's column, 228, + 8 across and 92 down, the heading over them; tiles 131
-# square at the window's 1280. The app logs no tile's frame, so the point is reckoned.
 tile="$((228 + 8 + 47)) $((92 + 47))"
 send click $tile
 expect "^browser: open media $named\$" "a click on the capture's tile didn't open it"
@@ -288,8 +231,6 @@ expect '^browser: library hidden$' "opening the capture didn't close the Library
 expect '^browser: loaded [0-9]* file://.*\.png$' "the capture's tab didn't load it"
 media=$(sed -n 's|^browser: loaded \([0-9]*\) file://.*\.png$|\1|p' "$log" | tail -1)
 
-# A right-click on the tile offers Open and Delete, which moves the capture to the Trash, as the
-# downloads' Move to Trash does, and out of Media.
 send menu 'View Media…'
 expect '^browser: library shown$' "View Media… didn't open the Library again"
 post rightclick $tile
@@ -300,15 +241,10 @@ send choose Delete
 expect "^browser: delete capture $named\$" "the tile's Delete didn't run"
 expect '^browser: library captures [0-9]*$' "Media wasn't listed again after Delete"
 [ ! -e "$file" ] || fail "Delete left $library where it was"
-# Media also tiles the profile's downloaded pictures and videos, and the captures a run that
-# failed kept, which an earlier run can leave in a dev profile (restore's clip.mp4 on a VM). The
-# app clears them, as a user would: Downloads' Clear List takes the downloads off the list and
-# keeps their files, and each capture left goes by its tile's Delete.
 listed=$(grep '^browser: downloads ' "$log" | tail -1 | cut -d' ' -f3)
 if [ "${listed:-0}" -gt 0 ]; then
   send key j cmd shift
   expect '^browser: library section downloads$' "⇧⌘J didn't move the Library to Downloads"
-  # The first row, under the heading.
   post rightclick 300 111
   expect "^browser: menu shown .*$(cased 'Clear List')\$" \
     "a right-click on the first download's row didn't show its menu"
@@ -328,22 +264,16 @@ while [ "$left" -gt 0 ]; do
   expect "^browser: library captures $((left - 1))\$" "Media wasn't listed again after Delete"
   left=$((left - 1))
 done
-# Emptied, Media says what fills it in a line that wraps in the list's width, heading-x in from its
-# edges (#828): from the column's edge to the list's, as wide as library.rs's list_width gives it
-# in the window, from tokens.toml's [shell.library], as the window's light and dark, narrow and
-# wide, show it.
 expect '^browser: library empty media at ' "Media emptied didn't draw its line"
 send layout
 frame=$(grep '^browser: layout content' "$log" | tail -1 |
   sed 's/^browser: layout content \([0-9]*\)x\([0-9]*\),.*/\1 \2/')
-# The window's look now, light or dark, from the last line it logged.
 tone() {
   case "$(grep '^browser: window light ' "$log" | tail -1)" in
     *true) echo light ;;
     *) echo dark ;;
   esac
 }
-# The window at $2 by $3, captured in its look and then in the other, as $1-light and $1-dark.
 empty_media() {
   send resize $2 $3
   expect "^browser: drawn at $2x$3\$" "the window didn't draw at $2 by $3"
@@ -376,14 +306,12 @@ send resize $frame
 expect "^browser: drawn at ${frame% *}x${frame#* }\$" "the window didn't draw back at its size"
 send menu 'View Media…'
 expect '^browser: library hidden$' "View Media… didn't close the Library"
-# ⌘W closes the capture's tab, back to the long page, which a click gives the keyboard.
 send key w cmd
 expect "^browser: tab $media closed\$" "⌘W didn't close the capture's tab"
 send click $page_point
 send state
 in_browser RenderWidgetHostViewCocoa "after a click on the long page"
 
-# Escape leaves, and so does ⇧⌘2 again, from capture mode's own window.
 capture_mode page
 send state
 [ "$key" = GPUIPanel ] || fail "capture mode doesn't have the keyboard: $key does"
@@ -397,9 +325,6 @@ expect '^browser: capture left (toggle)$' "a second ⇧⌘2 didn't leave capture
 send state
 in_browser RenderWidgetHostViewCocoa "after a second ⇧⌘2"
 
-# Capture mode's pill and menu are ilo's menu's panel in the window's look, the ring and a
-# highlighted row its Space's accent: captured in the look the window has and then in the other,
-# as capture-pill-light.png, capture-menu-light.png and their dark pair.
 tone() {
   case "$(grep '^browser: window light ' "$log" | tail -1)" in
     *true) echo light ;;
@@ -415,9 +340,6 @@ capture_look() {
   expect '^browser: capture chose 300 200 200 100$' \
     "a click on the box didn't take it in the $1 look"
   expect "^browser: capture menu drawn $1\$" "capture's menu didn't draw in the $1 look"
-  # The click leaves the pointer on Save to Library's row, which lights, as ilo's menus' rows do, at
-  # the next pointer event, the click's own on X11: its title and glyph in the label solved on the
-  # accent (#3137). Through Copy's row and back, it's lit whether or not the click lit it.
   send move $(in_page 406 269)
   expect '^browser: capture menu lit copy$' "the pointer on Copy's row didn't light it in the $1 look"
   send move $(in_page 406 245)
@@ -427,12 +349,6 @@ capture_look() {
   send key escape
   expect '^browser: capture left (escape)$' "escape didn't leave capture mode in the $1 look"
 }
-# Add to Board (#3073), in the $1 look: the row after Retake, 374 down or 398 on the Mac, under
-# Messages, opens the profile's Boards beside the menu, OVERLAP over its right edge with the first
-# level with it, the last changed first. Add to Board stays lit with the Board under the pointer.
-# A click on Kyoto trip puts the box's picture into its arrivals, as a stored file its page reads,
-# and the toast says so; Reading list, with 100 waiting, is refused and its toast says what to do.
-# No log line names a Board.
 board_look() {
   if [ "$(uname)" = Darwin ]; then add_row=398; else add_row=374; fi
   arrived=0
@@ -504,7 +420,6 @@ send menu "$(cased 'Appearance › Automatic')"
 expect "^browser: window light $([ "$was" = light ] && echo true || echo false)\$" \
   "View › Appearance › Automatic didn't give the window its look back"
 
-# The whole page, beyond its view: at least its 6000 points high.
 send menu "Capture Full Page"
 expect '^browser: command capture-full-page via ui$' "File › Capture Full Page didn't run"
 expect '^browser: toast shown Capture in Progress$' "Capture Full Page didn't say it's capturing"
@@ -519,19 +434,15 @@ expect "$copied" \
 expect "^browser: toast shown Screenshot Copied to Clipboard \\[$buttons\\]\$" \
   "Capture Full Page didn't show its toast"
 
-# Portrait Mode, from the command bar: its card under the URL field picks White, and Capture copies
-# the page's view on it, as wide again on each side as on the top and bottom.
 bar_command capture-portrait "Capture in Portrait Mode" "portrait mode"
 expect '^browser: portrait card [0-9]* at ' "Capture in Portrait Mode opened no card"
 expect '^browser: portrait swatch white [0-9]* at ' "Portrait Mode's card drew no White"
-# Windows reads the desktop's picture too, so its card offers it first (#2682).
 ! windows || expect '^browser: portrait swatch desktop [0-9]* at ' \
   "Portrait Mode's card on Windows drew no Desktop Picture swatch"
 ../tools/window-screenshot.sh "$pid" "$out/capture-portrait-card.png" || fail "no window to capture"
 send click $(sed -n 's/^browser: portrait swatch white [0-9]* at //p' "$log" | tail -1 |
   awk '{ printf "%.0f %.0f", $1 + $3 / 2, $2 + $4 / 2 }')
 expect '^browser: portrait chose white$' "White on Portrait Mode's card didn't choose it"
-# Capture is the right of the card's buttons, a row's height over its foot.
 send click $(sed -n 's/^browser: portrait card [0-9]* at //p' "$log" | tail -1 |
   awk '{ printf "%.0f %.0f", $1 + $3 * 0.75, $2 + $4 - 26 }')
 expect '^browser: tab [0-9]* captured [0-9]*: [0-9]*x[0-9]*, [0-9]* bytes$' \
@@ -544,8 +455,6 @@ portrait=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: p
 echo "$view $portrait" | awk '{ exit !($3 > $1 && $3 - $1 == $4 - $2) }' ||
   fail "Portrait Mode's picture is $portrait, not the page's $view with an even margin"
 expect "$copied" "Portrait Mode didn't copy the PNG to the run's pasteboard"
-# The picture itself, to look at, where the run's clipboard is a headless session's that wl-paste
-# reads. The Mac's pasteboard is the run's own, and Xvfb's has no reader here.
 case "${BROWSER_HEADLESS:-xvfb}" in
   xvfb) ;;
   *) WAYLAND_DISPLAY="$BROWSER_HEADLESS" wl-paste -t image/png > "$out/capture-portrait.png" ||
@@ -553,15 +462,9 @@ case "${BROWSER_HEADLESS:-xvfb}" in
 esac
 expect "^browser: toast shown Screenshot Copied to Clipboard \\[$buttons\\]\$" \
   "Portrait Mode didn't show its toast"
-# The card's buttons left the keyboard with the UI; the page takes it back.
 send click 600 400
 
-# Windows: the card offers the desktop's picture too, which Capture reads from the runner's desktop
-# and puts the page on (#2682). A solid-colour desktop fills the picture with its colour, so the
-# picture's corner is that colour; Windows Spotlight gives none, and the page goes on white.
 if windows; then
-  # The card opens where it was, its swatches drawn where they were, which the app logs only when
-  # they move: the swatch is where it last said.
   bar_command capture-portrait "Capture in Portrait Mode" "portrait mode"
   expect '^browser: portrait card [0-9]* at ' "Capture in Portrait Mode opened no card again"
   send click $(sed -n 's/^browser: portrait swatch desktop [0-9]* at //p' "$log" | tail -1 |
@@ -589,8 +492,6 @@ if windows; then
   on_desktop=" On the runner's ${desktop#browser: } Portrait Mode's corner is $corner:"
   on_desktop="$on_desktop $out/capture-portrait-card-desktop.png, $out/capture-portrait-desktop.png."
   send click 600 400
-  # On a solid-colour desktop, the picture is that colour. Only on a CI runner, as it changes the
-  # session's desktop, which it puts back after; the card starts on Desktop Picture, as kept.
   if [ -n "${CI:-}" ]; then
     was=$(python3 -I check/desktop-windows.py colour 2d7d9a) ||
       fail "the runner's desktop couldn't be made a solid colour"
@@ -612,8 +513,6 @@ if windows; then
   fi
 fi
 
-# A drag takes the rectangle dragged, and its menu comes as a click's box's does. A click outside
-# capture mode, on the sidebar, leaves it, and so does a resize of the window.
 capture_mode page
 send press $(in_page 50 300)
 send dragto $(in_page 150 350)
@@ -630,15 +529,10 @@ expect '^browser: capture left (escape)$' "escape didn't leave the dragged recta
 capture_mode page
 send click 100 400
 expect '^browser: capture left (dismissed)$' "a click on the sidebar didn't leave capture mode"
-# The click gives the keyboard to the UI, as on the Mac: GPUI hears the press itself and tells the
-# core, on X11 too now that the driver's press is real input (#2721), whatever the window manager
-# does with the input focus as it activates the window (#2789).
 capture_mode ui
 send resize 1200 760
 expect '^browser: capture left (dismissed)$' "a resize didn't leave capture mode"
 
-# ⇧⌘-click on a link, a press the core takes in case it's a drag, still reaches the page, which
-# opens the link in a tab in front as Chrome does.
 send click $(in_page 40 30) cmd shift
 expect 'browser: tab [0-9]* press ended, handed back$' \
   "the ⇧⌘-click on a link wasn't handed back to the page"

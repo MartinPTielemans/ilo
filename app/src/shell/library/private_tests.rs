@@ -1,6 +1,3 @@
-//! A private window's Library (#669): its own session's downloads and their media, never the
-//! regular windows' Spaces, archived tabs, captures or downloads, and theirs never its.
-
 use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, TouchPhase, VisualTestContext};
@@ -8,7 +5,6 @@ use gpui::{Entity, TestAppContext, TouchPhase, VisualTestContext};
 use super::{Captured, Download, DownloadState};
 use crate::shell::{Command, Section, Shell, recorder::Recorder};
 
-/// A download of `profile`, in its private session with `private`.
 fn download(id: u64, name: &str, profile: u64, private: bool, state: DownloadState) -> Download {
     Download {
         id,
@@ -26,8 +22,6 @@ fn download(id: u64, name: &str, profile: u64, private: bool, state: DownloadSta
     }
 }
 
-/// Every session's downloads, as the core reports them: profile 1's own, its private session's,
-/// one done and one coming in, and profile 2's private session's.
 fn every_session() -> Vec<Download> {
     vec![
         download(1, "report.pdf", 1, false, DownloadState::Done),
@@ -58,8 +52,6 @@ fn listed(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<u64> {
     })
 }
 
-/// A private window lists only its own session's downloads, the finished and the coming, and a
-/// regular window only the profiles' own, so neither sees the other's.
 #[gpui::test]
 fn each_window_lists_only_its_sessions_downloads(cx: &mut TestAppContext) {
     let (private, cx, _) = window(true, cx);
@@ -72,9 +64,6 @@ fn a_regular_window_never_lists_a_private_sessions_downloads(cx: &mut TestAppCon
     assert_eq!(listed(&regular, cx), [1]);
 }
 
-/// ⇧⌘L and ⇧⌘J open a private window's Library on its Downloads, and it offers Media and
-/// Downloads alone: View Archive and the Spaces open nothing, and the regular windows' captures
-/// never reach its Media.
 #[gpui::test]
 fn a_private_library_offers_media_and_downloads_alone(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(true, cx);
@@ -117,8 +106,6 @@ fn a_private_library_offers_media_and_downloads_alone(cx: &mut TestAppContext) {
     host.take();
 }
 
-/// Clear in a private window's Downloads clears its session's, and a regular window's the
-/// profiles' own.
 #[gpui::test]
 fn clear_clears_the_windows_own_session(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(true, cx);
@@ -132,8 +119,6 @@ fn clear_clears_the_windows_own_session(cx: &mut TestAppContext) {
     assert_eq!(host.take(), ["clear downloads Some(1)"]);
 }
 
-/// Fingers going right over a private window's sidebar bring out its Library, as the glyph does,
-/// on its own session's downloads (the owner's call, 27 Nov).
 #[gpui::test]
 fn fingers_bring_out_a_private_windows_library(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(true, cx);
@@ -155,8 +140,6 @@ fn fingers_bring_out_a_private_windows_library(cx: &mut TestAppContext) {
     host.take();
 }
 
-/// A private window's Library lists none of the main profile's things: not its downloads, and
-/// not its history, which it never asks for and never takes when another window's answer comes.
 #[gpui::test]
 fn a_private_library_lists_none_of_the_main_profiles(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(true, cx);

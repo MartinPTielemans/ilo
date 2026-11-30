@@ -17,7 +17,6 @@ class AgentReplyLimitTest : public testing::Test {
  protected:
   base::test::TaskEnvironment clock_{base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   std::vector<std::string> ended_;
-  // What the jobs queued behind each ended one hear, with a dialog, which ends them too.
   std::vector<std::optional<std::string>> unstarted_;
   AgentReplyLimit limit_{base::BindRepeating(
       [](AgentReplyLimitTest* test, std::string why, std::optional<std::string> unstarted) {
@@ -27,9 +26,6 @@ class AgentReplyLimitTest : public testing::Test {
       base::Unretained(this))};
 };
 
-// A click whose page shows an alert: the click's reply never comes, as the renderer waits on the
-// alert, and the job ends as it shows, not at the limit. The click may have taken effect, and the
-// jobs queued behind it never started, which each is told.
 TEST_F(AgentReplyLimitTest, AJobInFlightWhenTheDialogShowsEndsWithTheDialogsAnswer) {
   limit_.Started();
   limit_.Sent();
@@ -44,12 +40,10 @@ TEST_F(AgentReplyLimitTest, AJobInFlightWhenTheDialogShowsEndsWithTheDialogsAnsw
             "more can be done on the tab while it's up, and no tool answers it. close_tab closes "
             "the tab, and the dialog with it.");
   EXPECT_FALSE(limit_.counting());
-  // Answered once: the limit doesn't end it again.
   clock_.FastForwardBy(AgentReplyLimit::kLimit * 2);
   EXPECT_EQ(ended_.size(), 1u);
 }
 
-// A job waiting for its page to load has sent nothing yet, and a dialog then ends it too.
 TEST_F(AgentReplyLimitTest, ADialogEndsAJobThatHasSentNothing) {
   limit_.Started();
   EXPECT_FALSE(limit_.counting());
@@ -74,38 +68,33 @@ TEST_F(AgentReplyLimitTest, AReplyThatNeverComesEndsAtTheLimit) {
   EXPECT_EQ(ended_[0],
             "The tab's page didn't answer for 15 s, so the action stopped part way. The page may "
             "be busy or stuck; close_tab closes the tab.");
-  // A hung page may answer the next job, so only this one ends.
   EXPECT_EQ(unstarted_[0], std::nullopt);
   EXPECT_FALSE(limit_.counting());
 }
 
-// A long job whose page keeps answering, as a tree read after each frame, is never cut off: the
-// limit counts from the page's last reply.
 TEST_F(AgentReplyLimitTest, EachReplyCountsAgainFromNow) {
   limit_.Started();
   limit_.Sent();
   limit_.Sent();
   clock_.FastForwardBy(AgentReplyLimit::kLimit - kTick);
-  limit_.Replied(/*owed=*/1);
+  limit_.Replied(1);
   clock_.FastForwardBy(AgentReplyLimit::kLimit - kTick);
   EXPECT_TRUE(ended_.empty());
   clock_.FastForwardBy(kTick);
   EXPECT_EQ(ended_.size(), 1u);
 }
 
-// The timer is there only while a job waits on a reply: not on an idle page, not for a picture
-// taken with no job, not while the job waits on its own timer with nothing owed, and not after.
 TEST_F(AgentReplyLimitTest, ItCountsOnlyWhileAJobWaitsOnAReply) {
   limit_.Sent();
   EXPECT_FALSE(limit_.counting());
-  limit_.Replied(/*owed=*/1);
+  limit_.Replied(1);
   EXPECT_FALSE(limit_.counting());
 
   limit_.Started();
   EXPECT_FALSE(limit_.counting());
   limit_.Sent();
   EXPECT_TRUE(limit_.counting());
-  limit_.Replied(/*owed=*/0);
+  limit_.Replied(0);
   EXPECT_FALSE(limit_.counting());
   clock_.FastForwardBy(AgentReplyLimit::kLimit * 2);
   EXPECT_TRUE(ended_.empty());
@@ -120,7 +109,6 @@ TEST_F(AgentReplyLimitTest, ItCountsOnlyWhileAJobWaitsOnAReply) {
   EXPECT_TRUE(ended_.empty());
 }
 
-// The user's own page, or an agent's with no job running, shows its dialog and nothing ends.
 TEST_F(AgentReplyLimitTest, ADialogWithNoJobEndsNothing) {
   limit_.DialogShown("an alert");
   limit_.Started();
@@ -129,5 +117,5 @@ TEST_F(AgentReplyLimitTest, ADialogWithNoJobEndsNothing) {
   EXPECT_TRUE(ended_.empty());
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

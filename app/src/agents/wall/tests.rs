@@ -1,7 +1,5 @@
 use super::*;
 
-/// A made-up profile and home of a test's own under the system's temp folder, gone with it:
-/// never the user's.
 struct Made(PathBuf);
 
 impl Made {
@@ -27,7 +25,6 @@ impl Made {
         self.0.join(path)
     }
 
-    /// The places made under its `Tasks/.tmp`, marks and folders.
     fn places(&self) -> usize {
         std::fs::read_dir(self.at("Tasks/.tmp")).map_or(0, |entries| entries.count())
     }
@@ -39,8 +36,6 @@ impl Drop for Made {
     }
 }
 
-/// What build is handed for a run of `made`'s by `cli`, keeping its conversation or not. `odd`
-/// replaces one of the paths, `"data"` or `"task_dir"`, by the one given.
 fn built_as(
     made: &Made,
     cli: Cli,
@@ -50,7 +45,6 @@ fn built_as(
     built_given(made, cli, keeps, odd.as_slice())
 }
 
-/// As `built_as`, with each of `odd`'s paths for the one it names.
 fn built_with(made: &Made, cli: Cli, odd: &[(&str, &Path)]) -> Result<Wall, WallRefused> {
     built_given(made, cli, false, odd)
 }
@@ -94,8 +88,6 @@ fn built(made: &Made) -> Result<Wall, WallRefused> {
     built_as(made, Cli::Claude, false, None)
 }
 
-/// A path the checks compare that can't be resolved refuses the box, never compared as given:
-/// here ilo's data two folders below one that is there.
 #[test]
 fn a_path_the_checks_compare_that_cant_be_resolved_isnt_boxed() {
     let made = Made::new("unresolved");
@@ -105,9 +97,6 @@ fn a_path_the_checks_compare_that_cant_be_resolved_isnt_boxed() {
     assert_eq!(made.places(), 0);
 }
 
-/// A program's folder is read whole only where no folder of the user's is: outside the home,
-/// or in `~/bin` or below a dot-folder of it; never the home, a folder above it, one of its
-/// own folders, a dot-folder itself, or a folder that is or holds one kept out.
 #[test]
 fn a_programs_folder_is_read_whole_only_where_no_folder_of_the_users_is() {
     let home = Path::new("/Users/someone");
@@ -140,7 +129,6 @@ fn a_programs_folder_is_read_whole_only_where_no_folder_of_the_users_is() {
     ] {
         assert!(!whole(dir), "{dir} is read whole");
     }
-    // An assistant's home outside the user's keeps the folders above it out too.
     let elsewhere = [Path::new("/opt/codex-home")];
     assert!(!program_folder_whole(Path::new("/opt"), home, &elsewhere));
     assert!(program_folder_whole(
@@ -164,11 +152,6 @@ fn a_sign_in_that_is_a_link_isnt_boxed_and_leaves_no_place() {
     assert_eq!(made.places(), 0);
 }
 
-/// A run whose folders sit in trees deep enough that the folders above outgrow the room the
-/// launcher has isn't boxed: the count of parameters doesn't grow with depth (#4509), the length of
-/// the one they take does, by each folder's name, quoted. A path on the Mac is at most 1,024
-/// bytes, so one alone takes less than the room: here the run's folder and the assistant's home,
-/// each in its own tree of names the regex quotes.
 #[test]
 fn a_run_too_deep_for_the_launchers_room_isnt_boxed_and_leaves_no_place() {
     let made = Made::new("deep");
@@ -184,7 +167,6 @@ fn a_run_too_deep_for_the_launchers_room_isnt_boxed_and_leaves_no_place() {
         &[("task_dir", &task_dir), ("cli_home", &cli_home)],
     )
     .unwrap_err();
-    // Past what the launcher has room for, which the dev log counts in bytes, naming no folder.
     let WallRefused::Failed(why) = refused else {
         panic!("{refused:?}");
     };
@@ -199,14 +181,11 @@ fn a_run_with_no_bridge_beside_ilo_isnt_boxed_and_leaves_no_place() {
     std::fs::remove_file(made.at("ilo/mcp-bridge")).unwrap();
     let no_bridge = WallRefused::Failed(NO_BRIDGE.into());
     assert_eq!(built(&made).unwrap_err(), no_bridge);
-    // A folder by its name is no bridge either.
     std::fs::create_dir(made.at("ilo/mcp-bridge")).unwrap();
     assert_eq!(built(&made).unwrap_err(), no_bridge);
     assert_eq!(made.places(), 0);
 }
 
-/// Where there's no launcher the box isn't put up and its place goes; on the Mac it's up, in a
-/// place of its own under the tasks' and with its listener, kept or not.
 #[test]
 fn a_box_is_put_up_in_a_place_of_its_own_or_leaves_none() {
     let made = Made::new("up");
@@ -263,7 +242,6 @@ fn a_run_reads_none_of_another_runs_files() {
     }
 }
 
-/// A Granted printed names no folder.
 #[test]
 fn a_granted_folder_printed_names_no_folder() {
     let granted = Granted::named_for_test("Private Letters");
@@ -280,8 +258,6 @@ fn a_granted_folder_printed_names_no_folder() {
     }
 }
 
-/// The Mac boxes a run in, with ilo's launcher beside it, which a test's build made; Windows has
-/// no sandbox, and any other system no box yet.
 #[test]
 fn only_the_mac_boxes_a_run_in() {
     let expected = match () {
@@ -292,8 +268,6 @@ fn only_the_mac_boxes_a_run_in() {
     assert_eq!(available(), expected);
 }
 
-/// Claude Code runs only in its box where a box could be, and as the user's program only where
-/// the system has no sandbox, its own tools off either way (runner.rs). Codex is as it was.
 #[test]
 fn claude_code_runs_in_its_box_or_where_no_sandbox_is() {
     assert_eq!(runs(Cli::Claude, Ok(())), Runs::Boxed);
@@ -311,7 +285,6 @@ fn claude_code_runs_in_its_box_or_where_no_sandbox_is() {
     }
 }
 
-/// A folder of the test's own, as the folder panel resolves it.
 fn picked(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("ilo-wall-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
@@ -336,7 +309,6 @@ fn only_a_folder_itself_is_picked() {
     std::fs::remove_dir_all(made).unwrap();
 }
 
-/// A folder swapped at the picked path since the pick isn't the one picked.
 #[cfg(unix)]
 #[test]
 fn a_folder_swapped_since_the_pick_is_not_the_one_picked() {
@@ -351,8 +323,6 @@ fn a_folder_swapped_since_the_pick_is_not_the_one_picked() {
     std::fs::remove_dir_all(made).unwrap();
 }
 
-/// The system's panel is the one way a folder is granted, through `files::grant`, so no other
-/// source file makes one.
 #[test]
 fn only_the_folder_panel_grants_a_folder() {
     let made = ["Granted", "::picked("].concat();
@@ -370,14 +340,10 @@ fn only_the_folder_panel_grants_a_folder() {
             }
         }
     }
-    // The one road a pick is granted by (files::grant: the composer's plus and Settings ›
-    // Agents › Folders), and this file's tests.
     makers.sort();
     assert_eq!(makers, ["files.rs", "tests.rs"]);
 }
 
-/// A profile that already keeps the Agents' settings, as every one that has used them does, still
-/// takes Claude Code's home: under that file no folder can be made, and its box would never go up.
 #[test]
 fn claude_has_a_home_beside_the_agents_settings_file() {
     let profile = std::env::temp_dir().join(format!("ilo-claude-home-in-{}", std::process::id()));

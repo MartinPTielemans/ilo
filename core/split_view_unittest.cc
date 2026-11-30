@@ -20,13 +20,11 @@ TEST(SplitViewTest, FindsTheSplitHoldingATab) {
 
 TEST(SplitViewTest, SharesAddUpToOneOrAreEven) {
   EXPECT_EQ(ScaledShares({1, 3}, 2), (std::vector<double>{0.25, 0.75}));
-  // None are even shares.
   EXPECT_EQ(ScaledShares({}, 3), std::vector<double>());
   EXPECT_FALSE(ScaledShares({1, 1}, 3));
   EXPECT_FALSE(ScaledShares({1, 0}, 2));
 }
 
-// A favorites' list with two splits, keyed 7 and 9, one split's tabs apart.
 TEST(SplitViewTest, ListsTheSplitsOfAListByKey) {
   const std::map<bc_id, int64_t> key = {{2, 7}, {3, 9}, {5, 7}, {6, 9}, {8, 4}};
   EXPECT_EQ(SplitsIn({1, 2, 3, 4, 5, 6, 8}, key), (std::vector<Tabs>{{2, 5}, {3, 6}}));
@@ -38,20 +36,15 @@ TEST(SplitViewTest, GathersASplitsTabsAtItsFirst) {
   EXPECT_EQ(Gathered({1, 2, 3}, {}), (Tabs{1, 2, 3}));
 }
 
-// The favorites of two Spaces merged as Each Space ends: the first Space's, then the second's
-// extras.
 TEST(SplitViewTest, MergesSplitsOnlyWithTheSameSplit) {
   const std::vector<FavoriteUnit> first = {
       {.tabs = {1}, .urls = {"a"}},
       {.tabs = {2, 3}, .urls = {"b", "c"}},
   };
   const std::vector<FavoriteUnit> second = {
-      // The same split: a duplicate.
       {.tabs = {11, 12}, .urls = {"b", "c"}},
-      // A favorite alone at a split's page, and the split's pages in another order: extras.
       {.tabs = {13}, .urls = {"b"}},
       {.tabs = {14, 15}, .urls = {"c", "b"}},
-      // A duplicate of the favorite alone.
       {.tabs = {16}, .urls = {"a"}},
   };
   std::vector<bc_id> losers;
@@ -75,7 +68,6 @@ TEST(SplitViewTest, KeepsTheDuplicateRankedHigherWhereTheFirstWas) {
   EXPECT_EQ(losers, (Tabs{2, 3}));
 }
 
-// Two splits of the same pages in one list are two favorites, each with its duplicate in the next.
 TEST(SplitViewTest, CountsLikeSplitsInTheirList) {
   std::vector<bc_id> losers;
   const std::vector<FavoriteUnit> merged =
@@ -86,5 +78,5 @@ TEST(SplitViewTest, CountsLikeSplitsInTheirList) {
   EXPECT_EQ(losers, (Tabs{11, 12}));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

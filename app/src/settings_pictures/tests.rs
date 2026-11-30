@@ -1,6 +1,3 @@
-//! The pictures as the user meets them: a click on a drawing, ← and → with the keyboard on them,
-//! and what VoiceOver reads and presses, for Sidebar position's pair and Appearance's three.
-
 use gpui::{
     Context, Entity, FocusHandle, Modifiers, Render, TestAppContext, VisualTestContext,
     accesskit::{Node, NodeId},
@@ -60,7 +57,6 @@ fn pair(right: bool, cx: &mut TestAppContext) -> (Entity<Pair>, &mut VisualTestC
     (pair, cx)
 }
 
-/// Where the drawing of `side` was drawn, its centre, as check.sh reads it.
 fn at(pair: &Entity<Pair>, side: bool, cx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
     let prefix = format!(
         "browser: settings sidebar position option {} at ",
@@ -99,8 +95,6 @@ fn a_click_on_the_other_drawing_picks_it_and_one_on_the_chosen_does_nothing(
     assert_eq!(picks(&pair, cx), [true, false]);
 }
 
-/// ⇥ reaches the pair, and → and ← move the choice, each once, as a pair of radio buttons'
-/// arrows do; with ⌘ or another key held they're the window's.
 #[gpui::test]
 fn arrows_move_the_choice_once_the_pair_has_the_keyboard(cx: &mut TestAppContext) {
     let (pair, cx) = pair(false, cx);
@@ -132,7 +126,6 @@ fn arrows_move_the_choice_once_the_pair_has_the_keyboard(cx: &mut TestAppContext
     assert_eq!(picks(&pair, cx), [true, false]);
 }
 
-/// The node with `role` named `label` in what the pair last told VoiceOver.
 fn named(cx: &mut VisualTestContext, role: Role, label: &str) -> (NodeId, Node) {
     let tree = cx.a11y_tree().expect("no accessibility tree");
     let found =
@@ -213,7 +206,6 @@ fn appearances(
     (view, cx)
 }
 
-/// Where `appearance`'s drawing was drawn, its centre, as check.sh reads it.
 fn drawn_at(
     view: &Entity<Appearances>,
     appearance: Appearance,
@@ -258,8 +250,6 @@ fn appearance_draws_automatic_light_and_dark_in_a_row_and_a_click_picks_one(
     assert_eq!(picked(&view, cx), [Appearance::Dark, Appearance::Light]);
 }
 
-/// → walks Automatic, Light, Dark and stops there, and ← walks back, as three radio buttons'
-/// arrows do.
 #[gpui::test]
 fn arrows_walk_the_three_and_stop_at_the_ends(cx: &mut TestAppContext) {
     let (view, cx) = appearances(Appearance::Automatic, cx);
@@ -281,7 +271,6 @@ fn arrows_walk_the_three_and_stop_at_the_ends(cx: &mut TestAppContext) {
     );
 }
 
-/// End picks the last of the three and Home the first, and either on the one chosen picks nothing.
 #[gpui::test]
 fn home_and_end_pick_the_ends(cx: &mut TestAppContext) {
     let (view, cx) = appearances(Appearance::Automatic, cx);
@@ -312,8 +301,6 @@ fn voiceover_reads_appearance_as_three_options_with_one_chosen(cx: &mut TestAppC
     assert_eq!(picked(&view, cx), [Appearance::Dark]);
 }
 
-/// Who shares reads without the colours: each list's marks have a shape no other list's has, and
-/// under each scope the Spaces that share show one list and those that don't show different ones.
 #[test]
 fn share_favorites_tells_who_shares_by_the_marks_shape_too() {
     let shapes = LISTS.map(|(_, mark)| mark);
@@ -321,7 +308,6 @@ fn share_favorites_tells_who_shares_by_the_marks_shape_too() {
         shapes[0] != shapes[1] && shapes[1] != shapes[2] && shapes[0] != shapes[2],
         "two lists share a shape: {shapes:?}"
     );
-    // The first two Spaces are one profile's, the third another's.
     let shared = |scope| {
         let [a, b, c] = lists(scope);
         (a == b, b == c)

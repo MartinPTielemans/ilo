@@ -1,6 +1,3 @@
-//! ⌘W closes the selected tab, or the window when no tab is selected, on a host that records what
-//! the shell asks.
-
 use std::rc::Rc;
 
 use gpui::{AppContext, TestAppContext};
@@ -47,8 +44,6 @@ fn close_tab_closes_the_tab_and_not_the_window_when_one_is_selected(cx: &mut Tes
     assert_eq!(host.take(), ["close 10"]);
 }
 
-/// ⌘W in a pinned split closes every page of it, which stays a pinned split, as its − does;
-/// in a Today split it closes only the page focused (Arc 1.171).
 #[gpui::test]
 fn close_tab_closes_a_pinned_split_whole_and_a_today_splits_page(cx: &mut TestAppContext) {
     let (shell, host) = window_with_a_tab(cx);

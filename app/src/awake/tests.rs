@@ -1,5 +1,3 @@
-//! The hold, on a host that records what it's asked.
-
 use std::cell::RefCell;
 
 use gpui::TestAppContext;
@@ -31,9 +29,7 @@ fn one_hold_for_every_thread_under_way_let_go_with_the_last(cx: &mut TestAppCont
     follow_dots(&[], cx);
     follow_dots(&[Dot::Working], cx);
     follow_dots(&[Dot::Working, Dot::Working], cx);
-    // One stops: the other still holds it, and the host isn't asked again.
     follow_dots(&[Dot::Ended, Dot::Working], cx);
-    // The last is done: let go once.
     follow_dots(&[Dot::Ended, Dot::Done], cx);
     follow_dots(&[Dot::Done], cx);
     assert_eq!(*host.0.borrow(), [true, false]);
@@ -44,7 +40,6 @@ fn a_thread_waiting_on_the_user_keeps_it_and_an_archived_one_lets_go(cx: &mut Te
     let host = opened(cx);
     follow_dots(&[Dot::Waiting], cx);
     follow_dots(&[Dot::Waiting, Dot::Done], cx);
-    // Archived, its card leaves the foot.
     follow_dots(&[Dot::Done], cx);
     assert_eq!(*host.0.borrow(), [true, false]);
 }

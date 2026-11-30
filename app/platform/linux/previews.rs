@@ -1,10 +1,3 @@
-//! A downloaded file's preview on Linux, as host_file_preview says: a photo's thumbnail, decoded by
-//! the image crate GPUI decodes with, in the formats it has, and a video's picture, from the
-//! thumbnailer the system has for its type, as a file manager's is (the freedesktop thumbnail
-//! spec). Playing one is left to Chromium's decoder, not GStreamer (#451). Any other file shows
-//! its type's icon from the desktop's icon theme, as a file manager's does (the freedesktop icon
-//! theme spec), an SVG drawn by GPUI's renderer.
-
 use std::{
     collections::HashMap,
     env,
@@ -23,13 +16,10 @@ use image::{
     DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage, imageops::FilterType,
 };
 
-/// The longest side of a thumbnail, in pixels, as the Mac's.
 const THUMBNAIL: u32 = 96;
 
-/// The side of a file's icon, in pixels, as the Mac's: 26 points on a 2× display.
 const ICON: u32 = 52;
 
-/// How long a thumbnailer has, as a damaged file can keep one decoding.
 const THUMBNAILER_TIME: Duration = Duration::from_secs(10);
 
 type Done =
@@ -45,8 +35,6 @@ pub extern "C" fn host_file_preview(path: *const c_char, id: u64, done: Done) {
     let Some(cx) = crate::CX.with_borrow(Clone::clone) else {
         return;
     };
-    // A photo's thumbnail reads and decodes its file, which can take a while for a large one, a
-    // video's waits on its thumbnailer, and an icon on the portal and the theme's files.
     let preview = cx.background_executor().spawn(async move {
         if let Some(thumbnail) = thumbnail(&path).or_else(|| video_thumbnail(&path, id)) {
             return Some((thumbnail, true));
@@ -74,8 +62,6 @@ pub extern "C" fn host_file_preview(path: *const c_char, id: u64, done: Done) {
         .detach();
 }
 
-/// The picture at `path` as a PNG at most THUMBNAIL pixels on its longer side, upright as its
-/// camera meant, with its width and height; none if it isn't a picture the image crate reads.
 fn thumbnail(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
     let mut decoder = reader.into_decoder().ok()?;
@@ -92,8 +78,6 @@ fn thumbnail(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     Some((png, picture.width(), picture.height()))
 }
 
-/// The video at `path`'s picture as `thumbnail` gives a photo's, drawn by the thumbnailer the
-/// system has for its type; none for another type, or with no thumbnailer for it.
 fn video_thumbnail(path: &Path, id: u64) -> Option<(Vec<u8>, u32, u32)> {
     let mime = mime_type(path)?;
     if !mime.starts_with("video/") {
@@ -107,8 +91,6 @@ fn video_thumbnail(path: &Path, id: u64) -> Option<(Vec<u8>, u32, u32)> {
     picture
 }
 
-/// The icon theme the desktop's settings portal names, as GPUI reads the cursor's there, else
-/// GTK's settings file's. None leaves GTK's default.
 async fn icon_theme() -> Option<String> {
     if let Some(theme) = portal_setting("org.gnome.desktop.interface", "icon-theme").await {
         return Some(theme);
@@ -127,7 +109,6 @@ async fn icon_theme() -> Option<String> {
     })
 }
 
-/// A string the settings portal has for `namespace`'s `key`.
 async fn portal_setting(namespace: &str, key: &str) -> Option<String> {
     use zbus::zvariant::{OwnedValue, Value};
     let connection = zbus::Connection::session().await.ok()?;
@@ -142,7 +123,6 @@ async fn portal_setting(namespace: &str, key: &str) -> Option<String> {
         .await
         .ok()?;
     let value: OwnedValue = reply.body().deserialize().ok()?;
-    // Read wraps the value in a second variant.
     let value = match &*value {
         Value::Value(inner) => inner.as_ref(),
         other => other,
@@ -151,19 +131,14 @@ async fn portal_setting(namespace: &str, key: &str) -> Option<String> {
     Some(setting.to_string()).filter(|setting| !setting.is_empty())
 }
 
-/// An icon theme: the directories it's in and its index.theme's sections.
 struct Theme {
     dirs: Vec<PathBuf>,
     index: Ini,
 }
 
-/// An ini file's sections, such as an index.theme's, each its keys' values.
 type Ini = HashMap<String, HashMap<String, String>>;
 
-/// `path`'s type's icon from `theme`, ICON pixels square, as a PNG with its width and height.
 fn icon(path: &Path, theme: Option<&str>) -> Option<(Vec<u8>, u32, u32)> {
-    // Its own, as the app's is borrowed while the UI asks, and one, as a renderer copies the
-    // system's fonts the first time it draws.
     static SVG: LazyLock<SvgRenderer> = LazyLock::new(|| SvgRenderer::new(Arc::new(())));
     let mime = mime_type(path).unwrap_or_else(|| "application/octet-stream".into());
     let themes = themes(theme);
@@ -180,7 +155,6 @@ fn icon(path: &Path, theme: Option<&str>) -> Option<(Vec<u8>, u32, u32)> {
             .render_parsed(&parsed, SvgSize::ExactSize(size(side, side)))
             .ok()?;
         let mut pixels = drawn.as_bytes(0)?.to_vec();
-        // GPUI's are BGRA.
         pixels
             .chunks_exact_mut(4)
             .for_each(|pixel| pixel.swap(0, 2));
@@ -201,8 +175,6 @@ fn icon(path: &Path, theme: Option<&str>) -> Option<(Vec<u8>, u32, u32)> {
     Some((png, ICON, ICON))
 }
 
-/// The icons for `mime`, the most particular first, as shared-mime-info names them: its own, then
-/// its generic one, then its kind's.
 fn icon_names(mime: &str) -> Vec<String> {
     let listed = |file: &str| {
         data_dirs().iter().find_map(|dir| {
@@ -218,8 +190,6 @@ fn icon_names(mime: &str) -> Vec<String> {
     names
 }
 
-/// `theme` and the themes it inherits, depth first, then Adwaita and hicolor, which GTK falls back
-/// to, each once.
 fn themes(theme: Option<&str>) -> Vec<Theme> {
     fn add(name: &str, seen: &mut Vec<String>, themes: &mut Vec<Theme>) {
         if seen.iter().any(|each| each == name) {
@@ -254,7 +224,6 @@ fn themes(theme: Option<&str>) -> Vec<Theme> {
     themes
 }
 
-/// The directories icon themes are in, the user's first (the icon theme spec).
 fn icon_dirs() -> Vec<PathBuf> {
     let home = env::var_os("HOME").map(|home| PathBuf::from(home).join(".icons"));
     home.into_iter()
@@ -262,8 +231,6 @@ fn icon_dirs() -> Vec<PathBuf> {
         .collect()
 }
 
-/// The file of the icon `name` in `theme`: one drawn at ICON pixels or scalable to it, else the
-/// smallest larger, which stays sharp scaled down, else the largest.
 fn in_theme(name: &str, theme: &Theme) -> Option<PathBuf> {
     let listed = theme.index.get("Icon Theme")?;
     let directories = ["Directories", "ScaledDirectories"]
@@ -271,7 +238,6 @@ fn in_theme(name: &str, theme: &Theme) -> Option<PathBuf> {
         .filter_map(|list| listed.get(*list))
         .flat_map(|list| list.split(','))
         .map(str::trim);
-    // Nearest first: whether it's smaller, then how many pixels from ICON.
     let mut best: Option<((bool, u32), PathBuf)> = None;
     for directory in directories {
         let Some(keys) = theme.index.get(directory) else {
@@ -320,7 +286,6 @@ fn in_theme(name: &str, theme: &Theme) -> Option<PathBuf> {
     best.map(|(_, file)| file)
 }
 
-/// The icon `name` outside any theme, in the icon directories or /usr/share/pixmaps.
 fn unthemed(name: &str) -> Option<PathBuf> {
     let dirs = icon_dirs()
         .into_iter()
@@ -333,7 +298,6 @@ fn unthemed(name: &str) -> Option<PathBuf> {
     })
 }
 
-/// `text`'s sections, as an index.theme or GTK's settings.ini has them.
 fn ini(text: &str) -> Ini {
     let mut sections = Ini::new();
     let mut section = String::new();
@@ -352,8 +316,6 @@ fn ini(text: &str) -> Ini {
     sections
 }
 
-/// The directories shared-mime-info and thumbnailers are in, the user's first (the XDG base
-/// directory spec).
 fn data_dirs() -> Vec<PathBuf> {
     let home = env::var_os("XDG_DATA_HOME")
         .filter(|dir| !dir.is_empty())
@@ -368,8 +330,6 @@ fn data_dirs() -> Vec<PathBuf> {
         .collect()
 }
 
-/// `path`'s MIME type by its name, as shared-mime-info's globs give it, the heaviest first. Only a
-/// suffix's globs, as a video's are.
 fn mime_type(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
     let lower = name.to_lowercase();
@@ -394,7 +354,6 @@ fn mime_type(path: &Path) -> Option<String> {
                 false => lower.ends_with(&suffix.to_lowercase()),
             };
             let weight = weight.parse().unwrap_or(50);
-            // The heaviest, then the longest.
             let heavier = |(w, len, _): &(u32, usize, String)| (weight, suffix.len()) > (*w, *len);
             if matches && best.as_ref().is_none_or(heavier) {
                 best = Some((weight, suffix.len(), mime.to_string()));
@@ -404,7 +363,6 @@ fn mime_type(path: &Path) -> Option<String> {
     best.map(|(.., mime)| mime)
 }
 
-/// The Exec line of the first thumbnailer for `mime` whose program is installed.
 fn thumbnailer(mime: &str) -> Option<String> {
     for dir in data_dirs() {
         let Ok(entries) = fs::read_dir(dir.join("thumbnailers")) else {
@@ -438,7 +396,6 @@ fn thumbnailer(mime: &str) -> Option<String> {
     None
 }
 
-/// Whether `program`, a path or a name on PATH, is there to run.
 fn installed(program: &str) -> bool {
     if program.contains('/') {
         return Path::new(program).is_file();
@@ -447,7 +404,6 @@ fn installed(program: &str) -> bool {
     env::split_paths(&dirs).any(|dir| dir.join(program).is_file())
 }
 
-/// Runs a thumbnailer's Exec line for `input`, writing `out`, and returns whether it did in time.
 fn run(exec: &str, input: &Path, out: &Path) -> bool {
     let mut args = exec.split_whitespace().map(|arg| expand(arg, input, out));
     let Some(program) = args.next() else {
@@ -478,8 +434,6 @@ fn run(exec: &str, input: &Path, out: &Path) -> bool {
     }
 }
 
-/// An Exec argument with the spec's fields filled in: %i the file, %u its URI, %o the picture's
-/// file and %s its size.
 fn expand(arg: &str, input: &Path, out: &Path) -> String {
     let mut expanded = String::new();
     let mut chars = arg.chars();
@@ -500,7 +454,6 @@ fn expand(arg: &str, input: &Path, out: &Path) -> String {
     expanded
 }
 
-/// `path`'s file URI, its bytes past the unreserved ones escaped.
 fn uri(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
     let mut uri = String::from("file://");

@@ -1,8 +1,3 @@
-//! Your first Space (first-run-v9 §6): its name's field and the theme panel's own parts, set out as
-//! the fifth mock has them, editing the first Space. The window shows each change at once and keeps
-//! it as the pointer lets go, as the panel does, so a quit resumes with it; Next keeps the name. A
-//! Space with no look shows the mock's while the step does, and nothing of it is kept unless picked.
-
 use std::rc::Rc;
 
 use gpui::{App, Context, Entity, Window, div, prelude::*, px};
@@ -16,8 +11,6 @@ use crate::theme::Theme;
 use crate::theme_picker::{self, Also, Changed, Form, ThemePicker};
 use crate::tokens::shell::onboarding::card as t;
 
-/// The step's parts as the fifth mock sets them out: no padding, a head as tall as the name's
-/// field, a shorter pad, and no note.
 pub(super) const FORM: Form = Form {
     padding: 0.,
     head: t::SPACE_EDITOR[1],
@@ -29,31 +22,22 @@ pub(super) const FORM: Form = Form {
     note: false,
 };
 
-/// What the step's name is as it comes, unless an import brought Spaces (v9 §6).
 const HOME: &str = "Home";
 
-/// What Next names the Space for `typed`: cut to the field's most, an empty one being Home.
 fn kept_name(typed: &str) -> String {
     let typed: String = typed.trim().chars().take(t::SPACE_NAME as usize).collect();
     if typed.is_empty() { HOME.into() } else { typed }
 }
 
-/// The step's editor, made as the step first comes and kept while the card shows, so Back and a
-/// return keep what was set.
 pub(in crate::shell) struct SpaceEditor {
     pub(super) space: u64,
     pub(super) name: Entity<TextInput>,
     pub(super) picker: Entity<ThemePicker>,
-    /// The sheet it was made on, which it follows as the card turns light or dark.
     light: bool,
-    /// The Space had no look, so the one it shows is the mock's, kept by nothing.
     started: bool,
-    /// The user picked something, which the panel's road kept as it was made.
     picked: bool,
 }
 
-/// The panel's requests, which in the card it has none of: it has no window, and no trackpad's
-/// detent without one (Proposed).
 struct InCard;
 
 impl theme_picker::Host for InCard {
@@ -62,7 +46,6 @@ impl theme_picker::Host for InCard {
     fn detent(&self) {}
 }
 
-/// The look a Space with none shows at the step: the mock's palette, Intensity and Grain.
 fn started_look() -> Option<Theme> {
     let [palette, intensity, _, grain] = t::SPACE_START;
     let made = theme_picker::palette_theme(palette as usize, None)?;
@@ -74,8 +57,6 @@ fn started_look() -> Option<Theme> {
 }
 
 impl Shell {
-    /// Makes the step's editor the first time the step comes, for the first Space, and turns it
-    /// to the card's `light` or dark after.
     pub(super) fn space_editor(&mut self, light: bool, window: &Window, cx: &mut Context<Self>) {
         let tone = if light { Tone::Light } else { Tone::Dark };
         if let Some(editor) = self.onboarding.as_mut().and_then(|o| o.space.as_mut()) {
@@ -83,7 +64,6 @@ impl Shell {
                 editor.light = light;
                 (editor.picker).update(cx, |picker, cx| picker.retone(tone, cx));
             }
-            // Back at the step after leaving it untouched, the window shows the mock's look again.
             let (space, unpicked) = (editor.space, editor.started && !editor.picked);
             if unpicked && self.theme_preview.is_none_or(|(each, _)| each != space) {
                 self.space_show_started(space, cx);
@@ -94,7 +74,6 @@ impl Shell {
             return;
         };
         let space = entry.id;
-        // After an import with Spaces the field holds the first one's name.
         let name_text: gpui::SharedString = match self.spaces.len() > 1 {
             true => entry.name.clone().into(),
             false => HOME.into(),
@@ -111,8 +90,6 @@ impl Shell {
         let Some(rest) = self.onboarding.as_ref().map(|o| o.focus.clone()) else {
             return;
         };
-        // The panel calls these from inside an update of the Shell's own (the step's keys, the
-        // preview's pick), so each acts once that update has returned, as the import does.
         let shell = cx.weak_entity();
         let changed: Changed = Rc::new(move |theme, done, cx| {
             let shell = shell.clone();
@@ -165,14 +142,11 @@ impl Shell {
                 .follows(move |_: &App| Colors::placeholder(gpui::Hsla::from(ink.text(t::TEXT_3))))
                 .spoken("Space name")
         });
-        // The name shows with the caret at its end, nothing selected, as the keyboard rests on Next.
         let caret = name_text.len();
         name.update(cx, |input, cx| input.set_text(name_text, caret, window, cx));
-        // The mock's look shows on the window as the step comes; only a pick keeps anything.
         if started {
             self.space_show_started(space, cx);
         }
-        // The window draws again as the editor's parts change.
         cx.observe(&picker, |_, _, cx| cx.notify()).detach();
         if let Some(onboarding) = self.onboarding.as_mut() {
             onboarding.space = Some(SpaceEditor {
@@ -186,8 +160,6 @@ impl Shell {
         }
     }
 
-    /// The step's controls: the name's field with Auto | Light | Dark beside it, the palettes, the
-    /// pad and the bars, all the panel's but the field.
     pub(super) fn space_controls(&self, inks: Inks) -> gpui::Div {
         let Some(editor) = self.onboarding.as_ref().and_then(|o| o.space.as_ref()) else {
             return div();
@@ -227,8 +199,6 @@ impl Shell {
             .child(field)
     }
 
-    /// The step's picture: the first Space's sidebar in the look the editor makes, called what Next
-    /// would name it as the name is typed, composition and all.
     pub(super) fn space_picture(&self, cx: &App) -> Option<gpui::Div> {
         let editor = self.onboarding.as_ref()?.space.as_ref()?;
         let name = kept_name(editor.name.read(cx).text());
@@ -236,8 +206,6 @@ impl Shell {
         Some(piece.children(self.place(Step::Space, "piece")))
     }
 
-    /// Next: the name typed, cut to the field's most, the Space's if it's changed, an empty one
-    /// being Home. The look was kept as it was picked; one only shown goes with the step.
     pub(super) fn space_keep(&mut self, cx: &mut Context<Self>) {
         let Some(editor) = self.onboarding.as_ref().and_then(|o| o.space.as_ref()) else {
             return;
@@ -252,7 +220,6 @@ impl Shell {
         self.space_leave(cx);
     }
 
-    /// The step is left, by Next or Back: a look only shown, never picked, goes from the window.
     pub(super) fn space_leave(&mut self, cx: &mut Context<Self>) {
         let Some(editor) = self.onboarding.as_ref().and_then(|o| o.space.as_ref()) else {
             return;
@@ -270,7 +237,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Shows the mock's look on `space`'s window, keeping none of it.
     fn space_show_started(&mut self, space: u64, cx: &mut Context<Self>) {
         if let Some(theme) = started_look() {
             self.theme_changed(space, theme, false, cx);
@@ -278,22 +244,18 @@ impl Shell {
         self.glass_changed(space, t::SPACE_START[2], false, cx);
     }
 
-    /// The panel set something: once the user is done, a pick, which the panel's road has kept.
     fn space_picked(&mut self, done: bool) {
         if let Some(editor) = self.onboarding.as_mut().and_then(|o| o.space.as_mut()) {
             editor.picked |= done;
         }
     }
 
-    /// ← and →, with the keyboard on the step: the palette before or after the one chosen.
     pub(super) fn space_palette_by(&mut self, by: isize, cx: &mut Context<Self>) {
         if let Some(editor) = self.onboarding.as_ref().and_then(|o| o.space.as_ref()) {
             (editor.picker.clone()).update(cx, |picker, cx| picker.palette_by(by, cx));
         }
     }
 
-    /// Picks palette `index` at the Space step, as a click on its disc does, for the preview's
-    /// captures.
     pub fn onboarding_pick_palette(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(editor) = self.onboarding.as_ref().and_then(|o| o.space.as_ref()) {
             (editor.picker.clone()).update(cx, |picker, cx| {

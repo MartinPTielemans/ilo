@@ -46,7 +46,6 @@ def switches(events):
 
 
 def ui(events):
-    # The browser's main thread is the only CrBrowserMain: a renderer's is CrRendererMain.
     main = {(event.get("pid"), event.get("tid")) for event in events
             if event.get("ph") == "M" and event.get("name") == "thread_name"
             and event.get("args", {}).get("name") == "CrBrowserMain"}

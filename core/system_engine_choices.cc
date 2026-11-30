@@ -16,8 +16,6 @@ namespace browser_core::system_engine {
 
 namespace {
 
-// Add an entry only for a service whose main content is protected video or audio, as its own
-// host, or as its registrable domain where nothing else is at that domain.
 constexpr auto kListed = base::MakeFixedFlatSet<std::string_view>({
     "disneyplus.com",
     "hbomax.com",
@@ -32,7 +30,7 @@ constexpr auto kListed = base::MakeFixedFlatSet<std::string_view>({
     "tv.apple.com",
 });
 
-}  // namespace
+}
 
 void RegisterChoicePrefs(PrefRegistrySimple* registry) {
   registry->RegisterListPref(kSitesPref);
@@ -47,14 +45,12 @@ std::vector<std::string_view> ListedServices() {
 std::string SiteOf(const GURL& url) {
   const std::string domain = net::registry_controlled_domains::GetDomainAndRegistry(
       url, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
-  // An IP address or a bare host name is a site of its own, as the core clears sites.
   return domain.empty() ? std::string(url.host()) : domain;
 }
 
 Choices::Choices(PrefService& prefs, std::string_view test_host)
     : prefs_(prefs), test_host_(test_host) {}
 
-// A lookup for each of the host's few labels.
 std::string_view Choices::ListedEntry(const GURL& url) const {
   std::string_view host = url.host();
   if (!test_host_.empty() && host == test_host_) {
@@ -74,7 +70,6 @@ bool Choices::Remembered(const GURL& url) const {
   if (!url.SchemeIsHTTPOrHTTPS()) {
     return false;
   }
-  // A listed service goes by its entry alone, not by a site the user kept that holds it.
   if (const std::string_view entry = ListedEntry(url); !entry.empty()) {
     return !Holds(kListedOffPref, entry);
   }
@@ -85,11 +80,9 @@ void Choices::Remember(const GURL& url) {
   if (!url.SchemeIsHTTPOrHTTPS()) {
     return;
   }
-  // Kept for the system's engine, the site no longer counts as kept in Chromium.
   if (NoteClosed(url)) {
     ScopedListPrefUpdate(&*prefs_, kClosedNotesPref)->EraseValue(base::Value(SiteOf(url)));
   }
-  // A listed service is never kept: turning it on takes back the user's off.
   if (const std::string_view entry = ListedEntry(url); !entry.empty()) {
     ScopedListPrefUpdate(&*prefs_, kListedOffPref)->EraseValue(base::Value(entry));
     return;
@@ -103,7 +96,6 @@ void Choices::Forget(const GURL& url) {
   if (!url.SchemeIsHTTPOrHTTPS()) {
     return;
   }
-  // A listed service's off is its entry's alone, and leaves a site the user kept that holds it.
   if (const std::string_view entry = ListedEntry(url); !entry.empty()) {
     if (!Holds(kListedOffPref, entry)) {
       ScopedListPrefUpdate(&*prefs_, kListedOffPref)->Append(std::string(entry));
@@ -113,8 +105,6 @@ void Choices::Forget(const GURL& url) {
   ScopedListPrefUpdate(&*prefs_, kSitesPref)->EraseValue(base::Value(SiteOf(url)));
 }
 
-// A listed service the user turned off counts by its entry alone, so its off closes no note for
-// the rest of its site, where another listed service can be: Apple Music's leaves Apple TV's.
 bool Choices::NoteClosed(const GURL& url) const {
   if (!url.SchemeIsHTTPOrHTTPS()) {
     return false;
@@ -139,8 +129,6 @@ std::vector<std::string> Choices::Sites() const {
 
 std::vector<std::string> Choices::KeptSites() const {
   std::vector<std::string> kept = Strings(kListedOffPref);
-  // A service's off from before it closed no note also closed its site's, which is the same
-  // choice where the site is its entry. Any other closed note shows, the way back from it.
   const std::set<std::string> entries(kept.begin(), kept.end());
   for (std::string& site : Strings(kClosedNotesPref)) {
     if (!entries.contains(site)) {
@@ -187,4 +175,4 @@ std::vector<std::string> Choices::Strings(const char* pref) const {
   return all;
 }
 
-}  // namespace browser_core::system_engine
+}

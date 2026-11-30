@@ -1,14 +1,3 @@
-//! The keyboard on an ilo line's buttons (#3955). Nothing presses one from the reply field or the
-//! page, where someone typing may never have seen the line come: the user's Focus command (Focus
-//! Agent Question's key, ⌥⇧⌘A on the Mac, Alt+Shift+A elsewhere) moves the keyboard to the newest
-//! line that offers anything and rings its first button, and only then do ↩ and Space press the
-//! ringed button, Tab and ⇧Tab move along the line's buttons, and Escape, or the key again, gives
-//! the keyboard back where it was and presses nothing. A key that would press counts only PROTECT
-//! after the keyboard came and after the key before, so one typed on or held from what was there
-//! presses nothing. The keys are on a line only while the area draws its conversation: with a
-//! page of the task's watched over it, or another view in its place, they end and the command
-//! brings none, so no button is ringed, or pressed, out of sight.
-
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -24,10 +13,8 @@ use crate::tokens::shell::conversation::ilo::ARM;
 
 actions!(ilo_keys, [IloPress, IloNext, IloBack, IloLeave]);
 
-/// The key context of the ringed button, whose bindings come before the window's.
 pub(super) const CONTEXT: &str = "IloLine";
 
-/// Most buttons a line has: Take Over and a step up, or Hand Back and Not Now.
 pub(super) const MOST: usize = 3;
 
 pub fn bind(cx: &mut App) {
@@ -40,32 +27,19 @@ pub fn bind(cx: &mut App) {
     ]);
 }
 
-/// The keyboard on a line's buttons, while it is.
 pub(super) struct IloKeys {
-    /// The line's key.
     pub(super) line: usize,
-    /// The ringed button, by its place on the line.
     pub(super) at: usize,
-    /// The ringed button, which a press presses only while it's still at `at` on `line`.
     button: IloButton,
-    /// Whether the page had the keyboard, which gets it back.
     page: bool,
-    /// What had it in the UI, which gets it back.
     was: Option<FocusHandle>,
-    /// When the keyboard came, or the last key that would press: the next counts PROTECT after.
     pub(super) last: Instant,
-    /// Whether the ringed button is still to get the keyboard, at the next frame.
     due: bool,
-    /// Why it's to go back, at the next frame: the key again, or the window left.
     leaving: Option<&'static str>,
-    /// Under the checks only: what they were told of the guard on the ringed button, and the wait
-    /// for its end.
     told: Told,
     wait: Option<Task<()>>,
 }
 
-/// What the checks read to press a line's button: the line's key, the button's own name and where
-/// it stands. Nothing of what the line says, which may be a page's words or a site (#4198).
 pub(super) fn place((line, button): (usize, IloButton), bounds: Bounds<Pixels>) -> String {
     format!(
         "browser: ilo line {line} {} at {:.0} {:.0} {:.0} {:.0}",
@@ -77,18 +51,13 @@ pub(super) fn place((line, button): (usize, IloButton), bounds: Bounds<Pixels>) 
     )
 }
 
-/// What a key on the ringed button waits out before it presses: `ilo_key_counts`' PROTECT after
-/// the keyboard came or the key before, and for a button that widens, `press_ilo`'s moment its
-/// place has stood. The checks are told when it ends, from these same instants.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Guard {
     last: Instant,
-    /// Only of a button that widens: since when it has stood where it is, none before it's drawn.
     stood: Option<Option<Instant>>,
 }
 
 impl Guard {
-    /// `since` is when the button's place was last drawn anew.
     pub(super) fn of(last: Instant, button: IloButton, since: Option<Instant>) -> Self {
         Self {
             last,
@@ -96,13 +65,11 @@ impl Guard {
         }
     }
 
-    /// Whether a key `now` would press: what the press itself asks, of the same clock.
     fn passed(self, now: Instant) -> bool {
         now.saturating_duration_since(self.last) >= PROTECT
             && (self.stood).is_none_or(|stood| stood.is_some_and(|since| super::armed(since, now)))
     }
 
-    /// When it ends, once the button is drawn.
     fn ends(self) -> Option<Instant> {
         let protect = self.last + PROTECT;
         match self.stood {
@@ -112,7 +79,6 @@ impl Guard {
     }
 }
 
-/// What the checks were told of a guard: nothing of a new one until it ends, and once of each.
 #[derive(Default)]
 pub(super) struct Told {
     of: Option<Guard>,
@@ -121,17 +87,12 @@ pub(super) struct Told {
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Tell {
-    /// The guard has ended: the checks are told so, once.
     Ready,
-    /// It ends then, to be asked again.
     Wait(Instant),
     Nothing,
 }
 
 impl Told {
-    /// What to tell the checks of the `guard` as it is `now`, a frame after it was drawn or, with
-    /// `woke`, at the end of the wait for it. A guard that started anew, as the line moved or a
-    /// key came, is waited out anew.
     pub(super) fn step(&mut self, guard: Guard, now: Instant, woke: bool) -> Tell {
         let same = self.of == Some(guard);
         if same && self.ready {
@@ -142,27 +103,21 @@ impl Told {
         if self.ready {
             return Tell::Ready;
         }
-        // Its wait is running.
         if same && !woke {
             return Tell::Nothing;
         }
         match guard.ends() {
-            // A wait that ended a moment short of what the press asks is waited again.
             Some(end) => Tell::Wait(end.max(now + Duration::from_millis(1))),
             None => Tell::Nothing,
         }
     }
 }
 
-/// GPUI's focus left on a button the keys ended on (`ilo_keys_left`), which is no stop of the
-/// window's from the next frame: where it goes then, a field of the UI's or the window itself.
 pub(super) struct Left {
     to: Option<FocusHandle>,
 }
 
 impl TalkView {
-    /// The newest of the conversation's ilo lines that offers anything, with what it offers, the
-    /// page `beside` it or none.
     fn keyed_line(&self, beside: Option<u64>) -> Option<(usize, Option<u64>, Vec<IloButton>)> {
         (self.shown.as_ref()?.lines.iter().rev()).find_map(|line| match line {
             Line::Ilo(line) => {
@@ -173,9 +128,6 @@ impl TalkView {
         })
     }
 
-    /// The Focus command: the keyboard to the newest line's first button, or with the keyboard on
-    /// it already, back where it was. Whether there was a line to give it to. The shell, which
-    /// asks while it's being updated, says which page is `beside` the conversation.
     pub(super) fn focus_ilo(
         &mut self,
         page: bool,
@@ -207,10 +159,6 @@ impl TalkView {
         true
     }
 
-    /// The keyboard went elsewhere, to the page or another window: the keys end where it went.
-    /// GPUI's focus is still on the button, and goes at the next frame where the key again would
-    /// give the keyboard back, without the keyboard: to the window itself where the page has it,
-    /// then or now, as a field of the UI's with the focus reads as typed in.
     pub(super) fn ilo_keys_left(&mut self, why: &'static str, cx: &mut Context<Self>) {
         let Some(keys) = self.ilo_keys.take() else {
             return;
@@ -223,9 +171,6 @@ impl TalkView {
         cx.notify();
     }
 
-    /// The area no longer draws the conversation, for `why`: the keys end, and only the key
-    /// brings them back. No frame of the conversation's follows, so the shell takes GPUI's focus
-    /// from the button (`Shell::step_ilo_keys_drawn`).
     pub(super) fn ilo_keys_undrawn(&mut self, why: &'static str) {
         if self.ilo_keys.take().is_some() {
             log!("browser: ilo keys left by {why}");
@@ -233,13 +178,10 @@ impl TalkView {
         self.ilo_left = None;
     }
 
-    /// Whether GPUI's focus is on one of the buttons' handles.
     fn ilo_stop_focused(&self, window: &Window) -> bool {
         self.ilo_stops.iter().any(|stop| stop.is_focused(window))
     }
 
-    /// GPUI's focus goes from a button the keys ended on (`ilo_keys_left`): a focus on a handle
-    /// no frame draws hears no key of the window's, the Focus command's neither (#3869).
     fn ilo_focus_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(left) = self.ilo_left.take() else {
             return;
@@ -254,7 +196,6 @@ impl TalkView {
         }
     }
 
-    /// The window stopped being the active one: the keys end, and the keyboard goes back.
     pub(super) fn ilo_keys_leave(&mut self, why: &'static str, cx: &mut Context<Self>) {
         if let Some(keys) = &mut self.ilo_keys {
             keys.leaving = Some(why);
@@ -262,16 +203,12 @@ impl TalkView {
         }
     }
 
-    /// The ringed button's place, if the keyboard is on `line`'s buttons.
     pub(super) fn ilo_ring(&self, line: usize) -> Option<usize> {
         (self.ilo_keys.as_ref())
             .filter(|keys| keys.line == line && keys.leaving.is_none())
             .map(|keys| keys.at)
     }
 
-    /// Before the frame's drawn: gives the ringed button the keyboard, and gives it back where it
-    /// came from once its line offers nothing more, or the key asked. Something else taking the
-    /// keyboard, a click or a shortcut, ends the keys where it went.
     pub(super) fn step_ilo_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ilo_focus_left(window, cx);
         let keyed = self.keyed_line(self.beside(cx));
@@ -292,7 +229,6 @@ impl TalkView {
                     log!("browser: ilo keys left by focus");
                 }
                 if crate::checked() {
-                    // Once this frame has drawn the buttons where they stand.
                     cx.defer_in(window, |view, _, cx| view.tell_ilo_keys_ready(None, cx));
                 }
                 return;
@@ -318,7 +254,6 @@ impl TalkView {
         }
     }
 
-    /// The guard on a key on the ringed button, as the last frame drew it.
     pub(super) fn ilo_guard(&self) -> Option<Guard> {
         let keys = self
             .ilo_keys
@@ -331,9 +266,6 @@ impl TalkView {
         Some(Guard::of(keys.last, keys.button, since))
     }
 
-    /// Under the checks only, which wait on it rather than count: says when a key on the ringed
-    /// button presses, at the guard's own end and never before, and again for a guard that
-    /// started anew. `woke` is the guard whose wait ended.
     fn tell_ilo_keys_ready(&mut self, woke: Option<Guard>, cx: &mut Context<Self>) {
         let Some(guard) = self.ilo_guard() else {
             return;
@@ -354,8 +286,6 @@ impl TalkView {
         }
     }
 
-    /// Whether a key that would press comes PROTECT after the keyboard came and after the key
-    /// before it.
     fn ilo_key_counts(&mut self) -> bool {
         let Some(keys) = &mut self.ilo_keys else {
             return false;
@@ -373,9 +303,6 @@ impl TalkView {
         true
     }
 
-    /// The newest line offering anything, if it's still the one the keys are on, with the ringed
-    /// button still at its place. A line that came since the ring was drawn ends the keys, as the
-    /// user never saw its buttons ringed.
     fn ringed_line(&mut self, cx: &mut Context<Self>) -> Option<(Option<u64>, Vec<IloButton>)> {
         let keyed = self.keyed_line(self.beside(cx));
         let keys = self.ilo_keys.as_ref()?;
@@ -435,23 +362,11 @@ impl TalkView {
 }
 
 impl super::super::Shell {
-    /// Whether the area draws the conversation kept: its task's is the view there, with no page
-    /// of the task's over it, or with one it stands beside.
     fn talk_drawn(&self) -> bool {
         (self.talk.as_ref()).is_some_and(|talk| self.task_open() == Some(talk.space))
             && (self.task_page_drawn().is_none() || self.task_standing())
     }
 
-    /// Focus Agent Question: the keyboard to the newest ilo line of the conversation the area
-    /// draws, or with the keyboard on it already, back where it was. A held key's repeats do
-    /// nothing, where the host can tell them, as the key would otherwise go back and forth.
-    ///
-    /// Beside a page watched it keys the panel's line, and with no line asked there, the panel's
-    /// field. Where the panel has neither, an outside app's thread with nothing asked, and with a
-    /// page over the conversation, full screen or on its way back, nothing is in sight to take
-    /// the keyboard: while the window has it the key goes back to the conversation and rings
-    /// nothing, so the key is always a way back from the page; a page the user has, held from its
-    /// agent or with the keyboard, keeps the view.
     pub(in crate::shell) fn focus_agent_question(&mut self, from: &str, cx: &mut Context<Self>) {
         if from == "ui" && self.browser.key_repeated() {
             return;
@@ -459,8 +374,6 @@ impl super::super::Shell {
         let Some(view) = self.talk.as_ref().map(|talk| talk.view.clone()) else {
             return;
         };
-        // From the command bar or a menu the page may have had the keyboard, and the UI takes it
-        // either way, so the ring is never on a button the keys miss.
         let page = from == "page"
             || (self.browser.page_has_keyboard(cx)).unwrap_or(self.page_keyboard.is_some());
         if !self.talk_drawn() {
@@ -472,8 +385,6 @@ impl super::super::Shell {
             self.take_keyboard(cx);
             return;
         }
-        // Nothing is asked. With the conversation alone the key has nothing to do; beside a page
-        // it takes the panel's field, and the page is left where the panel shows none.
         if beside.is_none() {
             return;
         }
@@ -486,9 +397,6 @@ impl super::super::Shell {
         }
     }
 
-    /// The key with nothing of the conversation's in sight to take the keyboard: the page watched
-    /// goes back into its picture, unless the user has it, held from its agent or with the
-    /// keyboard in it (`page`).
     fn focus_key_leaves_page(&mut self, page: bool, cx: &mut Context<Self>) {
         let held = matches!(self.agent_bar(), Some(Bar::Held { .. }));
         if let Some((_, tab)) = self.watched_task_page().filter(|_| !page && !held) {
@@ -497,9 +405,6 @@ impl super::super::Shell {
         }
     }
 
-    /// Focus Agent Question's key from the page, kept from it only while the area draws a
-    /// conversation, beside the page: the page gets it back otherwise, and no other key reaches
-    /// a line from the page. A held key's `repeat`s stay from the page and do nothing.
     pub fn run_ilo_page_key(
         &mut self,
         keystroke: &str,
@@ -518,10 +423,6 @@ impl super::super::Shell {
         true
     }
 
-    /// Before the frame's drawn: the keys on a line's buttons end once the area no longer draws
-    /// their conversation, as a page of the task's is watched over it or another view takes its
-    /// place, and GPUI's focus leaves the button for the window, as it leaves the reply field
-    /// there (`focus_talk`). Nothing keys the line again but the command.
     pub(in crate::shell) fn step_ilo_keys_drawn(
         &mut self,
         window: &mut Window,
@@ -545,15 +446,10 @@ impl super::super::Shell {
         }
     }
 
-    /// The page took the keyboard, which GPUI's focus doesn't follow: the line's keys end there.
     pub fn leave_ilo_keys(&mut self, cx: &mut Context<Self>) {
         self.leave_ilo_keys_by("page", cx);
     }
 
-    /// GPUI says the window stopped being active. Left for another app's, the keys end and the
-    /// keyboard goes back where it was, so coming back the user asks again with the key; left for
-    /// one of the app's own windows, as the command bar or a menu over it, they end where they
-    /// are, as given back now the page would take the keyboard from under the overlay.
     pub(in crate::shell) fn ilo_keys_window_inactive(&mut self, cx: &mut Context<Self>) {
         match self.browser.app_active() {
             true => self.leave_ilo_keys_by("window", cx),
@@ -567,8 +463,6 @@ impl super::super::Shell {
         }
     }
 
-    /// The window stopped being the active one for another app's: the keys end and the keyboard
-    /// goes back where it was, so coming back the user asks again with the key.
     pub(in crate::shell) fn ilo_keys_window_left(
         &mut self,
         why: &'static str,

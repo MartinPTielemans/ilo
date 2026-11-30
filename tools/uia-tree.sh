@@ -1,11 +1,4 @@
 #!/bin/sh
-# Prints the accessibility tree of one Windows process's windows as Narrator reads it over UI
-# Automation, in tools/ax-tree.sh's lines: its depth, control type/ARIA role, "name", and its value,
-# selected, expanded and active states and automation id where it has them. Chromium's windows,
-# the pages' trees among them, are left out. GPUI's AccessKit builds its tree when it's first asked
-# for, so with a `text` it asks again for up to 10 s until a line has it. It needs Python's comtypes
-# (check-windows.yml installs it) and prints "accessibility: skipped" without it.
-# Usage: tools/uia-tree.sh <Windows process id> [text]
 set -e
 [ $# -ge 1 ] && [ $# -le 2 ] || { echo "usage: $0 <pid> [text]" >&2; exit 2; }
 exec python3 -I - "$@" <<'PYTHON'

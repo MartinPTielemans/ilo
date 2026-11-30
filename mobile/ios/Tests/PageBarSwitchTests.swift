@@ -8,7 +8,6 @@ import UIKit
   var on = false
 }
 
-/// A square that goes 60 pt to the right on a `Morphed`, at the pace given outside it.
 private struct Shifts: View {
   let shift: Shift
   let animation: Animation?
@@ -25,7 +24,6 @@ private struct Shifts: View {
   }
 }
 
-/// A square that's 60 pt to the right while the glass around it is put away.
 private struct Marks: View {
   @Environment(\.glassAway) private var away
 
@@ -45,7 +43,6 @@ private struct Surrounds: View {
   }
 }
 
-/// The page over the Space as the app puts it there: in place at its card, then grown out of it.
 private struct Opens: View {
   let browser: Browser
 
@@ -61,7 +58,6 @@ private struct Opens: View {
   }
 }
 
-/// The page's bar melting into its small pill and back, and what takes it there.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct PageBarSwitchTests {
   private func window(_ root: some View) throws -> UIWindow {
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -71,7 +67,6 @@ private struct Opens: View {
     return window
   }
 
-  /// A page open on screen, and its bar's glass.
   private func page() async throws -> (WebTab, Browser, UIWindow, MorphView) {
     let browser = testBrowser()
     let tab = WebTab(id: "tab", role: .today, browser: browser)
@@ -101,8 +96,6 @@ private struct Opens: View {
     [layer] + (layer.sublayers ?? []).flatMap(layers)
   }
 
-  /// Where the left edge of the 10 pt square on `place` is drawn in it. As it's drawn: iOS 27
-  /// leaves a layer it's animating where it began until the animation is over.
   private func squareLeft(in place: MorphView) -> CGFloat? {
     guard let square = layers(under: place.layer).first(where: { $0.bounds.size == CGSize(width: 10, height: 10) }) else { return nil }
     var left: CGFloat = 0
@@ -114,8 +107,6 @@ private struct Opens: View {
     return left
   }
 
-  /// Whose a touch at the middle of `shape` in `place` is: something on the glass, the glass's
-  /// own place, or nothing of the bar's.
   private enum Touched { case onIt, place, other }
   private func touch(_ shape: CGRect, of place: MorphView, in window: UIWindow) -> Touched {
     var hit = window.hitTest(place.convert(CGPoint(x: shape.midX, y: shape.midY), to: window), with: nil)
@@ -136,7 +127,6 @@ private struct Opens: View {
     #expect(place.small == 0)
     #expect(near(place.drawn, place.bar))
     #expect(place.convert(place.bar, to: window).maxY == foot - band)
-    // The pill is just over the home indicator, in the middle of the screen, a capsule the name fits.
     let pill = place.convert(place.shape(1), to: window)
     #expect(pill.maxY == foot - Bar.smallFoot(band: band))
     #expect(pill.height == Bar.small)
@@ -145,9 +135,6 @@ private struct Opens: View {
 
     tab.tuckBar()
     #expect(await eventually { place.small == 1 })
-    // It's the pill at once, and drawn on its way there, between the two shapes: only what the
-    // system takes somewhere is drawn where the app hasn't put it. On its way first, then there:
-    // a change the system hasn't been handed yet is drawn at its end too.
     var between = false
     #expect(
       await eventually(seconds: 5) {
@@ -195,20 +182,17 @@ private struct Opens: View {
     browser.openNew(server.url("/"))
     #expect(await eventually { browser.pageOpen && morphs(in: window).count == 1 })
     let place = try #require(morphs(in: window).first)
-    // Put away, a bar has neither its glass nor its name.
     #expect(await eventually(seconds: 5) { place.shown && self.near(place.drawn, place.bar) })
   }
 
   @Test func `a touch is the bar's while it's whole, the pill's while it's small, and the page's where neither is`() async throws {
     let (tab, browser, window, place) = try await page()
     defer { window.isHidden = true }
-    // Once what's on the bar has been laid out on it.
     #expect(await eventually { self.touch(place.bar, of: place, in: window) == .onIt })
     #expect(touch(place.shape(1), of: place, in: window) == .other)
 
     tab.tuckBar()
     #expect(await eventually { self.touch(place.shape(1), of: place, in: window) == .place })
-    // Over more than it shows: a thumb's reach around it.
     let reach = place.shape(1).insetBy(dx: -Bar.smallReach.width + 1, dy: -Bar.smallReach.height + 1)
     #expect(touch(CGRect(x: reach.minX, y: reach.minY, width: 0, height: 0), of: place, in: window) == .place)
     #expect(touch(place.bar, of: place, in: window) == .other)
@@ -216,7 +200,6 @@ private struct Opens: View {
     tab.growBar()
     #expect(await eventually { self.touch(place.bar, of: place, in: window) == .onIt })
     #expect(touch(place.shape(1), of: place, in: window) == .other)
-    // Away behind the page's field, the bar leaves the touch to it.
     browser.searchingPage = true
     #expect(await eventually { self.touch(place.bar, of: place, in: window) == .other })
   }
@@ -244,8 +227,6 @@ private struct Opens: View {
       func left() -> CGFloat? { squareLeft(in: place) }
       #expect(await eventually { left() == 0 })
       shift.on = true
-      // On its way there for three seconds, or there at once: looked at by the clock, since a
-      // runner that's busy looks late.
       var between = false
       let there = await eventually(seconds: 10) {
         let at = left() ?? 0

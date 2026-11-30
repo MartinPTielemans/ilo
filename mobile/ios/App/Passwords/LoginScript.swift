@@ -1,22 +1,16 @@
 import WebKit
 
-/// The script that finds a page's sign-in fields, in ilo's own world with the other page
-/// scripts: the page can't call it, hear what it tells the app, or reach what fills its fields.
 enum LoginScript {
-  /// Whether the page's own frame shows a password field.
   static let message = "iloLogin"
-  /// The login a frame's form was sent with, and what became of that form after.
   static let usedMessage = "iloLoginUsed"
 
   static func add(to content: WKUserContentController, handler: any WKScriptMessageHandler) {
     content.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
-    // A sign-in form may be in a frame of another site's, as a shop's is on its payment page's.
     content.addUserScript(WKUserScript(source: used, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient))
     content.add(handler, contentWorld: .defaultClient, name: message)
     content.add(handler, contentWorld: .defaultClient, name: usedMessage)
   }
 
-  /// Which fields are a sign-in's, for both scripts: what is saved is what would be filled.
   private static let fields = """
       const shown = element => {
         if (!element.isConnected) return false;
@@ -47,11 +41,6 @@ enum LoginScript {
       };
     """
 
-  /// Tells the app when a password field that can be seen and typed into comes or goes, looking
-  /// again only after the page changed or a field took the focus. `fill` puts a login into that
-  /// field and the username field before it, as typing would for the page's own scripts, and
-  /// only into the top frame's own document, at the origin the app says it is filling. Outside
-  /// a form the username goes only into a field that says it is one, else nowhere.
   private static let source = """
     (() => {
       if (globalThis.iloLogin || window !== top) return;
@@ -101,12 +90,6 @@ enum LoginScript {
     })();
     """
 
-  /// Reads the username and password a form is sent with, in whichever frame it is, at the
-  /// moment it's sent: a form's submit, or for a page that signs in without one, its button or
-  /// Return in its field. Then says once what became of the field: that it left the page, as
-  /// after a sign-in that took, or that it's typed in again or drawn again, as after one that
-  /// didn't. Nothing is read from a form with no password in it, or with a card's or a one-time
-  /// code's field. It watches the page only after a form was sent.
   private static let used = """
     (() => {
       if (globalThis.iloLoginUsed || !/^https?:$/.test(location.protocol)) return;

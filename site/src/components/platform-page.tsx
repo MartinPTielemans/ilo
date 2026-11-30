@@ -6,14 +6,8 @@ import { Shell } from "./shell";
 
 type Id = Platform["id"];
 
-/** A real capture of ilo on a platform: its picture at 1× and 2×, what it shows, and whose pages. */
 type Capture = { name: string; alt: string; credit: string };
 
-/**
- * What each platform's page says beyond what every one does: how to install, what differs, and
- * `capture`, ilo on that platform. A platform with no capture of its own shows none: another
- * platform's window isn't what a visitor there would get.
- */
 const COPY: Record<Id, { install: ReactNode; differs: ReactNode; capture?: Capture }> = {
   mac: {
     capture: {
@@ -65,10 +59,6 @@ const COPY: Record<Id, { install: ReactNode; differs: ReactNode; capture?: Captu
 
 const platform = (id: Id) => PLATFORMS.find((one) => one.id === id)!;
 
-/**
- * A platform's page: its download, here for that platform whatever the visitor is on, then what ilo
- * needs there and how to install and update it, listed as the home page lists what ilo is.
- */
 export function PlatformPage({ id }: { id: Id }) {
   const one = platform(id);
   const copy = COPY[id];

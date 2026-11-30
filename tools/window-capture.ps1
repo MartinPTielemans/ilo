@@ -1,11 +1,3 @@
-# Windows' counterpart of tools/headless.sh, for a CI runner, whose desktop is its own: runs a
-# program, and once it has logged a line matching <ready> and the picture has stopped changing,
-# captures the screen where its largest window is, overlays over it included. Its log (stderr) goes
-# beside the capture, and the program goes when it ends. -Moving lets that many pixels keep
-# changing, such as a blinking caret. On a desktop someone uses, the capture holds whatever covers
-# the window, so it's for CI only. With -Point, the capture is taken again with the pointer at the
-# window's point that the first log line matching it ends in, as parity.sh's --then does on Linux.
-# Usage: window-capture.ps1 <output.png> <ready> <program> [-Moving <n>] [-Point <pattern>]
 param(
   [Parameter(Mandatory)] [string] $Out,
   [Parameter(Mandatory)] [string] $Ready,
@@ -30,12 +22,8 @@ public static class Capture {
   delegate bool EnumProc(IntPtr window, IntPtr data);
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
 
-  // Screen pixels, not the scaled points a DPI-unaware process gets.
   public static void Aware() { SetProcessDPIAware(); }
 
-  // The process's largest visible window as drawn, without the invisible borders it resizes by:
-  // the preview's own, not the overlay in front of it that Process.MainWindowHandle finds first.
-  // Empty while it has none.
   public static Rectangle Largest(int process) {
     var largest = Rectangle.Empty;
     EnumWindows((window, _) => {
@@ -66,7 +54,6 @@ public static class Capture {
     return pixels;
   }
 
-  // How many pixels differ between two pictures of one size.
   public static int Differ(Bitmap a, Bitmap b) {
     int[] x = Pixels(a), y = Pixels(b);
     int count = 0;
@@ -74,7 +61,6 @@ public static class Capture {
     return count;
   }
 
-  // How many pixels differ from the first, which a window that hasn't drawn yet has everywhere.
   public static int Varied(Bitmap picture) {
     int[] pixels = Pixels(picture);
     int count = 0;
@@ -88,9 +74,6 @@ public static class Capture {
 $Out = [IO.Path]::GetFullPath($Out)
 $log = [IO.Path]::ChangeExtension($Out, 'log')
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
-# Not $program: PowerShell's names ignore case, and that one is the path. In this console, not a
-# new one: the preview is a console program, and a console window of its own (Windows Terminal's,
-# where that's the default) can open over the window this captures (#3024).
 $process = Start-Process -FilePath $Program -RedirectStandardError $log -PassThru -NoNewWindow
 try {
   $deadline = (Get-Date).AddSeconds(30)
@@ -119,7 +102,6 @@ try {
   }
   if (-not $taken) { throw 'The picture never stood still.' }
   if ($Point) {
-    # The window's points, in pixels at the scale it's drawn at, as it's 1280 points wide.
     $words = -split (Select-String -Path $log -Pattern $Point | Select-Object -First 1).Line
     $scale = $area.Width / 1280
     $x = $area.X + [int]([double]$words[-2] * $scale)

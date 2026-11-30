@@ -1,6 +1,3 @@
-//! A Space's theme in the window: what the window's colours are with one, two or three colours,
-//! and the picker's theme showing as it's made until the core has it.
-
 use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext, point, px, size};
@@ -11,7 +8,6 @@ use crate::theme::DEFAULT_INTENSITY;
 
 const BLUE: u32 = 0x3d81f9;
 
-/// The shell with one Space, with `color` and `theme`, in a window as big as Arc's recording.
 fn shell(
     color: Option<u32>,
     theme: Option<Theme>,
@@ -27,7 +23,6 @@ fn shell(
     (shell, cx)
 }
 
-/// Space 1 as the core reports it, with `color` and `theme`.
 fn entry(color: Option<u32>, theme: Option<Theme>) -> crate::shell::SpaceEntry {
     let text = theme.map_or(String::new(), |theme| theme.to_text());
     (
@@ -58,8 +53,6 @@ fn a_theme_of_one_colour_at_its_start_looks_as_the_colour_alone(cx: &mut TestApp
     assert_eq!(before, after);
 }
 
-/// A Space's colour is a faint tint of the sidebar's glass, flat: its main colour at the tint's
-/// alpha, the same on either side, with its second colour kept but unused (#4402).
 #[gpui::test]
 fn a_spaces_colour_is_its_main_colour_flat_at_the_tint(cx: &mut TestAppContext) {
     let theme = Theme::at(0.6, 0.).with_count(2);
@@ -82,7 +75,6 @@ fn a_spaces_colour_is_its_main_colour_flat_at_the_tint(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn intensity_washes_the_colours_out(cx: &mut TestAppContext) {
-    // A deep red the palette never has to hold back (a paler one stops at its legibility cap).
     let theme = Theme::at(0.3, 0.);
     let (shell, cx) = shell(Some(theme.main_color()), Some(theme), cx);
     shell.update(cx, |_, _| {
@@ -102,7 +94,6 @@ fn the_picker_s_theme_shows_at_once_and_gives_way_to_the_kept_one(cx: &mut TestA
     shell.update(cx, |shell, cx| {
         shell.theme_changed(1, made, false, cx);
         assert_eq!(shell.theme_of(1), Some(made));
-        // The core's report of another theme, such as the colour kept ahead of it, leaves it.
         shell.set_spaces(vec![entry(Some(made.main_color()), None)], cx);
         assert_eq!(shell.theme_of(1), Some(made));
         shell.set_spaces(vec![entry(Some(made.main_color()), Some(made))], cx);
@@ -114,8 +105,6 @@ fn the_picker_s_theme_shows_at_once_and_gives_way_to_the_kept_one(cx: &mut TestA
     });
 }
 
-/// Remove Theme Color in the Space's menu takes its theme and colour away, and the menu offers it
-/// no more once the core says the Space has none.
 #[gpui::test]
 fn remove_theme_color_takes_the_space_back_to_the_accent(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -144,9 +133,6 @@ fn remove_theme_color_takes_the_space_back_to_the_accent(cx: &mut TestAppContext
     );
 }
 
-/// ilo's menu takes the window's look: light where the Space's theme makes it light, dark where
-/// it makes it dark, and the system's where it's automatic; its accent, for capture's markup, the
-/// Space's in that look. The Space's menu keeps Delete Space apart, below a line.
 #[gpui::test]
 fn the_menu_takes_the_windows_look(cx: &mut TestAppContext) {
     use crate::menu::Highlight;
@@ -171,7 +157,6 @@ fn the_menu_takes_the_windows_look(cx: &mut TestAppContext) {
             shell.set_spaces(vec![entry(Some(theme.main_color()), Some(theme))], cx);
             shell.set_space(1, cx);
         });
-        // The system's appearance is read as the window draws.
         cx.run_until_parked();
         shell.update(cx, |shell, cx| {
             shell.space_menu(1, point(px(100.), px(112.)), cx)
@@ -209,8 +194,6 @@ fn the_menu_takes_the_windows_look(cx: &mut TestAppContext) {
     assert!(delete.destructive && line.parent.is_none());
 }
 
-/// Capture mode, started in the window's look, takes it again as the system's appearance or the
-/// Space's theme changes it (#861).
 #[gpui::test]
 fn capture_mode_follows_the_windows_look(cx: &mut TestAppContext) {
     use crate::theme::Appearance;
@@ -239,7 +222,6 @@ fn capture_mode_follows_the_windows_look(cx: &mut TestAppContext) {
             );
             shell.set_space(1, cx);
         });
-        // The system's appearance is read as the window draws.
         cx.run_until_parked();
         assert_eq!(
             light(),
@@ -249,10 +231,6 @@ fn capture_mode_follows_the_windows_look(cx: &mut TestAppContext) {
     }
 }
 
-/// View › Appearance stands in for the system's: light or dark turns a Space with no theme, or an
-/// automatic one, that way, a theme that forces its own keeps it, and automatic gives back the
-/// system's. The host keeps the choice, the menu bar checks it, and the command bar offers the
-/// other two.
 #[gpui::test]
 fn the_apps_appearance_stands_in_for_the_systems(cx: &mut TestAppContext) {
     use crate::shell::commands::{Command, ShellHandle, bar_commands};
@@ -309,7 +287,6 @@ fn the_apps_appearance_stands_in_for_the_systems(cx: &mut TestAppContext) {
     );
 }
 
-/// The shell with Space 1 as `entry` has it, on a host that records what it asks of the core.
 fn recorded(
     color: Option<u32>,
     theme: Option<Theme>,
@@ -326,7 +303,6 @@ fn recorded(
     (shell, host, cx)
 }
 
-/// What the shell asks of the core to give Space 1 `theme`, or take its theme away.
 fn gives(theme: Option<Theme>) -> [String; 2] {
     match theme {
         Some(theme) => [
@@ -337,7 +313,6 @@ fn gives(theme: Option<Theme>) -> [String; 2] {
     }
 }
 
-/// ⌘Z takes a picked theme back to none, the system's accent, and ⇧⌘Z gives it again.
 #[gpui::test]
 fn a_picked_theme_undoes_to_the_accent_and_redoes(cx: &mut TestAppContext) {
     let (shell, host, cx) = recorded(None, None, cx);
@@ -358,8 +333,6 @@ fn a_picked_theme_undoes_to_the_accent_and_redoes(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), gives(Some(made)));
 }
 
-/// The picker hands the theme on each frame of a drag and keeps it on letting go, which is one
-/// step: ⌘Z goes back to the theme before the drag, not to a frame of it.
 #[gpui::test]
 fn a_drag_in_the_picker_undoes_as_one_step(cx: &mut TestAppContext) {
     let before = Theme::at(0.5, 0.).with_count(2);
@@ -384,7 +357,6 @@ fn a_drag_in_the_picker_undoes_as_one_step(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), gives(Some(before)));
 }
 
-/// ⌘Z after Remove Theme Color gives the Space its theme and colour back.
 #[gpui::test]
 fn remove_theme_color_undoes(cx: &mut TestAppContext) {
     let theme = Theme::at(0.5, 0.).with_count(3);
@@ -402,9 +374,6 @@ fn remove_theme_color_undoes(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), gives(Some(theme)));
 }
 
-/// Where nothing blurs what's behind the window, its ground is opaque, the same look the rows that
-/// cover the window take, in both tones, so nothing behind shows through the tint (#3676). Where
-/// something blurs it, the ground is the tint alone, over the material.
 #[gpui::test]
 fn the_window_is_opaque_where_nothing_blurs_what_is_behind_it(cx: &mut TestAppContext) {
     let (shell, cx) = shell(None, None, cx);
@@ -428,7 +397,6 @@ fn the_window_is_opaque_where_nothing_blurs_what_is_behind_it(cx: &mut TestAppCo
             shell.blurred = false;
             let ground = shell.window_tint();
             assert_eq!(ground.a, 1., "{tone:?}: {ground:?}");
-            // A Space without a theme has no tint over the ground.
             let fill = shell.window_fill().to_rgb();
             let channels = |c: Rgba| [c.r, c.g, c.b, c.a];
             let same = channels(ground)
@@ -443,8 +411,6 @@ fn the_window_is_opaque_where_nothing_blurs_what_is_behind_it(cx: &mut TestAppCo
     }
 }
 
-/// The window's tint is drawn at the user's transparency level, and draws again as soon as it's
-/// set, as the first run's step promises (#4128).
 #[gpui::test]
 fn the_window_draws_again_at_each_transparency_level(cx: &mut TestAppContext) {
     use crate::transparency::{self, Transparency};
@@ -469,9 +435,6 @@ fn the_window_draws_again_at_each_transparency_level(cx: &mut TestAppContext) {
     _ = std::fs::remove_dir_all(&dir);
 }
 
-/// With Developer Mode on, the shown tab's plate is the palette's, at every transparency level,
-/// and the outline that marks the mode lays no fill of its own. A plate firmer than the palette
-/// reckoned took its title under text's minimum over a bright window.
 #[gpui::test]
 fn developer_mode_leaves_the_shown_tabs_plate_as_it_is(cx: &mut TestAppContext) {
     use crate::shell::commands::Command;
@@ -487,7 +450,6 @@ fn developer_mode_leaves_the_shown_tabs_plate_as_it_is(cx: &mut TestAppContext) 
         shell.set_tabs(1, Vec::new(), vec![1], Vec::new(), Folders::default(), cx);
         shell.set_selected(1, cx);
     });
-    // The fill the shown row's plate is laid in, drawn again with the page in the mode or out.
     let laid = |developer_mode, cx: &mut VisualTestContext| {
         SHOWN_FILL.set(None);
         shell.update(cx, |shell, cx| {
@@ -520,7 +482,6 @@ fn developer_mode_leaves_the_shown_tabs_plate_as_it_is(cx: &mut TestAppContext) 
                 Some(palette.shown(0.)),
                 "{tone:?} {level:?}, in the mode"
             );
-            // Out of it, the line is the open pane (pane.rs), which lays no plain plate.
             assert_eq!(off, None, "{tone:?} {level:?}, out of it");
             let mut outline = developer_outline(&palette, PLATE_RADIUS);
             assert!(outline.style().background.is_none(), "{tone:?} {level:?}");

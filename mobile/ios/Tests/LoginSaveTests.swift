@@ -5,9 +5,6 @@ import WebKit
 
 @testable import ilo
 
-// Every name, password and site here is made up, and every page is this test's own.
-
-/// An account's passwords that says of each login what the test set it to say.
 @MainActor private final class Kept: IloPasswords {
   var all: [SavedLogin] = []
   var says = LoginSaving.save
@@ -36,7 +33,6 @@ private func freshSettings() -> Settings {
   return Settings(defaults: defaults)
 }
 
-/// The offer's own decisions, with the clock in the test's hands.
 @Suite @MainActor struct LoginSaveTests {
   let origin = "https://example.org"
   let login = UsedLogin(origin: "https://example.org", username: "ann@example.org", password: Hidden("made-up-zebra"))
@@ -48,7 +44,6 @@ private func freshSettings() -> Settings {
     { ($0, kind) }
   }
 
-  /// A tab on the sign-in page, whose form was just sent.
   private func sent(_ login: UsedLogin? = nil) -> LoginSave {
     let save = LoginSave()
     save.committed(at: page)
@@ -56,7 +51,6 @@ private func freshSettings() -> Settings {
     return save
   }
 
-  /// A tab whose sign-in took: the page that follows shows no password field.
   private func offered(_ kind: LoginSave.Kind = .save) -> LoginSave {
     let save = sent()
     save.asked(.formSubmitted)
@@ -81,14 +75,12 @@ private func freshSettings() -> Settings {
     save.committed(at: page)
     save.heard(shows: true, now: start, judge: yes())
     #expect(save.offer == nil && !save.holdsLogin)
-    // And what the page says later changes nothing.
     save.heard(shows: false, now: start, judge: yes())
     #expect(save.offer == nil)
   }
 
   @Test func `a form whose field leaves its page is offered there, and one typed in again isn't`() {
     let save = sent()
-    // A word from another frame's form is no word on this one.
     save.left("https://example.com", now: start, judge: yes())
     #expect(save.offer == nil)
     save.left(origin, now: start, judge: yes())
@@ -113,7 +105,6 @@ private func freshSettings() -> Settings {
     typed.committed(at: home)
     typed.heard(shows: false, now: start, judge: yes())
     #expect(typed.offer == nil && !typed.holdsLogin)
-    // A page that goes on by its own script is.
     let script = sent()
     script.asked(.other)
     script.committed(at: home)
@@ -135,7 +126,6 @@ private func freshSettings() -> Settings {
     save.committed(at: page)
     save.used(login, judge: { _ in nil })
     #expect(!save.holdsLogin)
-    // And one it has got by the time the page moved on is dropped then.
     let late = sent()
     late.committed(at: home)
     late.heard(shows: false, now: start, judge: { _ in nil })
@@ -150,7 +140,6 @@ private func freshSettings() -> Settings {
     save.tick(now: start.addingTimeInterval(8))
     #expect(save.offer?.phase == .row)
     #expect(save.next == nil)
-    // A row stays a row, however long.
     save.tick(now: start.addingTimeInterval(8000))
     #expect(save.offer?.phase == .row && save.holdsLogin)
 
@@ -167,7 +156,6 @@ private func freshSettings() -> Settings {
     #expect(save.offer?.phase == .chip(until: .distantFuture))
     save.putAway()
     #expect(save.offer?.phase == .row)
-    // Holding nothing, or the row, does nothing.
     save.hold()
     #expect(save.offer?.phase == .row)
   }
@@ -178,11 +166,9 @@ private func freshSettings() -> Settings {
     #expect(save.offer != nil)
     save.committed(at: URL(string: "https://example.com/"))
     #expect(save.offer == nil && !save.holdsLogin)
-    // Back on the site, it's not offered again.
     save.committed(at: home)
     #expect(save.offer == nil)
 
-    // A sign-in on one site that lands on another stays with both.
     let across = sent()
     across.asked(.formSubmitted)
     across.committed(at: URL(string: "https://app.example.org/"))
@@ -199,7 +185,6 @@ private func freshSettings() -> Settings {
     let save = offered()
     save.heard(shows: true, now: start, judge: yes())
     #expect(save.offer == nil && !save.holdsLogin)
-    // Once it waits in the sheet, a password field on a later page is another matter.
     let row = offered()
     row.putAway()
     row.heard(shows: true, now: start, judge: yes())
@@ -208,7 +193,6 @@ private func freshSettings() -> Settings {
 
   @Test func `a saved login says so for a second, and its password is gone from memory at once`() {
     let save = offered(.update)
-    // Its row is in the page's sheet while the chip stands, and gone once it's taken.
     #expect(save.offer?.stands == true)
     save.saved(now: start.addingTimeInterval(3))
     #expect(save.offer?.phase == .saved(until: start.addingTimeInterval(4)))
@@ -231,8 +215,6 @@ private func freshSettings() -> Settings {
     }
     #expect(dumped.contains("ann@example.org"))
   }
-
-  // MARK: What is offered
 
   private func judged(
     _ login: UsedLogin? = nil, isPrivate: Bool = false, settings: Settings = freshSettings(), from kept: Kept?
@@ -260,14 +242,11 @@ private func freshSettings() -> Settings {
     let never = freshSettings()
     never.neverSave(for: origin)
     #expect(judged(settings: never, from: kept) == nil)
-    // Another site's "never" is no word on this one, nor is this one's on its other port.
     #expect(judged(UsedLogin(origin: "https://example.org:8443", username: "ann", password: Hidden("made-up")), settings: never, from: kept) == .save)
     never.offerToSave(for: origin)
     #expect(judged(settings: never, from: kept) == .save)
-    // An empty password, or an origin that's no web page's, is nothing to save.
     #expect(judged(UsedLogin(origin: origin, username: "ann", password: Hidden("")), from: kept) == nil)
     #expect(judged(UsedLogin(origin: "file://", username: "ann", password: Hidden("made-up")), from: kept) == nil)
-    // None of those but the other port's and the one offered again asked the account.
     #expect(kept.asked.count == 2)
   }
 
@@ -280,7 +259,6 @@ private func freshSettings() -> Settings {
     #expect(one?.kind == .update && one?.login.username == "ann@example.org")
     kept.all.append(SavedLogin(id: "2", username: "bo@example.org", realm: "https://example.org/"))
     #expect(LoginSave.judge(nameless, isPrivate: false, settings: freshSettings(), passwords: kept) == nil)
-    // A login saved for another site doesn't count, whatever the account answered.
     kept.all = [SavedLogin(id: "3", username: "cy@example.org", realm: "https://example.com/")]
     kept.says = .save
     #expect(LoginSave.judge(nameless, isPrivate: false, settings: freshSettings(), passwords: kept)?.login.username == "")
@@ -307,7 +285,6 @@ private func freshSettings() -> Settings {
     #expect(LoginSave.label(for: offer) == "Update password")
     offer.login.username = ""
     #expect(LoginSave.detail(of: offer, on: home) == "example.org")
-    // A form in a frame of another site's is saved for that site, which the chip names.
     let framed = LoginSave.Offer(
       login: UsedLogin(origin: "https://pay.example.com", username: "ann@example.org", password: Hidden("made-up"), mainFrame: false),
       kind: .save, phase: .row)
@@ -333,11 +310,9 @@ private func freshSettings() -> Settings {
   }
 }
 
-/// The script that reads a sent form, on a page in a web view, added as the app adds it.
 @Suite @MainActor struct LoginUsedScriptTests {
   private final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     var done: CheckedContinuation<Void, Never>?
-    /// Each word the script sent: a login as "username|password", or "left" or "edited".
     var said: [String] = []
     var origins: Set<String> = []
 
@@ -357,7 +332,6 @@ private func freshSettings() -> Settings {
     }
   }
 
-  /// A form that stays where it is when it's sent, as a page that signs in by its own script.
   private static func form(_ fields: String) -> String {
     "<form onsubmit='window.sent = true; return false'>\(fields)<button id=go>Go</button></form>"
   }
@@ -377,7 +351,6 @@ private func freshSettings() -> Settings {
     return (web, page)
   }
 
-  /// Runs a script as the page's own, then waits until all the app's script said has arrived.
   private func page(_ web: WKWebView, _ script: String) async throws {
     _ = try await web.callAsyncJavaScript(script, in: nil, contentWorld: .page)
     _ = try await web.callAsyncJavaScript("return 1", in: nil, contentWorld: .defaultClient)
@@ -387,7 +360,6 @@ private func freshSettings() -> Settings {
     try await page(web, "document.getElementById('\(id)').click()")
   }
 
-  /// What the script says of a page whose button was tapped.
   private func said(_ body: String) async throws -> [String] {
     let (web, heard) = try await open(body)
     try await tap(web)
@@ -412,7 +384,6 @@ private func freshSettings() -> Settings {
     ] {
       #expect(try await said(Self.form("<input type=email name=login value='ann@example.org'><input type=password name=secret value='made-up'>\(field)")).isEmpty)
     }
-    // A field nobody can see is no password the user typed.
     #expect(try await said(Self.form("<input type=password name=secret value='made-up' style='display:none'>")).isEmpty)
   }
 
@@ -445,7 +416,6 @@ private func freshSettings() -> Settings {
     let (web, heard) = try await open(fields)
     try await page(web, "document.getElementById('pass').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))")
     #expect(heard.said == ["ann@example.org|made-up"])
-    // A tap on what's no button reads nothing.
     let (other, quiet) = try await open(fields + "<p id=go>Read more</p>")
     try await tap(other)
     #expect(quiet.said.isEmpty)
@@ -454,7 +424,6 @@ private func freshSettings() -> Settings {
   @Test func `a field that leaves the page after its form was sent is said to have left`() async throws {
     let (web, heard) = try await open(Self.signIn)
     try await tap(web)
-    // Greyed out while the page asks its server: it hasn't gone anywhere.
     try await page(web, "const field = document.getElementById('pass'); field.disabled = true; field.className = 'busy'")
     try await Task.sleep(for: .milliseconds(600))
     #expect(heard.said.count == 1)
@@ -482,7 +451,6 @@ private func freshSettings() -> Settings {
     try await tap(web)
     try await page(web, "const field = document.getElementById('pass'); field.focus(); document.execCommand('insertText', false, 'x')")
     #expect(heard.said == ["ann@example.org|made-up one", "edited"])
-    // And it's done with that form until it's sent again.
     try await page(web, "document.querySelector('form').remove()")
     try await Task.sleep(for: .milliseconds(600))
     #expect(heard.said.count == 2)
@@ -508,8 +476,6 @@ private func freshSettings() -> Settings {
   }
 }
 
-/// A sign-in in a tab of the browser, on a site this test serves, with a made-up account that
-/// keeps what's saved to it in memory.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct LoginSaveFlowTests {
   private let directory = URL.temporaryDirectory.appending(path: "save-tests-\(UUID().uuidString)")
   private let suite = "save-tests-\(UUID().uuidString)"
@@ -530,9 +496,6 @@ private func freshSettings() -> Settings {
     </form>
     """
 
-  /// A site with a sign-in: a password with "wrong" in it gets the form again, any other is
-  /// sent on to /home. /direct answers its form with the page itself, without sending the
-  /// browser on. /app signs in by script, and takes its form away when the password is right.
   private func site(framing other: Loopback? = nil) async throws -> Loopback {
     let framed = other?.url("/framed").absoluteString ?? ""
     return try await Loopback { request in
@@ -558,7 +521,6 @@ private func freshSettings() -> Settings {
           </script>
           """)
       case ("GET", "/shop"): return .html("<title>Shop</title><p>Pay here.</p><iframe src='\(framed)' width=300 height=200></iframe>")
-      // A frame's page that signs itself in, as a test can't reach into another site's frame.
       case ("GET", "/framed"):
         return .html(
           """
@@ -578,7 +540,6 @@ private func freshSettings() -> Settings {
     return tab
   }
 
-  /// Fills the page's sign-in fields and taps its button, as the page's user would.
   private func signIn(_ tab: WebTab, as username: String = "ann@example.org", with password: String) async {
     _ = try? await tab.webView.callAsyncJavaScript(
       """
@@ -588,7 +549,6 @@ private func freshSettings() -> Settings {
       """, arguments: ["username": username, "password": password], in: nil, contentWorld: .page)
   }
 
-  /// Waits for the page at `path`, and for all its scripts have said by then to be heard.
   private func arrived(_ tab: WebTab, at path: String) async -> Bool {
     guard await eventually({ await tab.shows(path) }) else { return false }
     _ = try? await tab.webView.callAsyncJavaScript("return 1", in: nil, contentWorld: .defaultClient)
@@ -659,7 +619,6 @@ private func freshSettings() -> Settings {
     await signIn(tab, with: "made-up-wrong")
     #expect(await arrived(tab, at: "/session"))
     #expect(tab.loginSave.offer == nil && !tab.loginSave.holdsLogin)
-    // The same tab, with the right one, is offered: it was the form coming back that said no.
     await signIn(tab, with: "made-up-right")
     #expect(await eventually { tab.loginSave.offer != nil })
   }
@@ -709,7 +668,6 @@ private func freshSettings() -> Settings {
     let tab = try await open("/login", in: browser, on: server)
     await signIn(tab, with: "made-up-one")
     #expect(await eventually { tab.loginSave.offer != nil })
-    // "Never for this site", from the chip.
     tab.neverSaveOfferedLogin()
     #expect(tab.loginSave.offer == nil && !tab.loginSave.holdsLogin)
     #expect(browser.settings.neverSaves == [origin(of: server)])
@@ -723,7 +681,6 @@ private func freshSettings() -> Settings {
     #expect(await arrived(tab, at: "/home"))
     #expect(tab.loginSave.offer == nil && !tab.loginSave.holdsLogin)
 
-    // "Offer again", from the Space's sheet.
     browser.settings.offerToSave(for: origin(of: server))
     browser.settings.offersToSave = false
     try await signsInAgain()
@@ -760,7 +717,6 @@ private func freshSettings() -> Settings {
     let tab = try await open("/login", in: browser, on: server)
     await signIn(tab, with: "made-up-one")
     #expect(await eventually { tab.loginSave.offer != nil })
-    // Another page of the site keeps it.
     _ = await tab.run("document.querySelector('a').click()")
     #expect(await eventually { await tab.shows("/books") })
     #expect(tab.loginSave.offer != nil)
@@ -769,13 +725,11 @@ private func freshSettings() -> Settings {
     #expect(tab.loginSave.offer == nil && !tab.loginSave.holdsLogin)
   }
 
-  /// Every file under the test's directory.
   private func files() -> [URL] {
     guard let all = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
     return all.compactMap { $0 as? URL }.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
   }
 
-  /// Whether `data` holds `text`, as bytes or as the two-byte characters a property list writes.
   private func holds(_ data: Data, _ text: String) -> Bool {
     data.range(of: Data(text.utf8)) != nil || data.range(of: text.data(using: .utf16LittleEndian)!) != nil
       || data.range(of: text.data(using: .utf16BigEndian)!) != nil
@@ -790,14 +744,12 @@ private func freshSettings() -> Settings {
     let password = "made-up-quokka-7731"
     await signIn(tab, with: password)
     #expect(await eventually { tab.loginSave.offer != nil })
-    // Written down while the offer stands, as the app does when it leaves the screen.
     #expect(await eventually { await tab.shows("/home") && !tab.webView.isLoading })
     #expect(!tab.stateHoldsPost)
     browser.background()
     #expect(await eventually { await browser.cache.saved(of: tab.id) != nil })
     let first = try #require(await browser.cache.saved(of: tab.id)).state
     #expect(!holds(first, password))
-    // Dropped: the tab goes to another site.
     tab.load(elsewhere.url("/books"), entered: true)
     #expect(await eventually { await tab.shows("/books") && !tab.webView.isLoading })
     #expect(tab.committedURL == elsewhere.url("/books"))
@@ -806,7 +758,6 @@ private func freshSettings() -> Settings {
     await history.settled()
     #expect(await eventually { await browser.cache.saved(of: tab.id)?.state != first })
 
-    // The page was reached, and written: the check has something to look through.
     #expect(try await history.store.visits(limit: 10).contains { $0.url == server.url("/home") })
     let state = try #require(await browser.cache.saved(of: tab.id)).state
     #expect(!state.isEmpty)
@@ -833,15 +784,12 @@ private func freshSettings() -> Settings {
     await signIn(tab, with: password)
     #expect(await eventually { tab.loginSave.offer != nil })
     #expect(await eventually { await tab.shows("/direct") && !tab.webView.isLoading })
-    // WebKit keeps the form's answers with the page they brought, in the state it hands out.
     #expect(tab.stateHoldsPost)
     browser.background()
-    // Still so with that page behind the one showing.
     tab.load(server.url("/books"), entered: true)
     #expect(await eventually { await tab.shows("/books") && !tab.webView.isLoading })
     #expect(tab.stateHoldsPost)
 
-    // Another tab's state is written at the same time: once it's there, this one's would be.
     let other = try await open("/books", in: browser, on: server)
     #expect(await eventually { !other.webView.isLoading })
     browser.background()

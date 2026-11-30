@@ -1,8 +1,3 @@
-//! What a Chromium-based browser's profile holds: its bookmarks, from its `Bookmarks`, the tabs it
-//! had open, from its last session (session.rs), its history, from its `History`, and its saved
-//! addresses, from its `Web Data`, both SQLite files. Web Data holds cards too, encrypted, which
-//! are never read. Arc's sidebar is arc.rs's.
-
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -16,10 +11,8 @@ use super::{
     read::{Copy, micros},
 };
 
-/// Chromium's times count microseconds from 1601, 11,644,473,600 seconds before 1970.
 const FROM_1601: i64 = 11_644_473_600_000_000;
 
-/// What of `picked` the profile at `path` has, its history since `since`.
 pub fn read(path: &Path, picked: &[Kind], since: SystemTime) -> Result<Read, ReadError> {
     let mut read = Read::default();
     let bookmarks = path.join("Bookmarks");
@@ -43,9 +36,6 @@ pub fn read(path: &Path, picked: &[Kind], since: SystemTime) -> Result<Read, Rea
     Ok(read)
 }
 
-/// The addresses saved in the `Web Data` file at `path`, the user's own and their account's, with
-/// each field as Chromium keeps it. Since Web Data's version 134 they're in one table, before it in
-/// one for the user's own and one for their account's. It reads a copy, as history() does.
 pub fn addresses(path: &Path) -> Result<Vec<Address>, ReadError> {
     let copy = Copy::of(path)?;
     let db = copy.open()?;
@@ -91,9 +81,6 @@ pub fn addresses(path: &Path) -> Result<Vec<Address>, ReadError> {
     Ok(addresses.into_iter().map(|(_, address)| address).collect())
 }
 
-/// A profile's bookmarks as pinned tabs and folders: the bar's at the top, or in a folder of its
-/// name once it holds more than BAR_ROWS, then the other bookmarks and the phone's, each in a
-/// folder of its name. Pages that can't open here and folders left empty stay out.
 pub fn bookmarks(json: &str) -> Result<Vec<Node>, String> {
     let root: Value = serde_json::from_str(json).map_err(|error| error.to_string())?;
     let roots = root.get("roots").ok_or("no bookmarks in the file")?;
@@ -116,7 +103,6 @@ pub fn bookmarks(json: &str) -> Result<Vec<Node>, String> {
     ))
 }
 
-/// A bookmark folder's children that come in.
 fn nodes(folder: &Value) -> Vec<Node> {
     let children = folder.get("children").and_then(Value::as_array);
     let text = |node: &Value, key| {
@@ -152,9 +138,6 @@ fn nodes(folder: &Value) -> Vec<Node> {
         .collect()
 }
 
-/// The pages of the `History` file at `path` visited since `since`, the latest first, but for
-/// those Chromium hides, such as a frame's, and those that can't open here. It reads a copy, as the
-/// browser keeps the file locked while it runs.
 pub fn history(path: &Path, since: SystemTime) -> Result<Vec<Page>, ReadError> {
     let copy = Copy::of(path)?;
     let db = copy.open()?;

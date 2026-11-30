@@ -9,7 +9,6 @@
 namespace browser_core {
 namespace {
 
-// A node of an accessibility tree as DevTools gives it.
 base::Value Node(std::string id,
                  std::string parent,
                  std::string role,
@@ -40,7 +39,6 @@ TEST(SelectChoicesTest, ASelectsOptionsComeInThePagesOrderGroupsTooWithoutWhichI
   nodes.Append(Node("6", "3", "option", "Maybe"));
   nodes.Append(Node("7", "5", "option", "No"));
   nodes.Append(Node("8", "5", "option", ""));
-  // The option the user chose says so in its properties, which the choices never read.
   nodes[4].GetDict().Set(
       "properties",
       base::ListValue().Append(base::DictValue().Set("name", "selected").Set(
@@ -53,10 +51,8 @@ TEST(SelectChoicesTest, ASelectsOptionsComeInThePagesOrderGroupsTooWithoutWhichI
 TEST(SelectChoicesTest, WhatsUnderAnotherFieldIsNeverAChoice) {
   base::ListValue nodes;
   nodes.Append(Node("1", "", "RootWebArea", "Form", {"2", "4"}));
-  // A field's text, as Chromium puts what was typed or filled under it.
   nodes.Append(Node("2", "1", "textbox", "Email", {"3"}));
   nodes.Append(Node("3", "2", "StaticText", "ada@example.com"));
-  // A list of the page's own, its options already in the outline.
   nodes.Append(Node("4", "1", "listbox", "Size", {"5"}));
   nodes.Append(Node("5", "4", "option", "M"));
   EXPECT_TRUE(SelectChoices(nodes).empty());
@@ -73,5 +69,5 @@ TEST(SelectChoicesTest, AnOptionsNameIsOneSpacedAsTheOutlineShowsNamesNoBreakSpa
             (std::vector<std::string>{"Bravo 5678 (closed)", "Charlie 9012"}));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

@@ -1,10 +1,3 @@
-//! The move's Welcome (#4510): its words and what the update kept, as a chip for each thing there
-//! is of it (MV3), beside the user's own sidebar, drawn by the sidebar's parts. Their Spaces,
-//! favourites and pinned tabs arrive into it one after another, each chip coming up as its part
-//! does, then the knot ties them off and the picture holds for as long as the step is open: it
-//! plays once, as a picture that doesn't change has nothing to restart. With Reduce Motion it's
-//! the finished sidebar, still.
-
 use gpui::{
     AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, div, px, svg,
 };
@@ -21,7 +14,6 @@ use crate::tokens::shell::{
     TILE_HEIGHT, TILE_RADIUS,
 };
 
-/// What the profile ilo last opened still has.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) struct Kept {
     pub spaces: usize,
@@ -31,7 +23,6 @@ pub(super) struct Kept {
     pub sync: bool,
 }
 
-/// What a chip counts.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Chip {
     Spaces,
@@ -41,7 +32,6 @@ pub(super) enum Chip {
     Sync,
 }
 
-/// A chip for each thing kept, in MV3's order, with what it counts. One at 0 is left out.
 pub(super) fn kinds(kept: Kept) -> Vec<(Chip, String)> {
     let count = |chip: Chip, count: usize, one: &str, many: &str| match count {
         0 => None,
@@ -60,26 +50,18 @@ pub(super) fn kinds(kept: Kept) -> Vec<(Chip, String)> {
     .collect()
 }
 
-/// The chips' words.
 pub(super) fn chips(kept: Kept) -> Vec<String> {
     kinds(kept).into_iter().map(|(_, words)| words).collect()
 }
 
-/// A part of the picture, as it arrives.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Part {
-    /// A Space's window.
     Space(u64),
-    /// A favourite's tile.
     Favorite(u64),
-    /// A pinned row of the Space in front: a tab or a folder.
     Pinned(u64),
-    /// One of its Today tabs.
     Today(u64),
 }
 
-/// The picture of the user's sidebar: the Space in front, the Spaces behind it nearest first, and
-/// every part in the order it arrives.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct Picture {
     pub front: u64,
@@ -87,27 +69,21 @@ pub(super) struct Picture {
     pub parts: Vec<Part>,
 }
 
-/// The picture `at` seconds after it started: how far each part has arrived and how far the knot
-/// is tied.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct Frame {
     pub parts: Vec<f32>,
     pub knot: f32,
 }
 
-/// The large surfaces' curve each part arrives on.
 fn ease(x: f32) -> f32 {
     let [x1, y1, x2, y2] = t::MOVED_EASE;
     along([x1, y1, x2, y2], x)
 }
 
-/// The cord's curve, DRAW, as the knot ties.
 fn draw(x: f32) -> f32 {
     along(t::DRAW, x)
 }
 
-/// Where `curve` is at `x`, exactly 0 before it and 1 after, as a part not yet started or all in
-/// is.
 fn along([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
     match x {
         x if x <= 0. => 0.,
@@ -117,24 +93,20 @@ fn along([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
 }
 
 impl Picture {
-    /// When part `index` starts to arrive.
     fn start(index: usize) -> f32 {
         let [_, stagger, _] = t::MOVED_ARRIVE;
         index as f32 * stagger
     }
 
-    /// When the knot starts to tie: once the last part is in.
     fn tie_at(&self) -> f32 {
         let [arrive, _, _] = t::MOVED_ARRIVE;
         Self::start(self.parts.len().saturating_sub(1)) + arrive
     }
 
-    /// When the picture is finished: the parts in and the knot tied. It holds from then on.
     pub(super) fn finished_at(&self) -> f32 {
         self.tie_at() + t::MOVED_TIE
     }
 
-    /// The picture `at` seconds after it started, or finished and still, with Reduce Motion.
     pub(super) fn frame(&self, at: Option<f32>) -> Frame {
         let Some(at) = at else {
             return Frame {
@@ -152,8 +124,6 @@ impl Picture {
         }
     }
 
-    /// How far `chip` has come up `at` seconds after the picture started: with its part's first
-    /// arrival, or the knot for what the sidebar doesn't show.
     pub(super) fn lit(&self, chip: Chip, at: Option<f32>) -> f32 {
         let Some(at) = at.filter(|&at| at < self.finished_at()) else {
             return 1.;
@@ -169,26 +139,17 @@ impl Picture {
     }
 }
 
-/// What the picture and its chips last drew, for a test to read them arrive.
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Drawn {
-    /// Each Space's window, back to front, and how far it has arrived.
     pub spaces: Vec<(u64, f32)>,
-    /// Each sheet behind the front window and its left, top and distance from the plane's right.
     pub sheets: Vec<(u64, [f32; 3])>,
-    /// The favourites' tiles and how far each has arrived.
     pub tiles: Vec<(u64, f32)>,
-    /// The pinned folders' names.
     pub folders: Vec<SharedString>,
-    /// The front Space's tab rows, pinned then Today's, and how far each has arrived.
     pub rows: Vec<(SharedString, f32)>,
-    /// How many of those rows are pinned tabs.
     pub pinned: usize,
     pub knot: f32,
-    /// The front Space's name over its rows, none where the sidebar hides it.
     pub name: Option<SharedString>,
-    /// Each chip and how far it has come up.
     pub chips: Vec<(String, f32)>,
 }
 
@@ -197,7 +158,6 @@ thread_local! {
     pub(super) static DRAWN: std::cell::RefCell<Drawn> = std::cell::RefCell::default();
 }
 
-/// Writes what the picture draws, for a test.
 #[cfg(test)]
 fn drawn(write: impl FnOnce(&mut Drawn)) {
     DRAWN.with_borrow_mut(write)
@@ -207,9 +167,6 @@ fn drawn(write: impl FnOnce(&mut Drawn)) {
 fn drawn(_: impl FnOnce(&mut Drawn)) {}
 
 impl Shell {
-    /// What the user's own Spaces, extensions and account have. An agent's Space is its own, and
-    /// the browser's ad blocker isn't one the user added. The core keeps no bare count of the
-    /// history, which stays in the profile the move kept, so it's always there.
     pub(super) fn kept(&self, cx: &App) -> Kept {
         let extensions: std::collections::HashSet<&str> = (self.extensions.values().flatten())
             .filter(|extension| extension.removable)
@@ -229,14 +186,10 @@ impl Shell {
         }
     }
 
-    /// The user's own Spaces, not an agent's.
     fn own_spaces(&self) -> impl Iterator<Item = &super::super::Space> {
         (self.spaces.iter()).filter(|space| space.agent.is_empty())
     }
 
-    /// The picture of the user's sidebar: in front their first Space with pinned tabs, or their
-    /// first, and the others behind it, as many as there's room for; in it the favourites, the
-    /// pinned rows as the sidebar lists them, folders and all, and Today's.
     pub(super) fn moved_picture_parts(&self) -> Option<Picture> {
         let [sheets, _, _] = t::MOVED_SHEETS;
         let [favorites, pinned, today] = t::MOVED_ROWS;
@@ -267,8 +220,6 @@ impl Shell {
         })
     }
 
-    /// Whether the Welcome's picture is still arriving, so wants frames; once finished it holds
-    /// still for as long as the step is open.
     pub(super) fn moved_playing(&self, cx: &App) -> bool {
         let (Some(picture), Some(at)) = (self.moved_picture_parts(), self.moved_at(cx)) else {
             return false;
@@ -276,16 +227,12 @@ impl Shell {
         at < picture.finished_at()
     }
 
-    /// The picture's seconds since it started, from the step's content coming; None with Reduce
-    /// Motion, as it's still.
     fn moved_at(&self, cx: &App) -> Option<f32> {
         let onboarding = self.onboarding.as_ref()?;
         (!crate::motion::still(cx))
             .then(|| (onboarding.secs_since(onboarding.since) - t::STEP_FADE).max(0.))
     }
 
-    /// The Welcome's column, centred down the card beside the picture: the title, its line and
-    /// the chips, in a row that wraps, each coming up as its part of the picture arrives.
     pub(super) fn moved_column(
         &self,
         (title, line): (SharedString, SharedString),
@@ -294,7 +241,6 @@ impl Shell {
     ) -> AnyElement {
         let [_, heading_top, size, height] = t::HEADING;
         let [gap, line_size, line_height] = t::LINE;
-        // The chips keep the gap under the line that a step's controls keep under its heading.
         let chips_gap = t::BODY_TOP - (heading_top + height + gap + line_height);
         let [chip_height, radius, inset, chip_size] = t::SMALL_BUTTON;
         let picture = self.moved_picture_parts();
@@ -350,7 +296,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The picture in the plane, as far as it has arrived.
     pub(super) fn moved_picture(&self, cx: &App) -> Option<gpui::Div> {
         let picture = self.moved_picture_parts()?;
         let frame = picture.frame(self.moved_at(cx));
@@ -372,10 +317,6 @@ impl Shell {
         )
     }
 
-    /// The user's sidebar with each part `arrived` as far as it has: the Spaces behind as sheets
-    /// of their own colours, and in front the first's sidebar as the sidebar draws it, on the
-    /// plane's ground: the favourites, the pinned rows and folders, and Today's; then the knot,
-    /// tied `knot` of the way, in the page's middle.
     fn moved_layer(&self, picture: &Picture, arrived: &[f32], knot: f32) -> gpui::Div {
         let [_, _, rise] = t::MOVED_ARRIVE;
         let [inset, _, _] = t::SPACE_PIECE;
@@ -387,8 +328,6 @@ impl Shell {
             return div();
         };
         let palette = self.palette_of(front.id);
-        // A row arrives rising into its place in the list as it fades in, a folder's contents in
-        // by the folder's indent, as the sidebar draws them.
         let row = |part: Part| {
             let (Part::Pinned(row) | Part::Today(row)) = part else {
                 return None;
@@ -476,7 +415,6 @@ impl Shell {
                     .into_any_element(),
             );
         }
-        // The name over the rows, where the sidebar shows it: not for a lone unnamed Space.
         match self.name_row_hidden() {
             true => list.push(div().h(px(BLOCK_GAP)).into_any_element()),
             false => {
@@ -496,7 +434,6 @@ impl Shell {
                 .filter(|part| matches!(part, Part::Today(_)))
                 .filter_map(&row),
         );
-        // The knot in the middle of the page beside the sidebar.
         let [plane_width, plane_height] = [t::PLANE[2], t::PLANE[3]];
         let page = plane_width - inset - SIDEBAR_WIDTH;
         let size = t::MOVED_KNOT;
@@ -514,7 +451,6 @@ impl Shell {
             .top(px(inset + risen(shown)))
             .opacity(shown)
             .child(knot);
-        // The Space behind: a strip of its colour above the front window, in from its sides.
         let sheets: Vec<gpui::Div> = (picture.behind.iter().rev())
             .map(|&space| {
                 let shown = arrived(Part::Space(space));
@@ -527,8 +463,6 @@ impl Shell {
             })
             .collect();
         drawn(|drawn| drawn.spaces.push((front.id, shown)));
-        // Over the sheets, the front window stands on its own ground, lifted as the open tab's
-        // pane is, so the sheets read as Spaces behind it.
         let backing = (self.piece_backing(front.id, inset))
             .top(px(inset + risen(shown)))
             .opacity(shown)
@@ -541,8 +475,6 @@ impl Shell {
 }
 
 impl Shell {
-    /// Leaves one Space with no pinned tabs, as a profile with little in it, for the preview's
-    /// almost empty move.
     pub fn onboarding_sparse(&mut self, cx: &mut Context<Self>) {
         self.spaces.truncate(1);
         if let Some(space) = self.spaces.first_mut() {
@@ -552,15 +484,11 @@ impl Shell {
     }
 }
 
-/// The sheet behind the front window, which is `inset` from the plane's left and top and runs to
-/// its right: the sheet's left, top and distance from the plane's right edge, the front's, in by
-/// the sheet's inset on each side and up by its rise.
 fn sheet_frame(inset: f32) -> [f32; 3] {
     let [_, side, rise] = t::MOVED_SHEETS;
     [inset + side, inset - rise, side]
 }
 
-/// A Space's pinned tabs, not its folders.
 fn own_pinned(space: &super::super::Space) -> impl Iterator<Item = u64> + '_ {
     (space.pinned.iter().copied()).filter(|&row| !space.is_folder(row))
 }
@@ -606,7 +534,6 @@ mod tests {
         }
     }
 
-    /// The parts arrive one after another on the large surfaces' timing, then the knot ties.
     #[test]
     fn the_parts_arrive_in_turn_then_the_knot_ties() {
         let [arrive, stagger, _] = t::MOVED_ARRIVE;
@@ -632,8 +559,6 @@ mod tests {
         );
     }
 
-    /// It plays once: no part or the knot ever goes back, and from the moment it's finished every
-    /// frame is the finished picture, however long the step stays open.
     #[test]
     fn the_picture_plays_once_and_never_restarts() {
         let picture = picture();

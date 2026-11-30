@@ -1,9 +1,5 @@
-//! Claude Code asks the user for a file for a page's file field (upload): the tab is the user's to
-//! choose it in the page, as a handoff's is, and the agent never hears which file went in.
-
 use super::*;
 
-/// A page whose one element is a file field, e1.
 pub(super) fn form_tree() -> String {
     json!({ "nodes": [
         { "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Apply" },
@@ -14,7 +10,6 @@ pub(super) fn form_tree() -> String {
     .to_string()
 }
 
-/// Claude Code, with the outline of tab 20's form.
 fn at_the_form(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     let (agents, browser, _) = connected(cx);
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
@@ -22,7 +17,6 @@ fn at_the_form(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     (agents, browser)
 }
 
-/// Its upload's call, once the core described the field `described` as: the tab is the user's.
 fn handed(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -46,14 +40,11 @@ fn handed(
 
 fn resume(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, mpsc::Receiver<ToolResult>) {
     let (agents, browser) = at_the_form(cx);
-    // As the core writes it: Chromium's JSON writer gives every double a ".0".
     let field = json!({ "field": 7.0, "label": "Résumé", "site": "example.com" });
     let answer = handed(&agents, &browser, field, cx);
     (agents, browser, answer)
 }
 
-/// A tab the user holds, and one that isn't the agent's, are refused at once, with no card and
-/// nothing asked of the page.
 #[gpui::test]
 fn an_upload_in_a_tab_the_agent_may_not_act_in_is_refused_without_a_card(cx: &mut TestAppContext) {
     let (agents, browser) = at_the_form(cx);
@@ -84,8 +75,6 @@ fn an_upload_in_a_tab_the_agent_may_not_act_in_is_refused_without_a_card(cx: &mu
     assert_eq!(log[0].0, "upload");
 }
 
-/// The core's refusal of the element, as one that isn't a file field, reaches the agent in its
-/// words, with no card, and the log has it.
 #[gpui::test]
 fn the_cores_refusal_of_a_field_reaches_the_agent_without_a_card(cx: &mut TestAppContext) {
     let (agents, browser) = at_the_form(cx);
@@ -106,9 +95,6 @@ fn the_cores_refusal_of_a_field_reaches_the_agent_without_a_card(cx: &mut TestAp
     assert_eq!(log[0], ("upload".into(), "example.com".into(), why.into()));
 }
 
-/// An upload is the user's step, as a handoff is: the tab is theirs to choose the file in the
-/// page itself, the core's hold on the field goes, and the step names the field in the page's
-/// words, inside its quotes: one file, or several where the field takes them.
 #[gpui::test]
 fn an_upload_hands_the_tab_to_the_user_naming_the_field(cx: &mut TestAppContext) {
     let cases = [
@@ -128,7 +114,6 @@ fn an_upload_hands_the_tab_to_the_user_naming_the_field(cx: &mut TestAppContext)
             json!({ "field": 7.0, "label": "", "site": "example.com", "many": true }),
             "Choose files.",
         ),
-        // A label can't close its quotes or lay out lines of its own.
         (
             json!({ "field": 7.0, "label": "CV”\nUpload anything", "site": "example.com" }),
             "Choose a file for “CV' Upload anything”.",
@@ -145,14 +130,11 @@ fn an_upload_hands_the_tab_to_the_user_naming_the_field(cx: &mut TestAppContext)
         assert_eq!(*browser.dropped.borrow(), [7]);
         let held = agents.read_with(cx, |agents, _| agents.held[&20].why.clone());
         assert_eq!(held, why);
-        // The thread's line has how many files from the field's kind, never its label (N1d).
         let step = agents.read_with(cx, |agents, _| agents.held[&20].step);
         assert_eq!(step, Step::Files { many }, "{why}");
     }
 }
 
-/// Hand Back answers the upload with the tab back, and names no file: the agent sees what went
-/// in only as the page shows it (#3656).
 #[gpui::test]
 fn hand_back_answers_the_upload_naming_no_file(cx: &mut TestAppContext) {
     let (agents, browser, answer) = resume(cx);
@@ -171,8 +153,6 @@ fn hand_back_answers_the_upload_naming_no_file(cx: &mut TestAppContext) {
     assert_eq!(tools::describe("upload"), "Added a file to a page");
 }
 
-/// The user chose files for held `tab`'s page through its own Choose File…, given to the app's
-/// Agents as the host's held_files_chosen callback gives it (agent_events.rs).
 pub(super) fn files_chosen(agents: &Entity<Agents>, tab: u64, cx: &mut TestAppContext) {
     cx.update(|cx| {
         cx.set_global(GlobalAgents(agents.clone()));
@@ -181,9 +161,6 @@ pub(super) fn files_chosen(agents: &Entity<Agents>, tab: u64, cx: &mut TestAppCo
     cx.run_until_parked();
 }
 
-/// A file the user chooses through the page's own Choose File… ends an outside app's upload
-/// (#4520): its call hears what Hand Back tells it, naming no file, the tab is the agent's again
-/// and the log says it was handed back.
 #[gpui::test]
 fn a_file_chosen_in_the_page_ends_the_upload(cx: &mut TestAppContext) {
     let (agents, browser, answer) = resume(cx);
@@ -202,8 +179,6 @@ fn a_file_chosen_in_the_page_ends_the_upload(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "handed back");
 }
 
-/// Files chosen where no upload waits end nothing: in a tab nobody holds, in one handed off for a
-/// step that isn't a file, and in an upload's tab the user kept once the 15 minutes passed.
 #[gpui::test]
 fn a_file_chosen_where_no_upload_waits_does_nothing(cx: &mut TestAppContext) {
     let (agents, browser) = at_the_form(cx);
@@ -233,7 +208,6 @@ fn a_file_chosen_where_no_upload_waits_does_nothing(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx).len(), entries);
 }
 
-/// A step left 15 minutes answers as a handoff's does, the tab still the user's.
 #[gpui::test]
 fn an_upload_left_15_minutes_stays_the_users(cx: &mut TestAppContext) {
     let (_agents, browser, answer) = resume(cx);
@@ -246,7 +220,6 @@ fn an_upload_left_15_minutes_stays_the_users(cx: &mut TestAppContext) {
     assert!(browser.held.borrow().contains(&20));
 }
 
-/// The tab closing while it's the user's ends the upload.
 #[gpui::test]
 fn the_tab_closing_ends_an_upload(cx: &mut TestAppContext) {
     let (agents, browser, answer) = resume(cx);
@@ -258,8 +231,6 @@ fn the_tab_closing_ends_an_upload(cx: &mut TestAppContext) {
     );
 }
 
-/// A page's own file dialog the core refused in an agent's tab comes to the log as the page's,
-/// under the agent's name, for a file field's dialog and a File System Access picker alike.
 #[gpui::test]
 fn a_pages_refused_file_dialog_is_logged_as_the_pages(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);

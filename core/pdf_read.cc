@@ -23,8 +23,6 @@ constexpr float kMostDotsAnInch = 200;
 constexpr float kPointsAnInch = 72;
 constexpr int kJpegQuality = 80;
 
-// Once a process: the reader's is its own, so nothing else there sets PDFium up. No V8 isolate, so
-// a document's JavaScript never runs.
 void InitializePdfium() {
   static const bool initialized = [] {
     FPDF_LIBRARY_CONFIG config = {};
@@ -41,7 +39,6 @@ std::u16string PageText(FPDF_PAGE page) {
   if (count <= 0) {
     return std::u16string();
   }
-  // UTF-16LE, with a NUL after, which the count it returns takes in.
   std::u16string buffer(static_cast<size_t>(count) + 1, u'\0');
   const int written =
       FPDFText_GetText(text.get(), 0, count, reinterpret_cast<unsigned short*>(buffer.data()));
@@ -59,7 +56,6 @@ std::vector<uint8_t> PagePicture(FPDF_PAGE page) {
                                                kOpaque_SkAlphaType))) {
     return {};
   }
-  // PDFium draws into the bitmap's own pixels, white first, as paper is.
   ScopedFPDFBitmap target(FPDFBitmap_CreateEx(size.width(), size.height(), FPDFBitmap_BGRx,
                                               bitmap.getPixels(),
                                               static_cast<int>(bitmap.rowBytes())));
@@ -67,12 +63,12 @@ std::vector<uint8_t> PagePicture(FPDF_PAGE page) {
     return {};
   }
   FPDFBitmap_FillRect(target.get(), 0, 0, size.width(), size.height(), 0xFFFFFFFF);
-  FPDF_RenderPageBitmap(target.get(), page, 0, 0, size.width(), size.height(), /*rotate=*/0,
+  FPDF_RenderPageBitmap(target.get(), page, 0, 0, size.width(), size.height(), 0,
                         FPDF_ANNOT);
   return gfx::JPEGCodec::Encode(bitmap, kJpegQuality).value_or(std::vector<uint8_t>());
 }
 
-}  // namespace
+}
 
 bool PageWantsPicture(std::u16string_view text) {
   size_t shown = 0;
@@ -108,7 +104,6 @@ PdfRead ReadPdf(base::span<const uint8_t> bytes, int first, int count) {
   }
   read.result = PdfResult::kRead;
   read.page_count = std::max(0, FPDF_GetPageCount(document.get()));
-  // In 64 bits, as a |first| near the largest int would overflow.
   const int end = static_cast<int>(
       std::min<int64_t>(int64_t{first} + std::min(count, kMostPdfPages), int64_t{read.page_count}));
   for (int index = first; index < end; ++index) {
@@ -126,4 +121,4 @@ PdfRead ReadPdf(base::span<const uint8_t> bytes, int first, int count) {
   return read;
 }
 
-}  // namespace browser_core
+}

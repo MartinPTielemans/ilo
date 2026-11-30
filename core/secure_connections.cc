@@ -65,10 +65,6 @@ void Enter(std::string agent, bc_id tab, std::string host, const char* action) {
   Host().agent_activity(Host().context, &entry);
 }
 
-// The browser's own step, not the agent's: back to the page the tab showed, which of a tab the
-// user handed over is the page they handed it at, or closed. First the job that asked for |load|
-// is answered that its page didn't open, so the tab's own end never answers it: the entry is the
-// log's alone, and ends no step in the app.
 void PutBack(bc_id id, std::string agent, std::string host, const char* action, int64_t load) {
   Enter(std::move(agent), id, std::move(host), action);
   AgentPage::PageTaken(id, load);
@@ -79,22 +75,15 @@ void PutBack(bc_id id, std::string agent, std::string host, const char* action, 
         history.GoBack();
         break;
       case secure_connections_rule::PutBack::kClosed:
-        // The job running there hears that its page went on to http only of a tab this very call
-        // closes, and only where a page went there by itself: one the user left at a Hand Back
-        // was no job's (0). If the page still stands after, its jobs go on as under any page.
-        AgentPage::ClosingNotSecure(id, /*closing=*/load != 0);
+        AgentPage::ClosingNotSecure(id, load != 0);
         Window::CloseTab(id);
-        AgentPage::ClosingNotSecure(id, /*closing=*/false);
+        AgentPage::ClosingNotSecure(id, false);
         break;
     }
   }
 }
 
-// TakesHttpWarning, with the |action| its entry has: one of the rule's two, which outlive the
-// posted call. |load| is the navigation that was stopped, or 0 for a page no job's navigation
-// opened, as one the user left at a Hand Back.
 bool Takes(content::WebContents* contents, const GURL& url, const char* action, int64_t load) {
-  // A page inside another's has no warning of its own: only a tab's page does.
   const Tab* tab = contents ? Tab::FromWebContents(contents) : nullptr;
   if (!tab || !secure_connections_rule::NoWarning(RuleTabOf(contents))) {
     return false;
@@ -107,7 +96,7 @@ bool Takes(content::WebContents* contents, const GURL& url, const char* action, 
   return true;
 }
 
-}  // namespace
+}
 
 bool SecureConnections(Profile* profile, bool* on) {
   HttpsFirstModeService* service =
@@ -132,14 +121,11 @@ bool SetSecureConnections(Profile* profile, bool on) {
       return false;
     }
   }
-  // Written only where the answer changes: a profile that never chose keeps Chrome's own default
-  // until the user chooses otherwise, and the stricter choice isn't lost to a row that read on.
   const Mode now = ModeOf(service->GetCurrentSetting());
   const Mode after = secure_connections_rule::After(now, on);
   if (after != now && !service->UpdatePrefs(SettingOf(after))) {
     return false;
   }
-  // A private window warns by a pref of its own, which follows the row.
   if (prefs->GetBoolean(prefs::kHttpsFirstModeIncognito) != on) {
     prefs->SetBoolean(prefs::kHttpsFirstModeIncognito, on);
   }
@@ -153,7 +139,6 @@ bool TakesHttpWarning(content::NavigationHandle* navigation) {
 
 namespace {
 
-// Chrome's warning in |tab| if it is up.
 AskBeforeHttpDialogController* WarningIn(bc_id tab) {
   content::WebContents* contents = Window::PageOf(tab);
   tabs::TabInterface* page =
@@ -163,7 +148,7 @@ AskBeforeHttpDialogController* WarningIn(bc_id tab) {
   return warning && warning->HasOpenDialog() ? warning : nullptr;
 }
 
-}  // namespace
+}
 
 bool HasHttpWarning(bc_id tab) {
   return WarningIn(tab) != nullptr;
@@ -176,9 +161,9 @@ void LeaveNoHttpWarning(bc_id tab) {
   }
   content::WebContents* contents = Window::PageOf(tab);
   if (Takes(contents, contents->GetLastCommittedURL(), secure_connections_rule::kHandedBackAction,
-            /*load=*/0)) {
+            0)) {
     warning->CloseDialog();
   }
 }
 
-}  // namespace browser_core
+}

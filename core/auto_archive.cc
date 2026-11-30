@@ -36,19 +36,12 @@ namespace browser_core {
 
 namespace {
 
-// For the app's check, which can't wait 12 hours. It wins over the user's settings.
 constexpr char kArchiveAfterSwitch[] = "archive-tabs-after";
-// As kArchiveAfterSwitch, for Little ilo windows, which wait 6 hours.
 constexpr char kLittleArchiveAfterSwitch[] = "archive-little-after";
 
-// The profile's own time, in seconds, which it takes from Settings' default the first time the
-// core uses it once the Spaces are read.
 constexpr char kArchiveAfter[] = "browser_core.archive_after";
-// Whether the profile's windows offer Sort Tabs into Folders (#4252), a Tabs & Sidebar switch of
-// the same kind, kept with it.
 constexpr char kSortTabs[] = "browser_core.sort_tabs";
 
-// Builds no service: Chrome registers a profile's prefs through its factories.
 class PrefsFactory : public ProfileKeyedServiceFactory {
  public:
   static PrefsFactory* GetInstance() {
@@ -70,10 +63,8 @@ class PrefsFactory : public ProfileKeyedServiceFactory {
   }
 };
 
-// Whether the Spaces, and with them the default, have been read.
 bool g_default_read = false;
 
-// The seconds the switch |name| gives, if it gives a positive number.
 std::optional<base::TimeDelta> Given(const char* name) {
   int seconds = 0;
   const std::string value = base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(name);
@@ -83,14 +74,11 @@ std::optional<base::TimeDelta> Given(const char* name) {
   return std::nullopt;
 }
 
-// |profile|'s time, none for Never.
 std::optional<base::TimeDelta> ArchiveAfter(Profile* profile) {
   static const std::optional<base::TimeDelta> given = Given(kArchiveAfterSwitch);
   return given ? given : ProfileArchiveAfter(profile);
 }
 
-// |space|'s time: its profile's, or for one not loaded, the profile its tabs open in's. None while
-// its profile is still loading: its own time may be longer, or Never (LaterProfileArrived).
 std::optional<base::TimeDelta> ArchiveAfter(const Space& space) {
   if (ProfileExpected(space.profile())) {
     return std::nullopt;
@@ -98,8 +86,6 @@ std::optional<base::TimeDelta> ArchiveAfter(const Space& space) {
   return ArchiveAfter(ProfileFor(space.profile()));
 }
 
-// Each download that has ended, with when it's due to leave the list, if it ever is: as Arc's downloads
-// archive like its tabs, after its profile's time, counted from when it ended.
 void ForEachDueDownload(base::FunctionRef<void(bc_id, base::Time)> each) {
   ForEachEndedDownload([&](bc_id id, Profile* profile, base::Time ended) {
     const std::optional<base::Time> due = archive_rule::DueAt(ended, ArchiveAfter(profile));
@@ -109,13 +95,11 @@ void ForEachDueDownload(base::FunctionRef<void(bc_id, base::Time)> each) {
   });
 }
 
-// How long a Little ilo window that isn't active stays open (bc_little_archive_after).
 base::TimeDelta LittleArchiveAfter() {
   static const std::optional<base::TimeDelta> given = Given(kLittleArchiveAfterSwitch);
   return given.value_or(UserSettings().little_archive_after);
 }
 
-// Each Little ilo window that isn't the active window, nor closing, with when it's due.
 void ForEachUnusedLittle(base::FunctionRef<void(Window*, base::Time)> each) {
   const base::TimeDelta after = LittleArchiveAfter();
   for (Window* window : Window::All()) {
@@ -132,13 +116,10 @@ base::WallClockTimer& Timer() {
 
 bool g_schedule_posted = false;
 
-// Each Today tab no window shows, with its page or without, and how long it waits: in an agent's
-// Space, no time, so it's never due (archive_rule::InSpace).
 void ForEachUnseen(base::FunctionRef<void(bc_id, Tab*, std::optional<base::TimeDelta>)> each) {
   for (Space* space : Space::All()) {
     const std::optional<base::TimeDelta> after =
         archive_rule::InSpace(space->agent().has_value(), ArchiveAfter(*space));
-    // A copy, as closing a tab takes it out.
     for (bc_id id : std::vector<bc_id>(space->today())) {
       Tab* tab = Tab::Get(id);
       if (tab && !Window::Showing(id)) {
@@ -150,7 +131,6 @@ void ForEachUnseen(base::FunctionRef<void(bc_id, Tab*, std::optional<base::TimeD
 
 void Schedule();
 
-// Whether auto-archive has taken tabs since the launch, for the note on them.
 bool g_archived = false;
 
 void NoteChanged() {
@@ -170,7 +150,6 @@ void ArchiveDue() {
     if (!at || *at > now) {
       return;
     }
-    // Seen now, so one playing sound, or one its page keeps open, waits another interval.
     tab->set_last_seen(now);
     if (!tab->web_contents() || !tab->web_contents()->IsCurrentlyAudible()) {
       due.push_back(id);
@@ -179,8 +158,6 @@ void ArchiveDue() {
   for (bc_id id : due) {
     Window::CloseForArchive(id);
   }
-  // A Little ilo window closes into the archive with its tab (KeepClosed), as Arc's Little Arc
-  // windows do, but for one whose page plays sound, which waits another interval.
   std::vector<bc_id> little;
   ForEachUnusedLittle([&](Window* window, base::Time at) {
     if (at > now) {
@@ -198,7 +175,6 @@ void ArchiveDue() {
       window->CloseUnused();
     }
   }
-  // Old downloads leave the list, their files kept, as Clear List leaves them.
   std::vector<bc_id> downloads;
   ForEachDueDownload([&](bc_id id, base::Time at) {
     if (at <= now) {
@@ -234,7 +210,7 @@ void Schedule() {
   }
 }
 
-}  // namespace
+}
 
 void RegisterArchivePrefs() {
   PrefsFactory::GetInstance();
@@ -249,7 +225,6 @@ void GiveArchiveDefault(Profile* profile) {
 
 void ArchiveDefaultRead() {
   g_default_read = true;
-  // The profile the browser started in loaded before the Spaces were read.
   for (Profile* profile : g_browser_process->profile_manager()->GetLoadedProfiles()) {
     GiveArchiveDefault(profile);
   }
@@ -304,4 +279,4 @@ void ScheduleAutoArchive() {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(&Schedule));
 }
 
-}  // namespace browser_core
+}

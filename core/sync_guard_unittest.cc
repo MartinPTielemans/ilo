@@ -47,8 +47,6 @@ bool Ciphertext(syncer::DataType type, const sync_pb::EntitySpecifics& specifics
   return SyncCommitIsCiphertext(type, commit);
 }
 
-// browser#639: a type Chromium can encrypt waits for the account's passphrase, which the server
-// doesn't hold, and not the keystore key it does.
 TEST(SyncGuardTest, HoldsUntilThePassphraseEncrypts) {
   for (syncer::DataType type : {syncer::BOOKMARKS, syncer::PASSWORDS, syncer::SESSIONS}) {
     EXPECT_TRUE(HoldSyncCommit(type, false, PassphraseType::kKeystorePassphrase));
@@ -57,14 +55,12 @@ TEST(SyncGuardTest, HoldsUntilThePassphraseEncrypts) {
     EXPECT_TRUE(HoldSyncCommit(type, false, PassphraseType::kCustomPassphrase));
     EXPECT_FALSE(HoldSyncCommit(type, true, PassphraseType::kCustomPassphrase));
   }
-  // What sets the passphrase, and what the server reads, go up as they are.
   EXPECT_FALSE(HoldSyncCommit(syncer::NIGORI, false, PassphraseType::kKeystorePassphrase));
   EXPECT_FALSE(HoldSyncCommit(syncer::DEVICE_INFO, false, PassphraseType::kKeystorePassphrase));
   EXPECT_TRUE(HoldSyncCommit(syncer::OUTGOING_PASSWORD_SHARING_INVITATION, true,
                              PassphraseType::kCustomPassphrase));
 }
 
-// browser#639: a commit of a type Chromium can encrypt carries ciphertext only.
 TEST(SyncGuardTest, CommitsCiphertextOnly) {
   EXPECT_TRUE(Ciphertext(syncer::BOOKMARKS, Encrypted()));
   EXPECT_TRUE(Ciphertext(syncer::PASSWORDS, EncryptedPassword()));
@@ -83,18 +79,14 @@ TEST(SyncGuardTest, CommitsCiphertextOnly) {
   password.mutable_password()->mutable_client_only_encrypted_data()->set_origin(
       "https://example.test/");
   EXPECT_FALSE(Ciphertext(syncer::PASSWORDS, password));
-  // Encrypted the way other types are, a password's own ciphertext is missing.
   EXPECT_FALSE(Ciphertext(syncer::PASSWORDS, Encrypted()));
 
-  // A deletion has nothing to encrypt, and Nigori is the server's to read.
   EXPECT_TRUE(Ciphertext(syncer::BOOKMARKS, sync_pb::EntitySpecifics()));
   sync_pb::EntitySpecifics nigori;
   nigori.mutable_nigori()->set_keybag_is_frozen(true);
   EXPECT_TRUE(Ciphertext(syncer::NIGORI, nigori));
 }
 
-// browser#639: a change's name goes up beside its specifics, so it's "encrypted" too, as Chromium
-// names what it encrypts, where a password's would be its site.
 TEST(SyncGuardTest, NamesNothing) {
   syncer::CommitRequestDataList commit;
   commit.push_back(Change("encrypted", EncryptedPassword()));
@@ -115,8 +107,6 @@ TEST(SyncGuardTest, NamesNothing) {
   EXPECT_TRUE(SyncCommitIsCiphertext(syncer::DEVICE_INFO, device));
 }
 
-// The server keeps DEVICE_INFO as it comes, so it gets no name of the device's own, which is often
-// its owner's, nor anything else the account's other devices don't read.
 TEST(SyncGuardTest, TrimsDeviceInfo) {
   sync_pb::EntitySpecifics specifics;
   sync_pb::DeviceInfoSpecifics& info = *specifics.mutable_device_info();
@@ -153,7 +143,6 @@ TEST(SyncGuardTest, TrimsDeviceInfo) {
             expected.SerializeAsString());
   EXPECT_TRUE(commit[1]->entity->is_deleted());
 
-  // Other types go as they are.
   syncer::CommitRequestDataList bookmarks;
   bookmarks.push_back(Change("encrypted", Encrypted()));
   TrimSyncCommit(syncer::BOOKMARKS, bookmarks);
@@ -170,8 +159,6 @@ TEST(SyncGuardTest, LabelsTheDevice) {
 #endif
 }
 
-// browser#640: a password's client tag, which the server sees, tells it neither the site nor the
-// username, and only the account's devices agree on it.
 TEST(SyncGuardTest, PasswordTagsAreKeyed) {
   const std::string tag = "https%3A//example.test/|username|alice|password|https://example.test/";
   SyncSecret secret;
@@ -203,5 +190,5 @@ TEST(SyncGuardTest, PasswordTagsAreKeyed) {
   EXPECT_EQ(SyncPasswordTag(tag), unkeyed);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

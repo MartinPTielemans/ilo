@@ -1,15 +1,5 @@
-//! Whether the ad blocker lets a link card ask for its picture. The page's own request isn't
-//! checked: the user asked for that page, as a click would load it. Its picture is checked as a
-//! third-party image of the link's page would be, before bc_link_card_picture, and a blocked picture
-//! is no picture.
-
 use crate::ad_block::{self, Engine, Verdict};
 
-/// What to ask for `picture`, the picture the page at `page` named, or None if the ad blocker
-/// blocks it there. `engine` is the browser's own blocker while it blocks (None with it off, or
-/// while uBlock Origin is the blocker, which never sees the core's own requests), and `off_sites`
-/// the profile's sites it's off on (bc_ad_blocking_off_sites), one a line, each a registrable
-/// domain, which covers its subdomains, or a host alone.
 pub fn picture_to_ask(
     engine: Option<&Engine>,
     off_sites: &str,
@@ -23,14 +13,12 @@ pub fn picture_to_ask(
         return Some(picture.to_string());
     }
     match ad_block::check(engine, picture, page, "image") {
-        // A stand-in is the filter's way of keeping the page working, which a card doesn't need.
         Verdict::Block | Verdict::Redirect(_) => None,
         Verdict::Rewrite(url) => Some(url),
         Verdict::Allow | Verdict::AtResponse(_) => Some(picture.to_string()),
     }
 }
 
-/// Whether `page`'s host is one of `off_sites` or under one.
 fn off_at(off_sites: &str, page: &str) -> bool {
     let Some(host) = url::Url::parse(page)
         .ok()

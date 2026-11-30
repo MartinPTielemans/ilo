@@ -1,19 +1,11 @@
-//! A browser's app icon on Linux, for the import's rows (#1673), which the Linux host asks for: its desktop entry's `Icon`,
-//! found in the icon theme's hicolor PNGs or the pixmaps, as a launcher finds it. Flatpak's and
-//! Snap's exports are data folders like the others. An SVG icon isn't read, so its row has the
-//! globe plate.
-
 use std::path::{Path, PathBuf};
 
 use image::RgbaImage;
 
-/// The sizes looked for, the nearest above the plate's 56 pixels first.
 const SIZES: &[&str] = &[
     "64x64", "128x128", "96x96", "256x256", "48x48", "512x512", "32x32",
 ];
 
-/// The data folders desktop entries and icons are in: the user's under `home`, and unless
-/// `only_home`, as for a check run's made-up home, the system's, Flatpak's and Snap's.
 pub fn data_dirs(home: &Path, only_home: bool) -> Vec<PathBuf> {
     let mut dirs = vec![
         home.join(".local/share"),
@@ -31,8 +23,6 @@ pub fn data_dirs(home: &Path, only_home: bool) -> Vec<PathBuf> {
     dirs
 }
 
-/// The icon of the first of `ids` with a desktop entry in `dirs` and an icon found for it,
-/// `size` pixels square.
 pub fn find(dirs: &[PathBuf], ids: &[String], size: u32) -> Option<RgbaImage> {
     ids.iter().find_map(|id| {
         let entry = (dirs.iter())
@@ -50,7 +40,6 @@ pub fn find(dirs: &[PathBuf], ids: &[String], size: u32) -> Option<RgbaImage> {
     })
 }
 
-/// The `Icon` of a desktop entry's `[Desktop Entry]` group.
 pub fn icon_name(entry: &str) -> Option<String> {
     let mut main = false;
     for line in entry.lines().map(str::trim) {
@@ -63,8 +52,6 @@ pub fn icon_name(entry: &str) -> Option<String> {
     None
 }
 
-/// A PNG for `icon`: a path as it is, else the name in hicolor's apps at the sizes looked for,
-/// then the pixmaps.
 fn icon_file(dirs: &[PathBuf], icon: &str) -> Option<PathBuf> {
     let png = |path: &Path| path.extension().is_some_and(|ext| ext == "png") && path.is_file();
     let path = Path::new(icon);
@@ -85,7 +72,6 @@ fn icon_file(dirs: &[PathBuf], icon: &str) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
-    /// The icon is the main group's, not an action's.
     #[test]
     fn reads_the_main_groups_icon() {
         let entry =
@@ -94,8 +80,6 @@ mod tests {
         assert_eq!(icon_name("[Desktop Entry]\nName=x\n"), None);
     }
 
-    /// A Flatpak's desktop entry in its exports, its icon in hicolor at 128, comes at the size
-    /// asked; an id with no entry, or an entry whose icon isn't there, gives none.
     #[test]
     fn finds_an_icon_through_its_desktop_entry() {
         let home = std::env::temp_dir().join(format!("app-icons-{}", std::process::id()));

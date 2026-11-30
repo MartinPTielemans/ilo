@@ -1,10 +1,3 @@
-# UPower, org.freedesktop.UPower, as the battery-os run's stand-in for it on Linux: on a bus of the
-# run's own, which the app takes for the system bus (DBUS_SYSTEM_BUS_ADDRESS), with the display
-# device core/platform/linux/upower.cc reads. It prints "ready" once it has the name, and "read"
-# each time the app reads the device's properties. A line "set <percent> <state>" on stdin sets the
-# battery, UPower's State number, and "rate <watts>" its EnergyRate, which the app has no need to
-# read again for; each says PropertiesChanged with what changed, as UPower does, then "set" or
-# "rate" again.
 import os
 import sys
 
@@ -22,7 +15,6 @@ INTERFACE = """<node><interface name="org.freedesktop.UPower.Device">
 </interface></node>"""
 
 bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
-# A battery at 50%, discharging.
 device = {
     "Type": GLib.Variant("u", 2),
     "IsPresent": GLib.Variant("b", True),
@@ -41,7 +33,6 @@ def call(connection, sender, path, interface, method, arguments, invocation):
 
 
 def get(connection, sender, path, interface, name):
-    # GetAll asks for each property in turn.
     if name == "Percentage":
         say("read")
     return device[name]
@@ -59,8 +50,6 @@ bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(INTERFACE).interfaces[0],
 pending = b""
 
 
-# Reads the fd itself, as a buffered readline would keep a second line that came with the first
-# and wait for more.
 def command(source, condition):
     global pending
     data = os.read(sys.stdin.fileno(), 4096)

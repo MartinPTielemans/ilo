@@ -16,7 +16,6 @@ TOKENS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', '
 
 
 def parse(lines):
-    """Yields (pen name, line index, item index or None, value text) for every value in the file."""
     table = None
     for n, line in enumerate(lines):
         text = line.split('#', 1)[0].strip()
@@ -50,9 +49,7 @@ def to_pen(value):
 
 
 def from_pen(old, pen):
-    """The TOML text for pen's value, in the old value's form, or None if pen's can't be written so."""
     if old.startswith('"'):
-        # build.rs takes a word of letters, digits and spaces only.
         return f'"{pen}"' if isinstance(pen, str) and re.fullmatch(r'[A-Za-z0-9 ]*', pen) else None
     hex = digits(old)
     if hex is not None and len(hex) in (6, 8):
@@ -61,13 +58,12 @@ def from_pen(old, pen):
         new = pen[1:].lower()
         if len(hex) == 6 and len(new) == 8:
             if new[6:] != 'ff':
-                return None  # rgb in the code: an alpha needs rgba there first
+                return None
             new = new[:6]
         elif len(hex) == 8 and len(new) == 6:
             new += 'ff'
         if new == hex.lower():
             return old
-        # Keep the old value's underscores where they were.
         out, i = '0x', 0
         for c in old[2:]:
             out += '_' if c == '_' else new[i]

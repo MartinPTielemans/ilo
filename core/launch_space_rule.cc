@@ -31,4 +31,4 @@ std::optional<size_t> SpaceShownAtLaunch(const std::vector<LaunchSpace>& spaces,
   return spaces.empty() ? std::nullopt : std::optional<size_t>(0);
 }
 
-}  // namespace browser_core
+}

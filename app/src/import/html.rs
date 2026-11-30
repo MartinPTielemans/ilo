@@ -1,19 +1,8 @@
-//! A bookmarks HTML file, the Netscape format every browser exports and imports: `<DL>` lists of
-//! `<DT>` rows, each a bookmark, `<A HREF>`, or a folder, an `<H3>` with its own `<DL>` after it.
-//! Browsers write it alike but not quite, so this reads only those tags, in any case, and passes
-//! over the rest, such as `<p>`, a description's `<DD>` and the `ICON` data.
-
 use super::found::{Node, Tab, opens_here};
 use super::read::{folder_name, pinned};
 
-/// What every browser's export starts with.
 const DOCTYPE: &str = "<!doctype netscape-bookmark-file-1>";
 
-/// The bookmarks in `html` as pinned tabs and folders, as a browser's own come in (read::pinned):
-/// the bar's, which the file marks `PERSONAL_TOOLBAR_FOLDER`, loose at the top or in a folder of
-/// its name once it's long, then those kept outside any folder, in a folder named after the file's
-/// heading, as Firefox's menu is, then the other folders. In a file with no bar, those outside any
-/// folder are the bar. Pages that can't open here and folders left empty stay out.
 pub fn bookmarks(html: &str) -> Result<Vec<Node>, String> {
     let start = html.trim_start_matches('\u{feff}').trim_start();
     if !start
@@ -23,9 +12,7 @@ pub fn bookmarks(html: &str) -> Result<Vec<Node>, String> {
         return Err("it isn't a bookmarks file a browser exported".into());
     }
     let mut heading = String::new();
-    // The folders open, outermost first, the file's own list being the first.
     let mut open: Vec<Folder> = Vec::new();
-    // A folder's name, and whether it's the bar, until its list opens.
     let mut named: Option<(String, bool)> = None;
     let mut bar: Option<(String, Vec<Node>)> = None;
     let mut top: Option<Vec<Node>> = None;
@@ -68,7 +55,6 @@ pub fn bookmarks(html: &str) -> Result<Vec<Node>, String> {
             _ => {}
         }
     }
-    // A file cut short closes what it left open.
     while top.is_none() && !open.is_empty() {
         close(&mut open, &mut bar, &mut top);
     }
@@ -102,8 +88,6 @@ struct Folder {
     children: Vec<Node>,
 }
 
-/// Closes the innermost folder open: the bar, among the file's own, is kept apart, an empty one
-/// stays out, and the file's own list is the top.
 fn close(
     open: &mut Vec<Folder>,
     bar: &mut Option<(String, Vec<Node>)>,
@@ -125,8 +109,6 @@ fn close(
     }
 }
 
-/// The tag `rest` starts with: its name, lowercase with a `/` before a closing one, its attributes,
-/// and what follows it. None for a tag the file never ends.
 fn tag(rest: &str) -> Option<(String, &str, &str)> {
     let inner = &rest[1..];
     let mut quote = None;
@@ -150,7 +132,6 @@ fn tag(rest: &str) -> Option<(String, &str, &str)> {
     ))
 }
 
-/// The value of the attribute `name` among `attributes`, any case, quoted or not.
 fn attribute(attributes: &str, name: &str) -> Option<String> {
     let mut rest = attributes;
     loop {
@@ -164,7 +145,6 @@ fn attribute(attributes: &str, name: &str) -> Option<String> {
         let key = &rest[..end];
         rest = rest[end..].trim_start();
         let Some(value) = rest.strip_prefix('=') else {
-            // An attribute with no value, such as Safari's FOLDED.
             continue;
         };
         let value = value.trim_start();
@@ -188,8 +168,6 @@ fn attribute(attributes: &str, name: &str) -> Option<String> {
     }
 }
 
-/// The text up to the tag that closes `name`, which `rest` moves past; to the end of the file if
-/// it's never closed.
 fn text(rest: &mut &str, name: &str) -> String {
     let closing = format!("</{name}");
     let lower = rest.to_ascii_lowercase();
@@ -199,7 +177,6 @@ fn text(rest: &mut &str, name: &str) -> String {
     said.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `text` with HTML's character references read.
 fn unescape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;

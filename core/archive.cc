@@ -14,7 +14,6 @@ namespace browser_core {
 
 namespace {
 
-// Ours: Arc's limits aren't known.
 constexpr base::TimeDelta kKeepFor = base::Days(30);
 constexpr size_t kMaxArchived = 500;
 
@@ -23,14 +22,11 @@ std::vector<ArchivedTab>& Tabs() {
   return *tabs;
 }
 
-// What one Delete or Clear took out, under its own id, each tab with the place it had, in that
-// order.
 struct Removal {
   bc_id id = 0;
   std::vector<std::pair<size_t, ArchivedTab>> tabs;
 };
 
-// Newest last, as many as the closed tabs.
 constexpr size_t kMaxRemovals = 25;
 
 std::vector<Removal>& Removals() {
@@ -57,7 +53,6 @@ void Report() {
   Host().archive_changed(Host().context, tabs.data(), tabs.size());
 }
 
-// Tells the app once, after the call that changed it has returned.
 void PostReport() {
   if (g_report_posted) {
     return;
@@ -66,7 +61,6 @@ void PostReport() {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(&Report));
 }
 
-// Saves it with the Spaces, and tells the app.
 void Changed() {
   SessionChanged();
   PostReport();
@@ -80,7 +74,7 @@ void Prune() {
   }
 }
 
-}  // namespace
+}
 
 const std::vector<ArchivedTab>& Archived() {
   return Tabs();
@@ -163,7 +157,6 @@ void ClearArchive() {
   }
 }
 
-// Keeps |removal| for UndoRemoved, and tells the app. Returns its id.
 static bc_id Keep(Removal removal) {
   removal.id = NewId();
   const bc_id id = removal.id;
@@ -206,7 +199,6 @@ size_t UndoRemoved(bc_id removal_id) {
   Removal removal = std::move(*found);
   Removals().erase(found);
   const size_t count = removal.tabs.size();
-  // In order of place, so each lands where it was.
   for (auto& [index, tab] : removal.tabs) {
     Tabs().insert(Tabs().begin() + std::min(index, Tabs().size()), std::move(tab));
   }
@@ -214,4 +206,4 @@ size_t UndoRemoved(bc_id removal_id) {
   return count;
 }
 
-}  // namespace browser_core
+}

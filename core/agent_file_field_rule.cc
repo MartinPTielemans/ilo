@@ -21,7 +21,6 @@ std::string Trimmed(const std::string& text) {
   return text.substr(start, text.find_last_not_of(" \t\n\r\f") - start + 1);
 }
 
-// The value of |field|'s attribute |name|, which HTML names in any case.
 std::optional<std::string> Attribute(const FileFieldFacts& field, const std::string& name) {
   for (size_t i = 0; i + 1 < field.attributes.size(); i += 2) {
     if (Lower(field.attributes[i]) == name) {
@@ -36,7 +35,7 @@ bool IsFileInput(const FileFieldFacts& field) {
   return Lower(field.name) == "input" && type && Lower(Trimmed(*type)) == "file";
 }
 
-}  // namespace
+}
 
 bool PageMayOpenFileDialog(bool agents, bool held) {
   return !agents || held;
@@ -54,14 +53,11 @@ std::optional<std::string> FileFieldRefusal(const FileFieldFacts& field) {
 }
 
 std::string DocumentFrame(const std::vector<DocumentChild>& children) {
-  // DOM's Node.ELEMENT_NODE, of which a document has one at most.
   constexpr int kElement = 1;
   const auto element = std::ranges::find(children, kElement, &DocumentChild::type);
   if (element == children.end() || element->holds_document) {
     return std::string();
   }
-  // HTMLFrameOwnerElement's kinds, named in any case, as an XML document keeps its own, and by
-  // local name too, as one there can be named with a prefix (h:iframe).
   const std::string name = Lower(element->name);
   const std::string local_name = Lower(element->local_name);
   for (const char* owner : {"iframe", "frame", "object", "embed", "fencedframe"}) {
@@ -73,7 +69,6 @@ std::string DocumentFrame(const std::vector<DocumentChild>& children) {
 }
 
 std::optional<std::string> FileFieldPlaceRefusal(const FileFieldPlace& place) {
-  // An opaque origin serializes as "null", which would equal another opaque one's.
   if (place.frame.empty() || place.origin.empty() || place.origin == "null") {
     return "That field is in a frame with no site of its own, so the browser can't say which "
            "site is asking. Hand the tab to the user with hand_off.";
@@ -116,4 +111,4 @@ bool MayPutFiles(const FileFieldPlace& shown, const FileFieldPutNow& now, size_t
          now.agents && !now.held;
 }
 
-}  // namespace browser_core
+}

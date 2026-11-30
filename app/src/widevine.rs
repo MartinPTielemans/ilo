@@ -1,32 +1,17 @@
-//! Google's Widevine module, which Netflix, Spotify and Disney+ play their video with in Chromium,
-//! on Linux alone (#236). It's Google's proprietary file, which ilo never ships: the
-//! protected-media note offers to download it from Google the first time a page needs it, and
-//! Settings › Advanced shows it and removes it, or downloads it for a site whose note was closed.
-//! Linux loads it at launch, so a page plays with it once the browser restarts, which brings the
-//! page back: the note and the row both offer the restart. Elsewhere the core offers none, and
-//! neither do the note and Settings. Agents get no path to the yes: the core takes it from the
-//! user's click alone.
-
 use std::rc::Rc;
 
 use gpui::{App, Context, SharedString};
 
 use crate::bc;
 
-/// Where the module is, as the core says (bc_widevine).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Widevine {
-    /// Not offered here: the Mac and Windows.
     #[default]
     None,
-    /// Not downloaded, or removed.
     Absent,
     Downloading,
-    /// The download failed, and can be tried again.
     Failed,
-    /// Downloaded, and pages play with it once the browser restarts.
     Restart,
-    /// Loaded: pages play with it.
     Ready,
 }
 
@@ -42,7 +27,6 @@ impl Widevine {
         }
     }
 
-    /// The word check/widevine.sh reads in the log.
     pub fn name(self) -> &'static str {
         match self {
             Self::None => "none",
@@ -54,29 +38,22 @@ impl Widevine {
         }
     }
 
-    /// Whether the user's yes downloads it now.
     pub fn downloadable(self) -> bool {
         matches!(self, Self::Absent | Self::Failed)
     }
 
-    /// Whether there's a module to remove.
     pub fn removable(self) -> bool {
         matches!(self, Self::Restart | Self::Ready)
     }
 }
 
-/// The module, as Settings' row reads and asks for it.
 pub trait Module {
     fn state(&self) -> Widevine;
-    /// Downloads it from Google: the user's yes.
     fn download(&self);
-    /// Deletes it, and the browser stops asking Google for it.
     fn remove(&self);
-    /// Quits and starts again, which loads the module downloaded.
     fn restart(&self, cx: &mut App);
 }
 
-/// What a button of the row does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Download,
@@ -84,10 +61,8 @@ pub enum Action {
     Restart,
 }
 
-/// The note's own words for it, so the two read as one way.
 pub const RESTART: &str = concat!("Restart ", env!("PRODUCT_NAME"));
 
-/// Settings › Advanced's row for the module, shown where the core offers it.
 pub struct WidevineRow {
     module: Rc<dyn Module>,
     state: Widevine,
@@ -99,7 +74,6 @@ impl WidevineRow {
         Self { module, state }
     }
 
-    /// Reads the core's state again, as it says it changed.
     pub fn check(&mut self, cx: &mut Context<Self>) {
         let state = self.module.state();
         if state != self.state {
@@ -112,17 +86,14 @@ impl WidevineRow {
         self.state
     }
 
-    /// Whether Settings shows the row: where the core offers the module.
     pub fn shown(&self) -> bool {
         self.state != Widevine::None
     }
 
-    /// Ours, naming it as Google's.
     pub fn title(&self) -> SharedString {
         "Google's Widevine module".into()
     }
 
-    /// Where it is, under the title.
     pub fn detail(&self) -> SharedString {
         let detail = match self.state {
             Widevine::None | Widevine::Absent => concat!(
@@ -142,8 +113,6 @@ impl WidevineRow {
         detail.into()
     }
 
-    /// The row's buttons, left to right, and their labels. Downloaded, the restart the detail asks
-    /// for is the last, where a row's next step goes.
     pub fn actions(&self) -> &'static [(Action, &'static str)] {
         match self.state {
             Widevine::Absent => &[(Action::Download, "Download")],
@@ -154,7 +123,6 @@ impl WidevineRow {
         }
     }
 
-    /// Does `action`, if it's still the row's: a click can come after the state changed.
     pub fn act(&self, action: Action, cx: &mut App) {
         match action {
             Action::Download if self.state.downloadable() => self.module.download(),
@@ -174,7 +142,6 @@ mod tests {
 
     use super::{Action, Module, RESTART, Widevine, WidevineRow};
 
-    /// The core's module, which a test moves along as the core would.
     #[derive(Default)]
     struct Core {
         state: Cell<Widevine>,
@@ -204,25 +171,21 @@ mod tests {
         cx.new(|_| WidevineRow::new(module))
     }
 
-    /// The row's labels, left to right.
     fn labels(row: &Entity<WidevineRow>, cx: &mut TestAppContext) -> Vec<&'static str> {
         row.read_with(cx, |row, _| {
             row.actions().iter().map(|(_, label)| *label).collect()
         })
     }
 
-    /// A click on `action`'s button, as Settings passes it on.
     fn click(row: &Entity<WidevineRow>, action: Action, cx: &mut TestAppContext) {
         row.update(cx, |row, cx| row.act(action, cx));
     }
 
-    /// The core says where the module got to, and the row reads it.
     fn moves(core: &Core, row: &Entity<WidevineRow>, state: Widevine, cx: &mut TestAppContext) {
         core.state.set(state);
         row.update(cx, |row, cx| row.check(cx));
     }
 
-    /// The Mac and Windows offer no module, so Settings shows no row.
     #[gpui::test]
     fn there_is_no_row_where_the_core_offers_none(cx: &mut TestAppContext) {
         let core = Rc::new(Core::default());
@@ -234,8 +197,6 @@ mod tests {
         assert!(core.asked.borrow().is_empty());
     }
 
-    /// Not downloaded, the row names it as Google's and downloads it on the user's click; then it
-    /// says it's downloading and offers nothing until the core says where it got to.
     #[gpui::test]
     fn the_row_downloads_the_module_and_follows_the_core(cx: &mut TestAppContext) {
         let core = Rc::new(Core {
@@ -249,7 +210,6 @@ mod tests {
         });
         assert_eq!(labels(&row, cx), ["Download"]);
         click(&row, Action::Download, cx);
-        // Not a module to remove or load yet.
         click(&row, Action::Remove, cx);
         click(&row, Action::Restart, cx);
         assert_eq!(*core.asked.borrow(), ["download"]);
@@ -261,8 +221,6 @@ mod tests {
         assert_eq!(labels(&row, cx), ["Try Again"]);
     }
 
-    /// Downloaded, the row says sites play with it once the browser restarts, and offers that
-    /// restart beside Remove, in the note's words; loaded, there's nothing to restart for.
     #[gpui::test]
     fn the_row_restarts_for_the_module_it_downloaded(cx: &mut TestAppContext) {
         let core = Rc::new(Core {
@@ -285,8 +243,6 @@ mod tests {
         );
     }
 
-    /// The way back: a module downloaded is removed from the row, which then offers it again, and
-    /// Settings, which watches the row, draws it so.
     #[gpui::test]
     fn the_row_removes_the_module(cx: &mut TestAppContext) {
         let core = Rc::new(Core {

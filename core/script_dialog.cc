@@ -19,7 +19,6 @@
 
 namespace browser_core {
 
-// One alert(), confirm() or prompt(), asked with the app's dialog, as Chrome's view would show it.
 class ScriptDialog : public javascript_dialogs::TabModalDialogView {
  public:
   ScriptDialog(ScriptDialogs* owner,
@@ -34,7 +33,6 @@ class ScriptDialog : public javascript_dialogs::TabModalDialogView {
         default_text_(default_text),
         answered_(std::move(answered)),
         force_closed_(std::move(force_closed)) {
-    // As Chrome's view: nothing else modal, such as print preview, comes over it.
     tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
     if (tab && tab->CanShowModalUI()) {
       modal_ui_ = tab->ShowModalUI();
@@ -49,7 +47,6 @@ class ScriptDialog : public javascript_dialogs::TabModalDialogView {
       words.text = base::UTF16ToUTF8(default_text);
     }
     words.accept = l10n_util::GetStringUTF8(IDS_APP_OK);
-    // An alert has only OK, as there's no choice to make.
     if (type != content::JAVASCRIPT_DIALOG_TYPE_ALERT) {
       words.cancel = l10n_util::GetStringUTF8(IDS_APP_CANCEL);
     }
@@ -63,27 +60,22 @@ class ScriptDialog : public javascript_dialogs::TabModalDialogView {
 
   base::WeakPtr<ScriptDialog> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
 
-  // javascript_dialogs::TabModalDialogView:
   void CloseDialogWithoutCallback() override {
     answered_.Reset();
     force_closed_.Reset();
-    // Destroys this.
     owner_->Gone(this);
   }
 
   std::u16string GetUserInput() override {
-    // Asked as DevTools answers for the user, who hasn't typed anything the core has seen.
     return default_text_;
   }
 
  private:
   void Answered(const PageDialog::Reply& reply) {
-    // The user answered, so it wasn't forced closed.
     force_closed_.Reset();
     if (answered_) {
       std::move(answered_).Run(reply.accept, reply.accept ? reply.text : std::u16string());
     }
-    // Destroys this.
     owner_->Gone(this);
   }
 
@@ -96,20 +88,15 @@ class ScriptDialog : public javascript_dialogs::TabModalDialogView {
   base::WeakPtrFactory<ScriptDialog> weak_factory_{this};
 };
 
-// static
 void ScriptDialogs::Attach(content::WebContents* contents) {
-  // Chrome's tab helpers may have given the tab theirs, with views, before its id was asked for;
-  // if they come later, they keep this one.
   contents->RemoveUserData(javascript_dialogs::TabModalDialogManager::UserDataKey());
   javascript_dialogs::TabModalDialogManager::CreateForWebContents(
       contents, std::make_unique<ScriptDialogs>(contents));
 }
 
-// static
 void ScriptDialogs::Cancel(content::WebContents* contents) {
   if (auto* manager = javascript_dialogs::TabModalDialogManager::FromWebContents(contents)) {
-    // The tab's own, and the app-modal ones its page asks, as a leave-page question.
-    manager->CancelDialogs(contents, /*reset_state=*/true);
+    manager->CancelDialogs(contents, true);
   }
 }
 
@@ -131,7 +118,6 @@ base::WeakPtr<javascript_dialogs::TabModalDialogView> ScriptDialogs::CreateNewDi
     const std::u16string& default_prompt_text,
     content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
     base::OnceClosure dialog_force_closed_callback) {
-  // The tab's own, whichever of its frames asked, as the dialog is over the tab.
   dialog_ = std::make_unique<ScriptDialog>(this, contents_, title, dialog_type, message_text,
                                            default_prompt_text, std::move(dialog_callback),
                                            std::move(dialog_force_closed_callback));
@@ -143,15 +129,12 @@ void ScriptDialogs::WillRunDialog() {}
 void ScriptDialogs::DidCloseDialog() {}
 
 void ScriptDialogs::SetTabNeedsAttention(bool attention) {
-  // The alert waits for its tab to show, and the app shows it then. Chromium holds it from here,
-  // with nothing for the app to see, so the checks hear it from this line (#3549).
   if (attention) {
     LOG(ERROR) << "browser: tab " << Tab::IdOf(contents_) << " dialog held";
   }
 }
 
 bool ScriptDialogs::IsWebContentsForemost() {
-  // As Chrome's: the tab the front window shows, or beside it in a split view.
   const std::vector<Window*> windows = Window::All();
   return !windows.empty() && Window::Showing(Tab::IdOf(contents_)) == windows.front();
 }
@@ -165,4 +148,4 @@ bool ScriptDialogs::CanShowModalUI() {
   return tab && tab->CanShowModalUI();
 }
 
-}  // namespace browser_core
+}

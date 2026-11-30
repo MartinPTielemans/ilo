@@ -1,10 +1,3 @@
-//! Installing an assistant's program from its row's Install and Sign In (#4100). The installer is
-//! the one the program's maker publishes, run as published: fetched over https to a file of its own,
-//! then run with no arguments of ilo's, so it installs what it would from a terminal, where it would
-//! (Claude Code in ~/.local/bin), as the user's own copy their terminal and other apps find too. It
-//! checks what it downloads against the maker's own checksum itself. Only the user's press starts
-//! one, and ilo never removes what it installed.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,26 +9,18 @@ use super::runner::Cli;
 use super::sign_in::{Ended, Session};
 use crate::child::command;
 
-/// Anthropic's installer for Claude Code on the Mac and Linux, as its setup page has it.
 pub const CLAUDE_SH: &str = "https://claude.ai/install.sh";
-/// Anthropic's installer for Claude Code on Windows, as its setup page has it.
 pub const CLAUDE_PS1: &str = "https://claude.ai/install.ps1";
 
-/// A failed install's line where the installer couldn't be fetched for want of a connection:
-/// FR11's own, on its own, never a reason after the name (AS4).
 pub const OFFLINE: &str = "You're offline.";
 
-/// The exit codes of curl's fetch that mean no connection: the host couldn't be found or reached.
 const CURL_OFFLINE: &[i32] = &[6, 7];
 
 impl Cli {
-    /// Whether its row installs it where it's missing: only where its maker's installer is known.
-    /// Codex's waits for its road (#4100).
     pub fn installs(self) -> bool {
         matches!(self, Cli::Claude)
     }
 
-    /// Its maker's page that says how to uninstall it, which How to Uninstall opens (AS6).
     pub fn uninstall_page(self) -> Option<&'static str> {
         match self {
             Cli::Claude => Some("https://code.claude.com/docs/en/setup#uninstall-claude-code"),
@@ -44,13 +29,11 @@ impl Cli {
     }
 }
 
-/// One program an install runs, and the exit codes of it that mean the computer is offline.
 pub(super) struct Step {
     pub command: Command,
     pub offline: &'static [i32],
 }
 
-/// The steps of `cli`'s install, its installer fetched into `folder`: none where it has no road.
 pub(super) fn steps(cli: Cli, folder: &Path) -> Option<Vec<Step>> {
     if !cli.installs() {
         return None;
@@ -59,15 +42,12 @@ pub(super) fn steps(cli: Cli, folder: &Path) -> Option<Vec<Step>> {
         true => (CLAUDE_PS1, folder.join("install.ps1")),
         false => (CLAUDE_SH, folder.join("install.sh")),
     };
-    // curl is the system's own on the Mac, Linux and Windows 10 and later.
     let mut fetch = command("curl");
     fetch
         .args(["-fsSL", "--proto", "=https", "-o"])
         .arg(&file)
         .arg(url);
     let run = match cfg!(windows) {
-        // The file fetched is the one run. A downloaded script runs only past the computer's
-        // policy for scripts, as the maker's own command to paste passes it.
         true => {
             let mut run = command("powershell");
             run.args([
@@ -98,7 +78,6 @@ pub(super) fn steps(cli: Cli, folder: &Path) -> Option<Vec<Step>> {
     ])
 }
 
-/// Starts `cli`'s install, which tells `ended` how it ended.
 pub fn start(cli: Cli, ended: UnboundedSender<Ended>) -> std::io::Result<Box<dyn Session>> {
     let folder = folder_in(&std::env::temp_dir(), cli)?;
     let Some(steps) = steps(cli, &folder) else {
@@ -108,9 +87,6 @@ pub fn start(cli: Cli, ended: UnboundedSender<Ended>) -> std::io::Result<Box<dyn
     Ok(Box::new(Install::run(steps, Some(folder), ended)))
 }
 
-/// A folder for `cli`'s installer in `parent`, the temp folder others can write in too: made new
-/// by this call, never one there already, nor where a link there leads, and the user's alone,
-/// since its file is run as theirs.
 fn folder_in(parent: &Path, cli: Cli) -> std::io::Result<PathBuf> {
     let mut made = std::fs::DirBuilder::new();
     #[cfg(unix)]
@@ -127,15 +103,12 @@ fn folder_in(parent: &Path, cli: Cli) -> std::io::Result<PathBuf> {
     Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
-/// An install under way: its steps in turn, on a thread of their own, each waited for.
 pub(super) struct Install {
-    /// The program running now, while it runs, which Cancel ends.
     running: Arc<Mutex<Option<u32>>>,
     cancelled: Arc<AtomicBool>,
 }
 
 impl Install {
-    /// Runs `steps` in turn until one fails, then takes `folder` away and says how it ended.
     pub(super) fn run(
         steps: Vec<Step>,
         folder: Option<PathBuf>,
@@ -175,7 +148,6 @@ fn run_steps(steps: Vec<Step>, running: &Mutex<Option<u32>>, cancelled: &AtomicB
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        // Its own group, so Cancel ends what it started too, as the download its installer runs.
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
         let mut child = {
@@ -192,7 +164,6 @@ fn run_steps(steps: Vec<Step>, running: &Mutex<Option<u32>>, cancelled: &AtomicB
             }
         };
         let status = child.wait();
-        // Its id may be another program's from now on.
         *running.lock().unwrap() = None;
         match status {
             _ if cancelled.load(Ordering::SeqCst) => return Ended::Cancelled,
@@ -218,7 +189,6 @@ impl Drop for Install {
     }
 }
 
-/// Ends the program `pid` and what it started: on unix its group, on Windows it and its children.
 fn end_group(pid: u32) {
     #[cfg(unix)]
     unsafe {

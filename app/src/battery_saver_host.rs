@@ -1,14 +1,9 @@
-//! Chrome's Battery Saver as the core tells it (#686): every window's shell keeps whether it's on,
-//! for its leaf and its command, and the window in front says so as it turns on.
-
 use super::*;
 
 thread_local! {
-    /// Battery Saver's percent while it's on, for the windows opened after it changed.
     pub(crate) static BATTERY_SAVER: Cell<Option<i32>> = const { Cell::new(None) };
 }
 
-// Each after the update under way: the core says it as it's asked, such as from Turn Off.
 pub(crate) unsafe extern "C" fn battery_saver_changed(
     _: *mut c_void,
     active: bool,

@@ -95,20 +95,14 @@ constexpr net::NetworkTrafficAnnotationTag kShareData =
         policy_exception_justification: "Asked only as the user opens a shared link."
       })");
 
-// Each of the account's links has an entry on its server: what the list shows, and the link's key,
-// so another of its devices can copy the link. Entries are sealed under a key derived from the
-// account's secret, which the server never has, so any of its devices lists them and the server
-// reads none, nor the key in them.
 constexpr std::string_view kListInfo = "ilo share v1 list";
 constexpr uint8_t kEntryVersion = 1;
 constexpr size_t kIvSize = 12;
 constexpr size_t kIdLength = 22;
-// A share's /data, every hop: no redirect is followed, so it's one.
 constexpr base::TimeDelta kTimeout = base::Seconds(10);
 
 uint64_t g_last_request = 0;
 
-// One of the account's links, from its sealed entry.
 struct Listed {
   std::string id;
   std::array<uint8_t, 32> key{};
@@ -224,7 +218,6 @@ ShareLink LinkOf(const Listed& listed) {
   return link;
 }
 
-// |listed| as the app hears it, its strings |listed|'s and |link|'s.
 bc_share ShareOf(const Listed& listed, const std::string& link) {
   bc_share share = {};
   share.id = listed.id.c_str();
@@ -282,7 +275,6 @@ void ListAnswered(int status, std::string body) {
     if (!id || !entry) {
       continue;
     }
-    // An entry sealed under another secret, as before the user started over, opens to nothing.
     if (std::optional<Listed> opened = OpenEntry(*id, *entry, *key)) {
       listed.push_back(std::move(*opened));
     }
@@ -323,7 +315,6 @@ void PostMade(uint64_t request, size_t left_out, int problem) {
                      request, left_out, problem));
 }
 
-// What bc_unshare |id| came to, which the app shows when it isn't NONE, as the link still opens.
 void Unshared(const std::string& id, int problem) {
   LOG(ERROR) << "browser: unshared, " << problem;
   if (Host().unshared) {
@@ -331,20 +322,13 @@ void Unshared(const std::string& id, int problem) {
   }
 }
 
-// What bc_share_make would share.
 struct Collected {
   ShareSnapshot snapshot;
   size_t left_out = 0;
-  // A folder's or a Space's sync node, which makes it the same one on every device.
   std::string node;
-  // Each kept tab's favicon, in the order a walk of the snapshot meets its tabs, or an empty
-  // bitmap, which Pack encodes off the UI thread. Empty once encoded, and when only counting.
   std::vector<SkBitmap> favicons;
 };
 
-// The title of |tab|'s page at |url|: its page's now if it's there, else the latest at |url| in
-// its history, else none, as a page a pinned tab went on to may say what it holds, as a mail's
-// subject does, and its address alone goes.
 std::string PageTitle(const Tab& tab, const GURL& url) {
   const SavedTab saved = tab.Save();
   const size_t count = saved.history.size();
@@ -360,8 +344,6 @@ std::string PageTitle(const Tab& tab, const GURL& url) {
   return std::string();
 }
 
-// A copy of |tab|'s favicon's pixels for Pack, as its own may change on the UI thread meanwhile,
-// or an empty bitmap.
 SkBitmap FaviconBitmap(const Tab& tab) {
   const gfx::Image& favicon = tab.favicon();
   if (favicon.IsEmpty()) {
@@ -376,8 +358,6 @@ SkBitmap FaviconBitmap(const Tab& tab) {
   return copy;
 }
 
-// |row| of |space| as a share's tab, or none, counted in |left_out|, as its address isn't one a
-// link takes. A pinned tab goes at the address it's pinned at, a Today tab at the one it shows.
 std::optional<ShareItem> TabItem(const Space& space,
                                  bc_id row,
                                  Collected& collected,
@@ -399,7 +379,6 @@ std::optional<ShareItem> TabItem(const Space& space,
     item.title = PageTitle(*tab, pinned.is_valid() ? pinned : shown);
   }
   if (favicons) {
-    // The favicon is the page's it shows, so only for the site the link names.
     collected.favicons.push_back(url::IsSameOriginWith(ShareAddress(shown), item.url)
                                      ? FaviconBitmap(*tab)
                                      : SkBitmap());
@@ -407,7 +386,6 @@ std::optional<ShareItem> TabItem(const Space& space,
   return item;
 }
 
-// The rows directly in |folder|, else outside every folder, top to bottom, with what's in them.
 std::vector<ShareItem> Rows(const Space& space, bc_id folder, Collected& collected, bool favicons) {
   std::vector<ShareItem> items;
   for (bc_id row : space.pinned_rows()) {
@@ -429,12 +407,10 @@ std::vector<ShareItem> Rows(const Space& space, bc_id folder, Collected& collect
   return items;
 }
 
-// The user's own Space, listed: never an agent's or a window's own.
 bool Shareable(const Space* space) {
   return space && !space->agent() && !space->own();
 }
 
-// What bc_share_make would share. Only to count, |favicons| false, it takes none.
 std::optional<Collected> Collect(int kind, const bc_id* items, size_t count, bool favicons) {
   if (!items || !count) {
     return std::nullopt;
@@ -475,7 +451,6 @@ std::optional<Collected> Collect(int kind, const bc_id* items, size_t count, boo
   if (!Shareable(space)) {
     return std::nullopt;
   }
-  // Each chosen tab with its split's, in the Space's order.
   std::vector<bc_id> chosen;
   for (size_t i = 0; i < count; ++i) {
     if (Space::Holding(items[i]) != space || !space->Has(items[i])) {
@@ -501,8 +476,6 @@ std::optional<Collected> Collect(int kind, const bc_id* items, size_t count, boo
   return collected;
 }
 
-// Gives |items|' tabs their favicons from |bitmaps|, in the order Collect took them, as PNGs a
-// snapshot keeps.
 void EncodeFavicons(std::vector<ShareItem>& items,
                     const std::vector<SkBitmap>& bitmaps,
                     size_t& next) {
@@ -519,14 +492,13 @@ void EncodeFavicons(std::vector<ShareItem>& items,
       continue;
     }
     std::optional<std::vector<uint8_t>> png =
-        gfx::PNGCodec::EncodeBGRASkBitmap(bitmap, /*discard_transparency=*/false);
+        gfx::PNGCodec::EncodeBGRASkBitmap(bitmap, false);
     if (png && png->size() <= kShareFaviconCap) {
       item.favicon.assign(png->begin(), png->end());
     }
   }
 }
 
-// A snapshot, its favicons encoded, and it sealed, off the UI thread.
 struct Packed {
   ShareSnapshot snapshot;
   std::optional<SealedShare> sealed;
@@ -547,7 +519,6 @@ Packed Pack(ShareSnapshot snapshot,
 void Send(uint64_t request, Collected collected, Listed listed, bool replacing, int tries,
           bool favicons);
 
-// What the server said to a snapshot sent under |listed|'s link.
 void Sent(uint64_t request,
           Collected collected,
           Listed listed,
@@ -561,26 +532,22 @@ void Sent(uint64_t request,
     ShareList();
     return;
   }
-  // Unshared meanwhile, on another device: a new link. A new id the server has, which a random
-  // 128 bits makes all but impossible: another one. Each once.
   if (((replacing && (status == 404 || status == 410)) || (!replacing && status == 409)) &&
       tries == 0) {
     const ShareLink link = NewShareLink();
     listed.id = link.id;
     listed.key = link.key;
-    Send(request, std::move(collected), std::move(listed), /*replacing=*/false, tries + 1,
+    Send(request, std::move(collected), std::move(listed), false, tries + 1,
          favicons);
     return;
   }
-  // The server keeps less than the core sends: without its favicons, once.
   if (status == 413 && favicons) {
-    Send(request, std::move(collected), std::move(listed), replacing, tries, /*favicons=*/false);
+    Send(request, std::move(collected), std::move(listed), replacing, tries, false);
     return;
   }
   Made(request, nullptr, collected.left_out, false, ProblemOf(status));
 }
 
-// |packed| sent to the server under |listed|'s link.
 void Sealed(uint64_t request,
             Collected collected,
             Listed listed,
@@ -613,9 +580,6 @@ void Sealed(uint64_t request,
                                     replacing, tries, favicons));
 }
 
-// Seals |collected| under |listed|'s link, off the UI thread, with its favicons if |favicons| and
-// they fit, then sends it as a new link or, |replacing|, over the one the account has for the
-// same folder or Space.
 void Send(uint64_t request,
           Collected collected,
           Listed listed,
@@ -631,7 +595,6 @@ void Send(uint64_t request,
       base::BindOnce(&Sealed, request, std::move(collected), std::move(listed), replacing, tries));
 }
 
-// The link the account has for |listed|'s node, from its server's list now, then Send.
 void SendForNode(uint64_t request, Collected collected, Listed listed) {
   sync::AskForShares(
       "GET", "/api/shares", std::string(),
@@ -646,8 +609,6 @@ void SendForNode(uint64_t request, Collected collected, Listed listed) {
               Made(request, nullptr, collected.left_out, false, BC_SHARE_PROBLEM_SIGNED_OUT);
               return;
             }
-            // A list it can't read can't say there's no link for the node, and a second link for
-            // it would leave the first one out of date and unlisted.
             const std::optional<base::Value> json =
                 base::JSONReader::Read(body, base::JSON_PARSE_RFC);
             if (!json || !json->is_list()) {
@@ -669,13 +630,11 @@ void SendForNode(uint64_t request, Collected collected, Listed listed) {
               }
             }
             Send(request, std::move(collected), std::move(listed), replacing, 0,
-                 /*favicons=*/true);
+                 true);
           },
           request, std::move(collected), std::move(listed)));
 }
 
-// The offer a share the user opened makes for its tab (tab_share_found), until it's answered or
-// the tab goes on to another page.
 class ShareOffer : public content::WebContentsUserData<ShareOffer>,
                    public content::WebContentsObserver {
  public:
@@ -683,7 +642,6 @@ class ShareOffer : public content::WebContentsUserData<ShareOffer>,
   ShareOffer& operator=(const ShareOffer&) = delete;
   ~ShareOffer() override = default;
 
-  // The share |snapshot| from |host| commits in |navigation|.
   static void Expect(content::WebContents* contents,
                      int64_t navigation,
                      ShareSnapshot snapshot,
@@ -700,7 +658,6 @@ class ShareOffer : public content::WebContentsUserData<ShareOffer>,
 
   bool offered() const { return offered_; }
 
-  // The share, the offer gone. Deletes this.
   ShareSnapshot Take() {
     ShareSnapshot snapshot = std::move(snapshot_);
     Gone();
@@ -714,7 +671,6 @@ class ShareOffer : public content::WebContentsUserData<ShareOffer>,
       : content::WebContentsUserData<ShareOffer>(*contents),
         content::WebContentsObserver(contents) {}
 
-  // content::WebContentsObserver:
   void DidFinishNavigation(content::NavigationHandle* navigation) override {
     if (!navigation->IsInPrimaryMainFrame() || navigation->IsSameDocument()) {
       return;
@@ -748,7 +704,6 @@ class ShareOffer : public content::WebContentsUserData<ShareOffer>,
     Report(Tab::IdOf(web_contents()), std::move(found));
   }
 
-  // Deletes this.
   void Gone() {
     const bc_id tab = Tab::IdOf(web_contents());
     const bool offered = offered_;
@@ -769,7 +724,6 @@ class ShareOffer : public content::WebContentsUserData<ShareOffer>,
     std::string icon;
   };
 
-  // From a task of its own, as the app may be in a call that made it.
   static void Report(bc_id tab, std::optional<Found> found) {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
@@ -805,7 +759,6 @@ class ShareOffer : public content::WebContentsUserData<ShareOffer>,
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(ShareOffer);
 
-// A share's answer opened, and its page, off the UI thread.
 struct Opening {
   ShareOpened opened;
   std::string page;
@@ -820,8 +773,6 @@ Opening OpenAndShow(std::string body, ShareLink link, std::string host) {
   return opening;
 }
 
-// Whether |navigation| is in a tab of the user's own, as bc_tab_answer_share says, where a link
-// opens as a share: not an agent's or a private window's.
 bool UsersTab(content::NavigationHandle& navigation) {
   content::WebContents* contents = navigation.GetWebContents();
   if (contents->GetBrowserContext()->IsOffTheRecord()) {
@@ -832,16 +783,11 @@ bool UsersTab(content::NavigationHandle& navigation) {
   return space && !space->agent() && !space->off_the_record();
 }
 
-// Looks at a navigation's answer for Ilo-Share: v1 at a link's address. Then the server's page
-// doesn't commit: the core asks for the share's data and commits a page of its own in its place,
-// as the ad block commits its warning. It holds nothing, and asks nothing of the tab, until it
-// sees that header.
 class ShareThrottle : public content::NavigationThrottle {
  public:
   explicit ShareThrottle(content::NavigationThrottleRegistry& registry)
       : content::NavigationThrottle(registry) {}
 
-  // content::NavigationThrottle:
   ThrottleCheckResult WillProcessResponse() override {
     const net::HttpResponseHeaders* headers = navigation_handle()->GetResponseHeaders();
     if (!headers || !headers->HasHeaderValue("Ilo-Share", "v1")) {
@@ -862,7 +808,6 @@ class ShareThrottle : public content::NavigationThrottle {
   const char* GetNameForLogging() override { return "browser_core::ShareThrottle"; }
 
  private:
-  // Asking for a share's data, from its link's server alone.
   class Fetch {
    public:
     Fetch(ShareThrottle& throttle, ShareLink link, std::string host)
@@ -883,8 +828,6 @@ class ShareThrottle : public content::NavigationThrottle {
       params->process_id = network::OriginatingProcessId::browser();
       params->is_trusted = true;
       params->is_orb_enabled = false;
-      // Its own, never the profile's, which could pick a client certificate or answer a sign-in
-      // for the user.
       params->url_loader_network_observer = refuser_.Bind();
       params->network_restrictions_id = network::GetNoOpNetworkRestrictionsId();
       network->CreateURLLoaderFactory(factory_.BindNewPipeAndPassReceiver(), std::move(params));
@@ -895,16 +838,12 @@ class ShareThrottle : public content::NavigationThrottle {
       request->credentials_mode = network::mojom::CredentialsMode::kOmit;
       request->referrer_policy = net::ReferrerPolicy::NO_REFERRER;
       request->do_not_prompt_for_login = true;
-      // Nothing kept in the cache, and nothing shared with the user's browsing.
       request->load_flags = net::LOAD_DISABLE_CACHE;
       request->trusted_params = network::ResourceRequest::TrustedParams();
       request->trusted_params->isolation_info = net::IsolationInfo::CreateTransient(std::nullopt);
       loader_ = network::SimpleURLLoader::Create(std::move(request), kShareData);
-      // No cookie read or written. Unlike a link card's, a server on the machine or the network is
-      // asked: the link names it, and the user opened it.
       loader_->SetURLLoaderFactoryOptions(network::mojom::kURLLoadOptionBlockAllCookies);
       loader_->SetAllowHttpErrorResults(true);
-      // The link's own server answers, or nothing does.
       loader_->SetOnRedirectCallback(
           base::BindRepeating(&Fetch::Redirected, base::Unretained(this)));
       loader_->DownloadToString(factory_.get(),
@@ -915,7 +854,6 @@ class ShareThrottle : public content::NavigationThrottle {
     }
 
    private:
-    // Each ends in the throttle's Commit, which deletes this, so nothing of this is touched after.
     void TimedOut() { throttle_->Commit(ShareRefusedPage(false, std::nullopt), "unanswered"); }
 
     void Redirected(const GURL& from,
@@ -938,7 +876,6 @@ class ShareThrottle : public content::NavigationThrottle {
         throttle_->Commit(ShareRefusedPage(false, ShareRefusal::kTooBig), "too big");
         return;
       }
-      // A link to a share the server never had was copied wrong.
       if (status == 404) {
         throttle_->Commit(ShareRefusedPage(false, ShareRefusal::kKey), "unknown");
         return;
@@ -947,8 +884,6 @@ class ShareThrottle : public content::NavigationThrottle {
         throttle_->Commit(ShareRefusedPage(false, std::nullopt), "unanswered");
         return;
       }
-      // Opening a megabyte takes longer than a frame, so not on the UI thread. The timeout still
-      // runs meanwhile.
       base::ThreadPool::PostTaskAndReplyWithResult(
           FROM_HERE,
           {base::TaskPriority::USER_BLOCKING, base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN},
@@ -981,19 +916,15 @@ class ShareThrottle : public content::NavigationThrottle {
     base::WeakPtrFactory<Fetch> weak_factory_{this};
   };
 
-  // |said| is what the core's log says of it, which holds nothing of the share.
   void Commit(std::string page, const char* said) {
     LOG(ERROR) << "browser: share page " << said;
     fetch_.reset();
-    // Last: the navigation, and this with it, can go here.
     CancelDeferredNavigation({CANCEL, net::ERR_BLOCKED_BY_CLIENT, std::move(page)});
   }
 
   std::unique_ptr<Fetch> fetch_;
 };
 
-// Rows for |items| in |space|, in |folder| or outside every folder, from |index| on, each tab
-// unloaded until the user opens it.
 void AddRows(Space& space, bc_id folder, const std::vector<ShareItem>& items) {
   size_t index = 0;
   for (const ShareItem& item : items) {
@@ -1003,7 +934,6 @@ void AddRows(Space& space, bc_id folder, const std::vector<ShareItem>& items) {
       AddRows(space, made, item.items);
       continue;
     }
-    // Without its page until it's first shown, as a pinned tab sync brings.
     SavedTab saved;
     sessions::SerializedNavigationEntry& page = saved.history.emplace_back();
     page.set_index(0);
@@ -1019,7 +949,7 @@ void AddRows(Space& space, bc_id folder, const std::vector<ShareItem>& items) {
   }
 }
 
-}  // namespace
+}
 
 bool ShareCount(int kind,
                 const bc_id* items,
@@ -1027,7 +957,7 @@ bool ShareCount(int kind,
                 size_t* tabs,
                 size_t* folders,
                 size_t* left_out) {
-  const std::optional<Collected> collected = Collect(kind, items, count, /*favicons=*/false);
+  const std::optional<Collected> collected = Collect(kind, items, count, false);
   if (!collected) {
     return false;
   }
@@ -1045,7 +975,7 @@ bool ShareCount(int kind,
 }
 
 uint64_t ShareMake(int kind, const bc_id* items, size_t count) {
-  std::optional<Collected> collected = Collect(kind, items, count, /*favicons=*/true);
+  std::optional<Collected> collected = Collect(kind, items, count, true);
   if (!collected) {
     return 0;
   }
@@ -1072,8 +1002,8 @@ uint64_t ShareMake(int kind, const bc_id* items, size_t count) {
   listed.icon = collected->snapshot.icon;
   listed.shared_at = base::Time::Now().InMillisecondsFSinceUnixEpoch();
   if (listed.node.empty()) {
-    Send(request, std::move(*collected), std::move(listed), /*replacing=*/false, 0,
-         /*favicons=*/true);
+    Send(request, std::move(*collected), std::move(listed), false, 0,
+         true);
   } else {
     SendForNode(request, std::move(*collected), std::move(listed));
   }
@@ -1085,7 +1015,6 @@ void ShareList() {
 }
 
 void Unshare(const std::string& id) {
-  // No server has a link by another name.
   if (id.size() != kIdLength || !std::ranges::all_of(id, [](char c) {
         return base::IsAsciiAlphaNumeric(c) || c == '-' || c == '_';
       })) {
@@ -1101,7 +1030,6 @@ void Unshare(const std::string& id) {
   sync::AskForShares("DELETE", base::StrCat({"/api/shares/", id}), std::string(),
                      base::BindOnce(
                          [](std::string id, int status, std::string body) {
-                           // Gone already, as unshared on another device, is as asked.
                            const bool gone = status == 200 || status == 204 || status == 404 ||
                                              status == 410;
                            Unshared(id, gone ? BC_SHARE_PROBLEM_NONE : ProblemOf(status));
@@ -1151,8 +1079,6 @@ bc_id TabAnswerShare(bc_id tab, bc_id space_id, bool add) {
 
 void AddShareThrottle(content::NavigationThrottleRegistry& registry) {
   content::NavigationHandle& navigation = registry.GetNavigationHandle();
-  // The user's: typed, pasted, a link from another app, or one a page started on their gesture.
-  // Whose tab it is waits for a share's answer (UsersTab), as most navigations aren't one.
   if (!navigation.IsInPrimaryMainFrame() ||
       (navigation.IsRendererInitiated() && !navigation.HasUserGesture())) {
     return;
@@ -1160,4 +1086,4 @@ void AddShareThrottle(content::NavigationThrottleRegistry& registry) {
   registry.AddThrottle(std::make_unique<ShareThrottle>(registry));
 }
 
-}  // namespace browser_core
+}

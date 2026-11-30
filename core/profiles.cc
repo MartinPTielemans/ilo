@@ -80,13 +80,11 @@ namespace browser_core {
 
 namespace {
 
-// The profiles the core keeps loaded, by directory.
 std::map<std::string, std::unique_ptr<ScopedProfileKeepAlive>>& Used() {
   static base::NoDestructor<std::map<std::string, std::unique_ptr<ScopedProfileKeepAlive>>> used;
   return *used;
 }
 
-// Each profile's id, by directory, and back.
 std::map<std::string, bc_id>& Ids() {
   static base::NoDestructor<std::map<std::string, bc_id>> ids;
   return *ids;
@@ -97,7 +95,6 @@ base::FilePath PathOf(const std::string& dir) {
   return manager ? manager->user_data_dir().AppendASCII(dir) : base::FilePath();
 }
 
-// Tells the app, after the call that changed them has returned, as the Spaces do.
 void ReportChanged() {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce([] {
@@ -107,13 +104,10 @@ void ReportChanged() {
       }));
 }
 
-// The profiles the core waits for, by directory, and what runs as each arrives (ExpectProfiles).
 std::set<std::string>& Expected() {
   static base::NoDestructor<std::set<std::string>> expected;
   return *expected;
 }
-// The later profiles whose arrival is still to run: the expected ones, and any Chrome loaded before
-// the core expected it, as one a crash left in its list of last active profiles (#3349).
 std::set<std::string>& Late() {
   static base::NoDestructor<std::set<std::string>> late;
   return *late;
@@ -123,8 +117,6 @@ base::RepeatingCallback<void(const std::string&, Profile*)>& Arrived() {
   return *arrived;
 }
 
-// Keeps |dir|'s |profile| once it has loaded, if it did, then runs |loaded|. Not once quitting: a
-// profile that's let go of has nothing for the core to see to.
 void OnLoaded(const std::string& dir, base::OnceClosure loaded, Profile* profile) {
   const bool quitting =
       browser_shutdown::IsTryingToQuit() || browser_shutdown::HasShutdownStarted();
@@ -138,9 +130,6 @@ void OnLoaded(const std::string& dir, base::OnceClosure loaded, Profile* profile
   std::move(loaded).Run();
 }
 
-// Tells the app once a private session ends, as Chrome destroys its off-the-record profile. Hears
-// each of the session's Browsers go, too, as Chrome deletes it, so the core can end the session
-// once the last has gone if Chrome didn't.
 class SessionEnd : public ProfileObserver,
                    public BrowserCollectionObserver,
                    public TabStripModelObserver {
@@ -152,19 +141,14 @@ class SessionEnd : public ProfileObserver,
     }
   }
 
-  // Whether a Browser of the session has closed and Chrome is still to delete it.
   bool BrowserClosing() { return TabStripModelObserver::IsObservingAny(this); }
 
-  // ProfileObserver:
   void OnProfileWillBeDestroyed(Profile* profile) override;
 
-  // BrowserCollectionObserver: Chrome deletes a Browser that has closed in a task it posts next,
-  // and its tab strip goes with it.
   void OnBrowserClosed(BrowserWindowInterface* browser) override {
     browser->GetTabStripModel()->AddObserver(this);
   }
 
-  // TabStripModelObserver:
   void OnTabStripModelDestroyed(TabStripModel* tab_strip_model) override;
 
  private:
@@ -173,46 +157,36 @@ class SessionEnd : public ProfileObserver,
   base::ScopedObservation<ProfileBrowserCollection, BrowserCollectionObserver> browsers_{this};
 };
 
-// The private sessions running, by their off-the-record profile.
 std::map<Profile*, std::unique_ptr<SessionEnd>>& Sessions() {
   static base::NoDestructor<std::map<Profile*, std::unique_ptr<SessionEnd>>> sessions;
   return *sessions;
 }
 
-// The off-the-record profiles of sessions that have ended, which Chrome destroys once their pages'
-// processes have gone, up to a second later, and hands out again until then.
 std::vector<base::WeakPtr<Profile>>& Ended() {
   static base::NoDestructor<std::vector<base::WeakPtr<Profile>>> ended;
   return *ended;
 }
 
-// Whether |off_the_record|'s session has ended, and Chrome is still to destroy it.
 bool HasEnded(Profile* off_the_record) {
   return std::ranges::any_of(Ended(), [off_the_record](const base::WeakPtr<Profile>& each) {
     return each.get() == off_the_record;
   });
 }
 
-// The profiles whose private session has started and whose end the app hasn't heard.
 std::set<bc_id>& Unheard() {
   static base::NoDestructor<std::set<bc_id>> unheard;
   return *unheard;
 }
 
-// Tells the app |profile|'s private session ended, once: Chrome destroying its off-the-record
-// profile and the core finding it gone can come in either order. |how| says which, for the log.
 void ReportEnded(bc_id profile, const char* how) {
   if (!Unheard().erase(profile)) {
     return;
   }
-  // A quit ends them all, and the app has stopped hearing.
   if (browser_shutdown::IsTryingToQuit()) {
     LOG(ERROR) << "browser: private session over in the quit, as " << how;
     return;
   }
   LOG(ERROR) << "browser: private session over, as " << how;
-  // An agent's Spaces in the session go with it, their pages having closed with its last private
-  // window, and nothing of them is kept to bring back.
   std::vector<bc_id> agents;
   for (const Space* space : Space::All()) {
     if (space->private_session() && space->profile() == ProfileDir(profile)) {
@@ -232,7 +206,6 @@ void ReportEnded(bc_id profile, const char* how) {
                      profile));
 }
 
-// Whether a private window of |profile|'s is open, or closing.
 bool PrivateWindowOpen(Profile* profile) {
   return std::ranges::any_of(Window::All(), [dir = DirOf(profile)](const Window* window) {
     const Space* space = Space::FromId(window->space());
@@ -244,14 +217,11 @@ void SessionEnd::OnProfileWillBeDestroyed(Profile* profile) {
   const bc_id id = ProfileId(DirOf(profile));
   std::erase_if(Ended(), [](const base::WeakPtr<Profile>& each) { return !each; });
   Ended().push_back(profile->GetWeakPtr());
-  // Deletes this.
   Sessions().erase(profile);
   ReportEnded(id, "Chrome destroyed its profile");
 }
 
 void SessionEnd::OnTabStripModelDestroyed(TabStripModel* tab_strip_model) {
-  // Posted: the Browser is part way through its destructor, and once it's done Chrome ends the
-  // session itself if that was the last. Gone, the profile was destroyed and the session ended.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(
                      [](base::WeakPtr<Profile> off_the_record) {
@@ -262,7 +232,6 @@ void SessionEnd::OnTabStripModelDestroyed(TabStripModel* tab_strip_model) {
                      profile_->GetWeakPtr()));
 }
 
-// Chrome numbers the directories it makes in order: "Default", then "Profile 1", "Profile 2".
 int Order(const std::string& dir) {
   int number = 0;
   if (dir == "Default" || !base::StringToInt(dir.substr(dir.rfind(' ') + 1), &number)) {
@@ -271,7 +240,6 @@ int Order(const std::string& dir) {
   return number;
 }
 
-// What Chrome keeps about |profile|, such as its name, or null.
 ProfileAttributesEntry* AttributesOf(bc_id profile) {
   ProfileManager* manager = g_browser_process->profile_manager();
   const std::string dir = ProfileDir(profile);
@@ -280,11 +248,9 @@ ProfileAttributesEntry* AttributesOf(bc_id profile) {
              : nullptr;
 }
 
-}  // namespace
+}
 
 Profile* StartProfile() {
-  // Chrome made the profile it starts with before the core's calls work. Its last used changes as
-  // other profiles' Browsers become active, and this one doesn't.
   static Profile* start = nullptr;
   if (!start) {
     start = ProfileManager::GetLastUsedProfileIfLoaded();
@@ -317,8 +283,6 @@ void ExpectProfiles(const std::set<std::string>& dirs,
 }
 
 void ForgetActiveProfiles() {
-  // Chrome loads each profile it lists here before its first window, which would undo the late
-  // loading of a profile whose Space was shown once (#3349). The core loads the ones it needs.
   if (PrefService* local_state = g_browser_process->local_state()) {
     local_state->ClearPref(prefs::kProfilesLastActive);
   }
@@ -349,7 +313,6 @@ void LoadProfiles(const std::set<std::string>& dirs, base::OnceClosure done) {
   }
   base::RepeatingClosure loaded = base::BarrierClosure(dirs.size(), std::move(done));
   for (const std::string& dir : dirs) {
-    // Waits for one still being made. One deleted by hand comes back empty.
     manager->CreateProfileAsync(PathOf(dir), base::BindOnce(&OnLoaded, dir, loaded));
   }
 }
@@ -359,8 +322,6 @@ void UseProfile(Profile* profile) {
   if (kept) {
     return;
   }
-  // Chrome unloads a profile once its last Browser closes, and loading it again would hold up the
-  // next new tab, so the core keeps the ones its Spaces use.
   kept = std::make_unique<ScopedProfileKeepAlive>(profile, ProfileKeepAliveOrigin::kAppWindow);
   SetUpSearch(profile);
   GiveArchiveDefault(profile);
@@ -374,12 +335,10 @@ void UseProfile(Profile* profile) {
 
 Profile* ProfileOrLoad(bc_id id) {
   const std::string dir = ProfileDir(id);
-  // ProfileFor gives the first profile for one that isn't loaded.
   Profile* profile = dir.empty() ? nullptr : ProfileFor(dir);
   if (profile && DirOf(profile) == dir) {
     return profile;
   }
-  // Once: a profile Chrome can't load is asked about each time Settings draws.
   static base::NoDestructor<std::set<std::string>> asked;
   if (!dir.empty() && asked->insert(dir).second) {
     LoadProfiles({dir}, base::BindOnce(&ReportChanged));
@@ -397,8 +356,6 @@ void ApplyAutoPictureInPicture() {
     return;
   }
   const bool on = UserSettings().auto_picture_in_picture;
-  // A private window's profile takes its profile's block, and its allow as Chrome's Ask, which
-  // floats nothing in a private window.
   for (Profile* profile : manager->GetLoadedProfiles()) {
     SetMiniPlayerDefault(*HostContentSettingsMapFactory::GetForProfile(profile), on);
   }
@@ -421,14 +378,12 @@ void ApplyEveryday(std::optional<Everyday> changed) {
         zoom && writes(Everyday::kPageZoom, settings.page_zoom == 1)) {
       zoom->SetDefaultZoomLevelPref(blink::ZoomFactorToZoomLevel(settings.page_zoom));
     }
-    // The default alone: a site the user allowed or blocked keeps its own.
     if (writes(Everyday::kNotificationPrompts, settings.notification_prompts)) {
       HostContentSettingsMapFactory::GetForProfile(profile)->SetDefaultContentSetting(
           ContentSettingsType::NOTIFICATIONS,
           settings.notification_prompts ? CONTENT_SETTING_ASK : CONTENT_SETTING_BLOCK);
     }
     const settings_values::Values& values = settings.values;
-    // Allow is Chrome's own default, which still blocks them in private windows.
     if (writes(Everyday::kThirdPartyCookies, !values.block_third_party_cookies)) {
       profile->GetPrefs()->SetInteger(
           prefs::kCookieControlsMode,
@@ -439,7 +394,6 @@ void ApplyEveryday(std::optional<Everyday> changed) {
     if (writes(Everyday::kSpellCheck, values.spell_check)) {
       profile->GetPrefs()->SetBoolean(spellcheck::prefs::kSpellCheckEnable, values.spell_check);
     }
-    // Through LanguagePrefs, which makes accept-languages from the selected ones as it's set.
     if (values.languages && writes(Everyday::kLanguages, false)) {
       language::LanguagePrefs(profile->GetPrefs())
           .SetUserSelectedLanguagesList(base::SplitString(
@@ -464,20 +418,15 @@ bool ChromiumTakesLanguages(const std::string& languages) {
 }
 
 Profile* StartPrivateSession(Profile* profile) {
-  // A session that has ended is gone at once, so the new window's starts without its cookies, and
-  // Chrome doesn't destroy the profile later under the new window's Browser. Not while the window
-  // that ended it is still closing, as it holds things of the profile until it's gone.
-  if (Profile* ending = profile->GetPrimaryOTRProfile(/*create_if_needed=*/false);
+  if (Profile* ending = profile->GetPrimaryOTRProfile(false);
       ending && !PrivateWindowOpen(profile) && HasEnded(ending)) {
     ProfileDestroyer::DestroyOTRProfileImmediately(ending);
   }
-  Profile* off_the_record = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
+  Profile* off_the_record = profile->GetPrimaryOTRProfile(true);
   if (off_the_record && !Sessions().contains(off_the_record)) {
     Sessions()[off_the_record] = std::make_unique<SessionEnd>(off_the_record);
     Unheard().insert(ProfileId(DirOf(profile)));
   }
-  // Its downloads join the list for its private windows' Library, for as long as it runs, each
-  // time a window asks for it, as the downloads list watches each session once.
   if (off_the_record) {
     ObserveDownloads(off_the_record);
   }
@@ -485,15 +434,12 @@ Profile* StartPrivateSession(Profile* profile) {
 }
 
 Profile* PrivateProfileOf(Profile* profile) {
-  Profile* off_the_record = profile->GetPrimaryOTRProfile(/*create_if_needed=*/false);
+  Profile* off_the_record = profile->GetPrimaryOTRProfile(false);
   return off_the_record && !HasEnded(off_the_record) ? off_the_record : nullptr;
 }
 
 void EndPrivateSession(Profile* profile) {
-  // Runs as each private window and each of the session's Browsers goes, and every way out says
-  // which it took, so a session that never ends says why. With its off-the-record profile gone,
-  // or going, the session has ended.
-  Profile* off_the_record = profile->GetPrimaryOTRProfile(/*create_if_needed=*/false);
+  Profile* off_the_record = profile->GetPrimaryOTRProfile(false);
   if (!off_the_record) {
     LOG(ERROR) << "browser: private session to end has no off-the-record profile";
     ReportEnded(ProfileId(DirOf(profile)), "its off-the-record profile has gone");
@@ -513,14 +459,10 @@ void EndPrivateSession(Profile* profile) {
     LOG(ERROR) << "browser: private session to end is left to the quit";
     return;
   }
-  // Chrome ends it as it deletes the last, and if it doesn't, that one's going runs this again.
   if (session->second->BrowserClosing()) {
     LOG(ERROR) << "browser: private session to end waits for a closed Browser to go";
     return;
   }
-  // A Browser something else made in the session keeps it. Closing it ends the session, as Chrome
-  // ends it once the last one has gone, or its going runs this again. The log names it, for
-  // check.sh. Listed first, since closing one changes the collection.
   std::vector<BrowserWindowInterface*> kept;
   if (ProfileBrowserCollection* browsers =
           ProfileBrowserCollection::GetForProfile(off_the_record)) {
@@ -541,7 +483,6 @@ void EndPrivateSession(Profile* profile) {
     }
     return;
   }
-  // Its windows and Browsers have all gone and Chrome didn't end it.
   LOG(ERROR) << "browser: private session outlived its windows and Browsers";
   ProfileDestroyer::DestroyOTRProfileWhenAppropriate(off_the_record);
 }
@@ -560,7 +501,6 @@ std::vector<bc_id> Profiles() {
     }
   }
   std::ranges::sort(dirs, {}, &Order);
-  // The one the core started with first: it can't be deleted.
   std::ranges::stable_partition(dirs,
                                 [](const std::string& dir) { return dir == DirOf(StartProfile()); });
   std::vector<bc_id> profiles;
@@ -597,7 +537,6 @@ std::string ProfileName(bc_id profile) {
   if (!entry) {
     return std::string();
   }
-  // Chrome's name for a profile no one named, "Your Chromium", names the browser, not the profile.
   return entry->IsUsingDefaultName() ? "Default" : base::UTF16ToUTF8(entry->GetLocalProfileName());
 }
 
@@ -606,7 +545,7 @@ bool RenameProfile(bc_id profile, const std::string& name) {
   if (!entry || name.empty()) {
     return false;
   }
-  entry->SetLocalProfileName(base::UTF8ToUTF16(name), /*is_default_name=*/false);
+  entry->SetLocalProfileName(base::UTF8ToUTF16(name), false);
   ReportChanged();
   return true;
 }
@@ -626,7 +565,7 @@ bc_id CreateProfile(const std::string& name, base::OnceCallback<void(Profile*)> 
                             g_browser_process->profile_manager()
                                 ->GetProfileAttributesStorage()
                                 .GetProfileAttributesWithPath(profile->GetPath())) {
-                      entry->SetLocalProfileName(name, /*is_default_name=*/false);
+                      entry->SetLocalProfileName(name, false);
                     }
                     UseProfile(profile);
                   }
@@ -637,7 +576,6 @@ bc_id CreateProfile(const std::string& name, base::OnceCallback<void(Profile*)> 
   return ProfileId(path.BaseName().AsUTF8Unsafe());
 }
 
-// Chrome deletes the profile at |path| once it's unloaded.
 static void ScheduleDeletion(const base::FilePath& path) {
   if (ProfileManager* manager = g_browser_process->profile_manager()) {
     manager->GetDeleteProfileHelper().MaybeScheduleProfileForDeletion(
@@ -656,15 +594,11 @@ bool DeleteProfile(bc_id profile) {
       return false;
     }
   }
-  // Nor while a private window of it is open.
   if (Profile* loaded = ProfileFor(dir);
       DirOf(loaded) == dir && loaded->HasPrimaryOTRProfile()) {
     return false;
   }
-  // Its favorites go with it: with no Space of its own they may show nowhere, so the user
-  // couldn't take them out first (#1524).
   Favorites::ProfileDeleting(dir);
-  // Let go first: Chrome deletes it once it's unloaded, and a window may have built on it.
   Profile* loaded = ProfileFor(dir);
   if (DirOf(loaded) == dir) {
     Window::LetProfileGo(loaded);
@@ -672,14 +606,10 @@ bool DeleteProfile(bc_id profile) {
     loaded = nullptr;
   }
   Used().erase(dir);
-  // The system's engine keeps the profile's cookies apart, and no tab of it is open. Whether it
-  // has a store is read from the profile before Chrome deletes it.
   base::OnceClosure delete_store =
       base::BindOnce(&system_engine::DeleteStore, PathOf(dir),
                      base::BindOnce(&ScheduleDeletion, PathOf(dir)));
 #if BUILDFLAG(IS_MAC)
-  // Its passkeys kept on this Mac go first, while its secret, which tells them apart, is still
-  // there to read.
   platform::DeletePasskeys(loaded, PathOf(dir), std::move(delete_store));
 #else
   std::move(delete_store).Run();
@@ -689,4 +619,4 @@ bool DeleteProfile(bc_id profile) {
   return true;
 }
 
-}  // namespace browser_core
+}

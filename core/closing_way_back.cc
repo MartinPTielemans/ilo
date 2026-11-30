@@ -14,7 +14,6 @@ bool ClosingWayBack::IsClosing(uint64_t tab) const {
 }
 
 void ClosingWayBack::Left(uint64_t tab, uint64_t next) {
-  // Only the first leaving counts: the Space forgot where its tabs came from then.
   if (auto closing = closing_.find(tab); closing != closing_.end() && !closing->second) {
     closing->second = next;
   }
@@ -34,4 +33,4 @@ uint64_t ClosingWayBack::Closed(uint64_t tab, uint64_t next) {
   return kept.value_or(next);
 }
 
-}  // namespace browser_core
+}

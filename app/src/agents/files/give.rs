@@ -1,9 +1,3 @@
-//! A thread's own files for a page's file field (upload with files, #4368): each file the
-//! assistant names is resolved by the path floor and judged as a read by road B's table, and what
-//! the page gets is the app's copy of it, made from the held handle at the check, never the file's
-//! own path. The page reads its field only as its form is sent, perhaps minutes later, so a path
-//! would let the file under that name change or be swapped in between.
-
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{self, Seek, SeekFrom};
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -14,8 +8,6 @@ use super::resolve::{self, For, Kind, NeverIds, Unresolved};
 use super::{At, Decision, Listed, Never, Op, Refused, decide};
 use crate::agents::tier::Tier;
 
-/// What a thread's upload may reach: its level, its folders, ilo's copies of its attached files,
-/// and the never list.
 pub struct Reach<'a> {
     pub tier: Tier,
     pub folders: &'a [Listed],
@@ -24,23 +16,14 @@ pub struct Reach<'a> {
     pub never_ids: &'a NeverIds,
 }
 
-/// Why nothing was put in the field. Nothing is put unless every file passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotGiven {
-    /// No files named.
     None,
-    /// Several for a field that takes one.
     Many,
-    /// The `index`th file was refused, as a read of it would be.
     File { index: usize, why: Refused },
-    /// Copying the `index`th file failed; `full` when the disk said it's full.
     Copy { index: usize, full: bool },
 }
 
-/// The app's copies of `paths` for a field that takes several or not (`many`), each in its own
-/// folder under `into`, the thread's uploads folder, by the name it has, in the order named. Each
-/// is checked before any is copied. A file outside its folders at Work, which a read would ask
-/// about, is refused as outside them until the ask exists (road B slice 5). Off the UI thread.
 pub fn give(
     paths: &[PathBuf],
     many: bool,
@@ -80,8 +63,6 @@ pub fn give(
     })
 }
 
-/// The thread's uploads go: as it's closed or deleted, and a private window's thread's as the
-/// window closes.
 pub fn forget(into: &Path) {
     match std::fs::remove_dir_all(into) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
@@ -94,26 +75,18 @@ pub fn forget(into: &Path) {
     }
 }
 
-/// The path floor and the table on one file to send: Look only never sends one, then as a read.
 fn check(path: &Path, reach: &Reach) -> Result<(OwnedFd, std::ffi::OsString), Refused> {
-    // Sending a file to a site is an act on a page, which Look only never takes.
     if reach.tier == Tier::Look {
         return Err(Refused::Needs(Tier::Work));
     }
     open(path, reach)
 }
 
-/// The path floor and the table on one file, as a read, read_file's too: its held handle and
-/// name, or why not. Outside its folders at Work, which a read would ask about, it's refused as
-/// outside them until the ask exists (road B slice 5).
 pub fn open(path: &Path, reach: &Reach) -> Result<(OwnedFd, std::ffi::OsString), Refused> {
     let resolved = resolve::resolve(path, For::Read, reach.never_ids);
-    // Where it is is judged before whether it's there, so a refusal never says whether a file
-    // exists outside what the thread was given. A path that didn't resolve is judged as written.
     let (at, other_names) = match &resolved {
         Ok(resolved) => {
             let at = (reach.never).at(&resolved.real, reach.folders, reach.attached);
-            // ilo's copies of the attached files are in its own folder, which the walk passes.
             let at = match resolved.never && at != At::Attached {
                 true => At::Never,
                 false => at,
@@ -133,7 +106,6 @@ pub fn open(path: &Path, reach: &Reach) -> Result<(OwnedFd, std::ffi::OsString),
         _ => Refused::Gone,
     })?;
     let target = resolved.target.ok_or(Refused::Gone)?;
-    // A folder never goes in: Chrome would give the page read access under it.
     match target.kind {
         Kind::File => Ok((target.fd, resolved.name)),
         _ => Err(Refused::NotOpened),
@@ -144,12 +116,9 @@ fn make_private(folder: &Path) -> io::Result<()> {
     DirBuilder::new().mode(0o700).recursive(true).create(folder)
 }
 
-/// The held file's bytes as they are now, into a new file `to` only this user reads: a clone
-/// where the disk makes one, which costs no space until either changes, or a copy.
 fn copy(from: OwnedFd, to: &Path) -> io::Result<()> {
     let mut from = File::from(from);
     if clone_named(&from, to).is_ok() {
-        // A clone takes the file's own permissions, so it's made this user's alone.
         let made = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW)
@@ -170,7 +139,6 @@ fn copy(from: OwnedFd, to: &Path) -> io::Result<()> {
     out.sync_all()
 }
 
-/// The Mac's clone, by the held file and a name to make, as APFS clones.
 #[cfg(target_os = "macos")]
 fn clone_named(from: &File, to: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
@@ -195,7 +163,6 @@ fn clone_named(_: &File, _: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-/// Linux's FICLONE: the new file shares the held file's blocks, copied on a write to either.
 #[cfg(target_os = "linux")]
 fn clone_into(from: &File, to: &File) -> io::Result<()> {
     // SAFETY: two open files of ours; the ioctl reads only the source's descriptor.
@@ -210,15 +177,11 @@ fn clone_into(_: &File, _: &File) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-/// The upload's lines in the thread. `site` is the field's frame's, as the core named it; a file
-/// is named by its name alone, never its path.
 pub mod words {
     use super::{NotGiven, Refused};
     use crate::agents::files::words::quoted;
     use crate::product::PRODUCT;
 
-    /// The step's line while it's doing and once it's done, naming one file or counting several.
-    /// The done line for several lists each file under it in one file's done form, `uploaded`.
     pub fn uploading(files: &[&str], site: &str, done: bool) -> String {
         match (files, done) {
             ([file], false) => format!("Uploading {} to {site}", quoted(file)),
@@ -228,14 +191,10 @@ pub mod words {
         }
     }
 
-    /// One file's done line, as the line for several lists each.
     pub fn uploaded(file: &str, site: &str) -> String {
         format!("Uploaded {} to {site}", quoted(file))
     }
 
-    /// What a refused or failed upload's line says, for the call's `files` (names only), or none
-    /// for a call with no files, which only the assistant is told of. A refused or failed file
-    /// names the first in the call's order, as nothing goes in when one doesn't.
     pub fn not_uploaded(files: &[&str], site: &str, why: NotUploaded) -> Option<String> {
         let count = files.len();
         let named = |index: usize, reason: &str| {
@@ -258,7 +217,6 @@ pub mod words {
             }
             (NotUploaded::Given(NotGiven::File { index, why }), _) => match clause(why) {
                 Some(reason) => named(index, &reason),
-                // A refusal no upload meets, as a read never makes it: the step's failed line.
                 None => match files {
                     [file] => format!("Couldn't upload {} to {site}", quoted(file)),
                     _ => format!("Couldn't upload {count} files to {site}"),
@@ -273,7 +231,6 @@ pub mod words {
         })
     }
 
-    /// Whether the refusal's line has the button that adds the file's folder, `ADD_FOLDER`.
     pub fn adds_folder(why: NotUploaded) -> bool {
         matches!(
             why,
@@ -284,21 +241,15 @@ pub mod words {
         )
     }
 
-    /// Why an upload didn't happen: refused or failed before the core, or the field went first.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum NotUploaded {
         Given(NotGiven),
-        /// The core's BC_FILE_FIELD_LEFT: the page changed or navigated before the files went in.
         FieldGone,
     }
 
-    /// A refused file's clause, as the table writes it with the file named before it: the
-    /// upload's own, never a read's sentences. None for a refusal no upload meets.
     fn clause(why: Refused) -> Option<String> {
         Some(match why {
             Refused::Never => format!("is in a place {PRODUCT} keeps from threads"),
-            // Outside its folders at Work on pages, until the ask, or a guarded place no folder
-            // was picked in.
             Refused::Guarded => "isn't in a folder you've added".into(),
             Refused::NotOpened => format!("isn't a file {PRODUCT} can open"),
             Refused::Needs(level) => format!("needs {}", level.label()),

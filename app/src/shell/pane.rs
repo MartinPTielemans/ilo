@@ -1,8 +1,3 @@
-//! The open tab's line, and the shown thread's card, as a pane lifted out of the sidebar's glass
-//! (#4398): the same pane in every Space and over every page, with a faint light in the icon's
-//! main colour behind the icon. It's drawn from tokens alone, so a tab switch lays the same few
-//! quads the plain plate did and decodes nothing it hasn't (tile_theme's `main_colour`).
-
 use gpui::{
     Div, Hsla, Rgba, Styled, div, linear_color_stop, linear_gradient, prelude::*, px, rgba,
 };
@@ -15,11 +10,9 @@ use crate::tokens::selected::pane::{
 
 #[cfg(test)]
 thread_local! {
-    /// The panes drawn, for a test of which line gets the pane, where, and what light it has.
     pub(super) static PANES: std::cell::RefCell<Vec<Drawn>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// A pane drawn: what with, and its box in the window.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Drawn {
@@ -27,19 +20,13 @@ pub(super) struct Drawn {
     pub shape: gpui::Bounds<gpui::Pixels>,
 }
 
-/// What a pane is drawn with.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Pane {
     pub tone: Tone,
-    /// The icon's main colour, 0…1, and its middle's distance from the pane's leading edge.
     pub glow: Option<([f32; 3], f32)>,
-    /// How far the pointer's step has come, 0…1.
     pub hovered: f32,
 }
 
-/// The pane in `look`'s tone, as big as it's laid out, with corners of `corner`, at `opacity`.
-/// It's at the lifted level, the resting one, by its drop shadow alone: a plate, never an outline
-/// (#4401), set apart by its fill, its shadow and, on a dark window, its lit top edge.
 pub(super) fn pane(look: Pane, corner: f32, opacity: f32) -> Div {
     let step = HOVERED * look.hovered;
     let stronger = |color: u32| stronger(color, look.hovered, opacity);
@@ -57,7 +44,6 @@ pub(super) fn pane(look: Pane, corner: f32, opacity: f32) -> Div {
                 linear_color_stop(stronger(DARK_TOP), 0.),
                 linear_color_stop(stronger(DARK_BOTTOM), 1.),
             ))
-            // The top edge catches the light, inside the corners' curve.
             .child(
                 div()
                     .absolute()
@@ -80,8 +66,6 @@ pub(super) fn pane(look: Pane, corner: f32, opacity: f32) -> Div {
         .absolute()
         .inset_0(),
     );
-    // The light lies over the fill from the leading edge, full to the icon's middle and gone
-    // GLOW_REACH past it, in the pane's own leading corners, so none of it spills outside.
     base.children(look.glow.map(|([r, g, b], middle)| {
         let width = middle + GLOW_REACH;
         let color = |a: f32| {
@@ -108,8 +92,6 @@ pub(super) fn pane(look: Pane, corner: f32, opacity: f32) -> Div {
     }))
 }
 
-/// The pane's fill in `tone` as one flat colour, a step stronger as far as `hovered` has come:
-/// what a tile that's the pane, as the favourite shown is, is judged by and tinted over.
 pub(super) fn lift(tone: Tone, hovered: f32) -> Rgba {
     let fill = match tone {
         Tone::Dark => Rgba {
@@ -124,7 +106,6 @@ pub(super) fn lift(tone: Tone, hovered: f32) -> Rgba {
     }
 }
 
-/// `color` a step stronger as far as the pointer's `hovered` has come, at `opacity`.
 pub(super) fn stronger(color: u32, hovered: f32, opacity: f32) -> Hsla {
     let color = rgba(color);
     Hsla::from(Rgba {

@@ -1,12 +1,4 @@
 #!/bin/bash
-# Prints the id of a run in which job <job> passed on tree <tree>, as .github/actions/tree-proof
-# recorded it, or nothing, and says which on stderr. A push to main whose tree a branch or a pull
-# request already tested skips the job (#2198): main's merges make new commits, but a merge of an
-# up-to-date branch has the branch's tree. Only a record from this repository's own code counts,
-# never a fork's. It reads the artifacts' list, so it needs GH_TOKEN with actions: read, and
-# GITHUB_REPOSITORY and GITHUB_REPOSITORY_ID, which Actions sets. When it can't tell, it prints
-# nothing, so the job runs. In a run, what it says goes in the run's summary too.
-# Usage: tree-proven.sh <job> <tree>
 set -uo pipefail
 job=${1:-} tree=${2:-}
 say() {

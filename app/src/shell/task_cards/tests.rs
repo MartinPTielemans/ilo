@@ -1,5 +1,3 @@
-//! The tasks' cards in Today's list, on a host that records what the shell asks of the core.
-
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -47,14 +45,12 @@ pub(in crate::shell) fn card(n: u64, dot: Dot) -> Card {
     }
 }
 
-/// Newest first, as the Agents send them.
 fn cards(list: &[(u64, Dot)]) -> Vec<Card> {
     let mut cards: Vec<Card> = list.iter().map(|&(n, dot)| card(n, dot)).collect();
     cards.sort_by_key(|card| std::cmp::Reverse(super::number(&card.agent)));
     cards
 }
 
-/// A card with `pages` in its Space.
 fn paged(n: u64, dot: Dot, pages: &[u64]) -> Card {
     Card {
         pages: pages.to_vec(),
@@ -62,7 +58,6 @@ fn paged(n: u64, dot: Dot, pages: &[u64]) -> Card {
     }
 }
 
-/// A window with Spaces 1 and 2, showing 1 with its tabs 10 and 11, and `first` its first tasks.
 fn shell_with(
     cx: &mut TestAppContext,
     first: Vec<Card>,
@@ -106,8 +101,6 @@ fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTe
     shell_with(cx, Vec::new())
 }
 
-/// A window with Space 1, showing tab 10 of its 10 and 11, and a task Space for each of `first`,
-/// holding its pages.
 fn with_task_spaces(
     cx: &mut TestAppContext,
     first: Vec<Card>,
@@ -181,14 +174,11 @@ fn still(cx: &mut VisualTestContext) {
     cx.update(|_, cx| cx.set_reduce_motion(true));
 }
 
-/// Draws the shell again, as the app's next frame does.
 fn draw(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
 }
 
-/// What Today lists in the Space shown, top first, a card by its task and a tab by its id, as
-/// the list lays them out.
 fn today(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     shell.read_with(cx, |shell, _| {
         let tabs = shell.rows().1;
@@ -205,7 +195,6 @@ fn today(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     })
 }
 
-/// The form of the card of `agent` in the Space shown.
 fn form(shell: &Entity<Shell>, agent: &str, cx: &mut VisualTestContext) -> Option<Form> {
     shell.read_with(cx, |shell, _| {
         let space = shell.shown_space()?;
@@ -217,18 +206,14 @@ fn form(shell: &Entity<Shell>, agent: &str, cx: &mut VisualTestContext) -> Optio
     })
 }
 
-/// Long after now, when anything that moved has stopped.
 fn later() -> Instant {
     super::clock() + Duration::from_secs(5)
 }
 
-/// Holds the cards' clock still at the real now. Each step's motion then starts and is read at the
-/// same instant, however long the runner takes between them, until `tick` moves it on (#3462).
 fn hold_clock() {
     super::set_clock(Instant::now());
 }
 
-/// Moves the cards' clock on by `seconds`.
 fn tick(seconds: f32) {
     super::set_clock(super::clock() + Duration::from_secs_f32(seconds));
 }
@@ -240,9 +225,6 @@ fn dismissed(host: &Recorder) -> Vec<String> {
         .collect()
 }
 
-/// The line under a waiting thread's title is the product's: Needs you and the site, never the
-/// assistant's question; a thread in any other state has none. The assistant's own words, its
-/// question or its result, are never on a line but as its title, nor said for it (#3690).
 #[gpui::test]
 fn a_card_says_the_agents_words_only_as_its_title(cx: &mut TestAppContext) {
     let said = "I found three flights and booked the cheapest";
@@ -256,7 +238,6 @@ fn a_card_says_the_agents_words_only_as_its_title(cx: &mut TestAppContext) {
         second_line(&asks, Form::Waits, "maat.pt").as_ref(),
         "Asked a question"
     );
-    // A wait of no kind the browser knows says N1's fallback.
     let waits = card(5, Dot::Waiting);
     assert_eq!(
         second_line(&waits, Form::Waits, "maat.pt").as_ref(),
@@ -278,10 +259,6 @@ fn a_card_says_the_agents_words_only_as_its_title(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), ["task-1", "10", "11"]);
 }
 
-/// A waiting line's second line is picked by its kind of wait, in the product's words, its reason
-/// first so a long host cuts and never the reason, in at most 30 characters before the site. The
-/// page's button and field words, which the card's status and question carry, never reach it, nor
-/// do the agent's, whatever the wait (words table, N1, N1a–N1k).
 #[test]
 fn a_waiting_lines_words_are_its_kinds_never_the_pages() {
     let (order, field, reason) = ("Place order", "Résumé", "Sign in, please");
@@ -345,14 +322,10 @@ fn a_waiting_lines_words_are_its_kinds_never_the_pages() {
         assert!(said.starts_with(&reason), "{wait:?}: the reason leads");
         assert!(reason.chars().count() <= 30, "{reason}");
     }
-    // A long host comes after the reason, which the line's end cuts first.
     let long = "tickets.a-very-long-museum-name.example";
     assert!(words(Wait::Step(Step::SignIn), long).starts_with("Sign in · "));
 }
 
-/// An outside app's card has its line from the kind of its connection alone, a session with no
-/// task's token, and a task's never does, whatever either is named. The name, however long or made
-/// of whatever state words, moves nothing and changes no mark or second line.
 #[test]
 fn an_outside_apps_line_comes_from_its_connection_alone() {
     let long = "Flights ".repeat(25);
@@ -399,10 +372,6 @@ fn an_outside_apps_line_comes_from_its_connection_alone() {
     }
 }
 
-/// A card's mark and its second line come from its task's state alone. Whatever the assistant
-/// writes, even ilo's own words for another state, the line at work has the ring, the waiting one
-/// the pause and the line that says it needs you, page or none, the one at rest none, and the
-/// ended one today's glyph.
 #[test]
 fn a_cards_look_is_its_tasks_state_alone() {
     let posing = [
@@ -451,13 +420,10 @@ fn a_cards_look_is_its_tasks_state_alone() {
             },
             "{status}"
         );
-        // At rest it has no mark: a thread at rest is just at rest (#4412).
         assert_eq!(look(&done, Form::Rest).mark, None);
         let ended = look(&with(Dot::Ended, &[30]), Form::Unseen);
         assert_eq!((ended.mark, ended.needs, ended.dot), (None, false, true));
     }
-    // The form follows the state too: one line, a second under it while it waits, the dot while
-    // finished and not seen, a chip or none.
     let form = |dot, unseen| Form::of(&card(1, dot), unseen);
     assert_eq!(form(Dot::Working, false), Form::Working);
     assert_eq!(form(Dot::Waiting, false), Form::Waits);
@@ -473,9 +439,6 @@ fn a_cards_look_is_its_tasks_state_alone() {
     assert_eq!(Form::of(&retry, false), Form::Rest);
 }
 
-/// A done task's finding is the first paragraph of its last answer as plain text: a link is its
-/// words, formatting and line breaks go, a right-to-left override is written out as the title's
-/// is (#3690), and it's kept to FINDING_KEPT characters.
 #[test]
 fn the_finding_is_plain_and_capped() {
     let said = |who: Who, text: &str| Message {
@@ -499,7 +462,6 @@ fn the_finding_is_plain_and_capped() {
         "Taberna for two at 20:00, by the window. See https://taberna.example/menu.\\u{202E}fdp.exe"
     );
     assert!(!found.contains('\u{202E}') && !found.contains('\n'));
-    // The last answer, not a question or the user's reply after it.
     let messages = [
         said(Who::Result, "The first."),
         said(Who::User, "And the second?"),
@@ -507,7 +469,6 @@ fn the_finding_is_plain_and_capped() {
         said(Who::Asked, "Which one?"),
     ];
     assert_eq!(finding(&messages).as_ref(), "The second.");
-    // None, with no answer.
     assert!(finding(&[said(Who::User, "Book it")]).is_empty());
     let long = "word ".repeat(100);
     let found = finding(&[said(Who::Result, &long)]);
@@ -515,10 +476,6 @@ fn the_finding_is_plain_and_capped() {
     assert!(found.ends_with('…'));
 }
 
-/// A thread that finished out of sight is one line with the dot, as one at work is, and a screen
-/// reader hears its title and the dot's word, a thread's row, never its answer or when it ended,
-/// which the line doesn't draw. Shown, it rests, and says its title alone. An ended one with its
-/// chip is a line too: the chip is in its conversation.
 #[gpui::test]
 fn a_finished_thread_not_seen_is_its_line_with_the_dot(cx: &mut TestAppContext) {
     use crate::tokens::shell::task_card::LINE;
@@ -584,7 +541,6 @@ fn a_finished_thread_not_seen_is_its_line_with_the_dot(cx: &mut TestAppContext) 
     let heard = names(cx);
     let rests = "Find a flight to Lisbon";
     assert!(heard.iter().any(|name| name == rests), "{heard:?}");
-    // With its chip, the ended one is a line too, the chip in its conversation.
     let retry = Card {
         retry: true,
         ..stopped.clone()
@@ -594,8 +550,6 @@ fn a_finished_thread_not_seen_is_its_line_with_the_dot(cx: &mut TestAppContext) 
         shell.set_task_cards(vec![retry.clone(), done.clone()], cx);
     });
     assert_eq!(form(&shell, "task-2", cx), Some(Form::Unseen));
-    // At rest a line says nothing after its title, at work its state's word; a waiting card its
-    // second line.
     assert_eq!(spoken(&done, Form::Rest, "").as_ref(), "");
     assert_eq!(
         spoken(&card(4, Dot::Working), Form::Working, "").as_ref(),
@@ -608,10 +562,6 @@ fn a_finished_thread_not_seen_is_its_line_with_the_dot(cx: &mut TestAppContext) 
     );
 }
 
-/// Every thread at work is one line, a tab's, however many work: nothing folds, each line is a
-/// row high, among the tabs with nothing between, and no fill or outline of its own. A screen
-/// reader hears its title whole, then its mark's state, and nothing it doesn't draw: not its step,
-/// its pages or a count.
 #[gpui::test]
 fn every_thread_at_work_is_one_line_however_many_work(cx: &mut TestAppContext) {
     use crate::shell::PLATE_INSET;
@@ -640,7 +590,6 @@ fn every_thread_at_work_is_one_line_however_many_work(cx: &mut TestAppContext) {
         assert_eq!(f32::from(plate.size.height), LINE, "{agent}: a row high");
         assert_eq!(f32::from(plate.left()), PLATE_INSET, "{agent}");
     }
-    // The second line pushes the tabs down by its own height alone.
     let both = shell.read_with(cx, |shell, _| shell.layout());
     let tab = |layout: &std::collections::HashMap<Slot, f32>| layout[&Slot::Tab(10)];
     assert_eq!(tab(&both) - tab(&alone), LINE);
@@ -660,7 +609,6 @@ fn every_thread_at_work_is_one_line_however_many_work(cx: &mut TestAppContext) {
         names.iter().any(|name| name == "Book a table, Working"),
         "{names:?}"
     );
-    // The Space button says its Space's place among the Spaces (words SP1), which isn't a step.
     for name in names.iter().filter(|name| !name.starts_with("Space")) {
         assert!(
             !name.contains("Step 3") && !name.contains(" of 2"),
@@ -669,8 +617,6 @@ fn every_thread_at_work_is_one_line_however_many_work(cx: &mut TestAppContext) {
     }
 }
 
-/// A task that finishes while its conversation doesn't show keeps the dot on its line. Shown once,
-/// it loses the dot and rests, which it stays.
 #[gpui::test]
 fn the_dot_goes_on_the_first_show(cx: &mut TestAppContext) {
     let (shell, _, cx) = with_task_spaces(cx, vec![paged(1, Dot::Working, &[1010])]);
@@ -685,8 +631,6 @@ fn the_dot_goes_on_the_first_show(cx: &mut TestAppContext) {
     assert_eq!(form(&shell, "task-1", cx), Some(Form::Rest));
 }
 
-/// A new card stands above the Today tab on top when it came, so the tabs opened after it go above
-/// it; when the tab it stood above closes, it stands above the next one down.
 #[gpui::test]
 fn a_card_stands_where_it_came_among_the_today_tabs(cx: &mut TestAppContext) {
     let (shell, _, cx) = shell(cx);
@@ -709,14 +653,11 @@ fn a_card_stands_where_it_came_among_the_today_tabs(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), ["task-2", "12", "task-1", "11"]);
     tabs(vec![12], &shell, cx);
     assert_eq!(today(&shell, cx), ["task-2", "12", "task-1"]);
-    // Its place is the Space's, kept through a switch away and back.
     shell.update(cx, |shell, cx| shell.set_space(2, cx));
     shell.update(cx, |shell, cx| shell.set_space(1, cx));
     assert_eq!(today(&shell, cx), ["task-2", "12", "task-1"]);
 }
 
-/// A drag moves the tab and leaves the card where it stands among the rows: dragging the tab it
-/// stood above away, it stands above the next row down; dragging another tab, it stays put.
 #[gpui::test]
 fn a_dragged_tab_leaves_the_card_where_it_stands(cx: &mut TestAppContext) {
     let (shell, _, cx) = shell(cx);
@@ -730,17 +671,12 @@ fn a_dragged_tab_leaves_the_card_where_it_stands(cx: &mut TestAppContext) {
         shell.set_task_cards(vec![card(1, Dot::Working)], cx)
     });
     assert_eq!(today(&shell, cx), ["task-1", "10", "11", "12"]);
-    // The tab under it, dragged to the end.
     tabs(vec![11, 12, 10], &shell, cx);
     assert_eq!(today(&shell, cx), ["task-1", "11", "12", "10"]);
-    // Another tab, dragged to the end.
     tabs(vec![11, 10, 12], &shell, cx);
     assert_eq!(today(&shell, cx), ["task-1", "11", "10", "12"]);
 }
 
-/// The way back from Keep as My Tab: the tab the user kept from a thread, dragged onto that
-/// thread's card, lights the card and, let go there, goes back to the thread. A tab not kept from
-/// it passes the card by as any row, and takes nothing.
 #[gpui::test]
 fn a_kept_tab_dragged_onto_its_threads_card_goes_back(cx: &mut TestAppContext) {
     use crate::shell::drag::detents::{X, row_y};
@@ -776,8 +712,6 @@ fn a_kept_tab_dragged_onto_its_threads_card_goes_back(cx: &mut TestAppContext) {
     assert_eq!(took, ["task task-1 GiveBack(11)"]);
 }
 
-/// The walkers go over the tabs and pass the cards by: ⌘1–9, the next and previous tab, recent
-/// tabs and Reveal Tab land on tabs alone.
 #[gpui::test]
 fn the_walkers_pass_the_cards_by(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with(cx, cards(&[(1, Dot::Waiting), (2, Dot::Done)]));
@@ -794,7 +728,6 @@ fn the_walkers_pass_the_cards_by(cx: &mut TestAppContext) {
         }
         selected
     };
-    // Tab 10 shows, so ⌘1 has nothing to do, as on any tab shown.
     assert_eq!(run(Command::SelectTab(1), &shell, cx), ["select 11"]);
     assert_eq!(run(Command::SelectTab(0), &shell, cx), ["select 10"]);
     assert!(run(Command::SelectTab(2), &shell, cx).is_empty());
@@ -808,7 +741,6 @@ fn the_walkers_pass_the_cards_by(cx: &mut TestAppContext) {
             .all(|line| line == "select 10" || line == "select 11"),
         "{recent:?}"
     );
-    // Reveal Tab goes to the tab shown's row, and asks nothing of a task.
     shell.update(cx, |shell, cx| shell.run(Command::RevealTab, "test", cx));
     cx.run_until_parked();
     assert!(
@@ -817,8 +749,6 @@ fn the_walkers_pass_the_cards_by(cx: &mut TestAppContext) {
     );
 }
 
-/// A card is never a tab: placing one leaves the Space's tabs as they were and tells the core
-/// nothing, so the saved session, which is the core's tabs, holds no card.
 #[gpui::test]
 fn the_saved_session_holds_no_card(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell(cx);
@@ -835,13 +765,9 @@ fn the_saved_session_holds_no_card(cx: &mut TestAppContext) {
     });
 }
 
-/// At work, done or ended, a card lists in its task's home Space alone. One that waits for the
-/// user lists in every Space of the window too, first in Today, and its click there goes to its
-/// home Space and shows its conversation.
 #[gpui::test]
 fn a_waiting_card_lists_in_every_space(cx: &mut TestAppContext) {
     let (shell, host, cx) = with_task_spaces(cx, cards(&[(1, Dot::Working), (2, Dot::Done)]));
-    // A second Space of the user's, beside Space 1 and the tasks' own.
     shell.update(cx, |shell, cx| {
         let space = |id: u64, name: &str, agent: &str| {
             (
@@ -880,11 +806,9 @@ fn a_waiting_card_lists_in_every_space(cx: &mut TestAppContext) {
         shell.read_with(cx, |shell, _| shell.talk_agent()),
         Some("task-1".into())
     );
-    // In its home Space it stands where it stood.
     assert_eq!(today(&shell, cx), ["task-2", "task-1", "10", "11"]);
 }
 
-/// Spaces 1 and 2 of the user's and task 1's own, with Space 2 of `profile` showing its tab 20.
 fn away_in_space_2(
     cx: &mut TestAppContext,
     first: Vec<Card>,
@@ -915,7 +839,6 @@ fn away_in_space_2(
         shell.set_tabs(2, Vec::new(), tabs, Vec::new(), Folders::default(), cx);
         shell.set_space(2, cx);
         shell.set_selected(20, cx);
-        // Space 2 in place, as its slide in from the side has ended.
         shell.settle = None;
         shell.slides.clear();
     });
@@ -924,9 +847,6 @@ fn away_in_space_2(
     (shell, host, cx)
 }
 
-/// A waiting task's card lists at the top of the Space looked at, and goes from there the moment
-/// the task stops waiting, answered, stopped or done; its card in its own Space stays. At work,
-/// stopped or done, a card never lists outside its own Space.
 #[gpui::test]
 fn a_waiting_card_leaves_the_space_looked_at_when_it_stops_waiting(cx: &mut TestAppContext) {
     let (shell, _, cx) = away_in_space_2(cx, cards(&[(1, Dot::Working)]), 0);
@@ -955,8 +875,6 @@ fn a_waiting_card_leaves_the_space_looked_at_when_it_stops_waiting(cx: &mut Test
     }
 }
 
-/// The walkers pass a waiting card by in the Space looked at as in its own: ⌘1–9 and the next and
-/// previous tab land on that Space's tabs alone.
 #[gpui::test]
 fn the_walkers_pass_a_waiting_card_by_away_from_its_space(cx: &mut TestAppContext) {
     let (shell, host, cx) = away_in_space_2(cx, cards(&[(1, Dot::Waiting)]), 0);
@@ -988,8 +906,6 @@ fn the_walkers_pass_a_waiting_card_by_away_from_its_space(cx: &mut TestAppContex
     assert_eq!(shell.read_with(cx, |shell, _| shell.space), 2);
 }
 
-/// A waiting line shows in a Space of another profile too, and its click goes to the task's own
-/// Space, as showing a page of another Space does, and stands on the page it waits on.
 #[gpui::test]
 fn show_page_away_goes_to_the_tasks_space_across_profiles(cx: &mut TestAppContext) {
     let first = vec![paged(1, Dot::Waiting, &[1010, 1011])];
@@ -1005,7 +921,6 @@ fn show_page_away_goes_to_the_tasks_space_across_profiles(cx: &mut TestAppContex
     cx.simulate_click(line.expect("its line").center(), Modifiers::none());
     cx.run_until_parked();
     assert_eq!(*host.shown.borrow(), [1]);
-    // The core shows Space 1, as it does for any Space shown.
     shell.update(cx, |shell, cx| shell.set_space(1, cx));
     cx.run_until_parked();
     assert_eq!(
@@ -1018,8 +933,6 @@ fn show_page_away_goes_to_the_tasks_space_across_profiles(cx: &mut TestAppContex
     assert!(!asked.iter().any(|line| told(&line)), "{asked:?}");
 }
 
-/// A card whose home Space is gone lists in no Space, waiting or not, a session's as a task's: the
-/// list knows a card by its home alone, and the Library still lists its task.
 #[gpui::test]
 fn a_card_whose_home_is_gone_lists_nowhere(cx: &mut TestAppContext) {
     let gone = |n: u64, dot: Dot| Card {
@@ -1032,7 +945,6 @@ fn a_card_whose_home_is_gone_lists_nowhere(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), ["20"]);
 }
 
-/// A private window offers no tasks and lists none, while a regular window lists them.
 #[gpui::test]
 fn a_private_window_lists_no_card(cx: &mut TestAppContext) {
     let (regular, _, cx) = shell_with(cx, vec![card(2, Dot::Waiting)]);
@@ -1049,8 +961,6 @@ fn a_private_window_lists_no_card(cx: &mut TestAppContext) {
     });
 }
 
-/// A done card the user has seen stays until the profile's ageing takes it, as it takes a Today
-/// tab: that long after it was last seen it goes into the Archive.
 #[gpui::test]
 fn a_seen_card_ages_as_a_today_tab_does(cx: &mut TestAppContext) {
     let (shell, host, cx) = with_task_spaces(cx, vec![paged(1, Dot::Working, &[1010])]);
@@ -1069,8 +979,6 @@ fn a_seen_card_ages_as_a_today_tab_does(cx: &mut TestAppContext) {
     assert_eq!(dismissed(&host), ["task task-1 Dismiss"]);
 }
 
-/// Ageing never takes a task at work, waiting or done and not yet seen, nor one whose
-/// conversation shows, nor any with ageing off.
 #[gpui::test]
 fn ageing_takes_only_the_seen(cx: &mut TestAppContext) {
     let live = vec![
@@ -1081,7 +989,6 @@ fn ageing_takes_only_the_seen(cx: &mut TestAppContext) {
     ];
     let (shell, host, cx) = with_task_spaces(cx, live);
     host.archive_after.set(Some(60.));
-    // Task 2 finishes out of sight, so it isn't seen; task 1 finishes with its conversation shown.
     shell.update(cx, |shell, cx| {
         shell.show_task("task-1".into(), cx);
         shell.set_task_cards(
@@ -1098,18 +1005,15 @@ fn ageing_takes_only_the_seen(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_secs(600));
     cx.run_until_parked();
     assert!(dismissed(&host).is_empty());
-    // Left, task 1 ages from then; task 2 still hasn't been seen.
     shell.update(cx, |shell, cx| shell.close_task(cx));
     cx.executor().advance_clock(Duration::from_secs(61));
     cx.run_until_parked();
     assert_eq!(dismissed(&host), ["task task-1 Dismiss"]);
 }
 
-/// With the profile's ageing set to Never, a seen card stays.
 #[gpui::test]
 fn ageing_off_leaves_every_card(cx: &mut TestAppContext) {
     let (shell, host, cx) = with_task_spaces(cx, vec![paged(5, Dot::Working, &[1050])]);
-    // Never, as the core says it: below nothing.
     host.archive_after.set(Some(-1.));
     shell.update(cx, |shell, cx| shell.show_task("task-5".into(), cx));
     shell.update(cx, |shell, cx| {
@@ -1123,7 +1027,6 @@ fn ageing_off_leaves_every_card(cx: &mut TestAppContext) {
     assert!(dismissed(&host).is_empty());
 }
 
-/// Clear clears the Space's Today tabs and leaves the cards, which aren't tabs.
 #[gpui::test]
 fn clear_leaves_the_cards(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell(cx);
@@ -1143,8 +1046,6 @@ fn clear_leaves_the_cards(cx: &mut TestAppContext) {
     });
 }
 
-/// A task's ✕ dismisses it, a finished one's included, as ⌘Z brings it back and ⌘⇧Z dismisses it
-/// again, and ⇧⌘T brings back the task dismissed last.
 #[gpui::test]
 fn a_dismissed_task_comes_back(cx: &mut TestAppContext) {
     let (shell, host, cx) = with_task_spaces(cx, vec![paged(1, Dot::Done, &[1010])]);
@@ -1167,19 +1068,15 @@ fn a_dismissed_task_comes_back(cx: &mut TestAppContext) {
             "task task-1 Dismiss"
         ]
     );
-    // The Agents take the card away, and the list with it.
     shell.update(cx, |shell, cx| shell.set_task_cards(Vec::new(), cx));
     assert_eq!(today(&shell, cx), ["10", "11"]);
 
     shell.update(cx, |shell, cx| shell.reopen_closed(cx));
     assert!(host.take().contains(&"task task-1 Restore".to_string()));
-    // It's back, so ⌘Z has no dismissal of it left to undo.
     shell.update(cx, |shell, cx| shell.undo(cx));
     assert!(!host.take().iter().any(|line| line.starts_with("task ")));
 }
 
-/// ⌘T's ask holds an empty slot at the top of Today, which the bar folds into and its task's card
-/// takes, so nothing in the list moves; left without a task, it closes.
 #[gpui::test]
 fn the_card_takes_the_slot_the_bar_folds_into(cx: &mut TestAppContext) {
     let (shell, _, cx) = shell(cx);
@@ -1195,7 +1092,6 @@ fn the_card_takes_the_slot_the_bar_folds_into(cx: &mut TestAppContext) {
             .is_some(),
         "no slot to fold into"
     );
-    // An agent's task, not ⌘T's, stands under the slot.
     shell.update(cx, |shell, cx| {
         shell.set_task_cards(vec![card(1, Dot::Working)], cx)
     });
@@ -1206,7 +1102,6 @@ fn the_card_takes_the_slot_the_bar_folds_into(cx: &mut TestAppContext) {
         shell.set_task_cards(vec![card(1, Dot::Working)], cx);
     });
     assert_eq!(today(&shell, cx), ["task-1", "10", "11"]);
-    // The bar lands in the slot, and its task's card takes the slot's room: the rows stay put.
     shell.update(cx, |shell, cx| {
         shell.set_ask_slot(true, cx);
         shell.fold_started(true, cx);
@@ -1221,11 +1116,9 @@ fn the_card_takes_the_slot_the_bar_folds_into(cx: &mut TestAppContext) {
         "the card didn't take the slot"
     );
     assert!(under_slot <= before);
-    // The bar's going changes nothing now.
     shell.update(cx, |shell, cx| shell.set_ask_slot(false, cx));
     assert_eq!(today(&shell, cx), ["task-2", "task-1", "10", "11"]);
 
-    // Left without a task, the slot closes.
     shell.update(cx, |shell, cx| {
         shell.set_ask_slot(true, cx);
         shell.set_ask_slot(false, cx);
@@ -1238,9 +1131,6 @@ fn the_card_takes_the_slot_the_bar_folds_into(cx: &mut TestAppContext) {
     );
 }
 
-/// An ended thread's one chip is the user's own act, which has no page: Limit's Retry, or its
-/// assistant's fix. A done thread and one that asks have none. It's in the conversation, never on
-/// the sidebar's line, whose one ring stop is the row, as every line's.
 #[gpui::test]
 fn the_chip_is_the_conversations_never_the_lines(cx: &mut TestAppContext) {
     use crate::tokens::shell::task_card::LINE;
@@ -1261,7 +1151,6 @@ fn the_chip_is_the_conversations_never_the_lines(cx: &mut TestAppContext) {
     failed.fix = Some((Cli::Codex, Offer::Get));
     assert_eq!(chip(&failed).unwrap().label().as_ref(), "Get Codex");
 
-    // It ends out of sight: a line with the dot, a row high, and one stop.
     let (shell, _, cx) = shell_with(cx, vec![asks.clone(), done.clone(), card(4, Dot::Working)]);
     shell.update(cx, |shell, cx| {
         shell.set_task_cards(vec![asks, done, limit], cx)
@@ -1285,8 +1174,6 @@ fn the_chip_is_the_conversations_never_the_lines(cx: &mut TestAppContext) {
     });
 }
 
-/// A list at rest asks for no frame: done and ended cards keep no clock going, and only a ring at
-/// work draws, on the loading dots' clock, which holds still with motion reduced.
 #[gpui::test]
 fn an_idle_list_draws_nothing(cx: &mut TestAppContext) {
     let waiting_session = Card {
@@ -1316,7 +1203,6 @@ fn an_idle_list_draws_nothing(cx: &mut TestAppContext) {
         assert!(shell.breath.pending());
         assert!(!shell.cards_moving(later()));
     });
-    // A thread waiting on the user moves its knot on the same clock.
     shell.update(cx, |shell, cx| {
         shell.set_task_cards(cards(&[(1, Dot::Done), (5, Dot::Waiting)]), cx)
     });
@@ -1333,9 +1219,6 @@ fn an_idle_list_draws_nothing(cx: &mut TestAppContext) {
     );
 }
 
-/// A thread's line has the knot where a tab's row has its favicon, its title where the tab's title
-/// is: the knot at the favicon's drawn size, centred on the favicon's column and on its own
-/// title's line. An outside app's session keeps its own mark.
 #[gpui::test]
 fn a_threads_knot_and_title_stand_where_a_tabs_favicon_and_title_do(cx: &mut TestAppContext) {
     use crate::tokens::shell::FAVICON_DRAWN;
@@ -1378,9 +1261,6 @@ fn a_threads_knot_and_title_stand_where_a_tabs_favicon_and_title_do(cx: &mut Tes
     }
 }
 
-/// A thread's knot breathes while it works and while it waits on the user, and stands still at
-/// full strength once it's done or stopped, and under Reduce Motion, where the amber dot after
-/// the title alone says it needs the user.
 #[gpui::test]
 fn a_threads_knot_moves_only_while_it_works_or_waits(cx: &mut TestAppContext) {
     let breath = crate::motion::LOOP_PERIOD.as_secs_f32();
@@ -1447,9 +1327,6 @@ fn a_threads_knot_moves_only_while_it_works_or_waits(cx: &mut TestAppContext) {
     }
 }
 
-/// At 16 points an outline that changes reads as another glyph each frame, so every frame of a
-/// thread's knot at work or waiting draws the knot at rest, as the recents draw it, and only how
-/// strongly it's inked moves.
 #[gpui::test]
 fn every_frame_of_a_moving_knot_has_its_resting_outline(cx: &mut TestAppContext) {
     use crate::shell::knot::DRAWN;
@@ -1459,7 +1336,6 @@ fn every_frame_of_a_moving_knot_has_its_resting_outline(cx: &mut TestAppContext)
     for dot in [Dot::Working, Dot::Waiting] {
         shell.update(cx, |shell, cx| shell.set_task_cards(cards(&[(1, dot)]), cx));
         let mut strengths = Vec::new();
-        // Three seconds of frames, 30 ms apart, as the breath's clock draws them.
         for frame in 0..100 {
             DRAWN.take();
             draw(&shell, cx);
@@ -1480,8 +1356,6 @@ fn every_frame_of_a_moving_knot_has_its_resting_outline(cx: &mut TestAppContext)
     }
 }
 
-/// An outside agent's session is numbered with the tasks, so its card and its motion are its own,
-/// and two sessions never share one.
 #[test]
 fn a_sessions_card_has_a_number_of_its_own() {
     use super::number;
@@ -1491,9 +1365,6 @@ fn a_sessions_card_has_a_number_of_its_own() {
     );
 }
 
-/// The sidebar shows one thing at a time: on the user's own tab its row; in a task's
-/// conversation its card. A card's click shows its conversation, and on the card shown puts it
-/// away.
 #[gpui::test]
 fn one_thing_in_the_sidebar_is_shown_at_a_time(cx: &mut TestAppContext) {
     let two = vec![
@@ -1522,11 +1393,6 @@ fn one_thing_in_the_sidebar_is_shown_at_a_time(cx: &mut TestAppContext) {
     assert_eq!(shown(&shell, cx), (true, None));
 }
 
-/// A waiting line grows a second line that says so in the product's words for its kind of wait;
-/// never the page's own button words where the browser paused, and nothing on it to press. A
-/// screen reader hears it as drawn, a thread's row. Its click stands on the page it waits on and
-/// does nothing else: the task is told nothing and an agent's page isn't given the keyboard. The
-/// line is the card the Agents make once a thread hands the user an order ilo refused (#4410).
 #[gpui::test]
 fn a_waiting_lines_click_shows_its_page_and_nothing_else(cx: &mut TestAppContext) {
     use crate::tokens::shell::task_card::{LINE, NEEDS_LINE};
@@ -1577,10 +1443,6 @@ fn a_waiting_lines_click_shows_its_page_and_nothing_else(cx: &mut TestAppContext
     assert!(!asked.iter().any(|line| told(&line)), "{asked:?}");
 }
 
-/// A refused step isn't a wait (#4096; D8 in #4410): the card the Agents make for it, still at
-/// work with the refusal's kind beside it, draws exactly as the line did before the refusal, with
-/// the same mark, form and height, no second line and no amber. No `Paused before` line reaches
-/// the screen or the screen reader for any kind N1f–N1i names.
 #[gpui::test]
 fn a_refused_step_leaves_its_line_as_it_was(cx: &mut TestAppContext) {
     use crate::tokens::shell::task_card::LINE;
@@ -1611,7 +1473,6 @@ fn a_refused_step_leaves_its_line_as_it_was(cx: &mut TestAppContext) {
     let was = drawn(&shell, &before, cx);
     assert_eq!((was.0, was.2), (Form::Working, LINE), "{was:?}");
     for why in [Why::Order, Why::Message, Why::Download, Why::Discard] {
-        // As `Agents::card` makes it: the dot stays at work, the kind rides along (#4410).
         let refused = Card {
             status: "Stopped at Place order".into(),
             wait: Wait::Refused(why, Some(Tier::Full)),
@@ -1637,9 +1498,6 @@ fn a_refused_step_leaves_its_line_as_it_was(cx: &mut TestAppContext) {
     }
 }
 
-/// A waiting line whose page is the one the page area shows has no page left to show, so its click
-/// shows its conversation, as any line's does; the line keeps its form and its height. Once the
-/// user stands elsewhere, its click shows the page again.
 #[gpui::test]
 fn a_waiting_line_whose_page_shows_shows_its_conversation(cx: &mut TestAppContext) {
     let (shell, _, cx) = with_task_spaces(cx, vec![paged(1, Dot::Waiting, &[1010, 1011])]);
@@ -1666,7 +1524,6 @@ fn a_waiting_line_whose_page_shows_shows_its_conversation(cx: &mut TestAppContex
         Some("task-1".into())
     );
     assert_eq!(form(&shell, "task-1", cx), Some(Form::Waits));
-    // Another tab, the user's own: the page isn't the one shown, so the click shows it again.
     shell.update(cx, |shell, cx| shell.run(Command::SelectTab(1), "test", cx));
     cx.run_until_parked();
     assert_eq!(watched(&shell, cx), None);
@@ -1674,9 +1531,6 @@ fn a_waiting_line_whose_page_shows_shows_its_conversation(cx: &mut TestAppContex
     assert_eq!(watched(&shell, cx), Some((101, 1010)));
 }
 
-/// A line that grows or shrinks moves the rows under it, and a press under a pointer that hasn't
-/// moved since was meant for what was there: for PROTECT it takes none, read at the press with no
-/// timer. A pointer that moved aims afresh, and the press counts at once.
 #[gpui::test]
 fn a_row_a_line_moved_under_a_resting_pointer_takes_no_press_at_once(cx: &mut TestAppContext) {
     let two = vec![
@@ -1696,7 +1550,6 @@ fn a_row_a_line_moved_under_a_resting_pointer_takes_no_press_at_once(cx: &mut Te
         line.expect("its line").center()
     };
     let before = line(&shell, cx);
-    // The line above grows as its thread comes to need the user, and task-1 moves down.
     let waits = vec![paged(2, Dot::Waiting, &[1020]), two[1].clone()];
     shell.update(cx, |shell, cx| shell.set_task_cards(waits, cx));
     draw(&shell, cx);
@@ -1710,7 +1563,6 @@ fn a_row_a_line_moved_under_a_resting_pointer_takes_no_press_at_once(cx: &mut Te
     cx.run_until_parked();
     assert_eq!(talk(&shell, cx), Some("task-1".into()), "PROTECT on");
     shell.update(cx, |shell, cx| shell.close_task(cx));
-    // It shrinks back; the pointer that moves to the row counts at once.
     shell.update(cx, |shell, cx| shell.set_task_cards(two.clone(), cx));
     draw(&shell, cx);
     let at = line(&shell, cx);
@@ -1725,9 +1577,6 @@ fn a_row_a_line_moved_under_a_resting_pointer_takes_no_press_at_once(cx: &mut Te
     );
 }
 
-/// Every card is reached by the keys, among Today's rows where it stands: the arrows go over the
-/// cards and their buttons with the rows, Return on a card shows its conversation, and Focus
-/// Sidebar then rings that card.
 #[gpui::test]
 fn the_keys_reach_every_card(cx: &mut TestAppContext) {
     let two = vec![
@@ -1756,7 +1605,6 @@ fn the_keys_reach_every_card(cx: &mut TestAppContext) {
     assert_eq!(ring(&shell, cx), (Some(10), None));
     let header = |n| (None, Some(StripStop::Header(n)));
     let new_tab = shell.read_with(cx, |shell, _| shell.key_rows()[0]);
-    // A waiting line has no stop of its own but itself: nothing on it answers the wait.
     let up: Vec<_> = (0..3).map(|_| press("up", &shell, cx)).collect();
     assert_eq!(up, [header(1), header(2), (Some(new_tab), None)]);
     let down: Vec<_> = (0..3).map(|_| press("down", &shell, cx)).collect();
@@ -1773,8 +1621,6 @@ fn the_keys_reach_every_card(cx: &mut TestAppContext) {
     assert_eq!(ring(&shell, cx), header(1));
 }
 
-/// A close a page refused has the list back as it stood at once: the conversation's card where it
-/// was, in the form it had (#4202).
 #[gpui::test]
 fn a_refused_close_has_the_list_back_at_once(cx: &mut TestAppContext) {
     use crate::shell::{DialogKind, PageDialog, PageReply};
@@ -1813,8 +1659,6 @@ fn a_refused_close_has_the_list_back_at_once(cx: &mut TestAppContext) {
     assert_eq!((placed(&shell, cx), today(&shell, cx)), stood);
 }
 
-/// A task asked from ⌘T over a page leaves the page: its card comes in at the top of Today, and no
-/// conversation takes the page's place.
 #[gpui::test]
 fn a_task_asked_over_a_page_leaves_the_page(cx: &mut TestAppContext) {
     let (shell, _, cx) = shell_with(cx, Vec::new());
@@ -1829,8 +1673,6 @@ fn a_task_asked_over_a_page_leaves_the_page(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), ["task-1", "10", "11"]);
 }
 
-/// A card that turns to wait for the user leaves the hidden sidebar where the user put it (#1080):
-/// nothing slides over the page unasked, and the tab at the window's edge is the sign instead.
 #[gpui::test]
 fn a_card_that_turns_to_wait_leaves_the_hidden_sidebar_in(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shell_with(cx, cards(&[(1, Dot::Working)]));
@@ -1855,11 +1697,6 @@ fn a_card_that_turns_to_wait_leaves_the_hidden_sidebar_in(cx: &mut TestAppContex
     });
 }
 
-/// A page's word and its outline are one answer (`page_mark`), which the rail's tile and the card
-/// read. While its task works every page says Working and the outline alone marks the page it's
-/// in; Done only once the task is done; Paused where it waits or broke off; Stopped on every page
-/// of a task the user stopped; at a handoff the outline is on the page that needs the user; a
-/// stopped or done task has no outline.
 #[gpui::test]
 fn a_pages_word_and_outline_are_one_answer(cx: &mut TestAppContext) {
     let (shell, _, cx) = shell(cx);
@@ -1877,12 +1714,10 @@ fn a_pages_word_and_outline_are_one_answer(cx: &mut TestAppContext) {
                 .map(|tab| shell.page_mark(card, *tab))
                 .collect::<Vec<_>>()
         };
-        // Helpers on two of three pages: each has the outline, and all say Working.
         let mut helpers = card(1, Dot::Working);
         helpers.pages = vec![30, 31, 32];
         helpers.page_steps = vec![(31, "Opening maat.pt".into()), (32, "Reading".into())];
         assert_eq!(marks(&helpers), [working, working_in, working_in]);
-        // With one page, that is the one it is in.
         let mut opened = card(1, Dot::Working);
         opened.pages = vec![30];
         assert_eq!(marks(&opened), [working_in]);
@@ -1896,8 +1731,6 @@ fn a_pages_word_and_outline_are_one_answer(cx: &mut TestAppContext) {
         stopped.pages = vec![60];
         assert_eq!(marks(&stopped), [mark(PageWord::Stopped, false)]);
     });
-    // The page the task handed the user needs them there and has the outline; its others are
-    // Paused. Once it works again, the page it handed them is Paused.
     shell.update(cx, |shell, cx| {
         let status = crate::agents::Status {
             agent: "task-2".into(),
@@ -1943,9 +1776,6 @@ fn a_pages_word_and_outline_are_one_answer(cx: &mut TestAppContext) {
     assert_eq!(PageWord::NeedsYou.label(), Word::NeedsYou.after_name());
 }
 
-/// The log's line of a card's title has nothing of what stands in for one: a thread with no title
-/// yet is titled by a tab of the user's, a page's words, which no log line holds. Its assistant's
-/// name for it is logged as any title, the same words too.
 #[gpui::test]
 fn a_title_standing_in_is_in_no_log_line(cx: &mut TestAppContext) {
     const TABS: &str = "Trains to Lisbon";
@@ -1975,8 +1805,6 @@ fn a_title_standing_in_is_in_no_log_line(cx: &mut TestAppContext) {
     );
 }
 
-/// The shown thread's card joins its stage, on the stage's ground rather than the sidebar's: its
-/// title still reads there at 4.5:1, Dark and Light, on every theme.
 #[test]
 fn the_joined_cards_title_reads_on_its_stage() {
     use crate::palette::{Palette, Tone, contrast, over};
@@ -2007,9 +1835,6 @@ fn the_joined_cards_title_reads_on_its_stage() {
     }
 }
 
-/// The shown thread's card is the open tab's pane (#4398): the pane of the window's look, with no
-/// light, since a thread has no icon of its own, inset at both sides. A line not shown, a tab's,
-/// has no frame, and goes back to none once another thread is shown.
 #[gpui::test]
 fn the_shown_threads_card_is_the_open_tabs_pane(cx: &mut TestAppContext) {
     use super::card::Framed;
@@ -2073,7 +1898,6 @@ fn the_shown_threads_card_is_the_open_tabs_pane(cx: &mut TestAppContext) {
             edge - PLATE_INSET,
             "{appearance:?}: the shown card's right end"
         );
-        // The pane laid where the card is.
         let card = (panes.iter())
             .find(|pane| pane.shape == plate)
             .unwrap_or_else(|| panic!("{appearance:?}: no pane on the card in {panes:?}"));
@@ -2085,7 +1909,6 @@ fn the_shown_threads_card_is_the_open_tabs_pane(cx: &mut TestAppContext) {
     assert_eq!(framed(&shell, "task-2", cx), Framed::Plain);
 }
 
-/// The middle of `agent`'s line in the window, where the pointer rests on it.
 fn line_middle(
     shell: &Entity<Shell>,
     agent: &str,
@@ -2100,8 +1923,6 @@ fn pointer_to(at: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Where a tab row's ✕ is across the sidebar, at `at`'s height: `close-right` inside the plate's
-/// end, as rows.rs's tests find it.
 fn tab_x(
     shell: &Entity<Shell>,
     at: gpui::Point<gpui::Pixels>,
@@ -2115,7 +1936,6 @@ fn tab_x(
     gpui::point(gpui::px(x), at.y)
 }
 
-/// The middle of Today tab `tab`'s row in the window.
 fn row_middle(
     shell: &Entity<Shell>,
     tab: u64,
@@ -2131,7 +1951,6 @@ fn row_middle(
     })
 }
 
-/// The app's keys bound, and the window's keyboard the shell's, as when the user presses them.
 fn keyed(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         crate::shell::commands::bind_keys(cx);
@@ -2140,14 +1959,12 @@ fn keyed(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// What the shell asked of the threads since the last look: an archive, a show.
 fn thread_calls(host: &Recorder) -> Vec<String> {
     (host.take().into_iter())
         .filter(|line| line.starts_with("task ") || line.starts_with("show task"))
         .collect()
 }
 
-/// The pointer on `agent`'s line, then a click where a tab row's ✕ is on it.
 fn click_thread_x(shell: &Entity<Shell>, agent: &str, cx: &mut VisualTestContext) {
     let line = line_middle(shell, agent, cx);
     pointer_to(line, cx);
@@ -2156,9 +1973,6 @@ fn click_thread_x(shell: &Entity<Shell>, agent: &str, cx: &mut VisualTestContext
     cx.run_until_parked();
 }
 
-/// Under the pointer a thread's line shows a tab row's ✕, where a Today row's is: a click there
-/// archives the thread, which the Agents stop first while it works, with nothing asked, and
-/// doesn't show it. The same place on a tab row is its ✕ (#4535).
 #[gpui::test]
 fn a_threads_line_shows_a_tabs_x_and_its_click_archives(cx: &mut TestAppContext) {
     let (shell, host, cx) = with_task_spaces(cx, vec![card(1, Dot::Working)]);
@@ -2183,12 +1997,9 @@ fn a_threads_line_shows_a_tabs_x_and_its_click_archives(cx: &mut TestAppContext)
     );
 }
 
-/// ⌘Z brings an archived thread back to its place in the list, above the tab it stood above,
-/// though a tab opened over it since; the Agents bring it back stopped (#4535).
 #[gpui::test]
 fn undo_brings_an_archived_thread_back_to_its_place(cx: &mut TestAppContext) {
     let (shell, host, cx) = with_task_spaces(cx, vec![card(1, Dot::Working)]);
-    // The rows make room for the new tab at once, so the line is where it's drawn.
     still(cx);
     shell.update(cx, |shell, cx| {
         let today = vec![12, 10, 11];
@@ -2200,7 +2011,6 @@ fn undo_brings_an_archived_thread_back_to_its_place(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), placed);
     click_thread_x(&shell, "task-1", cx);
     assert_eq!(thread_calls(&host), ["task task-1 Dismiss"]);
-    // The Agents take it away, stopped.
     shell.update(cx, |shell, cx| shell.set_task_cards(Vec::new(), cx));
     assert_eq!(today(&shell, cx), ["12", "10", "11"]);
     cx.simulate_keystrokes("cmd-z");
@@ -2211,8 +2021,6 @@ fn undo_brings_an_archived_thread_back_to_its_place(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), placed, "not back in its place");
 }
 
-/// A right-click on a thread's line shows Archive Thread, as a tab's shows Archive Tab, and
-/// choosing it archives the thread (#4535).
 #[gpui::test]
 fn a_threads_menu_archives_it(cx: &mut TestAppContext) {
     let (shell, host, cx) = with_task_spaces(cx, vec![card(1, Dot::Working)]);
@@ -2229,8 +2037,6 @@ fn a_threads_menu_archives_it(cx: &mut TestAppContext) {
     assert_eq!(thread_calls(&host), ["task task-1 Dismiss"]);
 }
 
-/// The thread shown leaves for the tab used before it, as ⌘W after a tab does: by ⌘W, which
-/// leaves it working (#4412), and by its ✕, which archives it (#4535).
 #[gpui::test]
 fn leaving_the_thread_shown_lands_on_the_tab_used_before(cx: &mut TestAppContext) {
     let (shell, host, cx) = with_task_spaces(cx, vec![card(1, Dot::Working)]);

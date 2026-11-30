@@ -1,10 +1,4 @@
 #!/bin/bash
-# Makes Blocking/Rules, the content-blocking rules the app comes with: downloads the filter lists
-# lists.ini and app/ublock.ini pin into .deps/lists, each checked against its sha256, converts
-# them with convert/ (Brave's adblock-rust, the desktop's engine), has WebKit compile each rule
-# list as the phone will (check.swift), and writes them compressed beside a manifest naming their
-# version. Run it once in a new checkout, before xcodegen, and after changing a pin or convert/.
-# It needs cargo, curl, unzip and Xcode. Nothing in a download runs: the lists are only read.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -13,7 +7,6 @@ fail() {
   exit 1
 }
 
-# Downloads $1 to $2 unless it's there, and checks it against the sha256 $3 either way.
 fetch() {
   [ -f "$2" ] || curl -fsSL --retry 3 -o "$2.part" "$1" && { [ -f "$2" ] || mv "$2.part" "$2"; }
   echo "$3  $2" | shasum -a 256 -c --status || { rm -f "$2"; fail "$1 doesn't match its sha256."; }
@@ -54,7 +47,6 @@ rm -rf "$out"
   "$cookies/easylist-cookies.txt" "$cookies/annoyances-cookies.txt" > "$out.counts"
 swift check.swift "$out" || fail "WebKit refused a rule list."
 
-# The version names what the phone compiled, so it compiles again only when the rules changed.
 version=$(cat "$out"/rules-*.json | shasum -a 256 | cut -c 1-12)
 {
   echo "{\"version\": \"$version\", \"lists\": ["

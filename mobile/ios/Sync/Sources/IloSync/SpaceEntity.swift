@@ -1,6 +1,3 @@
-// core/sync_spaces.proto's SpaceEntity. A field keeps whether it was set, since the computer
-// compares an entity's bytes with what it would write and commits again on any difference.
-
 import Foundation
 
 struct SpaceEntity: Equatable, Codable, Sendable {
@@ -12,7 +9,6 @@ struct SpaceEntity: Equatable, Codable, Sendable {
   var kind: Kind?
   var space: String?
   var parent: String?
-  /// A serialized sync_pb.UniquePosition.
   var position: Bytes?
   var name: String?
   var url: String?
@@ -20,20 +16,13 @@ struct SpaceEntity: Equatable, Codable, Sendable {
   var color: UInt32?
   var icon: String?
   var theme: String?
-  /// Seconds since 1970.
   var seen: Int64?
-  /// The node key of the today's folder a Today tab is in on the computers, kept and written back
-  /// as it came so a write here never takes the tab out of it there. The app draws no today's
-  /// folder, so it's never read.
   var todayFolder: String?
 
-  /// The node's key: a Today tab's id without its prefix.
   static func key(_ id: String) -> String {
     id.hasPrefix(todayPrefix) ? String(id.dropFirst(todayPrefix.count)) : id
   }
 
-  /// An entity and whether every field of it was one of these, with the type the schema gives
-  /// it. One with more was written by a newer ilo, and is never written back.
   static func parse(_ bytes: Bytes) -> (entity: SpaceEntity, understood: Bool)? {
     guard let fields = protoFields(bytes) else { return nil }
     var entity = SpaceEntity()
@@ -58,7 +47,6 @@ struct SpaceEntity: Equatable, Codable, Sendable {
         default: entity.todayFolder = text
         }
       case (2, .varint(let value)):
-        // A kind this build doesn't know is kept as an unknown field by the computer's parser.
         if let kind = Int32(exactly: Int64(bitPattern: value)).flatMap({ Kind(rawValue: Int($0)) }) {
           entity.kind = kind
         } else {
@@ -78,7 +66,6 @@ struct SpaceEntity: Equatable, Codable, Sendable {
     return (entity, understood)
   }
 
-  /// The fields that are set, in their numbers' order, as protobuf writes them.
   var serialized: Bytes {
     var writer = ProtoWriter()
     if let id { writer.string(1, id) }
@@ -97,7 +84,6 @@ struct SpaceEntity: Equatable, Codable, Sendable {
     return writer.bytes
   }
 
-  /// What core/sync_spaces.cc's Parse asks of an entity before it takes it.
   var isValid: Bool {
     guard let id else { return false }
     return id.hasPrefix(Self.todayPrefix) == (kind == .today) && Self.isLowercaseUUID(Self.key(id))

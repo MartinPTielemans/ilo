@@ -1,14 +1,3 @@
-//! The update banner at the sidebar's foot (#678, Arc's): once the system's updater has an update
-//! downloaded and waiting for a restart, or on the Mac one Sparkle won't download until the user
-//! says, a pill over the footer says so, quietly, in "+ New Tab"'s ink, its glyph in the rows'
-//! icon column and its words on their title column. Under the pointer it opens upward into the
-//! version and the button that moves it on: Restart to Update, which says Restarting… until the
-//! quit goes ahead, or Show Update, which opens Sparkle's window. It's the window's, not a tab's,
-//! so it sits with the players, under them, and opens over them. It never pops up, has no toast and
-//! no badge, and the restart that installs the update takes it away. While the updater's checks are
-//! off, which makes every update a manual one, it offers under its button to turn them on, as
-//! Arc's does after a manual update.
-
 use std::time::Instant;
 
 use gpui::{Context, MouseButton, SharedString, div, prelude::*, px, svg};
@@ -23,8 +12,6 @@ use crate::tokens::shell::{
 use crate::tokens::text;
 use crate::updates::{self, Action, Stage};
 
-/// What waits for the user: an update Sparkle won't download by itself, or one ready to restart
-/// into, with its version if the updater names it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Waiting {
     Available(Option<SharedString>),
@@ -47,23 +34,18 @@ impl Waiting {
     }
 }
 
-/// The open banner's words, under its title: its first line's gap over the detail, the detail's
-/// line, and the gaps around the button.
 const OPEN_TOP: f32 = 8.;
 const HEAD: f32 = 20.;
 const DETAIL_TOP: f32 = 2.;
 const DETAIL_LINE: f32 = 14.;
 const BUTTON_TOP: f32 = 8.;
 const BUTTON_INSET: f32 = 10.;
-/// Update Automatically's line under the button, while the updater's checks are off.
 const OFFER_TOP: f32 = 6.;
 const OFFER: f32 = 16.;
 
-/// The offer's words, as check.sh and an assistive app name it.
 const UPDATE_AUTOMATICALLY: &str = "Update Automatically";
 
 impl Shell {
-    /// The banner's state, as check.sh reads it: collapsed, open or restarting, or none.
     pub(super) fn update_banner_state(&self) -> Option<&'static str> {
         self.update_banner.as_ref()?;
         Some(match (self.update_restarting, self.update_open) {
@@ -73,8 +55,6 @@ impl Shell {
         })
     }
 
-    /// How much of the foot the banner takes: its pill and the gaps around it while one shows,
-    /// else nothing. Opening, it goes over the list rather than moving it.
     pub(super) fn update_banner_room(&self) -> f32 {
         match self.update_banner {
             Some(_) => UPDATE_BANNER + 2. * UPDATE_BANNER_GAP,
@@ -82,8 +62,6 @@ impl Shell {
         }
     }
 
-    /// How tall the banner is drawn: at rest its pill or its open height, and between them while
-    /// it opens or closes.
     pub(super) fn update_banner_height(&self) -> f32 {
         let rest = self.update_banner_rest();
         match self.update_motion {
@@ -100,13 +78,10 @@ impl Shell {
         }
     }
 
-    /// Whether the open banner offers Update Automatically: while the checks are off, and not
-    /// once a restart is under way.
     fn offers_automatic_updates(&self) -> bool {
         self.update_offer && !self.update_restarting
     }
 
-    /// Draws the banner's opening or closing on.
     pub(super) fn step_update_banner(&mut self, window: &mut gpui::Window) {
         let Some((_, start)) = self.update_motion else {
             return;
@@ -118,8 +93,6 @@ impl Shell {
         }
     }
 
-    /// Opens or closes from where it's drawn now, in the dialog's timing, or at once under Reduce
-    /// Motion.
     fn move_update_banner(&mut self, change: impl FnOnce(&mut Self), cx: &mut Context<Self>) {
         let (from, rest) = (self.update_banner_height(), self.update_banner_rest());
         change(self);
@@ -131,7 +104,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// check.sh waits for these lines.
     fn say_update_banner(&mut self) {
         let state = self.update_banner_state();
         if state != self.update_said {
@@ -140,8 +112,6 @@ impl Shell {
         }
     }
 
-    /// The updater said something new: what waits now, and whether a restart is under way. A
-    /// restart a page stopped leaves the banner open on it, to try again.
     pub(super) fn update_changed(&mut self, cx: &mut Context<Self>) {
         let waiting = Waiting::of(updates::stage(cx));
         let ready = matches!(waiting, Some(Waiting::Ready(_)));
@@ -164,13 +134,11 @@ impl Shell {
             },
             cx,
         );
-        // It comes collapsed where it rests, with nothing to move from.
         if appears {
             self.update_motion = None;
         }
     }
 
-    /// The pointer came onto the banner, or left it.
     pub(super) fn update_banner_hovered(&mut self, hovered: bool, cx: &mut Context<Self>) {
         if self.update_banner.is_none() || self.update_open == hovered {
             return;
@@ -178,8 +146,6 @@ impl Shell {
         self.move_update_banner(|shell| shell.update_open = hovered, cx);
     }
 
-    /// A click on the banner: the restart into a ready update, or Sparkle's window on one it won't
-    /// download, as About's button does. Nothing while a restart is under way.
     pub(super) fn click_update_banner(&mut self, cx: &mut Context<Self>) {
         match self.update_banner {
             Some(Waiting::Ready(_)) if !self.update_restarting => {
@@ -194,8 +160,6 @@ impl Shell {
         }
     }
 
-    /// A click on Update Automatically: the updater's checks come on, as About's switch turns
-    /// them, and the offer goes.
     pub(super) fn click_update_offer(&mut self, cx: &mut Context<Self>) {
         if !self.offers_automatic_updates() {
             return;
@@ -205,13 +169,11 @@ impl Shell {
         self.update_changed(cx);
     }
 
-    /// The banner open, as under the pointer, for the preview.
     pub fn preview_update_banner_open(&mut self, cx: &mut Context<Self>) {
         self.update_banner_hovered(true, cx);
         self.update_motion = None;
     }
 
-    /// The banner, while an update waits.
     pub(super) fn update_banner(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let Some(waiting) = self.update_banner.clone() else {
             self.update_drawn.set(None);
@@ -254,8 +216,6 @@ impl Shell {
                 .size(px(size))
                 .text_color(self.palette.glyph(alpha))
         };
-        // At rest: the glyph, the words on the title column and the version at the end, in small
-        // type and + New Tab's inks.
         let collapsed = plate(
             glyph(UPDATE_BANNER_GLYPH, self.palette.secondary()),
             div()
@@ -282,7 +242,6 @@ impl Shell {
                 })),
         )
         .h(px(UPDATE_BANNER));
-        // Open: the version as a title on the same columns, a line under it, and the button.
         let title_x = FAVICON_X - PLATE_INSET + FAVICON_SIZE + TITLE_GAP;
         let accent = self.palette.accent;
         let opened = div()
@@ -352,7 +311,6 @@ impl Shell {
                         .text_size(px(text::SMALL))
                         .text_color(self.palette.text(SECONDARY))
                         .hover(|style| style.text_color(self.palette.text(1.)))
-                        // check.sh clicks it where it's drawn.
                         .child(card_listener("update offer", &self.update_offer_drawn, 0))
                         .child(UPDATE_AUTOMATICALLY)
                         .on_click(cx.listener(|shell, _, _, cx| {
@@ -373,9 +331,7 @@ impl Shell {
                 .h(px(height))
                 .rounded(px(PLATE_RADIUS))
                 .overflow_hidden()
-                // Opaque, so the rows it opens over don't show through, under the plate's ink.
                 .bg(self.window_fill())
-                // Rounded too, as a clip keeps a child's square corners.
                 .child(
                     div()
                         .absolute()
@@ -383,7 +339,6 @@ impl Shell {
                         .rounded(px(PLATE_RADIUS))
                         .bg(self.palette.plate(if open { HOVERED } else { PRESSED })),
                 )
-                // check.sh moves onto it and clicks it where it's drawn.
                 .child(card_listener("update banner", &self.update_drawn, 0))
                 .child(match open {
                     true => opened.into_any_element(),
@@ -411,7 +366,6 @@ mod tests {
     use crate::tokens::shell::{UPDATE_BANNER, UPDATE_BANNER_OPEN};
     use crate::updates::{self, Host, Stage, Updater};
 
-    /// The updater, recording what the banner asks of it.
     #[derive(Default)]
     struct Asked {
         asked: RefCell<Vec<&'static str>>,
@@ -469,9 +423,6 @@ mod tests {
         shell.update(cx, |shell, _| shell.update_banner_state())
     }
 
-    /// Nothing shows while the updater checks, finds an update it downloads by itself, downloads
-    /// it or fails. A ready update, or one Sparkle waits on the user for, shows collapsed, its
-    /// pill's room taken from the list.
     #[gpui::test]
     fn a_waiting_update_shows_collapsed_and_takes_its_room_from_the_list(cx: &mut TestAppContext) {
         let (shell, _) = shell(cx);
@@ -508,8 +459,6 @@ mod tests {
         }
     }
 
-    /// Under the pointer it opens to its full height, over the list, which keeps its room, and
-    /// closes as the pointer leaves.
     #[gpui::test]
     fn the_banner_opens_under_the_pointer_and_closes_as_it_leaves(cx: &mut TestAppContext) {
         let (shell, _) = shell(cx);
@@ -530,8 +479,6 @@ mod tests {
         assert_eq!(state(&shell, cx), Some("collapsed"));
     }
 
-    /// A click on a ready update restarts into it, and the banner says Restarting… open, as the
-    /// pointer leaves too, until the quit goes ahead.
     #[gpui::test]
     fn a_click_restarts_into_a_ready_update_and_says_so(cx: &mut TestAppContext) {
         let (shell, updater) = shell(cx);
@@ -542,12 +489,10 @@ mod tests {
         assert_eq!(state(&shell, cx), Some("restarting"));
         shell.update(cx, |shell, cx| shell.update_banner_hovered(false, cx));
         assert_eq!(state(&shell, cx), Some("restarting"));
-        // A second click while it restarts asks nothing more.
         shell.update(cx, |shell, cx| shell.click_update_banner(cx));
         assert_eq!(*updater.asked.borrow(), ["restart"]);
     }
 
-    /// A page that asks to stay stops the restart: the banner is open again, offering it.
     #[gpui::test]
     fn a_restart_a_page_stops_leaves_the_banner_open(cx: &mut TestAppContext) {
         let (shell, updater) = shell(cx);
@@ -560,8 +505,6 @@ mod tests {
         assert_eq!(*updater.asked.borrow(), ["restart", "restart"]);
     }
 
-    /// One Sparkle won't download by itself opens Sparkle's window on a click, and goes once the
-    /// user is done with that window.
     #[gpui::test]
     fn a_click_on_an_update_sparkle_waits_on_opens_its_window(cx: &mut TestAppContext) {
         let (shell, updater) = shell(cx);
@@ -574,7 +517,6 @@ mod tests {
         assert_eq!(shell.update(cx, |shell, _| shell.update_banner_room()), 0.);
     }
 
-    /// The open banner's height once its motion is done.
     fn open_height(shell: &Entity<Shell>, cx: &mut TestAppContext) -> f32 {
         shell.update(cx, |shell, _| {
             shell.update_motion = None;
@@ -582,9 +524,6 @@ mod tests {
         })
     }
 
-    /// With the updater's checks off, every update is a manual one: the open banner offers Update
-    /// Automatically under its button, which turns them on and goes, the banner staying open in
-    /// its plain form. Settings' switch turns them off again.
     #[gpui::test]
     fn with_checks_off_the_open_banner_offers_to_turn_them_on(cx: &mut TestAppContext) {
         let (shell, updater) = shell(cx);
@@ -608,11 +547,8 @@ mod tests {
         assert_eq!(cx.update(|cx| updates::automatic(cx)), Some(true));
         assert_eq!(state(&shell, cx), Some("open"));
         assert_eq!(open_height(&shell, cx), UPDATE_BANNER_OPEN);
-        // Gone, a second click asks nothing.
         shell.update(cx, |shell, cx| shell.click_update_offer(cx));
         assert_eq!(*updater.asked.borrow(), ["automatic on"]);
-        // Settings' switch, which reads and sets these, turns it off again, and the offer comes
-        // back.
         cx.update(|cx| updates::set_automatic(false, cx));
         assert_eq!(*updater.asked.borrow(), ["automatic on", "automatic off"]);
         assert_eq!(cx.update(|cx| updates::automatic(cx)), Some(false));
@@ -622,8 +558,6 @@ mod tests {
         );
     }
 
-    /// Turned off in Settings while an update waits, the banner offers it at once, and turned on
-    /// there, the offer goes.
     #[gpui::test]
     fn the_offer_follows_settings_switch(cx: &mut TestAppContext) {
         let (shell, _) = shell(cx);
@@ -644,8 +578,6 @@ mod tests {
         assert_eq!(open_height(&shell, cx), UPDATE_BANNER_OPEN);
     }
 
-    /// Where the user can't turn the checks off, as in a Flatpak, and once a restart is under way,
-    /// there's no offer.
     #[gpui::test]
     fn no_offer_without_a_switch_or_while_restarting(cx: &mut TestAppContext) {
         let (shell, updater) = shell(cx);

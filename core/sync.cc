@@ -125,8 +125,6 @@ namespace {
 
 using sync_sign_in::kClientId;
 
-// The prefix of the sign-in window's off-the-record profile's id, by which Chrome's passkey dialog
-// in it reads as a normal window's: the user opened no Incognito window (#1302).
 constexpr char kSignInProfile[] = "BrowserCore::SyncSignIn";
 
 #if BUILDFLAG(IS_MAC)
@@ -137,7 +135,6 @@ constexpr char kOs[] = "Windows";
 constexpr char kOs[] = "Linux";
 #endif
 
-// What a user types in the sign-in window, and the tokens and devices of its account.
 constexpr net::NetworkTrafficAnnotationTag kAccount =
     net::DefineNetworkTrafficAnnotation("browser_core_sync_account", R"(
       semantics {
@@ -159,7 +156,6 @@ constexpr net::NetworkTrafficAnnotationTag kAccount =
         policy_exception_justification: "Only while the user is signed in to an account."
       })");
 
-// A share link's snapshot sent, replaced or unshared, and the account's links listed.
 constexpr net::NetworkTrafficAnnotationTag kShares =
     net::DefineNetworkTrafficAnnotation("browser_core_share_links", R"(
       semantics {
@@ -184,8 +180,6 @@ constexpr net::NetworkTrafficAnnotationTag kShares =
         policy_exception_justification: "Only on the user's own request, while signed in."
       })");
 
-// How long the account's server has to answer a request, so a stalled one ends as one the server
-// couldn't take, and what waits on it, a share or an unshare, hears so.
 constexpr base::TimeDelta kAccountTimeout = base::Seconds(30);
 
 std::string Base64Url(base::span<const uint8_t> bytes) {
@@ -194,7 +188,6 @@ std::string Base64Url(base::span<const uint8_t> bytes) {
   return encoded;
 }
 
-// A 32-byte value from the relay, as base64url without padding.
 std::optional<std::array<uint8_t, 32>> Key32(const std::string* encoded) {
   if (!encoded) {
     return std::nullopt;
@@ -213,8 +206,6 @@ std::string Frame(base::DictValue frame) {
   return base::WriteJson(frame).value_or(std::string());
 }
 
-// Where the account is kept: the server in the clear, the tokens and the secret encrypted with the
-// OS's key, as Chrome keeps passwords.
 base::FilePath StorePath() {
   base::FilePath dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &dir);
@@ -228,10 +219,6 @@ scoped_refptr<base::SequencedTaskRunner> FileRunner() {
   return *runner;
 }
 
-// The sign-in window: the server's sign-in page alone, in an off-the-record profile of its own,
-// until the page sends it to |redirect|, which it reports instead of loading. Chrome's dialogs for
-// the page, such as its passkey dialog, show over it as over a tab's page; without a host Chrome
-// shows none, and the page's request waits with nothing on screen (#1295).
 class SignInWindow : public views::WidgetObserver,
                      public content::WebContentsObserver,
                      public web_modal::WebContentsModalDialogManagerDelegate,
@@ -244,7 +231,7 @@ class SignInWindow : public views::WidgetObserver,
     Profile* start = StartProfile();
     profile_ = start ? start->GetOffTheRecordProfile(
                            Profile::OTRProfileID::CreateUnique(kSignInProfile),
-                           /*create_if_needed=*/true)
+                           true)
                      : nullptr;
     if (!profile_) {
       return;
@@ -254,11 +241,9 @@ class SignInWindow : public views::WidgetObserver,
     delegate_->SetCanResize(false);
     auto web_view = std::make_unique<views::WebView>(profile_);
     web_view_ = web_view.get();
-    // The page has the keyboard as the window opens, for the address its field asks for.
     delegate_->SetInitiallyFocusedView(web_view_);
     delegate_->SetContentsView(std::move(web_view));
 
-    // Over the front window, as the app's dialogs are.
     constexpr gfx::Size kSize(440, 640);
     gfx::Rect bounds(kSize);
     std::vector<Window*> windows = Window::All();
@@ -283,7 +268,6 @@ class SignInWindow : public views::WidgetObserver,
   }
 
   ~SignInWindow() override {
-    // Chrome's dialogs over the page close first: they keep the host (ModalDialogHost).
     for (web_modal::ModalDialogHostObserver& observer : dialog_observers_) {
       observer.OnHostDestroying();
     }
@@ -312,7 +296,6 @@ class SignInWindow : public views::WidgetObserver,
         url.path() != redirect_.path()) {
       return;
     }
-    // The tokens come from this, so the page itself never loads.
     std::move(done_).Run(url);
   }
 
@@ -322,65 +305,51 @@ class SignInWindow : public views::WidgetObserver,
     }
   }
 
-  // content::WebContentsObserver:
   void DidStartNavigation(content::NavigationHandle* navigation) override { Caught(navigation); }
   void DidRedirectNavigation(content::NavigationHandle* navigation) override {
     Caught(navigation);
   }
-  // The title names the host of the page the user is looking at, such as Google's while the
-  // server's page has gone on to it, as a tab's address does.
   void DidFinishNavigation(content::NavigationHandle* navigation) override {
     if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted() &&
         !navigation->IsSameDocument() && delegate_) {
       delegate_->SetTitle(base::UTF8ToUTF16(navigation->GetURL().host()));
     }
   }
-  // For the checks, which type in the page once it's there.
   void DidFinishLoad(content::RenderFrameHost* frame, const GURL& url) override {
     if (frame->IsInPrimaryMainFrame()) {
       LOG(ERROR) << "browser: sync sign-in loaded " << url.path();
     }
   }
-  // For the checks, which type only once the page has put its focus in a field: keys typed
-  // before land nowhere, and Return then sends an empty form (#2554).
   void OnFocusChangedInPage(const content::FocusedNodeDetails& details) override {
     if (details.editable_level != content::EditableLevel::kNotEditable) {
       LOG(ERROR) << "browser: sync sign-in focused a field on "
                  << web_contents()->GetLastCommittedURL().path();
     }
   }
-  // For the checks, which type only once the page has also painted: until then Blink holds a
-  // same-site page's paint and drops its keys, even in a focused field (#4019).
   void DidFirstVisuallyNonEmptyPaint() override {
     LOG(ERROR) << "browser: sync sign-in painted "
                << web_contents()->GetLastCommittedURL().path();
   }
 
-  // views::WidgetObserver:
   void OnWidgetDestroying(views::Widget* widget) override {
     Observe(nullptr);
     widget_observation_.Reset();
     Closed();
   }
 
-  // web_modal::WebContentsModalDialogManagerDelegate:
   web_modal::WebContentsModalDialogHost* GetWebContentsModalDialogHost(
       content::WebContents* contents) override {
     return this;
   }
   void SetWebContentsBlocked(content::WebContents* contents, bool blocked) override {
-    // For the checks, which wait for the dialog before its keys and for it to go before the page's.
     LOG(ERROR) << "browser: sync sign-in dialog " << (blocked ? "shown" : "closed");
-    // As a tab's page does, the page takes the keyboard back once the dialog has gone.
     if (!blocked) {
       contents->Focus();
     }
   }
 
-  // web_modal::WebContentsModalDialogHost:
   gfx::NativeView GetHostView() const override { return widget_->GetNativeView(); }
   gfx::Point GetDialogPosition(const gfx::Size& size) override {
-    // As over a tab's page: centred across the page, at its top. The page fills the window.
     return gfx::Point((web_view_->width() - size.width()) / 2, 0);
   }
   gfx::Size GetMaximumDialogSize() override { return web_view_->size(); }
@@ -401,15 +370,11 @@ class SignInWindow : public views::WidgetObserver,
   base::ObserverList<web_modal::ModalDialogHostObserver> dialog_observers_;
 };
 
-// Change notifications from the browser's relay. Its token names this device to sync, which
-// publishes it in the device's DeviceInfo as it would FCM's; ilo-server tells every other device
-// of the account instead, so the token only has to be there.
 class RelayInvalidations : public syncer::SyncInvalidationsService {
  public:
   RelayInvalidations()
       : device_("ilo-relay:" + base::Uuid::GenerateRandomV4().AsLowercaseString()) {}
 
-  // The types another device changed, as field numbers, or every type this one wants if none.
   void Deliver(const std::vector<int>& field_numbers) {
     if (!token_) {
       return;
@@ -431,9 +396,6 @@ class RelayInvalidations : public syncer::SyncInvalidationsService {
     }
   }
 
-  // syncer::SyncInvalidationsService:
-  // The token comes after the call returns, as FCM's does: the engine watches it from before its
-  // backend starts, and a change it saw first would reach the backend before it exists.
   void StartListening() override {
     if (token_) {
       return;
@@ -503,7 +465,6 @@ class RelayInvalidations : public syncer::SyncInvalidationsService {
   }
 
   const std::string device_;
-  // Unset until listening, as FCM's is until it has one; an empty token would mean none ever.
   std::optional<std::string> token_;
   base::ObserverList<syncer::InvalidationsListener> listeners_;
   base::ObserverList<syncer::FCMRegistrationTokenObserver> token_observers_;
@@ -515,7 +476,6 @@ class RelayInvalidations : public syncer::SyncInvalidationsService {
 using TokenDone = base::OnceCallback<void(GoogleServiceAuthError, signin::AccessTokenInfo)>;
 using Fetched = base::OnceCallback<void(int status, std::optional<base::DictValue> json)>;
 
-// This device asking the others for the secret (protocol.md, Pairing: the requester).
 struct Request {
   PairingRequest pairing;
   PairingWait wait;
@@ -523,7 +483,6 @@ struct Request {
   base::OneShotTimer expiry;
 };
 
-// Another device asking this one, which holds the secret (the approver).
 struct Asked {
   explicit Asked(const std::array<uint8_t, 32>& commitment) : pairing(commitment) {}
 
@@ -531,7 +490,6 @@ struct Asked {
   std::string id;
   std::string name;
   std::string os;
-  // The server's times, in milliseconds since the Unix epoch, 0 unsaid.
   double asked_at = 0;
   double signed_in_at = 0;
   bool accepted = false;
@@ -546,7 +504,6 @@ class Account : public syncer::SyncServiceObserver,
     static base::NoDestructor<Account> account;
     return *account;
   }
-  // For share links, as sync.h says.
   GURL ShareServer() const { return SignedIn() ? Server() : GURL(); }
   std::optional<std::array<uint8_t, 32>> ShareKey(std::string_view info) const {
     if (!SignedIn() || !secret_) {
@@ -578,8 +535,6 @@ class Account : public syncer::SyncServiceObserver,
   }
 
 
-  // Hooks.
-
   syncer::SyncAccountInfo SyncAccount(const signin::IdentityManager* identity_manager) {
     if (!SignedIn() || !IsStart(identity_manager)) {
       return syncer::SyncAccountInfo();
@@ -588,15 +543,11 @@ class Account : public syncer::SyncServiceObserver,
     account.account_id = CoreAccountId::FromString(account_);
     account.gaia = GaiaId(account_);
     account.email = email_;
-    // Consented, so the profile's own stores sync, as Sync-the-feature's do, rather than the
-    // separate account stores of a signed-in user.
     return {.account_info = account,
             .is_sync_consented = true,
             .managed_status = signin::AccountManagedStatusFinderOutcome::kConsumerNotWellKnown};
   }
 
-  // A token sync hasn't had yet, or else a new one: sync asks again only when the server refused
-  // the last, or it expired.
   void SyncToken(const signin::IdentityManager* identity_manager, TokenDone done) {
     if (!SignedIn() || !IsStart(identity_manager)) {
       Answer(std::move(done), false);
@@ -619,10 +570,7 @@ class Account : public syncer::SyncServiceObserver,
 
   GURL SyncUrl() { return Server(); }
 
-  // Calls.
-
   void Start() {
-    // Never the device's own name, which is often its owner's: the server keeps this one.
     device_name_ = SyncDeviceLabel(std::string());
     base::SysInfo::GetHardwareInfo(base::BindOnce([](base::SysInfo::HardwareInfo info) {
       Get().device_name_ = SyncDeviceLabel(info.model);
@@ -644,8 +592,6 @@ class Account : public syncer::SyncServiceObserver,
     problem_ = BC_SYNC_PROBLEM_NONE;
     Save();
     Notify();
-    // As the user names the server, which is their own act: the build's own is read as its
-    // sign-in starts.
     if (server_.is_valid()) {
       ReadDiscovery();
     }
@@ -673,8 +619,6 @@ class Account : public syncer::SyncServiceObserver,
     crypto::RandBytes(state_bytes);
     state_ = Base64Url(state_bytes);
     redirect_ = server.Resolve("/signed-in");
-    // The build's own server is asked nothing before the user signs in, so this is when it's
-    // read, for the next time the account offers Google; its own page offers it meanwhile.
     if (!server_.is_valid()) {
       ReadDiscovery();
     }
@@ -754,9 +698,6 @@ class Account : public syncer::SyncServiceObserver,
     return true;
   }
 
-  // Deletes the account's data on the server with sync's own ClearServerData, which Chromium's
-  // engine no longer sends. The server's new store birthday then has the engine here start over,
-  // as it would after a reset from Google's dashboard, and find no passphrase.
   void StartOver() {
     const int status = Status();
     if (status != BC_SYNC_NEEDS_SECRET && status != BC_SYNC_PAIRING) {
@@ -800,7 +741,6 @@ class Account : public syncer::SyncServiceObserver,
     request_ = std::make_unique<Request>();
     request_->wait.Start(relay_open_, base::BindOnce(&Account::SendRequest, base::Unretained(this)),
                          base::BindOnce(&Account::RelayDidntOpen, base::Unretained(this)));
-    // A relay waiting out its backoff tries now, as the user waits on it.
     if (relay_retry_.IsRunning()) {
       relay_retry_.Stop();
       ConnectRelay();
@@ -808,7 +748,6 @@ class Account : public syncer::SyncServiceObserver,
     Notify();
   }
 
-  // The request's pair_request, once the relay is open.
   void SendRequest() {
     base::DictValue frame;
     frame.Set("type", "pair_request");
@@ -880,8 +819,6 @@ class Account : public syncer::SyncServiceObserver,
         weak_factory_.GetWeakPtr(), url));
   }
 
-  // The Google sign-in linked to the account (protocol.md, /api/identities), and removing it: the
-  // mailed code still signs in.
   void ReadGoogle() { AskGoogle("GET", "/api/identities"); }
   void RemoveGoogle() { AskGoogle("DELETE", "/api/identities/google"); }
 
@@ -901,12 +838,9 @@ class Account : public syncer::SyncServiceObserver,
       activity->trouble = BC_SYNC_TROUBLE_UPDATE;
       return;
     }
-    // Decided as the cycles ended, so one that failed alone shows nothing (#3435).
     trouble_cycles_.Read(activity);
   }
 
-  // The server deletes the account and signs out its devices, this one with them, so nothing is
-  // revoked: the core forgets the account as a sign-out does.
   void DeleteAccount() {
     if (!SignedIn() || deleting_) {
       return;
@@ -945,12 +879,10 @@ class Account : public syncer::SyncServiceObserver,
       type = Type::kExtensions;
     }
     syncer::SyncService* service = Service();
-    // Sync CHECKs that a type it's given has a controller.
     if (type && service && Status() == BC_SYNC_ON &&
         service->GetUserSettings()->GetRegisteredSelectableTypes().Has(*type)) {
       service->GetUserSettings()->SetSelectedType(*type, on);
     }
-    // The app's switch moved as it asked, so it hears what was chosen even when nothing changed.
     notified_ = false;
     Notify();
   }
@@ -967,7 +899,6 @@ class Account : public syncer::SyncServiceObserver,
            IdentityManagerFactory::GetForProfileIfExists(start) == identity_manager;
   }
 
-  // The access token, with a minute to spare.
   bool Fresh() const {
     return !access_.empty() && access_expiry_ - base::Time::Now() > base::Minutes(1);
   }
@@ -981,11 +912,8 @@ class Account : public syncer::SyncServiceObserver,
     return url.is_valid() ? url.DeprecatedGetOriginAsURL() : GURL();
   }
 
-  // Whether the server signs in with Google, as its discovery last said.
   bool Google() const { return google_.is_valid() && google_ == Server(); }
 
-  // Whether the server signs in with Google too (sync_sign_in::OffersGoogle), kept with the server
-  // it's of. An answer that didn't come keeps the last.
   void ReadDiscovery() {
     const GURL server = Server();
     if (!server.is_valid()) {
@@ -1010,9 +938,6 @@ class Account : public syncer::SyncServiceObserver,
     return start ? SyncServiceFactory::GetForProfile(start) : nullptr;
   }
 
-  // Whether the account's data has a passphrase, once sync's engine is up. A new account's server
-  // leaves Nigori unset, and the commit that sets it up waits for the setup the core holds, so
-  // until then Chromium knows no passphrase type: that's an account without one.
   std::optional<bool> HasPassphrase() const {
     syncer::SyncService* service = Service();
     if (!service || !service->IsEngineInitialized()) {
@@ -1034,7 +959,6 @@ class Account : public syncer::SyncServiceObserver,
       return BC_SYNC_PAIRING;
     }
     const std::optional<bool> passphrase = HasPassphrase();
-    // Starting over, the engine stops and starts again before it finds the passphrase gone.
     if (starting_over_ && passphrase.value_or(true)) {
       return BC_SYNC_NEEDS_SECRET;
     }
@@ -1099,19 +1023,15 @@ class Account : public syncer::SyncServiceObserver,
            a.refused == b.refused && a.refused_kind == b.refused_kind;
   }
 
-  // Whether this device syncs |type|, one sync can: an engine without extensions has none.
   bool Chosen(syncer::UserSelectableType type) const {
     syncer::SyncService* service = Service();
     return service && service->GetUserSettings()->GetSelectedTypes().Has(type);
   }
 
-  // The secret, which also keys passwords' client tags (sync_guard.h).
   void SetSecret(const std::optional<SyncSecret>& secret) {
     secret_ = secret;
     SetSyncPasswordTagKey(secret);
   }
-
-  // Storage.
 
   void GotEncryptor(scoped_refptr<os_crypt_async::Encryptor> encryptor) {
     encryptor_ = std::move(encryptor);
@@ -1204,8 +1124,6 @@ class Account : public syncer::SyncServiceObserver,
                                           std::move(json)));
   }
 
-  // Requests.
-
   void Fetch(const std::string& method,
              const GURL& url,
              const std::string& bearer,
@@ -1250,7 +1168,6 @@ class Account : public syncer::SyncServiceObserver,
     std::move(done).Run(status, std::move(json));
   }
 
-  // As Fetch, for share links, and never logged: its path holds a link's id.
   void SendForShares(const std::string& method,
                      const GURL& url,
                      const std::string& bearer,
@@ -1268,8 +1185,6 @@ class Account : public syncer::SyncServiceObserver,
     }
     (*it)->SetAllowHttpErrorResults(true);
     (*it)->SetTimeoutDuration(kAccountTimeout);
-    // A blob of 1 MiB is 1.4 MiB in base64, and the list holds an entry for each of the account's
-    // links.
     (*it)->DownloadToString(
         g_browser_process->shared_url_loader_factory().get(),
         base::BindOnce(
@@ -1289,8 +1204,6 @@ class Account : public syncer::SyncServiceObserver,
         4 << 20);
   }
 
-  // Takes tokens from /token's answer, and the account and device from its ID token, which came
-  // straight from the server, so it needs no checking here.
   bool TakeTokens(const base::DictValue& json) {
     const std::string* access = json.FindString("access_token");
     const std::string* refresh = json.FindString("refresh_token");
@@ -1356,7 +1269,6 @@ class Account : public syncer::SyncServiceObserver,
       return;
     }
     starting_over_ = true;
-    // The engine learns of the new birthday at its next request.
     if (syncer::SyncService* service = Service()) {
       service->TriggerRefresh(syncer::SyncService::TriggerRefreshSource::kUnknown,
                               {syncer::NIGORI});
@@ -1367,7 +1279,6 @@ class Account : public syncer::SyncServiceObserver,
     if (generation != generation_) {
       return;
     }
-    // Closed here, after the window's call has returned.
     base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
                                                               std::move(sign_in_window_));
     std::string code;
@@ -1413,8 +1324,6 @@ class Account : public syncer::SyncServiceObserver,
     }
   }
 
-  // Runs |done| with a fresh access token, refreshing it first if it's about to expire, or with ""
-  // if it can't.
   void WithToken(base::OnceCallback<void(const std::string&)> done) {
     if (Fresh()) {
       std::move(done).Run(access_);
@@ -1449,7 +1358,6 @@ class Account : public syncer::SyncServiceObserver,
       RunRefreshWaiters(true);
       return;
     }
-    // A refresh token the server doesn't know: the device was removed or signed out.
     const std::string* error = json ? json->FindString("error") : nullptr;
     if ((status == 400 && error && *error == "invalid_grant") || status == 401) {
       Forget(BC_SYNC_PROBLEM_REMOVED);
@@ -1479,12 +1387,10 @@ class Account : public syncer::SyncServiceObserver,
       info = signin::AccessTokenInfo(access_, access_expiry_, std::string());
       access_given_ = true;
     }
-    // After the call returns, as Google's token fetcher answers.
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(std::move(done), std::move(error), std::move(info)));
   }
 
-  // Forgets the account, as signed out, with |problem|.
   void Forget(int problem) {
     ++generation_;
     relay_retry_.Stop();
@@ -1513,8 +1419,6 @@ class Account : public syncer::SyncServiceObserver,
     google_remove_failed_ = false;
     account_.clear();
     device_.clear();
-    // The server signs this device out as it deletes the account, which the relay or a refresh
-    // can tell before the deletion's own answer does: that's no removal to report.
     problem_ = deleting_ ? BC_SYNC_PROBLEM_NONE : problem;
     deleting_ = false;
     Save();
@@ -1523,16 +1427,12 @@ class Account : public syncer::SyncServiceObserver,
     Notify();
   }
 
-  // Sync.
-
   void AccountChanged() {
     for (auto& [identity_manager, changed] : watches_) {
       changed.Run();
     }
   }
 
-  // Holds sync's data types back until the passphrase is set, so nothing commits under the
-  // server's keystore key, which the server could read.
   void StartSyncing() {
     syncer::SyncService* service = Service();
     if (service && !sync_observation_.IsObserving()) {
@@ -1544,12 +1444,8 @@ class Account : public syncer::SyncServiceObserver,
     AccountChanged();
   }
 
-  // Gives sync the secret's words, as the passphrase the account's data is encrypted with: a new
-  // one on the account's first device, else the one it has.
   void UseSecret() {
     const std::optional<bool> passphrase = HasPassphrase();
-    // Sync's settings tell its observers as each one changes, which calls this again, before
-    // first-time setup is marked complete.
     if (!secret_ || !passphrase || using_secret_) {
       return;
     }
@@ -1557,7 +1453,6 @@ class Account : public syncer::SyncServiceObserver,
     syncer::SyncUserSettings* settings = Service()->GetUserSettings();
     const std::string words = SyncWordsOf(*secret_);
     if (*passphrase) {
-      // The account's data was started over with another secret since this device kept it.
       if (settings->IsPassphraseRequired() && !settings->SetDecryptionPassphrase(words)) {
         SetSecret(std::nullopt);
         Save();
@@ -1568,20 +1463,17 @@ class Account : public syncer::SyncServiceObserver,
       settings->SetEncryptionPassphrase(words);
     }
     if (!settings->IsInitialSyncFeatureSetupComplete()) {
-      // Settings and extensions too, as a device signing in is meant to become the user's
-      // browser; each device can turn them off (bc_sync_choose).
       using Type = syncer::UserSelectableType;
       const syncer::UserSelectableTypeSet types = {Type::kBookmarks, Type::kPasswords, Type::kTabs,
                                                    Type::kPreferences, Type::kExtensions};
       settings->SetSelectedTypes(
-          /*sync_everything=*/false,
+          false,
           base::Intersection(types, settings->GetRegisteredSelectableTypes()));
       settings->SetInitialSyncFeatureSetupComplete();
     }
     setup_.reset();
   }
 
-  // The secret from the words or a pairing, if it opens the account's data.
   void TakeSecret(const SyncSecret& secret) {
     problem_ = BC_SYNC_PROBLEM_NONE;
     syncer::SyncService* service = Service();
@@ -1598,7 +1490,6 @@ class Account : public syncer::SyncServiceObserver,
     Notify();
   }
 
-  // Hears sync's service, and each request its engine makes to the server, which the log says.
   void ObserveService(syncer::SyncService* service) {
     sync_observation_.Observe(service);
     service->AddProtocolEventObserver(this);
@@ -1606,8 +1497,6 @@ class Account : public syncer::SyncServiceObserver,
     WatchOtherTabs(StartProfile());
   }
 
-  // What sync's service is doing, each time that changes, so a check sees that a profile signed
-  // out of the account starts nothing.
   void LogState(syncer::SyncService* sync) {
     using State = syncer::SyncService::TransportState;
     std::string state;
@@ -1646,7 +1535,6 @@ class Account : public syncer::SyncServiceObserver,
     if (state != logged_state_) {
       logged_state_ = state;
       LOG(ERROR) << "browser: sync service " << state;
-      // check.sh reads it: what this device syncs, for the account's docs to say.
       if (sync->GetTransportState() == State::ACTIVE) {
         LOG(ERROR) << "browser: sync types "
                    << syncer::DataTypeSetToDebugString(sync->GetActiveDataTypes());
@@ -1654,19 +1542,13 @@ class Account : public syncer::SyncServiceObserver,
     }
   }
 
-  // syncer::ProtocolEventObserver:
   void OnProtocolEvent(const syncer::ProtocolEvent& event) override {
-    // Its type alone, such as "Commit Request": ProtocolEvent keeps GetType private.
-    // The dict outlives the line, as the string FindString points to is the dict's.
-    const base::DictValue value = event.ToValue(/*include_specifics=*/false);
+    const base::DictValue value = event.ToValue(false);
     const std::string* type = value.FindString("type");
     LOG(ERROR) << "browser: sync engine " << (type ? *type : "event");
     if (!type) {
       return;
     }
-    // A commit's response says which of its changes the server refused, in the request's order,
-    // and only the request says of what type each is. Kept until its response, a copy alone: the
-    // request's ciphertext is read only for a response that refused something.
     if (*type == "Commit Request") {
       commit_request_ = event.Clone();
     } else if (*type == "Commit Response") {
@@ -1675,7 +1557,6 @@ class Account : public syncer::SyncServiceObserver,
     }
   }
 
-  // Adds the changes |response| refused, by their kind, to the cycle's.
   void CountRefused(const base::DictValue& response) {
     const base::ListValue* answers = response.FindListByDottedPath("proto.commit.entryresponse");
     if (!answers || !commit_request_) {
@@ -1686,19 +1567,17 @@ class Account : public syncer::SyncServiceObserver,
     for (size_t i = 0; i < answers->size(); ++i) {
       const base::DictValue* answer = (*answers)[i].GetIfDict();
       const std::string* answered = answer ? answer->FindString("response_type") : nullptr;
-      // A conflict isn't refused: the next cycle downloads the server's and commits again.
       if (!answered || *answered == "SUCCESS" || *answered == "CONFLICT") {
         continue;
       }
       if (!request) {
-        request = commit_request_->ToValue(/*include_specifics=*/true);
+        request = commit_request_->ToValue(true);
         entries = request->FindListByDottedPath("proto.commit.entries");
       }
       int kind = BC_SYNC_KIND_OTHER;
       const base::DictValue* entry =
           entries && i < entries->size() ? (*entries)[i].GetIfDict() : nullptr;
       const base::DictValue* specifics = entry ? entry->FindDict("specifics") : nullptr;
-      // An encrypted change's specifics are the ciphertext, and an empty field of its type.
       if (specifics) {
         for (const auto [field, unused] : *specifics) {
           if (field != "encrypted") {
@@ -1711,12 +1590,10 @@ class Account : public syncer::SyncServiceObserver,
     }
   }
 
-  // syncer::SyncServiceObserver:
   void OnStateChanged(syncer::SyncService* sync) override {
     LogState(sync);
     if (starting_over_ && sync->IsEngineInitialized()) {
       starting_over_ = HasPassphrase().value_or(true);
-      // The engine's restart dropped the hold on sync's data types with first-time setup.
       if (!starting_over_ && !setup_ &&
           !sync->GetUserSettings()->IsInitialSyncFeatureSetupComplete()) {
         setup_ = sync->GetSetupInProgressHandle();
@@ -1725,7 +1602,6 @@ class Account : public syncer::SyncServiceObserver,
     UseSecret();
     Notify();
   }
-  // Every cycle's end, the ones that fail too, which decides whether a trouble has lasted.
   void OnSyncCycleCompleted(syncer::SyncService* sync) override {
     const syncer::SyncCycleSnapshot snapshot = sync->GetLastCycleSnapshotForDebugging();
     const syncer::ModelNeutralState& cycle = snapshot.model_neutral_state();
@@ -1733,7 +1609,6 @@ class Account : public syncer::SyncServiceObserver,
                                                cycle.commit_result, cycle_refused_);
     trouble_cycles_.Ended(trouble, cycle_refused_, snapshot.sync_start_time(), base::Time::Now());
     cycle_refused_ = sync_trouble::Refused();
-    // Which tells the app, through Notify, if the activity it reads changed.
     OnStateChanged(sync);
   }
   void OnSyncShutdown(syncer::SyncService* sync) override {
@@ -1741,8 +1616,6 @@ class Account : public syncer::SyncServiceObserver,
     sync->RemoveProtocolEventObserver(this);
     sync_observation_.Reset();
   }
-
-  // Relay.
 
   GURL RelayUrl() const {
     GURL::Replacements replacements;
@@ -1775,8 +1648,6 @@ class Account : public syncer::SyncServiceObserver,
         weak_factory_.GetWeakPtr(), generation_));
   }
 
-  // Tries again later, waiting twice as long each time, up to 5 minutes; there's no timer while the
-  // relay is connected.
   void RetryRelay() {
     relay_backoff_ = std::min(relay_backoff_.is_zero() ? base::Seconds(2) : relay_backoff_ * 2,
                               base::Minutes(5));
@@ -1784,14 +1655,12 @@ class Account : public syncer::SyncServiceObserver,
                        base::BindOnce(&Account::ConnectRelay, base::Unretained(this)));
   }
 
-  // SyncRelay::Delegate:
   void OnRelayOpen() override {
     relay_open_ = true;
     relay_backoff_ = base::TimeDelta();
     if (request_) {
       request_->wait.Opened();
     }
-    // Anything another device committed while this one wasn't listening.
     if (Profile* start = StartProfile(); start && secret_) {
       if (auto* invalidations = static_cast<RelayInvalidations*>(
               SyncInvalidationsServiceFactory::GetForProfile(start))) {
@@ -1803,7 +1672,6 @@ class Account : public syncer::SyncServiceObserver,
   void OnRelayClosed(uint16_t code, int response_code) override {
     relay_open_ = false;
     base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE, std::move(relay_));
-    // One yet to go out waits on through RetryRelay's next tries.
     if (request_ && !request_->wait.waiting()) {
       request_.reset();
       problem_ = BC_SYNC_PROBLEM_EXPIRED;
@@ -1815,7 +1683,6 @@ class Account : public syncer::SyncServiceObserver,
       }
     }
     Notify();
-    // Signed out on the server, or a token it refused: a refresh says which.
     if (code == 4001 || response_code == 401) {
       access_.clear();
       Refresh(base::BindOnce(
@@ -1831,7 +1698,6 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void OnRelayMessage(const std::string& message) override {
-    // A relay already let go of, whose last frames came in before it went.
     if (!relay_) {
       return;
     }
@@ -1868,7 +1734,6 @@ class Account : public syncer::SyncServiceObserver,
         return;
       }
       if (!request_->pairing.Accept(*approver)) {
-        // A second key, from someone between the devices trying to make the codes agree.
         SendPairing("pair_cancel", *pairing);
         request_.reset();
         problem_ = BC_SYNC_PROBLEM_SERVER;
@@ -1886,7 +1751,6 @@ class Account : public syncer::SyncServiceObserver,
       std::optional<PairingKey> requester = Key32(frame->FindString("public_key"));
       const bool shown = !asked_->pairing.code().empty();
       if (!requester || !asked_->pairing.Reveal(*requester)) {
-        // Not the key the request committed to, or a second: someone between the devices.
         SendPairing("pair_cancel", asked_->id);
         asked_.reset();
         if (shown && Host().sync_pairing_asked) {
@@ -1931,8 +1795,6 @@ class Account : public syncer::SyncServiceObserver,
     }
   }
 
-  // Pairing.
-
   void SendPairing(const std::string& type, const std::string& pairing) {
     if (!relay_open_) {
       return;
@@ -1943,7 +1805,6 @@ class Account : public syncer::SyncServiceObserver,
     relay_->Send(Frame(std::move(frame)));
   }
 
-  // Gives up at the pairing's expires_at, as the server ends it only at its next step.
   void StartExpiry(base::OneShotTimer& timer, const base::DictValue& frame,
                    const std::string& pairing) {
     const std::optional<double> expires_at = frame.FindDouble("expires_at");
@@ -1960,7 +1821,6 @@ class Account : public syncer::SyncServiceObserver,
   void Ask(const base::DictValue& frame) {
     const std::string* pairing = frame.FindString("pairing");
     std::optional<std::array<uint8_t, 32>> commitment = Key32(frame.FindString("commitment"));
-    // One at a time, and only with the secret to give.
     if (!secret_ || asked_ || !commitment) {
       return;
     }
@@ -1970,7 +1830,6 @@ class Account : public syncer::SyncServiceObserver,
     const std::string* os = frame.FindString("os");
     asked_->name = name ? *name : std::string();
     asked_->os = os ? *os : std::string();
-    // Seconds, from the server.
     asked_->asked_at = frame.FindDouble("asked_at").value_or(0) * 1000;
     asked_->signed_in_at = frame.FindDouble("signed_in_at").value_or(0) * 1000;
     StartExpiry(asked_->expiry, frame, *pairing);
@@ -1982,7 +1841,6 @@ class Account : public syncer::SyncServiceObserver,
     }
   }
 
-  // Answers the request with this device's key, so the device the user is at takes it.
   void Accept() {
     asked_->accepted = true;
     base::DictValue frame;
@@ -2032,7 +1890,6 @@ class Account : public syncer::SyncServiceObserver,
       const bool current = dict->FindBool("current").value_or(false);
       devices.insert(current ? devices.begin() : devices.end(), Device{*id, *name, current});
     }
-    // The server keeps no system; the name, which the device gave, says what it is.
     std::vector<bc_sync_device> listed;
     for (const Device& device : devices) {
       listed.push_back({.id = device.id.c_str(),
@@ -2043,7 +1900,6 @@ class Account : public syncer::SyncServiceObserver,
     Host().sync_devices_changed(Host().context, listed.data(), listed.size());
   }
 
-  // A read, or Remove again, takes back the last Remove's failure.
   void AskGoogle(const std::string& method, const std::string& path) {
     if (google_remove_failed_) {
       google_remove_failed_ = false;
@@ -2067,7 +1923,6 @@ class Account : public syncer::SyncServiceObserver,
           if (!account || generation != account->generation_) {
             return;
           }
-          // No token, so no answer: a Remove says it didn't happen.
           if (token.empty()) {
             if (method == "DELETE") {
               account->GoogleRemoveFailed();
@@ -2090,14 +1945,12 @@ class Account : public syncer::SyncServiceObserver,
     if (generation != generation_) {
       return;
     }
-    // The server took the access token back before its time: once more, with a new one.
     if (status == 401 && !again) {
       access_.clear();
       AskIdentities(method, path, true);
       return;
     }
     if (method == "DELETE") {
-      // Removed, or another device had: the list says so either way.
       if (sync_sign_in::GoogleRemoved(status)) {
         ReadGoogle();
       } else {
@@ -2109,7 +1962,6 @@ class Account : public syncer::SyncServiceObserver,
     if (status != 200 || !list) {
       return;
     }
-    // A provider this browser doesn't know is left out, so a newer server's lists nothing here.
     google_email_.clear();
     for (const base::Value& value : *list) {
       const base::DictValue* dict = value.GetIfDict();
@@ -2125,15 +1977,10 @@ class Account : public syncer::SyncServiceObserver,
 
   bool loaded_ = false;
   scoped_refptr<os_crypt_async::Encryptor> encryptor_;
-  // Unset for the build's own, from --sync-url.
   GURL server_;
-  // The server whose discovery last said it signs in with Google too, which Google() compares with
-  // the one signed in to now.
   GURL google_;
   std::string email_;
-  // The address Google signs in to the account with, as the server last listed it, or none.
   std::string google_email_;
-  // The last Remove of it didn't happen: bc_sync_state.google_remove_failed.
   bool google_remove_failed_ = false;
   std::string account_;
   std::string device_;
@@ -2141,11 +1988,9 @@ class Account : public syncer::SyncServiceObserver,
   std::string refresh_;
   std::string access_;
   base::Time access_expiry_;
-  // Sync has had access_, so asking again means it was refused.
   bool access_given_ = false;
   std::optional<SyncSecret> secret_;
   int problem_ = BC_SYNC_PROBLEM_NONE;
-  // Bumped as the account is forgotten or a sign-in cancelled, so answers to the old are dropped.
   int generation_ = 0;
 
   bool signing_in_ = false;
@@ -2169,12 +2014,9 @@ class Account : public syncer::SyncServiceObserver,
 
   std::map<const signin::IdentityManager*, base::RepeatingClosure> watches_;
   std::unique_ptr<syncer::SyncSetupInProgressHandle> setup_;
-  // SetEncryptionPassphrase was called, and its answer is yet to come back as the type.
   bool encrypting_ = false;
   bool using_secret_ = false;
-  // The server cleared the account's data for bc_sync_start_over, and the engine is yet to see.
   bool starting_over_ = false;
-  // bc_sync_delete_account asked the server, whose answer is yet to come.
   bool deleting_ = false;
   base::ScopedObservation<syncer::SyncService, syncer::SyncServiceObserver> sync_observation_{
       this};
@@ -2187,8 +2029,6 @@ class Account : public syncer::SyncServiceObserver,
   bool notified_google_ = false;
   bool notified_google_remove_failed_ = false;
   bc_sync_activity notified_activity_ = {};
-  // The cycles' troubles, the changes the server refused in the cycle under way, and the commit
-  // request whose response is yet to come.
   sync_trouble::Cycles trouble_cycles_;
   sync_trouble::Refused cycle_refused_;
   std::unique_ptr<syncer::ProtocolEvent> commit_request_;
@@ -2197,7 +2037,7 @@ class Account : public syncer::SyncServiceObserver,
   base::WeakPtrFactory<Account> weak_factory_{this};
 };
 
-}  // namespace
+}
 
 void Install() {
   g_browser_core_sync_account = [](const signin::IdentityManager* identity_manager) {
@@ -2217,9 +2057,6 @@ void Install() {
   g_browser_core_sync_hold_commit = &HoldSyncCommit;
   g_browser_core_sync_commit = [](syncer::DataType type, syncer::CommitRequestDataList& commit) {
     TrimSyncCommit(type, commit);
-    // The hold keeps a type from committing until the passphrase encrypts it, so a commit that
-    // isn't ciphertext is a bug that would give the server what it mustn't read. Stopping here
-    // sends nothing; dropping the commit instead would leave its changes in flight for good.
     CHECK(SyncCommitIsCiphertext(type, commit))
         << "plaintext in a commit of " << syncer::DataTypeToDebugString(type);
   };
@@ -2239,8 +2076,6 @@ void Install() {
     controllers.push_back(sync_settings::Controller(profile));
     return controllers;
   };
-  // A tab of an agent's Space, held by the user or not, stays on its device (#1796); a page of no
-  // Space's keeps Chrome's answer.
   g_browser_core_sync_tab = [](content::WebContents* contents) {
     const Space* space = Window::SpaceOf(contents);
     return !space || !space->agent();
@@ -2254,7 +2089,6 @@ bool InSignInWindow(content::WebContents* contents) {
   if (!profile || !profile->IsOffTheRecord()) {
     return false;
   }
-  // OTRProfileID's ToString is private; its stream operator is the public way to the id.
   std::ostringstream id;
   id << profile->GetOTRProfileID();
   return id.str().starts_with(kSignInProfile);
@@ -2345,4 +2179,4 @@ void DeleteAccount() {
   Account::Get().DeleteAccount();
 }
 
-}  // namespace browser_core::sync
+}

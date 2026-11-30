@@ -29,4 +29,4 @@ const bc_host* LoadApp(const std::vector<std::string>& given,
   return host;
 }
 
-}  // namespace browser_core::platform
+}

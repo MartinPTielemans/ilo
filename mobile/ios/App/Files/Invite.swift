@@ -2,23 +2,16 @@ import EventKit
 import EventKitUI
 import SwiftUI
 
-/// The one event of a calendar file, read for the system's own sheet that adds an event: iOS
-/// reads no calendar file for an app, and that sheet asks the user for no access to their
-/// calendar. An invite ilo can't read exactly is never guessed at: it has none of these.
 nonisolated struct Invite: Equatable, Sendable {
   var title = ""
   var location = ""
   var notes = ""
   var link: URL?
   var start: Date
-  /// For an all-day event, its last day.
   var end: Date
   var allDay = false
-  /// The zone its times were written in. None for an all-day event, and for times written with
-  /// no zone, which are the phone's wherever it is.
   var zone: TimeZone?
   var repeats: Repeats?
-  /// Its alerts, in seconds from its start.
   var alerts: [TimeInterval] = []
 
   struct Repeats: Equatable, Sendable {
@@ -29,7 +22,6 @@ nonisolated struct Invite: Equatable, Sendable {
       case yearly = "YEARLY"
     }
 
-    /// A weekday, Sunday being 1, and which one of the month or year: 0 for every one, -1 for the last.
     struct Day: Equatable, Sendable {
       var weekday: Int
       var week = 0
@@ -46,11 +38,7 @@ nonisolated struct Invite: Equatable, Sendable {
   }
 }
 
-// MARK: Reading a calendar file
-
 nonisolated extension Invite {
-  /// The event a calendar file holds. Nothing for a file with none or with several, and for an
-  /// event whose time or repeating isn't written in a way read here.
   static func read(_ data: Data, zone local: TimeZone = .current) -> Invite? {
     guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return nil }
     var inside: [String] = []
@@ -68,7 +56,6 @@ nonisolated extension Invite {
         if part == "VTIMEZONE" { zone = ("", []) }
         change = []
       case ("END", _):
-        // A zone's standard and summer times, each with the day of the year it begins.
         if inside.count >= 2, inside[inside.count - 2] == "VTIMEZONE" { zone?.changes.append(Change(change)) }
         if inside.last == "VTIMEZONE", let zone { zones[zone.name] = zone.changes }
         inside = Array(inside.dropLast())
@@ -86,7 +73,6 @@ nonisolated extension Invite {
     }
     guard events.count == 1, let event = events.first else { return nil }
     func first(_ name: String) -> Line? { event.first { $0.name == name } }
-    // One moved or left-out day of an event that repeats has no place in the sheet's one event.
     guard !event.contains(where: { ["RECURRENCE-ID", "EXDATE", "RDATE", "EXRULE"].contains($0.name) }) else { return nil }
     let rule = first("RRULE")
     guard let begins = first("DTSTART"), let start = Moment(begins, zones: zones, local: local, repeats: rule != nil) else { return nil }
@@ -96,7 +82,6 @@ nonisolated extension Invite {
       guard let end = Moment(ends, zones: zones, local: local, repeats: rule != nil), end.allDay == start.allDay, end.date >= start.date
       else { return nil }
       invite.end = end.date
-      // A day's event ends as the day after its last begins.
       if start.allDay, end.date > start.date {
         invite.end = Moment.calendar(local).date(byAdding: .day, value: -1, to: end.date) ?? start.date
       }
@@ -112,7 +97,6 @@ nonisolated extension Invite {
     invite.location = Line.text(first("LOCATION")?.value ?? "")
     invite.notes = Line.text(first("DESCRIPTION")?.value ?? "")
     invite.link = first("URL").flatMap { URL(string: $0.value) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
-    // An alert is counted from the start. One set any other way is left for the sheet's own row.
     invite.alerts = triggers.compactMap { line in
       line.parameters["RELATED"]?.uppercased() == "END" || line.parameters["VALUE"]?.uppercased() == "DATE-TIME" ? nil : Line.seconds(line.value)
     }
@@ -120,13 +104,11 @@ nonisolated extension Invite {
   }
 }
 
-/// A line of a calendar file: a name, what's said of the value, and the value.
 nonisolated private struct Line {
   var name: String
   var parameters: [String: String] = [:]
   var value: String
 
-  /// The file's lines, each long one put back together from the pieces it was folded into.
   static func all(in text: String) -> [Line] {
     var lines: [String] = []
     for piece in text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: true) {
@@ -140,7 +122,6 @@ nonisolated private struct Line {
   }
 
   init?(_ line: String) {
-    // The value begins at the first colon that isn't inside quotes.
     var quoted = false
     guard let colon = line.firstIndex(where: { character in
       if character == "\"" { quoted.toggle() }
@@ -165,7 +146,6 @@ nonisolated private struct Line {
     }
   }
 
-  /// A value's text as it reads, without the marks that kept its commas and line ends in one line.
   static func text(_ value: String) -> String {
     var text = ""
     var escaped = false
@@ -182,7 +162,6 @@ nonisolated private struct Line {
     return text.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// A length of time, such as `PT1H30M` or `-P1D`, in seconds.
   static func seconds(_ value: String) -> TimeInterval? {
     var rest = Substring(value.uppercased())
     let sign: TimeInterval = rest.hasPrefix("-") ? -1 : 1
@@ -203,7 +182,6 @@ nonisolated private struct Line {
     return digits.isEmpty ? sign * total : nil
   }
 
-  /// The numbers of a date, `20261203`, or of a date and a time, `20261203T170000`.
   static func numbers(_ value: String) -> (day: DateComponents, timed: Bool)? {
     let digits = value.uppercased().filter { $0 != "Z" }.split(separator: "T", omittingEmptySubsequences: false)
     guard let date = digits.first, date.count == 8, date.allSatisfy({ $0.isASCII && $0.isNumber }), digits.count <= 2 else { return nil }
@@ -218,7 +196,6 @@ nonisolated private struct Line {
   }
 }
 
-/// When an event starts or ends.
 nonisolated private struct Moment {
   var date: Date
   var allDay: Bool
@@ -230,9 +207,6 @@ nonisolated private struct Moment {
     return calendar
   }
 
-  /// A day, a time in a zone the phone knows, a time in a zone the file itself describes, or a
-  /// time with no zone, which is the phone's. An event that repeats needs a zone the phone knows:
-  /// what a file says of a zone is read for one day only.
   init?(_ line: Line, zones: [String: [Change]], local: TimeZone, repeats: Bool) {
     guard let (day, timed) = Line.numbers(line.value) else { return nil }
     guard timed else {
@@ -266,15 +240,12 @@ nonisolated private struct Moment {
   }
 }
 
-/// One of a described zone's times, standard or summer: how far it is from Greenwich, how far
-/// the time before it was, and when it begins, once or on a weekday of a month each year.
 nonisolated private struct Change {
   var offset: TimeInterval?
   var before: TimeInterval?
   var begins: DateComponents?
   var month: Int?
   var day: Invite.Repeats.Day?
-  /// Whether its beginning is written in a way read here.
   var read = true
 
   init(_ lines: [Line]) {
@@ -294,14 +265,12 @@ nonisolated private struct Change {
     }
   }
 
-  /// `+0100` or `-0330`, in seconds.
   private static func seconds(_ value: String) -> TimeInterval? {
     let digits = value.drop { $0 == "+" || $0 == "-" }
     guard digits.count >= 4, let hours = TimeInterval(digits.prefix(2)), let minutes = TimeInterval(digits.dropFirst(2).prefix(2)) else { return nil }
     return (value.hasPrefix("-") ? -1 : 1) * (hours * 3600 + minutes * 60)
   }
 
-  /// When it begins in a year, as the clock before it read: the instant that reading names in Greenwich.
   private func beginning(in year: Int) -> Date? {
     guard var begins else { return nil }
     let calendar = Moment.calendar(.gmt)
@@ -320,13 +289,10 @@ nonisolated private struct Change {
     return calendar.date(byAdding: .day, value: -((lastWeekday - day.weekday + 7) % 7) + (day.week + 1) * 7, to: last)
   }
 
-  /// How far from Greenwich a zone is at `wall`, a clock's reading there named as Greenwich's.
-  /// Nothing when the file doesn't say in a way read here.
   static func offset(at wall: Date, among changes: [Change]) -> TimeInterval? {
     guard !changes.isEmpty, changes.allSatisfy({ $0.read && $0.offset != nil }) else { return nil }
     if changes.count == 1 { return changes[0].offset }
     let year = Moment.calendar(.gmt).component(.year, from: wall)
-    // The last change that had begun, as each one's own clock reads the moment.
     var latest: (began: Date, offset: TimeInterval)?
     for change in changes {
       guard let offset = change.offset, let before = change.before else { return nil }
@@ -340,8 +306,6 @@ nonisolated private struct Change {
 }
 
 nonisolated extension Invite.Repeats {
-  /// A rule for repeating, such as `FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270101T000000Z`. Nothing for
-  /// one with a part that isn't read here.
   init?(_ rule: String, local: TimeZone) {
     var parts: [String: String] = [:]
     for part in rule.split(separator: ";") {
@@ -368,7 +332,6 @@ nonisolated extension Invite.Repeats {
         self.count = count
       case "UNTIL":
         guard let (day, timed) = Line.numbers(value) else { return nil }
-        // A last day is the whole of that day.
         let calendar = Moment.calendar(timed && value.hasSuffix("Z") ? .gmt : local)
         guard let date = calendar.date(from: day) else { return nil }
         until = timed ? date : calendar.date(byAdding: .second, value: 86_399, to: date)
@@ -395,10 +358,6 @@ nonisolated extension Invite.Repeats {
   }
 }
 
-// MARK: The system's sheet
-
-/// The system's own sheet for a new event, filled in from an invite: the user changes what they
-/// like and adds it, or doesn't. It's drawn outside the app, which is never given the calendar.
 struct InviteSheet: UIViewControllerRepresentable {
   let invite: Invite
   let done: () -> Void
@@ -443,7 +402,6 @@ struct InviteSheet: UIViewControllerRepresentable {
 }
 
 extension Invite.Repeats {
-  /// The same repeating, as the calendar keeps it.
   var rule: EKRecurrenceRule {
     let frequency: EKRecurrenceFrequency =
       switch every {

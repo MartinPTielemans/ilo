@@ -1,7 +1,3 @@
-//! ilo's lines of what happened to a ⌘T task (#4086 step 3), each made by the app from the task's
-//! own state and read here as its conversation has them: a refusal with its count, a step handed
-//! to the user, a tab asked back and a change of access, with their buttons doing what they say.
-
 use super::boxed::sent;
 use super::kept::Run;
 use super::searches::titles;
@@ -10,7 +6,6 @@ use crate::agents::task::ilo::{self, IloButton, IloKind, IloLine};
 use crate::agents::task::{Line, TaskAction};
 use crate::agents::tier::{Tier, Why};
 
-/// The task's Space, the first the browser makes, and its pages.
 const SPACE: u64 = 100;
 const PAGES: [(u64, &str, &str); 2] = [
     (41, "Seats", "https://tickets.example/seats"),
@@ -27,7 +22,6 @@ fn started(name: &str, pages: usize, cx: &mut TestAppContext) -> (Run, String) {
     (run, agent)
 }
 
-/// ilo's lines in the task's conversation, in its order.
 fn lines(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<IloLine> {
     (run.talk(agent, cx).lines.into_iter())
         .filter_map(|line| match line {
@@ -42,9 +36,6 @@ fn act(run: &Run, agent: &str, action: TaskAction, cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-/// A refusal is ilo's line with its count, the same refusal again counting on it; a change of
-/// access is a line of its own, which settles the refusals before it. Its step up is the one that
-/// lets the act through, as only the user's press sets a task's access.
 #[gpui::test]
 fn a_refusal_counts_on_its_line_and_a_change_of_access_settles_it(cx: &mut TestAppContext) {
     let (run, agent) = started("refusal", 1, cx);
@@ -97,8 +88,6 @@ fn a_refusal_counts_on_its_line_and_a_change_of_access_settles_it(cx: &mut TestA
     );
 }
 
-/// The thread's hand_off returns at once, which is #4363's: the tab is the user's until it's told
-/// otherwise, and calls on it are refused meanwhile.
 #[track_caller]
 pub(super) fn returned_at_once(handed: mpsc::Receiver<ToolResult>, tab: u64) {
     let now = handed.try_recv().expect("the hand-off waited");
@@ -111,15 +100,10 @@ pub(super) fn returned_at_once(handed: mpsc::Receiver<ToolResult>, tab: u64) {
     );
 }
 
-/// What Hand Back tells an agent of `tab`.
 fn handed_back(tab: u64) -> String {
     format!("The user handed tab {tab} back. Take a snapshot to see where it is now.")
 }
 
-/// A step handed to the user is its tab's line, with Not Now and no Hand Back, and the page named
-/// only among several (O1). The thread's hand_off returns at once and a call on its tab waits on
-/// the user meanwhile: it's refused. The user's reply ends the step, as the page moving past it
-/// does (#4462): the tab is the thread's again and the line keeps its words without its button.
 #[gpui::test]
 fn a_step_handed_over_is_its_tabs_line_until_the_user_replies(cx: &mut TestAppContext) {
     let (run, agent) = started("yours", 1, cx);
@@ -150,8 +134,6 @@ fn a_step_handed_over_is_its_tabs_line_until_the_user_replies(cx: &mut TestAppCo
     assert!(line.settled, "its button stayed once the user replied");
 }
 
-/// O1 and O2 on the real path: with two pages the step's line names its site, and offers Show
-/// Page until that page is beside the conversation.
 #[gpui::test]
 fn a_step_on_one_of_two_pages_names_its_site(cx: &mut TestAppContext) {
     let (run, agent) = started("two-pages", 2, cx);
@@ -168,19 +150,15 @@ fn a_step_on_one_of_two_pages_names_its_site(cx: &mut TestAppContext) {
         [IloButton::ShowPage, IloButton::NotNow]
     );
     assert_eq!(ilo::drawn(line, Some(tab)), [IloButton::NotNow]);
-    // With no page in the area, the step's page opens by itself (i), and nothing hands it back.
     assert_eq!(ilo::drawn(line, None), [IloButton::NotNow]);
 }
 
-/// A hand-off whose page moved past the sign-in tells the thread what Hand Back does, and
-/// nothing of the page (#4361, #4363).
 #[gpui::test]
 fn a_page_that_moved_on_tells_the_thread_as_hand_back_does(cx: &mut TestAppContext) {
     let (run, agent) = started("moved-on", 1, cx);
     let tab = PAGES[0].0;
     let reason = json!({ "tab": tab, "reason": "Sign in, please." });
     returned_at_once(call(&run.agents, &agent, "hand_off", reason, cx), tab);
-    // As the server says once the answer went out, which ends the hand-off's step.
     let answered = Event::Answered {
         agent: agent.clone(),
         id: 0,
@@ -199,8 +177,6 @@ fn a_page_that_moved_on_tells_the_thread_as_hand_back_does(cx: &mut TestAppConte
     cx.run_until_parked();
     assert_eq!(sent(&run, 1, 2)[1], handed_back(tab));
     assert!(!run.browser.held.borrow().contains(&tab));
-    // Its trace says the step went on, after the hand-off's (HB2), and its log the tab came back
-    // (HB1); neither that the user finished.
     let steps = titles(&run, &agent, cx);
     assert_eq!(
         steps[steps.len() - 2..],
@@ -219,9 +195,6 @@ fn a_page_that_moved_on_tells_the_thread_as_hand_back_does(cx: &mut TestAppConte
     );
 }
 
-/// A thread's sign-in, handed to the user, ends as they sign in (#4520): the sign-in's page keeps
-/// the tab theirs and tells the thread nothing, and the page they go on to, with no password,
-/// code or CAPTCHA, gives the tab back, tells the thread what Hand Back does and logs it.
 #[gpui::test]
 fn a_threads_hand_off_ends_as_the_user_signs_in(cx: &mut TestAppContext) {
     let (run, agent) = started("signs-in", 1, cx);
@@ -272,9 +245,6 @@ fn a_threads_hand_off_ends_as_the_user_signs_in(cx: &mut TestAppContext) {
     assert!(moved_on(&run, cx), "the log doesn't say the tab came back");
 }
 
-/// A thread's upload ends as the user chooses its file through the page's own Choose File…
-/// (#4520): its call, which waits on the user as an outside app's does, hears what Hand Back tells
-/// it, the tab is the thread's again and the log says it was handed back.
 #[gpui::test]
 fn a_threads_upload_ends_as_the_user_chooses_a_file(cx: &mut TestAppContext) {
     let (run, agent) = started("uploads", 1, cx);
@@ -310,8 +280,6 @@ fn a_threads_upload_ends_as_the_user_chooses_a_file(cx: &mut TestAppContext) {
     assert!(logged, "the log doesn't say the tab came back");
 }
 
-/// Not Now leaves the tab the user's and tells the thread they won't do the step now; its line
-/// settles.
 #[gpui::test]
 fn not_now_keeps_the_tab_and_answers_the_wait(cx: &mut TestAppContext) {
     let (run, agent) = started("not-now", 1, cx);
@@ -329,8 +297,6 @@ fn not_now_keeps_the_tab_and_answers_the_wait(cx: &mut TestAppContext) {
     assert!(lines(&run, &agent, cx)[0].settled);
 }
 
-/// An agent asking for a tab the user kept after its hand-off is ilo's line, with Not Now; Not Now
-/// keeps the tab as Keep did, and the user's reply gives it back (#4462).
 #[gpui::test]
 fn a_tab_asked_back_is_its_own_line(cx: &mut TestAppContext) {
     let (run, agent) = started("tab-back", 1, cx);
@@ -360,7 +326,6 @@ fn a_tab_asked_back_is_its_own_line(cx: &mut TestAppContext) {
     assert!(lines(&run, &agent, cx).iter().all(|line| line.settled));
 }
 
-/// An ended task's lines keep their words and offer nothing: there's nothing left to hand back.
 #[gpui::test]
 fn an_ended_tasks_lines_have_no_buttons(cx: &mut TestAppContext) {
     let (run, agent) = started("ended", 1, cx);

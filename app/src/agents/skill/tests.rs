@@ -1,7 +1,3 @@
-//! Every test here writes into a made-up home under the system's temporary folder, never a real
-//! one (first run's floor 9): the writer and remover take the home they're given, and the real
-//! home's function panics under test.
-
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -11,7 +7,6 @@ use super::*;
 
 const NAME: &str = crate::agents::cli::LINK;
 
-/// A made-up home, removed when the test ends.
 struct Home(PathBuf);
 
 impl Home {
@@ -44,7 +39,6 @@ impl Home {
         write(&self.0, program, NAME, &text(NAME), kept)
     }
 
-    /// Every path under the home, sorted, so a test sees all a step left behind.
     fn tree(&self) -> Vec<String> {
         fn walk(root: &Path, at: &Path, out: &mut Vec<String>) {
             for entry in fs::read_dir(at).unwrap() {
@@ -108,7 +102,6 @@ fn the_skills_folder_is_made_only_where_the_makers_folder_is_real() {
             .is_file()
     );
 
-    // No maker's folder: the product never makes one.
     let home = Home::new();
     assert_eq!(home.click(Client::Codex, None), Err(Refused::NoFolder));
     assert_eq!(home.click(Client::ClaudeCode, None), Err(Refused::NoFolder));
@@ -117,28 +110,24 @@ fn the_skills_folder_is_made_only_where_the_makers_folder_is_real() {
 
 #[test]
 fn a_link_anywhere_on_the_way_writes_nothing() {
-    // The maker's folder a link to another folder.
     let home = Home::new();
     home.dir("elsewhere/skills");
     symlink(home.at("elsewhere"), home.at(".claude")).unwrap();
     assert_eq!(home.click(Client::ClaudeCode, None), Err(Refused::NoFolder));
     assert_eq!(home.tree(), [".claude", "elsewhere", "elsewhere/skills"]);
 
-    // The skills folder a link.
     let home = Home::new();
     home.dir(".claude").dir("elsewhere");
     symlink(home.at("elsewhere"), home.at(".claude/skills")).unwrap();
     assert_eq!(home.click(Client::ClaudeCode, None), Err(Refused::NoFolder));
     assert_eq!(home.tree(), [".claude", ".claude/skills", "elsewhere"]);
 
-    // The skills name a file.
     let home = Home::new();
     home.dir(".claude");
     home.file(".claude/skills", "");
     assert_eq!(home.click(Client::ClaudeCode, None), Err(Refused::NoFolder));
     assert_eq!(home.tree(), [".claude", ".claude/skills"]);
 
-    // The skill's own folder a link, with no kept entry: not ours.
     let home = Home::new();
     home.dir(".claude/skills").dir("elsewhere");
     symlink(
@@ -236,7 +225,6 @@ fn a_second_add_rewrites_only_an_unchanged_file_of_ours() {
     assert_eq!(new.sha256, sha256(text(NAME).as_bytes()));
     assert_eq!(fs::read_to_string(&file).unwrap(), text(NAME));
 
-    // Changed by the user: left.
     home.file(&format!(".claude/skills/{NAME}/SKILL.md"), "mine");
     assert_eq!(
         write(&home.0, Client::ClaudeCode, NAME, "newer", Some(&new)),
@@ -270,7 +258,6 @@ fn a_kept_entry_that_isnt_one_of_ours_is_dropped_and_touches_nothing() {
         home.file("profile/skills.json", &text);
         assert!(read_kept(&file).is_empty(), "{bad}");
     }
-    // A file that isn't a list, or larger than any of ours, reads as none.
     home.file("profile/skills.json", "{ not json");
     assert!(read_kept(&file).is_empty());
     let mut long = vec![entry("claude-code", NAME, &hash); 200];
@@ -280,7 +267,6 @@ fn a_kept_entry_that_isnt_one_of_ours_is_dropped_and_touches_nothing() {
         &json!({ "skills": long }).to_string(),
     );
     assert!(read_kept(&file).is_empty(), "over the cap");
-    // Handed straight to the remover, a name that is a path removes nothing.
     for name in ["../x", "..", "a/b"] {
         let kept = Kept {
             program: Client::ClaudeCode,
@@ -333,8 +319,6 @@ fn a_file_put_in_place_of_the_one_written_is_left() {
     let home = Home::new();
     home.dir(".claude/skills");
     let kept = home.click(Client::ClaudeCode, None).unwrap();
-    // The same words in a new file: not the one this run wrote. Made beside it and renamed over
-    // it, since a file made after a delete may be given the freed inode's number.
     let file = home.at(&format!(".claude/skills/{NAME}/SKILL.md"));
     home.file(&format!(".claude/skills/{NAME}/new"), &text(NAME));
     fs::rename(home.at(&format!(".claude/skills/{NAME}/new")), &file).unwrap();
@@ -355,7 +339,6 @@ fn nothing_is_written_where_others_may_write() {
         );
         assert_eq!(home.tree(), [".claude", ".claude/skills"], "{folder}");
     }
-    // The skill's own folder, ours, since opened to all: not written into again.
     let home = Home::new();
     home.dir(".claude/skills");
     let kept = home.click(Client::ClaudeCode, None).unwrap();
@@ -366,7 +349,6 @@ fn nothing_is_written_where_others_may_write() {
         Err(Refused::NotOurs)
     );
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
-    // A group may write.
     let home = Home::new();
     home.dir(".claude/skills");
     fs::set_permissions(home.at(".claude/skills"), fs::Permissions::from_mode(0o770)).unwrap();
@@ -393,7 +375,6 @@ fn a_list_that_cant_be_kept_takes_away_what_was_just_written() {
         "the file, its folder and the skills folder made are gone"
     );
 
-    // Kept, what was written stays.
     let after = add(&home.0, &[Client::ClaudeCode], &[]);
     let kept = kept_or_undone(after, |_| Ok(()), |_| panic!("nothing to undo"));
     assert_eq!(kept.len(), 1);
@@ -509,7 +490,6 @@ fn no_test_reaches_the_real_home() {
 fn add_writes_for_the_programs_found_and_clears_a_skill_under_an_old_name() {
     let home = Home::new();
     home.dir(".claude/skills").dir(".agents");
-    // A skill of ours from before the command took its name now.
     let old = write(&home.0, Client::ClaudeCode, "old-name", "old", None).unwrap();
     let kept = add(&home.0, &[Client::ClaudeCode], &[old]);
     assert_eq!(kept.len(), 1);
@@ -534,7 +514,6 @@ fn a_home_unset_empty_or_relative_is_none_and_nothing_is_written() {
         home_of(Some("/made-up".into())),
         Some(PathBuf::from("/made-up"))
     );
-    // Handed one anyway, the writer, remover and look start nowhere, here or anywhere else.
     let kept = Kept {
         program: Client::ClaudeCode,
         name: NAME.into(),
@@ -574,7 +553,6 @@ fn the_look_says_where_each_file_is_and_changes_nothing() {
     );
     fs::remove_file(home.at(&format!(".claude/skills/{NAME}/SKILL.md"))).unwrap();
     assert_eq!(look(&home.0, &kept), Place::Missing);
-    // Past a link the remover wouldn't follow, the look finds nothing either.
     let home = Home::new();
     home.dir(&format!("elsewhere/skills/{NAME}")).dir(".claude");
     home.file(&format!("elsewhere/skills/{NAME}/SKILL.md"), &text(NAME));

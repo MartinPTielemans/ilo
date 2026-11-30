@@ -1,9 +1,3 @@
-//! The recents under the bar an empty Space rests on (#4140): up to five of the tabs closed and
-//! the threads left in the profile of the Space shown, newest first, read from the Archive the
-//! window already holds. ↓ from the bar with nothing typed moves into them, ↑ from the first or
-//! Esc goes back to the field, and ↩ or a click opens a row: a tab as the Library's Reopen brings
-//! it, a thread with its conversation open. A private window lists none.
-
 use gpui::{
     App, Context, KeyBinding, SharedString, Window, accesskit::Role, actions, div, prelude::*, px,
 };
@@ -17,8 +11,6 @@ use crate::tokens::text;
 use super::super::noted::noted;
 use super::super::{Shell, favicon, knot, library::Archived, library::history_when};
 
-/// The recents' key context while they have the keyboard, under the Browser one, so their keys win
-/// over the shortcuts on the same keys.
 const CONTEXT: &str = "Recents";
 
 actions!(recents, [RecentUp, RecentDown, RecentOpen, RecentLeave]);
@@ -32,7 +24,6 @@ pub(in crate::shell) fn bind(cx: &mut App) {
     ]);
 }
 
-/// A row of the recents.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::shell) enum Recent {
     Tab {
@@ -49,7 +40,6 @@ pub(in crate::shell) enum Recent {
 }
 
 impl Recent {
-    /// When it closed or last worked, in milliseconds since the Unix epoch, or 0 if nothing says.
     fn at(&self) -> f64 {
         match self {
             Recent::Tab { at, .. } | Recent::Thread { at, .. } => *at,
@@ -57,10 +47,6 @@ impl Recent {
     }
 }
 
-/// The recents of `profile`, newest first, at most `RECENTS`: the tabs of `archive` closed in one
-/// of its Spaces, never a Little Window's, and with `threads`, the tasks of `tasks` asked in one,
-/// each Space's profile by `profile_of`. A tab the core's timer archived is listed by when it went,
-/// as one the user closed is: the Archive doesn't say how a tab left until #4408.
 pub(in crate::shell) fn recents(
     archive: &[Archived],
     tasks: &[ArchivedTask],
@@ -91,15 +77,12 @@ pub(in crate::shell) fn recents(
             at: task.ended,
         });
     let mut recents: Vec<Recent> = tabs.chain(tasks).collect();
-    // Stable, so rows of one time keep the Archive's order.
     recents.sort_by(|a, b| b.at().total_cmp(&a.at()));
     recents.truncate(RECENTS as usize);
     recents
 }
 
 impl Shell {
-    /// The recents the window lists under its resting bar: none in a private window, or one with
-    /// no Space of the user's, and no threads while they're off.
     pub(in crate::shell) fn recents(&self, cx: &App) -> Vec<Recent> {
         let Some(profile) = self.learning_profile() else {
             return Vec::new();
@@ -119,8 +102,6 @@ impl Shell {
         )
     }
 
-    /// ↓ in the resting bar with nothing to select: the recents take the keyboard at their first
-    /// row, if there are any.
     pub(in crate::shell) fn into_recents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.recents(cx).is_empty() {
             return;
@@ -134,7 +115,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// ↑ or ↓ in the recents: the next row or the one before, and from the first, up to the field.
     fn step_recents(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
         let count = self.recents(cx).len();
         let Some(resting) = &mut self.resting else {
@@ -148,8 +128,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// ↩ or a click on the row at `index`: a tab comes back as the Library's Reopen brings it,
-    /// and a thread with its conversation open.
     fn open_recent_row(&mut self, index: usize, cx: &mut Context<Self>) {
         match self.recents(cx).into_iter().nth(index) {
             Some(Recent::Tab { id, .. }) => {
@@ -160,9 +138,6 @@ impl Shell {
         }
     }
 
-    /// The recents' plate, under the bar `width` wide, or None with nothing recent, as then the
-    /// field stands alone with no heading. The row the keys are on is flat on the chosen plate
-    /// while the recents have the keyboard.
     pub(in crate::shell) fn recents_plate(
         &mut self,
         width: f32,
@@ -186,7 +161,6 @@ impl Shell {
             }
             let (icon, title, site) = match &recent {
                 Recent::Tab { url, title, .. } => {
-                    // Asked for once a row first shows, as the Library's rows ask.
                     if !self.page_favicons.contains_key(url) {
                         self.page_favicons.insert(url.clone(), None);
                         self.browser.page_favicon(url, cx);
@@ -194,7 +168,6 @@ impl Shell {
                     let icon = favicon(&palette, self.page_favicons.get(url).cloned().flatten());
                     (icon, title.clone(), crate::agents::site(url))
                 }
-                // The knot at rest, in its title's ink: a thread in the Archive isn't at work.
                 Recent::Thread { title, .. } => (
                     div()
                         .child(knot::listed(&palette, palette.text(TITLE), None))

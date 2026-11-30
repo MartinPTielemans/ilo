@@ -1,20 +1,4 @@
 # check.sh runs this at 450.
-# An account's devices, each a copy of the app with a profile of its own, on an ilo-server of the
-# run's own (ilo-server.sh). A signs in first and copies its recovery words, which the clipboard
-# holds marked for clipboard managers to skip (#641). B signs in and asks the account's devices
-# to add it, and A, once its window is active, asks the user, who adds it with a click: B syncs.
-# A Space A made reaches B, in place of B's own untouched first one, and one B makes reaches A. C
-# signs in and recovers with the words instead, with the account's Spaces. A Today tab A opens,
-# navigates, moves to another Space and archives does the same on B within 2.5 s, where it never
-# loads, and a busy session's commits are counted and never throttled (#2098). A's Little ilo tab
-# reaches B's sync store, and a tab of A's agent's Space never does (#1796); B's command bar lists
-# A's tab, naming A, and opens it (#1234). B and C drop a plain bookmark the run's server sends. A
-# saves a login, which B lists, and which no device sends out again unchanged before B removes it,
-# as C's new profile did a minute in (#3949); A hears it go. 90 s after A's copy the clipboard
-# holds the words no longer. B and C sign out without asking, as the account has other devices, and
-# the server forgets them. On Linux under Xvfb and Wayland and on Windows, where each device's
-# window takes the foreground from the others' as the run drives it (#2114), and on the Mac, where
-# the copy in front hands the next its activation (#589).
 
 if [ -z "${ILO_SERVER:-}" ]; then
   echo "skip: sync-devices. It needs ILO_SERVER, an ilo-server built from its repo, to sign in to."
@@ -24,9 +8,6 @@ if sway_xwayland; then
   echo "skip: sync-devices. It runs on Linux under Xvfb and Wayland, on Windows and on the Mac so far, where the run reaches the clipboard and each copy's windows."
   return 0
 fi
-# How long A's core lets a run of changes settle before it sends them, as core/sync_spaces.cc,
-# which the run's engine is built from, says: read there, not copied, so that the two can't part.
-# Read before the devices start, so that a tree without it fails at once and says so (#3922).
 [ -f ../core/sync_spaces.cc ] || fail "sync-devices reads how long A's core lets changes settle from"\
 " ../core/sync_spaces.cc, which this tree doesn't have beside app/: run it from a whole checkout"
 settle=$(grep -E '^constexpr base::TimeDelta kSettle = base::(Seconds|Milliseconds)\([0-9]+\);$' \
@@ -40,21 +21,15 @@ esac
 rm -f "$saved" "$launch_frame" "$profile_dir/Account"
 . check/ilo-server.sh
 
-# What a device's Preferences note of its password stores' move to OSCryptAsync, and whether both
-# are noted. Chromium moves an unmarked store a minute after the profile opens by saving every login
-# in it again, which sync sends out as changes, so a new profile, which holds none written the old
-# way, is marked as it's made (#3949).
 moved_notes() {
   grep -o '"[a-z]*_store_migrated_to_os_crypt_async":[a-z]*' "$1/Default/Preferences" 2>/dev/null |
     tr -d '"' | sort | tr '\n' ' ' || true
 }
 both="account_store_migrated_to_os_crypt_async:true profile_store_migrated_to_os_crypt_async:true "
 moved() { [ "$(moved_notes "$1")" = "$both" ]; }
-# The Spaces the device's window has, by the last list it logged.
 spaces() {
   grep '^browser: spaces ' "$log" | tail -1 | awk '{ print NF - 2 }'
 }
-# Waits up to 30 s for the device to have $1 Spaces, and fails with $2.
 await_spaces() {
   for _ in $(seq 300); do
     [ "$(spaces)" = "$1" ] && return 0
@@ -63,11 +38,6 @@ await_spaces() {
   done
   fail "$2: $(spaces) Spaces"
 }
-# Makes a Space named $1 in the device's window, from the Spaces menu, as spaces.sh does. The name
-# is typed once its field has the keyboard, as the app logs (#2847): keys typed before land
-# nowhere, and the Space keeps its own name (#3860). The keyboard line is then looked for between
-# the menu's command and the typing, so typing on the Space's count alone, the old order, fails
-# here whenever the keyboard came later.
 new_space() {
   local asked
   had=$(spaces)
@@ -83,15 +53,11 @@ new_space() {
     fail "the name for New Space went in before its field had the keyboard on $on"
   send key return
 }
-# The format that marks what clipboard managers are to skip (#641): on the Mac, nspasteboard.org's.
 hint=x-kde-passwordManagerHint
 ! windows || hint=ExcludeClipboardContentFromMonitorProcessing
 [ "$(uname)" != Darwin ] || hint=org.nspasteboard.ConcealedType
 others=
 
-# A's list ends with none once B removes the login A saves, so A starts with none: the check's
-# profile keeps the logins an earlier run saved, as import's. The app isn't running, so the files
-# are free.
 for logins in "$profile_dir/Default/Login Data" "$profile_dir/Default/Login Data For Account"; do
   [ ! -e "$logins" ] || python3 -I -c '
 import sqlite3, sys
@@ -101,8 +67,6 @@ db.commit()
 ' "$logins" || fail "the check's profile kept its logins"
 done
 start a "$profile_dir" 5
-# A yield the driver refuses says why: once macOS didn't find A's running copy by its pid, and the
-# driver said only that it couldn't (#3921). The check's own shell is no app, so it's refused.
 if [ "$(uname)" = Darwin ]; then
   post yield $$
   await "^browser: drive $step done" || fail "the driver didn't finish \"yield $$\""
@@ -131,11 +95,7 @@ echo "$clipped" | grep -qx "$hint" ||
 at=$(drawn "sync done") || fail "Settings › Sync & Import didn't draw Done with the words"
 send clickkey $at
 await 'browser: sync service active$' || fail "A's sync didn't become active"
-# A Space A makes reaches the devices it adds, and theirs reach it.
 new_space "from A"
-# A bookmark in plain text, which no device of an account with a passphrase writes, put in the
-# account's store as a server could: B and C drop it as they set up, and it reaches no model of
-# theirs (sync_guard.h, KeepSyncUpdate).
 python3 -I - "$db" << 'PY' || fail "the server's store took no plain bookmark"
 import sqlite3, sys, time
 
@@ -178,8 +138,6 @@ db.execute("INSERT INTO sync_entities (account_id, id, data_type, version, paren
 db.commit()
 PY
 
-# An engine older than the core's guard on what sync takes, as the Mac's can be, takes the plain
-# bookmark, and another user's invitations to share a password.
 guarded=
 ! engine_has ../core/sync_guard.cc ../engine/patches/ours/chromium-sync-hooks.patch || guarded=1
 [ -n "$guarded" ] || echo "skip: sync-devices' plain bookmark. The engine was built before sync's guard."
@@ -190,8 +148,6 @@ sign_in
 await '^browser: account NeedsSecret None$' || fail "B, signed in, didn't need the account's secret"
 await '^browser: account Pairing None$' || fail "B didn't ask the account's devices to add it"
 ../tools/window-screenshot.sh "$pid" "$out/sync-devices-b-pairing.png" || fail "no window to capture"
-# A takes the request once one of its windows is active, as it would be in front of the user.
-# A may have been the active app already, so these are read from all A has logged.
 device a
 forward
 await '^browser: pairing asked$' || fail "A didn't take B's request with its window active"
@@ -199,7 +155,6 @@ await '^browser: dialog shown Add the device that asked at ' || fail "A didn't a
 await '^browser: dialog confirm at ' || fail "A's question didn't say where Add is"
 ../tools/window-screenshot.sh "$pid" "$out/sync-devices-a-asked.png" || fail "no window to capture"
 add=$(sed -n 's/^browser: dialog confirm at //p' "$log" | tail -1)
-# Adding a device grants it the account, so Add ignores clicks for its first moment on screen.
 await '^browser: dialog takes input$' || fail "A's question never took input"
 send click $add
 expect '^browser: dialog confirmed$' "a click on Add didn't add B"
@@ -208,7 +163,6 @@ await '^browser: account On None$' || fail "B, added by A, didn't turn sync on"
 await 'browser: sync service active$' || fail "B's sync didn't become active"
 [ -z "$guarded" ] || await "browser: sync dropped an update of Bookmarks that isn't ciphertext$" ||
   fail "B didn't drop the server's plain bookmark"
-# B's own first Space, untouched, gives way to the account's, as Arc's does on a new device.
 await_spaces 2 "B, synced, doesn't have A's two Spaces"
 new_space "from B"
 device a
@@ -219,7 +173,6 @@ start c "$PWD/$out/sync-devices-c" 7
 open_sign_in
 sign_in
 await '^browser: account NeedsSecret None$' || fail "C, signed in, didn't need the account's secret"
-# C offers to pair with A and B next, whose Cancel row moves the words' button down.
 await '^browser: account Pairing None$' || fail "C, needing the secret, didn't offer to pair"
 settings_keyboard
 at=$(drawn_after "sync use-words" '^browser: account Pairing None$') ||
@@ -229,8 +182,6 @@ send type $words
 send key return
 await '^browser: account On None$' || fail "C didn't turn sync on with the recovery words"
 await 'browser: sync service active$' || fail "C's sync didn't become active"
-# What C's new profile notes of its password stores, once Chromium has first written its
-# Preferences, which the login below checks.
 for _ in $(seq 300); do
   [ ! -s "$PWD/$out/sync-devices-c/Default/Preferences" ] || break
   sleep 0.1
@@ -242,20 +193,13 @@ await_spaces 3 "C, recovered, doesn't have the account's three Spaces"
 [ "$(stored "SELECT count(*) FROM devices")" = 3 ] ||
   fail "the server doesn't know the account's three devices: $(stored "SELECT group_concat(name, '|') FROM devices")"
 
-# A Today tab is the account's, as its Space is (#2098). Each change A makes to one reaches B within
-# the 2 s sync promises: its page and title, without loading it, which B's core says as it puts the
-# tab in its Space. The time is sync's own, between the times A's and B's cores put on their lines,
-# by the clock the devices share. The check's own clock would count its shell and A's page too, as
-# it's read anywhere from before A's page is in to after (#3922).
 serve
-# The Mac's date has no %N, but its perl has Time::HiRes.
 now_ms() {
   case $(date +%N) in
   *N) perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000' ;;
   *) echo $(($(date +%s%N) / 1000000)) ;;
   esac
 }
-# The time of day in ms by the clock the cores stamp their lines with, the local one.
 now_of_day_ms() {
   case $(date +%N) in
   *N) perl -MTime::HiRes=time -e '$t = time; @l = localtime($t);
@@ -263,20 +207,10 @@ now_of_day_ms() {
   *) date '+%H %M %S %N' | awk '{ printf "%d\n", (($1 * 60 + $2) * 60 + $3) * 1000 + int($4 / 1000000) }' ;;
   esac
 }
-# The time of day in ms on a core's line $1, from Chromium's [pid:tid:MMDD/HHMMSS.fraction: before
-# it, which has microseconds on the Mac and Linux and milliseconds on Windows.
 stamp_ms() {
   echo "$1" | sed -n 's|^\[[^]/]*/\([0-9][0-9]\)\([0-9][0-9]\)\([0-9][0-9]\)\.\([0-9][0-9][0-9]\).*|\1 \2 \3 \4|p' |
     awk '{ printf "%d\n", (($1 * 60 + $2) * 60 + $3) * 1000 + $4 }'
 }
-# Waits up to 5 s for B to have more lines matching $1 than the $2 it had, then fails with $5 unless
-# the first of them came within 2 s of A's change, made after A's log had $3 lines. A's change is
-# when its core began to let changes settle: its first send after them, less the settle. A wait an
-# earlier change began makes it read early, so took, how long it took, can only read long. No core
-# line marks the change itself, so a core that begins to settle late, or sends late after it, is
-# caught on A's side: its send must come within the settle and 500 ms of $4, the time of day the
-# check had seen A's last line for the user's action, which is after the change. sent_after is how
-# long after that A sent.
 b_gets() {
   local b_line a_line
   for _ in $(seq 100); do
@@ -328,11 +262,8 @@ expect "^browser: loaded $a_tab ${site}login.html?today-2\$" "A's Today tab didn
 seen=$(now_of_day_ms)
 b_gets "$navigated" "$had" "$a_had" "$seen" "A's navigation didn't take B's tab, unloaded, to the same page"
 
-# Moved to the Space B shows, it shows there, still without its page. Today's rows start at row 0,
-# as "from A" has no pinned tabs.
 post rightclick $(row 0)
 expect "^browser: menu shown .*Move to › from B" "A's Today tab's menu didn't offer to move it to \"from B\""
-# Any Space but the one it was in.
 moved="browser: synced today $b_tab in space [0-9]* at 0 unloaded ${site}login.html?today-2\$"
 had=$(grep -c "$moved" "$b_log" || true)
 a_had=$(wc -l < "$a_log")
@@ -347,13 +278,11 @@ for _ in $(seq 50); do
 done
 grep '^browser: today' "$b_log" | tail -1 | tr ' ' '\n' | grep -qx "$b_tab" ||
   fail "B's sidebar doesn't list the tab A moved to the Space B shows: $(grep '^browser: today' "$b_log" | tail -1)"
-# Xvfb's capture is the screen, so B's window goes in front of A's for it.
 device b
 forward
 ../tools/window-screenshot.sh "$pid" "$out/sync-devices-b-today.png" || fail "no window to capture"
 grep -q "^browser: selected $b_tab\( in .*\)\{0,1\}\$" "$log" && fail "B showed the Today tab A moved to the Space B shows"
 
-# Archived on A, it goes to B's archive. A's window went with the tab it moved, to "from B".
 device a
 forward
 for _ in $(seq 50); do
@@ -376,10 +305,6 @@ done
   fail "the tab A archived didn't go to B's archive"
 grep -q "^browser: loaded $b_tab " "$b_log" && fail "B loaded the Today tab sync brought it"
 
-# A busy run on A: ten pages opened at once, as links are, ten navigations and ten closes. Its
-# commits, which the server counts against the account's minute, are counted, and none is
-# throttled.
-# Each commit locks the account's store once, and each item it keeps takes the store's next version.
 commits() {
   grep -c 'UPDATE sync_stores SET version = version WHERE' "$server_log" || true
 }
@@ -393,8 +318,6 @@ busy_commits=$(commits)
 busy_kept=$(kept)
 busy_sent=$(sent_lines)
 busy_started=$(now_ms)
-# Archiving A's only tab above left its window with no page, so the first ⌘T gives its resting bar
-# the keyboard, and each after it, with a page there, opens the command bar.
 for i in 1 2 3 4 5 6 7 8 9 10; do
   if [ "$i" = 1 ]; then
     resting_key t "device A window"
@@ -418,7 +341,6 @@ for _ in $(seq 50); do
   sleep 0.1
 done
 [ -z "$(today)" ] || fail "⌘W ten times left A's \"from B\" with $(today)"
-# The last close's look and commit.
 sleep 2
 busy_ms=$(($(now_ms) - busy_started))
 busy_commits=$(($(commits) - busy_commits))
@@ -429,10 +351,6 @@ busy_items=$(grep 'browser: sync spaces sent ' "$log" | tail -n "$busy_looks" |
 grep -q "throttled an account's commit" "$server_log" &&
   fail "the server throttled a commit of the account's: $(grep "throttled an account's commit" "$server_log" | head -1)"
 
-# A's open tabs reach B, as the account's other computer's, but a tab of an agent's Space never
-# does, as an agent's Space stays on its device (#1796): B's sync store gets the user's tab A
-# opened, and never the agent's, though A's agent opened it first. The user's is a Little ilo
-# window's, as a Space's tabs sync as the Space's own (#2098), which the command bar leaves out.
 device a
 send agentspace claude-code Claude Code
 expect '^browser: made space [1-9][0-9]* for agent claude-code$' "A's driver didn't make the agent's Space"
@@ -443,8 +361,6 @@ await "^browser: loaded $agent_tab ${site}login.html?agents-own\$" || fail "A's 
 forward
 send key n cmd alt
 expect '^browser: little window opened [0-9]* ' "⌥⌘N didn't open a Little ilo window on A"
-# The new window has no page, and ⌘L opens the command bar inside it, whose field takes the keyboard
-# and whose URL loads in it (docs/ux-spec.md, Little Arc).
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar in A's Little ilo window"
 expect '^browser: command bar opens inside the window$' \
@@ -463,9 +379,6 @@ done
 [ -n "$synced" ] || fail "A's open tab never reached B's sync store, so an agent's couldn't be told apart"
 grep -rqa 'login.html?agents-own' "$store_b" &&
   fail "a tab of A's agent's Space reached B's sync store, as another computer's open tab"
-# B's command bar finds A's tab by its title and names A as Settings does, and never the agent's
-# (#1234). ↩ opens it in B, a tab of B's own. B's window shows no page, so ⌘T gives the keyboard to
-# its resting bar, the same bar as ⌘T's over a page, drawn in the empty Space (#4140).
 device b
 await "^browser: other computers' tabs [1-9]" ||
   fail "B's core never told the app of A's open tab, which B's sync store has"
@@ -476,7 +389,6 @@ expect "^browser: command bar lists other computers' tabs: ${site}login.html?use
   "B's command bar didn't list A's tab for \"login\""
 grep "^browser: command bar lists other computers' tabs: " "$log" | grep -q 'agents-own' &&
   fail "B's command bar listed a tab of A's agent's Space"
-# Its row follows the core's first, after Passwords, which "login" finds above the search row.
 selected() { grep '^browser: command bar selected ' "$log" | tail -1; }
 for _ in 1 2 3; do
   send key down
@@ -489,20 +401,13 @@ expect "^browser: command bar go ${site}login.html?users-own\$" \
   "↩ on A's tab didn't go to it from B's resting bar"
 expect "^browser: loaded [0-9]* ${site}login.html?users-own\$" "↩ on A's tab didn't open its page in B"
 
-# A saves a login, which reaches B through the server, as only its ciphertext (sync-account reads
-# the store): B's Settings › Passwords lists it. B removes it, and A's list hears it go.
-# A's window has shown no page since its ten tabs were closed, so ⌘L gives the keyboard to its
-# resting bar, the same bar as the command bar, drawn in the empty Space (#4140).
 device a
 forward
 resting_key l "device A window"
 send insert "${site}login.html"
 send key return
 expect "^browser: loaded [0-9]* ${site}login.html\$" "A's login page didn't load"
-# By the page it loaded: a Today tab sync brings, such as the one B opened, says its title too.
 tab=$(sed -n "s|^browser: loaded \([0-9]*\) ${site}login.html\$|\1|p" "$log" | tail -1)
-# Typed into once it has painted, as site.sh says: a synced tab arriving with the load slowed the
-# paint, and the click and ⌘A that came before it were dropped, so the login went in unsaved (#2911).
 expect "^browser: title $tab login\$" "A's login page didn't paint"
 send click 600 60
 [ "$active" = 1 ] || fail "A wasn't the active app, so its login page ignored the click"
@@ -514,8 +419,6 @@ send type hunter2.sync
 send key return
 expect "^browser: offer $tab save check@example.test " "A's login brought no offer to save it"
 expect "^browser: offer $tab takes input\$" "A's offer to save the login never took input"
-# The offer takes the keyboard with a click in its field, 56 in and 70 down, as passwords' does.
-# Its card is the window's 320x180 child, which the driver lists on every platform.
 send layout
 offer_at=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep '^browser: layout child' |
   grep ' 320x180$' | head -1 | sed 's/^browser: layout child \([0-9]*\),\([0-9]*\) .*/\1 \2/')
@@ -537,9 +440,6 @@ expect '^browser: settings tab Passwords$' "a click on Passwords didn't show B's
 await "^browser: passwords [0-9]*: $login\$" ||
   fail "B didn't get the login A saved: $(grep '^browser: passwords ' "$log" | tail -1)"
 ../tools/window-screenshot.sh "$pid" "$out/sync-devices-b-password.png" || fail "no window to capture"
-# No device changes the login before B removes it, so the server's entity stays the version A
-# committed. C got it within its first minute, when a store left unmarked would save it again: the
-# mark in C's Preferences says that moment is past, from C's start if its profile was made with it.
 unchanged=
 if engine_has ../engine/patches/ours/chromium-passwords-new-profile-moved.patch; then
   committed() { stored "SELECT group_concat(version) FROM sync_entities WHERE data_type = 45873"; }
@@ -561,8 +461,6 @@ else
   echo "skip: sync-devices' unchanged logins (#3949). The engine lacks engine/patches/ours/chromium-passwords-new-profile-moved.patch, so a new profile's password stores save their logins again a minute in."
 fi
 post clickkey $(drawn "remove login 0")
-# Settings asks in an alert, the Mac's or Windows' task dialog, and on Linux, which has none, in its
-# dialog, as passwords' does.
 asks=alert
 [ "$(uname)" != Linux ] || asks=dialog
 expect "^browser: $asks shown Remove the password for “check@example.test” on 127.0.0.1:$port?\$" \
@@ -584,17 +482,14 @@ done
 [ "$(grep '^browser: passwords ' "$log" | tail -1 | sed 's/.*: //')" = none ] ||
   fail "A didn't hear B remove the login: $(grep '^browser: passwords ' "$log" | tail -1)"
 
-# A lets the words go 90 s after it copied them.
 while [ $(($(date +%s) - copied_at)) -lt 92 ]; do
   sleep 1
 done
 clipboard
-# The Mac's host logs when its clear ran and what it did; none yet means it hadn't run.
 cleared=$(grep '^browser: secret clear ' "$log" | tail -1)
 [ -z "$clipped" ] ||
   fail "the clipboard still held the words 90 s after A copied them${cleared:+ ($cleared)}"
 
-# B and C sign out without a question, as A keeps the account, and the server forgets them.
 for d in c b; do
   device $d
   settings_keyboard
@@ -619,12 +514,8 @@ others=
 device a
 exec 5>&- 3>&-
 quit
-# What A's sync carries, as the core names its data types once sync is active.
 types=$(grep -h 'browser: sync types ' "$a_log" | tail -1 | sed 's/.*browser: sync types //')
 [ -n "$types" ] || fail "A's sync never said what it carries"
-# Passwords sync, as the login above showed, but not another user's invitation to share one. No
-# device asks the server for those, so a server's can't add a login (engine/patches/ours/
-# chromium-sync-no-incoming-password-sharing.patch).
 case ", $types," in *", Passwords,"*) ;; *) fail "A's sync carries no passwords: $types" ;; esac
 if engine_has ../engine/patches/ours/chromium-sync-no-incoming-password-sharing.patch; then
   case $types in
@@ -633,7 +524,6 @@ if engine_has ../engine/patches/ours/chromium-sync-no-incoming-password-sharing.
 else
   echo "skip: sync-devices' shared passwords. The engine was built before sync stopped taking them."
 fi
-# The runs after start signed out.
 rm -f "$profile_dir/Account"
 kill "$ilo_server" 2>/dev/null || true
 ilo_server=

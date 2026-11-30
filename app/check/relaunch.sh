@@ -1,32 +1,14 @@
 # check.sh runs this at 110.
-# Launched again after ⌘Q, the app brings back every regular window that was open, as Arc and
-# Chrome do: each at the frame it had, in the Space it showed, stacked as they were, with the one
-# in front key. A window closed before the quit, and a private window, don't come back. With
-# windows open, ⌘N's window is as big as the one in front, cascaded from it. Closing the last
-# regular window quits, and the next launch opens at its frame, not a private window's. On Windows,
-# the window in front maximized as the app quits, or as the last window closes, comes back
-# maximized, its launch window too, and un-maximizes to the frame it had, as Windows' own
-# placement says (#1422). On Windows and X11, a window maximized behind the one in front comes back
-# maximized behind it, and un-maximizes to its frame (#1454). On Wayland, a window saved maximized
-# comes back and lives (#3456). A window showing no page as the app quits comes back at its frame
-# too, and a quit a page stops leaves the session saving, so a tab opened after it comes back
-# (#3494). Reports the launch's times with one window brought back and with two.
 
 page='data:text/html,<title>relaunch</title>'
-# Milliseconds from the process's start to the line "browser: $1 at <ms> ms".
 launch_at() {
   grep -m1 "^browser: $1 at " "$log" | sed 's/.* at \([0-9.]*\) ms$/\1/'
 }
-# The frame logged last for the window with the id $1, as "<x> <y> <width> <height>".
 frame_of() {
   grep "^browser: window $1 frame " "$log" | tail -1 | cut -d' ' -f5-
 }
-# Wayland shows no client its window's place, so there the app keeps each window's size alone, at
-# 0, 0, and the compositor places it (frames.rs).
 wayland=
 [ "$(uname)" != Linux ] || [ -z "${WAYLAND_DISPLAY:-}" ] || wayland=1
-# Whether the frames $1 and $2, as "<x> <y> <width> <height>", are the same: on Wayland, their
-# sizes.
 same_frame() {
   if [ -n "$wayland" ]; then
     [ "$(echo "$1" | cut -d' ' -f3-)" = "$(echo "$2" | cut -d' ' -f3-)" ]
@@ -34,30 +16,20 @@ same_frame() {
     [ "$1" = "$2" ]
   fi
 }
-# The name of the Space the window with the id $1 shows.
 space_of() {
   grep "^browser: window $1 in space " "$log" | tail -1 | cut -d' ' -f6-
 }
-# The frame $1 $2 $3 $4 on the screen the app opens windows on, in place's terms: on the Mac with
-# BROWSER_DISPLAY=builtin that's the Mac's own, not the main display place counts from (#904).
 at() {
   echo "$(($1 + screen_x)) $(($2 + screen_y)) $3 $4"
 }
-# Windows' own state of the window driven and the frame it un-maximizes to (GetWindowPlacement), as
-# "<maximized|minimized|normal> <x> <y> <width> <height>", which the driver's placement logged last.
 placement() {
   grep '^browser: placement ' "$log" | tail -1 | cut -d' ' -f3-
 }
-# Expects the placement $1 of window $2 (1) now, and fails with $3.
 expect_placement() {
   send window "${2:-1}"
   send placement
   [ "$(placement)" = "$1" ] || fail "$3: Windows has the window $(placement), not $1"
 }
-# Waits for window $2's placement to be $1, "maximized" or "normal", and with $4 to be $4 whole on
-# Windows, where it's the frame the window un-maximizes to, and on Linux once it's normal, where
-# it's the frame it has; fails with $3. The window manager, or Windows, changes it a moment after
-# it's asked.
 await_placement() {
   wanted=${4:-$1}
   [ "$(uname)" = Linux ] && [ "$1" = maximized ] && wanted=maximized
@@ -69,11 +41,9 @@ await_placement() {
   done
   fail "$3: the window's placement is $(placement), not $wanted"
 }
-# The ids of the windows opened, in the order they opened.
 windows_opened() {
   grep '^browser: window opened ' "$log" | cut -d' ' -f4
 }
-# Starts the app with the log $1, and the page $2 if it's given.
 launch_logged() {
   log="$1"
   step=0
@@ -86,8 +56,6 @@ launch_logged() {
   exec 3> "$out/drive"
 }
 
-# A first launch, with nothing saved, opens one window as it always has. Moved and resized, it
-# comes back there.
 rm -f "$saved" "$launch_frame"
 launch_logged "$out/relaunch-a.log" "$page"
 await_load
@@ -99,7 +67,6 @@ if [ "$active" != 1 ]; then
   echo "skip: relaunch. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# Linux's session has one screen.
 screen_x=0
 screen_y=0
 if [ "$(uname)" = Darwin ]; then
@@ -122,8 +89,6 @@ same_frame "$(frame_of "$first")" "$(at 60 80 1000 700)" ||
   fail "the window came back at $(frame_of "$first"), not where it was at $(at 60 80 1000 700)"
 one="window on screen $(launch_at 'window on screen') ms, first frame $(launch_at 'first frame') ms"
 
-# On Windows, maximized as the app quits, it comes back maximized, with its launch window, and
-# un-maximizes to where it was.
 if windows; then
   expect_placement "normal $(at 60 80 1000 700)" 1 "brought back at its frame"
   send maximize
@@ -140,8 +105,6 @@ if windows; then
   expect_placement "normal $(at 60 80 1000 700)" 1 "un-maximized after the relaunch"
 fi
 
-# Two windows in two Spaces, of different sizes and places, with the second key. A third closes
-# before the quit, and a private window stays open over the first.
 send key n cmd
 expect '^browser: command new-window via ' "⌘N didn't run New Window"
 expect '^browser: window opened [0-9]' "⌘N didn't open a window"
@@ -155,7 +118,6 @@ expect '^browser: field Space name has the keyboard$' "New Space's name didn't h
 send type reading
 send key return
 expect '^browser: create space [0-9]* reading$' "return didn't name the second window's Space"
-# New Space shows the Space as it makes it, under a first name that return then renames.
 reading=$(grep '^browser: create space [0-9]* reading$' "$log" | tail -1 | cut -d' ' -f4)
 expect "^browser: renamed space $reading reading\$" "the core didn't rename the second window's Space"
 [ "$(space_of "$second")" = "$(grep "^browser: added space $reading " "$log" | tail -1 | cut -d' ' -f5-)" ] ||
@@ -178,12 +140,9 @@ expect '^browser: order window 2 window 4 window 1, key window 2$' \
 quit_by_key
 exited
 
-# Back, each at its frame, in its Space, the second key and in front of the first, and nothing
-# else.
 launch_logged "$out/relaunch-c.log"
 await '^browser: restored in ' || fail "the relaunch with two windows didn't restore the Spaces"
 await '^browser: first frame at ' || fail "the first restored window didn't draw"
-# The windows after the first open once it has drawn; the one behind shows Space 1.
 await '^browser: window [0-9]* in space Space 1$' || fail "the window behind didn't come back"
 [ "$(windows_opened | wc -l)" -eq 2 ] || fail "$(windows_opened | wc -l | tr -d ' ') windows came back, not 2"
 grep -q '^browser: private window opened ' "$log" && fail "the private window came back"
@@ -212,10 +171,6 @@ fi
 ../tools/window-screenshot.sh "$pid" "$out/relaunch-two.png" all || fail "no window to capture"
 two="window on screen $(launch_at 'window on screen') ms, first frame $(launch_at 'first frame') ms"
 
-# Maximized behind the window in front as the app quits, by the window manager's maximize on X11,
-# the window comes back maximized behind it, and un-maximizes to the frame it had; the one in front
-# comes back at its own (#1454). Wayland shows no client the state, and the Mac's zoom is a frame,
-# which it keeps.
 behind_maximized=
 if [ -z "$wayland" ] && [ "$(uname)" != Darwin ]; then
   send window 2
@@ -246,8 +201,6 @@ if [ -z "$wayland" ] && [ "$(uname)" != Darwin ]; then
   behind_maximized=" A window maximized behind the one in front comes back maximized behind it, and un-maximizes to the frame it had."
 fi
 
-# With windows open, ⌘N's window is as big as the one in front, down and to the right of it as
-# AppKit cascades windows, except on Wayland, where the compositor places it.
 send window 1
 send key n cmd
 expect '^browser: window opened [0-9]' "⌘N didn't open a window over the two brought back"
@@ -260,8 +213,6 @@ EOF
   { [ "${x:-0}" -gt $((screen_x + 320)) ] && [ "${y:-0}" -gt $((screen_y + 140)) ]; }; } ||
   fail "⌘N's window opened at $(frame_of "$cascaded"), not as big as the one in front at $(at 320 140 900 640) and down and to its right"
 
-# Closed last, a regular window sets where the next launch's window opens, and a private window
-# open at another frame doesn't.
 send key n cmd shift
 expect '^browser: private window opened [0-9]' "⇧⌘N didn't open a private window"
 new_window_bar
@@ -275,7 +226,6 @@ send key w cmd shift
 expect "^browser: window closed $cascaded\$" "⇧⌘W didn't close ⌘N's window"
 send window 1
 send place "$(at 140 100 1040 680)"
-# The last regular window's close quits, so the driver never reports it done.
 post key w cmd shift
 exec 3>&-
 exited
@@ -289,7 +239,6 @@ first=$(windows_opened | head -1)
 same_frame "$(frame_of "$first")" "$(at 140 100 1040 680)" ||
   fail "the window opened at $(frame_of "$first"), not where the last window closed at $(at 140 100 1040 680)"
 
-# On Windows, maximized as it closes, the last window comes back maximized, with its launch window.
 maximized=
 if windows; then
   send maximize
@@ -306,10 +255,6 @@ if windows; then
   maximized=" On Windows, the window in front maximized as the app quits or as the last window closes comes back maximized, its launch window too, and un-maximizes to the frame it had."
 fi
 
-# A window showing no page, at a frame of its own as the app quits, comes back there. No page's tab
-# closes to keep the session as the quit goes ahead, so the core keeps it then, while Chrome still
-# has the window: it closes every window first, and kept after that a window had no frame and no
-# state (#3494).
 empty=$(windows_opened | head -1)
 grep -q "^browser: window $empty shows [1-9]" "$log" &&
   fail "the window opened after the last one closed showed a page, so its quit has a page's tab to keep the session: $(grep "^browser: window $empty shows " "$log" | tail -1)"
@@ -326,8 +271,6 @@ same_frame "$(frame_of "$empty")" "$(at 100 60 960 620)" ||
 exec 3>&-
 quit
 
-# A quit a page stops leaves the session as it was: a tab opened after it is in the next launch's,
-# as the session is kept only once the quit goes ahead (#3494).
 serve
 asks='data:text/html,<title>asks</title><script>onkeydown = () => { onbeforeunload = e => e.preventDefault(); document.title = "armed" }</script>'
 launch_logged "$out/relaunch-stopped.log" "$asks"
@@ -358,8 +301,6 @@ exec 3>&-
 exited
 launch_logged "$out/relaunch-after-stopped.log"
 await '^browser: restored in ' || fail "the relaunch after a quit the page stopped didn't restore the Spaces"
-# The tab is in the session, at its place in Today, whichever tab comes back shown: the quit's own
-# question shows the tab that asks before it asks, and a tab that isn't shown comes back unloaded.
 await "^browser: page [0-9]* back [01] forward [01] loading [01] ${site}welcome.html\$" ||
   fail "the tab opened after a quit the page stopped (tab $kept) didn't come back, so the session wasn't kept at the quit that went ahead (#3494): $(grep -e '^browser: page [0-9]* back ' -e '^browser: today ' "$log" | tr '\n' ' ')"
 welcome=$(grep "^browser: page [0-9]* back [01] forward [01] loading [01] ${site}welcome.html\$" "$log" | head -1 | cut -d' ' -f3)
@@ -370,11 +311,6 @@ done
 await "^browser: today$placed\$" ||
   fail "the tab opened after a quit the page stopped came back as tab $welcome, but not at its place in Today, which was \"$kept_today\" with it as $kept (#3494): $(grep '^browser: today ' "$log" | tail -3 | tr '\n' ' ')"
 
-# On Wayland, a window saved maximized comes back and lives past the frames that take its state:
-# under sway, it ended the browser at a frame after its first, on an empty window geometry (#3456).
-# sway grants no client a maximize, so the step saves the window maximized, as a quit under GNOME or
-# KDE does. An ended browser opens no window and answers no driver command, so those come after the
-# first frame.
 states=
 if [ -n "$wayland" ]; then
   quit_by_key
@@ -399,8 +335,6 @@ with open(sys.argv[1], "w", encoding="utf-8") as f:
 fi
 exec 3>&-
 quit
-# The first launch, quit soon after its page loaded, marked its new data folder as having no old
-# Safari's-engine stores, so no later launch lists or sweeps them (#2889). Only the Mac logs these.
 for later in "$out"/relaunch-*.log; do
   [ "$later" = "$out/relaunch-a.log" ] && continue
   ! grep -q "^browser: system engine loaded for listing the profiles' stores\|^browser: old system stores swept\$" "$later" ||

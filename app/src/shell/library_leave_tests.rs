@@ -1,6 +1,3 @@
-//! The Library is left by going to a Space, by any way, and ⌘S hides the sidebar whatever it
-//! shows, the Library going with it (#4414).
-
 use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
@@ -19,7 +16,6 @@ fn entry(id: u64) -> SpaceEntry {
     )
 }
 
-/// A window with Spaces 1, 2 and 3, the first shown, and the Library open on its Spaces, at rest.
 fn library(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
@@ -38,8 +34,6 @@ fn library(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, R
     (shell, cx, host)
 }
 
-/// ⌃2 with the Library open goes to Space 2 and the Library goes back in with its motion; ⌃1,
-/// the Space shown already, leaves it open, as a dot on the Space shown does nothing.
 #[gpui::test]
 fn going_to_a_space_leaves_the_library(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -59,8 +53,6 @@ fn going_to_a_space_leaves_the_library(cx: &mut TestAppContext) {
     });
 }
 
-/// ⌘S with the Library open hides the sidebar, and the Library goes with it; ⌘S again shows the
-/// sidebar without it.
 #[gpui::test]
 fn command_s_hides_the_sidebar_over_the_library(cx: &mut TestAppContext) {
     let (shell, cx, _) = library(cx);

@@ -22,11 +22,8 @@ namespace browser_core::developer_mode {
 
 namespace {
 
-// The sites the user turned it on or off for, each true or false, by system_engine::SiteOf. A site
-// back at its default leaves, so localhost's entry is only ever false.
 constexpr char kSites[] = "browser_core.developer_mode.sites";
 
-// Builds no service: Chrome registers a profile's prefs through its factories.
 class PrefsFactory : public ProfileKeyedServiceFactory {
  public:
   static PrefsFactory* GetInstance() {
@@ -47,7 +44,7 @@ class PrefsFactory : public ProfileKeyedServiceFactory {
   }
 };
 
-}  // namespace
+}
 
 void RegisterProfilePrefs() {
   PrefsFactory::GetInstance();
@@ -57,7 +54,6 @@ bool On(Profile* profile, const GURL& url) {
   if (!profile || !url.SchemeIsHTTPOrHTTPS()) {
     return false;
   }
-  // A private window's profile reads its original's prefs through its own.
   const std::optional<bool> kept =
       profile->GetPrefs()->GetDict(kSites).FindBool(system_engine::SiteOf(url));
   return kept.value_or(net::IsLocalhost(url));
@@ -114,4 +110,4 @@ void TurnOff(Profile* profile, const std::string& site) {
   Set(profile, GURL("http://" + site + "/"), false);
 }
 
-}  // namespace browser_core::developer_mode
+}

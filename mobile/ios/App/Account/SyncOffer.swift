@@ -1,8 +1,6 @@
 import IloSync
 import SwiftUI
 
-/// What signing in gives, in a line at the head of the Space's dock, until the account's Spaces
-/// are open or the user puts it away for good. Settings keeps the same way in.
 struct SyncOffer: View {
   @Environment(Browser.self) private var browser
   @Environment(PhoneAccount.self) private var phone
@@ -34,7 +32,6 @@ struct SyncOffer: View {
           Image(systemName: "xmark")
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(palette.glassSoft)
-            // Its centre over the dock's round button's.
             .frame(width: Dock.field, height: 44)
             .contentShape(.rect)
         }
@@ -58,14 +55,11 @@ struct SyncOffer: View {
   }
 
   private func open() {
-    // The keyboard the launch put up goes, for the sheet to rise where it was.
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     browser.sheet = .signIn
   }
 }
 
-/// The account in Settings: the way in while there's none, the way on while it's half signed
-/// in, and whose it is with the way out once it's open.
 struct AccountRow: View {
   @Environment(Browser.self) private var browser
   @Environment(PhoneAccount.self) private var phone
@@ -90,7 +84,6 @@ struct AccountRow: View {
       case .needsSecret, .starting:
         Button("Finish") { browser.sheet = .signIn }
           .buttonStyle(ChipStyle(trailing: 0))
-        // The phone's own tabs were never this account's, so there's nothing to warn of.
         Button("Sign out") {
           Task { await browser.signOut() }
         }
@@ -110,7 +103,6 @@ struct AccountRow: View {
     }
   }
 
-  /// Whose account, and on which server: two lines, since an address fills one by itself.
   private var whose: some View {
     HStack(spacing: Column.gap) {
       Image(systemName: "person.crop.circle")

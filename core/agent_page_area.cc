@@ -10,4 +10,4 @@ gfx::Size AgentPageArea(const std::vector<gfx::Size>& front_to_back, const gfx::
   return front != front_to_back.end() ? *front : last;
 }
 
-}  // namespace browser_core
+}

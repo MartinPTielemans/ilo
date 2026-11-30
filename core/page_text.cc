@@ -23,15 +23,10 @@ namespace browser_core {
 
 namespace {
 
-// Enough for a long article, and few enough that a huge page's snapshot stays quick. The renderer
-// stops at either, giving what it has.
 constexpr size_t kMaxNodes = 20000;
 constexpr base::TimeDelta kSnapshotTimeout = base::Seconds(5);
 constexpr base::TimeDelta kLoadTimeout = base::Seconds(15);
 
-// The URLs of the frames an agent may read: each one IsWebFrame admits, inside frames it admits, as
-// agent_page.cc outlines them. A URL a frame it doesn't admit has too is left out, as the snapshot
-// can't tell those frames apart.
 std::set<std::string, std::less<>> ReadableUrls(content::WebContents& contents) {
   std::set<std::string, std::less<>> readable;
   std::set<std::string, std::less<>> refused;
@@ -40,7 +35,6 @@ std::set<std::string, std::less<>> ReadableUrls(content::WebContents& contents) 
         std::string url = frame->GetLastCommittedURL().spec();
         if (!IsWebFrame(frame)) {
           refused.insert(std::move(url));
-          // Nor what's in it, whose own documents a refused one's subtree in the snapshot has.
           frame->ForEachRenderFrameHost([&refused](content::RenderFrameHost* inner) {
             refused.insert(inner->GetLastCommittedURL().spec());
           });
@@ -61,7 +55,7 @@ void Report(bc_id tab, uint64_t request, std::optional<std::string> text) {
   }
 }
 
-}  // namespace
+}
 
 PageText::PageText(content::WebContents* contents)
     : content::WebContentsObserver(contents),
@@ -72,8 +66,6 @@ PageText::~PageText() = default;
 
 void PageText::Read(uint64_t request, base::ScopedClosureRunner lift) {
   lifts_[request] = std::move(lift);
-  // A tab without its page, or one opened behind and not yet shown, has nothing to read: it loads
-  // once it's shown.
   if (!Tab::Loaded(tab_)) {
     Answer(request, std::nullopt);
     return;
@@ -103,9 +95,7 @@ void PageText::Snapshotted(uint64_t request, ui::AXTreeUpdate& update) {
 }
 
 void PageText::Answer(uint64_t request, std::optional<std::string> text) {
-  // Every answer comes here, an empty one too, so the page goes back to the rank it had.
   lifts_.erase(request);
-  // Bound to the tab's id rather than this, which a closing tab deletes before the task runs.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&Report, tab_, request, std::move(text)));
 }
@@ -117,7 +107,6 @@ void PageText::DidStopLoading() {
 }
 
 void PageText::WebContentsDestroyed() {
-  // The snapshots in the renderer never answer once the page is gone, so the app hears it here.
   give_up_.Stop();
   for (uint64_t request : std::exchange(waiting_, {})) {
     Answer(request, std::nullopt);
@@ -129,4 +118,4 @@ void PageText::WebContentsDestroyed() {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PageText);
 
-}  // namespace browser_core
+}

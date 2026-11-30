@@ -1,7 +1,3 @@
-//! The tools an agent calls, as MCP lists them, and what they answer. Each works only in the
-//! agent's own Space (decision 8): it reads and acts on pages through the core, never through
-//! script of its own, and never sees a password, a cookie or autofill.
-
 use std::sync::LazyLock;
 
 use serde_json::{Value, json};
@@ -10,7 +6,6 @@ use super::tier::Why;
 use super::{TabInfo, page};
 use crate::product::PRODUCT;
 
-/// What `initialize` tells the agent about the browser.
 pub const INSTRUCTIONS: &str = concat!(
     env!("PRODUCT_NAME"),
     " is the user's own browser, signed in wherever they are. You work in tabs of your own, \
@@ -57,8 +52,6 @@ pub const INSTRUCTIONS: &str = concat!(
      When your task is finished, call done: the user's card says it's done. Closing your last \
      page ends your task too, unless you call again within 60 seconds."
 );
-/// What a task's CLI is told, after its own system prompt (Agent task), with the user's tabs on
-/// (`YOUR_TABS_TOLD`), with the most helpers it may start in a turn (#4464).
 pub static TASK_INSTRUCTIONS: LazyLock<String> = LazyLock::new(|| {
     format!(
         concat!(
@@ -108,15 +101,11 @@ pub static TASK_INSTRUCTIONS: LazyLock<String> = LazyLock::new(|| {
         most = crate::tokens::agents::helpers::MOST,
     )
 });
-/// What a task below Full access is told of paying, ordering and the other steps that bind the
-/// user, as `TASK_INSTRUCTIONS` says it.
 pub const BINDING: &str = "Never pay, place an order, book, send a message, file, sign or accept \
      terms unless the user asked you to: being asked to fill something in isn't being asked to send \
      it. When the work ends on a page only the user may finish, such as a checkout, or at a step you \
      weren't asked to take, stop there and give finish its tab.";
 
-/// What a task at Full access is told instead (#4358): it may finish an order or a payment it was
-/// asked for, only as the user said it; the same steps it wasn't asked to take still stop it.
 pub const BINDING_AT_FULL: &str = "Never pay, place an order, book, send a message, file, sign or \
      accept terms unless the user asked you to: being asked to fill something in isn't being asked \
      to send it. At a step you weren't asked to take, stop there and give finish its tab. This task \
@@ -124,21 +113,15 @@ pub const BINDING_AT_FULL: &str = "Never pay, place an order, book, send a messa
      what they said: the item, its size or options, and the total with shipping within any limit \
      they gave. When it doesn't, don't place it: call ask with the difference.";
 
-/// hand_off as a thread of the browser's own has it: it returns at once (#4363).
 const TASK_HAND_OFF: &str = "Hand a tab to the user for a step only they may do: a sign-in, 2FA, a CAPTCHA, or a choice that's theirs. They're asked in the browser, and this returns at once: you're told when they hand the tab back. Until then the tab is theirs, and calls on it are refused. Its page will have changed when it's back: take a snapshot before you act in it.";
 
-/// What a thread is told of the user's tabs while it may see them (YT9, #4403), the sentence of
-/// `TASK_INSTRUCTIONS` after it's told it works in tabs of its own.
 pub const YOUR_TABS_TOLD: &str = "You can see the titles and sites of the user's open tabs with \
                                   your_tabs and open your own copy of one with open_your_tab, but \
                                   you never use the user's tabs themselves unless they hand one \
                                   to you. You never see passwords, cookies or autofill.";
-/// What a thread is told of them with the switch off: an outside client's sentence.
 pub const OWN_TABS_ONLY: &str = "You can only see and use your own tabs, never the user's, and never passwords, cookies or \
      autofill.";
 
-/// What a task's CLI is told at `tier`: `TASK_INSTRUCTIONS`, with Full access's own words for the
-/// steps that bind the user there, and with `your_tabs` off the outside clients' sentence on tabs.
 pub fn task_instructions(tier: super::tier::Tier, your_tabs: bool) -> String {
     let told = match tier {
         super::tier::Tier::Full => TASK_INSTRUCTIONS.replace(BINDING, BINDING_AT_FULL),
@@ -149,8 +132,6 @@ pub fn task_instructions(tier: super::tier::Tier, your_tabs: bool) -> String {
         false => told.replace(YOUR_TABS_TOLD, OWN_TABS_ONLY),
     }
 }
-/// What a strand's CLI is told, after its own system prompt: a helper's part of its thread's task,
-/// in the thread's tabs and at its access, which answers the thread with its last message.
 pub const STRAND_INSTRUCTIONS: &str = concat!(
     "You do one page's part of a task in the user's web browser, ",
     env!("PRODUCT_NAME"),
@@ -159,11 +140,7 @@ pub const STRAND_INSTRUCTIONS: &str = concat!(
      Never pay, order, book or send a message unless your instructions say the user asked for \
      it. End with what you found, short and plain."
 );
-/// The tool a thread starts a strand with: a helper, in what the assistant is told.
 pub const STRAND: &str = "strand";
-/// A thread's own tools, which no strand of it has: its name, its questions, its end, a tab handed
-/// to the user or asked back, and a strand of its own. Each speaks to the user as the thread.
-/// The user's own tabs are a thread's alone too: a helper works in what its thread gives it.
 pub const THE_THREADS_OWN: [&str; 8] = [
     "title",
     "ask",
@@ -174,35 +151,18 @@ pub const THE_THREADS_OWN: [&str; 8] = [
     YOUR_TABS[0],
     YOUR_TABS[1],
 ];
-/// The tools that see the user's open tabs and copy one, which Settings can switch off (#4403).
 pub const YOUR_TABS: [&str; 2] = ["your_tabs", "open_your_tab"];
-/// The target of open_tab's step and entry for a copy of one of the user's tabs, which no call
-/// gives, as open_tab's target is its own to set.
 pub const FROM_YOUR_TABS: &str = "your tabs";
-/// The activity log's action for a reply of the user's (TF7): one that took the thread up, and
-/// one that went with tabs picked for it, which counts them as a start's entry does.
 pub const REPLIED: &str = "resumed";
 
-/// The characters an answer holds at most, whatever the tool: an agent uses little of a long one,
-/// which fills its context (#3657). Each tool's own cut comes first, where it can say how to get
-/// the rest.
 pub const MAX_ANSWER: usize = 12_000;
-/// The characters of a page's text a read_page answer gives at most, leaving room under
-/// `MAX_ANSWER` for which page it is and what an action did.
 pub const MAX_TEXT: usize = 10_000;
 
-/// page_log's description (#4377): what it gives, and that Developer Mode is the user's to turn on.
 const PAGE_LOG: &str = "What the page reported since it loaded: failed requests, and in Developer Mode the console and full requests. Only the user can turn Developer Mode on, in the site's menu.";
-/// The log's action for a page_log call that read a page in Developer Mode, and for any other:
-/// the step's words differ, as what it read does.
 pub const CONSOLE: &str = "console";
 pub const PAGE_LOG_FAILED: &str = "page_log";
-/// What a page_log answer adds, for a page not in Developer Mode, to the core's log.
 pub const NEEDS_DEVELOPER_MODE: &str = "The console needs Developer Mode for this site, which only the user can turn on, in the site's menu.";
 
-/// page_log's answer: the core's log as it came, then for a page not in Developer Mode the sentence
-/// that says what's missing. A log too long for the answer's limit loses whole entries, oldest
-/// first, so the JSON stays whole, and says how many (PL5); PL3 always comes last and whole.
 pub fn page_log_answer(log: String, developer_mode: bool) -> String {
     let after = |left_out: usize| {
         let mut said = String::new();
@@ -226,16 +186,12 @@ pub fn page_log_answer(log: String, developer_mode: bool) -> String {
     if fits(&log, 0) {
         return log + &after(0);
     }
-    // The core's log is always an object of lists, oldest first; one that isn't is cut as any
-    // answer is.
     let Ok(Value::Object(mut whole)) = serde_json::from_str::<Value>(&log) else {
         return capped_after(log, after(0).chars().count()) + &after(0);
     };
     let mut left_out = 0;
-    // Counted as it's written out again, so an entry's own length takes off what it adds.
     let mut length = Value::Object(whole.clone()).to_string().chars().count();
     loop {
-        // The oldest of the longer list goes, so neither list empties while the other is long.
         let longest = (whole.iter_mut())
             .filter_map(|(_, value)| value.as_array_mut())
             .filter(|list| !list.is_empty())
@@ -244,8 +200,6 @@ pub fn page_log_answer(log: String, developer_mode: bool) -> String {
             let json = Value::Object(whole).to_string();
             return capped_after(json, after(left_out).chars().count()) + &after(left_out);
         };
-        // An entry and its comma; writing the whole log out again for each would be slow on a
-        // large one, so the JSON is made once the count says it fits.
         length = length.saturating_sub(list.remove(0).to_string().chars().count() + 1);
         left_out += 1;
         if fits_length(length, &after(left_out)) {
@@ -258,18 +212,14 @@ pub fn page_log_answer(log: String, developer_mode: bool) -> String {
     }
 }
 
-/// Whether a log of `length` characters and what's `after` it fit in an answer.
 fn fits_length(length: usize, after: &str) -> bool {
     length + after.chars().count() <= MAX_ANSWER
 }
 
-/// `text`, cut at `MAX_ANSWER` characters, saying so.
 pub fn capped(text: String) -> String {
     capped_after(text, 0)
 }
 
-/// As `capped`, for the text of an answer that starts with `before` characters of a site's notes,
-/// which count toward its limit.
 pub fn capped_after(text: String, before: usize) -> String {
     const CUT: &str = "\n\n[The answer is cut here, at its limit of 12,000 characters.]";
     let most = MAX_ANSWER.saturating_sub(before);
@@ -286,7 +236,6 @@ pub fn capped_after(text: String, before: usize) -> String {
     }
 }
 
-/// The tools `agent` may call, for tools/list, with the user's tabs while `your_tabs` is on.
 pub fn listed(agent: &str, your_tabs: bool) -> Value {
     let mut tools = list(agent);
     if let (false, Some(tools)) = (your_tabs, tools.as_array_mut()) {
@@ -295,39 +244,30 @@ pub fn listed(agent: &str, your_tabs: bool) -> Value {
     tools
 }
 
-/// The tools `agent` may call with every switch on: a task's own too.
 pub fn list(agent: &str) -> Value {
     let mut tools = shared();
     if let Some(tools) = tools.as_array_mut() {
         match super::is_task(agent) {
             true => {
                 tools.extend(task_tools());
-                // A strand has the thread's tools but those that are the thread's own.
                 if super::strand_parent(agent).is_some() {
                     tools.retain(|tool| !THE_THREADS_OWN.iter().any(|own| tool["name"] == *own));
                 }
-                // Only the product's own threads, their strands among them, say why a step,
                 noted(tools);
-                // and put their own files in a page's field.
                 if cfg!(unix) {
                     upload_files(tools);
                 }
-                // A thread is told when its tab is back, so its hand_off doesn't wait (#4363).
                 let hand_off = tools.iter_mut().find(|tool| tool["name"] == "hand_off");
                 if let Some(hand_off) = hand_off {
                     hand_off["description"] = TASK_HAND_OFF.into();
                 }
             }
-            // A task's pages live in the task, in a Space the user doesn't see, so only an agent
-            // from outside pins. It names its session as a task names itself (#3690), and says
-            // when its task is done (#3652).
             false => tools.extend(pin_tools().into_iter().chain([title_tool(), done_tool()])),
         }
     }
     tools
 }
 
-/// The names of the tools `agent` may call.
 pub fn names(agent: &str) -> Vec<String> {
     let list = list(agent);
     (list.as_array().into_iter().flatten())
@@ -335,10 +275,6 @@ pub fn names(agent: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `agent` has a tool of this name: one of those tools/list gives it, `your_tabs` saying
-/// whether the user's tabs are switched on. Each kind's list, a thread's, a strand's or an
-/// outside agent's, is made once with every switch on and kept for the process's life, so a
-/// switch off is read here on each call, or a tool switched off is run.
 pub fn has(agent: &str, tool: &str, your_tabs: bool) -> bool {
     if !your_tabs && YOUR_TABS.contains(&tool) {
         return false;
@@ -357,8 +293,6 @@ pub fn has(agent: &str, tool: &str, your_tabs: bool) -> bool {
     names.iter().any(|name| name == tool)
 }
 
-/// Pinning and sorting, as the user does in the sidebar: an agent pins its own tabs, unpins or
-/// removes only those it pinned, and sorts its own Today tabs by site.
 fn pin_tools() -> Vec<Value> {
     let tab = tab_schema();
     let tabs = json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false });
@@ -398,8 +332,6 @@ fn pin_tools() -> Vec<Value> {
     ]
 }
 
-/// An outside agent's word that its task is done, which ends its card (#3652). A ⌘T task has
-/// finish, with its result.
 fn done_tool() -> Value {
     json!({
         "name": "done",
@@ -410,8 +342,6 @@ fn done_tool() -> Value {
     })
 }
 
-/// The tool that names the task, a ⌘T task's and an outside agent's session alike: its card's
-/// title, in the agent's words, which take no tab and ask nothing (#3690).
 fn title_tool() -> Value {
     json!({
         "name": "title",
@@ -426,13 +356,8 @@ fn title_tool() -> Value {
     })
 }
 
-/// The tools that reach the user's files, which only a thread Claude runs is handed
-/// (`handed`).
 pub const FILE_TOOLS: [&str; 1] = ["read_file"];
 
-/// The tool names a thread's assistant is handed at launch: a Codex thread none of the file
-/// tools until its deny-root profile lands, as its own tools read the whole disk. The list
-/// tools/list gives is the kind's (`has`), and the call is refused at dispatch too.
 pub fn handed(agent: &str, cli: super::runner::Cli) -> Vec<String> {
     let mut names = names(agent);
     if cli == super::runner::Cli::Codex {
@@ -441,7 +366,6 @@ pub fn handed(agent: &str, cli: super::runner::Cli) -> Vec<String> {
     names
 }
 
-/// read_file, a thread's alone (#4367).
 fn read_file_tool() -> Value {
     json!({
         "name": "read_file",
@@ -461,7 +385,6 @@ fn read_file_tool() -> Value {
     })
 }
 
-/// upload's `files`, in a thread's schema alone (#4368).
 fn upload_files(tools: &mut [Value]) {
     let files = json!({
         "type": "array",
@@ -479,8 +402,6 @@ fn upload_files(tools: &mut [Value]) {
     }
 }
 
-/// A task's own tools: its title, a question for the user, finishing, and a search with the user's
-/// search engine, which a thread has in place of its program's own.
 fn task_tools() -> Vec<Value> {
     let own = json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false });
     let files = cfg!(unix).then(read_file_tool);
@@ -490,7 +411,6 @@ fn task_tools() -> Vec<Value> {
         strand_tool(),
         json!({
             "name": "your_tabs",
-            // TODO-WORDS: the title alone; batch 18 has no row for it.
             "title": "See the user's open tabs",
             "description": "Lists the user's open tabs in this profile: an id, a title and a site for each, never what's on the page. Call your_tabs only when the request may be about something the user has open. Private windows, sensitive sites and sites on the user's Off limits list are left out.",
             "inputSchema": { "type": "object", "properties": {} },
@@ -498,7 +418,6 @@ fn task_tools() -> Vec<Value> {
         }),
         json!({
             "name": "open_your_tab",
-            // TODO-WORDS: the title alone; batch 18 has no row for it.
             "title": "Open a copy of the user's tab",
             "description": "Opens one of the user's tabs, by its id from your_tabs, as a new tab of your own at the same address, signed in the same way. The user's tab is never moved or changed. If you need the tab as it is, such as a half-filled form, ask the user to hand it to you.",
             "inputSchema": {
@@ -586,8 +505,6 @@ fn task_tools() -> Vec<Value> {
     .collect()
 }
 
-/// A search for words with the user's search engine: an open_tab, or a navigate with a tab, to its
-/// results, whatever the words name.
 fn search_tool() -> Value {
     let open = shared();
     let open = (open.as_array().into_iter().flatten())
@@ -613,8 +530,6 @@ fn search_tool() -> Value {
     })
 }
 
-/// A helper for one page's part of the thread's task: a strand, in what the user reads, which the
-/// browser starts, counts and ends itself, and whose last message answers the call.
 fn strand_tool() -> Value {
     let most = crate::tokens::agents::helpers::MOST;
     json!({
@@ -633,7 +548,6 @@ fn strand_tool() -> Value {
     })
 }
 
-/// A tool's tab argument.
 fn tab_schema() -> Value {
     json!({
         "type": "integer",
@@ -641,8 +555,6 @@ fn tab_schema() -> Value {
     })
 }
 
-/// The tools that act on a page, each of whose calls, and each step of a run, may carry a `note`:
-/// the assistant's short reason for the step, which only the trace draws (`take_note`).
 pub const NOTED: [&str; 9] = [
     "open_tab",
     "navigate",
@@ -655,13 +567,8 @@ pub const NOTED: [&str; 9] = [
     "request",
 ];
 
-/// How much of a note the trace draws, in characters.
 pub const NOTE_MOST: usize = 80;
 
-/// Takes a call's or a run step's `note` out of its `arguments`, so nothing after this reads it:
-/// not the guard, the core, a log or the activity file. Where it may carry one (`noted`: a tool in
-/// `NOTED`, or any step of a run) it comes back made plain (`plain_note`), else empty, whatever
-/// was sent.
 pub fn take_note(noted: bool, arguments: &mut Value) -> Note {
     let note = (arguments.as_object_mut()).and_then(|arguments| arguments.remove("note"));
     match (noted, note) {
@@ -670,9 +577,6 @@ pub fn take_note(noted: bool, arguments: &mut Value) -> Note {
     }
 }
 
-/// The assistant's own words on a step (`take_note`), which only the trace draws and reads out.
-/// Its Debug says how long it is and never what, so a step printed whole, in a log line or a
-/// panic's message, carries nothing of the assistant's words.
 #[derive(Clone, Default, PartialEq)]
 pub struct Note(gpui::SharedString);
 
@@ -681,7 +585,6 @@ impl Note {
         self.0.is_empty()
     }
 
-    /// The words, for the trace's line and its spoken label alone.
     pub fn words(&self) -> gpui::SharedString {
         self.0.clone()
     }
@@ -705,31 +608,25 @@ impl PartialEq<&str> for Note {
     }
 }
 
-/// Made plain as `take_note` makes one: for the preview's and the tests' made-up steps.
 impl From<&str> for Note {
     fn from(words: &str) -> Note {
         Note(plain_note(words).into())
     }
 }
 
-/// A note as the trace draws it: one line, without control or direction characters, its spaces
-/// one, cut at `NOTE_MOST` characters. Markup and addresses stay text, as the trace draws it.
 pub fn plain_note(note: &str) -> String {
-    // The marks that turn text's direction, which could make a note read as something else.
     let turns = |c: char| matches!(c, '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
     let kept: String = (note.chars())
         .filter(|c| !turns(*c))
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
     let line = kept.split_whitespace().collect::<Vec<_>>().join(" ");
-    // The ellipsis a cut note ends on is one of its characters.
     match line.chars().count() > NOTE_MOST {
         true => page::clip(&line, NOTE_MOST - 1),
         false => line,
     }
 }
 
-/// Each tool that acts on a page, and each of a run's steps, offered a note: why it takes it.
 fn noted(tools: &mut [Value]) {
     let note = json!({ "type": "string", "description": "A short reason for this step, at most 80 characters." });
     for tool in tools {
@@ -745,7 +642,6 @@ fn noted(tools: &mut [Value]) {
     }
 }
 
-/// The tools every agent may call.
 fn shared() -> Value {
     let tab = tab_schema();
     let element = json!({
@@ -763,7 +659,6 @@ fn shared() -> Value {
         "description": "What the answer gives of the page: its outline (the default), to act on it; its text, as read_page reads it, to read an article or a document; or only which page it is (none)."
     });
     let acts = json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": true });
-    // As a wait step's text, for an app whose content comes after its page has settled (#3658).
     let wait_for = json!({ "type": "string", "description": "Text to wait for in the page, as an app's content that comes after its page has loaded. The answer says whether it showed." });
     let wait_seconds = json!({ "type": "number", "exclusiveMinimum": 0, "maximum": MAX_WAIT, "description": "How long wait_for waits, in seconds; 5 if not given." });
     let tabs = json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false });
@@ -1118,8 +1013,6 @@ fn shared() -> Value {
     ])
 }
 
-/// The actions run_steps takes: those of the tools that act in a tab, wait and check, and a
-/// screenshot as the last.
 pub const STEPS: [&str; 10] = [
     "navigate",
     "snapshot",
@@ -1132,24 +1025,17 @@ pub const STEPS: [&str; 10] = [
     "check",
     "screenshot",
 ];
-/// The tabs a split view holds at most, as the core keeps it (bc_tab_split_with).
 pub const SPLIT_TABS: usize = 3;
-/// The steps one run_steps takes at most.
 pub const MAX_STEPS: usize = 20;
-/// What a wait step until "quiet" waits for, as its title says it.
 pub const SETTLE: &str = "the page to settle";
-/// How long a wait step waits, in seconds, unless it says; at most for a time or the page to
-/// settle; and at most for its text, as a page's search or upload can take minutes (#3659).
 pub const WAIT: f64 = 5.0;
 pub const MAX_WAIT: f64 = 30.0;
 pub const MAX_TEXT_WAIT: f64 = 300.0;
 
-/// list_tabs' answer.
 pub fn tab_list(tabs: &[TabInfo], current: Option<u64>, mine: &[u64]) -> String {
     tab_list_in(tabs, current, mine, |_| None)
 }
 
-/// list_tabs' answer, each tab with the name of the profile it's in, where `profile` gives one.
 pub fn tab_list_in(
     tabs: &[TabInfo],
     current: Option<u64>,
@@ -1176,8 +1062,6 @@ pub fn tab_list_in(
     lines.collect::<Vec<_>>().join("\n")
 }
 
-/// list_split's answer, and what split_tabs, add_to_split and separate_tab answer with: the tabs
-/// shown with `tab`, left to right, as the core lists them (bc_tab_split).
 pub fn split_list(tab: u64, split: &[u64]) -> String {
     match split.len() > 1 {
         true => {
@@ -1191,8 +1075,6 @@ pub fn split_list(tab: u64, split: &[u64]) -> String {
     }
 }
 
-/// read_page's answer: which page it is, then its text from the character `from`, cut at
-/// `MAX_TEXT` characters, saying where the next part starts.
 pub fn page_text(tab: &TabInfo, text: &str, from: usize) -> String {
     let at = |chars: usize| text.char_indices().nth(chars).map(|(at, _)| at);
     let head = format!("Tab {}: {}\nURL: {}", tab.id, tab.title, tab.url);
@@ -1217,7 +1099,6 @@ pub fn page_text(tab: &TabInfo, text: &str, from: usize) -> String {
     format!("{head}\n\n{}{cut}", &rest[..end])
 }
 
-/// The `tab` argument, as a number or a string of one.
 pub fn tab_argument(arguments: &Value) -> Result<Option<u64>, String> {
     match arguments.get("tab") {
         None | Some(Value::Null) => Ok(None),
@@ -1225,7 +1106,6 @@ pub fn tab_argument(arguments: &Value) -> Result<Option<u64>, String> {
     }
 }
 
-/// A tab's id, as a number or a string of one.
 pub fn tab_id(id: &Value) -> Option<u64> {
     match id {
         Value::Number(number) => number.as_u64(),
@@ -1234,72 +1114,39 @@ pub fn tab_id(id: &Value) -> Option<u64> {
     }
 }
 
-/// What a call is told when its `tab` names no tab, or it has to name one.
 pub const NOT_A_TAB: &str = "tab is a tab's id, a number from list_tabs.";
 
 fn not_a_tab() -> String {
     NOT_A_TAB.into()
 }
 
-/// A step of an agent's work, as a task's trace, its card and the activity log say it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Did {
-    /// The tool, a run's step's action, "back" or "forward", or "thought".
     pub tool: String,
-    /// The site it was on, or went to.
     pub site: String,
-    /// What on the page: an element by its name in quotes or its role, a key, a direction, or a
-    /// wait's text in quotes or its seconds.
     pub target: String,
-    /// A thought's text, a search's words, the address it opened, whole, what it typed when that may show (never
-    /// into a password field, and at most `TYPED_SHOWN` characters), or the way it scrolled in an
-    /// element.
     pub text: String,
-    /// The tab it acted on, by which a turn's same step on several tabs is one line (#1476). None
-    /// for a page it opens, whose tab it makes, and for what isn't on a tab.
     pub tab: Option<u64>,
-    /// The address it was on or opened, without its scheme, as such a line says each tab.
     pub page: String,
-    /// The title its page had as it ran, which its page's line keeps once the tab moves on; empty
-    /// for a step going somewhere new or a page with no title yet, whose line says its site. Only
-    /// the trace draws it, as `says`.
     pub title: String,
-    /// The assistant's own short reason for the step (`take_note`), made plain, or empty. Only the
-    /// trace draws it: never a log, the activity file, a card or the kept list.
     pub says: Note,
-    /// A file step's line once it's done or failed, the words table's, which the app sets as it
-    /// knows what the file resolved to: its title then, whatever its tool says. Else empty.
     pub line: String,
-    /// What ilo judged its act does beyond its page, once it has (`check`).
     pub judged: Judged,
 }
 
-/// The tool that searches the web with the user's search engine, a thread's in place of its
-/// program's own.
 pub const SEARCHED: &str = "search";
 
-/// What the activity log named a program's own search before threads searched with `SEARCHED`, as
-/// a past thread's file may still hold it.
 const PROGRAM_SEARCHED: &str = "web_search";
 
-/// The browser ended a hand-off itself, its page past the user's step (#4361): the activity log's
-/// entry (HB1) and the trace's step after the hand-off's (HB2). Neither says the user finished:
-/// all the browser sees is that the page moved on.
 pub const MOVED_ON: &str = "moved on";
 
-/// A call held while the user's keyboard is in a field of its tab's page (#4462): its step's line
-/// while it waits (FW1), and the activity log's entry once it goes on (FW2).
 pub const TYPING: &str = "Waiting while you type";
 pub const TYPED: &str = "waited while typing";
 
-/// What a step typed shows up to, in characters.
 pub const TYPED_SHOWN: usize = 40;
 
-/// How many characters of what a step acted on its account names, in the page's words (TS2).
 pub const NAMED_SHOWN: usize = 32;
 
-/// What a step acted on, as its account names it (TS2): its name in the page's words, quoted and
-/// clipped, or with none, what kind of thing it is: "a button", "a link".
 pub fn named(name: &str, role: &str) -> String {
     match (name.trim(), role.starts_with(['a', 'e', 'i', 'o', 'u'])) {
         ("", false) => format!("a {role}"),
@@ -1308,7 +1155,6 @@ pub fn named(name: &str, role: &str) -> String {
     }
 }
 
-/// Whether a step is under way, done, or failed, which its title says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tense {
     Now,
@@ -1316,19 +1162,12 @@ pub enum Tense {
     Failed,
 }
 
-/// How a close ended when its page had a say, which its line says in place of a plain close.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Close {
-    /// The page asked to stay, as it may hold unsaved changes, so the tab stays open. The agent
-    /// asked and the page answered: nothing failed.
     Kept,
-    /// It closed without saving what the page held.
     Discarded,
 }
 
-/// A close's title once its page had a say: "Left maat.pt open · asked to stay: unsaved changes",
-/// "Closed maat.pt without saving". The reason joins the title as History joins a row's parts, in
-/// one ink, since the trace's note and title draw alike at the text's floor.
 pub fn close_title(did: &Did, close: Close) -> String {
     let site = match did.site.is_empty() {
         true => "a tab",
@@ -1340,24 +1179,14 @@ pub fn close_title(did: &Did, close: Close) -> String {
     }
 }
 
-/// Why a line the page kept open is open.
 pub const KEPT: &str = "asked to stay: unsaved changes";
 
-/// The core's entry for a permission the browser refused a page in an agent's Space: this and the
-/// kind's code word, as "request_permission camera".
 const PERMISSION: &str = "request_permission ";
 
-/// The reason the core gives with its entry for a question it cancelled in a tab of the user's
-/// that a thread holds while the user themself has taken it over, apart from every other such
-/// entry's. The app matches it whole, as this constant, and logs and keeps the entry by
-/// `AGENT_SPACE` (`kept_reason`), so the code is in no log line and in no past thread's file.
 pub const USERS_HOLD: &str = "agent_space_users_hold";
 
-/// The reason the core gives with every other entry of a permission it refused, and the one each
-/// is logged and kept by.
 pub const AGENT_SPACE: &str = "agent_space";
 
-/// An entry's reason as the app logs and keeps it.
 pub fn kept_reason(refused: &str) -> &str {
     match refused == USERS_HOLD {
         true => AGENT_SPACE,
@@ -1365,8 +1194,6 @@ pub fn kept_reason(refused: &str) -> &str {
     }
 }
 
-/// The line for an entry the core made, which check.sh reads, by the reason the app keeps. `about`
-/// is the site the entry names where that isn't the tab's page, as the line says it, or nothing.
 pub fn log_activity(agent: &str, tab: u64, action: &str, about: &str, refused: &str) {
     let refused = kept_reason(refused);
     match refused.is_empty() {
@@ -1377,9 +1204,6 @@ pub fn log_activity(agent: &str, tab: u64, action: &str, about: &str, refused: &
     }
 }
 
-/// The kind of permission the browser refused a page a thread holds, by the core's code word, if
-/// `action` is the core's entry of one. A page's file dialog the core cancelled is the file
-/// picker's, under the actions that entry has had, so that one event has one wording.
 fn stopped_kind(action: &str) -> Option<&str> {
     match action {
         "file_dialog file_input" | "file_dialog file_system_access" => Some("file_picker"),
@@ -1387,11 +1211,6 @@ fn stopped_kind(action: &str) -> Option<&str> {
     }
 }
 
-/// What the activity log says of a permission the browser refused a page a thread holds, if
-/// `action` is the core's entry of one. Each kind has its whole sentence, with the site as the one
-/// stopped, and a kind with no sentence of its own takes the one for every other. The kind's code
-/// word and the entry's reason are the core's, for the log file: the sentence is all a user reads
-/// (`refusal_shown`).
 pub fn permission_stopped(action: &str, site: &str) -> Option<String> {
     let kind = stopped_kind(action)?;
     let site = stopped_site(site);
@@ -1424,8 +1243,6 @@ pub fn permission_stopped(action: &str, site: &str) -> Option<String> {
     Some(format!("{PRODUCT} stopped {site} from {from}"))
 }
 
-/// The one stopped, as such a sentence names it: the page's host, and `NO_SITE` for a page with
-/// none to give, as a blank one or one of an opaque origin.
 pub fn stopped_site(site: &str) -> &str {
     match site.is_empty() {
         true => NO_SITE,
@@ -1433,31 +1250,21 @@ pub fn stopped_site(site: &str) -> &str {
     }
 }
 
-/// What stands in the site's place in every such sentence where the page has no host.
 pub const NO_SITE: &str = "a page";
 
-/// Why an entry was refused, as its row says it under what was done: nothing for a permission the
-/// browser refused a page, whose sentence says it whole and whose reason is the core's own.
 pub fn refusal_shown<'a>(action: &str, refused: &'a str) -> &'a str {
     match stopped_kind(action) {
         Some(_) => "",
-        // Its title is the refusal already (`words`).
         None if action == super::keep::GIVE_TO_USER => "",
-        // A keep the core refused: its title says what was tried, and its reason is the log's.
         None if action == super::keep::KEPT => "",
         None => refused,
     }
 }
 
-/// A step's title, in one sentence: "Opening gulbenkian.pt", "Read maat.pt",
-/// "Couldn't open maat.pt/en/visit".
 pub fn step_title(did: &Did, tense: Tense) -> String {
     words(did, tense, true)
 }
 
-/// A failed step's account in a trace (TS2): its verb and why, "Couldn't choose: sold out", or
-/// with no why, "Couldn't choose". A step that didn't see what it looked for says so whole, since
-/// a reason would say it twice, and a permission the browser refused has its one sentence.
 pub fn failed_account(did: &Did, reason: &str) -> String {
     let verb = words(did, Tense::Failed, false);
     let stopped = permission_stopped(&did.tool, &did.site).is_some();
@@ -1467,8 +1274,6 @@ pub fn failed_account(did: &Did, reason: &str) -> String {
     }
 }
 
-/// A log entry's title, as the trace says its step: done, refused, or failed as TS2 says it,
-/// with why in a step's few words (#3823).
 pub fn entry_title(did: &Did, refused: bool, failed: Option<&str>) -> String {
     match (refused, failed) {
         (false, Some(reason)) => failed_account(did, reason),
@@ -1477,25 +1282,19 @@ pub fn entry_title(did: &Did, refused: bool, failed: Option<&str>) -> String {
     }
 }
 
-/// A step's words in a tense, and with `object`, what it acted on: a failed step's account leaves
-/// that out (TS2), so each verb's words before its object stay in its `on`.
 fn words(did: &Did, tense: Tense, object: bool) -> String {
-    // A permission the browser refused the page: its one sentence, whatever the tense.
     if let Some(stopped) = permission_stopped(&did.tool, &did.site) {
         return stopped;
     }
-    // A tab of the user's that went to a thread or came back: its one sentence too.
     if let Some(handed) = super::task::handed::entry(&did.tool, &did.site, &did.target) {
         return handed;
     }
     if !did.line.is_empty() && tense != Tense::Now {
         return did.line.clone();
     }
-    // Always refused, so its one sentence is what it came to, whatever the tense (KT4).
     if did.tool == super::keep::GIVE_TO_USER {
         return super::keep::ONLY_THE_USER.into();
     }
-    // A keep the core refused (#4465): what the user tried, by its own menu item's name (KT1).
     if did.tool == super::keep::KEPT && tense == Tense::Failed {
         return super::keep::KEEP_AS_MY_TAB.into();
     }
@@ -1507,9 +1306,7 @@ fn words(did: &Did, tense: Tense, object: bool) -> String {
         true => none.to_string(),
         false => did.target.clone(),
     };
-    // Each step's verb in its three tenses, and what it acts on.
     let (now, done, failed, on) = match did.tool.as_str() {
-        // A copy of one of the user's tabs, by its own words in the trace and the log (YT2a, YT4).
         "open_tab" if did.target == FROM_YOUR_TABS => {
             let page = site("a page");
             return match tense {
@@ -1604,7 +1401,6 @@ fn words(did: &Did, tense: Tense, object: bool) -> String {
             ("Scrolling", "Scrolled", "Couldn't scroll", to)
         }
         "wait" => match did.target.strip_suffix(" to go") {
-            // Text that should go: “Loading” to go (TS4).
             Some(text) if tense == Tense::Failed => return format!("Didn't see {text} disappear"),
             _ if did.target == SETTLE => (
                 "Waiting",
@@ -1625,7 +1421,6 @@ fn words(did: &Did, tense: Tense, object: bool) -> String {
         },
         "check" if tense == Tense::Failed => return format!("Didn't see {}", target("text")),
         "check" => ("Looking for", "Saw", "Didn't see", target("text")),
-        // The fence's sentences name the site in every tense.
         super::fence::ASKED_ACTION => {
             let (now, done, failed) = super::fence::ASKED;
             return format!("{} {}", in_tense(tense, now, done, failed), site("a site"));
@@ -1646,7 +1441,6 @@ fn words(did: &Did, tense: Tense, object: bool) -> String {
             "Couldn't look at",
             "your profiles".to_string(),
         ),
-        // A look's log entry counts what it listed, which its step in the trace doesn't (YT2, YT3).
         "your_tabs" => {
             let count = match did.target.as_str() {
                 "" => String::new(),
@@ -1711,7 +1505,6 @@ fn words(did: &Did, tense: Tense, object: bool) -> String {
             "Couldn't add",
             format!("a file to {}", site("a page")),
         ),
-        // Named once it's resolved, by the name it resolved to (FL12), never the path asked.
         "read_file" => (
             "Reading",
             "Read",
@@ -1729,12 +1522,9 @@ fn words(did: &Did, tense: Tense, object: bool) -> String {
                 Tense::Failed => format!("Couldn't ask for {tab} back"),
             };
         }
-        // The browser's own act, which reads the same whenever it's read.
         NOT_SECURE_ACTION => return format!("{NOT_SECURE} · {}", site("a page")),
         "ask" => ("Asking you", "Asked you", "Couldn't ask you", String::new()),
         "thought" => ("Thinking", "Thought", "Thought", String::new()),
-        // A trace's step has its words whole; the activity log's entry, a thread's, its count
-        // alone (Z46), and names no engine.
         SEARCHED => {
             return match (tense, did.text.is_empty(), did.target.parse::<usize>()) {
                 (Tense::Failed, ..) => "Couldn't search".into(),
@@ -1746,8 +1536,6 @@ fn words(did: &Did, tense: Tense, object: bool) -> String {
         }
         MOVED_ON => return format!("Took {} back when the page moved on", site(NO_SITE)),
         PROGRAM_SEARCHED => return "Searched the web".into(),
-        // The user's Hand Back on a stopped task, and a reply with tabs picked for it, with how
-        // many pages: never a title or a site.
         PAGES_BACK | REPLIED if !did.target.is_empty() => {
             return format!("{} · {}", describe(&did.tool), did.target);
         }
@@ -1768,10 +1556,6 @@ fn in_tense<'a>(tense: Tense, now: &'a str, done: &'a str, failed: &'a str) -> &
     }
 }
 
-/// A turn's same step on several tabs that failed on `failed` of its `pages` (TS5): "Couldn't
-/// click on 10 pages: not found", or on some, "Couldn't click on 1 of 10 pages: not found", with
-/// no reason when they share none. None for a step whose failure isn't that shape, as one that
-/// didn't see what it looked for (TS4), which keeps its line.
 pub fn group_failed(did: &Did, failed: usize, pages: usize, reason: &str) -> Option<String> {
     let verb = words(did, Tense::Failed, false);
     if !verb.starts_with("Couldn't ") || permission_stopped(&did.tool, &did.site).is_some() {
@@ -1787,8 +1571,6 @@ pub fn group_failed(did: &Did, failed: usize, pages: usize, reason: &str) -> Opt
     })
 }
 
-/// A turn's same step on `pages` tabs, as one line: "Opened 10 pages", "Clicked “Closed” on 10
-/// pages".
 pub fn group_title(did: &Did, pages: usize, tense: Tense) -> String {
     let on = |what: &str| Did {
         site: format!("{pages} {what}"),
@@ -1806,7 +1588,6 @@ pub fn group_title(did: &Did, pages: usize, tense: Tense) -> String {
     }
 }
 
-/// A step's glyph, by its tool, from the shell's one family.
 pub fn step_glyph(tool: &str) -> &'static str {
     match tool {
         "read_page" | "snapshot" | CONSOLE | PAGE_LOG_FAILED => "icons/text-align-start.svg",
@@ -1827,27 +1608,20 @@ pub fn step_glyph(tool: &str) -> &'static str {
         "pin_tab" | "unpin_tab" => "icons/pin.svg",
         "ask" => "icons/circle-question-mark.svg",
         "upload" | "read_file" => "icons/file.svg",
-        // Three dots, as the log draws a thought (docs/ux-spec.md › Spaces › Threads).
         "thought" => "icons/ellipsis.svg",
         SEARCHED | PROGRAM_SEARCHED => "icons/search.svg",
         _ => "icons/globe.svg",
     }
 }
 
-/// What ilo judged a step's act does beyond its page (access.rs, `why_of`), once it has: a step
-/// is traced as it's called, before its page has said what the act would do.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Judged {
     #[default]
     Not,
-    /// Nothing a level may refuse: it opens, reads or acts on the page alone.
     Page,
-    /// What a level may refuse, and why, whether it was allowed or not.
     Refusable(Why),
 }
 
-/// The tools whose step keeps the product's words whatever the assistant sent: each closes a
-/// tab, or hands a file, a step or a question to the user.
 const OWN_WORDS: [&str; 6] = [
     "close_tab",
     "remove_tab",
@@ -1857,8 +1631,6 @@ const OWN_WORDS: [&str; 6] = [
     "ask",
 ];
 
-/// The tools ilo judges before they run (`Agents::check`): one under way keeps the product's
-/// words until it's judged. A run's steps are each judged as their tool is.
 const JUDGED_FIRST: [&str; 6] = [
     "click",
     "type",
@@ -1868,16 +1640,6 @@ const JUDGED_FIRST: [&str; 6] = [
     "run_steps",
 ];
 
-/// Whether a step's line is the product's account alone, whatever the assistant sent for it: the
-/// one list, so a line can't promise what the account won't. That's a step that
-/// changes something beyond its page (an order or a payment, a message sent, a request that may
-/// change something, a file saved, a sign-in, a bank's site, a tab closed or thrown away, a fenced
-/// site), one a page permission stopped, one that was `refused`, and one that waits on the user
-/// with a product's button on its row (`waiting`). A failed step keeps the assistant's words,
-/// since its account at the right says so; one the user stopped with Stop leaves no line (TS3). An act under way that ilo hasn't
-/// judged yet keeps the account alone until it has, so one that turns out to be an order never
-/// showed as anything else; a step ilo never judges, such as a scroll, is the assistant's from
-/// the start.
 pub fn product_words(did: &Did, running: bool, refused: bool, waiting: bool) -> bool {
     let beyond = match did.judged {
         Judged::Refusable(why) => why != Why::Act,
@@ -1891,9 +1653,6 @@ pub fn product_words(did: &Did, running: bool, refused: bool, waiting: bool) -> 
         || permission_stopped(&did.tool, &did.site).is_some()
 }
 
-/// What a step did, by its tool and what ilo judged it, never by any words: what a folded
-/// stretch counts (`Trace::folded`). The same fact `step_glyph` reads, so a step's glyph and its
-/// count agree (limit c). Waiting on the user is a fact of its own (`WAIT_ON_USER`), not a kind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StepKind {
     Searched,
@@ -1907,16 +1666,11 @@ pub enum StepKind {
     Scrolled,
     Requested,
     Waited,
-    /// Looked for text on the page (`check`).
     Checked,
     Thought,
-    /// Looked over, closed, pinned, split or sorted tabs.
     Tabs,
-    /// Handed a step, a file, a tab or a question to the user.
     Handed,
-    /// An act ilo judged a download, whatever its tool.
     Downloaded,
-    /// A tool no kind names, and a helper's line before its first step.
     #[default]
     Other,
 }
@@ -1950,13 +1704,10 @@ impl StepKind {
     }
 }
 
-/// Why a step failed, of the kinds a task's card says in a few words (#3702). Each is set where
-/// its failure is known, from the core's code or the app's own reason, so no wording decides it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Stopped,
     SaidNo,
-    /// Above its task's access (tier.rs).
     Outside,
     Password,
     NotWebPage,
@@ -1967,8 +1718,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// Whether the step was refused, by the user, the thread's access or the browser's own
-    /// rules, rather than tried and failed: its line is the product's account alone (TS3).
     pub fn refused(self) -> bool {
         matches!(
             self,
@@ -1977,8 +1726,6 @@ impl Kind {
     }
 }
 
-/// Why a step failed, in a few words, from its call's kind: "not found", "it's yours".
-/// Empty with none, as the step's title already says it couldn't.
 pub fn reason(kind: Option<Kind>) -> String {
     let Some(kind) = kind else {
         return String::new();
@@ -1986,7 +1733,6 @@ pub fn reason(kind: Option<Kind>) -> String {
     let reason = match kind {
         Kind::Stopped => "stopped",
         Kind::SaidNo => "you said no",
-        // The refusal's ilo line under the row says why (B1), so the row has no tail.
         Kind::Outside => "",
         Kind::Password => "password field",
         Kind::NotWebPage => "not a web page",
@@ -1998,7 +1744,6 @@ pub fn reason(kind: Option<Kind>) -> String {
     reason.to_string()
 }
 
-/// How many pages, as a count at a line's end says it: "1 page", "3 pages", and nothing for none.
 pub fn pages_counted(pages: usize) -> Option<String> {
     match pages {
         0 => None,
@@ -2007,13 +1752,9 @@ pub fn pages_counted(pages: usize) -> Option<String> {
     }
 }
 
-/// The log's entry of the user's Hand Back on a stopped task of an outside agent's: its pages are
-/// that client's again. Not a tab's own hand back after a takeover ("handed back").
 pub const PAGES_BACK: &str = "pages handed back";
-/// The activity log's action for the user's Retry (#4419).
 pub const RETRIED: &str = "retried";
 
-/// The tabs a call's arguments name, whatever its tool: its `tab`, a split's, and each of `tabs`.
 pub fn tabs_named(arguments: &Value) -> Vec<u64> {
     let one = ["tab", "split"]
         .into_iter()
@@ -2024,7 +1765,6 @@ pub fn tabs_named(arguments: &Value) -> Vec<u64> {
         .collect()
 }
 
-/// The tools that never act on the tab their connection used last.
 pub const NO_TAB_OF_ITS_OWN: [&str; 9] = [
     "open_tab",
     SEARCHED,
@@ -2037,35 +1777,19 @@ pub const NO_TAB_OF_ITS_OWN: [&str; 9] = [
     "split_tabs",
 ];
 
-/// The entry of a page that answered only over http in an agent's tab, which the core stopped
-/// where Chrome's warning would have shown and put the tab back (secure_connections_rule.h): its
-/// action and the core's reason code, neither ever shown, and what the log says of it, before
-/// the site the core's entry names.
 pub const NOT_SECURE_ACTION: &str = "open_page";
 const NOT_SECURE_REASON: &str = "not_secure";
 pub const NOT_SECURE: &str = "Not opened: no secure connection";
-/// What a click is told that went, and whose page then went on by itself to a site with no secure
-/// connection, with no page behind it, so that the core closed the tab: the core answers it with an
-/// object whose "closed" is this (browser_core.h, agent_page_done). A result, as the click isn't
-/// to be done again.
 pub const CLOSED_NOT_SECURE: &str = "not_secure";
 pub const WENT_ON_CLICKED: &str = "The click went through. Its page then went on to a site with no secure connection, which ilo doesn't open for a task, so the tab closed. Don't repeat the click.";
-/// The same for a step that isn't a click: Enter after a type, a key or a choice in a select.
 pub const WENT_ON_STEPPED: &str = "The step went through. The page then went on to a site with no secure connection, which ilo doesn't open for a task, so the tab closed. Don't repeat the step.";
-/// What an open is told whose page did so while the open still waited for it: its tab is closed,
-/// so the answer names none.
 pub const WENT_ON_NOT_OPENED: &str = "Not opened: the page went on to a site with no secure connection, which ilo doesn't open for a task.";
-/// The core's action for the same entry where the page is one the user went to and left at
-/// Chrome's warning when they handed the tab back.
 const NOT_SECURE_HANDED_BACK: &str = "handed_back_page";
 
-/// Whether `action` and `refused` are that entry's. It is the log's alone: the step that asked
-/// for the page ends by the core's own answer to it (`Failure::NotSecure`), and no other step.
 pub fn not_secure(action: &str, refused: &str) -> bool {
     matches!(action, NOT_SECURE_ACTION | NOT_SECURE_HANDED_BACK) && refused == NOT_SECURE_REASON
 }
 
-/// What an action an agent took is, for the activity log, by the name the core's entry gives it.
 pub fn describe(action: &str) -> &'static str {
     match action {
         NOT_SECURE_ACTION => NOT_SECURE,
@@ -2112,12 +1836,10 @@ pub fn describe(action: &str) -> &'static str {
         "separate_tab" => "Separated a tab from its split view",
         "list_split" => "Looked over a split view",
         "sort_tabs_by_site" => "Sorted its tabs by site",
-        // A placeholder until the lead's row (#4278).
         "put_in_folder" => "Put tabs in a folder",
         "passkey" => "Handed you a tab for your passkey",
         "ask_for_tab" => "Asked for a tab back",
         "kept" => "You kept the tab",
-        // Always refused, so what it did is that it couldn't (KT4).
         super::keep::GIVE_TO_USER => super::keep::ONLY_THE_USER,
         MOVED_ON => "Took the tab back when the page moved on",
         TYPED => "Waited while you typed",
@@ -2130,7 +1852,6 @@ pub fn describe(action: &str) -> &'static str {
         "ask" => "Asked you",
         "answered" => "You answered",
         REPLIED => "You replied",
-        // AL1–AL3 (batch 28).
         "finish" => "Replied",
         "done" => "Went quiet",
         RETRIED => "You retried it",
@@ -2170,8 +1891,6 @@ mod note_tests {
         assert!(!INSTRUCTIONS.contains("`note`") && TASK_INSTRUCTIONS.contains("`note`"));
     }
 
-    /// The most helpers a thread is told it may start, in the strand tool and in its brief, is
-    /// the count the browser stops its turn past (#4464), and no other.
     #[test]
     fn the_helpers_a_thread_is_told_it_may_start_are_the_most_it_may() {
         let most = crate::tokens::agents::helpers::MOST.to_string();
@@ -2192,9 +1911,6 @@ mod note_tests {
         }
     }
 
-    /// A task is told the same below Full access; at Full access it may finish an order it was
-    /// asked for, only as the user said it, and asks otherwise. At every level it's told never to
-    /// file, sign or accept terms it wasn't asked to, nor to take filling in for sending.
     #[test]
     fn what_a_task_is_told_of_orders_differs_by_level() {
         use crate::agents::tier::Tier;
@@ -2220,8 +1936,6 @@ mod note_tests {
         }
     }
 
-    /// A thread is told it sees the user's open tabs while it may (#4403), and with the switch off
-    /// what an outside client is, at every level.
     #[test]
     fn what_a_thread_is_told_of_the_users_tabs_follows_the_switch() {
         use crate::agents::tier::Tier;
@@ -2268,10 +1982,6 @@ mod note_tests {
         assert_eq!(plain_note(&"x".repeat(500)).chars().count(), NOTE_MOST);
     }
 
-    /// The one list of steps whose line keeps the product's words whatever the assistant sent
-    /// (limit b), case by case: what ilo judged an act does beyond its page, the tools that close
-    /// a tab or hand something to the user, a page permission, and a step that failed, stopped or
-    /// waits. A plain act on the page, judged, keeps the assistant's.
     #[test]
     fn the_steps_that_keep_the_products_words() {
         let did = |tool: &str, judged: Judged| Did {
@@ -2331,9 +2041,6 @@ mod note_tests {
         );
     }
 
-    /// A step's kind comes from its tool and what ilo judged it, whatever words came with it:
-    /// a search is a search, a click judged a download is a download, and the same tool with
-    /// another note or target is the same kind.
     #[test]
     fn a_steps_kind_is_its_tool_and_judgement_alone() {
         let did = |tool: &str, judged: Judged, says: &str| Did {
@@ -2377,8 +2084,6 @@ mod note_tests {
         );
     }
 
-    /// A step printed whole, as a log line or a failed assertion prints it, says how long its
-    /// note is and never what: the assistant's words are the trace's alone.
     #[test]
     fn a_printed_step_carries_nothing_of_its_note() {
         let mut arguments = json!({ "tab": 3, "note": "Applying the coupon first" });

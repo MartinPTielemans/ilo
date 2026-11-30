@@ -108,7 +108,6 @@ std::string Title(std::string_view title) {
   return cut;
 }
 
-// A favicon it keeps: a PNG, by its signature, of at most kShareFaviconCap bytes.
 bool KeepsFavicon(std::string_view png) {
   return !png.empty() && png.size() <= kShareFaviconCap && png.starts_with(kPng);
 }
@@ -139,7 +138,6 @@ std::string Json(const ShareSnapshot& snapshot, bool favicons) {
   if (snapshot.color) {
     dict.Set("color", base::StringPrintf("#%06x", *snapshot.color & 0xffffff));
   }
-  // OpenShare drops a longer one.
   if (!snapshot.icon.empty() && snapshot.icon.size() <= kShareIconCap) {
     dict.Set("icon", snapshot.icon);
   }
@@ -167,8 +165,6 @@ std::optional<std::string> Deflate(std::string_view in) {
   return out;
 }
 
-// |in| inflated, or nothing once it would pass kShareInflatedCap: it stops there, so a small blob
-// that inflates to a gigabyte costs the cap and no more.
 std::optional<std::string> Inflate(base::span<const uint8_t> in, bool* too_big) {
   z_stream stream = {};
   if (inflateInit2(&stream, -MAX_WBITS) != Z_OK) {
@@ -204,21 +200,17 @@ std::optional<std::string> Inflate(base::span<const uint8_t> in, bool* too_big) 
   return out;
 }
 
-// What reading the items found past the caps.
 struct Reading {
-  // Tabs and folders together, so a snapshot of nothing but empty folders is capped as one of tabs.
   size_t items = 0;
   bool too_big = false;
 };
 
-// Whether any tab in |items| has a favicon a snapshot keeps.
 bool AnyFavicon(const std::vector<ShareItem>& items) {
   return std::ranges::any_of(items, [](const ShareItem& item) {
     return item.folder ? AnyFavicon(item.items) : KeepsFavicon(item.favicon);
   });
 }
 
-// How deep |items|' folders go: 0 for none, 1 for folders of tabs alone.
 int DepthOf(const std::vector<ShareItem>& items) {
   int depth = 0;
   for (const ShareItem& item : items) {
@@ -343,7 +335,6 @@ void AppendRows(const std::vector<ShareItem>& items, std::string& out) {
       out += "</div></div>";
       continue;
     }
-    // OpenShare took only http(s) addresses, and this checks again.
     if (!ShareTakes(item.url)) {
       continue;
     }
@@ -364,7 +355,7 @@ void AppendRows(const std::vector<ShareItem>& items, std::string& out) {
   }
 }
 
-}  // namespace
+}
 
 ShareLink NewShareLink() {
   ShareLink link;
@@ -439,7 +430,6 @@ std::optional<SealedShare> SealShare(const ShareSnapshot& snapshot,
       continue;
     }
     const std::string json = Json(snapshot, with);
-    // Addresses alike deflate to little, and OpenShare stops inflating at its cap.
     if (json.size() > kShareInflatedCap) {
       continue;
     }
@@ -487,12 +477,9 @@ ShareOpened OpenShare(base::span<const uint8_t> blob, const ShareLink& link) {
   if (!json) {
     return Refused(too_big ? ShareRefusal::kTooBig : ShareRefusal::kKey);
   }
-  // Each folder is two levels of JSON, its object and its list, and the reader takes one level
-  // fewer than it's given. One folder past the cap still reads, so ReadItems says it's too deep.
   const std::optional<base::DictValue> read =
       base::JSONReader::ReadDict(*json, base::JSON_PARSE_RFC, 2 * (kShareDepthCap + 1) + 4);
   if (!read) {
-    // The key opened it, so it's a shape this version doesn't read.
     return Refused(ShareRefusal::kNewer);
   }
   const base::DictValue* dict = &*read;
@@ -515,7 +502,6 @@ ShareOpened OpenShare(base::span<const uint8_t> blob, const ShareLink& link) {
       snapshot.color = rgb;
     }
   }
-  // An emoji: a few characters at most.
   if (const std::string* icon = dict->FindString("icon"); icon && icon->size() <= kShareIconCap) {
     snapshot.icon = *icon;
   }
@@ -545,7 +531,6 @@ std::string SharePage(const ShareSnapshot& snapshot, std::string_view host) {
                             counts.folders == 1 ? " folder" : " folders"});
   }
   std::string out(kPageHead);
-  // The accent is #rrggbb from a number, so nothing of the snapshot's text reaches the style.
   base::StrAppend(&out, {"<style>:root { --accent: ", accent, "; }</style>\n<title>",
                          base::EscapeForHTML(title), "</title>\n</head>\n<body>\n<main>\n",
                          "<div class=\"from\">Shared from ilo · ", base::EscapeForHTML(host),
@@ -577,4 +562,4 @@ std::string ShareRefusedPage(bool gone, std::optional<ShareRefusal> refusal) {
                        why, "</p>\n</main>\n</body>\n</html>\n"});
 }
 
-}  // namespace browser_core
+}

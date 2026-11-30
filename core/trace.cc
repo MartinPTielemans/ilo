@@ -1,6 +1,3 @@
-// Record a Trace (docs/ux-spec.md › Record a Trace): Chromium's trace of every process, which only
-// the user starts and stops, and which goes only to the app, to save where the user picks.
-
 #include <memory>
 #include <string>
 
@@ -16,8 +13,6 @@ bool bc_trace_start(void) {
   if (tracing->IsTracing()) {
     return false;
   }
-  // Chrome's default categories, into a buffer that keeps the latest events once it's full, so a
-  // recording left running holds its last minutes rather than growing.
   return tracing->StartTracing(
       base::trace_event::TraceConfig("", base::trace_event::RECORD_CONTINUOUSLY),
       base::DoNothing());

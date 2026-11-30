@@ -29,7 +29,6 @@ using performance_manager::execution_context_priority::Vote;
 using performance_manager::execution_context_priority::VotingChannel;
 using Priority = base::Process::Priority;
 
-// Stands for Chromium's own voters, as the one that votes the frames the user sees user-blocking.
 class OtherVoter : public PriorityVoter {
  public:
   explicit OtherVoter(raw_ptr<VotingChannel>* channel) { *channel = &channel_; }
@@ -47,7 +46,6 @@ class AgentJobVoterTest : public GraphTestHarness {
  public:
   void SetUp() override {
     GraphTestHarness::SetUp();
-    // Added before any page, as the browser's is.
     auto* voting = graph()->PassToGraph(std::make_unique<PriorityVotingSystem>());
     voting->AddPriorityVoter<AgentJobVoter>();
     voting->AddPriorityVoter<OtherVoter>(&other_);
@@ -59,7 +57,6 @@ class AgentJobVoterTest : public GraphTestHarness {
     voter_ = nullptr;
     other_ = nullptr;
     GraphTestHarness::TearDown();
-    // The harness otherwise takes the graph down only in its destructor; the voter goes with it.
     TearDownAndDestroyGraph();
     EXPECT_FALSE(AgentJobVoter::Get());
   }
@@ -69,8 +66,6 @@ class AgentJobVoterTest : public GraphTestHarness {
   raw_ptr<VotingChannel> other_ = nullptr;
 };
 
-// A hidden page's process runs at the lowest priority until a job works in it, and goes back once
-// the job answers.
 TEST_F(AgentJobVoterTest, AJobLiftsItsPagesProcessUntilItEnds) {
   MockSinglePageInSingleProcessGraph tab(graph());
   EXPECT_EQ(tab.process->GetPriority(), Priority::kBestEffort);
@@ -83,7 +78,6 @@ TEST_F(AgentJobVoterTest, AJobLiftsItsPagesProcessUntilItEnds) {
   EXPECT_EQ(tab.process->GetPriority(), Priority::kBestEffort);
 }
 
-// The next job in the same page lifts it again, and an end with no job running changes nothing.
 TEST_F(AgentJobVoterTest, EachJobLiftsAndEndsOnce) {
   MockSinglePageInSingleProcessGraph tab(graph());
 
@@ -101,28 +95,23 @@ TEST_F(AgentJobVoterTest, EachJobLiftsAndEndsOnce) {
   EXPECT_EQ(tab.process->GetPriority(), Priority::kBestEffort);
 }
 
-// A read of the page is one of the agent's calls, as an act is (#4227): it gives the page the vote
-// as it starts and takes it at its answer. Under way beside an act in the same page, the page keeps
-// the vote until the last of them answers, and never ranks with the page the user is looking at.
 TEST_F(AgentJobVoterTest, AReadsCallGivesAndTakesBesideAnAct) {
   MockSinglePageInSingleProcessGraph tab(graph());
 
-  voter_->JobStarted(tab.page.get());  // The read.
+  voter_->JobStarted(tab.page.get());
   EXPECT_EQ(tab.process->GetPriority(), Priority::kUserVisible);
-  voter_->JobEnded(tab.page.get());  // Its answer.
+  voter_->JobEnded(tab.page.get());
   EXPECT_EQ(tab.process->GetPriority(), Priority::kBestEffort);
 
-  voter_->JobStarted(tab.page.get());  // An act.
-  voter_->JobStarted(tab.page.get());  // A read, while the act works.
-  voter_->JobEnded(tab.page.get());    // The first answer.
+  voter_->JobStarted(tab.page.get());
+  voter_->JobStarted(tab.page.get());
+  voter_->JobEnded(tab.page.get());
   EXPECT_EQ(tab.process->GetPriority(), Priority::kUserVisible)
       << "the first answer took the vote from the call still under way";
   voter_->JobEnded(tab.page.get());
   EXPECT_EQ(tab.process->GetPriority(), Priority::kBestEffort);
 }
 
-// A call the starved page never answers ends at its limit, and its end takes the vote back, as
-// AgentPage's limit answers the job and drops its lift; a call still under way keeps it.
 TEST_F(AgentJobVoterTest, ACallEndedAtALimitTakesItsVote) {
   MockSinglePageInSingleProcessGraph tab(graph());
   base::ScopedClosureRunner read = AgentJobVoter::Lift(tab.page->GetWeakPtr());
@@ -135,12 +124,10 @@ TEST_F(AgentJobVoterTest, ACallEndedAtALimitTakesItsVote) {
   EXPECT_FALSE(act) << "the limit didn't end the call";
   EXPECT_EQ(tab.process->GetPriority(), Priority::kUserVisible);
 
-  read = base::ScopedClosureRunner();  // Ended any other way, as a refusal, it goes too.
+  read = base::ScopedClosureRunner();
   EXPECT_EQ(tab.process->GetPriority(), Priority::kBestEffort);
 }
 
-// A page the user is looking at in the same process keeps it user-blocking, during the job and
-// after it.
 TEST_F(AgentJobVoterTest, NeverLowersAProcessTheUserSees) {
   MockSinglePageInSingleProcessGraph tab(graph());
   auto users_page = CreateNode<performance_manager::PageNodeImpl>();
@@ -156,8 +143,6 @@ TEST_F(AgentJobVoterTest, NeverLowersAProcessTheUserSees) {
   other_->SetVote(users_frame.get(), std::nullopt);
 }
 
-// A navigation that swaps the page's process mid-job: the new process has the lift from its first
-// frame, before the navigation commits, and the old one loses it once its frame goes.
 TEST_F(AgentJobVoterTest, AProcessSwapMovesTheLift) {
   MockSinglePageInSingleProcessGraph tab(graph());
   voter_->JobStarted(tab.page.get());
@@ -175,8 +160,6 @@ TEST_F(AgentJobVoterTest, AProcessSwapMovesTheLift) {
   EXPECT_EQ(next_process->GetPriority(), Priority::kBestEffort);
 }
 
-// A renderer that crashes mid-job takes its frames with it; the page's next renderer is lifted
-// while the job still runs, and the crashed one never is again.
 TEST_F(AgentJobVoterTest, ACrashedRenderersReplacementIsLifted) {
   MockSinglePageInSingleProcessGraph tab(graph());
   voter_->JobStarted(tab.page.get());
@@ -192,8 +175,6 @@ TEST_F(AgentJobVoterTest, ACrashedRenderersReplacementIsLifted) {
   EXPECT_EQ(next_process->GetPriority(), Priority::kBestEffort);
 }
 
-// A tab closed mid-job takes its vote with its page, however many jobs were under way in it.
-// Otherwise the voting system's check that no vote outlives its page stops the test.
 TEST_F(AgentJobVoterTest, ATabClosedMidJobTakesItsVote) {
   MockSinglePageInSingleProcessGraph tab(graph());
   voter_->JobStarted(tab.page.get());
@@ -203,7 +184,6 @@ TEST_F(AgentJobVoterTest, ATabClosedMidJobTakesItsVote) {
   tab.page.reset();
   EXPECT_EQ(tab.process->GetPriority(), Priority::kBestEffort);
 
-  // The next tab in that process is lifted by its own job only.
   auto next_page = CreateNode<performance_manager::PageNodeImpl>();
   auto next_frame = CreateFrameNodeAutoId(tab.process.get(), next_page.get());
   EXPECT_EQ(tab.process->GetPriority(), Priority::kBestEffort);
@@ -217,7 +197,6 @@ base::WeakPtr<const performance_manager::PageNode> PageOf(
   return static_cast<const performance_manager::PageNode*>(page)->GetWeakPtr();
 }
 
-// The user's page that loads, in a renderer of its own, beside the agent's job's.
 class UserLoadTest : public AgentJobVoterTest {
  public:
   void SetUp() override {
@@ -239,17 +218,14 @@ class UserLoadTest : public AgentJobVoterTest {
  protected:
   bool JobLifted() const { return job_->process->GetPriority() == Priority::kUserVisible; }
 
-  // The user's selected tab starts loading |navigation|.
   void StartShown(UserLoad& load, int64_t navigation = 1) {
-    load.Started(navigation, PageOf(users_->page.get()), /*shown=*/true, /*agents=*/false);
+    load.Started(navigation, PageOf(users_->page.get()), true, false);
   }
 
   std::unique_ptr<MockSinglePageInSingleProcessGraph> job_;
   std::unique_ptr<MockSinglePageInSingleProcessGraph> users_;
 };
 
-// The page the user is looking at loads: the job's page has no vote until its first visually
-// non-empty paint, then has it back.
 TEST_F(UserLoadTest, ALoadTheUserSeesTakesTheVoteUntilItPaints) {
   UserLoad load;
   EXPECT_TRUE(JobLifted());
@@ -263,7 +239,6 @@ TEST_F(UserLoadTest, ALoadTheUserSeesTakesTheVoteUntilItPaints) {
   EXPECT_TRUE(JobLifted());
 }
 
-// A load that never paints ends as it stops loading.
 TEST_F(UserLoadTest, TheLoadEndsAsItStops) {
   UserLoad load;
   StartShown(load);
@@ -271,35 +246,30 @@ TEST_F(UserLoadTest, TheLoadEndsAsItStops) {
   EXPECT_TRUE(JobLifted());
 }
 
-// A navigation that commits nothing, as a download or one the user stopped, ends the load. One
-// that commits goes on counting until the page paints.
 TEST_F(UserLoadTest, ANavigationThatCommitsNothingEndsTheLoad) {
   UserLoad load;
   StartShown(load, 1);
-  load.Finished(1, /*committed=*/true);
+  load.Finished(1, true);
   EXPECT_FALSE(JobLifted());
   load.Painted();
 
   StartShown(load, 2);
-  load.Finished(2, /*committed=*/false);
+  load.Finished(2, false);
   EXPECT_TRUE(JobLifted());
 }
 
-// A navigation the user replaced with another finishes without committing; the new one still
-// counts.
 TEST_F(UserLoadTest, AReplacedNavigationDoesntEndTheNextOnesLoad) {
   UserLoad load;
   StartShown(load, 1);
   StartShown(load, 2);
-  load.Finished(1, /*committed=*/false);
+  load.Finished(1, false);
   EXPECT_TRUE(load.counts());
   EXPECT_FALSE(JobLifted());
 
-  load.Finished(2, /*committed=*/false);
+  load.Finished(2, false);
   EXPECT_TRUE(JobLifted());
 }
 
-// A tab closed mid-load ends its load, and so does its page going from the graph first.
 TEST_F(UserLoadTest, ATabClosedMidLoadEndsIt) {
   {
     UserLoad load;
@@ -323,115 +293,101 @@ TEST_F(UserLoadTest, ATabClosedMidLoadEndsIt) {
   EXPECT_TRUE(JobLifted());
 }
 
-// A background tab of the user's, such as a page reloading itself, never takes the vote.
 TEST_F(UserLoadTest, ABackgroundTabsLoadDoesntCount) {
   UserLoad load;
   for (int navigation = 1; navigation <= 3; ++navigation) {
-    load.Started(navigation, PageOf(users_->page.get()), /*shown=*/false, /*agents=*/false);
+    load.Started(navigation, PageOf(users_->page.get()), false, false);
     EXPECT_FALSE(load.counts());
     EXPECT_TRUE(JobLifted());
     load.Painted();
   }
 }
 
-// A tab opened in front may start its navigation before it's shown: the load counts from then
-// until it paints. A tab the user leaves mid-load stops counting.
 TEST_F(UserLoadTest, ALoadCountsWhileItsTabIsShown) {
   UserLoad load;
-  load.Started(1, PageOf(users_->page.get()), /*shown=*/false, /*agents=*/false);
+  load.Started(1, PageOf(users_->page.get()), false, false);
   EXPECT_TRUE(JobLifted());
 
-  load.Shown(true, /*agents=*/false);
+  load.Shown(true, false);
   EXPECT_FALSE(JobLifted());
 
-  load.Shown(false, /*agents=*/false);
+  load.Shown(false, false);
   EXPECT_TRUE(JobLifted());
 
-  load.Shown(true, /*agents=*/false);
+  load.Shown(true, false);
   load.Painted();
   EXPECT_TRUE(JobLifted());
 
-  // Shown again once its load is over, it doesn't count.
-  load.Shown(false, /*agents=*/false);
-  load.Shown(true, /*agents=*/false);
+  load.Shown(false, false);
+  load.Shown(true, false);
   EXPECT_TRUE(JobLifted());
 }
 
-// A tab the core makes once its first navigation has started, as a tab typed in the command bar
-// is, joins that load: it counts once the tab is shown, until it paints (#3285).
 TEST_F(UserLoadTest, ATabMadeMidLoadCountsThatLoadOnceShown) {
   UserLoad load;
-  load.Joined(PageOf(users_->page.get()), /*shown=*/false, /*agents=*/false);
+  load.Joined(PageOf(users_->page.get()), false, false);
   EXPECT_FALSE(load.counts());
   EXPECT_TRUE(JobLifted());
 
-  load.Shown(true, /*agents=*/false);
+  load.Shown(true, false);
   EXPECT_TRUE(load.counts());
   EXPECT_FALSE(JobLifted());
 
-  // The joined navigation commits: the load goes on until the page paints.
-  load.Finished(7, /*committed=*/true);
+  load.Finished(7, true);
   EXPECT_FALSE(JobLifted());
   load.Painted();
   EXPECT_TRUE(JobLifted());
 }
 
-// The joined navigation, whose id the tab never heard, ends the load if it commits nothing. A
-// navigation the user starts after it is told by its id as before.
 TEST_F(UserLoadTest, AJoinedLoadEndsOnItsFirstFinishWithoutACommit) {
   UserLoad load;
-  load.Joined(PageOf(users_->page.get()), /*shown=*/true, /*agents=*/false);
+  load.Joined(PageOf(users_->page.get()), true, false);
   EXPECT_FALSE(JobLifted());
-  load.Finished(9, /*committed=*/false);
+  load.Finished(9, false);
   EXPECT_FALSE(load.counts());
   EXPECT_TRUE(JobLifted());
 
-  load.Joined(PageOf(users_->page.get()), /*shown=*/true, /*agents=*/false);
+  load.Joined(PageOf(users_->page.get()), true, false);
   StartShown(load, 12);
-  load.Finished(11, /*committed=*/false);
+  load.Finished(11, false);
   EXPECT_FALSE(JobLifted());
-  load.Finished(12, /*committed=*/false);
+  load.Finished(12, false);
   EXPECT_TRUE(JobLifted());
 
-  load.Joined(PageOf(users_->page.get()), /*shown=*/true, /*agents=*/false);
+  load.Joined(PageOf(users_->page.get()), true, false);
   load.Stopped();
   EXPECT_TRUE(JobLifted());
 }
 
-// An agent's tab is made before its Space holds it, so it can't tell it's the agent's as it joins
-// its first load; shown, it can, and its load never counts.
 TEST_F(UserLoadTest, AnAgentsTabMadeMidLoadNeverCounts) {
   UserLoad load;
-  load.Joined(PageOf(users_->page.get()), /*shown=*/false, /*agents=*/false);
-  load.Shown(true, /*agents=*/true);
+  load.Joined(PageOf(users_->page.get()), false, false);
+  load.Shown(true, true);
   EXPECT_FALSE(load.counts());
   EXPECT_TRUE(JobLifted());
   load.Painted();
   EXPECT_TRUE(JobLifted());
 }
 
-// A tab the agent has never counts, even shown. Once the user has taken it over it's theirs, and
-// its next load counts.
 TEST_F(UserLoadTest, AnAgentsTabCountsOnlyOnceTheUserHasIt) {
   UserLoad load;
-  load.Started(1, PageOf(users_->page.get()), /*shown=*/true, /*agents=*/true);
+  load.Started(1, PageOf(users_->page.get()), true, true);
   EXPECT_FALSE(load.counts());
   EXPECT_TRUE(JobLifted());
   load.Painted();
 
-  load.Started(2, PageOf(users_->page.get()), /*shown=*/true, /*agents=*/false);
+  load.Started(2, PageOf(users_->page.get()), true, false);
   EXPECT_FALSE(JobLifted());
   load.Painted();
   EXPECT_TRUE(JobLifted());
 }
 
-// Two of the user's loads: the vote comes back once both end.
 TEST_F(UserLoadTest, TheVoteComesBackWhenEveryLoadHasEnded) {
   MockSinglePageInSingleProcessGraph other(graph());
   UserLoad first;
   UserLoad second;
   StartShown(first);
-  second.Started(1, PageOf(other.page.get()), /*shown=*/true, /*agents=*/false);
+  second.Started(1, PageOf(other.page.get()), true, false);
 
   first.Painted();
   EXPECT_FALSE(JobLifted());
@@ -439,8 +395,6 @@ TEST_F(UserLoadTest, TheVoteComesBackWhenEveryLoadHasEnded) {
   EXPECT_TRUE(JobLifted());
 }
 
-// A job that starts during the user's load is lifted once the load ends, and one that ends during
-// it isn't lifted again.
 TEST_F(UserLoadTest, AJobStartingOrEndingMidLoadFollowsTheCount) {
   MockSinglePageInSingleProcessGraph next(graph());
   UserLoad load;
@@ -457,8 +411,6 @@ TEST_F(UserLoadTest, AJobStartingOrEndingMidLoadFollowsTheCount) {
   voter_->JobEnded(next.page.get());
 }
 
-// The job's tab closes during the user's load: its page took its vote along, and the load's end
-// gives none back to it, which the voting system's check that no vote outlives its page would stop.
 TEST_F(UserLoadTest, AJobsTabClosedMidLoadGetsNoVoteBack) {
   UserLoad load;
   StartShown(load);
@@ -468,5 +420,5 @@ TEST_F(UserLoadTest, AJobsTabClosedMidLoadGetsNoVoteBack) {
   EXPECT_EQ(job_->process->GetPriority(), Priority::kBestEffort);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

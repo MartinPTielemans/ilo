@@ -24,7 +24,7 @@ constexpr char kGoogleAdded[] = "browser_core.search_google_added";
 constexpr char16_t kGoogleKeyword[] = u"google.com";
 constexpr char kGoogleUrl[] = "https://www.google.com/search?q={searchTerms}";
 
-}  // namespace
+}
 
 void RegisterSearchDefaultPrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterBooleanPref(kPickForgotten, false);
@@ -43,7 +43,6 @@ void ForgetPickedDefault(PrefService* prefs) {
   if (!engine || engine->prepopulate_id != TemplateURLPrepopulateData::duckduckgo.id) {
     return;
   }
-  // Chrome reads a cleared choice as one it reset, and would tell the user so.
   const bool reset = prefs->GetBoolean(prefs::kUnacknowledgedDefaultSearchEngineResetOccurred);
   prefs->ClearPref(DefaultSearchManager::kDefaultSearchProviderDataPrefName);
   prefs->SetBoolean(prefs::kUnacknowledgedDefaultSearchEngineResetOccurred, reset);
@@ -54,7 +53,6 @@ TemplateURLData GoogleChoice() {
   data.SetShortName(u"Google");
   data.SetKeyword(kGoogleKeyword);
   data.SetURL(kGoogleUrl);
-  // As one the user added, which Chrome never replaces with the site's own.
   data.safe_for_autoreplace = false;
   data.is_active = TemplateURLData::ActiveStatus::kTrue;
   return data;
@@ -77,4 +75,4 @@ void AddGoogleChoice(PrefService* prefs, TemplateURLService* engines) {
   engines->Add(std::make_unique<TemplateURL>(GoogleChoice()));
 }
 
-}  // namespace browser_core
+}

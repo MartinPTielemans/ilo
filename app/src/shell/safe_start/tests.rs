@@ -10,8 +10,6 @@ use crate::tokens::text;
 use crate::tooltip::text_width;
 use crate::updates::Stage;
 
-/// A window with one Space and two tabs, drawn, on a host whose answer to whether this launch is a
-/// safe start a test changes.
 fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     host.ad_blocking.set(true);
@@ -36,7 +34,6 @@ fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<
     (shell, cx, host)
 }
 
-/// The host says this launch is a safe start, and the window draws again.
 fn safe(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) {
     host.safe_start.set(true);
     shell.update(cx, |_, cx| cx.notify());
@@ -51,7 +48,6 @@ fn list_bottom(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> f32 {
     shell.update(cx, |shell, _| shell.list_bottom())
 }
 
-/// A normal launch has no card and takes nothing from the foot.
 #[gpui::test]
 fn a_normal_launch_shows_no_card(cx: &mut TestAppContext) {
     let (shell, cx, _) = shell(cx);
@@ -62,8 +58,6 @@ fn a_normal_launch_shows_no_card(cx: &mut TestAppContext) {
     );
 }
 
-/// A safe start shows the card over the footer, and the list ends over it, as does an update's
-/// banner over it.
 #[gpui::test]
 fn a_safe_start_shows_the_card_and_the_foot_stands_over_it(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -79,7 +73,6 @@ fn a_safe_start_shows_the_card_and_the_foot_stands_over_it(cx: &mut TestAppConte
     assert_eq!(list_bottom(&shell, cx), bare + room + banner);
 }
 
-/// Its words wrap in a narrower sidebar, and the card grows to them rather than cutting them.
 #[gpui::test]
 fn a_narrower_sidebar_wraps_its_words_and_grows_the_card(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -97,8 +90,6 @@ fn a_narrower_sidebar_wraps_its_words_and_grows_the_card(cx: &mut TestAppContext
     );
 }
 
-/// At the narrowest sidebar neither chip's label is cut: each chip is drawn as wide as its whole
-/// label and its padding.
 #[gpui::test]
 fn at_the_narrowest_sidebar_neither_chip_is_cut(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -128,7 +119,6 @@ fn at_the_narrowest_sidebar_neither_chip_is_cut(cx: &mut TestAppContext) {
     });
 }
 
-/// Turn Back On restarts, which brings the windows back in a normal launch.
 #[gpui::test]
 fn turn_back_on_restarts(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);

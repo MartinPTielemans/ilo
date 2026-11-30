@@ -1,13 +1,3 @@
-//! The arrival: while an import runs, each Space it makes, or fills, is a card in its own colours
-//! under the profile it goes into (#1673). A card comes as the core makes its Space, its count
-//! rolls up as its pinned tabs go in, at most once a roll, and its badge ticks once they're in;
-//! until then a dot breathes there. Under it, rows for what the core adds after the Spaces:
-//! favorites, history, whose count is the one read, as the core reports only its end, and
-//! addresses. Under Reduce Motion nothing moves: cards and counts fade in place, the dot holds and
-//! the check fades in whole.
-//!
-//! Every frame it asks for is for motion under way, which ends once the import's work does.
-
 use std::time::Instant;
 
 use gpui::{
@@ -34,34 +24,22 @@ use crate::tokens::shell::import::{
 use crate::tokens::shell::task::motion::{CHIPS, CHIPS_RISE, CHIPS_STAGGER, EASE, ROLL, ROLL_RISE};
 use crate::tokens::shell::task::{SHIMMER_FROM, SHIMMER_HIGH, SHIMMER_REACH, SHIMMER_TO};
 
-/// A Space the import makes, or fills, as its card shows it.
 #[derive(Clone, Debug)]
 pub struct Card {
     pub name: String,
-    /// As a Space keeps it: an emoji, `glyph:` and one of ours, or empty.
     pub icon: String,
-    /// Its theme's main colour, if the import gives it one.
     pub color: Option<u32>,
-    /// The profile it goes into, by name, and whether the import makes it.
     pub profile: (String, bool),
-    /// Whether the import makes its Space, which stays, empty, if it's stopped.
     pub made: bool,
-    /// Its pinned tabs, and how many are in.
     pub total: usize,
     pub placed: usize,
-    /// When it came, as the core made its Space, after the cards before it.
     pub came: Instant,
-    /// When its last tab went in.
     pub done: Option<Instant>,
-    /// The count shown, and when it last rolled, from what.
     shown: usize,
     rolled: Option<(Instant, usize)>,
 }
 
 impl Card {
-    /// The count it shows at `now`: how many of its tabs are in, but changing at most once a roll,
-    /// so a fast import reads as a few steps, with the roll under way, if one is, from the count
-    /// before and how far it's gone.
     pub fn count_at(&mut self, now: Instant) -> (usize, Option<(usize, f32)>) {
         let rolled_long_ago = self
             .rolled
@@ -77,8 +55,6 @@ impl Card {
         (self.shown, rolling)
     }
 
-    /// Whether it still moves at `now`: coming, rolling, ticking, or waiting with its dot, but for
-    /// one `held` for a profile that hasn't opened, whose ⚠ holds still however long it waits.
     pub fn moving(&self, now: Instant, held: bool) -> bool {
         let since = |at: Instant| now.saturating_duration_since(at).as_secs_f32();
         since(self.came) < CHIPS
@@ -90,23 +66,17 @@ impl Card {
             }
     }
 
-    /// Whether it waits for a profile among `stalled`, which hasn't opened.
     pub fn held(&self, stalled: &[String]) -> bool {
         self.done.is_none() && stalled.contains(&self.profile.0)
     }
 }
 
-/// What the cards stand for: an import under way, some of whose profiles, `stalled`, haven't
-/// opened, or one stopped, its Spaces left empty.
 #[derive(Clone, Copy, Debug)]
 pub enum Showing<'a> {
     Running { stalled: &'a [String] },
     Stopped,
 }
 
-/// A card for each Space `plan` makes or fills, in the order the core makes them, from `came`,
-/// each `chips-stagger` after the one before; its profile from `existing`'s, or the plan's new
-/// ones.
 pub fn cards(plan: &Plan, existing: &Existing, came: Instant) -> Vec<Card> {
     let profile = |profile: ProfileRef| match profile {
         ProfileRef::Existing(id) => (existing.profiles.iter())
@@ -156,7 +126,6 @@ pub fn cards(plan: &Plan, existing: &Existing, came: Instant) -> Vec<Card> {
         .collect()
 }
 
-/// How many tabs `adds` pins, in its folders too.
 fn tabs(adds: &[Add]) -> usize {
     adds.iter()
         .map(|add| match add {
@@ -167,25 +136,19 @@ fn tabs(adds: &[Add]) -> usize {
         .sum()
 }
 
-/// The motion's ease `t` of the way through.
 fn eased(t: f32) -> f32 {
     cubic_bezier(EASE[0], EASE[1], EASE[2], EASE[3], t.clamp(0., 1.))
 }
 
-/// The check draw's curve, CSS's ease-in-out (ux-spec, Check draw).
 fn ease_in_out(t: f32) -> f32 {
     cubic_bezier(0.42, 0., 0.58, 1., t.clamp(0., 1.))
 }
 
-/// A waiting dot's strength `phase` of the way through its breath: from 0.35 up to full half way
-/// and back, as a loading tab's status dot's.
 fn breath(phase: f32) -> f32 {
     let low = crate::tokens::shell::BREATH_LOW;
     low + (1. - low) * (1. - (std::f32::consts::TAU * phase).cos()) / 2.
 }
 
-/// The cards, a group a profile, each under its name and whether the import makes it, `width`
-/// wide: the first launch's on its ground, Settings' in a group of its own.
 pub fn draw(
     cards: &mut [Card],
     look: &Look,
@@ -250,8 +213,6 @@ pub fn draw(
     }
 }
 
-/// How far under its place a card that `came` is drawn at `now`, and how far it has faded in:
-/// rising `chips-rise` into place as it fades in, or fading in place under Reduce Motion.
 pub(super) fn pose(came: Instant, now: Instant, still: bool) -> (f32, f32) {
     let t = match now >= came {
         true => eased(now.duration_since(came).as_secs_f32() / CHIPS),
@@ -261,8 +222,6 @@ pub(super) fn pose(came: Instant, now: Instant, still: bool) -> (f32, f32) {
     (rise, t)
 }
 
-/// One card: its colours from top to bottom, its glyph and badge, and its name over its count,
-/// rising into place as it comes.
 fn card_view(
     card: &mut Card,
     look: &Look,
@@ -288,7 +247,6 @@ fn card_view(
         false => (CARD_TINT_TOP, CARD_TINT_BOTTOM),
     };
     let tint = |by: f32| -> Hsla { look.surface.blend(base.opacity(by)).into() };
-    // A Space's mark is its glyph alone (#4400): one with none, or with an emoji, keeps the room.
     let glyph = match SpaceIcon::parse(&card.icon).glyph_path() {
         Some(_) => crate::space_icon::mark(&card.icon, "", CARD_GLYPH, look.ink.into()),
         None => div().size(px(CARD_GLYPH)).into_any_element(),
@@ -307,7 +265,6 @@ fn card_view(
             .text_color(look.ink.opacity(CARD_COUNT_ALPHA))
             .child(said)
     };
-    // The old count leaves upward as the new one comes from under it, or crossfades in place.
     let counted = match rolling {
         Some((from, t)) => {
             let t = eased(t);
@@ -331,9 +288,7 @@ fn card_view(
         None => count_line(said(count)),
     };
     let badge = match card.done {
-        // Nothing waits on a stopped import's empty Space.
         _ if stopped => div(),
-        // Its profile hasn't opened: ⚠, still, as the line under the rows says why.
         None if held => div()
             .size(px(BADGE))
             .flex()
@@ -377,7 +332,6 @@ fn card_view(
                 )
         }
     };
-    // Waiting on a profile that hasn't opened, it's dimmed; stopped, it's its outline alone.
     let opacity = if held { came * CARD_HELD } else { came };
     div()
         .relative()
@@ -429,17 +383,12 @@ fn card_view(
         )
 }
 
-/// Where one of what the core adds after the Spaces stands.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stage {
-    /// The core is adding them, from what was read: "Adding 12,408 pages…".
     Adding(SharedString),
-    /// In, with what came: "11,960".
     In(SharedString),
 }
 
-/// A row for what comes after the Spaces, once they're in: its glyph and name, and where it stands
-/// at its end, the words shimmering while the core adds them.
 pub fn stage_row(
     look: &Look,
     glyph: &'static str,
@@ -487,10 +436,6 @@ pub fn stage_row(
         .child(end([value.into_any_element()]))
 }
 
-/// `said` with a highlight sweeping along it, a character at a time, from the row's grey to the
-/// ink at `shimmer-high`, as a task's status while it works; still, under Reduce Motion. GPUI keeps
-/// the text's own alpha under a highlight's colour, so the words are drawn at the peak and each
-/// part fades down from it, as the card's status does (Palette::lit_highlight).
 fn shimmering(said: &SharedString, look: &Look, phase: f32, still: bool) -> gpui::AnyElement {
     if still {
         return StyledText::new(said.clone()).into_any_element();
@@ -514,7 +459,6 @@ fn shimmering(said: &SharedString, look: &Look, phase: f32, still: bool) -> gpui
     div().text_color(peak).child(words).into_any_element()
 }
 
-/// The rows after the cards: favorites, history and addresses, each that the import brings.
 pub fn stages(look: &Look, rows: Vec<Div>) -> Option<Div> {
     (!rows.is_empty()).then(|| group(look, rows))
 }
@@ -541,8 +485,6 @@ mod tests {
         }
     }
 
-    /// A count changes at most once a roll: tabs going in faster show as a few steps, each the
-    /// count then, and the last one shows once the roll before it is over.
     #[test]
     fn a_count_changes_at_most_once_a_roll() {
         let start = Instant::now();
@@ -563,8 +505,6 @@ mod tests {
         assert_eq!(card.count_at(at(ROLL * 3.)), (9, None));
     }
 
-    /// A card rises into place as it fades in; under Reduce Motion it fades in place, and its
-    /// count, its check and its dot don't move either.
     #[test]
     fn under_reduce_motion_no_card_moves() {
         let start = Instant::now();

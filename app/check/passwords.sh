@@ -1,30 +1,5 @@
 # check.sh runs this at 270.
-# A page's submitted login brings our offer to save its password, a card 18 in from the page
-# card's top right corner, which keeps its place through a resize. Showing another tab closes it,
-# and showing the tab again doesn't bring it back, but the key after the host in the URL field
-# does. Japanese input composes in its username field, where return commits it without saving;
-# return saves the username as left in the field, and the login page fills the saved password in
-# after, with a key that opens the Site Controls. Chrome's dropdown under the username field fills
-# the login in again once the password is cleared. Blink's eye in the password field shows once a
-# password is typed into it, never for the one filled in, and goes with the field's focus. A
-# changed password brings the offer to update it, and escape there declines. On another site,
-# Never answers, and that site's Site Controls list it in a Passwords row whose menu takes it off
-# Never. On the first site, the row names the login, All Passwords… lists it in Settings, whose
-# Remove asks first and whose Manage Passwords… opens Chrome's page listing it, and the row's
-# Remove asks in the browser window's dialog and removes it, which Settings hears. Then a sign-up
-# form's new-password field offers Chrome's strong password, where Choose Your Own leaves the field
-# to the user and Use Strong Password fills it and saves it, with no offer. Last, Settings' Offer
-# to save passwords, switched off, keeps the next login from bringing the offer, and Save and fill
-# addresses switches off and on. A form's address brings Chrome's offer to save it, which return
-# saves, and a card's, which escape declines. Settings' Passwords tab lists the address, then a card
-# return saves, and each Remove asks first and removes it. Save and fill addresses and payment
-# methods, switched off, keep a new address and the card from bringing an offer. On the Mac, Edit ›
-# AutoFill, in place of the system's, opens Chrome's dropdown at the field with the focus, and with
-# none, Settings › Passwords. Each run has a profile of its own, which no other run or the owner's
-# copy reaches.
 
-# The login page, in a new profile, whose passwords start empty, with a DevTools client that sees
-# the eye in its password field (check/cdp.py).
 serve
 log="$out/passwords.log"
 cdp_log="$out/passwords-cdp.log"
@@ -35,8 +10,6 @@ start_with_cdp "${site}login.html" "$passwords_profile" /login.html
 await_load
 await '^browser: title [0-9]* login$' || fail "the login page didn't draw"
 tab=$(today)
-# Asks cdp.py whether the eye in the password field shows until it says $1, for up to 10 s, as the
-# page takes keys and focus a moment after they're sent, or fails with $2.
 eye() {
   for _ in $(seq 100); do
     asked=$(grep -c '^cdp: reveal ' "$cdp_log" || true)
@@ -49,19 +22,13 @@ eye() {
   done
   fail "$2: cdp.py said $(grep '^cdp: ' "$cdp_log" | tail -1)"
 }
-# The username field, across the top of the page, and the password field under it.
 send click 600 60
 if [ "$active" != 1 ]; then
-  # Quits before cdp.py's pipe closes: the browser ends by itself as the pipe goes, and a quit
-  # asked then finds it ending, which the Mac answers with an error (#3870).
   quit
   exec 5>&-
   echo "skip: passwords. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# Logs in on the page shown with password $1, once a click has put the caret in its username field.
-# Each field is typed into only once the page says it has the caret: a click or Tab the page drops
-# would put the password in the username field, and the form would go with none (#3846).
 log_in() {
   expect "^browser: title $tab user [0-9]*\$" "the click didn't put the caret in the username field"
   send key a cmd
@@ -72,15 +39,12 @@ log_in() {
   send type "$1"
   send key return
 }
-# Waits for the page's login to bring an offer of kind $1, and for its card to take input. Sets $ox
-# and $oy to where the card is in the browser window.
 offered() {
   expect "^browser: offer $tab $1 check@example.test " "the login brought no offer to $1"
   expect '^browser: offer shown$' "the offer to $1 wasn't shown"
   expect "^browser: offer $tab takes input\$" "the offer to $1 never took input"
   offer_place
 }
-# Sets $ox and $oy to where the offer's card is in the browser window.
 offer_place() {
   send layout
   child=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep '^browser: layout child' |
@@ -90,20 +54,16 @@ offer_place() {
   oy=${child#*,}
   oy=${oy%% *}
 }
-# The offer's window has the keyboard, in its username field for a login.
 in_offer() {
   [ "$key" = GPUIPanel ] && [ "$focus" = GPUIView ] ||
     fail "$1: the keyboard is in $key, on $focus"
 }
-# Where to click in the offer's username field, and on its Never, at the left of its buttons.
 offer_field() {
   echo "$((ox + 56)) $((oy + 70))"
 }
 offer_never() {
   echo "$((ox + 24)) $((oy + 150))"
 }
-# The card is 8 in from the page's top right corner. The layout's y counts from the content's
-# bottom.
 check_offer() {
   read -r content height page_x page_y page_w page_h << EOF
 $(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout content' | sed -n \
@@ -124,7 +84,6 @@ child=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep '^browser: layout c
   grep ' 320x180$' | head -1 | sed 's/^browser: layout child //')
 check_offer "after a resize"
 
-# Another tab closes the offer, and coming back doesn't bring it back.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type "${site#http://}welcome.html"
@@ -133,20 +92,14 @@ expect '^browser: offer hidden$' "showing another tab didn't hide the offer"
 expect "^browser: offer $tab gone\$" "showing another tab didn't close Chrome's offer"
 switch "$(($(pinned | wc -w) + 2)) cmd" "$tab"
 back=$step
-# The command bar opening and closing takes longer than the core reporting an offer.
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"
 sed -n "/^browser: drive $back: /,\$p" "$log" | grep -q '^browser: offer shown$' &&
   fail "showing the tab again brought its closed offer back"
-# The key after the host stays for the offer, and a click on it brings the offer back, which Not
-# Now answers.
 grep -q "^browser: key $tab offer\$" "$log" || fail "the offer gave its tab no key"
-# Where the key was drawn last, its centre in the window.
 key_at() { grep '^browser: key drawn at ' "$log" | tail -1 | cut -d' ' -f5-6; }
-# The pointer on the key hovers the sidebar, whose tools come out in the URL field and move the
-# key: it's clicked where it is with them out, or the press can land on what took its place.
 click_key() {
   if [ "$(grep '^browser: sidebar tools ' "$log" | tail -1)" != "browser: sidebar tools shown" ]; then
     send move $(key_at)
@@ -168,7 +121,6 @@ expect '^browser: offer hidden$' "declining didn't hide the offer the key brough
 go_from_bar "${site#http://}login.html"
 expect "^browser: title $tab login\$" "the login page didn't load again"
 
-# Japanese input composes in the offer's username field, and return commits it without saving.
 send click 600 60
 log_in hunter2.check
 offered save
@@ -185,7 +137,6 @@ send key return
 [ "$marked" = none ] || fail "return didn't commit the composition: marked $marked"
 send ime off
 ../tools/window-screenshot.sh "$pid" "$out/password-offer-ime.png" || fail "no window to capture"
-# Return saves the username as the field has it.
 send key a cmd
 send type check@example.test
 send key return
@@ -195,11 +146,8 @@ expect "^browser: offer $tab answered Accept check@example.test\$" "return didn'
 expect '^browser: offer hidden$' "saving didn't hide the offer"
 expect "^browser: offer $tab gone\$" "saving didn't close Chrome's offer"
 
-# The login page fills the saved password in. A changed one brings the offer to update it, and
-# escape declines.
 go_from_bar "${site#http://}login.html"
 expect "^browser: title $tab filled\$" "the login page didn't fill the saved password in"
-# The saved login gives the page a key, and a click on it opens the Site Controls, which list it.
 await "^browser: key $tab saved\$" || fail "the saved login gave the page no key"
 click_key
 expect "^browser: key $tab clicked\$" "a click on the saved login's key didn't reach it"
@@ -208,8 +156,6 @@ expect '^browser: command site-controls via key$' \
 expect '^browser: site controls settled$' "the Site Controls the key opened didn't settle"
 send key escape
 expect '^browser: site controls hidden$' "escape didn't close the Site Controls the key opened"
-# The login page opened in a new tab from ⌘T has the key from its first page too, though Chrome
-# starts that page's load before the core makes the tab (#3348). ⌘W gives tab $tab back.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type "${site#http://}login.html"
@@ -225,20 +171,12 @@ send key w cmd
 expect '^browser: selected [0-9]*\( in .*\)\{0,1\}$' "⌘W on the new tab at the login page showed no other tab"
 [ "$(since | sed -n 's/^browser: selected \([0-9]*\).*/\1/p' | tail -1)" = "$tab" ] ||
   switch "$(($(pinned | wc -w) + 2)) cmd" "$tab"
-# Sets listed to the browser window's child windows, a frame a line, Chrome's dropdown among them,
-# and children to how many. In this shell, never in $(…), where send's count of the driver's steps
-# would be lost.
 count_children() {
   send layout
   listed=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep '^browser: layout child' || true)
   children=$(printf '%s' "$listed" | grep -c . || true)
 }
-# Waits up to 30 s for a child window $before didn't list, Chrome's dropdown, or fails with $1. A
-# key sent before the dropdown shows opens it instead of reaching it (#2772). By its frame, not the
-# count: a dropdown in another field can still be closing as the new one shows.
 dropdown_shown() {
-  # Its own clock: each look's send starts a wait of its own, which resets wait_began, so a deadline
-  # on that never came and a dropdown that never showed polled until the run's time ran out.
   local looked_from=${SECONDS:-$(date +%s)}
   while :; do
     count_children
@@ -248,7 +186,6 @@ dropdown_shown() {
   seen="the child windows before the click: ${before:-none}; at the last look: ${listed:-none}"
   fail "$1 in 30 s; $seen"
 }
-# Waits for Chrome's dropdown to close, after escape, or fails with $1.
 dropdown_gone() {
   send key escape
   for _ in $(seq 30); do
@@ -257,8 +194,6 @@ dropdown_gone() {
   done
   fail "$1"
 }
-# With the password cleared, a click in the username field shows Chrome's dropdown under it, where
-# down previews the saved login and return fills it in again.
 send click 600 60
 send key tab
 send key a cmd
@@ -276,8 +211,6 @@ expect "^browser: title $tab filled\$" "down didn't preview the saved login"
 sleep 0.6
 send key return
 expect "^browser: title $tab chosen\$" "Chrome's dropdown didn't fill the saved login in"
-# The password filled in shows no eye in its field, and one typed into the emptied field does,
-# until the field loses focus.
 send click 600 60
 send key tab
 eye hidden "the eye showed for the password filled in"
@@ -297,7 +230,6 @@ send key escape
 expect "^browser: offer $tab answered NotNow check@example.test\$" "escape didn't decline"
 expect '^browser: offer hidden$' "declining didn't hide the offer"
 
-# On another site, Never answers.
 go_from_bar "localhost:$port/login.html"
 expect "^browser: title $tab login\$" "the login page didn't load on localhost"
 send click 600 60
@@ -307,8 +239,6 @@ send click $(offer_never)
 expect "^browser: offer $tab answered Never check@example.test\$" "Never didn't answer"
 expect '^browser: offer hidden$' "Never didn't hide the offer"
 
-# The Site Controls list the site set to Never in a Passwords line, whose menu takes it off Never at
-# once. The panel logs where it drew the line.
 last_controls() { grep '^browser: site controls http' "$log" | tail -1; }
 controls="^browser: site controls http://localhost:$port: "
 bar_command site-controls "Site Controls" "site controls"
@@ -328,10 +258,6 @@ expect "${controls}[^;]*; [^;]*\$" \
 send key escape
 expect '^browser: site controls hidden$' "escape didn't close the Site Controls"
 
-# On the first site the row names the saved login, and All Passwords… lists it in Settings, whose
-# Remove asks in an alert, where Cancel keeps it. With one profile there's no pop-up, so the box at
-# the top holds the profile's offers to save passwords, addresses and cards, where Save and fill
-# addresses switches off and on again. Settings logs where it draws each.
 go_from_bar "${site#http://}login.html"
 expect "^browser: title $tab filled\$" "the login page didn't fill the saved password in again"
 controls="^browser: site controls http://127.0.0.1:$port: "
@@ -352,8 +278,6 @@ expect "^browser: passwords [0-9]*: 127.0.0.1:$port check@example.test\$" \
   "Settings didn't list the saved login alone: $(grep '^browser: passwords ' "$log" | tail -1)"
 ../tools/window-screenshot.sh "$pid" "$out/settings-passwords.png" || fail "no window to capture"
 post clickkey $(drawn "remove login 0")
-# Settings asks in an alert, the Mac's or Windows' task dialog, and on Linux, which has none, in its
-# dialog, where escape cancels. The dialog covers Settings, taking its keys, until it has gone.
 asks=alert
 [ "$(uname)" = Linux ] && asks=dialog
 expect "^browser: $asks shown Remove the password for “check@example.test” on 127.0.0.1:$port?\$" \
@@ -363,8 +287,6 @@ if [ "$asks" = dialog ]; then
   send key escape
   expect '^browser: dialog hidden$' "escape didn't cancel Settings' dialog"
 else
-  # The alert runs a loop of its own, where the UI's tasks and timers go on: held open a while, none
-  # may find the UI in an update, which GPUI would drop or panic on (#1358).
   asked=$(wc -l < "$log")
   sleep 2 # the alert held open, its loop running the UI's timers
   send choose Cancel
@@ -377,11 +299,6 @@ click_in_sight "switch save and fill addresses"
 expect '^browser: save and fill addresses off$' "a click on Save and fill addresses didn't switch it off"
 click_in_sight "switch save and fill addresses"
 expect '^browser: save and fill addresses on$' "a second click didn't switch addresses back on"
-# Manage Passwords…, under the box of the login's row, opens Chrome's password manager page in a
-# new tab, where a search for the username finds the login. Its device check guards only Show,
-# Copy, a login's details and Export, which the run never asks for, so no prompt comes. It opened
-# over the login page's tab, but the search typed in its address ends the way back, as Chrome's
-# does, so ⌘W shows the top Today tab, the welcome page's, and ⌘2 the login page's under it.
 post clickkey $(drawn "manage passwords")
 expect '^browser: manage passwords [0-9]*$' "a click on Manage Passwords… didn't run it"
 expect '^browser: settings hidden$' "Manage Passwords… didn't hide Settings"
@@ -393,7 +310,6 @@ manager=$(grep '^browser: loaded [0-9]* chrome://password-manager/passwords$' "$
 go_from_bar 'chrome://password-manager/passwords?q=check@example.test'
 await "^browser: loaded $manager chrome://password-manager/passwords?q=check\(@\|%40\)example.test\$" ||
   fail "Chrome's password manager page didn't search for the login"
-# Asks cdp.py, for up to 10 s, until the page has drawn its list.
 for _ in $(seq 100); do
   asked=$(grep -c '^cdp: shows ' "$cdp_log" || true)
   echo "shows chrome://password-manager/ check@example.test" >&5
@@ -414,14 +330,9 @@ welcome=$(today | cut -d' ' -f1)
 expect "^browser: selected $welcome\( in .*\)\{0,1\}\$" \
   "closing Chrome's password manager page, searched from the bar, didn't show the top Today tab"
 switch "$(($(pinned | wc -w) + 2)) cmd" "$tab"
-# On the Mac, Manage Passkeys… beside it opens Chrome's list of the passkeys the Mac keeps for the
-# profile, in a new tab, where each can be deleted: the one place they're listed, which Chrome's
-# password manager links to only once there's one (#2354). The run's build holds no keychain group
-# for them, so the list has none.
 if [ "$(uname)" = Darwin ]; then
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings"
-  # Settings opens where it was left, which this run's steps before left at Passwords.
   if [ "$(grep '^browser: settings shown ' "$log" | tail -1)" != "browser: settings shown Passwords" ]; then
     settings_drew
     send clickkey $(drawn "toolbar Passwords")
@@ -439,17 +350,12 @@ if [ "$(uname)" = Darwin ]; then
   ../tools/window-screenshot.sh "$pid" "$out/passkeys-list.png" || fail "no window to capture"
   send key w cmd
   expect "^browser: tab $passkeys closed\$" "⌘W didn't close Chrome's list of passkeys"
-  # Nothing typed in it, it goes back to the login page's tab it opened over (#3813), and ⌘1 and
-  # ⌘2 then go to the welcome page's tab above it and back.
   expect "^browser: selected $tab\( in .*\)\{0,1\}\$" \
     "closing Chrome's list of passkeys didn't show the login's tab it opened over"
   switch "$(($(pinned | wc -w) + 1)) cmd" "$welcome"
   switch "$(($(pinned | wc -w) + 2)) cmd" "$tab"
 fi
 
-# The row's Remove closes the panel and asks in the browser window's dialog, where return removes
-# the login, and Settings, which asked for the logins, hears that it's gone. A click on the page
-# gives the browser window the keyboard back.
 send click $page_point
 bar_command site-controls "Site Controls" "site controls"
 expect '^browser: site controls settled$' "the Site Controls didn't open again"
@@ -467,16 +373,6 @@ expect "^browser: remove login [0-9]* 127.0.0.1:$port check@example.test\$" \
   "return didn't remove the login"
 expect "^browser: passwords [0-9]*: none\$" "Settings didn't hear the login was removed"
 
-# With no login saved for the site, Chrome's popup in a sign-up form's new-password field offers
-# Choose Your Own and Use Strong Password, and previews its password in the field. Up selects
-# Choose Your Own, whose return leaves the field to the user. On the page again, up then down
-# selects Use Strong Password, whose return fills the password in; Chrome saves it in the profile,
-# which Settings hears, and the sign-up brings no offer to save it. Made-up usernames only. Up
-# first, since the popup's first down selects Choose Your Own on 156 and Use Strong Password on
-# 157, where up selects Choose Your Own on both, and either key then moves to the other button.
-# Loads the sign-up page and types username $1, then tab takes the keyboard to the password field,
-# where down brings the popup: Chrome's desktop Autofill opens on a click, typing or an arrow key in
-# a field, not on focus from the keyboard.
 generation_offered() {
   go_from_bar "${site#http://}signup.html"
   expect "^browser: title $tab signup\$" "the sign-up page didn't load"
@@ -503,8 +399,6 @@ send key return
 expect "^browser: title $tab welcome\$" "the sign-up didn't go through"
 none_since "^browser: offer $tab " || fail "the generated password brought an offer to save it"
 
-# Chrome offers a strong password only while Offer to save passwords is on, so it switches off last,
-# in Settings' Passwords tab, which the Site Controls show again from the generated login's row.
 bar_command site-controls "Site Controls" "site controls"
 expect "${controls}.*; passwords 127.0.0.1:$port new@example.test\$" \
   "the Site Controls didn't list the generated login: $(last_controls)"
@@ -522,9 +416,6 @@ expect '^browser: offer to save passwords off$' "a click on Offer to save passwo
 send key w cmd
 expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 
-# Switched off, the profile doesn't offer to save the next login. The page it posts to loading, and
-# the command bar opening and closing, take longer than the core reporting an offer. A click on the
-# page gives the browser window the keyboard back from Settings.
 send click $page_point
 go_from_bar "${site#http://}login.html"
 expect "^browser: title $tab login\$" "the login page didn't load after the sign-up"
@@ -539,11 +430,6 @@ expect '^browser: command bar hidden$' "escape didn't close the command bar"
 sed -n "/^browser: drive $off: /,\$p" "$log" | grep -q "^browser: offer $tab " &&
   fail "the login brought an offer with Offer to save passwords off"
 
-# A form's address brings Chrome's offer to save it, in the same card with its lines to read,
-# which takes the keyboard when clicked, and return saves it; the form then offers it in Chrome's
-# dropdown.
-# A card's offer names it by its last four digits, and escape declines it. Made-up data only.
-# Types $1 in the form's first field, then each of the rest after a tab, and submits it.
 submit_form() {
   send click 600 60
   send type "$1"
@@ -554,8 +440,6 @@ submit_form() {
   done
   send key return
 }
-# Waits for the page's form to bring an offer of kind $1, and for its card to take input, then
-# gives the card the keyboard with a click on its title, as the login's takes it.
 offered_to_save() {
   expect "^browser: offer $tab $1 [0-9]*\$" "the $1 form brought no offer to save it"
   expect '^browser: offer shown$' "the offer to save the $1 wasn't shown"
@@ -591,9 +475,6 @@ send key escape
 expect "^browser: offer $tab answered NotNow \$" "escape didn't decline the card"
 expect "^browser: offer $tab gone\$" "declining the card left Chrome's offer open"
 
-# Edit › AutoFill, in the Mac's menu bar, the only one: ilo's group after Find, in place of the
-# system's, opens Chrome's dropdown at the field the page's focus is in, as a click in it does, and
-# Passwords… one with every login. With the page's focus off its fields, Settings › Passwords.
 if [ "$(uname)" = Darwin ]; then
   send menubar Edit
   edit='^browser: menu bar Edit: '
@@ -620,9 +501,6 @@ if [ "$(uname)" = Darwin ]; then
   expect "^browser: autofill $tab dropdown\$" "Edit › AutoFill › Passwords… didn't find the field"
   dropdown_shown "Edit › AutoFill › Passwords… showed no dropdown at the focused field"
   dropdown_gone "escape didn't close the dropdown of logins"
-  # A click below the form takes the page's focus off its fields, which the core hears from the
-  # page after the click's done. On the page: the window's content is 700 tall and the page ends
-  # 10 above that, so a click at 700 lands on the window's edge, which leaves the field focused.
   send click 600 600
   expect "^browser: title $tab unfocused\$" "a click below the form left a field with the page's focus"
   send menu "AutoFill › Credit Card…"
@@ -635,10 +513,6 @@ if [ "$(uname)" = Darwin ]; then
 else
   echo "skip: Edit › AutoFill: the menu bar is the Mac's alone."
 fi
-# Settings' Passwords tab, which ⌘, shows again, lists the saved address under the logins, and its
-# Remove asks first, as a login's does, and removes it, which Settings hears. The card declined
-# isn't listed.
-# Settings says "autofill <profile>: …"; the core's "autofill <tab> no field" isn't its count.
 saved_autofill() { grep '^browser: autofill [0-9]*: ' "$log" | tail -1 | sed 's/^browser: autofill [0-9]*: //'; }
 send key , cmd
 expect '^browser: settings shown Passwords$' "⌘, didn't show Settings' Passwords tab again"
@@ -667,8 +541,6 @@ done
 [ "$(saved_autofill)" = "0 addresses, 0 cards" ] ||
   fail "Settings didn't hear the address was removed: $(saved_autofill)"
 
-# A card return saves is listed too, its network and expiry over its name and never a digit of its
-# number, and its Remove asks first and removes it.
 send key w cmd
 expect '^browser: settings hidden$' "⌘W didn't hide Settings after removing the address"
 send click $page_point
@@ -707,9 +579,6 @@ done
 [ "$(saved_autofill)" = "0 addresses, 0 cards" ] ||
   fail "Settings didn't hear the card was removed: $(saved_autofill)"
 
-# Save and fill addresses and Save and fill payment methods, switched off for the profile, keep a
-# new address and the card just removed from bringing an offer. The pages they post to loading,
-# and the command bar opening and closing, take longer than the core reporting an offer.
 click_in_sight "switch save and fill addresses"
 expect '^browser: save and fill addresses off$' "a click on Save and fill addresses didn't switch it off"
 click_in_sight "switch save and fill payment methods"

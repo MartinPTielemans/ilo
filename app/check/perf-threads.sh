@@ -1,20 +1,4 @@
 # check.sh runs this at 846, only when named.
-# What a thread costs the browser while it waits, and what kept threads cost a launch, on the Mac,
-# measured as perf measures (check/lib.sh's perf_ helpers), on perf's page:
-# - A thread waiting on the user, its knot moving, at 1 tab and at 20: idle CPU and wakeups by kind
-#   of process over a minute, beside the same tabs with no thread, measured first.
-# - The same thread with the sidebar hidden, where it waits as a knot at the window's edge.
-# - Launches with 10, 100 and 1,000 kept threads, 5 each, seeded by tools/seed-kept-threads.py into
-#   the check's own profile before each, as a launch removes all but 10: link to page painted and
-#   the launch window on screen.
-# A build that draws no waiting knot logs no line for it, and one that draws no edge knot shows no
-# child window for it in the driver's layout (nothing logs whether it shows, #4091); that leg says
-# "skip: ...: not in this build" and counts as a skip: a leg that measured nothing never passes.
-# Its threads run on a stand-in for Claude Code's claude, in a home of the run's own, which every
-# launch here gets with a login shell that gives the stand-in's folder alone, so the app never finds
-# or runs the user's claude. The stand-in answers the app's sign-in and model asks, and a thread's
-# turn by asking the user a question through the browser's own MCP server, which holds the thread
-# waiting until the app ends it. Measure on a quiet Mac, on its built-in screen.
 
 [ "$(uname)" = Darwin ] || {
   echo "skip all: perf-threads. Its stand-in claude and the knots it measures are the Mac's."
@@ -27,10 +11,7 @@ mkdir -p "$perf_dir"
 on_cpu=$(runner_cpu)
 perf_page
 echo "perf: on $on_cpu"
-# The line a build with the waiting knot logs as it draws one.
 knot_moving() { echo "^browser: task card $1 knot moving\$"; }
-# Whether the window has a child window, which with the sidebar hidden and in and a thread waiting is
-# the tab at its edge, as the driver's layout lists it.
 edge_knot_shown() {
   send layout
   sed -n "/^browser: drive $step: /,\$p" "$log" | grep -q '^browser: layout child'
@@ -39,13 +20,10 @@ edge_knot_shown() {
 home="$PWD/$out/threads-home"
 rm -rf "$home"
 mkdir -p "$home/bin"
-# The login shell the app asks for its PATH, which answers the stand-in's folder and the system's.
 cat > "$home/login-shell" << EOF
 #!/bin/sh
 printf '%s' '$home/bin:/usr/bin:/bin:/usr/sbin:/sbin'
 EOF
-# The stand-in, in the system's Perl, which a task's box lets its program start where it doesn't
-# the run's Python.
 cat > "$home/bin/claude" << 'PL'
 #!/usr/bin/perl
 use strict;
@@ -93,18 +71,13 @@ send_line({id => 2, method => "tools/call",
 kill "TERM", $bridge;
 PL
 chmod +x "$home/login-shell" "$home/bin/claude"
-# Threads on, run on claude, as the app saves them.
 printf '{"threads":true,"other_apps":false,"agents":[],"tasks":{"default":"claude"}}' \
   > "$profile_dir/Agents"
-# The stand-in says it's signed in, which the browser believes only beside its box's sign-in.
 claude_box_signed_in
-# Runs the browser, with the NAME=value words before it, in the run's own home, login shell and
-# PATH, as every launch here is. Only ever run in the background: it execs.
 threads_browser() {
   exec env HOME="$home" ZDOTDIR="$home" SHELL="$home/login-shell" \
     PATH="$home/bin:/usr/bin:/bin:/usr/sbin:/sbin" BROWSER_PROFILE_DIR="$profile_dir" "$@"
 }
-# Waits up to $2 tenths of a second for a line matching $1 in the run's log.
 threads_shows() {
   for _ in $(seq "$2"); do
     grep -q "$1" "$log" && return 0
@@ -113,7 +86,6 @@ threads_shows() {
   done
   return 1
 }
-# A driven launch, logged as $1, on perf's page as $2.
 threads_launch() {
   log="$perf_dir/$1.log"
   step=0
@@ -126,7 +98,6 @@ threads_launch() {
   loaded=$(date +%s)
   send click $page_point
 }
-# Opens perf's page as $1 in a new tab from ⌘T's bar.
 threads_open() {
   send key t cmd
   expect '^browser: command bar shown$' "⌘T didn't open the command bar for $1"
@@ -135,17 +106,14 @@ threads_open() {
   expect_late "^browser: title [0-9]* $1 fcp " "$1 didn't paint in its new tab"
   loaded=$(date +%s)
 }
-# Asks a thread from ⌘T, and waits until it waits on the user: $thread is its agent.
 threads_ask() {
   send key t cmd
   expect '^browser: command bar shown$' "⌘T didn't open the command bar for a thread"
   send type "Pick a seat"
   send key tab
   expect '^browser: command bar asks an agent$' "⇥ didn't make what was typed a thread"
-  # A launch looks for no CLI: the ask's first showing in a run does (Agents::task_ask_shown).
   await "^browser: task agent claude is SignedIn at $home/bin/claude\$" ||
     fail "the ask didn't find the stand-in signed in: $(grep '^browser: task agent claude ' "$log")"
-  # The bar hears of it a turn after the look logs it, and a ↩ before then has nothing to run on.
   expect '^browser: command bar agents: Claude$' "the bar didn't list the stand-in it found"
   send key return
   expect '^browser: command bar runs a task on claude$' "↩ didn't run the thread on the stand-in"
@@ -155,18 +123,15 @@ threads_ask() {
   expect_late "^browser: task card $thread Waiting " \
     "the thread didn't wait on the user: $(grep "^browser: task card $thread " "$log" | tail -1)"
 }
-# Hides the sidebar, or shows it, by ⌘S: $1 is the state it ends in.
 threads_sidebar() {
   send key s cmd
   expect "^browser: sidebar $1\$" "⌘S didn't leave the sidebar $1"
 }
-# Quits, and clears what the session kept, so the next launch starts with no thread.
 threads_quit() {
   quit
   rm -rf "$profile_dir/Kept tasks" "$profile_dir/Kept threads"
 }
 
-# Which knots the build draws: a short launch with a thread waiting, then the sidebar hidden.
 threads_launch probe probe
 threads_ask
 knot=
@@ -185,8 +150,6 @@ skipped=
 [ -n "$edge" ] ||
   echo "skip: the edge knot: not in this build, whose window shows no child window for it"
 
-# A session at $1 tabs of perf's page: idle with no thread, then with one waiting, then with it
-# waiting at the window's edge, each where the build draws its knot.
 threads_session() {
   threads_launch "session-$1" "s$1-1"
   n=2
@@ -227,8 +190,6 @@ if [ -n "$knot$edge" ]; then
   [ -z "$edge" ] || measured="${measured}the edge knot at 1 and 20 tabs, "
 fi
 
-# Kept threads at launch. A warm launch first, not measured, that stays the minute a profile's first
-# session takes to settle its filters, so each launch after is on the same profile, as a user's.
 log="$perf_dir/warm.log"
 rm -f "$saved" "$launch_frame"
 threads_browser BROWSER_URL="$page?warm" "$browser" < /dev/null > "$log" 2>&1 &
@@ -236,7 +197,6 @@ pid=$!
 await "^browser: title [0-9]* warm fcp " || fail "the warm launch's page didn't paint"
 perf_until $(($(date +%s) + 60))
 threads_quit
-# Seeds $1 kept threads into the check's profile, through a new folder in it the tool fills.
 threads_seed() {
   rm -rf "$profile_dir/Kept tasks" "$profile_dir/Kept threads" "$profile_dir/seed"
   python3 -I ../tools/seed-kept-threads.py "$profile_dir/seed" "$1" > /dev/null ||
@@ -264,7 +224,6 @@ for count in 10 100 1000; do
     echo $((fcp - launched)) >> "$perf_dir/kept-$count-link"
     sed -n 's/^browser: launch window at \([0-9.]*\) ms$/\1/p' "$log" | head -1 \
       >> "$perf_dir/kept-$count-window"
-    # It read them all: it brings back 10 and removes the rest, through the stand-in.
     await "^browser: $kept tasks of a run before are kept\$" ||
       fail "launch $id didn't bring back $kept of its $count kept threads"
     [ $count -le 10 ] || await "^browser: kept tasks: $((count - 10)) removed, 0 couldn't be\$" ||

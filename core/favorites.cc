@@ -29,30 +29,21 @@ namespace browser_core {
 
 namespace {
 
-// Past the last of a list.
 constexpr size_t kEnd = std::numeric_limits<size_t>::max();
 
-// One favorite's tab.
 struct Fav {
   GURL url;
-  // Its profile's directory.
   std::string profile;
-  // The Space it belongs to under Each Space, else 0.
   bc_id space = 0;
-  // Names its site, which the tabs of one site in each profile share.
   int site = 0;
-  // Names the split it's in, which its copies in the other lists share, else 0.
   int group = 0;
-  // Its tab is closing, so it's in no list.
   bool doomed = false;
 };
 
 struct State {
-  // Every favorite's tab, each list in its order among them.
   std::vector<bc_id> tabs;
   std::map<bc_id, Fav> favs;
   int next_site = 1;
-  // The favorites that are splits, each in one list, its tabs together in it, in its order.
   std::vector<SplitView> splits;
   int next_group = 1;
 };
@@ -72,7 +63,6 @@ void SetScopeValue(int scope) {
 
 void ReportChanged() {
   SessionChanged();
-  // Posted, like a Space's changes, so the app hears of its own call once it has returned.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce([] {
         if (Host().favorites_changed) {
@@ -81,13 +71,10 @@ void ReportChanged() {
       }));
 }
 
-// Whether |a| and |b| are in the same list: the same Space's under Each Space, else the same
-// profile's.
 bool SameList(const Fav& a, const Fav& b) {
   return CurrentScope() == BC_FAVORITES_SPACE ? a.space == b.space : a.profile == b.profile;
 }
 
-// The tabs of the list |like| is in, left to right, but |except|.
 std::vector<bc_id> ListOf(const State& state, const Fav& like, bc_id except = 0) {
   std::vector<bc_id> list;
   for (bc_id tab : state.tabs) {
@@ -99,8 +86,6 @@ std::vector<bc_id> ListOf(const State& state, const Fav& like, bc_id except = 0)
   return list;
 }
 
-// The favorites of |list|, a list's tabs in its order: each split's tabs together, and each tab in
-// none alone.
 std::vector<std::vector<bc_id>> UnitsOf(const State& state, const std::vector<bc_id>& list) {
   std::vector<std::vector<bc_id>> units;
   std::map<const SplitView*, size_t> at;
@@ -119,8 +104,6 @@ std::vector<std::vector<bc_id>> UnitsOf(const State& state, const std::vector<bc
   return units;
 }
 
-// Puts |tab|, which has its entry in |state.favs| and isn't in |state.tabs|, at |index| of its list,
-// counting a split as one, else after the last of it.
 void Insert(State& state, bc_id tab, size_t index) {
   const std::vector<bc_id> mine = ListOf(state, state.favs.at(tab), tab);
   const std::vector<std::vector<bc_id>> units = UnitsOf(state, mine);
@@ -130,18 +113,15 @@ void Insert(State& state, bc_id tab, size_t index) {
   state.tabs.insert(at, tab);
 }
 
-// Puts |tab|, as Insert takes it, right after |after|.
 void InsertAfter(State& state, bc_id tab, bc_id after) {
   state.tabs.insert(std::ranges::find(state.tabs, after) + 1, tab);
 }
 
-// What names |fav|'s list: its Space under Each Space, else its profile.
 std::string ListKey(const Fav& fav) {
   return CurrentScope() == BC_FAVORITES_SPACE ? "space " + base::NumberToString(fav.space)
                                               : "profile " + fav.profile;
 }
 
-// |tab|, and under Every Space its site's tabs in the other profiles, which are one favorite.
 std::vector<bc_id> Copies(const State& state, bc_id tab) {
   std::vector<bc_id> copies = {tab};
   const Fav& of = state.favs.at(tab);
@@ -155,8 +135,6 @@ std::vector<bc_id> Copies(const State& state, bc_id tab) {
   return copies;
 }
 
-// The tab of |tabs| standing for |was|: |was| if it's one of them, else the one of its site, as a
-// copy of it is, else 0.
 bc_id CopyOf(const State& state, const std::vector<bc_id>& tabs, bc_id was) {
   if (!was || std::ranges::contains(tabs, was)) {
     return was;
@@ -172,10 +150,6 @@ bc_id CopyOf(const State& state, const std::vector<bc_id>& tabs, bc_id was) {
   return it == tabs.end() ? 0 : *it;
 }
 
-// Makes the splits the favorites' groups say, after their lists were copied, merged or filled in.
-// In each list a group's tabs are one split, together at the first's place. A split that was keeps
-// its look, and a copy takes the look of the one it's a copy of, focused on the copy of the tab
-// focused there. A tab whose group has no other tab in its list is in none.
 void Regroup(State& state) {
   std::map<std::pair<std::string, int>, int64_t> keys;
   std::map<bc_id, int64_t> key;
@@ -189,7 +163,6 @@ void Regroup(State& state) {
   }
   std::vector<SplitView> splits;
   for (std::vector<bc_id>& tabs : SplitsIn(state.tabs, key)) {
-    // A split shows no more than a Space's does: the rest are favorites alone.
     for (size_t i = Space::kMaxPanes; i < tabs.size(); ++i) {
       key.erase(tabs[i]);
     }
@@ -232,7 +205,6 @@ void Regroup(State& state) {
   state.splits = std::move(splits);
 }
 
-// The window active last without a Space of its own, which makes the tabs.
 Window* AnyWindow() {
   for (Window* window : Window::All()) {
     if (!window->own_space()) {
@@ -242,15 +214,11 @@ Window* AnyWindow() {
   return nullptr;
 }
 
-// The Space that window shows, or null.
 const Space* ShownSpace() {
   Window* window = AnyWindow();
   return window ? Space::FromId(window->space()) : nullptr;
 }
 
-// The profiles of the user's Spaces, which show favorites, the one the window shows first and then
-// in the order of the Spaces. An agent's Space shows the profile's favorites but has none made for
-// it.
 std::vector<std::string> ShowingProfiles() {
   std::vector<std::string> profiles;
   for (const Space* space : Space::All()) {
@@ -265,7 +233,6 @@ std::vector<std::string> ShowingProfiles() {
   return profiles;
 }
 
-// The profiles that have a favorite, in the order of the first of them.
 std::vector<std::string> ProfilesWithFavorites(const State& state) {
   std::vector<std::string> profiles;
   for (bc_id tab : state.tabs) {
@@ -277,7 +244,6 @@ std::vector<std::string> ProfilesWithFavorites(const State& state) {
   return profiles;
 }
 
-// The sites of |profiles|' lists as one: the first list's, then each later list's extras.
 std::vector<int> MergedSites(const State& state, const std::vector<std::string>& profiles) {
   std::vector<int> sites;
   for (const std::string& profile : profiles) {
@@ -291,7 +257,6 @@ std::vector<int> MergedSites(const State& state, const std::vector<std::string>&
   return sites;
 }
 
-// |profile|'s tab for |site|, else 0.
 bc_id InstanceOf(const State& state, const std::string& profile, int site) {
   for (bc_id tab : state.tabs) {
     const Fav& fav = state.favs.at(tab);
@@ -302,7 +267,6 @@ bc_id InstanceOf(const State& state, const std::string& profile, int site) {
   return 0;
 }
 
-// Any profile's tab for |site|, else 0.
 bc_id AnyInstanceOf(const State& state, int site) {
   for (bc_id tab : state.tabs) {
     const Fav& fav = state.favs.at(tab);
@@ -313,13 +277,11 @@ bc_id AnyInstanceOf(const State& state, int site) {
   return 0;
 }
 
-// The directory of |tab|'s profile, with its page or without, or of the one it waits for, or empty.
 std::string ProfileDirOf(bc_id tab) {
   const Tab* of = Tab::Get(tab);
   return of ? of->profile_dir() : std::string();
 }
 
-// What a new tab for a site is made from.
 struct Template {
   GURL url;
   std::string title;
@@ -329,7 +291,6 @@ struct Template {
 
 Template TemplateOf(const State& state, bc_id tab) {
   Template made{.url = state.favs.at(tab).url};
-  // With its page or without.
   if (const Tab* from = Tab::Get(tab)) {
     const SavedTab saved = from->Save();
     if (!saved.history.empty()) {
@@ -341,7 +302,6 @@ Template TemplateOf(const State& state, bc_id tab) {
   return made;
 }
 
-// A tab without its page, as |made| has it.
 SavedTab SavedFrom(const Template& made) {
   SavedTab saved;
   sessions::SerializedNavigationEntry& page = saved.history.emplace_back();
@@ -353,10 +313,6 @@ SavedTab SavedFrom(const Template& made) {
   return saved;
 }
 
-// Opens a tab from |made| in the profile in the directory |profile|, unloaded until it's shown, and
-// makes it a favorite there, of |space| under Each Space and in the split |group| names, right
-// after |after| if it isn't 0, else at |index| of its list. Returns it, or 0 if there's no window
-// or the profile isn't loaded.
 bc_id Make(State& state,
            const Template& made,
            const std::string& profile,
@@ -384,7 +340,6 @@ bc_id Make(State& state,
   return tab;
 }
 
-// Closes the tab of a favorite taken out of its list, which |Remove| forgets once it has.
 void Retire(bc_id tab) {
   if (Tab::Get(tab)) {
     Window::CloseTab(tab);
@@ -393,13 +348,10 @@ void Retire(bc_id tab) {
   }
 }
 
-// Under Every Space: gives each profile that shows favorites a tab, unloaded, for each site it
-// lacks, in the order of the merged lists.
 void FillIn(State& state) {
   const std::vector<std::string> profiles = ShowingProfiles();
   const std::vector<int> sites = MergedSites(state, profiles);
   for (const std::string& profile : profiles) {
-    // Each after the site before it, the first at the front.
     bc_id after = 0;
     for (int site : sites) {
       if (const bc_id have = InstanceOf(state, profile, site)) {
@@ -414,10 +366,6 @@ void FillIn(State& state) {
   }
 }
 
-// Under Each Space (already the scope): each profile's list is copied to each of its Spaces. A tab
-// already made stays with one Space, the one the window shows if it's in the profile, so its page
-// stays where it is, and the others get tabs of their own. A profile with no Space of the user's
-// keeps its list, which the Spaces will show once it has one.
 void CopyToSpaces(State& state) {
   const std::vector<Space*> spaces = Space::All();
   const Space* shown = ShownSpace();
@@ -455,12 +403,10 @@ void CopyToSpaces(State& state) {
   }
 }
 
-// How much a duplicate is worth keeping: a page a window shows, then one that's loaded.
 int Rank(bc_id tab) {
   return Window::Showing(tab) ? 2 : Tab::Loaded(tab) ? 1 : 0;
 }
 
-// |list|'s favorites as the merges match them.
 std::vector<FavoriteUnit> MatchedUnits(const State& state, const std::vector<bc_id>& list) {
   std::vector<FavoriteUnit> units;
   for (const std::vector<bc_id>& tabs : UnitsOf(state, list)) {
@@ -473,10 +419,6 @@ std::vector<FavoriteUnit> MatchedUnits(const State& state, const std::vector<bc_
   return units;
 }
 
-// Out of Each Space: each profile's Spaces' lists are merged into the profile's. The list of the
-// Space the window shows comes first, then each other Space's extras in the Spaces' order, then
-// those no Space has. A favorite at the same URL as an earlier one is its duplicate, and a split
-// at the same URLs in their order, and the extra tabs close.
 void MergeSpaces(State& state) {
   const std::vector<Space*> spaces = Space::All();
   const Space* shown = ShownSpace();
@@ -492,7 +434,6 @@ void MergeSpaces(State& state) {
         owners.push_back(space->id());
       }
     }
-    // Those no Space has come last, as owner 0.
     owners.push_back(0);
     std::vector<std::vector<FavoriteUnit>> lists;
     for (bc_id owner : owners) {
@@ -507,7 +448,6 @@ void MergeSpaces(State& state) {
       lists.push_back(MatchedUnits(state, list));
     }
     for (const FavoriteUnit& unit : MergeUnits(lists, losers)) {
-      // Each split kept is a split of its own in the profile's list.
       const int group = unit.tabs.size() > 1 ? state.next_group++ : 0;
       for (bc_id tab : unit.tabs) {
         state.favs.at(tab).group = group;
@@ -521,7 +461,6 @@ void MergeSpaces(State& state) {
   for (bc_id tab : losers) {
     state.favs.at(tab).doomed = true;
   }
-  // The tabs closing, and those of a profile nothing was merged for, keep their places at the end.
   for (bc_id tab : state.tabs) {
     if (!std::ranges::contains(rebuilt, tab)) {
       rebuilt.push_back(tab);
@@ -535,10 +474,6 @@ void MergeSpaces(State& state) {
   }
 }
 
-// Into Every Space: favorites at the same URL in different profiles become one site, and splits at
-// the same URLs in their order one split, each pane a site. Each profile's list takes the merged
-// order, the shown profile's first and then each other's extras, and each profile that shows
-// favorites gets tabs for the sites it lacks.
 void LinkProfiles(State& state) {
   std::vector<std::string> profiles = ShowingProfiles();
   for (const std::string& profile : ProfilesWithFavorites(state)) {
@@ -546,8 +481,6 @@ void LinkProfiles(State& state) {
       profiles.push_back(profile);
     }
   }
-  // By the URLs of the favorite or split, how many like it come before it in its list, and the
-  // tab's place in it.
   std::map<std::tuple<std::vector<std::string>, int, size_t>, int> sites;
   std::map<std::pair<std::vector<std::string>, int>, int> groups;
   for (const std::string& profile : profiles) {
@@ -605,28 +538,23 @@ void LinkProfiles(State& state) {
   FillIn(state);
 }
 
-}  // namespace
+}
 
-// static
 int Favorites::scope() {
   return CurrentScope();
 }
 
-// static
 void Favorites::SetScope(int scope) {
   if (scope < BC_FAVORITES_EVERY || scope > BC_FAVORITES_SPACE || scope == CurrentScope()) {
     return;
   }
   State& state = Get();
-  // One step at a time: Every Space, each profile's Spaces, each Space.
   while (CurrentScope() != scope) {
     if (scope > CurrentScope()) {
       if (CurrentScope() == BC_FAVORITES_EVERY) {
-        // Each profile has every site before the lists part.
         FillIn(state);
         SetScopeValue(BC_FAVORITES_PROFILE);
       } else {
-        // Set first, as the copies are the lists of the Spaces.
         SetScopeValue(BC_FAVORITES_SPACE);
         CopyToSpaces(state);
       }
@@ -640,7 +568,6 @@ void Favorites::SetScope(int scope) {
   ReportChanged();
 }
 
-// static
 std::vector<bc_id> Favorites::All() {
   const State& state = Get();
   std::vector<bc_id> tabs;
@@ -649,7 +576,6 @@ std::vector<bc_id> Favorites::All() {
   return tabs;
 }
 
-// static
 std::vector<bc_id> Favorites::Of(const std::string& profile) {
   const State& state = Get();
   std::vector<bc_id> tabs;
@@ -660,7 +586,6 @@ std::vector<bc_id> Favorites::Of(const std::string& profile) {
   return tabs;
 }
 
-// static
 std::vector<bc_id> Favorites::In(const Space& space) {
   std::vector<bc_id> tabs;
   std::ranges::copy_if(Get().tabs, std::back_inserter(tabs),
@@ -668,7 +593,6 @@ std::vector<bc_id> Favorites::In(const Space& space) {
   return tabs;
 }
 
-// static
 std::vector<bc_id> Favorites::OwnedBy(bc_id space) {
   const State& state = Get();
   std::vector<bc_id> tabs;
@@ -679,48 +603,39 @@ std::vector<bc_id> Favorites::OwnedBy(bc_id space) {
   return tabs;
 }
 
-// static
 bool Favorites::ShownIn(bc_id tab, const Space& space) {
   auto it = Get().favs.find(tab);
-  // A window's own Space shows none, as its tabs are never saved.
   if (it == Get().favs.end() || it->second.doomed || space.own()) {
     return false;
   }
-  // Under Each Space an agent's Space shows none, as no favorite belongs to it.
   return CurrentScope() == BC_FAVORITES_SPACE ? it->second.space == space.id()
                                               : it->second.profile == space.profile();
 }
 
-// static
 std::string Favorites::ProfileOf(bc_id tab) {
   auto it = Get().favs.find(tab);
   return it == Get().favs.end() ? std::string() : it->second.profile;
 }
 
-// static
 bc_id Favorites::SpaceOf(bc_id tab) {
   auto it = Get().favs.find(tab);
   return it == Get().favs.end() ? 0 : it->second.space;
 }
 
-// static
 int Favorites::SiteOf(bc_id tab) {
   auto it = Get().favs.find(tab);
   return it == Get().favs.end() ? 0 : it->second.site;
 }
 
-// static
 bool Favorites::Has(bc_id tab) {
   return Get().favs.contains(tab);
 }
 
-// static
 GURL Favorites::Url(bc_id tab) {
   auto it = Get().favs.find(tab);
   return it == Get().favs.end() ? GURL() : it->second.url;
 }
 
-// static
 void Favorites::Add(bc_id tab, GURL url, size_t index, bc_id space) {
   State& state = Get();
   if (state.favs.contains(tab)) {
@@ -744,7 +659,6 @@ void Favorites::Add(bc_id tab, GURL url, size_t index, bc_id space) {
   ReportChanged();
 }
 
-// static
 void Favorites::Restore(bc_id tab, GURL url, bc_id space, int site) {
   State& state = Get();
   if (state.favs.contains(tab)) {
@@ -758,14 +672,12 @@ void Favorites::Restore(bc_id tab, GURL url, bc_id space, int site) {
   ReportChanged();
 }
 
-// static
 void Favorites::SetUrl(bc_id tab, GURL url) {
   State& state = Get();
   auto it = state.favs.find(tab);
   if (it == state.favs.end() || it->second.doomed || !url.is_valid()) {
     return;
   }
-  // Under Every Space a site is one favorite in every profile, with the one URL, as Move moves it.
   const int site = it->second.site;
   bool changed = false;
   for (auto& [other, fav] : state.favs) {
@@ -780,14 +692,12 @@ void Favorites::SetUrl(bc_id tab, GURL url) {
   }
 }
 
-// static
 void Favorites::Move(bc_id tab, size_t index) {
   State& state = Get();
   auto it = state.favs.find(tab);
   if (it == state.favs.end() || it->second.doomed) {
     return;
   }
-  // Each with its split, in each profile under Every Space.
   for (bc_id each : Copies(state, tab)) {
     const SplitView* split = SplitHolding(state.splits, each);
     const std::vector<bc_id> unit = split ? split->tabs : std::vector<bc_id>{each};
@@ -802,14 +712,12 @@ void Favorites::Move(bc_id tab, size_t index) {
   ReportChanged();
 }
 
-// static
 void Favorites::Remove(bc_id tab) {
   State& state = Get();
   if (!state.favs.erase(tab)) {
     return;
   }
   std::erase(state.tabs, tab);
-  // Its split goes on without it, and goes once one is left.
   if (SplitView* split = SplitHolding(state.splits, tab)) {
     std::erase(split->tabs, tab);
     split->shares.clear();
@@ -829,14 +737,12 @@ void Favorites::Remove(bc_id tab) {
   ReportChanged();
 }
 
-// static
 void Favorites::Unfavorite(bc_id tab) {
   State& state = Get();
   auto it = state.favs.find(tab);
   if (it == state.favs.end()) {
     return;
   }
-  // The site goes from every profile, whose tabs for it close.
   std::vector<bc_id> others;
   if (CurrentScope() == BC_FAVORITES_EVERY) {
     for (auto& [other, fav] : state.favs) {
@@ -852,7 +758,6 @@ void Favorites::Unfavorite(bc_id tab) {
   }
 }
 
-// static
 bc_id Favorites::StandIn(bc_id tab) {
   State& state = Get();
   auto it = state.favs.find(tab);
@@ -864,7 +769,6 @@ bc_id Favorites::StandIn(bc_id tab) {
   return Tab::Restore(in, SavedFrom(TemplateOf(state, tab)));
 }
 
-// static
 bool Favorites::Replace(bc_id tab, bc_id with) {
   State& state = Get();
   auto it = state.favs.find(tab);
@@ -888,7 +792,6 @@ bool Favorites::Replace(bc_id tab, bc_id with) {
   return true;
 }
 
-// static
 void Favorites::SpaceMoved(bc_id space) {
   State& state = Get();
   const Space* in = Space::FromId(space);
@@ -902,7 +805,6 @@ void Favorites::SpaceMoved(bc_id space) {
   if (CurrentScope() != BC_FAVORITES_SPACE) {
     return;
   }
-  // Its favorites open again in the new profile, after the old ones, which then close.
   std::vector<bc_id> left;
   for (bc_id tab : OwnedBy(space)) {
     if (state.favs.at(tab).profile == in->profile()) {
@@ -923,7 +825,6 @@ void Favorites::SpaceMoved(bc_id space) {
   }
 }
 
-// static
 void Favorites::SpaceDeleting(bc_id space) {
   State& state = Get();
   if (CurrentScope() != BC_FAVORITES_SPACE) {
@@ -941,7 +842,6 @@ void Favorites::SpaceDeleting(bc_id space) {
   }
 }
 
-// static
 void Favorites::ProfileDeleting(const std::string& profile) {
   State& state = Get();
   const std::vector<bc_id> going = Of(profile);
@@ -956,7 +856,6 @@ void Favorites::ProfileDeleting(const std::string& profile) {
   }
 }
 
-// static
 void Favorites::Complete() {
   if (CurrentScope() == BC_FAVORITES_EVERY) {
     FillIn(Get());
@@ -965,7 +864,6 @@ void Favorites::Complete() {
   }
 }
 
-// static
 std::vector<bc_id> Favorites::Panes(bc_id tab) {
   const State& state = Get();
   if (!state.favs.contains(tab)) {
@@ -975,12 +873,10 @@ std::vector<bc_id> Favorites::Panes(bc_id tab) {
   return split ? split->tabs : std::vector<bc_id>{tab};
 }
 
-// static
 const SplitView* Favorites::SplitOf(bc_id tab) {
   return SplitHolding(Get().splits, tab);
 }
 
-// static
 bc_id Favorites::Focused(bc_id tab) {
   const State& state = Get();
   if (!state.favs.contains(tab)) {
@@ -993,7 +889,6 @@ bc_id Favorites::Focused(bc_id tab) {
   return std::ranges::contains(split->tabs, split->focused) ? split->focused : split->tabs.front();
 }
 
-// static
 void Favorites::SetFocused(bc_id tab) {
   SplitView* split = SplitHolding(Get().splits, tab);
   if (split && split->focused != tab) {
@@ -1002,7 +897,6 @@ void Favorites::SetFocused(bc_id tab) {
   }
 }
 
-// static
 void Favorites::Separate(bc_id tab) {
   State& state = Get();
   if (!state.favs.contains(tab) || !SplitHolding(state.splits, tab)) {
@@ -1027,14 +921,12 @@ void Favorites::Separate(bc_id tab) {
       }
       std::erase_if(state.splits, [&](const SplitView& view) { return &view == split; });
     }
-    // Just after the tabs left in it.
     std::erase(state.tabs, each);
     InsertAfter(state, each, last);
   }
   ReportChanged();
 }
 
-// static
 bool Favorites::MoveInSplit(bc_id tab, size_t index) {
   State& state = Get();
   const SplitView* in = SplitHolding(state.splits, tab);
@@ -1046,7 +938,6 @@ bool Favorites::MoveInSplit(bc_id tab, size_t index) {
     if (!split || index >= split->tabs.size()) {
       continue;
     }
-    // A split's tabs sit together, in its order.
     const auto first = std::ranges::find(state.tabs, split->tabs.front());
     std::erase(split->tabs, each);
     split->tabs.insert(split->tabs.begin() + index, each);
@@ -1056,7 +947,6 @@ bool Favorites::MoveInSplit(bc_id tab, size_t index) {
   return true;
 }
 
-// static
 bool Favorites::SetStacked(bc_id tab, bool stacked) {
   SplitView* split = SplitHolding(Get().splits, tab);
   if (!split) {
@@ -1067,7 +957,6 @@ bool Favorites::SetStacked(bc_id tab, bool stacked) {
   return true;
 }
 
-// static
 bool Favorites::SetShares(bc_id tab, std::vector<double> shares) {
   SplitView* split = SplitHolding(Get().splits, tab);
   std::optional<std::vector<double>> scaled =
@@ -1081,7 +970,6 @@ bool Favorites::SetShares(bc_id tab, std::vector<double> shares) {
   return true;
 }
 
-// static
 bool Favorites::SetExpanded(bc_id tab, bool expanded) {
   SplitView* split = SplitHolding(Get().splits, tab);
   if (!split) {
@@ -1093,7 +981,6 @@ bool Favorites::SetExpanded(bc_id tab, bool expanded) {
   return true;
 }
 
-// static
 void Favorites::AddSplit(SplitView split,
                          const std::vector<GURL>& urls,
                          size_t index,
@@ -1130,7 +1017,6 @@ void Favorites::AddSplit(SplitView split,
   }
   const std::vector<bc_id> tabs = split.tabs;
   state.splits.push_back(std::move(split));
-  // Under Every Space every other profile that shows favorites gets the split in tabs of its own.
   if (CurrentScope() == BC_FAVORITES_EVERY) {
     const std::string profile = state.favs.at(tabs.front()).profile;
     for (const std::string& other : ShowingProfiles()) {
@@ -1151,7 +1037,6 @@ void Favorites::AddSplit(SplitView split,
   ReportChanged();
 }
 
-// static
 void Favorites::RestoreSplit(SplitView split) {
   State& state = Get();
   if (split.tabs.size() < 2 || split.tabs.size() > Space::kMaxPanes) {
@@ -1170,7 +1055,6 @@ void Favorites::RestoreSplit(SplitView split) {
     state.favs.at(tab).group = group;
     key[tab] = 1;
   }
-  // Together, in the split's order, at the place of its first.
   std::vector<bc_id> list = Gathered(state.tabs, key);
   const auto first =
       std::ranges::find_if(list, [&](bc_id tab) { return std::ranges::contains(split.tabs, tab); });
@@ -1189,4 +1073,4 @@ void Favorites::RestoreSplit(SplitView split) {
   ReportChanged();
 }
 
-}  // namespace browser_core
+}

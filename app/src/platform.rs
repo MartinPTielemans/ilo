@@ -1,17 +1,11 @@
 use std::ffi::{c_char, c_int, c_void};
 
-/// Where a window `width` by `height` goes centred on the screen the windows open on, in the core's
-/// terms, at whole points: the host's centre is half a point off whenever the screen's visible
-/// height is odd, and the core would open the window a point taller (#1568).
 pub fn centered(width: f64, height: f64) -> (f64, f64) {
     let (mut x, mut y) = (0., 0.);
     unsafe { host_centered(width, height, &mut x, &mut y) };
     browser::window_frames::whole_point((x, y))
 }
 
-/// Whether a profile can keep passkeys on this computer, which go with it when it's deleted: on the
-/// Mac, when this build's signature holds a keychain group for them. The signature doesn't change
-/// while the app runs. Elsewhere a passkey is the system's (Windows Hello) or a security key's.
 pub fn keeps_passkeys() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -22,9 +16,6 @@ pub fn keeps_passkeys() -> bool {
     false
 }
 
-/// How long the caret shows, then hides, as the system blinks it: the Mac's insertion-point
-/// blink, where the user's defaults set one. Elsewhere None, and the caret blinks half a second
-/// each.
 pub fn caret_blink() -> Option<(std::time::Duration, std::time::Duration)> {
     #[cfg(target_os = "macos")]
     {
@@ -37,9 +28,6 @@ pub fn caret_blink() -> Option<(std::time::Duration, std::time::Duration)> {
     None
 }
 
-/// Makes `overlay`, which the host grows in, come and go as a small floating surface does
-/// (motion.rs): from `from` of its size, over `motion::SMALL` on its curve both ways, its fades
-/// too, so every host takes them from the token file (#4413).
 pub fn overlay_moves_small(overlay: c_int, from: f64) {
     let small = f64::from(browser::motion::SMALL);
     let [x1, y1, x2, y2] = browser::motion::SMALL_EASE.map(f64::from);
@@ -50,15 +38,12 @@ unsafe extern "C" {
     pub fn host_has_window_material() -> bool;
     #[cfg(target_os = "macos")]
     pub fn host_set_scripting(scripting: *const host_scripting);
-    // Apple's Translation (platform/mac/translate.swift): the user's language, where the Mac
-    // translates pages, from macOS 26.
     #[cfg(target_os = "macos")]
     pub fn host_translation_target(out: *mut c_char, capacity: usize) -> bool;
     #[cfg(target_os = "macos")]
     pub fn host_preferred_languages(out: *mut c_char, capacity: usize) -> bool;
     #[cfg(target_os = "macos")]
     pub fn host_language_name(language: *const c_char, out: *mut c_char, capacity: usize) -> bool;
-    // Translates the JSON array |texts| and answers on the main thread, with |context|.
     #[cfg(target_os = "macos")]
     pub fn host_translate(
         from: *const c_char,
@@ -78,7 +63,6 @@ unsafe extern "C" {
     );
     #[cfg(target_os = "linux")]
     pub fn host_choose(title: *const c_char) -> bool;
-    // Through `centered` alone, which takes its point to whole points.
     fn host_centered(width: f64, height: f64, x: *mut f64, y: *mut f64);
     #[cfg(not(target_os = "linux"))]
     pub fn host_ui_view() -> *mut c_void;
@@ -189,7 +173,6 @@ unsafe extern "C" {
         shadow_radius: f64,
         shadow_drop: f64,
     );
-    // Windows' alone, as the Mac's and Linux's hosts draw a panel's shadow under it.
     #[cfg(target_os = "windows")]
     pub fn host_set_shadow_margin(view: *mut c_void, above: f64, sides: f64, below: f64);
     pub fn host_set_overlay_shape(overlay: c_int, corners: *const f64, count: usize);
@@ -461,7 +444,6 @@ unsafe extern "C" {
     pub fn host_show_capture(ui_view: *mut c_void, left: f64, top: f64, width: f64, height: f64);
     pub fn host_capture_camera(camera: bool);
     pub fn host_hide_capture();
-    // GPUI's on Linux (platform/linux/system.rs).
     #[cfg(not(target_os = "linux"))]
     pub fn host_copy_png(png: *const u8, size: usize);
     pub fn host_desktop_picture(
@@ -523,7 +505,6 @@ unsafe extern "C" {
     pub fn host_mouse_down() -> bool;
     #[cfg(target_os = "macos")]
     pub fn host_keep_keychain_key() -> bool;
-    // Through `keeps_passkeys` alone, which reads it once.
     #[cfg(target_os = "macos")]
     fn host_keeps_passkeys() -> bool;
     #[cfg(not(target_os = "linux"))]
@@ -559,7 +540,6 @@ unsafe extern "C" {
     pub fn host_take_install(installed: extern "C" fn(build: u64, own: u64) -> bool);
 }
 
-/// Where host_start_updater's `changed` says the update stands (host.h's HOST_UPDATE_*).
 pub const UPDATE_CHECKING: c_int = 1;
 pub const UPDATE_CURRENT: c_int = 2;
 pub const UPDATE_FOUND: c_int = 3;
@@ -568,15 +548,12 @@ pub const UPDATE_READY: c_int = 5;
 pub const UPDATE_FAILED: c_int = 6;
 pub const UPDATE_AVAILABLE: c_int = 7;
 
-/// How the system's drag of a tab ended (host_drag_tab).
 pub const TAB_TAKEN: c_int = 0;
 pub const TAB_LET_GO: c_int = 1;
 
-/// What host_take_drops hears of a drag.
 pub const DRAG_OVER: c_int = 0;
 pub const DRAG_DROP: c_int = 2;
 
-/// host.h's host_scripting: what scripts ask of the app (scripting_host.rs).
 #[repr(C)]
 pub struct host_scripting {
     pub allowed: extern "C" fn(u64, *const c_char, *const c_char) -> bool,
@@ -600,6 +577,5 @@ pub struct host_scripting {
 pub struct host_dragged {
     pub url: *const c_char,
     pub file: bool,
-    /// A tab of the app's that host_drag_tab drags, else 0.
     pub tab: u64,
 }

@@ -1,6 +1,3 @@
-//! The New Space form, which a new Space's page shows in place of its list: its name,
-//! its profile and its theme (docs/ux-spec.md › Spaces).
-
 use crate::tokens::text;
 use std::time::Instant;
 
@@ -26,18 +23,14 @@ use crate::dismissal::{By, Close, FocusReturn, Why};
 use crate::{text_input::TextInput, theme_picker};
 
 impl Shell {
-    /// Makes a Space and shows it with the form for naming it, or shows the form already open.
     pub(super) fn new_space(&mut self, cx: &mut Context<Self>) {
         self.new_space_with(None, cx)
     }
 
-    /// New Space…, and with `tab` Move to › New Space… in a tab's menu, which moves the tab into
-    /// the Space once the form makes it, so Cancel leaves the tab where it was.
     pub(super) fn new_space_with(&mut self, tab: Option<u64>, cx: &mut Context<Self>) {
         self.new_space_from(tab, None, cx)
     }
 
-    /// New Space's form, its Space in `profile`, else in the profile of the Space it's made from.
     pub(super) fn new_space_from(
         &mut self,
         tab: Option<u64>,
@@ -53,10 +46,7 @@ impl Shell {
                 form.space
             }
             None => {
-                // Arc's name for a Space the user doesn't name.
                 let name = format!("Space {}", self.spaces.len() + 1);
-                // In the profile of the Space it's made from, and right after it (Arc), but
-                // after the others from an agent's.
                 let shown = self.shown_space();
                 let profile = profile.unwrap_or_else(|| shown.map_or(0, |space| space.profile));
                 let after = shown
@@ -81,20 +71,17 @@ impl Shell {
         }
     }
 
-    /// The form, if the window shows its Space.
     pub(super) fn form(&self) -> Option<&SpaceForm> {
         self.form.as_ref().filter(|form| form.space == self.space)
     }
 
     pub(super) fn focus_form(&mut self, cx: &mut Context<Self>) {
-        // The panel never takes the keyboard, and goes when the pointer leaves it.
         self.dock(cx);
         self.take_keyboard(cx);
         self.focus_form = true;
         cx.notify();
     }
 
-    /// Names the form's Space, if it has a name, and closes the form, by `by`.
     fn create_space(&mut self, by: By, window: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = self.form() else {
             return;
@@ -103,7 +90,6 @@ impl Shell {
         if name.is_empty() {
             return;
         }
-        // check.sh waits for these lines.
         log!("browser: create space {} {name}", form.space);
         let (space, tab, field) = (form.space, form.tab, form.name.clone());
         self.browser.rename_space(space, &name, cx);
@@ -115,7 +101,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Shows the Space the form was opened from and deletes the form's, closed for `close`.
     pub(super) fn cancel_space(
         &mut self,
         close: Close,
@@ -127,8 +112,6 @@ impl Shell {
         }
     }
 
-    /// Shows the Space the form was opened from, and returns the form, closed for `close`, whose
-    /// Space is left for the caller to delete.
     pub(super) fn close_form(
         &mut self,
         close: Close,
@@ -143,10 +126,6 @@ impl Shell {
         Some(form)
     }
 
-    /// The form's way back for the keyboard, the shared one (dismissal): to the window, and only
-    /// while one of the form's fields, its name or the Profile row's, still has it. Nothing that
-    /// closes the form gives it back to what opened it, as it has no Escape and no key of its own
-    /// that closes it, so it remembers no opener.
     fn give_keyboard_back(
         &mut self,
         name: &gpui::Entity<TextInput>,
@@ -163,8 +142,6 @@ impl Shell {
         FocusReturn::default().give_back(close, &own, &window_focus, window, cx);
     }
 
-    /// The form shown, or the one a swipe cancelled, and where its page is while fingers or a
-    /// settle move it off its place.
     pub(super) fn paged_form(&self) -> Option<(&SpaceForm, f32)> {
         let form = self.form().or(self.form_going.as_ref())?;
         let (_, x) = self
@@ -174,8 +151,6 @@ impl Shell {
         (x != 0.).then_some((form, x))
     }
 
-    /// The URL field and the favorites on the page of the Space beside the form's, which comes in
-    /// or goes out with it as its rows do. None with no page beside, as the form rubber-bands.
     pub(super) fn beside_form(
         &self,
         form: u64,
@@ -195,8 +170,6 @@ impl Shell {
         Some(div().absolute().size_full().overflow_hidden().child(page))
     }
 
-    /// The Create a Space form, in place of the URL field and the Space's tabs, and as it leaves,
-    /// `left` seconds after Create, over the Space's page, which takes the mouse then.
     pub(super) fn space_form(
         &self,
         form: &SpaceForm,
@@ -204,8 +177,6 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let named = !form.name.read(cx).text().trim().is_empty();
-        // How far a part has gone, from 0 to 1, if it starts to leave `delay` after Create. It
-        // fades and sinks slowly at first, as Arc's do.
         let gone = |delay: f32| left.map_or(0., |left| ((left - delay) / FORM_LEAVE).clamp(0., 1.));
         let still = crate::motion::still(cx);
         let sinking = |delay: f32| {
@@ -227,7 +198,6 @@ impl Shell {
                 .flex()
                 .items_center()
                 .rounded(px(FORM_RADIUS))
-                // Leaving, it lets the Space's page under it take the mouse.
                 .when(left.is_none(), |plate| plate.block_mouse_except_scroll())
         };
         let a11y = self.a11y && left.is_none();
@@ -257,7 +227,6 @@ impl Shell {
             .font_weight(FontWeight::MEDIUM)
             .text_color(self.palette.text(FORM_TEXT))
             .child(form.name.clone());
-        // A row with a glyph and a label, whose menu a press shows while the form is up.
         let row = |id: &'static str, top: f32, glyph: &'static str, label: AnyElement| {
             plate(id)
                 .top(px(top + rows_sink))
@@ -308,14 +277,12 @@ impl Shell {
                     .size(px(FORM_CHEVRON))
                     .text_color(self.palette.text(FORM_TEXT)),
             );
-        // A new profile's name, which the row holds in a field until it's kept.
         let naming = (self.renaming.as_ref())
             .filter(|renaming| matches!(renaming.naming, Naming::Profile(_)) && left.is_none())
             .map(|renaming| self.naming_field(renaming, cx).into_any_element());
         let menu = |show: fn(&mut Self, Point<Pixels>, &mut Context<Self>)| {
             cx.listener(move |shell, event: &MouseDownEvent, _, cx| show(shell, event.position, cx))
         };
-        // A row VoiceOver presses as a click does, which opens `popup`.
         let popup_named = |row: gpui::Stateful<gpui::Div>, name: String, popup: HasPopup| {
             row.when(a11y, |row| {
                 row.button_named(name)
@@ -326,7 +293,6 @@ impl Shell {
                     })
             })
         };
-        // Under the pointer a row takes the list's hover fill, while a press still shows its menu.
         let profile_row = match naming {
             Some(field) => row("space-profile", FORM_PROFILE_TOP, "icons/user.svg", field),
             None => {
@@ -364,7 +330,6 @@ impl Shell {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(self.palette.accent_label)
             .child("Create Space")
-            // Unnamed, it's dimmed and its press does nothing, so VoiceOver says it's off.
             .when(a11y, |button| {
                 button.button_named("Create Space").when(!named, |button| {
                     button.a11y_synthetic_children(|builder| builder.parent_node().set_disabled())
@@ -394,8 +359,6 @@ impl Shell {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(self.palette.gray(SECONDARY))
                     .child("Cancel")
-                    // It brightens to the form's text under the pointer (ours: Arc's isn't
-                    // recorded). Create Space doesn't change, as Arc's doesn't.
                     .when(left.is_none(), |button| {
                         button
                             .block_mouse_except_scroll()
@@ -410,7 +373,6 @@ impl Shell {
             .when(a11y, |form| form.role(Role::Form).aria_label("New Space"))
             .key_context("SpaceForm")
             .on_action(cx.listener(|shell, _: &CreateSpace, window, cx| {
-                // Unless it was an input method's, composing in the name (dismissal's rule).
                 let name = shell.form().map(|form| form.name.clone());
                 if crate::dismissal::submits(&name, cx) {
                     shell.create_space(By::Keyboard, window, cx)
@@ -428,8 +390,6 @@ impl Shell {
             .child(cancel)
     }
 
-    /// The form's Profile row's menu: the profiles its Space can be in, the Space's on the pill's
-    /// name, as a pop-up button's menu is, and a new one.
     fn form_profile_menu(&mut self, _: Point<Pixels>, cx: &mut Context<Self>) {
         if let Some(space) = self.form().map(|form| form.space) {
             let items = self.profile_items(space);
@@ -442,10 +402,6 @@ impl Shell {
         }
     }
 
-    /// The form's Choose a Theme row's picker, pointing at the row's end toward the page, as Arc's
-    /// does. A
-    /// press on the row while it shows closes it, as a click outside it does, without opening it
-    /// again.
     fn form_theme_picker(&mut self, _: Point<Pixels>, cx: &mut Context<Self>) {
         if theme_picker::is_open(cx) {
             return;
@@ -490,8 +446,6 @@ mod tests {
         )
     }
 
-    /// A window showing the New Space form for Space 7, in the profile Default, with its name
-    /// typed and the edits so far taken.
     fn form(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
         cx.update(|cx| {
             crate::shell::commands::bind_keys(cx);
@@ -506,7 +460,6 @@ mod tests {
             shell.set_spaces(vec![space(1, "Home")], cx);
             shell.set_space(1, cx);
             shell.run(Command::NewSpace, "menu", cx);
-            // As the core reports the Space made and shown.
             shell.set_spaces(vec![space(1, "Home"), space(7, "Space 2")], cx);
             shell.set_space(7, cx);
         });
@@ -516,7 +469,6 @@ mod tests {
         (shell, cx, host)
     }
 
-    /// New Profile in the form, as its Profile row's menu and Spaces › Change Profile give it.
     fn new_profile(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         shell.update(cx, |shell, cx| {
             shell.run(Command::ChangeProfile(None), "menu", cx)
@@ -528,7 +480,6 @@ mod tests {
         shell.read_with(cx, |shell, _| shell.renaming.is_some())
     }
 
-    /// The form's name has the keyboard: what's typed goes on its name.
     fn typing_the_space_name(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
         cx.simulate_input("!");
         shell.read_with(cx, |shell, cx| {
@@ -539,9 +490,6 @@ mod tests {
         })
     }
 
-    /// New Profile makes the profile numbered and puts the Space in it, with the Profile row a
-    /// field holding the name, all selected: typing replaces it, and ↩ keeps what's typed and gives
-    /// the Space's name the keyboard back, without making the Space.
     #[gpui::test]
     fn a_new_profile_is_named_in_the_profile_row(cx: &mut TestAppContext) {
         let (shell, cx, host) = form(cx);
@@ -566,7 +514,6 @@ mod tests {
         );
     }
 
-    /// Escape keeps the numbered name, and so does a field left empty.
     #[gpui::test]
     fn escape_or_an_empty_field_keeps_the_numbered_name(cx: &mut TestAppContext) {
         let (shell, cx, host) = form(cx);
@@ -595,7 +542,6 @@ mod tests {
         );
     }
 
-    /// A click elsewhere keeps what's typed, and leaves the keyboard where the click put it.
     #[gpui::test]
     fn leaving_the_field_keeps_the_name(cx: &mut TestAppContext) {
         let (shell, cx, host) = form(cx);
@@ -614,9 +560,6 @@ mod tests {
         );
     }
 
-    /// Outside the form, New Profile asks for the name in the dialog first, the numbered one in its
-    /// field: Create makes the profile with what's typed, or the numbered name if it's empty, and
-    /// puts the Space in it. Cancel makes none.
     #[gpui::test]
     fn elsewhere_the_dialog_asks_for_the_name(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -648,7 +591,6 @@ mod tests {
         );
     }
 
-    /// The node with `role` named `label` in what the window last told VoiceOver.
     fn named(cx: &mut VisualTestContext, role: Role, label: &str) -> (NodeId, Node) {
         let tree = cx.a11y_tree().expect("GPUI built a tree");
         let found = tree
@@ -658,12 +600,9 @@ mod tests {
         found.unwrap_or_else(|| panic!("no {role:?} called {label}"))
     }
 
-    /// VoiceOver reads the form as a form called New Space, its rows as buttons that say what they
-    /// open, and Create Space as off until there's a name. Its presses do what clicks do.
     #[gpui::test]
     fn voiceover_reads_the_form_and_presses_its_rows(cx: &mut TestAppContext) {
         let (shell, cx, host) = form(cx);
-        // As the page slides in, its presses land where it's drawn when it's done.
         shell.update(cx, |shell, cx| {
             shell.settle = None;
             cx.notify();
@@ -699,9 +638,6 @@ mod tests {
         );
     }
 
-    /// Cancel pressed with the form's name typing: the form goes and the window has the keyboard.
-    /// Pressed once the keyboard has gone outside the window's elements, as it does to the page,
-    /// the form goes and leaves the keyboard there.
     #[gpui::test]
     fn cancel_gives_the_window_the_keyboard_only_while_the_form_has_it(cx: &mut TestAppContext) {
         for moved in [false, true] {
@@ -731,9 +667,6 @@ mod tests {
         }
     }
 
-    /// ↩ while an input method composes in the Space's name is the composition's: it makes no
-    /// Space and leaves the marked text for the method. Once the method has committed it, the
-    /// next ↩ makes the Space, with the name as committed.
     #[gpui::test]
     fn return_while_composing_makes_no_space(cx: &mut TestAppContext) {
         use gpui::EntityInputHandler as _;
@@ -769,13 +702,11 @@ mod tests {
         assert_eq!(host.take_edits(), [format!("rename space 7 {}", typed.0)]);
     }
 
-    /// ↩ makes the Space, and the form starts to leave.
     fn create(cx: &mut VisualTestContext, host: &Recorder) {
         cx.simulate_keystrokes("enter");
         assert_eq!(host.take_edits(), ["rename space 7 Trips"]);
     }
 
-    /// ↩ makes the Space, and puts the form 150 ms into its 280 ms leave.
     fn mid_leave(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) {
         create(cx, host);
         shell.update(cx, |shell, cx| {
@@ -790,9 +721,6 @@ mod tests {
         );
     }
 
-    /// While the form leaves, the new Space's sidebar takes the mouse, as motion never blocks a
-    /// click: a right-click on its name shows its menu, and a click on the URL field opens the
-    /// command bar over it (#3554).
     #[gpui::test]
     fn mid_leave_a_right_click_on_the_name_shows_the_space_menu(cx: &mut TestAppContext) {
         let (shell, cx, host) = form(cx);
@@ -813,14 +741,10 @@ mod tests {
         mid_leave(&shell, cx, &host);
         host.command_bars.take();
         cx.simulate_click(point(px(100.), px(64.)), Modifiers::none());
-        // The new Space shows no page, so the URL field's click is its page's field's (#4542).
         assert!(cx.update(|window, cx| shell.read(cx).field_asked(window, cx)));
         assert_eq!(host.command_bars.take(), []);
     }
 
-    /// Holds the leaving form at its first frame, for as long as the test needs it: a start ahead
-    /// of now reads as no time gone, so the leave can't end under clicks however slow the runner
-    /// is (#3739).
     fn hold_leave(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         shell.update(cx, |shell, cx| {
             let (_, left) = shell.leaving_form.as_mut().expect("the form isn't leaving");
@@ -830,7 +754,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// The menus a right-click at each of `ys`, 60 in, shows.
     fn right_clicks(cx: &mut VisualTestContext, host: &Recorder, ys: &[f32]) -> Vec<Vec<String>> {
         ys.iter()
             .map(|&y| {
@@ -846,10 +769,6 @@ mod tests {
             .collect()
     }
 
-    /// The leaving form's plates let the mouse through: a right-click on the field's, a row's or
-    /// Create Space's place mid-leave does what it does there once the form has gone. The leave is
-    /// held at its first frame, where every plate is still drawn, as the four clicks can outlast
-    /// it on a slow runner.
     #[gpui::test]
     fn mid_leave_the_forms_plates_let_the_mouse_through(cx: &mut TestAppContext) {
         let (shell, cx, host) = form(cx);
@@ -879,9 +798,6 @@ mod tests {
         assert_eq!(leaving, gone);
     }
 
-    /// While the form leaves, the keyboard is the Space's, as it is once the form has gone: ⌘T
-    /// gives the new Space's field the keyboard, as in any Space with no page (#4140), and what's
-    /// typed goes nowhere near the form's name.
     #[gpui::test]
     fn mid_leave_keys_go_to_the_space(cx: &mut TestAppContext) {
         let (shell, cx, host) = form(cx);
@@ -897,7 +813,6 @@ mod tests {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
         assert!(host.command_bars.take().is_empty(), "⌘T opened a bar");
-        // It takes it once the new Space's page has settled.
         shell.update(cx, |shell, cx| {
             shell.settle = None;
             cx.notify();

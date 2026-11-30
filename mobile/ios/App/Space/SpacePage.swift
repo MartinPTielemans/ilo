@@ -2,24 +2,19 @@ import IloSync
 import SwiftUI
 
 extension SyncedSpace {
-  /// The Space's name as its own page heads it, after its emoji if it has one.
   var title: String {
     icon.isEmpty ? name : "\(icon) \(name)"
   }
 }
 
 extension IloAccount {
-  /// A Space's pinned tabs, those inside folders too, in the sidebar's order.
   func allPinned(in space: String, folder: String? = nil) -> [SyncedNode] {
     pinned(in: space, folder: folder).flatMap { $0.kind == .folder ? allPinned(in: space, folder: $0.id) : [$0] }
   }
 }
 
-/// The account's Spaces side by side. A swipe moves one Space and stops there, on the grid or on
-/// the dock, whose swipe draws the Spaces aside through `turn`.
 struct SpacePager: View {
   let turn: SpaceTurn
-  /// A tap on the ground puts the keyboard away.
   let rest: () -> Void
 
   @Environment(Browser.self) private var browser
@@ -28,7 +23,6 @@ struct SpacePager: View {
     @Bindable var browser = browser
     ScrollViewReader { pages in
       ScrollView(.horizontal) {
-        // Every Space is there, so the one next door is drawn when the dock's swipe brings it in.
         HStack(spacing: 0) {
           ForEach(browser.account.spaces) { space in
             SpacePage(space: space)
@@ -41,22 +35,17 @@ struct SpacePager: View {
       .scrollTargetBehavior(.paging)
       .scrollPosition(id: $browser.space)
       .scrollIndicators(.hidden)
-      // Cut at the sides alone: on a phone on its side the Space next door would show in the
-      // room past the screen's ends, and the grid still runs out under the status bar.
       .clipShape(Rectangle().scale(x: 1, y: 3))
       .contentShape(.rect)
       .onTapGesture(perform: rest)
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { turn.width = $0 }
       .onAppear {
         if browser.space == nil { browser.space = browser.account.spaces.first?.id }
-        // A pager made anew, at launch or when the field is cleared, starts on its first Space
-        // whichever one the position names, so it's put on the Space the dock is showing.
         if let space = browser.space { pages.scrollTo(space, anchor: .leading) }
       }
     }
   }
 
-  /// The Spaces under the dock's swipe: moved as drawn, with nothing laid out again.
   private struct Drawn: ViewModifier {
     let turn: SpaceTurn
 
@@ -66,16 +55,12 @@ struct SpacePager: View {
   }
 }
 
-/// One Space: its name on its open pages, a grid that grows up from the dock. With few pages the
-/// block stays at the foot; with many it scrolls, and starts where the page last seen is.
 private struct SpacePage: View {
   let space: SyncedSpace
 
-  /// What the scroll view knows the Space's pages by, all of them as one.
   private static let pages = "pages"
 
   @Environment(Browser.self) private var browser
-  /// Whether the grid stands on the dock, as it does until a finger leaves it somewhere else.
   @State private var standing = true
 
   var body: some View {
@@ -99,21 +84,17 @@ private struct SpacePage: View {
         .defaultScrollAnchor(.bottom)
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
-        // The grid stands on the dock, and rides up with it when the keyboard lifts it. By itself
-        // it stays where it was: its last row under the dock, the Space's dots on the row before.
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { before, now in
           if now > before {
             withAnimation(Motion.keyboard) { scroll.scrollTo(Self.pages, anchor: .bottom) }
           }
         }
         .onChange(of: browser.last, initial: true) {
-          // The card of the page that's up waits under it, where the page shrinks back to.
           if let last = browser.last, today.contains(where: { $0.id == last }) || privates.contains(where: { $0.id == last }) {
             scroll.scrollTo(last)
           }
         }
         .onScrollPhaseChange { before, phase, context in
-          // Only where a finger left it: a turn moves the grid too, and comes to rest part-way.
           if phase == .interacting {
             standing = false
           } else if phase == .idle, before == .interacting || before == .decelerating {
@@ -121,9 +102,6 @@ private struct SpacePage: View {
             standing = grid.contentOffset.y >= grid.contentSize.height + grid.contentInsets.bottom - grid.containerSize.height - 1
           }
         }
-        // A turn of the phone puts the cards in other rows, and the scroll view keeps the row at
-        // its top: a grid that stood on the dock would be left with its last row under it, so it
-        // is stood on the dock again. One a finger has moved stays where it is.
         .onScrollGeometryChange(for: CGSize.self) { CGSize(width: $0.containerSize.width, height: $0.contentSize.height) } action: { _, _ in
           guard standing else { return }
           scroll.scrollTo(Self.pages, anchor: .bottom)
@@ -133,7 +111,6 @@ private struct SpacePage: View {
   }
 }
 
-/// The Space's name, a heading on its pages that scrolls with them.
 struct SpaceTitle: View {
   let space: SyncedSpace
 
@@ -152,7 +129,6 @@ struct SpaceTitle: View {
 }
 
 private struct EmptySpace: View {
-  /// The phone's own Space, which no computer opens tabs in.
   let ofPhone: Bool
 
   @Environment(\.palette) private var palette
@@ -171,12 +147,9 @@ private struct EmptySpace: View {
   }
 }
 
-/// Today's tabs in Today's order, two across upright and as many as the width holds on a phone
-/// on its side, and after them the private tabs opened here, in the order they were opened.
 private struct PageGrid: View {
   let today: [SyncedNode]
   let privates: [WebTab]
-  /// The room the grid has from side to side.
   let width: CGFloat
 
   @Environment(Browser.self) private var browser
@@ -193,7 +166,6 @@ private struct PageGrid: View {
       }
       ForEach(privates) { tab in
         PrivateCard(tab: tab, current: tab.id == last, tall: tall)
-          // The grid keeps a card by its tab, and a private tab's id is no account's.
           .id(tab.id)
       }
     }
@@ -201,14 +173,9 @@ private struct PageGrid: View {
   }
 }
 
-/// A Today tab: a picture of its page when this phone has shown it, else its icon on the Space's
-/// colour, and under it the page's icon and title. A tap opens it; the button on its corner
-/// closes it.
 private struct PageCard: View {
   let node: SyncedNode
-  /// The page the user came from, ringed in the Space's colour.
   let current: Bool
-  /// How tall its picture is.
   let tall: CGFloat
 
   @Environment(Browser.self) private var browser
@@ -223,14 +190,12 @@ private struct PageCard: View {
         picture
           .clipShape(.rect(cornerRadius: Card.radius, style: .continuous))
           .background {
-            // The shadow is the shape's, which costs nothing to move; a picture's is drawn each time.
             RoundedRectangle(cornerRadius: Card.radius, style: .continuous)
               .fill(palette.overlay)
               .shadow(color: palette.cardShadow, radius: 11, y: 8)
           }
           .overlay {
             if current {
-              // Outside the picture, which the page lands on whole.
               RoundedRectangle(cornerRadius: Card.radius + Card.ring, style: .continuous)
                 .strokeBorder(palette.accent, lineWidth: Card.ring)
                 .padding(-Card.ring)
@@ -294,7 +259,6 @@ private struct PageCard: View {
   }
 }
 
-/// The button on a card's corner that closes its tab.
 struct CardClose: View {
   let label: String
   let action: () -> Void
@@ -310,19 +274,12 @@ struct CardClose: View {
         .contentShape(.rect)
     }
     .buttonStyle(PressStyle())
-    // The plate sits its inset from the corner; the touch reaches past it.
     .padding(Card.closeInset - (Card.touch - Card.close) / 2)
     .accessibilityLabel("Close \(label)")
   }
 }
 
-/// The Space's favourites and pinned tabs as tiles in the dock, five across: the favourites,
-/// which are this phone's own, then the pinned tabs, a folder as one tile. Two rows hold ten;
-/// with more, the tenth is the More tile, which has the rest in a sheet. On a phone on its side
-/// one row holds five, beside the field, and the fifth is the More tile. Nothing here scrolls
-/// sideways: that swipe turns the Space.
 struct PinTiles: View {
-  /// The dock's swipe, which another Space's tiles come in with.
   let turn: SpaceTurn
 
   @Environment(Browser.self) private var browser
@@ -332,8 +289,6 @@ struct PinTiles: View {
     if let space = browser.currentSpace {
       let tiles = browser.dockTiles(in: space.id, low: low)
       let rows = Dock.rows(for: tiles.count)
-      // The Space on screen, which the dock is as tall as, and over it the one a swipe is
-      // bringing in: its tiles come up as far as the Space has come across.
       let live = [space.id] + [turn.toward].compactMap { $0 }.filter { $0 != space.id }
       Lead {
         ForEach(live, id: \.self) { id in
@@ -346,15 +301,11 @@ struct PinTiles: View {
         }
       }
       .clipped()
-      // Beside the field each tile keeps the width it has upright, and the field takes the rest.
       .frame(width: low ? Dock.pitch * CGFloat(min(tiles.count, Dock.across)) : nil)
       .padding(.top, rows == .none || low ? 0 : Dock.top - Dock.inset)
       .padding(.bottom, rows == .none || low ? 0 : Dock.pinsFoot)
       .padding(.trailing, rows == .none || !low ? 0 : Dock.gap)
-      // A caption under an icon, which keeps its row's height.
       .dynamicTypeSize(...DynamicTypeSize.xLarge)
-      // The dock's height and its tiles settle as the Spaces do, in one movement. The glass under
-      // them stays as it is.
       .animation(Motion.sheet, value: space.id)
       .animation(Motion.sheet, value: tiles)
     }
@@ -373,8 +324,6 @@ struct PinTiles: View {
     }
   }
 
-  /// One Space's tiles under the dock's swipe: the one leaving fades as far as the other has come.
-  /// Only this reads the finger's place, so nothing else is made again while it moves.
   private struct Fading: ViewModifier {
     let turn: SpaceTurn
     let incoming: Bool
@@ -384,8 +333,6 @@ struct PinTiles: View {
     }
   }
 
-  /// As large as its first view, with the others over it from the top: the Space coming in
-  /// doesn't change the dock's height until it's the one on screen.
   private struct Lead: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
       subviews.first?.sizeThatFits(proposal) ?? .zero
@@ -400,21 +347,17 @@ struct PinTiles: View {
 }
 
 extension Browser {
-  /// The dock's tiles in a Space, less what this phone hides: two rows of them upright, and one
-  /// on a phone that is `low`, on its side.
   func dockTiles(in space: String, low: Bool = false) -> DockTiles {
     DockTiles(
       favourites: settings.favourites, pinned: account.pinned(in: space, folder: nil), hidden: settings.hiddenTiles,
       room: Dock.across * (low ? 1 : 2))
   }
 
-  /// Takes a tile out of this phone's dock. The account keeps it.
   func hideTile(_ id: String) {
     withAnimation(Motion.quick) { settings.hideTile(id, knownBy: account.node(id).map(DockTiles.mark)) }
   }
 }
 
-/// What every tile's menu ends with.
 private struct HideButton: View {
   let id: String
 
@@ -425,8 +368,6 @@ private struct HideButton: View {
   }
 }
 
-/// "Move to Space" in a tab's menu, which opens onto the account's other Spaces. Absent with
-/// nowhere to move to.
 private struct MoveMenu: View {
   let id: String
 
@@ -440,12 +381,9 @@ private struct MoveMenu: View {
   }
 }
 
-/// The Spaces a tab can move to, as a menu's items: each by its name as its own page heads it,
-/// beside a dot of its colour.
 struct MoveTargets: View {
   let id: String
   let spaces: [SyncedSpace]
-  /// After the move, for a sheet to close.
   var done: () -> Void = {}
 
   @Environment(Browser.self) private var browser
@@ -456,14 +394,12 @@ struct MoveTargets: View {
   var body: some View {
     ForEach(spaces) { space in
       Button {
-        // The tab leaves its grid as a closed one does.
         withAnimation(Motion.settle) { browser.move(id, to: space.id) }
         done()
       } label: {
         Label {
           Text(space.title)
         } icon: {
-          // A menu draws a symbol in its own colour unless the image brings one.
           if let dot = UIImage(systemName: "circle.fill")?
             .withTintColor(UIColor(Palette(scheme, space: space).accent), renderingMode: .alwaysOriginal)
           {
@@ -475,7 +411,6 @@ struct MoveTargets: View {
   }
 }
 
-/// The tenth tile when there are more than ten: the rest, in a sheet from the foot.
 private struct MoreTile: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
@@ -496,7 +431,6 @@ private struct MoreTile: View {
   }
 }
 
-/// A tile in the dock: a plate with an icon, and a line under it.
 private struct Tile<Icon: View>: View {
   let label: String
   @ViewBuilder var icon: Icon
@@ -528,7 +462,6 @@ private struct FavouriteTile: View {
   var body: some View {
     let name = favourite.title.isEmpty ? Site.name(of: favourite.url) : favourite.title
     Button {
-      // A favourite that's open already is shown, not opened twice.
       if let open = browser.today(in: space).first(where: { $0.url == favourite.url }) {
         browser.open(open)
       } else {
@@ -550,7 +483,6 @@ private struct FavouriteTile: View {
   }
 }
 
-/// A pinned tab's tile, or a pinned folder's, which opens its tabs in a sheet.
 private struct PinTile: View {
   let node: SyncedNode
 
@@ -595,7 +527,6 @@ private struct PinTile: View {
   }
 }
 
-/// The dock's tiles past its two rows, as rows in a sheet from the foot.
 struct MoreSheet: View {
   @Environment(Browser.self) private var browser
   @Environment(\.low) private var low
@@ -609,11 +540,9 @@ struct MoreSheet: View {
         .padding(.horizontal, Column.inset)
         .padding(.vertical, 8)
         .accessibilityAddTraits(.isHeader)
-      // A long list scrolls; a short one is as tall as its rows.
       SheetRows(from: .top, most: Dock.listHeight) { rows(more, in: space) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    // With few enough left for the dock's rows, there's nothing more to show.
     .onChange(of: more.isEmpty) { if more.isEmpty, browser.sheet == .more { browser.sheet = nil } }
   }
 
@@ -643,7 +572,6 @@ private struct FavouriteRow: View {
   var body: some View {
     Button {
       browser.sheet = nil
-      // A favourite that's open already is shown, not opened twice.
       if let open = browser.today(in: space).first(where: { $0.url == favourite.url }) {
         browser.open(open)
       } else {
@@ -664,7 +592,6 @@ private struct FavouriteRow: View {
   }
 }
 
-/// A pinned folder's tabs, in a sheet from the foot. A folder inside it opens in place.
 struct FolderSheet: View {
   let folder: String
 
@@ -687,7 +614,6 @@ struct FolderSheet: View {
             .padding(.horizontal, Column.inset)
             .padding(.vertical, 12)
         } else {
-          // A long folder scrolls; a short one is as tall as its rows.
           SheetRows(from: .top, most: Dock.listHeight) { rows(of: node) }
         }
       }
@@ -702,7 +628,6 @@ struct FolderSheet: View {
   }
 }
 
-/// A folder's pinned tabs and folders, as rows. A folder opens in place.
 private struct PinnedRows: View {
   let space: String
   let folder: String?
@@ -724,7 +649,6 @@ private struct PinnedRows: View {
 private struct PinnedRow: View {
   let node: SyncedNode
   let depth: Int
-  /// One of the dock's own, which this phone can hide.
   var hides = false
 
   @Environment(Browser.self) private var browser
@@ -739,7 +663,6 @@ private struct PinnedRow: View {
     }
     .buttonStyle(RowStyle())
     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.places.frames[node.id] = $0 }
-    // With the sheet gone the row is nowhere, and the page goes back to the bar.
     .onDisappear { browser.places.frames[node.id] = nil }
     .contextMenu {
       Button("Unpin", systemImage: "pin.slash") { browser.account.unpin(node.id) }
@@ -788,7 +711,6 @@ private struct FolderRow: View {
   }
 }
 
-/// A row's icon and title on the lists' text column: the icon 24 in, the title 56.
 struct RowLabel<Icon: View>: View {
   var depth = 0
   let title: String

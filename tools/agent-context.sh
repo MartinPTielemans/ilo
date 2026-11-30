@@ -1,14 +1,4 @@
 #!/bin/bash
-# The size of what an agent reads first: AGENTS.md and the docs in this repo it links to, in bytes,
-# at a commit (HEAD by default). agent-context-budget.yml compares a pull request's with main's.
-#
-# With --source, the source files over 2,000 lines at that commit instead, largest first, with a
-# total: an agent reads such a file whole before changing it, and two changes to it conflict
-# (#2565). It only reports, and never fails on them. Left out, as no one writes them by hand
-# here: lockfiles and *.gen.* files, which tools write; patches, regenerated from the crates in
-# app/.deps (AGENTS.md); anything under a .deps, vendor, third_party or node_modules directory;
-# binary files; and Markdown, which the budget above measures in bytes.
-# Usage: tools/agent-context.sh [REV] | tools/agent-context.sh --source [REV]
 set -euo pipefail
 
 if [ "${1:-}" = --source ]; then
@@ -18,8 +8,6 @@ if [ "${1:-}" = --source ]; then
     echo "agent-context.sh: $rev is no commit here." >&2
     exit 1
   fi
-  # git grep -c '' counts each text file's lines, and -I passes over binary ones. It answers 1
-  # when no file is left, which isn't a failure here.
   {
     git grep -I -c '' "$rev" -- . \
       ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.yaml' ':(exclude,glob)**/*-lock.json' \

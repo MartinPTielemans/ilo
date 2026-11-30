@@ -3,7 +3,7 @@
 // found in the LICENSE file.
 //
 // Adapted from Chromium's components/streaming_client/streaming_websocket_client.cc, at tag
-// 156.0.8078.47 (sync_relay.h says how).
+// 156.0.8078.47.
 
 #include "browser_core/sync_relay.h"
 
@@ -26,8 +26,6 @@ namespace browser_core {
 
 namespace {
 
-// The server's frames are small: a pairing's are the largest, and a message's payload is at most
-// 64 KiB.
 constexpr size_t kMaxIncomingMessageSize = 1 << 20;
 
 constexpr net::NetworkTrafficAnnotationTag kSyncRelay =
@@ -52,7 +50,7 @@ constexpr net::NetworkTrafficAnnotationTag kSyncRelay =
         policy_exception_justification: "Only while the user is signed in to an account."
       })");
 
-}  // namespace
+}
 
 SyncRelay::SyncRelay(const GURL& url, const std::string& token, Delegate* delegate)
     : delegate_(delegate),
@@ -67,24 +65,23 @@ SyncRelay::SyncRelay(const GURL& url, const std::string& token, Delegate* delega
   }
   mojo::PendingRemote<network::mojom::WebSocketHandshakeClient> handshake_remote =
       handshake_receiver_.BindNewPipeAndPassRemote();
-  // A network service that goes away mid-handshake answers nothing.
   handshake_receiver_.set_disconnect_handler(
       base::BindOnce(&SyncRelay::Close, base::Unretained(this), 0, 0));
   std::vector<network::mojom::HttpHeaderPtr> headers;
   headers.push_back(network::mojom::HttpHeader::New("Authorization", "Bearer " + token));
   const url::Origin origin = url::Origin::Create(url);
   network_context->CreateWebSocket(
-      url, /*requested_protocols=*/{}, net::StorageAccessApiStatus::kNone,
+      url, {}, net::StorageAccessApiStatus::kNone,
       net::IsolationInfo::CreateForInternalRequest(origin), std::move(headers),
       network::OriginatingProcessId::browser(), origin,
       network::mojom::ClientSecurityState::New(), network::mojom::kWebSocketOptionBlockAllCookies,
       net::MutableNetworkTrafficAnnotationTag(kSyncRelay), std::move(handshake_remote),
-      /*url_loader_network_observer=*/mojo::NullRemote(),
-      /*auth_handler=*/mojo::NullRemote(),
-      /*header_client=*/mojo::NullRemote(),
-      /*throttling_profile_id=*/std::nullopt, network::GetNoOpNetworkRestrictionsId(),
-      /*target_address_space=*/network::mojom::IPAddressSpace::kUnknown,
-      /*target_network=*/std::nullopt);
+      mojo::NullRemote(),
+      mojo::NullRemote(),
+      mojo::NullRemote(),
+      std::nullopt, network::GetNoOpNetworkRestrictionsId(),
+      network::mojom::IPAddressSpace::kUnknown,
+      std::nullopt);
 }
 
 SyncRelay::~SyncRelay() = default;
@@ -142,7 +139,6 @@ void SyncRelay::OnConnectionEstablished(
            MOJO_RESULT_OK);
   writable_ = std::move(writable);
   client_receiver_.Bind(std::move(client_receiver));
-  // The handshake's pipe closes now; the client's catches the network service going away.
   handshake_receiver_.set_disconnect_handler(base::DoNothing());
   client_receiver_.set_disconnect_handler(
       base::BindOnce(&SyncRelay::Close, base::Unretained(this), 0, 0));
@@ -212,9 +208,8 @@ void SyncRelay::ReadFromDataPipe(MojoResult, const mojo::HandleSignalsState&) {
     pending_read_data_.clear();
     pending_read_data_index_ = 0;
     pending_read_finished_ = false;
-    // The delegate may destroy this.
     delegate_->OnRelayMessage(message);
   }
 }
 
-}  // namespace browser_core
+}

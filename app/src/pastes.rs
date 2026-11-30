@@ -1,11 +1,3 @@
-//! What a composer holds pasted beside its words, the same in ⌘T's and a thread's: a long paste
-//! folded into a chip (PC2) and images (PC1), with their spoken words (PC1s, PC2s), their ✕
-//! (PC1x, PC2x), what's announced (PC3) and why an image wasn't taken (PC1e); and the tabs picked
-//! on the add menu, each a chip by its title (AT2, Z36), which go as addresses alone.
-//!
-//! A long paste's chip has no view of its own: Return or a click puts its text back in the field,
-//! and ⌘Z folds it again while the field is as the expansion left it (the lead).
-
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
@@ -15,20 +7,14 @@ use gpui::{ClipboardEntry, ClipboardItem, ImageFormat, SharedString};
 use crate::agents::picture::{Kind, Picture};
 use crate::agents::task::PickedPage;
 
-/// A paste of this many lines or more is folded into a chip (ours: a screenful of the field).
 pub const LONG_LINES: usize = 10;
-/// Or of this many characters, as one long line is (ours).
 pub const LONG_CHARS: usize = 800;
-/// The most images one message takes (ours, under both assistants' own limits).
 pub const MOST_IMAGES: usize = 20;
-/// The largest image taken, under both assistants' per-image limits.
 pub const MOST_BYTES: usize = 5 * 1024 * 1024;
 const MOST_BYTES_SAID: &str = "5 MB";
 
-/// PC2s' help on a long paste's chip.
 pub const EXPAND_HELP: &str = "Press Return to expand";
 
-/// Whether a paste is long enough to fold into a chip.
 pub fn is_long(text: &str) -> bool {
     text.lines().count() >= LONG_LINES || text.chars().count() >= LONG_CHARS
 }
@@ -36,9 +22,7 @@ pub fn is_long(text: &str) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Paste {
     Text(String),
-    /// By its file's name where it has one (`Picture::name`).
     Image(Picture),
-    /// A tab picked on the add menu, which the thread opens a copy of by its address alone.
     Page {
         title: SharedString,
         site: SharedString,
@@ -46,19 +30,14 @@ pub enum Paste {
     },
 }
 
-/// An image the clipboard offers: its bytes, its kind or the plain name of one no road takes
-/// (`HEIC`, never a MIME type), and its file's name if it came as a file.
 #[derive(Clone, Debug)]
 pub struct Offered {
     pub bytes: Vec<u8>,
-    /// Its size, read for a file before its bytes, which aren't read past the limit.
     pub size: usize,
     pub kind: Result<Kind, String>,
     pub name: Option<String>,
 }
 
-/// The images in a clipboard's `item`: those it holds and the image files it names. A file that
-/// can't be read is offered empty, so it's said, never dropped.
 pub fn offered(item: &ClipboardItem) -> Vec<Offered> {
     let mut offered = Vec::new();
     for entry in item.entries() {
@@ -103,7 +82,6 @@ fn kind_of_format(format: ImageFormat) -> Result<Kind, String> {
     }
 }
 
-/// An image file's kind by its extension, or None for a file that isn't an image.
 fn kind_of_path(path: &Path) -> Option<Result<Kind, String>> {
     let extension = path.extension()?.to_string_lossy().to_lowercase();
     Some(match extension.as_str() {
@@ -118,11 +96,9 @@ fn kind_of_path(path: &Path) -> Option<Result<Kind, String>> {
     })
 }
 
-/// Why one image wasn't taken, PC1e's words, or None if it is.
 fn refused(offered: &Offered, takes: bool) -> Option<String> {
     let kind = match (&offered.kind, takes) {
         (Err(name), _) => return Some(format!("{name} images aren't supported")),
-        // A road that takes no images says so of each kind (Caps::images_in).
         (Ok(kind), false) => {
             let name = kind.mime().trim_start_matches("image/").to_uppercase();
             return Some(format!("{name} images aren't supported"));
@@ -141,7 +117,6 @@ fn refused(offered: &Offered, takes: bool) -> Option<String> {
     (!reads).then(|| "Couldn't read this image".to_string())
 }
 
-/// A chip's words: what it shows, what a screen reader says, its ✕'s, and its help.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chip {
     pub title: SharedString,
@@ -149,11 +124,9 @@ pub struct Chip {
     pub remove: SharedString,
     pub help: Option<&'static str>,
     pub image: bool,
-    /// A tab's, drawn with the globe a page with no favicon has.
     pub page: bool,
 }
 
-/// A long paste expanded into the field, which ⌘Z folds back while the field reads `after`.
 #[derive(Debug)]
 struct Unfolded {
     at: usize,
@@ -178,17 +151,14 @@ impl Pastes {
         &self.items
     }
 
-    /// PC1e's line, which stays until the next key.
     pub fn hint(&self) -> Option<SharedString> {
         self.hint.clone()
     }
 
-    /// The next key: the hint goes. Says whether there was one.
     pub fn key(&mut self) -> bool {
         self.hint.take().is_some()
     }
 
-    /// A long paste becomes a chip. Returns what's announced (PC3).
     pub fn add_text(&mut self, text: String) -> SharedString {
         self.unfolded = None;
         let added = format!("Pasted text added, {}", measure(&text));
@@ -196,8 +166,6 @@ impl Pastes {
         added.into()
     }
 
-    /// The clipboard's images, each a chip unless PC1e says why not, where the assistant `takes`
-    /// images. Returns what's announced: the hint where one was refused, else Image added.
     pub fn add_images(&mut self, offered: Vec<Offered>, takes: bool) -> Option<SharedString> {
         if offered.is_empty() {
             return None;
@@ -238,8 +206,6 @@ impl Pastes {
         }
     }
 
-    /// A tab picked on the add menu, by its `title`, `site` and address, once: a chip until it's
-    /// sent or its ✕ takes it out.
     pub fn add_page(&mut self, title: SharedString, site: SharedString, url: String) {
         let held = |item: &Paste| matches!(item, Paste::Page { url: held, .. } if *held == url);
         if self.items.iter().any(held) {
@@ -249,14 +215,12 @@ impl Pastes {
         self.items.push(Paste::Page { title, site, url });
     }
 
-    /// The addresses of the tabs picked, in order, for the thread to open copies of.
     pub fn pages(&self) -> Vec<String> {
         (self.picked_pages().into_iter())
             .map(|page| page.url)
             .collect()
     }
 
-    /// The tabs picked, in order, as a reply's message carries them.
     pub fn picked_pages(&self) -> Vec<PickedPage> {
         (self.items.iter())
             .filter_map(|item| match item {
@@ -276,7 +240,6 @@ impl Pastes {
             .count()
     }
 
-    /// Its ✕: the chip goes. Returns what's announced, PC3's Removed with the chip's spoken title.
     pub fn remove(&mut self, at: usize) -> Option<SharedString> {
         if at >= self.items.len() {
             return None;
@@ -290,8 +253,6 @@ impl Pastes {
         Some(format!("Removed {spoken}").into())
     }
 
-    /// Return or a click on a long paste's chip: its text goes into the field, which read
-    /// `typed`, after what's there. Returns the field's text now.
     pub fn expand(&mut self, at: usize, typed: &str) -> Option<String> {
         let Some(Paste::Text(text)) = self.items.get(at).cloned() else {
             return None;
@@ -310,8 +271,6 @@ impl Pastes {
         Some(after)
     }
 
-    /// ⌘Z after an expansion, while the field reads `now` as it left it: the text is a chip again
-    /// in its place. Returns the field's text then, or None when there's nothing to fold.
     pub fn fold(&mut self, now: &str) -> Option<String> {
         let unfolded = self.unfolded.take_if(|unfolded| unfolded.after == now)?;
         let at = unfolded.at.min(self.items.len());
@@ -319,7 +278,6 @@ impl Pastes {
         Some(unfolded.before)
     }
 
-    /// What's sent: the words typed, then each long paste after a blank line.
     pub fn message(&self, typed: &str) -> String {
         let mut parts: Vec<&str> = Vec::new();
         if !typed.is_empty() {
@@ -332,7 +290,6 @@ impl Pastes {
         parts.join("\n\n")
     }
 
-    /// The images sent with it.
     pub fn pictures(&self) -> Vec<Picture> {
         (self.items.iter())
             .filter_map(|item| match item {
@@ -342,8 +299,6 @@ impl Pastes {
             .collect()
     }
 
-    /// A queued message's images, back in the composer by Edit, before what it holds: as many as
-    /// it has room for.
     pub fn put_back(&mut self, pictures: Vec<Picture>) {
         self.unfolded = None;
         let room = MOST_IMAGES.saturating_sub(self.images());
@@ -351,18 +306,14 @@ impl Pastes {
         self.items.splice(0..0, back);
     }
 
-    /// Sent, or the composer let go: nothing's held.
     pub fn clear(&mut self) {
         *self = Self::default();
     }
 
-    /// The words of each chip, in order.
     pub fn chips(&self) -> Vec<Chip> {
         (0..self.items.len()).map(|at| self.chip(at)).collect()
     }
 
-    /// The `at`th chip's words. Several of a kind are numbered in the order pasted; a named image
-    /// is its file's name, and counts for none.
     pub fn chip(&self, at: usize) -> Chip {
         let same = |item: &Paste| match (&self.items[at], item) {
             (Paste::Text(_), Paste::Text(_)) => true,
@@ -410,9 +361,6 @@ impl Pastes {
     }
 }
 
-/// The chips of a message's images, as its composer had them (`Pastes::chip`): a sent message's.
-/// A tab's chip, by its `title`, said with its `site` as a tab (AT2), in a composer and on the
-/// message it went with.
 pub fn page_chip(title: &SharedString, site: &SharedString) -> Chip {
     Chip {
         title: title.clone(),
@@ -430,7 +378,6 @@ pub fn image_chips(pictures: &[Picture]) -> Vec<Chip> {
     pastes.chips()
 }
 
-/// A paste's length as its chip shows and says it: its lines, or one long line's characters.
 fn measure(text: &str) -> String {
     match text.lines().count() {
         0 | 1 => format!("{} characters", text.chars().count()),
@@ -442,7 +389,6 @@ fn measure(text: &str) -> String {
 pub(crate) mod tests {
     use super::*;
 
-    /// A PNG of one pixel, as a screenshot's copy is.
     pub(crate) fn png() -> Vec<u8> {
         let mut bytes = Cursor::new(Vec::new());
         image::RgbaImage::new(1, 1)
@@ -485,8 +431,6 @@ pub(crate) mod tests {
         assert!(is_long(&"a".repeat(800)));
     }
 
-    /// PC2, PC2s, PC2x and PC3: one paste is unnumbered, several are numbered in the order
-    /// pasted; one long line counts its characters.
     #[test]
     fn a_long_paste_is_a_chip_said_by_its_lines() {
         let mut pastes = Pastes::default();
@@ -523,7 +467,6 @@ pub(crate) mod tests {
         assert_eq!(titles(&pastes)[0].0, "Pasted text \u{b7} 900 characters");
     }
 
-    /// What's sent is the words typed, then each long paste after a blank line.
     #[test]
     fn a_long_paste_goes_after_the_words() {
         let mut pastes = Pastes::default();
@@ -536,8 +479,6 @@ pub(crate) mod tests {
         assert_eq!(pastes.message(""), lines(10));
     }
 
-    /// Return or a click puts the text back in the field; ⌘Z folds it again only while the field
-    /// is as the expansion left it.
     #[test]
     fn an_expanded_paste_folds_back_until_the_field_changes() {
         let mut pastes = Pastes::default();
@@ -553,7 +494,6 @@ pub(crate) mod tests {
         assert_eq!(pastes.fold(""), None, "once");
     }
 
-    /// PC1, PC1s, PC1x: unnamed images numbered when several, a named one by its file's name.
     #[test]
     fn a_pasted_image_is_a_chip_by_its_name_or_number() {
         let mut pastes = Pastes::default();
@@ -583,7 +523,6 @@ pub(crate) mod tests {
         assert_eq!(pastes.remove(2).unwrap(), "Removed Image, plan.png");
     }
 
-    /// PC1e: each refusal its line, several a count, past the most the most, and no chip.
     #[test]
     fn a_refused_image_says_why_and_makes_no_chip() {
         let refused = |offered: Vec<Offered>, takes: bool| {
@@ -619,12 +558,10 @@ pub(crate) mod tests {
             refused(vec![good.clone(); MOST_IMAGES + 1], true),
             ("You can add up to 20 images".into(), MOST_IMAGES)
         );
-        // A road that takes no images says so, never dropping one quietly.
         assert_eq!(
             refused(vec![good], false),
             ("PNG images aren't supported".into(), 0)
         );
-        // The next key takes the line away.
         let mut pastes = Pastes::default();
         pastes.add_images(vec![offered(Vec::new(), Ok(Kind::Png), None)], true);
         assert!(pastes.key());
@@ -632,7 +569,6 @@ pub(crate) mod tests {
         assert!(!pastes.key());
     }
 
-    /// An image file the clipboard names comes by its name; a file that isn't an image doesn't.
     #[test]
     fn a_copied_image_file_is_offered_by_its_name() {
         let dir = std::env::temp_dir().join(format!("ilo-pastes-{}", std::process::id()));

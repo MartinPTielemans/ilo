@@ -1,20 +1,3 @@
-//! Import from the other browsers on the machine (#453): one view, shown in Settings › Import and
-//! as a step of the first launch, that lists the browsers found, the one used last first, and
-//! brings in what the user picks from one: Arc's Spaces with their names, icons, themes and
-//! profiles, their pinned tabs and folders, its link rules and its favorites; the other browsers'
-//! bookmarks, from Chromium's family, Firefox's and Safari, as a Space named after the browser,
-//! with Safari's Reading List and the tabs Chromium's family had open as its Today tabs; every
-//! one's history; and the addresses Chromium's family saved, never its cards. Saved passwords and
-//! cookies never come from another browser's files: passwords come from a file the user exports,
-//! behind that browser's own sign-in, which Chrome's password importer reads
-//! (bc_profile_import_passwords), and the user signs in again to the rest.
-//!
-//! It reads the user's data, so it's the user's alone: agents get no path to it, and nothing of a
-//! passwords file, its rows or its counts. It only reads
-//! the other browser's files, and it adds through the core's calls a user's actions make, so a
-//! second run adds nothing the first did (plan.rs).
-
-// Linux's alone, so in the platform layer; it only reads files, so the tests run it everywhere.
 #[path = "../platform/linux/app_icons.rs"]
 pub mod app_icons;
 pub mod arc;
@@ -72,12 +55,8 @@ use plan::{Add, Counts, Existing, Plan, ProfileRef, SpaceRef, Target};
 use read::{Kind, ReadError};
 use sources::{Family, Os, Roots, Source};
 
-/// What the import asks of the browser: the core's calls, which the tests stand in for.
 pub trait Host {
-    /// Where the other browsers' folders are: the user's, or a made-up home a check run gives.
     fn roots(&self) -> Roots;
-    /// The browser's app icon as the system draws it, `pixels` square, if its app is installed,
-    /// for its row's plate; ilo ships none of theirs (#1673).
     fn app_icon(
         &self,
         _source: &Source,
@@ -85,109 +64,65 @@ pub trait Host {
     ) -> Option<std::sync::Arc<gpui::RenderImage>> {
         None
     }
-    /// What the browser has. The core's reads each window's Shell for its Today tabs' URLs, so
-    /// it's never called inside a Shell's update (ImportView::press).
     fn existing(&self, cx: &App) -> Existing;
-    /// Makes a profile, which loads afterwards, and returns it.
     fn create_profile(&self, name: &str) -> u64;
-    /// Makes a Space after the others, in the profile the browser started with, and gives it
-    /// `icon` and `theme`, its colour the theme's main one.
     fn create_space(&self, name: &str, icon: &str, theme: Option<&Theme>) -> u64;
-    /// Puts the empty `space` in `profile`, which may happen only once the profile has loaded.
     fn set_space_profile(&self, space: u64, profile: u64);
     fn space_profile(&self, space: u64) -> u64;
-    /// Makes a folder named `name` at the end of `folder`, else of `space`'s pinned tabs.
     fn create_folder(&self, space: u64, folder: u64, name: &str) -> u64;
-    /// Pins a tab at `tab`'s URL, with its name, at the end of `folder`, else of `space`'s pinned
-    /// tabs, in `space`'s profile. Its page loads once it's first shown.
     fn add_pinned(&self, space: u64, folder: u64, tab: &Tab);
-    /// Pins `split`'s tabs as `add_pinned` does, together in a split view with its name, icon and
-    /// orientation.
     fn add_split(&self, space: u64, folder: u64, split: &Split);
-    /// Makes a tab at `tab`'s URL the last of the favorites `space` shows, in its profile.
     fn add_favorite(&self, space: u64, tab: &Tab);
-    /// Opens a tab at `tab`'s URL at the top of `space`'s Today tabs, in its profile. Its page
-    /// loads once it's first shown.
     fn add_today(&self, space: u64, tab: &Tab);
-    /// Puts `rules` after the user's link rules, and sends everything else to `otherwise`, as
-    /// `link_rules::Rules` holds it, if some.
     fn add_link_rules(&self, rules: &[crate::link_rules::Rule], otherwise: Option<u64>);
-    /// Whether `profile` has loaded, so its history can take pages.
     fn profile_loaded(&self, profile: u64) -> bool;
-    /// Adds `pages` to `profile`'s history but for those it has, and returns whether it will. If
-    /// it will, `then` gets how many it added, later.
     fn add_history(
         &self,
         profile: u64,
         pages: &[Page],
         then: Box<dyn FnOnce(usize, &mut App)>,
     ) -> bool;
-    /// Adds `addresses` to `profile`'s but for those it has, and returns whether it will. If it
-    /// will, `then` gets how many it added, later.
     fn add_addresses(
         &self,
         profile: u64,
         addresses: &[Address],
         then: Box<dyn FnOnce(usize, &mut App)>,
     ) -> bool;
-    /// Calls `then` once, the next time the Spaces change, such as when a Space's profile has
-    /// loaded.
     fn when_spaces_change(&self, then: Box<dyn FnOnce(&mut App)>);
-    /// Shows the system's list of apps with Full Disk Access, where the user can add this one.
     fn open_full_disk_access(&self);
-    /// Calls `then` once, the next time this app becomes the active one, such as back from System
-    /// Settings.
     fn when_active(&self, then: Box<dyn FnOnce(&mut App)>);
-    /// Asks the user for a file of `exported` with the system's open panel; `then` gets it, or
-    /// none if they cancel.
     fn choose_file(
         &self,
         exported: Exported,
         then: Box<dyn FnOnce(Option<PathBuf>, &mut App)>,
         cx: &mut App,
     );
-    /// Imports the passwords in `file` into the profile the user is in, and returns whether it
-    /// will. If it will, `then` gets what came of it, later.
     fn import_passwords(&self, file: &Path, then: Box<dyn FnOnce(Passwords, &mut App)>) -> bool;
-    /// The name of the profile passwords go into, when there's more than one to tell apart.
     fn passwords_profile(&self) -> Option<String>;
-    /// Opens an extension's page in the Chrome Web Store in a new tab behind the one shown, where
-    /// the user can add it.
     fn open_store_page(&self, url: &str);
-    /// When the browser named `browser` last came in this run, kept in memory alone until the app
-    /// quits, as nothing that records use is stored without the owner's yes.
     fn last_import(&self, browser: &str) -> Option<SystemTime>;
-    /// Keeps that the browser named `browser` came in `at`.
     fn imported(&self, browser: &str, at: SystemTime);
 }
 
-/// What a file the user exported from another browser holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Exported {
     Passwords,
-    /// Bookmarks, as an HTML file in the format every browser exports (html.rs).
     Bookmarks,
 }
 
-/// What came of importing a file of passwords, as bc_profile_import_passwords says it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Passwords {
-    /// `imported` came in or were here already, `conflicted` were kept as the profile has them, as
-    /// it holds another password for the site and username, and `skipped` rows weren't logins.
     Imported {
         imported: usize,
         conflicted: usize,
         skipped: usize,
     },
     Unreadable,
-    /// The file's first row isn't a passwords export's.
     NotExport,
     TooLarge,
     Failed,
 }
 
-/// A host with no browser behind it, for the preview and the shell's tests: it finds the browsers
-/// under its roots, and an import there adds nothing.
 pub struct Detached(pub Roots);
 
 impl Host for Detached {
@@ -242,17 +177,13 @@ impl Host for Detached {
     fn imported(&self, _: &str, _: SystemTime) {}
 }
 
-/// An import under way: the profiles and Spaces it made, and what goes into them once each Space
-/// is in its profile.
 pub struct Job {
     plan: Plan,
     profiles: Vec<u64>,
-    /// Each planned Space's id, with the profile it waits for.
     spaces: Vec<(u64, u64)>,
 }
 
 impl Job {
-    /// Makes the profiles and Spaces `plan` needs.
     pub fn start(plan: Plan, host: &dyn Host) -> Job {
         let profiles: Vec<u64> = plan
             .new_profiles
@@ -295,8 +226,6 @@ impl Job {
         }
     }
 
-    /// Whether every Space is in its profile, so its tabs can go in, and every profile history
-    /// and addresses go to has loaded.
     pub fn ready(&self, host: &dyn Host) -> bool {
         let spaces =
             (self.spaces.iter()).all(|&(space, profile)| host.space_profile(space) == profile);
@@ -310,14 +239,11 @@ impl Job {
         spaces && history && addresses
     }
 
-    /// How many Spaces it made, which stay, empty, if it stops before they're filled.
     fn made(&self) -> usize {
         let new = |space: &&plan::SpacePlan| matches!(space.into, Target::New { .. });
         self.plan.spaces.iter().filter(new).count()
     }
 
-    /// The profiles it made that haven't opened with their Spaces in them, by name, each with how
-    /// many of its Spaces wait for it.
     fn unopened(&self, host: &dyn Host) -> Vec<(&str, usize)> {
         let names = self.plan.new_profiles.iter().zip(&self.profiles);
         let open = |profile: u64| {
@@ -339,7 +265,6 @@ impl Job {
             .collect()
     }
 
-    /// Asks again to put each Space not yet in its profile there, which loads the profile.
     fn retry(&self, host: &dyn Host) {
         for &(space, profile) in &self.spaces {
             if host.space_profile(space) != profile {
@@ -348,8 +273,6 @@ impl Job {
         }
     }
 
-    /// Adds the pinned tabs, folders, Today tabs and favorites, and returns the history and
-    /// addresses for each profile, which the core adds away from the UI.
     pub fn finish(mut self, host: &dyn Host, cx: &App) -> Later {
         fn add(host: &dyn Host, space: u64, folder: u64, adds: &[Add]) {
             for each in adds {
@@ -370,7 +293,6 @@ impl Job {
         }
         for (space, &(id, _)) in self.plan.spaces.iter().zip(&self.spaces) {
             add(host, id, 0, &space.pinned);
-            // Each opens at the top, so the last goes first to keep the browser's order.
             for tab in space.today.iter().rev() {
                 host.add_today(id, tab);
             }
@@ -388,7 +310,6 @@ impl Job {
                 space: id(rule.space),
             })
             .collect();
-        // Everything else's Space in front is 0, not a rule's.
         let otherwise = (self.plan.link_otherwise).map(|space| match space {
             SpaceRef::Front => 0,
             space => id(space),
@@ -399,7 +320,6 @@ impl Job {
         let existing = host.existing(cx);
         for (profile, tab) in &self.plan.favorites {
             let profile = self.profile(*profile);
-            // A favorite goes in through a Space of its profile; one with no Space there stays out.
             let imported = self
                 .spaces
                 .iter()
@@ -427,237 +347,145 @@ impl Job {
     }
 }
 
-/// What the core adds away from the UI, by profile.
 pub struct Later {
     pub history: Vec<(u64, Vec<Page>)>,
     pub addresses: Vec<(u64, Vec<Address>)>,
 }
 
-/// What the view tells whoever shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ImportEvent {
-    /// An import read what it brings, and goes on by itself while the view isn't shown; running()
-    /// says so. Until then the view may still need the user, as for Full Disk Access.
     Started,
-    /// The import's Spaces, tabs and favorites are in, so what's left goes on by itself, as the core
-    /// adds the history and addresses.
     Placed,
-    /// The import that began is over, and this says what came in, or why nothing did.
     Finished(SharedString),
-    /// The user read what came in, and pressed Done.
     Done,
-    /// The user went on without importing.
     Skipped,
 }
 
 enum Step {
-    /// The browsers found.
     List,
-    /// What can come from one, to pick from, once its files are read (`read`, none while they're
-    /// read away from the UI), and the file of its passwords the user chose, with whether it comes.
     Pick {
         source: usize,
         picked: Vec<Kind>,
         read: Option<Box<Picked>>,
         passwords: Option<(PathBuf, bool)>,
     },
-    /// Reading the browser's files, then waiting for new profiles to load and for the history to
-    /// go in.
-    /// From the browser `source`, or from a file, with what it's from, by `name`.
     Running {
         source: Option<usize>,
         name: String,
         run: Run,
     },
-    /// The system keeps the browser's files from this app until the user gives it Full Disk
-    /// Access, as macOS does Safari's. Each time the app comes back to the front, it reads them
-    /// again, `again` once it has without access.
     NoAccess {
         source: usize,
         picked: Vec<Kind>,
         again: bool,
     },
-    /// Chrome's importer reading a file of passwords the user chose.
     Passwords,
-    /// An import from the browser `source` stopped before anything came in, with the `made` Spaces
-    /// it made left empty, which importing again fills; `picked` comes again.
     Cancelled {
         source: usize,
         picked: Vec<Kind>,
         made: usize,
-        /// The cards of the Spaces it made, empty.
         cards: Vec<arrival::Card>,
     },
-    /// What came in, or why nothing did.
     Done(SharedString),
 }
 
-/// What the first launch shows over the view, and around it, for the state it shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Guide {
     pub title: String,
     pub line: String,
-    /// Its one button's words, which press() does, if the state has one.
     pub button: Option<String>,
     pub corner: Corner,
 }
 
-/// What the first launch's corner says Esc does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Corner {
-    /// Goes on without importing.
     Skip,
-    /// Goes back to the list (escape).
     Back,
-    /// Nothing to say: Esc is the view's Cancel there.
     None,
 }
 
-/// What a browser picked has, read as it's picked, so its choices say how much of each comes.
 pub(crate) struct Picked {
     found: Found,
     tally: read::Tally,
-    /// The profiles what it brings goes into, by name, each with whether the import makes it.
     into: Vec<(String, bool)>,
 }
 
-/// The bookmark folders to choose from, behind Choose folders, and those the user unticked.
 #[derive(Default)]
 struct Folders {
     open: bool,
-    /// Read the first time it opens, for the browser picked.
     names: Option<Vec<String>>,
     reading: bool,
     left_out: Vec<String>,
 }
 
-/// How long an import waits for the profiles it made to open before it says one hasn't. Chrome
-/// makes and loads one in a second or two, so this is far past a slow Mac's.
 pub(crate) const STALL: Duration = Duration::from_secs(20);
 
-/// An import under way.
 #[derive(Default)]
 struct Run {
-    /// Which run it is, so what an earlier one waited for, such as its files, doesn't reach it.
     id: u64,
     counts: Counts,
-    /// Made once the browser's files are read, until what it adds is in.
     job: Option<Job>,
-    /// Whether the job waits for the next change of the Spaces, so it waits once at a time.
     watching: bool,
-    /// Ends the wait for the profiles after STALL; dropped with the run, which cancels it.
     stall: Option<Task<()>>,
-    /// What the view says once that wait has gone on too long.
     stalled: Option<SharedString>,
-    /// Whether the job's Spaces, tabs, favorites and link rules are in, so the history and
-    /// addresses the core adds, which it can't stop, are all that's left.
     placed: bool,
-    /// The profiles whose history, and whose addresses, the core is still adding.
     history_left: usize,
     addresses_left: usize,
-    /// Pages and addresses the core added, which leaves out those that were here.
     pages: usize,
     addresses: usize,
-    /// The extensions it listed to add, but for ad blockers.
     listed: usize,
-    /// The file of passwords chosen in the browser's choices, which Chrome's importer reads once
-    /// the rest is placed, whether it's still reading it, and what came of it.
     passwords_file: Option<PathBuf>,
     passwords_left: bool,
     passwords_said: Option<SharedString>,
-    /// What was switched on, which Import Again brings again once it's stopped.
     picked: Vec<Kind>,
-    /// The profiles that hadn't opened when the wait ended, by name, and the Spaces waiting.
     unopened: (Vec<String>, usize),
-    /// A card for each Space it makes or fills, as the core makes them (arrival.rs).
     cards: Vec<arrival::Card>,
-    /// When the Spaces were in, for what the core adds after them.
     placed_at: Option<Instant>,
 }
 
 impl Run {
-    /// How many of what the core adds away from the UI it still waits for.
     fn left(&self) -> usize {
         self.history_left + self.addresses_left + usize::from(self.passwords_left)
     }
 }
 
-/// The import's view: Settings shows it as its Import tab, and the first launch as a step, with
-/// Skip.
 pub struct ImportView {
     host: Rc<dyn Host>,
     skip: bool,
     look: Look,
-    /// An assistive app reads the window, as its last draw found: its controls are named then.
     a11y: bool,
     sources: Vec<Source>,
-    /// Each browser's app icon, or none, as the system gave it at the window's scale it was asked
-    /// for at, which it's asked for again at once the window's scale changes.
     icons: Vec<Option<std::sync::Arc<gpui::RenderImage>>>,
     icons_scale: Option<f32>,
     step: Step,
-    /// Which switch last changed, and when, for its knob's slide.
     switched: Option<(Kind, Instant)>,
-    /// The passwords file the last import read, while Done offers to delete it, as it holds them
-    /// in plain text. The view keeps its path, never its contents.
     passwords_file: Option<PathBuf>,
-    /// The step last drawn. A click before a step draws lands on the one before it, so check.sh
-    /// waits for the line each one logs.
     drawn: Option<&'static str>,
-    /// Where Import and Done were logged as drawn, emptied with each step so each logs them anew:
-    /// check.sh clicks them there, as a summary that wraps, or a taller row, moves them.
     drawn_at: crate::settings_rows::Drawn,
-    /// The system it runs on, for where the browsers it names export their passwords.
     os: Os,
-    /// The bookmark folders of the browser picked, to choose from.
     folders: Folders,
-    /// The favorites offered that the user unticked, by URL, which its end leaves out when it
-    /// adds them.
     unticked: Vec<String>,
-    /// The favorites whose tiles are shown, by URL, and when they first showed, which they land
-    /// from; and when each favorite was last ticked or unticked, while its badge changes.
     tiles_shown: Option<(Vec<String>, Instant)>,
     toggled: Vec<(String, Instant)>,
-    /// The favorites the last import offers from its history, once it's read.
     suggested: Option<Vec<Tab>>,
-    /// How many imports it ran, which numbers each run.
     runs: u64,
-    /// Whether its host draws the heading over it, as Settings does, naming the browser or file
-    /// it's inside of after it (crumb), so the view doesn't say it again.
     headed: bool,
-    /// Whether its host draws its title, its one button and the corner (guided).
     guided: bool,
-    /// The browser the guided list has picked, by its row.
     picked_row: usize,
-    /// The browser or file the step shown is from, from Import… until Done.
     crumb: Option<String>,
-    /// The browser last picked, and what was switched on for it, which going back keeps for the
-    /// next Import… on it.
     kept: Option<(usize, Vec<Kind>)>,
-    /// Its own focus, once its host gives it the keyboard, for Esc.
     focus: Option<FocusHandle>,
-    /// Which read of a browser picked is the one wanted, so an earlier one doesn't land.
     reads: u64,
-    /// Whether Import was pressed while the browser picked was still being read.
     import_when_read: bool,
-    /// When each browser found last came in, by its name, as the record keeps it.
     last_imports: Vec<(String, SystemTime)>,
-    /// What the import shown came to, as Done's row says it, when something came in.
     came: Option<Came>,
-    /// What the guided list's chips leave out of the browser picked, as a click on one does.
     left_out: Vec<Kind>,
-    /// The passwords file the guided list's chip chose, which comes with the browser picked.
     list_passwords: Option<PathBuf>,
-    /// The browser picked whose files couldn't be read, as first run's card says it (bring.rs).
     unread: Option<usize>,
-    /// The browser and the chips of the import first run's card began, which it draws as it runs.
     bringing: Option<(usize, Vec<Chip>)>,
-    /// The browsers' icons at the pixels first run's card asked for them at.
     card_icons: (u32, Vec<Option<std::sync::Arc<gpui::RenderImage>>>),
 }
 
-/// The guided list's chips, each what of a browser it brings: shown where the browser picked has
-/// any of its kinds, and a click leaves all of them out or brings them back.
 const KIND_CHIPS: [(&str, &[Kind]); 5] = [
     (
         "Spaces and tabs",
@@ -669,8 +497,6 @@ const KIND_CHIPS: [(&str, &[Kind]); 5] = [
     ("Extensions", &[Kind::Extensions]),
 ];
 
-/// What came in, as Done's row says it at a glance: "Chrome came in", over its counts, "1 Space ·
-/// 3 pinned tabs", and what more there is to say, such as how the passwords file went.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Came {
     pub(crate) title: SharedString,
@@ -680,8 +506,6 @@ pub(crate) struct Came {
 
 impl EventEmitter<ImportEvent> for ImportView {}
 
-/// The browsers under `roots` that have something this build can bring in, the one used last
-/// first.
 pub fn importable(roots: &Roots) -> Vec<Source> {
     sources::find(roots)
         .into_iter()
@@ -690,8 +514,6 @@ pub fn importable(roots: &Roots) -> Vec<Source> {
 }
 
 impl ImportView {
-    /// Finds the browsers on the machine. With `skip`, it offers to go on without importing, as
-    /// the first launch's step does. It's drawn in Settings' look until `look` gives another.
     pub fn new(host: Rc<dyn Host>, skip: bool) -> ImportView {
         let roots = host.roots();
         let sources = importable(&roots);
@@ -699,7 +521,6 @@ impl ImportView {
             .filter_map(|source| Some((source.name(), host.last_import(&source.name())?)))
             .collect();
         let names: Vec<String> = sources.iter().map(Source::name).collect();
-        // check.sh waits for this line.
         log!("browser: import found {}", names.join(", "));
         ImportView {
             host,
@@ -739,7 +560,6 @@ impl ImportView {
         }
     }
 
-    /// What Done's row says, when something came in.
     #[cfg(test)]
     pub(crate) fn came(&self) -> Option<&Came> {
         match self.step {
@@ -748,24 +568,19 @@ impl ImportView {
         }
     }
 
-    /// Leaves its heading to its host, which draws it over the view with crumb() after it.
     pub fn headed(mut self) -> ImportView {
         self.headed = true;
         self
     }
 
-    /// Takes the keyboard while the user is in it, as a click there gives it, so Esc leaves the
-    /// state shown (escape).
     pub fn take_keys(&mut self, cx: &mut Context<Self>) {
         self.focus.get_or_insert_with(|| cx.focus_handle());
     }
 
-    /// The keyboard's place in it, once it takes the keys.
     pub fn focus(&self) -> Option<FocusHandle> {
         self.focus.clone()
     }
 
-    /// Draws it in `look`, the ground and text of the view it's shown in.
     pub fn look(mut self, look: Look) -> ImportView {
         self.look = look;
         self
@@ -778,13 +593,10 @@ impl ImportView {
         }
     }
 
-    /// Whether no browser to import from was found, so a first launch can leave its step out.
     pub fn is_empty(&self) -> bool {
         self.sources.is_empty()
     }
 
-    /// What an import under way says, such as "Importing from Chrome…", for a host to show while
-    /// the view isn't.
     pub fn running(&self) -> Option<SharedString> {
         match &self.step {
             Step::Running { name, run, .. } => match &run.stalled {
@@ -796,7 +608,6 @@ impl ImportView {
         }
     }
 
-    /// Lists the browsers found again, as Settings does each time it shows the tab.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if matches!(self.step, Step::List | Step::Done(_)) {
             let (suggested, runs, focus) = (self.suggested.take(), self.runs, self.focus.take());
@@ -808,48 +619,35 @@ impl ImportView {
         }
     }
 
-    /// The browser or file the state shown is about, such as "Arc" from Import… on its row until
-    /// Done, for the heading over the view: Import › Arc.
     pub fn crumb(&self) -> Option<SharedString> {
         self.crumb.clone().map(SharedString::from)
     }
 
-    /// Whether an import is between Import… and its end, while its host shows nothing beside it,
-    /// as Settings hides Export.
     pub fn under_way(&self) -> bool {
         !matches!(self.step, Step::List | Step::Done(_))
     }
 
-    /// Brings the browser of a stopped import again, with what was switched on, as it's read
-    /// again: the Spaces it made fill, and what's here already doesn't come twice.
     fn import_again(&mut self, cx: &mut Context<Self>) {
         let Step::Cancelled { source, picked, .. } = &self.step else {
             return;
         };
         let (source, picked) = (*source, picked.clone());
-        // check.sh waits for this line.
         log!("browser: import again");
         self.kept = Some((source, picked));
         self.pick(source, cx);
         self.import_when_read = true;
     }
 
-    /// Its focus, once it takes the keyboard.
     #[cfg(test)]
     pub(crate) fn keys(&self) -> Option<gpui::FocusHandle> {
         self.focus.clone()
     }
 
-    /// The browser last picked, while the list is shown again, as Esc or Back keep it.
     #[cfg(test)]
     pub(crate) fn kept(&self) -> Option<usize> {
         self.kept.as_ref().map(|(source, _)| *source)
     }
 
-    /// The button that does what the state shown is for, the one in the host's accent: Import,
-    /// Open System Settings, Try Again once a profile hasn't opened, then Add Favorites while
-    /// there are favorites to add, else Done. The list has none, as each row's Import… is one of
-    /// many, and a running import none, as it goes on by itself.
     pub fn primary(&self) -> Option<&'static str> {
         match &self.step {
             Step::List | Step::Passwords => None,
@@ -862,13 +660,10 @@ impl ImportView {
         }
     }
 
-    /// The favorites offered at the end, while there are any.
     fn offered(&self) -> Option<&[Tab]> {
         self.suggested.as_deref().filter(|tabs| !tabs.is_empty())
     }
 
-    /// A push button titled `title`, in the accent if it's the state's primary(), which an
-    /// assistive app calls by its title.
     fn control(
         &self,
         id: impl Into<gpui::ElementId>,
@@ -877,7 +672,6 @@ impl ImportView {
         self.control_said(id, title, title)
     }
 
-    /// As `control`, called `spoken` where its title alone doesn't say what it does.
     fn control_said(
         &self,
         id: impl Into<gpui::ElementId>,
@@ -891,15 +685,9 @@ impl ImportView {
         control.when(self.a11y, |control| named_button(control, spoken))
     }
 
-    /// What Esc does: from what comes from a browser, or the wait for Full Disk Access, back to
-    /// the list, and, guided, from an import that can still stop, Cancel. Says whether it did
-    /// anything, as elsewhere Esc is the host's, which on the first launch's list skips the step.
     pub fn escape(&mut self, cx: &mut Context<Self>) -> bool {
         match &self.step {
-            // First run's card has no list to go back to: Esc there cancels a wait and nothing
-            // else (first-run-v9 §1).
             Step::Pick { .. } | Step::NoAccess { .. } if self.guided => false,
-            // The card's Cancel, stalled or not: until its Spaces are in, nothing is written.
             Step::Running { run, .. } if self.guided && !run.placed => {
                 log!("browser: import escape");
                 self.stop_bringing(cx);
@@ -910,7 +698,6 @@ impl ImportView {
                 self.back(cx);
                 true
             }
-            // Settings' goes back to the page from a stopped import, as Done does.
             Step::Cancelled { .. } if !self.guided => {
                 log!("browser: import escape");
                 self.done(cx);
@@ -920,17 +707,11 @@ impl ImportView {
         }
     }
 
-    /// Leaves the view's title, its one button and the corner to its host, as the first launch
-    /// draws them for each state (guide): the list picks one browser, the used-last, rather than
-    /// give each its Import…, and the browser's choices and the wait for access have no buttons
-    /// of their own.
     pub fn guided(mut self) -> ImportView {
         self.guided = true;
         self
     }
 
-    /// What the first launch says over the view for the state it shows, and what its button and
-    /// its corner do.
     pub fn guide(&self) -> Guide {
         let here = match self.os {
             Os::Mac => "this Mac",
@@ -951,7 +732,6 @@ impl ImportView {
                     .then(|| format!("Import from {}", name(self.picked_row))),
                 Corner::Skip,
             ),
-            // The list's Import reads the browser first, and the list stays until that's done.
             Step::Pick { .. } if self.guided && self.import_when_read => (
                 "Bring your stuff".to_string(),
                 format!("From a browser on {here}."),
@@ -974,7 +754,6 @@ impl ImportView {
                 Some("Open System Settings".to_string()),
                 Corner::Back,
             ),
-            // Named, with Try Again; Esc skips the step, and the import goes on waiting.
             Step::Running {
                 source: Some(source),
                 run,
@@ -999,7 +778,6 @@ impl ImportView {
                 );
                 (title, line, Some("Try Again".to_string()), Corner::Skip)
             }
-            // Esc there is Cancel, which the view offers itself, so the corner says nothing.
             Step::Running {
                 source: Some(source),
                 run,
@@ -1013,7 +791,6 @@ impl ImportView {
                 None,
                 Corner::None,
             ),
-            // Held a moment on what came, then the flow goes on by itself.
             Step::Running {
                 source: Some(source),
                 ..
@@ -1055,10 +832,6 @@ impl ImportView {
         }
     }
 
-    /// What the first launch's button does in the state shown: the list's brings the browser
-    /// picked, the choices' imports, and the wait for access's opens System Settings. The Shell
-    /// presses it from inside its own update, and an import reads the Shell through its host
-    /// (Host::existing), so it acts once that update has returned (#2428).
     pub fn press(&mut self, cx: &mut Context<Self>) {
         let view = cx.entity().downgrade();
         cx.defer(move |cx| {
@@ -1080,7 +853,6 @@ impl ImportView {
         }
     }
 
-    /// Moves the list's pick `by` rows, stopping at its ends, as ↑ and ↓ do.
     pub fn move_pick(&mut self, by: isize, cx: &mut Context<Self>) {
         if !matches!(self.step, Step::List) || self.sources.is_empty() {
             return;
@@ -1093,8 +865,6 @@ impl ImportView {
         }
     }
 
-    /// The first launch's Import from …: brings the browser picked at once, with what its chips
-    /// leave out left out and the passwords file one chose, once its files are read.
     fn import_picked_row(&mut self, cx: &mut Context<Self>) {
         let (left_out, file) = (self.left_out.clone(), self.list_passwords.clone());
         self.pick(self.picked_row, cx);
@@ -1108,7 +878,6 @@ impl ImportView {
         self.import(cx);
     }
 
-    /// Leaves out what the chip `at` brings, or brings it back.
     fn toggle_chip(&mut self, at: usize, cx: &mut Context<Self>) {
         let (label, kinds) = KIND_CHIPS[at];
         let on = !kinds.iter().any(|kind| self.left_out.contains(kind));
@@ -1116,13 +885,10 @@ impl ImportView {
             true => self.left_out.extend(kinds.iter().copied()),
             false => self.left_out.retain(|kind| !kinds.contains(kind)),
         }
-        // check.sh reads this line.
         log!("browser: import chip {label} {}", !on);
         cx.notify();
     }
 
-    /// Asks for the passwords file the browser picked exported, which the list's Import brings
-    /// with it; once one is chosen, a click leaves it out again.
     fn toggle_list_passwords(&mut self, cx: &mut Context<Self>) {
         if self.list_passwords.take().is_some() {
             log!("browser: import passwords file left out");
@@ -1142,19 +908,15 @@ impl ImportView {
         self.host.clone().choose_file(Exported::Passwords, then, cx);
     }
 
-    /// The favorites the last import offers from the history it read, the sites visited most;
-    /// none until it's read them. An import that brought favorites, as Arc's does, offers none.
     pub fn suggested(&self) -> Option<&[Tab]> {
         self.suggested.as_deref()
     }
 
-    /// Offers `tabs` as an import's history would, for the first launch's tests.
     #[cfg(test)]
     pub(crate) fn offer(&mut self, tabs: Vec<Tab>) {
         self.suggested = Some(tabs);
     }
 
-    /// Makes `tabs` favorites of `space`, as the user ticked them.
     pub fn add_favorites(&self, space: u64, tabs: &[Tab]) {
         let urls: Vec<&str> = tabs.iter().map(|tab| tab.url.as_str()).collect();
         log!("browser: import favorites {}", urls.join(" "));
@@ -1164,7 +926,6 @@ impl ImportView {
     }
 
     pub(crate) fn pick(&mut self, source: usize, cx: &mut Context<Self>) {
-        // check.sh waits for this line.
         log!("browser: import pick {}", self.sources[source].name());
         let picked = match self.kept.take() {
             Some((kept, picked)) if kept == source => picked,
@@ -1185,8 +946,6 @@ impl ImportView {
         cx.notify();
     }
 
-    /// Reads all `source` offers, away from the UI, so its choices say how much of each comes,
-    /// and so the system asks for access now, not once Import is pressed.
     fn read_picked(&mut self, source: usize, cx: &mut Context<Self>) {
         self.reads += 1;
         let id = self.reads;
@@ -1203,8 +962,6 @@ impl ImportView {
         .detach();
     }
 
-    /// What reading the browser picked found: its choices with their counts, or the way to the
-    /// access the system keeps from the app.
     fn picked_read(
         &mut self,
         source: usize,
@@ -1212,7 +969,6 @@ impl ImportView {
         found: Result<Found, ReadError>,
         cx: &mut Context<Self>,
     ) {
-        // Unless the user went back, or picked again, meanwhile.
         let (Step::Pick {
             source: now,
             picked,
@@ -1233,12 +989,10 @@ impl ImportView {
         let again = matches!(self.step, Step::NoAccess { .. });
         let name = self.sources[source].name();
         let found = match found {
-            // Only macOS keeps a browser's files from an app until it's let read them.
             Err(ReadError::NoAccess) if self.os == Os::Mac => {
                 return self.wait_for_access(source, picked, again, cx);
             }
             Ok(found) => found,
-            // First run's card says so and offers Try Again, the browser still picked.
             Err(error) if self.guided => {
                 log!("browser: import from {name} failed: {error}");
                 self.unread = Some(source);
@@ -1251,7 +1005,6 @@ impl ImportView {
             }
         };
         let tally = read::tally(&found, &self.sources[source]);
-        // check.sh reads this line.
         log!("browser: import read {name}: {tally:?}");
         let into = self.profiles_into(&found, source, cx);
         let passwords = match &mut self.step {
@@ -1270,8 +1023,6 @@ impl ImportView {
         cx.notify();
     }
 
-    /// Waits for the user to let the app read the browser's files, reading them again each time
-    /// it comes back to the front.
     fn wait_for_access(
         &mut self,
         source: usize,
@@ -1280,7 +1031,6 @@ impl ImportView {
         cx: &mut Context<Self>,
     ) {
         let name = self.sources[source].name();
-        // check.sh can wait for this line.
         let still = if again { " still" } else { "" };
         log!("browser: import from {name}{still} needs full disk access");
         self.step = Step::NoAccess {
@@ -1288,12 +1038,10 @@ impl ImportView {
             picked,
             again,
         };
-        // The first launch's list imports at once, so it does once the app may read it.
         self.import_when_read &= self.guided;
         let view = cx.entity().downgrade();
         self.host.when_active(Box::new(move |cx| {
             view.update(cx, |view, cx| {
-                // Unless the user went back from it meanwhile.
                 if matches!(view.step, Step::NoAccess { source: now, .. } if now == source) {
                     view.read_picked(source, cx);
                 }
@@ -1303,8 +1051,6 @@ impl ImportView {
         cx.notify();
     }
 
-    /// The profiles here that what `found`, from the browser `source`, goes into, by name, each
-    /// with whether the import makes it, as the plan for it now has them.
     fn profiles_into(
         &self,
         found: &Found,
@@ -1340,7 +1086,6 @@ impl ImportView {
         into
     }
 
-    /// Asks for the file of passwords the browser picked exported, which comes with the rest.
     fn choose_picked_passwords(&mut self, cx: &mut Context<Self>) {
         let view = cx.entity().downgrade();
         let then = Box::new(move |file: Option<PathBuf>, cx: &mut App| {
@@ -1356,7 +1101,6 @@ impl ImportView {
         self.host.clone().choose_file(Exported::Passwords, then, cx);
     }
 
-    /// Turns the passwords file chosen on or off.
     fn toggle_passwords(&mut self, cx: &mut Context<Self>) {
         if let Step::Pick {
             passwords: Some((_, on)),
@@ -1368,8 +1112,6 @@ impl ImportView {
         }
     }
 
-    /// Opens or closes the bookmark folders to choose from, reading them the first time, away from
-    /// the UI.
     fn choose_folders(&mut self, cx: &mut Context<Self>) {
         let Step::Pick { source, .. } = self.step else {
             return;
@@ -1385,9 +1127,7 @@ impl ImportView {
         cx.spawn(async move |view, cx| {
             let names = read.await.unwrap_or_default();
             view.update(cx, |view, cx| {
-                // Unless the user went back to another browser meanwhile.
                 if matches!(view.step, Step::Pick { source: now, .. } if now == source) {
-                    // check.sh waits for this line.
                     log!("browser: import folders {}", names.join(", "));
                     view.folders.names = Some(names);
                     view.folders.reading = false;
@@ -1399,7 +1139,6 @@ impl ImportView {
         .detach();
     }
 
-    /// Ticks or unticks the bookmark folder `name`, which comes in only ticked.
     fn toggle_folder(&mut self, name: &str, cx: &mut Context<Self>) {
         let left_out = &mut self.folders.left_out;
         match left_out.iter().position(|each| each == name) {
@@ -1412,8 +1151,6 @@ impl ImportView {
         cx.notify();
     }
 
-    /// Makes those of the favorites offered that the user ticked, `tabs`, favorites of `space`,
-    /// which ends the offer, so the import's end doesn't make it again.
     pub fn add_offered(&mut self, space: u64, tabs: &[Tab]) {
         if !tabs.is_empty() {
             self.add_favorites(space, tabs);
@@ -1422,14 +1159,12 @@ impl ImportView {
         self.unticked.clear();
     }
 
-    /// The favorites offered that are still ticked.
     pub fn ticked(&self) -> Vec<Tab> {
         let offered = self.suggested.iter().flatten();
         let ticked = offered.filter(|tab| !self.unticked.contains(&tab.url));
         ticked.cloned().collect()
     }
 
-    /// Ticks or unticks the favorite offered at `url`, its badge changing from now.
     pub fn toggle_favorite(&mut self, url: &str, cx: &mut Context<Self>) {
         match self.unticked.iter().position(|each| each == url) {
             Some(at) => {
@@ -1443,8 +1178,6 @@ impl ImportView {
         cx.notify();
     }
 
-    /// The favorites offered, as tiles a click ticks or unticks, asking for frames while they
-    /// land or a badge changes: the first launch's Favorites step's, and Settings' end's.
     pub fn favorite_tiles(
         &mut self,
         window: &mut gpui::Window,
@@ -1506,7 +1239,6 @@ impl ImportView {
         )
     }
 
-    /// What the button that adds the favorites ticked says: how many.
     pub fn add_favorites_title(&self) -> SharedString {
         match self.ticked().len() {
             0 => "Add Favorites".into(),
@@ -1515,9 +1247,6 @@ impl ImportView {
         }
     }
 
-    /// Adds the favorites still ticked to the first Space of the profile the browser started
-    /// with, whose history they come from, as the first launch adds them to its first Space, and
-    /// says how many after what came in.
     fn add_ticked(&mut self, cx: &mut Context<Self>) {
         let ticked = self.ticked();
         let existing = self.host.existing(cx);
@@ -1541,10 +1270,8 @@ impl ImportView {
         cx.notify();
     }
 
-    /// Takes extension `id` off the list and opens its Web Store page, where the user adds it.
     fn add_extension(&mut self, id: &str, cx: &mut Context<Self>) {
         if let Some(extension) = extensions::take(id) {
-            // check.sh waits for this line.
             log!("browser: import add extension {id}");
             self.host.open_store_page(&extension.store_page());
             cx.notify();
@@ -1564,10 +1291,7 @@ impl ImportView {
         }
     }
 
-    /// Brings in what was picked from what the browser's files gave, or once they have, if
-    /// they're still being read.
     pub(crate) fn import(&mut self, cx: &mut Context<Self>) {
-        // What the card's chips bring, kept for them to stay as the import runs.
         self.keep_bringing();
         let Step::Pick {
             source,
@@ -1606,7 +1330,6 @@ impl ImportView {
             read::leave_out(&mut found, &left_out, from.browser.family);
             return self.read(from, picked, Ok(found), cx);
         }
-        // What can't be left out of what's read is read again, for what was picked alone.
         let read = cx.background_spawn(async move {
             let mut found = read::read(&from, &picked, SystemTime::now());
             if let Ok(found) = &mut found {
@@ -1617,7 +1340,6 @@ impl ImportView {
         cx.spawn(async move |view, cx| {
             let (from, picked, found) = read.await;
             view.update(cx, |view, cx| {
-                // Unless the user stopped it meanwhile.
                 if view.is_run(id) {
                     view.read(from, picked, found, cx)
                 }
@@ -1627,7 +1349,6 @@ impl ImportView {
         .detach();
     }
 
-    /// Plans what's read against what's here, and starts it.
     fn read(
         &mut self,
         from: Source,
@@ -1646,7 +1367,6 @@ impl ImportView {
         let (source, name) = (*source, name.clone());
         let found = match found {
             Ok(found) => found,
-            // Taken away since it was picked.
             Err(ReadError::NoAccess) if self.os == Os::Mac => {
                 return self.wait_for_access(source, picked, false, cx);
             }
@@ -1661,7 +1381,6 @@ impl ImportView {
         self.bring(&names, found, cx);
     }
 
-    /// Plans what's read, from profiles by `names`, against what's here, and starts it.
     fn bring(&mut self, names: &[(String, String)], found: Found, cx: &mut Context<Self>) {
         let Step::Running { name, .. } = &self.step else {
             return;
@@ -1670,8 +1389,6 @@ impl ImportView {
         let existing = self.host.existing(cx);
         let plan = plan::plan(&found, names, &existing);
         let counts = plan.counts();
-        // The favorites to offer, from the history of the profile this browser started with, but
-        // for its favorites; an import that brings its own offers none.
         let start = existing.profiles.first().map(|(id, _)| *id);
         let here: Vec<String> = (existing.favorites.iter())
             .filter(|(profile, _)| Some(*profile) == start)
@@ -1685,12 +1402,9 @@ impl ImportView {
             false => Vec::new(),
         };
         let urls: Vec<&str> = suggested.iter().map(|tab| tab.url.as_str()).collect();
-        // check.sh reads this line.
         log!("browser: import suggests {}", urls.join(" "));
         self.suggested = Some(suggested);
-        // What's read is all the import needs of the user; the rest goes on by itself.
         cx.emit(ImportEvent::Started);
-        // Another ad blocker is left off the list, which says so once (extensions_box).
         let listed = found
             .extensions
             .iter()
@@ -1702,11 +1416,9 @@ impl ImportView {
                 .iter()
                 .map(|each| each.id.as_str())
                 .collect();
-            // check.sh reads this line.
             log!("browser: import lists extensions {}", ids.join(" "));
             extensions::list(&name, found.extensions);
         }
-        // check.sh waits for this line.
         log!(
             "browser: import from {name}: {} Spaces, {} pinned tabs, {} open tabs, {} favorites, {} \
              pages, {} addresses",
@@ -1717,7 +1429,6 @@ impl ImportView {
             counts.pages,
             counts.addresses
         );
-        // check.sh reads this line.
         log!(
             "browser: import from {name}: {} link rules",
             counts.link_rules
@@ -1732,28 +1443,22 @@ impl ImportView {
             return self.import_run_passwords(cx);
         }
         run.counts = counts;
-        // A card a Space, from as the core makes each.
         run.cards = arrival::cards(&plan, &existing, Instant::now());
         let names: Vec<&str> = run.cards.iter().map(|card| card.name.as_str()).collect();
-        // check.sh reads this line.
         log!("browser: import cards {}", names.join(", "));
         run.job = Some(Job::start(plan, &*self.host));
         self.advance(cx);
     }
 
-    /// A number for an import starting now.
     fn new_run(&mut self) -> u64 {
         self.runs += 1;
         self.runs
     }
 
-    /// Whether the import under way is the run `id`.
     fn is_run(&self, id: u64) -> bool {
         matches!(&self.step, Step::Running { run, .. } if run.id == id)
     }
 
-    /// Adds what goes in once the Spaces are in their profiles, else waits for the next change,
-    /// and for STALL at most before saying so.
     fn advance(&mut self, cx: &mut Context<Self>) {
         let Step::Running { run, .. } = &mut self.step else {
             return;
@@ -1780,13 +1485,11 @@ impl ImportView {
         (run.stall, run.stalled, run.placed) = (None, None, true);
         cx.emit(ImportEvent::Placed);
         let later = job.finish(&*self.host, cx);
-        // Every tab is in once the core has placed them, so each card ticks.
         let now = Instant::now();
         run.placed_at = Some(now);
         for card in &mut run.cards {
             (card.placed, card.done) = (card.total, Some(now));
         }
-        // What the core says it added, into the run's count of it and of what it has left.
         type Count = fn(&mut Run) -> (&mut usize, &mut usize);
         let then = |count: Count, cx: &mut Context<Self>| {
             let view = cx.entity().downgrade();
@@ -1810,8 +1513,6 @@ impl ImportView {
         self.import_run_passwords(cx);
     }
 
-    /// Imports the passwords file chosen in the browser's choices, once what can be stopped is
-    /// in, and completes the run once what the core adds is.
     fn import_run_passwords(&mut self, cx: &mut Context<Self>) {
         let Step::Running { run, .. } = &mut self.step else {
             return;
@@ -1826,7 +1527,6 @@ impl ImportView {
             });
             match self.host.import_passwords(&file, then) {
                 true => {
-                    // check.sh waits for this line.
                     log!("browser: import passwords");
                     run.passwords_left = true;
                 }
@@ -1839,7 +1539,6 @@ impl ImportView {
         }
     }
 
-    /// What came of the passwords file the run `id` imports, which Done offers to delete.
     fn run_passwords(
         &mut self,
         id: u64,
@@ -1865,7 +1564,6 @@ impl ImportView {
         }
     }
 
-    /// The Spaces changed while the run `id` waited for its profiles.
     fn spaces_changed(&mut self, id: u64, cx: &mut Context<Self>) {
         let Step::Running { run, .. } = &mut self.step else {
             return;
@@ -1876,7 +1574,6 @@ impl ImportView {
         }
     }
 
-    /// The profiles haven't opened in STALL, so the view says which, with Try Again.
     fn stall(&mut self, cx: &mut Context<Self>) {
         let Step::Running { run, .. } = &mut self.step else {
             return;
@@ -1906,13 +1603,11 @@ impl ImportView {
             ),
         };
         run.unopened = (names, waiting);
-        // check.sh can wait for this line.
         log!("browser: import stalled: {said}");
         run.stalled = Some(said.into());
         cx.notify();
     }
 
-    /// Asks again for the profiles that haven't opened, and waits for them as long again.
     fn try_again(&mut self, cx: &mut Context<Self>) {
         let Step::Running { run, .. } = &mut self.step else {
             return;
@@ -1927,8 +1622,6 @@ impl ImportView {
         self.advance(cx);
     }
 
-    /// Stops the import while nothing it brings is in yet, and says so, with the Spaces it made,
-    /// empty, which importing again fills. Once they're in, the history the core adds can't stop.
     fn cancel(&mut self, cx: &mut Context<Self>) {
         let Step::Running { name, run, .. } = &self.step else {
             return;
@@ -1945,13 +1638,11 @@ impl ImportView {
             ..
         } = &self.step
         else {
-            // A file's import has no browser to read again.
             let _ = name;
             return self.finish(said, cx);
         };
         let (source, picked) = (*source, run.picked.clone());
         let cards = run.cards.iter().filter(|card| card.made).cloned().collect();
-        // Done's line is the bottom left's, on the first launch.
         cx.emit(ImportEvent::Finished(said.clone()));
         self.step = Step::Cancelled {
             source,
@@ -1984,10 +1675,8 @@ impl ImportView {
         let Step::Running { name, run, source } = &self.step else {
             return;
         };
-        // A browser's record of its last import, which its row says when it's listed again.
         if let Some(source) = source.and_then(|source| self.sources.get(source)) {
             let (name, now) = (source.name(), SystemTime::now());
-            // check.sh waits for this line.
             log!("browser: import kept {name}");
             self.host.imported(&name, now);
             self.last_imports.retain(|(each, _)| *each != name);
@@ -2015,8 +1704,6 @@ impl ImportView {
         self.finish_with(said, None, cx);
     }
 
-    /// Ends the import with `said`, which the log, the first launch's line and a row without
-    /// `came` say, and `came`, which Done's row says when something came in.
     fn finish_with(
         &mut self,
         said: impl Into<SharedString>,
@@ -2025,14 +1712,12 @@ impl ImportView {
     ) {
         self.came = came;
         let said = said.into();
-        // check.sh waits for this line.
         log!("browser: import done: {said}");
         self.step = Step::Done(said.clone());
         cx.emit(ImportEvent::Finished(said));
         cx.notify();
     }
 
-    /// Asks for the file of passwords, and imports it.
     pub(crate) fn choose_passwords(&mut self, cx: &mut Context<Self>) {
         let view = cx.entity().downgrade();
         let then = Box::new(move |file: Option<PathBuf>, cx: &mut App| {
@@ -2044,7 +1729,6 @@ impl ImportView {
         self.host.clone().choose_file(Exported::Passwords, then, cx);
     }
 
-    /// Asks for a bookmarks file, and imports it.
     fn choose_bookmarks(&mut self, cx: &mut Context<Self>) {
         let view = cx.entity().downgrade();
         let then = Box::new(move |file: Option<PathBuf>, cx: &mut App| {
@@ -2056,14 +1740,11 @@ impl ImportView {
         self.host.clone().choose_file(Exported::Bookmarks, then, cx);
     }
 
-    /// Reads the bookmarks in `file`, away from the UI, and brings them in as the pinned tabs and
-    /// folders of a Space named Bookmarks, in the profile this browser started with.
     fn import_bookmarks(&mut self, file: PathBuf, cx: &mut Context<Self>) {
         if !matches!(self.step, Step::List) {
             return;
         }
         let name = file_name(&file);
-        // check.sh waits for this line.
         log!("browser: import bookmarks file {name}");
         self.crumb = Some(name.clone());
         let id = self.new_run();
@@ -2084,7 +1765,6 @@ impl ImportView {
         cx.spawn(async move |view, cx| {
             let pinned = read.await;
             view.update(cx, |view, cx| match pinned {
-                // The user stopped it meanwhile.
                 _ if !view.is_run(id) => {}
                 Ok(pinned) => {
                     let space = found::Space {
@@ -2116,7 +1796,6 @@ impl ImportView {
         if !matches!(self.step, Step::List) {
             return;
         }
-        // An earlier import's favorites aren't offered at this one's end.
         self.suggested = None;
         let view = cx.entity().downgrade();
         let chosen = file.clone();
@@ -2129,10 +1808,8 @@ impl ImportView {
         if !self.host.import_passwords(&file, then) {
             return self.finish("The passwords couldn't be imported.", cx);
         }
-        // check.sh waits for this line.
         log!("browser: import passwords");
         self.crumb = Some(file_name(&file));
-        // No Started: its end offers to delete the file, which the user sees there.
         self.step = Step::Passwords;
         cx.notify();
     }
@@ -2150,14 +1827,12 @@ impl ImportView {
         self.finish_with(said, came, cx);
     }
 
-    /// Deletes the passwords file the import read, as the user asked.
     pub(crate) fn delete_passwords_file(&mut self, cx: &mut Context<Self>) {
         let (Some(file), Step::Done(said)) = (self.passwords_file.take(), &self.step) else {
             return;
         };
         let name = file_name(&file);
         let (said, gone) = match std::fs::remove_file(&file) {
-            // check.sh waits for this line.
             Ok(()) => {
                 log!("browser: import deleted the passwords file");
                 (
@@ -2186,7 +1861,6 @@ impl ImportView {
         cx.notify();
     }
 
-    /// Back to the list, keeping the browser picked and what was switched on for it.
     fn back(&mut self, cx: &mut Context<Self>) {
         let list = std::mem::replace(&mut self.step, Step::List);
         if let Step::Pick { source, picked, .. } | Step::NoAccess { source, picked, .. } = list {
@@ -2196,9 +1870,6 @@ impl ImportView {
         cx.notify();
     }
 
-    /// The way to the access macOS keeps from the app: why, three steps to System Settings and
-    /// back, and whether it waits or the app came back without it, with Back and Open System
-    /// Settings.
     fn no_access(&self, source: usize, again: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
         let look = &self.look;
         let name = self.sources[source].name();
@@ -2267,7 +1938,6 @@ impl ImportView {
             .flex()
             .flex_col()
             .gap(px(BOX_GAP))
-            // Guided, the host's title and line say it, and its button is Open System Settings.
             .when(!self.guided, |view| {
                 view.child(line(format!(
                     "macOS keeps {name}'s bookmarks and history from other apps until you turn on \
@@ -2282,8 +1952,6 @@ impl ImportView {
             .into_any_element()
     }
 
-    /// The cards of the import under way: each Space's name, its profile and whether the import
-    /// makes it, its tabs in and of how many, and whether it has ticked.
     #[cfg(test)]
     pub(crate) fn cards(&self) -> Vec<(String, (String, bool), usize, usize, bool)> {
         let Step::Running { run, .. } = &self.step else {
@@ -2303,8 +1971,6 @@ impl ImportView {
             .collect()
     }
 
-    /// The cards drawn held, dimmed with ⚠ and holding still once they've come, as their profile
-    /// hasn't opened, and the cards a stopped import left, as outlines, empty: by their Spaces.
     #[cfg(test)]
     pub(crate) fn held_and_stopped(&self) -> (Vec<String>, Vec<String>) {
         let names = |cards: &mut dyn Iterator<Item = &arrival::Card>| {
@@ -2325,7 +1991,6 @@ impl ImportView {
         }
     }
 
-    /// The import under way's cards and the rows after them, asking for frames while they move.
     fn arrival(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let (look, settings, still) = (self.look, !self.guided, crate::motion::still(cx));
         let Step::Running { run, .. } = &mut self.step else {
@@ -2345,9 +2010,6 @@ impl ImportView {
         let cards = arrival::draw(&mut run.cards, &look, settings, still, now, showing);
         let counts = run.counts;
         let since = run.placed_at.unwrap_or(now);
-        // Until the Spaces are in, the cards are the progress, and one line says what follows
-        // them; a profile that hasn't opened says so itself (stall). Once they're in, a row each
-        // shows what the core still adds.
         let following: Vec<&str> = [
             (counts.favorites > 0).then_some("favorites"),
             (counts.pages > 0).then_some("history"),
@@ -2422,7 +2084,6 @@ impl ImportView {
         )
     }
 
-    /// The cards of the Spaces a stopped import made, as outlines, empty.
     fn stopped_cards(&mut self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let (look, settings, still) = (self.look, !self.guided, crate::motion::still(cx));
         let Step::Cancelled { cards, .. } = &mut self.step else {
@@ -2433,7 +2094,6 @@ impl ImportView {
             .then(|| arrival::draw(cards, &look, settings, still, Instant::now(), showing))
     }
 
-    /// What the wait for Full Disk Access says, while it shows.
     #[cfg(test)]
     pub(crate) fn access(&self) -> Option<String> {
         match self.step {
@@ -2458,8 +2118,6 @@ impl ImportView {
         list.children(extensions).child(files).into_any_element()
     }
 
-    /// What comes with the browser the guided list picked, as chips: each filled while it comes,
-    /// which a click leaves out, and the passwords file outlined, as it never comes by itself.
     fn kind_chips(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let look = &self.look;
         let source = self.sources.get(self.picked_row).filter(|_| self.guided)?;
@@ -2514,7 +2172,6 @@ impl ImportView {
             .line_height(px(KINDS_LABEL_LINE))
             .text_color(look.detail)
             .child("What comes with you");
-        // At the rows' edge, as the drawing has them.
         let wrap = div()
             .flex()
             .flex_wrap()
@@ -2532,9 +2189,6 @@ impl ImportView {
         )
     }
 
-    /// The extensions the last import listed, under a heading that says where Add… takes each,
-    /// each a row with Add…, which opens its Web Store page; another ad blocker, which stays off
-    /// the list, is a row of its own with Add Anyway. None once each is added.
     fn extensions_box(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let look = &self.look;
         let listed = extensions::listed();
@@ -2545,7 +2199,6 @@ impl ImportView {
             listed.extensions.iter().partition(|each| each.blocks_ads());
         let rows = extensions.iter().enumerate().map(|(index, extension)| {
             let id = extension.id.clone();
-            // check.sh clicks it where it's logged.
             let at = drawn(
                 format!("import-add-extension {}", extension.id),
                 self.drawn_at.clone(),
@@ -2590,8 +2243,6 @@ impl ImportView {
         )
     }
 
-    /// Choose folders, under the switches while bookmarks come: a box of the bookmark folders,
-    /// each ticked to come in, which a click unticks.
     fn folder_chooser(&self, cx: &mut Context<Self>) -> gpui::Div {
         let look = &self.look;
         let folders = &self.folders;
@@ -2652,8 +2303,6 @@ impl ImportView {
             .children(chosen)
     }
 
-    /// The favorites an import worked out from its history, with the line saying where they come
-    /// from, the first launch's own, over their tiles.
     fn favorites_offer(
         &mut self,
         window: &mut gpui::Window,
@@ -2680,10 +2329,7 @@ impl ImportView {
         )
     }
 
-    /// What a browser's row says under its name: its profiles, when it has several, and once it
-    /// has come in, when, and that again brings only what's new.
     pub(crate) fn row_line(&self, source: &Source) -> String {
-        // One profile's name says nothing the browser's doesn't, as Chrome's "Me".
         let profiles: Vec<&str> = match source.profiles.len() {
             0 | 1 => Vec::new(),
             _ => (source.profiles.iter())
@@ -2706,7 +2352,6 @@ impl ImportView {
         }
     }
 
-    /// A browser's row's button: Import…, or Import Again… once it has come in.
     pub(crate) fn row_button(&self, source: &Source) -> &'static str {
         match self
             .last_imports
@@ -2722,7 +2367,6 @@ impl ImportView {
         let look = &self.look;
         let rows = self.sources.iter().enumerate().map(|(index, source)| {
             let line = self.row_line(source);
-            // check.sh clicks each where it's logged, as Settings and the first launch place it.
             let at = drawn(
                 format!("import-from {}", source.name()),
                 self.drawn_at.clone(),
@@ -2730,7 +2374,6 @@ impl ImportView {
             if self.guided {
                 return self.guided_row(index, source, line, at, cx);
             }
-            // "Import from Chrome…", as the row's name says where.
             let title = self.row_button(source);
             let spoken = format!("{} from {}…", title.trim_end_matches('…'), source.name());
             let choose = button(look, ("import-from", index), title)
@@ -2748,8 +2391,6 @@ impl ImportView {
         group(look, rows)
     }
 
-    /// Asks the system for each browser's app icon, a plate's 28 points at the window's `scale`,
-    /// unless it has them at that scale.
     fn ask_icons(&mut self, scale: f32) {
         if self.icons_scale == Some(scale) {
             return;
@@ -2763,12 +2404,9 @@ impl ImportView {
             .filter(|(_, icon)| icon.is_some())
             .map(|(source, _)| source.name())
             .collect();
-        // check.sh reads this line.
         log!("browser: import icons {pixels} px: {}", iconed.join(", "));
     }
 
-    /// The browser's app icon at a glyph plate's size and place, as the system draws it, or with
-    /// none, a quiet globe on the plate, so the names line up either way.
     fn app_plate(&self, index: usize) -> gpui::AnyElement {
         match self.icons.get(index).cloned().flatten() {
             Some(icon) => gpui::img(icon)
@@ -2780,8 +2418,6 @@ impl ImportView {
         }
     }
 
-    /// A browser's name over its line, logged where it's drawn, as check.sh and the tests read
-    /// that the names line up.
     fn row_words(&self, source: &Source, line: Option<SharedString>) -> gpui::Div {
         div()
             .relative()
@@ -2794,9 +2430,6 @@ impl ImportView {
             ))
     }
 
-    /// A browser's row in the guided list, which a click picks: the one picked on a plate, with
-    /// its tick at its end and the others' empty, neutral as the sheet's controls are; the
-    /// step's button says the one ↩ brings.
     fn guided_row(
         &self,
         index: usize,
@@ -2846,12 +2479,8 @@ impl ImportView {
         )
     }
 
-    /// The guided list's files, as one quiet line under it: a bookmarks file or a passwords
-    /// file, each a link, in the ink, to the system's open panel.
     fn file_links(&self, cx: &mut Context<Self>) -> gpui::Div {
         let look = &self.look;
-        // With a browser found, its chips bring the passwords file, and this line a browser's
-        // bookmarks from another computer.
         let found = !self.sources.is_empty();
         let said = match found {
             true => "Another computer? Bring a bookmarks file",
@@ -2893,9 +2522,6 @@ impl ImportView {
             .child(text)
     }
 
-    /// The files a browser exports, after the browsers: one row with Bookmarks… and Passwords…,
-    /// and the line that says passwords come only from a file. Each browser's choices say where
-    /// it exports them; with none found, the line says where the browsers most people use do.
     fn files(&self, cx: &mut Context<Self>) -> gpui::Div {
         let look = &self.look;
         let bookmarks = button(look, "import-bookmarks", "Bookmarks…")
@@ -2946,8 +2572,6 @@ impl ImportView {
         )
     }
 
-    /// The kinds the browser picked has something of, each with how much comes, once its files
-    /// are read; until then, each kind it offers, counting.
     pub(crate) fn choices(&self) -> Vec<(Kind, String)> {
         let Step::Pick { source, read, .. } = &self.step else {
             return Vec::new();
@@ -2961,8 +2585,6 @@ impl ImportView {
             .collect()
     }
 
-    /// The one line that names the kinds the browser picked has nothing of, which fold out of
-    /// its choices, so the user sees why they're missing.
     pub(crate) fn nothing(&self) -> Option<String> {
         let Step::Pick {
             source,
@@ -2986,8 +2608,6 @@ impl ImportView {
         }
     }
 
-    /// The line that lists what the browser picked has that won't be imported, as it has no place
-    /// here, while any of its sidebar comes.
     pub(crate) fn left_out(&self) -> Option<String> {
         let Step::Pick {
             read: Some(read),
@@ -3003,8 +2623,6 @@ impl ImportView {
             .flatten()
     }
 
-    /// The line under the choices: the profiles what comes goes into, and that cards and sign-ins
-    /// don't.
     pub(crate) fn note(&self) -> Option<String> {
         let Step::Pick {
             read: Some(read), ..
@@ -3015,9 +2633,6 @@ impl ImportView {
         Some(into_note(&read.into))
     }
 
-    /// What can come from the browser picked, a row a kind with its count and its switch, then
-    /// its passwords, from a file it exports, and the profiles it goes into, with Back and
-    /// Import.
     fn picking(&self, source: usize, cx: &mut Context<Self>) -> gpui::AnyElement {
         let look = &self.look;
         let Step::Pick {
@@ -3046,7 +2661,6 @@ impl ImportView {
             let chips = (read.as_ref())
                 .filter(|_| kind == Kind::Spaces)
                 .map(|read| chips(look, &read.found.spaces));
-            // How many, at the row's end before its switch, so each row is one line.
             let count = div()
                 .flex_none()
                 .text_color(look.detail)
@@ -3063,7 +2677,6 @@ impl ImportView {
                 )
                 .child(end([count, toggle.into_any_element()]))
         });
-        // Drawn before Choose folders, which takes the context too.
         let mut rows: Vec<gpui::Div> = rows.collect();
         rows.push(self.passwords_row(from, passwords.as_ref(), cx));
         let any = !picked.is_empty() || passwords.as_ref().is_some_and(|(_, on)| *on);
@@ -3081,11 +2694,9 @@ impl ImportView {
         let back = self
             .control("import-back", "Back")
             .on_click(cx.listener(|view, _, _, cx| view.back(cx)));
-        // Folders to choose only while bookmarks come and there are some.
         let bookmarks = read.as_ref().is_some_and(|read| read.tally.bookmarks > 0);
         let chooser =
             (bookmarks && picked.contains(&Kind::Bookmarks)).then(|| self.folder_chooser(cx));
-        // Under the box, the kinds with nothing to bring, then where it goes and what doesn't.
         let nothing = self
             .nothing()
             .map(|nothing| marked(look, &nothing).mt_0().px(px(ROW_X)));
@@ -3099,7 +2710,6 @@ impl ImportView {
             .children(nothing)
             .children(left_out)
             .children(note);
-        // Its host's heading says where it's from, if it has one.
         let named = (!self.headed && !self.guided).then(|| line(format!("From {}", from.name())));
         div()
             .flex()
@@ -3109,7 +2719,6 @@ impl ImportView {
             .child(group(look, rows))
             .child(lines)
             .children(chooser)
-            // Guided, the host's Import and Back are the step's.
             .when(!self.guided, |view| {
                 view.child(buttons([
                     back.into_any_element(),
@@ -3119,9 +2728,6 @@ impl ImportView {
             .into_any_element()
     }
 
-    /// The passwords' row among the kinds: where the browser exports them, with Choose File…, or
-    /// the file chosen, with its switch. Chrome's importer reads the file once, as the import
-    /// runs; the view never reads it.
     fn passwords_row(
         &self,
         from: &Source,
@@ -3155,7 +2761,6 @@ impl ImportView {
                 (said, *on, toggle.into_any_element())
             }
         };
-        // Passwords come only from a file the browser exports: the import never decrypts its own.
         let name = match passwords {
             None => "Passwords, from a file",
             Some(_) => "Passwords",
@@ -3173,17 +2778,14 @@ impl ImportView {
     }
 }
 
-/// A line of text over or between the boxes, where the rows' text starts.
 fn line(text: impl Into<SharedString>) -> gpui::Div {
     div().px(px(ROW_X)).child(text.into())
 }
 
-/// A row that says something, as long as it needs, which wraps.
 fn said_row(said: impl Into<SharedString>) -> gpui::Div {
     frame().child(div().flex_1().min_w_0().child(said.into()))
 }
 
-/// The buttons under a group, at its end, 8 apart, the one that does what the state is for last.
 fn buttons(controls: impl IntoIterator<Item = gpui::AnyElement>) -> gpui::Div {
     div()
         .mt(px(BUTTONS_TOP - BOX_GAP))
@@ -3193,7 +2795,6 @@ fn buttons(controls: impl IntoIterator<Item = gpui::AnyElement>) -> gpui::Div {
         .children(controls)
 }
 
-/// The glyph on a kind's plate, from the icons the app has.
 fn glyph(kind: Kind) -> &'static str {
     match kind {
         Kind::Spaces => "icons/spaces.svg",
@@ -3207,8 +2808,6 @@ fn glyph(kind: Kind) -> &'static str {
     }
 }
 
-/// Where each browser found exports its passwords, once a browser, else the four most people on
-/// `os` come from.
 fn export_places(sources: &[Source], os: Os) -> Vec<String> {
     let mut browsers: Vec<&sources::Browser> = Vec::new();
     for source in sources {
@@ -3229,7 +2828,6 @@ fn export_places(sources: &[Source], os: Os) -> Vec<String> {
     browsers.into_iter().map(place).collect()
 }
 
-/// Where `browser` exports its passwords to a file, the same on each system it runs on.
 fn export_place(browser: &sources::Browser) -> &'static str {
     match (browser.name, browser.family) {
         ("Arc", _) => "arc://password-manager/settings › Export passwords",
@@ -3248,8 +2846,6 @@ fn file_name(file: &Path) -> String {
     name.to_string_lossy().into_owned()
 }
 
-/// What the wait for Full Disk Access says: that it waits, or, once the app came back to the
-/// front without it, what to do.
 fn access_said(again: bool) -> String {
     match again {
         false => "Waiting for access…".into(),
@@ -3260,7 +2856,6 @@ fn access_said(again: bool) -> String {
     }
 }
 
-/// `count` with its thousands apart, as "12,408".
 fn grouped(count: usize) -> String {
     let digits = count.to_string();
     let mut said = String::new();
@@ -3273,17 +2868,13 @@ fn grouped(count: usize) -> String {
     said
 }
 
-/// `count` of a thing, by its name for one and for more: "1 Space", "84 pinned tabs".
 fn counted(count: usize, one: &str, many: &str) -> String {
     format!("{} {}", grouped(count), if count == 1 { one } else { many })
 }
 
-/// How much of `kind` comes, by `tally`, as its choice says it at the row's end: "3 in 1 folder",
-/// "2 pages". None when there's nothing of it, which folds it out of the choices.
 pub(crate) fn kind_count(kind: Kind, tally: &read::Tally) -> Option<String> {
     let some = |count: usize, said: String| (count > 0).then_some(said);
     match kind {
-        // Its Spaces are its chips, by name, so the count says what's in them.
         Kind::Spaces => {
             let mut parts = vec![match tally.pinned {
                 0 => counted(tally.spaces, "Space", "Spaces"),
@@ -3311,7 +2902,6 @@ pub(crate) fn kind_count(kind: Kind, tally: &read::Tally) -> Option<String> {
     }
 }
 
-/// `count` in words up to nine, as "three", else in figures.
 fn number(count: usize) -> String {
     let words = [
         "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -3321,7 +2911,6 @@ fn number(count: usize) -> String {
         .map_or(grouped(count), |word| word.to_string())
 }
 
-/// `count` Spaces in words: "one Space", "three Spaces".
 fn spaces(count: usize) -> String {
     match count {
         1 => "one Space".into(),
@@ -3329,7 +2918,6 @@ fn spaces(count: usize) -> String {
     }
 }
 
-/// What a stopped import says, with the `made` Spaces it made, empty.
 fn stopped(made: usize) -> SharedString {
     match made {
         0 => "Stopped. Nothing came in.".into(),
@@ -3343,8 +2931,6 @@ fn stopped(made: usize) -> SharedString {
     }
 }
 
-/// When a browser last came in, as its row says it: "today at 10:42", "yesterday at 9:05", or
-/// "on 3 November".
 fn imported_when(at: SystemTime, now: SystemTime) -> String {
     use chrono::{DateTime, Local};
     let local = |time: SystemTime| {
@@ -3368,7 +2954,6 @@ fn imported_when(at: SystemTime, now: SystemTime) -> String {
     }
 }
 
-/// `names` as a list, "A", "A and B", "A, B and C".
 fn listed(names: &[String]) -> String {
     match names {
         [] => String::new(),
@@ -3377,8 +2962,6 @@ fn listed(names: &[String]) -> String {
     }
 }
 
-/// "Won't be imported: 2 live folders and a Space icon", for what a browser has with no place
-/// here, in the order its reader found it; none if it has nothing of the kind.
 pub(crate) fn left_out_line(left_out: &[found::LeftOut]) -> Option<String> {
     let items: Vec<String> = (left_out.iter())
         .filter_map(|each| match each.count {
@@ -3390,9 +2973,6 @@ pub(crate) fn left_out_line(left_out: &[found::LeftOut]) -> Option<String> {
     (!items.is_empty()).then(|| format!("Won't be imported: {}", listed(&items)))
 }
 
-/// The line under a browser's choices: the profiles here that what comes goes into, by name,
-/// those the import makes, and that cards and sign-ins don't come, as the import never decrypts
-/// another browser's cookies or cards (#453).
 pub(crate) fn into_note(into: &[(String, bool)]) -> String {
     let logins = "Cards and sign-ins don't come: you sign in to each site again.";
     let bold = |made: bool| -> Vec<String> {
@@ -3423,8 +3003,6 @@ pub(crate) fn into_note(into: &[(String, bool)]) -> String {
     }
 }
 
-/// A grey line under a row's name, its parts in ** in the row's ink at medium weight, as the
-/// counts in a browser's choices.
 fn marked(look: &Look, said: &str) -> gpui::Div {
     let mut plain = String::new();
     let mut runs = Vec::new();
@@ -3448,7 +3026,6 @@ fn marked(look: &Look, said: &str) -> gpui::Div {
         .child(gpui::StyledText::new(plain).with_highlights(runs))
 }
 
-/// Arc's Spaces by name, each on a chip with its colour's dot, as they'll come.
 fn chips(look: &Look, spaces: &[found::Space]) -> gpui::Div {
     let chips = spaces.iter().map(|space| {
         let color = (space.theme.as_ref()).map_or(look.detail, |theme| rgb(theme.main_color()));
@@ -3472,8 +3049,6 @@ fn chips(look: &Look, spaces: &[found::Space]) -> gpui::Div {
         .children(chips)
 }
 
-/// What importing a passwords file brought in, into the profile named `into`, if there are more
-/// than one.
 fn passwords_summary(file: &Path, passwords: Passwords, into: Option<&str>) -> SharedString {
     let name = file_name(file);
     let count = |count: usize, one: &str, many: &str| match count {
@@ -3515,8 +3090,6 @@ fn passwords_summary(file: &Path, passwords: Passwords, into: Option<&str>) -> S
     said.into()
 }
 
-/// What a passwords file brought in, as Done's row says it, when any came in: "2 passwords came in",
-/// and what else there is to know, such as the ones that matched a saved password.
 fn passwords_came(passwords: Passwords, into: Option<&str>) -> Option<Came> {
     let Passwords::Imported {
         imported,
@@ -3555,7 +3128,6 @@ fn passwords_came(passwords: Passwords, into: Option<&str>) -> Option<Came> {
     })
 }
 
-/// The profiles that haven't opened, once the wait for them has ended, whose cards are held.
 fn stalled(run: &Run) -> Vec<String> {
     match run.stalled {
         Some(_) => run.unopened.0.clone(),
@@ -3563,8 +3135,6 @@ fn stalled(run: &Run) -> Vec<String> {
     }
 }
 
-/// What an import under way says: that it's reading, then what came in so far while the core adds
-/// the history and addresses, or that a profile it waits for hasn't opened.
 fn progress(name: &str, run: &Run) -> SharedString {
     if let Some(stalled) = &run.stalled {
         return stalled.clone();
@@ -3588,7 +3158,6 @@ fn progress(name: &str, run: &Run) -> SharedString {
     }
 }
 
-/// How much of each thing came in, each a part: "1 Space", "3 pinned tabs".
 fn counted_parts(counts: Counts) -> Vec<String> {
     let count = |count: usize, one: &str, many: &str| match count {
         0 => None,
@@ -3609,7 +3178,6 @@ fn counted_parts(counts: Counts) -> Vec<String> {
     .collect()
 }
 
-/// How much of each thing came in, such as "1 Space and 3 pinned tabs", or none for nothing.
 fn came(counts: Counts) -> Option<String> {
     let parts = counted_parts(counts);
     match parts.as_slice() {
@@ -3619,7 +3187,6 @@ fn came(counts: Counts) -> Option<String> {
     }
 }
 
-/// What an import brought in, as the view says it, with the `listed` extensions it lists to add.
 fn summary(name: &str, counts: Counts, listed: usize) -> SharedString {
     let extensions = match listed {
         0 => None,
@@ -3654,7 +3221,6 @@ impl Render for ImportView {
             Step::Running { .. } | Step::Passwords => "running",
             Step::NoAccess { .. } => "no access",
             Step::Cancelled { .. } => "cancelled",
-            // Delete File takes its row away and moves Done, so its end draws as a step of its own.
             Step::Done(_) if self.passwords_file.is_some() => "done with file",
             Step::Done(_) => "done",
         };
@@ -3676,8 +3242,6 @@ impl Render for ImportView {
             Step::Pick { .. } if self.guided && self.import_when_read => self.list(cx),
             Step::Pick { source, .. } => self.picking(*source, cx),
             Step::Running { name, run, .. } => {
-                // Cancel while there's still something it stops, and Try Again once a profile
-                // hasn't opened, the one thing to do then.
                 let cancel = (!run.placed).then(|| {
                     self.control_said("import-cancel", "Cancel", "Cancel Import")
                         .on_click(cx.listener(|view, _, _, cx| view.cancel(cx)))
@@ -3688,8 +3252,6 @@ impl Render for ImportView {
                         .on_click(cx.listener(|view, _, _, cx| view.try_again(cx)))
                         .into_any_element()
                 });
-                // The cards and the rows after them, but for a stalled import's line, which
-                // says why it waits, and a run with nothing to show yet.
                 let mark = || {
                     svg()
                         .flex_none()
@@ -3699,8 +3261,6 @@ impl Render for ImportView {
                         .text_color(look.detail)
                 };
                 let progress = || div().flex_1().min_w_0().child(progress(name, run));
-                // With nothing to show yet, its line; stalled, the profile that hasn't opened,
-                // marked, under the cards and the rows, but where the host's title says it.
                 let said = match (arrival.is_some(), run.stalled.is_some()) {
                     (false, true) => Some(group(&look, [frame().child(mark()).child(progress())])),
                     (false, false) => Some(group(&look, [frame().child(progress())])),
@@ -3730,8 +3290,6 @@ impl Render for ImportView {
                 group(&look, [said]).into_any_element()
             }
             Step::NoAccess { source, again, .. } => self.no_access(*source, *again, cx),
-            // What it stopped, with Done and Import Again; the first launch's title and button
-            // say it there.
             Step::Cancelled { made, .. } => {
                 let stopped_cards = stopped_cards.unwrap_or_else(div);
                 let done = self
@@ -3760,8 +3318,6 @@ impl Render for ImportView {
                     .into_any_element()
             }
             Step::Done(said) => {
-                // What came in, at a glance: a tick, the browser or file, and its counts; or, when
-                // nothing did, what the import said.
                 let came = match &self.came {
                     Some(came) => {
                         let tick = div()
@@ -3797,8 +3353,6 @@ impl Render for ImportView {
                     }
                     None => [Some(said_row(said.clone())), None],
                 };
-                // The file holds the passwords in plain text, so the end offers to delete it, in a
-                // row of its own that reads as the warning it is.
                 let file = self.passwords_file.as_ref().map(|file| {
                     let spoken = format!("Delete {}", file_name(file));
                     let delete = self
@@ -3836,7 +3390,6 @@ impl Render for ImportView {
                     .child(drawn("import-done".into(), self.drawn_at.clone()))
                     .into_any_element();
                 let extensions = self.extensions_box(cx);
-                // Done at the foot, after what's left to do: the favorites, the extensions.
                 div()
                     .flex()
                     .flex_col()

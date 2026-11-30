@@ -1,7 +1,3 @@
-//! ⌘Z and ⇧⌘Z on a host that records what the shell asks of the core: each action the user can take
-//! that loses or moves something is undone, and done again, at the place it was, and the core's
-//! reports are played by the test, as the core plays them a moment after each call.
-
 use std::{collections::HashMap, rc::Rc};
 
 use gpui::{App, AppContext, Entity, TestAppContext};
@@ -12,7 +8,6 @@ use crate::shell::{
     undo::{Prop, Value},
 };
 
-/// Two Spaces in one profile, the first shown, with the given tabs in the first.
 fn window(
     cx: &mut TestAppContext,
     pinned: Vec<u64>,
@@ -30,7 +25,6 @@ fn window(
     )
 }
 
-/// As `window`, on `host`.
 fn on(
     cx: &mut TestAppContext,
     host: Rc<Recorder>,
@@ -59,7 +53,6 @@ fn plain(cx: &mut TestAppContext, today: Vec<u64>) -> (Entity<Shell>, Rc<Recorde
     window(cx, Vec::new(), today, Folders::default(), Vec::new())
 }
 
-/// A second window over the same core as `first`, with its own Today tabs.
 fn beside(
     cx: &mut TestAppContext,
     first: &Rc<Recorder>,
@@ -69,7 +62,6 @@ fn beside(
     on(cx, host, Vec::new(), today, Folders::default(), Vec::new())
 }
 
-/// The core reports the first Space's tabs.
 fn report(shell: &Entity<Shell>, cx: &mut TestAppContext, pinned: Vec<u64>, today: Vec<u64>) {
     shell.update(cx, |shell, cx| {
         shell.set_tabs(1, pinned, today, Vec::new(), Folders::default(), cx)
@@ -102,7 +94,6 @@ fn a_closed_tab_reopens_and_closes_again_under_its_new_id(cx: &mut TestAppContex
     assert_eq!(host.take_edits(), ["reopen 11 as 1001"]);
     report(&shell, cx, Vec::new(), vec![10, 1001, 12]);
 
-    // Done again, it's the tab that came back it closes.
     assert!(redo(&shell, cx));
     assert_eq!(host.take_edits(), ["close 1001"]);
     report(&shell, cx, Vec::new(), vec![10, 12]);
@@ -110,7 +101,6 @@ fn a_closed_tab_reopens_and_closes_again_under_its_new_id(cx: &mut TestAppContex
     assert_eq!(host.take_edits(), ["reopen 1001 as 1002"]);
 }
 
-/// The core reopens a tab behind the one shown, so ⌘Z brings the tabs back without showing them.
 #[gpui::test]
 fn tabs_closed_below_the_tab_shown_come_back_behind_it(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![1, 2, 3, 4]);
@@ -136,7 +126,6 @@ fn the_tab_shown_when_it_closed_is_shown_again_when_it_comes_back(cx: &mut TestA
     host.take();
     assert!(undo(&shell, cx));
     assert!(host.take().contains(&"select 1001".to_string()));
-    // Closed again while it's shown, it's shown again the next time too.
     report(&shell, cx, Vec::new(), vec![10, 1001, 12]);
     shell.update(cx, |shell, cx| shell.set_selected(1001, cx));
     assert!(redo(&shell, cx));
@@ -171,7 +160,6 @@ fn closing_the_tabs_below_brings_back_the_top_one_first(cx: &mut TestAppContext)
     undo(&shell, cx);
     assert_eq!(host.take_edits(), ["reopen 3 as 1001", "reopen 4 as 1002"]);
     report(&shell, cx, Vec::new(), vec![1, 2, 1001, 1002]);
-    // Redone, they close bottom up again, so each keeps its place for the next ⌘Z.
     redo(&shell, cx);
     assert_eq!(host.take_edits(), ["close 1002", "close 1001"]);
 }
@@ -199,8 +187,6 @@ fn closing_a_split_brings_all_its_tabs_back(cx: &mut TestAppContext) {
         vec![split],
     );
     shell.update(cx, |shell, cx| shell.close_tab(10, true, cx));
-    // The core closes 10 and then 11, and keeps only 10 beside 11, which was still open: 11 has to
-    // be back for 10 to rejoin it (#1361).
     assert_eq!(host.take_edits(), ["close 10"]);
     report(&shell, cx, Vec::new(), vec![12]);
     undo(&shell, cx);
@@ -208,7 +194,6 @@ fn closing_a_split_brings_all_its_tabs_back(cx: &mut TestAppContext) {
         host.take_edits(),
         ["reopen 11 as 1001", "reopen 10 as 1002"]
     );
-    // Redone, 1001 closes beside 1002, which closes last and so reopens first.
     report(&shell, cx, Vec::new(), vec![1002, 1001, 12]);
     redo(&shell, cx);
     assert_eq!(host.take_edits(), ["close 1002", "close 1001"]);
@@ -239,7 +224,6 @@ fn removing_a_favorite_is_said_in_the_toast_and_undone_to_its_place_and_url(
     );
     assert_eq!(titles(&shell, cx).0, Some("Remove from Favorites"));
 
-    // The core has made it the first Today tab, which forgot the URL.
     shell.update(cx, |shell, cx| {
         shell.set_favorites(vec![(20, 1), (22, 1)], cx)
     });
@@ -259,15 +243,11 @@ fn removing_a_favorite_is_said_in_the_toast_and_undone_to_its_place_and_url(
     assert_eq!(host.take_edits(), ["move 21 false 0 0"]);
 }
 
-/// Under Every Space the core keeps a twin of each favorite in the other profiles, which sit
-/// between the tiles the Space shown has; the core's Add makes them again, at the same place, as it
-/// moves and removes them with the favorite.
 #[gpui::test]
 fn an_every_space_favorite_is_put_back_by_its_place_among_the_tiles_its_space_shows(
     cx: &mut TestAppContext,
 ) {
     let (shell, host) = plain(cx, vec![30]);
-    // Spaces 1 and 2 are in profile 1; the twins 40 to 42 are profile 2's.
     let both = vec![(20, 1), (40, 2), (21, 1), (41, 2), (22, 1), (42, 2)];
     shell.update(cx, |shell, cx| shell.set_favorites(both.clone(), cx));
     assert_eq!(
@@ -280,20 +260,17 @@ fn an_every_space_favorite_is_put_back_by_its_place_among_the_tiles_its_space_sh
     shell.update(cx, |shell, cx| shell.move_tab_to(21, false, 0, 0, cx));
     assert_eq!(host.take_edits(), ["move 21 false 0 0"]);
 
-    // The core closed 21's twin with it.
     shell.update(cx, |shell, cx| {
         shell.set_favorites(vec![(20, 1), (40, 2), (22, 1), (42, 2)], cx)
     });
     report(&shell, cx, Vec::new(), vec![21, 30]);
     host.pinned_urls.borrow_mut().clear();
     assert!(undo(&shell, cx));
-    // Index 1 among 20, 22 and 21's own, not 2 among the twins too.
     assert_eq!(
         host.take_edits(),
         ["favorite 21 1", "pinned url 21 https://a.example/"]
     );
 
-    // The core made the twin again, under a new id, in the same place.
     shell.update(cx, |shell, cx| {
         shell.set_favorites(
             vec![(20, 1), (40, 2), (21, 1), (43, 2), (22, 1), (42, 2)],
@@ -341,7 +318,6 @@ fn the_next_thing_the_user_does_takes_the_offer_away(cx: &mut TestAppContext) {
     });
     shell.update(cx, |shell, cx| shell.move_tab_to(21, false, 0, 0, cx));
     assert!(host.undo_toast.borrow().is_some());
-    // Its button would undo this instead, under words that name the other.
     shell.update(cx, |shell, cx| shell.close_tab(31, false, cx));
     assert!(host.undo_toast.borrow().is_none());
 }
@@ -356,7 +332,6 @@ fn pinning_and_unpinning_are_undone_to_the_same_row(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["move 10 false 0 1"]);
     report(&shell, cx, Vec::new(), vec![9, 10, 11]);
 
-    // Unpinned, it forgets the URL it went back to, which the undo gives it again.
     report(&shell, cx, vec![10], vec![9, 11]);
     host.pinned_urls
         .borrow_mut()
@@ -380,12 +355,10 @@ fn a_drag_is_undone_to_where_the_tab_was_in_its_folder(cx: &mut TestAppContext) 
         ..Default::default()
     };
     let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], folders, Vec::new());
-    // 8 goes out of the folder to the top of Today.
     shell.update(cx, |shell, cx| shell.move_tab_to(8, false, 0, 0, cx));
     host.take_edits();
     report(&shell, cx, vec![4, 5, 6, 7], vec![8, 9]);
     undo(&shell, cx);
-    // Third of the folder's, counted without the folder's own row.
     assert_eq!(host.take_edits(), ["move 8 true 5 2"]);
 }
 
@@ -404,7 +377,6 @@ fn moving_a_tab_to_a_space_of_the_same_profile_is_undone_but_not_to_another_prof
     undo(&shell, cx);
     assert_eq!(host.take_edits(), ["space 11 1", "move 11 false 0 1"]);
 
-    // Another profile's Space opens it there as a new tab, which has nothing to give back.
     let (shell, host) = plain(cx, vec![10, 11]);
     shell.update(cx, |shell, cx| shell.send_to_space(11, 3, false, cx));
     host.take_edits();
@@ -426,14 +398,11 @@ fn pin_to_space_pins_the_tab_before_it_moves_and_one_undo_puts_it_back_in_today(
     undo(&shell, cx);
     assert_eq!(host.take_edits(), ["space 11 1", "move 11 false 0 1"]);
 
-    // A pinned tab moves pinned already.
     let (shell, host) = window(cx, vec![11], vec![10], Folders::default(), Vec::new());
     shell.update(cx, |shell, cx| shell.send_to_space(11, 2, true, cx));
     assert_eq!(host.take_edits(), ["space 11 2"]);
 }
 
-/// A tab in a split view moves to a Space with the rest of its split, joined again in its order
-/// and orientation, and one undo brings the split back to its row (Arc 1.171).
 #[gpui::test]
 fn a_split_moves_to_a_space_whole_and_comes_back_whole(cx: &mut TestAppContext) {
     let split = Split {
@@ -480,7 +449,6 @@ fn a_split_moves_to_a_space_whole_and_comes_back_whole(cx: &mut TestAppContext) 
     ];
     assert_eq!(host.take_edits(), back);
 
-    // Into another profile's Space the core makes each page a new tab, in a row of its own.
     let split = Split {
         tabs: vec![10, 11],
         ..Default::default()
@@ -497,7 +465,6 @@ fn a_split_moves_to_a_space_whole_and_comes_back_whole(cx: &mut TestAppContext) 
     assert!(!undo(&shell, cx));
 }
 
-/// New Space… makes the Space right after the one shown, as Arc's does, not after the others.
 #[gpui::test]
 fn a_new_space_goes_right_after_the_space_shown(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![10]);
@@ -510,9 +477,6 @@ fn a_new_space_goes_right_after_the_space_shown(cx: &mut TestAppContext) {
     );
 }
 
-/// The command bar finds each other Space by its name, to focus it, pin the tab in it or move the
-/// tab to it, Focus first as in Arc's, and the Space shown's closed folders, to open one with the
-/// folders it's in.
 #[gpui::test]
 fn the_command_bar_finds_spaces_and_closed_folders_by_name(cx: &mut TestAppContext) {
     let folders = Folders {
@@ -543,7 +507,6 @@ fn the_command_bar_finds_spaces_and_closed_folders_by_name(cx: &mut TestAppConte
             ("Move to Two".to_string(), Command::MoveToSpace(2)),
         ]
     );
-    // Nothing typed lists none, and the Space shown has none.
     assert!(found("", cx).is_empty());
     assert!(
         found("one", cx)
@@ -568,9 +531,6 @@ fn the_command_bar_finds_spaces_and_closed_folders_by_name(cx: &mut TestAppConte
     assert_eq!(host.take(), ["folder open 6 true", "folder open 5 true"]);
 }
 
-/// The command bar finds each folder of the Space shown by its name, as Arc's moveToFolder rows,
-/// to pin the tab shown at its bottom as Add to Folder › does, as one step to undo. Not the folder
-/// the tab is in.
 #[gpui::test]
 fn the_command_bar_moves_the_tab_into_a_folder_by_name(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
@@ -595,7 +555,6 @@ fn the_command_bar_moves_the_tab_into_a_folder_by_name(cx: &mut TestAppContext) 
             ),
         ]
     );
-    // "move" finds the folders as it finds the Spaces, by the row's name.
     let moves = found("move to", cx);
     let into_reading = ("Move to Reading".to_string(), Command::MoveToFolder(5));
     assert!(moves.contains(&into_reading), "{moves:?}");
@@ -603,7 +562,6 @@ fn the_command_bar_moves_the_tab_into_a_folder_by_name(cx: &mut TestAppContext) 
     shell.update(cx, |shell, cx| {
         shell.run(Command::MoveToFolder(5), "command-bar", cx)
     });
-    // Under what Reading holds: 6, and Old with what it holds.
     assert_eq!(host.take_edits(), ["move 9 true 5 2"]);
     let mut folders = reading();
     folders.parents.insert(9, 5);
@@ -611,7 +569,6 @@ fn the_command_bar_moves_the_tab_into_a_folder_by_name(cx: &mut TestAppContext) 
     shell.update(cx, |shell, cx| {
         shell.set_tabs(1, pinned, Vec::new(), Vec::new(), folders, cx)
     });
-    // In Reading now, the tab isn't offered Reading again.
     assert!(
         found("reading", cx)
             .iter()
@@ -621,8 +578,6 @@ fn the_command_bar_moves_the_tab_into_a_folder_by_name(cx: &mut TestAppContext) 
     assert_eq!(host.take_edits(), ["move 9 false 0 0"]);
 }
 
-/// Arc's "3. tab", "3. item" and Go to Sidebar Item 3 find the row ⌘3 goes to, once the number is
-/// typed, and none past the sidebar's rows.
 #[gpui::test]
 fn the_command_bar_finds_a_sidebar_item_by_its_number(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![4], vec![9, 10], Folders::default(), Vec::new());
@@ -717,7 +672,6 @@ fn leaving_a_split_is_undone_by_joining_the_tab_beside_it(cx: &mut TestAppContex
     undo(&shell, cx);
     assert_eq!(host.take_edits(), ["split 12 11 false"]);
 
-    // The first one rejoins at the left of the one after it.
     shell.update(cx, |shell, cx| {
         shell.set_tabs(
             1,
@@ -738,7 +692,6 @@ fn leaving_a_split_is_undone_by_joining_the_tab_beside_it(cx: &mut TestAppContex
     assert_eq!(host.take_edits(), ["split 10 11 true"]);
 }
 
-/// The core reports the first Space's Today tabs with one split view.
 fn report_split(
     shell: &Entity<Shell>,
     cx: &mut TestAppContext,
@@ -764,7 +717,6 @@ fn joining_a_split_is_undone_to_the_tabs_row_with_the_page_shown_and_done_again(
     shell.update(cx, |shell, cx| shell.join_split(12, 10, false, false, cx));
     assert_eq!(host.take_edits(), ["split 12 10 false"]);
     assert_eq!(titles(&shell, cx), (Some("Split View"), None));
-    // The core moved 12 into 10's place, and the user clicked 10's page.
     report_split(&shell, cx, vec![10, 12, 11], vec![10, 12], false);
     shell.update(cx, |shell, cx| shell.set_selected(10, cx));
     host.take();
@@ -802,7 +754,6 @@ fn a_tab_that_left_one_split_for_another_goes_back_to_the_first(cx: &mut TestApp
     assert_eq!(host.take_edits(), ["split 11 12 true"]);
     report_split(&shell, cx, vec![10, 11, 12, 13], vec![11, 12, 13], false);
     assert!(undo(&shell, cx));
-    // Joining 10 again takes it out of the other split: no separate first.
     assert_eq!(host.take_edits(), ["split 11 10 false"]);
 }
 
@@ -893,7 +844,6 @@ fn a_private_window_undoes_a_split(cx: &mut TestAppContext) {
     assert_eq!(titles(&shell, cx).0, Some("Split View"));
 }
 
-/// ⌘↩ takes a pinned tab back to its pinned URL at once, and ⌘Z to the page it was on (#4409).
 #[gpui::test]
 fn back_to_pinned_url_is_undone(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![10], vec![11], Folders::default(), Vec::new());
@@ -1003,7 +953,6 @@ fn a_step_that_cant_be_done_any_more_is_dropped_and_the_one_before_it_undone(
         shell.pin_tab(11, true, cx);
     });
     host.take_edits();
-    // The pinned tab is gone, closed by a page or an agent.
     report(&shell, cx, Vec::new(), vec![10]);
     assert!(undo(&shell, cx));
     assert_eq!(host.take_edits(), ["rename space 1 One"]);
@@ -1040,7 +989,6 @@ fn clearing_and_deleting_a_space_are_undone_and_done_again(cx: &mut TestAppConte
     assert_eq!(host.take_edits(), ["undo clear 9001"]);
     report(&shell, cx, Vec::new(), vec![10, 1001, 1002]);
     assert!(redo(&shell, cx));
-    // The redo is a new Clear, which the next undo asks for by its new id.
     assert_eq!(host.take_edits(), ["clear as 9002"]);
     undo(&shell, cx);
     assert_eq!(host.take_edits(), ["undo clear 9002"]);
@@ -1053,8 +1001,6 @@ fn clearing_and_deleting_a_space_are_undone_and_done_again(cx: &mut TestAppConte
     assert_eq!(host.take_edits(), ["delete space 2"]);
 }
 
-/// Deleting a Space with tabs goes at once, as an empty one does, since ⌘Z brings it all back,
-/// and its toast names the ⌘Z (#4409).
 #[gpui::test]
 fn delete_space_never_asks_and_its_toast_offers_the_undo(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![10], vec![11, 12], Folders::default(), Vec::new());
@@ -1066,8 +1012,6 @@ fn delete_space_never_asks_and_its_toast_offers_the_undo(cx: &mut TestAppContext
     assert_eq!(host.take_edits(), ["undo delete space 1"]);
 }
 
-/// "Space deleted! Use ⌘Z to undo." goes with the ⌘Z it names, so it can't prompt a second one,
-/// which would undo the edit before, and with the next edit, which ⌘Z would undo instead.
 #[gpui::test]
 fn the_space_deleted_toast_goes_with_its_undo(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![10, 11]);
@@ -1077,7 +1021,6 @@ fn the_space_deleted_toast_goes_with_its_undo(cx: &mut TestAppContext) {
     undo(&shell, cx);
     assert_eq!(host.take_edits(), ["delete space 2", "undo delete space 2"]);
     assert_eq!(host.undo_toasts_hidden.get(), 1);
-    // Nothing offers it now, so a second ⌘Z leaves the toasts alone.
     undo(&shell, cx);
     assert_eq!(host.undo_toasts_hidden.get(), 1);
 
@@ -1111,9 +1054,6 @@ fn the_archives_delete_and_clear_are_undone_and_done_again(cx: &mut TestAppConte
     assert_eq!(host.take_edits(), ["archive clear as 9004"]);
 }
 
-/// A page or search the command bar took out of history is the window's step, Remove from
-/// History: ⌘Z puts it back and ⇧⌘Z takes it out again. The bar's field, which has no undo of its
-/// own, steps only a removal, so ⌘Z there never undoes something out of sight under the bar.
 #[gpui::test]
 fn a_removal_from_history_is_undone_and_done_again(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![10, 11]);
@@ -1134,14 +1074,12 @@ fn a_removal_from_history_is_undone_and_done_again(cx: &mut TestAppContext) {
         ["put back removal 7", "remove again removal 7"]
     );
 
-    // With a closed tab next, the bar's ⌘Z does nothing, and the window's reopens it.
     shell.update(cx, |shell, cx| shell.close_tab(11, false, cx));
     report(&shell, cx, Vec::new(), vec![10]);
     host.take_edits();
     assert!(!in_bar(&shell, true, cx));
     assert_eq!(host.take_edits(), Vec::<String>::new());
 
-    // One the core no longer keeps is dropped, and the bar goes no further than the removals.
     shell.update(cx, |shell, cx| shell.suggestion_removed(8, cx));
     host.lost_removals.borrow_mut().push(8);
     assert!(!in_bar(&shell, true, cx));
@@ -1150,7 +1088,6 @@ fn a_removal_from_history_is_undone_and_done_again(cx: &mut TestAppContext) {
     assert!(undo(&shell, cx));
     assert_eq!(host.take_edits(), ["reopen 11 as 1001"]);
 
-    // Nothing is kept for a removal that took nothing out, so the redo stays.
     shell.update(cx, |shell, cx| shell.suggestion_removed(0, cx));
     assert_eq!(
         titles(&shell, cx),
@@ -1183,7 +1120,6 @@ fn two_windows_over_one_core_each_undo_only_their_own_archive_removals(cx: &mut 
     assert_eq!(one.take_edits(), ["archive remove 7 as 9001"]);
     assert_eq!(two.take_edits(), ["archive remove 8 as 9002"]);
 
-    // The newer removal is the second window's, so a pop of the core's stack would take that.
     assert!(undo(&first, cx));
     assert_eq!(one.take_edits(), ["undo archive remove 9001"]);
     assert_eq!(*one.core.removals.borrow(), [(9002, 1)]);
@@ -1234,8 +1170,6 @@ fn two_windows_clear_and_undo_on_their_own(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_step_the_core_has_dropped_is_dropped_and_the_one_before_it_undone(cx: &mut TestAppContext) {
-    // The window closes a tab, then deletes an archived one; the other window then fills the
-    // core's 25 removals, which pushes the first window's out.
     let (first, one) = plain(cx, vec![10, 11]);
     let (second, _) = beside(cx, &one, vec![20]);
     let others: Vec<Archived> = (100..126).map(archived).collect();
@@ -1252,7 +1186,6 @@ fn a_step_the_core_has_dropped_is_dropped_and_the_one_before_it_undone(cx: &mut 
     assert_eq!(one.core.removals.borrow().len(), 25);
     one.take_edits();
 
-    // Gone from the core, so the window's Undo does the close's instead.
     assert!(undo(&first, cx));
     assert_eq!(one.take_edits(), ["reopen 11 as 1001"]);
 }
@@ -1269,7 +1202,6 @@ fn the_tenth_clear_back_is_the_last_the_core_keeps(cx: &mut TestAppContext) {
         assert!(undo(&shell, cx));
     }
     host.take_edits();
-    // The eleventh is gone from the core, so it drops out of the history and nothing is left.
     assert!(!undo(&shell, cx));
     assert!(host.take_edits().is_empty());
 }
@@ -1279,7 +1211,6 @@ fn a_page_without_text_focus_gets_command_z_only_while_there_is_something_to_und
     cx: &mut TestAppContext,
 ) {
     let (shell, host) = plain(cx, vec![10, 11]);
-    // Nothing to undo: the key goes on to the Edit menu, for the page's own undo.
     assert!(!shell.update(cx, |shell, cx| shell.run_for_page(Command::Undo, cx)));
     assert!(!shell.update(cx, |shell, cx| shell.run_for_page(Command::Redo, cx)));
     shell.update(cx, |shell, cx| shell.close_tab(11, false, cx));
@@ -1292,7 +1223,6 @@ fn a_page_without_text_focus_gets_command_z_only_while_there_is_something_to_und
 
 #[gpui::test]
 fn a_private_window_undoes_its_close_and_clear(cx: &mut TestAppContext) {
-    // Kept in the window's memory alone (#4409): the history is the shell's, never written.
     let host = Rc::new(Recorder::default());
     let shell = cx.new(|cx| Shell::private_window(host.clone(), 9, "Private".into(), 1, cx));
     shell.update(cx, |shell, cx| {
@@ -1324,8 +1254,6 @@ fn a_private_window_undoes_its_close_and_clear(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["reopen 11 as 1001"]);
 }
 
-/// With the UI focused, ⌘Z and ⇧⌘Z are the shell's own, and the Edit menu's Undo and Redo reach it
-/// too, since the menu sends them to whatever is focused.
 #[gpui::test]
 fn command_z_and_the_edit_menu_undo_and_redo_with_the_ui_focused(cx: &mut TestAppContext) {
     use gpui::VisualTestContext;
@@ -1376,7 +1304,6 @@ fn command_z_and_the_edit_menu_undo_and_redo_with_the_ui_focused(cx: &mut TestAp
         shell.set_tabs(1, vec![10], vec![11], Vec::new(), Folders::default(), cx)
     });
 
-    // The menu's items are the actions a field would take for itself.
     cx.dispatch_action(crate::text_input::Undo);
     assert_eq!(host.take_edits(), ["move 10 false 0 0"]);
     shell.update(cx, |shell, cx| {
@@ -1411,8 +1338,6 @@ fn a_folders_icon_goes_back_to_what_it_was(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["folder icon 5 📚"]);
 }
 
-/// A folder's icon taken away is logged as none, for the checks: a folder without one is left out
-/// of the core's report, not reported with an empty icon.
 #[gpui::test]
 fn a_folders_icon_taken_away_is_said_as_none(cx: &mut TestAppContext) {
     let folders = |icons: HashMap<u64, gpui::SharedString>| Folders {
@@ -1454,7 +1379,6 @@ fn a_folders_icon_taken_away_is_said_as_none(cx: &mut TestAppContext) {
     );
 }
 
-/// The core reports the first Space's lists with one split view.
 fn report_lists(
     shell: &Entity<Shell>,
     cx: &mut TestAppContext,
@@ -1471,9 +1395,6 @@ fn report_lists(
     });
 }
 
-/// ⌃⇧- on a pinned tab's pane asks the core to close it, which only takes it out of the split
-/// unloaded, as ⌘W keeps a pinned tab's row; ⇧⌘T then puts it back in its pane, pinned, and
-/// doesn't reopen an archived tab instead (#1289).
 #[gpui::test]
 fn closing_a_pinned_tabs_pane_keeps_it_pinned_and_reopening_puts_it_back(cx: &mut TestAppContext) {
     let split = Split {
@@ -1486,7 +1407,6 @@ fn closing_a_pinned_tabs_pane_keeps_it_pinned_and_reopening_puts_it_back(cx: &mu
     shell.update(cx, |shell, cx| shell.run(Command::CloseSplitPane, "ui", cx));
     assert_eq!(host.take_edits(), ["close 20"]);
     assert_eq!(titles(&shell, cx).0, Some("Close Tab"));
-    // The core separated it after the split's last tab, unloaded, and showed the one beside it.
     report(&shell, cx, vec![21, 20], vec![10]);
     shell.update(cx, |shell, cx| shell.set_selected(21, cx));
     host.take();
@@ -1496,7 +1416,6 @@ fn closing_a_pinned_tabs_pane_keeps_it_pinned_and_reopening_puts_it_back(cx: &mu
     });
     assert_eq!(host.take_edits(), ["split 20 21 true"]);
     assert!(!host.take().contains(&"reopen closed tab".to_string()));
-    // Reopened, it's no longer a close for ⌘Z to undo, and the next ⇧⌘T is the core's.
     assert_eq!(titles(&shell, cx).0, None);
     report_lists(&shell, cx, vec![20, 21], vec![10], vec![20, 21]);
     shell.update(cx, |shell, cx| {
@@ -1506,8 +1425,6 @@ fn closing_a_pinned_tabs_pane_keeps_it_pinned_and_reopening_puts_it_back(cx: &mu
     assert!(host.take().contains(&"reopen closed tab".to_string()));
 }
 
-/// ⌘Z after closing a pinned tab's pane puts it back in its pane too, and then ⇧⌘T has no pane
-/// left to put back, so it asks the core for the tab closed last.
 #[gpui::test]
 fn undoing_a_pinned_panes_close_rejoins_it_once(cx: &mut TestAppContext) {
     let split = Split {
@@ -1530,9 +1447,6 @@ fn undoing_a_pinned_panes_close_rejoins_it_once(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"reopen closed tab".to_string()));
 }
 
-/// Removing an unloaded pinned split view's row takes its tabs out together, and ⌘Z pins them again
-/// at their place, each with its pinned URL, reopening the last first, as the core puts each back
-/// beside the one its close named; ⇧⌘Z removes them again.
 #[gpui::test]
 fn a_removed_pinned_split_comes_back_split_at_its_place(cx: &mut TestAppContext) {
     let split = Split {
@@ -1572,8 +1486,6 @@ fn a_removed_pinned_split_comes_back_split_at_its_place(cx: &mut TestAppContext)
     assert_eq!(host.take_edits(), ["pinned 1002 false", "close 1002"]);
 }
 
-/// The trash takes the pinned tab out of sight, so the toast offers its Undo, as Remove from
-/// Favorites' does, and its button pins the tab again at its place.
 #[gpui::test]
 fn removing_a_pinned_tab_offers_its_undo(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![19, 20], vec![10], Folders::default(), Vec::new());
@@ -1597,9 +1509,6 @@ fn removing_a_pinned_tab_offers_its_undo(cx: &mut TestAppContext) {
     );
 }
 
-/// ⇧⌘T after removing a pinned tab pins it again at its place, as ⌘Z does, where the core's
-/// reopen would put it in Today; then ⌘Z has nothing of it to undo, and the next ⇧⌘T is the
-/// core's.
 #[gpui::test]
 fn reopening_a_removed_pinned_tab_pins_it_again(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![19, 20], vec![10], Folders::default(), Vec::new());
@@ -1623,7 +1532,6 @@ fn reopening_a_removed_pinned_tab_pins_it_again(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"reopen closed tab".to_string()));
 }
 
-/// Only a pinned row has the step: a Today tab or a folder isn't removed.
 #[gpui::test]
 fn only_a_pinned_tab_is_removed(cx: &mut TestAppContext) {
     let folders = Folders {
@@ -1641,8 +1549,6 @@ fn only_a_pinned_tab_is_removed(cx: &mut TestAppContext) {
     assert_eq!(titles(&shell, cx).0, None);
 }
 
-/// ⌃⇧- on a Today tab's pane closes the tab, into the archive, which ⌘Z reopens at its place, and
-/// ⇧⌘T asks the core for, which puts it back in its split.
 #[gpui::test]
 fn closing_a_today_tabs_pane_closes_the_tab(cx: &mut TestAppContext) {
     let split = Split {
@@ -1669,9 +1575,6 @@ fn closing_a_today_tabs_pane_closes_the_tab(cx: &mut TestAppContext) {
     assert!(host.take_edits().is_empty());
 }
 
-/// A pinned tab ⌥-clicked onto a Today page takes that page into its place in the pinned tabs,
-/// pinned, before joining it, so the split is pinned and the tab keeps its pin and place, where
-/// the core alone would move it into Today. One ⌘Z puts both back, and ⇧⌘Z does both again.
 #[gpui::test]
 fn a_pinned_tab_joining_a_today_tab_keeps_its_pin(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![20, 21], vec![10], Folders::default(), Vec::new());
@@ -1692,8 +1595,6 @@ fn a_pinned_tab_joining_a_today_tab_keeps_its_pin(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["move 10 true 0 1", "split 21 10 false"]);
 }
 
-/// A Today tab joining a pinned tab's split is the core's to pin, and a Today tab joining another
-/// moves nothing first.
 #[gpui::test]
 fn only_a_pinned_tab_joining_today_moves_a_row_first(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![20], vec![10, 11], Folders::default(), Vec::new());
@@ -1704,9 +1605,6 @@ fn only_a_pinned_tab_joining_today_moves_a_row_first(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["split 11 10 false"]);
 }
 
-/// A tab joining a favorite joins a copy of it at the top of Today, as Arc's does: a pinned tab as
-/// a copy too, both originals staying, and a Today tab moved. ⌘Z closes the copies and puts the
-/// Today tab back in its place.
 #[gpui::test]
 fn a_tab_joining_a_favorite_joins_its_copy_in_today(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![20], vec![10, 11], Folders::default(), Vec::new());
@@ -1753,7 +1651,6 @@ fn a_tab_joining_a_favorite_joins_its_copy_in_today(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["close 1003", "move 11 false 0 1"]);
 }
 
-/// One's pinned 4, then the folder Reading holding 6 and the closed folder Old, which holds 8.
 fn reading() -> Folders {
     Folders {
         folders: HashMap::from([(5, ("Reading".into(), true)), (7, ("Old".into(), false))]),
@@ -1767,8 +1664,6 @@ fn folder_menu(shell: &Entity<Shell>, cx: &mut TestAppContext, folder: u64) {
     shell.update(cx, |shell, cx| shell.tab_menu(folder, at, cx));
 }
 
-/// A folder's Move to Space › another Space of its profile moves it whole, which the core reports
-/// in that Space, and ⌘Z puts it back at its place in its own, ⇧⌘Z moving it again (#1353).
 #[gpui::test]
 fn a_folder_moved_to_another_space_is_put_back_by_undo(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
@@ -1795,13 +1690,10 @@ fn a_folder_moved_to_another_space_is_put_back_by_undo(cx: &mut TestAppContext) 
         shell.set_tabs(1, vec![4, 5, 6, 7, 8], vec![9], Vec::new(), reading(), cx)
     });
     two(&shell, cx, vec![10], Folders::default());
-    // Done again, it goes back under Two's pinned tab.
     assert!(redo(&shell, cx));
     assert_eq!(host.take_edits(), ["space folder 5 2", "move folder 5 0 1"]);
 }
 
-/// Into another profile's Space a folder goes as a tab's Move to Space takes one: asked first,
-/// its tabs there as new ones that load again, with nothing for ⌘Z to give back.
 #[gpui::test]
 fn a_folder_moved_to_another_profile_is_asked_first_and_not_undone(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
@@ -1824,8 +1716,6 @@ fn a_folder_moved_to_another_profile_is_asked_first_and_not_undone(cx: &mut Test
     assert!(!undo(&shell, cx));
 }
 
-/// A chosen folder moves from the command bar as from its menu: its Move to rows are the Spaces of
-/// its profile, with no Pin to, and it goes whole, a row chosen in it going with it, as one step.
 #[gpui::test]
 fn the_command_bar_moves_a_chosen_folder_to_another_space(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
@@ -1833,7 +1723,6 @@ fn the_command_bar_moves_a_chosen_folder_to_another_space(cx: &mut TestAppContex
         shell.set_selected(9, cx);
         shell.choose_row(5, cx);
         shell.choose_row(6, cx);
-        // The tab shown, chosen with the first, lets go.
         shell.choose_row(9, cx);
     });
     let found = |typed: &str, cx: &mut TestAppContext| {
@@ -1871,10 +1760,6 @@ fn the_command_bar_moves_a_chosen_folder_to_another_space(cx: &mut TestAppContex
     assert_eq!(host.take_edits(), ["space folder 5 1", "move folder 5 0 1"]);
 }
 
-/// The Space menu's Export “One” into Folder lists the user's Spaces, One's own and the other
-/// profile's dimmed, and Two makes One a folder at the bottom of Two's pinned tabs: its pinned
-/// tabs and folders in it in order, its Today tab at the top of Two's Today, Two shown, and One
-/// gone. One ⌘Z puts every row back and deletes the folder, and ⇧⌘Z exports it again (#1400).
 #[gpui::test]
 fn a_space_exported_into_a_folder_comes_back_whole_with_one_undo(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
@@ -1935,7 +1820,6 @@ fn a_space_exported_into_a_folder_comes_back_whole_with_one_undo(cx: &mut TestAp
     );
     assert_eq!(titles(&shell, cx).0, Some("Export into Folder"));
 
-    // The core's report: One gone, and Two with the folder and the Today tab.
     let mut folders = reading();
     folders.folders.insert(1001, ("One".into(), true));
     folders.parents.extend([(4, 1001), (5, 1001)]);
@@ -1974,7 +1858,6 @@ fn a_space_exported_into_a_folder_comes_back_whole_with_one_undo(cx: &mut TestAp
     );
     assert_eq!(titles(&shell, cx).1, Some("Export into Folder"));
 
-    // Back as it was, ⇧⌘Z does it again, into a new folder.
     one(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_space(1, cx);
@@ -1987,7 +1870,6 @@ fn a_space_exported_into_a_folder_comes_back_whole_with_one_undo(cx: &mut TestAp
     assert_eq!(host.take_edits(), again);
 }
 
-/// With no other Space of its profile to take it, the Space's menu has no Export into Folder.
 #[gpui::test]
 fn a_space_with_nowhere_to_go_offers_no_export_into_folder(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![9]);

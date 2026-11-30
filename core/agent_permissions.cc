@@ -37,7 +37,6 @@ namespace {
 
 using agent_permission_rule::Kind;
 
-// The core's name for Chrome's |type|. A kind Chrome adds is refused until it's named here.
 Kind KindOf(ContentSettingsType type) {
   switch (type) {
     case ContentSettingsType::MEDIASTREAM_CAMERA:
@@ -114,7 +113,6 @@ Kind KindOf(ContentSettingsType type) {
   }
 }
 
-// The kinds this document's refusals have an entry for.
 class Entries : public content::DocumentUserData<Entries> {
  public:
   ~Entries() override = default;
@@ -130,9 +128,6 @@ class Entries : public content::DocumentUserData<Entries> {
 
 DOCUMENT_USER_DATA_KEY_IMPL(Entries);
 
-// What the rule reads of the tab |frame| is in, for an ask of |frame|'s for the camera or the
-// microphone (agent_permission_rule::Handed). The tab's own page counts, and no page being made
-// ready beside it.
 agent_permission_rule::Handed HandedOf(content::RenderFrameHost* frame) {
   content::WebContents* contents = content::WebContents::FromRenderFrameHost(frame);
   content::WebContents* outermost = contents ? contents->GetOutermostWebContents() : nullptr;
@@ -152,7 +147,6 @@ agent_permission_rule::Handed HandedOf(content::RenderFrameHost* frame) {
           .call_document = mark->call_in.AsRenderFrameHostIfValid() == page};
 }
 
-// |reason| is one of the rule's two constants.
 void Enter(std::string agent, bc_id tab, std::string action, const char* reason) {
   if (!Host().agent_activity) {
     return;
@@ -166,7 +160,7 @@ void Enter(std::string agent, bc_id tab, std::string action, const char* reason)
   Host().agent_activity(Host().context, &entry);
 }
 
-}  // namespace
+}
 
 bool NoPermission(content::RenderFrameHost* frame, ContentSettingsType type) {
   return agent_permission_rule::RefusesStatus(
@@ -174,7 +168,6 @@ bool NoPermission(content::RenderFrameHost* frame, ContentSettingsType type) {
 }
 
 void PermissionRefused(content::RenderFrameHost* frame, ContentSettingsType type) {
-  // Chrome answers so for a page its own actor works on too, which is no refusal of the core's.
   if (frame && NoPermission(frame, type)) {
     NoteRefused(KindOf(type), frame);
   }
@@ -191,11 +184,9 @@ bool TakesPermissionRequest(content::RenderFrameHost* frame,
       NoteRefused(Kind::kOther, frame);
       return true;
     case agent_permission_rule::Taken::kCancelled: {
-      // A kind left as today is answered as in any tab until it would ask the user, which no
-      // page here does: its question ends as every other's.
       const Kind kind = KindOf(request->GetContentSettingsType());
       NoteRefused(kind == Kind::kLeftAsToday ? Kind::kOther : kind, frame,
-                  /*cancelled_question=*/true);
+                  true);
       request->Cancelled();
       return true;
     }
@@ -205,13 +196,9 @@ bool TakesPermissionRequest(content::RenderFrameHost* frame,
 
 bool NoMediaAccess(content::WebContents* contents, const content::MediaStreamRequest& request) {
   const agent_space_rule::Tab tab = RuleTabOf(contents);
-  // The frame that asks, which is gone by now at most for a page that is too.
   const agent_permission_rule::Handed handed = HandedOf(
       content::RenderFrameHost::FromID(request.render_process_id, request.render_frame_id));
   bool refused = false;
-  // A page may ask for several at once, and each refused has its entry: the camera and the
-  // microphone are answered here because Chrome reads their status before it would request them,
-  // so a refusal by the status alone would be told to nobody.
   const auto ask = [&](bool wanted, Kind kind) {
     if (wanted && agent_permission_rule::RefusesAsk(kind, tab, handed)) {
       refused = true;
@@ -304,7 +291,6 @@ bool TakesDownloadQuestion(download::DownloadItem* download,
                            DownloadTargetDeterminerDelegate::ConfirmationCallback* callback) {
   using agent_permission_rule::DownloadAnswer;
   using agent_permission_rule::DownloadQuestion;
-  // Chrome asks for a reason of its own beyond these only where the place it picked failed it.
   DownloadQuestion question = DownloadQuestion::kPlaceUnusable;
   if (reason == DownloadConfirmationReason::SAVE_AS) {
     question = DownloadQuestion::kUsersSaveAs;
@@ -316,7 +302,6 @@ bool TakesDownloadQuestion(download::DownloadItem* download,
     case DownloadAnswer::kLeft:
       return false;
     case DownloadAnswer::kGoesOn:
-      // Chrome's answer for a path the user was shown nothing of.
       std::move(*callback).Run(DownloadConfirmationResult::CONTINUE_WITHOUT_CONFIRMATION,
                                ui::SelectedFileInfo(suggested_path));
       return true;
@@ -397,7 +382,6 @@ void NoteRefused(agent_permission_rule::Kind kind,
   }
   const char* reason = agent_permission_rule::EntryReason(cancelled_question, kind,
                                                           RuleTabOf(contents), HandedOf(frame));
-  // The page's document, whichever frame of it asks.
   Entries* entries = Entries::GetOrCreateForCurrentDocument(frame->GetOutermostMainFrame());
   if (!entries->made.First(kind, reason)) {
     return;
@@ -417,4 +401,4 @@ void NoteRefused(agent_permission_rule::Kind kind, content::WebContents* content
   }
 }
 
-}  // namespace browser_core
+}

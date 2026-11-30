@@ -1,25 +1,3 @@
-//! The floats of platform/host.h on Linux: the zoom HUD, the split view's drop targets, the toast,
-//! the tooltip, the link target, the hover card, the foot bar and Arrange's mini bar, which float
-//! over a browser window without the keyboard, as their windows do on the Mac. GPUI shows each as an
-//! overlay of that window (overlays.rs) that lets the pointer through to what's under it, but for
-//! the toast's plate while it has buttons, the hover card's and the mini bar's, for their buttons,
-//! and the foot bar, all of it.
-//!
-//! The hover card's motion is the UI's (src/hover_card.rs), from its window's first frame on
-//! screen, so the host shows and hides it at once. On X11 with no compositor, which draws an
-//! overlay's pixels opaque, its window is cut to its plate, without the shadow round it.
-//!
-//! A scroll over the page doesn't end the hover card at once, as the Mac's does, and needn't: the
-//! card shows only while the pointer rests on a row or on the card, and goes 150 ms after it leaves
-//! them (hover_card.rs's LEAVE), so the pointer is over the page only for that long. A scroll over
-//! the sidebar's rows ends it, in the UI.
-//!
-//! The tooltip and the link target fade in and out as the UI asks, as the Mac's do, drawn by GPUI
-//! (motion.rs).
-//!
-//! The link target hears the pointer over the page while it shows, which Chromium's windows have
-//! on Linux, through GPUI (`gpui_linux::watch_pointer_over`), so it moves out of the pointer's way.
-
 use std::{
     cell::{Cell, RefCell},
     ffi::{c_int, c_void},
@@ -44,14 +22,9 @@ enum Kind {
 struct Float {
     kind: Kind,
     view: *mut c_void,
-    /// The UI's view of the browser window it shows over; null while hidden.
     over: *mut c_void,
-    /// The one it's still fading out over, once hidden.
     fading: *mut c_void,
-    /// How many times it was shown or hidden, so a fade's end that came after another knows.
     changes: u32,
-    /// Where the UI asked, from the window's content's top left: the tooltip's and the link
-    /// target's own corner, which their window holds `margin` in from its own.
     left: f64,
     top: f64,
 }
@@ -63,7 +36,6 @@ struct Hud {
     margin: f64,
 }
 
-/// Where the foot bar goes (host_show_foot_bar).
 #[derive(Default)]
 struct FootBar {
     left: f64,
@@ -84,22 +56,15 @@ thread_local! {
     static HUD: RefCell<Hud> = RefCell::default();
     static TOAST: RefCell<Toast> = RefCell::default();
     static FOOT_BAR: RefCell<FootBar> = RefCell::default();
-    /// The tooltip's and the link target's margins, and what runs as the user leaves the tooltip's
-    /// window.
     static TOOLTIP: RefCell<(f64, Option<extern "C" fn()>)> = const { RefCell::new((0., None)) };
-    /// The overlay holding what the tooltip names, which it shows over, and that overlay's view.
     static TOOLTIP_OVERLAY: Cell<Option<(c_int, *mut c_void)>> = const { Cell::new(None) };
     static LINK_MARGIN: RefCell<f64> = const { RefCell::new(0.) };
-    /// Where the link target tells the UI the pointer is, over the window it shows over.
     static LINK_POINTER: Cell<Option<extern "C" fn(f64, f64)>> = const { Cell::new(None) };
-    /// The hover card's margin round its plate, and what runs as the user leaves it.
     static CARD: RefCell<(f64, Option<extern "C" fn()>)> = const { RefCell::new((0., None)) };
-    /// The mini bar's margin round it (host_add_mini_bar), and its size, as the UI gave it.
     static MINI_BAR: Cell<(f64, f64, f64)> = const { Cell::new((0., 0., 0.)) };
 }
 
 fn add(kind: Kind, view: *mut c_void) {
-    // None of them takes the pointer until the toast has buttons.
     gpui_linux::set_overlay_pointer(view, Some(&[]));
     if matches!(kind, Kind::Tooltip | Kind::LinkTarget) {
         motion::attach(view);
@@ -118,8 +83,6 @@ fn add(kind: Kind, view: *mut c_void) {
     });
 }
 
-/// The views of the floats that show, for the test driver (drive.rs). The X server finds the toast
-/// under the pointer only on its plate while it has buttons, and the others not at all.
 pub(crate) fn shown() -> Vec<*mut c_void> {
     FLOATS.with_borrow(|floats| {
         (floats.iter())
@@ -129,8 +92,6 @@ pub(crate) fn shown() -> Vec<*mut c_void> {
     })
 }
 
-/// The browser window the float of `view` shows over, by its UI's view, and where in its content,
-/// for the Wayland driver's layout, as overlays::placed says it for the overlays.
 pub(crate) fn placed(view: *mut c_void) -> Option<(*mut c_void, Bounds<Pixels>)> {
     let (kind, over) = FLOATS.with_borrow(|floats| {
         (floats.iter())
@@ -144,8 +105,6 @@ fn find<R>(kind: Kind, f: impl FnOnce(&mut Float) -> R) -> Option<R> {
     FLOATS.with_borrow_mut(|floats| floats.iter_mut().find(|float| float.kind == kind).map(f))
 }
 
-/// Where the float `kind` goes over `ui_view`'s window, at its own size but for the drop targets,
-/// which cover the window's content, and the toast, as wide as the page.
 fn bounds(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
     let (view, left, top) = find(kind, |float| (float.view, float.left, float.top))?;
     let content = gpui_linux::embedder_size(ui_view)?;
@@ -153,8 +112,6 @@ fn bounds(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
     let width = f64::from(content.width);
     let (x, y) = match kind {
         Kind::DropTargets => return Some(Bounds::new(point(px(0.), px(0.)), content)),
-        // At the focused page's corner, which in a split view is its pane's, and as wide as that
-        // page from its left edge, so no toast runs past its window (#1462).
         Kind::Toast => {
             let (page_right, page_top) = crate::panels::page_corner(ui_view);
             let left = crate::panels::page_left(ui_view);
@@ -167,7 +124,6 @@ fn bounds(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
         Kind::Hud => {
             let (page_right, page_top) = crate::panels::page_corner(ui_view);
             let (right, top, margin) = HUD.with_borrow(|hud| (hud.right, hud.top, hud.margin));
-            // 8 points below the find bar while it shows, where the HUD would cover it.
             let top = crate::panels::below_find_bar(ui_view).map_or(top, |below| below - margin);
             (
                 width - page_right - right - f64::from(own.width),
@@ -186,7 +142,6 @@ fn bounds(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
             let margin = CARD.with_borrow(|(margin, _)| *margin);
             (left - margin, top - margin)
         }
-        // Centred between its insets, its bottom over the content's, at the size the UI gave.
         Kind::FootBar => {
             let bar = FOOT_BAR
                 .with_borrow(|bar| (bar.left, bar.right, bar.bottom, bar.width, bar.height));
@@ -198,7 +153,6 @@ fn bounds(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
                 size(px(bar_width as f32), px(bar_height as f32)),
             ));
         }
-        // Where the UI put the bar, at the size it gave, with the margin round it.
         Kind::MiniBar => {
             let (margin, width, height) = MINI_BAR.get();
             return Some(Bounds::new(
@@ -216,7 +170,6 @@ fn bounds(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
     ))
 }
 
-/// Shows the float `kind` over `ui_view`'s window, or moves it there, and says where for check.sh.
 fn show(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
     let (over, fading) = find(kind, |float| (float.over, float.fading))?;
     if [over, fading]
@@ -234,8 +187,6 @@ fn show(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
     Some(bounds)
 }
 
-/// The float's corners, which X11 with no compositor cuts its window to: the foot bar's, one line's
-/// or two lines' by its height, and none for the others, which draw their own.
 fn radius(kind: Kind, bounds: Bounds<Pixels>) -> Pixels {
     use browser::tokens::foot_bar::{RADIUS, TALL_HEIGHT, TALL_RADIUS};
     match kind {
@@ -245,7 +196,6 @@ fn radius(kind: Kind, bounds: Bounds<Pixels>) -> Pixels {
     }
 }
 
-/// Hides the float `kind` at once, and says whether it showed: it may have been fading out.
 fn hide(kind: Kind) -> bool {
     let Some((view, over, fading)) = find(kind, |float| {
         float.changes += 1;
@@ -268,8 +218,6 @@ fn hide(kind: Kind) -> bool {
     !over.is_null()
 }
 
-/// Shows the tooltip or the link target over `ui_view`'s window, fading in over `fade` seconds from
-/// where it is, as one fading out over that window goes back to full, and then says it's `shown`.
 fn fade_in(kind: Kind, ui_view: *mut c_void, fade: f64, shown: &'static str) {
     let Some((view, over, fading)) = find(kind, |float| (float.view, float.over, float.fading))
     else {
@@ -299,14 +247,11 @@ fn fade_in(kind: Kind, ui_view: *mut c_void, fade: f64, shown: &'static str) {
     };
     motion::after(fade, move || {
         if find(kind, |float| float.changes) == Some(change) {
-            // check.sh waits for this line, so a capture after it shows the float whole.
             browser::log!("{shown}");
         }
     });
 }
 
-/// Hides the tooltip or the link target, fading out over `fade` seconds; with none, at once, which
-/// also ends a fade out.
 fn fade_out(kind: Kind, fade: f64) {
     let fade = seconds(fade);
     if fade == 0. {
@@ -340,7 +285,6 @@ fn fade_out(kind: Kind, fade: f64) {
     });
 }
 
-/// A fade's seconds, none where the float can't blend with what's under it.
 fn seconds(fade: f64) -> f32 {
     match gpui_linux::overlays_blend() {
         true => fade as f32,
@@ -348,9 +292,6 @@ fn seconds(fade: f64) -> f32 {
     }
 }
 
-/// The user left the float of `view`, by a press elsewhere or the keyboard going to another
-/// window: the tooltip and the hover card go, as they do on the Mac when the browser window stops
-/// being key.
 fn left(view: *mut c_void) {
     for (kind, away) in [
         (Kind::Tooltip, TOOLTIP.with_borrow(|(_, away)| *away)),
@@ -365,8 +306,6 @@ fn left(view: *mut c_void) {
     }
 }
 
-/// Places the floats over `ui_view`'s window again, as its content changed size, its page moved or
-/// its find bar showed or hid.
 pub(crate) fn place(ui_view: *mut c_void) {
     for kind in [Kind::Hud, Kind::DropTargets, Kind::Toast, Kind::FootBar] {
         let shown = find(kind, |float| (float.view, float.over == ui_view));
@@ -378,7 +317,6 @@ pub(crate) fn place(ui_view: *mut c_void) {
     }
 }
 
-/// `ui_view`'s window is closing: what floats over it goes.
 pub(crate) fn forget_window(ui_view: *mut c_void) {
     for kind in [
         Kind::Hud,
@@ -402,9 +340,7 @@ pub(crate) fn forget_window(ui_view: *mut c_void) {
 #[unsafe(no_mangle)]
 pub extern "C" fn host_add_foot_bar(foot_bar_view: *mut c_void) {
     add(Kind::FootBar, foot_bar_view);
-    // It stays with its mode while the user is in another app.
     gpui_linux::set_overlay_managed(foot_bar_view);
-    // All of it takes the pointer, for its buttons, and the keyboard stays with the browser window.
     gpui_linux::set_overlay_pointer(foot_bar_view, None);
 }
 
@@ -434,8 +370,6 @@ pub extern "C" fn host_show_foot_bar(
 pub extern "C" fn host_add_mini_bar(mini_bar_view: *mut c_void, margin: f64) {
     MINI_BAR.set((margin, 0., 0.));
     add(Kind::MiniBar, mini_bar_view);
-    // It stays over the thing selected for as long as the mode is on, as the foot bar does, so the
-    // window manager keeps it with ilo's window while the user is in another app (#2790).
     gpui_linux::set_overlay_managed(mini_bar_view);
 }
 
@@ -455,9 +389,6 @@ pub extern "C" fn host_show_mini_bar(
     }) else {
         return;
     };
-    // Only the bar takes the pointer, for its buttons; the margin round it lets it through, and
-    // the keyboard stays with the browser window. Where its window can't blend with the page, it's
-    // cut to the bar, without the shadow round it, as the hover card is.
     let (margin, width, height) = (margin as f32, width as f32, height as f32);
     let plate = Bounds::new(point(px(margin), px(margin)), size(px(width), px(height)));
     gpui_linux::set_overlay_pointer(view, Some(&[plate]));
@@ -500,7 +431,6 @@ pub extern "C" fn host_add_hud(hud_view: *mut c_void, right: f64, top: f64, marg
 #[unsafe(no_mangle)]
 pub extern "C" fn host_show_hud(ui_view: *mut c_void) {
     if show(Kind::Hud, ui_view).is_some() {
-        // check.sh reads this line.
         browser::log!("browser: zoom hud shown");
     }
 }
@@ -537,14 +467,9 @@ pub extern "C" fn host_hide_drop_targets() {
 #[unsafe(no_mangle)]
 pub extern "C" fn host_add_toast(toast_view: *mut c_void) {
     add(Kind::Toast, toast_view);
-    // It stays its time while the user is in another app.
     gpui_linux::set_overlay_managed(toast_view);
 }
 
-/// Where its window can't blend with the page under it (X11 with no compositor), the toast over
-/// `ui_view` is cut to its `plate` once the UI says where that is, at rest, as the hover card is,
-/// since its margin, as wide as the page, would draw opaque over it. As it arrives, all of its
-/// window shows, as any float's does: one with no shape at all is never seen, and never arrives.
 fn toast_outline(ui_view: *mut c_void, plate: Option<Bounds<Pixels>>) {
     if gpui_linux::overlays_blend() {
         return;
@@ -563,7 +488,6 @@ fn toast_outline(ui_view: *mut c_void, plate: Option<Bounds<Pixels>>) {
     gpui_linux::move_overlay(view, bounds, px(0.));
 }
 
-/// The toast takes the pointer on its plate while it has buttons, and lets it through elsewhere.
 fn toast_pointer() {
     let Some(view) = find(Kind::Toast, |float| float.view) else {
         return;
@@ -572,8 +496,6 @@ fn toast_pointer() {
     gpui_linux::set_overlay_pointer(view, Some(plate.as_slice()));
 }
 
-/// The toast's view and its plate, the part of its window that takes the pointer, while it shows
-/// with buttons: the driver clicks there only where a pointer would land on it (drive.rs).
 pub(crate) fn toast_plate() -> Option<(*mut c_void, Bounds<Pixels>)> {
     let (view, over) = find(Kind::Toast, |float| (float.view, float.over))?;
     let plate = TOAST.with_borrow(|toast| toast.plate.filter(|_| toast.takes))?;
@@ -606,7 +528,6 @@ pub extern "C" fn host_show_toast(ui_view: *mut c_void) {
     }
     toast_outline(ui_view, None);
     if show(Kind::Toast, ui_view).is_some() {
-        // check.sh reads this line.
         browser::log!("browser: toast window shown");
     }
 }
@@ -643,8 +564,6 @@ pub extern "C" fn host_show_tooltip(
     let Some(view) = find(Kind::Tooltip, |float| float.view) else {
         return;
     };
-    // An overlay goes over a tooltip from the browser window, as a new overlay shows over those
-    // that show, but the one holding what it names goes directly under it.
     let was = TOOLTIP_OVERLAY.replace(owner.map(|(overlay, view, _)| (overlay, view)));
     if let Some((_, under)) = was.filter(|was| Some(was.0) != owner.map(|owner| owner.0)) {
         gpui_linux::set_overlay_under(under, std::ptr::null_mut());
@@ -658,8 +577,6 @@ pub extern "C" fn host_show_tooltip(
     find(Kind::Tooltip, |float| {
         (float.left, float.top) = (x + left, y + top)
     });
-    // check.sh reads this line: where it is, in the window it shows over, to compare with where
-    // the UI asked.
     browser::log!("browser: tooltip window at {left} {top}");
     fade_in(
         Kind::Tooltip,
@@ -667,8 +584,6 @@ pub extern "C" fn host_show_tooltip(
         fade,
         "browser: tooltip window shown",
     );
-    // On X11 a window put over the browser window goes directly over it, under the overlays, so the
-    // overlay is put under the tooltip again, and its shadow under it.
     if let Some((overlay, ..)) = owner {
         crate::overlays::restack(overlay);
     }
@@ -679,7 +594,6 @@ pub extern "C" fn host_hide_tooltip(fade: f64) {
     fade_out(Kind::Tooltip, fade);
 }
 
-/// Overlay `overlay` is hiding: the tooltip over it, if it shows, goes at once.
 pub(crate) fn overlay_hiding(overlay: c_int) {
     if let Some((owner, under)) = TOOLTIP_OVERLAY.get()
         && owner == overlay
@@ -716,11 +630,9 @@ pub extern "C" fn host_show_link_target(ui_view: *mut c_void, left: f64, top: f6
         fade,
         "browser: link target window shown",
     );
-    // Only while it shows, so an idle browser is never woken by the pointer.
     gpui_linux::watch_pointer_over(ui_view, Some(link_pointer));
 }
 
-/// The pointer moved over the window the link target shows over: the UI hears it after the event.
 fn link_pointer(at: Point<Pixels>) {
     let Some(pointer) = LINK_POINTER.get() else {
         return;
@@ -748,7 +660,6 @@ pub extern "C" fn host_outline_overlay(
     height: f64,
     radius: f64,
 ) {
-    // Where windows blend, the room round the outline is clear already.
     if gpui_linux::overlays_blend() {
         return;
     }
@@ -756,8 +667,6 @@ pub extern "C" fn host_outline_overlay(
     let (right, bottom) = (left + width as f32, top + height as f32);
     let corners = [(left, top), (right, top), (right, bottom), (left, bottom)];
     gpui_linux::set_overlay_outline(overlay_view, &corners.map(|(x, y)| (x, y, radius)));
-    // An outline applies from the overlay's next show or move, so one that shows, as the link
-    // target does while its card grows, moves where it is to take it now.
     let shown = FLOATS.with_borrow(|floats| {
         (floats.iter())
             .find(|float| float.view == overlay_view && !float.over.is_null())
@@ -768,7 +677,6 @@ pub extern "C" fn host_outline_overlay(
     {
         gpui_linux::move_overlay(overlay_view, bounds, self::radius(kind, bounds));
     }
-    // check.sh reads this: that the window was cut to what it drew.
     browser::log!("browser: overlay outline {left} {top} {width} {height} {radius}");
 }
 
@@ -797,7 +705,6 @@ pub extern "C" fn host_show_hover_card(
     }) else {
         return;
     };
-    // Only its plate takes the pointer, for its buttons; the margin round it lets it through.
     let margin = CARD.with_borrow(|(margin, _)| *margin) as f32;
     let (width, height) = (width as f32, height as f32);
     let plate = Bounds::new(point(px(margin), px(margin)), size(px(width), px(height)));
@@ -814,7 +721,6 @@ pub extern "C" fn host_show_hover_card(
         gpui_linux::set_overlay_outline(view, &corners.map(|(x, y)| (x, y, radius)));
     }
     if show(Kind::Card, ui_view).is_some() {
-        // check.sh reads these: where it is, to compare with where the UI asked, and that it shows.
         browser::log!("browser: hover card window at {left} {top}");
         browser::log!("browser: hover card window shown");
     }

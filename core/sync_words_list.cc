@@ -220,4 +220,4 @@ const char* const kSyncWords[2048] = {
     "year", "yellow", "you", "young", "youth", "zebra", "zero", "zone", "zoo",
 };
 
-}  // namespace browser_core
+}

@@ -1,8 +1,3 @@
-//! A name field ends once it loses the keyboard, however it goes (owner, 2026-11-02, #1414): a
-//! press elsewhere in the window, the page taking it, or an overlay, another window or another app.
-//! What's typed is kept, as ↩ keeps it, an empty field changes nothing, and Esc still cancels. A
-//! pinned URL's field is undone instead.
-
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use gpui::{
@@ -19,21 +14,15 @@ use crate::{
     text_input::{self, Chosen, FieldMenu, korean},
 };
 
-/// How the field loses the keyboard.
 #[derive(Clone, Copy, Debug)]
 enum Way {
-    /// A press on another row.
     AnotherRow,
-    /// The page takes it, which the host says: a press in it on the Mac and on Wayland, its window
-    /// taking the focus on Windows.
     Page,
-    /// The window loses it, to an overlay such as the command bar, another window or another app.
     Window,
 }
 
 const WAYS: [Way; 3] = [Way::AnotherRow, Way::Page, Way::Window];
 
-/// An active window showing the pinned tab 2 and the tabs 3 and 4, 3 selected.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     cx.update(|cx| {
         bind_keys(cx);
@@ -53,7 +42,6 @@ fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc
     (shell, cx, host)
 }
 
-/// The middle of `tab`'s row.
 fn row(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64) -> Point<Pixels> {
     shell.read_with(cx, |shell, _| {
         let top = shell.drawn_list_top() + shell.layout()[&Slot::Tab(tab)];
@@ -85,7 +73,6 @@ fn naming(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Naming> {
     })
 }
 
-/// Double-clicks `tab`'s row, as the user renames a tab, its title all selected in the field.
 fn rename(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder, tab: u64) {
     cx.update(|window, _| window.activate_window());
     let at = row(shell, cx, tab);
@@ -112,8 +99,6 @@ fn leave(shell: &Entity<Shell>, cx: &mut VisualTestContext, way: Way) {
     cx.run_until_parked();
 }
 
-/// A name's field stays as the window goes from light to dark and back, and draws its placeholder
-/// in the window's palette each time, not in the one it was made in.
 #[gpui::test]
 fn a_name_field_follows_the_appearance(cx: &mut TestAppContext) {
     use crate::shell::{Appearance, Command};
@@ -143,9 +128,6 @@ fn a_name_field_follows_the_appearance(cx: &mut TestAppContext) {
     assert_eq!(colours[0], colours[2]);
 }
 
-/// The host says the page took the keyboard as the press in it comes, and the field hears it after
-/// what's queued behind the press: a double-click's second press may have opened a field since. That
-/// field stays, and a press in the page after it opened still ends it (#2260).
 #[gpui::test]
 fn a_field_opened_after_a_press_in_the_page_stays(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -182,7 +164,6 @@ fn a_tab_name_is_kept_however_the_field_loses_the_keyboard(cx: &mut TestAppConte
             [format!("rename tab 3 {typed}")],
             "{way:?}"
         );
-        // The page that took the keyboard keeps it.
         if let Way::Page = way {
             assert!(
                 !host.take().iter().any(|call| call == "focus ui"),
@@ -214,8 +195,6 @@ fn a_tab_name_is_kept_however_the_field_loses_the_keyboard(cx: &mut TestAppConte
     }
 }
 
-/// A name being composed with an input method is kept whole, its marked text as typed, with nothing
-/// left composing.
 #[gpui::test]
 fn a_name_being_composed_is_kept_whole(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -238,10 +217,6 @@ fn a_name_being_composed_is_kept_whole(cx: &mut TestAppContext) {
     }
 }
 
-/// A name typed in Korean from a 2-set keyboard, where one key can commit a syllable and start the
-/// next, is kept whole (#2457): at ↩, which the input method passes on once it's committed the last
-/// syllable, and when the field loses the keyboard with that syllable still composing. Each way
-/// types a name of its own, as a name the tab already has changes nothing.
 #[gpui::test]
 fn a_name_typed_in_korean_is_kept_whole(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -288,7 +263,6 @@ fn a_name_typed_in_korean_is_kept_whole(cx: &mut TestAppContext) {
     }
 }
 
-/// The Space's name, in its own row atop the list, ends at a press on a row as a tab's does.
 #[gpui::test]
 fn a_space_name_is_kept_at_a_press_on_a_row(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -302,11 +276,6 @@ fn a_space_name_is_kept_at_a_press_on_a_row(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["rename space 1 Work"]);
 }
 
-/// Rename Space, chosen in the Space's menu, opens the name's field, which stays open as the menu's
-/// window gives the browser window the keyboard back. GPUI hears of each key window change later,
-/// in order, so the change from the menu taking the keyboard can arrive once the field is open,
-/// with the one giving it back right behind it, as when the choice comes before GPUI has heard of
-/// the menu showing (#1589). A window still inactive once both have arrived ends the field.
 #[gpui::test]
 fn a_name_field_opened_from_a_menu_outlasts_the_menu_giving_back_the_keyboard(
     cx: &mut TestAppContext,
@@ -323,7 +292,6 @@ fn a_name_field_opened_from_a_menu_outlasts_the_menu_giving_back_the_keyboard(
         cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
         press(cx, name, MouseButton::Right, 1);
-        // The menu's window takes the keyboard, and the user chooses before GPUI hears of it.
         menu.update(cx, |_, window, _| window.activate_window())
             .unwrap();
         cx.update(|_, cx| host.choose("Rename Space…", cx));
@@ -331,8 +299,6 @@ fn a_name_field_opened_from_a_menu_outlasts_the_menu_giving_back_the_keyboard(
             naming(&shell, cx) == Some(Naming::Space(1)),
             "Rename Space opened no field"
         );
-        // Closed, the menu gives the browser window the keyboard back, unless the user went on to
-        // another window.
         if !user_left {
             cx.update(|window, _| window.activate_window());
         }
@@ -354,10 +320,6 @@ fn a_name_field_opened_from_a_menu_outlasts_the_menu_giving_back_the_keyboard(
     }
 }
 
-/// The pointer over the Space's name, where the menu's window leaves it as it closes, lights the
-/// row but doesn't take the keyboard from the name's field open in it: Esc still cancels (#1664).
-/// The hover comes as the browser window gets the keyboard back, before GPUI has heard of it, and
-/// after.
 #[gpui::test]
 fn a_hover_over_the_space_name_leaves_its_field_the_keyboard(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -385,7 +347,6 @@ fn a_hover_over_the_space_name_leaves_its_field_the_keyboard(cx: &mut TestAppCon
             "Rename Space opened no field"
         );
         cx.update(|window, _| window.activate_window());
-        // AppKit's moves as the menu's window goes, a point on from the press.
         if hover_first {
             cx.simulate_mouse_move(name + point(px(5.), px(0.)), None, Modifiers::none());
         }
@@ -412,7 +373,6 @@ fn a_hover_over_the_space_name_leaves_its_field_the_keyboard(cx: &mut TestAppCon
     }
 }
 
-/// A pinned tab's Edit… field takes a URL only on purpose: losing the keyboard undoes it.
 #[gpui::test]
 fn a_pinned_url_typed_is_undone_however_the_field_loses_the_keyboard(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -431,7 +391,6 @@ fn a_pinned_url_typed_is_undone_however_the_field_loses_the_keyboard(cx: &mut Te
     }
 }
 
-/// Shows the field's menus as ilo's menu does, handing over each one's answer for the test to give.
 fn field_menus(cx: &mut VisualTestContext) -> Rc<RefCell<Option<Chosen>>> {
     let shown: Rc<RefCell<Option<Chosen>>> = Rc::default();
     let menu = shown.clone();
@@ -443,8 +402,6 @@ fn field_menus(cx: &mut VisualTestContext) -> Rc<RefCell<Option<Chosen>>> {
     shown
 }
 
-/// The field's own menu takes the window's keyboard while it shows, and gives it back to the
-/// field, which is still there for Esc to cancel.
 #[gpui::test]
 fn the_fields_own_menu_leaves_it_open(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -473,14 +430,12 @@ fn the_fields_own_menu_leaves_it_open(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     assert!(naming(&shell, cx).is_none(), "escape didn't cancel");
     assert!(host.take_edits().is_empty(), "the tab was renamed");
-    // Closed, the menu no longer holds the field open.
     rename(&shell, cx, &host, 3);
     cx.simulate_input("Work");
     leave(&shell, cx, Way::Page);
     assert_eq!(host.take_edits(), ["rename tab 3 Work"]);
 }
 
-/// What the field holds and what's selected in it.
 fn edited(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<(String, Range<usize>)> {
     shell.read_with(cx, |shell, cx| {
         let field = shell.renaming.as_ref()?.name.read(cx);
@@ -488,10 +443,6 @@ fn edited(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<(String, 
     })
 }
 
-/// A press that closes the field's menu was spent on the menu, wherever it was, as a click outside
-/// any menu goes no further: the field still edits, its text and selection as they were, and the
-/// next press outside it ends it as any press does, keeping what's typed. The user going to another
-/// window or app with the menu up ends it.
 #[gpui::test]
 fn a_press_that_closes_the_fields_menu_leaves_it_editing(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -507,8 +458,6 @@ fn a_press_that_closes_the_fields_menu_leaves_it_editing(cx: &mut TestAppContext
         .take()
         .expect("a right-click in the field showed no menu");
     cx.deactivate_window();
-    // A press outside the menu answers as its keys do, with nothing of where it was (the menu's
-    // tests), and the menu's window gives the keyboard back.
     cx.update(|window, cx| chosen(Closed::Otherwise, window, cx));
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
@@ -527,7 +476,6 @@ fn a_press_that_closes_the_fields_menu_leaves_it_editing(cx: &mut TestAppContext
     assert_eq!(host.take_edits(), ["rename tab 3 Wold"]);
     shell.update(cx, |shell, cx| shell.set_selected(3, cx));
 
-    // The user going to another window or app, with the menu up, ends it.
     rename(&shell, cx, &host, 3);
     cx.simulate_input("Home");
     press(cx, field, MouseButton::Right, 1);
@@ -548,8 +496,6 @@ fn a_press_that_closes_the_fields_menu_leaves_it_editing(cx: &mut TestAppContext
     assert_eq!(host.take_edits(), ["rename tab 3 Home"]);
 }
 
-/// A field the Library's search took the keyboard from ends, keeping its name, and leaves the
-/// keyboard in the search: closing never takes it back from where it went (#4108).
 #[gpui::test]
 fn the_element_that_took_the_keyboard_keeps_it_as_the_field_ends(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);

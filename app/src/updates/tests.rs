@@ -1,6 +1,3 @@
-//! Settings › About's version row, driven as the user does, on a host that records what it asks
-//! of the updater, while the test says what the updater would.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -8,7 +5,6 @@ use gpui::{App, Entity, Modifiers, TestAppContext, VisualTestContext};
 
 use super::*;
 
-/// The updater, recording what the row asks of it.
 #[derive(Default)]
 struct Recorder {
     asked: RefCell<Vec<&'static str>>,
@@ -41,7 +37,6 @@ struct Shown<'a> {
     host: Rc<Recorder>,
 }
 
-/// About, drawn for a copy `updater` updates.
 fn shown(updater: Updater, cx: &mut TestAppContext) -> Shown<'_> {
     let host = Rc::new(Recorder::default());
     let asked = host.clone();
@@ -52,13 +47,11 @@ fn shown(updater: Updater, cx: &mut TestAppContext) -> Shown<'_> {
 }
 
 impl Shown<'_> {
-    /// The updater says the update is at `stage`.
     fn says(&mut self, stage: Stage) {
         self.cx.update(|_, cx| changed(stage, cx));
         self.cx.run_until_parked();
     }
 
-    /// What the row says, and its button's title, as drawn.
     fn reads(&mut self) -> (Option<String>, Option<&'static str>) {
         let drawn = self
             .row
@@ -75,7 +68,6 @@ impl Shown<'_> {
         )
     }
 
-    /// Clicks the row's button, which must be drawn.
     fn click(&mut self) {
         let bounds = self.row.read_with(self.cx, |row, _| row.button_bounds());
         let bounds = bounds.expect("no button drawn");
@@ -88,8 +80,6 @@ impl Shown<'_> {
     }
 }
 
-/// Before the updater has said anything, the row offers the check, which asks the updater, and
-/// says nothing until the updater does.
 #[gpui::test]
 fn the_button_asks_the_updater_to_check(cx: &mut TestAppContext) {
     let mut about = shown(Updater::Own, cx);
@@ -98,7 +88,6 @@ fn the_button_asks_the_updater_to_check(cx: &mut TestAppContext) {
     assert_eq!(about.asked(), ["check"]);
 }
 
-/// While the updater looks, the row says so, with nothing to press.
 #[gpui::test]
 fn checking_says_so(cx: &mut TestAppContext) {
     let mut about = shown(Updater::Own, cx);
@@ -108,7 +97,6 @@ fn checking_says_so(cx: &mut TestAppContext) {
     assert_eq!(about.asked(), ["check"]);
 }
 
-/// A check that finds nothing says so, and the button can look again.
 #[gpui::test]
 fn up_to_date_says_so_and_checks_again(cx: &mut TestAppContext) {
     let mut about = shown(Updater::Own, cx);
@@ -123,14 +111,12 @@ fn up_to_date_says_so_and_checks_again(cx: &mut TestAppContext) {
     assert_eq!(about.asked(), ["check"]);
 }
 
-/// A download names its version, where the updater names it, with nothing to press.
 #[gpui::test]
 fn downloading_names_the_version(cx: &mut TestAppContext) {
     let mut about = shown(Updater::Own, cx);
     about.says(Stage::Checking);
     about.says(Stage::Downloading(Some("0.1.1".into())));
     assert_eq!(about.reads(), (Some("Downloading 0.1.1…".into()), None));
-    // Flatpak's portal doesn't name it.
     about.says(Stage::Downloading(None));
     assert_eq!(
         about.reads(),
@@ -139,9 +125,6 @@ fn downloading_names_the_version(cx: &mut TestAppContext) {
     assert!(about.asked().is_empty());
 }
 
-/// An update the updater won't download by itself, as Sparkle leaves one for the user to say,
-/// offers Show Update, which asks the updater to show it in its own window. A failure after it is
-/// the update's.
 #[gpui::test]
 fn an_update_the_updater_waits_on_offers_its_window(cx: &mut TestAppContext) {
     let mut about = shown(Updater::Own, cx);
@@ -158,9 +141,6 @@ fn an_update_the_updater_waits_on_offers_its_window(cx: &mut TestAppContext) {
     );
 }
 
-/// A ready update offers Restart to Update, which asks the updater to install it now, as do the
-/// app menu's and the command bar's Check for Updates…, which say so too. It stays ready whatever
-/// a check says after.
 #[gpui::test]
 fn ready_restarts_into_the_update(cx: &mut TestAppContext) {
     let mut about = shown(Updater::Own, cx);
@@ -180,12 +160,10 @@ fn ready_restarts_into_the_update(cx: &mut TestAppContext) {
     about.says(Stage::Checking);
     about.says(Stage::Current);
     assert_eq!(about.reads().1, Some("Restart to Update"));
-    // An install that was cancelled, such as by a page that kept the quit, can be restarted again.
     about.click();
     assert_eq!(about.asked(), ["restart"]);
 }
 
-/// A copy from the Microsoft Store says the Store updates it, with no button.
 #[gpui::test]
 fn a_store_copy_says_the_store_updates_it(cx: &mut TestAppContext) {
     let mut about = shown(Updater::Store, cx);
@@ -195,7 +173,6 @@ fn a_store_copy_says_the_store_updates_it(cx: &mut TestAppContext) {
     assert!(about.asked().is_empty());
 }
 
-/// A dev build has no updater, so the row is the version alone, as it was.
 #[gpui::test]
 fn a_dev_build_has_no_button(cx: &mut TestAppContext) {
     let mut about = shown(Updater::None, cx);
@@ -208,9 +185,6 @@ fn a_dev_build_has_no_button(cx: &mut TestAppContext) {
     );
 }
 
-/// A launch that's older than the update the last quit started installing is the copy it was to
-/// replace, so the install didn't go in: the row says so at once, with Try Again, which checks
-/// again (#1459). A launch that's the update, or newer, says nothing of it.
 #[gpui::test]
 fn a_launch_older_than_the_update_installed_says_it_didn_t_install(cx: &mut TestAppContext) {
     assert!(went_in(1572, 1572), "the update's own build");
@@ -232,8 +206,6 @@ fn a_launch_older_than_the_update_installed_says_it_didn_t_install(cx: &mut Test
     assert_eq!(about.reads(), (Some("Checking…".into()), None));
 }
 
-/// On Linux, a profile's launches, each of a version: the first launch of a newer one opens its
-/// changelog entry, once, and a new profile's first launch and a downgrade open nothing (#1495).
 #[test]
 fn only_the_first_launch_of_a_newer_version_opens_its_notes() {
     let dir = std::env::temp_dir().join(format!("ilo-last-version-{}", std::process::id()));
@@ -259,9 +231,6 @@ fn only_the_first_launch_of_a_newer_version_opens_its_notes() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The ways back: a failed check says so and tries again; a failed download or install says the
-/// update didn't install; and when the user closes the updater's own window, the row offers the
-/// check again.
 #[gpui::test]
 fn a_failure_or_a_cancel_offers_the_check_again(cx: &mut TestAppContext) {
     let mut about = shown(Updater::Own, cx);
@@ -285,8 +254,6 @@ fn a_failure_or_a_cancel_offers_the_check_again(cx: &mut TestAppContext) {
     assert_eq!(about.reads(), (None, Some("Check for Updates")));
 }
 
-/// About's nightly row and the version row above it, drawn for a copy `updater` updates, which is
-/// one of `built`'s builds and takes `followed`'s.
 struct Nightly<'a> {
     row: Entity<NightlyRow>,
     version: Entity<VersionRow>,
@@ -318,7 +285,6 @@ fn nightly(
 }
 
 impl Nightly<'_> {
-    /// What the row says under its name, and whether its switch is on, if the row is drawn.
     fn reads(&mut self) -> Option<(&'static str, bool)> {
         let drawn = self
             .row
@@ -334,7 +300,6 @@ impl Nightly<'_> {
         shown.map(|(built, followed)| (nightly_words(built, followed), followed == Track::Nightly))
     }
 
-    /// Clicks the switch, which must be drawn.
     fn click(&mut self) {
         let bounds = self.row.read_with(self.cx, |row, _| row.switch_bounds());
         let bounds = bounds.expect("no switch drawn");
@@ -347,7 +312,6 @@ impl Nightly<'_> {
         self.cx.run_until_parked();
     }
 
-    /// What the version row says, and its button's title.
     fn version_reads(&mut self) -> (Option<String>, Option<&'static str>) {
         _ = &self.version;
         let (said, action) = self.cx.update(|_, cx| words(updater(cx), &stage(cx)));
@@ -372,9 +336,6 @@ const KEEPS_LINE: &str = concat!(
     " keeps this build until a release is newer."
 );
 
-/// On a release, the switch starts off and says what a nightly is. Turned on, the updater reads
-/// the nightly feed and checks it at once; turned off again, it reads the releases' and checks
-/// nothing, as the release running is the newest it would take.
 #[gpui::test]
 fn the_switch_turns_nightly_builds_on_and_off(cx: &mut TestAppContext) {
     let mut about = nightly(Updater::Own, Track::Release, Some(Track::Release), cx);
@@ -387,10 +348,6 @@ fn the_switch_turns_nightly_builds_on_and_off(cx: &mut TestAppContext) {
     assert_eq!(about.reads(), Some((NIGHTLY_LINE, false)));
 }
 
-/// A nightly starts on. Turned off, it never goes back to an older release: the updater reads the
-/// releases' feed, which it installs only a build numbered above this one from, so the row says
-/// this build stays until a release is newer, and nothing is installed meanwhile. Turned on again,
-/// it checks the nightly feed at once.
 #[gpui::test]
 fn a_nightly_turned_off_keeps_its_build(cx: &mut TestAppContext) {
     let mut about = nightly(Updater::Own, Track::Nightly, Some(Track::Nightly), cx);
@@ -398,7 +355,6 @@ fn a_nightly_turned_off_keeps_its_build(cx: &mut TestAppContext) {
     about.click();
     assert_eq!(about.asked(), ["follow releases"]);
     assert_eq!(about.reads(), Some((KEEPS_LINE, false)));
-    // The release feed's newest is older than this nightly, so the updater has nothing to offer.
     about.says(Stage::Checking);
     about.says(Stage::Current);
     let up_to_date = concat!(env!("PRODUCT_NAME"), " is up to date");
@@ -412,8 +368,6 @@ fn a_nightly_turned_off_keeps_its_build(cx: &mut TestAppContext) {
     assert_eq!(about.reads(), Some((NIGHTLY_LINE, true)));
 }
 
-/// The choice is the user's, kept across launches by the host: a nightly whose user turned it off
-/// starts off, saying it keeps its build.
 #[gpui::test]
 fn a_nightly_turned_off_before_starts_off(cx: &mut TestAppContext) {
     let mut about = nightly(Updater::Own, Track::Nightly, Some(Track::Release), cx);
@@ -421,9 +375,6 @@ fn a_nightly_turned_off_before_starts_off(cx: &mut TestAppContext) {
     assert!(about.asked().is_empty());
 }
 
-/// There's no row where nothing would follow the choice: a build with no nightly feed, a copy the
-/// Microsoft Store updates, or a dev build. Asked to follow nightlies there, nothing is asked of
-/// the updater.
 #[gpui::test]
 fn only_a_copy_with_a_nightly_feed_offers_it(_: &mut TestAppContext) {
     let cases = [
@@ -444,8 +395,6 @@ fn only_a_copy_with_a_nightly_feed_offers_it(_: &mut TestAppContext) {
     }
 }
 
-/// With Settings › About's Show what's new off, an update's first launch opens no notes, and on
-/// again it opens them.
 #[test]
 fn with_whats_new_off_an_update_opens_no_notes() {
     let dir = std::env::temp_dir().join(format!("ilo-whats-new-{}", std::process::id()));
@@ -461,8 +410,6 @@ fn with_whats_new_off_an_update_opens_no_notes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The version row's button is a button an assistive app calls by what it does, at each stage
-/// that offers one, and ⇥ stops at it (#1911): Try Again says it checks again.
 #[gpui::test]
 fn the_version_rows_button_says_what_it_does(cx: &mut TestAppContext) {
     use crate::settings_rows::spoken::{pressable, stops, unnamed};
@@ -486,7 +433,6 @@ fn the_version_rows_button_says_what_it_does(cx: &mut TestAppContext) {
     }
 }
 
-/// Get nightly builds is a switch an assistive app reads by its row's name, on or off (#1911).
 #[gpui::test]
 fn the_nightly_switch_is_named(cx: &mut TestAppContext) {
     use crate::settings_rows::spoken::{pressable, unnamed};

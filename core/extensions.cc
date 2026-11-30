@@ -76,28 +76,17 @@ namespace {
 
 constexpr char kOnCommand[] = "commands.onCommand";
 
-// In an extension's entry of the profile's extension prefs: how many times its process has crashed
-// since it was last turned on, and that the browser turned it off for that and the user hasn't been
-// told.
 constexpr char kCrashesPref[] = "browser_core_crashes";
 constexpr char kCrashedOffPref[] = "browser_core_crashed_off";
 
-// The crashes that turn an extension off, as Arc turned off one that crashed it.
 constexpr int kCrashesToTurnOff = 2;
 
-// Whether the browser turned extension |id| off in |profile| as it crashed, and the user hasn't
-// been told.
 bool CrashedOff(Profile* profile, const std::string& id) {
   bool crashed = false;
   extensions::ExtensionPrefs::Get(profile)->ReadPrefAsBoolean(id, kCrashedOffPref, &crashed);
   return crashed;
 }
 
-// Counts the crashes of each extension's own process, its background page or service worker, its
-// popup and its pages in tabs, and turns it off after the second, across launches. Chromium can't
-// tell which extension, if any, crashed the browser itself: its crash reports name no extension,
-// and an extension's own code never runs in the browser's process. So a crash of its own process
-// is the closest honest sign, as it's the extension's code that crashed there.
 class CrashWatch : public content::RenderProcessHostCreationObserver,
                    public content::RenderProcessHostObserver {
  public:
@@ -109,16 +98,13 @@ class CrashWatch : public content::RenderProcessHostCreationObserver,
   }
 
  private:
-  // content::RenderProcessHostCreationObserver, which hears a host again for each new process:
   void OnRenderProcessHostCreated(content::RenderProcessHost* host) override {
     if (!observations_.IsObservingSource(host)) {
       observations_.AddObservation(host);
     }
   }
 
-  // content::RenderProcessHostObserver:
   void RenderProcessReady(content::RenderProcessHost* host) override {
-    // Kept, as the process map may forget the process before its exit is heard.
     if (std::optional<extensions::ExtensionId> id = ExtensionIn(host)) {
       extensions_[host] = *id;
     }
@@ -130,10 +116,8 @@ class CrashWatch : public content::RenderProcessHostCreationObserver,
       id = id.value_or(kept->second);
       extensions_.erase(kept);
     }
-    // A process the browser or the system ended isn't the extension's crash.
     if (id && (info.status == base::TERMINATION_STATUS_PROCESS_CRASHED ||
                info.status == base::TERMINATION_STATUS_OOM)) {
-      // Posted: turning it off tears down its hosts, which the process's observers may be.
       Profile* profile = Profile::FromBrowserContext(host->GetBrowserContext());
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&CrashWatch::Crashed,
@@ -156,7 +140,6 @@ class CrashWatch : public content::RenderProcessHostCreationObserver,
     }
     const extensions::Extension* extension =
         extensions::ExtensionRegistry::Get(profile.get())->enabled_extensions().GetByID(id);
-    // The ad blocker the browser comes with is the browser's, and Settings turns it off.
     if (!extension || !extensions::ui_util::ShouldDisplayInExtensionSettings(*extension) ||
         IsAdBlocker(id)) {
       return;
@@ -173,7 +156,6 @@ class CrashWatch : public content::RenderProcessHostCreationObserver,
     prefs->UpdateExtensionPref(id, kCrashesPref, std::nullopt);
     extensions::ExtensionRegistrar::Get(profile.get())->DisableExtension(
         id, {extensions::disable_reason::DISABLE_USER_ACTION});
-    // Policy may keep it on.
     if (!extensions::ExtensionRegistry::Get(profile.get())->enabled_extensions().Contains(id)) {
       LOG(ERROR) << "browser: extension " << id << " turned off for crashing";
       prefs->UpdateExtensionPref(id, kCrashedOffPref, base::Value(true));
@@ -185,10 +167,6 @@ class CrashWatch : public content::RenderProcessHostCreationObserver,
       observations_{this};
 };
 
-// Extension |id| if it's turned on in |profile| and runs there: in a private window's profile only
-// if the user allowed it in Incognito, as in Chrome, whose off-the-record registry is the
-// original's and lists every extension. Never the ad blocker, whose popup and commands are uBlock
-// Origin's own UI, which Settings › Ad blocking stands for.
 const extensions::Extension* RunsIn(Profile* profile, const std::string& id) {
   if (IsAdBlocker(id)) {
     return nullptr;
@@ -202,8 +180,6 @@ const extensions::Extension* RunsIn(Profile* profile, const std::string& id) {
   return extension;
 }
 
-// The key a command's |code| is, as bc_key names one, or "" for a media key, which no window's
-// keys are.
 std::string KeyName(ui::KeyboardCode code) {
   if ((code >= ui::VKEY_A && code <= ui::VKEY_Z) || (code >= ui::VKEY_0 && code <= ui::VKEY_9)) {
     return std::string(1, base::ToLowerASCII(static_cast<char>(code)));
@@ -240,7 +216,6 @@ std::string KeyName(ui::KeyboardCode code) {
   }
 }
 
-// One of an extension's commands as the app is told of it, owning its strings.
 struct KeyedCommand {
   std::string name;
   std::string description;
@@ -249,11 +224,8 @@ struct KeyedCommand {
   bool suggested;
 };
 
-// |extension|'s commands that have a key, its action's first. Global ones too: the window runs
-// them while it's in front, as Chrome's do.
 std::vector<KeyedCommand> KeyedCommands(Profile* profile, const extensions::Extension& extension) {
   std::vector<KeyedCommand> keyed;
-  // |suggested| is the key the manifest gives |command|, if it gives one.
   auto add = [&keyed](const ui::Command& command, const ui::Accelerator* suggested) {
     const ui::Accelerator& accelerator = command.accelerator();
     std::string key = KeyName(accelerator.key_code());
@@ -293,16 +265,10 @@ std::vector<KeyedCommand> KeyedCommands(Profile* profile, const extensions::Exte
   return keyed;
 }
 
-// Chrome gives an extension the key it suggests only if Chrome's own table of shortcuts doesn't
-// hold it, but here the app's keys are the browser's, and the app keeps them over an extension's.
-// So a key that table alone refused, such as Linux's Alt+Shift+P for Chrome's tab groups, is the
-// extension's, as on the Mac. One the user changed or took away stays as they left it, and one
-// another extension holds stays its.
 void AssignKeysChromeRefused(Profile* profile, const extensions::Extension& extension) {
   extensions::CommandService* service = extensions::CommandService::Get(profile);
   extensions::ExtensionPrefs* prefs = extensions::ExtensionPrefs::Get(profile);
   auto assign = [&](const ui::Command& command) {
-    // Read again for each, as assigning one rewrites them.
     const base::DictValue* suggested = prefs->ReadPrefAsDict(extension.id(), "commands");
     const base::DictValue* pref = suggested ? suggested->FindDict(command.command_name()) : nullptr;
     if (command.global() || command.accelerator().key_code() == ui::VKEY_UNKNOWN ||
@@ -313,7 +279,7 @@ void AssignKeysChromeRefused(Profile* profile, const extensions::Extension& exte
       return;
     }
     service->AddKeybindingPref(command.accelerator(), extension.id(), command.command_name(),
-                               /*allow_overrides=*/false, /*global=*/false);
+                               false, false);
   };
   if (const ui::CommandMap* named = extensions::CommandsInfo::GetNamedCommands(&extension)) {
     for (const auto& [name, command] : *named) {
@@ -330,8 +296,6 @@ void AssignKeysChromeRefused(Profile* profile, const extensions::Extension& exte
   }
 }
 
-// The page Chrome's Options item opens for |extension|: its own, or Chrome's extensions page
-// showing it, as Chrome embeds one that doesn't ask for a tab. "" if it has none.
 std::string OptionsPage(const extensions::Extension& extension) {
   if (!extensions::OptionsPageInfo::HasOptionsPage(&extension)) {
     return "";
@@ -342,8 +306,6 @@ std::string OptionsPage(const extensions::Extension& extension) {
   return std::string(chrome::kChromeUIExtensionsURL) + "?options=" + extension.id();
 }
 
-// Whether a safe start holds |extension| in |profile|: all but the browser's own, a theme and one a
-// policy keeps on.
 bool Holdable(Profile* profile, const extensions::Extension& extension) {
   return !extensions::Manifest::IsComponentLocation(extension.location()) &&
          !extension.is_theme() &&
@@ -351,25 +313,16 @@ bool Holdable(Profile* profile, const extensions::Extension& extension) {
              &extension, nullptr);
 }
 
-// A safe start's hold on one profile's extensions, for the launch. Each is terminated, as Chrome
-// leaves an extension whose process crashed: not loaded, nothing kept in its prefs, and listed on
-// Chrome's extensions page with its switch as the user left it and Remove. The profile's saved ones
-// are held before any runs. The command line's load a task later, as their installer checks them
-// first (#2629), so each is held as it loads, once: the user can still load it again there, and one
-// they install or turn on in the launch is theirs.
 class SafeStartHold : public extensions::ExtensionRegistryObserver {
  public:
-  // |count| are held already.
   SafeStartHold(Profile* profile, size_t count) : profile_(profile), count_(count) {
     observation_.Observe(extensions::ExtensionRegistry::Get(profile));
     Said();
   }
 
-  // Whether it's about to hold |id|, as soon as the registry's notification is done.
   bool Holding(const extensions::ExtensionId& id) const { return holding_.contains(id); }
 
  private:
-  // extensions::ExtensionRegistryObserver:
   void OnExtensionLoaded(content::BrowserContext* context,
                          const extensions::Extension* extension) override {
     if (extension->location() != extensions::mojom::ManifestLocation::kCommandLine ||
@@ -377,12 +330,10 @@ class SafeStartHold : public extensions::ExtensionRegistryObserver {
       return;
     }
     holding_.insert(extension->id());
-    // Not inside the registry's notification.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE,
         base::BindOnce(&SafeStartHold::Hold, weak_factory_.GetWeakPtr(), extension->id()));
   }
-  // The profile is going. This deletes this.
   void OnShutdown(extensions::ExtensionRegistry* registry) override;
 
   void Hold(const extensions::ExtensionId& id) {
@@ -395,11 +346,9 @@ class SafeStartHold : public extensions::ExtensionRegistryObserver {
     Said();
   }
 
-  // check.sh reads this line, the launch's count so far.
   void Said() { LOG(ERROR) << "browser: safe start holds " << count_ << " extensions"; }
 
   const raw_ptr<Profile> profile_;
-  // The command line's it has held, and those of them it's about to.
   std::set<extensions::ExtensionId> held_;
   std::set<extensions::ExtensionId> holding_;
   size_t count_;
@@ -417,13 +366,11 @@ void SafeStartHold::OnShutdown(extensions::ExtensionRegistry* registry) {
   SafeStartHolds().erase(profile_);
 }
 
-// Whether a safe start is about to hold extension |id| in |profile|, one that loaded late.
 bool HoldingLate(Profile* profile, const extensions::ExtensionId& id) {
   auto hold = SafeStartHolds().find(profile);
   return hold != SafeStartHolds().end() && hold->second->Holding(id);
 }
 
-// Tells the app of one profile's extensions, once after each call that changed them.
 class ProfileExtensions : public extensions::ExtensionRegistryObserver,
                           public ToolbarActionsModel::Observer,
                           public extensions::CommandService::Observer {
@@ -445,11 +392,9 @@ class ProfileExtensions : public extensions::ExtensionRegistryObserver,
   }
 
  private:
-  // extensions::ExtensionRegistryObserver:
   void OnExtensionLoaded(content::BrowserContext* context,
                          const extensions::Extension* extension) override {
     AssignKeysChromeRefused(profile_, *extension);
-    // Turned on again, as on Chrome's extensions page, it needs no telling.
     if (CrashedOff(profile_, extension->id())) {
       extensions::ExtensionPrefs::Get(profile_)->UpdateExtensionPref(
           extension->id(), kCrashedOffPref, std::nullopt);
@@ -471,10 +416,8 @@ class ProfileExtensions : public extensions::ExtensionRegistryObserver,
                               extensions::UninstallReason reason) override {
     Changed();
   }
-  // The profile is going, and its extensions with it.
   void OnShutdown(extensions::ExtensionRegistry* registry) override { observation_.Reset(); }
 
-  // ToolbarActionsModel::Observer, for which are pinned:
   void OnToolbarActionAdded(const ToolbarActionsModel::ActionId& id) override {}
   void OnToolbarActionRemoved(const ToolbarActionsModel::ActionId& id) override {}
   void OnToolbarActionUpdated(const ToolbarActionsModel::ActionId& id) override {}
@@ -482,7 +425,6 @@ class ProfileExtensions : public extensions::ExtensionRegistryObserver,
   void OnToolbarPinnedActionsChanged() override { Changed(); }
   void OnToolbarActionsModelShutdown() override { pinned_observation_.Reset(); }
 
-  // extensions::CommandService::Observer, for the commands' keys:
   void OnExtensionCommandAdded(const extensions::ExtensionId& id,
                                const std::string& command) override {
     Changed();
@@ -502,7 +444,6 @@ class ProfileExtensions : public extensions::ExtensionRegistryObserver,
     std::vector<scoped_refptr<const extensions::Extension>> listed;
     for (const scoped_refptr<const extensions::Extension>& extension :
          registry->GenerateInstalledExtensionsSet()) {
-      // The ad blocker is Settings › Ad blocking, not an extension of the user's.
       if (extensions::ui_util::ShouldDisplayInExtensionSettings(*extension) &&
           !IsAdBlocker(extension->id())) {
         listed.push_back(extension);
@@ -521,7 +462,6 @@ class ProfileExtensions : public extensions::ExtensionRegistryObserver,
     std::vector<bc_extension> extensions;
     extensions.reserve(listed.size());
     for (const scoped_refptr<const extensions::Extension>& extension : listed) {
-      // Not one a safe start holds as soon as it can, which the menu would list until then.
       const bool enabled = registry->enabled_extensions().Contains(extension->id()) &&
                            !HoldingLate(profile_, extension->id());
       std::vector<bc_extension_command>& told = commands.emplace_back();
@@ -561,8 +501,6 @@ std::map<std::string, std::unique_ptr<ProfileExtensions>>& Observed() {
   return *observed;
 }
 
-// The popup opening or shown, one at a time as in Chrome, which tells the app as it shows and as
-// it goes. Chrome's popup closes itself when it loses the keyboard or its window shows another tab.
 class Popup : public extensions::ExtensionHostObserver {
  public:
   void Open(extensions::ExtensionHost* host, bc_id window, const std::string& extension) {
@@ -580,7 +518,6 @@ class Popup : public extensions::ExtensionHostObserver {
   }
 
  private:
-  // extensions::ExtensionHostObserver:
   void OnExtensionHostDestroyed(extensions::ExtensionHost* host) override {
     observation_.Reset();
     Report(window_, "");
@@ -604,9 +541,8 @@ Popup& ThePopup() {
   return *popup;
 }
 
-}  // namespace
+}
 
-// One action's icon, which tells the window's actions once it has loaded.
 class WindowActions::Icon : public extensions::ExtensionActionIconFactory::Observer {
  public:
   Icon(const extensions::Extension* extension,
@@ -617,7 +553,6 @@ class WindowActions::Icon : public extensions::ExtensionActionIconFactory::Obser
   gfx::Image Get(int tab) { return factory_.GetIcon(tab); }
 
  private:
-  // extensions::ExtensionActionIconFactory::Observer:
   void OnIconUpdated() override { actions_->Changed(); }
 
   extensions::ExtensionActionIconFactory factory_;
@@ -666,7 +601,6 @@ void WindowActions::OnToolbarModelInitialized() {
 void WindowActions::OnToolbarPinnedActionsChanged() {
   Changed();
 }
-// The profile is going.
 void WindowActions::OnToolbarActionsModelShutdown() {
   observation_.Reset();
   icons_.clear();
@@ -699,7 +633,6 @@ void WindowActions::Report() {
           extension ? extensions::ExtensionActionManager::Get(profile_)->GetExtensionAction(
                           *extension)
                     : nullptr;
-      // Nor its action, pinned before it left the lists or not.
       if (!action || IsAdBlocker(extension->id())) {
         return;
       }
@@ -722,7 +655,6 @@ void WindowActions::Report() {
       tell(registry->enabled_extensions().GetByID(id), true);
     }
     if (every_) {
-      // The model has an action for each turned-on extension that Chrome's extensions menu lists.
       std::vector<const extensions::Extension*> others;
       for (const ToolbarActionsModel::ActionId& id : model->action_ids()) {
         const extensions::Extension* extension = registry->enabled_extensions().GetByID(id);
@@ -753,7 +685,7 @@ void WindowActions::Report() {
     std::optional<std::vector<uint8_t>> png;
     if (!told.icon.IsEmpty()) {
       png = gfx::PNGCodec::EncodeBGRASkBitmap(
-          told.icon.AsImageSkia().GetRepresentation(2).GetBitmap(), /*discard_transparency=*/false);
+          told.icon.AsImageSkia().GetRepresentation(2).GetBitmap(), false);
     }
     pngs.push_back(png.value_or(std::vector<uint8_t>()));
     actions.push_back({.id = told.id.c_str(),
@@ -805,7 +737,6 @@ bool TurnOnExtension(Profile* profile, const std::string& id) {
 }
 
 bool SafeStart() {
-  // The app's switch, given at every launch (app/src/safe_start.rs).
   static const bool safe =
       base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII("safe-start") == "1";
   return safe;
@@ -830,7 +761,6 @@ void HoldExtensionsForSafeStart(Profile* profile, size_t not_loaded) {
 }
 
 bool RemoveExtension(Profile* profile, const std::string& id) {
-  // Settings turns it off: removed, it would only come back at the next launch.
   if (IsAdBlocker(id) ||
       !extensions::ExtensionRegistry::Get(profile)->GetInstalledExtension(id)) {
     return false;
@@ -852,7 +782,7 @@ bool RunExtension(bc_id window,
   if (!extension || !runner) {
     return false;
   }
-  if (runner->RunAction(extension, /*grant_tab_permissions=*/true) !=
+  if (runner->RunAction(extension, true) !=
       extensions::ExtensionAction::ShowAction::kShowPopup) {
     return true;
   }
@@ -885,13 +815,11 @@ bool RunExtensionCommand(content::WebContents* contents,
   if (!extension || !router->ExtensionHasEventListener(id, kOnCommand)) {
     return false;
   }
-  // Granted first, so the extension can act on the tab as it hears the command.
   if (auto* granter = extensions::ActiveTabPermissionGranter::FromWebContents(contents)) {
     granter->GrantIfRequested(extension);
   }
   base::ListValue args;
   args.Append(name);
-  // The commands API is only for the extension's privileged contexts.
   args.Append(extensions::ExtensionTabUtil::CreateTabObject(
                   contents,
                   extensions::ExtensionTabUtil::GetScrubTabBehavior(
@@ -905,4 +833,4 @@ bool RunExtensionCommand(content::WebContents* contents,
   return true;
 }
 
-}  // namespace browser_core
+}

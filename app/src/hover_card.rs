@@ -1,17 +1,3 @@
-//! The hover card: resting the pointer on a sidebar tab shows a card beside its row, with a picture
-//! of the tab's page as it last looked, its title and host, and buttons that pin or unpin it, make
-//! it a favorite and open it in a split view (#430; ours, from docs/ux-principles.md and the design
-//! tokens). It crosses the sidebar's edge onto the page, which GPUI can't draw over, so as the
-//! tooltip is, it's a window of its own that the host shows over the browser window, as its child,
-//! and it never takes the keyboard. What it asks of its window goes through `Host`.
-//!
-//! A pinned tab or a favorite on a site with rows has what's recent there in its picture's place
-//! instead (crate::recent, #3074), which the shell gives the card as it's shown.
-//!
-//! The pictures are the core's (`bc_tab_picture`), taken after a tab is hidden, never on the switch
-//! that hides it, at most twice the card's size, and held here in memory alone, by tab, until the
-//! tab unloads or closes or the system is short of memory.
-
 use std::time::Instant;
 use std::{collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
@@ -25,7 +11,6 @@ use gpui::{
 use crate::elevation::{Level, WINDOW_MARGIN};
 use crate::hover_intent::{Intent, Next};
 use crate::motion::ms;
-// Its times, as tokens (#4108).
 use crate::palette::{
     Float, Palette, STATE_HOVERED, STATE_PRESSED, STATE_SELECTED, STATE_SELECTED_HOVERED,
 };
@@ -43,34 +28,18 @@ use crate::tokens::hover_card::{
 };
 pub use crate::tokens::hover_card::{EDGE, GAP, WIDTH};
 
-/// How long the pointer rests on a row before its card shows: Dia's, sooner than the tooltip's
-/// delay (docs/ux-spec.md › Tooltip).
 pub const DWELL: Duration = ms(motion::DWELL);
-/// How long the card stays after the pointer leaves its row, for the pointer to cross the gap onto
-/// it (ours).
 pub const LEAVE: Duration = ms(motion::LEAVE);
-/// The picture's box is as wide as the card inside its padding.
 pub const INNER: f32 = WIDTH - 2. * PADDING;
-/// The pixels the core scales a picture down to fit: the picture's box at its tallest, at the
-/// window's `scale`. One is kept for each hidden tab, so a 1× screen's are a quarter of a Retina
-/// screen's, which needs the twice (#2138).
 pub fn picture_pixels(scale: f32) -> (i32, i32) {
     let scale = scale.max(1.);
     let side = |points: f32| (points * scale).ceil() as i32;
     (side(INNER), side(INNER * PICTURE_MOST))
 }
-/// The card's window, as big as the card at its tallest and the margin its shadow draws in.
 pub const WINDOW_WIDTH: f32 = WIDTH + 2. * WINDOW_MARGIN;
 pub const WINDOW_HEIGHT: f32 = PADDING + INNER * PICTURE_MOST + TEXT + 2. * WINDOW_MARGIN;
-/// Under the picture: the title's line, then the row of buttons with the host beside them, inset
-/// from the card's bottom as from its right.
 const TEXT: f32 = TEXT_TOP + TITLE_LINE + BUTTON + BUTTON_INSET;
 
-/// Dia's motion (docs/ux-spec.md › Motion › Hover card in, out): the card grows from 0.92 of its
-/// size on a spring of 0.25 s and ζ 0.75 as it fades in, and springs back to 0.92 on 0.2 s and
-/// ζ 0.6 as it fades out. The springs move its size alone; each fade is a small surface's, over
-/// `SMALL` on its curve (motion.rs).
-/// Its window hides as the fade out ends, since nothing of it shows after.
 const FROM: f32 = 0.92;
 const IN_RESPONSE: f32 = 0.25;
 const IN_DAMPING: f32 = 0.75;
@@ -78,7 +47,6 @@ const OUT_RESPONSE: f32 = 0.2;
 const OUT_DAMPING: f32 = 0.6;
 pub const FADE: Duration = ms(crate::motion::SMALL);
 
-/// How big the card is drawn, from FROM to its size, and how opaque.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pose {
     scale: f32,
@@ -86,7 +54,6 @@ struct Pose {
 }
 
 impl Pose {
-    /// `seconds` after its window was first on screen.
     fn arriving(seconds: f32) -> Self {
         Pose {
             scale: FROM + (1. - FROM) * spring(seconds, IN_RESPONSE, IN_DAMPING).unwrap_or(1.),
@@ -94,7 +61,6 @@ impl Pose {
         }
     }
 
-    /// `seconds` after it started going, from where its motion was then.
     fn going(self, seconds: f32) -> Self {
         let sprung = spring(seconds, OUT_RESPONSE, OUT_DAMPING).unwrap_or(1.);
         Pose {
@@ -104,30 +70,21 @@ impl Pose {
     }
 }
 
-/// How far a fade is `seconds` in, from 0 to 1.
 fn fade(seconds: f32) -> f32 {
     crate::motion::small(seconds)
 }
 
-/// The card is going: when it started, where its motion was then, and the timer that hides its
-/// window once it has faded out.
 struct Going {
     at: Instant,
     from: Pose,
     _hide: Task<()>,
 }
 
-/// What the card asks of its window.
 pub trait Host {
-    /// Shows the card's window with its plate at (`left`, `top`) in browser window `window`, the
-    /// one whose row it's for, `width` by `height`, or moves it there if it shows. The UI has kept
-    /// it inside the window. Only the plate takes the mouse; the margin round it lets it through.
     fn show(&self, window: u64, left: f32, top: f32, width: f32, height: f32);
-    /// Hides it at once, once the UI has drawn it going.
     fn hide(&self);
 }
 
-/// A button on the card. Each makes the call the row's menu makes for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Pin,
@@ -135,12 +92,10 @@ pub enum Action {
     Favorite,
     Unfavorite,
     Split,
-    /// The page sharing another tab shares this one instead.
     ShareInstead,
 }
 
 impl Action {
-    /// What assistive apps call it, as the row's menu does.
     pub fn name(self) -> &'static str {
         match self {
             Action::Pin => "Pin Tab",
@@ -152,7 +107,6 @@ impl Action {
         }
     }
 
-    /// How the log and the tests name it.
     pub fn label(self) -> &'static str {
         match self {
             Action::Pin => "pin",
@@ -173,53 +127,39 @@ impl Action {
         }
     }
 
-    /// Whether it undoes what the tab is, and shows that on, on the selected plate.
     fn on(self) -> bool {
         matches!(self, Action::Unpin | Action::Unfavorite)
     }
 }
 
-/// What stands for a tab with no picture: its favicon, a globe if it has none, or its emoji.
 #[derive(Clone)]
 pub enum Icon {
     Favicon(Option<Arc<Image>>),
     Emoji(SharedString),
 }
 
-/// What a card shows of a tab.
 #[derive(Clone)]
 pub struct Card {
     pub tab: u64,
     pub title: SharedString,
     pub host: SharedString,
     pub icon: Icon,
-    /// Whether it has a picture's box: not for the tab shown, whose page is on screen.
     pub pictured: bool,
-    /// Whether Battery Saver froze its page out of sight, which it says after the host.
     pub paused: bool,
     pub actions: Vec<Action>,
-    /// A favorite split's pages, each with what stands for it without a picture, which its box
-    /// shows side by side, else none for a tab alone; the one focused last, and its ring's colour.
     pub panes: Vec<(u64, Icon)>,
     pub focused: u64,
     pub ring: Hsla,
-    /// What's recent on its site, in its picture's place, for a pinned tab or a favorite whose page
-    /// is on a site with rows (#3074), else none.
     pub recent: Option<Recent>,
 }
 
-/// The row a card goes beside, in the browser window, and the window's size, which it stays
-/// inside.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Anchor {
     pub row: Bounds<Pixels>,
     pub window: Size<Pixels>,
-    /// Whether it opens on the row's left, toward the page from a sidebar on the right (#2375).
     pub left: bool,
 }
 
-/// Where a row of what's recent opens: in the card's tab, in a tab behind (⌘), or beside the page
-/// shown (⌥), as a modifier changes where everywhere (docs/ux-principles.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opening {
     Here,
@@ -237,48 +177,32 @@ impl Opening {
     }
 }
 
-/// What the card tells the shell that asked for it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    /// It shows, so a loaded tab's picture can be taken again, as it is now.
     Shown,
-    /// A button was pressed, and the card has gone.
     Act(Action),
-    /// The pointer came onto the card, or left it, which a hidden sidebar's panel counts as its
-    /// own (#830).
     Pointer(bool),
-    /// A row of what's recent was clicked, and the card has gone.
     Open(RecentRow, Opening),
-    /// Signed out, its box was clicked, and the card has gone.
     SignIn,
 }
 
-/// The pointer rests on a row: in which browser window, what its card shows, where, and who hears
-/// what happens to it.
 #[derive(Clone)]
 pub struct Rest {
-    /// The browser window whose sidebar has the row, which the card shows over (#1432).
     pub window: u64,
     pub card: Card,
     pub anchor: Anchor,
     pub events: Rc<dyn Fn(u64, Event, &mut App)>,
 }
 
-/// What the shell asks of the card.
 #[derive(Clone)]
 pub enum Hover {
-    /// The pointer has come onto a tab's row.
     Rest(Rest),
-    /// It has left that tab's row.
     Left(u64),
-    /// What a tab's card shows changed, as a rename changes its name.
     Changed(Card),
-    /// A press, a scroll, a drag, a menu, a Space switch or a key ends the card at once.
     Close,
 }
 
 impl Hover {
-    /// How the recorder's log names it.
     pub fn label(&self) -> String {
         match self {
             Hover::Rest(rest) => {
@@ -294,8 +218,6 @@ impl Hover {
     }
 }
 
-/// How tall the picture's box is for a picture `size` pixels, else for none yet, or 0 for a card
-/// without one: the page's shape, within the least and most shares of its width.
 pub fn picture_height(pictured: bool, size: Option<(f32, f32)>) -> f32 {
     if !pictured {
         return 0.;
@@ -306,7 +228,6 @@ pub fn picture_height(pictured: bool, size: Option<(f32, f32)>) -> f32 {
     INNER * share.clamp(PICTURE_LEAST, PICTURE_MOST)
 }
 
-/// How tall a card is with a picture's box `picture` tall.
 pub fn height(picture: f32) -> f32 {
     match picture > 0. {
         true => PADDING + picture + TEXT,
@@ -314,9 +235,6 @@ pub fn height(picture: f32) -> f32 {
     }
 }
 
-/// Where a card `height` tall has its top left: GAP right of its row, or left of it toward a page on
-/// the left, its top at the row's, and EDGE inside the window, the top and left first if it can't be
-/// both.
 pub fn place(anchor: Anchor, height: f32) -> (f32, f32) {
     let (width, tall) = (
         f32::from(anchor.window.width),
@@ -333,45 +251,30 @@ pub fn place(anchor: Anchor, height: f32) -> (f32, f32) {
     )
 }
 
-/// What the window draws, which stays as it fades out after the card went.
 #[derive(Clone)]
 struct Drawn {
     card: Card,
     picture: Option<PagePicture>,
-    /// A split's pages' pictures, in its order.
     panes: Vec<Option<PagePicture>>,
     height: f32,
 }
 
 pub struct HoverCard {
     host: Rc<dyn Host>,
-    /// The card that shows.
     shown: Option<Rest>,
-    /// The row the pointer rests on whose card waits for its dwell.
     resting: Option<Rest>,
-    /// The dwell's timer, or the leave's once the pointer has left the shown card's row. Dropping
-    /// it cancels it.
     wait: Option<Task<()>>,
-    /// When the card shows: after DWELL, or at once while one shows.
     intent: Intent,
-    /// The pointer is on the card, which keeps it.
     on_card: bool,
     drawn: Option<Drawn>,
-    /// When the card shown was first on screen, where its motion starts.
     appeared: Option<Instant>,
     going: Option<Going>,
-    /// It has come to rest, which it logs once.
     settled: bool,
-    /// The tabs' pictures, and the tab each picture asked for is of.
     pictures: HashMap<u64, PagePicture>,
     asked: HashMap<u64, u64>,
-    /// The pictures the window last drew, and those it has no more use for, which it lets go of.
     painted: Vec<Arc<RenderImage>>,
     stale: Vec<Arc<RenderImage>>,
-    /// What it logged as drawn last, for check.sh.
     logged: Option<(u64, &'static str)>,
-    /// GPUI's clock, which the card's motion is timed by: the real one in the app, and in a test
-    /// one only the test moves.
     clock: BackgroundExecutor,
 }
 
@@ -379,8 +282,6 @@ struct CardWindow(WindowHandle<HoverCard>);
 
 impl Global for CardWindow {}
 
-/// The pictures, and the requests out for them, from before the card's window is made the first
-/// time a card shows (lazy_window). The window takes them.
 #[derive(Default)]
 struct Early {
     pictures: HashMap<u64, PagePicture>,
@@ -389,14 +290,10 @@ struct Early {
 
 impl Global for Early {}
 
-/// Opens the card's window, hidden, for `host` to show over the browser window, ahead of time as
-/// the tooltip's is.
 pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<HoverCard>> {
     open_at(host, point(px(0.), px(0.)), false, cx)
 }
 
-/// `open`, with its window's top left at `origin` on screen, shown if `show`: the preview's, which
-/// has no host to move it.
 pub fn open_at(
     host: Rc<dyn Host>,
     origin: gpui::Point<Pixels>,
@@ -449,8 +346,6 @@ pub fn open_at(
     match window {
         Ok(window) => {
             cx.set_global(CardWindow(window));
-            // Any key ends it, as in Dia, in whichever of the app's windows has the keyboard. The
-            // page's keys come to `close` from the core.
             cx.intercept_keystrokes(|_, _, cx| close(cx)).detach();
             Some(window)
         }
@@ -467,10 +362,6 @@ fn update(cx: &mut App, f: impl FnOnce(&mut HoverCard, &mut Context<HoverCard>))
     }
 }
 
-/// What the shell asks: a card for the row the pointer rests on, after DWELL, or at once while
-/// one shows, as the pointer moves from row to row; the pointer leaving that row, which ends it
-/// after LEAVE unless it's onto the card; what a tab's card shows, as it changes; or the card's
-/// end.
 pub fn hover(hover: Hover, cx: &mut App) {
     if matches!(hover, Hover::Rest(_)) {
         crate::lazy_window::ready::<HoverCard>(cx);
@@ -483,22 +374,16 @@ pub fn hover(hover: Hover, cx: &mut App) {
     });
 }
 
-/// The window lost the keyboard, the app went to the back, or a key went down in the page: the
-/// card goes.
 pub fn close(cx: &mut App) {
     hover(Hover::Close, cx);
 }
 
-/// The card's requests for pictures have this bit, so the answer finds its way here before it
-/// reaches the windows, whose own requests never have it.
 const CARD_REQUEST: u64 = 1 << 63;
 
-/// Whether `request` is the card's.
 pub fn is_card_request(request: u64) -> bool {
     request & CARD_REQUEST != 0
 }
 
-/// The card asks the core for a picture of `tab` with `request`, which this returns.
 pub fn asking(tab: u64, cx: &mut App) -> u64 {
     let request = crate::shell::next_request() | CARD_REQUEST;
     match cx.has_global::<CardWindow>() {
@@ -512,7 +397,6 @@ pub fn asking(tab: u64, cx: &mut App) -> u64 {
     request
 }
 
-/// The core's answer to the card's `request`. A picture replaces the tab's last; none keeps it.
 pub fn answered(request: u64, picture: Option<PagePicture>, cx: &mut App) {
     if !cx.has_global::<CardWindow>() {
         let early = cx.default_global::<Early>();
@@ -527,7 +411,6 @@ pub fn answered(request: u64, picture: Option<PagePicture>, cx: &mut App) {
     });
 }
 
-/// Keeps the picture that answers `request`, returning the tab it's of.
 fn keep(
     asked: &mut HashMap<u64, u64>,
     pictures: &mut HashMap<u64, PagePicture>,
@@ -536,17 +419,14 @@ fn keep(
 ) -> Option<u64> {
     let tab = asked.remove(&request)?;
     let Some(picture) = picture else {
-        // check.sh reads this line.
         log!("browser: hover card not pictured {tab}");
         return None;
     };
     pictures.insert(tab, picture);
-    // check.sh reads this line.
     log!("browser: hover card pictured {tab}");
     Some(tab)
 }
 
-/// `tab`'s page unloaded or closed: its picture goes.
 pub fn forget(tab: u64, cx: &mut App) {
     if cx.has_global::<Early>() {
         cx.global_mut::<Early>().pictures.remove(&tab);
@@ -558,7 +438,6 @@ pub fn forget(tab: u64, cx: &mut App) {
     });
 }
 
-/// The system is short of memory: every picture goes.
 pub fn forget_all(cx: &mut App) {
     if cx.has_global::<Early>() {
         let early = cx.global_mut::<Early>();
@@ -576,7 +455,6 @@ pub fn forget_all(cx: &mut App) {
 
 impl HoverCard {
     fn rest(&mut self, rest: Rest, cx: &mut Context<Self>) {
-        // The row it already waits on keeps its wait, and shows as it is now.
         let tab = rest.card.tab;
         if (self.resting.as_ref()).is_some_and(|resting| resting.card.tab == tab) {
             self.resting = Some(rest);
@@ -595,7 +473,6 @@ impl HoverCard {
         }
     }
 
-    /// Wakes after `delay` for the row it waits on.
     fn wake_after(&mut self, delay: Duration, cx: &mut Context<Self>) {
         self.wait = Some(cx.spawn(async move |card, cx| {
             cx.background_executor().timer(delay).await;
@@ -603,8 +480,6 @@ impl HoverCard {
         }));
     }
 
-    /// Its timer woke: the card shows once the pointer has rested its whole dwell, and a wake that
-    /// came early waits out the rest.
     fn woke(&mut self, cx: &mut Context<Self>) {
         self.wait = None;
         let now = self.clock.now();
@@ -632,8 +507,6 @@ impl HoverCard {
         }
     }
 
-    /// The tab of the card that shows, or waits for its dwell, changed: it shows it as it is now,
-    /// not as it was when the pointer came onto its row (#1452).
     fn changed(&mut self, card: Card, cx: &mut Context<Self>) {
         let tab = card.tab;
         if let Some(resting) = self.resting.as_mut().filter(|rest| rest.card.tab == tab) {
@@ -645,7 +518,6 @@ impl HoverCard {
         }
     }
 
-    /// The card goes after LEAVE, unless the pointer comes onto it or another row first.
     fn leave_after(&mut self, cx: &mut Context<Self>) {
         self.wait = Some(cx.spawn(async move |card, cx| {
             cx.background_executor().timer(LEAVE).await;
@@ -657,8 +529,6 @@ impl HoverCard {
         }));
     }
 
-    /// The pointer moved on the card's plate, or off it. Only leaving the card lets it go: a move
-    /// off a plate it never came onto is the pointer resting on the row.
     fn on_card(&mut self, hovered: bool, cx: &mut Context<Self>) {
         let was = self.on_card;
         self.pointer_on(hovered && self.shown.is_some(), cx);
@@ -669,12 +539,10 @@ impl HoverCard {
         }
     }
 
-    /// Whether the pointer is on the card, which its shell hears as it changes.
     fn pointer_on(&mut self, on: bool, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.on_card, on) == on {
             return;
         }
-        // The buttons light under the pointer only while it's on the card.
         cx.notify();
         if let Some(rest) = &self.shown {
             (rest.events)(rest.card.tab, Event::Pointer(on), cx);
@@ -682,7 +550,6 @@ impl HoverCard {
     }
 
     fn show(&mut self, rest: Rest, cx: &mut Context<Self>) {
-        // Back before its window has hidden, it comes in anew.
         if self.going.take().is_some() {
             self.appeared = None;
             self.settled = false;
@@ -698,21 +565,17 @@ impl HoverCard {
             let actions: Vec<&str> = (self.shown.iter().flat_map(|rest| &rest.card.actions))
                 .map(|action| action.label())
                 .collect();
-            // check.sh reads this line.
             log!(
                 "browser: hover card shown {tab} {} {picture}",
                 actions.join(" ")
             );
             if self.shown.as_ref().is_some_and(|rest| rest.card.paused) {
-                // check.sh reads this line.
                 log!("browser: hover card {tab} says paused");
             }
             events(tab, Event::Shown, cx);
         }
     }
 
-    /// Lays out the card that shows, with its tab's picture if it has one, and shows its window
-    /// there. Returns what the picture's box holds.
     fn draw(&mut self, cx: &mut Context<Self>) -> &'static str {
         let Some(rest) = &self.shown else {
             return "none";
@@ -729,10 +592,8 @@ impl HoverCard {
                     .flatten()
             })
             .collect();
-        // A split's box keeps the default shape, as its pages are of more than one.
         let height = height(box_height(&card, picture.as_ref()));
         let (left, top) = place(rest.anchor, height);
-        // check.sh reads this line, to see the card is beside its row.
         log!("browser: hover card at {left} {top} {WIDTH} {height}");
         let pictured = picture.is_some() || panes.iter().any(Option::is_some);
         let holds = match (&card.recent, pictured, card.pictured) {
@@ -752,7 +613,6 @@ impl HoverCard {
         holds
     }
 
-    /// The card goes: it fades out, and its window hides after.
     fn close(&mut self, cx: &mut Context<Self>) {
         self.wait = None;
         self.resting = None;
@@ -780,12 +640,10 @@ impl HoverCard {
         self.appeared = None;
         self.settled = false;
         self.host.hide();
-        // check.sh reads this line.
         log!("browser: hover card hidden");
         cx.notify();
     }
 
-    /// Seconds since `at` on the card's clock.
     fn since(&self, at: Instant) -> f32 {
         self.clock.now().saturating_duration_since(at).as_secs_f32()
     }
@@ -797,8 +655,6 @@ impl HoverCard {
         }
     }
 
-    /// Whether the card's motion has more to draw: until its window is on screen, then as it
-    /// comes in, and while it goes.
     fn moving(&self) -> bool {
         match (&self.going, self.appeared) {
             (Some(_), _) => true,
@@ -812,13 +668,11 @@ impl HoverCard {
         let Some(rest) = self.shown.clone() else {
             return;
         };
-        // check.sh reads this line.
         log!("browser: hover card {} {}", action.label(), rest.card.tab);
         self.close(cx);
         (rest.events)(rest.card.tab, Event::Act(action), cx);
     }
 
-    /// A row of what's recent, or the signed-out box with none, was clicked.
     fn open(&mut self, row: Option<RecentRow>, opening: Opening, cx: &mut Context<Self>) {
         let Some(rest) = self.shown.clone() else {
             return;
@@ -826,7 +680,6 @@ impl HoverCard {
         let tab = rest.card.tab;
         let event = match row {
             Some(row) => {
-                // check.sh reads this line.
                 log!(
                     "browser: hover card {tab} opens #{} {}",
                     row.number,
@@ -843,8 +696,6 @@ impl HoverCard {
         (rest.events)(tab, event, cx);
     }
 
-    /// A picture it holds went: the window lets go of the one it drew, if it's gone, and draws the
-    /// card again without it.
     fn let_go(&mut self, cx: &mut Context<Self>) {
         let held = |image: &Arc<RenderImage>| {
             self.pictures
@@ -875,7 +726,6 @@ impl Render for HoverCard {
         let same = |a: &[Arc<RenderImage>], b: &[Arc<RenderImage>]| {
             a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Arc::ptr_eq(a, b))
         };
-        // The card's pictures alone are in the atlas: one, or a split's pages'.
         if !same(&self.painted, &pictures) {
             let before = std::mem::replace(&mut self.painted, pictures);
             let kept =
@@ -886,7 +736,6 @@ impl Render for HoverCard {
         for image in self.stale.drain(..) {
             window.drop_image(image).ok();
         }
-        // The plate is inset by the margin, which its shadow draws in.
         let root = div()
             .size_full()
             .p(px(WINDOW_MARGIN))
@@ -894,9 +743,6 @@ impl Render for HoverCard {
         let Some(drawn) = self.drawn.clone() else {
             return root;
         };
-        // AppKit puts the window on screen some frames after it's asked to, and only then does
-        // GPUI draw it, so the motion starts there rather than skip its start. Until then it's
-        // drawn faded out, so the host's drawing before it shows has nothing of the last card.
         if self.shown.is_some() && self.appeared.is_none() && window.is_visible() {
             self.appeared = Some(self.clock.now());
         }
@@ -904,7 +750,6 @@ impl Render for HoverCard {
             window.request_animation_frame();
         } else if self.shown.is_some() && !self.settled {
             self.settled = true;
-            // check.sh reads this line, so a capture after it shows the card whole.
             log!("browser: hover card settled");
         }
         let pose = self.pose();
@@ -917,7 +762,6 @@ impl Render for HoverCard {
         };
         if self.logged != Some((drawn.card.tab, holds)) {
             self.logged = Some((drawn.card.tab, holds));
-            // check.sh reads this line.
             log!("browser: hover card drawn {} {holds}", drawn.card.tab);
         }
         let palette = crate::palette::current(cx);
@@ -947,7 +791,6 @@ impl Render for HoverCard {
                 return frame.child(split_pictures(&palette, card, &drawn.panes, picture_h));
             }
             match &drawn.picture {
-                // A page of another shape than the box is cut to it about its middle.
                 Some(picture) => frame.child(
                     img(ImageSource::Render(picture.image()))
                         .size_full()
@@ -991,8 +834,6 @@ impl Render for HoverCard {
             .items_center()
             .text_size(px(HOST_SIZE))
             .text_color(palette.on_overlay(HOST))
-            // Paused, the words take the host's place, which the row under the title still shows:
-            // beside the buttons there's no room for both.
             .when(!card.paused, |host| {
                 host.child(div().truncate().child(card.host.clone()))
             })
@@ -1016,7 +857,6 @@ impl Render for HoverCard {
             .children(
                 (card.actions.iter()).map(|&action| button(&palette, action, a11y, on_card, cx)),
             );
-        // The rim is its own layer, so the border doesn't shift what the fill's box holds.
         let rim = div()
             .absolute()
             .top_0()
@@ -1025,9 +865,6 @@ impl Render for HoverCard {
             .rounded(px(RADIUS))
             .border(px(RIM))
             .border_color(Level::Popover.rim_in(&palette));
-        // Whether the pointer is on the plate, from its moves and its leaving the window alone:
-        // GPUI's hover tests, at each paint, the last place the window saw the pointer, which
-        // after a click is the button, wherever the pointer has gone since (#818).
         let plate = Bounds::new(corner_at(), size(px(WIDTH), px(drawn.height)));
         let card_entity = cx.entity().downgrade();
         let pointer = canvas(
@@ -1050,7 +887,6 @@ impl Render for HoverCard {
         )
         .absolute()
         .size_full();
-        // It grows about its top left corner, which its row is beside.
         let corner = corner_at();
         root.child(pointer).child(scaled(
             div()
@@ -1076,8 +912,6 @@ impl Render for HoverCard {
     }
 }
 
-/// How tall the box over the title is: what's recent at the picture's tallest share in every state,
-/// so nothing moves as its rows come, else the picture's.
 fn box_height(card: &Card, picture: Option<&PagePicture>) -> f32 {
     match card.recent {
         Some(Recent::Rows { stale: Some(_), .. }) => RECENT_BOX + RECENT_HEADING,
@@ -1086,12 +920,9 @@ fn box_height(card: &Card, picture: Option<&PagePicture>) -> f32 {
     }
 }
 
-/// What's recent's box: the two lists' headings over the rows shown, in every state, so an answer
-/// replacing the rows' places on an open card doesn't move it. It grows by the stale line alone.
 const RECENT_BOX: f32 = 2. * RECENT_HEADING + crate::recent::SHOWN as f32 * rows::ROW_FILL;
 const _: () = assert!(RECENT_BOX + RECENT_HEADING <= INNER * PICTURE_MOST);
 
-/// How the log names what the box holds of what's recent.
 fn recent_label(recent: &Recent) -> &'static str {
     match recent {
         Recent::Loading => "recent-loading",
@@ -1103,15 +934,10 @@ fn recent_label(recent: &Recent) -> &'static str {
     }
 }
 
-/// The text column of the card's title and host, in the box, which is PADDING in from the card.
 const COLUMN: f32 = TEXT_X - PADDING;
-/// Lucide's glyphs draw their ink from 2 of 24 in, the pull requests' and log-in, and 1 of 24, the
-/// circle-alert, which the column is to have on it.
 const ROW_INK: f32 = 2. / 24. * rows::ICON;
 const ALERT_INK: f32 = 1. / 24. * HOST_SIZE;
 
-/// What's recent, in the picture's box: the rows under their lists' headings, their places while
-/// loading, the one thing to do signed out, or that it couldn't be reached.
 fn recent_box(
     palette: &Palette,
     recent: &Recent,
@@ -1120,7 +946,6 @@ fn recent_box(
     cx: &mut Context<HoverCard>,
 ) -> gpui::AnyElement {
     match recent {
-        // Under both headings, as most answers have both lists.
         Recent::Loading => div()
             .flex()
             .flex_col()
@@ -1148,7 +973,6 @@ fn recent_box(
                     None,
                 )
             });
-            // In the line the box grows by under the rows.
             let stale = stale.clone().map(|stale| {
                 div()
                     .absolute()
@@ -1209,7 +1033,6 @@ fn recent_box(
     }
 }
 
-/// A list's heading, its text on the card's column.
 fn heading(palette: &Palette, text: &'static str) -> impl IntoElement + use<> {
     div()
         .h(px(RECENT_HEADING))
@@ -1224,7 +1047,6 @@ fn heading(palette: &Palette, text: &'static str) -> impl IntoElement + use<> {
         .child(text)
 }
 
-/// A row's plate, inset by the box's padding with its glyph's ink on the card's column.
 fn row_plate(id: gpui::ElementId) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
@@ -1235,7 +1057,6 @@ fn row_plate(id: gpui::ElementId) -> gpui::Stateful<gpui::Div> {
         .items_center()
 }
 
-/// The glyph's room: the ink on the column, and the text at the folder preview's offset from it.
 fn glyph_room(glyph: impl IntoElement) -> impl IntoElement {
     div()
         .w(px(COLUMN - PADDING - ROW_INK + rows::TITLE_X - rows::ICON_X))
@@ -1244,8 +1065,6 @@ fn glyph_room(glyph: impl IntoElement) -> impl IntoElement {
         .child(glyph)
 }
 
-/// A row's place while loading: bars where its glyph and lines will be, the same size, so nothing
-/// moves as the rows come.
 fn row_place(palette: &Palette, index: usize) -> impl IntoElement + use<> {
     let bar = |width: f32, height: f32| {
         div()
@@ -1271,8 +1090,6 @@ fn row_place(palette: &Palette, index: usize) -> impl IntoElement + use<> {
         )
 }
 
-/// A pull request's row: its glyph, its title over its repo and number, a draft dimmed and a new
-/// one semibold. A click opens it where its modifiers say.
 fn recent_row(
     palette: &Palette,
     index: usize,
@@ -1343,7 +1160,6 @@ fn recent_row(
         )
 }
 
-/// A glyph over a line, and another under it, on the box's centre.
 fn centred(
     palette: &Palette,
     glyph: &'static str,
@@ -1381,15 +1197,10 @@ fn centred(
         }))
 }
 
-/// The plate's top left corner in its window.
 fn corner_at() -> gpui::Point<Pixels> {
     point(px(WINDOW_MARGIN), px(WINDOW_MARGIN))
 }
 
-/// What stands for a tab with no picture, at the favicon's size.
-/// A favorite split's pages in its card's picture box `height` tall, side by side as the window
-/// shows them, each its picture cut to its share or its icon on the ground, and the page focused
-/// last ringed in the Space's colour, so the card says which page a click shows focused.
 fn split_pictures(
     palette: &Palette,
     card: &Card,
@@ -1458,7 +1269,6 @@ fn icon(palette: &Palette, icon: &Icon) -> gpui::AnyElement {
     }
 }
 
-/// A button on the card: its glyph on a control's plate, which an action the tab has shows on.
 fn button(
     palette: &Palette,
     action: Action,
@@ -1482,7 +1292,6 @@ fn button(
         .justify_center()
         .rounded(px(BUTTON_RADIUS))
         .bg(palette.state(0., rest))
-        // Only with the pointer on the card, as GPUI's hover is the last place the window saw it.
         .when(on_card, |button| {
             button.hover(move |style| style.bg(palette.state(0., hovered)))
         })

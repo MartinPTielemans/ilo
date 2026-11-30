@@ -1,12 +1,6 @@
 # check.sh runs this at 285.
-# A page's right-click menu on a link: Copy Link Address puts the link's address on the clipboard,
-# and the browser goes on, with the link's text selected or not. In 0.1.16 on the Mac it ended the
-# browser, the menu there having the selection's rows too (#2950).
 
 serve
-# A link across the whole page, so the page's point is on it, whose click does nothing, so a click
-# gives the page the keyboard. "s" selects its text and points it at another address, so the second
-# copy is told from the first.
 printf '%s' '<title>loading</title>
 <a id=link href="copy-link.txt" style="position:fixed;inset:0;display:flex;align-items:center;
   justify-content:center;background:#2563eb;color:#fff;font:32px sans-serif;text-decoration:none"
@@ -42,16 +36,12 @@ if windows || [ "$(uname)" = Linux ]; then
 else
   copy='Copy Link Address'
 fi
-# Copy Link Address from the link's menu puts $1 on the clipboard, and the browser goes on: the row
-# runs in a task the menu posts as it closes, so the round trip that reads the clipboard comes after.
 copy_link() {
   post rightclick $page_point
   expect "^browser: menu shown .*$copy" \
     "a right-click on the link didn't show $copy: $(grep '^browser: menu shown' "$log" | tail -1)"
   send choose "$copy"
   expect "^browser: menu chose $copy\$" "the link's menu didn't choose $copy"
-  # On Wayland a client hears of the clipboard only while it has the keyboard, so the session's is
-  # read, as find.sh does (#1575).
   if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
     clipboard_holds "$1" || fail "$copy didn't put $1 on the clipboard"
   else

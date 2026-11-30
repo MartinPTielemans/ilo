@@ -21,13 +21,11 @@
 
 namespace browser_core {
 
-// static
 void OpenAppDialog::Ask(const GURL& url,
                         content::WebContents* web_contents,
                         const std::optional<url::Origin>& initiating_origin,
                         content::WeakDocumentPtr initiator_document,
                         const std::u16string& program_name) {
-  // As Chrome's, which needs a tab's dialog host: with none, the page opens nothing.
   if (!Tab::FromWebContents(web_contents)) {
     return;
   }
@@ -35,7 +33,6 @@ void OpenAppDialog::Ask(const GURL& url,
       new OpenAppDialog(web_contents, url, initiating_origin, std::move(initiator_document));
   PageDialog::Words words;
   words.kind = BC_DIALOG_OPEN_APP;
-  // Chrome's elides the app's name to this in its title.
   constexpr size_t kMaxCommandCharsToDisplay = 32;
   std::u16string elided;
   gfx::ElideString(program_name, kMaxCommandCharsToDisplay, &elided);
@@ -48,8 +45,6 @@ void OpenAppDialog::Ask(const GURL& url,
                 url_formatter::FormatOriginForSecurityDisplay(*initiating_origin));
   words.accept = l10n_util::GetStringFUTF8(IDS_EXTERNAL_PROTOCOL_OK_BUTTON_TEXT, program_name);
   words.cancel = l10n_util::GetStringUTF8(IDS_EXTERNAL_PROTOCOL_CANCEL_BUTTON_TEXT);
-  // As Chrome's: the user may skip the question for the scheme from a trustworthy origin, unless
-  // policy says not.
   Profile* profile = Profile::FromBrowserContext(web_contents->GetBrowserContext());
   if (profile->GetPrefs()->GetBoolean(prefs::kExternalProtocolDialogShowAlwaysOpenCheckbox) &&
       ExternalProtocolHandler::MayRememberAllowDecisionsForThisOrigin(
@@ -64,7 +59,6 @@ void OpenAppDialog::Ask(const GURL& url,
                       base::BindOnce(&OpenAppDialog::Answered, dialog->weak_factory_.GetWeakPtr()));
 }
 
-// static
 bool OpenAppDialog::MayOpen(content::WebContents* contents) {
   if (!Tab::FromWebContents(contents)) {
     return true;
@@ -86,7 +80,6 @@ OpenAppDialog::~OpenAppDialog() {
 }
 
 void OpenAppDialog::Answered(const PageDialog::Reply& reply) {
-  // Answered, so there's nothing to take back.
   id_ = 0;
   if (reply.accept && web_contents()) {
     if (reply.checked && initiating_origin_) {
@@ -101,7 +94,6 @@ void OpenAppDialog::Answered(const PageDialog::Reply& reply) {
 }
 
 void OpenAppDialog::DidFinishNavigation(content::NavigationHandle* navigation) {
-  // As Chrome's dialogs over a page, it goes once the page goes to another site.
   if (!navigation->IsInPrimaryMainFrame() || !navigation->HasCommitted() ||
       net::registry_controlled_domains::SameDomainOrHost(
           navigation->GetPreviousPrimaryMainFrameURL(), navigation->GetURL(),
@@ -115,4 +107,4 @@ void OpenAppDialog::WebContentsDestroyed() {
   delete this;
 }
 
-}  // namespace browser_core
+}

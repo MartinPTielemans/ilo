@@ -4,8 +4,6 @@ import WebKit
 
 @testable import ilo
 
-/// Calendar files, passes and printing as the app does them: a real tab asks a server on this
-/// machine, and what the system's sheet would be given is what the browser holds for it.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct HandedFilesTests {
   nonisolated private static let walk = Data(
     """
@@ -53,7 +51,6 @@ import WebKit
       favicons: Favicons(directory: directory.appending(path: "favicons")), downloads: testDownloads(in: directory))
   }
 
-  /// A site with a page, and behind its other addresses the files a test follows links to.
   private func site() async throws -> Loopback {
     try await Loopback { request in
       switch request.path {
@@ -86,7 +83,6 @@ import WebKit
     return page
   }
 
-  /// The files under the test's directory, in one of its folders.
   private func files(in folder: String) -> [String] {
     let root = directory.appending(path: folder)
     guard let all = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
@@ -94,16 +90,12 @@ import WebKit
       .map(\.lastPathComponent)
   }
 
-  /// Whether nothing a sheet's file was fetched as is on the phone any more: not on its way,
-  /// not in the folder, and not in a list a later launch would read.
   private func nothingLeft(by downloads: Downloads) async -> Bool {
     await downloads.settled()
     let later = testDownloads(in: directory)
     await later.settled()
     return files(in: "parts").isEmpty && files(in: "files").isEmpty && later.list.isEmpty
   }
-
-  // MARK: Calendar files
 
   @Test func `a link to an invite brings up the sheet that adds it, asks nothing and keeps nothing`() async throws {
     let server = try await site()
@@ -117,7 +109,6 @@ import WebKit
     #expect(browser.prompt == nil)
     #expect(browser.downloads.list.isEmpty)
     #expect(await nothingLeft(by: browser.downloads))
-    // The page that led to it is still the page.
     #expect(await page.shows("/files"))
   }
 
@@ -184,7 +175,6 @@ import WebKit
 
     browser.openPrivateBehind(server.url("/walk.ics"))
     #expect(await eventually { server.requests.contains { $0.path == "/walk.ics" } })
-    // The page on screen answers after the one behind it was told no.
     #expect(await eventually { await browser.page?.shows("/files") == true })
     #expect(browser.adding == nil)
     #expect(browser.prompt == nil)
@@ -206,11 +196,8 @@ import WebKit
     browser.open(two)
     #expect(browser.adding == nil)
     #expect(browser.looking == two)
-    // A downloaded file is the user's: opening it never removes it.
     #expect(FileManager.default.fileExists(atPath: one.path))
   }
-
-  // MARK: Passes
 
   @Test func `a pass Wallet turns down is said to be, asks nothing first, and is a download on a yes`() async throws {
     let server = try await site()
@@ -220,7 +207,6 @@ import WebKit
 
     page.webView.load(URLRequest(url: server.url("/ticket.pkpass")))
     #expect(await eventually { browser.prompt != nil })
-    // The first thing asked is this, not whether to download it.
     guard case .unopened(.pass, name: "ticket.pkpass") = browser.prompt?.kind else {
       Issue.record("the pass wasn't offered as a download")
       return
@@ -235,7 +221,6 @@ import WebKit
     #expect(files(in: "files") == ["ticket.pkpass"])
     #expect(files(in: "parts").isEmpty)
 
-    // And on a no, it's gone.
     page.webView.load(URLRequest(url: server.url("/ticket.pkpass")))
     #expect(await eventually { browser.prompt != nil })
     browser.answer(false)
@@ -269,12 +254,10 @@ import WebKit
     #expect(Handed(type: "application/octet-stream", name: "walk.ICS") == .invite)
     #expect(Handed(type: nil, name: "tickets.pkpasses") == .pass)
     #expect(Handed(type: "application/zip", name: "tickets.pkpasses") == .pass)
-    // A page that says what it is isn't taken for what its name ends in.
     #expect(Handed(type: "text/html", name: "walk.ics") == nil)
     #expect(Handed(type: "application/pdf", name: "ticket.pkpass") == nil)
     #expect(Handed(type: "application/octet-stream", name: "boat.pdf") == nil)
 
-    // Its copy is named for what it is, so it opens as that from the list too.
     #expect(Handed.invite.named("event") == "event.ics")
     #expect(Handed.invite.named("walk.ics") == "walk.ics")
     #expect(Handed.pass.named("download") == "download.pkpass")
@@ -282,7 +265,6 @@ import WebKit
   }
 
   @Test func `a bundle's passes are read out of it, and no more of it than was said`() throws {
-    // Three files, deflated: two made-up passes and a note.
     let bundle = try #require(
       Data(
         base64Encoded:
@@ -292,23 +274,18 @@ import WebKit
     #expect(passes == [Data(String(repeating: "made-up pass one ", count: 40).utf8), Data(String(repeating: "made-up pass two ", count: 40).utf8)])
     #expect(Zip.files(in: bundle) { $0 == "notes.txt" } == [Data("not a pass".utf8)])
 
-    // A file bigger than may be read isn't, and no more files than may be are.
     #expect(Zip.files(in: bundle, most: 100) { $0.hasSuffix(".pkpass") }.isEmpty)
     #expect(Zip.files(in: bundle, count: 1) { $0.hasSuffix(".pkpass") }.count == 1)
-    // What isn't a zip, or is one cut short, holds nothing.
     #expect(Zip.files(in: Data("not a zip".utf8)) { _ in true }.isEmpty)
     #expect(Zip.files(in: bundle.prefix(200)) { _ in true }.isEmpty)
     #expect(Zip.files(in: Data(bundle.dropFirst(40))) { _ in true }.isEmpty)
 
-    // Made-up passes aren't signed: Wallet would take none of them.
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let file = directory.appending(path: "tickets.pkpasses")
     try bundle.write(to: file)
     #expect(Passes.read(file).isEmpty)
     #expect(FileKind.of(file) == .other)
   }
-
-  // MARK: Downloads beside them
 
   @Test func `a link that says to download its file asks, under the name the file comes with`() async throws {
     let server = try await site()
@@ -339,7 +316,6 @@ import WebKit
     let copy = try #require(await browser.copy(of: page))
     browser.shared = copy
     #expect(files(in: "parts") == ["timetable.pdf"])
-    // The sheet closing is this.
     browser.shared = nil
     #expect(await nothingLeft(by: browser.downloads))
     #expect(browser.downloads.list.isEmpty)
@@ -356,8 +332,6 @@ import WebKit
     #expect(files(in: "files") == ["boat.bin"])
   }
 
-  // MARK: Printing
-
   @Test func `a page's print() brings up the print sheet, once for a new page and once for each touch`() async throws {
     let server = try await site()
     let browser = browser()
@@ -368,7 +342,6 @@ import WebKit
     #expect(await eventually { browser.printing === page })
     browser.printed()
 
-    // A second call with no touch between them is a page keeping the sheet up.
     _ = await page.run("window.print()")
     _ = await page.run("return 1")
     #expect(browser.printing == nil)
@@ -378,7 +351,6 @@ import WebKit
     #expect(await eventually { browser.printing === page })
     browser.printed()
 
-    // A frame's call prints the page it's in.
     page.touchedPage()
     _ = await page.run("frames[0].print()")
     #expect(await eventually { browser.printing === page })
@@ -401,7 +373,6 @@ import WebKit
     #expect(!empty.canPrint)
     browser.print(empty)
     #expect(browser.printing == nil)
-    // A page that isn't the one on screen brings up no sheet.
     browser.print(page)
     #expect(browser.printing == nil)
   }
@@ -415,7 +386,6 @@ import WebKit
     #expect(await eventually { browser.printing != nil })
     let receipt = try #require(browser.printing)
     #expect(receipt !== page)
-    // Its close has been heard by the time it answers again.
     _ = await receipt.run("return 1")
     #expect(browser.page === receipt)
 
@@ -424,7 +394,6 @@ import WebKit
   }
 }
 
-/// A calendar file read for the sheet that adds its event.
 @Suite struct InviteTests {
   private let copenhagen = TimeZone(identifier: "Europe/Copenhagen")!
 
@@ -448,13 +417,11 @@ import WebKit
     #expect(named.start == date("2026-12-03T22:00:00Z"))
     #expect(named.zone?.identifier == "America/New_York")
 
-    // No zone: five o'clock on the phone's clock, wherever it is then.
     let floating = try #require(read("DTSTART:20261203T170000\r\nDURATION:PT1H30M"))
     #expect(floating.start == date("2026-12-03T16:00:00Z"))
     #expect(floating.end == date("2026-12-03T17:30:00Z"))
     #expect(floating.zone == nil)
 
-    // With no end said, it has none of its own.
     let moment = try #require(read("DTSTART:20261203T170000Z"))
     #expect(moment.end == moment.start)
   }
@@ -484,12 +451,10 @@ import WebKit
     #expect(invite.link == URL(string: "https://example.org/walk"))
     #expect(invite.alerts == [-900])
 
-    // A link that isn't to a page isn't one to follow from a calendar.
     #expect(read("DTSTART:20261203T170000Z\r\nURL:javascript:alert(1)")?.link == nil)
   }
 
   @Test func `a zone the phone has no name for is read from what the file says of it, summer and winter`() throws {
-    // As Outlook writes one.
     let zone = """
       BEGIN:VTIMEZONE\r
       TZID:W. Europe Standard Time\r
@@ -513,14 +478,11 @@ import WebKit
     #expect(winter.start == date("2026-12-03T16:00:00Z"))
     let summer = try #require(read("DTSTART;TZID=W. Europe Standard Time:20260703T170000", around: zone, zone: utc))
     #expect(summer.start == date("2026-07-03T15:00:00Z"))
-    // The days the clocks change, either side of the hour they do.
     #expect(read("DTSTART;TZID=W. Europe Standard Time:20260329T013000", around: zone, zone: utc)?.start == date("2026-03-29T00:30:00Z"))
     #expect(read("DTSTART;TZID=W. Europe Standard Time:20260329T033000", around: zone, zone: utc)?.start == date("2026-03-29T01:30:00Z"))
     #expect(read("DTSTART;TZID=W. Europe Standard Time:20261025T033000", around: zone, zone: utc)?.start == date("2026-10-25T02:30:00Z"))
 
-    // Without the file's word on it there's no saying when that is, and it isn't guessed.
     #expect(read("DTSTART;TZID=W. Europe Standard Time:20261203T170000") == nil)
-    // What a file says of a zone is read for one day, not for every day an event repeats on.
     #expect(read("DTSTART;TZID=W. Europe Standard Time:20261203T170000\r\nRRULE:FREQ=WEEKLY", around: zone) == nil)
   }
 
@@ -539,7 +501,6 @@ import WebKit
     #expect(yearly.repeats?.months == [12])
     #expect(yearly.repeats?.monthDays == [3])
 
-    // The calendar's own rule says the same.
     let rule = weekly.repeats?.rule
     #expect(rule?.frequency == .weekly)
     #expect(rule?.interval == 2)
@@ -552,13 +513,10 @@ import WebKit
     #expect(Invite.read(Data("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".utf8)) == nil)
     #expect(read("SUMMARY:No time") == nil)
     #expect(read("DTSTART:20261203T170000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20261210T170000Z") == nil)
-    // One day of a repeating event, moved or left out.
     #expect(read("DTSTART:20261203T170000Z\r\nRECURRENCE-ID:20261203T170000Z") == nil)
     #expect(read("DTSTART:20261203T170000Z\r\nRRULE:FREQ=WEEKLY\r\nEXDATE:20261210T170000Z") == nil)
-    // A way of repeating the calendar's own rule has no word for.
     #expect(read("DTSTART:20261203T170000Z\r\nRRULE:FREQ=DAILY;BYHOUR=9,17") == nil)
     #expect(read("DTSTART:20261203T170000Z\r\nRRULE:FREQ=HOURLY") == nil)
-    // An end before its start, a time that isn't one, a day with a time where the other has none.
     #expect(read("DTSTART:20261203T170000Z\r\nDTEND:20261203T160000Z") == nil)
     #expect(read("DTSTART:2026-12-03 17:00") == nil)
     #expect(read("DTSTART;VALUE=DATE:20261203\r\nDTEND:20261204T100000Z") == nil)

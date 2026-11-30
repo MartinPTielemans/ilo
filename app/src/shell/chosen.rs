@@ -1,18 +1,8 @@
-//! Several sidebar rows chosen at once, as Arc's ⌘-click and ⇧-click choose them, for what's
-//! done to them together: ⌘W closes them, ⇧⌘C copies their links, and ⌘D, New Folder and their
-//! menu pin, folder or move them, each as one step to undo. The tab shown stays the one shown;
-//! the others are drawn with the secondary fill. A plain click, Esc or another Space lets them
-//! go. A chosen folder stands for itself and what's in it: it moves whole, its links are copied,
-//! and ⌘W and ⌘D, which are a tab's, leave it be.
-
 use gpui::{Context, MouseDownEvent, SharedString};
 
 use super::{Edit, NEW_FOLDER, Shell, What};
 
 impl Shell {
-    /// The rows that can be chosen, in the sidebar's order: the shown Space's pinned tabs and
-    /// folders, outside closed folders, then its Today tabs, a today's folder's line not one of
-    /// them. A split view is one row, by its first tab.
     fn choosable_rows(&self) -> Vec<u64> {
         let (pinned, today) = self.rows();
         let space = self.shown_space();
@@ -24,9 +14,6 @@ impl Shell {
             .collect()
     }
 
-    /// A left press on `tab`'s row or segment: ⌘ chooses it and ⇧ the rows through it, and
-    /// returns true, as the press neither shows the tab nor drags it. A plain press lets the
-    /// chosen rows go, and is the row's own.
     pub(super) fn choose_by_press(
         &mut self,
         tab: u64,
@@ -37,8 +24,6 @@ impl Shell {
         match (command, shift) {
             (true, false) => self.choose_row(tab, cx),
             (false, true) => self.choose_through(tab, cx),
-            // A press on a chosen row keeps them, as it may be the start of a drag that takes them
-            // all; let go where it was, it's a click, and drop_row lets them go (#4170).
             (false, false) if self.chosen_with(self.row_of(tab)).len() > 1 => return false,
             _ => {
                 self.unchoose(cx);
@@ -48,8 +33,6 @@ impl Shell {
         true
     }
 
-    /// The chosen rows, in the sidebar's order, if `row` is one of them and there are several:
-    /// the rows a drag of `row` takes. Empty otherwise.
     pub(super) fn chosen_with(&self, row: u64) -> Vec<u64> {
         let rows = self.chosen_in_order();
         if rows.len() > 1 && rows.contains(&row) {
@@ -59,7 +42,6 @@ impl Shell {
         }
     }
 
-    /// ⌘-click on `tab`'s row: chooses it, with the row shown, or lets it go if it's chosen.
     pub(super) fn choose_row(&mut self, tab: u64, cx: &mut Context<Self>) {
         let rows = self.choosable_rows();
         let row = self.row_of(tab);
@@ -80,8 +62,6 @@ impl Shell {
         self.chosen_changed(cx);
     }
 
-    /// ⇧-click on `tab`'s row: chooses the rows from the one last ⌘-clicked, else the one shown,
-    /// through it, keeping those chosen already.
     pub(super) fn choose_through(&mut self, tab: u64, cx: &mut Context<Self>) {
         let rows = self.choosable_rows();
         let from = match self.chosen_from {
@@ -103,7 +83,6 @@ impl Shell {
         self.chosen_changed(cx);
     }
 
-    /// Lets the chosen rows go, and returns whether there were any.
     pub(super) fn unchoose(&mut self, cx: &mut Context<Self>) -> bool {
         if self.chosen.is_empty() {
             return false;
@@ -114,7 +93,6 @@ impl Shell {
         true
     }
 
-    /// Keeps only the chosen rows still in the sidebar, after the core reports the lists.
     pub(super) fn keep_chosen(&mut self, cx: &mut Context<Self>) {
         if self.chosen.is_empty() {
             return;
@@ -128,17 +106,14 @@ impl Shell {
     }
 
     fn chosen_changed(&mut self, cx: &mut Context<Self>) {
-        // A choice of the row shown alone is no choice.
         if self.chosen == [self.row_of(self.selected)] {
             self.chosen.clear();
         }
         let rows: Vec<String> = self.chosen_in_order().iter().map(u64::to_string).collect();
-        // check.sh reads this line.
         log!("browser: chosen {}", rows.join(" "));
         cx.notify();
     }
 
-    /// The chosen rows in the sidebar's order, but those in a chosen folder, which go with it.
     pub(super) fn chosen_in_order(&self) -> Vec<u64> {
         let space = self.shown_space();
         let in_chosen = |row: u64| {
@@ -154,7 +129,6 @@ impl Shell {
             .collect()
     }
 
-    /// The chosen rows that are tabs, which ⌘W and ⌘D act on.
     pub(super) fn chosen_tabs(&self) -> Vec<u64> {
         let rows = self.chosen_in_order();
         rows.into_iter()
@@ -162,7 +136,6 @@ impl Shell {
             .collect()
     }
 
-    /// The tabs of `rows`, each folder's in it, in the sidebar's order.
     fn tabs_of(&self, rows: &[u64]) -> Vec<u64> {
         (rows.iter())
             .flat_map(|&row| match self.is_folder(row) {
@@ -172,17 +145,13 @@ impl Shell {
             .collect()
     }
 
-    /// ⌘W with rows chosen closes them all, as Arc's does: Today's archive, as one step to undo,
-    /// and pinned tabs unload and keep their rows, as ⌘W does to one.
     pub(super) fn close_chosen(&mut self, cx: &mut Context<Self>) {
         let rows = self.chosen_tabs();
         let today = self.today();
-        // A split's panes reopen last first, as the core closes them in their order.
         let tabs: Vec<u64> = (rows.iter().filter(|row| today.contains(row)))
             .flat_map(|&row| self.panes(row).into_iter().rev())
             .collect();
         let show = self.shown_among(&tabs);
-        // Bottom up, as Close Tabs Below closes them, so each reopens at its place.
         for &row in rows.iter().rev() {
             self.browser.close(row, true, &|tab| self.url(tab), cx);
         }
@@ -200,8 +169,6 @@ impl Shell {
         );
     }
 
-    /// ⇧⌘C with rows chosen copies each of their pages' links, one a line, without tracking
-    /// parameters, as Arc's Copy URLs does.
     pub(super) fn copy_chosen(&mut self, cx: &mut Context<Self>) {
         let rows = self.chosen_in_order();
         let tabs = self.tabs_of(&rows);
@@ -214,20 +181,17 @@ impl Shell {
         }
     }
 
-    /// Whether ⌘D and the chosen rows' menu pin them: if any is a Today tab. Otherwise they unpin.
     pub(super) fn chosen_pin(&self) -> bool {
         let today = self.today();
         self.chosen.iter().any(|row| today.contains(row))
     }
 
-    /// Pins the chosen Today tabs, or unpins the chosen rows if all are pinned, in their order.
     pub(super) fn pin_chosen(&mut self, cx: &mut Context<Self>) {
         let pin = self.chosen_pin();
         let today = self.today();
         let mut rows: Vec<u64> = (self.chosen_tabs().into_iter())
             .filter(|row| today.contains(row) == pin)
             .collect();
-        // Pinning puts a tab at the bottom of the pinned tabs and unpinning at the top of Today.
         if !pin {
             rows.reverse();
         }
@@ -244,8 +208,6 @@ impl Shell {
         self.keep(what, (!edits.is_empty()).then_some(Edit::Many(edits)), cx);
     }
 
-    /// Moves the chosen rows to `space`, a Space of the same profile, in their order, and lets
-    /// them go.
     pub(super) fn move_chosen_to_space(&mut self, space: u64, cx: &mut Context<Self>) {
         let today = self.today();
         let (today_rows, pinned): (Vec<u64>, Vec<u64>) = self
@@ -253,8 +215,6 @@ impl Shell {
             .into_iter()
             .partition(|row| today.contains(row));
         let mut edits = Vec::new();
-        // A pinned tab or folder goes to the bottom of the Space's pinned tabs and a Today tab to
-        // the top of its Today.
         for row in pinned.into_iter().chain(today_rows.into_iter().rev()) {
             edits.extend(self.put_back(row));
             match self.is_folder(row) {
@@ -270,16 +230,10 @@ impl Shell {
         );
     }
 
-    /// The chosen rows' Add to Folder › New Folder: as `add_to_new_folder`.
     pub(super) fn folder_chosen(&mut self, cx: &mut Context<Self>) {
         self.add_to_new_folder(self.chosen_in_order(), cx);
     }
 
-    /// Add to Folder › New Folder pins `rows` into a new folder, in their order, named for their
-    /// site, with its name in a field to type over (#1088). Pinned tabs that share a parent, the
-    /// pinned tabs or one folder, get a folder in that, where the first of them was (#4169); a
-    /// Today tab's, or tabs apart, goes at the bottom of the pinned tabs, as Arc's New Folder with
-    /// Tabs does.
     pub(super) fn add_to_new_folder(&mut self, rows: Vec<u64>, cx: &mut Context<Self>) {
         let name = self.folder_name_for(&rows);
         let place = self.shown_space().and_then(|space| {
@@ -312,8 +266,6 @@ impl Shell {
         self.name_folder(folder, name, cx);
     }
 
-    /// Add to Folder › one of the Space's folders: `rows` go to its bottom, pinned, in their
-    /// order, as one step to undo (#1088).
     pub(super) fn add_to_folder(&mut self, rows: Vec<u64>, folder: u64, cx: &mut Context<Self>) {
         let Some(space) = self.shown_space() else {
             return;
@@ -322,7 +274,6 @@ impl Shell {
         let held = |row: &&u64| space.folder_of(**row) == folder && !moving.contains(row);
         let mut index = space.pinned.iter().filter(held).count();
         let mut edits = Vec::new();
-        // Not a folder into itself, or into one it holds.
         let holds = |row: u64| {
             let mut inside = folder;
             while inside != 0 && inside != row {
@@ -344,7 +295,6 @@ impl Shell {
         );
     }
 
-    /// Pins `row` at `index` in `folder`, a folder whole.
     fn put_in_folder(&mut self, row: u64, folder: u64, index: usize, cx: &mut Context<Self>) {
         match self.is_folder(row) {
             true => self.browser.move_folder(row, folder, index, cx),
@@ -352,8 +302,6 @@ impl Shell {
         }
     }
 
-    /// The name of a folder made from `rows`: their site's, if every tab in them is on one, else
-    /// New Folder.
     fn folder_name_for(&self, rows: &[u64]) -> SharedString {
         let tabs: Vec<(SharedString, SharedString)> = (self.tabs_of(rows).into_iter())
             .map(|tab| (self.page(tab).url, self.title(tab)))
@@ -365,9 +313,6 @@ impl Shell {
     }
 }
 
-/// The site every one of `tabs`, by URL and title, is on, by the name its titles give it, else its
-/// host without "www.": github.com's tabs, titled "Pull requests · GitHub", make "GitHub". None
-/// for tabs on different sites, or for a tab that isn't on a web site at all.
 pub(super) fn site_name<'a>(tabs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Option<String> {
     let mut site: Option<String> = None;
     let mut titles = Vec::new();
@@ -386,8 +331,6 @@ pub(super) fn site_name<'a>(tabs: impl IntoIterator<Item = (&'a str, &'a str)>) 
         titles.push(title);
     }
     let site = site?;
-    // A part of a title between the separators titles put round a site's name that spells one
-    // of the host's labels but its last, "GitHub" for github.com.
     let letters = |text: &str| -> String {
         text.chars()
             .filter(|c| c.is_alphanumeric())
@@ -409,8 +352,6 @@ pub(super) fn site_name<'a>(tabs: impl IntoIterator<Item = (&'a str, &'a str)>) 
 mod tests {
     use super::site_name;
 
-    /// A folder made from one site's tabs takes the site's name as its titles write it, else its
-    /// host; tabs on two sites, or a file, leave it New Folder.
     #[test]
     fn a_folder_of_one_sites_tabs_is_named_for_it() {
         let github = [

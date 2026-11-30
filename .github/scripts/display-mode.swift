@@ -1,7 +1,3 @@
-// `swift display-mode.swift <width> <height>` sets the main display to that mode, as System
-// Settings › Displays does, for good. check-mac.yml sets the hosted runner's 1024 by 768 screen to
-// 1920 by 1080 with it, as the checks' windows and the points they click are laid out for a screen
-// as big as the VMs' (#1554). Fails, naming the modes there are, when there's no such mode.
 import CoreGraphics
 import Foundation
 
@@ -11,7 +7,6 @@ guard arguments.count == 3, let width = Int(arguments[1]), let height = Int(argu
   exit(2)
 }
 let display = CGMainDisplayID()
-// With the 1x modes a scaled one hides, as the runner's display has only those.
 let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
 let modes = (CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode]) ?? []
 guard

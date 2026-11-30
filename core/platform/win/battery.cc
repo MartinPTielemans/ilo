@@ -19,8 +19,6 @@ namespace browser_core::platform {
 
 namespace {
 
-// winnt.h's GUID_BATTERY_PERCENTAGE_REMAINING and GUID_ACDC_POWER_SOURCE, which are defined in
-// uuid.lib, not linked here.
 constexpr GUID kPercentageRemaining = {
     0xa7ad8041, 0xb45a, 0x4cae, {0x87, 0xa3, 0xee, 0xcb, 0xb4, 0x68, 0xa9, 0xe1}};
 constexpr GUID kPowerSource = {
@@ -28,8 +26,6 @@ constexpr GUID kPowerSource = {
 
 class NoticeSource;
 
-// Where Windows' callbacks, on a thread of its own, hand a notice to the source. It outlives the
-// source, as a callback may still be running as the source goes, and then posts to nothing.
 struct Notices {
   scoped_refptr<base::SequencedTaskRunner> runner;
   base::WeakPtr<NoticeSource> source;
@@ -40,9 +36,6 @@ Notices& TheNotices() {
   return *notices;
 }
 
-// Samples as Windows says the remaining charge changed, or the computer was plugged in or out,
-// in place of Chromium's sampling each minute: an idle browser on mains never wakes for it.
-// Windows says both once as each is registered, so the first sample follows at once.
 class NoticeSource : public base::SamplingEventSource {
  public:
   ~NoticeSource() override {
@@ -78,7 +71,6 @@ class NoticeSource : public base::SamplingEventSource {
   void Sample() {
     if (!told_) {
       told_ = true;
-      // check.sh reads this line.
       LOG(ERROR) << "browser: battery sampled on Windows' notice";
     }
     sample_.Run();
@@ -90,10 +82,10 @@ class NoticeSource : public base::SamplingEventSource {
   base::WeakPtrFactory<NoticeSource> weak_{this};
 };
 
-}  // namespace
+}
 
 Battery OsBattery() {
   return {std::make_unique<NoticeSource>(), base::BatteryLevelProvider::Create()};
 }
 
-}  // namespace browser_core::platform
+}

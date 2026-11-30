@@ -1,16 +1,10 @@
-//! What a run keeps, what Claude Code is started with for it, the access a task comes back at, and
-//! how a kept conversation is removed: on a stand-in for the assistant the tests write themselves,
-//! never the user's own. Every id and path is made up.
-
 use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::agents::runner::{self, Launch, Server};
 
-/// When a task of these tests started, in seconds since 1970.
 const STARTED: u64 = 1_794_000_000;
 
-/// A folder of the test's own, as a profile's.
 fn profile(name: &str) -> PathBuf {
     static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -20,8 +14,6 @@ fn profile(name: &str) -> PathBuf {
     dir.canonicalize().unwrap()
 }
 
-/// A stand-in for the assistant in `dir`, which writes what it's run with beside itself and ends
-/// with `status`.
 #[cfg(unix)]
 fn stand_in(dir: &Path, status: i32) -> PathBuf {
     let script = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.ran\"\nexit {status}\n");
@@ -30,15 +22,12 @@ fn stand_in(dir: &Path, status: i32) -> PathBuf {
     program
 }
 
-/// A stand-in for the assistant in `dir` that runs `script`, once it can be run.
 #[cfg(unix)]
 fn script_in(dir: &Path, script: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let program = dir.join("claude");
     std::fs::write(&program, script).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // Another test's thread that forked while the script was open for writing holds it until its
-    // child runs, and it won't run meanwhile ("Text file busy"): run it until it does.
     for _ in 0..200 {
         match crate::child::command(&program).status() {
             Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
@@ -53,7 +42,6 @@ fn script_in(dir: &Path, script: &str) -> PathBuf {
     program
 }
 
-/// Where the stand-in writes what it was run with.
 fn ran(program: &Path) -> PathBuf {
     PathBuf::from(format!("{}.ran", program.display()))
 }
@@ -90,7 +78,6 @@ fn every_run_keeps_its_conversation_under_an_id_of_its_own() {
 fn a_kept_run_s_folder_of_conversations_is_named_as_claude_code_names_it() {
     let name = project_name(Path::new("/Users/a b/Kept tasks/1f.é🙂")).unwrap();
     assert_eq!(name, "-Users-a-b-Kept-tasks-1f----");
-    // A path whose name it would shorten keeps nothing.
     let deep = format!("/{}", "a".repeat(PROJECT_NAME_MAX));
     assert_eq!(project_name(Path::new(&deep)), None);
     assert!(project_name(Path::new(&deep[..PROJECT_NAME_MAX])).is_some());
@@ -110,15 +97,12 @@ fn a_kept_run_takes_its_id_where_a_run_that_keeps_nothing_says_so() {
         let at = args.iter().position(|arg| arg == flag).expect(flag);
         assert_eq!(args[at + 1], id.as_str());
         assert!(!args.iter().any(|arg| arg == KEEP_NOTHING || arg == other));
-        // Every other argument is there again, in its place: a run that goes on with a
-        // conversation has its tools, permissions and settings from this run alone.
         let mut rest = args.clone();
         rest.splice(at..=at + 1, [KEEP_NOTHING.to_string()]);
         assert_eq!(rest, nothing);
     }
 }
 
-/// A task comes back at the level it ended at, Full access too (#4360).
 #[test]
 fn a_task_comes_back_at_the_level_it_ended_at() {
     assert_eq!(comes_back(Tier::Full), Tier::Full);
@@ -134,7 +118,6 @@ fn an_id_is_a_uuid_that_nothing_prints() {
     assert_eq!(id.as_str().as_bytes()[14], b'4', "not a version 4 UUID");
     let printed = format!("{id:?} {:?}", Keep::Resume(id.clone()));
     assert!(!printed.contains(id.as_str()), "{printed}");
-    // What a run says on its way out may name it, and the log's line doesn't.
     let said = format!("No conversation found with session ID: {}", id.as_str());
     assert!(gone(&said));
     assert!(!without(&said, &id).contains(id.as_str()));
@@ -156,7 +139,6 @@ fn the_file_of_ids_holds_each_id_and_its_assistant_and_nothing_else() {
     let root = profile("file").join(FOLDER);
     let (mut kept, id) = (Kept::default(), Id::new());
     kept.hold("task-1", Cli::Claude, id.clone(), "Default", STARTED);
-    // Deleted from the Archive: its conversation is still to be removed.
     kept.of_mut("task-1").unwrap().past = None;
     kept.write(&root);
     let saved: Value = serde_json::from_slice(&std::fs::read(root.join(INDEX)).unwrap()).unwrap();
@@ -170,7 +152,6 @@ fn the_file_of_ids_holds_each_id_and_its_assistant_and_nothing_else() {
             .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
-    // A run after reads them as ones whose tasks went, and takes no id that isn't one.
     let other = json!([
         { "id": id.as_str(), "cli": "claude" },
         { "id": "../../elsewhere", "cli": "claude" },
@@ -185,11 +166,9 @@ fn the_file_of_ids_holds_each_id_and_its_assistant_and_nothing_else() {
         after.removing(|record| record.task.is_none()),
         [(id.clone(), Road::Program(Cli::Claude))]
     );
-    // With none left, the file and the folder go.
     after.removed(&id, true);
     after.write(&root);
     assert!(!root.exists());
-    // And with no file there's nothing to take.
     assert!(!after.read(&root));
     assert_eq!(after.count(), 0);
 }
@@ -211,8 +190,6 @@ fn removing_asks_the_assistant_for_the_tasks_folder_alone_then_removes_it() {
     assert!(!folder.exists());
 }
 
-/// A stand-in for Codex's app-server, which writes what it's asked and the home it's started in
-/// beside itself, lists two threads and deletes each; run with nothing, it ends at once.
 #[cfg(unix)]
 const CODEX: &str = r#"#!/bin/sh
 [ "$1" = app-server ] || exit 0
@@ -228,8 +205,6 @@ while IFS= read -r line; do
 done
 "#;
 
-/// Codex's threads go by its own app-server, in its home of ilo's, never the user's: each one it
-/// ran in the task's folder is deleted, found by that folder, and then the folder goes (#4507).
 #[cfg(unix)]
 #[test]
 fn removing_a_codex_task_deletes_its_threads_in_its_home_of_ilos() {
@@ -277,7 +252,6 @@ fn an_assistant_with_nothing_for_the_folder_counts_as_removed() {
     let dir = profile("nothing");
     let (root, id) = (dir.join(FOLDER), Id::new());
     let program = stand_in(&dir, 1);
-    // Its folder went missing meanwhile: the assistant is still asked, by the folder's path.
     assert!(remove(Cli::Claude, &program, None, &root, &id));
     assert!(ran(&program).exists());
     assert!(!folder(&root, &id).exists());
@@ -289,11 +263,9 @@ fn a_removal_that_failed_removes_nothing_of_ilos_either() {
     let dir = profile("failed");
     let (root, id) = (dir.join(FOLDER), Id::new());
     std::fs::create_dir_all(folder(&root, &id)).unwrap();
-    // The assistant crashed, or couldn't.
     let program = stand_in(&dir, 2);
     assert!(!remove(Cli::Claude, &program, None, &root, &id));
     assert!(folder(&root, &id).exists());
-    // The assistant isn't there.
     assert!(!remove(
         Cli::Claude,
         &dir.join("no-such-claude"),
@@ -302,7 +274,6 @@ fn a_removal_that_failed_removes_nothing_of_ilos_either() {
         &id
     ));
     assert!(folder(&root, &id).exists());
-    // The id stays held, marked, and goes once a later try removes it.
     let mut kept = Kept::default();
     kept.hold("task-1", Cli::Claude, id.clone(), "Default", STARTED);
     assert!(!kept.had("task-1"));
@@ -311,7 +282,6 @@ fn a_removal_that_failed_removes_nothing_of_ilos_either() {
         [(id.clone(), Road::Program(Cli::Claude))]
     );
     assert_eq!(kept.removing(|_| true), [], "removed twice at once");
-    // Its task is left with none, having had one, until the task itself goes.
     assert_eq!(kept.of("task-1"), None);
     assert!(kept.had("task-1") && !kept.had("task-2"));
     kept.removed(&id, false);
@@ -332,7 +302,6 @@ fn a_folder_that_points_elsewhere_removes_nothing() {
     let dir = profile("elsewhere");
     let (root, id) = (dir.join(FOLDER), Id::new());
     let program = stand_in(&dir, 0);
-    // Someone put a link where the task's folder would be, to a folder that isn't ilo's.
     let elsewhere = dir.join("Projects");
     std::fs::create_dir_all(elsewhere.join("mine")).unwrap();
     std::fs::create_dir_all(&root).unwrap();
@@ -340,7 +309,6 @@ fn a_folder_that_points_elsewhere_removes_nothing() {
     assert!(!remove(Cli::Claude, &program, None, &root, &id));
     assert!(!ran(&program).exists(), "the assistant was asked");
     assert!(elsewhere.join("mine").exists());
-    // And the folder of all of them, linked elsewhere, is still the only place one is in.
     let linked = dir.join("Linked");
     std::os::unix::fs::symlink(&elsewhere, &linked).unwrap();
     assert!(remove(Cli::Claude, &program, None, &linked, &id));
@@ -350,8 +318,6 @@ fn a_folder_that_points_elsewhere_removes_nothing() {
     assert!(elsewhere.join("mine").exists());
 }
 
-/// The assistant's command that removes every project's data is never ilo's to run: no source
-/// file of the agents' names its flag.
 #[test]
 fn no_code_asks_an_assistant_to_remove_everything() {
     let flag = ["--", "all"].concat();
@@ -367,7 +333,6 @@ fn no_code_asks_an_assistant_to_remove_everything() {
             let source = std::fs::read_to_string(&path).unwrap();
             let named = source
                 .match_indices(&flag)
-                // `--allowedTools` and its like are other flags.
                 .any(|(at, _)| !source[at + flag.len()..].starts_with(char::is_alphanumeric));
             assert!(!named, "{} names {flag}", path.display());
             read += 1;
@@ -376,9 +341,6 @@ fn no_code_asks_an_assistant_to_remove_everything() {
     assert!(read > 20, "read only {read} files");
 }
 
-/// A task has its row from its start, with no word of what was asked: if the browser goes without
-/// writing its end, the run after finds a task that failed at the time it started, and the name
-/// its agent gave it meanwhile.
 #[test]
 fn a_task_under_way_has_a_row_that_reads_as_one_that_broke_off() {
     let root = profile("under-way").join(FOLDER);
@@ -401,14 +363,9 @@ fn a_task_under_way_has_a_row_that_reads_as_one_that_broke_off() {
         after.left(),
         [(id.clone(), Road::Program(Cli::Claude), under_way)]
     );
-    // It's a row as any other's, so nothing takes it for one to remove.
     assert_eq!(after.removing(|record| record.past.is_none()), []);
 }
 
-/// Of a task that has ended the file says its title, how and when it ended, its profile and its
-/// card's id, and no more; a run after takes them back as they were written, and of a file someone changed,
-/// only what has their shape: an end it doesn't know leaves an id alone, a profile with a path
-/// in it names none, and a title is one line of a title's length.
 #[test]
 fn the_file_says_of_an_ended_task_its_title_its_end_and_its_profile() {
     let root = profile("past").join(FOLDER);
@@ -438,7 +395,6 @@ fn the_file_says_of_an_ended_task_its_title_its_end_and_its_profile() {
     assert_eq!(after.listed().collect::<Vec<_>>(), ["task-9"]);
     assert!(after.left().is_empty());
 
-    // Every end has its own word in the file and reads back as itself.
     for end in End::ALL {
         assert_eq!(
             End::ALL.into_iter().find(|each| each.id() == end.id()),
@@ -457,7 +413,6 @@ fn the_file_says_of_an_ended_task_its_title_its_end_and_its_profile() {
     let mut after = Kept::default();
     assert!(after.read(&root));
     let left = after.left();
-    // The newest to end first, and the one with no end the file knows isn't among them.
     assert_eq!(
         left.iter().map(|(id, ..)| id.clone()).collect::<Vec<_>>(),
         [long.clone(), elsewhere.clone()]
@@ -468,8 +423,6 @@ fn the_file_says_of_an_ended_task_its_title_its_end_and_its_profile() {
     assert_eq!(after.of("task-1").unwrap().profile, "");
 }
 
-/// A task deleted from the Archive, one whose conversation has gone and one being removed have
-/// an id alone in the file, as a conversation held only to be removed has.
 #[test]
 fn a_task_that_takes_no_reply_has_an_id_alone_in_the_file() {
     let root = profile("unlisted").join(FOLDER);
@@ -489,24 +442,18 @@ fn a_task_that_takes_no_reply_has_an_id_alone_in_the_file() {
     kept.of_mut("task-1").unwrap().past = past();
     assert_eq!(rows(&kept)[0]["title"], json!("Lisbon seats"));
     let alone = json!([{ "id": id.as_str(), "cli": "claude" }]);
-    // Deleted from the Archive.
     kept.of_mut("task-1").unwrap().past = None;
     assert_eq!(rows(&kept), alone);
-    // Its assistant no longer has it.
     kept.of_mut("task-1").unwrap().past = past();
     kept.of_mut("task-1").unwrap().gone = true;
     assert_eq!(rows(&kept), alone);
     assert_eq!(kept.listed().count(), 0);
-    // Being removed.
     kept.of_mut("task-1").unwrap().gone = false;
     assert_eq!(kept.removing(|_| true).len(), 1);
     assert_eq!(rows(&kept), alone);
     assert_eq!(kept.listed().count(), 0);
 }
 
-/// A task's row carries the names of the places its runs left something running in, and nothing
-/// else of them: read again, it holds each, and drops what isn't a place's name. A sweep of one
-/// that came clean takes it off the row that carried it, once.
 #[test]
 fn a_row_carries_the_places_its_runs_left_by_name_alone() {
     const PLACE: &str = "0123456789abcdef";
@@ -518,7 +465,6 @@ fn a_row_carries_the_places_its_runs_left_by_name_alone() {
     let saved = std::fs::read(root.join(INDEX)).unwrap();
     let mut saved: Value = serde_json::from_slice(&saved).unwrap();
     assert_eq!(saved[0]["left"], json!([PLACE]));
-    // As anything else could have written it.
     let other = ["../../tmp", "0123", "ABCDEF0123456789"];
     saved[0]["left"] = json!([PLACE, other[0], other[1], other[2], 5]);
     std::fs::write(root.join(INDEX), saved.to_string()).unwrap();
@@ -532,8 +478,6 @@ fn a_row_carries_the_places_its_runs_left_by_name_alone() {
     assert_eq!(again.came_clean(PLACE), None);
 }
 
-/// Many kept at once go a few at a time, never more (#4446): each is removed once, each success
-/// counts once, and each failure stays held and stuck, for a later try.
 #[test]
 fn many_are_removed_a_few_at_a_time_and_a_failure_stays_stuck() {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -549,7 +493,6 @@ fn many_are_removed_a_few_at_a_time_and_a_failure_stays_stuck() {
             STARTED,
         );
     }
-    // Every seventh can't be removed.
     let fails = |id: &Id| ids.iter().position(|each| each == id).unwrap() % 7 == 0;
     let failing = ids.iter().filter(|id| fails(id)).count();
     let removing = kept.removing(|_| true);
@@ -563,7 +506,6 @@ fn many_are_removed_a_few_at_a_time_and_a_failure_stays_stuck() {
         let running = now.fetch_add(1, Ordering::SeqCst) + 1;
         most.fetch_max(running, Ordering::SeqCst);
         asked.fetch_add(1, Ordering::SeqCst);
-        // Long enough for the others to start meanwhile, as an assistant's run is.
         std::thread::sleep(Duration::from_millis(5));
         now.fetch_sub(1, Ordering::SeqCst);
         !fails(id)
@@ -572,7 +514,6 @@ fn many_are_removed_a_few_at_a_time_and_a_failure_stays_stuck() {
     assert!(most <= AT_ONCE, "{most} at once");
     assert!(most > 1, "one at a time");
     assert_eq!(asked.load(Ordering::SeqCst), MANY, "each is asked once");
-    // Each comes back once, with what came of it.
     let mut back: Vec<&Id> = removed.iter().map(|((id, _), _)| id).collect();
     back.sort_by_key(|id| id.as_str().to_string());
     back.dedup();
@@ -584,7 +525,6 @@ fn many_are_removed_a_few_at_a_time_and_a_failure_stays_stuck() {
     let succeeded = removed.iter().filter(|(_, removed)| *removed).count();
     assert_eq!(succeeded, MANY - failing);
     assert_eq!((kept.count(), kept.stuck()), (failing, failing));
-    // A later try takes the stuck ones alone.
     let again: Vec<Id> = kept
         .removing(|_| true)
         .into_iter()
@@ -594,7 +534,6 @@ fn many_are_removed_a_few_at_a_time_and_a_failure_stays_stuck() {
     assert!(again.iter().all(fails));
 }
 
-/// Fewer to remove than run at once start no more runs than there are; none starts none.
 #[test]
 fn a_few_or_none_to_remove_run_as_they_are() {
     assert_eq!(remove_each(Vec::<u8>::new(), AT_ONCE, |_| true), []);
@@ -603,13 +542,11 @@ fn a_few_or_none_to_remove_run_as_they_are() {
     assert_eq!(removed, [(1, true), (2, false)]);
 }
 
-/// The assistant's own runs remove each of many, a few at once, each folder alone.
 #[cfg(unix)]
 #[test]
 fn many_removals_each_ask_the_assistant() {
     let dir = profile("many");
     let root = dir.join(FOLDER);
-    // Each run marks, beside it, the folder it was asked for; its run here to start marks none.
     let program = script_in(&dir, "#!/bin/sh\n[ -z \"$2\" ] || : > \"$2.purged\"\n");
     let ids: Vec<Id> = (0..12).map(|_| Id::new()).collect();
     for id in &ids {
@@ -625,9 +562,6 @@ fn many_removals_each_ask_the_assistant() {
     }
 }
 
-/// The folders a thread recorded under `projects` are in the file of ids, each row's, so a launch
-/// after removes them: and a file someone changed names no folder that isn't shaped as a kept
-/// run's own, under a folder named `projects`, by its whole path.
 #[test]
 fn the_file_keeps_each_threads_projects_folders_and_no_other() {
     let dir = profile("projects-file");
@@ -640,7 +574,6 @@ fn the_file_keeps_each_threads_projects_folders_and_no_other() {
     kept.hold("task-1", Cli::Claude, id.clone(), "Default", STARTED);
     kept.made("task-1", &own(&id));
     kept.made("task-1", &own(&id));
-    // Never one of another shape, which no box names.
     kept.made("task-1", &projects.join("-Users-someone-Code-app"));
     assert_eq!(kept.projects_of(&id), [own(&id)]);
     kept.write(&root);
@@ -657,7 +590,6 @@ fn the_file_keeps_each_threads_projects_folders_and_no_other() {
         path(projects.join("-Users-someone-Code-app")),
         path(claude.join("elsewhere").join(&shaped)),
         path(Path::new("relative/projects").join(&shaped)),
-        // As text: a join resolves `..` in a Windows `\\?\` path.
         format!("{}{sep}..{sep}projects{sep}{shaped}", path(projects.clone())),
         path(projects.join(&shaped)),
     ]}]);
@@ -667,8 +599,6 @@ fn the_file_keeps_each_threads_projects_folders_and_no_other() {
     assert_eq!(after.projects_of(&other), [projects.join(&shaped)]);
 }
 
-/// Removing what a boxed thread kept removes the folders it recorded and its own, without asking
-/// the assistant, and leaves the rest of `projects` as it was.
 #[cfg(unix)]
 #[test]
 fn removing_a_boxed_threads_folders_asks_the_assistant_nothing() {
@@ -687,6 +617,5 @@ fn removing_a_boxed_threads_folders_asks_the_assistant_nothing() {
     assert!(own.symlink_metadata().is_err());
     assert!(!folder(&root, &id).exists());
     assert!(theirs.join("conversation.jsonl").exists());
-    // Gone already is as good as removed.
     assert!(remove_projects(&[own], &root, &id));
 }

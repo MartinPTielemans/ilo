@@ -1,7 +1,3 @@
-//! Google's Gemini API with the user's key. Its listing gives each model's context and whether it
-//! thinks; the levels it takes are this file's table. Its calls come without ids, so each is given
-//! one, and the signature its reasoning leaves on a call goes back on that call.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -124,8 +120,6 @@ impl Wire for Gemini {
     }
 }
 
-/// The conversation as contents, each run of one side's items one content. A signature of
-/// Gemini's goes on the call after it.
 fn contents(items: &[Item]) -> Vec<Value> {
     let mut contents: Vec<Value> = Vec::new();
     let mut signature = None;
@@ -181,8 +175,6 @@ fn part(part: &Part) -> Value {
     }
 }
 
-/// A turn's chunks: its end is the chunk with a finish reason, said once the stream closes, as
-/// the last usage comes with it.
 #[derive(Default)]
 struct Chunks {
     thought: String,

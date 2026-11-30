@@ -1,5 +1,3 @@
-// The C API in public/browser_core.h, over the core's C++.
-
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -155,7 +153,6 @@
 
 namespace {
 
-// Whether a tab's page has a device open, or scans for Bluetooth ones.
 bool UsesDevice(content::WebContents* contents) {
   using Kind = content::WebContentsCapabilityType;
   return contents &&
@@ -164,8 +161,6 @@ bool UsesDevice(content::WebContents* contents) {
                              [&](Kind kind) { return contents->IsCapabilityActive(kind); });
 }
 
-// The Space the favorite |tab| is given from, as it's in none: the one its window shows, if that
-// shows it among its favorites, else the first of the user's that does. Null if none does.
 browser_core::Space* ShowingFavorite(bc_id tab) {
   const auto shows = [tab](const browser_core::Space* space) {
     return space && !space->agent() && !space->own() &&
@@ -181,8 +176,6 @@ browser_core::Space* ShowingFavorite(bc_id tab) {
   return it == spaces.end() ? nullptr : *it;
 }
 
-// Closes the Picture in Picture window of |contents|' page, Chrome's floating one for a video or
-// one its page opened for a document, if it has one. The video plays on in its page.
 void ClosePictureInPicture(content::WebContents* contents) {
   PictureInPictureWindowManager* manager = PictureInPictureWindowManager::GetInstance();
   if (contents && manager->IsInPictureInPicture() && manager->GetWebContents() == contents) {
@@ -194,15 +187,12 @@ gfx::Rect ToRect(bc_rect rect) {
   return gfx::ToEnclosingRect(gfx::RectF(rect.x, rect.y, rect.width, rect.height));
 }
 
-// The window's widget while it's open. As the browser quits, Chromium can destroy its native window
-// before the core's Window goes, leaving a closed widget with no native widget behind it (#474).
 views::Widget* OpenWidget(bc_id id) {
   browser_core::Window* window = browser_core::Window::FromId(id);
   views::Widget* widget = window ? window->widget() : nullptr;
   return widget && !widget->IsClosed() ? widget : nullptr;
 }
 
-// Copies up to |capacity| bytes of |text| into |to|, ending in a NUL, and returns its length.
 size_t CopyString(const std::string& text, char* to, size_t capacity) {
   if (capacity > 0) {
     const size_t length = std::min(capacity - 1, text.size());
@@ -212,27 +202,20 @@ size_t CopyString(const std::string& text, char* to, size_t capacity) {
   return text.size();
 }
 
-// The page |id| is at, which pinning it pins it at.
 GURL PageUrlOf(bc_id id) {
   const browser_core::Tab* tab = browser_core::Tab::Get(id);
   return tab ? tab->Url() : GURL();
 }
 
-// After |id| was pinned, unpinned or moved, with the rest of its split.
 void SplitMoved(browser_core::Space& space, bc_id id) {
   for (bc_id pane : space.Panes(id)) {
     if (browser_core::Tab* tab = browser_core::Tab::Get(pane)) {
-      // Handled now, so a pinned tab unpinned unseen has 12 hours in Today before it's archived.
       tab->set_last_seen(base::Time::Now());
-      // Whether it's away from its pinned URL.
       tab->StateChanged();
     }
   }
 }
 
-// The profile of the Space the window shows, which what it opens and suggests comes from: for a
-// private window's, the off-the-record one, or null once its session has gone, as only opening a
-// private window starts one.
 Profile* ProfileOf(const browser_core::Window& window) {
   const browser_core::Space* space = browser_core::Space::FromId(window.space());
   Profile* profile = browser_core::ProfileFor(space ? space->profile() : std::string());
@@ -240,12 +223,6 @@ Profile* ProfileOf(const browser_core::Window& window) {
                                                      : profile;
 }
 
-// Loads |url| in the tab, as Chrome loads what's typed in its location bar or a bookmark, or with
-// |transition| a link a site gave (tab_follow), giving a tab without its page one first. With
-// |typed_http| it's an http address the user wrote out, which loads as written (TypedHttp). With
-// |new_group| the page starts a browsing group of its own, cut from every window the tab's last
-// page opened or was opened by, as a typed load to another site is, and to the same site too.
-// Gives the id of the navigation it started, or 0 if it started none in Chromium's page.
 int64_t LoadInTab(bc_id id,
                   const GURL& url,
                   ui::PageTransition transition,
@@ -256,8 +233,6 @@ int64_t LoadInTab(bc_id id,
   if (!tab) {
     return 0;
   }
-  // Not a link: the user starts something else in the tab, so closing a tab no longer leads back
-  // to where it came from, as Chrome's tab strip forgets on a typed or bookmark navigation.
   browser_core::Space* space = browser_core::Space::Holding(id);
   if (space && !ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK)) {
     space->ForgetOpeners();
@@ -272,8 +247,6 @@ int64_t LoadInTab(bc_id id,
       started = Navigate(&params);
       return;
     }
-    // Chrome's Navigate has no way to ask for a new group, so the load is the one it would start in
-    // the tab itself (LoadURLInContents), with the group asked for.
     content::NavigationController::LoadURLParams load =
         LoadURLParamsFromNavigateParams(contents, &params);
     load.force_new_browsing_instance = true;
@@ -282,40 +255,29 @@ int64_t LoadInTab(bc_id id,
   return started ? started->GetNavigationId() : 0;
 }
 
-// Loads |url| in the tab itself as a link, a pinned tab going away from its pinned URL, if it may
-// load that way (tab_follow::MayLoad), and returns whether it does. The UI's bc_tab_follow and
-// an agent's bc_agent_navigate both load through it; an agent's starts a new browsing group
-// (|new_group|), so a site it left keeps no hold on its tab through a window it opened. |load|
-// hears the id of the navigation it started, as LoadInTab gives it.
 bool FollowInTab(bc_id id, const GURL& url, bool new_group, int64_t* load = nullptr) {
   if (!browser_core::tab_follow::MayLoad(url) || !browser_core::Window::PageOf(id)) {
     return false;
   }
   const int64_t started =
-      LoadInTab(id, url, browser_core::tab_follow::kTransition, /*typed_http=*/false, new_group);
+      LoadInTab(id, url, browser_core::tab_follow::kTransition, false, new_group);
   if (load) {
     *load = started;
   }
   return true;
 }
 
-// The loaded profile |profile_id| names, or null.
 Profile* LoadedProfile(bc_id profile_id) {
   const std::string dir = browser_core::ProfileDir(profile_id);
-  // ProfileFor gives the first profile for one that isn't loaded.
   Profile* profile = dir.empty() ? nullptr : browser_core::ProfileFor(dir);
   return profile && browser_core::DirOf(profile) == dir ? profile : nullptr;
 }
 
-// The folder of the profile |profile_id| names, or with 0 the start profile's: empty for one that
-// isn't a profile.
 std::string FolderOf(bc_id profile_id) {
   return profile_id ? browser_core::ProfileDir(profile_id)
                     : browser_core::DirOf(browser_core::StartProfile());
 }
 
-// The agent |agent|'s Space in the profile whose folder is |profile|, or with an empty one the
-// agent's last made, as agent_space_rule finds it; null for none.
 browser_core::Space* AgentSpace(std::string_view agent, std::string_view profile) {
   const std::vector<browser_core::Space*> all = browser_core::Space::All();
   std::vector<browser_core::agent_space_rule::AgentSpace> spaces;
@@ -329,14 +291,12 @@ browser_core::Space* AgentSpace(std::string_view agent, std::string_view profile
   return at < 0 ? nullptr : all[static_cast<size_t>(at)];
 }
 
-// Which session of its profile |space| is in, for the agent's Space rules.
 browser_core::agent_space_rule::Session SessionOf(const browser_core::Space* space) {
   using browser_core::agent_space_rule::Session;
   return !space ? Session::kNone
                 : (space->private_session() ? Session::kPrivate : Session::kProfiles);
 }
 
-// The window whose Browser holds the pages of the agent's Space |space|, or null for none.
 browser_core::Window* HostOf(const browser_core::Space& space) {
   const std::vector<browser_core::Window*> all = browser_core::Window::All();
   std::vector<browser_core::agent_space_rule::HostWindow> windows;
@@ -353,7 +313,7 @@ browser_core::Window* HostOf(const browser_core::Space& space) {
   return at < 0 ? nullptr : all[static_cast<size_t>(at)];
 }
 
-}  // namespace
+}
 
 int bc_main(int argc, const char** argv, const bc_host* host) {
   return browser_core::Run(argc, argv, host ? *host : bc_host{});
@@ -404,7 +364,7 @@ void* bc_window_wayland_surface(bc_id id, double* width, double* height) {
 
 void bc_window_ui_takes_keyboard(bc_id id) {
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
-  browser_core::platform::UITakesKeyboard(OpenWidget(id), /*until_page=*/false);
+  browser_core::platform::UITakesKeyboard(OpenWidget(id), false);
 #endif
   if (browser_core::Window* window = browser_core::Window::FromId(id)) {
     window->UIAsksForKeyboard();
@@ -413,7 +373,7 @@ void bc_window_ui_takes_keyboard(bc_id id) {
 
 void bc_window_ui_holds_keyboard(bc_id id) {
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
-  browser_core::platform::UITakesKeyboard(OpenWidget(id), /*until_page=*/true);
+  browser_core::platform::UITakesKeyboard(OpenWidget(id), true);
 #endif
 }
 
@@ -536,10 +496,8 @@ void bc_clipboard_read_text(void (*done)(void* context, const char* text), void*
   if (!done) {
     return;
   }
-  // The context as a number, as the core never reads what it points to. Chromium answers during
-  // the read when it holds the selection itself, so the answer goes in a task of its own.
   ui::Clipboard::GetForCurrentThread()->ReadText(
-      ui::ClipboardBuffer::kCopyPaste, /*data_dst=*/std::nullopt,
+      ui::ClipboardBuffer::kCopyPaste, std::nullopt,
       base::BindOnce(
           [](void (*done)(void* context, const char* text), uintptr_t context,
              std::u16string text) {
@@ -600,7 +558,6 @@ void bc_window_ui_text_input(bc_id id, bool focused, double x, double y, double 
 #endif
 }
 
-// Declared in browser_core.h by the header batch that takes them.
 extern "C" BC_EXPORT void bc_app_window_text_input(void* surface, bool focused, double x, double y,
                                                    double height) {
 #if BUILDFLAG(IS_LINUX)
@@ -653,7 +610,7 @@ bc_id bc_window_open_saved(size_t index, bc_rect bounds, void* ui_view) {
     return 0;
   }
   browser_core::Window* window =
-      browser_core::Window::Open(ToRect(bounds), ui_view, /*behind=*/true);
+      browser_core::Window::Open(ToRect(bounds), ui_view, true);
   if (!window) {
     return 0;
   }
@@ -721,8 +678,6 @@ bc_id bc_space_create_for_agent(const char* name,
   }
   browser_core::Space* space = browser_core::Space::Create(
       name ? name : "", 0, browser_core::Space::Agent{.id = agent, .name = agent_name});
-  // In its profile from the start, so no tab ever opens in it with another's sign-ins; until the
-  // profile has loaded, bc_agent_open_tab there opens nothing.
   space->SetProfile(dir);
   browser_core::LoadProfiles({dir}, base::DoNothing());
   return space->id();
@@ -737,7 +692,6 @@ bc_id bc_space_create_for_agent_private(const char* name,
       !window_space->own() || !window_space->off_the_record()) {
     return 0;
   }
-  // Only while the session runs: one that has ended, its window closing, is never handed out.
   const std::string& dir = window_space->profile();
   Profile* profile = browser_core::ProfileFor(dir);
   if (!profile || browser_core::DirOf(profile) != dir || !browser_core::PrivateProfileOf(profile)) {
@@ -755,7 +709,6 @@ bc_id bc_space_create_for_agent_private(const char* name,
   }
   browser_core::Space* space = browser_core::Space::Create(
       name ? name : "", 0, browser_core::Space::Agent{.id = agent, .name = agent_name});
-  // In the session before it has a tab, so none ever opens in it with the profile's own cookies.
   space->SetPrivateSession();
   space->SetProfile(dir);
   return space->id();
@@ -779,12 +732,10 @@ bool bc_agent_may_act(const char* agent,
                       size_t capacity,
                       int* failure) {
   content::WebContents* contents = browser_core::Tab::FromId(tab);
-  // An action no agent may do is refused whatever the tab, so that's the reason given.
   std::string refused = browser_core::RefusedAction(action ? action : "");
   bc_agent_failure code = refused.empty() ? BC_AGENT_FAILURE_NONE : BC_AGENT_FAILURE_ACTION;
   if (refused.empty() && tab && !browser_core::Tab::Get(tab) &&
       browser_core::FromEarlierLaunch(tab)) {
-    // Its id is from before the browser last started, and names no tab now (#1449).
     refused = "The browser restarted, so the tabs you knew are gone. Call list_tabs for the tabs "
               "open now.";
     code = BC_AGENT_FAILURE_RESTARTED;
@@ -798,7 +749,6 @@ bool bc_agent_may_act(const char* agent,
     code = BC_AGENT_FAILURE_HELD;
   }
   if (refused.empty() && contents) {
-    // The user's clicks there are Point's until they send or close it.
     const browser_core::PagePoint* point = browser_core::PagePoint::FromWebContents(contents);
     if (point && point->on()) {
       refused = "The user is pointing at this page. Try again once they've answered.";
@@ -807,7 +757,6 @@ bool bc_agent_may_act(const char* agent,
   }
   if (refused.empty() && contents &&
       browser_core::Tab::FromWebContents(contents)->system_page()) {
-    // Its Space never switches a tab there, but the rule is the core's to keep, not the UI's.
     refused =
         "The tab shows its page in the system's engine, where the browser can't keep an agent's "
         "rules.";
@@ -843,8 +792,6 @@ size_t bc_agent_disconnected(const char* agent) {
 
 int bc_agent_close_tab(const char* agent, bc_id tab, bool discard) {
   const browser_core::Tab* closing = browser_core::Tab::Get(tab);
-  // A tab the user handed the agent is the user's, and no agent's close closes it: the app
-  // returns it instead (bc_tab_return_from_agent).
   if (!agent || !closing || !browser_core::Space::AgentMayAct(agent, tab) ||
       browser_core::IsHeld(tab) || browser_core::handed::Of(tab)) {
     return BC_AGENT_CLOSE_REFUSED;
@@ -863,8 +810,6 @@ int bc_agent_archive_tab(const char* agent, bc_id tab, bool discard) {
 }
 
 bool bc_tab_take_back(bc_id tab) {
-  // Theirs by their own press, which a tab they hold already isn't made: a hold made for them, as
-  // at a handoff, stays what it is until they hand the tab back.
   if (!browser_core::IsHeld(tab)) {
     browser_core::handed::TakenOver(tab);
   }
@@ -874,10 +819,6 @@ bool bc_tab_take_back(bc_id tab) {
 
 namespace {
 
-// What handed_give_rule asks of |tab|, which |from| holds or, for a |favorite|, shows, as the user
-// would give it into |to|, or with none into an agent's Space of its own profile. |left| is what's
-// kept of it as it leaves (handed::Leaving). Only reads, of what the core has: the give and
-// bc_tab_may_be_given both ask it, so the answer is one fact.
 browser_core::handed_give_rule::Tab GiveFacts(bc_id tab,
                                               const browser_core::Space& from,
                                               bool favorite,
@@ -892,8 +833,6 @@ browser_core::handed_give_rule::Tab GiveFacts(bc_id tab,
   return {
       .users = !from.agent() && !from.own(),
       .to_agent = !to || to->agent().has_value(),
-      // A tab that may be given is in a profile's own session, so never in a private session's
-      // Space, whose pages keep nothing.
       .same_profile = !to || (profile == to->profile() && !to->private_session()),
       .live_folder = left.pin &&
                      std::ranges::any_of(left.pin->folders,
@@ -917,11 +856,10 @@ browser_core::handed_give_rule::Tab GiveFacts(bc_id tab,
   };
 }
 
-}  // namespace
+}
 
 bool bc_tab_give_to_agent(bc_id tab, bc_id space) {
   browser_core::Space* from = browser_core::Space::Holding(tab);
-  // A favorite is in no Space, and is given from the one that shows it.
   const bool favorite = !from && browser_core::Favorites::Has(tab);
   if (favorite) {
     from = ShowingFavorite(tab);
@@ -932,14 +870,8 @@ bool bc_tab_give_to_agent(bc_id tab, bc_id space) {
     return false;
   }
   content::WebContents* contents = browser_core::Tab::FromId(tab);
-  // Where it leaves, for its way back (handed.h): its place, the split view it leaves with the
-  // give, as a tab taken out of one by hand does, and a pinned tab's pin, which it goes without.
-  // A favorite leaves its tile, which the give has a tab without a page keep.
   browser_core::handed::Mark left = favorite ? browser_core::handed::Mark{.home = from->id()}
                                              : browser_core::handed::Leaving(*from, tab);
-  // The page goes as it is, with its profile's logins, so never into another profile's Space,
-  // where it would load again. And only a tab that may be handed: the app asks the same before it
-  // gives one, and the rule holds here whatever asked.
   if (!browser_core::handed_give_rule::MayGive(GiveFacts(tab, *from, favorite, to, left))) {
     return false;
   }
@@ -947,49 +879,36 @@ bool bc_tab_give_to_agent(bc_id tab, bc_id space) {
       [&] {
         if (browser_core::Arrange* arrange =
                 contents ? browser_core::Arrange::FromWebContents(contents) : nullptr) {
-          arrange->End(/*tell=*/true);
+          arrange->End(true);
         }
       },
       [&] {
-        // Pointing for one agent never goes on in another's Space.
         if (browser_core::PagePoint* point =
                 contents ? browser_core::PagePoint::FromWebContents(contents) : nullptr;
             point && point->on() && point->agent() != to->agent()->id) {
-          point->End(/*tell=*/true);
+          point->End(true);
         }
         if (favorite) {
           left.tile = browser_core::Window::GiveFavorite(tab, space);
         } else {
-          browser_core::Window::MoveToSpace(tab, space, /*to_agent=*/true);
+          browser_core::Window::MoveToSpace(tab, space, true);
         }
         return browser_core::Space::Holding(tab) == to;
       });
   if (!moved) {
     return false;
   }
-  // A page in the system's engine goes on in Chromium's, at the page it was on, as no agent's Space
-  // shows the system's. Moved first, so its load is the agent's page's, which waits for the user's
-  // session from the system's store (system_engine.h). Its history there stays behind, as it does
-  // when the user turns the site off.
   if (browser_core::Tab* given = contents ? browser_core::Tab::FromWebContents(contents) : nullptr;
       given && given->system_page()) {
     const GURL url = given->system_page()->url();
     given->UseChromium(url);
   }
-  // A card's video ends with the give, and only with one that happened, and a Picture in Picture
-  // window closes with it: a page in an agent's Space has neither (agent_space_rule.h).
   browser_core::EndCardVideo(tab);
   ClosePictureInPicture(contents);
   browser_core::handed::Given(tab, std::move(left));
-  // A print preview the user had open over it doesn't ride into the agent's Space, nor a
-  // certificate chooser or anything else Chrome was asking them there.
   browser_core::ClosePrintPreview(browser_core::Tab::FromId(tab));
   browser_core::CloseTabDialogs(browser_core::Tab::FromId(tab));
-  // No window shows it any more, and it had the size of the pane it was in: the size a watch gives
-  // it from here, as each of the agent's has. Back with the user, it takes the frame of the window
-  // that shows it.
   browser_core::Window::GiveAgentPageItsSize(browser_core::Tab::FromId(tab));
-  // One the user took back from an agent before is the agent's now.
   browser_core::HandBack(tab);
   return true;
 }
@@ -1008,7 +927,6 @@ bc_id bc_tab_handed_tile(bc_id tile) {
 
 bool bc_tab_may_be_given(bc_id tab) {
   const browser_core::Space* from = browser_core::Space::Holding(tab);
-  // As the give: a favorite is in no Space, and is given from the one that shows it.
   const bool favorite = !from && browser_core::Favorites::Has(tab);
   if (favorite) {
     from = ShowingFavorite(tab);
@@ -1020,7 +938,7 @@ bool bc_tab_may_be_given(bc_id tab) {
                                               ? browser_core::handed::Mark{.home = from->id()}
                                               : browser_core::handed::Leaving(*from, tab);
   return browser_core::handed_give_rule::MayGive(
-      GiveFacts(tab, *from, favorite, /*to=*/nullptr, left));
+      GiveFacts(tab, *from, favorite, nullptr, left));
 }
 
 bool bc_agent_hand_off(const char* agent, bc_id tab) {
@@ -1028,8 +946,6 @@ bool bc_agent_hand_off(const char* agent, bc_id tab) {
     return false;
   }
   browser_core::Hold(tab);
-  // What the agent started there stops with the handoff, as Take Over stops it, so none of it
-  // lands in the page the user has now. Its session stays, for when they hand the tab back.
   browser_core::AgentPage::SessionEnded(tab);
   return true;
 }
@@ -1090,16 +1006,12 @@ void bc_pdf_drop(bc_id read) {
 
 bc_id bc_agent_open_tab(const char* agent, bc_id profile, const char* url) {
   const GURL target(url ? url : "");
-  // A profile named that isn't one has no folder, and so no Space.
   const std::string dir = profile ? browser_core::ProfileDir(profile) : std::string();
   if (!agent || !*agent || !target.SchemeIsHTTPOrHTTPS() || (profile && dir.empty())) {
     return 0;
   }
   browser_core::Space* space = AgentSpace(agent, dir);
-  // The window whose Browser holds the Space's pages (agent_space_rule::HostIn).
   browser_core::Window* window = space ? HostOf(*space) : nullptr;
-  // Only the Space's own profile, loaded: never the one Chrome gives in its place meanwhile. In a
-  // private session, its off-the-record profile while it runs, and nothing once it has ended.
   Profile* given = space ? browser_core::ProfileFor(space->profile()) : nullptr;
   Profile* in = given && browser_core::agent_space_rule::OpensIn(space->profile(),
                                                                 browser_core::DirOf(given))
@@ -1108,16 +1020,15 @@ bc_id bc_agent_open_tab(const char* agent, bc_id profile, const char* url) {
   if (in && space->private_session()) {
     in = browser_core::PrivateProfileOf(in);
   }
-  // The agent's from before its page starts, so its first request is an agent's (#2660).
   int64_t load = 0;
   content::WebContents* contents =
       window && in ? window->OpenHeld(*space, in, target, &load) : nullptr;
   if (!contents) {
     return 0;
   }
-  browser_core::AgentPage::Asked(contents, load, /*opened=*/true);
+  browser_core::AgentPage::Asked(contents, load, true);
   const bc_id tab = browser_core::Tab::IdOf(contents);
-  space->Add(tab, /*opener=*/0, /*foreground=*/false);
+  space->Add(tab, 0, false);
   browser_core::AgentActed(agent, tab);
   if (browser_core::Host().tab_opened) {
     browser_core::Host().tab_opened(browser_core::Host().context, window->id(), tab, 0, false);
@@ -1132,10 +1043,10 @@ bool bc_agent_navigate(const char* agent, bc_id tab, const char* url) {
     return false;
   }
   int64_t load = 0;
-  if (!FollowInTab(tab, target, /*new_group=*/true, &load)) {
+  if (!FollowInTab(tab, target, true, &load)) {
     return false;
   }
-  browser_core::AgentPage::Asked(browser_core::Window::PageOf(tab), load, /*opened=*/false);
+  browser_core::AgentPage::Asked(browser_core::Window::PageOf(tab), load, false);
   return true;
 }
 
@@ -1143,7 +1054,6 @@ size_t bc_agent_list_tabs(const char* agent, bc_id* tabs, size_t capacity) {
   if (!agent || !*agent) {
     return 0;
   }
-  // The agent's Space, found here as bc_agent_open_tab finds it, so no other Space is listed.
   const browser_core::Space* space = nullptr;
   for (const browser_core::Space* each : browser_core::Space::All()) {
     if (each->agent() && browser_core::agent_space_rule::AgentHas(agent, each->agent()->id)) {
@@ -1182,7 +1092,6 @@ void bc_agent_page(const char* agent,
                    const char* text) {
   const bool may =
       agent && browser_core::Space::AgentMayAct(agent, tab) && !browser_core::IsHeld(tab);
-  // A tab the browser unloaded to save memory gets its page back, not shown.
   content::WebContents* contents = may ? browser_core::Window::PageOf(tab) : nullptr;
   if (!contents) {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -1246,12 +1155,10 @@ bc_id bc_space_profile(bc_id id) {
 bool bc_space_set_profile(bc_id id, bc_id profile) {
   browser_core::Space* space = browser_core::Space::FromId(id);
   const std::string dir = browser_core::ProfileDir(profile);
-  // A private session's stays in it: in another profile it would keep that profile's history.
   if (!space || space->own() || space->private_session() || dir.empty() ||
       !space->pinned_rows().empty() || !space->today().empty()) {
     return false;
   }
-  // At once for a profile that's loaded, as a Space's is.
   browser_core::LoadProfiles({dir},
                              base::BindOnce(&browser_core::Window::SetSpaceProfile, id, dir));
   return true;
@@ -1300,12 +1207,10 @@ bool bc_profile_set_download_folder(bc_id profile_id, const char* path) {
   if (prefs->IsDownloadPathManaged()) {
     return false;
   }
-  // As Chrome's Location setting, which sets where Save Page As starts too.
   prefs->SetDownloadPath(folder);
   return true;
 }
 
-// The pref of a BC_SAVE_ value, or null.
 static const char* OfferPref(int what) {
   switch (what) {
     case BC_SAVE_PASSWORDS:
@@ -1436,7 +1341,6 @@ void bc_profile_pick_for_site(const bc_id* profiles,
   std::vector<std::pair<bc_id, Profile*>> given;
   given.reserve(profiles ? count : 0);
   for (size_t i = 0; profiles && i < count; ++i) {
-    // Only a loaded profile's: LoadedProfile never loads one, and is never a private session's.
     given.emplace_back(profiles[i], LoadedProfile(profiles[i]));
   }
   browser_core::PickProfileForSite(given, GURL(url ? url : ""), request);
@@ -1555,8 +1459,6 @@ bc_id bc_folder_create(bc_id id, const char* name, bc_id folder, size_t index) {
 
 bc_id bc_folder_create_today(bc_id id, const char* name, const bc_id* tabs, size_t count) {
   browser_core::Space* space = browser_core::Space::FromId(id);
-  // Refused here too: an agent's Space and a private window's hold none. A sort hands no split
-  // view's tab, so none is taken, though a restored folder holds whole ones.
   if (!space || !tabs || space->agent() || space->own()) {
     return 0;
   }
@@ -1597,18 +1499,14 @@ void bc_folder_set_icon(bc_id folder, const char* icon) {
 
 bc_id bc_folder_duplicate(bc_id folder) {
   browser_core::Space* space = browser_core::Space::HoldingFolder(folder);
-  // A today's folder's menu has Rename and Delete Folder alone.
   if (!space || space->IsTodayFolder(folder)) {
     return 0;
   }
-  // A copy of the rows, which the copies go in among.
   const std::vector<bc_id> rows = space->pinned_rows();
   const auto at = std::ranges::find(rows, folder);
   const bc_id holder = space->FolderOf(folder);
-  // Where |folder| is in its holder, counted as bc_folder_create counts.
   const size_t index = std::ranges::count_if(
       rows.begin(), at, [&](bc_id row) { return space->FolderOf(row) == holder; });
-  // Each folder copied, to its copy, and how many rows each copy holds so far.
   std::map<bc_id, bc_id> copies;
   std::map<bc_id, size_t> held;
   const auto copy_folder = [&](bc_id from, bc_id into, size_t to) {
@@ -1622,7 +1520,6 @@ bc_id bc_folder_duplicate(bc_id folder) {
   if (!copy) {
     return 0;
   }
-  // What's in |folder| follows it, each row after the folder holding it.
   for (auto row = std::next(at); row != rows.end(); ++row) {
     auto in = copies.find(space->FolderOf(*row));
     if (in == copies.end()) {
@@ -1634,7 +1531,6 @@ bc_id bc_folder_duplicate(bc_id folder) {
       continue;
     }
     const browser_core::Tab* tab = browser_core::Tab::Get(*row);
-    // Unloaded, as a tab restored after a quit is, to load once shown.
     const bc_id copied = tab && tab->profile()
                              ? browser_core::Tab::Restore(tab->profile(), tab->Save())
                              : 0;
@@ -1665,7 +1561,6 @@ void bc_folder_move_to_space(bc_id folder, bc_id space) {
   if (!agents || !to || to == from || to->agent()) {
     return;
   }
-  // Its tabs became the user's, as bc_tab_move_to_space's does.
   for (bc_id row : to->pinned_rows()) {
     if (!to->IsFolder(row) && to->Within(row, folder)) {
       browser_core::FillForUser(row);
@@ -1681,7 +1576,6 @@ void bc_folder_delete(bc_id folder) {
 
 bc_id bc_folder_live_create(bc_id id, int source, const char* name) {
   browser_core::Space* space = browser_core::Space::FromId(id);
-  // Refused here, not only left out of the app's menu: the lists are the user's account's.
   if (!space || !space->TakesLiveFolder(source)) {
     return 0;
   }
@@ -1753,7 +1647,6 @@ int bc_favorites_scope(void) {
 
 void bc_set_favorites_scope(int scope) {
   browser_core::Favorites::SetScope(scope);
-  // Each window stops showing a favorite its Space no longer has.
   browser_core::Window::HiddenFavoritesGone();
 }
 
@@ -1884,8 +1777,6 @@ bool bc_tab_set_split_stacked(bc_id id, bool stacked) {
   return true;
 }
 
-// The user's switch to |space|: the Space |window| leaves forgets which tabs opened which, as a
-// switch to an unrelated tab makes it (bc_window_select), so a tab's close no longer leads back.
 static void ForgetOpenersLeaving(const browser_core::Window& window, bc_id space) {
   browser_core::Space* left = browser_core::Space::FromId(window.space());
   if (left && left->id() != space) {
@@ -1973,8 +1864,6 @@ void bc_window_set_page_scale(bc_id window_id, double scale) {
 void bc_window_select(bc_id window_id, bc_id tab) {
   browser_core::HandoverClicked();
   if (browser_core::Window* window = browser_core::Window::FromId(window_id)) {
-    // The user's switch, which Chrome's tab strip judges by where the two tabs came from. The
-    // core's own, as after a close, leave the openers be.
     const bc_id was = window->selected();
     browser_core::Space* from = browser_core::Space::Holding(was);
     browser_core::Space* to = browser_core::Space::Holding(tab);
@@ -2043,13 +1932,11 @@ bc_id bc_window_open_closed(bc_id closed, bc_rect bounds, void* ui_view) {
   }
   const std::optional<browser_core::ClosedWindow> record = browser_core::TakeClosedWindow(closed);
   window->SetSidebarWidth(record->sidebar_width);
-  // Its Space while that's still one of the user's, else the first, as a new window's.
   browser_core::Space* space = browser_core::Space::WithNode(record->space);
   if (!space && !browser_core::Space::All().empty()) {
     space = browser_core::Space::All().front();
   }
   if (space) {
-    // The tab it showed there, which ShowSpace passes over if another window shows it now.
     std::vector<bc_id> tabs = space->pinned();
     std::ranges::copy(space->today(), std::back_inserter(tabs));
     for (bc_id tab : tabs) {
@@ -2069,7 +1956,7 @@ bc_id bc_window_open_closed(bc_id closed, bc_rect bounds, void* ui_view) {
 
 bc_id bc_window_reopen_tab(bc_id window_id, bc_id closed) {
   browser_core::Window* window = browser_core::Window::FromId(window_id);
-  return window ? window->ReopenClosed(closed, /*show=*/false) : 0;
+  return window ? window->ReopenClosed(closed, false) : 0;
 }
 
 bc_id bc_window_restore_archived(bc_id window_id, bc_id archived) {
@@ -2394,7 +2281,6 @@ void bc_agent_pause_media(const char* agent) {
     std::vector<bc_id> tabs = space->pinned();
     std::ranges::copy(space->today(), std::back_inserter(tabs));
     for (bc_id id : tabs) {
-      // What the user handed it or holds plays on as theirs.
       if (browser_core::IsHeld(id) || browser_core::handed::Of(id)) {
         continue;
       }
@@ -2489,7 +2375,6 @@ void bc_send_daily_count(const char* version,
                          bool monthly,
                          void (*sent)(void* context, bool ok),
                          void* context) {
-  // The context as a number, as the core never reads what it points to.
   browser_core::daily_count::Send(
       version ? version : "", channel ? channel : "", first, weekly, monthly,
       base::BindOnce(
@@ -2569,10 +2454,8 @@ static bc_id OpenTyped(bc_id window_id, const char* url, bool when_shown, const 
   }
   const bc_id tab = browser_core::Tab::IdOf(contents);
   if (browser_core::Space* space = browser_core::Space::FromId(window->space())) {
-    // One to show now opens over the tab shown, which closing it shows again (#3813). One opened
-    // behind to load once shown, as ⌘↩'s, is shown later by the user's own switch.
     if (when_shown) {
-      space->Add(tab, /*opener=*/0, /*foreground=*/false);
+      space->Add(tab, 0, false);
     } else {
       space->AddOpenedOver(tab, window->selected());
     }
@@ -2588,7 +2471,6 @@ bc_id bc_tab_open_typed(bc_id window_id, const char* url, bool when_shown, const
   return OpenTyped(window_id, url, when_shown, typed);
 }
 
-// The profile |window_id| shows, else the one the core started with.
 static Profile* SearchProfile(bc_id window_id) {
   browser_core::Window* window = browser_core::Window::FromId(window_id);
   Profile* profile = window ? ProfileOf(*window) : nullptr;
@@ -2624,14 +2506,11 @@ bc_id bc_tab_open_preview(bc_id opener_id, const char* url, bc_rect frame) {
 
 void bc_tab_show_in(bc_id id, void* view, bc_rect frame, double corner_radius) {
   content::WebContents* contents = browser_core::Tab::FromId(id);
-  // A page a window shows stays there.
   if (!contents || !view || browser_core::Window::Showing(id)) {
     return;
   }
-  // A card takes the page with its input.
   browser_core::tiles::ShowInCard(id);
   browser_core::Window* window = browser_core::Window::Holding(id);
-  // The frame the app passed, not the rect laid out from it, so the app can match it.
   auto shown = [](bc_id id, bc_rect frame) {
     if (browser_core::Host().tab_shown_in) {
       browser_core::Host().tab_shown_in(browser_core::Host().context, id, frame);
@@ -2648,9 +2527,6 @@ bool bc_tab_show_tile(bc_id tab,
                       bc_rect frame,
                       double corner_radius,
                       bool takes_wheel) {
-  // Its origin and size each rounded, as the page's size is (bc_window_set_agent_page_size): an
-  // enclosing rect is a point wider than the page from a half-point origin, which scales the whole
-  // page by a hair and blurs it (#4441). Whole points are whole device pixels.
   const gfx::Rect rounded(gfx::ToRoundedPoint(gfx::PointF(frame.x, frame.y)),
                           gfx::ToRoundedSize(gfx::SizeF(frame.width, frame.height)));
   return browser_core::tiles::Show(tab, view, rounded, corner_radius, takes_wheel);
@@ -2678,7 +2554,7 @@ void bc_window_keep_preview(bc_id window_id, bc_id id) {
       browser_core::Favorites::Has(id)) {
     return;
   }
-  space->Add(id, /*opener=*/0, /*foreground=*/true);
+  space->Add(id, 0, true);
   window->Select(id);
 }
 
@@ -2690,8 +2566,6 @@ void bc_window_keep_archived_preview(bc_id window_id, bc_id id, bc_id archived) 
   }
   const auto& all = browser_core::Archived();
   auto entry = std::ranges::find(all, archived, &browser_core::ArchivedTab::id);
-  // Back in the Space it closed in, as a restore goes, while that's one of the user's in the
-  // preview's profile, as a page can't change profiles. Select then shows it.
   browser_core::Space* closed_in =
       entry == all.end() || window->own_space() ? nullptr
                                                 : browser_core::Space::WithNode(entry->space);
@@ -2704,7 +2578,7 @@ void bc_window_keep_archived_preview(bc_id window_id, bc_id id, bc_id archived) 
     return;
   }
   browser_core::TakeArchived(archived);
-  space->Add(id, /*opener=*/0, /*foreground=*/true);
+  space->Add(id, 0, true);
   window->Select(id);
 }
 
@@ -2724,7 +2598,6 @@ static void NavigateTyped(bc_id id, const char* url, const char* typed) {
   const browser_core::Tab* tab = browser_core::Tab::Get(id);
   browser_core::Window* window = tab ? browser_core::Window::Holding(id) : nullptr;
   browser_core::Space* space = browser_core::Space::Holding(id);
-  // As in Arc, a pinned tab keeps what it was pinned as: another address opens in a tab of its own.
   if (window && space && space->IsPinned(id) && tab->Url() != to) {
     window->OpenFromPinned(id, to, typed_http);
     return;
@@ -2741,7 +2614,7 @@ void bc_tab_navigate_typed(bc_id id, const char* url, const char* typed) {
 }
 
 void bc_tab_follow(bc_id id, const char* url) {
-  FollowInTab(id, GURL(url ? url : ""), /*new_group=*/false);
+  FollowInTab(id, GURL(url ? url : ""), false);
 }
 
 void bc_tab_back_to_pinned_url(bc_id id) {
@@ -2751,9 +2624,8 @@ void bc_tab_back_to_pinned_url(bc_id id) {
   if (!url.is_valid() || !tab) {
     return;
   }
-  // A tab already there, or where it redirects, doesn't load it again.
   if (!tab->At(url)) {
-    LoadInTab(id, url, ui::PAGE_TRANSITION_AUTO_BOOKMARK, /*typed_http=*/false);
+    LoadInTab(id, url, ui::PAGE_TRANSITION_AUTO_BOOKMARK, false);
   }
 }
 
@@ -2858,10 +2730,7 @@ bool bc_tab_set_system_engine(bc_id id, bool on) {
     browser_core::system_engine::Remember(profile, url);
     return true;
   }
-  // Forgotten first, so Chromium doesn't hand the pages straight back once they go there.
   browser_core::system_engine::Forget(profile, url);
-  // Off keeps the site offered in Site Controls, the way back, as the closed note's ✕ does, and
-  // keeps the note from asking again about a site the user just turned off.
   browser_core::CloseMediaNote(contents);
   browser_core::system_engine::ReturnToChromium(profile, url);
   return true;
@@ -2939,12 +2808,9 @@ void bc_tab_picture(bc_id id, uint64_t request, int width, int height) {
 
 void bc_tab_read_text(bc_id id, uint64_t request) {
   if (content::WebContents* contents = browser_core::Tab::FromId(id)) {
-    // Lifted from the call's entry, ahead of anything the core does before the page's own work,
-    // to its answer (#4227).
     base::ScopedClosureRunner lift = browser_core::LiftWhileWorking(*contents);
     browser_core::PageText::GetOrCreateForWebContents(contents)->Read(request, std::move(lift));
   } else if (browser_core::Host().tab_text) {
-    // A tab without its page, or none: nothing to read, told from a task of its own.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
                        [](bc_id tab, uint64_t request) {
@@ -2997,7 +2863,6 @@ bool bc_board_add_capture(bc_id profile, const char* id, const uint8_t* png, siz
   if (!id || !png || size == 0) {
     return false;
   }
-  // Only a loaded profile's: ProfileFor gives the start profile for one that isn't.
   const std::string dir = browser_core::ProfileDir(profile);
   Profile* loaded = dir.empty() ? nullptr : browser_core::ProfileFor(dir);
   if (!loaded || browser_core::DirOf(loaded) != dir) {
@@ -3166,7 +3031,7 @@ std::string_view Bytes(const char* script, size_t size) {
   return script ? std::string_view(script, size) : std::string_view();
 }
 
-}  // namespace
+}
 
 int bc_profile_set_boost_script(bc_id profile, const char* site, const char* script, size_t size) {
   return ScriptState(browser_core::Boosts::SetScript(
@@ -3205,7 +3070,6 @@ void bc_arrange_set_lift(const bc_arrange_lift* lift) {
   if (!lift) {
     return;
   }
-  // Sizes past what a shadow is for draw it at 0, as a value left out does.
   const auto size = [](double value) { return browser_core::arrangement::Within(value, 0, 64, 0); };
   browser_core::Arrange::SetLift({.rim = lift->rim,
                                   .outline = lift->outline,
@@ -3223,7 +3087,7 @@ bool bc_tab_arrange(bc_id id, bool on, const bc_arrange_look* look) {
     return false;
   }
   if (!on || !look) {
-    arrange->End(/*tell=*/false);
+    arrange->End(false);
     return false;
   }
   browser_core::Arrange::Look marks = {
@@ -3234,7 +3098,6 @@ bool bc_tab_arrange(bc_id id, bool on, const bc_arrange_look* look) {
       .radius = look->radius,
       .other = look->other ? look->other : "",
   };
-  // The app fills how it moves from its tokens; a value it left out keeps the default.
   const browser_core::Arrange::Look defaults;
   marks.rest = browser_core::arrangement::Within(look->rest, 0.05, 1, defaults.rest);
   marks.room_omega =
@@ -3265,7 +3128,7 @@ int bc_tab_point(bc_id id, const char* agent, bool on) {
     return BC_POINT_NOT_WEB;
   }
   if (!on) {
-    point->End(/*tell=*/false);
+    point->End(false);
     return BC_POINT_CAN;
   }
   return point->Start(agent ? agent : "");
@@ -3408,7 +3271,6 @@ void bc_tab_devtools(bc_id id, int what) {
   if (!tab) {
     return;
   }
-  // As Chrome's ⌥⌘I, ⌥⌘J and ⌥⌘C, on the Browser's active tab, which is the one its window shows.
   switch (what) {
     case BC_DEVTOOLS_CONSOLE:
       DevToolsWindow::ToggleDevToolsWindow(tab->GetBrowserWindowInterface(),
@@ -3430,7 +3292,6 @@ void bc_tab_devtools(bc_id id, int what) {
 void bc_tab_view_source(bc_id id) {
   content::WebContents* contents = browser_core::Tab::FromId(id);
   if (contents && contents->GetController().CanViewSource()) {
-    // Content opens it as a tab its page opened, which goes under it.
     contents->GetPrimaryMainFrame()->ViewSource();
   }
 }
@@ -3438,12 +3299,10 @@ void bc_tab_view_source(bc_id id) {
 void bc_tab_print(bc_id id) {
   content::WebContents* contents = browser_core::Tab::FromId(id);
   tabs::TabInterface* tab = contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
-  // A page in an agent's Space that the user doesn't hold isn't theirs to print.
   if (contents &&
-      browser_core::NoPrint(contents->GetPrimaryMainFrame(), /*by_users_command=*/true)) {
+      browser_core::NoPrint(contents->GetPrimaryMainFrame(), true)) {
     return;
   }
-  // Chrome's command prints its Browser's active tab, which is the one its window shows.
   if (tab && tab->IsActivated() && chrome::CanPrint(tab->GetBrowserWindowInterface())) {
     chrome::Print(tab->GetBrowserWindowInterface());
   }
@@ -3461,7 +3320,6 @@ void bc_window_task_manager(bc_id window_id) {
   browser_core::Window* window = browser_core::Window::FromId(window_id);
   content::WebContents* contents = window ? browser_core::Tab::FromId(window->selected()) : nullptr;
   tabs::TabInterface* tab = contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
-  // Chrome's selects its Browser's active tab, the one the window shows.
   chrome::OpenTaskManager(tab ? tab->GetBrowserWindowInterface() : nullptr);
 }
 
@@ -3507,7 +3365,6 @@ void bc_tab_set_pinned_url(bc_id id, const char* url) {
   } else {
     browser_core::Favorites::SetUrl(id, GURL(url));
   }
-  // Whether the page is away from it may have changed.
   tab->StateChanged();
 }
 
@@ -3524,7 +3381,6 @@ void bc_tab_set_icon(bc_id id, const char* icon) {
 }
 
 void bc_tab_set_page_may_close(bc_id id, bool may) {
-  // Never an agent's tab, which a page's close would take from under the agent.
   browser_core::Space* space = browser_core::Space::Holding(id);
   if (may && space && space->agent()) {
     return;
@@ -3574,10 +3430,6 @@ void bc_tab_move_to_space(bc_id id, bc_id space) {
   if (agents && to && !to->agent()) {
     browser_core::FillForUser(id);
   }
-  // A private thread's page the user gave back (#4465) is the agent's again, as a given tab is:
-  // the pages the user went to while it was theirs are theirs, out of the agent's back and forward,
-  // and it has none of the user's media card, Picture in Picture or dialogs, at an agent's page's
-  // size.
   if (!agents && to && to->agent() && to != from) {
     content::WebContents* contents = browser_core::Tab::FromId(id);
     browser_core::handed::BindHistory(id);
@@ -3591,9 +3443,6 @@ void bc_tab_move_to_space(bc_id id, bc_id space) {
 
 void bc_tab_close(bc_id id, bool split) {
   browser_core::Space* space = browser_core::Space::Holding(id);
-  // A tab an agent has from the user is the user's, and no close closes it, whoever asks: it goes
-  // back. The app returns one itself before it would close it, and says so in the activity log, so
-  // this acts only where a road of the app's didn't, and says so here, by ids alone.
   const auto given_back = [space](bc_id tab) {
     if (!browser_core::handed_place::CloseGivesBack(browser_core::handed::Of(tab) != nullptr,
                                                     space && space->agent())) {
@@ -3611,8 +3460,6 @@ void bc_tab_close(bc_id id, bool split) {
     browser_core::Window::Unload(id, split);
     return;
   }
-  // Each closes at once unless its page keeps it, and the window shows what its Space picks after
-  // the last.
   const std::vector<bc_id> tabs = space && split ? space->Panes(id) : std::vector<bc_id>{id};
   for (bc_id tab : tabs) {
     if (!given_back(tab)) {
@@ -3622,7 +3469,6 @@ void bc_tab_close(bc_id id, bool split) {
 }
 
 size_t bc_windows(bc_id* windows, size_t capacity) {
-  // Private windows are the user's alone.
   std::vector<browser_core::Window*> all = browser_core::Window::All();
   std::erase_if(all, [](const browser_core::Window* each) { return each->own_space(); });
   for (size_t i = 0; i < all.size() && i < capacity && windows; ++i) {
@@ -3656,7 +3502,6 @@ bc_id bc_window_open_private(bc_rect bounds, void* ui_view, bc_id profile_id) {
 }
 
 bc_id bc_window_open_little(bc_rect bounds, void* ui_view, bc_id profile_id) {
-  // Off in Settings › Features, nothing opens one.
   if (!browser_core::UserSettings().little_windows) {
     return 0;
   }

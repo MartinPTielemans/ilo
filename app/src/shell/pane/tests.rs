@@ -1,7 +1,3 @@
-//! The open tab's line as a pane lifted out of the sidebar's glass (#4398): which line takes it,
-//! where it lies, the light its icon gives it, and what a line without one keeps. And the page
-//! area, of which nothing moves for it.
-
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{Entity, Hsla, Image, TestAppContext, VisualTestContext};
@@ -24,15 +20,10 @@ use crate::{
     },
 };
 
-/// Made-up pages' colours: a white one, a dark one and a blue one, which reach nothing of the
-/// sidebar.
 const WHITE: u32 = 0xffffff;
 const DARK: u32 = 0x1d1d21;
 const BLUE: u32 = 0x336699;
 
-/// A drawn window whose Space has the favorite 20, the pinned tab 5 and today's tabs 10 and 11,
-/// then 12 and 13 in a split view, showing 10. Tab 10's icon is red, 11's blue, 12's green and
-/// 13's orange.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let host = Rc::new(Recorder::default());
     let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(host, cx));
@@ -70,7 +61,6 @@ fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     (shell, cx)
 }
 
-/// A 32 px favicon of `paint`'s pixels, as the engine hands one over.
 fn icon(paint: impl Fn(u32, u32) -> [u8; 4]) -> Arc<Image> {
     let image = image::RgbaImage::from_fn(32, 32, |x, y| image::Rgba(paint(x, y)));
     let mut png = Vec::new();
@@ -78,7 +68,6 @@ fn icon(paint: impl Fn(u32, u32) -> [u8; 4]) -> Arc<Image> {
     Arc::new(Image::from_bytes(gpui::ImageFormat::Png, png))
 }
 
-/// A disc of one colour on nothing.
 fn disc([r, g, b]: [u8; 3]) -> Arc<Image> {
     icon(move |x, y| {
         let inside = (x as f32 - 15.5).hypot(y as f32 - 15.5) <= 13.;
@@ -86,20 +75,16 @@ fn disc([r, g, b]: [u8; 3]) -> Arc<Image> {
     })
 }
 
-/// The panes the next frames draw, each once, and the fill they lay the shown row's plain plate
-/// in, if they lay one.
 fn drawn(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Vec<Drawn>, Option<Hsla>) {
     PANES.take();
     SHOWN_FILL.set(None);
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
     let mut panes = PANES.take();
-    // A change can draw more than one frame before the window is still.
     panes.dedup();
     (panes, SHOWN_FILL.take())
 }
 
-/// The one pane the next frame draws.
 fn the_pane(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Drawn {
     let (panes, plain) = drawn(shell, cx);
     assert_eq!(panes.len(), 1, "one pane, not {panes:?}");
@@ -122,7 +107,6 @@ fn hex(color: Hsla) -> u32 {
     theme::packed(color.to_rgb())
 }
 
-/// Whether `colour`, 0…1, is `rgb`, 0…255, within a step.
 fn is([r, g, b]: [f32; 3], rgb: [u8; 3]) -> bool {
     [r, g, b]
         .iter()
@@ -130,7 +114,6 @@ fn is([r, g, b]: [f32; 3], rgb: [u8; 3]) -> bool {
         .all(|(c, want)| (c * 255. - want as f32).abs() <= 1.)
 }
 
-/// Where the icon's middle is from the pane's leading edge.
 const ICON_MIDDLE: f32 = FAVICON_X - PLATE_INSET + FAVICON_SIZE / 2.;
 
 #[gpui::test]
@@ -146,7 +129,6 @@ fn the_open_tabs_line_is_the_pane_in_its_plates_place_in_either_look(cx: &mut Te
             (shell.width(), shell.card_left(), shell.palette.tone)
         });
         assert_eq!(pane.look.tone, tone, "{appearance:?}");
-        // Inset at both sides, as the plain shown plate: the sidebar shows between it and the page.
         assert_eq!(f32::from(pane.shape.left()), PLATE_INSET, "{appearance:?}");
         assert_eq!(f32::from(pane.shape.right()), width - PLATE_INSET);
         assert!(f32::from(pane.shape.right()) < page);
@@ -160,7 +142,6 @@ fn only_the_open_tabs_line_is_the_pane_as_tabs_switch(cx: &mut TestAppContext) {
     let first = the_pane(&shell, cx);
     select(&shell, cx, 11);
     let second = the_pane(&shell, cx);
-    // The next row down, and the same pane but for its light.
     assert!(second.shape.top() > first.shape.top());
     assert_eq!(second.shape.size, first.shape.size);
     assert!(is(second.look.glow.expect("its light").0, [40, 90, 220]));
@@ -176,8 +157,6 @@ fn an_open_pinned_line_is_the_pane_as_a_tabs_is(cx: &mut TestAppContext) {
     assert_eq!(f32::from(pane.shape.right()), width - PLATE_INSET);
 }
 
-/// An open split view is the open tab: its line takes the same pane, with no light, since it has
-/// no one icon.
 #[gpui::test]
 fn an_open_split_views_line_is_the_pane_with_no_light(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
@@ -195,7 +174,6 @@ fn the_light_is_the_icons_main_colour_behind_the_icon(cx: &mut TestAppContext) {
     let (colour, middle) = the_pane(&shell, cx).look.glow.expect("its light");
     assert!(is(colour, [220, 40, 50]), "{colour:?}");
     assert_eq!(middle, ICON_MIDDLE);
-    // An emoji in the favicon's place has no colour to give.
     shell.update(cx, |shell, cx| {
         let page = Page {
             icon: "🍋".into(),
@@ -214,13 +192,10 @@ fn an_icon_of_no_colour_gives_no_light(cx: &mut TestAppContext) {
         let pane = the_pane(&shell, cx);
         assert_eq!(pane.look.glow, None, "{rgb:?}");
     }
-    // No favicon at all: the globe.
     shell.update(cx, |shell, cx| shell.set_favicon(10, None, cx));
     assert_eq!(the_pane(&shell, cx).look.glow, None);
 }
 
-/// The main colour is the most common hue, not the mean: a red icon with blue dots is red, where
-/// its mean is a purple it has none of.
 #[test]
 fn the_main_colour_is_the_most_common_hue_not_the_mean() {
     let dotted = icon(
@@ -232,8 +207,6 @@ fn the_main_colour_is_the_most_common_hue_not_the_mean() {
     );
     let colour = main_colour(&dotted).expect("a main colour");
     assert!(is(colour, [210, 30, 40]), "{colour:?}");
-    // Colours scattered too thin across the wheel give none: twelve hues, each in the middle of
-    // its own twelfth of it.
     let scattered = icon(|x, y| {
         let hue = ((x + y * 32) % 12) as f32 / 12. + 1. / 24.;
         let rgb = gpui::hsla(hue, 1., 0.5, 1.).to_rgb();
@@ -243,7 +216,6 @@ fn the_main_colour_is_the_most_common_hue_not_the_mean() {
     assert_eq!(main_colour(&scattered), None);
 }
 
-/// A tab switch decodes no favicon it has decoded before: each icon's main colour is found once.
 #[gpui::test]
 fn switching_tabs_decodes_each_icon_once(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
@@ -275,7 +247,6 @@ fn under_the_pointer_the_pane_is_a_step_stronger(_: &mut TestAppContext) {
 fn a_line_the_page_isnt_beside_keeps_the_plain_plate(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
     assert_eq!(drawn(&shell, cx).0.len(), 1);
-    // Developer Mode's line has its own look.
     shell.update(cx, |shell, cx| {
         let page = Page {
             url: "http://localhost:3000/".into(),
@@ -288,8 +259,6 @@ fn a_line_the_page_isnt_beside_keeps_the_plain_plate(cx: &mut TestAppContext) {
     assert_eq!(drawn(&shell, cx), (vec![], Some(shown)));
     shell.update(cx, |shell, cx| shell.set_page(10, Page::default(), cx));
     assert_eq!(drawn(&shell, cx).0.len(), 1);
-    // Hidden, the sidebar comes in over the page, which starts at the window's inset then: no
-    // pane, whether it's in or brought out.
     shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "key", cx));
     cx.run_until_parked();
     assert!(!shell.read_with(cx, |shell, _| shell.pane_shows()));
@@ -304,12 +273,9 @@ fn with_the_sidebar_on_the_right_the_pane_keeps_both_its_insets(cx: &mut TestApp
     let (left, width) = shell.read_with(cx, |shell, _| (shell.column_x(), shell.width()));
     assert_eq!(f32::from(pane.shape.left()), left + PLATE_INSET);
     assert_eq!(f32::from(pane.shape.right()), left + width - PLATE_INSET);
-    // The icon is at the line's left on either side, and so is its light.
     assert_eq!(pane.look.glow.map(|glow| glow.1), Some(ICON_MIDDLE));
 }
 
-/// A page's colour no longer reaches its tab's line: the pane and the inks are the window's
-/// whatever the page reports.
 #[gpui::test]
 fn a_pages_colour_doesnt_reach_its_tabs_line(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
@@ -320,8 +286,6 @@ fn a_pages_colour_doesnt_reach_its_tabs_line(cx: &mut TestAppContext) {
     }
 }
 
-/// The page keeps its place, its corners and its own outline whatever its tab's line wears or
-/// its page reports: the line at the window's side and none at the docked sidebar's.
 #[gpui::test]
 fn nothing_of_the_page_area_moves_for_its_tabs_pane(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
@@ -351,7 +315,6 @@ fn nothing_of_the_page_area_moves_for_its_tabs_pane(cx: &mut TestAppContext) {
     }
 }
 
-/// A YouTube-like icon: a red rounded box with a white play mark in it, on nothing.
 fn red_player() -> Arc<Image> {
     icon(|x, y| {
         let (x, y) = (x as f32, y as f32);
@@ -365,7 +328,6 @@ fn red_player() -> Arc<Image> {
     })
 }
 
-/// A four-colour icon, a quarter each but for blue, which has more than the others.
 fn four_colours() -> Arc<Image> {
     icon(|x, y| match (x < 18, y < 16) {
         (true, _) => [66, 133, 244, 255],
@@ -375,7 +337,6 @@ fn four_colours() -> Arc<Image> {
     })
 }
 
-/// A one-colour mark of black, with white inside it: a GitHub-like icon.
 fn monochrome() -> Arc<Image> {
     icon(|x, y| {
         let d = (x as f32 - 15.5).hypot(y as f32 - 15.5);
@@ -387,8 +348,6 @@ fn monochrome() -> Arc<Image> {
     })
 }
 
-/// The colour an icon gives is its main one: the red of a red player with a white mark, the blue
-/// of four colours where blue has the most, and none for a black-and-white mark.
 #[test]
 fn the_main_colour_of_a_red_player_a_four_colour_icon_and_a_black_mark() {
     let red = main_colour(&red_player()).expect("the player's red");
@@ -398,10 +357,6 @@ fn the_main_colour_of_a_red_player_a_four_colour_icon_and_a_black_mark() {
     assert_eq!(main_colour(&monochrome()), None);
 }
 
-/// The favourite shown is the open tab's pane, lit by its icon's colour with no ring: a red
-/// player's in either look, YouTube's in dark among them, and a yellow one's, each at least as
-/// light as a tile not shown on every backdrop. A colourless icon keeps the plain pane, and the
-/// ones not shown keep the plain tile.
 #[gpui::test]
 fn the_shown_favorite_is_tinted_by_its_icon_and_the_others_are_plain(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
@@ -445,7 +400,6 @@ fn the_shown_favorite_is_tinted_by_its_icon_and_the_others_are_plain(cx: &mut Te
                 hex(icon.into()),
                 "{case}: never the raw colour"
             );
-            // Its colour shows: nearer the icon's than the plain pane is.
             let towards =
                 |c: gpui::Rgba| (c.r - icon.r).abs() + (c.g - icon.g).abs() + (c.b - icon.b).abs();
             assert!(
@@ -459,7 +413,6 @@ fn the_shown_favorite_is_tinted_by_its_icon_and_the_others_are_plain(cx: &mut Te
             );
         }
     }
-    // A colourless icon's tile, shown, is the plain pane.
     shell.update(cx, |shell, cx| {
         shell.set_favicon(20, Some(monochrome()), cx)
     });
@@ -472,10 +425,6 @@ fn the_shown_favorite_is_tinted_by_its_icon_and_the_others_are_plain(cx: &mut Te
     assert_eq!(shown, plain);
 }
 
-/// The favourite shown is lifted, never sunk: over the darkest and the lightest backdrop the
-/// window's glass has, in either look, its tile is never darker than one not shown, whether its
-/// icon is a white mark on black (GitHub's, the case that read as an outline in dark) or a red
-/// player.
 #[gpui::test]
 fn a_shown_favorite_is_never_darker_than_the_others(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
@@ -507,9 +456,6 @@ fn a_shown_favorite_is_never_darker_than_the_others(cx: &mut TestAppContext) {
     }
 }
 
-/// The tint, for any colour in either look, leaves the tile no darker than one not shown, over
-/// the window's darkest and lightest backdrop alike, and is cut back only where it would: red
-/// lights a dark window's tile at the full tint, and a light one's only faintly pink.
 #[gpui::test]
 fn every_tint_leaves_the_tile_lifted_and_red_lights_a_dark_tile_fully(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
@@ -548,18 +494,14 @@ fn every_tint_leaves_the_tile_lifted_and_red_lights_a_dark_tile_fully(cx: &mut T
     }
 }
 
-/// Each icon's colour is found once, when it arrives, and never as tabs switch or draw: the
-/// decodes are the icons there are, whatever is shown and however often.
 #[gpui::test]
 fn the_colour_is_found_once_per_icon_when_it_arrives(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
     let before = MAIN_COLOURS_FOUND.get();
-    // A new icon, not yet drawn: found as it arrives.
     shell.update(cx, |shell, cx| {
         shell.set_favicon(11, Some(red_player()), cx)
     });
     assert_eq!(MAIN_COLOURS_FOUND.get(), before + 1);
-    // The same icon on another tab is the same picture, found already.
     shell.update(cx, |shell, cx| {
         shell.set_favorites(vec![(20, 1)], cx);
         shell.set_favicon(20, Some(red_player()), cx);

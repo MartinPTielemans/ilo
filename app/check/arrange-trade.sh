@@ -1,23 +1,6 @@
 # check.sh runs this at 657.
-# Arrange's trade (#2980): a thing carried onto another's middle takes its place, and the other
-# takes the carried thing's, each at the gap the page had, with nothing else moved. On two flex
-# columns with a 20 px gap: one of four things of one height, and one of four of different heights,
-# so the room each leaves isn't the other's size. Carried up and carried down, with one thing between
-# them, with two, and next to each other, and across the two columns; and between two parents one
-# over the other, where the lower place is first in its parent, which the upper room moves (#2990):
-# flex columns with a gap, and blocks whose margins collapse through them; and where the upper
-# thing is itself the box before the lower thing's parent, or before an ancestor of it.
-# After each, ⌘Z with the page focused takes the trade back
-# and a click on the page's empty part ends the selection, so each starts from the page as it was.
-# Then an arranged page at rest asks for nothing (#2981): each of the three files whose trade
-# restored a thing a settle lifted, a frame a pass, turned on from the Site Controls, shown and
-# behind another tab.
 
 serve
-# The title says, for each column, the things drawn in it from the top, each by its number, or by
-# its whole name when it came from the other column, and "packed" when the first is at the column's
-# top and each other 20 px under the one before, within a point, or else each one's distance from
-# the one before, and where a press landed, once nothing moves.
 printf '%s' '<!doctype html><meta charset="utf-8"><title>-</title>
 <style>
 body { margin: 0; height: 100vh; font: 16px sans-serif; background: rgb(243, 245, 246) }
@@ -97,7 +80,6 @@ host=${host%%:*}
 boosts="$profile_dir/Default/Boosts"
 rm -rf "$boosts" "$profile_dir/Default/Boosts off" "$profile_dir/no-boosts"
 mkdir -p "$boosts"
-# Arrange is offered where the site has a Boost: one with no rule of its own.
 printf '%s\n' '/* The arrange-trade run'"'"'s Boost. */' > "$boosts/$host.css"
 
 log="$out/arrange-trade.log"
@@ -111,7 +93,6 @@ await "^browser: boost shown $host " || fail "the app didn't give the core the s
 await '^browser: title [0-9]* a 1,2,3,4 packed b 1,2,3,4 packed c 1,2,3,4 0,100,200,360 m 1,2,3,4 10,60,110,190 n 1,2,3,4 0,20,80,200 o 1,2,3,4 0,20,80,200 at -$' || fail "the fixture page didn't draw"
 tab=$(grep '^browser: title [0-9]* a ' "$log" | tail -1 | cut -d' ' -f3)
 said() { grep "^browser: title $tab " "$log" | tail -1 | cut -d' ' -f4-; }
-# Waits for the page to say $1, as a pattern over its title, and fails with $2.
 page_says() {
   for _ in $(seq 100); do
     said | grep -q "$1" && return 0
@@ -120,7 +101,6 @@ page_says() {
   fail "$2: the page says $(said)"
 }
 
-# A click on the page's empty part tells where the page is in the window.
 send click $page_point
 if [ "$active" != 1 ]; then
   exec 3>&-
@@ -141,7 +121,6 @@ if ! [ -e ../core/arrange.cc ] || ! engine_has ../core/arrange.cc ../core/api.cc
   exit 0
 fi
 
-# The card's Arrange, the right of the two on its last line, starts the mode and closes the card.
 bar_command edit-boost "Edit Boost" "edit boost"
 expect "^browser: boost card $tab at " "Edit Boost drew no card"
 send layout
@@ -151,7 +130,6 @@ EOF
 send click $((bx + bw * 3 / 4)) $((by + bh - 26))
 expect "browser: tab $tab arrange on\$" "the card's Arrange didn't turn the mode on"
 
-# The middle of thing $1 (A1 to B4) in the page, as the fixture places it before any change.
 middle() {
   case $1 in
     A*) x=150 tops='20 120 220 320' heights='80 80 80 80' ;;
@@ -165,8 +143,6 @@ middle() {
   eval "echo $x \$((\${$(($1 + 1))} + \${$(($1 + 5))} / 2))"
 }
 
-# Carries thing $1 onto thing $2's middle and lets go there, which trades them, and waits for the
-# page to say $3; then ⌘Z takes the trade back.
 trade() {
   set -- "$1" "$2" "$3" $(page_at $(middle "$1")) $(page_at $(middle "$2"))
   send press $4 $5
@@ -182,43 +158,27 @@ trade() {
   send key z cmd
   page_says '^a 1,2,3,4 packed b 1,2,3,4 packed c 1,2,3,4 0,100,200,360 m 1,2,3,4 10,60,110,190 n 1,2,3,4 0,20,80,200 o 1,2,3,4 0,20,80,200 ' \
     "$1 onto $2: ⌘Z didn't take the trade back"
-  # The selection ends, so its mini bar covers nothing the next press needs.
   send click $(page_at 600 600)
   expect "^browser: arrange $tab Pointing None" "$1 onto $2: a click on the page's empty part didn't end the selection"
 }
 
 traded=
-# One between, carried up and carried down: the lower place's room opened before the upper's
-# moved it from under its thing (#2980).
 trade A3 A1 '^a 3,2,1,4 packed b 1,2,3,4 packed '
 trade A1 A3 '^a 3,2,1,4 packed b 1,2,3,4 packed '
-# Two between.
 trade A4 A1 '^a 4,2,3,1 packed b 1,2,3,4 packed '
 trade A1 A4 '^a 4,2,3,1 packed b 1,2,3,4 packed '
-# Next to each other, one room for both places.
 trade A2 A1 '^a 2,1,3,4 packed b 1,2,3,4 packed '
 trade A1 A2 '^a 2,1,3,4 packed b 1,2,3,4 packed '
-# Different heights, the room each leaves not the other's size: one between, and next to each other.
 trade B3 B1 '^a 1,2,3,4 packed b 3,2,1,4 packed '
 trade B1 B3 '^a 1,2,3,4 packed b 3,2,1,4 packed '
 trade B3 B2 '^a 1,2,3,4 packed b 1,3,2,4 packed '
 trade B2 B3 '^a 1,2,3,4 packed b 1,3,2,4 packed '
-# Across the two columns, side by side, each thing taking the other's place in the other column:
-# one with things before and after it, and one first in its column.
 trade A2 B3 '^a 1,B3,3,4 packed b 1,2,A2,4 packed '
 trade B1 A3 '^a 1,2,B1,4 packed b A3,2,3,4 packed '
-# Between two parents one over the other, the lower place first in its parent: the upper parent
-# grows by the 60 pt the taller thing brings, and the lower parent, which starts 20 under it, moves
-# down with it, so C2 starts there and C4 20 under C2 (#2990).
 trade C2 C3 '^a 1,2,3,4 packed b 1,2,3,4 packed c 1,3,2,4 0,100,260,360 '
 trade C3 C2 '^a 1,2,3,4 packed b 1,2,3,4 packed c 1,3,2,4 0,100,260,360 '
-# The same with 10 pt margins that collapse through both parents, which move a parent's own edge
-# rather than what it follows: M2 starts 10 under the taller M3, and M4 10 under M2.
 trade M2 M3 '^a 1,2,3,4 packed b 1,2,3,4 packed c 1,2,3,4 0,100,200,360 m 1,3,2,4 10,60,140,190 '
 trade M3 M2 '^a 1,2,3,4 packed b 1,2,3,4 packed c 1,2,3,4 0,100,200,360 m 1,3,2,4 10,60,140,190 '
-# The upper thing the box just before the lower thing's parent: the 60 pt taller N3 takes N2's
-# place, so the parent starts 60 lower, N2 at its top and N4 where it was (#3047). Then with O2
-# before an ancestor of O3's parent.
 both='c 1,2,3,4 0,100,200,360 m 1,2,3,4 10,60,110,190'
 trade N2 N3 "^a 1,2,3,4 packed b 1,2,3,4 packed $both n 1,3,2,4 0,20,140,200 o 1,2,3,4 0,20,80,200 "
 trade N3 N2 "^a 1,2,3,4 packed b 1,2,3,4 packed $both n 1,3,2,4 0,20,140,200 o 1,2,3,4 0,20,80,200 "
@@ -228,15 +188,6 @@ trade O3 O2 "^a 1,2,3,4 packed b 1,2,3,4 packed $both n 1,2,3,4 0,20,80,200 o 1,
 send key escape
 expect "browser: tab $tab arrange off\$" "escape in the page didn't end Arrange"
 
-# An arranged page at rest asks for nothing (#2981). Arrange's script runs in a world of its own,
-# so the page can't count the frames it asks for, but each one runs a pass, and a pass that hides a
-# thing and lifts it again fires its toggle events and rewrites its style, which the page sees on
-# its own things. The page counts those over 250 ms: from the first frame after its things are
-# lifted that saw none, with nothing moving, ending before the hold's passes at 1.5 s, or else from
-# the first such frame after them; again 2.5 s after the lift, once they've run; while another tab
-# covers it; and from the first such frame after it shows again, past the pass its own title asks
-# for. Each is an absence measured over a stated time, as the idle checks' are: the loop it looks
-# for fired two toggles a frame, so it gives no frame to start from, and the page says "quiet none".
 printf '%s' '<!doctype html><meta charset="utf-8"><title>-</title>
 <style>
 body { margin: 0; height: 100vh; font: 16px sans-serif; background: rgb(243, 245, 246) }
@@ -324,8 +275,6 @@ const order = () => {
 
 arranged="$boosts/$host.arrange.json"
 keyed() { grep '^browser: site controls keyed ' "$log" | tail -1 | cut -d' ' -f5-; }
-# Writes file $1, the changes $2, outside ilo; turns it on from the Site Controls; opens its page;
-# and has the page count what it sees while it's idle, shown and behind two.html's tab.
 idle() {
   printf '{"version":1,"changes":[%s]}' "$2" > "$arranged"
   expect "^browser: arrangement for $host ([0-9]* bytes) \(New\|Changed\)\$" \
@@ -369,14 +318,10 @@ idle() {
   esac
   rested="$rested $1 ($(said | cut -d' ' -f3-4)),"
 }
-# A thing of the idle page by its id, and a trade and a settle of them, as Arrange's file has them.
 thing() { printf '"name":"%s","role":"region","target":{"path":"#%s"}' "$1" "$1"; }
 trade_of() { printf '{"kind":"trade",%s,"with":{%s}}' "$(thing $1)" "$(thing $2)"; }
 settle_of() { printf '{"kind":"settle",%s,"%s":{%s}}' "$(thing $1)" "$2" "$(thing $3)"; }
 rested=
-# The three of probe 3's twenty-one files that looped (43759327155, 43761139000): a trade, and a
-# settle beside one of the two it traded. Each page is opened from a link at the page's left, at
-# the height given.
 idle m2 "$(trade_of c b),$(settle_of a before c)" 485
 idle m4 "$(settle_of a after b),$(trade_of c b),$(settle_of w after c)" 525
 idle m12 "$(trade_of r1 r3),$(settle_of r2 after r1)" 565

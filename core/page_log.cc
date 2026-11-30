@@ -33,7 +33,6 @@ void PageLogsSpacesChanged() {
 
 namespace {
 
-// Every log there is, one a tab an agent owns: none while no agent has a tab.
 std::set<content::WebContents*>& Logged() {
   static base::NoDestructor<std::set<content::WebContents*>> logged;
   return *logged;
@@ -70,14 +69,13 @@ bool Primary(content::RenderFrameHost* frame) {
   return frame && frame->GetPage().IsPrimary();
 }
 
-}  // namespace
+}
 
 PageLog::PageLog(content::WebContents* contents, std::string agent)
     : content::WebContentsObserver(contents),
       content::WebContentsUserData<PageLog>(*contents),
       agent_(std::move(agent)) {
   Logged().insert(contents);
-  // Made for a page already open, it keeps what comes from now on.
   const GURL url = contents->GetLastCommittedURL();
   Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
   kept_ = url.SchemeIsHTTPOrHTTPS() && !profile->IsOffTheRecord();
@@ -90,7 +88,6 @@ PageLog::~PageLog() {
   Logged().erase(&GetWebContents());
 }
 
-// static
 void PageLog::SpacesChanged() {
   std::map<content::WebContents*, std::string> owned;
   for (const Space* space : Space::All()) {
@@ -105,7 +102,6 @@ void PageLog::SpacesChanged() {
       }
     }
   }
-  // Copied: removing a log changes the set.
   for (content::WebContents* contents : std::set<content::WebContents*>(Logged())) {
     PageLog* log = FromWebContents(contents);
     auto it = owned.find(contents);
@@ -120,14 +116,12 @@ void PageLog::SpacesChanged() {
   }
 }
 
-// static
 void PageLog::DeveloperModeChanged(content::WebContents* contents) {
   if (PageLog* log = contents ? FromWebContents(contents) : nullptr) {
     log->Follow(log->DeveloperModeNow());
   }
 }
 
-// static
 std::optional<std::string> PageLog::For(const std::string& agent,
                                         bc_id tab_id,
                                         bool* developer_mode) {
@@ -165,7 +159,6 @@ void PageLog::Attach() {
   }
   scoped_refptr<content::DevToolsAgentHost> host =
       content::DevToolsAgentHost::GetOrCreateFor(&GetWebContents());
-  // The profile's policy may keep DevTools from the page: then the requests come without details.
   if (!host || !host->AttachClient(this)) {
     return;
   }
@@ -209,7 +202,6 @@ void PageLog::DidFinishNavigation(content::NavigationHandle* navigation) {
   if (!kept_) {
     return;
   }
-  // The page's own document, which Chromium's record of requests leaves to its navigation.
   const net::HttpResponseHeaders* response = navigation->GetResponseHeaders();
   const int status = response ? response->response_code() : 0;
   const int net_error = navigation->GetNetErrorCode();
@@ -237,7 +229,6 @@ void PageLog::DidFinishNavigation(content::NavigationHandle* navigation) {
       kept = kept.empty() ? value : kept + "\n" + value;
     }
   }
-  // Its body is the page itself, which read_page reads.
   log_.Add("navigation", std::move(detail));
 }
 
@@ -248,7 +239,6 @@ void PageLog::ResourceLoadComplete(content::RenderFrameHost* frame,
   if (!kept_ || !Primary(frame) || !page_log::Failed(info.net_error, info.http_status_code)) {
     return;
   }
-  // The page's own document is its navigation's (DidFinishNavigation).
   if (frame->IsInPrimaryMainFrame() &&
       info.request_destination == network::mojom::RequestDestination::kDocument) {
     return;
@@ -304,7 +294,6 @@ void PageLog::DispatchProtocolMessage(content::DevToolsAgentHost* agent_host,
     return;
   }
   if (*method == "Network.requestWillBeSent") {
-    // Bounded as the log is: a page that never answers can't grow it.
     if (starting_.size() < page_log::kMostRequests) {
       starting_[*request] = HeadersOf(params->FindDictByDottedPath("request.headers"));
     }
@@ -327,7 +316,6 @@ void PageLog::DispatchProtocolMessage(content::DevToolsAgentHost* agent_host,
                               .request_headers = std::move(sent),
                               .response_headers = HeadersOf(response->FindDict("headers"))});
   } else if (*method == "Network.loadingFinished") {
-    // The body is asked for once it's all there, so it's kept before an agent asks for the log.
     if (log_.HasDetail(*request)) {
       if (const int id =
               Send("Network.getResponseBody", base::DictValue().Set("requestId", *request))) {
@@ -347,4 +335,4 @@ void PageLog::AgentHostClosed(content::DevToolsAgentHost* agent_host) {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PageLog);
 
-}  // namespace browser_core
+}

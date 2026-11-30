@@ -1,19 +1,5 @@
 # check.sh runs this at 300.
-# VoiceOver reads ilo's own tree: the sidebar's Space name is a heading, and the tab shown a
-# selected tab named by its page's title in the Today tab group, after New Tab. ⌘T's bar has the
-# keyboard in a text field called "Search or enter address", lists its suggestions with the first
-# selected, and ↓ selects the next; ⇧F10 opens its field's menu on the first item. A tab's menu is
-# the app's window in front and a menu of menu items and separators, whose Move to opens a submenu.
-# ⌘F's find bar names its buttons and reads its count as Matches, a status that says it politely.
-# Settings' column is a tab list of its sections, the one shown selected, and its sub-views,
-# Links, Sync, Import & Export and About, name their controls.
-# It reads the tree from outside, as an assistive app does: on the Mac through tools/ax-tree.sh,
-# which needs this terminal to have the Accessibility permission, on Linux as Orca does, over
-# AT-SPI through tools/atspi-tree.sh, which needs dbus-daemon and at-spi2-core, and on Windows as
-# Narrator does, over UI Automation through tools/uia-tree.sh, which needs Python's comtypes.
-# Without them the run says it skipped, and it never asks for the permission.
 
-# Each role as the run's reader writes it, and how the tab shown says it's selected.
 if [ "$(uname)" = Linux ]; then
   screen_reader=Orca reader=../tools/atspi-tree.sh
   heading=heading button=button tab_group='page tab list' tab='page tab' shown=selected
@@ -21,7 +7,6 @@ if [ "$(uname)" = Linux ]; then
   submenu_role=menu menu_item='menu item' separator=separator
   dialog=dialog radio_group=panel radio='radio button' picked=checked
 elif windows; then
-  # Control type/ARIA role: UI Automation has no heading type, and AccessKit says it in the role.
   screen_reader=Narrator reader=../tools/uia-tree.sh
   heading=Text/heading button=Button/button tab_group=Tab/tablist tab=TabItem/tab shown=selected
   field=Edit/textbox suggestion=ListItem/ menu_role=Menu/menu menu_at=' Menu/menu "Menu"'
@@ -38,10 +23,6 @@ fi
 session=
 a11y=
 skipped=
-# Off the Mac GPUI publishes its tree only while the session bus's org.a11y.Status says AT-SPI is
-# on, which on the desktop's bus would put every app there on it, so the app gets a session bus of
-# its own. That bus starts at-spi-bus-launcher, which starts AT-SPI's own bus, and the run starts
-# its registry: where that bus is dbus-broker's, it would ask the desktop's systemd for it.
 if [ "$(uname)" = Linux ]; then
   started=$(dbus-daemon --session --fork --print-address=1 --print-pid=1 2> /dev/null | tr '\n' ' ')
   session=$(echo "$started" | cut -d' ' -f1)
@@ -66,7 +47,6 @@ if [ "$(uname)" = Linux ]; then
       org.a11y.Status IsEnabled b true || skipped="AT-SPI's bus didn't turn on"
   fi
 fi
-# The tree, read again until a line has $1.
 read_tree() {
   if windows; then
     "$reader" "$(cat "/proc/$pid/winpid")" "$1"
@@ -90,7 +70,6 @@ exec 3> "$out/drive"
 await_load
 await '^browser: title [0-9]* Docs$' || fail "the page didn't draw its title"
 a=$(today)
-# The lines deeper than the first line of tree $2 that has $1, up to the next as shallow.
 under() {
   awk -v at="$1" 'found && $1 <= depth { exit } found { print }
     !found && index($0, at) { found = 1; depth = $1 }' "$2"
@@ -112,7 +91,6 @@ else
   grep -q " $button \"New Tab\".* id=new-tab\$" "$tree" || fail "New Tab isn't a button: $tree"
   under "$tab_group \"Today\"" "$tree" | grep -q " $tab \"Docs\" $shown id=tab-$a\$" ||
     fail "the tab shown isn't the selected tab Docs in Today: $tree"
-  # New Tab comes before Today, as it's drawn.
   [ "$(grep -n 'id=new-tab$' "$tree" | cut -d: -f1)" -lt \
     "$(grep -n "$tab_group \"Today\"" "$tree" | cut -d: -f1)" ] ||
     fail "New Tab doesn't come before Today: $tree"
@@ -142,8 +120,6 @@ else
     read_tree '"Suggestions"' > "$moved"
     under '"Suggestions"' "$moved" | grep " $suggestion" | sed -n 2p | grep -q ' selected' ||
       fail "↓ didn't move the selected suggestion: $moved"
-    # ⇧F10, Full Keyboard Access's way to a menu, opens the field's under the caret on its first
-    # item, and escape gives the keyboard back to the field.
     send key f10 shift
     expect '^browser: menu shown Cut[^,]*, Copy[^,]*, Paste, ' "⇧F10 didn't open the field's menu"
     expect '^browser: menu highlights \(Cut\|Paste\) at ' \
@@ -155,8 +131,6 @@ else
     send key escape
     expect '^browser: command bar hidden$' "escape didn't close the command bar"
 
-    # ilo's menu is the app's window in front, and reads as a menu: a menu item for each row, a
-    # separator between groups, and Move to saying it opens a submenu, which → opens.
     post rightclick $(row 0)
     expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the tab didn't show its menu"
     expect '^browser: menu window at ' "the tab's menu didn't open its window"
@@ -165,8 +139,6 @@ else
     read_tree '"Duplicate"' > "$menu"
     windows="$out/access-menu-windows.txt"
     if [ "$(uname)" = Linux ] || windows; then
-      # AT-SPI has no window order, but the window in front is the one that's active, and the
-      # Windows reader marks it alike.
       awk -v at="$menu_at" '$1 == 0 { window = $0 } index($0, at) { print window; exit }' \
         "$menu" > "$windows"
       grep -q ' active' "$windows" || fail "the tab's menu isn't in the active window: $menu"
@@ -195,11 +167,8 @@ else
     send key escape
     expect '^browser: menu closed$' "escape didn't close the tab's menu"
 
-    # The find bar's buttons say what they do, and its count is the status Matches, its name
-    # saying the count too, which Orca and NVDA announce (#3236).
     found="$out/access-find.txt"
     if windows; then
-      # check/find.sh, which drives the find bar, isn't one of Windows' runs yet.
       echo "find bar: not read on Windows, where the find run isn't tried yet" > "$found"
     else
       send click $page_point
@@ -215,8 +184,6 @@ else
       expect "^browser: find $a closed\$" "escape didn't close the find bar"
     fi
 
-    # Settings' column is a tab list of its sections, the one shown selected, then About, its foot
-    # row, a tab of its own after them, and Chromium settings a button.
     settings="$out/access-settings.txt"
     send menu Settings…
     settings_on_general "Settings… didn't show Settings"
@@ -231,11 +198,6 @@ else
       fail "Settings' About isn't a tab after its Sections, at their depth: $settings"
     grep -q " $button \"Chromium settings\"" "$settings" ||
       fail "Settings' Chromium settings isn't a button: $settings"
-    # Its sub-views name their controls too (#1911), as far as this copy draws them: Links' + and
-    # its pop-ups, a rule's where the profile has one, Sync's buttons signed in or out, the
-    # import's files and each browser it found, and About's
-    # update button and nightly switch, which a copy with no updater or nightly feed has none of.
-    # A pop-up's role is each reader's own, so it's found by its name.
     links="$out/access-settings-links.txt"
     send clickkey $(drawn "toolbar Links")
     expect '^browser: settings tab Links$' "a click on Links didn't show its tab"
@@ -270,20 +232,16 @@ else
       grep -q " $button \"Sign Out\"" "$sync" || fail "Sync's Sign Out isn't a button: $sync"
     fi
     import="$out/access-settings-import.txt"
-    # Import is on Sync & Import too, under Sync's rows, and draws its list as the page shows.
     expect '^browser: import drawn list$' "Settings › Sync & Import didn't draw the import's list"
     read_tree '"Import a Bookmarks File…"' > "$import"
     for name in "Import a Bookmarks File…" "Import a Passwords File…"; do
       grep -q " $button \"$name\"" "$import" || fail "the import's $name isn't a button: $import"
     done
-    # Each browser it found, by name: "Import from Chrome…", or Import Again once it came in.
     browsers=$(sed -n 's/^browser: import found //p' "$log" | tail -1)
     old_ifs=$IFS
     IFS=,
     for name in $browsers; do
       name=${name# }
-      # Each name as it reads, not a pattern. ${name} keeps its braces: the Mac's bash 3.2 in a UTF-8
-      # locale reads the …'s first byte as part of the variable's name (run 41999155515).
       grep -qF " $button \"Import from ${name}…\"" "$import" ||
         grep -qF " $button \"Import Again from ${name}…\"" "$import" ||
         fail "the import's button for $name doesn't say it imports from $name: $import"
@@ -293,7 +251,6 @@ else
     send clickkey $(drawn "toolbar About")
     expect '^browser: settings tab About$' "a click on About didn't show its tab"
     settings_drew About
-    # Read once, by which time About has drawn its button, if it has one, and logged where.
     read_tree '"About"' > "$about"
     update=$(sed -n 's/^browser: settings update \([a-z]*\) at .*/\1/p' "$log" | tail -1)
     case $update in
@@ -303,7 +260,6 @@ else
     *) said= ;;
     esac
     [ -z "$said" ] || read_tree "\"$said" > "$about"
-    # Check is also Try Again's, which says it checks again.
     [ -z "$said" ] || grep -q " $button \"$said\( Again\)\{0,1\}\"" "$about" ||
       fail "About's update button isn't the button $said: $about"
     if grep -q '^browser: settings switch nightly builds at ' "$log"; then
@@ -322,11 +278,6 @@ else
     echo "ok: $screen_reader reads the Space's name as a heading, the tab shown as the selected tab Docs in Today after New Tab, ⌘T's bar as a text field with its suggestions in a list whose selection ↓ moves, ⇧F10's field menu on its first item, the tab's menu, in front, as a menu with its items, separators and a submenu → opens, the find bar's named buttons and its Matches, Settings' sections as tabs with Chromium settings a button, and its sub-views' controls by name: Links' Add Rule and pop-ups, Sync's account buttons, the import's files and browsers, and About's update button and nightly switch where drawn. Trees: $tree, $bar, $moved, $menu, $submenu, $windows, $found, $settings, $links, $sync, $import, $about"
   fi
 fi
-# A new profile's onboarding, read as the reader reads it (#3151): each step a dialog called by its
-# title, the first whichever the card lists first, with its main button where it has one, and Your
-# first Space (4) with Next and no Skip, its palettes a radio group called Palettes, the drawn one,
-# Dusk, picked until → picks the next: the step rests on Next and its arrows go along the palettes.
-# Its import home is empty, so the import step is left out.
 if ! grep -q '^accessibility: skipped' "$tree"; then
   log="$out/access-onboarding.log"
   step=0
@@ -347,7 +298,6 @@ if ! grep -q '^accessibility: skipped' "$tree"; then
   await '^browser: onboarding started$' || fail "the onboarding didn't start"
   first_step=$(onboarding_steps | cut -d' ' -f1)
   step_settled "$first_step" "the onboarding's first step, $first_step, didn't draw"
-  # Each step's title, as the card's own words say it; the Welcome's is the product's name.
   case $first_step in
     1) title=$product main=Continue ;;
     2) title="Your assistants" main= ;;
@@ -360,7 +310,6 @@ if ! grep -q '^accessibility: skipped' "$tree"; then
     fail "the first step, $first_step, isn't a dialog called by its title, $title: $intro"
   [ -z "$main" ] || grep -q " $button \"$main\"" "$intro" ||
     fail "the first step's $main isn't a button: $intro"
-  # Not Now goes on from the Welcome, without signing in.
   [ "$first_step" != 1 ] || grep -q " $button \"Not Now\"" "$intro" ||
     fail "the Welcome's Not Now isn't a button: $intro"
   walk_steps 4
@@ -387,6 +336,5 @@ if ! grep -q '^accessibility: skipped' "$tree"; then
   quit
   echo "ok: $screen_reader reads the onboarding's first step, $first_step, as a dialog called by its title, $title${main:+, with its $main button}, Your first Space as a dialog called by its title with Next and no Skip, and its $(echo "$palettes" | grep -c .) palettes as radio buttons in Palettes, $next picked by →. Trees: $intro, $colour, $picked_tree"
 fi
-# The run's buses go with it.
 [ -z "${buses:-}" ] || kill $buses 2> /dev/null || true
 buses=

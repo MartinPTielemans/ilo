@@ -1,15 +1,3 @@
-// Ed25519 signature checks (RFC 8032) for updates.cc, which verifies each update's installer
-// against the key the appcast's sparkle:edSignature was made with, as Sparkle does on the Mac.
-// Windows' CNG has no EdDSA, so the curve's arithmetic is TweetNaCl's, and the SHA-512 over the
-// installer, which is too big to hold in memory, is the caller's, with CNG.
-//
-// From TweetNaCl 20140427 (https://tweetnacl.cr.yp.to/20140427/tweetnacl.c, SHA-256
-// 02e65bc3013ff2168983365e55906bc783c4c7e0a60d8100f17bb303a17175c4), by Daniel J. Bernstein,
-// Bernard van Gastel, Wesley Janssen, Tanja Lange, Peter Schwabe and Sjaak Smetsers, which its
-// authors put in the public domain: the field and group arithmetic and the reduction mod L,
-// unchanged but for C++ casts, and crypto_sign_open's check, taking the hash instead of the
-// message. Ours: the check that S is below L, which RFC 8032 asks for.
-
 #include <cstdint>
 
 namespace {
@@ -298,7 +286,6 @@ int unpackneg(gf r[4], const u8 p[32]) {
   return 0;
 }
 
-// Whether the little-endian scalar |s| is below L, the group's order.
 bool BelowL(const u8 s[32]) {
   for (int i = 31; i >= 0; --i) {
     if (s[i] != L[i])
@@ -310,10 +297,8 @@ bool BelowL(const u8 s[32]) {
 #undef FOR
 #undef sv
 
-}  // namespace
+}
 
-// Whether |signature| is |public_key|'s over the message whose SHA-512, after the signature's
-// first 32 bytes and the public key, is |hash|: SHA-512(R || A || M), as RFC 8032 hashes it.
 bool Ed25519Verify(const uint8_t signature[64], const uint8_t public_key[32],
                    const uint8_t hash[64]) {
   gf p[4], q[4];

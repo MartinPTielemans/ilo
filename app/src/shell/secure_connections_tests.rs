@@ -1,13 +1,9 @@
-//! Always use secure connections, on a host that records what the shell asks: the core's value is
-//! the row's, a click sets it once, and a refused set leaves the core's.
-
 use std::rc::Rc;
 
 use gpui::{AppContext, Entity, TestAppContext};
 
 use crate::shell::{Folders, Shell, recorder::Recorder};
 
-/// A window showing Space 1, in profile 7, on a core whose value is `core`.
 fn window(core: Option<bool>, cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     host.secure_connections.set(core);
@@ -42,7 +38,6 @@ fn sets(host: &Recorder) -> Vec<String> {
         .collect()
 }
 
-/// The row says what the core says, on or off, and nothing where the core can't say.
 #[gpui::test]
 fn the_row_shows_the_cores_value(cx: &mut TestAppContext) {
     for core in [Some(true), Some(false), None] {
@@ -52,7 +47,6 @@ fn the_row_shows_the_cores_value(cx: &mut TestAppContext) {
     }
 }
 
-/// A click asks the core once, and the row then shows the core's new value.
 #[gpui::test]
 fn a_click_sets_it_once(cx: &mut TestAppContext) {
     let (shell, host) = window(Some(true), cx);
@@ -62,7 +56,6 @@ fn a_click_sets_it_once(cx: &mut TestAppContext) {
     assert_eq!(shown(&shell, cx), Some(false));
 }
 
-/// A set the core refuses, as for a policy, leaves the row showing what the core still has.
 #[gpui::test]
 fn a_refused_set_shows_the_cores_value_again(cx: &mut TestAppContext) {
     let (shell, host) = window(Some(true), cx);

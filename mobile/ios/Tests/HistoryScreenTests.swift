@@ -14,7 +14,6 @@ private let utc: Calendar = {
 
 private let british = Locale(identifier: "en_GB")
 
-/// A moment of a made-up November.
 private func date(_ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
   utc.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
 }
@@ -27,7 +26,6 @@ private func newHistory() -> History {
   History(store: HistoryStore(file: URL.temporaryDirectory.appending(path: "history-screen-tests-\(UUID().uuidString)/history.sqlite")))
 }
 
-/// What a list shows, a day a line: its pages' paths, the latest last.
 @MainActor private func shown(_ list: HistoryList) -> [String] {
   list.days.map { day in day.pages.map(\.url.path).joined(separator: " ") }
 }
@@ -38,7 +36,6 @@ private func newHistory() -> History {
   }
 
   @Test func `pages are grouped by day, with the latest day and the latest page last`() {
-    // As the store reads them: newest first.
     let pages = [visit("/d", time(18, 14)), visit("/c", time(18, 9)), visit("/b", time(17, 23, 59)), visit("/a", time(15, 0, 0))]
     let days = HistoryDay.days(of: pages, calendar: utc)
     #expect(days.map(\.start) == [date(15, 0), date(17, 0), date(18, 0)])
@@ -49,7 +46,6 @@ private func newHistory() -> History {
   @Test func `a day is the calendar's own`() {
     var tokyo = utc
     tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-    // 16:00 in UTC is the next day's 01:00 in Tokyo.
     let pages = [visit("/late", time(17, 16)), visit("/early", time(17, 9))]
     #expect(HistoryDay.days(of: pages, calendar: utc).count == 1)
     #expect(HistoryDay.days(of: pages, calendar: tokyo).count == 2)
@@ -72,7 +68,6 @@ private func newHistory() -> History {
     #expect(named == HistoryWords.heading(date(18, 0), now: now, calendar: utc, locale: british))
     #expect(HistoryWords.day(date(16, 9), now: now, calendar: utc, locale: british) == "Mon")
     #expect(HistoryWords.day(date(12, 9), now: now, calendar: utc, locale: british) == "Thu")
-    // The same weekday a week back would read as last Wednesday's, so it's a date.
     let weekBack = HistoryWords.day(date(11, 9), now: now, calendar: utc, locale: british)
     #expect(weekBack.contains("11") && weekBack.contains("Nov"))
   }
@@ -83,7 +78,6 @@ private func newHistory() -> History {
     #expect(HistorySpan.today.range(now: now, calendar: utc).lowerBound == date(18, 0))
     #expect(HistorySpan.todayAndYesterday.range(now: now, calendar: utc).lowerBound == date(17, 0))
     for span in HistorySpan.allCases {
-      // A visit made as the trash was pressed is in it.
       #expect(span.range(now: now, calendar: utc).contains(now.addingTimeInterval(5)))
     }
   }
@@ -94,7 +88,6 @@ private func newHistory() -> History {
     let store = newHistory().store
     try await store.write(page("https://example.org/tea"), title: "Tea", at: time(3), typed: true)
     try await store.write(page("https://example.org/tea"), title: "Green tea", at: time(5), typed: false)
-    // One another device made, which comes back as that device's.
     try await store.write(page("https://example.org/tea"), title: "Tea", at: time(4), typed: false, by: "computer")
     try await store.write(page("https://example.org/bread"), title: "Bread", at: time(6), typed: false)
     let before = try await store.visits(limit: 10)
@@ -105,7 +98,6 @@ private func newHistory() -> History {
 
     try await store.restore(forgotten)
     #expect(try await store.visits(limit: 10) == before)
-    // Put back twice, a visit is still one visit.
     try await store.restore(forgotten)
     #expect(try await store.visits(limit: 10) == before)
   }
@@ -133,7 +125,6 @@ private func newHistory() -> History {
     try await history.store.write(page("https://example.org" + path), title: title, at: time, typed: false)
   }
 
-  /// Tea on three days and twice on the last, bread and rye once each.
   private func fill() async throws {
     try await visit("/tea", "Tea", at: time(15, 9))
     try await visit("/bread", "Bread", at: time(17, 10))
@@ -151,7 +142,6 @@ private func newHistory() -> History {
     await list.settled()
     #expect(list.loaded && !list.nothingKept)
     #expect(shown(list) == ["/tea", "/bread /tea", "/rye /tea"])
-    // The page shows as its last visit that day, with the title it had then.
     let last = try #require(list.days.last?.pages.last)
     #expect(last.title == "Green tea" && last.time == time(18, 14, 40))
     #expect(list.kept == HistoryList.Kept(pages: 5, days: 3))
@@ -180,7 +170,6 @@ private func newHistory() -> History {
     list.open()
     await list.settled()
     #expect(list.days.flatMap(\.pages).count == HistoryList.lot)
-    // Asked twice while one read is on its way, it reads one lot.
     list.older()
     list.older()
     await list.settled()
@@ -206,7 +195,6 @@ private func newHistory() -> History {
     await list.settled()
     list.older()
     await list.settled()
-    // The sheet stays as tall as what was read before the words.
     #expect(list.kept.pages == HistoryList.lot)
     list.query = ""
     list.older()
@@ -222,9 +210,7 @@ private func newHistory() -> History {
 
     list.query = "BREAD"
     await list.settled()
-    // Each address once, on the day of its latest visit.
     #expect(shown(list) == ["/bread", "/rye"])
-    // The sheet stays as tall as what's kept.
     #expect(list.kept == HistoryList.Kept(pages: 5, days: 3))
 
     list.query = "bread rye"
@@ -249,7 +235,6 @@ private func newHistory() -> History {
     let tea = try #require(list.days.last?.pages.last)
 
     list.forget(tea)
-    // Gone from the list at once, before the store has answered.
     #expect(shown(list) == ["/bread", "/rye"])
     await list.settled()
     #expect(shown(list) == ["/bread", "/rye"])
@@ -305,7 +290,6 @@ private func newHistory() -> History {
 
     list.forget(.lastHour, now: now)
     await list.settled()
-    // Tea's visit at 14:40 went, and the page shows as this morning's.
     #expect(shown(list) == ["/tea", "/bread /tea", "/tea /rye"])
     #expect(list.days.last?.pages.first?.title == "Tea")
 
@@ -318,7 +302,6 @@ private func newHistory() -> History {
     #expect(shown(list) == ["/tea"])
     #expect(try await history.store.visits(limit: 20).map(\.time) == [time(15, 9)])
 
-    // Undo is the last forgetting's: yesterday's two come back, and today's stay forgotten.
     list.undo()
     await list.settled()
     #expect(shown(list) == ["/tea", "/bread /tea"])
@@ -347,7 +330,6 @@ private func newHistory() -> History {
     await list.settled()
     #expect(list.nothingKept)
     #expect(try await history.store.visits(limit: 20).isEmpty)
-    // The way back is still there with nothing else left.
     #expect(list.forgotten != nil)
 
     list.undo()
@@ -358,16 +340,13 @@ private func newHistory() -> History {
   }
 }
 
-/// History from the browser's side: where a page of it opens, and what the search field finds.
 @MainActor
 @Suite struct HistoryInBrowserTests {
   let directory = URL.temporaryDirectory.appending(path: "history-screen-tests-\(UUID().uuidString)")
   let history = newHistory()
-  // Blank pages, so a tab's web view asks no server for anything.
   let tea = page("about:blank#tea")
   let bread = page("about:blank#bread")
 
-  /// A browser on the fixture's account, with its three Spaces.
   func browser() throws -> Browser {
     let defaults = try #require(UserDefaults(suiteName: "history-screen-tests-\(UUID().uuidString)"))
     return Browser(
@@ -396,7 +375,6 @@ private func newHistory() -> History {
   @Test func `a page that isn't open is a new tab of the Space on screen`() throws {
     let browser = try browser()
     browser.space = "home"
-    // Open in another Space, which is none of this one's.
     browser.account.openToday(url: bread, title: "Bread", in: "work")
     let before = browser.account.today(in: "home").map(\.id)
     browser.sheet = .history
@@ -428,7 +406,6 @@ private func newHistory() -> History {
   @Test func `the field finds three pages of history at the most, the latest first, and none that's open`() async throws {
     let browser = try browser()
     browser.space = "work"
-    // The fixture's Work has this one open as a tab.
     let open = try #require(browser.account.node("today:2")?.url)
     for (hour, path) in ["/tool/1", "/tool/2", "/tool/3", "/tool/4", "/spoon"].enumerated() {
       try await history.store.write(page("https://example.org" + path), title: "A small tool", at: time(10, hour), typed: false)
@@ -442,7 +419,6 @@ private func newHistory() -> History {
     #expect(await browser.pages(matching: "coffee").isEmpty)
     #expect(await browser.pages(matching: "  ").isEmpty)
 
-    // In a Space that doesn't have the page open, it's history like any other.
     browser.space = "home"
     #expect(await browser.pages(matching: "tool").map(\.url.path) == ["/wiki/Tool", "/spoon", "/tool/4"])
   }

@@ -1,6 +1,3 @@
-//! The theme panel's clicks, drags and keys, on a host that records what the panel asks of its
-//! window and what it hands on: themes, the glass, and colours taken away.
-
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{Modifiers, PlatformInput, TestAppContext, VisualTestContext, point, px};
@@ -34,8 +31,6 @@ impl Host for Recorder {
     }
 }
 
-/// The panel, shown for Space 7 with `theme` and its glass at `START`, beside the name row at
-/// (240, 120) in a window 900 tall.
 struct Panel {
     cx: VisualTestContext,
     window: WindowHandle<ThemePicker>,
@@ -66,14 +61,12 @@ impl Panel {
         Self::opened(theme, false, cx)
     }
 
-    /// The panel as `new` shows it, opened to the left of the sidebar's edge if `left`.
     fn opened(theme: Option<Theme>, left: bool, cx: &mut TestAppContext) -> Self {
         let host = Rc::new(Recorder::default());
         let window = cx
             .update(|cx| open(host.clone(), cx))
             .expect("no window for the panel");
         let (changed, also_) = (changed_for(&host), also_for(&host));
-        // From browser window 2, as a context menu in a window behind another asks (#1432).
         cx.update(|cx| {
             show(2, 7, theme, NAME_ROW, left, 900., changed, cx);
             also(also_, cx);
@@ -87,7 +80,6 @@ impl Panel {
         point(px(x), px(y))
     }
 
-    /// Where the pad's point (across, down) is on the panel.
     fn on_pad(across: f32, down: f32) -> (f32, f32) {
         layout::on_panel(across, down)
     }
@@ -110,9 +102,6 @@ impl Panel {
         self.cx.run_until_parked();
     }
 
-    /// A press at `from` and a move to `to` in one update, with no draw between them, as a quick
-    /// flick or the driver's press and dragto put both in one frame; then the hold is drawn and
-    /// it's let go where it moved to.
     fn flick(&mut self, from: (f32, f32), to: (f32, f32)) {
         let (from, to) = (Self::at(from.0, from.1), Self::at(to.0, to.1));
         self.cx.update(|window, cx| {
@@ -171,13 +160,11 @@ impl Panel {
         self.cx.cx.update(|cx| is_open(cx))
     }
 
-    /// Whether each theme handed on was kept, since the last look.
     fn handed_on(&mut self) -> Vec<bool> {
         let themes = self.host.themes.borrow_mut().drain(..).collect::<Vec<_>>();
         themes.into_iter().map(|(_, done)| done).collect()
     }
 
-    /// Each glass handed on and whether it was kept, since the last look.
     fn glassed(&mut self) -> Vec<(f32, bool)> {
         self.host.glass.borrow_mut().drain(..).collect()
     }
@@ -191,7 +178,6 @@ impl Panel {
         self.cx.run_until_parked();
     }
 
-    /// What the keyboard's ring is on.
     fn keyed(&mut self) -> Option<Target> {
         let picker = self.window.read_with(&self.cx.cx, |picker, _| {
             picker.editing.as_ref().and_then(|editing| editing.keyed)
@@ -199,7 +185,6 @@ impl Panel {
         picker.unwrap()
     }
 
-    /// The middle of bar `bar`'s thumb at `value`.
     fn thumb(bar: Bar, value: f32) -> (f32, f32) {
         (layout::thumb_x(value), layout::track_y(bar))
     }
@@ -223,26 +208,21 @@ fn it_hangs_beside_the_name_8_right_of_the_sidebar_with_its_top_at_the_row_s(
 
 #[test]
 fn it_keeps_inside_the_window_and_opens_left_from_a_sidebar_on_the_right() {
-    // Low in a short window, it rises to keep its margin off the bottom.
     let low = At::Beside {
         edge: 240.,
         top: 700.,
     };
     let (_, top, arrow) = placed(low, false, 800.);
     assert_eq!((top, arrow), (800. - MARGIN - HEIGHT, None));
-    // From a sidebar on the right, it hangs left of the sidebar's edge, and grows from its top
-    // right.
     let (left, top, _) = placed(NAME_ROW, true, 900.);
     assert_eq!((left, top), (240. - BESIDE - WIDTH, 120.));
     assert_eq!(corners(true)[0], (WIDTH, 0., RADIUS));
-    // Beside a row, its head is level with the row.
     let (left, top, _) = placed(At::Row(point(262., 300.)), false, 900.);
     assert_eq!((left, top), (262. + BESIDE, 300. - PADDING - HEAD / 2.));
 }
 
 #[test]
 fn the_boost_editor_keeps_the_form_today_s_picker_had() {
-    // Its card centres on its arrow, as it did.
     let card = 400.;
     let (left, top, arrow_y) = placed_of(At::Row(point(250., 400.)), false, 1000., card);
     assert!((left - (250. + FORM_GAP - TIP_SHORT)).abs() < 0.01);
@@ -292,7 +272,6 @@ fn the_pad_and_the_field_are_one_place() {
             );
         }
     }
-    // The pad's top is light and its foot dark, as drawn.
     let lightness = |down: f32| {
         let (x, y) = layout::field_point(0., down);
         x.hypot(y)
@@ -356,7 +335,6 @@ fn a_press_on_the_empty_pad_places_the_first_colour_there(cx: &mut TestAppContex
     );
     assert_eq!(theme.count, 1);
     assert_eq!(theme.intensity, DEFAULT_INTENSITY);
-    // Handed on as it lands, and kept as the button comes up.
     assert_eq!(panel.handed_on(), vec![false, true]);
 }
 
@@ -364,9 +342,6 @@ fn a_press_on_the_empty_pad_places_the_first_colour_there(cx: &mut TestAppContex
 fn a_click_up_before_the_next_frame_still_keeps_the_colour(cx: &mut TestAppContext) {
     let mut panel = Panel::new(None, cx);
     let (x, y) = Panel::on_pad(0.3, 0.4);
-    // The driver's clickkey posts both events back to back, and a quick click can do the same.
-    // The test context draws after every event; a window draws once a frame, so both go in one
-    // update, with no draw between them.
     let at = Panel::at(x, y);
     panel.cx.update(|window, cx| {
         let down = MouseDownEvent {
@@ -387,7 +362,6 @@ fn a_click_up_before_the_next_frame_still_keeps_the_colour(cx: &mut TestAppConte
     });
     panel.cx.run_until_parked();
     assert_eq!(panel.handed_on(), vec![false, true]);
-    // The pointer isn't still holding the colour.
     let away = Panel::on_pad(0.8, 0.9);
     panel
         .cx
@@ -400,8 +374,6 @@ fn a_click_up_before_the_next_frame_still_keeps_the_colour(cx: &mut TestAppConte
     );
 }
 
-/// A click as the panel first appears, before it has drawn a frame of itself open, still places
-/// the colour: GPUI hands it to the empty frame drawn as the window was made.
 #[gpui::test]
 fn a_click_before_the_first_frame_still_places_the_colour(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -411,8 +383,6 @@ fn a_click_before_the_first_frame_still_places_the_colour(cx: &mut TestAppContex
     let changed = changed_for(&host);
     let (x, y) = Panel::on_pad(0.3, 0.4);
     let at = Panel::at(x, y);
-    // One update, so no frame comes between the opening and the click. Through the window rather
-    // than its view, which the press updates.
     cx.update(|cx| {
         show(2, 7, None, NAME_ROW, false, 900., changed, cx);
         cx.update_window(window.into(), |_, window, cx| {
@@ -452,7 +422,6 @@ fn dragging_the_main_handle_moves_every_colour_and_keeps_them_on_letting_go(
     let start = Theme::at(0.5, 0.).with_count(3);
     let mut panel = Panel::new(Some(start), cx);
     let (hx, hy) = layout::handle(&start, 0);
-    // Taken off its middle, the handle keeps where the pointer took it.
     let to = Panel::on_pad(0.6, 0.7);
     panel.drag((hx + 4., hy + 3.), (to.0 + 4., to.1 + 3.));
     let theme = panel.theme().unwrap();
@@ -482,12 +451,9 @@ fn dragging_another_handle_places_its_colour_alone_and_chooses_it(cx: &mut TestA
     assert!(close((theme.x, theme.y), (0.5, 0.)), "the main one moved");
     assert!(close(theme.handle(1), start.handle(1)), "the second moved");
     assert_eq!(panel.handed_on(), vec![false, true]);
-    // The field now shows the third's value.
     assert_eq!(panel.chosen(), 2);
 }
 
-/// A drag that moves before the panel has drawn the hold still moves what it holds: a handle,
-/// Intensity and Transparency (#2605).
 #[gpui::test]
 fn a_drag_that_moves_before_the_hold_is_drawn_still_moves(cx: &mut TestAppContext) {
     let start = Theme::at(0.5, 0.).with_count(2);
@@ -523,9 +489,6 @@ fn a_drag_that_moves_before_the_hold_is_drawn_still_moves(cx: &mut TestAppContex
     assert_eq!(panel.glassed().last().map(|&(_, done)| done), Some(true));
 }
 
-/// The handles are drawn at rest, then held from the press's own frame, which is the first to
-/// listen for the drag's moves, and at rest again once let go, and a bar's thumb is drawn held the
-/// same way (check.sh waits for each).
 #[gpui::test]
 fn a_held_handle_is_drawn_held_before_it_drags(cx: &mut TestAppContext) {
     let start = Theme::at(0.5, 0.).with_count(3);
@@ -569,11 +532,9 @@ fn the_plus_adds_colours_up_to_three_and_chooses_the_new_one(cx: &mut TestAppCon
         assert_eq!(panel.chosen(), count);
     }
     assert_eq!(panel.handed_on(), vec![true, true]);
-    // At three there's no plus anywhere along the chip.
     let theme = panel.theme();
     let y = layout::chip_item(3, 0).1;
     assert!((0..300).all(|x| target(x as f32, y, theme.as_ref()) != Some(Target::Add)));
-    // A point's disc chooses its colour for the field.
     panel.click(layout::chip_item(3, 1));
     assert_eq!(panel.chosen(), 1);
     assert_eq!(panel.handed_on(), Vec::<bool>::new());
@@ -590,13 +551,11 @@ fn a_palette_sets_its_colours_at_once_and_the_first_takes_them_away(cx: &mut Tes
     let theme = panel.theme().unwrap();
     assert_eq!(layout::palette_of(Some(&theme)), Some(1));
     assert_eq!(theme.count, 2);
-    // The rest of the look stays.
     assert_eq!(theme.intensity, 0.7);
     assert_eq!(panel.handed_on(), vec![true]);
     panel.click(layout::disc(0));
     assert_eq!(panel.theme(), None);
     assert_eq!(*panel.host.cleared.borrow(), 1);
-    // With no colour, a palette gives its colours.
     panel.click(layout::disc(6));
     assert_eq!(layout::palette_of(panel.theme().as_ref()), Some(6));
 }
@@ -614,7 +573,6 @@ fn the_field_takes_six_hex_digits_and_refuses_anything_else(cx: &mut TestAppCont
     let theme = panel.theme().unwrap();
     assert_eq!(theme.main_color(), 0xe5605f);
     assert_eq!(panel.handed_on(), vec![true]);
-    // With the sign too, for the colour chosen.
     panel.click(layout::chip_item(2, 1));
     panel.click(field);
     panel.cx.simulate_input("#5FA9E8");
@@ -627,14 +585,12 @@ fn the_field_takes_six_hex_digits_and_refuses_anything_else(cx: &mut TestAppCont
     };
     assert!(near(second, 0x5fa9e8), "the second is {second:06x}");
     panel.handed_on();
-    // Anything else is refused and the old value stays.
     let before = panel.theme();
     panel.click(field);
     panel.cx.simulate_input("blue");
     panel.keys("enter");
     assert_eq!(panel.theme(), before);
     assert_eq!(panel.handed_on(), Vec::<bool>::new());
-    // Esc in the field puts it back and the panel stays.
     panel.click(field);
     panel.cx.simulate_input("000000");
     panel.keys("escape");
@@ -667,13 +623,11 @@ fn grain_sets_the_theme_s_kept_grain_reads_off_at_none_and_waits_for_a_colour(
     assert_eq!(panel.theme(), None);
     assert_eq!(panel.handed_on(), Vec::<bool>::new());
 
-    // A Space's first colour starts with none.
     panel.click(Panel::on_pad(0.3, 0.4));
     assert_eq!(panel.theme().unwrap().grain, 0.);
     assert_eq!(reading(Bar::Grain, 0.), "Off");
     assert_eq!(reading(Bar::Grain, 0.35), "35%");
 
-    // A grain the Space has is the bar's, and the bar's is what's kept.
     let mut panel = Panel::new(
         Some(Theme {
             grain: 0.6,
@@ -685,7 +639,6 @@ fn grain_sets_the_theme_s_kept_grain_reads_off_at_none_and_waits_for_a_colour(
     let grain = panel.theme().unwrap().grain;
     assert!((grain - 0.25).abs() < 0.01, "at {grain}");
     assert_eq!(panel.handed_on(), vec![false, true]);
-    // A palette keeps it.
     panel.click(layout::disc(2));
     assert!((panel.theme().unwrap().grain - grain).abs() < 1e-6);
 }
@@ -694,7 +647,6 @@ fn grain_sets_the_theme_s_kept_grain_reads_off_at_none_and_waits_for_a_colour(
 fn transparency_moves_the_space_s_glass_and_keeps_it_on_letting_go(cx: &mut TestAppContext) {
     let mut panel = Panel::new(None, cx);
     assert_eq!(panel.glass(), START);
-    // The whole bar is live, with no colour too: from solid to clear.
     panel.drag(
         Panel::thumb(Bar::Transparency, START),
         Panel::thumb(Bar::Transparency, 0.),
@@ -708,7 +660,6 @@ fn transparency_moves_the_space_s_glass_and_keeps_it_on_letting_go(cx: &mut Test
         Panel::thumb(Bar::Transparency, 1.),
     );
     assert_eq!(panel.glass(), 1.);
-    // The theme is left alone.
     assert_eq!(panel.handed_on(), Vec::<bool>::new());
 }
 
@@ -757,8 +708,6 @@ fn a_drag_bumps_once_as_it_reaches_a_bar_s_end(cx: &mut TestAppContext) {
     assert_eq!(detents(&panel), 2);
 }
 
-/// Opened to the left, from a sidebar on the right, it grows from its top right, and presses still
-/// land on what's drawn: a palette, and the pad.
 #[gpui::test]
 fn opened_to_the_left_a_press_lands_on_the_pad(cx: &mut TestAppContext) {
     let mut panel = Panel::opened(None, true, cx);
@@ -813,14 +762,11 @@ fn presses_land_on_what_is_drawn_there() {
         None,
         "the note is only words"
     );
-    // Without a colour the chip and the field aren't there: the pad answers.
     let (x, y) = layout::chip_item(1, 0);
     assert_eq!(target(x, y, None), Some(Target::Pad));
     assert_eq!(target(left + 10., top + 10., None), Some(Target::Pad));
 }
 
-/// Tab goes round the palettes, the chip, the field, each bar and Reset; left and right go along
-/// a row or move a bar by a point, with shift by ten; space or return presses what's ringed.
 #[gpui::test]
 fn the_keyboard_goes_round_every_part_and_moves_the_bars(cx: &mut TestAppContext) {
     let theme = layout::palette_theme(1, None);
@@ -834,7 +780,6 @@ fn the_keyboard_goes_round_every_part_and_moves_the_bars(cx: &mut TestAppContext
     panel.keys("right right space");
     assert_eq!(panel.theme().unwrap().appearance, Appearance::Dark);
     panel.keys("tab");
-    // Onto the palette the Space has.
     assert_eq!(panel.keyed(), Some(Target::Palette(1)));
     panel.keys("right space");
     assert_eq!(layout::palette_of(panel.theme().as_ref()), Some(2));
@@ -891,11 +836,9 @@ fn auto_light_and_dark_set_the_space_s_appearance_and_wait_for_a_first_colour(
     panel.click(segment(2));
     assert_eq!(panel.theme().unwrap().appearance, Appearance::Dark);
     assert_eq!(panel.handed_on(), vec![true]);
-    // A palette keeps it.
     panel.click(layout::disc(3));
     assert_eq!(panel.theme().unwrap().appearance, Appearance::Dark);
 
-    // Chosen with no colour, the first colour takes it, from the pad or a palette.
     let mut panel = Panel::new(None, cx);
     panel.click(segment(1));
     assert_eq!(panel.handed_on(), Vec::<bool>::new());
@@ -914,7 +857,6 @@ fn escape_closes_it_and_a_click_outside_leaves_it_closed(cx: &mut TestAppContext
     panel.keys("escape");
     assert!(!panel.open());
     assert_eq!(panel.calls().last().map(String::as_str), Some("hide"));
-    // The host's dismissal after it changes nothing more.
     panel.cx.cx.update(dismissed);
     assert!(!panel.open());
 }
@@ -936,7 +878,6 @@ fn closing_mid_drag_keeps_what_was_dragged(cx: &mut TestAppContext) {
     assert_eq!(panel.glassed().last().map(|&(_, done)| done), Some(true));
 }
 
-/// The node with `role` named `label` in what the panel last told VoiceOver.
 fn named(
     panel: &mut Panel,
     role: Role,
@@ -981,7 +922,6 @@ fn voiceover_reads_the_panel_and_moves_its_bars(cx: &mut TestAppContext) {
     panel.cx.run_until_parked();
     named(&mut panel, Role::Group, "Colors, 3");
 
-    // Increment and decrement move a point, each move kept.
     panel.glassed();
     let (glass, _) = named(&mut panel, Role::Slider, "Transparency");
     panel.cx.simulate_a11y_action(glass, Action::Increment);
@@ -996,8 +936,6 @@ fn voiceover_reads_the_panel_and_moves_its_bars(cx: &mut TestAppContext) {
     assert!(intensity.is_disabled(), "Intensity without a colour");
 }
 
-/// The appearance radios and the palette radios are each a group VoiceOver reads by its name,
-/// Appearance and Palettes, never one run of radios with two picked.
 #[gpui::test]
 fn voiceover_reads_the_appearances_and_the_palettes_each_a_named_group(cx: &mut TestAppContext) {
     let mut panel = Panel::new(layout::palette_theme(1, None), cx);
@@ -1015,8 +953,6 @@ fn voiceover_reads_the_appearances_and_the_palettes_each_a_named_group(cx: &mut 
     }
 }
 
-/// The empty pad tells VoiceOver how to place the first colour, and its press places it, as a
-/// click there does; with a colour, the hint and the press go.
 #[gpui::test]
 fn voiceover_places_the_first_colour_from_the_empty_pad(cx: &mut TestAppContext) {
     let mut panel = Panel::new(None, cx);
@@ -1060,7 +996,6 @@ fn every_swatch_has_its_own_name() {
 #[test]
 fn the_panels_own_form_sets_its_parts_where_they_were() {
     use crate::tokens::theme_panel as k;
-    // Before the panel's parts took a form, each place was one of these sums of the tokens.
     let inner = k::WIDTH - 2. * k::PADDING;
     let palettes_top = k::PADDING + k::HEAD + k::GAP;
     let pad = (
@@ -1089,7 +1024,6 @@ fn the_panels_own_form_sets_its_parts_where_they_were() {
     );
     assert_eq!(PANEL.note_top(), note_top);
     assert_eq!(HEIGHT, note_top + k::LABEL + k::PADDING);
-    // The pad's dots: the grid it always had, and the grain's rows ending at 270 as they did.
     let [left, top, across, down] = PANEL.dots;
     assert_eq!((left, top), (k::DOT_LEFT, k::DOT_TOP));
     assert_eq!((across / k::DOT_PITCH).round() + 1., k::DOTS_ACROSS);
@@ -1100,14 +1034,12 @@ fn the_panels_own_form_sets_its_parts_where_they_were() {
 
 #[test]
 fn the_panels_pad_keeps_its_own_ink_on_either_sheet() {
-    // The window's panel: the plus and the value field in its own second ink, light or dark.
     let theme = layout::palette_theme(1, None);
     for tone in [Tone::Light, Tone::Dark] {
         let palette = Palette::of(theme.as_ref(), tone);
         let own = palette.on_overlay(palette.secondary());
         assert_eq!(pad_ink(&palette, theme.as_ref(), false), own, "{tone:?}");
     }
-    // Drawn inline on a light sheet, the pad stays dark, so its ink is the dark sheet's.
     let light = Palette::of(theme.as_ref(), Tone::Light);
     let dark = Palette::of(theme.as_ref(), Tone::Dark);
     assert_eq!(

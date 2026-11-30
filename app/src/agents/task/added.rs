@@ -1,9 +1,3 @@
-//! A folder or files the user adds to a going thread from its reply field's `+` (#4457), the
-//! twin of revoke.rs: the panel's pick alone gives either, so no agent tool reaches any of this.
-//! The conversation names what was added (G2), the log says what with no name (G1), and its
-//! assistant is told with the next message, which starts its run again so it reads them (G3).
-//! A file comes out by the files' chip, and the next message's run starts without it.
-
 use std::path::PathBuf;
 
 use gpui::Context;
@@ -15,7 +9,6 @@ use crate::agents::lines::Happened;
 use crate::agents::tier::Tier;
 use crate::agents::wall::Granted;
 
-/// G1: the activity log's words for what the user added, with no name and no path.
 pub fn added_logged(added: &Names) -> String {
     match (&added.folder, added.files.len()) {
         (Some(_), _) => "You added a folder".into(),
@@ -24,7 +17,6 @@ pub fn added_logged(added: &Names) -> String {
     }
 }
 
-/// G3: what the assistant is told of each path it can now reach, with the right it has there.
 pub fn added_told(paths: &[PathBuf], edits: bool) -> String {
     let right = match edits {
         true => "you can read and edit it.",
@@ -39,7 +31,6 @@ pub fn added_told(paths: &[PathBuf], edits: bool) -> String {
     paths.iter().map(told).collect::<Vec<_>>().join(" ")
 }
 
-/// RF1: the activity log's words for files the user removed, with no name and no path.
 pub fn removed_logged(files: usize) -> String {
     match files {
         1 => "You removed a file".into(),
@@ -47,7 +38,6 @@ pub fn removed_logged(files: usize) -> String {
     }
 }
 
-/// RF3: what the assistant is told of each path it can no longer read.
 pub fn removed_told(paths: &[PathBuf]) -> String {
     let told = |path: &PathBuf| {
         format!(
@@ -59,15 +49,10 @@ pub fn removed_told(paths: &[PathBuf]) -> String {
 }
 
 impl Agents {
-    /// Whether the reply field's `+` adds files to `task`: one that holds files, on a system that
-    /// gives a task files.
     pub(in crate::agents) fn adds_files(&self, task: &super::Task) -> bool {
         task.holds_files() && self.files_available()
     }
 
-    /// The user's pick on a going thread's `+`: the folder, if ilo gives it now, in place of one
-    /// the thread holds, and ilo's copies of the files, made off the UI thread. Not while the
-    /// copies of its start are made, as its assistant hasn't started.
     pub(super) fn add_files(&mut self, agent: &str, picked: Picked, cx: &mut Context<Self>) {
         let Some(task) = self.task(agent) else { return };
         if !self.adds_files(task) || task.copying {
@@ -75,7 +60,6 @@ impl Agents {
         }
         if let Some(folder) = picked.folder {
             match self.not_given(&folder) {
-                // Never its name or path (#3656).
                 Some(why) => log!("browser: task {agent} folder not added: {why:?}"),
                 None => self.add_folder_to(agent, folder, cx),
             }
@@ -96,8 +80,6 @@ impl Agents {
         cx.notify();
     }
 
-    /// `folder` is the thread's from its next message on: one it held goes first as Revoke takes
-    /// it, which says so, then this one is said, logged and told.
     fn add_folder_to(&mut self, agent: &str, folder: Granted, cx: &mut Context<Self>) {
         if self
             .task(agent)
@@ -123,8 +105,6 @@ impl Agents {
         self.said_added(agent, added, told);
     }
 
-    /// Whether a thread at `tier` may change what's in `folder`: its row in Settings › Folders,
-    /// Can view or else the thread's own Can edit, met with the level, as `files::decide` decides.
     fn edits(&self, tier: Tier, folder: &Granted) -> bool {
         let viewed = (self.listed_folders().iter())
             .any(|listed| listed.row == Row::Read && listed.root() == folder.root());
@@ -135,9 +115,6 @@ impl Agents {
         files::decide(tier, At::Folder(row), Op::Change, false) == Decision::Allow
     }
 
-    /// ilo's `copies` of the files the user added, named `names`, are made, or None where they
-    /// couldn't be: the thread has them from its next message on. A thread that went meanwhile
-    /// has none, and the copies go.
     fn copied(
         &mut self,
         agent: &str,
@@ -146,7 +123,6 @@ impl Agents {
         cx: &mut Context<Self>,
     ) {
         let Some(copies) = copies else {
-            // A count, never a name, in the log; the conversation says which (CF1).
             log!("browser: task {agent} couldn't copy {} files", names.len());
             if self.task(agent).is_some_and(|task| task.holds_files()) {
                 self.place_in(agent, Happened::NotCopiedHere { files: names });
@@ -173,8 +149,6 @@ impl Agents {
         cx.notify();
     }
 
-    /// What was added is in the conversation by `added`'s names and in the log by none, and the
-    /// assistant is told `told` with the next message, whose run starts again to read it.
     fn said_added(&mut self, agent: &str, added: Names, told: String) {
         let logged = added_logged(&added);
         self.place_in(agent, Happened::Added { added });
@@ -190,8 +164,6 @@ impl Agents {
         log!("browser: task {agent} {}", logged.to_lowercase());
     }
 
-    /// The user takes the `at`th file out of the thread, from its files' chip: ilo's copy goes at
-    /// once, and the next message's run starts without it.
     pub(super) fn remove_file(&mut self, agent: &str, at: usize, cx: &mut Context<Self>) {
         let Some(task) = self.task_mut(agent).filter(|task| task.holds_files()) else {
             return;
@@ -208,13 +180,11 @@ impl Agents {
             _ = std::fs::remove_dir_all(into);
         }
         task.reach_changed = true;
-        // Its next message tells the assistant, by the path it read (RF3).
         let told = removed_told(&[copy]);
         task.told = Some(match task.told.take() {
             Some(before) => format!("{before}\n\n{told}"),
             None => told,
         });
-        // A count, never a name.
         log!(
             "browser: task {agent} file removed, {} left",
             task.copies.len()

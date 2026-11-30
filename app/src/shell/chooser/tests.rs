@@ -10,7 +10,6 @@ use crate::{
     tokens::shell::permission::PADDING,
 };
 
-/// One Space with tabs 10 and 11, tab 10 shown, in a window.
 fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
@@ -50,8 +49,6 @@ fn ports(devices: Vec<ChooserDevice>) -> Chooser {
     }
 }
 
-/// The middle of the list's row `index` of `rows`, counted up from the card's foot, as nothing
-/// follows the list on a live one.
 fn row(shell: &Shell, index: usize, rows: usize) -> Point<Pixels> {
     let card = shell.chooser_drawn.get().expect("the chooser wasn't drawn");
     let foot = card.origin.y + card.size.height - px(1. + PADDING);
@@ -67,9 +64,6 @@ fn close(shell: &Shell) -> Point<Pixels> {
     )
 }
 
-/// A page can time its request to come up under a double-click the user started, so for the
-/// card's first moment a click on a device grants nothing, while × cancels at once. After it, one
-/// click grants, and the card goes.
 #[gpui::test]
 fn one_click_grants_once_the_card_has_settled(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -92,13 +86,11 @@ fn one_click_grants_once_the_card_has_settled(cx: &mut TestAppContext) {
     shell.read_with(cx, |shell, _| {
         assert!(shell.chooser().is_none(), "the card stayed after the grant")
     });
-    // Asked again, × needn't wait.
     shell.update(cx, |shell, cx| shell.set_chooser(10, Some(ports(both)), cx));
     cx.run_until_parked();
     let close = shell.read_with(cx, |shell, _| close(shell));
     cx.simulate_click(close, Modifiers::none());
     cx.run_until_parked();
-    // With the card gone, the pointer was over tab 11's row, whose hover card it leaves.
     let asked: Vec<_> = host
         .take()
         .into_iter()
@@ -107,9 +99,6 @@ fn one_click_grants_once_the_card_has_settled(cx: &mut TestAppContext) {
     assert_eq!(asked, ["cancel chooser 10"]);
 }
 
-/// A device unplugged keeps its row, dimmed, and takes no click; one plugged in joins the end and
-/// takes a click only a moment after it came, as it may appear under a click meant for what was
-/// there. The rows above stay where the pointer left them.
 #[gpui::test]
 fn a_device_that_leaves_dims_in_place_and_a_new_one_joins_the_end(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -146,7 +135,6 @@ fn a_device_that_leaves_dims_in_place_and_a_new_one_joins_the_end(cx: &mut TestA
     cx.simulate_click(new, Modifiers::none());
     cx.run_until_parked();
     assert_eq!(host.take(), Vec::<String>::new());
-    // Plugged back in, it takes its place again.
     let all = vec![
         uno,
         device("serial:2", "CP2102", "cu.SLAB"),
@@ -160,9 +148,6 @@ fn a_device_that_leaves_dims_in_place_and_a_new_one_joins_the_end(cx: &mut TestA
     assert_eq!(host.take(), ["choose device 10 serial:1"]);
 }
 
-/// Bluetooth says it's looking at the list's foot, and once the scan stops with nothing found,
-/// says so and offers Scan again, which looks again at once and lets the devices that left go.
-/// With Bluetooth off, the card's button opens the system's settings.
 #[gpui::test]
 fn bluetooth_looks_then_offers_scan_again(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -187,7 +172,6 @@ fn bluetooth_looks_then_offers_scan_again(cx: &mut TestAppContext) {
         assert_eq!(asked.rows.len(), 1, "the device that left lost its place");
     });
     cx.run_until_parked();
-    // Scan again is the list's last row, under the dimmed device.
     let again = shell.read_with(cx, |shell, _| row(shell, 1, 2));
     cx.simulate_click(again, Modifiers::none());
     cx.run_until_parked();
@@ -200,7 +184,6 @@ fn bluetooth_looks_then_offers_scan_again(cx: &mut TestAppContext) {
         shell.set_chooser(10, Some(bluetooth(Vec::new(), Scan::Denied)), cx)
     });
     cx.run_until_parked();
-    // The button is the card's last line, as Off's is where the system has one place for it.
     let settings = shell.read_with(cx, |shell, _| {
         let card = shell.chooser_drawn.get().unwrap();
         point(
@@ -213,8 +196,6 @@ fn bluetooth_looks_then_offers_scan_again(cx: &mut TestAppContext) {
     assert_eq!(host.take(), ["device settings 10"]);
 }
 
-/// The request is its tab's: another tab shown keeps it for when the tab is back, the page's
-/// question has the card first, and the Cast card waits behind both.
 #[gpui::test]
 fn the_card_is_its_tab_s_after_the_page_s_question(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);

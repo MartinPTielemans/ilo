@@ -16,7 +16,6 @@ namespace browser_core::board {
 
 namespace {
 
-// The bytes Sniff reads: WebP's is the longest, "RIFF", a size, "WEBP".
 constexpr size_t kSniffed = 12;
 
 bool IsLowerHex(std::string_view text, size_t size) {
@@ -59,7 +58,7 @@ bool StartsWith(base::span<const uint8_t> bytes, std::string_view magic, size_t 
   return true;
 }
 
-}  // namespace
+}
 
 bool IsBoardId(std::string_view id) {
   return IsLowerHex(id, 32);
@@ -158,7 +157,7 @@ bool CanArrive(const base::FilePath& board) {
   return !board.empty() && base::DirectoryExists(board) && Arrived(board).size() < kMaxArrived;
 }
 
-}  // namespace
+}
 
 std::optional<std::string> AddArrival(const base::FilePath& board,
                                       base::span<const uint8_t> bytes) {
@@ -183,7 +182,6 @@ bool Arrive(const base::FilePath& board, std::string_view name) {
 
 std::vector<std::string> Arrived(const base::FilePath& board) {
   std::string lines;
-  // A line is a name of some 70 bytes: a file far past kMaxArrived of them isn't one of ours.
   if (board.empty() ||
       !base::ReadFileToStringWithMaxSize(ArrivedFile(board), &lines, kMaxArrived * 128)) {
     return {};
@@ -211,12 +209,10 @@ bool TakeArrived(const base::FilePath& board, const std::vector<std::string>& na
   return SaveArrived(board, left);
 }
 
-// static
 std::unique_ptr<FileAdd> FileAdd::Start(const base::FilePath& board, uint64_t size) {
   if (board.empty() || size == 0 || size > kMaxFile || !base::DirectoryExists(board)) {
     return nullptr;
   }
-  // files/ is the only folder made here, and only inside a Board that's there.
   base::FilePath files = board.Append(FILE_PATH_LITERAL("files"));
   base::FilePath temp;
   if (!base::CreateDirectory(files) || !base::CreateTemporaryFileInDir(files, &temp)) {
@@ -251,7 +247,6 @@ bool FileAdd::Append(base::span<const uint8_t> bytes) {
     Fail();
     return false;
   }
-  // The first bytes say what it is, before any is kept.
   if (written_ == 0) {
     if (bytes.size() < std::min<uint64_t>(kSniffed, size_) ||
         (image_ = Sniff(bytes)) == Image::kNone) {
@@ -278,15 +273,14 @@ std::optional<std::string> FileAdd::Finish() {
   file_.Close();
   std::string name = FileName(base::ToLowerASCII(base::HexEncode(digest)), image_);
   base::FilePath stored = files_.AppendASCII(name);
-  // The same bytes stored before are the same file.
   if (base::PathExists(stored) ? !base::DeleteFile(temp_)
                                : !base::ReplaceFile(temp_, stored, nullptr)) {
     Fail();
     return std::nullopt;
   }
   temp_.clear();
-  failed_ = true;  // Done: nothing more comes.
+  failed_ = true;
   return name;
 }
 
-}  // namespace browser_core::board
+}

@@ -49,7 +49,7 @@ void Tell(SavedReads::Done done, SavedReadAnswer answer) {
       FROM_HERE, base::BindOnce(std::move(done), std::move(answer)));
 }
 
-}  // namespace
+}
 
 SavedReads::Under::Under() = default;
 SavedReads::Under::Under(Under&&) = default;
@@ -59,12 +59,11 @@ SavedReads::Under::~Under() = default;
 SavedReads::SavedReads(scoped_refptr<network::SharedURLLoaderFactory> factory)
     : factory_(std::move(factory)) {}
 
-// The loaders go with it, and with them every callback they had.
 SavedReads::~SavedReads() = default;
 
 void SavedReads::Read(const GURL& url, size_t max_bytes, int64_t timeout_ms, Done done) {
   const std::string refused =
-      SavedReadRefusal(url, /*off_the_record=*/false, max_bytes, timeout_ms);
+      SavedReadRefusal(url, false, max_bytes, timeout_ms);
   if (!refused.empty()) {
     Tell(std::move(done), {.error = refused});
     return;
@@ -73,15 +72,10 @@ void SavedReads::Read(const GURL& url, size_t max_bytes, int64_t timeout_ms, Don
   auto request = std::make_unique<network::ResourceRequest>();
   request->url = url;
   request->method = net::HttpRequestHeaders::kGetMethod;
-  // As the site's own page reads it: its cookies, SameSite and partitioned ones included, the site
-  // as the first party, and no sign-in asked of the user. No CORS mode, so a redirect to another
-  // origin reaches Redirected, which tells it; the request tool's same-origin mode fails one
-  // without its address.
   request->credentials_mode = network::mojom::CredentialsMode::kInclude;
   request->mode = network::mojom::RequestMode::kNoCors;
   request->destination = network::mojom::RequestDestination::kEmpty;
   request->do_not_prompt_for_login = true;
-  // Neither read from the HTTP cache nor written to it, so no answer stays on disk.
   request->load_flags = net::LOAD_DISABLE_CACHE;
   request->request_initiator = origin;
   request->site_for_cookies = net::SiteForCookies::FromOrigin(origin);
@@ -121,11 +115,8 @@ void SavedReads::Redirected(uint64_t read,
   if (it == reads_.end() || SavedReadFollows(it->second.asked, redirect.new_url)) {
     return;
   }
-  // Copied first: |from| and |redirect| may be the loader's own.
   SavedReadAnswer answer = {
       .status = redirect.status_code, .url = from.spec(), .redirect = redirect.new_url.spec()};
-  // Ended before anything goes to the other origin: the loader is gone, which its callback
-  // allows, so it follows nothing.
   Under under = std::move(it->second);
   reads_.erase(it);
   under.loader.reset();
@@ -146,7 +137,6 @@ void SavedReads::Answered(uint64_t read, std::optional<std::string> body) {
   answer.status = head && head->headers ? head->headers->response_code() : 0;
   answer.url = loader.GetFinalURL().spec();
   answer.type = head ? head->mime_type : std::string();
-  // With partial results, a body past the limit fails so, with what came of it.
   answer.cut = error == net::ERR_INSUFFICIENT_RESOURCES && body;
   answer.body = std::move(body).value_or(std::string());
   if (error != net::OK && !answer.cut) {
@@ -156,4 +146,4 @@ void SavedReads::Answered(uint64_t read, std::optional<std::string> body) {
   std::move(under.done).Run(answer);
 }
 
-}  // namespace browser_core
+}

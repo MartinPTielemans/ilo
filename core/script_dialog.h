@@ -15,16 +15,9 @@ namespace browser_core {
 
 class ScriptDialog;
 
-// A tab's alert(), confirm() and prompt(), which the app asks with its dialog (PageDialog) in place
-// of Chrome's view. Chrome's TabModalDialogManager still decides when a page may ask, and what its
-// dialog becomes as the tab hides or goes to another page; this is the delegate it asks.
 class ScriptDialogs : public javascript_dialogs::TabModalDialogManagerDelegate {
  public:
-  // Has |contents|, a tab, ask with the app's dialog, in place of the manager Chrome's tab helpers
-  // gave it.
   static void Attach(content::WebContents* contents);
-  // Takes back |contents|' dialogs before its page is deleted out of its tab strip, as Chromium
-  // does when a page closes with its delegate, which a tab detached for deletion no longer has.
   static void Cancel(content::WebContents* contents);
 
   explicit ScriptDialogs(content::WebContents* contents);
@@ -32,10 +25,8 @@ class ScriptDialogs : public javascript_dialogs::TabModalDialogManagerDelegate {
   ScriptDialogs& operator=(const ScriptDialogs&) = delete;
   ~ScriptDialogs() override;
 
-  // From the dialog, once it's gone: answered, or taken back.
   void Gone(ScriptDialog* dialog);
 
-  // javascript_dialogs::TabModalDialogManagerDelegate:
   base::WeakPtr<javascript_dialogs::TabModalDialogView> CreateNewDialog(
       content::WebContents* alerting_web_contents,
       const std::u16string& title,
@@ -53,10 +44,9 @@ class ScriptDialogs : public javascript_dialogs::TabModalDialogManagerDelegate {
 
  private:
   const raw_ptr<content::WebContents> contents_;
-  // The dialog shown, at most one, as the manager closes one before it asks for the next.
   std::unique_ptr<ScriptDialog> dialog_;
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_SCRIPT_DIALOG_H_
+#endif

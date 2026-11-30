@@ -1,12 +1,3 @@
-# Names the Mac crash reports of a version already shipped (#2951). It uploads its engine's dSYMs
-# and binaries, which engine/fetch.sh symbols takes from the engine's release, to the collector, as
-# a release's Mac job does with its own build. The collector names the reports that arrive after
-# them: it doesn't process again the ones it already has.
-# An engine released without dSYMs gets them first from the Engine on macOS run whose kept tree
-# built it (tree). They're checked against the released framework's UUID and added to the release,
-# as tools/mac-engine-publish.sh symbols does from a Mac's own build. Engine on macOS keeps one
-# tree a Chromium major, so the next build of that major deletes the tree this would need.
-# By hand only.
 name: Mac symbols
 
 on:
@@ -29,22 +20,17 @@ on:
 permissions:
   contents: read
 
-# GitHub's bash with pipefail, so a failed curl or zstd in a pipe fails its step, not only the tar
-# at its end. Without a shell named, a step runs bash -e alone.
 defaults:
   run:
     shell: bash
 
 jobs:
-  # The dSYMs, from the tree, into the engine's release. Only the last step holds
-  # ENGINE_RELEASE_TOKEN.
   add:
     if: inputs.tree != ''
     runs-on: macos-15
     timeout-minutes: 90
     permissions:
       contents: read
-      # The kept tree, from another run.
       actions: read
     steps:
       - uses: actions/checkout@v4
@@ -66,8 +52,6 @@ jobs:
           path: ${{ runner.temp }}/tree
           run-id: ${{ inputs.tree }}
           github-token: ${{ github.token }}
-      # Only the dSYMs come out of the tree, and the released engine's Chromium.app goes beside
-      # them, so mac-dsyms.sh checks them against the framework that shipped.
       - name: Pack
         env:
           ENGINE: ${{ inputs.engine }}
@@ -100,8 +84,6 @@ jobs:
           gh release upload "$ENGINE" -R "$repo" \
             "$RUNNER_TEMP/dsyms/$asset#$asset, from Engine on macOS run $TREE's tree" "$RUNNER_TEMP/dsyms/$asset.sha256"
 
-  # The version's engine, as fetch.sh picks it at the version's tag, with this ref's fetch.sh, which
-  # knows the Mac's dSYMs, and its symbols to the collector, with the token release.yml uses.
   upload:
     needs: add
     if: ${{ !cancelled() && (needs.add.result == 'success' || needs.add.result == 'skipped') }}
@@ -132,8 +114,6 @@ jobs:
           commit=$(shipped/engine/fetch.sh commit)
           [ "engine-mac-${commit:0:12}" = "$ENGINE" ] ||
             { echo "::error::v$VERSION's engine is engine-mac-${commit:0:12}, not $ENGINE."; exit 1; }
-          # The dSYMs, and the engine's binaries beside them, whose unwind tables the collector
-          # walks a stack with.
           dir=$(shipped/engine/fetch.sh symbols)
           this/tools/symbols.sh "$dir"
           echo "Uploaded $ENGINE's symbols for v$VERSION." | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,19 +1,13 @@
-// scrypt (RFC 7914), which Apple's libraries don't have: the account's key is derived with it
-// from the recovery words (N 8192, r 8, p 11).
-
 import CommonCrypto
 import CryptoKit
 import Foundation
 
 enum Scrypt {
-  /// `n` is a power of two. Works on `p` cores at once, holding 128·r·n bytes for each.
   static func derive(password: Bytes, salt: Bytes, n: Int, r: Int, p: Int, length: Int) -> Bytes {
     precondition(n > 1 && n & (n - 1) == 0 && r > 0 && p > 0)
     let words = 32 * r
     var block = pbkdf2(password: password, salt: salt, length: p * words * 4)
     block.withUnsafeMutableBytes { raw in
-      // Every Apple CPU is little-endian, as scrypt's words are. Each lane has its own part
-      // of the block, so sharing the pointer is safe.
       nonisolated(unsafe) let all = raw.bindMemory(to: UInt32.self).baseAddress!
       DispatchQueue.concurrentPerform(iterations: p) { lane in
         roMix(all + lane * words, n: n, r: r)
@@ -22,7 +16,6 @@ enum Scrypt {
     return pbkdf2(password: password, salt: block, length: length)
   }
 
-  /// PBKDF2-HMAC-SHA256 with the one iteration scrypt uses.
   static func pbkdf2(password: Bytes, salt: Bytes, length: Int) -> Bytes {
     var out = Bytes(repeating: 0, count: length)
     let status = password.withUnsafeBytes { password in
@@ -32,8 +25,6 @@ enum Scrypt {
         length)
     }
     if status == kCCSuccess { return out }
-    // CommonCrypto refuses an empty password, which the RFC's first vector has. One iteration
-    // is each block's HMAC of the salt and the block's number.
     out.removeAll(keepingCapacity: true)
     var number: UInt32 = 1
     while out.count < length {
@@ -59,7 +50,6 @@ enum Scrypt {
       blockMix(block, scratch, r: r)
     }
     for _ in 0..<n {
-      // The last 64 bytes as a little-endian number, modulo n: its first word is enough.
       let row = table + (Int(block[words - 16]) & (n - 1)) * words
       for k in 0..<words { block[k] ^= row[k] }
       blockMix(block, scratch, r: r)
@@ -75,7 +65,6 @@ enum Scrypt {
       let part = block + i * 16
       for k in 0..<16 { x[k] ^= part[k] }
       salsa8(x)
-      // Even parts first, then the odd ones.
       (scratch + (i / 2 + (i & 1) * r) * 16).update(from: x, count: 16)
     }
     block.update(from: scratch, count: 32 * r)

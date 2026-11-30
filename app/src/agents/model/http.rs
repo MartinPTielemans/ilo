@@ -1,8 +1,3 @@
-//! The network, for every maker alike: a listing, and a turn's stream on a thread of its own. ureq
-//! is blocking, so a turn is a thread that sleeps in the kernel between the stream's reads, and
-//! the browser has no async runtime to start for it. Only the endpoint the account names is
-//! called.
-
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader};
 use std::sync::{Arc, Condvar, Mutex};
@@ -14,7 +9,6 @@ use serde_json::Value;
 use super::sse::Sse;
 use super::{Caps, Delta, Failure, Listed, Model, Request, Wire};
 
-/// An account's key. Neither Debug nor any log, crash report or sync prints it.
 #[derive(Clone)]
 pub struct Key(String);
 
@@ -23,7 +17,6 @@ impl Key {
         Self(key)
     }
 
-    /// Its last four characters, which Settings names it by (AP2).
     pub fn last4(&self) -> String {
         let chars: Vec<char> = self.0.chars().collect();
         chars[chars.len().saturating_sub(4)..].iter().collect()
@@ -36,27 +29,19 @@ impl std::fmt::Debug for Key {
     }
 }
 
-/// Where an account's models are.
 #[derive(Clone, Debug)]
 pub struct Endpoint {
-    /// The maker's address, or the user's server's, with no slash at its end.
     pub base: String,
-    /// None for a server on this computer that takes none.
     pub key: Option<Key>,
-    /// How long a connection and a response's start may take.
     pub patience: Duration,
 }
 
-/// The pauses before each quiet retry of a turn its maker was busy for or that found no answer,
-/// before any of it streamed. A test's stand-in answers at once, so it waits none.
 const PAUSES: [Duration; 2] = if cfg!(test) {
     [Duration::ZERO, Duration::ZERO]
 } else {
     [Duration::from_secs(1), Duration::from_secs(4)]
 };
 
-/// The longest a stream may say nothing, past any model's pause to think, before its turn is
-/// taken as unanswered and its thread ends.
 const SILENCE: Duration = Duration::from_secs(300);
 
 fn agent(patience: Duration) -> ureq::Agent {
@@ -65,7 +50,6 @@ fn agent(patience: Duration) -> ureq::Agent {
         .timeout_connect(Some(patience))
         .timeout_recv_response(Some(patience))
         .timeout_per_read(Some(SILENCE.max(patience)))
-        // A redirect would take the key's header to an address the account didn't name.
         .max_redirects(0)
         .max_redirects_will_error(false)
         .build()
@@ -80,7 +64,6 @@ fn auth(wire: &dyn Wire, endpoint: &Endpoint) -> Vec<(&'static str, String)> {
         .unwrap_or_default()
 }
 
-/// The models the endpoint lists.
 pub fn list(wire: &dyn Wire, endpoint: &Endpoint) -> Result<Vec<Listed>, Failure> {
     let mut request = agent(endpoint.patience).get(format!("{}{}", endpoint.base, wire.listing()));
     for (name, value) in auth(wire, endpoint) {
@@ -101,8 +84,6 @@ pub fn list(wire: &dyn Wire, endpoint: &Endpoint) -> Result<Vec<Listed>, Failure
     Ok(wire.models(&listing))
 }
 
-/// What stops a turn: its connections, which a cancel closes, so a read blocked on a maker gone
-/// quiet ends at once where the OS wakes it, and a pause before a retry, which a cancel cuts short.
 pub struct Cancel {
     agent: ureq::Agent,
     stopped: Mutex<bool>,
@@ -128,7 +109,6 @@ impl Cancel {
         *self.stopped.lock().unwrap()
     }
 
-    /// Waits `pause`, or until a cancel; whether one came.
     fn pause(&self, pause: Duration) -> bool {
         let stopped = self.stopped.lock().unwrap();
         let (stopped, _) = (self.woken)
@@ -138,8 +118,6 @@ impl Cancel {
     }
 }
 
-/// Streams one turn of `model` to `out`, until it ends, fails or is cancelled. What fails
-/// before any of it streamed, for being busy or unanswered, is tried twice more, quietly.
 pub fn stream(
     wire: &dyn Wire,
     endpoint: &Endpoint,
@@ -156,7 +134,6 @@ pub fn stream(
             Ok(()) => return,
             Err(failure) => failure,
         };
-        // A cancel's closed connection is no failure of the maker's.
         if cancel.cancelled() {
             return;
         }
@@ -172,7 +149,6 @@ pub fn stream(
     }
 }
 
-/// One try of a turn: Err only while none of it has streamed.
 fn attempt(
     wire: &dyn Wire,
     endpoint: &Endpoint,
@@ -203,7 +179,6 @@ fn attempt(
     loop {
         line.clear();
         let read = lines.read_line(&mut line);
-        // A cancel closed the connection, which this read may have heard as its end.
         if cancel.cancelled() {
             return Ok(());
         }
@@ -241,7 +216,6 @@ fn attempt(
             }
         }
         if closed {
-            // The stream broke off before its end.
             return match streamed {
                 true => Ok(out(Delta::Failed(Failure::Unreachable))),
                 false => Err(Failure::Unreachable),
@@ -261,7 +235,6 @@ fn retry_after(response: &ureq::http::Response<ureq::Body>) -> Option<u64> {
         .ok()
 }
 
-/// A status's failure, with the maker's message from its body, never the key it may repeat.
 fn failure(status: u16, after: Option<u64>, body: &str, endpoint: &Endpoint) -> Failure {
     let body: Value = serde_json::from_str(body).unwrap_or_default();
     let message = ["/error/message", "/0/error/message", "/message"]
@@ -278,17 +251,14 @@ fn failure(status: u16, after: Option<u64>, body: &str, endpoint: &Endpoint) -> 
     Failure::of_status(status, after, now, message)
 }
 
-/// A listed model at an endpoint, each turn streamed on a thread of its own.
 pub struct Remote {
     wire: &'static dyn Wire,
     endpoint: Arc<Endpoint>,
     model: String,
     caps: Caps,
-    /// The turn under way.
     going: RefCell<Option<Going>>,
 }
 
-/// A turn under way: what stops it, and where its deltas go until it's stopped.
 struct Going {
     turn: u32,
     cancel: Arc<Cancel>,
@@ -296,8 +266,6 @@ struct Going {
 }
 
 impl Going {
-    /// Its deltas end here, whatever its read does: a closed socket wakes a read blocked on it on
-    /// Linux and macOS but not on Windows, where the read ends at its next line or its silence.
     fn stop(&self) {
         self.cancel.cancel();
         self.out.lock().unwrap().take();
@@ -330,7 +298,6 @@ impl Model for Remote {
             cancel: cancel.clone(),
             out: out.clone(),
         };
-        // A conversation has one turn under way, so one before it is over.
         if let Some(before) = self.going.replace(Some(going)) {
             before.stop();
         }

@@ -1,15 +1,6 @@
-// What the app sees, which is the account's entities with the phone's unsent changes on them,
-// and the calls that make those changes. Each writes the fields core/sync_spaces.cc's Current()
-// writes for that kind of row, since the computer commits again whatever it would write
-// differently.
-
 import Foundation
 
 extension Account {
-  // MARK: The view
-
-  /// An entity as the app shows it: the account's, or one the phone made, with what the phone
-  /// changed on it.
   func effective(_ tag: String) -> SpaceEntity? {
     let change = state.changes[tag]
     if change?.deleted == true { return nil }
@@ -27,19 +18,15 @@ extension Account {
     return entity
   }
 
-  /// A showing is told to the account only an hour on from the last it has, as the computer's
-  /// is (kSeenStep), or every look at a tab would be a commit.
   private static func isLater(_ seen: Int64, than known: Int64?) -> Bool {
     seen >= (known ?? 0) + 3600
   }
 
-  /// Remakes what the app reads and saves the state. After every change to either.
   func changed() {
     rebuild()
     persist()
   }
 
-  /// Saves the state alone, for a change to what no list shows: a password.
   func persist() {
     guard session != nil else { return }
     do {
@@ -53,7 +40,6 @@ extension Account {
     var entities: [SpaceEntity] = []
     for tag in Set(state.records.keys).union(state.changes.keys).union((state.local ?? [:]).keys) {
       guard let entity = effective(tag) else { continue }
-      // A kind this ilo doesn't know isn't one to show as the default kind, a Space.
       if entity.kind == nil, state.records[tag]?.readOnly == true { continue }
       entities.append(entity)
     }
@@ -68,8 +54,6 @@ extension Account {
     var nodes: [String: SyncedNode] = [:]
     var pinned: [ListKey: [SyncedNode]] = [:]
     var today: [String: [SyncedNode]] = [:]
-    // A row whose Space hasn't come waits for it, and one whose folder hasn't sits at the top
-    // level, as on the computer.
     for entity in ordered {
       guard let id = entity.id, let kind = entity.kind, kind != .space,
         let space = entity.space, known.contains(space)
@@ -87,15 +71,12 @@ extension Account {
       }
       nodes[id] = node
     }
-    // Assigned only when different, so a view that reads one isn't redrawn for another.
     if self.spaces != spaces { self.spaces = spaces }
     if self.nodes != nodes { self.nodes = nodes }
     if pinnedLists != pinned { pinnedLists = pinned }
     if todayLists != today { todayLists = today }
   }
 
-  /// In the sidebar's order: by position as Chromium compares them, one without a valid
-  /// position after those with.
   private static func ordered(_ entities: [SpaceEntity]) -> [SpaceEntity] {
     entities.map { ($0, position(of: $0)) }.sorted { a, b in
       if a.1.isValid != b.1.isValid { return a.1.isValid }
@@ -108,9 +89,6 @@ extension Account {
     UniquePosition(proto: entity.position ?? [])
   }
 
-  // MARK: Changes
-
-  /// Changes `tag`'s pending change and marks it newer than any commit on its way.
   private func change(_ tag: String, _ body: (inout Change) -> Void) {
     var change = state.changes[tag] ?? Change()
     body(&change)
@@ -119,10 +97,6 @@ extension Account {
     state.changes[tag] = change
   }
 
-  /// Makes an entity what `body` makes of it: on the whole of one the phone made and hasn't
-  /// sent, else as the fields that differ from what the account has. A field the phone didn't
-  /// change is never one of them, or it would be written over what another device changes
-  /// there later.
   private func edit(_ tag: String, _ body: (inout SpaceEntity) -> Void) {
     guard let before = effective(tag) else { return }
     var wanted = before
@@ -145,18 +119,11 @@ extension Account {
         change.position = wanted.position
       }
     }
-    // While its commit is on the way, what the account has is about to change under it: the
-    // fields are kept as they are until the answer says to what.
     if !sending.contains(tag) { rebase(tag) }
   }
 
-  /// Fits a pending change to what the account has, after either changed: a field that's the
-  /// account's own by now is let go, and so is a title whose page the tab has left, on this
-  /// phone or on another device, since it would be put on a page it never was the title of.
-  /// A change with nothing left is removed.
   func rebase(_ tag: String) {
     guard var change = state.changes[tag], !change.deleted else { return }
-    // One the phone made and hasn't sent is whole, with no fields beside it.
     if change.created != nil, change.sent != true { return }
     guard let known = change.created ?? state.records[tag]?.entity else {
       state.changes[tag] = nil
@@ -169,7 +136,6 @@ extension Account {
     }
     if change.title == nil { change.page = nil }
     if let seen = change.seen, !Self.isLater(seen, than: known.seen) { change.seen = nil }
-    // A tab another device moved to the same Space stays at the place it has there.
     if change.space == known.space {
       change.space = nil
       change.position = nil
@@ -183,9 +149,6 @@ extension Account {
     }
   }
 
-  /// The account said what it has of an entity: in a download, or in a commit's answer. One the
-  /// phone made and sent is the account's by then, as the account has it, whatever became of
-  /// the commit's own answer, and what the phone changed on it since goes on as fields.
   func heard(_ tag: String) {
     if state.changes[tag]?.created != nil, state.changes[tag]?.sent == true {
       state.changes[tag]?.created = nil
@@ -194,14 +157,10 @@ extension Account {
     rebase(tag)
   }
 
-  /// Deletes an entity. One the account never got is deleted too, in case its commit is on the
-  /// way; if it isn't, there's nothing to send.
   private func remove(_ tag: String) {
     change(tag) { $0 = Change(deleted: true) }
   }
 
-  /// Shows the change now and sends it once no other has followed it for a moment, so a page
-  /// that redirects twice and then gets its title is one commit.
   private func wrote() {
     changed()
     settleTask?.cancel()
@@ -219,25 +178,15 @@ extension Account {
     return false
   }
 
-  /// A page's address as a tab's entity has it, for the pages the account takes: those the
-  /// computer does. It reads a tab's address with Chromium's GURL, and a Today tab whose address
-  /// that refuses is never made there and is then deleted from the account (PutToday and Look
-  /// in core/sync_spaces.cc).
   static func address(_ url: URL) -> String? {
     guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
       var parts = URLComponents(url: url, resolvingAgainstBaseURL: true)
     else { return nil }
-    // As Chromium writes an address with no path.
     if parts.path.isEmpty { parts.path = "/" }
-    // GURL takes no address over 2 MB.
     guard let text = parts.string, text.utf8.count < 2 << 20, hasHostAndPort(text) else { return nil }
     return text
   }
 
-  /// Whether an http(s) address has a host and port GURL is sure to take: a name of letters,
-  /// digits, "-", "_" and ".", an IPv4 or bracketed IPv6 address, and a port from 1 to 65535.
-  /// Stricter than GURL where being exact would mean being Chromium's canonicalizer, since one
-  /// refused here only stays on the phone, and one wrongly sent is deleted for every device.
   private static func hasHostAndPort(_ address: String) -> Bool {
     guard let start = address.range(of: "://")?.upperBound else { return false }
     let authority = address[start...].prefix { !"/?#\\".contains($0) }
@@ -267,11 +216,8 @@ extension Account {
         || $0 == 0x2d || $0 == 0x2e || $0 == 0x5f
     }
     var labels = host.split(separator: ".", omittingEmptySubsequences: false)
-    // A name may end in the root's dot.
     if labels.count > 1, labels.last == "" { labels.removeLast() }
     guard named, let last = labels.last, !labels.contains("") else { return false }
-    // GURL reads a host whose last label is a number as an IPv4 address, in forms this doesn't
-    // follow it through: only four plain numbers.
     let numeric = last.utf8.allSatisfy { $0 >= 0x30 && $0 <= 0x39 } || last.lowercased().hasPrefix("0x")
     guard numeric else { return true }
     return labels.count == 4
@@ -285,16 +231,11 @@ extension Account {
     Int64(Date().timeIntervalSince1970)
   }
 
-  // Both lists are in order with the valid positions first, and Before and After give a first
-  // position when there's none to go by.
-
-  /// A position before a Space's first Today tab, where a new one goes.
   private func firstToday(in space: String) -> UniquePosition {
     let first = todayLists[space]?.first.flatMap { effective($0.id) }.map(Self.position)
     return .before(first ?? UniquePosition(), suffix: UniquePosition.randomSuffix())
   }
 
-  /// A position after a Space's last pinned tab or folder at the top level.
   private func lastPinned(in space: String) -> UniquePosition {
     let last = (pinnedLists[ListKey(space: space, folder: nil)] ?? [])
       .compactMap { effective($0.id) }.map(Self.position).last(where: \.isValid)
@@ -305,7 +246,6 @@ extension Account {
   public func openToday(url: URL, title: String, in space: String) -> SyncedNode {
     let id = SpaceEntity.todayPrefix + UUID().uuidString.lowercased()
     guard spaces.contains(where: { $0.id == space }) else {
-      // Shown where it was opened, and not the account's.
       problem = Said.notAPage
       return SyncedNode(id: id, kind: .today, space: space, url: url, title: title, seen: Date())
     }
@@ -323,7 +263,6 @@ extension Account {
       change(id) { $0.created = tab }
       wrote()
     } else {
-      // A tab of this phone alone until it's at a page the computers can open.
       tab.url = url.absoluteString
       var local = state.local ?? [:]
       local[id] = tab
@@ -344,15 +283,12 @@ extension Account {
         changed()
         return
       }
-      // Its first page the account takes, where the tab is made now.
       state.local?[id] = nil
       change(id) { $0 = Change(created: local) }
       wrote()
       return
     }
-    // One the account has stays at its last page the computers can open, as theirs do.
     guard let address else { return }
-    // A page that hasn't said its title yet doesn't take away the one it has.
     let title = title.isEmpty && address == tab.url ? tab.title ?? "" : title
     guard tab.url != address || (tab.title ?? "") != title, writable(id) else { return }
     edit(id) {
@@ -393,13 +329,10 @@ extension Account {
     guard let tab = effective(id), tab.kind == .today, let space = tab.space, writable(id),
       writable(key)
     else { return nil }
-    // A pinned tab is the account's, so one the account can't take stays a tab of the phone.
     guard state.local?[id] == nil else {
       problem = Said.notAPage
       return nil
     }
-    // The node keeps its key and loses the "today:" before it, which to the account is one
-    // entity deleted and another put.
     var pin = SpaceEntity()
     pin.id = key
     pin.kind = .pin
@@ -421,7 +354,6 @@ extension Account {
     guard let pin = effective(id), pin.kind == .pin, let space = pin.space, writable(id),
       writable(today)
     else { return nil }
-    // A Today tab is a page, so a pinned tab without one the account takes stays pinned.
     guard let address = pin.url.flatMap({ URL(string: $0) }).flatMap(Self.address) else {
       problem = Said.notAPage
       return nil
@@ -450,16 +382,12 @@ extension Account {
     if tab.kind == .today {
       let position = firstToday(in: space).proto
       if state.local?[id] != nil {
-        // A tab of this phone alone moves here alone.
         state.local?[id]?.space = space
         state.local?[id]?.position = position
         changed()
         return nodes[id]
       }
       guard writable(id) else { return nil }
-      // The same entity in its new Space, as the computer writes one it moved (Window::MoveToSpace
-      // in core/window.cc), so the other devices move the tab with its page instead of closing it
-      // and opening another (Put in core/sync_spaces.cc).
       edit(id) {
         $0.space = space
         $0.position = position
@@ -468,8 +396,6 @@ extension Account {
       return nodes[id]
     }
     guard writable(id) else { return nil }
-    // A pinned tab is a new node in another Space, as the computer's is there: to the account
-    // one entity deleted and another put under a new id, outside any folder.
     var pin = SpaceEntity()
     pin.id = UUID().uuidString.lowercased()
     pin.kind = .pin
@@ -487,8 +413,6 @@ extension Account {
   }
 
   public func rename(_ id: String, to name: String) {
-    // A Space or a folder. The computer takes those names, and never a tab's: it leaves the tab
-    // as it was and writes the old name back (Put and PutToday in core/sync_spaces.cc).
     guard let entity = effective(id), (entity.kind ?? .space) == .space || entity.kind == .folder,
       (entity.name ?? "") != name, writable(id)
     else { return }

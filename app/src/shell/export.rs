@@ -1,20 +1,13 @@
-//! Spaces as Markdown lists of links, which the user saves where they pick: one Space's pinned tabs,
-//! folders and Today tabs from its menu (docs/ux-spec.md › Spaces › Renaming and deleting), or
-//! every Space's favorites and pinned tabs from Settings (docs/ux-spec.md › Settings).
-
 use gpui::Context;
 
 use super::{Shell, Space};
 
-/// A row as it's written: a link, or a folder and what it holds.
 enum Item {
     Link(String, String),
     Folder(String, Vec<Item>),
 }
 
 impl Shell {
-    /// Asks where to save `space` as Markdown, named for it, and saves it there. The user's alone:
-    /// it's a file they keep, so no agent tool asks for it.
     pub(super) fn export_space(&mut self, space: u64, cx: &mut Context<Self>) {
         let Some(each) = self.spaces.iter().find(|each| each.id == space) else {
             return;
@@ -24,15 +17,11 @@ impl Shell {
         self.browser.save_markdown(&name, markdown, links, cx);
     }
 
-    /// Asks where to save every Space of the user's as Markdown, and saves it there, for
-    /// Settings' Export…. The user's alone, as Settings is.
     pub fn export_spaces(&mut self, cx: &mut Context<Self>) {
         let (markdown, links) = self.links_markdown();
         self.browser.save_markdown("Spaces.md", markdown, links, cx);
     }
 
-    /// `space` as Markdown, its name a heading over its pinned rows, folders holding theirs nested
-    /// under them, then its Today tabs, and how many links it holds.
     fn space_markdown(&self, space: &Space) -> (String, usize) {
         let mut markdown = format!("# {}\n", text(space_name(space)));
         let mut links = 0;
@@ -49,8 +38,6 @@ impl Shell {
         (markdown, links)
     }
 
-    /// Every Space of the user's, top to bottom, as Markdown, and how many links it holds. An
-    /// agent's Spaces are the agent's, and Today tabs come and go, so neither is written.
     pub fn links_markdown(&self) -> (String, usize) {
         let mut markdown = String::from("# Spaces\n");
         let mut links = 0;
@@ -72,8 +59,6 @@ impl Shell {
         (markdown, links)
     }
 
-    /// The rows of `rows` that `folder` holds, or those outside folders for 0, top to bottom, each
-    /// tab of a split view a link of its own.
     fn rows_in(&self, space: &Space, rows: &[u64], folder: u64) -> Vec<Item> {
         let later = |row: &u64| {
             space
@@ -100,8 +85,6 @@ impl Shell {
         .collect()
     }
 
-    /// `tab` as a link: a pinned tab's or a favorite's to the URL it goes back to, else to its
-    /// page's.
     fn link(&self, tab: u64) -> Option<Item> {
         let mut url = self.browser.pinned_url(tab);
         if url.is_empty() {
@@ -119,7 +102,6 @@ fn space_name(space: &Space) -> &str {
     }
 }
 
-/// Writes `items` as a list, nested `depth` deep, and returns how many links it wrote.
 fn write(markdown: &mut String, items: &[Item], depth: usize) -> usize {
     let indent = "  ".repeat(depth);
     items.iter().fold(0, |links, item| match item {
@@ -134,7 +116,6 @@ fn write(markdown: &mut String, items: &[Item], depth: usize) -> usize {
     })
 }
 
-/// `name` as Markdown text, which a bracket, a backslash or emphasis's marks would otherwise change.
 fn text(name: &str) -> String {
     let mut text = String::with_capacity(name.len());
     for c in name.chars() {
@@ -146,7 +127,6 @@ fn text(name: &str) -> String {
     text
 }
 
-/// `url` as a link's destination, which a space or a parenthesis would otherwise end.
 fn href(url: &str) -> String {
     let mut href = String::with_capacity(url.len());
     for c in url.chars() {
@@ -162,8 +142,6 @@ fn href(url: &str) -> String {
     href
 }
 
-/// The file a Space saves as: its name, without what a file's name can't hold on any of the
-/// systems, then .md.
 fn file_name(name: &str) -> String {
     let name: String = (name.chars())
         .map(|c| {

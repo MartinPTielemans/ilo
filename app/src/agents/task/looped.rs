@@ -1,7 +1,3 @@
-//! A thread on a model of one of the user's accounts, in ilo's own loop (#4465): started as a
-//! program's run is, its lines heard as a program's are, and its tool calls answered as an
-//! outside agent's, through the one gate.
-
 use futures::StreamExt;
 use gpui::Context;
 
@@ -12,8 +8,6 @@ use super::super::{Agents, Event, tools};
 use super::{Failure, State, runner};
 
 impl Agents {
-    /// The accounts a thread may start on in the loop, in Models' order, none while threads are
-    /// off, as no program is offered then either.
     pub fn loop_accounts(&self) -> &[Account] {
         match self.threads() {
             true => &self.tasks.accounts,
@@ -21,7 +15,6 @@ impl Agents {
         }
     }
 
-    /// What a thread in the loop on `account` starts on: `model`, else the first it lists.
     pub fn loop_road(&self, account: &str, model: Option<&str>) -> Option<super::Road> {
         let account = self
             .loop_accounts()
@@ -37,21 +30,14 @@ impl Agents {
         })
     }
 
-    /// The account kept by `id`.
     pub(super) fn loop_account(&self, id: &str) -> Option<&Account> {
         self.tasks.accounts.iter().find(|each| each.id == id)
     }
 
-    /// The model `model` of the account `account`, as it lists it.
     pub(super) fn loop_model(&self, account: &str, model: &str) -> Option<&Listed> {
         self.loop_account(account)?.model(model)
     }
 
-    /// Starts `agent`'s thread in the loop on `model` of `account`, with its first message, going
-    /// on from its conversation so far: the one it holds, else the one its card kept, read off
-    /// the UI's thread first. A new thread outside a private window is kept from its start, so
-    /// the next launch lists it if the browser goes; a private window's is held in memory alone.
-    /// Whether it started, or is to once its card is read: one that couldn't fails the task.
     pub(super) fn launch_loop(
         &mut self,
         agent: &str,
@@ -86,13 +72,10 @@ impl Agents {
                         return;
                     };
                     task.copying = false;
-                    // One its card couldn't give back goes on from nothing, as a new one.
                     task.transcript = Some(items.unwrap_or_default());
-                    // Stopped meanwhile: nothing starts, and what it read waits for its next run.
                     if task.state != State::Working || task.process.is_some() {
                         return;
                     }
-                    // What ilo or the user had to say while it was read goes with its start.
                     let first = match task.told.take() {
                         Some(told) => format!("{first}\n\n{told}"),
                         None => first,
@@ -108,11 +91,9 @@ impl Agents {
             model: model.into(),
         };
         let other_road = (self.tasks.kept.of(agent)).map(|record| record.road != road);
-        // A private window's is held in memory alone: no record, so no card or transcript file.
         let root = self.kept_root().filter(|_| !self.private_thread(agent));
         match (root, other_road) {
             (Some(_), None) => self.kept_started(agent, road, &kept::Keep::New(kept::Id::new())),
-            // Moved here from another road: its record comes back on this one after a quit.
             (Some(root), Some(true)) => {
                 if let Some(record) = self.tasks.kept.of_mut(agent) {
                     record.road = road;
@@ -132,8 +113,6 @@ impl Agents {
         );
         let effort = task.effort.clone();
         let history = task.transcript.clone().unwrap_or_default();
-        // Each turn's end hands it on, for a run started again or on another model; only a kept
-        // thread's card writes it to a file (`kept_transcript`).
         let kept = (history, true);
         match self.start_looped(
             agent,
@@ -157,9 +136,6 @@ impl Agents {
         }
     }
 
-    /// Starts `agent`, a thread or one of its strands, on `model` of `account` with what it's told
-    /// and its first message, with the tools the server would list it. Why not, in the words its
-    /// card or call says, if it couldn't.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn start_looped(
         &mut self,
@@ -183,7 +159,6 @@ impl Agents {
             maker: account.maker.clone(),
             wire: account.wire,
             endpoint: account.endpoint.clone(),
-            // Only a level the model takes is sent it.
             effort: effort.filter(|level| listed.caps.efforts.contains(level)),
             model: listed,
             instructions,
@@ -198,8 +173,6 @@ impl Agents {
         })
     }
 
-    /// `agent`'s conversation as its turn ended: held for a run started again, and written to its
-    /// card's folder off the UI's thread if it's kept (kept/transcript.rs).
     pub(super) fn kept_transcript(
         &mut self,
         agent: &str,
@@ -217,9 +190,6 @@ impl Agents {
         }
     }
 
-    /// Whether what `agent`'s call was just answered with may be kept: not while any page its
-    /// thread has is one whose picture couldn't be (`keeps_picture`), wider than the page the
-    /// call read, never narrower.
     pub(in crate::agents) fn thread_keeps(&self, agent: &str, cx: &gpui::App) -> bool {
         let thread = super::super::strand_parent(agent).unwrap_or(agent);
         let Some(task) = self.task(thread).or_else(|| self.task(agent)) else {
@@ -228,8 +198,6 @@ impl Agents {
         (self.pages(task, cx).into_iter()).all(|tab| self.keeps_picture(tab, cx))
     }
 
-    /// Where the loop's threads hand their calls: to `handle`, as the server's thread hands an
-    /// outside agent's.
     fn loop_calls(
         &mut self,
         cx: &mut Context<Self>,

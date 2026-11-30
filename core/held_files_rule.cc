@@ -6,4 +6,4 @@ bool TellsHeldFilesChosen(bool held, bool any) {
   return held && any;
 }
 
-}  // namespace browser_core
+}

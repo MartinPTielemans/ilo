@@ -57,16 +57,14 @@ bool KeepHistory::RunOnDBThread(history::HistoryBackend* backend, history::Histo
     return true;
   }
   if (every_page_) {
-    // As Chrome's Clear browsing data takes the span's history: the empty set is every page's.
     backend->ExpireHistoryBetween(std::set<GURL>(), std::nullopt, begin_, end_,
-                                  /*user_initiated=*/true);
+                                  true);
     return true;
   }
   if (!end_.is_null()) {
-    // As Chrome's history page removes a day's row. An empty set would be every page's.
     if (!pages_.empty()) {
       backend->ExpireHistoryBetween(std::set<GURL>(pages_.begin(), pages_.end()), std::nullopt,
-                                    begin_, end_, /*user_initiated=*/true);
+                                    begin_, end_, true);
     }
     return true;
   }
@@ -87,7 +85,7 @@ void KeepHistory::Read(history::HistoryDatabase* db) {
   std::vector<history::URLID> ids;
   if (every_page_) {
     history::VisitVector visits;
-    db->GetAllVisitsInRange(begin_, end_, std::nullopt, /*max_results=*/0, &visits);
+    db->GetAllVisitsInRange(begin_, end_, std::nullopt, 0, &visits);
     for (const history::VisitRow& visit : visits) {
       ids.push_back(visit.url_id);
     }
@@ -119,7 +117,6 @@ void KeepHistory::Read(history::HistoryDatabase* db) {
       std::erase_if(page.visits, [&](const history::VisitRow& visit) {
         return visit.visit_time < begin_ || visit.visit_time >= end_;
       });
-      // Nothing of it is taken out, so there's nothing to put back.
       if (page.visits.empty()) {
         continue;
       }
@@ -143,20 +140,17 @@ bool PutBackHistory::RunOnDBThread(history::HistoryBackend* backend,
                                    history::HistoryDatabase* db) {
   for (const RemovedPage& page : removed_->pages) {
     const GURL& url = page.row.url();
-    // A page with no visits left, as one only bookmarked, comes back as a row with one.
     if (page.visits.empty()) {
       backend->AddPagesWithDetails({page.row}, history::SOURCE_BROWSED);
     }
-    // A visit older than the page's last leaves its last visit as it is, so a day put back under
-    // a later one keeps the later one.
     for (const history::VisitRow& visit : page.visits) {
       const auto source = page.sources.find(visit.visit_id);
       backend->AddPage(history::HistoryAddPageArgs(
-          url, visit.visit_time, history::ContextID(), /*nav_entry_id=*/0,
-          /*local_navigation_id=*/std::nullopt, /*referrer=*/GURL(), history::RedirectList(),
+          url, visit.visit_time, history::ContextID(), 0,
+          std::nullopt, GURL(), history::RedirectList(),
           visit.transition, page.row.hidden(),
           source == page.sources.end() ? history::SOURCE_BROWSED : source->second,
-          history::VisitResponseCodeCategory::kNot404, /*did_replace_entry=*/false,
+          history::VisitResponseCodeCategory::kNot404, false,
           visit.consider_for_ntp_most_visited));
     }
     backend->SetPageTitle(url, page.row.title());
@@ -171,4 +165,4 @@ void PutBackHistory::DoneRunOnMainThread() {
   std::move(done_).Run();
 }
 
-}  // namespace browser_core
+}

@@ -1,30 +1,14 @@
 #!/bin/bash
-# On Linux under Wayland: drags from other apps reach the page and the UI, as pinned.sh and
-# split.sh check on the Mac and X11, whose drivers drag through AppKit and XDND. Not a check.sh
-# run, whose driver drives X11 alone: run check/drops.sh after ./build.sh.
-# It runs the app in a headless sway session (tools/headless.sh), where check/drag, another app's
-# window with a virtual pointer, which a headless seat has no other of, drags into it. It checks:
-# - A link dragged over the page brings the split's drop targets: Chromium takes the drags over
-#   its own surface.
-# - Dragged on over the sidebar's list, which GPUI's surface hands the embedder
-#   (take_embedder_drops), a line marks its place and the source hears it'd be taken. Let go
-#   there, it opens as a tab.
-# - Text that's a link but not a web link, let go over the list, isn't taken, and nothing opens.
-#   Other text is searched for there.
-# Leaves a capture of the link's line and the logs in build/check/drops/.
-# Needs sway, grim, ImageMagick, jq and cargo, which builds check/drag.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [ "${1:-}" = --steps ]; then
-  # Inside the session (headless.sh --run), on its Wayland display.
   out=$2
   : > "$out/failed"
   fail() {
     echo "FAIL: $1" | tee -a "$out/failed" >&2
     exit 1
   }
-  # Waits up to 10 s for a line matching $1 in the file $3, the app's log by default, after line $2.
   await() {
     for _ in $(seq 100); do
       tail -n "+$(($2 + 1))" "${3:-$LOG}" | grep -q -- "$1" && return 0
@@ -33,8 +17,6 @@ if [ "${1:-}" = --steps ]; then
     fail "no \"$1\" in ${3:-the log}"
   }
   mark() { wc -l < "${1:-$LOG}"; }
-  # The app, in a process group of its own, which its helpers are in too. It's up once it has
-  # loaded its page and shown its UI, which a still picture of a software renderer may never say.
   LOG=$out/app.log
   setsid build/Browser/chrome > "$LOG" 2>&1 &
   app=$!
@@ -45,8 +27,6 @@ if [ "${1:-}" = --steps ]; then
   done
   await '^browser: UI shown ' 0
   step() { echo "$*" >&3; }
-  # The browser window's place on the output, and its size, once sway lists it: a slow launch on
-  # the 157 gate had none in sway's tree at UI shown, and went on with no place to drag to (#2435).
   window=
   for _ in $(seq 100); do
     window=$(swaymsg -t get_tree | jq -r '[.. | select(.app_id? != null and .app_id != "ilo-drag")][0]
@@ -57,7 +37,6 @@ if [ "${1:-}" = --steps ]; then
   [ -n "$window" ] || fail "sway listed no browser window in 10 s after UI shown"
   read -r wx wy ww wh <<< "$window"
   px=0 py=0
-  # Moves the pointer to ($1, $2) in the browser window in steps, as a hand does.
   to() {
     local x=$((wx + $1)) y=$((wy + $2))
     for i in 1 2 3 4 5; do
@@ -66,8 +45,6 @@ if [ "${1:-}" = --steps ]; then
     done
     px=$x py=$y
   }
-  # As await, with the pointer moving a pixel back and forth, as a hand's does: Chromium updates a
-  # drag over the page only as it moves, from once it has read what the drag carries.
   hover() {
     for i in $(seq 100); do
       step move $((px + i % 2)) "$py"
@@ -76,8 +53,6 @@ if [ "${1:-}" = --steps ]; then
     done
     fail "no \"$1\" in ${3:-the log}"
   }
-  # Starts another app's drag of what it carries, types and data in turn, from its window in the
-  # output's corner.
   n=0
   drag() {
     n=$((n + 1))
@@ -92,7 +67,6 @@ if [ "${1:-}" = --steps ]; then
     await '^drag: started$' 0 "$dlog"
   }
 
-  # As a browser drags a link: Chromium reads a URI list as files alone.
   drag text/x-moz-url $'https://example.com/\r\nExample' text/uri-list $'https://example.com/\r\n'
   at=$(mark)
   to $((ww * 2 / 3)) $((wh / 2))
@@ -109,7 +83,6 @@ if [ "${1:-}" = --steps ]; then
   await '^drag: finished$' 0 "$dlog"
   exec 3>&-
 
-  # Text that's a link but not a web link isn't taken, and nothing opens.
   drag 'text/plain;charset=utf-8' "javascript:document.title='dropped'"
   at=$(mark)
   to 100 300
@@ -121,7 +94,6 @@ if [ "${1:-}" = --steps ]; then
   ! tail -n "+$((at + 1))" "$LOG" | grep -q '^browser: dropped' ||
     fail "dragged text that isn't a web link opened"
 
-  # Other text, let go over the list, is searched for there, as pinned.sh checks on the Mac.
   drag 'text/plain;charset=utf-8' 'just some words'
   at=$(mark)
   to 100 300
@@ -145,7 +117,6 @@ out=$PWD/build/check/drops
 rm -rf "$out"
 mkdir -p "$out"
 home=$(mktemp -d)
-# Chromium's sandboxed helpers may still be writing the profile as they go.
 trap 'rm -rf "$home" 2> /dev/null || true' EXIT
 env BROWSER_PROFILE_DIR="$home/profile" BROWSER_URL='data:text/html,<title>drops</title>' \
   BROWSER_ONBOARDING=skip BROWSER_CHECK=1 \

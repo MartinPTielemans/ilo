@@ -6,7 +6,6 @@ use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 
 use crate::shell::{Command, Folders, Page, Shell, bind_keys, recorder::Recorder};
 
-/// The profile's folder, which the browser would give, removed when the test ends.
 struct Folder(PathBuf);
 
 impl Folder {
@@ -34,7 +33,6 @@ impl Drop for Folder {
     }
 }
 
-/// A window on profile 1's Space, its tab 10 on example.com and 11 on a file.
 fn window(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, Rc<Recorder>, Folder, &mut VisualTestContext) {
@@ -77,19 +75,14 @@ fn offered(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [bool; 3] {
     })
 }
 
-/// Where the card was drawn, after the frame.
 fn card(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<gpui::Bounds<gpui::Pixels>> {
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| shell.boost_card_drawn.get())
 }
 
-/// How far over the card's bottom the middle of its last line of buttons is, and of the line
-/// over that: Edit CSS… and Zap's, over Customize… and Arrange.
 const LAST: f32 = 26.;
 const OVER_LAST: f32 = 62.;
 
-/// Clicks the card's button at `along` the line `up` from its bottom, 0.25 for the left of two
-/// and 0.75 the right.
 fn press(shell: &Entity<Shell>, along: f32, up: f32, cx: &mut VisualTestContext) {
     let card = card(shell, cx).expect("no Boost card");
     let at = point(
@@ -100,8 +93,6 @@ fn press(shell: &Entity<Shell>, along: f32, up: f32, cx: &mut VisualTestContext)
     cx.run_until_parked();
 }
 
-/// New Boost for a site without one, Edit Boost once it has one, and View Boosts, each only on an
-/// http(s) page and with Settings' switch on.
 #[gpui::test]
 fn the_command_bar_offers_new_boost_then_edit_boost(cx: &mut TestAppContext) {
     let (shell, _, _folder, cx) = window(cx);
@@ -128,8 +119,6 @@ fn the_command_bar_offers_new_boost_then_edit_boost(cx: &mut TestAppContext) {
     assert_eq!(offered(&shell, cx), [false, false, false]);
 }
 
-/// The card's Zap turns Zap on; each click the core reports is hidden at once and kept in the
-/// site's file, Undo takes the last back, and escape ends Zap, then closes the card.
 #[gpui::test]
 fn zap_hides_each_click_and_undo_takes_it_back(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -157,7 +146,6 @@ fn zap_hides_each_click_and_undo_takes_it_back(cx: &mut TestAppContext) {
         Some(format!("{ad}\n{aside}\n"))
     );
 
-    // Undo is the left of the zapping card's two buttons, its last line.
     press(&shell, 0.25, LAST, cx);
     assert_eq!(host.take(), [format!("boost 1 example.com: {ad}")]);
 
@@ -177,7 +165,6 @@ fn zap_hides_each_click_and_undo_takes_it_back(cx: &mut TestAppContext) {
     );
 }
 
-/// A new page ends Zap, as the core says, and a click it reports after is dropped.
 #[gpui::test]
 fn a_new_page_ends_zap(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -192,7 +179,6 @@ fn a_new_page_ends_zap(cx: &mut TestAppContext) {
     assert!(!shell.read_with(cx, |shell, _| shell.zapping(10)));
 }
 
-/// Edit CSS… starts the site's file and opens it in the user's editor.
 #[gpui::test]
 fn edit_css_opens_the_sites_file(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -209,8 +195,6 @@ fn edit_css_opens_the_sites_file(cx: &mut TestAppContext) {
     assert!(start.starts_with("/* example.com: "), "{start}");
 }
 
-/// The card has no Edit Script…: a site with a script and no CSS shows the new Boost's card, whose
-/// Customize… opens the editor, whose footer's Edit Script… opens the script as it is (#2297).
 #[gpui::test]
 fn a_script_without_css_is_reached_through_customize(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -239,8 +223,6 @@ fn a_script_without_css_is_reached_through_customize(cx: &mut TestAppContext) {
     assert_eq!(folder.script("example.com").as_deref(), Some("mine();\n"));
 }
 
-/// Library › Boosts' row menu has Edit Script… under Edit CSS…, and each entry after it still does
-/// its own thing.
 #[gpui::test]
 fn the_library_row_edits_the_script(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -282,7 +264,6 @@ fn the_library_row_edits_the_script(cx: &mut TestAppContext) {
     assert_eq!(on, Some(false), "Turn Off moved and did something else");
 }
 
-/// Neither a private window nor an agent's Space makes a Boost.
 #[gpui::test]
 fn no_boost_in_an_agents_space(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -298,7 +279,6 @@ fn no_boost_in_an_agents_space(cx: &mut TestAppContext) {
     assert_eq!(folder.boost("example.com"), None);
 }
 
-/// Site Controls' switch and Library › Boosts' Turn Off take a Boost off its site, and back on.
 #[gpui::test]
 fn a_boost_turns_off_on_its_site_and_back_on(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -340,7 +320,6 @@ fn a_boost_turns_off_on_its_site_and_back_on(cx: &mut TestAppContext) {
     assert_eq!(listed, ["example.com"]);
 }
 
-/// The titles of the last menu shown.
 fn menu(host: &Recorder) -> Vec<String> {
     let menus = host.menus.borrow();
     menus
@@ -351,8 +330,6 @@ fn menu(host: &Recorder) -> Vec<String> {
         .collect()
 }
 
-/// A Today tab's menu has its Boost after Mute, as Arc's Customize Page…, and opens its card,
-/// showing the tab first when it isn't; a file's tab has none.
 #[gpui::test]
 fn a_tabs_menu_opens_its_boost(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -395,7 +372,6 @@ fn a_tabs_menu_opens_its_boost(cx: &mut TestAppContext) {
     );
 }
 
-/// The + menu makes the shown page's Boost after New Note, and edits it once there is one.
 #[gpui::test]
 fn the_plus_menu_makes_then_edits_a_boost(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -447,9 +423,6 @@ impl crate::boost_editor::Host for Unseen {
     fn hide(&self) {}
 }
 
-/// Customize…, the card's last line, closes the card for the editor on the site; a change the
-/// editor keeps goes in the site's file and to its pages, and its Zap brings the card back
-/// zapping.
 #[gpui::test]
 fn customize_hands_the_site_to_the_editor(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -486,8 +459,6 @@ fn customize_hands_the_site_to_the_editor(cx: &mut TestAppContext) {
     assert!(card(&shell, cx).is_some(), "Zap brought no card back");
 }
 
-/// A name typed in the Boost editor and left there is kept as the mouse's back button takes the
-/// editor away, as a press outside would keep it.
 #[gpui::test]
 fn the_back_button_keeps_the_name_typed_in_the_editor(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -506,8 +477,6 @@ fn the_back_button_keeps_the_name_typed_in_the_editor(cx: &mut TestAppContext) {
     assert!(file.contains("Quiet news"), "{file}");
 }
 
-/// Window › View Boosts… opens Library › Boosts. Settings' switch off takes it away and on gives
-/// it back, and an agent's Space has none.
 #[gpui::test]
 fn window_view_boosts_opens_the_list(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -539,7 +508,6 @@ fn window_view_boosts_opens_the_list(cx: &mut TestAppContext) {
     assert!(!offered(&host), "an agent's Space offered View Boosts…");
 }
 
-/// What the core hands over after Arrange's changes on example.com: three, one of them a trade.
 const ARRANGED: &str = r#"{"version":1,"changes":[{"kind":"settle","name":"The video","before":{"name":"the article"}},{"kind":"trade","name":"Trending","with":{"name":"the sign-up box"}},{"kind":"float","name":"More like this","pin":"screen"}]}"#;
 
 impl Folder {
@@ -549,19 +517,15 @@ impl Folder {
     }
 }
 
-/// The names the site's arrangement lists, in its file's order.
 fn arranged(folder: &Folder) -> Vec<String> {
     let bytes = folder.arrangement("example.com").unwrap_or_default();
     let changes = crate::boosts::arrange::read(&bytes).unwrap_or_default();
     changes.into_iter().map(|change| change.title()).collect()
 }
 
-/// The card's list of `count` changes ends this far over its bottom, over its two lines of
-/// buttons, and each of its rows is this tall, its ↺ or × in the middle of its two lines.
 const LIST_END: f32 = 88.;
 const ROW: f32 = 42.;
 
-/// Clicks the ↺ or × of the change at `index` of `count` in the card's list.
 fn put_back(shell: &Entity<Shell>, index: usize, count: usize, cx: &mut VisualTestContext) {
     let card = card(shell, cx).expect("no Boost card");
     let up = LIST_END + (count - 1 - index) as f32 * ROW + 18.;
@@ -573,7 +537,6 @@ fn put_back(shell: &Entity<Shell>, index: usize, count: usize, cx: &mut VisualTe
     cx.run_until_parked();
 }
 
-/// The calls of Arrange and the Boosts', without the pointer's hovers.
 fn arrange_calls(host: &Recorder) -> Vec<String> {
     let calls = host.take().into_iter();
     calls
@@ -581,9 +544,6 @@ fn arrange_calls(host: &Recorder) -> Vec<String> {
         .collect()
 }
 
-/// The card's Arrange, beside Customize…, starts Arrange on the page shown in place of the card
-/// and of Zap, and escape ends it; what the core saves meanwhile goes in the site's Boost, which
-/// the card then counts and lists.
 #[gpui::test]
 fn arrange_starts_from_the_card_and_its_changes_are_kept(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -594,7 +554,6 @@ fn arrange_starts_from_the_card_and_its_changes_are_kept(cx: &mut TestAppContext
     host.take();
     shell.update(cx, |shell, cx| shell.stop_zap(cx));
     host.take();
-    // Arrange is the right of the card's last line of buttons.
     press(&shell, 0.75, LAST, cx);
     assert_eq!(arrange_calls(&host), ["arrange 10 true"]);
     assert_eq!(card(&shell, cx), None, "the card stayed over the page");
@@ -602,7 +561,6 @@ fn arrange_starts_from_the_card_and_its_changes_are_kept(cx: &mut TestAppContext
 
     shell.update(cx, |shell, cx| {
         shell.arrange_saved(10, "example.com", ARRANGED, cx);
-        // Hide is Zap's rule.
         shell.boost_zapped(10, Some("#promo"), cx);
     });
     assert_eq!(
@@ -625,7 +583,6 @@ fn arrange_starts_from_the_card_and_its_changes_are_kept(cx: &mut TestAppContext
         .map(|boost| boost.summary.describe());
     assert_eq!(detail.as_deref(), Some("Hides 1 thing and arranges 3."));
 
-    // Starting Zap ends Arrange, and the other way round.
     press(&shell, 0.75, LAST, cx);
     host.take();
     shell.update(cx, |shell, cx| {
@@ -635,9 +592,6 @@ fn arrange_starts_from_the_card_and_its_changes_are_kept(cx: &mut TestAppContext
     assert_eq!(arrange_calls(&host), ["arrange 10 false", "zap 10 true"]);
 }
 
-/// ↺ puts a change back: it goes from the file, and the core keeps the rest. A change that no
-/// longer fits is dimmed with ×, which removes it the same way, and the last one taken back takes
-/// the arrangement away.
 #[gpui::test]
 fn put_back_drops_one_change_and_the_last_ends_the_arrangement(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -659,7 +613,6 @@ fn put_back_drops_one_change_and_the_last_ends_the_arrangement(cx: &mut TestAppC
         ["keep arrangement 1 example.com: 2 changes"]
     );
     assert_eq!(arranged(&folder), ["Trending", "More like this"]);
-    // The misfit followed its change down the list.
     assert_eq!(
         shell
             .read_with(cx, |shell, _| shell.arrangement_note(10))
@@ -686,8 +639,6 @@ fn put_back_drops_one_change_and_the_last_ends_the_arrangement(cx: &mut TestAppC
     assert_eq!(folder.arrangement("example.com"), None);
 }
 
-/// A file the core keeps off, as one changed outside ilo, says so in Site Controls and the card,
-/// isn't edited from the list, and Turn On keeps it as it is.
 #[gpui::test]
 fn an_arrangement_changed_outside_ilo_is_off_until_turned_on(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -705,7 +656,6 @@ fn an_arrangement_changed_outside_ilo_is_off_until_turned_on(cx: &mut TestAppCon
             Some(concat!("Changed outside ", env!("PRODUCT_NAME"), ", off"))
         )
     );
-    // Where the first ↺ would be is the list's words, with nothing to press.
     put_back(&shell, 0, 3, cx);
     assert_eq!(
         arrange_calls(&host),
@@ -723,8 +673,6 @@ fn an_arrangement_changed_outside_ilo_is_off_until_turned_on(cx: &mut TestAppCon
     assert_eq!(folder.arrangement("example.com").as_deref(), Some(ARRANGED));
 }
 
-/// A file the core refuses for what's in it is off whatever the user does: the card says so, with
-/// nothing to press, and Site Controls has no Turn On for it.
 #[gpui::test]
 fn an_arrangement_the_core_refuses_stays_off(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -745,7 +693,6 @@ fn an_arrangement_the_core_refuses_stays_off(cx: &mut TestAppContext) {
     assert_eq!(folder.arrangement("example.com").as_deref(), Some(ARRANGED));
 }
 
-/// Where the core won't run Arrange, the app doesn't count it as on.
 #[gpui::test]
 fn arrange_is_on_only_where_the_core_says(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -757,10 +704,6 @@ fn arrange_is_on_only_where_the_core_says(cx: &mut TestAppContext) {
     assert!(!shell.read_with(cx, |shell, _| shell.arranging(10)));
 }
 
-/// Safari's engine shows a page a Boost can't reach, the core's being Chromium's, hidden (#2955):
-/// over it the command bar, the tab's menu and Site Controls offer no Boost, nothing opens the card
-/// or starts Zap or Arrange, and a card open as the tab goes there closes, with its Zap and
-/// Arrange. Back in Chromium, the Boost is offered again.
 #[gpui::test]
 fn no_boost_on_a_page_in_safaris_engine(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -804,7 +747,6 @@ fn no_boost_on_a_page_in_safaris_engine(cx: &mut TestAppContext) {
     assert_eq!(opened(&host), Vec::<String>::new());
     assert_eq!(folder.boost("example.com"), None);
 
-    // Back in Chromium it's offered, and a card open with Zap on closes as the tab goes again.
     shell.update(cx, |shell, cx| safari(false, shell, cx));
     assert_eq!(offered(&shell, cx), [true, false, true]);
     assert!(boost_in_menu(&shell, cx), "the tab's menu offered no Boost");
@@ -825,14 +767,11 @@ fn no_boost_on_a_page_in_safaris_engine(cx: &mut TestAppContext) {
     );
 }
 
-/// The card's two lines of buttons are one grid: across the card, a press on either line lands in
-/// the same column, Edit CSS… over Customize… and Zap over Arrange, or in the gap between on both.
 #[gpui::test]
 fn the_cards_buttons_share_their_columns(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
     cx.update(|_, cx| crate::boost_editor::open(Rc::new(Unseen), cx))
         .expect("no window for the editor");
-    // The card as it opens, each press taking it away or changing it.
     let card_again = |cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
             shell.stop_zap(cx);
@@ -870,8 +809,6 @@ fn the_cards_buttons_share_their_columns(cx: &mut TestAppContext) {
     assert_eq!(over, under, "the lines' columns split at different places");
 }
 
-/// Neither a private window nor an agent's Space offers Arrange, and what the core says of one
-/// there is dropped: no file, no call.
 #[gpui::test]
 fn no_arrange_in_a_private_window_or_an_agents_space(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -894,15 +831,12 @@ fn no_arrange_in_a_private_window_or_an_agents_space(cx: &mut TestAppContext) {
     }
 }
 
-/// Arrange on tab 10's page, from the card, with the calls so far taken.
 fn arranging(shell: &Entity<Shell>, host: &Recorder, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| shell.start_arrange(cx));
     assert!(shell.read_with(cx, |shell, _| shell.arranging(10)));
     host.take();
 }
 
-/// With the page focused, ↑ and ↓ ask the core for the box around or inside the one selected and
-/// escape is Done; other keys, and these once the mode is off, are the page's.
 #[gpui::test]
 fn arrange_keys_with_the_page_focused(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -930,7 +864,6 @@ fn arrange_keys_with_the_page_focused(cx: &mut TestAppContext) {
     assert_eq!(arrange_calls(&host), Vec::<String>::new());
 }
 
-/// With the UI holding the keyboard, the same keys do the same.
 #[gpui::test]
 fn arrange_keys_with_the_ui_focused(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -950,9 +883,6 @@ fn arrange_keys_with_the_ui_focused(cx: &mut TestAppContext) {
     assert_eq!(arrange_calls(&host), Vec::<String>::new());
 }
 
-/// ⌘Z takes back the mode's steps last first: the core's with its Undo, and a Hide, which is Zap's
-/// rule, as Zap's Undo does. The save that follows the core's Undo is no step of the user's, and
-/// with nothing left ⌘Z does nothing while the mode is on.
 #[gpui::test]
 fn undo_takes_back_the_modes_steps_last_first(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
@@ -969,13 +899,11 @@ fn undo_takes_back_the_modes_steps_last_first(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("cmd-z");
     cx.run_until_parked();
     assert_eq!(arrange_calls(&host), ["arrange 10 Undo"]);
-    // The core saves what its Undo left.
     shell.update(cx, |shell, cx| {
         shell.arrange_saved(10, "example.com", ARRANGED, cx)
     });
     host.take();
 
-    // With the page focused, as the page hands ⌘Z over.
     assert!(shell.update(cx, |shell, cx| shell.run_arrange_key(10, "cmd-z", cx)));
     let calls = arrange_calls(&host);
     assert!(
@@ -997,8 +925,6 @@ fn undo_takes_back_the_modes_steps_last_first(cx: &mut TestAppContext) {
     assert_eq!(arrange_calls(&host), Vec::<String>::new());
 }
 
-/// The core says it has changes of the site's that its Undo and Reset take back, as it does after
-/// a save.
 fn core_has_steps(shell: &mut Shell, cx: &mut gpui::Context<Shell>) {
     let state = crate::boosts::arrange::State {
         can_undo: true,
@@ -1008,8 +934,6 @@ fn core_has_steps(shell: &mut Shell, cx: &mut gpui::Context<Shell>) {
     shell.arrange_state(10, state, cx);
 }
 
-/// An Undo or a Reset with none of the core's changes to take back saves nothing, so the user's
-/// next change, which the core saves, is a step ⌘Z takes back.
 #[gpui::test]
 fn a_step_after_nothing_to_take_back_is_kept(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -1027,7 +951,6 @@ fn a_step_after_nothing_to_take_back_is_kept(cx: &mut TestAppContext) {
     );
 }
 
-/// Reset takes back the core's changes, so ⌘Z after it has only the Hides left.
 #[gpui::test]
 fn reset_leaves_undo_the_hides(cx: &mut TestAppContext) {
     let (shell, host, _folder, cx) = window(cx);
@@ -1055,7 +978,6 @@ fn reset_leaves_undo_the_hides(cx: &mut TestAppContext) {
     assert_eq!(arrange_calls(&host), Vec::<String>::new());
 }
 
-/// What the core says of the mode is kept while it's on that tab, and goes with it.
 #[gpui::test]
 fn the_modes_state_goes_with_the_mode(cx: &mut TestAppContext) {
     use crate::boosts::arrange::{State, Step};
@@ -1097,22 +1019,17 @@ fn the_modes_state_goes_with_the_mode(cx: &mut TestAppContext) {
     );
 }
 
-/// The mini bar's calls alone.
 fn mini_bar_calls(host: &Recorder) -> Vec<String> {
     let calls = host.take().into_iter();
     calls.filter(|call| call.starts_with("mini bar")).collect()
 }
 
-/// Presses the mini bar's `press`, as a click on it does.
 fn press_mini_bar(host: &Recorder, press: crate::mini_bar::Press, cx: &mut VisualTestContext) {
     let (tab, on_press) = host.mini_bar.borrow().clone().expect("no mini bar");
     cx.update(|_, cx| on_press(tab, press, cx));
     cx.run_until_parked();
 }
 
-/// The mini bar shows at the box of the thing selected, over its page: Hide, then Put back once it
-/// has a change, and the pin first while it floats. It goes while the page scrolls, when the core
-/// gives no box, and with the mode. Its presses are the core's asks.
 #[gpui::test]
 fn the_mini_bar_follows_the_thing_selected(cx: &mut TestAppContext) {
     use crate::boosts::arrange::{Outcome, State, Step};
@@ -1179,7 +1096,6 @@ fn the_mini_bar_follows_the_thing_selected(cx: &mut TestAppContext) {
     press_mini_bar(&host, Press::Pin, cx);
     assert_eq!(arrange_calls(&host), ["arrange 10 StaysOnScreen"]);
 
-    // The page scrolls: no box, so no bar, until it rests.
     set(state(Outcome::Floats, false, None), cx);
     assert_eq!(mini_bar_calls(&host), ["mini bar none"]);
     set(
@@ -1194,7 +1110,6 @@ fn the_mini_bar_follows_the_thing_selected(cx: &mut TestAppContext) {
         )]
     );
 
-    // The same state again asks nothing.
     set(
         state(Outcome::Floats, false, Some([60., 30., 200., 100.])),
         cx,
@@ -1207,13 +1122,11 @@ fn the_mini_bar_follows_the_thing_selected(cx: &mut TestAppContext) {
     assert_eq!(mini_bar_calls(&host), ["mini bar none"]);
 }
 
-/// The foot bar's calls alone, and the others the host was asked meanwhile.
 fn foot_bar_calls(host: &Recorder) -> (Vec<String>, Vec<String>) {
     let calls = host.take().into_iter();
     calls.partition(|call| call.starts_with("foot bar"))
 }
 
-/// Presses the foot bar's button `name`, as a click on it does.
 fn press_foot_bar(host: &Recorder, name: &str, cx: &mut VisualTestContext) {
     let run = host.foot_bar.borrow().as_ref().and_then(|bar| {
         let button = bar.buttons.iter().find(|button| button.name == name);
@@ -1226,9 +1139,6 @@ fn press_foot_bar(host: &Recorder, name: &str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Arrange's foot bar shows over the page arranging: the last step's line, then Undo and Reset
-/// together once a change is kept, then Done. Its buttons are the mode's, and it goes with the
-/// mode, the tab shown, and Safari's engine, and never shows where the mode can't start.
 #[gpui::test]
 fn the_foot_bar_says_the_last_step_and_follows_the_mode(cx: &mut TestAppContext) {
     use crate::boosts::arrange::{Outcome, State, Step};
@@ -1238,7 +1148,6 @@ fn the_foot_bar_says_the_last_step_and_follows_the_mode(cx: &mut TestAppContext)
     cx.run_until_parked();
     assert_eq!(foot_bar_calls(&host).0, [format!("{pointing}: Done")]);
 
-    // A kept change brings Undo and Reset, each on while it has something to take back.
     shell.update(cx, |shell, cx| {
         shell.arrange_saved(10, "example.com", ARRANGED, cx);
         let traded = State {
@@ -1276,7 +1185,6 @@ fn the_foot_bar_says_the_last_step_and_follows_the_mode(cx: &mut TestAppContext)
         "Reset didn't ask the core"
     );
 
-    // Another tab shown takes it away, and the tab arranging brings it back as it was.
     shell.update(cx, |shell, cx| shell.set_selected(11, cx));
     cx.run_until_parked();
     assert_eq!(foot_bar_calls(&host).0, ["foot bar none"]);
@@ -1286,13 +1194,11 @@ fn the_foot_bar_says_the_last_step_and_follows_the_mode(cx: &mut TestAppContext)
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert!(shown[0].ends_with(": Undo, Reset, Done"), "{shown:?}");
 
-    // Done ends the mode, and the bar with it.
     press_foot_bar(&host, "arrange-done", cx);
     let (shown, asked) = foot_bar_calls(&host);
     assert_eq!(shown, ["foot bar none"]);
     assert!(asked.contains(&"arrange 10 false".to_owned()), "{asked:?}");
 
-    // A page that goes to Safari's engine ends it.
     let safari = |on, shell: &mut Shell, cx: &mut gpui::Context<Shell>| {
         let page = Page {
             url: "https://www.example.com/news".into(),
@@ -1308,7 +1214,6 @@ fn the_foot_bar_says_the_last_step_and_follows_the_mode(cx: &mut TestAppContext)
     cx.run_until_parked();
     assert_eq!(foot_bar_calls(&host).0, ["foot bar none"]);
 
-    // Neither a private window nor an agent's Space starts the mode, so neither shows it.
     shell.update(cx, |shell, cx| safari(false, shell, cx));
     for private in [true, false] {
         shell.update(cx, |shell, cx| {
@@ -1327,8 +1232,6 @@ fn the_foot_bar_says_the_last_step_and_follows_the_mode(cx: &mut TestAppContext)
     }
 }
 
-/// The core takes its own default for a motion value outside its range (bc_arrange_look), so one
-/// of the sidebar's springs moved past it would be dropped without a word: each stays inside.
 #[test]
 fn arranges_motion_is_inside_the_cores_ranges() {
     use crate::shell::{ROOM_OMEGA, ROW_DAMPING, ROW_RESPONSE};
@@ -1339,8 +1242,6 @@ fn arranges_motion_is_inside_the_cores_ranges() {
     assert!((0.2..=0.99).contains(&ROW_DAMPING), "land {ROW_DAMPING}");
 }
 
-/// Delete goes at once, its toast offering the Undo, and ⌘Z writes the Boost's file, its script and
-/// its switch back as they were (#4409).
 #[gpui::test]
 fn delete_boost_never_asks_and_is_undone(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);

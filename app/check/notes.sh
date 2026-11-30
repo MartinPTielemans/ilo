@@ -1,14 +1,4 @@
 # check.sh runs this at 725, only when named.
-# Site notes (#4122), which a person reads as skills, checked against the sites they're about. Each
-# note's file names landmarks: a public address on its site and words the page there must show.
-# An MCP client on the bridge, as mcp.sh's, opens each landmark in a tab of its own, in a new
-# profile signed in to nothing: the first answer on a site starts with the site's note, framed as
-# only the app frames one, as a part of its own ahead of the page's, and a second answer on that
-# site has none. The page's outline or its text has each of the landmark's words. A note
-# with no landmark has facts only an account shows, so the run lists it as unproven, which a
-# thread run with and without it, by the owner, settles. A landmark whose page lands on Google's
-# consent page, as some networks get, is skipped and said, never passed: the check answers no
-# consent page. It needs the network and the sites, so it runs only when named: ./check.sh notes.
 
 log="$out/notes.log"
 step=0
@@ -18,8 +8,6 @@ token=$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')
 printf '{"on":true,"agents":[{"client":"mcp-client","token":"%s","name":"%s"}]}' "$token" "$product" > "$agents_file"
 chmod 600 "$agents_file"
 
-# The landmarks, a line each: the note's name, the address and its words, split by tabs; and the
-# notes with none.
 python3 -I - src/agents/notes > "$out/notes-landmarks.tsv" 2> "$out/notes-unproven.txt" << 'PY' ||
 import glob, os, re, sys
 names = {}
@@ -64,8 +52,6 @@ else
     2> "$out/notes-bridge.log" &
 fi
 exec 4> "$out/notes-in" 5< "$out/notes-out"
-# Sends the JSON-RPC request $1 and prints the bridge's answer, a line read under perl's alarm, as
-# mcp.sh's next_answer does, within 60 s, as a public site may be slow.
 answer() {
   printf '%s\n' "$1" >&4
   perl -e 'alarm shift; my $line = "";
@@ -76,9 +62,6 @@ answer() {
 answer '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}' > /dev/null
 printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' >&4
 
-# Prints what's wrong with the answer on stdin to a call on a landmark of note $1 whose words are
-# $2, its first on the site if $3 is 1, or nothing. A word may be in the outline or, where the
-# outline is cut, in the text a read_page gives, $4.
 judged() {
   python3 -I -c '
 import json, sys
@@ -113,7 +96,6 @@ while IFS="$(printf '\t')" read -r name url words; do
   url_json=$(python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$url")
   opened=$(answer "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":\"tools/call\",\"params\":{\"name\":\"open_tab\",\"arguments\":{\"url\":$url_json}}}")
   printf '%s\n' "$opened" > "$out/notes-$id.json"
-  # Where the tab landed, the open's "URL:" line.
   landed=$(printf '%s\n' "$opened" | python3 -I -c '
 import json, re, sys
 parts = json.load(sys.stdin).get("result", {}).get("content", [])

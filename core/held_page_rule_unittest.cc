@@ -51,7 +51,6 @@ TEST(HeldPageRuleTest, ASignInsSecondStepHasAPassword) {
   EXPECT_TRUE(FactsOf({kUsername, kPassword}).password);
 }
 
-// The password field a sign-in's first step hides for the password manager is none of the user's.
 TEST(HeldPageRuleTest, AHiddenPasswordFieldIsNoStep) {
   EXPECT_FALSE(FactsOf({kUsername, {.password = true, .focusable = false}}).password);
 }
@@ -79,7 +78,6 @@ TEST(HeldPageRuleTest, ACaptchasFrameIsFoundByItsTitle) {
                         BC_CAPTCHA_WORDS));
 }
 
-// A sign-in's page often says it's protected by a CAPTCHA that asks the user nothing.
 TEST(HeldPageRuleTest, TextAboutACaptchaIsNone) {
   EXPECT_FALSE(
       CaptchaIn(Page({Named(2, ax::mojom::Role::kStaticText, "This site is protected by reCAPTCHA",
@@ -106,7 +104,6 @@ TEST(HeldPageRuleTest, TheWordsMatchInAnyCase) {
   EXPECT_FALSE(HoldsWord("", BC_CAPTCHA_WORDS));
 }
 
-// A later form or frame adds what it turns true, once; what the page's load had stays.
 TEST(HeldPageRuleTest, ALaterFactAddsOnce) {
   Facts known{.password = true};
   EXPECT_FALSE(Add(known, {.password = true}));
@@ -117,5 +114,5 @@ TEST(HeldPageRuleTest, ALaterFactAddsOnce) {
   EXPECT_FALSE(Add(known, {.captcha = true}));
 }
 
-}  // namespace
-}  // namespace browser_core::held_page_rule
+}
+}

@@ -14,7 +14,6 @@ base::DictValue Flag(const std::string& name) {
       "value", base::DictValue().Set("type", "booleanOrUndefined").Set("value", true));
 }
 
-// A node of a DevTools tree with |role| and, set, the boolean properties |flags|.
 base::DictValue Node(const std::string& role, std::vector<std::string> flags = {}) {
   base::ListValue properties;
   for (const std::string& flag : flags) {
@@ -25,7 +24,6 @@ base::DictValue Node(const std::string& role, std::vector<std::string> flags = {
       .Set("properties", std::move(properties));
 }
 
-// A document's tree: the document, which takes focus, then |nodes|.
 template <typename... Nodes>
 base::ListValue Tree(Nodes... nodes) {
   base::ListValue tree;
@@ -55,7 +53,6 @@ TEST(AgentSplashRuleTest, ANodeMarkedBusyIsASplash) {
   EXPECT_TRUE(IsSplash(Page(Tree(Node("generic", {"busy"}), Node("StaticText")))));
 }
 
-// The app is a frame of the page, which shows the splash; the page's own document holds the frame.
 TEST(AgentSplashRuleTest, AProgressBarInAFrameIsASplash) {
   EXPECT_TRUE(IsSplash(Trees(Tree(Node("StaticText"), Node("Iframe", {"focusable"})),
                              Tree(Node("progressbar")))));
@@ -65,7 +62,6 @@ TEST(AgentSplashRuleTest, SomethingToActOnMeansTheContentIsThere) {
   EXPECT_FALSE(IsSplash(Page(Tree(Node("progressbar"), Node("button", {"focusable"})))));
 }
 
-// A page whose list is still loading below its menu isn't held for it.
 TEST(AgentSplashRuleTest, ALinkInAFrameMeansTheContentIsThere) {
   EXPECT_FALSE(IsSplash(Trees(Tree(Node("Iframe", {"focusable"})),
                               Tree(Node("progressbar"), Node("link", {"focusable"})))));
@@ -91,5 +87,5 @@ TEST(AgentSplashRuleTest, AnUnreadFrameIsNoSplash) {
   EXPECT_FALSE(IsSplash(Trees(Tree(Node("Iframe", {"focusable"})), base::ListValue())));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

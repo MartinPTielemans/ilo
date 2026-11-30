@@ -1,13 +1,3 @@
-//! The safe-start card at the sidebar's foot (#2345, docs/ux-spec.md › Safe start). After the
-//! browser crashed at launch twice in a row, it started with extensions and Boosts not loaded
-//! (crate::safe_start), and this card, over the footer and under the update banner, says so in
-//! every window until the launch ends: what happened, what's off, that pages aren't ad-blocked
-//! meanwhile if Settings blocks ads, Turn Back On, which restarts into a normal launch with the
-//! windows and tabs, and Extensions…, for the extension that may be the cause. Those two are
-//! chips, one under the other at every width, so the card doesn't reflow as the sidebar's width
-//! changes. It has no ×: the hold lasts
-//! the launch whatever the user does, so the card does too. Agents get none of it.
-
 use gpui::{
     Context, Font, FontWeight, MouseButton, SharedString, TextRun, WindowTextSystem, div,
     prelude::*, px, svg,
@@ -27,20 +17,14 @@ use crate::tokens::shell::{
 };
 use crate::tokens::text;
 
-/// Its words, as check.sh and an assistive app name them.
 pub(super) const TITLE: &str = concat!(env!("PRODUCT_NAME"), " closed unexpectedly");
 const OFF: &str = "Extensions and Boosts are off for now.";
 const OFF_UNBLOCKED: &str = "Extensions and Boosts are off for now, so ads aren’t blocked.";
 pub(super) const TURN_BACK_ON: &str = "Turn Back On";
-/// The body line says what is off, so the chip needn't say "Manage", and so fits whole at the
-/// narrowest sidebar.
 pub(super) const EXTENSIONS: &str = "Extensions…";
 
-/// The gap between the title and the detail, as the update banner's open state has it.
 const DETAIL_TOP: f32 = 2.;
 
-/// The card's words, wrapped in the sidebar's width: its height follows their lines, as the foot's
-/// list ends over it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Shape {
     width: f32,
@@ -63,17 +47,14 @@ impl Shape {
     }
 }
 
-/// Where the words start in the card: the rows' title column.
 fn words_x() -> f32 {
     FAVICON_X - PLATE_INSET + FAVICON_SIZE + TITLE_GAP
 }
 
-/// Where the chips start in the card, their words on the title column, as a task card's do.
 fn chips_x() -> f32 {
     words_x() - CHIP_X
 }
 
-/// How wide a chip may be in a card `plate` wide.
 fn chips_room(plate: f32) -> f32 {
     plate - CHIP_END - chips_x()
 }
@@ -85,7 +66,6 @@ fn detail(ad_blocking: bool) -> &'static str {
     }
 }
 
-/// How many lines `text` takes wrapped at `wrap`.
 fn lines(text: &str, size: f32, weight: FontWeight, wrap: f32, system: &WindowTextSystem) -> usize {
     let run = TextRun {
         len: text.len(),
@@ -93,7 +73,6 @@ fn lines(text: &str, size: f32, weight: FontWeight, wrap: f32, system: &WindowTe
             weight,
             ..gpui::font(crate::face::UI)
         },
-        // Measured only, never drawn.
         color: Default::default(),
         background_color: None,
         underline: None,
@@ -110,12 +89,10 @@ fn lines(text: &str, size: f32, weight: FontWeight, wrap: f32, system: &WindowTe
 }
 
 impl Shell {
-    /// Whether this launch is a safe start, so the card shows.
     pub(super) fn safe_start_shown(&self) -> bool {
         self.browser.safe_start()
     }
 
-    /// How much of the foot the card takes, with its gaps, while it shows, else nothing.
     pub(super) fn safe_start_room(&self) -> f32 {
         match (self.safe_start_shown(), self.safe_start) {
             (true, Some(shape)) => shape.height() + UPDATE_BANNER_GAP,
@@ -123,13 +100,10 @@ impl Shell {
         }
     }
 
-    /// Where what stands on the footer starts: over the card, while it shows.
     pub(super) fn over_safe_start(&self) -> f32 {
         FOOTER_HEIGHT + self.safe_start_room()
     }
 
-    /// Wraps the card's words in the sidebar's width, again only when the width or Settings' ad
-    /// blocking changed: before anything in the frame asks where the foot's things stand.
     pub(super) fn shape_safe_start(&mut self, cx: &mut Context<Self>) {
         if !self.safe_start_shown() {
             return;
@@ -159,13 +133,11 @@ impl Shell {
         };
         self.text_system = Some(system);
         if self.safe_start.is_none() {
-            // check.sh waits for this line.
             log!("browser: safe start card shown");
         }
         self.safe_start = Some(shape);
     }
 
-    /// Turn Back On: the browser restarts with its windows and tabs, into a normal launch.
     pub(super) fn turn_back_on(&mut self, cx: &mut Context<Self>) {
         log!("browser: command turn-back-on via sidebar");
         self.browser.restart(cx);
@@ -176,7 +148,6 @@ impl Shell {
         self.browser.manage_extensions(None, cx);
     }
 
-    /// The card, while this launch is a safe start.
     pub(super) fn safe_start_card(
         &self,
         cx: &mut Context<Self>,
@@ -192,7 +163,6 @@ impl Shell {
             .pl(px(words))
             .pr(px(TITLE_END_INSET))
             .child(
-                // In the rows' icon column, on the title's first line.
                 div()
                     .absolute()
                     .left(px(FAVICON_X - PLATE_INSET))
@@ -224,7 +194,6 @@ impl Shell {
             .when(self.a11y, |button| button.button_named(TURN_BACK_ON))
             .relative()
             .max_w(px(room))
-            // check.sh clicks it where it's drawn.
             .child(card_listener(
                 "safe start button",
                 &self.safe_start_button_drawn,
@@ -236,7 +205,6 @@ impl Shell {
             .when(self.a11y, |link| link.button_named(EXTENSIONS))
             .relative()
             .max_w(px(room))
-            // check.sh clicks it where it's drawn.
             .child(card_listener(
                 "safe start manage",
                 &self.safe_start_manage_drawn,
@@ -275,7 +243,6 @@ impl Shell {
                         .rounded(px(PLATE_RADIUS))
                         .bg(self.palette.plate(PRESSED)),
                 )
-                // check.sh reads where it's drawn.
                 .child(card_listener("safe start card", &self.safe_start_drawn, 0))
                 .child(head)
                 .child(chips)
@@ -285,8 +252,6 @@ impl Shell {
     }
 }
 
-/// A chip on the card, the sidebar's scale: the URL field's plate at a control's corners, as wide
-/// as its words, cut to the room it has.
 fn card_chip(
     palette: &Palette,
     id: impl Into<gpui::ElementId>,

@@ -1,14 +1,4 @@
 #!/bin/sh
-# Prints the accessibility tree of one process's windows as Orca reads it over AT-SPI, in
-# tools/ax-tree.sh's lines: its depth, role, "name" (or description), and its text, selected,
-# expanded and active states and identifier where it has them. Chromium's tree of the page is
-# another application on the bus and left out. GPUI's whole tree comes in one call to AccessKit's
-# Cache, and then each node is asked only for its identifier, and a field for its text. GPUI
-# publishes it only while the session bus's org.a11y.Status says it's on, so with a `text` it asks
-# again for up to 10 s until a line has it. It reads the AT-SPI bus $AT_SPI_BUS_ADDRESS names, or
-# else the one the session bus's org.a11y.Bus gives, and prints "accessibility: skipped" if none
-# answers.
-# Usage: tools/atspi-tree.sh <pid> [text]
 set -e
 [ $# -ge 1 ] && [ $# -le 2 ] || { echo "usage: $0 <pid> [text]" >&2; exit 2; }
 exec python3 -I - "$@" <<'PYTHON'

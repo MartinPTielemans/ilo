@@ -10,7 +10,6 @@
 namespace browser_core::ad_block_list_check {
 namespace {
 
-// A list of |rules| rules, under a header and comments as uBlock Origin's lists have them.
 std::string List(int rules) {
   std::string list = "[Adblock Plus 2.0]\n! Title: A list\n! Expires: 5 days\n\n";
   for (int rule = 0; rule < rules; ++rule) {
@@ -19,12 +18,10 @@ std::string List(int rules) {
   return list;
 }
 
-// |list|, under a header saying it was updated at |updated|, as URLhaus's says it.
 std::string Dated(std::string_view updated, std::string_view list) {
   return "! Title: A list\n! Updated: " + std::string(updated) + "\n" + std::string(list);
 }
 
-// Whether |downloaded| takes |last_good|'s place, for the rules, which ask nothing more.
 bool Takes(std::string_view downloaded, std::optional<std::string_view> last_good) {
   return Judge(downloaded, last_good) == Download::kTaken;
 }
@@ -90,8 +87,6 @@ TEST(AdBlockListCheck, ReadsWhenAListSaysItWasUpdated) {
       << "a comment after the first rule isn't the header";
 }
 
-// A mirror that stopped updating serves a copy older than the one held: refused, so the next
-// address is tried, whatever its rules (#3505).
 TEST(AdBlockListCheck, ADownloadOlderThanTheCopyHeldIsRefused) {
   const std::string held = Dated("2026-11-19T00:10:18Z", List(100));
   EXPECT_EQ(Judge(Dated("2026-10-14T00:10:05Z", List(100)), held), Download::kRefused)
@@ -115,9 +110,6 @@ TEST(AdBlockListCheck, ADownloadOlderThanTheCopyHeldIsRefused) {
             Download::kRefused);
 }
 
-// The list's first address is a mirror that stopped where the copy held came from, so each
-// update's first download says the same date as the held copy. That's nothing new, not a copy to
-// take, so the next address gets its turn and gives the newer one (#3505).
 TEST(AdBlockListCheck, AFirstMirrorThatStoppedGivesTheNextItsTurn) {
   const std::string held = Dated("2026-10-14T00:10:05Z", List(100));
   EXPECT_EQ(Judge(Dated("2026-10-14T00:10:05Z", List(100)), held), Download::kNothingNew)
@@ -132,9 +124,6 @@ TEST(AdBlockListCheck, AFirstMirrorThatStoppedGivesTheNextItsTurn) {
       << "half the rules lost is a fault, whatever the date: that check comes first";
 }
 
-// A list that hasn't changed since the last update, the common day: every address says the
-// held copy's date. Each is nothing new, never refused, so the held copy stays with no line in
-// the log.
 TEST(AdBlockListCheck, AListWithNothingNewAtAnyAddressIsNoFault) {
   const std::string held = Dated("2026-11-19T00:10:18Z", List(100));
   for (const std::string& address :
@@ -144,7 +133,6 @@ TEST(AdBlockListCheck, AListWithNothingNewAtAnyAddressIsNoFault) {
   }
 }
 
-// With no date to go by on either side, a download is judged by its rules, as before.
 TEST(AdBlockListCheck, ACopyThatSaysNoDateIsJudgedByItsRulesAlone) {
   const std::string held = Dated("2026-11-19T00:10:18Z", List(100));
   EXPECT_EQ(Judge(List(100), held), Download::kTaken) << "a download that says no date";
@@ -157,8 +145,6 @@ TEST(AdBlockListCheck, ACopyThatSaysNoDateIsJudgedByItsRulesAlone) {
       << "neither says a date, so nothing tells a copy as new from a newer one";
 }
 
-// The first download of a list, with no copy held, has nothing to be older than: it's taken if
-// it reads as a list, whatever its date.
 TEST(AdBlockListCheck, AFirstDownloadIsTakenWhateverItsDate) {
   EXPECT_EQ(Judge(Dated("2026-10-13T00:10:05Z", List(100)), std::nullopt), Download::kTaken);
   EXPECT_EQ(Judge(Dated("2026-11-19T00:10:18Z", List(1)), std::nullopt), Download::kTaken);
@@ -177,5 +163,5 @@ TEST(AdBlockListCheck, APageLooksAtTheListsAnHourAfterTheLastLook) {
       << "a browser left idle a week looks with its next page, not on a timer";
 }
 
-}  // namespace
-}  // namespace browser_core::ad_block_list_check
+}
+}

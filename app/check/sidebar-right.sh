@@ -1,17 +1,4 @@
 # check.sh runs this at 660.
-# The sidebar on the window's right (#2375), on the Mac, where AppKit draws the window's buttons:
-# a click on Right's drawing in Settings › Window › Sidebar position (#2407) moves it to
-# the right while the app runs, and AppKit's buttons follow at once, close 20 points from the
-# right edge as it is from the left, through a resize, the sidebar hidden and revealed from the
-# right edge, and full screen. From a second Space, one long swipe right stops on the first, never
-# past it into the Library; the next brings the Library out on the sidebar's side, at the window's
-# right edge, and one the other way puts it back, recorded to sidebar-right-library.mp4. ⌘Q on the
-# right keeps the sidebar's picture, and the next launch shows it at the window's right edge
-# (sidebar-right-launch.png), the buttons there too. The command bar lists only the move that acts,
-# which brings it back, buttons and all, and the setting's file goes with it. Elsewhere the UI draws
-# the buttons, which the UI's tests and the parity screens check, so on Windows only the launch
-# picture is: the command bar's Move Sidebar to the Right, ⌘Q, and the next launch shows the
-# picture, at the window's right edge in sidebar-right-launch.png. Linux has no launch picture.
 
 if windows; then
 page='data:text/html;charset=utf-8,<title>ready</title><body style="margin:0;height:100vh;background:%23e8edf0">'
@@ -21,7 +8,6 @@ BROWSER_DRIVE=1 BROWSER_URL="$page" "$browser" < "$out/drive" > "$log" 2>&1 &
 pid=$!
 exec 3> "$out/drive"
 await_load
-# move_sidebar <Side>: the command bar's Move Sidebar to the <Side>, its only move that acts.
 move_sidebar() {
   send key t cmd
   expect '^browser: command bar shown$' "Ctrl+T didn't open the command bar"
@@ -46,8 +32,6 @@ exec 3> "$out/drive"
 await '^browser: first frame at ' || fail "the window didn't draw after the relaunch"
 grep -q '^browser: launch picture shown$' "$log" ||
   fail "the launch after Ctrl+Q on the right didn't show the sidebar's picture: $(grep '^browser: launch picture' "$log")"
-# Windows captures the launch window as it takes it down, on the frame after the first, just before
-# the UI comes out from under it (#3518).
 await '^browser: UI shown at ' || fail "the UI didn't come out from under the launch picture"
 [ -s "$out/sidebar-right-launch.png" ] || fail "the launch window wasn't captured"
 move_sidebar Left
@@ -64,8 +48,6 @@ BROWSER_DRIVE=1 BROWSER_URL="$page" "$browser" < "$out/drive" > "$log" 2>&1 &
 pid=$!
 exec 3> "$out/drive"
 await_load
-# side_buttons <stage> <side>: the buttons' centres, as the driver's layout line gives them from
-# the window's top-left, are where AppKit puts them on <side>: 20, 43 and 66 from that edge.
 side_buttons() {
   send layout
   width=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout content' |
@@ -91,15 +73,11 @@ side_buttons "at launch, left" left
 send menu Settings…
 expect '^browser: settings shown ' "Settings… didn't show Settings"
 settings_drew
-# Sidebar position is Window's (#4092).
 if [ "$(sed -n 's/^browser: settings shown //p' "$log" | tail -1)" != "Window" ]; then
   send clickkey $(drawn "toolbar Window")
   expect '^browser: settings tab Window$' "a click on Window didn't show its tab"
   settings_drew Window
 fi
-# Sidebar position is two drawings of the window (#2407): a click on Right's picks it. The picker
-# is at the pane's foot, under the card's edge where the screen is short, as on the Mac's check
-# VMs: in_sight scrolls it up (#2503).
 in_sight "sidebar position option Right" || fail "Settings didn't draw Right's drawing"
 send clickkey $at
 expect '^browser: sidebar on the right$' "a click on Right's drawing didn't move the sidebar"
@@ -118,8 +96,6 @@ side_buttons "resized back" right
 
 send key s cmd
 expect '^browser: sidebar hidden$' "⌘S didn't hide the sidebar"
-# The strip's first point in from the right edge, the window's width less the strip the core
-# leaves the UI there: the core and the app count it as the strip's (#4484).
 edge=$((width - $(token shell edge-strip)))
 send move $((width - 400)) 300
 send move $edge 300
@@ -139,9 +115,6 @@ send fullscreen
 expect '^browser: window left full screen$' "the window didn't leave full screen"
 side_buttons "after full screen" right
 
-# The Library on the right. Spaces read left to right on either side, so fingers go right to the
-# Space before and on into the Library, as with the sidebar on the left: only where they are
-# moves, over the sidebar at the window's right.
 first=$(space)
 send menu New Space…
 expect '^browser: command new-space via ui$' "New Space in the menu didn't run new-space"
@@ -154,15 +127,12 @@ send key return
 expect "^browser: create space $second second\$" "return didn't name the second Space"
 expect '^browser: space form gone$' "the form didn't leave after Create"
 swipe_point="$((width - 110)) 500"
-# $1 is the driver's swipe and $2 whether the Library shows after it.
 library_to() {
   send swipe $swipe_point $1
   expect '^browser: command view-library via swipe$' "a swipe of $1 didn't reach the Library"
   expect "^browser: library $2\$" "a swipe of $1 didn't leave the Library $2"
 }
 record sidebar-right-library 8
-# Far past the sidebar's width and the Library's, and still the first Space, with the Library
-# never out, not even partway while the fingers were down.
 send swipe $swipe_point 60 0 40
 expect '^browser: command select-space via swipe$' "a long swipe right from the second Space didn't page"
 expect "^browser: space $first in " "a long swipe right from the second Space didn't show the first"
@@ -176,9 +146,6 @@ echo "$across" | grep -q "^[1-9][0-9]* to $width of $width\$" ||
 library_to "-12 0 10" hidden
 recorded
 
-# The launch picture on the right: ⌘Q keeps the column at the window's right edge, and the next
-# launch shows it there. Well inside the screen, as links.sh's window quits, so the next launch
-# opens at the frame the picture was taken at.
 send screen
 corner=$(grep '^browser: screen at ' "$log" | tail -1 | cut -d' ' -f4,5)
 send place $((${corner% *} + 40)) $((${corner#* } + 60)) 900 560

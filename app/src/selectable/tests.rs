@@ -9,8 +9,6 @@ fn bold() -> HighlightStyle {
     }
 }
 
-/// The selection is drawn over the styles it crosses, which keep theirs, and over the plain words
-/// between them, in order and apart, as StyledText takes them.
 #[test]
 fn a_selection_is_drawn_over_the_styles_it_crosses() {
     let color: Hsla = hsla(0.6, 0.5, 0.5, 0.28);
@@ -40,7 +38,6 @@ fn a_selection_is_drawn_over_the_styles_it_crosses() {
         bold().font_weight,
         "bold under the selection"
     );
-    // A selection in plain words alone.
     assert_eq!(
         with_selection(Vec::new(), 1..3, color)
             .into_iter()

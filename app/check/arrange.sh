@@ -1,34 +1,6 @@
 # check.sh runs this at 656.
-# Arrange (#2347) on a fixture page of the run's own: from the Boost card's Arrange, a click picks a
-# thing and a press, 4 pt and a rest carries it; let go at an edge it settles there, which the mini
-# bar's Put back takes back; on another's middle the two trade, and a click then picks each thing
-# where it's drawn; where it doesn't fit nothing changes, and with ⌘ it floats, which the mini
-# bar's pin turns between staying on screen and scrolling with the page. ⌘Z with the page focused
-# takes back the last change, the mini bar's Hide is Zap's rule, which ⌘Z takes back, and its Put
-# back on a traded thing takes the trade back. The mini bar goes with Hide and with the mode. Each
-# change is saved in the site's .arrange.json as it happens. Last, a settle then a trade of the
-# thing it went beside: each thing takes the other's place in the order the settle left (#2975),
-# and a press then picks the thing drawn there (#2981).
-# A carry to the page's bare background with no key held is no change: only ⌘ floats a thing.
-# Reloaded, the page shows the arrangement, and the run measures whether its first frame already
-# did, in arrange-first-frame.txt, and says which in its summary rather than failing: a flash there
-# is what would bring a renderer hook at document start (#2347's slice 2 plan). Edited outside ilo,
-# the file stays off, and Site Controls' Turn On keeps it. A private window shows the profile's
-# arrangement but offers no Boost to arrange. The foot bar's Reset comes with the foot bar (#2970).
-# No agent step: no tab an agent may act on can be arranged (the core refuses the mode in an
-# agent's Space, and giving a tab to an agent ends it), and an agent's call on the user's page is
-# refused as not its own, as the mcp run checks.
-# It needs the engine with Arrange's core (slice 2): on one without it, it says it skips. It reads
-# the core's own lines, which carry Chromium's prefix, and the app's: the mode's state as
-# "browser: arrange <tab> <step> <outcome>[ selected] <kind> <name>", and the mini bar's place as
-# "browser: mini bar at <x> <y> <w> <h> for <the thing's> in <the page's>".
 
 serve
-# The page says in its title where its things are, each time that changes: the column's and the
-# side's in their order down the page, those hidden, those floating off both with their position,
-# where the last click before the mode landed in the page, the column as its first frame drew it,
-# and the space between each two things in the column. Six things: four sections in the column, 120 tall and 20 apart from 40 down, the last too
-# wide for the side, which holds two boxes, from 600 across.
 printf '%s' '<!doctype html><meta charset="utf-8"><title>-</title>
 <style>
 body { margin: 0; height: 2400px; font: 16px sans-serif; background: rgb(243, 245, 246) }
@@ -89,7 +61,6 @@ css="$boosts/$host.css"
 arranged="$boosts/$host.arrange.json"
 rm -rf "$boosts" "$profile_dir/Default/Boosts off" "$profile_dir/no-boosts"
 mkdir -p "$boosts"
-# Arrange is offered only where the site has a Boost: one with no rule of its own.
 printf '%s\n' '/* The arrange run'"'"'s Boost. */' > "$css"
 
 log="$out/arrange.log"
@@ -103,10 +74,7 @@ await "^browser: boost shown $host " || fail "the app didn't give the core the s
 own='a,b,c,w side s,n hidden - float -'
 await "^browser: title [0-9]* col $own at - first " || fail "the fixture page didn't draw"
 tab=$(grep '^browser: title [0-9]* col ' "$log" | tail -1 | cut -d' ' -f3)
-# What the page last said of itself, after its tab.
 said() { grep "^browser: title $tab " "$log" | tail -1 | cut -d' ' -f4-; }
-# Waits for the page to say its things are where $1 says, its column then "side", "hidden" and
-# "float" as its title has them, else fails with $2.
 shows() {
   for _ in $(seq 100); do
     case "$(said)" in "col $1 at "*) return 0 ;; esac
@@ -115,12 +83,10 @@ shows() {
   done
   fail "$2: the page says $(said)"
 }
-# The changes in the site's arrangement, 0 with no file.
 changes() {
   python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["changes"]))' \
     "$arranged" 2> /dev/null || echo 0
 }
-# Waits for the site's arrangement to hold $1 changes, else fails with $2.
 kept() {
   for _ in $(seq 100); do
     [ "$(changes)" = "$1" ] && return 0
@@ -129,8 +95,6 @@ kept() {
   fail "$2: the site's arrangement holds $(changes) changes, not $1"
 }
 
-# A click where the window's page point is tells where the page is in the window, as the page says
-# where in it the click landed.
 send click $page_point
 if [ "$active" != 1 ]; then
   exec 3>&-
@@ -145,12 +109,9 @@ landed=$(said | sed -n 's/.* at \([0-9-]*\),\([0-9-]*\) first .*/\1 \2/p')
 [ -n "$landed" ] || fail "the page didn't say where the click landed: $(said)"
 left=$((${page_point% *} - ${landed% *}))
 top=$((${page_point#* } - ${landed#* }))
-# The window's point at ($1, $2) in the page.
 page_at() { echo $(($1 + left)) $(($2 + top)); }
-# The page's things by their place: the column's nth from 0 and the side's, each at its middle.
 slot() { page_at 280 $((100 + 140 * $1)); }
 side_slot() { page_at 680 $((100 + 140 * $1)); }
-# The edge under the column's nth thing, and under the side's first.
 slot_edge() { page_at 280 $((170 + 140 * $1)); }
 side_edge() { page_at 680 170; }
 
@@ -162,8 +123,6 @@ if ! [ -e ../core/arrange.cc ] || ! engine_has ../core/arrange.cc ../core/api.cc
   exit 0
 fi
 
-# The card's Arrange, beside Customize… on its last line, starts the mode on the page and closes
-# the card.
 start_arranging() {
   bar_command edit-boost "Edit Boost" "edit boost"
   expect "^browser: boost card $tab opened\$" "Edit Boost opened no card"
@@ -178,21 +137,15 @@ EOF
   expect "browser: tab $tab arrange on\$" "the core didn't turn the mode on"
   expect "^browser: boost card $tab closed\$" "the card stayed open over the mode"
 }
-# Sets $mx, $my, $mw and $mh to the mini bar as the UI last placed it, else fails with $1.
 mini_bar() {
   read -r mx my mw mh << EOF
 $(grep '^browser: mini bar at ' "$log" | tail -1 | cut -d' ' -f5-8)
 EOF
   [ -n "$mh" ] || fail "$1: the UI placed no mini bar"
 }
-# Fails with $3 unless the mini bar's first place since the last drive step, a drop, is over the
-# thing at ($1 $2), its box centred there: the core sends the box at rest, where the thing lands,
-# not partway through its landing (#3008).
 landed_bar() {
   first=
   for _ in $(seq 100); do
-    # The bar is placed a frame after the drop is logged, so no line yet is a wait, not a failure:
-    # under set -e grep's status 1 would end the run unsaid (#2974's race).
     first=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: mini bar at ' ||
       true)
     [ -n "$first" ] && break
@@ -208,8 +161,6 @@ EOF
   dx=$((ox + ow / 2 - $1)) dy=$((oy + oh / 2 - $2))
   [ ${dx#-} -le 1 ] && [ ${dy#-} -le 1 ] || fail "$3: $first"
 }
-# Waits for the mini bar placed over the thing at ($1 $2), its box centred there, else fails with
-# $3. Each press waits for the place the click before it asked for.
 bar_over() {
   for _ in $(seq 100); do
     read -r ox oy ow oh << EOF
@@ -223,9 +174,6 @@ EOF
   done
   fail "$3: $(grep '^browser: mini bar at ' "$log" | tail -1)"
 }
-# Presses the mini bar's first button, or its last with $1 "last": 10 into it past the bar's 3 pt
-# inset. The pointer goes onto the bar first, as the Mac's bar window takes the mouse only on the
-# bar where the pointer is.
 press_mini_bar() {
   mini_bar "the mini bar to press $2"
   x=$((mx + 13))
@@ -234,16 +182,12 @@ press_mini_bar() {
   send click $x $((my + mh / 2))
   expect "^browser: mini bar $2 pressed\$" "a click on the mini bar's $2 didn't press it"
 }
-# The mini bar went after $1, as the Mac's and Linux's hosts say. Windows' prints no line as it
-# hides, so there the run can't see it go.
 mini_bar_went() {
   windows && return 0
   expect '^browser: mini bar hidden$' "the mini bar stayed after $1"
 }
 went="The mini bar went with the mode and with the thing hidden."
 ! windows || went="Windows' host prints no line as the mini bar hides, so the run didn't see it go."
-# Carries from ($1 $2) to ($3 $4) in steps, with $5 held if it's given: 4 pt lifts it, and the
-# drop shows once the pointer rests, which the core says.
 carry() {
   send press $1 $2 ${5:-}
   send dragto $1 $(($2 + 6)) ${5:-}
@@ -255,13 +199,9 @@ carry() {
 start_arranging
 ../tools/window-screenshot.sh "$pid" "$out/arrange-on.png" || fail "no window to capture"
 
-# Pick: a click selects the thing under it, and the mini bar shows over it with Hide alone.
 send click $(slot 0)
 expect "^browser: arrange $tab Selected None selected " "a click in the mode didn't select a thing"
 expect "^browser: mini bar \(window \)\{0,1\}shown\$" "the mini bar wasn't shown over the thing selected"
-# Nothing of the app's stays on screen once it shows nothing. The command bar that ran Edit Boost
-# has gone, and its shadow's window stayed ordered in over the page at alpha 0, round where the
-# mini bar shows (#3871). The window server's list, front first, as other apps read it.
 if [ "$(uname)" = Darwin ]; then
   ../tools/ax-windows.sh "$pid" > "$out/windows-at-bar.txt" 2>&1 ||
     fail "tools/ax-windows.sh didn't list the app's windows: $(tail -3 "$out/windows-at-bar.txt")"
@@ -278,8 +218,6 @@ shows "$own" "a click in the mode reached the page"
   fail "the page took the mode's click: $(said)"
 ../tools/window-screenshot.sh "$pid" "$out/arrange-picked.png" || fail "no window to capture"
 
-# Carry and settle: the first carried to the edge under the second settles there, the page making
-# room, and the change is saved.
 carry $(slot 0) $(slot_edge 1)
 expect "^browser: arrange $tab Preview Settles " "a rest at an edge didn't show a settle"
 send release $(slot_edge 1)
@@ -288,7 +226,6 @@ landed_bar $(slot 1) "the mini bar wasn't first placed over Alpha where it settl
 expect "browser: tab $tab arrange saved 1 changes\$" "the core didn't save the settle"
 shows 'b,a,c,w side s,n hidden - float -' "the settle didn't move the thing under the second"
 kept 1 "the settle wasn't saved"
-# Each gap as the column had it, under the settled thing too (#3030).
 for _ in $(seq 100); do
   case "$(said)" in *" gaps 20,20,20") break ;; esac
   sleep 0.1
@@ -296,8 +233,6 @@ done
 case "$(said)" in *" gaps 20,20,20") ;; *) fail "the settle didn't keep the column's 20 pt gaps: the page says $(said)" ;; esac
 ../tools/window-screenshot.sh "$pid" "$out/arrange-settled.png" || fail "no window to capture"
 
-# Put back, the mini bar's last button on a thing with a change, takes that change back: Alpha,
-# settled, goes back to its own place.
 send click $(slot 1)
 expect "^browser: arrange $tab Selected [A-Z][a-z]* selected section Alpha\$" \
   "a click didn't select Alpha, settled under Beta"
@@ -307,10 +242,6 @@ expect "browser: tab $tab arrange saved 0 changes\$" "the core didn't save Put b
 shows "$own" "Put back didn't take the settle back"
 kept 0 "Put back didn't take the change back"
 
-# A preview that goes back leaves the carried thing a ghost again, its room kept (#3189): Alpha
-# rests on Gamma's middle, which shows a trade, then at the edge under Beta, which shows the settle
-# with Alpha landed there, and settles there when let go. Were Alpha left where the trade's preview
-# put it, its room would go with it: Gamma would move up to the edge, and Alpha settle after it.
 carry $(slot 0) $(slot 2)
 expect "^browser: arrange $tab Preview Trades " "a rest on Gamma's middle didn't show a trade"
 send dragto $(slot_edge 1)
@@ -333,10 +264,6 @@ expect "browser: tab $tab arrange saved 0 changes\$" "the core didn't save Put b
 shows "$own" "Put back didn't take the settle after a trade's preview back"
 kept 0 "Put back didn't take the change back"
 
-# A release as the page moves lands where the pointer is (#3228): Alpha rests on Gamma's middle,
-# which shows a trade, then goes to the edge under Beta and is let go at once, so the release comes
-# in the first frame of the trade's preview going back. Judged on the page as drawn then, it did
-# nothing or traded; judged on the page at rest, it settles there as any release there does.
 carry $(slot 0) $(slot 2)
 expect "^browser: arrange $tab Preview Trades " "a rest on Gamma's middle didn't show a trade"
 send dragto $(slot_edge 1)
@@ -355,7 +282,6 @@ expect "browser: tab $tab arrange saved 0 changes\$" "the core didn't save Put b
 shows "$own" "Put back didn't take the settle let go as the page moved back"
 kept 0 "Put back didn't take the change back"
 
-# Trade: the third let go on the first's middle, and the two trade places.
 carry $(slot 2) $(slot 0)
 expect "^browser: arrange $tab Preview Trades " "a rest on a thing's middle didn't show a trade"
 send release $(slot 0)
@@ -366,8 +292,6 @@ shows 'c,b,a,w side s,n hidden - float -' "the trade didn't swap the two"
 kept 1 "the trade wasn't saved"
 ../tools/window-screenshot.sh "$pid" "$out/arrange-traded.png" || fail "no window to capture"
 
-# After a trade a click picks the thing drawn where it lands, by name, the two traded too. If one
-# doesn't, Arrange presses the wrong thing after a trade the user made, which is more than #2975.
 picks() {
   send click $(slot $1)
   expect "^browser: arrange $tab Selected [A-Z][a-z]* selected section $2\$" \
@@ -378,9 +302,6 @@ picks 2 Alpha
 picks 1 Beta
 picks 0 Gamma
 
-# A fit refusal: the wide section at the side's edge, where it doesn't fit. The rest finds the drop
-# doesn't fit and shows no preview, the step staying Carrying, Refused, and letting go there lands
-# nothing: the thing stays selected where it was and nothing is saved (#3003).
 carry $(slot 3) $(side_edge)
 expect "^browser: arrange $tab \(Preview\|Carrying Refused\) " \
   "a rest at the side's edge showed no drop and no refusal"
@@ -390,16 +311,12 @@ preview=$(grep "^browser: arrange $tab \(Preview\|Carrying Refused\) " "$log" | 
 [ "$preview" = Refused ] || fail "a rest where the thing doesn't fit didn't refuse it: $preview"
 send release $(side_edge)
 expect "^browser: arrange $tab Selected " "letting go where the thing doesn't fit left no selection"
-# The core logs a release's save before its selection, so once Selected is in, a drop the release
-# landed is in the log too.
 landed=$(sed -n "/^browser: drive $step: /,\$p" "$log" |
   grep "^browser: arrange $tab Selected \(Settles\|Trades\) " | tail -1)
 [ -z "$landed" ] || fail "letting go where the rest refused Wide landed a drop all the same: $landed"
 shows 'c,b,a,w side s,n hidden - float -' "the refused drop changed the page"
 [ "$(changes)" = 1 ] || fail "the refused drop was saved: $(changes) changes"
 
-# The page's bare background, where it has no block, is no place: carried there with no key held,
-# the note goes back where it was, and the foot bar says so rather than naming ⌘ (#3017).
 carry $(side_slot 1) $(page_at 300 760)
 for _ in $(seq 50); do
   carried=$(grep -E "^browser: arrange $tab (Pointing|Carrying|Preview|Selected) " "$log" | tail -1 |
@@ -408,7 +325,6 @@ for _ in $(seq 50); do
   sleep 0.1
 done
 [ "$carried" = "Carrying None" ] || fail "a carry to the bare page with no key held wasn't no change: $carried"
-# The foot bar's last line, as an earlier step of the carry may have said it.
 for _ in $(seq 50); do
   foot=$(grep "^browser: arrange $tab foot bar: " "$log" | tail -1 | cut -d' ' -f6-)
   case "$foot" in "Let go where it goes"*) break ;; esac
@@ -424,15 +340,8 @@ expect "^browser: arrange $tab Selected None selected complementary Note\$" \
 shows 'c,b,a,w side s,n hidden - float -' "letting go on the bare page with no key held moved the note"
 [ "$(changes)" = 1 ] || fail "letting go on the bare page with no key held was saved: $(changes) changes"
 
-# A float: the note carried with ⌘ held stays where it's let go, over the page, and the mini bar's
-# pin, its first button, turns it between staying on screen and scrolling with the page.
-# ⌘ stays down from the press to the release, as a hand's does: Windows' real input lets a
-# command's keys go as it ends (#3109), and the page then reads the carry with no key held.
 send flags cmd
 carry $(side_slot 1) $(page_at 300 760) cmd
-# A float shows no preview, as the thing carried is already where it lands: the core says Floats
-# from the lift on.
-# The core's steps only: the foot bar's lines say what it shows.
 carried=$(grep -E "^browser: arrange $tab (Pointing|Carrying|Preview|Selected) " "$log" | tail -1 |
   cut -d' ' -f4-5)
 [ "$carried" = "Carrying Floats" ] || fail "a carry with ⌘ held wasn't a float: $carried"
@@ -441,11 +350,6 @@ expect "^browser: arrange $tab Selected Floats selected " "letting go with ⌘ h
 landed_bar $(page_at 300 760) "the mini bar wasn't first placed over the float where it was let go"
 expect "browser: tab $tab arrange saved 2 changes\$" "the core didn't save the float"
 kept 2 "the float wasn't saved"
-# The float's pin is the core's, as the foot bar's line for it says, and the page then draws it
-# so. The page's title is sampled every 100 ms, and while carried the thing is drawn fixed, so the
-# title just after the drop can still be the carry's.
-# Sets $pin to the position the foot bar's last line since the drive step gives the float, the
-# words it said in $words, and the press that turns it in $turn, else fails with $1.
 pin_said() {
   expect "^browser: arrange $tab foot bar: Note \(stays on screen\|scrolls with the page\)" "$1"
   case "$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep "^browser: arrange $tab foot bar: Note " |
@@ -458,9 +362,7 @@ pin_said "the foot bar didn't say how the float is pinned"
 pinned=$pin pinned_words=$words
 shows "c,b,a,w side s hidden - float n:$pinned" "the page doesn't draw the float as the core pins it"
 ../tools/window-screenshot.sh "$pid" "$out/arrange-floats.png" || fail "no window to capture"
-# ⌘ goes once the float's lines since its release are read, before the mini bar is pressed.
 send flags
-# The pin pressed: the UI asks the core to turn it, the core's answer comes, then the page.
 turn_pin() {
   local ask=$turn
   press_mini_bar first pin
@@ -477,7 +379,6 @@ unpinned=$pin unpinned_words=$words
 turn_pin "the pin didn't turn the float back"
 [ "$pin" = "$pinned" ] || fail "the pin turned twice didn't come back to $pinned"
 
-# ⌘Z with the page focused takes back one step at a time: each pin, then the float.
 send key z cmd
 expect "browser: tab $tab arrange saved 2 changes\$" "⌘Z with the page focused didn't reach the mode"
 expect "^browser: arrange $tab foot bar: Note $unpinned_words" "⌘Z didn't take back the second pin in the core"
@@ -491,7 +392,6 @@ expect "browser: tab $tab arrange saved 1 changes\$" "the third ⌘Z didn't reac
 shows 'c,b,a,w side s,n hidden - float -' "⌘Z didn't take back the float"
 kept 1 "⌘Z's step back wasn't saved"
 
-# Hide, the mini bar's first button on a thing with no change, is Zap's rule, which ⌘Z takes back.
 send click $(slot 3)
 expect "^browser: arrange $tab Selected None selected " "a click didn't select the wide section"
 bar_over $(slot 3) "the UI placed no mini bar over the wide section"
@@ -512,7 +412,6 @@ done
 case "$(said)" in *" hidden - "*) ;; *) fail "⌘Z didn't take back the Hide: $(said)" ;; esac
 grep -q '/\* Zap \*/$' "$css" && fail "⌘Z left Zap's rule in the Boost: $(cat "$css")"
 
-# Put back on Gamma, one of the two traded, takes the trade back, both places.
 send click $(slot 0)
 expect "^browser: arrange $tab Selected [A-Z][a-z]* selected section Gamma\$" \
   "a click didn't select Gamma, which the trade moved"
@@ -522,7 +421,6 @@ expect "browser: tab $tab arrange saved 0 changes\$" "the core didn't save Put b
 shows "$own" "Put back on Gamma didn't take the trade back"
 kept 0 "Put back didn't take the trade back"
 
-# Escape is Done, and the mini bar goes with the mode.
 send click $(slot 1)
 expect "^browser: arrange $tab Selected [A-Z][a-z]* selected section Beta\$" \
   "a click didn't select Beta"
@@ -532,9 +430,6 @@ expect "^browser: arrange $tab off\$" "escape didn't end the mode"
 expect "browser: tab $tab arrange off\$" "the core didn't end the mode"
 mini_bar_went "escape ended the mode"
 
-# A settle, then a trade of the thing it went beside: the arrangement is an order, so Gamma and Beta
-# swap places in the order the settle left, and Alpha stays where it went (#2975). Each thing is
-# styled once a pass, so a press where Wide is drawn picks Wide (#2981).
 start_arranging
 carry $(slot 0) $(slot_edge 1)
 expect "^browser: arrange $tab Preview Settles " "a rest at an edge didn't show a settle"
@@ -564,8 +459,6 @@ expect "^browser: arrange $tab off\$" "escape didn't end the mode"
 expect "browser: tab $tab arrange off\$" "the core didn't end the mode"
 kept_column=$(said | sed 's/^col \([^ ]*\) .*/\1/')
 
-# Reloaded, the page places the arrangement as it loads. The run measures, and says, whether the
-# first frame already showed it or the site's own layout.
 send key r cmd
 expect "^browser: loaded $tab $url\$" "⌘R didn't reload the page"
 for _ in $(seq 100); do
@@ -584,8 +477,6 @@ else
 fi
 echo "$first_frame" > "$out/arrange-first-frame.txt"
 
-# Edited outside ilo, the file stays off: the page reloads to its own layout, and Site Controls'
-# Turn On keeps it as it is now.
 cp "$arranged" "$out/arrange-kept.json"
 python3 -I -c '
 import json, sys
@@ -622,7 +513,6 @@ send key r cmd
 expect "^browser: loaded $tab $url\$" "⌘R didn't reload the page"
 shows "$kept_column side s,n hidden - float -" "the arrangement turned on wasn't placed"
 
-# A private window's page shows the profile's arrangement, and its command bar offers no Boost.
 send key n cmd shift
 expect '^browser: private window opened [0-9]* profile [0-9]*$' "⇧⌘N didn't open a private window"
 new_window_bar

@@ -1,26 +1,10 @@
 # check.sh runs this at 865, only when named.
-# A profile ilo 0.3.0 last opened moves to this build in place (#4510): the released 0.3.0 takes a
-# login cookie and leaves its Space, as if it had set up Codex, which this build finds connected
-# under ilo's name. This build opens the same profile, brings the Space back and plays the move's
-# card instead of the update's notes: the new name (m1), Your assistants where the build has
-# threads (2), and Other apps for Codex (m3), whose rows connect nothing by themselves, and its
-# Start Browsing leaves the card for the user's own tabs with no command bar. The cookie is still
-# sent, so the update signed nobody out. A launch after plays nothing, and 0.3.0 opens the profile
-# again with its cookie, as the two run the same Chromium.
-#
-# The released app uses the real Keychain, so here both are given Chromium's mock one: the cookie's
-# key is then the same, as the real one is between the two because each names its Keychain item,
-# and its profile's folder, after the app's name, which the update keeps. CHECK_MOVE_KEYCHAIN's leg
-# runs the move on the VM's own Keychain too, from two signed DMGs.
-# Only in a check VM, with a profile of the run's own, never the owner's.
 
 if [ "$(uname)" != Darwin ] || [ "$(sysctl -n kern.hv_vmm_present)" != 1 ]; then
   echo "skip: move. It runs the released 0.3.0, so only in a Mac check VM."
 else
   serve
   released=v0.3.0
-  # The server's lines from now on: since sets where they begin, sent waits for the request $1
-  # with the cookies $2.
   since() { since=$(($(wc -l < "$out/site.log") + 1)); }
   sent() {
     local request="^GET chromium 127.0.0.1:$port/$1 cookie $2\$"
@@ -32,15 +16,6 @@ else
     return 1
   }
 
-  # The same move on the real Keychain, the VM's own login keychain (#4510), from two DMGs signed
-  # as releases are: CHECK_MOVE_KEYCHAIN=<$released's DMG>:<the build's DMG>. Both apps are
-  # Developer ID, notarized, and under one designated requirement, which the cookie key's Keychain
-  # item is granted to. $released signs in, making the item, "ilo Safe Storage", and encrypting
-  # its cookies with the key in it; the build replaces its bundle in place, as Sparkle's installer
-  # does, and its first launch sends the login cookie with no Keychain prompt, which would hang it.
-  # Each launch is macOS's, by open, in the login session: over ssh the login keychain is locked,
-  # and Chromium would run with no cookie key at all. `security` only reads the item's state and
-  # deletes it between runs, never its secret, and nothing else in the Keychain.
   if [ -z "${CHECK_MOVE_KEYCHAIN:-}" ]; then
     echo "skip: move's real-Keychain leg. CHECK_MOVE_KEYCHAIN=<$released's DMG>:<a signed build's DMG> runs it."
   else
@@ -57,7 +32,6 @@ else
     item="$app_name Safe Storage"
     installed="$kdir/Applications/$app_name.app"
     kprofile="$kdir/profile"
-    # The $app_name.app on the DMG $1, copied to $2, as the user drags it out and Sparkle extracts it.
     from_dmg() {
       hdiutil attach -nobrowse -readonly -mountpoint "$kdir/mount" "$1" > /dev/null ||
         fail "couldn't mount $1"
@@ -67,8 +41,6 @@ else
       }
       hdiutil detach "$kdir/mount" > /dev/null || fail "couldn't eject $1"
     }
-    # The app $1, called $2, is signed as a release is: Developer ID of the team, notarized, and
-    # under the requirement the item is granted to. What codesign and Gatekeeper say goes in $2's files.
     released_as() {
       codesign -dv --verbose=4 "$1" > "$kdir/$2.codesign.txt" 2>&1
       codesign --verify --deep --strict "$1" >> "$kdir/$2.codesign.txt" 2>&1 ||
@@ -82,7 +54,6 @@ else
       said=$(codesign -d -r- "$1" 2>&1 | grep '^designated => ')
       [ "$said" = "$requirement" ] || fail "the $2 app's requirement is '$said', not '$requirement'"
     }
-    # The item's attributes, which say who it's for and when it was made, never its secret.
     key_state() {
       security find-generic-password -s "$item" 2> /dev/null | grep -E '"(acct|svce|cdat|mdat)"'
     }
@@ -93,9 +64,6 @@ else
       done
       fail "\"$item\" is still in the login keychain after three deletes"
     }
-    # Opens the installed app as macOS opens one, with the run's BROWSER_ settings, the profile,
-    # the page $2 and the log $1, and sets pid to open's, which waits for the app to end. The
-    # drivers' pipe is opened read-write, so an app that never starts can't hang the check on it.
     open_installed() {
       log="$out/move-keychain-$1.log"
       step=0
@@ -111,7 +79,6 @@ else
       pid=$!
       exec 3<> "$out/drive"
     }
-    # The installed app's window, in move-keychain-$1.png.
     shot() {
       opened=$(pgrep -f "^$installed/Contents/MacOS/Browser( |\$)" | head -1)
       ../tools/window-screenshot.sh "$opened" "$out/move-keychain-$1.png" || fail "no window to capture"
@@ -122,7 +89,6 @@ else
     defaults delete "$id" > /dev/null 2>&1 || true
     forget_key
 
-    # $released, installed from its DMG, signs in, and makes the item.
     from_dmg "$old_dmg" "$installed"
     released_as "$installed" old
     count_off "$kprofile"
@@ -137,7 +103,6 @@ else
       "select count(*) from cookies where host_key = '127.0.0.1' and name in ('h', 'n') and hex(substr(encrypted_value, 1, 3)) = '763130'")
     [ "$sealed" = 2 ] || fail "the old app's login cookies aren't encrypted with the Keychain's key (v10): $sealed of 2"
 
-    # The update, in place: the old bundle out and the new one in at its path.
     from_dmg "$new_dmg" "$kdir/update/$app_name.app"
     released_as "$kdir/update/$app_name.app" new
     mv "$installed" "$kdir/update/old.app" && mv "$kdir/update/$app_name.app" "$installed" &&
@@ -150,7 +115,6 @@ else
       [ "$now" = "$asking" ] || prompt=", and macOS started SecurityAgent ($now), a Keychain prompt"
       fail "the update didn't send the login cookies$prompt: $(tail -n "+$since" "$out/site.log" | grep '/session cookie' | tail -1)"
     fi
-    # Its restored tab, the sign-in page, would sign in again: the first request it made has them.
     first=$(tail -n "+$since" "$out/site.log" | grep "^GET chromium 127.0.0.1:$port/" | head -1)
     [ "${first##* cookie }" = "h=$port; n=$port" ] ||
       fail "the update's first request was '$first', without the login cookies"
@@ -181,8 +145,6 @@ else
   hdiutil detach "$dir/mount" > /dev/null || fail "couldn't eject $released's DMG"
   old_plist="$dir/old.app/Contents/Info.plist"
   old_id=$(plutil -extract CFBundleIdentifier raw "$old_plist")
-  # The cookie key's Keychain item is named by the app's name, and the prod profile's folder by
-  # CrProductDirName, which 0.3.0 predates: it named the folder by branding/name, its app's name.
   new_plist="$app/Contents/Info.plist"
   was=$(plutil -extract CFBundleName raw "$old_plist")
   now=$(plutil -extract CFBundleName raw "$new_plist")
@@ -195,7 +157,6 @@ else
   [ "$(cat branding/id)" = "$old_id" ] ||
     fail "branding/id is '$(cat branding/id)', not $released's '$old_id', so the update wouldn't replace it"
   profile="$dir/profile"
-  # The released copy on page $2 with the log $1.
   old() {
     log="$out/move-$1.log"
     step=0
@@ -206,20 +167,16 @@ else
     exec 3> "$out/drive"
   }
 
-  # 0.3.0 signs in: the page's server sets h, HttpOnly as a login's is, and the page sets n.
   old old session?set
   sent "session?set" none || fail "$released didn't open the page that signs in"
   await_load
-  # Set apart from the call, as /bin/sh keeps an assignment before a function after it.
   app_id=$old_id
   quit 30
   app_id=$checked_app_id
   [ -s "$profile/Spaces.json" ] || fail "$released kept no Spaces"
-  # As 0.3.0 kept Codex once Settings › Other apps set it up: its file names no app.
   printf '%s' '{"agents":[{"client":"codex","token":"move-check"}]}' > "$profile/Agents"
   chmod 600 "$profile/Agents"
 
-  # This build: the Space back, and the move's card on it.
   log="$out/move-new.log"
   step=0
   BROWSER_DRIVE=1 BROWSER_PROFILE_DIR="$profile" BROWSER_ONBOARDING=light "$browser" \
@@ -247,7 +204,6 @@ else
   ../tools/window-screenshot.sh "$pid" "$out/move-in.png" || fail "no window to capture"
   quit 30
 
-  # Once: a launch after brings the Space back and plays nothing.
   log="$out/move-again.log"
   step=0
   BROWSER_DRIVE=1 BROWSER_PROFILE_DIR="$profile" BROWSER_ONBOARDING=light "$browser" \
@@ -259,7 +215,6 @@ else
   ! grep -q '^browser: onboarding' "$log" || fail "the move's card played again"
   quit 30
 
-  # The cookie 0.3.0 took is sent by this build.
   log="$out/move-signed-in.log"
   step=0
   since
@@ -272,7 +227,6 @@ else
   await_load
   quit 30
 
-  # And back: 0.3.0 opens the moved profile with its Space and its cookie.
   old back session
   await '^browser: restored in ' || fail "$released didn't bring the Space back after the move"
   sent session "h=$port; n=$port" ||

@@ -1,62 +1,19 @@
 # check.sh runs this at 100.
-# Launched again after ⌘Q, and again after its window's close button, the app brings back the
-# Spaces: their names, colours and icons, their tabs with each tab's history, the tab each showed
-# and the Space it showed, and the sidebar's width. Only a tab shown loads; the others show their
-# titles and favicons. A tab named with a double-click on its row, where escape cancels, keeps its
-# name over its page's title, a click in the page keeps the name typed, and Rename… in its menu with
-# no name gives the title back. An
-# emoji picked in the icon picker that Change Icon… hangs under its favicon takes the favicon's
-# place until Remove Icon, and a Japanese conversion in the picker's search isn't a pick. A Space's
-# icon, picked in its icon picker, comes back too. A tab closed before the quit stays closed,
-# in the archive, from which the Library opens it in a link preview: ⌘W closes that and leaves it
-# archived, and ⌘↩ keeps it at its page, out of the archive. A ⌘-click from another Space restores
-# it at once in the Space it closed in, which the window shows with it. A page's downloads go in the
-# check's folder, on the Mac with macOS's quarantine flag, a new one's icon flies
-# from the pointer into a bin on the Library button, recorded with the recent downloads coming and
-# going, none of those a relaunch reads does, and ⇧⌘J opens the Library on Downloads, which lists
-# them, and again closes it, giving the page the keyboard back. While one runs, the button keeps
-# its name and resting on it shows the running one with the finished one. With one running, ⌘Q
-# asks first: Continue Downloading shows the Library's Downloads, and Quit quits, cancelling it.
-# After the relaunch, Remove from List and Clear List take them off the list and keep their files.
-# A new download's row dragged hands its file to the system's drag, the Library closing until it's
-# let go. Resting on the Library button shows the newest finished downloads, each with its picture
-# or its type's icon, and the menu of one's row there has Move to Trash, which puts its file in the
-# Trash. The session ending, at logout or restart, keeps a tab opened just before it.
-# Reports how long putting them back takes.
-# With the auto-archive's 12 hours made 8 s, a Today tab no window has shown for that long goes in
-# the archive, counting the time across a quit, and the tab shown stays. A download ended that long
-# ago leaves the Library's list, keeping its file. The first tabs it takes
-# bring a note, until View Archive answers it, which opens the Library there, and never again. A
-# tab put back unshown has no page until it's first shown, when its page loads scrolled where it
-# was. A quit with a page full screen saves its window windowed.
-# With Restore windows from last session off, a launch opens one window with no page, the Spaces
-# and pinned tabs back and the Today tabs in the archive.
 
-# Chooses $1 in the menu shown once it has drawn on screen. AppKit puts its window there some
-# frames after it's shown, taking the keyboard then: chosen before, Rename…'s field lost it to the
-# menu and closed, keeping the name, and the keys meant for the field went nowhere.
 choose_drawn() {
   expect '^browser: menu drawn ' "the menu didn't come on screen to choose $1 in"
   send choose "$1"
 }
 
-# The Spaces come back after a quit and after the window closes: their names, their tabs with each
-# tab's history, the tab each showed and the Space the window showed. Back and Forward on a tab put
-# back go through its saved history, and a window that quit full screen comes back so, unless a page
-# took it there. Only a tab shown loads, and one that doesn't shows its title and its favicon from
-# the profile's history, which keeps none for data: pages, so the first page is served. A tab the
-# user closed stays closed.
 serve
 log="$out/restore.log"
 step=0
 rm -f "$saved" "$launch_frame"
-# A failed run leaves its downloads in the profile's history, and the recent downloads count them.
 history_db="$(dirname "$saved")/Default/History"
 if command -v sqlite3 > /dev/null && [ -f "$history_db" ]; then
   sqlite3 "$history_db" "delete from downloads; delete from downloads_url_chains;
     delete from downloads_slices;" || { failed=1; echo "FAIL: the downloads wouldn't clear" >&2; exit 1; }
 fi
-# With the motion GitHub's hosted Mac and Windows reduce, for the download's flight recorded below.
 BROWSER_DRIVE=1 BROWSER_MOTION=full BROWSER_URL="$site" "$browser" < "$out/drive" > "$log" 2>&1 &
 pid=$!
 exec 3> "$out/drive"
@@ -73,11 +30,8 @@ if [ "$active" != 1 ]; then
   echo "skip: restoring Spaces. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# The page's downloads go in the check's folder, and ⇧⌘J from the page opens the Library on
-# Downloads, which lists them. The slow one runs until the quit.
 in_browser RenderWidgetHostViewCocoa "after a click on the page, before \"d\" downloads"
 send type d
-# Run after store, the download didn't start on the Mac VM, and nothing said why.
 for _ in $(seq 100); do
   logged '^browser: download [0-9]* done notes.txt$' && break
   sleep 0.1
@@ -87,9 +41,6 @@ logged '^browser: download [0-9]* done notes.txt$' ||
 $(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -i 'download' | tr '\n' ';'). \
 The folder: $(ls -A "$out/downloads" | tr '\n' ' ')"
 [ -f "$out/downloads/notes.txt" ] || fail "the download isn't in the check's folder"
-# On the Mac it carries macOS's quarantine flag, naming ilo as the app that downloaded it, so
-# Gatekeeper checks it the first time it opens (#685). Chromium's quarantine service sets it, and
-# macOS takes the agent from the app's bundle: "flags;time;agent;id".
 if [ "$(uname)" = Darwin ]; then
   flag=$(xattr -p com.apple.quarantine "$out/downloads/notes.txt" 2>&1) ||
     fail "the download has no quarantine flag: $flag"
@@ -98,8 +49,6 @@ if [ "$(uname)" = Darwin ]; then
 else
   echo "skip: the download's quarantine flag, which is macOS's alone."
 fi
-# Its icon flies from the pointer, over the page, into a bin on the Library button. The window is
-# captured only between recordings: on the hosted Mac a capture ends the recording's stream.
 record download-flight 3
 send type s
 expect '^browser: download [0-9]* running slow.bin$' "the page's slow download didn't start"
@@ -108,9 +57,6 @@ expect "^browser: download flying $d\$" "the new download's icon didn't fly"
 expect "^browser: download landed $d\$" "the new download's icon didn't land"
 recorded
 ../tools/window-screenshot.sh "$pid" "$out/download-bin.png" || fail "no window to capture"
-# While it runs, the Library button keeps its name and keys, and resting on it shows the running
-# download over the finished one, and sends the bin away. Rested on again, recorded, the plate grows
-# out of the button and folds back.
 check_layout "with a download running"
 send move 24 $((height - 25))
 library_keys=⇧⌘L
@@ -136,10 +82,8 @@ expect '^browser: library shown$' "⇧⌘J didn't open the Library"
 ../tools/window-screenshot.sh "$pid" "$out/downloads.png" || fail "no window to capture"
 send key j cmd shift
 expect '^browser: library hidden$' "⇧⌘J again didn't close the Library"
-# The page had the keyboard as ⇧⌘J opened the Library, so it has it back (#3313).
 expect '^browser: library gave the keyboard back to the page$' \
   "⇧⌘J closing the Library didn't give the page the keyboard back"
-# Tab a goes to two pages and back to the first, so it has pages to go forward to.
 go_from_bar "http://localhost:$port/one.html"
 expect_page "http://localhost:$port/one.html" 1 0 "after loading a page"
 go_from_bar "http://localhost:$port/two.html"
@@ -171,8 +115,6 @@ post rightclick 100 112
 expect "^browser: menu shown $(cased "Change Space Icon…, Rename Space…, $colors, $profile, \
 New Folder…, Live Folders › GitHub Pull Requests, ${into}Export as Markdown…, Manage Spaces…, Delete Space")\$" \
   "the Space's menu didn't offer its theme"
-# The theme panel's one-colour palette, the sixth, and + for a second colour, which a relaunch
-# brings back.
 choose_drawn "$(cased 'Edit Theme Color…')"
 expect '^browser: theme picker shown$' "Edit Theme Color… didn't show the theme picker"
 expect '^browser: theme picker drawn$' "the theme picker didn't draw itself on screen"
@@ -186,8 +128,6 @@ theme=$(grep "^browser: themed space $second " "$log" | tail -1 | cut -d' ' -f5-
 send key escape
 expect '^browser: theme picker hidden$' "escape didn't close the theme picker"
 ../tools/window-screenshot.sh "$pid" "$out/space-color.png" || fail "no window to capture"
-# Change Icon… in the Space's menu gives it a glyph from the icon picker, which has no Emoji tab for
-# a Space: the bolt, fifth in the grid's first row, which a relaunch brings back.
 post rightclick 100 112
 expect "^browser: menu shown $(cased "Change Space Icon…, Rename Space…, $themed, $profile, \
 New Folder…, Live Folders › GitHub Pull Requests, ${into}Export as Markdown…, Manage Spaces…, Delete Space")\$" "the Space's menu didn't offer Change Icon…"
@@ -204,8 +144,6 @@ expect "^browser: space $first in " "⌃1 didn't show the first Space"
 expect_tabs "$c $a" "$c" "back in the first Space"
 send drag 226 400 298 400
 expect '^browser: sidebar width 300$' "dragging the sidebar's edge didn't make it 300 wide"
-# A double-click on a tab's row turns its title into a field, all selected. Escape leaves the
-# title, and return keeps the name typed, which the tab shows over its page's title.
 send doubleclick $(row 0)
 expect "^browser: rename tab $c\$" \
   "a double-click on the tab's row didn't turn its title into a field"
@@ -219,8 +157,6 @@ send type news
 ../tools/window-screenshot.sh "$pid" "$out/rename-tab.png" || fail "no window to capture"
 send key return
 expect "^browser: title $c news\$" "return didn't name the tab"
-# Change Icon… in its menu hangs the icon picker under its favicon, on the Emoji tab, and the first
-# emoji a search finds, which ↩ picks, is the tab's icon at once.
 post rightclick $(row 0)
 expect "^browser: menu shown $(cased '.*, Change Icon…, Rename…, ')" \
   "a right-click on the tab's row didn't offer Change Icon…"
@@ -235,9 +171,6 @@ send key return
 expect "^browser: page $c icon 🦊\$" "an emoji picked in the picker didn't become the tab's icon"
 expect '^browser: icon picker hidden$' "picking an emoji didn't close the tab's icon picker"
 ../tools/window-screenshot.sh "$pid" "$out/tab-icon.png" || fail "no window to capture"
-# With a download running, Quit in the alert ⌘Q shows asks again: on the Mac in Chrome's alert,
-# elsewhere in the app's dialog in its words. Continue Downloading keeps the browser running and
-# shows the Library's Downloads, and Quit quits, cancelling it.
 case "$(uname)" in
   Darwin) downloads_question='^browser: modal shown Download is in progress, .*, Continue Downloading, Quit$' ;;
   *) downloads_question='^browser: dialog shown Download is in progress$' ;;
@@ -254,7 +187,6 @@ expect '^browser: command view-downloads via chrome$' \
 expect '^browser: library section downloads$' \
   "Continue Downloading didn't show the Library's Downloads"
 ../tools/window-screenshot.sh "$pid" "$out/quit-downloads.png" || fail "no window to capture"
-# The window quits full screen, and the relaunch brings it back so.
 send fullscreen
 expect '^browser: window entered full screen$' "the window didn't go full screen before the quit"
 post key q cmd
@@ -262,24 +194,18 @@ expect "^browser: dialog shown Quit $product?\$" "⌘Q didn't ask before quittin
 expect '^browser: dialog settled$' "the dialog asking to quit didn't settle"
 post key return
 expect "$downloads_question" "⌘Q didn't ask again"
-# The app's dialog takes a yes to Chrome's question once it has been on screen a moment.
 [ "$(uname)" = Darwin ] ||
   expect '^browser: dialog takes input$' "the dialog asking about the download never took input"
-# Quit is the driver's last command: the app doesn't report it done.
 post choose Quit
 exec 3>&-
 exited
 
-# Launched again, the app shows the first Space with the tab for three.html, and tab a under it
-# at the served page, unloaded.
 log="$out/restored.log"
 step=0
 BROWSER_DRIVE=1 "$browser" < "$out/drive" > "$log" 2>&1 &
 pid=$!
 exec 3> "$out/drive"
 await '^browser: restored in ' || fail "the relaunch didn't restore the Spaces"
-# The window that quit full screen comes back so, and leaves it for the rest of the run, whose
-# points are the window's.
 await '^browser: window entered full screen$' || fail "the window that quit full screen didn't come back full screen"
 ../tools/window-screenshot.sh "$pid" "$out/restored-fullscreen.png" || fail "no window to capture"
 send fullscreen
@@ -296,7 +222,6 @@ grep -qF "browser: themed space $second $theme" "$log" ||
 grep -q "^browser: iconed space $second glyph:bolt\$" "$log" ||
   fail "the second Space came back without its icon"
 await "^browser: space $first\$" || fail "the relaunch didn't show the first Space"
-# Without the tab closed before the quit.
 await '^browser: today [0-9]* [0-9]*$' || fail "the first Space didn't come back with its two tabs"
 c=$(today | cut -d' ' -f1)
 a=$(today | cut -d' ' -f2)
@@ -321,7 +246,6 @@ await '^browser: archive 1 tabs$' || fail "the relaunch didn't bring back the ar
 await '^browser: download [0-9]* done notes.txt$' || fail "the relaunch didn't list the download"
 await '^browser: download [0-9]* cancelled slow.bin$' ||
   fail "the download the quit cancelled didn't come back cancelled"
-# Newest first, so the first is this run's.
 s=$(grep -m1 '^browser: download [0-9]* cancelled slow.bin$' "$log" | cut -d' ' -f3)
 check_layout "after the relaunch, with the sidebar it had" 300
 send click $page_point
@@ -331,8 +255,6 @@ if [ "$active" != 1 ]; then
   echo "skip: restored history. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# A click in the page ends the tab's field and keeps the name typed, as one elsewhere in the
-# sidebar does, though only the host sees the page take the keyboard (#1414).
 send doubleclick $(row 0)
 expect "^browser: rename tab $c\$" \
   "a double-click on the row didn't rename the tab after the relaunch"
@@ -341,7 +263,6 @@ send click $page_point
 expect '^browser: name field left$' "a click in the page left the tab's field open"
 expect "^browser: title $c clicked\$" "a click in the page didn't keep the name typed"
 ../tools/window-screenshot.sh "$pid" "$out/rename-click-away.png" || fail "no window to capture"
-# Rename… in its menu, with the name taken out, gives the tab back its page's title.
 post rightclick $(row 0)
 menu=$(cased "Copy Link$share, Change Icon…, Remove Icon, Rename…, Mute (disabled), New Boost…, Add Split View, Duplicate, Add to Folder › New Folder, Move to › [^,]* (checked), Move to › reading list, Move to › New Space…, Archive Tab, Archive Tabs Below")
 expect "^browser: menu shown $menu\$" \
@@ -352,8 +273,6 @@ send key backspace
 send key return
 expect "^browser: title $c Three\$" \
   "taking the name out didn't give the tab back its page's title"
-# A conversion in the picker's search is the input method's, ↩ included, and once committed it
-# finds no emoji, so ↩ picks nothing. Escape closes the picker with the icon as it was.
 post rightclick $(row 0)
 expect "^browser: menu shown $menu\$" "a right-click on the tab's row didn't offer Remove Icon"
 choose_drawn "$(cased 'Change Icon…')"
@@ -374,24 +293,14 @@ send key escape
 expect '^browser: icon picker dismissed$' "escape didn't close the tab's icon picker"
 none_since "^browser: page $c icon " "$committed" ||
   fail "↩ on a search that finds no emoji, or escape, changed the tab's icon"
-# Remove Icon gives it back its favicon.
 post rightclick $(row 0)
 expect "^browser: menu shown $menu\$" "a right-click on the tab's row didn't offer Remove Icon"
 choose_drawn "$(cased 'Remove Icon')"
 expect "^browser: page $c icon none\$" "Remove Icon didn't give the tab back its favicon"
 send click $page_point
-# The tab closed before the quit opens from the Library in a link preview beside it, at its page
-# (#696), shown dark, then light. ⌘W closes the preview and leaves the tab in the archive, the
-# Library staying; ⌘↩ keeps it at the top of Today, out of the archive, and the Library closes.
-# ⌘W archives it again.
 send key l cmd shift
 expect '^browser: command view-library via page$' "⇧⌘L with the page focused didn't reach the UI"
 expect '^browser: library shown$' "⇧⌘L didn't open the Library"
-# Presses the archived tab's row, with the keys $1 held, where the Library drew it once History
-# had answered. Since #2337 the Archive lists the pages visited with the closed tabs, newest first,
-# so the row is below any visited after the tab closed, and a press on a visit opens that instead.
-# The Library and its History start afresh at its section's line: "library shown" comes once it
-# has slid in, which can be after History answered.
 press_archived() {
   local at=
   for _ in $(seq 100); do
@@ -402,14 +311,13 @@ press_archived() {
     sleep 0.1
   done
   [ -n "$at" ] || fail "the Library didn't draw the archived tab's row once History had answered"
-  # shellcheck disable=SC2086 # x, y and the keys
+  # shellcheck disable=SC2086
   send click $at ${1:-}
   expect '^browser: \(archived [0-9][0-9]* in preview\|restore archived [0-9][0-9]*\|history page in preview\|history open\)$' \
     "a press on the archived tab's row at $at did nothing"
   none_since '^browser: history \(page in preview\|open\)$' ||
     fail "a press on the archived tab's row at $at opened a visited page above it instead"
 }
-# Opens the archived tab in a preview, in the appearance $1, and sets $p to the preview's tab.
 archived_preview() {
   item=Dark
   [ "$1" = dark ] || item=Light
@@ -449,11 +357,7 @@ send menu "Appearance › Automatic"
 send click $page_point
 send key w cmd
 expect_tabs "$c $a" "$c" "after closing the tab from the archive"
-# The downloads the relaunch read didn't fly.
 grep -q '^browser: download flying ' "$log" && fail "a download the relaunch read flew in"
-# Resting on the footer's Library button shows the newest downloads on its plate over the tab list,
-# here notes.txt alone, as the cancelled one isn't listed. The plate stays as the pointer comes onto
-# it, and goes once it's on neither.
 send move 24 $((height - 25))
 expect '^browser: recent downloads shown 1$' \
   "resting on the Library button didn't show the recent download"
@@ -466,15 +370,11 @@ none_since '^browser: recent downloads hidden$' "$onto" ||
 ../tools/window-screenshot.sh "$pid" "$out/recent-downloads.png" || fail "no window to capture"
 send move $page_point
 expect '^browser: recent downloads hidden$' "the recent downloads stayed after the pointer left"
-# A finished download's menu, with Chrome's word off the Mac for the file manager there, and on
-# Windows its name for the Trash.
 file_manager=Finder
 [ "$(uname)" = Darwin ] || file_manager=Folder
 trash='Move to Trash'
 ! windows || trash='Move to Recycle Bin'
 finished_menu=$(cased "Open, Show in $file_manager, $trash, Remove from List, Clear List")
-# Remove from List in the cancelled download's menu takes it off the list, and Clear List in the
-# finished one's takes off every download that isn't running and keeps their files.
 send key j cmd shift
 expect '^browser: library section downloads$' "⇧⌘J didn't open the Library on Downloads"
 expect '^browser: library shown$' "⇧⌘J didn't open the Library after the relaunch"
@@ -496,9 +396,6 @@ send key j cmd shift
 expect '^browser: library hidden$' "⇧⌘J didn't close the Library"
 switch "2 cmd" "$a"
 expect "^browser: loaded $a $site\$" "tab a didn't load once shown"
-# A finished download's row dragged hands its file to the system's drag and closes the Library,
-# which comes back once it's let go where nothing takes it. Move to Trash in its menu then puts the
-# file in the Trash and takes it off the list.
 send click $page_point
 send type q
 trashed='^browser: download [0-9]* done trash.txt$'
@@ -510,11 +407,6 @@ press=$((step + 1))
 send press 300 111
 send dragto 300 140
 expect "^browser: download $t drag\$" "dragging the download's row didn't start the system's drag"
-# Off the Mac a user holds the drag until the Library has gone, as the release waits for it there.
-# On the Mac nothing waits: with no real button down, the system's drag ends at the next event the
-# driver posts, with the Library on its way out, and on GitHub's hosted Mac the page under the row
-# took the file there (#1690). So that event is a move to the sidebar's top, above its tab list,
-# which takes no file, and left of the page, where it's then let go.
 let_go="300 140"
 if [ "$(uname)" = Darwin ]; then
   let_go="100 60"
@@ -523,8 +415,6 @@ else
   expect '^browser: library hidden$' "the Library didn't close for the download's drag"
 fi
 send release $let_go
-# No real button holds the system's drag on the Mac or Linux, so it may end before the release
-# reaches it. On Windows the driver holds it.
 dragged() {
   for _ in $(seq 100); do
     sed -n "/^browser: drive $press: /,\$p" "$log" | sed -n "/$1/,\$p" | grep -q "$2" && return 0
@@ -540,8 +430,6 @@ dragged 'file drag ended' '^browser: library shown$' ||
   fail "the Library didn't come back after the download's drag"
 send key j cmd shift
 expect '^browser: library hidden$' "⇧⌘J didn't close the Library after the download's drag"
-# Its row in the recent downloads shows the Library row's menu, whose Move to Trash takes the rows
-# away with the last of them.
 send move 24 $((height - 25))
 expect '^browser: recent downloads shown 1$' \
   "resting on the Library button didn't show the second download"
@@ -553,12 +441,9 @@ expect "^browser: download $t Trash via download menu\$" "Move to Trash didn't r
 expect '^browser: downloads 0$' "Move to Trash didn't take the download off the list"
 expect '^browser: recent downloads hidden$' "the recent downloads stayed with none left"
 [ -e "$out/downloads/trash.txt" ] && fail "Move to Trash left the file in the check's folder"
-# Media tiles the video downloaded, which plays in its tile without sound while the tile shows,
-# and stops once the Library closes. Only the Mac's platform plays one.
 send click $page_point
 send type v
 expect '^browser: download [0-9]* done clip.mp4$' "the page's video didn't download"
-# The menu bar keeps its titles' case on every system, unlike the sidebar's menus.
 send menu 'View Media…'
 expect '^browser: library section media$' "View Media… didn't open the Library on Media"
 expect '^browser: library shown$' "View Media… didn't open the Library"
@@ -581,14 +466,11 @@ send key 2 ctrl
 expect "^browser: space $second in " "⌃2 didn't show the second Space"
 expect_tabs "$e" "$e" "in the second Space"
 expect "^browser: loaded $e http://localhost:$port/one.html\$" "the second Space's tab didn't load once shown"
-# Restored from the second Space, the tab archived from the first goes back there, as Arc's does,
-# and the window shows it there (#696). A ⌘-click restores it at once, without a preview.
 send menu "View Archive…"
 expect '^browser: library section archive$' "View Archive… didn't open the Library on Archived Tabs"
 expect '^browser: library shown$' "View Archive… didn't open the Library"
 press_archived cmd
 expect '^browser: restore archived [0-9][0-9]*$' "a ⌘-click on the archived tab didn't restore it"
-# The core switches Space here, not the app, so the line has no "in N ms".
 expect "^browser: space $first\$" "the tab from the archive didn't take the window to its Space"
 expect "^browser: today [0-9][0-9]* $c $a\$" \
   "the archived tab didn't come back at the top of its Space's Today: Today is \"$(today)\""
@@ -598,13 +480,11 @@ expect '^browser: library hidden$' "restoring the archived tab didn't close the 
 ../tools/window-screenshot.sh "$pid" "$out/archive-restored-to-space.png" || fail "no window to capture"
 send key w cmd
 expect_tabs "$c $a" "$c" "after closing the tab restored to its Space"
-# Tab a again, as the relaunch's ⌃1 expects it shown.
 send click $(row 1)
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "a click on tab a's row didn't show it"
 send key 2 ctrl
 expect "^browser: space $second in " "⌃2 didn't show the second Space after the restore"
 expect_tabs "$e" "$e" "back in the second Space"
-# Kept from its preview in the second Space, the tab goes back to the first too, as it is (#696).
 send menu "View Archive…"
 expect '^browser: library shown$' "View Archive… in the second Space didn't open the Library"
 press_archived
@@ -618,7 +498,6 @@ send key return cmd
 expect "^browser: link preview kept $p\$" "⌘↩ didn't keep the archived tab's preview in the second Space"
 expect '^browser: restore archived [0-9][0-9]* from preview$' \
   "keeping the archived tab's preview in the second Space didn't restore it"
-# The core switches Space here too.
 expect "^browser: space $first\$" "the tab kept from the preview didn't take the window to its Space"
 expect "^browser: today $p $c $a\$" \
   "the tab kept from the preview didn't go to the top of its Space's Today: Today is \"$(today)\""
@@ -626,7 +505,6 @@ expect "^browser: selected $p\( in .*\)\{0,1\}\$" "the tab kept from the preview
 expect '^browser: archive 0 tabs$' "the tab kept from the preview in the second Space stayed in the archive"
 expect '^browser: library hidden$' "keeping the archived tab's preview didn't close the Library"
 ../tools/window-screenshot.sh "$pid" "$out/archive-kept-to-space.png" || fail "no window to capture"
-# The preview may still be loading as it's kept, so this waits for its load.
 await "^browser: loaded $p http://localhost:$port/two.html\$" ||
   fail "the tab kept from the preview in the second Space isn't at its page"
 send key w cmd
@@ -636,8 +514,6 @@ expect "^browser: selected $a\( in .*\)\{0,1\}\$" "a click on tab a's row didn't
 send key 2 ctrl
 expect "^browser: space $second in " "⌃2 didn't show the second Space after the kept preview"
 expect_tabs "$e" "$e" "back in the second Space after the kept preview"
-# The window's close button, which ends the app too: the driver doesn't report it done. On Windows
-# the UI's buttons are minimize, maximize and close, so close is the third (appearance.sh).
 close_button="20 24"
 if windows; then close_button="66 24"; fi
 echo "click $close_button" >&3
@@ -645,7 +521,6 @@ exec 3>&-
 await '^browser: window closed ' || fail "a click on the close button didn't close the window"
 exited
 
-# Closing the window kept them too, and the second Space shows.
 log="$out/restored-again.log"
 step=0
 BROWSER_DRIVE=1 "$browser" < "$out/drive" > "$log" 2>&1 &
@@ -659,10 +534,7 @@ await '^browser: today [0-9]*$' || fail "the second Space didn't come back with 
 await "^browser: loaded $(today) http://localhost:$port/one.html\$" || fail "the second Space's tab didn't load"
 await "^browser: page [0-9]* back 1 forward 1 loading 0 http://localhost:$port/one.html\$" ||
   fail "tab a didn't keep the page it went forward to"
-# The window was left full screen before the close, so it doesn't come back so.
 grep -q '^browser: window entered full screen$' "$log" && fail "the window came back full screen after it quit windowed"
-# Tab a is unloaded in the middle of its history, with Back and Forward on. Shown, and with its
-# page perhaps still loading, ⌘← goes back to the page before and ⌘→ forward over the pages after.
 a=$(grep -m1 "^browser: page [0-9]* back 1 forward 1 loading 0 http://localhost:$port/one.html\$" "$log" | cut -d' ' -f3)
 grep -q "^browser: page $a unloaded 1\$" "$log" || fail "tab a didn't come back unloaded"
 grep -q "^browser: loaded $a " "$log" && fail "tab a loaded without being shown"
@@ -680,15 +552,11 @@ expect "^browser: page $a back 1 forward 1 loading 0 http://localhost:$port/one.
 send key right cmd
 expect "^browser: page $a back 1 forward 0 loading 0 http://localhost:$port/two.html\$" \
   "Forward didn't reach the last page of the restored history"
-# The Space shown at the quit is the one the launch below whose session ends opens its tab in, and
-# the count it checks is the second Space's tab and the new one.
 send key 2 ctrl
 expect "^browser: space $second in " "⌃2 didn't show the second Space again"
 exec 3>&-
 quit
 
-# The session ends at once, before the save the new tab scheduled, which the core writes as Chrome
-# exits: a SIGTERM on the Mac and Linux, WM_ENDSESSION on Windows (end_session).
 log="$out/session-ending.log"
 BROWSER_URL="$site" "$browser" < /dev/null > "$log" 2>&1 &
 pid=$!
@@ -701,10 +569,6 @@ print(*[len(space["today"]) for space in json.load(open(sys.argv[1], encoding="u
   fail "the tab opened before the session end wasn't kept"
 restore_ms=$(sed -n 's/^browser: restored in \([0-9.]*\) ms$/\1/p' "$out/restored.log" "$out/restored-again.log" | tr '\n' ' ')
 
-# Auto-archive, 8 s instead of 12 hours. Tab a, then b, opens over the Spaces, and a isn't seen
-# after b shows. Past a's 8 s, the next launch archives a at once and b 8 s after c shows. A
-# download that ended before a stays on the list through a and b, at 12 hours, and leaves it at
-# once in c's launch, keeping its file (#696).
 printf '%s' 'an old download' > "$out/site/old.bin"
 log="$out/archive-download.log"
 BROWSER_URL="${site}old.bin" "$browser" < /dev/null > "$log" 2>&1 &
@@ -734,8 +598,6 @@ BROWSER_DRIVE=1 BROWSER_URL="${site}?c" "$browser" --archive-tabs-after=8 < "$ou
   > "$log" 2>&1 &
 pid=$!
 exec 3> "$out/drive"
-# At once is from the Spaces put back, not from the launch, which takes 4 s or more on a slow
-# runner: archived only once unseen for 8 s from there, a would be 8 s after.
 await '^browser: restored in ' || fail "the launch past a's 8 s didn't restore the Spaces"
 restored=$(date +%s)
 await '^browser: archive 1 tabs$' || fail "tab a, unseen for 8 s across the quit, wasn't archived"
@@ -746,21 +608,14 @@ c=$(sed -n "s|^browser: loaded \([0-9]*\) ${site}?c\$|\1|p" "$log" | head -1)
 await '^browser: archive 2 tabs$' || fail "tab b, unseen for 8 s after c showed, wasn't archived"
 [ $(($(date +%s) - start)) -ge 8 ] || fail "tab b was archived before it was unseen for 8 s"
 await "^browser: today $c\$" || fail "Today is \"$(today)\" after the auto-archive, not tab c alone"
-# Listed as the profile's downloads are read, the old one leaves, the only one there.
 await '^browser: download [0-9]* done old.bin$' || fail "the launch past 8 s didn't read the download"
 await '^browser: downloads 0$' || fail "the download, ended over 8 s before, stayed on the list"
 [ -f "$out/downloads/old.bin" ] || fail "the download left the list without its file"
-# The first tabs auto-archive takes bring a note, once, which stays until it's answered: the
-# toast at the top right, the interval in its words being the user's, not the run's 8 s. View
-# Archive, the chip before its ×, opens the Library on Archived Tabs, and the note never comes
-# back.
 note='Tabs unseen for 12 hours went to the archive\.'
 grep -c "^browser: toast shown $note \[view archive, dismiss\]\$" "$log" | grep -qx 1 ||
   fail "the auto-archive's note didn't show once: $(grep '^browser: toast shown' "$log")"
 await '^browser: toast settled$' || fail "the auto-archive's note didn't settle"
 ../tools/window-screenshot.sh "$pid" "$out/archive-note.png" || fail "no window to capture"
-# It shows whole: its plate, where the app laid it out, lies inside the toast's window, which cut
-# its left end off where its words were wider than the window, as in Inter (#1462).
 await '^browser: toast plate .* in [0-9]* [0-9]*$' ||
   fail "the auto-archive's note didn't say where its plate is"
 plate=$(grep '^browser: toast plate' "$log" | tail -1)
@@ -770,8 +625,6 @@ set -- $(echo "${plate#browser: toast plate }" | sed 's/ in / /')
 send layout
 content=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout content' |
   sed 's/^browser: layout content \([0-9]*x[0-9]*\),.*/\1/')
-# The × chip is 31 wide, 13.5 in from the toast's edge, 18 in from the window's, and View
-# Archive's about 98, 8 before it. Both centred 41 down.
 view_archive="$((${content%x*} - 18 - 13 - 31 - 8 - 49)) 41"
 send move $view_archive
 send click $view_archive
@@ -782,7 +635,6 @@ expect '^browser: toast hidden$' "the note stayed after View Archive"
 exec 3>&-
 quit
 grep -q '"archive_noted": *true' "$saved" || fail "the Spaces didn't keep that the note was answered"
-# Tab d opens over c, which the next 8 s archive, with no note.
 log="$out/archive-d.log"
 BROWSER_URL="${site}?d" "$browser" --archive-tabs-after=8 < /dev/null > "$log" 2>&1 &
 pid=$!
@@ -790,9 +642,6 @@ await '^browser: archive 3 tabs$' || fail "tab c, unseen for 8 s after d showed,
 grep -q '^browser: toast shown Tabs unseen' "$log" && fail "the answered note came back"
 quit
 
-# A tab put back that no window shows has no page, as the core logs, until it's first shown, when
-# its page loads scrolled where it was. Its onkeydown returns nothing, since one returning false
-# cancels the key, and the page would keep every shortcut it gets first, as ⌘L.
 long='data:text/html,<title>top</title><div style="height:5000px"></div>
 <script>onscroll = () => document.title = "scrolled " + Math.round(scrollY);
 onkeydown = (e) => { if (e.key == "f") document.documentElement.requestFullscreen(); };</script>'
@@ -809,7 +658,6 @@ send scroll $page_point 40 10
 expect "^browser: title $l scrolled [1-9][0-9]*\$" "the long page didn't scroll"
 scrolled=$(date +%s)
 open_from_bar "http://localhost:$port/one.html"
-# Chrome sends a page's scroll to the browser a second after it changes, for the quit to save.
 wait=$((scrolled + 2 - $(date +%s)))
 [ "$wait" -le 0 ] || sleep "$wait"
 exec 3>&-
@@ -829,13 +677,8 @@ grep -q "browser: tab $l has its page\$" "$log" && fail "the tab not shown got i
 switch "2 cmd" "$l"
 expect "browser: tab $l has its page\$" "the tab put back didn't get its page once shown"
 expect "^browser: title $l scrolled [1-9][0-9]*\$" "the tab put back loaded its page at the top"
-# The page takes its scroll back before it has loaded, and a click while it loads misses it.
 expect "^browser: page $l back [0-9]* forward [0-9]* loading 0 " "the tab put back didn't finish loading"
 ../tools/window-screenshot.sh "$pid" "$out/unloaded-scrolled.png" || fail "no window to capture"
-# A quit while a page is full screen, as a video is, keeps the window windowed: the page took it
-# full screen, and it would come back so with no video in it (#383). On Windows the quit closes the
-# window as its close button does, which ends the page's full screen from within Chrome's closing of
-# its tabs, and crashed there (#1991, #2068).
 send click $page_point
 send key f
 expect '^browser: page entered full screen$' "the long page didn't go full screen"
@@ -845,10 +688,6 @@ quit
 grep -q '"fullscreen": *true' "$saved" &&
   fail "the window was saved full screen for the page that was full screen at the quit"
 
-# Help › Restore Earlier Sidebar brings back the profile's sidebar from a backup, which the core
-# takes as it saves the Spaces, in the profile's directory. The sidebar it replaces becomes the
-# newest backup, which brings it back in turn. Without the run's earlier backups, the first one
-# taken is this launch's sidebar.
 backups="$(dirname "$saved")/Default/Sidebar Backups"
 rm -rf "$backups"
 log="$out/sidebar-backups.log"
@@ -861,7 +700,6 @@ await '^browser: sidebar backups of Default: 1$' || fail "saving the Spaces took
 ls "$backups"/*.json > /dev/null 2>&1 || fail "the backup isn't in the profile's directory"
 await '^browser: newest sidebar backup ' || fail "Help wasn't given the backup"
 backed_up=$(today | wc -w | tr -d " ")
-# A page of the check's own site, so not open_from_bar, which types a bare host.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type "${site}notes.txt"
@@ -876,8 +714,6 @@ await_today() {
   fail "$2: Today is \"$(today)\""
 }
 await_today $((backed_up + 1)) "the tab opened after the backup isn't in Today"
-# By the newest's label, as the menu names it. Off the Mac there's no menu bar, so the way in is
-# the command bar's Restore Earlier Sidebar…, which lists the backups in ilo's menu, newest first.
 restore_newest() {
   label=$(grep '^browser: newest sidebar backup ' "$log" | tail -1 | cut -d' ' -f6-)
   if [ "$(uname)" = Darwin ]; then
@@ -897,14 +733,10 @@ restore_newest() {
 restore_newest "Restore Earlier Sidebar" 2
 await_today "$backed_up" "the backup's sidebar came back with the tab opened after it"
 ../tools/window-screenshot.sh "$pid" "$out/sidebar-restored.png" || fail "no window to capture"
-# The sidebar replaced is the newest backup, so restoring it undoes the restore.
 restore_newest "Restoring the sidebar replaced" 3
 await_today $((backed_up + 1)) "restoring the sidebar replaced didn't bring back the tab"
 exec 3>&-
 quit
-# A site's sign-in in a session cookie and in sessionStorage outlives ⌘Q: the relaunch puts its
-# tab back, and its page finds both, as Chromium keeps them when it restores the last session
-# (#1934). A crash kept the cookie and a clean quit didn't, and neither kept the sessionStorage.
 sign_in_page="${site}session-sign-in.html?restore"
 log="$out/sign-in-a.log"
 step=0
@@ -948,9 +780,6 @@ else
   exec 3>&-
   quit
 fi
-# With Restore windows from last session turned off in Settings › General, a launch opens one
-# window showing no page, as ⌘N's does: the Space comes back with its pinned tab, and its Today tab
-# goes in the archive. The second window doesn't come back (#684).
 log="$out/fresh-a.log"
 step=0
 rm -f "$saved" "$launch_frame"
@@ -968,7 +797,6 @@ new_window_bar
 send menu Settings…
 expect '^browser: settings shown ' "Settings… didn't show Settings"
 settings_drew
-# When it opens is General's second group.
 if ! grep -E '^browser: settings (shown|tab) ' "$log" | tail -1 | grep -q ' General$'; then
   send clickkey $(drawn "toolbar General")
   expect '^browser: settings tab General$' "a click on General didn't show its section"
@@ -987,11 +815,8 @@ log="$out/fresh-b.log"
 BROWSER_DRIVE=1 "$browser" < /dev/null > "$log" 2>&1 &
 pid=$!
 await '^browser: restored in ' || fail "a launch with Restore windows off didn't bring the Spaces back"
-# Its id is the launch's own, as ids never repeat across launches (#1447), so it's the one pinned.
 await '^browser: pinned [0-9][0-9]*$' || fail "the pinned tab didn't come back with Restore windows off"
 await '^browser: archive 1 tabs$' || fail "the Today tab didn't go in the archive with Restore windows off"
-# A window says it's open after its Space's lines, on Linux after the archive's too, so the count
-# below waits for it (#1038).
 await '^browser: window opened ' || fail "no window opened with Restore windows off"
 ../tools/window-screenshot.sh "$pid" "$out/fresh-window.png" || fail "no window to capture"
 [ -z "$(today)" ] || fail "Today is \"$(today)\" with Restore windows off, not empty"

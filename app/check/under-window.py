@@ -19,14 +19,12 @@ import ctypes
 import ctypes.wintypes as w
 import sys
 
-# Git Bash's grep reads UTF-8 lines ending in \n alone.
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
 kernel32 = ctypes.windll.kernel32
 dwmapi = ctypes.windll.dwmapi
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
-# What the window shows, as GDI's COLORREF and as the screen's red, green and blue.
 FILL = 0x806040
 FILL_RGB = (0x40, 0x60, 0x80)
 EnumProc = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -48,7 +46,6 @@ class BITMAPINFOHEADER(ctypes.Structure):
 
 
 def aware():
-    # In pixels, as the browser's frame and the check's captures are.
     try:
         user32.SetProcessDpiAwarenessContext(w.HANDLE(-4))
     except AttributeError:
@@ -56,7 +53,6 @@ def aware():
 
 
 def browser_window(pid):
-    """The process's first browser window on screen: a top-level window holding the UI's view."""
     found = []
 
     def each(hwnd, _):
@@ -123,15 +119,12 @@ def open_under(pid):
                                        ctypes.c_int, ctypes.c_int, ctypes.c_int, w.HWND, w.HMENU,
                                        w.HINSTANCE, w.LPVOID]
     user32.CreateWindowExW.restype = w.HWND
-    # A pop-up, with no frame of its own, so all of it is the one colour.
     hwnd = user32.CreateWindowExW(0, "CheckUnder", "under", 0x80000000, own[0], own[1],
                                   own[2] - own[0], own[3] - own[1], None, None, instance, None)
     if not hwnd:
         sys.exit("couldn't open the window")
-    user32.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
+    user32.ShowWindow(hwnd, 4)
     under_browser(hwnd)
-    # The browser window's own rectangle, with the border Windows leaves clear round its frame for
-    # resizing, which takes a press there, and its content's top left, from the frame's top left.
     rect = w.RECT()
     user32.GetWindowRect(w.HWND(browser), ctypes.byref(rect))
     client = w.POINT(0, 0)
@@ -156,7 +149,6 @@ def open_under(pid):
 
 
 def read_screen(left, top, width, height):
-    """The screen's pixels in that rectangle, as rows of blue, green, red and a spare byte."""
     user32.GetDC.restype = w.HDC
     gdi32.CreateCompatibleDC.restype = w.HDC
     gdi32.CreateCompatibleBitmap.restype = w.HBITMAP
@@ -168,7 +160,6 @@ def read_screen(left, top, width, height):
     SRCCOPY = 0x00CC0020
     if not gdi32.BitBlt(w.HDC(memory), 0, 0, width, height, w.HDC(screen), left, top, SRCCOPY):
         sys.exit("couldn't read the screen")
-    # Top row first.
     header = BITMAPINFOHEADER(biSize=ctypes.sizeof(BITMAPINFOHEADER), biWidth=width,
                               biHeight=-height, biPlanes=1, biBitCount=32, biCompression=0)
     pixels = ctypes.create_string_buffer(width * height * 4)

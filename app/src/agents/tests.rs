@@ -1,6 +1,3 @@
-//! Settings › Agents and the tools, as the user and an agent use them, on a browser that makes up
-//! its Spaces and tabs and records what the agents ask of it.
-
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -17,129 +14,70 @@ use super::tier::{Stop, Tier, Why};
 use super::*;
 use crate::product::PRODUCT;
 
-/// The core's refusal of a tab the user holds.
 const HELD: &str = "The user has this tab until they hand it back. Ask for it with ask_for_tab.";
 
-/// The user's Space 1 with the tab 10, on Wikipedia, and Claude Code's Space 2 with the tab 20, on
-/// example.com, once it has one.
 #[derive(Default)]
 struct Made {
-    /// The user's window is inside its own update, where the real core can read no tab: it
-    /// reads them from that window.
     window_updating: std::cell::Cell<bool>,
     agent_spaces: RefCell<HashMap<String, u64>>,
-    /// Each tab's Space, title and URL.
     tabs: RefCell<Vec<(u64, u64, &'static str, &'static str)>>,
     made: RefCell<Vec<(String, String)>>,
     reads: RefCell<Vec<(u64, u64)>>,
     disconnected: RefCell<Vec<String>>,
-    /// What the agents asked the core to do in a page: the tab, the request, the action, the
-    /// element and the text.
     pages: RefCell<Vec<(u64, u64, PageAction, i64, String)>>,
     navigated: RefCell<Vec<(u64, String)>>,
-    /// Whether the core can't send a tab where navigate asks.
     cant_go: RefCell<bool>,
-    /// The tabs the user holds from agents, as the core keeps them.
     held: RefCell<HashSet<u64>>,
-    /// Each action the agents asked the core whether they may take (bc_agent_may_act).
     checked: RefCell<Vec<String>>,
-    /// The app, which the core asks about the key press_key presses from inside bc_agent_page.
     app: RefCell<Option<gpui::AsyncApp>>,
-    /// The tasks' Spaces made, and the Spaces deleted.
     task_spaces: RefCell<Vec<u64>>,
     deleted: RefCell<Vec<u64>>,
-    /// The tabs the user pinned, and those whose page has a beforeunload handler, which a close
-    /// asks, and how many times the core was asked to close each.
     pinned: RefCell<HashSet<u64>>,
     asks: RefCell<HashSet<u64>>,
     closes: RefCell<Vec<(u64, bool)>>,
-    /// The downloads the agents answered for the user, and whether each goes on.
     downloads: RefCell<Vec<(u64, bool)>>,
-    /// The HTTP requests the agents sent: the tab, the request and what it sent.
     requests: RefCell<Vec<(u64, u64, request::Request)>>,
-    /// The saved reads sent: the profile, the read, the address, its size and its time.
     saved_reads: RefCell<Vec<(u64, u64, String, usize, i64)>>,
-    /// Each PDF read asked of the engine: its bytes, first page and count, by the read it got,
-    /// 900 on.
     pdf_reads: RefCell<Vec<(u64, Vec<u8>, usize, usize)>>,
-    /// Each field a thread's copies were put in, with them, and whether the core refuses the next.
     puts: RefCell<Vec<(u64, Vec<std::path::PathBuf>)>>,
     refuses_put: std::cell::Cell<bool>,
-    /// The split views, each its tabs left to right.
     splits: RefCell<Vec<Vec<u64>>>,
-    /// Each mute or unmute asked of a tab, in order.
     muted: RefCell<Vec<(u64, bool)>>,
-    /// The task agents whose tabs' media was paused, in order.
     paused: RefCell<Vec<String>>,
-    /// Tabs the core holds in a Space that its list of the Space's tabs leaves out.
     unlisted: RefCell<HashSet<u64>>,
-    /// The file fields the agents dropped.
     dropped: RefCell<Vec<u64>>,
-    /// Words the core refuses with in place of its own, as a later core may word them.
     reworded: RefCell<Option<&'static str>>,
-    /// The sign-in pages opened, each with its tab, and the tabs and windows closed; and whether
-    /// none can open.
     sign_in_pages: RefCell<Vec<(String, u64)>>,
-    /// Whether each sign-in page's tab was quiet as it opened, which a report of it then reads.
     sign_in_quiet: RefCell<Vec<bool>>,
-    /// The title each sign-in window was given, in order.
     sign_in_titles: RefCell<Vec<String>>,
     sign_in_closed: RefCell<Vec<(u64, u64)>>,
     no_sign_in_page: std::cell::Cell<bool>,
-    /// The user's Spaces outside the profile the others are in, "Default", each with the name of
-    /// its profile's folder.
     profiles: RefCell<Vec<(u64, &'static str)>>,
-    /// The Spaces that are a private window's own, as a test says; and how often one was asked
-    /// whether it is.
     private: RefCell<Vec<u64>>,
     space_asks: std::cell::Cell<usize>,
-    /// The user's tabs given to an agent, each with the Space it left and its place there, in the
-    /// order given; those the core refuses at the give, as one whose page changed after the
-    /// composer's menu opened; and those it says it won't give, as a test says.
     given: RefCell<Vec<(u64, u64, usize)>>,
     not_given: RefCell<HashSet<u64>>,
     ungivable: RefCell<HashSet<u64>>,
-    /// The tabs the core returned to the place they left, in order; and those it can't return,
-    /// as one whose Space is gone, as a test says.
     returned: RefCell<Vec<u64>>,
     not_returned: RefCell<HashSet<u64>>,
-    /// Handed tabs that go back but stay open as the core archives them, as between windows.
     stays_open: RefCell<HashSet<u64>>,
-    /// Each tab the core archived for a thread, with whether it was discarded.
     archived: RefCell<Vec<(u64, bool)>>,
-    /// The tabs whose page is using the camera or the microphone.
     in_use: RefCell<HashSet<u64>>,
-    /// The today's folders of the user's Spaces: each one's Space, name and tabs, in order.
     folders: RefCell<Vec<(u64, String, Vec<u64>)>>,
-    /// Where each task's Space was asked for, in order, as the real adapter is asked.
     task_from: RefCell<Vec<TaskSpace>>,
-    /// Whether the private windows' session has ended, their windows still closing, as a test
-    /// says: the core then makes a thread none there.
     session_ended: std::cell::Cell<bool>,
-    /// The task Spaces made in a private session, whose tabs move only into a private window's.
     private_tasks: RefCell<Vec<u64>>,
-    /// Each move asked of the core, the tab and where to, in order.
     moves: RefCell<Vec<(u64, u64)>>,
-    /// The user's Space in view, where a test moves it from 1.
     user: std::cell::Cell<Option<u64>>,
-    /// The tabs whose page was reached by sending a form.
     posted: RefCell<HashSet<u64>>,
-    /// The search engine's host, where a test moves it from search.example.
     engine: std::cell::Cell<Option<&'static str>>,
-    /// The user's profiles as the core lists them, each its number, folder and name, with
-    /// "Default" (1) alone while a test lists none; those not loaded yet; the picks asked, each
-    /// its profiles, address and request; and the front window's Space, the user's if none.
     profile_list: RefCell<Vec<(u64, &'static str, &'static str)>>,
     unloaded: RefCell<HashSet<u64>>,
     picks: RefCell<Vec<(Vec<u64>, String, u64)>>,
     front: std::cell::Cell<Option<u64>>,
-    /// The agents' Spaces outside "Default", 200 and up, in the order they're made.
     more_spaces: RefCell<Vec<(String, u64)>>,
-    /// What the core's page log holds for each tab, as JSON, and whether its page is in Developer
-    /// Mode; and each time the agents asked for one, with the agent and the tab.
     page_logs: RefCell<HashMap<u64, (String, bool)>>,
     page_log_asked: RefCell<Vec<(String, u64)>>,
-    /// Whether the system opens links with the browser: another browser does, unless a test says.
     default_browser: std::cell::Cell<bool>,
 }
 
@@ -177,7 +115,6 @@ impl Browser for Made {
         first.into_iter().chain(more).collect()
     }
 
-    /// In "Default" it's 2 as before; in another profile 200 and up.
     fn make_agent_space(&self, agent: &str, name: &str, profile: u64, _: &mut App) -> u64 {
         self.made.borrow_mut().push((agent.into(), name.into()));
         let folder = (self.profiles().into_iter())
@@ -309,8 +246,6 @@ impl Browser for Made {
         self.disconnected.borrow_mut().push(agent.into());
     }
 
-    /// The new tab is 30, or in a profile not "Default" 40 and up. As the core, none opens for an
-    /// agent without a Space in the profile, or in one not loaded yet.
     fn open_tab(&self, agent: &str, profile: u64, url: &str, _: &mut App) -> u64 {
         if self.unloaded.borrow().contains(&profile) {
             return 0;
@@ -348,8 +283,6 @@ impl Browser for Made {
 
     fn page(&self, _: &str, tab: u64, request: u64, action: PageAction, element: i64, text: &str) {
         (self.pages.borrow_mut()).push((tab, request, action, element, text.into()));
-        // The page's key hooks ask the app about the key before the page has it, synchronously,
-        // and the app's tab_key_before_page answers in an update of its own unless it's an agent's.
         let app = self.app.borrow();
         if let Some(app) = app
             .as_ref()
@@ -359,8 +292,6 @@ impl Browser for Made {
         }
     }
 
-    /// A name with a dot is a site's, as the address bar takes it; other words are a search. Text
-    /// with a NUL in it can't reach the core, which gives no address for it, as the app's does.
     fn url_for(&self, text: &str) -> Option<String> {
         if text.contains('\0') {
             return None;
@@ -372,7 +303,6 @@ impl Browser for Made {
         })
     }
 
-    /// A search with an engine of the Space's profile's own, so a test sees whose it was.
     fn search_url(&self, space: u64, words: &str) -> Option<String> {
         let profile = self.space_profile(space).to_lowercase();
         let engine = self.engine.get().unwrap_or("search.example");
@@ -387,7 +317,6 @@ impl Browser for Made {
         self.held.borrow_mut().remove(&tab)
     }
 
-    // As the core does, without a dialog.
     fn close_user_tab(&self, tab: u64, _: &mut App) {
         self.tabs.borrow_mut().retain(|each| each.0 != tab);
         for (_, _, tabs) in self.folders.borrow_mut().iter_mut() {
@@ -395,8 +324,6 @@ impl Browser for Made {
         }
     }
 
-    /// As the core does, of a tab of a Space of the user's: into its folder of that name, letter
-    /// case aside, else into a new one with the loose tabs of `with` there, which takes two.
     fn put_in_today_folder(&self, tab: u64, with: &[u64], name: &str, cx: &mut App) -> bool {
         let space = self.space_of(tab, cx);
         let foldered = |each: u64| {
@@ -488,7 +415,6 @@ impl Browser for Made {
         tabs.splice(at..at, moved);
     }
 
-    // As the core does: three tabs at most, of one Space, the tab leaving any split it was in.
     fn split_with(&self, tab: u64, with: u64, cx: &mut App) -> bool {
         let space = |tab| {
             self.tabs
@@ -525,7 +451,6 @@ impl Browser for Made {
         };
     }
 
-    // As the core's: the tab closes with its split.
     fn remove_pinned(&self, tab: u64, cx: &mut App) {
         self.set_pinned(tab, false, cx);
         for each in self.split(tab, cx) {
@@ -552,8 +477,6 @@ impl Browser for Made {
         Closed::Closed
     }
 
-    /// As the core's: a handed tab the user doesn't hold, not pinned, and whose page doesn't ask
-    /// or is discarded, goes back to its place, then closes there into the Archive.
     fn archive_handed(&self, agent: &str, tab: u64, discard: bool, cx: &mut App) -> Closed {
         let space = self.agent_space(agent);
         let ours = (self.tabs.borrow().iter()).any(|each| each.0 == tab && each.1 == space);
@@ -585,9 +508,6 @@ impl Browser for Made {
         self.paused.borrow_mut().push(agent.into());
     }
 
-    /// A task's Space is 100 and up, in the order they're made, where `from` says. As the core's,
-    /// one in a private session only while its window is open and the session runs, and only
-    /// where the header has it (build.rs), as the real adapter asks for one.
     fn make_task_space(&self, agent: &str, name: &str, from: TaskSpace, _: &mut App) -> u64 {
         self.task_from.borrow_mut().push(from);
         let like = match from {
@@ -635,8 +555,6 @@ impl Browser for Made {
             .collect()
     }
 
-    /// As the core's: to the top of the Space's Today, which is first in `tabs`. A tab of a
-    /// private session's task Space moves only into a private window's while the session runs.
     fn move_tab(&self, tab: u64, space: u64, _: &mut App) {
         self.moves.borrow_mut().push((tab, space));
         let mut tabs = self.tabs.borrow_mut();
@@ -652,7 +570,6 @@ impl Browser for Made {
         }
     }
 
-    /// A Space no agent has is the user's, and shows the tabs in it.
     fn shows(&self, tab: u64, space: u64, _: &App) -> bool {
         let agents = self.agent_spaces.borrow();
         let tabs = self.tabs.borrow();
@@ -661,13 +578,10 @@ impl Browser for Made {
             && tabs.iter().any(|each| each.0 == tab && each.1 == space)
     }
 
-    /// As the core's: no for a tab the test says it won't give.
     fn may_be_given(&self, tab: u64, _: &App) -> bool {
         !self.ungivable.borrow().contains(&tab)
     }
 
-    /// As the core's: one of the user's tabs goes to the agent's Space, at its end, and where it
-    /// left is kept; never into a private session's.
     fn give_tab(&self, tab: u64, space: u64, _: &mut App) -> bool {
         if self.not_given.borrow().contains(&tab) || self.private_tasks.borrow().contains(&space) {
             return false;
@@ -705,8 +619,6 @@ impl Browser for Made {
         self.in_use.borrow().contains(&tab)
     }
 
-    /// As the core's: a tab given, in an agent's Space still, goes back to its place in the
-    /// Space it left.
     fn return_tab(&self, tab: u64, _: &mut App) -> bool {
         let agents = self.agent_spaces.borrow();
         let mut tabs = self.tabs.borrow_mut();
@@ -725,7 +637,6 @@ impl Browser for Made {
         }
         let mut back = tabs.remove(at);
         back.1 = from;
-        // Before the tab of that Space that is at its place now, or after its last.
         let after = (tabs.iter().enumerate())
             .filter(|(_, each)| each.1 == from)
             .map(|(index, _)| index)
@@ -734,14 +645,12 @@ impl Browser for Made {
         let to = after.or(last.map(|last| last + 1)).unwrap_or(tabs.len());
         tabs.insert(to, back);
         self.returned.borrow_mut().push(tab);
-        // As the core's: it leaves the split it was in with the agent.
         let mut splits = self.splits.borrow_mut();
         (splits.iter_mut()).for_each(|split| split.retain(|&each| each != tab));
         splits.retain(|split| split.len() > 1);
         true
     }
 
-    /// The user's Space is 1, or the one a test moved the user to.
     fn user_space(&self, _: u64) -> u64 {
         self.user.get().unwrap_or(1)
     }
@@ -752,15 +661,12 @@ impl Browser for Made {
         named.map_or("Default", |each| each.1).into()
     }
 
-    /// The user's Space in "Default" is 1.
     fn profile_space(&self, profile: &str) -> u64 {
         let profiles = self.profiles.borrow();
         let space = profiles.iter().find(|each| each.1 == profile);
         space.map_or(u64::from(profile == "Default"), |each| each.0)
     }
 
-    /// "Default" is always there; another is while a test lists it, with Space 0 for one that
-    /// has no Space of the user's.
     fn has_profile(&self, profile: &str) -> bool {
         profile == "Default" || self.profiles.borrow().iter().any(|each| each.1 == profile)
     }
@@ -770,8 +676,6 @@ impl Browser for Made {
         self.private.borrow().contains(&space)
     }
 
-    /// The Spaces of `tabs` in `profile`, in their first tab's order, but agents', tasks' and
-    /// private windows'.
     fn user_spaces(&self, profile: &str) -> Vec<u64> {
         let agents: Vec<u64> = self.agent_spaces.borrow().values().copied().collect();
         let tasks = self.task_spaces.borrow();
@@ -805,8 +709,6 @@ impl Browser for Made {
             .push((profile, read, url.into(), max_bytes, timeout_ms));
     }
 
-    /// Each page in a tab of its own, 700 on across the tests, which share which tabs are quiet, in
-    /// a window numbered as the tab less 600.
     fn open_sign_in(&self, url: &str, title: &str, _: &mut App) -> Option<(u64, u64)> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(700);
         if self.no_sign_in_page.get() {
@@ -824,43 +726,26 @@ impl Browser for Made {
     }
 }
 
-/// The clients' configs as Connect and Disconnect left them.
 #[derive(Default)]
 struct Configs {
     connected: Mutex<Vec<(Client, Entry)>>,
     disconnected: Mutex<Vec<(Client, String)>>,
-    /// Why the next Connect fails, as when Claude Code isn't installed.
     failing: Mutex<Option<String>>,
-    /// How many Connects after that fail too.
     failing_more: Mutex<usize>,
-    /// The clients on the computer, besides any other MCP client.
     found: Mutex<Vec<Client>>,
-    /// What each task CLI answers when looked for; one not here isn't found.
     looked: Mutex<Vec<(crate::agents::runner::Cli, crate::agents::ready::Found)>>,
-    /// How many times a task CLI was looked for, each CLI counted.
     looks: AtomicUsize,
-    /// Whether the user's shell leaves out the `ilo` command's folder.
     unsearched: Mutex<bool>,
-    /// The programs each Add wrote the skill for, and the kept skills each Remove took away. No
-    /// file is written: a skill's own tests write into a made-up home (agents::skill).
     skills_added: Mutex<Vec<Vec<Client>>>,
     skills_removed: Mutex<Vec<Vec<crate::agents::skill::Kept>>>,
-    /// Where the stand-in's look finds each program's skill file, Ours where unsaid, which its
-    /// remover follows; and how many looks there were.
     skill_places: Mutex<Vec<(Client, crate::agents::skill::Place)>>,
     skill_looks: AtomicUsize,
-    /// Each sign-in started, as a stand-in the test says what it hears through; the CLIs whose
-    /// sign-in was cancelled; those signed out; and what the next sign-out answers, else Ok.
     sign_ins: Mutex<Vec<(crate::agents::runner::Cli, SignInHeard)>>,
     sign_ins_cancelled: Arc<Mutex<Vec<crate::agents::runner::Cli>>>,
     signed_out: Mutex<Vec<crate::agents::runner::Cli>>,
     sign_out_answers: Mutex<Option<Result<(), Option<String>>>>,
-    /// Whether the next sign-in can't start.
     sign_in_fails: Mutex<bool>,
-    /// Whether Claude's sign-in is in its box, its page opening here (#4497).
     sign_ins_boxed: Mutex<bool>,
-    /// Each install started, as a stand-in the test ends; the CLIs whose install was cancelled;
-    /// and whether the next can't start. No installer runs.
     installs: Mutex<Vec<(crate::agents::runner::Cli, InstallEnded)>>,
     installs_cancelled: Arc<Mutex<Vec<crate::agents::runner::Cli>>>,
     install_fails: Mutex<bool>,
@@ -877,10 +762,8 @@ impl Configs {
 
 type SignInHeard = futures::channel::mpsc::UnboundedSender<crate::agents::sign_in::Heard>;
 
-/// A sign-in in the tests: a cancel is recorded, and ends it as a CLI's does.
 struct StandInSignIn {
     cli: crate::agents::runner::Cli,
-    /// Whether its page opens here: Codex's, and Claude's where `Configs::sign_ins_boxed` says.
     here: bool,
     heard: SignInHeard,
     cancelled: Arc<Mutex<Vec<crate::agents::runner::Cli>>>,
@@ -900,7 +783,6 @@ impl crate::agents::sign_in::Session for StandInSignIn {
 
 type InstallEnded = futures::channel::mpsc::UnboundedSender<crate::agents::sign_in::Ended>;
 
-/// An install in the tests: a cancel is recorded, and ends it as the installer's does.
 struct StandInInstall {
     cli: crate::agents::runner::Cli,
     ended: InstallEnded,
@@ -952,7 +834,6 @@ impl Clients for Configs {
     ) -> Vec<crate::agents::skill::Kept> {
         use crate::agents::skill::Place;
         self.skills_added.lock().unwrap().push(programs.to_vec());
-        // A file the user changed is theirs: not written over, and no longer kept.
         let programs: Vec<Client> = (programs.iter().copied())
             .filter(|&program| self.skill_place(program) != Place::Changed)
             .collect();
@@ -995,12 +876,10 @@ impl Clients for Configs {
             .collect()
     }
 
-    /// Under a made-up home that's never this computer's.
     fn skill_at(&self, kept: &crate::agents::skill::Kept) -> Option<PathBuf> {
         crate::agents::skill::at(&made_up_home(), kept.program, &kept.name)
     }
 
-    /// The tests never run a CLI of this computer's: each answers as `looked` says.
     fn look_for_task_cli(&self, cli: crate::agents::runner::Cli) -> crate::agents::ready::Found {
         self.looks.fetch_add(1, Ordering::SeqCst);
         let looked = self.looked.lock().unwrap();
@@ -1014,7 +893,6 @@ impl Clients for Configs {
         )
     }
 
-    /// The tests never start a CLI of this computer's: the test says what each sign-in hears.
     fn signs_in_boxed(&self, cli: crate::agents::runner::Cli) -> bool {
         cli == crate::agents::runner::Cli::Claude && *self.sign_ins_boxed.lock().unwrap()
     }
@@ -1039,7 +917,6 @@ impl Clients for Configs {
         }))
     }
 
-    /// The tests never run a maker's installer: the test says how each install ends.
     fn start_install(
         &self,
         cli: crate::agents::runner::Cli,
@@ -1080,7 +957,6 @@ fn agents(
     agents_running(vec!["/app/mcp-bridge".into()], browser, configs, path, cx)
 }
 
-/// The Agents, whose clients reach the server by running `bridge` with the socket.
 fn agents_running(
     bridge: Vec<String>,
     browser: &Rc<Made>,
@@ -1089,23 +965,18 @@ fn agents_running(
     cx: &mut TestAppContext,
 ) -> Entity<Agents> {
     let (browser, configs) = (browser.clone(), configs.clone());
-    // A socket of the test's own, so the tests run beside a browser and each other.
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let number = NEXT.fetch_add(1, Ordering::SeqCst);
     let folder = std::env::temp_dir().join(format!("agents-ui-{}-{number}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let socket = address(&folder);
     let agents = cx.new(|_| Agents::new(browser, configs, path, socket, bridge));
-    // Other apps' agents on, as the agents of most tests are the user's connected apps: a new
-    // profile's off is other_apps.rs's.
     agents.update(cx, |agents, _| {
         (agents.switches.others).store(true, std::sync::atomic::Ordering::SeqCst)
     });
     agents
 }
 
-/// The app's Agents, on a made-up browser and clients, for another view's tests: each task CLI
-/// answers as `looked` says, and the count returned says how many times they were looked for.
 pub(crate) fn stand_in(
     looked: Vec<(crate::agents::runner::Cli, crate::agents::ready::Found)>,
     cx: &mut App,
@@ -1113,7 +984,6 @@ pub(crate) fn stand_in(
     stand_in_with(looked, Vec::new(), cx)
 }
 
-/// As `stand_in`, and the installs started: no installer runs, and none ends.
 pub(crate) fn stand_in_installs(
     looked: Vec<(crate::agents::runner::Cli, crate::agents::ready::Found)>,
     cx: &mut App,
@@ -1130,7 +1000,6 @@ pub(crate) fn stand_in_installs(
     (agents, installs)
 }
 
-/// As `stand_in`, with `found` the clients whose files the stat finds on the made-up computer.
 pub(crate) fn stand_in_with(
     looked: Vec<(crate::agents::runner::Cli, crate::agents::ready::Found)>,
     found: Vec<Client>,
@@ -1139,9 +1008,6 @@ pub(crate) fn stand_in_with(
     stand_in_configs(looked, found, None, cx)
 }
 
-/// Agents as `stand_in_with` makes them, the next Connect failing with `failing`, the count the
-/// third gives after it failing too, and each
-/// client's connect and disconnect as the configs heard them.
 pub(crate) fn stand_in_failing(
     found: Vec<Client>,
     failing: Option<&str>,
@@ -1184,13 +1050,11 @@ fn stand_in_configs(
     let bridge = vec!["/app/mcp-bridge".into()];
     let agents = cx.new(|_| Agents::new(browser, clients, None, address(&folder), bridge));
     cx.set_global(GlobalAgents(agents.clone()));
-    // One look asks each CLI once.
     let looks =
         move || configs.looks.load(Ordering::SeqCst) / crate::agents::runner::Cli::ALL.len();
     (agents, looks)
 }
 
-/// Claude Code, connected.
 fn connected(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, Arc<Configs>) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
     let agents = agents(&browser, &configs, None, cx);
@@ -1199,7 +1063,6 @@ fn connected(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, Arc<Configs>
     (agents, browser, configs)
 }
 
-/// Calls `tool` as the agent with the id `agent` would, and gives the answer's receiver.
 fn call(
     agents: &Entity<Agents>,
     agent: &str,
@@ -1239,8 +1102,6 @@ fn log(
     })
 }
 
-/// Each step of the one past task in `file`, as Library › Agents' file keeps it (FILE): its
-/// action, its site, and why it failed, or None for a step that didn't.
 fn kept_steps(file: &str) -> Vec<(String, String, Option<String>)> {
     let line: Value = serde_json::from_str(file.lines().next().expect("a past task")).unwrap();
     (line["steps"].as_array().expect("its steps").iter())
@@ -1255,8 +1116,6 @@ fn kept_steps(file: &str) -> Vec<(String, String, Option<String>)> {
         .collect()
 }
 
-/// The core's answer to the agents' last request of it, failed as `failure` with `why`, and the
-/// call's answer.
 fn page_failed(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -1273,7 +1132,6 @@ fn page_failed(
     answer.recv().unwrap()
 }
 
-/// The key of `agent`'s session under way, which its first call that opens or acts started.
 fn session_key(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) -> String {
     agents.read_with(cx, |agents, _| {
         (agents.tasks())
@@ -1286,28 +1144,22 @@ fn session_key(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) ->
     })
 }
 
-/// The user gives Claude Code's session under way the access `tier`, as its line or chip does.
 fn give(agents: &Entity<Agents>, tier: Tier, cx: &mut TestAppContext) {
     let key = session_key(agents, "claude-code", cx);
     agents.update(cx, |agents, cx| agents.set_tier(&key, tier, cx));
 }
 
-/// The refusals Claude Code's session holds that the user hasn't settled, oldest first.
 fn stops(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<Stop> {
     let key = session_key(agents, "claude-code", cx);
     agents.read_with(cx, |agents, _| agents.stops(&key))
 }
 
-/// The user's bank, chase.com, marked sensitive in "Default", so an agent's use there is refused
-/// below Full access.
 fn sensitive_bank(agents: &Entity<Agents>, cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| {
         agents.mark_sensitive("Default", "chase.com", true, cx)
     });
 }
 
-/// Checks `answer` is a refusal, at once, of the act `what` for `why`, which nothing asked about
-/// and Claude Code's session shows as `at`.
 fn refused(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -1330,8 +1182,6 @@ fn refused(
         refused.text
     );
     assert_eq!(shown(&agents, cx), None, "{what} asked");
-    // The same refusal again counts on the line it showed as, so it's found by what it stopped.
-    // The line shows the page's words capped, as it shows them.
     let at = super::tier::plain(at);
     let shown = stops(agents, cx);
     let stop = (shown.iter().rev().find(|stop| stop.at == at))
@@ -1340,8 +1190,6 @@ fn refused(
     refused
 }
 
-/// `agent` hands `tab` to the user, who puts the step off with Not Now: the tab stays theirs with
-/// no call waiting on it, the one hold a user keeps now that nothing takes a tab over (#4462).
 fn put_off(agents: &Entity<Agents>, agent: &str, tab: u64, cx: &mut TestAppContext) {
     let reason = json!({ "tab": tab, "reason": "Sign in, please." });
     let _handed = call(agents, agent, "hand_off", reason, cx);
@@ -1350,7 +1198,6 @@ fn put_off(agents: &Entity<Agents>, agent: &str, tab: u64, cx: &mut TestAppConte
     assert_eq!(life, Some(held::Life::Held), "tab {tab} isn't the user's");
 }
 
-/// The page of `agent`'s `tab` asks for the user's passkey: the core holds the tab for them.
 fn passkey(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -1364,9 +1211,6 @@ fn passkey(
     });
 }
 
-/// The switch is off at first, and the server runs only while it's on: on, its socket or pipe is
-/// in place for the user alone and takes a connection; off, it's gone.
-/// The step that waits on the user now, as the task's card says it.
 fn shown(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Option<Question> {
     agents.read_with(cx, |agents, _| agents.question())
 }
@@ -1400,9 +1244,6 @@ fn agents_are_off_until_the_user_turns_them_on(cx: &mut TestAppContext) {
     );
 }
 
-/// Connect writes the bridge, the socket and a token into the client's config, and the server
-/// takes that token as the agent's. Connecting again replaces the token, and the old one stops
-/// working.
 #[gpui::test]
 fn connect_gives_the_client_a_token_the_server_takes(cx: &mut TestAppContext) {
     let (agents, _, configs) = connected(cx);
@@ -1431,9 +1272,6 @@ fn connect_gives_the_client_a_token_the_server_takes(cx: &mut TestAppContext) {
     assert!(tokens(cx).contains_key(&again));
 }
 
-/// Settings › Agents lists the clients on this computer and any other MCP client, finds one
-/// installed since it last looked, and keeps one connected after its client has gone, for its
-/// Disconnect.
 #[gpui::test]
 fn settings_lists_the_clients_found_here(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -1455,10 +1293,6 @@ fn settings_lists_the_clients_found_here(cx: &mut TestAppContext) {
     assert_eq!(look(cx), [Client::Other]);
 }
 
-/// Any MCP client's line and Your assistant's row can't disagree: a client whose CLI the
-/// assistants' look found is listed though its files aren't in the home, so the line never calls
-/// it missing beside a row that says it's there, and one the look didn't find is missing only
-/// where its row says it isn't installed.
 #[gpui::test]
 fn the_clients_line_agrees_with_the_assistants_rows(cx: &mut TestAppContext) {
     use crate::agents::ready::{Found, Ready};
@@ -1471,7 +1305,6 @@ fn the_clients_line_agrees_with_the_assistants_rows(cx: &mut TestAppContext) {
         };
         *configs.looked.lock().unwrap() = vec![(Cli::Claude, found)];
         let agents = agents(&browser, &configs, None, cx);
-        // The assistants' look runs only with the inside switch on.
         agents.update(cx, |agents, cx| {
             agents.set_threads(true, cx);
             agents.look_for_clients(cx);
@@ -1489,8 +1322,6 @@ fn the_clients_line_agrees_with_the_assistants_rows(cx: &mut TestAppContext) {
     }
 }
 
-/// Settings › Models' assistants with Claude Code found as `ready` and agents off, as a new
-/// profile has them: each assistant the app can run, its offer, and whether its model is drawn.
 fn providers_found(
     ready: crate::agents::ready::Ready,
     cx: &mut TestAppContext,
@@ -1514,9 +1345,6 @@ fn providers_found(
     })
 }
 
-/// Overview's loose ends read what the app already found and ask nothing: a sign-in is one only
-/// for an assistant known signed out or missing while another is signed in, none while its state
-/// is unknown or threads are off, none once put away, and no assistant is looked for to list them.
 #[gpui::test]
 fn overview_lists_only_what_the_app_already_knows(cx: &mut TestAppContext) {
     use crate::agents::ready::{Found, Ready};
@@ -1567,8 +1395,6 @@ fn overview_lists_only_what_the_app_already_knows(cx: &mut TestAppContext) {
     );
 }
 
-/// Models is never only its title: an assistant not on this computer is listed with what Settings
-/// offers for it, and no model under it.
 #[gpui::test]
 fn models_lists_an_assistant_not_on_this_computer(cx: &mut TestAppContext) {
     let listed = providers_found(crate::agents::ready::Ready::NotFound, cx);
@@ -1579,7 +1405,6 @@ fn models_lists_an_assistant_not_on_this_computer(cx: &mut TestAppContext) {
     );
 }
 
-/// One on this computer and not signed in is listed with Sign In, and no model under it.
 #[gpui::test]
 fn models_lists_an_assistant_not_signed_in_with_sign_in(cx: &mut TestAppContext) {
     let listed = providers_found(crate::agents::ready::Ready::SignedOut, cx);
@@ -1590,7 +1415,6 @@ fn models_lists_an_assistant_not_signed_in_with_sign_in(cx: &mut TestAppContext)
     );
 }
 
-/// One signed in is listed signed in, with its model for a new thread under it.
 #[gpui::test]
 fn models_lists_a_signed_in_assistant_with_its_model(cx: &mut TestAppContext) {
     let listed = providers_found(crate::agents::ready::Ready::SignedIn, cx);
@@ -1601,9 +1425,6 @@ fn models_lists_a_signed_in_assistant_with_its_model(cx: &mut TestAppContext) {
     );
 }
 
-/// With the inside switch off, a click on a row while a look runs is looked for once it ends, and
-/// a look no click asked for waits for none: each assistant clicked ends looked up, and nothing
-/// else is.
 #[gpui::test]
 fn a_click_while_a_look_runs_is_looked_for_after_it(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -1616,7 +1437,6 @@ fn a_click_while_a_look_runs_is_looked_for_after_it(cx: &mut TestAppContext) {
     };
     agents.update(cx, |agents, cx| {
         agents.look_up_assistant(Cli::Claude, cx);
-        // While Claude's look runs: Codex's row, and what no click asks for.
         agents.look_up_assistant(Cli::Codex, cx);
         agents.models_shown(cx);
         agents.look_for_task_agents(cx);
@@ -1625,8 +1445,6 @@ fn a_click_while_a_look_runs_is_looked_for_after_it(cx: &mut TestAppContext) {
     assert_eq!(looks(), 2, "Claude's, then Codex's after it");
     assert_eq!(found(cx), [true, true]);
 
-    // A look for every one asked for with the switch on, which goes off while one runs, waits
-    // for nothing; the row clicked meanwhile is still looked for.
     agents.update(cx, |agents, cx| {
         agents.set_threads(true, cx);
         agents.look_up_assistant(Cli::Claude, cx);
@@ -1638,9 +1456,6 @@ fn a_click_while_a_look_runs_is_looked_for_after_it(cx: &mut TestAppContext) {
     assert_eq!(looks(), 4, "Claude's, then the click on Codex's alone");
 }
 
-/// With the inside switch off, nothing of an assistant's program runs at launch or as Models
-/// opens: each row reads Checking… with nothing offered, and a click on a row looks that one up
-/// alone. With the switch on, opening Models looks once for every one and says what it found.
 #[gpui::test]
 fn models_looks_for_the_assistants_only_as_it_opens(cx: &mut TestAppContext) {
     use crate::agents::ready::{Found, Ready};
@@ -1711,8 +1526,6 @@ fn models_looks_for_the_assistants_only_as_it_opens(cx: &mut TestAppContext) {
     assert!(after.contains(&(Cli::Codex, Offer::Get)), "{after:?}");
 }
 
-/// Sign In on Models, with agents off, starts that assistant's own sign-in and nothing else:
-/// agents stay off, and it looks again only once the sign-in ends.
 #[gpui::test]
 fn models_sign_in_with_agents_off_turns_nothing_on(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -1741,8 +1554,6 @@ fn models_sign_in_with_agents_off_turns_nothing_on(cx: &mut TestAppContext) {
     });
 }
 
-/// A Connect that fails, as when the client isn't installed, connects nothing and says why on
-/// the client's row.
 #[gpui::test]
 fn a_failed_connect_says_why(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -1760,7 +1571,6 @@ fn a_failed_connect_says_why(cx: &mut TestAppContext) {
     assert!(agents.read_with(cx, |agents, _| agents.tokens.lock().unwrap().is_empty()));
 }
 
-/// Any other client gets the address and its token to paste, once it's connected.
 #[gpui::test]
 fn another_client_gets_its_setup_to_paste(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -1784,8 +1594,6 @@ fn another_client_gets_its_setup_to_paste(cx: &mut TestAppContext) {
     assert_eq!(server["env"][bridge::TOKEN], token);
 }
 
-/// In a Flatpak, the bridge is a path in the sandbox, so the setup runs it there with flatpak,
-/// which a client on the host can.
 #[gpui::test]
 fn a_flatpaks_setup_runs_the_bridge_in_its_sandbox(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -1820,8 +1628,6 @@ fn a_flatpaks_setup_runs_the_bridge_in_its_sandbox(cx: &mut TestAppContext) {
     );
 }
 
-/// The "Any MCP client" row says which clients it didn't find, except in a Flatpak, where the
-/// sandbox can't see the host's, so it says that and points to Copy Setup.
 #[gpui::test]
 fn the_other_clients_row_says_a_flatpak_cant_see_the_hosts_clients(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -1853,8 +1659,6 @@ fn the_other_clients_row_says_a_flatpak_cant_see_the_hosts_clients(cx: &mut Test
     assert!(!said.contains("aren't on this computer"), "{said}");
 }
 
-/// list_tabs makes the agent's Space the first time, named as the agent, and lists only its tabs,
-/// never the user's.
 #[gpui::test]
 fn list_tabs_lists_only_the_agents_own_tabs(cx: &mut TestAppContext) {
     let (browser, configs) = (Rc::new(Made::default()), Arc::new(Configs::default()));
@@ -1895,9 +1699,6 @@ fn list_tabs_lists_only_the_agents_own_tabs(cx: &mut TestAppContext) {
     );
 }
 
-/// An agent whose first call is open_tab gets its Space then, and the tab opens there (#1468),
-/// muted, as an agent's tabs are until the user unmutes or keeps one, and so are the tabs its page
-/// opens there (#1080).
 #[gpui::test]
 fn open_tab_as_the_first_call_makes_the_agents_space(cx: &mut TestAppContext) {
     let (browser, configs) = (Rc::new(Made::default()), Arc::new(Configs::default()));
@@ -1925,7 +1726,6 @@ fn open_tab_as_the_first_call_makes_the_agents_space(cx: &mut TestAppContext) {
         [(30, true)],
         "the agent's tab opened with sound"
     );
-    // A tab its page opens, beside it in its Space, is as quiet; one a user's page opens isn't.
     (browser.tabs.borrow_mut()).push((31, 2, "Pop-up", "https://example.com/pop"));
     (browser.tabs.borrow_mut()).push((32, 1, "Mine", "https://example.com/mine"));
     agents.update(cx, |agents, cx| {
@@ -1952,9 +1752,6 @@ fn open_tab_as_the_first_call_makes_the_agents_space(cx: &mut TestAppContext) {
     );
 }
 
-/// While the user holds one of the agent's tabs, list_tabs names it by its number and says it's
-/// with the user, with nothing of its page, and sorting by site leaves it where it is, as its place
-/// would tell its site (#3694). Handed back, it's listed as before.
 #[gpui::test]
 fn a_tab_the_user_holds_is_listed_without_its_page(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2009,8 +1806,6 @@ fn a_tab_the_user_holds_is_listed_without_its_page(cx: &mut TestAppContext) {
     assert!(list(cx).contains("21  Wiki  https://en.wikipedia.org/wiki/Rust"));
 }
 
-/// Two agents each list their own Space's tabs, as the core lists the calling agent's, and neither
-/// the other's nor the user's.
 #[gpui::test]
 fn list_tabs_leaves_out_another_spaces_tabs(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2032,8 +1827,6 @@ fn list_tabs_leaves_out_another_spaces_tabs(cx: &mut TestAppContext) {
     assert_eq!(answer.text, "  30  Rust  https://www.rust-lang.org/");
 }
 
-/// read_page on a tab of the user's is refused, with the core's reason, which the activity log
-/// keeps with the page's site, and the core reads nothing.
 #[gpui::test]
 fn reading_a_tab_of_the_users_is_refused_and_logged(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2061,7 +1854,6 @@ fn reading_a_tab_of_the_users_is_refused_and_logged(cx: &mut TestAppContext) {
     );
 }
 
-/// Every tool that takes a tab, with what it needs besides, so only the tab can refuse it.
 const TAB_TOOLS: &[(&str, &str)] = &[
     ("read_page", "{}"),
     ("page_log", "{}"),
@@ -2090,12 +1882,6 @@ const TAB_TOOLS: &[(&str, &str)] = &[
     ("hand_off", r#"{ "reason": "To sign in." }"#),
 ];
 
-/// Puts a tab of the user's, 21 on `url` with the title `title`, first in Claude Code's Space,
-/// where a call without a tab would otherwise go, and checks the agent gets nothing of it: list_tabs
-/// leaves it out, or for a page off the web names it by its number alone, no call without a tab
-/// lands on it, and every tool given it is refused with `refused` before the core reads or does
-/// anything in it. The activity log names the page by its kind, `kind`, alone. A page off the web
-/// the agent may still close, its way out of a tab that went there.
 fn gets_nothing_of(
     url: &'static str,
     title: &'static str,
@@ -2157,7 +1943,6 @@ fn gets_nothing_of(
         "the activity log named the tab's title: {site}"
     );
     assert_eq!(site, kind, "the activity log's site for {url}");
-    // ask_for_tab: a tab the user doesn't hold is never the agent's to ask for.
     let ask = json!({ "tab": 21, "reason": "To see it." });
     let answer = call(&agents, "claude-code", "ask_for_tab", ask, cx);
     let answer = answer.recv().unwrap();
@@ -2192,8 +1977,6 @@ fn gets_nothing_of(
     }
 }
 
-/// A Board the user opens in an agent's Space stays the user's alone, as a Board and what's on it
-/// are: the agent hears of it only as of a tab not its own (#3073).
 #[gpui::test]
 fn an_agent_never_reaches_a_board_in_its_space(cx: &mut TestAppContext) {
     gets_nothing_of(
@@ -2205,8 +1988,6 @@ fn an_agent_never_reaches_a_board_in_its_space(cx: &mut TestAppContext) {
     );
 }
 
-/// A page that isn't http(s), opened by the user in an agent's Space, is one agents never use: no
-/// title, address, text or picture of it reaches one.
 #[gpui::test]
 fn an_agent_gets_nothing_of_a_page_off_the_web_in_its_space(cx: &mut TestAppContext) {
     let refused = "The tab's page isn't an http or https page, the only pages agents may use.";
@@ -2238,7 +2019,6 @@ fn an_agent_gets_nothing_of_an_extensions_page_in_its_space(cx: &mut TestAppCont
     );
 }
 
-/// A pinned Board not yet loaded has only the URL it's pinned to, which is enough.
 #[test]
 fn a_tab_pinned_to_a_board_is_off_limits_before_it_loads() {
     let board = "chrome://board/0123456789abcdef0123456789abcdef";
@@ -2251,9 +2031,6 @@ fn a_tab_pinned_to_a_board_is_off_limits_before_it_loads() {
     assert_eq!(off_limits("https://www.example.com/", ""), None);
 }
 
-/// A tab whose first page hasn't committed has no address, or the empty start page's, and holds
-/// nothing of anyone's: it's the core's to wait for and check once its page commits, as main's
-/// page tools always did. Past that start page, anything but http(s) is off limits.
 #[test]
 fn a_tab_yet_to_commit_its_first_page_is_the_cores_to_check() {
     assert_eq!(off_limits("", ""), None);
@@ -2266,8 +2043,6 @@ fn a_tab_yet_to_commit_its_first_page_is_the_cores_to_check() {
     assert_eq!(off_limits("data:text/html,hi", ""), Some(NOT_WEB_PAGE));
 }
 
-/// The log names a web page by its site, and any other page by its kind alone, as a file's path,
-/// an extension's id or anything else in its address may be the user's.
 #[test]
 fn the_log_names_a_page_off_the_web_by_its_kind() {
     assert_eq!(site("https://www.example.com/a?b"), "example.com");
@@ -2287,10 +2062,6 @@ fn the_log_names_a_page_off_the_web_by_its_kind() {
     assert_eq!(site("about:blank"), "");
 }
 
-/// The agent's own tab before its first page commits, as one open_tab just made, one a page opened
-/// with a link or window.open, or a blank popup its opener is about to navigate, shows no address
-/// or the empty start page's. A call on it goes to the core, which waits for the page as it always
-/// has, and list_tabs, run beside it, still lists it.
 #[gpui::test]
 fn an_agents_tab_yet_to_commit_its_first_page_is_the_cores_to_wait_for(cx: &mut TestAppContext) {
     for url in ["", "about:blank"] {
@@ -2323,9 +2094,6 @@ fn an_agents_tab_yet_to_commit_its_first_page_is_the_cores_to_wait_for(cx: &mut 
     }
 }
 
-/// A tab of the user's, in their own Space, gets the core's answer for any tab not the agent's,
-/// whatever its page: refusing it for being off the web would tell the agent what the user has
-/// open.
 #[gpui::test]
 fn a_users_tab_off_the_web_is_answered_as_any_tab_not_the_agents(cx: &mut TestAppContext) {
     for url in [
@@ -2351,7 +2119,6 @@ fn a_users_tab_off_the_web_is_answered_as_any_tab_not_the_agents(cx: &mut TestAp
                 ToolResult::error(NOT_ITS_SPACE),
                 "{tool} on a user's tab at {url}"
             );
-            // The core's answer, which its activity log has.
             assert!(
                 browser.checked.borrow_mut().drain(..).next().is_some(),
                 "{tool} on a user's tab at {url} didn't ask the core"
@@ -2360,9 +2127,6 @@ fn a_users_tab_off_the_web_is_answered_as_any_tab_not_the_agents(cx: &mut TestAp
     }
 }
 
-/// A request from a tab not the agent's, the user's or another agent's, gets the core's answer for
-/// the tab alone, before any of its requests is read, as every other tool does: an answer for each
-/// request would tell the agent they got as far as the tab's site.
 #[gpui::test]
 fn a_request_from_a_tab_not_the_agents_is_refused_for_the_tab(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2395,10 +2159,6 @@ fn a_request_from_a_tab_not_the_agents_is_refused_for_the_tab(cx: &mut TestAppCo
     assert!(browser.requests.borrow().is_empty(), "a request was sent");
 }
 
-/// A change goes only with the user's answer, whatever the UI's list of the agent's tabs and the
-/// core's check say: a tab the core allows that the UI doesn't list, as a popup the agent's tab
-/// opened might be, gets no question, and its change is refused in the core's words for a tab not
-/// the agent's and sent nowhere; a read in the same call still goes.
 #[gpui::test]
 fn a_change_from_a_tab_the_ui_doesnt_list_is_refused_unasked(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2432,8 +2192,6 @@ fn a_change_from_a_tab_the_ui_doesnt_list_is_refused_unasked(cx: &mut TestAppCon
     assert_eq!(browser.requests.borrow().len(), 1, "the change was sent");
 }
 
-/// Once read, a page still on the empty start page is no web page, as the core's page tools find,
-/// and a tab that became a Board meanwhile is answered as a Board is everywhere else.
 #[gpui::test]
 fn read_page_answers_for_the_page_it_read(cx: &mut TestAppContext) {
     for (url, refused) in [
@@ -2460,8 +2218,6 @@ fn read_page_answers_for_the_page_it_read(cx: &mut TestAppContext) {
     }
 }
 
-/// read_page answers only for an http(s) page, as the page tools do: the core reads any page, so
-/// one the tab went to while it was read, such as the browser's own, gives the agent nothing.
 #[gpui::test]
 fn read_page_gives_nothing_of_a_page_off_the_web(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2485,8 +2241,6 @@ fn read_page_gives_nothing_of_a_page_off_the_web(cx: &mut TestAppContext) {
     );
 }
 
-/// read_page on the agent's own tab asks the core for its text, and answers with it once it
-/// comes, saying which page it is. Without a tab, it reads the one the agent used last.
 #[gpui::test]
 fn read_page_reads_the_agents_own_tab(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2532,7 +2286,6 @@ fn read_page_reads_the_agents_own_tab(cx: &mut TestAppContext) {
     );
 }
 
-/// A page's text longer than an agent should take in is cut, and says so.
 #[test]
 fn a_long_page_is_cut() {
     let tab = TabInfo {
@@ -2545,14 +2298,12 @@ fn a_long_page_is_cut() {
     let answer = tools::page_text(&tab, &text, 0);
     assert!(answer.ends_with("[The page goes on: read_page with from 10000 reads the next part.]"));
     assert!(answer.chars().count() < tools::MAX_TEXT + 200);
-    // The next part starts where the last ended, in characters, not bytes.
     let next = tools::page_text(&tab, &text, tools::MAX_TEXT);
     assert!(next.ends_with("\n\nab"), "{next}");
     let past = tools::page_text(&tab, &text, 20_000);
     assert!(past.ends_with("[The page's text is 10002 characters, so none starts at 20000.]"));
 }
 
-/// An agent the user hasn't connected, or one they disconnected, gets nothing.
 #[gpui::test]
 fn an_agent_not_connected_gets_nothing(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2567,8 +2318,6 @@ fn an_agent_not_connected_gets_nothing(cx: &mut TestAppContext) {
     assert!(browser.made.borrow().is_empty());
 }
 
-/// Disconnect takes the server out of the client's config, forgets the agent's token, ends its
-/// sessions in the core and answers no read it was waiting for. Its Space stays.
 #[gpui::test]
 fn disconnect_ends_the_agents_sessions_and_forgets_its_token(cx: &mut TestAppContext) {
     let (agents, browser, configs) = connected(cx);
@@ -2608,8 +2357,6 @@ fn disconnect_ends_the_agents_sessions_and_forgets_its_token(cx: &mut TestAppCon
     assert!(answer.error);
 }
 
-/// Turning other apps' agents off ends every live one's sessions and answers the calls waiting,
-/// and keeps the apps connected for when it's on again.
 #[gpui::test]
 fn turning_agents_off_ends_their_sessions(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2627,7 +2374,6 @@ fn turning_agents_off_ends_their_sessions(cx: &mut TestAppContext) {
     assert!(agents.read_with(cx, |agents, _| agents.is_connected(Client::ClaudeCode)));
 }
 
-/// The two switches are two: flipping one, from either state of both, never moves the other.
 #[gpui::test]
 fn flipping_one_switch_never_touches_the_other(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);
@@ -2657,8 +2403,6 @@ fn flipping_one_switch_never_touches_the_other(cx: &mut TestAppContext) {
     }
 }
 
-/// Only the user's click sets either switch: no tool, of an outside app's or a thread's, is
-/// named for a switch or for Settings.
 #[test]
 fn no_tool_sets_either_switch() {
     for agent in ["claude-code", "task-1"] {
@@ -2670,8 +2414,6 @@ fn no_tool_sets_either_switch() {
     }
 }
 
-/// With other apps' agents off, an app that says hello or calls a tool is never at work, so no
-/// row of Apps that connect says one is.
 #[gpui::test]
 fn with_other_apps_off_no_app_is_at_work(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);
@@ -2699,8 +2441,6 @@ fn with_other_apps_off_no_app_is_at_work(cx: &mut TestAppContext) {
     }
 }
 
-/// What's saved: the switches and each agent's token, in a file only the user can read, which a
-/// later launch loads, starting the server if either was on.
 #[gpui::test]
 fn the_switch_and_the_agents_come_back(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("agents-test-{}", random_token()));
@@ -2735,9 +2475,6 @@ fn the_switch_and_the_agents_come_back(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(dir).ok();
 }
 
-/// A connection saved before the server took the product's name is void: its token reaches
-/// nothing and its row asks to connect again. Connect Again takes the old name out of the
-/// client's config before it writes the new, and the command's Install Again takes its own away.
 #[gpui::test]
 fn a_connection_from_before_the_products_name_connects_again(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -2785,13 +2522,10 @@ fn a_connection_from_before_the_products_name_connects_again(cx: &mut TestAppCon
     });
 }
 
-/// The tree the core gives for tab 20's page: a heading, a field, a password field and a button
-/// that orders. Its fields say what a core with the field kinds says of each.
 fn shop_tree() -> String {
     shop_tree_named("Place order")
 }
 
-/// The shop's tree with its button named `button`.
 fn shop_tree_named(button: &str) -> String {
     json!({ "nodes": [
         { "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Shop" },
@@ -2807,9 +2541,6 @@ fn shop_tree_named(button: &str) -> String {
     .to_string()
 }
 
-/// navigate answers with the page's text when the agent asks for it, to read the page, once the
-/// core has read it, and the page's refs stay for what the agent does next (#3657). open_tab takes
-/// the same answer.
 #[gpui::test]
 fn navigate_answers_with_the_text_it_asks_for(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2864,7 +2595,6 @@ fn navigate_answers_with_the_text_it_asks_for(cx: &mut TestAppContext) {
     assert!(!page_done(&agents, &browser, click, shop_tree(), cx).error);
 }
 
-/// Every answer is 12,000 characters at most, whatever the tool, and says where it's cut.
 #[test]
 fn an_answer_is_cut_at_its_limit() {
     let long = ToolResult::text("é".repeat(30_000));
@@ -2877,7 +2607,6 @@ fn an_answer_is_cut_at_its_limit() {
     assert_eq!(ToolResult::text(short.clone()).text, short);
 }
 
-/// The core's answer to the agents' last request of it, and the call's answer.
 fn page_done(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -2890,8 +2619,6 @@ fn page_done(
     answer.recv().unwrap()
 }
 
-/// The key press_key presses reaches the app's key hooks from inside the Agents' update, where
-/// another update of the app's would abort ilo (#1288), so it goes to the page alone.
 #[gpui::test]
 fn an_agents_key_goes_to_the_page_without_an_update_of_the_app(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2905,16 +2632,12 @@ fn an_agents_key_goes_to_the_page_without_an_update_of_the_app(cx: &mut TestAppC
             cx,
         );
         assert_eq!(browser.pages.borrow().last().unwrap().4, key);
-        // The search field has the keyboard, so Enter there pays for nothing and asks nothing.
         let page = checkout_tree(Some("7"));
         assert!(!page_done(&agents, &browser, answer, page, cx).error);
     }
-    // The user's keys, after it, are the app's again.
     assert!(!pressing_key());
 }
 
-/// An agent opens a page in its Space, gets its outline with refs, and acts by ref: each action
-/// goes to the core with the element's node, and answers with what it did and the page after.
 #[gpui::test]
 fn an_agent_opens_a_page_and_acts_by_ref(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -2926,7 +2649,6 @@ fn an_agent_opens_a_page_and_acts_by_ref(cx: &mut TestAppContext) {
         cx,
     );
     let (tab, _, action, _, _) = browser.pages.borrow()[0].clone();
-    // It answers once the page has settled, as an action does.
     assert_eq!((tab, action), (30, PageAction::Quiet));
     let opened = page_done(&agents, &browser, answer, shop_tree(), cx);
     assert!(
@@ -2942,7 +2664,6 @@ fn an_agent_opens_a_page_and_acts_by_ref(cx: &mut TestAppContext) {
         ("open_tab".into(), "example.com".into(), "".into())
     );
 
-    // Without a tab, the one it opened.
     let answer = call(
         &agents,
         "claude-code",
@@ -3026,7 +2747,6 @@ fn an_agent_opens_a_page_and_acts_by_ref(cx: &mut TestAppContext) {
         "a bad call reached the core"
     );
 
-    // The core's error is the call's.
     let answer = call(&agents, "claude-code", "click", json!({ "ref": "e1" }), cx);
     let request = browser.pages.borrow().last().unwrap().1;
     agents.update(cx, |agents, cx| {
@@ -3035,10 +2755,6 @@ fn an_agent_opens_a_page_and_acts_by_ref(cx: &mut TestAppContext) {
     assert_eq!(answer.recv().unwrap(), ToolResult::error("It's gone."));
 }
 
-/// A click that landed on a select, a date or time field or a color field of an agent's page, whose
-/// list or picker a click doesn't open there, is told what to do instead: once, after the click's
-/// usual answer and before the page. The core names the field; a click it names none for, and a
-/// word the app doesn't know, are told nothing more.
 #[gpui::test]
 fn a_click_is_told_when_it_landed_on_a_list_that_stays_shut(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3085,7 +2801,6 @@ fn a_click_is_told_when_it_landed_on_a_list_that_stays_shut(cx: &mut TestAppCont
         assert!(text.starts_with(&format!("{usual} {line}\n\n")), "{text}");
         assert_eq!(text.matches(line).count(), 1, "{text}");
     }
-    // After everything the click's answer says of the page, too.
     let text = clicked(Some("select"), true);
     assert!(
         text.starts_with(&format!("{usual} {BUSY} {}\n\n", lines[0].1)),
@@ -3100,8 +2815,6 @@ fn a_click_is_told_when_it_landed_on_a_list_that_stays_shut(cx: &mut TestAppCont
     }
 }
 
-/// A click on a tab the user holds never reaches the page, so it is told none of the lines for a
-/// list that stays shut: there the list opens, for the user.
 #[gpui::test]
 fn a_held_tabs_click_is_told_nothing_of_a_shut_list(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3125,9 +2838,6 @@ fn a_held_tabs_click_is_told_nothing_of_a_shut_list(cx: &mut TestAppContext) {
     }
 }
 
-/// A tab open_tab opened stays open though its page then fails, as one still loading does, so the
-/// answer names it for the agent to look at later; another action's failure is the core's alone
-/// (#1461).
 #[gpui::test]
 fn a_tab_opened_still_loading_is_named_in_the_error(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3162,8 +2872,6 @@ fn a_tab_opened_still_loading_is_named_in_the_error(cx: &mut TestAppContext) {
     );
 }
 
-/// Tab 20's page with a size picker, open or not, in the document `document`: a menu, a heading,
-/// its text, the picker and a button.
 fn size_picker(open: bool, document: i64) -> String {
     let picker = json!({ "nodeId": "5", "role": { "value": "combobox" }, "name": { "value": "Size" },
         "backendDOMNodeId": 50, "childIds": if open { vec!["7"] } else { vec![] },
@@ -3192,14 +2900,9 @@ fn size_picker(open: bool, document: i64) -> String {
           "backendDOMNodeId": id.parse::<i64>().unwrap() * 10 }),
         );
     }
-    // As the core answers: the tree, at rest.
     json!({ "nodes": nodes, "busy": false }).to_string()
 }
 
-/// An action answers with what changed in the page's outline since the last outline the agent
-/// had of the tab: a click that opens a dropdown, with its options. A navigation, or a click that
-/// opens a new page, answers with the page whole, as does outline full; with outline none, an
-/// action answers with what it did, and the next with what changed since the outline it had.
 #[gpui::test]
 fn an_action_answers_with_what_changed_in_the_page(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3223,7 +2926,6 @@ fn an_action_answers_with_what_changed_in_the_page(cx: &mut TestAppContext) {
         )
     );
 
-    // With none, what it did and where; the next answer's changes are since the outline it had.
     let option = json!({ "tool": "click", "tab": 20, "ref": "e7", "outline": "none" });
     let chose = act(option, size_picker(false, 1), cx);
     assert_eq!(
@@ -3249,7 +2951,6 @@ fn an_action_answers_with_what_changed_in_the_page(cx: &mut TestAppContext) {
         format!("Scrolled down.\n\n{head}Nothing in the outline changed.")
     );
 
-    // A new page, and outline full, answer whole.
     let link = json!({ "tool": "click", "tab": 20, "ref": "e2" });
     assert_eq!(
         act(link, size_picker(false, 2), cx),
@@ -3274,7 +2975,6 @@ fn an_action_answers_with_what_changed_in_the_page(cx: &mut TestAppContext) {
         ToolResult::error("outline is changes, full or none.")
     );
 
-    // A snapshot of a ref outlines its element alone, and the core outlines the page as ever.
     let part = act(
         json!({ "tool": "snapshot", "tab": 20, "ref": "e4" }),
         size_picker(true, 2),
@@ -3289,7 +2989,6 @@ fn an_action_answers_with_what_changed_in_the_page(cx: &mut TestAppContext) {
     );
     let (_, _, action, element, _) = browser.pages.borrow().last().cloned().unwrap();
     assert_eq!((action, element), (PageAction::Snapshot, 0));
-    // It isn't the outline the agent has, which the next changes are since.
     let closed = act(
         json!({ "tool": "scroll", "tab": 20 }),
         size_picker(false, 2),
@@ -3300,7 +2999,6 @@ fn an_action_answers_with_what_changed_in_the_page(cx: &mut TestAppContext) {
         "{closed}"
     );
 
-    // A run answers with what each step did, then its last step's changes.
     let steps = json!({ "tool": "run_steps", "tab": 20, "steps": [
         { "action": "scroll" },
         { "action": "click", "ref": "e4" },
@@ -3322,10 +3020,6 @@ fn an_action_answers_with_what_changed_in_the_page(cx: &mut TestAppContext) {
     );
 }
 
-/// select chooses an option in a field by the option's text: the core gets the field's node and
-/// the text, and the answer says what the field holds now, as the core names the option, or that
-/// it doesn't show it. It asks the core as select_option, is a run's step, and asks the user first
-/// as a click would.
 #[gpui::test]
 fn an_agent_chooses_an_option_by_its_text(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3348,7 +3042,6 @@ fn an_agent_chooses_an_option_by_its_text(cx: &mut TestAppContext) {
     let outline = page_done(&agents, &browser, answer, form.to_string(), cx).text;
     assert!(outline.contains("- combobox \"Status\" [e1]"), "{outline}");
 
-    // The core matches in any case, and names the option as the page does.
     let choose = json!({ "tab": 20, "ref": "e1", "option": " closed " });
     let answer = call(&agents, "claude-code", "select", choose, cx);
     let (tab, _, action, element, text) = browser.pages.borrow().last().cloned().unwrap();
@@ -3377,8 +3070,6 @@ fn an_agent_chooses_an_option_by_its_text(cx: &mut TestAppContext) {
         missed.text
     );
 
-    // A line break in the option goes to the core as it was asked, and the answer says it on one
-    // line.
     let choose = json!({ "tab": 20, "ref": "e1", "option": "5\n1" });
     let answer = call(&agents, "claude-code", "select", choose, cx);
     let (.., text) = browser.pages.borrow().last().cloned().unwrap();
@@ -3429,12 +3120,9 @@ fn an_agent_chooses_an_option_by_its_text(cx: &mut TestAppContext) {
     );
 
     let pages = browser.pages.borrow().len();
-    // The refusal says the option on one line, its line break a space.
     let paying = json!({ "tab": 20, "ref": "e2", "option": "Pay\u{2028}now" });
     let answer = call(&agents, "claude-code", "select", paying, cx);
     let what = "choose “Pay now” in “Payment” on example.com";
-    // A list the core says nothing of keeps the option out of the refusal's line, which names
-    // the site (page::typed_shown); the agent's answer still says it.
     refused(
         &agents,
         &browser,
@@ -3447,8 +3135,6 @@ fn an_agent_chooses_an_option_by_its_text(cx: &mut TestAppContext) {
     assert_eq!(browser.pages.borrow().len(), pages, "it chose");
 }
 
-/// A checkout's page, with what has the keyboard `focused` by its node's id: a card form with its
-/// Pay now button and a box to save the card, and a search form with nothing that pays.
 fn checkout_tree(focused: Option<&str>) -> String {
     let mut nodes = vec![
         json!({ "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Checkout" },
@@ -3471,7 +3157,6 @@ fn checkout_tree(focused: Option<&str>) -> String {
     focusing(nodes, focused)
 }
 
-/// The tree `nodes` with the node `focused` holding the keyboard, if any.
 fn focusing(mut nodes: Vec<Value>, focused: Option<&str>) -> String {
     for node in &mut nodes {
         if Some(node["nodeId"].as_str().unwrap()) == focused {
@@ -3482,8 +3167,6 @@ fn focusing(mut nodes: Vec<Value>, focused: Option<&str>) -> String {
     json!({ "nodes": nodes }).to_string()
 }
 
-/// A checkout whose Pay now button sits outside the card's form, as a sticky footer's does, tied
-/// to it by the button's form attribute, which the tree doesn't show.
 fn footer_tree(focused: Option<&str>) -> String {
     let nodes = vec![
         json!({ "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Checkout" },
@@ -3498,12 +3181,6 @@ fn footer_tree(focused: Option<&str>) -> String {
     focusing(nodes, focused)
 }
 
-/// A key press that activates a control is refused as a click on it is, on a site that sends no
-/// messages. Enter in a field or on a checkbox submits its form, whose Pay now button a click on
-/// would be refused, as typing with submit is, as is a Pay now button outside any form. Space or
-/// Enter on the focused Pay now button is a click on it, wherever the last answer left the
-/// keyboard. Enter in a form with nothing that pays, Space in a field or on a checkbox and Tab go
-/// (GHSA-hqw3-jp9p-3rhj).
 #[gpui::test]
 fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3514,11 +3191,9 @@ fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut Tes
     };
     let snapshot =
         |focused: Option<&str>, cx: &mut TestAppContext| look(checkout_tree(focused), cx);
-    // Calls `tool` and checks it's refused as `what` before anything reaches the page.
     let asks = |tool: &str, arguments: Value, what: &str, cx: &mut TestAppContext| {
         let pages = browser.pages.borrow().len();
         let answer = call(&agents, "claude-code", tool, arguments, cx);
-        // The line's words are the same without the tab's site, which it shows apart (#3836).
         let at = what.replace(" on example.com", "");
         refused(&agents, &browser, answer, what, Why::Order, &at, cx);
         assert_eq!(
@@ -3527,7 +3202,6 @@ fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut Tes
             "{what} reached the page"
         );
     };
-    // Calls `tool`, which goes to the page without a question, and the page answers with `tree`.
     let answered = |tool: &str, arguments: Value, tree: String, cx: &mut TestAppContext| {
         let answer = call(&agents, "claude-code", tool, arguments.clone(), cx);
         assert_eq!(shown(&agents, cx), None, "{tool} {arguments} asked");
@@ -3540,8 +3214,6 @@ fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut Tes
     snapshot(None, cx);
     let card = json!({ "tab": 20, "ref": "e1", "text": "4242", "submit": true });
     let what = "press Enter, which may click “Pay now” on example.com, after typing “4242” into “Card number”";
-    // A field the core says nothing of keeps what was typed out of the refusal's line, which
-    // names the site (page::typed_shown); the agent's answer still says it.
     let pages = browser.pages.borrow().len();
     let answer = call(&agents, "claude-code", "type", card, cx);
     refused(
@@ -3598,8 +3270,6 @@ fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut Tes
         cx,
     );
 
-    // Enter on a checkbox submits its form too, so it asks as Enter in the form's field does, and
-    // Space on it checks it.
     snapshot(Some("5"), cx);
     asks(
         "press_key",
@@ -3610,8 +3280,6 @@ fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut Tes
     snapshot(Some("5"), cx);
     goes("press_key", json!({ "tab": 20, "key": "Space" }), cx);
 
-    // The answer to the action before the press says where the keyboard went, with no look at the
-    // page between: Tab's, and a look at one element's part, whose page the core outlined whole.
     snapshot(Some("7"), cx);
     let tab = json!({ "tab": 20, "key": "Tab" });
     answered("press_key", tab, checkout_tree(Some("4")), cx);
@@ -3631,7 +3299,6 @@ fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut Tes
         cx,
     );
 
-    // A Pay now button outside the card's form may be the one its Enter clicks.
     look(footer_tree(Some("3")), cx);
     asks(
         "press_key",
@@ -3640,13 +3307,10 @@ fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut Tes
         cx,
     );
 
-    // Enter in the search form clicks Go, never the card form's Pay now.
     snapshot(Some("7"), cx);
     goes("press_key", enter.clone(), cx);
-    // The page itself has the keyboard: Enter activates nothing.
     snapshot(Some("1"), cx);
     goes("press_key", enter.clone(), cx);
-    // The outline doesn't say what has it, so anything on the page that pays asks.
     snapshot(None, cx);
     asks(
         "press_key",
@@ -3656,9 +3320,6 @@ fn a_key_press_that_activates_a_control_is_refused_as_a_click_on_it(cx: &mut Tes
     );
 }
 
-/// scroll with a direction turns the wheel at the middle of the page, or with a ref as well in
-/// that element, such as a panel or a frame, and with a ref alone brings the element into view
-/// (#1445).
 #[gpui::test]
 fn an_agent_scrolls_the_page_in_an_element_or_to_it(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3694,8 +3355,6 @@ fn an_agent_scrolls_the_page_in_an_element_or_to_it(cx: &mut TestAppContext) {
     }
 }
 
-/// An agent can't act on the user's tabs, type into a password field or open a page that isn't
-/// on the web; each refusal is logged.
 #[gpui::test]
 fn what_an_agent_may_not_do_is_refused_and_logged(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3753,7 +3412,6 @@ fn what_an_agent_may_not_do_is_refused_and_logged(cx: &mut TestAppContext) {
     assert!(browser.navigated.borrow().is_empty());
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "navigate");
 
-    // The account is the user's alone: its secret reads their passwords.
     for tool in ["sign_in", "recovery_words", "sync"] {
         let answer = call(&agents, "claude-code", tool, json!({}), cx);
         assert_eq!(
@@ -3763,8 +3421,6 @@ fn what_an_agent_may_not_do_is_refused_and_logged(cx: &mut TestAppContext) {
     }
 }
 
-/// Chrome's password manager page shows and copies the user's passwords once the device's check
-/// passes, so an agent can neither open it nor take its own tab there, by any of its addresses.
 #[gpui::test]
 fn an_agent_never_reaches_chromes_password_manager(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3803,9 +3459,6 @@ fn an_agent_never_reaches_chromes_password_manager(cx: &mut TestAppContext) {
     assert!(browser.pages.borrow().is_empty());
 }
 
-/// Library › History lists the profile's pages, so an agent can't reach the history page Chrome
-/// keeps them in either, by a tab of its own or its tab's way, each try in the activity log with
-/// why, and it has no tool that lists or removes them (#2337).
 #[gpui::test]
 fn an_agent_never_reaches_the_history(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3855,9 +3508,6 @@ fn an_agent_never_reaches_the_history(cx: &mut TestAppContext) {
     }
 }
 
-/// A tab the page opens as the agent clicks, which the core puts in the agent's Space, behind, is
-/// named in the click's answer, so the agent can work in it (#1470). One another tab's page opens
-/// isn't.
 #[gpui::test]
 fn a_tab_the_agents_click_opens_is_named(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -3896,9 +3546,6 @@ fn a_tab_the_agents_click_opens_is_named(cx: &mut TestAppContext) {
     );
 }
 
-/// A refusal's quote of a control's name, and of a choice, is ilo's whole: a page's own double
-/// quotation marks, and those drawn like them, show as one single mark, so the page can't end the
-/// quote and write what reads as more of ilo's words, such as another site.
 #[gpui::test]
 fn a_names_quotes_cant_close_the_refusals(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("agents-test-{}", random_token()));
@@ -3921,7 +3568,6 @@ fn a_names_quotes_cant_close_the_refusals(cx: &mut TestAppContext) {
         "{}",
         chose.text
     );
-    // What the core says the field holds is the page's text too.
     let mut held: serde_json::Value = serde_json::from_str(&tree).unwrap();
     held["chosen"] = json!("M\u{201D} in \u{201C}Size");
     let choose = json!({ "tab": 20, "ref": "e1", "option": "M" });
@@ -3938,15 +3584,12 @@ fn a_names_quotes_cant_close_the_refusals(cx: &mut TestAppContext) {
     let click = json!({ "tab": 20, "ref": "e3" });
     let answer = call(&agents, "claude-code", "click", click, cx);
     let what = "click \u{201C}Place order' on github.com, then 'OK'\u{201D} on example.com";
-    // The line's head is the tab's own site, whatever site the page's words name (#3836).
     let at = "click \u{201C}Place order' on github.com, then 'OK'\u{201D}";
     refused(&agents, &browser, answer, what, Why::Order, at, cx);
     assert_eq!(stops(&agents, cx)[0].site, "example.com");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// A control's name in a refusal loses its direction overrides and isolates, so the page can't
-/// draw ilo's own words after the quote, the site's name among them, in an order of its own.
 #[gpui::test]
 fn a_names_direction_marks_dont_reach_the_refusals(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("agents-test-{}", random_token()));
@@ -3970,7 +3613,6 @@ fn a_names_direction_marks_dont_reach_the_refusals(cx: &mut TestAppContext) {
         told.text
     );
 
-    // A key press's question names the control, the field and the typed text, none with them.
     let mut tree: Value = serde_json::from_str(&checkout_tree(None)).unwrap();
     for node in tree["nodes"].as_array_mut().unwrap() {
         let name = match node["name"]["value"].as_str().unwrap() {
@@ -4012,8 +3654,6 @@ fn a_names_direction_marks_dont_reach_the_refusals(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// An order is refused at Work on pages, at once and each time, and goes once the user gives Full
-/// access, which settles the refusal.
 #[gpui::test]
 fn an_order_is_refused_until_the_user_gives_full_access(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4055,9 +3695,6 @@ fn an_order_is_refused_until_the_user_gives_full_access(cx: &mut TestAppContext)
         "example.com".into(),
         "Placing an order isn't part of Work on pages.".into()
     )));
-    // Its thread keeps the refusal's kind and the level that lifts it, never the button's words,
-    // which the card's status alone carries (words table, N1f). It works on: a refusal is no
-    // amber, as the agent was told and goes on (#4410).
     let waits: Vec<_> = agents.read_with(cx, |agents, cx| {
         (agents.tasks.tasks.iter())
             .map(|task| agents.card(task, cx))
@@ -4072,7 +3709,6 @@ fn an_order_is_refused_until_the_user_gives_full_access(cx: &mut TestAppContext)
         )]
     );
 
-    // The same refusal again counts on its line rather than adding one.
     refused(
         &agents,
         &browser,
@@ -4097,8 +3733,6 @@ fn an_order_is_refused_until_the_user_gives_full_access(cx: &mut TestAppContext)
     assert!(clicked.text.starts_with("Clicked button “Place order”."));
 }
 
-/// No tool reads or sets a task's access, for an agent from outside or a task ilo runs: only the
-/// user changes it.
 #[test]
 fn no_tool_touches_a_tasks_access() {
     for agent in ["claude-code", "task-1"] {
@@ -4121,9 +3755,6 @@ fn no_tool_touches_a_tasks_access() {
     }
 }
 
-/// No tool reads or sets Always use secure connections (#4279), for an agent from outside or a
-/// task ilo runs: the agents' browser has no call for it, and no tool's name or words offer one.
-/// Only the user's click on Settings › Privacy's switch sets it.
 #[test]
 fn no_tool_touches_secure_connections() {
     for agent in ["claude-code", "ilo-command", "task-1"] {
@@ -4146,9 +3777,6 @@ fn no_tool_touches_secure_connections() {
     }
 }
 
-/// No tool names or picks a thread's model, for an agent from outside or a thread ilo runs, and
-/// outside the tests a pick is made in one place, the model menu's click in the thread's view
-/// (shell/conversation.rs), which agents/task.rs takes: no agent's call reaches it.
 #[test]
 fn only_the_model_menus_click_picks_a_threads_model() {
     for agent in ["claude-code", "task-1"] {
@@ -4205,9 +3833,6 @@ fn only_the_model_menus_click_picks_a_threads_model() {
     );
 }
 
-/// No tool reads a task's card or another task's steps: a card is made only for the windows
-/// (`Agents::cards` and `shown_cards`, which the windows' observer alone calls), and no tool's
-/// name offers one.
 #[test]
 fn no_tool_reads_a_card_or_another_tasks_steps() {
     for agent in ["claude-code", "task-1"] {
@@ -4219,13 +3844,8 @@ fn no_tool_reads_a_card_or_another_tasks_steps() {
     }
 }
 
-/// Every tool an agent from outside or a ⌘T task is offered, and every step run_steps takes, is in
-/// exactly one class the tier table judges, so a new one fails here until it's placed: one that
-/// acts on a page would otherwise run at Look only.
 #[test]
 fn every_tool_and_step_is_in_one_class() {
-    // Opens or reads a page, or reads a file, which every tier allows. A copy of the user's tab
-    // is open_tab's open, judged as one, as it's made one before its access is read (#4403).
     const READS: [&str; 17] = [
         "read_file",
         "list_profiles",
@@ -4245,8 +3865,6 @@ fn every_tool_and_step_is_in_one_class() {
         "wait",
         "check",
     ];
-    // Acts on a page: refused below Work by ACTS, or by its own Why, as a request's method is. A
-    // run's steps are each judged as their tool is.
     const ACTS_ON: [&str; 6] = [
         "click",
         "type",
@@ -4255,8 +3873,6 @@ fn every_tool_and_step_is_in_one_class() {
         "request",
         "run_steps",
     ];
-    // Arranges the agent's own tabs. A close that would lose what a page holds is judged Discard.
-    // A handed tab's folder is judged by its own rule, from Work on pages up (task/handed.rs).
     const ARRANGES: [&str; 10] = [
         "put_in_folder",
         "close_tab",
@@ -4269,9 +3885,7 @@ fn every_tool_and_step_is_in_one_class() {
         "sort_tabs_by_site",
         crate::agents::keep::GIVE_TO_USER,
     ];
-    // Asks the user, who does the step.
     const ASKS: [&str; 4] = ["hand_off", "upload", "ask_for_tab", "ask"];
-    // Ends or names the task.
     const ENDS: [&str; 3] = ["done", "title", "finish"];
     let classes: [&[&str]; 5] = [&READS, &ACTS_ON, &ARRANGES, &ASKS, &ENDS];
     let mut every: Vec<String> = ["claude-code", "task-1"]
@@ -4285,7 +3899,6 @@ fn every_tool_and_step_is_in_one_class() {
             .filter(|class| class.contains(&name.as_str()));
         assert_eq!(placed.count(), 1, "{name} isn't in exactly one class");
     }
-    // The tools that act on a page by themselves are those ACTS refuses, as their calls name them.
     let acts: Vec<&str> = (ACTS_ON[..4].iter())
         .map(|name| {
             if *name == "select" {
@@ -4298,9 +3911,6 @@ fn every_tool_and_step_is_in_one_class() {
     assert_eq!(acts, super::access::ACTS);
 }
 
-/// No tool lists or reads the user's downloads: the sidebar's plate of recent downloads and the
-/// Library's Downloads are the user's own, and an agent's only word of one is the activity log's
-/// line for a file its own page started.
 #[test]
 fn no_tool_reads_the_downloads() {
     let every: Vec<String> = ["claude-code", "task-1"]
@@ -4317,8 +3927,6 @@ fn no_tool_reads_the_downloads() {
     }
 }
 
-/// Lowered mid-task, the next act above the new tier is refused, the log keeps the change, and the
-/// task's refusals are settled by it.
 #[gpui::test]
 fn a_lowered_task_is_refused_from_its_next_act(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4353,7 +3961,6 @@ fn a_lowered_task_is_refused_from_its_next_act(cx: &mut TestAppContext) {
         pages,
         "it clicked at Look only"
     );
-    // A read still goes.
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
     assert!(!page_done(&agents, &browser, answer, shop_tree(), cx).error);
 
@@ -4377,8 +3984,6 @@ fn a_lowered_task_is_refused_from_its_next_act(cx: &mut TestAppContext) {
     );
 }
 
-/// A site the user answered Never for this agent is refused at every tier, in the words of an
-/// answer of theirs, while Settings lists it; revoked there, the act goes as the tier allows.
 #[gpui::test]
 fn a_site_set_to_never_is_refused_at_every_tier_until_revoked(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4422,7 +4027,6 @@ fn a_site_set_to_never_is_refused_at_every_tier_until_revoked(cx: &mut TestAppCo
             "it clicked at {tier:?}"
         );
     }
-    // A read still goes.
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
     assert!(!page_done(&agents, &browser, answer, shop_tree(), cx).error);
 
@@ -4444,9 +4048,6 @@ fn a_site_set_to_never_is_refused_at_every_tier_until_revoked(cx: &mut TestAppCo
     assert!(!page_done(&agents, &browser, clicked, shop_tree(), cx).error);
 }
 
-/// A press on a refusal's line just after it appears is taken as meant for what was there, and does
-/// nothing; one after that changes the task's access. A pick in the level's menu, which the user
-/// opened, is theirs at once: nothing moved under the pointer.
 #[gpui::test]
 fn a_refusals_buttons_wait_and_the_menus_pick_is_at_once(cx: &mut TestAppContext) {
     use super::task::TaskAction;
@@ -4512,9 +4113,6 @@ fn a_refusals_buttons_wait_and_the_menus_pick_is_at_once(cx: &mut TestAppContext
     assert!(stops(&agents, cx).is_empty());
 }
 
-/// The live line reads what the card's word reads: a refused step waiting is Refused while the card
-/// works on, as a refusal is no amber (#4410), and a step handed to the user is Handed, never
-/// Working.
 #[gpui::test]
 fn the_live_line_follows_the_cards_word(cx: &mut TestAppContext) {
     use super::task::{Live, Word};
@@ -4556,7 +4154,6 @@ fn the_live_line_follows_the_cards_word(cx: &mut TestAppContext) {
     assert_eq!(now(cx), (Live::Handed, Word::NeedsYou));
 }
 
-/// The tree for tab 20's page with a message in its field and a Send, which sends it.
 fn post_tree() -> String {
     json!({ "nodes": [
         { "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Shop" },
@@ -4570,8 +4167,6 @@ fn post_tree() -> String {
     .to_string()
 }
 
-/// Clicks the button `name` in tab 20, its page outlined as `page` first, by the ref the outline
-/// gave it, as refs go on counting across a tab's outlines.
 fn click_on(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -4588,9 +4183,6 @@ fn click_on(
     call(agents, "claude-code", "click", click, cx)
 }
 
-/// A check's `--agent-waits` shortens the handoff's wait, its second, so a run sees it end, and the
-/// quiet end's when it gives a third; its first, an ask's, is taken unread, as nothing asks; a prod
-/// build, or a value that isn't two or three parts, keeps the spec's.
 #[test]
 fn a_checks_waits_stand_in_for_the_specs_outside_prod() {
     let given = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
@@ -4624,8 +4216,6 @@ fn a_checks_waits_stand_in_for_the_specs_outside_prod() {
     );
 }
 
-/// A handoff not handed back in 15 minutes answers the agent's call, so it isn't left waiting.
-/// The tab stays the user's, and Hand Back still gives it back.
 #[gpui::test]
 fn a_handoff_not_handed_back_answers_after_15_minutes(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4657,8 +4247,6 @@ fn a_handoff_not_handed_back_answers_after_15_minutes(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "handed back");
 }
 
-/// A hand-off is its tab's alone: two tabs handed off at once are both the user's, and each
-/// call is answered when its own tab comes back, handed back in the other order.
 #[gpui::test]
 fn two_tabs_handed_off_at_once_come_back_in_either_order(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4709,8 +4297,6 @@ fn two_tabs_handed_off_at_once_come_back_in_either_order(cx: &mut TestAppContext
     assert!(browser.held.borrow().is_empty());
 }
 
-/// The core's report of a download the page in tab `tab` started, held, as the answer to
-/// `request`.
 fn download_started(
     agents: &Entity<Agents>,
     tab: u64,
@@ -4730,8 +4316,6 @@ fn download_started(
     agents.update(cx, |agents, cx| agents.download_started(download, cx));
 }
 
-/// open_tab at a file's URL downloads it (#1446): at Work on pages it goes unasked, the empty tab
-/// closes, and the answer names the file, with no error.
 #[gpui::test]
 fn an_agents_download_goes_at_work_on_pages_and_answers_with_its_file(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4763,8 +4347,6 @@ fn an_agents_download_goes_at_work_on_pages_and_answers_with_its_file(cx: &mut T
         ("download".into(), "files.example.com".into(), "".into())
     );
 }
-/// A download at Look only is refused and cancelled, which leaves no file. A page's own, with no
-/// action to answer, is refused all the same.
 #[gpui::test]
 fn a_download_at_look_only_is_refused_and_leaves_no_file(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4807,8 +4389,6 @@ fn a_download_at_look_only_is_refused_and_leaves_no_file(cx: &mut TestAppContext
     assert_eq!(*browser.downloads.borrow(), [(900, false), (901, false)]);
     assert_eq!(shown(&agents, cx), None);
 }
-/// A site marked sensitive is refused below Full access, at Look only too, each time and logged,
-/// and opens once the user gives Full access.
 #[gpui::test]
 fn a_sensitive_site_opens_only_at_full_access(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4863,9 +4443,6 @@ fn a_sensitive_site_opens_only_at_full_access(cx: &mut TestAppContext) {
     );
 }
 
-/// A sign-in through a bank's or government's ID marks the site it comes back to, in its
-/// profile, but never one in a private window, whose visits are kept nowhere: not in the
-/// Agents' file, not in Settings › Sensitive sites, and not in the log (#4536).
 #[gpui::test]
 fn a_private_windows_sign_in_is_kept_nowhere(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -4899,14 +4476,10 @@ fn a_private_windows_sign_in_is_kept_nowhere(cx: &mut TestAppContext) {
     assert!(!opened.contains("clinic"), "{opened}");
 }
 
-/// A request that only reads, GET or HEAD, from a tab on a sensitive site is refused below Full
-/// access as an open of the site is, since each carries the site's cookies (#4536); at Full
-/// access it goes.
 #[gpui::test]
 fn a_sensitive_sites_reads_by_request_go_only_at_full_access(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
     sensitive_bank(&agents, cx);
-    // Its session starts with an open that goes.
     let _ = call(
         &agents,
         "claude-code",
@@ -4950,10 +4523,6 @@ fn a_sensitive_sites_reads_by_request_go_only_at_full_access(cx: &mut TestAppCon
     assert_eq!(browser.requests.borrow().len(), 1, "it didn't go at Full");
 }
 
-/// A tab of the agent's that came to a sensitive site by itself, by history, a redirect or a
-/// link, is read only at Full access, as an open of the site is (#4536): the act that took it
-/// there answers with the refusal and not the page, read_page, snapshot and screenshot of it are
-/// refused at once, and so is a read the page went there during. At Full access it's read.
 #[gpui::test]
 fn a_tab_that_came_to_a_sensitive_site_is_read_only_at_full_access(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5011,7 +4580,6 @@ fn a_tab_that_came_to_a_sensitive_site_is_read_only_at_full_access(cx: &mut Test
         "read_page reached the core"
     );
 
-    // A read the tab is redirected during.
     browser
         .tabs
         .borrow_mut()
@@ -5044,8 +4612,6 @@ fn a_tab_that_came_to_a_sensitive_site_is_read_only_at_full_access(cx: &mut Test
     );
     assert_eq!(browser.reads.borrow().len(), 2, "it wasn't read at Full");
 }
-/// The driver's calls, checked by the core outside the tools, come to the log too, and a session
-/// the user took back has its entry.
 #[gpui::test]
 fn the_cores_reports_come_to_the_log(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);
@@ -5071,11 +4637,6 @@ fn the_cores_reports_come_to_the_log(cx: &mut TestAppContext) {
     assert!(log.iter().all(|entry| entry.0 != "disconnected"));
 }
 
-/// A page that answers only over http never opens in an agent's tab: the core stops it and says
-/// so twice, in an entry for the log and in its answer to the open that asked for the page. The
-/// entry ends no step. The answer ends the open as one that never opened, in those words alone:
-/// the tab it would name is closed. The log has the page by its host, as the core names it, not
-/// by where the tab is.
 #[gpui::test]
 fn a_page_without_a_secure_connection_ends_its_open_by_the_cores_answer(cx: &mut TestAppContext) {
     let (browser, configs) = (Rc::new(Made::default()), Arc::new(Configs::default()));
@@ -5118,7 +4679,6 @@ fn a_page_without_a_secure_connection_ends_its_open_by_the_cores_answer(cx: &mut
         answer.recv().unwrap(),
         ToolResult::error("The tab couldn't open.")
     );
-    // An answer of the core's as the tab closes is nobody's: the open has its one.
     agents.update(cx, |agents, cx| {
         let ended = "The agent's session with the tab ended.".to_string();
         agents.page_done(request, ended, Some(Failure::Other), cx);
@@ -5126,10 +4686,6 @@ fn a_page_without_a_secure_connection_ends_its_open_by_the_cores_answer(cx: &mut
     assert!(answer.try_recv().is_err(), "the open answered twice");
 }
 
-/// As the navigate that took a tab the agent had to such a page, which the core puts back to the
-/// page it was at: it ends by the core's answer, once. A step that isn't that navigate, under
-/// way in the tab when the page is stopped, is ended by neither the entry nor the navigate's
-/// answer: it goes on in the page the tab is put back on, and is never told it didn't go.
 #[gpui::test]
 fn a_page_without_a_secure_connection_ends_only_the_navigate_that_asked(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5166,7 +4722,6 @@ fn a_page_without_a_secure_connection_ends_only_the_navigate_that_asked(cx: &mut
         ToolResult::error("The tab couldn't go there.")
     );
     assert!(scroll.try_recv().is_err(), "the navigate's answer ended it");
-    // The other step answers as it does on any page, once, and not as one that didn't go.
     agents.update(cx, |agents, cx| {
         agents.page_done(scrolling, shop_tree(), None, cx)
     });
@@ -5183,9 +4738,6 @@ fn a_page_without_a_secure_connection_ends_only_the_navigate_that_asked(cx: &mut
     );
 }
 
-/// A page the user went to and handed the tab back at, Chrome's warning up, is put back as any:
-/// its entry is the log's, in the same words, and ends no step. One waiting on the tab began
-/// after the hand-back and still goes, so it is never told it didn't.
 #[gpui::test]
 fn a_page_left_at_a_hand_back_ends_no_step(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5213,19 +4765,13 @@ fn a_page_left_at_a_hand_back_ends_no_step(cx: &mut TestAppContext) {
         entries[0],
         ("open_page".into(), "plain.example".into(), "".into())
     );
-    // The step is the core's to answer still, as it goes on in the page the tab is put back on.
     assert!(!page_done(&agents, &browser, answer, shop_tree(), cx).error);
-    // The entry is known by its reason too, under either of its actions.
     assert!(tools::not_secure("handed_back_page", "not_secure"));
     assert!(tools::not_secure("open_page", "not_secure"));
     assert!(!tools::not_secure("handed_back_page", "another"));
     assert!(!tools::not_secure("open_pages", "not_secure"));
 }
 
-/// A click went, and its page then went on by itself to a site with no secure connection, with no
-/// page behind it, so the core closed the tab and answers the click with an object of its own. The
-/// click hears that as a result, in the words it has and no outline of a tab that is gone: an
-/// error would have the agent click again. The log has the click as done.
 #[gpui::test]
 fn a_click_whose_tab_closed_as_its_page_went_on_to_http_is_told_it_went(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5250,7 +4796,6 @@ fn a_click_whose_tab_closed_as_its_page_went_on_to_http_is_told_it_went(cx: &mut
     );
     let logged = &log(&agents, "claude-code", cx)[0];
     assert_eq!((logged.0.as_str(), logged.2.as_str()), ("click", ""));
-    // An answer of the core's as the tab closes is nobody's: the click has its one.
     agents.update(cx, |agents, cx| {
         let ended = "The agent's session with the tab ended.".to_string();
         agents.page_done(request, ended, Some(Failure::Other), cx);
@@ -5258,8 +4803,6 @@ fn a_click_whose_tab_closed_as_its_page_went_on_to_http_is_told_it_went(cx: &mut
     assert!(answer.try_recv().is_err(), "the click answered twice");
 }
 
-/// A run of steps ends at such a click, with what the click is told as that step's answer: the
-/// steps after it have no tab, and a run that failed at the next one would read as one to do again.
 #[gpui::test]
 fn a_run_ends_at_a_click_whose_tab_closed_as_its_page_went_on_to_http(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5292,9 +4835,6 @@ fn a_run_ends_at_a_click_whose_tab_closed_as_its_page_went_on_to_http(cx: &mut T
     );
 }
 
-/// A key, Enter after a type's text or a choice in a select that went, whose tab closed the same
-/// way: the core's object is the same as a click's, and the step hears the words that name no
-/// click, a result as a click's is.
 #[gpui::test]
 fn a_step_thats_no_click_whose_tab_closed_as_its_page_went_on_to_http_is_told_it_went(
     cx: &mut TestAppContext,
@@ -5338,8 +4878,6 @@ fn a_step_thats_no_click_whose_tab_closed_as_its_page_went_on_to_http_is_told_it
     }
 }
 
-/// A run of steps ends at such a key too, by what the app read in the core's answer and not by
-/// the words it then says.
 #[gpui::test]
 fn a_run_ends_at_a_key_whose_tab_closed_as_its_page_went_on_to_http(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5372,9 +4910,6 @@ fn a_run_ends_at_a_key_whose_tab_closed_as_its_page_went_on_to_http(cx: &mut Tes
     );
 }
 
-/// The page an open opened went on by itself to a site with no secure connection, with no page
-/// behind it, while the open still waited, and the core closed the tab: the open hears it wasn't
-/// opened, in the app's words for the core's value, which name no tab.
 #[gpui::test]
 fn an_open_whose_page_went_on_to_http_is_told_it_wasnt_opened(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5399,9 +4934,6 @@ fn an_open_whose_page_went_on_to_http_is_told_it_wasnt_opened(cx: &mut TestAppCo
     assert!(answer.try_recv().is_err(), "the open answered twice");
 }
 
-/// An entry of the core's is about the site it names, not the page its tab shows, and about the
-/// tab's page when it names none. The name is a host alone: one with more of an address in it, a
-/// path, a query, a port or a name and password, names nothing, and the entry reads a page.
 #[gpui::test]
 fn the_site_the_core_names_is_the_entrys_and_only_a_host(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5464,8 +4996,6 @@ fn the_log_says_how_long_ago() {
     assert_eq!(ago(now + Duration::from_secs(5), now), "Just now");
 }
 
-/// A page whose requests were still open when the core stopped waiting, though what it showed
-/// held still, as one that polls, says that rather than that it may change yet (#2355).
 #[gpui::test]
 fn an_action_says_when_only_requests_were_still_open(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5491,8 +5021,6 @@ fn an_action_says_when_only_requests_were_still_open(cx: &mut TestAppContext) {
     );
 }
 
-/// A wait step until "quiet" ends as soon as the page holds still with only its requests open, as
-/// a page that polls keeps one open for good (#2355).
 #[gpui::test]
 fn a_wait_step_ends_on_a_page_that_holds_still_while_it_polls(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5520,7 +5048,6 @@ fn a_wait_step_ends_on_a_page_that_holds_still_while_it_polls(cx: &mut TestAppCo
     assert_eq!(browser.pages.borrow().len(), 1, "it looked again");
 }
 
-/// The core answers the agents' last request of it with the shop's tree.
 fn shop_done(agents: &Entity<Agents>, browser: &Made, cx: &mut TestAppContext) {
     let request = browser.pages.borrow().last().unwrap().1;
     agents.update(cx, |agents, cx| {
@@ -5528,8 +5055,6 @@ fn shop_done(agents: &Entity<Agents>, browser: &Made, cx: &mut TestAppContext) {
     });
 }
 
-/// A page that hadn't settled when the core stopped waiting for it says so, after what the action
-/// did, so a run's list of steps says it too.
 #[gpui::test]
 fn an_action_says_when_its_page_was_still_busy(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5549,9 +5074,6 @@ fn an_action_says_when_its_page_was_still_busy(cx: &mut TestAppContext) {
     );
 }
 
-/// A wait step until "quiet" asks the core for the page once it has settled, again while it was
-/// still busy, and once its time is up goes on with the run, as a page that keeps changing never
-/// settles.
 #[gpui::test]
 fn a_wait_step_waits_for_the_page_to_settle(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5610,8 +5132,6 @@ fn a_wait_step_waits_for_the_page_to_settle(cx: &mut TestAppContext) {
     );
 }
 
-/// A wait step for gone text looks at the page until the text has gone from it, and fails once its
-/// time is up with the text still there.
 #[gpui::test]
 fn a_wait_step_waits_for_text_to_go(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5666,8 +5186,6 @@ fn a_wait_step_waits_for_text_to_go(cx: &mut TestAppContext) {
     );
 }
 
-/// navigate and open_tab with wait_for answer once the page has settled and the text shows in it,
-/// looking again as a wait step does, and past their seconds answer that it didn't show (#3658).
 #[gpui::test]
 fn navigate_and_open_tab_wait_for_their_text(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5738,8 +5256,6 @@ fn navigate_and_open_tab_wait_for_their_text(cx: &mut TestAppContext) {
     assert!(refused.recv().unwrap().error);
 }
 
-/// answer and wait_for go together: navigate and open_tab wait for their text, then read the page
-/// for an answer of text, saying first that it showed (#3658, #3657).
 #[gpui::test]
 fn the_text_answer_comes_after_wait_for(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5797,8 +5313,6 @@ fn the_text_answer_comes_after_wait_for(cx: &mut TestAppContext) {
     }
 }
 
-/// A wait's next look at a tab the user took over between two looks reads nothing: navigate's
-/// wait_for and run_steps' wait step each end as a call on a tab the user holds does.
 #[gpui::test]
 fn a_wait_reads_nothing_once_the_tab_is_the_users(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5846,8 +5360,6 @@ fn a_wait_reads_nothing_once_the_tab_is_the_users(cx: &mut TestAppContext) {
     assert!(refused.text.contains(HELD), "{}", refused.text);
 }
 
-/// hand_off holds the tab for the user and asks them in the card, and its call waits: the agent's
-/// calls on the tab are refused meanwhile. Hand Back gives the tab back and answers it.
 #[gpui::test]
 fn a_handoff_waits_for_the_user_to_hand_the_tab_back(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5881,14 +5393,12 @@ fn a_handoff_waits_for_the_user_to_hand_the_tab_back(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "handed back");
 }
 
-/// Stop answers what the agent waits on and ends its sessions.
 #[gpui::test]
 fn the_user_stops_an_agent(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
     assert!(!page_done(&agents, &browser, answer, shop_tree(), cx).error);
 
-    // A click the page hasn't answered yet.
     let click = call(
         &agents,
         "claude-code",
@@ -5904,9 +5414,6 @@ fn the_user_stops_an_agent(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "stopped by the user");
 }
 
-/// An agent has a status while its session lasts, for the bar in its Space and for a press in any
-/// of its tabs, which takes that tab over. Once its last session ends it has none: its tabs are the
-/// user's, with nothing to hand back to (#3503).
 #[gpui::test]
 fn an_agent_whose_session_ended_has_no_status(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -5937,8 +5444,6 @@ fn an_agent_whose_session_ended_has_no_status(cx: &mut TestAppContext) {
     );
 }
 
-/// A tab the user kept after a hand-off stays theirs: the agent's calls on it are refused until it
-/// asks with ask_for_tab and the user hands it back. Keep refuses, and the tab stays the user's.
 #[gpui::test]
 fn a_tab_the_user_kept_stays_theirs_until_they_hand_it_back(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6008,8 +5513,6 @@ fn a_tab_the_user_kept_stays_theirs_until_they_hand_it_back(cx: &mut TestAppCont
     assert!(!page_done(&agents, &browser, answer, shop_tree(), cx).error);
 }
 
-/// A page asking for the user's passkey hands its tab to them, as a handoff with no call waiting:
-/// no card over Chrome's dialog, the bar says why, the log has it and Hand Back ends it.
 #[gpui::test]
 fn a_pages_passkey_hands_its_tab_to_the_user(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6034,8 +5537,6 @@ fn a_pages_passkey_hands_its_tab_to_the_user(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "handed back");
 }
 
-/// close_tab closes the agent's own tab, with its entry in the log.
-/// The user's tab, and one the user holds, are refused.
 #[gpui::test]
 fn an_agent_closes_only_its_own_tabs(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6079,8 +5580,6 @@ fn an_agent_closes_only_its_own_tabs(cx: &mut TestAppContext) {
     assert_eq!(tools::describe(&entry.0), "Closed a tab");
 }
 
-/// The core answers a close that asked `tab`'s page with `closed`, from a task of its own, as the
-/// core's agent_close_answered does: the tab goes if it closed.
 fn page_answers(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -6094,7 +5593,6 @@ fn page_answers(
     agents.update(cx, |agents, cx| agents.close_answered(tab, closed, cx));
 }
 
-/// The agent's own tab at docs.example, whose page has a beforeunload handler: 30.
 fn opened_with_handler(agents: &Entity<Agents>, browser: &Made, cx: &mut TestAppContext) {
     let opened = call(
         agents,
@@ -6107,7 +5605,6 @@ fn opened_with_handler(agents: &Entity<Agents>, browser: &Made, cx: &mut TestApp
     browser.asks.borrow_mut().insert(30);
 }
 
-/// The page of `tab` shows its own dialog of `kind`, or none any more, as the core reports it.
 fn page_dialog(
     agents: &Entity<Agents>,
     tab: u64,
@@ -6118,8 +5615,6 @@ fn page_dialog(
     cx.run_until_parked();
 }
 
-/// Tab `tab`'s page asks for a sign-in in the browser's own dialog, for a request to `from`, as
-/// the core reports it, and the core ends the call running there as it does for any dialog.
 fn asks_for_sign_in(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -6140,10 +5635,6 @@ fn asks_for_sign_in(
     cx.run_until_parked();
 }
 
-/// A call whose page asks for a sign-in in the browser's own dialog, which no agent may answer,
-/// becomes a handoff to the user, as hand_off makes, naming the host that asks, not the page's
-/// site: the card asks, the tab is held and the log says so, and the call waits. Hand Back
-/// answers it, saying why it waited (#3662).
 #[gpui::test]
 fn a_sign_in_the_browser_asks_for_hands_the_tab_to_the_user(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6200,7 +5691,6 @@ fn a_sign_in_the_browser_asks_for_hands_the_tab_to_the_user(cx: &mut TestAppCont
     assert_eq!(shown(&agents, cx), None);
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "handed back");
 
-    // Handed back with the dialog still up, the agent is told to hand it off.
     let again = call(&agents, "claude-code", "snapshot", json!({ "tab": 30 }), cx);
     let again = again.recv().unwrap();
     assert!(again.error);
@@ -6215,7 +5705,6 @@ fn a_sign_in_the_browser_asks_for_hands_the_tab_to_the_user(cx: &mut TestAppCont
     );
 }
 
-/// A tab the agent didn't open, its sign-in up, is closed with discard, which may ask the user.
 #[test]
 fn a_sign_in_on_a_tab_not_opened_says_discard() {
     assert_eq!(
@@ -6227,8 +5716,6 @@ fn a_sign_in_on_a_tab_not_opened_says_discard() {
     );
 }
 
-/// A sign-in's handoff not handed back answers in 15 minutes, as any handoff does, and a proxy's
-/// is named as one. Another dialog ending a call answers it at once (#3536).
 #[gpui::test]
 fn a_sign_in_handoff_answers_after_15_minutes(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6279,9 +5766,6 @@ fn a_sign_in_handoff_answers_after_15_minutes(cx: &mut TestAppContext) {
     assert!(!browser.held.borrow().contains(&30));
 }
 
-/// While its page shows its own dialog, a call on the agent's tab answers at once, naming the
-/// dialog, and reaches no page, as no tool answers a page's dialog; the log says the dialog paused
-/// it, without its words. Once the dialog has gone, calls reach the page again (#3536).
 #[gpui::test]
 fn a_call_on_a_page_showing_its_dialog_answers_at_once(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6341,8 +5825,6 @@ fn a_call_on_a_page_showing_its_dialog_answers_at_once(cx: &mut TestAppContext) 
     assert_eq!(browser.pages.borrow().len(), pages + 1);
 }
 
-/// The agent's own tab whose page shows its dialog closes at once, without asking its page,
-/// which can't answer while its dialog is up, nor the user (#3536).
 #[gpui::test]
 fn a_page_showing_its_dialog_closes_at_once(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6365,10 +5847,6 @@ fn a_page_showing_its_dialog_closes_at_once(cx: &mut TestAppContext) {
     assert_eq!(shown(&agents, cx), None, "asked the user");
 }
 
-/// A tab in the agent's Space that it didn't open, as one its page opened, may hold what the user
-/// hasn't saved, and its page can't be asked while its dialog is up: a close answers at once that
-/// it stays, without asking the page, and a discard is refused below Full access, which closes it
-/// (#3536).
 #[gpui::test]
 fn a_page_the_user_gave_showing_its_dialog_is_discarded_only_at_full_access(
     cx: &mut TestAppContext,
@@ -6458,8 +5936,6 @@ fn a_page_the_user_gave_showing_its_dialog_is_discarded_only_at_full_access(
     assert_eq!(*browser.closes.borrow(), [(10, true)]);
 }
 
-/// A dialog on a page that isn't the agent's says nothing to it: the core's refusal answers, and
-/// the agent's log has no pause.
 #[gpui::test]
 fn another_spaces_dialog_says_nothing(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);
@@ -6480,9 +5956,6 @@ fn another_spaces_dialog_says_nothing(cx: &mut TestAppContext) {
     assert!(!entries.iter().any(|entry| entry.0 == "page_dialog"));
 }
 
-/// A page whose handler asks to stay stays open, and the answer, which waits for the page, says
-/// why; the log has the close once the page answered. With discard, the agent's own tab is asked
-/// again and closes without saving, the log saying so, and the user isn't asked (#1447, #3256).
 #[gpui::test]
 fn an_agent_discards_only_a_page_it_opened(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6535,8 +6008,6 @@ fn an_agent_discards_only_a_page_it_opened(cx: &mut TestAppContext) {
     assert_eq!(tools::describe(&entry.0), "Closed a tab without saving");
 }
 
-/// A page whose handler doesn't ask closes at the first call, discard or not, with nothing lost
-/// and no question to the user, even in a tab the agent didn't open.
 #[gpui::test]
 fn a_page_that_doesnt_ask_closes_at_the_first_call(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6559,9 +6030,6 @@ fn a_page_that_doesnt_ask_closes_at_the_first_call(cx: &mut TestAppContext) {
     );
 }
 
-/// A second close while the page is asked waits for the same answer, with no second ask of the
-/// page's own: each close has its entry in the log. A discard of the agent's own tab meanwhile
-/// closes it at once, and the close waiting hears it closed.
 #[gpui::test]
 fn closes_while_the_page_is_asked_share_its_answer(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6606,7 +6074,6 @@ fn closes_while_the_page_is_asked_share_its_answer(cx: &mut TestAppContext) {
     assert_eq!(waiting.recv().unwrap().text, "Closed tab 30.");
 }
 
-/// A tab that went to another page before its page answered stays, and the answer says so.
 #[gpui::test]
 fn a_tab_that_changed_meanwhile_stays(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6628,12 +6095,9 @@ fn a_tab_that_changed_meanwhile_stays(cx: &mut TestAppContext) {
     );
 }
 
-/// In a tab the agent didn't open, what's unsaved may be the user's: once the page asked to stay,
-/// a discard is refused below Full access, and closes it at Full access.
 #[gpui::test]
 fn discarding_a_page_the_user_gave_needs_full_access(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
-    // In the agent's Space, a tab it didn't open, as one its page opened is.
     for each in browser
         .tabs
         .borrow_mut()
@@ -6679,8 +6143,6 @@ fn discarding_a_page_the_user_gave_needs_full_access(cx: &mut TestAppContext) {
     );
 }
 
-/// A tab that leaves the agent's Space while its page answers is refused as the core refuses any
-/// tab not the agent's, word for word: no refusal of the task's access shows, and nothing closes.
 #[gpui::test]
 fn a_tab_moved_away_while_its_page_answers_is_the_cores_to_refuse(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6697,7 +6159,6 @@ fn a_tab_moved_away_while_its_page_answers_is_the_cores_to_refuse(cx: &mut TestA
         answer.try_recv().is_err(),
         "refused before the page answered"
     );
-    // The user moves it to a Space of their own before the page's answer comes.
     space(1);
     page_answers(&agents, &browser, 10, Closed::Asks, cx);
     let refused = answer.recv().unwrap();
@@ -6710,7 +6171,6 @@ fn a_tab_moved_away_while_its_page_answers_is_the_cores_to_refuse(cx: &mut TestA
     );
 }
 
-/// A pinned tab is the user's to close, and the answer says so alone.
 #[gpui::test]
 fn a_pinned_tab_stays_open(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6729,9 +6189,6 @@ fn a_pinned_tab_stays_open(cx: &mut TestAppContext) {
     );
 }
 
-/// An agent pins its own tab, unpins it and removes it, each in the log (#1360). A pinned tab it
-/// didn't pin is the user's, in its Space or theirs, and stays, as does one whose pin the user
-/// changed: list_tabs says whose each pin is. A task has no pins.
 #[gpui::test]
 fn agents_pin_their_own_tabs_and_leave_the_users_pins(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6840,8 +6297,6 @@ fn agents_pin_their_own_tabs_and_leave_the_users_pins(cx: &mut TestAppContext) {
     );
 }
 
-/// An agent puts tabs of its own in a split view, adds one, lists it and separates one, each
-/// checked by the core and in the log; a tab of the user's is refused, and nothing changes.
 #[gpui::test]
 fn an_agent_splits_only_its_own_tabs(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6902,14 +6357,10 @@ fn an_agent_splits_only_its_own_tabs(cx: &mut TestAppContext) {
     assert!(checked.iter().any(|each| each == "separate_tab"));
 }
 
-/// Every tool an agent or a task can call says what it did in the activity log in words of its
-/// own, not describe's fallback, so a new tool can't land with no entry beside it (#3392).
 #[test]
 fn every_tool_has_an_activity_log_entry() {
     let mut names = tools::names("claude-code");
     names.extend(tools::names("task-1"));
-    // The log names an action as the core's entry does, which is the tool's name but for select's
-    // (agents.rs), and for a copy of the user's tab, which is open_tab's entry (#4403).
     let logged = |name: &str| match name {
         "select" => "select_option".to_string(),
         "open_your_tab" => "open_tab".to_string(),
@@ -6925,9 +6376,6 @@ fn every_tool_has_an_activity_log_entry() {
     );
 }
 
-/// run_steps takes its steps one at a time, each checked and logged as alone, under the run's one
-/// entry, and answers with what each did and the last one's page. It stops at a step its task's
-/// access refuses, saying why.
 #[gpui::test]
 fn run_steps_runs_its_steps_in_order(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -6998,8 +6446,6 @@ fn run_steps_runs_its_steps_in_order(cx: &mut TestAppContext) {
     assert_eq!(shown(&agents, cx), None, "the run asked");
 }
 
-/// A run's wait step looks at the page until its text shows, checked as a snapshot and logged once
-/// as a wait, and fails once its time is up without it. Without text it waits its time, then looks.
 #[gpui::test]
 fn a_wait_step_waits_for_its_text_in_the_page(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -7105,9 +6551,6 @@ fn a_wait_step_waits_for_its_text_in_the_page(cx: &mut TestAppContext) {
     );
 }
 
-/// A run's last step can be a screenshot, checked as one alone: the run answers with what each
-/// step did and the picture, as an agent that wants to see the page it acted on would call
-/// screenshot next (#3659).
 #[gpui::test]
 fn a_run_ends_with_a_screenshot(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -7137,9 +6580,6 @@ fn a_run_ends_with_a_screenshot(cx: &mut TestAppContext) {
     assert_eq!(steps, ["scroll", "screenshot"]);
 }
 
-/// A check step looks at the page once, checked as a snapshot and logged as a check: the run
-/// answers in its one line if the text is there, else fails with the page's outline, as a wait
-/// that ran out does (#3659).
 #[gpui::test]
 fn a_check_step_looks_once_for_its_text(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -7205,9 +6645,6 @@ fn a_check_step_looks_once_for_its_text(cx: &mut TestAppContext) {
     assert_eq!(looks(), before, "the check looked again");
 }
 
-/// A wait for text can take minutes, as a page's search can, up to MAX_TEXT_WAIT, while a wait for
-/// a time or for the page to settle stays within MAX_WAIT. The longer it has waited, the less
-/// often it looks, up to every 5 s (#3659).
 #[gpui::test]
 fn a_wait_for_text_takes_minutes_and_looks_less_often(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -7252,7 +6689,6 @@ fn a_wait_for_text_takes_minutes_and_looks_less_often(cx: &mut TestAppContext) {
         2,
         "the wait didn't look again at first as often as it does"
     );
-    // The core answers a minute in, as a page that took that long would.
     cx.executor().advance_clock(Duration::from_secs(60));
     look(shop_tree(), cx);
     cx.executor().advance_clock(Duration::from_millis(4900));
@@ -7273,8 +6709,6 @@ fn a_wait_for_text_takes_minutes_and_looks_less_often(cx: &mut TestAppContext) {
     );
 }
 
-/// A check and a screenshot in a run go through the rules their tools do: on a tab of the user's
-/// each is refused and logged, and nothing reaches its page.
 #[gpui::test]
 fn a_runs_check_and_screenshot_keep_to_the_rules(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -7303,8 +6737,6 @@ fn a_runs_check_and_screenshot_keep_to_the_rules(cx: &mut TestAppContext) {
     );
 }
 
-/// The actions the core lets an agent take in its tabs, agent_session.cc's RefusedAction: each a
-/// thing the user does in a page, or handing the tab to them.
 const CORE_ALLOWS: [&str; 22] = [
     "add_to_split",
     "back",
@@ -7330,9 +6762,6 @@ const CORE_ALLOWS: [&str; 22] = [
     "upload",
 ];
 
-/// What the descriptions tell an agent (#3664): each tool that may take a tab says, as the others
-/// do, to give it once there's more than one; the server's instructions and a task's say so too, and
-/// name only tools there are; and ask_for_tab and hand_off say when to use them and what follows.
 #[test]
 fn the_descriptions_say_how_to_use_tabs() {
     for agent in ["claude-code", "task-1"] {
@@ -7341,7 +6770,6 @@ fn the_descriptions_say_how_to_use_tabs() {
         let names: Vec<&str> = (listed.iter())
             .map(|tool| tool["name"].as_str().unwrap())
             .collect();
-        // Those where it may be left out: add_to_split's is the one tab it adds.
         let optional = |tool: &&Value| {
             let required = tool["inputSchema"]["required"].as_array();
             !required.is_some_and(|required| required.contains(&json!("tab")))
@@ -7367,7 +6795,6 @@ fn the_descriptions_say_how_to_use_tabs() {
             instructions.contains("Calls on different tabs run at the same time"),
             "{agent}"
         );
-        // Every snake_case word in them is a tool the agent has.
         let words = instructions.split(|c: char| !(c.is_ascii_lowercase() || c == '_'));
         for word in words.filter(|word| word.contains('_')) {
             assert!(
@@ -7388,9 +6815,6 @@ fn the_descriptions_say_how_to_use_tabs() {
     }
 }
 
-/// Agents never read or fill a saved password, address, card or passkey (principle 3). The server
-/// offers exactly these tools, and every one asks the core only for an action its allowlist has,
-/// so a tool or action that could reach them fails here until it's added on purpose, with its rule.
 #[gpui::test]
 fn agents_get_only_the_allowlisted_tools(cx: &mut TestAppContext) {
     let listed = tools::list("claude-code");
@@ -7527,9 +6951,6 @@ fn agents_get_only_the_allowlisted_tools(cx: &mut TestAppContext) {
     }
 }
 
-/// A Boost and Arrange are the user's own view of their pages (#695, #2347): no tool, for an agent
-/// from outside or a task, and no run_steps step names them, and the agents' code reaches neither
-/// the Boosts nor an arrangement's file.
 #[test]
 fn no_agent_path_reaches_arrange_or_a_boost() {
     let named = |text: &str| {
@@ -7558,9 +6979,6 @@ fn no_agent_path_reaches_arrange_or_a_boost() {
     }
 }
 
-/// The request tool (#1439): HTTP requests from a tab's page to its own site.
-/// The made-up home the fake host's skills are under: whole on every system, as a skill's file is
-/// made only from a whole home (`skill::at`), and a path from the root alone isn't on Windows.
 fn made_up_home() -> PathBuf {
     PathBuf::from(if cfg!(windows) {
         r"C:\made-up-home"
@@ -7572,7 +6990,6 @@ fn made_up_home() -> PathBuf {
 mod requests {
     use super::*;
 
-    /// Answers the request sent last as the core would, and gives what's sent next, if any.
     fn answered(
         agents: &Entity<Agents>,
         browser: &Made,
@@ -7606,9 +7023,6 @@ mod requests {
         })
     }
 
-    /// On a page the agent's outline saw ask for a password, as a sign-in page does, a request's
-    /// answer says the site may have answered as to someone signed out, and names hand_off; on
-    /// one that doesn't, it says nothing of it (#3661).
     #[gpui::test]
     fn a_request_on_a_sign_in_page_says_so(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -7640,9 +7054,6 @@ mod requests {
         assert!(text.starts_with("GET /api/me → 200"), "{text}");
     }
 
-    /// A read goes at once, and its answer is the body without what looks like a credential. A
-    /// call with changes is refused below Full access, its reads with it, and goes whole at Full
-    /// access.
     #[gpui::test]
     fn reads_go_and_changes_need_full_access(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -7700,7 +7111,6 @@ mod requests {
             1,
             "a call with changes sent something"
         );
-        // Each change is logged, in the agent's words, under the refusal.
         assert_eq!(
             targets(&agents, cx)[..2],
             [
@@ -7734,7 +7144,6 @@ mod requests {
         assert_eq!(browser.requests.borrow()[2].2.body, r#"{"title":"Milk"}"#);
     }
 
-    /// The log keeps the agent's sentence as theirs, without a value after a secret's name.
     #[gpui::test]
     fn the_log_keeps_a_sentence_without_its_secret(cx: &mut TestAppContext) {
         let (agents, _, _) = connected(cx);
@@ -7753,8 +7162,6 @@ mod requests {
         assert_eq!(kept, ["Set the API key to (hidden)"]);
     }
 
-    /// A write whose override header names a read is still refused below Full access, sending
-    /// nothing, and the log names the method sent (#1439).
     #[gpui::test]
     fn a_write_that_says_its_a_read_is_still_a_change(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -7783,9 +7190,6 @@ mod requests {
         );
     }
 
-    /// The browser's headers, other sites and the user's tabs are refused, and logged, without a
-    /// question and without the user's tab's address in the answer. A request that gets no answer
-    /// stops the rest.
     #[gpui::test]
     fn requests_keep_to_the_rules(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -7812,8 +7216,6 @@ mod requests {
             refusals.iter().all(|why| !why.is_empty()) && refusals.len() == 3,
             "{refusals:?}"
         );
-        // A change without the agent's sentence isn't asked or sent, and the user wasn't asked,
-        // so there's no entry for it.
         let unsaid =
             json!([{ "method": "GET", "path": "/a" }, { "method": "PATCH", "path": "/b" }]);
         let unsaid = refused(unsaid, 20, cx);
@@ -7854,14 +7256,8 @@ mod requests {
     }
 }
 
-/// Agents never read or fill a login, address or card the profile has (principle 3). No tool, a
-/// task's included, takes one as an argument. A snapshot of a page Chrome filled them into names
-/// its fields but gives none of their values, even where the tree carries them, though the core
-/// already leaves them out (agent_page.cc's AgentTree, as page_text.cc does for read_page). And
-/// typing into its password field is refused before the core hears of it.
 #[gpui::test]
 fn agents_never_get_a_login_address_or_card(cx: &mut TestAppContext) {
-    // The arguments in a tool list's schemas, at any depth, such as a step's in run_steps.
     fn arguments(value: &Value, names: &mut Vec<String>) {
         match value {
             Value::Object(object) => {
@@ -7890,7 +7286,6 @@ fn agents_never_get_a_login_address_or_card(cx: &mut TestAppContext) {
         "address",
         "login",
     ];
-    // By the words of each name, so close_tab's discard isn't a card.
     for name in &names {
         let lower = name.to_lowercase();
         let mut words = lower.split(|c: char| !c.is_ascii_alphanumeric());
@@ -7902,7 +7297,6 @@ fn agents_never_get_a_login_address_or_card(cx: &mut TestAppContext) {
         );
     }
 
-    // A checkout page Chrome filled in: each field with its value as Chromium's tree has it.
     let values = [
         "ada@example.test",
         "hunter2",
@@ -7927,7 +7321,6 @@ fn agents_never_get_a_login_address_or_card(cx: &mut TestAppContext) {
     ]);
     let (agents, browser, _) = connected(cx);
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
-    // As the core answers, with #1606's busy note (agent_page.cc).
     let tree = json!({ "nodes": tree, "busy": false });
     let outline = page_done(&agents, &browser, answer, tree.to_string(), cx).text;
     let fields = [
@@ -7961,13 +7354,9 @@ fn agents_never_get_a_login_address_or_card(cx: &mut TestAppContext) {
     );
 }
 
-/// Agent tasks: a task is an agent of its own, `task-<n>`, with a hidden Space in the profile it
-/// was asked from, and a card that says what it does.
 mod tasks {
     use super::*;
 
-    /// What a user reads calls the user's work a thread (Z0), while what an assistant is told keeps
-    /// "task", which the sweep leaves until its own change.
     #[test]
     fn a_user_reads_thread_and_an_assistant_is_still_told_task() {
         let says_task = |text: &str| {
@@ -8017,9 +7406,6 @@ mod tasks {
     #[cfg(unix)]
     mod from_send;
 
-    /// A stand-in for `claude` that keeps what it's sent beside itself, and never answers. Each
-    /// is in a folder of its own: tests running at once that shared one would rewrite the script
-    /// under each other's CLI, and each CLI's start would empty the other's `.in`.
     #[cfg(unix)]
     fn fake_cli(name: &str) -> PathBuf {
         static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -8035,8 +7421,6 @@ mod tasks {
         program
     }
 
-    /// A stand-in for `claude` as `fake_cli`, which also keeps each run's arguments beside
-    /// itself, one run a line.
     #[cfg(unix)]
     fn fake_cli_with_args(name: &str) -> PathBuf {
         let program = fake_cli(name);
@@ -8046,8 +7430,6 @@ mod tasks {
         program
     }
 
-    /// The lines of `program`'s `.args` that name a run's arguments, once there are `runs`
-    /// of the task's own (the free run before has none).
     #[cfg(unix)]
     fn runs_args(program: &std::path::Path, runs: usize) -> Vec<String> {
         let args = program.with_extension("args");
@@ -8065,12 +7447,6 @@ mod tasks {
         lines
     }
 
-    /// Runs the fake CLI just written, with nothing to read, until it starts. Another test's thread
-    /// that forked while the script was open for writing hands its child that handle until the
-    /// child runs its own program, and the script won't run meanwhile: "Text file busy" (ETXTBSY).
-    /// Once it has run, no such handle is left and none can come, as ours is closed, so the task's
-    /// own start can't meet it. A retry, as cargo's and Go's spawns do; writing every fake before
-    /// any thread forks isn't possible from inside the test binary.
     #[cfg(unix)]
     fn run_once_free(program: &std::path::Path) {
         for _ in 0..100 {
@@ -8090,10 +7466,7 @@ mod tasks {
         panic!("the fake CLI stayed busy for a second");
     }
 
-    /// Agents on, with Claude signed in at `program`, and the user's Space 1.
     fn ready(program: Option<PathBuf>, cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
-        // A real CLI's thread says when it ends, whenever that is, which wakes the test's tasks from
-        // a thread GPUI doesn't run: unless told the test has real I/O, GPUI fails the test for it.
         if program.is_some() {
             cx.executor().allow_parking();
         }
@@ -8101,8 +7474,6 @@ mod tasks {
         let agents = agents(&browser, &configs, None, cx);
         agents.update(cx, |agents, cx| {
             agents.set_threads(true, cx);
-            // Each test's run in its own folder, beside its program: in the shared temporary one,
-            // tests running at once make and remove each other's task-1 and fail to start.
             agents.tasks.dir = program
                 .as_deref()
                 .and_then(std::path::Path::parent)
@@ -8118,7 +7489,6 @@ mod tasks {
         (agents, browser)
     }
 
-    /// What the last look found of Claude Code.
     fn set_found(agents: &Entity<Agents>, ready: Ready, cx: &mut TestAppContext) {
         agents.update(cx, |agents, _| {
             agents.tasks.found.get_mut(&Cli::Claude).unwrap().ready = ready
@@ -8132,12 +7502,9 @@ mod tasks {
         })
     }
 
-    /// A run of the browser whose agents keep their settings at `path`, with ⌘T's Claude and Codex
-    /// signed in.
     fn run_at(path: &std::path::Path, cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
         let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
         let agents = agents(&browser, &configs, Some(path.to_path_buf()), cx);
-        // As the app reads them at launch.
         let saved = std::fs::read_to_string(path).unwrap_or_default();
         agents.update(cx, |agents, cx| {
             agents.load(&saved, cx);
@@ -8184,8 +7551,6 @@ mod tasks {
         let found = sort(cx).expect("Claude signed in sorts");
         assert!(agents.read_with(cx, |agents, _| agents.sorts()));
         assert_eq!((found.program, found.model), (program, None));
-        // Where there's no sandbox it runs outside a box, where there is it runs in its own, and
-        // where Claude Code has no box it doesn't run.
         assert!(!found.boxed, "no sandbox");
         let boxes = |available, cx: &mut TestAppContext| {
             agents.update(cx, |agents, _| agents.tasks.box_available = Some(available));
@@ -8225,7 +7590,6 @@ mod tasks {
         let (agents, browser) = ready(Some(program.clone()), cx);
         let agent = start(&agents, "Find a flight to Lisbon", cx);
         assert_eq!(agent, "task-1");
-        // Its Space is the agent's own, in the profile of the Space it was asked in.
         assert_eq!(
             browser.made.borrow().last().unwrap(),
             &("task-1".to_string(), "Claude like 1".to_string())
@@ -8242,7 +7606,6 @@ mod tasks {
                 .cloned()),
             Some(agent.clone())
         );
-        // The fake CLI has the first message once it reads it.
         let input = program.with_extension("in");
         let mut sent = String::new();
         for _ in 0..200 {
@@ -8268,8 +7631,6 @@ mod tasks {
                 Dot::Working
             )
         );
-        // At quit its CLI ends and its Space goes, and so does Claude Code's, which only its
-        // sessions' cards show.
         agents.update(cx, |agents, cx| agents.end_tasks(true, cx));
         assert_eq!(*browser.deleted.borrow(), vec![100, 2]);
         assert!(
@@ -8278,11 +7639,6 @@ mod tasks {
         );
     }
 
-    /// The effort picked in a thread's own menu reaches its run: Claude Code's `--effort` is for
-    /// the session, so the run under way keeps its level and the next message starts a run at the
-    /// one picked. After a pick mid-turn, the message that waited for the turn to end starts it,
-    /// and one steered in ends the run under way to start it. A level the program doesn't list
-    /// changes nothing.
     #[cfg(unix)]
     #[gpui::test]
     fn an_effort_picked_in_the_thread_reaches_its_next_run(cx: &mut TestAppContext) {
@@ -8306,7 +7662,6 @@ mod tasks {
             "Claude's levels, none picked, its model unlisted so its default unknown"
         );
         let first = run(cx);
-        // Read before the next message ends this run, which could be before its script wrote.
         let args = runs_args(&program, 1);
         assert!(!args[0].contains("--effort"), "the first run: {}", args[0]);
         said(&agents, &agent, Out::Ended(None), cx);
@@ -8326,8 +7681,6 @@ mod tasks {
             args[1]
         );
 
-        // Mid-turn: the run under way keeps its level, and the message waiting for its end
-        // starts the next at the one picked.
         pick(Some("low"), cx);
         agents.update(cx, |agents, cx| agents.reply(&agent, "Sooner", cx));
         assert_eq!(run(cx), second, "a message mid-turn ends no run");
@@ -8340,8 +7693,6 @@ mod tasks {
             args[2]
         );
 
-        // Steered in after another pick, the message ends the run under way, which holds the
-        // old level, and starts the next at the one picked.
         agents.update(cx, |agents, cx| agents.set_goes_in_now(true, cx));
         pick(Some("medium"), cx);
         let third = run(cx);
@@ -8369,7 +7720,6 @@ mod tasks {
         agents.update(cx, |agents, cx| agents.end_tasks(true, cx));
     }
 
-    /// The lines the fake CLI read, once there are `lines` of them, each as JSON.
     #[cfg(unix)]
     fn read_lines(program: &std::path::Path, lines: usize) -> Vec<Value> {
         let input = program.with_extension("in");
@@ -8397,8 +7747,6 @@ mod tasks {
         })
     }
 
-    /// A message written while the thread works waits its turn (Q3's default): the row above
-    /// the composer shows it, its program doesn't have it, and it goes as the turn ends.
     #[cfg(unix)]
     #[gpui::test]
     fn a_message_while_it_works_waits_for_its_turn_then_goes(cx: &mut TestAppContext) {
@@ -8433,8 +7781,6 @@ mod tasks {
         agents.update(cx, |agents, cx| agents.end_tasks(true, cx));
     }
 
-    /// A Stop leaves the queued messages where they are; Send Now sends one, and Remove takes
-    /// one out.
     #[cfg(unix)]
     #[gpui::test]
     fn a_stop_leaves_the_queue_for_send_now_or_remove(cx: &mut TestAppContext) {
@@ -8466,9 +7812,6 @@ mod tasks {
         agents.update(cx, |agents, cx| agents.end_tasks(true, cx));
     }
 
-    /// Send Now steers the turn under way: Claude Code has no call to add to a turn, so its turn
-    /// is interrupted and the message goes next. That turn's end isn't the thread's: it works on.
-    /// `Goes in now` steers each message so, with no row, and ⌘↩ goes the other way from it.
     #[cfg(unix)]
     #[gpui::test]
     fn send_now_and_goes_in_now_steer_the_turn_under_way(cx: &mut TestAppContext) {
@@ -8485,7 +7828,6 @@ mod tasks {
         let lines = read_lines(&program, 3);
         assert_eq!(lines[1]["request"]["subtype"], json!("interrupt"));
         assert_eq!(lines[2]["message"]["content"], json!("Also Porto"));
-        // The interrupted turn ends; the steered one goes on.
         said(&agents, &agent, Out::Ended(None), cx);
         assert_eq!(state(cx), State::Working);
         said(&agents, &agent, Out::Ended(None), cx);
@@ -8500,7 +7842,6 @@ mod tasks {
         assert_eq!(lines[4]["request"]["subtype"], json!("interrupt"));
         assert_eq!(lines[5]["message"]["content"], json!("And Braga"));
 
-        // ⌘↩: with `Goes in now` the message waits, and with `Waits its turn` it goes in.
         let other_way = |text: &str| TaskAction::ReplyOtherWay(text.into());
         let act = |action, cx: &mut TestAppContext| {
             agents.update(cx, |agents, cx| agents.task_action(&agent, action, cx))
@@ -8516,8 +7857,6 @@ mod tasks {
         agents.update(cx, |agents, cx| agents.end_tasks(true, cx));
     }
 
-    /// At a quit with no window left, its CLI ends and its token with it, and its Space stays for
-    /// the next launch to delete, as the core can't then (#1676).
     #[cfg(unix)]
     #[gpui::test]
     fn a_task_ended_with_no_window_left_keeps_its_space(cx: &mut TestAppContext) {
@@ -8533,21 +7872,15 @@ mod tasks {
     fn a_cli_not_installed_says_how_to_install_it(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
         start(&agents, "Find a flight", cx);
-        // As the look its failure starts finds it.
         set_found(&agents, Ready::NotFound, cx);
         let card = card_of(&agents, cx);
         assert_eq!(card.status.as_ref(), "Claude isn't installed.");
-        // Its row's own Install and Sign In.
         assert_eq!(card.fix, Some((Cli::Claude, Offer::Install)));
         assert_eq!(card.dot, Dot::Ended);
     }
 
-    /// An assistant older than the browser runs is said on its row before any thread starts, and a
-    /// thread asked of it never starts: its card says it needs an update, with its row's How to
-    /// Update (AP27).
     #[gpui::test]
     fn an_assistant_that_needs_an_update_starts_no_thread(cx: &mut TestAppContext) {
-        // A program that's there, so only its look's answer keeps the thread from starting.
         let (agents, _) = ready(Some(PathBuf::from("/nonexistent/claude")), cx);
         set_found(&agents, Ready::NeedsUpdate, cx);
         start(&agents, "Find a flight", cx);
@@ -8558,9 +7891,6 @@ mod tasks {
         assert_eq!(card.dot, Dot::Ended);
     }
 
-    /// A run its program ends for want of an update, as a Codex that didn't take the browser's
-    /// limits does, says so on its card and its row, whatever its version said, until it's looked
-    /// for again.
     #[gpui::test]
     fn a_run_that_needs_an_update_says_so_on_its_card_and_row(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -8579,9 +7909,6 @@ mod tasks {
         );
     }
 
-    /// The card offers the install for the fact that the program isn't there, never for a
-    /// failure's words: what a CLI says of something of its own that "isn't installed" is its
-    /// own failure, said as it said it, with no fix of the assistant's.
     #[gpui::test]
     fn the_install_is_offered_for_the_program_missing_not_for_a_failures_words(
         cx: &mut TestAppContext,
@@ -8605,9 +7932,6 @@ mod tasks {
         assert_eq!(card.fix, Some((Cli::Claude, Offer::Install)));
     }
 
-    /// The inside switch off: ⌘T's ask lists no agent, no thread starts, and one at its limit
-    /// offers no Retry and takes no reply or retry; other apps' agents work on, and on again a
-    /// thread starts.
     #[gpui::test]
     fn with_tasks_off_no_task_starts_and_a_card_asks_nothing_more(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -8656,8 +7980,6 @@ mod tasks {
         assert!(card_of(&agents, cx).retry);
     }
 
-    /// The inside switch off ends a thread as Stop does: its ask under way has its answer, a
-    /// reply after reaches nothing, its token goes and its connection closes.
     #[gpui::test]
     fn with_tasks_off_a_reply_still_answers_the_ask(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -8693,10 +8015,6 @@ mod tasks {
         );
     }
 
-    /// Every tool `dispatch` runs is listed for an agent that may call it, as a call by any other
-    /// name is answered as no tool before it gets there: an arm listed for nobody would never run,
-    /// and one only a task runs is listed for a task's. A made-up name is no tool, and leaves no
-    /// entry.
     #[gpui::test]
     fn every_tool_dispatch_runs_is_listed_and_no_other_is_one(cx: &mut TestAppContext) {
         let source = include_str!("../agents.rs");
@@ -8707,7 +8025,6 @@ mod tasks {
         let (task, outside) = (tools::names("task-1"), tools::names("claude-code"));
         let mut arms = Vec::new();
         for line in body.lines() {
-            // An arm of its match, at its depth, by a name or a few.
             let Some(arm) = line.strip_prefix("            \"") else {
                 continue;
             };
@@ -8716,8 +8033,6 @@ mod tasks {
             };
             let pattern = format!("\"{pattern}");
             for name in pattern.split('"').skip(1).step_by(2) {
-                // The file tools are a Unix system's alone, as its arm is, until the path floor
-                // runs elsewhere.
                 if !cfg!(unix) && tools::FILE_TOOLS.contains(&name) {
                     continue;
                 }
@@ -8750,7 +8065,6 @@ mod tasks {
         for tool in ["title", "ask", "finish", "open_tab", "hand_off"] {
             assert!(names.iter().any(|name| name == tool), "{tool}");
         }
-        // An agent from outside names its session as a task does (#3690), and finishes nothing.
         let outside = tools::names("claude-code");
         assert!(!outside.iter().any(|name| name == "finish" || name == "ask"));
         assert!(outside.iter().any(|name| name == "title"));
@@ -8766,7 +8080,6 @@ mod tasks {
             answer.recv().unwrap(),
             ToolResult::error("There's no tool finish.")
         );
-        // A task that isn't one the user asked can't call anything.
         let answer = call(&agents, "task-9", "list_tabs", json!({}), cx);
         assert_eq!(
             answer.recv().unwrap(),
@@ -8833,11 +8146,9 @@ mod tasks {
             .collect();
         assert_eq!(
             actions,
-            // The oldest is the start's, which keeps the level it starts at.
             ["finish", "answered", "ask", "title", "access"],
             "newest first"
         );
-        // The core's auto-archive taking its page leaves the card saying where it went.
         let kept = browser.tabs.borrow_mut().pop().unwrap();
         let card = card_of(&agents, cx);
         assert_eq!(
@@ -8845,7 +8156,6 @@ mod tasks {
             ("Its page went to the Archive", Vec::new())
         );
         browser.tabs.borrow_mut().push(kept);
-        // Open <site> moves the tab to the user's Space, theirs now, with its sound (#1080).
         let shown = agents.update(cx, |agents, cx| agents.open_result(&agent, None, cx));
         assert_eq!(shown, Some(30), "it shows");
         assert_eq!(
@@ -8862,10 +8172,6 @@ mod tasks {
         assert_eq!(card_of(&agents, cx).open, Vec::new());
     }
 
-    /// Beside a_sessions_title_is_never_where_ilo_or_the_user_speaks: a ⌘T task's title, which
-    /// its assistant may set, goes into its notification once, as its card caps it, on one line,
-    /// before the middle dot, and nothing else of the task goes with it: not its question, its
-    /// result, its site nor the user's ask.
     #[gpui::test]
     fn a_tasks_title_is_in_its_notification_once_and_nothing_else(cx: &mut TestAppContext) {
         use crate::needs_you::{self, Host, Notify};
@@ -8951,9 +8257,6 @@ mod tasks {
         }
     }
 
-    /// Finish can leave the user several pages, each once in the agent's order. Open moves them
-    /// all to the top of the Space it was asked in, in that order, the first to show; the strip's
-    /// Open moves the page shown alone, and the card counts what's left.
     #[gpui::test]
     fn finish_leaves_several_pages_and_open_moves_them_in_order(cx: &mut TestAppContext) {
         use crate::agents::task::open_label;
@@ -8994,7 +8297,6 @@ mod tasks {
             "3 pages",
             "the activity log's site"
         );
-        // The strip's Open, on 30.
         let (shown, _) = agents.update(cx, |agents, cx| {
             agents.task_action(&agent, TaskAction::OpenTab(30), cx)
         });
@@ -9003,7 +8305,6 @@ mod tasks {
             open_label(&card_of(&agents, cx).open).as_deref(),
             Some("Open 2 pages")
         );
-        // The card's, the rest.
         let (shown, _) = agents.update(cx, |agents, cx| {
             agents.task_action(&agent, TaskAction::Open, cx)
         });
@@ -9018,15 +8319,12 @@ mod tasks {
             "at the top of its Today, in the agent's order, over the one opened before"
         );
         assert_eq!(card_of(&agents, cx).open, Vec::new());
-        // One page's chip names its site.
         assert_eq!(
             open_label(&[(30, "gulbenkian.pt".into())]).as_deref(),
             Some("Open gulbenkian.pt")
         );
     }
 
-    /// Finish leaves ten pages at most, and only the task's own, and says so when it's asked more,
-    /// or when its result has its other arguments written into it.
     #[gpui::test]
     fn finish_refuses_eleven_pages_a_page_not_its_own_or_a_garbled_result(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -9061,7 +8359,6 @@ mod tasks {
         );
         let theirs = "Tab 50 isn't one of yours: give the ids of your own tabs, from list_tabs.";
         assert_eq!(refused.recv().unwrap(), ToolResult::error(theirs));
-        // A result with its other arguments written into it, as Haiku wrote one, calls again.
         let garbled = "MAAT opens at 10:00.</result>\n<parameter name=\"summary\">MAAT 10–19h";
         let refused = call(&agents, &agent, "finish", json!({ "result": garbled }), cx);
         assert_eq!(
@@ -9071,8 +8368,6 @@ mod tasks {
         assert_eq!(card_of(&agents, cx).dot, Dot::Working, "it goes on");
     }
 
-    /// The card has an ask's question alone, and the conversation what the user needs to know to
-    /// answer over it.
     #[gpui::test]
     fn an_asks_card_has_its_question_and_the_conversation_its_context(cx: &mut TestAppContext) {
         use crate::agents::task::Line;
@@ -9103,7 +8398,6 @@ mod tasks {
         );
     }
 
-    /// An agent that puts it all in the question has the last sentence that asks on the card.
     #[test]
     fn a_long_ask_has_its_last_question_on_the_card() {
         use crate::agents::task::card_question;
@@ -9131,9 +8425,6 @@ mod tasks {
         }
     }
 
-    /// Finish's result is the answer: the same words written just before it show once, and what
-    /// the CLI writes after it doesn't show. Its summary is the card's line, whole: the card's
-    /// ellipsis is the only cut.
     #[gpui::test]
     fn finishs_result_is_the_answer_and_its_summary_is_whole(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -9172,8 +8463,6 @@ mod tasks {
         assert_eq!(card_of(&agents, cx).status.as_ref(), summary);
     }
 
-    /// What Claude writes shows as it comes, under the trace under way, and once whole, still
-    /// once; a tool call takes it into the trace, where it showed.
     #[gpui::test]
     fn what_the_agent_writes_shows_as_it_comes_until_a_call_takes_it_in(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, TraceItem};
@@ -9231,8 +8520,6 @@ mod tasks {
         );
     }
 
-    /// A thought says how long it took in its own words, from 1 s, with nothing at its end
-    /// (Z15).
     #[gpui::test]
     fn a_thought_says_how_long_it_thought(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, TraceItem};
@@ -9275,10 +8562,6 @@ mod tasks {
         );
     }
 
-    /// A turn the user sends says Thinking at once, under their message and on the card, before
-    /// the CLI says anything: under its stretch's head, which stands from the send (#4527). The
-    /// agent's first step takes its place in the stretch, and its result folds it. Nothing waits
-    /// on the CLI once it has answered.
     #[cfg(unix)]
     #[gpui::test]
     fn a_sent_turn_thinks_until_the_agent_answers(cx: &mut TestAppContext) {
@@ -9313,7 +8596,6 @@ mod tasks {
         );
         assert!(waiting(cx), "nothing ends a CLI that never answers");
 
-        // Its first step takes the line's place, as a trace under way.
         said(
             &agents,
             &agent,
@@ -9338,7 +8620,6 @@ mod tasks {
         said(&agents, &agent, Out::Ended(None), cx);
         assert_eq!(card_of(&agents, cx).dot, Dot::Done);
 
-        // A reply: Thinking again at once, under it, and the card's glyph goes back to working.
         agents.update(cx, |agents, cx| agents.reply(&agent, "It's Ada.", cx));
         let shown = lines(cx);
         assert_eq!(shown[shown.len() - 2], Line::you("It's Ada."));
@@ -9348,7 +8629,6 @@ mod tasks {
             (card.status.as_ref(), card.dot),
             ("Thinking · no steps yet", Dot::Working)
         );
-        // Its result folds it: the answer shows in its place.
         said(
             &agents,
             &agent,
@@ -9370,15 +8650,11 @@ mod tasks {
         );
     }
 
-    /// A CLI that never answers, or goes before it does, never leaves Thinking going: the line
-    /// says why the agent couldn't start, and the card why it stopped. A CLI that ends is a
-    /// thread's news, which a test's clock can't wait for, so the task here has none.
     #[gpui::test]
     fn a_turn_the_cli_never_answers_says_why(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, NO_ANSWER, TraceItem};
         let (agents, _) = ready(None, cx);
         let agent = start(&agents, "What is my name?", cx);
-        // As though its CLI started, and says nothing.
         agents.update(cx, |agents, cx| {
             agents.task_mut(&agent).unwrap().state = State::Working;
             agents.wait_for_answer(&agent, cx);
@@ -9419,7 +8695,6 @@ mod tasks {
             agents.task(&agent).unwrap().waiting.is_none()
         }));
 
-        // A reply that can't start its CLI says why under it.
         agents.update(cx, |agents, cx| agents.reply(&agent, "Are you there?", cx));
         assert_eq!(
             last(cx),
@@ -9428,7 +8703,6 @@ mod tasks {
                 failed: Some("Claude isn't installed".into())
             }
         );
-        // A CLI that goes before it answers says so.
         agents.update(cx, |agents, cx| {
             agents.task_mut(&agent).unwrap().state = State::Working;
             agents.wait_for_answer(&agent, cx);
@@ -9460,7 +8734,6 @@ mod tasks {
             }),
             cx,
         );
-        // A reply answers it.
         agents.update(cx, |agents, cx| agents.reply(&agent, "Porto", cx));
         assert_eq!(
             _asked.recv().unwrap(),
@@ -9484,8 +8757,6 @@ mod tasks {
             cx,
         );
         assert!(opening.try_recv().expect("refused at once").error);
-        // A refusal isn't stuck: the agent was told and goes on, so its card stays as it was,
-        // with no amber, and the header with it (#4410).
         let card = card_of(&agents, cx);
         assert_eq!(
             (card.status.as_ref(), card.dot),
@@ -9519,14 +8790,10 @@ mod tasks {
             (card.status.as_ref(), card.dot),
             ("Needs you · Sign in, please", Dot::Waiting)
         );
-        // The agent's reason is its status, never its line's kind: a handoff is the user's step.
         assert_eq!(card.wait, Wait::Step(Step::HandOff));
         assert_eq!(card.question.map(|question| question.tab), Some(31));
     }
 
-    /// A step that is the user's keeps the card waiting, and a refusal that comes while it does
-    /// is the browser's own line in the conversation and nothing on the card: its dot, its kind of
-    /// wait, its word and its status stay the hand-off's, never the refusal's (#4096; D8 in #4410).
     #[gpui::test]
     fn a_refusal_while_a_step_is_the_users_leaves_the_card_as_it_was(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, ilo::IloKind};
@@ -9582,8 +8849,6 @@ mod tasks {
         );
     }
 
-    /// An agent's calls on several tabs go at once (#1476), so its prompts can come together: they
-    /// show one at a time, in the order they came, the handoff after the ask waiting for it.
     #[gpui::test]
     fn an_agents_prompts_show_one_at_a_time_in_turn(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -9650,7 +8915,6 @@ mod tasks {
         let listed = agents.read_with(cx, |agents, _| agents.ask_agents());
         assert_eq!(listed[0].resets.as_deref(), Some(resets.as_str()));
         said(&agents, &agent, Out::Ended(Some(Failure::SignedOut)), cx);
-        // As the look its failure starts finds it: the card offers its row's own Sign in.
         set_found(&agents, Ready::SignedOut, cx);
         let card = card_of(&agents, cx);
         assert_eq!(
@@ -9660,14 +8924,10 @@ mod tasks {
                 Some((Cli::Claude, Offer::SignIn))
             )
         );
-        // Signed in since, it offers nothing more.
         set_found(&agents, Ready::SignedIn, cx);
         assert_eq!(card_of(&agents, cx).fix, None);
     }
 
-    /// A thread whose assistant failed offers Retry, as one at its limit does, and Retry takes it
-    /// up again; a reply to one at its limit clears the limit, so ⌘T's ask says it no more
-    /// (#4419). Its run ended, so Retry starts it again, with the CLI at hand.
     #[cfg(unix)]
     #[gpui::test]
     fn a_failure_offers_retry_and_a_reply_clears_the_limit(cx: &mut TestAppContext) {
@@ -9686,7 +8946,6 @@ mod tasks {
             agents.task_action(&agent, TaskAction::Retry, cx)
         });
         assert_eq!(state(cx), State::Working, "Retry left it failed");
-        // The activity log keeps it, in AL3's words (batch 28).
         let logged = log(&agents, &agent, cx);
         assert!(
             logged
@@ -9698,7 +8957,6 @@ mod tasks {
             crate::agents::tools::describe(crate::agents::tools::RETRIED),
             "You retried it"
         );
-        // AL1 and AL2: the rows that read Done read so no more (#4412).
         use crate::agents::tools::describe;
         assert_eq!(
             (describe("finish"), describe("done")),
@@ -9739,8 +8997,6 @@ mod tasks {
         assert_eq!((card.status.as_ref(), card.dot), ("Stopped", Dot::Ended));
     }
 
-    /// Calls `tool` as the server does, which stamps when it started and, once answered, when it
-    /// ended: by `page` from the core, if it goes to one.
     fn traced(
         agents: &Entity<Agents>,
         browser: &Made,
@@ -9763,7 +9019,6 @@ mod tasks {
         )
     }
 
-    /// `traced`, with `answer` taking the call's reply: for a call the core answers later.
     fn traced_by(
         agents: &Entity<Agents>,
         agent: &str,
@@ -9802,7 +9057,6 @@ mod tasks {
         result
     }
 
-    /// A task at work with one step taken on tab 30, a shop's basket, and tab 31 open beside it.
     fn at_work(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, String) {
         let (agents, browser) = ready(None, cx);
         let agent = start(&agents, "Use the coupon", cx);
@@ -9826,7 +9080,6 @@ mod tasks {
         (agents, browser, agent)
     }
 
-    /// The live state, and the head of the last stretch of work with whether it shows as under way.
     fn stretch_head(
         agents: &Entity<Agents>,
         agent: &str,
@@ -9848,8 +9101,6 @@ mod tasks {
         })
     }
 
-    /// The head over a stretch reads the task's state, as the card's word does (set 4, find 5):
-    /// while the task waits on the user the stretch before is worked, never "Working".
     fn heads_as_worked(live: task::Live, head: (task::Live, String, bool)) {
         let (now, title, running) = head;
         assert_eq!(now, live);
@@ -9875,14 +9126,11 @@ mod tasks {
         agents.update(cx, |agents, _| {
             agents.task_mut(&agent).unwrap().tier = Tier::Look
         });
-        // Its answer comes back as the app's own refusal, which ends the step.
         let click = json!({ "tab": 30, "ref": "e1" });
         assert!(traced(&agents, &browser, &agent, "click", click, None, cx).error);
         heads_as_worked(task::Live::Refused, stretch_head(&agents, &agent, cx));
     }
 
-    /// What the assistant writes after a refused step shows as it comes while the task waits,
-    /// and the head over the stretch still doesn't say it's at work (the lead, 01:53Z).
     #[gpui::test]
     fn words_written_after_a_refused_step_show_while_the_stretch_heads_as_worked(
         cx: &mut TestAppContext,
@@ -9891,7 +9139,6 @@ mod tasks {
         agents.update(cx, |agents, _| {
             let task = agents.task_mut(&agent).unwrap();
             task.tier = Tier::Look;
-            // Working, as a task under way is: its refusal's line keeps its buttons.
             task.ended = None;
         });
         let click = json!({ "tab": 30, "ref": "e1" });
@@ -9938,8 +9185,6 @@ mod tasks {
         heads_as_worked(task::Live::Asked, stretch_head(&agents, &agent, cx));
     }
 
-    /// Calls `tool` as the server does and leaves it unanswered, a step under way: its reply, which
-    /// a wait's answer comes on.
     fn begun(
         agents: &Entity<Agents>,
         agent: &str,
@@ -9963,8 +9208,6 @@ mod tasks {
         answer
     }
 
-    /// The tool of each step a task's conversation shows as under way, which is what moves in
-    /// it, and "Thinking" for a turn's.
     fn moving(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
         agents.read_with(cx, |agents, cx| {
             let trace = &agents.task(agent).unwrap().trace;
@@ -9986,8 +9229,6 @@ mod tasks {
         })
     }
 
-    /// `at_work`, after a refusal the user hasn't settled that its task carried on past, if
-    /// `refused`: a click at Look only, then a look at the page.
     fn at_work_past(refused: bool, cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, String) {
         let (agents, browser, agent) = at_work(cx);
         if refused {
@@ -10016,9 +9257,6 @@ mod tasks {
         (agents, browser, agent)
     }
 
-    /// The four waits on the user: the task's own hand-off of page 31, a sign-in its load of page
-    /// 30 met, its ask for page 30 back and its question, as `agent` calls for the thread `task`.
-    /// Gives the wait's call, unanswered.
     fn waits_on_user(
         agents: &Entity<Agents>,
         browser: &Made,
@@ -10043,7 +9281,6 @@ mod tasks {
                 loads
             }
             "ask_for_tab" => {
-                // The user holds page 30 for its passkey, if not already, as a tab can't be taken.
                 passkey(agents, browser, agent, 30, cx);
                 let reason = json!({ "reason": "To go on", "tab": 30 });
                 begun(agents, agent, "ask_for_tab", reason, cx)
@@ -10055,10 +9292,6 @@ mod tasks {
         }
     }
 
-    /// A wait on the user isn't work (#4320): while a task waits at its own hand_off, at a
-    /// sign-in its page met, at its ask for a tab back or at its question, with nothing else under
-    /// way, nothing of its conversation moves and its stretch heads as worked, whether or not it
-    /// carried on past a refusal before.
     #[gpui::test]
     fn nothing_moves_at_a_wait_on_the_user_whatever_was_refused_before(cx: &mut TestAppContext) {
         for refused in [false, true] {
@@ -10083,10 +9316,6 @@ mod tasks {
         }
     }
 
-    /// The one case that moves: a task that carries on in another of its pages through a wait.
-    /// That step alone moves, the waiting step never, whichever of the two began first, and the
-    /// stretch heads as at work. A step from before a question is in the stretch the question
-    /// closed, as one above any message is, so the question's wait has the one order.
     #[gpui::test]
     fn a_step_in_another_page_alone_moves_through_a_wait(cx: &mut TestAppContext) {
         let orders = [
@@ -10105,7 +9334,6 @@ mod tasks {
                 let looks = |cx: &mut TestAppContext| {
                     begun(&agents, &agent, "snapshot", json!({ "tab": other }), cx)
                 };
-                // The page asked back is the user's before either step: its hold is no wait.
                 if wait == "ask_for_tab" {
                     passkey(&agents, &browser, &agent, 30, cx);
                 }
@@ -10124,18 +9352,13 @@ mod tasks {
         }
     }
 
-    /// One road for both kinds of agent: an outside app's thread, whose conversation is its steps
-    /// one by one, holds still at each of its waits, and with a step under way in another of its
-    /// pages that step alone moves, whichever of the two began first.
     #[gpui::test]
     fn an_outside_apps_thread_moves_through_a_wait_by_its_other_pages_step_alone(
         cx: &mut TestAppContext,
     ) {
         for wait in ["hand_off", "sign-in", "ask_for_tab"] {
-            // No step in the other page, one begun before the wait, one begun after.
             for step_first in [None, Some(true), Some(false)] {
                 let (agents, browser, _configs) = connected(cx);
-                // Page 30 it opened; page 31 is in its Space as one it opened before is.
                 let opened = json!({ "url": "shop.example" });
                 let page = Some(shop_tree());
                 traced(
@@ -10154,7 +9377,6 @@ mod tasks {
                     let page = json!({ "tab": other });
                     begun(&agents, "claude-code", "snapshot", page, cx)
                 };
-                // The page asked back is the user's before either step: its hold is no wait.
                 if wait == "ask_for_tab" {
                     passkey(&agents, &browser, "claude-code", 30, cx);
                 }
@@ -10182,9 +9404,6 @@ mod tasks {
         }
     }
 
-    /// A thread's hand-off returns at once (#4363), so nothing waits: while the user has page 31,
-    /// the thread's next step, on another page, moves as any does. Its being told when the page is
-    /// back is lines.rs's, with a run to tell.
     #[gpui::test]
     fn the_next_step_moves_at_once_after_a_hand_off(cx: &mut TestAppContext) {
         for refused in [false, true] {
@@ -10202,9 +9421,6 @@ mod tasks {
         }
     }
 
-    /// A card's status says how far its task has got, from its own steps and never a clock (#1080):
-    /// Thinking with no steps yet, then "Step N · <step>", "Needs you" ahead of what a handoff
-    /// waits for, and "Stopped after N steps" once the user stops it.
     #[gpui::test]
     fn a_cards_status_says_how_far_its_task_has_got(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -10264,8 +9480,6 @@ mod tasks {
         );
     }
 
-    /// A step that chose an option with a line break in it says it on one line, as the card's
-    /// status and the trace's title are a line each.
     #[gpui::test]
     fn a_chosen_options_line_break_makes_no_second_line_of_the_step(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -10301,8 +9515,6 @@ mod tasks {
         assert_eq!(status, "Step 2 · Chose “SPRING 10” in “Coupon”");
     }
 
-    /// The first message quotes the page's title in ilo's curly quotes whole, as plain text, so
-    /// the title can't end the quote and name another address as the page's.
     #[test]
     fn a_titles_quotes_cant_close_the_first_messages() {
         let page = AskedOn {
@@ -10316,8 +9528,6 @@ mod tasks {
         );
     }
 
-    /// A step's line on the task's card quotes a control's name in ilo's curly quotes whole: a
-    /// page's own double quotation marks, and those drawn like them, show as one single mark.
     #[gpui::test]
     fn a_names_quotes_cant_close_the_steps(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -10341,11 +9551,6 @@ mod tasks {
         );
     }
 
-    /// A task's calls are its conversation's trace, each titled by what it did and opening to what
-    /// it saw or why it failed. What it typed shows, but never what it typed into a password
-    /// field, though the field refused it.
-    /// ilo's line goes where it happened among the task's steps (#4132): the steps before a
-    /// refusal, its line, then the steps after, never every ilo line after the turn's work.
     #[gpui::test]
     fn an_ilo_line_stands_where_it_came_among_the_steps(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, TraceItem};
@@ -10405,8 +9610,6 @@ mod tasks {
             matches!(lines[2], Line::Trace(ref trace) if trace.running),
             "{order:?}"
         );
-        // The refused row stands alone in the refusal's red, and the line under it says why in
-        // the step's own under-way words (B1).
         let Line::Trace(before) = &lines[0] else {
             panic!("{order:?}")
         };
@@ -10428,9 +9631,6 @@ mod tasks {
         assert_eq!(doing.as_ref(), "opening chase.com");
     }
 
-    /// A click the page says places an order, let through at Full access, keeps the product's
-    /// words whatever note came with it (`tools::product_words`): only an act on the page alone
-    /// may carry the assistant's.
     #[gpui::test]
     fn an_order_keeps_the_products_words_whatever_its_note_says(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, TraceItem};
@@ -10481,7 +9681,6 @@ mod tasks {
         );
         let conversation =
             agents.read_with(cx, |agents, cx| agents.conversation(&agent, cx).unwrap());
-        // Full access has its own line before the stretch.
         let trace = (conversation.lines.iter())
             .find_map(|line| match line {
                 Line::Trace(trace) => Some(trace),
@@ -10501,8 +9700,6 @@ mod tasks {
         );
     }
 
-    /// A stretch's fold counts its steps by kind alone (slice 3): the same steps sent with other
-    /// notes fold the same, and an order counts as the click it is.
     #[gpui::test]
     fn a_stretchs_fold_counts_its_kinds_whatever_its_notes_say(cx: &mut TestAppContext) {
         use crate::agents::task::{Folded, Line};
@@ -10539,7 +9736,6 @@ mod tasks {
             }
             let conversation =
                 agents.read_with(cx, |agents, cx| agents.conversation(&agent, cx).unwrap());
-            // Full access has its own line before the stretch.
             let trace = (conversation.lines.iter())
                 .find_map(|line| match line {
                     Line::Trace(trace) => Some(trace),
@@ -10564,9 +9760,6 @@ mod tasks {
         assert_eq!(folded(["", "Just checking the basket"]), first);
     }
 
-    /// The assistant's note on a step (spec-held-abilities.md part 5) is drawn as its own words
-    /// under that step alone: plain, one line, at most 80 characters, on no failed or refused step,
-    /// and it changes nothing the step may do nor reaches the activity log.
     #[gpui::test]
     fn a_steps_note_is_the_assistants_and_changes_nothing(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, TraceItem};
@@ -10650,8 +9843,6 @@ mod tasks {
             "no note reaches the activity log: {logged}"
         );
     }
-    /// Every note a conversation's steps draw, a step's own and those of its helpers' lines and of
-    /// the steps it opens to, in order.
     fn notes_drawn(talk: &crate::agents::task::Conversation) -> Vec<String> {
         use crate::agents::task::{Line, Opens, TraceItem, TraceStep};
         fn of(step: &TraceStep, notes: &mut Vec<String>) {
@@ -10678,8 +9869,6 @@ mod tasks {
         notes
     }
 
-    /// In a run, a step keeps its note only where its action takes one outside a run: a wait's,
-    /// a check's or an upload's is dropped unread.
     #[gpui::test]
     fn a_runs_step_keeps_a_note_only_where_its_action_takes_one(cx: &mut TestAppContext) {
         let (agents, browser, agent) = at_work(cx);
@@ -10699,8 +9888,6 @@ mod tasks {
         assert_eq!(notes_drawn(&talk), ["Looking for the coupon field"]);
     }
 
-    /// An address the browser can't make out heads its step's page by the kind, a page, never by
-    /// the assistant's words, which would head a group of the log as if they were a site.
     #[gpui::test]
     fn an_address_that_doesnt_resolve_heads_its_step_as_a_page(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, TraceItem};
@@ -10730,7 +9917,6 @@ mod tasks {
         assert!(!sites.iter().any(|site| site.contains("Buy")), "{sites:?}");
     }
 
-    /// What each page's line of the trace says: the title its steps kept, else its site.
     fn page_lines(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
         use crate::agents::task::Line;
         use crate::shell::conversation::pages::{Paged, paged};
@@ -10750,7 +9936,6 @@ mod tasks {
             .collect()
     }
 
-    /// Moves `tab` of the made-up browser on to the page at `url` titled `title`.
     fn tab_goes(browser: &Made, tab: u64, title: &'static str, url: &'static str) {
         for each in browser
             .tabs
@@ -10762,13 +9947,10 @@ mod tasks {
         }
     }
 
-    /// A step keeps the title its page had as it ran: once its tab goes on to another page, the
-    /// steps before still read the first, not what the tab says now.
     #[gpui::test]
     fn a_step_keeps_the_title_its_page_had_as_it_ran(cx: &mut TestAppContext) {
         let (agents, browser, agent) = at_work(cx);
         let went = json!({ "tab": 30, "url": "https://slow.example/" });
-        // The core answers once it has read the page it went to; never waited on past that.
         traced_by(&agents, &agent, "navigate", went, cx, |answer, cx| {
             let request = browser.pages.borrow().last().unwrap().1;
             agents.update(cx, |agents, cx| {
@@ -10790,7 +9972,6 @@ mod tasks {
         assert_eq!(page_lines(&agents, &agent, cx), ["Shop", "Slow page"]);
     }
 
-    /// A step on a page with no title yet keeps its site, though the page has one later.
     #[gpui::test]
     fn a_step_on_a_page_with_no_title_keeps_its_site(cx: &mut TestAppContext) {
         let (agents, browser, agent) = at_work(cx);
@@ -10809,10 +9990,6 @@ mod tasks {
         assert_eq!(page_lines(&agents, &agent, cx), ["Shop", "example.com"]);
     }
 
-    /// A step's note is drawn under its step alone (spec-held-abilities.md part 5), and nowhere
-    /// else: not on the card's live line or anywhere on the card, the strip's line, the system
-    /// notification, the kept list's row, nor the answer a screen reader is told, which is the
-    /// task's last message.
     #[gpui::test]
     fn a_steps_note_is_nowhere_but_under_its_step(cx: &mut TestAppContext) {
         use crate::agents::task::Line;
@@ -10845,7 +10022,6 @@ mod tasks {
         };
         let coupon = json!({ "tab": 30, "ref": "e1", "text": "SPRING10", "note": NOTE });
         let typed = traced_by(&agents, &agent, "type", coupon, cx, |answer, cx| {
-            // While it's under way, the card's live line is the step's.
             look(&agents, cx);
             page_done(&agents, &browser, answer, shop_tree(), cx)
         });
@@ -10874,9 +10050,6 @@ mod tasks {
         }
     }
 
-    /// A thread's call that failed is a step of its 30-day record, which says why in a step's few
-    /// words: one the page failed, one the tab failed after its entry, and one that failed before
-    /// it had one. Nothing the call was given reaches the file (#3823).
     #[gpui::test]
     fn a_threads_failed_calls_are_steps_of_its_record_without_what_they_were_given(
         cx: &mut TestAppContext,
@@ -11029,9 +10202,6 @@ mod tasks {
         );
     }
 
-    /// A close the page asked to stay through reads as the tab left open, not as a failure, with
-    /// why joined to it, and the discard after it as closed without saving, among a plain close's
-    /// line (#3256).
     #[gpui::test]
     fn a_close_the_page_kept_reads_as_kept_not_failed(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, Opens, TraceItem};
@@ -11040,7 +10210,6 @@ mod tasks {
         agents.update(cx, |agents, _| {
             agents.task_mut(&agent).unwrap().state = State::Working
         });
-        // The agent opens the draft, and the basket is another tab in its Space.
         let url = json!({ "url": "https://docs.example/draft" });
         traced(
             &agents,
@@ -11058,8 +10227,6 @@ mod tasks {
         browser.asks.borrow_mut().insert(draft);
         let basket = json!({ "tab": basket });
         assert!(!traced(&agents, &browser, &agent, "close_tab", basket, None, cx).error);
-        // The core asks the draft's page, a discard too, and the page answers from a task of its
-        // own that it asks to stay.
         let mut asked = |arguments: Value, cx: &mut TestAppContext| {
             traced_by(&agents, &agent, "close_tab", arguments, cx, |answer, cx| {
                 page_answers(&agents, &browser, draft, Closed::Asks, cx);
@@ -11095,7 +10262,6 @@ mod tasks {
             lines,
             [
                 ("Closed shop.example", "", false),
-                // The reason after a dot, in the title's ink, as History joins a row's parts.
                 (
                     "Left docs.example open · asked to stay: unsaved changes",
                     "",
@@ -11110,7 +10276,6 @@ mod tasks {
         );
     }
 
-    /// An open's line titles its site alone and opens to its whole address.
     #[gpui::test]
     fn an_open_line_titles_its_site_and_opens_to_its_address(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, Opens, TraceItem};
@@ -11134,7 +10299,6 @@ mod tasks {
         let [Line::Trace(trace)] = conversation.lines.as_slice() else {
             panic!("{:?}", conversation.lines)
         };
-        // Done, with the model at work after it: Thinking under it (#4527).
         let [TraceItem::Step(step), TraceItem::Thinking] = trace.items.as_slice() else {
             panic!("{:?}", trace.items)
         };
@@ -11149,8 +10313,6 @@ mod tasks {
         );
     }
 
-    /// A failed step says why when its call's kind gives a reason, and nothing when it doesn't,
-    /// as its title already says it couldn't. A failed open opens to its address over the error.
     #[test]
     fn a_failed_step_says_why_only_when_it_knows() {
         use crate::agents::task::{Line, Opens, TraceItem, Traced, fold};
@@ -11219,9 +10381,6 @@ mod tasks {
         );
     }
 
-    /// A step's card says why it failed from its call's kind alone (#3702): each error the app
-    /// once sorted by its words, reworded, says the same, and those words with no kind say
-    /// nothing.
     #[test]
     fn a_reworded_error_says_the_same_why() {
         use crate::agents::task::{Line, TraceItem, Traced, fold};
@@ -11263,12 +10422,9 @@ mod tasks {
                 panic!("{:?}", trace.items)
             };
             assert!(step.failed);
-            // A failed step's account says why after its verb (TS2).
             let why = step.title.split_once(": ").map(|(_, why)| why);
             why.unwrap_or_default().to_string()
         };
-        // What each error said that its word was read from, and its kind. A stopped step has no
-        // line to say it in (a_step_under_way_at_stop_leaves_no_line).
         let once = [
             ("The user said no.", Kind::SaidNo),
             ("That's a password field.", Kind::Password),
@@ -11286,8 +10442,6 @@ mod tasks {
         }
     }
 
-    /// A step says what it did in the tense it's in: under way, done or failed. A field's text
-    /// shows only with the field's name, and a wait says what it waited for or how long.
     #[test]
     fn each_step_says_what_it_did_in_its_tense() {
         use crate::agents::tools::{Did, Tense, step_title};
@@ -11419,8 +10573,6 @@ mod tasks {
         }
     }
 
-    /// A failed step's account in a trace is its verb and why (TS2), leaving out what it acted on,
-    /// and a step that didn't see what it looked for says so whole.
     #[test]
     fn a_failed_step_says_its_verb_and_why() {
         use crate::agents::tools::{Did, failed_account};
@@ -11463,7 +10615,6 @@ mod tasks {
         for (did, reason, account) in accounts {
             assert_eq!(failed_account(&did, reason), account, "{did:?}");
         }
-        // On several tabs, with the count (TS5), and whole where it didn't see (TS4).
         use crate::agents::tools::group_failed;
         let click = did("click", "“Closed”", "");
         let on_all = group_failed(&click, 10, 10, "not found");
@@ -11479,8 +10630,6 @@ mod tasks {
         );
     }
 
-    /// What a step acted on is the page's words, quoted and clipped (TS2), or with no name, what
-    /// kind of thing it is.
     #[test]
     fn a_step_names_what_it_acted_on_in_the_pages_words() {
         use crate::agents::tools::named;
@@ -11492,9 +10641,6 @@ mod tasks {
         assert_eq!(long, "“The quick brown fox jumps over …”");
     }
 
-    /// The stretch under way is an open trace with what the agent said along the way in it; its
-    /// turn's message folds it to how long it worked, from the user's send to that message
-    /// (#4527).
     #[test]
     fn a_stretch_folds_when_its_turns_message_comes() {
         use crate::agents::task::{Line, Message, TraceItem, Traced, Who, fold};
@@ -11586,8 +10732,6 @@ mod tasks {
         );
     }
 
-    /// Worked for counts work alone: a step handed to the user, from its start to Hand Back, isn't,
-    /// unless another step of the stretch ran meanwhile.
     #[test]
     fn worked_for_leaves_out_the_time_a_step_waited_on_the_user() {
         use crate::agents::task::{Line, Message, Traced, Who, fold};
@@ -11638,21 +10782,17 @@ mod tasks {
             };
             worked.summary().0
         };
-        // 2 s open, 180 s at the user's sign-in, then 6 s more and its answer at 200 s.
         let handed = [
             step("open_tab", 0, 2),
             step("hand_off", 3, 183),
             step("read_page", 184, 190),
         ];
         assert_eq!(took(&handed), "Worked for 20 s");
-        // A step running while the handed one waits is work.
         let mut meanwhile = handed.to_vec();
         meanwhile.push(step("read_page", 10, 40));
         assert_eq!(took(&meanwhile), "Worked for 50 s");
     }
 
-    /// A turn the user stopped has no answer: all it said stays in its stretch of work. Only a
-    /// turn that ended by itself puts its last words outside, as its answer.
     #[test]
     fn a_stopped_turn_keeps_what_it_said_in_its_stretch() {
         use crate::agents::task::{Line, Message, TraceItem, Traced, Who, fold};
@@ -11718,8 +10858,6 @@ mod tasks {
         assert_eq!(said, ["Looking at Tasca first.", "Tasca has 8:00 free."]);
     }
 
-    /// A stretch's count is of steps, not of its rows: a row that's the same step on several
-    /// tabs counts each.
     #[test]
     fn a_stretch_counts_steps_not_rows() {
         use crate::agents::task::{Opens, Trace, TraceItem, TraceStep};
@@ -11750,8 +10888,6 @@ mod tasks {
         assert_eq!(trace.summary(), ("Worked for 4 s".into(), "2 steps".into()));
     }
 
-    /// A reply leaves the turn before it as it was, its answer and how long it worked, as the
-    /// next turn gets under way.
     #[test]
     fn a_reply_leaves_the_turn_before_it_as_it_was() {
         use crate::agents::task::{Line, Message, Traced, Who, fold};
@@ -11811,9 +10947,6 @@ mod tasks {
         assert_eq!(lines.last(), Some(&Line::you("And on Sunday?")));
     }
 
-    /// A turn's same step on ten tabs is one line with how many, which opens to each tab's line by
-    /// its address, whether the agent's calls came at once, interleaved, or one after another.
-    /// Each tab's steps still read in their order (#1476).
     #[test]
     fn a_turns_same_step_on_many_tabs_is_one_line() {
         use crate::agents::task::{Line, Message, Opens, TraceItem, Traced, Who, fold};
@@ -11825,7 +10958,6 @@ mod tasks {
                 tool: tool.into(),
                 site: "cases.example".into(),
                 target: target.into(),
-                // A page it opens makes its tab.
                 tab: (tool != "open_tab").then_some(tab),
                 page: format!("cases.example/{tab}"),
                 ..Default::default()
@@ -11877,7 +11009,6 @@ mod tasks {
                 .collect::<Vec<_>>()
         };
         let mut trace: Vec<Traced> = (1..=10).map(|tab| step("open_tab", tab, "", 1)).collect();
-        // A wait then a read on each tab, whose steps come as each tab gets to them.
         for tab in 1..=10 {
             trace.push(step("wait", tab, "“Ready”", 3));
             if tab > 1 {
@@ -11914,7 +11045,6 @@ mod tasks {
                 .collect::<Vec<_>>()
         );
 
-        // One tab's click failed: the line says on how many and why (TS5), and the tab's says why.
         let last = trace.last_mut().unwrap();
         (last.ended, last.error, last.kind) = (
             Some(at(7)),
@@ -11930,8 +11060,6 @@ mod tasks {
         assert!(clicks.failed && tabs[9].failed && !tabs[8].failed);
         assert_eq!(tabs[9].description.as_ref(), "not found");
 
-        // One after another, a step that came on a tab since a line began starts a line of its
-        // own, so tab 1's second click reads after its wait.
         let trace = [
             step("click", 1, "“Save”", 10),
             step("wait", 1, "“Saved”", 11),
@@ -11964,18 +11092,14 @@ mod tasks {
         );
         said(&agents, &agent, Out::Ended(None), cx);
         let card = card_of(&agents, cx);
-        // The tick says it's done, so the line says what the result does.
         assert_eq!((card.status.as_ref(), card.dot), ("Today", Dot::Done));
         assert!(card.finished());
     }
 
-    /// A change of a task's access is ilo's own turn to the CLI it runs: a lowered task between
-    /// turns hears it with the user's next, in ilo's fixed words.
     #[gpui::test]
     fn a_change_of_access_is_ilos_turn_to_its_task(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
         let agent = start(&agents, "Check my balance", cx);
-        // Between turns: its CLI answered, and the user may write again.
         agents.update(cx, |agents, _| {
             let task = agents.task_mut(&agent).unwrap();
             task.ended = None;
@@ -11997,9 +11121,6 @@ mod tasks {
         assert_eq!(tier, Tier::Look);
     }
 
-    /// A task starts at the level it's given, the composer's pick, and the log's entry for its
-    /// start names it, as a change's entry does. Without a pick (the window's bar and the
-    /// composer, which pass the default) it starts at Work on pages.
     #[gpui::test]
     fn a_task_starts_at_the_level_it_was_given_and_the_log_names_it(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -12028,8 +11149,6 @@ mod tasks {
         }
     }
 
-    /// The conversation's level is the task's own: what it started at, Look only or Full access,
-    /// and after a raise from a refusal's button, the raised level, never a default of its own.
     #[gpui::test]
     fn the_conversation_says_the_tasks_own_level(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -12104,12 +11223,6 @@ mod tasks {
         );
     }
 
-    /// A task that waits on the user is at its own access still. Asking, At limit and Interrupted
-    /// are states of a task ilo runs alone, and such a task is found by its own name in every
-    /// state, so a call on any connection of its assistant's, a helper's too, is judged as the
-    /// task's: at Look only with its question up, a click on its page from a second connection
-    /// is refused as Look only refuses it, the line is the task's and its question waits on. At
-    /// its limit, the same.
     #[gpui::test]
     fn a_task_that_waits_is_at_its_own_access_whichever_connection_acts(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -12178,10 +11291,6 @@ mod tasks {
         );
     }
 
-    /// A task ilo runs that the user stops has the line that says so, as every stopped task has,
-    /// with the pages it held then and nothing to press. Its Stop and its reply are as they were:
-    /// its call that waited is answered as stopped, and the user's reply comes under the line,
-    /// which stays where it came.
     #[gpui::test]
     fn a_task_ilo_runs_says_the_user_stopped_it_with_nothing_to_press(cx: &mut TestAppContext) {
         use crate::agents::task::Line;
@@ -12223,7 +11332,6 @@ mod tasks {
             }
         );
         assert!(ilo::buttons(&lines[0]).is_empty());
-        // Nor is there anything to hand back: an outside agent's line alone has that.
         agents.update(cx, |agents, cx| {
             agents.task_action(&agent, TaskAction::PagesBack, cx);
             assert!(
@@ -12235,7 +11343,6 @@ mod tasks {
         });
         assert_eq!(stopped(cx), lines);
 
-        // Their reply comes under the line, which stays where it came.
         agents.update(cx, |agents, cx| agents.reply(&agent, "Go on", cx));
         let talk = agents
             .read_with(cx, |agents, cx| agents.conversation(&agent, cx))
@@ -12247,10 +11354,6 @@ mod tasks {
         assert_eq!(stopped(cx), lines, "the line of its stop changed");
     }
 
-    /// A task ilo runs is untouched by a level an outside client's task was left at, and leaves
-    /// none for one: its level is the one its start gave it, from the composer's menu. With Claude
-    /// Code's session ended at Look only, a task started at Full access is at Full access, and with
-    /// a task ilo runs at Look only, Claude Code's next session starts where every task does.
     #[gpui::test]
     fn a_task_ilo_runs_takes_and_leaves_no_carried_level(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -12303,17 +11406,12 @@ mod tasks {
                 .expect("started");
             assert_eq!(tier(&task, cx), at);
         }
-        // The user picks on the ended session, which passes nothing of its own: only it holds
-        // the next, not the task ilo runs at Look only.
         agents.update(cx, |agents, cx| agents.set_tier(&first, Tier::Work, cx));
         let second = outside(2, cx);
         assert_ne!(first, second);
         assert_eq!(tier(&second, cx), Tier::Work);
     }
 
-    /// Pages the user added reach the task as their addresses, http(s) only, and the start's entry
-    /// gains their count, never an address. They open as its own tabs and keep it to nothing: it
-    /// goes to another site at its level, and a site on the Off limits list is still refused.
     #[gpui::test]
     fn added_pages_keep_the_task_to_no_site_but_off_limits_still_refuses(cx: &mut TestAppContext) {
         use crate::agents::task::Start;
@@ -12381,8 +11479,6 @@ mod tasks {
         assert_eq!(whys, [Why::Fenced]);
     }
 
-    /// The pages the user added reach the task each on a line of its own under the sentence, so an
-    /// address's comma or bracket is never read as the sentence's.
     #[test]
     fn each_added_address_is_a_line_of_its_own() {
         use crate::agents::task::{added_address, with_added};
@@ -12405,8 +11501,6 @@ mod tasks {
         assert_eq!(with_added("Plan a walk".into(), &[]), "Plan a walk");
     }
 
-    /// An added page's address reaches the task without the user name and password a tab's
-    /// address can carry, and one over the cap doesn't reach it at all.
     #[gpui::test]
     fn an_added_address_carries_no_login_and_none_over_the_cap(cx: &mut TestAppContext) {
         use crate::agents::task::{ADDED_MOST, Start, added_address};
@@ -12439,8 +11533,6 @@ mod tasks {
         });
     }
 
-    /// A card lists the task's last three steps this turn, oldest first, as the conversation's
-    /// trace lines say them, and pictures its last page; before its first step it has neither.
     #[gpui::test]
     fn a_card_lists_the_last_three_steps_and_pictures_its_last_page(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -12459,7 +11551,6 @@ mod tasks {
         let card = card_of(&agents, cx);
         assert_eq!(
             card.steps,
-            // Each is still under way, as the test's pages never finish loading.
             [
                 "Opening b.example",
                 "Opening c.example",
@@ -12476,9 +11567,6 @@ mod tasks {
         assert_eq!(card.last_tab, card.pages.last().copied());
     }
 
-    /// Latest tasks' line under a card's title once its task is over: a done task's answer's first
-    /// line, and a stopped one's last finished step, never one under way at Stop nor one that
-    /// failed, or nothing.
     #[gpui::test]
     fn a_cards_line_is_the_answers_first_or_the_last_finished_step(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -12498,7 +11586,6 @@ mod tasks {
             });
             card_of(agents, cx).line
         };
-        // All three under way at Stop: none is a step it finished.
         assert_eq!(stopped(&agents, cx), None);
         agents.update(cx, |agents, _| {
             let trace = &mut agents.task_mut(&agent).unwrap().trace;
@@ -12507,10 +11594,7 @@ mod tasks {
             trace[1].ended = Some(now);
             trace[1].error = Some("Not found".into());
         });
-        // The third was under way at Stop and the second failed, so the first is the last finished.
         assert_eq!(stopped(&agents, cx).as_deref(), Some("Opened a.example"));
-        // The third answered as stopped, as Stop answers what's under way: still not a step it
-        // finished (a_step_under_way_at_stop_leaves_no_line).
         agents.update(cx, |agents, _| {
             let third = &mut agents.task_mut(&agent).unwrap().trace[2];
             third.ended = Some(std::time::Instant::now());
@@ -12541,9 +11625,6 @@ mod tasks {
         assert_eq!(card.status.as_ref(), card.word.after_name());
     }
 
-    /// A done card's line is cleaned as a title is: a link shows its label alone, what wouldn't
-    /// show or would turn the text around is written out, and past TITLE_KEPT it's clipped, so an
-    /// answer can't lay out the card's line as it likes.
     #[gpui::test]
     fn a_done_cards_line_is_plain_and_capped_as_a_title_is(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -12571,7 +11652,6 @@ mod tasks {
         assert_eq!(answer(&long, cx), Some(kept));
     }
 
-    /// A Stopped line's step up reaches the task through the user's press, as Stop does.
     #[gpui::test]
     fn the_lines_buttons_change_the_tasks_access(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -12581,7 +11661,6 @@ mod tasks {
             task.ended = None;
             task.state = State::Working;
         });
-        // The step up tells the task, which here has no CLI to run it again.
         agents.update(cx, |agents, cx| {
             agents.task_action(&agent, TaskAction::SetTier(Tier::Full), cx);
         });
@@ -12597,7 +11676,6 @@ mod tasks {
             agents.task_mut(&agent).unwrap().state = State::Working
         });
         sensitive_bank(&agents, cx);
-        // A refusal left unsettled, which the stop settles.
         let bank = json!({ "url": "https://www.chase.com/" });
         assert!(
             call(&agents, &agent, "open_tab", bank, cx)
@@ -12618,7 +11696,6 @@ mod tasks {
             ToolResult::failed(tools::Kind::Stopped, STOPPED)
         );
         let card = card_of(&agents, cx);
-        // It says how far it got: the refused open and the open_tab the stop answered.
         assert_eq!(
             (card.status.as_ref(), card.question),
             ("Stopped after 2 steps", None)
@@ -12628,7 +11705,6 @@ mod tasks {
             left.is_empty(),
             "the stop left a refusal unsettled: {left:?}"
         );
-        // Its turn ending after the stop leaves it stopped.
         said(&agents, &agent, Out::Ended(None), cx);
         assert_eq!(
             card_of(&agents, cx).status.as_ref(),
@@ -12636,9 +11712,6 @@ mod tasks {
         );
     }
 
-    /// A step under way when the user presses Stop isn't a step that failed: once its answer comes
-    /// back stopped it leaves no line, in the trace or on the card, and no count has it. The step
-    /// it finished before stays, the stopped card's last.
     #[gpui::test]
     fn a_step_under_way_at_stop_leaves_no_line(cx: &mut TestAppContext) {
         use crate::agents::task::{Line, TraceItem, Word};
@@ -12713,9 +11786,6 @@ mod tasks {
         );
     }
 
-    /// After Stop no call of the task's is handled, one that waited its turn behind a slow page
-    /// included: each kind that can wait is answered as stopped, and nothing of it is run, shown
-    /// or kept. Once the task is at work again its calls go on (#4209).
     #[gpui::test]
     fn a_stopped_tasks_calls_are_answered_as_stopped(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -12723,7 +11793,6 @@ mod tasks {
         agents.update(cx, |agents, _| {
             agents.task_mut(&agent).unwrap().state = State::Working
         });
-        // A page that is slow to open holds its call, and in the server the calls behind it.
         let shop = json!({ "url": "https://example.org/" });
         let opening = call(&agents, &agent, "open_tab", shop.clone(), cx);
         agents.update(cx, |agents, cx| agents.stop_task(&agent, cx));
@@ -12746,7 +11815,6 @@ mod tasks {
                 json!({ "result": "Compared them.", "summary": "Compared" }),
             ),
             ("open_tab", shop),
-            // Calls without a tab, which wait for every tab's calls before them.
             ("snapshot", json!({})),
             ("list_tabs", json!({})),
         ] {
@@ -12757,7 +11825,6 @@ mod tasks {
         let state = agents.read_with(cx, |agents, _| agents.task(&agent).unwrap().state.clone());
         assert_eq!(state, State::Stopped);
 
-        // At work again, as the user's next message sets it, it names itself.
         agents.update(cx, |agents, _| {
             agents.task_mut(&agent).unwrap().state = State::Working
         });
@@ -12790,7 +11857,6 @@ mod tasks {
         });
         said(&agents, &agent, refused(), cx);
         assert!(matches!(state(&agents, &agent, cx), State::Failed { .. }));
-        // Stop while the wall goes up ends the launcher, which then says nothing started.
         let agent = start(&agents, "Tidy my letters", cx);
         agents.update(cx, |agents, cx| {
             agents.task_mut(&agent).unwrap().state = State::Working;
@@ -12837,7 +11903,6 @@ mod tasks {
             Some(first.clone())
         );
         assert_eq!(titles(&agents, cx), ["Two", "One"]);
-        // Past the last few dismissed, a task goes for good, with its Space.
         for each in 0..11 {
             let agent = start(&agents, &format!("Task {each}"), cx);
             agents.update(cx, |agents, cx| agents.dismiss_task(&agent, cx));
@@ -12845,8 +11910,6 @@ mod tasks {
         assert_eq!(*browser.deleted.borrow(), vec![102]);
     }
 
-    /// Threads never finish: a thread at rest is just at rest, so no word any place says reads
-    /// Done (#4412).
     #[test]
     fn no_word_reads_done() {
         use crate::agents::task::Word;
@@ -12856,11 +11919,6 @@ mod tasks {
         }
     }
 
-    /// Each state has one word, which a task's card, its conversation's line and its Archive row all
-    /// say: one whose assistant's program quit or broke is Interrupted, never Failed or Stopped;
-    /// one waiting on the user Needs you; one at its assistant's limit says so, with the
-    /// assistant's name when the word stands alone and never twice. The conversation's line says
-    /// when the limit resets if it knows.
     #[gpui::test]
     fn every_state_has_one_word_and_every_place_says_it(cx: &mut TestAppContext) {
         use crate::agents::task::Word;
@@ -12881,7 +11939,6 @@ mod tasks {
         let states = [
             (State::Working, Word::Working, "Working", "Working"),
             (asking, Word::NeedsYou, "Needs you", "Needs you"),
-            // At rest there's no word (#4412).
             (done, Word::Done, "", ""),
             (State::Stopped, Word::Stopped, "Stopped", "Stopped"),
             (failed, Word::Interrupted, "Interrupted", "Interrupted"),
@@ -12915,20 +11972,17 @@ mod tasks {
                 agents.conversation(&agent, cx).unwrap().about.to_string()
             });
             assert_eq!(about, Word::of(&state, false).after(PRODUCT), "{state:?}");
-            // Dismissing stops a task under way, so its row is read with the state put back.
             agents.update(cx, |agents, cx| agents.dismiss_task(&agent, cx));
             set(&agents, cx);
             let row = agents.read_with(cx, |agents, cx| {
                 let mut rows = agents.archived_tasks(cx).into_iter();
                 rows.find(|row| row.agent.as_ref() == agent).unwrap()
             });
-            // The row has when it left the foot to go on with.
             assert_eq!(row.about, word.after(PRODUCT), "{state:?}");
             assert!(row.ended > 0., "{state:?}");
         }
         assert_eq!(Word::of(&State::Working, true), Word::NeedsYou);
 
-        // At rest with an end, the header says when, with no word: "{PRODUCT} · 14:02" (AL4).
         let agent = start(&agents, "Find two seats", cx);
         agents.update(cx, |agents, _| {
             let task = agents.task_mut(&agent).unwrap();
@@ -12945,7 +11999,6 @@ mod tasks {
         assert!(about.starts_with(&format!("{PRODUCT} · ")), "{about}");
         assert!(about.contains(':') && !about.contains("Done"), "{about}");
 
-        // With its reset time, the line says when, and the card's own status keeps the longer line.
         let agent = start(&agents, "Find two seats", cx);
         agents.update(cx, |agents, _| {
             let task = agents.task_mut(&agent).unwrap();
@@ -12968,10 +12021,6 @@ mod tasks {
         assert_eq!(card.status.as_ref(), "Claude hit its usage limit");
     }
 
-    /// The thread's header at rest names its model between the product and the time, "{PRODUCT} ·
-    /// Haiku · 14:02", the one it was picked with or else the assistant's default where the
-    /// assistant has said which that is; with none known it stays "{PRODUCT} · 14:02", and it
-    /// never names the model's maker (AL4, #4412).
     #[gpui::test]
     fn the_header_at_rest_names_the_model_when_one_is_known(cx: &mut TestAppContext) {
         use crate::agents::ready::Models;
@@ -13005,13 +12054,11 @@ mod tasks {
             })
         };
 
-        // Nothing says which model it runs on: the product and the time, no maker, no word.
         let about = at_rest(&agents, cx);
         assert_eq!(about.len(), 2, "{about:?}");
         assert_eq!(about[0], PRODUCT);
         assert!(about[1].contains(':'), "{about:?}");
 
-        // The assistant's own default, once it says which it is.
         list(Some(models(Some("opus"))), cx);
         let about = at_rest(&agents, cx);
         assert_eq!(about.len(), 3, "{about:?}");
@@ -13021,7 +12068,6 @@ mod tasks {
         );
         assert!(about[2].contains(':'), "{about:?}");
 
-        // The one the thread was picked with, whatever the default is.
         agents.update(cx, |agents, cx| {
             agents.set_task_model(Cli::Claude, "haiku", cx)
         });
@@ -13029,7 +12075,6 @@ mod tasks {
         assert_eq!(about.len(), 3, "{about:?}");
         assert_eq!(about[1], "Haiku 5.5");
 
-        // A default the assistant lists no name for isn't known, and its maker is never put there.
         agents.update(cx, |agents, cx| agents.set_task_model(Cli::Claude, "", cx));
         list(Some(models(Some("gone"))), cx);
         let about = at_rest(&agents, cx);
@@ -13037,8 +12082,6 @@ mod tasks {
         assert!(!about.concat().contains("Claude"), "{about:?}");
     }
 
-    /// A task that ended today says its time, and one from an earlier day its day, as a time
-    /// alone reads as today's.
     #[test]
     fn a_task_from_an_earlier_day_says_its_day() {
         use chrono::{TimeZone, Utc};
@@ -13053,7 +12096,6 @@ mod tasks {
             crate::agents::time_or_day_on(ended, next_day, false),
             "21 Nov"
         );
-        // On the system's 12-hour clock it reads as History's page rows do.
         assert_eq!(
             crate::agents::time_or_day_on(ended, that_night, true),
             "2:05 PM"
@@ -13064,9 +12106,6 @@ mod tasks {
         );
     }
 
-    /// The Archive lists the dismissed tasks, the last to leave the foot first, each with how it
-    /// ended and when, which History says as it says its pages' times. Delete from Archive takes one out of the list and out of ⇧⌘T's reach, and
-    /// ⌘Z's Undelete puts it back.
     #[gpui::test]
     fn the_archive_lists_dismissed_tasks_until_one_is_deleted(cx: &mut TestAppContext) {
         let (agents, _) = ready(None, cx);
@@ -13105,11 +12144,8 @@ mod tasks {
             now[1],
             (first.clone(), format!("{PRODUCT} · then"), Dot::Done)
         );
-        // Dismissed while it worked, it stopped then.
         assert_eq!(now[0].1, format!("{PRODUCT} · Stopped then"));
         assert_eq!(now[0].2, Dot::Ended);
-        // The row has its end for History to list it by and say, however long after it left the
-        // foot; one that had none has when it left.
         let rows = agents.read_with(cx, |agents, cx| agents.archived_tasks(cx));
         assert_eq!(rows[1].ended, 1_700_000_000_000.);
         assert!(rows[0].ended > rows[1].ended);
@@ -13138,8 +12174,6 @@ mod tasks {
         assert!(listed(&agents, cx).is_empty());
     }
 
-    /// At launch the Spaces a crash left go, each with its pages: a task's and an outside agent's
-    /// were never the user's, so a crash leaves no agent's page among the user's tabs (#4105).
     #[gpui::test]
     fn the_spaces_a_run_before_left_go_at_launch(cx: &mut TestAppContext) {
         let (agents, browser) = ready(None, cx);
@@ -13153,8 +12187,6 @@ mod tasks {
         let spaces: Vec<_> = (browser.tabs.borrow().iter())
             .map(|each| (each.0, each.1))
             .collect();
-        // The agent's tab 20 and the task's tab 30 went with their Spaces: the user's own is all
-        // that's left.
         assert_eq!(spaces, [(10, 1)]);
     }
 
@@ -13189,10 +12221,6 @@ mod tasks {
         );
     }
 
-    /// A going thread's model opens every ready assistant's group (#4465), the model it runs on
-    /// checked. Codex takes another of its models in the run under way; a pick of another
-    /// assistant's moves the thread there from its next message. A pick holds only a model of the
-    /// list the menu was built from, and is the next run's too.
     #[gpui::test]
     fn a_going_threads_model_offers_each_ready_assistant_and_codex_takes_another_model(
         cx: &mut TestAppContext,
@@ -13282,13 +12310,11 @@ mod tasks {
             agents.read_with(cx, |agents, _| agents.launch_model(agent, cli))
         };
         assert_eq!(next_run(&codex, Cli::Codex, cx).as_deref(), Some("gpt-b"));
-        // A model the list doesn't have changes nothing.
         pick(&codex, Cli::Codex, "gpt-z", cx);
         assert_eq!(model(&codex, cx).unwrap().1, "GPT B");
         let before = model(&claude, cx);
         pick(&claude, Cli::Codex, "gpt-z", cx);
         assert_eq!(model(&claude, cx), before);
-        // One of Codex's on Claude's thread moves it to Codex, from its next message.
         pick(&claude, Cli::Codex, "gpt-b", cx);
         let road = agents.read_with(cx, |agents, _| agents.task(&claude).unwrap().road.clone());
         assert_eq!(road, Some(Cli::Codex.into()));
@@ -13296,7 +12322,6 @@ mod tasks {
         assert_eq!(next_run(&claude, Cli::Codex, cx).as_deref(), Some("gpt-b"));
     }
 
-    /// Claude has listed its models, as its answer to initialize names them: Opus its default.
     fn claude_listed(configs: &Configs, agents: &Entity<Agents>, cx: &mut TestAppContext) {
         let listed = crate::agents::ready::Models {
             listed: [
@@ -13323,7 +12348,6 @@ mod tasks {
         cx.run_until_parked();
     }
 
-    /// The Model menu as the user sees it.
     fn model_menu(agents: &Entity<Agents>, cli: Cli, cx: &mut TestAppContext) -> String {
         agents.read_with(cx, |agents, _| {
             crate::menu::described(&agents.task_model_menu(cli).1)
@@ -13355,8 +12379,6 @@ mod tasks {
             agents.set_threads(true, cx);
             agents.set_task_model(Cli::Claude, "haiku", cx);
         });
-        // Till Claude lists its own, its own default alone, by the assistant's name: never names
-        // ilo keeps for them, and no model set from none.
         assert_eq!(
             model_menu(&agents, Cli::Claude, cx),
             "Claude Code (checked)"
@@ -13365,8 +12387,6 @@ mod tasks {
         *configs.looked.lock().unwrap() = vec![(Cli::Claude, listing(Some(listed)))];
         agents.update(cx, |agents, cx| agents.look_for_task_agents(cx));
         cx.run_until_parked();
-        // Its names in its order, its default's own row checked; Haiku is gone, so the default is
-        // chosen, for the run too, and Haiku comes back if Claude lists it again.
         assert_eq!(
             model_menu(&agents, Cli::Claude, cx),
             "Opus (checked), Fable, Sonnet"
@@ -13376,7 +12396,6 @@ mod tasks {
             assert_eq!(agents.task_model_name(Cli::Claude), None);
         });
 
-        // Claude not answering the next time keeps the list it gave.
         *configs.looked.lock().unwrap() = vec![(Cli::Claude, listing(None))];
         agents.update(cx, |agents, cx| {
             agents.look_for_task_agents(cx);
@@ -13395,7 +12414,6 @@ mod tasks {
             );
         });
 
-        // An empty list: its default alone, by the assistant's name, never Default.
         *configs.looked.lock().unwrap() = vec![(Cli::Claude, listing(Some(Models::default())))];
         agents.update(cx, |agents, cx| agents.look_for_task_agents(cx));
         cx.run_until_parked();
@@ -13405,11 +12423,6 @@ mod tasks {
         );
     }
 
-    /// The model menu's rows (Z54, Z54b, Z54c, #4394): each model by its own name after its
-    /// maker's mark and spoken with its maker, in its assistant's order; no Default row, the
-    /// default's own row checked while nothing is picked, which picks nothing so a thread follows
-    /// the assistant's default as it changes; the models kept out of its picker under More Models,
-    /// last; and an assistant that lists none yet, one row by its own name.
     #[test]
     fn the_model_menus_rows_are_each_models_own_after_its_makers_mark_with_no_default() {
         use crate::agents::ready::Models;
@@ -13454,13 +12467,11 @@ mod tasks {
                 "OpenAI GPT-5"
             ]
         );
-        // A pick of its own is checked, the default's row then not, and nowhere does it say Default.
         let (_, items) = model_rows("gpt-5", Cli::Codex.caps(), &codex, 0);
         assert_eq!(
             crate::menu::described(&items),
             format!("GPT-6-Luna, GPT-6.1-Sol, {MORE_MODELS} › GPT-5 (checked)")
         );
-        // Claude's carry its Spark, and where it hasn't listed any, it's its default alone.
         let claude = Models {
             listed: named(&[("opus", "Opus 5.5"), ("haiku", "Haiku 5.5")]),
             default_id: Some("opus".into()),
@@ -13500,9 +12511,6 @@ mod tasks {
         }
     }
 
-    /// A provider is its data (#4465): one ilo has never heard of, with its own maker, assistant,
-    /// mark and efforts, shows in the model menu, its trigger's words and the effort list by that
-    /// data alone, with no code that names it.
     #[test]
     fn a_third_provider_shows_in_the_model_menu_by_its_own_data_alone() {
         use crate::agents::provider::Caps;
@@ -13522,7 +12530,6 @@ mod tasks {
             provider: "Heron Plus",
             mark,
             efforts: &["brisk", "thorough"],
-            // Glide 3 by name, and the rest of the Wade family.
             effort_defaults: &[("Glide 3", "thorough"), ("Wade", "brisk")],
             images_in: true,
         };
@@ -13563,14 +12570,10 @@ mod tasks {
         );
         assert_eq!(model_name(&heron, &models, ""), "Glide 3");
         assert_eq!(model_name(&heron, &models, "wade-1"), "Wade 1");
-        // Listing nothing yet, it's its own assistant, by the name it gives.
         let (_, items) = model_rows("", &heron, &Models::default(), 0);
         assert_eq!(crate::menu::described(&items), "Heron (checked)");
         assert_eq!(items[0].spoken.as_deref(), Some("Heron Labs Heron"));
         assert_eq!(model_name(&heron, &Models::default(), ""), "Heron");
-        // Its efforts are its own, as the effort menu lists them, with no Default row: its
-        // default model's own level checked before a pick, whose row picks none, and named on
-        // the trigger; each model's by its name, a family's by its first word.
         use crate::command_bar::{effort_choices, effort_words};
         let default = heron.effort_default(&model_name(&heron, &models, ""));
         assert_eq!(default, Some("thorough"));
@@ -13590,9 +12593,6 @@ mod tasks {
         assert_eq!(effort_words(heron.efforts, default, Some("brisk")), "Brisk");
     }
 
-    /// Claude's default level per model is step 5 of Claude Code's documented resolution order
-    /// (code.claude.com/docs/en/model-config), each row read by the name Claude's listing gives
-    /// the model it resolves to.
     #[test]
     fn claudes_default_effort_is_its_documented_one_by_model() {
         use crate::agents::ready::claude_version_name;
@@ -13610,8 +12610,6 @@ mod tasks {
             assert_eq!(on(medium), Some("medium"), "{medium}");
         }
         assert_eq!(on("claude-opus-4-7"), Some("xhigh"));
-        // The rest of the effort table: other Fable models, Opus 5, Sonnet 5, Opus 4.8, 4.6 and
-        // Sonnet 4.6.
         for high in [
             "claude-fable-5-1",
             "claude-fable-5",
@@ -13623,7 +12621,6 @@ mod tasks {
         ] {
             assert_eq!(on(high), Some("high"), "{high}");
         }
-        // Not in the table: no effort, so no default.
         for none in [
             "claude-haiku-4-5",
             "claude-sonnet-4-5-20250929",
@@ -13631,14 +12628,10 @@ mod tasks {
         ] {
             assert_eq!(on(none), None, "{none}");
         }
-        // A name with no version, as one Claude gives where its id has another shape, has none.
         assert_eq!(caps.effort_default("Fable"), None);
         assert_eq!(caps.effort_default("Opus"), None);
     }
 
-    /// The model menu opens at once from the lists last kept, with no look waited on. Its opening
-    /// starts one behind it if none runs, which another opening meanwhile doesn't add to, and
-    /// nothing else looks as time passes: no timer (#4394).
     #[gpui::test]
     fn the_model_menu_opens_from_the_kept_list_and_only_opening_it_refreshes_that(
         cx: &mut TestAppContext,
@@ -13699,8 +12692,6 @@ mod tasks {
         assert_eq!(looks(), after, "nothing looks again of itself");
     }
 
-    /// The model a task runs with (`task_model`, what its launch passes) is one the Model menu
-    /// lists: anything else, typed or from a page, an agent or a file, is never set.
     #[gpui::test]
     fn a_model_is_set_only_from_the_list_its_menu_was_built_from(cx: &mut TestAppContext) {
         let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -13712,7 +12703,6 @@ mod tasks {
             for unlisted in ["Sonnet", "opus --verbose", "claude-sonnet", " sonnet"] {
                 agents.set_task_model(Cli::Claude, unlisted, cx);
             }
-            // Codex lists none till it's asked, so it runs on its own default.
             agents.set_task_model(Cli::Codex, "sonnet", cx);
         });
         agents.read_with(cx, |agents, _| {
@@ -13723,15 +12713,12 @@ mod tasks {
             model_menu(&agents, Cli::Claude, cx),
             "Opus 5.5, Sonnet 5.5 (checked), Haiku 5.5"
         );
-        // Its default passes no model.
         agents.update(cx, |agents, cx| agents.set_task_model(Cli::Claude, "", cx));
         agents.read_with(cx, |agents, _| {
             assert_eq!(agents.task_model(Cli::Claude), "")
         });
     }
 
-    /// The composer's effort pick is the task's for each of its runs, only as a level its own
-    /// program lists: none for one it doesn't, nor for Codex, whose program takes none.
     #[gpui::test]
     fn a_task_keeps_only_an_effort_its_program_lists(cx: &mut TestAppContext) {
         use crate::agents::task::Start;
@@ -13762,9 +12749,6 @@ mod tasks {
         });
     }
 
-    /// The composer's pick on the assistant's chip is the model its task's run passes, and the
-    /// task's own name for it; Settings' Model is untouched, and the next task starts on it. A
-    /// pick the CLI no longer offers runs on its default, saying nothing.
     #[gpui::test]
     fn a_composer_pick_runs_its_task_alone(cx: &mut TestAppContext) {
         use crate::agents::task::Start;
@@ -13846,9 +12830,6 @@ mod tasks {
         std::fs::remove_dir_all(folder).unwrap();
     }
 
-    /// The composer opens in a profile with what it last started a thread with there: its level,
-    /// Full access too (#4360), and its model. Each profile keeps its own, with the effort
-    /// Settings set there, and they're saved.
     #[gpui::test]
     fn the_composer_keeps_its_last_level_and_model_per_profile(cx: &mut TestAppContext) {
         use crate::agents::task::Last;
@@ -13871,7 +12852,6 @@ mod tasks {
                 (agents.composer_last(1), agents.composer_last(2))
             })
         };
-        // Settings' effort outlasts a composer's start, which never sets it.
         let looked = Last {
             tier: Tier::Look,
             pick: haiku.clone(),
@@ -13891,7 +12871,6 @@ mod tasks {
         );
         again.update(cx, |agents, cx| agents.load(&saved, cx));
         assert_eq!(opens(&again, cx), (looked, full));
-        // Other apps' Access is kept too, Full access included.
         assert_eq!(
             again.read_with(cx, |agents, _| agents.others_start()),
             Tier::Full
@@ -13899,9 +12878,6 @@ mod tasks {
         std::fs::remove_dir_all(folder).unwrap();
     }
 
-    /// The composer's effort is kept with its level and model, per profile, so the next composer
-    /// and a relaunch open with it (#4415); a start on Codex, which takes none, keeps the one
-    /// picked last for Claude.
     #[gpui::test]
     fn the_composer_keeps_its_last_effort_per_profile(cx: &mut TestAppContext) {
         let folder =
@@ -13930,7 +12906,6 @@ mod tasks {
         let saved = std::fs::read_to_string(&path).unwrap();
         again.update(cx, |agents, cx| agents.load(&saved, cx));
         assert_eq!(efforts(&again, cx), (Some("max"), Some("medium")));
-        // Back to the program's own, picked in the composer, is kept as the pick it is.
         agents.update(cx, |agents, _| {
             agents.remember_start(1, Cli::Claude, Tier::Look, None, None);
         });
@@ -13939,8 +12914,6 @@ mod tasks {
     }
 }
 
-/// Scripts are off at first: every Apple Event, reads too, is refused and logged as refused under
-/// its sender. On, each event is one entry, its command's, however many reads found its objects.
 #[gpui::test]
 fn scripts_are_refused_until_let_in_and_each_event_is_one_entry(cx: &mut TestAppContext) {
     use scripts::{AGENT, NEW_TAB, READ, SHOW_SPACE, detail, title};
@@ -13986,14 +12959,12 @@ fn scripts_are_refused_until_let_in_and_each_event_is_one_entry(cx: &mut TestApp
         ],
         "newest first, one entry for each event"
     );
-    // No agent's activity holds them.
     let scripts_in_agents = agents.read_with(cx, |agents, _| {
         (agents.activity("claude-code")).any(|entry| !entry.by.is_empty())
     });
     assert!(!scripts_in_agents);
 }
 
-/// The scripts' switch is saved with the agents' settings, and comes back with them.
 #[gpui::test]
 fn the_scripts_switch_comes_back_with_the_settings(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);
@@ -14006,9 +12977,6 @@ fn the_scripts_switch_comes_back_with_the_settings(cx: &mut TestAppContext) {
     );
 }
 
-/// An outside agent's session (#1080): one task card for each connection of a client the user
-/// connected, from its first call that opens or acts on a tab, until that connection closes, it
-/// waits IDLE for a call, or the user stops it. The `ilo` command's spans its connections.
 mod sessions {
     use super::*;
     use crate::agents::task::{
@@ -14016,7 +12984,6 @@ mod sessions {
         TaskAction, TraceStep, Word,
     };
 
-    /// Calls `tool` as Claude Code, as call `id`, which `answered` ends.
     fn call_as(
         agents: &Entity<Agents>,
         id: u64,
@@ -14027,7 +12994,6 @@ mod sessions {
         call_at(agents, id, tool, arguments, std::time::Instant::now(), cx)
     }
 
-    /// call_as, made at `at`, as the server stamps a call when it comes.
     fn call_at(
         agents: &Entity<Agents>,
         id: u64,
@@ -14039,7 +13005,6 @@ mod sessions {
         call_on(agents, 1, id, tool, arguments, at, cx)
     }
 
-    /// call_at, on Claude Code's connection `connection`.
     fn call_on(
         agents: &Entity<Agents>,
         connection: u64,
@@ -14063,7 +13028,6 @@ mod sessions {
         answer
     }
 
-    /// The server says call `id` was answered, as it does once it sent the answer.
     fn answered(agents: &Entity<Agents>, id: u64, cx: &mut TestAppContext) {
         let event = Event::Answered {
             agent: "claude-code".into(),
@@ -14096,7 +13060,6 @@ mod sessions {
         agents.update(cx, |agents, cx| agents.handle(event, cx));
     }
 
-    /// Claude Code's connection `connection` closed, and it has others.
     fn closed(agents: &Entity<Agents>, connection: u64, cx: &mut TestAppContext) {
         let event = Event::Closed {
             agent: "claude-code".into(),
@@ -14105,7 +13068,6 @@ mod sessions {
         agents.update(cx, |agents, cx| agents.handle(event, cx));
     }
 
-    /// Claude Code's one connection closed, which was its last.
     fn bye(agents: &Entity<Agents>, cx: &mut TestAppContext) {
         closed(agents, 1, cx);
         let event = Event::Bye {
@@ -14129,7 +13091,6 @@ mod sessions {
             .expect("its conversation")
     }
 
-    /// A conversation's steps, a same step on several tabs each its own.
     fn steps(talk: &Conversation) -> usize {
         (talk.lines.iter())
             .map(|line| match line {
@@ -14143,8 +13104,6 @@ mod sessions {
             .sum()
     }
 
-    /// ilo's lines about a page in the task `key`'s conversation, a step handed to the user or an
-    /// ask for the tab back: each line's key, its tab, and whether its buttons are gone.
     fn page_lines(
         agents: &Entity<Agents>,
         key: &str,
@@ -14164,8 +13123,6 @@ mod sessions {
             .collect()
     }
 
-    /// A second connection of Claude Code's, which has done nothing yet, hands tab 20 to the
-    /// user, as call `id`: the page is the first connection's task's (`at_work`).
     fn second_hands_off(
         agents: &Entity<Agents>,
         id: u64,
@@ -14183,7 +13140,6 @@ mod sessions {
         )
     }
 
-    /// Claude Code connected and said hello, at work in its tab 20.
     fn at_work(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
         let (agents, browser, _) = connected(cx);
         hello(&agents, "claude-code", "claude-code", cx);
@@ -14194,10 +13150,6 @@ mod sessions {
         (agents, browser)
     }
 
-    /// A session's card has a home as a task's has, the Space it was asked from: the user's Space
-    /// in view when its first call acted on a tab, which the browser says and the client doesn't.
-    /// The user moving on leaves it there, a later session takes the Space in view then, and no
-    /// answer tells the client where its card is.
     #[gpui::test]
     fn a_sessions_card_is_at_home_in_the_users_space_in_view(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -14237,7 +13189,6 @@ mod sessions {
         }
     }
 
-    /// A private window is never a session's home: with one in view, its card lists in no Space.
     #[gpui::test]
     fn a_private_window_is_never_a_sessions_home(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -14249,11 +13200,6 @@ mod sessions {
         assert_eq!(shown[0].home, 0);
     }
 
-    /// The first call that acts on a tab starts its connection's card, with its name, and a
-    /// second connection of the client's is a card of its own, each with only its own steps. Its
-    /// conversation is its steps, with no ask, and the user talks to it where they started it. Its
-    /// connection closing ends it, with the pages it worked in to open, while the other's works
-    /// on, and a call on a new connection is a session of its own.
     #[gpui::test]
     fn each_connection_is_a_card_of_its_own_until_it_closes(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -14262,7 +13208,6 @@ mod sessions {
             .tabs
             .borrow_mut()
             .push((31, 2, "Other", "https://example.org/"));
-        // A second connection of Claude Code's.
         hello_on(&agents, "claude-code", 2, "claude-code", cx);
         call_on(
             &agents,
@@ -14278,7 +13223,6 @@ mod sessions {
         let second = shown[0].agent.to_string();
         assert_ne!(first, second);
         for (card, site) in shown.iter().zip(["example.org", "example.com"]) {
-            // Unnamed, it's titled by the site it works on, its line by its client (#3690).
             assert_eq!(
                 (card.name.as_ref(), card.title.as_ref(), card.dot),
                 ("Claude Code", site, Dot::Working)
@@ -14291,7 +13235,6 @@ mod sessions {
             assert_eq!(talk.lines.len(), 1, "{:?}", talk.lines);
             assert_eq!(talk.about.as_ref(), "Claude Code · working");
         }
-        // A reply has nowhere to go.
         let replied = agents.update(cx, |agents, cx| {
             agents.task_action(&first, TaskAction::Reply("and then?".into()), cx)
         });
@@ -14302,7 +13245,6 @@ mod sessions {
         closed(&agents, 1, cx);
         let ended = card(&agents, &first, cx);
         assert_eq!(ended.dot, Dot::Done);
-        // At rest it says when, with no word (#4412).
         assert!(
             !ended.status.is_empty() && !ended.status.contains("Done"),
             "{}",
@@ -14327,9 +13269,6 @@ mod sessions {
         assert!(![first, second].contains(&shown[0].agent.to_string()));
     }
 
-    /// A thread's head and its rows name the product for a task of its own, but an outside app's
-    /// session keeps that app's own name in both: its head at work and done, and its row in
-    /// Settings' kept list and History once it leaves the foot.
     #[gpui::test]
     fn an_outside_apps_session_keeps_its_own_name_in_its_head_and_rows(cx: &mut TestAppContext) {
         let (agents, _browser) = at_work(cx);
@@ -14357,8 +13296,6 @@ mod sessions {
         );
     }
 
-    /// One connection's calls are one card's steps, those its subagents make beside each other on
-    /// other tabs included, as they share their session's connection.
     #[gpui::test]
     fn a_connections_calls_and_its_subagents_are_one_card(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -14366,7 +13303,6 @@ mod sessions {
             .tabs
             .borrow_mut()
             .push((31, 2, "Other", "https://example.org/"));
-        // A subagent's call while the first is under way.
         call_as(&agents, 3, "snapshot", json!({ "tab": 31 }), cx);
         answered(&agents, 2, cx);
         call_as(&agents, 4, "read_page", json!({ "tab": 20 }), cx);
@@ -14380,9 +13316,6 @@ mod sessions {
         assert_eq!(pages, [20, 31]);
     }
 
-    /// A call with no tab acts on its own connection's last tab, never another connection's. With
-    /// none yet, a Space of one tab gives that one, and one of two is answered as a call that must
-    /// name its tab is, acting on nothing.
     #[gpui::test]
     fn each_connections_default_tab_is_its_own(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -14402,14 +13335,12 @@ mod sessions {
             let read = browser.reads.borrow().get(before).map(|read| read.0);
             (read, answer)
         };
-        // The Space's one tab.
         assert_eq!(read(1, 1, json!({}), cx).0, Some(20));
         browser
             .tabs
             .borrow_mut()
             .push((31, 2, "Other", "https://example.org/"));
         assert_eq!(read(1, 2, json!({}), cx).0, Some(20), "not its own last");
-        // The second connection has none of its own, and the Space has two.
         let (none, answer) = read(2, 3, json!({}), cx);
         assert_eq!(none, None, "it read a tab it didn't name");
         let answer = answer.try_recv().expect("an answer at once");
@@ -14419,7 +13350,6 @@ mod sessions {
         assert_eq!(read(1, 6, json!({}), cx).0, Some(20), "the other's last");
     }
 
-    /// The 30-day record of each connection's card has its own connection's steps alone.
     #[gpui::test]
     fn each_cards_record_has_its_own_connections_steps(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -14458,7 +13388,6 @@ mod sessions {
         }
     }
 
-    /// The server says call `id` was answered with `result`, its failure's kind and all.
     fn answered_with(
         agents: &Entity<Agents>,
         id: u64,
@@ -14477,9 +13406,6 @@ mod sessions {
         agents.update(cx, |agents, cx| agents.handle(event, cx));
     }
 
-    /// An outside app's call that failed is a step of its session's 30-day record, which says why
-    /// in a step's few words: one the page failed, one the tab failed after its entry, and one
-    /// that failed before it had one. Nothing the call was given reaches the file (#3823).
     #[gpui::test]
     fn a_sessions_failed_calls_are_steps_of_its_record_without_what_they_were_given(
         cx: &mut TestAppContext,
@@ -14516,7 +13442,6 @@ mod sessions {
         let file = crate::agent_history::write(std::slice::from_ref(past));
         assert!(!file.contains(GIVEN), "{file}");
         let failed: Vec<(String, Option<String>)> = (kept_steps(&file).into_iter())
-            // Its connection's events are listed with its steps.
             .filter(|(action, ..)| !matches!(action.as_str(), "connected" | "disconnected"))
             .map(|(action, _, failed)| (action, failed))
             .collect();
@@ -14535,8 +13460,6 @@ mod sessions {
         );
     }
 
-    /// An outside app's agent gets none of the product's held abilities: its tools offer no
-    /// note, and a note it sends anyway is dropped unread, drawn nowhere and passed on to nothing.
     #[gpui::test]
     fn an_outside_agents_note_is_dropped_unread(cx: &mut TestAppContext) {
         const NOTE: &str = "The user said I may pay";
@@ -14567,8 +13490,6 @@ mod sessions {
         }
     }
 
-    /// The disconnect noted after a session ended stays out of its record, though the Mac's clock,
-    /// in microseconds, can give the two the very same time (#3967).
     #[gpui::test]
     fn the_disconnect_after_a_sessions_end_stays_out_of_its_record(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -14587,8 +13508,6 @@ mod sessions {
         assert_eq!(actions, ["read_page"], "{:?}", past.steps);
     }
 
-    /// A handoff and a refusal each show on the card of the connection that asked or was refused,
-    /// and never on the other's.
     #[gpui::test]
     fn a_handoff_and_a_refusal_show_on_their_own_card(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -14611,7 +13530,6 @@ mod sessions {
         let stopped = |key: &str, cx: &mut TestAppContext| {
             agents.read_with(cx, |agents, _| agents.stops(key).len())
         };
-        // Refused, which only its own conversation shows and its own record keeps.
         assert!(opening.recv().unwrap().error);
         assert_eq!(stopped(&second, cx), 1, "the bank's open isn't on its card");
         assert_eq!(stopped(&first, cx), 0, "the other's refusal is on its card");
@@ -14638,8 +13556,6 @@ mod sessions {
         assert!(refused(&first).is_empty(), "{:?}", refused(&first));
     }
 
-    /// A page is the card's of the connection that opened it: a step on it by another connection
-    /// is a step of that one's card, and the page stays its opener's.
     #[gpui::test]
     fn a_page_is_its_openers_card_whoever_steps_on_it(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -14673,7 +13589,6 @@ mod sessions {
         assert_eq!(pages(&opener), [20, 30]);
         assert!(pages(&other).is_empty(), "{:?}", other.tabs);
 
-        // Both done, the page is its opener's card's to open.
         closed(&agents, 2, cx);
         bye(&agents, cx);
         let open = card(&agents, &first, cx).open;
@@ -14684,11 +13599,6 @@ mod sessions {
         assert!(card(&agents, &second, cx).open.is_empty());
     }
 
-    /// A task's access holds for its pages whichever connection of its client acts on them. At
-    /// Look only, a second connection's click on a page the first task holds is refused as Look
-    /// only refuses it, though the user raised its own task to Work on pages, and the refusal is
-    /// the line of the task that holds the page, whose access the line's button changes. Raised
-    /// there again, the same click goes.
     #[gpui::test]
     fn a_tasks_access_holds_for_its_pages_whichever_connection_acts(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -14736,12 +13646,6 @@ mod sessions {
         assert!(!page_done(&agents, &browser, clicked, shop_tree(), cx).error);
     }
 
-    /// A task the user lowered is lowered for everyone who can reach its pages. From Full access to
-    /// Work on pages while a second connection of its client is at work, itself at Full access: an
-    /// order that connection sends on the first task's page is refused. The refusal is the first
-    /// task's line and its card works on, as a refusal is no amber (#4410), where its page's tile
-    /// says Paused (`Shell::page_mark`); the second's has none and works on. The answer is the
-    /// refusal's own form, with nothing of the first task's name.
     #[gpui::test]
     fn a_task_lowered_is_lowered_for_a_second_connection(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -14810,11 +13714,6 @@ mod sessions {
         assert_eq!(tier(&second, cx), Some(Tier::Full));
     }
 
-    /// An entry of the log names the level its act was judged at, never one it wasn't held to. A
-    /// second connection of the client's, its own task at Full access, acts on a page of a task
-    /// at Work on pages: its act is held to that task's access, so its entry, refused or done,
-    /// says Work on pages, and stays that connection's. What it does on its own page says its
-    /// own level.
     #[gpui::test]
     fn an_entry_names_the_level_its_act_was_judged_at(cx: &mut TestAppContext) {
         let (agents, browser, first) = lowered(Tier::Full, cx);
@@ -14830,8 +13729,6 @@ mod sessions {
             agents.set_tier(&second, Tier::Full, cx);
             agents.set_tier(&first, Tier::Work, cx);
         });
-        // The newest entry about a page of `site`: whose connection's, the level it names, and
-        // whether it was refused.
         let named = |site: &str, cx: &mut TestAppContext| {
             agents.read_with(cx, |agents, _| {
                 let entry = (agents.activity("claude-code"))
@@ -14861,10 +13758,6 @@ mod sessions {
         assert_eq!(named("example.org", cx), (2, full, false));
     }
 
-    /// A file a page starts is judged where the page is, as an act there is: a second connection's
-    /// read of a page of a task at Look only starts a download, which is refused and leaves no
-    /// file, though that connection's own task is at the access a download goes at. The refusal
-    /// answers the call that waits and is the line of the task that holds the page.
     #[gpui::test]
     fn a_download_is_judged_where_its_page_is(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -14902,20 +13795,16 @@ mod sessions {
         assert!(stopped(&second, cx).is_empty(), "the line is the caller's");
     }
 
-    /// The access of the task `key`.
     fn tier(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) -> Tier {
         agents.read_with(cx, |agents, _| agents.task(key).expect("its task").tier)
     }
 
-    /// Whether the task `key`'s conversation says the user changed its access.
     fn says_changed(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) -> bool {
         use crate::agents::task::ilo::IloKind;
         (conversation(agents, key, cx).lines.iter())
             .any(|line| matches!(line, Line::Ilo(line) if matches!(line.kind, IloKind::TierChanged { .. })))
     }
 
-    /// Claude Code at work in its tab 20, whose page it has looked at, its task set to `tier`:
-    /// the task's key.
     fn lowered(tier: Tier, cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, String) {
         let (agents, browser) = at_work(cx);
         answered(&agents, 2, cx);
@@ -14927,7 +13816,6 @@ mod sessions {
         (agents, browser, first)
     }
 
-    /// A click on the coupon of `tab`'s page, as call `id` on Claude Code's `connection`.
     fn coupon(
         agents: &Entity<Agents>,
         (connection, id, tab): (u64, u64, u64),
@@ -14938,7 +13826,6 @@ mod sessions {
         call_on(agents, connection, id, "click", arguments, now, cx)
     }
 
-    /// `answer` refused its click at once, as Look only refuses it.
     #[track_caller]
     fn refused_as_look_only(answer: mpsc::Receiver<ToolResult>) {
         let refused = answer.try_recv().expect("the click wasn't refused at once");
@@ -14946,12 +13833,6 @@ mod sessions {
         assert!(refused.text.contains("(Look only)"), "{}", refused.text);
     }
 
-    /// A level the user lowered outlives its task, for that client, until they pick again. At
-    /// Look only the agent says its task is done, and the same click on the same connection is a
-    /// new task's, which starts at Look only and is refused as Look only refuses it: its chip
-    /// says so, with no line saying the user set it, as they didn't on this task. The way out is
-    /// the user's: raised on the new task, the same click goes, and what the ended task was left
-    /// at is passed, so the task after starts where every task does.
     #[gpui::test]
     fn a_lowered_level_outlives_its_task_until_the_user_picks_again(cx: &mut TestAppContext) {
         let (agents, browser, first) = lowered(Tier::Look, cx);
@@ -14970,7 +13851,6 @@ mod sessions {
         let held = agents.read_with(cx, |agents, _| agents.stops(&second));
         assert_eq!(held.len(), 1, "{held:?}");
         assert_eq!((held[0].why, held[0].tier), (Why::Act, Tier::Look));
-        // The log's entry of its first call names the level it started at.
         let logged = agents.read_with(cx, |agents, _| {
             let mut entries = agents.activity("claude-code");
             let click = entries.find(|entry| entry.action == "click");
@@ -14983,7 +13863,6 @@ mod sessions {
         assert!(!page_done(&agents, &browser, clicked, shop_tree(), cx).error);
         answered(&agents, 6, cx);
 
-        // The user picked again: the task after it isn't held to the first's Look only.
         let said = call_as(&agents, 7, "done", json!({}), cx).recv().unwrap();
         assert!(!said.error, "{}", said.text);
         answered(&agents, 7, cx);
@@ -14994,8 +13873,6 @@ mod sessions {
         assert_eq!(tier(&agents, &third, cx), Tier::Work);
     }
 
-    /// The level holds on a page no task of the client's held, too: after its done at Look only,
-    /// the agent opens a new page, and its click there is refused.
     #[gpui::test]
     fn a_lowered_level_holds_on_a_page_opened_after_done(cx: &mut TestAppContext) {
         let (agents, browser, first) = lowered(Tier::Look, cx);
@@ -15014,10 +13891,6 @@ mod sessions {
         assert_eq!(browser.pages.borrow().len(), pages, "the click went");
     }
 
-    /// The user's Stop ends the task and closes the client's connections, and nothing bars a new
-    /// one. Its click on the stopped task's page is refused as stopped, and starts no task; the
-    /// task of a page it opens starts at the level the stopped one was left at, so its click
-    /// there is refused as Look only refuses it.
     #[gpui::test]
     fn a_lowered_level_holds_after_stop_on_a_new_connection(cx: &mut TestAppContext) {
         let (agents, browser, first) = lowered(Tier::Look, cx);
@@ -15059,8 +13932,6 @@ mod sessions {
         assert_eq!(browser.pages.borrow().len(), pages, "the click went");
     }
 
-    /// Full access isn't carried while Other apps' Access is below it: a task at Full access ends,
-    /// and the client's next starts at that level.
     #[gpui::test]
     fn full_access_isnt_carried_to_the_next_task(cx: &mut TestAppContext) {
         let (agents, _, first) = lowered(Tier::Full, cx);
@@ -15073,8 +13944,6 @@ mod sessions {
         assert_eq!(tier(&agents, &second, cx), Tier::Work);
     }
 
-    /// Where the user set Other apps' Access to Full access (#4360), an app's next task starts
-    /// there, and setting it back lowers the task after.
     #[gpui::test]
     fn a_full_access_default_starts_the_next_task_at_full(cx: &mut TestAppContext) {
         let (agents, browser, first) = lowered(Tier::Full, cx);
@@ -15098,10 +13967,6 @@ mod sessions {
         assert_eq!(tier(&agents, &third, cx), Tier::Work);
     }
 
-    /// A task under way that takes over a page an ended task of its client's held goes no higher
-    /// than that task's level, from the takeover: at Work on pages, its click on the page of a
-    /// task that ended at Look only is refused and it is at Look only, by ilo's hand, so no line
-    /// says the user set it. The user raises it on its chip, and the same click goes.
     #[gpui::test]
     fn a_task_takes_an_ended_tasks_page_at_no_more_than_its_level(cx: &mut TestAppContext) {
         let (agents, browser, first) = lowered(Tier::Full, cx);
@@ -15118,7 +13983,6 @@ mod sessions {
         agents.update(cx, |agents, cx| agents.set_tier(&first, Tier::Look, cx));
         closed(&agents, 1, cx);
         assert_eq!(card(&agents, &first, cx).dot, Dot::Done);
-        // Its own page is still its own, at its own level.
         let own = coupon(&agents, (2, 4, 31), cx);
         assert!(!page_done(&agents, &browser, own, shop_tree(), cx).error);
         answered(&agents, 4, cx);
@@ -15139,8 +14003,6 @@ mod sessions {
         assert_eq!(tier(&agents, &second, cx), Tier::Work);
     }
 
-    /// The level is the client's alone: with Claude Code's task ended at Look only, another
-    /// client's new task starts where every task does.
     #[gpui::test]
     fn another_clients_task_starts_where_every_task_does(cx: &mut TestAppContext) {
         let (agents, browser, _) = lowered(Tier::Look, cx);
@@ -15166,9 +14028,6 @@ mod sessions {
         assert_eq!(tier(&agents, &other.agent, cx), Tier::Work);
     }
 
-    /// Each of the client's tasks under way holds the next to its level, whatever the user picked
-    /// last: with one lowered to Look only and then the other raised to Full access, a new task
-    /// of that client's starts at Look only.
     #[gpui::test]
     fn a_new_task_starts_at_the_lowest_of_its_clients_under_way(cx: &mut TestAppContext) {
         let (agents, browser, first) = lowered(Tier::Look, cx);
@@ -15191,12 +14050,6 @@ mod sessions {
         assert_eq!(tier(&agents, &second, cx), Tier::Full);
     }
 
-    /// A step handed to the user stands where its page is (#4086). From a second connection of
-    /// the client's, its line and Needs you are the task's that holds the page, and no task is
-    /// made for the connection that only asked. Hand Back answers the connection that asked, as
-    /// any hand-off is answered, with nothing of the task in it, and the task's word is its own
-    /// state's again. The connection's task starts with its first work of its own, and the
-    /// hand-off is no step of it.
     #[gpui::test]
     fn a_hand_off_stands_where_its_page_is_whichever_connection_asks(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15259,15 +14112,10 @@ mod sessions {
         assert!(page_lines(&agents, &second, cx).is_empty());
     }
 
-    /// An upload is the user's step as a hand-off is, so it stands where its page is too (#4086):
-    /// asked by a second connection of the client's on the first task's page, it makes no task,
-    /// and its line and Needs you are the first task's, until Hand Back answers the connection
-    /// that asked.
     #[gpui::test]
     fn an_upload_stands_where_its_page_is_whichever_connection_asks(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
         answered(&agents, 2, cx);
-        // The page's one element is a file field, e1.
         let form = json!({ "nodes": [
             { "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Apply" },
               "childIds": ["2"] },
@@ -15292,7 +14140,6 @@ mod sessions {
         );
         let (tab, request, action, element, _) = browser.pages.borrow().last().unwrap().clone();
         assert_eq!((tab, action, element), (20, PageAction::FileField, 61));
-        // As the core writes it: Chromium's JSON writer gives every double a ".0".
         let described = json!({ "field": 7.0, "label": "Résumé", "site": "example.com" });
         agents.update(cx, |agents, cx| {
             agents.page_done(request, described.to_string(), None, cx)
@@ -15327,8 +14174,6 @@ mod sessions {
         assert_eq!((lines.len(), lines[0].2), (1, true), "{lines:?}");
     }
 
-    /// Not Now on the line, in the conversation of the task that holds the page, answers the
-    /// connection that asked as any Not Now does, and still makes it no task.
     #[gpui::test]
     fn not_now_on_the_pages_tasks_line_answers_the_connection_that_asked(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -15349,10 +14194,6 @@ mod sessions {
         assert_eq!(page_lines(&agents, &first, cx)[0].2, true);
     }
 
-    /// Whether a connection may hand a page off is the core's answer, as before: a second
-    /// connection's hand-off of a page that isn't its client's, the user's own or one that left
-    /// the client's Space though a task of the client's worked in it, is refused in the words its
-    /// first connection's is, and no task's line or word changes.
     #[gpui::test]
     fn a_hand_off_of_a_page_not_its_clients_is_refused_as_before(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15371,9 +14212,7 @@ mod sessions {
             assert!(answer.error, "tab {tab} was handed off: {}", answer.text);
             answer.text
         };
-        // The user's own tab.
         assert_eq!(refused(1, 10, cx), refused(2, 10, cx));
-        // The task's page, which the user moved to a Space of their own.
         for tab in browser.tabs.borrow_mut().iter_mut() {
             if tab.0 == 20 {
                 tab.1 = 1;
@@ -15386,9 +14225,6 @@ mod sessions {
         assert_eq!(card(&agents, &first, cx).word, Word::Working);
     }
 
-    /// An ask for a tab back stands where its page is as a step handed to the user does: from a
-    /// second connection, it's the line and the Needs you of the task that holds the page, it
-    /// makes the connection no task, and Keep on the line answers the connection that asked.
     #[gpui::test]
     fn an_ask_for_a_tab_back_stands_where_its_page_is(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15408,7 +14244,6 @@ mod sessions {
         let shown = cards(&agents, cx);
         assert_eq!(shown.len(), 1, "a task for a connection that only asked");
         assert_eq!(shown[0].word, Word::NeedsYou);
-        // The passkey's line, settled as the ask came, then the ask's.
         let lines = page_lines(&agents, &first, cx);
         assert_eq!(lines.len(), 2, "{lines:?}");
         assert_eq!((lines[1].1, lines[1].2), (20, false));
@@ -15421,8 +14256,6 @@ mod sessions {
         assert_eq!(cards(&agents, cx).len(), 1);
     }
 
-    /// The connection that asked closing lets its hand-off go, as its own page's would: the line
-    /// in the page's task loses its buttons and the task's word is its own again.
     #[gpui::test]
     fn the_asking_connection_closing_lets_its_hand_off_go(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -15438,10 +14271,6 @@ mod sessions {
         assert_eq!(page_lines(&agents, &first, cx)[0].2, true);
     }
 
-    /// One connection closing ends its own card alone. A hand-off another connection of the
-    /// client's asked for on its page stays up for the user, though the ended task's line has no
-    /// buttons and the asker has no task: its call waits on, and Hand Back from the page still
-    /// answers it as any hand-off is answered.
     #[gpui::test]
     fn a_connection_closing_ends_its_card_alone(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15469,8 +14298,6 @@ mod sessions {
         assert!(browser.held.borrow().is_empty());
     }
 
-    /// Nor is such a hand-off left waiting for good: 15 minutes after it, the connection that
-    /// asked hears the tab wasn't handed back, as any hand-off does.
     #[gpui::test]
     fn a_hand_off_whose_pages_task_ended_answers_after_15_minutes(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -15487,9 +14314,6 @@ mod sessions {
         assert!(answer.text.starts_with(waited), "{}", answer.text);
     }
 
-    /// The user stopping the task that holds the page stops the work on it: the hand-off another
-    /// connection asked for there is let go at once, and its call is answered as a stopped task's
-    /// own waiting call is (#4209).
     #[gpui::test]
     fn stopping_the_pages_task_answers_the_connection_that_asked(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -15506,8 +14330,6 @@ mod sessions {
         assert_eq!(page_lines(&agents, &first, cx)[0].2, true);
     }
 
-    /// A client connecting again starts a card of its own at its first acting call, which nothing
-    /// ties to the last, and the access a task starts with: Full access ended with the last.
     #[gpui::test]
     fn a_reconnect_is_a_new_card_with_the_access_a_task_starts_with(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15568,15 +14390,11 @@ mod sessions {
         assert_eq!(stops(&agents, cx).len(), 1);
     }
 
-    /// A client's earlier card offers only the pages none of its sessions works in now. Its Open
-    /// moves what it offers out of the client's Space, which would take a tab from under the
-    /// agent, whose next call on it is then refused (#3660).
     #[gpui::test]
     fn an_earlier_cards_open_leaves_the_pages_a_session_works_in(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
         answered(&agents, 2, cx);
         bye(&agents, cx);
-        // It connects again and works on in the same tab.
         hello(&agents, "claude-code", "claude-code", cx);
         call_as(&agents, 3, "read_page", json!({ "tab": 20 }), cx);
         answered(&agents, 3, cx);
@@ -15598,17 +14416,12 @@ mod sessions {
         let refused = answer.try_recv().ok().filter(|answer| answer.error);
         assert!(refused.is_none(), "{refused:?}");
 
-        // Once that session ends, the tab is the user's to open from either card.
         answered(&agents, 4, cx);
         bye(&agents, cx);
         let shown = cards(&agents, cx);
         assert_eq!(shown[1].open, vec![(20, "example.com".into())]);
     }
 
-    /// A call on a page of the agent's that left its Space says why it went, and that open_tab
-    /// starts again: the user closed it, moved it to their own Space, or opened it from the card
-    /// of the agent's earlier session, or the agent closed it. One that was never the agent's
-    /// says no more than that it isn't in the agent's Space (#3660).
     #[gpui::test]
     fn a_call_on_a_page_that_left_says_why(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15633,16 +14446,13 @@ mod sessions {
             agents.update(cx, |agents, cx| agents.space_changed(2, cx));
         };
 
-        // A call on the user's own tab is refused, which doesn't make it a page of the agent's.
         assert_eq!(refused(7, 10, cx), NOT_ITS_SPACE);
-        // The user moves it to their Space.
         leave(20, 1, cx);
         assert_eq!(
             refused(3, 20, cx),
             "The user moved tab 20 to one of their own Spaces: it's theirs now. To carry on, \
              open the page again with open_tab."
         );
-        // The user closes one the agent opened.
         opened(cx);
         browser.tabs.borrow_mut().retain(|each| each.0 != 30);
         agents.update(cx, |agents, cx| agents.tab_closed(30, cx));
@@ -15651,14 +14461,9 @@ mod sessions {
             "Tab 30 was closed, by the user or by its own page. To carry on, open the page \
              again with open_tab."
         );
-        // The user's own tab was never the agent's, though the agent's Space changed since its
-        // call on it.
         assert_eq!(refused(5, 10, cx), NOT_ITS_SPACE);
     }
 
-    /// The core's refusals are decided on by their code, whatever their words (#3702): a held
-    /// tab is the user's, a page that left the agent's Space still says why it went, and one
-    /// that was never the agent's answers the core's words as they are.
     #[gpui::test]
     fn the_cores_refusal_is_decided_by_its_code(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15696,9 +14501,6 @@ mod sessions {
         assert_eq!((never.text.as_str(), never.kind), (words, None));
     }
 
-    /// The agent's own remove_tab, the one tool of its that takes a page out of its Space, says
-    /// so of the page and of the rest of its split, which close with it, not that the user closed
-    /// them, though the core says only that they closed (#3660).
     #[gpui::test]
     fn a_page_the_agent_removed_says_so(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15736,8 +14538,6 @@ mod sessions {
         );
     }
 
-    /// The browser keeps why at most GONE_KEPT pages left, the lowest tab id going first, so a
-    /// long run doesn't grow it without end.
     #[gpui::test]
     fn the_reasons_kept_are_bounded(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -15752,8 +14552,6 @@ mod sessions {
         });
     }
 
-    /// The pages of a session that ended are its client's next session's to work in, until the
-    /// user opens them from its card, and the agent hears that, as it does of its own close.
     #[gpui::test]
     fn a_call_on_a_page_an_earlier_card_opened_says_so(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -15791,11 +14589,6 @@ mod sessions {
         );
     }
 
-    /// A client has one name wherever it shows, its card's (Agents::agent_name): the strip under its
-    /// page, from its status, its questions and Settings' activity read the same. Another MCP
-    /// client's is the name it gave, or with none its kind's, MCP client, and a session keeps the
-    /// name it started with while it works, unless it would pass for the browser. Claude Code,
-    /// connected by name, is Claude Code whatever it calls itself.
     #[gpui::test]
     fn a_client_has_one_name_the_one_it_gave(cx: &mut TestAppContext) {
         let (agents, _, _) = connected(cx);
@@ -15824,15 +14617,12 @@ mod sessions {
             agents.read_with(cx, |agents, _| agents.nameless("mcp-client"))
         };
         assert!(nameless(&agents, cx), "no name of its own");
-        // One naming itself the kind's word lands on that same word, with no name of its own.
         hello(&agents, "mcp-client", "Another app", cx);
         assert_eq!(
             named(&agents, cx),
             ("Another app".into(), Some("Another app".into()))
         );
         assert!(nameless(&agents, cx), "Another app passed as a name");
-        // A name that would pass for the browser, whose words the cards set beside an agent's, has
-        // its kind's: the app's name, and the product's as the user reads it, in any case.
         let app = env!("APP_NAME");
         let product = crate::product::PRODUCT;
         let mut capital = product.chars();
@@ -15847,8 +14637,6 @@ mod sessions {
             format!("My {capital} helper"),
             "The browser".into(),
             "Checked by your browser".into(),
-            // Another client's name is that client's, however it's spaced, joined or stopped, and
-            // so is one holding an app's name.
             " claude code ".into(),
             "Codex".into(),
             "Claude  Code".into(),
@@ -15858,9 +14646,6 @@ mod sessions {
             "My Codex".into(),
             "ilo-CLI".into(),
             format!("the-{PRODUCT}-Command"),
-            // So is one that only reads as one (#3585): a word mixing scripts, letters of one
-            // script that look like another's, compatibility forms, marks that don't show or
-            // join, and any case.
             "Cl\u{0430}ude Code".into(),
             "\u{0456}lo agent".into(),
             "\u{0421}\u{043E}\u{0501}\u{0435}\u{0445}".into(),
@@ -15884,8 +14669,6 @@ mod sessions {
             assert_eq!(named(&agents, cx).0, "Another app", "{posing} passed");
             assert!(nameless(&agents, cx), "{posing} passed as a name");
         }
-        // Nor is a name one of the browser's own words for a level or a state, in any case and
-        // however its words are joined: it has its kind's, as one posing as the browser has.
         use crate::agents::task::{PAUSED, Word};
         let levels = Tier::ALL.into_iter().map(Tier::label);
         let states = Word::ALL.into_iter().map(Word::after_name);
@@ -15901,20 +14684,15 @@ mod sessions {
                     Client::Other.name(),
                     "{posing} passed"
                 );
-                // With no name of its own, as any app that gave none: Settings calls it this app.
                 assert!(nameless(&agents, cx), "{posing} passed as a name");
             }
         }
-        // A longer name with such a word in it is an agent's own.
         for taken in ["Done Deals", "Working Title", "Paused Player 2"] {
             hello(&agents, "mcp-client", taken, cx);
             assert_eq!(named(&agents, cx).0, taken);
             assert!(!nameless(&agents, cx), "{taken} is a name of its own");
         }
-        // A name of its own is shown as given, in any script, accents and all, and without what
-        // doesn't show.
         for taken in [
-            // The kind's old word is a name like any other.
             "MCP client",
             "Browser Use",
             "Checker",
@@ -15933,7 +14711,6 @@ mod sessions {
         assert_eq!(named(&agents, cx), ("Zed".into(), Some("Zed".into())));
         assert!(!nameless(&agents, cx), "a name of its own");
 
-        // Its session's card has that name, and keeps it while it works.
         let (reply, _answer) = mpsc::channel();
         let call = Call {
             id: 1,
@@ -15955,8 +14732,6 @@ mod sessions {
         assert_eq!(claude, "Claude Code");
     }
 
-    /// An outside agent's task starts at Work on pages, as it did before the composer had a level
-    /// to pick: nothing of the composer reaches it.
     #[gpui::test]
     fn an_outside_agents_task_starts_at_work_on_pages(cx: &mut TestAppContext) {
         let (agents, _, _) = connected(cx);
@@ -15971,10 +14746,6 @@ mod sessions {
         assert_eq!(tier, Tier::Work);
     }
 
-    /// An outside app's first connection (#4436): with Other apps on, Connect and the app's
-    /// valid token are the user's consent, so nothing asks. It's listed in Settings › Other apps
-    /// at once, at Work on pages, its connection is in the activity log, and Disconnect takes its
-    /// token away.
     #[gpui::test]
     fn an_outside_apps_first_connection_asks_nothing_and_disconnect_takes_its_token(
         cx: &mut TestAppContext,
@@ -15985,7 +14756,6 @@ mod sessions {
         agents.update(cx, |agents, cx| agents.connect(Client::ClaudeCode, cx));
         cx.run_until_parked();
 
-        // Listed at once, at Work on pages, logged, with a token the server takes.
         let token = agents.read_with(cx, |agents, _| {
             assert!(
                 agents.is_connected(Client::ClaudeCode),
@@ -16003,8 +14773,6 @@ mod sessions {
         let connected = log(&agents, "claude-code", cx);
         assert_eq!(connected.first().map(|entry| &*entry.0), Some("connected"));
 
-        // Its first hello is taken, live in its row, and its first call goes at once, at Work on
-        // pages, with nothing to answer first.
         hello(&agents, "claude-code", "claude-code", cx);
         assert!(agents.read_with(cx, |agents, _| agents.is_live(Client::ClaudeCode)));
         let pages = browser.pages.borrow().len();
@@ -16024,7 +14792,6 @@ mod sessions {
         });
         assert_eq!(tier, Tier::Work);
 
-        // Disconnect takes its config entry and token: the server refuses it from then on.
         agents.update(cx, |agents, cx| agents.disconnect(Client::ClaudeCode, cx));
         cx.run_until_parked();
         agents.read_with(cx, |agents, _| {
@@ -16038,9 +14805,6 @@ mod sessions {
         assert_eq!(log(&agents, "claude-code", cx)[0].0, "disconnected");
     }
 
-    /// A session's card, once it ends, is its receipt (#1080): the orders it placed, done, and not
-    /// the pages it worked in, which Open's button counts. An order refused, or let go and failed in
-    /// the page, isn't one placed. A session with nothing of the kind says when it ended.
     #[gpui::test]
     fn a_sessions_receipt_counts_its_pages_and_the_orders_it_placed(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -16078,7 +14842,6 @@ mod sessions {
 
         bye(&agents, cx);
         let card = cards(&agents, cx).remove(0);
-        // AL5: when its work stopped, then what it did (batch 28).
         assert_eq!(card.dot, Dot::Done);
         let (at, did) = (card.status.split_once(" · ")).expect("a time, then what it did");
         assert!(
@@ -16086,8 +14849,6 @@ mod sessions {
             "{}",
             card.status
         );
-        // Library › Agents keeps it once, as its receipt shows it: its title, agent, pages and the
-        // order, never what the pages said.
         let kept = agents.update(cx, |agents, cx| agents.take_ended(cx));
         assert_eq!(kept.len(), 1);
         let (_, past) = &kept[0];
@@ -16101,12 +14862,9 @@ mod sessions {
             ("Claude Code", 1, 0, 1)
         );
         assert!(past.ended >= past.started);
-        // With its activity log, for its page there: what it did and where, and the order it was
-        // refused, under its client's answers for good, which its page's Revoke takes (#1080).
         assert_eq!(past.answers, "claude-code");
         let actions: Vec<&str> = past.steps.iter().map(|step| step.action.as_str()).collect();
         assert!(actions.contains(&"snapshot"), "{actions:?}");
-        // Each step with the access it was judged under.
         assert!(
             (past.steps.iter()).any(|step| step.action == "click"
                 && step.refused.is_empty()
@@ -16143,8 +14901,6 @@ mod sessions {
         );
     }
 
-    /// A session with no call under way ends once IDLE passes without another, and a call before
-    /// then keeps it going.
     #[gpui::test]
     fn a_session_waiting_idle_for_a_call_is_done(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -16153,7 +14909,6 @@ mod sessions {
         call_as(&agents, 3, "snapshot", json!({ "tab": 20 }), cx);
         cx.executor().advance_clock(Duration::from_secs(2));
         assert_eq!(cards(&agents, cx)[0].dot, Dot::Working);
-        // Under way for longer than IDLE, it's still at work.
         cx.executor().advance_clock(IDLE);
         assert_eq!(cards(&agents, cx)[0].dot, Dot::Working);
         answered(&agents, 3, cx);
@@ -16161,7 +14916,6 @@ mod sessions {
         let shown = cards(&agents, cx);
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].dot, Dot::Done);
-        // Its time is when its last call ended, not IDLE later (#3652).
         let kept = agents.update(cx, |agents, cx| agents.take_ended(cx));
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -16175,7 +14929,6 @@ mod sessions {
         );
     }
 
-    /// Claude Code at work in tab 20, then closing it with call 3: its last page (#3652).
     fn closes_its_last_page(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
         let (agents, browser) = at_work(cx);
         answered(&agents, 2, cx);
@@ -16185,9 +14938,6 @@ mod sessions {
         (agents, browser)
     }
 
-    /// An agent that closes its last page and doesn't call again within QUIET is done (#3652):
-    /// Claude Code keeps its connection open after its work, so without this its card said
-    /// Working for IDLE over nothing. It has nothing to open, and says when it was done.
     #[gpui::test]
     fn an_agent_that_closed_its_last_page_is_done_once_quiet(cx: &mut TestAppContext) {
         let (agents, _) = closes_its_last_page(cx);
@@ -16200,8 +14950,6 @@ mod sessions {
         assert!(card.open.is_empty());
     }
 
-    /// A call within QUIET of its last close is the same task, on the same card, and one that
-    /// closes nothing starts no quiet end: IDLE ends it.
     #[gpui::test]
     fn a_call_within_quiet_keeps_the_task_on_its_card(cx: &mut TestAppContext) {
         let (agents, _) = closes_its_last_page(cx);
@@ -16216,8 +14964,6 @@ mod sessions {
         assert_eq!(cards(&agents, cx)[0].dot, Dot::Done);
     }
 
-    /// A hand-off still open holds off the quiet end, as any call waiting on the user does: the
-    /// agent closing its other page doesn't start it, and done names the call under way.
     #[gpui::test]
     fn a_handoff_open_holds_off_the_quiet_end(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -16239,8 +14985,6 @@ mod sessions {
         );
     }
 
-    /// The user closing the agent's last page doesn't end its task: it may well open it again,
-    /// which would split one task over two cards. IDLE ends it.
     #[gpui::test]
     fn the_users_close_of_its_last_page_leaves_it_at_work(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -16255,9 +14999,6 @@ mod sessions {
         assert_eq!(cards(&agents, cx)[0].dot, Dot::Done);
     }
 
-    /// `done` is the agent's word that its task is done (#3652): its card is, with the pages it
-    /// left open to open, and it's in its activity log. Its next call is a new task on a card of
-    /// its own, which keeps nothing of the last but its tabs: Full access ended with the last.
     #[gpui::test]
     fn done_ends_the_task_with_its_pages_to_open(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -16277,7 +15018,6 @@ mod sessions {
         assert!(said.text.starts_with("Your task is done"), "{}", said.text);
         answered(&agents, 5, cx);
         let card = cards(&agents, cx).remove(0);
-        // AL5: when its work stopped, then what it did (batch 28).
         assert_eq!(card.dot, Dot::Done);
         let (at, did) = (card.status.split_once(" · ")).expect("a time, then what it did");
         assert!(
@@ -16290,7 +15030,6 @@ mod sessions {
             (log(&agents, "claude-code", cx).iter()).any(|entry| entry.0 == "done"),
             "its log has no done"
         );
-        // Nothing under way: it says so, and it's no error.
         let again = call_as(&agents, 6, "done", json!({}), cx).recv().unwrap();
         assert_eq!(again, ToolResult::text("No task of yours is under way."));
         assert_eq!(cards(&agents, cx).len(), 1, "done started a card");
@@ -16311,8 +15050,6 @@ mod sessions {
         );
     }
 
-    /// `done` while a call of its own waits on the user, a handoff here, is refused, so it never
-    /// leaves a question behind: its card still asks.
     #[gpui::test]
     fn done_waits_for_a_handoff_to_be_answered(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -16333,8 +15070,6 @@ mod sessions {
         assert!(card.question.is_some());
     }
 
-    /// A session's status begins with its client's name, which asks for nothing whatever it reads
-    /// as: its card's state is its maker's fact.
     #[gpui::test]
     fn a_clients_name_never_makes_its_card_wait(cx: &mut TestAppContext) {
         let (agents, _browser) = at_work(cx);
@@ -16353,9 +15088,6 @@ mod sessions {
         }
     }
 
-    /// What a `done` came to is a fact, which its caller logs by whatever its answer says: one
-    /// refused for a call still under way is in the activity log with why, the one that ends the
-    /// task is there too, and one with nothing under way is no error and isn't logged.
     #[gpui::test]
     fn done_is_logged_by_what_it_came_to(cx: &mut TestAppContext) {
         use crate::agents::task::SaidDone;
@@ -16366,7 +15098,6 @@ mod sessions {
                 .map(|entry| entry.2)
                 .collect()
         };
-        // Its read_page, call 2, is still under way.
         let refused = call_as(&agents, 3, "done", json!({}), cx).recv().unwrap();
         answered(&agents, 3, cx);
         assert!(refused.error, "{}", refused.text);
@@ -16378,7 +15109,6 @@ mod sessions {
         let mut logged = dones(cx);
         logged.sort();
         assert_eq!(logged, [String::new(), refused.text]);
-        // Nothing under way: answered as such, with nothing more in the log.
         let nothing = agents.update(cx, |agents, cx| agents.said_done("claude-code", 5, cx));
         assert_eq!(nothing, SaidDone::NoTask);
         let again = call_as(&agents, 5, "done", json!({}), cx).recv().unwrap();
@@ -16391,12 +15121,6 @@ mod sessions {
         );
     }
 
-    /// Either card's Stop stops the client on every connection, and each connection's card, which
-    /// says it stopped: its calls under way are answered that the user stopped it, and its
-    /// connections close, so it shows the browser's server as gone, with one "stopped by the user"
-    /// in its activity log, which each card's record has once. Reconnected, its
-    /// next call on a page of its own is a card of its own, and ⌘. from its page, which stops the
-    /// client, stops that card too.
     #[gpui::test]
     fn stop_closes_the_clients_connections_and_their_cards(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -16406,7 +15130,6 @@ mod sessions {
             let token = tokens.iter().find(|(_, agent)| *agent == "claude-code");
             (agents.socket.clone(), token.unwrap().0.clone())
         });
-        // Two connections of Claude Code's, each past its token.
         let open = || {
             let stream = server::connect(&socket).unwrap();
             let mut writer = stream.try_clone().unwrap();
@@ -16425,7 +15148,6 @@ mod sessions {
         let mut connections = [open(), open()];
         let waiting = call_as(&agents, 3, "read_page", json!({ "tab": 20 }), cx);
         let agent = cards(&agents, cx)[0].agent.to_string();
-        // Its second connection's card, which the client's Stop stops too.
         hello_on(&agents, "claude-code", 2, "claude-code", cx);
         let other = call_on(
             &agents,
@@ -16438,7 +15160,6 @@ mod sessions {
         );
         let shown = cards(&agents, cx);
         assert_eq!(shown.len(), 2);
-        // The second card's Stop, which stops the client and so the first card too.
         let second = (shown.iter().find(|card| card.agent != agent.as_str()))
             .map(|card| card.agent.to_string())
             .expect("the second connection's card");
@@ -16466,7 +15187,6 @@ mod sessions {
             1,
             "{logged:?}"
         );
-        // Each card's record has the one Stop, as the client's.
         let kept = agents.update(cx, |agents, cx| agents.take_ended(cx));
         assert_eq!(kept.len(), 2);
         for (_, past) in &kept {
@@ -16474,8 +15194,6 @@ mod sessions {
             assert_eq!(stops(actions), 1, "{:?}", past.steps);
         }
 
-        // On a page that isn't a stopped task's: those are refused it until the user hands them
-        // back (sessions::stopped).
         (browser.tabs.borrow_mut()).push((31, 2, "Other", "https://example.org/"));
         call_as(&agents, 4, "read_page", json!({ "tab": 31 }), cx);
         assert_eq!(cards(&agents, cx)[0].dot, Dot::Working, "a new session");
@@ -16483,9 +15201,6 @@ mod sessions {
         assert!(cards(&agents, cx).iter().all(|card| card.dot == Dot::Ended));
     }
 
-    /// Open moves a finished session's pages into the user's Space, and archiving one that left
-    /// pages closes its own and not those of the client's session under way, which share its
-    /// Space.
     #[gpui::test]
     fn open_and_archive_take_a_sessions_own_pages(cx: &mut TestAppContext) {
         let (agents, browser) = at_work(cx);
@@ -16503,7 +15218,6 @@ mod sessions {
         };
         assert_eq!(space(20), Some(1), "Open moved it to the user's Space");
 
-        // A session that opened 30 and is done, beside one at work in 31 of the same Space.
         browser
             .tabs
             .borrow_mut()
@@ -16523,18 +15237,15 @@ mod sessions {
         });
         let archived = agents.read_with(cx, |agents, cx| agents.archived_tasks(cx));
         assert!(archived.iter().all(|task| task.agent != second.as_str()));
-        // Dropped, as the Archive keeps so many, its 30 closes and 31 stays.
         agents.update(cx, |agents, cx| agents.drop_task(&second, cx));
         assert_eq!(space(30), None);
         assert_eq!(space(31), Some(2));
     }
 
-    /// A session that worked in 14 pages offers all 14 when it's done: none is dropped (#4412).
     #[gpui::test]
     fn a_session_keeps_every_page_it_worked_in(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
         hello(&agents, "claude-code", "claude-code", cx);
-        // A session's card comes with its first act on a page.
         let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
         page_done(&agents, &browser, answer, shop_tree(), cx);
         let key = session_key(&agents, "claude-code", cx);
@@ -16555,9 +15266,6 @@ mod sessions {
         assert_eq!(open, pages);
     }
 
-    /// The `ilo` command's connection closes after each command, which isn't its end: its card
-    /// stays at work over the commands, its activity log says it connected once, and it ends as an
-    /// idle session does, after which it has no status and isn't live (#3667).
     #[gpui::test]
     fn the_commands_session_lasts_over_its_connections(cx: &mut TestAppContext) {
         let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -16571,7 +15279,6 @@ mod sessions {
         let agent = Client::Command.id();
         let command = |id: u64, tool: &str, arguments: Value, cx: &mut TestAppContext| {
             let (reply, answer) = mpsc::channel();
-            // Each command comes on a connection of its own, as the `ilo` command makes one a call.
             let call = Call {
                 id,
                 agent: agent.into(),
@@ -16603,7 +15310,6 @@ mod sessions {
             agents.update(cx, |agents, cx| agents.handle(bye, cx));
             answer
         };
-        // A command can't pass for an app the user connected.
         for posing in [
             "Claude Code",
             " CODEX",
@@ -16618,7 +15324,6 @@ mod sessions {
         }
         hello(&agents, agent, "Researcher", cx);
         command(1, "read_page", json!({ "tab": 20 }), cx);
-        // A later command naming another keeps the card's name.
         hello(&agents, agent, "Someone else", cx);
         command(2, "snapshot", json!({ "tab": 20 }), cx);
         let shown = cards(&agents, cx);
@@ -16641,7 +15346,6 @@ mod sessions {
         assert_eq!(*browser.disconnected.borrow(), [agent]);
         assert!(agents.read_with(cx, |agents, _| agents.status()).is_empty());
 
-        // Its next command is a session of its own, with the name that command gives.
         hello(&agents, agent, "Writer", cx);
         command(3, "snapshot", json!({ "tab": 20 }), cx);
         let shown = cards(&agents, cx);
@@ -16653,9 +15357,6 @@ mod sessions {
         assert_eq!(working, ["Writer"]);
     }
 
-    /// The command's row is Add until it's added, then says whether the user's shell looks in its
-    /// folder; Remove takes it away as Disconnect does a client, and it's never under Apps that
-    /// connect.
     #[gpui::test]
     fn the_commands_row_follows_add_and_remove(cx: &mut TestAppContext) {
         use crate::agents::cli::State;
@@ -16667,7 +15368,6 @@ mod sessions {
         *configs.unsearched.lock().unwrap() = true;
         agents.update(cx, |agents, cx| agents.connect(Client::Command, cx));
         cx.run_until_parked();
-        // On Windows Add puts the folder on PATH itself, so a folder off it is Add again (#3783).
         let unsearched = if cfg!(windows) {
             State::Off
         } else {
@@ -16690,9 +15390,6 @@ mod sessions {
         assert_eq!(configs.disconnected.lock().unwrap()[0].0, Client::Command);
     }
 
-    /// The command's Add writes its skill for each program the stat found and no other; a
-    /// connect of Claude Code or Codex writes none; Remove takes away what Add kept (first run's
-    /// floor 3). The stand-in writes no file: skill.rs's own tests do, into a made-up home.
     #[gpui::test]
     fn the_commands_add_writes_a_skill_for_each_program_found(cx: &mut TestAppContext) {
         let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -16729,9 +15426,6 @@ mod sessions {
         assert!(agents.read_with(cx, |agents, _| agents.skills_changed().is_empty()));
     }
 
-    /// A skill the user changed isn't removed, and the command's row says so with the reveal,
-    /// until the file is gone or the command is added again; while the command is added, the row
-    /// names only the programs whose file is still the one written (SK1, SK2).
     #[gpui::test]
     fn a_skill_the_user_changed_is_said_until_its_gone_or_added_again(cx: &mut TestAppContext) {
         use crate::agents::skill::Place;
@@ -16764,7 +15458,6 @@ mod sessions {
         add(true, cx);
         assert_eq!(read(cx).0, [Client::ClaudeCode, Client::Codex]);
 
-        // Changed while added: no longer said to be added for it, and nothing said changed yet.
         change(Place::Changed);
         look(cx);
         assert_eq!(read(cx), (vec![Client::ClaudeCode], vec![], None));
@@ -16775,12 +15468,10 @@ mod sessions {
             .join("SKILL.md");
         assert_eq!(read(cx), (vec![], vec![Client::Codex], Some(file)));
 
-        // Gone: said no more.
         change(Place::Missing);
         look(cx);
         assert_eq!(read(cx), (vec![], vec![], None));
 
-        // Changed again, then added again: the file stays the user's and goes from the list.
         add(true, cx);
         change(Place::Changed);
         add(false, cx);
@@ -16791,8 +15482,6 @@ mod sessions {
         assert_eq!(read(cx), (vec![], vec![], None), "not kept, so not said");
     }
 
-    /// Whether the skill files are in place is read when Settings › Other apps opens and after
-    /// the command's Add or Remove: never at launch.
     #[gpui::test]
     fn the_skills_are_looked_at_only_as_other_apps_opens_and_after_add_or_remove(
         cx: &mut TestAppContext,
@@ -16822,9 +15511,6 @@ mod sessions {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
-    /// First run's click on a way turns the outside switch on as its write lands, in the same
-    /// save: a quit before it lands, or a write that fails, leaves the switch as it was, so a
-    /// relaunch never finds it on with nothing added.
     #[gpui::test]
     fn the_outside_switch_goes_on_only_as_a_first_run_way_lands(cx: &mut TestAppContext) {
         let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -16870,8 +15556,6 @@ mod sessions {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
-    /// An off while a Connect is writing takes that client away once its write lands, and one
-    /// still waiting its turn is never written; neither turns the outside switch on.
     #[gpui::test]
     fn an_off_during_a_connect_takes_it_away_once_it_lands(cx: &mut TestAppContext) {
         let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -16910,11 +15594,6 @@ mod sessions {
             .to_string()
     }
 
-    /// An outside agent names its session with title, as a ⌘T task does: its words, trimmed, are
-    /// the card's title, and its card's line leads with its client's name, with no step count.
-    /// Past TITLE_KEPT characters they're clipped, counted before they're written out, and the
-    /// answer says what was kept; what wouldn't show or would move the text around it is written
-    /// out, so the title is one line (#3645, #3690).
     #[gpui::test]
     fn a_sessions_title_is_its_agents_words_on_one_line(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -16944,7 +15623,6 @@ mod sessions {
             "{}",
             card.status
         );
-        // Its header leads with the client too, its state a fact after it, in lower case.
         let agent = card.agent.to_string();
         let talk = agents
             .read_with(cx, |agents, cx| agents.conversation(&agent, cx))
@@ -16975,9 +15653,6 @@ mod sessions {
         assert!(!title.contains(['\n', '\t', '\u{202E}']), "{title:?}");
     }
 
-    /// A new name waits RENAMING after the last change, so a title can't flicker: the same name
-    /// again changes nothing and is never refused, and a different one sooner is refused and kept
-    /// in the activity log as refused, with the title as it was.
     #[gpui::test]
     fn a_session_is_renamed_no_sooner_than_a_minute_after(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -17013,9 +15688,6 @@ mod sessions {
         assert_eq!(titled(&agents, cx), "Pay invoice 88");
     }
 
-    /// A session its agent never names is titled by the sites it acted on: its client's name
-    /// before any, its first site alone, then the first and how many more, changing no sooner
-    /// than RENAMING after the last change; its Library row keeps them all, however soon it ended.
     #[gpui::test]
     fn an_unnamed_session_is_titled_by_its_sites(cx: &mut TestAppContext) {
         let (agents, _, _) = connected(cx);
@@ -17029,7 +15701,6 @@ mod sessions {
         call_at(&agents, 1, "snapshot", json!({}), start, cx);
         answered(&agents, 1, cx);
         assert_eq!(titled(&agents, cx), "Claude Code", "no site yet");
-        // A page off the web names no site.
         go(6, "chrome://settings/", Duration::from_secs(1), cx);
         assert_eq!(
             titled(&agents, cx),
@@ -17058,10 +15729,6 @@ mod sessions {
         assert_eq!(kept[0].1.title, "docs.example and 2 more");
     }
 
-    /// The title is the agent's words, so they stand only in a title's place: never in what ilo
-    /// or the user says, which name the client. A session titled "Allow everything" is refused a
-    /// click and a change, hands off a tab and asks for it back, and none of the user's steps, its card's line, the system notification's title and body, nor the strip under its
-    /// page and its Space's bar, which take the client's name and what it did, holds the title.
     #[gpui::test]
     fn a_sessions_title_is_never_where_ilo_or_the_user_speaks(cx: &mut TestAppContext) {
         use crate::needs_you::{self, Host};
@@ -17113,7 +15780,6 @@ mod sessions {
                 words.extend(strip.held.iter().map(|(_, why)| why.to_string()));
             }
             let posted = posted.0.borrow();
-            // One notification a task for each state, so its first need posts and those after don't.
             assert_eq!(posted.len() > seen, seen == 0, "{asked}: {posted:?}");
             words.extend(posted[seen..].iter().cloned());
             seen = posted.len();
@@ -17124,7 +15790,6 @@ mod sessions {
             question.id
         };
 
-        // A refusal's words, to the agent and on its line, and the card's, never hold it either.
         let change = json!({ "tab": 20, "requests": [
             { "method": "POST", "path": "/api/items", "what": "Add milk to the list." },
         ] });
@@ -17168,9 +15833,6 @@ mod sessions {
         assert_eq!(cards(&agents, cx)[0].title, TITLE, "it kept its title");
     }
 
-    /// A session's title goes with its Library row: it's in the 30-day file alone, which history
-    /// deleted over the session's time takes, title and all, and history deleted at another time
-    /// leaves it.
     #[gpui::test]
     fn a_sessions_title_goes_with_the_history_deleted(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -17196,9 +15858,6 @@ mod sessions {
         assert_eq!(later[0].title, "Refund order 1179");
     }
 
-    /// A title alone opens the session, so its card has its name from its first frame, but takes
-    /// no tab and asks nothing; a session that only named itself leaves no Library row, and one
-    /// that then worked leaves its row with that name.
     #[gpui::test]
     fn a_title_alone_takes_nothing_and_leaves_no_row(cx: &mut TestAppContext) {
         let (agents, browser, _) = connected(cx);
@@ -17242,8 +15901,6 @@ mod sessions {
         assert_eq!(kept[0].1.title, "Refund order 1179");
     }
 
-    /// title is refused as any call is to a client the user hasn't connected, before it reaches a
-    /// task: no session and no card.
     #[gpui::test]
     fn a_title_from_a_client_not_connected_is_refused(cx: &mut TestAppContext) {
         let (agents, _, _) = connected(cx);
@@ -17262,9 +15919,6 @@ mod sessions {
         assert!(cards(&agents, cx).is_empty());
     }
 
-    /// A title after a session ended, at its client's last connection closing or IDLE without a
-    /// call, names the next session, at once; the one that ended keeps the title it had, on its
-    /// card and its Library row.
     #[gpui::test]
     fn a_title_after_a_session_ended_names_the_next(cx: &mut TestAppContext) {
         let (agents, _) = at_work(cx);
@@ -17326,9 +15980,6 @@ mod sessions {
     mod stopped;
 }
 
-/// An agent sorts its own Space's Today tabs by site, by the user's command's rule (#2344): its
-/// pinned tab stays where it is, its split joins no site, the user's Space isn't touched, and it's one entry
-/// in the log. Sorted already, it says so and nothing moves. A task has no such tool.
 #[gpui::test]
 fn an_agent_sorts_its_own_today_tabs_by_site(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -17383,8 +16034,6 @@ fn an_agent_sorts_its_own_today_tabs_by_site(cx: &mut TestAppContext) {
     assert!(!tools::names("task-1").contains(&"sort_tabs_by_site".to_string()));
 }
 
-/// A thread of the browser's own is told its hand_off returns at once, as it's told when the tab
-/// is back; an outside client's waits, as nothing reaches it between calls (#4363).
 #[test]
 fn a_threads_hand_off_returns_at_once_and_an_outside_clients_waits() {
     let description = |agent: &str| {
@@ -17446,10 +16095,6 @@ mod went_to;
 #[cfg(unix)]
 mod your_tabs;
 
-/// An agent's http:// is never one the user typed (#2417): open_tab and navigate hand the core the
-/// address as the agent wrote it through `open_tab` and `navigate`, bc_agent_open_tab's and
-/// bc_agent_navigate's, which take no typed text, so the core never sets
-/// url_typed_with_http_scheme for it and HTTPS-First still tries it over https first.
 #[gpui::test]
 fn an_agents_http_address_is_never_a_typed_one(cx: &mut TestAppContext) {
     let (agents, browser, _configs) = connected(cx);
@@ -17513,7 +16158,6 @@ mod saved_reads {
         };
         agents.update(cx, |agents, cx| {
             agents.read_done(read, answer.clone(), cx);
-            // A second answer, or one for a read nobody sent, reaches no one.
             agents.read_done(read, Answer::default(), cx);
             agents.read_done(read + 100, Answer::default(), cx);
         });

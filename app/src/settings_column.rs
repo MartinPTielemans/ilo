@@ -1,7 +1,3 @@
-//! Settings' sidebar (docs/ux-spec.md › Settings): its pages down the window's glass in the
-//! owner's three groups, the one shown on its plate, and the version row and Chromium's settings at
-//! its foot. The Settings window draws it beside the plane its page shows on.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -22,9 +18,6 @@ use crate::tokens::settings::form;
 use crate::tokens::settings::{MIN_HEIGHT, MIN_WIDTH, SEARCH_DIMMED};
 use crate::tokens::shell::ICON_INK;
 
-/// Settings' window at `bounds`, titled `title`, as the app opens it and the preview shows it: the
-/// column runs under the window's buttons, which sit where the browser window's do, and off the Mac
-/// there's no title bar of the window manager's, as the UI draws the close button.
 pub fn window_options(bounds: Bounds<Pixels>, title: SharedString) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -46,10 +39,8 @@ pub fn window_options(bounds: Bounds<Pixels>, title: SharedString) -> WindowOpti
 #[cfg(test)]
 mod tests;
 
-/// A page of Settings, as the owner drew the sidebar (docs/ux-spec.md › Settings).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
-    /// Above the groups: what still needs doing, then how each page is set (S1).
     Overview,
     General,
     Window,
@@ -63,13 +54,10 @@ pub enum Section {
     OtherApps,
     TabsAndSpaces,
     Links,
-    /// The version row at the sidebar's foot.
     About,
 }
 
 impl Section {
-    /// What the page is, once, under its heading, where the two kinds of agent need telling apart:
-    /// Models is the user's assistant's, Other apps the outside apps'.
     pub fn lede(self) -> Option<String> {
         use crate::product::PRODUCT;
         match self {
@@ -81,7 +69,6 @@ impl Section {
         }
     }
 
-    /// The sidebar's groups, in its order, as the owner drew them.
     pub const GROUPS: [&'static [Section]; 3] = [
         &[
             Section::General,
@@ -100,24 +87,18 @@ impl Section {
         &[Section::TabsAndSpaces, Section::Links],
     ];
 
-    /// The rows above the groups, under the search.
     pub const TOP: [Section; 1] = [Section::Overview];
 
-    /// The page Settings opens on when no page is named (S1). Within a run it keeps the page it
-    /// was left at, and a call naming a page shows that one.
     pub const OPENS: Section = Section::Overview;
 
-    /// The heading over each of `GROUPS`, in its order.
     pub const LABELS: [&'static str; 3] = ["Personal", "Agents", "Features"];
 
-    /// Every page, in the sidebar's order: its groups', then About's at the foot.
     pub fn all() -> impl Iterator<Item = Section> {
         (Section::TOP.into_iter())
             .chain(Section::GROUPS.into_iter().flatten().copied())
             .chain([Section::About])
     }
 
-    /// Its name, the page's title, and what the logs and check.sh call it.
     pub fn name(self) -> &'static str {
         match self {
             Section::Overview => "Overview",
@@ -157,20 +138,15 @@ impl Section {
     }
 }
 
-/// What the column's sections hold between frames: their scroll, at the window's least height, and
-/// the section the keys move to kept in sight.
 #[derive(Default)]
 pub struct Sections {
     pub scroll: ScrollHandle,
     follow: Follow,
 }
 
-/// What the column does with a click: shows a section, or opens Chromium's settings.
 pub type Pick = Rc<dyn Fn(Section, &mut Window, &mut App)>;
 pub type Foot = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// The sidebar's colours: the palette's neutrals and the sidebar's icon ink, with Settings' own
-/// shown plate.
 #[derive(Clone, Copy)]
 pub struct Ink {
     pub text: Rgba,
@@ -206,16 +182,12 @@ impl Ink {
     }
 }
 
-/// The version row's words: the app's name and version, and what the updater last said, if it
-/// said it's current or checking.
 pub struct Version {
     pub name: SharedString,
     pub word: Option<SharedString>,
 }
 
 impl Version {
-    /// The app's name and version, and "Up to date" or "Checking…" while the updater says so
-    /// (values-settings.md › Sidebar).
     pub fn of(cx: &App) -> Version {
         use crate::updates::{self, Stage};
         let word = match updates::stage(cx) {
@@ -235,14 +207,6 @@ impl Version {
     }
 }
 
-/// The sidebar, 216 wide: the window's buttons in its first row, the search `field`, the pages in
-/// their groups with `shown`'s on its plate, light or dark as the window is, then at its foot the
-/// version row, which is About's, and Chromium's settings. While a search shows what it `found`,
-/// no plate is lit and the pages with nothing found dim. Each page logs where it's drawn as
-/// "toolbar {name}", as the toolbar's tabs did, for check.sh to click, with `logged`. A press on
-/// the sidebar's ground moves the window, as a title bar does. While an assistive app asks,
-/// `a11y`, the pages are a tab list, the one shown selected, and Chromium settings a button
-/// (#1381). `sections` keeps the list's scroll.
 #[allow(clippy::too_many_arguments)]
 pub fn column(
     sections: &Sections,
@@ -270,8 +234,6 @@ pub fn column(
                     .aria_label(section.name())
                     .aria_selected(selected)
             })
-            // ⇥ reaches the list, and ↑ and ↓ move in it, as in the sidebar; Space or Return
-            // shows the page.
             .tab_index(0)
             .focus_from_keys_only()
             .focus_visible(ring(ring_base))
@@ -310,7 +272,6 @@ pub fn column(
         .enumerate()
         .map(|(index, sections)| {
             let rows = sections.iter().map(|&section| page_row(section));
-            // The group's heading, on the rows' text; the list's tab stops are the rows.
             let heading = div()
                 .h(px(form::HEADING))
                 .px(px(form::ROW_X))
@@ -323,7 +284,6 @@ pub fn column(
                 .child(Section::LABELS[index]);
             div().child(heading).children(rows)
         });
-    // Drawn now, as the foot takes `logged` after them.
     let groups: Vec<gpui::Div> = groups.collect();
     let selected = found.is_none() && shown == Section::About;
     let about = entry(Section::About, logged.clone())
@@ -368,7 +328,6 @@ pub fn column(
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| foot(window, cx))
         .child("Chromium settings")
-        // After its name, as a link out of the window is marked.
         .child(
             svg()
                 .flex_none()
@@ -384,7 +343,6 @@ pub fn column(
         })
         .tab_group()
         .tab_index(0)
-        // Its pages are the stops, not the list that scrolls them.
         .tab_stop(false)
         .size_full()
         .overflow_y_scroll()
@@ -402,9 +360,7 @@ pub fn column(
         .flex_col()
         .text_color(ink.text)
         .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
-        // The window's buttons, the OS's own, sit in this row.
         .child(div().flex_none().h(px(form::TITLE_ROW)))
-        // ⇥ goes through the pages, then the field, then the page's controls, then the foot.
         .child(
             div()
                 .flex_none()
@@ -413,8 +369,6 @@ pub fn column(
                 .tab_index(1)
                 .child(field),
         )
-        // At the window's least height the pages scroll above the foot, not under it. The
-        // version row is About's page, so the keys reach it after the list's last, as one list.
         .child(
             div()
                 .flex_1()
@@ -430,8 +384,6 @@ pub fn column(
                         .min_h_0()
                         .child(sections.follow.before())
                         .child(list)
-                        // A heading's height kept above the page the keys move to, so a group's
-                        // first brings its heading into sight.
                         .child(
                             sections
                                 .follow
@@ -443,8 +395,6 @@ pub fn column(
         .child(div().flex_none().tab_group().tab_index(3).child(chromium))
 }
 
-/// A page's row: 30 tall at radius 8, its glyph 9 before its name, on the `shown` plate while
-/// it's `selected`, and the button's fill under the pointer.
 fn plate(ink: Ink, selected: bool) -> gpui::Div {
     div()
         .relative()
@@ -458,7 +408,6 @@ fn plate(ink: Ink, selected: bool) -> gpui::Div {
         .whitespace_nowrap()
         .text_size(px(form::ROW_TEXT))
         .line_height(px(form::ROW_LINE))
-        // A press on a row picks it, and doesn't move the window.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .when(selected, |plate| plate.bg(ink.shown))
         .when(!selected, |plate| {

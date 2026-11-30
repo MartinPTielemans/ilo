@@ -1,11 +1,3 @@
-# Runs checks on a published release's Mac app, signed as users get it, rather than on an ad-hoc
-# build: what the signature decides, such as the keychain group Chrome keeps passkeys in (#2354),
-# can only be seen on the release's own app. It downloads the tag's DMG, checks it against the
-# release's published sha256, and runs each check asked for with check.sh against a fresh copy of the
-# app in it (CHECK_APP), with the check files of the ref it's dispatched on. It uploads the runs'
-# logs and captures, and nothing else.
-# By hand only: gh workflow run signed-mac-probe.yml --ref <branch> -f tag=v0.2.2 -f runs=passkeys
-# It reads releases and never changes one, and uses no secret.
 name: Signed Mac probe
 
 on:
@@ -36,7 +28,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The inputs, checked before any use, are only ever read from the environment, quoted.
       - name: Inputs
         env:
           TAG: ${{ inputs.tag }}
@@ -53,9 +44,6 @@ jobs:
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "RUNS=$RUNS" >> "$GITHUB_ENV"
 
-      # The tag's Mac DMG: ilo-mac-arm64.dmg in a release, the newest ilo-mac-arm64-<build>.dmg in a
-      # nightly. GitHub publishes each asset's sha256 as its digest, and a release also lists them
-      # in SHA256SUMS; the download must match each the release has.
       - name: DMG
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,8 +69,6 @@ jobs:
             checked="${checked:+$checked and }SHA256SUMS"
           fi
           [ -n "$checked" ] || { echo "::error::$TAG publishes no sha256 for $name"; exit 1; }
-          # The app, out of the DMG, which each run copies afresh: Sparkle installs an update it
-          # found over the copy as the app quits.
           hdiutil attach -nobrowse -readonly -mountpoint "$dir/volume" "$dir/$name" > /dev/null
           apps=("$dir"/volume/*.app)
           [ "${#apps[@]}" = 1 ] && [ -d "${apps[0]}" ] || { echo "::error::$name holds no one app"; exit 1; }
@@ -103,8 +89,6 @@ jobs:
             echo
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # As check-mac.yml sets the runner up: a screen the checks' windows fit, transparency and
-      # motion on.
       - run: |
           swift ../.github/scripts/display-mode.swift 1920 1080
           for setting in reduceTransparency reduceMotion; do
@@ -113,13 +97,10 @@ jobs:
               { echo "::error::$setting stayed on"; exit 1; }
           done
 
-      # macOS asks Screen Recording and Input Monitoring of the process responsible for the app, the
-      # runner's agent, so the job grants them to the processes it runs under, as check-mac.yml does,
-      # and replayd lets the app's executables record. Each grant is read back.
       - run: |
           now=$(date +%s)
           db="/Library/Application Support/com.apple.TCC/TCC.db"
-          grant() { # <service> <client path>
+          grant() {
             sudo sqlite3 -cmd '.timeout 30000' "$db" "INSERT OR REPLACE INTO access (service, client,
               client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags,
               last_modified) VALUES ('$1', '$2', 1, 2, 4, 1, 'UNUSED', 0, $now)"
@@ -150,7 +131,6 @@ jobs:
           launchctl kickstart -k "gui/$(id -u)/com.apple.tccd"
           killall replayd || true
 
-      # Each run alone, on its own copy of the app, as check-mac.yml runs them.
       - name: Runs
         run: |
           out=$RUNNER_TEMP/check
@@ -180,9 +160,6 @@ jobs:
           done
           exit "$failed"
 
-      # Whether the release's Chromium left its key in the runner's login keychain, which with the
-      # runs' quits and nothing stalled says it took the keychain without a prompt (#3614). The
-      # item's presence alone: never its secret (-w, -g) or its attributes in the log.
       - name: Login keychain
         if: ${{ always() }}
         run: |
@@ -192,7 +169,6 @@ jobs:
             echo "item absent"
           fi
 
-      # The runs' logs and window captures alone: no profile, download or copy of the app.
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:

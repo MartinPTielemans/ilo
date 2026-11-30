@@ -11,4 +11,4 @@ void SetMiniPlayerDefault(HostContentSettingsMap& map, bool on) {
                                on ? CONTENT_SETTING_ALLOW : CONTENT_SETTING_BLOCK);
 }
 
-}  // namespace browser_core
+}

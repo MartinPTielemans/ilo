@@ -1,22 +1,3 @@
-"""perf's traced switches, a row each, from what the run kept and the trace's spans, for #2377.
-
-ROWS has a line a switch, in order: its kind (loaded, check, or unloaded, to a tab without its
-page), the drive step that made it or "-", the page, the count its "shown" stamp gave, the Unix ms
-just before it and the Unix ms its page said it was shown. The page marks each stamp with
-performance.mark, which the trace has with blink.user_timing, so each switch's span is the one that
-began after the switch before was shown and before this one was. Without the marks, the spans are
-taken in order. For ilo, LOG gives the core's "selected N in X ms" after each step and, on the Mac,
-the let-go of the hold that step's "switch keeps the page it left" began: its ms, "limit" for one
-let go at the limit, or "merged" for none before the next hold began, which took it over, as when
-the next key comes before every page the hold waits on has drawn.
-
-It prints a tab-separated row a switch: BROWSER, its kind, page, count, key ms, shown ms, the span's
-tab_state and ms, the selected ms and the let-go ms, "-" for none. Each loaded switch without a span
-is a line on standard error, and it exits 1 if there are any.
-
-Usage: switch_table.py BROWSER TRACE ROWS [LOG]
-"""
-
 import json
 import re
 import sys
@@ -47,13 +28,11 @@ for event in events:
             spans.append((begin, state, (event["ts"] - begin) / 1000))
 spans.sort()
 
-# A step's own line, not its "drive N done" after.
 step_line = re.compile(r"^browser: drive \d+: ")
 log = open(log_path, encoding="utf-8", errors="replace").read().splitlines() if log_path else []
 
 
 def after(step, pattern):
-    """The first line matching PATTERN from drive step STEP's line to the next step's."""
     if step == "-":
         return "-"
     inside = False
@@ -70,7 +49,6 @@ def after(step, pattern):
 
 
 def hold(step):
-    """The let-go of the hold step STEP began, up to the next hold, on the Mac."""
     if step == "-":
         return "-"
     start = next((i for i, line in enumerate(log) if line.startswith("browser: drive %s: " % step)),

@@ -1,29 +1,17 @@
-//! Whether the browser is the system's default, for Settings › General: until it is, its row offers
-//! to make it the default, and then says it is. The system keeps the setting, and the way back is
-//! its own, in its settings, so the row offers none. A Flatpak can't set it, so there the row says
-//! where the desktop does, with no button. It reads the setting again when Settings shows and when
-//! the app becomes active, as the user may have changed it there, never on a timer, which would
-//! wake an idle browser. Agents get no way to change it.
-
 use std::rc::Rc;
 
 use gpui::{Context, SharedString};
 
-/// The system's default browser, as the row reads and asks for it.
 pub trait System {
-    /// Whether the system opens http and https links with this app.
     fn is_default(&self) -> bool;
-    /// Asks the system to, which asks the user first.
     fn make_default(&self);
 }
 
-/// The system the browser runs on, which sets the default its own way.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Os {
     Mac,
     Windows,
     Linux,
-    /// Linux in a Flatpak, which has neither xdg-settings nor a portal that sets the default.
     Flatpak,
 }
 
@@ -57,7 +45,6 @@ impl DefaultBrowser {
         }
     }
 
-    /// Reads the system's setting again.
     pub fn check(&mut self, cx: &mut Context<Self>) {
         let default = self.system.is_default();
         if default != self.default {
@@ -70,7 +57,6 @@ impl DefaultBrowser {
         self.default
     }
 
-    /// What the row says: what it offers, or that the browser is the default.
     pub fn title(&self) -> SharedString {
         match self.default {
             false => concat!("Make ", env!("PRODUCT_NAME"), " your default browser").into(),
@@ -78,18 +64,14 @@ impl DefaultBrowser {
         }
     }
 
-    /// What the system does on Make Default, and the way back, under the title.
     pub fn detail(&self) -> SharedString {
         detail(self.os, self.default).into()
     }
 
-    /// Whether the row offers to make the browser the default: not once it is, nor in a Flatpak,
-    /// where the system can't.
     pub fn offers(&self) -> bool {
         offers(self.os, self.default)
     }
 
-    /// Asks the system to make the browser the default, if the row offers to.
     pub fn make_default(&self) {
         if self.offers() {
             self.system.make_default();
@@ -97,22 +79,18 @@ impl DefaultBrowser {
     }
 }
 
-/// What `os` does on Make Default, and its way back, whether or not the browser is the `default`
-/// yet, for Settings' row and the first launch's step.
 pub fn detail(os: Os, default: bool) -> &'static str {
     match (os, default) {
         (Os::Mac, false) => {
             "macOS asks you first. You can change it back in System Settings › Desktop & Dock."
         }
         (Os::Mac, true) => "You can change it in System Settings › Desktop & Dock.",
-        // Windows shows its chooser rather than asking.
         (Os::Windows, false) => concat!(
             "Windows opens Settings › Default apps, where you choose ",
             env!("PRODUCT_NAME"),
             "."
         ),
         (Os::Windows, true) => "You can change it in Settings › Default apps.",
-        // xdg-settings sets it without asking.
         (Os::Linux, false) => {
             "Your desktop's setting changes at once. You can change it back in its settings \
              for default apps."
@@ -125,7 +103,6 @@ pub fn detail(os: Os, default: bool) -> &'static str {
     }
 }
 
-/// Whether `os` can be asked to make the browser the default: not once it is, nor in a Flatpak.
 pub fn offers(os: Os, default: bool) -> bool {
     !default && os != Os::Flatpak
 }
@@ -139,7 +116,6 @@ mod tests {
 
     use super::{DefaultBrowser, Os, System};
 
-    /// The system's setting, which a test changes as the user would in System Settings.
     #[derive(Default)]
     struct Setting {
         default: Cell<bool>,
@@ -161,8 +137,6 @@ mod tests {
         cx.new(|_| DefaultBrowser::new(system, Os::Mac))
     }
 
-    /// Not the default, the row offers to make it so and asks the system, which asks the user. It
-    /// says nothing changed until the user has said yes and the app reads the setting again.
     #[gpui::test]
     fn the_row_offers_until_the_user_says_yes(cx: &mut TestAppContext) {
         let setting = Rc::new(Setting::default());
@@ -180,14 +154,11 @@ mod tests {
         row.read_with(cx, |row, _| {
             assert!(row.is_default());
             assert!(row.title().ends_with(" is your default browser"));
-            // The default already, it doesn't ask again.
             row.make_default();
         });
         assert_eq!(setting.asked.get(), 1);
     }
 
-    /// The user picked another browser in System Settings: back in the app, the row offers again,
-    /// and Settings, which watches it, draws it so.
     #[gpui::test]
     fn the_row_follows_a_change_made_in_system_settings(cx: &mut TestAppContext) {
         let setting = Rc::new(Setting {
@@ -209,8 +180,6 @@ mod tests {
         row.read_with(cx, |row, _| assert!(!row.is_default()));
     }
 
-    /// Each system says what its own Make Default does and where its way back is, and a Flatpak,
-    /// which can't set it, says where the desktop does and offers no button.
     #[gpui::test]
     fn each_system_says_its_own_way(cx: &mut TestAppContext) {
         let setting = Rc::new(Setting::default());
@@ -223,7 +192,6 @@ mod tests {
                 (os, row.detail())
             })
         });
-        // The Flatpak's row asked nothing.
         assert_eq!(setting.asked.get(), 3);
         let detail = |os| {
             details

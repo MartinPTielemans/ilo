@@ -22,8 +22,6 @@ namespace {
 using Filter = content::BrowsingDataFilterBuilder;
 using Remover = content::BrowsingDataRemover;
 
-// Chrome's delegate as the wrapper sees it: what reached it, and its removal's callback, held
-// until the test lets it finish.
 class ChromesDelegate : public content::BrowsingDataRemoverDelegate {
  public:
   EmbedderOriginTypeMatcher GetOriginTypeMatcher() override {
@@ -61,7 +59,6 @@ class ChromesDelegate : public content::BrowsingDataRemoverDelegate {
 
 class ClearBothEnginesTest : public testing::Test {
  protected:
-  // What reached the system's engine's store, if anything did.
   struct StoreClear {
     base::Time begin;
     bool everything = false;
@@ -76,8 +73,6 @@ class ClearBothEnginesTest : public testing::Test {
                    }),
                base::BindLambdaForTesting([this] { ++choices_cleared_; })) {}
 
-  // Removes |mask| through the wrapper, as the remover does, and says whether the remover heard
-  // it done, with the types that failed.
   void Remove(base::Time begin, uint64_t mask, Filter& filter) {
     clear_.RemoveEmbedderData(begin, base::Time::Max(), mask, &filter,
                               Remover::ORIGIN_TYPE_UNPROTECTED_WEB,
@@ -87,7 +82,6 @@ class ClearBothEnginesTest : public testing::Test {
                               }));
   }
 
-  // Lets Chrome's part finish, with |failed| types.
   void ChromeFinishes(uint64_t failed = 0) {
     ASSERT_TRUE(chrome_.finish);
     std::move(chrome_.finish).Run(failed);
@@ -131,7 +125,6 @@ TEST_F(ClearBothEnginesTest, EveryMethodReachesChromesDelegate) {
   EXPECT_EQ(chrome_.origin_types, Remover::ORIGIN_TYPE_UNPROTECTED_WEB);
 }
 
-// The core's Clear Site Data, which clears the system's engine itself.
 TEST_F(ClearBothEnginesTest, TheCoresClearSiteDataLeavesTheSystemEngineAlone) {
   auto filter = Filter::Create(Filter::Mode::kDelete);
   filter->AddRegisterableDomain("example.com");
@@ -144,7 +137,6 @@ TEST_F(ClearBothEnginesTest, TheCoresClearSiteDataLeavesTheSystemEngineAlone) {
   EXPECT_EQ(removals_done_, 1);
 }
 
-// A site's Clear-Site-Data header: its cookies by registrable domain, its storage by origin.
 TEST_F(ClearBothEnginesTest, AClearSiteDataHeaderLeavesTheSystemEngineAlone) {
   auto cookies = Filter::Create(Filter::Mode::kDelete);
   cookies->AddRegisterableDomain("example.com");
@@ -161,8 +153,6 @@ TEST_F(ClearBothEnginesTest, AClearSiteDataHeaderLeavesTheSystemEngineAlone) {
   EXPECT_EQ(removals_done_, 2);
 }
 
-// A clear for given origins, as a site's own data is cleared from Chrome's settings, and one that
-// keeps some sites, as clearing on exit with exceptions does.
 TEST_F(ClearBothEnginesTest, AClearOfSomeSitesLeavesTheSystemEngineAlone) {
   auto some = Filter::Create(Filter::Mode::kDelete);
   some->AddOrigin(url::Origin::Create(GURL("https://example.com")));
@@ -206,7 +196,6 @@ TEST_F(ClearBothEnginesTest, ARangeClearsTheStoreSinceItsStartAndKeepsTheChoices
   EXPECT_EQ(choices_cleared_, 0);
 }
 
-// "Older than 30 days" starts at no time and ends 30 days ago, which WebKit has no clear for.
 TEST_F(ClearBothEnginesTest, ARangeThatEndsBeforeNowLeavesTheSystemEngineAlone) {
   auto filter = Everything();
   clear_.RemoveEmbedderData(base::Time(), base::Time::Now() - base::Days(30),
@@ -264,5 +253,5 @@ TEST_F(ClearBothEnginesTest, TheRemovalEndsWhicheverEngineClearsLast) {
   EXPECT_EQ(failed_, 0u);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

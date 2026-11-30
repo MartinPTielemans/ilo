@@ -1,40 +1,7 @@
 # check.sh runs this at 260.
-# A tab in a call says so on its row, as Chrome's tab strip does: the camera while its page uses the
-# camera, the microphone alone, or the screen while it shares a screen, a window or a tab, and the
-# tab it shares shows the screen too. While it shares a tab, another tab's menu has Share This Tab
-# Instead, which moves the share there. The marks go once the call ends. A call floats in Picture in
-# Picture while its tab is hidden, and comes back with it, unless its Site Controls block that, or
-# Settings turns it off for the sites they don't allow; on X11, and on the Mac in CI, its window
-# moves by its top bar and sizes from its corner, and on Windows its hit test says a press there
-# would. A tab playing music out of sight has a player at the sidebar's foot, whose buttons pause
-# it, skip back and float it in Picture in Picture, whose volume drawer's slider sets the tab's
-# volume, whose click shows the tab, and whose × puts it away. A private window's music has a
-# player in that window alone. A video's player shows it live while the stack is open, playing or
-# paused. View › Cast… and the page menu's Cast… open the tab's Cast card, and × closes it; on the
-# Mac the run answers macOS's question for the local network that looking for devices brings, and
-# any it asks as the call starts. A video's page menu floats it in Picture in Picture, the Mini
-# Player, 10 in from the top right of the screen, with Dia's corners and rim, and its flat scrim
-# under the pointer, on the Mac in mini-player-rest.png and mini-player-hover*.png. A scroll or a
-# drag moves it, ⌘ or Ctrl with a scroll sizes it, and a double-click puts it back in its tab,
-# shown. On Windows a drag let go after a rest leaves it there, with window contents shown while
-# dragging or not. On the Mac a throw settles it 10 in at a corner, and a slow release near a side
-# 10 in along it. The next shows where it was left, after a relaunch too, and coming back to its
-# tab's window from another window, or from another app with a menu open, puts it back in the tab. A
-# video playing with sound floats as a tab switch hides it, its Mini Player on screen within 250 ms
-# of the switch, its first frame at the size it was placed at.
-# A page asks to share the screen only from a click or a key: asked with neither, its promise is
-# refused, and nothing is shared (decision 12).
-# Chromium's fake camera and microphone stand in for real ones, and the share takes the tab titled
-# Shared without its picker; the question for the camera is answered with Allow, as the user would,
-# since the fake question Chromium can put in its place never tells the browser what's captured.
 
 serve
 
-# On the Mac, macOS's own question, which UserNotificationCenter shows over the app with its
-# activation: the user answers it once, and a check VM or a hosted runner, new each time, is asked
-# in the run. If the app isn't the active one within <tenths> of a second, the run says what was
-# asked, from check/alert.mm, which never says the rest, answers Allow as the user would, and has
-# the app's activation back. Usage: answer_macos <tenths> <when>.
 answer_macos() {
   [ "$(uname)" = Darwin ] || return 0
   for _ in $(seq "$1"); do
@@ -46,8 +13,6 @@ answer_macos() {
   [ -x "$out/alert" ] ||
     clang++ -fobjc-arc -framework Cocoa -o "$out/alert" check/alert.mm 2> "$out/alert-build.log" ||
     fail "check/alert.mm didn't build: $(cat "$out/alert-build.log")"
-  # The job on GitHub's hosted Mac answers the local network's question as it comes
-  # (check-mac.yml), and ilo has its activation back.
   asked=$("$out/alert" 2>&1) || {
     send state
     [ "$active" = 1 ] && return 0
@@ -64,12 +29,6 @@ answer_macos() {
     fail "ilo wasn't the active app after macOS asked $2: $asked; $(cat "$out/alert.txt")"
 }
 
-# "c" calls with the camera and microphone, "s" shares the tab titled Shared, "u" asks to share it
-# once the key's activation has lapsed, as a page asking unasked would, "e" ends both, "o"
-# opens that tab, the same page with ?Shared, whose title is what follows the ?, "p" one titled
-# Other, and "m" plays ten seconds of silence over and over, as music titled Quiet with a previous
-# and a next track: long enough for Chrome to give it controls, and no sound. Asked to float in Picture in
-# Picture through its media session, it opens a floating window, which closes as its tab shows.
 printf '%s' '<title>loading</title><body style="background:#333">
 <script>
 const name = decodeURIComponent(location.search.slice(1));
@@ -131,10 +90,6 @@ onkeydown = async e => {
   }
 };
 </script>' > "$out/site/call.html"
-# The same pages over https, for the floating call: Chrome floats a call on https or a file alone,
-# and its page info, the Site Controls, lists no permissions for a file. The certificate is made
-# for this run, and the browser takes it by its key alone, so no other site's errors are let by.
-# Git Bash would pass the subject to Windows' openssl as a path under its own folder (#872).
 MSYS2_ARG_CONV_EXCL=/CN= openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
   -addext subjectAltName=IP:127.0.0.1 -keyout "$out/tls.key" -out "$out/tls.pem" 2> /dev/null ||
   fail "openssl didn't make the floating call's certificate"
@@ -156,7 +111,6 @@ sys.stdout.close()
 server.serve_forever()
 ' "$out/site" "$out/tls.pem" "$out/tls.key" > "$out/tls.port" 2> "$out/tls.log" 3>&- 4>&- 5>&- &
 tls=$!
-# Its port, once it's listening, or nothing if it ended first.
 read -r tls_port < "$out/tls.port" || true
 [ -n "$tls_port" ] || fail "the https server didn't start: $(cat "$out/tls.log")"
 secure="https://127.0.0.1:$tls_port/"
@@ -179,9 +133,6 @@ if [ "$active" != 1 ]; then
   exit 0
 fi
 
-# The tab the call shares and the one it shares instead, opened from it, then the call's tab
-# shown again. Each opens under it, so the call's tab is found by its place in Today.
-# shown <tab>: shows <tab> by its ⌘ number. shown_again <tab>: and gives its page the keyboard.
 shown() {
   n=$(today | tr ' ' '\n' | grep -nx "$1" | cut -d: -f1)
   switch "$((n + $(pinned | wc -w))) cmd" "$1"
@@ -215,7 +166,6 @@ expect "^browser: title $a in a call\$" "Allow didn't give the call the camera a
 expect "^browser: page $a camera 1 microphone 1 sharing 0 shared 0\$" \
   "the call's tab didn't show it uses the camera"
 ../tools/window-screenshot.sh "$pid" "$out/media-call.png" || fail "no window to capture"
-# Now and then a hosted Mac asks as the call starts (#968), before the share's key.
 answer_macos 20 "as the call started"
 
 send click $page_point
@@ -230,12 +180,6 @@ expect "^browser: page $a camera 1 microphone 1 sharing 1 shared 0\$" \
 expect "^browser: page $b camera 0 microphone 0 sharing 0 shared 1\$" \
   "the tab shared didn't show it's shared"
 expect "^browser: page $c share instead 1\$" "the other tab wasn't offered to share instead"
-# Chrome shows the tab a page starts sharing, unless the page asks it not to, once, up to a second
-# later, and whichever tab is shared by then. So it does before the share moves, or it shows the
-# other tab under the call's "e" (#1166). It decides as the share starts, and only while the window
-# sharing is the active one. On the Mac the dialog for what to share, closed at once under the
-# check's choice, has the keyboard until it's gone, so a window that has it back only after the
-# share started keeps the tab where it is, as Chrome's own would (#2148).
 shared_at=$step
 for _ in $(seq 100); do
   logged "^browser: selected $b\( in .*\)\{0,1\}\$" "$shared_at" && break
@@ -243,7 +187,6 @@ for _ in $(seq 100); do
   sleep 0.1
 done
 if ! logged "^browser: selected $b\( in .*\)\{0,1\}\$" "$shared_at"; then
-  # The window's keyboard and the share's start, in the order they came.
   started="page $a camera 1 microphone 1 sharing 1 shared 0"
   order=$(sed -n "/^browser: drive $shared_at: /,\$p" "$log" |
     grep -E "^browser: (window (resigned|became) key|$started)\$" | tr '\n' ';')
@@ -252,14 +195,12 @@ if ! logged "^browser: selected $b\( in .*\)\{0,1\}\$" "$shared_at"; then
       echo "skip: Chrome showing the tab shared: the window had the keyboard back from the" \
         "share's dialog only after the share started, so Chrome found it inactive (#2148):" \
         "$order"
-      # Shown as Chrome would have, so the rest goes as it does then.
       shown "$b" ;;
     *) fail "Chrome didn't show the tab shared: $order" ;;
   esac
 fi
 ../tools/window-screenshot.sh "$pid" "$out/media-sharing.png" || fail "no window to capture"
 
-# The other tab's menu, from its row, moves the share there.
 post rightclick $(row "$(($(today | tr ' ' '\n' | grep -nx "$c" | cut -d: -f1) - 1))")
 expect "^browser: menu shown .*$(cased 'Share This Tab Instead')" \
   "the other tab's menu didn't offer Share This Tab Instead"
@@ -269,7 +210,6 @@ expect "^browser: page $c camera 0 microphone 0 sharing 0 shared 1\$" \
 expect "^browser: page $b camera 0 microphone 0 sharing 0 shared 0\$" \
   "Share This Tab Instead left the first tab shared"
 
-# The call's tab is shown again for its "e".
 shown "$a"
 send click $page_point
 send key e
@@ -278,13 +218,8 @@ expect "^browser: page $a camera 0 microphone 0 sharing 0 shared 0\$" \
 expect "^browser: page $c camera 0 microphone 0 sharing 0 shared 0\$" \
   "the tab shared kept its mark once the share ended"
 
-# mini_player_at <condition> <failure>: waits for the Picture in Picture window logged since the
-# last command at a frame, x, y, w and h, for which awk's <condition> holds of the last px, py, pw
-# and ph, then makes it the last.
 mini_player_at() {
   for _ in $(seq 100); do
-    # Windows' and the Mac's drivers say where the window is only when asked; Linux's as it moves
-    # too.
     [ "$(uname)" = Linux ] || send pip
     at=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep '^browser: pip at ' | tail -1 |
       cut -d' ' -f4-)
@@ -299,7 +234,6 @@ EOF
   done
   fail "$2"
 }
-# drag_full_windows <0 or 1>: Windows' "Show window contents while dragging", for this user.
 drag_full_windows() {
   local user32='[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint value, System.IntPtr unused, uint save);'
   powershell -NoProfile -Command "Add-Type -Name Desktop -Namespace Check -MemberDefinition '$user32';
@@ -307,18 +241,10 @@ drag_full_windows() {
     exit 1" > "$out/drag-full-windows.log" 2>&1 ||
     fail "Windows didn't set Show window contents while dragging to $1: $(cat "$out/drag-full-windows.log")"
 }
-# pip_driven: whether the driver presses and drags in a Picture in Picture window, which it does
-# through X11 or sway's tree. Windows' and the Mac's leave the drag to the desktop's pointer.
 pip_driven() {
   [ "$(uname)" = Linux ]
 }
-# Under Wayland the compositor places a window, not the app, so the core's place for the Mini
-# Player is where it asked, not where it shows.
 wayland() { [ -n "${WAYLAND_DISPLAY:-}" ]; }
-# kept_keys [what]: waits for the browser window to have the keyboard once <what> has floated, the
-# call as its tab hid if none, as it keeps it on the Mac and X11. Wayland's compositor gives the
-# floating window the keyboard as it maps, and the core gives it back (#1961, #2060), in a line
-# with Chromium's prefix.
 kept_keys() {
   floated_what=${1:-the call floating as its tab hid}
   if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
@@ -332,11 +258,6 @@ kept_keys() {
   done
   fail "$floated_what kept the keyboard in $key"
 }
-# A call floats once its tab is hidden, as Arc's does: Chrome's automatic Picture in Picture for a
-# page using the camera that asks for it with its media session, on https or a file alone. So a
-# page from the https server, from the command bar, whose "c" calls and which says when Chrome
-# asks it to float, when its window floats and lands or why it was refused, and whose "k" puts how
-# often it was asked to float in its title. Showing its tab again brings the call back.
 printf '%s' '<title>loading</title><body style="background:#333">
 <script>
 requestAnimationFrame(() => setTimeout(() => document.title = "ready"));
@@ -383,19 +304,11 @@ expect "^browser: title $f in a call\$" "Allow didn't give the floating call the
 shown "$b"
 expect "^browser: title $f floating\$" "the call didn't float with its tab hidden"
 kept_keys
-# It lands as its tab is shown, so before the click that gives its page the keyboard.
 shown "$f"
 expect "^browser: title $f landed\$" "the floating call didn't come back with its tab"
 send click $page_point
 
-# The call's Site Controls list the Automatic picture-in-picture it asked for. Blocked there, the
-# call stays in its tab as the tab hides, and allowed, it floats again. Back at Ask, Settings'
-# switch turns it off for every site the user hasn't allowed, and on again. The panel hangs from
-# the URL field's button at 206 64, and logs where it drew each line.
-# floats <value> [capture]: sets the call's Automatic picture-in-picture to <value> in its Site
-# Controls, capturing them first as <capture>.
 floats() {
-  # Out first, as a move back within the tools' fade out draws them shown again with no new line.
   away
   send move $sidebar_point
   expect '^browser: sidebar tools shown$' "the URL field's buttons didn't fade in"
@@ -412,19 +325,15 @@ floats() {
   expect '^browser: site controls hidden$' "escape didn't close the Site Controls"
   send click $page_point
 }
-# mini_player: Settings › General's switch for it, which says it went <on or off>.
 mini_player() {
   send key , cmd
   expect '^browser: settings shown ' "⌘, from the page didn't show Settings"
-  # A click before its first frame finds no tabs to land on.
   expect '^browser: settings drew ' "Settings didn't draw"
-  # Settings opens at the section it last showed.
   if ! grep '^browser: settings shown ' "$log" | tail -1 | grep -q ' General$'; then
     send clickkey $(drawn "toolbar General")
     expect '^browser: settings tab General$' "a click on General didn't show its section"
     settings_drew General
   fi
-  # The Mini Player is under General's own rows: in_sight scrolls it up, from this show's frame.
   in_sight "switch mini player" '^browser: settings drew General$' ||
     fail "Settings didn't draw the Mini Player's switch"
   send clickkey $at
@@ -443,26 +352,13 @@ floats Allow
 shown "$b"
 expect "^browser: title $f floating\$" "allowed in its Site Controls, the call didn't float"
 kept_keys
-# Allowed, it floats without Chrome's prompt, which on X11 is a window of its own over the
-# call's bottom right corner while it shows (#1263).
-# The call's window moves and sizes as Chrome's does, by its frame, so the page keeps its own
-# scroll, pinch and double-click: a drag on its top bar, off the buttons at its ends, moves it, and
-# one from its bottom right corner, in the 10 its edges keep for sizing, sizes it. The window
-# manager does both, with the display's pointer, and sway from where the pointer is as it starts,
-# which keeps the drag's threshold. The driver as pip_driven says; Windows answers with its hit
-# test below, and a Mac in CI drags it with check/pointer.mm.
 if pip_driven; then
   px=0 py=0 pw=0 ph=0
   send pip
   mini_player_at 1 "the floating call had no window"
-  # Chromium floats it in the screen's bottom right. At the top left, where it has now and then
-  # floated on X11, the drag below can't move it up and would fail for a fault that isn't the
-  # drag's, so that place gets a line of its own (#3623).
   if ! wayland && [ "$px $py" = "0 0" ]; then
     fail "the floating call floated at the screen's top left, not its bottom right"
   fi
-  # Up and left, as it floats in the screen's bottom right: the window manager moves it with the
-  # pointer from where Chromium hands the drag over, at the press or past the drag's threshold.
   send pip press $((pw / 2)) 17
   send pip dragto $((pw / 2 - 10)) 17
   send pip dragto $((pw / 2 - 150)) -23
@@ -470,8 +366,6 @@ if pip_driven; then
   mini_player_at "x >= px - 150 && x <= px - 140 && y == py - 40 && w == pw && h == ph" \
     "a drag on the floating call's top bar didn't move it"
   if wayland; then
-    # Under Wayland Chromium's frame draws its shadow and sizes from it, outside the window, as
-    # GTK's do, where sway 1.9 sends the pointer only inside it: a sway user sizes it as sway does.
     echo "skip: sizing the floating call from its corner, under Wayland: sway gives its shadow no pointer."
   else
     send pip press $((pw - 3)) $((ph - 3))
@@ -483,13 +377,8 @@ if pip_driven; then
   fi
   ../tools/window-screenshot.sh "$pid" "$out/media-call-floating.png" all ||
     fail "no window to capture"
-  # A press on the call's window gives it the keys, as Chrome's does, so a click gives the
-  # browser window them back for the tab switch below, clear of the page's middle, where sway
-  # floats the call.
   send click 300 200
 elif windows; then
-  # Windows moves and sizes a window itself, with the desktop's pointer, from what the window's
-  # hit test says is under it, so the driver, which never moves that pointer, asks the hit test.
   px=0 py=0 pw=0 ph=0
   send pip
   mini_player_at 1 "the floating call had no window"
@@ -501,12 +390,8 @@ elif windows; then
   ../tools/window-screenshot.sh "$pid" "$out/media-call-floating.png" all ||
     fail "no window to capture"
 elif [ "$(uname)" = Darwin ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
-  # The window server moves and sizes it with the real pointer, which the driver's events never
-  # move, so check/pointer.mm drags it with events posted as a mouse's are. They move the
-  # desktop's pointer, so only in a CI job, where nobody's work is on the screen.
   clang++ -fobjc-arc -framework Cocoa -o "$out/pointer" check/pointer.mm 2> "$out/pointer.log" ||
     fail "check/pointer.mm didn't build: $(cat "$out/pointer.log")"
-  # The window's frame once it matches $1, as the window server settles it after the let-go.
   pip_is() {
     for _ in $(seq 30); do
       send pip
@@ -534,7 +419,6 @@ EOF
     "a drag from the floating call's corner didn't size it"
   ../tools/window-screenshot.sh "$pid" "$out/media-call-floating.png" all ||
     fail "no window to capture"
-  # The press gave the call's window the keys, as on Linux.
   send click $page_point
 else
   if [ "$(uname)" = Darwin ]; then
@@ -566,7 +450,6 @@ send key e
 expect "^browser: title $f ended\$" "e didn't end the floating call"
 shown_again "$a"
 
-# Music in the call's tab, then another tab shown: the tab playing out of sight has a player.
 send key m
 expect "^browser: title $a playing\$" "m in the page didn't play its silence"
 expect "^browser: page $a media 1 playing 1 previous 1 next 1 pip 1 Quiet\$" \
@@ -574,16 +457,12 @@ expect "^browser: page $a media 1 playing 1 previous 1 next 1 pip 1 Quiet\$" \
 none_since "^browser: media players [0-9]" || fail "the tab shown had a player"
 shown "$b"
 expect "^browser: media players $a\$" "the tab playing out of sight had no player"
-# player_at <height> <failure> [<step>]: waits for the front card drawn <height> tall, 33 at rest
-# and 66 open, 99 with its volume drawer, since the last command or <step>, and reads where it is
-# into mx, my, mw and mh.
 player_at() {
   expect "^browser: media player $a at [0-9-]* [0-9-]* [0-9]* $1\$" "$2" "${3:-}"
   read -r mx my mw mh <<EOF
 $(grep "^browser: media player $a at [0-9-]* [0-9-]* [0-9]* $1\$" "$log" | tail -1 | cut -d' ' -f6-)
 EOF
 }
-# open_stack: rests the pointer on the front card, which opens the stack.
 open_stack() {
   send move $((mx + mw / 2)) $((my + mh - 16))
   expect '^browser: media stack open$' "the stack didn't open under the pointer"
@@ -592,30 +471,19 @@ open_stack() {
 player_at 33 "the player wasn't drawn 33 tall at rest"
 expect '^browser: media stack rest$' "the stack didn't rest"
 ../tools/window-screenshot.sh "$pid" "$out/media-player.png" || fail "no window to capture"
-# At rest its controls are fifths of the card: the favicon, the previous track, pause, the next
-# track and the volume.
 send click $((mx + mw / 2)) $((my + mh / 2))
 expect '^browser: command media-pause via player$' "the player's pause didn't take the click"
 expect "^browser: title $a paused\$" "the player's pause didn't pause the page"
 expect "^browser: page $a media 1 playing 0 previous 1 next 1 pip 1 Quiet\$" \
   "the player didn't show it paused"
-# The pointer resting there opens it: the title row's buttons from the right, 4.5 in, 24 wide and
-# 2 apart: ×, then Picture in Picture, as Arc's Back to PiP, there while the page can float and
-# doesn't.
 expect '^browser: media stack open$' "the stack didn't open under the pointer"
 player_at '6[56]' "the open stack's front card wasn't 65.5 tall"
 ../tools/window-screenshot.sh "$pid" "$out/media-player-open.png" || fail "no window to capture"
-# control_x <n>: the middle of the controls' <n>th fifth, from 0; control_y their row's, 33 tall at
-# the card's foot.
 control_x() { echo $((mx + mw * (2 * $1 + 1) / 10)); }
 control_y=$((my + mh - 17))
 send click "$(control_x 1)" $control_y
 expect '^browser: command media-previous via player$' "the player's previous didn't take the click"
 expect "^browser: title $a previous track\$" "the player's previous didn't skip back"
-# Adjust Tab Volume opens the drawer, which grows the card 33 up from its foot, with a slider whose
-# track the log has. A press a quarter along it sets the tab's volume there, which the core reports
-# back, and applies to the page's media as it plays again: a paused page's ducking is the audio
-# focus manager's to undo.
 send click "$(control_x 4)" $control_y
 expect '^browser: command media-volume via player$' "the player's volume didn't take the click"
 expect "^browser: media volume drawer $a open\$" "the volume drawer didn't open"
@@ -631,13 +499,11 @@ expect "^browser: page $a volume $volume\$" "the tab's volume didn't come back f
 send click "$(control_x 2)" $control_y
 resumed=$step
 expect "^browser: title $a playing\$" "the player's play didn't play the page again"
-# The core's line has Chromium's prefix.
 expect "browser: tab $a media at volume $volume\$" \
   "the core didn't turn the page's media to $volume"
 ../tools/window-screenshot.sh "$pid" "$out/media-player-volume.png" || fail "no window to capture"
 send click "$(control_x 2)" $control_y
 expect "^browser: title $a paused\$" "the player's pause didn't pause the page again"
-# Once as it plays, or again as the audio focus manager settles who ducks, never back and forth.
 applied=$(sed -n "/^browser: drive $resumed: /,\$p" "$log" |
   grep -c "browser: tab $a media at volume ")
 [ "$applied" -le 10 ] || fail "the core turned the page's media down $applied times as it played"
@@ -653,10 +519,6 @@ expect '^browser: command media-picture-in-picture via player$' \
 expect "^browser: title $a floating\$" "the player's Picture in Picture didn't float the page"
 expect "^browser: page $a media 1 playing 0 previous 1 next 1 pip 0 Quiet\$" \
   "the player kept Picture in Picture while the page floated"
-# On the Mac the floating window takes the keyboard, and GPUI then reads the pointer from AppKit,
-# whose real one the driver's events never move: off the stack, which closes as it's left. On
-# Linux and Windows the driver's pointer stays on the open stack. The pointer leaves it here too,
-# and the card is pressed once it rests, wherever that is.
 floated=$step
 send move $page_point
 expect '^browser: media stack rest$' "the stack didn't rest once the pointer left it" "$floated"
@@ -675,9 +537,6 @@ expect '^browser: command media-dismiss via player$' "the player's × didn't tak
 expect '^browser: media players $' "× didn't put the player away"
 send move $page_point
 
-# A private window's music out of sight has a player there alone. Every window hears every tab,
-# but the regular window's players are its Spaces' tabs, so its music, playing again, is its one.
-# The private window logs a Today of its own, so the regular one's keys are taken first.
 key_a=$(($(today | tr ' ' '\n' | grep -nx "$a" | cut -d: -f1) + $(pinned | wc -w)))
 key_b=$(($(today | tr ' ' '\n' | grep -nx "$b" | cut -d: -f1) + $(pinned | wc -w)))
 send key n cmd shift
@@ -686,8 +545,6 @@ private=$(grep '^browser: private window opened ' "$log" | tail -1 | cut -d' ' -
 expect "^browser: window opened $private\$" "the private window didn't open"
 new_window_bar
 send window 2
-# private_page <name> [over]: opens the call page named <name> in the private window, as $p: from
-# its empty Space's resting bar, or with over, from ⌘T's command bar over the page it shows.
 private_page() {
   if [ -n "${2:-}" ]; then
     send key t cmd
@@ -709,7 +566,6 @@ send click $page_point
 send key m
 expect "^browser: title $music playing\$" "m in the private page didn't play its silence"
 played=$step
-# Its player comes as ⌘T's new tab hides the page, before the next page is shown.
 private_page Hidden over
 players=$(sed -n "/^browser: drive $played: /,\$p" "$log" | grep '^browser: media players' |
   tail -1)
@@ -738,12 +594,6 @@ send key w cmd shift
 expect "^browser: window closed $private\$" "⇧⌘W didn't close the private window"
 send window 1
 
-# Open, the newest card whose page has a video shows it live over its title row (#2100): the page's
-# own video, as Picture in Picture shows it, which the page sees go into Picture in Picture and
-# leave it as the stack rests. Paused, it shows the frame it stopped on. A test pattern with a
-# silent sound track, six seconds, long enough for Chrome to give it controls: ffmpeg -f lavfi -i
-# testsrc2=size=160x90:rate=10:duration=6 -f lavfi -i anullsrc=r=48000:cl=mono -t 6 -c:v libvpx
-# -b:v 40k -c:a libopus -b:a 6k -shortest card.webm
 cp check/card.webm "$out/site/card.webm"
 printf '%s' '<title>loading</title><body style="margin:0;background:#333">
 <video id=v loop src=card.webm style="width:100vw;height:100vh"></video>
@@ -766,15 +616,12 @@ send key m
 expect "^browser: title $vc playing\$" "m didn't play the card's video"
 shown "$b"
 expect "^browser: media players $vc\$" "the video playing out of sight had no player"
-# card_at <failure>: reads where the video's card was drawn last into mx, my, mw and mh.
 card_at() {
   expect "^browser: media player $vc at " "$1"
   read -r mx my mw mh <<EOF
 $(grep "^browser: media player $vc at " "$log" | tail -1 | cut -d' ' -f6-)
 EOF
 }
-# card_video <failure> <capture>: waits for the core to show the video in the stack just opened,
-# and captures it.
 card_video() {
   expect "^browser: card video $vc at " "the open card didn't ask for its video"
   expect "browser: card video $vc in its card at " "$1"
@@ -795,18 +642,12 @@ send click $((mx + mw / 2)) $((my + mh / 2))
 expect "^browser: title $vc paused\$" "the player's pause didn't pause the video"
 expect '^browser: media stack open$' "the stack didn't open under the pointer on the paused card"
 card_video "the core didn't show the paused video in its card" media-card-video-paused.png
-# Its title row is under the video, and × is its last button, as without one.
 send click $((mx + mw - 5 - 12)) $((my + mh - 47))
 expect '^browser: command media-dismiss via player$' "the video card's × didn't take the click"
 expect '^browser: media players $' "× didn't put the video's player away"
 expect "browser: card video $vc left its card" "the video stayed as its card went"
 send move $page_point
 
-# The Cast card, from View › Cast… and from the page menu, with whatever devices the network has,
-# none clicked. Chrome looking for them is the first time on the Mac that the app reaches the local
-# network, and macOS asks whether it may, seconds later, over the app and with its activation. The
-# user answers once; a check VM or a hosted runner is asked each time it's new, so the run answers
-# it after the card, through check/alert.mm, and the app has its activation back.
 send menu "Cast…"
 expect "^browser: cast $b .* devices [0-9]*\$" "View › Cast… didn't open the tab's Cast dialog"
 expect "^browser: cast $b at " "the Cast card wasn't drawn"
@@ -814,7 +655,6 @@ read -r kx ky kw kh <<EOF
 $(grep "^browser: cast $b at " "$log" | tail -1 | cut -d' ' -f5-)
 EOF
 ../tools/window-screenshot.sh "$pid" "$out/media-cast.png" || fail "no window to capture"
-# Its ×, 7 inside its top right corner and 22 square.
 send click $((kx + kw - 18)) $((ky + 18))
 expect '^browser: command cast-close via card$' "the Cast card's × didn't take the click"
 expect "^browser: cast $b closed\$" "× didn't close the Cast dialog"
@@ -824,11 +664,8 @@ send choose "Cast…"
 expect "^browser: cast $b .* devices [0-9]*\$" "the page menu's Cast… didn't open the Cast dialog"
 send menu "Cast…"
 expect "^browser: cast $b closed\$" "View › Cast… again didn't close the Cast dialog"
-# A Mac that has answered before isn't asked again, and the app keeps its activation.
 answer_macos 30 "after the Cast card"
 
-# A video's page menu has Chrome's Picture in Picture, which floats the video; "x" in the page
-# brings it back. The video plays a canvas's colours, with no sound.
 printf '%s' '<title>loading</title><body style="margin:0;background:#333">
 <video id=v muted autoplay style="width:100vw;height:100vh"></video>
 <script>
@@ -858,30 +695,21 @@ expect "^browser: menu shown .*$(cased 'Picture in Picture')" \
   "the video's menu had no Picture in Picture"
 ../tools/window-screenshot.sh "$pid" "$out/video-menu.png" || fail "no window to capture"
 send choose "$(cased 'Picture in Picture')"
-# The core lays the Mini Player out as it shows, before the commands Linux's keyboard step sends.
 floated=$step
 expect "^browser: title $v floating\$" "the video menu's Picture in Picture didn't float the video"
-# The core's last place for a Mini Player, x, y, w and h, then its screen's work area's.
 placed() {
   grep 'browser: mini player placed at ' "$log" | tail -1 | sed 's/.* placed at //; s/ on / /'
 }
-# The first shows 10 in from the top right of its screen's work area, as Arc's.
 expect 'browser: mini player placed at ' "the core didn't place the Mini Player"
 read -r fx fy fw fh wx wy ww wh <<PLACED
 $(placed)
 PLACED
 [ "$((fx + fw))" = "$((wx + ww - 10))" ] && [ "$fy" = "$((wy + 10))" ] ||
   fail "the first Mini Player was at $fx $fy $fw $fh, not 10 in from the top right of $wx $wy $ww $wh"
-# Chromium shows a video's Mini Player inactive, so the browser window keeps the keyboard. Under
-# Wayland the core gives it back as the Mini Player maps (#2060). Linux alone: no run has shown the
-# Mac's yet.
 if [ "$(uname)" = Linux ]; then
   kept_keys "the video floating from its menu"
 fi
 
-# Its look, Dia's: 6 pt corners and a rim, one flat scrim, and its close button 28 × 28 at the top
-# left and back to its tab 29 × 28 at the top right, 12 in. An engine older than its core has
-# Chrome's.
 looked=
 if engine_has ../core/mini_player.cc ../engine/patches/ours/chromium-core-mini-player.patch; then
   looked=1
@@ -893,11 +721,6 @@ if engine_has ../core/mini_player.cc ../engine/patches/ours/chromium-core-mini-p
   esac
 fi
 
-# On the Mac, the Mini Player at rest and under the pointer, captured on their own (#2822): at rest
-# its corners and rim over the video, and under the pointer its scrim and buttons. Off its
-# controls, where the drag below presses, the video's colours keep a lightness of 40 %, so the sum
-# of the colour's brightest and darkest channels is about 204 at rest and 133 under the scrim's
-# black at 0.35.
 if [ "$(uname)" = Darwin ]; then
   send pip
   at=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: pip at ' | cut -d' ' -f4-)
@@ -916,12 +739,6 @@ EOF
   rest=$(lightness "$out/mini-player-rest.png")
   [ "$rest" -ge 170 ] ||
     fail "the Mini Player at rest was dark over its video, at $rest where the video is about 204"
-  # The scrim fades in over 200 ms from the pointer's move, and the controls hide 2.5 s after it.
-  # The capture gets ready before the move and is asked for its pictures once the fade is due:
-  # started after the move, its Swift took 1 to 4 s to start on a hosted runner, and a picture
-  # past the hide showed no scrim (#3354). It takes three back to back, so a fade that starts late
-  # on a busy runner still shows in a later one, and a hover that brings no controls shows in none.
-  # Only a picture asked within 2 s of the move counts: one nearer the hide can't tell.
   scrim_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
   ready="$out/mini-player-hover.ready" go="$out/mini-player-hover.go"
   rm -f "$ready" "$go"
@@ -936,14 +753,7 @@ EOF
     wait "$capturing" || true
     fail "the Mini Player's capture under the pointer didn't get ready: $(tail -1 "$out/mini-player-hover.log")"
   }
-  # The core says when the Mini Player's window hears the pointer come in, and whether Chrome
-  # brought the controls for it, so a move that never reached it is the driver's and one that
-  # brought nothing is the app's (#3354). Its line has Chromium's prefix.
   pointer_in='browser: mini player pointer in, controls '
-  # Its line comes once each time the pointer comes in since the Mini Player showed, so it has to
-  # be out at the move: nothing of the driver's reaches the Mini Player before it, and the desktop's
-  # pointer only moves in check/pointer.mm's drag above, in an earlier one. Were it in, the move
-  # would log nothing and the red below would name the driver wrongly.
   early=$(sed -n "/^browser: drive $floated: /,\$p" "$log" | grep "$pointer_in" | head -1)
   if [ -n "$early" ]; then
     : > "$go"
@@ -991,9 +801,6 @@ EOF
   [ -n "$shown" ] ||
     fail "the pointer on the Mini Player didn't bring its scrim in any picture asked within 2 s, its window having heard it with the controls $controls: where the video is about 204 and under the scrim about 133, it read $readings"
   echo "media: the scrim showed in picture $shown"
-  # One flat scrim, as Dia's: over the video, one colour in a frame, it's as dark at a third of
-  # the height as at three fifths, off the buttons above and the progress bar below (#2881). An
-  # engine older than its core has Chrome's gradients.
   if engine_has ../core/mini_player.cc; then
     upper=$(pixel "$scrim" 0.125 0.3)
     lower=$(pixel "$scrim" 0.125 0.6)
@@ -1003,11 +810,6 @@ EOF
   fi
 fi
 
-# The floating video, the Mini Player, moves with a scroll or a drag, and ⌘-scroll, Ctrl-scroll
-# off the Mac, sizes it about its middle. A double-click on it, with another tab shown, shows its
-# tab and lands it. Under Wayland sway places it and keeps it where it is as it grows, and from
-# where the pointer is past the drag's threshold moves it. On the Mac drive.mm throws it first,
-# from the top right, and the steps after go on from where the throws leave it.
 px=0 py=0 pw=0 ph=0
 send pip
 if wayland; then
@@ -1018,17 +820,12 @@ else
   mini_player_at "x + w == $((wx + ww - 10)) && y == $((wy + 10))" \
     "the floating video had no Mini Player 10 in from the top right of the screen"
   if [ "$(uname)" = Darwin ]; then
-    # A throw, or a release near a side, settles it 10 in from the screen's visible frame, on Dia's
-    # spring: a throw at the corner within 45° of it, a release near a side along that side (#2099).
-    # Off its controls, as the Linux drag. Down and left at 2000 pt/s from the top right: the bottom
-    # left corner is within 45° of it, the top left and bottom right aren't the nearest.
     send pip drag $((pw / 8)) $((ph / 2)) -300 200 150
     expect 'browser: mini player let go at .*, settling at ' "a throw didn't settle the Mini Player"
     mini_player_at "x == $((wx + 10)) && y + h == $((wy + wh - 10))" \
       "a throw down and left didn't settle the Mini Player 10 in at the bottom left of the screen"
     ../tools/window-screenshot.sh "$pid" "$out/mini-player-corner.png" screen ||
       fail "no window to capture"
-    # Up at 100 pt/s, let go 30 in from its place along the left side: it's caught there, 10 in.
     send pip drag $((pw / 8)) $((ph / 2)) 30 -300 3000
     expect 'browser: mini player let go at .*, settling at ' \
       "a slow release near the left side didn't settle the Mini Player"
@@ -1036,33 +833,19 @@ else
       "a slow release near the left side didn't settle the Mini Player 10 in along it"
     ../tools/window-screenshot.sh "$pid" "$out/mini-player-side.png" screen ||
       fail "no window to capture"
-    # And one let go slowly away from the sides stays where it's let go.
     send pip drag $((pw / 8)) $((ph / 2)) 300 0 3000
     thrown=$step
     expect 'browser: mini player let go at .*, staying$' \
       "a slow release away from the sides didn't leave the Mini Player where it was let go"
     mini_player_at "(x - (px + 300)) ^ 2 <= 4 && y == py" \
       "a slow release away from the sides moved the Mini Player"
-    # The throw, a press that made the Mini Player key, gave the window the keyboard back as its
-    # move loop let go (#2896), so the steps after it start from the page's window.
     expect 'browser: mini player pressed gave the keyboard back$' \
       "a throw of the Mini Player didn't give the window the keyboard back" "$thrown"
   fi
-  # Two notches up move it down as far as the content would go, 120 a notch: it starts at the
-  # top, or on the Mac where the throws left it, above the bottom by more than that.
   send pip wheel $((pw / 2)) $((ph / 3)) -2
   mini_player_at "x == px && y == py + 240 && w == pw && h == ph" \
     "a scroll over the Mini Player didn't move it with the content"
 fi
-# Off its controls, left of the 10 seconds back by more than its width, and away from the
-# screen's right edge, which would push it in as it grows.
-# The window manager moves it with the pointer, as by a title bar, from when the core asks it,
-# past the drag's threshold, and tells it where it is at the release. The core's lines carry
-# Chromium's prefix.
-# On Windows, Chromium's move loop moves it with the desktop's pointer, which the driver moves
-# only with real input, as it has in CI, from where the pointer is past the drag's threshold. On
-# the Mac its move loop follows the real pointer too, which check/pointer.mm drags in CI, as for
-# the floating call.
 grown="(2 * x + w - 2 * px - pw) ^ 2 <= 16 && (2 * y + h - 2 * py - ph) ^ 2 <= 16"
 if windows && [ "${BROWSER_DRIVE_REAL:-}" != 1 ]; then
   echo "skip: moving the Mini Player with a drag on Windows without real input: Windows moves" \
@@ -1082,10 +865,6 @@ elif [ "$(uname)" = Darwin ]; then
     "a drag didn't move the Mini Player: $(cat "$out/pointer.txt")"
 else
   if windows; then
-    # Windows 11 shows a window's contents while it's dragged, as the core's throw expects: with
-    # that off, as on GitHub's runners, Windows moves the window once, at the release, which the
-    # core read as a throw (#3062). So this drag has it on, the next has it off, and each puts back
-    # what was set after.
     drag_full=$(reg query 'HKCU\Control Panel\Desktop' //v DragFullWindows 2> /dev/null |
       awk '/DragFullWindows/ { print $3 }')
     drag_full_windows 1
@@ -1096,10 +875,6 @@ else
   expect 'browser: mini player moving from ' "a drag didn't start moving the Mini Player"
   send pip dragto $((pw / 8 - 200)) $((ph / 2))
   if windows; then
-    # Windows' move loop moves the window a moment after the pointer, and a release within 100 ms
-    # of a move longer than 6 points throws it to a corner (core/mini_player_place.h). So once it's
-    # there, the pointer rests a moment before it lets go, as a hand meaning to leave it there does.
-    # The release goes regardless, so the setting is put back before a failure.
     for _ in $(seq 50); do
       send pip
       dragged=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep '^browser: pip at ' | tail -1 |
@@ -1127,9 +902,6 @@ else
   ! wayland || moved="x >= px - 200 && x <= px - 190" grown="x == px && y == py"
   mini_player_at "$moved && y == py && w == pw && h == ph" "a drag didn't move the Mini Player"
   if windows; then
-    # With the setting off, as "Adjust for best performance" leaves it, Windows draws an outline
-    # and moves the window once, at the release, which still isn't a throw when the pointer rested
-    # first (#3062). The window stays put until then, so there's nothing to wait for but the rest.
     drag_full_windows 0
     send pip press $((pw / 8)) $((ph / 2))
     expect 'browser: mini player pressed at ' \
@@ -1162,7 +934,6 @@ send pip wheel $((pw / 2)) $((ph / 3)) -2 cmd
 mini_player_at "w > pw * 1.15 && h > ph * 1.15 && $grown" \
   "Ctrl, ⌘ on the Mac, with a scroll didn't grow the Mini Player in place"
 ../tools/window-screenshot.sh "$pid" "$out/mini-player.png" || fail "no window to capture"
-# By its row: ⌘ and a number in the page whose video floats shows no tab on Linux yet.
 send click $(row $(($(today | tr ' ' '\n' | grep -nx "$b" | cut -d: -f1) - 1)))
 expect "^browser: selected $b in " "a click on its row didn't show tab $b of \"$(today)\""
 send pip doubleclick $((pw / 2)) $((ph / 4))
@@ -1170,7 +941,6 @@ expect "^browser: selected $v\( in .*\)\{0,1\}\$" \
   "a double-click on the Mini Player didn't show its tab"
 expect "^browser: title $v landed\$" "a double-click on the Mini Player didn't land it"
 if [ "$(uname)" != Linux ]; then
-  # Windows' and the Mac's drivers say there's no window only when asked.
   for _ in $(seq 100); do
     send pip
     sed -n "/^browser: drive $step: /,\$p" "$log" | grep -q '^browser: pip none$' && break
@@ -1181,7 +951,6 @@ if [ "$(uname)" != Linux ]; then
 else
   expect '^browser: pip gone$' "the Mini Player stayed after a double-click"
 fi
-# The next shows where the last was left, at that one's corner nearest its screen's.
 read -r lx ly lw lh <<LEFT
 $(grep 'browser: mini player left at ' "$log" | tail -1 | sed 's/.* left at //')
 LEFT
@@ -1192,8 +961,6 @@ expect "^browser: menu shown .*$(cased 'Picture in Picture')" \
 send choose "$(cased 'Picture in Picture')"
 expect "^browser: title $v floating\$" "the video didn't float a second time"
 expect 'browser: mini player placed at ' "the core didn't place the second Mini Player"
-# Whether the last Mini Player placed shows where the last was left, $lx $ly $lw $lh, at that one's
-# corner nearest its screen's, with $across and $down saying so for mini_player_at.
 placed_where_left() {
   read -r nx ny nw nh wx wy ww wh <<PLACED
 $(placed)
@@ -1216,26 +983,18 @@ if ! wayland; then
   send pip
   mini_player_at "$across && $down" "the second Mini Player didn't show where the last was left"
 fi
-# The same window shows again, and under Wayland takes the keyboard again as it maps.
 if [ "$(uname)" = Linux ]; then
   kept_keys "the video floating from its menu a second time"
 fi
-# Another window and back to its tab's: the Mini Player goes back in the tab, as Arc's does.
 send key n cmd
 expect '^browser: window opened [0-9]' "⌘N didn't open a second window"
-# The driver numbers windows in the order they were made, the private one that closed too.
 second=$(grep -c '^browser: window opened ' "$log")
-# The new window becomes the one the user is in a moment after it opens; going back before then
-# leaves the first one main all along, and nothing comes back to it.
 opened=$(grep '^browser: window opened ' "$log" | tail -1 | cut -d' ' -f4)
 expect "^browser: window $opened main true\$" "the window ⌘N opened didn't become the main one"
 send window 1
 expect 'browser: mini player back in its tab$' \
   "coming back to the video's window didn't put the Mini Player back in its tab"
 expect "^browser: title $v landed\$" "the Mini Player didn't land as its window came back"
-# The video's window takes the keyboard, which stays there: the new window's resting bar waits for
-# the user to come back before it takes the caret (#3879, #4542), as its command bar did, whose
-# host gave the keyboard back to the bar's window (#2179).
 if [ "$(uname)" = Darwin ]; then
   first=$(grep -m1 '^browser: window opened ' "$log" | cut -d' ' -f4)
   keys=$(grep '^browser: key window [0-9]*$' "$log" | tail -2 | tr '\n' ' ')
@@ -1246,11 +1005,6 @@ if [ "$(uname)" = Darwin ]; then
     ;;
   esac
 fi
-# A press on the Mini Player leaves the keyboard where it was, as the Mac's own floating video does
-# (#2896): one made key another way, as VoiceOver makes it, keeps it through a press, for its
-# controls' keys, and a click on its buttons that made it key gives the window the keyboard back,
-# so a key then reaches the page. The Mac's alone: Windows and Linux give a window the click that
-# activates it, so a click in the page after a press on the Mini Player isn't lost there.
 if [ "$(uname)" = Darwin ]; then
   post rightclick $page_point
   expect "^browser: menu shown .*$(cased 'Picture in Picture')" \
@@ -1273,7 +1027,6 @@ if [ "$(uname)" = Darwin ]; then
     fail "a press on the Mini Player that had the keyboard gave it back"
   send window 1
   [ "$key" = BrowserCoreNSWindow ] || fail "the video's window didn't take the keyboard: $key"
-  # Its play button, in its middle.
   pressed=$step
   send pip press $((pw / 2)) $((ph / 2))
   send pip release $((pw / 2)) $((ph / 2))
@@ -1283,14 +1036,6 @@ if [ "$(uname)" = Darwin ]; then
   expect "^browser: title $v landed\$" \
     "a key after a click on the Mini Player's play button didn't reach the page"
 fi
-# The same with a menu open as the user goes to another app: the menu closes as the app's window
-# takes the keyboard, and coming back puts the Mini Player back (#1614). On X11, as in mcp.sh, a
-# window of another client's takes it from xdotool, and ilo's window takes it back as the driver
-# makes it active. Under Wayland, check/drag's window takes it as sway focuses it, as in links.sh,
-# and the driver's sway gives it back. On Windows, as in mcp.sh, another app's window away from
-# ilo's takes the foreground, and gives it back to ilo's as a click on its taskbar button does. On
-# the Mac, which lets no process take the activation, the app yields it to check/other-app.mm's
-# window, which yields it back.
 x11_other_app() { [ "$(uname)" = Linux ] && [ -z "${WAYLAND_DISPLAY:-}" ] && ! sway_xwayland; }
 if x11_other_app || wayland || windows || [ "$(uname)" = Darwin ]; then
   if [ "$(uname)" = Darwin ]; then
@@ -1308,7 +1053,7 @@ if x11_other_app || wayland || windows || [ "$(uname)" = Darwin ]; then
   expect "^browser: menu shown " "the video's page had no menu over its Mini Player"
   if windows; then
     rm -f "$out/cover-front"
-    : > "$out/other-window.log" # an earlier run's window stays named in it until emptied (#4040)
+    : > "$out/other-window.log"
     python3 -I -u check/app-windows.py cover "$(cat "/proc/$pid/winpid")" away \
       "$(cygpath -w "$out/cover-front")" > "$out/other-window.log" 2>&1 &
     other=$!
@@ -1323,7 +1068,7 @@ if x11_other_app || wayland || windows || [ "$(uname)" = Darwin ]; then
   elif [ "$(uname)" = Darwin ]; then
     rm -f "$out/other-in"
     mkfifo "$out/other-in"
-    : > "$out/other-window.log" # an earlier run's window stays named in it until emptied (#4040)
+    : > "$out/other-window.log"
     "$out/other-app" < "$out/other-in" > "$out/other-window.log" 2>&1 &
     other=$!
     exec 7> "$out/other-in"
@@ -1338,7 +1083,7 @@ if x11_other_app || wayland || windows || [ "$(uname)" = Darwin ]; then
   else
     rm -f "$out/other-in"
     mkfifo "$out/other-in"
-    : > "$out/other-window.log" # an earlier run's window stays named in it until emptied (#4040)
+    : > "$out/other-window.log"
     python3 -I check/other-window.py < "$out/other-in" > "$out/other-window.log" 2>&1 &
     other=$!
     exec 7> "$out/other-in"
@@ -1366,12 +1111,10 @@ if x11_other_app || wayland || windows || [ "$(uname)" = Darwin ]; then
 else
   echo "skip: coming back from another app with a menu open, under sway's Xwayland: no other app's window to go to."
 fi
-# Launched again, the next shows where the last was left before the quit, as Arc's does.
 read -r lx ly lw lh <<LEFT
 $(grep 'browser: mini player left at ' "$log" | tail -1 | sed 's/.* left at //')
 LEFT
 [ -n "$lh" ] || fail "the core didn't hear where the last Mini Player was left"
-# The window ⌘N opened goes, so the relaunch brings back the video's alone, where the driver clicks.
 send window "$second"
 send key w cmd shift
 expect '^browser: window closed [0-9]' "⇧⌘W didn't close the second window"
@@ -1379,7 +1122,6 @@ exec 3>&-
 quit
 log="$out/media-relaunched.log"
 step=0
-# Another address, as the Space brings back the video's tab too.
 BROWSER_DRIVE=1 BROWSER_URL="${site}video.html?again" "$browser" < "$out/drive" > "$log" 2>&1 &
 pid=$!
 exec 3> "$out/drive"
@@ -1396,10 +1138,6 @@ expect "^browser: title $v floating\$" "the video didn't float after a relaunch"
 expect 'browser: mini player placed at ' "the core didn't place the Mini Player after a relaunch"
 placed_where_left ||
   fail "after a relaunch the Mini Player was at $nx $ny, not $ex $ey, where the last was left at $lx $ly $lw $lh"
-# A video playing with sound in a page asking for it floats as a tab switch hides it, and its Mini
-# Player is on screen within twice Dia's ≈ 125 ms of the switch, which the core times its first
-# frame from (#2822). Chrome floats one on a switch only from https, on a site the user plays media
-# on often or has allowed, or from a file, as here. One video floats at a time, so this one lands.
 if engine_has ../core/mini_player.cc; then
   send click $page_point
   send key x
@@ -1420,7 +1158,6 @@ navigator.mediaSession.setActionHandler("enterpictureinpicture", () => v.request
 // Ready once it has drawn: a click on a page before its first frame can be lost (#3512).
 requestAnimationFrame(() => setTimeout(() => document.title = "ready"));
 </script>' > "$out/site/switch.html"
-  # Windows' path, D:\a\…, is file:///D:/a/….
   switch_file=$(native_path "$PWD/$out/site/switch.html" | sed 's|\\|/|g')
   case "$switch_file" in /*) ;; *) switch_file="/$switch_file" ;; esac
   send key t cmd
@@ -1431,22 +1168,13 @@ requestAnimationFrame(() => setTimeout(() => document.title = "ready"));
   w=$(grep '^browser: title [0-9]* ready$' "$log" | tail -1 | cut -d' ' -f3)
   send click $page_point
   expect "^browser: title $w playing\$" "a click didn't play the switch's video"
-  # Chromium floats a page on a hide only once it's audible and its media session plays
-  # (AutoPictureInPictureTabHelper), which the browser learns a moment after it plays, so the switch
-  # waits for both: one sooner floats nothing, in Chrome too.
   expect "^browser: page $w audible 1 " "the switch's video didn't become audible"
   expect "^browser: page $w media 1 playing 1 " "the switch's video's media session didn't play"
   shown "$v"
   expect "^browser: title $w floating\$" "the video playing with sound didn't float as a switch hid it"
   expect '^browser: handover mini player on screen ' \
     "the core didn't time the Mini Player's first frame after the switch"
-  # The line's time is when the UI thread heard the frame was presented, and its detail when it
-  # was (#3181): the bar is on the frame, and the UI thread's lateness only reports, as a stall
-  # there holds the arriving page's frame too. An engine from before #3181 says only the first.
   on_screen=$(grep '^browser: handover mini player on screen ' "$log" | tail -1)
-  # Its first frame is at the size the core last placed it at, which the line says as the frame is
-  # presented: one taken as it showed read 345x194 for a window Chrome had grown to 587x330 in the
-  # same task, for its automatic Picture in Picture question (#2822).
   sizes=$(awk '/browser: mini player placed at /{ placed = $(NF-6) "x" $(NF-5) }
     /^browser: handover mini player on screen /{
       match($0, /\([0-9]+x[0-9]+/); framed = substr($0, RSTART + 1, RLENGTH - 1); at = placed
@@ -1465,9 +1193,6 @@ requestAnimationFrame(() => setTimeout(() => document.title = "ready"));
     on_screen=$heard
     echo "the Mini Player was on screen by $on_screen ms after the switch, when the browser heard"
   fi
-  # A hosted runner is a slower machine shared with other jobs, where GitHub's Mac took 0.7 s to
-  # put the window's first frame on screen, so there the time only reports, as perf.sh's targets
-  # do, and the check VMs keep the bar.
   if [ -n "${GITHUB_ACTIONS:-}" ]; then
     echo "skip: the Mini Player on screen within twice Dia's 125 ms of the switch: a hosted" \
       "runner only reports it (#2822)."
@@ -1480,13 +1205,9 @@ else
 fi
 exec 3>&-
 quit
-# Its server stops with it, as the runs after it in the call start their own (#3345).
 kill "$tls" 2> /dev/null || true
 tls= tls_port=
 
-# Chrome's origin, its word on whose video this is, shows beside the ×, on its row, clear of it, of
-# back to its tab and of the "–", at each size the Mini Player had, from the smallest it opens at
-# (#2802). The core logs a look as "<w>x<h> close <x>,<y> <w>x<h> back … origin … minimize …|none".
 if [ -n "$looked" ]; then
   bad=$(grep 'browser: mini player look ' "$log" | sed 's/.*mini player look //' | tr ',x' '  ' |
     awk '{
@@ -1498,15 +1219,9 @@ if [ -n "$looked" ]; then
   [ -z "$bad" ] || fail "the Mini Player's origin or its \"–\" was over its buttons: $bad"
 fi
 
-# Music in Safari's engine has a player too, on the Mac from macOS 14: the checks' streaming host
-# (main.rs) opens the call page there from its first load. Its title and artist come from the
-# page's metadata, its previous and next are there as the page names its track, and its buttons
-# play, pause and skip through the page's own handlers. Nothing floats from it, as its video isn't
-# Chromium's. Back in Chromium, the tab has no player (#3432).
 webkit_player=
 if [ "$(uname)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]; then
   forget_engine_sites
-  # Which WebKit the page runs in, so a red here says which one it was.
   webkit=$(plutil -extract CFBundleVersion raw \
     /System/Library/Frameworks/WebKit.framework/Resources/Info.plist 2> /dev/null) || webkit=unknown
   echo "note: Safari's engine is WebKit $webkit on macOS $(sw_vers -productVersion)"
@@ -1528,7 +1243,6 @@ if [ "$(uname)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 1
     expect "^browser: title $a playing\$" "m in Safari's engine's page didn't play its silence"
     expect "^browser: page $a media 1 playing 1 previous 1 next 1 pip 0 Quiet\$" \
       "the music in Safari's engine had no player's controls: $(grep "^browser: page $a media " "$log" | tail -1)"
-    # The page opens a tab and shows it, so the music plays out of sight.
     send key o
     expect "^browser: today \($a [0-9][0-9]*\|[0-9][0-9]* $a\)\$" "the page in Safari's engine didn't open a tab"
     b=$(today | tr ' ' '\n' | grep -vx "$a")
@@ -1553,7 +1267,6 @@ if [ "$(uname)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 1
     expect "^browser: page $a media 1 playing 1 previous 1 next 1 pip 0 Quiet\$" \
       "the player didn't show the music in Safari's engine playing again"
     ../tools/window-screenshot.sh "$pid" "$out/media-player-safari.png" || fail "no window to capture"
-    # Its tab shown and taken to another site goes back to Chromium, and has no player.
     shown "$a"
     go_from_bar "localhost:$port/call.html"
     expect "^browser: tab $a back to Chromium for http://localhost:$port/call.html\$" \

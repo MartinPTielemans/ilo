@@ -1,14 +1,4 @@
 # check.sh runs this at 847.
-# A thread's tabs never autoplay, and pause what plays in them as it ends (#4530), on the Mac. A
-# thread asked from ⌘T opens a page whose video, check/clip.mp4, looping and muted, would play of
-# its own accord: the core pauses it as it starts. The thread then clicks the page's Play, which
-# plays, as a click on a play control is the thread's own; and finishes. The video pauses as the
-# app tells the core the thread rests, with no media event after: the page's title says each play
-# and pause, numbered. Its thread runs on a stand-in for Claude Code's claude, in a home of the
-# run's own whose login shell gives the stand-in's folder alone, as perf-threads' does, so the app
-# never finds or runs the user's claude. The stand-in opens the page, clicks and finishes through
-# the browser's own MCP server, each step once the run has made its go file. A build whose header
-# has no bc_agent_pause_media logs that it has none, and the run skips.
 
 [ "$(uname)" = Darwin ] || {
   echo "skip all: thread-media. Its stand-in claude is the Mac's, as perf-threads' is."
@@ -104,7 +94,6 @@ pid=$!
 exec 3> "$out/drive"
 await '^browser: title [0-9]* ' || fail "the first page didn't load"
 
-# A thread from ⌘T, on the stand-in.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type "Play the band's video"
@@ -119,13 +108,11 @@ expect_late '^browser: task task-[0-9]* on claude asked from space ' "the thread
 thread=$(sed -n 's/^browser: task \(task-[0-9]*\) on claude asked from space .*/\1/p' "$log" |
   tail -1)
 
-# Its page's video starts of its own accord, and the core pauses it as it starts.
 expect_late '^browser: title [0-9]* play 1$' "the thread's page never started its video"
 tab=$(sed -n 's/^browser: title \([0-9]*\) play 1$/\1/p' "$log" | tail -1)
 expect "^browser: tab $tab autoplay paused\$" "the thread's page autoplayed: nothing paused it"
 expect "^browser: title $tab pause 1\$" "the thread's page autoplayed and played on"
 
-# The thread's click on Play plays it.
 touch "$home/go-click"
 expect "^browser: title $tab play 2\$" "the thread's click on Play didn't play the video"
 [ "$(grep -c "^browser: tab $tab autoplay paused\$" "$log")" = 1 ] ||
@@ -133,7 +120,6 @@ expect "^browser: title $tab play 2\$" "the thread's click on Play didn't play t
 grep -q "^browser: title $tab pause 2\$" "$log" &&
   fail "the video the thread played paused before the thread finished"
 
-# It finishes, and what plays in its tab pauses, with no media event after.
 touch "$home/go-finish"
 pauses="^browser: task $thread pauses its media"
 none="^browser: no media pause for task $thread"

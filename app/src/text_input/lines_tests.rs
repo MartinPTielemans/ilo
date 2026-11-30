@@ -1,12 +1,8 @@
-//! A composer's field of several lines: ⇧↩ starts a line, a paste keeps its lines, and the field
-//! grows to its rows, then scrolls, while ↩ stays its owner's.
-
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
 use gpui::{Modifiers, PlatformInput};
 
-/// A window showing a field 240 wide, focused, which says when ↩ reaches it.
 struct Composes {
     input: Entity<TextInput>,
     sent: usize,
@@ -74,7 +70,6 @@ fn a_field_of_one_line_leaves_shift_enter_to_its_owner(cx: &mut TestAppContext) 
     assert_eq!(text(&shows, &mut cx), "one");
 }
 
-/// Japanese IME: while it composes, ↩ commits what it holds and sends nothing, and ⇧↩ adds no line.
 #[gpui::test]
 fn enter_while_composing_commits_without_sending(cx: &mut TestAppContext) {
     let (shows, mut cx) = composer(Some(8), cx);
@@ -84,7 +79,6 @@ fn enter_while_composing_commits_without_sending(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("shift-enter");
     assert_eq!(text(&shows, &mut cx), "にほん");
-    // The input method takes ↩ first, as the system's does, and commits.
     input.update_in(&mut cx, |input, window, cx| {
         input.replace_text_in_range(None, "日本", window, cx)
     });
@@ -151,7 +145,6 @@ fn up_and_down_go_a_line_and_past_the_ends_are_the_owners(cx: &mut TestAppContex
     assert_eq!(selected, 3..7);
 }
 
-/// A field that's a composer only some of the time joins its lines when it goes back to one.
 #[gpui::test]
 fn back_to_one_line_its_lines_join(cx: &mut TestAppContext) {
     let (shows, mut cx) = composer(Some(8), cx);
@@ -165,8 +158,6 @@ fn back_to_one_line_its_lines_join(cx: &mut TestAppContext) {
     assert_eq!(input.read_with(&cx, |input, _| input.rows_drawn()), 1);
 }
 
-/// Japanese IME: while it composes in a field of several lines, ↑ and ↓, with ⇧ or not, are its
-/// own, as ← and → are: the caret and the selection stay where it composes (#4539).
 #[gpui::test]
 fn up_and_down_while_composing_are_the_input_methods(cx: &mut TestAppContext) {
     let (shows, mut cx) = composer(Some(8), cx);
@@ -195,8 +186,6 @@ fn up_and_down_while_composing_are_the_input_methods(cx: &mut TestAppContext) {
     }
 }
 
-/// A press in a field of several lines right after an edit the frame hasn't drawn yet doesn't go
-/// by the rows drawn before, whose places are past the text or inside its characters now (#4539).
 #[gpui::test]
 fn a_press_right_after_an_edit_lands_in_the_lines(cx: &mut TestAppContext) {
     let (shows, mut cx) = composer(Some(8), cx);

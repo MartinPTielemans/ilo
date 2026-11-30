@@ -1,5 +1,3 @@
-//! The preview's made-up states, one file per surface.
-
 pub(crate) mod account;
 pub(crate) mod library;
 pub(crate) mod live_folder;
@@ -14,19 +12,14 @@ pub(crate) use {
     update::*,
 };
 
-/// A state the preview can show, set by an environment variable.
 pub(crate) struct State {
     pub(crate) name: &'static str,
-    /// What it takes; "1" for a switch, which any value turns on.
     #[expect(dead_code, reason = "read by people picking a state")]
     pub(crate) values: &'static str,
-    /// What it shows.
     #[expect(dead_code, reason = "read by people picking a state")]
     pub(crate) shows: &'static str,
 }
 
-/// Every state the preview shows. A new one is a row here, its data in a file of this folder,
-/// and its read through `var` or `var_os`, which take only a name that's a row.
 #[rustfmt::skip]
 pub(crate) const STATES: &[State] = &[
     State { name: "PREVIEW_ACCOUNT", values: "signed-out, no-server, words, waiting, signed-in", shows: "Settings › Account in that state" },
@@ -114,13 +107,11 @@ pub(crate) const STATES: &[State] = &[
     State { name: "PREVIEW_WELCOME", values: "1", shows: "no page, with the first run's welcome" },
 ];
 
-/// The value of `name`, a row of `STATES`, as `std::env::var` reads it.
 pub(crate) fn var(name: &str) -> Result<String, std::env::VarError> {
     debug_assert!(listed(name), "{name} isn't a row of STATES");
     std::env::var(name)
 }
 
-/// The value of `name`, a row of `STATES`, as `std::env::var_os` reads it.
 pub(crate) fn var_os(name: &str) -> Option<std::ffi::OsString> {
     debug_assert!(listed(name), "{name} isn't a row of STATES");
     std::env::var_os(name)
@@ -134,7 +125,6 @@ fn listed(name: &str) -> bool {
 mod tests {
     use super::STATES;
 
-    /// The preview's sources, which name the states they read.
     const SOURCES: &[&str] = &[
         include_str!("../../preview.rs"),
         include_str!("account.rs"),
@@ -147,8 +137,6 @@ mod tests {
         include_str!("update.rs"),
     ];
 
-    /// Each state read is a row, each row is read, and each through the table, so the table is the
-    /// list of what the preview shows.
     #[test]
     fn the_table_is_every_state_the_preview_reads() {
         let mut read = Vec::new();
@@ -186,9 +174,6 @@ mod tests {
         assert_eq!(names.len(), STATES.len(), "a state has two rows");
     }
 
-    /// The working task's steps each name the page they acted on, the first going to it, so its
-    /// log draws a page's line with its steps under it, and its done fold the page's icon, as
-    /// the app's do.
     #[test]
     fn the_working_tasks_steps_are_on_its_page() {
         use browser::agents::task::{Line, TraceItem};
@@ -220,8 +205,6 @@ mod tests {
         }
     }
 
-    /// A done task's answer has its finish time under it, so its conversation draws the row with
-    /// Copy and the time, as the app's does.
     #[test]
     fn a_done_tasks_answer_says_when_it_finished() {
         use browser::agents::task::{Line, Word};
@@ -242,9 +225,6 @@ mod tests {
         }
     }
 
-    /// The working task has a model to show, as a thread the user started does, so its composer's
-    /// row of choices carries it beside the level: its provider's mark and the model's own name,
-    /// as the app says it (Z54), never the assistant's default.
     #[test]
     fn the_working_task_has_a_model_for_its_row() {
         use browser::agents::runner::Cli;

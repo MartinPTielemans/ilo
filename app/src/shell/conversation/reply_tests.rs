@@ -1,7 +1,3 @@
-//! A thread's reply as its Markdown lays it out (#4526): headings, lists on lines of their own and
-//! nested in, a table's cells in columns, a code block on its plate, raw HTML as words, its links
-//! opening tabs of the user's, and a table written in pieces whose settled rows stay put.
-
 use gpui::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
 
 use super::TalkView;
@@ -10,10 +6,8 @@ use super::tests::conversation;
 use crate::agents::task::Line;
 use crate::tokens::shell::conversation::{CELL_PAD, CODE_PAD};
 
-/// The recipe a thread answered with, as the lead's run had it (#4526).
 const RECIPE: &str = "## Pancakes\n\nFor eight:\n\n- 200 g flour\n- 2 eggs\n  - at room temperature\n- 300 ml milk\n\n| Pancakes | Flour | Milk |\n|---|---|---|\n| 8 | 200 g | 300 ml |\n| 16 | 400 g | 600 ml |\n\n```\nbatter = flour + eggs + milk\n```\n\n<script>alert(1)</script>";
 
-/// Where the reply's `piece` was laid out.
 fn bounds(view: &Entity<TalkView>, piece: usize, cx: &mut VisualTestContext) -> Bounds<Pixels> {
     view.read_with(cx, |view, _| {
         let drawn = view.selection.drawn(answer_group(), piece);
@@ -32,9 +26,6 @@ fn text(view: &Entity<TalkView>, piece: usize, cx: &mut VisualTestContext) -> St
     })
 }
 
-/// Each form of the recipe is a text of its own, laid out as it reads: the heading, the
-/// paragraph, each item on a line of its own and the nested one further in, the table's cells in
-/// columns, the code inside its plate, and the script as its words.
 #[gpui::test]
 fn a_reply_lays_out_each_form_as_it_reads(cx: &mut TestAppContext) {
     let (_, _, view, cx) = answered(RECIPE, cx);
@@ -62,7 +53,6 @@ fn a_reply_lays_out_each_form_as_it_reads(cx: &mut TestAppContext) {
         ]
     );
     let b: Vec<Bounds<Pixels>> = (0..17).map(|piece| bounds(&view, piece, cx)).collect();
-    // Blocks and items go down the column, a line each.
     for (above, below) in [
         (0, 1),
         (1, 2),
@@ -80,12 +70,10 @@ fn a_reply_lays_out_each_form_as_it_reads(cx: &mut TestAppContext) {
             texts[above]
         );
     }
-    // Items are in by their marker's column, the nested one by another.
     assert!(b[2].left() > b[1].left());
     assert_eq!(b[3].left(), b[2].left());
     assert!(b[4].left() > b[3].left());
     assert_eq!(b[5].left(), b[2].left());
-    // A table's rows are each one line of cells side by side, each column's cells under each other.
     for row in [6, 9, 12] {
         assert_eq!(b[row].top(), b[row + 1].top(), "row at {row}");
         assert_eq!(b[row].top(), b[row + 2].top(), "row at {row}");
@@ -97,16 +85,12 @@ fn a_reply_lays_out_each_form_as_it_reads(cx: &mut TestAppContext) {
         assert!(b[column + 3].top() > b[column].top() && b[column + 6].top() > b[column + 3].top());
     }
     assert_eq!(b[6].left(), b[1].left() + px(CELL_PAD[1]));
-    // The code is in from the column by its plate's padding.
     assert_eq!(b[15].left(), b[1].left() + px(CODE_PAD[1]));
 }
 
-/// A link in a reply's list or table opens its page as a tab of the user's, as a link in their
-/// own page would, and asks nothing of the thread's tabs.
 #[gpui::test]
 fn a_replys_link_opens_a_tab_of_the_users_and_none_of_the_threads(cx: &mut TestAppContext) {
     let reply = "- See [the recipe](https://recipes.example/pancakes)\n\n| Shop | Price |\n|---|---|\n| [Mercado](https://mercado.example/flour) | 2 € |";
-    // The list's item, then the table's first body cell.
     for (piece, at_char, url) in [
         (0, "See t".len(), "https://recipes.example/pancakes"),
         (3, 2, "https://mercado.example/flour"),
@@ -124,8 +108,6 @@ fn a_replys_link_opens_a_tab_of_the_users_and_none_of_the_threads(cx: &mut TestA
     }
 }
 
-/// ⌘A and ⌘C over a reply with a table copy its words plain, a table's cells a tab apart and its
-/// rows a line, and a drag in one cell selects in that cell, not the one left of it.
 #[gpui::test]
 fn a_tables_words_copy_as_rows_of_cells(cx: &mut TestAppContext) {
     let reply = "Costs:\n\n| Item | Price |\n|---|---|\n| Flour | 2 € |";
@@ -142,7 +124,6 @@ fn a_tables_words_copy_as_rows_of_cells(cx: &mut TestAppContext) {
     );
 }
 
-/// The Copy under an answer gives its Markdown as written.
 #[gpui::test]
 fn the_copy_button_copies_the_replys_markdown(cx: &mut TestAppContext) {
     let (_, _, view, cx) = answered(RECIPE, cx);
@@ -150,8 +131,6 @@ fn the_copy_button_copies_the_replys_markdown(cx: &mut TestAppContext) {
     assert_eq!(clipboard(cx).as_deref(), Some(RECIPE));
 }
 
-/// A table the agent writes a piece at a time is a table from its head on, and each row, once it
-/// has come, stays where it is as the rest comes, its cells in the columns it settles in.
 #[gpui::test]
 fn a_table_written_in_pieces_keeps_its_rows_still(cx: &mut TestAppContext) {
     let whole =
@@ -165,7 +144,6 @@ fn a_table_written_in_pieces_keeps_its_rows_still(cx: &mut TestAppContext) {
         shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
         draw(&view, cx);
     };
-    // Each cell's place from the reply's first words, which a scroll moves alike.
     let places = |pieces: std::ops::Range<usize>, cx: &mut VisualTestContext| {
         let first = bounds(&view, 0, cx).origin;
         (pieces)

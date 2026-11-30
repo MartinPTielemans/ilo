@@ -20,7 +20,6 @@ namespace {
 
 using Active = TemplateURLData::ActiveStatus;
 
-// A profile's engines, loaded, and its prefs.
 class SiteSearchesTest : public testing::Test {
  protected:
   void SetUp() override {
@@ -38,8 +37,6 @@ class SiteSearchesTest : public testing::Test {
     return engines()->GetTemplateURLForKeyword(base::UTF8ToUTF16(keyword));
   }
 
-  // An engine the profile had before, as Chrome makes one from a site's search form when it's
-  // |active| unspecified, or as the user added or turned one off.
   void Add(const std::string& keyword, Active active) {
     TemplateURLData data;
     data.SetShortName(base::UTF8ToUTF16(keyword));
@@ -50,7 +47,6 @@ class SiteSearchesTest : public testing::Test {
     engines()->Add(std::make_unique<TemplateURL>(data));
   }
 
-  // The keyword of the site search |text| starts, or "".
   std::string Started(const std::string& text) {
     const TemplateURL* engine = SiteStarted(engines(), base::UTF8ToUTF16(text));
     return engine ? base::UTF16ToUTF8(engine->keyword()) : std::string();
@@ -79,7 +75,6 @@ TEST_F(SiteSearchesTest, NewProfileHasArcsSitesActive) {
             "https://www.youtube.com/results?search_query={searchTerms}");
 }
 
-// Once a profile: one the user deletes stays deleted.
 TEST_F(SiteSearchesTest, DeletedSiteStaysDeleted) {
   Seed();
   engines()->Remove(Engine("youtube.com"));
@@ -92,12 +87,9 @@ TEST_F(SiteSearchesTest, ProfilesOwnEnginesStay) {
   Add("youtube.com", Active::kUnspecified);
   Add("reddit.com", Active::kFalse);
   Seed();
-  // The user's keeps its page.
   EXPECT_EQ(Engine("github.com")->url(), "https://github.com/own?q={searchTerms}");
-  // The one Chrome made from the site's own form is turned on, as Arc's are.
   EXPECT_EQ(Engine("youtube.com")->is_active(), Active::kTrue);
   EXPECT_EQ(Engine("youtube.com")->url(), "https://youtube.com/own?q={searchTerms}");
-  // One the user turned off stays off.
   EXPECT_EQ(Engine("reddit.com")->is_active(), Active::kFalse);
 }
 
@@ -107,16 +99,12 @@ TEST_F(SiteSearchesTest, WordHintsTheSiteItStarts) {
   EXPECT_EQ(Started("YouT"), "youtube.com");
   EXPECT_EQ(Started("youtube.com"), "youtube.com");
   EXPECT_EQ(Started("wiki"), "wikipedia.org");
-  // By its host: Gmail's is mail.google.com.
   EXPECT_EQ(Started("gm"), "");
   EXPECT_EQ(Started("mai"), "mail.google.com");
-  // One letter hints none.
   EXPECT_EQ(Started("y"), "");
   EXPECT_EQ(Started("x."), "x.com");
 }
 
-// The engines Chrome makes as sites are visited stay inactive and never hint, so "twit" hints X
-// though the field would complete twitch.tv; one the user turns on does, the shortest first.
 TEST_F(SiteSearchesTest, InactiveEnginesNeverHint) {
   Seed();
   Add("twitch.tv", Active::kUnspecified);
@@ -125,5 +113,5 @@ TEST_F(SiteSearchesTest, InactiveEnginesNeverHint) {
   EXPECT_EQ(Started("twit"), "twitch.tv");
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

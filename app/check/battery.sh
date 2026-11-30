@@ -1,18 +1,6 @@
 # check.sh runs this at 530.
-# Chrome's Battery Saver as ilo shows it (#686), on the check's battery (--battery-for-testing,
-# core/battery_saver.h), which a run on mains needs.
-# At 50% on battery it stays off. Below 20% on battery it turns on: the toast says so with Turn Off,
-# and a leaf shows among the URL field's buttons, whose press says so again. Turn Off Battery Saver
-# for Now in the command bar turns it off until the computer's plugged in, and it stays off lower
-# still; plugged in and out again it's back. While it's on, a page busy out of sight freezes, which
-# its row's hover card says, and thaws once shown. Plugged in, it goes, the leaf with it. Settings'
-# switch turns it off at once, and on again below 20%.
 
 serve
-# Each page is named by its query, "battery" without one. "o" opens the next page of the names,
-# with no opener, so each is a browsing instance of its own: Chrome freezes a page only with every
-# page its opener ties it to, and the one shown keeps them all. "b" keeps a worker busy, as a page
-# that uses the CPU out of sight does.
 printf '%s' '<title>loading</title><body style="background:#333">
 <script>
 const names = ["battery", "busy", "other"];
@@ -32,8 +20,6 @@ onkeydown = e => {
 log="$out/battery.log"
 step=0
 rm -f "$saved" "$launch_frame"
-# A page out of sight for 5 s and silent for 5 s may freeze, not Chrome's 5 minutes, with the app's
-# own feature beside them, as this switch would otherwise replace it.
 BROWSER_DRIVE=1 BROWSER_URL="${site}battery.html" "$browser" --battery-for-testing \
   --enable-features=PartitionAllocAdaptiveMemoryReclaimInterval,AperitifHelpers,CPUMeasurementInFreezingPolicy:freezing_visible_protection_time/5s/freezing_audio_protection_time/5s \
   < "$out/drive" > "$log" 2>&1 &
@@ -57,7 +43,6 @@ expect 'browser: battery saver on at 19%$' "Battery Saver didn't turn on at 19% 
 none_since 'browser: battery saver on at 50%' "$fifty" || fail "Battery Saver turned on at 50%"
 expect '^browser: toast shown Battery Saver is on at 19% \[turn off battery saver\]$' \
   "the toast didn't say Battery Saver is on, with Turn Off"
-# Captured once it has come in, not as it grows in.
 expect '^browser: toast settled$' "the toast didn't settle"
 await '^browser: battery saver leaf at ' || fail "the URL field didn't draw Battery Saver's leaf"
 ../tools/window-screenshot.sh "$pid" "$out/battery-notice.png" || fail "no window to capture"
@@ -80,8 +65,6 @@ expect 'browser: battery saver on at 17%$' "plugged in and out again, Battery Sa
 none_since 'browser: battery saver on at 18%' "$eighteen" ||
   fail "Battery Saver came back on, turned off for now"
 
-# Settings' Battery Saver switch: off, it goes at once and stays off lower still; on again, it's
-# back, below 20% on battery.
 send menu Settings…
 settings_on_general "Settings… didn't show Settings"
 settings_drew General
@@ -99,15 +82,12 @@ send battery 16 unplugged
 send clickkey $at
 expect '^browser: battery saver setting on$' "a click on Battery Saver's switch didn't turn it on"
 expect 'browser: battery saver on at 16%$' "Battery Saver's switch on didn't turn it on at 16%"
-# 16% read, it turned on only once the switch was.
 ! since "$sixteen" | sed '/^browser: battery saver setting on$/q' | grep -q 'browser: battery saver on' ||
   fail "Battery Saver came on with its switch off"
 settings_close
 post clickkey $close
 expect '^browser: settings hidden$' "the close button didn't hide Settings"
 
-# On Battery Saver a page busy out of sight freezes once Chrome has measured it, a minute at a time,
-# and says so in its row's hover card; shown, it thaws.
 send click $page_point
 send key o
 expect "^browser: title [0-9]* busy\$" "the page didn't open the busy page"

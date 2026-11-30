@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ilo's MSIX for the Microsoft Store, which signs it, so it goes up unsigned. package.sh fills
-     the @…@ values: the identity from branding/windows-store.ini, the name from branding/name, and
-     the version from Cargo.toml with the 0 the Store wants last. chrome.exe runs Browser.dll beside
-     it (docs/decisions.md, Windows), as a full-trust desktop app, as the sandbox needs. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -31,10 +27,6 @@
       <uap:VisualElements DisplayName="@NAME@" Description="@NAME@" BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
-      <!-- So a packaged ilo is a default-browser choice in Settings. A packaged app's http/https
-           UserChoice names the package's own generated ProgId, not the installer's IloHTML, so
-           host_is_default_browser matches only the per-user installer; packaged detection waits for
-           the engine that lets the MSIX run (it's app-only at 0.1.0). -->
       <Extensions>
         <uap:Extension Category="windows.protocol">
           <uap:Protocol Name="http" />
@@ -42,9 +34,6 @@
         <uap:Extension Category="windows.protocol">
           <uap:Protocol Name="https" />
         </uap:Extension>
-        <!-- A click on a notification starts the engine's notification helper, which hands it to
-             ilo: the CLSID is the engine's toast_activator_clsid
-             (engine/patches/ours/chromium-windows-app-names.patch), as ilo.iss registers it. -->
         <desktop:Extension Category="windows.toastNotificationActivation">
           <desktop:ToastNotificationActivation
             ToastActivatorCLSID="BF0AC29E-6375-476D-946E-0EBEB1F03DD4" />
@@ -58,11 +47,6 @@
         </com:Extension>
       </Extensions>
     </Application>
-    <!-- The bridge an agent's MCP client runs (app/src/agents/bridge.rs), by an alias Windows keeps
-         in the user's %LOCALAPPDATA%\Microsoft\WindowsApps, which Connect names: the package's
-         own folder is named for its version, so a client given the path in it broke with each
-         Store update (#1442). Each client runs a copy of its own, in its console, and the Start
-         menu doesn't list it. -->
     <Application Id="McpBridge" Executable="mcp-bridge.exe" EntryPoint="Windows.FullTrustApplication"
       desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="@NAME@ MCP bridge" Description="@NAME@ MCP bridge"
@@ -77,10 +61,6 @@
         </uap5:Extension>
       </Extensions>
     </Application>
-    <!-- The command an agent in a terminal runs (app/src/agents/cli.rs), named as Settings ›
-         Agents names its row, by an alias in the same folder, which is on the user's PATH. It
-         does nothing but say it isn't added until Settings › Agents › Command line adds it,
-         which writes its agent file. -->
     <Application Id="IloCommand" Executable="bin\@PRODUCT@.exe" EntryPoint="Windows.FullTrustApplication"
       desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="The @PRODUCT@ command" Description="The @PRODUCT@ command"

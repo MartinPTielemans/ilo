@@ -1,10 +1,3 @@
-//! A tab's Cast dialog, as a card under the URL field where a page's question hangs: Chrome's
-//! header, such as "Cast tab", over the devices its media router finds on the network, each its
-//! name over what it's doing. A click on one casts the tab to it, or stops it casting, as on
-//! Chrome's; × closes the card, and so does casting starting, as Chrome's dialog does. Chrome's
-//! hangs from its toolbar's Cast button, which our layout hasn't. It opens from View › Cast…, the
-//! command bar, the page menu's Cast… and a page asking to cast, and shows over its tab alone.
-
 use std::{f32::consts::TAU, time::Duration};
 
 use gpui::{
@@ -21,30 +14,22 @@ use crate::tokens::shell::cast::{
     GLYPH, GLYPH_GAP, LIST_TOP, NAME, ROW, ROW_GAP, ROW_INSET, STATUS,
 };
 
-/// One turn of a ring that shows something at work, a card looking for devices or the broom
-/// sorting: a loop (motion.rs).
 pub(super) const TURN: Duration = crate::motion::LOOP_PERIOD;
 
-/// A tab's Cast dialog, as the core reports it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Cast {
-    /// Chrome's, such as "Cast tab".
     pub header: SharedString,
     pub devices: Vec<CastDevice>,
 }
 
-/// A device Chrome found to cast to.
 #[derive(Clone, PartialEq, Debug)]
 pub struct CastDevice {
-    /// Chrome's, for `Browser::cast_to`.
     pub id: SharedString,
     pub name: SharedString,
     pub state: CastState,
-    /// Chrome's words for what it's doing or what went wrong, or "".
     pub status: SharedString,
 }
 
-/// What a device is doing, as Chrome's dialog shows it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CastState {
     Available,
@@ -55,13 +40,10 @@ pub enum CastState {
 }
 
 impl Shell {
-    /// The core reports `tab`'s Cast dialog, or that it closed (None). It shows in the window
-    /// showing the tab as it opens.
     pub fn set_cast(&mut self, tab: u64, cast: Option<Cast>, cx: &mut Context<Self>) {
         match cast {
             Some(cast) if tab == self.selected || self.cast_tab() == Some(tab) => {
                 self.cast = Some((tab, cast));
-                // It needs the sidebar, so a hidden one comes out with it.
                 if self.can_reveal() {
                     self.set_revealed(true, cx);
                 }
@@ -76,7 +58,6 @@ impl Shell {
         self.cast.as_ref().map(|(tab, _)| *tab)
     }
 
-    /// View › Cast…: opens the shown tab's Cast dialog, or closes it.
     pub(super) fn cast(&mut self, cx: &mut Context<Self>) {
         if self.cast.take().is_some() {
             self.browser.cast_close(cx);
@@ -86,7 +67,6 @@ impl Shell {
         }
     }
 
-    /// Another tab shown closes the card, as the dialog is the tab's.
     pub(super) fn cast_for_shown(&mut self, cx: &mut Context<Self>) {
         if self
             .cast
@@ -98,7 +78,6 @@ impl Shell {
         }
     }
 
-    /// The Cast dialog of the tab shown, under the URL field, if its page asks nothing.
     pub(super) fn cast_card(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let Some((tab, cast)) = self.cast.as_ref().filter(|(tab, _)| *tab == self.selected) else {
             self.cast_drawn.set(None);
@@ -115,7 +94,6 @@ impl Shell {
                 shell.browser.cast_close(cx);
                 cx.notify();
             }));
-        // Chrome's words while it looks, as no device answered yet.
         let looking = cast.devices.is_empty().then(|| self.looking_row());
         let devices: Vec<_> = (cast.devices.iter().enumerate())
             .map(|(index, device)| self.cast_row(tab, index, device, cx))
@@ -149,7 +127,6 @@ impl Shell {
             device.name.clone(),
             device.status.clone(),
         );
-        // One Chrome can't cast to now, or that's on its way, takes no click, as on Chrome's.
         let busy = matches!(
             device.state,
             CastState::Connecting | CastState::Disconnecting
@@ -166,8 +143,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The foot of a card's list while it looks for devices: a turning ring before "Looking for
-    /// devices…", which takes no click.
     pub(super) fn looking_row(&self) -> Stateful<Div> {
         let turned = self.breath.turned(TURN, self.clock.now());
         let ring = svg()
@@ -186,7 +161,6 @@ impl Shell {
     }
 }
 
-/// A card's list of devices, under its words, its rows' plates hanging outside the text column.
 pub(super) fn device_list() -> Div {
     div()
         .mt(px(LIST_TOP))
@@ -196,9 +170,6 @@ pub(super) fn device_list() -> Div {
         .gap(px(ROW_GAP))
 }
 
-/// A device's row in a card, the Cast dialog's or a page's chooser: its glyph on the card's text
-/// column, its name over what tells it from another alike, such as a port's path, kept on every
-/// row however long the name.
 pub(super) fn device_row(
     palette: &Palette,
     id: impl Into<ElementId>,
@@ -234,7 +205,6 @@ pub(super) fn device_row(
     row(id).child(glyph).child(text)
 }
 
-/// The row after a card's devices, a glyph before a few words, such as Bluetooth's Scan again.
 pub(super) fn foot_row(
     palette: &Palette,
     id: impl Into<ElementId>,
@@ -258,7 +228,6 @@ fn row(id: impl Into<ElementId>) -> Stateful<Div> {
         .rounded(px(PLATE_RADIUS))
 }
 
-/// A row a click acts on, which says so under the pointer.
 pub(super) fn clickable(row: Stateful<Div>, palette: &Palette) -> Stateful<Div> {
     row.hover(|style| style.bg(palette.plate(STATE_HOVERED)))
         .active(|style| style.bg(palette.plate(STATE_PRESSED)))
@@ -273,7 +242,6 @@ mod tests {
     use super::{Cast, CastDevice, CastState};
     use crate::shell::{Command, Folders, Shell, recorder::Recorder};
 
-    /// One Space with tabs 1 and 2, tab 1 shown.
     fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>) {
         let host = Rc::new(Recorder::default());
         let shell = cx.new(|cx| Shell::new(host.clone(), cx));
@@ -308,8 +276,6 @@ mod tests {
         }
     }
 
-    /// View › Cast… asks the core for the tab shown's dialog, and again closes it; the core's
-    /// answer shows only over the tab it's for, and another tab shown closes it.
     #[gpui::test]
     fn the_cast_card_is_the_shown_tab_s_until_it_closes(cx: &mut TestAppContext) {
         let (shell, host) = shell(cx);

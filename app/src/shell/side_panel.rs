@@ -1,6 +1,3 @@
-//! An extension's side panel: a card right of the page, its header over the extension's page,
-//! which drags from its left edge to resize (docs/ux-spec.md › Side panel).
-
 use std::sync::Arc;
 
 use gpui::{
@@ -18,27 +15,21 @@ use crate::palette::{STATE_HOVERED, STATE_PRESSED};
 use crate::tokens::shell::side_panel::PANEL_MAX;
 use crate::tokens::shell::side_panel::PANEL_MIN;
 use crate::tokens::shell::side_panel::PANEL_WIDTH;
-/// The header over the panel's page, holding a button's height.
 const HEADER: f32 = URL_BUTTON_SIZE + 2. * URL_BUTTON_INSET;
 use crate::tokens::shell::side_panel::HEADER_ICON;
 use crate::tokens::shell::side_panel::HEADER_TEXT;
 
-/// The side panel shown, as the core reports it.
 #[derive(Clone)]
 pub struct SidePanel {
     pub extension: SharedString,
     pub name: SharedString,
     pub icon: Option<Arc<Image>>,
-    /// Its page's title.
     pub title: SharedString,
-    /// The width the user last gave a panel in its profile, or 0 for none.
     pub width: f32,
 }
 
 impl Shell {
-    /// Shows `panel` right of the page, or none.
     pub fn set_side_panel(&mut self, panel: Option<SidePanel>, cx: &mut Context<Self>) {
-        // check.sh waits for these lines.
         match &panel {
             Some(panel) => log!("browser: side panel {} {}", panel.extension, panel.title),
             None => log!("browser: side panel none"),
@@ -55,24 +46,18 @@ impl Shell {
         cx.notify();
     }
 
-    /// Whether extension `id`'s side panel is the one shown.
     pub(super) fn side_panel_shown(&self, id: &str) -> bool {
         self.side_panel
             .as_ref()
             .is_some_and(|panel| panel.extension == id)
     }
 
-    /// The card in a window whose content is `viewport`, and its panel's card if one shows. A page
-    /// full screen takes the window, and the panel hides; with the sidebar hidden the card takes
-    /// the window and the panel shows at its edge.
     pub(super) fn card_frames(
         &self,
         viewport: Size<Pixels>,
     ) -> (Bounds<Pixels>, Option<Bounds<Pixels>>) {
         let card_left = self.card_left();
         let card = page_frame(viewport, card_left, self.card_rim(), self.card_push());
-        // On the right, the card and its panel are today's mirrored, so the panel stays between
-        // the page and the sidebar.
         let card = self.little_card(super::sidebar::mirrored(self.right, viewport.width, card));
         match self.side_panel.is_some() && !self.page_fullscreen {
             true => {
@@ -83,12 +68,10 @@ impl Shell {
         }
     }
 
-    /// Where the panel's page goes in a window whose content is `viewport`, or nowhere.
     pub fn side_panel_page(&self, viewport: Size<Pixels>) -> Option<Bounds<Pixels>> {
         self.card_frames(viewport).1.map(panel_page)
     }
 
-    /// Lays the panel's page out under its header, unless it's there already.
     pub(super) fn lay_out_side_panel(&mut self, cx: &mut Context<Self>) {
         let frame = self.side_panel_page(self.viewport);
         if self.side_panel_laid != Some(frame) {
@@ -96,7 +79,6 @@ impl Shell {
             self.browser
                 .lay_out_side_panel(frame.unwrap_or_default(), cx);
             if let (_, Some(panel)) = self.card_frames(self.viewport) {
-                // check.sh reads this line, to find the header's buttons and the edge.
                 log!(
                     "browser: side panel at {} {} {} {}",
                     f32::from(panel.left()).round(),
@@ -108,7 +90,6 @@ impl Shell {
         }
     }
 
-    /// The panel's card with its header, and the edge left of it that drags to resize it.
     pub(super) fn side_panel(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let (Some(panel), (_, Some(bounds))) = (&self.side_panel, self.card_frames(self.viewport))
         else {
@@ -182,12 +163,10 @@ impl Shell {
                 MouseButton::Left,
                 cx.listener(move |shell, event: &MouseDownEvent, _, cx| {
                     shell.side_panel_resize = Some(f32::from(event.position.x - bounds.left()));
-                    // From the width shown, which a narrow window can keep under the one kept.
                     shell.side_panel_width = f32::from(bounds.size.width).round();
                     cx.notify();
                 }),
             );
-        // The pointer's moves and release anywhere in the window, while the edge is dragged.
         let resizing = self.side_panel_resize.is_some();
         let right = f32::from(bounds.right());
         let shell = cx.weak_entity();
@@ -200,8 +179,6 @@ impl Shell {
                 window.set_window_cursor_style(CursorStyle::ResizeLeftRight);
                 let moved = shell.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    // Only the drag's moves: off the Mac GPUI says the pointer left a window with
-                    // a move to its far corner and no button held.
                     if phase == DispatchPhase::Capture
                         && event.pressed_button == Some(MouseButton::Left)
                     {
@@ -229,15 +206,12 @@ impl Shell {
         ]
     }
 
-    /// Moves the panel's left edge with the pointer, `at` across the window, its right edge staying
-    /// at `right`.
     fn drag_side_panel(&mut self, at: f32, right: f32, cx: &mut Context<Self>) {
         let (Some(grab), (page, Some(panel))) =
             (self.side_panel_resize, self.card_frames(self.viewport))
         else {
             return;
         };
-        // No wider than it can show, so the width kept is the one the user sees.
         let card = f32::from(page.size.width + panel.size.width) + CARD_INSET;
         let width = panel_width(right - (at - grab)).min(widest(card)).round();
         if width != self.side_panel_width {
@@ -246,20 +220,16 @@ impl Shell {
         }
     }
 
-    /// Keeps the width the panel was dragged to in its profile.
     fn release_side_panel(&mut self, cx: &mut Context<Self>) {
         if self.side_panel_resize.take().is_none() {
             return;
         }
         let width = self.side_panel_width;
-        // check.sh waits for this line.
         log!("browser: side panel width {width}");
         self.browser.set_side_panel_width(width, cx);
         cx.notify();
     }
 
-    /// The header's ⋯ menu: the extension's Options if it has them, Manage Extension, and Close
-    /// Side Panel, as Chrome's panel header gives them.
     fn side_panel_menu(&mut self, position: gpui::Point<Pixels>, cx: &mut Context<Self>) {
         let Some(panel) = &self.side_panel else {
             return;
@@ -289,13 +259,10 @@ impl Shell {
                 Box::new(|shell, cx| shell.browser.close_side_panel(cx)),
             ),
         ]);
-        // The panel is beside the page, in the window, while the sidebar is hidden too.
         self.show_menu_in(items, position, None, false, cx);
     }
 }
 
-/// The panel's width for the one the user last gave it, `saved`: Chrome's until they give one,
-/// and in Ardia's range.
 fn panel_width(saved: f32) -> f32 {
     match saved > 0. {
         true => saved.clamp(PANEL_MIN, PANEL_MAX),
@@ -303,8 +270,6 @@ fn panel_width(saved: f32) -> f32 {
     }
 }
 
-/// The page's card and the panel's in `card`, the panel `width` wide at its right end and a gap
-/// from the page. It takes no more than half, so the page always keeps as much as it.
 fn split_card(card: Bounds<Pixels>, width: f32) -> (Bounds<Pixels>, Bounds<Pixels>) {
     let width = width.min(widest(f32::from(card.size.width)));
     let page = Bounds::new(
@@ -318,12 +283,10 @@ fn split_card(card: Bounds<Pixels>, width: f32) -> (Bounds<Pixels>, Bounds<Pixel
     (page, panel)
 }
 
-/// The widest the panel shows in a card `card` wide: half of it, past the gap.
 fn widest(card: f32) -> f32 {
     ((card - CARD_INSET) / 2.).max(0.)
 }
 
-/// Where the panel's page goes in its card `panel`: under the header.
 fn panel_page(panel: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds::new(
         point(panel.left(), panel.top() + px(HEADER)),
@@ -341,8 +304,6 @@ mod tests {
     use super::split_card;
     use super::{CARD_INSET, HEADER, PANEL_MAX, PANEL_MIN, PANEL_WIDTH, panel_page, panel_width};
 
-    /// The panel opens at Chrome's width until the user gives it one, and keeps theirs within
-    /// 320 to 600.
     #[test]
     fn the_panel_keeps_the_width_given_within_its_range() {
         assert_eq!(panel_width(0.), PANEL_WIDTH);
@@ -352,7 +313,6 @@ mod tests {
         assert_eq!(panel_width(2000.), PANEL_MAX);
     }
 
-    /// The page narrows by the panel and the gap, and the panel's page starts under its header.
     #[test]
     fn the_page_narrows_for_the_panel() {
         let card = Bounds::new(point(px(250.), px(10.)), size(px(1000.), px(700.)));
@@ -369,7 +329,6 @@ mod tests {
         assert_eq!(under.size.width, panel.size.width);
     }
 
-    /// In a narrow window the panel gives way, and the page keeps at least as much as it.
     #[test]
     fn a_narrow_card_keeps_half_for_the_page() {
         let card = Bounds::new(

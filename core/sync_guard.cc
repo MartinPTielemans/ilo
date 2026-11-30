@@ -22,8 +22,6 @@ namespace browser_core {
 
 namespace {
 
-// Whether |specifics| are only |type|'s own field, empty, as Chromium leaves it beside the
-// ciphertext and the server gives its permanent folders, or nothing at all.
 bool Empty(syncer::DataType type, const sync_pb::EntitySpecifics& specifics) {
   sync_pb::EntitySpecifics empty;
   syncer::AddDefaultFieldValue(type, &empty);
@@ -31,11 +29,9 @@ bool Empty(syncer::DataType type, const sync_pb::EntitySpecifics& specifics) {
          specifics.SerializeAsString() == empty.SerializeAsString();
 }
 
-// Whether |specifics| hold nothing but what the passphrase encrypted.
 bool Ciphertext(syncer::DataType type, const sync_pb::EntitySpecifics& specifics) {
   sync_pb::EntitySpecifics rest = specifics;
   if (type == syncer::PASSWORDS) {
-    // Passwords encrypt into their own specifics, beside a backup of their notes.
     if (!specifics.password().has_encrypted()) {
       return false;
     }
@@ -61,7 +57,6 @@ bool Ciphertext(syncer::DataType type, const sync_pb::EntitySpecifics& specifics
 struct TagKey {
   base::Lock lock;
   std::optional<std::array<uint8_t, 32>> key;
-  // For when there's no secret.
   const std::array<uint8_t, 32> random = crypto::RandBytesAsArray<32>();
 };
 
@@ -70,10 +65,9 @@ TagKey& Key() {
   return *key;
 }
 
-}  // namespace
+}
 
 bool HoldSyncCommit(syncer::DataType type, bool encrypted, syncer::PassphraseType passphrase) {
-  // Sharing a password goes to another user, whom only Google's servers can find.
   if (type == syncer::OUTGOING_PASSWORD_SHARING_INVITATION) {
     return true;
   }
@@ -121,7 +115,6 @@ bool SyncCommitIsCiphertext(syncer::DataType type, const syncer::CommitRequestDa
   }
   return std::ranges::all_of(commit, [type](const std::unique_ptr<syncer::CommitRequestData>& c) {
     const syncer::EntityData& entity = *c->entity;
-    // A password's deletion has no name, and no deletion has specifics.
     return (entity.name.empty() || entity.name == "encrypted") &&
            (entity.is_deleted() || Ciphertext(type, entity.specifics));
   });
@@ -162,4 +155,4 @@ std::string SyncPasswordTag(const std::string& tag) {
   return out;
 }
 
-}  // namespace browser_core
+}

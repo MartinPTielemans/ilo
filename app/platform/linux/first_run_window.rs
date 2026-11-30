@@ -1,7 +1,3 @@
-//! First run's window of platform/host.h on Linux: GPUI's window, which it opened unshown, shown as
-//! a window of its own (gpui_linux::show_window). Wayland lets no app place a window, so where it
-//! goes is the compositor's; there's no launch window to take down.
-
 use std::{cell::Cell, ffi::c_void};
 
 thread_local! {
@@ -21,7 +17,6 @@ pub extern "C" fn host_show_first_run() {
         return;
     }
     gpui_linux::show_window(view, std::ptr::null_mut());
-    // check.sh waits for this line.
     browser::log!("browser: first run shown");
 }
 

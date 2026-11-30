@@ -1,7 +1,5 @@
 use std::path::{Path, PathBuf};
 
-/// The files wall's launcher (#4101), built for the tests that start it by the script build.sh
-/// builds the app's with: one C file and the system's compiler, on the Mac alone.
 fn wall_launcher(root: &Path) {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("wall-launcher");
     let built = std::process::Command::new("bash")
@@ -21,34 +19,24 @@ fn main() {
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
 
     println!("cargo::rustc-check-cfg=cfg(engine_header_mismatch)");
-    // Whether the core's header can make today's folders (#4252), read from the header itself so
-    // nobody has to remember to turn Sort Tabs into Folders on where it can work.
     println!("cargo::rustc-check-cfg=cfg(today_folders)");
     let declared = std::fs::read_to_string(&header).expect("couldn't read the core's header");
     if declared.contains("bc_folder_create_today(") {
         println!("cargo::rustc-cfg=today_folders");
     }
-    // The field wait's callback (#4462) is in the build line's header before dev/rework's, so the
-    // browser sets it only where its header has it, and dev/rework builds without it.
     println!("cargo::rustc-check-cfg=cfg(header_page_in_field)");
     if std::fs::read_to_string(&header).is_ok_and(|text| text.contains("tab_page_in_field")) {
         println!("cargo:rustc-cfg=header_page_in_field");
     }
-    // So is the held page's (#4520), which ends a hand-off once its page moves on.
     println!("cargo::rustc-check-cfg=cfg(header_held_page)");
     if std::fs::read_to_string(&header).is_ok_and(|text| text.contains("bc_held_page")) {
         println!("cargo:rustc-cfg=header_held_page");
     }
-    // And the file chosen in a held page's (#4520), which ends an upload's hand-off.
     println!("cargo::rustc-check-cfg=cfg(header_held_files)");
     if std::fs::read_to_string(&header).is_ok_and(|text| text.contains("held_files_chosen")) {
         println!("cargo:rustc-cfg=header_held_files");
     }
-    // A private window's thread's Space (#4465) is in the build line's header before dev/rework's,
-    // so the adapter asks for it only where its header has it, and dev/rework starts no such thread.
     println!("cargo::rustc-check-cfg=cfg(header_space_private)");
-    // Which secret a field is for (#4410) is in the build line's header before dev/rework's too,
-    // so the app checks its own number for a card's against the header only where it has one.
     println!("cargo::rustc-check-cfg=cfg(header_secret_kind)");
     let header_text = std::fs::read_to_string(&header).unwrap_or_default();
     if header_text.contains("bc_space_create_for_agent_private") {
@@ -57,8 +45,6 @@ fn main() {
     if header_text.contains("BC_SECRET_KIND_CARD") {
         println!("cargo:rustc-cfg=header_secret_kind");
     }
-    // Pausing a thread's media (#4530) is in the build line's header before dev/rework's, as
-    // above.
     println!("cargo::rustc-check-cfg=cfg(header_agent_pause_media)");
     if header_text.contains("bc_agent_pause_media") {
         println!("cargo:rustc-cfg=header_agent_pause_media");
@@ -68,7 +54,6 @@ fn main() {
         wall_launcher(&root);
     }
 
-    // The core's API, read from its header, so the two can't drift.
     bindgen::Builder::default()
         .header(header.to_string_lossy())
         .allowlist_function("bc_.*")
@@ -81,8 +66,6 @@ fn main() {
         .write_to_file(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("browser_core.rs"))
         .unwrap();
 
-    // The name the user reads, from branding/, which build.sh also reads for the app's bundle. The
-    // rework's copy has its own (branding/rework), which names its profile folder apart too.
     let name = match std::env::var_os("CARGO_FEATURE_REWORK") {
         Some(_) => root.join("branding/rework/name"),
         None => root.join("branding/name"),
@@ -90,20 +73,13 @@ fn main() {
     let name_text = std::fs::read_to_string(&name).expect("no branding/name");
     println!("cargo:rustc-env=APP_NAME={}", name_text.trim());
     println!("cargo:rerun-if-changed={}", name.display());
-    // The rework's daily copy (the rework feature, build.sh rework), whose crash reports and counts
-    // name a channel of their own (build_info::channel).
     if std::env::var_os("CARGO_FEATURE_REWORK").is_some() {
         println!("cargo:rustc-env=APP_REWORK=1");
     }
-    // The product's name as the app's own strings say it (src/product.rs), which a fork changes
-    // as it does the name above; the bundle, its file and data folder keep branding/name.
     let product = root.join("branding/product");
     let product_text = std::fs::read_to_string(&product).expect("no branding/product");
     println!("cargo:rustc-env=PRODUCT_NAME={}", product_text.trim());
     println!("cargo:rerun-if-changed={}", product.display());
-    // What agents know the browser by, the ilo command's link and the MCP server's name: the
-    // product's, and the rework's copy its own (branding/rework/command), so the two never share
-    // an agent's config, a link or a skill with the woven that ships.
     let command = match std::env::var_os("CARGO_FEATURE_REWORK") {
         Some(_) => {
             let file = root.join("branding/rework/command");
@@ -114,13 +90,10 @@ fn main() {
     };
     let command = command.trim();
     println!("cargo:rustc-env=COMMAND_NAME={command}");
-    // The variable that names the command's agent, from the command's name (agents::command).
     println!(
         "cargo:rustc-env=PRODUCT_AS={}_AS",
         command.to_uppercase().replace('-', "_")
     );
-    // Default service URLs a fork changes (principle 2): the site, for help and release notes, and
-    // where a new issue is filed (src/build_info.rs).
     for (file, variable) in [
         ("branding/site", "APP_SITE"),
         ("branding/issues", "APP_ISSUES"),
@@ -130,20 +103,14 @@ fn main() {
         println!("cargo:rustc-env={variable}={}", url.trim());
         println!("cargo:rerun-if-changed={}", path.display());
     }
-    // The sync server the build signs in to unless the user names another (main.rs): ilo's, in
-    // branding/sync-server, which a fork changes or deletes. With no file the build has none. The
-    // folder is watched, as a file that isn't there would have this run on every build.
     let sync_server = std::fs::read_to_string(root.join("branding/sync-server"));
     println!(
         "cargo:rustc-env=SYNC_SERVER={}",
         sync_server.unwrap_or_default().trim()
     );
     println!("cargo:rerun-if-changed={}", root.join("branding").display());
-    // adblock-rust's version, as the lockfile has it: the ad block engine kept between launches is
-    // its serialisation, which another version may lay out otherwise (src/ad_block.rs).
     let lock = root.join("Cargo.lock");
     let lock_text = std::fs::read_to_string(&lock).expect("no Cargo.lock");
-    // By lines, as a checkout may end them either way.
     let adblock = lock_text
         .split("[[package]]")
         .find(|package| {
@@ -163,7 +130,6 @@ fn main() {
     println!("cargo:rerun-if-changed=platform");
     println!("cargo:rerun-if-changed={}", header.display());
 
-    // The look's values, from the file the code and the design file share (tools/design-sync.md).
     let tokens = root.join("design/tokens.toml");
     let tokens_text = std::fs::read_to_string(&tokens).expect("no design/tokens.toml");
     let tokens_rs_path = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("tokens.rs");
@@ -171,11 +137,9 @@ fn main() {
     println!("cargo:rerun-if-changed={}", tokens.display());
 }
 
-/// The C++ host for the OS and the engine the browser links.
 fn native(root: &Path, header: &Path, os: &str) {
     let mut host = cc::Build::new();
     host.cpp(true)
-        // The driver calls the core for what only agent code will, once there is some.
         .include(root.join("../core/public"))
         .define("NDEBUG", None);
     match os {
@@ -190,8 +154,6 @@ fn native(root: &Path, header: &Path, os: &str) {
                 .file("platform/mac/scripting.mm")
                 .flag("-std=c++20")
                 .flag("-fobjc-arc")
-                // Sparkle's headers alone: updates.mm loads the framework at run time, from a
-                // release build that carries it (setup.sh fetches it).
                 .flag(format!("-F{}", root.join(".deps/Sparkle").display()));
         }
         "windows" => {
@@ -201,20 +163,10 @@ fn native(root: &Path, header: &Path, os: &str) {
                 .file("platform/windows/ed25519.cc")
                 .flag("/std:c++20")
                 .flag("/utf-8")
-                // C++/WinRT (the share sheet) throws, and its projection headers overflow the
-                // object file's default section count.
                 .flag("/EHsc")
                 .flag("/bigobj")
                 .define("UNICODE", None)
                 .define("_UNICODE", None);
-            // A release build updates itself (platform/windows/updates.cc), given the feed and the
-            // key its updates are signed with, as build.sh gives the Mac's: what Info.plist holds
-            // there is defined here. They're branding/update-feed's and branding/update-key's
-            // unless UPDATE_FEED or UPDATE_PUBLIC_KEY is set, as the updates run sets them for its
-            // own feed, and a fork that empties the key's file builds a copy with no updater. The
-            // nightly feed beside it is branding/update-feed-nightly's, or UPDATE_FEED_NIGHTLY's,
-            // where there is one. A check build has an updater only for a feed on the check's own
-            // server (check/nightly.sh), as build.sh updates gives the Mac's copy.
             for name in [
                 "UPDATE_PUBLIC_KEY",
                 "UPDATE_FEED",
@@ -225,7 +177,6 @@ fn native(root: &Path, header: &Path, os: &str) {
             }
             let key_file = root.join("branding/update-key");
             println!("cargo:rerun-if-changed={}", key_file.display());
-            // The folder, so a nightly feed's file that comes or goes is seen too.
             println!("cargo:rerun-if-changed={}", root.join("branding").display());
             let key = match std::env::var("UPDATE_PUBLIC_KEY") {
                 Ok(key) if !key.is_empty() => key,
@@ -267,9 +218,7 @@ fn native(root: &Path, header: &Path, os: &str) {
                 host.define("APP_NIGHTLY", None);
             }
         }
-        // Only what the preview asks of the host so far; the browser doesn't build here yet.
         "linux" => {
-            // The desktop entry's name, for the default browser (branding/id).
             let id = std::fs::read_to_string(root.join("branding/id")).expect("no branding/id");
             println!(
                 "cargo:rerun-if-changed={}",
@@ -283,17 +232,12 @@ fn native(root: &Path, header: &Path, os: &str) {
     }
     host.compile("host");
 
-    // Only the browser links the engine; the preview runs without it.
     if os == "windows" {
-        // Chromium's framework on Windows is chrome.dll, which the browser loads from beside it.
         let engine = root.join(".deps/engine");
         println!(
             "cargo:rustc-link-arg-bin=Browser={}",
             engine.join("chrome.dll.lib").display()
         );
-        // windowscodecs is WIC, for host_file_preview's thumbnails; uuid carries the COM GUIDs it
-        // and host_drag_file name; windowsapp is WinRT, for the share sheet; advapi32 keeps when
-        // updates.cc last checked, which downloads with winhttp and hashes with bcrypt.
         for lib in [
             "user32",
             "gdi32",
@@ -317,14 +261,12 @@ fn native(root: &Path, header: &Path, os: &str) {
             format!("-F{}", frameworks.display()),
             "-framework".into(),
             "Chromium Framework".into(),
-            // The dev engine's framework loads from the run path, as Chromium's own executable finds it.
             "-Wl,-rpath,@executable_path/../Frameworks".into(),
         ] {
             println!("cargo:rustc-link-arg-bin=Browser={arg}");
         }
         println!("cargo:rustc-link-lib=framework=Cocoa");
         println!("cargo:rustc-link-lib=framework=UserNotifications");
-        // The Apple Event Manager's C calls, for the quit Apple Event's sender (host.mm).
         println!("cargo:rustc-link-lib=framework=CoreServices");
         println!("cargo:rustc-link-lib=framework=Security");
         println!("cargo:rustc-link-lib=framework=CoreText");
@@ -336,17 +278,12 @@ fn native(root: &Path, header: &Path, os: &str) {
         translator_swift(root);
     }
 
-    // A local engine built from another header would run with shifted calls and layouts. Only the
-    // browser, which links it, stops on that (main.rs); the tests and the preview don't link it.
     if let Some(why) = engine_mismatch(&root.join(".deps/Chromium.app"), header) {
         println!("cargo:rustc-cfg=engine_header_mismatch");
         println!("cargo:rustc-env=ENGINE_HEADER_MISMATCH={why}");
     }
 }
 
-/// The Mac's translator, Apple's Translation, which is Swift's alone (platform/mac/translate.swift):
-/// a static library for the browser, whose objects name the Swift runtime and the framework they
-/// need, which the linker finds in the SDK and the toolchain, the runtime at /usr/lib/swift.
 fn translator_swift(root: &Path) {
     let source = root.join("platform/mac/translate.swift");
     println!("cargo:rerun-if-changed={}", source.display());
@@ -366,7 +303,6 @@ fn translator_swift(root: &Path) {
         other => other,
     }
     .to_owned();
-    // The app's own minimum, which build.sh gives its Info.plist.
     let minimum = std::env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "15.0".into());
     let status = std::process::Command::new(&swiftc)
         .args([
@@ -401,14 +337,8 @@ fn translator_swift(root: &Path) {
     }
 }
 
-/// Why the Mac's engine, which setup.sh links at `link`, can't run with bindings from
-/// `header`, if it can't: engine/build.sh keeps the header it built from beside it. A prebuilt
-/// engine's header was checked by engine/fetch.sh, and Linux and Windows link only those. A header
-/// that differs only in its comments is the same to the compiler, as tools/core-same.sh, which
-/// fetch.sh asks too, says (#2195).
 fn engine_mismatch(link: &Path, header: &Path) -> Option<String> {
     let engine = std::fs::canonicalize(link).ok()?;
-    // A relinked or rebuilt engine checks again, and one without a record every build until it has.
     println!("cargo:rerun-if-changed={}", link.display());
     if engine
         .components()
@@ -441,8 +371,6 @@ fn engine_mismatch(link: &Path, header: &Path) -> Option<String> {
     }
 }
 
-/// Whether the headers `a` and `b` are the same to the compiler, by tools/core-same.sh in the
-/// checkout of `header`, core/public/browser_core.h. One it can't run is taken for a difference.
 fn same_to_compiler(header: &Path, a: &[u8], b: &[u8]) -> bool {
     use std::io::Write;
     let Some(checkout) = header.ancestors().nth(3) else {
@@ -465,8 +393,6 @@ fn same_to_compiler(header: &Path, a: &[u8], b: &[u8]) -> bool {
     matches!((strip(a), strip(b)), (Some(a), Some(b)) if a == b)
 }
 
-/// The build number updates are ordered by: the count of commits, as build.sh stamps the Mac's,
-/// which only grows on main. A shallow clone's would be wrong, so a release build stops there.
 fn build_number(root: &std::path::Path) -> String {
     let git = |args: &[&str]| {
         let out = std::process::Command::new("git")
@@ -481,7 +407,6 @@ fn build_number(root: &std::path::Path) -> String {
         git(&["rev-parse", "--is-shallow-repository"]) == "false",
         "a release build needs the whole history: git fetch --unshallow"
     );
-    // A new commit is a new build number.
     for path in [
         git(&["rev-parse", "--git-path", "HEAD"]),
         git(&["rev-parse", "--git-path", "refs"]),
@@ -491,10 +416,6 @@ fn build_number(root: &std::path::Path) -> String {
     git(&["rev-list", "--count", "HEAD"])
 }
 
-/// Turns tokens.toml into Rust: a module for each table, a `pub const` for each key, and the
-/// comments right above a key as its docs. Integers become `u32` (colours are hex), floats `f32`,
-/// and a one-line array of either an array. It reads only that much TOML and stops the build on
-/// anything else, so the file can't hold a value the code wouldn't get.
 fn tokens_rs(toml: &str) -> String {
     let mut out =
         String::from("// Generated by build.rs from design/tokens.toml; edit that file.\n");
@@ -512,8 +433,6 @@ fn tokens_rs(toml: &str) -> String {
             }
             name.replace('-', "_")
         };
-        // A word is quoted letters, digits and spaces, so it needs no escapes and holds no `,` or
-        // `#` the lines here split on.
         let number = |value: &str| match value.strip_prefix("0x") {
             Some(hex) if hex.chars().all(|c| c.is_ascii_hexdigit() || c == '_') => "u32",
             Some(_) => fail(n, line, "not a hex number"),

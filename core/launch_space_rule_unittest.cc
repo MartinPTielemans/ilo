@@ -21,7 +21,6 @@ TEST(LaunchSpaceRule, TheUsersSpaceItShowedIsShownAgain) {
 }
 
 TEST(LaunchSpaceRule, AnAgentsSpaceGivesWayToTheUsersOfItsProfile) {
-  // The user's first Space is another profile's: the one shown is the user's in the agent's.
   EXPECT_EQ(SpaceShownAtLaunch({Users("work"), Users("home"), Agents("home")}, 2), 1u);
 }
 
@@ -31,7 +30,6 @@ TEST(LaunchSpaceRule, AnAgentsSpaceInAProfileWithNoneOfTheUsersGivesWayToTheUser
 
 TEST(LaunchSpaceRule, WithNoneSavedTheUsersFirstIsShownPastAnAgents) {
   EXPECT_EQ(SpaceShownAtLaunch({Agents("a"), Users("a")}, std::nullopt), 1u);
-  // A saved place past the Spaces put back is as none.
   EXPECT_EQ(SpaceShownAtLaunch({Agents("a"), Users("a")}, 5), 1u);
 }
 
@@ -45,5 +43,5 @@ TEST(LaunchSpaceRule, NoSpacesShowsNone) {
   EXPECT_EQ(SpaceShownAtLaunch({}, 0), std::nullopt);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

@@ -1,5 +1,3 @@
-//! How long the toast stays, on a host that records what the toast asks of its window.
-
 use std::cell::RefCell;
 
 use gpui::{Bounds, Pixels, TestAppContext};
@@ -41,15 +39,12 @@ fn show_deleted(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-/// Makes the toast's window `width` wide, as the host makes it the page's width.
 fn resize(cx: &mut TestAppContext, width: f32) {
     let window = cx.update(|cx| cx.global::<ToastWindow>().0);
     gpui::VisualTestContext::from_window(window.into(), cx)
         .simulate_resize(size(px(width), px(WINDOW_HEIGHT)));
 }
 
-/// Draws the toast's window, through the any-window handle, since drawing renders the toast the
-/// other would lease.
 fn draw(cx: &mut TestAppContext) {
     let window = cx.update(|cx| cx.global::<ToastWindow>().0);
     cx.update(|cx| {
@@ -58,7 +53,6 @@ fn draw(cx: &mut TestAppContext) {
     });
 }
 
-/// Puts the toast showing at rest, as if it came three seconds ago.
 fn rest(cx: &mut TestAppContext) {
     let window = cx.update(|cx| cx.global::<ToastWindow>().0);
     cx.update(|cx| {
@@ -71,7 +65,6 @@ fn rest(cx: &mut TestAppContext) {
     });
 }
 
-/// Moves the clock on by `seconds` and returns what the toast asked of the host meanwhile.
 fn after(cx: &mut TestAppContext, host: &Recorder, seconds: f32) -> Vec<String> {
     cx.executor()
         .advance_clock(Duration::from_secs_f32(seconds));
@@ -85,7 +78,6 @@ fn it_leaves_once_its_time_is_up(cx: &mut TestAppContext) {
     show_deleted(cx);
     assert_eq!(host.0.take(), ["show"]);
     assert!(after(cx, &host, 4.9).is_empty());
-    // It hides once it has shrunk and faded away.
     assert!(after(cx, &host, 0.1).is_empty());
     assert_eq!(after(cx, &host, LEAVE), ["hide"]);
 }
@@ -97,14 +89,10 @@ fn another_toast_starts_the_time_again(cx: &mut TestAppContext) {
     after(cx, &host, 4.);
     show_deleted(cx);
     assert_eq!(host.0.take(), ["show"]);
-    // The first would have left at 5 s.
     assert!(after(cx, &host, 4.).is_empty());
     assert_eq!(after(cx, &host, 1. + LEAVE), ["hide"]);
 }
 
-/// Asked for again while it's in place, as a second ⌘↩ in the command bar asks for New Tab Created
-/// again, it stays where it is and bumps to 1.044 of its size in 40 ms and back by 0.2 s, rather
-/// than come in again; not before it's on screen, nor under Reduce Motion.
 #[gpui::test]
 fn a_toast_asked_for_again_in_place_bumps(cx: &mut TestAppContext) {
     let rest_pose = Pose {
@@ -133,7 +121,6 @@ fn a_toast_asked_for_again_in_place_bumps(cx: &mut TestAppContext) {
         })
     };
     show_deleted(cx);
-    // As AppKit hasn't put its window on screen yet.
     let window = cx.update(|cx| cx.global::<ToastWindow>().0);
     let unseen = |toast: &mut Toast, _: &mut Window, _: &mut Context<Toast>| {
         toast.shown.as_mut().unwrap().shown = None;
@@ -176,8 +163,6 @@ fn it_overshoots_its_size_as_arcs_does(_: &mut TestAppContext) {
     );
 }
 
-/// Capture's toast has buttons, so the clicks go to it rather than the page under it, until it
-/// leaves; a toast without them lets them through again.
 #[gpui::test]
 fn a_toast_with_buttons_takes_clicks_while_it_shows(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -195,7 +180,6 @@ fn a_toast_with_buttons_takes_clicks_while_it_shows(cx: &mut TestAppContext) {
     assert_eq!(host.0.take(), ["show"]);
 }
 
-/// VoiceOver says a toast as it comes, wherever its cursor is, as a polite live region.
 #[gpui::test]
 fn voiceover_says_the_toast_as_it_comes(cx: &mut TestAppContext) {
     use gpui::{VisualTestContext, accesskit::Live};
@@ -214,8 +198,6 @@ fn voiceover_says_the_toast_as_it_comes(cx: &mut TestAppContext) {
     assert_eq!(toast.value(), Some("Space deleted! Use ⌘Z to undo."));
 }
 
-/// The Undo a toast offers goes with the undo, however it was done, as does a toast naming ⌘Z,
-/// but another toast stays.
 #[gpui::test]
 fn an_undo_toast_goes_once_the_undo_is_done_some_other_way(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -295,8 +277,6 @@ fn a_question_stays_until_a_button_answers_it(cx: &mut TestAppContext) {
     assert_eq!(after(cx, &host, LEAVE), ["hide"]);
 }
 
-/// A question asked again while it shows, as the archive's note at launch, is the one showing,
-/// and once answered or replaced by another toast it's no longer.
 #[gpui::test]
 fn a_question_shows_until_answered_or_replaced(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -377,8 +357,6 @@ fn a_resting_toast_comes_back_after_another_until_its_button_takes_it(cx: &mut T
     assert_eq!(text(cx), None);
 }
 
-/// The toast's window ends below the plate, where its shadow falls, and the shadow fades out
-/// before the window's edge. Above and right of it the window's edge is the browser window's.
 #[test]
 fn the_toasts_shadow_fades_out_inside_its_window() {
     let reach = Level::Popover.reach();
@@ -391,9 +369,6 @@ fn the_toasts_shadow_fades_out_inside_its_window() {
     }
 }
 
-/// Only the plate takes the clicks, so the host is told where it is in the window: the toast's
-/// own size at the top right of the page-wide window, however wide its words and buttons make it,
-/// once it has come to rest, since it's drawn scaled until then.
 #[gpui::test]
 fn the_host_is_told_where_the_plate_is_once_it_is_at_rest(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -411,7 +386,6 @@ fn the_host_is_told_where_the_plate_is_once_it_is_at_rest(cx: &mut TestAppContex
     draw(cx);
     draw(cx);
     let plates = host.1.take();
-    // Drawn twice, and told once.
     assert_eq!(plates.len(), 1, "{plates:?}");
     let plate = plates[0];
     assert_eq!(f32::from(plate.size.height), HEIGHT);
@@ -421,13 +395,9 @@ fn the_host_is_told_where_the_plate_is_once_it_is_at_rest(cx: &mut TestAppContex
         f32::from(plate.size.width) < page - RIGHT - WINDOW_MARGIN,
         "{plate:?}"
     );
-    // The margin where the shadow falls is left of it and under it.
     assert!(f32::from(plate.origin.x) > 0. && f32::from(plate.bottom()) < WINDOW_HEIGHT);
 }
 
-/// A toast too long for the page it shows over, as the archive's note is in Inter on a narrow
-/// window, shortens its words where its window's edge cut it (#1462): its plate stays inside the
-/// window with the margin its shadow falls in, at the page's corner and at its own height.
 #[gpui::test]
 fn a_toast_too_long_for_its_page_shortens_its_words(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -454,8 +424,6 @@ fn a_toast_too_long_for_its_page_shortens_its_words(cx: &mut TestAppContext) {
     assert_eq!(f32::from(plate.size.height), HEIGHT);
 }
 
-/// Under Reduce Motion the toast doesn't grow from 0.7: it's drawn at its size once it has faded
-/// in, where it otherwise still springs (#1380).
 #[gpui::test]
 fn under_reduce_motion_the_toast_only_fades_in(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -485,8 +453,6 @@ fn under_reduce_motion_the_toast_only_fades_in(cx: &mut TestAppContext) {
     assert_eq!(f32::from(plate.size.height), HEIGHT);
 }
 
-/// A screen reader says what the toast says as it comes, from a polite live region: VoiceOver from
-/// its value, and NVDA and Orca from its name, so it has both (#3236).
 #[gpui::test]
 fn a_screen_reader_hears_what_the_toast_says(cx: &mut TestAppContext) {
     use gpui::accesskit::Role;
@@ -506,12 +472,10 @@ fn a_screen_reader_hears_what_the_toast_says(cx: &mut TestAppContext) {
     assert_eq!(status, Some((Some(Live::Polite), said, said)));
 }
 
-/// The toast's window, for what happens in it.
 fn toast_window(cx: &mut TestAppContext) -> WindowHandle<Toast> {
     cx.update(|cx| cx.global::<ToastWindow>().0)
 }
 
-/// The pointer comes onto the toast, or leaves it.
 fn point_at(cx: &mut TestAppContext, on: bool) {
     let window = toast_window(cx);
     cx.update(|cx| window.update(cx, |toast, _, cx| toast.hover(on, cx)))
@@ -529,8 +493,6 @@ fn show_saved(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-/// The pointer on a toast's buttons stops its time, and once it leaves the toast has what was left:
-/// 2 s counted, so 3 s after the pointer goes, however long it stayed.
 #[gpui::test]
 fn the_pointer_on_a_toast_holds_it_and_off_it_the_rest_of_its_time_counts(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -551,7 +513,6 @@ fn the_pointer_on_a_toast_holds_it_and_off_it_the_rest_of_its_time_counts(cx: &m
     assert_eq!(after(cx, &host, LEAVE), ["hide"]);
 }
 
-/// A toast without buttons lets the pointer through to the page, so nothing holds it there.
 #[gpui::test]
 fn the_pointer_holds_only_a_toast_with_buttons(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -562,7 +523,6 @@ fn the_pointer_holds_only_a_toast_with_buttons(cx: &mut TestAppContext) {
     assert_eq!(after(cx, &host, LEAVE), ["hide"]);
 }
 
-/// The keyboard in the toast holds it, until it goes.
 #[gpui::test]
 fn the_keyboard_in_a_toast_holds_it(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -573,7 +533,6 @@ fn the_keyboard_in_a_toast_holds_it(cx: &mut TestAppContext) {
     let focus = |cx: &mut TestAppContext, focused: bool| {
         cx.update(|cx| {
             window.update(cx, |toast, window, cx| match focused {
-                // The keyboard is in a window only while it's the key one.
                 true => {
                     window.activate_window();
                     window.focus(&toast.focus, cx)
@@ -596,8 +555,6 @@ fn the_keyboard_in_a_toast_holds_it(cx: &mut TestAppContext) {
     assert_eq!(after(cx, &host, LEAVE), ["hide"]);
 }
 
-/// While the user is in another app the toast waits for them, and back, it has the rest of its
-/// time; one shown while they're away waits too.
 #[gpui::test]
 fn while_the_app_is_away_a_toast_waits(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -626,7 +583,6 @@ fn while_the_app_is_away_a_toast_waits(cx: &mut TestAppContext) {
     assert_eq!(after(cx, &host, LEAVE), ["hide"]);
 }
 
-/// Each reason holds by itself: the pointer leaving while the app is away lets nothing go.
 #[gpui::test]
 fn two_reasons_hold_a_toast_until_both_go(cx: &mut TestAppContext) {
     let host = open_toast(cx);
@@ -645,8 +601,6 @@ fn two_reasons_hold_a_toast_until_both_go(cx: &mut TestAppContext) {
     assert_eq!(after(cx, &host, 0.1), ["clicks false"]);
 }
 
-/// A toast stays usable over a dialog: a press in it, off its buttons, closes neither the toast nor
-/// the dialog under it.
 #[gpui::test]
 fn a_press_in_a_toast_over_a_dialog_closes_neither(cx: &mut TestAppContext) {
     struct Asked;
@@ -675,7 +629,6 @@ fn a_press_in_a_toast_over_a_dialog_closes_neither(cx: &mut TestAppContext) {
     let plate = host.1.take().pop().expect("the toast has no plate");
     host.0.take();
     let mut toast = gpui::VisualTestContext::from_window(toast_window(cx).into(), cx);
-    // In the plate, before its words.
     let at = point(plate.origin.x + px(4.), plate.center().y);
     toast.simulate_click(at, gpui::Modifiers::none());
     toast.run_until_parked();
@@ -691,8 +644,6 @@ thread_local! {
     static GLASS: RefCell<Vec<crate::glass::Plate>> = RefCell::default();
 }
 
-/// Where the window has its material under it, the toast at rest lies on it in its plate's shape,
-/// and elsewhere it's told of none.
 #[gpui::test]
 fn at_rest_the_glass_is_the_toasts_plate_where_the_window_has_some(cx: &mut TestAppContext) {
     crate::glass::set_host(|_, plate| {

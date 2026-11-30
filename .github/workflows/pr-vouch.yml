@@ -1,14 +1,7 @@
-# Labels a fork's pull request with its author's standing in .github/VOUCHED.td. The label is
-# context for triage, not a gate (CONTRIBUTING.md). A pull request from a branch here is by someone
 # who can push to the repository, a collaborator, so it's labelled only on a /recheck-vouch (#2199). Adapted from T3 Code
-# (https://github.com/pingdotgg/t3code, MIT) at commit 570d4b03eef879bd60be3d74444046858c94dacd.
-#
-# It runs on pull_request_target, so it never checks out or runs the pull request's code: vouch
-# reads VOUCHED.td from main through the API.
 name: PR Vouch
 
 on:
-  # The author is the pull request's from the start, so a push or a draft change can't change it.
   pull_request_target:
     types: [opened, reopened]
   issue_comment:
@@ -22,8 +15,6 @@ permissions: {}
 jobs:
   collect-targets:
     name: Collect PR targets
-    # Anyone can ask for a recheck with a /recheck-vouch comment on a pull request.
-    # A trigger can't pick a comment, so every comment starts a run, which skips this.
     if: >-
       (github.event_name == 'pull_request_target' &&
         github.event.pull_request.head.repo.full_name != github.repository) ||
@@ -53,7 +44,6 @@ jobs:
               return;
             }
 
-            // A change to VOUCHED.td on main relabels every open pull request from a fork.
             const pulls = await github.paginate(github.rest.pulls.list, {
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -92,7 +82,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # labels.yml keeps the labels' colors and descriptions.
       - name: Sync PR label
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:

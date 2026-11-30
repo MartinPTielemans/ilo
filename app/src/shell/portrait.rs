@@ -1,11 +1,3 @@
-//! Portrait Mode's card (#673). As Arc's small panel does, Capture in Portrait Mode asks what to
-//! put the page on, and Capture copies the picture (capture/portrait.rs). The card hangs under the
-//! URL field, where a page's question hangs.
-//!
-//! The background chosen is kept, and ⌥ on Site Controls' Capture Full Page captures on it
-//! without asking, as Arc's ⌥-click skips the panel. A Little ilo window captures without asking
-//! too, as it has no URL field for the card to hang from.
-
 use gpui::{Context, FontWeight, div, prelude::*, px, rgb, svg};
 
 use super::{
@@ -20,20 +12,14 @@ use crate::tokens::capture::portrait::{SWATCH, SWATCH_GAP, SWATCH_RING};
 use crate::tokens::shell::permission::{BUTTON_GAP, DETAIL};
 use crate::tokens::theme_picker::SWATCHES as COLOURS;
 
-/// How many backgrounds the card can offer: the desktop's picture, white and the theme picker's
-/// colours.
 pub(super) const SWATCHES: usize = COLOURS.len() + 2;
 
-/// The background Portrait Mode last captured on, which the next starts from, kept in the profile
-/// directory (settings.rs).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PortraitBackground(pub Background);
 
 impl gpui::Global for PortraitBackground {}
 
 impl Shell {
-    /// The backgrounds the card offers. The desktop's picture is offered only where the system gives
-    /// one, as the Mac and Windows do.
     fn portrait_backgrounds(&self) -> impl Iterator<Item = Background> + use<> {
         let desktop = self.browser.desktop_picture_offered();
         (desktop.then_some(Background::Desktop).into_iter())
@@ -41,8 +27,6 @@ impl Shell {
             .chain(COLOURS.iter().map(|&colour| Background::Colour(colour)))
     }
 
-    /// The background the card starts on: the one kept, or Arc's first, the desktop's picture,
-    /// where it's offered, and otherwise white.
     fn portrait_background(&self, cx: &gpui::App) -> Background {
         let kept = cx.try_global::<PortraitBackground>().map(|kept| kept.0);
         let first = self.portrait_backgrounds().next();
@@ -51,8 +35,6 @@ impl Shell {
             .unwrap_or(Background::White)
     }
 
-    /// Capture in Portrait Mode: the card that asks, or closes it. In a Little ilo window it
-    /// captures at once.
     pub(super) fn capture_in_portrait_mode(&mut self, cx: &mut Context<Self>) {
         let tab = self.field_tab();
         if tab == 0 {
@@ -63,7 +45,6 @@ impl Shell {
         }
         if self.portrait_card.take().is_none() {
             self.portrait_card = Some((tab, self.portrait_background(cx)));
-            // The card hangs from the URL field, so a hidden sidebar comes out with it.
             if self.can_reveal() {
                 self.set_revealed(true, cx);
             }
@@ -71,12 +52,10 @@ impl Shell {
         cx.notify();
     }
 
-    /// Portrait Mode on the background kept, without asking.
     pub(super) fn capture_portrait_now(&mut self, cx: &mut Context<Self>) {
         self.capture_portrait(self.portrait_background(cx), cx);
     }
 
-    /// Captures the page the URL field shows on `background`, which the next capture starts from.
     fn capture_portrait(&mut self, background: Background, cx: &mut Context<Self>) {
         self.portrait_card = None;
         let tab = self.field_tab();
@@ -89,7 +68,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Closes the card, and says whether it was open.
     pub(super) fn close_portrait_card(&mut self, cx: &mut Context<Self>) -> bool {
         if self.portrait_card.take().is_none() {
             return false;
@@ -98,7 +76,6 @@ impl Shell {
         true
     }
 
-    /// The swatch for `background`, the `index`th, ringed while it's the one chosen.
     fn portrait_swatch(
         &self,
         index: usize,
@@ -138,7 +115,6 @@ impl Shell {
             ))
             .on_click(cx.listener(move |shell, _, _, cx| {
                 if let Some((tab, _)) = shell.portrait_card {
-                    // check.sh reads this line.
                     log!("browser: portrait chose {}", background.name());
                     shell.portrait_card = Some((tab, background));
                     cx.notify();

@@ -72,46 +72,30 @@ namespace browser_core {
 
 namespace {
 
-// A regular window, as the session file keeps it.
 struct SavedWindow {
-  // The Space it showed, among the session's.
   int space = 0;
-  // Its frame out of full screen and maximized, empty if it was saved before frames were kept.
   gfx::Rect bounds;
-  // Its docked sidebar's width, or 0 for none.
   double sidebar_width = 0;
   bool fullscreen = false;
-  // Its show state, as Chromium's session keeps a window's (ui::mojom::WindowShowState): maximized,
-  // or normal. A minimized window comes back normal, as Chrome's does. Never on the Mac, where
-  // Chromium's widget calls a zoomed window maximized, and its zoom is a frame, which |bounds| has.
   bool maximized = false;
 };
 
-// The history of an archived tab the user closed, one of the newest 25 (ArchiveWithHistory), and
-// its place in its Space's Today tabs, which ⇧⌘T brings back after a relaunch (#4408).
 struct ArchivedHistory {
   size_t index = 0;
   SavedTab tab;
 };
 
 struct Saved {
-  // Left to right.
   std::vector<SavedTab> favorites;
   std::vector<SavedSpace> spaces;
-  // Front to back, which is the order they were last active in.
   std::vector<SavedWindow> windows;
   std::vector<ArchivedTab> archive;
-  // One for each of |archive|, with the history it keeps, if any.
   std::vector<std::optional<ArchivedHistory>> archive_history;
-  // Newest first.
   std::vector<ClosedWindow> closed_windows;
   Settings settings;
-  // The last id handed out, 0 for a session saved before ids were kept.
   bc_id last_id = 0;
 };
 
-// The windows the last launch saved, for the app to open again, and the Spaces RestoreSession
-// brought back, by their places in the session.
 std::vector<SavedWindow>& LoadedWindows() {
   static base::NoDestructor<std::vector<SavedWindow>> windows;
   return *windows;
@@ -121,7 +105,6 @@ std::vector<bc_id>& RestoredSpaces() {
   return *spaces;
 }
 
-// The Spaces put back, as SpaceShownAtLaunch sees them.
 std::vector<LaunchSpace> LaunchSpaces() {
   std::vector<LaunchSpace> spaces;
   for (bc_id id : RestoredSpaces()) {
@@ -132,17 +115,14 @@ std::vector<LaunchSpace> LaunchSpaces() {
   return spaces;
 }
 
-// Shows the Space SpaceShownAtLaunch picks, with its page only if it's the user's.
 void ShowAtLaunch(Window& window, size_t at) {
   const bc_id id = RestoredSpaces()[at];
   const Space* space = Space::FromId(id);
-  window.ShowSpace(id, /*page=*/UserSettings().restore_windows && space && !space->agent());
+  window.ShowSpace(id, UserSettings().restore_windows && space && !space->agent());
 }
 
-// A navigation's page state is left out past this, as in Chrome's sessions.
 constexpr int kMaxNavigationSize = 63 * 1024;
 
-// Puts |node|'s id and place in |dict|, if it has them.
 void WriteNode(const Space::Node& node, base::DictValue& dict) {
   if (!node.id.is_valid() || !node.position.IsValid()) {
     return;
@@ -153,7 +133,6 @@ void WriteNode(const Space::Node& node, base::DictValue& dict) {
   dict.Set("position", base::Base64Encode(position));
 }
 
-// The node WriteNode put in |dict|, without what's missing or can't be read.
 Space::Node ReadNode(const base::DictValue& dict) {
   Space::Node node;
   if (const std::string* id = dict.FindString("id")) {
@@ -168,8 +147,6 @@ Space::Node ReadNode(const base::DictValue& dict) {
   return node;
 }
 
-// The favorite |id| as the session keeps it, else empty history if it has no page to keep, in a
-// split view with |above|, the favorite of its list saved before it, if they're in one.
 SavedTab SaveFavorite(bc_id id, bc_id above) {
   const Tab* saving = Tab::Get(id);
   SavedTab tab = saving ? saving->Save() : SavedTab();
@@ -192,10 +169,7 @@ SavedTab SaveFavorite(bc_id id, bc_id above) {
   return tab;
 }
 
-// Joins the favorites restored from |saved|, which |tabs| has in its order, 0 for one that didn't
-// come back, in the split views they were saved in.
 void RestoreFavoriteSplits(const std::vector<SavedTab>& saved, const std::vector<bc_id>& tabs) {
-  // Each profile's favorites are in their order among the others'.
   std::map<std::string, SplitView> runs;
   const auto finish = [](SplitView& run) {
     if (run.tabs.size() > 1) {
@@ -243,7 +217,7 @@ int ScopeFromName(const std::string& name) {
                            : BC_FAVORITES_PROFILE;
 }
 
-}  // namespace
+}
 
 SavedTab SaveTab(content::WebContents& contents) {
   content::NavigationController& history = contents.GetController();
@@ -255,7 +229,6 @@ SavedTab SaveTab(content::WebContents& contents) {
   for (int i = std::max(current - sessions::gMaxPersistNavigationCount, 0); i < end; ++i) {
     content::NavigationEntry* entry =
         i == pending ? history.GetPendingEntry() : history.GetEntryAtIndex(i);
-    // A tab starts with an entry for no page, until its first page commits.
     if (entry->IsInitialEntry()) {
       continue;
     }
@@ -265,13 +238,10 @@ SavedTab SaveTab(content::WebContents& contents) {
     tab.history.push_back(sessions::ContentSerializedNavigationBuilder::FromNavigationEntry(
         tab.history.size(), entry));
   }
-  // One whose first page hasn't committed keeps the page it's loading.
   if (tab.history.empty() && history.GetPendingEntry()) {
     tab.history.push_back(
         sessions::ContentSerializedNavigationBuilder::FromNavigationEntry(0, history.GetPendingEntry()));
   }
-  // One showing a system page keeps its page as the last, current entry: shown after a relaunch,
-  // it loads in Chromium, which hands it to the system's engine. WebKit's own history goes.
   const Tab* owner = Tab::FromWebContents(&contents);
   if (platform::SystemPage* page = owner ? owner->system_page() : nullptr) {
     if (!tab.history.empty()) {
@@ -289,8 +259,6 @@ SavedTab SaveTab(content::WebContents& contents) {
     }
     tab.current = tab.history.size() - 1;
   }
-  // One opened behind and not yet shown keeps the link it waits to load, which loads once shown
-  // after a relaunch, as the other tabs put back do.
   const Tab* waiting = Tab::FromWebContents(&contents);
   if (tab.history.empty() && waiting && waiting->waiting()) {
     const content::NavigationController::LoadURLParams& load = *waiting->waiting();
@@ -320,7 +288,6 @@ SavedSpace SaveSpace(const Space& space,
   to.agent = space.agent();
   to.pinned_open = space.pinned_open();
   int index = 0;
-  // Each folder saved, to where it is among them.
   std::map<bc_id, int> folders;
   const auto folder_of = [&](bc_id id) {
     auto it = folders.find(space.FolderOf(id));
@@ -330,12 +297,10 @@ SavedSpace SaveSpace(const Space& space,
     const Space::Node* node = space.NodeOf(id);
     return node ? *node : Space::Node();
   };
-  // The folder |named| has for |id|, or 0: read without writing one for a tab it doesn't name.
   const auto named_folder = [](const std::map<bc_id, bc_id>& named, bc_id id) {
     auto folder = named.find(id);
     return folder == named.end() ? bc_id{0} : folder->second;
   };
-  // Each today's folder saved, to where it is among them.
   std::map<bc_id, int> today_folders;
   for (bc_id folder : space.TodayFolders()) {
     today_folders[folder] = static_cast<int>(to.today_folders.size());
@@ -344,8 +309,6 @@ SavedSpace SaveSpace(const Space& space,
                                 .open = space.IsOpen(folder),
                                 .node = node_of(folder)});
   }
-  // Its pinned rows and its Today tabs with those the user handed an agent out of it, each where
-  // it would come back.
   handed_back::Pinned pinned_rows{.rows = space.pinned_rows()};
   handed_back::Today today_rows{.rows = space.today()};
   if (handed_as_users && !space.agent()) {
@@ -357,7 +320,6 @@ SavedSpace SaveSpace(const Space& space,
     bc_id above = 0;
     for (bc_id id : *ids) {
       const handed::Mark* mark = handed_as_users ? handed::Of(id) : nullptr;
-      // The user's, saved with the Space it left.
       if (mark && space.agent()) {
         continue;
       }
@@ -379,8 +341,6 @@ SavedSpace SaveSpace(const Space& space,
       }
       tab.session_storage = saving->SessionStorageId();
       if (mark) {
-        // By itself at the node it kept, whatever the agent made of it in its Space: a Today tab,
-        // or a pinned tab with its pin as it was, at the address it was pinned at.
         tab.node = mark->node;
         if (mark->pin) {
           tab.pinned_url = mark->pin->url;
@@ -388,7 +348,6 @@ SavedSpace SaveSpace(const Space& space,
           tab.folder = folder == folders.end() ? -1 : folder->second;
         } else {
           tab.last_seen = Window::Showing(id) ? base::Time::Now() : saving->last_seen();
-          // In the today's folder it comes back into, so a launch has that folder whole.
           auto folder = today_folders.find(named_folder(today_rows.folders, id));
           tab.folder = folder == today_folders.end() ? -1 : folder->second;
         }
@@ -429,7 +388,6 @@ SavedSpace SaveSpace(const Space& space,
       ++index;
     }
   }
-  // Under Each Space, the favorites that are its own.
   bc_id above_favorite = 0;
   for (bc_id id : Favorites::OwnedBy(space.id())) {
     SavedTab tab = SaveFavorite(id, above_favorite);
@@ -449,16 +407,12 @@ namespace {
 
 Saved Collect() {
   Saved saved;
-  // The regular windows, as nothing of a window with a Space of its own is saved.
   std::vector<Window*> windows = Window::All();
   std::erase_if(windows, [](const Window* each) { return each->own_space(); });
   saved.settings = UserSettings();
   saved.last_id = LastId();
-  // Each Space saved, by its place among them.
   std::map<bc_id, int> spaces;
-  // Each favorite saved, by its place among them. Those of a Space are saved with it.
   std::map<bc_id, int> favorites;
-  // The favorite saved last of each profile.
   std::map<std::string, bc_id> above;
   for (bc_id id : Favorites::All()) {
     SavedTab tab =
@@ -471,12 +425,10 @@ Saved Collect() {
     saved.favorites.push_back(std::move(tab));
   }
   for (Space* space : Space::All()) {
-    // An agent's in a private session keeps nothing, and goes with it.
     if (space->private_session()) {
       continue;
     }
     spaces[space->id()] = saved.spaces.size();
-    // The tab the window active last showed there, else the one another window showed.
     bc_id shown = 0;
     for (const Window* each : windows) {
       if ((shown = each->SelectedIn(space->id()))) {
@@ -484,7 +436,7 @@ Saved Collect() {
       }
     }
     SavedSpace& to = saved.spaces.emplace_back(
-        SaveSpace(*space, shown, /*today=*/nullptr, /*handed_as_users=*/true));
+        SaveSpace(*space, shown, nullptr, true));
     if (auto favorite = favorites.find(shown); favorite != favorites.end()) {
       to.shown_favorite = favorite->second;
     }
@@ -496,8 +448,6 @@ Saved Collect() {
         {.space = space == spaces.end() ? 0 : space->second,
          .bounds = window->RestoredFrame(),
          .sidebar_width = window->sidebar_width(),
-         // The user's full screen, not a page's: one saved as a video plays would come back
-         // without it.
          .fullscreen = widget && widget->IsFullscreen() && !window->FullScreenForPage(),
 #if !BUILDFLAG(IS_MAC)
          .maximized = widget && widget->IsMaximized() && !widget->IsFullscreen(),
@@ -519,17 +469,13 @@ Saved Collect() {
   return saved;
 }
 
-// The file holds JSON, with each navigation in Chrome's own pickle, as its sessions write it.
 std::optional<std::string> ToJson(const Saved& saved) {
-  // The folder |folder| of |folders| is, by its id, in |dict|, if it's in one.
   const auto write_folder = [](const std::vector<SavedFolder>& folders, int folder,
                                base::DictValue& dict) {
     if (folder >= 0 && folders[folder].node.id.is_valid()) {
       dict.Set("parent", folders[folder].node.id.AsLowercaseString());
     }
   };
-  // |tabs|, pinned in |folders| if they're a Space's pinned tabs, or in |today_folders| by index
-  // if they're its Today tabs.
   const auto to_list = [&](const std::vector<SavedTab>& tabs,
                            const std::vector<SavedFolder>* folders = nullptr,
                            bool today = false) {
@@ -583,7 +529,6 @@ std::optional<std::string> ToJson(const Saved& saved) {
       if (today && tab.folder >= 0) {
         dict.Set("today_folder", tab.folder);
       }
-      // A pinned or Today tab's, which a favorite has none of.
       WriteNode(tab.node, dict);
       if (!tab.profile.empty()) {
         dict.Set("profile", tab.profile);
@@ -600,7 +545,6 @@ std::optional<std::string> ToJson(const Saved& saved) {
   };
   base::ListValue spaces;
   for (const SavedSpace& space : saved.spaces) {
-    // Each folder in the pinned list, above what's in it.
     base::ListValue pinned = to_list(space.pinned, &space.folders);
     for (auto folder = space.folders.rbegin(); folder != space.folders.rend(); ++folder) {
       base::DictValue row = base::DictValue().Set("folder", folder->name).Set("open", folder->open);
@@ -617,7 +561,7 @@ std::optional<std::string> ToJson(const Saved& saved) {
     base::DictValue dict = base::DictValue()
                                .Set("name", space.name)
                                .Set("pinned", std::move(pinned))
-                               .Set("today", to_list(space.today, nullptr, /*today=*/true))
+                               .Set("today", to_list(space.today, nullptr, true))
                                .Set("shown", space.shown);
     WriteNode(space.node, dict);
     if (!space.today_folders.empty()) {
@@ -703,7 +647,6 @@ std::optional<std::string> ToJson(const Saved& saved) {
       archive.back().GetDict().Set("space", tab.space.AsLowercaseString());
     }
     closed_rule::Save({.profile = tab.profile, .by_user = tab.reopens}, archive.back().GetDict());
-    // Written as a Space's Today tab is.
     if (at < saved.archive_history.size() && saved.archive_history[at]) {
       const std::optional<ArchivedHistory>& history = saved.archive_history[at];
       base::ListValue written = to_list({history->tab});
@@ -717,7 +660,6 @@ std::optional<std::string> ToJson(const Saved& saved) {
     closed_windows.Append(closed_rule::SaveWindow(window));
   }
   root.Set("closed_windows", std::move(closed_windows));
-  // A string, as JSON's numbers can't hold every id.
   root.Set("last_id", base::NumberToString(saved.last_id));
   root.Set("settings", base::DictValue()
                            .Set("archive_after", saved.settings.archive_after.InSecondsF())
@@ -817,7 +759,6 @@ std::optional<SavedTab> ReadTab(const base::Value& value) {
   return tab;
 }
 
-// A tab or Space that can't be read is left out, and the rest come back.
 std::optional<Saved> Read(const base::FilePath& path) {
   std::string json;
   if (!base::ReadFileToString(path, &json)) {
@@ -829,7 +770,6 @@ std::optional<Saved> Read(const base::FilePath& path) {
     return std::nullopt;
   }
   Saved saved;
-  // Where each favorite saved went among those read, or -1.
   std::vector<int> favorites;
   if (const base::ListValue* list = root->FindList("favorites")) {
     for (const base::Value& value : *list) {
@@ -864,7 +804,6 @@ std::optional<Saved> Read(const base::FilePath& path) {
     if (const std::string* profile = space->FindString("profile")) {
       to.profile = *profile;
     }
-    // One whose agent can't be read is the user's, out of every agent's reach.
     const base::DictValue* agent = space->FindDict("agent");
     const std::string* agent_id = agent ? agent->FindString("id") : nullptr;
     const std::string* agent_name = agent ? agent->FindString("name") : nullptr;
@@ -875,8 +814,6 @@ std::optional<Saved> Read(const base::FilePath& path) {
       for (const base::Value& row : *list) {
         const base::DictValue* dict = row.GetIfDict();
         const std::string* folder = dict ? dict->FindString("folder") : nullptr;
-        // One that can't be read keeps its place, so the indexes after it still name theirs, and
-        // its tabs come back loose.
         SavedFolder& read = to.today_folders.emplace_back();
         if (folder) {
           read.name = *folder;
@@ -891,7 +828,6 @@ std::optional<Saved> Read(const base::FilePath& path) {
     if (shown_favorite >= 0 && shown_favorite < static_cast<int>(favorites.size())) {
       to.shown_favorite = favorites[shown_favorite];
     }
-    // Under Each Space, the favorites that are the Space's own.
     std::vector<int> own;
     if (const base::ListValue* list = space->FindList("favorites")) {
       for (const base::Value& row : *list) {
@@ -906,17 +842,12 @@ std::optional<Saved> Read(const base::FilePath& path) {
     if (shown_own >= 0 && shown_own < static_cast<int>(own.size())) {
       to.shown_own_favorite = own[shown_own];
     }
-    // Saved before Spaces had pinned tabs, it has none.
     const base::ListValue no_pinned;
     const base::ListValue* pinned = space->FindList("pinned");
     int index = 0;
     int kept = 0;
-    // Each folder read, by its id, to where it is among them.
     std::map<std::string, int> folder_ids;
-    // The folders holding the row being read, outermost first, for a Space saved before folders
-    // had ids, whose rows say only how many folders they're in.
     std::vector<int> holders;
-    // The folder the pinned row |dict| is in, among those read, else -1.
     const auto folder_of = [&](const base::DictValue& dict) {
       if (const std::string* parent = dict.FindString("parent")) {
         auto it = folder_ids.find(*parent);
@@ -997,7 +928,6 @@ std::optional<Saved> Read(const base::FilePath& path) {
       to.maximized = window->FindBool("maximized").value_or(false);
     }
   } else {
-    // Saved when the session kept one window, without its frame.
     saved.windows.push_back(
         {.space = std::clamp(root->FindInt("shown").value_or(0), 0, last_space),
          .sidebar_width = root->FindDouble("sidebar_width").value_or(0),
@@ -1105,15 +1035,13 @@ base::FilePath BackupsDir(Profile* profile) {
   return profile->GetPath().Append(FILE_PATH_LITERAL("Sidebar Backups"));
 }
 
-// Named by when it was taken, so listing them reads no file.
 base::FilePath BackupPath(const base::FilePath& dir, base::Time time) {
   return dir.AppendASCII(base::NumberToString(time.InMillisecondsSinceUnixEpoch()) + ".json");
 }
 
-// The backups in |dir|, newest first.
 std::vector<base::Time> ListBackups(const base::FilePath& dir) {
   std::vector<base::Time> times;
-  base::FileEnumerator files(dir, /*recursive=*/false, base::FileEnumerator::FILES,
+  base::FileEnumerator files(dir, false, base::FileEnumerator::FILES,
                              FILE_PATH_LITERAL("*.json"));
   for (base::FilePath file = files.Next(); !file.empty(); file = files.Next()) {
     int64_t milliseconds = 0;
@@ -1125,15 +1053,11 @@ std::vector<base::Time> ListBackups(const base::FilePath& dir) {
   return times;
 }
 
-// On the writer's sequence: writes |saved| as a backup in |dir| at |now| if |force|, or if it's
-// the first or the newest is kBackupGap old, then deletes those Arc's schedule doesn't keep.
-// Returns those left, newest first.
 std::vector<base::Time> BackUp(const base::FilePath& dir,
                                std::optional<Saved> saved,
                                base::Time now,
                                bool force) {
   std::vector<base::Time> times = ListBackups(dir);
-  // To the millisecond, as its name has it.
   now = base::Time::FromMillisecondsSinceUnixEpoch(now.InMillisecondsSinceUnixEpoch());
   if (saved && (force || times.empty() || (now - times.front()).magnitude() >= kBackupGap)) {
     std::optional<std::string> json = ToJson(*saved);
@@ -1151,26 +1075,21 @@ std::vector<base::Time> BackUp(const base::FilePath& dir,
   return kept;
 }
 
-// On the writer's sequence: reads the backup in |dir| taken at |chosen|, then backs up |current|.
 std::pair<std::optional<Saved>, std::vector<base::Time>> ReadBackup(const base::FilePath& dir,
                                                                     base::Time chosen,
                                                                     Saved current,
                                                                     base::Time now) {
   std::optional<Saved> saved = Read(BackupPath(dir, chosen));
-  return {std::move(saved), BackUp(dir, std::move(current), now, /*force=*/true)};
+  return {std::move(saved), BackUp(dir, std::move(current), now, true)};
 }
 
-// The directory of the profile |dir| names, the one the core started with for none.
 std::string SidebarProfile(const std::string& dir) {
   Profile* start = dir.empty() ? StartProfile() : nullptr;
   return start ? DirOf(start) : dir;
 }
 
-// The sidebar of the profile in |dir| in |saved|: its user's Spaces and its favorites, those of a
-// Space being saved with it.
 Saved ProfileSidebar(const Saved& saved, const std::string& dir) {
   Saved sidebar;
-  // Where each favorite went among those kept, or -1.
   std::vector<int> favorites;
   for (const SavedTab& favorite : saved.favorites) {
     const bool kept = SidebarProfile(favorite.profile) == dir;
@@ -1190,16 +1109,13 @@ Saved ProfileSidebar(const Saved& saved, const std::string& dir) {
   return sidebar;
 }
 
-// Tells the app which backups the profile in |dir| has, newest first.
 void ReportBackups(const std::string& dir, const std::vector<base::Time>& times) {
-  // check.sh reads this line.
   fprintf(stderr, "browser: sidebar backups of %s: %zu\n", dir.c_str(), times.size());
   if (!Host().sidebar_backups_changed) {
     return;
   }
   std::vector<std::string> labels;
   for (base::Time time : times) {
-    // Dates, not "Today", which would be wrong by the next day, in the user's locale and clock.
     labels.push_back(base::UTF16ToUTF8(base::TimeFormatFriendlyDate(time) + u", " +
                                        base::TimeFormatTimeOfDay(time)));
   }
@@ -1211,8 +1127,6 @@ void ReportBackups(const std::string& dir, const std::vector<base::Time>& times)
   Host().sidebar_backups_changed(Host().context, ProfileId(dir), backups.data(), backups.size());
 }
 
-// Puts |saved|, a backup of the sidebar of the profile in |dir|, in place of that profile's, and
-// has |window| show the Space it showed if the backup has it.
 void PutBackSidebar(Window& window, const std::string& dir, const Saved& saved) {
   Profile* profile = ProfileFor(dir);
   const bool any = std::ranges::any_of(saved.spaces, [](const SavedSpace& space) {
@@ -1229,8 +1143,6 @@ void PutBackSidebar(Window& window, const std::string& dir, const Saved& saved) 
   }
   const Space* shown = Space::FromId(window.space());
   const base::Uuid shown_node = shown ? shown->node().id : base::Uuid();
-  // Under One Profile the profile's favorites are its sidebar's. Under Every Space they're every
-  // profile's, which they stay, and under Each Space they come with their Spaces.
   std::vector<bc_id> favorites;
   if (Favorites::scope() == BC_FAVORITES_PROFILE) {
     for (bc_id tab : Favorites::Of(dir)) {
@@ -1245,7 +1157,7 @@ void PutBackSidebar(Window& window, const std::string& dir, const Saved& saved) 
                            saved_tab.pinned_url.is_valid()
                                ? saved_tab.pinned_url
                                : saved_tab.history[saved_tab.current].virtual_url(),
-                           /*space=*/0, saved_tab.site);
+                           0, saved_tab.site);
       }
     }
     RestoreFavoriteSplits(saved.favorites, favorites);
@@ -1265,28 +1177,21 @@ void PutBackSidebar(Window& window, const std::string& dir, const Saved& saved) 
       show = space->id();
     }
   }
-  // Under Every Space, the profile gets a tab for each site its Spaces came back without.
   Favorites::Complete();
   window.ShowSpace(show);
-  // Once the backup's are in, as the last Space isn't deleted. The sidebar they made up is the
-  // newest backup, which brings them back.
   for (bc_id space : old) {
     Window::DeleteSpace(space);
   }
-  // check.sh waits for this line.
   fprintf(stderr, "browser: sidebar of %s restored, %zu Spaces\n", dir.c_str(),
           saved.spaces.size());
 }
 
-// The profiles the launch didn't wait for (Saver::OnRead): loads them, after the window.
 void LoadLaterProfiles(std::set<std::string> dirs);
-// Gives the tabs that waited for |dir|'s profile it, and its Spaces what they'd have had at launch.
 void LaterProfileArrived(const std::string& dir, Profile* profile);
 
 class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
  public:
   explicit Saver(const base::FilePath& path)
-      // Blocks shutdown, so the Spaces saved as the browser quits reach the disk.
       : task_runner_(base::ThreadPool::CreateSequencedTaskRunner(
             {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
              base::TaskShutdownBehavior::BLOCK_SHUTDOWN})),
@@ -1325,16 +1230,13 @@ class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
   std::optional<Saved> TakeLoaded() { return std::exchange(loaded_, std::nullopt); }
   const std::optional<Saved>& loaded() const { return loaded_; }
 
-  // base::ImportantFileWriter::BackgroundDataSerializer:
   base::ImportantFileWriter::BackgroundDataProducerCallback
   GetSerializedDataProducerForBackgroundSequence() override {
-    // What's in the Spaces is read here, and written out as JSON on the writer's sequence.
     Saved saved = Collect();
     BackUpSidebars(saved);
     return base::BindOnce(&ToJson, std::move(saved));
   }
 
-  // Lists the backups of the profiles the Spaces are in, for the app's menu.
   void ListSidebars() {
     for (const Space* space : Space::All()) {
       const std::string dir = SidebarProfile(space->profile());
@@ -1364,15 +1266,11 @@ class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
   }
 
  private:
-  // A profile's backups, newest first, once listed, and whether a backup or a listing is on the
-  // writer's sequence.
   struct Sidebar {
     std::vector<base::Time> backups;
     bool busy = false;
   };
 
-  // Backs up the sidebar of each profile in |saved| whose newest backup is kBackupGap old. One not
-  // listed yet is listed, and backed up if it's due.
   void BackUpSidebars(const Saved& saved) {
     const base::Time now = base::Time::Now();
     std::set<std::string> dirs;
@@ -1401,7 +1299,7 @@ class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
     task_runner_->PostTaskAndReplyWithResult(
         FROM_HERE,
         base::BindOnce(&BackUp, BackupsDir(profile), std::move(saved), base::Time::Now(),
-                       /*force=*/false),
+                       false),
         base::BindOnce(&Saver::OnBackedUp, base::Unretained(this), dir));
   }
 
@@ -1422,10 +1320,7 @@ class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
     PutBackSidebar(*showing, dir, *read.first);
   }
 
-  // At logout, restart or SIGTERM, Chrome writes what it must and exits without waiting for the
-  // writer's sequence, so the Spaces are written here, as it allows.
   void OnClosingAll(bool closing) {
-    // After Chrome's ProfileManager, whose callback came first, saved its list.
     if (closing) {
       ForgetActiveProfiles();
     }
@@ -1440,13 +1335,10 @@ class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
   }
 
   void OnRead(base::OnceClosure loaded, std::optional<Saved> saved) {
-    // Before any tab comes back, so none takes an id an agent knew from the last launch (#1449).
     if (saved && saved->last_id) {
       StartIdsAfter(saved->last_id);
     }
     if (saved) {
-      // The tabs that kept their history get ids again, as tabs closed since the start have, and
-      // their history waits for ⇧⌘T as before the quit.
       std::vector<std::pair<bc_id, ArchivedHistory>> histories;
       for (size_t at = 0; at < saved->archive_history.size(); ++at) {
         if (std::optional<ArchivedHistory>& history = saved->archive_history[at]) {
@@ -1464,24 +1356,17 @@ class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
       LoadClosedWindows(std::exchange(saved->closed_windows, {}));
       UserSettings() = saved->settings;
       LoadedWindows() = std::exchange(saved->windows, {});
-      // Without the last session's windows, the launch opens one, where the front one was, and
-      // out of full screen, as a new window would be. Maximized it stays so, as Windows' launch
-      // window had it.
       if (!UserSettings().restore_windows && !LoadedWindows().empty()) {
         LoadedWindows().erase(LoadedWindows().begin() + 1, LoadedWindows().end());
         LoadedWindows().front().fullscreen = false;
       }
     }
-    // The profile the browser started in loaded before the settings were read.
     ApplyAdBlocking();
     ApplyAutoPictureInPicture();
     ApplyWebRtc();
     ApplyAppearance();
     ArchiveDefaultRead();
     sync_settings::Read();
-    // The profiles of the Spaces the windows show, and of agents' Spaces, which an agent may open a
-    // tab in as soon as it's back, load before the window comes on screen. The other Spaces' and
-    // the favorites' load after it, each 100–150 ms of the UI thread (#2500), their tabs waiting.
     std::set<std::string> now;
     std::set<std::string> later;
     if (saved) {
@@ -1515,7 +1400,6 @@ class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
     LoadProfiles(now, base::BindOnce(
                           [](base::OnceClosure loaded, std::set<std::string> later) {
                             std::move(loaded).Run();
-                            // A task of its own, so the window and its Spaces come first.
                             base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
                                 FROM_HERE, base::BindOnce(&LoadLaterProfiles, std::move(later)));
                           },
@@ -1527,15 +1411,13 @@ class Saver : public base::ImportantFileWriter::BackgroundDataSerializer {
   base::CallbackListSubscription closing_all_;
   std::optional<Saved> loaded_;
   bool kept_ = false;
-  // By profile directory.
   std::map<std::string, Sidebar> sidebars_;
 };
 
-// Made by LoadSession and never deleted, as Chrome's shutdown may still be writing its file.
 Saver* g_saver = nullptr;
 
 
-}  // namespace
+}
 
 void LoadSession(base::OnceClosure loaded) {
   base::FilePath dir;
@@ -1575,7 +1457,6 @@ Settings& UserSettings() {
 
 void ApplyAppearance() {
 #if !BUILDFLAG(IS_MAC)
-  // Chromium's own override of the system's scheme, which every page's color provider follows.
   using Scheme = ui::NativeTheme::PreferredColorScheme;
   const int appearance = UserSettings().appearance;
   ui::NativeTheme::SetPreferredColorSchemeOverride(appearance == 1   ? std::optional(Scheme::kLight)
@@ -1610,21 +1491,15 @@ bool RestoreSavedWindow(Window& window, size_t index) {
   if (saved_at >= RestoredSpaces().size() || !RestoredSpaces()[saved_at]) {
     return false;
   }
-  // An agent's or a task's Space is never shown again: its page would load (#4230).
   const size_t at = SpaceShownAtLaunch(LaunchSpaces(), saved_at).value_or(saved_at);
   const bc_id space = RestoredSpaces()[at];
-  // The tab the Space showed, which the Spaces were put back with in the first window.
   for (const Window* each : Window::All()) {
     if (bc_id tab = &window == each ? 0 : each->SelectedIn(space)) {
       window.SetSelectedIn(space, tab);
       break;
     }
   }
-  // A new window's shows no page.
   ShowAtLaunch(window, at);
-  // The window is on screen already, so this is the transition the user would start. Only the
-  // front window's: one behind would take the user to its own macOS Space as the browser launches,
-  // so it comes back windowed, at the frame it had before full screen.
   if (index == 0 && saved.fullscreen && window.widget()) {
     window.widget()->SetFullscreen(true);
   }
@@ -1643,14 +1518,9 @@ Space* RestoreSpace(Window& window,
   space->SetPinnedOpen(saved_space.pinned_open);
   space->SetTouched(saved_space.touched);
   space->SetProfile(profile);
-  // Else the Space comes back as a new window shows it: its pinned tabs, none shown, and no Today
-  // tabs, which go in the archive.
   const bool whole = UserSettings().restore_windows;
-  // An agent's or a task's tabs stay without their pages, its Space never shown (#4230).
   const bool selects = whole && !saved_space.agent;
   const auto restore = [&](const SavedTab& saved_tab, int index) -> bc_id {
-    // Without its page until it's first shown, which saves launch making a page for each tab, and
-    // waiting for its profile if that's still loading.
     const bc_id tab = Tab::Restore(profile, saved_tab);
     if (tab && selects && index == saved_space.shown) {
       window.SetSelectedIn(space->id(), tab);
@@ -1660,8 +1530,6 @@ Space* RestoreSpace(Window& window,
   const int pinned = static_cast<int>(saved_space.pinned.size());
   std::vector<bc_id> pinned_ids(saved_space.pinned.size());
   std::vector<bc_id> today_ids(saved_space.today.size());
-  // Each folder put back, by where it is among those saved, each in the one saved before it that
-  // holds it.
   std::vector<bc_id> folder_ids;
   const auto in = [&](int folder) {
     return folder >= 0 && folder < static_cast<int>(folder_ids.size()) ? folder_ids[folder] : 0;
@@ -1671,7 +1539,6 @@ Space* RestoreSpace(Window& window,
     while (folder_ids.size() < saved_space.folders.size() &&
            saved_space.folders[folder_ids.size()].at <= above) {
       const SavedFolder& saved_folder = saved_space.folders[folder_ids.size()];
-      // At the end of the folder holding it, as the rows come back top to bottom.
       const bc_id folder = space->AddFolder(saved_folder.name, in(saved_folder.folder),
                                             space->pinned_rows().size());
       space->SetOpen(folder, saved_folder.open);
@@ -1685,7 +1552,6 @@ Space* RestoreSpace(Window& window,
     restore_folders(j);
     const SavedTab& saved_tab = saved_space.pinned[j];
     if (bc_id tab = pinned_ids[j] = restore(saved_tab, j)) {
-      // Saved before pinned tabs kept their pinned URL, it's pinned where it is.
       nodes[tab] = saved_tab.node;
       space->AddPinned(tab, in(saved_tab.folder), space->pinned_rows().size(),
                        saved_tab.pinned_url.is_valid()
@@ -1695,7 +1561,6 @@ Space* RestoreSpace(Window& window,
   }
   restore_folders(saved_space.pinned.size());
   space->RestoreNodes(saved_space.node, nodes);
-  // Under Each Space, its favorites, in its profile.
   std::vector<bc_id> own_favorites;
   for (size_t j = 0; j < saved_space.favorites.size(); ++j) {
     const SavedTab& saved_tab = saved_space.favorites[j];
@@ -1712,32 +1577,27 @@ Space* RestoreSpace(Window& window,
     }
   }
   RestoreFavoriteSplits(saved_space.favorites, own_favorites);
-  // Bottom up, as each goes at the top, of the Space or of the archive.
   for (size_t j = saved_space.today.size(); j-- > 0;) {
     if (!whole) {
       const SavedTab& saved_tab = saved_space.today[j];
-      // An agent's pages don't come back, nor go in the user's archive (#1408).
       if (!saved_space.agent && saved_tab.current >= 0 &&
           static_cast<size_t>(saved_tab.current) < saved_tab.history.size()) {
         const sessions::SerializedNavigationEntry& entry = saved_tab.history[saved_tab.current];
-        Archive(/*tab=*/0, entry.virtual_url(), base::UTF16ToUTF8(entry.title()), space->node().id,
-                /*little=*/false, /*reopens=*/false, space->profile());
+        Archive(0, entry.virtual_url(), base::UTF16ToUTF8(entry.title()), space->node().id,
+                false, false, space->profile());
       }
       continue;
     }
     if (bc_id tab = today_ids[j] = restore(saved_space.today[j], pinned + static_cast<int>(j))) {
-      space->Add(tab, /*opener=*/0, /*foreground=*/false);
+      space->Add(tab, 0, false);
     }
   }
-  // The Today tabs' nodes, which sync knows them by.
   std::map<bc_id, Space::Node> today_nodes;
   for (size_t j = 0; j < today_ids.size(); ++j) {
     if (today_ids[j]) {
       today_nodes[today_ids[j]] = saved_space.today[j].node;
     }
   }
-  // Each today's folder around the run of tabs that name it. One whose tabs came back apart, or
-  // fewer than two of them, comes back loose, as AddTodayFolder refuses it.
   std::vector<std::vector<bc_id>> in_today_folder(saved_space.today_folders.size());
   std::vector<bool> apart(saved_space.today_folders.size());
   int last = -1;
@@ -1768,8 +1628,6 @@ Space* RestoreSpace(Window& window,
   }
   for (auto [tabs, ids] : {std::pair(&saved_space.pinned, &pinned_ids),
                            std::pair(&saved_space.today, &today_ids)}) {
-    // The shares of the split being remade, and the tab that took its card, which it takes once
-    // its last tab is in it.
     std::vector<double> shares;
     bc_id expanded = 0;
     for (size_t j = 0; j < ids->size(); ++j) {
@@ -1807,10 +1665,6 @@ Space* RestoreSpace(Window& window,
 
 namespace {
 
-// Once the tabs are back from the last launch, deletes the sessionStorage no tab came back for, and
-// the session-only cookies of sites the user has cleared on exit, in each profile, as Chrome does
-// once its session restore has given its tabs theirs (SessionRestoreImpl), or at a launch that
-// restores none.
 bool& StaleSessionDataDeleted() {
   static bool deleted = false;
   return deleted;
@@ -1834,30 +1688,22 @@ void LoadLaterProfiles(std::set<std::string> dirs) {
 }
 
 void LaterProfileArrived(const std::string& dir, Profile* profile) {
-  // check.sh reads this line, the time since the Unix epoch.
   LOG(ERROR) << "browser: profile " << dir << (profile ? "" : " couldn't load,") << " arrived at "
              << base::Time::Now().InMillisecondsSinceUnixEpoch();
-  // One that couldn't load has its tabs in the start profile, as the launch would have given it,
-  // and its Spaces keep its directory, so its favorites still show in them.
   Profile* in = profile ? profile : StartProfile();
   const std::vector<bc_id> tabs = Tab::ProfileArrived(dir, in);
-  // Its tabs have their sessionStorage now, which a launch that's back already deleted the rest
-  // of in the profiles it had (DeleteStaleSessionData).
   if (profile && StaleSessionDataDeleted()) {
     profile->GetDefaultStoragePartition()->DeleteStaleSessionData();
   }
-  // Under Every Space, its Spaces get the favorites' sites it lacks, as SetSpaceProfile gives them.
   Favorites::Complete();
   Window::HiddenFavoritesGone();
-  // A window asked to show one of them shows it now.
   Window::TabsArrived(tabs);
-  // Its Today tabs' time to archive is its own now (ArchiveAfter).
   ScheduleAutoArchive();
 }
 
 bool RestoreSavedSession(Window& window);
 
-}  // namespace
+}
 
 bool RestoreSession(Window& window) {
   const bool restored = RestoreSavedSession(window);
@@ -1872,8 +1718,6 @@ bool RestoreSavedSession(Window& window) {
   if (!saved || !StartProfile() || !Space::All().empty()) {
     return false;
   }
-  // First, as a Space may show one. Each in its profile, which loaded with the session or is still
-  // loading, else in the one the core started with.
   std::vector<bc_id> favorites;
   for (const SavedTab& saved_tab : saved->favorites) {
     const bc_id tab = favorites.emplace_back(Tab::Restore(saved_tab.profile, saved_tab));
@@ -1882,7 +1726,7 @@ bool RestoreSavedSession(Window& window) {
                          saved_tab.pinned_url.is_valid()
                              ? saved_tab.pinned_url
                              : saved_tab.history[saved_tab.current].virtual_url(),
-                         /*space=*/0, saved_tab.site);
+                         0, saved_tab.site);
     }
   }
   RestoreFavoriteSplits(saved->favorites, favorites);
@@ -1895,9 +1739,7 @@ bool RestoreSavedSession(Window& window) {
       window.SetSelectedIn(space->id(), favorites[saved_space.shown_favorite]);
     }
   }
-  // Under Every Space, a profile that came up short of a site gets its tab for it.
   Favorites::Complete();
-  // A session saved with no regular window open shows the user's first Space.
   if (!RestoreSavedWindow(window, 0)) {
     if (const std::optional<size_t> at = SpaceShownAtLaunch(LaunchSpaces(), std::nullopt)) {
       ShowAtLaunch(window, *at);
@@ -1907,10 +1749,10 @@ bool RestoreSavedSession(Window& window) {
   return true;
 }
 
-}  // namespace
+}
 
 bool RestoreSidebar(Window& window, base::Time time) {
   return g_saver && g_saver->RestoreSidebar(window, time);
 }
 
-}  // namespace browser_core
+}

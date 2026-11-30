@@ -1,25 +1,7 @@
-"""A stand-in for an ilo server's share routes, for share.sh (#680): the page at /s/<id> that the
-server serves for every share, which names its own script and style, the share's sealed snapshot at
-/s/<id>/data, 410 for a share that was unshared, and a page at /plain with the share's header at an
-address that isn't a link's, which sets a cookie for the host. Each answer carries the headers the
-server spec gives (#680's server comment). Each request is logged with whether it carried a cookie
-or a referrer.
-
-It seals the shares itself, as a device does (core/share_snapshot.h), in plain Python: AES-256-GCM
-here is written out, as a run's Python has no cryptography package, and it's checked against the
-NIST test vector it starts with.
-
-usage: share-server.py <dir> <request log>
-It writes <dir>/links, a line "<case> <path>#<key>" for each case: good, gone, wrong-key (the good
-share's id with another key) and unknown (an id the server never had); and <dir>/secrets, what no
-log line may hold: each link's id and key, its title and an address in it. Then it writes its port
-on stdout.
-"""
 import base64, http.server, json, os, re, socketserver, sys, zlib
 
 DIR, LOG = sys.argv[1:3]
 
-# AES, FIPS 197.
 SBOX = [0] * 256
 _p = _q = 1
 while True:
@@ -83,7 +65,6 @@ def gf_mult(x, y):
 
 
 def seal(key, iv, plain, aad):
-    """AES-256-GCM, NIST SP 800-38D, with a 12-byte IV: the ciphertext and its 16-byte tag."""
     keys = expand(key)
     h = int.from_bytes(encrypt_block(keys, bytes(16)), "big")
     counter = lambda n: iv + n.to_bytes(4, "big")
@@ -101,7 +82,6 @@ def seal(key, iv, plain, aad):
     return bytes(out) + tag
 
 
-# NIST's GCM test case 16: a 256-bit key, 60 bytes, 20 of additional data.
 _k = bytes.fromhex("feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308")
 _iv = bytes.fromhex("cafebabefacedbaddecaf888")
 _p16 = bytes.fromhex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
@@ -115,7 +95,6 @@ def b64url(b):
 
 
 def make(title, items):
-    """A share of |items|, sealed, its blob written: its id and key."""
     ident, key = os.urandom(16), os.urandom(32)
     snapshot = {"v": 1, "kind": "folder", "title": title, "made": 1795046400, "items": items}
     packer = zlib.compressobj(9, zlib.DEFLATED, -15)
@@ -145,8 +124,6 @@ links.append("wrong-key /s/%s#%s" % (good_id, wrong_key))
 unknown_id, unknown_key = b64url(os.urandom(16)), b64url(os.urandom(32))
 links.append("unknown /s/%s#%s" % (unknown_id, unknown_key))
 secrets += [wrong_key, unknown_id, unknown_key]
-# Lines end in \n alone, as Windows' Python would end them in \r\n, and share.sh types a link
-# whole: a \r in one is Enter in the command bar.
 with open(os.path.join(DIR, "links"), "w", newline="\n") as f:
     f.write("\n".join(links) + "\n")
 with open(os.path.join(DIR, "secrets"), "w", newline="\n") as f:
@@ -195,7 +172,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(404, b"", "text/plain")
 
 
-# TCPServer, as site.sh binds: HTTPServer looks 127.0.0.1 up by name, 35 s on the hosted Mac.
 server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
 sys.stdout.buffer.write(b"%d\n" % server.server_address[1])
 sys.stdout.close()

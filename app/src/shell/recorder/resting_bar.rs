@@ -1,6 +1,3 @@
-//! The core, as the resting bar of a window with no page sees it (#4140): what it was asked, in
-//! order, which the tests read to see what reached the core and when.
-
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::App;
@@ -10,15 +7,10 @@ use crate::elevation::Level;
 use crate::shell;
 use crate::tooltip::{Anchor, Tip};
 
-/// A resting bar's host: Claude is ready and a search goes to a search, and each call is a line
-/// in `asked`.
 pub(in crate::shell) struct RestingBar {
     pub(in crate::shell) asked: Rc<RefCell<Vec<String>>>,
-    /// A new profile's: no agent learned yet, as before the browser has looked for one.
     pub(in crate::shell) unlearned: Rc<std::cell::Cell<bool>>,
-    /// Over a private window, which starts no thread.
     pub(in crate::shell) private: Rc<std::cell::Cell<bool>>,
-    /// The system can wall a thread in with the user's files.
     pub(in crate::shell) files: Rc<std::cell::Cell<bool>>,
 }
 
@@ -169,7 +161,6 @@ impl command_bar::Host for RestingBar {
     ) {
         let model = model.map_or(String::new(), |model| format!(" with {model:?}"));
         let effort = effort.map_or(String::new(), |effort| format!(" effort {effort}"));
-        // How many files and whether a folder, as the start is given them.
         let files = match (files.files.len(), files.folder.is_some()) {
             (0, false) => String::new(),
             (count, folder) => format!(" files {count} folder {folder}"),

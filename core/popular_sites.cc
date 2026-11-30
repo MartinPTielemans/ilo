@@ -12,8 +12,6 @@ namespace browser_core {
 
 namespace {
 
-// Roughly by how many people visit them worldwide, with a few this browser's users open more moved
-// up. The list is built in, asks nothing of the network, and no one pays to be on it.
 constexpr PopularSite kSites[] = {
     {"Google", "https://www.google.com/"},
     {"YouTube", "https://www.youtube.com/"},
@@ -144,8 +142,6 @@ constexpr PopularSite kSites[] = {
     {"Speedtest", "https://www.speedtest.net/"},
 };
 
-// Whether |name|, from its start or from the start of one of its words, starts with |text|, in
-// any case.
 bool AnyWordStartsWith(std::string_view name, std::string_view text) {
   size_t start = 0;
   while (!base::StartsWith(name.substr(start), text, base::CompareCase::INSENSITIVE_ASCII)) {
@@ -158,12 +154,11 @@ bool AnyWordStartsWith(std::string_view name, std::string_view text) {
   return true;
 }
 
-}  // namespace
+}
 
 std::vector<PopularSite> PopularSitesFor(std::u16string_view typed) {
   std::string text =
       base::ToLowerASCII(base::UTF16ToUTF8(base::TrimWhitespace(typed, base::TRIM_LEADING)));
-  // What a host can be typed with.
   for (std::string_view prefix : {"https://", "http://", "www."}) {
     if (text.starts_with(prefix)) {
       text.erase(0, prefix.size());
@@ -187,4 +182,4 @@ std::vector<PopularSite> PopularSitesFor(std::u16string_view typed) {
   return sites;
 }
 
-}  // namespace browser_core
+}

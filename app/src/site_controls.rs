@@ -1,15 +1,3 @@
-//! The Site Controls: the panel the URL field's Site Controls button opens, as Arc's Site
-//! Control Center (docs/ux-spec.md › Extensions › Site Controls), in Arc's order (#4404): the
-//! header is the site, its connection in quiet words, and "…", which holds the rest; the action
-//! tiles; the site's plate, with whether ads and trackers are blocked there, its switches, the
-//! permissions that differ and its saved logins, each changeable; the turned-on extensions; and a
-//! foot only while there's a permission to reset. GPUI can't draw over the page's native view, so
-//! it's a window of its own that the host shows over the browser window, as its child, with the
-//! keyboard, as the command bar is, over a blur in its shape with a shadow. What it asks of its
-//! window and the core goes through `Host`. Tab and the arrows take a ring over its buttons, tiles
-//! and rows, in their order down the panel, and space or return does what a click on the ringed
-//! one does (#1382).
-
 use std::time::Instant;
 use std::{rc::Rc, sync::Arc, time::Duration};
 
@@ -43,8 +31,6 @@ actions!(
 
 mod look;
 
-// Arc 1.170.0 cap, in a dark Space, 1 pt a pixel, except where a comment says ours.
-/// The body's width: a row of four tiles inside the padding.
 pub const WIDTH: f32 = 4. * TILE_WIDTH + 3. * GAP + 2. * PADDING;
 use crate::elevation::Level;
 use crate::tokens::shell::extensions::ACTION_DIMMED;
@@ -59,22 +45,14 @@ use crate::tokens::site_controls::{
     WINDOW_MARGIN,
 };
 use crate::tooltip::text_width;
-/// Ours: the reset row's glyph, as Chrome's page info's button has none.
 const RESET: &str = "icons/rotate-ccw-clock.svg";
-/// Ours: the switch of a site the profile keeps for Safari's engine, as the URL field's mark for
-/// it. Named for Safari, which people know, though the page plays here, in ilo's tab.
 const ENGINE: &str = "icons/compass.svg";
 const ENGINE_NAME: &str = "Safari's engine";
-/// Ours: the ad blocking row's, which Arc's panel didn't have.
 const SHIELD: &str = "icons/shield.svg";
-/// The words table's SC3.
 const AD_BLOCKING_NAME: &str = "Block ads and trackers";
-/// Ours: the site's logins, in place of Chrome's key icon and its manage bubble.
 const PASSWORDS: &str = "icons/key-round.svg";
-/// Ours: Developer Mode's switch, as Arc's panel's isn't recorded, and its command's in the bar.
 const DEVELOPER_MODE: &str = "icons/square-code.svg";
 const DEVELOPER_MODE_NAME: &str = "Developer Mode";
-/// The site's Boost (#695), with the tile's glyph.
 const BOOST: &str = "icons/paintbrush.svg";
 const BOOST_NAME: &str = "Boost";
 const RECENT: &str = "icons/git-pull-request.svg";
@@ -82,19 +60,12 @@ const RECENT_NAME: &str = "Hover Card";
 const ARRANGEMENT: &str = "icons/grid-2x2.svg";
 const ARRANGEMENT_NAME: &str = "Arrangement";
 const PASSWORDS_NAME: &str = "Passwords";
-/// The words table's SC2, and the extensions' label.
 const SITE_LABEL: &str = "This site";
-/// The foot's row, the words table's SC4. The core still names it in Chrome's words, which its
-/// logged place keeps for the checks.
 const RESET_NAME: &str = "Reset Permissions";
 const EXTENSIONS_LABEL: &str = "Extensions";
-/// Ours: the extensions' rows are as far apart as their tiles.
 const EXTENSIONS_PER_ROW: usize = 4;
-/// A small surface's motion (motion.rs): it opens and closes over `SMALL`, growing from the
-/// beak's tip and shrinking back into it, from and to this much of its size, as it fades.
 const FROM_SCALE: f32 = 0.9;
 
-/// A value of a site's permission, in Chrome's page info's words.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Value {
     Allow,
@@ -114,127 +85,75 @@ impl Value {
     }
 }
 
-/// A permission of the site, as Chrome's page info lists it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Permission {
-    /// Chrome's ContentSettingsType for it, which the core takes back.
     pub kind: i32,
-    /// Chrome's lasting name for it, such as "geolocation", which picks its glyph.
     pub key: SharedString,
-    /// Chrome's name for it, such as "Location".
     pub name: SharedString,
     pub value: Value,
-    /// Chrome's words for its value, such as "Allowed".
     pub state: SharedString,
-    /// What the user may set it to, none for one that isn't theirs to change, as a policy's isn't.
     pub choices: Vec<Value>,
 }
 
-/// A device the site was given, as Chrome's page info lists it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Device {
-    /// Chrome's name for it, such as "Arduino Uno".
     pub name: SharedString,
-    /// Chrome's words for what it is, such as "Serial port".
     pub kind: SharedString,
-    /// What it is, for its glyph.
     pub glyph: DeviceKind,
-    /// Its Remove takes it away; not for one a policy gave.
     pub removable: bool,
 }
 
-/// What the connection to the page is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Connection {
     Secure,
     NotSecure,
-    /// A file, or one of the browser's own pages.
     Internal,
 }
 
-/// The site of a tab's page, as the core reports it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Site {
-    /// As the user should see it, such as "example.com".
     pub site: SharedString,
     pub connection: Connection,
-    /// Chrome's words for the connection, such as "Connection is secure".
     pub connection_summary: SharedString,
-    /// The page came with a certificate, which the lock button shows.
     pub certificate: bool,
     pub permissions: Vec<Permission>,
-    /// Chrome's words for its button that sets the permissions back to their defaults, when it
-    /// shows one.
     pub reset: Option<SharedString>,
-    /// Its row for Safari's engine, which plays the protected video Chromium can't: on for a site
-    /// the profile keeps for it, off for one it offers it for, where a page of the tab asked or the
-    /// user closed the site's note, else none. The row turns it on or off.
     pub system_engine: Option<bool>,
-    /// The logins the profile keeps for the site, and Never if it's set to it.
     pub logins: Vec<Login>,
-    /// The devices the site was given, after the permissions, each with Remove (#1649).
     pub devices: Vec<Device>,
-    /// Whether ads and trackers are blocked on the site, none where that isn't the user's to change
-    /// there: a page that isn't http(s), one Safari's engine shows, a private window, or with
-    /// blocking off in Settings.
     pub ad_blocking: Option<bool>,
-    /// How many requests it blocked on the page, such as "12" or ">1k", empty while it blocked
-    /// none or isn't on there.
     pub ad_blocked: SharedString,
-    /// Whether the site's tabs show in Developer Mode, none where that isn't the user's to change:
-    /// a page that isn't http(s), or a private window.
     pub developer_mode: Option<bool>,
-    /// The page can have a Boost (#695): an http(s) page in a regular window, outside an agent's
-    /// Space, with Settings' Boosts on. The Boost tile and the "…" menu's Boost items show then.
     pub boostable: bool,
-    /// Whether the site's Boost is on, none where it has none.
     pub boost: Option<bool>,
-    /// The Boost's arrangement (#2347): how many of its changes no longer fit, said after the
-    /// Boost's state, and why the core keeps it off, which a row of its own says, whose click is
-    /// Turn On. Each none where there's nothing to say.
     pub arrangement_misfits: Option<SharedString>,
     pub arrangement_off: Option<SharedString>,
-    /// Whether a pinned tab's or favorite's card on the site shows what's recent there (#3074), on
-    /// or not, none where it shows none: another site, or with Settings' switch off.
     pub recent: Option<bool>,
-    /// Whether agents keep the site as a sensitive one in the tab's profile (#4369), which the "…"
-    /// menu's mark says and turns, none where it can't be: a page that isn't http(s), or a
-    /// private window.
     pub sensitive: Option<bool>,
 }
 
-/// A turned-on extension, as its action is for the tab's page.
 #[derive(Clone)]
 pub struct Extension {
     pub id: SharedString,
     pub title: SharedString,
     pub icon: Option<Arc<Image>>,
-    /// It acts on the page. One that doesn't is dimmed, as in the toolbar.
     pub enabled: bool,
-    /// Its action is pinned at the URL field's end, where the grid's first tiles come from.
     pub pinned: bool,
-    /// It has an options page, which its menu opens.
     pub options: bool,
-    /// The user may remove it, which the ad blocker the browser comes with isn't.
     pub removable: bool,
 }
 
-/// An item of an extension tile's menu, the pinned action's with Move to Top.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ExtensionItem {
-    /// Makes its action the first pinned, which pins it if it isn't, so its tile leads the grid.
     MoveToTop,
     Pin,
     Unpin,
     Options,
-    /// Removes it, once the user confirms in the browser window's dialog.
     Remove,
-    /// Its details on Chrome's extensions page.
     Manage,
 }
 
 impl ExtensionItem {
-    /// For the logs.
     fn name(self) -> &'static str {
         match self {
             ExtensionItem::MoveToTop => "move-to-top",
@@ -246,7 +165,6 @@ impl ExtensionItem {
         }
     }
 
-    /// Whether the panel stays to show the grid it changes; the others close it for what they open.
     fn stays(self) -> bool {
         matches!(
             self,
@@ -255,8 +173,6 @@ impl ExtensionItem {
     }
 }
 
-/// The menu of the extension at `index` in the grid: Move to Top, which the first tile has done,
-/// then the pinned action's items, with Pin for an unpinned one.
 fn extension_items(extension: &Extension, index: usize) -> Vec<(MenuEntry, Option<ExtensionItem>)> {
     let item = |title: &'static str, run: ExtensionItem| (MenuEntry::new(title, true), Some(run));
     let mut items = vec![
@@ -283,65 +199,41 @@ fn extension_items(extension: &Extension, index: usize) -> Vec<(MenuEntry, Optio
     items
 }
 
-/// What the panel hangs from.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Place {
-    /// Its button in the URL field: the beak at the button's middle, the body under the field.
     Button {
         field: Bounds<Pixels>,
         button: Bounds<Pixels>,
     },
-    /// With the sidebar hidden, the page's top left corner, without a beak.
     Corner(Point<Pixels>),
 }
 
-/// What a click in the panel asks the host to do, once the panel has let go.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Run {
-    /// A shell command on the tab shown.
     Command(Command),
-    /// The system's share menu for the page, hanging from this, in the browser window.
     Share(Bounds<Pixels>),
-    /// Chrome's settings for the site.
     SiteSettings,
-    /// The extension's action, as a click on its toolbar button, its popup hanging from this, its
-    /// tile, in the browser window.
     Extension(SharedString, Bounds<Pixels>),
-    /// The certificate the page came with, in the system's viewer.
     Certificate,
-    /// Removes the login, once the user confirms in the browser window's dialog.
     RemoveLogin(Login),
-    /// Every login of the tab's profile, in Settings.
     Passwords,
-    /// An item of the extension's tile's menu.
     ExtensionItem(SharedString, ExtensionItem),
-    /// The page in a Space of the profile, as a link from another app lands (#2339).
     OpenInProfile(u64),
-    /// New Space's form, its Space in the profile, for one none of the user's Spaces is in.
     NewSpaceInProfile(u64),
-    /// Marks the site sensitive for agents in the tab's profile, or with false takes it off.
     Sensitive(bool),
 }
 
-/// The tab's profile and the user's others, for the footer's chip, while there's more than one
-/// (#2339). A private window has none, as its session shares none of the profile's logins.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Profiles {
     pub name: SharedString,
-    /// Each other profile: its id, its name, and whether one of the user's Spaces is in it.
     pub others: Vec<(u64, SharedString, bool)>,
 }
 
-/// An action tile. Arc's row is Share, Boost, Capture a portion and Capture the full page, each a
-/// line in TILES.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Tile {
-    /// For the logs.
     pub name: &'static str,
-    /// Its tooltip.
     pub label: &'static str,
     pub glyph: &'static str,
-    /// The glyph's size, for its ink's measured size.
     pub glyph_size: f32,
     pub run: TileRun,
 }
@@ -352,8 +244,6 @@ pub enum TileRun {
     Command(Command),
 }
 
-/// Arc's order. The captures' glyphs are Lucide's frame and page and Boost's its paintbrush,
-/// *interim*: Arc's aren't recorded.
 pub const TILES: &[Tile] = &[
     Tile {
         name: "share",
@@ -362,7 +252,6 @@ pub const TILES: &[Tile] = &[
         glyph_size: 19.5,
         run: TileRun::Share,
     },
-    // New Boost or Edit Boost, as the site has one: either opens its card.
     Tile {
         name: "boost",
         label: "Boost",
@@ -386,7 +275,6 @@ pub const TILES: &[Tile] = &[
     },
 ];
 
-/// The Lucide glyph for a permission, by Chrome's name for its type.
 pub fn glyph_for(key: &str) -> &'static str {
     match key {
         "geolocation" => "icons/map-pin.svg",
@@ -430,7 +318,6 @@ pub fn glyph_for(key: &str) -> &'static str {
     }
 }
 
-/// Chrome's settings page for the site of `url`, an http or https page's origin.
 pub fn site_settings_url(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
@@ -455,53 +342,25 @@ pub fn site_settings_url(url: &str) -> Option<String> {
     Some(format!("chrome://settings/content/siteDetails?site={site}"))
 }
 
-/// What the panel asks of its window and the core.
 pub trait Host {
-    /// Shows the panel's window over the browser window, as it draws now, with the keyboard:
-    /// `size`, its top left at `at` in the window's content, in the shape of `corners` (x, y and
-    /// radius from its top left, clockwise), which its blur and shadow take.
     fn show(&self, at: Point<Pixels>, size: Size<Pixels>, corners: &[(f32, f32, f32)]);
-    /// Makes it `height` tall, keeping its top edge, in its new shape.
     fn set_height(&self, height: f32, corners: &[(f32, f32, f32)]);
-    /// It drew a frame of its motion, at `scale` about `origin` in its window and `opacity`,
-    /// which its blur and shadow follow.
     fn drew(&self, scale: f32, opacity: f32, origin: Point<Pixels>);
-    /// It stops taking the keyboard and clicks, which the browser window gets back, as it leaves.
     fn release(&self);
-    /// Hides its window, once it has left.
     fn hide(&self);
-    /// Reads the site of `tab`'s page, which comes in `changed` and again as it changes, until
-    /// `stop_reading`.
     fn read(&self, tab: u64);
     fn stop_reading(&self);
-    /// Gives the site the permission of `kind` at `value`. The user's: agents get none.
     fn set_permission(&self, tab: u64, kind: i32, value: Value);
-    /// Sets the site's permissions back to their defaults. The user's, as above.
     fn reset_permissions(&self, tab: u64);
-    /// Takes the site's device at `index` away from it.
     fn remove_device(&self, tab: u64, index: usize);
-    /// Has the profile keep the site for Safari's engine or not, and the tab show its page there or
-    /// in Chromium. The user's, as above.
     fn set_system_engine(&self, tab: u64, on: bool);
-    /// Takes the site, set to Never in the tab's profile, off Never. The user's, as above.
     fn allow_saving(&self, tab: u64, login: &Login);
-    /// Blocks ads and trackers on the site or lets them load, and reloads the page. The user's, as
-    /// above.
     fn set_ad_blocking(&self, tab: u64, on: bool);
-    /// Turns Developer Mode on or off for the site, in the tab's profile. The user's view: agents
-    /// get none.
     fn set_developer_mode(&self, tab: u64, on: bool);
-    /// Turns the site's Boost on or off there, in the tab's profile. The user's alone, as a Boost
-    /// is.
     fn set_boost(&self, tab: u64, on: bool);
-    /// Turn On, for the site's arrangement the core keeps off as it changed outside ilo: the
-    /// user keeps it as it is. The user's alone, as a Boost is.
     fn turn_on_arrangement(&self, tab: u64);
-    /// Whether the cards of the site of `tab`'s page show what's recent there (#3074).
     fn set_recent(&self, tab: u64, on: bool, cx: &mut App);
     fn run(&self, run: Run, tab: u64, cx: &mut App);
-    /// Shows ilo's menu of `items` at `position` in the panel's window, and calls `chosen` once it
-    /// closes, with the index of the one chosen, if any.
     fn menu(
         &self,
         items: Vec<MenuEntry>,
@@ -509,59 +368,40 @@ pub trait Host {
         chosen: Box<dyn FnOnce(Option<usize>, &mut App)>,
         cx: &mut App,
     );
-    /// Shows the app's tooltip, hanging from a tile in the browser window, or takes it away.
     fn tooltip(&self, tip: Option<(SharedString, tooltip::Anchor)>, cx: &mut App);
-    /// Whether the system has a share sheet for the Share tile to open, as the tab menu's Share…
-    /// asks.
     fn has_share_sheet(&self) -> bool;
 }
 
-/// The panel for one tab, from the press that opens it until it has left.
 struct Open {
     tab: u64,
-    /// Its window's top left in the browser window.
     at: Point<Pixels>,
-    /// The beak's tip across its top, none in the corner.
     beak: Option<f32>,
-    /// The browser window's size, which tooltips stay inside.
     window: Size<Pixels>,
-    /// The tab's icon, which the header shows on its plate.
     favicon: Option<Arc<Image>>,
     extensions: Vec<Extension>,
     profiles: Option<Profiles>,
-    /// Where the header's parts went as it last drew, which its text's widths decide.
     head: Head,
-    /// The grid's order as it last drew, by id.
     drawn: Vec<SharedString>,
-    /// Where the tiles, rows and buttons were last logged.
     placed: Vec<String>,
-    /// None until the core first reports, which is when it shows.
     site: Option<Site>,
     height: f32,
-    /// The tile whose tooltip shows, as the pointer enters the next before it leaves the last.
     tip: Option<SharedString>,
-    /// When its window was first on screen, where the motion starts.
     shown: Option<Instant>,
-    /// What the keyboard's ring is on, from the first Tab or arrow until a press.
     keyed: Option<Stop>,
     settled: bool,
-    /// Once it's closing: when, and how far it had opened.
     closing: Option<(Instant, f32)>,
     _leave: Option<Task<()>>,
 }
 
-/// How far it has opened, from 0 to 1, `seconds` after it showed.
 fn opened(seconds: f32) -> f32 {
     motion::small(seconds)
 }
 
-/// How far it is still open `seconds` after it started closing `from` that far open.
 fn closed(from: f32, seconds: f32) -> f32 {
     from * (1. - motion::small(seconds))
 }
 
 impl Open {
-    /// How far it has opened, from 0 to 1.
     fn progress(&self) -> f32 {
         match self.closing {
             Some((at, from)) => closed(from, at.elapsed().as_secs_f32()),
@@ -576,36 +416,28 @@ impl Open {
                 .is_none_or(|shown| shown.elapsed().as_secs_f32() < SMALL)
     }
 
-    /// Where it grows from in its window: the beak's tip, else its top left.
     fn origin(&self) -> Point<Pixels> {
         point(px(self.beak.unwrap_or(0.)), px(0.))
     }
 
-    /// `frame`, in the panel's window, in the browser window.
     fn in_window(&self, frame: Bounds<Pixels>) -> Bounds<Pixels> {
         Bounds::new(self.at + frame.origin, frame.size)
     }
 }
 
-/// What the keyboard's ring can be on, down the panel (#1382): the connection's words while they
-/// show a certificate, the profile's chip, "…", the tiles, the site's rows a click changes, the
-/// extensions' tiles and +, and Reset permissions.
 #[derive(Clone, PartialEq, Debug)]
 enum Stop {
     Tile(&'static str),
     Extension(SharedString),
     AddExtension,
     Engine,
-    /// The site's first row, Block ads and trackers.
     AdBlocking,
     DeveloperMode,
     Boost,
     Recent,
     Arrangement,
     Passwords,
-    /// By Chrome's ContentSettingsType.
     Permission(i32),
-    /// By its place among the site's devices.
     Device(usize),
     Reset,
     Lock,
@@ -613,26 +445,19 @@ enum Stop {
     More,
 }
 
-/// Where each part of the panel goes, down its window.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Layout {
-    /// The body's top: under the beak, if it has one.
     body: f32,
     header: f32,
     tiles: f32,
-    /// "This site"'s top and its plate's, if it has rows.
     site_label: Option<f32>,
     rows: f32,
     extensions_label: f32,
     extensions: f32,
-    /// The foot's line, while Reset permissions has something to reset.
     foot: Option<f32>,
     height: f32,
 }
 
-/// The panel's layout for `site` with `extensions` tiles, under a beak or not (#4404): the header,
-/// the tiles, the site's plate, the extensions' plates, and the foot only while there's something
-/// to reset.
 fn layout(site: &Site, extensions: usize, beak: bool) -> Layout {
     let body = if beak { BEAK } else { 0. };
     let header = body + PADDING;
@@ -674,23 +499,16 @@ fn layout(site: &Site, extensions: usize, beak: bool) -> Layout {
     }
 }
 
-/// A row of the site's plate.
 #[derive(Clone, PartialEq, Debug)]
 enum Row {
-    /// Block ads and trackers, on or not.
     AdBlocking(bool),
     Switch(Switch),
-    /// Why the core keeps the Boost's arrangement off, whose click is Turn On (#2347).
     Arrangement(SharedString),
-    /// By its place among the site's permissions.
     Permission(usize),
     Device(usize),
     Passwords,
 }
 
-/// The site's plate, in its order: Block ads and trackers where it's the user's to change, the
-/// site's switches, the arrangement while the core keeps it off, the permissions that differ, the
-/// devices it was given, then Passwords.
 fn rows(site: &Site) -> Vec<Row> {
     let ad_blocking = site.ad_blocking.map(Row::AdBlocking);
     let switches = switches_of(site).into_iter().map(Row::Switch);
@@ -708,7 +526,6 @@ fn rows(site: &Site) -> Vec<Row> {
 }
 
 impl Row {
-    /// Its stop, none for one a policy sets, which takes no click.
     fn stop(&self, site: &Site) -> Option<Stop> {
         match self {
             Row::AdBlocking(_) => Some(Stop::AdBlocking),
@@ -724,8 +541,6 @@ impl Row {
         }
     }
 
-    /// Its name in the log, which check.sh clicks by: the ad blocking row is "shield", as the
-    /// tile it was.
     fn place(&self, site: &Site) -> String {
         match self {
             Row::AdBlocking(_) => "shield".into(),
@@ -738,16 +553,11 @@ impl Row {
     }
 }
 
-/// A switch special to the site, a row of its plate (#2334).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Switch {
-    /// Only while on: off, it's in "…" and the command bar.
     DeveloperMode,
-    /// Safari's engine where the profile keeps or offers it, on or not, whose click is a menu.
     Engine(bool),
-    /// The site's Boost, where it has one, on or not.
     Boost(bool),
-    /// What's recent in its pinned tabs' and favorites' cards, where it has some, on or not.
     Recent(bool),
 }
 
@@ -787,8 +597,6 @@ impl Switch {
     }
 }
 
-/// The site's switches, in their order: Developer Mode while on, Safari's engine, the Boost, what's
-/// recent in its cards.
 fn switches_of(site: &Site) -> Vec<Switch> {
     let developer_mode = (site.developer_mode == Some(true)).then_some(Switch::DeveloperMode);
     let engine = site.system_engine.map(Switch::Engine);
@@ -800,7 +608,6 @@ fn switches_of(site: &Site) -> Vec<Switch> {
         .collect()
 }
 
-/// The `index`th row's frame, of the plate from `top`.
 fn row_frame(top: f32, index: usize) -> Bounds<Pixels> {
     Bounds::new(
         point(px(PADDING), px(top + index as f32 * ROW)),
@@ -808,7 +615,6 @@ fn row_frame(top: f32, index: usize) -> Bounds<Pixels> {
     )
 }
 
-/// The panel's corners in its window, clockwise from the beak's tip, or its top left without one.
 fn corners(beak: Option<f32>, height: f32) -> Vec<(f32, f32, f32)> {
     let Some(tip) = beak else {
         let corner = |x: f32, y: f32| (x, y, RADIUS);
@@ -830,25 +636,16 @@ fn corners(beak: Option<f32>, height: f32) -> Vec<(f32, f32, f32)> {
     ]
 }
 
-/// The header's parts, which the widths of its text place (#4404).
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 struct Head {
-    /// The site's name and its connection's top, from the panel's left.
     text: Point<Pixels>,
-    /// How wide they may go, before the chip or "…".
     room: f32,
-    /// The connection's words, which take a click while there's a certificate, none for a file
-    /// or one of the browser's pages.
     lock: Option<Bounds<Pixels>>,
-    /// The profile's chip, and how wide its name shows, 0 where it gave way to the glyph.
     chip: Option<(Bounds<Pixels>, f32)>,
-    /// The chip's name is cut or gone, so its tooltip says it.
     chip_cut: bool,
     more: Bounds<Pixels>,
 }
 
-/// The connection's words under the site's name, the words table's SC1, none for a file or one of
-/// the browser's pages, which Chrome gives none.
 fn connection_words(site: &Site) -> Option<&'static str> {
     match site.connection {
         Connection::Secure => Some("Secure"),
@@ -857,11 +654,8 @@ fn connection_words(site: &Site) -> Option<&'static str> {
     }
 }
 
-/// The chip's glyph, chevron and insets, without its name.
 const CHIP_BARE: f32 = 2. * CHIP_INSET + CHIP_GLYPH + PROFILE_CHEVRON_GAP + PROFILE_CHEVRON;
 
-/// Where the header's parts go from `top`, for `site` and the `profiles`. The site's name keeps the
-/// room it needs, so the chip's name cuts first, and with too little room goes.
 fn head(
     site: &Site,
     profiles: Option<&Profiles>,
@@ -933,14 +727,12 @@ fn head(
     }
 }
 
-/// The panel's window's top left in the browser window and its beak's tip, from `place`.
 pub fn placed(place: Place, window: Size<Pixels>) -> (Point<Pixels>, Option<f32>) {
     match place {
         Place::Button { field, button } => {
             let middle = f32::from(button.center().x);
             let right = f32::from(window.width) - WINDOW_MARGIN - WIDTH;
             let left = (middle - WIDTH / 2.).min(right).max(WINDOW_MARGIN);
-            // The beak stays clear of the body's rounded corners.
             let clear = RADIUS + BEAK + BEAK_FOOT_RADIUS;
             let tip = (middle - left).clamp(clear, WIDTH - clear);
             let top = f32::from(field.bottom()) + BELOW_FIELD - BEAK;
@@ -954,7 +746,6 @@ pub struct SiteControls {
     host: Rc<dyn Host>,
     focus: FocusHandle,
     open: Option<Open>,
-    /// An assistive app asks for the tree, so the panel names what it draws.
     a11y: bool,
 }
 
@@ -962,14 +753,11 @@ struct SiteControlsWindow(WindowHandle<SiteControls>);
 
 impl Global for SiteControlsWindow {}
 
-/// Opens the panel's window, hidden, for `host` to show over the browser window, ahead of time as
-/// the command bar's is.
 pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<SiteControls>> {
     let bounds = Bounds::new(point(px(0.), px(0.)), size(px(WIDTH), px(WIDTH)));
     open_at(host, bounds, false, cx)
 }
 
-/// Opens the panel's window at `bounds`, shown if `show`, which the preview does.
 pub fn open_at(
     host: Rc<dyn Host>,
     bounds: Bounds<Pixels>,
@@ -999,7 +787,6 @@ pub fn open_at(
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // The panel's shape is drawn, over the host's blur in it.
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
@@ -1032,9 +819,6 @@ fn update(
     }
 }
 
-/// Opens the panel for the site of `tab`'s page, hanging from `place` in a browser window of
-/// `window`'s size, with the tab's `favicon` and `extensions`, once the core has read the site. If
-/// it shows, closes it instead, as its button's second press does.
 pub fn show(
     tab: u64,
     place: Place,
@@ -1051,7 +835,6 @@ pub fn show(
             .as_ref()
             .is_some_and(|open| open.closing.is_none())
         {
-            // Its button's second press.
             return panel.close(dismissal::Close::new(Why::Toggled, By::Pointer), cx);
         }
         let (at, beak) = placed(place, window);
@@ -1081,14 +864,12 @@ pub fn show(
     });
 }
 
-/// The core read the site of `tab`'s page, or it changed.
 pub fn changed(tab: u64, site: Site, cx: &mut App) {
     update(cx, |panel, window, cx| {
         let open = panel.open.as_mut();
         let Some(open) = open.filter(|open| open.tab == tab && open.closing.is_none()) else {
             return;
         };
-        // check.sh reads this line.
         log!("browser: site controls {}", describe(&site));
         let height = layout(&site, open.extensions.len(), open.beak.is_some()).height;
         let first = open.site.is_none();
@@ -1108,8 +889,6 @@ pub fn changed(tab: u64, site: Site, cx: &mut App) {
     });
 }
 
-/// The extensions the panel for `tab` lists changed, or the core first reported the unpinned ones,
-/// which it does once the panel opens.
 pub fn set_extensions(tab: u64, extensions: Vec<Extension>, cx: &mut App) {
     update(cx, |panel, _, cx| {
         let open = panel.open.as_mut();
@@ -1137,24 +916,19 @@ pub fn set_extensions(tab: u64, extensions: Vec<Extension>, cx: &mut App) {
     });
 }
 
-/// The extensions' grid for the log, by id.
 fn log_extensions(extensions: &[Extension]) {
     let ids: Vec<&str> = extensions
         .iter()
         .map(|extension| extension.id.as_ref())
         .collect();
-    // check.sh reads this line.
     log!("browser: site controls extensions {}", ids.join(" "));
 }
 
-/// The user left the panel: a click outside it, another window or another app. The host has
-/// released it already.
 pub fn dismissed(cx: &mut App) {
     let close = dismissal::Close::left(cx.active_window().is_none());
     update(cx, |panel, _, cx| panel.close(close, cx));
 }
 
-/// The tab closed, and its panel with it.
 pub fn tab_closed(tab: u64, cx: &mut App) {
     update(cx, |panel, _, cx| {
         if panel.open.as_ref().is_some_and(|open| open.tab == tab) {
@@ -1163,8 +937,6 @@ pub fn tab_closed(tab: u64, cx: &mut App) {
     });
 }
 
-/// The site for the log: Chrome's words for the connection, then each row and its value, in their
-/// order, which check.sh clicks by.
 fn describe(site: &Site) -> String {
     let ad_blocking = (site.ad_blocking.iter()).map(|&on| match on {
         true if site.ad_blocked.is_empty() => "Ad blocking On".to_string(),
@@ -1209,9 +981,6 @@ fn describe(site: &Site) -> String {
     )
 }
 
-/// The "…" menu: Arc's, its Boost items where the page can have one, ours to turn Developer
-/// Mode on, whose switch shows only while it's on (#2334), and the site's mark as sensitive for
-/// agents, checked while it is (#4369).
 fn more_items(site: &Site) -> Vec<(MenuEntry, Option<Run>)> {
     let item = |title: &'static str, run: Run| (MenuEntry::new(title, true), Some(run));
     let mut items = vec![
@@ -1228,7 +997,6 @@ fn more_items(site: &Site) -> Vec<(MenuEntry, Option<Run>)> {
         ));
     }
     if let Some(on) = site.sensitive {
-        // The words table's SS3.
         let mark = MenuEntry {
             checked: on,
             ..MenuEntry::new("Sensitive Site", true)
@@ -1252,7 +1020,6 @@ fn more_items(site: &Site) -> Vec<(MenuEntry, Option<Run>)> {
             "Manage Extensions…",
             Run::Command(Command::ManageExtensions),
         ),
-        // The browser has no add path of its own: Chrome's extensions page links its store.
         item("Add Extension…", Run::Command(Command::ManageExtensions)),
         (MenuEntry::line(), None),
         item("All Site Settings…", Run::SiteSettings),
@@ -1260,9 +1027,6 @@ fn more_items(site: &Site) -> Vec<(MenuEntry, Option<Run>)> {
     items
 }
 
-/// What an assistive app reads of a control: a button called `name`, which says it opens a menu
-/// with `menu` and is dimmed without `enabled`, and whose right-click menu it lists with
-/// `context_menu`.
 fn button_named<E: StatefulInteractiveElement>(
     element: E,
     name: impl Into<SharedString>,
@@ -1285,7 +1049,6 @@ fn button_named<E: StatefulInteractiveElement>(
         })
 }
 
-/// A switch that turns its setting on or off, read as one called `name`.
 fn switch_named<E: StatefulInteractiveElement>(element: E, name: &'static str, on: bool) -> E {
     let toggled = if on { Toggled::True } else { Toggled::False };
     element
@@ -1294,12 +1057,10 @@ fn switch_named<E: StatefulInteractiveElement>(element: E, name: &'static str, o
         .aria_toggled(toggled)
 }
 
-/// A line's name and its value, as VoiceOver reads a tab's row: "Location, Ask".
 fn said(name: &str, state: &str) -> String {
     format!("{name}, {state}")
 }
 
-/// The words the log gives `close`, which check.sh reads.
 fn words(close: dismissal::Close) -> &'static str {
     match close.why {
         Why::Toggled => "toggle",
@@ -1312,8 +1073,6 @@ fn words(close: dismissal::Close) -> &'static str {
 }
 
 impl SiteControls {
-    /// Closes the panel back into its button, giving the browser window the keyboard and the
-    /// clicks at once.
     fn close(&mut self, close: dismissal::Close, cx: &mut Context<Self>) {
         let Some(open) = self.open.as_mut().filter(|open| open.closing.is_none()) else {
             return;
@@ -1322,7 +1081,6 @@ impl SiteControls {
         self.host.release();
         self.host.stop_reading();
         self.host.tooltip(None, cx);
-        // check.sh reads this line.
         log!("browser: site controls closing ({})", words(close));
         open._leave = Some(cx.spawn(async move |panel, cx| {
             cx.background_executor()
@@ -1330,7 +1088,6 @@ impl SiteControls {
                 .await;
             panel
                 .update(cx, |panel, cx| {
-                    // Unless it opened again meanwhile.
                     if panel
                         .open
                         .as_ref()
@@ -1346,8 +1103,6 @@ impl SiteControls {
         cx.notify();
     }
 
-    /// Closes the panel, then has the host do `run`, so what it opens gets the keyboard from the
-    /// browser window.
     fn run(&mut self, name: &str, run: Run, by: By, cx: &mut Context<Self>) {
         let Some(tab) = self
             .open
@@ -1357,14 +1112,11 @@ impl SiteControls {
         else {
             return;
         };
-        // check.sh reads this line.
         log!("browser: site controls run {name}");
         self.close(dismissal::Close::new(Why::Chosen, by), cx);
         self.host.run(run, tab, cx);
     }
 
-    /// Runs `tile`. ⌥ on Capture Full Page captures in Portrait Mode on the background kept, as
-    /// Arc's ⌥-click on its Portrait Mode skips the panel.
     fn run_tile(
         &mut self,
         tile: Tile,
@@ -1388,7 +1140,6 @@ impl SiteControls {
         self.run(tile.name, run, by, cx);
     }
 
-    /// Shows the permission's values in a menu at `position`, and sets the one chosen.
     fn choose_value(
         &mut self,
         permission: Permission,
@@ -1411,11 +1162,9 @@ impl SiteControls {
             };
             panel
                 .update(cx, |panel, _| {
-                    // Unless the panel closed or went to another tab while the menu showed.
                     let open = panel.open.as_ref();
                     let still = open.is_some_and(|open| open.tab == tab && open.closing.is_none());
                     if still && value != permission.value {
-                        // check.sh reads this line.
                         log!(
                             "browser: site controls set {} {}",
                             permission.name,
@@ -1429,7 +1178,6 @@ impl SiteControls {
         self.host.menu(items, position, chosen, cx);
     }
 
-    /// Shows the device's menu at `position`: Remove, which takes it away from the site.
     fn choose_device(
         &mut self,
         index: usize,
@@ -1455,7 +1203,6 @@ impl SiteControls {
                                 .is_some_and(|site| site.devices.get(index) == Some(&device))
                     });
                     if still {
-                        // check.sh reads this line.
                         log!("browser: site controls remove device {}", device.name);
                         panel.host.remove_device(tab, index);
                     }
@@ -1466,8 +1213,6 @@ impl SiteControls {
             .menu(vec![MenuEntry::new("Remove", true)], position, chosen, cx);
     }
 
-    /// Shows the profile chip's menu at `position`: this page in each other profile, or New Space
-    /// in one none of the user's Spaces is in, and runs the item chosen.
     fn profiles(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(profiles) = self.open.as_ref().and_then(|open| open.profiles.clone()) else {
             return;
@@ -1492,7 +1237,6 @@ impl SiteControls {
             else {
                 return;
             };
-            // The menu doesn't say who chose.
             panel
                 .update(cx, |panel, cx| panel.run(&name, run, By::Pointer, cx))
                 .ok();
@@ -1500,7 +1244,6 @@ impl SiteControls {
         self.host.menu(items, position, chosen, cx);
     }
 
-    /// Shows the "…" menu at `position`, and runs the item chosen.
     fn more(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(site) = self.open.as_ref().and_then(|open| open.site.as_ref()) else {
             return;
@@ -1517,7 +1260,6 @@ impl SiteControls {
                 return;
             };
             let name = titles[index].to_string();
-            // The menu doesn't say who chose.
             panel
                 .update(cx, |panel, cx| panel.run(&name, run, By::Pointer, cx))
                 .ok();
@@ -1525,8 +1267,6 @@ impl SiteControls {
         self.host.menu(items, position, chosen, cx);
     }
 
-    /// Shows the engine row's menu at `position`: On and Off, the one it is checked, and the other
-    /// turns it so.
     fn choose_engine(&mut self, on: bool, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(tab) = self.open.as_ref().map(|open| open.tab) else {
             return;
@@ -1555,7 +1295,6 @@ impl SiteControls {
                     let open = panel.open.as_ref();
                     if open.is_some_and(|open| open.tab == tab && open.closing.is_none()) {
                         let title = if turn_on { "On" } else { "Off" };
-                        // check.sh reads this line.
                         log!("browser: site controls set {ENGINE_NAME} {title}");
                         panel.host.set_system_engine(tab, turn_on);
                     }
@@ -1565,8 +1304,6 @@ impl SiteControls {
         self.host.menu(items.to_vec(), position, chosen, cx);
     }
 
-    /// Shows the Passwords row's menu at `position`: Remove for each login, which closes the panel
-    /// for the browser window's dialog to ask, Never's way back, and every login in Settings.
     fn choose_login(
         &mut self,
         logins: Vec<Login>,
@@ -1594,7 +1331,6 @@ impl SiteControls {
                             panel.run("remove-login", Run::RemoveLogin(login), By::Pointer, cx)
                         }
                         passwords::Action::Allow(login) => {
-                            // check.sh reads this line.
                             log!("browser: site controls allow saving {}", login.site);
                             panel.host.allow_saving(tab, &login);
                         }
@@ -1608,8 +1344,6 @@ impl SiteControls {
         self.host.menu(items, position, chosen, cx);
     }
 
-    /// Shows the menu of the extension at `index` in the grid at `position`. Pinning and Move to
-    /// Top keep the panel, whose grid the core redraws; the others close it for what they open.
     fn extension_menu(&mut self, index: usize, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(open) = self.open.as_ref().filter(|open| open.closing.is_none()) else {
             return;
@@ -1634,7 +1368,6 @@ impl SiteControls {
                     let run = Run::ExtensionItem(id.clone(), item);
                     match item.stays() {
                         true => {
-                            // check.sh reads this line.
                             log!("browser: site controls extension {} {id}", item.name());
                             panel.host.run(run, tab, cx);
                         }
@@ -1649,11 +1382,8 @@ impl SiteControls {
         self.host.menu(items, position, chosen, cx);
     }
 
-    /// Turns blocking on the site the other way. The core reloads the page and reports the site
-    /// again, which redraws the row.
     fn toggle_ad_blocking(&mut self, on: bool, cx: &mut Context<Self>) {
         if let Some(open) = self.open.as_ref().filter(|open| open.closing.is_none()) {
-            // check.sh reads this line.
             log!(
                 "browser: site controls set ad blocking {}",
                 if on { "on" } else { "off" }
@@ -1663,11 +1393,8 @@ impl SiteControls {
         }
     }
 
-    /// Turns Developer Mode for the site the other way. The core reports the site again, which
-    /// redraws the row, and each of its tabs.
     fn toggle_developer_mode(&mut self, on: bool, cx: &mut Context<Self>) {
         if let Some(open) = self.open.as_ref().filter(|open| open.closing.is_none()) {
-            // check.sh reads this line.
             log!(
                 "browser: site controls set developer mode {}",
                 if on { "on" } else { "off" }
@@ -1677,8 +1404,6 @@ impl SiteControls {
         }
     }
 
-    /// Turns the site's Boost the other way. The app keeps it, not the core, so the row shows it at
-    /// once.
     fn toggle_boost(&mut self, on: bool, cx: &mut Context<Self>) {
         let Some(open) = self.open.as_mut().filter(|open| open.closing.is_none()) else {
             return;
@@ -1695,7 +1420,6 @@ impl SiteControls {
         cx.notify();
     }
 
-    /// What's recent in the site's cards, on this device (#3074).
     fn toggle_recent(&mut self, on: bool, cx: &mut Context<Self>) {
         let Some(open) = self.open.as_mut().filter(|open| open.closing.is_none()) else {
             return;
@@ -1712,7 +1436,6 @@ impl SiteControls {
         cx.notify();
     }
 
-    /// The arrangement's row: Turn On. The app keeps it, so the row goes at once.
     fn turn_on_arrangement(&mut self, cx: &mut Context<Self>) {
         let Some(open) = self.open.as_mut().filter(|open| open.closing.is_none()) else {
             return;
@@ -1738,7 +1461,6 @@ impl SiteControls {
         }
     }
 
-    /// Hangs the tooltip saying `text` from `frame` in the panel's window, or takes it away.
     fn tooltip(&mut self, text: SharedString, frame: Bounds<Pixels>, hovered: bool, cx: &mut App) {
         let Some(open) = self.open.as_mut().filter(|open| open.closing.is_none()) else {
             return;
@@ -1753,8 +1475,6 @@ impl SiteControls {
         }
     }
 
-    /// The stops the keyboard goes over, in their order down the panel, each with its frame in the
-    /// panel's window, which a menu hangs from.
     fn stops(&self) -> Vec<(Stop, Bounds<Pixels>)> {
         let Some(open) = self.open.as_ref().filter(|open| open.closing.is_none()) else {
             return Vec::new();
@@ -1791,8 +1511,6 @@ impl SiteControls {
         stops
     }
 
-    /// Where each tile, row and button is, by name, as the middle of its frame in the browser
-    /// window, such as "line Location at 207 252".
     fn places(&self) -> Vec<String> {
         let Some(open) = self.open.as_ref() else {
             return Vec::new();
@@ -1831,8 +1549,6 @@ impl SiteControls {
         places
     }
 
-    /// Moves the ring to the next stop, or the one before, round from the last to the first if
-    /// `round`, else stopping at the ends. From none it goes to the first, or back from the last.
     fn key_step(&mut self, forward: bool, round: bool, cx: &mut Context<Self>) {
         let stops = self.stops();
         let Some(open) = self.open.as_ref().filter(|_| !stops.is_empty()) else {
@@ -1865,12 +1581,10 @@ impl SiteControls {
         self.key_to(stop, frame, cx);
     }
 
-    /// Rings `stop`, naming a tile that shows a glyph alone with its tooltip.
     fn key_to(&mut self, stop: Stop, frame: Bounds<Pixels>, cx: &mut Context<Self>) {
         let Some(open) = self.open.as_mut() else {
             return;
         };
-        // check.sh reads this line.
         log!("browser: site controls keyed {stop:?}");
         let tip = match &stop {
             Stop::Tile(name) => TILES
@@ -1883,7 +1597,6 @@ impl SiteControls {
                 .find(|each| &each.id == id)
                 .map(|each| each.title.clone()),
             Stop::AddExtension => Some("Add Extension".into()),
-            // A chip whose name gave way names it in its tooltip.
             Stop::Profile => (open.profiles.as_ref())
                 .filter(|_| open.head.chip_cut)
                 .map(|profiles| profiles.name.clone()),
@@ -1899,8 +1612,6 @@ impl SiteControls {
         cx.notify();
     }
 
-    /// Space or return: what a click on the ringed stop does, a menu opening under it with its
-    /// first item highlighted, as a menu from the keyboard does.
     fn key_press(&mut self, cx: &mut Context<Self>) {
         let stops = self.stops();
         let Some(open) = self.open.as_ref() else {
@@ -1963,12 +1674,10 @@ impl SiteControls {
             Stop::More => self.more(under, cx),
         }
         if menu {
-            // After the host's own show, which waits for the overlays to open for a shortcut.
             cx.defer(crate::menu::highlight_first);
         }
     }
 
-    /// The keyboard's ring, Focus Sidebar's, if it's on `stop`: inside its plate.
     fn ring(&self, stop: &Stop, cx: &App) -> Option<gpui::Div> {
         let keyed = self.open.as_ref().and_then(|open| open.keyed.as_ref());
         if keyed != Some(stop) {
@@ -1984,9 +1693,6 @@ impl SiteControls {
         )
     }
 
-    /// The tiles the panel shows for `site`, closed up from the left. Without a share sheet, as on
-    /// Linux, Share would do nothing, so it goes, and Boost goes where the page can have none,
-    /// leaving the row's right end empty.
     fn tiles(&self, site: &Site) -> Vec<Tile> {
         let share = self.host.has_share_sheet();
         (TILES.iter())
@@ -1996,8 +1702,6 @@ impl SiteControls {
             .collect()
     }
 
-    /// The `index`th tile's frame at `y`. The platform's tiles share the row's width equally, on
-    /// whole points: four of 48 on the Mac, three of 66.7 without a share sheet (#4404).
     fn action_frame(&self, index: usize, y: f32) -> Bounds<Pixels> {
         let share = self.host.has_share_sheet();
         let slots = (TILES.iter())
@@ -2038,7 +1742,6 @@ impl SiteControls {
             .into_any_element()
     }
 
-    /// The extensions' tiles, then the + tile, four to a row.
     fn extensions(&self, open: &Open, y: f32, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let palette = palette::current(cx);
         let plate = |id: SharedString, index: usize| {
@@ -2104,8 +1807,6 @@ impl SiteControls {
         tiles
     }
 
-    /// The header (#4404): the site's icon on its plate, its name, the connection in quiet words
-    /// under it, which open the certificate while there's one, the profile's chip, and "…".
     fn header(
         &self,
         open: &Open,
@@ -2158,7 +1859,6 @@ impl SiteControls {
                     button_named(lock, words, (false, site.certificate, false))
                 })
                 .when(!site.certificate, |lock| {
-                    // Nothing to show: it takes no pointer's plate and no click.
                     lock.hover(|style| style.bg(gpui::transparent_black()))
                         .active(|style| style.bg(gpui::transparent_black()))
                 })
@@ -2258,9 +1958,6 @@ impl SiteControls {
         parts
     }
 
-    /// A row of the site's plate at `frame`: its glyph, its name, then at the right its value in
-    /// the secondary ink, which gives way first, with a chevron where a click opens a menu, or a
-    /// switch.
     #[allow(clippy::too_many_arguments)]
     fn line(
         palette: &Palette,
@@ -2293,7 +1990,6 @@ impl SiteControls {
                     .text_color(palette.on_overlay(TEXT))
                     .child(name),
             )
-            // No empty cell where there's no value, whose gap would cut the name.
             .children(value.map(|value| {
                 div()
                     .flex_none()
@@ -2317,8 +2013,6 @@ impl SiteControls {
             })
     }
 
-    /// The site's plate from `top`: its rows, with hairlines between them from the names' edge. One
-    /// a policy sets takes no click, so it reads as dimmed.
     fn rows(
         &self,
         site: &Site,
@@ -2358,7 +2052,6 @@ impl SiteControls {
                         switch.name().to_lowercase().replace(' ', "-")
                     );
                     let (value, end) = match switch {
-                        // Its click is a menu of On and Off.
                         Switch::Engine(on) => {
                             (Some(if on { "On" } else { "Off" }.into()), End::Chevron)
                         }
@@ -2385,8 +2078,6 @@ impl SiteControls {
                         ))
                         .children(self.ring(&switch.stop(), cx))
                 }
-                // An arrangement that changed outside ilo, kept off, and why: a click is Turn On
-                // (#2347).
                 Row::Arrangement(off) => line(
                     "site-arrangement".into(),
                     ARRANGEMENT,
@@ -2483,8 +2174,6 @@ impl SiteControls {
         elements
     }
 
-    /// The foot, while Reset permissions has something to reset: a line under the extensions, and
-    /// its row.
     fn foot(
         &self,
         site: &Site,
@@ -2537,16 +2226,13 @@ impl SiteControls {
     }
 }
 
-/// What a row of the site's plate ends with.
 #[derive(Clone, Copy)]
 enum End {
     Nothing,
-    /// Its click opens a menu.
     Chevron,
     Switch(bool),
 }
 
-/// The `index`th extension's tile, or the + after them, in the grid from `top`.
 fn extension_frame(top: f32, index: usize) -> Bounds<Pixels> {
     let (column, line) = (index % EXTENSIONS_PER_ROW, index / EXTENSIONS_PER_ROW);
     let x = PADDING + column as f32 * (TILE_WIDTH + GAP);
@@ -2556,7 +2242,6 @@ fn extension_frame(top: f32, index: usize) -> Bounds<Pixels> {
     )
 }
 
-/// Reset permissions' row, under the foot's line at `line`.
 fn foot_frame(line: f32) -> Bounds<Pixels> {
     Bounds::new(
         point(px(PADDING), px(line + FOOT_BELOW)),
@@ -2580,18 +2265,15 @@ impl Render for SiteControls {
             .on_action(cx.listener(|panel, _: &StopDown, _, cx| panel.key_step(true, false, cx)))
             .on_action(cx.listener(|panel, _: &StopUp, _, cx| panel.key_step(false, false, cx)))
             .on_action(cx.listener(|panel, _: &Press, _, cx| panel.key_press(cx)))
-            // A press takes the ring away, as in the theme picker.
             .on_any_mouse_down(cx.listener(|panel, _, _, cx| {
                 if let Some(open) = panel.open.as_mut().filter(|open| open.keyed.is_some()) {
                     open.keyed = None;
                     cx.notify();
                 }
             }))
-            // A tooltip shows once the pointer rests (tooltip.rs).
             .on_mouse_move(|_, _, cx| crate::tooltip::moved(cx))
             .size_full()
             .font_family(crate::face::UI);
-        // The header's parts first, which its text's widths place and the log names.
         let system = window.text_system().clone();
         if let Some(open) = self.open.as_mut() {
             if let Some(site) = open.site.as_ref() {
@@ -2606,8 +2288,6 @@ impl Render for SiteControls {
         let Some(site) = open.site.clone() else {
             return root;
         };
-        // AppKit puts the window on screen some frames after it's asked to, and only then does
-        // GPUI draw it, so the motion starts there rather than skip its start.
         if open.shown.is_none() && window.is_visible() {
             open.shown = Some(Instant::now());
         }
@@ -2624,21 +2304,18 @@ impl Render for SiteControls {
             self.host.drew(scale, progress, origin);
         }
         if open.settled && places != open.placed {
-            // check.sh reads these lines, before "settled", to click by name.
             for place in &places {
                 log!("browser: site controls {place}");
             }
             open.placed = places;
         }
         if settling {
-            // check.sh reads this line.
             log!("browser: site controls settled");
         }
         let ids: Vec<SharedString> = (open.extensions.iter())
             .map(|each| each.id.clone())
             .collect();
         if ids != open.drawn {
-            // check.sh reads this line.
             log!("browser: site controls drew extensions {}", ids.join(" "));
             open.drawn = ids;
         }
@@ -2660,8 +2337,6 @@ impl Render for SiteControls {
                 if let Ok(path) = fill.build() {
                     window.paint_path(path, overlay);
                 }
-                // The popover level's rim in the palette's ink, 1 pt inside the edge; its outline
-                // and shadow are the host's, round the window.
                 let mut edge = PathBuilder::stroke(px(1.));
                 icon_picker::outline(&mut edge, bounds.origin, &shape, 0.5);
                 if let Ok(path) = edge.build() {

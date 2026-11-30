@@ -1,8 +1,3 @@
-//! The find bar, over the top right of the page. GPUI can't draw over the page's native view, so
-//! each browser window's bar is a window of its own that the host shows over it, as its child,
-//! while the tab shown has find in page open. The core keeps each tab's find; the bar shows the
-//! shown tab's.
-
 use std::{cell::RefCell, collections::HashMap, ffi::CString, ffi::c_void, rc::Rc};
 
 use browser::{
@@ -24,8 +19,6 @@ use crate::{bc, platform};
 
 actions!(find_bar, [FindNext, FindPrevious, SelectAll, Close]);
 
-// Arc's bar (docs/ux-spec.md › Find in page): 300 × 32, radius 6, 10 in from the card's top right
-// corner, so twice the card's inset from the window's.
 use browser::tokens::find_bar::HEIGHT;
 use browser::tokens::find_bar::RADIUS;
 use browser::tokens::find_bar::WIDTH;
@@ -49,15 +42,11 @@ use browser::tokens::text;
 pub use browser::find_status::Find;
 
 thread_local! {
-    // Every tab's. Kept out of GPUI's entities, so a tab closing inside a GPUI update drops its own.
     static FINDS: RefCell<HashMap<u64, Find>> = RefCell::new(HashMap::new());
 }
 
-/// Where the bar's top left is in the browser window, and that window's size, as the shell lays
-/// the page out.
 type Place = Rc<dyn Fn(&App) -> Option<(Point<Pixels>, Size<Pixels>)>>;
 
-/// A button that names itself and its key in the tooltip, as the header's buttons do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Named {
     Previous,
@@ -66,7 +55,6 @@ enum Named {
 }
 
 impl Named {
-    /// Its name and the key that does what it does, as the bar binds it.
     fn named(self) -> (&'static str, &'static str) {
         match self {
             Named::Previous => ("Previous", "shift-cmd-g"),
@@ -77,33 +65,21 @@ impl Named {
 }
 
 pub struct FindBar {
-    /// The core's id of the browser window the bar is over.
     browser: bc::bc_id,
-    /// The UI's view of the browser window the bar is over.
     ui_view: *mut c_void,
     place: Place,
-    /// Where each button that names itself was last drawn, in the bar.
     frames: Rc<RefCell<HashMap<Named, Bounds<Pixels>>>>,
-    /// The button whose tooltip the bar asked for, until the pointer leaves it or something ends
-    /// it.
     tipped: Option<Named>,
     input: Entity<TextInput>,
-    /// The tab the window shows, whose find this bar is.
     tab: u64,
-    /// What the page was last asked to find, so a change that leaves the text as it was doesn't
-    /// search again.
     searched: String,
 }
 
-/// Each browser window's bar, by the core's id of the window.
 #[derive(Default)]
 struct FindBars(HashMap<bc::bc_id, WindowHandle<FindBar>>);
 
 impl Global for FindBars {}
 
-/// Opens the find bar's window for the browser window `browser`, whose UI draws in `ui_view`,
-/// hidden, ahead of time as the command bar does, and returns its window. `corner` gives the
-/// shell's `at_page_corner`, where the host puts the bar.
 pub fn open(
     browser: bc::bc_id,
     ui_view: *mut c_void,
@@ -111,9 +87,7 @@ pub fn open(
     cx: &mut App,
 ) -> Option<AnyWindowHandle> {
     let place: Place = Rc::new(move |cx| corner(cx, RIGHT, TOP, WIDTH));
-    // The keys are bound once, for every window's bar.
     if !cx.has_global::<FindBars>() {
-        // The browser's ⌘G, ⇧⌘G and ⌘F, for the bar while it has the keyboard.
         let key = |key, action| crate::shell::view_binding(key, action, "FindBar", cx);
         let mac_keys = [
             key("cmd-g", Box::new(FindNext)),
@@ -146,12 +120,10 @@ pub fn open(
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // The bar's rounded shape is drawn, and the shadow takes it.
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
     let window = cx.open_window(options, |window, cx| {
-        // The bar is dark in every look, so its placeholder is one colour.
         let input = cx.new(|cx| {
             TextInput::new("Find in page", cx).follows(|_| Colors::placeholder(rgba(PLACEHOLDER)))
         });
@@ -188,15 +160,12 @@ pub fn open(
     }
 }
 
-/// Forgets the bar of the browser window `browser`, which closed.
 pub fn window_closed(browser: bc::bc_id, cx: &mut App) {
     if cx.has_global::<FindBars>() {
         cx.global_mut::<FindBars>().0.remove(&browser);
     }
 }
 
-/// Whether the find bar over the browser window `browser` has the keyboard: it shows, its window
-/// has the keyboard and its field has it. One the user left for the page, still showing, doesn't.
 pub fn typing(browser: bc::bc_id, cx: &mut App) -> bool {
     let Some(window) = window(browser, cx) else {
         return false;
@@ -210,14 +179,11 @@ pub fn typing(browser: bc::bc_id, cx: &mut App) -> bool {
         .unwrap_or(false)
 }
 
-/// The bar over the browser window `browser`.
 fn window(browser: bc::bc_id, cx: &App) -> Option<WindowHandle<FindBar>> {
     cx.try_global::<FindBars>()
         .and_then(|bars| bars.0.get(&browser).copied())
 }
 
-/// Opens `tab`'s find bar over the browser window `browser`, or selects its text if it's open, and
-/// gives it the keyboard.
 pub fn show(browser: bc::bc_id, tab: u64, cx: &mut App) {
     let Some(window) = window(browser, cx).filter(|_| tab != 0) else {
         return;
@@ -238,13 +204,6 @@ pub fn show(browser: bc::bc_id, tab: u64, cx: &mut App) {
     let Ok(ui_view) = ui_view else {
         return;
     };
-    // On Windows the field takes a character only once the bar has drawn with it, which a bar the
-    // host shows for the first time hasn't: the keys held since the shortcut, given as the bar
-    // takes the keyboard, came before its first frame, and the first was lost (#1917). So the bar
-    // shows first and takes the keyboard, and with it the held keys, once it has drawn: from a task
-    // its next frame starts, outside the frame, as taking the keyboard tells its window at once.
-    // Until then the keys are held, as only a shortcut the page gets first holds them: from the UI,
-    // keys typed before that frame went to the browser window and were lost.
     #[cfg(target_os = "windows")]
     {
         unsafe { platform::host_hold_keys() };
@@ -262,8 +221,6 @@ pub fn show(browser: bc::bc_id, tab: u64, cx: &mut App) {
     unsafe { platform::host_show_find_bar(ui_view, true) };
 }
 
-/// Goes to `tab`'s next match, or the one before, opening its find bar over the browser window
-/// `browser` if it's closed, as Chrome's ⌘G does.
 pub fn find_next(browser: bc::bc_id, tab: u64, forward: bool, cx: &mut App) {
     let open = FINDS.with_borrow(|finds| finds.get(&tab).is_some_and(|find| find.open));
     if !open {
@@ -277,8 +234,6 @@ pub fn find_next(browser: bc::bc_id, tab: u64, forward: bool, cx: &mut App) {
     }
 }
 
-/// The browser window `browser` shows `tab`, or no page (0): its bar shows the tab's find if
-/// that's open.
 pub fn tab_shown(browser: bc::bc_id, tab: u64, cx: &mut App) {
     let Some(window) = window(browser, cx) else {
         return;
@@ -310,9 +265,7 @@ pub fn tab_shown(browser: bc::bc_id, tab: u64, cx: &mut App) {
     }
 }
 
-/// The core reports `tab`'s find.
 pub fn changed(tab: u64, find: Find, cx: &mut App) {
-    // check.sh reads these lines.
     if find.open {
         log!(
             "browser: find {tab} open {} of {} {}",
@@ -340,7 +293,6 @@ pub fn changed(tab: u64, find: Find, cx: &mut App) {
             })
             .ok()
             .flatten();
-        // A tab going to another page closes its find bar.
         if let Some(ui_view) = shown
             && !open
         {
@@ -349,14 +301,11 @@ pub fn changed(tab: u64, find: Find, cx: &mut App) {
     }
 }
 
-/// `tab` closed.
 pub fn forget(tab: u64) {
     FINDS.with_borrow_mut(|finds| finds.remove(&tab));
 }
 
-/// Opens `tab`'s find in the core and returns its text.
 fn open_find(tab: u64) -> String {
-    // Long enough for most, so the core opens it once.
     let mut text = vec![0u8; 256];
     let length = unsafe { bc::bc_tab_find_open(tab, text.as_mut_ptr().cast(), text.len()) };
     if length >= text.len() {
@@ -374,8 +323,6 @@ fn find(tab: u64, text: &str, forward: bool) {
 }
 
 impl FindBar {
-    /// Finds the text as the user types it, as Chrome's find bar does, once an input method has
-    /// committed it.
     fn edited(&mut self, cx: &mut Context<Self>) {
         let Some(text) = self.input.read(cx).committed_change(&self.searched) else {
             return;
@@ -397,16 +344,12 @@ impl FindBar {
             .update(cx, |input, cx| input.reset(text, window, cx));
     }
 
-    /// Escape closes the bar, unless it was an input method's, composing in its field (dismissal's
-    /// rule).
     fn escape(&mut self, _: &Close, window: &mut Window, cx: &mut Context<Self>) {
         if browser::dismissal::Close::escape_from([&self.input.clone()], cx).is_some() {
             self.close(&Close, window, cx);
         }
     }
 
-    /// ↩ and ⇧↩ find the next match and the one before, unless it was an input method's,
-    /// composing in the field. ⌘G and ⇧⌘G are the same actions, and wait for a composition alike.
     fn find_key(&mut self, forward: bool, cx: &mut Context<Self>) {
         if browser::dismissal::submits([&self.input.clone()], cx) {
             self.find_next(forward, cx);
@@ -427,14 +370,10 @@ impl FindBar {
         });
     }
 
-    /// What the page found for the text, once it has looked: which match of how many, or none,
-    /// while the tab's find is open.
     fn found(&self) -> Option<(i32, i32)> {
         FINDS.with_borrow(|finds| finds.get(&self.tab).and_then(Find::found))
     }
 
-    /// The pointer has come onto or left `button`, whose tooltip names it and its key, hanging
-    /// from it in the browser window, as Peek's buttons' do.
     fn hover(&mut self, button: Named, hovered: bool, cx: &mut Context<Self>) {
         let frame = self
             .frames
@@ -449,8 +388,6 @@ impl FindBar {
                     .into_iter()
                     .map(Into::into)
                     .collect();
-                // The frame is in the bar's window, which has the margin round the bar that its
-                // shadow draws in on Windows; the bar's place is the bar's own.
                 let margin = Level::Popover.panel_margin();
                 let in_bar = frame.origin - point(px(margin.sides), px(margin.above));
                 let anchor = Anchor::under(Bounds::new(origin + in_bar, frame.size), window);
@@ -466,22 +403,17 @@ impl FindBar {
                     cx,
                 );
             }
-            // Unless the pointer went from it onto another button, whose tooltip took its place.
             _ if self.tipped == Some(button) => self.end_tip(cx),
             _ => {}
         }
     }
 
-    /// Ends the tooltip of the button it asked for one for, if any: the pointer left, or a click,
-    /// a key or the bar going ends it.
     fn end_tip(&mut self, cx: &mut App) {
         if self.tipped.take().is_some() {
             tooltip::dismiss(cx);
         }
     }
 
-    /// Makes `button`, the bar's button that names itself, say so under the pointer, and keeps
-    /// where it's drawn for its tooltip.
     fn named(
         &self,
         button: gpui::Stateful<gpui::Div>,
@@ -508,8 +440,6 @@ impl FindBar {
             )
     }
 
-    /// A 28 pt button with `icon`, which dims while it can't be used, and which an assistive app
-    /// reads as `name`, its tooltip's, if it's asked for the tree.
     fn button(
         id: &'static str,
         icon: &'static str,
@@ -555,12 +485,10 @@ impl Render for FindBar {
         let a11y = window.is_a11y_active();
         let found = self.found();
         let status = find_status::count(found);
-        // check.sh reads these lines.
         log!(
             "browser: find bar drew \"{}\" {status}",
             self.input.read(cx).text()
         );
-        // Arc's previous and next, or "NOT FOUND" in their place.
         let enabled = found.is_some_and(|(_, matches)| matches != 0);
         let not_found = found.is_some() && !enabled;
         let previous = Named::Previous.named().0;
@@ -602,7 +530,6 @@ impl Render for FindBar {
                     .size(px(GLYPH))
                     .text_color(rgba(GLYPH_COLOR)),
             );
-        // The browser's shortcuts work here too, below the bar's own keys.
         div()
             .key_context(shell::KEY_CONTEXT)
             .size_full()
@@ -611,7 +538,6 @@ impl Render for FindBar {
                 Level::Popover.in_window(
                     div()
                         .key_context("FindBar")
-                        // A key ends a button's tooltip, as a click does.
                         .capture_key_down(cx.listener(|bar, _, _, cx| bar.end_tip(cx)))
                         .on_action(cx.listener(|bar, _: &FindNext, _, cx| bar.find_key(true, cx)))
                         .on_action(
@@ -642,9 +568,6 @@ impl Render for FindBar {
                         .when(!not_found, |bar| bar.child(previous).child(next))
                         .child(divider)
                         .child(close)
-                        // The popover level's rim, its own layer so the border doesn't move the bar's
-                        // parts. Its shadow is the window's, which the Mac's host takes from the
-                        // system, or on Windows the bar's own, round it in the window.
                         .child(
                             div()
                                 .absolute()

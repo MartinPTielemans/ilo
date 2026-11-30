@@ -1,21 +1,11 @@
-# The Windows packages for a release (#454), as the run's `windows-packages` artifact: the MSIX for
-# the Microsoft Store and the per-user installer for winget, both unsigned for 0.1.0
-# (app/platform/windows/package/package.sh), with winget's manifests for that installer. Built from
-# Browser.dll and the newest Windows engine release in the commit's history, which
-# engine-windows-cross.yml publishes. Without one there is Browser.dll alone, linked against the
-# core's API, to try the packaging: what it packs doesn't run, and the run's summary says so.
-# GitHub's hosted runners only, by hand or on a push that changes the packaging, never on a pull
-# request.
 name: Windows packages
 
 on:
   workflow_dispatch:
-  # Branches only: an engine release's tag, pushed with the owner's token, starts nothing here.
   push:
     branches: ['**']
     paths:
       - app/platform/windows/package/**
-      # A Board's page, which package.sh copies in with copy-board.sh.
       - app/board/**
       - app/copy-board.sh
       - app/branding/windows-store.ini
@@ -39,18 +29,14 @@ jobs:
         shell: bash
         working-directory: app
     steps:
-      # setup.sh and the patches it applies need the repository's line endings.
       - run: git config --global core.autocrlf false
         working-directory: .
-      # With its history, where fetch.sh finds the engine release nearest the commit.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - run: rustup update stable --no-self-update
 
-      # Every ref reads main's build cache, and main alone saves one: a copy saved by each
-      # branch pushed main's out of the repository's 10 GB (#1969).
       - id: cache
         uses: actions/cache/restore@v4
         with:
@@ -63,8 +49,6 @@ jobs:
 
       - run: ./setup.sh
 
-      # Browser.dll links chrome.dll's import library. Without an engine, one made from the core's
-      # API (core/public/browser_core.h) stands in for it.
       - name: Engine
         run: |
           if [ -f .deps/engine/chrome.exe ]; then
@@ -88,8 +72,6 @@ jobs:
         working-directory: app/windows
         run: |
           cargo build --release --features prod
-          # The bridge an agent's MCP client runs, which package.sh puts beside Browser.dll, and the
-          # ilo command an agent in a terminal runs, which it puts in bin.
           cargo build --release --features prod --manifest-path ../Cargo.toml --bin mcp-bridge --bin ilo-command --target-dir target
 
       - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
@@ -109,7 +91,6 @@ jobs:
         run: |
           platform/windows/package/package.sh "$RUNNER_TEMP/windows-packages" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # For the installer a release at tag v<version> would publish. Not for Browser.dll alone.
       - name: winget manifests
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)

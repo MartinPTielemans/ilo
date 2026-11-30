@@ -3,8 +3,6 @@ import Network
 
 @testable import ilo
 
-/// A web server on this machine alone, for the pages a test makes up: it answers each request as
-/// the test says, and keeps what was asked of it.
 nonisolated final class Loopback: @unchecked Sendable {
   struct Request: Sendable {
     var method: String
@@ -17,10 +15,8 @@ nonisolated final class Loopback: @unchecked Sendable {
     var status = 200
     var headers: [String: String] = [:]
     var body = Data()
-    /// Keeps the body's end back until a test says, as a slow file's is.
     var held: Held?
 
-    /// A file to keep, under a name: what a link to a download answers with.
     static func file(_ name: String, _ body: Data, type: String = "application/octet-stream", held: Held? = nil) -> Response {
       Response(headers: ["Content-Type": type, "Content-Disposition": "attachment; filename=\"\(name)\""], body: body, held: held)
     }
@@ -31,15 +27,12 @@ nonisolated final class Loopback: @unchecked Sendable {
     }
   }
 
-  /// The first bytes of a body go at once; the rest when the gate opens, or the connection is
-  /// dropped then, as a network that went away drops it.
   struct Held: Sendable {
     var first: Int
     var gate: Gate
     var drops = false
   }
 
-  /// Opened once by a test, to let what waits on it go on.
   final class Gate: @unchecked Sendable {
     private let lock = NSLock()
     private var isOpen = false
@@ -67,13 +60,10 @@ nonisolated final class Loopback: @unchecked Sendable {
   private let queue = DispatchQueue(label: "loopback")
   private let lock = NSLock()
   private var seen: [Request] = []
-  /// What each request gets. Nothing is a connection closed with no answer.
   private let answer: @Sendable (Request) -> Response?
   var port: UInt16 { listener.port?.rawValue ?? 0 }
-  /// Whether it speaks TLS, with a certificate a test made.
   private let secure: Bool
 
-  /// With an `identity`, the server speaks TLS and proves itself with it.
   init(identity: SecIdentity? = nil, _ answer: @escaping @Sendable (Request) -> Response?) async throws {
     self.answer = answer
     let parameters: NWParameters
@@ -113,12 +103,10 @@ nonisolated final class Loopback: @unchecked Sendable {
     listener.cancel()
   }
 
-  /// An address here, by the machine's number or by another `host` that means this machine.
   func url(_ path: String, host: String = "127.0.0.1") -> URL {
     URL(string: "\(secure ? "https" : "http")://\(host):\(port)\(path)")!
   }
 
-  /// Every request so far, in the order they came.
   var requests: [Request] {
     lock.withLock { seen }
   }
@@ -143,7 +131,6 @@ nonisolated final class Loopback: @unchecked Sendable {
     }
   }
 
-  /// Reads one request: its head, then as much body as the head says there is.
   private static func read(_ connection: NWConnection, _ had: Data, then: @escaping @Sendable (Request) -> Void) {
     connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { data, _, done, error in
       let all = had + (data ?? Data())
@@ -169,7 +156,6 @@ nonisolated final class Loopback: @unchecked Sendable {
   }
 }
 
-/// A browser of its own for a test, with the phone's own Space and nothing kept from another run.
 @MainActor func testBrowser() -> Browser {
   let directory = URL.temporaryDirectory.appending(path: "path-tests-\(UUID().uuidString)")
   return Browser(
@@ -180,21 +166,13 @@ nonisolated final class Loopback: @unchecked Sendable {
     downloads: testDownloads(in: directory))
 }
 
-/// A downloads list of a test's own: its folder, its file and its parts under `directory`.
 @MainActor func testDownloads(in directory: URL) -> Downloads {
   Downloads(
     folder: directory.appending(path: "files"), record: directory.appending(path: "downloads/list.json"),
     parts: directory.appending(path: "parts"))
 }
 
-/// Waits for something a page or the network brings about, and says whether it came.
 @MainActor func eventually(seconds: Int = 45, _ came: @MainActor () async -> Bool) async -> Bool {
-  // By the clock: CI's iOS 27 simulator has taken 23 s over a run's first page, which an iOS 26
-  // one loads in a third of a second, and in its first minutes it holds some loads until WebKit
-  // gives up on them, a minute or more. No wait outlasts that, so CI runs a suite that failed
-  // once more, later (mobile-ios.yml). A wait that counted its turns lasted over two minutes
-  // there, past its suite's time limit, which ends the whole test process. What came is answered
-  // at once either way.
   let end = ContinuousClock.now + .seconds(seconds)
   repeat {
     if await came() { return true }
@@ -203,22 +181,15 @@ nonisolated final class Loopback: @unchecked Sendable {
   return false
 }
 
-/// Waits for what a download brings to its list, and says whether it came.
 @MainActor func downloaded(_ came: @MainActor () async -> Bool) async -> Bool {
-  // A minute, which is when WebKit gives up on a load that brings nothing: after the yes, the
-  // list has the file in 26 ms on a Mac's simulator, and CI's has taken over half a minute to
-  // start a run's first downloads.
   await eventually(seconds: 60, came)
 }
 
 extension WebTab {
-  /// What a script answers in the page, run as the user's own tap would run it.
   func run(_ script: String) async -> Any? {
     try? await webView.callAsyncJavaScript(script, contentWorld: .page)
   }
 
-  /// Whether the page that's showing is the one at `path`, loaded. The page says so itself: the
-  /// web view names an address before the page at it has replaced the one before.
   func shows(_ path: String) async -> Bool {
     await run("return document.readyState === 'complete' ? location.pathname : ''") as? String == path
   }

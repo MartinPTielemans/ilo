@@ -1,7 +1,3 @@
-# Fails a pull request that changes a parity row's tick anywhere but a docs/parity-ticks-YYYY-MM-DD
-# branch, the integrator's daily bookkeeping PR: a feature's PR names its rows on its "Parity:" line instead
-# (#2204). New rows, and a row's target or source, are the feature's and pass. The roadmap's counts
-# are prose, which this doesn't read.
 name: Parity ticks
 
 on:
@@ -22,7 +18,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The merge commit and its first parent, the base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2

@@ -1,14 +1,3 @@
-//! A new profile's first launch (docs/ux-spec.md › Onboarding): one card over the desktop, in a
-//! window of its own (window.rs) that is the only one on screen until it ends, with up to seven
-//! steps, each shown only when it has something to ask. Only a launch with nothing to bring back
-//! starts it, and Help › Welcome plays it again, so a normal launch never draws or loads any of it.
-//!
-//! ↩ is a step's main button and nothing where a step has none; ⌘[ goes back; Esc only cancels a
-//! wait under way (a sign-in, an import), so it can never pass a step. The window has no close, and
-//! ⌘W closes nothing. A step's button does what it offers; passing a step, Back and Not Now set
-//! nothing. Nothing about the run is kept or sent: the stderr lines a check waits on name a step by
-//! its number, never what was picked or typed.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -45,49 +34,25 @@ pub use resume::waiting as first_run_waiting;
 
 pub(super) use window::FirstRun;
 
-/// The card's steps (v9 §0), in the order they come.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Step {
-    /// The Welcome, which is the account: Settings › Sync's view (crate::account) behind its
-    /// Continue. Left out in a build that names no sync server, and once the browser is signed in.
     Account,
-    /// The move's Welcome (#4510), on a profile ilo last opened: ilo is this browser now, and
-    /// everything the user had is here, with their own sidebar. No account is asked: ilo's carries
-    /// on.
     Moved,
-    /// Your assistants: the rows Settings › Models has, each signing in with its maker's own
-    /// sign-in; `Just the Browser` for neither. Left out, as the threads' switch is, in a build
-    /// without the agents' server.
     Assistant,
-    /// Bring your stuff: the import view (crate::import); left out when it finds no browser.
     Import,
-    /// The import's second state: the sites visited most, ticked, to make favorites; there only
-    /// once an import has read them. It shares the import's place in the progress.
     Favorites,
-    /// Your first Space: its name and its look, on the theme panel's own parts.
     Space,
-    /// Other apps: two ways in, the command with its skill and MCP, each with Settings › Other
-    /// apps' own switch, only when Claude Code or Codex is found here.
     OtherApps,
-    /// The move's Other apps: each app connected under ilo's name, which no longer reaches the
-    /// browser, with its Connect Again. Only when there is one, and nothing reconnects by itself.
     Reconnect,
-    /// You're woven in: the default browser and Help improve.
     Done,
 }
 
-/// Which first run the card plays.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Flow {
-    /// A new profile's: STEPS (#4093).
     New,
-    /// A profile ilo last opened, which the update brought over whole: MOVED, only what's new to
-    /// it (#4510). Ending, it grows into the user's own window as they left it.
     Moved,
 }
 
-/// The move's steps (#4510). What ilo settled (the account, an import, the first Space, the
-/// default browser, Help improve) is never asked again.
 const MOVED: [Step; 3] = [Step::Moved, Step::Assistant, Step::Reconnect];
 
 const STEPS: [Step; 7] = [
@@ -101,7 +66,6 @@ const STEPS: [Step; 7] = [
 ];
 
 impl Step {
-    /// The step's number in the design, what its stderr lines and check.sh call it: never a pick.
     fn number(self) -> &'static str {
         match self {
             Step::Account => "1",
@@ -116,7 +80,6 @@ impl Step {
         }
     }
 
-    /// The step's place in the design, 1 to 6, the favorites in the import's: what ⌘Q keeps.
     fn place(self) -> u8 {
         match self {
             Step::Account | Step::Moved => 1,
@@ -128,7 +91,6 @@ impl Step {
         }
     }
 
-    /// The step's heading and its one line.
     fn message(self, os: Os) -> (SharedString, SharedString) {
         let (title, line): (SharedString, SharedString) = match self {
             Step::Account => (
@@ -145,7 +107,6 @@ impl Step {
             ),
             Step::Favorites => ("Your favorites".into(), "Click one to leave it out.".into()),
             Step::Space => ("Your first Space".into(), "".into()),
-            // ilo is the old name as a fact, so it's spelled as it was (MV1, MV4).
             Step::Moved => (
                 format!("ilo is now {PRODUCT}").into(),
                 "Everything you had is still here. The update didn't sign you out.".into(),
@@ -161,28 +122,18 @@ impl Step {
                 )
                 .into(),
             ),
-            // The one weaving word on the card's own copy (v9 §1).
             Step::Done => ("You're woven in.".into(), "".into()),
         };
         (title, line)
     }
 
-    /// The split steps: controls in a column at the left, the picture's plane at the right. Only a
-    /// step whose picture is in, so no blank plane is ever shown: v9 splits Assistant and Space,
-    /// and until Assistant's picture lands its own column is centred as Bring your stuff's is. The
-    /// move's Welcome has the user's own sidebar (#4510).
     pub(super) fn split(self) -> bool {
         Self::PICTURED.contains(&self)
     }
 
-    /// The steps whose picture is in.
     const PICTURED: &[Step] = &[Step::Space, Step::Moved];
 }
 
-/// The switches' rows on the card, as the one look's switch is (#4401): on, the text's ink with a
-/// knob of the card's; off, the ink at the switch's off strength with a knob of the ink. No green
-/// and no accent on a control. A row's second line is text-2, as Look::on's mix over the card's
-/// see-through ground would all but vanish.
 pub(super) fn switch_look(inks: Inks) -> Look {
     use crate::tokens::settings::{SWITCH_OFF, SWITCH_OFF_LIGHT};
     let off = if inks.light {
@@ -199,18 +150,14 @@ pub(super) fn switch_look(inks: Inks) -> Look {
     }
 }
 
-/// What the computer is called in a line.
-/// A row across the card at `y`, its content centred.
 fn welcome_centred(y: f32) -> gpui::Div {
     card::at(0., y).w(px(t::WIDTH)).flex().justify_center()
 }
 
-/// A row of buttons across the card at `y`, centred, the foot's gap between them.
 fn welcome_buttons(y: f32) -> gpui::Div {
     welcome_centred(y).items_center().gap(px(t::FOOT_GAP))
 }
 
-/// The line under the Welcome's button, `gap` below it, its parts `between` apart.
 fn welcome_line(gap: f32, between: f32, inks: Inks) -> gpui::Div {
     let [height, _, _, _] = t::SMALL_BUTTON;
     div()
@@ -231,39 +178,25 @@ fn here(os: Os) -> &'static str {
     }
 }
 
-/// What the Welcome shows of the account (v9 §3), each a cut inside the same card.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Welcome {
-    /// Sign in or sign up, or Not Now.
     Form,
-    /// The sign-in window is open, where the address, the code and the passkey are the server's.
     SigningIn,
-    /// A first device's recovery words, shown once.
     Words,
-    /// Waiting for a signed-in device to add this one.
     Approve,
-    /// No device is asked now: one declined, none answered in time, or the user stopped asking.
     Again,
-    /// The recovery words' field.
     Restore,
-    /// Another device added this one, which says so before going on.
     Syncing,
 }
 
-/// A switch the card shows, each Settings' own.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(super) enum Switch {
-    /// Other apps' command, with its skill, added or removed at once.
     Command,
-    /// Other apps' MCP: each program found connected or disconnected at once.
     Mcp,
-    /// Help improve: the daily usage count and crash reports together, off until the user turns it
-    /// on, and set only as the last step is left, so nothing is sent while it shows (#2978).
     Help,
 }
 
 impl Switch {
-    /// What check.sh calls it.
     fn name(self) -> &'static str {
         match self {
             Switch::Command => "command",
@@ -272,7 +205,6 @@ impl Switch {
         }
     }
 
-    /// Its row's name and words.
     fn words(self) -> (SharedString, SharedString) {
         match self {
             Switch::Command => (
@@ -291,23 +223,18 @@ impl Switch {
     }
 }
 
-/// How long the exit takes where the host doesn't grow first run's window.
 #[cfg(test)]
 const END_FADE: f32 = crate::tokens::shell::onboarding::exit::CROSS_FADE;
 
-/// The account isn't signed in, only waiting perhaps for the sign-in window, as the core said last,
-/// or before it has said.
 fn signed_out(state: &account::State) -> bool {
     matches!(state.status, Status::SignedOut | Status::SigningIn)
 }
 
-/// The card's arrival curve, ARRIVE.
 fn arrive(x: f32) -> f32 {
     let [x1, y1, x2, y2] = t::ARRIVE;
     cubic_bezier(x1, y1, x2, y2, x.clamp(0., 1.))
 }
 
-/// The progress knot's and the entry's draw: ease-in-out.
 fn ease_in_out(x: f32) -> f32 {
     cubic_bezier(0.42, 0., 0.58, 1., x.clamp(0., 1.))
 }
@@ -316,142 +243,82 @@ fn lerp(from: f32, to: f32, at: f32) -> f32 {
     from + (to - from) * at
 }
 
-/// The import view the first launch shows, and what it tells the flow.
 pub(super) struct Importing {
     pub(super) view: Entity<ImportView>,
-    /// What the last import that finished said.
     pub(super) said: Option<gpui::SharedString>,
     _events: Subscription,
-    /// The card draws the view's state itself (bring.rs), so it draws again as the view changes.
     _drawn: Subscription,
 }
 
-/// The account step's view, and what it tells the flow.
 struct Signing {
     view: Entity<Account>,
     _events: Subscription,
     _synced: Subscription,
 }
 
-/// The card while it shows.
 pub(super) struct Onboarding {
-    /// The steps this run shows, in order: those of its flow's with something to ask.
     steps: Vec<Step>,
-    /// The first run it plays.
     flow: Flow,
-    /// The apps the move's Other apps lists, those connected under ilo's name as it began.
     reconnect: Vec<crate::agents::Client>,
     pub(super) step: Step,
-    /// Your first Space's name and look, once its step has come.
     pub(super) space: Option<space::SpaceEditor>,
-    /// The system it runs on.
     os: Os,
-    /// The switch last turned, and when, for its knob's slide.
     switched: Option<(Switch, Instant)>,
-    /// That switch's knob has slid all the way, which check.sh hears once.
     slid: bool,
-    /// The step's dialog, which holds the keyboard where a step has nothing for it to rest on.
     focus: gpui::FocusHandle,
-    /// ⇥'s stops: the main button, the trailing bare button (Skip, Not Now, Just the Browser),
-    /// Back, and a row's button.
     continue_stop: gpui::FocusHandle,
     skip_stop: gpui::FocusHandle,
     back_stop: gpui::FocusHandle,
     row_stop: gpui::FocusHandle,
-    /// The Welcome's Use Recovery Words, beside its other buttons.
     words_stop: gpui::FocusHandle,
-    /// The step that last took the keyboard as it came.
     focused_step: Option<Step>,
-    /// Where the switches' rows and knobs are drawn (opt_in_frame).
     frames: Frames,
-    /// Where the step shown draws its controls, by name (Shell::place).
     pub(super) places: Places,
-    /// Its last frame asked for another: something moves.
     pub(super) drawing: bool,
-    /// Where the step's main button is drawn, once the step has settled (button_frame).
     pub(super) button: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// Where the foot's Skip is drawn, once the step has settled (skip_frame).
     pub(super) skip: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// GPUI's clock, which the card's motion is timed by: the real one in the app, and in a test
-    /// the one its timers run on.
     clock: gpui::BackgroundExecutor,
-    /// When the step came, which its fade runs from.
     pub(super) since: Instant,
-    /// When the entry began, while it plays (v9 §2).
     entry: Option<Instant>,
-    /// The card's size and corners the host last shaped the window to, so it's told only of a
-    /// change: on the entry's frames, the exit's, and once as it ends.
     shaped: Option<(f32, f32, f32)>,
-    /// How many frames the card has drawn, told to the host with each shape for the checks' log of
-    /// the frame its glass goes out with.
     drawn: u64,
-    /// Help › Welcome plays the card again, which keeps no step to resume at.
     replay: bool,
-    /// The assistants whose Sign In was pressed, whose rows then say what the press learned.
     pressed: Vec<crate::agents::runner::Cli>,
-    /// The assistants whose Sign In waits for the look its press started, to sign in once it ends.
     signing: Vec<crate::agents::runner::Cli>,
-    /// The progress knot's fraction as it last left, the one it's going to, and when it set off.
     progress: (f32, f32, Instant),
-    /// When the last step was left, for the card's fade.
     pub(super) ending: Option<Instant>,
-    /// The host's answer, once the exit has asked, to whether it grows first run's window.
     grows: Option<bool>,
-    /// Whether the exit grows the card to the browser window, as the press that ended the flow
-    /// found: the window's content and the new tab's bar, opened then, wait under the card until
-    /// the window takes its place.
     grown_exit: bool,
-    /// The exit's frame that waits for the new tab's bar to draw its first (#4490): once it has
-    /// waited, and while it does.
     held_for_bar: bool,
     holding: bool,
-    /// Light or dark where check.sh says, else the window's.
     light: Option<bool>,
-    /// The step has come all the way and said so.
     settled: bool,
-    /// Keys in first run's window, while the card shows.
     keys: Option<gpui::Subscription>,
-    /// First run's window has been on screen, so a step can take its keyboard.
     keyboard: bool,
-    /// The account step's view, while the step is offered.
     account: Option<Signing>,
-    /// The account came back as one that exists (asking for its words or another device's
-    /// approval), so the steps about a new profile's things are left out.
     returning: bool,
-    /// When another device added this one, while the Welcome says its Spaces are syncing.
     syncing: Option<Instant>,
-    /// The assistant step's rows follow the Agents, as a sign-in under way changes them.
     _assistants: Option<Subscription>,
-    /// The assistants' rows the preview shows, as it has no Agents to read.
     shown_assistants: Option<Vec<(crate::agents::runner::Cli, crate::agents::sign_in::Shown)>>,
-    /// The preview opened Other apps with no Agents: it shows Claude Code and Codex, untouched.
     shown_apps: bool,
-    /// Help improve as turned at the last step, None while untouched: it's set as the step is left.
     help: Option<bool>,
-    /// When the command's line to paste was last copied, which Copy Line says for a moment.
     copied: Option<Instant>,
-    /// The default browser's row: shown when the browser wasn't the default as the card began.
     default_row: bool,
-    /// Bring your stuff's motion: the flight, the strands as each kind is written, All here.
     bring: bring::BringMotion,
-    /// Other apps' picture under its cards.
     ways: other_apps::Motion,
 }
 
 impl Onboarding {
-    /// Seconds since `at` on the card's clock.
     fn secs_since(&self, at: Instant) -> f32 {
         self.clock.now().saturating_duration_since(at).as_secs_f32()
     }
 
-    /// The steps the progress counts: each that exists, the favorites in the import's place.
     fn slots(&self) -> Vec<Step> {
         (self.steps.iter().copied())
             .filter(|&step| step != Step::Favorites)
             .collect()
     }
 
-    /// How far the progress knot is drawn at `step`: its index over the last index.
     fn fraction(&self, step: Step) -> f32 {
         let step = match step {
             Step::Favorites => Step::Import,
@@ -466,7 +333,6 @@ impl Onboarding {
         }
     }
 
-    /// The progress knot's fraction now, 500 ms along its way to the step's; at once when `still`.
     fn progress_now(&self, still: bool) -> f32 {
         let (from, to, since) = self.progress;
         match still {
@@ -479,7 +345,6 @@ impl Onboarding {
         }
     }
 
-    /// Moves to `step`, its content coming in with a cut and a fade, the progress knot setting off.
     fn show(&mut self, step: Step, still: bool) {
         let now = self.clock.now();
         self.progress = (self.progress_now(still), self.fraction(step), now);
@@ -488,12 +353,10 @@ impl Onboarding {
         self.settled = false;
     }
 
-    /// How long a step's content takes to come.
     fn fade(still: bool) -> f32 {
         if still { t::STILL_FADE } else { t::STEP_FADE }
     }
 
-    /// The entry's length.
     fn entry_length(still: bool) -> f32 {
         let [grow_at, grow_for] = t::ENTRY_GROW;
         let [rest_from, rest_for] = t::ENTRY_REST;
@@ -503,7 +366,6 @@ impl Onboarding {
         }
     }
 
-    /// Ends the entry where it is, with the step shown whole.
     fn end_entry(&mut self) {
         if self.entry.take().is_some() {
             let shown = Duration::from_secs_f32(t::STEP_FADE);
@@ -515,13 +377,10 @@ impl Onboarding {
 }
 
 impl Shell {
-    /// Starts the card at its first step in first run's window, opening it unless it's open.
-    /// `appearance` is check.sh's "light" or "dark", else the window's own.
     pub fn start_onboarding(&mut self, appearance: Option<&str>, cx: &mut Context<Self>) {
         self.start_first_run(Flow::New, appearance, cx);
     }
 
-    /// Starts `flow`'s card, as start_onboarding does a new profile's.
     pub fn start_first_run(
         &mut self,
         flow: Flow,
@@ -531,11 +390,7 @@ impl Shell {
         self.begin_onboarding(appearance, false, flow, cx);
     }
 
-    /// A new profile's steps (#4093), those with something to ask, and the account's view where
-    /// the Welcome is one of them.
     fn new_profiles_steps(&mut self, cx: &mut Context<Self>) -> (Vec<Step>, Option<Signing>) {
-        // Once a window, as an import under way in it goes on; played again, it lists the browsers
-        // anew.
         match &mut self.importing {
             Some(importing) => {
                 importing.said = None;
@@ -559,9 +414,6 @@ impl Shell {
             !view.is_empty() || view.running().is_some()
         });
         let account = self.signing(cx);
-        // Claude Code or Codex found here by the folder or file each makes in the user's home, a
-        // stat once as the card starts, which runs nothing (floor 1). Only with the command
-        // connected does that look also ask the login shell, so then the card keeps to what's held.
         self.browser.start_agents(cx);
         let found_apps = crate::agents::global(cx).is_some_and(|agents| {
             if !agents.read(cx).is_connected(crate::agents::Client::Command) {
@@ -575,20 +427,16 @@ impl Shell {
                 Step::Account => account.is_some(),
                 Step::Assistant => self.browser.threads(cx).is_some(),
                 Step::Import => import,
-                // An import begun brings it in (import_event).
                 Step::Favorites => false,
                 Step::Space => true,
                 Step::OtherApps => found_apps,
                 Step::Done => true,
-                // The move's own.
                 Step::Moved | Step::Reconnect => false,
             })
             .collect();
         (steps, account)
     }
 
-    /// The move's steps (#4510), those with something to ask. Nothing is looked for here: an app
-    /// connected under ilo's name is in the Agents' own file, which ilo wrote.
     fn moved_steps(&mut self, cx: &mut Context<Self>) -> (Vec<Step>, Vec<crate::agents::Client>) {
         self.browser.start_agents(cx);
         let reconnect = (crate::agents::global(cx))
@@ -605,9 +453,6 @@ impl Shell {
         (steps, reconnect)
     }
 
-    /// Starts the card, as first run or, `replay`, as Help › Welcome plays it again: a replay
-    /// neither resumes at a kept step nor keeps one, so one quit halfway never opens first run by
-    /// itself at the next launch.
     fn begin_onboarding(
         &mut self,
         appearance: Option<&str>,
@@ -625,8 +470,6 @@ impl Shell {
                 (steps, None, reconnect)
             }
         };
-        // A run left under way resumes at its step, or the next that this launch shows; one out
-        // of range is past every step but the last, which always shows.
         let kept = if replay { None } else { resume::read(cx) };
         let first = match kept {
             Some(kept) => (steps.iter().copied())
@@ -642,7 +485,6 @@ impl Shell {
             }
         }
         let numbers: Vec<&str> = steps.iter().map(|step| step.number()).collect();
-        // check.sh waits for these lines.
         log!("browser: onboarding started");
         log!("browser: onboarding steps {}", numbers.join(" "));
         log!("browser: onboarding step {}", first.number());
@@ -713,7 +555,6 @@ impl Shell {
         let fraction = onboarding.fraction(first);
         onboarding.progress = (fraction, fraction, now);
         self.onboarding = Some(onboarding);
-        // Opened outside this update, as the window draws the shell's card as it opens.
         let shell = cx.entity();
         cx.defer(move |cx| {
             let open = (shell.read(cx).first_run).filter(|handle| {
@@ -735,37 +576,27 @@ impl Shell {
         cx.notify();
     }
 
-    /// First run's window has the keyboard, with the card in it.
     pub(super) fn first_run_key(&self, cx: &App) -> bool {
         self.onboarding.is_some()
             && (self.first_run).is_some_and(|handle| cx.active_window() == Some(handle.into()))
     }
 
-    /// First run is showing, so the browser window it opened at launch waits for it to end.
     pub fn first_run_open(&self) -> bool {
         self.onboarding.is_some()
     }
 
-    /// First run's window went, or never opened, while first run showed: it ends there, without
-    /// its exit, and the browser window it kept waiting comes on screen, so no way out of first
-    /// run leaves that window held. Not for a quit, which takes every window.
     pub(super) fn first_run_gone(&mut self, cx: &mut Context<Self>) {
         if self.onboarding.is_none() || super::quit_gone_ahead() {
             return;
         }
         self.onboarding = None;
         self.first_run = None;
-        // check.sh reads this line.
         log!("browser: first run ended without its exit");
         let browser = self.browser.clone();
         cx.defer(move |cx| browser.end_first_run(None, cx));
         cx.notify();
     }
 
-    /// Settings › Sync's view for the Welcome, following the account as the core says it is; none
-    /// in a build that names no server, or with the browser syncing already. An account still
-    /// waiting for its words or another device's approval, as a ⌘Q there leaves it, has the
-    /// Welcome again, which goes on from there.
     fn signing(&mut self, cx: &mut Context<Self>) -> Option<Signing> {
         let synced = account::synced(cx);
         let host = self
@@ -786,7 +617,6 @@ impl Shell {
         });
         let synced = cx.observe_global::<account::Synced>(|shell, cx| {
             let state = account::synced(cx);
-            // An account that asks for its words or another device's approval exists already.
             if matches!(state.status, Status::NeedsSecret | Status::Pairing)
                 && let Some(onboarding) = shell.onboarding.as_mut()
             {
@@ -804,8 +634,6 @@ impl Shell {
         })
     }
 
-    /// The account is set up. One another device added says its Spaces are syncing for a moment
-    /// first (v9 §3.4); a first device goes on at once from its words.
     fn onboarding_signed_in(&mut self, cx: &mut Context<Self>) {
         let Some(onboarding) = self.onboarding.as_mut() else {
             return;
@@ -835,7 +663,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// What the Welcome shows of the account, as its view says it is.
     fn welcome_shows(&self, cx: &gpui::App) -> Welcome {
         if (self.onboarding.as_ref()).is_some_and(|onboarding| onboarding.syncing.is_some()) {
             return Welcome::Syncing;
@@ -855,7 +682,6 @@ impl Shell {
             Status::SignedOut => Welcome::Form,
             Status::SigningIn => Welcome::SigningIn,
             Status::Pairing => Welcome::Approve,
-            // It asks the others as it shows, once.
             Status::NeedsSecret if state.problem.is_none() && !view.asked() => Welcome::Approve,
             Status::NeedsSecret => Welcome::Again,
             Status::FirstDevice => Welcome::Words,
@@ -868,21 +694,17 @@ impl Shell {
         Some(signing.view.clone())
     }
 
-    /// `step` is the move's last, which ends the card.
     fn onboarding_last(&self, step: Step) -> bool {
         (self.onboarding.as_ref())
             .is_some_and(|o| o.flow == Flow::Moved && o.steps.last() == Some(&step))
     }
 
-    /// The card shows `step`, and isn't ending.
     fn onboarding_on(&self, step: Step) -> bool {
         self.onboarding
             .as_ref()
             .is_some_and(|o| o.step == step && o.ending.is_none())
     }
 
-    /// The account's recovery words show at the Welcome, which show once, so only their own
-    /// button goes on.
     fn keeping_words(&self, cx: &gpui::App) -> bool {
         self.onboarding_on(Step::Account)
             && self
@@ -890,20 +712,14 @@ impl Shell {
                 .is_some_and(|view| view.read(cx).keeping_words())
     }
 
-    /// Help › Welcome: the card again from its first step, in its own window over this one.
     pub(super) fn welcome_again(&mut self, cx: &mut Context<Self>) {
         self.begin_onboarding(None, true, Flow::New, cx);
     }
 
-    /// Goes on from the step shown, to the next or out of the card after the last. Its line for
-    /// check.sh says the step's number alone, never what was picked: the check drives the key.
     pub(super) fn onboarding_next(&mut self, cx: &mut Context<Self>) {
-        // The favorites come only while an import has some to offer.
         let favorites = self.importing.as_ref().is_some_and(|importing| {
             (importing.view.read(cx).suggested()).is_some_and(|tabs| !tabs.is_empty())
         });
-        // The core reads the account after the card may have started, and it can be signed in by
-        // then.
         let signed_in = !signed_out(&account::synced(cx));
         let still = crate::motion::still(cx);
         let Some(onboarding) = self.onboarding.as_mut().filter(|o| o.ending.is_none()) else {
@@ -912,8 +728,6 @@ impl Shell {
         onboarding.end_entry();
         let step = onboarding.step;
         log!("browser: onboarding left {}", step.number());
-        // Help improve is set as its step is left, whichever way: nothing is sent while the step
-        // shows, and turned on and off again it's as it was (#2978).
         let help = (step == Step::Done)
             .then(|| onboarding.help.take())
             .flatten();
@@ -923,8 +737,6 @@ impl Shell {
         if signed_in {
             (onboarding.steps).retain(|&each| each != Step::Account || each == step);
         }
-        // A returning account's Spaces come back through sync, so what a new profile is asked
-        // about them is left out (v9 §0).
         if onboarding.returning {
             onboarding.steps.retain(|&each| {
                 !matches!(each, Step::Import | Step::Favorites | Step::Space) || each == step
@@ -939,14 +751,10 @@ impl Shell {
                 }
                 log!("browser: onboarding step {}", next.number());
             }
-            // Ended, there's nothing to resume, whether or not a quit then closes the card.
             None => {
                 onboarding.ending = Some(onboarding.clock.now());
-                // Asked here at the press, never from a draw, so a host that grows the window
-                // has a turn to before the grow's first frame; never with Reduce Motion.
                 if !still {
                     let grows = self.browser.grows_first_run();
-                    // check.sh reads it: the exit's frames are the grow's only when it grows.
                     log!(
                         "browser: onboarding exit {}",
                         if grows { "grows" } else { "fades" }
@@ -959,10 +767,6 @@ impl Shell {
                 }
             }
         }
-        // Where the card grows to the browser window, the window's first Space and its bar, as ⌘T
-        // has it, open now, under the card, so the window takes the card's place with them drawn
-        // and they come in with its content (content_shown). The move lands on the user's own
-        // tabs as they left them, so it opens neither.
         if (self.onboarding.as_ref()).is_some_and(|o| o.grown_exit && o.flow == Flow::New) {
             self.show_hint(cx);
             self.run(Command::NewTab, "onboarding", cx);
@@ -982,8 +786,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Back to the step before the one shown, its line saying the step's number alone. What was
-    /// picked stays picked.
     fn onboarding_back(&mut self, cx: &mut Context<Self>) {
         let still = crate::motion::still(cx);
         let signed_in = !signed_out(&account::synced(cx));
@@ -991,7 +793,6 @@ impl Shell {
             return;
         };
         let step = onboarding.step;
-        // The favorites come after the import has written, so there's no going back over it.
         if step == Step::Favorites {
             return;
         }
@@ -1001,7 +802,6 @@ impl Shell {
         let Some(onboarding) = self.onboarding.as_mut() else {
             return;
         };
-        // Signed in since, the Welcome has nothing to ask.
         if signed_in {
             (onboarding.steps).retain(|&each| each != Step::Account || each == step);
         }
@@ -1026,8 +826,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Shows the assistants' step with `rows`, each as a press would leave it, for the preview's
-    /// captures: the preview has no Agents for them to come from.
     pub fn onboarding_show_assistants(
         &mut self,
         rows: Vec<(crate::agents::runner::Cli, crate::agents::sign_in::Shown)>,
@@ -1041,19 +839,14 @@ impl Shell {
         }
     }
 
-    /// Turns Help improve on at the last step, for the preview's captures.
     pub fn onboarding_count_on(&mut self, cx: &mut Context<Self>) {
         self.onboarding_switch(Switch::Help, cx);
     }
 
-    /// Starts the card in `appearance` at `step`, its number (1 to 7, or 3b), for the preview,
-    /// past the entry. The Space step's transparency shows on a host without glass too, so it can
-    /// be looked at anywhere.
     pub fn onboarding_at(&mut self, appearance: Option<&str>, step: &str, cx: &mut Context<Self>) {
         if step == Step::Space.number() {
             self.blurred = true;
         }
-        // The move's own steps are numbered with an m, so "m1" opens its card.
         let flow = if step.starts_with('m') {
             Flow::Moved
         } else {
@@ -1066,9 +859,6 @@ impl Shell {
         self.onboarding_to(step, cx);
     }
 
-    /// Opens the card at the step numbered `number`, for the preview's captures: that step shows
-    /// though this computer has nothing for it to ask, in its place among the flow's steps, so each
-    /// can be captured. The move's Other apps lists Claude Code and Codex where none was connected.
     pub fn onboarding_to(&mut self, number: &str, cx: &mut Context<Self>) {
         let still = crate::motion::still(cx);
         let Some(onboarding) = self.onboarding.as_mut() else {
@@ -1097,19 +887,14 @@ impl Shell {
         cx.notify();
     }
 
-    /// The step's main button: what it offers, then on.
     fn onboarding_continue(&mut self, how: &str, window: &mut Window, cx: &mut Context<Self>) {
         let signed_in = self.assistants_signed_in(cx);
         let Some(onboarding) = self.onboarding.as_ref().filter(|o| o.ending.is_none()) else {
             return;
         };
         match onboarding.step {
-            // The import's button does what its view's state is for; the view says when it has
-            // read what it brings, which goes on.
-            // Import brings the kinds on; with none on it's dimmed, and ↩ does nothing (v9 §5).
             Step::Import => {
                 log!("browser: onboarding import button via {how}");
-                // Stalled, the step's button is Try Again.
                 if (self.bring_view()).is_some_and(|view| view.read(cx).bring_stalled()) {
                     self.bring_try_again(cx);
                     return cx.notify();
@@ -1120,7 +905,6 @@ impl Shell {
                 }
                 return cx.notify();
             }
-            // Signed in, the view says so and the card goes on (signing); until then it stays.
             Step::Account => {
                 let Some(view) = self.account_view() else {
                     return;
@@ -1136,7 +920,6 @@ impl Shell {
                 }
                 return cx.notify();
             }
-            // With nobody signed in the step has no main button, so ↩ does nothing there.
             Step::Assistant if !signed_in => return,
             Step::Favorites => {
                 let (ticked, space) = (self.favorites_ticked(cx), self.space);
@@ -1152,20 +935,14 @@ impl Shell {
         self.onboarding_next(cx);
     }
 
-    /// Just the Browser: the threads' switch off, and on. Nothing else, so Other apps' switch is
-    /// as it was.
     fn onboarding_just_the_browser(&mut self, cx: &mut Context<Self>) {
         if self.browser.threads(cx) == Some(true) {
             let browser = self.browser.clone();
-            // Outside this update, as the host reads the shell as it turns threads off.
             cx.defer(move |cx| browser.set_threads(false, cx));
         }
         self.onboarding_next(cx);
     }
 
-    /// A row's Sign In: nothing of the assistant's program runs before it. A program the browser
-    /// already knows signs in at once; else the press looks for that one alone, and it signs in
-    /// as the look ends (`onboarding_sign_in_looked`).
     fn onboarding_sign_in(&mut self, cli: crate::agents::runner::Cli, cx: &mut Context<Self>) {
         use crate::agents::ready::Ready;
         let (Some(agents), Some(onboarding)) =
@@ -1176,8 +953,6 @@ impl Shell {
         if !onboarding.pressed.contains(&cli) {
             onboarding.pressed.push(cli);
         }
-        // Signed out it signs in; missing where its maker's installer is known, it installs first
-        // (AS1). Otherwise its look comes first, and the row says what that found.
         let known = match agents.read(cx).found(cli) {
             Ready::SignedOut => true,
             Ready::NotFound => cli.installs(),
@@ -1193,8 +968,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Signs in each assistant whose press waited on its look, now that the look has found it
-    /// signed out; one found missing or signed in already is left as the look found it.
     fn onboarding_sign_in_looked(&mut self, cx: &mut Context<Self>) {
         use crate::agents::ready::Ready;
         let (Some(agents), Some(onboarding)) =
@@ -1218,7 +991,6 @@ impl Shell {
         }
     }
 
-    /// Someone is signed in on a row of the assistant step.
     fn assistants_signed_in(&self, cx: &gpui::App) -> bool {
         use crate::agents::runner::Cli;
         use crate::agents::sign_in::Offer;
@@ -1233,8 +1005,6 @@ impl Shell {
         }
     }
 
-    /// What the import view says: an import's Spaces are in, so the step holds on them a moment and
-    /// goes on while the rest runs; or it ended; or the user is done with it, which goes on too.
     fn import_event(&mut self, event: &ImportEvent, cx: &mut Context<Self>) {
         if let Some(importing) = self.importing.as_mut() {
             importing.said = match event {
@@ -1251,7 +1021,6 @@ impl Shell {
             (onboarding.steps).insert(at.map_or(0, |at| at + 1), Step::Favorites);
         }
         match event {
-            // Its kinds draw in as each is written, and once all are, the card goes on (bring.rs).
             ImportEvent::Finished(_) if on_it => {
                 self.bring_heard(cx);
                 cx.notify();
@@ -1262,13 +1031,11 @@ impl Shell {
         }
     }
 
-    /// The favorites offered that are ticked, as ↩ adds them.
     fn favorites_ticked(&self, cx: &gpui::App) -> Vec<crate::import::found::Tab> {
         (self.importing.as_ref())
             .map_or_else(Vec::new, |importing| importing.view.read(cx).ticked())
     }
 
-    /// The switches `step` offers, each with whether it's on.
     pub(super) fn switches(&self, step: Step, cx: &gpui::App) -> Vec<(Switch, bool)> {
         let switches: &[Switch] = match step {
             Step::OtherApps => &[Switch::Command, Switch::Mcp],
@@ -1279,8 +1046,6 @@ impl Shell {
         let on = |switch| match switch {
             Switch::Command => Some(other_apps::command(agents.as_ref()?.read(cx)).on),
             Switch::Mcp => Some(other_apps::mcp(agents.as_ref()?.read(cx)).on),
-            // Offered while either of its settings is; shown as turned, else on only where both
-            // are kept on.
             Switch::Help => {
                 let (count, crashes) =
                     (self.browser.daily_count(cx), self.browser.crash_reports(cx));
@@ -1300,8 +1065,6 @@ impl Shell {
             .collect()
     }
 
-    /// Turns a switch of the step shown. Other apps' are Settings' own, so they're set at once;
-    /// Help improve is set as its step is left.
     pub(super) fn onboarding_switch(&mut self, switch: Switch, cx: &mut Context<Self>) {
         let Some(step) = self.onboarding.as_ref().map(|onboarding| onboarding.step) else {
             return;
@@ -1310,7 +1073,6 @@ impl Shell {
         let Some(&(_, on)) = switches.iter().find(|(each, _)| *each == switch) else {
             return;
         };
-        // A way's button presses only while it shows; undoing one is Settings'.
         if matches!(switch, Switch::Command | Switch::Mcp) {
             if !on {
                 self.onboarding_way(switch, cx);
@@ -1327,9 +1089,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// A key in first run's window. Any key during the entry ends it. ↩ is the main button, but
-    /// never from a field, whose ↩ is its own (and an input method's, which confirms the text
-    /// first); ⌘[ goes back; Esc cancels a wait and nothing else; ⌘W does nothing.
     fn onboarding_key(
         &mut self,
         event: &KeystrokeEvent,
@@ -1343,7 +1102,6 @@ impl Shell {
         let Some(onboarding) = self.onboarding.as_mut() else {
             return;
         };
-        // The exit has the keyboard to itself: no key presses a step's button as it plays.
         if onboarding.ending.is_some() {
             return;
         }
@@ -1366,14 +1124,12 @@ impl Shell {
         }
         match (step, key.key.as_str()) {
             (_, "escape") => self.onboarding_escape(cx),
-            // Along the palettes, from none chosen → starting at the first and ← at the last.
             (Step::Space, "right") => self.space_palette_by(1, cx),
             (Step::Space, "left") => self.space_palette_by(-1, cx),
             (_, "tab") => match modifiers.shift {
                 true => window.focus_prev(cx),
                 false => window.focus_next(cx),
             },
-            // On a bare button or a row's, ↩ is that button's press, its click.
             (_, "enter") if !modifiers.modified() && !self.onboarding_other_keyed(window) => {
                 self.onboarding_continue("return", window, cx)
             }
@@ -1381,13 +1137,10 @@ impl Shell {
         }
     }
 
-    /// Esc: cancels a wait under way, an import or an assistant's sign-in, and otherwise does
-    /// nothing, so it can never pass a step or lose the recovery words.
     fn onboarding_escape(&mut self, cx: &mut Context<Self>) {
         use crate::agents::runner::Cli;
         use crate::agents::sign_in::Offer;
         match self.onboarding.as_ref().map(|onboarding| onboarding.step) {
-            // The sign-in window, or the wait for another device to add this one.
             Some(Step::Account)
                 if matches!(
                     self.welcome_shows(cx),
@@ -1421,7 +1174,6 @@ impl Shell {
         }
     }
 
-    /// The keyboard is on a bare button or a row's button, which take ↩ and Space as their press.
     fn onboarding_other_keyed(&self, window: &Window) -> bool {
         (self.onboarding.as_ref()).is_some_and(|onboarding| {
             [
@@ -1435,8 +1187,6 @@ impl Shell {
         })
     }
 
-    /// The step shown has a main button: the Welcome while it asks to sign in, the assistants once
-    /// someone is signed in, the import in a state with one, and every other step.
     fn onboarding_has_button(&self, step: Step, cx: &gpui::App) -> bool {
         match step {
             Step::Import => (self.bring_view()).is_some_and(|view| view.read(cx).bring_offers()),
@@ -1449,10 +1199,6 @@ impl Shell {
         }
     }
 
-    /// Where the keyboard rests as the step shown comes: on its choice where the choice is the
-    /// step, on its main button where it has one, else on the step's dialog, so nothing is focused
-    /// and ↩ does nothing (v9 §4). Your first Space rests on Next, its arrows going along the
-    /// palettes.
     fn onboarding_rest(&self, cx: &gpui::App) -> Option<gpui::FocusHandle> {
         let onboarding = self.onboarding.as_ref()?;
         Some(match onboarding.step {
@@ -1461,13 +1207,10 @@ impl Shell {
         })
     }
 
-    /// Whether first run's card holds its next frame for the new tab's bar (#4490), which its
-    /// window then doesn't draw for a change of the shell's.
     pub(super) fn holds_first_run_frame(&self) -> bool {
         self.onboarding.as_ref().is_some_and(|o| o.holding)
     }
 
-    /// The bar drew its first frame, or the card has held its frame `bar-hold`: the card draws on.
     fn bar_hold_over(&mut self, cx: &mut Context<Self>) {
         if let Some(onboarding) = self.onboarding.as_mut()
             && std::mem::take(&mut onboarding.holding)
@@ -1476,9 +1219,6 @@ impl Shell {
         }
     }
 
-    /// How far the browser window's content has come in, 0 to 1: none while first run's card
-    /// grows to the window, which shows its tint alone under it, then in over `reveal` from the
-    /// frame the window takes the card's place (first-run v9 §10). Whole otherwise.
     pub(super) fn content_shown(&self) -> f32 {
         if self.onboarding.as_ref().is_some_and(|o| o.grown_exit) {
             return 0.;
@@ -1495,8 +1235,6 @@ impl Shell {
         if at >= 1. { 1. } else { ease_in_out(at) }
     }
 
-    /// The card in first run's `window` while it shows, stepping its motion; none once it has
-    /// ended, as the window goes.
     pub(super) fn onboarding_layer(
         &mut self,
         window: &mut Window,
@@ -1505,8 +1243,6 @@ impl Shell {
         let rest = self.onboarding_rest(cx);
         let glass = self.blurred;
         let still = crate::motion::still(cx);
-        // The grown card ends on the browser window's ground with none of its content, its tint,
-        // so the window takes its place unseen.
         let grown_fill = self.window_tint();
         let viewport = window.viewport_size();
         let viewport = (f32::from(viewport.width), f32::from(viewport.height));
@@ -1522,16 +1258,11 @@ impl Shell {
         let exiting = onboarding.exit_clock(window.is_visible());
         let ended = exiting.is_some_and(|at| onboarding.exit_ended(at, still, viewport));
         if ended {
-            // A grown card stays drawn on the frame it ends on, at the window's frame and corners
-            // and on its tint alone, and the browser window takes its place whole as that frame
-            // is drawn, its content coming in from there: so only one glass is ever on screen,
-            // and no frame shows neither. A faded card's last frame draws none.
             let last = onboarding.grown(still).then(|| {
                 let plate = exit::frame(onboarding.exit_length(still), true, viewport).plate;
                 let (_, _, w, h, radius) = plate;
                 onboarding.drawn += 1;
                 if onboarding.shaped != Some((w, h, radius)) {
-                    // check.sh reads this line: which call shaped the glass, and from which window.
                     log!(
                         "browser: first run shaped {w:.1} {h:.1} at frame {} by {} in window {}",
                         onboarding.drawn,
@@ -1552,11 +1283,7 @@ impl Shell {
             if last.is_some() {
                 self.content_since = Some(self.clock.now());
             }
-            // check.sh waits for this line.
             log!("browser: onboarding done");
-            // The window goes and the browser window comes, once this frame is drawn, with the
-            // first Space and the command bar up, as ⌘T has it, unless they came at the press.
-            // Not for a quit, whose closing window can draw the frame the fade ends in.
             let first_run = self.first_run;
             let shell = cx.entity();
             let opens_bar = !super::quit_gone_ahead() && !grown_exit && flow == Flow::New;
@@ -1564,8 +1291,6 @@ impl Shell {
                 self.show_hint(cx);
             }
             cx.defer(move |cx| {
-                // Outside the shell's update, as the host draws the browser window, and with it
-                // the shell, before putting it on screen.
                 if let Some(handle) = first_run {
                     let browser = shell.read(cx).browser.clone();
                     browser.end_first_run(Some(handle.into()), cx);
@@ -1574,7 +1299,6 @@ impl Shell {
                     shell.update(cx, |shell, cx| shell.run(Command::NewTab, "onboarding", cx));
                 }
             });
-            // The browser window draws its content's first frame.
             cx.notify();
             #[cfg(test)]
             exit::DRAWN.with_borrow_mut(|drawn| {
@@ -1599,7 +1323,6 @@ impl Shell {
         if window.is_visible() {
             onboarding.keyboard = true;
         }
-        // The entry plays from the first frame the window is seen, and ends on its own.
         let entry = match onboarding.entry {
             Some(_) if !onboarding.keyboard => {
                 onboarding.entry = Some(onboarding.clock.now());
@@ -1612,8 +1335,6 @@ impl Shell {
         if entry.is_none() {
             onboarding.end_entry();
         }
-        // Each step takes the keyboard as it comes, so an assistive app reads it; never from a
-        // field that has it.
         let resting = window.focused(cx).is_none_or(|focus| {
             [
                 &onboarding.focus,
@@ -1639,12 +1360,10 @@ impl Shell {
         let elapsed = onboarding.secs_since(onboarding.since);
         let came = entry.is_none() && elapsed >= fade;
         if came && !std::mem::replace(&mut onboarding.settled, true) {
-            // check.sh waits for this line before it captures the step.
             log!("browser: onboarding step {} settled", step.number());
         }
         let sliding = (onboarding.switched)
             .is_some_and(|(_, at)| onboarding.secs_since(at) < settings_rows::SLIDE);
-        // check.sh captures a turned switch on this line, with its knob at the end of its slide.
         if onboarding.switched.is_some()
             && !sliding
             && !std::mem::replace(&mut onboarding.slid, true)
@@ -1655,8 +1374,6 @@ impl Shell {
             !still && onboarding.secs_since(onboarding.progress.2) < t::PROGRESS_MOTION;
         let ending = onboarding.ending.map(|at| onboarding.secs_since(at));
         let bringing = onboarding.bring.moving || onboarding.ways.moving;
-        // The move's Welcome plays its picture on frames while it's on screen and arriving, and
-        // then holds it still.
         let picturing = step == Step::Moved && window.is_visible() && moved_playing;
         onboarding.drawing = !came
             || entry.is_some()
@@ -1665,10 +1382,6 @@ impl Shell {
             || progressing
             || bringing
             || picturing;
-        // The new tab's bar, opened at the press under a grown card, draws its first frame in a
-        // block the Mac's host queues on the main thread behind the card's next frames, which then
-        // keep it waiting (#4490). So one frame of the content's fade, never the exit's last,
-        // waits for the bar's, `bar-hold` at most.
         let hold = onboarding.grown_exit
             && !onboarding.held_for_bar
             && ending.is_some_and(|at| at < crate::tokens::shell::onboarding::exit::CONTENT);
@@ -1691,10 +1404,7 @@ impl Shell {
         } else if onboarding.drawing && !onboarding.holding {
             window.request_animation_frame();
         }
-        // Each frame says again where its controls are.
         onboarding.places.borrow_mut().clear();
-        // The entry (v9 §2): the plate holds the knot drawing itself, then grows to the card as
-        // the knot settles at its place and the rest fades in. With Reduce Motion, a fade.
         let (width, height) = (t::WIDTH, t::HEIGHT);
         let full = (0., 0., width, height, t::RADIUS);
         let (plate, card_opacity, content_opacity, entry_knot) = match entry {
@@ -1711,8 +1421,6 @@ impl Shell {
                 let (w, h) = (lerp(plate, width, grown), lerp(plate, height, grown));
                 let rested = ((at - grow_at - rest_from) / rest_for).clamp(0., 1.);
                 let drawn = ease_in_out(at / t::ENTRY_DRAW);
-                // The knot lands at the Welcome's place, or where there is none, fades with
-                // the plate's growth.
                 let [knot, knot_top] = t::WELCOME_KNOT;
                 let (to_size, to_y, fades) = match step {
                     Step::Account => (knot, knot_top + knot / 2., false),
@@ -1736,17 +1444,13 @@ impl Shell {
                 )
             }
         };
-        // As the window grows, the card fills it, shaped each frame (first-run v9 §10).
         let exit = exiting.map(|at| exit::frame(at, onboarding.grown(still), viewport));
         let plate = exit.as_ref().map_or(plate, |exit| exit.plate);
         let (_, _, w, h, radius) = plate;
         let shape = (w, h, radius);
         let before = onboarding.shaped.replace(shape);
         onboarding.drawn += 1;
-        // The host commits the glass's shape as it's told it, so it goes out with the frame that
-        // draws the card in it, and fill and glass grow together.
         if before != Some(shape) {
-            // check.sh reads this line: which call shaped the glass, and from which window.
             log!(
                 "browser: first run shaped {w:.1} {h:.1} at frame {} by {} in window {}",
                 onboarding.drawn,
@@ -1755,7 +1459,6 @@ impl Shell {
             );
             self.browser.shape_first_run(w, h, radius, onboarding.drawn);
         }
-        // check.sh reads the exit's frames against the host's lines for its glass.
         if exit.is_some() {
             let (_, _, w, h, _) = plate;
             log!(
@@ -1790,15 +1493,11 @@ impl Shell {
                 .size_full()
                 .opacity(opacity * card_opacity)
                 .font_family(crate::face::UI)
-                // A press on the card away from its controls moves the window, as it has no title
-                // bar; each control stops its own press, or the move would take its click.
-                // Not while it leaves, when the card may be the whole window.
                 .when(exiting.is_none(), |card| {
                     card.on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
                 })
                 .child(card::plate(plate, fill, inks.rim()).children(self.place(step, "card")))
                 .child(match exit.as_ref().map(|exit| exit.offset) {
-                    // Centred in the window as the card is, however the host has grown it.
                     Some((left, top)) => card::at(left, top)
                         .w(px(t::WIDTH))
                         .h(px(t::HEIGHT))
@@ -1811,7 +1510,6 @@ impl Shell {
                         .child(content),
                 })
                 .children(entry_knot)
-                // While the card leaves, a click presses nothing on it and moves no window.
                 .when(exiting.is_some(), |card| {
                     card.child(
                         div()
@@ -1822,7 +1520,6 @@ impl Shell {
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
                     )
                 })
-                // While the entry plays, a click anywhere ends it and presses nothing under it.
                 .when(ends_entry, |card| {
                     card.child(
                         div()
@@ -1846,7 +1543,6 @@ impl Shell {
         )
     }
 
-    /// A step on the card.
     fn step_content(
         &mut self,
         step: Step,
@@ -1855,11 +1551,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        // Bring your stuff draws what the import view has, over the whole card.
         let bring = matches!(step, Step::Import | Step::Favorites)
             .then(|| self.bring_now(window, cx))
             .flatten();
-        // Other apps' ways, and the picture following them.
         let ways = (step == Step::OtherApps)
             .then(|| self.ways_now(window, cx))
             .flatten();
@@ -1872,7 +1566,6 @@ impl Shell {
         let first = onboarding.steps.first() == Some(&step);
         let focus = onboarding.focus.clone();
         let (title, line) = match (step, self.bring_words(bring.as_ref())) {
-            // While an import runs its line names the kind being written, then All here.
             (Step::Import, Some(words)) => (step.message(os).0, words),
             _ => step.message(os),
         };
@@ -1888,7 +1581,6 @@ impl Shell {
                     true => (div().into_any_element(), Some(controls)),
                     false => (controls, None),
                 };
-                // The move's Welcome says its words in its column, over its chips.
                 let controls = match step {
                     Step::Moved => self.moved_column(said.clone(), inks, cx),
                     _ => controls,
@@ -1898,8 +1590,6 @@ impl Shell {
                 let mut trail_parts = Vec::new();
                 trail_parts.extend(skip);
                 trail_parts.extend(trail);
-                // Your first Space's editor starts under its heading, as the mock's does. The move's
-                // Welcome has its heading in its column, centred down the plane beside it.
                 let [_, plane_top, _, plane_height] = t::PLANE;
                 let top = match step {
                     Step::Space => t::SPACE_EDITOR[0],
@@ -1927,8 +1617,6 @@ impl Shell {
                 div()
                     .size_full()
                     .children(step.split().then(|| {
-                        // The plane is placed absolutely, out of the flow, so the heading after it
-                        // keeps its place at the card's top.
                         card::plane(inks)
                             .children(picture)
                             .children(self.place(step, "plane"))
@@ -1962,7 +1650,6 @@ impl Shell {
                     ))
             }
         };
-        // A screen reader reads the step as a dialog called by its title, with its line.
         let named = self.a11y;
         div()
             .id(("onboarding-step", step as usize))
@@ -1979,7 +1666,6 @@ impl Shell {
             .child(body)
     }
 
-    /// A step's controls, its main button, its Skip and its Back.
     fn step_parts(
         &mut self,
         step: Step,
@@ -2023,7 +1709,6 @@ impl Shell {
             Step::Import if running => None,
             Step::Import => Some("Import".into()),
             Step::Favorites if ticked > 0 => Some(format!("Add {ticked}").into()),
-            // The move has no last step of its own, so the one it ends on is Start Browsing.
             _ if self.onboarding_last(step) => Some("Start Browsing".into()),
             _ => Some("Next".into()),
         };
@@ -2034,8 +1719,6 @@ impl Shell {
                 .when(!ready, |main| main.opacity(t::BRING_OFF))
                 .into_any_element()
         });
-        // While an import can still leave everything out, a quiet Cancel stands for the foot; Esc
-        // is the same (v9 §5).
         let main = main.or_else(|| {
             (step == Step::Import && stoppable).then(|| {
                 card::quiet("onboarding-cancel", "Cancel".into(), inks)
@@ -2046,7 +1729,6 @@ impl Shell {
                     .into_any_element()
             })
         });
-        // Neither assistant is the foot's quiet button, not a third row (v9 §4).
         let main = main.or_else(|| {
             (step == Step::Assistant).then(|| {
                 card::quiet(
@@ -2086,7 +1768,6 @@ impl Shell {
                 .children(frame)
                 .into_any_element()
         });
-        // None shows while the import runs; the favorites come after the import has written.
         let back = match step {
             Step::Favorites => None,
             Step::Import if running => None,
@@ -2095,7 +1776,6 @@ impl Shell {
         (controls, main, skip, back)
     }
 
-    /// A step's handle for a stop, while it's the step shown: the one leaving has none.
     fn step_stop(
         &self,
         step: Step,
@@ -2106,8 +1786,6 @@ impl Shell {
             .map(|onboarding| which(onboarding).clone())
     }
 
-    /// The foot's Back: a quiet plate as tall as the button across from it, so the foot's two ends
-    /// sit the card's padding in from its edges and read alike (#4510).
     fn back(&self, step: Step, inks: Inks, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         card::quiet("onboarding-back", "Back".into(), inks)
             .when(self.a11y, |control| named_button(control, "Back"))
@@ -2119,7 +1797,6 @@ impl Shell {
             .children(self.place(step, "back"))
     }
 
-    /// The step's main button with `words`.
     fn main(
         &self,
         step: Step,
@@ -2137,7 +1814,6 @@ impl Shell {
                 self.step_stop(step, |o| &o.continue_stop),
                 |control, stop| control.track_focus(&stop).focus_from_keys_only(),
             )
-            // ↩ on it is the step's ↩, which goes on as the key goes down (onboarding_key).
             .on_click(cx.listener(|shell, event: &ClickEvent, window, cx| {
                 let returned = matches!(
                     event,
@@ -2157,10 +1833,6 @@ impl Shell {
         card::main_button(control, Some(key.into()), inks)
     }
 
-    /// The Welcome (v9 §3): the knot, the name and its line, then the account as it is: the form
-    /// (Continue opens the sign-in window, where the address, the code and the passkey are the
-    /// server's page's), a first device's words, another device's approval, or the words' field;
-    /// Not Now at the bottom where the step can be passed.
     fn welcome(
         &mut self,
         inks: Inks,
@@ -2169,11 +1841,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         if let Some(view) = self.account_view() {
-            // The switches' look: its second lines in text-2, its signed-in dot in the ink.
             let look = switch_look(inks);
             view.update(cx, |view, cx| {
                 view.set_look(look, cx);
-                // Signed in, it asks nothing more (the devices' list is Settings').
                 if view.state().status != Status::On {
                     view.showing(window, cx);
                 }
@@ -2208,8 +1878,6 @@ impl Shell {
         }))
     }
 
-    /// Not Now: on without an account, closing a sign-in window still open, so nothing signs in
-    /// behind the card.
     fn welcome_not_now(&self, inks: Inks, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         card::bare("onboarding-not-now", "Not Now".into(), inks)
             .when(self.a11y, |control| named_button(control, "Not Now"))
@@ -2229,8 +1897,6 @@ impl Shell {
             .children(self.place(Step::Account, "not-now"))
     }
 
-    /// The form, its knot, name and line, and Continue; while the sign-in window is open, what to
-    /// do there and Cancel; once another device has added this one, that its Spaces are syncing.
     fn welcome_form(
         &self,
         shows: Welcome,
@@ -2245,7 +1911,6 @@ impl Shell {
         let problem =
             (view.and_then(|view| view.state().problem)).filter(|_| shows == Welcome::Form);
         let unfinished = view.is_some_and(Account::google_unfinished) && shows == Welcome::Form;
-        // Drawn only while the server's discovery offers Google (v9 §3).
         let google = view.is_some_and(|view| view.state().google);
         let line: SharedString = match (shows, problem) {
             (Welcome::Syncing, _) => "Your Spaces are syncing.".into(),
@@ -2260,13 +1925,9 @@ impl Shell {
         let [new_gap, new_words_gap] = t::WELCOME_NEW;
         let [button_height, _, button_size] = t::WELCOME_BUTTON;
         let column_items: Vec<AnyElement> = match shows {
-            // One sign-in window both signs in and makes an account (account.rs sign_in, the
-            // core's one call), so there's no Sign Up of its own.
             Welcome::Form => {
                 let continue_button =
                     card::welcome_button(self.main(Step::Account, "Continue".into(), inks, cx));
-                // The quiet button under Continue, the same size, its label never changing; the
-                // keyboard comes to it after Continue and before Not Now.
                 let google = google.then(|| {
                     card::welcome_button(card::quiet(
                         "onboarding-google",
@@ -2355,9 +2016,6 @@ impl Shell {
             )
     }
 
-    /// A first device's recovery words (v9 §3.3), shown once: in columns on a plate to write
-    /// down, Copy, and the note on where a copy went while it's there. Their main button is at
-    /// the bottom (welcome).
     fn welcome_words(&self, inks: Inks, cx: &mut Context<Self>) -> gpui::Div {
         let Some(view) = self.account_view() else {
             return div();
@@ -2377,7 +2035,6 @@ impl Shell {
         let columns = columns as usize;
         let rows = words.len().div_ceil(columns);
         let mono = crate::face::mono(&cx.text_system().all_font_names());
-        // Down each column, as they're written down.
         let column = |c: usize| {
             div()
                 .flex_1()
@@ -2460,9 +2117,6 @@ impl Shell {
             })
     }
 
-    /// A known account on a new device (v9 §3.4): Approve this Mac with the code a signed-in
-    /// device shows, while it waits; once none is asked, why, with Ask Again; and the recovery
-    /// words' field, Use Recovery Words' way instead.
     fn welcome_approve(&self, shows: Welcome, inks: Inks, cx: &mut Context<Self>) -> gpui::Div {
         let Some(view) = self.account_view() else {
             return div();
@@ -2510,7 +2164,6 @@ impl Shell {
         let mut parts: Vec<AnyElement> = Vec::new();
         match shows {
             Welcome::Approve => {
-                // The code once a device has answered, the build's blanks until then.
                 let code = match state.code.is_empty() {
                     true => card::heading_text("––– –––", code_size, code_line, cx)
                         .text_color(inks.text(t::TEXT_3)),
@@ -2631,8 +2284,6 @@ impl Shell {
             .children(parts)
     }
 
-    /// You're woven in (v9 §9): the knot whole, the heading, the default browser's row and Help
-    /// improve, then Start Browsing at the foot's end, Back at its start.
     fn done(&mut self, inks: Inks, first: bool, cx: &mut Context<Self>) -> gpui::Div {
         let os = self.onboarding.as_ref().map_or(Os::Mac, |o| o.os);
         let (title, _) = Step::Done.message(os);
@@ -2673,8 +2324,6 @@ impl Shell {
                     )),
                 )
             })
-            // Start Browsing sits at the foot's end, as every step's main button does; the centre
-            // is empty, as nothing is left to count.
             .child(card::foot(
                 card::foot_span(Step::Done),
                 back.map(IntoElement::into_any_element),
@@ -2685,8 +2334,6 @@ impl Shell {
             ))
     }
 
-    /// The default browser's row: Make Default while the system can be asked, a check disc once the
-    /// browser is the default; where the system can't be asked, where the desktop sets it.
     fn default_row(&self, os: Os, inks: Inks, cx: &mut Context<Self>) -> gpui::Div {
         let is = self.browser.is_default_browser();
         let offers = default_browser::offers(os, false);
@@ -2726,8 +2373,6 @@ impl Shell {
         card::row(name, words, end, inks)
     }
 
-    /// A row each of the step's switches: its name over its words, and Settings' switch at the
-    /// end. A click anywhere on a row, the switch included, turns it.
     fn switch_list(&self, step: Step, inks: Inks, cx: &mut Context<Self>) -> Vec<gpui::Div> {
         let Some(onboarding) = self.onboarding.as_ref() else {
             return Vec::new();
@@ -2752,7 +2397,6 @@ impl Shell {
                     .flex_none()
                     .child(
                         stop_switch(&look, "switch", name.clone(), on, slid, look.on, a11y)
-                            // A press is its row's click; here only Space, as ↩ is the step's.
                             .on_click(cx.listener(move |shell, event: &ClickEvent, _, cx| {
                                 if matches!(
                                     event,
@@ -2781,14 +2425,9 @@ impl Shell {
             .collect()
     }
 
-    /// The assistants, as Settings › Models has them, in first run's form of its row (v9 §4): each
-    /// signs in with its maker's own sign-in. Without the app's Agents, as in a test's shell, the
-    /// rows the preview gave, or none.
     fn assistant_rows(&self, step: Step, inks: Inks, cx: &mut Context<Self>) -> gpui::Div {
         use crate::agents::runner::Cli;
         use crate::settings_rows::{Act, first_run_row};
-        // The line in text-2 and the mark in the text's ink (v9 §1, §4): mixed over the card's
-        // see-through ground, as Look::on would, they'd all but vanish.
         let look = Look {
             detail: inks.text_2(),
             glyph: inks.text(1.),
@@ -2802,8 +2441,6 @@ impl Shell {
             let shown = Cli::ALL.map(|cli| (cli, card_row(model, cli, pressed.contains(&cli))));
             let rows = shown.map(|(cli, shown)| {
                 let (agents, shell) = (agents.clone(), shell.clone());
-                // As Settings' rows do. The card draws neither the mark nor a ⋯ (#4448), so
-                // nothing here opens Settings.
                 let act = move |act: Act, _: &mut Window, cx: &mut gpui::App| match act {
                     Act::Get => {
                         let url = [cli.install_page().to_string()];
@@ -2850,7 +2487,6 @@ impl Shell {
             .children(rows)
     }
 
-    /// Keeps where the step shown draws `name`, as much of it as shows, for a test to click it.
     pub(super) fn place(&self, step: Step, name: &'static str) -> Option<impl IntoElement + use<>> {
         let places = (self.onboarding.as_ref())
             .filter(|onboarding| onboarding.step == step)
@@ -2866,7 +2502,6 @@ impl Shell {
     }
 }
 
-/// Keeps where the step's button is drawn once the step has `settled`, for a test to click it.
 fn button_frame(at: Rc<Cell<Option<Bounds<Pixels>>>>, settled: bool) -> impl IntoElement {
     canvas(
         move |bounds, _, _| {
@@ -2880,9 +2515,6 @@ fn button_frame(at: Rc<Cell<Option<Bounds<Pixels>>>>, settled: bool) -> impl Int
     .inset_0()
 }
 
-/// Keeps where the foot's Skip is drawn once the step has `settled`, and logs where it is as each
-/// step settles and each time it moves, as "browser: onboarding skip at x y", for check.sh to click
-/// it there.
 fn skip_frame(at: Rc<Cell<Option<Bounds<Pixels>>>>, settled: bool) -> impl IntoElement {
     canvas(
         move |bounds, _, _| {
@@ -2903,14 +2535,10 @@ fn skip_frame(at: Rc<Cell<Option<Bounds<Pixels>>>>, settled: bool) -> impl IntoE
     .inset_0()
 }
 
-/// Where the step shown draws a control, by its name (Shell::place).
 pub(super) type Places = Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>;
 
-/// Where each switch's row and knob is drawn, by the switch and "row" or "switch".
 type Frames = Rc<RefCell<HashMap<(Switch, &'static str), Bounds<Pixels>>>>;
 
-/// Keeps where a switch's `part` is drawn once the step has `settled`, and logs where its knob is
-/// each time it moves, as "browser: onboarding command at x y", for check.sh to click it there.
 fn opt_in_frame(
     frames: Frames,
     switch: Switch,
@@ -2937,8 +2565,6 @@ fn opt_in_frame(
     .inset_0()
 }
 
-/// First run's main button for the welcome card, outside the card: `button` with its label in it
-/// and `key` at its end, if it has one, in a light window's inks or a dark one's.
 pub(super) fn main_button(
     button: gpui::Stateful<gpui::Div>,
     key: Option<SharedString>,
@@ -2957,9 +2583,6 @@ fn with_alpha(color: u32, alpha: f32) -> Rgba {
 #[cfg(test)]
 mod tests;
 
-/// An assistant's row on the card. Until its Sign In is pressed it draws from what the browser
-/// already holds, running nothing: its maker's plan and Sign In, or the sign-in the browser knows
-/// of. Once pressed, it says what the press learned, in the card's words.
 fn card_row(
     agents: &crate::agents::Agents,
     cli: crate::agents::runner::Cli,
@@ -2974,12 +2597,6 @@ fn card_row(
     card_words(cli, shown, pressed || known)
 }
 
-/// What an assistant's row says on the card (v9 §4), from what Settings › Models' row would:
-/// its maker's plan until `learned` is what the browser holds or a press found, then the wait,
-/// a failed or closed sign-in, or its maker's plan again once signed in, as no use is reported.
-/// A program its row installs says so, as Settings' does (AS2–AS4); Settings' other words (a
-/// program with no installer known, a sign-in that needs a terminal) aren't the card's: its Sign In
-/// does what Settings' does.
 fn card_words(
     cli: crate::agents::runner::Cli,
     shown: crate::agents::sign_in::Shown,
@@ -2991,7 +2608,6 @@ fn card_words(
         false => Offer::SignIn,
     };
     let line = match offer {
-        // The wait's own line, which Settings › Models says too (FR19), and an install's (AS2–AS4).
         Offer::Cancel | Offer::Install | Offer::TryInstall => shown.line,
         Offer::TryAgain => "Sign-in didn't finish.".into(),
         _ => format!("Your {} plan", cli.account_name()),

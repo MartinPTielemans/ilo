@@ -30,4 +30,4 @@ std::vector<OtherTab> OtherTabsOf(const std::vector<OtherComputer>& computers) {
   return tabs;
 }
 
-}  // namespace browser_core
+}

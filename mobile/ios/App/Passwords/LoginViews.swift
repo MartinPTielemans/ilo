@@ -1,34 +1,23 @@
 import IloSync
 import SwiftUI
 
-/// The offer to sign in with a saved login, over a page that shows a password field: one chip in
-/// thumb reach, right above the keyboard while it's up and above the bar otherwise. Several
-/// logins open a short list from the foot. Nothing shows when the account has no login for the
-/// page's site.
-///
-/// After a sign-in the same chip, in the same place, offers to keep the login that was used.
 struct LoginLayer: View {
   let tab: WebTab
-  /// How far over the screen's foot the bar's own foot is.
   let foot: CGFloat
-  /// The home indicator's band.
   let band: CGFloat
 
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
-  /// How much of the screen's foot the keyboard covers.
   @State private var keyboard: CGFloat = 0
   @State private var choosing = false
   @State private var filled = 0
 
-  /// What the save chip's timer waits on: it starts again when the tab or the offer's state does.
   private struct Wait: Equatable {
     var tab: String
     var phase: LoginSave.Phase?
   }
 
   var body: some View {
-    // Read so the offer is looked at again when the account has finished a download.
     let _ = browser.account.isSyncing
     let logins = LoginOffer.logins(
       shows: tab.loginState.showsField, putAway: tab.loginState.putAway, enabled: browser.settings.offersPasswords,
@@ -54,7 +43,6 @@ struct LoginLayer: View {
       } else if clear, !logins.isEmpty, !choosing {
         LoginChip(label: LoginOffer.label(for: logins)) {
           if logins.count > 1 {
-            // The list rises from the foot, where the keyboard would cover it.
             tab.webView.endEditing(true)
             choosing = true
           } else {
@@ -65,7 +53,6 @@ struct LoginLayer: View {
         }
         .padding(.horizontal, Bar.side)
         .footColumn()
-        // The keyboard's frame over a page starts a little above the bar of arrows it draws.
         .padding(.bottom, keyboard > 0 ? keyboard + 2 : barTop + Bar.gap)
         .transition(.opacity.combined(with: .offset(y: 6)))
       }
@@ -91,7 +78,6 @@ struct LoginLayer: View {
             .buttonStyle(RowStyle())
           }
         }
-        // The page's screen runs to the screen's own foot, under the home indicator.
         .padding(.bottom, band)
       }
     }
@@ -105,7 +91,6 @@ struct LoginLayer: View {
       if case .saved = phase { true } else { false }
     }
     .onChange(of: tab.id) { choosing = false }
-    // The chip never sits on the page's own foot: it goes with the bar at the first scroll.
     .onChange(of: tab.barHidden) { if tab.barHidden { tab.loginSave.putAway() } }
     .task(id: Wait(tab: tab.id, phase: tab.loginSave.offer?.phase)) {
       guard let next = tab.loginSave.next else { return }
@@ -122,7 +107,6 @@ struct LoginLayer: View {
     }
   }
 
-  /// The top of the bar over the screen's foot, whichever size the bar is.
   private var barTop: CGFloat {
     tab.barHidden ? Bar.smallFoot(band: band) + Bar.small : foot - Bar.gap + Bar.height
   }
@@ -140,19 +124,13 @@ struct LoginLayer: View {
   }
 }
 
-/// The chip: a key, whose login it is, and a way to put it away.
 private struct LoginChip: View {
   var symbol = "key.fill"
   let label: String
-  /// Who or where, said more softly after the label.
   var detail = ""
-  /// What a long press offers besides, and does.
   var held = ""
   var onHeld: () -> Void = {}
-  /// The long press's menu opened.
   var whenHeld: () -> Void = {}
-  /// What the chip says in place of its offer once that's done: only what's written on the
-  /// glass changes, which keeps the size it had.
   var done = ""
   let action: () -> Void
   let putAway: () -> Void
@@ -165,8 +143,6 @@ private struct LoginChip: View {
         if held.isEmpty {
           Button(action: action) { words }
         } else {
-          // A tap acts and a long press opens the menu from the chip, which stays where it is:
-          // a context menu would lift a copy of its glass.
           Menu {
             Button(held, systemImage: "nosign", role: .destructive, action: onHeld)
               .onAppear(perform: whenHeld)
@@ -236,7 +212,6 @@ private struct LoginChip: View {
   }
 }
 
-/// The chip offering to keep the login a page was signed in with, and saying so once it's kept.
 private struct SaveChip: View {
   let offer: LoginSave.Offer
   let detail: String
@@ -258,8 +233,6 @@ private struct SaveChip: View {
   }
 }
 
-/// The offer in the page's sheet, where it waits once the chip has gone: the row nearest the thumb.
-/// It's there while the chip stands too, which the sheet covers.
 struct SaveLoginRow: View {
   let tab: WebTab
 
@@ -287,7 +260,6 @@ struct SaveLoginRow: View {
   }
 }
 
-/// The switch in Settings, there once the account's passwords are on this phone.
 struct PasswordsSetting: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
@@ -307,8 +279,6 @@ struct PasswordsSetting: View {
   }
 }
 
-/// The switch for offering to save a login after a sign-in, and under it the sites the user said
-/// never for, each with the way back. There once the account's passwords are on this phone.
 struct SavePasswordsSetting: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette

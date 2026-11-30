@@ -1,11 +1,3 @@
-//! The one way out of a walled task's network (#4101): a local listener that the assistant's
-//! proxy variables name, which opens a tunnel to the assistant's own service and refuses every
-//! other host. The wall lets the task reach this port and ilo's MCP socket, and nothing else, so a
-//! command can't send the user's file to a host of its own. One listener per walled task, alive
-//! while it runs. It keeps no host a command asked for, only two counts for the task's end.
-//! A connection that never sends its head keeps one of the 32 places until the task ends, so a
-//! command can use them all up and stop its own assistant's network, but never reach another host.
-
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, ToSocketAddrs};
@@ -16,19 +8,9 @@ use std::time::Duration;
 
 use crate::agents::runner::Cli;
 
-/// Claude Code's own hosts, from its docs' network table (code.claude.com/docs/en/network-config):
-/// the API and its sign-in's refresh. claude.ai is its account sign-in, which never happens in a
-/// wall. Updates, telemetry and claude.ai's connectors are turned off at a walled start. Its own
-/// search is its provider's, asked within the API's call, and its fetch is never given: a task's
-/// pages are ilo's tools.
 const CLAUDE: &[&str] = &["api.anthropic.com", "platform.claude.com"];
-/// Codex's own hosts, from its source at rust-v0.172.0: the backend for a ChatGPT sign-in, and the
-/// sign-in's refresh. Its docs list no proxy variables; its source reads them
-/// (codex-rs/websocket-client/src/dialer.rs:54, codex-rs/http-client/README.md:12).
 const CODEX: &[&str] = &["chatgpt.com", "auth.openai.com"];
 
-/// The hosts an assistant's tunnel may reach: constants, so no setting, agent, page or variable
-/// adds one.
 pub fn hosts(cli: Cli) -> &'static [&'static str] {
     match cli {
         Cli::Claude => CLAUDE,
@@ -36,29 +18,18 @@ pub fn hosts(cli: Cli) -> &'static [&'static str] {
     }
 }
 
-/// The longest request head read before a refusal.
 const MOST_HEAD: usize = 8 * 1024;
-/// The most connections a task has open at once, each a thread or two in ilo: one more is refused,
-/// so a command can't grow them without end. An assistant keeps a few.
 const MOST_OPEN: usize = 32;
 
-/// Why a request was refused. None of them carries the host it asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// Not one `CONNECT name:port HTTP/1.x` line ending its head.
     Malformed,
-    /// A method other than CONNECT.
     NotConnect,
-    /// A port other than 443.
     Port,
-    /// An address in place of a name.
     Address,
-    /// A name not in the assistant's list.
     Host,
 }
 
-/// What a request's head asks for: the listed name it may reach, or why not. The name returned is
-/// the list's own, so nothing of the request's bytes is what's dialed.
 pub fn asked(head: &[u8], hosts: &[&'static str]) -> Result<&'static str, Refused> {
     let head = std::str::from_utf8(head).map_err(|_| Refused::Malformed)?;
     let line = head.split("\r\n").next().ok_or(Refused::Malformed)?;
@@ -91,8 +62,6 @@ pub fn asked(head: &[u8], hosts: &[&'static str]) -> Result<&'static str, Refuse
         .ok_or(Refused::Host)
 }
 
-/// How a connection to a listed host is opened: ilo resolves the name and connects, so nothing
-/// inside the wall needs DNS.
 type Dial = fn(&'static str) -> io::Result<TcpStream>;
 
 fn dial(host: &'static str) -> io::Result<TcpStream> {
@@ -106,7 +75,6 @@ fn dial(host: &'static str) -> io::Result<TcpStream> {
     Err(last)
 }
 
-/// How the listener's own thread is woken to stop: a connection to its port.
 type Wake = fn(u16) -> io::Result<TcpStream>;
 
 fn wake(port: u16) -> io::Result<TcpStream> {
@@ -119,12 +87,9 @@ struct Shared {
     passed: AtomicUsize,
     refused: AtomicUsize,
     next: AtomicU64,
-    /// The task's open connections, closed with the listener.
     open: Mutex<HashMap<u64, TcpStream>>,
 }
 
-/// A walled task's listener, bound to 127.0.0.1 on a port the system picks. Dropping it stops it
-/// and closes every tunnel it opened.
 pub struct Listener {
     port: u16,
     shared: Arc<Shared>,
@@ -132,7 +97,6 @@ pub struct Listener {
     wake: Wake,
 }
 
-/// What a task's end may say of its network: counts, never hosts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub passed: usize,
@@ -140,7 +104,6 @@ pub struct Counts {
 }
 
 impl Listener {
-    /// Starts the listener for a task of `cli`'s.
     pub fn start(cli: Cli) -> io::Result<Listener> {
         Listener::start_with(hosts(cli), dial)
     }
@@ -163,7 +126,6 @@ impl Listener {
         })
     }
 
-    /// The port the task's proxy variables name.
     pub fn port(&self) -> u16 {
         self.port
     }
@@ -179,9 +141,6 @@ impl Listener {
 impl Drop for Listener {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::SeqCst);
-        // The accept blocks with no timer, so a connection of its own is what wakes it to stop.
-        // Without one the join would never return, so the thread is left to stop at the next
-        // connection that comes, which it then closes unserved.
         let woken = (self.wake)(self.port).is_ok();
         if let Some(accepting) = self.accepting.take()
             && woken
@@ -206,13 +165,9 @@ fn accept(listener: TcpListener, hosts: &'static [&'static str], dial: Dial, sha
         };
         let id = shared.next.fetch_add(1, Ordering::Relaxed);
         {
-            // Counted here, before its thread, so the cap holds however fast they come.
             let mut open = shared.open.lock().unwrap();
             if open.len() >= MOST_OPEN {
                 drop(open);
-                // Its request is left unread, so the client may see a reset in place of the 503:
-                // either is the refusal. Reading it would need the thread or the timer the cap is
-                // there to spare.
                 refuse(&mut stream, &shared, "503 Service Unavailable");
                 continue;
             }
@@ -230,7 +185,6 @@ fn accept(listener: TcpListener, hosts: &'static [&'static str], dial: Dial, sha
     }
 }
 
-/// Reads up to the head's blank line: the head, and any bytes the client sent past it.
 fn head(stream: &mut TcpStream) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut read = Vec::new();
     let mut buffer = [0u8; 1024];
@@ -285,8 +239,6 @@ fn tunnel(client: &mut TcpStream, hosts: &'static [&'static str], dial: Dial, sh
     {
         return;
     }
-    // Past the 200 the bytes are the client's and the host's alone: nothing more is read as a
-    // request, so a second CONNECT goes to the listed host as any other bytes.
     let (Ok(mut client_in), Ok(mut upstream_out)) = (client.try_clone(), upstream.try_clone())
     else {
         return;
@@ -359,7 +311,6 @@ mod tests {
         }
     }
 
-    /// The test's stand-in for a listed host: a local server that echoes what it's sent.
     fn echo() -> &'static str {
         static AT: OnceLock<String> = OnceLock::new();
         AT.get_or_init(|| {
@@ -386,12 +337,8 @@ mod tests {
         Listener::start_with(LISTED, to_echo).unwrap()
     }
 
-    /// The listener's reply to `request`, empty when it closed the connection with a reset: a
-    /// refusal that leaves the request unread (over the cap, or past the longest head) can end so,
-    /// and is the refusal as a clean close is.
     fn ask(listener: &Listener, request: &[u8]) -> (String, TcpStream) {
         let mut stream = TcpStream::connect(("127.0.0.1", listener.port())).unwrap();
-        // The listener may have reset it before the whole request is sent.
         _ = stream.write_all(request);
         let mut reply = Vec::new();
         let mut byte = [0u8];
@@ -409,7 +356,6 @@ mod tests {
         (String::from_utf8(reply).unwrap(), stream)
     }
 
-    /// A refusal's reply: its status, or nothing when the connection was reset.
     fn refused_with(reply: &str, status: &str) -> bool {
         reply.is_empty() || reply.starts_with(&format!("HTTP/1.1 {status}"))
     }
@@ -422,7 +368,6 @@ mod tests {
             b"CONNECT api.example.org:443 HTTP/1.1\r\n\r\nfirst ",
         );
         assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
-        // A second CONNECT is past the head, so it's only bytes to the host, not a request.
         stream
             .write_all(b"CONNECT other.example.org:443 HTTP/1.1\r\n\r\n")
             .unwrap();
@@ -494,8 +439,6 @@ mod tests {
         let mut listener = listener();
         let (reply, mut stream) = ask(&listener, b"CONNECT api.example.org:443 HTTP/1.1\r\n\r\n");
         assert!(reply.starts_with("HTTP/1.1 200"));
-        // The accept thread owns the bound socket, so its end is the port's close. A connect to
-        // the freed port could reach whatever took it since.
         let accepting = listener.accepting.take().unwrap();
         drop(listener);
         accepting.join().unwrap();
@@ -524,7 +467,6 @@ mod tests {
         );
         let mut rest = Vec::new();
         assert_eq!(stream.read_to_end(&mut rest).ok(), Some(0));
-        // The thread left behind stops at the next connection and serves it nothing.
         let mut late = TcpStream::connect(("127.0.0.1", port)).unwrap();
         _ = late.write_all(b"CONNECT api.example.org:443 HTTP/1.1\r\n\r\n");
         let mut back = Vec::new();

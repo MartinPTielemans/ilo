@@ -1,6 +1,3 @@
-//! Copy links without tracking (#2351): on, every copy path and the share sheet leave out a link's
-//! trackers and keep its content, a video's time too; off, each gives the address as it is.
-
 use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext, point, px};
@@ -11,8 +8,6 @@ use super::{Archived, Command, Folders, Page, Shell};
 const TRACKED: &str = "https://www.youtube.com/watch?v=ID&si=X&t=42&utm_source=y";
 const CLEAN: &str = "https://www.youtube.com/watch?v=ID&t=42";
 
-/// A window with the Today tab 10 selected and the pinned tab 12 in the folder 20, both on
-/// `TRACKED`, and an archived tab 30 on it.
 fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     host.share_sheet.set(true);
@@ -51,7 +46,6 @@ fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<
     (shell, cx, host)
 }
 
-/// What each copy path gave, and the share sheet, in order.
 fn every_copy(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) -> Vec<String> {
     host.take();
     shell.update(cx, |shell, cx| {
@@ -98,7 +92,6 @@ fn every_copy_path_follows_the_switch(cx: &mut TestAppContext) {
     assert_eq!(every_copy(&shell, cx, &host), every_path(CLEAN));
 }
 
-/// A window opened while the switch is off gives the address as it is from the start.
 #[gpui::test]
 fn a_window_opened_with_the_switch_off_follows_it(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(super::CleanLinksOn(false)));

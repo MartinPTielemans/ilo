@@ -1,15 +1,4 @@
 #!/bin/bash
-# Whether the Developer ID provisioning profile can sign a release with the identity $1. macOS
-# won't start an app whose profile doesn't list its certificate, isn't for its App ID or doesn't
-# grant a key it claims, so a release with such a profile would ship an app nobody can open.
-# It reads only the profile and the Keychain, never Apple's API. release.yml runs it before the
-# build, and tools/release.sh before signing.
-# The profile is PROVISIONING_PROFILE, else app/entitlements/developer-id.provisionprofile. It
-# must be for app/entitlements/release.plist's App ID, else PROFILE_APP_ID, and last
-# PROFILE_DAYS more days, else 30. Its certificate only warns from CERTIFICATE_DAYS out, else 60,
-# and fails once it can't sign: a release signed in its last days is as good as any, and a security
-# release mustn't wait on a visit to the portal.
-# Usage: tools/check-profile.sh <identity>
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../app" && pwd)"
 identity=$1
@@ -41,7 +30,6 @@ while listing=$(plutil -extract "DeveloperCertificates.$i" raw -o - "$granted" 2
 done
 [ -n "$listed" ] || fail "doesn't list the signing certificate, \"$identity\" (SHA-1 $signer). $renew"
 
-# The profile's own date, and its certificate's, which comes far sooner: a profile lasts 18 years.
 expires=$(plutil -extract ExpirationDate raw "$granted")
 [ "$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$expires" +%s)" -gt $(($(date +%s) + days * 86400)) ] ||
   fail "expires on $expires, within $days days. $renew"
@@ -54,8 +42,6 @@ if ! echo "$certificate" | openssl x509 -noout -checkend $((warn_days * 86400)) 
   if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::$warning"; else echo "warning: $warning" >&2; fi
 fi
 
-# Each key the app claims, but the hardened runtime's, which need no profile, has each of its
-# values among the profile's, some of which are patterns such as <team>.*.
 values() {
   local printed
   printed=$(/usr/libexec/PlistBuddy -c "Print :$2" "$1" 2> /dev/null) || return 0

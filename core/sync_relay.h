@@ -3,8 +3,7 @@
 // found in the LICENSE file.
 //
 // Adapted from Chromium's components/streaming_client/streaming_websocket_client.h, at tag
-// 156.0.8078.47: the account's relay connection (ilo-server's docs/protocol.md, Relay), whose
-// frames are JSON text where that client's are binary, opened with the account's access token.
+// 156.0.8078.47.
 
 #ifndef BROWSER_CORE_SYNC_RELAY_H_
 #define BROWSER_CORE_SYNC_RELAY_H_
@@ -33,28 +32,21 @@ class SyncRelay : public network::mojom::WebSocketHandshakeClient,
    public:
     virtual ~Delegate() = default;
     virtual void OnRelayOpen() = 0;
-    // A whole text frame. The relay may be destroyed in the call.
     virtual void OnRelayMessage(const std::string& message) = 0;
-    // The connection closed or failed, with the close code the server gave, such as 4001 for a
-    // device signed out, or 0 if none; |response_code| is the handshake's HTTP status, such as 401
-    // for an expired token, or 0. Nothing more comes, and the relay may be destroyed in the call.
     virtual void OnRelayClosed(uint16_t code, int response_code) = 0;
   };
 
-  // Connects to |url|, the server's /relay as ws: or wss:, with |token| as its bearer.
   SyncRelay(const GURL& url, const std::string& token, Delegate* delegate);
   SyncRelay(const SyncRelay&) = delete;
   SyncRelay& operator=(const SyncRelay&) = delete;
   ~SyncRelay() override;
 
-  // Sends |message| as one text frame, once open; before then it's dropped.
   void Send(const std::string& message);
 
  private:
   void ReadFromDataPipe(MojoResult result, const mojo::HandleSignalsState& state);
   void Close(uint16_t code, int response_code);
 
-  // network::mojom::WebSocketHandshakeClient:
   void OnOpeningHandshakeStarted(network::mojom::WebSocketHandshakeRequestPtr request) override;
   void OnFailure(const std::string& message, int net_error, int response_code) override;
   void OnConnectionEstablished(
@@ -64,7 +56,6 @@ class SyncRelay : public network::mojom::WebSocketHandshakeClient,
       mojo::ScopedDataPipeConsumerHandle readable,
       mojo::ScopedDataPipeProducerHandle writable) override;
 
-  // network::mojom::WebSocketClient:
   void OnDataFrame(bool finish, network::mojom::WebSocketMessageType type, uint64_t data_len)
       override;
   void OnDropChannel(bool was_clean, uint16_t code, const std::string& reason) override;
@@ -88,6 +79,6 @@ class SyncRelay : public network::mojom::WebSocketHandshakeClient,
   SEQUENCE_CHECKER(sequence_checker_);
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_SYNC_RELAY_H_
+#endif

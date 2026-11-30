@@ -1,11 +1,3 @@
-//! A Bluetooth device a page pairs with asks the user, in the page's card in place of Chrome's
-//! dialogs, which are tab-modal ones our windows don't host (#1701): for its PIN, in a field with
-//! Pair and ×, or whether to pair, and whether the passkey it shows is the one here. Chrome asks
-//! only on Linux and Windows; the Mac pairs through the system's own prompt. The words are
-//! Chrome's. Pair, or ↩ in the field, answers, once the PIN has a digit, as Chrome's OK needs; ×,
-//! or Esc, cancels, and the page's connect fails. The core keeps each tab's prompt while another
-//! tab is shown, and ends it with its page. An agent's tab never gets one: pairing is the user's.
-
 use gpui::{Context, Entity, Focusable, FontWeight, SharedString, Window, div, prelude::*, px};
 
 use super::{
@@ -15,26 +7,20 @@ use super::{
 use crate::text_input::TextInput;
 use crate::tokens::shell::permission::{BUTTON_HEIGHT, DETAIL};
 
-/// What a device asks, as the core reports it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Pair {
-    /// The device, as Chrome names it.
     pub device: SharedString,
     pub kind: PairKind,
 }
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum PairKind {
-    /// Its PIN, typed.
     Pin,
-    /// Whether to pair.
     Confirm,
-    /// Whether the passkey it shows is this one.
     Passkey(SharedString),
 }
 
 impl Pair {
-    /// Chrome's title for its dialog.
     fn title(&self) -> &'static str {
         match self.kind {
             PairKind::Pin => "Device Credentials",
@@ -43,7 +29,6 @@ impl Pair {
         }
     }
 
-    /// Chrome's words under it.
     fn asks(&self) -> String {
         let device = &self.device;
         match &self.kind {
@@ -59,19 +44,16 @@ impl Pair {
     }
 }
 
-/// Whether `pin` can pair, as Chrome's OK: it has a digit.
 fn pin_takes(pin: &str) -> bool {
     pin.chars().any(|c| c.is_ascii_digit())
 }
 
-/// A tab's prompt as its card shows it, with its PIN as typed so far.
 pub(super) struct Pairing {
     pair: Pair,
     pin: Entity<TextInput>,
 }
 
 impl Shell {
-    /// The core reports what a device `tab`'s page pairs with asks, or that it ended (None).
     pub fn set_pair(&mut self, tab: u64, pair: Option<Pair>, cx: &mut Context<Self>) {
         match pair {
             Some(pair) => {
@@ -84,11 +66,9 @@ impl Shell {
                 let asks_pin = pair.kind == PairKind::Pin;
                 self.pairs.insert(tab, Pairing { pair, pin });
                 if tab == self.selected {
-                    // The card needs the sidebar, so a hidden one comes out with it.
                     if self.can_reveal() {
                         self.set_revealed(true, cx);
                     }
-                    // The PIN field takes the keyboard, as Chrome's dialog's does.
                     if asks_pin {
                         self.take_keyboard(cx);
                         self.pair_wants_keyboard = true;
@@ -101,21 +81,18 @@ impl Shell {
         cx.notify();
     }
 
-    /// The prompt of the tab shown, unless its page's question or chooser has the card.
     pub(super) fn pairing(&self) -> Option<&Pairing> {
         self.pairs
             .get(&self.selected)
             .filter(|_| self.question().is_none() && self.chooser().is_none())
     }
 
-    /// Gives the PIN field the keyboard, once it's drawn.
     pub(super) fn focus_pair(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !std::mem::take(&mut self.pair_wants_keyboard) {
             return;
         }
         if let Some(pairing) = self.pairing() {
             window.focus(&pairing.pin.focus_handle(cx), cx);
-            // check.sh waits for this line, which says the field has the keyboard.
             log!("browser: pair pin field focused");
         }
     }
@@ -148,10 +125,8 @@ impl Shell {
         }
     }
 
-    /// The tab shown's prompt, as a card under the URL field.
     pub(super) fn pair_card(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let Some(pairing) = self.pairing() else {
-            // Drawn again, it's logged again.
             self.pair_drawn.set(None);
             return None;
         };

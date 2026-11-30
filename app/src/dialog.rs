@@ -1,13 +1,3 @@
-//! The dialog that asks before something hard to take back, such as deleting a Space with its
-//! tabs, or before quitting: a card over the window, which dims, as Arc's (docs/ux-spec.md ›
-//! Spaces › Renaming and deleting, and Warn before quitting). GPUI can't draw over the page's
-//! native view, so it's a window of its own that the host shows over all of the browser window,
-//! as its child, with the keyboard. What it asks of its window goes through `Host`. It also asks
-//! Chrome's questions, such as whether to add an extension, which wait their turn behind the
-//! dialog that shows and which Chrome can take back, the account's, such as whether to add a
-//! device, which wait and go the same way, and a page's own, such as its alert(), over
-//! its tab's card alone, which come and go with the tab (docs/ux-spec.md › Page dialogs).
-
 use std::time::Instant;
 use std::{
     cell::{Cell, RefCell},
@@ -89,73 +79,44 @@ use crate::tokens::dialog::{
     FIELD_TEXT, FIELDS_TOP,
 };
 use crate::tokens::text;
-/// Linux gives the browser window the keyboard back as the dialog starts leaving, and the Mac and
-/// Windows once it has hidden: a page's question is answered then.
 const PAGE_ANSWERED_AS_IT_LEAVES: bool = cfg!(target_os = "linux");
-/// The Mac's dialog lets go of the clicks and the keyboard as it starts leaving, and the keys wait
-/// for its hide all the same, so a click on the page as it leaves isn't lost to it (#3681). Linux's
-/// lets go of both as it holds the keys (overlays::dialog_leaving).
 const LETS_GO_AS_IT_LEAVES: bool = cfg!(target_os = "macos");
-/// Arc's motion, a large surface's (motion.rs): over `LARGE` the window dims and the card comes
-/// down this far into place, opaque after `LARGE_OPAQUE`. It leaves the way it came, fading all
-/// the way.
 const DROP: f32 = 32.;
 
-/// What a dialog asks.
 pub struct Question {
-    /// Shown over the message, such as the extension's.
     pub icon: Option<Arc<Image>>,
     pub message: SharedString,
-    /// Under the message, or nothing if empty.
     pub detail: SharedString,
-    /// Lines listed under the detail, each with its smaller lines under it.
     pub list: Vec<(SharedString, Vec<SharedString>)>,
-    /// The button that does it, which ↩ chooses. With none, only Cancel answers.
     pub action: SharedString,
     pub cancel: SharedString,
     pub tone: Tone,
-    /// A button at the left for another answer, and what it does once the dialog has gone.
     pub also: Option<(SharedString, Box<dyn FnOnce(&mut App)>)>,
-    /// Fields under the detail, such as a prompt's, the first with the keyboard.
     pub fields: Vec<Field>,
-    /// A checkbox under them, by its label, such as "Always allow…".
     pub check: Option<SharedString>,
-    /// A pop-up under them, such as how far back Clear History goes.
     pub choice: Option<Choice>,
-    /// What ↩ answers.
     pub on_return: Return,
 }
 
-/// What ↩ answers in a dialog.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Return {
-    /// The action, whose button carries the ↩ chip.
     Action,
-    /// Cancel, the action taking a click, as for a page opening an app, so a key press the page
-    /// timed can't choose it, as Chrome has it.
     Cancel,
-    /// Nothing, the action taking a click, for one nothing can undo that reaches past this device.
     Nothing,
 }
 
-/// A field in a dialog.
 pub struct Field {
     pub placeholder: SharedString,
-    /// What it starts with, all selected.
     pub text: SharedString,
-    /// It shows dots for what's typed, and won't copy it, as a password field.
     pub secure: bool,
 }
 
-/// A pop-up in a dialog: its label before it, and its choices.
 pub struct Choice {
     pub label: SharedString,
     pub options: Vec<SharedString>,
-    /// The one chosen, which the asker reads once the user has answered.
     pub chosen: Rc<Cell<usize>>,
 }
 
-/// What the user answered: the action or not, what was in the fields, and the checkbox.
 pub struct Reply {
     pub accept: bool,
     pub texts: Vec<String>,
@@ -163,7 +124,6 @@ pub struct Reply {
 }
 
 impl std::fmt::Debug for Reply {
-    // What was typed, such as a password, stays out of logs and test output.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -175,17 +135,12 @@ impl std::fmt::Debug for Reply {
     }
 }
 
-/// The action's colour, by what it does.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tone {
-    /// Red, as it's hard to take back, such as deleting a Space.
     Destructive,
-    /// The Space's accent, as it's easily taken back or takes nothing back, such as quitting or
-    /// adding an extension.
     Accent,
 }
 
-/// What the user chose.
 #[derive(Clone, Copy, PartialEq)]
 enum Answer {
     Action,
@@ -193,29 +148,14 @@ enum Answer {
     Cancel,
 }
 
-/// What the dialog asks of its window.
 pub trait Host {
-    /// Shows the dialog's window over all of browser window `window`, the one whose question it
-    /// is, else the one in front, or over `over` in it, a tab's card or a split view's pane, with
-    /// the keyboard if `keyboard`, else at rest, the keyboard left with the page beside (#3461).
-    /// Shown already, it moves to `over` and takes the keyboard or gives it up.
     fn show(&self, window: Option<u64>, over: Option<Bounds<Pixels>>, keyboard: bool);
-    /// Hides it, and the browser window gets the keyboard back.
     fn hide(&self);
-    /// The dialog was answered and leaves, so no key typed from now may be lost to it: Linux gives
-    /// the browser window the keyboard back at once (overlays::dialog_leaving), and the Mac and
-    /// Windows hold the keys until it has hidden (host_hold_keys).
     fn hold_keys(&self) {}
-    /// The dialog leaves, on the Mac: its window takes no more clicks, and the browser window has
-    /// the keyboard back at once (host_dialog_leaving).
     fn let_go(&self) {}
-    /// Gives the keys held to the window with the keyboard, the browser window once it's hidden
-    /// (host_release_held_keys).
     fn give_held_keys(&self) {}
 }
 
-/// Where the motion is: how far the window has dimmed and the card has faded in, from 0 to 1,
-/// and how far above its place the card is.
 #[derive(Clone, Copy)]
 struct Pose {
     dim: f32,
@@ -224,7 +164,6 @@ struct Pose {
 }
 
 impl Pose {
-    /// `seconds` after the dialog was asked for.
     fn arriving(seconds: f32) -> Self {
         let t = (seconds / LARGE).min(1.);
         Pose {
@@ -234,7 +173,6 @@ impl Pose {
         }
     }
 
-    /// `seconds` after the user answered, from where the motion was then.
     fn leaving(self, seconds: f32) -> Self {
         let t = (seconds / LARGE).min(1.);
         Pose {
@@ -245,89 +183,60 @@ impl Pose {
     }
 }
 
-/// Who asked a question.
 #[derive(Clone, Copy, PartialEq)]
 enum Source {
-    /// The browser's own, such as deleting a Space.
     User,
-    /// Chrome's, such as adding an extension, which Chrome can take back.
     Chrome,
-    /// The account's, such as adding a device to it, which the core can take back, as Chrome's.
     Account,
-    /// A page's, over its tab's card, which goes when the tab does.
     Page,
 }
 
 impl Source {
-    /// Its action grants something, so it works only after the dialog's moment on screen.
     fn grants(self) -> bool {
         matches!(self, Source::Chrome | Source::Account)
     }
 }
 
-/// A question to show, and what's told of its answer once the dialog has gone.
 struct Request {
     question: Question,
     source: Source,
-    /// The browser window whose question it is, as one behind another can ask from its context
-    /// menu (#1432), else None for the app's, which go over the one in front.
     window: Option<u64>,
-    /// The tab's card a page's question goes over, and the radius of its corners.
     over: Option<(Bounds<Pixels>, f32)>,
-    /// A page's question's tab and id, by which it's asked again as its card moves.
     page: Option<(u64, u64)>,
-    /// A page's question at rest over a split view's pane the user isn't in (`ask_page`).
     rests: bool,
-    /// Focuses a page's pane, for a click on its question at rest.
     focus_pane: Option<Rc<dyn Fn(&mut App)>>,
     answered: Box<dyn FnOnce(Reply, &mut App)>,
 }
 
 struct Asked {
-    /// The question, its other answer taken out into `also` and `also_chosen`.
     question: Question,
     also: Option<SharedString>,
     also_chosen: Option<Box<dyn FnOnce(&mut App)>>,
     source: Source,
     over: Option<(Bounds<Pixels>, f32)>,
     page: Option<(u64, u64)>,
-    /// At rest: shown without the keyboard, which the page beside has, its keys' chips and its
-    /// action's fill left out, the dim quiet (#3461).
     rests: bool,
     focus_pane: Option<Rc<dyn Fn(&mut App)>>,
     fields: Vec<Entity<TextInput>>,
     checked: bool,
     answered: Option<Box<dyn FnOnce(Reply, &mut App)>>,
-    /// When it was asked to show.
     asked: Instant,
-    /// When its window was first on screen, where the motion starts.
     shown: Option<Instant>,
     settled: bool,
-    /// Its moment on screen before the action of Chrome's question, which grants something, works.
     settling: Settling,
-    /// Once the user has answered, or Chrome took it back: when, and where the motion was.
     answered_at: Option<(Instant, Pose)>,
-    /// The press on the dim that cancelled it, until it's let go: that press is spent, and its
-    /// release never lands on what's under a window's own dialog.
     cancelling_press: bool,
     _leave: Option<Task<()>>,
-    /// The button under the pointer, and the one the last frame drew so.
     hovered: Option<&'static str>,
     drawn_hover: Option<&'static str>,
-    /// The button held down, and the one the last frame drew so.
     pressed: Option<&'static str>,
     drawn_press: Option<&'static str>,
-    /// The window's tone the last frame drew in.
     drawn_tone: Option<palette::Tone>,
-    /// Where each button was said to be drawn, in the browser window.
     buttons_drawn: Rc<RefCell<HashMap<&'static str, Point<Pixels>>>>,
-    /// Where the card, the checkbox and its label were drawn last, in the dialog's window.
     check_drawn: Rc<Cell<CheckDrawn>>,
-    /// Where the pop-up was drawn last, in the dialog's window, which its menu opens over.
     choice_drawn: Rc<Cell<Bounds<Pixels>>>,
 }
 
-/// The card's bounds, its checkbox's and the checkbox's label's, as drawn.
 #[derive(Clone, Copy, Default, Debug)]
 struct CheckDrawn {
     card: Bounds<Pixels>,
@@ -335,7 +244,6 @@ struct CheckDrawn {
     label: Bounds<Pixels>,
 }
 
-/// Puts the bounds it's drawn at into `drawn` by `put`.
 fn drawn_into(
     drawn: &Rc<Cell<CheckDrawn>>,
     put: fn(&mut CheckDrawn, Bounds<Pixels>),
@@ -356,7 +264,6 @@ fn drawn_into(
 }
 
 impl Asked {
-    /// How long the dialog has been arriving, in seconds.
     fn arrived_for(&self) -> f32 {
         self.shown.map_or(0., |shown| shown.elapsed().as_secs_f32())
     }
@@ -368,7 +275,6 @@ impl Asked {
         }
     }
 
-    /// Where it's drawn: as its motion has it, or in its place under Reduce Motion, fading.
     fn drawn(&self, cx: &App) -> Pose {
         let pose = self.pose();
         Pose {
@@ -382,14 +288,9 @@ pub struct Dialog {
     host: Rc<dyn Host>,
     focus: FocusHandle,
     asked: Option<Asked>,
-    /// What had the keyboard in its window as the last question took it, and what of the
-    /// question's could have it since, for a window's own dialog to give back (`give_back`).
     returns: Option<(FocusReturn, Vec<FocusHandle>)>,
-    /// Chrome's question, waiting for the dialog that shows to go.
     next: Option<Request>,
-    /// The account's, waiting the same way, after Chrome's.
     next_account: Option<Request>,
-    /// A page's, waiting the same way, after Chrome's.
     next_page: Option<Request>,
     _palette: Subscription,
 }
@@ -398,14 +299,11 @@ struct DialogWindow(WindowHandle<Dialog>);
 
 impl Global for DialogWindow {}
 
-/// Opens the dialog's window, hidden, for `host` to show over the browser window, ahead of time
-/// as the command bar's is.
 pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<Dialog>> {
     let bounds = Bounds::new(point(px(0.), px(0.)), size(px(WIDTH), px(WIDTH)));
     open_at(host, bounds, false, cx)
 }
 
-/// Opens the dialog's window at `bounds`, shown if `show`, which the preview does.
 pub fn open_at(
     host: Rc<dyn Host>,
     bounds: Bounds<Pixels>,
@@ -426,14 +324,11 @@ pub fn open_at(
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // The dim and the card are drawn.
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
     let window = cx.open_window(options, |window, cx| {
         let dialog = cx.new(|cx| Dialog::new(host, cx));
-        // Asked to close, as Windows asks the window with the keyboard on Alt+F4, it cancels as Esc
-        // does and stays, as the app shows it again for the next question (#1362).
         let asked = dialog.downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             asked
@@ -455,7 +350,6 @@ pub fn open_at(
     }
 }
 
-/// The key context at the root of the dialog's window.
 pub const KEY_CONTEXT: &str = "Dialog";
 
 fn bind_keys(cx: &mut App) {
@@ -466,9 +360,6 @@ fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// A dialog of a window's own, for a window the browser window's dialog can't go over, as
-/// Settings is on Linux. Its view draws it over all of its content (`cover`), and draws again as
-/// it changes.
 pub fn in_window<V: 'static>(host: Rc<dyn Host>, cx: &mut Context<V>) -> Entity<Dialog> {
     bind_keys(cx);
     let dialog = cx.new(|cx| Dialog::new(host, cx));
@@ -476,8 +367,6 @@ pub fn in_window<V: 'static>(host: Rc<dyn Host>, cx: &mut Context<V>) -> Entity<
     dialog
 }
 
-/// Asks as `ask` does, in `dialog`, a window's own (`in_window`), which has the keyboard, with ↩
-/// answering `on_return`.
 pub fn ask_in(
     dialog: &Entity<Dialog>,
     message: String,
@@ -499,11 +388,6 @@ pub fn ask_in(
     });
 }
 
-/// A window's own `dialog` has gone: the keyboard goes back to what had it as the question asked,
-/// or to `fallback` once that's gone, while the dialog has it still. The dialog was modal, so
-/// whatever answered it, the user never left it, and every answer gives back as a choice does.
-/// Before the answer runs, as the window's view sees the dialog go, so an answer that hands the
-/// keyboard on, such as a row's Remove to the row that takes its place, hands it on from there.
 pub fn give_back(
     dialog: &Entity<Dialog>,
     fallback: &FocusHandle,
@@ -522,15 +406,10 @@ pub fn give_back(
     )
 }
 
-/// Whether a window's own `dialog` is asking, or leaving after the answer.
 pub fn asks(dialog: &Entity<Dialog>, cx: &App) -> bool {
     dialog.read(cx).asked.is_some()
 }
 
-/// What a window draws over all of its content while its own `dialog` asks: the dialog, which
-/// takes every click as the window waits for the answer, and none once it's answered and
-/// leaving, so a press then reaches what's under it; the press that cancelled it, though, never
-/// does, as it's held.
 pub fn cover(dialog: &Entity<Dialog>, cx: &App) -> Option<AnyElement> {
     let inert = (dialog.read(cx).asked.as_ref())
         .is_some_and(|asked| asked.answered_at.is_some() && !asked.cancelling_press);
@@ -547,8 +426,6 @@ pub fn cover(dialog: &Entity<Dialog>, cx: &App) -> Option<AnyElement> {
     })
 }
 
-/// Whether the dialog is asking, or leaving after the answer, with the keyboard: a page's at rest
-/// leaves the keys and the window's shortcuts to the page beside.
 pub fn asking(cx: &App) -> bool {
     cx.try_global::<DialogWindow>()
         .and_then(|dialog| dialog.0.read(cx).ok())
@@ -556,8 +433,6 @@ pub fn asking(cx: &App) -> bool {
         .is_some_and(|asked| !asked.rests)
 }
 
-/// Whether the dialog asks a page's question, and not yet answered: one over a split view's pane
-/// lets the keys that move between panes through, which bring it to rest.
 pub fn asks_page(cx: &App) -> bool {
     cx.try_global::<DialogWindow>()
         .and_then(|dialog| dialog.0.read(cx).ok())
@@ -565,10 +440,6 @@ pub fn asks_page(cx: &App) -> bool {
         .is_some_and(|asked| asked.page.is_some() && asked.answered_at.is_none())
 }
 
-/// Whether the dialog waits for its answer, so the app's shortcuts wait too: it asks, not at rest,
-/// and hasn't been answered or taken back. Once it has, the keys it leaves to are the browser
-/// window's, at once on Linux, as it draws its leaving, and a ⌘T typed then opens the bar (#3617).
-/// A page's at rest leaves them to the page beside (#3461).
 pub fn awaits_answer(cx: &App) -> bool {
     cx.try_global::<DialogWindow>()
         .and_then(|dialog| dialog.0.read(cx).ok())
@@ -576,16 +447,11 @@ pub fn awaits_answer(cx: &App) -> bool {
         .is_some_and(|asked| !asked.rests && asked.answered_at.is_none())
 }
 
-/// Whether `pose` asks now: there's a dialog to ask in, or one to be made as it's first asked, and
-/// it isn't asking another question.
 pub fn can_pose(cx: &App) -> bool {
     (cx.try_global::<DialogWindow>().is_some() || crate::lazy_window::pending::<Dialog>(cx))
         && !asking(cx)
 }
 
-/// Asks `message`, with `detail` under it, over browser `window` or the one in front, and calls
-/// `confirmed` if the user chooses `action` over Cancel, once the dialog has gone. The action is
-/// red, as what it does is hard to take back. Nothing while another dialog shows.
 pub fn ask(
     window: Option<u64>,
     message: String,
@@ -605,7 +471,6 @@ pub fn ask(
     );
 }
 
-/// `ask`, with ↩ answering `on_return`, as `ask_in` has it.
 pub fn ask_returning(
     window: Option<u64>,
     message: String,
@@ -623,7 +488,6 @@ pub fn ask_returning(
     pose(window, question, Box::new(move |_, cx| confirmed(cx)), cx);
 }
 
-/// Whether to do `action`, in red, or cancel.
 fn destructive(message: String, detail: String, action: &'static str) -> Question {
     Question {
         choice: None,
@@ -641,9 +505,6 @@ fn destructive(message: String, detail: String, action: &'static str) -> Questio
     }
 }
 
-/// Asks `question` over browser `over` or the one in front, and calls `confirmed` with what its
-/// fields hold if the user chooses its action, once the dialog has gone. Nothing while another
-/// dialog shows.
 pub fn pose(
     over: Option<u64>,
     question: Question,
@@ -661,33 +522,22 @@ pub fn pose(
         .ok();
 }
 
-/// Asks Chrome's `question` once the dialog that shows has gone, in place of any of Chrome's
-/// that hasn't been answered, and calls `answered` with the answer once the dialog has gone.
-/// With no dialog to ask in, it's answered no at once, so that Chrome isn't left waiting.
 pub fn ask_chrome(question: Question, answered: Box<dyn FnOnce(bool, &mut App)>, cx: &mut App) {
     ask_granting(Source::Chrome, question, answered, cx);
 }
 
-/// Takes back Chrome's question, unanswered: the dialog leaves if it shows it, and nothing is
-/// told of an answer.
 pub fn withdraw_chrome(cx: &mut App) {
     withdraw_granting(Source::Chrome, cx);
 }
 
-/// Asks the account's `question`, such as whether to add a device to it, as Chrome's are asked,
-/// with its moment on screen before its action works. Chrome's and the account's wait for each
-/// other, and neither takes the other's place.
 pub fn ask_account(question: Question, answered: Box<dyn FnOnce(bool, &mut App)>, cx: &mut App) {
     ask_granting(Source::Account, question, answered, cx);
 }
 
-/// Takes back the account's question, unanswered, as `withdraw_chrome` does Chrome's.
 pub fn withdraw_account(cx: &mut App) {
     withdraw_granting(Source::Account, cx);
 }
 
-/// Asks a question that grants something, Chrome's or the account's, once the dialog that shows
-/// has gone, in place of any from `source` that hasn't been answered.
 fn ask_granting(
     source: Source,
     question: Question,
@@ -742,8 +592,6 @@ fn withdraw_granting(source: Source, cx: &mut App) {
         .ok();
 }
 
-/// For the drivers, as AppKit's alerts are chosen on the Mac: answers with the button `label` names
-/// in the dialog that shows, as a click on it would. Returns whether it shows one.
 pub fn choose(label: &str, cx: &mut App) -> bool {
     let Some(window) = cx.try_global::<DialogWindow>().map(|dialog| dialog.0) else {
         return false;
@@ -753,13 +601,6 @@ pub fn choose(label: &str, cx: &mut App) -> bool {
         .unwrap_or(false)
 }
 
-/// Asks a page's `question`, the dialog `id` of `tab`, over its tab's card or pane, `over` in the
-/// window with corners of `radius`, in place of any page's that shows or waits, once any other
-/// dialog has gone, and calls `answered` with the answer once the dialog has gone. Asked again, it
-/// only moves to `over`, with what was typed, and comes to rest or goes live. A click on the
-/// card's dim does nothing, as the page waits. At rest (`rests`), over a split view's pane the
-/// user isn't in, it shows without the keyboard: a click on a button answers, and one anywhere
-/// else on it calls `focus_pane`, whose pane's focus brings it live (#3461).
 pub fn ask_page(
     (tab, id): (u64, u64),
     question: Question,
@@ -774,7 +615,6 @@ pub fn ask_page(
         return;
     };
     let page = Some((tab, id));
-    // Over the window in front, which the page's is before it asks (main.rs).
     let source = Source::Page;
     let request = Request {
         question,
@@ -798,9 +638,6 @@ pub fn ask_page(
                     cx.notify();
                     return;
                 }
-                // Answered, it leaves with its answer, which the page hears once it has gone, so
-                // the question asked again till then, as its pane's focus moves, isn't new. Taken
-                // back, it has no answer, and it's asked again below, as its tab shows again.
                 if asked.answered.is_none() {
                     return;
                 }
@@ -821,8 +658,6 @@ pub fn ask_page(
         .ok();
 }
 
-/// Takes back the page's question, unanswered, as its tab no longer shows or the page no longer
-/// asks: the dialog leaves if it shows it, and nothing is told of an answer.
 pub fn withdraw_page(cx: &mut App) {
     let Some(window) = cx.try_global::<DialogWindow>().map(|dialog| dialog.0) else {
         return;
@@ -842,8 +677,6 @@ impl Dialog {
             next: None,
             next_account: None,
             next_page: None,
-            // View › Appearance redraws the windows before the shell gives the new palette, and a
-            // card at rest stays on screen through it, so it draws again in the palette's tone.
             _palette: cx.observe_global::<palette::Palette>(|dialog, cx| {
                 if dialog.asked.is_some() {
                     cx.notify();
@@ -882,9 +715,6 @@ impl Dialog {
         self.show(request, window, cx);
     }
 
-    /// A page's question at rest makes way for another that asks, the browser's or Chrome's, and
-    /// waits behind it with what was typed, so the page beside never has a shortcut that does
-    /// nothing. Returns whether it did.
     fn yield_resting(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(asked) = self.asked.as_mut() else {
             return false;
@@ -899,7 +729,6 @@ impl Dialog {
         for (field, typed) in asked.question.fields.iter_mut().zip(&asked.fields) {
             field.text = typed.read(cx).text().to_owned().into();
         }
-        // A page's that asked since waits in its place.
         self.next_page.get_or_insert(Request {
             question: asked.question,
             source: asked.source,
@@ -911,13 +740,10 @@ impl Dialog {
             answered,
         });
         self.host.hide();
-        // check.sh reads this line.
         log!("browser: dialog at rest waits for another");
         true
     }
 
-    /// A page's question comes to rest, the keyboard going to the page beside, or goes live and
-    /// takes it, as its pane's focus goes or comes (#3461).
     fn set_rests(&mut self, rests: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asked) = &mut self.asked else {
             return;
@@ -932,7 +758,6 @@ impl Dialog {
                 None => window.focus(&self.focus, cx),
             }
         }
-        // check.sh reads these lines.
         match rests {
             true => log!("browser: dialog at rest"),
             false => log!("browser: dialog live"),
@@ -950,10 +775,8 @@ impl Dialog {
             focus_pane,
             answered,
         } = request;
-        // check.sh reads this line.
         log!("browser: dialog shown {}", question.message);
         if rests {
-            // check.sh reads this line.
             log!("browser: dialog at rest");
         }
         let (also, also_chosen) = question.also.take().unzip();
@@ -1010,7 +833,6 @@ impl Dialog {
         cx.notify();
     }
 
-    /// The pointer came onto the button `name`, or left it.
     fn hover(&mut self, name: &'static str, hovered: bool, cx: &mut Context<Self>) {
         let Some(asked) = &mut self.asked else {
             return;
@@ -1023,7 +845,6 @@ impl Dialog {
         cx.notify();
     }
 
-    /// The button `name` was pressed, or let go of anywhere.
     fn press(&mut self, name: &'static str, pressed: bool, cx: &mut Context<Self>) {
         let Some(asked) = &mut self.asked else {
             return;
@@ -1032,7 +853,6 @@ impl Dialog {
         cx.notify();
     }
 
-    /// Drops the question from `source` that waits, and the one that shows leaves, both untold.
     fn withdraw(&mut self, source: Source, cx: &mut Context<Self>) {
         match source {
             Source::Page => self.next_page = None,
@@ -1043,13 +863,11 @@ impl Dialog {
             return;
         };
         if asked.source == source && asked.answered_at.is_none() {
-            // check.sh reads this line.
             log!("browser: dialog withdrawn");
             self.leave(None, cx);
         }
     }
 
-    /// Moves the keyboard to the next field, round to the first.
     fn next_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asked) = &self.asked else {
             return;
@@ -1064,7 +882,6 @@ impl Dialog {
         }
     }
 
-    /// The user clicked the checkbox or its label.
     fn toggle_check(&mut self, cx: &mut Context<Self>) {
         if let Some(asked) = &mut self.asked {
             asked.checked = !asked.checked;
@@ -1072,8 +889,6 @@ impl Dialog {
         }
     }
 
-    /// The user clicked the pop-up: ilo's menu opens over it, its choice over the button's title,
-    /// as a pop-up button's does.
     fn open_choice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(asked), Some(menu)) = (&self.asked, cx.try_global::<EntriesMenu>()) else {
             return;
@@ -1107,8 +922,6 @@ impl Dialog {
         );
     }
 
-    /// The user pressed ↩: what the question says it answers, unless it was an input method's,
-    /// composing in a field (dismissal's rule).
     fn confirm(&mut self, cx: &mut Context<Self>) {
         let Some(asked) = &self.asked else {
             return;
@@ -1123,7 +936,6 @@ impl Dialog {
         }
     }
 
-    /// The user pressed Esc: Cancel, unless it was an input method's, composing in a field.
     fn escape(&mut self, cx: &mut Context<Self>) {
         let fields = (self.asked.as_ref()).map_or(&[][..], |asked| &asked.fields[..]);
         if crate::dismissal::Close::escape_from(fields, cx).is_some() {
@@ -1131,7 +943,6 @@ impl Dialog {
         }
     }
 
-    /// The button `label` names was chosen, if the dialog shows one.
     fn choose(&mut self, label: &str, cx: &mut Context<Self>) -> bool {
         let Some(asked) = &self.asked else {
             return false;
@@ -1146,8 +957,6 @@ impl Dialog {
         true
     }
 
-    /// The user chose the action, the other answer or Cancel. The dialog leaves, and then what
-    /// was chosen happens.
     fn answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
         let Some(asked) = &mut self.asked else {
             return;
@@ -1158,7 +967,6 @@ impl Dialog {
         {
             return;
         }
-        // check.sh reads these lines.
         match answer {
             Answer::Action => log!("browser: dialog confirmed"),
             Answer::Also => {
@@ -1172,15 +980,11 @@ impl Dialog {
         self.leave(Some(answer), cx);
     }
 
-    /// The dialog leaves, and then what was chosen happens, unless it was taken back.
     fn leave(&mut self, answer: Option<Answer>, cx: &mut Context<Self>) {
         let Some(asked) = &mut self.asked else {
             return;
         };
         asked.answered_at = Some((Instant::now(), asked.pose()));
-        // Motion never blocks a key (ux-principles): one typed while it leaves, such as ⌥⌘N right
-        // after Esc, waits for the browser window rather than reaching the dialog going (#1930).
-        // At rest the page beside has the keys already.
         if !asked.rests {
             self.host.hold_keys();
         }
@@ -1204,10 +1008,6 @@ impl Dialog {
             }
             None => (None, None),
         };
-        // On Linux the page has the keyboard back as the dialog starts leaving (Host::hold_keys),
-        // and Chromium drops its keys until its question is answered, so it's answered then: ⌘L
-        // typed right after Esc opens the command bar (#1711, #1963). After this update, as the
-        // core's answer can come back to the dialog.
         let answered = match answered {
             Some((answered, reply))
                 if PAGE_ANSWERED_AS_IT_LEAVES && asked.source == Source::Page =>
@@ -1225,7 +1025,6 @@ impl Dialog {
                 dialog.asked = None;
                 dialog.host.hide();
                 dialog.host.give_held_keys();
-                // check.sh reads this line.
                 log!("browser: dialog hidden");
                 cx.notify();
             });
@@ -1244,7 +1043,6 @@ impl Dialog {
     }
 }
 
-/// A field's colours as it draws, in the palette the card draws in then.
 fn field_colors(cx: &App) -> Colors {
     let palette = palette::current(cx);
     Colors {
@@ -1254,8 +1052,6 @@ fn field_colors(cx: &App) -> Colors {
     }
 }
 
-/// Shows Chrome's question that waits, else the account's, else a page's, if no other dialog has
-/// come up first.
 fn show_next(cx: &mut App) {
     let Some(window) = cx.try_global::<DialogWindow>().map(|dialog| dialog.0) else {
         return;
@@ -1273,7 +1069,6 @@ fn show_next(cx: &mut App) {
         .ok();
 }
 
-/// A button with its key's chip after its label.
 fn button(id: &'static str, label: SharedString, chip: impl IntoElement) -> Stateful<Div> {
     div()
         .id(id)
@@ -1284,14 +1079,11 @@ fn button(id: &'static str, label: SharedString, chip: impl IntoElement) -> Stat
         .items_center()
         .gap(px(CHIP_GAP))
         .rounded(px(BUTTON_RADIUS))
-        // macOS's control font, as Arc's buttons have.
         .text_size(px(text::BODY))
         .child(label)
         .child(chip)
 }
 
-/// Says where the button `name` is drawn in the browser window once the card has settled, and
-/// again if it moves, for check.sh to point at.
 fn button_frame(name: &'static str, asked: &Asked) -> impl IntoElement + use<> {
     let (drawn, settled) = (asked.buttons_drawn.clone(), asked.settled);
     let origin = asked.over.map_or(Point::default(), |(over, _)| over.origin);
@@ -1299,7 +1091,6 @@ fn button_frame(name: &'static str, asked: &Asked) -> impl IntoElement + use<> {
         move |bounds, _, _| {
             let at = origin + bounds.center();
             if settled && drawn.borrow_mut().insert(name, at) != Some(at) {
-                // check.sh reads this line.
                 log!(
                     "browser: dialog {name} at {:.0} {:.0}",
                     f32::from(at.x),
@@ -1313,9 +1104,6 @@ fn button_frame(name: &'static str, asked: &Asked) -> impl IntoElement + use<> {
     .size_full()
 }
 
-/// `element`, which at rest with `focus_pane` focuses its pane on a press anywhere on it, which
-/// brings the dialog live, while a click on a button also answers, as a button in a window behind
-/// does on the Mac. After the event, as the pane's focus asks this window again.
 fn focus_on_press<E: InteractiveElement>(
     element: E,
     focus_pane: Option<Rc<dyn Fn(&mut App)>>,
@@ -1323,7 +1111,6 @@ fn focus_on_press<E: InteractiveElement>(
     match focus_pane {
         Some(focus_pane) => element.capture_any_mouse_down(move |_, _, cx| {
             let focus_pane = focus_pane.clone();
-            // check.sh reads this line.
             log!("browser: dialog at rest pressed");
             cx.defer(move |cx| focus_pane(cx));
         }),
@@ -1331,13 +1118,10 @@ fn focus_on_press<E: InteractiveElement>(
     }
 }
 
-/// The card's width over a page's card or pane `over` wide: its own, or the pane's less its
-/// margins where that's less.
 fn card_width(over: Pixels) -> f32 {
     WIDTH.min(f32::from(over) - 2. * PANE_MARGIN).max(0.)
 }
 
-/// A key's chip on a button.
 fn chip() -> Div {
     div()
         .h(px(CHIP_HEIGHT))
@@ -1349,8 +1133,6 @@ fn chip() -> Div {
 
 impl Render for Dialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The window holds the card alone, so VoiceOver reads it as the alert it is, and the
-        // focus GPUI reports is on it as the dialog comes.
         let a11y = window.is_a11y_active();
         let root = div()
             .id("dialog-window")
@@ -1361,11 +1143,8 @@ impl Render for Dialog {
         let Some(asked) = &mut self.asked else {
             return root;
         };
-        // AppKit puts the window on screen some frames after it's asked to, and only then does
-        // GPUI draw it, so the motion starts there rather than skip its start.
         if asked.shown.is_none() && window.is_visible() {
             asked.shown = Some(Instant::now());
-            // How long it took to reach the screen, which a window manager can hold back (#2940).
             log!(
                 "browser: dialog first frame in {:.1} ms",
                 asked.asked.elapsed().as_secs_f64() * 1000.
@@ -1380,16 +1159,12 @@ impl Render for Dialog {
             window.request_animation_frame();
         } else if !asked.settled {
             asked.settled = true;
-            // check.sh reads this line.
             log!("browser: dialog settled");
         }
-        // check.sh reads this line. It comes as the button under the pointer is drawn so, as the
-        // sidebar's hover line does, so a capture that follows shows it.
         if asked.hovered != asked.drawn_hover {
             asked.drawn_hover = asked.hovered;
             log!("browser: dialog hover {}", asked.hovered.unwrap_or("none"));
         }
-        // As the hover line, for a capture of the button held down.
         if asked.pressed != asked.drawn_press {
             asked.drawn_press = asked.pressed;
             log!(
@@ -1398,8 +1173,6 @@ impl Render for Dialog {
             );
         }
         let palette = palette::current(cx);
-        // As the hover line, for a capture after the window's tone changed under the card, which
-        // draws in a window of its own.
         if asked.drawn_tone != Some(palette.tone) {
             asked.drawn_tone = Some(palette.tone);
             log!(
@@ -1409,9 +1182,7 @@ impl Render for Dialog {
         }
         let question = &asked.question;
         let page = asked.source == Source::Page;
-        // At rest the keys aren't its, so no button carries one's chip or the action's fill.
         let rests = asked.rests;
-        // An alert has only its action.
         let cancel = (!question.cancel.is_empty()).then(|| {
             let esc = (!rests).then(|| {
                 chip()
@@ -1429,7 +1200,6 @@ impl Render for Dialog {
             )
             .pl(px(LABEL_X))
             .pr(px(CHIP_END))
-            // Without its chip, its label is as far in from each side.
             .when(rests, |button| button.gap_0().pr(px(LABEL_X)))
             .bg(palette.plate(SECONDARY))
             .hover(move |style| style.bg(palette.plate(CANCEL_HOVERED)))
@@ -1445,7 +1215,6 @@ impl Render for Dialog {
             .on_hover(cx.listener(|dialog, hovered, _, cx| dialog.hover("cancel", *hovered, cx)))
             .on_click(cx.listener(|dialog, _, _, cx| dialog.answer(Answer::Cancel, cx)))
         });
-        // A text-only secondary button, as Cancel is, its label as far in from each side.
         let also = asked.also.clone().map(|label| {
             div()
                 .id("dialog-also")
@@ -1468,8 +1237,6 @@ impl Render for Dialog {
                 .on_hover(cx.listener(|dialog, hovered, _, cx| dialog.hover("also", *hovered, cx)))
                 .on_click(cx.listener(|dialog, _, _, cx| dialog.answer(Answer::Also, cx)))
         });
-        // The action is the main button, filled with the ink and labelled in the other look's ink
-        // (#4402), or the red one for what can't be undone. Neither has a shadow of its own.
         let (fill, hovered, pressed, label): (Hsla, Hsla, Hsla, Hsla) = match question.tone {
             Tone::Destructive => {
                 let hovered = rgb(ACTION_HOVERED).into();
@@ -1505,7 +1272,6 @@ impl Render for Dialog {
                 question.action.clone(),
                 div().children(return_chip),
             )
-            // Without its chip, its label is as far in from each side.
             .when(question.on_return != Return::Action || rests, |button| {
                 button.gap_0().pr(px(LABEL_X))
             })
@@ -1516,7 +1282,6 @@ impl Render for Dialog {
                     .active(move |style| style.bg(pressed))
                     .text_color(label)
             })
-            // At rest, secondary as Cancel is: what fills is the answer ↩ gives, and ↩ isn't its.
             .when(rests, |button| {
                 button
                     .bg(palette.plate(SECONDARY))
@@ -1569,7 +1334,6 @@ impl Render for Dialog {
                 .line_height(px(DETAIL_LINE))
                 .text_size(px(text::BODY))
                 .text_color(palette.on_overlay(DETAIL))
-                // A page's address, such as a sign-in's, breaks between its parts (#3748).
                 .when(!question.detail.is_empty(), |text| {
                     text.child(crate::address_wrap::text(&question.detail))
                 })
@@ -1607,8 +1371,6 @@ impl Render for Dialog {
         });
         let check = question.check.clone().map(|check| {
             let checked = asked.checked;
-            // The label wraps inside the card as the detail does, a site's long name too, and the
-            // box sits beside its first line.
             div()
                 .id("dialog-check")
                 .mt(px(CHECK_TOP))
@@ -1720,16 +1482,11 @@ impl Render for Dialog {
                 true => BUTTONS_TOP,
                 false => BUTTONS_UNDER_TITLE,
             };
-        // Over a pane narrower than the card, the card takes its width from the pane, never
-        // clipped, live and at rest alike.
         let width = asked
             .over
             .map_or(WIDTH, |(over, _)| card_width(over.size.width));
-        // The card occludes the dim under it, so it hears its own presses, until it's answered:
-        // leaving, it's inert.
         let card = focus_on_press(div(), asked.focus_pane.clone().filter(|_| rests))
             .id("dialog")
-            // Clicks on the card stay on it, and one around it cancels.
             .when(asked.answered_at.is_none(), |card| card.occlude())
             .relative()
             .child(drawn_into(&asked.check_drawn, |drawn, at| drawn.card = at))
@@ -1783,8 +1540,6 @@ impl Render for Dialog {
                     ),
             );
         let radius = asked.over.map_or(0., |(_, radius)| radius);
-        // At rest a screen reader can reach it but doesn't announce it, as it isn't asking the
-        // user yet: a dialog only once it's live.
         let root = root.when(a11y, |root| {
             let root = root
                 .role(if rests {
@@ -1804,7 +1559,6 @@ impl Render for Dialog {
             .on_action(
                 cx.listener(|dialog, _: &NextField, window, cx| dialog.next_field(window, cx)),
             )
-            // A page waits for its answer, so a click on its card's dim does nothing.
             .when(!page, |root| {
                 let let_go = |dialog: &mut Self,
                               _: &gpui::MouseUpEvent,
@@ -1826,7 +1580,6 @@ impl Render for Dialog {
                         let was_asking = asking(dialog);
                         dialog.answer(Answer::Cancel, cx);
                         if let Some(asked) = dialog.asked.as_mut() {
-                            // Only the press that answered is spent.
                             asked.cancelling_press = was_asking && asked.answered_at.is_some();
                         }
                     }),
@@ -1834,7 +1587,6 @@ impl Render for Dialog {
                 .on_mouse_up(MouseButton::Left, cx.listener(let_go))
                 .on_mouse_up_out(MouseButton::Left, cx.listener(let_go))
             })
-            // Over a tab's card, the dim has the card's corners.
             .rounded(px(radius))
             .flex()
             .items_center()

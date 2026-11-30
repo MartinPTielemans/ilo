@@ -1,6 +1,3 @@
-//! The sidebar's edge is what's under the pointer on it, so a press there starts dragging the
-//! width: GPUI picks a press's target and the cursor by the same topmost-hitbox rule (#4455).
-
 use std::rc::Rc;
 
 use gpui::{Modifiers, MouseButton, MouseDownEvent, TestAppContext, VisualTestContext, point, px};

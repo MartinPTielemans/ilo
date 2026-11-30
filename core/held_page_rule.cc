@@ -33,7 +33,6 @@ bool HoldsWord(std::string_view name, std::string_view words) {
 
 bool CaptchaIn(const ui::AXTreeUpdate& update, std::string_view words) {
   return std::ranges::any_of(update.nodes, [&](const ui::AXNodeData& node) {
-    // A text node's name is the text itself, and so is that of an element named from its contents.
     if (node.IsIgnored() || node.HasState(ax::mojom::State::kInvisible) ||
         node.role == ax::mojom::Role::kStaticText || node.role == ax::mojom::Role::kInlineTextBox ||
         node.GetNameFrom() == ax::mojom::NameFrom::kContents) {
@@ -51,4 +50,4 @@ bool Add(Facts& known, const Facts& more) {
   return known != before;
 }
 
-}  // namespace browser_core::held_page_rule
+}

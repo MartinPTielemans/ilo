@@ -1,22 +1,4 @@
 #!/bin/sh
-# Screenshots one process's main window as fast as it can, until <seconds> pass or the file <stop>
-# appears, and says of each picture whether the window's rect <x> <y> <w> <h>, in points from its
-# top-left, is one flat colour: as the page area is while no page shows in it (#1438). A recording
-# compresses away what it would need to tell, and the hosted Mac's records nothing (#1108).
-# Prints "capturing" once the first picture can be taken, then a line a picture:
-#   <asked> <got> flat|page <luma range> <mean red> <mean green> <mean blue>
-# with the seconds since 1970 as it was asked for and as it came back: it shows the window at some
-# moment between, which on the Mac spans 25 ms or more. It keeps the first ten flat pictures in
-# <flat-dir>, named for when they were asked for: on Linux of the whole window, to show what the UI
-# around the page area drew with it.
-# On the Mac it takes them as tools/window-screenshot.sh does. On Linux it reads check.sh's Xvfb or
-# tools/headless.sh's sway session, each holding nothing but the app, and refuses outside them; on
-# Windows it copies the screen where the window is, only on a CI runner, whose desktop holds nothing
-# but the app.
-# With <every-dir>, on Windows and Linux, it also keeps every picture of the rect there, named the
-# same way, written once it stops so writing them doesn't slow the pictures: a motion's frames, to
-# read and to show (check/peek-motion.sh).
-# Usage: tools/window-frames.sh <pid> <seconds> <stop> <x> <y> <w> <h> <flat-dir> [every-dir]
 set -e
 [ $# -eq 8 ] || [ $# -eq 9 ] ||
   { echo "usage: $0 <pid> <seconds> <stop> <x> <y> <w> <h> <flat-dir> [every-dir]" >&2; exit 2; }
@@ -24,7 +6,6 @@ every=${9:-}
 [ -z "$every" ] || mkdir -p "$every"
 kill -0 "$1" 2> /dev/null || { echo "process $1 isn't running" >&2; exit 1; }
 mkdir -p "$8"
-# A rect flat to within this much luma shows no page: a page's text or edges reach far more.
 flat=12
 case "$(uname)" in
 MINGW* | MSYS*)
@@ -122,7 +103,6 @@ public static class Frames {
 '
   ;;
 Linux)
-  # The process's biggest window, at its place on the screen.
   where=
   if [ "${BROWSER_HEADLESS:-}" = xvfb ]; then
     for window in $(xdotool search --onlyvisible --pid "$1" 2> /dev/null); do
@@ -133,7 +113,6 @@ Linux)
       fi
     done
   elif [ -n "${BROWSER_HEADLESS:-}" ] && [ -n "${SWAYSOCK:-}" ]; then
-    # tools/headless.sh's sway session, whose tree names each window's process.
     where=$(swaymsg -t get_tree | python3 -I -c '
 import json, sys
 def nodes(node):
@@ -151,7 +130,7 @@ if ours:
     exit 1
   fi
   [ -n "$where" ] || { echo "no window of process $1" >&2; exit 1; }
-  # shellcheck disable=SC2086 # four numbers
+  # shellcheck disable=SC2086
   exec python3 -I - "$2" "$3" $where "$4" "$5" "$6" "$7" "$8" "$flat" "$every" << 'PY'
 import ctypes, ctypes.util, os, struct, subprocess, sys, time, zlib
 

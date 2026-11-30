@@ -1,6 +1,3 @@
-//! When a closed folder's preview shows and goes, what its search finds and which tab it shows, on
-//! a host that records what the preview asks of its window.
-
 use std::{cell::RefCell, time::Duration};
 
 use gpui::{Modifiers, Pixels, Point, Size, TestAppContext, VisualTestContext};
@@ -26,7 +23,6 @@ fn window() -> Size<Pixels> {
     size(px(1000.), px(700.))
 }
 
-/// The row of folder `folder`, the sidebar's rows being 36 apart from 100 down.
 fn row(folder: u64) -> Anchor {
     let top = 100. + 36. * folder as f32;
     Anchor {
@@ -47,7 +43,6 @@ fn item(tab: u64, title: &str, url: &str) -> Item {
     }
 }
 
-/// Folder 1, Reading, with three tabs, and folder 2, Work, with one.
 fn rest(folder: u64, chose: &Rc<RefCell<Vec<u64>>>) -> Rest {
     let items = match folder {
         1 => vec![
@@ -85,7 +80,6 @@ fn open_preview(cx: &mut TestAppContext) -> Preview {
         chose: Rc::default(),
         window,
     };
-    // The pointer is on the folder's row in the sidebar, not on the preview beside it.
     preview.pointer_at(OFF, cx);
     preview
 }
@@ -97,7 +91,6 @@ impl Preview {
         self.rest_in(1, folder, cx);
     }
 
-    /// The pointer rests on `folder`'s row in the sidebar of browser window `window`.
     fn rest_in(&self, window: u64, folder: u64, cx: &mut TestAppContext) {
         let rest = Rest {
             window,
@@ -118,7 +111,6 @@ impl Preview {
         self.host.0.take()
     }
 
-    /// Rests on `folder` until its preview shows, and forgets what the host was asked.
     fn shown(&self, folder: u64, cx: &mut TestAppContext) {
         self.rest_on(folder, cx);
         self.after(DWELL, cx);
@@ -142,7 +134,6 @@ impl Preview {
         visual.run_until_parked();
     }
 
-    /// An input method composes "ぴ" in the search.
     fn compose(&self, cx: &mut TestAppContext) {
         use gpui::EntityInputHandler as _;
         self.window
@@ -155,8 +146,6 @@ impl Preview {
         cx.run_until_parked();
     }
 
-    /// The input method ends what it composes in the search, as it does when it takes the key
-    /// itself: committing `text` in its place, or with `text` empty dropping it.
     fn end_composition(&self, text: &str, cx: &mut TestAppContext) {
         use gpui::EntityInputHandler as _;
         self.window
@@ -169,7 +158,6 @@ impl Preview {
         cx.run_until_parked();
     }
 
-    /// What the search holds, and whether an input method composes there.
     fn search(&self, cx: &mut TestAppContext) -> (String, bool) {
         self.window
             .read_with(cx, |preview, cx| {
@@ -186,7 +174,6 @@ impl Preview {
     }
 }
 
-/// Where the host is told the preview of `folder`, with `count` tabs, goes, in browser window 1.
 fn shown_at(folder: u64, count: usize) -> String {
     shown_in(1, folder, count)
 }
@@ -264,8 +251,6 @@ fn the_pointer_on_the_preview_keeps_it(cx: &mut TestAppContext) {
     assert_eq!(preview.after(LEAVE, cx), ["hide"]);
 }
 
-// As the preview's window comes up it can hear the pointer come and go at a place it last had, the
-// pointer still on the folder's row; so it goes only once the pointer has left both.
 #[gpui::test]
 fn the_pointer_off_the_preview_but_on_its_row_keeps_it(cx: &mut TestAppContext) {
     let preview = open_preview(cx);
@@ -296,8 +281,6 @@ fn the_next_folder_s_preview_takes_its_place_at_once(cx: &mut TestAppContext) {
 #[gpui::test]
 fn it_shows_over_the_window_whose_row_the_pointer_rests_on(cx: &mut TestAppContext) {
     let preview = open_preview(cx);
-    // A window behind another still hears the pointer, so its folder's preview shows over it
-    // (#1432), and the next folder's, in the window in front, over that one.
     preview.rest_in(2, 2, cx);
     assert_eq!(preview.after(DWELL, cx), [shown_in(2, 2, 1)]);
     preview.ask(Ask::Left(2), cx);
@@ -311,13 +294,11 @@ fn typing_narrows_the_list_and_selects_the_first_match(cx: &mut TestAppContext) 
     preview.shown(1, cx);
     preview.type_in("rust", cx);
     assert_eq!(preview.showing(cx), Some((1, vec![11, 13], Some(11))));
-    // By the address too, ignoring case.
     preview.keys("backspace backspace backspace backspace", cx);
     preview.type_in("YCOMB", cx);
     assert_eq!(preview.showing(cx), Some((1, vec![12], Some(12))));
     preview.type_in("zzz", cx);
     assert_eq!(preview.showing(cx), Some((1, Vec::new(), None)));
-    // Cleared, it lists them all again with the first selected.
     preview.keys(&"backspace ".repeat(8), cx);
     assert_eq!(preview.showing(cx), Some((1, vec![11, 12, 13], Some(11))));
 }
@@ -357,8 +338,6 @@ fn return_at_once_shows_the_first_tab(cx: &mut TestAppContext) {
     assert_eq!(*preview.chose.borrow(), [11]);
 }
 
-/// ↩ while an input method composes in the search is the composition's: it shows no tab and leaves
-/// the marked text for the method. Once the method has ended it, the next ↩ shows one.
 #[gpui::test]
 fn return_while_composing_shows_nothing(cx: &mut TestAppContext) {
     let preview = open_preview(cx);
@@ -379,9 +358,6 @@ fn return_while_composing_shows_nothing(cx: &mut TestAppContext) {
     assert_eq!(*preview.chose.borrow(), [11]);
 }
 
-/// Esc while an input method composes in the search is the composition's: it closes nothing and
-/// leaves the marked text for the method. Once the method has dropped it, the next Esc closes the
-/// preview.
 #[gpui::test]
 fn escape_while_composing_closes_nothing(cx: &mut TestAppContext) {
     let preview = open_preview(cx);
@@ -433,7 +409,6 @@ fn an_empty_folder_has_no_preview(cx: &mut TestAppContext) {
 
 #[test]
 fn it_is_arcs_height_and_scrolls_past_320() {
-    // Arc's 53 + 45 a row, and 3 more under the last row's fill, as far as the sides.
     assert_eq!(height(1), 101.);
     assert_eq!(height(5), 281.);
     assert_eq!(
@@ -451,10 +426,8 @@ fn it_is_arcs_height_and_scrolls_past_320() {
 
 #[test]
 fn it_is_beside_the_sidebar_centred_on_its_row() {
-    // The row's plate ends 8 inside the sidebar, which ends at 240.
     let (left, top) = place(row(1), height(3));
     assert_eq!(left, 244.);
-    // Its middle on the row's, 153, to the whole point: 191 tall, so 57.5 rounds to 58.
     assert_eq!((height(3), top), (191., 58.));
 }
 
@@ -466,7 +439,6 @@ fn it_stays_18_inside_the_window_beside_a_row_high_or_low_in_it() {
     };
     assert_eq!(place(at(4.), height(6)).1, 18.);
     assert_eq!(place(at(650.), height(6)).1 + height(6), 700. - 18.);
-    // In a window too narrow for it beside the sidebar, it keeps inside the window's right side.
     let narrow = Anchor {
         window: size(px(400.), px(700.)),
         ..row(1)
@@ -474,8 +446,6 @@ fn it_stays_18_inside_the_window_beside_a_row_high_or_low_in_it() {
     assert_eq!(place(narrow, height(3)).0, 400. - WIDTH - 18.);
 }
 
-/// With the sidebar on the right, the preview opens on the folder's left, toward the page, as far
-/// from the sidebar's edge as on the left (#2375).
 #[test]
 fn a_preview_opens_toward_the_page_from_a_sidebar_on_the_right() {
     let left = place(row(1), height(3)).0;
@@ -490,7 +460,6 @@ fn a_preview_opens_toward_the_page_from_a_sidebar_on_the_right() {
     assert_eq!(place(mirrored, height(3)).0, 1000. - left - WIDTH);
 }
 
-/// A page dialog waits while the user types in the preview's search, and not once it has gone.
 #[gpui::test]
 fn its_search_counts_as_typing_while_it_shows(cx: &mut TestAppContext) {
     let preview = open_preview(cx);

@@ -95,4 +95,4 @@ void NetworkRefuser::OnUrlLoaderConnectedToLocalNetwork(
     network::mojom::IPAddressSpace client_address_space,
     network::mojom::IPAddressSpace target_address_space) {}
 
-}  // namespace browser_core
+}

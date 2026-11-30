@@ -1,6 +1,3 @@
-//! The sidebar's foot (#4400): the Library at its left, off the Mac the menu control after it, and
-//! at its right the Space shown's button, whose menu holds every Space and what the + made.
-
 use std::time::Instant;
 
 use gpui::{
@@ -23,50 +20,34 @@ use crate::tokens::shell::{
 use crate::tokens::tooltip::{GAP, HEIGHT, NEAR_RADIUS, RIM, TEXT_SIZE, TEXT_X};
 use crate::tooltip::{Anchor, Tip};
 
-/// The Space button's menu's New Space…, for a tab dropped on it: no Space's id.
 const NEW_SPACE: u64 = 0;
 
-/// How far the Space button's right edge is from the sidebar's side: where the +'s plate ended,
-/// centred where the first row's size of button would be.
 pub(super) fn space_button_right() -> f32 {
     PLUS_INSET + (NAV_SIZE - FOOT_PLATE) / 2.
 }
 
-/// How wide the Space button is: its mark and chevron and the room round them.
 pub(super) fn space_button_width() -> f32 {
     2. * SPACE_BUTTON_PAD + FOOT_GLYPH + SPACE_BUTTON_GAP + SPACE_BUTTON_CHEVRON
 }
 
-/// The Space button's change after a switch in this window: the Space before's mark leaves
-/// toward the side the one before was on as the new one's comes in from its own, once the rows
-/// have slid (under Reduce Motion they cross-fade), and the new Space's name shows in a pill
-/// above the button for a moment, as a tooltip would, so a switch by keys says where it went.
 pub(super) struct ButtonSwitch {
-    /// The mark leaving: the Space before's icon and name.
     before: (SharedString, SharedString),
-    /// Whether the Space shown is to the right of the one before, among the Spaces.
     right: bool,
-    /// When the mark started moving: None while the rows still slide.
     start: Option<Instant>,
-    /// Whether the mark is in its place, which check.sh has heard.
     settled: bool,
 }
 
 impl ButtonSwitch {
-    /// How far along the mark's slide is, on its ease-out, `t` seconds in.
     fn along(t: f32) -> f32 {
         super::cubic_bezier(0., 0., 0.58, 1., (t / SLIDE).clamp(0., 1.))
     }
 
-    /// How much the pill shows, `t` seconds in: fading in, held, then fading out by `PILL`.
     fn pill(t: f32) -> f32 {
         (t / PILL_FADE).min((PILL - t) / PILL_FADE).clamp(0., 1.)
     }
 }
 
 impl Shell {
-    /// The window has switched from `before` to another Space, to its right or not: the Space
-    /// button's mark slides once the rows have, and its name's pill shows.
     pub(super) fn switch_space_button(&mut self, before: u64, right: bool) {
         let Some(space) = self.spaces.iter().find(|space| space.id == before) else {
             return;
@@ -79,8 +60,6 @@ impl Shell {
         });
     }
 
-    /// Starts the Space button's slide once the rows' settle is over, keeps frames coming while it
-    /// or the pill moves, and drops the switch once both are done.
     pub(super) fn step_space_button(&mut self, window: &mut Window) {
         let settling = self.settle.is_some();
         let now = self.clock.now();
@@ -94,7 +73,6 @@ impl Shell {
         };
         let t = now.saturating_duration_since(start).as_secs_f32();
         if t >= SLIDE && !std::mem::replace(&mut switch.settled, true) {
-            // check.sh waits for this line before it clicks the button or captures it.
             log!("browser: space button settled");
         }
         match t < SLIDE.max(PILL) {
@@ -103,8 +81,6 @@ impl Shell {
         }
     }
 
-    /// The Space button's mark box: the Space shown's mark, and while a switch's slide is on, the
-    /// Space before's leaving it.
     fn space_button_marks(
         &self,
         icon: &str,
@@ -113,7 +89,6 @@ impl Shell {
         cx: &gpui::App,
     ) -> AnyElement {
         let mark = |icon: &str, name: &str| crate::space_icon::mark(icon, name, FOOT_GLYPH, ink);
-        // Until the rows have slid, the Space before's mark holds its place.
         let moving = self.space_button_switch.as_ref().and_then(|switch| {
             let along = (switch.start).map_or(0., |start| ButtonSwitch::along(self.since(start)));
             (along < 1.).then_some((switch, along))
@@ -121,7 +96,6 @@ impl Shell {
         let Some((switch, along)) = moving else {
             return mark(icon, name);
         };
-        // From the side it's on among the Spaces, by the mark's box, as the page slides by its own.
         let side = if switch.right {
             FOOT_GLYPH
         } else {
@@ -152,8 +126,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The pill naming the Space a switch in this window showed, above the Space button with
-    /// their right edges together, in the tooltip's look, its corner toward the button squarer.
     pub(super) fn space_pill(&self) -> Option<impl IntoElement + use<>> {
         let switch = self.space_button_switch.as_ref()?;
         let shown = ButtonSwitch::pill(self.since(switch.start?));
@@ -186,8 +158,6 @@ impl Shell {
         )
     }
 
-    /// What a screen reader says for the Space button (words SP1): its label and value, the
-    /// Space's place among the user's Spaces.
     fn space_button_said(&self, space: &super::Space) -> (SharedString, Option<SharedString>) {
         let spaces: Vec<u64> = (self.spaces.iter())
             .filter(|each| each.agent.is_empty())
@@ -200,14 +170,10 @@ impl Shell {
         said(&space.name, at, cfg!(target_os = "linux"))
     }
 
-    /// Whether the Space button wears its plate: while the menu up is its own.
     pub(super) fn space_button_lit(&self) -> bool {
         self.space_switcher_up && self.menu_open
     }
 
-    /// The Space button at the foot's right: the Space shown's mark and a chevron. A click opens
-    /// its menu, a right-click the Space's own. It wears the plate the + wore, under the pointer
-    /// and while its menu is up.
     pub(super) fn space_button(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let space = self.spaces.iter().find(|space| space.id == self.space)?;
         let ink = self.palette.glyph(ICON_INK);
@@ -237,8 +203,6 @@ impl Shell {
                     button.bg(self.palette.plate(PLUS_PLATE))
                 })
                 .hover(|style| style.bg(self.palette.plate(PLUS_PLATE)))
-                // On the click, as the menu control's: the menu opens above the button, away from
-                // the pointer, so a release after it opened would close it.
                 .on_click(cx.listener(|shell, _, window, cx| shell.space_switcher(window, cx)))
                 .on_mouse_down(
                     MouseButton::Right,
@@ -246,8 +210,6 @@ impl Shell {
                         shell.space_menu(shell.space, event.position, cx)
                     }),
                 )
-                // In a box of its own: placed in the button's flow it would start at its padding, and
-                // the menu and the drag's hit box with it.
                 .child(
                     div()
                         .absolute()
@@ -266,16 +228,11 @@ impl Shell {
         )
     }
 
-    /// Whether `position`, in the window, is on the Space button's plate, where it takes the
-    /// pointer.
     pub(super) fn on_space_button(&self, position: Point<Pixels>) -> bool {
         (self.button_frames.borrow().get(SPACE_BUTTON))
             .is_some_and(|frame| frame.contains(&position))
     }
 
-    /// A tab dragged to `position`: held on the Space button for the edge's wait, the button's
-    /// menu springs open, as Arc's Spaces page at the sidebar's edge, with what the tab can go to:
-    /// another Space, or a new one. While it's up, the drag's moves highlight its rows.
     pub(super) fn drag_over_space_button(
         &mut self,
         position: Point<Pixels>,
@@ -314,7 +271,6 @@ impl Shell {
                     if held.and_then(|drag| drag.on_space_button) != Some(since) {
                         return;
                     }
-                    // check.sh waits for this line.
                     log!("browser: drag opened the space menu");
                     shell.space_menu_for_drag(window, cx);
                 })
@@ -323,8 +279,6 @@ impl Shell {
         .detach();
     }
 
-    /// The Space button's menu for a tab dragged onto it: the Spaces it can go to, the one it's in
-    /// dimmed, and New Space…, led by the drag.
     fn space_menu_for_drag(&mut self, window: &Window, cx: &mut Context<Self>) {
         let Some(frame) = self.button_frames.borrow().get(SPACE_BUTTON).copied() else {
             return;
@@ -365,9 +319,6 @@ impl Shell {
         }
     }
 
-    /// The drag let go with the Space button's menu up, which it led: on a Space's row the tab goes
-    /// to that Space, as Move to sends it, and on New Space… it makes a Space with it. Anywhere
-    /// else the menu closes and the drop is the list's. Returns whether the menu took it.
     pub(super) fn drop_on_space_menu(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(drag) = self
             .drag
@@ -385,7 +336,6 @@ impl Shell {
             return false;
         };
         self.cancel_drag(cx);
-        // check.sh waits for this line.
         log!("browser: dropped tab {tab} on the space menu");
         match target {
             NEW_SPACE => self.new_space_with(Some(tab), cx),
@@ -394,9 +344,6 @@ impl Shell {
         true
     }
 
-    /// Logs where the Space button is drawn, its centre in the window, as "browser: space button
-    /// in window `window` at x y", each time that moves, for check.sh to click it there whatever
-    /// width the sidebar has.
     fn space_button_drawn(&self) -> impl IntoElement + use<> {
         let (drawn, window) = (self.space_button_drawn.clone(), self.browser.window());
         gpui::canvas(
@@ -406,7 +353,6 @@ impl Shell {
                 let x = f32::from(centre.x).round() as i32;
                 let y = f32::from(centre.y).round() as i32;
                 if drawn.replace(Some((x, y))) != Some((x, y)) {
-                    // check.sh reads this line.
                     log!("browser: space button in window {window} at {x} {y}");
                 }
             },
@@ -415,14 +361,11 @@ impl Shell {
         .inset_0()
     }
 
-    /// Off the Mac, the control after the Library button that opens ilo's menu, which the Mac's
-    /// menu bar holds (#3148). It keeps its plate while its menu is up, as the name row keeps its fill.
     pub(super) fn menu_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let lit = self.app_menu && self.menu_open;
         div()
             .id(MENU_CONTROL)
             .when(self.a11y, |button| button.button_named(MENU_CONTROL_NAME))
-            // A screen reader says the control as the keys' while the ring is on it.
             .when(self.a11y && self.keyed_menu.is_some(), |button| {
                 button.aria_active_descendant()
             })
@@ -444,9 +387,6 @@ impl Shell {
                 MouseButton::Left,
                 cx.listener(|shell, _, _, cx| shell.browser.tooltip(None, cx)),
             )
-            // On the click, as the actions' overflow opens its menu: the menu opens above the
-            // control, away from the pointer, so a release after it opened would read as a drag
-            // that let go outside it and close it, as Windows' did.
             .on_click(cx.listener(|shell, _, _, cx| shell.app_menu(cx)))
             .child(self.button_frame(MENU_CONTROL))
             .children(self.menu_ring())
@@ -458,8 +398,6 @@ impl Shell {
             )
     }
 
-    /// The pointer has come onto or left the menu control, whose tooltip names it as the header's
-    /// buttons' name theirs, with no keys, as the menu has none.
     fn hover_menu_control(&self, hovered: bool, cx: &mut Context<Self>) {
         let busy = self.dragging().is_some() || self.menu_row.is_some() || self.menu_open;
         let frame = self.button_frames.borrow().get(MENU_CONTROL).copied();
@@ -471,9 +409,6 @@ impl Shell {
     }
 }
 
-/// The Space button's spoken name for the Space `name`, `at` n of m (words SP1): Linux's screen
-/// readers take one string, the Mac's VoiceOver a label and a value, which it reads as
-/// "Space, Work, 2 of 4, menu button". With one Space there's no place to say.
 fn said(
     name: &str,
     at: Option<(usize, usize)>,
@@ -489,13 +424,9 @@ fn said(
     }
 }
 
-/// The Space button's key among the buttons' frames, and its id.
 pub(super) const SPACE_BUTTON: &str = "space-button";
 
-/// The menu control's key among the buttons' frames, and its id.
 pub(super) const MENU_CONTROL: &str = "app-menu";
-/// What the menu control's tooltip and the screen reader call it: the menu the Mac's menu bar names
-/// after the app.
 const MENU_CONTROL_NAME: &str = concat!(env!("APP_NAME"), " menu");
 
 #[cfg(test)]
@@ -511,7 +442,6 @@ mod tests {
     use crate::shell::{FOOTER_HEIGHT, Shell, library::LIBRARY_BACK_INSET, recorder::Recorder};
     use crate::tokens::shell::LIBRARY_BUTTON;
 
-    /// A window with two Spaces, the first shown.
     fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
         let host = Rc::new(Recorder::default());
         let browser = host.clone();
@@ -539,7 +469,6 @@ mod tests {
         (shell, cx, host)
     }
 
-    /// The middle of the foot's row, this far from the sidebar's far side.
     fn foot(shell: &Entity<Shell>, cx: &mut VisualTestContext, from_right: f32) -> Point<Pixels> {
         shell.read_with(cx, |shell, _| {
             let y = f32::from(shell.viewport.height) - FOOTER_HEIGHT / 2.;
@@ -547,13 +476,10 @@ mod tests {
         })
     }
 
-    /// The middle of the Space button.
     fn button(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Point<Pixels> {
         foot(shell, cx, space_button_right() + space_button_width() / 2.)
     }
 
-    /// The Space button wears its plate from the click that opens its menu until the menu closes,
-    /// and another menu doesn't give it one.
     #[gpui::test]
     fn the_space_button_wears_its_plate_while_its_menu_is_up(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx);
@@ -566,8 +492,6 @@ mod tests {
             titles.iter().any(|(title, _)| title == "New Space…"),
             "the click opened no menu: {titles:?}"
         );
-        // As check.sh's choose_space reads it: each Space, the shown one checked and the first not
-        // last, then New Space…, with no line and no ⌃ key between them.
         let shown = crate::menu::described(&host.entries.borrow());
         assert!(
             shown.starts_with("Space 1 (checked), Space 2, New Space…, "),
@@ -585,7 +509,6 @@ mod tests {
             "the plate outlived the menu"
         );
 
-        // A right-click opens the Space shown's own menu, which isn't the button's.
         let at = button(&shell, cx);
         cx.simulate_event(gpui::MouseDownEvent {
             button: gpui::MouseButton::Right,
@@ -604,7 +527,6 @@ mod tests {
         cx.update(|_, cx| host.dismiss(cx));
     }
 
-    /// The Space button takes the pointer in its plate's box and not past it.
     #[gpui::test]
     fn the_space_button_takes_the_pointer_in_its_plates_box(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx);
@@ -619,8 +541,6 @@ mod tests {
         cx.simulate_click(at, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(host.menus.borrow().len(), 1);
-        // The frame the menu hangs from and a drag hits is the plate's own, not shifted by its
-        // padding, so the menu's right edge is the plate's.
         let (frame, width) = shell.read_with(cx, |shell, _| {
             (
                 shell.button_frames.borrow()[super::SPACE_BUTTON],
@@ -654,13 +574,10 @@ mod tests {
         );
     }
 
-    /// Draws a frame, as the window's next would.
     fn frame(cx: &mut VisualTestContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 
-    /// A switch in this window: the rows slide first, then the button's mark, and the Space's
-    /// name shows in its pill over the button for its moment and goes.
     #[gpui::test]
     fn after_a_switch_the_mark_slides_once_the_rows_have_and_the_name_shows(
         cx: &mut TestAppContext,
@@ -701,13 +618,10 @@ mod tests {
             shell.read_with(cx, |shell, _| shell.space_button_switch.is_none()),
             "the pill outlived its moment"
         );
-        // The core telling the window which Space it shows, with none before, slides nothing.
         shell.update(cx, |shell, cx| shell.set_space(2, cx));
         assert!(shell.read_with(cx, |shell, _| shell.space_button_switch.is_none()));
     }
 
-    /// The button says the Space and its place among the Spaces, as one string on Linux and as a
-    /// label and value elsewhere, and only the name with one Space (words SP1).
     #[test]
     fn the_space_button_says_the_space_and_its_place() {
         use super::said;
@@ -733,7 +647,6 @@ mod tests {
         );
     }
 
-    /// The pill fades in, holds, and fades out by its end.
     #[test]
     fn the_pill_fades_in_and_out_over_its_moment() {
         assert_eq!(ButtonSwitch::pill(0.), 0.);
@@ -744,9 +657,6 @@ mod tests {
         assert_eq!(ButtonSwitch::along(SLIDE), 1.);
     }
 
-    /// A tab held on the Space button for the edge's wait springs its menu open, with the Spaces
-    /// it can go to, the one it's in dimmed, and New Space…; one only passing it opens nothing,
-    /// and the right edge under the button doesn't page.
     #[gpui::test]
     fn a_tab_held_on_the_space_button_springs_its_menu_open(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx);

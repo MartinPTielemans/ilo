@@ -1,10 +1,3 @@
-//! New documents in other services: the notes services New Note opens a new document in, as
-//! Arc's Settings › Profiles › New Documents picks one per profile, the one setting for them
-//! (#698), and the .new addresses the command bar names once typed. Each profile's pick is kept by
-//! the core under its name here.
-
-/// Each service: the name the profile keeps, its title, and the URL that opens a new document,
-/// in its own .new shortcut, in the user's account there. Arc's list and order.
 pub const SERVICES: &[(&str, &str, &str)] = &[
     ("notion", "Notion", "https://notion.new"),
     ("google-docs", "Google Docs", "https://docs.new"),
@@ -12,11 +5,8 @@ pub const SERVICES: &[(&str, &str, &str)] = &[
     ("confluence", "Confluence", "https://confluence.new"),
 ];
 
-/// Ours: what New Note opens until the profile picks a service, Arc's own notes being gone.
 const DEFAULT: usize = 1;
 
-/// The index in `SERVICES` of the service the profile keeps as `kept`, or the default's for none
-/// or one this build doesn't know.
 pub fn service(kept: &str) -> usize {
     SERVICES
         .iter()
@@ -24,15 +14,10 @@ pub fn service(kept: &str) -> usize {
         .unwrap_or(DEFAULT)
 }
 
-/// The URL New Note opens for the service the profile keeps as `kept`.
 pub fn new_document(kept: &str) -> &'static str {
     SERVICES[service(kept)].2
 }
 
-/// The .new addresses the command bar names once one is typed, each with what it makes, as a
-/// service's own shortcut for a new document in the user's account there. The notes services'
-/// come too. Typed, not listed, as the owner decided (#698): a word like "meet" or "linear" stays
-/// a search until its dot.
 pub const NEW_ADDRESSES: &[(&str, &str)] = &[
     ("docs.new", "New Google Doc"),
     ("sheets.new", "New Google Sheet"),
@@ -48,8 +33,6 @@ pub const NEW_ADDRESSES: &[(&str, &str)] = &[
     ("confluence.new", "New Confluence Page"),
 ];
 
-/// The .new address `typed` names, and what it makes: once what's typed reaches the address's
-/// dot, as "docs." does, and not before, so the row never takes ↩ from a search for a word.
 pub fn typed_new(typed: &str) -> Option<(&'static str, &'static str)> {
     let typed = typed.trim().to_lowercase();
     let typed = typed.strip_prefix("https://").unwrap_or(&typed);
@@ -74,8 +57,6 @@ mod tests {
         assert_eq!(new_document("notion"), "https://notion.new");
     }
 
-    /// A .new row shows once the address is typed to its dot, in any case, and never for the word
-    /// alone, which stays a search, or for an address that isn't one.
     #[test]
     fn a_new_address_is_named_once_typed_to_its_dot() {
         assert_eq!(typed_new("docs.new"), Some(("docs.new", "New Google Doc")));
@@ -100,7 +81,6 @@ mod tests {
         ] {
             assert_eq!(typed_new(typed), None, "{typed:?}");
         }
-        // Each address is the service's own .new, named by what it makes.
         for (address, name) in NEW_ADDRESSES {
             assert!(
                 address.ends_with(".new") && name.starts_with("New "),

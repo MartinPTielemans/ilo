@@ -1,15 +1,9 @@
-//! A field of several lines, as it was last laid out: each of its lines, wrapped to the field's
-//! width, after the one before it. Offsets are in what the field shows, and points are from the
-//! top left of its text, before it scrolls.
-
 use std::ops::Range;
 
 use gpui::{Bounds, Pixels, Point, SharedString, WrappedLine, point, px};
 
 pub(super) struct Lines {
-    /// What was laid out, which a later edit may have changed since.
     pub text: SharedString,
-    /// Each line between two of the text's newlines, by where it starts.
     pub lines: Vec<(usize, WrappedLine)>,
     pub line_height: Pixels,
 }
@@ -20,7 +14,6 @@ impl Lines {
         let lines = (wrapped.into_iter())
             .map(|line| {
                 let at = start;
-                // Its newline is the next line's start.
                 start += line.len() + 1;
                 (at, line)
             })
@@ -32,7 +25,6 @@ impl Lines {
         }
     }
 
-    /// How many rows it takes, its wrapped ones too.
     pub fn rows(&self) -> usize {
         (self.lines.iter())
             .map(|(_, line)| line.wrap_boundaries().len() + 1)
@@ -44,7 +36,6 @@ impl Lines {
         self.line_height * self.rows()
     }
 
-    /// Where the caret at `index` stands: the top of its row.
     pub fn position(&self, index: usize) -> Point<Pixels> {
         let mut y = px(0.);
         for (start, line) in &self.lines {
@@ -58,8 +49,6 @@ impl Lines {
         point(px(0.), (y - self.line_height).max(px(0.)))
     }
 
-    /// The place between two characters closest to `position`; above the text its start, below
-    /// it its end.
     pub fn index(&self, position: Point<Pixels>) -> usize {
         let mut y = px(0.);
         let last = self.lines.len().saturating_sub(1);
@@ -76,7 +65,6 @@ impl Lines {
         0
     }
 
-    /// The rectangles a selection of `range` covers, one a row it spans, in a field `width` wide.
     pub fn rects(&self, range: Range<usize>, width: Pixels) -> Vec<Bounds<Pixels>> {
         let (from, to) = (self.position(range.start), self.position(range.end));
         let tall = self.line_height;

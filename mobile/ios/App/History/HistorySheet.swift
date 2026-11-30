@@ -1,13 +1,9 @@
 import SwiftUI
 
-/// A page of history as a row reads: its icon, its title and its site, and when at the row's
-/// end. An archived tab reads the same, with how it left at its end.
 struct HistoryLabel: View {
   let url: URL
-  /// The page's own title, and what the row calls it.
   let title: String
   let label: String
-  /// The time in the list, where the day is the heading; the day in the search field.
   let when: String
 
   init(visit: Visit, when: String) {
@@ -40,17 +36,13 @@ struct HistoryLabel: View {
   }
 }
 
-/// The phone's history in a sheet from the foot. It reads up from the thumb: today's pages at the
-/// foot, older days above, over the field that searches them and the trash that forgets them.
 struct HistorySheet: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
   @State private var list: HistoryList?
-  /// The row swiped aside, which shows its Forget button. One at a time.
   @State private var swiped: Visit.ID?
   @State private var asksEverything = false
 
-  /// A browser that keeps no history has none to show.
   init(history: History?) {
     _list = State(initialValue: history.map { HistoryList(history: $0) })
   }
@@ -71,7 +63,6 @@ struct HistorySheet: View {
         ) { page in
           HistoryLabel(visit: page, when: HistoryWords.time(page.date, calendar: .current))
         }
-        // In a row's room over the field: forgetting a page leaves the sheet as tall as it was.
         if list.forgotten != nil {
           UndoChip { undo(list) }
             .frame(maxWidth: .infinity)
@@ -98,7 +89,6 @@ struct HistorySheet: View {
     }
   }
 
-  /// The field that filters the list by words, and beside it the trash.
   private func foot(_ list: HistoryList) -> some View {
     @Bindable var list = list
     return ListFoot(query: $list.query, prompt: "Search history") {
@@ -111,7 +101,6 @@ struct HistorySheet: View {
       } label: {
         TrashPlate(label: "Forget history")
       }
-      // As written from the top, so the one that asks first is nearest the thumb.
       .menuOrder(.fixed)
       .buttonStyle(PressStyle())
       .confirmationDialog("Forget everything?", isPresented: $asksEverything, titleVisibility: .visible) {
@@ -125,7 +114,6 @@ struct HistorySheet: View {
 
   private func pick(_ page: Visit) {
     if swiped != nil {
-      // A tap with a row swiped aside puts it back, as Mail's does.
       withAnimation(Motion.settle) { swiped = nil }
     } else {
       browser.revisit(page)
@@ -138,7 +126,6 @@ struct HistorySheet: View {
   }
 }
 
-/// The field that filters a sheet's list by words, and beside it the list's trash.
 struct ListFoot<Trash: View>: View {
   @Binding var query: String
   let prompt: String
@@ -191,7 +178,6 @@ struct ListFoot<Trash: View>: View {
   }
 }
 
-/// The trash beside a list's field, as its button or its menu shows it.
 struct TrashPlate: View {
   let label: String
 
@@ -208,37 +194,21 @@ struct TrashPlate: View {
   }
 }
 
-/// A day of a list that's read up from the foot: when it began, and its rows, the latest last.
 struct ListedDay<Item> {
   let start: Date
   let rows: [Item]
 }
 
-/// Days and their rows, stacked up from the sheet's foot: history's pages, read a lot at a time
-/// as the list is scrolled up, and the archive's tabs.
-///
-/// The list is laid out foot first and turned over: where it starts is its foot, so it opens on
-/// today, and the older pages read in join its far end, where they move nothing on screen. A
-/// list laid out from its top jumps as they come in above the finger.
 struct DayRows<Item: Identifiable, Label: View>: View {
-  /// The latest day last.
   let days: [ListedDay<Item>]
-  /// How many rows and days are kept, whatever words leave of them: the list stays as tall.
   let kept: (rows: Int, days: Int)
-  /// Goes up when forgetting or an Undo changes the rows, which the list animates.
   let changes: Int
-  /// What's said when words find nothing.
   let nothing: String
-  /// The row swiped aside, which shows its Forget button. One at a time.
   @Binding var swiped: Item.ID?
-  /// Where a row comes for VoiceOver: the latest is the highest.
   let order: (Item) -> Double
-  /// Asked for the rows before the oldest, as the list is scrolled up to it.
   var older: () -> Void = {}
   let pick: (Item) -> Void
   let forget: (Item) -> Void
-  /// What a row's swipe does, in a word and a symbol: it forgets a page unless the list says
-  /// otherwise.
   var action: (Item) -> (word: String, symbol: String) = { _ in ("Forget", "trash") }
   @ViewBuilder var label: (Item) -> Label
 
@@ -246,7 +216,6 @@ struct DayRows<Item: Identifiable, Label: View>: View {
   @State private var place = ScrollPosition()
   @State private var scroll = Scroll()
 
-  /// Where the list is scrolled to, kept out of the view's own state: it changes every frame.
   private final class Scroll {
     var top: CGFloat = 0
     var room: CGFloat = 0
@@ -283,7 +252,6 @@ struct DayRows<Item: Identifiable, Label: View>: View {
               .accessibilityAction(named: Text(action.word)) { drop(item) }
             }
             .upright()
-            // VoiceOver reads from the foot as the eye does, the latest row first.
             .accessibilitySortPriority(order(item))
           }
           Text(HistoryWords.heading(day.start, now: now, calendar: calendar))
@@ -296,10 +264,8 @@ struct DayRows<Item: Identifiable, Label: View>: View {
             .frame(height: Listed.heading, alignment: .bottomLeading)
             .accessibilityAddTraits(.isHeader)
             .upright()
-            // A day is named before its rows, though it stands over them.
             .accessibilitySortPriority(day.rows.last.map { order($0) + 0.5 } ?? 0)
         }
-        // Reached by scrolling up to the oldest row read, which reads the lot before it.
         Color.clear
           .frame(height: 1)
           .onAppear(perform: older)
@@ -319,7 +285,6 @@ struct DayRows<Item: Identifiable, Label: View>: View {
         withAnimation(Motion.settle) { swiped = nil }
       }
     }
-    // Turned over, the list would scroll the wrong way for VoiceOver's three fingers.
     .accessibilityScrollAction { edge in
       let step = scroll.room * 0.8
       switch edge {
@@ -329,15 +294,12 @@ struct DayRows<Item: Identifiable, Label: View>: View {
       }
     }
     .upright()
-    // The rows run out under the title into the sheet's own ground.
     .overlay(alignment: .top) {
       LinearGradient(colors: [palette.overlay, palette.overlay.opacity(0)], startPoint: .top, endPoint: .bottom)
         .frame(height: 12)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-    // As tall as everything kept, up to the room there is: words that find little leave the
-    // sheet as tall as it was, with what they found at its foot.
     .frame(maxHeight: CGFloat(kept.rows) * Listed.row + CGFloat(kept.days) * Listed.heading + 1, alignment: .bottom)
   }
 
@@ -348,14 +310,11 @@ struct DayRows<Item: Identifiable, Label: View>: View {
 }
 
 extension View {
-  /// Turns a list laid out foot first the right way up, and each of its rows back again.
   fileprivate func upright() -> some View {
     scaleEffect(x: 1, y: -1)
   }
 }
 
-/// A row a swipe draws aside, to the button that forgets its page, or does what the list says
-/// in its `word`. Let go most of the way across, it does that by itself.
 private struct SwipedAside<Row: View>: View {
   let isAside: Bool
   let stand: (Bool) -> Void
@@ -369,7 +328,6 @@ private struct SwipedAside<Row: View>: View {
   @State private var width: CGFloat = 0
 
   var body: some View {
-    // How far left the row stands: with the finger, never right of its own place.
     let aside = max(0, (isAside ? Listed.swipe : 0) - drag)
     row
       .offset(x: -aside)
@@ -385,7 +343,6 @@ private struct SwipedAside<Row: View>: View {
             }
             .fixedSize()
             .foregroundStyle(.white)
-            // The plate grows with the swipe, and its label shows as there's room for it.
             .frame(width: max(0, aside - Listed.swipeGap), height: Listed.row - 6)
             .background(palette.red)
             .clipShape(.rect(cornerRadius: 12, style: .continuous))
@@ -400,8 +357,6 @@ private struct SwipedAside<Row: View>: View {
       .sensoryFeedback(.impact(weight: .medium), trigger: width > 0 && aside > width * Listed.fullSwipe)
   }
 
-  /// Where the swipe was heading decides whether the row stays aside; only how far it went
-  /// forgets the page.
   private func release(_ distance: CGFloat, _ speed: CGFloat) {
     let rest: CGFloat = isAside ? Listed.swipe : 0
     if width > 0, rest - distance > width * Listed.fullSwipe {
@@ -415,7 +370,6 @@ private struct SwipedAside<Row: View>: View {
   }
 }
 
-/// What stands over the field for as long as a forgetting can be undone.
 struct UndoChip: View {
   let undo: () -> Void
 
@@ -434,7 +388,6 @@ struct UndoChip: View {
       .lineLimit(1)
       .padding(.horizontal, 16)
       .frame(height: 40)
-      // A plate on the sheet, as its field is: there's nothing under it for glass to show.
       .background(palette.plate, in: .capsule)
       .frame(height: 44)
       .contentShape(.capsule)
@@ -445,9 +398,7 @@ struct UndoChip: View {
   }
 }
 
-/// A list with nothing in it: no field and no trash, which would have nothing to act on.
 struct NothingYet: View {
-  /// What the list keeps, once there is some.
   let kept: String
 
   @Environment(\.palette) private var palette

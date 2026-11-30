@@ -1,7 +1,3 @@
-//! A split view's row folds to the pane with the keyboard (#2340): a press on a folded segment
-//! shows its pane and gives it the row, a change made elsewhere waits for the pointer to leave the
-//! row, and while the split isn't shown the row keeps the pane shown last.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -13,8 +9,6 @@ use crate::shell::{
     Command, Folders, ROW_HEIGHT, Row, Shell, Slot, Split, commands::bind_keys, recorder::Recorder,
 };
 
-/// An active window under Reduce Motion, so each fold shows where it ends, showing the Today tabs
-/// 3, 4 and 5, 3 and 4 a split, 3 shown.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     cx.update(|cx| {
         bind_keys(cx);
@@ -47,7 +41,6 @@ fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc
     (shell, cx, host)
 }
 
-/// The middle of `tab`'s segment in the split's row.
 fn segment(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64) -> Point<gpui::Pixels> {
     shell.read_with(cx, |shell, _| {
         let top = shell.drawn_list_top() + shell.layout()[&Slot::Tab(3)];
@@ -78,8 +71,6 @@ fn press(cx: &mut VisualTestContext, position: Point<gpui::Pixels>) {
     cx.run_until_parked();
 }
 
-/// The pane shown has the row; the other is its favicon, at the row's end. A press there shows
-/// that pane and gives it the row at once, the pointer still on the row.
 #[gpui::test]
 fn a_press_on_a_folded_segment_shows_its_pane_and_unfolds_it(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
@@ -99,8 +90,6 @@ fn a_press_on_a_folded_segment_shows_its_pane_and_unfolds_it(cx: &mut TestAppCon
     assert_eq!(weights(&shell, cx), [0., 1.]);
 }
 
-/// With the pointer on the row, a pane shown from elsewhere waits to take the row until the pointer
-/// leaves, so the segment aimed at doesn't move from under it.
 #[gpui::test]
 fn the_row_waits_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
     let (shell, cx, _host) = window(cx);
@@ -114,7 +103,6 @@ fn the_row_waits_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
     assert_eq!(weights(&shell, cx), [0., 1.]);
 }
 
-/// Another tab shown, the row keeps the pane shown last, which ⌘1 shows again.
 #[gpui::test]
 fn the_row_keeps_the_pane_shown_last(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);

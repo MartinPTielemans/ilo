@@ -1,6 +1,3 @@
-//! The command bar's keys and completion, on a host that records what the bar asks of it, with the
-//! core's suggestions made up.
-
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use gpui::{
@@ -12,53 +9,30 @@ use super::*;
 use crate::agents::runner::Cli;
 use crate::text_input::{self, Chosen, FieldMenu, korean};
 
-/// A host that records what the bar asks of it, but its suggestions and its window's height, and
-/// apart from the rest, where it shows the window. A text with a dot names a page there; any other
-/// is searched for. It has commands only if asked to. The tabs in `elsewhere` are live in the other
-/// browser window given.
 #[derive(Default)]
 struct Recorder {
     calls: RefCell<Vec<String>>,
-    /// What the bar had asked of the host each time it gave the page the keyboard.
     page_keyboard: RefCell<Vec<String>>,
-    /// The page the bar goes to is an agent's.
     agents_page: std::cell::Cell<bool>,
-    /// What the user typed for each load, which the core reads for an http address written out.
     typed: RefCell<Vec<String>>,
-    /// What the core was asked to suggest for, the text and whether it may complete it.
     asked: RefCell<Vec<(String, bool)>>,
     shown: RefCell<Vec<String>>,
-    /// Each show's level and the height last asked for as it showed, and every height asked for.
     levels: RefCell<Vec<(Level, Option<f32>)>>,
     heights: RefCell<Vec<f32>>,
     commands: bool,
-    /// Commands that do nothing now, so the bar isn't offered them, such as a split's outside one.
     idle: Vec<shell::Command>,
     elsewhere: RefCell<HashMap<u64, u64>>,
-    /// The agents ⇥ asks, None while tasks are off.
     agents: RefCell<Option<TaskAgents>>,
-    /// The bar shows over a private window.
     private: bool,
-    /// The tooltips asked for and ended, apart from the rest, and where each hangs from.
     tips: RefCell<Vec<String>>,
     anchors: RefCell<Vec<Anchor>>,
-    /// What Settings' search reads of its rows, once the browser has built it, and how many
-    /// times the bar read it.
     settings: RefCell<Option<Rc<Vec<settings_search::Entry>>>>,
     settings_read: std::cell::Cell<usize>,
-    /// The tabs open on the account's other computers.
     others: Vec<OtherTab>,
-    /// The archive, newest first: each tab's id, page and when it closed, in milliseconds.
     archive: RefCell<Vec<(u64, String, f64)>>,
-    /// Now, in milliseconds since 1970.
     now: f64,
-    /// The level and model the composer last started a thread with in the profile.
     last: RefCell<Opens>,
-    /// This system can wall a thread in with the user's files.
     files: std::cell::Cell<bool>,
-    /// The user's tabs the window lists for the composer, each by its title; those of them the
-    /// app would not hand; how many times the bar asked which it may offer; and what it asked
-    /// to be told by as the window's tabs change, while it keeps that watch.
     listed: RefCell<Vec<(u64, &'static str)>>,
     unfit: RefCell<Vec<u64>>,
     hand_asks: std::cell::Cell<usize>,
@@ -70,7 +44,6 @@ impl Recorder {
         self.calls.borrow_mut().push(call);
     }
 
-    /// The tabs the window lists for the composer, as they are, in Space 1.
     fn tabs_now(&self) -> crate::tab_picks::Offer {
         let tabs = (self.listed.borrow().iter())
             .map(|&(tab, title)| crate::tab_picks::Offered {
@@ -202,7 +175,6 @@ impl Host for Recorder {
         self.record("take keyboard".into());
     }
 
-    /// Every command, as if each did something now, with its default key.
     fn commands(&self, text: &str, _: &App) -> Vec<shell::BarCommand> {
         if !self.commands {
             return Vec::new();
@@ -282,12 +254,10 @@ impl Host for Recorder {
         };
         let model = model.map_or(String::new(), |model| format!(" with {model:?}"));
         let effort = effort.map_or(String::new(), |effort| format!(" effort {effort}"));
-        // The tabs picked, by the addresses the thread opens copies of.
         let pages = match files.pages.is_empty() {
             true => String::new(),
             false => format!(" pages {}", files.pages.join(" ")),
         };
-        // The files by name and the folder by its path, as the start is given them.
         let name =
             |path: &std::path::Path| path.file_name().unwrap().to_string_lossy().into_owned();
         let files = match files.files.is_empty() {
@@ -381,14 +351,10 @@ impl Host for Recorder {
     }
 }
 
-/// An assistant's heading in the model menu as `choice_menu` writes it: its name as Settings'
-/// page has it, from Settings' own source, so the two can't say it differently.
 fn settings_heading(cli: Cli) -> String {
     format!("# {}", crate::settings_rows::assistant_name(cli))
 }
 
-/// The agents the host offers: each ready, at its limit if it has a reset time. Claude offers
-/// Haiku and Sonnet and runs on Haiku, and Codex offers none and runs on its own default.
 fn agents(listed: &[(&str, Option<&str>)]) -> Option<TaskAgents> {
     let agents: Vec<TaskAgent> = (listed.iter())
         .map(|&(id, resets)| TaskAgent {
@@ -408,7 +374,6 @@ fn agents(listed: &[(&str, Option<&str>)]) -> Option<TaskAgents> {
             ..TaskAgent::default()
         })
         .collect();
-    // The list's own order is the order given.
     let first = agents.first().map(|agent| agent.id.clone());
     Some(TaskAgents {
         agents,
@@ -418,7 +383,6 @@ fn agents(listed: &[(&str, Option<&str>)]) -> Option<TaskAgents> {
     })
 }
 
-/// The bar, opened for a new tab.
 struct Bar {
     cx: VisualTestContext,
     window: WindowHandle<CommandBar>,
@@ -430,7 +394,6 @@ impl Bar {
         Bar::with_tabs(cx, Vec::new())
     }
 
-    /// The bar, opened for a new tab, finding the browser's commands.
     fn with_commands(cx: &mut TestAppContext) -> Self {
         Bar::open(
             cx,
@@ -442,7 +405,6 @@ impl Bar {
         )
     }
 
-    /// The bar, opened for a new tab, finding the browser's commands but `idle`.
     fn with_commands_but(cx: &mut TestAppContext, idle: &[shell::Command]) -> Self {
         let host = Recorder {
             commands: true,
@@ -452,7 +414,6 @@ impl Bar {
         Bar::open(cx, Vec::new(), host)
     }
 
-    /// The bar, opened for a new tab in a Space with `tabs`.
     fn with_tabs(cx: &mut TestAppContext, tabs: Vec<shell::BarTab>) -> Self {
         Bar::open(cx, tabs, Recorder::default())
     }
@@ -461,7 +422,6 @@ impl Bar {
         Bar::opened(cx, host, |cx| show(None, Vec::new(), tabs, None, cx))
     }
 
-    /// The bar, opened for Search Tabs on `tabs`.
     fn search_tabs(cx: &mut TestAppContext, tabs: Vec<shell::BarTab>) -> Self {
         Bar::opened(cx, Recorder::default(), |cx| show_tabs(tabs, cx))
     }
@@ -488,7 +448,6 @@ impl Bar {
         self.cx.run_until_parked();
     }
 
-    /// Does to the input what the platform's input method does through GPUI's input handler.
     fn input_method(
         &mut self,
         change: impl FnOnce(&mut TextInput, &mut Window, &mut Context<TextInput>),
@@ -501,7 +460,6 @@ impl Bar {
         self.cx.run_until_parked();
     }
 
-    /// The input method composing `text` in place of what it composed before.
     fn compose(&mut self, text: &str) {
         self.input_method(|input, window, cx| {
             input.replace_and_mark_text_in_range(None, text, None, window, cx)
@@ -514,13 +472,11 @@ impl Bar {
             .unwrap()
     }
 
-    /// The core's suggestions for `text`.
     fn suggest(&mut self, text: &str, rows: Vec<Suggestion>) {
         self.cx.cx.update(|cx| suggested(text.into(), rows, cx));
         self.cx.run_until_parked();
     }
 
-    /// The rows listed: a command's name and its key, else the row's page.
     fn listed(&mut self) -> Vec<String> {
         self.window
             .read_with(&self.cx.cx, |bar, _| {
@@ -536,7 +492,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// What the input shows, and what's selected in it.
     fn input(&mut self) -> (String, Range<usize>) {
         self.window
             .read_with(&self.cx.cx, |bar, cx| {
@@ -546,7 +501,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// What each row says at its end about where its result is, and the glyph on its tile.
     fn ends(&mut self) -> Vec<(String, Option<&'static str>)> {
         self.window
             .read_with(&self.cx.cx, |bar, _| {
@@ -558,7 +512,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// Each row's icon.
     fn icons(&mut self) -> Vec<Icon> {
         self.window
             .read_with(&self.cx.cx, |bar, _| {
@@ -567,7 +520,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// The rows listed: each one's page, and its tab if it has one.
     fn rows(&mut self) -> Vec<(String, u64)> {
         self.window
             .read_with(&self.cx.cx, |bar, _| {
@@ -579,7 +531,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// The bar's window becoming the key one, as the host makes it when it shows the bar.
     fn activate(&mut self) {
         (self
             .window
@@ -596,33 +547,26 @@ impl Bar {
             .unwrap()
     }
 
-    /// What the bar asked of the host since the last time.
     fn calls(&self) -> Vec<String> {
         self.host.calls.take()
     }
 
-    /// What the bar had asked of the host each time it gave the page the keyboard since the last
-    /// time.
     fn page_keyboard(&self) -> Vec<String> {
         self.host.page_keyboard.take()
     }
 
-    /// What the user typed for each load since the last time.
     fn typed(&self) -> Vec<String> {
         self.host.typed.take()
     }
 
-    /// The tooltips asked for and ended since the last time.
     fn tips(&self) -> Vec<String> {
         self.host.tips.take()
     }
 
-    /// Where the host was asked to show the bar since the last time.
     fn shown(&self) -> Vec<String> {
         self.host.shown.take()
     }
 
-    /// Opens the bar again on tab 1's `url`, over `field` if it's the URL field's box.
     fn edit(&mut self, url: &str, field: Option<Bounds<Pixels>>) {
         let editing = Some((1, SharedString::from(url.to_string())));
         self.cx
@@ -631,29 +575,23 @@ impl Bar {
         self.cx.run_until_parked();
     }
 
-    /// The window shows another Space, with `tabs`, which Search Tabs lists too. Returns whether
-    /// the bar's pick opens a new tab now.
     fn follow(&mut self, tabs: Vec<shell::BarTab>) -> bool {
         let opens = self.cx.cx.update(|cx| space_shown(tabs.clone(), tabs, cx));
         self.cx.run_until_parked();
         opens
     }
 
-    /// The window shows `tab`, another of its Space's, as a shortcut pressed in the bar can.
-    /// Returns whether the bar's pick opens a new tab now.
     fn show_tab(&mut self, tab: u64) -> bool {
         let opens = self.cx.cx.update(|cx| tab_shown(tab, cx));
         self.cx.run_until_parked();
         opens
     }
 
-    /// The browser's shortcut for `command`, pressed while the bar has the keyboard.
     fn run(&mut self, command: shell::Command) {
         self.cx.dispatch_action(shell::Run(command));
         self.cx.run_until_parked();
     }
 
-    /// Whether the bar is open, as the shell asks.
     fn is_open(&mut self) -> bool {
         self.cx.cx.update(|cx| is_open(cx))
     }
@@ -664,7 +602,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// The height the bar last asked its window to be.
     fn asked_height(&self) -> f32 {
         *self
             .host
@@ -674,8 +611,6 @@ impl Bar {
             .expect("the bar asked for no height")
     }
 
-    /// How tall the bar's panel over the field reads in a window the height it last asked for, as
-    /// the host makes it: the input row, and with rows, to the list's foot and the space under it.
     fn drawn_over_field(&mut self) -> f32 {
         let asked = self.asked_height();
         self.cx.simulate_resize(window(FIELD_WIDTH, asked));
@@ -688,7 +623,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// The level the bar last showed at, and the height it had asked for by then.
     fn last_show(&self) -> (Level, Option<f32>) {
         *self
             .host
@@ -698,8 +632,6 @@ impl Bar {
             .expect("the bar didn't show")
     }
 
-    /// A right-click in the input: the items of the menu it shows, " (disabled)" after those
-    /// that are and "" for a separator, and what takes the one chosen.
     fn right_click(&mut self) -> (Vec<String>, Chosen) {
         let shown: Rc<RefCell<Option<(Vec<String>, Chosen)>>> = Rc::default();
         let menu = shown.clone();
@@ -725,7 +657,6 @@ impl Bar {
             .expect("a right-click in the input showed no menu")
     }
 
-    /// Chooses `title` in the menu a right-click showed.
     fn choose(&mut self, (items, chosen): (Vec<String>, Chosen), title: &str) {
         let index = items
             .iter()
@@ -742,8 +673,6 @@ impl Bar {
             .write_to_clipboard(ClipboardItem::new_string(text.into()));
     }
 
-    /// Moves the pointer onto row `index`, with the window at its height for five rows, as the
-    /// host makes it.
     fn point_at(&mut self, index: usize) {
         self.cx.simulate_resize(window(WIDTH, height(ROWS_SHOWN)));
         let y = height(0) + LINE + LIST_TOP + (index as f32 + 0.5) * ROW_HEIGHT;
@@ -752,7 +681,6 @@ impl Bar {
         self.cx.run_until_parked();
     }
 
-    /// A click on row `index`, away from its end.
     fn click_row(&mut self, index: usize) {
         self.point_at(index);
         let y = height(0) + LINE + LIST_TOP + (index as f32 + 0.5) * ROW_HEIGHT;
@@ -760,7 +688,6 @@ impl Bar {
         self.cx.run_until_parked();
     }
 
-    /// A click where row `index` shows its trash under the pointer, at its end.
     fn click_remove(&mut self, index: usize) {
         self.point_at(index);
         self.cx
@@ -768,7 +695,6 @@ impl Bar {
         self.cx.run_until_parked();
     }
 
-    /// The pointer comes onto row `index`, then onto the remove button it shows at its end.
     fn point_at_remove(&mut self, index: usize) {
         self.point_at(index);
         self.cx
@@ -776,7 +702,6 @@ impl Bar {
         self.cx.run_until_parked();
     }
 
-    /// The row with the selection's plate, and the row with the pointer's, if it has one.
     fn plates(&mut self) -> (usize, Option<usize>) {
         self.window
             .read_with(&self.cx.cx, |bar, _| {
@@ -787,30 +712,24 @@ impl Bar {
     }
 }
 
-/// The middle of the remove button at the end of row `index`, in the bar's window.
 fn remove_button(index: usize) -> gpui::Point<gpui::Pixels> {
     let x = WIDTH - LIST_X - PLATE_INSET - ROW_END - 3. - ICON_BOX / 2.;
     let y = height(0) + LINE + LIST_TOP + (index as f32 + 0.5) * ROW_HEIGHT;
     at(x, y)
 }
 
-/// The room the bar's window keeps round it, where it draws its own shadow (#2988), and none where
-/// it doesn't.
 fn room() -> crate::elevation::Reach {
     ROOM.panel_margin()
 }
 
-/// The point `x`, `y` in the bar, in its window.
 fn at(x: f32, y: f32) -> gpui::Point<gpui::Pixels> {
     point(px(x + room().sides), px(y + room().above))
 }
 
-/// The bar's window, as the host makes it, round a bar `width` by `height`.
 fn window(width: f32, height: f32) -> gpui::Size<gpui::Pixels> {
     room().around(size(px(width), px(height)))
 }
 
-/// A row for a page from the profile's history, which ⇧⌦ can take out.
 fn page(url: &str) -> Suggestion {
     Suggestion {
         url: url.into(),
@@ -823,8 +742,6 @@ fn page(url: &str) -> Suggestion {
     }
 }
 
-/// The first row for what's typed, as the core makes it: the page `completion` completes the text
-/// to.
 fn completing(url: &str, completion: &str) -> Suggestion {
     Suggestion {
         completion: completion.into(),
@@ -832,7 +749,6 @@ fn completing(url: &str, completion: &str) -> Suggestion {
     }
 }
 
-/// The search row for `text`.
 fn searching(text: &str) -> Suggestion {
     Suggestion {
         removable: false,
@@ -854,9 +770,6 @@ fn return_goes_where_the_completion_goes(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["open https://example.com/", "hide"]);
 }
 
-/// The keys typed in the page after ⌃L, which the core held from it (bc_hold_keys), go in the
-/// field as typed once it opens: characters with their text and ⌫ as the key it is. A shortcut,
-/// such as ⌃A, types nothing.
 #[gpui::test]
 fn keys_held_from_the_page_go_in_as_typed(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -892,11 +805,8 @@ fn backspace_takes_the_completion_back_until_the_next_key(cx: &mut TestAppContex
     bar.suggest("example.c", vec![completing("https://example.com/", "om")]);
     bar.keys("backspace");
     assert_eq!(bar.input(), ("example.c".into(), 9..9));
-    // The core's rows for the same text, even ones that would complete it, as a late answer to
-    // the ask before ⌫ would.
     bar.suggest("example.c", vec![completing("https://example.com/", "om")]);
     assert_eq!(bar.input(), ("example.c".into(), 9..9));
-    // The next key typed at the end completes again.
     bar.type_text("o");
     bar.suggest("example.co", vec![completing("https://example.com/", "m")]);
     assert_eq!(bar.input(), ("example.com".into(), 10..11));
@@ -909,15 +819,10 @@ fn right_keeps_the_completion_as_typed(cx: &mut TestAppContext) {
     bar.suggest("example.c", vec![completing("https://example.com/", "om")]);
     bar.keys("right");
     assert_eq!(bar.input(), ("example.com".into(), 11..11));
-    // Before the rows for it come, ↩ goes where the text now names.
     bar.keys("enter");
     assert_eq!(bar.calls(), ["open https://example.com/", "hide"]);
 }
 
-/// A host and port typed on to the end of a completion to a page under it keeps that completion
-/// only until the core answers. Then the bar fills in what the core's first row does, as Chrome's
-/// omnibox does: nothing when the host's root comes first, so ↩ goes to the root, not to the page
-/// below it in the rows (#1148).
 #[gpui::test]
 fn a_typed_host_and_port_completes_only_as_the_core_says(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -1013,7 +918,6 @@ fn cmd_return_opens_behind_and_keeps_the_bar_open(cx: &mut TestAppContext) {
     bar.suggest("exa", rows);
     bar.keys("down down cmd-enter");
     assert_eq!(bar.calls(), ["open https://example.org/ behind"]);
-    // Another, from the same rows.
     bar.keys("up up cmd-enter");
     assert_eq!(bar.calls(), ["open https://example.com/ behind"]);
 }
@@ -1038,7 +942,6 @@ fn ctrl_return_puts_www_and_com_around_a_word(cx: &mut TestAppContext) {
     bar.keys("ctrl-enter");
     assert_eq!(bar.calls(), ["open https://www.exa.com/", "hide"]);
 
-    // More than a word goes where ↩ goes.
     let mut bar = Bar::new(cx);
     bar.type_text("two words");
     bar.keys("ctrl-enter");
@@ -1060,13 +963,11 @@ fn shift_return_opens_where_return_goes_in_a_new_window(cx: &mut TestAppContext)
     bar.keys("shift-enter");
     assert_eq!(bar.calls(), ["hide", "window https://example.com/"]);
 
-    // Before the suggestions come, where what's typed names.
     let mut bar = Bar::new(cx);
     bar.type_text("example.org");
     bar.keys("shift-enter");
     assert_eq!(bar.calls(), ["hide", "window https://example.org/"]);
 
-    // A tab's row opens its page there, as ⌘↩ opens it behind.
     let mut bar = Bar::new(cx);
     bar.type_text("ex");
     bar.suggest(
@@ -1091,7 +992,6 @@ fn ctrl_shift_return_opens_www_and_com_around_a_word_in_a_new_window(cx: &mut Te
     bar.keys("ctrl-shift-enter");
     assert_eq!(bar.calls(), ["hide", "window https://www.exa.com/"]);
 
-    // More than a word goes where ⇧↩ goes.
     let mut bar = Bar::new(cx);
     bar.type_text("two words");
     bar.keys("ctrl-shift-enter");
@@ -1112,13 +1012,11 @@ fn a_tab_another_window_shows_brings_that_window_forward(cx: &mut TestAppContext
     bar.keys("down enter");
     assert_eq!(bar.calls(), ["hide", "activate 9 with 2"]);
 
-    // A tab no other window shows comes to this one.
     let mut bar = Bar::with_tabs(cx, vec![tab(4, "https://a.test/")]);
     bar.host.elsewhere.borrow_mut().insert(2, 9);
     bar.keys("enter");
     assert_eq!(bar.calls(), ["select 4", "hide"]);
 
-    // A suggestion for what's typed does the same.
     let mut bar = Bar::new(cx);
     bar.host.elsewhere.borrow_mut().insert(7, 3);
     bar.type_text("ex");
@@ -1148,20 +1046,15 @@ fn shift_delete_takes_a_page_out_of_history(cx: &mut TestAppContext) {
             page("https://b.test/"),
         ],
     );
-    // The search isn't from history.
     bar.keys("shift-delete");
     assert_eq!(bar.calls(), Vec::<String>::new());
     bar.keys("down shift-delete");
     assert_eq!(bar.calls(), ["remove https://a.test/"]);
-    // The core lists the rows again without it, and the row under it takes its place.
     bar.suggest("ex", vec![searching("ex"), page("https://b.test/")]);
     bar.keys("enter");
     assert_eq!(bar.calls(), ["open https://b.test/", "hide"]);
 }
 
-/// A page from history, or a search typed before, shows a trash under the pointer that takes it
-/// out, where Arc's has a ✕, and ⌥⌘⌫ takes out the selected one, as ⇧⌦ does. The search for
-/// what's typed and the well-known sites have none: there a click at the row's end takes the row.
 #[gpui::test]
 fn the_pointer_shows_a_trash_that_takes_a_suggestion_out(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -1195,8 +1088,6 @@ fn the_pointer_shows_a_trash_that_takes_a_suggestion_out(cx: &mut TestAppContext
     );
 }
 
-/// ⌘Z and ⇧⌘Z in the field, which has no undo of its own, go to the window's history, which
-/// undoes or redoes a row taken out of history while that's its next step (shell's undo tests).
 #[gpui::test]
 fn cmd_z_in_the_field_goes_to_the_windows_removal_from_history(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -1210,9 +1101,6 @@ fn cmd_z_in_the_field_goes_to_the_windows_removal_from_history(cx: &mut TestAppC
     assert_eq!(bar.calls(), ["redo removal"]);
 }
 
-/// A history row's remove button names itself and its key in a tooltip, Arc's ⌥⌘⌫ on the Mac and
-/// ⇧⌦ off it, which hangs from the button in the bar's window and stays inside it. The tooltip goes
-/// as the pointer leaves the button, as another row takes the row's place, and as it's clicked.
 #[gpui::test]
 fn the_remove_button_names_itself_and_its_key(cx: &mut TestAppContext) {
     let keys = if shell::OFF_THE_MAC {
@@ -1250,18 +1138,15 @@ fn the_remove_button_names_itself_and_its_key(cx: &mut TestAppContext) {
         "it isn't kept inside the bar's window"
     );
 
-    // Off the button onto its row, the tooltip goes.
     bar.point_at(1);
     assert_eq!(bar.tips(), ["no tooltip"]);
 
-    // More suggestions for what's typed keep it, and another page in the row's place ends it.
     bar.point_at_remove(1);
     bar.suggest("ex", rows());
     assert_eq!(bar.tips(), [named.clone()]);
     bar.suggest("ex", vec![searching("ex"), page("https://c.test/")]);
     assert_eq!(bar.tips(), ["no tooltip"]);
 
-    // A click on the button ends it before the page goes.
     bar.suggest("ex", rows());
     bar.point_at_remove(2);
     assert_eq!(bar.tips(), [named]);
@@ -1276,12 +1161,10 @@ fn a_sum_comes_after_the_first_row_and_return_on_it_copies_its_result(cx: &mut T
     let mut bar = Bar::new(cx);
     bar.type_text("12*7");
     bar.suggest("12*7", vec![searching("12*7"), page("https://a.test/12*7")]);
-    // The search stays first, as the core put it, and the sum's result is the row after it.
     bar.keys("down enter");
     assert_eq!(bar.calls(), ["hide", "copy 84"]);
 }
 
-/// The first row for an engine's keyword typed, which hints its site search.
 fn hinting(keyword: &str) -> Suggestion {
     let url = format!("https://{keyword}/");
     Suggestion {
@@ -1301,14 +1184,12 @@ fn tab_on_a_hinted_row_searches_its_site_until_backspace_leaves(cx: &mut TestApp
     );
     bar.keys("tab");
     assert_eq!(bar.input(), (String::new(), 0..0));
-    // ⌫ in the middle of the words stays in the site search.
     bar.type_text("cats");
     bar.keys("backspace");
     assert_eq!(bar.input(), ("cat".into(), 3..3));
     bar.keys("enter");
     assert_eq!(bar.calls(), ["open https://duck.test/?q=cat", "hide"]);
 
-    // Left before anything is typed, the keyword comes back as it was, without a space.
     let mut bar = Bar::new(cx);
     bar.type_text("duck.test");
     bar.suggest("duck.test", vec![hinting("duck.test")]);
@@ -1331,11 +1212,9 @@ fn tab_on_a_row_without_a_hint_selects_the_next(cx: &mut TestAppContext) {
         ],
     );
     bar.keys("tab");
-    // Now on the hinted row, Tab enters its site search.
     bar.keys("tab");
     assert_eq!(bar.input(), (String::new(), 0..0));
 
-    // It keeps the words after the first, the keyword.
     let mut bar = Bar::new(cx);
     bar.type_text("duck.test cats");
     bar.suggest("duck.test cats", vec![hinting("duck.test")]);
@@ -1343,8 +1222,6 @@ fn tab_on_a_row_without_a_hint_selects_the_next(cx: &mut TestAppContext) {
     assert_eq!(bar.input(), ("cats".into(), 4..4));
 }
 
-/// Only Tab enters a site search, as in Arc: a space after the keyword is only a space, Japanese
-/// input's too, so the words after it are a plain search (#1397).
 #[gpui::test]
 fn a_space_after_the_hinted_keyword_is_only_a_space(cx: &mut TestAppContext) {
     for space in [" ", "\u{3000}"] {
@@ -1379,9 +1256,6 @@ fn a_space_after_the_hinted_keyword_is_only_a_space(cx: &mut TestAppContext) {
     );
 }
 
-/// A site search lists only the search for what's typed, as Arc's does, though the core lists the
-/// site's searches from history and its pages too. Its field says "Search…", as the chip names the
-/// site, and VoiceOver hears it as "Search <site>" (#1397).
 #[gpui::test]
 fn a_site_search_lists_only_the_search_for_whats_typed(cx: &mut TestAppContext) {
     use gpui::accesskit::Role;
@@ -1425,10 +1299,6 @@ fn a_site_search_lists_only_the_search_for_whats_typed(cx: &mut TestAppContext) 
     assert_eq!(label(&mut bar).as_deref(), Some("Search or enter address"));
 }
 
-/// Leaving a site search puts back what was typed before Tab, as Arc's ⌫ and ⇧Tab do, not the
-/// keyword it completed to: "duck" with a hint for duck.test comes back "duck", before what's typed
-/// since. Esc puts the bar back as it opened, the Space's tabs or the URL ⌘L edits, selected, and
-/// it stays open (#1397).
 #[gpui::test]
 fn leaving_a_site_search_puts_back_what_was_there_before(cx: &mut TestAppContext) {
     let duck = || Suggestion {
@@ -1463,7 +1333,6 @@ fn leaving_a_site_search_puts_back_what_was_there_before(cx: &mut TestAppContext
         bar.is_open(),
         "Esc closed the bar rather than leaving the site search"
     );
-    // Out of it, Esc closes the bar.
     bar.keys("escape");
     assert_eq!(bar.calls(), ["dismiss"]);
 
@@ -1473,16 +1342,10 @@ fn leaving_a_site_search_puts_back_what_was_there_before(cx: &mut TestAppContext
     bar.suggest("duck", vec![duck()]);
     bar.keys("tab escape");
     assert_eq!(bar.input(), ("https://a.test/page".into(), 0..19));
-    // ↩ then does what it does on the bar ⌘L opened: loads the page again.
     bar.keys("enter");
     assert_eq!(bar.calls(), ["hide", "reload 1"]);
 }
 
-/// The bar draws none of the Space's colour (P3): its chosen row, its caret, its selection and
-/// Start are the ink at their strengths, the same over a green Space as a violet one. On the bar,
-/// in Dark and Light, the selection tells from it at 1.2:1, the least the palette's plates are told
-/// apart from what's under them, and text on it reads at 7:1, the text floor; the chosen row's
-/// kind, text-2, reads on its plate at 4.5:1.
 #[test]
 fn the_bar_draws_no_accent_and_its_selection_reads() {
     use crate::palette::{Palette, Tone, contrast, over};
@@ -1524,8 +1387,6 @@ fn the_bar_draws_no_accent_and_its_selection_reads() {
     }
 }
 
-/// Japanese input, as Windows' input method and AppKit's give it to the field: what it composes is
-/// marked, and the core's rows don't complete over it until it's committed.
 #[gpui::test]
 fn the_input_method_composes_and_commits_in_the_bar(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -1538,7 +1399,6 @@ fn the_input_method_composes_and_commits_in_the_bar(cx: &mut TestAppContext) {
     assert_eq!(bar.input(), ("日本".into(), 6..6));
     assert_eq!(bar.calls(), Vec::<String>::new());
 
-    // The keyboard leaving the field keeps what was composed, as committed.
     let mut bar = Bar::new(cx);
     bar.compose("ねこ");
     bar.input_method(|input, window, cx| input.unmark_text(window, cx));
@@ -1546,9 +1406,6 @@ fn the_input_method_composes_and_commits_in_the_bar(cx: &mut TestAppContext) {
     assert_eq!(bar.input(), ("ねこ".into(), 6..6));
 }
 
-/// ↩ that commits Japanese the input method composes is the input method's: the bar stays open with
-/// the text committed, and nothing loads or gives a page the keyboard, or the text, until the next
-/// ↩. A platform that passes the ↩ on while it still composes does the same.
 #[gpui::test]
 fn return_committing_japanese_stays_in_the_bar(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -1575,9 +1432,6 @@ fn return_committing_japanese_stays_in_the_bar(cx: &mut TestAppContext) {
     );
 }
 
-/// `key` pressed and released as Wayland's platform hands it to the window: down, then its
-/// character typed into the field if the window didn't take the key, then up. A macro, since
-/// GPUI's test window can't be named here.
 macro_rules! press {
     ($platform:expr, $key:expr) => {{
         use gpui::PlatformWindow as _;
@@ -1596,8 +1450,6 @@ macro_rules! press {
     }};
 }
 
-/// A character typed while the App is in an update, as a nested event pump delivers it, lands in
-/// the bar once the update is over, and ahead of the one typed after it (#2672).
 #[gpui::test]
 fn a_character_typed_mid_update_lands_in_the_bar(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -1610,9 +1462,6 @@ fn a_character_typed_mid_update_lands_in_the_bar(cx: &mut TestAppContext) {
     assert_eq!(bar.input(), ("ab".into(), 2..2));
 }
 
-/// Japanese the input method composes and commits while the App is in an update, with no key of
-/// its own, as a candidate picked with the pointer is: once the update is over the bar has the
-/// committed text and nothing marked (#2672).
 #[gpui::test]
 fn a_japanese_commit_mid_update_lands_in_the_bar(cx: &mut TestAppContext) {
     use gpui::PlatformWindow as _;
@@ -1633,10 +1482,6 @@ fn a_japanese_commit_mid_update_lands_in_the_bar(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), Vec::<String>::new());
 }
 
-/// Korean from a 2-set keyboard, where one key can commit a syllable and start the next (#2457):
-/// in a new tab's bar and over the URL the bar opened on. The core is asked only for committed
-/// text, and ↩, which AppKit's, IBus's and Windows' Korean input methods pass on once they've
-/// committed the last syllable, goes with the whole word.
 #[gpui::test]
 fn korean_composes_syllable_by_syllable_in_the_bar(cx: &mut TestAppContext) {
     let search = |word| format!("https://search.test/?q={word}");
@@ -1689,9 +1534,6 @@ fn korean_composes_syllable_by_syllable_in_the_bar(cx: &mut TestAppContext) {
     }
 }
 
-/// Esc goes to the input method while it composes, which cancels, putting back the text from
-/// before, with the bar open; Esc then closes it. An input method cancels by replacing what it
-/// composed with nothing, or by composing nothing.
 #[gpui::test]
 fn esc_cancels_the_composition_before_it_closes_the_bar(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -1727,7 +1569,6 @@ fn the_inputs_menu_pastes_and_goes_where_return_would(cx: &mut TestAppContext) {
         "Select All",
     ];
     assert_eq!(menu.0, items);
-    // What was typed doesn't count, and a copied line break is a space.
     bar.copy_text("  example.org\n");
     bar.choose(menu, "Paste and Go");
     assert_eq!(bar.calls(), ["open https://example.org/", "hide"]);
@@ -1741,7 +1582,6 @@ fn the_inputs_menu_pastes_and_goes_where_return_would(cx: &mut TestAppContext) {
         [format!("open {}", search("example.org")), "hide".into()]
     );
 
-    // Nothing to paste, nowhere to go.
     let mut bar = Bar::new(cx);
     bar.copy_text(" \n");
     let menu = bar.right_click();
@@ -1749,9 +1589,6 @@ fn the_inputs_menu_pastes_and_goes_where_return_would(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), Vec::<String>::new());
 }
 
-/// A page can talk the user into pasting script into the bar, so a paste loses its leading
-/// `javascript:`, as Chrome's address bar's does, whatever its case and the space before it, and
-/// Paste and Go goes where the rest leads. Typed, it stays, as in Chrome.
 #[gpui::test]
 fn a_pasted_javascript_url_loses_its_scheme(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -1800,16 +1637,13 @@ fn a_right_click_in_the_selection_keeps_it_for_copy(cx: &mut TestAppContext) {
 fn the_window_fits_up_to_five_rows_of_arcs_size() {
     assert_eq!(height(0), 64.);
     assert_eq!(height(1), 128.5);
-    // Arc's panel with five rows is 328.5 tall, and more rows scroll inside it.
     assert_eq!(height(5), 328.5);
     assert_eq!(height(11), 328.5);
-    // Over the URL field the input is a row tall with no line, and five rows make it 310.
     assert_eq!(field_height(0), 50.);
     assert_eq!(field_height(5), 310.);
     assert_eq!(field_height(11), 310.);
 }
 
-/// Arc's centred panel is 169 above the window's middle at both heights it was measured at.
 #[test]
 fn the_centred_bar_hangs_a_fixed_distance_above_the_middle() {
     assert_eq!(centered_top(1130.), 396.);
@@ -1838,7 +1672,6 @@ fn the_rows_that_go_to_a_search_are_marked_for_their_icon(cx: &mut TestAppContex
     assert_eq!(kinds, [false, true]);
 }
 
-/// One of the Space's open tabs.
 fn tab(tab: u64, url: &str) -> shell::BarTab {
     shell::BarTab {
         tab,
@@ -1859,7 +1692,6 @@ fn before_anything_is_typed_it_lists_the_spaces_tabs(cx: &mut TestAppContext) {
         ("https://b.test/".to_string(), 2),
     ];
     assert_eq!(bar.rows(), listed);
-    // The core's answer for the empty text keeps them.
     bar.suggest("", Vec::new());
     assert_eq!(bar.rows(), listed);
     bar.keys("down enter");
@@ -1886,7 +1718,6 @@ fn return_with_nothing_typed_and_no_tabs_does_nothing(cx: &mut TestAppContext) {
     assert!(bar.calls().is_empty());
 }
 
-/// An open tab with a title of its own.
 fn titled(id: u64, title: &str, url: &str) -> shell::BarTab {
     shell::BarTab {
         title: title.to_string().into(),
@@ -1905,13 +1736,11 @@ fn the_start_of_an_open_tabs_name_puts_it_first_and_return_switches_to_it(cx: &m
     bar.keys("enter");
     assert_eq!(bar.calls(), ["select 4", "hide"]);
 
-    // The site's name does as well as the title's words, and case doesn't matter.
     let mut bar = Bar::with_tabs(cx, vec![titled(4, "Projects", CONVEX)]);
     bar.type_text("CONV");
     bar.suggest("CONV", vec![searching("CONV")]);
     assert_eq!(bar.rows()[0], (CONVEX.to_string(), 4));
 
-    // A word's start, not its middle or the top-level domain.
     for typed in ["vex", "dev"] {
         let mut bar = Bar::with_tabs(cx, vec![titled(4, "Projects", CONVEX)]);
         bar.type_text(typed);
@@ -1920,8 +1749,6 @@ fn the_start_of_an_open_tabs_name_puts_it_first_and_return_switches_to_it(cx: &m
     }
 }
 
-/// Search Tabs lists the tabs it's given, centred as for ⌘T, and what's typed keeps those it
-/// names, by a word of their title or site, in their order. Return switches to the one selected.
 #[gpui::test]
 fn search_tabs_lists_the_tabs_named_and_return_switches(cx: &mut TestAppContext) {
     let tabs = vec![
@@ -1956,8 +1783,6 @@ fn search_tabs_lists_the_tabs_named_and_return_switches(cx: &mut TestAppContext)
     assert_eq!(bar.calls(), ["select 2", "hide"]);
 }
 
-/// Search Tabs switches across windows as the bar does, and goes nowhere but its tabs: what's
-/// typed is never a page or a search, by any key.
 #[gpui::test]
 fn search_tabs_goes_only_to_its_tabs(cx: &mut TestAppContext) {
     let mut bar = Bar::search_tabs(cx, vec![titled(4, "Convex", CONVEX)]);
@@ -1971,7 +1796,6 @@ fn search_tabs_goes_only_to_its_tabs(cx: &mut TestAppContext) {
     assert!(bar.calls().is_empty(), "{:?}", bar.calls());
 }
 
-/// It lists as many tabs as the bar has rows, and what's typed finds those after them.
 #[gpui::test]
 fn search_tabs_finds_tabs_past_the_rows_listed(cx: &mut TestAppContext) {
     let mut tabs: Vec<_> = (1..=20)
@@ -2034,8 +1858,6 @@ fn typing_that_reads_as_a_url_keeps_chromes_first_row(cx: &mut TestAppContext) {
     }
 }
 
-/// The open tab goes first though the first row hints a site search, and takes the hint, which
-/// follows what's typed rather than the row (#1397): ↩ switches to it, and Tab enters the search.
 #[gpui::test]
 fn an_open_tab_first_takes_the_site_search_the_first_row_hints(cx: &mut TestAppContext) {
     let tabs = vec![titled(4, "Convex", CONVEX)];
@@ -2096,12 +1918,10 @@ fn a_completion_to_an_open_tabs_page_is_that_tabs_row(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn of_two_matching_tabs_the_one_shown_last_is_first(cx: &mut TestAppContext) {
-    // The Space's tabs come most recently shown first.
     let docs = "https://docs.convex.dev/";
     let tabs = vec![titled(2, "Convex docs", docs), titled(4, "Convex", CONVEX)];
     let mut bar = Bar::with_tabs(cx, tabs);
     bar.type_text("conv");
-    // The other rises too, right under the search row, in place of the core's own row for it.
     let other = Suggestion {
         tab: 4,
         ..page(CONVEX)
@@ -2128,7 +1948,6 @@ fn of_two_matching_tabs_the_one_shown_last_is_first(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["select 4", "hide"]);
 }
 
-/// An open tab the user renamed, as Arc's custom title.
 fn renamed(id: u64, name: &str, url: &str) -> shell::BarTab {
     shell::BarTab {
         renamed: true,
@@ -2136,9 +1955,6 @@ fn renamed(id: u64, name: &str, url: &str) -> shell::BarTab {
     }
 }
 
-/// Every tab the typing names rises, up to three: the first above the search row, the others right
-/// after it, before the profile's pages. A renamed tab whose own name the typing starts goes
-/// first, then the most recently shown, and a renamed one named only by a later word doesn't.
 #[gpui::test]
 fn the_tabs_named_rise_a_renamed_one_starting_with_the_typing_first(cx: &mut TestAppContext) {
     let tabs = vec![
@@ -2159,8 +1975,6 @@ fn the_tabs_named_rise_a_renamed_one_starting_with_the_typing_first(cx: &mut Tes
     assert_eq!(bar.calls(), ["select 5", "hide"]);
 }
 
-/// Among the tabs the typing names, those the user switched to more rise first, after a renamed
-/// one its own name starts, and the most recently shown leads among equals (#1396).
 #[gpui::test]
 fn the_tabs_named_rise_by_how_often_they_were_switched_to(cx: &mut TestAppContext) {
     let switched = |tab: shell::BarTab, switched| shell::BarTab { switched, ..tab };
@@ -2177,8 +1991,6 @@ fn the_tabs_named_rise_by_how_often_they_were_switched_to(cx: &mut TestAppContex
     assert_eq!(ids, [5, 0, 4, 6]);
 }
 
-/// An address typed whose page an open tab shows keeps its row first, where ↩ goes, and the
-/// tab's row comes second, as Arc's bar lists them.
 #[gpui::test]
 fn a_typed_address_an_open_tab_shows_keeps_its_row_with_the_tab_second(cx: &mut TestAppContext) {
     let home = "https://convex.dev/";
@@ -2201,8 +2013,6 @@ fn a_typed_address_an_open_tab_shows_keeps_its_row_with_the_tab_second(cx: &mut 
     assert_eq!(bar.calls(), ["select 4", "hide"]);
 }
 
-/// A page from history with an earlier row's title, or an open tab's, on a web app that gives
-/// many pages one title, is left out, as Arc's bar keeps one; elsewhere both stay.
 #[gpui::test]
 fn rows_alike_on_a_one_title_web_app_list_once(cx: &mut TestAppContext) {
     let titled_page = |url: &str, title: &str| Suggestion {
@@ -2241,8 +2051,6 @@ fn rows_alike_on_a_one_title_web_app_list_once(cx: &mut TestAppContext) {
     );
 }
 
-/// Rows for the pages shown go last, as Arc's bar deranks the page it's on, but for the first,
-/// where ↩ goes, and another tab's, which switches to it.
 #[gpui::test]
 fn rows_for_the_page_shown_go_last(cx: &mut TestAppContext) {
     let shown = "https://notes.test/today";
@@ -2284,7 +2092,6 @@ fn rows_for_the_page_shown_go_last(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_tab_shown_is_never_offered(cx: &mut TestAppContext) {
-    // Editing tab 4's URL, which is the tab shown, and tab 2 is another.
     let mut bar = Bar::with_tabs(cx, Vec::new());
     let docs = titled(2, "Convex docs", "https://docs.convex.dev/");
     let tabs = vec![titled(4, "Convex", CONVEX), docs];
@@ -2323,9 +2130,7 @@ fn a_tab_is_named_by_the_starts_of_its_titles_words_and_its_sites_labels() {
     for no in ["rojects", "ex", "dev", "www", "8080", "dashboard.c"] {
         assert!(!names_tab(&tab, no), "{no}");
     }
-    // A page that isn't on the web has no site to name.
     assert!(!names_tab(&titled(2, "Home", "data:text/html,hi"), "dat"));
-    // A host with one label is named whole.
     assert!(names_tab(
         &titled(3, "Home", "http://localhost:3000/"),
         "local"
@@ -2343,7 +2148,6 @@ fn a_page_only_in_history_has_a_clock_and_an_open_tab_or_a_site_its_favicon() {
         ..page("https://a.test/")
     };
     assert_eq!(open.icon(), Icon::Favicon);
-    // A well-known site isn't in the profile's history.
     let site = Suggestion {
         removable: false,
         ..page("https://wikipedia.org/")
@@ -2443,8 +2247,6 @@ fn a_command_has_its_own_glyph_where_lucide_names_it_and_each_is_built_in() {
     }
 }
 
-/// Arc lights the row under the pointer with its own plate while the selection keeps the accent,
-/// and the keys move only the selection.
 #[gpui::test]
 fn the_row_under_the_pointer_has_a_plate_as_the_keys_move_the_selection(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2461,12 +2263,10 @@ fn the_row_under_the_pointer_has_a_plate_as_the_keys_move_the_selection(cx: &mut
     assert_eq!(bar.plates(), (1, Some(2)));
     bar.keys("up");
     assert_eq!(bar.plates(), (0, Some(2)));
-    // On the selected row it's the selection's plate alone, and the hover comes back as it goes.
     bar.keys("down down");
     assert_eq!(bar.plates(), (2, None));
     bar.keys("down");
     assert_eq!(bar.plates(), (0, Some(2)));
-    // ↩ takes the selection, not the row under the pointer.
     bar.keys("enter");
     assert_eq!(
         bar.calls(),
@@ -2492,8 +2292,6 @@ fn the_pointer_moving_takes_the_plate_with_it(cx: &mut TestAppContext) {
     assert_eq!(bar.plates(), (0, Some(2)));
 }
 
-/// A click on the URL field opens Arc's narrower panel over the field, its left at the field's
-/// and its top 2 above; ⌘T and ⌘L open the centred one.
 #[gpui::test]
 fn a_click_on_the_url_field_opens_the_bar_over_it_and_cmd_l_centred(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2514,9 +2312,6 @@ fn a_click_on_the_url_field_opens_the_bar_over_it_and_cmd_l_centred(cx: &mut Tes
     assert!(!bar.over_field());
 }
 
-/// Over the URL field the window is as tall as what the bar draws, asked for before it shows: with
-/// no rows, as rows come, as they go, and on opening again after a taller panel or the centred one
-/// (#1306).
 #[gpui::test]
 fn over_the_field_the_window_is_as_tall_as_what_the_bar_draws(cx: &mut TestAppContext) {
     let tabs = vec![
@@ -2578,9 +2373,6 @@ fn over_the_field_the_window_is_as_tall_as_what_the_bar_draws(cx: &mut TestAppCo
     assert_eq!(bar.drawn_over_field(), FIELD_INPUT);
 }
 
-/// Over the URL field the panel is a row tall, and its shadow can't be seen a row below it. The
-/// modal level's shadow, 24 down at a 64 blur, reached twice that, and over a light page
-/// read as a blank grey bar under the panel (#1306).
 #[gpui::test]
 fn over_the_field_the_shadow_ends_within_a_row_below_the_panel(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2600,8 +2392,6 @@ fn over_the_field_the_shadow_ends_within_a_row_below_the_panel(cx: &mut TestAppC
     );
 }
 
-/// ⌘T or ⌘L closes the bar, whichever opened it, as Arc's do, and the browser's other shortcuts go
-/// on to the browser.
 #[gpui::test]
 fn cmd_t_or_cmd_l_closes_the_open_bar(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2622,9 +2412,6 @@ fn cmd_t_or_cmd_l_closes_the_open_bar(cx: &mut TestAppContext) {
     assert_eq!(*browser.borrow(), [shell::Command::CopyUrl]);
 }
 
-/// The bar is closed once it asks the host to close it, on Esc or ⌘T again, not only once the
-/// host says it went, which on Windows comes a message later or, before #1346, not at all: a Space
-/// shown since found it open and put the new tab's plate back in the sidebar, with no bar.
 #[gpui::test]
 fn the_bar_is_closed_as_it_asks_to_go(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2651,8 +2438,6 @@ fn the_bar_is_closed_as_it_asks_to_go(cx: &mut TestAppContext) {
     );
 }
 
-/// Each load from the bar says what the user typed for it, from which the core keeps an http
-/// address written out over http, as Chrome's bar does (#2417).
 #[gpui::test]
 fn each_load_says_what_was_typed(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2668,7 +2453,6 @@ fn each_load_says_what_was_typed(cx: &mut TestAppContext) {
     bar.type_text("http://example.net");
     bar.keys("cmd-enter");
     assert_eq!(bar.typed(), ["http://example.net"], "⌘↩'s tab behind");
-    // What the bar completed isn't typed, so the core reads the completed page as a suggestion.
     let mut bar = Bar::new(cx);
     bar.type_text("http://exa");
     bar.suggest(
@@ -2679,9 +2463,6 @@ fn each_load_says_what_was_typed(cx: &mut TestAppContext) {
     assert_eq!(bar.typed(), ["http://exa"], "↩ on a completion");
 }
 
-/// Every close of the window's bar carries its reason (#4108): a choice hides it, which gives the
-/// keyboard back to what opened it, unless the choice took the keyboard, as a page gone to does;
-/// Escape and the bar's own key leave it as the user leaving it. By the pointer as by ↩.
 #[gpui::test]
 fn a_choice_gives_the_keyboard_back_unless_it_took_it(cx: &mut TestAppContext) {
     let rows = || vec![searching("12*7"), page("https://a.test/12*7")];
@@ -2715,8 +2496,6 @@ fn a_choice_gives_the_keyboard_back_unless_it_took_it(cx: &mut TestAppContext) {
     assert!(bar.page_keyboard().is_empty());
 }
 
-/// Esc while an input method composes in the window's bar is the composition's: the bar stays
-/// open with what's in it.
 #[gpui::test]
 fn escape_while_composing_keeps_the_bar(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2728,10 +2507,6 @@ fn escape_while_composing_keeps_the_bar(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), Vec::<String>::new());
 }
 
-/// ↩ that goes to a page gives it the keyboard once the bar has hidden, as Chrome's address bar
-/// does, wherever the keyboard was before the bar opened: in the page, or in the UI, as over a
-/// Board (#3453) or a window with no page (#3239). A pick that shows a tab already open, or copies,
-/// leaves it.
 #[gpui::test]
 fn return_gives_the_page_it_goes_to_the_keyboard(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2776,7 +2551,6 @@ fn return_gives_the_page_it_goes_to_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["select 4", "hide"]);
     assert!(bar.page_keyboard().is_empty(), "a tab already open");
 
-    // An agent's page loads, and the keyboard stays where it was.
     let mut bar = Bar::new(cx);
     bar.host.agents_page.set(true);
     bar.edit("https://agent.test/", None);
@@ -2794,8 +2568,6 @@ fn return_gives_the_page_it_goes_to_the_keyboard(cx: &mut TestAppContext) {
     assert!(bar.page_keyboard().is_empty(), "an agent's page");
 }
 
-/// ↩ on the URL ⌘L opened the bar on loads the page again, as Arc's does; typed over, it goes
-/// where the text names.
 #[gpui::test]
 fn return_on_the_url_it_opened_on_reloads(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2806,15 +2578,12 @@ fn return_on_the_url_it_opened_on_reloads(cx: &mut TestAppContext) {
     bar.type_text("example.org");
     bar.keys("enter");
     assert_eq!(bar.calls(), ["navigate 1 https://example.org/", "hide"]);
-    // A new tab's bar has no page to load again.
     let mut bar = Bar::new(cx);
     bar.type_text("example.com");
     bar.keys("enter");
     assert_eq!(bar.calls(), ["open https://example.com/", "hide"]);
 }
 
-/// The URL the bar opens on is the page's whole address, so a copy of it keeps its https://, as
-/// Arc's does.
 #[gpui::test]
 fn a_copied_address_keeps_its_scheme(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -2824,23 +2593,18 @@ fn a_copied_address_keeps_its_scheme(cx: &mut TestAppContext) {
     assert_eq!(copied.as_deref(), Some("https://example.com/a?b=1"));
 }
 
-/// The core's rows for `text`: its search row, then a page for each of `hosts`.
 fn suggestions(text: &str, hosts: &[&str]) -> Vec<Suggestion> {
     let pages = hosts.iter().map(|host| page(&format!("https://{host}/")));
     std::iter::once(searching(text)).chain(pages).collect()
 }
 
-/// Types `text` and has the core suggest `rows` for it.
 fn type_and_suggest(bar: &mut Bar, text: &str, rows: Vec<Suggestion>) {
     bar.type_text(text);
     bar.suggest(text, rows);
 }
 
-/// One letter is enough to find a command, as "q" lists Quit in Arc's bar, with its key at the
-/// row's end. Under three letters, commands come after the suggestions.
 #[gpui::test]
 fn one_letter_lists_quit_after_the_suggestions(cx: &mut TestAppContext) {
-    // Focus Agent Question, whose Question "q" would find, is offered only while a card asks.
     let mut bar = Bar::with_commands_but(cx, &[shell::Command::FocusAgentQuestion]);
     type_and_suggest(&mut bar, "q", suggestions("q", &["quora.com"]));
     let quit = concat!("Quit ", env!("PRODUCT_NAME"), " ⌘Q");
@@ -2850,9 +2614,6 @@ fn one_letter_lists_quit_after_the_suggestions(cx: &mut TestAppContext) {
     );
 }
 
-/// Arc's "copy": the best command above the search row, and the others a name or a hidden word
-/// starts with before the core's other rows, as "copy" finds New Window and Duplicate Current Tab.
-/// Copy Build Info is ours, for Arc's Copy Arc Info in its Help menu.
 #[gpui::test]
 fn copy_puts_copy_url_above_the_search_row(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -2868,13 +2629,10 @@ fn copy_puts_copy_url_above_the_search_row(cx: &mut TestAppContext) {
         "https://copy.com/".into(),
     ];
     assert_eq!(bar.listed(), expected);
-    // ↩ on the first row runs it.
     bar.keys("enter");
     assert_eq!(bar.calls(), ["hide"]);
 }
 
-/// Arc's "clear": Clear Today first, then the others whose names start with it, and one with only
-/// its letters in order after the suggestions.
 #[gpui::test]
 fn clear_lists_clear_today_first_and_collapse_last(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -2893,9 +2651,6 @@ fn clear_lists_clear_today_first_and_collapse_last(cx: &mut TestAppContext) {
     assert_eq!(bar.listed(), expected);
 }
 
-/// Arc's "split": the command a word of whose name starts with it comes first, and the others
-/// such come after the suggestions. Arc's "theme" puts Edit Theme… first the same way, and
-/// "library" Open Library….
 #[gpui::test]
 fn a_word_of_the_name_puts_the_best_first_and_the_rest_after(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -2921,9 +2676,6 @@ fn a_word_of_the_name_puts_the_best_first_and_the_rest_after(cx: &mut TestAppCon
     );
 }
 
-/// Tab in an empty field lists only the commands, as Arc's bar does: all that do something now,
-/// and then those what's typed names, none of the core's rows among them. ↩ runs one. Esc, ⇧Tab
-/// or ⌫ at the start leaves, and the bar lists what's typed as ever.
 #[gpui::test]
 fn tab_in_an_empty_field_lists_only_the_commands(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -2943,7 +2695,6 @@ fn tab_in_an_empty_field_lists_only_the_commands(cx: &mut TestAppContext) {
         "New Note Split",
     ];
     assert_eq!(bar.listed(), only);
-    // What's typed doesn't go to a page or a search.
     bar.keys("shift-cmd-enter");
     assert!(bar.calls().is_empty());
     bar.keys("enter");
@@ -2965,8 +2716,6 @@ fn tab_in_an_empty_field_lists_only_the_commands(cx: &mut TestAppContext) {
     }
 }
 
-/// "/ " lists only the commands too, as in Arc's bar, and leaving puts it back. A slash elsewhere
-/// is typed as ever.
 #[gpui::test]
 fn slash_space_lists_only_the_commands(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -2986,7 +2735,6 @@ fn slash_space_lists_only_the_commands(cx: &mut TestAppContext) {
     assert_eq!(bar.input(), ("a/ ".into(), 3..3));
 }
 
-/// Search Tabs and the bar over a new pane list no commands, so there Tab moves the selection.
 #[gpui::test]
 fn search_tabs_keeps_tab_for_the_next_row(cx: &mut TestAppContext) {
     let tabs = vec![tab(4, "https://a.test/"), tab(5, "https://b.test/")];
@@ -2995,9 +2743,6 @@ fn search_tabs_keeps_tab_for_the_next_row(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["select 5", "hide"]);
 }
 
-/// Another Space shown while the bar is open: it lists that Space's tabs, and asks the core again
-/// for what's typed, which it answers from that Space's profile. The rows from before go at once,
-/// and a completion from them, so a pick never goes to the other profile's page.
 #[gpui::test]
 fn another_space_shown_lists_its_tabs_and_asks_again(cx: &mut TestAppContext) {
     let mut bar = Bar::with_tabs(cx, vec![tab(4, "https://a.test/")]);
@@ -3019,13 +2764,10 @@ fn another_space_shown_lists_its_tabs_and_asks_again(cx: &mut TestAppContext) {
     bar.suggest("exa", vec![searching("exa"), page("https://exa.test/")]);
     bar.keys("down enter");
     assert_eq!(bar.calls(), ["open https://exa.test/", "hide"]);
-    // Closed, it has nothing to follow.
     assert!(!bar.follow(vec![tab(4, "https://a.test/")]));
     assert!(bar.host.asked.take().is_empty());
 }
 
-/// ⌘L's bar edited a tab of the Space before, so after the switch its pick opens a new tab, and
-/// the URL it opened on goes with that Space's rows; typed over, what's typed stays.
 #[gpui::test]
 fn the_url_bar_of_the_space_before_opens_a_new_tab(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -3046,10 +2788,6 @@ fn the_url_bar_of_the_space_before_opens_a_new_tab(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["open https://example.org/", "hide"]);
 }
 
-/// ⌘L's bar edited tab 1, and a browser shortcut pressed in it showed another tab: ↩ opens a new
-/// tab, never loading in the tab the user left (#3428), as after another Space. What's typed stays,
-/// and the URL it opened on goes. On the tab it edits still shown, ↩ loads there; ⌘T's bar opens a
-/// new tab anyway; a new pane's bar goes, as its split view isn't shown.
 #[gpui::test]
 fn the_url_bar_of_a_tab_no_longer_shown_opens_a_new_tab(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -3089,8 +2827,6 @@ fn the_url_bar_of_a_tab_no_longer_shown_opens_a_new_tab(cx: &mut TestAppContext)
     assert_eq!(bar.calls(), ["dismiss"]);
 }
 
-/// A site search leaves for the new profile, whose engines may differ; Search Tabs lists the open
-/// tabs from the Space shown; the bar over a new pane goes, as the split view stays behind.
 #[gpui::test]
 fn the_other_bars_follow_another_space_as_they_can(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -3119,7 +2855,6 @@ fn the_other_bars_follow_another_space_as_they_can(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["dismiss"]);
 }
 
-/// The commands-only list lists the commands again, for the Space shown.
 #[gpui::test]
 fn the_commands_only_list_follows_another_space(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -3130,8 +2865,6 @@ fn the_commands_only_list_follows_another_space(cx: &mut TestAppContext) {
     assert_eq!(bar.listed(), ["Flip Split View"]);
 }
 
-/// Arc's "space": New Space… first, as a word of its name starts with it, and the other Space
-/// commands after the suggestions.
 #[gpui::test]
 fn space_puts_new_space_first(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -3149,8 +2882,6 @@ fn space_puts_new_space_first(cx: &mut TestAppContext) {
     assert_eq!(bar.listed(), expected);
 }
 
-/// The hidden words: "duplicate" finds New Window after Duplicate Current Tab, as Arc's does with
-/// a page, and "hide" Collapse Pinned Tabs and Toggle Sidebar after Hide Sidebar.
 #[gpui::test]
 fn a_hidden_word_finds_its_command(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -3173,8 +2904,6 @@ fn a_hidden_word_finds_its_command(cx: &mut TestAppContext) {
     assert_eq!(bar.listed(), expected);
 }
 
-/// "close" archives the tab, as Arc lists Archive Tab above Close Window for it, and so does
-/// "clos": the window's close comes first only once what's typed goes past its first word.
 #[gpui::test]
 fn close_archives_the_tab_until_the_window_is_named(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands_but(cx, &[shell::Command::CloseSplitPane]);
@@ -3204,8 +2933,6 @@ fn close_archives_the_tab_until_the_window_is_named(cx: &mut TestAppContext) {
     );
 }
 
-/// Arc's "tab", where a site completes what's typed: the site first, then the core's rows, then
-/// the commands, to Arc's 15 rows at most.
 #[gpui::test]
 fn a_site_completing_puts_every_command_after_the_suggestions(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -3241,7 +2968,6 @@ fn a_site_completing_puts_every_command_after_the_suggestions(cx: &mut TestAppCo
     assert_eq!(listed[10..], commands);
 }
 
-/// Fifteen rows show five at a time, and the list scrolls to keep the selection in view.
 #[gpui::test]
 fn the_list_scrolls_to_keep_the_selection_in_view(cx: &mut TestAppContext) {
     let mut bar = Bar::with_commands(cx);
@@ -3252,7 +2978,6 @@ fn the_list_scrolls_to_keep_the_selection_in_view(cx: &mut TestAppContext) {
         suggestions("c", &["c1.test", "c2.test", "c3.test"]),
     );
     assert_eq!(bar.listed().len(), shell::BAR_ROWS);
-    // The rows' bounds as laid out, before the list's scroll moves them.
     let in_view = |bar: &mut Bar, index: usize| {
         bar.window
             .read_with(&bar.cx.cx, |bar, _| {
@@ -3267,7 +2992,6 @@ fn the_list_scrolls_to_keep_the_selection_in_view(cx: &mut TestAppContext) {
         bar.keys("down");
     }
     assert_eq!(bar.plates().0, 8);
-    // A frame, for the list to scroll.
     bar.cx
         .simulate_resize(window(WIDTH, height(ROWS_SHOWN) + 1.));
     bar.cx.run_until_parked();
@@ -3275,8 +2999,6 @@ fn the_list_scrolls_to_keep_the_selection_in_view(cx: &mut TestAppContext) {
     assert!(!in_view(&mut bar, 0));
 }
 
-/// A screen reader coming into the bar's window hears it called the Command Bar, as the menu
-/// names it, rather than a frame with no name (#3497).
 #[gpui::test]
 fn the_bars_window_is_called_the_command_bar(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -3293,10 +3015,6 @@ fn the_bars_window_is_called_the_command_bar(cx: &mut TestAppContext) {
     assert_eq!(window, Some((Role::Window, Some("Command Bar"))));
 }
 
-/// A screen reader finds the keyboard in a text field called what its placeholder says, and the
-/// rows in a list of suggestions with the selected one marked. As the keys move the selection while
-/// the field keeps the keyboard, a polite live region says the row and where it stands, as its
-/// value for VoiceOver and as its name for NVDA and Orca (#3236).
 #[gpui::test]
 fn a_screen_reader_hears_the_selected_row_as_the_keys_move_it(cx: &mut TestAppContext) {
     use gpui::accesskit::{Live, Role};
@@ -3362,7 +3080,6 @@ fn a_screen_reader_hears_the_selected_row_as_the_keys_move_it(cx: &mut TestAppCo
     assert_eq!((status.1.value(), status.1.label()), (said, said));
 }
 
-/// ilo's menu's window, which shows nothing in a test.
 struct MenuWindow;
 
 impl crate::menu::Host for MenuWindow {
@@ -3370,8 +3087,6 @@ impl crate::menu::Host for MenuWindow {
     fn hide(&self) {}
 }
 
-/// The field's menu as the app shows it, in ilo's menu: Cut and Copy are dimmed with nothing
-/// selected, the field keeps the keyboard, and Paste and Go goes where return would.
 #[gpui::test]
 fn the_inputs_menu_is_ilos_and_pastes_and_goes(cx: &mut TestAppContext) {
     use crate::menu;
@@ -3407,14 +3122,11 @@ fn the_inputs_menu_is_ilos_and_pastes_and_goes(cx: &mut TestAppContext) {
     });
     assert!(focused.unwrap(), "the field lost the keyboard to its menu");
     right_click(&mut bar);
-    // What was typed doesn't count, and a copied line break is a space.
     bar.copy_text("  example.org\n");
     assert!(choose(&mut bar, "Paste and Go"));
     assert_eq!(bar.calls(), ["open https://example.org/", "hide"]);
 }
 
-/// ⇧F10 in the field opens its menu under the caret with the first item it can choose
-/// highlighted, which VoiceOver reads as it opens, and return picks it.
 #[gpui::test]
 fn shift_f10_opens_the_fields_menu_on_its_first_item(cx: &mut TestAppContext) {
     use crate::menu;
@@ -3453,9 +3165,6 @@ fn shift_f10_opens_the_fields_menu_on_its_first_item(cx: &mut TestAppContext) {
     assert_eq!(text.unwrap(), "docs.test");
 }
 
-/// A .new address typed to its dot gets its row first, named by what it makes, in place of the
-/// core's row for the same page (#698). ↩ opens it in a new tab, even from a tab's URL, which it
-/// leaves. The word alone stays a search.
 #[gpui::test]
 fn a_typed_new_address_opens_its_new_document_in_a_new_tab(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -3487,8 +3196,6 @@ fn a_typed_new_address_opens_its_new_document_in_a_new_tab(cx: &mut TestAppConte
     assert_eq!(bar.calls(), ["open https://docs.new/", "hide"]);
 }
 
-/// ⌘⌫ and ⌥⌫ edit the bar's field as in any other, and the bar asks again for what's left. At
-/// the start of a site search they leave it, as ⌫ does (#1076).
 #[gpui::test]
 fn cmd_and_option_backspace_ask_again_and_leave_a_site_search(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -3517,10 +3224,6 @@ fn cmd_and_option_backspace_ask_again_and_leave_a_site_search(cx: &mut TestAppCo
     }
 }
 
-/// Chromium makes the browser window key by itself, such as when a page commits behind the bar,
-/// and the bar shows on, deaf, unless it gets the keyboard back (#1314). It asks for it as its
-/// window stops being key, the host saying no if the user left it, and the keys typed once it's
-/// back go to its field.
 #[gpui::test]
 fn the_bar_takes_the_keyboard_back_while_it_shows(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -3534,7 +3237,6 @@ fn the_bar_takes_the_keyboard_back_while_it_shows(cx: &mut TestAppContext) {
     assert_eq!(bar.input(), ("cats".into(), 4..4));
     assert_eq!(bar.calls(), Vec::<String>::new());
 
-    // Once the user has left it, the keyboard stays where they took it.
     bar.keys("escape");
     assert_eq!(bar.calls(), ["dismiss"]);
     bar.cx.cx.update(dismissed);
@@ -3542,10 +3244,6 @@ fn the_bar_takes_the_keyboard_back_while_it_shows(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), Vec::<String>::new());
 }
 
-/// The field has the focus whenever the bar shows: GPUI gives the input method's text only to the
-/// focused field, so a bar without it shows deaf. Something taking the focus while the bar shows,
-/// as an assistive app can, gives it back, and a bar that lost it while closed has it again as it
-/// opens.
 #[gpui::test]
 fn the_bar_keeps_the_focus_in_its_field(cx: &mut TestAppContext) {
     let mut bar = Bar::new(cx);
@@ -3572,7 +3270,6 @@ fn the_bar_keeps_the_focus_in_its_field(cx: &mut TestAppContext) {
 }
 
 impl Bar {
-    /// The bar, opened for a new tab, with tasks on and `listed` agents ready.
     fn with_agents(cx: &mut TestAppContext, listed: &[(&str, Option<&str>)]) -> Self {
         let host = Recorder {
             agents: RefCell::new(agents(listed)),
@@ -3581,7 +3278,6 @@ impl Bar {
         Bar::open(cx, Vec::new(), host)
     }
 
-    /// Which rows are New Thread.
     fn threads(&mut self) -> Vec<bool> {
         self.window
             .read_with(&self.cx.cx, |bar, _| {
@@ -3590,7 +3286,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// Whether the bar is the composer, and what's typed.
     fn composer(&mut self) -> (bool, String) {
         self.window
             .read_with(&self.cx.cx, |bar, cx| {
@@ -3599,9 +3294,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// The chip before the input, and the hint at its end.
-
-    /// What the composer's level and model triggers say.
     fn choices(&mut self) -> (String, String) {
         self.window
             .read_with(&self.cx.cx, |bar, _| {
@@ -3611,11 +3303,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// Opens the composer's level menu, or its model menu, as a click on its trigger does, and
-    /// gives its rows, each title with ✓ before it where it's checked, `-` where it's disabled,
-    /// `#` where it's a heading, `?` where it's the search's field and `~` where it's an offer in
-    /// the secondary ink, ↗ after one with the out arrow, and its answer, which `pick` then gives
-    /// the menu's pick.
     fn choice_menu(&mut self, model: bool) -> (Vec<String>, Chosen) {
         self.shown_menu(match model {
             true => CommandBar::model_menu,
@@ -3624,20 +3311,16 @@ impl Bar {
         .expect("no menu showed")
     }
 
-    /// Opens the composer's effort menu as a click on its trigger does, as `choice_menu` does
-    /// the others; None where no menu shows.
     fn effort_menu(&mut self) -> Option<(Vec<String>, Chosen)> {
         self.shown_menu(CommandBar::effort_menu)
     }
 
-    /// What the effort trigger reads, None where it isn't drawn.
     fn effort_said(&mut self) -> Option<String> {
         (self.window)
             .read_with(&self.cx.cx, |bar, _| bar.effort_words().map(String::from))
             .unwrap()
     }
 
-    /// As `choice_menu`, for the trigger `id`'s menu, if it showed one.
     fn menu_of(&mut self, id: &'static str) -> Option<(Vec<String>, Chosen)> {
         self.shown_menu(match id {
             PLUS_ID => CommandBar::open_add_menu_for_test,
@@ -3659,7 +3342,6 @@ impl Bar {
         })
     }
 
-    /// The menu `act` showed, if one: its rows marked as `shown_menu` has them, and what closes it.
     fn menu_after(&mut self, act: impl FnOnce(&mut Self)) -> Option<(Vec<String>, Chosen)> {
         let shown: Rc<RefCell<Option<(Vec<MenuEntry>, Chosen)>>> = Rc::default();
         let into = shown.clone();
@@ -3691,7 +3373,6 @@ impl Bar {
         Some((rows, chosen))
     }
 
-    /// Whether the composer drew the trigger whose frame `at` records, as it records each frame.
     fn drawn(&mut self, at: impl Fn(&CommandBar) -> Option<Bounds<Pixels>>) -> bool {
         self.cx.run_until_parked();
         (self.window)
@@ -3708,9 +3389,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// Picks the add menu's Folder… in the composer where `paths` are folders alone, else its
-    /// File…, the menu's last two rows, and answers the system's panel with `paths`, after
-    /// checking it offers folders one at a time, or files several at once.
     fn add(&mut self, paths: Vec<std::path::PathBuf>) {
         let (rows, chosen) = self.menu_of(PLUS_ID).expect("the plus showed no menu");
         let last = [crate::plus::FILE, crate::plus::FOLDER].map(|row| MenuEntry::label(row));
@@ -3734,14 +3412,12 @@ impl Bar {
         );
     }
 
-    /// Gives the menu `choice_menu` showed the pick of its row `at`.
     fn pick(&mut self, chosen: Chosen, at: usize) {
         self.cx
             .update(|window, cx| chosen(crate::menu::Closed::Chose(at), window, cx));
         self.cx.run_until_parked();
     }
 
-    /// Whether the switch shows at the input's end and on Thread, and what the field says empty.
     fn switch(&mut self) -> Option<(bool, String)> {
         let placeholder = self.placeholder();
         self.window
@@ -3760,8 +3436,6 @@ impl Bar {
             .unwrap()
     }
 
-    /// A click on the switch's half `half`, 0 Search and 1 Ask, where it was last drawn, with the
-    /// window as wide as the host makes it.
     fn click_half(&mut self, half: usize) {
         (self.cx).simulate_resize(window(WIDTH, height(ROWS_SHOWN)));
         self.cx.run_until_parked();
@@ -3773,7 +3447,6 @@ impl Bar {
         self.cx.run_until_parked();
     }
 
-    /// Whether the bar lists only the commands.
     fn commands_only(&mut self) -> bool {
         self.window
             .read_with(&self.cx.cx, |bar, _| bar.commands.is_some())
@@ -3790,10 +3463,6 @@ impl Bar {
     }
 }
 
-/// ⇥ after typing makes it a thread's, the page the user is on never with it (owner, 27 Nov:
-/// "never take the tab"): the rows give way to the composer's choices, which open at the level every thread starts at and on
-/// Settings' assistant and model, and ↩ closes the bar, then starts the thread with them. Nothing
-/// about tasks runs as the bar opens or takes keys: the host is asked only what it last learned.
 #[gpui::test]
 fn tab_makes_what_is_typed_a_task(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None), ("codex", None)]);
@@ -3808,7 +3477,6 @@ fn tab_makes_what_is_typed_a_task(cx: &mut TestAppContext) {
         ("Work on pages".into(), "claude · Haiku".into())
     );
     assert_eq!(bar.calls(), ["asking true"]);
-    // What's typed now is the task's, which the core isn't asked to suggest for.
     bar.type_text(" under 150");
     assert_eq!(bar.host.asked.borrow().len(), asked);
     assert_eq!(bar.input().0, "flight here next friday under 150");
@@ -3820,7 +3488,6 @@ fn tab_makes_what_is_typed_a_task(cx: &mut TestAppContext) {
     assert!(!bar.is_open());
 }
 
-/// ⇧↩ in ⌘T's composer starts a line, and the bar grows by it: ↩ sends the lines as one task.
 #[gpui::test]
 fn shift_enter_in_the_composer_starts_a_line_and_the_bar_grows(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -3837,9 +3504,6 @@ fn shift_enter_in_the_composer_starts_a_line_and_the_bar_grows(cx: &mut TestAppC
     assert_eq!(bar.calls(), ["task claude flights to Lisbon\nunder 150"]);
 }
 
-/// The level menu lists the three levels, the composer's checked, and the line every level holds
-/// to; the model menu each assistant by name over the models it offers. The picks are the
-/// thread's, which ↩ starts it with, and only the menus' picks set them.
 #[gpui::test]
 fn the_composers_menus_pick_its_level_and_model(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None), ("codex", None)]);
@@ -3866,7 +3530,6 @@ fn the_composers_menus_pick_its_level_and_model(cx: &mut TestAppContext) {
             "✓ Haiku",
             "Sonnet",
             &settings_heading(Cli::Codex),
-            // Codex has listed none: its own default alone, by its assistant's name.
             "Codex",
             "- ",
             "Settings ↗",
@@ -3882,8 +3545,6 @@ fn the_composers_menus_pick_its_level_and_model(cx: &mut TestAppContext) {
     );
 }
 
-/// A trigger wears its plate while its menu is open, and only then: a menu closed with no pick
-/// takes it off and changes nothing.
 #[gpui::test]
 fn a_trigger_wears_its_plate_while_its_menu_is_open(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -3916,10 +3577,6 @@ fn a_trigger_wears_its_plate_while_its_menu_is_open(cx: &mut TestAppContext) {
     assert_eq!(bar.choices().0, "Look only");
 }
 
-/// The model menu opens with the cursor in its search, in ilo's menu: what's typed narrows it,
-/// and ↩ picks a row of the list the menu was built from, so the model the assistant is given is
-/// one it offers, never the words typed; esc closes it with the composer's keyboard where it was
-/// and nothing changed.
 #[gpui::test]
 fn the_model_menus_search_picks_only_from_its_list(cx: &mut TestAppContext) {
     use crate::menu;
@@ -3974,10 +3631,6 @@ fn the_model_menus_search_picks_only_from_its_list(cx: &mut TestAppContext) {
     assert!(!bar.calls().iter().any(|call| call.contains("opus")));
 }
 
-/// Claude's effort trigger reads Effort and its menu, the levels alone with no Default row, has
-/// none checked before a pick, where its model's default isn't known (these test models carry no
-/// version); a level picked is what the trigger reads, checked, and goes with the start, and its
-/// checked row unpicks it.
 #[gpui::test]
 fn the_effort_trigger_reads_its_pick(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -3990,7 +3643,6 @@ fn the_effort_trigger_reads_its_pick(cx: &mut TestAppContext) {
     assert_eq!(bar.effort_said().as_deref(), Some("High"));
     let (rows, chosen) = bar.effort_menu().unwrap();
     assert_eq!(rows, ["Low", "Medium", "✓ High", "Extra high", "Max"]);
-    // With its model's default unknown, the checked row unpicks the level: the way back.
     bar.pick(chosen, 2);
     assert_eq!(bar.effort_said().as_deref(), Some("Effort"));
     let (rows, chosen) = bar.effort_menu().unwrap();
@@ -4001,10 +3653,6 @@ fn the_effort_trigger_reads_its_pick(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["task claude plan the week effort high"]);
 }
 
-/// Claude listing Opus 5.5 as its default: the composer's effort reads Medium, its documented
-/// level, checked; a level picked goes with the start, and picking Medium again clears it, so the
-/// start passes no level and Claude Code runs its own. Another model reads its own default, and
-/// one with none documented reads Effort.
 #[gpui::test]
 fn the_effort_menu_checks_the_models_own_default_and_passes_none_for_it(cx: &mut TestAppContext) {
     let claude = TaskAgent {
@@ -4054,9 +3702,6 @@ fn the_effort_menu_checks_the_models_own_default_and_passes_none_for_it(cx: &mut
     );
 }
 
-/// The composer opens on the effort Settings' `A new thread starts with` set, checked on its menu
-/// and gone with the start; a pick on the menu holds for the thread alone and comes back to no
-/// memory, as the host keeps only what Settings set.
 #[gpui::test]
 fn the_composer_opens_on_settings_effort(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -4071,13 +3716,10 @@ fn the_composer_opens_on_settings_effort(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["task claude plan the week effort high"]);
 }
 
-/// Settings' Effort opens the composer's effort menu, row for row; none for a program that takes
-/// no effort.
 #[test]
 fn settings_effort_is_the_composers_effort_menu() {
     let levels = Cli::Claude.efforts();
     let (picks, items) = effort_choices(levels, None, Some("max"));
-    // No Default row: a row a level, the checked one unpicking it where no default is known.
     assert_eq!(
         picks,
         levels
@@ -4091,7 +3733,6 @@ fn settings_effort_is_the_composers_effort_menu() {
         .map(|(pick, _)| *pick)
         .collect();
     assert_eq!(checked, [None]);
-    // Where the default is known, its row clears what Settings keeps: none stored, its own runs.
     let (picks, items) = effort_choices(levels, Some("medium"), Some("max"));
     assert_eq!(picks[1], None);
     assert!(items[4].checked && !items[1].checked);
@@ -4103,8 +3744,6 @@ fn settings_effort_is_the_composers_effort_menu() {
     );
 }
 
-/// The floor: every row on the effort menu gives the program a level from its own list, each a
-/// different one, and there's no row besides.
 #[gpui::test]
 fn every_effort_row_passes_a_level_from_the_programs_list(cx: &mut TestAppContext) {
     let listed = crate::agents::runner::Cli::Claude.efforts();
@@ -4128,8 +3767,6 @@ fn every_effort_row_passes_a_level_from_the_programs_list(cx: &mut TestAppContex
     assert_eq!(levels, listed);
 }
 
-/// Codex's program takes no effort setting, so its composer draws no effort trigger and has no
-/// effort menu; a level picked for Claude doesn't go with Codex's start.
 #[gpui::test]
 fn codex_has_no_effort_trigger(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("codex", None)]);
@@ -4139,14 +3776,12 @@ fn codex_has_no_effort_trigger(cx: &mut TestAppContext) {
     assert!(bar.effort_menu().is_none(), "Codex takes no effort");
 }
 
-/// A level the table has no word for is drawn as the program gives it, first letter capital.
 #[test]
 fn a_level_with_no_word_is_the_programs_own_capitalised() {
     assert_eq!(effort_name("xhigh"), "Extra high");
     assert_eq!(effort_name("ultra"), "Ultra");
 }
 
-/// The composer opens at what it last started a thread with in the profile, as the host keeps it.
 #[gpui::test]
 fn the_composer_opens_as_it_last_started_a_thread(cx: &mut TestAppContext) {
     let host = Recorder {
@@ -4173,8 +3808,6 @@ fn the_composer_opens_as_it_last_started_a_thread(cx: &mut TestAppContext) {
     );
 }
 
-/// ⇧⇥ leaves the ask with what was typed, closing Today's slot, and so does ⌫ at the start: the
-/// page shown never went with it. Esc closes the composer as it closes the bar.
 #[gpui::test]
 fn the_ask_is_left_as_site_search_is(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -4203,8 +3836,6 @@ fn the_ask_is_left_as_site_search_is(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["asking false", "dismiss"]);
 }
 
-/// An ask from ⌘T over a page the user is on starts a thread that holds no tab of the user's: no
-/// chip names the page, and the thread is started with what's typed alone.
 #[gpui::test]
 fn an_ask_from_a_page_takes_no_tab_of_the_users(cx: &mut TestAppContext) {
     let url = "https://lisbon.example/guide";
@@ -4223,8 +3854,6 @@ fn an_ask_from_a_page_takes_no_tab_of_the_users(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["task claude book it"]);
 }
 
-/// Going back from ⌘T's composer keeps the words and asks nothing for them until the user's
-/// next edit: words written for an assistant don't go to the search provider for ⇥, ⇧⇥ or Esc.
 #[gpui::test]
 fn leaving_the_composer_asks_nothing_for_the_kept_words(cx: &mut TestAppContext) {
     let asked = |bar: &mut Bar| -> Vec<String> {
@@ -4257,8 +3886,6 @@ fn leaving_the_composer_asks_nothing_for_the_kept_words(cx: &mut TestAppContext)
     }
 }
 
-/// The bar's field says E1 with nothing typed, wherever it can start a thread or not: the switch
-/// says it can (Z53a, Z2 retired). The composer's says `Ask anything`.
 #[gpui::test]
 fn the_bar_says_e1_and_the_composer_ask_anything(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -4274,9 +3901,6 @@ fn the_bar_says_e1_and_the_composer_ask_anything(cx: &mut TestAppContext) {
     assert_eq!(bar.placeholder(), "Search or enter address");
 }
 
-/// ⌘T's bar shows Search | Ask at its end wherever an assistant is ready, the half it's in
-/// lifted. ⇥ with nothing typed opens the composer, and ⇥ again goes back to search; with words,
-/// ⇥ takes them to the composer and back. A click on a half picks that half (#4094).
 #[gpui::test]
 fn tab_and_the_switch_go_between_search_and_ask_in_the_new_tab_bar(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -4333,9 +3957,6 @@ fn tab_and_the_switch_go_between_search_and_ask_in_the_new_tab_bar(cx: &mut Test
     assert!(bar.is_open(), "a click on the switch closed the bar");
 }
 
-/// With no assistant ready ⌘T's bar shows no switch and says E1; ⇥ in it, empty or with words,
-/// opens the composer on setting one up, as with words before (#4393). With threads off ⇥ in the
-/// empty field lists the commands, as Arc's does.
 #[gpui::test]
 fn with_no_assistant_ready_the_new_tab_bar_shows_no_switch(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[]);
@@ -4367,9 +3988,6 @@ fn with_no_assistant_ready_the_new_tab_bar_shows_no_switch(cx: &mut TestAppConte
     );
 }
 
-/// Words typed list no New Thread: ↩ on the first row goes to the page or search, never starting a
-/// thread, and only ⇥ or the switch grows the bar into the composer, with the words kept, which ⇥
-/// takes back (#4094). The composer has no foot.
 #[gpui::test]
 fn only_tab_grows_the_bar_into_the_composer_and_back(cx: &mut TestAppContext) {
     let typed = "flights to lisbon";
@@ -4406,8 +4024,6 @@ fn only_tab_grows_the_bar_into_the_composer_and_back(cx: &mut TestAppContext) {
     assert!(bar.is_open());
 }
 
-/// ↩ that commits Japanese the input method composes in the composer is the input method's: no
-/// thread starts until the next ↩, which starts it with the committed words.
 #[gpui::test]
 fn return_committing_japanese_in_the_composer_starts_nothing(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -4429,8 +4045,6 @@ fn return_committing_japanese_in_the_composer_starts_nothing(cx: &mut TestAppCon
     assert_eq!(bar.calls(), ["task claude 東京のホテル"]);
 }
 
-/// A pick on the composer's level menu while the input method composes Japanese leaves the words
-/// to it and starts nothing; the thread starts on the committed words, at the level picked.
 #[gpui::test]
 fn a_level_picked_while_composing_japanese_keeps_the_words(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -4448,10 +4062,6 @@ fn a_level_picked_while_composing_japanese_keeps_the_words(cx: &mut TestAppConte
     assert_eq!(bar.calls(), ["task claude 東京のホテル at full"]);
 }
 
-/// An assistant at its plan's limit isn't the composer's, and its models say when it resets; with
-/// none ready once the browser knows, the model trigger says Sign In, ↩ starts nothing, and its
-/// menu signs in an assistant not signed in or opens Settings; with tasks off ⇥ selects the next
-/// row as it did.
 #[gpui::test]
 fn agents_at_their_limit_or_none_ready(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", Some("18:00")), ("codex", None)]);
@@ -4474,11 +4084,9 @@ fn agents_at_their_limit_or_none_ready(cx: &mut TestAppContext) {
         vec![("codex".into(), "Codex".into())];
     bar.edit("", None);
     bar.type_text("summarise this");
-    // ⇥ doesn't say Ask, as no agent is ready, but leads to signing one in.
     assert_eq!(bar.chip_and_hint(), (None, false, false));
     bar.keys("tab");
     assert_eq!(bar.choices().1, SIGN_IN);
-    // ↩, with none to start on or sign in to, opens the chip's menu, which leads to one.
     let opened = bar.shown_menu(|bar, window, cx| bar.go(&Go, window, cx));
     assert!(opened.is_some(), "↩ did nothing");
     assert!(!bar.calls().iter().any(|call| call.starts_with("task")));
@@ -4497,8 +4105,6 @@ fn agents_at_their_limit_or_none_ready(cx: &mut TestAppContext) {
     bar.pick(chosen, 2);
     assert_eq!(bar.calls(), ["sign in codex"]);
     assert!(bar.is_open());
-    // Settings ends the ask as the bar hides, so Today's slot closes with it, and the next ⌘T,
-    // which the Shell opens from inside its own update, has no ask to end (#2459).
     let (_, chosen) = bar.choice_menu(true);
     bar.pick(chosen, 4);
     assert_eq!(bar.calls(), ["asking false", "hide", "set up agents"]);
@@ -4521,9 +4127,6 @@ fn agents_at_their_limit_or_none_ready(cx: &mut TestAppContext) {
     assert_eq!(bar.plates().0, 1);
 }
 
-/// A private window offers no task, as agents get no path into private windows: with agents
-/// ready, a question typed there says no Ask ⇥, ⇥ selects the next row as with tasks off, and ↩
-/// opens it. Nothing of tasks shows, even as the browser learns the agents again.
 #[gpui::test]
 fn a_private_window_offers_no_task(cx: &mut TestAppContext) {
     let host = Recorder {
@@ -4566,8 +4169,6 @@ fn a_private_window_offers_no_task(cx: &mut TestAppContext) {
     );
 }
 
-/// While the browser hasn't learned which agents are ready, the composer has none to start on,
-/// then starts on one as it learns.
 #[gpui::test]
 fn the_ask_lists_the_agents_as_the_browser_learns(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[]);
@@ -4589,11 +4190,6 @@ fn the_ask_lists_the_agents_as_the_browser_learns(cx: &mut TestAppContext) {
     assert!(bar.calls().contains(&"task codex book a table".to_string()));
 }
 
-/// The composer names the assistant its profile last started a thread on, signed in or not: one
-/// signed out isn't swapped for one that is, its chip says to sign in to it, and ↩ starts its
-/// sign-in, the draft kept and nothing sent. A click on the chip opens its menu, `Sign In to
-/// {name}` first and the others after it, so the composer can always switch. Once it's signed in
-/// nothing sends by itself: the chip is its own and the next ↩ starts on it.
 #[gpui::test]
 fn the_last_started_stays_named_while_signed_out(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -4632,13 +4228,10 @@ fn the_last_started_stays_named_while_signed_out(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), [] as [&str; 0], "it sent by itself");
     assert_eq!(bar.choices().1, "Codex");
     bar.keys("enter");
-    // On the model the profile kept with it, its own default.
     let calls = bar.calls();
     assert_eq!(calls, [r#"task codex pick a seat with """#]);
 }
 
-/// ↩ pressed before the browser has learned which agents are ready isn't lost: the thread starts
-/// on the one it names as soon as the browser learns it, as if ↩ came then.
 #[gpui::test]
 fn enter_before_the_agents_are_learned_starts_the_thread_once_they_are(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[]);
@@ -4659,8 +4252,6 @@ fn enter_before_the_agents_are_learned_starts_the_thread_once_they_are(cx: &mut 
     );
 }
 
-/// A held ↩ goes with the ask: one left before the agents are learned starts nothing, and nor
-/// does one whose look finds none ready.
 #[gpui::test]
 fn a_held_enter_goes_with_the_ask(cx: &mut TestAppContext) {
     let started = |bar: &Bar| (bar.calls().iter()).any(|call| call.starts_with("task "));
@@ -4690,16 +4281,12 @@ fn a_held_enter_goes_with_the_ask(cx: &mut TestAppContext) {
         "none ready, yet one started: {:?}",
         bar.calls()
     );
-    // An agent signed in later starts nothing on the ↩ that found none.
     *bar.host.agents.borrow_mut() = agents(&[("claude", None)]);
     bar.cx.cx.update(task_agents_changed);
     bar.cx.run_until_parked();
     assert!(!started(&bar), "a spent ↩ started later: {:?}", bar.calls());
 }
 
-/// A Little ilo window's Spaces menu is the compact bar where it was asked for, listing its Spaces
-/// alone, each with its mark. What's typed filters them by a word's start and asks the core for
-/// nothing, no key goes to a page or a search, and ↩ runs Move to Space for the one selected.
 #[gpui::test]
 fn the_spaces_menu_lists_its_spaces_and_filters_them(cx: &mut TestAppContext) {
     use shell::Command::MoveToSpace;
@@ -4760,8 +4347,6 @@ fn the_spaces_menu_lists_its_spaces_and_filters_them(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["hide"]);
 }
 
-/// Settings' rows as its search reads them: Peek and the Mini Player in Features, and Shortcuts'
-/// row for a command, which the bar lists itself.
 fn settings_rows() -> Vec<settings_search::Entry> {
     let row = |section, name: &str| settings_search::Entry {
         section,
@@ -4778,9 +4363,6 @@ fn settings_rows() -> Vec<settings_search::Entry> {
     ]
 }
 
-/// "peek" lists Peek — Settings under the first row, found as Settings' search finds it, and ↩
-/// on it opens Settings at its row without anything of the switch's changing; Shortcuts' row
-/// stays out, and fewer than three letters list none. Its other name finds it too.
 #[gpui::test]
 fn a_setting_named_opens_settings_at_its_row(cx: &mut TestAppContext) {
     let host = Recorder {
@@ -4832,8 +4414,6 @@ fn a_setting_named_opens_settings_at_its_row(cx: &mut TestAppContext) {
     );
 }
 
-/// Until the browser has built Settings' index the bar lists no settings, without waiting for it,
-/// and asks again as the next suggestions come; once it's ready they show.
 #[gpui::test]
 fn settings_rows_wait_for_nothing(cx: &mut TestAppContext) {
     let mut bar = Bar::open(cx, Vec::new(), Recorder::default());
@@ -4851,7 +4431,6 @@ fn settings_rows_wait_for_nothing(cx: &mut TestAppContext) {
     );
 }
 
-/// A tab open on another of the account's computers.
 fn other(url: &str, title: &str, computer: &str) -> OtherTab {
     OtherTab {
         url: url.to_string().into(),
@@ -4864,8 +4443,6 @@ const RISOTTO: &str = "https://www.seriouseats.com/risotto";
 const LINUX: &str = "ilo on Linux (ThinkPad X1)";
 
 impl Bar {
-    /// The bar, opened for a new tab in a Space with `tabs`, the account's other computers having
-    /// `others` open.
     fn with_others(
         cx: &mut TestAppContext,
         tabs: Vec<shell::BarTab>,
@@ -4878,7 +4455,6 @@ impl Bar {
         Bar::open(cx, tabs, host)
     }
 
-    /// The computer each row names at its end, empty for none.
     fn computers(&mut self) -> Vec<String> {
         self.window
             .read_with(&self.cx.cx, |bar, _| {
@@ -4891,8 +4467,6 @@ impl Bar {
     }
 }
 
-/// A word of the title or the site's name that what's typed starts lists the page open on another
-/// computer after the search row, naming the computer, and ↩ opens it here (#1234).
 #[gpui::test]
 fn a_tab_open_on_another_computer_is_listed_by_name_and_opens_here(cx: &mut TestAppContext) {
     let others = vec![other(RISOTTO, "Mushroom Risotto", LINUX)];
@@ -4914,16 +4488,12 @@ fn a_tab_open_on_another_computer_is_listed_by_name_and_opens_here(cx: &mut Test
     bar.keys("down enter");
     assert_eq!(bar.calls(), [format!("open {RISOTTO}"), "hide".into()]);
 
-    // By its site's name too.
     let mut bar = Bar::with_others(cx, Vec::new(), others);
     bar.type_text("serious");
     bar.suggest("serious", vec![searching("serious")]);
     assert_eq!(bar.computers(), ["", LINUX]);
 }
 
-/// Another computer's tab takes the place of the core's row from history for its page, and never
-/// the first row, where ↩ goes. A page a tab here has open lists only that tab's row, and so does
-/// one open on two computers, the one seen last. At most two are listed.
 #[gpui::test]
 fn another_computers_tabs_list_each_page_once_and_never_first(cx: &mut TestAppContext) {
     let others = vec![
@@ -4946,14 +4516,12 @@ fn another_computers_tabs_list_each_page_once_and_never_first(cx: &mut TestAppCo
     );
     assert_eq!(bar.computers(), ["", LINUX, "ilo on Mac"]);
 
-    // The first row's page stays the core's.
     let mut bar = Bar::with_others(cx, Vec::new(), others.clone());
     bar.type_text("risotto");
     bar.suggest("risotto", vec![page(RISOTTO), searching("risotto")]);
     assert_eq!(bar.rows()[0], (RISOTTO.to_string(), 0));
     assert_eq!(bar.computers(), ["", "ilo on Mac", "ilo on Mac", ""]);
 
-    // An open tab here at the page rises; the other computer's row for it goes.
     let tabs = vec![titled(4, "Mushroom Risotto", RISOTTO)];
     let mut bar = Bar::with_others(cx, tabs, others);
     bar.type_text("risotto");
@@ -4962,7 +4530,6 @@ fn another_computers_tabs_list_each_page_once_and_never_first(cx: &mut TestAppCo
     assert!(!bar.rows().iter().skip(1).any(|(url, _)| url == RISOTTO));
 }
 
-/// One letter, or what reads as an address, lists none, as it raises no open tab.
 #[gpui::test]
 fn another_computers_tabs_wait_for_two_letters_of_a_name(cx: &mut TestAppContext) {
     for typed in ["r", "risotto.", "seriouseats.com/"] {
@@ -4974,8 +4541,6 @@ fn another_computers_tabs_wait_for_two_letters_of_a_name(cx: &mut TestAppContext
     }
 }
 
-/// Midnight at the start of `day` November 2026 in the user's time zone, in milliseconds since
-/// 1970: the 10th is a Tuesday.
 fn november(day: u32) -> f64 {
     use chrono::{Local, TimeZone};
     let midnight = Local.with_ymd_and_hms(2026, 11, day, 0, 0, 0).earliest();
@@ -4986,7 +4551,6 @@ fn november(day: u32) -> f64 {
 
 const HOUR: f64 = 3_600_000.;
 
-/// A page from the profile's history, last visited at `at`, in milliseconds since 1970.
 fn visited(url: &str, at: f64) -> Suggestion {
     Suggestion {
         last_visit: (at * 1000.) as i64,
@@ -4994,8 +4558,6 @@ fn visited(url: &str, at: f64) -> Suggestion {
     }
 }
 
-/// The bar, opened for a new tab at noon on Tuesday 10 November, over a Space with `tabs`, with
-/// `archive` in the archive: each tab's id, page and when it closed.
 fn with_archive(
     cx: &mut TestAppContext,
     tabs: Vec<shell::BarTab>,
@@ -5012,9 +4574,6 @@ fn with_archive(
     Bar::open(cx, tabs, host)
 }
 
-/// A page's row says where its result is (#2337): an open tab's Switch to Tab on the arrow's
-/// tile, a closed tab's day and Reopen on ↺'s, with its favicon for the clock, and a visited
-/// page's day in words alone, keeping the clock. A page with no visit known says nothing.
 #[gpui::test]
 fn each_row_says_where_its_result_is(cx: &mut TestAppContext) {
     let now = november(10) + 12. * HOUR;
@@ -5050,8 +4609,6 @@ fn each_row_says_where_its_result_is(cx: &mut TestAppContext) {
     );
 }
 
-/// ↩ on a closed tab's row brings the tab back as it was, with its history, rather than loading
-/// its page afresh.
 #[gpui::test]
 fn return_on_a_closed_row_reopens_its_tab(cx: &mut TestAppContext) {
     let now = november(10) + 12. * HOUR;
@@ -5062,8 +4619,6 @@ fn return_on_a_closed_row_reopens_its_tab(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["restore archived 5", "hide"]);
 }
 
-/// A closed tab's row whose tab has left the archive since it was listed loads its page, as any
-/// page's row does.
 #[gpui::test]
 fn a_closed_row_gone_from_the_archive_loads_its_page(cx: &mut TestAppContext) {
     let now = november(10) + 12. * HOUR;
@@ -5075,9 +4630,6 @@ fn a_closed_row_gone_from_the_archive_loads_its_page(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["open https://closed.test/", "hide"]);
 }
 
-/// A row says the day in words: today from midnight, yesterday from the midnight before, then
-/// the weekday for the five days before that, so it's never last week's, then the date. A visit
-/// after now, from a clock set back, is today's.
 #[gpui::test]
 fn a_row_says_its_day_in_words_at_each_boundary(cx: &mut TestAppContext) {
     let mut bar = with_archive(cx, Vec::new(), &[(5, "https://closed.test/", november(8))]);
@@ -5109,8 +4661,6 @@ fn a_row_says_its_day_in_words_at_each_boundary(cx: &mut TestAppContext) {
     );
 }
 
-/// A page that's both open and in the archive shows as open: a tab elsewhere's row switches to
-/// it, and one open in the Space or shown is never offered back from the archive.
 #[gpui::test]
 fn a_page_both_open_and_closed_shows_as_open(cx: &mut TestAppContext) {
     let now = november(10) + 12. * HOUR;
@@ -5140,8 +4690,6 @@ fn a_page_both_open_and_closed_shows_as_open(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["select 7", "hide"]);
 }
 
-/// An address typed loads where ↩ goes, as it does when it's an open tab's page, though a tab at
-/// it closed.
 #[gpui::test]
 fn an_address_typed_loads_though_its_tab_closed(cx: &mut TestAppContext) {
     let now = november(10) + 12. * HOUR;
@@ -5153,8 +4701,6 @@ fn an_address_typed_loads_though_its_tab_closed(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["open https://closed.test/", "hide"]);
 }
 
-/// A page completed from what's typed reopens its closed tab, as a completion to an open tab's
-/// page switches to it.
 #[gpui::test]
 fn a_completion_to_a_closed_tab_reopens_it(cx: &mut TestAppContext) {
     let now = november(10) + 12. * HOUR;
@@ -5169,8 +4715,6 @@ fn a_completion_to_a_closed_tab_reopens_it(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["restore archived 5", "hide"]);
 }
 
-/// A visited page's day, with no tile after it, ends at the right edge of the glyph a closed tab's
-/// ↺ tile draws, inside the tile's plate, whatever the tile's size (the orchestrator, 11-14).
 #[test]
 fn a_day_alone_ends_where_the_tiles_glyph_does() {
     let end = super::bare_end();
@@ -5179,12 +4723,9 @@ fn a_day_alone_ends_where_the_tiles_glyph_does() {
         plate.0 < end && end < plate.1,
         "the day ends {end} from the row's end, outside the tile's plate, {plate:?}"
     );
-    // The glyph's box is centred on the plate, so its right edge is as far inside it as its left.
     assert_eq!(end - plate.0, plate.1 - (end + super::END_GLYPH));
 }
 
-/// A page a bar rests in, as an empty Space is (#4140): the bar itself, and a control of the
-/// page's own, as the sidebar's are, which can take the keyboard.
 struct Rest {
     bar: Entity<CommandBar>,
     other: gpui::FocusHandle,
@@ -5201,7 +4742,6 @@ impl Render for Rest {
     }
 }
 
-/// A bar at rest in a window of its own page, its field with the keyboard.
 struct Resting {
     cx: VisualTestContext,
     window: WindowHandle<Rest>,
@@ -5237,16 +4777,13 @@ impl Resting {
         Resting { cx, window, host }
     }
 
-    /// As `new`, with Claude found.
     fn with_claude(cx: &mut TestAppContext) -> Self {
         Self::with_agents(cx, &[("claude", None)])
     }
 
-    /// As `new`, with `listed` found.
     fn with_agents(cx: &mut TestAppContext, listed: &[(&str, Option<&str>)]) -> Self {
         let mut rest = Self::new(cx);
         *rest.host.agents.borrow_mut() = agents(listed);
-        // As the browser sends a window what it learned of the assistants.
         (rest.window)
             .update(&mut rest.cx, |rest, _, cx| {
                 rest.bar.update(cx, |bar, cx| bar.agents_changed(cx))
@@ -5266,7 +4803,6 @@ impl Resting {
         self.cx.run_until_parked();
     }
 
-    /// The input method composing `text` in the field, in place of what it composed before.
     fn compose(&mut self, text: &str) {
         (self.window)
             .update(&mut self.cx, |rest, window, cx| {
@@ -5279,7 +4815,6 @@ impl Resting {
         self.cx.run_until_parked();
     }
 
-    /// The input method committing `text` in place of what it composed.
     fn commit(&mut self, text: &str) {
         (self.window)
             .update(&mut self.cx, |rest, window, cx| {
@@ -5292,7 +4827,6 @@ impl Resting {
         self.cx.run_until_parked();
     }
 
-    /// The keyboard goes to the page's own control, as at a click in the sidebar.
     fn focus_other(&mut self) {
         (self.window)
             .update(&mut self.cx, |rest, window, cx| {
@@ -5302,7 +4836,6 @@ impl Resting {
         self.cx.run_until_parked();
     }
 
-    /// Whether the field, and the page's control, have the keyboard.
     fn focused(&mut self) -> (bool, bool) {
         (self.window)
             .update(&mut self.cx, |rest, window, cx| {
@@ -5322,7 +4855,6 @@ impl Resting {
             .unwrap()
     }
 
-    /// Whether the switch shows at the field's end and on Thread, and what the field says empty.
     fn switch(&mut self) -> Option<(bool, String)> {
         (self.window)
             .read_with(&self.cx, |rest, cx| {
@@ -5333,7 +4865,6 @@ impl Resting {
             .unwrap()
     }
 
-    /// A click on the switch's half `half`, 0 Search and 1 Ask, where it was last drawn.
     fn click_half(&mut self, half: usize) {
         let drawn = (self.window)
             .read_with(&self.cx, |rest, cx| {
@@ -5345,7 +4876,6 @@ impl Resting {
         self.cx.run_until_parked();
     }
 
-    /// Whether the bar is the composer, and what its field holds.
     fn composer(&mut self) -> (bool, String) {
         (self.window)
             .read_with(&self.cx, |rest, cx| {
@@ -5355,8 +4885,6 @@ impl Resting {
             .unwrap()
     }
 
-    /// Picks the composer's level on row `at` of its menu, as a click on its trigger and then
-    /// on the row does.
     fn pick_level(&mut self, at: usize) {
         let shown: Rc<RefCell<Option<Chosen>>> = Rc::default();
         let into = shown.clone();
@@ -5382,7 +4910,6 @@ impl Resting {
             .collect()
     }
 
-    /// Picks row `at` of the composer's model menu, as `pick_level` does its level.
     fn pick_model(&mut self, at: usize) {
         let shown: Rc<RefCell<Option<Chosen>>> = Rc::default();
         let into = shown.clone();
@@ -5402,7 +4929,6 @@ impl Resting {
         self.cx.run_until_parked();
     }
 
-    /// The composer's level, and whether a model is picked on its menu, while it shows.
     fn picks(&mut self) -> Option<(Tier, bool)> {
         (self.window)
             .read_with(&self.cx, |rest, cx| {
@@ -5411,7 +4937,6 @@ impl Resting {
             .unwrap()
     }
 
-    /// The page the bar rests in is another empty Space's now.
     fn change_space(&mut self) {
         (self.window)
             .update(&mut self.cx, |rest, window, cx| {
@@ -5421,7 +4946,6 @@ impl Resting {
         self.cx.run_until_parked();
     }
 
-    /// Picks row `at` of the composer's effort menu, as `pick_level` does its level.
     fn pick_effort(&mut self, at: usize) {
         let shown: Rc<RefCell<Option<Chosen>>> = Rc::default();
         let into = shown.clone();
@@ -5442,8 +4966,6 @@ impl Resting {
     }
 }
 
-/// Going back from the composer at rest keeps the words and asks nothing for them until the
-/// user's next edit: ⇥, ⇧⇥, Esc and a change of Space send nothing to the search provider.
 #[gpui::test]
 fn leaving_a_resting_composer_asks_nothing_for_the_kept_words(cx: &mut TestAppContext) {
     for back in ["tab", "shift-tab", "escape", "another Space"] {
@@ -5463,9 +4985,6 @@ fn leaving_a_resting_composer_asks_nothing_for_the_kept_words(cx: &mut TestAppCo
     }
 }
 
-/// A composer open at rest doesn't carry into another Space: the bar is search again there with
-/// the words kept, and the level and model picked are gone, so ⇥ there opens the composer as the
-/// host last started a thread, and ↩ starts nothing of the Space before's.
 #[gpui::test]
 fn a_composer_at_rest_doesnt_carry_into_another_space(cx: &mut TestAppContext) {
     let mut rest = Resting::with_claude(cx);
@@ -5491,8 +5010,6 @@ fn a_composer_at_rest_doesnt_carry_into_another_space(cx: &mut TestAppContext) {
     );
 }
 
-/// A thread started from the composer at rest goes with the effort picked on its menu, as ⌘T's
-/// does.
 #[gpui::test]
 fn the_composer_at_rest_starts_the_thread_with_its_effort(cx: &mut TestAppContext) {
     let mut rest = Resting::with_claude(cx);
@@ -5507,9 +5024,6 @@ fn the_composer_at_rest_starts_the_thread_with_its_effort(cx: &mut TestAppContex
     );
 }
 
-/// A Space's first frame reads nothing for its field but what the browser knows of the assistants,
-/// in memory: the bar resting there asks the core and the host nothing until it's typed in, and
-/// never sizes, shows, hides or dismisses a window.
 #[gpui::test]
 fn a_resting_bar_asks_nothing_until_typed_in(cx: &mut TestAppContext) {
     let mut rest = Resting::new(cx);
@@ -5527,9 +5041,6 @@ fn a_resting_bar_asks_nothing_until_typed_in(cx: &mut TestAppContext) {
     assert!(rest.host.heights.take().is_empty() && rest.host.shown.take().is_empty());
 }
 
-/// At rest ⇥ grows the bar into the composer where it rests, with what's typed, as ⌘T's bar does,
-/// and ⇧⇥, ⇥ again or Esc take it back to search with the words kept. Nothing opens at Today's
-/// top: the bar only looks for the assistants.
 #[gpui::test]
 fn tab_grows_a_resting_bar_into_the_composer_and_back_keeps_the_words(cx: &mut TestAppContext) {
     let mut rest = Resting::with_claude(cx);
@@ -5555,11 +5066,6 @@ fn tab_grows_a_resting_bar_into_the_composer_and_back_keeps_the_words(cx: &mut T
     );
 }
 
-/// At rest the bar shows Search | Ask from its first frame where an assistant is ready, with E1 in
-/// its field. ⇥ with nothing typed grows it into the composer, whose field says `Ask anything`, and
-/// ⇥ again takes it back; a click on a half picks that half, with words or none. With no assistant
-/// ready there's no switch and ⇥ grows it into the composer's setup; with threads off ⇥ does
-/// nothing at all (#4094, #4140).
 #[gpui::test]
 fn tab_and_the_switch_go_between_search_and_ask_at_rest(cx: &mut TestAppContext) {
     let mut rest = Resting::with_claude(cx);
@@ -5617,9 +5123,6 @@ fn tab_and_the_switch_go_between_search_and_ask_at_rest(cx: &mut TestAppContext)
     );
 }
 
-/// In a resting composer what's typed is the thread's, which nothing is suggested for, and ↩ starts
-/// it in the Space the bar rests in, at the level picked on the composer's own menu. The field
-/// empties for the next, which starts at the level the host keeps, not the last pick.
 #[gpui::test]
 fn return_in_a_resting_composer_starts_the_thread_where_it_rests(cx: &mut TestAppContext) {
     let mut rest = Resting::with_claude(cx);
@@ -5648,8 +5151,6 @@ fn return_in_a_resting_composer_starts_the_thread_where_it_rests(cx: &mut TestAp
     );
 }
 
-/// A choice at rest is the page's to follow: a sum's copy leaves the keyboard in the field, which
-/// goes on taking what's typed, as the bar stays open in its page; a page gone to takes it.
 #[gpui::test]
 fn a_choice_at_rest_leaves_the_keyboard_unless_a_page_takes_it(cx: &mut TestAppContext) {
     let mut rest = Resting::new(cx);
@@ -5679,8 +5180,6 @@ fn a_choice_at_rest_leaves_the_keyboard_unless_a_page_takes_it(cx: &mut TestAppC
     );
 }
 
-/// ↩ that commits Japanese the input method composes in a resting composer is the input method's:
-/// no thread starts with half a word, and the next ↩ starts it.
 #[gpui::test]
 fn return_committing_japanese_in_a_resting_composer_runs_nothing(cx: &mut TestAppContext) {
     let mut rest = Resting::with_claude(cx);
@@ -5703,8 +5202,6 @@ fn return_committing_japanese_in_a_resting_composer_runs_nothing(cx: &mut TestAp
     );
 }
 
-/// Esc while the input method composes in a resting composer cancels the composition and nothing
-/// else: the bar stays the composer until the next Esc.
 #[gpui::test]
 fn escape_while_composing_in_a_resting_composer_stays_in_it(cx: &mut TestAppContext) {
     let mut rest = Resting::with_claude(cx);
@@ -5718,7 +5215,6 @@ fn escape_while_composing_in_a_resting_composer_stays_in_it(cx: &mut TestAppCont
     assert!(!rest.composer().0, "Esc after the composition stayed");
 }
 
-/// At rest the field doesn't take the keyboard back: a control of the page that takes it keeps it.
 #[gpui::test]
 fn a_resting_bar_lets_the_keyboard_go(cx: &mut TestAppContext) {
     let mut rest = Resting::new(cx);
@@ -5729,8 +5225,6 @@ fn a_resting_bar_lets_the_keyboard_go(cx: &mut TestAppContext) {
     assert_eq!(rest.asked(), Vec::<String>::new());
 }
 
-/// Two windows' Spaces empty: the core's answers go to the field that asked last, which drops
-/// one for the other's text, so neither shows the other's rows.
 #[gpui::test]
 fn answers_go_to_the_resting_bar_that_asked_last(cx: &mut TestAppContext) {
     let mut first = Resting::new(cx);
@@ -5747,7 +5241,6 @@ fn answers_go_to_the_resting_bar_that_asked_last(cx: &mut TestAppContext) {
     assert_eq!(first.rows(), Vec::<String>::new());
 }
 
-/// While the window's bar is open, the core's answers are its, not a resting bar's.
 #[gpui::test]
 fn the_windows_bar_takes_answers_while_open(cx: &mut TestAppContext) {
     let mut rest = Resting::new(cx);
@@ -5759,9 +5252,6 @@ fn the_windows_bar_takes_answers_while_open(cx: &mut TestAppContext) {
     assert_eq!(rest.rows(), Vec::<String>::new());
 }
 
-/// The host has the bar draw before it puts its window on screen, and that frame is what shows:
-/// the open is timed as the window comes on, not at the next frame something else makes, such as
-/// the first letter typed's, and timing it asks for no frame.
 #[gpui::test]
 fn the_open_is_timed_as_its_drawn_frame_comes_on_screen(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -5796,8 +5286,6 @@ fn the_open_is_timed_as_its_drawn_frame_comes_on_screen(cx: &mut TestAppContext)
     );
 }
 
-/// One open logs both of its points once, in order: its first frame drawn, off screen as the host
-/// draws it, then that frame's window on screen. A later frame logs neither again.
 #[gpui::test]
 fn an_open_logs_its_frame_drawn_then_its_window_on_screen_once(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -5832,9 +5320,6 @@ fn an_open_logs_its_frame_drawn_then_its_window_on_screen_once(cx: &mut TestAppC
     );
 }
 
-/// A folder the test makes, with the files named in it, as the system's panel gives them, where
-/// the floor gives one on every checkout (`files::test_folders`). Each is its own, as the tests
-/// run side by side.
 fn made(name: &str, files: &[&str]) -> std::path::PathBuf {
     static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -5849,8 +5334,6 @@ fn made(name: &str, files: &[&str]) -> std::path::PathBuf {
     folder.canonicalize().unwrap()
 }
 
-/// The composer opened on what's typed, by a bar over a system that can wall a thread in with the
-/// user's files, or one that can't.
 fn composing(cx: &mut TestAppContext, files: bool) -> Bar {
     let bar = Bar::with_agents(cx, &[("claude", None)]);
     bar.host.files.set(files);
@@ -5861,8 +5344,6 @@ fn composing(cx: &mut TestAppContext, files: bool) -> Bar {
     bar
 }
 
-/// The plus is drawn in its place either way: disabled, showing no menu, where nothing can be
-/// added, and opening its menu where files can be.
 #[gpui::test]
 fn the_plus_is_disabled_where_nothing_can_be_added(cx: &mut TestAppContext) {
     let mut bar = composing(cx, false);
@@ -5873,8 +5354,6 @@ fn the_plus_is_disabled_where_nothing_can_be_added(cx: &mut TestAppContext) {
     assert!(bar.menu_of(PLUS_ID).is_some(), "no menu with files to add");
 }
 
-/// The add menu's one row opens the system's panel, and what's picked there, files and a folder,
-/// goes with the thread: each file once, the folder granted. Its triggers then show them.
 #[gpui::test]
 fn files_and_a_folder_added_on_the_plus_go_with_the_thread(cx: &mut TestAppContext) {
     let trip = made("trip", &["seats.pdf", "hotel.txt"]);
@@ -5896,8 +5375,6 @@ fn files_and_a_folder_added_on_the_plus_go_with_the_thread(cx: &mut TestAppConte
     );
 }
 
-/// A folder ilo never gives, such as a disk's root, isn't granted: the thread starts without it,
-/// and the composer shows no folder.
 #[gpui::test]
 fn a_folder_ilo_never_gives_isnt_added(cx: &mut TestAppContext) {
     let mut bar = composing(cx, true);
@@ -5911,9 +5388,6 @@ fn a_folder_ilo_never_gives_isnt_added(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["task claude pack for the trip"]);
 }
 
-/// What the plus added is taken out on its own triggers: the files' menu lists each, checked, and
-/// a pick takes it out; the folder's has Revoke, after which the thread has no folder. A later
-/// folder takes the place of the one before.
 #[gpui::test]
 fn what_the_plus_added_comes_out_on_its_triggers(cx: &mut TestAppContext) {
     let trip = made("trip", &["seats.pdf", "hotel.txt"]);
@@ -5940,8 +5414,6 @@ fn what_the_plus_added_comes_out_on_its_triggers(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["task claude pack for the trip"]);
 }
 
-/// What the plus adds is for this thread alone: back to search, and what was added goes, as the
-/// level does, and a panel that answers after the composer left adds nothing.
 #[gpui::test]
 fn what_the_plus_added_goes_with_the_composer(cx: &mut TestAppContext) {
     let trip = made("trip", &["seats.pdf"]);
@@ -5949,7 +5421,6 @@ fn what_the_plus_added_goes_with_the_composer(cx: &mut TestAppContext) {
     bar.add(vec![trip.join("seats.pdf"), trip.clone()]);
     bar.keys("tab tab");
     assert!(!bar.drawn(|bar| bar.files_at.get()), "the files stayed");
-    // The folder again, on Folder…, the menu's last row.
     let (rows, chosen) = bar.menu_of(PLUS_ID).unwrap();
     bar.pick(chosen, rows.len() - 1);
     bar.keys("tab");
@@ -5962,8 +5433,6 @@ fn what_the_plus_added_goes_with_the_composer(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["task claude pack for the trip"]);
 }
 
-/// What a menu says, row by row, for comparing two menus: each row's title, its marks and where
-/// it leads.
 fn said(items: &[MenuEntry]) -> Vec<(String, bool, bool, bool, bool)> {
     (items.iter())
         .map(|item| {
@@ -5973,8 +5442,6 @@ fn said(items: &[MenuEntry]) -> Vec<(String, bool, bool, bool, bool)> {
         .collect()
 }
 
-/// Settings' Access is the composer's level menu, every level and Full access among them, as a
-/// thread may start at any (#4360); each row picks its own level, the one set checked.
 #[test]
 fn settings_access_is_the_composers_level_menu() {
     for current in [Tier::Look, Tier::default(), Tier::Full] {
@@ -5987,8 +5454,6 @@ fn settings_access_is_the_composers_level_menu() {
     }
 }
 
-/// Settings' Model opens the composer's model menu, the same rows, checks and Sign In, but the
-/// way to Settings it's already in; and both check the model a thread starts on.
 #[test]
 fn settings_model_is_the_composers_model_menu() {
     let mut offered = agents(&[("claude", None), ("codex", None)]).unwrap();
@@ -6017,8 +5482,6 @@ fn settings_model_is_the_composers_model_menu() {
     }
 }
 
-/// The bar's model trigger still says its assistant's name and the model's: only the panel beside
-/// a page draws the model's own word alone.
 #[gpui::test]
 fn the_bars_model_trigger_says_its_assistant_and_its_model(cx: &mut TestAppContext) {
     use crate::tokens::command_bar::{
@@ -6044,7 +5507,6 @@ fn the_bars_model_trigger_says_its_assistant_and_its_model(cx: &mut TestAppConte
         .read_with(&bar.cx.cx, |bar, _| bar.model_at.get())
         .unwrap();
     let model = model.expect("no model trigger");
-    // The trigger less its inset, the assistant's mark, its chevron and the gaps between them.
     let drawn = f32::from(model.size.width)
         - MODEL_LEFT
         - MODEL_MARK
@@ -6068,8 +5530,6 @@ fn the_bars_model_trigger_says_its_assistant_and_its_model(cx: &mut TestAppConte
     );
 }
 
-/// What a screen reader has of the bar: each named node by its role, and what the live region
-/// says.
 fn bar_read_out(bar: &mut Bar) -> (Vec<(String, String)>, Option<String>) {
     use gpui::accesskit::Role;
     bar.cx.run_until_parked();
@@ -6090,8 +5550,6 @@ fn bar_paste(bar: &mut Bar, item: gpui::ClipboardItem) {
     bar.cx.run_until_parked();
 }
 
-/// PC1 and PC2 in ⌘T's composer: a long paste and an image are chips beside the words, each
-/// said and announced, and go with the thread's start, the paste after the words.
 #[gpui::test]
 fn the_composer_holds_a_long_paste_and_an_image_for_the_start(cx: &mut TestAppContext) {
     let mut bar = composing(cx, false);
@@ -6131,8 +5589,6 @@ fn the_composer_holds_a_long_paste_and_an_image_for_the_start(cx: &mut TestAppCo
     );
 }
 
-/// PC1e in ⌘T's composer: a refused image makes no chip, and its line is said, until the next
-/// key.
 #[gpui::test]
 fn the_composer_says_why_an_image_was_not_added(cx: &mut TestAppContext) {
     let mut bar = composing(cx, false);
@@ -6163,7 +5619,6 @@ fn the_composer_says_why_an_image_was_not_added(cx: &mut TestAppContext) {
     assert_eq!(bar.calls(), ["task claude pack for the trip!"]);
 }
 
-/// The composer over the Space's `tabs`, where files can be added.
 fn composing_over(cx: &mut TestAppContext, tabs: Vec<shell::BarTab>) -> Bar {
     let host = Recorder {
         agents: RefCell::new(agents(&[("claude", None)])),
@@ -6185,7 +5640,6 @@ fn trip_tabs() -> Vec<shell::BarTab> {
 }
 
 impl Bar {
-    /// The composer's chips: each one's title, spoken words and its ✕'s.
     fn chips(&mut self) -> Vec<(String, String, String)> {
         (self.window)
             .read_with(&self.cx.cx, |bar, _| {
@@ -6197,9 +5651,6 @@ impl Bar {
     }
 }
 
-/// The plus lists the Space's tabs before File… and Folder…, and a pick of one is a chip in the
-/// composer, by its title and said as a tab (AT2, Z36), which goes once however often it's
-/// picked: the thread starts with its address alone, to open a copy of its own (#4403).
 #[gpui::test]
 fn a_tab_picked_on_the_plus_goes_with_the_thread_by_its_address(cx: &mut TestAppContext) {
     let mut bar = composing_over(cx, trip_tabs());
@@ -6233,9 +5684,6 @@ fn a_tab_picked_on_the_plus_goes_with_the_thread_by_its_address(cx: &mut TestApp
     );
 }
 
-/// An @ typed alone in the composer opens the plus's menu on its search (AT1), whose AT4 waits for
-/// a search that finds no tab. A pick takes the @ out and goes as the plus's does; Escape leaves
-/// the @ typed. One inside a word, as an address's, opens nothing.
 #[gpui::test]
 fn an_at_in_the_composer_opens_the_add_menu_on_its_search(cx: &mut TestAppContext) {
     let mut bar = composing_over(cx, trip_tabs());
@@ -6261,7 +5709,6 @@ fn an_at_in_the_composer_opens_the_add_menu_on_its_search(cx: &mut TestAppContex
     bar.pick(chosen, 3);
     assert_eq!(bar.composer().1, "pack for the trip ");
     assert_eq!(bar.chips()[0].0, "Lisbon stay");
-    // Dismissed, the @ stays.
     let (_, chosen) = (bar.menu_after(|bar| bar.type_text("@"))).unwrap();
     bar.cx
         .update(|window, cx| chosen(crate::menu::Closed::Otherwise, window, cx));
@@ -6270,8 +5717,6 @@ fn an_at_in_the_composer_opens_the_add_menu_on_its_search(cx: &mut TestAppContex
     assert_eq!(bar.chips().len(), 1);
 }
 
-/// ⌘T's bar is as tall as its composer's field from the frame the field takes a row or gives one
-/// back, not from the event after it (#4539).
 #[gpui::test]
 fn the_bar_follows_its_fields_rows_in_the_same_frame(cx: &mut TestAppContext) {
     let mut bar = Bar::with_agents(cx, &[("claude", None)]);
@@ -6291,8 +5736,6 @@ fn the_bar_follows_its_fields_rows_in_the_same_frame(cx: &mut TestAppContext) {
     );
 }
 
-/// A thread sent from the composer at rest leaves the bar as search's, empty and saying E1, not
-/// the composer's `Ask anything` (#4539).
 #[gpui::test]
 fn a_thread_sent_at_rest_leaves_the_bar_saying_e1(cx: &mut TestAppContext) {
     let mut rest = Resting::with_claude(cx);
@@ -6314,8 +5757,6 @@ fn a_thread_sent_at_rest_leaves_the_bar_saying_e1(cx: &mut TestAppContext) {
     assert_eq!(placeholder, "Search or enter address");
 }
 
-/// A ＠ an input method commits opens the add menu as an @ does, at a word's start alone; while it
-/// composes, nothing opens. A pick takes the ＠ out, as it takes an @.
 #[gpui::test]
 fn a_full_width_at_committed_opens_the_add_menu_as_an_at_does(cx: &mut TestAppContext) {
     let mut bar = composing_over(cx, trip_tabs());

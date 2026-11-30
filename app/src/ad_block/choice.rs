@@ -1,38 +1,20 @@
-//! Which ad blocker a launch runs: uBlock Origin, the extension, or the browser's own (#2111). The
-//! core reads it once, from `--ad-block-engine` (core/native_ad_block.cc), so a choice in Settings
-//! takes effect at the next launch. The user's choice is one word in a file in the app's folder,
-//! read as Chromium starts, never polled, and never sent anywhere. Neither engine deletes the
-//! other's data, so going either way loses nothing.
-//!
-//! Settings › Ad blocking offers the choice only in a build whose default is the browser's own, so
-//! no user is offered an engine before it has passed #2111's gate.
-
 use std::rc::Rc;
 
 use gpui::{App, SharedString};
 
-/// The core's switch, which the app gives at every launch.
 pub const SWITCH: &str = "--ad-block-engine";
-/// Given beside the app's own switch. A restart starts the browser again with the switches it was
-/// given, the app's among them, and the app's must not win over a choice made since, as a switch
-/// a check gives does.
 pub const MARK: &str = "--ad-block-engine-by-app";
-/// A check's default for the launch, in place of the build's: not read in a prod build.
 pub const DEFAULT_SWITCH: &str = "--ad-block-default";
-/// The user's choice, in the app's folder.
 pub const FILE: &str = "Ad Blocker";
-/// What a launch runs when the user hasn't chosen.
 pub const DEFAULT: Engine = Engine::UBlockOrigin;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Engine {
     UBlockOrigin,
-    /// The browser's own, adblock-rust on the same lists.
     Native,
 }
 
 impl Engine {
-    /// The switch's and the file's word.
     pub fn word(self) -> &'static str {
         match self {
             Engine::UBlockOrigin => "ublock",
@@ -40,7 +22,6 @@ impl Engine {
         }
     }
 
-    /// The engine `text` names, None for anything else, as a word a newer build wrote.
     pub fn read(text: &str) -> Option<Engine> {
         match text.trim() {
             "ublock" => Some(Engine::UBlockOrigin),
@@ -50,27 +31,19 @@ impl Engine {
     }
 }
 
-/// The last value of `switch` among the arguments `given`, as Chromium keeps a repeated switch's.
 fn value<'a>(given: &'a [String], switch: &str) -> Option<&'a str> {
     let prefix = format!("{switch}=");
     (given.iter().rev()).find_map(|arg| arg.strip_prefix(prefix.as_str()))
 }
 
-/// What a launch runs, decided as Chromium starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Launch {
     pub engine: Engine,
-    /// What it runs when the user hasn't chosen.
     pub default: Engine,
-    /// The app decided, from the user's choice or the default. Otherwise a switch given decided,
-    /// and the user's choice waits until a launch without it.
     pub by_app: bool,
 }
 
 impl Launch {
-    /// From the arguments the process was `given` and the user's `chosen`: a switch given wins, as
-    /// a check's does, unless it's the app's own from before a restart. Then the choice, then the
-    /// default. The core runs its own only for "native", so any other word given is uBlock Origin.
     pub fn new(given: &[String], chosen: Option<Engine>, prod: bool) -> Launch {
         let default = (!prod)
             .then(|| value(given, DEFAULT_SWITCH).and_then(Engine::read))
@@ -91,8 +64,6 @@ impl Launch {
         }
     }
 
-    /// Whether the app passes `arg`, one it was given, on to Chromium: not its own switch and mark
-    /// from the launch before a restart, which it gives again as it decides now.
     pub fn passes(&self, arg: &str) -> bool {
         let switch = arg
             .strip_prefix(SWITCH)
@@ -100,7 +71,6 @@ impl Launch {
         arg != MARK && !(self.by_app && switch)
     }
 
-    /// The switches the app adds.
     pub fn switches(&self) -> Vec<String> {
         match self.by_app {
             true => vec![format!("{SWITCH}={}", self.engine.word()), MARK.into()],
@@ -108,28 +78,21 @@ impl Launch {
         }
     }
 
-    /// Whether Settings offers the choice: once the default is the browser's own.
     pub fn offered(&self) -> bool {
         self.default == Engine::Native
     }
 }
 
-/// What the row keeps the choice with.
 pub trait Host {
-    /// Keeps `engine` for the next launch.
     fn save(&self, engine: Engine);
-    /// Quits and starts again, which runs the engine saved.
     fn restart(&self, cx: &mut App);
 }
 
-/// The restart, in the words Widevine's row has for it.
 pub const RESTART: &str = crate::widevine::RESTART;
 
-/// Settings › Ad blocking's row: a switch for uBlock Origin, and the restart a change waits for.
 pub struct EngineRow {
     host: Rc<dyn Host>,
     launch: Launch,
-    /// What the next launch runs.
     chosen: Engine,
 }
 
@@ -151,12 +114,10 @@ impl EngineRow {
         "Block with uBlock Origin".into()
     }
 
-    /// The switch: on, the next launch blocks with uBlock Origin.
     pub fn on(&self) -> bool {
         self.chosen == Engine::UBlockOrigin
     }
 
-    /// What going one way or the other means, and once the user has chosen, when it happens.
     pub fn detail(&self) -> SharedString {
         let detail = match (self.chosen == self.launch.engine, self.chosen) {
             (true, Engine::Native) => concat!(
@@ -186,12 +147,10 @@ impl EngineRow {
         detail.into()
     }
 
-    /// The restart, once the next launch runs another engine than this one.
     pub fn restart_offered(&self) -> bool {
         self.chosen != self.launch.engine
     }
 
-    /// The switch's click: keeps the choice for the next launch.
     pub fn set(&mut self, on: bool) {
         self.chosen = match on {
             true => Engine::UBlockOrigin,
@@ -200,7 +159,6 @@ impl EngineRow {
         self.host.save(self.chosen);
     }
 
-    /// The restart's click, if the row still offers it: a click can come after the switch went back.
     pub fn restart(&self, cx: &mut App) {
         if self.restart_offered() {
             self.host.restart(cx);
@@ -265,7 +223,6 @@ mod tests {
     fn a_restart_decides_afresh_but_keeps_a_switch_a_check_gave() {
         let first = Launch::new(&[], Some(Engine::Native), false);
         assert_eq!(first.switches(), args(&["--ad-block-engine=native", MARK]));
-        // The user chose uBlock Origin since, and the restart gives the app's switches back.
         let restarted = args(&["--ad-block-engine=native", MARK, "--restore-last-session"]);
         let launch = Launch::new(&restarted, Some(Engine::UBlockOrigin), false);
         assert_eq!(launch.engine, Engine::UBlockOrigin);
@@ -304,7 +261,6 @@ mod tests {
         assert_eq!(Engine::read(""), None);
     }
 
-    /// The app's folder and the restart, recorded.
     #[derive(Default)]
     struct Recorded {
         asked: RefCell<Vec<String>>,
@@ -362,7 +318,6 @@ mod tests {
         cx.update(|cx| row.restart(cx));
         assert_eq!(*host.asked.borrow(), ["save ublock", "restart"]);
 
-        // Forward again from the same row, before the restart, and the restart goes.
         row.set(false);
         assert!(
             !row.restart_offered(),
@@ -374,7 +329,6 @@ mod tests {
             ["save ublock", "restart", "save native"]
         );
 
-        // After the restart, uBlock Origin blocks, and the same row goes forward.
         let host = Rc::new(Recorded::default());
         let given = args(&["--ad-block-default=native"]);
         let launch = Launch::new(&given, Some(Engine::UBlockOrigin), false);

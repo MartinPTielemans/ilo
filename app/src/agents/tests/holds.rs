@@ -1,9 +1,5 @@
-//! A tab the user holds from Claude Code, as it closes, moves or loses its agent while a call
-//! waits on it (held.rs walks every order of these; this is the host carrying them out).
-
 use super::*;
 
-/// Claude Code's handoff of its tab 20, which waits for the user.
 fn handed_off(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, mpsc::Receiver<ToolResult>) {
     let (agents, browser, _) = connected(cx);
     let reason = json!({ "tab": 20, "reason": "Sign in to example.com" });
@@ -19,8 +15,6 @@ fn held_tabs(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<u64> {
         .collect()
 }
 
-/// A held tab that closes ends its hold: the handoff's call is answered then, the card goes, and
-/// the log says it closed. Hearing of it a second time changes nothing.
 #[gpui::test]
 fn a_handed_off_tab_that_closes_answers_the_handoff(cx: &mut TestAppContext) {
     let (agents, browser, handed) = handed_off(cx);
@@ -41,8 +35,6 @@ fn a_handed_off_tab_that_closes_answers_the_handoff(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx).len(), entries);
 }
 
-/// The Space's change can come before the tab is gone, as a page with unload handlers closes:
-/// a tab in no Space closed, and it's said so, not that it moved.
 #[gpui::test]
 fn a_held_tab_in_no_space_closed(cx: &mut TestAppContext) {
     let (agents, browser, handed) = handed_off(cx);
@@ -56,8 +48,6 @@ fn a_held_tab_in_no_space_closed(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "closed");
 }
 
-/// A tab the user kept after a handoff and moved to their own Space is theirs: the agent's ask
-/// for it is answered, the bar stops listing it, and the log says it moved.
 #[gpui::test]
 fn a_kept_tab_moved_to_the_users_space_answers_the_agents_ask(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -88,7 +78,6 @@ fn a_kept_tab_moved_to_the_users_space_answers_the_agents_ask(cx: &mut TestAppCo
     assert_eq!(log(&agents, "claude-code", cx)[0].0, "moved");
 }
 
-/// Another Space's change leaves the agent's held tab as it is.
 #[gpui::test]
 fn another_spaces_change_leaves_a_hold(cx: &mut TestAppContext) {
     let (agents, _, handed) = handed_off(cx);
@@ -101,8 +90,6 @@ fn another_spaces_change_leaves_a_hold(cx: &mut TestAppContext) {
     assert_eq!(held_tabs(&agents, cx), [20]);
 }
 
-/// The agent's client going lets go of its handoff's call, and takes the card away, but the tab
-/// stays the user's.
 #[gpui::test]
 fn an_agent_gone_during_a_handoff_leaves_the_tab_the_users(cx: &mut TestAppContext) {
     let (agents, browser, handed) = handed_off(cx);
@@ -116,15 +103,11 @@ fn an_agent_gone_during_a_handoff_leaves_the_tab_the_users(cx: &mut TestAppConte
     assert_eq!(held_tabs(&agents, cx), [20]);
 }
 
-/// The page the core read on held tab 20, with the steps of the user's it has.
 fn read(agents: &Entity<Agents>, page: HeldPage, cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| agents.held_page(20, page, cx));
     cx.run_until_parked();
 }
 
-/// A hand-off ends by itself once its page moves on (#4361): a sign-in's next steps, a password
-/// then a one-time code, keep it the user's, and a page with neither gives it back. The agent
-/// hears what Hand Back tells it, and the log says the page moved on.
 #[gpui::test]
 fn a_handoff_ends_once_its_page_moves_past_the_sign_in(cx: &mut TestAppContext) {
     let (agents, browser, handed) = handed_off(cx);
@@ -163,7 +146,6 @@ fn a_handoff_ends_once_its_page_moves_past_the_sign_in(cx: &mut TestAppContext) 
     );
 }
 
-/// A page with a CAPTCHA on it is still the user's to do.
 #[gpui::test]
 fn a_captcha_keeps_a_handoff(cx: &mut TestAppContext) {
     let (agents, browser, handed) = handed_off(cx);
@@ -178,8 +160,6 @@ fn a_captcha_keeps_a_handoff(cx: &mut TestAppContext) {
     assert_eq!(held_tabs(&agents, cx), [20]);
 }
 
-/// A tab the user kept after a handoff stays theirs however its page moves on: only the agent's
-/// own hand-off ends by itself.
 #[gpui::test]
 fn a_kept_tab_stays_the_users_as_its_page_moves_on(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -191,8 +171,6 @@ fn a_kept_tab_stays_the_users_as_its_page_moves_on(cx: &mut TestAppContext) {
     assert_eq!(log(&agents, "claude-code", cx).len(), entries);
 }
 
-/// What the core read of held `tab`'s page, given to the app's Agents as the host's held_page
-/// callback gives it (agent_events.rs), with nothing of a view's between.
 pub(super) fn core_read(
     agents: &Entity<Agents>,
     tab: u64,
@@ -206,9 +184,6 @@ pub(super) fn core_read(
     cx.run_until_parked();
 }
 
-/// An outside app's sign-in, handed to the user, ends as they sign in (#4520): the sign-in's page
-/// and its code's keep the app's call waiting, and the page they go on to, with neither, answers it
-/// as Hand Back would, hands the tab back and logs that the page moved on.
 #[gpui::test]
 fn an_outside_apps_hand_off_ends_as_the_user_signs_in(cx: &mut TestAppContext) {
     let (agents, browser, handed) = handed_off(cx);
@@ -218,7 +193,6 @@ fn an_outside_apps_hand_off_ends_as_the_user_signs_in(cx: &mut TestAppContext) {
         ..HeldPage::default()
     };
     core_read(&agents, 20, password, cx);
-    // The code's step comes on the same page, as a later form turns it true.
     let code = HeldPage {
         one_time_code: true,
         ..password

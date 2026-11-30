@@ -3,14 +3,6 @@
   import IloSync
   import Observation
 
-  /// An account made up for development, chosen by the `-fixture` launch argument and compiled into
-  /// debug builds only. It behaves as the real one does: changes change it, and signing in goes
-  /// through each phase. `-fixture-signed-out` starts it at the sign-in, and `-fixture-problem` with
-  /// something wrong to say until the app next comes to the front. `-fixture-pages 8` and
-  /// `-fixture-pins 7` give its first Space that many open pages and pinned tabs, and
-  /// `-fixture-unseen 3` leaves that many of its open pages unseen for two days.
-  /// `-fixture-login http://127.0.0.1:8000` has it keep a made-up login for that site already;
-  /// the logins saved to it are kept until the app quits, and go to no server.
   @Observable
   final class FixtureAccount: IloAccount {
     private(set) var phase: AccountPhase
@@ -22,7 +14,6 @@
     private(set) var spaces: [SyncedSpace] = []
     private var nodes: [SyncedNode] = []
     private var refreshed = false
-    /// The made-up saved logins, with their made-up passwords.
     private var kept: [(login: SavedLogin, password: String)] = []
 
     static let defaultServer = URL(string: "https://sync.fixture.invalid")!
@@ -34,7 +25,6 @@
       "map", "moon", "nest", "oak", "paper", "quiz", "rain", "salt", "tool", "urge", "vase", "wall", "yard", "zone",
     ]
 
-    /// How many open pages and pinned tiles the Work Space has, when not the usual few.
     private let pages: Int?
     private let pins: Int?
 
@@ -79,7 +69,6 @@
       phase = .needsSecret
     }
 
-    /// Any 24 of the fixture's words that end in "zone" open the account.
     func enterRecoveryWords(_ words: String) async throws {
       try? await Task.sleep(for: .milliseconds(600))
       let list = words.split(separator: " ").map(String.init)
@@ -91,7 +80,6 @@
       words.filter { $0.hasPrefix(prefix.lowercased()) }
     }
 
-    /// The made-up other device says yes after three seconds.
     func requestPairing() async {
       pairing = .waiting(code: "4821 9037")
       try? await Task.sleep(for: .seconds(3))
@@ -117,7 +105,6 @@
       isSyncing = true
       try? await Task.sleep(for: .milliseconds(300))
       isSyncing = false
-      // The launch's own refresh leaves it to be read.
       if refreshed { problem = nil }
       refreshed = true
     }
@@ -170,7 +157,6 @@
         nodes.insert(old, at: 0)
         return old
       }
-      // As the account does it: a new node, last among the Space's pinned tabs and in no folder.
       let node = SyncedNode(
         id: UUID().uuidString.lowercased(), kind: .pin, space: space, name: old.name, url: old.url, title: old.title, icon: old.icon)
       nodes.append(node)
@@ -215,7 +201,6 @@
         SyncedNode(id: "folder-1", kind: .folder, space: "work", name: "Reviews"),
         SyncedNode(id: "pin-2", kind: .pin, space: "work", parent: "folder-1", name: "Peer review", url: page("https://en.wikipedia.org/wiki/Peer_review")),
         SyncedNode(id: "pin-3", kind: .pin, space: "work", parent: "folder-1", name: "Reserved domains", url: page("https://www.iana.org/domains/reserved")),
-        // Its page links to another site, which opens as a Peek.
         SyncedNode(id: "pin-4", kind: .pin, space: "work", name: "Roadmap", url: page("https://www.iana.org/help/example-domains")),
         SyncedNode(id: "today:4", kind: .today, space: "home", url: page("https://en.wikipedia.org/wiki/Bread"), title: "Bread"),
         SyncedNode(id: "pin-5", kind: .pin, space: "home", name: "Weather", url: page("https://www.yr.no/en")),
@@ -234,7 +219,6 @@
             SyncedNode(id: "today:\($0.offset + 1)", kind: .today, space: "work", url: page($0.element.0), title: $0.element.1)
           }, at: 0)
       }
-      // The first ones stay as they are, so the Space isn't emptied.
       let today = nodes.indices.filter { nodes[$0].space == "work" && nodes[$0].kind == .today }
       for index in today.suffix(Self.count("-fixture-unseen") ?? 0) { nodes[index].seen = Date.now.addingTimeInterval(-2 * 24 * 3600) }
       if let count = pins {
@@ -244,7 +228,6 @@
           ("Archive", "https://archive.org/"), ("Weather", "https://www.yr.no/en"), ("Wiktionary", "https://en.wiktionary.org/"),
           ("Wikidata", "https://www.wikidata.org/"), ("Python docs", "https://docs.python.org/3/"), ("Swift", "https://www.swift.org/"),
         ]
-        // The folder and its tabs stay, as one of the tiles.
         nodes.removeAll { $0.space == "work" && $0.kind == .pin && $0.parent == nil }
         nodes.append(
           contentsOf: pins.prefix(max(0, count - 1)).enumerated().map {
@@ -253,7 +236,6 @@
       }
     }
 
-    /// The number after a launch argument.
     private static func count(_ flag: String) -> Int? {
       let arguments = ProcessInfo.processInfo.arguments
       guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
@@ -261,7 +243,6 @@
     }
   }
 
-  /// Saved passwords as an account has them, all made up and kept in memory.
   extension FixtureAccount: IloPasswords {
     private func realm(of site: URL) -> String? {
       phase == .ready ? LoginOffer.origin(of: site).map { $0 + "/" } : nil

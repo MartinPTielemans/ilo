@@ -12,8 +12,6 @@ TEST(DialogTakeBackRule, ThePageUnderTheDialogStillHoldingItGivesItBack) {
 }
 
 TEST(DialogTakeBackRule, APressInThePaneBesideKeepsTheKeyboardThere) {
-  // The window made key focuses the dialog's page, then the press focuses the page beside, both
-  // before the dialog's turn comes.
   Turns turns;
   const uint64_t under = turns.Took();
   const uint64_t beside = turns.Took();
@@ -29,5 +27,5 @@ TEST(DialogTakeBackRule, TheDialogsPagePressedAgainTakesItBack) {
   EXPECT_TRUE(turns.Holds(again));
 }
 
-}  // namespace
-}  // namespace browser_core::dialog_take_back_rule
+}
+}

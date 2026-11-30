@@ -1,22 +1,12 @@
-# Runs each CI job only for the paths it covers (.github/scripts/ci-changes.cjs), and ends in one
-# Check that passes when every job passed or was rightly skipped, so Check is the one status a
-# branch rule needs. Detection fails open: if the change can't be read, every job runs. Adapted
-# from T3 Code (https://github.com/pingdotgg/t3code, MIT) at commit
-# 570d4b03eef879bd60be3d74444046858c94dacd.
-#
-# Every job here runs on GitHub's runners. The self-hosted engine runner never takes a pull request.
 name: CI
 
 on:
-  # Branches only: an engine release's tag, pushed with the owner's token, starts nothing here.
   push:
     branches: ['**']
   pull_request:
 
 permissions: {}
 
-# A pull request's run checks all of it, so a newer one replaces it. A push checks only what it
-# added, so none is cancelled.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -24,7 +14,6 @@ concurrency:
 jobs:
   changes:
     name: Changes
-    # A pull request from a branch here already ran on its push.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -40,7 +29,6 @@ jobs:
       mobile_ios: ${{ steps.proven.outputs.mobile_ios }}
       site: ${{ steps.detect.outputs.site }}
     steps:
-      # History without file contents, for the merge base, and only the files the decision reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -63,22 +51,15 @@ jobs:
             core/public/browser_core.h
           sparse-checkout-cone-mode: false
 
-      # The comparison detect uses, and the engines use, proven on the core's header first.
       - run: tools/core-same-test.sh
-      # And the night's commit, which the engines it's paired with decide (#2697).
       - run: tools/nightly-commit-test.sh
-      # And the engine a checkout takes, the batch's at its landing (#2913).
       - run: tools/engine-fetch-test.sh
-      # And that an install of a release is offered the next by each updater's own rule (#4086).
       - run: tools/update-order-test.sh
-      # And the gate's answer for paths whose jobs aren't plain from their directory (#3800).
       - run: node --test .github/scripts/ci-changes.test.cjs
 
       - id: detect
         uses: ./.github/actions/ci-changes
 
-      # A push to main whose tree a branch's push already passed a job on skips that job, saying
-      # which run passed it (#2198). Check counts it as rightly skipped, as its output is false.
       - id: proven
         env:
           GH_TOKEN: ${{ github.token }}
@@ -102,8 +83,6 @@ jobs:
             fi
             echo "$job=$needed" >> "$GITHUB_OUTPUT"
           done
-          # app-windows.yml runs by itself on main, on a fork's pull request and once a pull
-          # request is labelled queue:ready, so here only a branch's push calls it.
           [ "$BRANCH_PUSH" = true ] || APP_WINDOWS=false
           echo "app_windows=$APP_WINDOWS" >> "$GITHUB_OUTPUT"
 
@@ -113,7 +92,6 @@ jobs:
     if: needs.changes.outputs.core_linux == 'true'
     permissions:
       contents: read
-      # The core's pack, from an Engine on Linux run.
       actions: read
     uses: ./.github/workflows/core-linux.yml
 
@@ -125,9 +103,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/app-mac.yml
 
-  # What only Windows compiles, before the pull request's queue:ready (#2556's link error reached
-  # the integrator's trial, with every check green). actions: read is its proven job's, which a
-  # called workflow can't have unless the caller grants it, though it runs only on main.
   app_windows:
     name: UI on Windows
     needs: changes
@@ -139,8 +114,6 @@ jobs:
     with:
       from_ci: true
 
-  # The iPhone app, for a change to mobile/ or to what it reads of the desktop's, and for no other
-  # (.github/scripts/ci-changes.cjs). A change to mobile/ alone runs this and none of the jobs above.
   mobile_ios:
     name: ilo for iPhone
     needs: changes
@@ -149,9 +122,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/mobile-ios.yml
 
-  # The website, for a change to site/ and for no other, and none of the jobs above for it. On a
-  # push to main it deploys too (site.yml), so it's never in the proven skip: main is what the site
-  # serves.
   site:
     name: Site
     needs: changes
@@ -161,14 +131,9 @@ jobs:
     uses: ./.github/workflows/site.yml
     with:
       deploy: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    # Only the ilobrowser.com environment holds them, and only site.yml's deploy job sets it.
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-  # To hook in app-linux.yml or engine-windows.yml: replace its push and pull_request triggers with
-  # `on: workflow_call`, add a job like core_linux gated on needs.changes.outputs.app_linux (or
-  # engine_windows), and add the job to Check's needs. The job's key must match its output's name.
 
   check:
     name: Check
@@ -183,7 +148,6 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          # A job may skip only when `changes` said it wasn't needed.
           echo "$RESULTS" | jq -e '.changes.outputs as $gates
             | all(to_entries[];
                 .value.result == "success"

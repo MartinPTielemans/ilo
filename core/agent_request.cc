@@ -56,11 +56,9 @@ constexpr net::NetworkTrafficAnnotationTag kAgentRequest =
         policy_exception_justification: "Only for agents the user connected."
       })");
 
-// The most of an answer's body the app is given.
 constexpr size_t kMaxBody = 1 << 20;
 constexpr base::TimeDelta kTimeout = base::Seconds(30);
 
-// The requests sent, until each answers.
 std::map<uint64_t, std::unique_ptr<network::SimpleURLLoader>>& Sent() {
   static base::NoDestructor<std::map<uint64_t, std::unique_ptr<network::SimpleURLLoader>>> sent;
   return *sent;
@@ -91,13 +89,11 @@ void Answered(uint64_t request, std::optional<std::string> body) {
   const int status = head && head->headers ? head->headers->response_code() : 0;
   const int error = loader->NetError();
   const std::optional<network::URLLoaderCompletionStatus>& completion = loader->CompletionStatus();
-  // A redirect to another site, which the request's same-origin mode fails.
   if (completion && completion->cors_error_status &&
       completion->cors_error_status->cors_error == network::mojom::CorsError::kDisallowedByMode) {
     Fail(request, status, "It redirects to another site, so it stopped there.");
     return;
   }
-  // With partial results, a body past the most the app is given fails so, with what came of it.
   const bool cut = error == net::ERR_INSUFFICIENT_RESOURCES && body;
   std::string why;
   if (error != net::OK && !cut) {
@@ -110,7 +106,7 @@ void Answered(uint64_t request, std::optional<std::string> body) {
   Report(request, response);
 }
 
-}  // namespace
+}
 
 void RefuseAgentRequest(uint64_t request, std::string why, bc_agent_failure failure) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -127,8 +123,6 @@ void SendAgentRequest(content::WebContents& contents,
                       std::string body) {
   content::RenderFrameHost* frame = contents.GetPrimaryMainFrame();
   const url::Origin origin = frame->GetLastCommittedOrigin();
-  // A page from a site, never an error page, the browser's or a sandboxed one, whose origins are
-  // opaque: the request is the page's own, with its cookies, so it needs the page's site.
   if (origin.opaque() ||
       (origin.scheme() != url::kHttpScheme && origin.scheme() != url::kHttpsScheme)) {
     RefuseAgentRequest(request,
@@ -145,8 +139,6 @@ void SendAgentRequest(content::WebContents& contents,
     RefuseAgentRequest(request, "Agents can't send " + method + " requests, as pages can't.");
     return;
   }
-  // The address the user was asked about, which the app resolved against the page it saw: a tab
-  // that went to another site since sends nothing.
   const GURL target(url);
   if (!target.is_valid() || !origin.IsSameOriginWith(target)) {
     RefuseAgentRequest(request, "The tab's page is on " + origin.Serialize() +
@@ -166,8 +158,6 @@ void SendAgentRequest(content::WebContents& contents,
       RefuseAgentRequest(request, "The header \"" + std::string(name) + "\" isn't a valid one.");
       return;
     }
-    // Those the browser sets, as for the page's own requests, and the sign-in a page's script
-    // could set but an agent mustn't see or send.
     if (!net::HttpUtil::IsSafeHeader(name, value) ||
         base::EqualsCaseInsensitiveASCII(name, "authorization")) {
       RefuseAgentRequest(request, "Agents can't set the " + std::string(name) +
@@ -183,8 +173,6 @@ void SendAgentRequest(content::WebContents& contents,
   }
   sent->url = target;
   sent->method = method;
-  // As the page's own fetch to its site: its cookies, its site as the first party, its address as
-  // the referrer, and never across sites, even by a redirect.
   sent->credentials_mode = network::mojom::CredentialsMode::kInclude;
   sent->mode = network::mojom::RequestMode::kSameOrigin;
   sent->destination = network::mojom::RequestDestination::kEmpty;
@@ -200,7 +188,6 @@ void SendAgentRequest(content::WebContents& contents,
   std::unique_ptr<network::SimpleURLLoader> loader =
       network::SimpleURLLoader::Create(std::move(sent), kAgentRequest);
   if (!body.empty()) {
-    // The app gives the type in the headers, as the agent asked or for JSON.
     loader->AttachStringForUpload(std::move(body));
   }
   loader->SetAllowHttpErrorResults(true);
@@ -213,4 +200,4 @@ void SendAgentRequest(content::WebContents& contents,
       base::BindOnce(&Answered, request), kMaxBody);
 }
 
-}  // namespace browser_core
+}

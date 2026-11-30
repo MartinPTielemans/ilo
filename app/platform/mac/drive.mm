@@ -1,282 +1,3 @@
-// Test driver for check.sh. With BROWSER_DRIVE=1 the app reads one command per line on stdin
-// and posts the matching AppKit events to its own window. They go through the same AppKit path
-// as real input (hit testing, first responder changes, key equivalents) without touching the
-// owner's mouse or keyboard. Input methods are system-wide, so instead of switching the owner's,
-// the driver has a scripted one of its own.
-//
-//   click <x> <y> [cmd] [shift] [alt] [ctrl]
-//                                         left click, in points from the window's top-left
-//                                         corner, with those modifiers held
-//   doubleclick <x> <y>                   two left clicks, the second with a click count of 2
-//   rightclick <x> <y>                    a right click
-//   middleclick <x> <y>                   a click of the middle button, a mouse's wheel
-//   sideclick <x> <y> back|forward        a click of a mouse's back or forward side button
-//   clickkey <x> <y>                      a left click in the key window, such as the command bar
-//   doubleclickkey <x> <y>                two left clicks in the key window, as doubleclick
-//   rightclickkey <x> <y>                 a right click in the key window
-//   drag <x> <y> <x2> <y2>                presses at (x, y), moves to (x2, y2) and lets go
-//   dragkey <x> <y> <x2> <y2>             as drag, in the key window, such as Settings
-//   press <x> <y> [cmd] [shift] [alt]     presses at (x, y), for a drag in steps, with those keys
-//                                         held, as dragto and release take them too
-//   rightpress, rightdragto, rightrelease <x> <y>
-//                                         as press, dragto and release, with the right button,
-//                                         as a press-drag-release through a context menu
-//   dragto <x> <y>                        moves the pointer pressed to (x, y)
-//   release <x> <y>                       lets go of it at (x, y)
-//   move <x> <y>                          moves the pointer to (x, y), without a button down
-//   cursor <x> <y> [<name>]               moves the pointer to (x, y), a negative x from the window's
-//                                         right edge, and logs the cursor the app has and the view
-//                                         the point hits, as "browser: cursor <name> over <view
-//                                         class>". With <name> (arrow, ibeam, hand, left-right, left,
-//                                         right, up-down) it waits, moving again each time, for that
-//                                         cursor, then logs what it has (#4455)
-//   key <key> [cmd] [shift] [alt] [ctrl]  <key> is a lowercase letter, a digit, ".", "-", "+",
-//                                         "[", "]", return, escape, tab, space, backspace,
-//                                         delete (forward), pageup, pagedown, up, down, left,
-//                                         right, f12 or f10. "+" is on "-"'s key, as on a Danish
-//                                         keyboard
-//   keydown <key> [repeat]                <key>, as key names it, going down, or with repeat the
-//                                         repeat the keyboard sends while it's held, to the key
-//                                         window then, as a held key's repeats go
-//   keyup <key>                           <key> let go
-//   flags [cmd] [shift] [alt] [ctrl]      the modifiers held from now, as each changed one's own
-//                                         key going down or up; key holds them only for its own key
-//   type <text>                           the characters key has, a capital as its letter with
-//                                         shift, each as its own key down and up
-//   insert <text>                         commits <text>, any characters, to the key window's
-//                                         text input, as the character palette does for an emoji.
-//                                         The app's asking for the palette only logs "browser:
-//                                         character palette shown"
-//   scroll <x> <y> <dy> <count>           <count> trackpad scroll events at (x, y), each moving
-//                                         the content up by <dy> points, at a trackpad's pace
-//   swipe <x> <y> <dx> <dy> <count> [<rest>]
-//                                         two fingers at (x, y): <count> trackpad scroll events,
-//                                         each <dx> points right and <dy> down, from the touch's
-//                                         start, then its end after <rest> ms more, else at once
-//   pageswipe <x> <y> back|forward        a swipe between pages at (x, y), as three fingers or
-//                                         a mouse's swipe send one, handed to the host's monitor
-//   wheel <x> <y> <dx>                    a mouse wheel's tick across at (x, y), <dx> lines right
-//   dragover <x> <y> [url|file|text|tab <s>]
-//                                         a drag from another app at (x, y), carrying the URL,
-//                                         the file at the path or the text <s>, or tab <s>, as a
-//                                         tab's row dragged from another of the app's windows
-//                                         carries it (host_drag_tab), handed to the view
-//                                         AppKit would hand it to, which it logs with whether it
-//                                         takes it, as "browser: drag over <view class> taken"
-//   dragdrop <x> <y> [url|file|text <s>]  lets go of that drag there, as dragover, then logs
-//                                         "browser: drag dropped" or "browser: drag refused"
-//   dragleave                             takes the drag away, as cancelled
-//   resize <width> <height>               resizes the window, keeping its top-left corner
-//   resizekey <width> <height>            as resize, the key window's content, such as Settings
-//   fullscreen                            enters or leaves full screen, like the green button
-//   display add <width> <height> [main]   plugs in a second display of that size in points, a
-//                                         virtual one, the main one with the menu bar if main
-//                                         says so, as an external monitor often is, logging "browser: display added at <x>
-//                                         <y> <width> <height>" in place's terms, or "browser:
-//                                         display not added: <why>"
-//   display remove                        pulls it out again, logging "browser: display removed"
-//                                         once AppKit's screens no longer have it
-//   minimize                              minimizes the window to the Dock, or brings it back
-//   hide                                  hides the app, as ⌘H does, or brings it back
-//   active                                posts the app's became-active notification, as coming
-//                                         back to it from another app does, such as from System
-//                                         Settings, which a run can't do: macOS lets no background
-//                                         process make an app active, and a hidden app on a runner
-//                                         with nothing else in front stays the active one
-//   yield <pid>                           hands the app's activation to the app of process <pid>,
-//                                         another copy of the app, as the Little ilo window does
-//                                         to the app behind it, logging "browser: yielded to
-//                                         <pid>": the active app may give it away, though no
-//                                         background process can take it
-//   place <x> <y> <width> <height>        moves and resizes the window to that frame, in points
-//                                         from the main display's top-left corner
-//   screen                                logs the screen the app opens windows on, the main
-//                                         display or with BROWSER_DISPLAY=builtin the Mac's own
-//                                         (host_screens), as "browser: screen at <x> <y> <width>
-//                                         <height>" in place's terms, so a check places windows
-//                                         there and not on the main display it may be kept off,
-//                                         after "browser: screen visible <x> <y> <width> <height>",
-//                                         its visible area in the same terms
-//   order                                 logs the browser windows on screen front to back and
-//                                         the key one, as "browser: order window <n> window <m>
-//                                         …, key window <n>|none", numbered as window numbers
-//                                         them, the driven one too, after each one's frame, as
-//                                         "browser: frame window <n> <x> <y> <width> <height>"
-//                                         in place's terms
-//   desktop                               logs the browser windows on the desktop shown, as
-//                                         "browser: desktop shown window <n> window <m> …",
-//                                         numbered as order numbers them
-//   layout                                logs the frames of the window's views and child
-//                                         windows, the centres of its close, minimize and
-//                                         zoom buttons, the frame of the page that has the
-//                                         keyboard, as "browser: layout keyboard <x>,<y>
-//                                         <w>x<h>" or "none", and whether it's full screen, as
-//                                         "browser: layout full screen <0|1>"
-//   state                                 nothing, for the done line's report
-//   needsyou <agent>                      does what a click on task <agent>'s needs-you
-//                                         notification does once it has brought the app
-//                                         forward: its card's click, with no click on a window
-//   reopen                                sends the app the reopen Apple Event, as a click on
-//                                         the Dock's icon or a second launch does, through
-//                                         AppKit's handler to the app's delegate
-//   title [<text>]                        logs the key window's title, as "browser: key window
-//                                         titled <title>", such as a window of Chrome's. With
-//                                         <text>, once the title has it, for up to 10 s, as a
-//                                         window Chrome opens takes the keyboard and its title a
-//                                         moment after the command that opens it; else "browser:
-//                                         no key window titled <text>, windows <title> | <title>",
-//                                         the app's windows shown, the key one marked "(key)"
-//   pasteboard                            logs the text on the run's pasteboard, which stands in
-//                                         for the clipboard, as "browser: pasteboard text <text>",
-//                                         after its types, as "browser: pasteboard types <types>"
-//   savepanel <path>                      picks <path> in the save panel the app began, once it
-//                                         has, through the panel's completion handler, logging
-//                                         "browser: save panel answered", or "browser: no save
-//                                         panel" if none begins within 5 s. The driver keeps each
-//                                         save panel the app begins off screen, logging "browser:
-//                                         save panel offers <name> in <folder>"
-//   savecancel                            ends the save panel the app began as its Cancel does,
-//                                         once it has, logging "browser: save panel cancelled",
-//                                         or "browser: no save panel" if none begins within 5 s
-//   openpanel <path>                      picks <path> in the next open panel the app begins,
-//                                         as a page's own Choose File… begins one, through the
-//                                         panel's completion handler, keeping it off screen,
-//                                         logging "browser: open panel armed", then "browser: open
-//                                         panel answered" once it has. With none armed, an open
-//                                         panel is the user's to answer as before
-//   front                                 logs which of the app's windows other apps take for
-//                                         the one in front, as "browser: front <first>, main
-//                                         <window>, key <window>, ax focused <window>, ax main
-//                                         <window>". <first> is its first window on screen at
-//                                         the normal level in the window server's order, which
-//                                         T3 Code's window capture takes. Each is "driven",
-//                                         "window <n>" for another browser window, "none", or
-//                                         "<class> <width>x<height> <accessibility role>"
-//   onscreen                              logs the sizes of the app's windows the window server
-//                                         lists on screen and not clear, as "browser: onscreen
-//                                         <width>x<height> …"
-//   levels                                logs the driven window's level and its child windows',
-//                                         front first, as "browser: levels window <level>,
-//                                         <class> <level>, …"
-//   alive mark | <n>                      mark marks the browser windows open now, logging
-//                                         "browser: alive marked <count>"; <n> waits up to 10 s
-//                                         for at most <n> of them still in memory and logs
-//                                         "browser: alive <count> of <marked>": a closed one
-//                                         nothing holds is freed
-//   menuback                              orders ilo's menu's window in, hidden, at the level it
-//                                         went over the page at, as something did after its hide
-//                                         on the owner's Mac (#4506), and logs "browser: menu
-//                                         window ordered back in"
-//   stack                                 logs the windows on screen at the normal level over
-//                                         the driven one and overlapping it, front first, down
-//                                         to it, as Windows' driver does, as "browser: stack
-//                                         <window>, …, driven": each as front names it, or
-//                                         another app's as "other <its process's name>"
-//   backdrop <grey>|off                   a window of the driver's in <grey> (0–255, sRGB) behind
-//                                         the browser window and 100 points past its edges, for
-//                                         the window's material to blur something known. Each
-//                                         frame it draws logs "browser: backdrop <grey> drawn,
-//                                         window at <x>,<y> <w>x<h> on <w>x<h>": the browser
-//                                         window's frame and its screen's size, in points from
-//                                         that screen's top left
-//   menu <title>                          chooses the main menu's item titled <title>, in a
-//                                         submenu too, or in the submenu <title> names first
-//                                         as "Submenu › Item"
-//   menubar <menu>                        logs the items of the main menu's <menu>, as
-//                                         "browser: menu bar <menu>: <titles>", enabled as
-//                                         AppKit would show them now, written as "menu shown"
-//                                         writes a menu's, and chooses none
-//   dock [<title>]                        chooses the Dock menu's item titled <title>, the menu
-//                                         the Dock icon's right click opens, or with none logs
-//                                         its items, as "browser: dock menu <titles>"
-//   statusitem [click | capture <path>]   logs whether the menu bar has Little ilo's button,
-//                                         "browser: status item shown" or "none", or clicks it,
-//                                         or draws it to a PNG at <path>, logged as "browser:
-//                                         status item captured <w>x<h>"
-//   openmenu <menu>                       opens the main menu's <menu>, the same menu the menu
-//                                         bar opens, near the window's top left, tracked until
-//                                         dismiss or choose closes it. Commands still come in
-//                                         while it's open, as with any menu
-//   choose <title>                        chooses the item titled <title> in the menu a right
-//                                         click showed, the page's too, or the button in the
-//                                         alert shown, Chrome's too
-//   dismiss                               closes the menu a right click or openmenu showed,
-//                                         choosing none
-//   makekey <overlay>                     makes the window of <overlay>, such as theme picker,
-//                                         key at its next hide, as its fade out starts, as
-//                                         AppKit can, logging "browser: made <overlay> key"
-//   ime on|ko|off                         the scripted input method, for keys to the UI or the
-//                                         page, Chromium's or Safari's engine's: on, letters add
-//                                         to a composition, space converts it to 日本語, return
-//                                         commits it and escape cancels it; ko, a 2-set Korean
-//                                         keyboard, where gksrmf types 한글, and any other key
-//                                         commits and goes on
-//   window <n> [behind]                   drives the n-th browser window opened, from 1, from
-//                                         now, bringing it to the front with the keyboard as a
-//                                         click on it does, logging "browser: drive window <n>",
-//                                         or with behind leaving it where it is, for the pointer
-//                                         over a window behind another (#1432)
-//   agentspace <agent> <name>             makes a Space named <name> for the agent with the id
-//                                         <agent> and the name <name>, as agent code will once
-//                                         there is some, logging "browser: made space <space> for
-//                                         agent <agent>"
-//   agentopen <agent> <url>               the agent opens <url> in a tab of its Space, as its
-//                                         MCP tool does, logging "browser: agent <agent> opened
-//                                         <tab>"
-//   agentnavigate <agent> <tab> <url>     the agent loads <url> in its tab, as its MCP tool's
-//                                         navigate does, logging "browser: agent <agent>
-//                                         navigated <tab>: <0|1>", whether the core took it
-//   agentmayact <agent> <tab> [action]    logs whether the agent may do the action, "navigate" if none,
-//                                         to the tab, as "browser: agent <agent> may act on
-//                                         <tab>: <0|1>", and if not "browser: agent <agent>
-//                                         refused <tab>: <reason>"
-//   agentrelease <agent> <tab>            the agent releases the tab, as agent code will, logging
-//                                         "browser: agent <agent> released <tab>: <0|1>", whether
-//                                         it had a session there
-//   agentdisconnect <agent>               the agent's client disconnects, logging "browser: agent
-//                                         <agent> disconnected, <n> sessions ended"
-//   takeback <tab>                        the user takes the tab back from its agent, logging
-//                                         "browser: took back <tab>: <0|1>"
-//   age <seconds>                         makes every tab look <seconds> longer unseen, as hours
-//                                         later, for the next tab shown to unload those
-//                                         bc_unload_idle_tabs lets go. From then each check logs
-//                                         "browser: idle tabs checked" once it's done
-//   battery <percent> plugged|unplugged   the battery reads that from now, with
-//                                         --battery-for-testing (core/battery_saver.h)
-//   pip                                   finds a video's Picture in Picture window, the Mini
-//                                         Player, and logs "browser: pip at <x> <y> <width>
-//                                         <height>" in place's terms as it is and each time it
-//                                         moves or resizes, then "browser: pip gone", or
-//                                         "browser: pip none" without one
-//   pip move <x> <y>                      moves the pointer to (x, y) from its top-left, as move
-//                                         does in the browser window
-//   pip doubleclick <x> <y>               double-clicks it at (x, y) from its top-left
-//   pip wheel <x> <y> <notches> [cmd]     scrolls over it at (x, y) as a trackpad does, 120
-//                                         points a notch, down for content moving up, with the
-//                                         modifiers named
-//   pip press, pip dragto, pip release <x> <y>
-//                                         as press, dragto and release, in the Mini Player, at
-//                                         points from its top-left corner as it was at the press
-//   pip drag <x> <y> <dx> <dy> <ms>       presses there, moves by (dx, dy) in <ms> at 60 moves a
-//                                         second, as a hand does, and lets go a sixtieth after
-//   pip key                               makes the Mini Player key with no press, as VoiceOver
-//                                         does
-//   pair <tab> pin|confirm|passkey        a Bluetooth device <tab>'s page pairs with asks for its
-//                                         PIN, whether to pair, or whether its passkey matches, as
-//                                         bc_tab_pair_for_testing
-//
-// Clicks, drags and moves go to the app's window on top at that point of the browser window
-// driven, such as the sidebar reveal over its edge, scrolls and layout to the browser window
-// driven, and keys and clickkey to the key window. It logs "browser: drive <n>: <command>" when
-// command n arrives and "browser: drive <n> done, key <window class>, focus <view class>, active
-// <0|1>, marked <location,length|none>" once AppKit has handled its events, "browser: menu tracked
-// <titles>" as a menu AppKit tracks opens, such as DevTools' page's, "browser: modal shown <texts
-// and buttons>" as an alert does, "browser: desktop space changed" once macOS has slid to
-// another Space, "browser: window resigned key" and "browser: window became key" as the browser
-// window driven loses the keyboard and has it back, and "browser: app activated <bundle
-// id|unbundled>, windows <level:size...>" as another app becomes the active one. A page ignores
-// clicks while the app isn't the active app, and macOS doesn't let a background process make it
-// active.
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
 
@@ -295,11 +16,8 @@
 #include "../host.h"
 #include "menu_window.h"
 
-// host.mm's menu bar button for Little ilo, nil while it's off.
 NSStatusBarButton* HostLittleStatusButton();
 
-// A drag from another app, as AppKit describes it to the view under the pointer: what it carries
-// and where it is.
 @interface DriveDrag : NSObject
 @property(nonatomic) NSPasteboard* draggingPasteboard;
 @property(nonatomic) NSPoint draggingLocation;
@@ -315,11 +33,8 @@ NSStatusBarButton* HostLittleStatusButton();
 }
 @end
 
-// The backdrop command's grey. It logs each frame it draws, since the browser window's material
-// blurs it only once that frame is on screen.
 @interface DriveBackdropView : NSView
 @property(nonatomic) int level;
-// Where the browser window is, for the log.
 @property(nonatomic, copy) NSString* place;
 @end
 
@@ -330,7 +45,6 @@ NSStatusBarButton* HostLittleStatusButton();
                         blue:self.level / 255.0
                        alpha:1] setFill];
   NSRectFill(rect);
-  // On the main queue's next turn, once AppKit has handed the frame to the window server.
   NSString* line = [NSString stringWithFormat:@"browser: backdrop %d drawn, %@", self.level,
                                               self.place];
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -339,10 +53,6 @@ NSStatusBarButton* HostLittleStatusButton();
 }
 @end
 
-// CoreGraphics' virtual display, a private class display tools such as DeskPad use: the only way
-// to plug a second display in and pull it out again without a cable, as when a window's display
-// goes away (#415). No SDK header has it, so it's declared here, and the display command looks
-// the classes up at run time, so a macOS without them fails the command, not the launch.
 @interface CGVirtualDisplayDescriptor : NSObject
 @property(retain, nonatomic) dispatch_queue_t queue;
 @property(retain, nonatomic) NSString* name;
@@ -371,36 +81,24 @@ NSStatusBarButton* HostLittleStatusButton();
 - (BOOL)applySettings:(CGVirtualDisplaySettings*)settings;
 @end
 
-// host.mm's: where this driver's pointer last was, which host_pointer answers.
 extern NSPoint g_driven_pointer;
 extern bool g_driven_pointer_known;
-// host.mm's, for makekey.
 bool HostMakeOverlayKey(const char* name);
-// menu_window.mm's.
 bool HostIsMenuWindow(NSWindow* window);
 
 namespace {
 
-// The Mini Player pip last found, while it's there.
 __weak NSWindow* g_pip;
-// Its top-left corner on screen, AppKit's way up, at pip's press, while the press holds it.
 NSPoint g_pip_held_at;
 bool g_pip_held = false;
 
-// Whether the last key was a ⌃Tab walk's, or one of its later keys with ⌃, such as ⌃→. A left
-// click then comes with ⌃, as a hand holds ⌃ through a click on the switcher's row (#3340) and as
-// the other OSes' drivers keep it. Other input, flags and a key without ⌃ end it.
 bool g_walk_ctrl = false;
 
-// +[NSEvent mouseLocation], which Chromium's move loop moves a window by, and AppKit's own: while
-// pip holds the Mini Player, the driver's pointer, as the loop would follow a hand's.
 NSPoint (*g_mouse_location)(id, SEL);
 NSPoint MouseLocation(id self, SEL selector) {
   return g_pip_held ? g_driven_pointer : g_mouse_location(self, selector);
 }
 
-// A video's Picture in Picture window: Chrome's own, floating over the others, as no other window
-// of the app's floats but its children, such as a prompt's bubble.
 NSWindow* MiniPlayer() {
   for (NSWindow* window in NSApp.windows) {
     if (window.visible && !window.parentWindow && window.level >= NSFloatingWindowLevel &&
@@ -418,7 +116,6 @@ void LogPip(NSWindow* window) {
           NSHeight(frame));
 }
 
-// A character typed with ⇧, such as + or ?, has its key's code on a US keyboard.
 const std::map<std::string, unsigned short> kKeyCodes = {
     {"a", 0},  {"s", 1},  {"d", 2},  {"f", 3},  {"h", 4},  {"g", 5},       {"z", 6},
     {"x", 7},  {"c", 8},  {"v", 9},  {"b", 11}, {"q", 12}, {"w", 13},      {"e", 14},
@@ -431,12 +128,8 @@ const std::map<std::string, unsigned short> kKeyCodes = {
     {"pageup", 116}, {"pagedown", 121}, {"/", 44}, {"?", 44}, {"=", 24}, {"&", 26}, {"_", 27},
     {":", 41}, {"@", 19}, {"!", 18}, {"(", 25}, {")", 29}, {"%", 23}, {"#", 20}, {"f12", 111},
     {"f10", 109}, {"f6", 97},
-    // ⇧2 on the Danish and German layouts, whose ⌃⇧2 types it (#3522).
     {"\"", 19},
 };
-// AppKit's characters for the arrows are NSUpArrowFunctionKey to NSRightArrowFunctionKey, and for
-// the others NSDeleteFunctionKey, NSPageUpFunctionKey, NSPageDownFunctionKey, NSF12FunctionKey,
-// NSF10FunctionKey and NSF6FunctionKey.
 const std::map<std::string, std::string> kCharacters = {
     {"return", "\r"},
     {"tab", "\t"},
@@ -455,24 +148,16 @@ const std::map<std::string, std::string> kCharacters = {
     {"f6", "\xEF\x9C\x89"},
 };
 
-// Marks the end of a command's events. AppKit handles events in the order they were posted.
 constexpr short kDoneSubtype = 0x5350;
-// Posted after pip's release, so the press holds the Mini Player till AppKit has the release.
 constexpr short kPipLetGoSubtype = 0x5351;
 
-// The window the backdrop command puts behind the browser window.
 NSWindow* g_backdrop;
 
-// The menu AppKit tracks, such as the context menu of DevTools' page, which Chrome shows. choose
-// picks from it when none of the app's own menus is showing.
 __weak NSMenu* g_tracked;
 
-// The window a full-screen transition AppKit announced is moving, and which way, until it's done.
 __weak NSWindow* g_full_screen_window;
 bool g_full_screen_entering = false;
 
-// One step of that transition, on the uptime clock the core's and the app's lines read. A "resized"
-// step has the window's content size.
 void LogFullScreenStep(bool entering, const char* step, NSWindow* window) {
   const double ms = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6;
   g_full_screen_entering = entering;
@@ -486,10 +171,8 @@ void LogFullScreenStep(bool entering, const char* step, NSWindow* window) {
   }
 }
 
-// The display the display command added, until it takes it away. Letting go of it removes it.
 CGVirtualDisplay* g_display;
 
-// The screen AppKit has for display |display|, or nil.
 NSScreen* ScreenOf(unsigned display) {
   for (NSScreen* screen in NSScreen.screens) {
     if ([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue] == display) {
@@ -499,7 +182,6 @@ NSScreen* ScreenOf(unsigned display) {
   return nil;
 }
 
-// Calls |then| once AppKit's screens are as |ready| wants, with true, or with false after 10 s.
 void AwaitScreens(bool (^ready)(void), void (^then)(bool)) {
   __block bool finished = false;
   __block id observer;
@@ -526,8 +208,6 @@ void AwaitScreens(bool (^ready)(void), void (^then)(bool)) {
   });
 }
 
-// Makes display |display| the main one, with the menu bar, and the main one before it its right
-// neighbour, until the app quits, as an external monitor set as the main display is.
 void MakeMain(unsigned display, void (^then)(bool)) {
   const CGDirectDisplayID before = CGMainDisplayID();
   CGDisplayConfigRef config;
@@ -549,9 +229,6 @@ void MakeMain(unsigned display, void (^then)(bool)) {
       then);
 }
 
-// Adds a display of |width| × |height| points, beside the others, the main one if |main|, and logs
-// where, as "browser: display added at <x> <y> <width> <height>" in place's terms, or why it
-// couldn't.
 void AddDisplay(unsigned width, unsigned height, bool main, void (^done)(void)) {
   Class descriptor_class = NSClassFromString(@"CGVirtualDisplayDescriptor");
   Class settings_class = NSClassFromString(@"CGVirtualDisplaySettings");
@@ -567,7 +244,6 @@ void AddDisplay(unsigned width, unsigned height, bool main, void (^done)(void)) 
   descriptor.name = @"Drive";
   descriptor.maxPixelsWide = width;
   descriptor.maxPixelsHigh = height;
-  // About 100 points an inch, as an external monitor's.
   descriptor.sizeInMillimeters = CGSizeMake(width * 0.254, height * 0.254);
   descriptor.vendorID = 0xb0c;
   descriptor.productID = 0x415;
@@ -604,12 +280,8 @@ void AddDisplay(unsigned width, unsigned height, bool main, void (^done)(void)) 
       });
 }
 
-// The browser window the window command picked, from 0.
 size_t g_driven = 0;
 
-// First run's window while it's on screen, at a new profile's first launch or played again from
-// Help over a browser window, since the user's input goes there then; else the browser window
-// driven, once it's on screen.
 NSWindow* MainWindow() {
   if (NSWindow* first_run = (__bridge NSWindow*)host_first_run_window()) {
     return first_run;
@@ -618,8 +290,6 @@ NSWindow* MainWindow() {
   return window.visible ? window : nil;
 }
 
-// Where the driver's pointer last was, on screen, AppKit's way up, which host_pointer answers in a
-// driven run: its events move no real pointer, which stays wherever the desktop's is.
 void Pointed(NSWindow* window, NSPoint location) {
   g_driven_pointer = [window convertPointToScreen:location];
   g_driven_pointer_known = true;
@@ -642,7 +312,6 @@ void PostMouse(NSWindow* window,
                                    eventNumber:0
                                     clickCount:count
                                       pressure:1];
-  // AppKit gives every event it makes button 0, and GPUI takes the button from the number.
   const bool right = type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp;
   if (right || type == NSEventTypeOtherMouseDown || type == NSEventTypeOtherMouseUp) {
     CGEventRef numbered = CGEventCreateCopy(event.CGEvent);
@@ -654,17 +323,12 @@ void PostMouse(NSWindow* window,
   [NSApp postEvent:event atStart:NO];
 }
 
-// A mouse event at (x, y) from the Mini Player's top-left corner as it was at the press, which it
-// may have moved from since.
 void PostPip(NSWindow* window, NSEventType type, double x, double y) {
   const NSPoint in = [window convertPointFromScreen:NSMakePoint(g_pip_held_at.x + x,
                                                                 g_pip_held_at.y - y)];
   PostMouse(window, type, in.x, NSHeight(window.frame) - in.y, 1);
 }
 
-// Hands |move| to the owner of every tracking area in |view| and under it that asks for moves and
-// holds the pointer, as AppKit does with the window server's moves and not with posted ones, but
-// to |hit|, which has it.
 void TrackMove(NSView* view, NSEvent* move, NSView* hit) {
   if (view.hiddenOrHasHiddenAncestor) {
     return;
@@ -688,7 +352,6 @@ void TrackMove(NSView* view, NSEvent* move, NSView* hit) {
   }
 }
 
-// (x, y) in |from| as a point in |to|, each from its window's top-left corner.
 void Convert(NSWindow* from, NSWindow* to, double* x, double* y) {
   NSPoint screen = [from convertPointToScreen:NSMakePoint(*x, NSHeight(from.frame) - *y)];
   NSPoint at = [to convertPointFromScreen:screen];
@@ -696,11 +359,6 @@ void Convert(NSWindow* from, NSWindow* to, double* x, double* y) {
   *y = NSHeight(to.frame) - at.y;
 }
 
-// The window of the app's that the pointer at (x, y) in |browser| is over, as the window server
-// picks it: the top one there, such as the sidebar reveal over the browser window's edge. A window
-// that clicks pass through, such as the command bar's shadow, is skipped, as the server skips it.
-// Another app's window is skipped too, such as a notification over the top right corner, since the
-// driver posts only to the app's own windows.
 NSWindow* WindowAt(NSWindow* browser, double x, double y) {
   NSPoint screen = [browser convertPointToScreen:NSMakePoint(x, NSHeight(browser.frame) - y)];
   NSInteger number = 0;
@@ -719,10 +377,6 @@ NSWindow* WindowAt(NSWindow* browser, double x, double y) {
   return browser;
 }
 
-// Each window of the app's but |browser| over (x, y) in it, as a click there went to |browser|:
-// whether the window server lists it at that point and whether it lets the mouse through. That
-// tells a window that let a click through, such as a toast's before the pointer is on its plate,
-// from one the lookup missed (#3611).
 void LogPassed(NSWindow* browser, double x, double y) {
   NSPoint screen = [browser convertPointToScreen:NSMakePoint(x, NSHeight(browser.frame) - y)];
   NSMutableSet<NSNumber*>* listed = [NSMutableSet set];
@@ -747,10 +401,6 @@ void LogPassed(NSWindow* browser, double x, double y) {
   }
 }
 
-// Moves the pointer to (x, y) from |target|'s top-left, without a button down. It goes to the view
-// under the pointer and to the tracking areas holding it, as a real move does, which is how GPUI's
-// view, under the page's, hears the pointer over the page. It's also posted, for the app's event
-// monitors.
 void MoveIn(NSWindow* target, double x, double y) {
   NSEvent* move = [NSEvent mouseEventWithType:NSEventTypeMouseMoved
                                      location:NSMakePoint(x, NSHeight(target.frame) - y)
@@ -775,7 +425,6 @@ void Click(NSWindow* window, double x, double y, int count, NSEventModifierFlags
   PostMouse(window, NSEventTypeLeftMouseUp, x, y, count, flags);
 }
 
-// The window's own close, minimize or zoom button at (x, y), in points from its top-left corner.
 NSButton* TitleButtonAt(NSWindow* window, double x, double y) {
   for (NSWindowButton kind : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
     NSButton* button = [window standardWindowButton:kind];
@@ -790,9 +439,6 @@ NSButton* TitleButtonAt(NSWindow* window, double x, double y) {
   return nil;
 }
 
-// A left click, or with the window's own button there, that button pressed as a click ends in it:
-// the button tracks a posted click in a loop of its own, after which the done line's event never
-// came, so a check waiting on it hung though the window had closed.
 void ClickOrPress(NSWindow* window, double x, double y, NSEventModifierFlags flags) {
   if (NSButton* button = TitleButtonAt(window, x, y)) {
     if (button.enabled) {
@@ -803,7 +449,6 @@ void ClickOrPress(NSWindow* window, double x, double y, NSEventModifierFlags fla
   Click(window, x, y, 1, flags);
 }
 
-// The modifiers named in the rest of |words|: cmd, shift, alt and ctrl.
 NSEventModifierFlags Modifiers(std::istringstream& words) {
   NSEventModifierFlags flags = 0;
   std::string modifier;
@@ -817,7 +462,6 @@ NSEventModifierFlags Modifiers(std::istringstream& words) {
   return flags;
 }
 
-// Posts |key| to |window| as |types|, each a repeat if |repeat| says so.
 bool Key(NSWindow* window,
          const std::string& key,
          NSEventModifierFlags flags,
@@ -829,18 +473,13 @@ bool Key(NSWindow* window,
   }
   auto special = kCharacters.find(key);
   NSString* characters = @((special == kCharacters.end() ? key : special->second).c_str());
-  // A keyboard reports ⇧ with a letter as the capital, even ignoring modifiers, and AppKit matches
-  // the menu's key equivalents by it.
   if ((flags & NSEventModifierFlagShift) && key.size() == 1 && key[0] >= 'a' && key[0] <= 'z') {
     characters = characters.uppercaseString;
   }
-  // And with a digit as what ⇧ makes of it on the US layout, so ⌃⇧1 isn't the menu's ⌃1 (#3214).
   if ((flags & NSEventModifierFlagShift) && key.size() == 1 && key[0] >= '0' && key[0] <= '9') {
     static constexpr char kShifted[] = ")!@#$%^&*(";
     characters = [NSString stringWithFormat:@"%c", kShifted[key[0] - '0']];
   }
-  // The keyboard marks arrow keys as function and keypad keys, and the keys above them as function
-  // keys.
   if (key == "up" || key == "down" || key == "left" || key == "right") {
     flags |= NSEventModifierFlagFunction | NSEventModifierFlagNumericPad;
   } else if (key == "delete" || key == "pageup" || key == "pagedown" || key == "f12" ||
@@ -863,30 +502,19 @@ bool Key(NSWindow* window,
   return true;
 }
 
-// AppKit has no maker for scroll events, so they start as Quartz events, and AppKit reads their
-// window and their position in it from data no public call sets. Without both, AppKit drops the
-// event. Field 51 is where an NSEvent made with a window number keeps it; CGEventSetWindowLocation
-// is a private CoreGraphics call. Fine for a test driver, never for the browser.
 constexpr CGEventField kWindowNumberField = (CGEventField)51;
 extern "C" void CGEventSetWindowLocation(CGEventRef event, CGPoint location);
-// needs_you_host.rs: what a needs-you notification's click does for a task.
 extern "C" void browser_drive_needs_you_clicked(const char* agent);
 
-}  // namespace
+}
 
-// host.mm's, as AppKit has no way to make a swipe event of one's own.
 bool SwipeBetweenPages(NSWindow* window, NSPoint in_window, bool back);
 
 namespace {
 
-// Trackpads report about every 8 ms while a finger moves. Each event carries pixel deltas, as a
-// trackpad's do, so Chromium scrolls by exactly that much instead of animating a wheel tick.
-// The drag dragover holds, on a pasteboard of its own, and the view it's over.
 DriveDrag* g_drag;
 NSView* g_drag_view;
 
-// The view AppKit hands a drag at |location|, in the window's coordinates, to: the deepest one
-// there registered for something the drag carries.
 NSView* DragDestination(NSWindow* window, NSPoint location, NSPasteboard* pasteboard) {
   NSView* view = [window.contentView.superview hitTest:location];
   NSSet* carried = [NSSet setWithArray:pasteboard.types];
@@ -898,7 +526,6 @@ NSView* DragDestination(NSWindow* window, NSPoint location, NSPasteboard* pasteb
   return nil;
 }
 
-// Ends the drag, at the view it's over, and lets go of its pasteboard.
 void EndDrag() {
   id<NSDraggingDestination> view = (id<NSDraggingDestination>)g_drag_view;
   if ([view respondsToSelector:@selector(draggingEnded:)]) {
@@ -909,8 +536,6 @@ void EndDrag() {
   g_drag_view = nil;
 }
 
-// Moves the drag to (x, y), from the window's top-left corner, starting it with what |words| say
-// it carries if there's none, and returns whether the view there takes it.
 bool DragOver(NSWindow* window, double x, double y, std::istringstream& words) {
   if (!g_drag) {
     std::string kind, text;
@@ -924,7 +549,6 @@ bool DragOver(NSWindow* window, double x, double y, std::istringstream& words) {
     } else if (kind == "text") {
       [pasteboard setString:value forType:NSPasteboardTypeString];
     } else if (kind == "tab") {
-      // As host_drag_tab carries one from another of the app's windows.
       [pasteboard setString:[NSString stringWithFormat:@"%d %@", getpid(), value]
                     forType:@"dev.ilo.browser.tab"];
     } else {
@@ -976,8 +600,6 @@ void Scroll(NSWindow* window, double x, double y, double dy, int count, void (^d
   dispatch_resume(timer);
 }
 
-// Two fingers, as a trackpad reports them: a touch that begins, moves, rests for |rest_ms| and
-// ends, with the phases AppKit reads from Quartz's field.
 void Swipe(NSWindow* window, double x, double y, double dx, double dy, int count, int rest_ms,
            void (^done)(void)) {
   long window_number = window.windowNumber;
@@ -1009,29 +631,19 @@ void Swipe(NSWindow* window, double x, double y, double dx, double dy, int count
   dispatch_resume(timer);
 }
 
-// The scripted input method makes the calls a Japanese one makes, at the same point: while the
-// view handles the key. GPUI hands keys to the input context, Chromium's page view interprets them
-// itself, and WebKit's asks the input context without waiting, so each gets its own hook. The
-// composition is nil when there isn't one.
 bool g_ime_on = false;
 NSString* g_composition;
 IMP g_handle_event;
 IMP g_interpret_key_events;
 IMP g_handle_event_by_input_method;
 
-// ime ko's 2-set (dubeolsik) Korean keyboard, as macOS's 2-Set Korean makes the calls (#2457):
-// each key rebuilds the syllable it composes, a key that can't join it commits it and starts the
-// next, and a vowel after a final consonant takes that consonant into the next syllable (핫 then
-// ㅔ gives 하 and 세). Any other key commits what's composing and goes on to the view, return
-// too, unlike Japanese input; backspace takes the last letter off. Only the plain consonants and
-// vowels, without the compound ones, which "한글" and "안녕하세요" don't need.
 bool g_korean = false;
 struct Jamo {
   char key;
-  unichar alone;  // Its compatibility letter, for it composing alone.
-  int initial;    // As a syllable's first consonant, or -1 for a vowel.
-  int final;      // As its last, or 0.
-  int vowel;      // As its vowel, or -1 for a consonant.
+  unichar alone;
+  int initial;
+  int final;
+  int vowel;
 };
 constexpr Jamo kJamo[] = {
     {'r', 0x3131, 0, 1, -1},   {'s', 0x3134, 2, 4, -1},   {'e', 0x3137, 3, 7, -1},
@@ -1044,7 +656,6 @@ constexpr Jamo kJamo[] = {
     {'y', 0x315B, -1, 0, 12},  {'n', 0x315C, -1, 0, 13},  {'b', 0x3160, -1, 0, 17},
     {'m', 0x3161, -1, 0, 18},  {'l', 0x3163, -1, 0, 20},
 };
-// The syllable composing: its first consonant, vowel and last consonant, each null if none.
 const Jamo* g_first = nullptr;
 const Jamo* g_vowel = nullptr;
 const Jamo* g_last = nullptr;
@@ -1069,7 +680,6 @@ void MarkKorean(id<NSTextInputClient> client) {
        replacementRange:NSMakeRange(NSNotFound, 0)];
 }
 
-// Commits |first|, |vowel| and |last| as a syllable, and composes nothing.
 void CommitKorean(id<NSTextInputClient> client,
                   const Jamo* first,
                   const Jamo* vowel,
@@ -1091,7 +701,7 @@ bool KoreanKey(id<NSTextInputClient> client, NSEvent* event) {
     if (!g_composition) {
       return false;
     }
-    if (event.keyCode == 51) {  // backspace
+    if (event.keyCode == 51) {
       if (g_last) {
         g_last = nullptr;
       } else if (g_first && g_vowel) {
@@ -1117,7 +727,6 @@ bool KoreanKey(id<NSTextInputClient> client, NSEvent* event) {
   } else if (g_first && !g_vowel) {
     g_vowel = jamo;
   } else {
-    // The last consonant moves on to start the syllable this vowel is in.
     const Jamo* moving = g_last;
     if (g_composition) {
       CommitKorean(client, g_first, g_vowel, nullptr);
@@ -1129,7 +738,6 @@ bool KoreanKey(id<NSTextInputClient> client, NSEvent* event) {
   return true;
 }
 
-// Returns false for a key the input method leaves to the view.
 bool ImeKey(id<NSTextInputClient> client, NSEvent* event) {
   constexpr NSEventModifierFlags kShortcut =
       NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption;
@@ -1147,15 +755,15 @@ bool ImeKey(id<NSTextInputClient> client, NSEvent* event) {
   }
   NSRange none = NSMakeRange(NSNotFound, 0);
   switch (event.keyCode) {
-    case 36:  // return
+    case 36:
       [client insertText:g_composition replacementRange:none];
       g_composition = nil;
       return true;
-    case 53:  // escape
+    case 53:
       [client setMarkedText:@"" selectedRange:NSMakeRange(0, 0) replacementRange:none];
       g_composition = nil;
       return true;
-    case 49:  // space selects the whole conversion, as a real one does
+    case 49:
       g_composition = @"日本語";
       [client setMarkedText:g_composition
               selectedRange:NSMakeRange(0, g_composition.length)
@@ -1180,8 +788,6 @@ BOOL HandleEvent(NSTextInputContext* context, SEL selector, NSEvent* event) {
   return ((BOOL (*)(id, SEL, NSEvent*))g_handle_event)(context, selector, event);
 }
 
-// WebKit's page view, which the core loads only when a tab first shows a page in Safari's engine,
-// so it's looked up as each key comes.
 void HandleEventByInputMethod(NSTextInputContext* context,
                               SEL selector,
                               NSEvent* event,
@@ -1222,22 +828,13 @@ void HookIme() {
   }
 }
 
-// The system's character palette would go on the owner's screen, as their input method would
-// switch, so the driver stands in for it: the app logs that it asked for it, and insert commits
-// what the palette would.
 void OrderFrontCharacterPalette(id, SEL, id) {
   fprintf(stderr, "browser: character palette shown\n");
 }
 
-// The run's pasteboard, which stands in for the clipboard, so a page's or DevTools' copy and paste
-// never touch the owner's. Chromium asks for the clipboard both ways.
 NSPasteboard* g_pasteboard;
 IMP g_pasteboard_with_name;
 
-// The save panel the app began and its completion handler, which the driver answers as the user
-// would pick in it. A save panel runs out of process, where its -ok: raises "not implemented" and
-// its window can't be driven, so the driver keeps it off screen and ends it the way the panel
-// itself does, through the handler, with the URL it says the user picked.
 NSSavePanel* g_save_panel;
 void (^g_save_panel_done)(NSModalResponse);
 NSURL* g_save_panel_url;
@@ -1247,7 +844,6 @@ IMP g_begin_sheet;
 IMP g_panel_url;
 
 void BeginPanel(NSSavePanel* self, SEL selector, void (^done)(NSModalResponse)) {
-  // An open panel, such as the import's, is the user's to answer as before, or openpanel's.
   if ([self isKindOfClass:NSOpenPanel.class]) {
     ((void (*)(id, SEL, void (^)(NSModalResponse)))g_begin_panel)(self, selector, done);
     return;
@@ -1258,8 +854,6 @@ void BeginPanel(NSSavePanel* self, SEL selector, void (^done)(NSModalResponse)) 
           self.nameFieldStringValue.UTF8String ?: "", self.directoryURL.path.UTF8String ?: "");
 }
 
-// Chrome begins a download's panel as a sheet on the browser window, which the driver keeps off
-// screen too: its view is out of process, where a posted escape never reaches it.
 void BeginSheet(NSSavePanel* self, SEL selector, NSWindow* parent,
                 void (^done)(NSModalResponse)) {
   if ([self isKindOfClass:NSOpenPanel.class]) {
@@ -1277,11 +871,6 @@ NSURL* PanelURL(NSSavePanel* self, SEL selector) {
   return ((NSURL * (*)(id, SEL)) g_panel_url)(self, selector);
 }
 
-// The file the driver picks in the next open panel the app begins (openpanel), and the panel it
-// answered with it, whose URLs are that file's while the panel's handler runs. An open panel runs
-// out of process as a save panel does, so the driver keeps it off screen and ends it the way the
-// panel itself does, through the handler. Its methods are hooked on its own class, which may
-// inherit them from a save panel's, so each keeps what it had.
 NSString* g_open_panel_path;
 NSOpenPanel* g_open_panel;
 NSURL* g_open_panel_url;
@@ -1290,7 +879,6 @@ IMP g_open_begin_panel;
 IMP g_open_begin_sheet;
 IMP g_open_urls;
 
-// Answers |panel| with the armed file once its begin has returned, as the user's pick would.
 void AnswerOpenPanel(NSOpenPanel* panel, void (^done)(NSModalResponse)) {
   NSURL* url = [NSURL fileURLWithPath:g_open_panel_path isDirectory:NO];
   g_open_panel_path = nil;
@@ -1298,7 +886,6 @@ void AnswerOpenPanel(NSOpenPanel* panel, void (^done)(NSModalResponse)) {
     g_open_panel = panel;
     g_open_panel_url = url;
     fprintf(stderr, "browser: open panel answered\n");
-    // The app's handler reads the panel's URLs as it runs.
     done(NSModalResponseOK);
     g_open_panel = nil;
     g_open_panel_url = nil;
@@ -1313,7 +900,6 @@ void OpenBeginPanel(NSOpenPanel* self, SEL selector, void (^done)(NSModalRespons
   AnswerOpenPanel(self, done);
 }
 
-// Chrome begins a page's open panel as a sheet on the browser window.
 void OpenBeginSheet(NSOpenPanel* self, SEL selector, NSWindow* parent,
                     void (^done)(NSModalResponse)) {
   if (!g_open_panel_path) {
@@ -1331,8 +917,6 @@ NSArray<NSURL*>* OpenPanelURLs(NSOpenPanel* self, SEL selector) {
   return ((NSArray<NSURL*>* (*)(id, SEL))g_open_urls)(self, selector);
 }
 
-// Puts |imp| in |kind|'s own method for |selector|, whether it had one or inherited it, keeping
-// what it had in |before|. Once a class: each panel of it after the first finds it hooked.
 void HookOwn(Class kind, SEL selector, IMP imp, IMP* before) {
   Method method = class_getInstanceMethod(kind, selector);
   IMP had = method_getImplementation(method);
@@ -1353,7 +937,6 @@ NSOpenPanel* OpenPanel(id self, SEL selector) {
   return panel;
 }
 
-// The panel's class may be one AppKit picks for it, so it's hooked as the app makes its first.
 NSSavePanel* SavePanel(id self, SEL selector) {
   NSSavePanel* panel = ((NSSavePanel * (*)(id, SEL)) g_save_panel_class)(self, selector);
   Class kind = object_getClass(panel);
@@ -1375,7 +958,6 @@ NSSavePanel* SavePanel(id self, SEL selector) {
   return panel;
 }
 
-// The name of the cursor the app has, as `cursor` logs it.
 const char* CursorName() {
   NSCursor* now = NSCursor.currentCursor;
   struct {
@@ -1396,10 +978,6 @@ const char* CursorName() {
   return "other";
 }
 
-// Moves the pointer to (x, y) in `window` and logs the cursor the app has, and the view the point
-// hits, which says whether the page's view covers it. With `want` it moves again until the
-// cursor is that one (tracking areas and cursor rects answer a move on the next turn of the run
-// loop), up to `tries` times.
 void AwaitCursor(NSWindow* window, double x, double y, std::string want, int tries,
                  void (^done)(void)) {
   NSWindow* target = WindowAt(window, x, y);
@@ -1423,9 +1001,6 @@ void AwaitCursor(NSWindow* window, double x, double y, std::string want, int tri
                  });
 }
 
-// Logs the key window's title once it has |text|, for up to 10 s, or the app's windows if none
-// does: a window Chrome opens, such as undocked DevTools, takes the keyboard a moment after the
-// command that opens it, and its page's title after that.
 void AwaitKeyTitle(NSString* text, int tries, void (^done)(void)) {
   NSString* title = NSApp.keyWindow.title ?: @"";
   if (text.length == 0 || [title containsString:text]) {
@@ -1452,13 +1027,9 @@ void AwaitKeyTitle(NSString* text, int tries, void (^done)(void)) {
                  });
 }
 
-// The browser windows "alive mark" marked, held weakly, so a freed one leaves, and how many it
-// marked.
 NSHashTable<NSWindow*>* g_alive_marked;
 NSUInteger g_alive_marked_count;
 
-// Logs how many of the marked windows are still in memory once at most |most| are, or after
-// |tries| tenths of a second: a closed window is freed a moment after its close.
 void AwaitAlive(NSUInteger most, int tries, void (^done)(void)) {
   const NSUInteger count = g_alive_marked.allObjects.count;
   if (count <= most || tries == 0) {
@@ -1473,16 +1044,12 @@ void AwaitAlive(NSUInteger most, int tries, void (^done)(void)) {
                  });
 }
 
-// Picks |path| in the save panel the app began, once it has, which may be a moment after the app
-// asked for it: for up to 5 s.
-// With no |path|, as its Cancel.
 void AnswerSavePanel(NSString* path, int tries, void (^done)(void)) {
   if (g_save_panel_done) {
     void (^answer)(NSModalResponse) = g_save_panel_done;
     g_save_panel_done = nil;
     g_save_panel_url = path ? [NSURL fileURLWithPath:path isDirectory:NO] : nil;
     fprintf(stderr, "browser: save panel %s\n", path ? "answered" : "cancelled");
-    // The app's handler reads the panel's URL as it runs.
     answer(path ? NSModalResponseOK : NSModalResponseCancel);
     g_save_panel = nil;
     g_save_panel_url = nil;
@@ -1512,11 +1079,8 @@ NSPasteboard* PasteboardWithName(id self, SEL selector, NSPasteboardName name) {
                                                                                   name);
 }
 
-// Frames are in points from the content view's bottom-left corner. A plain NSView and the core's
-// window view only hold others, so the views in them are listed instead.
 void AppendViews(NSMutableString* line, NSView* content, NSView* parent) {
   for (NSView* view in parent.subviews) {
-    // Views that only hold others: the core's, and the UI's that GPUI's is in.
     NSString* name = NSStringFromClass(view.class);
     if (view.class == NSView.class || [name isEqual:@"BrowserCoreWindowView"] ||
         [name isEqual:@"HostUIView"]) {
@@ -1528,7 +1092,6 @@ void AppendViews(NSMutableString* line, NSView* content, NSView* parent) {
                        NSMinX(frame), NSMinY(frame), NSWidth(frame), NSHeight(frame)];
     if (view.layer.masksToBounds && view.layer.cornerRadius > 0) {
       [line appendFormat:@" radius %.0f", view.layer.cornerRadius];
-      // The core's engine rounds pages on the continuous curve the window's corner has.
       if ([view.layer.cornerCurve isEqual:kCACornerCurveContinuous]) {
         [line appendString:@" continuous"];
       }
@@ -1536,7 +1099,6 @@ void AppendViews(NSMutableString* line, NSView* content, NSView* parent) {
   }
 }
 
-// A window as the front command names it.
 NSString* Describe(id element) {
   if (!element) {
     return @"none";
@@ -1558,7 +1120,6 @@ NSString* Describe(id element) {
                                     window.accessibilityRole];
 }
 
-// The app's first window on screen at the normal level, front to back, as another app finds it.
 id FirstNormalWindow() {
   NSArray* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
       kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
@@ -1579,7 +1140,6 @@ void Layout(NSWindow* window) {
       stringWithFormat:@"browser: layout content %.0fx%.0f", NSWidth(content.bounds),
                        NSHeight(content.bounds)];
   AppendViews(line, content, content);
-  // As the spec gives them: points from the window's top-left corner.
   [line appendString:@"\nbrowser: layout buttons"];
   for (NSWindowButton type :
        {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
@@ -1591,10 +1151,8 @@ void Layout(NSWindow* window) {
     NSRect frame = [button convertRect:button.bounds toView:nil];
     [line appendFormat:@" %.1f,%.1f", NSMidX(frame), NSHeight(window.frame) - NSMidY(frame)];
   }
-  // Child windows, such as the find bar: from the content's top-left corner, and their size.
   NSRect bounds = [window contentRectForFrameRect:window.frame];
   for (NSWindow* child in window.childWindows) {
-    // The command bar's shadow stays a child while the bar is hidden, at alpha 0, showing nothing.
     if (child.alphaValue == 0) {
       continue;
     }
@@ -1603,8 +1161,6 @@ void Layout(NSWindow* window) {
                        NSMinX(frame) - NSMinX(bounds), NSMaxY(bounds) - NSMaxY(frame),
                        NSWidth(frame), NSHeight(frame)];
   }
-  // The page whose view has the keyboard, by its frame as the views' above, which tells a split
-  // view's pages apart where the done line's class can't.
   NSResponder* responder = window.firstResponder;
   NSView* page = [responder isKindOfClass:NSView.class] ? (NSView*)responder : nil;
   while (page && ![NSStringFromClass(page.class) isEqual:@"WebContentsViewCocoa"]) {
@@ -1622,8 +1178,6 @@ void Layout(NSWindow* window) {
   fprintf(stderr, "%s\n", line.UTF8String);
 }
 
-// Chooses the item titled |title| in |menu| or its submenus, such as View › Developer, or with
-// "Submenu › Item", the item in the submenu so titled, where the same title is elsewhere too.
 bool ChooseMenuItem(NSMenu* menu, NSString* title) {
   NSRange split = [title rangeOfString:@" › "];
   if (split.location != NSNotFound) {
@@ -1653,7 +1207,6 @@ bool ChooseMenuItem(NSMenu* menu, NSString* title) {
   return false;
 }
 
-// Chooses the enabled item titled |title| in the menu AppKit tracks, and closes the menu.
 bool ChooseTracked(NSString* title) {
   NSMenu* menu = g_tracked;
   NSInteger index = [menu indexOfItemWithTitle:title];
@@ -1665,7 +1218,6 @@ bool ChooseTracked(NSString* title) {
   return true;
 }
 
-// The text fields' and buttons' views in |view|, in the order AppKit lays them out.
 void ModalTexts(NSView* view, NSMutableArray<NSView*>* texts) {
   if ([view isKindOfClass:NSTextField.class] || [view isKindOfClass:NSButton.class]) {
     [texts addObject:view];
@@ -1675,7 +1227,6 @@ void ModalTexts(NSView* view, NSMutableArray<NSView*>* texts) {
   }
 }
 
-// Presses the button titled |title| in the window AppKit runs modally, such as Chrome's own alerts.
 bool ChooseModal(NSString* title) {
   NSMutableArray<NSView*>* texts = [NSMutableArray array];
   ModalTexts(NSApp.modalWindow.contentView, texts);
@@ -1688,15 +1239,11 @@ bool ChooseModal(NSString* title) {
   return false;
 }
 
-// Calls |done| once the command's events are posted. Returns false, without calling it, for a
-// command it can't do.
 bool Run(const std::string& line, void (^done)(void)) {
   NSWindow* window = MainWindow();
   std::istringstream words(line);
   std::string action;
   words >> action;
-  // Input but a left click or a key ends a ⌃Tab walk's ⌃ (g_walk_ctrl); key and flags see to it
-  // themselves.
   static const char* const kInput[] = {
       "pip",         "click",        "rightclick",    "middleclick",    "doubleclick",
       "clickkey",    "sideclick",    "rightclickkey", "doubleclickkey", "drag",
@@ -1749,13 +1296,10 @@ bool Run(const std::string& line, void (^done)(void)) {
       if (!(words >> notches)) {
         return false;
       }
-      // In points, as a trackpad's, so Chromium takes the distance as it is rather than as a
-      // mouse's lines, and the Mini Player moves with it as the content would.
       CGEventRef event = CGEventCreateScrollWheelEvent2(nullptr, kCGScrollEventUnitPixel, 1,
                                                         (int32_t)(-notches * 120), 0, 0);
       CGEventSetIntegerValueField(event, kWindowNumberField, pip.windowNumber);
       CGEventSetWindowLocation(event, CGPointMake(x, y));
-      // AppKit's modifier flags are Quartz's bits.
       CGEventSetFlags(event, (CGEventFlags)Modifiers(words));
       Pointed(pip, NSMakePoint(x, NSHeight(pip.frame) - y));
       [NSApp postEvent:[NSEvent eventWithCGEvent:event] atStart:NO];
@@ -1776,8 +1320,6 @@ bool Run(const std::string& line, void (^done)(void)) {
         PostPip(pip, step == "dragto" ? NSEventTypeLeftMouseDragged : NSEventTypeLeftMouseUp, x,
                 y);
       }
-      // Held till AppKit has dequeued the release, so the drags before it follow the driver's
-      // pointer.
       if (step == "release") {
         [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
                                             location:NSZeroPoint
@@ -1799,8 +1341,6 @@ bool Run(const std::string& line, void (^done)(void)) {
       g_pip_held = false;
       return false;
     }
-    // Off the main thread, so each move comes a sixtieth after the last, as the move loop runs
-    // its own.
     const int steps = std::max(1, ms * 60 / 1000);
     std::thread([=] {
       for (int at = 1; at <= steps + 1; at++) {
@@ -1837,7 +1377,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     done();
     return true;
   }
-  // Before the window's lookup, which finds no window out of sight.
   if (action == "minimize") {
     NSWindow* driven = (__bridge NSWindow*)host_browser_window(g_driven);
     if (driven.miniaturized) {
@@ -1861,8 +1400,6 @@ bool Run(const std::string& line, void (^done)(void)) {
       return false;
     }
     NSRunningApplication* to = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
-    // Once this didn't find a copy that had been running and active for 25 s (#3921): macOS's
-    // list of running apps is its other way to find one, and a line says which found it.
     if (!to) {
       for (NSRunningApplication* each in NSWorkspace.sharedWorkspace.runningApplications) {
         if (each.processIdentifier == pid) {
@@ -1880,7 +1417,6 @@ bool Run(const std::string& line, void (^done)(void)) {
               pid, up ? "is up" : "isn't");
       return false;
     }
-    // Always, as the app needs macOS 15 (build.sh), but mac-syntax.yml compiles for macOS 11.
     if (@available(macOS 14, *)) {
       [NSApp yieldActivationToApplication:to];
       [to activateFromApplication:NSRunningApplication.currentApplication options:0];
@@ -1926,7 +1462,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     return false;
   }
   if (action == "reopen") {
-    // One sent to the app itself goes to its handler at once.
     NSAppleEventDescriptor* reopen = [NSAppleEventDescriptor
         appleEventWithEventClass:kCoreEventClass
                          eventID:kAEReopenApplication
@@ -1949,8 +1484,6 @@ bool Run(const std::string& line, void (^done)(void)) {
       return false;
     }
     NSWindow* target = WindowAt(window, x, y);
-    // A click that another window of the app's takes, such as one AppKit puts over a full-screen
-    // window, says which, since a check's click that does nothing logs nothing else (#1090).
     if (target != window) {
       const NSRect frame = target.frame;
       fprintf(stderr, "browser: drive click went to %s %ld at %.0f,%.0f %.0fx%.0f\n",
@@ -2005,8 +1538,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     done();
     return true;
   }
-  // A mouse's side buttons are the window server's buttons 3 and 4, which AppKit and GPUI read as
-  // back and forward.
   if (action == "sideclick") {
     double x, y;
     std::string way;
@@ -2051,7 +1582,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     if (!key || !(words >> x >> y >> x2 >> y2)) {
       return false;
     }
-    // Halfway first, so the view sees the drag start before it ends.
     PostMouse(key, NSEventTypeLeftMouseDown, x, y, 1);
     PostMouse(key, NSEventTypeLeftMouseDragged, (x + x2) / 2, (y + y2) / 2, 1);
     PostMouse(key, NSEventTypeLeftMouseDragged, x2, y2, 1);
@@ -2073,7 +1603,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     done();
     return true;
   }
-  // A drag in steps goes to the window the press went to, as AppKit sends it.
   static NSWindow* pressed;
   if (action == "rightpress" || action == "rightdragto" || action == "rightrelease") {
     double x, y;
@@ -2126,7 +1655,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     done();
     return true;
   }
-  // As scroll, in the window with the keyboard, such as Settings', as clickkey clicks there.
   if (action == "scroll" || action == "scrollkey") {
     double x, y, dy;
     int count;
@@ -2191,7 +1719,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     if (!(words >> x >> y >> dx)) {
       return false;
     }
-    // To the window under the point, as a click goes, such as the sidebar out over the page.
     NSWindow* target = WindowAt(window, x, y);
     Convert(window, target, &x, &y);
     CGEventRef event =
@@ -2233,11 +1760,8 @@ bool Run(const std::string& line, void (^done)(void)) {
     if (host_screens(visible, 1) < 1) {
       return false;
     }
-    // What the app's own AppKit leaves of the screen, which a zoom fills (#2633).
     fprintf(stderr, "browser: screen visible %.0f %.0f %.0f %.0f\n", visible[0], visible[1],
             visible[2], visible[3]);
-    // host_screens gives the screen's visible area, from the main display's top-left; the screen
-    // holding its middle is the one.
     const CGFloat top = NSHeight(NSScreen.screens.firstObject.frame);
     const NSPoint middle =
         NSMakePoint(visible[0] + visible[2] / 2, top - visible[1] - visible[3] / 2);
@@ -2255,7 +1779,6 @@ bool Run(const std::string& line, void (^done)(void)) {
   if (action == "order") {
     NSMutableString* order = [NSMutableString string];
     const CGFloat top = NSHeight(NSScreen.screens.firstObject.frame);
-    // Each by the order it opened in, the driven one too.
     const auto name_of = [](NSWindow* each) -> NSString* {
       for (size_t index = 0; index < 64; index++) {
         if ((__bridge void*)each == host_browser_window(index)) {
@@ -2485,8 +2008,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     return true;
   }
   if (action == "onscreen") {
-    // Every window of the app's own the window server lists on screen, as another app sees them:
-    // an ordered-out window that still shows (#4506) is in it, which AppKit's own list denies.
     NSArray* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
     NSMutableArray<NSString*>* shown = [NSMutableArray array];
@@ -2506,8 +2027,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     return true;
   }
   if (action == "levels") {
-    // The driven window's level and its child windows', each by its class, front first.
-    // Its own list, as AppKit's ordered one leaves out panels, GPUI's overlays among them.
     NSArray<NSWindow*>* ordered = [window.childWindows
         sortedArrayUsingComparator:^NSComparisonResult(NSWindow* a, NSWindow* b) {
           return a.orderedIndex < b.orderedIndex   ? NSOrderedAscending
@@ -2525,9 +2044,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     return true;
   }
   if (action == "alive") {
-    // "alive mark" marks the browser windows open now; "alive <n>" waits up to 10 s for at most
-    // <n> of them still in memory, as a closed one is freed once nothing holds it, and logs how
-    // many are, as "browser: alive <count> of <marked>".
     std::string what;
     words >> what;
     if (what == "mark") {
@@ -2551,7 +2067,6 @@ bool Run(const std::string& line, void (^done)(void)) {
   if (action == "menuback") {
     for (NSWindow* window in NSApp.windows) {
       if (HostIsMenuWindow(window) && !window.visible) {
-        // As it was at the hide on the owner's Mac: a level over the browser window's.
         window.level = NSNormalWindowLevel + 1;
         [window orderFront:nil];
         fprintf(stderr, "browser: menu window ordered back in\n");
@@ -2614,8 +2129,6 @@ bool Run(const std::string& line, void (^done)(void)) {
       }
       DriveBackdropView* view = (DriveBackdropView*)g_backdrop.contentView;
       view.level = std::stoi(grey);
-      // In points from the top left of the browser window's screen, which a capture of that
-      // screen is read by.
       NSRect screen = window.screen.frame;
       view.place = [NSString
           stringWithFormat:@"window at %.0f,%.0f %.0fx%.0f on %.0fx%.0f",
@@ -2623,7 +2136,6 @@ bool Run(const std::string& line, void (^done)(void)) {
                            NSMaxY(screen) - NSMaxY(window.frame), NSWidth(window.frame),
                            NSHeight(window.frame), NSWidth(screen), NSHeight(screen)];
       view.needsDisplay = YES;
-      // Past the edges by more than the material's blur, so it blurs nothing else.
       [g_backdrop setFrame:NSInsetRect(window.frame, -100, -100) display:YES];
       [g_backdrop orderWindow:NSWindowBelow relativeTo:window.windowNumber];
     }
@@ -2646,7 +2158,6 @@ bool Run(const std::string& line, void (^done)(void)) {
     if (!menu) {
       return false;
     }
-    // Tracking it doesn't return until it closes, so it opens after this command is done.
     NSView* view = window.contentView;
     dispatch_async(dispatch_get_main_queue(), ^{
       [menu popUpMenuPositioningItem:nil
@@ -2693,9 +2204,6 @@ bool Run(const std::string& line, void (^done)(void)) {
       }
       [button performClick:nil];
     } else if (what == "capture") {
-      // The button draws itself into a picture, as the menu bar shows it: the menu bar's window
-      // isn't one a capture of the app's windows finds, and a capture of the screen would hold
-      // other apps' buttons.
       std::string path;
       std::getline(words >> std::ws, path);
       if (!button || path.empty()) {
@@ -2728,7 +2236,6 @@ bool Run(const std::string& line, void (^done)(void)) {
       }
       [titles addObject:item.enabled ? name : [name stringByAppendingString:@" (disabled)"]];
     };
-    // Enabled as the menu would open now, which validates its items.
     [menu update];
     for (NSMenuItem* item in menu.itemArray) {
       if (item.separatorItem || item.hidden) {
@@ -2756,7 +2263,6 @@ bool Run(const std::string& line, void (^done)(void)) {
         !ChooseTracked(@(title.c_str())) && !ChooseModal(@(title.c_str()))) {
       return false;
     }
-    // Once the menu or alert has closed, which GCD's main queue waits for.
     dispatch_async(dispatch_get_main_queue(), done);
     return true;
   }
@@ -2826,12 +2332,7 @@ bool Run(const std::string& line, void (^done)(void)) {
     g_walk_ctrl = action == "key" && (flags & NSEventModifierFlagControl) &&
                   (key == "tab" || g_walk_ctrl);
     if (action == "flags") {
-      // Each modifier that changed as its left key reports it, one at a time as a hand's: Chromium
-      // names a page's key by its code, so ⇧ alone reaches a page as Shift (#3097). With none
-      // changed, one event still goes, as the left ⌃'s, which runs send to read the keyboard's
-      // place.
       static NSEventModifierFlags held = 0;
-      // Carbon's kVK_Control, kVK_Shift, kVK_Option and kVK_Command.
       constexpr unsigned short kControl = 59;
       const std::pair<NSEventModifierFlags, unsigned short> keys[] = {
           {NSEventModifierFlagControl, kControl},
@@ -2869,7 +2370,6 @@ bool Run(const std::string& line, void (^done)(void)) {
   if (action == "type") {
     std::string text = line.substr(std::min(line.size(), action.size() + 1));
     for (char character : text) {
-      // A capital is its letter with shift, as the keyboard types it.
       const bool capital = character >= 'A' && character <= 'Z';
       const std::string key(1, capital ? character - 'A' + 'a' : character);
       if (!Key(key_window, key, capital ? NSEventModifierFlagShift : 0)) {
@@ -2906,7 +2406,7 @@ void PostDone(long number) {
            atStart:NO];
 }
 
-}  // namespace
+}
 
 void drive_start(void) {
   NSEvent* (^report_done)(NSEvent*) = ^NSEvent*(NSEvent* event) {
@@ -2938,7 +2438,6 @@ void drive_start(void) {
                                         }];
   g_mouse_location = (NSPoint(*)(id, SEL))method_setImplementation(
       class_getClassMethod(NSEvent.class, @selector(mouseLocation)), (IMP)MouseLocation);
-  // Where the Mini Player pip found goes, and when it goes away, as Chrome hides it or closes it.
   for (NSNotificationName name : {NSWindowDidMoveNotification, NSWindowDidResizeNotification}) {
     [NSNotificationCenter.defaultCenter addObserverForName:name
                                                     object:nil
@@ -2977,8 +2476,6 @@ void drive_start(void) {
       class_getClassMethod(NSSavePanel.class, @selector(savePanel)), (IMP)SavePanel);
   g_open_panel_class = method_setImplementation(
       class_getClassMethod(NSOpenPanel.class, @selector(openPanel)), (IMP)OpenPanel);
-  // A window leaving full screen tells AppKit it has before the desktop's Space slides back, and
-  // until it has, the window server still orders the window over the others and drops clicks.
   [NSWorkspace.sharedWorkspace.notificationCenter
       addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification
                   object:nil
@@ -2986,8 +2483,6 @@ void drive_start(void) {
               usingBlock:^(NSNotification*) {
                 fprintf(stderr, "browser: desktop space changed\n");
               }];
-  // Another app taking activation mid-run leaves every later key with nowhere to go (#968). Only
-  // the bundle identifier, as an unbundled process's name can name the machine.
   [NSWorkspace.sharedWorkspace.notificationCenter
       addObserverForName:NSWorkspaceDidActivateApplicationNotification
                   object:nil
@@ -2997,7 +2492,6 @@ void drive_start(void) {
                 if ([app isEqual:NSRunningApplication.currentApplication]) {
                   return;
                 }
-                // Its windows on screen, by level and size alone, to tell an alert from a panel.
                 NSMutableString* windows = [NSMutableString string];
                 NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(
                     kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
@@ -3015,7 +2509,6 @@ void drive_start(void) {
                         app.bundleIdentifier ? app.bundleIdentifier.UTF8String : "unbundled",
                         windows.length ? windows.UTF8String : " none");
               }];
-  // Full-screen transitions animate, and end well after the command's done.
   for (NSNotificationName name :
        {NSWindowDidEnterFullScreenNotification, NSWindowDidExitFullScreenNotification}) {
     bool entered = [name isEqualToString:NSWindowDidEnterFullScreenNotification];
@@ -3029,7 +2522,6 @@ void drive_start(void) {
                                                   g_full_screen_window = nil;
                                                 }];
   }
-  // A display going away moves its windows to another, and says nothing else of it.
   [NSNotificationCenter.defaultCenter
       addObserverForName:NSWindowDidChangeScreenNotification
                   object:nil
@@ -3043,10 +2535,6 @@ void drive_start(void) {
                 fprintf(stderr, "browser: window on screen %.0fx%.0f, full screen %d\n", size.width,
                         size.height, (window.styleMask & NSWindowStyleMaskFullScreen) != 0);
               }];
-  // The browser window losing the keyboard and having it back between two commands, as to
-  // Chrome's dialog for what a page shares, which the commands' own lines miss: Chrome does what
-  // waits on the window being active, such as showing the tab a page shares, only while it is
-  // (#2148).
   for (NSNotificationName name :
        {NSWindowDidResignKeyNotification, NSWindowDidBecomeKeyNotification}) {
     const char* what =
@@ -3061,8 +2549,6 @@ void drive_start(void) {
                   }
                 }];
   }
-  // The same transitions timed, on the uptime clock the core's and the app's lines read: when
-  // AppKit starts one, when the window gets its size, and when it ends (above). check.sh reads them.
   for (NSNotificationName name :
        {NSWindowWillEnterFullScreenNotification, NSWindowWillExitFullScreenNotification}) {
     bool entering = [name isEqualToString:NSWindowWillEnterFullScreenNotification];
@@ -3084,8 +2570,6 @@ void drive_start(void) {
                   LogFullScreenStep(g_full_screen_entering, "resized", window);
                 }
               }];
-  // A menu AppKit starts tracking, such as a page's context menu, which Chrome shows: its items,
-  // for check.sh to wait for and read, as the app's own menus log theirs.
   [NSNotificationCenter.defaultCenter
       addObserverForName:NSMenuDidBeginTrackingNotification
                   object:nil
@@ -3105,8 +2589,6 @@ void drive_start(void) {
                 fprintf(stderr, "browser: menu tracked %s\n",
                         [titles componentsJoinedByString:@", "].UTF8String);
               }];
-  // An alert AppKit runs modally, such as Chrome's own: its texts and buttons, for check.sh to
-  // wait for and read.
   [NSNotificationCenter.defaultCenter
       addObserverForName:NSWindowDidBecomeKeyNotification
                   object:nil
@@ -3130,7 +2612,6 @@ void drive_start(void) {
                 fprintf(stderr, "browser: modal shown %s\n",
                         [texts componentsJoinedByString:@", "].UTF8String);
               }];
-  // So does a zoom, and the window is zoomed only at its last frame.
   __block BOOL zoomed = NO;
   [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResizeNotification
                                                   object:nil
@@ -3145,15 +2626,11 @@ void drive_start(void) {
                                                 fprintf(stderr, "browser: window zoomed %d\n",
                                                         zoomed);
                                               }];
-  // Reads fd 0 with read(2), not stdio: fgets would hold stdin's FILE lock while it waits, and
-  // NSXMLNode's XPath lexer, which Sparkle's appcast parse runs on the main thread, takes it too.
   std::thread([] {
     long number = 0;
     auto command = [&number](std::string line) {
       line.erase(line.find_last_not_of("\r\n") + 1);
       long n = ++number;
-      // In the run loop's common modes, so a command also runs while a menu is open. GCD's main
-      // queue waits until it closes.
       CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
         fprintf(stderr, "browser: drive %ld: %s\n", n, line.c_str());
         if (!Run(line, ^{
@@ -3181,7 +2658,6 @@ void drive_start(void) {
         pending.erase(0, end + 1);
       }
     }
-    // A last line without its newline still runs, as fgets returned it.
     if (!pending.empty()) {
       command(pending);
     }

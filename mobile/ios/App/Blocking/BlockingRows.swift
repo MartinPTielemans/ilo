@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// In a page's actions: whether ads and trackers are blocked on this page's site. Turning it
-/// reloads the page, which shows the difference behind the sheet.
 struct BlockingRow: View {
   let tab: WebTab
 
@@ -15,7 +13,6 @@ struct BlockingRow: View {
         get: { blocker.blocks(tab.url, in: tab.webView) },
         set: { blocks in
           if tab.isPrivate {
-            // The choice names the site, so a private tab's is the tab's alone and never written.
             blocker.hold(blocks, at: tab.url, in: tab.webView)
           } else {
             blocker.set(blocks, at: tab.url)
@@ -29,13 +26,11 @@ struct BlockingRow: View {
     }
     .toggleStyle(RowToggleStyle())
     .tint(palette.accent)
-    // Settings' switch is the one that's off, and a page that isn't a site's has none of its own.
     .disabled(!blocker.isOn || site == nil)
     .sensoryFeedback(.selection, trigger: blocker.blocks(tab.url, in: tab.webView))
   }
 }
 
-/// In Settings: the switch for every site.
 struct BlockingSetting: View {
   @Environment(\.palette) private var palette
 
@@ -51,7 +46,6 @@ struct BlockingSetting: View {
   }
 }
 
-/// A switch whose whole row turns it, as a tap anywhere on the actions' other rows does theirs.
 private struct RowToggleStyle: ToggleStyle {
   func makeBody(configuration: Configuration) -> some View {
     Button {
@@ -72,7 +66,6 @@ private struct RowToggleStyle: ToggleStyle {
   }
 }
 
-/// A row's icon, as the sheets' other rows draw theirs.
 private struct BlockingIcon: View {
   let blocks: Bool
 

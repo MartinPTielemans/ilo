@@ -1,13 +1,9 @@
-//! A Little ilo window's shell on a host that records what it asks of the core: what closes it,
-//! what it leaves out, and where ⌥⌘N and ⌘O send their page.
-
 use std::rc::Rc;
 
 use gpui::{AppContext, Entity, TestAppContext};
 
 use crate::shell::{Command, Folders, Page, Shell, recorder::Recorder};
 
-/// A regular window's shell with the user's two Spaces, the first shown.
 fn main_window(cx: &mut TestAppContext, host: &Rc<Recorder>) -> Entity<Shell> {
     let shell = cx.new(|cx| Shell::new(host.clone(), cx));
     shell.update(cx, |shell, cx| {
@@ -23,7 +19,6 @@ fn main_window(cx: &mut TestAppContext, host: &Rc<Recorder>) -> Entity<Shell> {
     shell
 }
 
-/// A Little ilo window for the Space One, its own Space 9 holding the page 10 at `url`.
 fn little(cx: &mut TestAppContext, url: &str) -> (Entity<Shell>, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let main = main_window(cx, &host);
@@ -59,7 +54,6 @@ fn it_takes_its_spaces_look_and_has_no_sidebar(cx: &mut TestAppContext) {
             .collect();
         assert_eq!(own, [(9, "One".to_string(), Some(7))]);
     });
-    // The Space renamed and recoloured, the window follows.
     shell.update(cx, |shell, cx| {
         shell.set_spaces(
             vec![
@@ -94,7 +88,6 @@ fn an_unused_escape_closes_it_unless_the_page_is_loading(cx: &mut TestAppContext
         };
         shell.set_page(10, page, cx);
     });
-    // Escape stops the load first.
     assert!(!shell.update(cx, |shell, cx| shell.escape_unused(cx)));
     shell.update(cx, |shell, cx| {
         shell.set_page(
@@ -185,7 +178,6 @@ fn a_new_little_window_is_for_the_space_it_came_from(cx: &mut TestAppContext) {
     assert_eq!(host.take(), ["new little window 1"]);
 }
 
-/// ⌥⌘N reaches the browser before the page, as ⌘N does, and ⌘O only if the page doesn't keep it.
 #[test]
 fn its_keys_are_option_command_n_and_command_o() {
     let keys = crate::shell::UserKeys::default();
@@ -200,7 +192,6 @@ fn its_keys_are_option_command_n_and_command_o() {
     );
 }
 
-/// A left press on a sidebar row of the main window, with `modifiers`, as the row's handler gets it.
 fn press_row(
     shell: &Entity<Shell>,
     tab: u64,
@@ -217,7 +208,6 @@ fn press_row(
     shell.update(cx, |shell, cx| shell.little_press_row(tab, &event, cx))
 }
 
-/// ⌥ and ⌘, which is Control off the Mac, as the host's platform has them.
 fn option_command(cx: &mut TestAppContext) -> gpui::Modifiers {
     let command = cx.read(gpui::Modifiers::secondary_key);
     gpui::Modifiers {
@@ -226,8 +216,6 @@ fn option_command(cx: &mut TestAppContext) -> gpui::Modifiers {
     }
 }
 
-/// ⌥⌘-click on a Today tab's row opens that tab in a Little ilo window (Arc), and on a pinned
-/// tab, with ⇧ too, or with ⌥ alone it doesn't, leaving ⌥-click's split view to the row.
 #[gpui::test]
 fn option_command_click_on_a_today_tab_opens_it_in_little_ilo(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -254,15 +242,12 @@ fn option_command_click_on_a_today_tab_opens_it_in_little_ilo(cx: &mut TestAppCo
     assert!(!press_row(&main, 6, alt_shift_cmd, cx));
     assert!(host.take().is_empty());
     assert!(press_row(&main, 6, alt_cmd, cx));
-    // After the hover cards it closes.
     assert_eq!(
         host.take().last().map(String::as_str),
         Some("open tab in little 6")
     );
 }
 
-/// Off the Mac ⌘ is Control, so ⌃⌥-click opens the tab in Little ilo there, and ⌥ with Super,
-/// the platform key there, is left to ⌥-click's split.
 #[gpui::test]
 fn off_the_mac_option_control_click_opens_little_ilo(cx: &mut TestAppContext) {
     let info = cx.read(|cx| cx.platform_info());
@@ -295,7 +280,6 @@ fn off_the_mac_option_control_click_opens_little_ilo(cx: &mut TestAppContext) {
     );
 }
 
-/// A Little ilo window has no sidebar rows of its own to send, and an agent's Space keeps its tabs.
 #[gpui::test]
 fn option_command_click_is_the_users_spaces_alone(cx: &mut TestAppContext) {
     let alt_cmd = option_command(cx);
@@ -326,9 +310,6 @@ fn option_command_click_is_the_users_spaces_alone(cx: &mut TestAppContext) {
     assert!(host.take().is_empty());
 }
 
-/// With more than one profile, the bar has a profile picker before Copy Link, whose menu lists
-/// them, the page's checked, and one picked goes to the app to open the page in. With one profile
-/// there's nothing to pick, and no button.
 #[gpui::test]
 fn its_bar_picks_the_pages_profile_once_there_are_two(cx: &mut TestAppContext) {
     use gpui::{Modifiers, point, px};
@@ -351,7 +332,6 @@ fn its_bar_picks_the_pages_profile_once_there_are_two(cx: &mut TestAppContext) {
         shell.set_profiles(vec![(1, "Default".into())], cx);
     });
     cx.run_until_parked();
-    // Before Copy Link.
     let picker = shell.read_with(cx, |shell, cx| shell.little_end(cx).profile);
     let click = |cx: &mut gpui::VisualTestContext| {
         cx.simulate_click(picker, Modifiers::none());
@@ -371,7 +351,6 @@ fn its_bar_picks_the_pages_profile_once_there_are_two(cx: &mut TestAppContext) {
     click(cx);
     let menu = host.menus.borrow().last().cloned().unwrap_or_default();
     assert_eq!(menu, [("Default".into(), true), ("Work".into(), true)]);
-    // It hangs from its plate's left edge, 4 under the header's 32 pt plate.
     assert_eq!(
         host.menu_at.get(),
         Some(point(picker.x - px(16.), px(7.5 + 32. + 4.)))
@@ -390,8 +369,6 @@ fn its_bar_picks_the_pages_profile_once_there_are_two(cx: &mut TestAppContext) {
     );
 }
 
-/// A Little ilo window knows the profiles the window it opened from does, so its bar has the
-/// picker from its first frame, not only once the core next reports them.
 #[gpui::test]
 fn its_bar_has_the_picker_from_the_start(cx: &mut TestAppContext) {
     use gpui::Modifiers;
@@ -427,11 +404,6 @@ fn its_bar_has_the_picker_from_the_start(cx: &mut TestAppContext) {
     assert_eq!(menu, [("Default".into(), true), ("Work".into(), true)]);
 }
 
-/// The bar is the header's row. Open in <Space> ⌘O | ⌄ ends it: its chevron's plate ends 4 in from
-/// the window's right edge, where a header button's would whose glyph mirrors the close button's,
-/// and its words name the window's Space and ⌘O. Copy Link's plate is 2 before it and names itself
-/// and its key as the header's buttons do. The title, from where the header's first button is,
-/// opens the command bar over itself.
 #[gpui::test]
 fn its_bar_is_the_headers_row(cx: &mut TestAppContext) {
     use gpui::{Modifiers, VisualTestContext, point, px};
@@ -481,7 +453,6 @@ fn its_bar_is_the_headers_row(cx: &mut TestAppContext) {
         (width - 33., width - 33.)
     );
     assert_eq!(x(end.copy.x), x(end.words.left()) - 2. - 16.);
-    // The header's row: its plates 7.5 from the top, 32 tall.
     let row = 7.5 + 16.;
     let rest = |cx: &mut VisualTestContext, x: f32| {
         host.take();
@@ -518,10 +489,6 @@ fn its_bar_is_the_headers_row(cx: &mut TestAppContext) {
     assert!(f32::from(field.right()) < x(end.copy.x) - 16.);
 }
 
-/// The chevron opens the Spaces menu: the compact command bar 240 wide, its right edge the
-/// button's and its top 4 under it, listing the user's Spaces in the sidebar's order, an agent's
-/// left out. A Space picked takes the page there; one in another profile asks first, the first
-/// time, as Move to Space does.
 #[gpui::test]
 fn its_chevron_lists_the_users_spaces_to_send_the_page_to(cx: &mut TestAppContext) {
     use gpui::{Modifiers, point, px};
@@ -576,7 +543,6 @@ fn its_chevron_lists_the_users_spaces_to_send_the_page_to(cx: &mut TestAppContex
             .contains(&"spaces menu 1 One, 2 Two, 4 Work".to_string())
     );
     let menu = host.spaces_menus.borrow().last().copied().expect("no menu");
-    // Its right edge 8 in from the window's, as every overlay's is, which is 4 inside the chevron's.
     let at = (menu.origin, menu.size.width, end.chevron.right());
     let width = shell.read_with(cx, |shell, _| shell.viewport.width);
     let right = width - px(8.);
@@ -589,7 +555,6 @@ fn its_chevron_lists_the_users_spaces_to_send_the_page_to(cx: &mut TestAppContex
         )
     );
 
-    // A Space renamed is named so the next time.
     shell.update(cx, |shell, cx| {
         shell.set_spaces(
             vec![
@@ -606,13 +571,11 @@ fn its_chevron_lists_the_users_spaces_to_send_the_page_to(cx: &mut TestAppContex
             .contains(&"spaces menu 1 One, 2 Deux".to_string())
     );
 
-    // The bar's row runs Move to Space, which here sends the page there.
     run(&shell, cx, Command::MoveToSpace(2), "command bar");
     assert_eq!(
         host.take().last().map(String::as_str),
         Some("open in main window 10 2")
     );
-    // Another profile's Space, once there's one again, asks first.
     shell.update(cx, |shell, cx| {
         shell.set_spaces(
             vec![
@@ -639,9 +602,6 @@ fn its_chevron_lists_the_users_spaces_to_send_the_page_to(cx: &mut TestAppContex
     );
 }
 
-/// ⌘L and ⌘T open the command bar inside the window, on its page, 500 wide and centred across it,
-/// its top a third of the way down, as Arc's does; only a click on the title opens it over the
-/// title.
 #[gpui::test]
 fn its_keys_open_the_command_bar_inside_it(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -701,8 +661,6 @@ fn its_keys_open_the_command_bar_inside_it(cx: &mut TestAppContext) {
     );
 }
 
-/// With no page it keeps its own bar inside it, as before an empty Space rested on the bar
-/// (#4140): no bar is made for its card to rest on, and ⌘L and ⌘T open its bar inside it.
 #[gpui::test]
 fn with_no_page_its_keys_open_its_own_bar_inside_it(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -763,12 +721,10 @@ fn it_grows_in_from_its_first_frame_on_screen_once(cx: &mut TestAppContext) {
         1,
         "its first frame on screen didn't start its opening"
     );
-    // Drawn again, it has grown already.
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
     assert_eq!(drawn(&host), 0, "a later frame started its opening again");
 
-    // A regular window has no opening of its own.
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
     let (_, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
@@ -776,7 +732,6 @@ fn it_grows_in_from_its_first_frame_on_screen_once(cx: &mut TestAppContext) {
     assert_eq!(drawn(&host), 0, "a regular window asked to grow in");
 }
 
-/// A Little ilo window drawn for the Space One, its own Space 9 holding the page 10.
 fn drawn_little(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut gpui::VisualTestContext, Rc<Recorder>) {
@@ -800,9 +755,6 @@ fn drawn_little(
     (shell, cx, host)
 }
 
-/// A page's question has no URL field to hang from in a Little ilo window, and nothing can be drawn
-/// over the page, so it hangs from the bar and the page makes room under it, until it's answered
-/// (#1914).
 #[gpui::test]
 fn a_question_hangs_under_the_bar_and_the_page_makes_room(cx: &mut TestAppContext) {
     use crate::shell::Question;
@@ -828,15 +780,12 @@ fn a_question_hangs_under_the_bar_and_the_page_makes_room(cx: &mut TestAppContex
     cx.run_until_parked();
     let card = shell.read_with(cx, |shell, _| shell.question_drawn.get());
     let card = card.expect("the question wasn't drawn");
-    // Its drawn bounds are inside its 1-point edge, which starts at the bar's foot.
     assert_eq!(card.top(), px(LITTLE_BAR + 1.), "it hangs from the bar");
     assert_eq!(
         page_top(cx),
         card.bottom() + px(crate::shell::CARD_INSET),
         "the page goes under it"
     );
-    // The core lays the page out there by the next frame, with nothing else to draw the window
-    // again: the page covered the question until something else did (#1930).
     cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
     let laid = shell.read_with(cx, |shell, _| shell.page_laid.map(|(frame, _)| frame.top()));
@@ -850,16 +799,12 @@ fn a_question_hangs_under_the_bar_and_the_page_makes_room(cx: &mut TestAppContex
     assert_eq!(page_top(cx), px(LITTLE_BAR), "the page takes its room back");
 }
 
-/// The frame that lays the page out under a question can come while the App is in an update, as
-/// Windows' nested message pumps deliver it. It waits for the next frame then rather than going,
-/// or the page covers the question until something else draws the window (#2685).
 #[gpui::test]
 fn a_question_s_next_frame_asked_mid_update_still_makes_room(cx: &mut TestAppContext) {
     use crate::shell::Question;
     use gpui::{RequestFrameOptions, VisualContext as _, px};
 
     let (shell, cx, _) = drawn_little(cx);
-    // As the app is, so the frames aren't throttled as a background window's are.
     cx.set_app_active(Some(true));
     shell.update(cx, |shell, cx| {
         let question = Question {
@@ -885,10 +830,6 @@ fn a_question_s_next_frame_asked_mid_update_still_makes_room(cx: &mut TestAppCon
     );
 }
 
-/// A tab the window's page opened goes behind, where no window shows it, so when its page asks to
-/// open another app, as a sign-in's pop-up hands back to its app, the Little ilo window asks
-/// instead, over its page (#1914). Its own page's dialog comes first, and the other's other dialogs
-/// wait for their tab.
 #[gpui::test]
 fn a_tab_sent_behind_asks_to_open_an_app_here(cx: &mut TestAppContext) {
     use crate::shell::{DialogKind, PageDialog};
@@ -963,9 +904,6 @@ fn accept() -> crate::shell::PageReply {
     }
 }
 
-/// A Little ilo window's pinned extensions are buttons at its bar's title's end, as at the URL
-/// field's in the sidebar, on its pitch: a click runs one, its popup hanging from its button. More
-/// than fit end in the overflow button (#693).
 #[gpui::test]
 fn its_pinned_extensions_end_its_bars_title(cx: &mut TestAppContext) {
     use crate::shell::ExtensionAction;
@@ -974,7 +912,6 @@ fn its_pinned_extensions_end_its_bars_title(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
     let (shell, cx) = cx.add_window_view(|_, cx| Shell::little_window(browser, 9, 1, 1, None, cx));
-    // Little ilo's first size.
     cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(640.)));
     let action = |id: &str| ExtensionAction {
         id: id.to_string().into(),
@@ -1022,7 +959,6 @@ fn its_pinned_extensions_end_its_bars_title(cx: &mut TestAppContext) {
         "the last one's popup hangs from the title's end"
     );
 
-    // More than its room: the last place is the overflow button.
     let many: Vec<_> = (0..40).map(|n| action(&format!("e{n}"))).collect();
     shell.update(cx, |shell, cx| shell.set_extension_actions(many, cx));
     cx.run_until_parked();
@@ -1030,9 +966,6 @@ fn its_pinned_extensions_end_its_bars_title(cx: &mut TestAppContext) {
     assert!(overflow && shown < 40, "{shown} shown, overflow {overflow}");
 }
 
-/// With Little ilo off in Settings › Features: ⌥⌘N and the command bar's New Little Window
-/// open nothing and aren't offered, File has none, and ⌥⌘-click on a Today tab's row is a click.
-/// On again, all of it comes back.
 #[gpui::test]
 fn off_nothing_offers_or_opens_a_little_window(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -1092,19 +1025,12 @@ fn its_bar_says_a_sign_in_page_is_closing(cx: &mut TestAppContext) {
     let before = title(&shell, cx);
     shell.update(cx, |shell, cx| shell.set_little_closing(true, cx));
     let closing = title(&shell, cx);
-    // No key to reopen it: the closed page is kept nowhere (#2527).
     assert_eq!(closing, "Signed in, closing");
-    // Turned off, or the page moved on, before it closed: the bar is the page's again, and nothing
-    // was asked of the core.
     shell.update(cx, |shell, cx| shell.set_little_closing(false, cx));
     assert_eq!(title(&shell, cx), before);
     assert!(host.take().is_empty());
 }
 
-/// ⌘L's bar in a Little ilo window is 500 wide, centred across its UI, its top exactly a third of
-/// the way down (Arc): 213.33 in a 900 × 640 one. The host puts a window on whole points, so the
-/// Mac's check reads 214 there, which little.sh allows between the third's floor and ceiling and
-/// leaves the third itself to this test (#4500).
 #[gpui::test]
 fn the_bar_opens_a_third_of_the_way_down_across_the_window(cx: &mut TestAppContext) {
     use crate::tokens::command_bar::{LITTLE_DOWN, LITTLE_WIDTH};

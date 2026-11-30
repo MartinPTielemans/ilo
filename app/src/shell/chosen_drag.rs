@@ -1,15 +1,8 @@
-//! A chosen row dragged takes every chosen row with it to where it's let go, in their order, as one
-//! step to undo (#4170). Agents need nothing like it: they move a tab with the core's move call,
-//! one at a time, and have no selection to carry.
-
 use gpui::Context;
 
 use super::{Edit, Shell, What};
 
 impl Shell {
-    /// `held`, one of the chosen `rows`, was let go at `gap` of the pinned tabs or Today at
-    /// `depth`: all of them go there, after the row that's above the gap among those that stay.
-    /// `gap` counts the rows without `held`, as the drop does for one row.
     pub(super) fn move_chosen_to(
         &mut self,
         rows: Vec<u64>,
@@ -24,7 +17,6 @@ impl Shell {
         };
         let (pinned_rows, today_rows) = self.rows();
         let listed = if pinned { pinned_rows } else { today_rows };
-        // What goes: the chosen rows, and what's in a chosen folder.
         let goes = |row: u64| rows.contains(&row) || space.holders(row).any(|f| rows.contains(&f));
         let before = (listed.iter())
             .filter(|&&row| row != held)
@@ -44,7 +36,6 @@ impl Shell {
                     .sum(),
             ),
         };
-        // What's directly in the list they go into, as the core has it now.
         let list: Vec<u64> = match pinned {
             true => (space.pinned.iter().copied())
                 .filter(|&each| space.folder_of(each) == folder)
@@ -57,7 +48,6 @@ impl Shell {
                 .nth(above)
         });
         let (at, after) = places(list.clone(), anchor, &panes);
-        // Already side by side there, they don't move.
         if after == list {
             self.settle_drag(cx);
             self.putting_back = true;
@@ -84,10 +74,6 @@ impl Shell {
     }
 }
 
-/// The index each of `moving`, each a row's entries, is moved to one after another so they end up
-/// side by side in their order after `anchor`, or first if there's none, in `list` as it is now,
-/// and the list they leave.
-/// The core's index counts the list without the entries moved, and the ones not moved yet are in it.
 fn places(mut list: Vec<u64>, anchor: Option<u64>, moving: &[Vec<u64>]) -> (Vec<usize>, Vec<u64>) {
     let mut placed = 0;
     let mut at = Vec::new();
@@ -111,8 +97,6 @@ mod tests {
     use crate::shell::ROW_PITCH;
     use crate::shell::drag::detents::{X, drag_to, press, row_y, shell_with};
 
-    /// Chosen rows 2, 4 and 6 of Today's 2 to 6, the last held and let go below 3, all go there, in
-    /// their order, as one step: 3 2 4 6 5. Agent path: none needed (see the module's note).
     #[gpui::test]
     fn a_chosen_row_dragged_takes_the_chosen_rows_with_it(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[2, 3, 4, 5, 6], Folders::default());
@@ -133,8 +117,6 @@ mod tests {
         assert_eq!(chosen, [2, 4, 6]);
     }
 
-    /// A row not chosen dragged moves alone, and chosen rows already side by side where they're
-    /// let go don't move at all.
     #[gpui::test]
     fn only_a_chosen_row_takes_others_and_rows_already_together_stay(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[2, 3, 4, 5, 6], Folders::default());
@@ -149,7 +131,6 @@ mod tests {
         shell.update(cx, |shell, cx| shell.drop_row(cx));
         assert_eq!(host.take_edits(), ["move 6 false 0 1"]);
 
-        // 3 and 4, chosen, with 4 held and let go after 2, are where they'd go already.
         let (shell, host) = shell_with(cx, &[], &[2, 3, 4, 5, 6], Folders::default());
         shell.update(cx, |shell, cx| {
             [3, 4].map(|row| shell.choose_row(row, cx));
@@ -162,8 +143,6 @@ mod tests {
         assert!(host.take_edits().is_empty());
     }
 
-    /// Moved one after another, each lands next to the last, whatever the rows still to move do
-    /// to the count: 2, 4 and 6 dropped after 5 among 2 to 6 end as 3 5 2 4 6.
     #[test]
     fn rows_moved_in_turn_end_side_by_side() {
         let moving = [vec![2], vec![4], vec![6]];
@@ -171,13 +150,11 @@ mod tests {
             places(vec![2, 3, 4, 5, 6], Some(5), &moving),
             (vec![3, 3, 4], vec![3, 5, 2, 4, 6])
         );
-        // Dropped first of all, they start at 0, and a split's two panes count two.
         let moving = [vec![2, 9], vec![6]];
         assert_eq!(
             places(vec![2, 9, 3, 6], None, &moving),
             (vec![0, 2], vec![2, 9, 6, 3])
         );
-        // Dropped after the first of four, 3 and 4 go to 1 and 2.
         assert_eq!(
             places(vec![1, 2, 3, 4], Some(1), &[vec![3], vec![4]]).0,
             [1, 2]

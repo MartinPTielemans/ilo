@@ -1,11 +1,7 @@
-//! Sites on the user's Off limits list (#3724), as an agent comes to one: an open is refused at
-//! every tier, and any other way there refuses the agent's next call on the tab, a read included.
-
 use super::*;
 use crate::agents::fence;
 use crate::agents::tier::{Tier, Why};
 
-/// Claude Code, connected, with mybank.example fenced.
 pub(super) fn fenced(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     let (agents, browser, _) = connected(cx);
     agents.update(cx, |agents, cx| {
@@ -19,8 +15,6 @@ pub(super) fn fenced(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     (agents, browser)
 }
 
-/// Tab `tab`'s page goes to `url` without the agent opening it, as a click, a redirect, back or
-/// the page itself takes it, and the core says it loaded.
 pub(super) fn arrives(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -36,7 +30,6 @@ pub(super) fn arrives(
     agents.update(cx, |agents, _| agents.tab_at(tab, url));
 }
 
-/// A page with a button that goes somewhere.
 fn more_tree() -> String {
     json!({ "nodes": [
         { "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Shop" },
@@ -47,7 +40,6 @@ fn more_tree() -> String {
     .to_string()
 }
 
-/// The bank's page, whose words never reach an agent the user hasn't let stay.
 fn bank_tree() -> String {
     json!({ "nodes": [
         { "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "MyBank" },
@@ -59,7 +51,6 @@ fn bank_tree() -> String {
     .to_string()
 }
 
-/// The answer to a call made as the tab came to `site`: it says only where the tab is.
 fn withheld(answer: &ToolResult, tab: u64, site: &str) {
     assert!(!answer.error, "{}", answer.text);
     assert!(
@@ -70,8 +61,6 @@ fn withheld(answer: &ToolResult, tab: u64, site: &str) {
     assert!(!answer.text.contains("Balance"), "{}", answer.text);
 }
 
-/// The agent's next call on `tab`, a snapshot, is refused at once for being on `site`, before the
-/// core is asked anything of the page.
 fn asks_next(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -95,13 +84,8 @@ fn asks_next(
     refused
 }
 
-/// Each way a tab comes to a fenced site, a click on another site, a redirect after an open of
-/// another, back, forward, the page itself, a tab a page opened and a tab the user handed over, refuses the
-/// agent's next call there, and what the call that took it there
-/// answers says nothing of the page, not even its outline (#3724).
 #[gpui::test]
 fn each_way_onto_a_fenced_site_refuses_the_next_call(cx: &mut TestAppContext) {
-    // A click on another site.
     let (agents, browser) = fenced(cx);
     let answer = click_on(&agents, &browser, more_tree(), "Show more", cx);
     arrives(&agents, &browser, 20, "https://login.mybank.example/", cx);
@@ -109,7 +93,6 @@ fn each_way_onto_a_fenced_site_refuses_the_next_call(cx: &mut TestAppContext) {
     withheld(&clicked, 20, "login.mybank.example");
     asks_next(&agents, &browser, 20, "login.mybank.example", cx);
 
-    // A redirect after an open of another site, back, and forward.
     for url in ["shop.example", "back", "forward"] {
         let (agents, browser) = fenced(cx);
         let go = json!({ "tab": 20, "url": url });
@@ -123,25 +106,20 @@ fn each_way_onto_a_fenced_site_refuses_the_next_call(cx: &mut TestAppContext) {
         asks_next(&agents, &browser, 20, "mybank.example", cx);
     }
 
-    // The page itself.
     let (agents, browser) = fenced(cx);
     arrives(&agents, &browser, 20, "https://www.mybank.example/", cx);
     asks_next(&agents, &browser, 20, "mybank.example", cx);
 
-    // A tab the agent's page opened.
     let (agents, browser) = fenced(cx);
     (browser.tabs.borrow_mut()).push((26, 2, "MyBank", "https://app.mybank.example/"));
     agents.update(cx, |agents, cx| agents.tab_opened(26, 20, cx));
     asks_next(&agents, &browser, 26, "app.mybank.example", cx);
 
-    // A tab the user handed over, moved to the agent's Space: handing it isn't an open's yes.
     let (agents, browser) = fenced(cx);
     (browser.tabs.borrow_mut()).push((25, 2, "MyBank", "https://mybank.example/"));
     asks_next(&agents, &browser, 25, "mybank.example", cx);
 }
 
-/// Every call that reads or acts on the page is refused, a read included, and leaving the tab,
-/// closing it or listing tabs isn't; list_tabs gives it no title or address (#3724).
 #[gpui::test]
 fn a_tab_on_a_fenced_site_it_came_to_gives_nothing(cx: &mut TestAppContext) {
     for (tool, arguments) in [
@@ -197,8 +175,6 @@ fn a_tab_on_a_fenced_site_it_came_to_gives_nothing(cx: &mut TestAppContext) {
     );
 }
 
-/// An open of a fenced site is refused at once at every tier, Full access included, and taking the
-/// site off the list ends the fence at once (#3724).
 #[gpui::test]
 fn an_open_of_a_fenced_site_is_refused_at_every_tier(cx: &mut TestAppContext) {
     let (agents, browser) = fenced(cx);
@@ -250,8 +226,6 @@ fn an_open_of_a_fenced_site_is_refused_at_every_tier(cx: &mut TestAppContext) {
     let read = call(&agents, "claude-code", "snapshot", json!({ "tab": 25 }), cx);
     assert!(!page_done(&agents, &browser, read, bank_tree(), cx).error);
 }
-/// A run whose step takes the tab to a fenced site stops there, saying nothing of the page
-/// (#3724).
 #[gpui::test]
 fn a_run_stops_where_it_comes_to_a_fenced_site(cx: &mut TestAppContext) {
     let (agents, browser) = fenced(cx);
@@ -273,7 +247,6 @@ fn a_run_stops_where_it_comes_to_a_fenced_site(cx: &mut TestAppContext) {
     assert_eq!(browser.pages.borrow().len(), pages, "the run went on");
 }
 
-/// The list is saved with the agents' settings, each host once, and comes back as it was (#3724).
 #[gpui::test]
 fn the_fenced_sites_are_kept(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("agents-test-{}", random_token()));
@@ -302,10 +275,6 @@ fn the_fenced_sites_are_kept(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(dir).ok();
 }
 
-/// A wait or a check whose tab a page takes to a fenced site while it looks ends at once with that
-/// alone: the same bytes whether the text it looks for is on the page or not, and whether the page
-/// is busy or settled, so no try tells the agent anything of the page; and it isn't read for the
-/// agent again (#3724).
 #[gpui::test]
 fn a_wait_on_a_tab_that_came_to_a_fenced_site_says_the_same_whatever_the_page(
     cx: &mut TestAppContext,
@@ -349,7 +318,6 @@ fn a_wait_on_a_tab_that_came_to_a_fenced_site_says_the_same_whatever_the_page(
             json!({ "action": "wait", "until": "quiet" }),
             Some(busy(bank_tree())),
         ),
-        // A wait of time alone looks once its time is up: by then the page is the fence's.
         (json!({ "action": "wait", "seconds": 1 }), None),
     ] {
         let (agents, browser) = fenced(cx);
@@ -376,8 +344,6 @@ fn a_wait_on_a_tab_that_came_to_a_fenced_site_says_the_same_whatever_the_page(
     }
 }
 
-/// What an answer about a tab that came to a fenced site may say: its number, and the site in the
-/// withheld line alone, with no title, address or words of its page, nor which dialog it shows.
 fn says_nothing_of_the_page(what: &str, answer: &ToolResult) {
     let text = answer
         .text
@@ -391,9 +357,6 @@ fn says_nothing_of_the_page(what: &str, answer: &ToolResult) {
     }
 }
 
-/// Every other answer about a tab that came to a fenced site, the split views', pins', a close, a
-/// handoff, asking for it back and sorting by site, says nothing of its page; sorting places it as
-/// a tab of no site, not beside its site's others; and so with its page showing a dialog (#3724).
 #[gpui::test]
 fn every_other_answer_about_a_tab_that_came_to_a_fenced_site_is_without_its_page(
     cx: &mut TestAppContext,
@@ -457,13 +420,11 @@ fn every_other_answer_about_a_tab_that_came_to_a_fenced_site_is_without_its_page
                 );
             }
             if *tool == "hand_off" && !dialog {
-                // The user had the tab: handing it back isn't an open's yes either.
                 asks_next(&agents, &browser, 20, "mybank.example", cx);
             }
         }
     }
 
-    // Sorting by site: a tab on the fenced site stays where it is, not beside the other one there.
     let (agents, browser) = fenced(cx);
     (browser.tabs.borrow_mut()).push((21, 2, "Docs", "https://docs.example.com/"));
     (browser.tabs.borrow_mut()).push((30, 2, "MyBank", "https://app.mybank.example/"));
@@ -481,8 +442,6 @@ fn every_other_answer_about_a_tab_that_came_to_a_fenced_site_is_without_its_page
     assert_eq!(order, [20, 21, 30]);
 }
 
-/// A download from a fenced site the tab came to is refused at every tier, and answers the agent's
-/// call at once without its name (#3724).
 #[gpui::test]
 fn a_download_from_a_fenced_site_gives_the_agent_no_name(cx: &mut TestAppContext) {
     let download = |request, id| Download {
@@ -512,13 +471,9 @@ fn a_download_from_a_fenced_site_gives_the_agent_no_name(cx: &mut TestAppContext
             Some(&(id, false)),
             "{tier:?}"
         );
-        // The tab leaves, so the next round's click is on a page off the list.
         arrives(&agents, &browser, 20, "https://shop.example/", cx);
     }
 }
-/// A call refused on a tab that came to a subdomain of a fenced site while its page shows a dialog
-/// tells the agent nothing was done, and the log the user reads names the entry of their list the
-/// site matched, not the tab's host (#3724).
 #[gpui::test]
 fn a_refusal_at_the_fence_tells_the_agent_and_the_log_each_in_its_words(cx: &mut TestAppContext) {
     let (agents, browser) = fenced(cx);

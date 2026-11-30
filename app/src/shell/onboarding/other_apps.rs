@@ -1,16 +1,3 @@
-//! First run's step 5, Other apps (first-run-v9 §8, #4451): two cards side by side, a way in each
-//! for an agent the user runs elsewhere. The command, with its skill, at the left, with Install;
-//! MCP at the right, with Connect. Each shows what's added now, so a button reads Install until the
-//! user presses it, again where it failed, and Installed after a quit. Done, a button is a check
-//! and its word, and nothing presses it: undoing one is Settings › Other apps'. Only a press sets
-//! Settings' outside switch, on as what it added lands.
-//!
-//! Under the cards, one door and one result: a cord from each card to a knot, and from the knot to
-//! the sidebar's line for an outside app's session, drawn by the sidebar's own code on a patch of
-//! its glass. As a button finishes, at the first frame the window shows, its plate types in, its
-//! cord draws to the knot, a bead runs on through it and down, and the line arrives; undone in
-//! Settings, the cord falls back and, with both undone, the line goes back to faint.
-
 use std::time::Instant;
 
 use gpui::{
@@ -28,19 +15,14 @@ use crate::shell::task_cards::Form;
 use crate::tokens::shell::onboarding::card as t;
 use crate::tokens::shell::task_card as thread;
 
-/// Where a way is, as its button says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Progress {
-    /// Not added, or its Add failed: the button.
     Off,
-    /// Being added: the ring and its word.
     Working,
-    /// Added: a check and its word, which nothing presses.
     Done,
 }
 
 impl Progress {
-    /// The words for `switch` at this point: the button's, or what it shows in the button's place.
     pub(super) fn label(self, switch: Switch) -> &'static str {
         match (switch, self) {
             (Switch::Command, Progress::Off) => "Install",
@@ -53,41 +35,27 @@ impl Progress {
     }
 }
 
-/// A way's cord from its card to the knot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Cord {
-    /// Faint: its way isn't done.
     Faint,
-    /// Done at this frame: its plate types in, it draws to the knot and its bead runs.
     Tying(Instant),
-    /// Drawn: done before the step came, or tied a while ago.
     Tied,
-    /// Undone at this frame, falling back to faint.
     Falling(Instant),
 }
 
-/// The sidebar card under the knot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Arrival {
-    /// Its outline, a still ring and the first program's name: the card to come.
     Outline,
-    /// The first cord tied at this frame: it arrives once the bead has run, with its ring, then
-    /// becomes its finished self.
     Coming(Instant),
-    /// Here, finished.
     Here,
-    /// Both ways undone at this frame: it goes back to its outline.
     Going(Instant),
 }
 
-/// The picture under the cards, as the last frame had it.
 #[derive(Clone, Debug)]
 pub(super) struct Motion {
-    /// Each way as the last frame drew it, the command first; none before the step's first.
     seen: [Option<Progress>; 2],
     pub(super) cords: [Cord; 2],
     pub(super) card: Arrival,
-    /// Something in it moved, so the card asks for another frame.
     pub(super) moving: bool,
 }
 
@@ -102,14 +70,12 @@ impl Default for Motion {
     }
 }
 
-/// How the picture's times run: with Reduce Motion each travel is a fade.
 #[derive(Clone, Copy)]
 struct Times {
     still: bool,
 }
 
 impl Times {
-    /// From a cord's tie to the bead's end, where the card starts to arrive.
     fn travel(self) -> f32 {
         match self.still {
             true => t::WAYS_STILL_FADE,
@@ -117,13 +83,11 @@ impl Times {
         }
     }
 
-    /// From the card's start to its finished self.
     fn arrival(self) -> f32 {
         t::WAYS_DONE
     }
 }
 
-/// How long `plate`'s two lines take to type in.
 fn typing(plate: &(SharedString, SharedString)) -> f32 {
     let [each, gap] = t::WAYS_TYPE;
     let first = plate.0.chars().count() as f32 * each;
@@ -135,9 +99,6 @@ fn typing(plate: &(SharedString, SharedString)) -> f32 {
 }
 
 impl Motion {
-    /// Follows the ways as this frame finds them, `typed` the seconds each plate takes to type in:
-    /// a way that finished since the last frame the window showed ties its cord, and one undone
-    /// lets its cord fall. Returns the words each way shows now, where they changed, for the log.
     fn follow(
         &mut self,
         now: [Progress; 2],
@@ -157,7 +118,6 @@ impl Motion {
                     }
                 }
                 Some(was) if was == progress => continue,
-                // It plays from the first frame seen, so a window not yet shown keeps it waiting.
                 Some(_) if progress == Progress::Done && !visible => continue,
                 Some(_) if progress == Progress::Done => {
                     self.cords[way] = Cord::Tying(at);
@@ -196,24 +156,16 @@ impl Motion {
     }
 }
 
-/// A way in as its card shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Way {
-    /// Added, or on its way.
     pub(super) on: bool,
-    /// Where it is, as its button says.
     pub(super) progress: Progress,
-    /// Its line under the name: one line, or the command's sentence on two off PATH.
     pub(super) line: SharedString,
-    /// The plate's two lines, the first in the third ink; off PATH, the line to paste alone.
     pub(super) plate: (SharedString, SharedString),
-    /// The small line under the plate.
     pub(super) small: SharedString,
-    /// What its small line's bare button copies: the line to paste off PATH.
     pub(super) copies: Option<SharedString>,
 }
 
-/// The command's card: installed in a folder the shell looks in, or not, or its Install failed.
 pub(super) fn command(agents: &Agents) -> Way {
     let progress = match (
         agents.is_connected(Client::Command),
@@ -235,7 +187,6 @@ pub(super) fn command(agents: &Agents) -> Way {
     let line = Switch::Command.words().1;
     let plate = command_plate();
     match (on, detail.export) {
-        // Added where the shell doesn't look: the build's own sentence and line (cli::detail).
         (true, Some(export)) if agents.is_connected(Client::Command) => {
             let kept = named(&agents.skills());
             Way {
@@ -258,7 +209,6 @@ pub(super) fn command(agents: &Agents) -> Way {
             small: COULDNT_INSTALL.into(),
             copies: None,
         },
-        // No skill is written on Windows or in a Flatpak, so there the line names no program.
         _ => Way {
             on,
             progress,
@@ -273,7 +223,6 @@ pub(super) fn command(agents: &Agents) -> Way {
     }
 }
 
-/// The command's plate: the skill it's used through, and a line that runs it.
 fn command_plate() -> (SharedString, SharedString) {
     let command = cli::LINK;
     (
@@ -282,12 +231,10 @@ fn command_plate() -> (SharedString, SharedString) {
     )
 }
 
-/// The command's small line where a skill is written: the programs it tells.
 fn skill_line(found: &str) -> SharedString {
     format!("A skill tells {found} when to use it.").into()
 }
 
-/// MCP's plate: the tools it lists, and a call.
 fn mcp_plate() -> (SharedString, SharedString) {
     (
         format!("tools  {} · open_tab · read_page …", cli::LINK).into(),
@@ -295,8 +242,6 @@ fn mcp_plate() -> (SharedString, SharedString) {
     )
 }
 
-/// Both ways as a computer with `found` and nothing added has them, for the preview, which has
-/// no Agents for them to come from.
 pub(super) fn untouched(found: &[Client]) -> [Way; 2] {
     let way = |switch: Switch, plate, small| Way {
         on: false,
@@ -316,12 +261,8 @@ pub(super) fn untouched(found: &[Client]) -> [Way; 2] {
     ]
 }
 
-/// The command's small line once its Install failed.
 pub(super) const COULDNT_INSTALL: &str = "Couldn't install the command.";
 
-/// MCP's card: each program found connected through its own setup, those whose Connect failed
-/// named as they fell. It's off only when none is connected or on its way, and done once one is
-/// connected and none is on its way.
 pub(super) fn mcp(agents: &Agents) -> Way {
     let apps = agents.skill_programs();
     let connected: Vec<Client> = (apps.iter().copied())
@@ -359,9 +300,6 @@ pub(super) fn mcp(agents: &Agents) -> Way {
 }
 
 impl Shell {
-    /// Presses the command's Install or MCP's Connect: the command is installed, or each program
-    /// found connected. Settings' outside switch goes on as what it added lands, so a failed one
-    /// leaves it as it was. Only this press sets them; undoing either is Settings'.
     pub(super) fn onboarding_way(&mut self, switch: Switch, cx: &mut Context<Self>) {
         let Some(agents) = crate::agents::global(cx) else {
             return;
@@ -370,7 +308,6 @@ impl Shell {
             Switch::Command => vec![Client::Command],
             _ => agents.skill_programs(),
         };
-        // Outside this update, as Settings' switch is.
         cx.defer(move |cx| {
             agents.update(cx, |agents, cx| {
                 let ways = ways(agents);
@@ -379,15 +316,12 @@ impl Shell {
         });
     }
 
-    /// The ways as this frame finds them, with the picture following them: what the card's
-    /// controls draw. check.sh hears each button's words as they change.
     pub(super) fn ways_now(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<[Way; 2]> {
         let ways = match crate::agents::global(cx) {
             Some(agents) => {
                 let agents = agents.read(cx);
                 [command(agents), mcp(agents)]
             }
-            // The preview opened the step with no Agents (onboarding_to).
             None if self.onboarding.as_ref()?.shown_apps => {
                 untouched(&[Client::ClaudeCode, Client::Codex])
             }
@@ -404,11 +338,9 @@ impl Shell {
         let coming = matches!(onboarding.ways.card, Arrival::Coming(_));
         let changed =
             (onboarding.ways).follow(progress, typed, visible, at, Times { still }, since);
-        // check.sh captures the step once the card has come.
         if coming && onboarding.ways.card == Arrival::Here {
             log!("browser: onboarding sidebar card came");
         }
-        // This frame's motion asks for the next itself, as the card's own ask was made before it.
         if onboarding.ways.moving {
             window.request_animation_frame();
         }
@@ -423,8 +355,6 @@ impl Shell {
         Some(ways)
     }
 
-    /// The two cards, centred under the step's heading, both taller while the command's line is
-    /// on two lines, and the picture under them, all in the card's own points.
     pub(super) fn other_apps_ways(
         &self,
         ways: Option<[Way; 2]>,
@@ -460,8 +390,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// What a way's card has in its button's place: the button, off; the ring and its word while
-    /// it works; a check and its word once done, which nothing presses.
     fn way_control(
         &self,
         switch: Switch,
@@ -513,8 +441,6 @@ impl Shell {
         }
     }
 
-    /// One way's card: its glyph, name and button; its line; its plate, typing in as it's done; its
-    /// small line.
     fn way_card(
         &self,
         switch: Switch,
@@ -563,8 +489,6 @@ impl Shell {
             true => inks.text(t::LIGHT_FIELD),
             false => rgb(t::WAY_PLATE_FILL),
         };
-        // Typed in as its cord ties, at full ink; the rest, and all of it while the way isn't
-        // done, at `way-off`.
         let still = crate::motion::still(cx);
         let typed = match cord {
             Cord::Faint | Cord::Falling(_) => Some(0.),
@@ -702,8 +626,6 @@ impl Shell {
             .child(opt_in_frame(frames, switch, "row", settled))
     }
 
-    /// Under the cards, from `bottom`: a cord from each to the knot, one from the knot to the
-    /// sidebar card, the bead on its run, the card as the picture has it and the line under it.
     fn ways_picture(
         &self,
         first: Option<Client>,
@@ -721,7 +643,6 @@ impl Shell {
         let [cord_width, knot_size, knot_y] = t::WAYS_CORD;
         let card_width = crate::tokens::shell::SIDEBAR_WIDTH;
         let [card_height, card_y, line_gap] = t::WAYS_CARD;
-        // Everything under the cards moves down with them as they grow.
         let down = bottom - (t::WAYS[0] + t::WAYS[2]);
         let (knot_y, card_y) = (knot_y + down, card_y + down);
         let centre = t::WIDTH / 2.;
@@ -733,7 +654,6 @@ impl Shell {
         ];
         let knot = (centre, knot_y);
         let drop = ((centre, knot_y + knot_size / 2.), (centre, card_y));
-        // Each cord: how much of it is lit, at what ink, and where its bead is, if it runs.
         let cords = motion.cords.map(|cord| match cord {
             Cord::Faint => (0., 0., None),
             Cord::Tying(from) if still => (1., (since(from) / t::WAYS_STILL_FADE).min(1.), None),
@@ -753,7 +673,6 @@ impl Shell {
             true => 1.,
             false => t::WAY_OFF,
         };
-        // The line: how far it has come, how high it still is, and whether it has finished.
         let (shown, rise, finished) = match motion.card {
             Arrival::Outline => (0., 0., false),
             Arrival::Coming(from) => {
@@ -772,7 +691,6 @@ impl Shell {
             Arrival::Here => (1., 0., true),
             Arrival::Going(from) => (1. - (since(from) / t::WAYS_FALL).min(1.), 0., false),
         };
-        // The drop to the card is lit as the bead passes and while the card is here.
         let bead = (cords.iter()).find_map(|(_, _, run)| *run);
         let split = cord_share(froms[0], knot);
         let dropped = match bead {
@@ -866,16 +784,11 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The sidebar's line under the knot, `shown` of the way from faint: the line the sidebar draws
-    /// for an outside app's session, by the sidebar's own code and tokens, with the program's
-    /// `name` its title, at work until `finished` and then done and not yet seen. It lies on a
-    /// patch of the sidebar's glass as wide as the sidebar, as it will once that app connects.
     fn ways_line(&self, name: SharedString, shown: f32, finished: bool) -> gpui::Div {
         let (dot, form) = match finished {
             true => (Dot::Done, Form::Unseen),
             false => (Dot::Working, Form::Working),
         };
-        // Each layer its own corners, as a parent's don't clip what it holds.
         let layer = || div().absolute().inset_0().rounded(px(t::PLANE_RADIUS));
         let grain = (self.space_theme(self.space))
             .filter(|theme| theme.grain > 0.)
@@ -902,7 +815,6 @@ impl Shell {
             )
     }
 
-    /// The command's line was copied: Copy Line reads Copied for a moment.
     fn onboarding_copied(&mut self, cx: &mut Context<Self>) {
         let Some(onboarding) = self.onboarding.as_mut() else {
             return;
@@ -918,16 +830,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// Seconds since `at` on the card's clock.
     fn onboarding_secs_since(&self, at: Instant) -> f32 {
         (self.onboarding.as_ref()).map_or(f32::MAX, |onboarding| onboarding.secs_since(at))
     }
 }
 
-/// The line under the sidebar card, which never changes.
 pub(super) const APPEARS: &str = "An app appears in your sidebar when it connects.";
-/// The made-up session the step's line shows: an outside app's, called by its program's `name`,
-/// in state `dot`.
 fn sample(name: SharedString, dot: Dot) -> Card {
     Card {
         agent: "first-run-sample".into(),
@@ -961,14 +869,11 @@ fn sample(name: SharedString, dot: Dot) -> Card {
     }
 }
 
-/// DRAW, the curve a cord drawing takes.
 fn drawing(x: f32) -> f32 {
     let [x1, y1, x2, y2] = t::DRAW;
     cubic_bezier(x1, y1, x2, y2, x.clamp(0., 1.))
 }
 
-/// The ring that turns while something works, the product's one sign of work, a turn a loop;
-/// still, with Reduce Motion, as nothing loops then.
 fn ring(id: &'static str, ink: Rgba, still: bool) -> AnyElement {
     use gpui::{Animation, AnimationExt as _, Radians, Transformation};
     let ring = svg()
@@ -992,7 +897,6 @@ fn ring(id: &'static str, ink: Rgba, still: bool) -> AnyElement {
     }
 }
 
-/// The point `along` a cord from `from` to `to` that leaves and arrives upright.
 fn cord_at(from: (f32, f32), to: (f32, f32), along: f32) -> (f32, f32) {
     let mid = (from.1 + to.1) / 2.;
     let (p0, p1, p2, p3) = (from, (from.0, mid), (to.0, mid), to);
@@ -1006,8 +910,6 @@ fn cord_at(from: (f32, f32), to: (f32, f32), along: f32) -> (f32, f32) {
     (at(p0.0, p1.0, p2.0, p3.0), at(p0.1, p1.1, p2.1, p3.1))
 }
 
-/// How long a cord from `from` to the knot is, as a share of it and the drop together, so the bead
-/// runs both at one speed.
 fn cord_share(from: (f32, f32), knot: (f32, f32)) -> f32 {
     const SEGMENTS: usize = 32;
     let mut length = 0.;
@@ -1023,7 +925,6 @@ fn cord_share(from: (f32, f32), knot: (f32, f32)) -> f32 {
     length / (length + drop)
 }
 
-/// A cord from `from` to `to`, `drawn` of it, `width` wide in `ink`, at the card's `origin`.
 fn paint_cord(
     origin: gpui::Point<gpui::Pixels>,
     from: (f32, f32),

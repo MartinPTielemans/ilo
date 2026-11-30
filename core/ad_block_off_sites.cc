@@ -20,4 +20,4 @@ void CarryOverAdBlockOffSites(PrefService* prefs, const base::ListValue* old_sit
   prefs->SetBoolean(kAdBlockOffSitesCarriedPref, true);
 }
 
-}  // namespace browser_core
+}

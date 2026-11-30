@@ -1,5 +1,3 @@
-//! The menu bar's menus: Arc's, with every command named by `Command::names`.
-
 use gpui::{Menu, MenuItem, OsAction, SystemMenuType, actions};
 
 use crate::shell::{self, Command};
@@ -11,7 +9,6 @@ actions!(browser, [Hide, HideOthers, ShowAll, Minimize]);
 
 actions!(browser, [CheckForUpdates]);
 
-/// "Undo" or "Redo", with what it would undo or redo after it.
 pub fn edit_title(verb: &str, what: Option<&str>) -> String {
     match what {
         Some(what) => format!("{verb} {what}"),
@@ -19,11 +16,6 @@ pub fn edit_title(verb: &str, what: Option<&str>) -> String {
     }
 }
 
-/// The menu bar: Arc's menus, with the commands the browser has, what `bar` says of the key
-/// window, its Spaces, its Space's profile's extensions and the titles that follow its state, and
-/// the titles Undo and Redo have for what it would undo and redo (docs/ux-spec.md › Menus). The
-/// Edit menu's standard items go to the first responder, so a focused page cuts, copies, pastes,
-/// selects and undoes for itself.
 pub fn menus(
     bar: &shell::MenuBar,
     undo: Option<&str>,
@@ -41,7 +33,6 @@ pub fn menus(
     let (spaces, extensions) = (&bar.spaces, &bar.extensions);
     let about = named(Command::About);
     let mut app = vec![about, MenuItem::separator()];
-    // Only a release build that carries Sparkle has updates to check for.
     if updates {
         let title = updates::title(update_ready);
         app.extend([
@@ -69,7 +60,6 @@ pub fn menus(
             [
                 Some(named(Command::NewTab)),
                 Some(named(Command::NewWindow)),
-                // Not with Little ilo off in Settings › Features.
                 (!bar.little_off).then(|| named(Command::NewLittleWindow)),
             ]
             .into_iter()
@@ -82,8 +72,6 @@ pub fn menus(
                 MenuItem::separator(),
                 named(Command::EditUrl),
             ])
-            // Arc's place for it. As Change Profile's, only an empty Space takes a new profile, and
-            // a private window has none.
             .chain(
                 bar.profiles
                     .as_ref()
@@ -131,7 +119,6 @@ pub fn menus(
                         named(Command::JumpToSelection),
                     ],
                 )),
-                // Where AppKit puts the system's, which ilo's replaces (platform/mac/host.mm).
                 MenuItem::separator(),
                 MenuItem::submenu(menu(
                     "AutoFill",
@@ -278,7 +265,6 @@ pub fn menus(
                 Some(named(Command::ViewDownloads)),
                 Some(named(Command::ViewMedia)),
                 Some(named(Command::ViewBoards)),
-                // Arc's, after View Media…, where the window lists Boosts (Library › Boosts).
                 bar.boosts.then(|| named(Command::ViewBoosts)),
                 Some(named(Command::ViewAgents)),
             ]
@@ -309,7 +295,6 @@ pub fn menus(
     ]
 }
 
-/// Window › Stay On Top, ticked while it's on, where the window can stay on top at all.
 fn stay_on_top(on: Option<bool>) -> MenuItem {
     match on {
         Some(on) => shell::menu_item(shell::STAY_ON_TOP, Command::StayOnTop).checked(on),
@@ -317,13 +302,10 @@ fn stay_on_top(on: Option<bool>) -> MenuItem {
     }
 }
 
-/// View › Appearance's item for `appearance`, as Arc's names them.
 pub fn appearance_title(appearance: Appearance) -> &'static str {
     Command::Appearance(appearance).names()[1]
 }
 
-/// Help › Restore Earlier Sidebar: the shown Space's profile's sidebar backups, newest first, each
-/// by when it was taken. Dimmed until the profile has one.
 pub fn restore_sidebar(backups: &[shell::SidebarBackup]) -> MenuItem {
     let items = (backups.iter())
         .map(|backup| shell::menu_item(backup.label.clone(), Command::RestoreSidebar(backup.time)))
@@ -336,8 +318,6 @@ pub fn restore_sidebar(backups: &[shell::SidebarBackup]) -> MenuItem {
     })
 }
 
-/// Spaces › Change Profile: the profiles the Space shown can be in, as its menu's Profile items
-/// are, and New Profile.
 pub fn change_profile((choices, new): &(Vec<shell::ProfileChoice>, bool)) -> MenuItem {
     let items = (choices.iter())
         .map(|choice| {

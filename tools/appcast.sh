@@ -1,36 +1,4 @@
 #!/bin/bash
-# Makes the DMG tools/release.sh made, and the Windows installer --windows names, the update every
-# copy of ilo checks for: an entry in the appcast for each, with its release notes and signed with
-# the owner's EdDSA key in their Keychain, in app/build/release/appcast/appcast.xml. Sparkle reads
-# the Mac's and ilo's Windows updater the Windows one (tools/appcast.py). The installer is built
-# from the DMG's commit, so the two have one build number. The Mac's entry names deltas from the
-# three builds before it too, beside the appcast. With --publish, the packages and deltas go up as
-# the GitHub release v<version>, and the appcast to the release the feed (app/branding/update-feed)
-# is served from.
-# The notes are Markdown, shown in the Mac's alert. The release's entry in the site's changelog,
-# /changelog#<version> on app/branding/site, is what the Mac's first launch of the update opens and
-# what a Windows copy still on WinSparkle shows.
-#
-# Once, on the owner's Mac, before the first release, with Sparkle from app/setup.sh:
-#   app/.deps/Sparkle/bin/generate_keys --account ilo                      # the key, in the Keychain
-#   app/.deps/Sparkle/bin/generate_keys --account ilo -x ~/ilo-update-key  # its backup, kept offline
-#   app/.deps/Sparkle/bin/generate_keys --account ilo -p > app/branding/update-key  # committed
-# Every prod build carries the key in app/branding/update-key. Then, for each release:
-#   app/build.sh prod
-#   SIGN_IDENTITY="Developer ID Application: … (TEAMID)" tools/release.sh
-#   tools/appcast.sh notes.md --windows ilo-setup.exe     # then look at the appcast it made
-#   tools/appcast.sh notes.md --windows ilo-setup.exe --publish
-# In CI (release.yml) the key is UPDATE_PRIVATE_KEY, the backup's contents, which the tools read on
-# their standard input, and the Keychain is never read.
-# With --local, it makes the updates run's appcast instead (app/check/updates.sh), in DIR, which is
-# served at URL: one update past APP, its notes notes.md, signed with the run's own key in KEYFILE,
-# or informational, which Sparkle shows and never downloads. It never reads the owner's key or feed.
-# With --nightly TAG, it makes the next state of the feed release TAG serves instead, for
-# release.yml's nightly mode: each package named by its build, as one release holds several, beside
-# the appcast in the same folder, which keeps each OS's newest three. A nightly's notes are in the
-# appcast, with no changelog entry to open.
-# Usage: tools/appcast.sh notes.md [--windows installer.exe] [--publish | --nightly TAG]
-#        tools/appcast.sh notes.md --local APP DIR URL KEYFILE [--informational]
 set -euo pipefail
 tools="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$tools/../app" && pwd)"
@@ -48,7 +16,6 @@ if [ "${1:-}" = --local ]; then
   if [ -n "${6:-}" ]; then
     python3 -I "$tools/appcast.py" local "$3/appcast.xml" "$version" "$build" "$notes"
   else
-    # Sparkle downloads it only for Install, which the run never chooses.
     archive=$3/update-$build.zip
     ditto -c -k "$notes" "$archive"
     signature=$("$root/.deps/Sparkle/bin/sign_update" --ed-key-file "$5" -p "$archive")
@@ -77,7 +44,6 @@ app=$out/$name.app
 dmg=$out/$name.dmg
 bin=$root/.deps/Sparkle/bin
 feed=$(cat "$root/branding/update-feed")
-# The feed is a file in a release of this repository: https://github.com/<owner>/<repo>/releases/…
 repo=${feed%%/releases/*}
 slug=${repo#https://github.com/}
 feed_tag=${feed#"$repo"/releases/download/}
@@ -92,8 +58,6 @@ fi
 [ -x "$bin/generate_appcast" ] || { echo "No Sparkle in app/.deps. Run app/setup.sh." >&2; exit 1; }
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 build=$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")
-# The release's entry in the site's changelog, which names each entry by its version. A nightly's
-# packages are beside its appcast, and named by their build.
 notes_url=$(cat "$root/branding/site")/changelog#$version
 prefix=$repo/releases/download/v$version/
 archive=$name.dmg
@@ -103,9 +67,6 @@ if [ -n "$nightly" ]; then
   archive=$name-mac-arm64-$build.dmg
   installer=$name-windows-x64-setup-$build.exe
 fi
-# An update signed with another key than the one the app carries is one it refuses.
-# With UPDATE_PRIVATE_KEY, generate_appcast leaves an update whose app carries another key unsigned,
-# which the check after it catches.
 if [ -n "${UPDATE_PRIVATE_KEY:-}" ]; then
   signing=(--ed-key-file -)
 elif [ -n "${CI:-}" ]; then
@@ -119,19 +80,14 @@ else
     exit 1
   fi
 fi
-# The key, from UPDATE_PRIVATE_KEY, for a tool's standard input, and never in its arguments.
 private_key() { [ -z "${UPDATE_PRIVATE_KEY:-}" ] || printf '%s\n' "$UPDATE_PRIVATE_KEY"; }
 
-# generate_appcast adds to the appcast at its output, so it starts from the one published.
 work=$out/appcast
 rm -rf "$work"
 mkdir "$work"
 cp "$dmg" "$work/$archive"
 cp "$notes" "$work/${archive%.dmg}.md"
-# generate_appcast sees only the Mac's entries, as it would take the Windows ones for its own.
 aside=$out/appcast-windows.xml
-# The builds the deltas are from, the feed's three newest Mac builds, before generate_appcast keeps
-# only two of them.
 bases=$out/delta-bases.txt
 : > "$bases"
 before=0
@@ -140,7 +96,7 @@ case $(curl -sSL -w '%{http_code}' -o "$work/appcast.xml" "$feed") in
     before=$(python3 -I "$tools/appcast.py" aside "$work/appcast.xml" "$aside")
     python3 -I "$tools/appcast.py" bases "$work/appcast.xml" "$build" 3 > "$bases"
     ;;
-  404) # the first release
+  404)
     rm "$work/appcast.xml"
     printf '<rss version="2.0"><channel/></rss>\n' > "$aside"
     ;;
@@ -156,10 +112,6 @@ if ! python3 -I "$tools/appcast.py" signed "$work/appcast.xml" "$build" || [ "$a
   echo "generate_appcast made an appcast without a signature, or lost an update: $work/appcast.xml" >&2
   exit 1
 fi
-# Deltas to this build from those builds, each from the DMG its own release serves, beside the DMG.
-# A copy on one of them downloads a few MB, which Sparkle applies to it in place; any other copy, or
-# one whose files a delta doesn't match, takes the DMG. Sparkle's generate_appcast would make them
-# too, but it rewrites the URLs of the DMGs it reads with this release's prefix.
 base_dir=$out/delta-base
 deltas=()
 while read -r base url <&3; do
@@ -174,7 +126,6 @@ while read -r base url <&3; do
   hdiutil detach -quiet "$base_dir/volume"
   delta=$name-mac-arm64-$base-to-$build.delta
   "$bin/BinaryDelta" create "$base_dir/$name.app" "$app" "$work/$delta"
-  # A delta goes out only once it has made this build's app, which BinaryDelta checks file by file.
   "$bin/BinaryDelta" apply "$base_dir/$name.app" "$base_dir/applied.app" "$work/$delta"
   signature=$(private_key | "$bin/sign_update" "${signing[@]}" -p "$work/$delta")
   python3 -I "$tools/appcast.py" delta "$work/appcast.xml" "$build" "$base" "$prefix$delta" \
@@ -200,7 +151,6 @@ fi
 echo "$work/appcast.xml"
 [ -n "$publish" ] || exit 0
 
-# The downloads first, as the appcast sends every copy to them.
 gh release create "v$version" "$dmg" ${windows:+"$windows"} ${deltas[@]+"${deltas[@]}"} \
   --repo "$slug" --target "$(git -C "$root" rev-parse HEAD)" --title "$name $version" \
   --notes-file "$notes" --latest

@@ -1,30 +1,11 @@
-"""Reads a panel's shadow in a capture of the browser window, against one taken without the panel,
-for check/panel-shadows.sh (#2988). The panel draws its shadow in a margin round it in its own
-window, and the window's rectangle and the panel's come from the host's line "browser: <name> panel
-X Y W H in its window X Y W H", in pixels from the capture's top left.
-
-`shown BEFORE AFTER PANEL WINDOW DARKEN` passes when the margin never shows: every pixel on the
-window's outer edge that is the page's colour in BEFORE, where nothing else of the app is, is still
-that colour in AFTER, so no rectangle of the window's own is drawn behind the shadow. And the page
-just under the panel's bottom edge is DARKEN levels darker at least: the shadow is there.
-`gone BEFORE AFTER PANEL WINDOW` passes when the page under where the panel and its shadow were, the
-panel's width from its top to the window's bottom, is as it was in BEFORE: no shadow is left.
-PANEL and WINDOW are "X Y W H". Prints what it read, and exits 1 when it doesn't pass.
-Usage: panel-shadow.py shown BEFORE.png AFTER.png "X Y W H" "X Y W H" DARKEN
-       panel-shadow.py gone BEFORE.png AFTER.png "X Y W H" "X Y W H\""""
-
 import struct
 import sys
 import zlib
 
-# Two captures can differ by a level where Windows dithers or GPUI's blur rounds, never by more.
 SAME = 2
 
 
 def read_png(path, limit):
-    """The PNG at path as (width, height, channels, rows), its first `limit` rows at most, each a
-    bytes of RGB or RGBA, 8 bits a channel. Pure Python, as the runner's has no imaging library, so
-    it decodes no row past those the check reads."""
     data = open(path, "rb").read()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", f"{path} isn't a PNG"
     at, idat = 8, b""
@@ -77,7 +58,6 @@ width, height = before[0], before[1]
 if (after[0], after[1]) != (width, height):
     print(f"the captures differ in size: {width}x{height} before, {after[0]}x{after[1]} after")
     sys.exit(1)
-# The page's colour: the most common in BEFORE under the panel, which only the page drew there.
 counts = {}
 for y in range(max(py, 0), min(py + ph, height), 4):
     for x in range(max(px, 0), min(px + pw, width), 4):
@@ -86,10 +66,6 @@ if not counts:
     print(f"the panel at {px},{py} {pw}x{ph} is outside the {width}x{height} capture")
     sys.exit(1)
 page = max(counts, key=counts.get)
-# The page itself, in BEFORE: from the panel's middle out, as far as the page's colour goes. Only
-# there is a pixel of the page's colour the page's, as the sidebar's selected row, which can be as
-# white, changes as the panel opens: ⌘T selects a new tab's row. Its corners are rounded, so a few
-# pixels in from its edges.
 middle_x, middle_y = px + pw // 2, py + ph // 2
 def reach(step_x, step_y):
     x, y = middle_x, middle_y
@@ -109,8 +85,6 @@ if mode == "shown":
     edge += [(x, y) for y in range(wy + 1, wy + wh - 1) for x in (wx, wx + ww - 1)]
     edge = [(x, y) for x, y in edge if inside(x, y) and at(before, x, y) == page]
     worst = max(edge, key=lambda p: differ(*p), default=None)
-    # Two to eight pixels under the panel's bottom edge, across its middle third: under the outline,
-    # where the shadow, which falls, is darkest.
     band = [(x, y) for y in range(py + ph + 2, py + ph + 9)
             for x in range(px + pw // 3, px + 2 * pw // 3)]
     band = [(x, y) for x, y in band if inside(x, y) and at(before, x, y) == page]

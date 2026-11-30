@@ -15,17 +15,13 @@ namespace browser_core {
 
 namespace {
 
-// The hatch's stripes, in CSS pixels: as wide and as far apart as the capture card draws (#2352).
 constexpr float kStripe = 2;
 constexpr float kPeriod = 9;
 
-// The hatch's two greys, the same on every page: a colour taken from the field's pixels would
-// follow what it holds, and the picture of a withheld field shows nothing of that. A mid grey reads
-// as covered on a light page and a dark one.
 constexpr SkColor kGround = SkColorSetRGB(0xC8, 0xC8, 0xC8);
 constexpr SkColor kStripeColor = SkColorSetRGB(0xA6, 0xA6, 0xA6);
 
-}  // namespace
+}
 
 Seen SeenOf(const FieldFacts& field) {
   if (field.value.empty()) {
@@ -85,7 +81,6 @@ FieldKind KindOf(const std::optional<std::string>& type,
                  const std::optional<std::string>& autocomplete) {
   const bool password = type && base::EqualsCaseInsensitiveASCII(*type, "password");
   const SecretKind kind = autocomplete ? SecretKindOf(*autocomplete) : SecretKind::kNone;
-  // A password field's secret is a password's whatever its autocomplete says.
   return {password, password || kind != SecretKind::kNone, password ? SecretKind::kNone : kind};
 }
 
@@ -134,7 +129,6 @@ void Hatch(SkBitmap& picture, const std::vector<gfx::Rect>& boxes, float scale) 
     stripe.setColor(kStripeColor);
     stripe.setAntiAlias(true);
     stripe.setStrokeWidth(std::max(kStripe * scale, 1.f));
-    // Lines rising to the right, each from the bottom edge, so the stripes meet every edge alike.
     const float top = static_cast<float>(box.y());
     const float bottom = static_cast<float>(box.bottom());
     const float height = bottom - top;
@@ -146,4 +140,4 @@ void Hatch(SkBitmap& picture, const std::vector<gfx::Rect>& boxes, float scale) 
   }
 }
 
-}  // namespace browser_core
+}

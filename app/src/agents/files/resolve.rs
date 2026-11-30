@@ -1,9 +1,3 @@
-//! The path floor (road B): a path the assistant gave, resolved one name at a time from a handle on
-//! `/`, the system never following a link for us, into the real path and handles held on what it
-//! names. What's judged, asked about and acted on is that real path and those handles, never the
-//! assistant's string, so a link or a name swapped in after the resolve reaches nothing it didn't
-//! name.
-
 use std::collections::{HashSet, VecDeque};
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::io;
@@ -12,13 +6,11 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 
-/// Links followed in one resolve before it's refused as a loop, as the systems' own limit is.
 pub const MOST_LINKS: usize = 32;
 
 const DIR_FLAGS: libc::c_int =
     libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
 
-/// A file's or folder's identity on its disk, the same by any of its names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Id {
     device: u64,
@@ -40,33 +32,24 @@ pub enum Kind {
     Folder,
 }
 
-/// What the resolve holds open at the path's end.
 #[derive(Debug)]
 pub struct Held {
     pub fd: OwnedFd,
     pub id: Id,
     pub kind: Kind,
-    /// A file with another name, which is read and never changed.
     pub other_names: bool,
 }
 
-/// A path resolved: where it really is, and handles on it and the folder holding it.
 pub struct Resolved {
     pub real: PathBuf,
-    /// The folder holding it, held open, where a Make makes and a Move moves from.
     pub parent: OwnedFd,
-    /// Its name in `parent`; empty for `/`.
     pub name: OsString,
-    /// What's there, or None for a name nothing has yet.
     pub target: Option<Held>,
-    /// Whether a link was followed on the way, so the ask names where it lands.
     pub through_link: bool,
-    /// Whether the walk passed a never root by its identity, whatever name it went by.
     pub never: bool,
 }
 
 impl std::fmt::Debug for Resolved {
-    /// Never the path (#3656).
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Resolved")
             .field("target", &self.target.as_ref().map(|held| held.kind))
@@ -77,8 +60,6 @@ impl std::fmt::Debug for Resolved {
 }
 
 impl Resolved {
-    /// Whether its name still names what the resolve holds, by the held folder: false once a file
-    /// was put in its place, or one was made where nothing was.
     pub fn still_named(&self) -> bool {
         let Ok(name) = c_string(&self.name) else {
             return false;
@@ -91,18 +72,12 @@ impl Resolved {
     }
 }
 
-/// Why a path didn't resolve.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Unresolved {
-    /// Not from `/`: the caller joins a relative path to the thread's folder first.
     Relative,
-    /// More than `MOST_LINKS` links, or a name swapped for a link as often.
     Loop,
-    /// A folder on the way isn't there.
     Gone,
-    /// A file where the path goes on as if it were a folder.
     NotAFolder,
-    /// Neither a file nor a folder: a device, a pipe or a socket, never opened.
     NotAFile,
     Io(io::ErrorKind),
 }
@@ -113,14 +88,12 @@ impl From<io::Error> for Unresolved {
     }
 }
 
-/// What the end is opened for: reading, or a change written over it in place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum For {
     Read,
     Change,
 }
 
-/// The never roots' identities, taken once as a thread starts (`Never::by_identity`).
 #[derive(Default)]
 pub struct NeverIds(HashSet<Id>);
 
@@ -139,7 +112,6 @@ impl NeverIds {
     }
 }
 
-/// `path` resolved from `/` by its own names and links, with its end opened `want`.
 pub fn resolve(path: &Path, want: For, never: &NeverIds) -> Result<Resolved, Unresolved> {
     if !path.is_absolute() {
         return Err(Unresolved::Relative);
@@ -187,7 +159,6 @@ pub fn resolve(path: &Path, want: For, never: &NeverIds) -> Result<Resolved, Unr
                     }
                     through_link = true;
                 }
-                // No longer a link: looked at again.
                 Err(_) => pending.push_front(name),
             }
             continue;
@@ -198,7 +169,6 @@ pub fn resolve(path: &Path, want: For, never: &NeverIds) -> Result<Resolved, Unr
         }
         let fd = match open_at(dir, &c_name, last, want) {
             Ok(fd) => fd,
-            // A link was put there since it was looked at: looked at again, as a link counts.
             Err(error) if error.raw_os_error() == Some(libc::ELOOP) => {
                 links += 1;
                 if links > MOST_LINKS {
@@ -218,7 +188,6 @@ pub fn resolve(path: &Path, want: For, never: &NeverIds) -> Result<Resolved, Unr
             }
             Err(error) => return Err(error.into()),
         };
-        // What was opened, by its handle: what the name held when looked at may have been swapped.
         let opened = stat_of(&fd)?;
         let id = Id::of(&opened);
         never_seen |= never.0.contains(&id);
@@ -237,7 +206,6 @@ pub fn resolve(path: &Path, want: For, never: &NeverIds) -> Result<Resolved, Unr
         };
         return Ok(ended(stack, name, Some(held), through_link, never_seen));
     }
-    // The path ended on a folder already held: `/`, a `..`, or a link to a folder.
     let (top, name) = stack.pop().expect("the root stays");
     let parent = match stack.last() {
         Some((parent, _)) => parent.try_clone()?,
@@ -260,7 +228,6 @@ pub fn resolve(path: &Path, want: For, never: &NeverIds) -> Result<Resolved, Unr
     })
 }
 
-/// The answer for `name` in the folder on top of `stack`.
 fn ended(
     mut stack: Vec<(OwnedFd, OsString)>,
     name: OsString,
@@ -289,7 +256,6 @@ fn real_of(stack: &[(OwnedFd, OsString)], name: &OsStr) -> PathBuf {
     real
 }
 
-/// A path's names, with `..` kept as itself for the walk and `.` and `/` dropped.
 fn names(path: &Path) -> impl Iterator<Item = OsString> + '_ {
     path.components().filter_map(|part| match part {
         Component::Normal(name) => Some(name.to_os_string()),
@@ -311,8 +277,6 @@ fn open_root() -> io::Result<OwnedFd> {
     owned(unsafe { libc::open(c"/".as_ptr(), DIR_FLAGS) })
 }
 
-/// `name` in `dir`, never through a link: a folder on the way as a folder, and the end as `want`
-/// asks. The end never blocks on opening, and a folder there is opened as one.
 fn open_at(dir: RawFd, name: &CStr, last: bool, want: For) -> io::Result<OwnedFd> {
     if !last {
         // SAFETY: a directory handle and a NUL-terminated name; the handle is owned from here.
@@ -385,15 +349,10 @@ fn owned(fd: RawFd) -> io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
-/// While a walk or a resolve runs, the Mac doesn't fetch a folder's or a file's contents that are
-/// only in the cloud: such a folder won't open then, and counts as unread, and a read never
-/// downloads a file. Unmeasured: no Mac run has
-/// walked one yet.
 #[cfg(target_os = "macos")]
 pub(crate) mod dataless {
     use libc::c_int;
 
-    // From the SDK's sys/resource.h, which libc doesn't bind.
     const MATERIALIZE_DATALESS_FILES: c_int = 3;
     const THREAD: c_int = 1;
     const OFF: c_int = 1;
@@ -403,7 +362,6 @@ pub(crate) mod dataless {
         fn setiopolicy_np(iotype: c_int, scope: c_int, policy: c_int) -> c_int;
     }
 
-    /// The walking thread's policy as it was, put back as the walk ends.
     pub(crate) struct LeftInTheCloud(Option<c_int>);
 
     pub(crate) fn left_in_the_cloud() -> LeftInTheCloud {

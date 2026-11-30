@@ -4,9 +4,8 @@
 
 namespace browser_core::platform {
 
-// Only Windows plays these sites with PlayReady (decision 1).
 int PlayReadyNeeds() {
   return BC_PLAYREADY_NONE;
 }
 
-}  // namespace browser_core::platform
+}

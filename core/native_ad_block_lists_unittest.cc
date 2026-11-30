@@ -35,8 +35,6 @@ constexpr char kFirst[] = "https://first.example/list.txt";
 constexpr char kSecond[] = "https://second.example/list.txt";
 constexpr char kThird[] = "https://third.example/list.txt";
 
-// A list of 100 rules and |extra|, under a header saying it was updated at |updated|, as
-// URLhaus's says it.
 std::string Dated(const std::string& updated, const std::string& extra = "") {
   std::string list = "! Title: A list\n! Updated: " + updated + "\n";
   for (int rule = 0; rule < 100; ++rule) {
@@ -45,10 +43,8 @@ std::string Dated(const std::string& updated, const std::string& extra = "") {
   return list + extra;
 }
 
-// An update of one list, on the loader's answers given here, in a user data folder of its own.
 class NativeAdBlockListsTest : public testing::Test {
  protected:
-  // The test loader factory answers through Mojo.
   static void SetUpTestSuite() { StartMojoOnceForTesting(); }
 
   void SetUp() override {
@@ -58,21 +54,18 @@ class NativeAdBlockListsTest : public testing::Test {
     EXPECT_CALL(log_, Log(_, _, _, _, _)).Times(AnyNumber());
   }
 
-  // Expects |times| refusals in the log from here on.
   void ExpectRefusals(int times) {
     EXPECT_CALL(log_, Log(logging::LOGGING_WARNING, _, _, _, HasSubstr("refused a download")))
         .Times(times);
     log_.StartCapturingLogs();
   }
 
-  // Holds |text| as the copy the browser came with, the list having no downloaded copy.
   base::FilePath HoldShipped(const std::string& text) {
     const base::FilePath file = shipped_.GetPath().AppendASCII("urlhaus-filter-online.txt");
     EXPECT_TRUE(base::WriteFile(file, text));
     return file;
   }
 
-  // Holds |text| as the list's downloaded copy, two days old, so a day's update_after has passed.
   base::FilePath HoldDownloaded(const std::string& text) {
     const base::FilePath file = DownloadedAdBlockList(kKey);
     EXPECT_TRUE(base::CreateDirectory(file.DirName()));
@@ -82,7 +75,6 @@ class NativeAdBlockListsTest : public testing::Test {
     return file;
   }
 
-  // Updates the list held at |held| from the three addresses, and gives the keys it downloaded.
   std::vector<std::string> Update(const base::FilePath& held) {
     asked_.clear();
     base::test::TestFuture<std::vector<std::string>> done;
@@ -103,12 +95,9 @@ class NativeAdBlockListsTest : public testing::Test {
   base::ScopedTempDir shipped_;
   network::TestURLLoaderFactory factory_;
   base::test::MockLog log_;
-  // The addresses the update asked, in order.
   std::vector<std::string> asked_;
 };
 
-// The first address is a mirror that stopped where the held copy came from: nothing new, so the
-// second is asked and its newer copy kept, and the third isn't asked (#3505).
 TEST_F(NativeAdBlockListsTest, AFirstMirrorThatStoppedGivesTheNextItsTurn) {
   const base::FilePath held = HoldDownloaded(Dated("2026-10-14T00:10:05Z"));
   factory_.AddResponse(kFirst, Dated("2026-10-14T00:10:05Z"));
@@ -120,8 +109,6 @@ TEST_F(NativeAdBlockListsTest, AFirstMirrorThatStoppedGivesTheNextItsTurn) {
   EXPECT_EQ(DownloadedCopy(), Dated("2026-11-19T00:10:18Z"));
 }
 
-// The common day: the list hasn't changed since the last update, so each address says the held
-// copy's date. The held copy stays, with no line in the log, and the list isn't due again.
 TEST_F(NativeAdBlockListsTest, NothingNewAtAnyAddressKeepsTheHeldCopyQuietly) {
   const std::string copy = Dated("2026-11-19T00:10:18Z", "||held.example^\n");
   const base::FilePath held = HoldDownloaded(copy);
@@ -136,9 +123,6 @@ TEST_F(NativeAdBlockListsTest, NothingNewAtAnyAddressKeepsTheHeldCopyQuietly) {
   EXPECT_THAT(asked_, IsEmpty()) << "due again only once its update_after has passed";
 }
 
-// Right after a release, the copy the browser came with is current, and every address says its
-// date. It's kept as the downloaded copy, its clock started, so the list isn't due again at the
-// next look.
 TEST_F(NativeAdBlockListsTest, AShippedCopyAsNewAsEveryAddressIsntDueAgain) {
   const std::string copy = Dated("2026-11-19T00:10:18Z", "||shipped.example^\n");
   const base::FilePath held = HoldShipped(copy);
@@ -153,8 +137,6 @@ TEST_F(NativeAdBlockListsTest, AShippedCopyAsNewAsEveryAddressIsntDueAgain) {
   EXPECT_THAT(asked_, IsEmpty());
 }
 
-// A first address older than the held copy is a fault: refused, with a line in the log, and the
-// second's newer copy kept.
 TEST_F(NativeAdBlockListsTest, AFirstAddressOlderThanTheHeldCopyIsRefused) {
   const base::FilePath held = HoldDownloaded(Dated("2026-11-18T00:10:18Z"));
   factory_.AddResponse(kFirst, Dated("2026-10-14T00:10:05Z"));
@@ -166,5 +148,5 @@ TEST_F(NativeAdBlockListsTest, AFirstAddressOlderThanTheHeldCopyIsRefused) {
   EXPECT_EQ(DownloadedCopy(), Dated("2026-11-19T00:10:18Z"));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

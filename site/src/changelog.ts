@@ -1,9 +1,7 @@
 import type { Platform } from "./downloads";
 
-/** What a change is to whoever reads it: a security fix, something new, something that now works another way, or a fix. */
 export type Kind = "security" | "new" | "changed" | "fixed";
 
-/** The kinds in the order a release lists them, each with its heading. */
 export const KINDS: { kind: Kind; label: string }[] = [
   { kind: "security", label: "Security" },
   { kind: "new", label: "New" },
@@ -11,56 +9,33 @@ export const KINDS: { kind: Kind; label: string }[] = [
   { kind: "fixed", label: "Fixed" },
 ];
 
-/** One change, in a sentence or a few. */
 export type Change = {
   kind: Kind;
-  /** The part of ilo it's in, which a release groups its changes by: "Tabs", "Command bar". Reuse one a release
-   * before it has, so the same part keeps one name. */
   area: string;
   text: string;
-  /** The platforms it's for, when it isn't for every one. The text doesn't say so again. */
   only?: Platform["id"][];
-  /** The clip that shows it, which puts it at the release's top instead of in its lists. */
   clip?: string;
 };
 
 export type Release = {
   version: string;
-  /** The day it's tagged, as "29 October 2026"; none while it's still to come, which leaves it off
-   * the page and the feed. */
   date?: string;
   summary: string;
-  /** A fix worth updating for now. The page marks the release "Security update". */
   urgent?: true;
   changes: Change[];
 };
 
-/** Where a clip's files are: NAME.mp4, NAME.webp (its first frame) and NAME-still.webp. */
 export const CLIPS = "/media/changelog";
 
-/** A release with more listed changes than this, unless it's the newest, shows its Security and New ones and folds
- * the rest behind a button. */
 export const FOLD = 12;
 
-/**
- * Whether a release is out: it has its day and, where the build was given the versions published
- * on GitHub (`listed`, ILO_PUBLISHED, which the deploy sets from the releases), it's one of them.
- * An entry merged before its release is published so stays off the live site until the release's
- * own deploy (#3798). The checks and `vp dev` have no list, and show every dated release.
- */
 export function isOut(release: Release, listed?: string) {
   return Boolean(release.date) && (!listed || listed.split(/\s+/).includes(release.version));
 }
 
-/** The releases that are out, newest first, which is what the site shows. A page passes
- * `import.meta.env.ILO_PUBLISHED` and the build's feed `process.env`'s (vite.config.ts). */
 export const published = (releases: Release[] = RELEASES, listed?: string) =>
   releases.filter((release) => isOut(release, listed));
 
-// Newest first. A release's changes go here before it's tagged, with the day it's tagged, and show
-// once it's published (isOut): the app's What's New and the notes each update shows link to
-// /changelog#<version>. A clip is the files tools/clip.sh makes from a recording and its name
-// here, on the change it shows.
 export const RELEASES: Release[] = [
   {
     version: "0.3.0",

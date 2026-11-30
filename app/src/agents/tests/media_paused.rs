@@ -1,8 +1,3 @@
-//! A thread's tabs pause what plays in them as it rests (#4530): once it finishes, is stopped,
-//! fails or hands back to the user with a question, on each road it runs on, so nothing of its
-//! wakes the browser while it waits. The core finds its tabs and leaves the user's
-//! (bc_agent_pause_media); while it works, and for an outside agent's session, nothing is paused.
-
 use std::sync::Arc;
 
 use super::*;
@@ -13,7 +8,6 @@ use crate::agents::runner::{self, Failure, Out};
 use crate::agents::task::{Road, Start, State};
 use crate::agents::turns::run::Account;
 
-/// A browser with ⌘T's Claude and Codex signed in, and a thread asked on `road`, at work.
 fn at_work(road: Road, cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, String) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
     let agents = agents(&browser, &configs, None, cx);
@@ -39,8 +33,6 @@ fn at_work(road: Road, cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, St
             )
         })
         .expect("started");
-    // With no program found, its start fails, and that rest is the start's: the thread works on
-    // from here, as the task tests have it.
     agents.update(cx, |agents, _| {
         agents.task_mut(&agent).unwrap().state = State::Working
     });
@@ -85,7 +77,6 @@ fn a_threads_media_pauses_once_as_it_finishes(cx: &mut TestAppContext) {
                 .error
         );
         assert_eq!(paused(&browser), [agent.clone()], "{cli:?}");
-        // The turn's end after finish changes nothing more.
         said(&agents, &agent, Out::Ended(None), cx);
         assert_eq!(paused(&browser), [agent.clone()], "{cli:?}: paused again");
     }
@@ -120,7 +111,6 @@ fn a_threads_media_pauses_as_it_fails(cx: &mut TestAppContext) {
     }
 }
 
-/// An outside agent isn't a thread of the user's: its pages are its client's to play and pause.
 #[gpui::test]
 fn an_outside_agents_session_pauses_nothing(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -141,7 +131,6 @@ fn an_outside_agents_session_pauses_nothing(cx: &mut TestAppContext) {
     assert_eq!(paused(&browser), Vec::<String>::new());
 }
 
-/// The stand-in maker's listing, of one model.
 fn listing() -> crate::agents::model::tests::Answer {
     let listing = json!({ "models": [{ "key": "fake-1", "title": "Fake One", "window": 64000 }] })
         .to_string();
@@ -163,7 +152,6 @@ fn account(stand: &Stand) -> Account {
     }
 }
 
-/// A thread in ilo's own loop on the stand-in maker, which answers with `turns`.
 fn looped(
     mut turns: Vec<crate::agents::model::tests::Answer>,
     cx: &mut TestAppContext,
@@ -195,7 +183,6 @@ fn looped(
     (agents, browser, agent, stand)
 }
 
-/// Runs the app until `done` holds, as the loop's threads answer from threads of their own.
 fn until(cx: &mut TestAppContext, mut done: impl FnMut(&mut TestAppContext) -> bool) {
     for _ in 0..500 {
         cx.run_until_parked();

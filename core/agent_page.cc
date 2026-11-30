@@ -77,7 +77,6 @@
 
 namespace browser_core {
 
-// What the app is told of a secret's kind is the header's (TellKinds).
 static_assert(static_cast<int>(SecretKind::kCard) == BC_SECRET_KIND_CARD);
 static_assert(static_cast<int>(SecretKind::kCode) == BC_SECRET_KIND_CODE);
 static_assert(static_cast<int>(SecretKind::kOther) == BC_SECRET_KIND_OTHER);
@@ -85,40 +84,26 @@ static_assert(static_cast<int>(SecretKind::kOther) == BC_SECRET_KIND_OTHER);
 namespace {
 
 constexpr base::TimeDelta kLoadTimeout = base::Seconds(15);
-// How long an action waits for its element to be ready, and then for the page to settle.
 constexpr base::TimeDelta kBusy = base::Seconds(5);
-// A page with no request for this long has settled: what an input starts, such as a navigation
-// or a menu's fetch, has started by then.
 constexpr base::TimeDelta kQuiet = base::Milliseconds(500);
-// A frame, at the rate pages draw, between the looks that tell whether something holds still.
 constexpr base::TimeDelta kFrame = base::Hertz(60);
-// Between the reads of a splash that holds still: each reads every frame's whole tree in the
-// renderer whose content the job waits for, so not a frame's pace (#3658).
 constexpr base::TimeDelta kSplashLook = base::Milliseconds(100);
-// What the wheel starts, a scroll or nothing to scroll, has started by then (#1627).
 constexpr base::TimeDelta kSettle = base::Milliseconds(400);
-// What an agent hears when the input would reach an extension's control, which the activity log
-// has too.
 constexpr char kExtensionCovers[] =
     "An extension's control covers that spot on the page, and agents can't act on an "
     "extension's controls. Ask the user if it's in the way.";
 constexpr char kExtensionKeyboard[] =
     "An extension's control has the keyboard in this tab, and agents can't act on an "
     "extension's controls. Click the page outside it first, or ask the user.";
-// How long a hidden page keeps drawing after an agent's last action, for its next one.
 constexpr base::TimeDelta kRest = base::Seconds(30);
-// Ours: how long a navigation that became a download keeps its action's answer for the download.
-// Its item starts within a few tasks of the navigation's end.
 constexpr base::TimeDelta kDownloadStart = base::Seconds(5);
 
-// Select All's modifier: ⌘ on the Mac, Ctrl elsewhere, as DevTools' Input domain numbers them.
 #if BUILDFLAG(IS_MAC)
 constexpr int kSelectAllModifier = 4;
 #else
 constexpr int kSelectAllModifier = 2;
 #endif
 
-// The keys an agent may press, with their key codes and the text they type.
 struct Key {
   std::string_view name;
   int code;
@@ -131,7 +116,6 @@ constexpr Key kKeys[] = {
     {"Home", 36, ""},      {"End", 35, ""},
 };
 
-// Whether an accessibility node is disabled, as a control, or one in a disabled fieldset, is.
 bool IsDisabled(const base::Value& node) {
   const base::DictValue* dict = node.GetIfDict();
   const base::ListValue* properties = dict ? dict->FindList("properties") : nullptr;
@@ -148,21 +132,17 @@ bool IsDisabled(const base::Value& node) {
   return false;
 }
 
-// A node's name, as the page shows it, its runs of spaces one.
 std::string NameOf(const base::DictValue& node) {
   const std::string* name = node.FindStringByDottedPath("name.value");
   return name ? OneSpaced(*name) : std::string();
 }
 
-// A name as it compares in any case, as "Open" and "OPEN" do.
 std::u16string Folded(std::string_view name) {
   return base::i18n::FoldCase(base::UTF8ToUTF16(name));
 }
 
-// The attribute |name| of a node as DOM.describeNode gives it, if it has one.
 std::optional<std::string> AttributeOf(const base::DictValue& node, std::string_view name) {
   const base::ListValue* attributes = node.FindList("attributes");
-  // Name, value, name, value.
   for (size_t i = 0; attributes && i + 1 < attributes->size(); i += 2) {
     const std::string* each = (*attributes)[i].GetIfString();
     const std::string* value = (*attributes)[i + 1].GetIfString();
@@ -173,7 +153,6 @@ std::optional<std::string> AttributeOf(const base::DictValue& node, std::string_
   return std::nullopt;
 }
 
-// The text of a described node's text children, as a textarea's or an option's is.
 std::string ChildText(const base::DictValue& node) {
   std::string text;
   if (const base::ListValue* children = node.FindList("children")) {
@@ -188,15 +167,11 @@ std::string ChildText(const base::DictValue& node) {
   return text;
 }
 
-// An option's label as a select shows it: its label attribute or else its text, its runs of
-// spaces one.
 std::u16string LabelOf(const base::DictValue& option) {
   const std::optional<std::string> label = AttributeOf(option, "label");
   return OneSpaced(base::UTF8ToUTF16(label && !label->empty() ? *label : ChildText(option)));
 }
 
-// A described select's value in the page's markup: its option marked selected, else its first.
-// None for any other field, whose markup doesn't count (FieldFacts::select).
 std::optional<std::u16string> MarkupOf(const base::DictValue& node) {
   const std::string* name = node.FindString("nodeName");
   if (!name || *name != "SELECT") {
@@ -227,9 +202,6 @@ std::optional<std::u16string> MarkupOf(const base::DictValue& node) {
   return LabelOf(*options.front());
 }
 
-// What |described|, a field as DescribeField gives it, adds to |facts|: whether its type or
-// autocomplete makes it secret, and a select's value in the markup. One that couldn't be read, or
-// wasn't, is secret.
 void AddDescribed(FieldFacts& facts, const base::DictValue* described) {
   const base::DictValue* node = described ? described->FindDict("node") : nullptr;
   if (!node) {
@@ -240,21 +212,17 @@ void AddDescribed(FieldFacts& facts, const base::DictValue* described) {
   const std::optional<std::string> type = AttributeOf(*node, "type");
   const std::optional<std::string> autocomplete = AttributeOf(*node, "autocomplete");
   const FieldKind kind = KindOf(type, autocomplete);
-  // Only a field not yet known to be secret is described (Described), so its kind is this one's.
   if (kind.secret && !facts.secret) {
     facts.secret = true;
     facts.kind = kind.kind;
   }
   facts.markup = MarkupOf(*node);
-  // A select's value is its option's label, as the tree reads it, its runs of spaces one.
   const std::string* name = node->FindString("nodeName");
   if (name && *name == "SELECT") {
     facts.value = OneSpaced(facts.value);
   }
 }
 
-// The most fields one read asks the page about, each a round trip to its renderer. Past it a field
-// reads filled, so a page with very many can't make an outline or a picture slow.
 constexpr size_t kMostDescribed = 64;
 
 void Bound(std::vector<std::pair<int64_t, FieldFacts>>& fields) {
@@ -266,7 +234,6 @@ void Bound(std::vector<std::pair<int64_t, FieldFacts>>& fields) {
   }
 }
 
-// The box around a quad's corners, as DOM.getBoxModel and DOM.getContentQuads give them.
 std::optional<gfx::RectF> BoundsOf(const base::ListValue& quad) {
   if (quad.size() < 8) {
     return std::nullopt;
@@ -283,7 +250,6 @@ std::optional<gfx::RectF> BoundsOf(const base::ListValue& quad) {
                     static_cast<float>(right - left), static_cast<float>(bottom - top));
 }
 
-// Network.enable's parameters: no request's or response's body is kept.
 base::DictValue Hearing() {
   return base::DictValue()
       .Set("maxTotalBufferSize", 0)
@@ -296,13 +262,10 @@ bool IsRole(const base::DictValue& node, std::string_view role) {
   return value && *value == role;
 }
 
-// A text field, by its role: the fields whose markup is read for what kind each is.
 bool IsTextField(const base::DictValue& node) {
   return IsRole(node, "textbox") || IsRole(node, "searchbox");
 }
 
-// An element's id: the slot of the session its frame is in, above its DOM node's id there, as each
-// renderer numbers its own nodes. The main frame's elements have their DOM nodes' ids.
 int64_t ElementId(int slot, int node) {
   return (int64_t{slot} << 32) | static_cast<uint32_t>(node);
 }
@@ -313,14 +276,11 @@ int NodeOfElement(int64_t element) {
   return static_cast<int>(element & 0xffffffff);
 }
 
-// The element id of a node of the tree, a double above an int's range.
 std::optional<int64_t> ElementOf(const base::DictValue& node) {
   const std::optional<double> id = node.FindDouble("backendDOMNodeId");
   return id ? std::optional<int64_t>(static_cast<int64_t>(*id)) : std::nullopt;
 }
 
-// A frame's tree, read through the session at |slot|, with its ids made the snapshot's: |prefix|
-// before each node's, as each frame's tree numbers its own, and each DOM node's its element's.
 base::ListValue Tagged(base::ListValue nodes, const std::string& prefix, int slot) {
   for (base::Value& node : nodes) {
     base::DictValue* dict = node.GetIfDict();
@@ -346,11 +306,9 @@ base::ListValue Tagged(base::ListValue nodes, const std::string& prefix, int slo
   return nodes;
 }
 
-// Why there's no picture, for the agent.
 constexpr char kNoPicture[] = "The page couldn't be pictured.";
 constexpr char kPictureChanged[] = "The page changed while it was pictured. Try again.";
 
-// DevTools attaches to each frame in another process below a session's, in a session of its own.
 base::DictValue AutoAttaching() {
   return base::DictValue()
       .Set("autoAttach", true)
@@ -359,12 +317,9 @@ base::DictValue AutoAttaching() {
       .Set("filter", base::ListValue().Append(base::DictValue().Set("type", "iframe")));
 }
 
-// At most this many labels are asked for a hidden control, each a few DevTools round trips.
 constexpr size_t kLabelsAsked = 20;
-// The controls a label may hide, in the order they're looked for.
 constexpr std::string_view kChoiceKinds[] = {"radio", "checkbox"};
 
-// A selector for an input of the |kind|, with the |id| if one's given, quoted as CSS quotes it.
 std::string ChoiceSelector(std::string_view kind, const std::optional<std::string>& id) {
   std::string selector = base::StrCat({"input[type=", kind, "]"});
   if (!id) {
@@ -376,7 +331,6 @@ std::string ChoiceSelector(std::string_view kind, const std::optional<std::strin
       selector += '\\';
       selector += each;
     } else if (static_cast<unsigned char>(each) < 0x20 || each == 0x7f) {
-      // A line break or other control character, which a CSS string can't hold as it is.
       selector += base::StringPrintf("\\%x ", static_cast<unsigned char>(each));
     } else {
       selector += each;
@@ -386,10 +340,8 @@ std::string ChoiceSelector(std::string_view kind, const std::optional<std::strin
   return selector;
 }
 
-// A Fill's job, the user's, which no agent asks for.
 constexpr int kFill = -1;
 
-// What an agent hears of a field that left before the user's files could go in.
 constexpr char kFieldGone[] = "The element isn't on the page any more. Take a new snapshot.";
 
 void Report(bc_id tab, uint64_t request, std::string text, bool error, bc_agent_failure failure) {
@@ -398,7 +350,7 @@ void Report(bc_id tab, uint64_t request, std::string text, bool error, bc_agent_
   }
 }
 
-}  // namespace
+}
 
 base::ScopedClosureRunner LiftWhileWorking(content::WebContents& contents) {
   return AgentJobVoter::Lift(
@@ -423,7 +375,6 @@ base::ListValue AgentTree(base::ListValue nodes,
       by_id[*id] = dict;
     }
   }
-  // Every node under a field, which goes, so no step down from another node reaches it either.
   std::set<std::string> under_fields;
   std::vector<std::string> steps;
   const auto children_of = [&steps](const base::DictValue& node) {
@@ -435,9 +386,6 @@ base::ListValue AgentTree(base::ListValue nodes,
       }
     }
   };
-  // A combobox's list that the page made its child (aria-owns), as a picker's often is, is the
-  // page's own, as a list the field only controls already shows: it stays, with its options, and
-  // the field keeps it (#2355). Whatever else is under the field goes.
   std::map<std::string, base::ListValue> lists;
   for (const auto& [id, node] : by_id) {
     const base::ListValue* children = IsField(*node) ? node->FindList("childIds") : nullptr;
@@ -472,9 +420,6 @@ base::ListValue AgentTree(base::ListValue nodes,
   for (base::Value& node : nodes) {
     base::DictValue* dict = node.GetIfDict();
     const std::string* id = dict ? dict->FindString("nodeId") : nullptr;
-    // What an extension's content script made is the extension's, not the page's: no ref, and no
-    // text read as the page's (engine/patches/ours/chromium-agent-extension-nodes.patch marks it,
-    // and each node inside it).
     if (!id || under_fields.contains(*id) || Has(*dict, "fromExtension")) {
       continue;
     }
@@ -496,8 +441,6 @@ base::ListValue AgentTree(base::ListValue nodes,
           dict->Set("contents", "changed");
           break;
       }
-      // Only of a text field, whose type and autocomplete were read (CheckPasswords), and a
-      // list, whose autocomplete was (Described): of any other field the two aren't said.
       if (IsTextField(*dict) || IsRole(*dict, "combobox")) {
         TellKinds(*dict, field->second.secret, field->second.autofilled, field->second.kind);
       }
@@ -532,7 +475,6 @@ base::ListValue AgentTree(base::ListValue nodes,
 }
 
 std::vector<int64_t> UnnamedLabels(const base::ListValue& nodes, size_t most) {
-  // The labels each node's name could come from, whether or not another source won.
   std::set<int64_t> named;
   for (const base::Value& node : nodes) {
     const base::DictValue* dict = node.GetIfDict();
@@ -550,7 +492,6 @@ std::vector<int64_t> UnnamedLabels(const base::ListValue& nodes, size_t most) {
       }
       for (const base::Value& label : *related) {
         const base::DictValue* label_dict = label.GetIfDict();
-        // A frame's tree numbers its own DOM nodes, so the label is in the node's frame.
         if (const std::optional<int> id =
                 label_dict ? label_dict->FindInt("backendDOMNodeId") : std::nullopt) {
           named.insert(ElementId(SlotOfElement(*element), *id));
@@ -570,9 +511,6 @@ std::vector<int64_t> UnnamedLabels(const base::ListValue& nodes, size_t most) {
   return labels;
 }
 
-// Whether a wheel moved anything, as the widgets of the page's frames answer it: a scroll it
-// started that scrolled, in the frame under it or one it went on to, or a page that took the wheel
-// itself, as an editor or a map may.
 class AgentPage::WheelWatch : public content::RenderWidgetHost::InputEventObserver,
                               public content::RenderWidgetHostObserver {
  public:
@@ -590,7 +528,6 @@ class AgentPage::WheelWatch : public content::RenderWidgetHost::InputEventObserv
   bool moved() const { return moved_; }
 
  private:
-  // content::RenderWidgetHost::InputEventObserver:
   void OnInputEventAck(const content::RenderWidgetHost&,
                        blink::mojom::InputEventResultSource,
                        blink::mojom::InputEventResultState state,
@@ -603,7 +540,6 @@ class AgentPage::WheelWatch : public content::RenderWidgetHost::InputEventObserv
     }
   }
 
-  // content::RenderWidgetHostObserver:
   void RenderWidgetHostDestroyed(content::RenderWidgetHost* widget) override {
     acks_.RemoveObservation(widget);
     gone_.RemoveObservation(widget);
@@ -646,7 +582,6 @@ void AgentPage::Fill(int64_t element,
   Next();
 }
 
-// static
 void AgentPage::Asked(content::WebContents* contents, int64_t load, bool opened) {
   if (!contents) {
     return;
@@ -655,7 +590,6 @@ void AgentPage::Asked(content::WebContents* contents, int64_t load, bool opened)
   FromWebContents(contents)->asked_ = {.load = load, .opened = opened};
 }
 
-// static
 void AgentPage::PageTaken(bc_id tab, int64_t load) {
   content::WebContents* contents = Tab::FromId(tab);
   AgentPage* page = contents ? FromWebContents(contents) : nullptr;
@@ -670,7 +604,6 @@ void AgentPage::PageTaken(bc_id tab, int64_t load) {
                BC_AGENT_FAILURE_NOT_SECURE);
     return;
   }
-  // Behind another job still, as a navigate asked while a click was under way.
   const auto queued = std::ranges::find_if(page->jobs_, asked);
   if (queued != page->jobs_.end()) {
     Job job = std::move(*queued);
@@ -680,7 +613,6 @@ void AgentPage::PageTaken(bc_id tab, int64_t load) {
   }
 }
 
-// static
 void AgentPage::ClosingNotSecure(bc_id tab, bool closing) {
   content::WebContents* contents = Tab::FromId(tab);
   if (AgentPage* page = contents ? FromWebContents(contents) : nullptr) {
@@ -688,7 +620,6 @@ void AgentPage::ClosingNotSecure(bc_id tab, bool closing) {
   }
 }
 
-// static
 void AgentPage::SessionEnded(bc_id tab) {
   content::WebContents* contents = Tab::FromId(tab);
   if (AgentPage* page = contents ? AgentPage::FromWebContents(contents) : nullptr) {
@@ -696,7 +627,6 @@ void AgentPage::SessionEnded(bc_id tab) {
   }
 }
 
-// static
 uint64_t AgentPage::TakeJob(content::WebContents* contents) {
   AgentPage* page = AgentPage::FromWebContents(contents);
   if (!page) {
@@ -722,11 +652,10 @@ void AgentPage::Next() {
   limit_.Started();
   rest_.Stop();
   working_ = LiftWhileWorking(GetWebContents());
-  // A hidden tab otherwise stops drawing, and its page then takes no input and gives no picture.
   if (!drawing_) {
-    drawing_ = GetWebContents().IncrementCapturerCount(gfx::Size(), /*stay_hidden=*/true,
-                                                       /*stay_awake=*/false,
-                                                       /*is_activity=*/false);
+    drawing_ = GetWebContents().IncrementCapturerCount(gfx::Size(), true,
+                                                       false,
+                                                       false);
   }
   AfterLoad(base::BindOnce(&AgentPage::Run, weak_factory_.GetWeakPtr()));
 }
@@ -737,8 +666,6 @@ bool AgentPage::IsWebPage() {
 
 void AgentPage::FailNotWebPage() {
   content::WebContents& contents = GetWebContents();
-  // A tab whose first page hasn't committed is still on its empty start page, which isn't the
-  // page's fault: the agent can wait for it (#1461).
   const content::NavigationEntry* pending = contents.GetController().GetPendingEntry();
   const GURL loading = pending ? pending->GetURL() : GURL();
   if (contents.IsLoading() && loading.SchemeIsHTTPOrHTTPS()) {
@@ -762,7 +689,6 @@ void AgentPage::Run() {
     FailNotWebPage();
     return;
   }
-  // An element in a frame that's gone, or now holds what isn't a web page's, is off limits.
   const int slot = SlotOfElement(job_->element);
   content::RenderFrameHost* frame = slot ? FrameOf(slot) : nullptr;
   if (slot && (!frame || !IsWebFrame(frame))) {
@@ -806,7 +732,6 @@ void AgentPage::Run() {
       Screenshot();
       return;
     case BC_AGENT_PAGE_QUIET:
-      // Heard since its page committed (DidFinishNavigation), its time to settle from now.
       if (listening_) {
         job_->deadline = base::TimeTicks::Now() + kBusy;
         Settle();
@@ -839,7 +764,6 @@ void AgentPage::AfterLoad(base::OnceClosure then) {
     return;
   }
   loaded_ = std::move(then);
-  // A page that never stops loading, as one that streams, is used as it is after a while.
   wait_.Start(FROM_HERE, kLoadTimeout,
               base::BindOnce(&AgentPage::DidStopLoading, base::Unretained(this)));
 }
@@ -859,7 +783,6 @@ void AgentPage::Look(bool enabled, std::optional<gfx::RectF> last, int still, Th
              if (!page || !page->job_) {
                return;
              }
-             // DevTools knows no node by an id whose node is gone, nor one whose page is.
              const base::ListValue* nodes = result ? result->FindList("nodes") : nullptr;
              if (!nodes || nodes->empty()) {
                page->Fail("The element isn't on the page any more. Take a new snapshot.");
@@ -885,8 +808,6 @@ void AgentPage::Look(bool enabled, std::optional<gfx::RectF> last, int still, Th
                            "else first. Take a new snapshot.");
                        return;
                      }
-                     // One still moving is acted on where it is, and the caller says what one
-                     // that's hidden can't do.
                      std::move(then).Run(box);
                      return;
                    }
@@ -904,8 +825,6 @@ void AgentPage::Listen(base::OnceClosure then) {
   job_->deadline = base::TimeTicks::Now() + kBusy;
   last_request_ = base::TimeTicks::Now();
   listening_ = true;
-  // Each frame in a process of its own makes its own requests. The main frame's session last,
-  // as the first command starts DevTools' sessions, and its answer starts the input.
   for (size_t slot = 1; slot < targets_.size(); ++slot) {
     if (!targets_[slot].session.empty()) {
       Send("Network.enable", Hearing(), base::DoNothing(), static_cast<int>(slot));
@@ -943,7 +862,6 @@ void AgentPage::Heard(const std::string& session,
   }
   const std::string request = session + " " + *id;
   if (method == "Network.requestWillBeSent") {
-    // A stream, as an EventSource's, is open as long as the page is.
     const std::string* type = event.FindString("type");
     (type && *type == "EventSource" ? streams_ : requests_).insert(request);
   } else if (method == "Network.loadingFinished" || method == "Network.loadingFailed") {
@@ -954,7 +872,6 @@ void AgentPage::Heard(const std::string& session,
   if (streams_.contains(request)) {
     return;
   }
-  // One that started before the job listened counts when it ends too.
   last_request_ = base::TimeTicks::Now();
   if (settling_) {
     Quiet();
@@ -963,8 +880,6 @@ void AgentPage::Heard(const std::string& session,
 
 void AgentPage::Settle() {
   settling_ = true;
-  // The quiet counts from the action's end: the requests it starts come after its last event's
-  // answer, which on a loaded machine is more than kQuiet after Listen began.
   last_request_ = base::TimeTicks::Now();
   Quiet();
 }
@@ -974,8 +889,6 @@ void AgentPage::Quiet() {
   base::TimeTicks next = job_->deadline;
   if (now >= next) {
     settling_ = false;
-    // A document still loading is busy. Requests alone are said apart, as what the page shows
-    // may well have held still, which Still finds out, and then it's busy too.
     if (GetWebContents().IsLoading()) {
       job_->busy = true;
     } else {
@@ -992,12 +905,10 @@ void AgentPage::Quiet() {
     }
     next = std::min(next, last_request_ + kQuiet);
   }
-  // Else the load or a request ending looks again, as does the deadline.
   wait_.Start(FROM_HERE, next - now, base::BindOnce(&AgentPage::Quiet, base::Unretained(this)));
 }
 
 void AgentPage::Still(std::vector<base::ListValue> last) {
-  // After an action, the page may have gone somewhere agents may not.
   if (!IsWebPage()) {
     Fail("The tab's page isn't an http or https page, the only pages agents may use.",
          BC_AGENT_FAILURE_NOT_WEB_PAGE);
@@ -1016,12 +927,9 @@ void AgentPage::Still(std::vector<base::ListValue> last) {
               page->Fail("The page's tree couldn't be read.");
               return;
             }
-            // The first read is always compared with a second, even past the deadline.
             const bool same = *trees == last;
             const bool splash = IsSplash(*trees);
             const bool early = base::TimeTicks::Now() < page->job_->deadline;
-            // A tree that's changing is read again a frame on, and a splash that holds still less
-            // often.
             if ((!same && (last.empty() || early)) || (splash && early)) {
               page->wait_.Start(FROM_HERE, same ? kSplashLook : kFrame,
                                 base::BindOnce(&AgentPage::Still, page, std::move(*trees)));
@@ -1054,8 +962,6 @@ void AgentPage::ReadTrees(
               size_t next, std::vector<base::ListValue> trees,
               base::OnceCallback<void(std::optional<std::vector<base::ListValue>>)> then,
               const base::DictValue* result) {
-             // A reply owed to a job that ended, as the reply limit or a dialog ends one, stops
-             // here, not in the next job.
              if (!page || !page->job_ || page->job_->request != request) {
                return;
              }
@@ -1064,7 +970,6 @@ void AgentPage::ReadTrees(
                std::move(then).Run(std::nullopt);
                return;
              }
-             // A frame that went meanwhile reads as empty, which the next read may not be.
              trees.push_back(nodes ? nodes->Clone() : base::ListValue());
              page->ReadTrees(request, std::move(frames), next + 1, std::move(trees),
                              std::move(then));
@@ -1075,13 +980,11 @@ void AgentPage::ReadTrees(
 }
 
 void AgentPage::Click() {
-  // Only a page refused its lists and pickers is told what a click landed on, so a click on any
-  // other reads nothing more. Read before the press, which may take the element away.
   const agent_space_rule::Tab tab = RuleTabOf(&GetWebContents());
   if (!agent_permission_rule::RefusesPagePopup(agent_permission_rule::PagePopup::kWindow, tab) &&
       !agent_permission_rule::RefusesPagePopup(agent_permission_rule::PagePopup::kSystemMenu,
                                                tab)) {
-    Press(/*focused=*/false);
+    Press(false);
     return;
   }
   Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(job_->element)),
@@ -1102,18 +1005,14 @@ void AgentPage::Click() {
                     .size = size ? *size : std::string_view()},
                    tab);
              }
-             page->Press(/*focused=*/false);
+             page->Press(false);
            },
            weak_factory_.GetWeakPtr(), tab),
        SlotOfElement(job_->element));
 }
 
 void AgentPage::Press(bool focused) {
-  // Once it's on screen, still and enabled (Ready). Then in the session of the element's frame:
-  // DevTools then gives the click to that frame even while the window's hit-test data lacks it, as
-  // in a background tab, where through the main frame's session the page around the frame took the
-  // click (#1175). The click's answer waits for the requests it starts (Listen).
-  Ready(/*enabled=*/true,
+  Ready(true,
         base::BindOnce(
             [](base::WeakPtr<AgentPage> page, bool focused, std::optional<gfx::RectF> ready) {
               if (!page) {
@@ -1143,9 +1042,6 @@ void AgentPage::Press(bool focused) {
                           page->PressInView();
                           return;
                         }
-                        // Scrolled to and still outside the page, where no press lands: a skip
-                        // link, which focus brings on screen. So it's focused first, as a
-                        // keyboard user's Tab would, then pressed (#2174).
                         if (focused) {
                           page->Fail(
                               "The element stays outside the page even with focus, where a "
@@ -1167,7 +1063,7 @@ void AgentPage::Press(bool focused) {
                                         "reach it, and can't take focus to come into view.");
                                     return;
                                   }
-                                  page->Press(/*focused=*/true);
+                                  page->Press(true);
                                 },
                                 page),
                             SlotOfElement(element));
@@ -1188,7 +1084,6 @@ void AgentPage::PressInView() {
           page->Fail("The element isn't on the page any more, or is hidden. Take a new snapshot.");
           return;
         }
-        // Where that is in the main frame's viewport, for the agent's pointer.
         page->Offset(
             slot, *box,
             base::BindOnce(
@@ -1204,8 +1099,6 @@ void AgentPage::PressInView() {
                     return;
                   }
                   page->Point(*shown);
-                  // From the top frame down, as the click goes, so what an extension put over
-                  // the element in any frame above it is found.
                   page->Covered(
                       shown->CenterPoint(),
                       base::BindOnce(
@@ -1229,7 +1122,6 @@ void AgentPage::PressInView() {
 }
 
 void AgentPage::Choose(const base::ListValue& nodes, const std::vector<std::string>& frames) {
-  // What was asked is matched as the outline shows names, and echoed as it was asked.
   const std::string want = OneSpaced(job_->text);
   if (want.empty()) {
     Fail("Choosing needs an element and an option.");
@@ -1254,9 +1146,6 @@ void AgentPage::Choose(const base::ListValue& nodes, const std::vector<std::stri
     Fail("The element isn't on the page any more, or is hidden. Take a new snapshot.");
     return;
   }
-  // The options to choose from, in the page's order: those in the element, those in what it says
-  // it controls, as a combobox does its list, and once it's clicked, those that showed then. A
-  // select's are in a popup the page doesn't draw while it's closed, so they count hidden too.
   struct Option {
     const base::DictValue* node;
     bool native;
@@ -1307,7 +1196,6 @@ void AgentPage::Choose(const base::ListValue& nodes, const std::vector<std::stri
       }
     }
   }
-  // Options on screen, in the tree's order, with their elements.
   const auto each_shown = [&nodes](auto then) {
     for (const base::Value& node : nodes) {
       const base::DictValue* dict = node.GetIfDict();
@@ -1330,7 +1218,6 @@ void AgentPage::Choose(const base::ListValue& nodes, const std::vector<std::stri
       Fail("Clicking the element showed no options. Take a new snapshot to see what it did.");
       return;
     }
-    // Those hidden now that show then count as the element's, as a list it shows does.
     each_shown([this](const std::string&, const base::DictValue&, int64_t element) {
       shown_.insert(element);
     });
@@ -1378,7 +1265,6 @@ void AgentPage::Choose(const base::ListValue& nodes, const std::vector<std::stri
   chosen_name_ = NameOf(*option.node);
   choosing_ = Choosing::kChosen;
   if (option.native) {
-    // A frame's nodes have its index in the snapshot's list before theirs, as "2:41".
     const std::string* id = option.node->FindString("nodeId");
     const size_t colon = id ? id->find(':') : std::string::npos;
     size_t frame = 0;
@@ -1399,8 +1285,6 @@ void AgentPage::Choose(const base::ListValue& nodes, const std::vector<std::stri
 void AgentPage::ChooseNative(const std::vector<std::string>& frames,
                              size_t frame,
                              const base::DictValue& option) {
-  // The action toggles an option, so choosing the one a select holds would clear it. It's left
-  // as it is, and the answer reads as it would had it been chosen.
   if (Has(option, "selected")) {
     Settle();
     return;
@@ -1416,7 +1300,6 @@ void AgentPage::ChooseNative(const std::vector<std::string>& frames,
           }
         });
   }
-  // DevTools gives a node's accessibility id, after its frame's index.
   const std::string* id = option.FindString("nodeId");
   const size_t colon = id ? id->rfind(':') : std::string::npos;
   int node = 0;
@@ -1430,9 +1313,6 @@ void AgentPage::ChooseNative(const std::vector<std::string>& frames,
         content::BrowserAccessibilityState::GetInstance()->CreateScopedModeForWebContents(
             &GetWebContents(), ui::AXMode::kWebContents);
   }
-  // Content gives a hidden tab, as an agent's is, the mode only once it's shown, unless it was
-  // asked for that tab alone (engine/patches/ours/chromium-core-agent-accessibility.patch).
-  // Without it the renderer never hears of the action.
   if (!GetWebContents().GetAccessibilityMode().has_mode(ui::AXMode::kWebContents)) {
     Fail("This browser's engine can't choose in a select in a tab that isn't shown.");
     return;
@@ -1441,7 +1321,6 @@ void AgentPage::ChooseNative(const std::vector<std::string>& frames,
   action.action = ax::mojom::Action::kDoDefault;
   action.target_tree_id = host->GetAXTreeID();
   action.target_node_id = node;
-  // The choice has gone from here, as a click from its press.
   if (job_) {
     job_->sent = true;
   }
@@ -1463,8 +1342,6 @@ bool AgentPage::Shows(const base::ListValue& nodes) {
     if (*element != field_) {
       continue;
     }
-    // What a field holds is never told: only whether it's the option the agent chose. A
-    // dropdown's button may show it as its name instead.
     const std::string* value = dict->FindStringByDottedPath("value.value");
     const std::string held = value ? OneSpaced(*value) : std::string();
     if (Folded(held) == chosen || Folded(NameOf(*dict)) == chosen) {
@@ -1490,8 +1367,6 @@ void AgentPage::ClickAt(int slot, gfx::PointF at, size_t step) {
     Settle();
     return;
   }
-  // From its press on the page may leave for it, and the click has gone. A select's click that
-  // only opens its list is no choice yet.
   if (job_ && step == 1 && choosing_ != Choosing::kOpened) {
     job_->sent = true;
   }
@@ -1544,10 +1419,8 @@ void AgentPage::Type(bool submit) {
                          BC_AGENT_FAILURE_PASSWORD_FIELD);
                      return;
                    }
-                   // Where it is, for the agent's pointer, then the typing, which focusing
-                   // scrolls to whether or not it has a box.
                    page->Ready(
-                       /*enabled=*/true,
+                       true,
                        base::BindOnce(
                            [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
                               std::optional<gfx::RectF> box) {
@@ -1565,7 +1438,6 @@ void AgentPage::Type(bool submit) {
 }
 
 void AgentPage::Focus(int64_t element, bool submit) {
-  // Focus moves to the element's frame, where the main frame's keys then go.
   Send("DOM.focus", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
@@ -1577,12 +1449,10 @@ void AgentPage::Focus(int64_t element, bool submit) {
                page->Fail("The element can't take typing. Take a new snapshot.");
                return;
              }
-             // Focusing it can bring an extension's menu, which may take the keyboard.
              if (page->KeysInExtension()) {
                page->RefuseExtension(kExtensionKeyboard);
                return;
              }
-             // What the field holds is selected, so the text replaces it.
              const base::DictValue select = base::DictValue()
                                                 .Set("key", "a")
                                                 .Set("code", "KeyA")
@@ -1606,7 +1476,6 @@ void AgentPage::TypeInto(int64_t element, bool submit) {
   base::ReplaceSubstringsAfterOffset(&text, 0, u"\r\n", u"\n");
   std::ranges::replace(text, u'\r', u'\n');
   if (text.find(u'\n') == std::u16string::npos) {
-    // Only a date or time value is worth reading the field for: any other text goes as keys.
     if (IsDateValueForm(job_->text)) {
       TypeDate(element, submit);
       return;
@@ -1614,8 +1483,6 @@ void AgentPage::TypeInto(int64_t element, bool submit) {
     TypeKeys(std::move(text), submit);
     return;
   }
-  // An input holds one line, where Enter would submit its form: its line breaks go, as they
-  // would had the text been pasted.
   Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, std::u16string text, bool submit,
@@ -1635,8 +1502,6 @@ void AgentPage::TypeInto(int64_t element, bool submit) {
 }
 
 void AgentPage::TypeDate(int64_t element, bool submit) {
-  // The input with its shadow tree, where Blink's segments are, deep enough for them alone, so a
-  // large editor typed a date into isn't read whole.
   const int slot = SlotOfElement(element);
   Send("DOM.describeNode",
        base::DictValue()
@@ -1667,8 +1532,6 @@ void AgentPage::TypeDate(int64_t element, bool submit) {
                  return std::string();
                };
                type = base::ToLowerASCII(attribute(*node, "type"));
-               // Its segments in the order the field shows them: each node's shadow tree, then
-               // its children.
                std::vector<const base::DictValue*> steps = {node};
                while (!steps.empty()) {
                  const base::DictValue* each = steps.back();
@@ -1693,8 +1556,6 @@ void AgentPage::TypeDate(int64_t element, bool submit) {
                  steps.insert(steps.end(), inside.rbegin(), inside.rend());
                }
              }
-             // Segments that aren't exactly the value's parts leave the field as it is, and the
-             // text goes as keys, as into any field.
              std::optional<std::vector<std::vector<base::DictValue>>> keys =
                  DateFieldKeys(type, text, names);
              if (!keys) {
@@ -1721,8 +1582,6 @@ void AgentPage::TypeSegments(int slot,
     return;
   }
   const int segment = segments[next];
-  // Each segment focused before its keys, rather than left to Blink's moving on from a full one,
-  // which a year never is, or an arrow, which would skip one Blink moved on from.
   Send("DOM.focus", base::DictValue().Set("backendNodeId", segment),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, int slot, std::vector<int> segments,
@@ -1779,7 +1638,6 @@ void AgentPage::TypeKeys(std::u16string text, bool submit) {
         }
       },
       weak_factory_.GetWeakPtr(), submit);
-  // Nothing to type clears what's selected, as Delete would.
   if (text.empty()) {
     const base::DictValue key = base::DictValue()
                                     .Set("key", "Delete")
@@ -1789,9 +1647,6 @@ void AgentPage::TypeKeys(std::u16string text, bool submit) {
     Send("Input.dispatchKeyEvent", key.Clone().Set("type", "keyUp"), std::move(typed));
     return;
   }
-  // DevTools' key events rather than its insertText, as a key carries DevTools' mark of input
-  // that isn't the user's, which keeps it from an extension's listeners
-  // (engine/patches/ours/chromium-agent-extension-listeners.patch), and an IME's commit doesn't.
   std::vector<base::DictValue> keys = TypingKeys(text);
   if (keys.empty()) {
     const base::DictValue none;
@@ -1825,13 +1680,10 @@ void AgentPage::PressKey(const std::string& name, base::OnceClosure then) {
     return;
   }
   HideSuggestions();
-  // No nativeVirtualKeyCode, as select-all has none: DevTools then marks the key skip_if_unhandled,
-  // so it goes to the page alone and never to the app's key hooks, ilo's shortcuts or the menus.
   base::DictValue event = base::DictValue()
                               .Set("key", key->name == "Space" ? " " : std::string(key->name))
                               .Set("code", std::string(key->name))
                               .Set("windowsVirtualKeyCode", key->code);
-  // The key, or the Enter after a type's text, has gone from its press, as a click from its own.
   if (job_) {
     job_->sent = true;
   }
@@ -1846,7 +1698,6 @@ void AgentPage::PressKey(const std::string& name, base::OnceClosure then) {
 }
 
 void AgentPage::Scroll(bool down) {
-  // The page's requests from the wheel on are heard, so the answer waits for what it starts.
   Listen(base::BindOnce(&AgentPage::TurnWheel, weak_factory_.GetWeakPtr(), down));
 }
 
@@ -1876,7 +1727,6 @@ void AgentPage::TurnWheel(bool down) {
                    if (!page) {
                      return;
                    }
-                   // Its part of the view, where a user's pointer would be.
                    const gfx::RectF shown = box ? gfx::IntersectRects(*box, view) : gfx::RectF();
                    if (shown.IsEmpty()) {
                      page->Fail(
@@ -1893,7 +1743,6 @@ void AgentPage::TurnWheel(bool down) {
 
 void AgentPage::Wheel(const gfx::RectF& area, bool down) {
   const gfx::PointF at = area.CenterPoint();
-  // From the main frame, where the wheel goes, down through the frames it goes into.
   Covered(at,
           base::BindOnce(
               [](base::WeakPtr<AgentPage> page, gfx::PointF at, bool down, float height,
@@ -1922,7 +1771,6 @@ void AgentPage::TurnWheelAt(gfx::PointF at, bool down, float height) {
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, bool down, const base::DictValue*) {
              if (page) {
-               // By then the scroll the wheel started has scrolled, or found nothing to.
                page->wait_.Start(FROM_HERE, kSettle,
                                  base::BindOnce(&AgentPage::Scrolled, page, down));
              }
@@ -1938,13 +1786,11 @@ void AgentPage::Scrolled(bool down) {
               : "Nothing scrolled: it's as far up as it goes, or nothing there scrolls.");
     return;
   }
-  // Then it waits for the page to settle, as after any input.
   Settle();
 }
 
 void AgentPage::ScrollTo() {
-  // Readiness scrolls it into view, as each of its looks does.
-  Ready(/*enabled=*/false,
+  Ready(false,
         base::BindOnce(
             [](base::WeakPtr<AgentPage> page, std::optional<gfx::RectF> box) {
               if (!page) {
@@ -1967,8 +1813,6 @@ void AgentPage::History(bool forward) {
     return;
   }
   content::NavigationEntry* entry = controller.GetEntryAtOffset(forward ? 1 : -1);
-  // The history a tab had when the user handed it over is theirs, and isn't there for the agent
-  // (handed_history.h). Chromium would refuse the step by itself; the agent is told here.
   if (entry && !handed::AgentMayGoTo(tab_, entry->GetUniqueID())) {
     Fail(forward ? "There's no page to go forward to." : "There's no page to go back to.");
     return;
@@ -1987,8 +1831,6 @@ void AgentPage::Screenshot() {
     Fail("The page couldn't be pictured.");
     return;
   }
-  // Should no frame come, the agent hears so after as long as a page that won't load is waited for
-  // (#1461), rather than never.
   const uint64_t request = job_->request;
   wait_.Start(FROM_HERE, kLoadTimeout,
               base::BindOnce(
@@ -2013,13 +1855,12 @@ void AgentPage::Screenshot() {
                page->Fail(std::move(picture.error()));
                return;
              }
-             // A page in a big window is millions of pixels, too many to encode on the UI thread.
              base::ThreadPool::PostTaskAndReplyWithResult(
                  FROM_HERE, {base::TaskPriority::USER_VISIBLE},
                  base::BindOnce(
                      [](const SkBitmap& picture) {
                        std::optional<std::vector<uint8_t>> jpeg =
-                           gfx::JPEGCodec::Encode(picture, /*quality=*/75);
+                           gfx::JPEGCodec::Encode(picture, 75);
                        return jpeg ? base::Base64Encode(*jpeg) : std::string();
                      },
                      std::move(*picture)),
@@ -2033,22 +1874,19 @@ void AgentPage::Screenshot() {
                          page->Fail("The page couldn't be pictured.");
                          return;
                        }
-                       page->Answer(std::move(data), /*error=*/false);
+                       page->Answer(std::move(data), false);
                      },
                      page, request));
            },
            weak_factory_.GetWeakPtr(), request));
 }
 
-// static
 void AgentPage::Picture(content::WebContents& contents,
                         std::optional<gfx::Rect> area,
                         Hatched hatched,
                         Pictured done) {
   CreateForWebContents(&contents);
   AgentPage* page = FromWebContents(&contents);
-  // Posted, so the caller never hears inside its own call, and heard even if the page goes or its
-  // agent's session ends first.
   done = mojo::WrapCallbackWithDefaultInvokeIfNotRun(
       base::BindPostTaskToCurrentDefault(std::move(done)),
       base::expected<SkBitmap, std::string>(base::unexpected(kNoPicture)));
@@ -2058,7 +1896,6 @@ void AgentPage::Picture(content::WebContents& contents,
                  [](base::WeakPtr<AgentPage> page, Pictured done,
                     base::expected<SkBitmap, std::string> picture) {
                    if (page && --page->pictures_ == 0 && !page->acted_) {
-                     // Posted, as this may be inside DevTools' own reply.
                      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
                          FROM_HERE, base::BindOnce(&AgentPage::Rest, page));
                    }
@@ -2073,8 +1910,6 @@ void AgentPage::Draw(std::optional<gfx::Rect> area, Hatched hatched, Pictured do
                                           hatched, std::move(done)));
     return;
   }
-  // DevTools tells of the page's frames in other processes as it attaches to each level of them,
-  // and a frame not heard of yet would be hatched whole.
   Send("Target.setAutoAttach", AutoAttaching(),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, std::optional<gfx::Rect> area, Hatched hatched,
@@ -2096,7 +1931,6 @@ void AgentPage::Draw(std::optional<gfx::Rect> area, Hatched hatched, Pictured do
 void AgentPage::Attach(size_t slot, base::OnceClosure then) {
   for (; slot < targets_.size(); ++slot) {
     if (!targets_[slot].session.empty()) {
-      // Its reply comes after DevTools has told of the frames it attached to.
       Send("Target.setAutoAttach", AutoAttaching(),
            base::BindOnce(
                [](base::WeakPtr<AgentPage> page, size_t slot, base::OnceClosure then,
@@ -2119,7 +1953,6 @@ void AgentPage::Copy(std::optional<gfx::Rect> area,
                      std::optional<Boxes> before) {
   content::RenderWidgetHostView* view = GetWebContents().GetRenderWidgetHostView();
   const gfx::Size page = view ? view->GetViewBounds().size() : gfx::Size();
-  // check.sh reads the size its page has for a picture (#3788); the app quiets this outside them.
   LOG(ERROR) << "browser: agent picture of tab " << tab_ << " at " << page.width() << "x"
              << page.height();
   const gfx::Rect source =
@@ -2128,10 +1961,6 @@ void AgentPage::Copy(std::optional<gfx::Rect> area,
     std::move(done).Run(base::unexpected(before ? kNoPicture : kPictureChanged));
     return;
   }
-  // A copy of the page's own surface, as the app's pictures of a page are (capture.cc). DevTools'
-  // capture waits for a redraw to be presented, which a page out of sight gets only as its window
-  // draws something new, so with the UI holding the keyboard and the window still it never came. A
-  // page no window shows is held in its tab's window, unseen, which gives it a compositor.
   base::ScopedClosureRunner held;
   if (!view->IsShowing()) {
     Window* window = Window::Holding(tab_);
@@ -2151,8 +1980,6 @@ void AgentPage::Copy(std::optional<gfx::Rect> area,
               std::move(done).Run(base::unexpected(kNoPicture));
               return;
             }
-            // Where the boxes are after the copy too, as the page may have moved one meanwhile,
-            // as a smooth scroll does: each is painted over all the way from one box to the other.
             page->WithheldBoxes(hatched,
                                 base::BindOnce(&AgentPage::Paint, page, source, std::move(done),
                                                std::move(before), result->bitmap));
@@ -2176,8 +2003,6 @@ void AgentPage::Paint(gfx::Rect source,
       field->second.Union(box);
     }
   }
-  // The page's CSS pixels, at its zoom, are the view's points (Point), and the picture has the
-  // screen's pixels.
   const float zoom = static_cast<float>(
       blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(&GetWebContents())));
   const gfx::Size size(bitmap.width(), bitmap.height());
@@ -2190,14 +2015,12 @@ void AgentPage::Paint(gfx::Rect source,
   }
   const float scale =
       zoom * static_cast<float>(size.width()) / static_cast<float>(source.width());
-  // A page in a big window is millions of pixels, too many to paint on the UI thread.
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::TaskPriority::USER_VISIBLE},
       base::BindOnce(
           [](const SkBitmap& bitmap, std::vector<gfx::Rect> boxes,
              float scale) -> std::optional<SkBitmap> {
             SkBitmap picture;
-            // Painted on a copy of its own, as the copy's pixels may be shared.
             if (!picture.tryAllocPixels(bitmap.info()) || !bitmap.readPixels(picture.pixmap())) {
               return std::nullopt;
             }
@@ -2231,9 +2054,6 @@ void AgentPage::WithheldBoxes(Hatched hatched,
   withholding->frames = Frames();
   withholding->hatched = hatched;
   withholding->then = std::move(then);
-  // A frame below one whose fields are read that can't be read itself, as an extension's own, one
-  // not live or one whose session hasn't started, is hatched whole, as the outline leaves it out.
-  // What's in it is in its box.
   content::RenderFrameHost* main = GetWebContents().GetPrimaryMainFrame();
   std::map<std::string, int> read;
   for (const Frame& frame : withholding->frames) {
@@ -2273,7 +2093,6 @@ void AgentPage::ReadFields(std::unique_ptr<Withholding> withholding, size_t next
                return;
              }
              const base::ListValue* nodes = result ? result->FindList("nodes") : nullptr;
-             // A frame whose fields can't be read may show anything: no picture, rather.
              if (!nodes) {
                std::move(withholding->then).Run(std::nullopt);
                return;
@@ -2321,7 +2140,6 @@ void AgentPage::Cover(std::unique_ptr<Withholding> withholding, size_t next) {
              }
              const std::optional<int> owner =
                  result ? result->FindInt("backendNodeId") : std::nullopt;
-             // A frame whose element can't be found may show anything: no picture, rather.
              if (!owner) {
                std::move(withholding->then).Run(std::nullopt);
                return;
@@ -2334,7 +2152,6 @@ void AgentPage::Cover(std::unique_ptr<Withholding> withholding, size_t next) {
                        if (!page) {
                          return;
                        }
-                       // Its content box, where the frame's page shows.
                        const base::ListValue* content =
                            result ? result->FindListByDottedPath("model.content") : nullptr;
                        page->Keep(std::move(withholding), slot, element,
@@ -2354,7 +2171,6 @@ void AgentPage::NextField(std::unique_ptr<Withholding> withholding, size_t next)
     std::move(then).Run(std::move(withholding->boxes));
     return;
   }
-  // Any other field hatches whatever the page says of it.
   if (!CouldShow(withholding->fields[next].second)) {
     Withhold(std::move(withholding), next, nullptr);
     return;
@@ -2365,7 +2181,6 @@ void AgentPage::NextField(std::unique_ptr<Withholding> withholding, size_t next)
 }
 
 void AgentPage::DescribeField(int64_t element, Reply then) {
-  // Its attributes, then a select's options, for its value in the markup.
   Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, int64_t element, Reply then,
@@ -2406,7 +2221,6 @@ void AgentPage::Withhold(std::unique_ptr<Withholding> withholding,
              if (!page) {
                return;
              }
-             // Its padding box, inside its border, where it shows what it holds.
              const base::ListValue* padding =
                  result ? result->FindListByDottedPath("model.padding") : nullptr;
              const int64_t element = withholding->fields[next].first;
@@ -2451,8 +2265,6 @@ void AgentPage::Lift(int slot, gfx::RectF box, Then then) {
                        if (!page) {
                          return;
                        }
-                       // The frame's page shows in its element's content box; a frame with none
-                       // isn't drawn.
                        const base::ListValue* content =
                            result ? result->FindListByDottedPath("model.content") : nullptr;
                        const std::optional<gfx::RectF> frame =
@@ -2505,7 +2317,6 @@ void AgentPage::KeepTyped(int64_t element, std::u16string sent) {
 }
 
 void AgentPage::Snapshot() {
-  // After an action, the page may have gone somewhere agents may not.
   if (!IsWebPage()) {
     FailNotWebPage();
     return;
@@ -2527,8 +2338,6 @@ void AgentPage::Snapshot() {
 }
 
 void AgentPage::Read(base::ListValue nodes) {
-  // Then the trees of its frames, read after it, as only then has DevTools told of the sessions
-  // of those in other processes.
   frames_ = Frames();
   frames_[0].nodes = std::move(nodes);
   ReadTree(1);
@@ -2578,7 +2387,6 @@ void AgentPage::ReadTree(size_t next) {
              if (!page || next >= page->frames_.size()) {
                return;
              }
-             // A frame that went meanwhile is left out, and so is what's in it.
              if (const base::ListValue* nodes = result ? result->FindList("nodes") : nullptr) {
                Frame& frame = page->frames_[next];
                frame.nodes =
@@ -2610,7 +2418,6 @@ void AgentPage::StitchTree(size_t next) {
     if (choosing_ == Choosing::kChosen) {
       shows_ = Shows(nodes);
     }
-    // Its text fields, each checked for whether it's for a password, or secret another way.
     std::vector<int64_t> fields;
     for (const base::Value& node : nodes) {
       const base::DictValue* dict = node.GetIfDict();
@@ -2652,7 +2459,6 @@ void AgentPage::StitchTree(size_t next) {
                  break;
                }
              }
-             // A frame whose element isn't in the tree, as a hidden one's isn't, is left out.
              if (!stitched) {
                frame.nodes.clear();
              }
@@ -2667,8 +2473,6 @@ void AgentPage::CheckLabels(base::ListValue nodes,
                             std::vector<int64_t> labels,
                             std::map<int64_t, Choice> choices) {
   if (labels.empty()) {
-    // Each label shows as its control, which an agent picks by clicking the label, as a person
-    // does; the app names it from the text inside.
     for (base::Value& node : nodes) {
       base::DictValue* dict = node.GetIfDict();
       const std::optional<int64_t> element = dict ? ElementOf(*dict) : std::nullopt;
@@ -2710,7 +2514,6 @@ void AgentPage::CheckLabels(base::ListValue nodes,
 
 void AgentPage::ChoiceOf(int64_t label, ChoiceThen then) {
   const int slot = SlotOfElement(label);
-  // Node ids hold only after the session has asked for the document.
   Send(
       "DOM.getDocument", base::DictValue().Set("depth", 0),
       base::BindOnce(
@@ -2748,7 +2551,6 @@ void AgentPage::ChoiceOf(int64_t label, ChoiceThen then) {
                                 const base::ListValue* attributes =
                                     result ? result->FindList("attributes") : nullptr;
                                 std::optional<std::string> id;
-                                // Name, value, name, value.
                                 for (size_t i = 0; attributes && i + 1 < attributes->size();
                                      i += 2) {
                                   const std::string* name = (*attributes)[i].GetIfString();
@@ -2757,7 +2559,6 @@ void AgentPage::ChoiceOf(int64_t label, ChoiceThen then) {
                                     id = *value;
                                   }
                                 }
-                                // A label with a "for" is for that element, wherever it is.
                                 const int scope = id ? document : node;
                                 page->FindChoice(slot, scope, std::move(id), 0, std::move(then));
                               },
@@ -2781,8 +2582,6 @@ void AgentPage::FindChoice(int slot,
     return;
   }
   std::string selector = ChoiceSelector(kChoiceKinds[kind], id);
-  // Made before the call, whose reply takes the selector: Windows' compilers evaluate a call's
-  // arguments right to left, so the reply's would take it first and leave the query empty.
   base::DictValue query = base::DictValue().Set("nodeId", scope).Set("selector", selector);
   Send(
       "DOM.querySelectorAll", std::move(query),
@@ -2798,7 +2597,6 @@ void AgentPage::FindChoice(int slot,
               page->FindChoice(slot, scope, std::move(id), kind + 1, std::move(then));
               return;
             }
-            // Whether it's checked now, not as the page's HTML first had it.
             page->Send(
                 "DOM.querySelectorAll",
                 base::DictValue().Set("nodeId", scope).Set("selector", selector + ":checked"),
@@ -2822,15 +2620,11 @@ void AgentPage::CheckPasswords(base::ListValue nodes,
                                std::set<int64_t> passwords,
                                std::map<int64_t, SecretKind> secrets) {
   if (fields.empty()) {
-    // What the agent typed or chose, which a field then shows only while it holds exactly that:
-    // typing replaces what the field held, so anything else in it, even what the page or an
-    // extension changed as the agent typed, isn't the agent's.
     if (job_ && (job_->action == BC_AGENT_PAGE_TYPE || job_->action == BC_AGENT_PAGE_TYPE_SUBMIT)) {
       KeepTyped(job_->element, base::UTF8ToUTF16(job_->text));
     } else if (choosing_ == Choosing::kChosen && field_) {
       KeepTyped(field_, base::UTF8ToUTF16(chosen_name_));
     }
-    // Each field, with what the tree says of where what it holds came from.
     std::vector<std::pair<int64_t, FieldFacts>> filled;
     for (const base::Value& node : nodes) {
       const base::DictValue* dict = node.GetIfDict();
@@ -2842,7 +2636,6 @@ void AgentPage::CheckPasswords(base::ListValue nodes,
       facts.value = base::UTF8ToUTF16(ValueOf(*dict).value_or(std::string()));
       facts.secret = passwords.contains(*element) || secrets.contains(*element) ||
                      Has(*dict, "wasPassword");
-      // A field that was ever a password field is a password's, whatever its autocomplete says.
       if (const auto secret = secrets.find(*element);
           secret != secrets.end() && !Has(*dict, "wasPassword")) {
         facts.kind = secret->second;
@@ -2870,7 +2663,6 @@ void AgentPage::CheckPasswords(base::ListValue nodes,
                    if (!page) {
                      return;
                    }
-                   // One that couldn't be read is taken for a password's.
                    if (!kind || kind->password) {
                      passwords.insert(field);
                    } else if (kind->secret) {
@@ -2887,7 +2679,6 @@ void AgentPage::ReadContents(base::ListValue nodes,
                              std::set<int64_t> passwords,
                              std::vector<std::pair<int64_t, FieldFacts>> filled,
                              size_t next) {
-  // Only a field that could show what it holds, or a list, needs anything more of the page.
   while (next < filled.size() && !Described(filled[next].second)) {
     ++next;
   }
@@ -2909,7 +2700,6 @@ void AgentPage::ReadContents(base::ListValue nodes,
                                std::move(filled), next));
     return;
   }
-  // A field shows what it holds only where an agent's picture of it would (withheld_fields.h).
   std::map<int64_t, FieldShown> contents;
   for (const auto& [element, facts] : filled) {
     const Seen seen = SeenOf(facts);
@@ -2929,11 +2719,10 @@ void AgentPage::ReadContents(base::ListValue nodes,
   if (job_ && job_->shut != agent_permission_rule::ShutField::kNone) {
     answer.Set("shut", agent_permission_rule::ShutWord(job_->shut));
   }
-  // The ids of elements in frames of their own are doubles, written as the integers they are.
   std::optional<std::string> json = base::WriteJsonWithOptions(
       base::Value(std::move(answer)), base::JSONWriter::OPTIONS_OMIT_DOUBLE_TYPE_PRESERVATION);
   if (json) {
-    Answer(std::move(*json), /*error=*/false);
+    Answer(std::move(*json), false);
   } else {
     Fail("The page's tree couldn't be read.");
   }
@@ -3020,8 +2809,6 @@ void AgentPage::ScrollParams(int slot,
                           metrics ? metrics->FindDict("cssLayoutViewport") : nullptr;
                       const double view =
                           viewport ? viewport->FindDouble("clientHeight").value_or(0) : 0;
-                      // A quarter of the view above and below it, or as much as an element too
-                      // tall for that leaves, so its middle, where a click lands, stays in view.
                       const int room = static_cast<int>(std::min(view / 4, (view - height) / 2));
                       if (room > 0) {
                         params.Set("rect", base::DictValue()
@@ -3053,7 +2840,6 @@ void AgentPage::Measure(int slot, int element, Then then) {
                std::move(then).Run(std::nullopt);
                return;
              }
-             // The box around its corners.
              double xs[4];
              double ys[4];
              for (size_t corner = 0; corner < 4; ++corner) {
@@ -3096,7 +2882,6 @@ void AgentPage::Offset(int slot, gfx::RectF box, Then then) {
                std::move(then).Run(std::nullopt);
                return;
              }
-             // The frame's element in view in its own frame, where the click then lands.
              page->Send("DOM.scrollIntoViewIfNeeded",
                         base::DictValue().Set("backendNodeId", *owner), base::DoNothing(), up);
              page->Send(
@@ -3113,7 +2898,6 @@ void AgentPage::Offset(int slot, gfx::RectF box, Then then) {
                          std::move(then).Run(std::nullopt);
                          return;
                        }
-                       // The frame's page starts at the top left of its element's content box.
                        box.Offset(static_cast<float>((*content)[0].GetIfDouble().value_or(0)),
                                   static_cast<float>((*content)[1].GetIfDouble().value_or(0)));
                        page->Offset(up, box, std::move(then));
@@ -3129,7 +2913,6 @@ void AgentPage::Point(const gfx::RectF& box) {
   if (!Host().agent_page_element || !job_) {
     return;
   }
-  // The page's CSS pixels, at its zoom, are the view's points.
   const float zoom = static_cast<float>(
       blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(&GetWebContents())));
   const gfx::RectF points = gfx::ScaleRect(box, zoom);
@@ -3179,7 +2962,6 @@ void AgentPage::CoveredIn(int slot,
                return;
              }
              const std::optional<int> node = found ? found->FindInt("backendNodeId") : std::nullopt;
-             // Nothing there the page can say, as over its margin: what's found next is the page's.
              if (!node) {
                std::move(then).Run(false);
                return;
@@ -3200,8 +2982,6 @@ void AgentPage::CoveredBy(int slot,
                           int node,
                           base::OnceCallback<void(bool)> then,
                           const base::DictValue* described) {
-  // A frame's element: the frame it holds takes the input, and one that isn't a web page's is an
-  // extension's, or the browser's.
   const std::string* frame =
       described ? described->FindStringByDottedPath("node.frameId") : nullptr;
   content::RenderFrameHost* inner = nullptr;
@@ -3217,9 +2997,6 @@ void AgentPage::CoveredBy(int slot,
     std::move(then).Run(true);
     return;
   }
-  // A page's frame in a process of its own, whose own session finds what's under the point there,
-  // which is its frame's element's content box's top left on. One in the same process the first
-  // look went into.
   const int below = inner ? SlotOf(inner) : -1;
   constexpr int kDeepest = 8;
   if (below >= 0 && below != slot && depth < kDeepest) {
@@ -3281,7 +3058,6 @@ void AgentPage::RefuseExtension(std::string why) {
   }
   const Space* space = Space::Holding(tab_);
   if (space && space->agent() && Host().agent_activity) {
-    // check.sh reads it in the log, as Settings › Agents lists it.
     const bc_agent_activity entry = {
         .agent = space->agent()->id.c_str(),
         .tab = tab_,
@@ -3293,7 +3069,6 @@ void AgentPage::RefuseExtension(std::string why) {
   Fail(std::move(why));
 }
 
-// static
 void AgentPage::AppRefused(content::WebContents* contents, const GURL& url) {
   AgentPage* page = contents ? FromWebContents(contents) : nullptr;
   if (!page || !page->job_) {
@@ -3301,7 +3076,6 @@ void AgentPage::AppRefused(content::WebContents* contents, const GURL& url) {
   }
   page->app_link_ = url;
   page->app_name_.clear();
-  // As Chrome finds it for its own question, off the UI thread: on Linux it reads desktop files.
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
       base::BindOnce(&shell_integration::GetApplicationNameForScheme, url),
@@ -3318,8 +3092,6 @@ void AgentPage::Answer(std::string text, bool error, bc_agent_failure failure) {
   if (!job_) {
     return;
   }
-  // A link to an app, which the core stopped, is what the action did, whatever the page shows
-  // after (#1443).
   if (std::optional<GURL> app = std::exchange(app_link_, std::nullopt); app && !error) {
     const std::string opens = app_name_.empty() ? "an app" : base::UTF16ToUTF8(app_name_);
     text = base::StrCat({"That link opens ", opens, " (", app->GetScheme(),
@@ -3342,24 +3114,18 @@ void AgentPage::Answer(std::string text, bool error, bc_agent_failure failure) {
   Unlisten();
   const bool taken = std::exchange(taken_, false);
   if (put) {
-    // The user's files, which the core answers for.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(std::move(put), !error));
   } else if (taken) {
-    // The download it started answers it.
   } else if (download_starting_.IsRunning()) {
-    // Its page didn't change, or the tab has none, as the navigation became a download.
     AnswerHeld();
     held_ = Held{request, std::move(text), error, failure};
   } else {
-    // Posted, so the app never hears inside its own bc_agent_page.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&Report, tab_, request, std::move(text), error, failure));
   }
   Next();
   if (!job_) {
-    // A hidden page left drawing would keep its animations waking the browser while the agent
-    // thinks or has gone quiet.
     rest_.Start(FROM_HERE, kRest,
                 base::BindOnce([](AgentPage* page) { page->drawing_.RunAndReset(); },
                                base::Unretained(this)));
@@ -3367,16 +3133,11 @@ void AgentPage::Answer(std::string text, bool error, bc_agent_failure failure) {
 }
 
 void AgentPage::Fail(std::string why, bc_agent_failure failure) {
-  Answer(std::move(why), /*error=*/true, failure);
+  Answer(std::move(why), true, failure);
 }
 
 void AgentPage::EndWaiting(std::string why, std::optional<std::string> unstarted) {
-  // What the page owes the job is never waited on again: a reply that comes once the dialog is
-  // answered would otherwise run into the job after this one. Dropped, a picture under way
-  // answers that there's none.
   base::flat_map<int, std::pair<int, Reply>> owed = std::exchange(replies_, {});
-  // The jobs queued behind it would each send to a page that can't answer while its dialog is up,
-  // and wait out the limit in turn, so they end now with their own answer, after this one's.
   std::deque<Job> queued = unstarted ? std::exchange(jobs_, {}) : std::deque<Job>();
   Fail(std::move(why));
   for (Job& job : queued) {
@@ -3394,14 +3155,12 @@ void AgentPage::Owe(Job& job, const std::string& why, bc_agent_failure failure) 
       FROM_HERE, base::BindOnce(&Report, tab_, job.request, why, true, failure));
 }
 
-// static
 void AgentPage::DialogShown(bc_id tab, int kind) {
   content::WebContents* contents = Tab::FromId(tab);
   AgentPage* page = contents ? FromWebContents(contents) : nullptr;
   if (!page) {
     return;
   }
-  // As the app names it in its answer to a call that comes while it's up.
   std::string_view what;
   switch (kind) {
     case BC_DIALOG_ALERT:
@@ -3440,12 +3199,11 @@ void AgentPage::LetGo() {
   using secure_connections_rule::AtClose;
   static constexpr char kEnded[] = "The agent's session with the tab ended.";
   std::deque<Job> owed = std::exchange(jobs_, {});
-  // What the job running is told, the first of those owed; the ones behind it never began.
   AtClose told = AtClose::kTabEnded;
   const bool closing = std::exchange(closing_not_secure_, false);
   if (job_ && !std::exchange(taken_, false)) {
     told = secure_connections_rule::ToldAtClose(
-        closing, /*running=*/true,
+        closing, true,
         {.went = job_->sent,
          .waits = job_->action == BC_AGENT_PAGE_QUIET,
          .asked = job_->asked});
@@ -3462,23 +3220,19 @@ void AgentPage::LetGo() {
         Owe(job, kEnded);
         break;
       case AtClose::kWent:
-        // A result, not an error: the step went, and the app says what became of its tab.
         base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
             FROM_HERE,
             base::BindOnce(&Report, tab_, job.request,
-                           std::string(secure_connections_rule::kClosedAnswer), /*error=*/false,
+                           std::string(secure_connections_rule::kClosedAnswer), false,
                            BC_AGENT_FAILURE_NONE));
         break;
       case AtClose::kWentOn:
-        // The app words it by the value; the words here are the tab's end, which is true of it.
         Owe(job, kEnded, BC_AGENT_FAILURE_WENT_ON_NOT_SECURE);
         break;
     }
   }
-  // A file the user is choosing for one of its fields goes nowhere, and its dialog closes.
   AgentFileField::TabEnded(tab_);
   weak_factory_.InvalidateWeakPtrs();
-  // What the agent typed is kept only to compare with while its session lasts.
   typed_.clear();
   asked_ = {};
   acted_ = false;
@@ -3490,7 +3244,6 @@ void AgentPage::LetGo() {
   EndChoosing();
   drawing_.RunAndReset();
   Detach();
-  // With DevTools gone, its sessions are too, and what they heard.
   Unlisten();
 }
 
@@ -3528,7 +3281,6 @@ void AgentPage::Send(const char* method, base::DictValue params, Reply reply, in
   if (!agent_host_) {
     scoped_refptr<content::DevToolsAgentHost> host =
         content::DevToolsAgentHost::GetOrCreateFor(&GetWebContents());
-    // The profile's policy may keep DevTools from the page, which leaves agents without it too.
     if (!host || !host->AttachClient(this)) {
       std::move(reply).Run(nullptr);
       return;
@@ -3559,7 +3311,6 @@ void AgentPage::Send(const char* method, base::DictValue params, Reply reply, in
 }
 
 void AgentPage::AutoAttach(int slot) {
-  // Asked again after its host closed, it would bring DevTools back to a page no agent acts on.
   if (!agent_host_) {
     return;
   }
@@ -3581,8 +3332,6 @@ void AgentPage::DispatchProtocolMessage(content::DevToolsAgentHost* agent_host,
       std::string_view(reinterpret_cast<const char*>(message.data()), message.size()),
       base::JSON_PARSE_RFC);
   std::optional<int> id = dict ? dict->FindInt("id") : std::nullopt;
-  // Events have no id. Of them, a frame's session starting or ending matters here, and while a
-  // job listens, a request starting or ending.
   if (!id) {
     const std::string* method = dict ? dict->FindString("method") : nullptr;
     const base::DictValue* params = dict ? dict->FindDict("params") : nullptr;
@@ -3604,13 +3353,11 @@ void AgentPage::DispatchProtocolMessage(content::DevToolsAgentHost* agent_host,
   Reply run = std::move(reply->second.second);
   replies_.erase(reply);
   limit_.Replied(replies_.size());
-  // An error has no result, which each reply takes for a failure.
   std::move(run).Run(dict->FindDict("result"));
 }
 
 void AgentPage::AgentHostClosed(content::DevToolsAgentHost* agent_host) {
   agent_host_ = nullptr;
-  // The page's renderer went: what was asked is answered as nothing.
   auto replies = std::move(replies_);
   replies_.clear();
   targets_.clear();
@@ -3632,9 +3379,6 @@ void AgentPage::Attached(const std::string& session, const base::DictValue& even
     target = targets_.end() - 1;
   }
   target->session = session;
-  // Posted, as DevTools tells of a frame inside the command that attached it. The frame's own
-  // frames in other processes come in sessions of their own too, and while a job listens, so do
-  // its requests.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(
                      [](base::WeakPtr<AgentPage> page, int slot) {
@@ -3656,7 +3400,6 @@ void AgentPage::Detached(const std::string& session) {
   }
   target->session.clear();
   const int slot = static_cast<int>(target - targets_.begin());
-  // What was asked of it is answered as nothing, as it never will be.
   std::vector<int> owed;
   for (const auto& [command, reply] : replies_) {
     if (reply.first == slot) {
@@ -3685,14 +3428,10 @@ void AgentPage::DidStopLoading() {
 }
 
 void AgentPage::DidFinishNavigation(content::NavigationHandle* navigation) {
-  // A new document's fields hold nothing the agent typed.
   if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted() &&
       !navigation->IsSameDocument()) {
     typed_.clear();
   }
-  // A page a job waits to settle once it has loaded, as navigate's, is heard from its commit on:
-  // the requests an app in a frame makes as it loads are its content still to come, though they
-  // start before the load stops, when the job would listen otherwise (#3658).
   if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted() && job_ && loaded_ &&
       job_->action == BC_AGENT_PAGE_QUIET && !listening_ && IsWebPage()) {
     Listen(base::DoNothing());
@@ -3704,7 +3443,6 @@ void AgentPage::DidFinishNavigation(content::NavigationHandle* navigation) {
 }
 
 void AgentPage::WebContentsDestroyed() {
-  // The tab is closing: what's asked is answered now, as the replies never will be.
   LetGo();
 }
 
@@ -3737,8 +3475,6 @@ void AgentPage::FileField() {
               page->Fail(kFieldGone);
               return;
             }
-            // The site that gets the file: the field's frame's, which may be another than the
-            // tab's.
             std::string site(frame->GetLastCommittedOrigin().host());
             if (base::StartsWith(site, "www.")) {
               site.erase(0, 4);
@@ -3773,10 +3509,6 @@ void AgentPage::FillField() {
             if (!page || !page->job_) {
               return;
             }
-            // The page's script may still run between this read and the set, which is another
-            // message to its renderer. What it can do there is bounded: a node gone or no longer
-            // a file input makes the set fail, and one moved into another document went by
-            // script with that document's own origin, so the files reach no other origin.
             if (!now || !std::move(page->job_->lands).Run(*now)) {
               page->Fail(kFieldGone);
               return;
@@ -3790,7 +3522,7 @@ void AgentPage::FillField() {
                        base::BindOnce(
                            [](base::WeakPtr<AgentPage> page, const base::DictValue* result) {
                              if (page && page->job_) {
-                               page->Answer(std::string(), /*error=*/!result);
+                               page->Answer(std::string(), !result);
                              }
                            },
                            page),
@@ -3835,12 +3567,7 @@ void AgentPage::ReadField(int slot, int node, FieldRead then) {
                       const std::string* name =
                           first ? first->FindStringByDottedPath("name.value") : nullptr;
                       std::string label = name ? *name : std::string();
-                      // The node comes first, then its children, then its ancestors from the
-                      // nearest up, which one in its document always has, the document's own at
-                      // least. One the page took out of its document has none.
                       now.in_page = nodes && nodes->size() > 1;
-                      // The nearest root web area above it is its own document, whatever holds
-                      // that: an iframe, an object, an embed, a frameset's frame, or the tab.
                       std::optional<double> document;
                       for (size_t i = 1; nodes && i < nodes->size() && !document; ++i) {
                         const base::DictValue* each = (*nodes)[i].GetIfDict();
@@ -3853,8 +3580,6 @@ void AgentPage::ReadField(int slot, int node, FieldRead then) {
                       auto placed = base::BindOnce(
                           [](base::WeakPtr<AgentPage> page, FileFieldNow now, std::string label,
                              FieldRead then, std::string frame) {
-                            // A frame that can't be told has no site to name, so it's refused as
-                            // one with none (FileFieldPlaceRefusal), never taken for the top's.
                             if (frame.empty()) {
                               std::move(then).Run(std::move(now), std::move(label));
                               return;
@@ -3874,8 +3599,6 @@ void AgentPage::ReadField(int slot, int node, FieldRead then) {
                         std::move(placed).Run(std::string());
                         return;
                       }
-                      // DevTools names a document's frame on its element child, as <html>, unless
-                      // that child is itself a frame owner (DocumentFrame).
                       page->Send(
                           "DOM.describeNode",
                           base::DictValue()
@@ -3932,4 +3655,4 @@ content::RenderFrameHost* AgentPage::FrameById(const std::string& id) {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(AgentPage);
 
-}  // namespace browser_core
+}

@@ -1,11 +1,4 @@
 #!/bin/sh
-# Prints what other apps see of one process's windows: its windows on screen in the window
-# server's order, front first, with their level, alpha and frame, as T3 Code's window capture reads
-# them (it takes the first at level 0), and its AXFocusedWindow, AXMainWindow and AXWindows with
-# their roles, subroles and frames. The accessibility half needs this terminal to have the
-# Accessibility permission and says so if it hasn't; it never asks for it. Run it in the check VM,
-# not on the owner's Mac.
-# Usage: tools/ax-windows.sh <pid>
 set -e
 [ $# -eq 1 ] || { echo "usage: $0 <pid>" >&2; exit 2; }
 PID="$1" swift - <<'SWIFT'

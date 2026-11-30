@@ -69,8 +69,6 @@ constexpr net::NetworkTrafficAnnotationTag kDailyCount =
           "It carries nothing about the user or what they do, and Settings turns it off."
       })");
 
-// https, or http to this machine for the checks' endpoint. A build that names no server passes
-// none, and nothing is sent.
 const GURL& Endpoint() {
   static const base::NoDestructor<GURL> endpoint([] {
     GURL url(base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(kEndpoint));
@@ -87,7 +85,6 @@ std::unique_ptr<network::SimpleURLLoader>& Loader() {
   return *loader;
 }
 
-// A version as Cargo.toml has it, so the field can carry nothing else.
 bool IsVersion(std::string_view version) {
   return !version.empty() && version.size() <= 32 &&
          std::ranges::all_of(version, [](char c) { return (c >= '0' && c <= '9') || c == '.'; });
@@ -105,8 +102,6 @@ std::string_view Os() {
 #endif
 }
 
-// macOS's major version, Windows' 10 or 11, which Windows itself reports as 10 alike, or Linux's
-// kernel's, as Linux has no version of its own.
 int OsMajor() {
 #if BUILDFLAG(IS_WIN)
   return base::win::GetVersion() >= base::win::Version::WIN11 ? 11 : 10;
@@ -137,12 +132,11 @@ void Answer(base::OnceCallback<void(bool)> sent, bool ok) {
 void Sent(base::OnceCallback<void(bool)> sent, scoped_refptr<net::HttpResponseHeaders> headers) {
   Loader().reset();
   const bool ok = headers && headers->response_code() / 100 == 2;
-  // check.sh waits for these lines.
   fputs(ok ? "browser: daily count sent\n" : "browser: daily count not sent\n", stderr);
   std::move(sent).Run(ok);
 }
 
-}  // namespace
+}
 
 void Send(std::string_view version,
           std::string_view channel,
@@ -179,4 +173,4 @@ void Send(std::string_view version,
                                 base::BindOnce(&Sent, std::move(sent)));
 }
 
-}  // namespace browser_core::daily_count
+}

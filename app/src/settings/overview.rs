@@ -1,7 +1,3 @@
-//! Settings › Overview (S1): the default browser's notice, Loose ends and the six tiles, from what
-//! the app already holds (browser::settings_overview). Drawing it asks the OS nothing and runs
-//! nothing of an assistant's.
-
 use super::*;
 use browser::settings_overview::{
     self as overview, ELSEWHERE, Facts, LEFT_FROM_SETUP, LOOSE_ENDS, LooseEnd, MAKE_DEFAULT,
@@ -10,8 +6,6 @@ use browser::settings_overview::{
 use browser::tokens::settings::overview::NOTICE;
 
 impl Settings {
-    /// Overview's page: the notice while the product isn't the default, the loose ends the app
-    /// knows of, then the tiles and the line that points at the search.
     pub(super) fn overview(&mut self, cx: &mut Context<Self>) -> Page {
         let put_away =
             (self.put_away).get_or_insert_with(|| overview::PutAway::load(crate::profile_dir()));
@@ -29,7 +23,6 @@ impl Settings {
                 true => ELSEWHERE.into(),
                 false => format!("{ELSEWHERE} {}", default.detail()).into(),
             };
-            // The user's click alone asks the OS, as General's Make Default does.
             let make = offers.then(|| {
                 let make = cx.listener(|settings: &mut Self, _, _, cx| {
                     log!("browser: make default browser");
@@ -61,7 +54,6 @@ impl Settings {
                         let Some(agents) = agents::global(cx) else {
                             return;
                         };
-                        // As the assistant's row does: its maker's page while it's missing.
                         if agents.read(cx).found(cli) == agents::ready::Ready::NotFound {
                             log!("browser: assistant install page {}", cli.id());
                             open_notice(cli.install_page(), cx);
@@ -92,7 +84,6 @@ impl Settings {
             blocks.push(Block::Scoped(LOOSE_ENDS.into(), left));
             blocks.push(Block::Group(group(look, rows)));
         }
-        // The way back for every loose end its ✕ put away, as ⌘Z is for the last (#4409).
         if dismissed {
             let show =
                 browser::settings_rows::button(look, "overview-show-dismissed", SHOW_DISMISSED)
@@ -134,8 +125,6 @@ impl Settings {
         Page::new(Section::Overview, "", blocks)
     }
 
-    /// What the tiles say, each read from what the app already holds: the core's settings, and
-    /// the logins and devices only once their pages had them read.
     fn overview_facts(&self, cx: &mut Context<Self>) -> Facts {
         let profiles = profiles();
         let after = unsafe { bc::bc_archive_after() };

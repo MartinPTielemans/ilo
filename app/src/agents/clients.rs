@@ -1,9 +1,3 @@
-//! Connect and Disconnect: the browser's bridge in an agent client's own config, as a stdio MCP
-//! server with the agent's token, and out of it again, and nothing else of the config changed. Claude Code's is in ~/.claude.json, which the
-//! running client rewrites, so its own `claude mcp` command changes it; Codex's is
-//! ~/.codex/config.toml, which Codex only reads, so the browser edits its one table. Any other
-//! MCP client gets the bridge's command and its token to paste.
-
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::Command;
@@ -12,14 +6,11 @@ use serde_json::{Value, json};
 
 use super::bridge;
 
-/// The agent clients Settings › Agents connects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Client {
     ClaudeCode,
     Codex,
-    /// Any other MCP client, which the user sets up with what Copy Setup copies.
     Other,
-    /// The `ilo` command an agent in a terminal runs (agents::cli), under Command line.
     Command,
 }
 
@@ -31,10 +22,8 @@ impl Client {
         Client::Command,
     ];
 
-    /// The clients under Apps that connect.
     pub const APPS: [Client; 3] = [Client::ClaudeCode, Client::Codex, Client::Other];
 
-    /// The CLI that is this client, which Your assistant's row looks for.
     pub fn cli(self) -> Option<super::runner::Cli> {
         match self {
             Client::ClaudeCode => Some(super::runner::Cli::Claude),
@@ -43,7 +32,6 @@ impl Client {
         }
     }
 
-    /// The id of its agent, which its Space and the core know it by.
     pub fn id(self) -> &'static str {
         match self {
             Client::ClaudeCode => "claude-code",
@@ -57,7 +45,6 @@ impl Client {
         Client::ALL.into_iter().find(|client| client.id() == id)
     }
 
-    /// Its name, for the user, and its Space's.
     pub fn name(self) -> &'static str {
         match self {
             Client::ClaudeCode => "Claude Code",
@@ -67,7 +54,6 @@ impl Client {
         }
     }
 
-    /// Where its config is, as the user would write it.
     pub fn config(self) -> &'static str {
         match self {
             Client::ClaudeCode => "~/.claude.json",
@@ -76,28 +62,20 @@ impl Client {
         }
     }
 
-    /// Settings › Other apps' line for an app the user set up (S31, draft): what the product
-    /// wrote and where, the same with the switch on or off, since it says nothing of whether the
-    /// app is connected now.
     pub fn set_up_line(self) -> String {
         format!("Set up in {}", self.config())
     }
 }
 
-/// The server as a client's config names it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
-    /// The name the client lists it by: the browser's.
     pub name: String,
-    /// What the client runs to reach the server: the bridge, or what runs it, and its arguments,
-    /// the server's socket last.
     pub command: String,
     pub args: Vec<String>,
     pub token: String,
 }
 
 impl Entry {
-    /// The server as most clients' JSON names a stdio one.
     pub fn json(&self) -> Value {
         json!({
             "type": "stdio",
@@ -108,58 +86,38 @@ impl Entry {
     }
 }
 
-/// What writes the clients' configs: the system's, or the tests' stand-in.
 pub trait Clients: Send + Sync {
     fn connect(&self, client: Client, entry: &Entry) -> Result<(), String>;
     fn disconnect(&self, client: Client, name: &str) -> Result<(), String>;
-    /// Whether the client is on this computer, for Settings › Agents to list it. Other is always.
     fn found(&self, client: Client) -> bool;
-    /// Whether a terminal opened now looks for commands in `folder`, as the `ilo` command's row
-    /// says. Slow: it runs the user's shell. On Windows, whether the entry Add put on the user's
-    /// PATH is still there, which an uninstall takes off (#3783).
     fn searches(&self, _folder: &Path) -> bool {
         true
     }
-    /// The command's Add writes its skill for each of `programs` (agents::skill), and says what
-    /// to keep. No default, so no test's stand-in can reach this computer's home (first run's
-    /// floor 9).
     fn add_skills(
         &self,
         programs: &[Client],
         kept: &[super::skill::Kept],
     ) -> Vec<super::skill::Kept>;
-    /// The command's Remove takes away each kept skill still byte for byte ours.
     fn remove_skills(&self, kept: &[super::skill::Kept]) -> Vec<(Client, super::skill::Removed)>;
-    /// Where each kept skill's file is, by the remover's walk, read only.
     fn look_skills(&self, kept: &[super::skill::Kept]) -> Vec<super::skill::Place>;
-    /// The file a kept skill's reveal shows, made at the click.
     fn skill_at(&self, kept: &super::skill::Kept) -> Option<PathBuf>;
-    /// Whether a CLI that runs agent tasks is on this computer and signed in, which runs it.
     fn look_for_task_cli(&self, cli: super::runner::Cli) -> super::ready::Found {
         super::ready::look(cli)
     }
-    /// Whether `cli`'s sign-in is woven's own, from a box of its own (#4497).
     fn signs_in_boxed(&self, cli: super::runner::Cli) -> bool {
         cli.signs_in_boxed()
     }
-    /// Starts `cli`'s own sign-in, as `found` runs it, which tells `heard` what it hears. No
-    /// default, so no test's stand-in can fall through to this computer's CLIs (#4100).
     fn start_sign_in(
         &self,
         cli: super::runner::Cli,
         found: &super::ready::Found,
         heard: futures::channel::mpsc::UnboundedSender<super::sign_in::Heard>,
     ) -> std::io::Result<Box<dyn super::sign_in::Session>>;
-    /// Starts the install of `cli`'s program by its maker's own installer (install.rs), which tells
-    /// `ended` how it ended. No default, so no test's stand-in can run a maker's installer.
     fn start_install(
         &self,
         cli: super::runner::Cli,
         ended: futures::channel::mpsc::UnboundedSender<super::sign_in::Ended>,
     ) -> std::io::Result<Box<dyn super::sign_in::Session>>;
-    /// Signs `cli` out as its own command does, everywhere it's used, or says why it couldn't, in
-    /// its words where `sign_in::said` keeps them. Blocks: runs the CLI. A sign-in from its box
-    /// goes with the box's file alone (`sign_in::sign_out`).
     fn sign_out(
         &self,
         cli: super::runner::Cli,
@@ -167,7 +125,6 @@ pub trait Clients: Send + Sync {
     ) -> Result<(), Option<String>>;
 }
 
-/// The configs in the user's home.
 pub struct System;
 
 impl Clients for System {
@@ -175,7 +132,6 @@ impl Clients for System {
         match client {
             Client::ClaudeCode => {
                 let claude = claude()?;
-                // add-json refuses a name it has, as after a Connect the user undid by hand.
                 _ = claude(&["mcp", "remove", "--scope", "user", &entry.name]);
                 claude(
                     &claude_add(entry)
@@ -212,8 +168,6 @@ impl Clients for System {
         }
     }
 
-    /// By the folder or file each makes in the user's home as it first runs, which a stat finds at
-    /// once: its command may be on a PATH only the user's login shell has.
     fn found(&self, client: Client) -> bool {
         match client {
             Client::ClaudeCode => {
@@ -224,8 +178,6 @@ impl Clients for System {
         }
     }
 
-    /// Into the user's home, as HOME names it. A Flatpak's sandbox can't reach either maker's
-    /// folder, so there it writes none.
     fn add_skills(
         &self,
         programs: &[Client],
@@ -298,10 +250,6 @@ impl Clients for System {
     }
 }
 
-/// Where Add puts the `ilo` command: its link in the user's bin folder, to the program beside the
-/// bridge `entry` runs, or on Windows the folder beside the bridge's that holds it, and its agent
-/// file in the profile directory, where the command looks. A Flatpak's sandbox can't write the bin
-/// folder, so there it's the agent file alone.
 fn command_install(entry: &Entry) -> Result<super::cli::Install, String> {
     let bridge = match entry.command.as_str() {
         "" => std::env::current_exe()
@@ -332,7 +280,6 @@ pub fn home() -> PathBuf {
     PathBuf::from(home.unwrap_or_default())
 }
 
-/// `claude`'s arguments that add the server for every project, as the user's.
 pub fn claude_add(entry: &Entry) -> Vec<String> {
     let server = entry.json().to_string();
     ["mcp", "add-json", "--scope", "user", &entry.name, &server]
@@ -340,10 +287,8 @@ pub fn claude_add(entry: &Entry) -> Vec<String> {
         .into()
 }
 
-/// What Connect says when there's no `claude` to run.
 const NO_CLAUDE: &str = "Claude Code's claude command isn't installed.";
 
-/// Claude Code's `claude`, found once for a Connect's two runs, to run with each one's arguments.
 fn claude() -> Result<impl Fn(&[&str]) -> Result<(), String>, String> {
     let (program, path) = find_claude().ok_or(NO_CLAUDE)?;
     Ok(move |arguments: &[&str]| {
@@ -360,17 +305,11 @@ fn claude() -> Result<impl Fn(&[&str]) -> Result<(), String>, String> {
     })
 }
 
-/// `claude` where a terminal opened now would find it, or where an installer put it (#1420).
-/// Rust runs a .cmd through cmd.exe with each argument quoted for it, the JSON's quotes doubled,
-/// which node reads back whole.
 #[cfg(windows)]
 fn find_claude() -> Option<(PathBuf, String)> {
     windows_find("claude")
 }
 
-/// `name`, as `claude` or `codex`, where a terminal opened now would find it, or where an
-/// installer put it, and that terminal's PATH, where an npm .cmd shim finds node. Connect and the
-/// task agents both look for their CLI so (#1676).
 #[cfg(windows)]
 pub fn windows_find(name: &str) -> Option<(PathBuf, String)> {
     let var = |name: &str| std::env::var(name).ok();
@@ -382,9 +321,6 @@ pub fn windows_find(name: &str) -> Option<(PathBuf, String)> {
     ))
 }
 
-/// `claude` where a terminal the user opens would find it, or where an installer put it, which
-/// may be on no PATH the browser has (#1441), and those folders as its PATH, where npm's `claude`
-/// finds node. A browser the Dock or Finder started has only the system's PATH.
 #[cfg(not(windows))]
 fn find_claude() -> Option<(PathBuf, String)> {
     let var = |name: &str| std::env::var(name).ok();
@@ -399,10 +335,6 @@ fn find_claude() -> Option<(PathBuf, String)> {
     Some((unix_claude(&folders)?, path.join(":")))
 }
 
-/// Where a terminal finds `claude`: the folders on `paths`, the browser's PATH and then the user's
-/// shell's, first to last, then where Claude Code's installer, npm and Homebrew put it, and the
-/// folder of the install Claude Code once made in ~/.claude, which the user reached by an alias.
-/// Each folder once, and only from its root, `root`, as the app's working folder means nothing.
 #[cfg(not(windows))]
 fn unix_folders(
     paths: &[Option<String>],
@@ -430,7 +362,6 @@ fn unix_folders(
     folders
 }
 
-/// The first `claude` in `folders` that's a program, as a shell runs one.
 #[cfg(unix)]
 fn unix_claude(folders: &[PathBuf]) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
@@ -444,9 +375,6 @@ fn unix_claude(folders: &[PathBuf]) -> Option<PathBuf> {
         .find(runs)
 }
 
-/// The folder npm installs global packages' commands in when the user moved its prefix, as npm's
-/// docs have them do to install without sudo: in npm_config_prefix, or `npmrc`, ~/.npmrc. npm's
-/// own prefix is node's folder, which the PATH that has node has too.
 #[cfg(not(windows))]
 fn npm_bin(
     var: &dyn Fn(&str) -> Option<String>,
@@ -470,21 +398,15 @@ fn npm_bin(
     Some(Path::new(&prefix).join("bin"))
 }
 
-/// What starts the line the user's shell prints its PATH on, after anything their rc files print.
 #[cfg(unix)]
 const SHELL_PATH: &str = "ilo-shell-path=";
 
-/// The shell command that prints the PATH, on a line of its own.
 #[cfg(not(windows))]
 const PRINT_PATH: &str = r#"printf '\nilo-shell-path=%s\n' "$PATH""#;
 
-/// How long the user's shell may take to start before Connect does without its PATH.
 #[cfg(not(windows))]
 const SHELL_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The PATH a terminal the user opens has: their shell's, started as a terminal starts it, an
-/// interactive login shell, which reads ~/.zshrc or ~/.bashrc, where Claude Code's installer has
-/// the user put ~/.local/bin on PATH, as well as the login files (#1441).
 #[cfg(not(windows))]
 fn shell_path() -> Option<String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
@@ -493,10 +415,6 @@ fn shell_path() -> Option<String> {
     printed_path(command, SHELL_WAIT)
 }
 
-/// The PATH `command` prints with PRINT_PATH, within `wait`. It starts in a session of its own,
-/// without the terminal the browser may have been started from, and with nothing to read, so an
-/// rc file that asks something goes on without an answer; one still going after `wait` is
-/// given up on, with all it started.
 #[cfg(unix)]
 fn printed_path(mut command: Command, wait: std::time::Duration) -> Option<String> {
     use std::io::{BufRead, BufReader};
@@ -506,8 +424,6 @@ fn printed_path(mut command: Command, wait: std::time::Duration) -> Option<Strin
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    // setsid is async-signal-safe, as pre_exec asks: an interactive shell with the browser's
-    // terminal would try to take it over, and stop until it could.
     unsafe {
         command.pre_exec(|| {
             libc::setsid();
@@ -523,17 +439,12 @@ fn printed_path(mut command: Command, wait: std::time::Duration) -> Option<Strin
     });
     let path = receive.recv_timeout(wait);
     if path.is_err() {
-        // The session's leader is its process group's: the group is the shell and all it started.
         unsafe { libc::kill(-(shell.id() as libc::pid_t), libc::SIGKILL) };
     }
-    // Reaped once it exits, which may be after it printed the PATH.
     std::thread::spawn(move || shell.wait());
     path.ok().flatten()
 }
 
-/// The folders on PATH as a terminal opened now has them: the browser's own PATH, from when
-/// Explorer started it, then the system's and the user's as the registry has them now, which an
-/// install since may have added to, each `%VARIABLE%` in them filled in from `var`.
 #[cfg(any(windows, test))]
 fn windows_path(
     var: &dyn Fn(&str) -> Option<String>,
@@ -552,8 +463,6 @@ fn windows_path(
         .collect()
 }
 
-/// Where Windows looks for a CLI: the folders on `path`, first to last, as a terminal does, then
-/// where Claude Code's own installer, winget and npm put one, which may not be on PATH.
 #[cfg(any(windows, test))]
 fn windows_folders(var: &dyn Fn(&str) -> Option<String>, path: &[String]) -> Vec<PathBuf> {
     let installed: [(&str, &[&str]); 3] = [
@@ -568,9 +477,6 @@ fn windows_folders(var: &dyn Fn(&str) -> Option<String>, path: &[String]) -> Vec
     path.iter().map(PathBuf::from).chain(installed).collect()
 }
 
-/// The first `name` in `folders`, trying in each the extensions in `pathext` that CreateProcess
-/// runs, in its order, as a terminal tries all of PATHEXT's. A .ps1 npm writes beside its .cmd
-/// isn't one.
 #[cfg(any(windows, test))]
 fn windows_program(name: &str, folders: &[PathBuf], pathext: Option<String>) -> Option<PathBuf> {
     let pathext = pathext.unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into());
@@ -585,8 +491,6 @@ fn windows_program(name: &str, folders: &[PathBuf], pathext: Option<String>) -> 
         .find(|program| program.is_file())
 }
 
-/// `text` with each `%VARIABLE%` `var` has replaced by its value, as Windows expands a PATH the
-/// registry keeps; one it lacks stays as it is.
 #[cfg(any(windows, test))]
 fn expand(text: &str, var: &dyn Fn(&str) -> Option<String>) -> String {
     let mut expanded = String::new();
@@ -606,7 +510,6 @@ fn expand(text: &str, var: &dyn Fn(&str) -> Option<String>) -> String {
     expanded + rest
 }
 
-/// The system's PATH, or with `user` the user's, as the registry keeps it now, unexpanded.
 #[cfg(windows)]
 fn registry_path(user: bool) -> Option<String> {
     use windows_sys::Win32::System::Registry::{
@@ -650,7 +553,6 @@ pub fn codex_config() -> PathBuf {
     home.join("config.toml")
 }
 
-/// The table that names the server in Codex's config.
 fn codex_table(name: &str) -> String {
     format!("[mcp_servers.{}]", toml_key(name))
 }
@@ -669,7 +571,6 @@ fn toml_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// Codex's config `text` with the server's table, in place of any it had.
 pub fn codex_with(text: &str, entry: &Entry) -> String {
     let mut text = codex_without(text, &entry.name);
     if !text.is_empty() && !text.ends_with("\n\n") {
@@ -691,7 +592,6 @@ pub fn codex_with(text: &str, entry: &Entry) -> String {
     text
 }
 
-/// Codex's config `text` without the server's table, or its subtables.
 pub fn codex_without(text: &str, name: &str) -> String {
     let table = codex_table(name);
     let subtable = format!("{}.", &table[..table.len() - 1]);
@@ -715,8 +615,6 @@ pub fn codex_without(text: &str, name: &str) -> String {
     }
 }
 
-/// Writes `text` to `path` in one step, as a reader never sees half of it, readable by the user
-/// alone, as it holds a token.
 fn write(path: &Path, text: &str) -> Result<(), String> {
     let error = |error: std::io::Error| format!("{}: {error}", path.display());
     if let Some(parent) = path.parent() {
@@ -725,14 +623,10 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
     write_private(path, text.as_bytes()).map_err(error)
 }
 
-/// Writes a file only its owner can read, in one step: to a file of its own beside it, then in
-/// its place, so a crash, a kill or a full disk mid-write leaves the one there whole (#4537). A
-/// link there is replaced, never followed.
 pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     write_private_by(path, bytes, |from, to| std::fs::rename(from, to))
 }
 
-/// `write_private`, putting the new file in place with `rename`.
 fn write_private_by(
     path: &Path,
     bytes: &[u8],
@@ -742,7 +636,6 @@ fn write_private_by(
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".new");
     let new = path.with_file_name(name);
-    // One an earlier write left goes, a link there too, never followed.
     _ = std::fs::remove_file(&new);
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -761,7 +654,6 @@ fn write_private_by(
 mod tests {
     use super::*;
 
-    /// A set-up app's line says where it was set up and never that it's connected (S31).
     #[test]
     fn a_set_up_apps_line_says_where_not_connected() {
         for client in [Client::ClaudeCode, Client::Codex] {
@@ -779,8 +671,6 @@ mod tests {
         folder
     }
 
-    /// A write cut off before it's in place, as by a crash, a kill or a full disk, leaves the file
-    /// that was there whole: the new one goes to a file of its own beside it first (#4537).
     #[test]
     fn a_write_cut_off_leaves_the_old_file_whole() {
         let path = folder("cut").join("index.json");
@@ -794,8 +684,6 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"[]");
     }
 
-    /// What it writes only its owner can read, in place of a file anyone could, and a link there
-    /// is replaced, never followed.
     #[cfg(unix)]
     #[test]
     fn a_private_write_is_its_owners_alone() {
@@ -830,8 +718,6 @@ mod tests {
         }
     }
 
-    /// Connect adds one table after the user's own, and a second Connect replaces it rather than
-    /// adding another.
     #[test]
     fn codex_gets_one_table_for_the_browser() {
         let mine = "model = \"o3\"\n\n[mcp_servers.other]\ncommand = \"x\"\n";
@@ -856,7 +742,6 @@ mod tests {
         );
     }
 
-    /// Disconnect takes out the browser's table and its subtables, and leaves the rest as it was.
     #[test]
     fn codex_loses_only_the_browsers_table() {
         let mine = "model = \"o3\"\n\n[mcp_servers.other]\ncommand = \"x\"\n";
@@ -874,7 +759,6 @@ mod tests {
         assert!(codex_without(&dev, "ilo").contains("[mcp_servers.ilo-dev]"));
     }
 
-    /// Claude Code adds the bridge for the user, as a stdio server, with the token in its environment.
     #[test]
     fn claude_code_adds_the_bridge_with_the_token() {
         let arguments = claude_add(&entry());
@@ -895,7 +779,6 @@ mod tests {
         assert_eq!(server["env"]["BROWSER_AGENT_TOKEN"], "t0k");
     }
 
-    /// A home of its own, with `programs` in it, each a file at a path under it that may run.
     fn home_with(programs: &[&[&str]]) -> PathBuf {
         static HOMES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let number = HOMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -929,13 +812,10 @@ mod tests {
     ];
     const NPM: &[&str] = &["AppData", "Roaming", "npm", "claude.cmd"];
 
-    /// Where Connect on Windows finds `claude` in `home`, with `path` the browser's PATH and
-    /// `user` the user's in the registry.
     fn found_in(home: &Path, path: &str, user: Option<&str>) -> Option<PathBuf> {
         cli_in("claude", home, path, user)
     }
 
-    /// Where the browser on Windows finds the CLI `name` in `home`, as `found_in` finds `claude`.
     fn cli_in(name: &str, home: &Path, path: &str, user: Option<&str>) -> Option<PathBuf> {
         let var = |name: &str| match name {
             "USERPROFILE" => Some(home.to_string_lossy().into_owned()),
@@ -964,9 +844,6 @@ mod tests {
         Some(parts.iter().collect())
     }
 
-    /// On Windows, Connect finds Claude Code however it was installed, though its folder isn't on
-    /// the browser's PATH: by its own installer, winget or npm. When there are two, the first on
-    /// PATH runs, as in a terminal; with neither on PATH, the native installer's.
     #[test]
     fn windows_finds_claude_however_it_was_installed() {
         assert_eq!(found_in(&home_with(&[]), "", None), None);
@@ -994,7 +871,6 @@ mod tests {
             found_in(&both, &format!("\"{native}\";{winget}"), None),
             at(NATIVE)
         );
-        // The user's PATH as the registry keeps it, added to since the browser started.
         let separator = std::path::MAIN_SEPARATOR;
         let user = format!(
             "%NOT_SET%;%LOCALAPPDATA%{separator}Microsoft{separator}WinGet{separator}Links"
@@ -1002,7 +878,6 @@ mod tests {
         assert_eq!(found_in(&both, "", Some(&user)), at(WINGET));
     }
 
-    /// In one folder, PATHEXT's order picks, among what CreateProcess runs: a .js isn't one.
     #[test]
     fn windows_takes_pathexts_order_in_a_folder() {
         let home = home_with(&[
@@ -1018,9 +893,6 @@ mod tests {
         assert_eq!(found_in(&home, &path, None), None);
     }
 
-    /// The task agents find Codex on Windows as Connect finds Claude Code (#1676): npm's codex.cmd,
-    /// with its codex.ps1 beside it, which CreateProcess can't run, or a codex.exe, though the
-    /// browser's PATH doesn't have its folder. A folder on PATH that isn't there is passed over.
     #[test]
     fn windows_finds_codex_however_it_was_installed() {
         const NPM_CODEX: &[&str] = &["AppData", "Roaming", "npm", "codex.cmd"];
@@ -1043,23 +915,19 @@ mod tests {
             cli_in("codex", &home_with(&[WINGET_CODEX]), "", None),
             at(WINGET_CODEX)
         );
-        // Claude Code's own isn't taken for Codex.
         assert_eq!(cli_in("codex", &home_with(&[NATIVE, NPM]), "", None), None);
 
         let home = home_with(&[TOOLS_CODEX, NPM_CODEX]);
         let tools = home.join("tools").to_string_lossy().into_owned();
         let gone = home.join("gone").to_string_lossy().into_owned();
-        // Off the browser's PATH, npm's; on it, past a folder that isn't there, the first on PATH.
         assert_eq!(cli_in("codex", &home, &gone, None), at(NPM_CODEX));
         assert_eq!(
             cli_in("codex", &home, &format!("{gone};{tools}"), None),
             at(TOOLS_CODEX)
         );
-        // Put on the user's PATH by an install since the browser started.
         assert_eq!(cli_in("codex", &home, &gone, Some(&tools)), at(TOOLS_CODEX));
     }
 
-    /// The registry's PATH has its variables filled in, and one that isn't set is kept as it is.
     #[test]
     fn windows_expands_the_registrys_path() {
         let var = |name: &str| (name == "USERPROFILE").then(|| r"C:\Users\Me Too".to_string());
@@ -1091,8 +959,6 @@ mod tests {
     #[cfg(not(windows))]
     const TOOLS: &[&str] = &["tools", "bin", "claude"];
 
-    /// Where Connect on the Mac or Linux finds `claude` in `home`, with `path` the browser's PATH,
-    /// `shell` the user's shell's, and `home` the system's root too, for Homebrew's folders.
     #[cfg(not(windows))]
     fn unix_found_in(home: &Path, path: &str, shell: Option<&str>) -> Option<PathBuf> {
         let npmrc = std::fs::read_to_string(home.join(".npmrc")).ok();
@@ -1107,10 +973,6 @@ mod tests {
         found.map(|program| program.strip_prefix(home).unwrap().to_path_buf())
     }
 
-    /// On the Mac and Linux, Connect finds Claude Code wherever a terminal would, though the
-    /// browser's PATH has none of it: on the PATH the user's shell gives, as ~/.zshrc sets it, or
-    /// where Claude Code's installer, npm or Homebrew put it. Of two, the first on the browser's
-    /// PATH runs, then the first on the shell's, as in a terminal, then the installers' in order.
     #[cfg(not(windows))]
     #[test]
     fn finds_claude_however_it_was_installed() {
@@ -1131,12 +993,10 @@ mod tests {
             unix_found_in(&home_with(&[CLAUDE_LOCAL]), "", None),
             at(CLAUDE_LOCAL)
         );
-        // npm's folder, once ~/.npmrc moves npm's prefix there.
         let npm = home_with(&[NPM_PREFIX]);
         assert_eq!(unix_found_in(&npm, "", None), None);
         std::fs::write(npm.join(".npmrc"), "; mine\nprefix = ~/.npm-global\n").unwrap();
         assert_eq!(unix_found_in(&npm, "", None), at(NPM_PREFIX));
-        // A folder only the shell's PATH has.
         let tools = home_with(&[TOOLS]);
         let folder = tools.join("tools/bin");
         assert_eq!(unix_found_in(&tools, "/usr/bin", None), None);
@@ -1157,8 +1017,6 @@ mod tests {
         assert_eq!(unix_found_in(&two, local, Some(tools)), at(LOCAL));
     }
 
-    /// A `claude` that isn't a program, a folder of that name or a file that may not run, is passed
-    /// over, as a shell passes it over.
     #[cfg(not(windows))]
     #[test]
     fn passes_over_a_claude_that_doesnt_run() {
@@ -1174,8 +1032,6 @@ mod tests {
         );
     }
 
-    /// claude runs with the browser's PATH, the shell's and the installers' folders, each once,
-    /// without the folders the shell's names relative to wherever it runs.
     #[cfg(not(windows))]
     #[test]
     fn claude_gets_each_folder_once() {
@@ -1195,7 +1051,6 @@ mod tests {
         assert_eq!(folders, path.map(PathBuf::from));
     }
 
-    /// npm's folder where the user moved its prefix, as npm's docs and its config have it.
     #[cfg(not(windows))]
     #[test]
     fn finds_npms_folder_where_the_user_moved_it() {
@@ -1230,8 +1085,6 @@ mod tests {
         command
     }
 
-    /// The shell's PATH is read past what its rc files print, and an rc file that asks something
-    /// gets no answer and goes on.
     #[cfg(not(windows))]
     #[test]
     fn reads_the_path_the_shell_prints() {
@@ -1248,8 +1101,6 @@ mod tests {
         );
     }
 
-    /// A shell still starting after the wait, as on an rc file that waits on the network, is given
-    /// up on then.
     #[cfg(not(windows))]
     #[test]
     fn gives_up_on_a_shell_that_hangs() {

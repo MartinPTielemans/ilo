@@ -24,13 +24,10 @@ namespace browser_core {
 
 namespace {
 
-// Seconds since 1970, as the app keeps the times it learned.
 int64_t Seconds(base::Time time) {
   return (time - base::Time::UnixEpoch()).InSeconds();
 }
 
-// Lives as long as the profile, and stops hearing its history as the history service goes, which
-// is before the profile.
 class Deletions : public base::SupportsUserData::Data, public history::HistoryServiceObserver {
  public:
   static constexpr char kKey[] = "browser_core::Deletions";
@@ -39,10 +36,8 @@ class Deletions : public base::SupportsUserData::Data, public history::HistorySe
     observation_.Observe(history);
   }
 
-  // HistoryServiceObserver:
   void OnHistoryDeletions(history::HistoryService* history,
                           const history::DeletionInfo& info) override {
-    // History running out of old visits isn't the user deleting them.
     if (!Host().history_deleted || info.is_from_expiration()) {
       return;
     }
@@ -56,7 +51,6 @@ class Deletions : public base::SupportsUserData::Data, public history::HistorySe
         end = range.end().is_null() || range.end().is_max() ? std::numeric_limits<int64_t>::max()
                                                             : Seconds(range.end());
       }
-      // deleted_rows is undefined for all of it.
       for (const history::URLRow& row : info.deleted_rows()) {
         urls.push_back(row.url().spec());
       }
@@ -84,7 +78,7 @@ class Deletions : public base::SupportsUserData::Data, public history::HistorySe
       this};
 };
 
-}  // namespace
+}
 
 void ObserveHistoryDeletions(Profile* profile) {
   if (!profile || profile->IsOffTheRecord() || profile->GetUserData(Deletions::kKey)) {
@@ -99,4 +93,4 @@ void ObserveHistoryDeletions(Profile* profile) {
                        std::make_unique<Deletions>(ProfileId(DirOf(profile)), history));
 }
 
-}  // namespace browser_core
+}

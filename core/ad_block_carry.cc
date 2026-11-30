@@ -12,16 +12,14 @@ namespace browser_core::ad_block_carry {
 
 namespace {
 
-// Where uBlock Origin keeps My filters in its chrome.storage.local (its js/assets.js).
 constexpr char kKey[] = "user-filters";
 
-}  // namespace
+}
 
 std::optional<std::string> OldFilters(const base::FilePath& folder) {
   if (!base::DirectoryExists(folder)) {
     return std::string();
   }
-  // Not value_store's LeveldbValueStore, which repairs a corrupt store and deletes one it can't.
   leveldb_env::Options options;
   options.create_if_missing = false;
   options.paranoid_checks = true;
@@ -34,7 +32,6 @@ std::optional<std::string> OldFilters(const base::FilePath& folder) {
   if (read.IsNotFound()) {
     return std::string();
   }
-  // chrome.storage keeps each value as JSON.
   std::optional<base::Value> value =
       read.ok() ? base::JSONReader::Read(json, base::JSON_PARSE_RFC) : std::nullopt;
   if (!value || !value->is_string()) {
@@ -43,4 +40,4 @@ std::optional<std::string> OldFilters(const base::FilePath& folder) {
   return value->GetString();
 }
 
-}  // namespace browser_core::ad_block_carry
+}

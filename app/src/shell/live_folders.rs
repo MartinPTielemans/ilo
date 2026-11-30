@@ -1,12 +1,3 @@
-//! Live Folders (#2979): a folder that its profile's GitHub pull requests fill, kept fresh by what
-//! the user does and never by a timer, so an idle browser stays asleep.
-//!
-//! The core keeps which folders are live, with the folder, and fetches a list on the folder's
-//! Space's profile's own session, at most once in two minutes for a profile however often it's
-//! asked, but for Refresh. The app names the source, never a URL, and gets parsed items back, with
-//! when the site gave them. What's here is what the sidebar decides: when to ask, what an answer
-//! leaves, and which rows show.
-
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -22,47 +13,38 @@ use super::{
 use crate::tokens::shell::live_folder::{DRAFT, FAILED_MARK, HEADING_HEIGHT, HEADING_X};
 use crate::tokens::text;
 
-/// What fills a Live Folder. A Space has at most one of each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LiveSource {
-    /// The user's open pull requests on GitHub and those waiting on their review.
     PullRequests,
 }
 
 impl LiveSource {
-    /// Every source, in the Space's menu's order.
     pub const ALL: [LiveSource; 1] = [LiveSource::PullRequests];
 
-    /// Its item in the Space's menu's Live Folders ›.
     pub fn menu_title(self) -> &'static str {
         match self {
             LiveSource::PullRequests => "GitHub Pull Requests",
         }
     }
 
-    /// The name a folder made for it starts with.
     pub fn folder_name(self) -> &'static str {
         match self {
             LiveSource::PullRequests => "Pull Requests",
         }
     }
 
-    /// The glyph its folder shows in place of the folder's.
     pub fn glyph(self) -> &'static str {
         match self {
             LiveSource::PullRequests => "icons/git-pull-request.svg",
         }
     }
 
-    /// Where its sign-in is, for the row a signed-out profile's folder shows.
     pub fn sign_in_url(self) -> &'static str {
         match self {
             LiveSource::PullRequests => "https://github.com/login",
         }
     }
 
-    /// Whether a page committing at `url` in the folder's profile is likely to have changed its
-    /// lists, as merging or opening a pull request on the site does.
     pub fn changed_by(self, url: &str) -> bool {
         match self {
             LiveSource::PullRequests => super::host(url) == "github.com",
@@ -70,12 +52,9 @@ impl LiveSource {
     }
 }
 
-/// Which of a folder's lists an item is in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveList {
-    /// Pull requests waiting on the user's review, first, as they're the ones waiting on them.
     ReviewRequests,
-    /// Pull requests the user opened.
     Created,
 }
 
@@ -90,8 +69,6 @@ impl LiveList {
     }
 }
 
-/// A pull request's state, which its row's glyph shows. The lists are of open ones, so one merged
-/// or closed leaves them, and a tab opened from its row is then a tab like any other (#3009).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PullState {
     Open,
@@ -107,11 +84,9 @@ impl PullState {
     }
 }
 
-/// An item of a folder's lists, as the core parsed it: its title is plain text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LiveItem {
     pub list: LiveList,
-    /// `owner/name`.
     pub repo: SharedString,
     pub number: u32,
     pub title: SharedString,
@@ -119,12 +94,10 @@ pub struct LiveItem {
 }
 
 impl LiveItem {
-    /// Its page, which a press on its row opens as a tab in the folder.
     pub fn url(&self) -> String {
         format!("https://github.com/{}/pull/{}", self.repo, self.number)
     }
 
-    /// Its row's second line, where a pinned row away from its URL shows its host.
     pub fn place(&self) -> SharedString {
         format!("{} #{}", self.repo, self.number).into()
     }
@@ -134,83 +107,50 @@ impl LiveItem {
     }
 }
 
-/// The core's answer to a fetch.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LiveAnswer {
-    /// Both lists, each in the site's order.
     Items(Vec<LiveItem>),
-    /// The profile has no session on the site.
     SignedOut,
-    /// Offline, a redirect, an answer that wasn't the site's or too big: the rows stay as they were.
     Failed,
 }
 
-/// What can ask for a folder's lists: each something the user did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveEvent {
-    /// The window became active.
     WindowActive,
-    /// The folder's Space was shown, asked after the switch's frames.
     SpaceShown,
-    /// The folder was opened.
     Opened,
-    /// The folder's Space was given another profile, whose account's lists it shows now.
     Profile,
-    /// The folder was made, which each window hears from the core. Nothing kept is fetched, and a
-    /// kept answer is under two minutes old, so it's no refresh.
     Made,
-    /// A page from the source's site committed in a tab of the folder's profile.
     SiteCommitted,
-    /// The folder's menu's Refresh: the user's own ask, which the core's two minutes don't hold
-    /// back.
     Refresh,
 }
 
-/// A row of an open Live Folder under its other tabs.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LiveRow {
     Heading(LiveList),
-    Item {
-        item: LiveItem,
-        new: bool,
-    },
-    /// The tab opened from an item still listed, in the item's place: a row pressed stays put.
+    Item { item: LiveItem, new: bool },
     Tab(u64),
     SignIn,
 }
 
-/// How an open Live Folder's rows are drawn under its other tabs: runs of its own rows, each so
-/// tall, with the tabs opened from its listed items between them, each in its item's place. Run
-/// `i` is above `tabs[i]`, so there's one run more than tabs. Made once for each answer and each
-/// report of the Space's tabs, so a frame reads it and builds nothing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LiveLayout {
     pub runs: Vec<f32>,
     pub tabs: Vec<u64>,
-    /// Its rows, each run's split from the next by its tab's.
     pub rows: Vec<LiveRow>,
-    /// The item each tab directly in it at an item's URL stands for.
     pub items: HashMap<u64, LiveItem>,
 }
 
-/// A Live Folder's lists as last fetched.
 #[derive(Clone, Debug, Default)]
 pub struct LiveFolder {
     items: Vec<LiveItem>,
-    /// When the site gave the rows, which is their age in the folder's tooltip.
     updated: Option<Instant>,
-    /// The last fetch failed, so its glyph has the mark and its tooltip says so.
     failed: bool,
     signed_out: bool,
-    /// Items that came after the first answer, until the user opens them.
     new: HashSet<(SharedString, u32)>,
-    /// When the core says the site gave the rows, in milliseconds since the Unix epoch: the same
-    /// answer again, kept by the core, changes nothing.
     answered: Option<i64>,
 }
 
-/// When the site gave an answer the core says it gave at `answered`, in milliseconds since the Unix
-/// epoch: an answer the core kept from inside its two minutes is that old, not new.
 pub fn answered_at(answered: i64) -> Instant {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -221,11 +161,9 @@ pub fn answered_at(answered: i64) -> Instant {
 }
 
 impl LiveFolder {
-    /// The site's answer, given at `now`.
     pub fn answer(&mut self, answer: LiveAnswer, now: Instant) {
         match answer {
             LiveAnswer::Items(items) => {
-                // The first answer has nothing new: what came before it isn't known.
                 if self.updated.is_some() && !self.signed_out {
                     let before: HashSet<_> = self.items.iter().map(LiveItem::key).collect();
                     let came = items.iter().map(LiveItem::key);
@@ -249,7 +187,6 @@ impl LiveFolder {
         }
     }
 
-    /// Whether `answer`, which the site gave at `answered`, is what the folder holds already.
     pub fn holds(&self, answer: &LiveAnswer, answered: i64) -> bool {
         match answer {
             LiveAnswer::Failed => self.failed,
@@ -259,7 +196,6 @@ impl LiveFolder {
         }
     }
 
-    /// The item at `url` was opened, so it's no longer new.
     pub fn opened(&mut self, url: &str) {
         let item = self.items.iter().find(|item| item.url() == url);
         if let Some(key) = item.map(LiveItem::key) {
@@ -271,16 +207,12 @@ impl LiveFolder {
         self.failed
     }
 
-    /// How many review requests wait, which a closed folder's row ends with.
     pub fn waiting(&self) -> usize {
         (self.items.iter())
             .filter(|item| item.list == LiveList::ReviewRequests)
             .count()
     }
 
-    /// Its rows under its other tabs, for which `opened` gives the tab open at an item's URL: each
-    /// list under its heading, an opened item's tab in its place, or the sign-in row. A list with
-    /// no rows has no heading.
     pub fn rows(&self, opened: impl Fn(&str) -> Option<u64>) -> Vec<LiveRow> {
         if self.signed_out {
             return vec![LiveRow::SignIn];
@@ -304,13 +236,10 @@ impl LiveFolder {
         rows
     }
 
-    /// The item a tab opened from the folder at `url` is, whose glyph and place its row shows.
     pub fn item_at(&self, url: &str) -> Option<&LiveItem> {
         self.items.iter().find(|item| item.url() == url)
     }
 
-    /// What the folder's tooltip says after its name: the rows' age, and whether the last try
-    /// failed. Nothing before the first answer, unless the first try failed.
     pub fn age(&self, now: Instant) -> Option<String> {
         let Some(updated) = self.updated else {
             return self.failed.then(|| "Couldn't refresh".to_string());
@@ -330,7 +259,6 @@ impl LiveFolder {
     }
 }
 
-/// How `space`'s Live Folders' rows are drawn, each, by `url`, the pinned URL of each tab in it.
 pub(super) fn rooms(
     space: &Space,
     live: &HashMap<u64, LiveFolder>,
@@ -345,7 +273,6 @@ pub(super) fn rooms(
             let Some(kept) = live.get(&folder) else {
                 return (folder, layout);
             };
-            // Each tab directly in it, by its pinned URL, read once.
             let tabs: Vec<(u64, String)> = (space.pinned.iter().copied())
                 .filter(|&tab| space.folder_of(tab) == folder)
                 .map(|tab| (tab, url(tab)))
@@ -355,8 +282,6 @@ pub(super) fn rooms(
                     layout.items.insert(*tab, item.clone());
                 }
             }
-            // The tab open at an item, whose row stands for it, if there's one with a row of its
-            // own: the first of its split, if it's in one.
             let opened = |item: &str| {
                 (tabs.iter())
                     .find(|(tab, at)| at == item && !space.later(*tab))
@@ -379,30 +304,24 @@ pub(super) fn rooms(
 }
 
 impl Shell {
-    /// The source filling `folder`, if it's a Live Folder of one of the window's Spaces.
     pub(super) fn live_source(&self, folder: u64) -> Option<LiveSource> {
         (self.spaces.iter()).find_map(|space| space.folders.live.get(&folder).copied())
     }
 
-    /// The Live Folder of `space` that `source` fills, if it has one.
     pub(super) fn live_folder_of(&self, space: u64, source: LiveSource) -> Option<u64> {
         let space = self.spaces.iter().find(|each| each.id == space)?;
         (space.folders.live.iter()).find_map(|(&folder, &each)| (each == source).then_some(folder))
     }
 
-    /// Whether `space` can have Live Folders: the user's own, in a window that isn't private. An
-    /// agent's rows are its own tabs, and a Live Folder's are the user's account's.
     pub(super) fn offers_live_folders(&self, space: u64) -> bool {
         !self.private()
             && (self.spaces.iter()).any(|each| each.id == space && each.agent.is_empty())
     }
 
-    /// Whether the Space shown has a Live Folder, which only then asks as it's shown.
     pub(super) fn shows_live(&self) -> bool {
         (self.shown_space()).is_some_and(|space| !space.folders.live.is_empty())
     }
 
-    /// The Live Folders of the Space shown.
     fn shown_live(&self) -> Vec<u64> {
         let live = self
             .shown_space()
@@ -410,34 +329,27 @@ impl Shell {
         live.into_iter().flatten().collect()
     }
 
-    /// Asks the core for the lists of each of `folders` on `event`. How often the site is asked is
-    /// the core's: it answers what it has from inside its two minutes, but for Refresh.
     fn ask_live(&mut self, event: LiveEvent, folders: Vec<u64>, cx: &mut Context<Self>) {
         let refresh = event == LiveEvent::Refresh;
         for folder in folders {
             let Some(source) = self.live_source(folder) else {
                 continue;
             };
-            // check.sh reads this line.
             log!("browser: live folder {folder} fetch on {event:?}");
             self.browser.fetch_live_folder(folder, source, refresh, cx);
         }
     }
 
-    /// The window became active: the Space shown's Live Folders may be out of date.
     pub(super) fn live_window_active(&mut self, cx: &mut Context<Self>) {
         let folders = self.shown_live();
         self.ask_live(LiveEvent::WindowActive, folders, cx);
     }
 
-    /// The Space shown has finished coming in.
     pub(super) fn live_space_shown(&mut self, cx: &mut Context<Self>) {
         let folders = self.shown_live();
         self.ask_live(LiveEvent::SpaceShown, folders, cx);
     }
 
-    /// A page committed at `url` in `tab`: one of the source's site in the Space shown, which is
-    /// the tab's profile, may have changed its lists.
     pub(super) fn live_page_committed(&mut self, tab: u64, url: &str, cx: &mut Context<Self>) {
         let Some(space) = self.shown_space() else {
             return;
@@ -452,9 +364,6 @@ impl Shell {
         self.ask_live(LiveEvent::SiteCommitted, folders, cx);
     }
 
-    /// The core's answer for `folder`'s lists, which the site gave at `answered`, in milliseconds
-    /// since the Unix epoch. Only its kind is logged: the rows are the user's account's. One the
-    /// folder holds already, as each ask inside the core's two minutes gets, draws nothing.
     pub fn set_live_answer(
         &mut self,
         folder: u64,
@@ -463,8 +372,6 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let failed = answer == LiveAnswer::Failed;
-        // A fetch waiting as the profile changed answers failed, never the old account's rows,
-        // and the ask the change made was dropped while it waited: that one goes again.
         if self.live_reask.remove(&folder) && failed {
             self.ask_live(LiveEvent::Profile, vec![folder], cx);
             return;
@@ -473,7 +380,6 @@ impl Shell {
         if kept.is_some_and(|kept| kept.holds(&answer, answered)) {
             return;
         }
-        // Rows older than those shown, as an ask that waited behind a Refresh gets, aren't news.
         let older = kept
             .and_then(|kept| kept.answered)
             .is_some_and(|shown| answered < shown);
@@ -486,8 +392,6 @@ impl Shell {
         }
     }
 
-    /// The Spaces `spaces` were each given another profile: their Live Folders' rows were the old
-    /// account's, so they go, a failed answer keeping none of them, and the new one's are asked.
     pub(super) fn live_profiles_changed(&mut self, spaces: &[u64], cx: &mut Context<Self>) {
         let folders: Vec<u64> = (self.spaces.iter())
             .filter(|space| spaces.contains(&space.id))
@@ -504,7 +408,6 @@ impl Shell {
         self.ask_live(LiveEvent::Profile, folders, cx);
     }
 
-    /// The answer for `folder` as the site gave it at `at`.
     fn set_live_answer_at(
         &mut self,
         folder: u64,
@@ -520,15 +423,12 @@ impl Shell {
             LiveAnswer::SignedOut => "signed out".into(),
             LiveAnswer::Failed => "failed".into(),
         };
-        // check.sh reads this line.
         log!("browser: live folder {folder} answered {kind}");
         self.live.entry(folder).or_default().answer(answer, at);
         self.update_live_rooms(cx);
         cx.notify();
     }
 
-    /// Sizes each Space's Live Folders' rows again, sliding the rows under the shown Space's to
-    /// their new places, and forgets the lists of folders that are gone or no longer live.
     pub(super) fn update_live_rooms(&mut self, cx: &mut Context<Self>) {
         let before = self.layout();
         let browser = self.browser.clone();
@@ -541,7 +441,6 @@ impl Shell {
         }
     }
 
-    /// Lets go of the lists of folders that are gone or no longer live.
     pub(super) fn forget_live(&mut self) {
         if self.live.is_empty() && self.live_reask.is_empty() {
             return;
@@ -553,9 +452,6 @@ impl Shell {
         self.live_reask.retain(live);
     }
 
-    /// Takes the core's report of `space`'s folders after `was`: a Live Folder made since asks
-    /// for its lists at once, and one opened, as it's shown. Unless the Space was `filled` before,
-    /// its Live Folders weren't made but brought back, as at launch.
     pub(super) fn live_folders_changed(
         &mut self,
         space: u64,
@@ -583,8 +479,6 @@ impl Shell {
         }
     }
 
-    /// Makes `space` a Live Folder that `source` fills, or deletes the one it has, as its menu's
-    /// item is ticked or not.
     pub(super) fn toggle_live_folder(
         &mut self,
         space: u64,
@@ -604,30 +498,24 @@ impl Shell {
         }
     }
 
-    /// Refresh in the folder's menu, which the core's two minutes don't hold back.
     pub(super) fn refresh_live_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
         self.ask_live(LiveEvent::Refresh, vec![folder], cx);
     }
 
-    /// Convert to Folder: the tabs opened from it stay, in a plain folder in the order they're
-    /// drawn, and its lists go. ⌘Z makes it a Live Folder again.
     pub(super) fn convert_live_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
         let relive = self.convert_live_folder_now(folder, cx);
         self.keep(super::undo::What::CONVERT_TO_FOLDER, relive, cx);
     }
 
-    /// Converts `folder`, and returns the step that makes it live again.
     pub(super) fn convert_live_folder_now(
         &mut self,
         folder: u64,
         cx: &mut Context<Self>,
     ) -> Option<super::undo::Edit> {
         let source = self.live_source(folder)?;
-        // Its own Space's, which a redo with another Space shown isn't.
         let space = (self.spaces.iter()).find(|space| space.folders.live.contains_key(&folder));
         let listed = space.and_then(|space| space.live_rooms.get(&folder));
         let listed = listed.map(|layout| layout.tabs.clone()).unwrap_or_default();
-        // The core keeps them in the order they were opened, so each goes to the folder's end.
         let end = space.map_or(0, |space| {
             (space.pinned.iter())
                 .filter(|&&row| space.folder_of(row) == folder)
@@ -641,8 +529,6 @@ impl Shell {
         Some(super::undo::Edit::Relive { folder, source })
     }
 
-    /// Opens the item at `url` as a pinned tab at the end of `folder`, shown, as a pinned tab's
-    /// first click does, which makes it an item seen.
     fn open_live_item(&mut self, folder: u64, url: String, cx: &mut Context<Self>) {
         let Some(space) = self.shown_space() else {
             return;
@@ -657,16 +543,12 @@ impl Shell {
         self.browser.open_at(&[url], true, folder, index, cx);
     }
 
-    /// The item a tab opened from a Live Folder stands for: the tab directly in one, at an item's
-    /// URL. Its row shows the item's glyph, title and place while the lists have it; once it has
-    /// left them, merged or closed, the tab is a tab like any other, its page's title and icon.
     pub(super) fn live_item_of(&self, tab: u64) -> Option<&LiveItem> {
         (self.spaces.iter())
             .flat_map(|space| space.live_rooms.values())
             .find_map(|layout| layout.items.get(&tab))
     }
 
-    /// The folder's glyph, the source's, marked after a refresh that failed.
     pub(super) fn live_glyph(&self, folder: u64, source: LiveSource) -> AnyElement {
         let failed = self.live.get(&folder).is_some_and(LiveFolder::failed);
         let glyph = svg()
@@ -696,19 +578,14 @@ impl Shell {
             .into_any_element()
     }
 
-    /// How many review requests wait in `folder`, which its row ends with while it's closed.
     pub(super) fn live_waiting(&self, folder: u64) -> usize {
         self.live.get(&folder).map_or(0, LiveFolder::waiting)
     }
 
-    /// What `folder`'s tooltip says after its name, if anything.
     pub(super) fn live_age(&self, folder: u64) -> Option<String> {
         self.live.get(&folder)?.age(Instant::now())
     }
 
-    /// Run `run` of an open Live Folder's rows, `depth` folders in: its lists' headings and rows,
-    /// or the sign-in row, between the tabs opened from its items, sliding with the rows round
-    /// them.
     pub(super) fn live_block(&self, folder: u64, run: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(space) = self.shown_space() else {
             return div().into_any_element();
@@ -752,8 +629,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// An item's row: its state's glyph, its title, semibold while it's new, and its place under
-    /// it. A press opens it in the folder.
     fn live_row(
         &self,
         folder: u64,
@@ -776,8 +651,6 @@ impl Shell {
             .hover(|plate| plate.bg(self.palette.hovered_row()));
         row_box()
             .pl(px(inset))
-            // Keyed by its item, not its place: an answer that moves the rows between press and
-            // release doesn't open another.
             .id(SharedString::from(format!(
                 "live-row-{:?}-{}",
                 item.list,
@@ -796,8 +669,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The row a signed-out profile's folder has, which opens the site's sign-in in a Today tab;
-    /// signing in there commits a page of the site, which fills the folder.
     fn sign_in_row(&self, source: LiveSource, inset: f32, cx: &mut Context<Self>) -> AnyElement {
         let glyph = svg()
             .path("icons/log-in.svg")

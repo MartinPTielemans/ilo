@@ -1,7 +1,3 @@
-// What the device takes from the account's server: Chromium's own DataTypeWorker, as the engine
-// builds it with our series, given updates as a server would send them, with the core's look at
-// each update (KeepSyncUpdate) and without it.
-
 #include <memory>
 #include <string>
 
@@ -23,8 +19,6 @@
 #include "components/sync/test/single_type_mock_server.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
-// engine/patches/ours/chromium-sync-hooks.patch defines it in data_type_worker.cc; core/sync.cc
-// sets it, which this test does in its place.
 extern bool (*g_browser_core_sync_keep_update)(syncer::DataType type,
                                                bool encrypted,
                                                const sync_pb::SyncEntity& update);
@@ -48,8 +42,6 @@ sync_pb::EntitySpecifics Extension() {
   return specifics;
 }
 
-// A device of the account with its passphrase, which encrypts |type|, as every type Chromium can
-// encrypt is once the passphrase is set.
 class SyncUpdatesTest : public testing::Test {
  protected:
   void Start(syncer::DataType type) {
@@ -61,7 +53,7 @@ class SyncUpdatesTest : public testing::Test {
     state.set_initial_sync_state(sync_pb::DataTypeState_InitialSyncState_INITIAL_SYNC_DONE);
     server_ = std::make_unique<syncer::SingleTypeMockServer>(type);
     worker_ = std::make_unique<syncer::DataTypeWorker>(
-        type, state, &cryptographer_, /*encryption_enabled=*/false,
+        type, state, &cryptographer_, false,
         syncer::PassphraseType::kCustomPassphrase, &nudge_handler_, &cancelation_signal_);
     auto processor = std::make_unique<syncer::MockDataTypeProcessor>();
     processor_ = processor.get();
@@ -78,7 +70,6 @@ class SyncUpdatesTest : public testing::Test {
                                      specifics);
   }
 
-  // As a device of the account commits it: ciphertext beside the type's own field, empty.
   sync_pb::EntitySpecifics Encrypt(const sync_pb::EntitySpecifics& specifics) {
     sync_pb::EntitySpecifics encrypted;
     syncer::AddDefaultFieldValue(type_, &encrypted);
@@ -87,11 +78,10 @@ class SyncUpdatesTest : public testing::Test {
     return encrypted;
   }
 
-  // Whether the device's model was given |update| once the server sent it.
   bool Takes(const sync_pb::SyncEntity& update) {
     worker_->ProcessGetUpdatesResponse(server_->GetProgress(), server_->GetContext(), {&update},
                                        &status_);
-    worker_->ApplyUpdates(&status_, /*cycle_done=*/true);
+    worker_->ApplyUpdates(&status_, true);
     for (size_t n = 0; n < processor_->GetNumUpdateResponses(); ++n) {
       for (const syncer::UpdateResponseData* data : processor_->GetNthUpdateResponse(n)) {
         if (data->entity.id == update.id_string()) {
@@ -111,25 +101,20 @@ class SyncUpdatesTest : public testing::Test {
   syncer::StatusController status_;
   std::unique_ptr<syncer::SingleTypeMockServer> server_;
   std::unique_ptr<syncer::DataTypeWorker> worker_;
-  // The worker's, which it outlives.
   raw_ptr<syncer::MockDataTypeProcessor> processor_ = nullptr;
 };
 
-// Chromium's worker on its own takes a plain update of a type the account encrypts
-// (PopulateUpdateResponseData, "No encryption"), which none of the account's devices wrote.
 TEST_F(SyncUpdatesTest, ChromiumTakesAPlainUpdateOfAnEncryptedType) {
   Start(syncer::BOOKMARKS);
   EXPECT_TRUE(Takes(Update("plain", Bookmark())));
 }
 
-// With the core's look, the device takes only what the account's devices write.
 TEST_F(SyncUpdatesTest, TakesOnlyWhatTheAccountsDevicesWrite) {
   g_browser_core_sync_keep_update = &KeepSyncUpdate;
   Start(syncer::BOOKMARKS);
   EXPECT_FALSE(Takes(Update("plain", Bookmark())));
   EXPECT_TRUE(Takes(Update("encrypted", Encrypt(Bookmark()))));
 
-  // The server's own folders, which it makes with nothing in them, and can't encrypt.
   sync_pb::SyncEntity folder = Update("bookmark_bar", sync_pb::EntitySpecifics());
   syncer::AddDefaultFieldValue(syncer::BOOKMARKS, folder.mutable_specifics());
   folder.set_server_defined_unique_tag("bookmark_bar");
@@ -139,7 +124,6 @@ TEST_F(SyncUpdatesTest, TakesOnlyWhatTheAccountsDevicesWrite) {
   EXPECT_FALSE(Takes(filled));
 }
 
-// A device acts on an extension it's given: it installs it from the store.
 TEST_F(SyncUpdatesTest, TakesNoPlainExtension) {
   g_browser_core_sync_keep_update = &KeepSyncUpdate;
   Start(syncer::EXTENSIONS);
@@ -152,7 +136,6 @@ TEST(SyncUpdatesRuleTest, KeepsDeletionsAndWhatIsntEncrypted) {
   deletion.set_deleted(true);
   EXPECT_TRUE(KeepSyncUpdate(syncer::BOOKMARKS, true, deletion));
 
-  // A type the account doesn't encrypt, such as its devices' list, comes as it is.
   sync_pb::SyncEntity device;
   device.mutable_specifics()->mutable_device_info()->set_cache_guid("guid");
   EXPECT_TRUE(KeepSyncUpdate(syncer::DEVICE_INFO, false, device));
@@ -162,8 +145,6 @@ TEST(SyncUpdatesRuleTest, KeepsDeletionsAndWhatIsntEncrypted) {
   EXPECT_FALSE(KeepSyncUpdate(syncer::BOOKMARKS, true, plain));
   EXPECT_TRUE(KeepSyncUpdate(syncer::BOOKMARKS, false, plain));
 
-  // Ciphertext with the plain fields beside it, or with no ciphertext in it, isn't what a device
-  // writes.
   sync_pb::SyncEntity both;
   *both.mutable_specifics() = Bookmark();
   both.mutable_specifics()->mutable_encrypted()->set_key_name(kKey);
@@ -182,5 +163,5 @@ TEST(SyncUpdatesRuleTest, KeepsDeletionsAndWhatIsntEncrypted) {
   EXPECT_FALSE(KeepSyncUpdate(syncer::PASSWORDS, true, password));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

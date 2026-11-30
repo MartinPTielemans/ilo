@@ -1,13 +1,7 @@
-//! A thread asked from a private window (#4465): it runs on any road, in a Space of its own in
-//! the window's off-the-record session, and nothing of it reaches a file. The loop holds its
-//! conversation in memory alone, a program keeps no session, it has no card, and Library ›
-//! Agents keeps no entry of it. Its agent gets no path into the window's own tabs.
-
 use super::switched::{account, browser_with, done, listing};
 use super::*;
 use crate::agents::model::tests::{events, stand};
 use crate::agents::tier::Tier;
-// What a thread that starts in a private Space is checked by, where the header has one (build.rs).
 #[cfg(header_space_private)]
 use {
     super::switched::{files_holding, profile},
@@ -15,7 +9,6 @@ use {
     crate::agents::runner::Cli,
 };
 
-/// The private window's Space.
 const PRIVATE: u64 = 9;
 const ASKED: &str = "Find a quiet hotel near the clinic";
 const FIRST: &str = "The Harbour Inn has rooms.";
@@ -24,10 +17,6 @@ const REPLY: &str = "Any with parking?";
 #[cfg(header_space_private)]
 const SECOND: &str = "It has six spaces.";
 
-/// A thread in the loop asked from a private window runs two turns, the second going on from the
-/// first as any thread does, in its own Space and not the window's: neither its tabs nor the
-/// user's reach the window's own. No file under the profile holds a word of it, there's no kept
-/// folder or card, and Library › Agents is given nothing.
 #[cfg(header_space_private)]
 #[gpui::test]
 fn a_private_windows_thread_in_the_loop_goes_on_from_memory_and_writes_nothing(
@@ -67,7 +56,6 @@ fn a_private_windows_thread_in_the_loop_goes_on_from_memory_and_writes_nothing(
 
     let seen = stand.seen.lock().unwrap();
     assert_eq!(seen.len(), 4, "a listing, a turn of two calls and a turn");
-    // The user's tabs were listed it, but never the private window's.
     assert!(seen[2].body.contains("wikipedia.org"), "{}", seen[2].body);
     for each in &seen[2..] {
         assert!(!each.body.contains("private.example"), "{}", each.body);
@@ -88,8 +76,6 @@ fn a_private_windows_thread_in_the_loop_goes_on_from_memory_and_writes_nothing(
     _ = std::fs::remove_dir_all(&profile);
 }
 
-/// A thread on Claude Code asked from a private window: its run keeps no session, takes the
-/// reply as it waits, and no file under the profile holds any of it, nor is anything of it kept.
 #[cfg(all(unix, header_space_private))]
 #[gpui::test]
 fn a_private_windows_thread_on_a_program_keeps_no_session_and_writes_nothing(
@@ -145,9 +131,6 @@ fn a_private_windows_thread_on_a_program_keeps_no_session_and_writes_nothing(
     }
 }
 
-/// Where the core makes a private window's thread no Space in its session, as once the session has
-/// ended with the window still closing, the window starts none: nothing is made, no assistant runs
-/// and nothing is kept, where the same words from a Space of the user's start one.
 #[gpui::test]
 fn a_private_window_starts_no_thread_where_it_would_have_no_private_space(cx: &mut TestAppContext) {
     let stand = stand(vec![
@@ -183,10 +166,6 @@ fn a_private_window_starts_no_thread_where_it_would_have_no_private_space(cx: &m
     assert_eq!(browser.made.borrow().len(), 1);
 }
 
-/// A private window's thread asks for its Space in the window's session, as the real adapter does
-/// (bc_space_create_for_agent_private), from its start to its end. Once the window has gone and
-/// its session with it, taking the thread's Space and tabs, the thread's next tab asks the same
-/// again and gets none: never a Space in the profile, whose history and cookies it would keep.
 #[cfg(header_space_private)]
 #[gpui::test]
 fn a_private_windows_thread_asks_its_session_again_and_never_the_profile(cx: &mut TestAppContext) {
@@ -209,7 +188,6 @@ fn a_private_windows_thread_asks_its_session_again_and_never_the_profile(cx: &mu
         [TaskSpace::PrivateSessionOf(PRIVATE)]
     );
 
-    // The window closes, and the core ends its session with the thread's Space.
     browser.private.borrow_mut().clear();
     browser.agent_spaces.borrow_mut().remove(&agent);
     let tabs = browser.tabs.borrow().len();
@@ -235,8 +213,6 @@ fn a_private_windows_thread_asks_its_session_again_and_never_the_profile(cx: &mu
     assert!(answer.error, "{}", answer.text);
 }
 
-/// Where the header has no private Space yet, as dev/rework's (build.rs), a private window's
-/// thread asks its session, gets none and starts nowhere: never in a Space of the profile.
 #[cfg(not(header_space_private))]
 #[gpui::test]
 fn a_private_window_starts_no_thread_where_the_core_has_no_private_space(cx: &mut TestAppContext) {

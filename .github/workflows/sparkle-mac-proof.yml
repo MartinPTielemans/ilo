@@ -1,10 +1,3 @@
-# A proof for a release's cut: a user's Mac copy of the last release takes the next one through
-# Sparkle, as it would from the real feed. It runs on the push of a test/sparkle-mac-* branch cut
-# from the FROM release with a .github/sparkle-mac-proof/from-to file naming FROM and TO, which
-# lives on that branch alone, and never on a pull request's own event. The appcast, DMG and Mac
-# deltas are a release's or a release.yml dry run's, signed with the real update key; github.com
-# resolves to a server on the runner's 127.0.0.1 for the run (server.py), so nothing reads or
-# touches the real feed.
 name: Sparkle Mac update proof
 
 on:
@@ -22,9 +15,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Screen Recording for tools/window-screenshot.sh, which captures ilo's window alone: macOS
-      # asks it of the process responsible, the runner's agent, and replayd keeps its own list.
-      # The runner is a throwaway VM with SIP off. A capture that fails costs only its picture.
       - continue-on-error: true
         run: |
           now=$(date +%s)

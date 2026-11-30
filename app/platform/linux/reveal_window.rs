@@ -1,24 +1,13 @@
-//! The sidebar reveal of platform/host.h on Linux: the panel the hidden sidebar slides out in,
-//! over its browser window's edge on the sidebar's side without the keyboard, as its window does on
-//! the Mac. GPUI shows it as an overlay of that window (overlays.rs).
-//!
-//! shortcut: the pointer over the page is Chromium's, so the host doesn't hear it move there. The
-//! reveal's own window says where the pointer is over it, and that it left (src/reveal.rs).
-
 use std::{cell::RefCell, ffi::c_void};
 
 use gpui::{Bounds, Pixels, point, px, size};
 
 thread_local! {
-    /// Each browser window's UI view, its reveal's view, and whether that shows.
     static REVEALS: RefCell<Vec<(*mut c_void, *mut c_void, bool)>> =
         const { RefCell::new(Vec::new()) };
-    /// The UI views of the browser windows whose sidebar is on the right.
     static RIGHT: RefCell<Vec<*mut c_void>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The window's buttons are the UI's own here, which it draws on the sidebar's side, so only the
-/// reveal moves: it comes out over the window's right edge.
 #[unsafe(no_mangle)]
 pub extern "C" fn host_set_sidebar_right(ui_view: *mut c_void, right: bool) {
     RIGHT.with_borrow_mut(|all| {
@@ -30,13 +19,10 @@ pub extern "C" fn host_set_sidebar_right(ui_view: *mut c_void, right: bool) {
     place(ui_view);
 }
 
-/// Whether `ui_view`'s window has its sidebar on the right, for the edge knot too.
 pub(crate) fn sidebar_right(ui_view: *mut c_void) -> bool {
     RIGHT.with_borrow(|all| all.contains(&ui_view))
 }
 
-/// Where a reveal `width` wide goes in `ui_view`'s window's content `content` wide: at its left
-/// edge, or at its right with the sidebar there.
 fn reveal_x(ui_view: *mut c_void, content: Pixels, width: Pixels) -> Pixels {
     match sidebar_right(ui_view) {
         true => content - width,
@@ -76,7 +62,6 @@ pub extern "C" fn host_show_reveal(ui_view: *mut c_void, width: f64) {
     );
     crate::overlays::show_over(view, ui_view, bounds, px(0.), false, ignore_left);
     if !was_shown {
-        // check.sh reads it, as the Mac's host says it.
         browser::log!("browser: reveal window shown");
     }
 }
@@ -92,7 +77,6 @@ pub extern "C" fn host_hide_reveal(ui_view: *mut c_void) {
     }
 }
 
-/// The reveals' views that show, for the test driver's layout.
 pub(crate) fn shown() -> Vec<*mut c_void> {
     REVEALS.with_borrow(|all| {
         (all.iter())
@@ -102,8 +86,6 @@ pub(crate) fn shown() -> Vec<*mut c_void> {
     })
 }
 
-/// The browser window's UI view a reveal's `view` shows over, and where in its content, while it
-/// shows, for the Wayland driver's layout, as overlays.rs's own aren't the reveal.
 pub(crate) fn placed(view: *mut c_void) -> Option<(*mut c_void, Bounds<Pixels>)> {
     let ui_view = REVEALS.with_borrow(|all| {
         (all.iter())
@@ -116,7 +98,6 @@ pub(crate) fn placed(view: *mut c_void) -> Option<(*mut c_void, Bounds<Pixels>)>
     Some((ui_view, Bounds::new(point(x, px(0.)), own)))
 }
 
-/// `ui_view`'s window's content changed size: its reveal stays as tall.
 pub(crate) fn place(ui_view: *mut c_void) {
     let view = REVEALS.with_borrow(|all| {
         (all.iter())
@@ -135,7 +116,6 @@ pub(crate) fn place(ui_view: *mut c_void) {
     }
 }
 
-/// `ui_view`'s window is closing: its reveal goes.
 pub(crate) fn forget_window(ui_view: *mut c_void) {
     host_hide_reveal(ui_view);
     REVEALS.with_borrow_mut(|all| all.retain(|&(each, ..)| each != ui_view));

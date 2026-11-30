@@ -33,4 +33,4 @@ bool GoogleRemoved(int status) {
   return status == 204 || status == 404;
 }
 
-}  // namespace browser_core::sync_sign_in
+}

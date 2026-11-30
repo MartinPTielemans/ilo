@@ -1,57 +1,35 @@
-//! The browser windows the app keeps, and the ways to reach a window's shell and view from
-//! the core's ids, the host's views and GPUI's updates.
-
 use super::*;
 
-/// A browser window: the core's, with the view the UI draws in and the shell drawn there.
 #[derive(Clone)]
 pub(crate) struct BrowserWindow {
     pub(crate) id: bc::bc_id,
     pub(crate) ui_view: *mut c_void,
-    /// GPUI's own X11 window, which it makes inside `ui_view` and names a press in.
     #[cfg(target_os = "linux")]
     pub(crate) view: *mut c_void,
     pub(crate) shell: WeakEntity<Shell>,
     pub(crate) handle: AnyWindowHandle,
-    /// Its own overlays' windows, such as the find bar's, which close with it.
     pub(crate) children: Vec<AnyWindowHandle>,
-    /// A private window's: it shows a Space of its own, in an off-the-record session.
     pub(crate) private: bool,
-    /// A Little ilo window's: it shows a Space of its own, for the user's Space here, which ⌘O
-    /// moves its page to.
     pub(crate) little: Option<bc::bc_id>,
-    /// A Blank Window's: it shows a Space of its own, unsaved, in the user's profile.
     pub(crate) blank: bool,
-    /// The user's Space it showed last, not an agent's, or 0, for a link from another app.
     pub(crate) users_space: bc::bc_id,
-    /// The link from another app a Little ilo window opened for, which brings it back when another
-    /// app sends it again, as Arc's does.
     pub(crate) link: Option<String>,
 }
 
 impl BrowserWindow {
-    /// Whether it shows the user's Spaces, as no private, Little ilo or Blank Window does.
     pub(crate) fn regular(&self) -> bool {
         !self.private && self.little.is_none() && !self.blank
     }
 }
 
-/// A window that shows a Space of its own, which the core makes with it.
 #[derive(Clone, Copy)]
 pub(crate) enum Own {
-    /// ⇧⌘N's private window, in this profile's off-the-record session.
     Private(bc::bc_id),
-    /// Little ilo's, in `profile`, for the user's Space `home`, which ⌘O moves its page to.
     Little { profile: bc::bc_id, home: bc::bc_id },
-    /// ⌃⌘N's Blank Window, in `profile`: its tabs aren't kept or shown in other windows.
     Blank(bc::bc_id),
-    /// An assistant's sign-in window, in `profile`, the user's (#4497): the core's Blank Window,
-    /// which no agent gets and bc_windows leaves out, drawn as a pop-up window with one page.
     SignIn(bc::bc_id),
 }
 
-/// The core's id and the UI's view of the window that the overlays every window shares show over,
-/// such as the command bar: the browser window last key. 0 and null before one opens.
 pub(crate) fn front() -> (bc::bc_id, *mut c_void) {
     WINDOWS.with_borrow(|windows| {
         windows.first().map_or((0, std::ptr::null_mut()), |window| {
@@ -60,14 +38,10 @@ pub(crate) fn front() -> (bc::bc_id, *mut c_void) {
     })
 }
 
-/// The UI's view of browser window `window`, such as the one a hover-driven overlay is for, which
-/// it shows over whether or not it's in front (#1432). None once it has closed.
 pub(crate) fn ui_view_of(window: bc::bc_id) -> Option<*mut c_void> {
     WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.id == window).map(|w| w.ui_view))
 }
 
-/// A browser window has gone full screen or left it, once macOS's transition is over. Later, as
-/// AppKit can say so from inside an update of ours, such as one that closes the window.
 pub(crate) extern "C" fn full_screen_changed(ui_view: *mut c_void, entered: bool) {
     let id = window_with_view(ui_view);
     update_app_later(move |cx| {
@@ -83,14 +57,12 @@ pub(crate) extern "C" fn swiped(ui_view: *mut c_void, x: f64, y: f64, back: bool
     .unwrap_or(false)
 }
 
-/// ⌥ was pressed and let go alone in the window whose UI draws in `ui_view`.
 pub(crate) extern "C" fn option_tapped(ui_view: *mut c_void) {
     update_window(window_with_view(ui_view), |shell, cx| {
         shell.option_tapped(cx)
     });
 }
 
-/// The window whose UI draws in `ui_view`, or 0.
 pub(crate) fn window_with_view(ui_view: *mut c_void) -> bc::bc_id {
     WINDOWS.with_borrow(|windows| {
         windows
@@ -100,7 +72,6 @@ pub(crate) fn window_with_view(ui_view: *mut c_void) -> bc::bc_id {
     })
 }
 
-/// The shell drawn in `ui_view`, for an overlay to read the look of the window it shows over.
 pub(crate) fn shell_with_view(ui_view: *mut c_void) -> WeakEntity<Shell> {
     WINDOWS.with_borrow(|windows| {
         windows
@@ -110,8 +81,6 @@ pub(crate) fn shell_with_view(ui_view: *mut c_void) -> WeakEntity<Shell> {
     })
 }
 
-/// GPUI's window drawn in `ui_view`, a browser window's. GPUI's own view of it is one inside
-/// `ui_view` (`open_next_window_in`), so `ns_view` never names it.
 #[cfg(target_os = "macos")]
 pub(crate) fn handle_with_view(ui_view: *mut c_void) -> Option<AnyWindowHandle> {
     WINDOWS.with_borrow(|windows| {
@@ -122,9 +91,6 @@ pub(crate) fn handle_with_view(ui_view: *mut c_void) -> Option<AnyWindowHandle> 
     })
 }
 
-/// A browser window became key: it goes first, so the shared overlays and the menu bar follow it.
-/// AppKit makes one key as another window orders out or closes, from inside the update that did
-/// it, such as Settings' close (#819), so the shell hears it once that update is over.
 pub(crate) extern "C" fn key_window_changed(ui_view: *mut c_void) {
     let moved = WINDOWS.with_borrow_mut(|windows| {
         let index = windows
@@ -142,24 +108,18 @@ pub(crate) extern "C" fn key_window_changed(ui_view: *mut c_void) {
     }
 }
 
-/// The browser window drawn in `ui_view` became the one the user is in, or stopped being, which
-/// its header's glyphs show (host_watch_window_main). The host can tell from inside the update that
-/// opened or closed a window, so the shell hears once that's over.
 pub(crate) extern "C" fn window_main_changed(ui_view: *mut c_void, main: bool) {
     update_app_later(move |cx| {
         let id = window_with_view(ui_view);
         if id == 0 {
             return;
         }
-        // check.sh reads this line.
         log!("browser: window {id} main {main}");
         _ = shell_with_view(ui_view).update(cx, |shell, cx| shell.set_window_main(main, cx));
         let handle = WINDOWS.with_borrow(|windows| {
             let window = windows.iter().find(|window| window.ui_view == ui_view)?;
             Some(window.handle)
         });
-        // Once the frame that drew it is on screen, which the next frame's start says, for
-        // check.sh's capture.
         if let Some(handle) = handle {
             _ = handle.update(cx, |_, window, _| {
                 window.on_next_frame(move |window, _| {
@@ -171,19 +131,12 @@ pub(crate) extern "C" fn window_main_changed(ui_view: *mut c_void, main: bool) {
     });
 }
 
-/// The UI of the window drawn in `ui_view` lost the keyboard to its page, or an overlay took it,
-/// which GPUI's focus doesn't see: a field in its sidebar ends, as for a click elsewhere (#1414).
 pub(crate) extern "C" fn ui_keyboard_left(ui_view: *mut c_void) {
     ui_keyboard_left_in(window_with_view(ui_view));
 }
 
-/// As `ui_keyboard_left`, for the window `id`. After the event: the host can tell in a call the UI
-/// made, such as one giving the page the keyboard.
 pub(crate) fn ui_keyboard_left_in(id: bc::bc_id) {
-    // As the press comes, before what's queued behind it opens a field (#2260).
     let opened = crate::shell::fields_opened();
-    // Windows tells it too as another app comes to the front, after the app has stopped being the
-    // active one: that isn't the page taking the keys (#3758).
     #[cfg(target_os = "windows")]
     let to_page = unsafe { crate::platform::host_app_active() };
     #[cfg(not(target_os = "windows"))]
@@ -208,9 +161,6 @@ pub(crate) fn ui_keyboard_left_in(id: bc::bc_id) {
     });
 }
 
-/// The user pressed a mouse button on the page of the agent's tab `tab`, or on its dialog, which
-/// gives the page the keyboard in the window watching it as a task's page (Shell::page_pressed).
-/// After the press, which the page has: it comes as the core hands the press on.
 pub(crate) unsafe extern "C" fn tab_page_pressed(_: *mut c_void, tab: bc::bc_id) {
     update_app_later(move |cx| {
         let shells = WINDOWS.with_borrow(|windows| {
@@ -227,8 +177,6 @@ pub(crate) unsafe extern "C" fn tab_page_pressed(_: *mut c_void, tab: bc::bc_id)
     });
 }
 
-/// Changes every window's shell, from a core callback about what they all show, such as the
-/// Spaces and their tabs.
 pub(crate) fn update_shells(change: impl Fn(&mut Shell, &mut Context<Shell>)) {
     let Some(cx) = CX.with_borrow(Clone::clone) else {
         return;
@@ -236,7 +184,6 @@ pub(crate) fn update_shells(change: impl Fn(&mut Shell, &mut Context<Shell>)) {
     cx.update(|cx| update_shells_in(cx, change));
 }
 
-/// Changes every window's shell, as `update_shells`, in an update under way.
 pub(crate) fn update_shells_in(cx: &mut App, change: impl Fn(&mut Shell, &mut Context<Shell>)) {
     let shells: Vec<_> =
         WINDOWS.with_borrow(|windows| windows.iter().map(|window| window.shell.clone()).collect());
@@ -245,8 +192,6 @@ pub(crate) fn update_shells_in(cx: &mut App, change: impl Fn(&mut Shell, &mut Co
     }
 }
 
-/// Changes the shell of the window `id`, from a core callback about that window, and returns what
-/// the change does, unless there's no such window.
 pub(crate) fn update_window<R>(
     id: bc::bc_id,
     change: impl FnOnce(&mut Shell, &mut Context<Shell>) -> R,
@@ -261,7 +206,6 @@ pub(crate) fn update_window<R>(
     cx.update(|cx| shell.update(cx, change).ok())
 }
 
-/// Changes the shell of the window `id`, as `update_window`, in an update under way.
 pub(crate) fn update_window_in<R>(
     id: bc::bc_id,
     cx: &mut App,
@@ -294,8 +238,6 @@ pub(crate) fn tab_window(tab: u64, cx: &App) -> Option<BrowserWindow> {
     })
 }
 
-/// Changes the shell of the window showing `tab`'s page (`tab_window`), from a core callback about
-/// the page, and returns what the change does.
 pub(crate) fn update_tab_window<R>(
     tab: u64,
     change: impl FnOnce(&mut Shell, &mut Context<Shell>) -> R,
@@ -304,15 +246,12 @@ pub(crate) fn update_tab_window<R>(
     cx.update(|cx| tab_window(tab, cx)?.shell.update(cx, change).ok())
 }
 
-/// Changes the UI outside the shells, from a core callback.
 pub(crate) fn update_app(change: impl FnOnce(&mut App)) {
     if let Some(cx) = CX.with_borrow(Clone::clone) {
         cx.update(change);
     }
 }
 
-/// Changes the app once the update under way, if any, is over, for a core callback that can come
-/// from inside the call that asked for it.
 pub(crate) fn update_app_later(change: impl FnOnce(&mut App) + 'static) {
     if let Some(cx) = CX.with_borrow(Clone::clone) {
         let executor = cx.foreground_executor().clone();
@@ -320,7 +259,6 @@ pub(crate) fn update_app_later(change: impl FnOnce(&mut App) + 'static) {
     }
 }
 
-/// The view of a window the host fades, as the tooltip's: on Windows the app paints its fades.
 pub(crate) fn fading_view(window: &mut Window) -> *mut c_void {
     let view = ns_view(window);
     #[cfg(target_os = "windows")]
@@ -328,7 +266,6 @@ pub(crate) fn fading_view(window: &mut Window) -> *mut c_void {
     view
 }
 
-/// The window's NSView, for the host.
 pub(crate) fn ns_view(window: &Window) -> *mut c_void {
     match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
         Ok(RawWindowHandle::AppKit(handle)) => handle.ns_view.as_ptr(),
@@ -339,14 +276,10 @@ pub(crate) fn ns_view(window: &Window) -> *mut c_void {
     }
 }
 
-/// Tells the core where the window's page goes and the radius of its corners
-/// (`Shell::page_frame`).
 pub(crate) fn set_page_frame(window: bc::bc_id, (frame, radius): (Bounds<Pixels>, f32)) {
     unsafe { bc::bc_window_set_page_frame(window, rect(frame), f64::from(radius)) };
 }
 
-/// Tells the core where the window's page, at `page`, and its side panel's page go, in a window
-/// whose content is `viewport`, as it resizes or a page goes full screen between the shell's draws.
 pub(crate) fn set_frames(
     window: bc::bc_id,
     shell: &Shell,
@@ -367,8 +300,6 @@ pub(crate) fn rect(bounds: Bounds<Pixels>) -> bc::bc_rect {
     }
 }
 
-/// Sizes GPUI's window in `window` to its content, under Wayland, where it's a subsurface that only
-/// the browser window's layout sizes.
 #[cfg(target_os = "linux")]
 pub(crate) unsafe extern "C" fn window_resized(
     _: *mut c_void,
@@ -376,19 +307,12 @@ pub(crate) unsafe extern "C" fn window_resized(
     width: f64,
     height: f64,
 ) {
-    // A window the launch puts back full screen can be told its state before it has a size, 0x0,
-    // and GPUI's viewport at 0x0 is a protocol error, which ends the Wayland connection. Its size
-    // comes with its bounds.
     let Some(ui_view) = ui_view_of(window).filter(|_| width >= 1. && height >= 1.) else {
         return;
     };
     let again = frames::size_of(ui_view) == Some([width, height]);
     gpui_linux::resize_embedded(ui_view, width as f32, height as f32);
     frames::sized(ui_view, [width, height]);
-    // The core tells the size again once the window has gone full screen or maximized, or back.
-    // At the size GPUI's window has, as a window already its screen's size goes or one whose size
-    // came before its state, no resize comes to ask and to lay the page out, so it's done here, as
-    // the resize does (#1220).
     if again {
         let viewport = gpui::size(gpui::px(width as f32), gpui::px(height as f32));
         update_app_later(move |cx| {
@@ -403,11 +327,8 @@ pub(crate) unsafe extern "C" fn window_resized(
     }
 }
 
-/// The browser window became active, as GPUI's window in it doesn't hear under X11 when a click
-/// in the page gives it the keyboard. After, as the core can tell of it inside the app's own call.
 #[cfg(target_os = "linux")]
 pub(crate) unsafe extern "C" fn window_activated(_: *mut c_void, window: bc::bc_id) {
-    // Not in an update of the app's, as key_window_changed updates the window itself.
     if let Some(cx) = CX.with_borrow(Clone::clone) {
         let later = async move {
             if let Some(ui_view) = ui_view_of(window) {
@@ -419,8 +340,6 @@ pub(crate) unsafe extern "C" fn window_activated(_: *mut c_void, window: bc::bc_
     }
 }
 
-/// ⌥ was pressed alone in `window`: with its page focused, which GPUI doesn't hear under X11, as
-/// option_tapped is for the UI's, or on Windows with either focused. After, as window_activated.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) unsafe extern "C" fn window_option_tapped(_: *mut c_void, window: bc::bc_id) {
     if let Some(cx) = CX.with_borrow(Clone::clone) {

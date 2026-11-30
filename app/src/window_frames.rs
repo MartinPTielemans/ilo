@@ -1,7 +1,3 @@
-//! Where a window a relaunch brings back opens: at the frame it had, on the screen it was on, and
-//! never off screen, whatever displays the Mac has now.
-
-/// A frame in the core's terms: points from the main display's top-left corner, y down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     pub x: f64,
@@ -26,11 +22,6 @@ impl Frame {
     }
 }
 
-/// Where a window saved at `saved` opens on `screens`, their visible frames with the main one
-/// first: on the screen it overlaps most, else, its display gone, on the main one, made no bigger
-/// than that screen and moved inside it. None for a frame saved empty, for the app's own placing.
-/// With no screens, as under Wayland, which shows a client none, the frame as saved, of which the
-/// compositor keeps the size.
 pub fn place(saved: Frame, screens: &[Frame]) -> Option<Frame> {
     if saved.is_empty() {
         return None;
@@ -41,13 +32,11 @@ pub fn place(saved: Frame, screens: &[Frame]) -> Option<Frame> {
     Some(inside(saved, screen_of(saved, screens)?))
 }
 
-/// The screen `frame` overlaps most, else the main one.
 fn screen_of<'a>(frame: Frame, screens: &'a [Frame]) -> Option<&'a Frame> {
     screens
         .iter()
         .map(|screen| (screen, frame.overlap(screen)))
         .filter(|&(_, overlap)| overlap > 0.)
-        // The first of equals, so the main screen wins a tie.
         .fold(None, |best: Option<(&Frame, f64)>, each| match best {
             Some(best) if best.1 >= each.1 => Some(best),
             _ => Some(each),
@@ -56,7 +45,6 @@ fn screen_of<'a>(frame: Frame, screens: &'a [Frame]) -> Option<&'a Frame> {
         .or(screens.first())
 }
 
-/// `frame` made no bigger than `screen` and moved inside it.
 fn inside(frame: Frame, screen: &Frame) -> Frame {
     let width = frame.width.min(screen.width);
     let height = frame.height.min(screen.height);
@@ -68,10 +56,6 @@ fn inside(frame: Frame, screen: &Frame) -> Frame {
     }
 }
 
-/// Where an assistant's sign-in window of `size` opens over `opener`, the window the user started
-/// it from (#4497): centred over it, on whole points, and kept on the opener's own screen, the one
-/// it overlaps most, even where the centred frame would reach onto another. Centred and unkept with
-/// no screens, as under Wayland, whose compositor places a window.
 pub fn over(opener: Frame, size: (f64, f64), screens: &[Frame]) -> Frame {
     let (width, height) = size;
     let (x, y) = whole_point((
@@ -90,17 +74,10 @@ pub fn over(opener: Frame, size: (f64, f64), screens: &[Frame]) -> Frame {
     screen_of(opener, screens).map_or(centred, |screen| inside(centred, screen))
 }
 
-/// `point`, a window's origin, at the whole point nearest it. The core makes a frame the whole
-/// points around it, so a window placed at half a point would open a point bigger than it's meant
-/// to be, as the first window did centred on a screen of odd height (#1568).
 pub fn whole_point((x, y): (f64, f64)) -> (f64, f64) {
     (x.round(), y.round())
 }
 
-/// Where a Little ilo window opens from `centered`, centred on its screen: a little above the
-/// middle, four tenths of the room over it rather than half, on the screen holding its centre
-/// (ux-spec.md › Little Arc). Unmoved with no screens, as under Wayland, or when the host didn't
-/// centre it, leaving the window manager to place it, as on X11.
 pub fn raised(centered: Frame, screens: &[Frame]) -> Frame {
     let (x, y) = (
         centered.x + centered.width / 2.,
@@ -113,13 +90,10 @@ pub fn raised(centered: Frame, screens: &[Frame]) -> Frame {
         return centered;
     }
     let room = (screen.height - centered.height).max(0.);
-    // At whole points, or each window after it would open bigger again, at the last one's size.
     let (x, y) = whole_point((centered.x, screen.y + room * 0.4));
     Frame { x, y, ..centered }
 }
 
-/// Where a Little ilo window of `size` opens on the screen holding `pointer`, as Arc's opens on the
-/// pointer's screen: across its middle, and as `raised` puts it. None off every screen.
 pub fn on_screen_of(pointer: (f64, f64), size: (f64, f64), screens: &[Frame]) -> Option<Frame> {
     let screen = screens
         .iter()
@@ -138,11 +112,6 @@ pub fn on_screen_of(pointer: (f64, f64), size: (f64, f64), screens: &[Frame]) ->
     ))
 }
 
-/// Where a page's pop-up opens from a Little ilo window at `opener`, as a window of its own (#1919):
-/// its page gets the `content` size the page asked for, under a Little ilo bar, a side it didn't
-/// ask for the opener's, at least 100 as Blink's least. At `asked`, the screen point the page asked
-/// for its content's top-left, else centred on the opener and 10 under its top, as Chrome puts
-/// one near the window that opened it. Kept on a screen, as `place` keeps one.
 pub fn popup(
     opener: Frame,
     content: (f64, f64),
@@ -174,15 +143,9 @@ pub fn popup(
     place(frame, screens).unwrap_or(frame)
 }
 
-/// The least a page's pop-up is on a side, as Blink makes a window.open() asking for less.
 const MINIMUM: f64 = 100.;
-/// How far under its opener's top a page's pop-up opens, Chrome's cascade (kWindowTilePixels).
 const POPUP_DROP: f64 = 10.;
 
-/// The saved window a browser window opens as, at its frame, which comes back in the state it quit
-/// in: with no window it opens from (`first`), the launch's first, the front one, and `saved`, one
-/// behind it. None for a window that isn't `regular`: a private or Little ilo window, or one at a
-/// frame of its own.
 pub fn saved_at(first: bool, regular: bool, saved: Option<usize>) -> Option<usize> {
     match (regular, saved) {
         (false, _) => None,
@@ -195,9 +158,6 @@ pub fn saved_at(first: bool, regular: bool, saved: Option<usize>) -> Option<usiz
 mod tests {
     use super::*;
 
-    /// The launch's first window is the front one saved, and those it opens behind it the others,
-    /// each by its index, so each comes back maximized if it quit so (#1454). A window opened from
-    /// another, a private or Little ilo window, or one at a frame of its own is none of them.
     #[test]
     fn each_window_a_launch_brings_back_is_the_one_saved_at_its_place() {
         assert_eq!(saved_at(true, true, None), Some(0));
@@ -217,8 +177,6 @@ mod tests {
         }
     }
 
-    // A 1512 by 982 laptop screen under a 25-point menu bar, with a 2560 by 1440 display to its
-    // right, its top level with the laptop's.
     const LAPTOP: Frame = Frame {
         x: 0.,
         y: 25.,
@@ -232,30 +190,21 @@ mod tests {
         height: 1415.,
     };
 
-    /// An assistant's sign-in window opens centred over the window the user started from, and on
-    /// that window's screen: pushed in from the edge it would cross, never onto the screen beside,
-    /// and no bigger than its screen (#4497).
     #[test]
     fn a_sign_in_window_opens_centred_over_its_window_on_its_screen() {
         let screens = [LAPTOP, DISPLAY];
         let size = (520., 790.);
-        // Over a window in the middle of the display: centred on it, on whole points.
         let opener = frame(2000., 200., 1281., 1000.);
         assert_eq!(over(opener, size, &screens), frame(2381., 305., 520., 790.));
-        // A window whose right edge is the laptop's: centred, it'd reach onto the display, so it
-        // stays on the laptop, its right edge the laptop's.
         let opener = frame(1312., 100., 200., 300.);
         assert_eq!(over(opener, size, &screens), frame(992., 25., 520., 790.));
-        // On the display, a window low on it: the sign-in's bottom is the display's.
         let opener = frame(1600., 1200., 900., 200.);
         let placed = over(opener, size, &screens);
         assert_eq!(placed.y + placed.height, DISPLAY.y + DISPLAY.height);
         assert_eq!(placed.x, 1790.);
-        // A screen shorter than the window: as tall as the screen.
         let short = frame(0., 25., 1280., 695.);
         let placed = over(frame(0., 25., 1280., 695.), size, &[short]);
         assert_eq!(placed, frame(380., 25., 520., 695.));
-        // No screens, as under Wayland: centred, unkept.
         assert_eq!(
             over(frame(0., 0., 1000., 600.), size, &[]),
             frame(240., -95., 520., 790.)
@@ -284,13 +233,11 @@ mod tests {
 
     #[test]
     fn a_frame_hanging_off_its_screen_comes_back_on_it() {
-        // Mostly on the display, partly below it.
         let saved = frame(3000., 1000., 1200., 800.);
         assert_eq!(
             place(saved, &[LAPTOP, DISPLAY]),
             Some(frame(2872., 640., 1200., 800.))
         );
-        // Above the top of every screen, as AppKit never puts a window.
         let saved = frame(100., -400., 800., 600.);
         assert_eq!(
             place(saved, &[LAPTOP, DISPLAY]),
@@ -312,10 +259,6 @@ mod tests {
         );
     }
 
-    /// A maximized window's frame as Windows gives it, 8 pixels past each edge of its work area, is
-    /// placed filling its screen, not dropped for the app's own place (#1422). On a 150% system,
-    /// host_screens' points are pixels over 1.5: a 2880 by 1800 primary and a 3840 by 2160
-    /// monitor to its left, each over a 48-pixel taskbar.
     #[test]
     fn a_maximized_frame_past_its_work_area_fills_its_screen() {
         const PRIMARY: Frame = Frame {
@@ -332,7 +275,6 @@ mod tests {
         };
         let maximized = frame(-3848. / 1.5, -8. / 1.5, 3856. / 1.5, 2128. / 1.5);
         assert_eq!(place(maximized, &[PRIMARY, LEFT]), Some(LEFT));
-        // Its monitor unplugged since, on the primary.
         assert_eq!(place(maximized, &[PRIMARY]), Some(PRIMARY));
     }
 
@@ -342,8 +284,6 @@ mod tests {
         assert_eq!(place(frame(0., 0., 0., 0.), &[]), None);
     }
 
-    /// Little ilo opens on the screen the pointer is on, across its middle and four tenths of the
-    /// room down, and off every screen it's left to the screen the windows open on.
     #[test]
     fn little_ilo_opens_on_the_pointers_screen() {
         let on_display = on_screen_of((3000., 700.), (900., 640.), &[LAPTOP, DISPLAY]);
@@ -365,8 +305,6 @@ mod tests {
 
     #[test]
     fn a_little_window_opens_a_little_above_the_middle() {
-        // 900 by 640, centred on the laptop: 158.5 of room above and below it, 126.8 above it
-        // raised, to the nearest point.
         let centered = frame(306., 183.5, 900., 640.);
         assert_eq!(
             raised(centered, &[LAPTOP, DISPLAY]),
@@ -375,14 +313,10 @@ mod tests {
         let centered = frame(2342., 412.5, 900., 640.);
         assert_eq!(raised(centered, &[LAPTOP, DISPLAY]).y, 25. + 775. * 0.4);
         assert_eq!(raised(centered, &[]), centered);
-        // At the screen's corner, where a host leaves it for the window manager to place.
         let placed = frame(0., 0., 900., 640.);
         assert_eq!(raised(placed, &[LAPTOP, DISPLAY]), placed);
     }
 
-    /// The hosted Mac's 1920 by 971 visible frame centres a 1280 by 800 window at 116.5 down,
-    /// which the core made 116 and 801 tall; Windows' work area over its scale can be any fraction.
-    /// The origin goes to the nearest whole point, and one already whole stays (#1568).
     #[test]
     fn a_centred_window_opens_at_whole_points() {
         assert_eq!(whole_point((320., 116.5)), (320., 117.));
@@ -391,8 +325,6 @@ mod tests {
         assert_eq!(whole_point((0., 0.)), (0., 0.));
     }
 
-    /// A screen 674 tall under a 31-point menu bar, as the hosted Mac's, where a Little ilo window
-    /// raised to 44.6 down opened 900 by 641, and an odd 1023 wide, which centres it at 61.5 across.
     #[test]
     fn a_little_window_opens_at_whole_points() {
         const SMALL: Frame = Frame {
@@ -405,9 +337,6 @@ mod tests {
         assert_eq!(opened, Some(frame(62., 45., 900., 640.)));
     }
 
-    /// A sign-in's pop-up from a Little ilo window gets the size its page asked for, its bar
-    /// over that, centred on the opener 10 under its top; where the page asked, there; a side it
-    /// didn't ask, the opener's; and on a screen, however far off the page asked (#1919).
     #[test]
     fn a_popup_gets_its_pages_size_over_its_opener() {
         use crate::tokens::shell::{CARD_INSET, LITTLE_BAR};

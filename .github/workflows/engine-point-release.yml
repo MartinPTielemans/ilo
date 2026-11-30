@@ -1,6 +1,3 @@
-# Chromium security point releases update the engine without asking; a new major waits for the
-# owner's go (#299). engine/point-release.sh does the work. It runs only on a schedule or by hand,
-# never for a pull request, and on GitHub's runners, never the self-hosted one.
 name: Engine point release
 
 on:
@@ -24,12 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The runner context isn't there yet when the job's env is read.
       - run: echo "WORK=$RUNNER_TEMP/point-release" >> "$GITHUB_ENV"
 
       - run: engine/point-release.sh "$WORK"
 
-      # One issue per major, ever: a closed one is the owner's answer.
       - name: Ask about a new major
         run: |
           titles=$(gh issue list --state all --limit 1000 --json title --jq '.[].title')
@@ -39,8 +34,6 @@ jobs:
             grep -Fxq "$title" <<<"$titles" || tail -n +3 "$file" | gh issue create --title "$title" --body-file -
           done
 
-      # A branch per version, so a release already proposed isn't proposed again. A PR opened with
-      # GITHUB_TOKEN starts no workflows; the integrator's builds and check gate it.
       - name: Open the pull request
         run: |
           [ -e "$WORK/pr-title" ] || exit 0
@@ -54,8 +47,6 @@ jobs:
           git switch -c "$branch"
           git commit -s -qm "$(cat "$WORK/pr-title")" engine/pins.ini
           git push -q origin "$branch"
-          # Without "Allow GitHub Actions to create pull requests" in the repository's settings,
-          # the bump still reaches the owner, as an issue naming the branch.
           gh pr create --base main --head "$branch" --title "$(cat "$WORK/pr-title")" --body-file "$WORK/pr-body" ||
             { echo "Branch: \`$branch\`. Open its pull request by hand."; echo; cat "$WORK/pr-body"; } |
             gh issue create --title "$(cat "$WORK/pr-title")" --body-file -

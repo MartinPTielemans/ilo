@@ -1,6 +1,3 @@
-// Chromium's components/sync/base/unique_position_unittest.cc, its cases that don't need
-// FromInt64, with its values.
-
 import XCTest
 
 @testable import IloSync
@@ -71,8 +68,8 @@ final class UniquePositionTests: XCTestCase {
   func testDeserializeProtobufFromTheFuture() {
     XCTAssertFalse(UniquePosition(proto: []).isValid)
     XCTAssertFalse(UniquePosition(proto: [0xff]).isValid)
-    XCTAssertFalse(Self.fromBytes(Bytes(repeating: 1, count: 27)).isValid)  // Shorter than a suffix.
-    XCTAssertFalse(Self.fromBytes(Bytes(repeating: 1, count: 28) + [0]).isValid)  // Ends in zero.
+    XCTAssertFalse(Self.fromBytes(Bytes(repeating: 1, count: 27)).isValid)
+    XCTAssertFalse(Self.fromBytes(Bytes(repeating: 1, count: 28) + [0]).isValid)
   }
 
   func testComparisonSanity() {
@@ -97,9 +94,7 @@ final class UniquePositionTests: XCTestCase {
       XCTAssertEqual(fields.map(\.number), [4])
       XCTAssertEqual(UniquePosition(proto: position.proto), position)
     }
-    // 29 bytes of 0xff are one run to the end, counted from the bottom.
     XCTAssertEqual(Self.fromBytes(Self.bigger).compressed, [0xff, 0xff, 0xff, 0xff, 0, 0, 0, 29])
-    // A run with a greater digit after it is counted from the top.
     XCTAssertEqual(
       Bytes(Self.fromBytes(Self.small).compressed.prefix(8)), [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff - 27])
   }
@@ -172,23 +167,21 @@ final class UniquePositionTests: XCTestCase {
     }
   }
 
-  // CompressedPositionTest: its values are in ascending order.
   func testCompressedPositions() {
     func suffix(_ unique: UInt8) -> Bytes {
       Bytes((0..<27).map(UInt8.init)) + [unique]
     }
     let positions = [
-      Self.custom([0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xfe, 0xff, 0x01] + suffix(0x04)),  // 256 0x00s.
-      Self.custom([0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xfb, 0x01] + suffix(0x03)),  // Four 0x00s.
-      Self.custom([0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x04, 0x01] + suffix(0x01)),  // Four 0xffs.
-      Self.custom([0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x01, 0x00, 0x01] + suffix(0x02)),  // 256 0xffs.
+      Self.custom([0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xfe, 0xff, 0x01] + suffix(0x04)),
+      Self.custom([0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xfb, 0x01] + suffix(0x03)),
+      Self.custom([0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x04, 0x01] + suffix(0x01)),
+      Self.custom([0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x01, 0x00, 0x01] + suffix(0x02)),
     ]
     for position in positions {
       XCTAssertTrue(position.isValid)
       XCTAssertEqual(UniquePosition(proto: position.proto), position)
     }
     for i in 0..<3 { assertLess(positions[i], positions[i + 1]) }
-    // The same bytes uncompressed give the same positions.
     XCTAssertEqual(Self.fromBytes(Bytes(repeating: 0, count: 256) + [0x01] + suffix(0x04)), positions[0])
     XCTAssertEqual(Self.fromBytes(Bytes(repeating: 0xff, count: 256) + [0x01] + suffix(0x02)), positions[3])
   }

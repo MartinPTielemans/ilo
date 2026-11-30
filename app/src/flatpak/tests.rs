@@ -1,6 +1,3 @@
-//! The updater against a fake of Flatpak's portal, served on a D-Bus connection of its own, which
-//! says what Flatpak's would and notes what it's asked.
-
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -14,20 +11,15 @@ const MONITOR_PATH: &str = "/org/freedesktop/portal/Flatpak/update_monitor/test/
 
 type Calls = Arc<Mutex<Vec<String>>>;
 
-/// How the fake's monitor answers an Update.
 #[derive(Clone, Copy)]
 enum Answer {
     Installs,
-    /// Fails, as with no network.
     Fails,
-    /// Installs once the updater has stopped waiting, as when the user is slow to say yes.
     Late,
 }
 
-/// The answers to the Updates to come, in turn; Installs once they've run out.
 type Answers = Arc<Mutex<VecDeque<Answer>>>;
 
-/// How long the updater waits on an answer in the tests, and how long a late one takes.
 const WAIT: Duration = Duration::from_millis(50);
 const LATE: Duration = Duration::from_millis(300);
 
@@ -87,7 +79,6 @@ struct FakeMonitor {
 
 #[zbus::interface(name = "org.freedesktop.portal.Flatpak.UpdateMonitor")]
 impl FakeMonitor {
-    /// Installs at once, as Flatpak's does over a while, telling how it went.
     async fn update(
         &self,
         parent_window: String,
@@ -132,7 +123,6 @@ impl FakeMonitor {
     ) -> zbus::Result<()>;
 }
 
-/// The app's connection, and the fake's, on either end of a socket.
 async fn connect(answers: &[Answer], calls: Calls) -> (zbus::Connection, zbus::Connection) {
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
     let answers = Arc::new(Mutex::new(answers.iter().copied().collect()));
@@ -149,7 +139,6 @@ async fn connect(answers: &[Answer], calls: Calls) -> (zbus::Connection, zbus::C
     (client.unwrap(), server.unwrap())
 }
 
-/// Says the fake's monitor found `local` installed and `remote` on Flathub, against `running`.
 async fn announce(fake: &zbus::Connection, running: &str, local: &str, remote: &str) {
     let monitor = fake
         .object_server()
@@ -166,9 +155,6 @@ async fn announce(fake: &zbus::Connection, running: &str, local: &str, remote: &
         .unwrap();
 }
 
-/// The states the updater went through after `announced`, with each Update answered as `answers`
-/// say and, if `retry`, Try Again chosen after the first failure, until it has gone through
-/// `until` or the fake is done.
 fn states_after(
     answers: &[Answer],
     announced: [&str; 3],
@@ -195,9 +181,6 @@ fn states_after(
         let [running, local, remote] = announced;
         let announcing = async {
             announce(&fake, running, local, remote).await;
-            // Each state as it comes, until `until` of them or the updater stops, then the portal
-            // goes. The time limit only ends a test that would otherwise hang, as a loaded machine
-            // can take a second or two for the Updates and Progress.
             let mut retry = retry;
             let waiting = async {
                 loop {
@@ -252,8 +235,6 @@ fn a_failed_install_says_why() {
     );
 }
 
-// A desktop with nothing to ask whether ilo may update itself never answers: the wait runs out
-// and says so, and a yes that comes after still installs.
 #[test]
 fn an_unanswered_install_says_so_and_a_late_yes_still_installs() {
     let (states, calls) = states_after(&[Answer::Late], ["a1", "a1", "b2"], false, 4);
@@ -304,8 +285,6 @@ fn a_restart_spawns_the_flatpaks_command_in_the_newest_build_once_the_profile_is
         spawn.starts_with(r#"Spawn cwd="" flags=2 fds=0 envs=0 ["/bin/sh", "-c", "#),
         "{spawn}"
     );
-    // "ilo", through cobalt and zypak, never /app/ilo/chrome, which would start without the
-    // sandbox zypak gives it.
     assert!(
         spawn.ends_with(r#""sh", "/home/u/.var/app/ilo/SingletonLock", "ilo"]"#),
         "{spawn}"
@@ -314,7 +293,6 @@ fn a_restart_spawns_the_flatpaks_command_in_the_newest_build_once_the_profile_is
 
 #[test]
 fn the_wait_for_the_profile_runs_the_build_with_its_arguments() {
-    // The script Spawn runs, here with sh, a lock that goes and echo for the browser.
     let dir = std::env::temp_dir().join(format!("ilo-restart-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let lock = dir.join("SingletonLock");
@@ -349,7 +327,6 @@ fn the_wait_for_the_profile_runs_the_build_with_its_arguments() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// The dialog's window, which shows nothing in a test: what it asks is read through its buttons.
 struct DialogWindow;
 
 impl crate::dialog::Host for DialogWindow {
@@ -357,7 +334,6 @@ impl crate::dialog::Host for DialogWindow {
     fn hide(&self) {}
 }
 
-/// The dialog's window, and how many times Restart restarted.
 fn updating(cx: &mut gpui::TestAppContext) -> std::rc::Rc<std::cell::Cell<usize>> {
     cx.update(|cx| crate::dialog::open(std::rc::Rc::new(DialogWindow), cx))
         .expect("no dialog");
@@ -367,7 +343,6 @@ fn updating(cx: &mut gpui::TestAppContext) -> std::rc::Rc<std::cell::Cell<usize>
     restarts
 }
 
-/// Chooses the dialog's button `label`, and lets the dialog go, after which its action runs.
 fn choose(label: &str, cx: &mut gpui::TestAppContext) -> bool {
     let chosen = cx.update(|cx| crate::dialog::choose(label, cx));
     cx.executor()
@@ -381,8 +356,6 @@ fn asking(cx: &mut gpui::TestAppContext) -> bool {
     cx.update(|cx| crate::dialog::asking(cx))
 }
 
-// Installing asks nothing, and nor does the build being in: Restart to Update at the sidebar's
-// foot says it's ready, as on the Mac and Windows, and its restart starts it.
 #[gpui::test]
 fn a_build_installed_asks_nothing_and_restarts_when_told(cx: &mut gpui::TestAppContext) {
     let restarts = updating(cx);
@@ -398,8 +371,6 @@ fn a_build_installed_asks_nothing_and_restarts_when_told(cx: &mut gpui::TestAppC
     assert_eq!(restarts.get(), 1);
 }
 
-// Restart only asks for the restart. The newest build starts once the restart goes ahead, so a
-// quit a page stops leaves nothing to start at the next quit, which isn't a restart (#1459).
 #[gpui::test]
 fn the_newest_build_starts_only_as_the_restart_goes_ahead(cx: &mut gpui::TestAppContext) {
     let restarts = updating(cx);
@@ -417,7 +388,6 @@ fn the_newest_build_starts_only_as_the_restart_goes_ahead(cx: &mut gpui::TestApp
     );
     cx.update(|cx| changed(State::Ready, cx));
     cx.update(restart);
-    // A page asked to stay, and the user tried again.
     cx.update(restart);
     assert_eq!(
         (restarts.get(), starts.get()),
@@ -431,8 +401,6 @@ fn the_newest_build_starts_only_as_the_restart_goes_ahead(cx: &mut gpui::TestApp
     assert_eq!(starts.get(), 1);
 }
 
-// Check for Updates… called once a build is in, as the app calls Restart to Update in its place,
-// still offers the restart.
 #[gpui::test]
 fn check_for_updates_offers_the_restart_once_a_build_is_in(cx: &mut gpui::TestAppContext) {
     let restarts = updating(cx);
@@ -446,7 +414,6 @@ fn check_for_updates_offers_the_restart_once_a_build_is_in(cx: &mut gpui::TestAp
     assert_eq!(restarts.get(), 1);
 }
 
-// Short of a build that's in, Check for Updates… only tells, with OK, which restarts nothing.
 #[gpui::test]
 fn check_for_updates_tells_where_the_update_stands(cx: &mut gpui::TestAppContext) {
     let restarts = updating(cx);
@@ -465,7 +432,6 @@ fn check_for_updates_tells_where_the_update_stands(cx: &mut gpui::TestAppContext
     assert_eq!(restarts.get(), 0);
 }
 
-// Try Again asks the portal again; Later leaves the failure, which Check for Updates… still tells.
 #[gpui::test]
 fn check_for_updates_tries_again_after_a_failure(cx: &mut gpui::TestAppContext) {
     let restarts = updating(cx);
@@ -504,7 +470,6 @@ fn what_check_for_updates_says() {
         said(Some(&State::Installing)),
         [&updating, installing, "", "OK"]
     );
-    // A portal that never answered says so, rather than that it's looking.
     let failed = State::Failed("Flatpak’s portal didn’t answer: no bus".into());
     assert_eq!(
         said(Some(&failed)),
@@ -515,7 +480,6 @@ fn what_check_for_updates_says() {
             "OK"
         ]
     );
-    // With the portal to ask, a failure offers another try.
     let retrying = question(Some(&failed), true);
     assert_eq!(
         [&*retrying.action, &*retrying.cancel],

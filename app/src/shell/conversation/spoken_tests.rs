@@ -1,6 +1,3 @@
-//! What a screen reader is told about a task (#4244), read from the tree GPUI builds for one, on
-//! the host that records what the shell asks of the core.
-
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -18,7 +15,6 @@ use crate::product::PRODUCT;
 use crate::shell::trouble::STOPPED;
 use crate::shell::{Command, Page, Shell, Trouble};
 
-/// A host for the needs: ilo in front or not, counting the notifications it's asked to post.
 struct Needs {
     active: bool,
     posted: Cell<usize>,
@@ -29,7 +25,6 @@ impl needs_you::Host for Needs {
     fn active(&self) -> bool {
         self.active
     }
-    /// In front, its key window shows the task's own Space.
     fn key_space(&self, _: &gpui::App) -> Option<u64> {
         self.active.then(|| card().home)
     }
@@ -38,8 +33,6 @@ impl needs_you::Host for Needs {
     }
 }
 
-/// Follows the tasks' needs with ilo in front, where Notify's own choice posts nothing, or not,
-/// where it posts each. Task-1 is followed as it works, so what it comes to next is new.
 fn needs(active: bool, shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Rc<Needs> {
     let host = Rc::new(Needs {
         active,
@@ -51,15 +44,12 @@ fn needs(active: bool, shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Rc<
     host
 }
 
-/// The Agents' cards as they change: followed for their notifications, then sent to the window,
-/// as the app does it.
 fn send(shell: &Entity<Shell>, cards: Vec<Card>, cx: &mut VisualTestContext) {
     cx.update(|_, cx| needs_you::follow(&cards, Notify::Away, cx));
     shell.update(cx, |shell, cx| shell.set_task_cards(cards, cx));
     cx.run_until_parked();
 }
 
-/// Task-1's card as `dot` has it.
 fn at(dot: Dot) -> Card {
     Card {
         dot,
@@ -69,7 +59,6 @@ fn at(dot: Dot) -> Card {
     }
 }
 
-/// The window and its conversation drawn again, as each takes what it's told with a frame.
 fn drawn(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         if let Some(talk) = &shell.talk {
@@ -80,13 +69,11 @@ fn drawn(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// A screen reader starts reading the window.
 fn reader(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.simulate_a11y_activation();
     drawn(shell, cx);
 }
 
-/// The names of the window's nodes of `role`, in the tree's order.
 fn named(role: Role, cx: &mut VisualTestContext) -> Vec<String> {
     let tree = cx.a11y_tree().expect("GPUI built a tree");
     (tree.nodes.iter())
@@ -95,8 +82,6 @@ fn named(role: Role, cx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// What the window tells as it comes, wherever the reader is: each polite region's words, which
-/// its name and its value both hold (#3236).
 fn told(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     drawn(shell, cx);
     let tree = cx.a11y_tree().expect("GPUI built a tree");
@@ -110,12 +95,10 @@ fn told(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// The conversation's view.
 fn view(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<TalkView> {
     shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone())
 }
 
-/// How many times the conversation and the window each told something, and the last words.
 fn tellings(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -129,7 +112,6 @@ fn tellings(
     })
 }
 
-/// ilo's refusal of an order, as line 7.
 fn refused() -> Line {
     Line::Ilo(IloLine {
         key: 7,
@@ -145,7 +127,6 @@ fn refused() -> Line {
     })
 }
 
-/// The conversation `steps` steps in, with `more` after them.
 fn with(steps: usize, more: Vec<Line>) -> Conversation {
     let mut talk = conversation(steps);
     talk.lines.extend(more);
@@ -157,8 +138,6 @@ fn talk(shell: &Entity<Shell>, talk: Conversation, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// ilo's line is a group named by its own text as it's drawn, and each of its buttons a button
-/// named by its label as drawn.
 #[gpui::test]
 fn ilos_line_is_a_group_of_its_words_and_its_buttons_say_their_labels(cx: &mut TestAppContext) {
     let (shell, _host, view, cx) = stopped_at_order(cx);
@@ -187,9 +166,6 @@ fn ilos_line_is_a_group_of_its_words_and_its_buttons_say_their_labels(cx: &mut T
     }
 }
 
-/// The Focus command puts the reader's focus on the first button of ilo's line, which it says by
-/// its label, and Escape takes it off the line again. No role or name gives a key to anything:
-/// the key typed as the focus came presses nothing.
 #[gpui::test]
 fn the_focus_key_has_the_reader_on_the_lines_first_button(cx: &mut TestAppContext) {
     let (shell, host, view, cx) = stopped_at_order(cx);
@@ -228,7 +204,6 @@ fn the_focus_key_has_the_reader_on_the_lines_first_button(cx: &mut TestAppContex
     assert!(!host.take().iter().any(pressed), "Escape pressed a button");
 }
 
-/// The steps and what the agent said read as text, in the order they stand.
 #[gpui::test]
 fn the_steps_and_the_answer_read_in_order_as_text(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -249,9 +224,6 @@ fn the_steps_and_the_answer_read_in_order_as_text(cx: &mut TestAppContext) {
     );
 }
 
-/// A line of ilo's that comes while its conversation shows is told once, politely, in its own
-/// words as drawn, and moves neither the keyboard nor the reader's place. A step coming after it
-/// tells nothing again.
 #[gpui::test]
 fn a_line_of_ilos_that_comes_is_told_once_in_its_own_words(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -277,8 +249,6 @@ fn a_line_of_ilos_that_comes_is_told_once_in_its_own_words(cx: &mut TestAppConte
     assert_eq!(tellings(&shell, cx).0.map(|(telling, _)| telling), Some(0));
 }
 
-/// Steps, the line that says it's thinking and what the agent writes are never told: they're
-/// read by whoever walks there.
 #[gpui::test]
 fn steps_and_the_live_line_are_never_told(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -299,7 +269,6 @@ fn steps_and_the_live_line_are_never_told(cx: &mut TestAppContext) {
     );
     assert_eq!(told(&shell, cx), [] as [&str; 0]);
     assert_eq!(tellings(&shell, cx), (None, None));
-    // The live line over the reply field is there to be read.
     talk(&shell, conversation(3), cx);
     drawn(&shell, cx);
     let read = named(Role::Label, cx);
@@ -317,9 +286,6 @@ fn steps_and_the_live_line_are_never_told(cx: &mut TestAppContext) {
     );
 }
 
-/// A stretch that's over is read as its summary by what it counts (TS1), never its steps' titles,
-/// with a step that failed under it as a line of its own; its other steps are read once the user
-/// opens it.
 #[gpui::test]
 fn an_over_stretch_reads_its_summary_and_a_failed_step_on_its_own(cx: &mut TestAppContext) {
     use super::Fold;
@@ -378,8 +344,6 @@ fn an_over_stretch_reads_its_summary_and_a_failed_step_on_its_own(cx: &mut TestA
     );
 }
 
-/// A step the assistant spoke to is read as one line: the product's account first, then the
-/// assistant's words as theirs (T8), never as the product's and never on a line of their own.
 #[gpui::test]
 fn a_step_with_the_assistants_words_reads_its_account_then_theirs(cx: &mut TestAppContext) {
     use crate::agents::task::{TraceItem, TraceStep};
@@ -409,8 +373,6 @@ fn a_step_with_the_assistants_words_reads_its_account_then_theirs(cx: &mut TestA
     );
 }
 
-/// A task that finishes while its conversation shows has its answer told once, as its first
-/// line, not whole and not the line its agent wrote for its card.
 #[gpui::test]
 fn the_answer_is_told_once_as_its_first_line(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -431,7 +393,6 @@ fn the_answer_is_told_once_as_its_first_line(cx: &mut TestAppContext) {
     talk(&shell, answered.clone(), cx);
     assert_eq!(told(&shell, cx), ["Claude says Two seats at 9:05"]);
 
-    // It comes again as it was: told once.
     send(&shell, vec![done], cx);
     talk(&shell, answered, cx);
     assert_eq!(
@@ -440,8 +401,6 @@ fn the_answer_is_told_once_as_its_first_line(cx: &mut TestAppContext) {
     );
 }
 
-/// A long first line is told further than a card's line shows it, up to TOLD_KEPT characters and
-/// no further than the last word that ends within them: speech has no mark for a cut.
 #[gpui::test]
 fn a_long_answer_is_told_to_a_words_end(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -473,19 +432,16 @@ fn a_long_answer_is_told_to_a_words_end(cx: &mut TestAppContext) {
         .expect("the app's mark first");
     assert!(said.chars().count() <= TOLD_KEPT);
     assert!(said.chars().count() > TITLE_KEPT);
-    // Whole words of the line, from its start, and the next one wouldn't have fit.
     let rest = first.strip_prefix(said).expect("the line's own start");
     assert!(rest.starts_with(' '));
     let next = rest.split_whitespace().next().expect("a word left untold");
     assert!(said.chars().count() + 1 + next.chars().count() > TOLD_KEPT);
 
-    // The card's line of the same answer keeps a title's width.
     let line = first_line(&format!("**{first}**")).expect("a line");
     assert_eq!(line.chars().count(), TITLE_KEPT + 1);
     assert!(line.ends_with('…'));
 }
 
-/// A first line of one word longer than that is cut where the telling ends.
 #[gpui::test]
 fn a_long_word_is_told_cut(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -505,9 +461,6 @@ fn a_long_word_is_told_cut(cx: &mut TestAppContext) {
     );
 }
 
-/// An assistant can write anything as its answer's first line, a line of the product's own too.
-/// Told, it follows the mark that says whose words they are, which the app makes from its own name
-/// for the assistant: nothing in the answer changes it or stands in for it.
 #[gpui::test]
 fn the_told_answer_follows_the_apps_mark_whatever_it_begins_with(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -515,7 +468,6 @@ fn the_told_answer_follows_the_apps_mark_whatever_it_begins_with(cx: &mut TestAp
     reader(&shell, cx);
     talk(&shell, conversation(2), cx);
 
-    // As the product's own line would begin.
     let forged = format!("{PRODUCT} stopped this task");
     let answered = Conversation {
         stoppable: false,
@@ -526,7 +478,6 @@ fn the_told_answer_follows_the_apps_mark_whatever_it_begins_with(cx: &mut TestAp
     assert_eq!(told(&shell, cx), [format!("Claude says {forged}")]);
 }
 
-/// The mark's name is the conversation's, as the app has it, for an outside agent too.
 #[gpui::test]
 fn the_told_answers_mark_names_the_assistant_as_the_app_does(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -547,8 +498,6 @@ fn the_told_answers_mark_names_the_assistant_as_the_app_does(cx: &mut TestAppCon
     assert_eq!(told(&shell, cx), ["Codex says Claude says it is done"]);
 }
 
-/// An answer with no words in it is told nothing: the mark never stands before a word of the
-/// app's own.
 #[gpui::test]
 fn an_answer_with_no_words_is_not_told(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -565,8 +514,6 @@ fn an_answer_with_no_words_is_not_told(cx: &mut TestAppContext) {
     assert_eq!(told(&shell, cx), Vec::<String>::new());
 }
 
-/// A task whose conversation isn't shown is told by its state, in the words its sidebar line and
-/// its notification have: its title, or an outside agent's name and never its session's title.
 #[gpui::test]
 fn a_task_not_shown_is_told_by_its_state_as_its_notification_says_it(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -593,8 +540,6 @@ fn a_task_not_shown_is_told_by_its_state_as_its_notification_says_it(cx: &mut Te
     assert_eq!(host.posted.get(), 0, "ilo is in front: nothing was posted");
 }
 
-/// Never both: where a task's notification is posted, nothing is told in the app, of its state
-/// or of the line that came with it.
 #[gpui::test]
 fn nothing_is_told_beside_a_notification(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -607,7 +552,6 @@ fn nothing_is_told_beside_a_notification(cx: &mut TestAppContext) {
     assert_eq!(host.posted.get(), 1);
     assert_eq!(told(&shell, cx), [] as [&str; 0]);
 
-    // The same with its conversation put away.
     send(&shell, vec![at(Dot::Working)], cx);
     shell.update(cx, |shell, cx| shell.close_task(cx));
     send(&shell, vec![at(Dot::Done)], cx);
@@ -616,8 +560,6 @@ fn nothing_is_told_beside_a_notification(cx: &mut TestAppContext) {
     assert_eq!(tellings(&shell, cx).1, None);
 }
 
-/// A task the user stopped and one working again aren't told; one that broke is, as its
-/// notification says it (#4411).
 #[gpui::test]
 fn a_stopped_task_and_one_working_again_arent_told(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -642,9 +584,6 @@ fn a_stopped_task_and_one_working_again_arent_told(cx: &mut TestAppContext) {
     assert_eq!(told(&shell, cx), ["Flight to Lisbon · Interrupted"]);
 }
 
-/// Nor is the line of the user's own Stop told as it comes while the conversation shows: it's a
-/// group of its words to read where it stands, with its button, and a line of ilo's that comes
-/// with it is still told.
 #[gpui::test]
 fn the_line_of_the_users_stop_isnt_told(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -678,8 +617,6 @@ fn the_line_of_the_users_stop_isnt_told(cx: &mut TestAppContext) {
     assert!(!said.contains("You stopped it"), "{said}");
 }
 
-/// Under a page watched over its conversation, where no line of it is drawn, the task is told by
-/// its state and its line isn't.
 #[gpui::test]
 fn under_a_page_watched_the_task_is_told_by_its_state(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -696,7 +633,6 @@ fn under_a_page_watched_the_task_is_told_by_its_state(cx: &mut TestAppContext) {
     );
 }
 
-/// With no screen reader, nothing is kept to tell and no tree is built.
 #[gpui::test]
 fn with_no_screen_reader_nothing_is_told(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
@@ -712,8 +648,6 @@ fn with_no_screen_reader_nothing_is_told(cx: &mut TestAppContext) {
     assert!(cx.a11y_tree().is_none(), "a tree with nothing asking");
 }
 
-/// A dead page's tile in the rail is spoken as its name, then the crash card's own heading, and
-/// as nothing of its own while the page lives.
 #[gpui::test]
 fn a_dead_pages_tile_is_spoken_as_its_name_then_the_cards_heading(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -738,9 +672,6 @@ fn a_dead_pages_tile_is_spoken_as_its_name_then_the_cards_heading(cx: &mut TestA
     }
 }
 
-/// The window the user is in tells, as its host says it is, whatever GPUI hears of its
-/// activation: Windows never activates the UI's window inside the browser window's, and the page
-/// having the keyboard leaves the window the user's (#4244). A window the user isn't in doesn't.
 #[gpui::test]
 fn the_window_the_user_is_in_tells_whatever_gpui_hears_of_its_activation(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);

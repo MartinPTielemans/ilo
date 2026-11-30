@@ -1,6 +1,3 @@
-//! The link target's plate on the shell: which page it's for, when it goes, and which corner of
-//! the card it's in, on a host that records what the shell asks.
-
 use std::{rc::Rc, time::Duration};
 
 use gpui::{Entity, TestAppContext, VisualTestContext, point, px, size};
@@ -10,7 +7,6 @@ use crate::{
     shell::{Folders, Shell, recorder::Recorder},
 };
 
-/// A window showing tab 10 of a Space with tabs 10 and 20, 1000 × 700.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
     let host = Rc::new(Recorder::default());
     let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(host.clone(), cx));
@@ -51,7 +47,6 @@ fn target() -> Target {
     }
 }
 
-/// An address of `path` repeated, too long for half the card, which the whole card holds.
 fn long(path: &str) -> Target {
     Target {
         text: format!("example.com/{}", path.repeat(16)).into(),
@@ -59,7 +54,6 @@ fn long(path: &str) -> Target {
     }
 }
 
-/// What the shell asked of the plate since the last time.
 fn plates(host: &Recorder) -> Vec<String> {
     host.take()
         .into_iter()
@@ -67,7 +61,6 @@ fn plates(host: &Recorder) -> Vec<String> {
         .collect()
 }
 
-/// What the shell asked of the plate in the next `time`.
 fn after(cx: &mut VisualTestContext, host: &Recorder, time: Duration) -> Vec<String> {
     cx.executor().advance_clock(time);
     cx.run_until_parked();
@@ -97,12 +90,10 @@ fn the_plate_hides_when_the_pointer_leaves_the_link(cx: &mut TestAppContext) {
         shell.link_target_changed(10, Some(target()), cx)
     });
     plates(&host);
-    // The report of a tab that isn't the plate's leaves it be.
     shell.update(cx, |shell, cx| shell.link_target_changed(20, None, cx));
     assert!(plates(&host).is_empty());
     shell.update(cx, |shell, cx| shell.link_target_changed(10, None, cx));
     assert_eq!(plates(&host), ["link target none"]);
-    // Nothing shows, so nothing more is asked.
     shell.update(cx, |shell, cx| shell.link_target_changed(10, None, cx));
     assert!(plates(&host).is_empty());
 }
@@ -148,13 +139,11 @@ fn the_plate_moves_aside_near_the_pointer(cx: &mut TestAppContext) {
     let frame = host.link_frame.get().expect("the plate has a place");
     let (inside, far) = (frame.center(), point(px(500.), px(100.)));
 
-    // Away from it, it stays.
     shell.update(cx, |shell, cx| {
         shell.link_pointer(far.x.into(), far.y.into(), cx)
     });
     assert!(plates(&host).is_empty());
 
-    // On it, it goes to the card's other corner.
     shell.update(cx, |shell, cx| {
         shell.link_pointer(inside.x.into(), inside.y.into(), cx)
     });
@@ -165,13 +154,11 @@ fn the_plate_moves_aside_near_the_pointer(cx: &mut TestAppContext) {
         "the plate stayed in the left corner"
     );
 
-    // The pointer is on the left plate's place now, which is not near the right one, so it stays.
     shell.update(cx, |shell, cx| {
         shell.link_pointer(inside.x.into(), inside.y.into(), cx)
     });
     assert!(plates(&host).is_empty());
 
-    // Near the right one, it goes back.
     let back = moved.center();
     shell.update(cx, |shell, cx| {
         shell.link_pointer(back.x.into(), back.y.into(), cx)
@@ -194,12 +181,10 @@ fn a_new_link_keeps_the_side_and_leaving_it_forgets_it(cx: &mut TestAppContext) 
         shell.link_pointer(inside.x.into(), inside.y.into(), cx)
     });
     plates(&host);
-    // The pointer goes from one link to the next: the plate is still where it moved to.
     shell.update(cx, |shell, cx| {
         shell.link_target_changed(10, Some(target()), cx)
     });
     assert_eq!(plates(&host), ["link target example.com/docs right"]);
-    // Off the links, the next one starts on the left again.
     shell.update(cx, |shell, cx| shell.link_target_changed(10, None, cx));
     shell.update(cx, |shell, cx| {
         shell.link_target_changed(10, Some(target()), cx)
@@ -233,7 +218,6 @@ fn resting_on_a_link_shows_its_whole_address(cx: &mut TestAppContext) {
     let whole = host.link_frame.get().expect("the plate has a place");
     assert!(whole.size.width > rest.size.width, "the plate didn't grow");
     assert_eq!(whole.left(), rest.left(), "the plate left its corner");
-    // Once is all.
     assert!(after(cx, &host, WHOLE_AFTER).is_empty());
 }
 
@@ -246,7 +230,6 @@ fn leaving_the_link_ends_the_wait(cx: &mut TestAppContext) {
     after(cx, &host, WHOLE_AFTER / 2);
     shell.update(cx, |shell, cx| shell.link_target_changed(10, None, cx));
     assert_eq!(after(cx, &host, WHOLE_AFTER), ["link target none"]);
-    // The next link waits again from its start.
     shell.update(cx, |shell, cx| {
         shell.link_target_changed(10, Some(long("docs/")), cx)
     });
@@ -269,7 +252,6 @@ fn the_same_link_again_keeps_its_wait_and_another_starts_one(cx: &mut TestAppCon
     let whole = after(cx, &host, WHOLE_AFTER / 2);
     assert!(whole.len() == 1 && !whole[0].contains('…'), "{whole:?}");
 
-    // While it shows, the next link has its whole address at once, as Chrome's status bubble does.
     let next = long("api/");
     shell.update(cx, |shell, cx| {
         shell.link_target_changed(10, Some(next.clone()), cx)
@@ -286,14 +268,12 @@ fn a_link_that_fits_waits_for_nothing(cx: &mut TestAppContext) {
     });
     plates(&host);
     assert!(after(cx, &host, WHOLE_AFTER).is_empty());
-    // It's no whole plate either: the next long link starts cut.
     shell.update(cx, |shell, cx| {
         shell.link_target_changed(10, Some(long("docs/")), cx)
     });
     assert!(plates(&host)[0].contains('…'));
 }
 
-/// What the shell asked of the core's link cards since the last time.
 fn cards(host: &Recorder) -> Vec<String> {
     host.take()
         .into_iter()

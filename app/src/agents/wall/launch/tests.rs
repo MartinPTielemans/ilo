@@ -1,10 +1,5 @@
-//! The files wall's launcher, started as the runner starts it, around stand-ins: the system's
-//! shell and tools in folders the tests make, under rules the tests write. No assistant, no folder
-//! of the user's, no window and nothing the system asks the user.
-
 use super::*;
 
-/// Rules that allow everything, which each test's own lines then take from.
 const OPEN: &str = "(version 1)(allow default)";
 
 fn rules(text: &str) -> Rules {
@@ -14,7 +9,6 @@ fn rules(text: &str) -> Rules {
     }
 }
 
-/// Rules whose hand-off is `total` bytes, padded with a comment.
 fn rules_of(total: usize) -> Rules {
     let empty = handoff(&rules(&format!("{OPEN}\n;")), &[]).unwrap().len();
     rules(&format!("{OPEN}\n;{}", "x".repeat(total - empty)))
@@ -52,7 +46,6 @@ fn a_hand_off_fits_up_to_the_cap_and_not_a_byte_over() {
         Some(HANDOFF_MAX)
     );
     assert_eq!(handoff(&rules_of(HANDOFF_MAX + 1), &[]), None);
-    // Refused where the wall is made, so nothing is ever started for it.
     assert_eq!(
         Wall::inside(&rules_of(HANDOFF_MAX + 1), &[]).unwrap_err(),
         WallRefused::Failed(TOO_LONG.into())
@@ -78,9 +71,6 @@ fn a_hand_off_the_launcher_would_refuse_is_never_written() {
     assert_eq!(handoff(&open, &names), None);
 }
 
-/// A program found by a link starts in its box by the path the box's rules were checked against,
-/// the link's target, never the link: the rules name no link, and inside the box the system won't
-/// read one to start what it points to (#4494). Its own name is that path too.
 #[cfg(unix)]
 #[test]
 fn a_program_found_by_a_link_starts_as_the_program_its_rules_name() {
@@ -121,7 +111,6 @@ mod walled {
     use crate::agents::runner::{Cli, Launch, Out, Process, Server};
     use crate::agents::wall::leftovers;
 
-    /// A folder of the test's own, by its real path, as rules name paths. Gone with the test.
     struct Folder(PathBuf);
 
     impl Folder {
@@ -141,7 +130,6 @@ mod walled {
             self.0.display().to_string()
         }
 
-        /// A script of the test's, to run as a program.
         fn script(&self, name: &str, text: &str) -> PathBuf {
             let script = self.join(name);
             std::fs::write(&script, text).unwrap();
@@ -166,7 +154,6 @@ mod walled {
         Wall::inside(&rules, kept).unwrap()
     }
 
-    /// A wall whose launcher is `program`, handed `handoff` as it is.
     fn wall_with(program: PathBuf, handoff: Vec<u8>) -> Wall {
         Wall {
             started: SystemTime::now(),
@@ -179,7 +166,6 @@ mod walled {
         }
     }
 
-    /// A hand-off the writer wouldn't write, for the launcher to refuse.
     fn raw(version: u32, body: &[u8]) -> Wall {
         let mut whole = b"ILOW".to_vec();
         whole.extend(version.to_le_bytes());
@@ -195,7 +181,6 @@ mod walled {
         written
     }
 
-    /// A body with these rules, no parameter and these names, each written as it comes.
     fn body(rules: &[u8], kept: &[&[u8]]) -> Vec<u8> {
         let mut body = text(rules);
         body.extend(0u32.to_le_bytes());
@@ -212,8 +197,6 @@ mod walled {
         err: String,
     }
 
-    /// Starts `program` inside `wall` as the runner does, its input closed behind the hand-off,
-    /// and answers how the wall went up and all the program wrote.
     fn run_in(wall: &Wall, program: &str, args: &[&str], environment: &[(&str, &str)]) -> Ran {
         let mut command = wall.command(Path::new(program));
         command
@@ -269,8 +252,6 @@ mod walled {
 
     #[test]
     fn a_parameter_with_a_space_a_plus_and_a_dot_reaches_the_system_whole() {
-        // The twin's name is one the first's would match if any of the three were read as a
-        // pattern's, or the name cut at its space.
         let (named, twin) = (Folder::new("a b+c.d"), Folder::new("a bbcxd"));
         let rules = format!(
             "{OPEN}(deny file-write*)(allow file-write* \
@@ -291,8 +272,6 @@ mod walled {
         std::fs::create_dir(&real).unwrap();
         std::os::unix::fs::symlink(&real, &link).unwrap();
         let rules = format!("{OPEN}(deny file-write*)(allow file-write* (subpath (param \"IN\")))");
-        // The system asks its rules by a path's real name, and the launcher hands a parameter on
-        // as it came: who names the folder gives its real name, or the rule allows nothing.
         for (given, said) in [(&link, "unwritten\n"), (&real, "wrote\n")] {
             let wall = wall(&rules, &[("IN", given)], &[]);
             for by in [&real, &link] {
@@ -310,7 +289,6 @@ mod walled {
         let ports = [&port, &other_port].map(|each| each.local_addr().unwrap().port().to_string());
         let folder = Folder::new("net");
         let (socket_path, other_path) = (folder.join("one"), folder.join("other"));
-        // Each socket answers a caller by hanging up, which is all the stand-in waits for.
         let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let answering = [&socket_path, &other_path].map(|path| {
             let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
@@ -341,7 +319,6 @@ mod walled {
             &socket,
             &other_socket,
         ];
-        // Outside a wall all four answer, so a refusal inside one is the wall's.
         let outside = crate::child::command("/bin/sh")
             .args(args)
             .output()
@@ -372,13 +349,11 @@ mod walled {
         let environment = [("WALL_KEPT", "as given"), ("WALL_DROPPED", "1")];
         let ran = run_in(&wall, "/usr/bin/env", &[], &environment);
         assert_eq!(ran.risen, Ok(()));
-        // Not PATH or HOME either, which the tests' own environment has.
         assert_eq!(ran.out, "WALL_KEPT=as given\n");
     }
 
     #[test]
     fn a_program_inherits_no_handle_but_the_standard_three() {
-        // A handle the app has open when a program starts, not marked to close as it does.
         let null = std::fs::File::open("/dev/null").unwrap();
         // SAFETY: a copy of a handle held open, closed below.
         let stray = unsafe { libc::fcntl(null.as_raw_fd(), libc::F_DUPFD, 200) };
@@ -396,7 +371,6 @@ mod walled {
         // SAFETY: the copy made above.
         unsafe { libc::close(stray) };
         assert_eq!(ran.risen, Ok(()));
-        // Nor the two the launcher opened for its own call, which would be 3 and 4.
         assert_eq!(ran.out, "");
     }
 
@@ -410,7 +384,6 @@ mod walled {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         let (mut child, rising) = wall.start(&mut command).unwrap();
-        // Right behind the hand-off, before the launcher has read either.
         let mut input = child.stdin.take().unwrap();
         input.write_all(b"behind the hand-off\n").unwrap();
         assert_eq!(rising.unwrap().risen(), Ok(()));
@@ -433,7 +406,6 @@ mod walled {
         let args = ["-p", OPEN, "/bin/sh", "-c", write, "sh", &outside.text()];
         let ran = run(&wall, "/usr/bin/sandbox-exec", &args);
         assert_eq!(ran.risen, Ok(()));
-        // The system puts no second set of rules on a process inside one, so nothing ran at all.
         assert_eq!(ran.out, "");
         assert!(!outside.join("made").exists());
     }
@@ -448,7 +420,6 @@ mod walled {
             "sh",
             &marker.display().to_string(),
         ];
-        // A fault in the text, and a parameter the rules use that nothing gave.
         let fault = wall(
             &format!("{OPEN}(deny file-write* (subpath"),
             &[("OUT", &folder.0)],
@@ -462,8 +433,6 @@ mod walled {
         for wall in [fault, missing] {
             let ran = run(&wall, "/bin/sh", &touch);
             assert_eq!(ran.risen, refused(sentence(114)));
-            // The system's library says what it found, with the rules' text: not on the handle
-            // the assistant's last words are kept from.
             assert_eq!((ran.out.as_str(), ran.err.as_str()), ("", ""));
             assert!(!marker.exists());
             let said = format!("{:?}", ran.risen);
@@ -471,9 +440,6 @@ mod walled {
         }
     }
 
-    /// Under rules that keep a folder out, a program found by a link there to one inside starts,
-    /// as the box's own program does (#4494); one found by a link inside to one kept out is the
-    /// launcher's no, as it always was. Only the path started changes: the rules are the same.
     #[test]
     fn a_program_found_by_a_link_starts_only_where_its_target_is_allowed() {
         let (inside, outside) = (Folder::new("found-in"), Folder::new("found-out"));
@@ -504,13 +470,11 @@ mod walled {
     #[test]
     fn a_program_that_cannot_start_is_the_launchers_no() {
         let wall = wall(OPEN, &[], &["PATH"]);
-        // Not there, and one by a name alone, which a PATH would have to find.
         for program in ["/nonexistent/stand-in", "sh", "bin/sh"] {
             let ran = run_in(&wall, program, &["-c", "echo ran"], &[("PATH", "/bin")]);
             assert_eq!(ran.risen, refused(sentence(115)), "{program}");
             assert_eq!((ran.out.as_str(), ran.err.as_str()), ("", ""));
         }
-        // And none at all.
         let Some(launcher) = &wall.launcher else {
             panic!("a walled start")
         };
@@ -547,7 +511,6 @@ mod walled {
             ),
             ("an empty name", raw(VERSION, &body(open, &[b""]))),
         ];
-        // Not its mark at the start, less than its length says, and a length over the cap.
         let Some(Launcher { handoff, .. }) = raw(VERSION, &good).launcher else {
             unreachable!()
         };
@@ -565,7 +528,6 @@ mod walled {
             assert_eq!(ran.risen, refused(sentence(112)), "{what}");
             assert_eq!((ran.out.as_str(), ran.err.as_str()), ("", ""), "{what}");
         }
-        // The same body as the writer makes it goes up.
         let ran = run(&raw(VERSION, &good), "/bin/sh", &["-c", "echo ran"]);
         assert_eq!((ran.risen, ran.out.as_str()), (Ok(()), "ran\n"));
     }
@@ -575,7 +537,6 @@ mod walled {
         let wall = Wall::inside(&rules_of(HANDOFF_MAX), &[]).unwrap();
         let ran = run(&wall, "/bin/sh", &["-c", "echo ran"]);
         assert_eq!((ran.risen, ran.out.as_str()), (Ok(()), "ran\n"));
-        // More than any pipe takes at once isn't waited for: the launcher is ended, unstarted.
         let Some(Launcher { program, handoff }) = wall.launcher else {
             unreachable!()
         };
@@ -637,9 +598,6 @@ mod walled {
         assert!(libraries[0].starts_with("/usr/lib/libSystem.B.dylib "));
     }
 
-    /// A mark on a watch's queue, or a look for it: an event of the test's own that never
-    /// fires. Tests run side by side and a closed queue's number is the next one's, so the number
-    /// alone says nothing, and a count of the process's descriptors is other tests' too.
     fn mark(queue: i32, mark: usize, flags: u16) -> bool {
         let change = libc::kevent {
             ident: mark,
@@ -654,7 +612,6 @@ mod walled {
         unsafe { libc::kevent(queue, &change, 1, none, 0, std::ptr::null()) == 0 }
     }
 
-    /// Marks the queue `rising` waits on, and answers a look that says whether it's still open.
     fn open_queue(rising: &Rising) -> impl Fn() -> bool + use<> {
         static MARKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
         let State::Watched(watch) = &rising.0 else {
@@ -663,13 +620,11 @@ mod walled {
         let queue = watch.descriptor();
         let made = MARKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         assert!(mark(queue, made, libc::EV_ADD));
-        // Enabling an event finds it only where it was added.
         move || mark(queue, made, libc::EV_ENABLE)
     }
 
     #[test]
     fn the_watch_is_on_before_the_hand_off_and_closed_after_its_one_answer() {
-        // A start that execs and one that fails, each by its own queue.
         for (program, risen) in [
             ("/bin/sh", Ok(())),
             ("/nonexistent", refused(sentence(115))),
@@ -681,7 +636,6 @@ mod walled {
             let watch = watch::watch(child.id())
                 .unwrap()
                 .expect("a launcher that waits");
-            // It waits for its hand-off: nothing it did is there to read, least of all an exec.
             assert!(!watch.pending());
             let Some(Launcher { handoff, .. }) = &wall.launcher else {
                 unreachable!()
@@ -703,7 +657,6 @@ mod walled {
             .stdin(Stdio::piped())
             .spawn()
             .unwrap();
-        // Ended, and not yet waited for, as a launcher that fails at once is.
         // SAFETY: waitid writes the one record, and WNOWAIT leaves the child for `give`.
         unsafe {
             let mut ended: libc::siginfo_t = std::mem::zeroed();
@@ -716,8 +669,6 @@ mod walled {
         assert_eq!(rising.risen(), refused(sentence(114)));
     }
 
-    /// A launcher that reads what it's given and never becomes anything. Not `/bin/sh`, which on
-    /// macOS execs the shell it stands for, and an exec after the watch is a launcher that rose.
     fn hung(folder: &Folder) -> Wall {
         let script = folder.script("hung", "#!/bin/bash\nwhile read -r line; do :; done\n");
         wall_with(script, handoff(&rules(OPEN), &[]).unwrap())
@@ -740,7 +691,6 @@ mod walled {
     }
 
     fn launch(folder: &Folder, wall: Wall) -> Launch {
-        // What the runner sends first is a line of JSON that says it's the user's.
         let stand_in = folder.script(
             "stand-in",
             "#!/bin/sh\nread -r line\ncase \"$line\" in *'\"type\":\"user\"'*) echo first >&2 ;; esac\n",
@@ -766,7 +716,6 @@ mod walled {
         }
     }
 
-    /// All a run says, to its end.
     fn said(
         mut events: futures::channel::mpsc::UnboundedReceiver<crate::agents::runner::Event>,
     ) -> Vec<Out> {
@@ -781,7 +730,6 @@ mod walled {
         outs
     }
 
-    /// A wall whose rules allow its place's mark and no other of ilo's, as a task's do.
     fn placed(folder: &Folder, text: &str) -> Wall {
         let place = Arc::new(leftovers::Place::make(&folder.join("places")).unwrap());
         let mark = Path::new(place.mark().as_cstr().to_str().unwrap()).to_path_buf();
@@ -798,17 +746,12 @@ mod walled {
         let launch = launch(&folder, placed(&folder, MARKED));
         let (events, heard) = futures::channel::mpsc::unbounded();
         let _process = Process::start(&launch, "task-1", "Hello", events).unwrap();
-        // The first message went in behind the hand-off and reached the stand-in whole.
         assert_eq!(
             said(heard),
             [Out::Walled(Ok(())), Out::Gone("first\n".into())]
         );
     }
 
-    /// The system's word is the control: rules that allow every name, the control too, aren't a
-    /// wall it places the program inside, and neither is a wall with no place, whose rules allow
-    /// a mark that isn't its own. Both are rules the system takes, so it's the control that
-    /// refuses each.
     #[test]
     fn the_runner_starts_nothing_the_system_doesnt_place_inside_its_wall() {
         let folder = Folder::new("runner-outside");
@@ -831,7 +774,6 @@ mod walled {
         let folder = Folder::new("runner-refused");
         let launch = launch(&folder, wall(&format!("{OPEN}(deny"), &[], &[]));
         let (events, heard) = futures::channel::mpsc::unbounded();
-        // Its first message has no reader, which is no second failure of the start.
         let _process = Process::start(&launch, "task-1", "Hello", events).unwrap();
         assert_eq!(
             said(heard),

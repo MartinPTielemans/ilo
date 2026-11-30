@@ -1,9 +1,4 @@
-# Fails when a pull request makes AGENTS.md and the docs it links to larger than on its base
-# (tools/agent-context.sh). To accept growth on purpose, a maintainer adds the
-# agent-context-increase label. A release's squash PR passes without it, as the PRs it folds each
-# passed here already (#2203): one commit on batch/<the version after the base's>, or on a replay's
 # batch/<that version>-<N>, from this repository. Adapted from T3 Code
-# (https://github.com/pingdotgg/t3code, MIT) at commit 570d4b03eef879bd60be3d74444046858c94dacd.
 name: Agent Context Budget
 
 on:
@@ -17,9 +12,6 @@ on:
 
 permissions: {}
 
-# Only the agent-context-increase label changes the answer, but a trigger can't pick a label, so
-# another label starts a run too. That run skips its job, in a group of its own: in the PR's group it
-# would cancel the run in progress, which the merge queue reads as a failure (#1506).
 concurrency:
   group: agent-context-budget-${{ github.event.pull_request.number }}${{ github.event.label && github.event.label.name != 'agent-context-increase' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
@@ -38,13 +30,11 @@ jobs:
       COMMITS: ${{ github.event.pull_request.commits }}
       SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-      # The merge commit and its first parent, the base. Nothing is built or run but the measure.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
 
-      # A report, never a limit, until the list is short (#2565): it fails only if the tool does.
       - name: Source files over 2,000 lines
         run: |
           tools/agent-context-test.sh
@@ -66,10 +56,6 @@ jobs:
             echo "Accepted by the agent-context-increase label."
             exit 0
           fi
-          # A release's squash PR is named for the release it makes, the one after the base's
-          # version, so each release has one such branch, and one commit, which a lane's PR isn't.
-          # A squash replayed as a new commit goes on a new branch, never a force-push, so the name
-          # may end in -<N>, digits only.
           version=$(git show HEAD^1:app/Cargo.toml | sed -n 's/^version = "\([0-9.]*\)"$/\1/p' | head -1)
           IFS=. read -r major minor patch <<<"$version"
           release=${HEAD_REF#batch/}

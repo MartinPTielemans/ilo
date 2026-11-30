@@ -46,7 +46,6 @@ describe("runsIlo", () => {
   it("is true on a computer", () => {
     expect(runsIlo(MAC, 0)).toBe(true);
     expect(runsIlo("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0", 0)).toBe(true);
-    // A laptop with a touch screen is still a computer.
     expect(runsIlo("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0", 10)).toBe(true);
     expect(runsIlo("Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0")).toBe(
       true,

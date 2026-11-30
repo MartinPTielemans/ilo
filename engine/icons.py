@@ -26,13 +26,11 @@ PNG = b"\x89PNG\r\n\x1a\n"
 
 
 def resources(pe):
-    """{type: {name: data}}, a name being a string or an int ID, each of a name's first language."""
     if pe[:2] != b"MZ":
         sys.exit("not a Windows executable or library")
     header = struct.unpack_from("<I", pe, 0x3C)[0]
     sections_count, optional_size = struct.unpack_from("<H12xH", pe, header + 6)
     optional = header + 24
-    # The resource table is the third data directory, after PE32's 96 or PE32+'s 112 bytes.
     directories = optional + (112 if struct.unpack_from("<H", pe, optional)[0] == 0x20B else 96)
     root_rva = struct.unpack_from("<I", pe, directories + 16)[0]
     sections = []
@@ -80,7 +78,6 @@ def describe(images):
 
 
 def group_images(table, name):
-    """The group's images as (width, height, data), as an .ico's are."""
     group = table[RT_GROUP_ICON][name]
     count = struct.unpack_from("<H", group, 4)[0]
     images = []
@@ -101,7 +98,6 @@ def ico_images(path):
 
 
 def pixels(png):
-    """A PNG's width, height and RGBA rows, or None for one that isn't 8-bit RGBA, as ilo's are."""
     if png[:8] != PNG or len(png) < 33:
         return None
     width, height, depth, kind, _, _, interlace = struct.unpack_from(">IIBBBBB", png, 16)
@@ -150,8 +146,6 @@ def encoded(width, height, rgba):
 
 
 def halved(width, height, rgba):
-    """Each 2x2 block as one pixel, its colour weighted by alpha, so the transparent corners'
-    colour doesn't darken the plate's edge."""
     stride, out = width * 4, bytearray()
     for y in range(0, height, 2):
         for x in range(0, stride, 8):
@@ -166,7 +160,6 @@ def halved(width, height, rgba):
 
 
 def ico_png(ico, size):
-    """The .ico's image at size as a PNG: its own, or its image at twice the size halved."""
     images = {w: data for w, h, data in ico_images(ico) if w == h and data[:8] == PNG}
     if size in images:
         return images[size]
@@ -176,7 +169,6 @@ def ico_png(ico, size):
 
 
 def pak_resources(pak):
-    """A .pak's resources, as ui/base/resource/data_pack.cc reads version 4 and 5."""
     version = struct.unpack_from("<I", pak)[0]
     if version == 5:
         (count, aliases), at = struct.unpack_from("<HH", pak, 8), 12
@@ -186,8 +178,6 @@ def pak_resources(pak):
         sys.exit(f"a .pak of version {version}, not 4 or 5")
     table = [struct.unpack_from("<HI", pak, at + 6 * i)[1] for i in range(count + 1)]
     found = [bytes(pak[start:end]) for start, end in zip(table, table[1:])]
-    # Version 5 keeps a resource identical to another once, and an alias names that one's entry, as
-    # two logos of the same size are once ilo's icon is both.
     at += 6 * (count + 1)
     return found + [found[struct.unpack_from("<HH", pak, at + 4 * i)[1]] for i in range(aliases)]
 
@@ -199,7 +189,6 @@ def check_pak(path, ico, sizes):
     ok = True
     for size in sorted(set(sizes)):
         want = pixels(ico_png(ico, size))
-        # Compared as pixels: grit can add a chunk to a PNG it scales, and zlib's bytes can differ.
         have = sum(1 for png in found if png[:8] == PNG and len(png) >= 24
                    and struct.unpack_from(">II", png, 16) == (size, size) and pixels(png) == want)
         wanted = sizes.count(size)
@@ -212,7 +201,6 @@ def check_group(path, group, ico):
     with open(path, "rb") as file:
         with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as pe:
             table = resources(pe)
-    # In the table's order, names and then IDs, which is how Explorer counts them.
     names = list(table.get(RT_GROUP_ICON, {}))
     if group is None:
         for index, name in enumerate(names):

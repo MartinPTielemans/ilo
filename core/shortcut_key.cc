@@ -8,7 +8,6 @@ namespace browser_core {
 
 namespace {
 
-// The split keys, each with the web's code for its place on the US layout.
 constexpr std::array<std::pair<char, const char*>, 3> kSplitKeys = {{
     {'[', "BracketLeft"},
     {']', "BracketRight"},
@@ -21,7 +20,7 @@ bool IsSplitKey(const std::string& key) {
          });
 }
 
-}  // namespace
+}
 
 bool SplitKeysHeld(const HeldKeys& held, KeysPlatform platform) {
   switch (platform) {
@@ -36,7 +35,6 @@ bool SplitKeysHeld(const HeldKeys& held, KeysPlatform platform) {
 }
 
 SplitLayout::SplitLayout(LayoutKeys layout_keys) : keys(std::move(layout_keys)) {
-  // A layout that couldn't be read names no key.
   if (keys.empty()) {
     return;
   }
@@ -84,7 +82,6 @@ std::string ShortcutKeyName(const std::string& typed,
   if (!split_key.empty()) {
     return split_key;
   }
-  // Chrome's VKEYs for letters and digits are their ASCII capitals and digits.
   const bool letter = windows_key_code >= 'A' && windows_key_code <= 'Z';
   const bool digit = windows_key_code >= '0' && windows_key_code <= '9';
   const bool by_place =
@@ -92,4 +89,4 @@ std::string ShortcutKeyName(const std::string& typed,
   return by_place ? std::string(1, static_cast<char>(windows_key_code)) : typed;
 }
 
-}  // namespace browser_core
+}

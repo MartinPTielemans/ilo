@@ -1,11 +1,4 @@
 #!/bin/bash
-# Proves tools/core-same.sh on the core's own header (#2195): edits to its comments, spacing and
-# blank lines leave it the same to the compiler, so the prebuilt engine is kept, and a changed
-# declaration (a field, an argument, an enum value, a #define's value) makes it differ, so the
-# engine is refused. Each edit is tried against a commit, as the nightlies compare, and against
-# the working tree, as engine/fetch.sh does. It runs in a scratch repository and changes nothing
-# here. CI's Changes job runs it on every push.
-# Usage: tools/core-same-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 scratch=$(mktemp -d)
@@ -22,8 +15,6 @@ git -c user.name=check -c user.email=check@example.test commit -q -m header
 base=$(git rev-parse HEAD)
 failed=0
 
-# Applies the perl substitution $2 to the header, then expects core-same.sh to answer $1 (same or
-# differs) against the base commit, from the working tree and from a commit of the edit.
 try() {
   local want=$1 edit=$2 what=$3 got status
   git checkout -q -f "$base"
@@ -51,8 +42,6 @@ try() {
   done
 }
 
-# Each edit takes the first place in the header it fits. The header has no enums: its constants,
-# such as the BC_MODIFIER_ flags, are #defines.
 try same 's#//#// A reworded comment:#' "a line comment reworded"
 try same 's#\n(typedef )#\n/* A block comment\n   over two lines. */\n$1#' "a block comment added"
 try same 's#\n#\n\n\n#' "blank lines added"

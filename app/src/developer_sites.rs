@@ -1,37 +1,24 @@
-//! The sites each profile has Developer Mode on for, which Settings › Agents lists beside Off limits
-//! with the way to turn each off (#4377). It's the user's alone: an agent's page_log reads a page's
-//! log, and no tool lists these sites or changes them.
-
 use gpui::{ClickEvent, SharedString, Window, div, prelude::*, px};
 
 use crate::settings_rows::{Drawn, Look, drawn, end, frame, group, stop_button, text};
 use crate::tokens::settings::POPUP_WIDTH;
 
-/// The list's heading.
 pub const TITLE: &str = "Sites in Developer Mode";
-/// A row's button.
 pub const TURN_OFF: &str = "Turn Off";
 
-/// What the list reads of the core.
 pub trait Host {
-    /// The loaded profiles, each with its id and name, the one the browser started with first.
     fn profiles(&self) -> Vec<(u64, SharedString)>;
-    /// `profile`'s sites in Developer Mode (bc_developer_mode_sites).
     fn sites(&self, profile: u64) -> Vec<SharedString>;
-    /// Turns Developer Mode off for `site` in `profile` (bc_developer_mode_turn_off_site).
     fn turn_off(&self, profile: u64, site: &str);
 }
 
-/// A site in Developer Mode, as the list shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Site {
     pub profile: u64,
-    /// The profile's name, shown only where there are two or more profiles.
     pub profile_name: Option<SharedString>,
     pub site: SharedString,
 }
 
-/// Every loaded profile's sites, the first profile's first, each profile's as the core lists them.
 pub fn listed(host: &dyn Host) -> Vec<Site> {
     let profiles = host.profiles();
     let several = profiles.len() > 1;
@@ -50,17 +37,12 @@ pub fn listed(host: &dyn Host) -> Vec<Site> {
         .collect()
 }
 
-/// The user's Turn Off on `site`.
 pub fn turn_off(host: &dyn Host, site: &Site) {
     host.turn_off(site.profile, &site.site);
 }
 
-/// What a row's button does when it's pressed.
 pub type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut gpui::App)>;
 
-/// The list's rows, a group, each site with its Turn Off and, where there are several profiles, its
-/// profile's name. None for no site, so a profile with none has no list. `press` gives the press of
-/// the button of the `index`th site.
 pub fn rows(
     look: &Look,
     a11y: bool,
@@ -102,7 +84,6 @@ mod tests {
     use super::*;
     use crate::settings_rows::spoken::{press, pressable, stops};
 
-    /// The core's profiles and their sites, and each Turn Off asked of it.
     #[derive(Default)]
     struct Core {
         profiles: RefCell<Vec<(u64, SharedString)>>,
@@ -137,7 +118,6 @@ mod tests {
 
         fn turn_off(&self, profile: u64, site: &str) {
             self.turned_off.borrow_mut().push((profile, site.into()));
-            // As the core does: the site is no longer in the profile's list.
             for (id, sites) in self.sites.borrow_mut().iter_mut() {
                 if *id == profile {
                     sites.retain(|each| each != site);
@@ -146,7 +126,6 @@ mod tests {
         }
     }
 
-    /// The list drawn as Settings draws it, on what the core says now.
     struct Shown {
         core: Rc<Core>,
     }
@@ -179,15 +158,12 @@ mod tests {
         (view, cx)
     }
 
-    /// The buttons an assistive app can press, by name.
     fn names(cx: &mut VisualTestContext) -> Vec<String> {
         (pressable(cx).into_iter())
             .map(|(_, name, _)| name)
             .collect()
     }
 
-    /// One profile lists its sites as they came, with no profile's name; two or more list each
-    /// profile's, the first's first, each with its profile; and a profile with none lists none.
     #[test]
     fn every_profile_lists_its_sites_and_names_itself_only_among_several() {
         let one = Core::with(&[(1, "Default", &["localhost", "example.com"])]);
@@ -222,8 +198,6 @@ mod tests {
         );
     }
 
-    /// Each row's Turn Off asks the core to turn Developer Mode off for that profile and site, and
-    /// the row goes with it; the last one's goes with the list, which isn't drawn empty.
     #[gpui::test]
     fn turn_off_asks_the_core_for_that_profiles_site_and_an_empty_list_is_not_drawn(
         cx: &mut TestAppContext,
@@ -235,7 +209,6 @@ mod tests {
         let (_view, cx) = shown(&core, cx);
         assert_eq!(names(cx), [TURN_OFF, TURN_OFF]);
 
-        // ⇥ reaches each row's button, and Return presses it.
         let stops = stops(cx);
         assert_eq!(stops.len(), 2, "{stops:?}");
         press("enter", cx);

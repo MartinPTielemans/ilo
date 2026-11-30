@@ -1,12 +1,3 @@
-# The proof's stand-in for github.com: the files under <root>, over TLS on 127.0.0.1:443.
-# Usage: server.py <root> <certificate> <key>
-#
-# TLS runs through memory buffers, and the bytes it makes are sent to the socket here. macOS can
-# refuse a send on loopback for want of buffer space (ENOBUFS) where a socket would otherwise
-# block; through an ssl socket OpenSSL takes that error as a broken connection and the download
-# ends (#3635). Here the same bytes go again once the socket takes them. Each file sent, each one
-# the client stopped taking and each send that failed here is logged as "server: …", so the proof
-# can tell its own server stopping from Sparkle's.
 import errno, functools, http.server, io, select, ssl, sys, time
 
 
@@ -19,7 +10,6 @@ class Channel(io.RawIOBase):
         self.sock = sock
         self.incoming, self.outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
         self.tls = context.wrap_bio(self.incoming, self.outgoing, server_side=True)
-        # The sends the kernel refused for a full buffer and took when sent again.
         self.full = 0
         self.until(self.tls.do_handshake)
 
@@ -38,13 +28,10 @@ class Channel(io.RawIOBase):
                 if e.errno not in (errno.ENOBUFS, errno.EAGAIN, errno.EWOULDBLOCK):
                     raise
                 self.full += 1
-                # Until the socket can take more. ENOBUFS can come back with it writable, so a
-                # moment passes before the next try, rather than a spin.
                 select.select([], [self.sock], [], 1)
                 if e.errno == errno.ENOBUFS:
                     time.sleep(0.005)
 
-    # Runs a TLS step, sending what it makes and feeding it what it waits for.
     def until(self, step, *args):
         while True:
             try:
@@ -98,7 +85,6 @@ def handler(context):
             say("sent %s: %d bytes, %d sends again after a full buffer" % (self.path, sent, self.channel.full))
 
         def finish(self):
-            # Its close_notify, without waiting for the client's.
             try:
                 self.channel.tls.unwrap()
             except ssl.SSLError:

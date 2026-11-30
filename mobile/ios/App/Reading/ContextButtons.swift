@@ -1,17 +1,12 @@
 import SwiftUI
 
-/// What the page offers beside its bar. A button is only there while the page has a use for it,
-/// and never more than two at once; the action sheet has every one of them as a row, always.
 nonisolated enum ContextButton: Hashable, Sendable {
-  /// The files on their way and the ones that came: it leads to their list.
   case downloads
   case translate(on: Bool)
   case reader
 
   static let most = 2
 
-  /// Which buttons show, the most pressing first: a download is of this moment, a page in
-  /// another language can't be read without its translation, and the Reader is a comfort.
   static func pick(isArticle: Bool, translatable: Bool, translated: Bool, downloads: Bool) -> [ContextButton] {
     var buttons: [ContextButton] = []
     if downloads { buttons.append(.downloads) }
@@ -21,8 +16,6 @@ nonisolated enum ContextButton: Hashable, Sendable {
   }
 }
 
-/// The buttons beside the page's bar, which arrive and leave with the bar's own motion. The bar
-/// that goes down off the screen for reading takes them with it, as one with it.
 struct ContextButtons: View {
   let tab: WebTab
 
@@ -32,8 +25,6 @@ struct ContextButtons: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    // The files are the phone's, not a tab's: their button is beside every page's bar while
-    // one is on its way, and after it until the list has been looked at.
     let mark = browser.downloads.mark
     let buttons = ContextButton.pick(
       isArticle: reading.article?.isArticle == true, translatable: reading.translation != nil,
@@ -41,8 +32,6 @@ struct ContextButtons: View {
     HStack(spacing: Bar.gap) {
       ForEach(buttons, id: \.self) { button in
         plate(button, mark: mark)
-          // Glass appears and goes by itself, and a scale over it is drawn off screen each
-          // frame, so a button only fades.
           .transition(.opacity)
       }
     }
@@ -56,8 +45,6 @@ struct ContextButtons: View {
       Button {
         browser.sheet = .downloads
       } label: {
-        // The ring is drawn on the glass with the glyph, and the glass stays as it is under it:
-        // laid over the glass from outside, it's drawn beneath it.
         ZStack {
           MarkGlyph(mark: mark, ticking: browser.downloads.ticking, resting: "arrow.down.to.line")
             .foregroundStyle(mark == .trouble ? palette.alarm : palette.glassText)
@@ -88,9 +75,7 @@ struct ContextButtons: View {
   }
 }
 
-/// A button's plate: glass in a circle of the bar's own height and colour.
 private struct Plate: ViewModifier {
-  /// Lit while what the button turns on is on.
   let lit: Bool
 
   @Environment(\.palette) private var palette

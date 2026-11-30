@@ -18,7 +18,6 @@ use gpui::Focusable as _;
 
 use crate::shell::MenuEntry;
 
-/// Seven points a character, near enough to SF's 13 pt for where things go.
 fn width_of(text: &str) -> f32 {
     7. * text.chars().count() as f32
 }
@@ -42,24 +41,23 @@ fn under(parent: usize, title: &str) -> MenuEntry {
     }
 }
 
-/// A tab's menu as the sidebar has it, with a dimmed item, lines and a submenu.
 fn tab_menu() -> Vec<MenuEntry> {
     vec![
-        item("Copy Link"),             // 0
-        MenuEntry::line(),             // 1
-        item("Rename…"),               // 2
-        MenuEntry::new("Mute", false), // 3
-        item("Duplicate"),             // 4
-        item("Move to"),               // 5
+        item("Copy Link"),
+        MenuEntry::line(),
+        item("Rename…"),
+        MenuEntry::new("Mute", false),
+        item("Duplicate"),
+        item("Move to"),
         MenuEntry {
             checked: true,
             ..under(5, "Space 1")
-        }, // 6
-        under(5, "reading list"),      // 7
-        under(5, "New Space…"),        // 8
-        MenuEntry::line(),             // 9
-        item("Archive Tab"),           // 10
-        item("Archive Tabs Below"),    // 11
+        },
+        under(5, "reading list"),
+        under(5, "New Space…"),
+        MenuEntry::line(),
+        item("Archive Tab"),
+        item("Archive Tabs Below"),
     ]
 }
 
@@ -68,7 +66,6 @@ fn opened(entries: Vec<MenuEntry>, x: f32, y: f32) -> Tracking {
     Tracking::new(entries, layout, at(x, y))
 }
 
-/// The middle of the row of `entry` in the open level holding it.
 fn row_of(tracking: &Tracking, entry: usize) -> Point<Pixels> {
     let level = (tracking.layout.levels.iter())
         .find(|level| level.items.contains(&entry))
@@ -271,7 +268,6 @@ fn a_menu_opens_at_the_pointer_and_flips_where_the_screen_ends() {
         200.,
         "no narrower than the least"
     );
-    // Six rows and two lines, inside the padding.
     assert_eq!(
         f32::from(root.size.height),
         PADDING + 7. * 24. + 2. * 9. + PADDING
@@ -285,7 +281,6 @@ fn a_menu_opens_at_the_pointer_and_flips_where_the_screen_ends() {
         "up and to the left of the pointer"
     );
 
-    // A menu taller than the room above and below sits inside the screen, 8 from its edge.
     let short = Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(150.)));
     let menu = lay_out(&tab_menu(), at(100., 60.), short, &width_of);
     assert_eq!(level_of(&menu, None).origin.y, px(8.));
@@ -318,8 +313,6 @@ fn the_menus_window_sits_on_whole_points_round_its_shadow() {
     }
 }
 
-/// Where the window can't blend, a pixel a panel's edge partly covers would show black, and so
-/// would a shadow's room: each panel goes out to whole points, and the window is just round them.
 #[test]
 fn where_the_window_cant_blend_the_panels_sit_on_whole_points_with_nothing_round_them() {
     for at in [at(100., 100.), at(1000., 100.), at(100.5, 700.25)] {
@@ -357,7 +350,6 @@ fn a_submenu_opens_beside_its_row_and_on_the_left_where_the_right_has_no_room() 
         root.right() - px(4.),
         "over its parent's edge by 4"
     );
-    // Its first row is level with the row that opened it.
     let row_top = 100. + PADDING + 4. * 24. + 9.;
     assert_eq!(sub.top(), px(row_top - PADDING));
 
@@ -387,7 +379,6 @@ fn a_long_title_widens_the_menu_to_the_most() {
 
 #[test]
 fn an_items_detail_widens_the_menu_and_is_described_after_its_title() {
-    // Wide enough for both, past the narrowest a menu is.
     let title = "A title of thirty characters..";
     let plain = lay_out(&[item(title)], at(10., 10.), area(), &width_of);
     let detailed = [MenuEntry {
@@ -451,8 +442,6 @@ fn a_release_on_what_cant_be_chosen_leaves_the_menu_open() {
     assert_eq!(menu.released(space), Outcome::Pick(7), "in the submenu");
 }
 
-/// The log tells apart each way a menu closes, the ones its answer calls `Otherwise` too, and says
-/// which menu by where it opened, naming none of its items, which can be a page's title (#2873).
 #[test]
 fn the_log_tells_how_a_menu_closed_and_names_none_of_its_items() {
     let all = [
@@ -520,7 +509,6 @@ fn on_its_way_to_the_submenu_the_pointer_crosses_other_rows_without_closing_it()
     let parent = row_of(&menu, 5);
     menu.moved(parent, now);
     let sub = level_of(&menu.layout, Some(5));
-    // Down and right, over Archive Tab's row, towards the submenu's lower half.
     let below = row_of(&menu, 10);
     let crossing = point(sub.left() - px(10.), below.y);
     assert!(
@@ -539,7 +527,6 @@ fn on_its_way_to_the_submenu_the_pointer_crosses_other_rows_without_closing_it()
         "the same move again isn't a rest's end"
     );
 
-    // Measured from the move, as a timer can fire a little early (#2158).
     let rested = now + Duration::from_millis(30) + Duration::from_secs_f32(SUBMENU_REST);
     assert_eq!(
         menu.rested(rested - Duration::from_millis(10)),
@@ -560,7 +547,6 @@ fn moving_away_from_the_submenu_closes_it_at_once() {
     let now = Instant::now();
     let mut menu = opened(tab_menu(), 100., 100.);
     menu.moved(row_of(&menu, 5), now);
-    // Straight down along the left edge, away from the submenu on the right.
     let away = point(px(110.), row_of(&menu, 10).y);
     assert!(!menu.moved(away, now + Duration::from_millis(30)));
     assert_eq!(menu.highlights(), [Some(10)]);
@@ -585,18 +571,12 @@ fn the_log_names_the_items_as_the_systems_menus_did() {
     );
 }
 
-/// What the menu asked of its window, in order.
 #[derive(Default)]
 struct Recorder {
     calls: RefCell<Vec<&'static str>>,
-    /// Each window the menu asked for, and its panels in it.
     shown: RefCell<Vec<(Bounds<Pixels>, Vec<Bounds<Pixels>>)>>,
-    /// The panels the host was asked to put its material under each time, and whether light.
     glass: RefCell<Vec<(Vec<(Bounds<Pixels>, f32)>, bool)>>,
-    /// Whether its window can't blend (`Host::blends`).
     opaque: bool,
-    /// Whether its window has the pointer over its whole frame, as the Mac's, and where in the
-    /// browser window's content it was asked to give a right press to the window under it.
     whole: bool,
     carried: RefCell<Vec<Point<Pixels>>>,
 }
@@ -627,8 +607,6 @@ impl super::Host for Recorder {
     }
 }
 
-/// Shows the tab menu at (100, 100) and returns how it closed once it does. Each call is an update
-/// of the app, as the host's calls are, not of the menu's window.
 fn show_menu(cx: &mut VisualTestContext) -> Rc<Cell<Option<Closed>>> {
     let chosen = Rc::new(Cell::new(None));
     let answer = chosen.clone();
@@ -647,9 +625,6 @@ fn show_menu(cx: &mut VisualTestContext) -> Rc<Cell<Option<Closed>>> {
     chosen
 }
 
-/// The menu's window takes the pointer on its panels, the submenu's too before it opens, and lets
-/// it through the room round them that their shadows fade out in, so a click just outside a panel
-/// lands on the page under it.
 #[gpui::test]
 fn the_menu_takes_the_pointer_on_its_panels_and_not_in_their_shadows(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -674,7 +649,6 @@ fn the_menu_takes_the_pointer_on_its_panels_and_not_in_their_shadows(cx: &mut Te
             "{panel:?}"
         );
     }
-    // The root's top left is where the menu opened, the shadow's room from the window's edges.
     assert_eq!(frame.origin + panels[0].origin, at(100., 100.));
     assert!(
         f32::from(panels[0].origin.x) >= reach.sides
@@ -682,9 +656,6 @@ fn the_menu_takes_the_pointer_on_its_panels_and_not_in_their_shadows(cx: &mut Te
     );
 }
 
-/// A window that can't blend, on X11 with no compositor, shows its clear pixels black (#1479), so
-/// it holds the open panels alone, with no room round them, and is shown again with each submenu
-/// that opens or closes.
 #[gpui::test]
 fn where_the_window_cant_blend_it_holds_the_open_panels_alone(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder {
@@ -733,9 +704,6 @@ fn where_the_window_cant_blend_it_holds_the_open_panels_alone(cx: &mut TestAppCo
     assert_eq!(*host.calls.borrow(), ["show", "show", "show", "hide"]);
 }
 
-/// The host's material goes under the panels that show, each with its own corner, and follows a
-/// submenu as it opens and closes (#4090), so no glass shows in the shadows' room round them or
-/// where a closed submenu was.
 #[gpui::test]
 fn the_material_goes_under_the_open_panels_alone(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -770,7 +738,6 @@ fn the_material_goes_under_the_open_panels_alone(cx: &mut TestAppContext) {
     assert_eq!(last().0, [(panels[0], RADIUS)], "Move to's closed");
 }
 
-/// Where the window can't blend, the panels are square, and so is what the host puts under them.
 #[gpui::test]
 fn where_the_window_cant_blend_the_material_is_square(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder {
@@ -794,8 +761,6 @@ fn where_the_window_cant_blend_the_material_is_square(cx: &mut TestAppContext) {
     assert_eq!(glass, [(panels[0], 0.), (panels[1], 0.)]);
 }
 
-/// A scroll is the menu's while it shows, over it or outside it: the host hears it's taken, so
-/// nothing under the pointer scrolls, and the menu stays open with the keys.
 #[gpui::test]
 fn a_scroll_leaves_the_menu_open_and_goes_no_further(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -822,11 +787,6 @@ fn a_scroll_leaves_the_menu_open_and_goes_no_further(cx: &mut TestAppContext) {
     assert_eq!(chosen.get(), Some(Closed::Otherwise));
 }
 
-/// A right press outside the menu closes it and goes on, to open the menu of what it's on. In the
-/// room round the panels it would go on to the menu's own window where that has the pointer over
-/// its whole frame, so there the host is asked to give it to the window under it, at that point,
-/// and the menu takes the press. Outside the window nothing is carried, nor is a left press, which
-/// only closes the menu, and a window that has the pointer on its panels alone carries nothing.
 #[gpui::test]
 fn a_right_press_in_the_windows_room_goes_to_the_window_under_it(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder {
@@ -838,7 +798,6 @@ fn a_right_press_in_the_windows_room_goes_to_the_window_under_it(cx: &mut TestAp
         .expect("no window for the menu");
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
     let reach = crate::elevation::menu_reach();
-    // Left of the menu, which opened at (100, 100): in its shadow's room, and past it.
     let room = at(100. - reach.sides / 2., 110.);
     let past = at(100. - reach.sides - 10., 110.);
     let mut press = |event: Pointer, content: Point<Pixels>| {
@@ -884,9 +843,6 @@ fn a_right_press_in_the_room_of_a_window_shaped_to_its_panels_goes_on(cx: &mut T
     );
 }
 
-/// The menu in its window, driven the ways the host drives it: keys through the window, pointer
-/// events and the driver's choose and dismiss. Each closes it from inside the menu's update, which
-/// must leave its window alone until the update is over, or drawing it finds the menu held.
 #[gpui::test]
 fn the_host_drives_the_menu_and_the_menu_closes_outside_its_update(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -904,8 +860,6 @@ fn the_host_drives_the_menu_and_the_menu_closes_outside_its_update(cx: &mut Test
     );
     assert_eq!(*host.calls.borrow(), ["show", "hide"]);
 
-    // Press and release on Duplicate, in the window's terms, which start left of the menu and
-    // above it by the room its shadow takes.
     let chosen = show_menu(cx);
     let reach = crate::elevation::menu_reach();
     let window_at = point(px(100. - reach.sides), px(100. - reach.above));
@@ -932,8 +886,6 @@ fn the_host_drives_the_menu_and_the_menu_closes_outside_its_update(cx: &mut Test
     cx.run_until_parked();
     assert_eq!(chosen.get(), Some(Closed::Left));
 
-    // A press outside it, which it takes, was spent on the menu: it answers as the menu's keys do,
-    // with nothing of where the press was, so whatever had the menu goes on as it was.
     let chosen = show_menu(cx);
     let page = point(px(60.), px(40.));
     let menu_at = host.shown.borrow().last().expect("no menu shown").0.origin;
@@ -944,7 +896,6 @@ fn the_host_drives_the_menu_and_the_menu_closes_outside_its_update(cx: &mut Test
     cx.run_until_parked();
     assert_eq!(chosen.get(), Some(Closed::Otherwise));
 
-    // A menu opened over one that shows takes its place and stays.
     show_menu(cx);
     let chosen = show_menu(cx);
     assert_eq!(host.calls.borrow().last(), Some(&"show"));
@@ -960,8 +911,6 @@ fn the_host_drives_the_menu_and_the_menu_closes_outside_its_update(cx: &mut Test
     );
 }
 
-/// An item's ⌥ alternate takes no row of its own, as AppKit's: holding ⌥ shows it in the item's
-/// place, where a click picks it, and once ⌥ is let go the item is back.
 #[gpui::test]
 fn holding_option_shows_and_picks_an_items_alternate(cx: &mut TestAppContext) {
     let markdown = MenuEntry {
@@ -1020,8 +969,6 @@ fn holding_option_shows_and_picks_an_items_alternate(cx: &mut TestAppContext) {
     assert_eq!(click(Modifiers::none(), cx), Some(Some(0)));
 }
 
-/// A pop-up button's menu, such as the Space form's Profile: the current choice checked and over
-/// the button's title.
 fn pop_up() -> Vec<MenuEntry> {
     let checked = |title| MenuEntry {
         checked: true,
@@ -1036,8 +983,6 @@ fn pop_up() -> Vec<MenuEntry> {
     ]
 }
 
-/// The current choice's title goes on the button's, highlighted, and a click on the button, which
-/// lands on it, leaves the menu open, as a pop-up button's does.
 #[test]
 fn a_pop_ups_menu_opens_with_its_choice_over_the_buttons_title() {
     let entries = pop_up();
@@ -1050,7 +995,6 @@ fn a_pop_ups_menu_opens_with_its_choice_over_the_buttons_title() {
         button.x,
         "the title's left on the button's"
     );
-    // A menu of choices has quiet rows, whose titles sit lower in them than a command row's.
     let lower = (super::QUIET_ROW - super::ROW) / 2.;
     assert_eq!(
         row.origin.y + px(lower),
@@ -1075,7 +1019,6 @@ fn a_pop_ups_menu_opens_with_its_choice_over_the_buttons_title() {
     menu.pressed(row_of(&menu, 3));
     assert_eq!(menu.released(row_of(&menu, 3)), Outcome::Pick(3));
 
-    // Without a choice over the button, it opens at the point as any menu does.
     let plain: Vec<MenuEntry> = entries
         .into_iter()
         .map(|entry| MenuEntry {
@@ -1089,9 +1032,6 @@ fn a_pop_ups_menu_opens_with_its_choice_over_the_buttons_title() {
     );
 }
 
-/// A press-drag from a pop-up button onto another choice picks it, as AppKit's do: from where the
-/// pointer first moved while the button was held, as the menu opens over the button's title
-/// wherever the press was on it.
 #[test]
 fn a_drag_from_a_pop_up_button_picks_where_it_ends() {
     let entries = pop_up();
@@ -1105,8 +1045,6 @@ fn a_drag_from_a_pop_up_button_picks_where_it_ends() {
     assert_eq!(menu.released(default), Outcome::Pick(0));
 }
 
-/// The release of the click that opened a pop-up's menu picks nothing, wherever on the button it
-/// was, under another choice or off the menu; then a press and release on a choice picks it.
 #[test]
 fn the_click_that_opens_a_pop_ups_menu_picks_nothing() {
     let entries = pop_up();
@@ -1135,9 +1073,6 @@ fn the_click_that_opens_a_pop_ups_menu_picks_nothing() {
     );
 }
 
-/// A Space's swatch gets a ring only where it would fade into the panel (#320), by the palette's
-/// rule for a theme's swatch: a dark one on the dark panel takes Paper, a pale one on the light
-/// panel Ink, and one whose ends lie either side of the panel always takes one.
 #[test]
 fn a_swatch_is_ringed_only_where_its_edge_fades_into_the_panel() {
     use crate::palette::{INK, PAPER, Palette};
@@ -1155,15 +1090,12 @@ fn a_swatch_is_ringed_only_where_its_edge_fades_into_the_panel() {
     assert_eq!(ring(ink_like.0, ink_like.1, dark), Some(rgb(PAPER)));
     assert_eq!(ring(pale.0, pale.1, light), Some(rgb(INK)));
     assert_eq!(ring(ink_like.0, ink_like.1, light), None);
-    // Black to white reads at each end on a mid grey, but passes through it.
     assert!(ring(0x000000, 0xffffff, 0x777777ff).is_some());
 }
 
-/// Swatches take room before the titles, so a submenu with them is wider by one and a gap.
 #[test]
 fn swatches_widen_their_submenu() {
     let mut entries = tab_menu();
-    // Wider than the narrowest a panel is.
     entries[7].title = "a reading list with a long name".into();
     let plain = level_of(
         &lay_out(&entries, at(100., 100.), area(), &width_of),
@@ -1182,9 +1114,6 @@ fn swatches_widen_their_submenu() {
     assert_eq!(with.size.width - plain.size.width, px(super::SWATCH + GAP));
 }
 
-/// What VoiceOver reads of the tab menu: a menu with the keyboard, its items in order with where
-/// each stands, the lines between them, the dimmed one flagged, and the submenu's row saying it
-/// opens one. The highlight is what VoiceOver reads as the keys move it, into the submenu too.
 #[gpui::test]
 fn voiceover_reads_the_menu_and_follows_the_keys(cx: &mut TestAppContext) {
     use gpui::accesskit::{HasPopup, NodeId, Role, Toggled, TreeUpdate};
@@ -1276,7 +1205,6 @@ fn voiceover_reads_the_menu_and_follows_the_keys(cx: &mut TestAppContext) {
     assert_eq!(focused(&tree).as_deref(), Some("Space 1"));
 }
 
-/// 0xRRGGBBAA `top` over the opaque 0xRRGGBBAA `under`, as 0xRRGGBB.
 fn over(top: u32, under: u32) -> u32 {
     let alpha = (top & 0xff) as f32 / 255.;
     let channel = |shift: u32| {
@@ -1289,15 +1217,10 @@ fn over(top: u32, under: u32) -> u32 {
     channel(24) | channel(16) | channel(8)
 }
 
-/// WCAG's contrast ratio between two 0xRRGGBB colours.
 fn contrast(a: u32, b: u32) -> f32 {
     crate::palette::contrast(gpui::rgb(a), gpui::rgb(b))
 }
 
-/// Every label a menu draws reads at 4.5:1 against what it's on, in both looks, which are all a
-/// theme picks of the menu, as the panel is opaque over it: anywhere down its glass's light, and on
-/// the plate under the pointer, pressed or not (#4090). Capture's markup reads on the highlight of
-/// any Space's accent. Dimmed items are exempt, as WCAG's rule exempts what can't be used.
 #[test]
 fn every_label_reads_at_4_5_to_1_in_both_looks() {
     use super::{
@@ -1397,8 +1320,6 @@ fn every_label_reads_at_4_5_to_1_in_both_looks() {
     }
 }
 
-/// A disabled row keeps its ink at every level, never fainter and held to no ratio, while a
-/// shortcut, chevron, detail or heading takes at least what a word on what floats takes.
 #[test]
 fn a_disabled_row_keeps_its_ink_and_the_secondary_takes_the_floor() {
     use crate::palette::{Float, Tone};
@@ -1430,33 +1351,27 @@ fn a_disabled_row_keeps_its_ink_and_the_secondary_takes_the_floor() {
     }
 }
 
-/// A model menu as the composer's: its search, each assistant's models under its name, one not
-/// signed in with Sign In, and Settings.
 fn models() -> Vec<MenuEntry> {
     let heading = |title: &str| MenuEntry {
         header: true,
         ..MenuEntry::named(title.to_string(), false)
     };
     vec![
-        MenuEntry::search("Search models"), // 0
-        heading("Claude"),                  // 1
-        item("Default"),                    // 2
-        item("Haiku"),                      // 3
-        item("Sonnet"),                     // 4
-        heading("ChatGPT"),                 // 5
-        item("GPT-5"),                      // 6
-        item("o4-mini"),                    // 7
-        heading("Gemini"),                  // 8
-        item("Sign In").offer().out(),      // 9
-        MenuEntry::line(),                  // 10
-        item("Settings").kept().out(),      // 11
+        MenuEntry::search("Search models"),
+        heading("Claude"),
+        item("Default"),
+        item("Haiku"),
+        item("Sonnet"),
+        heading("ChatGPT"),
+        item("GPT-5"),
+        item("o4-mini"),
+        heading("Gemini"),
+        item("Sign In").offer().out(),
+        MenuEntry::line(),
+        item("Settings").kept().out(),
     ]
 }
 
-/// A search leaves the rows whose titles hold what's typed, in any case, an assistant's name
-/// while one of its models is left, and Settings whatever is typed. An assistant with no model
-/// left goes, its name with it, and so does a not-signed-in one's Sign In, even when it's what's
-/// typed: with no match, the search and Settings alone, and no words of the search's own.
 #[test]
 fn a_search_narrows_the_rows_to_what_holds_it() {
     let menu = models();
@@ -1470,9 +1385,7 @@ fn a_search_narrows_the_rows_to_what_holds_it() {
         [0, 11],
         "Sign In stayed for its words"
     );
-    // A heading's own name matches nothing: it stays for its rows.
     assert_eq!(narrowed(&menu, "claude"), [0, 11]);
-    // Without a row a search keeps, no line is left hanging at either end.
     let plain = vec![
         MenuEntry::search("Search"),
         item("Copy"),
@@ -1491,8 +1404,6 @@ fn a_search_narrows_the_rows_to_what_holds_it() {
     );
 }
 
-/// A not-signed-in assistant's Sign In is in the secondary ink, as a heading is, and the plate's
-/// ink while it's lit; a model's row is in the label's.
 #[test]
 fn an_offer_is_in_the_secondary_ink() {
     use gpui::rgba;
@@ -1510,9 +1421,6 @@ fn an_offer_is_in_the_secondary_ink() {
     );
 }
 
-/// The search's glyph stands in the checks' column, centred on the check before the model the
-/// thread starts on, and the out arrow stands after Sign In's and Settings' titles, at the row's
-/// right, and after no model's. GPUI records where an element was drawn only in a debug build.
 #[gpui::test]
 #[cfg_attr(
     not(debug_assertions),
@@ -1544,7 +1452,6 @@ fn the_search_glyph_is_in_the_checks_column_and_the_out_arrow_at_the_right(
     assert!(cx.debug_bounds("menu-out 3").is_none(), "a model went out");
 }
 
-/// Shows `items` at (100, 100) and returns how it closed once it does.
 fn show_items(items: Vec<MenuEntry>, cx: &mut VisualTestContext) -> Rc<Cell<Option<Closed>>> {
     let chosen = Rc::new(Cell::new(None));
     let answer = chosen.clone();
@@ -1563,7 +1470,6 @@ fn show_items(items: Vec<MenuEntry>, cx: &mut VisualTestContext) -> Rc<Cell<Opti
     chosen
 }
 
-/// The menu's window, for the tests to look into.
 fn search_menu(
     cx: &mut TestAppContext,
 ) -> (
@@ -1579,7 +1485,6 @@ fn search_menu(
     (host, window, cx)
 }
 
-/// The search's field and the titles of the rows shown, the field's left out.
 fn searched(
     window: gpui::WindowHandle<super::ContextMenu>,
     cx: &mut VisualTestContext,
@@ -1597,9 +1502,6 @@ fn searched(
         .unwrap()
 }
 
-/// The cursor is in the field as the menu opens; what's typed there narrows the rows and selects
-/// nothing by its letters, space included; the arrows and ↩ walk and pick the rows left, and the
-/// pick is the row of the list the menu was asked to show, not of the rows left.
 #[gpui::test]
 fn the_arrows_and_return_pick_while_the_cursor_is_in_the_search(cx: &mut TestAppContext) {
     let (host, window, mut cx) = search_menu(cx);
@@ -1625,8 +1527,6 @@ fn the_arrows_and_return_pick_while_the_cursor_is_in_the_search(cx: &mut TestApp
         "o "
     );
     assert_eq!(chosen.get(), None, "space picked a row in a search");
-    // The field's own keys, such as ⌫, are bindings these tests don't make: the text is put back
-    // through the input method's way in.
     cx.update(|window, cx| {
         use gpui::EntityInputHandler as _;
         field.update(cx, |field, cx| {
@@ -1642,7 +1542,6 @@ fn the_arrows_and_return_pick_while_the_cursor_is_in_the_search(cx: &mut TestApp
     );
     assert_eq!(host.calls.borrow().last(), Some(&"hide"));
 
-    // Up from nothing lit goes to the last row, which a search that matches nothing leaves.
     let chosen = show_items(models(), cx);
     cx.simulate_keystrokes("z z z");
     let (_, rows) = searched(window, cx).unwrap();
@@ -1657,9 +1556,6 @@ fn the_arrows_and_return_pick_while_the_cursor_is_in_the_search(cx: &mut TestApp
     assert_eq!(chosen.get(), Some(Closed::Chose(11)), "Settings");
 }
 
-/// ↩ and esc while an input method composes in the search are the composition's: ↩ picks
-/// nothing and closes nothing, esc leaves the menu open. Once the method commits, the rows narrow
-/// to it, and esc closes the menu, the search going with it, so the next menu's field is empty.
 #[gpui::test]
 fn return_and_escape_while_composing_in_the_search_are_the_compositions(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler as _;
@@ -1718,8 +1614,6 @@ fn return_and_escape_while_composing_in_the_search_are_the_compositions(cx: &mut
     assert_eq!(rows.len(), models().len() - 1, "the last search was kept");
 }
 
-/// A menu of things picked together, as tabs to hand over: two rows that stay, each counting its
-/// picks and checked at every other one, and a row that closes the menu as any does.
 fn picks() -> (Vec<MenuEntry>, [Rc<Cell<usize>>; 2]) {
     let counts = [Rc::new(Cell::new(0)), Rc::new(Cell::new(0))];
     let stays = |title: &str, count: &Rc<Cell<usize>>| {
@@ -1730,15 +1624,14 @@ fn picks() -> (Vec<MenuEntry>, [Rc<Cell<usize>>; 2]) {
         })
     };
     let items = vec![
-        stays("Inbox", &counts[0]),    // 0
-        stays("Calendar", &counts[1]), // 1
-        MenuEntry::line(),             // 2
-        item("Done"),                  // 3
+        stays("Inbox", &counts[0]),
+        stays("Calendar", &counts[1]),
+        MenuEntry::line(),
+        item("Done"),
     ];
     (items, counts)
 }
 
-/// Which rows the menu shows checked, what's highlighted in its root, and whether it shows at all.
 fn checked(
     window: gpui::WindowHandle<super::ContextMenu>,
     cx: &mut VisualTestContext,
@@ -1752,7 +1645,6 @@ fn checked(
         .unwrap()
 }
 
-/// A click in the middle of the row of `entry`, in the window's terms.
 fn click_row(
     window: gpui::WindowHandle<super::ContextMenu>,
     entry: usize,
@@ -1772,10 +1664,6 @@ fn click_row(
     cx.run_until_parked();
 }
 
-/// A row that stays does what it does at each pick, by space, ↩, a click or the driver, and the
-/// menu is left open with that row highlighted and its check as the row last answered. The menu
-/// then closes as any does, by esc, a press outside it or the user leaving, and by a pick of a row
-/// that doesn't stay, none of which picks a row that stays again.
 #[gpui::test]
 fn a_row_that_stays_is_picked_as_often_as_wanted_and_the_menu_stays_open(cx: &mut TestAppContext) {
     let (host, window, mut cx) = search_menu(cx);
@@ -1804,7 +1692,6 @@ fn a_row_that_stays_is_picked_as_often_as_wanted_and_the_menu_stays_open(cx: &mu
         Some((vec![false, true, false, false], Some(1)))
     );
 
-    // The click that opened the menu is over, as a context menu's is; then one on each row.
     click_row(window, 0, cx);
     assert_eq!(ran(&counts), [3, 1]);
     assert_eq!(
@@ -1829,7 +1716,6 @@ fn a_row_that_stays_is_picked_as_often_as_wanted_and_the_menu_stays_open(cx: &mu
     cx.run_until_parked();
     assert_eq!(chosen.get(), Some(Closed::Otherwise));
 
-    // Another window or another app, which the host tells the menu the one way.
     let chosen = show_items(items.clone(), cx);
     cx.simulate_keystrokes("down space");
     cx.cx.update(|cx: &mut App| super::dismissed(cx));
@@ -1837,7 +1723,6 @@ fn a_row_that_stays_is_picked_as_often_as_wanted_and_the_menu_stays_open(cx: &mu
     assert_eq!(chosen.get(), Some(Closed::Left));
     assert_eq!(ran(&counts), [4, 2]);
 
-    // A row that doesn't stay closes the menu with itself chosen, by the keys and by a click.
     let chosen = show_items(items.clone(), cx);
     cx.simulate_keystrokes("end enter");
     assert_eq!(chosen.get(), Some(Closed::Chose(3)));
@@ -1852,9 +1737,6 @@ fn a_row_that_stays_is_picked_as_often_as_wanted_and_the_menu_stays_open(cx: &mu
     );
 }
 
-/// What a row that stays does may close the menu or open another in its place: the menu is not
-/// in an update of its own while the row does it, and the check goes to that row alone, never to
-/// whatever row is at its place in a menu shown since.
 #[gpui::test]
 fn what_a_row_that_stays_does_may_close_the_menu_or_show_another(cx: &mut TestAppContext) {
     let (_, window, mut cx) = search_menu(cx);
@@ -1896,8 +1778,6 @@ fn what_a_row_that_stays_does_may_close_the_menu_or_show_another(cx: &mut TestAp
     assert_eq!(other.get(), Some(Closed::Chose(0)));
 }
 
-/// In a search, a row that stays keeps its check through every narrowing, and ↩ picks it there
-/// while space is what's typed, as for any row.
 #[gpui::test]
 fn a_row_that_stays_keeps_its_check_as_a_search_narrows(cx: &mut TestAppContext) {
     let (_, window, mut cx) = search_menu(cx);
@@ -1933,9 +1813,6 @@ fn a_row_that_stays_keeps_its_check_as_a_search_narrows(cx: &mut TestAppContext)
     );
 }
 
-/// A row that stays asks its level for the checks' column from the start, so no title moves at a
-/// pick; a level that has the column already is laid out the same with such a row or without, and
-/// a menu with no such row is laid out and read to the log as it ever was.
 #[test]
 fn a_row_that_stays_moves_no_other_row() {
     let (items, _) = picks();
@@ -1962,14 +1839,12 @@ fn a_row_that_stays_moves_no_other_row() {
     assert_eq!(super::height(&items), super::height(&once_checked));
     assert_eq!(described(&items), described(&plain));
 
-    // The tab's menu has its checks in a submenu: a row there that stays changes nothing of it.
     let mut tabs = tab_menu();
     let before = (lay(&tabs), described(&tabs), super::height(&tabs));
     tabs[7] = tabs[7].clone().stays(|_| true);
     assert_eq!((lay(&tabs), described(&tabs), super::height(&tabs)), before);
 }
 
-/// The Space button's menu with `spaces` Spaces, the `shown`th checked, a line and two items.
 fn spaces_menu(spaces: usize, shown: usize) -> Vec<MenuEntry> {
     let space = |at: usize| MenuEntry {
         scrolls: true,
@@ -1982,8 +1857,6 @@ fn spaces_menu(spaces: usize, shown: usize) -> Vec<MenuEntry> {
         .collect()
 }
 
-/// Past `SCROLL_ROWS` Spaces, the menu shows that many and keeps New Space… right under them;
-/// as many or fewer, it shows them all, and its height says so to the control it hangs from.
 #[test]
 fn past_the_scroll_rows_the_spaces_scroll_and_the_rest_stays_under_them() {
     let rows = super::SCROLL_ROWS as usize;
@@ -1998,12 +1871,9 @@ fn past_the_scroll_rows_the_spaces_scroll_and_the_rest_stays_under_them() {
         f32::from(root.bounds.size.height),
         super::height(&spaces_menu(rows + 4, 0))
     );
-    // New Space… stands where it does under eight Spaces.
     assert_eq!(row_of(&many, rows + 5), row_of(&few, rows + 1));
 }
 
-/// A Space scrolled out of sight takes no pointer; a scroll brings it in, never past the run's
-/// ends, and highlights what comes under the pointer; the arrows keep the highlight in sight.
 #[test]
 fn a_scroll_and_the_arrows_bring_the_hidden_spaces_in() {
     let rows = super::SCROLL_ROWS as usize;
@@ -2028,7 +1898,6 @@ fn a_scroll_and_the_arrows_bring_the_hidden_spaces_in() {
     );
     menu.scrolled(first, -1000.);
     assert_eq!(menu.layout.levels[0].scroll.unwrap().by, 0.);
-    // From the first Space, lit under the pointer, ↓ goes down the run and on past its line.
     assert_eq!(menu.open[0].highlight, Some(0));
     for _ in 0..=last {
         menu.key(Key::Down, Instant::now());
@@ -2048,7 +1917,6 @@ fn a_scroll_and_the_arrows_bring_the_hidden_spaces_in() {
     );
 }
 
-/// The menu opens with the Space shown in sight, wherever it is in the run.
 #[test]
 fn the_menu_opens_with_the_space_shown_in_sight() {
     let rows = super::SCROLL_ROWS as usize;
@@ -2060,9 +1928,6 @@ fn the_menu_opens_with_the_space_shown_in_sight() {
     assert!(row.top() >= top && row.bottom() <= top + px(scroll.shown));
 }
 
-/// A menu a tab's drag opened is led by it: the pointer's moves and presses stay the browser
-/// window's, which hands the drag's place on, so the row under the tab is the one it would go
-/// to, and the drag's end closes the menu choosing nothing, as the window did what the drop asked.
 #[gpui::test]
 fn a_menu_led_by_a_drag_highlights_the_row_under_it_and_closes_with_it(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -2120,7 +1985,6 @@ fn a_menu_led_by_a_drag_highlights_the_row_under_it_and_closes_with_it(cx: &mut 
     );
 }
 
-/// The Space button's menu with four Spaces that reorder, as the shell opens it.
 fn sortable_menu() -> Tracking {
     let spaces = (0..4)
         .map(|at| MenuEntry {
@@ -2139,8 +2003,6 @@ fn order(menu: &Tracking) -> Vec<usize> {
     menu.layout.levels[0].items[..4].to_vec()
 }
 
-/// A Space's row dragged past the next one's middle lets go in its slot: the menu stays open, the
-/// rows are in the new order, and it says which row it followed; ⌘Z puts them back.
 #[test]
 fn a_row_dragged_past_the_next_lands_in_its_slot_and_the_menu_stays_open() {
     let mut menu = sortable_menu();
@@ -2164,8 +2026,6 @@ fn a_row_dragged_past_the_next_lands_in_its_slot_and_the_menu_stays_open() {
     assert!(!menu.can_undo());
 }
 
-/// Esc puts a row held back, and the release moves nothing; a drag back where it started moves
-/// nothing either, and a press let go on its row is a pick as before.
 #[test]
 fn escape_and_a_drag_back_move_nothing_and_a_click_still_picks() {
     let mut menu = sortable_menu();
@@ -2190,7 +2050,6 @@ fn escape_and_a_drag_back_move_nothing_and_a_click_still_picks() {
     assert_eq!(menu.released(from), Outcome::Pick(0));
 }
 
-/// A menu a tab's drag opened (`led`), or any that isn't asked to reorder, takes no row for a drag.
 #[test]
 fn a_menu_not_asked_to_reorder_holds_no_row() {
     let mut menu = sortable_menu();
@@ -2202,9 +2061,6 @@ fn a_menu_not_asked_to_reorder_holds_no_row() {
     assert_eq!(menu.released(over), Outcome::Pick(2));
 }
 
-/// ⌘Z in the open menu, through its key handler: after a reorder it undoes that, before the
-/// shortcut closes the menu, which stays open; with nothing left to undo it closes it as every
-/// other shortcut does, and undoes nothing more.
 #[gpui::test]
 fn command_z_undoes_the_last_reorder_before_it_closes_the_menu(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -2254,7 +2110,6 @@ fn command_z_undoes_the_last_reorder_before_it_closes_the_menu(cx: &mut TestAppC
     assert_eq!(*moved.borrow(), [(0, Some(1))]);
     assert_eq!(chosen.get(), None, "a drop leaves the menu open");
 
-    // The Mac's host hears ⌘Z first and asks the menu, which undoes the reorder, once.
     let host_took = |cx: &mut VisualTestContext| cx.cx.update(super::undo_reorder);
     assert!(host_took(cx), "the host's ⌘Z undid the reorder");
     assert_eq!(undone.get(), 1);
@@ -2275,8 +2130,6 @@ fn command_z_undoes_the_last_reorder_before_it_closes_the_menu(cx: &mut TestAppC
     assert_eq!(chosen.get(), Some(Closed::Otherwise), "so it closed");
 }
 
-/// A menu's row under the keys or the pointer is the flat plate the command bar and the tab
-/// switcher light (#4402), at its strength in each look, in the menu's own ink.
 #[test]
 fn a_menus_row_is_the_flat_plate_in_both_looks() {
     for tone in [crate::palette::Tone::Dark, crate::palette::Tone::Light] {

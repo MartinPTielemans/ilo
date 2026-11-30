@@ -1,16 +1,12 @@
 import Foundation
 
-/// A search engine the field can send a search to. The list is the app's own: nothing is asked
-/// of any server while typing.
 nonisolated struct SearchEngine: Identifiable, Hashable, Sendable {
   let id: String
   let name: String
-  /// The results page's address, up to the query.
   let prefix: String
 
   func search(_ query: String) -> URL {
     var allowed = CharacterSet.urlQueryAllowed
-    // Left alone, these would end the query or be read as a space.
     allowed.remove(charactersIn: "+&=#?")
     let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     return URL(string: prefix + encoded) ?? URL(string: prefix)!
@@ -32,7 +28,6 @@ nonisolated struct SearchEngine: Identifiable, Hashable, Sendable {
   }
 }
 
-/// What the field's text opens.
 nonisolated enum Destination: Equatable, Sendable {
   case page(URL)
   case search(URL)
@@ -43,7 +38,6 @@ nonisolated enum Destination: Equatable, Sendable {
     }
   }
 
-  /// The address `text` names, or a search for it.
   init?(_ text: String, engine: SearchEngine) {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return nil }
@@ -54,7 +48,6 @@ nonisolated enum Destination: Equatable, Sendable {
     }
   }
 
-  /// What return opens in the field: a search on `site` when the field has turned into one.
   init?(_ text: String, on site: SiteSearch?, engine: SearchEngine) {
     guard let site else {
       self.init(text, engine: engine)
@@ -64,8 +57,6 @@ nonisolated enum Destination: Equatable, Sendable {
     self = .search(url)
   }
 
-  /// `text` as a web address, if it reads as one: one word that is an http(s) URL, or a host
-  /// with a dot, localhost or an IP address, with or without a path.
   static func address(_ text: String) -> URL? {
     guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
     let lower = text.lowercased()
@@ -73,7 +64,6 @@ nonisolated enum Destination: Equatable, Sendable {
       guard let url = URL(string: text), let host = url.host(), !host.isEmpty else { return nil }
       return url
     }
-    // Another scheme, or an email address, is searched for rather than opened.
     guard !text.contains("://"), !text.contains("@") else { return nil }
 
     let authority = text.prefix { !"/?#".contains($0) }
@@ -81,7 +71,6 @@ nonisolated enum Destination: Equatable, Sendable {
       .first.map { $0.lowercased() } ?? ""
     let local = host == "localhost" || isIPv4(host)
     guard local || namesSite(host) else { return nil }
-    // A machine on the user's own network rarely has a certificate.
     return URL(string: (local ? "http://" : "https://") + text)
   }
 
@@ -90,7 +79,6 @@ nonisolated enum Destination: Equatable, Sendable {
     return parts.count == 4 && parts.allSatisfy { UInt8($0) != nil }
   }
 
-  /// Endings a word with a dot more often has as a file's name than as a site's.
   private static let fileEndings: Set<String> = [
     "js", "ts", "py", "rs", "md", "txt", "json", "html", "css", "swift", "pdf", "png", "jpg", "zip",
     "toml", "yml", "yaml", "sh", "c", "h", "cpp", "go", "rb", "php", "exe",

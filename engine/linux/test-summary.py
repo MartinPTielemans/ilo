@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""The summary of a run of the core's tests (.github/workflows/core-tests.yml), from the summary
-Chromium's test launcher writes with --test-launcher-summary-output: what passed, failed and was
-skipped, by each test's last try, as the launcher retries a failed test.
-
-Usage: test-summary.py <summary.json> <head> <ref> <filter>
-Prints Markdown, and fails when no test ran, so a filter that matches nothing is never green.
-"""
 import json
 import sys
 

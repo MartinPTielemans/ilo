@@ -37,7 +37,6 @@ void DocumentPresses::Agents(int64_t document, base::TimeTicks at) {
 }
 
 void DocumentPresses::TakenBack(base::TimeTicks key) {
-  // Only that key: a later press of the user's is theirs, whatever came of the key before it.
   users_.erase(std::remove_if(users_.begin(), users_.end(),
                               [key](const Press& press) { return press.key == key; }),
                users_.end());
@@ -49,4 +48,4 @@ void DocumentPresses::Fill(int64_t document, ProtectedAsk& ask) const {
   ask.agents_input = agents_.document == document ? agents_.at : base::TimeTicks();
 }
 
-}  // namespace browser_core
+}

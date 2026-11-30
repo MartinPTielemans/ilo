@@ -14,8 +14,6 @@ bool Open(uint64_t) {
   return true;
 }
 
-// Who has the keyboard as the window does: the UI's ask takes it at once, and the let-go moves it
-// as the lend says.
 enum class Keyboard { kOverlay, kUI, kPage };
 
 struct Window {
@@ -27,8 +25,6 @@ struct Window {
     lend.UIAsked();
     keyboard = Keyboard::kUI;
   }
-  // As bc_window_focus_page, which waits for the let-go while the overlay has the keyboard under
-  // Wayland (FocusPage).
   void GivePage() {
     lend.PageAsked();
     if (keyboard != Keyboard::kOverlay) {
@@ -36,7 +32,7 @@ struct Window {
     }
   }
   void LetGo() {
-    switch (lend.LetGo(selected, /*page_shown=*/true, Open)) {
+    switch (lend.LetGo(selected, true, Open)) {
       case Goes::kToPage:
         keyboard = Keyboard::kPage;
         break;
@@ -56,8 +52,6 @@ struct Window {
 };
 
 TEST(OverlayLend, TheUIKeepsWhatItAskedForAsTheLetGoComesAfter) {
-  // New Board from the + menu under Wayland: the Board's tab shows and its name field asks, and the
-  // menu's let-go comes a compositor roundtrip later (#3572).
   Window window;
   window.Take();
   window.selected = kBoard;
@@ -67,7 +61,6 @@ TEST(OverlayLend, TheUIKeepsWhatItAskedForAsTheLetGoComesAfter) {
 }
 
 TEST(OverlayLend, TheUIKeepsWhatItAskedForAsTheLetGoComesFirst) {
-  // The same on X11, whose hide lets go at once.
   Window window;
   window.Take();
   window.selected = kBoard;
@@ -77,7 +70,6 @@ TEST(OverlayLend, TheUIKeepsWhatItAskedForAsTheLetGoComesFirst) {
 }
 
 TEST(OverlayLend, AnotherTabShownGivesItsPageTheKeyboard) {
-  // The command bar going to a page, from the UI.
   Window window;
   window.lent_by = Keyboard::kUI;
   window.Take();
@@ -115,9 +107,6 @@ TEST(OverlayLend, AnAskCountsForItsLendAlone) {
 }
 
 TEST(OverlayLend, APressOnATabsRowGivesItsPageTheKeyboard) {
-  // With the command bar open, a press on another tab's row asks for the keyboard for the UI, then
-  // shows the tab and gives its page the keyboard, as it does with no overlay open. Under Wayland
-  // the bar's let-go comes after all that.
   Window window;
   window.lent_by = Keyboard::kUI;
   window.Take();
@@ -129,7 +118,6 @@ TEST(OverlayLend, APressOnATabsRowGivesItsPageTheKeyboard) {
 }
 
 TEST(OverlayLend, APressOnTheShownTabsRowGivesItsPageTheKeyboardBack) {
-  // The same row as shown: the page the UI lent it from has it back.
   Window window;
   window.Take();
   window.Ask();
@@ -149,33 +137,31 @@ TEST(OverlayLend, TheUIsAskAfterThePagesCounts) {
 }
 
 TEST(OverlayLend, AnAskWithNoLendDoesntCountForALetGoWithNoTake) {
-  // A let-go with no take before it answers as it did, whatever the UI asked before.
   OverlayLend lend;
   lend.Take(kTab);
-  lend.LetGo(kTab, /*page_shown=*/true, Open);
+  lend.LetGo(kTab, true, Open);
   lend.UIAsked();
-  EXPECT_EQ(lend.LetGo(kBoard, /*page_shown=*/true, Open), Goes::kToPage);
+  EXPECT_EQ(lend.LetGo(kBoard, true, Open), Goes::kToPage);
 }
 
 TEST(OverlayLend, ALendTakenWithNoTabSelectedCountsTheAsk) {
   OverlayLend lend;
   lend.Take(0);
   lend.UIAsked();
-  EXPECT_EQ(lend.LetGo(kBoard, /*page_shown=*/true, Open), Goes::kToUI);
+  EXPECT_EQ(lend.LetGo(kBoard, true, Open), Goes::kToUI);
 }
 
 TEST(OverlayLend, ATabClosedUnderTheOverlayGivesItBack) {
-  // A Space the dialog deleted: what shows comes of that.
   OverlayLend lend;
   lend.Take(kTab);
-  EXPECT_EQ(lend.LetGo(kBoard, /*page_shown=*/true, [](uint64_t) { return false; }), Goes::kBack);
+  EXPECT_EQ(lend.LetGo(kBoard, true, [](uint64_t) { return false; }), Goes::kBack);
 }
 
 TEST(OverlayLend, NoPageShownGivesItBack) {
   OverlayLend lend;
   lend.Take(kTab);
-  EXPECT_EQ(lend.LetGo(kBoard, /*page_shown=*/false, Open), Goes::kBack);
+  EXPECT_EQ(lend.LetGo(kBoard, false, Open), Goes::kBack);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

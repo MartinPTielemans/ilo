@@ -1,9 +1,5 @@
-//! The command bar's host: its requests, as calls to the core and the host's overlay.
-
 use super::*;
 
-/// The command bar's requests, as calls to the core and to the host's overlay window, for the
-/// window it shows over (`front`).
 pub(crate) struct Bar;
 
 impl command_bar::Host for Bar {
@@ -23,7 +19,6 @@ impl command_bar::Host for Bar {
         };
         let window = front().0;
         let removal = unsafe { bc::bc_window_remove_suggestion(window, url.as_ptr()) };
-        // The bar shows over the window in front, whose ⌘Z puts it back.
         if let Some(shell) = shell_of(window) {
             shell
                 .update(cx, |shell, cx| shell.suggestion_removed(removal, cx))
@@ -64,7 +59,6 @@ impl command_bar::Host for Bar {
 
     fn open_tab(&self, url: &str, typed: &str, behind: bool) {
         match behind {
-            // ⌘↩'s tab loads once it's first shown, as a link opened behind does (Dia).
             true => _ = open_typed(front().0, url, typed, true),
             false => open_tab_typed(front().0, url, typed),
         }
@@ -72,7 +66,6 @@ impl command_bar::Host for Bar {
 
     fn open_window(&self, url: &str, typed: &str, cx: &mut App) {
         let (id, url, typed) = (front().0, url.to_string(), typed.to_string());
-        // Outside the bar's update, as ⌘N's window opens outside the shell's.
         cx.defer(move |cx| {
             if let Some(window) = open_window_after(id, cx) {
                 open_tab_typed(window, &url, &typed);
@@ -108,7 +101,6 @@ impl command_bar::Host for Bar {
         }) else {
             return;
         };
-        // Outside any update: the window reports that it's key at once, to its shell.
         cx.spawn(async move |_| unsafe {
             bc::bc_window_select(window, tab);
             platform::host_activate(ui_view);
@@ -160,7 +152,6 @@ impl command_bar::Host for Bar {
     }
 
     fn take_keyboard(&self) {
-        // Linux's and Windows' hosts close the bar once its keyboard goes elsewhere.
         #[cfg(target_os = "macos")]
         unsafe {
             platform::host_take_overlay_keyboard(COMMAND_BAR)
@@ -197,7 +188,6 @@ impl command_bar::Host for Bar {
     }
 
     fn other_tabs(&self, _: &App) -> Rc<Vec<command_bar::OtherTab>> {
-        // A private window's pages stay apart from the profile's, as its history does.
         match self.over_private() {
             true => Rc::default(),
             false => other_tabs_over(front().0),
@@ -205,8 +195,6 @@ impl command_bar::Host for Bar {
     }
 
     fn archived(&self, url: &str, cx: &App) -> Option<(u64, f64)> {
-        // Only a window of the user's Spaces reopens a tab from the archive, as only it has the
-        // Library: a private, Little ilo or Blank Window shows a Space of its own.
         let front = front().0;
         let shell = WINDOWS.with_borrow(|windows| {
             (windows.iter())
@@ -230,7 +218,6 @@ impl command_bar::Host for Bar {
     fn asking(&self, shown: bool, cx: &mut App) {
         if shown {
             agents_core::update(|agents, cx| agents.task_ask_shown(cx));
-            // Only the window the bar shows over opens one.
             let front = front().0;
             let shells: Vec<_> = WINDOWS.with_borrow(|windows| {
                 windows
@@ -261,8 +248,6 @@ impl command_bar::Host for Bar {
         cx: &mut App,
     ) {
         let agent = agent.to_string();
-        // The bar folds into the slot at the foot that its task's card takes, where the window
-        // shows one; elsewhere it hides, and the card fades in.
         let window = front().0;
         let still = browser::motion::still(cx);
         let from = rgba_u32(browser::palette::current(cx).overlay);
@@ -291,7 +276,6 @@ impl command_bar::Host for Bar {
                 false
             }
         };
-        // The bar has closed on no tab, so New Tab gives back the plate ⌘T gave it.
         update_window_in(window, cx, |shell, cx| {
             shell.command_bar_dismissed(cx);
             shell.fold_started(folded, cx);
@@ -385,7 +369,6 @@ impl command_bar::Host for Bar {
 
     fn tooltip(&self, tip: Option<(tooltip::Tip, tooltip::Anchor)>, cx: &mut App) {
         match tip {
-            // Its buttons are in the bar's window, which the tooltip goes over.
             Some((tip, anchor)) => {
                 tooltip::hover_over(tooltip::Over::Overlay(COMMAND_BAR), tip, anchor, cx)
             }
@@ -394,18 +377,11 @@ impl command_bar::Host for Bar {
     }
 }
 
-/// The Space shown in the front window, whose profile the composer remembers what it last started
-/// a thread with in.
 pub(crate) fn front_space(cx: &App) -> u64 {
     let space = WINDOWS.with_borrow(|windows| windows.first().map(|w| w.shell.clone()));
     (space.and_then(|shell| shell.upgrade())).map_or(0, |shell| shell.read(cx).space())
 }
 
-/// Starts the composer's thread, `asked` on `agent`'s program or account with no page of the
-/// user's, from the Space shown in the front window, at the level on the model with the files its
-/// choices hold and the tabs of the user's its chips stood for, the first two of which the profile
-/// remembers as the composer's last once it starts. Its conversation then takes the place of what
-/// `window` shows: ⌘T's slot, or a resting bar's empty page.
 fn start_thread(
     agent: &str,
     asked: &str,
@@ -423,7 +399,6 @@ fn start_thread(
     let home = front_space(cx);
     let (asked, agent) = (asked.to_string(), agent.to_string());
     agents_core::update(move |agents, cx| {
-        // An assistant's program, else a model of one of the user's accounts in ilo's loop.
         let cli = browser::agents::runner::Cli::from_id(&agent);
         let road = match cli {
             Some(cli) => Some(cli.into()),
@@ -436,27 +411,18 @@ fn start_thread(
             tier,
             model: model.clone(),
             effort: effort.map(String::from),
-            // The tabs picked on the composer's add menu, by their addresses alone.
             pages: files.pages.clone(),
-            // From the system's panel off the composer's plus alone, which the start gives the
-            // thread only inside its wall.
             files: browser::agents::files::Picked {
                 pages: Vec::new(),
                 ..files.clone()
             },
-            // The composer's chips at the user's send, and nothing else.
             tabs: tabs.clone(),
-            // Pasted into the composer, which go with the first message.
             pictures: pictures.clone(),
         };
         let started = agents.start_task(road, &asked, None, home, start, cx);
-        // The profile keeps the last program picked; an account's is kept once accounts outlive a
-        // run (#4465's Settings › Models).
         if let (Some(cli), true) = (cli, started.is_some()) {
             agents.remember_start(home, cli, tier, model, effort);
         }
-        // Its conversation takes the page's place as its card comes, which takes the slot; one
-        // that didn't start leaves the slot empty and the page as it was.
         update_window_in(window, cx, |shell, _| {
             shell.composed_started(started.clone().map(Into::into))
         });
@@ -466,13 +432,11 @@ fn start_thread(
     });
 }
 
-/// `color` as the host takes a colour, 0xRRGGBBAA.
 pub(crate) fn rgba_u32(color: gpui::Rgba) -> u32 {
     let byte = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
     byte(color.r) << 24 | byte(color.g) << 16 | byte(color.b) << 8 | byte(color.a)
 }
 
-/// The user left the command bar without choosing anything in it.
 pub(crate) extern "C" fn command_bar_dismissed() {
     update_app(command_bar::dismissed);
     crate::settings::bar_hidden();

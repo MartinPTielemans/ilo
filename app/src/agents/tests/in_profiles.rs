@@ -1,15 +1,9 @@
-//! The user's profiles an agent works in (#4376): the one it names, else the core's pick by
-//! history, else the user's window's; only those the user leaves checked; and why, on the card and
-//! in the log, never in an answer.
-
 use super::*;
 use crate::agents::profiles::{self, OpenedIn, THREADS};
 use crate::agents::ready::{Found, Ready};
 use crate::agents::task::State;
 use crate::agents::tier::{Tier, Why};
 
-/// Claude Code, connected, with the user's profiles Work (the core's first), Home and Bank, whose
-/// Spaces of the user's are 1, 5 and 6; it has no Space of its own yet.
 fn three(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     let browser = Rc::new(Made::default());
     browser.profile_list.borrow_mut().extend([
@@ -26,7 +20,6 @@ fn three(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>) {
     (agents, browser)
 }
 
-/// Claude Code's open_tab of `url`, in `profile` if it names one.
 fn open(
     agents: &Entity<Agents>,
     url: &str,
@@ -40,19 +33,16 @@ fn open(
     call(agents, "claude-code", "open_tab", arguments, cx)
 }
 
-/// The pick the core was asked last: the profiles offered and its request.
 fn last_pick(browser: &Made) -> (Vec<u64>, u64) {
     let picks = browser.picks.borrow();
     let (offered, _, request) = picks.last().expect("no pick asked").clone();
     (offered, request)
 }
 
-/// The core picks `profile` (0 for none) for `request`.
 fn picked(agents: &Entity<Agents>, request: u64, profile: u64, cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| agents.profile_picked(request, profile, cx));
 }
 
-/// The Space `tab` is in, and that Space's profile's folder.
 fn where_is(browser: &Made, tab: u64) -> (u64, String) {
     let space = browser
         .tabs
@@ -64,7 +54,6 @@ fn where_is(browser: &Made, tab: u64) -> (u64, String) {
     (space, browser.space_profile(space))
 }
 
-/// Where the log's newest entry of Claude Code's says its tab opened.
 fn logged_in(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Option<OpenedIn> {
     agents.read_with(cx, |agents, _| {
         agents
@@ -76,7 +65,6 @@ fn logged_in(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Option<OpenedI
     })
 }
 
-/// The line under the open_tab step of Claude Code's session, as its card says it.
 fn card_line(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Option<SharedString> {
     agents.read_with(cx, |agents, _| {
         let session = (agents.tasks()).find(|task| {
@@ -113,8 +101,6 @@ fn a_named_profile_opens_there(cx: &mut TestAppContext) {
         answer.text
     );
     assert_eq!(where_is(&browser, 40), (200, "Profile 2".into()));
-    // Its Space there is named for the app and the profile (PR6), beside the one its session
-    // started with in the first profile it may use.
     assert_eq!(
         *browser.made.borrow(),
         [
@@ -124,7 +110,6 @@ fn a_named_profile_opens_there(cx: &mut TestAppContext) {
     );
     let opened = logged_in(&agents, cx).expect("the log says nothing of the profile");
     assert_eq!(opened.why, "as Claude Code asked");
-    // list_tabs says each tab's profile.
     let listed = call(&agents, "claude-code", "list_tabs", json!({}), cx);
     let listed = listed.recv().unwrap();
     assert!(
@@ -186,7 +171,6 @@ fn a_picked_open_uses_the_hosts_pick_then_the_window_rule(cx: &mut TestAppContex
         "where you last used it"
     );
 
-    // No history of it anywhere: the profile of the user's window, Bank's here.
     browser.front.set(Some(6));
     let answer = open(&agents, "https://example.org/", None, cx);
     let (_, request) = last_pick(&browser);
@@ -204,8 +188,6 @@ fn a_picked_open_uses_the_hosts_pick_then_the_window_rule(cx: &mut TestAppContex
         "your current window's profile"
     );
 
-    // The window's profile is off for the app: the first it may use, and the log says that, not
-    // the window's (PR3b).
     agents.update(cx, |agents, cx| {
         agents.set_profile_allowed("claude-code", "Profile 3", false, cx)
     });
@@ -234,7 +216,6 @@ fn a_switched_off_profile_is_neither_listed_nor_picked(cx: &mut TestAppContext) 
     });
     let listed = call(&agents, "claude-code", "list_profiles", json!({}), cx);
     assert_eq!(listed.recv().unwrap().text, "Work\nBank");
-    // Neither offered to the pick nor taken from the user's window in it.
     browser.front.set(Some(5));
     let answer = open(&agents, "https://example.com/", None, cx);
     let (offered, request) = last_pick(&browser);
@@ -294,12 +275,9 @@ fn the_card_and_the_log_hold_the_why(cx: &mut TestAppContext) {
     );
 }
 
-/// The core lists no private window's profile, and a private window in front is never the
-/// window rule's.
 #[gpui::test]
 fn no_private_profile_is_listed_or_offered(cx: &mut TestAppContext) {
     let (agents, browser) = three(cx);
-    // A private window of Home's, in front.
     (browser.profiles.borrow_mut()).push((7, "Profile 2"));
     browser.private.borrow_mut().push(7);
     browser.front.set(Some(7));
@@ -336,7 +314,6 @@ fn switching_a_profile_off_hands_its_tabs_back(cx: &mut TestAppContext) {
             ("Bank".into(), true)
         ]
     );
-    // The last one on stays on.
     agents.update(cx, |agents, cx| {
         agents.set_profile_allowed("claude-code", "Profile 3", false, cx);
         agents.set_profile_allowed("claude-code", "Default", false, cx);
@@ -349,12 +326,9 @@ fn switching_a_profile_off_hands_its_tabs_back(cx: &mut TestAppContext) {
             ("Bank".into(), false)
         ]
     );
-    // Threads keep a list of their own.
     assert!(choices(&agents, THREADS, cx).iter().all(|(_, on)| *on));
 }
 
-/// Only the user's click sets the lists: no tool is named for one, and an agent's calls leave
-/// them as they were.
 #[gpui::test]
 fn no_tool_writes_the_list(cx: &mut TestAppContext) {
     for agent in ["claude-code", "task-1"] {
@@ -371,8 +345,6 @@ fn no_tool_writes_the_list(cx: &mut TestAppContext) {
     assert_eq!(choices(&agents, "claude-code", cx), before);
 }
 
-/// With one profile, nothing names one: not the answer, the log, the card or the Space, and
-/// Settings draws no checkmarks; list_profiles still names it.
 #[gpui::test]
 fn with_one_profile_nothing_names_one(cx: &mut TestAppContext) {
     let (browser, configs) = (Rc::new(Made::default()), Arc::new(Configs::default()));
@@ -398,14 +370,12 @@ fn with_one_profile_nothing_names_one(cx: &mut TestAppContext) {
     assert!(!listed.recv().unwrap().text.contains("profile"));
     let listed = call(&agents, "claude-code", "list_profiles", json!({}), cx);
     assert_eq!(listed.recv().unwrap().text, "Default");
-    // Named, it opens there just the same.
     let answer = open(&agents, "example.org", Some("Default"), cx);
     let answer = page_done(&agents, &browser, answer, shop_tree(), cx);
     assert!(!answer.error, "{}", answer.text);
     assert!(!answer.text.contains("profile"), "{}", answer.text);
 }
 
-/// Off limits is the user's in every profile: an open there is refused whichever it names.
 #[gpui::test]
 fn the_same_rules_in_every_profile(cx: &mut TestAppContext) {
     let (agents, browser) = three(cx);
@@ -424,8 +394,6 @@ fn the_same_rules_in_every_profile(cx: &mut TestAppContext) {
     );
 }
 
-/// An open of an Off limits site that names no profile is refused without asking any profile's
-/// history where the user last went there.
 #[gpui::test]
 fn an_off_limits_site_reads_no_history(cx: &mut TestAppContext) {
     let (agents, browser) = three(cx);
@@ -442,7 +410,6 @@ fn an_off_limits_site_reads_no_history(cx: &mut TestAppContext) {
     );
 }
 
-/// A thread of Claude's at work, asked in the user's Space 5, Home's.
 fn thread(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, String) {
     let (agents, browser) = three(cx);
     agents.update(cx, |agents, cx| {
@@ -466,8 +433,6 @@ fn thread(cx: &mut TestAppContext) -> (Entity<Agents>, Rc<Made>, String) {
     (agents, browser, agent)
 }
 
-/// A thread opens in its own Space's profile unless it names another its list has on, and is
-/// told so in its own words.
 #[gpui::test]
 fn a_thread_opens_in_its_own_spaces_profile(cx: &mut TestAppContext) {
     let (agents, browser, agent) = thread(cx);
@@ -497,7 +462,6 @@ fn a_thread_opens_in_its_own_spaces_profile(cx: &mut TestAppContext) {
         "{}",
         refused.text
     );
-    // The app's list is its own.
     assert!(
         choices(&agents, "claude-code", cx)
             .iter()

@@ -1,16 +1,3 @@
-//! host.h's host_watch_window_main on Linux: whether each browser window is the one the user is in.
-//!
-//! On X11 that's the window manager's active window, which it keeps in the root's
-//! `_NET_ACTIVE_WINDOW`, read as that changes (PropertyNotify), so nothing polls. It's Chromium's
-//! window, which GPUI's is in, or a window transient for it. The overlays and menus take the
-//! keyboard as override-redirect windows, which the window manager doesn't manage, and while one has
-//! it, it says no window is active, which leaves each as it was. Settings, a window of its own,
-//! takes it from the browser window.
-//!
-//! Under Wayland it's the browser window's having the keyboard, which the compositor gives the
-//! activated toplevel and GPUI hears for the whole window, the page's keyboard or the UI's
-//! (system.rs's watch_activation).
-
 use std::{cell::RefCell, ffi::c_void, os::fd::AsRawFd as _, rc::Rc};
 
 use x11rb::{
@@ -32,9 +19,7 @@ struct Watch {
 
 thread_local! {
     static CHANGED: RefCell<Option<extern "C" fn(*mut c_void, bool)>> = const { RefCell::new(None) };
-    /// The X server's, on X11, once the watch has started.
     static WATCH: RefCell<Option<Rc<Watch>>> = const { RefCell::new(None) };
-    /// What each browser window was last told, by its UI's view.
     static TOLD: RefCell<Vec<(*mut c_void, bool)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -54,12 +39,10 @@ pub extern "C" fn host_watch_window_main(changed: extern "C" fn(*mut c_void, boo
     tell_all();
 }
 
-/// The browser window of `ui_view` has opened, which may be in front already.
 pub(crate) fn window_opened() {
     tell_all();
 }
 
-/// Under Wayland, the browser window of `ui_view` has the keyboard, or has lost it.
 pub(crate) fn wayland_active(ui_view: *mut c_void, active: bool) {
     tell(ui_view, active);
 }
@@ -86,9 +69,6 @@ fn watch() -> Option<Watch> {
     })
 }
 
-/// Reads the events the X server has sent, and once the active window has changed, tells the
-/// windows. A reply read meanwhile can leave events read with it, which the socket no longer
-/// signals, so it reads again till none is left.
 fn pump() {
     let Some(watch) = WATCH.with_borrow(Clone::clone) else {
         return;
@@ -107,7 +87,6 @@ fn pump() {
     }
 }
 
-/// The window `window` names in its `property`, or None.
 fn window_in(watch: &Watch, window: xproto::Window, property: xproto::Atom) -> Option<u32> {
     let reply = watch
         .connection
@@ -118,8 +97,6 @@ fn window_in(watch: &Watch, window: xproto::Window, property: xproto::Atom) -> O
     reply.value32()?.next().filter(|&window| window != 0)
 }
 
-/// Whether the browser window GPUI's window `ui_view` is in is the active one, or the one the
-/// active window is transient for.
 fn is_active(watch: &Watch, ui_view: *mut c_void, active: Option<u32>) -> bool {
     let Some(active) = active else {
         return false;
@@ -134,9 +111,6 @@ fn is_active(watch: &Watch, ui_view: *mut c_void, active: Option<u32>) -> bool {
     parent.is_some_and(|parent| parent == active || Some(parent) == transient_for)
 }
 
-/// Whether the keyboard is in a window the window manager doesn't manage, as an overlay's or a
-/// menu's, which it then says no window is active for: the window under it is still the user's.
-/// Another app's popup takes the keyboard only once its own window is active, which ends ours.
 fn popup_has_focus(watch: &Watch) -> bool {
     let focus = watch
         .connection
@@ -151,7 +125,6 @@ fn popup_has_focus(watch: &Watch) -> bool {
         .is_some_and(|attributes| attributes.override_redirect)
 }
 
-/// Tells each browser window whether it's the one the user is in, on X11.
 fn tell_all() {
     let Some(watch) = WATCH.with_borrow(Clone::clone) else {
         return;
@@ -185,7 +158,6 @@ fn tell(ui_view: *mut c_void, main: bool) {
     }
 }
 
-/// Forgets the window of `ui_view`, closed.
 pub(crate) fn forget_window(ui_view: *mut c_void) {
     TOLD.with_borrow_mut(|told| told.retain(|(each, _)| *each != ui_view));
 }

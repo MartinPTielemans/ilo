@@ -1,31 +1,6 @@
-# On the Mac, app/check.sh, the runs it sources and the files they source from a folder of their
-# own, such as check/import/'s (#4051), run under /bin/sh, which is bash 3.2.57 in POSIX mode, and
-# a file that starts #!/bin/bash under bash 3.2. On Linux /bin/sh is dash, which parses no bashisms,
-# such as a here-string, <<<, that bash 3.2 takes (#2074). Bash 5 takes what 3.2 can't, so the
-# scripts may hold none of:
-# - bash 4 features: declare -A, ${var,,}, mapfile, |&, ;& and so on;
-# - a process substitution, <( ), outside a #!/bin/bash file;
-# - an apostrophe in a comment inside $( ), or inside a single-quoted string.
-# On 2026-10-28 such a comment stopped the Mac's whole run for #415 after it passed sh -n on Linux,
-# and a parse error in a sourced run ends the check (#1267). This job builds bash 3.2 from GNU's
-# source once, caches it, and parses each script as the Mac would. The Mac update proof's scripts
-# in .github/sparkle-mac-proof/ run under the hosted Mac's bash 3.2 only at a release's cut, so
-# they're parsed here too, on the change that adds the bashism, as is .github/scripts/runs.sh, which
-# the Mac's check job runs. A parse misses the bash 4 features that fail only when they run, so a
-# grep finds those.
-# runs.sh deals the Mac's and Windows' check runs across their jobs (#3917): for each OS, each list
-# and each job count its workflow uses, the job checks that each run is in exactly one job's share.
-# The Mac's job count comes from its runs' times (runs-mac.tsv), so each from one to five is checked.
-# tools/check-lints.py checks the runs and the app's log lines they read: a "check.sh reads this
-# line" marker over a line no run reads, a bare sleep that says no window it waits out, and a
-# none_since straight after the input it's about (#2196).
-# The workflow lints the quarantine lists too (app/check/quarantine.sh), each night as well as on each change,
-# as a line goes stale with no change: one over 14 days old, or whose issue closed, fails it, and so
-# does an issue of a run red on main twice running that no line names an hour on (#2197).
 name: Check scripts
 
 on:
-  # Branches only: an engine release's tag, pushed with the owner's token, starts nothing here.
   push:
     branches: ['**']
     paths: [app/check.sh, 'app/check/*.sh', 'app/check/*/*.sh', 'app/check/quarantine.*',
@@ -35,7 +10,6 @@ on:
     paths: [app/check.sh, 'app/check/*.sh', 'app/check/*/*.sh', 'app/check/quarantine.*',
       'app/src/**', 'app/platform/**', 'core/**', 'tools/**', '.github/workflows/**',
       '.github/sparkle-mac-proof/*.sh', .github/scripts/runs.sh]
-  # 04:53 UTC, before the Check workflows' nights read the lists.
   schedule:
     - cron: '53 4 * * *'
 
@@ -48,8 +22,6 @@ concurrency:
 jobs:
   bash32:
     name: bash 3.2
-    # Every pull request too: a push runs this only when its own diff touched a script, so a branch's
-    # head can have no push run at all (#1834).
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -59,7 +31,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Every ref reads main's, and main alone saves it (#1969).
       - id: cache
         uses: actions/cache/restore@v4
         with:
@@ -87,30 +58,21 @@ jobs:
       - name: Parse each script as the Mac would
         run: |
           status=0
-          # With the files a run sources from a folder of its own, such as check/import/'s, none of
-          # which may be there yet (#4051).
           shopt -s nullglob
           for file in app/check.sh app/check/*.sh app/check/*/*.sh .github/sparkle-mac-proof/*.sh .github/scripts/runs.sh; do
-            # Sourced on Windows alone, by Git Bash's bash 5.
             [ "$file" = app/check/git-bash.sh ] && continue
             if [ "$(head -n 1 "$file")" = '#!/bin/bash' ]; then mode=; else mode=--posix; fi
             ~/bash32/bash $mode -n "$file" || { echo "::error file=$file::bash 3.2 can't parse it"; status=1; }
-            # check.sh parses what it sources with sh -n first, dash on Linux.
             if [ -n "$mode" ]; then
               dash -n "$file" || { echo "::error file=$file::Linux's sh, dash, can't parse it"; status=1; }
             fi
           done
-          # bash 4 features a parse takes but 3.2 fails on when it runs, outside comments.
           if grep -nE '^[^#]*(declare -A|local -A|typeset -A|\<mapfile\>|\<readarray\>|\<coproc\>|\$\{[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?(,|\^))' app/check.sh app/check/*.sh app/check/*/*.sh .github/sparkle-mac-proof/*.sh .github/scripts/runs.sh; then
             echo "::error::bash 4 features above, which the Mac's bash 3.2 lacks"
             status=1
           fi
           exit $status
 
-      # For the default runs and all, over the jobs the workflow's matrix has for them, or on the Mac
-      # any it may have: each of the runs the check does in exactly one job's share, and each of
-      # check.sh's runs too, as each job gives its share a result line. Under bash 3.2, as the Mac's
-      # check job runs runs.sh, dealing by the times it does.
       - name: Each run in one job's share
         run: |
           runs() { ~/bash32/bash .github/scripts/runs.sh "$@"; }
@@ -118,8 +80,6 @@ jobs:
           status=0
           for os in mac windows; do
             file=.github/workflows/check-$os.yml
-            # The matrix's jobs for runs=all and for the default runs, as "1, 2, 3, 4;1, 2, 3", or the
-            # Mac's from one to five, dealt by their times.
             times=
             case $os in
             mac)
@@ -131,7 +91,6 @@ jobs:
             windows) counts=$(sed -n "s/.*inputs.runs == 'all' && '\[\([0-9, ]*\)\]' || inputs.runs == '' && '\[\([0-9, ]*\)\]'.*/\1;\2/p" "$file") ;;
             esac
             [ -n "$counts" ] || { echo "::error file=$file::No shard matrix for runs=all and the default runs"; status=1; continue; }
-            # The default runs, as the workflow's runs step makes them.
             case $os in
             mac)
               vm=$(sed -n "s/^ *VM_RUNS: '\(.*\)'$/\1/p" "$file")
@@ -144,7 +103,6 @@ jobs:
             esac
             for list in all default; do
               if [ "$list" = all ]; then todo=$all ofs=${counts%;*}; else todo=$default ofs=${counts#*;}; fi
-              # Windows' one count, as its matrix lists its jobs; the Mac's each in turn.
               [ "$os" = mac ] || ofs=$(echo "$ofs" | tr ',' '\n' | grep -c .)
               todo=" $(echo $todo) "
               for of in $ofs; do
@@ -185,7 +143,6 @@ jobs:
 
   lints:
     name: lints
-    # The lints change only with a change, unlike the quarantine lists, which go stale.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -224,8 +181,6 @@ jobs:
             echo
           done >> "$GITHUB_STEP_SUMMARY"
 
-      # Each night, whether the lists shrink (#3917): quarantine.sh weeks reads their history, so the
-      # night fetches it, without the files but the lists' own, and a change's run pays nothing.
       - name: Count the quarantine lines by week
         if: ${{ !cancelled() && github.event_name == 'schedule' }}
         run: |

@@ -1,9 +1,5 @@
-//! The marks and the sign-ins that make them, on their own.
-
 use super::*;
 
-/// The identity providers are each a site whole: their own pages, and none whose name only
-/// ends the same.
 #[test]
 fn identity_providers_are_sites_whole() {
     for host in [
@@ -19,7 +15,6 @@ fn identity_providers_are_sites_whole() {
     }
 }
 
-/// A mark covers the site's subdomains, in its profile alone, and comes back as it was saved.
 #[test]
 fn marks_are_each_profiles_and_kept() {
     let mut sensitive = Sensitive::default();
@@ -35,8 +30,6 @@ fn marks_are_each_profiles_and_kept() {
     assert!(back.profiles().is_empty());
 }
 
-/// Only a tab back from an identity provider's page signs in to a site; one that only visits
-/// either doesn't, and a closed tab forgets its way.
 #[test]
 fn a_sign_in_is_a_way_through_an_identity_provider() {
     let mut sensitive = Sensitive::default();

@@ -65,11 +65,8 @@ namespace {
 
 using crashpad::CrashReportDatabase;
 
-// Not Chrome's --crash-test, which crashes the browser before its first window.
 constexpr char kCrashTest[] = "crash-after-start";
 constexpr char kCollector[] = "crash-upload-url";
-// The build's version and channel (release, nightly or rework), which the app passes with the
-// collector.
 constexpr char kRelease[] = "crash-release";
 constexpr char kChannel[] = "crash-channel";
 
@@ -102,9 +99,6 @@ constexpr net::NetworkTrafficAnnotationTag kCrashReport =
           "Off unless the user turns it on, or says to send one report."
       })");
 
-// Where Crashpad writes the reports, if that's the profile's folder, as PlaceReports has it. On
-// Windows chrome_elf starts Crashpad before the core runs, in Chromium's default folder, which any
-// other Chromium on the machine shares, so the core offers, sends and deletes none of those.
 std::optional<base::FilePath> ProfilesReports() {
   std::optional<base::FilePath> written = crash_reporter::GetCrashpadDatabasePath();
   base::FilePath profiles;
@@ -115,7 +109,6 @@ std::optional<base::FilePath> ProfilesReports() {
   return written;
 }
 
-// Without the profile's own reports there's no collector, as in a build that names none.
 const GURL& Collector() {
   static const base::NoDestructor<GURL> collector([] {
     GURL url(base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(kCollector));
@@ -124,8 +117,6 @@ const GURL& Collector() {
   return *collector;
 }
 
-// Where the reports are read and deleted: off the UI thread, one thing at a time, and never in the
-// way of what the user is doing.
 scoped_refptr<base::SequencedTaskRunner> Reports() {
   static base::NoDestructor<scoped_refptr<base::SequencedTaskRunner>> reports(
       base::ThreadPool::CreateSequencedTaskRunner(
@@ -134,23 +125,16 @@ scoped_refptr<base::SequencedTaskRunner> Reports() {
   return *reports;
 }
 
-// The Crashpad database the handler writes, if it's the profile's, as another reader of it, as
-// Chrome's crashes page is.
 std::unique_ptr<CrashReportDatabase> OpenReports() {
   std::optional<base::FilePath> path = ProfilesReports();
   return path ? CrashReportDatabase::InitializeWithoutCreating(*path) : nullptr;
 }
 
-// The user's home, read as each process starts, before its sandbox, and kept for the page
-// processes the zygote forks on Linux, which can't read it.
 base::FilePath& Home() {
   static base::NoDestructor<base::FilePath> home;
   return *home;
 }
 
-// The switches the crash keys leave out: Chrome's (chrome/common/crash_keys.cc), whose filter
-// can't be called from here, and those naming the user's folders, as a path in the home names the
-// user: the profile's, wherever it is, and any other.
 bool LeftOutSwitch(const std::string& flag) {
   static constexpr auto kLeftOut = std::to_array<std::string_view>({
       "string-annotations", "enable-logging", "logging-level", "type", "v", "vmodule",
@@ -167,10 +151,6 @@ bool LeftOutSwitch(const std::string& flag) {
          std::ranges::contains(kLeftOut, std::string_view(flag).substr(2, flag.find('=') - 2));
 }
 
-// Sentry's fields: for a Sentry collector, which takes the report's IP address from its connection
-// and keeps it with the report, with the place it gives, to take none; and the build's version and
-// channel the app names, so the rework's copy's crashes and a nightly's stay apart from a
-// release's. Other collectors leave the field.
 const std::string& Fields() {
   static const base::NoDestructor<std::string> fields([] {
     const base::CommandLine* line = base::CommandLine::ForCurrentProcess();
@@ -184,7 +164,6 @@ struct Unsent {
   std::string minidump;
 };
 
-// The oldest report not yet sent, read whole. One that can't be read is deleted.
 std::optional<Unsent> ReadOldest() {
   std::unique_ptr<CrashReportDatabase> reports = OpenReports();
   std::vector<CrashReportDatabase::Report> pending;
@@ -202,7 +181,6 @@ std::optional<Unsent> ReadOldest() {
   return std::nullopt;
 }
 
-// The report `uuid`, read whole, if it's still waiting to be sent.
 std::optional<Unsent> Read(const crashpad::UUID& uuid) {
   std::unique_ptr<CrashReportDatabase> reports = OpenReports();
   CrashReportDatabase::Report report;
@@ -219,7 +197,6 @@ struct Newest {
   time_t created;
 };
 
-// The newest report waiting to be sent, if it was written after `after`.
 std::optional<Newest> NewestAfter(double after) {
   std::unique_ptr<CrashReportDatabase> reports = OpenReports();
   std::vector<CrashReportDatabase::Report> pending;
@@ -239,8 +216,6 @@ void Delete(const crashpad::UUID& uuid) {
   }
 }
 
-// Every report the collector doesn't have: the handler's pending ones, and any Chromium recorded as
-// not sent.
 void DeleteUnsent() {
   std::unique_ptr<CrashReportDatabase> reports = OpenReports();
   if (!reports) {
@@ -256,16 +231,12 @@ void DeleteUnsent() {
   for (const CrashReportDatabase::Report& report : unsent) {
     deleted += reports->DeleteReport(report.uuid) == CrashReportDatabase::kNoError;
   }
-  // check.sh waits for this line.
   fprintf(stderr, "browser: crash reports deleted %d\n", deleted);
 }
 
-// Whether a report is on its way. Reports go one at a time, so none goes twice.
 bool g_busy = false;
-// Counts the times the user turned sending off, so what was on its way then stops where it is.
 int g_round = 0;
 
-// The report the browser offered to send, until the user answers.
 std::optional<crashpad::UUID>& Offered() {
   static std::optional<crashpad::UUID> offered;
   return offered;
@@ -287,18 +258,13 @@ void Sent(int round,
   Loader().reset();
   g_busy = false;
   if (!headers || headers->response_code() / 100 != 2) {
-    // check.sh waits for this line.
     fprintf(stderr, "browser: crash report not sent\n");
     return;
   }
-  // check.sh waits for this line.
   fprintf(stderr, "browser: crash report sent\n");
   Reports()->PostTaskAndReply(FROM_HERE, base::BindOnce(&Delete, uuid), base::BindOnce(&SendNext));
 }
 
-// The minidump, as a Breakpad collector takes it, which GlitchTip's and Sentry's minidump endpoints
-// are, and Sentry's fields. Crashpad's handler would add the minidump's annotations as fields,
-// which the minidump has anyway. `asked`, it's the one report the user said to send.
 void Send(int round, bool asked, std::optional<Unsent> report) {
   if (round != g_round) {
     return;
@@ -340,7 +306,6 @@ void Offer(std::optional<Newest> report) {
   UserSettings().crash_report_offered = report->created;
   SessionChanged();
   Offered() = report->uuid;
-  // check.sh waits for this line.
   fprintf(stderr, "browser: crash report offered\n");
   if (Host().crash_report_offered) {
     Host().crash_report_offered(Host().context);
@@ -353,15 +318,11 @@ void OfferNewest() {
       base::BindOnce(&Offer));
 }
 
-// Chrome marks a profile's session crashed as it starts, and clean as it quits.
 bool LastSessionCrashed() {
   Profile* profile = ProfileManager::GetLastUsedProfileIfLoaded();
   return profile && ExitTypeService::GetLastSessionExitType(profile) == ExitType::kCrashed;
 }
 
-// Whether Crashpad's handler takes crashes yet. On the Mac the browser doesn't wait for it to start
-// (chromium-crashpad-mac-async-start.patch): it takes them once it has the receive right of the
-// port the browser's crashes go to.
 bool HandlerReady() {
 #if BUILDFLAG(IS_MAC)
   base::apple::ScopedMachSendRight port =
@@ -374,26 +335,21 @@ bool HandlerReady() {
 #endif
 }
 
-// Whether a profile's crashed mark is on disk (ProfileStarted).
 bool g_marked = false;
 
 void CrashOnceReady() {
-  // Not before the mark: without it the next launch would offer nothing, and the check says so.
   if (!HandlerReady() || !g_marked) {
-    // Only with the test's switch, so no other launch wakes for this.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
         FROM_HERE, base::BindOnce(&CrashOnceReady), base::Milliseconds(50));
     return;
   }
-  // check.sh waits for this line.
   fprintf(stderr, "browser: crash test\n");
-  // A crash asked for is no news for macOS's crash reporter to show the user.
   crashpad::CrashpadInfo::GetCrashpadInfo()->set_system_crash_reporter_forwarding(
       crashpad::TriState::kDisabled);
   base::ImmediateCrash();
 }
 
-}  // namespace
+}
 
 void PlaceReports() {
   base::FilePath profiles =
@@ -408,7 +364,6 @@ void ProfileStarted(Profile* profile) {
   if (!Collector().is_valid() || profile->IsOffTheRecord()) {
     return;
   }
-  // Chrome copies the prefs here and writes them on its file sequence.
   profile->GetPrefs()->CommitPendingWrite(base::BindOnce([] { g_marked = true; }));
 }
 
@@ -451,7 +406,6 @@ void SetSending(bool send) {
 
 void Started() {
   if (base::CommandLine::ForCurrentProcess()->HasSwitch(kCrashTest)) {
-    // Posted, so the app has done with being told it started.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
                                                                 base::BindOnce(&CrashOnceReady));
     return;
@@ -470,13 +424,11 @@ void Answer(bool send) {
   if (!uuid) {
     return;
   }
-  // check.sh waits for this line.
   fprintf(stderr, "browser: crash report %s\n", send ? "to send" : "not to send");
   if (!send) {
     Reports()->PostTask(FROM_HERE, base::BindOnce(&Delete, *uuid));
     return;
   }
-  // Already on its way with the rest, as the user turned sending on since.
   if (g_busy) {
     return;
   }
@@ -485,4 +437,4 @@ void Answer(bool send) {
                                         base::BindOnce(&Send, g_round, true));
 }
 
-}  // namespace browser_core::crash_reports
+}

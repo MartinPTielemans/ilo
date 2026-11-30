@@ -24,7 +24,6 @@ TEST(AgentTabsCloseRuleTest, ATimeIsTakenAsThePopUpsNearest) {
   EXPECT_EQ(Choice(std::numeric_limits<double>::quiet_NaN()), kDefault);
 }
 
-// A thread nothing has happened in has no time, so no timer is armed for it.
 TEST(AgentTabsCloseRuleTest, NoActivityNoTime) {
   Clock clock;
   EXPECT_FALSE(clock.DueAt(kFifteen));
@@ -40,8 +39,6 @@ TEST(AgentTabsCloseRuleTest, ItCountsFromTheLastActivity) {
   EXPECT_TRUE(clock.Due(kStart + base::Minutes(25), kFifteen));
 }
 
-// A run that thinks for longer than the time without touching a page keeps its tabs, and the
-// count starts again when it ends.
 TEST(AgentTabsCloseRuleTest, NothingCountsWhileARunIsUnderWay) {
   Clock clock;
   clock.Acted(kStart);
@@ -52,12 +49,10 @@ TEST(AgentTabsCloseRuleTest, NothingCountsWhileARunIsUnderWay) {
   EXPECT_EQ(clock.DueAt(kFifteen), kStart + base::Hours(3) + base::Minutes(15));
 }
 
-// The app names its idle threads at launch, and their tabs count from then.
 TEST(AgentTabsCloseRuleTest, AThreadNamedIdleCountsFromThen) {
   Clock clock;
   clock.SetWorking(false, kStart);
   EXPECT_EQ(clock.DueAt(kFifteen), kStart + base::Minutes(15));
-  // Named again, it doesn't start over.
   clock.SetWorking(false, kStart + base::Minutes(5));
   EXPECT_EQ(clock.DueAt(kFifteen), kStart + base::Minutes(15));
 }
@@ -69,8 +64,6 @@ TEST(AgentTabsCloseRuleTest, NeverIsNeverDue) {
   EXPECT_FALSE(clock.Due(kStart + base::Days(30), After(0)));
 }
 
-// A change of the setting gives a time from the same last activity, sooner or later, and one
-// already past is due at once.
 TEST(AgentTabsCloseRuleTest, AChangedSettingRearmsFromTheLastActivity) {
   Clock clock;
   clock.Acted(kStart);
@@ -89,7 +82,6 @@ TEST(AgentTabsCloseRuleTest, OnlyTheThreadsOwnTabsClose) {
   EXPECT_FALSE(ClosesNow({.pinned = true}));
 }
 
-// One a window shows waits until it's hidden, then closes if no activity came since.
 TEST(AgentTabsCloseRuleTest, AShownTabClosesOnceHidden) {
   EXPECT_TRUE(Own({.shown = true}));
   EXPECT_FALSE(ClosesNow({.shown = true}));
@@ -101,5 +93,5 @@ TEST(AgentTabsCloseRuleTest, AShownTabClosesOnceHidden) {
   EXPECT_FALSE(clock.Due(hidden, kFifteen));
 }
 
-}  // namespace
-}  // namespace browser_core::agent_tabs_close_rule
+}
+}

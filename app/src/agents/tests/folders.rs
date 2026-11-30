@@ -1,14 +1,9 @@
-//! Settings › Agents › Sound and Folders (#4092): the app's own, kept with the agents' settings.
-//! A folder comes only from the user's pick, each change is in the log by the folder's name, and
-//! the thread's own folder is always there.
-
 use std::path::Path;
 
 use super::*;
 use crate::agents::files::Row;
 use crate::agents::folders::{self, Folder};
 
-/// Agents saving to a file of their own, and the file.
 fn saving(cx: &mut TestAppContext) -> (Entity<Agents>, PathBuf, Rc<Made>, Arc<Configs>) {
     let dir = std::env::temp_dir().join(format!("agents-folders-{}", random_token()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -18,7 +13,6 @@ fn saving(cx: &mut TestAppContext) -> (Entity<Agents>, PathBuf, Rc<Made>, Arc<Co
     (agents, path, browser, configs)
 }
 
-/// What a later launch reads from `path`.
 fn later(
     path: &Path,
     browser: &Rc<Made>,
@@ -53,13 +47,10 @@ fn can_edit_starts_with_the_threads_own_folder_and_can_view_empty(cx: &mut TestA
     });
 }
 
-/// The folders below are made in the system's temporary folder, which the Mac's and Windows'
-/// never lists refuse as the system's own.
 #[cfg(not(any(windows, target_os = "macos")))]
 mod picked {
     use super::*;
 
-    /// A folder named `name` the user could pick, by its real path.
     fn folder(name: &str) -> PathBuf {
         let at = std::env::temp_dir()
             .join(format!("pick-{}", random_token()))
@@ -68,7 +59,6 @@ mod picked {
         std::fs::canonicalize(at).unwrap()
     }
 
-    /// The log's newest entry of the folders' own.
     fn last_entry(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Activity {
         agents.read_with(cx, |agents, _| {
             agents.activity(folders::AGENT).next().unwrap().clone()
@@ -145,7 +135,6 @@ mod picked {
     fn a_pick_the_floor_refuses_isnt_added_nor_logged(cx: &mut TestAppContext) {
         let (agents, ..) = saving(cx);
         let home = crate::agents::files::home();
-        // There, so each is refused as the home or its dot-entry and not only as gone.
         let ssh = home.join(".ssh");
         std::fs::create_dir_all(&ssh).unwrap();
         for refused in [

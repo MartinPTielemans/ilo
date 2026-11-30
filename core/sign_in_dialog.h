@@ -10,12 +10,8 @@
 
 namespace browser_core {
 
-// A site's HTTP sign-in, basic or digest, which the app asks with its dialog over the tab's card
-// (PageDialog) in place of Chrome's views dialog (hooks.h). Chrome's LoginHandler still decides
-// when it's asked, and closes it once another tab signs in to the same realm or the page goes.
 class SignInDialog : public LoginHandler {
  public:
-  // g_browser_core_login_handler.
   static std::unique_ptr<LoginHandler> Create(
       const net::AuthChallengeInfo& auth_info,
       content::WebContents* web_contents,
@@ -26,7 +22,6 @@ class SignInDialog : public LoginHandler {
   ~SignInDialog() override;
 
  protected:
-  // LoginHandler:
   bool BuildViewImpl(const std::u16string& authority,
                      const std::u16string& explanation,
                      LoginModelData* login_model_data) override;
@@ -43,6 +38,6 @@ class SignInDialog : public LoginHandler {
   base::WeakPtrFactory<SignInDialog> weak_factory_{this};
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_SIGN_IN_DIALOG_H_
+#endif

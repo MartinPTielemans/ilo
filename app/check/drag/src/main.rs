@@ -1,20 +1,3 @@
-//! Another app's drag under Wayland, for check/drops.sh: a small window of its own, which the drag
-//! starts from, and a virtual pointer, which a headless sway seat has no other of.
-//! Usage: drag <width>x<height> [<type> <data>...|window]
-//! The size is the output's, in logical pixels, which the pointer moves on. The drag carries each
-//! type with its data, text/x-moz-url's in UTF-16 as browsers' drags carry a link. Each line on stdin is a step: `move <x> <y>` puts the pointer there, `press`
-//! presses its left button, which over the window starts the drag, and `release` lets it go. What
-//! happens comes on stdout: `drag: ready` once the window shows, `drag: entered` as the pointer
-//! comes into it, `drag: started`, `drag: target <type>` or `drag: target none` as the surface under
-//! the drag takes it or not, `drag: sent <type>`, and how it ends: `drag: finished` or
-//! `drag: cancelled`.
-//! Given only the size it's a pointer alone, with no window and no drag, which tools/parity.sh
-//! hovers with: `move` and `press` and `release` go where the pointer is.
-//! Given the size and `window`, it's the window without a drag, another app the user clicks in, for
-//! check/links.sh: a press in it prints `drag: pressed`, and the step `token` then asks the
-//! compositor for an activation token as that window, for that press, as an app hands one to the
-//! app a link it opens goes to, and prints `drag: token <token>`.
-
 use std::{
     io::{BufRead as _, Write as _},
     os::fd::AsFd as _,
@@ -51,7 +34,6 @@ struct State {
     shown: bool,
     pointer: Option<wl_pointer::WlPointer>,
     over: bool,
-    /// The last press in the window, which an activation token is asked for.
     pressed: Option<u32>,
 }
 
@@ -99,7 +81,6 @@ fn main() {
         surface.commit();
     }
 
-    // One opaque square, in a file that's gone once mapped.
     let path = std::env::temp_dir().join(format!("ilo-drag-{}", std::process::id()));
     let mut file = (std::fs::File::options()
         .create(true)
@@ -128,7 +109,6 @@ fn main() {
         device: manager.get_data_device(&seat, &qh, ()),
         source,
         data,
-        // A pointer alone has no window to wait for.
         shown: data_is_empty && !window,
         pointer: None,
         over: false,
@@ -136,7 +116,6 @@ fn main() {
     };
     let pointer = pointers.create_virtual_pointer(Some(&seat), &qh, ());
 
-    // The steps, which wake the queue with a round trip.
     let (steps, stepped) = mpsc::channel();
     {
         let (connection, qh) = (connection.clone(), qh.clone());

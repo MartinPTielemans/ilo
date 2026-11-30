@@ -24,7 +24,6 @@ Entity Folder(Entity::Kind kind, const std::string& space) {
   return folder;
 }
 
-// A Today tab as the bridge writes one, in the today's folder |folder| names, if any.
 Entity Tab(const std::string& folder) {
   Entity tab;
   tab.set_id(std::string(kTodayPrefix) + kTab);
@@ -50,7 +49,6 @@ TEST(SyncTodayFoldersTest, ATabInNoFolderStaysLoose) {
   EXPECT_EQ(TodayFolderOf(Tab(""), Known(Folder(Entity::TODAY_FOLDER, kSpace))), "");
 }
 
-// One the account doesn't have, as its folder's entity hasn't come or never will.
 TEST(SyncTodayFoldersTest, AnUnknownFolderLeavesATabLoose) {
   EXPECT_EQ(TodayFolderOf(Tab(kFolder), {}), "");
   EXPECT_EQ(TodayFolderOf(Tab("5f6a7b8c-9d0e-4f1a-8b3c-4d5e6f7a8b9c"),
@@ -58,18 +56,14 @@ TEST(SyncTodayFoldersTest, AnUnknownFolderLeavesATabLoose) {
             "");
 }
 
-// A Today tab never goes in a pinned folder, whatever it names.
 TEST(SyncTodayFoldersTest, APinnedFolderTakesNoTodayTab) {
   EXPECT_EQ(TodayFolderOf(Tab(kFolder), Known(Folder(Entity::FOLDER, kSpace))), "");
 }
 
-// Nor in a folder of another Space, such as one this device doesn't sync, as an agent's isn't.
 TEST(SyncTodayFoldersTest, AnotherSpacesFolderTakesNoTodayTab) {
   EXPECT_EQ(TodayFolderOf(Tab(kFolder), Known(Folder(Entity::TODAY_FOLDER, kOtherSpace))), "");
 }
 
-// The field a pinned tab's folder is in puts a Today tab in no folder, and one carrying both goes
-// by its today_folder alone.
 TEST(SyncTodayFoldersTest, ATodayTabsParentIsNothingToIt) {
   Entity tab = Tab("");
   tab.set_parent(kFolder);
@@ -85,9 +79,6 @@ TEST(SyncTodayFoldersTest, ATodayTabsParentIsNothingToIt) {
   EXPECT_EQ(TodayFolderOf(both, known), std::string(kTodayPrefix) + kFolder);
 }
 
-// A tab in no today's folder is written byte for byte as before today's folders, so an account
-// without one never stops an older ilo syncing. One in a folder adds that field alone, which an
-// older ilo lacks, so it stops rather than write the tab back loose (sync_spaces_newer.h).
 TEST(SyncTodayFoldersTest, OnlyATabInATodaysFolderCarriesIt) {
   const Entity loose = Tab("");
   EXPECT_FALSE(loose.has_today_folder());
@@ -97,7 +88,6 @@ TEST(SyncTodayFoldersTest, OnlyATabInATodaysFolderCarriesIt) {
   const std::string after = Tab(kFolder).SerializeAsString();
   ASSERT_GT(after.size(), before.size());
   EXPECT_EQ(after.substr(0, before.size()), before);
-  // Field 13, length-delimited, then the folder's id: the last field, so the rest is as before.
   EXPECT_EQ(after.substr(before.size()), std::string("\x6a\x24") + kFolder);
 }
 
@@ -108,5 +98,5 @@ TEST(SyncTodayFoldersTest, OnlyATodayTabGoesInOne) {
   EXPECT_EQ(TodayFolderOf(pinned, Known(Folder(Entity::TODAY_FOLDER, kSpace))), "");
 }
 
-}  // namespace
-}  // namespace browser_core::sync_spaces
+}
+}

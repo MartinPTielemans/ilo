@@ -80,13 +80,10 @@ import WebKit
   }
 
   @Test func `what stays of a link is byte for byte what was written`() throws {
-    // As WebKit hands a link over and takes one back: by its bytes, with signs a strict address
-    // would have encoded.
     let link = try #require(TrackingParameters.address("https://example.com/a?ids[]=1|2&utm_source=x&sig=a%2fb+c&q={x}#top"))
     #expect(TrackingParameters.stripped(link).map(TrackingParameters.written) == "https://example.com/a?ids[]=1|2&sig=a%2fb+c&q={x}#top")
     let path = try #require(TrackingParameters.address("https://example.com/a|b/[c]?fbclid=1"))
     #expect(TrackingParameters.stripped(path).map(TrackingParameters.written) == "https://example.com/a|b/[c]")
-    // An address made from a string holds what the string's reading made of it.
     #expect(TrackingParameters.stripped(URL(string: "https://example.com/?q=two%20words&gclid=1")!).map(TrackingParameters.written) == "https://example.com/?q=two%20words")
   }
 
@@ -94,7 +91,6 @@ import WebKit
     let page = URL(string: "https://example.com/post?utm_source=news&id=7")!
     #expect(TrackingParameters.stripped(URL(string: "https://example.com/post?utm_source=news&id=7#comments")!, followedFrom: page) == nil)
     #expect(TrackingParameters.stripped(URL(string: "https://example.com/post?utm_source=news&id=7#top")!, followedFrom: URL(string: "https://example.com/post?utm_source=news&id=7#comments")) == nil)
-    // Any other link from that page still loses its own.
     #expect(
       TrackingParameters.stripped(URL(string: "https://example.com/post?utm_source=news&id=8#comments")!, followedFrom: page)?.absoluteString
         == "https://example.com/post?id=8#comments")
@@ -121,7 +117,6 @@ import WebKit
     #expect(IncomingLink.page(for: URL(string: "file:///etc/hosts"), blocker: choice) == nil)
     #expect(IncomingLink.page(for: URL(string: "javascript:alert(1)"), blocker: choice) == nil)
     #expect(IncomingLink.page(for: nil, blocker: choice) == nil)
-    // With blocking off for the site, its links come as they were written.
     choice.set(false, at: URL(string: "https://example.com/"))
     #expect(
       IncomingLink.page(for: URL(string: "https://example.com/a?utm_source=x"), blocker: choice)
@@ -129,7 +124,6 @@ import WebKit
   }
 }
 
-/// A link followed in a real tab, as the tab's web view asks about it.
 @Suite @MainActor struct FollowedLinkTests {
   @Test func `a link to a new window opens its own tab, clean, and leaves its page where it was`() async throws {
     let directory = URL.temporaryDirectory.appending(path: "link-tests-\(UUID().uuidString)")
@@ -147,7 +141,6 @@ import WebKit
     let tab = WebTab(id: node.id, role: .today, browser: browser)
     tab.webView.loadHTMLString(
       "<a id=out target=_blank href='https://example.invalid/b?utm_source=news&id=7'>Out</a>", baseURL: page)
-    // The link is asked for, not the load's end: a slow simulator is still loading long after a fast one is done.
     try #require(
       await eventually {
         (try? await tab.webView.callAsyncJavaScript("return document.getElementById('out') != null", in: nil, contentWorld: .page))

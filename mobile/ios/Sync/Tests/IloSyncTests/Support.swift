@@ -1,6 +1,3 @@
-// What the integration tests stand on: an ilo-server of their own, the sign-in page walked as
-// a browser would, and a stand-in for the account's first computer.
-
 import CryptoKit
 import Foundation
 import Network
@@ -8,12 +5,9 @@ import XCTest
 
 @testable import IloSync
 
-/// Where the tests keep their files, removed when they end.
 let scratch = FileManager.default.homeDirectoryForCurrentUser
   .appendingPathComponent(".cache/ilo-ios-spike/scratch/tests-\(UUID().uuidString.lowercased())")
 
-/// A local ilo-server, run as app/check/ilo-server.sh runs one: SQLite, and DEV_MODE, which logs
-/// the sign-in codes it would mail. Never the hosted server.
 final class TestServer: @unchecked Sendable {
   private let process = Process()
   private let log: URL
@@ -36,7 +30,6 @@ final class TestServer: @unchecked Sendable {
       "DEV_MODE": "1", "HOST": "127.0.0.1", "PORT": "\(port)", "PUBLIC_URL": url.absoluteString,
       "NO_COLOR": "1", "LOG": "info",
       "DATABASE_URL": "sqlite:\(scratch.path)/server.db?mode=rwc",
-      // Every test's sign-ins come from this one address.
       "CODES_PER_CLIENT_PER_HOUR": "1000",
     ]
     process.standardOutput = output
@@ -74,14 +67,12 @@ final class TestServer: @unchecked Sendable {
     (try? String(contentsOf: log, encoding: .utf8)) ?? ""
   }
 
-  /// The sign-in codes the server has logged for an address, oldest first.
   func codes(for email: String) -> [String] {
     read().split(separator: "\n").filter { $0.contains(email) }.compactMap { line in
       line.range(of: " is your ilo sign-in code").map { String(line[..<$0.lowerBound].suffix(6)) }
     }
   }
 
-  /// By its PID, and waited for.
   func stop() {
     if process.isRunning {
       process.terminate()
@@ -91,7 +82,6 @@ final class TestServer: @unchecked Sendable {
   }
 }
 
-/// Waits for something another task or another device brings about.
 @MainActor
 func eventually(
   _ what: String, timeout: Double = 20, file: StaticString = #filePath, line: UInt = #line,
@@ -107,8 +97,6 @@ func eventually(
   }
 }
 
-/// A server on this Mac alone that answers every request by sending it on to its own /elsewhere,
-/// and notes what each request was.
 final class Redirector: @unchecked Sendable {
   private final class Heard: @unchecked Sendable {
     let lock = NSLock()
@@ -118,7 +106,6 @@ final class Redirector: @unchecked Sendable {
   private let listener: NWListener
   private let heard = Heard()
 
-  /// Each request as it came: its first line, headers and body.
   var requests: [String] { heard.lock.withLock { heard.requests } }
   var url: URL { URL(string: "http://127.0.0.1:\(listener.port?.rawValue ?? 0)")! }
 
@@ -159,14 +146,11 @@ final class Redirector: @unchecked Sendable {
   }
 }
 
-/// Whether a request is one of sync's commits, for a test with its hand on the phone's wire.
 func isCommit(_ request: URLRequest) -> Bool {
-  // URL's `path` leaves the last "/" out.
   request.url?.path == "/command"
     && request.httpBody.flatMap { protoFields(Bytes($0)) }?.last(3)?.varint == 1
 }
 
-/// A commit's entries, each a SyncEntity's fields.
 func commitEntries(_ request: URLRequest) -> [[ProtoField]] {
   guard isCommit(request), let message = request.httpBody.flatMap({ protoFields(Bytes($0)) }),
     let commit = message.last(4)?.bytes.flatMap(protoFields)
@@ -174,16 +158,13 @@ func commitEntries(_ request: URLRequest) -> [[ProtoField]] {
   return commit.filter { $0.number == 1 }.compactMap { $0.bytes.flatMap(protoFields) }
 }
 
-/// A server's answer to a commit it takes none of: INVALID_MESSAGE for each entry.
 func refusedCommit(_ request: URLRequest) -> Data {
   var response = ProtoWriter()
-  // Each EntryResponse is a group, of its response_type alone.
   response.bytes(1, commitEntries(request).flatMap { _ in [0x0b, 0x10, 0x04, 0x0c] as Bytes })
   response.varint(4, 0)
   return Data(response.bytes)
 }
 
-/// What each of a phone's commits held: for each entry, whether it deletes its entity.
 final class Commits: @unchecked Sendable {
   private let lock = NSLock()
   private var commits: [[Bool]] = []
@@ -197,7 +178,6 @@ final class Commits: @unchecked Sendable {
   }
 }
 
-/// The server's THROTTLED, with the seconds it asks the client to wait.
 func throttled(seconds: Int64) -> Data {
   var response = ProtoWriter()
   response.varint(4, 3)
@@ -205,14 +185,12 @@ func throttled(seconds: Int64) -> Data {
   return Data(response.bytes)
 }
 
-/// When each of something happened, counted from wherever it does.
 final class Times: @unchecked Sendable {
   private let lock = NSLock()
   private var times: [Date] = []
 
   var all: [Date] { lock.withLock { times } }
 
-  /// Notes one more, and says how many that makes.
   @discardableResult
   func next() -> Int {
     lock.withLock {
@@ -229,14 +207,11 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
   ) async -> URLRequest? { nil }
 }
 
-/// Walks the server's sign-in page as the user's web view does, with the code the server logs,
-/// to the address the page sends the view on to.
 @MainActor
 func signedIn(_ page: SignInPage, email: String, on server: TestServer) async throws -> URL {
   try await signedIn(page, email: email) { server.codes(for: email) }
 }
 
-/// The same, with the codes the server has sent the address read by `codes`.
 func signedIn(_ page: SignInPage, email: String, codes: @escaping @Sendable () -> [String]) async throws -> URL {
   let browser = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
   defer { browser.invalidateAndCancel() }
@@ -258,7 +233,6 @@ func signedIn(_ page: SignInPage, email: String, codes: @escaping @Sendable () -
   await eventually("the server logs a code") { codes() != before }
   var answer = try await load("/authorize/code", form: [("code", codes().last ?? "")])
   if answer.1.statusCode == 200 {
-    // The account's first sign-in offers a passkey: not now.
     XCTAssertTrue(answer.0.contains("Add a passkey"))
     answer = try await load("/authorize/continue", form: [])
   }
@@ -274,12 +248,6 @@ func signedIn(_ page: SignInPage, email: String, codes: @escaping @Sendable () -
   return redirect
 }
 
-/// A stand-in for the account's first computer, which makes the account's custom-passphrase
-/// Nigori and its Spaces. It speaks the protocol with the package's own codec, by a reading of
-/// Chromium's nigori_sync_bridge_impl.cc, nigori_state.cc, data_type_worker.cc and
-/// commit_contribution_impl.cc and of core/sync_spaces.cc, so the two agree by construction
-/// wherever that reading is wrong. What it reads back, it checks as the computer's bridge and
-/// the engine's guard (core/sync_guard.cc) would.
 @MainActor
 final class Computer {
   struct Entity {
@@ -298,19 +266,15 @@ final class Computer {
   private var birthday = ""
   private var key: NigoriKey!
   private var socket: URLSessionWebSocketTask?
-  /// Each entity's server id and version as last written or read, by its id.
   private var known: [String: (id: String, version: Int64)] = [:]
 
   convenience init(server: TestServer, email: String) async throws {
     try await self.init(at: server.url, email: email) { server.codes(for: email) }
   }
 
-  /// A computer signing in to a server that is up already, with `codes` reading the codes it
-  /// has sent the address.
   init(at base: URL, email: String, codes: @escaping @Sendable () -> [String]) async throws {
     self.server = Server(base: base, session: Server.session())
     self.email = email
-    // The same sign-in as the phone's, with the page's code exchanged here.
     let verifier = randomBytes(32).base64URL
     let state = randomBytes(16).base64URL
     let redirect = self.server.url("/signed-in")
@@ -332,7 +296,6 @@ final class Computer {
     ])
   }
 
-  /// The answer's bytes too, for what the package's own reader passes over.
   private var answer: Bytes = []
 
   private func send(_ message: Bytes) async throws -> SyncResponse {
@@ -343,7 +306,6 @@ final class Computer {
     return response
   }
 
-  /// Everything of the given types, from the start: each entity, and its bytes.
   private func updates(_ types: [Int]) async throws -> [(update: SyncUpdate, raw: Bytes)] {
     var markers = types.map { (type: $0, token: Bytes()) }
     var all: [(update: SyncUpdate, raw: Bytes)] = []
@@ -358,16 +320,12 @@ final class Computer {
     }
   }
 
-  /// Joins an account another computer set up, with its recovery words: the key they derive
-  /// with the salt in the account's Nigori.
   func join(words: String) async throws {
     let nigori = try await updates([DataType.nigori]).compactMap(\.update.nigori).first.flatMap(NigoriSpecifics.init)
     let salt = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(nigori, "the account has no Nigori").salt))
     key = NigoriKey.derive(passphrase: words, salt: Bytes(salt))
   }
 
-  /// Sets a custom passphrase, the recovery words, as NigoriSyncBridgeImpl does: a new salt, the
-  /// key scrypt derives, and a keybag holding that key, encrypted with itself.
   func setUpAccount() async throws {
     let nigori = try await updates([DataType.nigori]).map(\.update).first { $0.nigori != nil }
     let entity = try XCTUnwrap(nigori, "the account has no Nigori")
@@ -396,16 +354,16 @@ final class Computer {
         nigori.message(21) { specifics in
           specifics.message(DataType.nigori) { nigori in
             nigori.message(1, keybag.write)
-            nigori.bool(2, true)  // keybag_is_frozen
-            nigori.bool(24, true)  // encrypt_everything
-            nigori.varint(30, 4)  // CUSTOM_PASSPHRASE
-            nigori.int(33, protoTime())  // custom_passphrase_time
-            nigori.varint(45, 2)  // SCRYPT_8192_8_11
+            nigori.bool(2, true)
+            nigori.bool(24, true)
+            nigori.varint(30, 4)
+            nigori.int(33, protoTime())
+            nigori.varint(45, 2)
             nigori.string(46, Data(salt).base64EncodedString())
-            nigori.bytes(50, [])  // trusted_vault_debug_info
+            nigori.bytes(50, [])
           }
         }
-        nigori.bool(22, true)  // folder
+        nigori.bool(22, true)
       }
       commit.string(2, self.cacheGUID)
     }
@@ -414,7 +372,6 @@ final class Computer {
     XCTAssertEqual(response.entries.first?.result, .success)
   }
 
-  /// Commits an entity, new or changed, as the computer's bridge and Chromium's worker would.
   @discardableResult
   func put(_ entity: SpaceEntity, bytes: Bytes? = nil) async throws -> SyncResponse.Entry {
     let id = entity.id!
@@ -428,12 +385,6 @@ final class Computer {
     try await commit(id, encrypted: nil)
   }
 
-  /// Commits a saved password as Chromium's worker does (DataTypeWorker's
-  /// EncryptPasswordSpecificsData and CommitContributionImpl's PopulateCommitProto): its
-  /// PasswordSpecificsData encrypted into PasswordSpecifics' own `encrypted`, beside a backup of
-  /// its notes, and nothing in the specifics' `encrypted`. A deletion (`data` nil) has no name
-  /// and no specifics. `key` stands in for a key the phone hasn't got, and `bare` leaves the
-  /// ciphertext out.
   @discardableResult
   func put(
     password data: Bytes?, tag: String, key other: NigoriKey? = nil, bare: Bool = false, hash: String? = nil
@@ -459,7 +410,6 @@ final class Computer {
               if !bare {
                 password.message(1, EncryptedData(keyName: key.name, blob: key.encrypt(data)).write)
               }
-              // The login's notes again: an entry with none has an empty Notes message there.
               password.message(
                 5, EncryptedData(keyName: key.name, blob: key.encrypt(PasswordData.notes(of: data))).write)
             }
@@ -478,8 +428,6 @@ final class Computer {
     return answer
   }
 
-  /// The name a computer of this account gives a password with this data: Chromium's
-  /// GetClientTag, keyed as core/sync_guard.cc keys it.
   func name(of data: Bytes) throws -> String {
     let fields = try XCTUnwrap(protoFields(data))
     func text(_ number: Int) -> String { fields.last(number)?.string ?? "" }
@@ -488,12 +436,9 @@ final class Computer {
       realm: text(2))
   }
 
-  /// Saves a login as a computer does, under the name it gives it, or deletes that one.
   @discardableResult
   func save(login data: Bytes, deleted: Bool = false) async throws -> SyncResponse.Entry {
     let hash = try name(of: data)
-    // On what the account has now, as a computer that has downloaded it: what the phone wrote
-    // is known here by the same name.
     known["password:" + hash] = try await passwords()[hash].map { ($0.id, $0.version) }
     return try await put(password: deleted ? nil : data, tag: hash, hash: hash)
   }
@@ -505,8 +450,6 @@ final class Computer {
     var form: PasswordForm
   }
 
-  /// The account's passwords as the server has them now, by name, each checked as a computer
-  /// does before it takes one. A fresh download each time, so nothing is the phone's word.
   func passwords(file: StaticString = #filePath, line: UInt = #line) async throws -> [String: Login] {
     var found: [String: Login] = [:]
     for (update, wire) in try await updates([DataType.passwords]) where update.serverTag == nil {
@@ -516,25 +459,18 @@ final class Computer {
         found[hash] = nil
         continue
       }
-      // core/sync_guard.cc's KeepSyncUpdate: the entity's name says nothing, and its specifics
-      // are a password's two ciphertexts and nothing else.
       XCTAssertEqual(raw.last(7)?.string, "encrypted", file: file, line: line)
       let specifics = try XCTUnwrap(raw.last(21)?.bytes.flatMap(protoFields))
       XCTAssertEqual(specifics.map(\.number), [DataType.passwords], file: file, line: line)
       let own = try XCTUnwrap(specifics[0].bytes.flatMap(protoFields))
       XCTAssertEqual(own.map(\.number), [1, 5], file: file, line: line)
-      // DataTypeWorker's DecryptPasswordSpecifics: both under the account's key, and the notes
-      // must decrypt for the password to be taken at all.
       let encrypted = try XCTUnwrap(update.password)
       XCTAssertEqual(encrypted.keyName, key.name, file: file, line: line)
       let data = try XCTUnwrap(key.decrypt(encrypted.blob), "not the account's key", file: file, line: line)
       let notes = try XCTUnwrap(own[1].bytes.flatMap(EncryptedData.init))
       XCTAssertEqual(notes.keyName, key.name, file: file, line: line)
       XCTAssertEqual(key.decrypt(notes.blob), PasswordData.notes(of: data), file: file, line: line)
-      // ClientTagBasedRemoteUpdateHandler: an update under another name than the one the
-      // computer works out from what's inside is dropped.
       XCTAssertEqual(hash, try name(of: data), "a computer would drop it", file: file, line: line)
-      // LoginDatabase's DoesMatchConstraints: a page and a realm.
       let fields = try XCTUnwrap(protoFields(data))
       XCTAssertNotNil(fields.last(3)?.string.flatMap(URL.init), file: file, line: line)
       XCTAssertNotEqual(fields.last(2)?.string ?? "", "", file: file, line: line)
@@ -557,13 +493,10 @@ final class Computer {
     return answer
   }
 
-  /// The account's entities as the server has them now, by id, each checked as the computer
-  /// would before taking it. A fresh download each time, so nothing is the phone's word.
   func entities(file: StaticString = #filePath, line: UInt = #line) async throws -> [String: Entity] {
     var found: [String: Entity] = [:]
     for (update, wire) in try await updates([DataType.iloSpace]) where update.isSpace {
       let raw = try XCTUnwrap(protoFields(wire))
-      // core/sync_guard.cc: an entity of an encrypted type is a tombstone or ciphertext alone.
       let specifics = try XCTUnwrap(raw.last(21)?.bytes.flatMap(protoFields))
       let hash = try XCTUnwrap(update.hash)
       if update.deleted {
@@ -584,7 +517,6 @@ final class Computer {
       let bytes = try XCTUnwrap(wrapped[0].bytes)
       let parsed = try XCTUnwrap(SpaceEntity.parse(bytes))
       let id = try XCTUnwrap(parsed.entity.id)
-      // core/sync_spaces.cc: the client tag is the entity's id.
       XCTAssertEqual(hash, clientTagHash(tag: id), file: file, line: line)
       found[id] = Entity(id: update.id, version: update.version, entity: parsed.entity, bytes: bytes)
       known[id] = (update.id, update.version)
@@ -592,7 +524,6 @@ final class Computer {
     return found
   }
 
-  /// CLEAR_SERVER_DATA: the account's data is gone, and every device starts over.
   func clearAccount() async throws {
     var message = ProtoWriter()
     message.string(1, email)
@@ -603,8 +534,6 @@ final class Computer {
     _ = try await send(message.bytes)
     known = [:]
   }
-
-  // MARK: The relay, for a pairing's approver
 
   func openRelay() async throws {
     var request = URLRequest(url: server.relay)
@@ -621,7 +550,6 @@ final class Computer {
     socket = nil
   }
 
-  /// The next frame of the given type, passing over the others.
   func frame(_ type: String? = nil) async throws -> [String: Any] {
     while true {
       guard case .string(let text) = try await socket!.receive(),
@@ -635,9 +563,6 @@ final class Computer {
     try await socket!.send(.string(String(decoding: JSONEncoder().encode(frame), as: UTF8.self)))
   }
 
-  /// The approver's part of a pairing (core/sync_pairing.cc's PairingAnswer): its key for the
-  /// request's commitment, then, once the requester's key matches that, the code both show,
-  /// which `compared` gets, and the secret sealed, or with `seal` off the user's no.
   func approve(_ request: [String: Any], seal: Bool = true, compared: (String) -> Void = { _ in })
     async throws
   {
@@ -662,7 +587,6 @@ final class Computer {
   }
 }
 
-/// A phone: an Account with stores of its own, signed in through the server's page.
 @MainActor
 struct Phone {
   let secrets = MemorySecretStore()
@@ -681,8 +605,6 @@ struct Phone {
     try await account.finishSignIn(redirect: try await signedIn(page, email: email, on: server))
   }
 
-  /// The app's process ends with whatever it hadn't sent: nothing more comes of its Account,
-  /// which would otherwise go on as a second holder of the one sign-in.
   func end() {
     account.settleTask?.cancel()
     account.retryTask?.cancel()
@@ -690,13 +612,10 @@ struct Phone {
     account.closeRelay()
   }
 
-  /// The account as the app's next launch has it.
   func relaunched(settle: Duration = .milliseconds(30)) -> Account {
     Account(secrets: secrets, state: store, deviceName: "ilo on iPhone", settle: settle)
   }
 
-  /// The account as the app has it once it was deleted and put back: the Keychain's items are
-  /// still there, and none of the app's own files.
   func reinstalled() -> Account {
     Account(
       secrets: secrets,

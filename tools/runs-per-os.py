@@ -27,13 +27,10 @@ import re
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 FIRST_LINE = re.compile(r'^# check\.sh runs this at ([0-9]+)(, only when named)?\.$')
 ISSUE = re.compile(r'#[0-9]+')
-# "So far" says the same as "yet".
 YET = re.compile(r'\byet\b|\bso far\b', re.IGNORECASE)
 
 
 def kind(reason):
-    """A skip's reason: tracked when it cites an issue, untracked when it says "yet" without one,
-    and otherwise the system's nature. Only the last is done."""
     if ISSUE.search(reason):
         return 'tracked'
     if YET.search(reason):
@@ -42,7 +39,6 @@ def kind(reason):
 
 
 def default_runs():
-    """check.sh's default runs, in its order: by number, a tie by name (check.sh's runs_of)."""
     runs = []
     for path in glob.glob(os.path.join(ROOT, 'app', 'check', '*.sh')):
         with open(path, encoding='utf-8') as file:
@@ -53,7 +49,6 @@ def default_runs():
 
 
 def env_blocks(workflow):
-    """The workflow's env values written as block scalars (KEY: >- or KEY: |), by key."""
     with open(os.path.join(ROOT, '.github', 'workflows', workflow), encoding='utf-8') as file:
         lines = file.read().split('\n')
     blocks = {}
@@ -85,7 +80,6 @@ def skips(block):
 
 
 def results(directory, session):
-    """Each run's result row in the session's results-<session>-<shard> files, by run."""
     out = {}
     if not directory:
         return out
@@ -99,7 +93,6 @@ def results(directory, session):
 
 
 def skip_lines(log):
-    """The log's skip lines, each once, in their order."""
     if not log or not os.path.exists(log):
         return []
     seen = []
@@ -112,7 +105,6 @@ def skip_lines(log):
 
 
 def session(name, runs, on, off, found, log_of):
-    """Prints the session's table and gives its untracked skips, each as (run, reason)."""
     rows, counts = [], {'pass': 0, 'fail': 0, 'skipped': 0, 'not listed': 0, 'no result': 0,
                     'listed': 0}
     for run in runs:
@@ -126,7 +118,6 @@ def session(name, runs, on, off, found, log_of):
                 state = 'listed, no result in this run' if found else 'listed'
                 counts['no result' if found else 'listed'] += 1
             elif result.startswith('passed'):
-                # The skip lines follow under it, so the row's own copy of them goes.
                 state = 'passes (%s)' % result.split(', skipping: ')[0]
                 counts['pass'] += 1
                 steps = skip_lines(log_of(run))
@@ -176,7 +167,6 @@ def main():
         if not directory:
             return lambda run: None
 
-        # A sharded run uploads each shard's logs as <folder>-<shard>.
         def log(run):
             found = glob.glob(os.path.join(directory, folder, '%s.log' % run)) + sorted(
                 glob.glob(os.path.join(directory, folder + '-*', '%s.log' % run)))
@@ -190,7 +180,6 @@ def main():
             results(args.linux, 'wayland'), logs(args.linux, os.path.join('check-linux', 'wayland')))]
     untracked += [('Windows',) + skip for skip in session('Windows', runs, listed(windows['WINDOWS_RUNS']), skips(windows['WINDOWS_SKIPS']),
             results(args.windows, 'windows'), logs(args.windows, 'check-windows'))]
-    # Each needs an issue, or a reason that's the system's nature.
     print('Open with no issue, each needing one or a better reason: %d' % len(untracked))
     for system, run, reason in untracked:
         print('  %s, %s: %s' % (system, run, reason))

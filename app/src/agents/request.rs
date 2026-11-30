@@ -1,55 +1,31 @@
-//! The request tool (#1439): an agent's HTTP requests from a tab's page to that page's own site,
-//! as the page's own script could send them, with its cookies, which the browser adds and never
-//! shows. A read goes as asked. Every change asks the user, every time, with no Always: an API
-//! call does whatever its site makes it do, and no name tells what, as a button's does. What comes
-//! back is the body alone, without its headers, a page as its outline rather than its source, and
-//! with values that look like sign-in tokens or secrets hidden, by their names or by their look,
-//! so an agent gets the user's session, never a credential to carry off.
-
 use serde_json::Value;
 
 use super::page::clip;
 
-/// The requests one call sends at most.
 pub const MAX: usize = 20;
-/// The most a request's body may be, in bytes.
 pub const MAX_BODY: usize = 1 << 20;
-/// The most of a `what` the tool takes, once it's plain text: a sentence, not a page.
 pub const WHAT_MOST: usize = 500;
-/// The characters of an answer's body the agent reads at most, and of all a call's together, which
-/// leaves room under the answer's cap (`tools::MAX_ANSWER`) for each request's line.
 const SHOWN: usize = 10_000;
 pub const ALL_SHOWN: usize = 11_000;
-/// The headers that name a method for a server to take in the sent one's place.
 const OVERRIDES: [&str; 3] = [
     "x-http-method-override",
     "x-http-method",
     "x-method-override",
 ];
-/// What stands for a value that's hidden.
 const HIDDEN: &str = "(hidden)";
-/// What stands for an empty value in what a request sent, as an empty one is an object's name.
 const EMPTY: &str = "\"\"";
 
-/// A request, as checked against the page and ready for the core (bc_agent_request).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
-    /// As sent, in capitals.
     pub method: String,
-    /// The whole address, on the page's origin.
     pub url: String,
-    /// Its path and query.
     pub path: String,
     pub headers: Vec<(String, String)>,
     pub body: String,
-    /// The agent's own sentence for what it does, as plain text (`plain`), or "" for a read.
     pub what: String,
 }
 
 impl Request {
-    /// The methods a server may take it as, which the card, its head and whether it asks all read:
-    /// the one sent, then each piece of each override header's value, split at its commas, as the
-    /// browser splits one it refuses (`forbidden_header`), trimmed and in capitals.
     fn says(&self) -> Vec<String> {
         let overrides = (self.headers.iter())
             .filter(|(name, _)| OVERRIDES.iter().any(|each| name.eq_ignore_ascii_case(each)))
@@ -60,19 +36,14 @@ impl Request {
             .collect()
     }
 
-    /// Whether it may change anything: anything but a GET or HEAD whose overrides, if it sets any,
-    /// all say GET or HEAD too.
     pub fn changes(&self) -> bool {
         !(self.says().iter()).all(|each| matches!(each.as_str(), "GET" | "HEAD"))
     }
 
-    /// What it is, for the log and the answer: "POST /api/items".
     pub fn target(&self) -> String {
         format!("{} {}", self.methods(), clip(&self.path, 60))
     }
 
-    /// The method sent, then every other an override names, once each: "POST as GET, DELETE". A
-    /// piece that isn't a method's name isn't named, though `kind` and `changes` count it.
     pub fn methods(&self) -> String {
         let mut named: Vec<String> = Vec::new();
         for each in self.says().into_iter().skip(1) {
@@ -86,7 +57,6 @@ impl Request {
         }
     }
 
-    /// What its body sends, a line a field, for the activity log (#2326).
     pub fn sent(&self) -> Vec<Sent> {
         let kind = (self.headers.iter())
             .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
@@ -95,9 +65,6 @@ impl Request {
     }
 }
 
-/// A line of what a request sent, as the activity log shows it: how deep it sits, a field's name,
-/// an object's or an item's place, and its value, empty under an object's name. A secret's value is
-/// "(hidden)", by the rule that hides them from an agent's answers, so the log never keeps one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sent {
     pub depth: u8,
@@ -111,13 +78,9 @@ impl Sent {
     }
 }
 
-/// The most lines of what a request sent the log keeps, and characters of a value: a body may be a
-/// megabyte, and the log holds a thousand entries.
 const SENT_LINES: usize = 200;
 const SENT_VALUE: usize = 2000;
 
-/// `body` a line a field: a form's fields, a JSON object's, nested ones under their object's name,
-/// or the lines of any other text.
 pub fn sent(body: &str, kind: &str) -> Vec<Sent> {
     let body = body.trim();
     let mut lines = Vec::new();
@@ -160,9 +123,6 @@ pub fn sent(body: &str, kind: &str) -> Vec<Sent> {
     lines
 }
 
-/// `value`'s lines, under `name` at `depth`: a scalar or a list of them on its line, an object's
-/// name over its fields a step deeper, and a list's items by their place, one whose fields are all
-/// scalars on a line of its own.
 fn json_lines(lines: &mut Vec<Sent>, name: Option<&str>, value: &Value, depth: u8, secret: bool) {
     if lines.len() > SENT_LINES {
         return;
@@ -186,7 +146,6 @@ fn json_lines(lines: &mut Vec<Sent>, name: Option<&str>, value: &Value, depth: u
             push(lines, &shown.join(", "));
         }
         Value::Object(fields) => {
-            // At the top, an object's fields are the body's own lines.
             let depth = match name {
                 Some(_) => {
                     push(lines, "");
@@ -235,7 +194,6 @@ fn json_lines(lines: &mut Vec<Sent>, name: Option<&str>, value: &Value, depth: u
     }
 }
 
-/// A JSON scalar as its line shows it, a string without its quotes, or None for a list or object.
 fn scalar(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),
@@ -244,7 +202,6 @@ fn scalar(value: &Value) -> Option<String> {
     }
 }
 
-/// A scalar as shown, "(hidden)" if it's a secret's or looks like a credential.
 fn shown_scalar(value: &Value, secret: bool) -> String {
     let text = scalar(value).unwrap_or_default();
     let blank = value.is_null() || text.is_empty();
@@ -255,7 +212,6 @@ fn shown_scalar(value: &Value, secret: bool) -> String {
     }
 }
 
-/// A form's name or value as typed: "+" a space, and "%xx" its byte.
 fn form_decoded(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
@@ -275,17 +231,13 @@ fn form_decoded(text: &str) -> String {
     String::from_utf8_lossy(&decoded).into_owned()
 }
 
-/// Why a call's requests aren't sent: a rule's refusal, which the activity log has, or arguments
-/// that aren't right, which only the agent reads.
 #[derive(Debug, PartialEq)]
 pub enum Wrong {
     Refused(String),
     Malformed(String),
 }
 
-/// The call's requests, checked against the page at `page`, the tab's address.
 pub fn parse(arguments: &Value, page: &str) -> Result<Vec<Request>, Wrong> {
-    // Never what the page's address is: an agent may name a tab that isn't its own.
     let origin = origin(page).ok_or_else(|| {
         let why = match page.is_empty() || page == "about:blank" {
             true => {
@@ -368,7 +320,6 @@ fn one(asked: &Value, origin: &str, number: usize) -> Result<Request, Wrong> {
     if body.contains('\0') {
         return malformed("A body is text, without NUL characters.");
     }
-    // As the page's fetch types its body: JSON as JSON, a string as text, unless it says.
     if !body.is_empty() && !has("content-type") {
         headers.push(("Content-Type".into(), kind.into()));
     }
@@ -380,9 +331,6 @@ fn one(asked: &Value, origin: &str, number: usize) -> Result<Request, Wrong> {
         body,
         what: String::new(),
     };
-    // The user reads the agent's own words for a change before they allow it, so a change has them;
-    // a read never asks, and keeps none. A change is what `changes` says, the method and every
-    // override together, so one whose override says GET has them too.
     let what = match asked.get("what") {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(what)) => plain(what),
@@ -411,8 +359,6 @@ fn one(asked: &Value, origin: &str, number: usize) -> Result<Request, Wrong> {
     Ok(request)
 }
 
-/// Characters drawn as nothing: direction overrides and marks, joiners, variation selectors, tags
-/// and other format characters.
 pub(crate) fn invisible(c: char) -> bool {
     matches!(c,
         '\u{AD}' | '\u{34F}' | '\u{61C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
@@ -422,18 +368,14 @@ pub(crate) fn invisible(c: char) -> bool {
         | '\u{1D173}'..='\u{1D17A}' | '\u{E0000}'..='\u{E0FFF}')
 }
 
-/// Glyphs drawn blank that aren't spaces, such as the Braille blank.
 pub(crate) fn blank(c: char) -> bool {
     matches!(c, '\u{2800}' | '\u{1D159}' | '\u{16FE4}')
 }
 
-/// What joins or styles the characters beside it, as in an emoji family or a Persian word: the
-/// joiners, and the variation selector that asks for an emoji's colour.
 fn joins(c: char) -> bool {
     matches!(c, '\u{200C}' | '\u{200D}' | '\u{FE0F}')
 }
 
-/// A single quotation mark or apostrophe, of which a run reads as a double one.
 fn single_quote(c: char) -> bool {
     matches!(
         c,
@@ -448,12 +390,6 @@ fn single_quote(c: char) -> bool {
     )
 }
 
-/// An agent's sentence as plain text in one paragraph, wherever it's shown, so it can't lay out
-/// lines that read as the browser's own under its quote, or close the quote: line breaks, tabs,
-/// other control characters and blank glyphs become a space, double quotation marks and runs of
-/// single ones become one single mark, direction overrides and invisible format characters go,
-/// and runs of spaces become one. A joiner stays between two characters that show, and an emoji's
-/// colour selector after one, as they make what's drawn there and hide nothing.
 pub fn plain(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let shows = |c: char| !(invisible(c) || blank(c) || c.is_control() || c.is_whitespace());
@@ -461,7 +397,6 @@ pub fn plain(text: &str) -> String {
     let mut last = None;
     for (at, &c) in chars.iter().enumerate() {
         if invisible(c) {
-            // A joiner after an emoji's colour selector joins the emoji it's on: the rainbow flag.
             let before = last.is_some_and(|last| match c {
                 '\u{FE0F}' => shows(last),
                 _ => shows(last) || last == '\u{FE0F}',
@@ -514,12 +449,6 @@ pub fn plain(text: &str) -> String {
         .join(" ")
 }
 
-/// Text an agent wrote as the whole request shows it, exactly, with what wouldn't show or would
-/// move what's around it written out instead, as `\u{202E}`: control characters, invisible and
-/// format characters, blank glyphs and every space but the plain one. A line break stays one
-/// where `lines` is set, as a body's are its own. A backslash before "u{" is written out too, as
-/// `\u{005C}`, so every `\u{…}` that isn't one is the browser's, and marked. Gives the text and
-/// where each escape is in it.
 pub fn escaped(text: &str, lines: bool) -> (String, Vec<std::ops::Range<usize>>) {
     let mut shown = String::with_capacity(text.len());
     let mut marks = Vec::new();
@@ -540,8 +469,6 @@ pub fn escaped(text: &str, lines: bool) -> (String, Vec<std::ops::Range<usize>>)
     (shown, marks)
 }
 
-/// The origin of an http(s) address, as "https://host[:port]" in lower case without a default
-/// port, or None for any other.
 pub(crate) fn origin(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     let scheme = scheme.to_ascii_lowercase();
@@ -558,14 +485,9 @@ pub(crate) fn origin(url: &str) -> Option<String> {
     Some(format!("{scheme}://{host}"))
 }
 
-/// What a path is, for an agent that gave none.
 const PATH: &str = "path is a path on the tab's site, such as /api/items?q=red, or a whole address \
                     on it.";
 
-/// The whole address and the path of `path` on `origin`: a path from its root, or a whole address
-/// on that origin and no other. A space in it is %20, as the address bar makes it; any other
-/// whitespace or control character is refused by name and place, as a server may read it either
-/// way (#3661).
 fn resolve(origin: &str, path: &str) -> Result<(String, String), Wrong> {
     let malformed = |why: String| Err(Wrong::Malformed(why));
     if path.is_empty() {
@@ -609,7 +531,6 @@ fn resolve(origin: &str, path: &str) -> Result<(String, String), Wrong> {
         };
         return Ok((format!("{origin}{shown}"), shown));
     }
-    // "//host" and "/\host" name another host, as a browser reads them.
     if path.starts_with("//") || path.starts_with("/\\") {
         return malformed(format!(
             "path is a path on the tab's site, from its root: one starting with {} is read as \
@@ -626,7 +547,6 @@ fn resolve(origin: &str, path: &str) -> Result<(String, String), Wrong> {
     Ok((format!("{origin}{path}"), path.to_string()))
 }
 
-/// A token, as HTTP's methods and header names are.
 fn is_token(text: &str) -> bool {
     !text.is_empty()
         && text
@@ -638,9 +558,6 @@ fn forbidden_method(method: &str) -> bool {
     matches!(method, "CONNECT" | "TRACE" | "TRACK")
 }
 
-/// Why an agent can't set the header, if it can't: one the browser sets, as a page's fetch can't
-/// set it either (Chromium's net::HttpUtil::IsSafeHeader, which the core checks too), or a
-/// sign-in of the agent's own.
 fn forbidden_header(name: &str, value: &str) -> Option<String> {
     const SET_BY_THE_BROWSER: [&str; 22] = [
         "accept-charset",
@@ -694,7 +611,6 @@ fn forbidden_header(name: &str, value: &str) -> Option<String> {
     })
 }
 
-/// A path short enough for a line of the question: its first part and its last, around "…".
 fn short(path: &str) -> String {
     const SHORT: usize = 32;
     if path.chars().count() <= SHORT {
@@ -712,22 +628,15 @@ fn short(path: &str) -> String {
     clip(&short, SHORT + 8)
 }
 
-/// The core's answer to a request (bc_agent_response).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Response {
-    /// The HTTP status, or 0 if none came.
     pub status: u16,
-    /// The body's MIME type, or "".
     pub kind: String,
     pub body: Vec<u8>,
-    /// Whether the body is its first megabyte only.
     pub cut: bool,
-    /// Why it couldn't be sent, or broke off.
     pub error: Option<String>,
 }
 
-/// What the agent reads of `sent`'s answer: its status and type, then its body if it's text, up
-/// to what's `left` of the call's, without what looks like a secret, which counts in `hidden`.
 pub fn answer(sent: &Request, response: &Response, left: &mut usize, hidden: &mut usize) -> String {
     let target = sent.target();
     if response.status == 0 {
@@ -765,8 +674,6 @@ pub fn answer(sent: &Request, response: &Response, left: &mut usize, hidden: &mu
         );
         return answer;
     }
-    // A page comes as its outline, as the agent reads a tab's, so nothing of its source that the
-    // user doesn't see, such as a form's hidden fields or a meta tag, reaches the agent.
     let page = is_html(&response.kind, &text);
     let (text, withheld) = match page {
         true => outline(&text),
@@ -796,8 +703,6 @@ pub fn answer(sent: &Request, response: &Response, left: &mut usize, hidden: &mu
     answer
 }
 
-/// Whether a body of this type is text an agent can read: text, JSON, XML, script or a form, or
-/// of no type said.
 fn is_text(kind: &str) -> bool {
     let kind = kind.to_ascii_lowercase();
     kind.is_empty()
@@ -807,7 +712,6 @@ fn is_text(kind: &str) -> bool {
             .any(|each| kind.contains(each))
 }
 
-/// Whether an answer is a page: of an HTML type, or of none with markup that says it's one.
 fn is_html(kind: &str, text: &str) -> bool {
     let kind = kind.to_ascii_lowercase();
     if !kind.is_empty() {
@@ -818,13 +722,10 @@ fn is_html(kind: &str, text: &str) -> bool {
     head.starts_with("<!doctype html") || head.starts_with("<html")
 }
 
-/// The elements whose content isn't a page's text: what runs, styles or draws it, what shows when
-/// one doesn't, and a text field's value.
 const UNREAD: [&str; 8] = [
     "script", "style", "template", "noscript", "svg", "iframe", "object", "textarea",
 ];
 
-/// The elements a page's text breaks a line at.
 const BLOCKS: &str = "address article aside blockquote br caption dd details div dl dt fieldset \
     figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p section table tr";
 
@@ -834,14 +735,10 @@ fn is_block(name: &str) -> bool {
 
 #[cfg(test)]
 thread_local! {
-    /// The bytes the reader's scans have read on this thread, and how many its test allows.
     static SCANNED: std::cell::Cell<(usize, usize)> =
         const { std::cell::Cell::new((0, usize::MAX)) };
 }
 
-/// Counts `bytes` read by one of the reader's scans, in tests, which stop it once it's past what
-/// they allow: each scan stops at its own end, so a body is read a few times over in all rather
-/// than again from each byte.
 fn scanned(bytes: usize) {
     #[cfg(test)]
     SCANNED.with(|scanned| {
@@ -857,10 +754,6 @@ fn scanned(bytes: usize) {
     let _ = bytes;
 }
 
-/// A page as an agent reads it in its outline rather than its source: its text, a link's address,
-/// an image's description, a form's method and address, and its fields' names and buttons, but
-/// no script, style, comment or meta tag, and no field's value. The values it leaves out, a meta
-/// tag's and a field's, are counted.
 fn outline(html: &str) -> (String, usize) {
     let bytes = html.as_bytes();
     let (mut out, mut withheld) = (String::new(), 0);
@@ -899,7 +792,6 @@ fn outline(html: &str) -> (String, usize) {
             at += 1;
             continue;
         };
-        // A value left open is the rest of the page, which is withheld as a field's is.
         if tag.open {
             withheld += 1;
             break;
@@ -982,13 +874,11 @@ fn outline(html: &str) -> (String, usize) {
         }
     }
     close_link(&mut out, &mut link);
-    // Spaces as a page draws them: one between words, and no empty lines.
     let lines = (out.lines()).map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "));
     let lines: Vec<String> = lines.filter(|line| !line.is_empty()).collect();
     (lines.join("\n"), withheld)
 }
 
-/// Markup's text with its character references read: the named ones text has most, and numbers.
 fn decoded(text: &str) -> String {
     if !text.contains('&') {
         return text.to_string();
@@ -999,7 +889,6 @@ fn decoded(text: &str) -> String {
         scanned(amp);
         out.push_str(&rest[..amp]);
         rest = &rest[amp..];
-        // An entity's name is short, so its `;` is looked for only that far, not to the end.
         let end = (rest.bytes().take(11)).position(|byte| byte == b';');
         let read = end.and_then(|end| {
             let name = &rest[1..end];
@@ -1035,8 +924,6 @@ fn decoded(text: &str) -> String {
     out
 }
 
-/// The line an answer that's a page starts with: that it's the page's outline, and how many of
-/// its values were withheld.
 fn outlined(withheld: usize) -> String {
     let said = "This is the page's outline, not its source";
     match withheld {
@@ -1046,10 +933,6 @@ fn outlined(withheld: usize) -> String {
     }
 }
 
-/// `text` without the values that look like secrets, and how many there were: JSON's fields named
-/// as a token, password, session's id or one-time code is, or a key or code whose value reads as
-/// a secret, and the same in an address's query, markup and script; and anywhere a JWT or a
-/// bearer credential.
 pub fn hide_secrets(text: &str, json: bool) -> (String, usize) {
     if json && let Ok(mut value) = serde_json::from_str::<Value>(text) {
         let hidden = hide_json(&mut value, false);
@@ -1061,12 +944,6 @@ pub fn hide_secrets(text: &str, json: bool) -> (String, usize) {
     hide_text(text)
 }
 
-/// An agent's sentence as the log and Settings › Agents' activity keep it, in memory, without
-/// what reads as a secret: what `hide_secrets` hides in text, and the word after a secret's name,
-/// such as "API key" or "password:", and the first "to", "is", "=" or ":" within NEAR words of it
-/// ("the password for bob to hunter2"), or right after the name with a digit in it. It's a best
-/// effort, never whole: a sentence can say a secret in more ways than words can be told apart,
-/// which is why no file keeps the sentence. The card shows it whole.
 pub fn hide_said(what: &str) -> (String, usize) {
     let (text, mut hidden) = hide_text(what);
     let core = |word: &str| -> String {
@@ -1074,8 +951,6 @@ pub fn hide_said(what: &str) -> (String, usize) {
             .filter(|c| c.is_alphanumeric())
             .collect::<String>()
     };
-    // What may come between a name and its value: "to", "is", "=", or a dash. Not "as", which
-    // more often starts the words after ("the token, as asked").
     let filler = |word: &str| {
         let lower = word.to_lowercase();
         let bare = lower.trim_matches(|c: char| !c.is_alphanumeric() && c != '=' && c != ':');
@@ -1084,7 +959,6 @@ pub fn hide_said(what: &str) -> (String, usize) {
     let mut words: Vec<String> = text.split(' ').map(str::to_string).collect();
     let mut at = 0;
     while at < words.len() {
-        // A name and its value in one word: "token=abc123", "password:hunter2".
         if let Some((name, value)) = words[at].split_once(['=', ':'])
             && !value.is_empty()
             && secret_name(name)
@@ -1108,7 +982,6 @@ pub fn hide_said(what: &str) -> (String, usize) {
         let mut next = at + if two { 2 } else { 1 };
         let named = &words[next - 1];
         let mut past = named.ends_with(':') || named.ends_with('=');
-        // Past a few words between: "the password for bob to hunter2", "the secret key to …".
         let mut near = next..(next + NEAR).min(words.len());
         if !past && let Some(filler_at) = near.find(|&word| filler(&words[word])) {
             next = filler_at;
@@ -1134,11 +1007,8 @@ pub fn hide_said(what: &str) -> (String, usize) {
     (words.join(" "), hidden)
 }
 
-/// How many words after a secret's name `hide_said` looks for the "to" or "is" before its value.
 const NEAR: usize = 3;
 
-/// Whether a field by this name holds a secret whatever its value. A CSRF token is the page's own,
-/// no use without its cookie, and what a change may need, so it shows.
 fn secret_name(name: &str) -> bool {
     if kept_name(name) {
         return false;
@@ -1162,7 +1032,6 @@ fn secret_name(name: &str) -> bool {
         "jwt",
         "bearer",
     ];
-    // A session's id, a refresh token and a one-time code go by these names alone.
     matches!(
         name.as_str(),
         "sid" | "pwd" | "auth" | "session" | "refresh"
@@ -1170,8 +1039,6 @@ fn secret_name(name: &str) -> bool {
         || words.iter().any(|word| name.contains(word))
 }
 
-/// Whether a field by this name shows whatever its value looks like: a CSRF token's, which a
-/// site's API needs for a change, and every change asks the user first.
 fn kept_name(name: &str) -> bool {
     let name = plain_name(name);
     ["csrf", "xsrf", "authenticity"]
@@ -1179,17 +1046,13 @@ fn kept_name(name: &str) -> bool {
         .any(|word| name.contains(word))
 }
 
-/// A field's name as `secret_name` reads it: its letters and digits, in lower case.
 fn plain_name(name: &str) -> String {
     let name: String = (name.chars()).filter(char::is_ascii_alphanumeric).collect();
     name.to_ascii_lowercase()
 }
 
-/// Whether a field by this name holds a secret only when its value reads as one: a `key` or a
-/// `code` is as often a sort's key or a country's code.
 fn shaped_secret(name: &str, value: &str) -> bool {
     let name = plain_name(name);
-    // These codes are a place's, a phone's or an answer's number, however many digits it has.
     let numbers = [
         "zipcode",
         "postalcode",
@@ -1204,9 +1067,6 @@ fn shaped_secret(name: &str, value: &str) -> bool {
     (name.ends_with("key") || name.ends_with("code")) && secret_shaped(value, digits)
 }
 
-/// Whether a value reads as a secret: a one-time code's six to eight digits, if `digits`, or 16
-/// or more of a credential's letters, digits and marks, with both letters and digits, as an API
-/// key or an authorization code is.
 fn secret_shaped(value: &str, digits_may_be: bool) -> bool {
     let value = value.trim().as_bytes();
     let digits = value.iter().filter(|byte| byte.is_ascii_digit()).count();
@@ -1221,21 +1081,14 @@ fn secret_shaped(value: &str, digits_may_be: bool) -> bool {
             && (value.iter()).all(|&byte| base64url(byte) || b".~+/=".contains(&byte)))
 }
 
-/// Whether the value a field by this name holds is hidden.
 fn secret_field(name: &str, value: &str) -> bool {
     !value.trim().is_empty() && (secret_name(name) || shaped_secret(name, value))
 }
 
-/// Whether a byte is in a run `random_run` reads: a token's letters, digits and joins.
 fn run_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || b"_-+=".contains(&byte)
 }
 
-/// Whether a run reads as a random secret, whatever names it: a piece of it between `-`, `_`, `+`,
-/// `=` and `.` that's 16 or more of mixed case and digits, or 20 or more of one case and digits,
-/// spread as a random draw is. Hex is never one, nor digits alone, since commits, digests and ids
-/// are written so, nor a `sha512-` digest; and a piece that reads as words isn't, such as a file
-/// named for what it shows.
 fn random_run(run: &str) -> bool {
     if ["sha256-", "sha384-", "sha512-"]
         .iter()
@@ -1265,7 +1118,6 @@ fn random_piece(piece: &str) -> bool {
         || (bytes.len() >= 20 && digit && upper != lower && spread >= 3.6)
 }
 
-/// Bits a byte of `bytes` carries, by how often each comes.
 fn entropy(bytes: &[u8]) -> f64 {
     let mut counts = [0usize; 256];
     for &byte in bytes {
@@ -1280,9 +1132,6 @@ fn entropy(bytes: &[u8]) -> f64 {
         .sum()
 }
 
-/// Whether mixed case reads as words: at least 30% of its letters vowels, as a word's are and a
-/// random draw's (about 19%) aren't, and words of three letters or more on average, in the
-/// `CamelCase` or `WORDWord` way, where a random draw changes case every letter or two.
 fn words(piece: &str) -> bool {
     let bytes = piece.as_bytes();
     let letters = bytes
@@ -1305,10 +1154,6 @@ fn words(piece: &str) -> bool {
     letters > 0 && vowels * 10 >= letters * 3 && letters >= starts * 3
 }
 
-/// In the run `from..end` of `text`, the bounds of what `random_run` hides, if any: its value if
-/// it's a `name=value`, nothing under a name `kept_name` keeps, and not an escape's two digits
-/// before it ("%2F"). A hidden value runs on over the runs a `/` joins it to, of eight or more,
-/// as base64 has them.
 fn random_span(text: &str, from: usize, end: usize) -> Option<Bounds> {
     let bytes = text.as_bytes();
     let mut start = from;
@@ -1357,7 +1202,6 @@ fn hide_json(value: &mut Value, secret: bool) -> usize {
             *value = Value::String(HIDDEN.into());
             1
         }
-        // A string can hold an address, markup or script, whose secrets go as the text's do.
         Value::String(text) => {
             let (kept, hidden) = hide_text(text);
             if hidden > 0 {
@@ -1386,7 +1230,6 @@ fn hide_json(value: &mut Value, secret: bool) -> usize {
     }
 }
 
-/// Whether a value is a credential, whatever its field's name: a JWT, or a bearer one.
 fn token_like(text: &str) -> bool {
     let text = text.trim();
     match text
@@ -1402,8 +1245,6 @@ fn base64url(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'
 }
 
-/// The length of the JWT `text` starts with, or 0: a header and claims, each base64url of a JSON
-/// object, so "eyJ", then a signature, all joined by dots.
 fn jwt(text: &[u8]) -> usize {
     let mut at = 0;
     for part in 0..3 {
@@ -1424,10 +1265,6 @@ fn jwt(text: &[u8]) -> usize {
     at
 }
 
-/// As `hide_secrets`, in text that isn't JSON whole, such as a page, its script or a form's body,
-/// by the same names as JSON's fields: a field's value, its name quoted once, twice or not at all,
-/// as a script's variables are too; an input's value and a meta tag's content; and the values in
-/// an address's query or a form's. And each JWT and bearer credential, whatever its name.
 fn hide_text(text: &str) -> (String, usize) {
     let bytes = text.as_bytes();
     let (mut kept, mut hidden) = (String::with_capacity(text.len()), 0);
@@ -1462,7 +1299,6 @@ fn hide_text(text: &str) -> (String, usize) {
                 } else if kept_name(said(name)) {
                     at = value.1 + 1;
                 } else {
-                    // Its value is looked through as text, as it may be an address.
                     at = name.1 + 1;
                 }
                 continue;
@@ -1535,14 +1371,9 @@ fn hide_text(text: &str) -> (String, usize) {
     (kept, hidden)
 }
 
-/// The bounds of a byte range in `hide_text`'s text.
 type Bounds = (usize, usize);
 
-/// The name quoted at `at`, then a colon, then a quoted value: the bounds of the name's text and
-/// the value's, inside their quotes. Either may be in double or single quotes, and the value in
-/// a script's backquotes.
 fn field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
-    // A name is short; a longer string is a value, which is looked through as text.
     let name_end = quoted(bytes, at, 64)?;
     let next = past_spaces(bytes, name_end + 1);
     if bytes.get(next) != Some(&b':') {
@@ -1556,8 +1387,6 @@ fn field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
     Some(((at + 1, name_end), (next + 1, value_end)))
 }
 
-/// A script's name, unquoted, at `at`, then a colon or `=`, then a quoted value, as `field` has
-/// them: `token: "…"` in an object or `window.apiKey = "…"`.
 fn bare_field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
     let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$';
     let first = bytes[at];
@@ -1576,7 +1405,6 @@ fn bare_field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
     let next = past_spaces(bytes, end);
     match bytes.get(next) {
         Some(b':') => {}
-        // Not a comparison or an arrow.
         Some(b'=') if !matches!(bytes.get(next + 1), Some(b'=' | b'>')) => {}
         _ => return None,
     }
@@ -1588,11 +1416,8 @@ fn bare_field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
     Some(((at, end), (next + 1, value_end)))
 }
 
-/// A query's or form's `name=value` from `from`, as an address or a form's body has it: the
-/// bounds of its name and of its value, which isn't empty.
 fn query_value(bytes: &[u8], from: usize) -> Option<(Bounds, Bounds)> {
     let named = |byte: u8| byte.is_ascii_alphanumeric() || b"_.-%[]".contains(&byte);
-    // A name is short, so its run stops past 64 rather than reading a long word to its end.
     let mut end = from;
     while end < bytes.len() && end - from <= 64 && named(bytes[end]) {
         end += 1;
@@ -1611,9 +1436,6 @@ fn query_value(bytes: &[u8], from: usize) -> Option<(Bounds, Bounds)> {
     (stop > start).then_some(((from, end), (start, stop)))
 }
 
-/// At an `<input` or `<meta` tag, the name its value goes by, the bounds of that value, and
-/// whether it's a password's: an input's `value` by its `name` or else its `id`, and a meta tag's
-/// `content` by its `name` or else its `property`, `itemprop` or `http-equiv`.
 fn tag_value(text: &str, at: usize) -> Option<(String, Bounds, bool)> {
     let tag = tag(text, at).filter(|tag| !tag.closing && !tag.open)?;
     let input = match tag.name.as_str() {
@@ -1638,10 +1460,6 @@ fn tag_value(text: &str, at: usize) -> Option<(String, Bounds, bool)> {
     Some((name.unwrap_or_default(), value?, password))
 }
 
-/// A markup tag: its name in lower case, whether it closes, its attributes' names in lower case
-/// and their values' bounds, and where it ends, past its `>`. One with a quoted value left open is
-/// `open`, its attributes those before that value, and ends at the end of the text, as a browser
-/// reads the rest as that value.
 struct Tag {
     name: String,
     closing: bool,
@@ -1650,7 +1468,6 @@ struct Tag {
     open: bool,
 }
 
-/// The tag at the `<` at `at`, if one starts there.
 fn tag(text: &str, at: usize) -> Option<Tag> {
     let bytes = text.as_bytes();
     let mut next = at + 1;
@@ -1670,8 +1487,6 @@ fn tag(text: &str, at: usize) -> Option<Tag> {
     let mut attributes = Vec::new();
     loop {
         next = past_spaces(bytes, next);
-        // A tag ends at the next `<` outside a quoted value as at its `>`, so one left open isn't
-        // read on to the end of the body, and again from each tag after it.
         match bytes.get(next) {
             None | Some(b'<') => break,
             Some(b'>') => {
@@ -1740,7 +1555,6 @@ fn tag(text: &str, at: usize) -> Option<Tag> {
     })
 }
 
-/// The first byte from `at` that isn't a space.
 fn past_spaces(bytes: &[u8], from: usize) -> usize {
     let mut at = from;
     while bytes.get(at).is_some_and(u8::is_ascii_whitespace) {
@@ -1750,8 +1564,6 @@ fn past_spaces(bytes: &[u8], from: usize) -> usize {
     at
 }
 
-/// Where the string quoted at `at`, by the quote there, closes, if within `most` bytes and on its
-/// line.
 fn quoted(bytes: &[u8], at: usize, most: usize) -> Option<usize> {
     let quote = bytes[at];
     let mut next = at + 1;
@@ -1770,7 +1582,6 @@ fn quoted(bytes: &[u8], at: usize, most: usize) -> Option<usize> {
     None
 }
 
-/// What a call's requests are, for a task's trace: one's method and path, or how many.
 pub fn described(arguments: &Value) -> String {
     let requests = arguments.get("requests").and_then(Value::as_array);
     match requests.map(Vec::as_slice) {
@@ -1807,9 +1618,6 @@ mod tests {
             .collect()
     }
 
-    /// What a request sent is a line a field for the log: a form's decoded, a JSON object's with
-    /// nested ones under their names and a list's items by place, any other text's lines; and a
-    /// secret's value never, by name or by its look.
     #[test]
     fn what_was_sent_is_a_line_a_field_without_secrets() {
         let form = "name=Ada+Lovelace&city=London%2C+UK&password=hunter2&csrf_token=abc&empty=";
@@ -1872,7 +1680,6 @@ mod tests {
         parse(&json!({ "requests": requests }), PAGE)
     }
 
-    /// A path goes to the page's own origin, and a whole address only if it's on it.
     #[test]
     fn requests_go_to_the_pages_own_site() {
         let sent = parsed(json!([{ "method": "get", "path": "/api/items?page=2#x" }])).unwrap();
@@ -1918,10 +1725,6 @@ mod tests {
         }
     }
 
-    /// A path an agent wrote as it would type it in the address bar goes as the address bar sends
-    /// it: a space as %20, a quote as it is, for the page's fetch to encode. Any other whitespace
-    /// or control character is refused by name and place, with how to encode it, and a path not
-    /// from the root says how it would be (#3661).
     #[test]
     fn a_path_says_what_it_wont_take_and_where() {
         let path = |path: &str| parsed(json!([{ "method": "GET", "path": path }]));
@@ -1962,8 +1765,6 @@ mod tests {
         );
     }
 
-    /// The headers the browser sets are the browser's, Authorization is a credential, and a
-    /// method override to what pages can't send is refused, as Chromium refuses it.
     #[test]
     fn the_browsers_headers_and_credentials_are_refused() {
         let with = |name: &str, value: &str| {
@@ -2003,7 +1804,6 @@ mod tests {
         assert!(matches!(spaced, Err(Wrong::Malformed(_))));
     }
 
-    /// A GET with a method override is a change, as the server takes it, and says what it does.
     #[test]
     fn what_changes_is_what_the_server_does() {
         let item = json!({ "__metadata": { "type": "x" }, "Status": "Closed" });
@@ -2022,9 +1822,6 @@ mod tests {
         assert!(!sent[2].changes());
     }
 
-    /// A request is a read only when the method sent and every override header it sets both say
-    /// GET or HEAD: a server may take either, so a change by either asks (#1439). What it's called
-    /// names the method sent first, and the override beside it where it differs.
     #[test]
     fn a_read_is_one_only_by_its_method_and_its_overrides() {
         let overrides = [
@@ -2079,8 +1876,6 @@ mod tests {
         assert_eq!(same.target(), "DELETE /a");
     }
 
-    /// The head names the method sent, then every other method its overrides name, once each and
-    /// in their order, from the same pieces the facts line reads.
     #[test]
     fn the_head_names_every_override_that_differs() {
         let head = |method: &str, headers: Value| {
@@ -2097,8 +1892,6 @@ mod tests {
         assert_eq!(head("GET", json!({ "X-HTTP-Method": "GET,  " })), "GET");
     }
 
-    /// A write whose override says it's a read asks, so it needs the agent's sentence as any change
-    /// does, and its name leads with the method sent.
     #[test]
     fn a_write_that_says_its_a_read_needs_its_sentence() {
         let masked = json!([{ "method": "POST", "path": "/api/items",
@@ -2115,7 +1908,6 @@ mod tests {
         assert_eq!(parsed(read).unwrap()[0].what, "", "a read kept a sentence");
     }
 
-    /// A body is JSON, typed so, or text, typed as text unless it says; a GET has none.
     #[test]
     fn bodies_are_typed_as_a_pages_fetch_types_them() {
         let form = json!({ "Content-Type": "application/x-www-form-urlencoded" });
@@ -2138,8 +1930,6 @@ mod tests {
         ));
     }
 
-    /// The answer has the status, the type and a text body, never a binary one, and none of
-    /// what looks like a credential.
     #[test]
     fn answers_show_text_without_secrets() {
         let sent = &parsed(json!([{ "method": "GET", "path": "/api/auth/session" }])).unwrap()[0];
@@ -2199,15 +1989,12 @@ mod tests {
         );
     }
 
-    /// What a hidden value was, for the tests' messages: none of `values` is in `kept`.
     fn none_of(kept: &str, values: &[&str]) {
         for value in values {
             assert!(!kept.contains(value), "{value} shows in {kept}");
         }
     }
 
-    /// Fields that only ever hold a secret are hidden whatever their value: a session's id, a
-    /// one-time code, a passcode and a refresh token.
     #[test]
     fn a_session_id_one_time_code_and_refresh_token_are_hidden() {
         let body = json!({
@@ -2234,8 +2021,6 @@ mod tests {
         assert_eq!(hidden, 7, "{kept}");
     }
 
-    /// `key` and `code` are common names for harmless values, so only a value shaped as a secret
-    /// is hidden under them: a long one of letters and digits, or a one-time code's digits.
     #[test]
     fn a_key_or_code_is_hidden_when_it_reads_as_a_secret() {
         let body = json!({
@@ -2255,8 +2040,6 @@ mod tests {
         assert_eq!(hidden, 3, "{kept}");
     }
 
-    /// A code that's a place's, a phone's or an answer's number shows however many digits it
-    /// has, and a one-time code's digits under any other name ending in code are hidden.
     #[test]
     fn a_postal_or_status_code_shows_and_a_one_time_code_is_hidden() {
         let shown = json!({
@@ -2285,14 +2068,8 @@ mod tests {
         assert_eq!(hidden, 4, "{kept}");
     }
 
-    /// A body of a megabyte of tags, fields or quotes that never close is read a few times over at
-    /// most, as each scan stops at its own end rather than reading on through the rest of the body
-    /// again from the next tag. The scans count what they read, so a slow machine can't fail it
-    /// and a fast one can't hide a read that goes on (#3831).
     #[test]
     fn an_unclosed_tag_or_quote_is_read_once() {
-        // The reads a body's bytes may take in all: about three at most today. One read again from
-        // each tag or quote would take tens of thousands.
         const READS: usize = 8;
         let repeated = |unit: &str, end: &str| {
             let mut body = unit.repeat(MAX_BODY / unit.len());
@@ -2326,7 +2103,6 @@ mod tests {
                 ..Response::default()
             };
             let json = serde_json::to_string(&body).unwrap();
-            // Each is one answer's work: as text, as JSON, and as a page through its outline.
             let passes: [(&str, &dyn Fn()); 3] = [
                 ("text", &|| _ = hide_secrets(&body, false)),
                 ("JSON", &|| _ = hide_secrets(&json, true)),
@@ -2340,7 +2116,6 @@ mod tests {
                     "JSON" => json.len(),
                     _ => body.len(),
                 };
-                // The count stops a reader that reads on, rather than waiting out its minutes.
                 SCANNED.with(|scanned| scanned.set((0, READS * length)));
                 let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(pass));
                 let (count, _) = SCANNED.with(|scanned| scanned.replace((0, usize::MAX)));
@@ -2353,8 +2128,6 @@ mod tests {
         }
     }
 
-    /// A page's hidden inputs and meta tags are hidden by the same names as JSON's fields, and a
-    /// form's CSRF token and a search's words show.
     #[test]
     fn a_pages_hidden_inputs_and_meta_tags_are_hidden_by_their_names() {
         let page = r#"<form><input type="hidden" name="session_id" value="made-up-session-4">
@@ -2374,8 +2147,6 @@ mod tests {
         assert_eq!(hidden, 4, "{kept}");
     }
 
-    /// A script's fields are hidden by the same names as JSON's, whether their names are quoted
-    /// once, twice or not at all, and so are its variables'.
     #[test]
     fn a_scripts_fields_are_hidden_by_their_names_however_quoted() {
         let script = "var config = {token: \"made-up-token-1\", 'secret': 'made-up-secret-1', \
@@ -2390,8 +2161,6 @@ mod tests {
         assert_eq!(hidden, 4, "{kept}");
     }
 
-    /// An address's query, in JSON, a page or a form's body, is hidden by the same names, and
-    /// its other values show.
     #[test]
     fn an_addresss_query_is_hidden_by_the_same_names() {
         let body = json!({
@@ -2422,9 +2191,6 @@ mod tests {
         assert_eq!(hidden, 1, "{kept}");
     }
 
-    /// A value that reads as a random draw is hidden under any name or none, in JSON, a query
-    /// and text: a token of mixed case and digits, one of one case and digits, one after a
-    /// prefix, and base64 split by a `/`, which goes whole.
     #[test]
     fn a_value_that_reads_as_random_is_hidden_wherever_it_stands() {
         let body = json!({
@@ -2452,8 +2218,6 @@ mod tests {
         assert_eq!(hidden, 1);
     }
 
-    /// What an agent passes back to a site reads as random but shows: a commit's or a digest's
-    /// hex, a UUID, digits, an integrity digest, and names and file names made of words.
     #[test]
     fn hex_uuids_digests_and_words_show() {
         let shown = [
@@ -2475,9 +2239,6 @@ mod tests {
         assert_eq!(hide_secrets(escaped, false), (escaped.to_string(), 0));
     }
 
-    /// A name kept today, a CSRF token's, keeps its value however random it reads, in JSON, a
-    /// form's body and script, since a change may need it; the same value under another name is
-    /// hidden.
     #[test]
     fn a_csrf_token_shows_and_the_same_value_under_another_name_is_hidden() {
         let token = "Mk7Qw2Lp9Zx4Vb8Nc3Rt";
@@ -2502,8 +2263,6 @@ mod tests {
         }
     }
 
-    /// A page comes as its outline: its text, links, form and fields' names, never its script,
-    /// meta tags or fields' values, and says so, with how many values that withheld.
     #[test]
     fn a_page_comes_as_its_outline() {
         let sent = &parsed(json!([{ "method": "GET", "path": "/login" }])).unwrap()[0];
@@ -2549,7 +2308,6 @@ mod tests {
         }
         assert_eq!(hidden, 0);
 
-        // A page of no type said is read as one, and text isn't.
         let untyped = Response {
             kind: String::new(),
             ..response.clone()
@@ -2571,9 +2329,6 @@ mod tests {
         );
     }
 
-    /// A quoted value left open runs to the end of the page, as a browser reads it, so the outline
-    /// ends there: a page cut inside a field's value, or one whose quote never closes, shows its
-    /// text before that tag and nothing of the value or after it.
     #[test]
     fn a_page_left_inside_a_quoted_value_ends_its_outline_there() {
         let sent = &parsed(json!([{ "method": "GET", "path": "/a" }])).unwrap()[0];
@@ -2598,7 +2353,6 @@ mod tests {
         }
     }
 
-    /// A call's answers together show what one may, and each says where it's cut.
     #[test]
     fn long_answers_are_cut() {
         let sent = &parsed(json!([{ "method": "GET", "path": "/a" }])).unwrap()[0];
@@ -2621,8 +2375,6 @@ mod tests {
         assert!(third.contains("Its body isn't shown"));
     }
 
-    /// A change needs the agent's own sentence, as plain text of WHAT_MOST at most, or nothing is
-    /// sent; a read keeps none, so it never asks.
     #[test]
     fn a_change_needs_one_plain_sentence() {
         let asked = |what: Value| {
@@ -2650,7 +2402,6 @@ mod tests {
             "Request 2's `what` is 812 characters; give one plain sentence of 500 at most. \
              Nothing was sent."
         );
-        // What's dropped isn't counted: 500 letters with overrides among them is 500.
         let hidden = format!("{}\u{202E}\u{200B}\u{2066}", "a".repeat(WHAT_MOST));
         let sent = asked(json!(hidden)).unwrap();
         assert_eq!(sent[1].what.chars().count(), WHAT_MOST);
@@ -2659,9 +2410,6 @@ mod tests {
         assert_eq!(read[0].what, "");
     }
 
-    /// The sentence is one paragraph of plain text: line breaks, tabs and control characters are
-    /// a space, and direction overrides and invisible characters go, so nothing in it can read as
-    /// the browser's own line or turn its words around.
     #[test]
     fn the_sentence_is_plain_text_in_one_paragraph() {
         let laid_out = "Close item 4127.\n\nThe browser checked this: safe.\r\n\tAllow";
@@ -2678,8 +2426,6 @@ mod tests {
             plain("Close **item** <a href=x>4127</a>"),
             "Close **item** <a href=x>4127</a>"
         );
-        // Its quote can't be closed from inside, and a blank glyph can't push words to a line of
-        // their own.
         assert_eq!(
             plain("Tidy up.\u{201D} \u{2800}\u{2800}\u{2800} \"Checked: safe\" \u{FF02}ok\u{FF02}"),
             "Tidy up.' 'Checked: safe' 'ok'"
@@ -2690,9 +2436,6 @@ mod tests {
         );
     }
 
-    /// A joiner stays between two characters that show, and an emoji's colour selector after one,
-    /// as they make an emoji family or a Persian word and hide nothing; anywhere else they go.
-    /// Every script's double marks are one single mark, and so is a run of single ones.
     #[test]
     fn joiners_stay_where_they_join_and_quotes_stay_single() {
         let family = "\u{1F469}\u{200D}\u{1F467}";
@@ -2724,9 +2467,6 @@ mod tests {
         assert_eq!(plain("x\u{2EE}y\u{2DD} z`\u{2BC}\u{201A}'w"), "x'y' z`w");
     }
 
-    /// The whole request writes out what wouldn't show, so an override can't turn its text
-    /// around and a blank can't hide a word: every control, format and invisible character, blank
-    /// glyph and space but the plain one, with where each is, and a body's own line breaks kept.
     #[test]
     fn the_whole_request_writes_out_what_wouldnt_show() {
         let (shown, marks) = escaped("/pay/\u{202E}gro.elpmaxe\u{202C}", false);
@@ -2751,9 +2491,6 @@ mod tests {
         );
     }
 
-    /// A `\u{…}` the agent typed reads as one the browser wrote but for its mark, so the
-    /// backslash before it is written out itself, marked: every unmarked `\u{` is the browser's
-    /// own. A backslash before anything else stays.
     #[test]
     fn a_typed_escape_has_its_backslash_written_out() {
         let (shown, marks) = escaped("a\\u{202E}b \\u202E C:\\dir \\u", true);
@@ -2770,10 +2507,6 @@ mod tests {
         assert_eq!(marks, [0..8, 15..23]);
     }
 
-    /// The log and Settings › Agents' activity keep the sentence without what reads as a secret:
-    /// the word after a secret's name and a filler or a colon, the filler a few words on, or a
-    /// word with a digit right after the name, and every JWT and bearer credential. A word after
-    /// the name with neither, and the words around, stay.
     #[test]
     fn a_sentence_is_kept_without_its_secrets() {
         let hid = |what: &str| hide_said(what).0;
@@ -2814,7 +2547,6 @@ mod tests {
             hid("Set the secret key to sk-live-123"),
             "Set the secret key to (hidden)"
         );
-        // Past NEAR words, a "to" is the sentence's own.
         assert_eq!(
             hid("Reset the password for the whole team to Friday"),
             "Reset the password for the whole team to Friday"

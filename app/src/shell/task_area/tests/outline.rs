@@ -1,13 +1,9 @@
-//! The line round a page a thread shows: the page's own outline, as any page has it, at rest and
-//! while the thread drives the page.
-
 use gpui::{Hsla, rgba};
 
 use super::*;
 use crate::palette::Tone;
 use crate::tokens::shell::{PAGE_OUTLINE, PAGE_OUTLINE_LIGHT, PAGE_OUTLINE_WIDTH};
 
-/// Draws the window as it is in `tone`.
 fn toned(shell: &Entity<Shell>, tone: Tone, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, _| shell.force_tone(Some(tone)));
     draw(shell, cx);
@@ -15,7 +11,6 @@ fn toned(shell: &Entity<Shell>, tone: Tone, cx: &mut VisualTestContext) {
     assert_eq!(shell.read_with(cx, |shell, _| shell.palette.tone), tone);
 }
 
-/// The watched page's card: its part of the page area.
 fn page_card(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Bounds<Pixels> {
     shell.read_with(cx, |shell, _| {
         let (card, _) = shell.page_frame(shell.viewport);
@@ -23,21 +18,17 @@ fn page_card(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Bounds<Pixels
     })
 }
 
-/// The card the outline was drawn round in the last frame.
 fn line(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
     shell.read_with(cx, |shell, _| {
         shell.task_area.as_ref().unwrap().outlined.get()
     })
 }
 
-/// The outline was drawn round `card` as a page's is beside the thread's column, which is the
-/// window's: outside it by the line's width on all four sides (#4396), in `tone`'s own ink.
 fn outlined(shell: &Entity<Shell>, card: Bounds<Pixels>, tone: Tone, cx: &mut VisualTestContext) {
     let width = px(PAGE_OUTLINE_WIDTH);
     assert_eq!(line(shell, cx), Some(card), "{tone:?}: no outline round it");
     let mut line = shell.read_with(cx, |shell, _| shell.watched_outline(card));
     let style = line.style();
-    // Outside the card by its own width on every side.
     let at = |edge: Pixels| Some(gpui::Length::from(edge));
     assert!(
         style.inset.left == at(card.left() - width)
@@ -57,8 +48,6 @@ fn outlined(shell: &Entity<Shell>, card: Bounds<Pixels>, tone: Tone, cx: &mut Vi
     assert_eq!(style.border_color, Some(Hsla::from(rgba(ink))), "{tone:?}");
 }
 
-/// A page a thread shows has the page's own outline at rest, in Dark and in Light, on all four
-/// sides.
 #[gpui::test]
 fn a_watched_page_has_the_pages_own_outline_in_both_tones(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -70,8 +59,6 @@ fn a_watched_page_has_the_pages_own_outline_in_both_tones(cx: &mut TestAppContex
     }
 }
 
-/// Watched in its tile, the outline is round the page's card, the ground the tile shows on, in
-/// both tones.
 #[gpui::test]
 fn a_page_watched_in_its_tile_has_the_pages_own_outline_in_both_tones(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -83,8 +70,6 @@ fn a_page_watched_in_its_tile_has_the_pages_own_outline_in_both_tones(cx: &mut T
     }
 }
 
-/// While the thread drives the page, nothing is drawn on it: the card and the panel beside the
-/// page say it is at work, and the page keeps its own outline alone, in both tones.
 #[gpui::test]
 fn a_driven_page_has_its_own_outline_alone(cx: &mut TestAppContext) {
     let (shell, _, cx) = shell_with_task(cx);
@@ -96,7 +81,6 @@ fn a_driven_page_has_its_own_outline_alone(cx: &mut TestAppContext) {
     }
 }
 
-/// A page driven in its tile has the outline round its card alone, in both tones.
 #[gpui::test]
 fn a_page_driven_in_its_tile_has_its_own_outline_alone(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);

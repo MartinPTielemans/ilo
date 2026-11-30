@@ -1,13 +1,9 @@
-//! Made-up tasks: their Spaces, cards and conversations.
-
 use crate::*;
 use browser::agents::runner::Cli;
 use browser::product::PRODUCT;
 
-/// The first task's Space, apart from the ids the rest of the preview takes.
 pub(crate) const FIRST_TASK: u64 = 9001;
 
-/// The tasks PREVIEW_TASKS shows: each one's title, status and dot.
 pub(crate) const TASKS: [(&str, &str, Dot); 3] = [
     (
         "Find two tickets for Saturday",
@@ -26,25 +22,20 @@ pub(crate) const TASKS: [(&str, &str, Dot); 3] = [
     ),
 ];
 
-/// The done task's answer PREVIEW_REPLY=recipe shows (#4526): a heading, an ingredient list with a
-/// nested item, a table with a link, a numbered method and a code block.
 const RECIPE: &str = "## Pancakes for four\n\nFrom [Simple pancakes · Recipes](https://recipes.example/pancakes), 4.8 stars from 1,284 reviews.\n\n**Ingredients**\n\n- 200 g plain flour\n- 2 eggs\n  - at room temperature\n- 300 ml milk\n- A pinch of salt\n\n| Pancakes | Flour | Milk | Eggs |\n|---|---|---|---|\n| 8 | 200 g | 300 ml | 2 |\n| 16 | 400 g | 600 ml | 4 |\n\n1. Whisk the flour, eggs and milk into a smooth batter.\n2. Rest it for *30 minutes*.\n3. Fry a ladleful at a time in a hot, buttered pan.\n\n```\nbatter = flour + eggs + milk\n```";
 
-/// What each task was asked, as its view says it.
 const ASKED: [&str; 3] = [
     "Find two tickets for Saturday's concert, in the stalls",
     "Compare the museum passes for a weekend in the city",
     "Book a table for four on Friday at 20:00",
 ];
 
-/// The working task's last three steps, as its trace lines say them.
 const WORKING_STEPS: [&str; 3] = [
     "Opened encore.example",
     "Read encore.example",
     "Clicking “Tickets”",
 ];
 
-/// The working task's four pages, as its conversation lists them: their titles and addresses.
 const WORKING_PAGES: [(&str, &str); 4] = [
     ("Seats · Saturday", "https://tickets.example/seats"),
     ("Stalls · Seat map", "https://seatmap.example/stalls"),
@@ -52,24 +43,19 @@ const WORKING_PAGES: [(&str, &str); 4] = [
     ("Directions · Concert hall", "https://maps.example/hall"),
 ];
 
-/// The pages the stopped task had open.
 const STOPPED_PAGES: [(&str, &str); 2] = [
     ("Passes · City Museums", "https://museums.example/passes"),
     ("Weekend pass · Gallery", "https://gallery.example/weekend"),
 ];
 
-/// The pages the done task left the user, each with its site.
 pub(crate) const TASK_PAGES: [(&str, &str); 3] = [
     ("Booking · Taberna", "https://taberna.example/booking"),
     ("Menu · Taberna", "https://taberna.example/menu"),
     ("Directions", "https://maps.example/taberna"),
 ];
 
-/// A task's pages by its place in `TASKS`, the tabs of its Space, whose icons its card shows:
-/// each one's tab, title and address.
 pub(crate) fn task_pages(at: usize) -> Vec<(u64, &'static str, &'static str)> {
     let (first, pages): (u64, &[(&str, &str)]) = match at {
-        // The bench's task stands on its one page, or has one for each helper (#4102).
         0 if states::var_os("PREVIEW_TASK").is_some() => {
             (200, &HELPER_PAGES[..bench_helpers().unwrap_or(1)])
         }
@@ -84,10 +70,6 @@ pub(crate) fn task_pages(at: usize) -> Vec<(u64, &'static str, &'static str)> {
     .collect()
 }
 
-/// The state PREVIEW_TASKS=<state> shows one task's group in, its view over the page area: done,
-/// with the pages it left open; needs-you; stopped; interrupted, with its assistant's fix under
-/// its header; or two, the done task's group open over the working one's, closed to its header.
-/// =open is the working task's, with four pages, the other two closed.
 pub(crate) fn group_state() -> Option<String> {
     let state = states::var("PREVIEW_TASKS").ok()?;
     let one = [
@@ -101,7 +83,6 @@ pub(crate) fn group_state() -> Option<String> {
     one.contains(&state.as_str()).then_some(state)
 }
 
-/// The task whose view PREVIEW_TASKS=<state> opens, by its place in `TASKS`.
 pub(crate) fn shown_task(state: &str) -> Option<usize> {
     match state {
         "open" | "needs-you" | "interrupted" => Some(0),
@@ -111,8 +92,6 @@ pub(crate) fn shown_task(state: &str) -> Option<usize> {
     }
 }
 
-/// The pages of the helpers PREVIEW_TASK's helper states show (#4102), one each: their titles and
-/// addresses. With four, the third is the one its helper handed the user, for the sign-in.
 pub(crate) const HELPER_PAGES: [(&str, &str); 4] = [
     ("Seats · Saturday", "https://tickets.example/seats"),
     ("Stalls · Saturday", "https://stalls.example/saturday"),
@@ -120,13 +99,10 @@ pub(crate) const HELPER_PAGES: [(&str, &str); 4] = [
     ("Saturday · Encore", "https://encore.example/saturday"),
 ];
 
-/// What the bench's task says before it starts its four helpers.
 const FOUR_SHOPS: &str = "Four shops sell Saturday's stalls. I'll look at all four at once.";
 
-/// What each of the bench's helpers says it's doing, in its own words.
 const FINDING: &str = "Finding two seats together in the stalls";
 
-/// What the bench's task named each of its helpers, as an assistant does: its own words.
 const HELPER_NAMES: [&str; 4] = [
     "Stalls at Tickets",
     "Stalls at Stalls",
@@ -134,12 +110,8 @@ const HELPER_NAMES: [&str; 4] = [
     "Stalls at Encore",
 ];
 
-/// Which of `HELPER_PAGES` waits on the user's sign-in.
 pub(crate) const HELPER_WAITING: usize = 2;
 
-/// How many helpers the bench's task has, if it shows one with helpers: four, one of them
-/// waiting on the user (helpers), stopped at the limit (helpers-limit) or after its turn ended
-/// (helpers-ended), or one (helper).
 pub(crate) fn bench_helpers() -> Option<usize> {
     match states::var("PREVIEW_TASK").ok()?.as_str() {
         "helpers" | "helpers-limit" | "helpers-ended" => Some(HELPER_PAGES.len()),
@@ -148,26 +120,18 @@ pub(crate) fn bench_helpers() -> Option<usize> {
     }
 }
 
-/// Whether one of the bench's helpers waits on the user, which its task's header and card say.
 pub(crate) fn bench_helper_waits() -> bool {
     states::var("PREVIEW_TASK").as_deref() == Ok("helpers")
 }
 
-/// Whether the bench's task handed its one page to the user (PREVIEW_TASK=yours): the page is
-/// theirs, so nothing works on it, and the task needs them.
 pub(crate) fn bench_yours() -> bool {
     states::var("PREVIEW_TASK").as_deref() == Ok("yours")
 }
 
-/// The helpers' lines of the bench's task: each on its page, reading it, and with `waits`, the
-/// one that handed its page to the user. None is `running` once the turn is over.
 fn helper_lines(count: usize, waits: bool, running: bool) -> Vec<TraceItem> {
     let sites = helper_tabs();
-    // Each started 21 s before the bench opens, as on screen 4c, and one that's done ended then.
     let now = std::time::Instant::now();
     let began = now.checked_sub(std::time::Duration::from_secs(21));
-    // A helper's step leads with the assistant's own words and has the account at the right,
-    // as on sheet 45; the one handed over has only the account.
     let step = |key: usize, tool: &str, title: String, words: &str, under_way| TraceStep {
         kind: Default::default(),
         key,
@@ -182,8 +146,6 @@ fn helper_lines(count: usize, waits: bool, running: bool) -> Vec<TraceItem> {
         page: None,
         says: words.into(),
     };
-    // The first one has worked a while (#4464): its done steps stay under its row, those past
-    // the newest few folded into one line over them.
     let before = |at: usize, site: &str| -> Vec<TraceStep> {
         let done = [
             ("open_tab", format!("Opened {site}")),
@@ -229,7 +191,6 @@ fn helper_lines(count: usize, waits: bool, running: bool) -> Vec<TraceItem> {
         .collect()
 }
 
-/// The stretch under way of the bench's task with helpers, whose line its card says too.
 fn helper_trace(count: usize, waits: bool) -> Trace {
     Trace {
         key: 10,
@@ -240,16 +201,12 @@ fn helper_trace(count: usize, waits: bool) -> Trace {
     }
 }
 
-/// The helpers' pages as the task's conversation lists them, each tab with its site: the tiles
-/// of Pages, and the icons on the task's card.
 pub(crate) fn helper_tabs() -> Vec<(u64, SharedString)> {
     let site = |url: &str| url.split('/').nth(2).unwrap_or("").to_string().into();
     let pages = (FIRST_TASK + 200..).zip(HELPER_PAGES);
     pages.map(|(tab, (_, url))| (tab, site(url))).collect()
 }
 
-/// A task's Space, as the core lists one: its agent's name in the agent column, its agent's id
-/// a task's (`Fake::space_agent`).
 pub(crate) fn task_space(id: u64) -> SpaceEntry {
     (
         id,
@@ -262,7 +219,6 @@ pub(crate) fn task_space(id: u64) -> SpaceEntry {
     )
 }
 
-/// The tasks' cards, each asked in `home`.
 pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
     let card = |(at, (title, status, dot)): (u64, (&str, &str, Dot))| TaskCard {
         agent: format!("task-{at}").into(),
@@ -273,13 +229,11 @@ pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
         title: title.into(),
         unnamed: false,
         status: status.into(),
-        // The working task's last steps. The preview has no pictures, so no card has a plate.
         steps: match dot {
             Dot::Working => WORKING_STEPS.map(SharedString::from).to_vec(),
             _ => Vec::new(),
         },
         last_tab: None,
-        // A done task's status is its answer's first line, Latest tasks' one line.
         line: (dot == Dot::Done).then(|| status.into()),
         ended_at: None,
         asks: false,
@@ -306,8 +260,6 @@ pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
         kept: Vec::new(),
     };
     let mut cards: Vec<TaskCard> = (FIRST_TASK..).zip(TASKS).map(card).collect();
-    // PREVIEW_SESSION=working, done or open shows an outside agent's card alone: at work after it
-    // closed its last page, done with nothing open, and done with its page to open (#3652).
     if let Ok(which) = states::var("PREVIEW_SESSION") {
         let (status, dot, open) = match which.as_str() {
             "working" => ("Step 4 · Closed example.com", Dot::Working, Vec::new()),
@@ -332,14 +284,10 @@ pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
             ..card((FIRST_TASK, TASKS[0]))
         }];
     }
-    // PREVIEW_TASK_STEP=long gives the working task a step line too long for a narrow window's
-    // strip.
     if states::var("PREVIEW_TASK_STEP").as_deref() == Ok("long") {
         cards[0].status =
             "Step 3 · Comparing the seats in rows 12 to 18 for two on the aisle".into();
     }
-    // The bench's task with helpers (#4102) says on its card what its conversation does: that it
-    // needs the user while one of them waits, else the live line's own words.
     match (bench_helpers(), bench_helper_waits()) {
         (Some(_), true) => {
             let (_, site) = helper_tabs().swap_remove(HELPER_WAITING);
@@ -361,7 +309,6 @@ pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
         .into();
         cards[0].dot = Dot::Waiting;
     }
-    // Each helper's page has its own step, which the strip under it and its tile say.
     if let Some(count) = bench_helpers().filter(|_| bench_ended().is_none()) {
         let steps = helper_lines(count, bench_helper_waits(), true);
         cards[0].page_steps = (helper_tabs().into_iter().zip(steps))
@@ -371,16 +318,12 @@ pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
             })
             .collect();
     }
-    // The bench's task that has ended (#4105) is done on its card too, which the strip under its
-    // page follows, with the page it left the user.
     if let Some(name) = bench_ended() {
         cards[0].name = name.into();
         cards[0].status = "Two seats in row 12 are in your basket".into();
         cards[0].dot = Dot::Done;
         cards[0].open = vec![(FIRST_TASK + 200, "tickets.example".into())];
     }
-    // The bench's thread whose run ilo ended over its tools (AP17): interrupted, its card saying
-    // why as its line does.
     if states::var("PREVIEW_TASK").is_ok_and(|state| state == "not-our-tools") {
         let name = cards[0].name.clone();
         cards[0].status =
@@ -389,7 +332,6 @@ pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
         cards[0].dot = Dot::Ended;
         cards[0].word = Word::Interrupted;
     }
-    // One group's state (`group_state`): the task it's of, alone, or with the one beside it.
     match group_state().as_deref() {
         Some("needs-you") => {
             cards[0].status = format!(
@@ -411,7 +353,6 @@ pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
             ));
             cards.truncate(1);
         }
-        // Its assistant's program missing, the card's fix is its row's Install and Sign In (#4100).
         Some("not-installed") => {
             cards[0].status = "Claude isn't installed.".into();
             cards[0].dot = Dot::Ended;
@@ -427,23 +368,17 @@ pub(crate) fn task_cards(home: u64) -> Vec<TaskCard> {
         Some("two") => drop(cards.remove(1)),
         _ => {}
     }
-    // PREVIEW_KNOT=1 titles the first "Hey", to set its knot beside the Google tab's favicon.
     if preview_knot() {
         cards[0].title = "Hey".into();
     }
-    // Newest first, as the Agents send them.
     cards.reverse();
     cards
 }
 
-/// Whether PREVIEW_KNOT asks for a thread titled "Hey" beside a tab on Google, in the sidebar,
-/// the Library and the resting bar's recents.
 pub(crate) fn preview_knot() -> bool {
     states::var_os("PREVIEW_KNOT").is_some()
 }
 
-/// The assistant of the task PREVIEW_TASK's bench shows as ended (#4105), if it's one of those
-/// states: all but picked-up, which a reply set to work again.
 pub(crate) fn bench_ended() -> Option<&'static str> {
     match states::var("PREVIEW_TASK").ok()?.as_str() {
         "ended" | "gone" | "not-kept" | "helpers-ended" => Some("Claude"),
@@ -453,12 +388,8 @@ pub(crate) fn bench_ended() -> Option<&'static str> {
     }
 }
 
-/// The working task's conversation: a step done, one that failed, what the agent said of it, and
-/// the step under way, on four pages, so it opens on Pages.
 pub(crate) fn task_conversation(agent: SharedString) -> Conversation {
     let (title, _, _) = TASKS[0];
-    // Every step is on the tickets page: the first went to it, and its kind, as the glyph says,
-    // is what the done stretch's fold counts.
     let step = |key, glyph, title: &str, description: &str, running, failed| TraceStep {
         kind: match glyph {
             "icons/globe.svg" => browser::agents::tools::StepKind::Opened,
@@ -499,7 +430,6 @@ pub(crate) fn task_conversation(agent: SharedString) -> Conversation {
             false,
         )),
         TraceItem::Step(step(1, read, "Read tickets.example", "", false, false)),
-        // As sheet 45 draws a failed step: the assistant's words, its account and why at the right.
         TraceItem::Step(TraceStep {
             says: "Opening Saturday's tickets".into(),
             ..step(2, click, "Couldn't click: not found", "", false, true)
@@ -549,12 +479,9 @@ pub(crate) fn task_conversation(agent: SharedString) -> Conversation {
     };
     group_talk(&mut talk, &items);
     bench_task(&mut talk, items);
-    // PREVIEW_TASK_QUEUED=1 shows a message waiting for its turn to end, in its row (Q1).
     if states::var("PREVIEW_TASK_QUEUED").is_ok() {
         talk.queued = vec!["And check whether the circle has two together".into()];
     }
-    // PREVIEW_TASK_THINKING=run plays its first turn from the send, a stage at a time
-    // (`THINKING_GAPS`): Thinking, step one under way, Thinking, step two, Thinking.
     if thinking_runs() {
         let stage = THINKING_STAGE.load(std::sync::atomic::Ordering::Relaxed);
         let mut items = Vec::new();
@@ -574,8 +501,6 @@ pub(crate) fn task_conversation(agent: SharedString) -> Conversation {
         if stage % 2 == 0 {
             items.push(TraceItem::Thinking);
         }
-        // The request's line until the agent names it, alongside its first step; no page until
-        // that step opens one.
         if stage == 0 {
             talk.title = ASKED[0].into();
         }
@@ -599,7 +524,6 @@ pub(crate) fn task_conversation(agent: SharedString) -> Conversation {
         }
         trace.items.push(TraceItem::Thinking);
     }
-    // PREVIEW_TASK_PAGES=<n> keeps its first n pages: 0 shows it with no rail (#4396).
     if let Some(count) = states::var("PREVIEW_TASK_PAGES")
         .ok()
         .and_then(|n| n.parse().ok())
@@ -609,25 +533,19 @@ pub(crate) fn task_conversation(agent: SharedString) -> Conversation {
     talk
 }
 
-/// Whether PREVIEW_TASK_THINKING=run plays the working task's first turn from the send (#4527).
 pub(crate) fn thinking_runs() -> bool {
     states::var("PREVIEW_TASK_THINKING").as_deref() == Ok("run")
 }
 
-/// How long after the window's first frame that turn is sent.
 pub(crate) const THINKING_LEAD: u64 = 3000;
 
-/// The wait before each stage of that turn after the first, as a model's between its calls.
 pub(crate) const THINKING_GAPS: [u64; 4] = [2400, 1800, 2600, 1600];
 
-/// The stage of that turn the working task's conversation shows.
 pub(crate) static THINKING_STAGE: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
-/// When the user sent it, which its head counts from at every stage.
 static THINKING_SENT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
-/// A thread's model as its trigger has it: mark, words, own word and whether it opens a menu.
 type Model = (
     Option<browser::shell::MakerMark>,
     SharedString,
@@ -635,9 +553,6 @@ type Model = (
     bool,
 );
 
-/// A thread's model as its composer's row says it, the app's way (Z54): the model's own name,
-/// its default's (as the recorded answers name them) where none is picked, after its provider's
-/// mark, opening the model's menu where the CLI takes another.
 fn model(cli: Cli, name: Option<&str>) -> Model {
     let caps = cli.caps();
     let word = SharedString::from(name.map_or_else(
@@ -647,8 +562,6 @@ fn model(cli: Cli, name: Option<&str>) -> Model {
     (Some(caps.mark), word.clone(), word, cli.switches_model())
 }
 
-/// The view of a task that isn't at work says what its group's header does: its title, where it
-/// is and its pages, after a stretch of work that's over.
 fn group_talk(talk: &mut Conversation, items: &[TraceItem]) {
     let cards = task_cards(0);
     let Some(card) = cards.iter().find(|card| card.agent == talk.agent) else {
@@ -671,7 +584,6 @@ fn group_talk(talk: &mut Conversation, items: &[TraceItem]) {
     talk.tabs = (pages.iter().map(|&(tab, _, url)| (tab, site(url)))).collect();
     talk.on = None;
     talk.stoppable = card.word == Word::NeedsYou;
-    // The first task's steps are the working conversation's; the others read their first page.
     let read = |key, glyph, did: &str| {
         TraceItem::Step(TraceStep {
             kind: Default::default(),
@@ -734,13 +646,6 @@ fn group_talk(talk: &mut Conversation, items: &[TraceItem]) {
     };
 }
 
-/// PREVIEW_TASK=<state> (#4095's bench) shows the working task's conversation beside its page in
-/// one of the states ilo's own lines are made for, from made-up data: working, refused,
-/// off-limits, yours, tab-back, signed-in, raised, notes or you-stopped; or of a task that has ended (#4105):
-/// ended, picked-up, gone, not-kept or codex-ended; or of one a run of the browser before left,
-/// brought back from the Archive: past, past-no-profile or past-no-space; or of one with helpers
-/// (#4102): helpers, helper, helpers-limit or helpers-ended; or of one started without what the
-/// user gave it (#4101): files-wall.
 pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
     let Ok(state) = states::var("PREVIEW_TASK") else {
         return;
@@ -788,7 +693,6 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
         tier: Tier::Work,
         count,
     };
-    // It stands on its one page, beside it.
     talk.tabs.truncate(1);
     talk.lines = match state.as_str() {
         "refused" => vec![
@@ -802,12 +706,10 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
             done(0, before),
             line(100, stopped(Why::Fenced, "seatmap.example", 1)),
         ],
-        // The user stopped it: its log ends with how far it got (Z17), and nothing is under way.
         "you-stopped" => {
             talk.about = format!("{} · Stopped", talk.name).into();
             talk.stoppable = false;
             talk.on = None;
-            // A thread ilo runs has its line settled from the start: no Hand Back under it.
             vec![
                 done(0, before),
                 ilo(
@@ -866,9 +768,6 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
                 working(10, "Clicking “Place order”"),
             ]
         }
-        // A task started without the folder the user gave it (#4101), each line where it comes:
-        // without the folder, a change of level, and what a run before had left running, which
-        // ilo ended.
         "files-wall" => {
             let said = |key, kind| ilo(key, kind, true);
             talk.about = format!("{PRODUCT} · Stopped").into();
@@ -895,9 +794,6 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
                 said(103, IloKind::EndedLeft),
             ]
         }
-        // A task that has ended (#4105): with its reply field, the first one's line saying where
-        // the conversation lives, a reply that took it up, and the three lines that stand in the
-        // field's place.
         "ended" | "picked-up" | "gone" | "not-kept" | "codex-ended" => {
             let ended = state != "picked-up";
             if state == "codex-ended" {
@@ -912,7 +808,6 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
             if ended {
                 talk.on = None;
             }
-            // Its answer, the line after the trace, finished when the task did.
             talk.finished = vec![(1, "14:02".into())];
             let mut lines = vec![
                 done(0, &items),
@@ -933,18 +828,12 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
             }
             lines
         }
-        // ilo ended the thread's run before its first answer, as it started with a tool that
-        // isn't the browser's (AP17): no step and no answer, only ilo's line.
         "not-our-tools" => {
             talk.about = format!("{PRODUCT} · {}", Word::Interrupted.after_name()).into();
             talk.stoppable = false;
             talk.on = None;
             vec![line(100, IloKind::NotOurTools)]
         }
-        // A task a run of the browser before left (#4105), brought back from the Archive: all
-        // there is of it is its title and how it ended, so where its messages would begin it says
-        // where they are, over its reply field; or, with its profile deleted or left with no
-        // Space, that, in the field's place. It ended on an earlier day, so it says the day.
         "past" | "past-no-profile" | "past-no-space" => {
             talk.title = "Concert tickets".into();
             talk.about = format!("{PRODUCT} · 21 Nov").into();
@@ -961,15 +850,8 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
                 },
             )]
         }
-        // A task at work with four helpers (#4102), each on a page of its own: the stretch counts
-        // them and opens to a line for each, a step's line in ilo's words for the helper's page.
-        // The third handed its page to the user for a sign-in, which ilo's line under them says,
-        // while the other three go on, so the task needs the user. The conversation opens with
-        // the task's first page alone, as the task did; `helper_tabs` are the rest, which the
-        // bench gives it once it shows.
         "helpers" => {
             talk.about = format!("{PRODUCT} · {}", browser::agents::task::NEEDS_YOU).into();
-            // One of several pages: its line names the page's site (O1).
             let (tab, site) = helper_tabs().remove(HELPER_WAITING);
             let yours = IloKind::Yours {
                 tab,
@@ -982,13 +864,11 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
                 line(100, yours),
             ]
         }
-        // One helper, at work: the live line says "1 helper".
         "helper" => vec![
             done(0, before),
             Line::Said("The stalls are on another page. A helper reads them while I go on.".into()),
             Line::Trace(helper_trace(1, false)),
         ],
-        // ilo stopped the task after it started a fifth: its line, with Take Over alone.
         "helpers-limit" => vec![
             done(0, before),
             Line::Said(FOUR_SHOPS.into()),
@@ -1001,7 +881,6 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
                 },
             ),
         ],
-        // The turn ended with its helpers: the stretch is over, and no helper's line is under way.
         "helpers-ended" => {
             talk.about = format!("{PRODUCT} · 14:02").into();
             talk.stoppable = false;
@@ -1023,7 +902,6 @@ pub(crate) fn bench_task(talk: &mut Conversation, items: Vec<TraceItem>) {
                 ),
             ]
         }
-        // A step whose answer carried a site's skill (#4122), whose row stands before it (#4532).
         "notes" => {
             let github = browser::agents::notes::note_for("https://github.com/").unwrap();
             let opened = TraceStep {

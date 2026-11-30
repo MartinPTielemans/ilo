@@ -12,8 +12,6 @@ namespace {
 
 using Entity = sync_settings_pb::SettingEntity;
 
-// A new profile has Chromium's own: third-party cookies allowed (blocked in private windows),
-// spell check on, the languages Chromium picks, and a thread's tabs closing after 15 minutes.
 TEST(SettingsValuesTest, DefaultsAreChromiumsAndFifteenMinutes) {
   const Values values = Read(base::DictValue());
   EXPECT_FALSE(values.block_third_party_cookies);
@@ -37,7 +35,6 @@ TEST(SettingsValuesTest, EachRoundTripsThroughTheSessionFile) {
   EXPECT_EQ(read.agent_tabs_close_after, 3600);
 }
 
-// A time the pop-up doesn't offer, as an edited file may hold, reads as the nearest it does.
 TEST(SettingsValuesTest, ACloseTimeReadsAsThePopUpsNearest) {
   base::DictValue settings;
   settings.Set("agent_tabs_close_after", 1000.0);
@@ -65,15 +62,12 @@ TEST(SettingsValuesTest, LanguagesRefuseAnEmptyListOrATagThatIsntOne) {
   EXPECT_FALSE(Languages("en;q=0.9"));
 }
 
-// A language list the file holds that isn't one leaves Chromium's.
 TEST(SettingsValuesTest, AnUnreadableLanguageListInTheFileLeavesChromiums) {
   base::DictValue settings;
   settings.Set("languages", "en_US");
   EXPECT_FALSE(Read(settings).languages);
 }
 
-// Cookies, spell check and the languages follow the account; the close time stays here, and
-// languages go up only once the user has chosen them, so Chromium's own never overwrite theirs.
 TEST(SettingsValuesTest, ThreeFollowTheAccountAndCloseTimeStays) {
   Values values;
   std::map<std::string, Entity> all;
@@ -105,8 +99,6 @@ TEST(SettingsValuesTest, EachRoundTripsThroughItsEntity) {
   EXPECT_EQ(other.languages, "fr,de");
 }
 
-// An entity from a version before the text field, or one whose text isn't a language list,
-// changes nothing.
 TEST(SettingsValuesTest, ALanguagesEntityWithoutItsTextChangesNothing) {
   Values values;
   values.languages = "nl";
@@ -124,13 +116,10 @@ TEST(SettingsValuesTest, ALanguagesEntityWithoutItsTextChangesNothing) {
   EXPECT_EQ(values.languages, "nl");
 }
 
-// A newer version's field this one doesn't know is kept, and the rest still reads, as an older
-// version reads the text field.
 TEST(SettingsValuesTest, AFieldFromANewerVersionIsKeptAndTheRestReads) {
   Entity entity;
   entity.set_name(kSpellCheck);
   entity.set_on(false);
-  // Field 9, a string: tag (9 << 3) | 2, then its length and bytes.
   const std::string bytes = entity.SerializeAsString() + std::string("\x4a\x03" "abc", 5);
   Entity read;
   ASSERT_TRUE(read.ParseFromString(bytes));
@@ -139,5 +128,5 @@ TEST(SettingsValuesTest, AFieldFromANewerVersionIsKeptAndTheRestReads) {
   EXPECT_EQ(read.SerializeAsString(), bytes);
 }
 
-}  // namespace
-}  // namespace browser_core::settings_values
+}
+}

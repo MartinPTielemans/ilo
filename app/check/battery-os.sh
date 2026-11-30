@@ -1,19 +1,7 @@
 # check.sh runs this at 540.
-# Chrome's Battery Saver reads the computer's own battery as the OS tells of its changes, and never
-# wakes an idle browser to look (core/platform/battery.h). On Linux, where Chromium reads none, the
-# core reads UPower's display device on its PropertiesChanged signal (#1771): the run's stand-in
-# UPower, check/upower-server.py on a bus of the run's own that the app takes for the system bus,
-# says 50% discharging, then 19%, and Battery Saver turns on; charging, it turns off. A change to a
-# property Battery Saver doesn't read, such as the discharge rate, isn't read again for, so the app
-# reads the device once at launch and once for each of those two changes. On Windows, where
-# Chromium reads the battery each minute, the core samples on Windows' power-setting notices
-# (#1772): Windows says the power source and charge once as they're registered, and a startup trace
-# of the window idle for 70 s, past the minute, has no task from Chromium's timer
-# (timer_sampling_event_source.cc). The Mac's own sampler already waits for IOKit's notices.
 
 log="$out/battery-os.log"
 step=0
-# The tasks a trace has from Chromium's battery timer, then all its tasks.
 timer_tasks() {
   python3 -I - "$1" << 'PY'
 import json, sys
@@ -38,7 +26,6 @@ elif windows; then
   await_load
   await "browser: battery sampled on Windows' notice\$" ||
     fail "the battery wasn't sampled on Windows' notice"
-  # Chromium writes the trace once its time is up.
   for _ in $(seq 145); do
     python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$(app_path "$trace")" \
       2> /dev/null && break

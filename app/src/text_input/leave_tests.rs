@@ -1,9 +1,3 @@
-//! Settings' profile name field ends as the sidebar's do once it loses the keyboard (owner,
-//! 2026-11-02, #1414), keeping what's typed, and Esc still cancels. Settings is the app's, not the
-//! library's, so this is its Profiles tab as the field sees it: the root takes the keyboard at a
-//! press on nothing in particular, the toolbar's tabs stop their presses, and the name is kept
-//! through `on_lose_keyboard`, as Settings keeps it.
-
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
@@ -18,7 +12,6 @@ const TOOLBAR_TAB: Point<Pixels> = point(px(100.), px(20.));
 const FIELD: Point<Pixels> = point(px(100.), px(55.));
 const NOTHING: Point<Pixels> = point(px(100.), px(300.));
 
-/// The Profiles tab, with the names the user kept.
 struct Profiles {
     focus: FocusHandle,
     renaming: Option<(Entity<TextInput>, Vec<Subscription>)>,
@@ -26,7 +19,6 @@ struct Profiles {
 }
 
 impl Profiles {
-    /// As a double-click on a profile's name does, its name all selected in the field.
     fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let field = cx.new(|cx| TextInput::new("Profile name", cx).with_text("Personal".into()));
         window.focus(&field.focus_handle(cx), cx);
@@ -35,7 +27,6 @@ impl Profiles {
         cx.notify();
     }
 
-    /// Names the profile what the field holds, unless it's empty, as Settings' `keep_name`.
     fn keep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((field, _)) = self.renaming.take() else {
             return;
@@ -137,11 +128,8 @@ fn kept(profiles: &Entity<Profiles>, cx: &mut VisualTestContext) -> Vec<String> 
 
 #[derive(Clone, Copy, Debug)]
 enum Way {
-    /// A press on a toolbar tab, which stops it.
     ToolbarTab,
-    /// A press on nothing, which the root takes the keyboard at.
     Nothing,
-    /// To another window or app.
     Window,
 }
 
@@ -182,10 +170,6 @@ fn a_profile_name_is_kept_however_the_field_loses_the_keyboard(cx: &mut TestAppC
     }
 }
 
-/// The field's own menu has the window's keyboard while it shows. Closed by a press, wherever it
-/// was, or by its keys, it leaves the field open: the press was spent on the menu, and the next one
-/// away from the field ends it as any press does. Closed by the user going to another window or
-/// app, it ends the field, keeping the name.
 #[gpui::test]
 fn a_profile_name_is_kept_as_the_user_leaves_with_its_menu_up(cx: &mut TestAppContext) {
     let (profiles, cx) = settings(cx);
@@ -196,7 +180,6 @@ fn a_profile_name_is_kept_as_the_user_leaves_with_its_menu_up(cx: &mut TestAppCo
             *menu.borrow_mut() = Some(chosen);
         })))
     });
-    // The field's menu, shown over a name being typed.
     let show_menu = |cx: &mut VisualTestContext| {
         rename(&profiles, cx);
         cx.simulate_input("Work");
@@ -236,9 +219,6 @@ fn a_profile_name_is_kept_as_the_user_leaves_with_its_menu_up(cx: &mut TestAppCo
     assert_eq!(kept(&profiles, cx), ["Work"]);
 }
 
-/// GPUI can hear the window lost the keyboard once the window has it back, as when a menu's
-/// window hands it back as its choice opens the field. The field asks the platform, and stays open
-/// while the window has the keyboard (#2019); once it's gone, the name is kept.
 #[gpui::test]
 fn a_profile_name_stays_open_while_its_window_has_the_keyboard(cx: &mut TestAppContext) {
     let (profiles, cx) = settings(cx);

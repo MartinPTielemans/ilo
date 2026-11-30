@@ -12,4 +12,4 @@ void SendAsKnown(const std::string& key,
   }
 }
 
-}  // namespace browser_core::sync_spaces
+}

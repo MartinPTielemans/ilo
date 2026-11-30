@@ -1,5 +1,3 @@
-//! What the host is told of a plate's glass, on a host recording it.
-
 use std::cell::RefCell;
 
 use gpui::{Context, Render, TestAppContext, div, prelude::*, px};
@@ -16,7 +14,6 @@ fn record(_: &Window, plate: Plate) -> bool {
     true
 }
 
-/// A plate 100 by 40 at 10, 20, drawn at `factor` its size about its top edge's middle.
 struct Plated {
     factor: f32,
     opacity: f32,
@@ -54,7 +51,6 @@ fn the_glass_is_the_plate_as_drawn_scaled_and_faded_with_it(cx: &mut TestAppCont
         opacity: 0.25,
     });
     cx.run_until_parked();
-    // Half its size about the middle of its top edge, at 60, 20.
     assert_eq!(
         PLATES.take(),
         [plate(35., 20., 50., 20., 6., 0.25)],
@@ -93,8 +89,6 @@ fn without_a_host_nothing_is_told(cx: &mut TestAppContext) {
 }
 
 thread_local! {
-    /// Whether the host can put its material under a plate yet, as a view that's in its window
-    /// and has a size.
     static READY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -103,8 +97,6 @@ fn record_when_ready(window: &Window, plate: Plate) -> bool {
     READY.get()
 }
 
-/// A plate the host couldn't put its material under is told again with the next frame, though it
-/// stands still, and once it could, a frame at rest tells it nothing.
 #[gpui::test]
 fn a_plate_the_host_couldnt_take_is_told_again(cx: &mut TestAppContext) {
     set_host(record_when_ready);

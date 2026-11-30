@@ -2,11 +2,6 @@ import type { ReactNode } from "react";
 import { type Here, Shell } from "./shell";
 import { Side } from "./side";
 
-/**
- * A page of reading, as the app's Help menu and Settings open them: `title` and `lead` on bare
- * ground, with `top` under them, then the page's sections as panels on the field. `index` lists the
- * sections to keep in reach beside them, each by its id and its name.
- */
 export function TextPage({
   here,
   title,

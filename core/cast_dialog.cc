@@ -48,8 +48,6 @@ int StateOf(UIMediaSinkState state) {
   return BC_CAST_UNAVAILABLE;
 }
 
-// Chrome's dialog's choice for casting a tab: the page's presentation where it has one, which a
-// site such as YouTube plays on the device itself, else the tab mirrored.
 std::optional<MediaCastMode> ModeFor(const media_router::UIMediaSink& sink) {
   for (MediaCastMode mode : {MediaCastMode::PRESENTATION, MediaCastMode::TAB_MIRROR}) {
     if (sink.cast_modes.contains(mode)) {
@@ -59,40 +57,34 @@ std::optional<MediaCastMode> ModeFor(const media_router::UIMediaSink& sink) {
   return std::nullopt;
 }
 
-}  // namespace
+}
 
-// static
 media_router::MediaRouterDialogController* CastDialog::For(content::WebContents* contents) {
   CreateForWebContents(contents);
   return FromWebContents(contents);
 }
 
-// static
 void CastDialog::Open(bc_id tab) {
   content::WebContents* contents = Tab::FromId(tab);
   if (!contents || !media_router::MediaRouterEnabled(contents->GetBrowserContext())) {
     return;
   }
-  // Chrome's, through the factory For is, as WebContentsUserData has one of its own.
   MediaRouterDialogController::GetOrCreateForWebContents(contents)->ShowMediaRouterDialog(
       media_router::MediaRouterDialogActivationLocation::APP_MENU);
 }
 
-// static
 void CastDialog::Close() {
   if (Shown()) {
     Shown()->HideMediaRouterDialog();
   }
 }
 
-// static
 void CastDialog::CloseFor(content::WebContents* contents) {
   if (Shown() && Shown()->initiator() == contents) {
     Shown()->HideMediaRouterDialog();
   }
 }
 
-// static
 void CastDialog::To(bc_id tab, const char* id) {
   CastDialog* dialog = Shown();
   if (!dialog || !dialog->ui_ || !id || Tab::IdOf(dialog->initiator()) != tab) {
@@ -102,7 +94,6 @@ void CastDialog::To(bc_id tab, const char* id) {
   if (found == dialog->sinks_.end()) {
     return;
   }
-  // A copy, as the calls below can update the model, and the sinks with it.
   const media_router::UIMediaSink sink = *found;
   if (sink.issue) {
     dialog->ui_->ClearIssue(sink.issue->id());
@@ -130,9 +121,7 @@ bool CastDialog::IsShowingMediaRouterDialog() const {
 
 bool CastDialog::ShowMediaRouterDialogForPresentation(
     std::unique_ptr<media_router::StartPresentationContext> context) {
-  // Before the engine brings the tab to the front for its list.
   if (NoCast(initiator())) {
-    // The page hears what it does when the user closes the list without choosing.
     context->InvokeErrorCallback(blink::mojom::PresentationError(
         blink::mojom::PresentationErrorType::PRESENTATION_REQUEST_CANCELLED, "Dialog closed."));
     return false;
@@ -157,11 +146,8 @@ void CastDialog::CreateMediaRouterDialog(media_router::MediaRouterDialogActivati
             ? media_router::MediaRouterUI::CreateWithStartPresentationContextAndMirroring(
                   initiator(), std::move(start_presentation_context_))
             : media_router::MediaRouterUI::CreateWithDefaultMediaSourceAndMirroring(initiator());
-  // As Chrome's Views controller does: the UI asks for its own end, such as once the page's
-  // presentation request is answered.
   ui_->RegisterDestructor(
       base::BindOnce(&CastDialog::HideMediaRouterDialog, base::Unretained(this)));
-  // Reports the model at once.
   ui_->AddObserver(this);
   ReportSoon();
 }
@@ -187,7 +173,6 @@ void CastDialog::OnModelUpdated(const media_router::CastDialogModel& model) {
 }
 
 void CastDialog::OnCastingStarted() {
-  // Chrome's dialog closes once casting starts. Posted: this comes inside StartCasting.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(
                      [](base::WeakPtr<CastDialog> dialog) {
@@ -217,7 +202,6 @@ void CastDialog::Report() {
     Host().tab_cast(Host().context, tab, nullptr, nullptr, 0);
     return;
   }
-  // The strings first, as a device's points into them.
   std::vector<std::string> names;
   std::vector<std::string> statuses;
   names.reserve(sinks_.size());
@@ -242,4 +226,4 @@ void CastDialog::Report() {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(CastDialog);
 
-}  // namespace browser_core
+}

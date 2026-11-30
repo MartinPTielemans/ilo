@@ -1,5 +1,3 @@
-# Captures one process's main window, and only it, to a PNG: Windows' tools/window-screenshot.sh.
-# usage: window-screenshot.ps1 <pid> <out.png>
 param([Parameter(Mandatory)][int]$ProcessId, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -21,7 +19,6 @@ $rect = New-Object Capture+RECT
 $bitmap = New-Object System.Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
 $hdc = $graphics.GetHdc()
-# PW_RENDERFULLCONTENT, so DirectComposition's content is in the picture.
 [Capture]::PrintWindow($hwnd, $hdc, 2) | Out-Null
 $graphics.ReleaseHdc($hdc)
 $bitmap.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)

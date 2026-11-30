@@ -1,14 +1,5 @@
 # check.sh runs this at 720, only when named.
-# With the lists uBlock Origin ships and nothing given for the check, a page's script from Google's
-# ad network doesn't load, and an ad server's own page doesn't open: uBlock Origin shows its page
-# saying it blocked it instead. uBlock Origin fails the script's request, or answers it with a
-# stand-in of its own that loads, so the page's ads find nothing missing (its lists' filter for it
-# says redirect=googlesyndication_adsbygoogle.js). Off the Mac it reports the most memory uBlock
-# Origin's process took as it compiled its lists and wrote its selfie (#2069). It needs the network
-# and those servers, so it runs only when named: ./check.sh adblock-live.
 
-# The served page's title says whether Google's ad script loaded, was blocked, or was blocked by
-# uBlock Origin's stand-in, whose adsbygoogle.push does nothing, where Google's queues an ad.
 serve
 printf '%s' '<title>loading</title>
 <script>
@@ -28,7 +19,6 @@ log="$out/adblock-live.log"
 memory="$out/adblock-live/ublock-memory.txt"
 rm -f "$memory"
 step=0
-# uBlock Origin's process, once there is one, within $1 tenths of a second.
 ublock_process() {
   for _ in $(seq "$1"); do
     pgrep -f "$procs.*--extension-process" | head -1 | grep . && return 0
@@ -36,10 +26,6 @@ ublock_process() {
   done
   return 1
 }
-# Adds uBlock Origin's memory to $memory every quarter second until its process ends, a line each:
-# the time in ms, then on Windows its working set and its commit in MB, on Linux its resident set.
-# Commit is what ran out on Windows (#2069), and counts memory reserved and never touched, as the
-# 3 bytes a character TextEncoder.encode takes for its worst case.
 sample_ublock() {
   if windows; then
     ID=$1 OUT=$(cygpath -w "$memory") powershell.exe -NoProfile -NonInteractive -Command '
@@ -59,8 +45,6 @@ sample_ublock() {
     done
   fi
 }
-# The process's own peaks in MB, which catch what's freed between samples: on Windows its working
-# set's and its commit's, on Linux its resident set's.
 ublock_peaks() {
   if windows; then
     ID=$1 powershell.exe -NoProfile -NonInteractive -Command '$p = Get-Process -Id $env:ID;
@@ -74,14 +58,11 @@ BROWSER_DRIVE=1 BROWSER_URL="${site}live.html" BROWSER_PROFILE_DIR="$profile_dir
   "$browser" < "$out/drive" > "$log" 2>&1 &
 pid=$!
 exec 3> "$out/drive"
-# The time to blocking counts from uBlock Origin's process starting, as it's loaded into the
-# profile: no extension list names it since #2113, the app's log line among them (#2650).
 ublock_id=$(ublock_process 600) || fail "uBlock Origin had no process 60 s after the launch"
 loaded=$(date +%s)
 if ! [ "$(uname)" = Darwin ]; then
   loaded_ms=$(date +%s%3N)
   sample_ublock "$ublock_id" &
-  # Not $sampler, which quit clears (lib.sh's exited).
   ublock_sampler=$!
 fi
 await_load
@@ -94,10 +75,6 @@ if [ "$active" != 1 ]; then
   echo "skip: adblock-live. Browser wasn't the active app, so the page didn't get its keys."
   exit 0
 fi
-# On a new profile uBlock Origin lets everything through until it has read and compiled the lists
-# it ships, so the page reloads until its ad script is blocked, until 120 s after uBlock Origin
-# loaded, each reload waiting up to 2 s for the page to say so. Blocking began between the last
-# reload that let the script through and the one that didn't.
 before=0
 since=0
 while ! grep -q "^browser: title $tab ad script blocked" "$log"; do
@@ -122,10 +99,6 @@ expect "^browser: loaded $tab chrome-extension://$ublock/document-blocked\.html"
   "doubleclick.net opened, where uBlock Origin's page should have said it blocked it"
 ../tools/window-screenshot.sh "$pid" "$out/adblock-live-page.png" || fail "no window to capture"
 if [ -n "${ublock_sampler:-}" ]; then
-  # 53 s after its lists last changed it writes its filters' selfie into its cache, the largest
-  # value it writes, which ran its process out of memory on Windows (#2069). It writes each value
-  # to its IndexedDB and to its extension storage, and the peaks are read once both have the
-  # selfie (lib.sh's ublock_selfie), or 180 s on.
   idb="$profile_dir/Default/IndexedDB/chrome-extension_${ublock}_0.indexeddb"
   local_storage="$profile_dir/Default/Local Extension Settings/$ublock"
   selfie="no selfie within 180 s"
@@ -143,7 +116,6 @@ fi
 quit
 if [ -n "${ublock_sampler:-}" ]; then
   wait "$ublock_sampler"
-  # From the samples: the most before its lists blocked, the most after and when, and the last.
   sampled=$(awk -v t0="$loaded_ms" -v blocked="$blocked_ms" '
     $1 <= blocked && $NF > early { early = $NF }
     $1 > blocked && $NF > late { late = $NF; at = $1 }

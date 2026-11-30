@@ -1,70 +1,37 @@
-//! The keys of a list, one rule for every list in the app (#4108): the arrows on its axis step,
-//! Home and End (Page Up and Page Down, and down a column ⌥↑ and ⌥↓) go to its ends, return or
-//! space chooses, and, where the list asks, a character selects by type-ahead. Lifted from the
-//! menu's keys (menu.rs `key_of`, `Tracking::key` and `type_select`), the copy that already had
-//! all of them.
-//!
-//! It decides and the surface draws: it's told where the list is and answers where it goes, so it
-//! never takes the keyboard or requests focus itself. Focus stays the surface's act.
-//!
-//! How to compose it: keep a `ListKeys` for the list, and in the list's `on_key_down` pass the
-//! event, the index that has the keyboard (or the chosen one, for a radio group) and the count to
-//! `ListKeys::step`. On `Some`, stop propagation and act on the `Step`; on `None` let the key go
-//! on, as a key the list doesn't take must reach the shortcuts beyond it.
-//!
-//! When the row with the keyboard is removed, by the user, the app or an agent, the keyboard goes
-//! to the row that took its place: the next one, else the one before, as a closed tab's row gives
-//! it to the row that moves up into its place. A list composes that by passing its rows as they
-//! were and as they are to `took_place` as they change.
-
 use std::time::{Duration, Instant};
 
 use gpui::{App, KeyDownEvent, Window};
 
-/// How long a pause starts type-ahead afresh, in a list and in a menu (menu.rs) alike.
 const TYPE_RESET: Duration = Duration::from_millis(1000);
 
-/// The arrows a list steps by: ↑ and ↓ down a column, ← and → along a row. The other pair is left
-/// to the surface, as a menu's → opens a submenu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
     Vertical,
     Horizontal,
 }
 
-/// What a step past an end does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ends {
-    /// Stays on the end, as NSMenu's rows and a radio group's choices do.
     Stop,
-    /// Comes round to the other end, as the command bar's rows do.
     Wrap,
 }
 
-/// What a key does to the list. The surface draws it and, for a choice, acts on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// The keyboard moves to this item.
     To(usize),
-    /// This item is chosen: return or space on it, or in a radio group a move to it.
     Choose(usize),
-    /// A character to select by, for `TypeAhead::find`.
     Type(char),
 }
 
-/// A list's key rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListKeys {
     pub axis: Axis,
     pub ends: Ends,
-    /// The choice follows the keyboard, as a radio group's does: every move is a `Choose`.
     pub follows: bool,
-    /// A character is a `Step::Type`. Only lists that already select by typing ask for it.
     pub types: bool,
 }
 
 impl ListKeys {
-    /// A list whose items the keyboard moves over and return or space chooses.
     pub const fn list(axis: Axis, ends: Ends) -> Self {
         Self {
             axis,
@@ -74,7 +41,6 @@ impl ListKeys {
         }
     }
 
-    /// A radio group: a move chooses where it lands.
     pub const fn radio(axis: Axis, ends: Ends) -> Self {
         Self {
             follows: true,
@@ -82,7 +48,6 @@ impl ListKeys {
         }
     }
 
-    /// The same list, selecting by typing.
     pub const fn typing(self) -> Self {
         Self {
             types: true,
@@ -90,9 +55,6 @@ impl ListKeys {
         }
     }
 
-    /// What `event` does to a list of `count` items whose keyboard is on `at` (none yet: a move
-    /// starts at the end it heads from). `None` is a key the list doesn't take: one with ⌘, ⌃ or
-    /// ⇧ (or ⌥ but on a column's ↑ and ↓), an arrow off its axis, or an empty list's.
     pub fn step(&self, event: &KeyDownEvent, at: Option<usize>, count: usize) -> Option<Step> {
         let keys = &event.keystroke;
         let modifiers = &keys.modifiers;
@@ -105,8 +67,6 @@ impl ListKeys {
         };
         let last = count - 1;
         let key = keys.key.as_str();
-        // ⌥↑ and ⌥↓ are a column's ends, as the Mac's lists and menus have them; ⌥← and ⌥→ are a
-        // word's moves there, nothing a row takes, so with ⌥ a row's keys are the window's.
         let ends = modifiers.alt && self.axis == Axis::Vertical;
         let to = match key {
             _ if key == back && ends => 0,
@@ -136,8 +96,6 @@ impl ListKeys {
         })
     }
 
-    /// A character for type-ahead, where the list selects by typing. A list has no text to
-    /// compose, so a character an input method gives a key, such as kana, selects as itself.
     fn typed(&self, event: &KeyDownEvent) -> Option<Step> {
         if !self.types
             || matches!(
@@ -157,7 +115,6 @@ impl ListKeys {
     }
 }
 
-/// What's been typed into a list in the last second, to select by.
 #[derive(Clone, Debug, Default)]
 pub struct TypeAhead {
     typed: String,
@@ -165,9 +122,6 @@ pub struct TypeAhead {
 }
 
 impl TypeAhead {
-    /// The item `c` selects among `titles`, the keyboard on `at`, typed at `now`: the first whose
-    /// title starts with what's been typed in the last second, ignoring case and accents, or with
-    /// the same letter again, the next one after `at` that starts with it.
     pub fn find(
         &mut self,
         c: char,
@@ -197,10 +151,6 @@ impl TypeAhead {
     }
 }
 
-/// Where the keyboard goes as a list's rows change from `before` to `now`, from the row `keyed`:
-/// that row while it's still there, else the row that took its place, the first after it in
-/// `before` still there, else the last before it. None once no row it had is left, as when the
-/// whole list is new.
 pub fn took_place<T: PartialEq + Clone>(keyed: &T, before: &[T], now: &[T]) -> Option<T> {
     if now.contains(keyed) {
         return Some(keyed.clone());
@@ -213,24 +163,12 @@ pub fn took_place<T: PartialEq + Clone>(keyed: &T, before: &[T], now: &[T]) -> O
         .cloned()
 }
 
-/// How a list's controls are named, which decides where the keyboard goes with a removed row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Named {
-    /// By the row's line, as a filter's Remove `("ad-block-filter-remove", index)` is: the row
-    /// after moves up into the removed one's line, and its control into that control's name and
-    /// the keyboard with it.
     ByLine,
-    /// By the row itself, as a device's Remove is by the device's id.
     ByRow,
 }
 
-/// A row's own control, such as its Remove, is removing `row` from `rows`, pressed from the keys
-/// (`from_keys`): hands the keyboard on to the same control of the row that takes its place, as
-/// `took_place` has it, before the row goes. A press with the pointer leaves the keyboard where it
-/// was, as such a control takes none. With no row left, the control that follows takes it.
-/// It moves by ⇥'s stops, so each row's control must be its row's only stop, as each of
-/// Settings' and the devices' Removes is; a row given a second stop needs its control found by
-/// the row instead.
 pub fn removing<T: PartialEq + Clone>(
     row: &T,
     rows: &[T],
@@ -251,7 +189,6 @@ pub fn removing<T: PartialEq + Clone>(
     }
 }
 
-/// `text` lowercased without its accents, for type-ahead.
 pub fn folded(text: &str) -> String {
     const ACCENTED: [(&str, char); 8] = [
         ("àáâãäåā", 'a'),
@@ -286,7 +223,6 @@ mod tests {
         }
     }
 
-    /// Where the keyboard ends after pressing `keys` in turn from `at`, in a list of `count`.
     fn walk(
         list: ListKeys,
         at: Option<usize>,
@@ -408,8 +344,6 @@ mod tests {
         }
     }
 
-    /// The rule a list's keyboard follows as its rows go: the row that took the removed one's
-    /// place, the next, else the one before; nothing when no row it had is left.
     #[test]
     fn the_keyboard_goes_to_the_row_that_took_the_removed_ones_place() {
         let rows = [1, 2, 3, 4];
@@ -440,8 +374,6 @@ mod tests {
         );
     }
 
-    /// A list of rows with a control each, named by line or by row as `named` says, as Settings'
-    /// Removes are.
     struct Controls {
         rows: Vec<u64>,
         named: Named,
@@ -467,12 +399,10 @@ mod tests {
         }
     }
 
-    /// A control ⇥ reaches, as each of Settings' is.
     fn stop(cx: &mut gpui::App) -> gpui::FocusHandle {
         cx.focus_handle().tab_index(0).tab_stop(true)
     }
 
-    /// Where the keyboard is after `row`'s control removes it from the keys.
     fn after_removing(named: Named, row: u64, cx: &mut gpui::TestAppContext) -> Option<u64> {
         let (view, cx) = cx.add_window_view(|_, cx| Controls {
             rows: vec![1, 2, 3],
@@ -511,8 +441,6 @@ mod tests {
         })
     }
 
-    /// A row's control removing it from the keys leaves the keyboard on the same control of the
-    /// row that took its place, however the list names its controls.
     #[gpui::test]
     fn a_removed_rows_control_hands_the_keyboard_to_the_row_in_its_place(
         cx: &mut gpui::TestAppContext,

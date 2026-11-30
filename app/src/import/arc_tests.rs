@@ -1,7 +1,3 @@
-//! The Arc reader on a made-up Arc profile in Arc's own format, from cra (`fixture-cra/`, which
-//! says where it comes from): its Spaces with their icons, colours and profiles, their pinned tabs
-//! and folders, the favorites, and what stays in Arc. Never a real Arc's data.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -32,7 +28,6 @@ fn tab(url: &str, name: &str) -> Node {
     })
 }
 
-/// The Arc that `roots` finds, the only browser there.
 fn arc(roots: &Roots) -> Source {
     let mut found = super::super::importable(roots);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -41,10 +36,6 @@ fn arc(roots: &Roots) -> Source {
     arc
 }
 
-/// Each Space comes with its name, its icon, whether an `emoji_v2` or an `emoji` by its code, and
-/// its profile: Home the default one, Work the one in `Profile 2`. Home's pinned folder comes
-/// with its tabs in Arc's order, each under the name the user gave it, else none; Work pins
-/// nothing. The default profile's favorites come in their order.
 #[test]
 fn the_sidebar_reads_as_its_spaces_folders_and_favorites() {
     let found = sidebar();
@@ -85,12 +76,8 @@ fn the_sidebar_reads_as_its_spaces_folders_and_favorites() {
     assert!(found.link_rules.is_empty());
 }
 
-/// Each Space's colours come with it: Home's dark gradient of two colours, its first the main one,
-/// with its intensity and grain, and Work's one colour with a light and a dark look, which
-/// follows the system.
 #[test]
 fn a_spaces_colours_come_with_it() {
-    // A colour as the fixture writes it, red, green and blue from 0 to 1.
     let srgb = |red: f64, green: f64, blue: f64| {
         let channel = |value: f64| (value * 255.).round() as u32;
         channel(red) << 16 | channel(green) << 8 | channel(blue)
@@ -108,8 +95,6 @@ fn a_spaces_colours_come_with_it() {
     assert!(work.dark.is_some(), "Work's dark look");
 }
 
-/// Each Space's Today tabs come with Open tabs, in Arc's order, Work's split view as its two tabs;
-/// the archived tabs and the window's sidebar stay in Arc.
 #[test]
 fn today_tabs_come_and_the_archive_stays_in_arc() {
     let arc = arc(&Roots::under(&home(), Os::Mac));
@@ -133,8 +118,6 @@ fn today_tabs_come_and_the_archive_stays_in_arc() {
     assert!(!all.contains("example.com/old/"), "an archived tab came in");
 }
 
-/// Open tabs switched off leaves the Today tabs in Arc; Spaces switched off with Open tabs on
-/// brings each Space that has Today tabs for them, without its pinned tabs or link rules.
 #[test]
 fn open_tabs_and_spaces_are_switched_apart() {
     let arc = arc(&Roots::under(&home(), Os::Mac));
@@ -163,9 +146,6 @@ fn open_tabs_and_spaces_are_switched_apart() {
     }
 }
 
-/// Arc is found where the Mac keeps it, with each profile by the name Arc's Local State gives
-/// it, and where Windows' Store keeps it, which reads the same; the Space in `Profile 2` goes to
-/// a new profile named Client, as Arc names it.
 #[test]
 fn arc_is_found_on_the_mac_and_in_windows_store_folder() {
     let mac = arc(&Roots::under(&home(), Os::Mac));
@@ -203,9 +183,6 @@ fn arc_is_found_on_the_mac_and_in_windows_store_folder() {
     assert_eq!(plan.counts().favorites, 2);
 }
 
-/// Extensions from outside the Web Store stay out, as cra's are, whose manifests name no Web
-/// Store to update from, though each profile has them, pinned or turned off: there's no page to
-/// add them from.
 #[test]
 fn extensions_from_outside_the_web_store_stay_out() {
     let arc = arc(&Roots::under(&home(), Os::Mac));

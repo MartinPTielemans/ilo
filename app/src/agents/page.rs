@@ -1,7 +1,3 @@
-//! A page as an agent sees it and acts on it: the outline of its accessibility tree, as the core's
-//! bc_agent_page gives it without any field's value, with a ref for each element it can act on,
-//! and which actions ask the user first.
-
 use std::collections::HashMap;
 
 use serde_json::Value;
@@ -10,7 +6,6 @@ use crate::bc;
 
 use super::TabInfo;
 
-/// Roles an agent can act on, each given a ref.
 const INTERACTIVE: &[&str] = &[
     "button",
     "link",
@@ -29,14 +24,10 @@ const INTERACTIVE: &[&str] = &[
     "menuitemradio",
     "tab",
     "treeitem",
-    // A date or time input, which `type` fills segment by segment (#4281): DateTime is
-    // datetime-local's, month's and week's.
     "Date",
     "DateTime",
     "InputTime",
 ];
-/// Roles given a ref too, to scroll in: a frame, and the parts of a page a site often scrolls on
-/// their own.
 const SCROLLS: &[&str] = &[
     "Iframe",
     "IframePresentational",
@@ -55,7 +46,6 @@ const SCROLLS: &[&str] = &[
     "complementary",
     "navigation",
 ];
-/// Wrappers that only add nesting, whose children are outlined a level up.
 const FLATTEN: &[&str] = &[
     "none",
     "generic",
@@ -66,7 +56,6 @@ const FLATTEN: &[&str] = &[
     "InlineTextBox",
     "RootWebArea",
 ];
-/// Landmarks worth a line without a name.
 const LANDMARKS: &[&str] = &[
     "form",
     "dialog",
@@ -78,9 +67,6 @@ const LANDMARKS: &[&str] = &[
     "search",
     "contentinfo",
 ];
-/// Parts of a table or list a person may click, as a console's list of things does, given a ref
-/// too. A row or list item with no name of its own, as Chromium gives neither one, is named by its
-/// text, when that's all it holds.
 const PARTS: &[&str] = &[
     "row",
     "cell",
@@ -92,27 +78,16 @@ const PARTS: &[&str] = &[
 const STATES: &[&str] = &[
     "checked", "selected", "expanded", "disabled", "readonly", "required", "level",
 ];
-/// A frame's element, under which the core puts its document.
 const FRAMES: &[&str] = &["Iframe", "IframePresentational"];
-/// The core's "secret_kind" for a card's field, BC_SECRET_KIND_CARD, which dev/rework's header
-/// doesn't declare yet: a core that sends no kind leaves `Element::card` unsaid.
 #[cfg(header_secret_kind)]
 const SECRET_KIND_CARD: u64 = crate::bc::BC_SECRET_KIND_CARD as u64;
 #[cfg(not(header_secret_kind))]
 const SECRET_KIND_CARD: u64 = 1;
-/// The outline's characters at most, leaving room under the answer's cap (`tools::MAX_ANSWER`)
-/// for what the action did and the outline's notes.
 pub const MAX_OUTLINE: usize = 10_000;
-/// The characters of a text's line the outline shows: a paragraph's start, as read_page has the
-/// page's text whole.
 const TEXT_SHOWN: usize = 300;
-/// A text this long in one piece, on a page with next to nothing to act on, is a response the tab
-/// shows, such as JSON, XML or plain text, and not a page's text.
 const RESPONSE_TEXT: usize = 4_000;
-/// The characters of a response its outline shows.
 const RESPONSE_SHOWN: usize = 1_000;
 
-/// The keys press_key presses, as the core knows them.
 pub const KEYS: &[&str] = &[
     "Enter",
     "Tab",
@@ -130,34 +105,19 @@ pub const KEYS: &[&str] = &[
     "End",
 ];
 
-/// An element of a page an agent may act on, by its ref.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Element {
-    /// The DOM node's backend id, which the core acts on.
     pub node: i64,
     pub role: String,
     pub name: String,
     pub password: bool,
-    /// The DOM node of the form it's in, if it's in one.
     pub form: Option<i64>,
-    /// Whether the page marks the field as one for a secret by its autofill kind: a card's number,
-    /// its security code or expiry, a one-time code, a new or current password. None while the core
-    /// doesn't say. Read by `shows_typed` alone: never put into an outline, an answer or a log.
     pub secret: Option<bool>,
-    /// Whether the secret is a card's (`BC_SECRET_KIND_CARD`, any `cc-*` autofill kind), as a
-    /// one-time code's isn't. None while the core doesn't say which secret: only its kind, never
-    /// what the field holds. Read by `asks_for_card` alone.
     pub card: Option<bool>,
-    /// Whether the browser itself filled the field. None while the core doesn't say; read by
-    /// `shows_typed` alone.
     pub autofilled: Option<bool>,
 }
 
 impl Element {
-    /// Whether what an agent types into it may be shown: only where the core said the page marks
-    /// it no secret and the browser didn't fill it, and never a password field's value, nor one
-    /// whose name says it's a secret. A core that doesn't say means no. A trace's step, a kept
-    /// card and a kept log all go by this.
     pub fn shows_typed(&self) -> bool {
         let name = self.name.to_lowercase();
         self.secret == Some(false)
@@ -168,27 +128,19 @@ impl Element {
     }
 }
 
-/// What an agent typed or chose in `element` that may be shown again, cut as a step's line shows
-/// it, or None where `shows_typed` doesn't let it or the element isn't known. Every road that keeps
-/// what was put in a field, a trace's step, a kept card and a refusal's line, goes by this.
 pub fn typed_shown(element: Option<&Element>, text: &str) -> Option<String> {
     let shown = element.is_some_and(Element::shows_typed);
     shown.then(|| cut(&one_line(text), super::tools::TYPED_SHOWN))
 }
 
-/// What has the keyboard in a page, as its outline says.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Focus {
-    /// The page itself, with no element of it.
     Page,
-    /// An element with a ref.
     On(Element),
-    /// The outline doesn't say, or it's on an element without a ref.
     #[default]
     Unknown,
 }
 
-/// A tab's refs, which stay the same for an element while its page is the same.
 #[derive(Debug, Default)]
 pub struct Refs {
     next: u32,
@@ -197,18 +149,15 @@ pub struct Refs {
 }
 
 impl Refs {
-    /// The element a ref such as "e12" names, from the latest outline.
     pub fn get(&self, name: &str) -> Option<&Element> {
         let number = name.trim().strip_prefix('e')?.parse().ok()?;
         self.by_ref.get(&number)
     }
 
-    /// The number of the ref naming the element whose DOM node is `node`.
     pub fn number(&self, node: i64) -> Option<u32> {
         self.by_node.get(&node).copied()
     }
 
-    /// Forgets the refs named after the `last`th, as an outline that named them won't show them.
     fn forget_after(&mut self, last: u32) {
         self.by_node.retain(|_, number| *number <= last);
         self.by_ref.retain(|number, _| *number <= last);
@@ -225,17 +174,12 @@ impl Refs {
     }
 }
 
-/// The outlines an action answers with changes, as what's left would rather be read whole.
 const MAX_COMPARED: usize = 1_000_000;
 
-/// A page's outline, from the nodes of its tree, which names each element it can act on in its
-/// tab's `refs`: a line for each, as `- role "name" [e12] (states)`, and `- text: …` for its
-/// text. With `part`, the outline of that element alone, by its DOM node.
 pub fn outline(tab: &TabInfo, nodes: &[Value], refs: &mut Refs, part: Option<i64>) -> Outline {
     let by_id: HashMap<&str, &Value> = (nodes.iter())
         .filter_map(|node| Some((node.get("nodeId")?.as_str()?, node)))
         .collect();
-    // Label text repeats the name of the field it labels.
     let field_names: Vec<String> = (nodes.iter())
         .filter(|node| INTERACTIVE.contains(&role(node)))
         .map(|node| name(node))
@@ -306,18 +250,14 @@ pub fn outline(tab: &TabInfo, nodes: &[Value], refs: &mut Refs, part: Option<i64
     }
 }
 
-/// What an outline too long for its answer says where it's cut.
 pub const CUT: &str = "The outline is cut here. snapshot with the ref of a part, such as a list or \
      the main region, outlines that part alone, and read_page reads the page's text.";
-/// What an action's answer says when most of the outline changed, on the same page.
 pub const MOSTLY_CHANGED: &str = "Most of the outline's elements are new, though it reads much as \
      before, as when a page draws a table again: snapshot gives it whole, with their refs.";
-/// What the outline of a response says, below its start.
 pub const RESPONSE: &str = "This tab shows a response, such as JSON, XML or plain text, not a page: \
      above is its start. read_page reads it in parts, and request fetches it from the site with \
      its status and type.";
 
-/// The text of a response the tab shows (`RESPONSE_TEXT`), if it shows one.
 fn response(nodes: &[Value]) -> Option<String> {
     let acts = (nodes.iter())
         .filter(|node| INTERACTIVE.contains(&role(node)))
@@ -328,9 +268,6 @@ fn response(nodes: &[Value]) -> Option<String> {
     let long = (nodes.iter())
         .filter(|node| role(node) == "StaticText")
         .find(|node| name(node).chars().count() > RESPONSE_TEXT)?;
-    // A large body can reach the page as several text nodes, by how its bytes arrived, so its text
-    // is its parent's text nodes together, in order, from the first (#3827). They're joined before
-    // their white space is made one space, which keeps a space where one was split.
     let id = long.get("nodeId").and_then(Value::as_str);
     let parent = nodes
         .iter()
@@ -348,49 +285,33 @@ fn response(nodes: &[Value]) -> Option<String> {
         .collect::<String>();
     Some(raw.split_whitespace().collect::<Vec<_>>().join(" "))
 }
-/// What an outline of a page with a password field says of it.
 const PASSWORD: &str = "This page has a password field, which is off limits to you: signing in is \
                         the user's to do. Hand them the tab with hand_off.";
 
-/// A page's outline, which an answer gives whole, or as what changed since one the agent had.
 #[derive(Clone, Debug, Default)]
 pub struct Outline {
-    /// Which tab and page it is: "Tab 20: Shop\nURL: https://shop.example/".
     head: String,
-    /// The page's address without its fragment, and its document's node: either changes on a new
-    /// page.
     page: String,
     document: Option<i64>,
     lines: Vec<Line>,
     notes: Vec<&'static str>,
-    /// What has the keyboard, and each element with a ref, for what a key press activates.
     focus: Focus,
     elements: Vec<Element>,
-    /// The form of each message the page holds, a multi-line field or a rich-text editor that
-    /// isn't empty, or none for one in no form: what a Send control would send.
     messages: Vec<Option<i64>>,
-    /// The DOM node of each rich-text editor, where a line break may send what it holds.
     editors: Vec<i64>,
-    /// The form of each set of fields that moves money (`money_forms`), or none for the page's
-    /// fields in no form.
     money: Vec<Option<i64>>,
 }
 
 #[derive(Clone, Debug, Default)]
 struct Line {
     depth: usize,
-    /// The line without its indent, as `- button "Pay" [e4] (disabled)`.
     text: String,
-    /// Its element's ref, by number, if it has one.
     element: Option<u32>,
-    /// Its element's name and states, as in its text, for what changed in it.
     name: String,
     states: Vec<String>,
 }
 
 impl Line {
-    /// What changed in the element since `was`, its line before: its name, and each state it has
-    /// now and hadn't, or had and hasn't, as "now enabled".
     fn change(&self, was: &Line) -> String {
         let mut changes = Vec::new();
         if self.name != was.name {
@@ -424,23 +345,14 @@ impl Line {
 }
 
 impl Outline {
-    /// Whether a Send control in `form`, or in no form, would send a message the page holds: one
-    /// in that form or in no form, or, for a control in no form, anywhere on the page, as a
-    /// composer's Send often sits outside every form.
     pub fn sends_message(&self, form: Option<i64>) -> bool {
         (self.messages.iter()).any(|each| form.is_none() || each.is_none() || *each == form)
     }
 
-    /// Whether `form`'s fields, or with None the page's in no form, move money (#4369).
     pub fn moves_money(&self, form: Option<i64>) -> bool {
         self.money.contains(&form)
     }
 
-    /// Whether the form of the element on the DOM node `node`, or the page where it names none,
-    /// asks for a card's details: a field the page marks by its autofill kind as a card's
-    /// (`Element::card`, `cc-*` in the core), never a one-time code's (#4410). A core that can't
-    /// say which secret takes any that isn't a password's for a card's, as `money_forms` reads a
-    /// card (#4369).
     pub fn asks_for_card(&self, node: i64) -> bool {
         let card =
             |each: &&Element| !each.password && (each.card).unwrap_or(each.secret == Some(true));
@@ -452,23 +364,18 @@ impl Outline {
         }
     }
 
-    /// Whether the element on the DOM node `node` is a rich-text editor.
     pub fn is_editor(&self, node: i64) -> bool {
         self.editors.contains(&node)
     }
 
-    /// Whether it's of the page at `url` and that page has a password field: a sign-in page, or one
-    /// with a sign-in form.
     pub fn signs_in_at(&self, url: &str) -> bool {
         self.page == url.split('#').next().unwrap_or_default() && self.notes.contains(&PASSWORD)
     }
 
-    /// Which tab and page it is, without the outline.
     pub fn head(&self) -> &str {
         &self.head
     }
 
-    /// The outline whole.
     pub fn text(&self) -> String {
         let lines = (self.lines.iter())
             .map(|line| format!("{}{}", "  ".repeat(line.depth), line.text))
@@ -476,11 +383,6 @@ impl Outline {
         self.with_notes(format!("{}\n\n{}", self.head, lines.join("\n")))
     }
 
-    /// What changed since `last`, the outline the agent had: the lines added, changed or gone,
-    /// each the same line as before by its element's ref, else by its text in the same order. A
-    /// new page is answered with the outline whole. Changes of more than half the outline are
-    /// answered with a line saying so, as sending the page again would cost the agent as much as
-    /// a snapshot it may not need (#3657). With it, whether the agent has this outline now.
     pub fn since(&self, last: &Outline) -> (String, bool) {
         if (self.page.as_str(), self.document) != (last.page.as_str(), last.document) {
             return (self.text(), true);
@@ -489,7 +391,6 @@ impl Outline {
             return (self.text(), true);
         };
         let kept: std::collections::HashSet<usize> = same.iter().flatten().copied().collect();
-        // Each changed line, with what changed in it.
         let changed: Vec<(&Line, String)> = (self.lines.iter().zip(&same))
             .filter_map(|(line, was)| {
                 let was = &last.lines[(*was)?];
@@ -514,7 +415,6 @@ impl Outline {
             return (self.with_notes(text), true);
         }
         let changes = parts.join("\n\n");
-        // What it says of each change counts for nothing here: how much changed does.
         let said: usize = (changed.iter())
             .map(|(line, said)| said.len() - line.text.len())
             .sum();
@@ -524,9 +424,6 @@ impl Outline {
             .map(|line| 2 * line.depth + line.text.len() + 1)
             .sum();
         if 2 * (changes.len() - said) > whole {
-            // A view the page put in place of the last is new to the agent, and its outline
-            // whole; the same one drawn again, most of its lines new elements that read as the
-            // ones gone, is what the agent had. A list that closed leaves no new lines.
             let added: Vec<&Line> = (self.lines.iter().enumerate())
                 .filter_map(|(at, line)| same[at].is_none().then_some(line))
                 .collect();
@@ -558,8 +455,6 @@ impl Outline {
     }
 }
 
-/// Whether most of `new`'s lines read as lines of `old` do, their refs aside: the same view drawn
-/// again, as a grid redraws its rows after a click.
 fn reads_as(old: &[&Line], new: &[&Line]) -> bool {
     let unreferenced = |line: &Line| {
         let mut text = String::with_capacity(line.text.len());
@@ -592,9 +487,6 @@ fn reads_as(old: &[&Line], new: &[&Line]) -> bool {
     2 * same > new.len()
 }
 
-/// For each of `new`'s lines, the line of `old` it is, if any: the same element by its ref, else
-/// the same text, in the longest run of them both have in order. None when they're too far apart
-/// to compare.
 fn same_lines(old: &[Line], new: &[Line]) -> Option<Vec<Option<usize>>> {
     let same = |a: &Line, b: &Line| match (a.element, b.element) {
         (None, None) => a.text == b.text,
@@ -609,7 +501,6 @@ fn same_lines(old: &[Line], new: &[Line]) -> Option<Vec<Option<usize>>> {
     if rows * columns > MAX_COMPARED {
         return None;
     }
-    // At [i * columns + j], how many lines `old_rest[i..]` and `new_rest[j..]` have in common.
     let mut common = vec![0u16; (rows + 1) * columns];
     for i in (0..rows).rev() {
         for j in (0..columns - 1).rev() {
@@ -637,7 +528,6 @@ fn same_lines(old: &[Line], new: &[Line]) -> Option<Vec<Option<usize>>> {
             j += 1;
         }
     }
-    // An element that moved is still the same element.
     let by_ref: HashMap<u32, usize> = (old.iter().enumerate())
         .filter_map(|(at, line)| Some((line.element?, at)))
         .collect();
@@ -651,7 +541,6 @@ fn same_lines(old: &[Line], new: &[Line]) -> Option<Vec<Option<usize>>> {
     Some(was)
 }
 
-/// The lines `pick` picks, each run of them in a row indented from its own outermost line.
 fn runs(lines: &[Line], pick: impl Fn(usize) -> bool) -> String {
     let mut text = Vec::new();
     let mut at = 0;
@@ -682,11 +571,9 @@ struct Walk<'a> {
     field_names: Vec<String>,
     refs: &'a mut Refs,
     lines: Vec<Line>,
-    /// The outline's characters so far, each line's indent and break too.
     size: usize,
     password: bool,
     captcha: bool,
-    /// The form the walk is in, and what it found has the keyboard and can be acted on.
     form: Option<i64>,
     focus: Focus,
     elements: Vec<Element>,
@@ -703,8 +590,6 @@ impl<'a> Walk<'a> {
         self.lines.push(line);
     }
 
-    /// Whether `name` asks the user to prove they're human, in the words the core reads a held
-    /// page's frames for.
     fn looks_for_captcha(&mut self, name: &str) {
         let lower = name.to_lowercase();
         let mut human = bc::BC_CAPTCHA_WORDS
@@ -716,8 +601,6 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// The text a row or list item holds, if that's all it holds: no element to act on, which it
-    /// would rather be acted on by.
     fn text_of(&self, node: &Value, levels: usize) -> Option<String> {
         if levels > 50 {
             return None;
@@ -731,7 +614,6 @@ impl<'a> Walk<'a> {
         self.text_inside(node, levels)
     }
 
-    /// The text of what the node holds, if that's all it holds.
     fn text_inside(&self, node: &Value, levels: usize) -> Option<String> {
         let mut text = Vec::new();
         for child in self.children(node) {
@@ -750,9 +632,6 @@ impl<'a> Walk<'a> {
             .collect()
     }
 
-    /// An element's line without its indent or dash, as `button "Pay" [e4] (disabled)`, with
-    /// its ref, which it names in the tab's refs if it's one an agent acts on or scrolls in, and
-    /// its states. A row's line gives its name in its parts instead (`row`).
     fn element(
         &mut self,
         node: &Value,
@@ -826,10 +705,6 @@ impl<'a> Walk<'a> {
         for state in &states {
             line.push_str(&format!(" ({state})"));
         }
-        // What a field holds, where the core can name its source as the agent's own typing,
-        // unchanged, or the page's own value, and else only whether it holds anything: never
-        // the user's typing, autofill's or a password manager's fill, or a password's, a card's
-        // or a one-time code's contents, as in the agent's pictures (#2355).
         if let Some(holds) = node.get("holds").and_then(Value::as_str) {
             let holds = holds.split_whitespace().collect::<Vec<_>>().join(" ");
             line.push_str(&format!(" (holds {})", quoted(&holds, HOLDS_SHOWN)));
@@ -840,7 +715,6 @@ impl<'a> Walk<'a> {
             Some("changed") => line.push_str(" (filled, not as you typed it)"),
             _ => {}
         }
-        // A native select's choices, the page's own: the core leaves out which one is chosen.
         let choices = node.get("choices").and_then(Value::as_array);
         let choices: Vec<_> = choices
             .into_iter()
@@ -853,10 +727,6 @@ impl<'a> Walk<'a> {
         (line, reference, states)
     }
 
-    /// A row of a table or an item of a list as one line, its parts in order: each cell's text and
-    /// ref, each element's line and the text between them, so a long table or list fits the
-    /// outline with its refs instead of being cut above them (#3657). None when it holds what a
-    /// line can't: a list, a table or a landmark of its own, or more than `ROW_PARTS` parts.
     fn row(
         &mut self,
         node: &Value,
@@ -869,12 +739,10 @@ impl<'a> Walk<'a> {
         let mut line = format!("- {line}");
         let mut parts = Vec::new();
         self.parts(node, "", &mut parts, levels)?;
-        // A link alone, as a menu's item holds, is its own line, shorter without the item's.
         if parts.is_empty() || (parts.len() == 1 && !parts[0].plain) {
             return None;
         }
         match parts.iter().all(|part| part.plain) {
-            // Text alone, as a list of facts has it: the item named by it, as before.
             true => {
                 let text: Vec<&str> = parts.iter().map(|part| part.text.as_str()).collect();
                 let text = quoted(&text.join(" "), 160);
@@ -886,7 +754,6 @@ impl<'a> Walk<'a> {
             false => {
                 let parts: Vec<String> = (parts.iter())
                     .map(|part| match part.plain {
-                        // Cut already, in `parts`.
                         true => quoted(&part.text, usize::MAX),
                         false => part.text.clone(),
                     })
@@ -903,7 +770,6 @@ impl<'a> Walk<'a> {
         })
     }
 
-    /// The parts of what `node` holds, for `row`, or None if a line can't hold them.
     fn parts(
         &mut self,
         node: &Value,
@@ -922,7 +788,6 @@ impl<'a> Walk<'a> {
             let ignored = (child.get("ignored").and_then(Value::as_bool)).unwrap_or(false);
             let name = name(child);
             self.looks_for_captcha(&name);
-            // As node() does: an element with a ref then says it has the keyboard (`element`).
             if state(child, "focused") {
                 self.focus = Focus::Unknown;
             }
@@ -939,7 +804,6 @@ impl<'a> Walk<'a> {
             }
             let cell = ROW_CELLS.contains(&role);
             let acts = INTERACTIVE.contains(&role);
-            // A cell with something to act on in it is acted on by that.
             let cell = cell && !name.is_empty() && self.text_of(child, 0).is_some();
             if acts || (cell && child.get("backendDOMNodeId").is_some()) {
                 let (text, _, _) = self.element(child, role, &name, true);
@@ -955,14 +819,12 @@ impl<'a> Walk<'a> {
                 self.parts(child, &name, parts, levels + 1)?;
                 continue;
             }
-            // Its text is a part: a heading's, a paragraph's, a cell's without a ref.
             self.parts(child, parent_name, parts, levels + 1)?;
         }
         Some(())
     }
 
     fn node(&mut self, node: &Value, depth: usize, parent_name: &str, levels: usize) {
-        // A page's tree is shallow; one nested deeper is cut rather than overflow the stack.
         if levels > 200 || self.size > MAX_OUTLINE {
             return;
         }
@@ -986,7 +848,6 @@ impl<'a> Walk<'a> {
             };
         }
         self.looks_for_captcha(&name);
-        // A list's bullet or number, which its indent already says.
         if role == "ListMarker" {
             return;
         }
@@ -1001,12 +862,10 @@ impl<'a> Walk<'a> {
             }
             return;
         }
-        // A row or a list item that a line can hold is one line; else it's outlined line by line.
         if !ignored && ROWS.contains(&role) {
             let last = (self.refs.next, self.elements.len());
             match self.row(node, depth, role, &name, levels) {
                 Some(line) => return self.add(line),
-                // Its refs and elements are named again as its lines show them.
                 None => {
                     self.refs.forget_after(last.0);
                     self.elements.truncate(last.1);
@@ -1017,8 +876,6 @@ impl<'a> Walk<'a> {
             ("listitem" | "row", true) => (self.text_of(node, 0))
                 .map(|text| clip(&text, 160))
                 .unwrap_or_default(),
-            // A label the core shows as the radio or checkbox the page hid behind it, as choice
-            // tiles do, which Chromium leaves unnamed.
             (_, true) if node.get("label").is_some_and(|label| label == true) => {
                 let text = self.text_inside(node, 0);
                 text.map(|text| clip(&text, 160)).unwrap_or_default()
@@ -1027,7 +884,6 @@ impl<'a> Walk<'a> {
         };
         let (mut next, mut next_name) = (depth, parent_name.to_string());
         let shown = INTERACTIVE.contains(&role) || !name.is_empty() || LANDMARKS.contains(&role);
-        // Where a frame's element's line went, and the size before it.
         let mut frame = None;
         if !ignored && !FLATTEN.contains(&role) && shown {
             let (text, reference, states) = self.element(node, role, &name, true);
@@ -1056,8 +912,6 @@ impl<'a> Walk<'a> {
             self.node(child, next, &next_name, levels + 1);
         }
         self.form = outer;
-        // A frame with nothing under its line, as a site's helper frames have, says nothing
-        // (#1444).
         if let Some((at, size)) = frame
             && self.lines.len() == at + 1
         {
@@ -1067,8 +921,6 @@ impl<'a> Walk<'a> {
     }
 }
 
-/// How the node is editable, as Chromium says: "plaintext" or "richtext", the latter for a
-/// contenteditable editor.
 fn editable(node: &Value) -> Option<&str> {
     let properties = node.get("properties").and_then(Value::as_array);
     let property = (properties.into_iter().flatten())
@@ -1076,8 +928,6 @@ fn editable(node: &Value) -> Option<&str> {
     property.pointer("/value/value").and_then(Value::as_str)
 }
 
-/// Whether a field holds anything, as the core says: the agent's own typing or the page's value,
-/// or that it's filled.
 fn holds(node: &Value) -> bool {
     let shown = node.get("holds").and_then(Value::as_str);
     let contents = node.get("contents").and_then(Value::as_str);
@@ -1085,17 +935,13 @@ fn holds(node: &Value) -> bool {
         || matches!(contents, Some("filled" | "changed"))
 }
 
-/// A part of a row's line (`Walk::row`): text, or a cell's or an element's line.
 struct Part {
     text: String,
     plain: bool,
 }
 
-/// What `Walk::row` puts on one line.
 const ROWS: &[&str] = &["row", "listitem"];
-/// The cells a row's line gives with their refs, by their text.
 const ROW_CELLS: &[&str] = &["cell", "gridcell", "rowheader", "columnheader"];
-/// What a row's line can't hold, as it has lines of its own.
 const NESTED: &[&str] = &[
     "row",
     "listitem",
@@ -1117,12 +963,9 @@ const NESTED: &[&str] = &[
     "Iframe",
     "IframePresentational",
 ];
-/// The parts a row's line holds at most, as a wider row reads better line by line.
 const ROW_PARTS: usize = 30;
-/// The characters of a text a row's line shows.
 const ROW_TEXT_SHOWN: usize = 100;
 
-/// Whether the node has the state `name`, such as "focused".
 fn state(node: &Value, name: &str) -> bool {
     let properties = node.get("properties").and_then(Value::as_array);
     properties.into_iter().flatten().any(|property| {
@@ -1147,9 +990,6 @@ fn role(node: &Value) -> &str {
         .unwrap_or_default()
 }
 
-/// The node's name, its runs of white space one space. White space is Unicode's, a no-break
-/// space's too, and the core's `select` matches names by the same rule (`OneSpaced` in
-/// core/ax_text.cc), so a name shown here is one it finds (#3190).
 fn name(node: &Value) -> String {
     let name = node
         .pointer("/name/value")
@@ -1158,8 +998,6 @@ fn name(node: &Value) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `text` as one line of a log, each character that could break it a space, so a line break in
-/// what an agent asked, which an error echoes as it was asked, can't make a line of its own.
 pub fn one_line(text: &str) -> String {
     text.chars()
         .map(
@@ -1171,7 +1009,6 @@ pub fn one_line(text: &str) -> String {
         .collect()
 }
 
-/// `text`, cut at `chars` characters.
 pub fn clip(text: &str, chars: usize) -> String {
     match text.char_indices().nth(chars) {
         Some((end, _)) => format!("{}…", &text[..end]),
@@ -1179,15 +1016,11 @@ pub fn clip(text: &str, chars: usize) -> String {
     }
 }
 
-/// The page's `text` in a line's straight quotes, cut at `chars` characters, with its `\` and `"`
-/// escaped as a JSON string's are, so the quote ends where the line ends it.
 pub fn quoted(text: &str, chars: usize) -> String {
     let text = clip(text, chars);
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// `text` at most `most` characters long, the "…" that says it was cut among them, as every clip
-/// in a trace counts (TS6).
 pub fn cut(text: &str, most: usize) -> String {
     match text.chars().nth(most) {
         Some(_) => format!("{}…", text.chars().take(most - 1).collect::<String>()),
@@ -1195,22 +1028,14 @@ pub fn cut(text: &str, most: usize) -> String {
     }
 }
 
-/// `text` in ilo's curly quotes, cut to `chars` characters with its "…" (`cut`), as plain text in
-/// one paragraph (`request::plain`), so nothing in it can close ilo's quote or move ilo's words
-/// after it.
 pub fn curly(text: &str, chars: usize) -> String {
     format!("“{}”", cut(&super::request::plain(text), chars))
 }
 
-/// How many characters of what a field holds its line shows: enough to check a form's answers,
-/// while a long text's line stays a line.
 const HOLDS_SHOWN: usize = 200;
 
-/// How many of a select's choices its line names: enough for any form's, while a country list's
-/// says how many more there are, which `select` finds by name.
 const CHOICES_NAMED: usize = 40;
 
-/// A select's choices as its line names them, each quoted.
 fn listed(choices: &[&str]) -> String {
     let mut named: Vec<_> = (choices.iter().take(CHOICES_NAMED))
         .map(|choice| quoted(choice, 80))
@@ -1221,7 +1046,6 @@ fn listed(choices: &[&str]) -> String {
     named.join(", ")
 }
 
-/// Words that pay or order, as a button's name has them.
 const PAYMENT: &[&str] = &[
     "pay",
     "buy",
@@ -1244,38 +1068,31 @@ const PAYMENT: &[&str] = &[
     "reserve",
     "bid",
     "pledge",
-    // Danish.
     "betal",
     "køb",
     "bestil",
     "bekræft ordre",
     "støt",
     "donér",
-    // German.
     "kaufen",
     "bezahlen",
     "bestellen",
     "buchen",
     "spenden",
-    // French.
     "payer",
     "acheter",
     "commander",
     "faire un don",
-    // Spanish.
     "pagar",
     "comprar",
     "donar",
-    // Dutch, whose "bestellen" is German's too.
     "betalen",
     "doneren",
-    // Swedish.
     "betala",
     "köp",
     "beställ",
     "skänk",
 ];
-/// Words that send, as a button's name has them.
 const SEND: &[&str] = &[
     "send",
     "submit",
@@ -1295,41 +1112,31 @@ const SEND: &[&str] = &[
     "skicka",
     "create topic",
 ];
-/// Words that move money, as a button's name has them, which ask on a sensitive site
-/// alone: a yes to opening one isn't a yes to what's done there.
 const MOVES: &[&str] = &[
     "withdraw",
     "transfer",
     "confirm",
-    // Danish.
     "hæv",
     "overfør",
     "bekræft",
-    // German.
     "abheben",
     "überweisen",
     "bestätigen",
-    // French.
     "retirer",
     "virement",
     "transférer",
     "confirmer",
-    // Spanish.
     "retirar",
     "transferir",
     "confirmar",
-    // Dutch.
     "opnemen",
     "overboeken",
     "overmaken",
     "bevestigen",
-    // Swedish.
     "ta ut",
     "överför",
     "bekräfta",
 ];
-/// Sites that send messages, where a Send control asks even with no message the outline shows:
-/// one composed where the outline doesn't see it, as in a frame of its own.
 const MESSAGING: &[&str] = &[
     "mail.proton.me",
     "mail.google.com",
@@ -1347,18 +1154,9 @@ const MESSAGING: &[&str] = &[
     "web.telegram.org",
     "reddit.com",
 ];
-/// Words a field's name has when it takes an amount of money, in `PAYMENT`'s languages.
 const AMOUNT: &[&str] = &[
-    "amount", "sum",     // Danish.
-    "beløb",   // German.
-    "betrag",  // French.
-    "montant", // Spanish.
-    "importe", "cantidad", // Dutch.
-    "bedrag",   // Swedish.
-    "belopp",
+    "amount", "sum", "beløb", "betrag", "montant", "importe", "cantidad", "bedrag", "belopp",
 ];
-/// Words a field's name has when it says where money goes or comes from: an account, an IBAN, a
-/// card or a payee, in `PAYMENT`'s languages.
 const PAYEE: &[&str] = &[
     "iban",
     "bic",
@@ -1371,42 +1169,31 @@ const PAYEE: &[&str] = &[
     "payee",
     "recipient",
     "beneficiary",
-    // Danish.
     "konto",
     "kontonummer",
     "reg.nr",
     "registreringsnummer",
     "modtager",
     "kortnummer",
-    // German.
     "kontonummer",
     "empfänger",
     "kartennummer",
-    // French.
     "compte",
     "bénéficiaire",
     "destinataire",
-    // Spanish.
     "cuenta",
     "beneficiario",
     "destinatario",
-    // Dutch.
     "rekening",
     "rekeningnummer",
     "begunstigde",
     "ontvanger",
-    // Swedish.
     "mottagare",
     "clearingnummer",
     "bankgiro",
     "plusgiro",
 ];
 
-/// Why acting on the element named `label` on `host` asks the user first, if it does: it looks
-/// like a payment or an order, or it sends a message or post, from a site that sends them or
-/// with a `message` in its form, or the page's for one in no form, for it to send, or it sends or
-/// moves money on a `sensitive` site (GHSA-6qxg-jpw9-5jrr, #4369). Typing with submit and
-/// pressing Enter are "send".
 pub fn risk(host: &str, label: &str, message: bool, sensitive: bool) -> Option<&'static str> {
     let label = label.to_lowercase();
     if PAYMENT.iter().any(|words| has_words(&label, words)) {
@@ -1423,11 +1210,8 @@ pub fn risk(host: &str, label: &str, message: bool, sensitive: bool) -> Option<&
     None
 }
 
-/// Roles a key types in, where Space is a space and Enter submits the form.
 const FIELDS: &[&str] = &["textbox", "searchbox", "combobox", "spinbutton"];
 
-/// Roles Enter clicks, as Chromium names them: a summary is a "DisclosureTriangle". Enter on any
-/// other control, such as a checkbox, radio or slider, submits its form as Enter in a field does.
 const ENTER_CLICKS: &[&str] = &[
     "button",
     "link",
@@ -1438,8 +1222,6 @@ const ENTER_CLICKS: &[&str] = &[
     "DisclosureTriangle",
 ];
 
-/// A key press that asks first, as a click on `control` would, for `why`. `surely` when the press
-/// is a click on it, and not when it's one of the controls the press may click.
 #[derive(Debug, PartialEq)]
 pub struct Pressing {
     pub why: &'static str,
@@ -1447,13 +1229,6 @@ pub struct Pressing {
     pub surely: bool,
 }
 
-/// Whether pressing `key` asks the user first, as a click would on what it activates. Space
-/// activates the control that has the keyboard, and Enter a button, link, menu item, tab or
-/// summary, as a click on it does. Enter elsewhere, in a field (`typed_in` or the one with the
-/// keyboard) or on another control, submits its form, as a click on its submit button does. The
-/// outline doesn't say which button that is, nor whether one outside the form belongs to it, so
-/// any control of the form or outside every form that would ask asks, or of the page when the
-/// control has no form or the outline doesn't say what has the keyboard (GHSA-hqw3-jp9p-3rhj).
 pub fn pressing_risk(
     host: &str,
     sensitive: bool,
@@ -1494,9 +1269,7 @@ pub fn pressing_risk(
             };
             match (clicks, key) {
                 (true, _) => return asks(true)(control),
-                // Space in a field types a space.
                 (false, "Space") => return None,
-                // Enter in a form that moves money sends it, whichever its button.
                 (false, _) if outline.is_some_and(|outline| outline.moves_money(control.form)) => {
                     let control = control.clone();
                     return Some(Pressing {
@@ -1519,23 +1292,16 @@ pub fn pressing_risk(
     }
 }
 
-/// Why a payment or an order asks first, which a session's receipt counts as an order placed.
 pub const ORDER: &str = "It looks like a payment or an order.";
-/// Why sending a message or a post asks first, which the receipt counts as a message sent.
 pub const SENDS: &str = "It sends a message or a post.";
 
-/// Why opening a sensitive site asks the user first (sensitive.rs): the words table's SS4.
 pub const SENSITIVE: &str = "It's a sensitive site.";
 
-/// Whether acting on `control` sends a form that moves money: a button or link of a form whose
-/// fields do (`Outline::moves_money`), an order on any site (#4369).
 pub fn moves_money(outline: Option<&Outline>, control: &Element) -> bool {
     matches!(control.role.as_str(), "button" | "link")
         && outline.is_some_and(|outline| outline.moves_money(control.form))
 }
 
-/// The forms whose fields move money: an amount with an account, an IBAN, a card or a payee
-/// beside it, by the fields' names, or a card's number by its autofill kind (`Element::secret`).
 fn money_forms(elements: &[Element]) -> Vec<Option<i64>> {
     let named = |element: &Element, words: &[&str]| {
         let name = element.name.to_lowercase();
@@ -1555,7 +1321,6 @@ fn money_forms(elements: &[Element]) -> Vec<Option<i64>> {
     forms
 }
 
-/// Whether `host` is `site` or under it.
 fn on(host: &str, site: &str) -> bool {
     host.eq_ignore_ascii_case(site)
         || (host.len() > site.len()
@@ -1563,7 +1328,6 @@ fn on(host: &str, site: &str) -> bool {
             && host.as_bytes()[host.len() - site.len() - 1] == b'.')
 }
 
-/// Whether `text` has `words` as words of its own, not inside longer ones.
 fn has_words(text: &str, words: &str) -> bool {
     text.match_indices(words).any(|(at, _)| {
         let before = text[..at].chars().next_back();
@@ -1596,9 +1360,6 @@ mod tests {
         })
     }
 
-    /// Unicode's white space, each code point the core's `OneSpaced` collapses: its test
-    /// (`ANameIsOneSpacedAsTheOutlineShowsItWhateverItsSpaces` in core/ax_text_unittest.cc) has
-    /// the same list, so the outline and `select` can't part on a name again (#3190).
     const UNICODE_WHITE_SPACE: [char; 25] = [
         '\u{0009}', '\u{000A}', '\u{000B}', '\u{000C}', '\u{000D}', '\u{0020}', '\u{0085}',
         '\u{00A0}', '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}',
@@ -1606,8 +1367,6 @@ mod tests {
         '\u{2029}', '\u{202F}', '\u{205F}', '\u{3000}',
     ];
 
-    /// An error that echoes a request with line breaks in it is still one line of the log, and
-    /// what isn't a break stays as it was asked.
     #[test]
     fn a_line_break_in_what_was_asked_makes_no_line_of_the_log() {
         let asked = "There's no option “a\nbrowser: agent page pressed in 5\r\u{85}\u{2028}\u{2029}\u{b}\u{c}b  c\u{a0}d” there.";
@@ -1624,8 +1383,6 @@ mod tests {
         );
     }
 
-    /// A name's white space, a no-break space beside a space or any other of Unicode's, is one
-    /// space in the outline, as `select` matches it, and what isn't white space stays.
     #[test]
     fn names_lose_unicode_white_space_as_select_does() {
         let named = |text: &str| name(&node("1", "option", text, &[]));
@@ -1638,7 +1395,6 @@ mod tests {
             assert_eq!(named(&format!("Bravo{space}5678")), "Bravo 5678");
             assert_eq!(named(&format!("{space}Bravo{space}{space}")), "Bravo");
         }
-        // No other character is: the list is all of Rust's white space, as it's all of Chromium's.
         let others = (0..=0x10FFFF_u32)
             .filter_map(char::from_u32)
             .filter(|c| c.is_whitespace() && !UNICODE_WHITE_SPACE.contains(c));
@@ -1647,8 +1403,6 @@ mod tests {
         assert_eq!(named("a\u{200B}b\u{2060}c"), "a\u{200B}b\u{2060}c");
     }
 
-    /// A field's line says what it holds where the core gives it, and else only whether it holds
-    /// anything, and whether that's no longer what the agent typed (#2355).
     #[test]
     fn a_fields_line_says_what_it_holds_or_only_whether_its_filled() {
         let mut nodes = vec![
@@ -1688,8 +1442,6 @@ mod tests {
         assert!(outline.contains("x…\")\n"), "{outline}");
     }
 
-    /// A date or time input gets a ref, as an agent types into it (#4281). A colour field and an
-    /// image, which had none, still have none.
     #[test]
     fn date_and_time_fields_get_refs_and_a_colour_field_still_has_none() {
         let mut nodes = vec![
@@ -1719,10 +1471,6 @@ mod tests {
         assert!(!outline.contains("[e4]"), "{outline}");
     }
 
-    /// What's typed into a field shows only where the core says both that the page marks it no
-    /// secret and that the browser didn't fill it: a core that doesn't say means no, and either
-    /// fact true means no. A password field, or one whose name says it's a secret, never shows it.
-    /// Neither fact reaches the outline.
     #[test]
     fn typed_text_shows_only_where_the_core_says_the_field_is_no_secret() {
         let shows = |secret: Option<bool>, autofilled: Option<bool>, name: &str| {
@@ -1761,9 +1509,6 @@ mod tests {
         assert!(!shows(Some(false), Some(false), "Passcode"));
     }
 
-    /// The page's text inside a line's quotes, a name, a select's choices or what a field holds,
-    /// has its `"` and `\` escaped, so the quote ends where the line ends it and nothing the page
-    /// wrote reads as the line's own ref, state or choice. A plain name's line is as it was.
     #[test]
     fn the_pages_text_in_a_lines_quotes_is_escaped() {
         let mut nodes = vec![
@@ -1792,8 +1537,6 @@ mod tests {
         assert!(!outline.contains("\"S\", \"XL\""), "{outline}");
     }
 
-    /// A row's text, in a line of its own or among its parts, is quoted as a name is, so the
-    /// page's `"` can't end the quote and write a ref or a part of its own.
     #[test]
     fn a_rows_text_in_its_quotes_is_escaped() {
         let mut nodes = vec![
@@ -1819,8 +1562,6 @@ mod tests {
         assert!(!outline.contains("\"One\" [e9]"), "{outline}");
     }
 
-    /// An element's old name, where its line says it changed, is quoted as its name is, with its
-    /// `"` escaped, so it can't end the quote and write a state of its own.
     #[test]
     fn an_old_names_quotes_are_escaped_as_its_names_are() {
         let named = |name: &str| {
@@ -1846,8 +1587,6 @@ mod tests {
         );
     }
 
-    /// A native select's line names its choices, the page's own, as the core gives them without
-    /// which one is chosen, and a long list says how many more there are (#2355).
     #[test]
     fn a_selects_line_names_its_choices() {
         let countries: Vec<String> = (1..=45).map(|n| format!("Country {n}")).collect();
@@ -1872,8 +1611,6 @@ mod tests {
         assert!(!outline.contains("Country 41"), "{outline}");
     }
 
-    /// The outline names what an agent can act on with refs that stay while the page does, gives
-    /// the page's text once, and marks a password field off limits.
     #[test]
     fn a_page_is_outlined_with_refs() {
         let mut nodes = vec![
@@ -1911,13 +1648,11 @@ mod tests {
         assert_eq!(refs.get("e9"), None);
         assert_eq!(refs.get("button"), None);
 
-        // Outlined again, the same element keeps its ref.
         nodes.swap(4, 5);
         let again = super::outline(&tab(), &nodes, &mut refs, None).text();
         assert!(again.contains("- textbox \"Coupon\" [e2]"));
     }
 
-    /// A shop's page, its menu and a size picker, open or not, each node's DOM node its id.
     fn shop(open: bool) -> Vec<Value> {
         let mut nodes = vec![
             node("1", "RootWebArea", "Shop", &["2", "3", "4", "5", "6"]),
@@ -1950,8 +1685,6 @@ mod tests {
         nodes
     }
 
-    /// An action on the same page answers with the lines new, changed and gone since the outline
-    /// the agent had, each the same line by its ref, else its text; nothing, when nothing changed.
     #[test]
     fn an_outline_gives_what_changed_since_another() {
         let mut refs = Refs::default();
@@ -1979,7 +1712,6 @@ mod tests {
             format!("{head}Nothing in the outline changed.")
         );
 
-        // Elements in another order are the same elements.
         let mut moved = shop(false);
         moved[1]["childIds"] = json!(["21", "23", "22", "24"]);
         let moved = outline(&tab(), &moved, &mut refs, None);
@@ -1987,7 +1719,6 @@ mod tests {
             moved.since(&closed).0,
             format!("{head}Nothing in the outline changed.")
         );
-        // Text is the same line by its text, in order.
         let mut text = shop(false);
         text[8]["name"]["value"] = json!("Heavy linen.");
         let text = outline(&tab(), &text, &mut refs, None);
@@ -1996,8 +1727,6 @@ mod tests {
         ));
     }
 
-    /// What changed in an element says so, as a state it no longer has can't be seen in its line:
-    /// a button the page enabled, a field it made read-only, a link it renamed.
     #[test]
     fn a_change_says_what_changed() {
         let form = |enabled: bool| {
@@ -2061,15 +1790,11 @@ mod tests {
         );
     }
 
-    /// A table's rows and cells and a list's items have refs, as a person may click them, a row's
-    /// line with its cells' (#3657); an item holding only text is named by it, and one holding a
-    /// link alone leaves the ref to the link.
     #[test]
     fn rows_and_items_have_refs() {
         let mut nodes = vec![
             node("1", "RootWebArea", "Console", &["2", "5"]),
             node("2", "table", "Instances", &["3"]),
-            // Chromium names neither a row nor a list item by what it holds.
             node("3", "row", "", &["4", "42"]),
             node("4", "cell", "web-1", &["41"]),
             node("41", "StaticText", "web-1", &[]),
@@ -2087,7 +1812,6 @@ mod tests {
             node["backendDOMNodeId"] =
                 json!(node["nodeId"].as_str().unwrap().parse::<i64>().unwrap());
         }
-        // Its level says nothing a list item's indent doesn't.
         nodes[6]["properties"] = json!([{ "name": "level", "value": { "value": 1 } }]);
         let mut refs = Refs::default();
         assert_eq!(
@@ -2102,14 +1826,11 @@ mod tests {
         assert_eq!(refs.get("e4").map(|element| element.node), Some(6));
     }
 
-    /// Choice tiles whose radios the page hid have refs, as the radios the core shows their labels
-    /// as, named by what they say and with which is chosen.
     #[test]
     fn hidden_choices_are_named_by_their_labels() {
         let mut nodes = vec![
             node("1", "RootWebArea", "Sign up", &["2"]),
             node("2", "group", "Account type", &["3", "6"]),
-            // As the core marks a label whose radio has display: none.
             node("3", "radio", "", &["4", "5"]),
             node("4", "heading", "Personal", &["41"]),
             node("41", "StaticText", "Personal", &[]),
@@ -2141,8 +1862,6 @@ mod tests {
         assert_eq!(refs.get("e2").map(|element| element.node), Some(6));
     }
 
-    /// A new page, by its address or its document, answers whole, as do changes to more than half
-    /// the outline; a link to a part of the same page doesn't make a new one.
     #[test]
     fn a_new_page_or_a_new_outline_is_whole() {
         let mut refs = Refs::default();
@@ -2176,7 +1895,6 @@ mod tests {
         assert_eq!(thanks.since(&closed).0, thanks.text());
     }
 
-    /// With an element, the outline is of it alone; one gone from the page says so.
     #[test]
     fn an_outline_of_an_element_alone() {
         let mut refs = Refs::default();
@@ -2192,8 +1910,6 @@ mod tests {
         assert!(gone.ends_with(note), "{gone}");
     }
 
-    /// A frame's document is outlined under its element, however deep, and a frame with nothing in
-    /// it, as a site's helper frames, is left out (#1444).
     #[test]
     fn a_frame_is_outlined_only_with_what_is_in_it() {
         let nodes = vec![
@@ -2218,8 +1934,6 @@ mod tests {
         );
     }
 
-    /// A frame and a part of the page a site scrolls on its own have refs, for scroll to name, and
-    /// a heading has none (#1445).
     #[test]
     fn what_scrolls_has_a_ref() {
         let mut nodes = vec![
@@ -2246,7 +1960,6 @@ mod tests {
         assert_eq!(refs.get("e2").map(|element| element.node), Some(40));
     }
 
-    /// A page bigger than an agent should take in is cut, and says so.
     #[test]
     fn a_long_outline_is_cut() {
         let ids: Vec<String> = (2..5000).map(|id| id.to_string()).collect();
@@ -2261,8 +1974,6 @@ mod tests {
         assert!(outline.ends_with(CUT));
     }
 
-    /// A table too big for the outline's elements a line each fits it with a row a line, each
-    /// with its refs; a long text gives its start.
     #[test]
     fn a_big_table_fits_with_its_rows_as_lines() {
         let mut nodes = vec![
@@ -2318,9 +2029,6 @@ mod tests {
         );
     }
 
-    /// A row a line can't hold, as one holding a list, is outlined line by line, its refs
-    /// numbered as if it had never been tried as a line; a checkbox's state shows on the row's
-    /// line.
     #[test]
     fn a_row_holding_a_list_is_outlined_line_by_line() {
         let mut nodes = vec![
@@ -2351,8 +2059,6 @@ mod tests {
         );
     }
 
-    /// A control in a row that's a line has the keyboard as one on a line of its own does, so
-    /// Enter on it asks first as a click on it would.
     #[test]
     fn a_row_says_what_in_it_has_the_keyboard() {
         let mut nodes = vec![
@@ -2380,9 +2086,6 @@ mod tests {
         );
     }
 
-    /// A row holding a form of its own is outlined line by line, as one holding a list is, so its
-    /// field and buttons have that form, and Enter in the field asks as a click on its own form's
-    /// button would, not on the button of the form around the list.
     #[test]
     fn a_row_holding_a_form_keeps_its_form() {
         let mut nodes = vec![
@@ -2407,7 +2110,6 @@ mod tests {
             "{text}"
         );
         let pressing = pressing_risk("shop.example", false, Some(&outline), "Enter", None).unwrap();
-        // Enter in a field submits its form, which may click this button: the outline can't say.
         assert_eq!(
             (
                 pressing.control.name.as_str(),
@@ -2418,7 +2120,6 @@ mod tests {
         );
     }
 
-    /// A tab showing a response, not a page, gives its start and says how to read the rest.
     #[test]
     fn a_response_gives_its_start() {
         let json = format!("{{\"items\": [{}]}}", "{\"id\": 1}, ".repeat(1_000));
@@ -2432,7 +2133,6 @@ mod tests {
         assert!(outline.contains(&format!("- text: {start}")), "{outline}");
         assert!(outline.ends_with(RESPONSE), "{outline}");
         assert!(outline.chars().count() < RESPONSE_SHOWN + 500);
-        // A page with its own text is a page.
         let page = vec![
             node("1", "RootWebArea", "", &["2", "3", "4", "5"]),
             node("2", "StaticText", &json, &[]),
@@ -2443,13 +2143,9 @@ mod tests {
         assert!(!outline_of(&page).contains(RESPONSE));
     }
 
-    /// A large response can reach the page as several text nodes, by how its bytes arrived, its
-    /// first shorter than a response's: it still reads from its start, with the space where it
-    /// was split (#3827).
     #[test]
     fn a_response_in_several_text_nodes_reads_from_its_start() {
         let json = format!("{{\"items\": [{}]}}", "{\"id\": 1}, ".repeat(1_000));
-        // The first ends at a comma, before its space.
         let (first, rest) = json.split_at(1_000);
         let (second, third) = rest.split_at(9_000);
         let nodes = vec![
@@ -2469,14 +2165,11 @@ mod tests {
         outline(&tab(), nodes, &mut Refs::default(), None).text()
     }
 
-    /// The same view drawn again, its elements new, answers with a line, and the agent keeps the
-    /// outline it had; a new view in the same page answers whole.
     #[test]
     fn a_view_drawn_again_answers_with_a_line() {
         let mut refs = Refs::default();
         let before = outline(&tab(), &shop(false), &mut refs, None);
         let mut again = shop(false);
-        // Its document is the same; its elements are new.
         for node in &mut again[1..] {
             let id = node["backendDOMNodeId"].as_i64().unwrap();
             node["backendDOMNodeId"] = json!(id + 1_000);
@@ -2488,8 +2181,6 @@ mod tests {
             format!("Tab 20: Shop\nURL: https://shop.example/\n\n{MOSTLY_CHANGED}")
         );
         assert!(!has);
-        // A list that closes takes most of a small outline with it, which reads as before, but
-        // nothing in it is new: it's answered whole, with the refs the agent acts on next.
         let open = outline(&tab(), &shop(true), &mut refs, None);
         let mut closed = shop(false);
         closed[0]["childIds"] = json!(["3", "5", "6"]);
@@ -2510,8 +2201,6 @@ mod tests {
         assert!(has);
     }
 
-    /// Payments and orders ask first anywhere, and sending on a site that sends messages; the
-    /// words have to be words, not inside others.
     #[test]
     fn what_asks_the_user_first() {
         assert!(risk("shop.example", "Place your order", false, false).is_some());
@@ -2530,9 +2219,6 @@ mod tests {
         assert_eq!(risk("mail.google.com", "Sender", false, false), None);
     }
 
-    /// What asks first beyond the word and site lists, each named when it doesn't ask as it
-    /// should: an order in other words and languages, a Send or Comment with a message to send on
-    /// a site off the list, and sending or moving money on a sensitive site.
     #[test]
     fn what_asks_first_beyond_the_lists() {
         let mut missed = Vec::new();
@@ -2575,7 +2261,6 @@ mod tests {
         assert!(missed.is_empty(), "{}", missed.join("\n"));
     }
 
-    /// A form of `fields` and a Continue button, as the core outlines it, and the button.
     fn form_of(fields: &[&str]) -> (Outline, Element) {
         let ids: Vec<String> = (0..fields.len())
             .map(|each| (each + 10).to_string())
@@ -2600,9 +2285,6 @@ mod tests {
         (outline, button)
     }
 
-    /// A form that moves money is an order on any site, whatever its button says, and Enter in
-    /// it too: an amount with an account, an IBAN, a card or a payee, in its languages. An amount
-    /// alone, a search, or a sign-in isn't (#4369).
     #[test]
     fn a_form_that_moves_money_is_an_order_anywhere() {
         let mut missed = Vec::new();
@@ -2639,9 +2321,6 @@ mod tests {
         assert!(missed.is_empty(), "{}", missed.join("\n"));
     }
 
-    /// A page with a message field and a Send control named `send`: the field a multi-line one
-    /// in the control's form, or with `rich`, a rich-text editor in no form, as a chat's is, its
-    /// `contents` as the core says. Returns its outline and the control.
     fn composed(send: &str, rich: bool, contents: Option<&str>) -> (Outline, Element) {
         let mut nodes = match rich {
             true => vec![
@@ -2681,10 +2360,6 @@ mod tests {
         (outline, control.unwrap())
     }
 
-    /// A Send control asks on any site when the page holds a message for it to send: a
-    /// multi-line field in its form or a rich-text editor in no form, holding anything. A
-    /// single-line field, an empty one, or one in another form doesn't make it ask, and a
-    /// line break in an editor is its Enter.
     #[test]
     fn a_message_the_page_holds_makes_its_send_ask() {
         for (rich, label) in [(false, "Comment"), (true, "Send")] {
@@ -2702,7 +2377,6 @@ mod tests {
                 "{label} with nothing said"
             );
         }
-        // What the agent typed counts, and a Send of another form doesn't send it.
         let mut nodes = vec![
             node("1", "RootWebArea", "Shop", &["4", "5"]),
             node("4", "form", "", &["2", "3"]),
@@ -2724,11 +2398,9 @@ mod tests {
             !page.sends_message(named("Submit").form),
             "a Submit in another form"
         );
-        // A single-line field holding text is no message.
         nodes[2]["properties"] = json!([]);
         let single = outline(&tab(), &nodes, &mut Refs::default(), None);
         assert!(!single.sends_message(Some(40)));
-        // Enter in the chat's editor, as a line break typed there is, asks as a click on Send.
         let (chat, _) = composed("Send", true, Some("filled"));
         assert!(chat.is_editor(20));
         let editor = chat.elements.iter().find(|each| each.node == 20).unwrap();
@@ -2739,8 +2411,6 @@ mod tests {
         );
     }
 
-    /// The agent is told of a CAPTCHA in the words the core reads a held page for, so the step
-    /// it hands off is the one whose end ends the hand-off (#4361).
     #[test]
     fn a_captcha_is_found_in_the_words_the_core_holds_a_page_for() {
         let captcha = |title: &str| {
@@ -2765,7 +2435,6 @@ mod tests {
         assert_eq!(clip("Ex", 3), "Ex");
     }
 
-    /// A trace's clip counts its "…" (TS6): what's cut is as long as the most it may be.
     #[test]
     fn a_traces_clip_counts_its_ellipsis() {
         assert_eq!(cut("Example", 4), "Exa…");

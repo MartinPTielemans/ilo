@@ -1,7 +1,3 @@
-// A pairing's cryptography, the side that asks for the account's secret (core/sync_pairing.cc,
-// "Pairing" in the server's protocol.md). The relay carries it and learns nothing from it: the
-// code both devices show is made from both keys, so a relay that swapped one would change it.
-
 import CryptoKit
 import Foundation
 
@@ -21,12 +17,10 @@ struct PairingRequest {
 
   var publicKey: Bytes { Bytes(key.publicKey.rawRepresentation) }
 
-  /// What the request carries in place of the key, which is told only once an approver's is in.
   var commitment: Bytes {
     Bytes(SHA256.hash(data: Bytes("ilo pairing v1 commitment".utf8) + publicKey))
   }
 
-  /// The six digits both devices show.
   func code(approver: Bytes) -> String {
     Self.code(requester: publicKey, approver: approver)
   }
@@ -37,7 +31,6 @@ struct PairingRequest {
     return String(format: "%06llu", number)
   }
 
-  /// The key the secret is sealed with, from both devices' keys.
   static func sealKey(shared: SharedSecret, requester: Bytes, approver: Bytes) -> SymmetricKey {
     let salt = Bytes(SHA256.hash(data: Bytes("ilo pairing v1 keys".utf8) + requester + approver))
     return shared.hkdfDerivedSymmetricKey(
@@ -45,12 +38,10 @@ struct PairingRequest {
       outputByteCount: 32)
   }
 
-  /// The account's secret out of what the approver sealed for this pairing.
   func open(sealed: Bytes, approver: Bytes, pairing: String) -> Bytes? {
     guard sealed.count == RecoveryWords.secretLength + 16,
       let theirs = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: approver),
       let shared = try? key.sharedSecretFromKeyAgreement(with: theirs),
-      // All zeroes is what a low-order key gives, whoever holds the other one.
       shared.withUnsafeBytes({ $0.contains { $0 != 0 } }),
       let box = try? ChaChaPoly.SealedBox(
         nonce: ChaChaPoly.Nonce(data: Bytes(repeating: 0, count: 12)),

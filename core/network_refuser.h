@@ -1,8 +1,3 @@
-// Answers what the profile's own network observer would answer for the user with a refusal, for
-// a request the core makes on its own, as a link card's or a shared link's: no client certificate,
-// a cancel for every sign-in and certificate error, no private network permission, and no site's
-// data cleared. A loader factory made with Bind() asks it in place of the profile's.
-
 #ifndef BROWSER_CORE_NETWORK_REFUSER_H_
 #define BROWSER_CORE_NETWORK_REFUSER_H_
 
@@ -75,6 +70,6 @@ class NetworkRefuser : public network::mojom::URLLoaderNetworkServiceObserver {
   mojo::ReceiverSet<network::mojom::URLLoaderNetworkServiceObserver> receivers_;
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_NETWORK_REFUSER_H_
+#endif

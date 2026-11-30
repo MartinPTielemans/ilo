@@ -1,6 +1,3 @@
-//! A host for the shell's tests, which records what the shell asks of the core and answers
-//! nothing, so a test plays the core's reports itself.
-
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
@@ -21,19 +18,14 @@ use super::{
 
 mod resting_bar;
 
-/// What the core shares between its windows, as it keeps them: the Spaces deleted and the archive's
-/// removals, 25 of each at most, the newest last. Clears are each window's own.
 #[derive(Default)]
 pub(super) struct Core {
     ticket: Cell<u64>,
-    /// The Spaces deleted.
     pub(super) deleted: RefCell<Vec<u64>>,
-    /// The archive removals, each by its id and the tabs it took.
     pub(super) removals: RefCell<Vec<(u64, usize)>>,
 }
 
 impl Core {
-    /// As many as the core keeps.
     const KEPT: usize = 25;
 
     fn ticket(&self) -> u64 {
@@ -52,326 +44,166 @@ impl Core {
     }
 }
 
-/// What a test does as first run ends (`Recorder::first_run_end`).
 pub(super) type FirstRunEnd = Box<dyn Fn(&mut App)>;
 
 #[derive(Default)]
 pub(crate) struct Recorder {
-    /// The core this window shares with the others a test makes with `Recorder::beside`.
     pub(super) core: Rc<Core>,
-    /// The tabs whose picture the agents' rules let a kept card keep, as `keeps_picture` answers.
     pub(super) keeps: RefCell<HashSet<u64>>,
-    /// What the window told each kept card of a picture its conversation took: the task, the
-    /// page and whether the card may keep it.
     pub(super) card_pictures: RefCell<Vec<(SharedString, u64, bool)>>,
-    /// This window's Clears, by id, the last ten.
     cleared: RefCell<Vec<u64>>,
     calls: RefCell<Vec<String>>,
-    /// What the window's resting bars asked of the core, in order (#4140).
     pub(super) resting: Rc<RefCell<Vec<String>>>,
-    /// The in-place bar's profile is new: it has learned no agent till this goes false.
     pub(super) unlearned: Rc<std::cell::Cell<bool>>,
-    /// Whether the resting bars are over a private window, as the host reads it of the front one.
     pub(super) private_bar: Rc<std::cell::Cell<bool>>,
-    /// Whether it can wall a task in with its files, as `files_available` answers, here and to
-    /// its resting bars.
     pub(super) files: Rc<std::cell::Cell<bool>>,
-    /// How many detents the trackpad was asked for.
     pub(super) detents: Cell<usize>,
-    /// How many tabs and folders it was asked to move.
     pub(super) moves: Cell<usize>,
-    /// Whether a tab's row dragged out of the window starts the system's drag, as the Mac's does.
     pub(super) drags_tabs: Cell<bool>,
-    /// What the core answers a tile with, true as the Mac's does for an agent's page (#4115),
-    /// and recording what the shell asks of tiles; nothing recorded unless a test says.
     pub(super) shows_tiles: Cell<Option<bool>>,
-    /// The tabs whose tile was last shown taking the wheel (#4441), and still shown.
     pub(super) tiles_taking_wheel: RefCell<HashSet<u64>>,
-    /// The window that shows each tab's page, as `tab_window` answers.
     pub(super) tab_windows: RefCell<HashMap<u64, u64>>,
-    /// Whether the system opens links with it, as `is_default_browser` answers.
     pub(super) default_browser: Cell<bool>,
-    /// What the host answers when first run's exit asks whether it grows first run's window.
     pub(super) grows_first_run: Cell<bool>,
-    /// How many times it was asked whether it grows first run's window.
     pub(super) asked_to_grow: Cell<u32>,
-    /// What first run's end does where the Mac's host draws the browser window before showing it,
-    /// for a test to draw the shell's window as the host would.
     pub(super) first_run_end: RefCell<Option<FirstRunEnd>>,
-    /// The system it says it runs on, the Mac unless a test says.
     pub(super) os: Cell<Option<crate::default_browser::Os>>,
-    /// The search engines and the default's keyword, as `search_engines` answers.
     pub(super) search_engines: RefCell<(Vec<(SharedString, SharedString)>, SharedString)>,
-    /// Where the pointer is in the window, as `pointer` answers.
     pub(super) pointer: Cell<Option<Point<Pixels>>>,
-    /// What the broom shows, as `broom` answers: not drawn unless a test says.
     pub(super) broom: Cell<Option<super::Broom>>,
-    /// The folders `make_today_folders` makes, numbered from this, or none if it's 0.
     pub(super) today_folders_from: Cell<u64>,
-    /// The window over the page draws opaque, as `over_page_blends` answers.
     pub(super) over_page_opaque: Cell<bool>,
-    /// This launch is a safe start, and Settings blocks ads, as `safe_start` and `ad_blocking`
-    /// answer.
     pub(super) safe_start: Cell<bool>,
     pub(super) ad_blocking: Cell<bool>,
-    /// The core can ask a site what's recent for a card, as `recent_reached` answers (#3074).
     pub(super) recent_reached: Cell<bool>,
-    /// The build updates itself, as `updates` answers, and how often Check for Updates ran.
     pub(super) updates: Cell<bool>,
-    /// The core's closed list is empty, so ⇧⌘T would bring back nothing of its.
     pub(super) nothing_closed: Cell<bool>,
     pub(super) checked_for_updates: Cell<usize>,
-    /// The import finds no browser on the machine.
     pub(super) no_browsers: Cell<bool>,
-    /// The profile's history hasn't loaded, so `list_history` and `remove_history` answer false.
     pub(super) history_unloaded: Cell<bool>,
-    /// The starts of today, yesterday, this week and last week, as `day_starts` answers: all 0,
-    /// so everything is today, unless a test says.
     pub(super) day_starts: Cell<[f64; 4]>,
-    /// A field of the page has the keyboard, as `show_autofill` answers.
     pub(super) field_focused: Cell<bool>,
-    /// The browser the import reads and adds to, when a test gives one.
     pub(super) import: RefCell<Option<std::rc::Rc<dyn crate::import::Host>>>,
-    /// The window is full screen, as Linux's window manager says, for `window_full_screen`.
     pub(super) full_screen: Cell<bool>,
-    /// Whether the window can't stay on top, as under Wayland.
     pub(super) no_stay_on_top: Cell<bool>,
-    /// The opt-ins' switches, as `crash_reports` and `agents` answer, None for one not offered.
     pub(super) crash_reports: Cell<Option<bool>>,
     pub(super) threads: Cell<Option<bool>>,
-    /// The programs found by the Agents `start_agents` makes, as a launch makes them after the card
-    /// starts; None leaves them unmade.
     pub(super) agents_found: RefCell<Option<Vec<crate::agents::Client>>>,
     pub(super) daily_count: Cell<Option<bool>>,
-    /// Settings' switches first run shows too, as `setting` answers: only those a test offers.
     pub(super) settings: RefCell<HashMap<super::Setting, bool>>,
-    /// How long a Today tab waits before the archive, as `archive_after` answers, Settings' times
-    /// offered with it; None until a test gives one.
     pub(super) archive_after: Cell<Option<f64>>,
-    /// The user turned off ⌥ bringing the hidden sidebar out.
     pub(super) option_off: Cell<bool>,
-    /// The user turned link previews off.
     pub(super) previews_off: Cell<bool>,
-    /// The user turned link cards off.
     pub(super) link_cards_off: Cell<bool>,
-    /// How many link cards it was asked for.
     link_cards_asked: Cell<u64>,
-    /// The window's own buttons as the system says it draws them, once their window shows them.
     pub(super) window_buttons: Cell<Option<super::WindowButtonGeometry>>,
-    /// The Spaces it was asked to show, in order.
     pub(super) shown: RefCell<Vec<u64>>,
-    /// The id of the agent each agent's Space belongs to, as `space_agent` answers.
     pub(super) space_agents: RefCell<HashMap<u64, SharedString>>,
-    /// What the core makes of each arrangement it's given, On unless a test says.
     pub(super) arranged: Cell<Option<crate::boosts::Arranged>>,
-    /// Whether the core refuses Arrange, as on a page that isn't http(s).
     pub(super) arrange_refused: Cell<bool>,
-    /// Whether the core refuses to make a Live Folder, as in a Space it can't fill one in.
     pub(super) live_refused: Cell<bool>,
-    /// The tab Arrange's mini bar shows for and what its press runs, while it shows.
     #[allow(clippy::type_complexity)]
     pub(super) mini_bar: RefCell<Option<(u64, crate::mini_bar::OnPress)>>,
-    /// Arrange's foot bar while it shows, so a test presses its buttons.
     pub(super) foot_bar: RefCell<Option<crate::foot_bar::Bar>>,
-    /// The menus it was asked to show, each item by its title and whether it's enabled.
     pub(super) menus: RefCell<Vec<Vec<(SharedString, bool)>>>,
-    /// Where the last menu was asked to show, in the window.
     pub(super) menu_at: Cell<Option<Point<Pixels>>>,
-    /// The last menus it was asked to show, item by item.
     pub(super) entries: RefCell<Vec<MenuEntry>>,
-    /// The look of each of ilo's own menus it was asked to show, as `menus` has them.
     pub(super) menu_looks: RefCell<Vec<crate::menu::Look>>,
-    /// Whether each of ilo's own menus was to show in the reveal's panel, as `menus` has them.
     pub(super) menus_in_reveal: RefCell<Vec<bool>>,
-    /// What the menu bar was last asked to show, and the window's title.
     pub(super) menu_bar: RefCell<MenuBar>,
-    /// What `confirm` asked last, with what it does if the test confirms it.
     pub(super) confirming: RefCell<Option<(String, String, Box<dyn FnOnce(&mut App)>)>>,
     pub(super) window_title: RefCell<String>,
-    /// Whether it was last asked to draw the window's material light.
     pub(super) window_light: Cell<Option<bool>>,
-    /// The tab and the look capture mode over it was last given, and whether it was light.
     pub(super) capture_look: Cell<Option<(u64, bool)>>,
-    /// The appearance View › Appearance last chose.
     pub(super) appearance: Cell<Option<Appearance>>,
-    /// Whether Show Space Header last kept a lone unnamed Space's name row, or Hide Space Header
-    /// hid it.
     pub(super) lone_header: Cell<Option<bool>>,
-    /// Portrait Mode can put a page on the desktop's picture, as the Mac's host can.
     pub(super) desktop_picture: Cell<bool>,
-    /// The share services it lists for any page.
     pub(super) share_services: RefCell<Vec<SharedString>>,
-    /// The system has a share sheet of its own.
     pub(super) share_sheet: Cell<bool>,
-    /// What the last menu does with the item chosen, as `choose` picks it.
     answer: RefCell<Option<Box<dyn FnOnce(Option<usize>, &mut App)>>>,
-    /// The questions the dialog was asked through `tell`, each as its message, its buttons and
-    /// its other answer's, and what the last one's action does.
     pub(super) told: RefCell<Vec<String>>,
-    /// Each tab the shell muted or unmuted, in order.
     pub(super) muted: RefCell<Vec<(u64, bool)>>,
     pub(super) told_action: RefCell<Option<Box<dyn FnOnce(Vec<String>, &mut App)>>>,
-    /// The last told question's pop-up, with its detail.
     pub(super) told_choice: RefCell<Option<(String, crate::dialog::Choice)>>,
-    /// The dialog asks something else, so `tell` doesn't ask.
     pub(super) dialog_busy: Cell<bool>,
-    /// It warns before a move to another profile's Space, as `warn_moving_profiles` answers.
     pub(super) warn_profiles: Cell<bool>,
-    /// The core's secure connections, for every profile, as `secure_connections` answers; None
-    /// as for a profile it hasn't loaded.
     pub(super) secure_connections: Cell<Option<bool>>,
-    /// The core refuses `set_secure_connections`, as for a policy.
     pub(super) refuses_secure_connections: Cell<bool>,
-    /// Who shares the favorites, as `favorites_scope` answers.
     pub(super) favorites_scope: Cell<super::FavoritesScope>,
-    /// A profile keeps passkeys on this computer, as `keeps_passkeys` answers.
     pub(super) passkeys: Cell<bool>,
-    /// Each time the shell opened the Site Controls: the tab, and where they hang from.
     pub(super) site_controls: RefCell<Vec<(u64, crate::site_controls::Place)>>,
-    /// The ids of the extensions the Site Controls were given to list, each time.
     pub(super) site_controls_extensions: RefCell<Vec<Vec<SharedString>>>,
-    /// The profiles the Site Controls were last given for their chip.
     pub(super) site_controls_profiles: RefCell<Option<crate::site_controls::Profiles>>,
-    /// Each time the shell opened the command bar: the URL field's box it opened over, if any.
     pub(super) command_bars: RefCell<Vec<Option<Bounds<Pixels>>>>,
-    /// And the tab whose URL it edits, if any.
     pub(super) bar_edits: RefCell<Vec<Option<u64>>>,
-    /// Each time the shell opened the command bar inside a Little ilo window: where.
     pub(super) bars_in: RefCell<Vec<Bounds<Pixels>>>,
-    /// Each time a Little ilo window's chevron opened its Spaces menu: where.
     pub(super) spaces_menus: RefCell<Vec<Bounds<Pixels>>>,
-    /// Each time the shell opened Search Tabs: the tabs it lists, in order.
     pub(super) searched_tabs: RefCell<Vec<Vec<u64>>>,
-    /// The command bar shows, until a test plays the app's report that it was dismissed.
     pub(super) bar_open: Cell<bool>,
-    /// Whether the bar asked to open waits to draw its first frame, as the Mac's host has it, and
-    /// what runs once it has, which a test plays with `bar_drew`.
     pub(super) bar_waits: Cell<bool>,
     pub(super) bar_drawn: RefCell<Option<Box<dyn FnOnce(&mut App)>>>,
-    /// The tab the core shows already, before the shell hears of it, as a test sets it.
     pub(super) shown_now: Cell<u64>,
-    /// The find bar has the keyboard, as a test sets it.
     pub(super) find_typing: Cell<bool>,
-    /// Whether the page has the keyboard, as a core that keeps it says, or None to leave it to the
-    /// host's word, as the Mac's and Windows' do.
     pub(super) page_keys: Cell<Option<bool>>,
-    /// What key_repeated answers: the key handled now repeats a held one's.
     pub(super) key_repeated: Cell<bool>,
-    /// What app_active answers: the app is the active one, its window or not.
     pub(super) app_active: Cell<bool>,
-    /// Each New Note: the Space whose profile's service it opens, and the tab it splits with.
     pub(super) notes: RefCell<Vec<(u64, Option<u64>)>>,
-    /// The Spaces New Board made a Board in. Each opens as tab 900 and on.
     pub(super) boards: RefCell<Vec<u64>>,
-    /// How many times Site Search Settings opened.
     pub(super) site_search_settings: Cell<usize>,
-    /// Each of Settings, About, Import and Quit the app asked for, in order.
     pub(super) app_asks: RefCell<Vec<&'static str>>,
-    /// What the last Quit runs once its quit is decided: a test answers Quit by calling it, and
-    /// Cancel by leaving it.
     pub(super) quit_going: RefCell<Option<Rc<dyn Fn(&mut App)>>>,
     pub(super) clear_browsing_data: Cell<usize>,
-    /// Each profile's folder, which the test makes.
     pub(super) profile_folders: RefCell<HashMap<u64, std::path::PathBuf>>,
-    /// Each profile's Library › Agents past tasks, as the file keeps them.
     pub(super) agent_history: RefCell<HashMap<u64, String>>,
-    /// The profiles whose kept threads' conversations were asked removed, in order.
     pub(super) kept_removed: RefCell<Vec<u64>>,
-    /// The answers for good, by the key they're kept under, each its site and whether it may.
     pub(super) agent_answers: RefCell<HashMap<String, Vec<(String, bool)>>>,
-    /// Each time the composer asked which tabs it may offer to hand: for which thread, from which
-    /// Space, and how many tabs it asked of. And the tabs a test says can't be handed.
     pub(super) hand_asks: RefCell<Vec<(Option<String>, u64, usize)>>,
     pub(super) not_to_hand: RefCell<Vec<u64>>,
-    /// The pages `open_page` opened, in order.
     pub(super) opened_pages: RefCell<Vec<String>>,
-    /// The text `copy` put on the clipboard, in order.
     pub(super) copied: RefCell<Vec<String>>,
-    /// The tabs the command bar was given to list each time the window showed another Space.
     pub(super) followed_tabs: RefCell<Vec<Vec<u64>>>,
-    /// Each tab of the same Space the command bar heard was shown while it was open.
     pub(super) tabs_shown_to_bar: RefCell<Vec<u64>>,
-    /// What moved the pages, in order: "layout" for the page's frame, "shares" for a split's, and
-    /// "moving" and "still" for what the shell told the core about the motion.
     pub(super) page_events: RefCell<Vec<&'static str>>,
-    /// Each scale the pages were given to draw at.
     pub(super) page_scales: RefCell<Vec<f32>>,
-    /// Where each tooltip it was asked for hangs from, in order.
     pub(super) anchors: RefCell<Vec<crate::tooltip::Anchor>>,
-    /// The last hover card the shell asked for, for a test to press its buttons.
     pub(super) card: RefCell<Option<crate::hover_card::Rest>>,
-    /// The folder preview asked for last, whose choice a test makes.
     pub(super) folder_preview: RefCell<Option<crate::folder_preview::Rest>>,
-    /// The tab switcher shown last, whose keys and clicks a test makes.
     pub(super) tab_switcher: RefCell<Option<crate::tab_switcher::Show>>,
-    /// When a window last showed each tab, for `last_seen`, which a test sets.
     pub(super) seen: RefCell<HashMap<u64, f64>>,
-    /// Where the shell last put the link target's plate, in the window.
     pub(super) link_frame: Cell<Option<Bounds<Pixels>>>,
-    /// What the shell did to tabs, folders and Spaces that ⌘Z puts back, in order, such as
-    /// `close 5` and `reopen 5 as 1001`.
     edits: RefCell<Vec<String>>,
-    /// The removals from history the core no longer keeps, as after ten more.
     pub(super) lost_removals: RefCell<Vec<u64>>,
-    /// The id the next tab or folder it makes gets.
     made: Cell<u64>,
-    /// The URL each pinned tab or favorite goes back to, and the name each tab was given.
     pub(super) pinned_urls: RefCell<HashMap<u64, String>>,
-    /// Each Markdown file saved: the name offered, the file and its links.
     pub(super) saved_markdown: RefCell<Vec<(String, String, usize)>>,
     pub(super) names: RefCell<HashMap<u64, String>>,
-    /// The words of the toasts with no Undo button it was asked to show.
     pub(super) toasts: RefCell<Vec<String>>,
-    /// The tabs it was asked to close with the rest of their split view.
     pub(super) split_closes: RefCell<Vec<u64>>,
-    /// The words of the toasts with an Undo button it was asked to show, and what the last one's
-    /// button does.
     pub(super) undo_toasts: RefCell<Vec<String>>,
     pub(super) undo_toast: RefCell<Option<Rc<dyn Fn(&mut App)>>>,
-    /// How many times a toast offering the undo was taken down.
     pub(super) undo_toasts_hidden: Cell<usize>,
-    /// The label of the last toast's button other than Undo, and what it runs, its words in
-    /// `toasts`.
     pub(super) toast_run: RefCell<Option<(&'static str, Rc<dyn Fn(&mut App)>)>>,
-    /// What the last toast's Share button runs, given where in the toast it was pressed.
     pub(super) toast_share: RefCell<Option<Rc<dyn Fn(Point<Pixels>, &mut App)>>>,
-    /// Another browser window is in front of this one.
     pub(super) behind: Cell<bool>,
-    /// The Edit menu's Undo and Redo titles it was last given.
     pub(super) edit_titles: RefCell<(Option<String>, Option<String>)>,
-    /// The platform has Apple's engine for a tab's page.
-    /// The platform has Safari's engine for a tab's page.
     pub(super) system_engine: Cell<bool>,
-    /// Where it says Google's Widevine module is.
     pub(super) widevine: Cell<crate::widevine::Widevine>,
-    /// What it says PlayReady needs.
     pub(super) playready: Cell<super::PlayReady>,
-    /// The shell it answers each picture asked of it for with this picture, at once, inside the
-    /// call that asked, as a core that answers inline would.
     pub(super) pictures: RefCell<Option<(WeakEntity<super::Shell>, super::PagePicture)>>,
-    /// The answers to page dialogs it was given, with what was typed.
     pub(super) replies: RefCell<Vec<PageReply>>,
-    /// The account's core, as the first launch's account step asks it, in a build that names a
-    /// sync server, which a test says; one that names none at first.
     pub(super) account: Rc<Account>,
     pub(super) sync_server: Cell<bool>,
-    /// The videos opened that haven't given their first frame yet.
     videos_starting: RefCell<Vec<u64>>,
-    /// The Shell that set_threads, show_share_sheet and start_broom read, as the core's do:
-    /// turning agents off ends their ask, which reads every Shell, the share sheet finds its tab's
-    /// window, and a sort reads the Space its window shows.
     reads: RefCell<Option<WeakEntity<super::Shell>>>,
 }
 
 impl Recorder {
-    /// Plays the bar's first frame drawn, as the Mac's host draws it once its block's turn comes.
     pub(super) fn bar_drew(&self, cx: &mut App) {
         if let Some(then) = self.bar_drawn.take() {
             then(cx);
         }
     }
 
-    /// From now on, the calls that read Shells in the app read `shell` (#2459).
     pub(super) fn reads_shell(&self, shell: WeakEntity<super::Shell>) {
         *self.reads.borrow_mut() = Some(shell);
     }
@@ -387,7 +219,6 @@ impl Recorder {
         }
     }
 
-    /// A host for another window of the same core.
     pub(super) fn beside(other: &Recorder) -> Self {
         Recorder {
             core: other.core.clone(),
@@ -399,7 +230,6 @@ impl Recorder {
         self.calls.borrow_mut().push(call);
     }
 
-    /// Records the menu it was asked to show, for `choose` to answer.
     fn menu(
         &self,
         entries: Vec<MenuEntry>,
@@ -419,7 +249,6 @@ impl Recorder {
         *self.answer.borrow_mut() = Some(answer);
     }
 
-    /// Chooses the item titled `title` in the last menu, as the user's click does.
     pub(super) fn choose(&self, title: &str, cx: &mut App) {
         let at = self.menus.borrow().last().and_then(|items| {
             items
@@ -437,7 +266,6 @@ impl Recorder {
         );
     }
 
-    /// Chooses the last item titled `title`, for a title that's in two submenus.
     pub(super) fn choose_last(&self, title: &str, cx: &mut App) {
         let at = self.menus.borrow().last().and_then(|items| {
             items
@@ -455,13 +283,11 @@ impl Recorder {
         );
     }
 
-    /// Closes the last menu without a choice, as Escape or a click outside it does.
     pub(super) fn dismiss(&self, cx: &mut App) {
         let answer = self.answer.borrow_mut().take().expect("a menu to close");
         answer(None, cx);
     }
 
-    /// What the shell asked for since the last time, in order.
     pub(super) fn take(&self) -> Vec<String> {
         std::mem::take(&mut self.calls.borrow_mut())
     }
@@ -470,7 +296,6 @@ impl Recorder {
         self.edits.borrow_mut().push(edit);
     }
 
-    /// What the shell did that ⌘Z puts back since the last time, in order.
     pub(super) fn take_edits(&self) -> Vec<String> {
         std::mem::take(&mut self.edits.borrow_mut())
     }
@@ -876,7 +701,6 @@ impl Browser for Recorder {
         !self.link_cards_off.get()
     }
 
-    /// Each card asked for is numbered from 1, as the core numbers them.
     fn link_card(&self, tab: u64) -> u64 {
         self.record(format!("link card {tab}"));
         self.link_cards_asked.set(self.link_cards_asked.get() + 1);
@@ -907,7 +731,6 @@ impl Browser for Recorder {
         self.pinned_urls.borrow_mut().insert(tab, url.to_string());
     }
 
-    /// An address as it's typed, else a test search.
     fn typed_url(&self, text: &str) -> Option<String> {
         Some(match text.contains('.') {
             true if text.contains("://") => text.to_string(),
@@ -1010,7 +833,6 @@ impl Browser for Recorder {
         true
     }
 
-    /// A pixel, the first time.
     fn video_frame(&self, id: u64, _: &mut App) -> Option<Arc<RenderImage>> {
         let mut starting = self.videos_starting.borrow_mut();
         let at = starting.iter().position(|&each| each == id)?;
@@ -1157,7 +979,6 @@ impl Browser for Recorder {
         Some("en".into())
     }
 
-    /// English, and Dutch, as a user who reads both.
     fn reads_language(&self, language: &str) -> bool {
         matches!(language, "en" | "nl")
     }
@@ -1321,7 +1142,6 @@ impl Browser for Recorder {
                 .borrow_mut()
                 .push(format!("new board {space} with a capture"));
         }
-        // As the engine's, once the folder's made: after the update New Board runs in.
         cx.defer(move |cx| opened(tab, cx));
     }
 
@@ -1494,7 +1314,6 @@ impl Browser for Recorder {
             .unwrap_or_default()
     }
 
-    // The Space it makes is always 7.
     fn create_space(&self, name: &str, _: u64, after: u64, _: &mut App) -> u64 {
         self.record(format!("create space {name} after {after}"));
         7
@@ -1551,7 +1370,6 @@ impl Browser for Recorder {
         self.edit(format!("space {space} profile {profile}"));
     }
 
-    // The profile it makes is always 9.
     fn create_profile(&self, name: &str, _: &mut App) -> u64 {
         self.edit(format!("create profile {name}"));
         9
@@ -1566,8 +1384,6 @@ impl Browser for Recorder {
         self.sync_server.get().then_some(account)
     }
 
-    // The import's made-up Arc, so the first launch has a browser to import from, unless a test
-    // says there's none.
     fn import_host(&self) -> std::rc::Rc<dyn crate::import::Host> {
         if let Some(host) = self.import.borrow().clone() {
             return host;
@@ -1657,7 +1473,6 @@ impl Browser for Recorder {
     }
 
     fn focus_ui(&self, _: &mut App) {
-        // Where the core keeps who has the keys, as on Linux, the UI has them now.
         if self.page_keys.get().is_some() {
             self.page_keys.set(Some(false));
         }
@@ -1808,7 +1623,6 @@ impl Browser for Recorder {
         self.record(format!("copy {text}"))
     }
 
-    /// The host's clipboard holds what was copied last.
     fn pasted(&self, cx: &mut App, done: crate::clipboard::Done) {
         let text = self.copied.borrow().last().cloned();
         cx.defer(move |cx| done(text, cx));
@@ -1862,8 +1676,6 @@ impl Browser for Recorder {
             .set(self.undo_toasts_hidden.get() + 1);
     }
 
-    /// Its Undo button's toast shows until it's hidden, or a test takes `undo_toast` as its time
-    /// running out.
     fn undo_toast_showing(&self, _: &App) -> bool {
         self.undo_toast.borrow().is_some()
     }
@@ -2058,7 +1870,6 @@ impl Browser for Recorder {
         self.app_active.get()
     }
 
-    /// A bar that follows opens a new tab, as one ⌘T opened.
     fn command_bar_follows(&self, tabs: Vec<BarTab>, _: Vec<BarTab>, _: &mut App) -> bool {
         let open = self.bar_open.get();
         if open {
@@ -2069,7 +1880,6 @@ impl Browser for Recorder {
         open
     }
 
-    /// An open bar edited the tab before, as ⌘L's does.
     fn command_bar_tab_shown(&self, tab: u64, _: &mut App) -> bool {
         let open = self.bar_open.get();
         if open {
@@ -2275,12 +2085,10 @@ impl Browser for Recorder {
     }
 
     fn grows_first_run(&self) -> bool {
-        // Counted, not recorded, so what the host was told reads as before.
         self.asked_to_grow.set(self.asked_to_grow.get() + 1);
         self.grows_first_run.get()
     }
 
-    // A test's window has no host to show it, so it opens shown and the flow takes its keyboard.
     fn shows_first_run_at_open(&self) -> bool {
         true
     }
@@ -2322,7 +2130,6 @@ impl Browser for Recorder {
         self.read_shell(cx);
         self.threads.set(Some(on));
         self.record(format!("threads {on}"));
-        // As the engine's host passes it on, so a stand-in's Agents runs what the switch lets.
         if let Some(agents) = crate::agents::global(cx) {
             agents.update(cx, |agents, cx| agents.set_threads(on, cx));
         }
@@ -2424,7 +2231,6 @@ impl Browser for Recorder {
         ))
     }
 
-    /// The window's top left at 100, 50 on the screen.
     fn screen_point(&self, at: Point<f32>) -> Option<Point<f32>> {
         Some(gpui::point(at.x + 100., at.y + 50.))
     }
@@ -2460,7 +2266,6 @@ impl Browser for Recorder {
     }
 }
 
-/// The account's core, recording what the account step asks of it.
 #[derive(Default)]
 pub(super) struct Account {
     pub(super) calls: RefCell<Vec<String>>,

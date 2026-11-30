@@ -1,7 +1,3 @@
-//! The model layer against a stand-in maker on a local port: its listing, its stream, how each
-//! status and a broken stream fail, and a maker ilo has no adapter for, run through a whole
-//! conversation by adding one Wire.
-
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -22,15 +18,11 @@ use crate::agents::turns::{Step, Turns};
 const KEY: &str = "sk-test-secret-1234";
 
 pub(crate) enum Answer {
-    /// A whole response, after which the connection closes.
     Send(String),
-    /// No response for longer than any patience here.
     Hang,
-    /// A start of a response, then nothing, its connection held open for a long while.
     Hold(String),
 }
 
-/// What the stand-in was sent: its request line and headers, and its body.
 pub(crate) struct Seen {
     pub(crate) head: String,
     pub(crate) body: String,
@@ -41,7 +33,6 @@ pub(crate) struct Stand {
     pub(crate) seen: Arc<Mutex<Vec<Seen>>>,
 }
 
-/// A maker on a local port that gives each connection the next answer.
 pub(crate) fn stand(answers: Vec<Answer>) -> Stand {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -87,7 +78,6 @@ pub(crate) fn stand(answers: Vec<Answer>) -> Stand {
     Stand { base, seen }
 }
 
-/// A stream of these events, each a JSON `data:` line.
 pub(crate) fn events(events: &[Value]) -> Answer {
     let body: String = events
         .iter()
@@ -126,7 +116,6 @@ fn ask(text: &str) -> Request {
     }
 }
 
-/// One turn of `wire` at the stand-in, as its deltas.
 fn turn(wire: &dyn Wire, stand: &Stand) -> Vec<Delta> {
     let mut deltas = Vec::new();
     let endpoint = endpoint(stand);
@@ -137,7 +126,6 @@ fn turn(wire: &dyn Wire, stand: &Stand) -> Vec<Delta> {
     deltas
 }
 
-/// A maker ilo has no adapter for, with a listing and a stream of its own shapes.
 pub(crate) struct Fake;
 pub(crate) static FAKE: Fake = Fake;
 
@@ -274,7 +262,6 @@ fn a_maker_ilo_has_no_adapter_for_is_one_wire_and_runs_a_whole_conversation() {
         };
         match step {
             Step::Model { turn, request } => remote.turn(turn, request, sender.clone()),
-            // The test is the gate, and the tab says hello.
             Step::Run { id, name, args } => {
                 ran.push((name, args));
                 steps.extend(turns.result(&id, vec![Part::Text("hello".into())], false));
@@ -564,7 +551,6 @@ fn compat_streams_text_thinking_and_calls_whole_at_the_end() {
             + "data: [DONE]\n\n"
     ))]);
     let deltas = turn(&Compat, &stand);
-    // The server named the second call nothing, so it's given an id of its own.
     let unnamed = match &deltas[4] {
         Delta::Call { id, .. } => id.clone(),
         other => panic!("not a call: {other:?}"),
@@ -606,7 +592,6 @@ fn compat_ends_at_the_close_where_a_server_sends_no_done() {
     );
 }
 
-/// What a reader makes of these events and the stream's close.
 fn read(wire: &dyn Wire, events: &[Value]) -> Vec<Delta> {
     let mut reader = wire.reader();
     let mut deltas: Vec<Delta> = events
@@ -617,8 +602,6 @@ fn read(wire: &dyn Wire, events: &[Value]) -> Vec<Delta> {
     deltas
 }
 
-/// A conversation with every kind of item: a thought of `maker`'s and one of another's, what was
-/// said, a call, its result and a message sent with the result.
 fn every_item(maker: &str, signature: &str) -> Request {
     let mut request = ask("Open a.com");
     request.thinking = true;
@@ -981,8 +964,6 @@ fn every_maker_is_called_at_its_own_address_over_tls() {
     );
 }
 
-/// OpenAI's reasoning that came with no encrypted content is no signed reasoning: sent back as
-/// one, its null would be refused (#4538).
 #[test]
 fn openai_reasoning_with_no_encrypted_content_is_not_kept() {
     let deltas = read(
@@ -995,7 +976,6 @@ fn openai_reasoning_with_no_encrypted_content_is_not_kept() {
         !deltas.iter().any(|delta| matches!(delta, Delta::Signed(_))),
         "{deltas:?}"
     );
-    // One kept so before is left out, not sent back with its null.
     let signature = json!({ "id": "rs_1", "encrypted_content": null }).to_string();
     let (_, body) = openai::OpenAi.call("gpt-5", &every_item("openai", &signature));
     let reasoning =
@@ -1003,7 +983,6 @@ fn openai_reasoning_with_no_encrypted_content_is_not_kept() {
     assert!(!reasoning, "{}", body["input"]);
 }
 
-/// A tool's empty answer goes to Anthropic with no empty text block, which it refuses (#4538).
 #[test]
 fn anthropic_sends_an_empty_result_with_no_empty_text() {
     let mut request = every_item("anthropic", "sig");
@@ -1025,8 +1004,6 @@ fn anthropic_sends_an_empty_result_with_no_empty_text() {
     );
 }
 
-/// Anthropic's redacted thinking is kept as its own, and goes back as it came, across a tool's
-/// turn (#4538).
 #[test]
 fn anthropic_keeps_its_redacted_thinking_across_a_call() {
     let deltas = read(
@@ -1055,8 +1032,6 @@ fn anthropic_keeps_its_redacted_thinking_across_a_call() {
     );
 }
 
-/// A turn's cancel ends its stream at once, though its maker has gone quiet, so nothing of a
-/// stopped turn goes on being read (#4538).
 #[test]
 fn a_cancel_ends_a_quiet_stream_at_once() {
     let stand = stand(vec![Answer::Hold(
@@ -1087,8 +1062,6 @@ fn a_cancel_ends_a_quiet_stream_at_once() {
     assert!(cancelled.elapsed() < Duration::from_secs(5));
 }
 
-/// A step that may call no tool lists them all the same, and says so in each maker's own way
-/// (#4538).
 #[test]
 fn a_step_with_no_calls_lists_its_tools_and_lets_none_be_called() {
     let mut request = every_item("anthropic", "sig");
@@ -1107,7 +1080,6 @@ fn a_step_with_no_calls_lists_its_tools_and_lets_none_be_called() {
         body["toolConfig"],
         json!({ "functionCallingConfig": { "mode": "NONE" } })
     );
-    // A step that may call sends none of it.
     request.calls = true;
     let (_, body) = anthropic::Anthropic.call("claude-opus-5-5", &request);
     assert!(body.get("tool_choice").is_none());

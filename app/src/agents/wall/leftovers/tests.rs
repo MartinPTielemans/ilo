@@ -1,6 +1,3 @@
-//! The sweep and the cleanup over a made-up system: processes are numbers in a table, and nothing
-//! is ever signalled.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::CString;
@@ -15,13 +12,10 @@ enum Call {
     Group(u32),
 }
 
-/// The processes there are, each inside the wall or not, and what each starts as it's killed.
 #[derive(Default)]
 struct Fake {
     alive: RefCell<BTreeMap<u32, bool>>,
-    /// Killing the key starts the value, inside the wall.
     starts: BTreeMap<u32, u32>,
-    /// Every kill starts one more, inside: a chain that never ends.
     endless: bool,
     missing: bool,
     unlisted: bool,
@@ -89,19 +83,16 @@ impl System for Fake {
 #[test]
 fn a_sweep_ends_each_one_inside_as_it_is_found_and_walks_until_none() {
     let mut fake = Fake::with(&[(5, true), (6, true), (7, false)]);
-    // 6 starts 8 as it's killed, which the next walk finds.
     fake.starts.insert(6, 8);
     let swept = sweep_by(&fake, &Mark::new());
     assert_eq!(swept, Ok(Swept { ended: 3, walks: 3 }));
     assert_eq!(fake.killed(), [5, 6, 8]);
-    // Each kill follows its own question at once.
     let calls = fake.calls();
     for (at, call) in calls.iter().enumerate() {
         if let Call::Kill(pid) = call {
             assert_eq!(calls[at - 1], Call::Holds(*pid), "{calls:?}");
         }
     }
-    // Each walk lists the processes anew.
     assert_eq!(calls.iter().filter(|call| **call == Call::Pids).count(), 3);
     assert!(fake.alive.borrow().contains_key(&7));
 }
@@ -169,7 +160,6 @@ fn a_start_the_system_doesnt_place_inside_its_wall_ends_its_group_and_starts_not
     let mut missing = Fake::with(&[(40, true)]);
     missing.missing = true;
     assert_eq!(control_by(&missing, Some(&place), 40), Err(refused.clone()));
-    // A wall with no mark can't be told from none.
     let unmarked = Fake::with(&[(40, true)]);
     assert_eq!(control_by(&unmarked, None, 40), Err(refused));
     assert_eq!(unmarked.calls(), [Call::Group(40)]);
@@ -201,7 +191,6 @@ fn a_mark_has_its_shape_never_the_controls_and_is_never_printed() {
     }
 }
 
-/// A folder of the test's own, empty.
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ilo-leftovers-{}-{name}", std::process::id()));
     _ = std::fs::remove_dir_all(&dir);
@@ -259,15 +248,12 @@ fn the_launchs_cleanup_sweeps_each_mark_and_removes_what_started_nothing() {
     let no_folder = Place::make(&root).unwrap();
     std::fs::remove_dir(no_folder.tmp()).unwrap();
     std::fs::write(swept.tmp().join("left.txt"), "a file the task wrote").unwrap();
-    // Not a place's name, so not the cleanup's.
     std::fs::create_dir(root.join("0123")).unwrap();
     let left = left_in(&root);
     assert_eq!(left.len(), 4);
-    // A place made after the list, as a task's own would be.
     let later = Place::make(&root).unwrap();
     let fake = Fake::with(&[(5, true), (6, false)]);
     let mut cleaned = clean_up_by(&fake, &root, &left);
-    // Each place whose mark was swept is named clean, with what its sweep ended.
     cleaned.clean.sort();
     let name = |place: &Place| place.name().unwrap().to_string();
     let mut clean = vec![name(&swept), name(&no_folder)];
@@ -290,7 +276,6 @@ fn the_launchs_cleanup_sweeps_each_mark_and_removes_what_started_nothing() {
             clean: Vec::new(),
         }
     );
-    // Both marks that could be read were swept, and between them they ended the one inside.
     assert_eq!(fake.killed(), [5]);
     let mut names: Vec<_> = std::fs::read_dir(&root)
         .unwrap()
@@ -332,9 +317,6 @@ fn a_place_whose_sweep_isnt_clean_is_kept_for_the_next_launch() {
     std::fs::remove_dir_all(&tasks).unwrap();
 }
 
-/// The sweep on the Mac, around stand-ins only: the system's shell started through ilo's launcher
-/// under rules that allow a mark of the test's own. Nothing outside the test holds its marks, so
-/// nothing else can be ended.
 #[cfg(target_os = "macos")]
 mod mac {
     use std::io::{BufRead, BufReader};
@@ -344,12 +326,10 @@ mod mac {
     use super::*;
     use crate::agents::wall::launch::Rules;
 
-    /// A task's rules as far as marks go: none of ilo's names but the wall's own.
     const MARKED: &str = "(version 1)(allow default)\
         (deny mach-lookup (global-name-prefix \"ilo.mark.\"))\
         (allow mach-lookup (global-name (param \"MARK\")))";
 
-    /// The shell inside the wall marked `mark`, running `script`, and the first line it says.
     fn inside(mark: &Mark, script: &str) -> (Child, String) {
         let rules = Rules {
             text: MARKED.into(),
@@ -378,13 +358,11 @@ mod mac {
     #[test]
     fn a_sweep_ends_what_left_the_group_and_nothing_in_another_wall() {
         let (mark, other) = (Mark::new(), Mark::new());
-        // A job of its own group, which outlives the shell's group being ended.
         let (mut shell, job) = inside(&mark, "set -m; sleep 60 & echo $!; read line");
         let job: u32 = job.parse().unwrap();
         let (mut beside, _) = inside(&other, "echo up; read line");
         assert!(held(shell.id(), &mark) && held(job, &mark));
         assert!(!held(std::process::id(), &mark) && !held(beside.id(), &mark));
-        // `set -m` gave the job a group of its own, so ending the shell's group leaves it running.
         let group = |pid: u32| unsafe { libc::getpgid(pid as libc::pid_t) };
         assert!(group(job) > 0 && group(job) != group(shell.id()));
         let swept = sweep(&mark).unwrap();
@@ -392,7 +370,6 @@ mod mac {
         assert_eq!(shell.wait().unwrap().signal(), Some(libc::SIGKILL));
         assert!(!held(job, &mark));
         assert_eq!(sweep(&mark), Ok(Swept { ended: 0, walks: 1 }));
-        // The other wall's shell is still there.
         assert!(beside.try_wait().unwrap().is_none());
         _ = beside.kill();
         _ = beside.wait();

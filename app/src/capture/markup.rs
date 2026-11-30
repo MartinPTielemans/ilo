@@ -1,29 +1,19 @@
-//! Capture's Edit (#673): marks on what's chosen before it's copied, saved or sent, as Arc's capture
-//! menu's Edit opens the picture for markup. Arc's markup wasn't recorded, so its tools are ours:
-//! a pen, an arrow and a box, in a few colours, with Undo. The marks are kept in the page's
-//! points, drawn by GPUI while they're made and into the picture's pixels once it comes.
-
 use gpui::{Bounds, PathBuilder, PathStyle, Pixels, Point, StrokeOptions, Window, point, px, rgb};
 use image::RgbaImage;
 use lyon::tessellation::{LineCap, LineJoin};
 
 use crate::tokens::capture::markup::{HEAD, WIDTH};
 
-/// What a press on what's chosen draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
-    /// A line where the pointer went.
     Pen,
-    /// A straight line from the press with a head where it's let go.
     Arrow,
-    /// A rectangle from the press to where it's let go.
     Box,
 }
 
 impl Tool {
     pub const ALL: [Tool; 3] = [Tool::Pen, Tool::Arrow, Tool::Box];
 
-    /// Lucide's.
     pub fn glyph(self) -> &'static str {
         match self {
             Tool::Pen => "icons/pencil.svg",
@@ -40,7 +30,6 @@ impl Tool {
         }
     }
 
-    /// For the logs.
     pub fn name(self) -> &'static str {
         match self {
             Tool::Pen => "pen",
@@ -50,13 +39,10 @@ impl Tool {
     }
 }
 
-/// A mark, in the page's points from its view's top left.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
     pub tool: Tool,
-    /// 0xrrggbb.
     pub colour: u32,
-    /// Where the pointer went for the pen; the press and where it is now for the others.
     pub points: Vec<(f32, f32)>,
 }
 
@@ -69,7 +55,6 @@ impl Mark {
         }
     }
 
-    /// The pointer moved to `at` with the button down.
     pub fn to(&mut self, at: (f32, f32)) {
         if self.tool != Tool::Pen {
             self.points.truncate(1);
@@ -77,8 +62,6 @@ impl Mark {
         self.points.push(at);
     }
 
-    /// Whether it's worth keeping once it's let go: a pen's dot is, but an arrow or a box needs
-    /// some length, as a click isn't one.
     pub fn kept(&self) -> bool {
         match (self.tool, self.points.first(), self.points.last()) {
             (Tool::Pen, Some(_), _) => true,
@@ -87,7 +70,6 @@ impl Mark {
         }
     }
 
-    /// The runs of points its stroke follows.
     pub fn lines(&self) -> Vec<Vec<(f32, f32)>> {
         let (Some(&from), Some(&to)) = (self.points.first(), self.points.last()) else {
             return Vec::new();
@@ -113,7 +95,6 @@ impl Mark {
     }
 }
 
-/// Round ends and corners, so a pen's line reads as drawn.
 fn stroke() -> StrokeOptions {
     StrokeOptions::default()
         .with_line_width(WIDTH)
@@ -121,14 +102,12 @@ fn stroke() -> StrokeOptions {
         .with_line_join(LineJoin::Round)
 }
 
-/// Draws `marks` on the window, with the page's view's top left at `origin`.
 pub fn paint(marks: &[Mark], origin: Point<Pixels>, window: &mut Window) {
     for mark in marks {
         for line in mark.lines() {
             let at = |(x, y): (f32, f32)| origin + point(px(x), px(y));
             let mut path = PathBuilder::stroke(px(WIDTH)).with_style(PathStyle::Stroke(stroke()));
             path.move_to(at(line[0]));
-            // A dot is a line as long as nothing, which the round ends draw.
             for &each in line
                 .iter()
                 .skip(1)
@@ -143,14 +122,12 @@ pub fn paint(marks: &[Mark], origin: Point<Pixels>, window: &mut Window) {
     }
 }
 
-/// `png`, the picture of `chosen` in the page's view, with `marks` drawn on it, as a PNG.
 pub fn draw(png: &[u8], marks: &[Mark], chosen: Bounds<Pixels>) -> Option<Vec<u8>> {
     let picture = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
     let picture = picture.into_rgba8();
     let (width, height) = picture.dimensions();
     let scale = width as f32 / f32::from(chosen.size.width).max(1.);
     let mut data = picture.into_raw();
-    // tiny-skia's pixels carry their alpha in their colours.
     for pixel in data.chunks_exact_mut(4) {
         let alpha = u16::from(pixel[3]);
         for channel in &mut pixel[..3] {
@@ -159,7 +136,6 @@ pub fn draw(png: &[u8], marks: &[Mark], chosen: Bounds<Pixels>) -> Option<Vec<u8
     }
     let size = tiny_skia::IntSize::from_wh(width, height)?;
     let mut pixmap = tiny_skia::Pixmap::from_vec(data, size)?;
-    // From the page's points to the picture's pixels.
     let (left, top) = (f32::from(chosen.origin.x), f32::from(chosen.origin.y));
     let transform =
         tiny_skia::Transform::from_row(scale, 0., 0., scale, -left * scale, -top * scale);
@@ -181,8 +157,6 @@ pub fn draw(png: &[u8], marks: &[Mark], chosen: Bounds<Pixels>) -> Option<Vec<u8
                 path.line_to(x, y);
             }
             if line.len() == 1 {
-                // A dot, which the round ends draw: a line a hair long, as tiny-skia drops one
-                // that's none.
                 path.line_to(line[0].0 + 0.01, line[0].1);
             }
             if let Some(path) = path.finish() {
@@ -214,8 +188,6 @@ mod tests {
         out.into_inner()
     }
 
-    /// A mark is drawn where it was made in the page, at the picture's scale: a box at 2× drawn
-    /// round what's chosen's middle, and nothing outside its line.
     #[test]
     fn marks_are_drawn_where_they_were_made() {
         let chosen = Bounds::new(point(px(100.), px(50.)), size(px(200.), px(100.)));
@@ -224,7 +196,6 @@ mod tests {
         let marked = draw(&png(400, 200), &[mark], chosen).unwrap();
         let marked = image::load_from_memory(&marked).unwrap().into_rgba8();
         assert_eq!(marked.dimensions(), (400, 200));
-        // The box's left side, at page x 150, is picture x 100 at 2×.
         assert_eq!(
             marked.get_pixel(100, 100).0,
             [255, 0, 0, 255],
@@ -234,7 +205,6 @@ mod tests {
         assert_eq!(marked.get_pixel(20, 20).0, [255; 4], "outside the box");
     }
 
-    /// An arrow has a head where it's let go, and a click isn't an arrow; a pen's click is a dot.
     #[test]
     fn an_arrow_has_its_head_and_a_click_draws_only_a_dot() {
         let mut arrow = Mark::new(Tool::Arrow, 0, (0., 0.));

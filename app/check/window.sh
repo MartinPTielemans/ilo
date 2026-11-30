@@ -1,42 +1,5 @@
 # check.sh runs this at 40.
-# The page view keeps its margins and GPUI's view fills the window through a resize and full screen,
-# and the window's buttons stay in the header row. A page that goes full screen takes the window
-# with it, and escape or the page leaving brings both back, the page resized once each way, straight
-# to its new size, and its leaving reported once, timed from the page's request to the window's and
-# the UI's steps, going in and out. After the window leaves full screen its page draws again at its
-# new size, and on the Mac a display plugged in while it's full screen keeps it at its size with its
-# page drawn. The window leaving full screen by its green button takes the page
-# out with it and brings back the sidebar and the card, and the page's full screen takes the window
-# again after. A full-screen window's display going away keeps the window and the page together,
-# both full screen or both out, and escape and the page's full screen work after; going away while
-# the page takes the window full screen leaves both windowed. The Space button's menu
-# flips up at the screen's bottom in full screen.
-# Esc in full screen goes to a page that keeps it, and twice or held leaves anyway, and ⌘N in full
-# screen, with the page's keyboard, opens a window that goes full screen too and then opens ⌘T's
-# command bar, whose URL loads there. The command bar opens in full screen and keeps the keyboard
-# when a page commits under it, then
-# gives the keyboard to the new page, and scrolling a long page doesn't stutter. Dragging the
-# window's background moves the window, and the buttons, URL field and rows keep their presses. A
-# double-click there zooms it, and one in the
-# sidebar below the rows opens a new tab. ⌘S, with the page or the UI focused, and the sidebar
-# button hide the sidebar and the window's buttons, and the card takes its place, through a resize;
-# ⌘S brings them back, and the core hears the page moves for each motion and is still after it, or
-# the page goes to its place in one step when the motion is over by its first frame. On the Mac a
-# press in the strip at the hidden sidebar's edge leaves the page the keyboard. The
-# pointer kept at the window's edge brings the hidden sidebar out, and one passing it doesn't, from
-# the right edge too with the sidebar put on the right. A tab opened with the sidebar hidden says
-# so in a toast, a second one bumps it, and a click on it brings the sidebar back. The sidebar's
-# edge drags its width between 164 and 500, stopping at them, and dragged on past half the
-# narrowest it hides the sidebar, keeping its width; a double-click on it puts the width back. A
-# page that hasn't drawn yet shows black, or white with View › Appearance on Light, and with
-# the window widened, the space a page hasn't drawn at its new size shows the page's own
-# background. In a check VM, the sidebar over grey backdrops is the window ilo reckons from its
-# material's and tints' tokens at the user's transparency level, Standard here, on whatever desktop
-# picture is behind it, dark and then light with the Mac's appearance, and View › Appearance turns
-# the light window dark and back.
-# On a hosted Windows runner, at Windows' Text size 110 % the page view keeps its margins.
 
-# A long page that times its frames while it scrolls and puts the numbers in its title.
 page=$(base64 << 'HTML' | tr -d '\n'
 <!doctype html>
 <title>loading</title>
@@ -106,8 +69,6 @@ log="$out/window.log"
 step=0
 rm -f "$saved" "$launch_frame"
 serve
-# An orange page with a blue strip down its right edge that, once it has drawn, stalls for 6 s on
-# its first resize, so the frame it drew before stays up while the window is wider.
 printf '%s' '<!doctype html><title>loading</title>
 <style>html { background: rgb(224 90 0) } div { position: fixed; inset: 0 0 0 auto; width: 60px; background: rgb(0 90 224) }</style>
 <div></div>
@@ -123,17 +84,10 @@ addEventListener("resize", () => {
 requestAnimationFrame(() => setTimeout(() => (armed = true, document.title = "gap ready")));
 </script>' > "$out/site/gap.html"
 url="data:text/html;base64,$page#${site}wait"
-# With the motion GitHub's hosted Mac and Windows reduce, Windows' as "Show animations in Windows"
-# is off on its runner: the sidebar's steps below and the toast recorded below move.
 motion=
 if [ "$(uname)" = Darwin ] || windows; then
   motion=full
 fi
-# The sidebar's rests below measure what the browser takes while nothing draws. On a new profile
-# uBlock Origin writes its selfie about 80 s in, which took 0.8 s of the browser's pool on the Mac,
-# in whichever rest the run had reached (#2502). A user's launches after the first are on it, so on
-# a profile with none a launch first stays until it's written, and quits, which also ends what the
-# write leaves for its store to compact.
 if ublock_selfie; then
   echo "window: the profile has uBlock Origin's selfie"
 else
@@ -147,21 +101,13 @@ exec 3> "$out/drive"
 await_load
 await '^browser: title [0-9]* ready$' || fail "the scrolling page didn't draw"
 
-# The window's buttons sit in the header row, where Arc's do. In full screen they come down with
-# the menu bar instead. They go with the sidebar ("hidden").
 check_buttons() {
   buttons=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout buttons' |
     cut -d' ' -f4-)
   expected="20.0,22.0 43.0,22.0 66.0,22.0"
-  # On Windows they're the system's, in its own title bar (platform/windows/drive.cc).
   { [ "${2:-}" = hidden ] || windows; } && expected="hidden hidden hidden"
   [ "$buttons" = "$expected" ] || fail "$1: the window's buttons are at $buttons, not $expected"
 }
-# capture <png> <shown>: captures the window into png. Under Wayland, sway keeps showing the
-# window's last frame, or its own grey where there was none, until the app's next frame reaches it,
-# so there it captures again until the function shown passes on the capture, 100 captures at most.
-# $tries counts them and $redraw says how long it took (#2336). Not $captures: lib.sh's lists the
-# captures going, which a failure ends.
 capture() {
   wayland=
   [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ] && wayland=1 && start=$(date +%s%N)
@@ -175,21 +121,13 @@ capture() {
   done
   redraw="$(( ($(date +%s%N) - start) / 1000000 )) ms, capture $tries"
 }
-# Waits for a page's full screen $1 (enter or exit) to end in the window and the UI to have placed
-# the page and drawn at the window's new size. Their lines carry the clock the core's and the host's
-# do (drive.mm, tab.cc).
 full_screen_done() {
-  # Off the Mac the window manager has no transition to end, so no "did": laid and drawn end it.
   steps="did laid drawn"
   [ "$(uname)" = Darwin ] || steps="laid drawn"
   for each in $steps; do
     expect "^browser: full screen $1 $each " "a page's full screen $1 had no \"$each\" step"
   done
 }
-# The medians, in milliseconds, of the steps of a page's full screen $3 (enter or exit) in the log's
-# lines $1 to $2: the core's request to the app's report (report), to the window's start
-# (toggle), the window's start to the page placed (placed), to the UI's first frame at the new size
-# (drawn) and to the transition's end (transition), and the request to the first frame and the end.
 full_screen_times() {
   steps=$(sed -n "$1,${2}p" "$log" | awk -v way="$3" '
     function between(name, from, to) {
@@ -215,13 +153,10 @@ full_screen_times() {
       awk -v name="$each" '{ v[NR] = $1 } END { if (NR) printf "%s %.1f, ", name, v[int((NR + 1) / 2)] }'
   done
 }
-# The page's resizes so far, from its title.
 page_resizes() {
   count=$(grep '^browser: title [0-9]* resized ' "$log" | tail -1 | cut -d' ' -f5)
   echo "${count:-0}"
 }
-# The page was resized once since it had been $resizes times, straight to $2 (WxH). Called once the
-# window's transition has ended, so it waits only for the title the page's last resize gave it.
 resized_once() {
   line="resized $((resizes + 1)) times, to $2"
   await "^browser: title [0-9]* $line\$" || true
@@ -231,11 +166,7 @@ resized_once() {
 check_layout "at launch"
 check_buttons "at launch"
 
-# On Windows, moved to a display of another scale, as Windows tells it (WM_DPICHANGED) with its
-# size in pixels kept, the page fills the content area at that scale: its insets, in DIPs, scaled
-# by the new display's, not the old one's (#1823). 100% to 150% and back, then to 125% and back.
 if windows; then
-  # The content's size and the page's rect, in pixels, in $rect.
   page_rect() {
     send layout
     rect=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout' | sed -n \
@@ -269,12 +200,6 @@ PY
   done
 fi
 
-# On Windows, the display's own scale goes up a step and back while the app runs, as Settings'
-# Scale changes it. GPUI's window, a child of the browser window, hears no WM_DPICHANGED of its own,
-# and drew on at the old scale, giving the core a frame for the page in the old scale's points, so
-# the page ran off the window (#1358). Now it lays out at the new scale with its parent, and the
-# page keeps its insets in DIPs. The command bar's window keeps its size in points. The display goes
-# back to its scale even if the run fails.
 if windows; then
   read -r scale_at scale_least scale_most << EOF
 $(python3 -I check/scale.py get)
@@ -283,23 +208,18 @@ EOF
     echo "SKIP: the display's scale is at its largest ($scale_at of $scale_least to $scale_most)"
   else
     run_undo="python3 -I check/scale.py set $scale_at"
-    # The page's insets from $rect, in DIPs: left, bottom, right and top.
     insets() {
       set -- $rect
       echo "$3 $4 $(($1 - $3 - $5)) $(($2 - $4 - $6))"
     }
-    # Whether the insets $1 and $2 are the same, to a DIP, as the core floors the content's size.
     same_insets() {
       echo "$1 $2" | awk '{ for (i = 1; i <= 4; i++) if ((d = $i - $(i + 4)) > 1 || d < -1) exit 1 }'
     }
-    # The overlays' sizes in points, in $bar.
     bar_now() {
       send overlays
       bar=$(grep '^browser: overlays shown ' "$log" | tail -1 | cut -d' ' -f4- |
         sed 's/ at [0-9-]*,[0-9-]*//g')
     }
-    # Lays out until the page is inset by $1 and the content isn't $2 in DIPs, for up to 10 s, as
-    # the UI lays out once it has heard the scale.
     page_inset() {
       for _ in $(seq 20); do
         page_rect
@@ -341,15 +261,7 @@ EOF
   fi
 fi
 
-# A page shows black until its first frame while websites are told the appearance is dark, and
-# white while it's light, as Arc's does, with View › Appearance on each in turn; its tab is loading
-# from the start. The page's w opens one whose server never answers, so it never commits. Its URL
-# shows, as Chrome's does for a tab a page opened, until the tab's first, empty document is touched,
-# when Chrome hides it. That's at once in most runs and not for seconds in some (#2215).
-# A page already waiting as the appearance changes keeps its colour on the Mac until it draws, so
-# each colour gets a page opened after it.
 first=$(today)
-# Whether the colour "r g b" is black, or white with $2 light, as near as the capture keeps them.
 unpainted() {
   set -- $1 $2
   case $4 in
@@ -388,12 +300,6 @@ expect '^browser: appearance automatic$' \
   "View › Appearance › Automatic didn't give back the system's appearance"
 send click $page_point
 
-# 300 trackpad events of 10 points, 8 ms apart. X11's events carry no distance, so the Linux driver
-# turns the wheel, which Chromium scrolls 120 points a notch there: 25 notches, five at a time.
-# Chromium hands a page one wheel event at a time and merges those that queue meanwhile, capping a
-# merged one at the page's height (LimitScrollDeltaToScrollerSize), as Chrome does. In a slow
-# session the 25 at once came as one notch and 24 merged, and the page stopped at its height, 779
-# points (#2256). Five, 600 points, stay under it.
 if [ "$(uname)" = Linux ]; then
   for to in 600 1200 1800 2400 3000; do
     send scroll $page_point 1 5
@@ -403,14 +309,11 @@ else
   send scroll $page_point 10 300
 fi
 expect '^browser: title [0-9]* frames' "scrolling didn't move the page"
-# The page says its count after each pause of 300 ms, so the last is the whole scroll's.
 await '^browser: title [0-9]* frames .* scrolled 3000$' || true
 timing=$(grep '^browser: title [0-9]* frames' "$log" | tail -1 | sed 's/^browser: title [0-9]* //')
 echo "$timing" | grep -q ' scrolled 3000$' || fail "the page didn't scroll by exactly 3000 points: $timing"
 frames=$(echo "$timing" | sed 's/^frames \([0-9]*\) .*/\1/')
 slow=$(echo "$timing" | sed 's/.* slow \([0-9]*\) .*/\1/')
-# A VM's display runs at 60 Hz and its frames come when the host gives it time, so only a Mac's own
-# screen can judge the scroll, and a VM reports it, as Linux's headless session does.
 if [ "$(uname)" = Linux ]; then
   timing="$timing, in a headless session, not judged"
 elif windows; then
@@ -424,20 +327,12 @@ fi
 send resize 1000 700
 check_layout "after a resize"
 check_buttons "after a resize"
-# Widened, the space a page hasn't drawn yet shows the page's own background, as Arc's does, not
-# the colour of a page before its first paint: the frame the page drew before stays at its old
-# size, its blue strip 200 to the left, until the page draws at the new size. Blue at the new right
-# edge means the page drew, or its frame was stretched to fill, either way leaving no gap.
 send key g
 expect "^browser: tab [0-9]* opened by $first in the foreground\$" "the page didn't open gap.html"
 tab=$(grep '^browser: tab [0-9]* opened by' "$log" | tail -1 | cut -d' ' -f3)
 await "^browser: title $tab gap ready\$" || fail "gap.html didn't draw"
-# Its layout was checked after the resize above: the Mac keeps the page it left at its old size
-# in the layout's list, which check_layout would read.
 send resize 1200 700
 expect '^browser: drawn at 1200x700$' "the window didn't draw widened over gap.html"
-# Under Wayland the UI lays out the new size before the window shows a frame at it, and until it
-# does, sway's own grey, 63 63 63, fills the rest of the width sway gave it.
 widened() { [ "$(pixel "$1" 0.97 0.5)" != "63 63 63" ]; }
 capture "$out/resize-gap.png" widened
 grep -q "^browser: title $tab gap drew\$" "$log" && fail "gap.html drew at the new size before the capture"
@@ -456,11 +351,6 @@ expect_tabs "$first" "$first" "after closing gap.html"
 send resize 1000 700
 check_layout "after narrowing the window back"
 send click $page_point
-# The window's resize border, about 3 outside its edge (Dia), is AppKit's to track, as for any
-# resizable window. Whether AppKit takes a drag the driver posts there only a Mac's run tells: a
-# drag from 2 outside the right edge either widens the window by 100 or leaves it, and the run
-# says which. On Wayland the border is the compositor's, and the driver puts the pointer only over
-# the app's own surfaces, so there's no drag to post (#1572).
 if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
   edge="on Wayland the window's border is the compositor's, which the driver can't reach"
 else
@@ -480,8 +370,6 @@ else
 fi
 send fullscreen
 expect '^browser: window entered full screen$' "the window didn't go full screen"
-# Once there, it says how to leave, at the card's top right, as Arc's does, in Chrome's words off the
-# Mac (#772).
 note='To exit full screen, press ⎋\.'
 { windows || [ "$(uname)" = Linux ]; } && note='Press Esc to exit full screen'
 expect "^browser: toast shown $note\$" "full screen didn't say how to leave"
@@ -495,7 +383,6 @@ send state
 ../tools/window-screenshot.sh "$pid" "$out/fullscreen.png" || fail "no window to capture"
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar in full screen"
-# The footer is at the screen's bottom in full screen, so the Space button's menu flips up over the pointer.
 post click $(sed -n 's/^browser: space button in window [0-9]* at //p' "$log" | tail -1)
 plus="New Space…, New Folder…, New Split View, New Board, New Note, $(plus_adds)"
 expect "^browser: menu shown \(.*, \)\{0,1\}$(cased "$plus")\$" \
@@ -507,7 +394,6 @@ top=$(grep '^browser: menu window at' "$log" | tail -1 | cut -d' ' -f5 | cut -d,
 ../tools/window-screenshot.sh "$pid" "$out/fullscreen-menu.png" || fail "no window to capture"
 send key escape
 expect '^browser: menu closed$' "escape didn't close the Space button's menu in full screen"
-# The Space button's menu took the keyboard for the UI, and the page's keys below need it back.
 send click $page_point
 send state
 in_browser RenderWidgetHostViewCocoa "after a click on the page under the closed Space button's menu"
@@ -516,16 +402,12 @@ expect '^browser: window left full screen$' "the window didn't leave full screen
 check_layout "after full screen"
 check_buttons "after full screen"
 
-# A page that goes full screen takes the window with it, and escape brings both back. The app
-# knows before the window resizes, so the page is laid out once each way, at the window's new size,
-# and the transition shows no frame of the other layout.
 resizes=$(page_resizes)
 send key f
 asked=$step
 expect '^browser: page entered full screen$' "the page didn't go full screen"
 expect '^browser: window entered full screen$' "the window didn't go full screen with the page"
 check_layout "with the page full screen" fills
-# From the key on, as check_layout sends a command of its own.
 logged "^browser: toast shown $note" "$asked" &&
   fail "a page's full screen showed the window's note on leaving it"
 resized_once "going full screen" "$content"
@@ -537,7 +419,6 @@ expect '^browser: window left full screen$' "the window didn't leave full screen
 check_layout "after the page's full screen"
 check_buttons "after the page's full screen"
 resized_once "leaving full screen by escape" "${view#* }"
-# So does the page leaving full screen itself, which Chrome tells of twice and the app hears once.
 resizes=$(page_resizes)
 send key f
 expect '^browser: page entered full screen$' "the page didn't go full screen again"
@@ -553,27 +434,18 @@ left=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -c '^browser: page l
 check_layout "after the page left full screen itself"
 resized_once "the page leaving full screen itself" "${view#* }"
 
-# The window leaving full screen by its green button, as ⌃⌘F and its display going away do, takes
-# the page out with it, as Chrome's does, and the sidebar and the card come back (#415). The page's
-# full screen then takes the window again, and escape brings both back. The empty sidebar's colour,
-# where the page would be if it still filled the window, is the same as before each time.
 windowed=$content
 sidebar_at="$(awk -v w="$width" 'BEGIN { print 110 / w }') 0.6"
-# Just inside the page view's left edge, the page's own margin.
 page_at="$(awk -v x="${view%%,*}" -v w="$width" 'BEGIN { print (x + 4) / w }') 0.6"
-# Colours $1 and $2 differ by more than 8 in a channel.
 differ() {
   echo "$1 $2" | awk '{ for (i = 1; i <= 3; i++) if ($i - $(i + 3) > 8 || $(i + 3) - $i > 8) exit 0; exit 1 }'
 }
-# The windowed frame is on screen in capture $1: the sidebar isn't the page beside it. Until then
-# the page fills the window where the sidebar is.
 windowed_shown() { differ "$(pixel "$1" $sidebar_at)" "$(pixel "$1" $page_at)"; }
 capture "$out/before-green-button.png" windowed_shown
 [ -z "$wayland" ] || windowed_shown "$out/before-green-button.png" ||
   fail "before the green button, with the window laid out windowed, the page still covers the sidebar after $redraw"
 redraws=${redraw:+"before the green button $redraw"}
 sidebar=$(pixel "$out/before-green-button.png" $sidebar_at)
-# The sidebar in capture $1 has its colour from before, within 8 in each channel.
 sidebar_back() {
   sidebar_now=$(pixel "$1" $sidebar_at)
   ! differ "$sidebar_now" "$sidebar"
@@ -610,14 +482,6 @@ sidebar_back "$out/green-button-again.png" ||
   fail "after the page's next full screen the sidebar is $sidebar_now, not $sidebar: the page still covers it"
 [ -z "${redraws:-}" ] || echo "window: under Wayland the windowed frame reached the capture $redraws"
 
-# The page's window full screen on a second display, the main one, as for a video on an external
-# monitor, and the display going away, then and again as the window leaves full screen: the window
-# and the page stay together. AppKit keeps the window full screen on the other display, with the
-# page, or takes it out, and the page with it, and the sidebar and the card come back. From there
-# escape and the page's full screen work. The check VM's AppKit keeps the window full screen, and
-# finishes a way out it started, but on the owner's Mac it took the window out without finishing,
-# and the page stayed laid out full screen, for good (#415).
-# The Mac's is the main display, at 0 0; sway's an output beside the session's.
 second_display() {
   send display add 1280 800 main
   added=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: display ')
@@ -633,8 +497,6 @@ second_display() {
   check_layout "with the page full screen on the second display" fills
   [ "$content" = 1280x800 ] || fail "the page took the window full screen at $content, not on the second display"
 }
-# Waits up to $3 tenths of a second (100) for a line matching $1 logged since command $from, else
-# fails with $2.
 expect_from() {
   for _ in $(seq ${3:-100}); do
     sed -n "/^browser: drive $from: /,\$p" "$log" | grep -q "$1" && return 0
@@ -642,8 +504,6 @@ expect_from() {
   done
   fail "$2"
 }
-# The display went away $1, and the window and the page are together, and leave and take full
-# screen together. $2 names the captures. AppKit's lines count from command $from.
 together() {
   expect '^browser: display removed$' "the second display didn't go away $1"
   send layout
@@ -659,18 +519,12 @@ together() {
     expect_from '^browser: page left full screen$' "the page stayed full screen as its window left it, its display gone $1"
     expect_from '^browser: title [0-9]* fullscreen 0$' "the page's document stayed full screen as its window left it, its display gone $1"
   fi
-  # sway puts a window that leaves full screen back where it was, here on the display that went and
-  # off the one left, and under Wayland ilo can't place its windows: a user moves it back.
   [ -z "${WAYLAND_DISPLAY:-}" ] || send place $frame
   windowed_again "$1" "$2"
 }
-# After the page's display went away $1, the window is windowed with its sidebar and card back, and
-# the page takes it full screen and escape brings both back. $2 names the captures.
 windowed_again() {
   check_layout "after the page's display went away $1"
   check_buttons "after the page's display went away $1"
-  # As the window's way out ends, macOS can make another app active, and the app takes it back
-  # (host.mm). The sidebar's material is the active window's only once it has.
   for _ in $(seq 30); do
     [ "$active" = 1 ] && break
     sleep 0.1
@@ -697,8 +551,6 @@ windowed_again() {
     fail "after the page's next full screen the sidebar is $sidebar_now, not $sidebar: the page still covers it"
 }
 if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  # sway takes a window full screen and out in one step, with no way in or out for the display to
-  # go during, so those steps are the Mac's.
   send order
   frame=$(grep '^browser: frame window 1 ' "$log" | tail -1 | cut -d' ' -f5-)
   second_display
@@ -727,10 +579,6 @@ else
   expect '^browser: full screen exit will ' "escape didn't start taking the window out of full screen on the second display"
   send display remove
   together "as the window left full screen" display-gone-leaving
-  # The display going away while the page is still taking the window there. AppKit finishes the way
-  # in some seconds later on the other display, where the page didn't ask to be, and the page's full
-  # screen ends with the window's there, rather than aborting the Dev engine in Chrome's controller
-  # (#420). An AppKit that gives up on the way in instead leaves both windowed too.
   send display add 1280 800 main
   added=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: display ')
   [ "$added" = "browser: display added at 0 0 1280 800" ] ||
@@ -748,22 +596,14 @@ else
   send place $frame
 fi
 
-# Full screen holds up (Arc's release notes): once the window leaves full screen its page draws
-# again at its new size, not a frame from before or nothing, and on the Mac a display plugged in
-# while it's full screen, and taken out again, leaves it full screen at its size with its page
-# drawn. The page is blue in a card narrower than 900 and orange in a wider one, so a capture says
-# which size it last drew at.
 printf '%s' '<title>sized</title><style>body{margin:0;background:#3366cc}
 @media (min-width:900px){body{background:#cc6633}}</style>' > "$out/site/sized.html"
-# Whether capture $1, at the page's middle, is "r g b" $2 within 16 a channel, as a display's colour
-# profile moves it.
 drawn_as() {
   seen=$(pixel "$1" 0.6 0.5)
   set -- $seen $2
   [ $(($1 > $4 ? $1 - $4 : $4 - $1)) -le 16 ] && [ $(($2 > $5 ? $2 - $5 : $5 - $2)) -le 16 ] &&
     [ $(($3 > $6 ? $3 - $6 : $6 - $3)) -le 16 ]
 }
-# Captures the window as $1 until the page shows "r g b" $2, for up to 2 s, else fails saying $3.
 await_drawn() {
   for _ in $(seq 20); do
     ../tools/window-screenshot.sh "$pid" "$out/$1.png" || fail "no window to capture"
@@ -807,18 +647,11 @@ send fullscreen
 expect '^browser: window left full screen$' "the window didn't leave full screen with the sized page"
 check_layout "after full screen with the sized page"
 await_drawn sized-left "$blue" "after leaving full screen"
-# The runs after this one drive the page from before, which closing the sized page shows again.
 send key w cmd
 expect "^browser: selected $shown_before\( in .*\)\{0,1\}\$" "closing the sized page didn't show the page before it"
-# Where it was before, as the display's coming and going can leave it elsewhere.
 [ -z "${frame:-}" ] || send place $frame
 send click $page_point
 
-# A page's full screen timed three times each way, entered by a key as a video's button is and left
-# by the page, as its button leaves, and then by escape. The steps run from the core's line to the
-# window's and the UI's, and the checks wait for the last of them. Each key also waits for the page
-# to have heard the change before it: until it has, its document is still in the full screen it's
-# leaving, or not yet in the one it's entering, and requestFullscreen or exitFullscreen does nothing.
 page_heard() {
   expect "^browser: title [0-9]* fullscreen $1\$" "the page didn't hear its full screen $2"
 }
@@ -849,7 +682,6 @@ enter_ms=$(full_screen_times "$timed_from" "$timed_to" enter)
 exit_ms=$(full_screen_times "$timed_from" "$((timed_escape - 1))" exit)
 escape_ms=$(full_screen_times "$timed_escape" "$timed_to" exit)
 
-# Chromium makes its window key when a new page's view replaces the focused one.
 send key n
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
@@ -861,10 +693,6 @@ expect '^browser: command bar hidden$' "escape didn't close the command bar afte
 send state
 in_browser RenderWidgetHostViewCocoa "after the command bar closed over a page that committed under it"
 
-# The window's background moves the window, as a title bar does: the header row outside its
-# buttons, the sidebar below the rows and the card's margins. The buttons, the URL field and the
-# rows and the Space's name keep their presses. Each drag moves 5 points, about a pointer's first step. Posted events
-# don't move the window itself: the window server follows the real pointer.
 moves=0
 drag() {
   send drag "$1" "$2" $(($1 + 5)) "$2"
@@ -882,27 +710,15 @@ drag 110 64 stays "the URL field"
 drag 110 112 stays "the Space's name"
 drag 110 195 stays "a tab's row"
 drag 110 400 moves "the empty sidebar"
-# On Windows the frame keeps the top 8 points, Windows' resize border (platform/windows/host.cc's
-# FrameHit), as Windows' windows resize by theirs. The card starts where that ends, as
-# design/tokens.toml's card-inset is 8, so no margin over the card is left to move the window by
-# there.
 if windows; then
   drag 600 5 stays "the frame's top edge, which resizes"
 else
-  # Not nearer the top: KWin maximizes a window moved with the pointer within 5 pixels of the
-  # screen's top, its quick-maximize zone, as it does under a hand.
   drag 600 6 moves "the card's top margin"
 fi
-# Down the margin, not across it: the press is 4 from the window's edge and a move starts 4 from
-# its press (DRAG_START), so 5 to the right would end past the edge, where the Mac's driver posts
-# nothing (#4076).
 send drag $((width - 4)) 300 $((width - 4)) 305
 count=$(grep -c '^browser: window move$' "$log" || true)
 [ "$count" -gt "$moves" ] || fail "a drag on the card's right margin didn't move the window"
 moves=$count
-# A double-click there does what System Settings › Desktop & Dock says a title bar's does: zoom,
-# unless it's set to something else. Sway, the Wayland session's compositor, maximizes no window:
-# its windows tile or float, so there's no zoom to see.
 action=$(defaults read -g AppleActionOnDoubleClick 2>/dev/null || echo Maximize)
 if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
   zoom="isn't checked, since sway maximizes no window"
@@ -910,8 +726,6 @@ if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
 elif [ "$action" = Maximize ]; then
   send doubleclick 115 24
   expect '^browser: window zoomed 1$' "a double-click on the header didn't zoom the window"
-  # On Windows the UI lays out at the maximized size after Windows has zoomed the window, and a
-  # press before it draws there is lost.
   ! windows || expect '^browser: drawn at ' "the UI didn't draw the zoomed window"
   # A click on the same spot within the double-click time (500 ms by default) goes on counting, so
   # the second pair would be a third and fourth click, which no title bar takes for a double-click.
@@ -929,9 +743,6 @@ expect '^browser: command bar shown$' "a double-click on the empty sidebar didn'
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"
 
-# ⌘S hides the sidebar, with the page focused or the UI, and the card takes its place, 8 in from
-# every side, as the window's buttons go. ⌘S and the sidebar button bring both back.
-# toggle <from> <hidden|shown> <what>: waits for the sidebar to finish moving after the command.
 toggle() {
   expect "^browser: command toggle-sidebar via $1\$" "$3 didn't reach the UI"
   expect "^browser: sidebar $2\$" "$3 didn't leave the sidebar $2"
@@ -944,13 +755,6 @@ toggle() {
   fi
   [ -z "$one_step" ] || one_step_rested
 }
-# moved <what> <hidden|shown>: the sidebar's motion moved the page's frame every step, so the core
-# heard the page moves before the first and is still after the last (issue #166). A check can't see
-# the jiggle that stops. Not for docking the sidebar out, which takes its place in one frame. Before
-# toggle, whose layout starts a new driver step that both lines precede.
-# A motion is over by its first frame when that frame comes later than the motion's length, as a
-# slow runner's can (#3736): the page goes to its place in one step, with none for the core to hear
-# of. Then toggle sees that the page was resized only to where it rests (one_step_rested).
 one_step=
 moved() {
   motion_from=${view#* }
@@ -962,8 +766,6 @@ moved() {
     one_step=$1
   fi
 }
-# Once toggle has laid out the page at rest: the motion moved, but the core wasn't told it moves,
-# and the page was resized straight to where it rests, from where it was. A size between is #166.
 one_step_rested() {
   motion_rest=${view#* }
   expect "^browser: title [0-9]* resized [0-9]* times, to $motion_rest\$" \
@@ -977,19 +779,13 @@ one_step_rested() {
   one_step=
 }
 send click $page_point
-# Where the page rests before the first ⌘S, which moved reads.
 check_layout "before ⌘S"
 send key s cmd
-# The capture waits for a line, not a time, so it lands in the motion if the motion outlasts the
-# capture, and just after it if not.
 expect '^browser: \(page moving 1\|sidebar hidden\)$' "⌘S with the page focused didn't move the sidebar"
 ../tools/window-screenshot.sh "$pid" "$out/sidebar-moving.png" || fail "no window to capture"
 moved "⌘S with the page focused" hidden
 toggle page hidden "⌘S with the page focused"
 ../tools/window-screenshot.sh "$pid" "$out/sidebar-hidden.png" || fail "no window to capture"
-# A press in the strip at the hidden sidebar's edge isn't a press in the UI: the strip brings the
-# sidebar out on hover alone, so the page keeps the keyboard. The Mac's driver names the page's
-# view; on Linux the strip is also the band that resizes the window.
 if [ "$(uname)" = Darwin ]; then
   send click 1 400
   send state
@@ -1009,7 +805,6 @@ send click 93 24
 toggle sidebar hidden "a click on the sidebar button"
 send key s cmd
 toggle ui shown "⌘S after the sidebar button"
-# The page stays inset through a resize while the sidebar is hidden.
 send resize 900 600
 send key s cmd
 toggle ui hidden "⌘S in a smaller window"
@@ -1018,14 +813,7 @@ check_layout "after a resize with the sidebar hidden" inset
 send key s cmd
 toggle ui shown "⌘S after a resize"
 
-# With the sidebar hidden, the pointer at the window's left edge brings it out over the page in a
-# window of its own, which takes clicks and leaves the keyboard to the browser window, and the
-# pointer well past it sends it away. A click on its sidebar button, or ⌘S, docks the sidebar.
-# check_reveal <what> [shown [width]]: the reveal's window covers the left edge, its panel 228 wide
-# or <width>, or there's none.
 check_reveal() {
-  # The UI logs its rest before the host takes its window in from the spring's overshoot, a turn
-  # of the run loop later, so a layout or two may still see the wider window.
   for _ in $(seq 10); do
     send layout
     child=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout child' |
@@ -1038,22 +826,13 @@ check_reveal() {
   done
   fail "$1: the reveal's window is at ${child:-none}, not ${expected:-none}"
 }
-# reveal_at_edge <what> [from]: the pointer comes onto the window's edge and moves along it, and the
-# sidebar comes out, which is looked for from the first move, or from command <from>: the wait the
-# pointer starts at the edge can be over before the next move is sent. At x 0, where a hand pushed
-# to the edge is (#3219).
 reveal_at_edge() {
   local from=${2:-$((step + 1))}
   send move 0 300
   send move 0 306
   expect '^browser: reveal shown$' "$1" "$from"
 }
-# On Linux the band 3 in from the window's left and right edges resizes it, and between the
-# corners it's the UI's, which hears the pointer there for the hidden sidebar (#3219).
 if [ "$(uname)" = Linux ]; then
-  # The cursor over it is the one Chromium's band showed, w-resize: the display's pointer there,
-  # drawn into a capture, isn't the arrow it is 20 further in, over the same empty sidebar.
-  # cursor_crop <x> <y> <name>: the 24 by 24 under the display's pointer from its hotspot down.
   cursor_crop() {
     send warp "$1" "$2"
     POINTER=1 ../tools/window-screenshot.sh "$pid" "$out/$3.png" || fail "no window to capture"
@@ -1072,18 +851,7 @@ if [ "$(uname)" = Linux ]; then
 fi
 send key s cmd
 toggle ui hidden "⌘S before the reveal"
-# overshoot: in a window away from the screen's edge, which doesn't stop the pointer, one flung at
-# the window's edge overshoots it out of the window, and back in the strip within a second it has
-# moved in the edge, as one the screen's edge stopped would have, and the sidebar comes out
-# (#3989). Gone on out, as to another window or display, and back only later, it has come in
-# afresh. The sleeps are for nothing to happen, which no line marks: past the second, and the
-# reveal's 100 ms wait.
 overshoot() {
-  # A hand's moves on their way to the edge, heard twice in the strip: on Linux and Windows the
-  # pointer over the page is Chromium's, and one heard once there may have jumped onto the page.
-  # Recorded, for a look at the sidebar coming out (overshoot.mp4).
-  # The strip is the one the page, the whole window with the sidebar hidden, leaves the UI at the
-  # window's side (shell.edge-strip, the core's kPageEdgeStrip): x 0 up to its width.
   send layout
   sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout content' |
     grep -q ', WebContentsViewCocoa [0-9]*,' ||
@@ -1104,7 +872,6 @@ overshoot() {
   recorded
   send move 200 300
   send move 250 300
-  # On Linux the pointer over the page is Chromium's, and the panel goes as the pointer leaves it.
   [ "$(uname)" = Linux ] || send move 600 300
   expect '^browser: reveal hidden$' "the pointer past the sidebar out after an overshoot didn't send it away"
   send move 400 300
@@ -1119,10 +886,6 @@ overshoot() {
     fail "the pointer back at the window's edge 1.2 s after passing out across it brought the sidebar out"
 }
 if [ "$(uname)" = Linux ]; then
-  # A press in the band at the left edge and a drag sizes the window from there, as a hand's
-  # does, its right edge kept: in by 40, then back out. With the sidebar hidden, a straight press
-  # and drag has no move along the edge, so the sidebar stays in.
-  # sized <dx> <what>: the drag from x 1 by <dx> left the window's left edge <dx> further right.
   sized() {
     send order
     was=$(grep '^browser: frame window 1 ' "$log" | tail -1 | cut -d' ' -f5-)
@@ -1139,34 +902,27 @@ if [ "$(uname)" = Linux ]; then
   sized 40 "a drag in from the band at the window's left edge"
   none_since '^browser: reveal waits$' "$from" ||
     fail "a press and drag in the band at the window's left edge brought the sidebar out"
-  # The window's left edge is 40 in from the screen's, which doesn't stop the pointer.
   overshoot
   from=$((step + 1))
   sized -40 "a drag out from the band at the window's left edge"
   none_since '^browser: reveal waits$' "$from" ||
     fail "a press and drag in the band at the window's left edge brought the sidebar out"
 elif windows; then
-  # Its window's left edge in from the screen's, by its invisible resize border and 40, and back.
   send order
   frame=$(grep '^browser: frame window 1 ' "$log" | tail -1 | cut -d' ' -f5-)
   send place $(echo "$frame" | awk '{ print $1 + 40, $2, $3 - 40, $4 }')
   overshoot
   send place $frame
 else
-  # The Mac's driver sends no exit as a move leaves the window, so the app never hears it leave.
   echo "SKIP: the overshoot at the window's edge, as the Mac's driver can't move the pointer out (#4076)"
 fi
 send move 400 300
-# The pointer has to move a few points up or down at the edge and stay a moment: one jumping
-# there, or passing it, doesn't bring the sidebar out.
 send move 0 300
 none_while '^browser: reveal waits$' || fail "the pointer jumping to the window's edge brought the sidebar out"
 step=$((step + 1))
 passed=$step
 echo "move 0 306" >&3
 send move 400 300
-# Over the page the shell hears no moves on Linux and Windows, as the page is Chromium's window, but
-# it hears the pointer leave its own for it, which ends the wait (Shell::leave_listener).
 reveal_at_edge "the pointer at the window's edge didn't bring the sidebar out"
 [ "$(sed -n "/^browser: drive $passed: /,\$p" "$log" | grep -c '^browser: reveal shown$')" = 1 ] ||
   fail "the pointer passing the window's edge brought the sidebar out"
@@ -1174,11 +930,6 @@ check_reveal "with the sidebar out" shown
 check_layout "with the sidebar out" inset
 check_buttons "with the sidebar out" hidden
 ../tools/window-screenshot.sh "$pid" "$out/sidebar-reveal.png" || fail "no window to capture"
-# The panel's edge drags the width too, inside its own 10 (#3942). Pressed 5 in and held, the panel
-# follows the pointer out over the page, its window with it, and stays out; let go over it, it
-# keeps the width, the docked sidebar's, and the page doesn't move. Dragged back to 228, the pointer
-# is still on it: a double-click would leave a real pointer (Windows') at 328, over the page once the
-# width is back, and the panel would rightly go.
 send press 228 300
 send dragto 278 300
 send dragto 328 300
@@ -1196,8 +947,6 @@ check_reveal "with the edge of the sidebar out put back" shown
 send move 200 300
 send move 250 300
 if [ "$(uname)" = Linux ]; then
-  # On Linux the pointer over the page is Chromium's, which the shell doesn't hear, so the panel
-  # has no hold zone there and goes as the pointer leaves it (platform/linux/reveal_window.rs).
   expect '^browser: reveal hidden$' "the pointer leaving the sidebar out didn't send it away"
 else
   check_reveal "with the pointer in the hold zone past the sidebar out" shown
@@ -1215,8 +964,6 @@ reveal_at_edge "the pointer at the edge didn't bring the sidebar out again"
 send key s cmd
 toggle ui shown "⌘S with the sidebar out"
 check_reveal "with the sidebar docked by ⌘S"
-# Settings › Tabs & Spaces' edge switch off (#1636): the pointer moving along the edge of the
-# window with its sidebar hidden brings nothing out, and ⌘S still shows it. On again after.
 send menu Settings…
 expect '^browser: settings shown ' "Settings… didn't show Settings"
 settings_drew
@@ -1252,9 +999,6 @@ settings_drew "Tabs & Spaces"
 in_sight "switch edge reveals sidebar" || fail "Settings didn't draw the edge's switch"
 send clickkey $at
 expect '^browser: edge reveals sidebar on$' "a click on the edge's switch didn't turn it on again"
-# The sidebar on the right, picked in Settings as a user does, comes out from the window's last
-# column, where on Linux the band at the right edge is the UI's too (#3219). Back on the left after.
-# Sidebar position is Window's (#4092).
 send clickkey $(drawn "toolbar Window")
 expect '^browser: settings tab Window$' "a click on Window didn't show its section"
 settings_drew Window
@@ -1283,11 +1027,6 @@ send clickkey $at
 expect '^browser: sidebar on the left$' "a click on Left's drawing didn't move the sidebar back"
 send key w cmd
 expect '^browser: settings hidden$' "⌘W didn't hide Settings"
-# ⌥ pressed and let go alone brings the hidden sidebar out with the pointer over the page, which
-# keeps it out, and again sends it away. ⌥ held with ⌘, as for a shortcut, or let go after a key,
-# as for a typed character, doesn't, and with the sidebar docked it does nothing.
-# On Windows ⌥ is Alt, which the driver presses alone as winalt: its alt is the Mac's ⌥, Ctrl+Alt
-# there, as AltGr is. The key after it there is Shift, as Alt+← goes back.
 alone=alt
 after_key() { send key left alt; }
 if windows; then
@@ -1308,8 +1047,6 @@ expect '^browser: reveal by option$' "⌥ pressed alone didn't bring the hidden 
 expect '^browser: reveal shown$' "⌥ didn't bring the sidebar's panel out"
 check_reveal "with the sidebar out for ⌥" shown
 ../tools/window-screenshot.sh "$pid" "$out/sidebar-option.png" || fail "no window to capture"
-# Only the panel ⌥ brought out, still out, goes away for it: one the pointer took away would come
-# out again.
 send move 650 320
 send flags $alone
 send flags
@@ -1328,8 +1065,6 @@ fi
 send flags $alone
 after_key
 send flags
-# The same with the page focused, whose keys on X11 GPUI doesn't hear, so the core tells of its ⌥,
-# and on the Mac come through the app again when the page doesn't use them.
 send click $page_point
 in_browser RenderWidgetHostViewCocoa "after a click on the page with the sidebar hidden"
 send flags $alone
@@ -1351,25 +1086,11 @@ send key s cmd
 toggle page shown "⌘S from the page after ⌥"
 none_since '^browser: reveal by option$' "$after_page_key" ||
   fail "⌥ let go after a key with the page focused brought the sidebar out"
-# A shortcut the page hands back hides the row under the pointer until it moves, and the sidebar
-# out, by the edge or by ⌥, hears that move in its own window, so its row under the pointer shows
-# its hover (#2133). While it rests out, the browser takes about the CPU it takes docked: the two
-# windows drawing the sidebar's list each asked the other for a frame, on and on, which took about
-# 0.65 s of CPU in 4 s on GitHub's hosted Mac, against 0.1 s once fixed.
-# hover_out <what>: the pointer on the first tab's row of the sidebar out draws its hover.
 hover_out() {
   send move $(row 0)
   expect '^browser: hover tab [0-9]* ' "$1 didn't draw the hover of the row under the pointer"
 }
-# drawing_procs [extensions]: "<seconds>\t<command line>\t<pid>" of each process of what draws, and
-# with "extensions" the extensions' processes the sums leave out, for naming. uBlock Origin works
-# when it will, which isn't the windows' drawing measured here: its background page, in an
-# extension's process, took about 0.8 s of 4 s on Wayland, and what it asks of the browser runs in
-# Chromium's worker pools and IO threads, where it took 1.6 s of 4 s on Wayland while neither window
-# drew a frame (#2400). On Linux the threads say what they are, so those are left out of every
-# process; elsewhere only the extension's process is.
 drawing_procs() {
-  # What a process to leave out has on its command line; with "extensions", what none has.
   local leave=--extension-process
   [ "${1:-}" != extensions ] || leave=--not-a-flag-of-chromiums
   if windows; then
@@ -1392,16 +1113,10 @@ drawing_procs() {
       $1 = ""; $2 = ""; sub(/^ +/, ""); printf "%.2f\t%s\t%s\n", s, $0, p }'
   fi
 }
-# renderer_cpu: "<pid> <seconds> <extension or other>" of each renderer, the extensions' too, by
-# the same count as drawing_procs. Its command line names no page, so no page's address goes in
-# the log (#4198).
 renderer_cpu() {
   drawing_procs extensions | awk -F '\t' 'index($2, "--type=renderer") {
     print $3, $1, (index($2, "--extension-process") ? "extension" : "other") }'
 }
-# drawing_cpu: "<seconds> <processes> <kind>=<seconds>...", the CPU of what draws and each kind of
-# process's share: the browser's own, the GPU's, the network service's, the pages' renderers, other
-# utilities and anything else (#2502).
 drawing_cpu() {
   drawing_procs | awk -F '\t' '{
     kind = "browser"
@@ -1413,16 +1128,6 @@ drawing_cpu() {
     n++; t += $1; by[kind] += $1 }
     END { printf "%.2f %d", t, n; for (k in by) printf " %s=%.2f", k, by[k]; print "" }'
 }
-# rest_cpu [name]: $rest, the CPU in seconds what draws takes in 4 s with the pointer still, below
-# the rows, $rest_procs the processes it counts, and $rest_kinds each kind's share, such as
-# "browser 0.02 s, GPU 0.01 s", and $rest_renderers each renderer's, by its pid and what it is: an
-# extension's, outside the sum as ever, one started in the rest, where nothing navigates, so
-# Chromium's spare made ready for the next page, or one from before, a page's or the spare (#4198).
-# With a name, on the Mac, whose ps counts no threads apart, the browser's stacks over the same 4 s
-# go in window-rest-<name>-sample.txt, every 10 ms: a burst inside the 4 s was over by the time a
-# sample after the step could see it (#2502). Each counted renderer there then is sampled beside
-# it, and the busiest's stacks are kept in window-rest-<name>-renderer-sample.txt. Not in a
-# subshell, which would lose send's step.
 rest_cpu() {
   send move 100 600
   sleep 1 # the hover's fade out, before the window measured
@@ -1458,7 +1163,6 @@ rest_cpu() {
     END {
       for (p in from) if (!(p in seen)) printf "%s%s gone in the rest", (said++ ? ", " : ""), p
       if (!said) printf "none" }')
-  # The busiest of those sampled, as it worked over the whole rest.
   busiest=$(printf '%s\n--\n%s\n' "$renderers_from" "$renderers_to" | awk '
     $1 == "--" { after = 1; next }
     !after { if (NF && $3 != "extension") from[$1] = $2; next }
@@ -1483,19 +1187,11 @@ rest_cpu() {
       for (i = 1; i <= n; i++) if (kinds[i] in to)
         printf "%s%s %.2f s", (said++ ? ", " : ""), names[i], to[kinds[i]] - from[kinds[i]] }')
 }
-# uBlock Origin's own work after launch, which a rest would take for the sidebar's (#4198): its list
-# updater starts a set time after launch, and each list it changes re-arms its selfie, written a set
-# time after the last change, or by an alarm 17 s after that. Each writes its stores, through the
-# browser's pool. ublock_settled waits, polling, until it has nothing left to do: past the updater's
-# start, its stores unwritten for longer than the selfie's delay and its alarm, and its process flat
-# over 2 s within the rest's own 0.02 s. Both rests come after it, so they read the same uBlock
-# Origin. The delays are the ones the app bundles. $ublock_written is its stores' last write.
 if [ -d "$app/ublock" ]; then
   ublock_bundle="$app/ublock"
 else
   ublock_bundle="$(echo "$app"/Contents/Frameworks/*Framework.framework)/Resources/ublock"
 fi
-# ublock_delay <name>: $delay, the seconds the bundled uBlock Origin's hidden setting <name> holds.
 ublock_delay() {
   delay=$(grep -o "$1: [0-9]*" "$ublock_bundle/js/background.js" 2> /dev/null | head -1 | cut -d' ' -f2)
   [ -n "$delay" ] ||
@@ -1504,7 +1200,6 @@ ublock_delay() {
 ublock_written() {
   ublock_written=$(ublock_stores_written) ||
     fail "uBlock Origin's stores in $profile_dir couldn't be read for when they were last written"
-  # The launch before the run's left them, so none means the wait would watch nothing.
   [ "$ublock_written" != 0 ] ||
     fail "uBlock Origin has no stores in $profile_dir for the rests to wait on (#4198)"
 }
@@ -1530,19 +1225,18 @@ ublock_settled() {
     quiet=$(($(date +%s) - ublock_written))
     if [ "$up" -gt "$update" ] && [ "$quiet" -gt "$selfie" ]; then
       from=$(ublock_cpu)
-      sleep 2 # the window uBlock Origin's process is read flat over
+      sleep 2
       to=$(ublock_cpu)
       awk -v from="$from" -v to="$to" 'BEGIN { exit !(to - from <= 0.02) }' && break
     fi
     waited=$((waited + 1))
     [ "$waited" -lt 300 ] ||
       fail "uBlock Origin didn't settle in 300 s for the rests: the browser up $up s, past its updater's start at $update s; its stores last written $quiet s ago, against its selfie's $selfie s; its process took $(ublock_cpu) s in all (#4198)"
-    sleep 1 # polls the stores and the clock
+    sleep 1
   done
   echo "window: uBlock Origin settled $up s into the launch, its stores unwritten for $quiet s and its process flat"
 }
 ublock_settled
-# The sampling adds nothing the rest reads: sampled, docked read 0.00 s on the Mac (#2632).
 rest_cpu docked
 docked_cpu=$rest docked_kinds=$rest_kinds docked_renderers=$rest_renderers
 send key s cmd
@@ -1560,10 +1254,8 @@ echo "window: at rest for 4 s, the browser's $rest_procs processes took ${docked
   "with the sidebar docked ($docked_kinds) and ${out_cpu} s with it out ($rest_kinds)." \
   "Renderers docked: $docked_renderers; out: $rest_renderers"
 if awk -v out="$out_cpu" -v docked="$docked_cpu" 'BEGIN { exit !(out > docked + 0.3) }'; then
-  # Its age, for work that comes at a time after launch, as uBlock Origin's selfie did (#2502).
   up=$(ps -o etime= -p "$pid" | tr -d ' ')
   sampled=
-  # Whether uBlock Origin wrote its stores in the rest after all, which would make it the work.
   [ "$ublock_written" = "$written_before" ] ||
     sampled=", uBlock Origin's stores written in the rest"
   [ ! -s "$out/window-rest-out-sample.txt" ] ||
@@ -1584,15 +1276,9 @@ expect '^browser: reveal by option$' "⌥ after ⌘S from the page didn't bring 
 expect '^browser: reveal shown$' "⌥ after ⌘S from the page didn't bring the sidebar's panel out"
 hover_out "the sidebar out by ⌥"
 ../tools/window-screenshot.sh "$pid" "$out/sidebar-option-hover.png" || fail "no window to capture"
-# ⌘S docks the panel in one update, under the pointer, so the layout waits for the frame that
-# draws it and says the pointer is over it: on Linux the driver's layout can come before it.
 send key s cmd
 expect '^browser: sidebar hovered 1$' "⌘S from the page didn't dock the sidebar out by ⌥ under the pointer"
 toggle page shown "⌘S from the page with the sidebar out by ⌥"
-# With the sidebar hidden, a tab opening says so in a toast, as its row isn't seen. A second asked
-# for while it's in place, as Arc's second ⌘↩ is, keeps it there and bumps it, unless motion is
-# reduced; recorded on the Mac, and the window captured after, as a capture ends a recording on
-# GitHub's hosted Mac. Its Show brings the sidebar back.
 send key s cmd
 toggle page hidden "⌘S from the page before opening a tab"
 record new-tab-toast 6
@@ -1602,7 +1288,6 @@ for site_name in two.html one.html; do
   expect '^browser: command bar shown$' "⌘T with the sidebar hidden didn't open the command bar"
   send type "http://localhost:$port/$site_name"
   send key return
-  # The plate is told once, at the first toast's rest: the second keeps it where it is.
   [ "$site_name" = two.html ] && toast_step=$step
   expect "^browser: today [0-9][0-9]* $before\$" \
     "the tab for $site_name didn't open at the top of Today"
@@ -1615,12 +1300,6 @@ if [ "$(last 'reduce motion')" = on ]; then
 else
   logged '^browser: toast bumped$' || fail "the toast asked for again while in place didn't bump"
 fi
-# Show, the chip at the plate's right end: 13.5 in from it and about 50 wide. The plate is logged
-# in the toast's window, whose width comes after it, at the content's right. The pointer goes on it
-# before the recording's end is waited for, which outlasts the toast's 4.8 s, as a toast with the
-# pointer on its buttons stays past its time; the window is captured with it there. The toast's
-# window lets the pointer through until a move over its plate, which goes to the window under it,
-# so the first move has it take the pointer and the toast hears the second, as a real one's next.
 expect '^browser: toast plate [0-9]* [0-9]* [0-9]* [0-9]* in [0-9]* [0-9]*$' \
   "the new tab's toast didn't tell where its plate is" "$toast_step"
 set -- $(grep '^browser: toast plate' "$log" | tail -1 | sed 's/^browser: toast plate //; s/ in / /')
@@ -1638,9 +1317,6 @@ send click $show
 expect '^browser: toast button show$' "a click on the new tab's toast's Show at $show didn't take"
 expect '^browser: sidebar shown$' "the new tab's toast's Show didn't bring the sidebar back"
 check_layout "after a click on the new tab's toast"
-# Over the edge, 9 in, the cursor is the left-right resize one, and 20 in, over the rows, it isn't
-# (#3942). On Linux the display's pointer is drawn into a capture there and here; on Windows the
-# driver's pointer is real, and the system says which cursor it shows, with a picture of it.
 if [ "$(uname)" = Linux ]; then
   cursor_crop 219 400 edge-cursor
   cursor_crop 208 400 rows-cursor
@@ -1650,13 +1326,6 @@ if [ "$(uname)" = Linux ]; then
   [ "${differ%.*}" -gt 20 ] 2> /dev/null ||
     fail "the cursor 9 in from the sidebar's edge is the one over its rows ($differ pixels apart, edge-cursor.png)"
 elif windows && [ "${BROWSER_DRIVE_REAL:-}" = 1 ]; then
-  # cursor_shown <x> <y> <name> <want>: the pointer to <x> <y>, and sets shown to the cursor Windows
-  # shows there, arrow, sizewe or other, read until it's <want> or five reads have passed, as the
-  # app sets it as it draws after the move. <name>.png is the 48 by 48 of the screen around it with
-  # the cursor drawn in, its hotspot at the middle. It's called in the run's own shell, never in
-  # $(...), where its send would lose its step (#3936). The pointer comes from a point to its right,
-  # as a hand's never stops on its first: GPUI on Windows sets a changed cursor at the next
-  # WM_SETCURSOR, which Windows sends on a move, so the second move shows what the first's frame chose.
   cursor_shown() {
     send move "$(($1 + 1))" "$2"
     send move "$1" "$2"
@@ -1709,10 +1378,6 @@ public static class Shown {
   [ "$shown" != sizewe ] ||
     fail "the cursor 20 in from the sidebar's edge, over its rows, is the left-right resize one (rows-cursor.png)"
 fi
-# The sidebar's edge, the 10 pt down its side, drags its width between 164 and 500, Arc's, and
-# stops at them. Dragged on past half the narrowest, it hides the sidebar at once, which keeps the
-# width it had, and ⌘S brings it back. A double-click on the edge puts back 228. The first drag
-# starts 9 in, past the margin right of the rows, which was all the edge was (#3942).
 send drag 219 400 319 400
 expect '^browser: sidebar width 328$' "dragging the sidebar's edge didn't widen the sidebar"
 check_layout "with the sidebar dragged wider" 328
@@ -1724,7 +1389,6 @@ send drag 497 400 120 400
 expect '^browser: sidebar width 164$' "dragged past its narrowest, the sidebar didn't stop at 164"
 check_layout "with the sidebar at its narrowest" 164
 ../tools/window-screenshot.sh "$pid" "$out/sidebar-narrow.png" || fail "no window to capture"
-# Clear of the window's edge, where the pointer would bring the hidden sidebar out.
 send drag 161 400 50 400
 expect '^browser: sidebar hidden$' "dragged on past its narrowest, the sidebar didn't hide"
 none_since '^browser: sidebar width' || fail "the sidebar its edge hid changed its width"
@@ -1738,23 +1402,6 @@ expect '^browser: sidebar width 228$' "a double-click on the sidebar's edge didn
 none_since '^browser: command new-tab' || fail "a double-click on the sidebar's edge opened a tab"
 check_layout "after a double-click on the sidebar's edge"
 
-# The sidebar over a backdrop of black, grey 20, grey 60 and white (sRGB levels) is the window ilo
-# reckons (docs/ux-spec.md › Window material), in the Mac's dark appearance and then its light one.
-# The app logs what its palette makes there from the material's tokens, measured over a window of
-# black, grey 128 and white on a black desktop with the Mac's desktop tinting on, its default,
-# under the tint of the transparency level, Standard in a fresh profile, with the black Space's
-# glow over that, which leaves the window's glass as it is. The desktop picture comes through the
-# backdrop window too and lifts all of it by about as much, and the check sets no picture, as
-# check.sh runs on the owner's Mac too.
-# So it holds what a picture can't move, each grey's rise over black, within 3 levels of the
-# reckoned rise, and the sidebar over black between the black desktop's and the most a picture
-# lifts it (the material's lift token), 3 either side. With desktop tinting off nothing lifts it,
-# and the material reads inside that range in both looks. The blur comes from the window server,
-# which a capture of the window alone leaves out, so this captures the screen, and only a check
-# VM's screen, and its appearance, are the check's to change: check.sh runs it dark, and this
-# turns it light for the light pass and back after.
-# Colours the Space black from the theme panel's value field, which is there once the Space has a
-# colour: the first palette, then 000000 typed into it and return.
 black_space() {
   post rightclick 100 112
   expect "^browser: menu shown $(cased 'Change Space Icon…')" "a right-click on the Space's name showed no menu"
@@ -1771,10 +1418,6 @@ black_space() {
   expect '^browser: theme picker hidden$' "escape didn't close the theme picker"
   send move $page_point
 }
-# The window over another app's, a full-screen window in black and then white behind it, in
-# tools/headless.sh's sway session: sway blurs nothing behind a window, so the sidebar reads the
-# same over both, opaque, rather than showing what's behind sharp through the tint (#3676).
-# Waits, at 0.1 s a capture, for the capture $1 of the screen to show $2 ("r g b") at ($3, $4).
 screen_shows() {
   for _ in $(seq 50); do
     ../tools/window-screenshot.sh "$pid" "$1" all || fail "no screen to capture"
@@ -1784,14 +1427,12 @@ screen_shows() {
   fail "the screen didn't show $2 at $3, $4: $(pixel "$1" "$3" "$4")"
 }
 see_through() {
-  # The output's size, and the window's frame and sway's id for it, the largest of the app's.
   screen=$(swaymsg -t get_outputs | jq -r '.[0].rect | "\(.width) \(.height)"')
-  # shellcheck disable=SC2086 # the frame's five numbers
+  # shellcheck disable=SC2086
   set -- $(swaymsg -t get_tree | jq -r --argjson pid "$pid" '[.. | select(.pid? == $pid and
     .visible? == true)] | max_by(.rect.width * .rect.height) |
     "\(.id) \(.rect.x) \(.rect.y) \(.rect.width) \(.rect.height)"')
   [ $# -eq 5 ] || fail "sway didn't list the window"
-  # A point of the empty sidebar, as the Mac's material step reads, and the screen's middle.
   sidebar=$(echo "$2 $3 $screen" | awk '{ print ($1 + 60) / $3, ($2 + 450) / $4 }')
   seen=
   for backdrop in "black 0 0 0" "white 255 255 255"; do
@@ -1800,7 +1441,6 @@ see_through() {
       -geometry "${screen% *}x${screen#* }+0+0" -size "${screen% *}x${screen#* }" "xc:$name" \
       > "$out/backdrop.log" 2>&1 &
     backdrop_pid=$!
-    # It opens in front, taking the keyboard, and then the window goes back in front of it.
     screen_shows "$out/backdrop-$name-front.png" "${backdrop#* }" 0.5 0.5
     swaymsg "[con_id=$1] focus" > /dev/null || fail "sway couldn't bring the window in front"
     for _ in $(seq 50); do
@@ -1822,8 +1462,6 @@ see_through() {
     fail "the sidebar shows what's behind the window, which nothing blurs: ${seen%, }; $out/see-through-black.png, $out/see-through-white.png"
   material="opaque, the sidebar over black and white: ${seen%, }"
 }
-# Windows' and Linux's windows have no material under the UI, whose tint is the window's look, so
-# there's none to measure there, and kern.hv_vmm_present is the Mac's alone (#3327).
 if [ "$(uname)" = Linux ] && [ "${BROWSER_HEADLESS:-xvfb}" != xvfb ]; then
   see_through
 elif [ "$(uname)" = Linux ]; then
@@ -1833,14 +1471,12 @@ elif windows; then
 elif [ "$(sysctl -n kern.hv_vmm_present)" != 1 ]; then
   material="not measured outside a check VM"
 else
-  # Black is neutral, so its glow is faint, and the app reckons it with the rest.
   black_space
   [ "$active" = 1 ] || fail "the app isn't active, so the window shows AppKit's inactive fill"
   srgb="/System/Library/ColorSync/Profiles/sRGB Profile.icc"
   material=
   off=
   opaque=
-  # Each pass: its appearance, then each backdrop's grey.
   for pass in "dark 0 20 60 255" "light 0 20 60 255"; do
     tone=${pass%% *}
     read_black=
@@ -1860,21 +1496,15 @@ else
     for level in ${pass#* }; do
       send backdrop "$level"
       expect "^browser: backdrop $level drawn" "the backdrop in grey $level didn't draw"
-      # The window's frame and its screen's size, in points from the screen's top left.
       place=$(sed -n "/^browser: drive $step: /,\$p" "$log" |
         grep -m1 "^browser: backdrop $level drawn" | sed 's/.* at //; s/[,x]/ /g; s/ on / /')
       [ "$(echo "$place" | wc -w)" -eq 6 ] || fail "the backdrop didn't say where the window is"
       shot="$out/material-$tone-$level.png"
       screencapture -x "$shot" || fail "screencapture couldn't capture the screen"
       sips -m "$srgb" "$shot" > /dev/null || fail "sips couldn't match $shot to sRGB"
-      # A point of the empty sidebar, away from its text, and one of the backdrop beside the window.
       sidebar=$(pixel "$shot" $(echo "$place" | awk '{ print ($1 + 60) / $5, ($2 + 450) / $6 }'))
       backdrop=$(pixel "$shot" $(echo "$place" |
         awk '{ x = $1 >= 50 ? $1 - 50 : $1 + $3 + 50; print x / $5, ($2 + 450) / $6 }'))
-      # What the app reckons the window there from its tokens, over black, grey 128 and white on
-      # a black desktop and over black at the most a picture lifts it, last logged while this
-      # appearance is the window's; a grey between two of them reads as far between theirs, as
-      # everything over the material lies over it evenly.
       reckons=$(sed -n 's/^browser: window reckons \([0-9]*\) \([0-9]*\) \([0-9]*\) lifted \([0-9]*\) at 60,450 in .*/\1 \2 \3 \4/p' "$log" | tail -1)
       [ "$(echo "$reckons" | wc -w)" -eq 4 ] || fail "the app didn't say what it reckons the window over grey"
       [ "$level" = 0 ] || [ -n "$read_black" ] || fail "the sidebar wasn't read over black first"
@@ -1895,8 +1525,6 @@ else
       [ "$level" != 0 ] || read_black=$(echo "$reckons $place $sidebar" | awk '{ printf "%.2f", ($11 + $12 + $13) / 3 }')
       echo "$tone material over $level: $line"
       case "$line" in *", off"* | *"capture off"*) off="$off $tone $level," ;; esac
-      # The window reads lighter over white than over black, by about 60 in dark and 35 in light;
-      # an opaque material, as Reduce Transparency draws it, reads the same over both.
       case $level in
       0) over_black=${line%%[ ,]*} ;;
       255) [ $((${line%%[ ,]*} - over_black)) -ge 10 ] || opaque="$opaque $tone," ;;
@@ -1905,8 +1533,6 @@ else
     done
   done
   send backdrop off
-  # View › Appearance stands in for the Mac's: Dark turns the window dark while the Mac is light,
-  # and Automatic gives it the Mac's light again.
   send menu "Appearance › Dark"
   expect '^browser: window light false$' "View › Appearance › Dark didn't turn the window dark"
   ../tools/window-screenshot.sh "$pid" "$out/appearance-dark.png" || fail "no window to capture"
@@ -1916,9 +1542,6 @@ else
   expect '^browser: window light false$' "the window didn't turn dark again with the Mac"
   [ -z "$opaque" ] ||
     fail "the sidebar read the same over black and white in${opaque%,}, so it's opaque: $material"
-  # GitHub's hosted Mac draws AppKit's material behind the window darker than a check VM's,
-  # where the tokens were measured (#1554), so the window there is no measure of them: the run
-  # goes on, saying so, and the check VMs keep the comparison.
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
     echo "skip: the sidebar against the window ilo reckons, as the hosted Mac's AppKit material isn't the one its tokens were measured over"
   else
@@ -1927,8 +1550,6 @@ else
   material="over grey ${material%; }"
 fi
 
-# Esc in full screen goes to the page first, so a page that keeps it stays full screen on one
-# press. Two within 500 ms leave anyway, and so does one held 600 ms (Arc's).
 printf '%s' '<title>keeps escape</title><p>Escape is mine</p><script>let n = 0;
 onkeydown = e => { if (e.key == "Escape") { e.preventDefault(); document.title = "kept " + ++n; } };
 </script>' > "$out/site/keeps-escape.html"
@@ -1956,36 +1577,23 @@ expect "^browser: title $keeps kept 2\$" "the page didn't get the first of two E
 expect '^browser: escape twice leaves full screen$' "a second Esc at once didn't leave full screen"
 expect '^browser: window left full screen$' "Esc twice didn't take the window out of full screen"
 none_since "^browser: title $keeps kept 3\$" || fail "the second Esc that left full screen reached the page too"
-# Held: the driver sends the keyboard's repeat, which says it's held, on the Mac and on Windows,
-# and under Wayland GPUI makes the client's own repeat too (held_escape.rs). Under X11 the host
-# can't tell a held key's repeats from presses, so a held Esc leaves there as one pressed twice.
 if [ "$(uname)" = Darwin ] || windows || [ -n "${WAYLAND_DISPLAY:-}" ]; then
   send click $page_point
   send fullscreen
   expect '^browser: window entered full screen$' "the window didn't go full screen again"
-  # The shell hears of full screen after the window does, and its note says it has: an Esc before
-  # that is no press it counts, so the repeat after it isn't one held.
   expect "^browser: toast shown $note" "the window full screen again didn't say how to leave"
   send keydown escape
   held=$step
   expect "^browser: title $keeps kept [0-9]*\$" "the page didn't get the held Esc's press"
   sleep 0.7 # Esc held past the key repeat's delay
   send keydown escape repeat
-  # Under Wayland GPUI's own repeat can come first, in the sleep, so these look from the press.
   expect '^browser: escape held leaves full screen$' "Esc held 700 ms didn't leave full screen" "$held"
-  # Off the Mac the window leaves as the repeat comes, before the key's let go.
   expect '^browser: window left full screen$' "Esc held didn't take the window out of full screen" "$held"
   send keyup escape
 else
   echo "skip: Esc held in full screen, as X11's host can't tell a held key's repeats from presses, which leave as twice."
 fi
 
-# With two windows, only the key window's hidden sidebar comes out at its edge, as Arc 1.171's: a
-# window behind leaves its edge to the pointer on its way to the one in front (#1402). The driver
-# sends the window behind its moves without bringing it forward, as dialogs' hover card behind
-# shows they reach it; once in front, the same moves bring its sidebar out. On X11 the pointer is
-# the display's own, so the second window goes to the screen's right half, clear of the first's
-# edge. Under Wayland and on sway's Xwayland the compositor places the windows.
 if [ "$(uname)" = Linux ] && { [ -n "${WAYLAND_DISPLAY:-}" ] || sway_xwayland; }; then
   echo "skip: the edge of a window behind another, under Wayland or on sway's Xwayland: the compositor places the windows."
 else
@@ -1995,9 +1603,7 @@ else
   send key n cmd
   expect '^browser: window opened [0-9]' "⌘N didn't open a second window"
   second_window=$(grep '^browser: window opened ' "$log" | tail -1 | cut -d' ' -f4)
-  # The driver counts every window opened, closed ones too.
   driven_second=$(grep -c '^browser: window opened ' "$log")
-  # A new window gives the caret to its empty page's resting bar, where no bar opens (#4542).
   expect_late '^browser: resting field has the keyboard$' "⌘N's window didn't give its resting bar the caret"
   if [ "$(uname)" = Linux ]; then
     send window "$driven_second"
@@ -2009,15 +1615,10 @@ else
   send move 0 300
   send move 0 306
   ../tools/window-screenshot.sh "$pid" "$out/reveal-behind.png" all || fail "no window to capture"
-  # The window's wait starts as the pointer moves in its edge, logged then, so none by the time the
-  # driver brings it forward means it never started.
   send window 1
   sed -n "/^browser: drive $behind: /,/^browser: drive $step: /p" "$log" |
     grep -q '^browser: reveal \(waits\|shown\)$' &&
     fail "the pointer at the edge of the window behind brought its sidebar out"
-  # Windows' pointer is real, as X11's is: it rests at the edge as the window comes in front, which
-  # hears it there as a hand's, so the sidebar can come out with the step that brings the window
-  # forward.
   in_front=$((step + 1))
   { windows || [ "$(uname)" = Linux ]; } && in_front=$step
   reveal_at_edge "the pointer at the edge of the first window, in front, didn't bring its sidebar out" \
@@ -2033,12 +1634,6 @@ else
   toggle ui shown "⌘S after the window behind's edge"
 fi
 
-# ⌘N with the page's keyboard, in full screen, opens a window that goes full screen too, then gives
-# its empty page's resting bar the caret, whose URL loads there (#4542). The window it came from shows what it did.
-# Last, as what it leaves would reach the steps after: its page stays in the Space's Today, where
-# closing a tab shows it, and its full-screen Space goes as it closes, with a slide that macOS takes
-# its time over in a check VM, and a full-screen change asked for in it ends at once and is then
-# turned down (#889).
 {
   send click $page_point
   send fullscreen
@@ -2050,24 +1645,17 @@ fi
   expect_late '^browser: new window first frame at [0-9.]* ms$' "⌘N's window in full screen drew no frame"
   expect_late '^browser: new window went full screen$' "⌘N's window from full screen didn't go full screen"
   expect_late '^browser: resting field has the keyboard$' "⌘N's full-screen window didn't give its resting bar the caret"
-  # The note on leaving full screen shows, settled or taken away.
   expect_late '^browser: toast \(settled\|hidden\)$' "the new full-screen window's note didn't show"
   ../tools/window-screenshot.sh "$pid" "$out/new-window-full-screen.png" || fail "no window to capture"
   send insert "${site}notes.txt"
   send key return
   expect "^browser: window $full_new shows [1-9][0-9]*\$" "the URL typed in ⌘N's resting bar didn't show in its window"
-  # Its own full screen ends as the first's does, by the green button, and it closes.
   send key w cmd shift
   expect "^browser: window closed $full_new\$" "⇧⌘W didn't close ⌘N's full-screen window"
   send window 1
 }
 exec 3>&-
 quit
-# Windows' Text size goes into Chromium's scale and not into GPUI's, so the page view was the app's
-# frame for it times the text scale, past the window's edge (#3621). At 110 % the page view keeps
-# its margins as at 100 %, and the page is its view's width over the text scale, as Chrome's pages
-# are. It changes a setting of the machine's user, so it runs only on a hosted runner, which is
-# thrown away after the job, and puts the setting back on every way out of the run there.
 text_size=
 if ! windows; then
   text_size="Text size is Windows'"
@@ -2075,8 +1663,6 @@ elif [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
   echo "skip: window at Windows' Text size 110 %, which changes the user's setting: on a hosted runner only"
   text_size="skipped off a hosted runner"
 else
-  # window_text_size <percent | none>: Windows' Text size as Settings › Accessibility keeps it, for
-  # apps started after, a percent or none for no value, as a new user has. Prints what it was.
   window_text_size() {
     timeout 60 powershell.exe -NoProfile -NonInteractive -Command "
       \$key = 'HKCU:\Software\Microsoft\Accessibility'
@@ -2093,7 +1679,6 @@ else
   window_text_was=$(window_text_size 110)
   [ -n "$window_text_was" ] || fail "Windows' Text size didn't say what it was"
   window_text_back() { window_text_size "$window_text_was" > /dev/null; }
-  # cleanup puts it back on a failure, and a cancelled job's signal goes there too.
   run_undo=window_text_back
   trap 'exit 130' INT
   trap 'exit 143' TERM
@@ -2112,7 +1697,6 @@ requestAnimationFrame(() => setTimeout(say));
   exec 3> "$out/drive"
   await_load
   check_layout "at Windows' Text size 110 %"
-  # Its width over 1.1, as it may round either way.
   view_width=${view#* }
   view_width=${view_width%x*}
   widths=$(awk -v w="$view_width" 'BEGIN { for (i = int(w / 1.1) - 1; i <= int(w / 1.1) + 2; i++) printf "%s\\|", i }')

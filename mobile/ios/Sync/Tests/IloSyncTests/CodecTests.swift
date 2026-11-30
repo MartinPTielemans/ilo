@@ -21,7 +21,6 @@ final class ProtoTests: XCTestCase {
     writer.string(3, "né")
     writer.bool(4, true)
     writer.message(500_000_001) { $0.bytes(1, [1, 2, 3]) }
-    // Field 1 = 300 is 08 ac 02.
     XCTAssertEqual(Bytes(writer.bytes.prefix(3)), [0x08, 0xac, 0x02])
     let fields = protoFields(writer.bytes)!
     XCTAssertEqual(fields.map(\.number), [1, 2, 3, 4, 500_000_001])
@@ -30,14 +29,12 @@ final class ProtoTests: XCTestCase {
     XCTAssertEqual(fields[2].string, "né")
     XCTAssertEqual(fields[3].varint, 1)
     XCTAssertEqual(protoFields(fields[4].bytes!)!, [ProtoField(number: 1, value: .bytes([1, 2, 3]))])
-    // ILO_SPACE's field with nothing in it, which is what its client tag hashes start with.
     var empty = ProtoWriter()
     empty.bytes(500_000_001, [])
     XCTAssertEqual(empty.bytes, [0x8a, 0xd0, 0xac, 0xf3, 0x0e, 0x00])
   }
 
   func testReadsFixedAndGroups() {
-    // 1: fixed64, 2: fixed32, 3: a group holding {1: 5, 2: a nested group}, 4: varint.
     let bytes: Bytes =
       [0x09, 1, 0, 0, 0, 0, 0, 0, 0] + [0x15, 2, 0, 0, 0] + [0x1b, 0x08, 0x05, 0x13, 0x14, 0x1c]
       + [0x20, 0x07]
@@ -50,18 +47,17 @@ final class ProtoTests: XCTestCase {
   }
 
   func testRefusesWhatIsNotAMessage() {
-    XCTAssertNil(protoFields([0x0a, 0x05, 1]))  // A length past the end.
-    XCTAssertNil(protoFields([0x08]))  // A varint that never comes.
-    XCTAssertNil(protoFields([0x1b, 0x08, 0x05]))  // A group that never ends.
-    XCTAssertNil(protoFields([0x1c]))  // An end with no start.
-    XCTAssertNil(protoFields([0x00, 0x01]))  // Field 0.
-    XCTAssertNil(protoFields([0x0f]))  // Wire type 7.
+    XCTAssertNil(protoFields([0x0a, 0x05, 1]))
+    XCTAssertNil(protoFields([0x08]))
+    XCTAssertNil(protoFields([0x1b, 0x08, 0x05]))
+    XCTAssertNil(protoFields([0x1c]))
+    XCTAssertNil(protoFields([0x00, 0x01]))
+    XCTAssertNil(protoFields([0x0f]))
     XCTAssertEqual(protoFields([])!, [])
   }
 }
 
 final class ProtoDepthTests: XCTestCase {
-  /// `depth` groups of field 1, each inside the last, around one varint.
   private func nested(_ depth: Int) -> Bytes {
     Bytes(repeating: 0x0b, count: depth) + [0x10, 0x01] + Bytes(repeating: 0x0c, count: depth)
   }
@@ -70,14 +66,12 @@ final class ProtoDepthTests: XCTestCase {
     XCTAssertEqual(protoFields(nested(1))?.first?.message, [0x10, 0x01])
     XCTAssertNotNil(protoFields(nested(32)))
     XCTAssertNil(protoFields(nested(33)))
-    // What a server could send to run the reader out of stack.
     XCTAssertNil(protoFields(nested(1_000_000)))
     XCTAssertNil(SyncResponse(nested(1_000_000)))
   }
 }
 
 final class AddressTests: XCTestCase {
-  /// The addresses a tab goes to the account with: those the computer's GURL takes.
   @MainActor
   func testOnlyAddressesTheComputerTakes() {
     func address(_ text: String) -> String? { URL(string: text).flatMap(Account.address) }
@@ -119,7 +113,6 @@ final class SpaceEntityTests: XCTestCase {
     today.icon = ""
     today.seen = 1_800_000_000
     let bytes = today.serialized
-    // An empty name and icon are still written, as the computer writes them.
     XCTAssertEqual(protoFields(bytes)!.map(\.number), [1, 2, 3, 5, 6, 7, 8, 10, 12])
     let parsed = SpaceEntity.parse(bytes)!
     XCTAssertTrue(parsed.understood)
@@ -135,8 +128,6 @@ final class SpaceEntityTests: XCTestCase {
     XCTAssertNil(SpaceEntity.parse(space.serialized)!.entity.name)
   }
 
-  /// A Today tab in a today's folder on the computers, as they write one: its folder in field 13,
-  /// last. The phone understands it, so the tab stays writable, and writes it back as it came.
   func testATodayTabsFolderIsKeptAndWrittenBack() {
     var tab = SpaceEntity()
     tab.id = "today:0b0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a11"
@@ -156,7 +147,6 @@ final class SpaceEntityTests: XCTestCase {
   }
 
   func testAnEntityWithMoreIsNotUnderstood() {
-    // Field 1000, which neither the computer's nor the phone's SpaceEntity has.
     var writer = ProtoWriter()
     writer.string(1, "5c0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a22")
     writer.string(1000, "from a newer ilo")
@@ -177,7 +167,7 @@ final class SpaceEntityTests: XCTestCase {
   func testValidityIsTheComputers() {
     var entity = SpaceEntity()
     entity.id = "today:5c0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a22"
-    XCTAssertFalse(entity.isValid)  // A Today id on what isn't a Today tab.
+    XCTAssertFalse(entity.isValid)
     entity.kind = .today
     XCTAssertTrue(entity.isValid)
     entity.id = "5c0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a22"
@@ -192,7 +182,6 @@ final class SpaceEntityTests: XCTestCase {
 }
 
 final class ScryptTests: XCTestCase {
-  // RFC 7914, section 12.
   func testRFCVectors() {
     XCTAssertEqual(
       Scrypt.derive(password: [], salt: [], n: 16, r: 1, p: 1, length: 64).hex,
@@ -208,7 +197,6 @@ final class ScryptTests: XCTestCase {
         + "d5432955613f0fcf62d49705242a9af9e61e85dc0d651e40dfcf017b45575887")
   }
 
-  // RFC 7914, section 11.
   func testPBKDF2Vector() {
     XCTAssertEqual(
       Scrypt.pbkdf2(password: Bytes("passwd".utf8), salt: Bytes("salt".utf8), length: 64).hex,
@@ -216,7 +204,6 @@ final class ScryptTests: XCTestCase {
         + "49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783")
   }
 
-  // Chromium's nigori_unittest.cc, DeriveKeysScrypt.
   func testChromiumsNigoriKey() {
     let key = NigoriKey.derive(passphrase: "hunter2", salt: Bytes("alpensalz".utf8))
     XCTAssertEqual(key.encryption.hex, "8aa735e0091339a5e51da3b3dd1b328a")
@@ -235,8 +222,6 @@ final class ScryptTests: XCTestCase {
 }
 
 final class NigoriTests: XCTestCase {
-  /// The key Chromium's nigori_unittest.cc makes from "password": PBKDF2-HMAC-SHA1 over its
-  /// fixed salt, 1003 rounds for the encryption key and 1004 for the MAC key.
   static let pbkdf2Key: NigoriKey = {
     func derive(_ rounds: UInt32) -> Bytes {
       let salt = hex("c7cafb23ec2a9d4c035a90aeed8ba498")
@@ -251,14 +236,12 @@ final class NigoriTests: XCTestCase {
     return NigoriKey(encryption: derive(1003), mac: derive(1004))
   }()
 
-  // nigori_unittest.cc, GetKeyName.
   func testKeyName() {
     XCTAssertEqual(
       Self.pbkdf2Key.name,
       "ibGL7ymU0Si+eYCXGS6SBHPFT+JCYiB6GDOYqj6vIwEiWJ7RENSHxmIQ8Q3rXd/UnZUmFHYB+jSIbthQADXvrQ==")
   }
 
-  // nigori_unittest.cc, DecryptGoldenNonAuthenticatedIV and DecryptGoldenAuthenticatedIV.
   func testDecryptsChromiumsCiphertexts() {
     let plain = Bytes("test, test, 1, 2, 3".utf8)
     XCTAssertEqual(
@@ -276,8 +259,7 @@ final class NigoriTests: XCTestCase {
     let plain = Bytes("a tab's page".utf8)
     let blob = key.encrypt(plain)
     XCTAssertEqual(key.decrypt(blob), plain)
-    XCTAssertNotEqual(key.encrypt(plain), blob)  // A new IV each time.
-    // The MAC is of the ciphertext alone, which computers before the IV was added read too.
+    XCTAssertNotEqual(key.encrypt(plain), blob)
     let bytes = Bytes(Data(base64Encoded: blob)!)
     XCTAssertEqual(
       Bytes(HMAC<SHA256>.authenticationCode(for: bytes[16..<(bytes.count - 32)], using: SymmetricKey(data: key.mac))),
@@ -291,7 +273,6 @@ final class NigoriTests: XCTestCase {
 }
 
 final class ClientTagHashTests: XCTestCase {
-  // Chromium's client_tag_hash_unittest.cc: PREFERENCES is field 37702, AUTOFILL 31729.
   func testChromiumsValues() {
     XCTAssertEqual(clientTagHash(type: 37702, tag: "tag1"), "iNFQtRFQb+IZcn1kKUJEZDDkLs4=")
     XCTAssertEqual(clientTagHash(type: 37702, tag: "tag2"), "XYxkF7bhS4eItStFgiOIAU23swI=")
@@ -301,7 +282,6 @@ final class ClientTagHashTests: XCTestCase {
 }
 
 final class WordsTests: XCTestCase {
-  // BIP-39's own test vectors for 256 bits.
   let vectors: [(UInt8, String)] = [
     (0x00, String(repeating: "abandon ", count: 23) + "art"),
     (0x7f, "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title"),
@@ -326,7 +306,7 @@ final class WordsTests: XCTestCase {
 
   func testRefusesWhatIsNotTheWords() {
     XCTAssertNil(RecoveryWords.secret(from: ""))
-    XCTAssertNil(RecoveryWords.secret(from: String(repeating: "zoo ", count: 24)))  // Checksum.
+    XCTAssertNil(RecoveryWords.secret(from: String(repeating: "zoo ", count: 24)))
     XCTAssertNil(RecoveryWords.secret(from: String(repeating: "zoo ", count: 22) + "vote"))
     XCTAssertNil(RecoveryWords.secret(from: String(repeating: "zoo ", count: 23) + "votes"))
   }
@@ -342,7 +322,6 @@ final class WordsTests: XCTestCase {
 }
 
 final class PairingTests: XCTestCase {
-  // The worked example of the server's protocol.md, "Pairing".
   func testWorkedExample() throws {
     let request = PairingRequest(privateKey: Bytes(repeating: 0x11, count: 32))!
     let approverKey = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: Bytes(repeating: 0x22, count: 32))
@@ -355,7 +334,6 @@ final class PairingTests: XCTestCase {
     XCTAssertEqual(request.open(sealed: sealed, approver: approver, pairing: "example"), Bytes(repeating: 0x33, count: 32))
     XCTAssertNil(request.open(sealed: sealed, approver: approver, pairing: "another"))
     XCTAssertNil(request.open(sealed: sealed, approver: request.publicKey, pairing: "example"))
-    // A key of low order gives a shared secret of zeroes, which is refused.
     XCTAssertNil(request.open(sealed: sealed, approver: Bytes(repeating: 0, count: 32), pairing: "example"))
   }
 }

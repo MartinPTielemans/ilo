@@ -1,20 +1,3 @@
-//! Boosts (#695, docs/ux-spec.md › Boosts): the CSS the user gives a site, and Zap, which hides
-//! what they click there. A profile's Boosts are plain files in its folder, one a site,
-//! `Boosts/<site>.css`, so the user can keep them in git, edit them in any editor and see each
-//! save at once. The sites they turned off are a list next to the folder, not in it, so a Boost
-//! copied from another computer comes on. Settings' switch turns them all off.
-//!
-//! The app keeps them here and hands the core each site's CSS as it changes (Change), which the
-//! core shows on the site's pages as they load and at once on those open. A site is its host
-//! without "www.", as the core reads it. Agents get no path to any of it: what a Boost changes is
-//! the user's own view of their pages (principle 3, decision 8).
-//!
-//! A Boost also keeps what Arrange moved on the site's pages, `Boosts/<site>.arrange.json`
-//! (arrange.rs), which the core places only while it's what the user kept in the browser.
-//!
-//! A site's script, `Boosts/<site>.js` (#2297), is the user's too: Edit Script… starts and opens
-//! it, and it runs only once the user turns it on in the browser.
-
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -25,16 +8,10 @@ use gpui::SharedString;
 pub mod arrange;
 pub use arrange::Arranged;
 
-/// The folder in a profile's folder that holds its Boosts.
 pub const FOLDER: &str = "Boosts";
-/// The sites whose Boost the user turned off, one a line, beside the folder.
 pub const OFF_FILE: &str = "Boosts off";
-/// What ends a rule Zap wrote, which Undo takes back and the card counts.
 const ZAPPED: &str = "/* Zap */";
 
-/// The Boost key of `url`: its host without "www.", for an http(s) page, as the core's
-/// Boosts::SiteOf. None for another page, or a host that can't name a file, such as an IPv6
-/// address.
 pub fn site_of(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
@@ -54,7 +31,6 @@ pub fn site_of(url: &str) -> Option<String> {
     named.then_some(host)
 }
 
-/// `css` with a rule that hides what `selector` finds, as a click with Zap asks.
 pub fn add_zap(css: &str, selector: &str) -> String {
     let mut css = css.to_owned();
     if !css.is_empty() && !css.ends_with('\n') {
@@ -66,7 +42,6 @@ pub fn add_zap(css: &str, selector: &str) -> String {
     css
 }
 
-/// `css` without the last rule Zap wrote, or None if it has none.
 pub fn undo_zap(css: &str) -> Option<String> {
     let lines: Vec<&str> = css.lines().collect();
     let last = lines
@@ -82,14 +57,10 @@ pub fn undo_zap(css: &str) -> Option<String> {
     })
 }
 
-/// What a Boost does, for its card and its row in the Library.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Summary {
-    /// The things Zap hides.
     pub zaps: usize,
-    /// The user's own lines of CSS, without blank lines and lines that are only a comment.
     pub lines: usize,
-    /// The things Arrange moved.
     pub arranges: usize,
 }
 
@@ -106,7 +77,6 @@ impl Summary {
         summary
     }
 
-    /// Says it in a sentence: "Hides 2 things, arranges 4 and adds 12 lines of your CSS."
     pub fn describe(self) -> String {
         let plural = |count: usize, one: &str, many: &str| match count {
             1 => format!("1 {one}"),
@@ -136,7 +106,6 @@ impl Summary {
     }
 }
 
-/// A deleted Boost's files as they were, kept in the window's memory for its Undo (#4409).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gone {
     site: String,
@@ -152,7 +121,6 @@ impl Gone {
     }
 }
 
-/// A site's CSS or arrangement as the core should show it now: empty to show none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
     pub profile: u64,
@@ -163,38 +131,28 @@ pub struct Change {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shows {
     Css(String),
-    /// The file's bytes, which the core places only while they're what the user kept
-    /// (`Browser::set_arrangement`).
     Arrangement(String),
 }
 
-/// A site's arrangement, as its card and Site Controls show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arrangement {
-    /// Its changes, none for a file the app can't read, which is off as a whole.
     pub changes: Option<Vec<arrange::Change>>,
-    /// What the core made of it, none before it says.
     pub state: Option<Arranged>,
-    /// Its changes that didn't find their element on the page's last load, by index.
     pub misfits: Vec<usize>,
 }
 
-/// A Boost, as the card and the Library show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Boost {
     pub site: SharedString,
     pub summary: Summary,
-    /// The user hasn't turned it off on its site.
     pub on: bool,
     pub arrangement: Option<Arrangement>,
 }
 
-/// Each loaded profile's Boosts, and whether Settings has them all off.
 #[derive(Default)]
 pub struct Boosts {
     profiles: HashMap<u64, Kept>,
     all_off: bool,
-    /// Safe start holds them all off for the launch, whatever Settings says (crate::safe_start).
     held: bool,
 }
 
@@ -202,25 +160,19 @@ thread_local! {
     static BOOSTS: RefCell<Boosts> = RefCell::new(Boosts::default());
 }
 
-/// The UI thread's Boosts. Nothing that calls out, such as to the core, runs inside `change`.
 pub fn with<R>(change: impl FnOnce(&mut Boosts) -> R) -> R {
     BOOSTS.with_borrow_mut(change)
 }
 
 #[derive(Default)]
 struct Kept {
-    /// The profile's own folder, which holds FOLDER and OFF_FILE.
     folder: PathBuf,
     sites: BTreeMap<String, String>,
     off: BTreeSet<String>,
-    /// What the core was last given, by site, to give it only what changed.
     shown: BTreeMap<String, String>,
-    /// Each site's arrangement file, empty for one too large to read.
     arranged: BTreeMap<String, String>,
-    /// What the core made of each, and which of its changes didn't fit, as it said.
     arranged_as: BTreeMap<String, Arranged>,
     misfits: BTreeMap<String, Vec<usize>>,
-    /// The arrangements the core was last given, as `shown`.
     shown_arranged: BTreeMap<String, String>,
 }
 
@@ -244,7 +196,6 @@ impl Kept {
     fn read(&mut self) {
         self.sites = read_folder(&self.boosts());
         let arranged = read_arrangements(&self.boosts());
-        // Which changes fit says nothing of a file that changed.
         (self.misfits).retain(|site, _| arranged.get(site) == self.arranged.get(site));
         (self.arranged_as).retain(|site, _| arranged.get(site) == self.arranged.get(site));
         self.arranged = arranged;
@@ -310,7 +261,6 @@ impl Kept {
     }
 }
 
-/// A new Boost's start: a line saying what its file is.
 fn first_line(site: &str) -> String {
     format!("/* {site}: your CSS for its pages, shown as you save. */\n\n")
 }
@@ -321,13 +271,11 @@ fn first_script_line(site: &str) -> String {
     )
 }
 
-/// A line of OFF_FILE, if it names a site.
 fn site_of_line(line: &str) -> Option<String> {
     let line = line.trim();
     site_of(&format!("https://{line}/")).filter(|site| site == line)
 }
 
-/// The Boosts in `folder`, by site: each `<site>.css` that names one.
 pub fn read_folder(folder: &Path) -> BTreeMap<String, String> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return BTreeMap::new();
@@ -341,8 +289,6 @@ pub fn read_folder(folder: &Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The arrangements in `folder`, by site: each `<site>.arrange.json` that names one, empty for
-/// one over arrange::MAX_BYTES or not text, which isn't read.
 fn read_arrangements(folder: &Path) -> BTreeMap<String, String> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return BTreeMap::new();
@@ -359,12 +305,10 @@ fn read_arrangements(folder: &Path) -> BTreeMap<String, String> {
 }
 
 impl Boosts {
-    /// Whether `profile`'s Boosts are read.
     pub fn loaded(&self, profile: u64) -> bool {
         self.profiles.contains_key(&profile)
     }
 
-    /// Reads `profile`'s Boosts from its folder, `folder`, and says what the core should show.
     pub fn load(&mut self, profile: u64, folder: PathBuf) -> Vec<Change> {
         let kept = self.profiles.entry(profile).or_default();
         kept.folder = folder;
@@ -372,7 +316,6 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// Reads `profile`'s Boosts again, as its folder changed, and says what changed.
     pub fn reload(&mut self, profile: u64) -> Vec<Change> {
         let Some(kept) = self.profiles.get_mut(&profile) else {
             return Vec::new();
@@ -381,23 +324,19 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// The folder `profile`'s Boosts are in, once read.
     pub fn folder(&self, profile: u64) -> Option<PathBuf> {
         Some(self.profiles.get(&profile)?.boosts())
     }
 
-    /// Whether none shows: Settings has them all off, or safe start holds them.
     pub fn all_off(&self) -> bool {
         self.all_off || self.held
     }
 
-    /// Safe start's hold: every Boost off for the launch, leaving Settings' switch as it is.
     pub fn set_held(&mut self, held: bool) -> Vec<Change> {
         self.held = held;
         self.every_change()
     }
 
-    /// Settings' switch: every Boost off, or back as each site has it.
     pub fn set_all_off(&mut self, off: bool) -> Vec<Change> {
         self.all_off = off;
         self.every_change()
@@ -411,7 +350,6 @@ impl Boosts {
             .collect()
     }
 
-    /// `site`'s Boost in `profile`, if it has one.
     pub fn get(&self, profile: u64, site: &str) -> Option<Boost> {
         let kept = self.profiles.get(&profile)?;
         let css = kept.sites.get(site);
@@ -437,7 +375,6 @@ impl Boosts {
         })
     }
 
-    /// `profile`'s Boosts, by site.
     pub fn list(&self, profile: u64) -> Vec<Boost> {
         let Some(kept) = self.profiles.get(&profile) else {
             return Vec::new();
@@ -448,7 +385,6 @@ impl Boosts {
             .collect()
     }
 
-    /// Turns `site`'s Boost on or off there.
     pub fn set_on(&mut self, profile: u64, site: &str, on: bool) -> Vec<Change> {
         let Some(kept) = self.profiles.get_mut(&profile) else {
             return Vec::new();
@@ -463,8 +399,6 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// Adds a rule hiding what `selector` finds to `site`'s Boost, starting one if it has none,
-    /// and turns it on: what the user just zapped goes.
     pub fn zap(&mut self, profile: u64, site: &str, selector: &str) -> Vec<Change> {
         let Some(kept) = self.profiles.get_mut(&profile) else {
             return Vec::new();
@@ -476,7 +410,6 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// Takes back the last rule Zap added to `site`'s Boost.
     pub fn undo_zap(&mut self, profile: u64, site: &str) -> Vec<Change> {
         let Some(kept) = self.profiles.get_mut(&profile) else {
             return Vec::new();
@@ -487,7 +420,6 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// The editor's edits for `site`'s Boost, the default where it has none.
     pub fn style(&self, profile: u64, site: &str) -> crate::boost_style::Style {
         let css = (self.profiles.get(&profile))
             .and_then(|kept| kept.sites.get(site))
@@ -495,9 +427,6 @@ impl Boosts {
         crate::boost_style::Style::of(css)
     }
 
-    /// Rewrites the editor's block in `site`'s Boost as `style`, starting the Boost if it has
-    /// none, and turns it on, as the user sees each edit. While `kept` is false, as a drag goes,
-    /// the page shows it but the file waits for the drag's end.
     pub fn set_style(
         &mut self,
         profile: u64,
@@ -523,7 +452,6 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// Deletes `site`'s Boost: its file, and its place in the list of those turned off.
     pub fn delete(&mut self, profile: u64, site: &str) -> Vec<Change> {
         let Some(kept) = self.profiles.get_mut(&profile) else {
             return Vec::new();
@@ -540,7 +468,6 @@ impl Boosts {
         }
         kept.arranged_as.remove(site);
         kept.misfits.remove(site);
-        // Its script goes with it.
         if let Err(error) = std::fs::remove_file(kept.script_path(site))
             && error.kind() != std::io::ErrorKind::NotFound
         {
@@ -552,7 +479,6 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// What deleting `site`'s Boost takes, for its Undo to write back; none if it has nothing.
     pub fn gone(&self, profile: u64, site: &str) -> Option<Gone> {
         let kept = self.profiles.get(&profile)?;
         let gone = Gone {
@@ -565,7 +491,6 @@ impl Boosts {
         (gone.css.is_some() || gone.arrangement.is_some() || gone.script.is_some()).then_some(gone)
     }
 
-    /// Writes a deleted Boost back as `gone` keeps it, on or off as it was.
     pub fn restore(&mut self, profile: u64, gone: &Gone) -> Vec<Change> {
         let Some(kept) = self.profiles.get_mut(&profile) else {
             return Vec::new();
@@ -591,9 +516,6 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// Keeps the arrangement the core made on `site`'s pages, `bytes`, which it has placed and
-    /// recorded already, and turns the Boost on, as Zap does. Empty bytes, after Reset, remove the
-    /// file. Refused, with nothing written, for bytes arrange::read refuses.
     pub fn save_arrangement(&mut self, profile: u64, site: &str, bytes: &str) -> Vec<Change> {
         let Some(kept) = self.profiles.get_mut(&profile) else {
             return Vec::new();
@@ -618,9 +540,6 @@ impl Boosts {
         self.changes(profile)
     }
 
-    /// ↺ and ×: what's left of `site`'s arrangement without its change at `index`, for the core
-    /// to keep before `put_back` writes it, or empty once none is left. None while the core
-    /// keeps it off, as only Turn On keeps a file changed outside ilo.
     pub fn without(&self, profile: u64, site: &str, index: usize) -> Option<String> {
         let kept = self.profiles.get(&profile)?;
         if kept.arranged_as.get(site) != Some(&Arranged::On) {
@@ -631,8 +550,6 @@ impl Boosts {
         Some(if empty { String::new() } else { left })
     }
 
-    /// Writes `left`, what `without` gave for `index` and the core has kept, as `site`'s
-    /// arrangement: the file goes with the last change, and the changes take it away.
     pub fn put_back(&mut self, profile: u64, site: &str, index: usize, left: &str) -> Vec<Change> {
         let Some(kept) = self.profiles.get_mut(&profile) else {
             return Vec::new();
@@ -650,26 +567,22 @@ impl Boosts {
             kept.arranged_as.remove(site);
             kept.misfits.remove(site);
         } else {
-            // The core keeps and places these itself.
             kept.shown_arranged.insert(site.to_owned(), left.to_owned());
         }
         self.changes(profile)
     }
 
-    /// `site`'s arrangement file as it is, for Turn On, if the app can read it.
     pub fn arrangement(&self, profile: u64, site: &str) -> Option<String> {
         let bytes = self.profiles.get(&profile)?.arranged.get(site)?;
         arrange::read(bytes).map(|_| bytes.clone())
     }
 
-    /// What the core made of `site`'s arrangement, as it answered its bytes.
     pub fn set_arranged(&mut self, profile: u64, site: &str, state: Arranged) {
         if let Some(kept) = self.profiles.get_mut(&profile) {
             kept.arranged_as.insert(site.to_owned(), state);
         }
     }
 
-    /// Which of `site`'s changes didn't find their element on the page's last load.
     pub fn set_misfits(&mut self, profile: u64, site: &str, misfits: Vec<usize>) {
         if let Some(kept) = self.profiles.get_mut(&profile) {
             match misfits.is_empty() {
@@ -679,8 +592,6 @@ impl Boosts {
         }
     }
 
-    /// `site`'s file, for the user's editor, started with a line saying what it is if the site has
-    /// no Boost yet.
     pub fn file(&mut self, profile: u64, site: &str) -> Option<PathBuf> {
         let kept = self.profiles.get_mut(&profile)?;
         if !kept.sites.contains_key(site) {
@@ -691,10 +602,6 @@ impl Boosts {
         Some(kept.path(site))
     }
 
-    /// `site`'s script, `Boosts/<site>.js` (#2297), for the user's editor, started with a line
-    /// saying what it is if there's none. It runs only once the user turns it on in the browser.
-    /// A script is part of its site's Boost, so a site without one gets its CSS started too: the
-    /// Library lists it, and Delete… takes both.
     pub fn script_file(&mut self, profile: u64, site: &str) -> Option<PathBuf> {
         self.file(profile, site)?;
         let kept = self.profiles.get_mut(&profile)?;
@@ -710,8 +617,6 @@ impl Boosts {
         Some(path)
     }
 
-    /// What the core should show that it doesn't yet: each site's CSS, or none for a site turned
-    /// off, there no more, or with Settings' switch off.
     fn changes(&mut self, profile: u64) -> Vec<Change> {
         let all_off = self.all_off();
         let Some(kept) = self.profiles.get_mut(&profile) else {
@@ -738,7 +643,6 @@ impl Boosts {
                 shows: Shows::Css(css),
             });
         }
-        // A file the app can't read is off as a whole.
         let sites: BTreeSet<String> = (kept
             .arranged
             .keys()
@@ -769,10 +673,6 @@ impl Boosts {
     }
 }
 
-/// Calls `changed` on a thread of its own each time a file in `folder` is written, added, renamed
-/// or deleted, until the app quits, making the folder if it isn't there. The thread waits on the
-/// system's notice, so an idle browser isn't woken (principle 1). The watch is in place before
-/// this returns, so a write after it is told of. Returns whether it watches.
 pub fn watch(folder: PathBuf, changed: impl Fn() + Send + 'static) -> bool {
     if let Err(error) = std::fs::create_dir_all(&folder) {
         crate::log!("couldn't make the Boosts folder: {error}");
@@ -791,7 +691,6 @@ pub fn watch(folder: PathBuf, changed: impl Fn() + Send + 'static) -> bool {
     started.is_ok()
 }
 
-/// `watch`, calling `changed` on the UI thread rather than the watcher's.
 pub fn watch_in(
     folder: PathBuf,
     cx: &mut gpui::App,
@@ -849,10 +748,6 @@ impl Watch {
     }
 }
 
-/// kqueue tells of a change to a file it holds open, and of a folder's names, not its files'
-/// contents. So the queue holds the folder for good, and every file in it, opened again after each
-/// change. The new files are held before the old ones close, so a write between two waits is still
-/// told of (#2997).
 #[cfg(target_os = "macos")]
 struct Watch {
     queue: i32,
@@ -909,7 +804,6 @@ impl Watch {
         Ok(fd)
     }
 
-    /// A file that can't be held now is held after the next change.
     fn hold_files(queue: i32, folder: &Path) -> Vec<i32> {
         (std::fs::read_dir(folder).into_iter().flatten().flatten())
             .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_dir()))
@@ -940,7 +834,6 @@ impl Watch {
             }
             if got > 0 {
                 let files = Self::hold_files(self.queue, folder);
-                // Closing a file takes its watch out of the queue.
                 for fd in std::mem::replace(&mut self.files, files) {
                     unsafe { libc::close(fd) };
                 }
@@ -956,7 +849,6 @@ impl Watch {
 #[cfg(target_os = "windows")]
 struct Watch(windows_sys::Win32::Foundation::HANDLE);
 
-// The change handle is used by the watcher's thread alone once it starts.
 #[cfg(target_os = "windows")]
 unsafe impl Send for Watch {}
 

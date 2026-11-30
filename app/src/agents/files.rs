@@ -1,6 +1,3 @@
-//! What a task's assistant may do with files on this computer, by its level (#4101). One table, so
-//! nothing else decides: the wall's rules and each assistant's start are made from it.
-
 use std::path::{Component, Path, PathBuf, Prefix};
 
 use super::tier::Tier;
@@ -14,8 +11,6 @@ pub mod resolve;
 #[cfg(unix)]
 pub mod tool;
 
-/// Where a file is: one the user attached, which the assistant gets as ilo's copy, in a folder
-/// the user granted, or outside both, where only the product's own file tools reach (road B).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Place {
     Attached,
@@ -27,19 +22,14 @@ impl Place {
     pub const ALL: [Place; 3] = [Place::Attached, Place::Folder, Place::Outside];
 }
 
-/// What is done to a file or a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Op {
     Read,
     Search,
-    /// A new file, folder or link, a second name for a file in the folder included.
     Make,
-    /// A file's contents, written over in whole or in part.
     Change,
     Delete,
-    /// A name taken to another place or another name.
     Move,
-    /// One file moved over another, which loses the other's name.
     Replace,
 }
 
@@ -55,9 +45,6 @@ impl Op {
     ];
 }
 
-/// Whether a task at `tier` may do `op` to a file in `place` without asking: Look only reads, Work
-/// on pages also makes and changes, Full access also deletes and moves, and attached files are
-/// only read. Outside the folders only Full access goes ahead; `decide` says what Work asks.
 pub fn allows(tier: Tier, place: Place, op: Op) -> bool {
     match (place, op) {
         (Place::Outside, _) => tier == Tier::Full,
@@ -68,16 +55,12 @@ pub fn allows(tier: Tier, place: Place, op: Op) -> bool {
     }
 }
 
-/// How a folder of the thread's is listed: one it may change as its level allows, or one it only
-/// reads (Settings › Folders' "Read" row).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Row {
     Change,
     Read,
 }
 
-/// A folder of the thread's, as the user picked it in the system's panel: `Granted` is made by
-/// the panel alone, so a folder reaches this list by the user's pick and no other road.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Listed {
     root: PathBuf,
@@ -85,7 +68,6 @@ pub struct Listed {
 }
 
 impl std::fmt::Debug for Listed {
-    /// Its row and never its path (#3656).
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Listed").field("row", &self.row).finish()
     }
@@ -109,55 +91,37 @@ impl Listed {
     }
 }
 
-/// Where a real path is, as the path floor found it, before the level is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum At {
-    /// On the never list: no level reaches it.
     Never,
-    /// A place the system guards with a prompt of its own, outside every folder the user picked,
-    /// whose refusal asks for its folder. Never reached, so the system never asks.
     Guarded,
     Attached,
     Folder(Row),
     Outside,
 }
 
-/// Why a file act wasn't done, one for each refusal the words table has a line for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     Never,
     Guarded,
-    /// The thread's level doesn't allow it there; the lowest that would allow or ask it.
     Needs(Tier),
-    /// A change to one of ilo's copies of the attached files, which are only read.
     Attached,
-    /// A change, delete or move of a file with another name, which would reach it there too.
     OtherNames,
-    /// The file isn't the one the user was asked about, found at the act.
     Changed,
-    /// The path didn't resolve: a folder on the way is gone, or a file stands for one.
     Gone,
-    /// A pipe, device or socket, or too many links in a row, never opened.
     NotOpened,
-    /// A file only in the cloud, which a read never downloads.
     Cloud,
-    /// A write over the cap.
     TooLarge,
-    /// read_file on a file that isn't text, a PDF or a picture.
     NotText,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
     Allow,
-    /// Only the user's press on the ask goes ahead (Work on pages, outside its folders).
     Ask,
     Refuse(Refused),
 }
 
-/// What a thread at `tier` does when its assistant asks for `op` at `at`, the one place a file act
-/// is decided: the never list, then the place, then the level, then the folder's row. A file with
-/// another name (`other_names`) is read, never changed, deleted or moved, at any level.
 pub fn decide(tier: Tier, at: At, op: Op, other_names: bool) -> Decision {
     let reads = matches!(op, Op::Read | Op::Search);
     match at {
@@ -178,7 +142,6 @@ pub fn decide(tier: Tier, at: At, op: Op, other_names: bool) -> Decision {
     }
 }
 
-/// Whether `tier` goes ahead or asks for `op` at `at`, or None where the level refuses it.
 fn by_level(tier: Tier, at: At, op: Op) -> Option<Decision> {
     let table = |place| allows(tier, place, op).then_some(Decision::Allow);
     match at {
@@ -188,7 +151,6 @@ fn by_level(tier: Tier, at: At, op: Op) -> Option<Decision> {
         At::Folder(Row::Read) => match (op, tier) {
             (Op::Read | Op::Search, _) => Some(Decision::Allow),
             (_, Tier::Look) => None,
-            // A change in a folder it only reads is asked as one outside it would be.
             (_, Tier::Work) => outside(tier, op),
             (_, Tier::Full) => table(Place::Folder),
         },
@@ -196,8 +158,6 @@ fn by_level(tier: Tier, at: At, op: Op) -> Option<Decision> {
     }
 }
 
-/// Outside the folders: Full access goes ahead, Work on pages asks to read, make or change and
-/// refuses the rest, and Look only refuses all.
 fn outside(tier: Tier, op: Op) -> Option<Decision> {
     match (tier, op) {
         (Tier::Full, _) => Some(Decision::Allow),
@@ -206,17 +166,13 @@ fn outside(tier: Tier, op: Op) -> Option<Decision> {
     }
 }
 
-/// The files the user gave a task: a folder they granted, ilo's copies of the files they attached,
-/// both or neither. A task with any has its assistant run inside a wall (wall.rs).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Given {
     pub folder: Option<Granted>,
-    /// Where ilo's copies of the attached files are.
     pub attached: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Given {
-    /// Whether it has each and never where, as what holds one may reach a log (#3656).
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Given")
             .field("folder", &self.folder.is_some())
@@ -225,9 +181,6 @@ impl std::fmt::Debug for Given {
     }
 }
 
-/// What the user picked on the composer's `+` for the next task: files to attach, as the system's
-/// panel gave them, a folder they granted, and the addresses of tabs, whose copies the thread
-/// opens (`Start::pages`). A reply's picked tabs go with its message instead (`PickedPage`).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Picked {
     pub files: Vec<PathBuf>,
@@ -236,7 +189,6 @@ pub struct Picked {
 }
 
 impl std::fmt::Debug for Picked {
-    /// How many and never which, as a start's picks may reach a log (#3656).
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut picked = f.debug_struct("Picked");
         picked
@@ -249,8 +201,6 @@ impl std::fmt::Debug for Picked {
     }
 }
 
-/// The names a task's files are shown by in its conversation, and nowhere else: never a log, the
-/// 30-day file, a notification or an agent's answer (#3656). Set and cleared where `Given` is.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Names {
     pub folder: Option<String>,
@@ -258,7 +208,6 @@ pub struct Names {
 }
 
 impl std::fmt::Debug for Names {
-    /// How many alone.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Names")
             .field("folder", &self.folder.is_some())
@@ -268,7 +217,6 @@ impl std::fmt::Debug for Names {
 }
 
 impl Names {
-    /// The names of what `picked` gives, as the system's panel shows each.
     pub fn of(picked: &Picked) -> Names {
         Names {
             folder: (picked.folder.as_ref()).map(|folder| shown_name(folder.root())),
@@ -276,7 +224,6 @@ impl Names {
         }
     }
 
-    /// The names left once `given` is all the task still has.
     pub fn kept_for(&self, given: &Given) -> Names {
         Names {
             folder: self.folder.clone().filter(|_| given.folder.is_some()),
@@ -294,28 +241,16 @@ impl Given {
     }
 }
 
-/// What ilo never gives a task as its folder: the folders whose contents are the user's secrets,
-/// their sign-ins or the system's, which `never_grantable` keeps a granted folder clear of.
 pub struct Never {
     home: PathBuf,
-    /// Its own folders, a profile's included.
     ilo: Vec<PathBuf>,
-    /// The task's own, where its run keeps what ilo gives it.
     task: Option<PathBuf>,
-    /// The cloud drives' roots where the system names them, as Windows does OneDrive's, whose
-    /// name may be a business's.
     clouds: Vec<PathBuf>,
-    /// The places the system guards with a prompt of its own (the Mac's Desktop, Documents,
-    /// Downloads, cloud drives and volumes), reached only under a folder the user picked.
     guarded: Vec<PathBuf>,
-    /// Whether the system's names are the same whatever their case, as the Mac's and Windows'
-    /// are by default, so the never list is read so too. Refusing a name a case-sensitive disk
-    /// holds apart only refuses more.
     folded: bool,
 }
 
 impl Never {
-    /// For this user and this build, with the tasks' folder where there is one.
     pub fn here(task: Option<PathBuf>) -> Never {
         let home = home();
         let name = include_str!("../../branding/name").trim();
@@ -351,7 +286,6 @@ impl Never {
         }
     }
 
-    /// A path as the never list compares it.
     fn fold(&self, path: &Path) -> PathBuf {
         match self.folded {
             true => PathBuf::from(path.to_string_lossy().to_lowercase()),
@@ -359,7 +293,6 @@ impl Never {
         }
     }
 
-    /// The Mac's places that only a system prompt opens to an app the user didn't pick them in.
     fn mac_guarded(&self) -> Vec<PathBuf> {
         let mut guarded: Vec<PathBuf> = [
             "Desktop",
@@ -374,10 +307,6 @@ impl Never {
         guarded
     }
 
-    /// The never roots the path floor compares by identity as it walks, so a second name for one
-    /// (its case changed, a firmlink, a bind mount) is refused as the first is: every whole but the
-    /// two a path goes on through, the folder of homes, which holds the user's own, and the
-    /// system's /run, which holds Linux's volumes.
     pub fn by_identity(&self) -> Vec<PathBuf> {
         let homes = self.home.parent().filter(|homes| *homes != Path::new("/"));
         (self.whole().into_iter())
@@ -390,16 +319,10 @@ impl Never {
         self.home.join("Library")
     }
 
-    /// Where `real`, a path the path floor resolved, is for a thread with `folders` and ilo's
-    /// copies of its attached files at `attached`. The never list wins over every folder, and
-    /// `~/Library` is never reached but inside a folder the user picked there.
     pub fn at(&self, real: &Path, folders: &[Listed], attached: Option<&Path>) -> At {
         let folded = &self.fold(real);
         let real = &key(real);
-        // As the disk names it: on one that folds case, any case of a folder's name is that folder.
         let folded_in = |root: &Path| folded.starts_with(self.fold(root));
-        // Before the copies, so a way out of them answers as any other and says nothing of what's
-        // there.
         let never = !real.is_absolute() || real.components().any(|part| part.as_os_str() == "..");
         if never {
             return At::Never;
@@ -410,29 +333,22 @@ impl Never {
         if self.in_whole(real) {
             return At::Never;
         }
-        // The deepest folder holding it says its row.
         let folder = (folders.iter().filter(|folder| folded_in(folder.root())))
             .max_by_key(|folder| folder.root().components().count());
         match folder {
             Some(folder) => At::Folder(folder.row),
-            // iCloud Drive and the cloud drives are in `~/Library`, guarded by the system, and
-            // reached by a folder the user adds there, so the rest of it is never.
             None if self.guarded.iter().any(|place| folded_in(place)) => At::Guarded,
             None if folded_in(&self.library()) => At::Never,
             None => At::Outside,
         }
     }
 
-    /// The folder the ask's middle button would allow for a file in `parent`, if it's one ilo
-    /// would grant: never inside `~/Library`, nor one `never_grantable` refuses.
     pub fn ask_folder(&self, parent: &Path) -> Option<PathBuf> {
         let library = self.fold(parent).starts_with(self.fold(&self.library()));
         let refused = library || never_grantable(parent, self);
         (!refused).then(|| parent.to_path_buf())
     }
 
-    /// Whether `path`, in `key`'s form, is inside one of the wholes: another user's home is, the
-    /// user's own isn't, and a volume Linux mounts under the system's /run isn't.
     fn in_whole(&self, path: &Path) -> bool {
         if self.in_photos(path) {
             return true;
@@ -453,9 +369,6 @@ impl Never {
         })
     }
 
-    /// Whether `path` is a dot-entry directly in the home folder or inside one: where the user's
-    /// keys, sign-ins, shell histories, the assistants' own and, on Linux, every app's settings and
-    /// data are kept, whatever their names.
     fn dotted(&self, path: &Path) -> bool {
         let home = self.fold(&self.home);
         let under = self.fold(path);
@@ -466,8 +379,6 @@ impl Never {
         first.is_some_and(|part| part.as_os_str().to_string_lossy().starts_with('.'))
     }
 
-    /// The home's dot-entries there are now, which the path floor knows by identity, as the rule
-    /// in `dotted` names them by their place alone.
     fn dot_entries(&self) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(&self.home) else {
             return Vec::new();
@@ -478,8 +389,6 @@ impl Never {
             .collect()
     }
 
-    /// Whether `path` is a photo library under `~/Pictures` or inside one: a bundle the Photos app
-    /// keeps, under whatever name the user gave it.
     fn in_photos(&self, path: &Path) -> bool {
         let pictures = self.fold(&self.home.join("Pictures"));
         let Ok(under) = self
@@ -495,9 +404,6 @@ impl Never {
         })
     }
 
-    /// Folders refused as themselves only, as each holds the user's whole work: the home folder
-    /// and a cloud drive's root (a disk's root is refused by `never_grantable`). One inside them
-    /// may be granted.
     fn themselves(&self) -> Vec<PathBuf> {
         let home = &self.home;
         let mut folders = vec![home.clone()];
@@ -509,8 +415,6 @@ impl Never {
                 "iCloud Drive",
                 "pCloud Drive",
                 "Box",
-                // The Mac's: every app's cloud folders, iCloud Drive's root, and where the cloud
-                // drives keep theirs.
                 "Library/Mobile Documents",
                 "Library/Mobile Documents/com~apple~CloudDocs",
                 "Library/CloudStorage",
@@ -521,15 +425,9 @@ impl Never {
         folders
     }
 
-    /// Folders refused with all inside them, and any folder holding one: the system's, other users'
-    /// homes, the Mac's stores of sign-ins and every app's data, ilo's and the task's own. Each is
-    /// named by the system's own name for it, never an app's, and the home's dot-entries are
-    /// refused by their rule (`dotted`). `~/Library` isn't one, as a folder the user picked inside
-    /// it is reached; `at` keeps the rest of it out.
     fn whole(&self) -> Vec<PathBuf> {
         let home = &self.home;
         let mut folders: Vec<PathBuf> = [
-            // The Mac's system.
             "/System",
             "/Library",
             "/private",
@@ -540,11 +438,8 @@ impl Never {
             "/var",
             "/cores",
             "/Network",
-            // What these hold runs outside any wall: the Mac's apps, and what's added beside the
-            // system.
             "/Applications",
             "/opt",
-            // Linux's.
             "/proc",
             "/sys",
             "/dev",
@@ -562,10 +457,6 @@ impl Never {
         .to_vec();
         folders.extend(
             [
-                // The Mac's, inside `~/Library`, refused even in a folder the user picked there,
-                // by the system's own names for them: keychains and sign-ins, every app's data and
-                // settings (every browser's profiles, password managers' and the assistants' among
-                // them), other apps' walled data, the system's own stores and what runs at login.
                 "Library/Keychains",
                 "Library/Application Support",
                 "Library/Containers",
@@ -581,8 +472,6 @@ impl Never {
                 "Library/Suggestions",
                 "Library/Biome",
                 "Library/LaunchAgents",
-                // macOS's own apps' stores inside those, each by its own name as well, so the path
-                // floor knows each by identity and a second name for one is refused as the first.
                 "Library/Containers/com.apple.Notes",
                 "Library/Group Containers/group.com.apple.notes",
                 "Library/Containers/com.apple.mail",
@@ -594,14 +483,11 @@ impl Never {
                 "Library/Application Support/CallHistoryDB",
                 "Library/Application Support/Knowledge",
                 "Library/Application Support/MobileSync",
-                // The user's own apps, which run outside any wall, and Ubuntu's snaps' data, as
-                // Flatpak's is under `~/.var`.
                 "Applications",
                 "snap",
             ]
             .map(|folder| home.join(folder)),
         );
-        // Other users' homes: every folder beside this one's.
         if let Some(homes) = home.parent().filter(|homes| *homes != Path::new("/")) {
             folders.push(homes.to_path_buf());
         }
@@ -613,9 +499,6 @@ impl Never {
     }
 }
 
-/// Windows's own: its tree, the programs for every user and their data, and the user's app data,
-/// which holds every app's settings and sign-ins, every browser's profiles and ilo's own. Each
-/// where the system says it is, and where it is by default.
 #[cfg(windows)]
 fn windows(home: &Path) -> Vec<PathBuf> {
     let said = [
@@ -648,8 +531,6 @@ fn windows(home: &Path) -> Vec<PathBuf> {
     folders
 }
 
-/// A path as `never_grantable` compares it: as it is, but on Windows, whose names are the same
-/// whatever their case, in lower case.
 fn key(path: &Path) -> PathBuf {
     match cfg!(windows) {
         true => PathBuf::from(path.to_string_lossy().to_lowercase()),
@@ -657,7 +538,6 @@ fn key(path: &Path) -> PathBuf {
     }
 }
 
-/// Where volumes are mounted, and how deep a volume's root is under it.
 const MOUNTS: [(&str, usize); 4] = [
     ("/Volumes", 1),
     ("/mnt", 1),
@@ -665,26 +545,18 @@ const MOUNTS: [(&str, usize); 4] = [
     ("/run/media", 2),
 ];
 
-/// Whether ilo refuses `folder`, as the panel gave it, links resolved: one of `never`'s own, inside
-/// one of its wholes, or holding one. A folder under the home folder that holds none of them, and
-/// one on another disk, may be granted. The folder of homes is a whole but for the user's own.
 pub fn never_grantable(folder: &Path, never: &Never) -> bool {
     if !folder.is_absolute() || folder.components().any(|part| part.as_os_str() == "..") {
         return true;
     }
-    // A disk's root: `/`, and on Windows a drive's or a network share's.
     if folder.parent().is_none() {
         return true;
     }
-    // On Windows, a disk named other than as a drive or a share (a volume, a device, the verbatim
-    // forms) can reach any folder by a name none of `never`'s match.
     if let Some(Component::Prefix(prefix)) = folder.components().next()
         && !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::UNC(..))
     {
         return true;
     }
-    // Compared as the never list is, so another case of a refused folder is refused where the
-    // system's names are the same whatever their case.
     let folder = &never.fold(folder);
     if never
         .themselves()
@@ -693,12 +565,10 @@ pub fn never_grantable(folder: &Path, never: &Never) -> bool {
     {
         return true;
     }
-    // Each cloud drive the system keeps in its own folder has its root there.
     let drives = never.fold(&never.library().join("CloudStorage"));
     if folder.parent() == Some(drives.as_path()) {
         return true;
     }
-    // A volume's root, and the folder volumes are mounted in, are refused.
     let volume_root = MOUNTS.iter().any(|(mounts, depth)| {
         (folder.strip_prefix(never.fold(Path::new(mounts))))
             .is_ok_and(|under| under.components().count() <= *depth)
@@ -708,17 +578,11 @@ pub fn never_grantable(folder: &Path, never: &Never) -> bool {
         || (never.whole().iter()).any(|whole| never.fold(whole).starts_with(folder))
 }
 
-/// The folder `picked`, as the system's panel gave it or as Settings kept the user's pick, granted
-/// by its real path unless `never` refuses it or it's gone by now: the one road a folder is
-/// granted by (`Granted::picked`), for a thread's start and Settings › Agents › Folders alike.
 pub fn grant(picked: &Path, never: &Never) -> Option<Granted> {
     let root = resolved(picked).filter(|root| !never_grantable(root, never))?;
     Granted::picked(root).ok()
 }
 
-/// The user's home, as the floor knows it: the system's, and in the tests one of their own, so the
-/// folders they give a thread are outside every home dot-entry wherever the checkout is (a T3 Code
-/// worktree is in `~/.t3`). No rule changes with it: the app reads the system's alone.
 pub fn home() -> PathBuf {
     #[cfg(test)]
     return std::env::temp_dir().join("ilo-test-homes").join("sam");
@@ -729,9 +593,6 @@ pub fn home() -> PathBuf {
     }
 }
 
-/// Where the tests make the folders they give a thread, so they pass on any checkout: the system's
-/// temporary folder, else, where the floor refuses that (the Mac's and Windows' are the system's
-/// own), beside the build, which is outside the tests' home (`home`) wherever the checkout is.
 #[cfg(test)]
 pub(crate) fn test_folders() -> PathBuf {
     let never = Never::here(None);
@@ -746,14 +607,11 @@ pub(crate) fn test_folders() -> PathBuf {
     panic!("no folder here the floor gives for the tests' folders")
 }
 
-/// The path the panel gave, its links resolved, as the folder is checked and granted by it.
 pub fn resolved(picked: &Path) -> Option<PathBuf> {
     let resolved = plain(std::fs::canonicalize(picked).ok()?);
     resolved.is_dir().then_some(resolved)
 }
 
-/// A resolved path in the form the user and `Never` know it. Windows resolves to its `\\?\` form,
-/// which names a drive as `\\?\C:\` and a share as `\\?\UNC\server\share`; elsewhere it's as it is.
 fn plain(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
@@ -778,10 +636,6 @@ fn plain(path: PathBuf) -> PathBuf {
     path
 }
 
-/// ilo's copies of the files the user attached, read only to the task: each into `into`, a folder
-/// only this user may open, made for them inside the task's own, beside the copies already there.
-/// A name met twice gets a number. Off the UI thread, as a file may be large. On a failure, what
-/// this call copied is removed, and the folder if that leaves it empty. The copies, in order.
 pub fn copy_attached(files: &[PathBuf], into: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut made = Vec::new();
     let copied = (|| {
@@ -824,7 +678,6 @@ pub fn copy_attached(files: &[PathBuf], into: &Path) -> std::io::Result<Vec<Path
     Ok(made)
 }
 
-/// The name a folder or file is shown by: its last part, as the system's panel shows it.
 pub fn shown_name(path: &Path) -> String {
     match path.file_name() {
         Some(name) => name.to_string_lossy().into_owned(),
@@ -832,15 +685,11 @@ pub fn shown_name(path: &Path) -> String {
     }
 }
 
-/// The files half's words (#4101), the lead's (rework-words-final.md), one constant each, here
-/// alone.
 pub mod words {
-    /// The `+` menu's rows once this system can wall a task in with its files.
     pub const ADD_PAGE: &str = "Add Page";
     pub const ADD_FILES: &str = "Add Files…";
     pub const ADD_FOLDER: &str = "Add Folder…";
 
-    /// The attached files' chip on the quiet line.
     pub fn files(count: usize) -> String {
         match count {
             1 => "1 file".into(),
@@ -848,20 +697,15 @@ pub mod words {
         }
     }
 
-    /// The folder's one act, the same word as Settings'.
     pub const REVOKE: &str = "Revoke";
 
-    /// Settings › Agents' heading for files and folders, which pairs with the level's "On the web".
     pub const ON_THIS_COMPUTER: &str = "On this computer";
-    /// Under it on a system that can't wall a task in with them.
     pub const NOT_AVAILABLE: &str = "Files and folders aren't available on this system.";
-    /// Settings › Agents' group of every folder a live task holds.
     pub const FOLDERS_IN_USE: &str = "Folders in use";
 
     use super::{Op, Refused};
     use crate::product::PRODUCT;
 
-    /// A file's name as a step names it: in quotes, cut in the middle past 32 characters.
     pub fn quoted(name: &str) -> String {
         const MOST: usize = 32;
         let chars: Vec<char> = name.chars().collect();
@@ -877,9 +721,6 @@ pub mod words {
         format!("\u{201c}{name}\u{201d}")
     }
 
-    /// A refused step's line in the thread's trace, its failed line and the reason. Only the
-    /// line asking for the file's folder has a button, `ADD_FOLDER`, which opens the system's
-    /// folder panel at that folder.
     pub fn refused(step: Step, why: Refused) -> String {
         let makes = matches!(step, Step::MakeFile(_) | Step::MakeFolder(_));
         let reason = match why {
@@ -889,7 +730,6 @@ pub mod words {
             Refused::Needs(level) => format!("needs {}", level.label()),
             Refused::Attached => "attached files can only be read".into(),
             Refused::OtherNames => "it's linked to another file".into(),
-            // What's made isn't there yet, so what's missing is the folder it goes in.
             Refused::Gone if makes => "its folder isn't there".into(),
             Refused::Gone => "it isn't there".into(),
             Refused::NotOpened => format!("{PRODUCT} doesn't open this kind of file"),
@@ -900,8 +740,6 @@ pub mod words {
         format!("{}: {reason}", failed(step))
     }
 
-    /// A PDF read that isn't the whole of it, its pages `a` to `b` of `n`: the trace's done line
-    /// (PD1), and what the assistant is told after the pages (PD1a), each with a one-page form.
     pub fn read_pages(file: &str, (a, b, n): (usize, usize, usize)) -> String {
         match a == b {
             true => format!("Read {} \u{b7} page {a} of {n}", quoted(file)),
@@ -917,7 +755,6 @@ pub mod words {
         }
     }
 
-    /// Why a PDF or a picture wasn't read (PD2–PD7).
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Unopened {
         Locked,
@@ -928,7 +765,6 @@ pub mod words {
         NotPicture,
     }
 
-    /// An unopened read's line in the trace: FL12's failed line and the reason.
     pub fn unopened(step: Step, why: Unopened) -> String {
         let reason = match why {
             Unopened::Locked => "it's locked with a password".into(),
@@ -941,8 +777,6 @@ pub mod words {
         format!("{}: {reason}", failed(step))
     }
 
-    /// What the assistant is told of an unopened read. A locked PDF's asks for a copy without
-    /// its password, never the password, as agents get no secrets.
     pub fn unopened_told(why: Unopened) -> String {
         match why {
             Unopened::Locked => format!(
@@ -960,7 +794,6 @@ pub mod words {
         }
     }
 
-    /// A step's failed line, with no reason the table names.
     pub fn failed(step: Step) -> String {
         let q = quoted;
         match step {
@@ -975,8 +808,6 @@ pub mod words {
         }
     }
 
-    /// What the assistant is told of a refused act. It never names a level: only the user
-    /// changes it.
     pub fn told(op: Op, why: Refused) -> String {
         match why {
             Refused::Never => {
@@ -1022,14 +853,12 @@ pub mod words {
         }
     }
 
-    /// A list cut at its 500 entries: the done line's tail, and what's added to the answer.
     pub fn listed_first(folder: &str) -> String {
         format!("Looked in {} \u{b7} first 500", quoted(folder))
     }
     pub const LISTED_FIRST_TOLD: &str =
         "Only the first 500 entries are listed. Search the folder to find something specific.";
 
-    /// A search stopped at its limit.
     pub fn searched_early(folder: &str) -> String {
         format!("Searched in {} \u{b7} stopped early", quoted(folder))
     }
@@ -1037,31 +866,19 @@ pub mod words {
                                            whole folder. Search a smaller folder or a narrower \
                                            pattern.";
 
-    /// What a file tool's step did, by the names its lines take.
     #[derive(Clone, Copy, Debug)]
     pub enum Step<'a> {
         Read(&'a str),
         List(&'a str),
         Search(&'a str),
         MakeFile(&'a str),
-        /// A file written over or edited.
         Change(&'a str),
         MakeFolder(&'a str),
-        /// To another folder, `to`.
-        Move {
-            file: &'a str,
-            to: &'a str,
-        },
-        /// In the same folder.
-        Rename {
-            old: &'a str,
-            new: &'a str,
-        },
+        Move { file: &'a str, to: &'a str },
+        Rename { old: &'a str, new: &'a str },
         Trash(&'a str),
     }
 
-    /// A file tool's step line while it's doing and once it's done; a failed one is `failed` or
-    /// `refused`.
     pub fn step(step: Step, done: bool) -> String {
         let q = quoted;
         match (step, done) {
@@ -1084,19 +901,15 @@ pub mod words {
         }
     }
 
-    /// Where a delete goes, as each system names it.
     const TRASH: &str = match cfg!(windows) {
         true => "Recycle Bin",
         false => "Trash",
     };
 
-    /// A change past the undo's cap: its done line says it can't be undone. A delete has none,
-    /// since it goes to the Trash.
     pub fn past_undo(step: Step) -> String {
         format!("{} \u{b7} can't be undone", self::step(step, true))
     }
 
-    /// Where the panel gave a folder ilo never gives.
     pub fn never_given(folder: &str) -> String {
         format!(
             "ilo doesn't give \u{201c}{folder}\u{201d} to a task. Choose a folder that holds only \
@@ -1109,8 +922,6 @@ pub mod words {
 mod tests {
     use super::*;
 
-    // Each system's own paths, so each list is read as that system reads it: on Windows, /Users/sam
-    // is a path on whichever drive is current, and refused as one.
     #[cfg(not(windows))]
     fn never() -> Never {
         Never::of(
@@ -1273,8 +1084,6 @@ mod tests {
         }
     }
 
-    /// A kept thread's card folder, under the profile's, is never given, nor a folder holding it:
-    /// as this build names it, and on the made-up profile.
     #[test]
     fn the_kept_threads_folder_is_never_given() {
         use crate::agents::kept::cards::FOLDER;
@@ -1352,7 +1161,6 @@ mod tests {
             assert_eq!(mode(&into), 0o700);
             assert_eq!(mode(&into.join("notes.txt")), 0o600);
         }
-        // A later copy goes beside them, and one that fails takes only its own.
         let again = [picked.join("notes.txt")];
         assert_eq!(
             copy_attached(&again, &into).unwrap(),
@@ -1406,9 +1214,6 @@ mod tests {
 
     const OPS: [Op; 7] = Op::ALL;
 
-    /// Each cell of `decide` for a file with one name, as one letter per op in `Op::ALL`'s order:
-    /// A goes ahead, ? asks; refused, N by the never list, G as the system's, a as an attached
-    /// file, and w or f as needing Work on pages or Full access.
     #[test]
     fn decide_reads_never_place_level_and_row_in_turn() {
         let read = At::Folder(Row::Read);
@@ -1440,8 +1245,6 @@ mod tests {
         }
     }
 
-    /// A refusal by the level names the lowest level that would go ahead or ask, so going to it
-    /// does what the line says.
     #[test]
     fn a_level_refusal_names_the_lowest_level_that_would_do_it() {
         let places = [At::Folder(Row::Change), At::Folder(Row::Read), At::Outside];
@@ -1530,7 +1333,6 @@ mod tests {
             at("/Users/sam/Library/Fonts/Inter.ttf", &fonts),
             At::Folder(Row::Change)
         );
-        // Listed for its own sake: never, even inside a folder the user picked.
         for (picked, path) in [
             (
                 "/Users/sam/Library",
@@ -1579,7 +1381,6 @@ mod tests {
             assert_eq!(at(path), At::Guarded, "{path}");
         }
         assert_eq!(at("/Users/sam/code/site/index.html"), At::Outside);
-        // Elsewhere nothing is guarded by the system, so outside is outside.
         let elsewhere = super::tests::never();
         let at = |path: &str| elsewhere.at(Path::new(path), &[], None);
         assert_eq!(at("/Users/sam/Documents/taxes.pdf"), At::Outside);
@@ -1617,22 +1418,17 @@ mod tests {
         ] {
             assert_eq!(at(path), At::Never, "{path}");
         }
-        // A way out of the copies is no copy, and says nothing of what's there (#4536).
         for path in [
             "/srv/ilo/Tasks/task-1/Attached/../x",
             "/srv/ilo/Tasks/task-1/Attached/../../../../Users/sam/.ssh/id_ed25519",
         ] {
             assert_eq!(at(path), At::Never, "{path}");
         }
-        // A folder picked on the never list doesn't open it.
         let ssh = [listed("/Users/sam/.ssh", Row::Change)];
         let ssh_at = never.at(Path::new("/Users/sam/.ssh/id_ed25519"), &ssh, None);
         assert_eq!(ssh_at, At::Never);
     }
 
-    /// On a disk that folds case, as the Mac's does, a path is in the folder its folded name is
-    /// in: a Can view folder inside a Can edit one keeps a write by another case of its name out
-    /// (#4536), and the copies are found by any case of theirs.
     #[cfg(not(windows))]
     #[test]
     fn a_folder_is_found_by_any_case_of_its_name_where_the_disk_folds_it() {
@@ -1649,8 +1445,6 @@ mod tests {
             "/Users/sam/work/READONLY/x",
         ] {
             assert_eq!(at(path), At::Folder(Row::Read), "{path}");
-            // A change there decides as it does in the folder it only reads, never as one in the
-            // folder around it: Work on pages doesn't go ahead with it, Look only refuses it.
             for tier in Tier::ALL {
                 let write = decide(tier, at(path), Op::Change, false);
                 let read_only = decide(tier, At::Folder(Row::Read), Op::Change, false);
@@ -1667,16 +1461,12 @@ mod tests {
         }
         assert_eq!(at("/Users/sam/work/plan.md"), At::Folder(Row::Change));
         assert_eq!(at("/srv/ilo/Tasks/task-1/attached/a.txt"), At::Attached);
-        // Where the disk keeps case, another case is another folder.
         let mut kept = super::tests::never();
         kept.folded = false;
         let at = |path: &str| kept.at(Path::new(path), &folders, None);
         assert_eq!(at("/Users/sam/Work/readonly/x"), At::Folder(Row::Change));
     }
 
-    /// woven's own store of the user's keys and sign-ins is in its profile (a 0600 file in a dev
-    /// build) or the Keychain (prod), and the vendors' programs keep theirs in their homes: never
-    /// reached, whatever folder the user picked around them.
     #[cfg(not(windows))]
     #[test]
     fn the_account_store_keychains_and_vendor_homes_are_never_reached() {
@@ -1793,7 +1583,6 @@ mod tests {
             for op in [Op::Read, Op::Change, Op::Make] {
                 let told = told(op, why);
                 assert!(told.starts_with("Not done: "), "{told}");
-                // Only the user changes the level, so the assistant is never told one.
                 for level in Tier::ALL {
                     assert!(!told.contains(level.label()), "{told}");
                 }
@@ -1828,7 +1617,6 @@ mod tests {
         );
     }
 
-    /// Each tool's line while doing, done and failed, a search kept apart from the web's by `in`.
     #[test]
     fn each_file_tools_step_says_what_it_does_and_did() {
         use super::words::{Step, failed, step};
@@ -1909,8 +1697,6 @@ mod tests {
         }
     }
 
-    /// The lead's list (26 Nov): each is refused by its own name, inside a folder the user picked
-    /// around it, and not only as part of a wider rule.
     #[cfg(not(windows))]
     #[test]
     fn each_named_secret_is_refused_by_name_inside_a_picked_folder() {
@@ -1976,8 +1762,6 @@ mod tests {
                 "{}",
                 path.display()
             );
-            // A dot-entry is refused by its place, and the path floor knows each the home holds by
-            // identity (the_identity_set_holds_the_homes_dot_entries_there_are).
             let root = Path::new("/Users/sam").join(by_name);
             let by_rule = by_name.starts_with('.') && never.dotted(&root);
             assert!(
@@ -1997,8 +1781,6 @@ mod tests {
         }
         let photo = Path::new("/Users/sam/Pictures/Trip/a.heic");
         assert_eq!(never.at(photo, &picked, None), At::Folder(Row::Change));
-        // And what the lead's change opens: iCloud Drive and the cloud drives, by a folder
-        // picked inside them.
         for (folder, file) in [
             (
                 "/Users/sam/Library/Mobile Documents/com~apple~CloudDocs/Trip",
@@ -2029,8 +1811,6 @@ mod tests {
         assert_eq!(printed, "Given { folder: true, attached: true }");
     }
 
-    /// The floor names no app: every app's data under `~/Library` is refused by the system's name
-    /// for where it's kept, and the home's dot-entries by their place, a new one's too.
     #[cfg(not(windows))]
     #[test]
     fn the_floor_refuses_by_place_never_by_an_apps_name() {
@@ -2053,7 +1833,6 @@ mod tests {
         ] {
             assert_eq!(never.at(Path::new(path), &home, None), At::Never, "{path}");
         }
-        // Only those directly in the home: a dot-entry inside a folder the user picked is theirs.
         assert_eq!(
             never.at(Path::new("/Users/sam/code/.git/config"), &home, None),
             At::Folder(Row::Change)
@@ -2067,8 +1846,6 @@ mod tests {
         }
     }
 
-    /// iCloud Drive and the cloud drives are reached in a folder the user picked there, at every
-    /// level that reaches a folder at all.
     #[cfg(not(windows))]
     #[test]
     fn a_folder_picked_in_icloud_drive_or_a_cloud_drive_is_reached() {
@@ -2101,8 +1878,6 @@ mod tests {
         }
     }
 
-    /// A pick inside the Mac's credential floor, or one holding it, is refused, and a path there
-    /// is never reached at any level, whatever folder is listed around it.
     #[cfg(not(windows))]
     #[test]
     fn the_libraries_credential_floor_is_refused_picked_or_listed_at_every_level() {
@@ -2143,15 +1918,12 @@ mod tests {
                 }
             }
         }
-        // The rest of `~/Library` is reached only inside a folder the user picked there.
         assert_eq!(
             never.at(Path::new("/Users/sam/Library/Fonts/a.ttf"), &[], None),
             At::Never
         );
     }
 
-    /// The Mac's names are the same whatever their case, so another case of a refused path is
-    /// refused as the path is, picked or reached.
     #[cfg(not(windows))]
     #[test]
     fn another_case_of_a_refused_path_is_refused() {
@@ -2175,8 +1947,6 @@ mod tests {
         }
     }
 
-    /// A path that climbs (`..`) is never reached nor granted: the path floor gives real paths, so
-    /// one that still climbs didn't come from it.
     #[cfg(not(windows))]
     #[test]
     fn a_climbing_path_is_never_reached_nor_granted() {
@@ -2195,8 +1965,6 @@ mod tests {
         ));
     }
 
-    /// The home itself holds the user's whole work and every dot-entry: never granted, and listed
-    /// it opens none of what the floor refuses.
     #[cfg(not(windows))]
     #[test]
     fn the_home_itself_is_never_granted() {
@@ -2207,7 +1975,6 @@ mod tests {
         assert!(!never_grantable(Path::new("/Users/sam/code"), &never));
     }
 
-    /// A mounted volume's root is refused and a folder inside it may be granted and reached.
     #[cfg(not(windows))]
     #[test]
     fn a_folder_in_a_volume_is_granted_and_the_volumes_root_is_not() {
@@ -2233,8 +2000,6 @@ mod tests {
         }
     }
 
-    /// /var, /tmp and /etc are the Mac's links into /private, which the path floor resolves: the
-    /// real path is refused, and so is each by its short name.
     #[cfg(not(windows))]
     #[test]
     fn the_systems_private_folders_are_refused_by_either_name() {
@@ -2256,7 +2021,6 @@ mod tests {
         }
     }
 
-    /// The path floor knows the home's dot-entries there are by identity, whatever their names.
     #[cfg(unix)]
     #[test]
     fn the_identity_set_holds_the_homes_dot_entries_there_are() {

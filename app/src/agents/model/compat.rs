@@ -1,7 +1,3 @@
-//! OpenAI's chat completions, as servers on this computer (Ollama, LM Studio, llama.cpp) and most
-//! gateways speak it, at the address the user gives. Its listing names models and, where it's
-//! OpenRouter's, says what each can do; elsewhere a model is taken to call tools and read text.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -9,7 +5,6 @@ use super::{
     text_of,
 };
 
-/// The context a model is taken to have where its listing doesn't say: a local server's default.
 const CONTEXT: u32 = 8192;
 
 pub struct Compat;
@@ -106,9 +101,6 @@ impl Wire for Compat {
     }
 }
 
-/// The conversation as chat messages: what the model said and the calls after it in one
-/// assistant message, each result a tool message, and a result's pictures in a user message
-/// after the results, as a tool message takes text alone.
 fn messages(request: &Request) -> Vec<Value> {
     let mut messages = vec![json!({ "role": "system", "content": request.instructions })];
     let mut pictures = Vec::new();
@@ -154,7 +146,6 @@ fn messages(request: &Request) -> Vec<Value> {
     messages
 }
 
-/// A user message's content: its text, or its parts where it has a picture.
 fn content(parts: &[Part]) -> Value {
     match parts.iter().all(|part| matches!(part, Part::Text(_))) {
         true => json!(text_of(parts)),
@@ -171,12 +162,8 @@ fn part_of(part: &Part) -> Value {
     }
 }
 
-/// A turn's chunks. Calls come in pieces by their index and are whole at the turn's end; the end
-/// is `[DONE]`, after the usage, or the stream's close where a server sends no `[DONE]`.
 #[derive(Default)]
 struct Chunks {
-    /// Each call by the index the server gave it, which is a name and never a length: its id, its
-    /// name and its arguments, as they came.
     calls: Vec<(u64, String, String, String)>,
     stop: Option<Stop>,
 }
@@ -191,7 +178,6 @@ impl Chunks {
             .calls
             .drain(..)
             .map(|(_, id, name, args)| Delta::Call {
-                // Some servers send a call no id; a result names it by this one.
                 id: match id.is_empty() {
                     true => fresh_id(),
                     false => id,
@@ -223,7 +209,6 @@ impl Reader for Chunks {
         }
         let choice = chunk.pointer("/choices/0");
         let delta = choice.and_then(|choice| choice.get("delta"));
-        // Some gateways send the same thinking in both fields: it's the first one's.
         let thinking = ["reasoning_content", "reasoning"]
             .into_iter()
             .find_map(|key| {
@@ -299,9 +284,6 @@ mod tests {
         json!({ "choices": [{ "delta": delta }] }).to_string()
     }
 
-    /// A call's index names it and is never a length: a huge one, u64::MAX too, is one call,
-    /// with nothing made for the indices below it, and the calls end in their indices' order
-    /// (#4536).
     #[test]
     fn a_calls_index_names_it_and_is_never_a_length() {
         let mut chunks = Chunks::default();
@@ -335,7 +317,6 @@ mod tests {
         );
     }
 
-    /// A gateway that sends its thinking in both fields has it come once.
     #[test]
     fn thinking_sent_in_both_fields_comes_once() {
         let mut chunks = Chunks::default();

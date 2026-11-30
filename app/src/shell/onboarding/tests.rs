@@ -1,6 +1,3 @@
-//! A new profile's first launch, the card in first run's window, on a host that records what the
-//! shell asks of the core.
-
 use std::{
     rc::Rc,
     time::{Duration, Instant},
@@ -25,11 +22,7 @@ use crate::transparency;
 
 const SERVER: &str = "https://sync.example.org";
 
-/// A drawn shell showing one Space with no tab shown, as at a new profile's first launch, and first
-/// run's window over it, which the context returned drives: its keys and clicks go to that window.
 fn first_window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
-    // The Space step keeps its level where Settings does, and ⌘Q the step it was at: here, a
-    // folder of the test's own.
     let dir = std::env::temp_dir().join(format!(
         "ilo-onboarding-{}-{}",
         std::process::id(),
@@ -57,12 +50,10 @@ fn first_window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestConte
         );
         shell.set_space(1, cx);
         shell.set_tabs(1, Vec::new(), vec![1], Vec::new(), Folders::default(), cx);
-        // Over no glass, as on Linux and Windows, so the steps are the same on every OS.
         shell.blurred = false;
     });
     cx.update(|window, cx| window.focus(&shell.focus_handle(cx), cx));
     cx.run_until_parked();
-    // Opened here so the test holds its context; starting the card takes it up.
     let first_run = cx
         .update(|_, cx| FirstRun::open(shell.clone(), cx))
         .expect("first run's window");
@@ -72,14 +63,12 @@ fn first_window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestConte
     (shell, cx, host)
 }
 
-/// The step the card shows, if it shows.
 fn step(shell: &Entity<Shell>, cx: &VisualTestContext) -> Option<Step> {
     shell.read_with(cx, |shell, _| {
         shell.onboarding.as_ref().map(|onboarding| onboarding.step)
     })
 }
 
-/// The steps this run shows.
 fn steps(shell: &Entity<Shell>, cx: &VisualTestContext) -> Vec<Step> {
     shell
         .read_with(cx, |shell, _| {
@@ -88,7 +77,6 @@ fn steps(shell: &Entity<Shell>, cx: &VisualTestContext) -> Vec<Step> {
         .unwrap_or_default()
 }
 
-/// Reads the card's state.
 fn card<R>(
     shell: &Entity<Shell>,
     cx: &VisualTestContext,
@@ -99,7 +87,6 @@ fn card<R>(
     })
 }
 
-/// Starts the card and draws it, its entry playing.
 fn begun(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         shell.set_welcome(cx);
@@ -108,7 +95,6 @@ fn begun(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Starts the card past its entry, the first step all there, as once the entry has played.
 fn started(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     begun(shell, cx);
     shell.update(cx, |shell, cx| {
@@ -118,7 +104,6 @@ fn started(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     settle(shell, cx);
 }
 
-/// Moves what the card times `seconds` into the past, and draws.
 fn later(shell: &Entity<Shell>, cx: &mut VisualTestContext, seconds: f32) {
     shell.update(cx, |shell, cx| {
         let onboarding = shell.onboarding.as_mut().expect("the card shows");
@@ -134,12 +119,10 @@ fn later(shell: &Entity<Shell>, cx: &mut VisualTestContext, seconds: f32) {
     cx.run_until_parked();
 }
 
-/// Lets the step shown come all the way, and its progress knot get there.
 fn settle(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     later(shell, cx, t::PROGRESS_MOTION.max(t::STEP_FADE));
 }
 
-/// Whether the card's last frame asked for another, once what it asked for has drawn.
 fn asks_for_frames(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     cx.run_until_parked();
     cx.update(|window, cx| window.simulate_next_frame(cx));
@@ -149,7 +132,6 @@ fn asks_for_frames(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     })
 }
 
-/// Where the step shown draws `name` (Shell::place).
 fn placed(name: &str, cx: &mut VisualTestContext) -> Option<gpui::Bounds<gpui::Pixels>> {
     cx.run_until_parked();
     let first_run = cx
@@ -162,15 +144,12 @@ fn placed(name: &str, cx: &mut VisualTestContext) -> Option<gpui::Bounds<gpui::P
     })
 }
 
-/// Clicks what the step shown draws as `name`.
 fn click(name: &str, cx: &mut VisualTestContext) {
     let at = placed(name, cx).unwrap_or_else(|| panic!("{name} is drawn"));
     cx.simulate_click(at.center(), Modifiers::none());
 }
 
-/// Goes on with ↩ or a step's way on to `to`, settling each step.
 fn on_to(shell: &Entity<Shell>, cx: &mut VisualTestContext, to: Step) {
-    // A card that never comes to `to` fails rather than spins.
     for _ in 0..16 {
         let Some(at) = step(shell, cx).filter(|&step| step != to) else {
             break;
@@ -186,7 +165,6 @@ fn on_to(shell: &Entity<Shell>, cx: &mut VisualTestContext, to: Step) {
     assert_eq!(step(shell, cx), Some(to));
 }
 
-/// The account as the core says it is, as the core hands it over before the card.
 fn synced(cx: &mut VisualTestContext, status: Status) {
     let state = State {
         status,
@@ -198,7 +176,6 @@ fn synced(cx: &mut VisualTestContext, status: Status) {
     cx.run_until_parked();
 }
 
-/// The account as the core says it is, with `problem`.
 fn synced_with(cx: &mut VisualTestContext, status: Status, problem: Option<account::Problem>) {
     let state = State {
         status,
@@ -211,40 +188,33 @@ fn synced_with(cx: &mut VisualTestContext, status: Status, problem: Option<accou
     cx.run_until_parked();
 }
 
-/// What the Welcome shows of the account.
 fn welcome(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> super::Welcome {
     cx.run_until_parked();
     shell.read_with(cx, |shell, cx| shell.welcome_shows(cx))
 }
 
-/// The moment "Your Spaces are syncing." holds, gone by.
 fn syncing_held(cx: &mut VisualTestContext) {
     cx.executor()
         .advance_clock(Duration::from_secs_f32(t::SYNCING_HOLD));
     cx.run_until_parked();
 }
 
-/// What the Welcome asked of the core since the last look.
 fn account_calls(host: &Recorder) -> Vec<String> {
     host.account.calls.take()
 }
 
-/// The role and name of what has the keyboard, as a screen reader has it.
 fn keyed(cx: &mut VisualTestContext) -> Option<(Role, String)> {
     let tree = cx.a11y_tree().expect("GPUI built a tree");
     let (_, node) = tree.nodes.iter().find(|(id, _)| *id == tree.focus)?;
     Some((node.role(), node.label().unwrap_or_default().to_string()))
 }
 
-/// A launch that brings Spaces back never starts it: the shell has no card until it's asked for.
 #[gpui::test]
 fn a_normal_window_has_no_card(cx: &mut TestAppContext) {
     let (shell, cx, _) = first_window(cx);
     assert_eq!(step(&shell, cx), None);
 }
 
-/// Each step shows only when it has something to ask (v9 §0), in the design's order, and the last
-/// always.
 #[gpui::test]
 fn the_steps_are_those_with_something_to_ask(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -278,11 +248,8 @@ fn the_steps_are_those_with_something_to_ask(cx: &mut TestAppContext) {
     );
     shell.update(cx, |shell, _| shell.onboarding = None);
 
-    // Signed in, no browser found: neither the Welcome nor the import. No agent program found
-    // here, as a test's shell has no Agents, leaves Other apps out.
     synced(cx, Status::On);
     host.no_browsers.set(true);
-    // As at a launch on a machine with none: a replay lists the browsers through the host it had.
     shell.update(cx, |shell, _| shell.importing = None);
     started(&shell, cx);
     let shown = steps(&shell, cx);
@@ -292,7 +259,6 @@ fn the_steps_are_those_with_something_to_ask(cx: &mut TestAppContext) {
     assert_eq!(shown.last(), Some(&Step::Done));
 }
 
-/// The move's card started, past its entry, as a launch on a profile ilo last opened starts it.
 fn moved(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         shell.start_first_run(super::Flow::Moved, None, cx)
@@ -305,11 +271,6 @@ fn moved(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     settle(shell, cx);
 }
 
-/// A profile ilo last opened is asked only what's new to it (#4510): the move's Welcome, Your
-/// assistants as a new profile has them, and Other apps only for an app connected under ilo's
-/// name, to connect again. What ilo settled is never asked again, though here a new profile would
-/// be asked all of it: a sync server signed out of, a browser to import from, an agent program
-/// found, not the default browser.
 #[gpui::test]
 fn a_moved_profile_is_asked_only_whats_new_to_it(cx: &mut TestAppContext) {
     use crate::agents::Client;
@@ -370,9 +331,6 @@ fn a_moved_profile_is_asked_only_whats_new_to_it(cx: &mut TestAppContext) {
     }
 }
 
-/// A launch plays the move's card on a profile ilo last opened until it has ended there, and again
-/// only to resume it; a new profile is marked as one at its first launch, so no later launch takes
-/// it for ilo's, whatever that first launch opened (#4510).
 #[gpui::test]
 fn a_launch_plays_the_move_once_on_a_profile_ilo_last_opened(cx: &mut TestAppContext) {
     use super::{Flow, first_run_due as due};
@@ -418,9 +376,6 @@ fn a_launch_plays_the_move_once_on_a_profile_ilo_last_opened(cx: &mut TestAppCon
     );
 }
 
-/// The move ends on Start Browsing at its last step, growing into the user's own window as they
-/// left it: no new tab, no command bar, no hint. Nothing connects by itself; Connect Again connects
-/// its app alone, and its row then says so.
 #[gpui::test]
 fn the_move_lands_on_the_users_own_tabs_and_connects_only_on_a_press(cx: &mut TestAppContext) {
     use crate::agents::Client;
@@ -483,16 +438,12 @@ fn the_move_lands_on_the_users_own_tabs_and_connects_only_on_a_press(cx: &mut Te
     );
 }
 
-/// The card's steps are numbered as the design and its stderr lines name them.
 #[test]
 fn each_step_is_named_by_its_number() {
     let numbers: Vec<&str> = STEPS.iter().map(|step| step.number()).collect();
     assert_eq!(numbers, ["1", "2", "3", "3b", "4", "5", "6"]);
 }
 
-/// The entry plays as the card first shows, the step's content still to come; a key ends it
-/// where it is and does nothing else, as does a click, which presses nothing under it. Played to
-/// its end, it ends by itself.
 #[gpui::test]
 fn the_entry_plays_and_a_key_or_click_ends_it_alone(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -526,8 +477,6 @@ fn the_entry_plays_and_a_key_or_click_ends_it_alone(cx: &mut TestAppContext) {
     assert!(!asks_for_frames(&shell, cx), "and the card stands still");
 }
 
-/// With the system's Reduce Motion the entry is a fade, over at once, and every step comes with
-/// one, drawing no more frames once there.
 #[gpui::test]
 fn reduce_motion_makes_the_entry_a_fade(cx: &mut TestAppContext) {
     let (shell, cx, _) = first_window(cx);
@@ -551,9 +500,6 @@ fn reduce_motion_makes_the_entry_a_fade(cx: &mut TestAppContext) {
     );
 }
 
-/// The progress knot counts only the steps this run shows, from none drawn at the first to whole
-/// at the last; the favorites share the import's place. Each step change sets it off, and it stops
-/// once there.
 #[gpui::test]
 fn the_progress_counts_only_the_steps_shown(cx: &mut TestAppContext) {
     let (shell, cx, _) = first_window(cx);
@@ -602,8 +548,6 @@ fn the_progress_counts_only_the_steps_shown(cx: &mut TestAppContext) {
     assert_eq!(now, fraction(Step::Space, &shell, cx));
 }
 
-/// Esc cancels a wait under way and nothing else: it never passes a step, never goes back, and
-/// never ends the card.
 #[gpui::test]
 fn escape_never_passes_or_backs_a_step(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -620,8 +564,6 @@ fn escape_never_passes_or_backs_a_step(cx: &mut TestAppContext) {
     }
 }
 
-/// The card has no close: the system's close, ⌘W, ⇧⌘W and File's Close Tab and Close Window
-/// leave it as it is, and close nothing else. ⌘[ is the card's Back, not a page's.
 #[gpui::test]
 fn the_card_has_no_close(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -647,8 +589,6 @@ fn the_card_has_no_close(cx: &mut TestAppContext) {
     );
 }
 
-/// Back goes to the step before, as does ⌘[, and what was picked stays picked; the first step has
-/// no Back.
 #[gpui::test]
 fn back_goes_to_the_step_before_and_keeps_picks(cx: &mut TestAppContext) {
     let (shell, cx, _) = first_window(cx);
@@ -674,7 +614,6 @@ fn back_goes_to_the_step_before_and_keeps_picks(cx: &mut TestAppContext) {
     assert_eq!(step(&shell, cx), Some(Step::Import), "Back went back");
 }
 
-/// The palette the Space step's editor shows chosen, and its name's field's text.
 fn space_shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Option<usize>, String) {
     shell.read_with(cx, |shell, cx| {
         let editor = (shell.onboarding.as_ref())
@@ -687,7 +626,6 @@ fn space_shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Option<usi
     })
 }
 
-/// Puts `name` in the Space step's name field, as typing over its text does.
 fn type_name(name: &str, shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     use gpui::EntityInputHandler as _;
     let field = shell.read_with(cx, |shell, _| {
@@ -703,15 +641,11 @@ fn type_name(name: &str, shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Your first Space comes with the fifth mock's look on the window, kept by nothing, and the
-/// field holding Home; the arrows go along the palettes, each kept as it's picked, as the theme
-/// panel keeps a pick, ← to none taking the colours away; Next names the Space.
 #[gpui::test]
 fn the_space_step_is_the_theme_panels_parts_for_the_first_space(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
     started(&shell, cx);
     on_to(&shell, cx, Step::Space);
-    // Just the Browser, on the way, turned threads off.
     host.take();
     cx.run_until_parked();
     assert!(
@@ -753,8 +687,6 @@ fn the_space_step_is_the_theme_panels_parts_for_the_first_space(cx: &mut TestApp
     assert_eq!(step(&shell, cx), Some(Step::Done));
 }
 
-/// The look the step comes with is only shown: Back or Next with nothing picked leaves the
-/// Space's look as it was, kept and on the window.
 #[gpui::test]
 fn leaving_the_space_step_untouched_keeps_no_look(cx: &mut TestAppContext) {
     for how in ["back", "next"] {
@@ -782,7 +714,6 @@ fn leaving_the_space_step_untouched_keeps_no_look(cx: &mut TestAppContext) {
     }
 }
 
-/// An empty name is Home, and one longer than the field keeps is cut to it.
 #[gpui::test]
 fn the_space_steps_name_is_home_when_empty_and_cut_to_the_fields_most(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -810,7 +741,6 @@ fn the_space_steps_name_is_home_when_empty_and_cut_to_the_fields_most(cx: &mut T
     );
 }
 
-/// What the Space step's piece of the sidebar drew in the frame the step last drew.
 fn piece(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> crate::shell::sidebar_piece::Drawn {
     crate::shell::sidebar_piece::DRAWN.set(None);
     settle(shell, cx);
@@ -818,15 +748,11 @@ fn piece(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> crate::shell::sid
         .expect("the piece is drawn")
 }
 
-/// Where `x`, `y` on the Space step's editor, as its form sets its parts out, is in the window.
 fn on_editor(x: f32, y: f32, cx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
     let editor = placed("editor", cx).expect("the editor is drawn");
     editor.origin + point(px(x), px(y))
 }
 
-/// Your first Space shows a piece of its sidebar right of the editor, in the card's plane, called
-/// what's typed, and each of the editor's controls redraws it in the colours it makes: a palette,
-/// the colour pad, Intensity, Transparency, Grain, and Light and Dark.
 #[gpui::test]
 fn the_space_steps_sidebar_piece_follows_each_control(cx: &mut TestAppContext) {
     use crate::theme_picker::Bar;
@@ -835,7 +761,6 @@ fn the_space_steps_sidebar_piece_follows_each_control(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
     started(&shell, cx);
     on_to(&shell, cx, Step::Space);
-    // The glass the Mac's material makes, which Transparency shows through.
     shell.update(cx, |shell, _| shell.blurred = true);
     let form = super::space::FORM;
     let (editor, plane) = (placed("editor", cx).unwrap(), placed("plane", cx).unwrap());
@@ -915,7 +840,6 @@ fn the_space_steps_sidebar_piece_follows_each_control(cx: &mut TestAppContext) {
         before = piece(&shell, cx);
     }
 
-    // Auto, Light and Dark, each the middle of its segment.
     let mut grounds = Vec::new();
     for index in [1, 2, 0] {
         let (left, top) = form.segment(index);
@@ -935,8 +859,6 @@ fn the_space_steps_sidebar_piece_follows_each_control(cx: &mut TestAppContext) {
     assert_eq!(auto, expected, "Auto: the system's, {system:?}");
 }
 
-/// ↩ that commits an input method's composition (Japanese) in the Space's name is the method's:
-/// it doesn't pass the step, and the name waits for Next.
 #[gpui::test]
 fn return_ending_a_composition_in_the_spaces_name_passes_no_step(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler as _;
@@ -971,8 +893,6 @@ fn return_ending_a_composition_in_the_spaces_name_passes_no_step(cx: &mut TestAp
     );
 }
 
-/// The Welcome: ↩ is Continue, which signs in, and the step waits while it does; signed in, the
-/// card goes on. Not Now goes on without signing in.
 #[gpui::test]
 fn the_welcome_signs_in_or_goes_on_without(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1004,8 +924,6 @@ fn the_welcome_signs_in_or_goes_on_without(cx: &mut TestAppContext) {
     );
 }
 
-/// An account that exists already, asking for its words or another device's approval, brings its
-/// Spaces back through sync, so the steps about a new profile's things are left out.
 #[gpui::test]
 fn a_returning_account_leaves_out_the_new_profiles_steps(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1026,7 +944,6 @@ fn a_returning_account_leaves_out_the_new_profiles_steps(cx: &mut TestAppContext
     );
 }
 
-/// Signed in after the Welcome was passed, there's no going back to it.
 #[gpui::test]
 fn signed_in_by_then_the_welcome_is_left_out(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1051,9 +968,6 @@ fn signed_in_by_then_the_welcome_is_left_out(cx: &mut TestAppContext) {
     assert!(placed("back", cx).is_none());
 }
 
-/// The assistants' step has no main button while nobody is signed in, so ↩ does nothing there;
-/// Just the Browser turns the threads' switch off and nothing else. Once someone is signed in,
-/// its button is Next.
 #[gpui::test]
 fn just_the_browser_turns_threads_off_alone(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1090,8 +1004,6 @@ fn just_the_browser_turns_threads_off_alone(cx: &mut TestAppContext) {
     assert!(host.take().is_empty(), "Next sets nothing");
 }
 
-/// No blank plane is ever shown: a split step whose picture isn't in draws no plane, its column
-/// centred in the card as Bring your stuff's is, in either look.
 #[gpui::test]
 fn a_step_without_its_picture_draws_no_plane(cx: &mut TestAppContext) {
     for light in [false, true] {
@@ -1115,8 +1027,6 @@ fn a_step_without_its_picture_draws_no_plane(cx: &mut TestAppContext) {
     }
 }
 
-/// How strong `ink` reads on the card's sheet, as a share of the text's own ink: each drawn over
-/// the opaque sheet, how far it stands from it.
 fn strength(ink: gpui::Rgba, inks: super::card::Inks) -> f32 {
     let sheet = inks.fill(false);
     let over = |ink: gpui::Rgba| {
@@ -1129,8 +1039,6 @@ fn strength(ink: gpui::Rgba, inks: super::card::Inks) -> f32 {
     over(ink) / over(inks.text(1.))
 }
 
-/// No text on a first-run card reads under text-3 unless its control is off: a row's second line
-/// is text-2 on the switches' rows as on the card's own, in Dark and in Light.
 #[gpui::test]
 fn no_text_on_the_card_reads_under_text_3(_: &mut TestAppContext) {
     for light in [false, true] {
@@ -1156,9 +1064,6 @@ fn no_text_on_the_card_reads_under_text_3(_: &mut TestAppContext) {
     }
 }
 
-/// The main button filled with the text's ink goes a step toward its label's under the pointer
-/// and a step further pressed, as every ink-filled button does, in both looks: never lighter or
-/// darker by an opacity that lets the card through.
 #[gpui::test]
 fn the_main_button_goes_toward_its_label_under_the_pointer(_: &mut TestAppContext) {
     use crate::tokens::palette::{INK_HOVER_MIX, INK_PRESSED_MIX};
@@ -1190,8 +1095,6 @@ fn the_main_button_goes_toward_its_label_under_the_pointer(_: &mut TestAppContex
     }
 }
 
-/// The account's view on the card takes the switches' look whole: its signed-in dot, the look's
-/// primary, is the text's ink as every mark on the card is, in both looks.
 #[gpui::test]
 fn the_accounts_dot_is_the_cards_ink(_: &mut TestAppContext) {
     for light in [false, true] {
@@ -1205,8 +1108,6 @@ fn the_accounts_dot_is_the_cards_ink(_: &mut TestAppContext) {
     }
 }
 
-/// The time tabs wait before they're put away is Settings' alone: going through first run, every
-/// step's choice moved and taken, never sets it, so the profile keeps its 12 hours.
 #[gpui::test]
 fn first_run_leaves_the_put_away_time_to_settings(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1238,9 +1139,6 @@ fn first_run_leaves_the_put_away_time_to_settings(cx: &mut TestAppContext) {
     );
 }
 
-/// Help improve is one switch for the daily count and crash reports, off until turned, set only as
-/// the last step is left, so nothing is sent while it shows; turned on and off again it sets
-/// nothing.
 #[gpui::test]
 fn help_improve_is_set_as_the_last_step_is_left(cx: &mut TestAppContext) {
     for (turns, set) in [
@@ -1266,7 +1164,6 @@ fn help_improve_is_set_as_the_last_step_is_left(cx: &mut TestAppContext) {
     }
 }
 
-/// A build that names neither a count's server nor crash reports has no Help improve.
 #[gpui::test]
 fn no_help_improve_without_its_settings(cx: &mut TestAppContext) {
     let (shell, cx, _) = first_window(cx);
@@ -1276,8 +1173,6 @@ fn no_help_improve_without_its_settings(cx: &mut TestAppContext) {
     assert!(offered.is_empty());
 }
 
-/// The last step's default browser row: Make Default asks the system, which asks the user, and
-/// ↩ is Start Browsing, which doesn't. A browser that's the default at the start has no row.
 #[gpui::test]
 fn the_default_browser_row_asks_the_system_only_when_pressed(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1298,7 +1193,6 @@ fn the_default_browser_row_asks_the_system_only_when_pressed(cx: &mut TestAppCon
     assert!(placed("make-default", cx).is_none(), "no row");
 }
 
-/// The card ends in the first Space with the command bar up, as ⌘T has it, and its window goes.
 #[gpui::test]
 fn it_ends_with_the_command_bar_up(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1320,8 +1214,6 @@ fn it_ends_with_the_command_bar_up(cx: &mut TestAppContext) {
     assert!(shell.read_with(cx, |shell, _| shell.in_hint));
 }
 
-/// First run's window going any way but its exit, as Windows could take it, ends first run with
-/// it, so the browser window it kept waiting comes on screen: no way out leaves that one held.
 #[gpui::test]
 fn first_runs_window_going_ends_it_and_shows_the_browser_window(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1340,7 +1232,6 @@ fn first_runs_window_going_ends_it_and_shows_the_browser_window(cx: &mut TestApp
     assert!(host.command_bars.borrow().is_empty(), "no exit, so no bar");
 }
 
-/// A quit under way closes the window the card fades from, so its end opens no command bar.
 #[gpui::test]
 fn a_quit_under_way_brings_no_command_bar_as_the_card_ends(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1353,7 +1244,6 @@ fn a_quit_under_way_brings_no_command_bar_as_the_card_ends(cx: &mut TestAppConte
     assert!(host.command_bars.borrow().is_empty());
 }
 
-/// Help › Welcome plays it again from its first step, in its window.
 #[gpui::test]
 fn welcome_plays_it_again(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1364,8 +1254,6 @@ fn welcome_plays_it_again(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"first run shown".to_string()));
 }
 
-/// Help › Welcome's replay keeps no step, going on or back: quit halfway, the next launch doesn't
-/// open first run by itself.
 #[gpui::test]
 fn a_replay_keeps_no_step_to_resume(cx: &mut TestAppContext) {
     let dir = kept_dir(cx);
@@ -1384,7 +1272,6 @@ fn a_replay_keeps_no_step_to_resume(cx: &mut TestAppContext) {
     assert!(!super::first_run_waiting(&dir.to_string_lossy()));
 }
 
-/// The calls of `calls` that set a switch or a setting the card offers.
 fn settings_set(calls: Vec<String>) -> Vec<String> {
     const SET: [&str; 10] = [
         "threads ",
@@ -1403,9 +1290,6 @@ fn settings_set(calls: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// A first run passed through, each step left the way that takes nothing it offers (Not Now,
-/// Next with an assistant signed in, Skip, ↩ with nothing picked) to Start Browsing, sets no
-/// switch and no setting.
 #[gpui::test]
 fn passing_each_step_sets_no_switch(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1447,14 +1331,11 @@ fn passing_each_step_sets_no_switch(cx: &mut TestAppContext) {
             Step::Done
         ]
     );
-    // The last settle has played the end's fade, and the card has gone.
     cx.run_until_parked();
     assert_eq!(step(&shell, cx), None, "Start Browsing ended the card");
     assert_eq!(settings_set(host.take()), Vec::<String>::new());
 }
 
-/// ⌘Q at a step sets nothing turned there: Help improve is set only as its step is left. The Space's look is kept as it's picked, as the theme panel keeps it, so a quit
-/// there resumes with it.
 #[gpui::test]
 fn a_quit_sets_nothing_turned_at_its_step(cx: &mut TestAppContext) {
     for at in [Step::Space, Step::Done] {
@@ -1482,8 +1363,6 @@ fn a_quit_sets_nothing_turned_at_its_step(cx: &mut TestAppContext) {
     }
 }
 
-/// ↩ that commits an input method's composition (Japanese) in the Welcome's recovery words is
-/// the method's: it doesn't pass the step, nor press its button.
 #[gpui::test]
 fn return_ending_a_composition_passes_no_step(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler as _;
@@ -1496,7 +1375,6 @@ fn return_ending_a_composition_passes_no_step(cx: &mut TestAppContext) {
     synced(cx, Status::Pairing);
     settle(&shell, cx);
     assert_eq!(step(&shell, cx), Some(Step::Account));
-    // Use Recovery Words Instead, where the screen reader has it; its field takes the keyboard.
     let scale = cx.update(|window, _| window.scale_factor());
     let tree = cx.a11y_tree().expect("GPUI built a tree");
     let words = (tree.nodes.iter())
@@ -1534,7 +1412,6 @@ fn return_ending_a_composition_passes_no_step(cx: &mut TestAppContext) {
     assert!(host.take().is_empty(), "nothing was asked of the core");
 }
 
-/// The preview opens the card at a step by its number.
 #[gpui::test]
 fn the_preview_opens_the_card_at_a_step_by_number(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1548,8 +1425,6 @@ fn the_preview_opens_the_card_at_a_step_by_number(cx: &mut TestAppContext) {
     assert_eq!(at("4", cx), Some(Step::Space));
     assert_eq!(at("6", cx), Some(Step::Done));
     assert_eq!(at("m1", cx), Some(Step::Moved), "the move's card");
-    // Every step opens, though this computer has nothing for it to ask: no browser to import
-    // from, no app found, none connected under ilo's name.
     let numbers = ["1", "2", "3", "3b", "4", "5", "6", "m1", "m3"];
     for number in numbers {
         let step = at(number, cx);
@@ -1562,13 +1437,11 @@ fn the_preview_opens_the_card_at_a_step_by_number(cx: &mut TestAppContext) {
         });
         assert_eq!(ending, Some(None), "{number} isn't the card ending");
     }
-    // In its place among the steps, so Back and Next go on from it as they would.
     at("5", cx);
     shell.read_with(cx, |shell, _| {
         let steps = &shell.onboarding.as_ref().unwrap().steps;
         assert!(steps.ends_with(&[Step::OtherApps, Step::Done]), "{steps:?}");
     });
-    // The move's Other apps lists the apps it would ask to connect again.
     at("m3", cx);
     shell.read_with(cx, |shell, _| {
         assert!(!shell.onboarding.as_ref().unwrap().reconnect.is_empty());
@@ -1576,8 +1449,6 @@ fn the_preview_opens_the_card_at_a_step_by_number(cx: &mut TestAppContext) {
     let _ = host;
 }
 
-/// A switch that's off on the card is the one look's: the ink at the switch's off strength with
-/// a knob of the ink, never a colour of its own. On, its knob is the card's.
 #[test]
 fn an_off_switch_on_the_card_uses_the_off_tokens() {
     use crate::tokens::settings::{SWITCH_OFF, SWITCH_OFF_LIGHT};
@@ -1591,7 +1462,6 @@ fn an_off_switch_on_the_card_uses_the_off_tokens() {
         );
         assert_eq!(look.knob_on, inks.fill(true));
     }
-    // The ground's knob is white, which read as RGBA was cyan.
     let ground = crate::settings_rows::Look::on(
         gpui::rgb(0x202020),
         gpui::white().into(),
@@ -1601,9 +1471,6 @@ fn an_off_switch_on_the_card_uses_the_off_tokens() {
     assert_eq!(ground.on_primary, gpui::rgb(0xffffff));
 }
 
-/// The keyboard comes with each step: on its choice where the choice is the step, on its main
-/// button where it has one, and on nothing where it has none, so ↩ does nothing there. A screen
-/// reader reads each step as a dialog called by its title.
 #[gpui::test]
 fn each_step_rests_where_the_design_says(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1635,8 +1502,6 @@ fn each_step_rests_where_the_design_says(cx: &mut TestAppContext) {
     assert_eq!(keyed(cx), button("Start Browsing"));
 }
 
-/// Nothing of first run is made at a launch that doesn't start it: no card, no window of its own,
-/// no import view.
 #[gpui::test]
 fn a_launch_after_first_run_makes_nothing_of_it(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -1651,14 +1516,12 @@ fn a_launch_after_first_run_makes_nothing_of_it(cx: &mut TestAppContext) {
     assert!(!host.take().iter().any(|call| call.contains("first run")));
 }
 
-/// Lets `seconds` of the executor's clock pass, as a timer the card set waits for.
 fn waited(cx: &mut VisualTestContext, seconds: f32) {
     cx.executor()
         .advance_clock(Duration::from_secs_f32(seconds));
     cx.run_until_parked();
 }
 
-/// The import view the card holds.
 fn import_view(shell: &Entity<Shell>, cx: &VisualTestContext) -> Entity<crate::import::ImportView> {
     shell
         .read_with(cx, |shell, _| {
@@ -1667,7 +1530,6 @@ fn import_view(shell: &Entity<Shell>, cx: &VisualTestContext) -> Entity<crate::i
         .expect("the import view")
 }
 
-/// What the card draws of the import view.
 fn brought(
     view: &Entity<crate::import::ImportView>,
     cx: &mut VisualTestContext,
@@ -1675,7 +1537,6 @@ fn brought(
     view.update(cx, |view, _| view.card_state(0))
 }
 
-/// The chips the card draws, as picked or as an import brings them.
 fn chips(
     view: &Entity<crate::import::ImportView>,
     cx: &mut VisualTestContext,
@@ -1687,7 +1548,6 @@ fn chips(
     }
 }
 
-/// An import from the card gets all the way: its Spaces in, then its history and addresses.
 fn brought_in(browser: &crate::import::tests::Browser, cx: &mut VisualTestContext) {
     cx.update(|_, cx| browser.load(cx));
     cx.run_until_parked();
@@ -1695,8 +1555,6 @@ fn brought_in(browser: &crate::import::tests::Browser, cx: &mut VisualTestContex
     cx.run_until_parked();
 }
 
-/// The import step's view outlives the card, so an import under way goes on, and Help › Welcome
-/// shows the same one.
 #[gpui::test]
 fn the_import_step_keeps_its_view(cx: &mut TestAppContext) {
     let (shell, cx, _) = first_window(cx);
@@ -1716,9 +1574,6 @@ fn the_import_step_keeps_its_view(cx: &mut TestAppContext) {
     );
 }
 
-/// An import that has read brings in the favorites, the sites its history visited most, each
-/// ticked: the button adds those still ticked, Skip none, and there's no going back over the import.
-/// With none ticked, Next alone goes on.
 #[gpui::test]
 fn an_import_offers_its_most_visited_sites_as_favorites(cx: &mut TestAppContext) {
     use crate::import::tests::Browser;
@@ -1767,7 +1622,6 @@ fn an_import_offers_its_most_visited_sites_as_favorites(cx: &mut TestAppContext)
     }
 }
 
-/// The folder a test keeps first run's step in, the one `first_window` gave it.
 fn kept_dir(cx: &mut TestAppContext) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
         "ilo-onboarding-{}-{}",
@@ -1776,7 +1630,6 @@ fn kept_dir(cx: &mut TestAppContext) -> std::path::PathBuf {
     ))
 }
 
-/// The card started again as at a launch, which reads the step kept.
 fn relaunch(shell: &Entity<Shell>, cx: &mut VisualTestContext, dir: &std::path::Path) {
     let dir = dir.to_string_lossy().into_owned();
     cx.update(|_, cx| super::resume::kept_in(dir, cx));
@@ -1784,13 +1637,10 @@ fn relaunch(shell: &Entity<Shell>, cx: &mut VisualTestContext, dir: &std::path::
     started(shell, cx);
 }
 
-/// What first run keeps for ⌘Q, if anything.
 fn kept(dir: &std::path::Path) -> Option<String> {
     std::fs::read_to_string(dir.join("first-run-step")).ok()
 }
 
-/// ⌘Q keeps the step's place, a number from 1 to 6 and nothing else, whatever was picked, and the
-/// card's end takes it away.
 #[gpui::test]
 fn the_step_is_kept_as_its_number_alone_until_the_end(cx: &mut TestAppContext) {
     let dir = kept_dir(cx);
@@ -1817,15 +1667,11 @@ fn the_step_is_kept_as_its_number_alone_until_the_end(cx: &mut TestAppContext) {
     assert!(!super::first_run_waiting(&dir.to_string_lossy()));
 }
 
-/// A launch after a ⌘Q resumes at the step kept, or the next step this launch shows where that
-/// one's condition no longer holds; a number past every step is the last, which always shows, and
-/// one that isn't a number starts at the beginning. What was set comes back from the settings.
 #[gpui::test]
 fn a_launch_resumes_at_the_step_kept(cx: &mut TestAppContext) {
     let dir = kept_dir(cx);
     let (shell, cx, host) = first_window(cx);
     for (written, at) in [
-        // Other apps, left out with no agent program found: the next that shows.
         ("5", Step::Done),
         ("4", Step::Space),
         ("9", Step::Done),
@@ -1841,21 +1687,17 @@ fn a_launch_resumes_at_the_step_kept(cx: &mut TestAppContext) {
         relaunch(&shell, cx, &dir);
         assert_eq!(step(&shell, cx), Some(at), "{written:?}");
     }
-    // Kept at the Welcome, signed in since: the next step.
     host.sync_server.set(true);
     synced(cx, Status::On);
     std::fs::write(dir.join("first-run-step"), "1").unwrap();
     relaunch(&shell, cx, &dir);
     assert_eq!(step(&shell, cx), Some(Step::Import));
-    // Help › Welcome in the same launch plays the card from its start, whatever is kept.
     std::fs::write(dir.join("first-run-step"), "5").unwrap();
     shell.update(cx, |shell, _| shell.onboarding = None);
     started(&shell, cx);
     assert_eq!(step(&shell, cx), Some(Step::Import));
 }
 
-/// The lines a check waits on name a step by its number, a switch's or button's place, and how a
-/// step was left; never what was picked, turned or typed (floor 8).
 #[gpui::test]
 fn no_line_names_a_pick(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1894,8 +1736,6 @@ fn no_line_names_a_pick(cx: &mut TestAppContext) {
     }
 }
 
-/// The host shapes the window to the card as the entry grows it and once as it ends, at the card's
-/// size; nothing after, so nothing keeps the window busy once the motion has ended.
 #[gpui::test]
 fn the_window_is_shaped_by_the_entrys_frames_alone(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -1930,7 +1770,6 @@ fn the_window_is_shaped_by_the_entrys_frames_alone(cx: &mut TestAppContext) {
     );
 }
 
-/// The roles and names a screen reader has of what the tree holds, once one asks.
 fn read(cx: &mut VisualTestContext) -> Vec<(Role, String, Option<Toggled>)> {
     let tree = cx.a11y_tree().expect("GPUI built a tree");
     let named = tree.nodes.iter().filter_map(|(_, node)| {
@@ -1940,13 +1779,11 @@ fn read(cx: &mut VisualTestContext) -> Vec<(Role, String, Option<Toggled>)> {
     named.collect()
 }
 
-/// The names of the dialogs `said` holds: the step shown, called by its title.
 fn dialogs(said: &[(Role, String, Option<Toggled>)]) -> Vec<String> {
     let dialogs = said.iter().filter(|(role, ..)| *role == Role::Dialog);
     dialogs.map(|(_, name, _)| name.clone()).collect()
 }
 
-/// The line the step's dialog says after its title, if it has one.
 fn dialog_line(cx: &mut VisualTestContext) -> Option<Option<String>> {
     let tree = cx.a11y_tree().expect("GPUI built a tree");
     tree.nodes.into_iter().find_map(|(_, node)| {
@@ -1954,7 +1791,6 @@ fn dialog_line(cx: &mut VisualTestContext) -> Option<Option<String>> {
     })
 }
 
-/// ⇥ until the keyboard is on `role` called `name`, going round the step's stops once.
 fn tabbed_to(role: Role, name: &str, cx: &mut VisualTestContext) {
     for _ in 0..8 {
         if keyed(cx) == Some((role, name.to_string())) {
@@ -1968,8 +1804,6 @@ fn tabbed_to(role: Role, name: &str, cx: &mut VisualTestContext) {
     );
 }
 
-/// The import step with a browser of the test's own behind the view, reached from a Welcome that
-/// came first, so the step has a Back, with a screen reader on.
 fn importing_from(
     browser: Rc<crate::import::tests::Browser>,
     cx: &mut TestAppContext,
@@ -1979,14 +1813,12 @@ fn importing_from(
     Entity<crate::import::ImportView>,
 ) {
     let (shell, cx, view) = at_import(browser, cx);
-    // Nothing is picked as the step comes (#4449): the user picks the browser used last.
     click("browser 0", cx);
     cx.run_until_parked();
     settle(&shell, cx);
     (shell, cx, view)
 }
 
-/// The card at the import step, from `browser`, with nothing picked.
 fn at_import(
     browser: Rc<crate::import::tests::Browser>,
     cx: &mut TestAppContext,
@@ -2008,9 +1840,6 @@ fn at_import(
     (shell, cx, view)
 }
 
-/// ↩ signs in, as the step's button does, and the step waits while the sign-in does; an account
-/// that exists asks the other devices to add this one, and once it's added and syncs, the card
-/// goes on by itself.
 #[gpui::test]
 fn a_finished_sign_in_goes_on(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -2046,9 +1875,6 @@ fn a_finished_sign_in_goes_on(cx: &mut TestAppContext) {
     );
 }
 
-/// The account's first device shows its recovery words, which show once: Esc keeps them and
-/// there's no Not Now; Copy copies them through the build's own way, and their main button, I've
-/// Saved Them, goes on, as ↩ does (v9 §3.3).
 #[gpui::test]
 fn the_first_devices_words_go_on_with_ive_saved_them(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -2059,7 +1885,6 @@ fn the_first_devices_words_go_on_with_ive_saved_them(cx: &mut TestAppContext) {
     synced(cx, Status::FirstDevice);
     settle(&shell, cx);
     assert!(account_calls(&host).contains(&"recovery words".to_string()));
-    // The core has made them, and syncs.
     synced(cx, Status::On);
     settle(&shell, cx);
     assert_eq!(welcome(&shell, cx), super::Welcome::Words);
@@ -2070,7 +1895,6 @@ fn the_first_devices_words_go_on_with_ive_saved_them(cx: &mut TestAppContext) {
         placed("not-now", cx).is_none(),
         "no Not Now while they show"
     );
-    // All 24, counted, never read out.
     let shown = shell.read_with(cx, |shell, cx| {
         (shell.account_view()).and_then(|view| view.read(cx).shown_words().map(<[String]>::len))
     });
@@ -2085,7 +1909,6 @@ fn the_first_devices_words_go_on_with_ive_saved_them(cx: &mut TestAppContext) {
         copied && noted,
         "Copied, with the note on where the copy went"
     );
-    // The assistive app's press reaches the main button.
     let saved = cx.a11y_tree().expect("GPUI built a tree").nodes;
     assert!(
         (saved.iter()).any(|(_, node)| {
@@ -2101,8 +1924,6 @@ fn the_first_devices_words_go_on_with_ive_saved_them(cx: &mut TestAppContext) {
     );
 }
 
-/// Esc stops a wait under way, the sign-in window or the request to the other devices, and never
-/// passes the step; Not Now while the sign-in window is open closes it as it goes on.
 #[gpui::test]
 fn esc_stops_a_wait_and_never_passes_the_welcome(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -2157,9 +1978,6 @@ fn esc_stops_a_wait_and_never_passes_the_welcome(cx: &mut TestAppContext) {
     assert_eq!(step(&shell, cx), Some(Step::Import));
 }
 
-/// No device added this one: the build's line says why, Ask Again asks again, and Use Recovery
-/// Words opens their field, whose ↩ is Restore's and never passes the step; restored, the
-/// Welcome says the Spaces are syncing, then goes on.
 #[gpui::test]
 fn a_new_device_asks_again_or_restores_with_its_words(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler as _;
@@ -2223,8 +2041,6 @@ fn a_new_device_asks_again_or_restores_with_its_words(cx: &mut TestAppContext) {
     );
 }
 
-/// ⌘Q while the account waits for its words or another device's approval resumes at the Welcome,
-/// which shows that wait again; the kept number is the step's alone.
 #[gpui::test]
 fn a_quit_while_the_account_waits_resumes_at_the_welcome(cx: &mut TestAppContext) {
     let dir = kept_dir(cx);
@@ -2254,8 +2070,6 @@ fn a_quit_while_the_account_waits_resumes_at_the_welcome(cx: &mut TestAppContext
     );
 }
 
-/// The look the Space step shows is on the window at once, as the theme panel's is: the mock's
-/// as it comes, and each palette as it's picked.
 #[gpui::test]
 fn the_space_steps_look_shows_on_the_window_at_once(cx: &mut TestAppContext) {
     let (shell, cx, _) = first_window(cx);
@@ -2282,14 +2096,10 @@ fn the_space_steps_look_shows_on_the_window_at_once(cx: &mut TestAppContext) {
     );
 }
 
-/// A screen reader reads each step as a dialog called by its title, its line said after, and each
-/// control on it by its role and name: the buttons, the colours as one choice that says which is
-/// picked, the switch (#3151). Only the step shown is in the tree.
 #[gpui::test]
 fn a_screen_reader_reads_each_steps_title_and_controls(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
     host.sync_server.set(true);
-    // Help improve is offered where the build has its settings, as the card starts.
     host.daily_count.set(Some(false));
     host.crash_reports.set(Some(false));
     synced(cx, Status::SignedOut);
@@ -2362,8 +2172,6 @@ fn a_screen_reader_reads_each_steps_title_and_controls(cx: &mut TestAppContext) 
     );
 }
 
-/// ⇥ goes along the stops of each step and reads each by its name, the colours' saying the one
-/// picked as the arrows move, and ↩ on Back is Back's press alone, which keeps nothing (#3151).
 #[gpui::test]
 fn a_screen_reader_follows_the_keyboard_through_each_step(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -2383,7 +2191,6 @@ fn a_screen_reader_follows_the_keyboard_through_each_step(cx: &mut TestAppContex
         Some((Role::Button, "Next".into())),
         "the step rests on Next, the arrows going along the palettes"
     );
-    // The foot, in its reading order: Back, then the step's button.
     cx.simulate_keystrokes("shift-tab");
     assert_eq!(keyed(cx), Some((Role::Button, "Back".into())));
     host.take();
@@ -2396,7 +2203,6 @@ fn a_screen_reader_follows_the_keyboard_through_each_step(cx: &mut TestAppContex
     let kept = (host.take().iter()).any(|call| call.starts_with("space"));
     assert!(!kept, "as Back, keeping nothing of the look shown");
 
-    // The last step's stops: its row's button, its switch, its main button and Back.
     on_to(&shell, cx, Step::Done);
     let mut names: Vec<String> = stops(cx).into_iter().map(|(_, name, _)| name).collect();
     names.sort();
@@ -2410,8 +2216,6 @@ fn a_screen_reader_follows_the_keyboard_through_each_step(cx: &mut TestAppContex
     assert_eq!(names, expected, "the stops ⇥ goes along");
 }
 
-/// ↩ at the Welcome signs in once: the main button's press is the step's ↩, on its way down, and
-/// doesn't come again as the key goes up.
 #[gpui::test]
 fn return_presses_the_welcomes_button_once(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -2427,9 +2231,6 @@ fn return_presses_the_welcomes_button_once(cx: &mut TestAppContext) {
     assert_eq!(signed_in, 1, "↩ on Continue signed in once");
 }
 
-/// ⇥ from the Welcome's Continue comes to Not Now, and ↩ there goes on without signing in: it's
-/// the way the checks pass the Welcome, so a slip here would open the sign-in page on the hosted
-/// server.
 #[gpui::test]
 fn tab_from_continue_comes_to_not_now_whose_return_signs_nothing_in(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -2460,8 +2261,6 @@ fn tab_from_continue_comes_to_not_now_whose_return_signs_nothing_in(cx: &mut Tes
     assert_eq!(step(&shell, cx), Some(Step::Import), "Not Now went on");
 }
 
-/// At the last step the keyboard rests on Start Browsing; ⇥ to the default browser's row, ↩ is
-/// that button's press: it asks the system once and goes nowhere.
 #[gpui::test]
 fn return_on_a_row_button_presses_it_and_not_the_main_button(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -2478,7 +2277,6 @@ fn return_on_a_row_button_presses_it_and_not_the_main_button(cx: &mut TestAppCon
     assert!(card(&shell, cx, |o| o.ending.is_none()));
 }
 
-/// The step at its switch, Help improve off, the motion done, a screen reader on.
 fn at_help(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let (shell, cx, host) = first_window(cx);
     host.daily_count.set(Some(false));
@@ -2489,8 +2287,6 @@ fn at_help(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, R
     (shell, cx, host)
 }
 
-/// With the keyboard on a switch, Space turns it, ↩ is still the main button and Esc still does
-/// nothing: ↩ leaves the step, setting Help improve as it stands, and Esc leaves it be.
 #[gpui::test]
 fn return_and_escape_leave_from_a_focused_switch(cx: &mut TestAppContext) {
     for (leave, turned) in [
@@ -2500,7 +2296,6 @@ fn return_and_escape_leave_from_a_focused_switch(cx: &mut TestAppContext) {
         ("escape", false),
     ] {
         let (shell, cx, host) = at_help(cx);
-        // What the steps before set as they were left.
         host.take();
         let help = Switch::Help.words().0.to_string();
         tabbed_to(Role::Switch, &help, cx);
@@ -2516,7 +2311,6 @@ fn return_and_escape_leave_from_a_focused_switch(cx: &mut TestAppContext) {
             "nothing is set while the step shows"
         );
         press(leave, cx);
-        // Read before the card's end fade takes it away.
         let ending = card(&shell, cx, |o| o.ending.is_some());
         if leave == "escape" {
             settle(&shell, cx);
@@ -2539,8 +2333,6 @@ fn return_and_escape_leave_from_a_focused_switch(cx: &mut TestAppContext) {
     }
 }
 
-/// A click on Help improve's switch, or anywhere on its row, turns it, and nothing is set while
-/// the step shows; its switch lies inside its row, as its sentence once pushed it out of it (#1286).
 #[gpui::test]
 fn a_click_on_the_help_switch_or_its_row_turns_it(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -2587,12 +2379,9 @@ fn a_click_on_the_help_switch_or_its_row_turns_it(cx: &mut TestAppContext) {
     );
 }
 
-/// Help improve is offered while either of its settings is, shown on only where both are on, and
-/// sets each as the step is left only if it differs.
 #[gpui::test]
 fn help_improve_follows_the_settings_the_build_has(cx: &mut TestAppContext) {
     for (count, crashes, shown, set) in [
-        // A build that names no server for the count has the crash reports alone.
         (None, Some(false), false, vec!["crash reports true"]),
         (Some(true), Some(false), false, vec!["crash reports true"]),
         (
@@ -2617,9 +2406,6 @@ fn help_improve_follows_the_settings_the_build_has(cx: &mut TestAppContext) {
     }
 }
 
-/// Other apps comes only where the stat at the card's start finds an agent program's files:
-/// Claude Code's or Codex's, on a made-up computer; none found, or only another MCP client, and
-/// the step is left out. Nothing is looked for of an assistant's program.
 #[gpui::test]
 fn a_found_agent_program_brings_other_apps(cx: &mut TestAppContext) {
     use crate::agents::Client;
@@ -2641,8 +2427,6 @@ fn a_found_agent_program_brings_other_apps(cx: &mut TestAppContext) {
     }
 }
 
-/// A first launch starts the card before the launch has made the Agents, and a program found
-/// still brings Other apps.
 #[gpui::test]
 fn a_found_agent_program_brings_other_apps_before_the_launch_makes_the_agents(
     cx: &mut TestAppContext,
@@ -2654,10 +2438,6 @@ fn a_found_agent_program_brings_other_apps_before_the_launch_makes_the_agents(
     assert!(steps(&shell, cx).contains(&Step::OtherApps));
 }
 
-/// Other apps' two ways are on their own step, each a button as it shows: Install and Connect,
-/// Settings' own Add and Connect, run at once. Either turns the outside switch on as it lands.
-/// Done, a way reads Installed or Connected with a check, and a press on it does nothing: undoing
-/// it is Settings'. No other step has them.
 #[gpui::test]
 fn other_apps_two_ways_are_buttons_and_either_turns_the_outside_switch_on(cx: &mut TestAppContext) {
     use super::other_apps::{self, Progress};
@@ -2739,7 +2519,6 @@ fn other_apps_two_ways_are_buttons_and_either_turns_the_outside_switch_on(cx: &m
     settle(&shell, cx);
     assert!(read(cx).contains(&(Role::Label, "Connected".into(), None)));
 
-    // Done, nothing presses them: neither the check nor its card undoes anything.
     let command = frame(Switch::Command, "button", &shell, cx).expect("Installed is drawn");
     let card_of = frame(Switch::Mcp, "row", &shell, cx).expect("MCP's card");
     cx.simulate_click(command.center(), Modifiers::none());
@@ -2758,8 +2537,6 @@ fn other_apps_two_ways_are_buttons_and_either_turns_the_outside_switch_on(cx: &m
     assert!(host.take().is_empty(), "Next sets nothing more");
 }
 
-/// Undone in Settings › Other apps, as its Uninstall and Disconnect do, a way's card reads Install
-/// or Connect again, and its press adds it again: the way back from Installed is listed there.
 #[gpui::test]
 fn a_way_undone_in_settings_offers_its_button_again(cx: &mut TestAppContext) {
     use super::other_apps::{self, Progress};
@@ -2807,11 +2584,6 @@ fn a_way_undone_in_settings_offers_its_button_again(cx: &mut TestAppContext) {
     assert_eq!(ways(cx).0, Progress::Done, "and installed again");
 }
 
-/// The picture under the ways (v9 §8): both off, the cords and the sidebar card faint. As Install
-/// finishes, from the next frame, the command's cord draws to the knot, a bead runs on through it
-/// and down, and the card arrives with its ring, then becomes its finished self; a second way then
-/// draws its cord alone. Undone in Settings, each cord falls back, and with both undone the card
-/// goes back to its outline. Each frame of it is drawn, and it stops asking for frames once still.
 #[gpui::test]
 fn a_finished_way_ties_its_cord_and_brings_the_sidebar_card(cx: &mut TestAppContext) {
     use super::other_apps::{Arrival, Cord};
@@ -2853,10 +2625,8 @@ fn a_finished_way_ties_its_cord_and_brings_the_sidebar_card(cx: &mut TestAppCont
     assert_eq!(cords[1], Cord::Faint);
     assert!(matches!(arrival, Arrival::Coming(_)), "{arrival:?}");
     assert!(asks_for_frames(&shell, cx), "it plays");
-    // The bead runs once the cord has drawn, its card arriving after it.
     let mut beads = Vec::new();
     let mut card_tops = Vec::new();
-    // Frames enough for the cord, the bead and the card's arrival, and two more.
     let play = t::WAYS_DRAW + t::WAYS_BEAD[1] + t::WAYS_DONE;
     for _ in 0..(play / 0.05).ceil() as usize + 2 {
         waited(cx, 0.05);
@@ -2874,7 +2644,6 @@ fn a_finished_way_ties_its_cord_and_brings_the_sidebar_card(cx: &mut TestAppCont
         beads.windows(2).all(|two| two[1] > two[0]),
         "it runs down and on: {beads:?}"
     );
-    // It comes in under its place and rises into it, never falling back.
     let low = (card_tops.iter().enumerate())
         .max_by(|a, b| a.1.total_cmp(b.1))
         .map_or(0, |(at, _)| at);
@@ -2894,7 +2663,6 @@ fn a_finished_way_ties_its_cord_and_brings_the_sidebar_card(cx: &mut TestAppCont
     assert_eq!(picture(cx), ([Cord::Tied, Cord::Faint], Arrival::Here));
     assert!(!asks_for_frames(&shell, cx), "still once it has played");
 
-    // A second way draws its cord and bead only.
     shell.update(cx, |shell, cx| shell.onboarding_switch(Switch::Mcp, cx));
     cx.run_until_parked();
     next(cx);
@@ -2905,7 +2673,6 @@ fn a_finished_way_ties_its_cord_and_brings_the_sidebar_card(cx: &mut TestAppCont
     next(cx);
     assert_eq!(picture(cx), ([Cord::Tied; 2], Arrival::Here));
 
-    // Undone in Settings: the cord falls back, and with both the card goes to its outline.
     agents.update(cx, |agents, cx| agents.disconnect(Client::Command, cx));
     cx.run_until_parked();
     next(cx);
@@ -2923,9 +2690,6 @@ fn a_finished_way_ties_its_cord_and_brings_the_sidebar_card(cx: &mut TestAppCont
     assert_eq!(picture(cx), ([Cord::Faint; 2], Arrival::Outline));
 }
 
-/// Other apps' sample is the sidebar's own line for an outside app's session, not a copy of it:
-/// `card_line` draws it, the program's name its title, at work while it comes and done and unseen
-/// once it's here, a sidebar line wide and tall on a patch of glass as wide as the sidebar.
 #[gpui::test]
 fn the_other_apps_sample_is_the_sidebars_own_line(cx: &mut TestAppContext) {
     use crate::agents::Client;
@@ -2965,8 +2729,6 @@ fn the_other_apps_sample_is_the_sidebars_own_line(cx: &mut TestAppContext) {
     );
 }
 
-/// A way done before the step comes, as after a quit, draws its cord tied and the card here at
-/// once, with nothing to play.
 #[gpui::test]
 fn a_way_done_before_its_step_draws_still(cx: &mut TestAppContext) {
     use super::other_apps::{Arrival, Cord};
@@ -2974,7 +2736,6 @@ fn a_way_done_before_its_step_draws_still(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
     let (agents, _, _) = cx
         .update(|_, cx| crate::agents::tests::stand_in_failing(vec![Client::ClaudeCode], None, cx));
-    // An earlier launch's look found the app; with the command connected, the card keeps to it.
     agents.update(cx, |agents, cx| {
         agents.look_for_clients(cx);
         agents.connect_for_outside(&[Client::Command], cx)
@@ -2987,14 +2748,10 @@ fn a_way_done_before_its_step_draws_still(cx: &mut TestAppContext) {
     assert!(placed("bead", cx).is_none());
 }
 
-/// The line under the sidebar card.
 fn other_apps_appears() -> &'static str {
     super::other_apps::APPEARS
 }
 
-/// A way whose Install or Connect fails offers its button again and says so in its small line: the command's, or MCP's
-/// for each app that fell, on while one is connected. The outside switch is as it was before the
-/// click while the other way is off, and stays on while it's on.
 #[gpui::test]
 fn a_way_that_fails_turns_back_off_and_says_so(cx: &mut TestAppContext) {
     use super::other_apps;
@@ -3021,7 +2778,6 @@ fn a_way_that_fails_turns_back_off_and_says_so(cx: &mut TestAppContext) {
                 cx.run_until_parked();
                 assert!(outside(cx));
             }
-            // Each of the way's writes fails: MCP's both apps, so nothing of it lands.
             fail_next(2);
             shell.update(cx, |shell, cx| shell.onboarding_switch(switch, cx));
             cx.run_until_parked();
@@ -3037,8 +2793,6 @@ fn a_way_that_fails_turns_back_off_and_says_so(cx: &mut TestAppContext) {
     }
 }
 
-/// MCP's way with one app that fails and one that lands is on, says which fell, and turns the
-/// outside switch on with the one that landed.
 #[gpui::test]
 fn a_way_that_lands_for_one_app_turns_the_outside_switch_on(cx: &mut TestAppContext) {
     use super::other_apps;
@@ -3060,9 +2814,6 @@ fn a_way_that_lands_for_one_app_turns_the_outside_switch_on(cx: &mut TestAppCont
     assert!(outside);
 }
 
-/// Safari's files kept from the app need Full Disk Access as Safari is read: the step stays,
-/// showing the way to System Settings, and Esc leaves it as it is. Once access is given and the
-/// user is back, the card reads Safari and shows its kinds, and Import brings them (#1378, #1673).
 #[cfg(unix)]
 #[gpui::test]
 fn an_import_that_needs_full_disk_access_keeps_its_step(cx: &mut TestAppContext) {
@@ -3095,7 +2846,6 @@ fn an_import_that_needs_full_disk_access_keeps_its_step(cx: &mut TestAppContext)
     std::fs::remove_dir_all(&home).unwrap();
 }
 
-/// Skip, beside the wait for Full Disk Access, goes on without importing.
 #[cfg(unix)]
 #[gpui::test]
 fn skip_goes_on_from_full_disk_access(cx: &mut TestAppContext) {
@@ -3113,8 +2863,6 @@ fn skip_goes_on_from_full_disk_access(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(&home).unwrap();
 }
 
-/// The step reads the browser used last as it comes, and shows a chip a kind it has, each on, for
-/// a screen reader too, with Import, Skip and Back. Esc leaves it as it is (v9 §5).
 #[gpui::test]
 fn the_import_step_reads_the_browser_used_last_and_shows_its_kinds(cx: &mut TestAppContext) {
     use crate::import::Bringing;
@@ -3154,8 +2902,6 @@ fn the_import_step_reads_the_browser_used_last_and_shows_its_kinds(cx: &mut Test
     assert_eq!(chips(&view, cx), kinds, "and its kinds");
 }
 
-/// A chip clicked leaves its kind out; with none on, Import is dimmed and neither ↩ nor a click
-/// does anything.
 #[gpui::test]
 fn a_chip_leaves_its_kind_out_and_with_none_on_import_does_nothing(cx: &mut TestAppContext) {
     use crate::import::tests::Browser;
@@ -3181,8 +2927,6 @@ fn a_chip_leaves_its_kind_out_and_with_none_on_import_does_nothing(cx: &mut Test
     assert!(view.read_with(cx, |view, _| view.running()).is_some());
 }
 
-/// While an import runs neither Back nor Skip shows, and Cancel does until its Spaces are in. The
-/// card names each kind as it's written, says All here. once all are, and goes on after it.
 #[gpui::test]
 fn an_import_draws_each_kind_in_and_goes_on_once_all_are_here(cx: &mut TestAppContext) {
     use crate::import::Bringing;
@@ -3222,15 +2966,12 @@ fn an_import_draws_each_kind_in_and_goes_on_once_all_are_here(cx: &mut TestAppCo
     );
 }
 
-/// Esc or Cancel stops an import before its Spaces are in, back at the browser's kinds as they
-/// were picked, keeping the step; a stalled one too, so a profile that never opens can't trap it.
 #[gpui::test]
 fn esc_or_cancel_stops_an_import_back_at_its_kinds(cx: &mut TestAppContext) {
     use crate::import::Bringing;
     use crate::import::tests::Browser;
     for how in ["escape", "cancel", "stalled"] {
         let (shell, cx, view) = importing_from(Rc::new(Browser::new(None)), cx);
-        // The last kind left out, the Spaces still on, so the import waits on them.
         let last = chips(&view, cx).last().map(|chip| chip.kind).unwrap();
         view.update(cx, |view, cx| view.toggle_kind(last, cx));
         let picked = chips(&view, cx);
@@ -3256,8 +2997,6 @@ fn esc_or_cancel_stops_an_import_back_at_its_kinds(cx: &mut TestAppContext) {
     }
 }
 
-/// A profile that hasn't opened stops the knot's lap and says the browser is taking too long where
-/// the kinds were, with Try Again, which a click or ↩ presses; Cancel still stops it.
 #[gpui::test]
 fn a_stalled_import_names_its_profile_on_the_step(cx: &mut TestAppContext) {
     use crate::import::Bringing;
@@ -3307,8 +3046,6 @@ fn a_stalled_import_names_its_profile_on_the_step(cx: &mut TestAppContext) {
     assert_eq!(step(&shell, cx), Some(Step::Import));
 }
 
-/// The import step picks nothing for the user (#4449): the row shows each browser with its icon,
-/// the flow's place asks for a pick, and Import does nothing until there is one.
 #[gpui::test]
 fn the_import_step_opens_with_nothing_picked(cx: &mut TestAppContext) {
     use crate::import::tests::Browser;
@@ -3349,9 +3086,6 @@ fn the_import_step_opens_with_nothing_picked(cx: &mut TestAppContext) {
     assert!(placed("chip 0", cx).is_some(), "with what comes from it");
 }
 
-/// The browsers found are a row, the one used last first; a click on another reads it, and its
-/// icon lifts in its cell while every icon in the row stays drawn, at each frame of the lift,
-/// and the copy at the flow's left end is the new pick's (#4449).
 #[gpui::test]
 fn a_browser_clicked_is_read_and_lifts_in_its_cell(cx: &mut TestAppContext) {
     use crate::import::Bringing;
@@ -3364,7 +3098,6 @@ fn a_browser_clicked_is_read_and_lifts_in_its_cell(cx: &mut TestAppContext) {
     );
     let firefox = home.join(".mozilla/firefox");
     firefox_dir(firefox.clone(), 60 * 60);
-    // A places file as Firefox lays one out, so the read finds its kinds, last used an hour ago.
     let places = firefox.join("p.default/places.sqlite");
     drop(places_file(&places));
     used(&places, 60 * 60);
@@ -3410,8 +3143,6 @@ fn a_browser_clicked_is_read_and_lifts_in_its_cell(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(home).unwrap();
 }
 
-/// At the import the keyboard rests on Import, and ↩ presses it once: the import runs, and leaves
-/// no button for a second ↩.
 #[gpui::test]
 fn return_at_the_import_presses_its_button_once(cx: &mut TestAppContext) {
     use crate::import::tests::Browser;
@@ -3426,17 +3157,12 @@ fn return_at_the_import_presses_its_button_once(cx: &mut TestAppContext) {
     assert_eq!(step(&shell, cx), Some(Step::Import));
 }
 
-/// How the import step's button is pressed.
 #[derive(Clone, Copy)]
 enum Press {
     Return,
     Click,
 }
 
-/// Import from a browser already read, with open tabs to place, goes on through its step whether
-/// Return or the button presses it. The Shell presses the step from inside its own update, and
-/// placing the tabs asks the browser what it has, which reads each window's Shell for its Today
-/// tabs: read there, it panicked and aborted the launch (#2428).
 fn imports_open_tabs_on(press: Press, cx: &mut TestAppContext) {
     use crate::import::sources::{Os, Roots};
     use crate::import::tests::{Browser, chrome};
@@ -3458,7 +3184,6 @@ fn imports_open_tabs_on(press: Press, cx: &mut TestAppContext) {
         Press::Click => click("main", cx),
     }
     cx.run_until_parked();
-    // Mail's tab is pinned, as its bookmark on the bar is.
     assert_eq!(
         browser.today(),
         ["https://open.example.com/"],
@@ -3480,7 +3205,6 @@ fn the_button_imports_open_tabs(cx: &mut TestAppContext) {
     imports_open_tabs_on(Press::Click, cx);
 }
 
-/// Back leaves the import for the step before, and coming back the kinds are as they were picked.
 #[gpui::test]
 fn back_leaves_the_import_keeping_its_picks(cx: &mut TestAppContext) {
     use crate::import::tests::Browser;
@@ -3496,7 +3220,6 @@ fn back_leaves_the_import_keeping_its_picks(cx: &mut TestAppContext) {
     assert_eq!(chips(&view, cx), picked, "Back kept the picks");
 }
 
-/// The lines of the assistants' rows as the card draws them.
 fn card_lines(
     shell: &Entity<Shell>,
     agents: &Entity<crate::agents::Agents>,
@@ -3511,9 +3234,6 @@ fn card_lines(
     })
 }
 
-/// The assistants' step runs nothing of an assistant's program as it shows, stands or shows
-/// again, with the inside switch on: each row is its maker's plan and Sign In. Only a press looks,
-/// for that assistant alone, and its row then says what the press learned.
 #[gpui::test]
 fn the_assistant_step_runs_nothing_as_it_shows(cx: &mut TestAppContext) {
     use crate::agents::ready::{Found, Ready};
@@ -3556,8 +3276,6 @@ fn the_assistant_step_runs_nothing_as_it_shows(cx: &mut TestAppContext) {
     assert_eq!(lines[1], "Your ChatGPT plan", "ChatGPT's row is as it was");
 }
 
-/// A new profile's assistants, with the inside switch off, are each its maker's plan and a
-/// Sign In, never Checking… with no button, and nothing is looked for.
 #[gpui::test]
 fn a_new_profiles_assistants_are_not_checking(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -3579,8 +3297,6 @@ fn a_new_profiles_assistants_are_not_checking(cx: &mut TestAppContext) {
     assert_eq!(looks(), 0, "nothing looked");
 }
 
-/// In the card's narrow half no assistant's name is cut by its button: each button is beside the
-/// whole name, or, where the row has no room for both, under it.
 #[gpui::test]
 fn the_assistants_names_are_whole_beside_or_over_their_buttons(cx: &mut TestAppContext) {
     use crate::agents::ready::{Found, Ready};
@@ -3589,7 +3305,6 @@ fn the_assistants_names_are_whole_beside_or_over_their_buttons(cx: &mut TestAppC
         CONTROL_GAP, END_GAP, GLYPH_PLATE, GLYPH_PLATE_GAP, PADDING, ROW_X,
     };
     let (shell, cx, host) = first_window(cx);
-    // With an assistant, as its rows show only on that path.
     host.threads.set(Some(true));
     let signed_out = Found {
         ready: Ready::SignedOut,
@@ -3601,7 +3316,6 @@ fn the_assistants_names_are_whole_beside_or_over_their_buttons(cx: &mut TestAppC
     cx.simulate_a11y_activation();
     started(&shell, cx);
     assert_eq!(step(&shell, cx), Some(Step::Assistant));
-    // The rows draw from what the browser holds, looking for nothing.
     settle(&shell, cx);
     assert_eq!(
         card_lines(&shell, &agents, cx),
@@ -3610,7 +3324,6 @@ fn the_assistants_names_are_whole_beside_or_over_their_buttons(cx: &mut TestAppC
 
     let scale = cx.update(|window, _| window.scale_factor());
     let tree = cx.a11y_tree().expect("GPUI built a tree");
-    // The row's own button: each assistant's says Sign In.
     let button = |label: &str, row: &gpui::Bounds<gpui::Pixels>| {
         let (top, bottom) = (f32::from(row.top()), f32::from(row.bottom()));
         let bounds = (tree.nodes.iter())
@@ -3636,8 +3349,6 @@ fn the_assistants_names_are_whole_beside_or_over_their_buttons(cx: &mut TestAppC
         let name_left = f32::from(row.left()) + ROW_X + GLYPH_PLATE + GLYPH_PLATE_GAP;
         let (left, top) = button(offer, &row);
         let beside = left + 0.5 >= name_left + whole + END_GAP;
-        // Under is on a line of its own, below the name's, which is at least the glyph's height,
-        // not centred on a row its line made tall.
         let under = top + 0.5 >= f32::from(row.top()) + PADDING + GLYPH_PLATE + CONTROL_GAP;
         assert!(
             beside || under,
@@ -3647,10 +3358,6 @@ fn the_assistants_names_are_whole_beside_or_over_their_buttons(cx: &mut TestAppC
     }
 }
 
-/// Each row on the card says v9's words for its state, never Settings' own: its maker's plan
-/// before a press and once signed in, the wait in the place its sign-in opened, and a failed or
-/// closed sign-in as one line, with Sign In again. A missing program is never "Not installed":
-/// Claude Code's says its install, as Settings' row does (AS2–AS4).
 #[test]
 fn the_assistants_rows_say_the_cards_words_in_each_state() {
     use crate::agents::ready::Ready;
@@ -3668,8 +3375,6 @@ fn the_assistants_rows_say_the_cards_words_in_each_state() {
             let before = card(cli, ready, None, Row::Idle, false);
             assert_eq!(before, said(plan, Offer::SignIn), "{cli:?} before a press");
         }
-        // Claude Code missing installs first, in Settings' words (AS2); Codex, with no installer
-        // road yet, keeps its maker's page.
         let missing = card(cli, Ready::NotFound, None, Row::Idle, true);
         match cli {
             Cli::Claude => assert_eq!(
@@ -3718,8 +3423,6 @@ fn the_assistants_rows_say_the_cards_words_in_each_state() {
     );
 }
 
-/// Claude Code missing on the card: the first press looks, as every first press does, and the row
-/// then offers its install; only the press on Install and Sign In installs, never the look.
 #[gpui::test]
 fn a_missing_claude_code_installs_only_on_its_own_press(cx: &mut TestAppContext) {
     use crate::agents::ready::Ready;
@@ -3747,9 +3450,6 @@ fn a_missing_claude_code_installs_only_on_its_own_press(cx: &mut TestAppContext)
     assert_eq!(card_lines(&shell, &agents, cx)[0], "Installing Claude Code");
 }
 
-/// A row on the card is as tall in each of its states (FR19), as each state's line is one line in
-/// the card's column: its maker's plan with Sign In, the wait with the ring and Cancel, signed in
-/// with the disc and ⋯, and a sign-in that didn't finish.
 #[gpui::test]
 fn an_assistants_row_is_as_tall_in_each_state(cx: &mut TestAppContext) {
     use crate::agents::ready::Ready;
@@ -3784,8 +3484,6 @@ fn an_assistants_row_is_as_tall_in_each_state(cx: &mut TestAppContext) {
     }
 }
 
-/// A line too long for the card's column is cut where it's drawn, the row keeping its height, and
-/// read whole by an assistive app; each maker's own waiting line is read whole too.
 #[gpui::test]
 fn a_cut_line_keeps_the_rows_height_and_is_read_whole(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -3847,8 +3545,6 @@ fn a_cut_line_keeps_the_rows_height_and_is_read_whole(cx: &mut TestAppContext) {
     }
 }
 
-/// A signed-in row on the card has the check disc alone: no ⋯, which opened Settings, and no mark
-/// (#4448). The foot's right is Next in Just the Browser's place.
 #[gpui::test]
 fn a_signed_in_row_has_its_disc_alone(cx: &mut TestAppContext) {
     use crate::agents::ready::{Found, Ready};
@@ -3905,7 +3601,6 @@ fn a_signed_in_row_has_its_disc_alone(cx: &mut TestAppContext) {
 
 mod exit;
 
-/// The account as the core says it is, its server offering Google or not.
 fn synced_google(cx: &mut VisualTestContext, status: Status, google: bool) {
     let state = State {
         status,
@@ -3918,9 +3613,6 @@ fn synced_google(cx: &mut VisualTestContext, status: Status, google: bool) {
     cx.run_until_parked();
 }
 
-/// The Welcome draws Continue with Google under Continue only while the server's discovery offers
-/// it (v9 §3): its press opens the sign-in window straight on to Google, ⇥ comes to it between
-/// Continue and Not Now, and ↩ on Continue still signs in the usual way.
 #[gpui::test]
 fn the_welcome_offers_google_only_when_the_server_does(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -3954,8 +3646,6 @@ fn the_welcome_offers_google_only_when_the_server_does(cx: &mut TestAppContext) 
     );
 }
 
-/// A Google sign-in whose window closes without finishing brings the form back saying so (v9 §3),
-/// and Not Now still goes on without an account.
 #[gpui::test]
 fn a_google_sign_in_that_didnt_finish_brings_the_form_back(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
@@ -3978,8 +3668,6 @@ fn a_google_sign_in_that_didnt_finish_brings_the_form_back(cx: &mut TestAppConte
     assert_eq!(step(&shell, cx), Some(Step::Import));
 }
 
-/// The move's Welcome counts the user's own: an agent's Space, a folder and the browser's own ad
-/// blocker aren't, and an extension in two profiles is one.
 #[gpui::test]
 fn the_moves_welcome_counts_only_what_the_user_kept(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
@@ -4038,8 +3726,6 @@ fn the_moves_welcome_counts_only_what_the_user_kept(cx: &mut TestAppContext) {
     assert!(kept.sync, "sync is on, so its chip shows");
 }
 
-/// The foot's ends as the step shown lays them out: Back, the button across from it, and the
-/// progress knot, each where it's drawn.
 fn foot_ends(
     cx: &mut VisualTestContext,
 ) -> Option<(
@@ -4054,9 +3740,6 @@ fn foot_ends(
     Some((back, across, placed("progress", cx)?))
 }
 
-/// On every step with both, Back is a plate as tall as the button across from it, each the card's
-/// padding in from its own edge of the foot, and the knot is centred between them; the card is
-/// centred in its window (#4510). Measured as laid out, to a point.
 #[gpui::test]
 fn the_foots_plates_sit_alike_and_the_knot_between_them(cx: &mut TestAppContext) {
     let near = |a: f32, b: f32, what: &str| assert!((a - b).abs() <= 1., "{what}: {a} against {b}");
@@ -4118,7 +3801,6 @@ fn the_foots_plates_sit_alike_and_the_knot_between_them(cx: &mut TestAppContext)
         measured.contains(&Step::Import) && measured.contains(&Step::Space),
         "a centred step and a split one were measured: {measured:?}"
     );
-    // The move's Your assistants, after its Welcome.
     shell.update(cx, |shell, _| shell.onboarding = None);
     moved(&shell, cx);
     click("main", cx);
@@ -4142,9 +3824,6 @@ fn the_foots_plates_sit_alike_and_the_knot_between_them(cx: &mut TestAppContext)
     );
 }
 
-/// The main button sits in one place on every step: at its foot's end, on the foot's line, so
-/// Start Browsing on You're woven in is where it is on the move's Other apps, and Next on a split
-/// step at its pane's end (#4510).
 #[gpui::test]
 fn the_main_button_sits_in_one_place_on_every_step(cx: &mut TestAppContext) {
     use crate::agents::Client;
@@ -4179,7 +3858,6 @@ fn the_main_button_sits_in_one_place_on_every_step(cx: &mut TestAppContext) {
     cx.update(|_, cx| crate::agents::tests::stand_in(Vec::new(), cx));
     started(&shell, cx);
     measure(&shell, cx);
-    // The move, with an app connected under ilo's name, so it ends at Other apps.
     let (shell, cx, host) = first_window(cx);
     host.threads.set(Some(false));
     let (agents, _) = cx.update(|_, cx| {
@@ -4221,7 +3899,6 @@ fn the_main_button_sits_in_one_place_on_every_step(cx: &mut TestAppContext) {
     );
 }
 
-/// The move's Welcome `seconds` into its picture, drawn.
 fn picture_at(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -4239,8 +3916,6 @@ fn picture_at(
     super::moved::DRAWN.with_borrow(Clone::clone)
 }
 
-/// A profile with three Spaces of the user's, one an agent's, pinned tabs in the second, Today
-/// tabs and an extension.
 fn rich(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         let space = |id: u64, agent: &str| {
@@ -4281,9 +3956,6 @@ fn rich(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     });
 }
 
-/// The chips count what moved across all the user's Spaces, as the promise is everything; the
-/// picture shows the Space they land in: its pinned tabs with the folder they're in, under the
-/// favourites, as the sidebar lists them, and the other Spaces behind it.
 #[gpui::test]
 fn the_moves_chips_count_every_space_and_its_picture_the_front_one(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
@@ -4302,7 +3974,6 @@ fn the_moves_chips_count_every_space_and_its_picture_the_front_one(cx: &mut Test
             folders,
             cx,
         );
-        // A pinned tab in a Space behind: counted, not in the picture.
         shell.set_tabs(3, vec![15], Vec::new(), Vec::new(), Folders::default(), cx);
         shell.set_title(21, "Hacker News".into(), cx);
         shell.set_favorites(vec![(30, 0), (31, 0), (32, 0)], cx);
@@ -4333,9 +4004,6 @@ fn the_moves_chips_count_every_space_and_its_picture_the_front_one(cx: &mut Test
     );
 }
 
-/// With three or more Spaces one sheet stands behind the front window, in the next Space's colour,
-/// 8 pt in on each side and 8 pt above its top, so none of it shows to its left; with one Space
-/// there is none.
 #[gpui::test]
 fn the_moves_back_sheet_is_a_strip_above_the_front_window(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
@@ -4348,7 +4016,6 @@ fn the_moves_back_sheet_is_a_strip_above_the_front_window(cx: &mut TestAppContex
     let [inset, _, _] = t::SPACE_PIECE;
     let [_, side, rise] = t::MOVED_SHEETS;
     assert_eq!([side, rise], [8., 8.]);
-    // The front window is Space 2, `inset` from the left and top and out to the plane's right.
     let [left, top, right] = match drawn.sheets[..] {
         [(1, frame)] => frame,
         ref other => panic!("exactly one sheet, the next Space's: {other:?}"),
@@ -4361,9 +4028,6 @@ fn the_moves_back_sheet_is_a_strip_above_the_front_window(cx: &mut TestAppContex
     assert_ne!(colour(1), colour(2), "its own colour, not the front's");
 }
 
-/// The picture plays once: its parts arrive and the knot ties, and from then on it holds,
-/// finished, for as long as the step is open. Nothing goes back or builds again, and once it's
-/// finished no frame is asked for.
 #[gpui::test]
 fn the_moves_picture_plays_once_and_holds(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
@@ -4407,8 +4071,6 @@ fn the_moves_picture_plays_once_and_holds(cx: &mut TestAppContext) {
     );
 }
 
-/// The picture follows the sidebar's own rule for the Space's name: a lone Space with the name
-/// woven gave it has no name row, so the picture shows none either; with more Spaces it does.
 #[gpui::test]
 fn the_moves_picture_names_its_space_only_where_the_sidebar_does(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
@@ -4424,9 +4086,6 @@ fn the_moves_picture_names_its_space_only_where_the_sidebar_does(cx: &mut TestAp
     assert_eq!(many.name.as_deref(), Some("Space 2"));
 }
 
-/// The move's Welcome has its two halves: its words and chips in a column at the left, centred
-/// down the card, and the user's sidebar at the right. A profile with one Space and no pinned tabs
-/// still fills the picture: its Space and its Today tabs arrive, so the right is never blank.
 #[gpui::test]
 fn the_moves_welcome_fills_its_picture_even_for_an_almost_empty_profile(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
@@ -4470,9 +4129,6 @@ fn the_moves_welcome_fills_its_picture_even_for_an_almost_empty_profile(cx: &mut
     );
 }
 
-/// Each chip comes up as its part of the picture arrives, in step with it: the Spaces' with the
-/// first Space, the pinned tabs' with the first pinned tab, and what the sidebar doesn't show
-/// with the knot. An agent's Space isn't in the picture.
 #[gpui::test]
 fn the_moves_chips_come_up_as_their_parts_arrive(cx: &mut TestAppContext) {
     let (shell, cx, _host) = first_window(cx);
@@ -4482,7 +4138,6 @@ fn the_moves_chips_come_up_as_their_parts_arrive(cx: &mut TestAppContext) {
         (drawn.chips.iter().find(|(each, _)| each == words)).map(|(_, lit)| *lit)
     };
     let [arrive, stagger, _] = t::MOVED_ARRIVE;
-    // The Space with pinned tabs is in front, the others behind it, the farthest arriving first.
     let first = picture_at(&shell, cx, 0.);
     assert_eq!(
         first
@@ -4529,7 +4184,6 @@ fn the_moves_chips_come_up_as_their_parts_arrive(cx: &mut TestAppContext) {
         "History is up once the knot ties"
     );
     assert!(tied.knot > 0.);
-    // Once it's finished the chips stay up with it.
     let held = picture_at(&shell, cx, tie + t::MOVED_TIE + 30.);
     assert!(held.spaces.iter().all(|(_, at)| *at == 1.));
     assert!(
@@ -4539,12 +4193,9 @@ fn the_moves_chips_come_up_as_their_parts_arrive(cx: &mut TestAppContext) {
     );
 }
 
-/// With Reduce Motion the Welcome is the finished sidebar, still: every part there, the knot tied,
-/// each chip up, and no frame asked for. With motion it plays on frames only while it shows.
 #[gpui::test]
 fn with_reduce_motion_the_moves_welcome_is_the_finished_sidebar_still(cx: &mut TestAppContext) {
     let (shell, cx, host) = first_window(cx);
-    // With Your assistants after it, so the card goes on past the Welcome.
     host.threads.set(Some(false));
     cx.update(|_, cx| crate::agents::tests::stand_in(Vec::new(), cx));
     rich(&shell, cx);

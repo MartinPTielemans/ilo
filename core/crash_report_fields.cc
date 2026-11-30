@@ -9,8 +9,6 @@ namespace browser_core::crash_reports {
 
 namespace {
 
-// The app's version, as the daily count takes it: digits and dots, so nothing
-// else rides along.
 bool IsVersion(std::string_view version) {
   return !version.empty() && version.size() <= 32 &&
          std::ranges::all_of(version, [](char c) { return (c >= '0' && c <= '9') || c == '.'; });
@@ -20,7 +18,7 @@ bool IsChannel(std::string_view channel) {
   return channel == "release" || channel == "nightly" || channel == "rework";
 }
 
-}  // namespace
+}
 
 std::string SentryFields(std::string_view release, std::string_view environment) {
   base::DictValue fields;
@@ -37,4 +35,4 @@ std::string SentryFields(std::string_view release, std::string_view environment)
   return base::WriteJson(fields).value_or("{}");
 }
 
-}  // namespace browser_core::crash_reports
+}

@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""The train the integrator would cut from the queue:ready pull requests, as a dry run (#3917 A3,
-slice 1): each pull request in or held, by the rules the integrator's train applies, with whether
-the orchestrator's word is on its head and whether the integrator merges it by hand. It pushes,
-labels, comments and merges nothing.
-
-It runs nothing from a pull request: each head is fetched as data, for git merge-tree, and the
-rules it reads, tools/pr-rules.py and .github/merge-gated.txt, come from main's tree. A read that
-fails or comes back empty is UNREAD, which makes the run fail, as a dry run that decided nothing
-mustn't pass.
-
-Usage: python3 -I merge-train.py <out dir> [<PR number> ...]
-With no numbers, it takes the open queue:ready pull requests.
-"""
 import json
 import os
 import re
@@ -21,20 +8,15 @@ import sys
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 OWNER = REPO.split("/")[0]
 WORD = "orchestrator/word"
-# What a core batch carries: never a train's.
 CORE = re.compile(r"^(core/|engine/(patches/|series$|pins\.ini$))")
-# The other engine files, which the integrator merges by hand.
 ENGINE = re.compile(r"^engine/")
-# A merge by the workflow's own token can't hold a workflow file.
 WORKFLOWS = re.compile(r"^\.github/workflows/")
-# Bots' review checks, which the integrator's reading leaves out too.
 IGNORED_CHECKS = re.compile(r"coderabbit", re.I)
-# Green once something on the head has succeeded: a skipped run alone ran nothing.
 GREEN = {"success", "skipped", "neutral"}
 
 
 class Unread(Exception):
-    """A read that failed or came back empty, so nothing about it can be decided."""
+    pass
 
 
 def run(*args, check=True):
@@ -63,19 +45,16 @@ def git(*args, check=True):
 
 
 def main_file(path):
-    """A file as main has it, or None."""
     done = git("show", f"origin/main:{path}", check=False)
     return done.stdout if done.returncode == 0 else None
 
 
 def word(sha):
-    """The orchestrator's word on this commit: its allowclose list, or None. Only a success status
-    the repository's owner posted counts; this job's token can't post one."""
     statuses = api(f"repos/{REPO}/commits/{sha}/statuses?per_page=100", paginate=True)
     mine = [s for s in statuses if s.get("context") == WORD]
     if not mine:
         return None
-    newest = mine[0]  # The API lists the newest first.
+    newest = mine[0]
     if newest.get("state") != "success" or (newest.get("creator") or {}).get("login") != OWNER:
         return None
     found = re.search(r"allowclose=([\d,]*)", newest.get("description") or "")
@@ -83,15 +62,10 @@ def word(sha):
 
 
 def changed_files(base, head):
-    """Every path the head changes from base. A rename is its old path and its new one, so a file
-    moved out of a gated path is a change to that path."""
     return [f for f in git("diff", "--name-only", "--no-renames", base, head).stdout.splitlines() if f]
 
 
 def not_green(runs, statuses, sha):
-    """What's not green among the newest run of each workflow and event, and the other statuses.
-    Empty when all are green. Unread when nothing on the head has succeeded, as a head whose runs
-    were all skipped, such as a draft's, ran nothing."""
     newest = {}
     for r in sorted(runs, key=lambda r: r["created_at"]):
         if not IGNORED_CHECKS.search(r["name"]):
@@ -111,15 +85,12 @@ def not_green(runs, statuses, sha):
 
 
 def checks(sha, branch):
-    """not_green() of the runs on this head and branch, and its statuses. A copy of the head on
-    another branch, whose runs are often cancelled, doesn't count."""
     runs = [r for r in api(f"repos/{REPO}/actions/runs?head_sha={sha}&per_page=100").get("workflow_runs") or []
             if r["head_branch"] == branch]
     return not_green(runs, api(f"repos/{REPO}/commits/{sha}/status").get("statuses", []), sha)
 
 
 def queue_order(number):
-    """When the PR last got queue:ready, for the train's order."""
     events = api(f"repos/{REPO}/issues/{number}/events?per_page=100", paginate=True)
     times = [e["created_at"] for e in events
              if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == "queue:ready"]
@@ -139,7 +110,6 @@ def closes(number):
 
 
 def decide(number, gated, rules):
-    """One PR: (row for the summary, its head, the issues it closes, whether it's in)."""
     pr = api(f"repos/{REPO}/pulls/{number}")
     head = pr["head"]["sha"]
     row = {"pr": number, "head": head, "title": pr["title"], "held": []}
@@ -155,7 +125,6 @@ def decide(number, gated, rules):
         row["note"] = "no queue:ready (given by number)"
     fork = (pr["head"]["repo"] or {}).get("full_name") != REPO
 
-    # The head as data: its commits, for the file list and merge-tree. Nothing of it is run.
     git("fetch", "-q", "--no-tags", "origin", f"+refs/pull/{number}/head:refs/mq/{number}")
     if git("rev-parse", f"refs/mq/{number}").stdout.strip() != head:
         raise Unread(f"#{number}'s fetched head isn't {head}")
@@ -165,12 +134,10 @@ def decide(number, gated, rules):
         raise Unread(f"#{number} changes no files from main")
     merges = git("rev-list", "--min-parents=2", f"{base}..{head}").stdout.split()
 
-    # What's never a train's.
     if fork:
         held.append("a fork's head: the integrator's")
     if any(CORE.match(f) for f in files):
         held.append("a core batch's")
-    # What rides the train but the integrator merges by hand. Slice 3, which merges, holds these.
     by = []
     if any(ENGINE.match(f) for f in files) and not any(CORE.match(f) for f in files):
         by.append("it changes engine/ files")
@@ -224,8 +191,6 @@ def main():
         listed = main_file(".github/merge-gated.txt")
         source = "main's"
         if listed is None:
-            # Only until this file reaches main: the copy in the commit this workflow runs at,
-            # which is a branch here that someone with write access dispatched, never a PR's head.
             listed, source = open(".github/merge-gated.txt").read(), "this run's commit's (main has none yet)"
         gated = [re.compile(l) for l in listed.splitlines() if l.strip() and not l.startswith("#")]
         if not gated:
@@ -252,8 +217,6 @@ def main():
             print(f"::error::UNREAD #{n}: {e}")
     rows.sort(key=lambda r: (r[0] or "~", r[1][0]["pr"]))
 
-    # Each PR that's in merges onto main and the ones before it, as the train would cut them.
-    # The commits are local and never pushed; they carry no sign-off, as none lands.
     env = {**os.environ, "GIT_AUTHOR_NAME": "merge-train dry run", "GIT_AUTHOR_EMAIL": "noreply@github.com",
            "GIT_COMMITTER_NAME": "merge-train dry run", "GIT_COMMITTER_EMAIL": "noreply@github.com"}
     tip, train = main_sha, []
@@ -263,7 +226,6 @@ def main():
         done = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", tip, head],
                               capture_output=True, text=True)
         if done.returncode == 1:
-            # The tree, then the conflicted files up to a blank line, then git's messages.
             files = []
             for line in done.stdout.splitlines()[1:]:
                 if not line:

@@ -1,20 +1,4 @@
 # check.sh runs this at 605.
-# Link cards (#3080), end to end on the run's own servers, with no public site. ⇧ alone on a link,
-# with its plate showing, asks the link's page as no page and no user would, and the plate grows
-# into a card of the page's title, description and picture; the page still gets the ⇧, and Esc
-# takes the card without reaching the page. The run's https server, which the run calls public
-# with Chromium's own --ip-address-space-overrides, as handback's sign-in server, asks each
-# connection for a client certificate and logs each request: the card's page and picture come
-# without a cookie, though the page set one, without a referrer, and without a certificate. A
-# second server on 127.0.0.1, which the run leaves private, gets no request from a card: not for a
-# link to it, nor for a redirect from the public server to it. Each card's look is captured as
-# link-card-<case>.png: a page with its picture, with none, with nothing in its head, still
-# loading, and refused; and the plate growing into it as link-card.mp4 where the OS records.
-# Off in Settings › Links, and in an agent's Space, ⇧ asks nothing: no card shows, and the server
-# gets no request for the link. The agent is an MCP client on the bridge, as mcp.sh's, whose page
-# the user watches from its card and clicks in, so the page gets the ⇧. A watched page isn't the
-# window's own tab, so its links get no plate, and ⇧ has nothing to ask the core for.
-# Needs the core's link card (#3085), which a checkout without core/link_card.cc doesn't have.
 
 if [ ! -f ../core/link_card.cc ]; then
   echo "skip: link cards. This checkout has no link card core (#3085) yet."
@@ -24,16 +8,13 @@ log="$out/link-cards.log"
 step=0
 rm -f "$saved"
 forget_appearance
-# Settings › Links' switch is kept off as this file, which an earlier run's end may have left.
 cards_off="$profile_dir/link-cards-off"
 rm -f "$cards_off"
-# The agent's token, which Settings › Other apps keeps, on from the launch as mcp.sh's.
 agents_file="$(dirname "$saved")/Agents"
 token=$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')
 printf '{"on":true,"agents":[{"client":"mcp-client","token":"%s","name":"%s"}]}' "$token" "$product" > "$agents_file"
 chmod 600 "$agents_file"
 
-# The private server, which only logs: a card must never reach it.
 : > "$out/link-cards-private.log"
 rm -f "$out/link-cards-private.port"
 mkfifo "$out/link-cards-private.port"
@@ -60,7 +41,6 @@ read -r private_port < "$out/link-cards-private.port" || true
 [ -n "$private_port" ] || fail "the private server didn't start: $(cat "$out/link-cards-private.err")"
 trap 'cleanup; kill $private_server $public_server 2> /dev/null || true; rm -f "$agents_file" "$cards_off"' EXIT
 
-# The public server's certificate, made for this run and taken by its key alone.
 MSYS2_ARG_CONV_EXCL=/CN= openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=cards.test \
   -addext "subjectAltName=DNS:cards.test" \
   -keyout "$out/link-cards.key" -out "$out/link-cards.pem" 2> /dev/null ||
@@ -68,9 +48,6 @@ MSYS2_ARG_CONV_EXCL=/CN= openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj
 spki=$(openssl x509 -in "$out/link-cards.pem" -pubkey -noout | openssl pkey -pubin -outform der |
   openssl dgst -sha256 -binary | base64)
 
-# The page with the links, each a band across it: to the card's page, to the private server, and
-# to a redirect to the private server. It sets a cookie for its host, and its title says each key
-# it gets with a count, so a second ⇧ shows as the first did and the run sees the Esc never comes.
 : > "$out/link-cards-public.log"
 rm -f "$out/link-cards-slow.go"
 rm -f "$out/link-cards-public.port"
@@ -172,7 +149,6 @@ await '^browser: title [0-9]* \(ready\|no cookie\)$' || fail "the page with the 
 grep -q '^browser: title [0-9]* ready$' "$log" ||
   fail "the page didn't keep its cookie, which the card's requests must go without"
 tab=$(grep -m1 '^browser: title [0-9]* ready$' "$log" | cut -d' ' -f3)
-# Below the links, which a click would follow.
 send click 600 560
 if [ "$active" != 1 ]; then
   exec 3>&-
@@ -180,32 +156,25 @@ if [ "$active" != 1 ]; then
   echo "skip: link cards. Browser wasn't the active app, so the page got no keys."
   exit 0
 fi
-# Light by choice, since a runner's system can be dark (the hosted Mac's is), and the
-# captures before the dark pass are the light ones.
 send menu "Appearance › Light"
 expect '^browser: appearance light$' "View › Appearance › Light didn't turn the UI light"
 
-# The window's points of the links' bands, each 80 tall, below the page's top inset.
 page_link="600 50"
 private_link="600 130"
 hop_link="600 210"
 plain_link="600 290"
 bare_link="600 370"
 slow_link="600 450"
-# card <point> <url> <case>: rests on the link at <point> until its plate shows, then ⇧ alone.
 card() {
   send move $1
-  # The core says it as the plate shows it, as Chrome does: an https address without its scheme.
   expect "^browser: link target ${2#https://}\$" "$3: resting on the link showed no link target for $2"
   expect '^browser: link target window shown$' "$3: the link target's window didn't show"
   send flags shift
-  # The card can answer before the ⇧'s release is sent, so its waits read from the press on.
   shifted=$step
   expect "^browser: title $tab key Shift [0-9]*\$" "$3: the page didn't get the ⇧, which a shift-click needs"
   send flags
 }
 
-# The plate growing into the card, the motion's proof where the OS has a recorder.
 record link-card 3
 card "$page_link" "https://cards.test/page.html" "a page"
 shift_step=$step
@@ -221,7 +190,6 @@ asked=$(grep -E '^/(page.html|share.png) ' "$out/link-cards-public.log")
 ! printf '%s\n' "$asked" | grep -q 'certificate=yes' ||
   fail "a page: the card's requests gave a client certificate: $asked"
 ../tools/window-screenshot.sh "$pid" "$out/link-card-page.png" > /dev/null 2>&1 || true
-# Esc takes the card and the plate stays; the page gets the key after it, never the Esc.
 send key escape
 expect '^browser: link card closed$' "a page: Esc didn't take the card"
 send key z
@@ -250,12 +218,10 @@ expect '^browser: link card page$' \
 ../tools/window-screenshot.sh "$pid" "$out/link-card-plain.png" > /dev/null 2>&1 || true
 
 card "$bare_link" "https://cards.test/bare.html" "a page that says nothing"
-# With no title or description, the card says the page doesn't say what it is, as a refusal does.
 expect '^browser: link card failed$' \
   "a page that says nothing: ⇧ on its link didn't show the card saying so" "$shifted"
 ../tools/window-screenshot.sh "$pid" "$out/link-card-bare.png" > /dev/null 2>&1 || true
 
-# The slow page answers only once link-cards-slow.go is there, so the card waits, loading.
 card "$slow_link" "https://cards.test/slow.html" "a slow page"
 expect '^browser: link card loading$' \
   "a slow page: ⇧ on its link showed no loading card while its page hadn't come" "$shifted"
@@ -263,10 +229,6 @@ expect '^browser: link card loading$' \
 touch "$out/link-cards-slow.go"
 expect '^browser: link card page$' "a slow page: its card didn't show the page once it came"
 
-# The plate alone, once Esc took the card, and a click in its window's room above it, which the
-# card grows into and nothing paints while the plate shows: the click reaches the page under it,
-# as the window lets the pointer through. Where windows can't blend, the window is cut to the plate
-# (#3096).
 send key escape
 expect '^browser: link card closed$' "a slow page: Esc didn't take the card"
 ../tools/window-screenshot.sh "$pid" "$out/link-card-plate.png" > /dev/null 2>&1 || true
@@ -278,8 +240,6 @@ send click "$room_x" "$room_y"
 expect "^browser: title $tab pressed [0-9]*\$" \
   "a click at $room_x $room_y, in the link target's room above its plate (its window at $at), didn't reach the page under it"
 
-# The cards in the dark, a page with its picture and one with none, captured as
-# link-card-<case>-dark.png beside the light ones, then the profile's appearance back.
 send menu "Appearance › Dark"
 expect '^browser: appearance dark$' "View › Appearance › Dark didn't turn the UI dark"
 for each in "page:$page_link:https://cards.test/page.html:page with picture" \
@@ -296,11 +256,8 @@ done
 send menu "Appearance › Light"
 expect '^browser: appearance light$' "View › Appearance › Light didn't turn the UI light"
 
-# How many requests the public server logged for the path $1.
 asked() { grep -c "^$1 " "$out/link-cards-public.log" || true; }
 
-# Off in Settings › Links, ⇧ on a link asks nothing: the app says so as the ⇧ comes, no card
-# shows, and the server gets no request for the link's page, which the end of the run reads.
 send menu Settings…
 expect '^browser: settings shown ' "Settings… didn't show Settings"
 settings_drew
@@ -327,7 +284,6 @@ expect '^browser: link card not asked: off$' \
 send flags
 ! sed -n "/^browser: drive $off_step: /,\$p" "$log" | grep '^browser: link card \(loading\|page\|failed\)' ||
   fail "Link cards off: ⇧ on a link showed a card"
-# Turned on again, ⇧ shows the card as before.
 send menu Settings…
 expect '^browser: settings shown ' "Settings… didn't show Settings"
 settings_drew
@@ -346,12 +302,9 @@ card "$page_link" "https://cards.test/page.html" "Link cards on again"
 expect '^browser: link card page with picture$' "Link cards on again: ⇧ on a link showed no card" "$shifted"
 send key escape
 expect '^browser: link card closed$' "Link cards on again: Esc didn't take the card"
-# Off the link, as the user's pointer leaves it on its way to the sidebar, which a driven click on
-# the Mac doesn't, so its plate isn't left over the agent's page.
 send move 600 560
 expect '^browser: link target none$' "Link cards on again: leaving the link kept its plate"
 
-# An agent's tab with the same page, opened by an MCP client on the bridge.
 case "$(uname -s)" in
   MINGW* | MSYS*) on='^browser: agents server on \\\\\.\\pipe\\.*-agents-[0-9a-f]*$' ;;
   *) on='^browser: agents server on /.*/Agents\.sock$' ;;
@@ -369,8 +322,6 @@ else
     2> "$out/link-cards-bridge.log" &
 fi
 exec 4> "$out/link-cards-in" 5< "$out/link-cards-out"
-# Sends the JSON-RPC request $1 and prints the bridge's answer, a line read under perl's alarm, as
-# mcp.sh's next_answer does, within 30 s.
 answer() {
   printf '%s\n' "$1" >&4
   perl -e 'alarm shift; my $line = "";
@@ -384,7 +335,6 @@ opened=$(answer '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":
 agent_tab=$(printf '%s\n' "$opened" | sed -n 's/.*Opened tab \([0-9]*\)\..*/\1/p')
 [ -n "$agent_tab" ] || fail "the agent's open_tab answered: $opened"
 await "^browser: title $agent_tab ready\$" || fail "the agent's tab didn't draw the page with the links"
-# Its card, then its conversation's Pages, then its page's picture, which watches it in place.
 await '^browser: session session-[0-9]* of agent mcp-client as check$' ||
   fail "the agent's open_tab made no card"
 session=$(sed -n 's/^browser: session \(session-[0-9]*\) of agent mcp-client as check$/\1/p' "$log" | tail -1)
@@ -401,10 +351,6 @@ PICTURE
 send click $((wx + ww / 2)) $((wy + wh / 2))
 expect "^browser: task $session page $agent_tab\$" "a click on the agent's page's picture didn't watch it"
 expect "^browser: task page $agent_tab in place\$" "the agent's page didn't come to rest in place"
-# A click in it gives it the keyboard, taking it over where the press reaches the host; the page
-# stays the agent's Space's either way. Where the watched page is its tile, the press that takes it
-# over goes no further (#4115): the page is the window's once it's in place again, and the click
-# after that is the page's.
 if grep "^browser: tile $agent_tab \(shown\|ended\)\$" "$log" | tail -1 | grep -q ' shown$'; then
   send click 600 520
   expect "^browser: agent page pressed in $agent_tab\$" "a click on the agent's page's tile wasn't a press in it"
@@ -429,10 +375,8 @@ exec 4>&- 5<&-
 exec 3>&-
 quit
 forget_appearance
-# With the user's link left before, any plate placed since is the agent's page's, read whole now.
 ! sed -n "/^browser: drive $agent_step: /,\$p" "$log" | grep '^browser: link target window at ' ||
   fail "an agent's page: its link got a plate, which only the window's own tab's links get"
-# Long after either ⇧, neither link's page was asked.
 [ "$(asked /bare.html)" = "$bare_asked" ] ||
   fail "Link cards off: the server got a request for the link's page: $(grep '^/bare.html ' "$out/link-cards-public.log")"
 [ "$(asked /plain.html)" = "$plain_asked" ] ||

@@ -1,9 +1,5 @@
-//! A live folder's made-up answer and tabs.
-
 use crate::*;
 
-/// What the preview's Live Folder fetches, as PREVIEW_LIVE_FOLDER asks: made-up pull requests,
-/// the mock's (#2979), or with `signed-out` that answer. With `failed`, the next fetch fails.
 pub(crate) fn live_stand_in() -> LiveAnswer {
     if states::var("PREVIEW_LIVE_FOLDER").as_deref() == Ok("signed-out") {
         return LiveAnswer::SignedOut;
@@ -56,8 +52,6 @@ pub(crate) fn live_stand_in() -> LiveAnswer {
     ])
 }
 
-/// The tabs PREVIEW_LIVE_FOLDER=states opens in the Live Folder, at their items' URLs: #2961,
-/// selected, and #57, merged since, so it has left the lists and its tab is a plain one.
 pub(crate) const LIVE_TABS: [(u64, &str, &str); 2] = [
     (
         9001,
@@ -71,5 +65,4 @@ pub(crate) const LIVE_TABS: [(u64, &str, &str); 2] = [
     ),
 ];
 
-/// The preview's Live Folder's id, past every tab and folder it makes up.
 pub(crate) const LIVE_FOLDER: u64 = 9000;

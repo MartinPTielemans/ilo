@@ -1,5 +1,4 @@
 # Adapted from T3 Code (https://github.com/pingdotgg/t3code, MIT) at commit
-# 570d4b03eef879bd60be3d74444046858c94dacd.
 name: Triage report
 description: Filed by a coding agent that followed .github/triage/PLAYBOOK.md on the user's machine. For hand-written reports, use the other forms.
 labels:

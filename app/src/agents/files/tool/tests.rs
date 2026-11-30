@@ -5,10 +5,6 @@ use crate::agents::files::resolve::NeverIds;
 use crate::agents::files::{Never, Row};
 use crate::agents::tier::Tier;
 
-/// A made-up home with a granted folder holding a text file, a picture, a PDF, a HEIC and a
-/// file of no kind read_file reads, and a key on the never list, in a tree of the test's own. On
-/// the Mac it's under the user's caches, as the temporary folder is under /private, which the
-/// never list holds.
 struct Home {
     base: PathBuf,
     never: Never,
@@ -48,7 +44,6 @@ impl Home {
                 b"\0\0\0\x18ftypheic\0\0\0\0".to_vec(),
             ),
             ("home/Taxes/archive.zip", b"PK\x03\x04\xff\xfe\0\0".to_vec()),
-            // A PDF by its bytes, whatever its name says.
             ("home/Taxes/looks like text.txt", b"%PDF-1.4 a pdf".to_vec()),
             ("home/Elsewhere/receipt.txt", b"a receipt".to_vec()),
             ("home/.ssh/id_ed25519", b"a key".to_vec()),
@@ -122,12 +117,9 @@ fn a_path_is_taken_from_the_first_folder_and_pages_are_at_most_thirty() {
     );
     assert!(read(json!({ "path": "/a.txt", "offset": 0 })).is_err());
     assert!(read(json!({})).is_err());
-    // With no folder, a relative path has nothing to be taken from.
     assert!(asked(&json!({ "path": "notes.txt" }), &[]).is_err());
 }
 
-/// A text file's lines come numbered, from the offset, up to the limit and an answer's room,
-/// with where to read on.
 #[test]
 fn a_text_file_reads_as_numbered_lines_with_where_to_read_on() {
     let home = Home::new("lines");
@@ -161,8 +153,6 @@ fn a_text_file_reads_as_numbered_lines_with_where_to_read_on() {
     assert_eq!(text, "2999\tline 2999\n3000\tline 3000\n");
 }
 
-/// A file is what its bytes are: a PDF named .txt goes to the engine, a picture is one to look
-/// at, and HEIC and a kind read_file doesn't read are refused with the table's lines.
 #[test]
 fn a_file_is_read_as_what_its_bytes_are() {
     let home = Home::new("kinds");
@@ -191,9 +181,6 @@ fn a_file_is_read_as_what_its_bytes_are() {
     assert_eq!(line("scan.png", Ok(None)), "Read \u{201c}scan.png\u{201d}");
 }
 
-/// The table decides each read: never-listed at every level, outside its folders at Work refused
-/// as needing its folder until the ask exists, anywhere else at Full, and what's missing outside
-/// its folders refused as anything there is, so a refusal never says whether a file exists.
 #[test]
 fn a_read_is_judged_by_where_it_is_before_whether_its_there() {
     let home = Home::new("judged");
@@ -243,9 +230,6 @@ fn pdf(result: i32, page_count: usize, pages: &[(&str, bool)]) -> Pdf {
     }
 }
 
-/// A PDF's pages are headed with their numbers, a scan's picture follows its page's text by its
-/// place, and a read that isn't the whole PDF says which pages it has (PD1a), as its step does
-/// (PD1).
 #[test]
 fn a_pdfs_pages_are_numbered_with_their_pictures_and_which_they_are() {
     let read = pdf(
@@ -277,8 +261,6 @@ fn a_pdfs_pages_are_numbered_with_their_pictures_and_which_they_are() {
     );
 }
 
-/// A page is never cut: one that doesn't fit an answer's room, or past its pictures, is the
-/// next read's.
 #[test]
 fn a_page_that_doesnt_fit_is_the_next_reads() {
     let long = "word ".repeat(1500);
@@ -289,7 +271,6 @@ fn a_page_that_doesnt_fit_is_the_next_reads() {
     );
     let read = pdf_answer(&read, 0).unwrap();
     assert_eq!(read.cut, Some((1, 1, 30)));
-    // One page read says so in its own form, in the step and to the assistant.
     assert!(
         read.text
             .ends_with("Only page 1 of 30 is included. Use the pages parameter to read more."),
@@ -308,8 +289,6 @@ fn a_page_that_doesnt_fit_is_the_next_reads() {
     );
 }
 
-/// A PDF or picture not read has its row's reason in the step and its told text for the
-/// assistant: a locked PDF's asks for a copy without its password, never the password.
 #[test]
 fn a_pdf_or_picture_not_read_says_why() {
     let not = |result| pdf_answer(&pdf(result, 0, &[]), 0).unwrap_err();
@@ -349,7 +328,6 @@ fn a_pdf_or_picture_not_read_says_why() {
         told(NotRead::Unread(Unread::Bytes)),
         format!("Not done: {PRODUCT} reads PDFs up to 200 MB.")
     );
-    // One that took too long is told so, and how to ask for less, not that it won't open.
     assert_eq!(
         told(NotRead::Unread(Unread::TimedOut)),
         "Not done: this PDF took too long to open. Try fewer pages with the pages parameter, or go on without it."
@@ -365,7 +343,6 @@ fn a_pdf_or_picture_not_read_says_why() {
     );
 }
 
-/// What the assistant is told never names a level, as only the user changes it.
 #[test]
 fn what_the_assistant_is_told_names_no_level() {
     let nots = [

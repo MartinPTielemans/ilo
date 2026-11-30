@@ -1,15 +1,3 @@
-//! The window's agent tasks as cards in Today's list, among the tabs (spec-thread-card): one
-//! outlined card a task, in its home Space, standing above the Today tab that was on top when it
-//! came, so the tabs opened after it go above it. A card is never a tab: the walkers, drag and the
-//! saved session pass it by, and it has no ✕. Its form is its task's state alone: at work, waiting
-//! for the user, done and not yet seen, ended; done or ended and seen, it folds to a line, as one
-//! of several at work does. A task that waits for the user lists in every other Space of the window
-//! too, first in Today. While ⌘T asks for a task, Today holds an empty slot where its card will
-//! come, which the bar folds into. A card done and seen stays until ⌘W in its conversation, or
-//! until the profile's Today tabs' ageing takes it as it takes a tab. Nothing draws while the list
-//! is at rest: only a card's motion on the display's frames, and the ring at work on the loading
-//! dots' clock.
-
 mod card;
 mod glyph;
 mod motion;
@@ -49,8 +37,6 @@ use crate::tokens::shell::task_card::{LINE, NEEDS_LINE};
 use glyph::{Look, State};
 use motion::{Curve, Ease};
 
-/// Now, for the cards' motion. Tests hold this clock still and move it on themselves, so how far a
-/// fold has got is where the test put it, not wherever a slow runner's clock had got to (#3462).
 #[cfg(not(test))]
 fn clock() -> Instant {
     Instant::now()
@@ -66,14 +52,11 @@ fn clock() -> Instant {
     CLOCK.with(Cell::get).unwrap_or_else(Instant::now)
 }
 
-/// Sets the cards' clock to `at`, where it stays until set again.
 #[cfg(test)]
 fn set_clock(at: Instant) {
     CLOCK.with(|clock| clock.set(Some(at)));
 }
 
-/// A task's number, from its agent's id: `task-<n>`, or `session-<n>` for an outside agent's
-/// session, which are numbered with the tasks.
 pub(super) fn number(agent: &str) -> u64 {
     (agent.strip_prefix("task-"))
         .or_else(|| agent.strip_prefix("session-"))
@@ -81,23 +64,17 @@ pub(super) fn number(agent: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// `seconds` as a duration.
 fn seconds(seconds: f32) -> Duration {
     Duration::from_secs_f32(seconds.max(0.))
 }
 
-/// The slot's number among the cards', which no task has.
 const SLOT: u64 = u64::MAX - 1;
 
-/// How long Open's pages may take to reach the list before their flight is let go.
 const OPENING_WAIT: Duration = Duration::from_secs(3);
 
-/// An ended thread's one chip, under its conversation's last line: an act that is the user's and
-/// has no page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Chip {
     Retry,
-    /// A failure's fix, its assistant's row's own button.
     Assistant(Cli, Offer),
 }
 
@@ -110,31 +87,22 @@ impl Chip {
     }
 }
 
-/// A thread's chip: a failure's fix from its assistant's row, else Limit's Retry.
 fn chip(card: &Card) -> Option<Chip> {
     (card.fix.map(|(cli, offer)| Chip::Assistant(cli, offer))).or(card.retry.then_some(Chip::Retry))
 }
 
-/// A task's page's word and whether it has the outline, as `Shell::page_mark` says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct PageMark {
     pub word: PageWord,
     pub outline: bool,
 }
 
-/// What a task's page is to it now, in the words every place that names the page says: its tile's
-/// head line, and the waiting card's page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum PageWord {
-    /// The task works in it now.
     Working,
     Done,
-    /// Its task waits for the user here: the page it handed them.
     NeedsYou,
-    /// Its task waits at a refused step or broke off, or the user holds it for a task that went
-    /// on.
     Paused,
-    /// The user stopped its task: every page of it says so.
     Stopped,
 }
 
@@ -142,7 +110,6 @@ impl PageWord {
     pub(super) fn label(self) -> &'static str {
         match self {
             PageWord::Working => "Working",
-            // A page of a thread at rest says nothing of it (#4412).
             PageWord::Done => "",
             PageWord::NeedsYou => NEEDS_YOU,
             PageWord::Paused => crate::agents::task::PAUSED,
@@ -151,18 +118,11 @@ impl PageWord {
     }
 }
 
-/// A card's form, from its task's state alone and whether its conversation has shown since it
-/// finished. A thread is one line, as a tab is, however many work (#4095).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Form {
-    /// At work: one line.
     Working,
-    /// Waits on the user: the line, with a second line under the title that says so.
     Waits,
-    /// Finished and not seen since: one line with the dot, its title in the text's ink. An ended
-    /// one's chip is in its conversation.
     Unseen,
-    /// Done and seen, or stopped, interrupted or at its limit and seen: one line at rest.
     Rest,
 }
 
@@ -177,8 +137,6 @@ impl Form {
     }
 }
 
-/// The room a card in `form` takes in the list: a line's, a tab row's, against the rows beside it
-/// as a tab's is, and the second line's under it while it waits.
 fn room(form: Form) -> f32 {
     match form {
         Form::Waits => LINE + NEEDS_LINE,
@@ -186,29 +144,20 @@ fn room(form: Form) -> f32 {
     }
 }
 
-/// The room ⌘T's slot takes: a line at work's, so nothing moves as the task's line takes it.
 fn slot_room() -> f32 {
     LINE
 }
 
-/// A card's place in a Space's list (`Space::placed`).
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Placed {
-    /// Its task, or nothing for ⌘T's slot.
     pub(super) agent: SharedString,
     pub(super) n: u64,
-    /// The Today tab it stands above, or none at Today's end.
     pub(super) above: Option<u64>,
-    /// Listed first in Today, over the cards that stand: a waiting card away from its home Space,
-    /// then ⌘T's slot.
     pub(super) lead: Option<u8>,
     pub(super) form: Form,
     pub(super) room: f32,
 }
 
-/// Where each of `placed` goes among `today`, a Space's Today rows: before the row at its index,
-/// or after them all at their count, with its number and room, top first. A card above a tab that
-/// isn't listed goes at Today's end, and those above one tab go newest first.
 pub(super) fn blocks(placed: &[Placed], today: &[u64]) -> Vec<(usize, u64, f32)> {
     let at = |card: &Placed| match card.lead {
         Some(_) => 0,
@@ -230,9 +179,6 @@ pub(super) fn blocks(placed: &[Placed], today: &[u64]) -> Vec<(usize, u64, f32)>
     blocks.into_iter().map(|(_, block)| block).collect()
 }
 
-/// After a Space's Today went from `was` to `today`: a card keeps its place among the rows. Above
-/// a tab that left, or one dragged elsewhere, it stands above the next one down that stayed, or at
-/// the end. The tabs that stayed are the most that kept their order, so a drag moves only the tab.
 pub(super) fn stand_again(placed: &mut [Placed], was: &[u64], today: &[u64]) {
     let stayed = kept_order(was, today);
     for card in placed.iter_mut() {
@@ -244,14 +190,10 @@ pub(super) fn stand_again(placed: &mut [Placed], was: &[u64], today: &[u64]) {
     }
 }
 
-/// The tabs of `was` still in `today` that kept their order: the longest run of them whose places
-/// in `today` rise, so one tab dragged is the one left out.
 fn kept_order(was: &[u64], today: &[u64]) -> Vec<u64> {
     let at: Vec<(u64, usize)> = (was.iter())
         .filter_map(|tab| Some((*tab, today.iter().position(|each| each == tab)?)))
         .collect();
-    // Patience sorting: `ends[k]` is the index in `at` of the least last place of a rising run
-    // k + 1 long, and `back` each one's place before it in its run.
     let mut ends: Vec<usize> = Vec::new();
     let mut back: Vec<Option<usize>> = vec![None; at.len()];
     for (index, &(_, place)) in at.iter().enumerate() {
@@ -272,69 +214,42 @@ fn kept_order(was: &[u64], today: &[u64]) -> Vec<u64> {
     run
 }
 
-/// Whether a regular window lists `card` in `space`'s Today: in its home Space, and a task that
-/// waits for the user in every other Space too. `homes` are the window's Spaces.
 pub(super) fn lists_in(card: &Card, space: u64, homes: &[u64]) -> bool {
     homes.contains(&card.home) && (card.home == space || card.dot == Dot::Waiting)
 }
 
-/// A page Open sent to Today, flying from `from` in the sidebar to its row from `start`.
 struct Ghost {
     tab: u64,
     from: Bounds<Pixels>,
     start: Instant,
 }
 
-/// Open's pages, which fly to their rows once the list has them.
 struct Opening {
     tabs: Vec<u64>,
     from: Bounds<Pixels>,
     at: Instant,
 }
 
-/// What the cards keep in the window, past what each Space's list places.
 pub(super) struct TaskList {
-    /// ⌘T's ask shows over the window, so Today holds its slot.
     slot: bool,
-    /// The landing plate's fill and its content: nothing until the bar lands in the slot.
     fill: Ease,
     content: Ease,
-    /// Tasks that finished while their conversation didn't show and that it hasn't shown since,
-    /// whose lines carry the dot.
     unseen: HashSet<SharedString>,
-    /// When each finished task was last seen, on the shell's clock, which the Today tabs' ageing
-    /// counts from.
     seen_at: HashMap<SharedString, Instant>,
-    /// The next ageing's wait.
     ageing: Option<gpui::Task<()>>,
-    /// The task whose line was clicked away from its home Space, whose conversation shows once
-    /// that Space does, or the page it waits on where the line waits.
     going: Option<(SharedString, bool)>,
-    /// When a line grew or shrank, and where in the list the rows under it start, which moved:
-    /// a press there under a pointer that hasn't moved since was meant for what was there.
     moved: Option<(Instant, f32)>,
-    /// Each card as it fades in.
     coming: HashMap<SharedString, Ease>,
-    /// The window has drawn its list, so what changes on it from now on moves.
     primed: bool,
     still: bool,
     ghosts: Vec<Ghost>,
     opening: Option<Opening>,
-    /// Where each card was last drawn in the window, by its number, for check.sh and for the page
-    /// watched zooming out of it.
     plates_drawn: Rc<RefCell<HashMap<u64, Bounds<Pixels>>>>,
-    /// Where each was last logged at rest, by its log name.
     rested: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
-    /// Where the strip under a task's page drew its Open, in the window.
     pub(super) strip_open: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// When the ring's turns began.
     epoch: Instant,
-    /// When each thread's knot came to say what it says, which its motion runs from.
     knots: RefCell<HashMap<SharedString, super::knot::Timed>>,
-    /// The card under the pointer, by its number, whose line shows its ✕ as a tab's row does.
     hovered: Option<u64>,
-    /// Where each archived card stood in each Space's list, the Today tab it stood above, so
-    /// bringing it back puts it in its place.
     stood: HashMap<SharedString, Vec<(u64, Option<u64>)>>,
 }
 
@@ -366,9 +281,6 @@ impl Default for TaskList {
 }
 
 impl Shell {
-    /// What a screen reader says of a task as it comes to need the user or to be done, wherever
-    /// its cursor is, in the words its sidebar line and its notification have: the Mac's
-    /// AccessKit announces a live region's value, and Windows' and Linux's its name (#3236).
     pub(super) fn task_announcer(&self) -> Option<impl IntoElement + use<>> {
         let (telling, said) = self.task_told.clone().filter(|_| self.a11y)?;
         Some(
@@ -383,8 +295,6 @@ impl Shell {
         )
     }
 
-    /// The Agents' cards, newest first, none of which a private window shows, as it offers no
-    /// tasks. A new one takes the ask's slot once ⌘T ran it, so nothing in the list moves.
     pub fn set_task_cards(&mut self, mut cards: Vec<Card>, cx: &mut Context<Self>) {
         if self.one_space() {
             cards.clear();
@@ -392,10 +302,7 @@ impl Shell {
         if cards == self.task_cards {
             return;
         }
-        // What a screen reader is told of a task that came to need the user or to be done.
         let (mut told, mut answered) = (None, false);
-        // The window the user is in, as its host says: on Windows GPUI never hears the UI's window
-        // inside the browser window's activate (#4244).
         let read = self.a11y && self.window_main;
         let drawn = (read.then(|| self.talk_agent()).flatten())
             .filter(|_| self.watched_task_page().is_none());
@@ -404,16 +311,12 @@ impl Shell {
         let list = &mut self.task_list;
         for card in &cards {
             let was = self.task_cards.iter().find(|old| old.agent == card.agent);
-            // The window in front tells it, and nothing where its notification was posted.
             if was.is_none_or(|was| was.dot != card.dot)
                 && let Some((came, false)) = crate::needs_you::came(&card.agent, cx)
             {
-                // check.sh reads this line: whether a screen reader is told, and by what, or why
-                // not.
                 let how = match (read, drawn.as_ref() == Some(&card.agent)) {
                     (false, _) if !self.a11y => "not told, no screen reader",
                     (false, _) => "not told, the user isn't in the window",
-                    // Its conversation is drawn: its own line says a need, and the answer a finish.
                     (true, true) => {
                         answered |= came == Told::Done && card.replies;
                         "told by its conversation"
@@ -426,7 +329,6 @@ impl Shell {
                 log!("browser: task {} {:?} {how}", card.agent, came);
             }
             if was.is_none_or(|was| (&was.status, was.dot) != (&card.status, card.dot)) {
-                // check.sh reads this line.
                 log!(
                     "browser: task card {} {:?} {}",
                     card.agent,
@@ -435,13 +337,9 @@ impl Shell {
                 );
             }
             if was.is_none_or(|was| (&was.title, was.unnamed) != (&card.title, card.unnamed)) {
-                // check.sh reads this line: a title is one line, written out (#3690). What stands
-                // in for one a thread doesn't have yet may be a tab's, so the line has none of it.
                 let title = if card.unnamed { "" } else { &*card.title };
                 log!("browser: task card {} titled {}", card.agent, title);
             }
-            // A task that finishes out of sight keeps the dot until its conversation shows; one
-            // that comes finished, brought back after a quit, has been seen.
             let ended = |dot: Dot| matches!(dot, Dot::Done | Dot::Ended);
             match (was.map(|was| ended(was.dot)), ended(card.dot)) {
                 (Some(false), true) if shown.as_ref() != Some(&card.agent) => {
@@ -461,7 +359,6 @@ impl Shell {
         list.unseen.retain(|agent| kept(agent));
         list.seen_at.retain(|agent, _| kept(agent));
         list.coming.retain(|agent, _| kept(agent));
-        // A thread that goes takes what was typed for it.
         self.drafts.retain(|agent, _| kept(agent));
         let was: Vec<SharedString> = (self.task_cards.iter())
             .map(|card| card.agent.clone())
@@ -480,8 +377,6 @@ impl Shell {
         if took.is_some() {
             list.slot = false;
         }
-        // A card comes in fading, unless it fills the slot the bar landed in, or the window hasn't
-        // drawn its list yet.
         if list.primed {
             let still = crate::motion::still(cx);
             let (length, curve) = match still {
@@ -511,7 +406,6 @@ impl Shell {
         if answered {
             self.talk_answered(cx);
         }
-        // A conversation whose card went, dismissed, goes with it.
         if let Some(agent) = self.talk_agent()
             && !self.task_cards.iter().any(|card| card.agent == agent)
         {
@@ -519,7 +413,6 @@ impl Shell {
         }
         self.place_cards(cx);
         self.age_cards(cx);
-        // The task the Archive brought back shows its conversation as its card comes back.
         if let Some(agent) = self.show_restored.take()
             && self.task_cards.iter().any(|card| card.agent == agent)
         {
@@ -529,8 +422,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// ⌘T's ask shows over this window, or no longer does: Today opens an empty slot for the
-    /// task's card at its top, or closes it.
     pub fn set_ask_slot(&mut self, shown: bool, cx: &mut Context<Self>) {
         if shown == self.task_list.slot {
             return;
@@ -545,28 +436,21 @@ impl Shell {
         cx.notify();
     }
 
-    /// The page area shows another task's view, or none: a finished thread shown loses its dot.
     pub(super) fn reshape_cards(&mut self, cx: &mut Context<Self>) {
         self.place_cards(cx);
     }
 
-    /// The page area has a task's view back as it stood, after a close a page refused: the list is
-    /// as it stood too, at once (#4202).
     pub(super) fn restore_cards(&mut self, cx: &mut Context<Self>) {
         let primed = std::mem::replace(&mut self.task_list.primed, false);
         self.place_cards(cx);
         self.task_list.primed = primed;
     }
 
-    /// Places each card in the lists of the Spaces that list it, each with the form its task's state
-    /// gives it, and moves the rows of the Space shown to make room. A card new to a Space stands
-    /// above the Today tab on top; one already there keeps its place.
     pub(super) fn place_cards(&mut self, cx: &mut Context<Self>) {
         if let Some(agent) = self.talk_agent() {
             self.task_list.unseen.remove(&agent);
         }
         let before = self.layout();
-        // Where a line of the Space shown grows or shrinks, the rows under it move.
         let waited: HashMap<SharedString, bool> = (self.shown_space().into_iter())
             .flat_map(|space| &space.placed)
             .map(|placed| (placed.agent.clone(), placed.form == Form::Waits))
@@ -586,8 +470,6 @@ impl Shell {
                     let form = Form::of(card, list.unseen.contains(&card.agent));
                     let away = card.home != space.id;
                     let stood = (space.placed.iter()).find(|was| was.agent == card.agent);
-                    // One brought back from the Archive stands where it stood, while that tab is
-                    // still in Today.
                     let back = (list.stood.get(&card.agent).into_iter().flatten())
                         .find(|(id, _)| *id == space.id)
                         .map(|(_, above)| *above)
@@ -631,23 +513,16 @@ impl Shell {
         }
     }
 
-    /// Whether a press at `y` in the list lands on a row that moved under the pointer as a line
-    /// grew or shrank, less than PROTECT ago, the pointer resting since: it takes no press. Read at
-    /// the press, so nothing waits for the time to pass.
     pub(super) fn moved_under_rest(&self, y: f32) -> bool {
         self.task_list.moved.is_some_and(|(at, from)| {
             y >= from && clock().saturating_duration_since(at) < crate::agents::tier::PROTECT
         })
     }
 
-    /// The pointer moved: what's under it now is what the user aims at.
     pub(super) fn forget_moved(&mut self) {
         self.task_list.moved = None;
     }
 
-    /// Takes the finished cards the user has seen whose wait is up, as the profile's ageing takes a
-    /// Today tab no window shows, into the Archive, and waits for the next one due. A card at work,
-    /// waiting or not yet seen is never taken, nor one whose conversation shows.
     fn age_cards(&mut self, cx: &mut Context<Self>) {
         let now = self.clock.now();
         let shown = self.talk_agent();
@@ -664,7 +539,6 @@ impl Shell {
             let Some(&seen) = list.seen_at.get(&card.agent) else {
                 continue;
             };
-            // Its Space's profile's time, as a Today tab's; the core's Never is below nothing.
             let home = (self.spaces.iter()).find(|space| space.id == card.home);
             let Some(after) = (home.and_then(|space| self.browser.archive_after(space.id)))
                 .map(|(after, _)| after)
@@ -692,10 +566,7 @@ impl Shell {
         });
     }
 
-    /// The Space shown changed: a click on a waiting card away from its home Space went there, and
-    /// its conversation shows now, or its Show Page's page while the task still waits.
     pub(super) fn card_space_shown(&mut self, cx: &mut Context<Self>) {
-        // ⌘T's slot is in the Space shown alone.
         if self.task_list.slot {
             self.place_cards(cx);
         }
@@ -717,9 +588,6 @@ impl Shell {
         }
     }
 
-    /// The glyph's colours: a title's ink and the stopped ring's, the ink at
-    /// `stopped`, under the floor text keeps, as it's a mark beside words that say the task
-    /// stopped.
     fn glyph_inks(&self) -> glyph::Inks {
         glyph::Inks {
             title: self.palette.text(TITLE),
@@ -727,8 +595,6 @@ impl Shell {
         }
     }
 
-    /// A task's mark at rest, as the Library shows it: nothing at rest, or the grey ring of one
-    /// stopped or failed, in the glyph's box; at work the card's ring, held at the top.
     pub(super) fn status_mark(&self, dot: Dot) -> AnyElement {
         if let Some(mark) = glyph::at_rest(State::from(dot)) {
             return div()
@@ -750,8 +616,6 @@ impl Shell {
         .into_any_element()
     }
 
-    /// The mark of `agent`'s card as the list draws it now, for the strip under its page watched to
-    /// lead with, so the two read as one, in the glyph's box.
     pub(super) fn task_glyph(&self, dot: Dot) -> AnyElement {
         div()
             .flex_none()
@@ -763,14 +627,12 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The task numbered `n`.
     fn card_agent(&self, n: u64) -> Option<SharedString> {
         (self.task_cards.iter())
             .find(|card| number(&card.agent) == n)
             .map(|card| card.agent.clone())
     }
 
-    /// The cards the list of the Space shown places, top first.
     fn shown_placed(&self) -> Vec<&Placed> {
         let Some(space) = self.shown_space() else {
             return Vec::new();
@@ -781,12 +643,10 @@ impl Shell {
         order.into_iter().filter_map(|(_, n, _)| by_n(n)).collect()
     }
 
-    /// Whether the list draws `agent`'s card, where the ring can sit.
     pub(super) fn card_listed(&self, agent: &SharedString) -> bool {
         self.list_drawn() && self.shown_placed().iter().any(|card| &card.agent == agent)
     }
 
-    /// Whether the sidebar shows the list where it rests.
     fn list_drawn(&self) -> bool {
         !self.page_fullscreen
             && !self.sidebar_hidden
@@ -795,16 +655,12 @@ impl Shell {
             && self.form().is_none()
     }
 
-    /// The card whose conversation the page area shows, if the list draws it.
     pub(super) fn shown_card(&self) -> Option<StripStop> {
         let agent = self.talk_agent()?;
         self.card_listed(&agent)
             .then(|| StripStop::Header(number(&agent)))
     }
 
-    /// The cards' stops for the keys' ring, top first, each with the top of its place in the
-    /// list: each card, then its button or chip. None while the sidebar doesn't draw the list, so
-    /// the ring never sits where it can't be seen.
     pub(super) fn card_stops(&self) -> Vec<(StripStop, f32)> {
         if !self.list_drawn() {
             return Vec::new();
@@ -824,7 +680,6 @@ impl Shell {
         stops
     }
 
-    /// Return on one of the cards' stops: what a click on it does.
     pub(super) fn key_card_show(&mut self, stop: StripStop, cx: &mut Context<Self>) {
         match stop {
             StripStop::Header(n) => {
@@ -838,9 +693,6 @@ impl Shell {
         }
     }
 
-    /// A card's click: its task's conversation, which a page of its watched goes back to. On the
-    /// card whose conversation shows, it puts the conversation away. A waiting card away from its
-    /// home Space goes there first.
     fn show_group(&mut self, agent: SharedString, cx: &mut Context<Self>) {
         let home = (self.task_cards.iter())
             .find(|card| card.agent == agent)
@@ -856,9 +708,6 @@ impl Shell {
         self.show_task(agent, cx);
     }
 
-    /// A line's click, or Return on it: a waiting thread's shows the page it waits on and nothing
-    /// else, as a page of another Space shows there, and tells the thread nothing; an ask's, one
-    /// with no page, or one whose page is the one shown already, its conversation, as any line's.
     fn show_line(&mut self, agent: SharedString, cx: &mut Context<Self>) {
         let waits = (self.task_cards.iter())
             .find(|card| card.agent == agent)
@@ -869,12 +718,10 @@ impl Shell {
         }
     }
 
-    /// Stands on the page `agent`'s thread waits on, in its home Space.
     fn show_waiting_page(&mut self, agent: SharedString, cx: &mut Context<Self>) {
         let Some(card) = self.task_cards.iter().find(|card| card.agent == agent) else {
             return;
         };
-        // Away from its home Space, the page shows there, as any page of another Space does.
         if card.home != self.space {
             let home = card.home;
             log!("browser: task {agent} page shown in its home space {home}");
@@ -890,13 +737,11 @@ impl Shell {
         }
     }
 
-    /// The chip of `agent`'s thread, ended, which its conversation draws under its last line.
     pub(super) fn ended_chip(&self, agent: &str) -> Option<Chip> {
         let card = self.task_cards.iter().find(|card| card.agent == agent)?;
         (card.dot == Dot::Ended).then(|| chip(card)).flatten()
     }
 
-    /// The page a waiting task waits on the user in, else its first.
     fn waiting_page(&self, card: &Card) -> Option<u64> {
         let waits = |tab: &&u64| self.page_word(card, **tab) == PageWord::NeedsYou;
         (card.pages.iter().find(waits))
@@ -904,17 +749,11 @@ impl Shell {
             .copied()
     }
 
-    /// Whether a waiting `card`'s line has a page to show: not while the page it waits on is the
-    /// one the page area shows or is on its way to, where the user stands already. The area's
-    /// own page decides, as it does which button the conversation's line draws.
     pub(super) fn offers_page(&self, card: &Card) -> bool {
         let shown = self.watched_task_page().map(|(_, tab)| tab);
         (self.waiting_page(card)).is_some_and(|tab| shown != Some(tab))
     }
 
-    /// Stands on `tab`, a task's page, as its picture's click in the task's view does, and nothing
-    /// else. Says whether it did. The page zooms out of its picture there, or of its task's card
-    /// where the view has drawn none. `by_ilo` when ilo opens it by itself, as at a handoff.
     pub(super) fn watch_row(&mut self, tab: u64, by_ilo: bool, cx: &mut Context<Self>) -> bool {
         if self
             .watched_task_page()
@@ -931,7 +770,6 @@ impl Shell {
         self.watch_task_page(tab, from, picture, by_ilo, cx)
     }
 
-    /// A chip's click: the user's own act on the task.
     pub(super) fn run_chip(&mut self, agent: SharedString, chip: Chip, cx: &mut Context<Self>) {
         match chip {
             Chip::Retry => self.browser.task(agent, TaskAction::Retry, cx),
@@ -946,14 +784,6 @@ impl Shell {
         }
     }
 
-    /// What `tab` is to `card`'s task now: its word, of the five a task's page has, and whether
-    /// it has the outline. A tile in the rail and the card read this one answer, so a page's word
-    /// and its outline never disagree. While the task works, each of its pages says Working and the
-    /// outline alone marks the one it's in; Done is a page's word only once the task is done, as a
-    /// page it left may be come back to. At a handoff the outline is on the page that needs the
-    /// user. One it handed them and went on from is Paused, as is one where it waits at a refused
-    /// step or broke off; every page of a task the user stopped says Stopped. A stopped or done
-    /// task has no outline.
     pub(super) fn page_mark(&self, card: &Card, tab: u64) -> PageMark {
         let mark = |word, outline| PageMark { word, outline };
         match self.held_why(tab) {
@@ -963,7 +793,6 @@ impl Shell {
         }
         match card.word {
             Word::Working => {
-                // Its own step of the turn under way, where it works on more than one page.
                 let in_it = match card.page_steps.is_empty() {
                     false => card.page_steps.iter().any(|(each, _)| *each == tab),
                     true => card.pages.len() == 1 || self.agents_at.get(&card.agent) == Some(&tab),
@@ -976,13 +805,10 @@ impl Shell {
         }
     }
 
-    /// `tab`'s word, from `page_mark`.
     pub(super) fn page_word(&self, card: &Card, tab: u64) -> PageWord {
         self.page_mark(card, tab).word
     }
 
-    /// Where ⌘T's bar folds to as it runs a task: the slot's plate as it will rest, in the window,
-    /// if the sidebar shows it, with its corners' radius and its fill.
     pub fn fold_target(&self) -> Option<(Bounds<Pixels>, f32, Hsla)> {
         if !self.list_drawn() || !self.task_list.slot {
             return None;
@@ -1001,9 +827,6 @@ impl Shell {
         Some((bounds, radius, self.palette.plate(super::TILE)))
     }
 
-    /// The bar has gone for the task: folded into the slot, whose fill takes over as it lands and
-    /// goes as the card fades in then, or, where it couldn't fold, hidden, and the card fades in
-    /// at once.
     pub fn fold_started(&mut self, folded: bool, cx: &mut Context<Self>) {
         if !self.task_list.slot {
             return;
@@ -1028,19 +851,13 @@ impl Shell {
         cx.notify();
     }
 
-    /// The slot's landing fill at `now`, a tile's at most, and how much of its dashes show.
     fn landing_slot(&self, now: Instant) -> (f32, f32) {
         let fill = self.task_list.fill.at(now);
         (fill * (1. - self.task_list.content.at(now)), 1. - fill)
     }
 
-    /// Once a frame is built: starts Open's pages' flights once the list has their rows, and asks
-    /// for the next frame while anything moves. The ring at work draws on the loading dots' clock
-    /// instead, as it turns all the while its task works.
     pub(super) fn step_task_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = clock();
-        // A ring and a knot hold still with motion reduced, and in a window the system doesn't
-        // show, where nothing would see them move.
         self.task_list.still = !super::knot::moves(window, cx);
         self.task_list.primed = true;
         if let Some(opening) = &self.task_list.opening {
@@ -1076,7 +893,6 @@ impl Shell {
         }
     }
 
-    /// Whether anything about the cards moves at `now`, which the display's frames draw.
     pub(super) fn cards_moving(&self, now: Instant) -> bool {
         let list = &self.task_list;
         list.opening.is_some()
@@ -1086,9 +902,6 @@ impl Shell {
             || list.content.moving(now)
     }
 
-    /// Whether a ring turns or a thread's knot moves in the list shown, which draws on the loading
-    /// dots' clock: at work, or a thread waiting on the user. With motion reduced both hold still,
-    /// and a list at rest keeps no clock going.
     pub(super) fn cards_live(&self) -> bool {
         let moves = |placed: &Placed| match placed.form {
             Form::Working => true,
@@ -1101,7 +914,6 @@ impl Shell {
             && (self.shown_placed().iter()).any(|placed| placed.n != SLOT && moves(placed))
     }
 
-    /// Whether `tab`'s row waits for its page's flight to land, which draws it meanwhile.
     pub(super) fn landing(&self, tab: u64) -> bool {
         let now = clock();
         let flight = seconds(GHOST + GHOST_LAND);
@@ -1110,8 +922,6 @@ impl Shell {
             || (list.ghosts.iter()).any(|ghost| ghost.tab == tab && now < ghost.start + flight)
     }
 
-    /// The strip's Open: the page goes to Today, flying there from `from`, the Open that was
-    /// clicked, in the window, as a row grows into its place.
     pub(super) fn open_task_pages(
         &mut self,
         agent: SharedString,
@@ -1143,9 +953,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The ✕ on its line or Archive Thread: the thread goes to the Archive, stopped first if it's
-    /// working, as ⌘Z and ⇧⌘T bring back to its place. Shown, it leaves for what was used before
-    /// it, as ⌘W does. The user's own act on their own thread, so the activity log has nothing.
     pub(super) fn dismiss_task(&mut self, agent: SharedString, cx: &mut Context<Self>) {
         let stood = (self.spaces.iter())
             .filter_map(|space| {
@@ -1167,12 +974,9 @@ impl Shell {
         self.closed_pinned = None;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
         self.closed_task = Some((agent, now.unwrap_or_default().as_secs_f64() * 1000.));
-        // No tab changes, so the menu's item learns it here.
         self.update_menus(cx);
     }
 
-    /// The user left `agent`'s conversation: a finished task they've now seen ages from now, as a
-    /// Today tab ages from when it was last shown.
     pub(super) fn talk_left(&mut self, agent: SharedString, cx: &mut Context<Self>) {
         let ended = (self.task_cards.iter())
             .any(|card| card.agent == agent && matches!(card.dot, Dot::Done | Dot::Ended));
@@ -1183,16 +987,12 @@ impl Shell {
         }
     }
 
-    /// Open's pages on their way from the strip's Open to their rows at the top of Today: each a
-    /// chip's plate growing into a row's hover plate, its favicon and title fading in, the row
-    /// showing as it lands.
     pub(super) fn task_ghosts(&self) -> Vec<AnyElement> {
         let now = clock();
         let layout = self.layout();
         let scrolled = f32::from(self.list_scroll.offset().y);
         let width = self.width() - 2. * PLATE_INSET;
         let list = &self.task_list;
-        // Waiting for the list, they sit on the chip.
         let waiting: Vec<(u64, Bounds<Pixels>)> = match &list.opening {
             Some(opening) => (opening.tabs.iter())
                 .map(|&tab| (tab, opening.from))
@@ -1238,8 +1038,6 @@ impl Shell {
         ghosts
     }
 
-    /// A page's flight at `at`, `way` of the way from a chip's corners and fill to a row's hover
-    /// plate's, its favicon and title at `content`.
     fn ghost(&self, tab: u64, at: Bounds<Pixels>, way: f32, content: f32) -> AnyElement {
         let radius = GHOST_RADIUS + (PLATE_RADIUS - GHOST_RADIUS) * way;
         let fill = URL_FIELD + (HOVERED - URL_FIELD) * way;
@@ -1269,7 +1067,6 @@ impl Shell {
 }
 
 impl Shell {
-    /// Where `agent`'s card was last drawn in the window.
     #[cfg(test)]
     pub(super) fn task_plate_drawn(&self, agent: &str) -> Option<Bounds<Pixels>> {
         (self.task_list.plates_drawn.borrow())
@@ -1277,7 +1074,6 @@ impl Shell {
             .copied()
     }
 
-    /// Records where the strip under a task's page draws its Open, which its page flies from.
     pub(super) fn strip_open_listener(&self) -> impl IntoElement + use<> {
         let drawn = self.task_list.strip_open.clone();
         canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {})
@@ -1286,7 +1082,6 @@ impl Shell {
     }
 }
 
-/// Records where a card is drawn in the window, and logs it once it's at rest there.
 fn drawn_listener(
     drawn: &Rc<RefCell<HashMap<u64, Bounds<Pixels>>>>,
     rested: &Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
@@ -1302,7 +1097,6 @@ fn drawn_listener(
                 key => format!("task-{key}"),
             };
             if rest && rested.borrow_mut().insert(format!("plate {name}"), bounds) != Some(bounds) {
-                // check.sh reads this line.
                 log!("browser: task plate {name} at {}", logged(bounds));
             }
         },
@@ -1322,7 +1116,6 @@ fn logged(bounds: Bounds<Pixels>) -> String {
     )
 }
 
-/// A chip's click, which does `action` to the task.
 pub(super) fn act(
     agent: SharedString,
     action: TaskAction,

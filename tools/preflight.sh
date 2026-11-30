@@ -1,21 +1,4 @@
 #!/bin/bash
-# The static checks CI spreads over its workflows, in one run of a few seconds before a push (#3917):
-#
-#   rustfmt      app's Rust as UI on Linux's fmt job checks it: rustfmt --check on the files git tracks
-#   lints        tools/check-lints.py, as Check scripts' lints job runs it
-#   scripts      each shell script changed from the base parses: app/check's as Check scripts' bash
-#                3.2 job does (bash --posix and dash for sh, no bash 4 features, and bash 3.2 itself
-#                when $BASH32 names one), any other by the shell its first line names
-#
-# Every check runs, each says ok or FAIL, and the script fails if any did. CI keeps its own jobs:
-# this is a quicker read of the same rules, not a stand-in for them.
-#
-#   tools/preflight.sh [<base>]   checks the tree; scripts changed since <base> (default: where
-#                                 HEAD left origin/main), committed or not
-#   tools/preflight.sh --all      every script, not only the changed ones
-#   tools/preflight.sh --hook     runs it before each git push from this clone and its worktrees,
-#                                 which share hooks; `git push --no-verify` skips it once
-#   tools/preflight.sh --unhook   takes that hook out again
 set -u
 top=$(git rev-parse --show-toplevel) || exit 2
 cd "$top" || exit 2
@@ -61,8 +44,6 @@ fail() {
   failed="$failed $2"
 }
 
-# rustfmt, as app-linux.yml's fmt job runs it, in four batches at once and beside the checks below:
-# alone, one file after another, it takes as long as all the rest.
 out=$(mktemp "${TMPDIR:-/tmp}/preflight.XXXXXX") || exit 2
 trap 'rm -f "$out"' EXIT
 if command -v rustfmt > /dev/null; then
@@ -72,7 +53,6 @@ else
   formatting=
 fi
 
-# The lints, as check-scripts.yml's lints job runs them.
 if python3 -I tools/check-lints.py; then
   ok "lints"
 else
@@ -88,8 +68,6 @@ else
   fail "rustfmt: the lines above aren't formatted; cargo fmt in app/ formats them" rustfmt
 fi
 
-# The scripts: app/check's, check.sh and the Sparkle proof's as check-scripts.yml's bash 3.2 job
-# parses them; any other by its own shell.
 if [ -z "$base" ]; then
   scripts=$(git ls-files -- '*.sh')
   said="every script"
@@ -103,7 +81,7 @@ for file in $scripts; do
   n=$((n + 1))
   first=$(head -n 1 "$file")
   case $file in
-  app/check/git-bash.sh) # Sourced on Windows alone, by Git Bash's bash 5.
+  app/check/git-bash.sh)
     bash -n "$file" || bad="$bad $file" ;;
   app/check.sh | app/check/*.sh | .github/sparkle-mac-proof/*.sh)
     if [ "$first" = '#!/bin/bash' ]; then mode=; else mode=--posix; fi

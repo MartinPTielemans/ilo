@@ -1,15 +1,3 @@
-"""Whether the overlays ilo's process $2 shows are under another app's window $1 in the X window
-manager's stacking (_NET_CLIENT_LIST_STACKING, bottom first), as the manager keeps an overlay that
-stays while ilo isn't active (#2790). An overlay is a dialog-type window of ilo's, transient for
-another of its windows. Where $1 overlaps none of ilo's other windows, the manager put it beside
-them, as i3 tiles it beside ilo's window and floats the overlay over ilo's tile, so the overlays are
-beside $1, not over it, whatever the stacking. Each one in the stacking must also be viewable with
-a shape that isn't empty, as one the manager mapped with no place yet, its shape kept back, would be
-under $1 and never seen.
-With a point $3 $4 in the content of ilo's largest window, one of the overlays must cover it, as
-the one the run means is there, where its UI asked, and not only another that stays (the foot bar).
-Prints the order and exits 0 when each one shown is below $1; otherwise says why and exits 1.
-Usage: python3 -I check/x11-stacking.py <window> <pid> [<x> <y>]"""
 import ctypes
 import json
 import sys
@@ -42,11 +30,9 @@ x11.XGetWindowAttributes.argtypes = [vp, ul, ctypes.POINTER(XWindowAttributes)]
 x11.XTranslateCoordinates.argtypes = [vp, ul, ul, ci, ci, ctypes.POINTER(ci), ctypes.POINTER(ci),
                                       ctypes.POINTER(ul)]
 xext = ctypes.CDLL("libXext.so.6")
-# XRectangle: x, y as shorts, width, height as unsigned shorts.
 xext.XShapeGetRectangles.restype = vp
 xext.XShapeGetRectangles.argtypes = [vp, ul, ci, ctypes.POINTER(ci), ctypes.POINTER(ci)]
 x11.XSetErrorHandler.argtypes = [vp]
-# A window going while it's read raises BadWindow, which would end the process.
 handler = ctypes.CFUNCTYPE(ci, vp, vp)(lambda d, e: 0)
 x11.XSetErrorHandler(ctypes.cast(handler, vp))
 
@@ -57,7 +43,6 @@ root = x11.XDefaultRootWindow(display)
 
 
 def seen(window):
-    """Whether `window` is viewable with a bounding shape that isn't empty, and what it is."""
     attributes = XWindowAttributes()
     if not x11.XGetWindowAttributes(display, window, ctypes.byref(attributes)):
         return False, "gone"
@@ -74,7 +59,6 @@ def seen(window):
 
 
 def box(window):
-    """`window`'s place and size across the root, or None once it's gone."""
     attributes = XWindowAttributes()
     if not x11.XGetWindowAttributes(display, window, ctypes.byref(attributes)):
         return None

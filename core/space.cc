@@ -27,25 +27,18 @@ namespace browser_core {
 
 namespace {
 
-// By id.
 std::map<bc_id, std::unique_ptr<Space>>& Spaces() {
   static base::NoDestructor<std::map<bc_id, std::unique_ptr<Space>>> spaces;
   return *spaces;
 }
 
-// The listed Spaces' ids in the switcher's order, as a new one goes after the one shown (Arc).
 std::vector<bc_id>& SpaceOrder() {
   static base::NoDestructor<std::vector<bc_id>> order;
   return *order;
 }
 
-// Gives each of |nodes|, siblings in their order, a place after the one before it: the most that
-// already are in order keep theirs, and each other goes between its neighbours, so a move changes
-// only the place of what moved. Each without an id gets one.
 void Order(const std::vector<Space::Node*>& nodes) {
   constexpr size_t kNone = SIZE_MAX;
-  // The longest run of places already in order, found as patience sorting does: |ends[k]| is the
-  // node that ends lowest a run of k + 1, and |before| each node's in its run.
   std::vector<size_t> ends;
   std::vector<size_t> before(nodes.size(), kNone);
   for (size_t i = 0; i < nodes.size(); ++i) {
@@ -90,7 +83,6 @@ void Order(const std::vector<Space::Node*>& nodes) {
   }
 }
 
-// Posted, like a Space's changes.
 void ReportSpacesChanged() {
   SessionChanged();
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -101,9 +93,8 @@ void ReportSpacesChanged() {
       }));
 }
 
-}  // namespace
+}
 
-// static
 Space* Space::Create(std::string name, bc_id id, std::optional<Agent> agent, size_t at) {
   if (!id) {
     id = NewId();
@@ -117,7 +108,6 @@ Space* Space::Create(std::string name, bc_id id, std::optional<Agent> agent, siz
   return space;
 }
 
-// static
 Space* Space::CreateOwn(std::string profile, Own own) {
   const bc_id id = NewId();
   Space* space = new Space(id, std::string(), std::nullopt);
@@ -127,13 +117,11 @@ Space* Space::CreateOwn(std::string profile, Own own) {
   return space;
 }
 
-// static
 void Space::Delete(bc_id id) {
   auto it = Spaces().find(id);
   if (it == Spaces().end()) {
     return;
   }
-  // The Spaces listed don't change with a window's own.
   const bool listed = !it->second->own();
   Spaces().erase(it);
   BoostSpaceGone(id);
@@ -143,7 +131,6 @@ void Space::Delete(bc_id id) {
   }
 }
 
-// static
 void Space::MoveAfter(bc_id id, bc_id after) {
   std::vector<bc_id>& order = SpaceOrder();
   auto it = std::ranges::find(order, id);
@@ -164,20 +151,16 @@ void Space::MoveAfter(bc_id id, bc_id after) {
   }
   order.erase(it);
   order.insert(order.begin() + (to > from ? to - 1 : to), id);
-  // Only the Space moved is out of order, so it alone gets a new place: without one, PlaceSpaces
-  // keeps it in place where the run it ends ties the run of the others, and moves them instead.
   FromId(id)->node_.position = syncer::UniquePosition();
   PlaceSpaces();
   ReportSpacesChanged();
 }
 
-// static
 Space* Space::FromId(bc_id id) {
   auto it = Spaces().find(id);
   return it == Spaces().end() ? nullptr : it->second.get();
 }
 
-// static
 Space* Space::WithNode(const base::Uuid& node) {
   if (!node.is_valid()) {
     return nullptr;
@@ -190,7 +173,6 @@ Space* Space::WithNode(const base::Uuid& node) {
   return nullptr;
 }
 
-// static
 std::vector<Space*> Space::All() {
   std::vector<Space*> all;
   for (bc_id id : SpaceOrder()) {
@@ -199,7 +181,6 @@ std::vector<Space*> Space::All() {
   return all;
 }
 
-// static
 Space* Space::Holding(bc_id tab) {
   for (auto& [id, space] : Spaces()) {
     if (space->Has(tab)) {
@@ -214,7 +195,6 @@ Space* Space::Holding(bc_id tab) {
   return nullptr;
 }
 
-// static
 Space* Space::HoldingFolder(bc_id folder) {
   for (auto& [id, space] : Spaces()) {
     if (space->IsFolder(folder)) {
@@ -224,7 +204,6 @@ Space* Space::HoldingFolder(bc_id folder) {
   return nullptr;
 }
 
-// static
 bool Space::AgentMayAct(const std::string& agent, bc_id tab) {
   const Space* space = Holding(tab);
   return space && space->agent() && agent_space_rule::AgentHas(agent, space->agent()->id);
@@ -257,8 +236,6 @@ void Space::RestoreNodes(const Node& space, const std::map<bc_id, Node>& rows) {
   if (space.id.is_valid()) {
     const bool moved = !node_.position.Equals(space.position);
     node_ = space;
-    // The order follows the places sync gives, as the other devices have them, so a place that
-    // came from one is kept here rather than made again and sent back.
     if (moved) {
       std::ranges::stable_sort(SpaceOrder(), [](bc_id a, bc_id b) {
         const syncer::UniquePosition &at = FromId(a)->node_.position,
@@ -330,7 +307,6 @@ int Space::FolderLive(bc_id folder) const {
 }
 
 bool Space::TakesLiveFolder(int source) const {
-  // The user's account's lists, which are neither an agent's nor a private window's to have.
   return !agent() && !own() && source == BC_LIVE_PULL_REQUESTS && !LiveFolderOf(source);
 }
 
@@ -392,7 +368,7 @@ void Space::SetPrivateSession() {
 }
 
 void Space::AddOpenedOver(bc_id tab, bc_id shown) {
-  Add(tab, /*opener=*/0, /*foreground=*/false);
+  Add(tab, 0, false);
   if (shown) {
     ForgetOpeners();
     openers_[tab] = shown;
@@ -402,15 +378,12 @@ void Space::AddOpenedOver(bc_id tab, bc_id shown) {
 void Space::Add(bc_id tab, bc_id opener, bool foreground) {
   expected_.erase(tab);
   const bool pinned_opener = opener && IsPinned(opener);
-  // A pinned opener sits above the Today tabs.
   auto at = pinned_opener ? today_.begin() : std::ranges::find(today_, opener);
   if (!opener || (!pinned_opener && at == today_.end())) {
     today_.insert(today_.begin(), tab);
     ReportChanged();
     return;
   }
-  // One opener at a time leads back, as Chrome has it, or a sibling opened earlier in the day would
-  // take the opener's place when this one closes.
   if (foreground) {
     ForgetOpeners();
   }
@@ -419,14 +392,12 @@ void Space::Add(bc_id tab, bc_id opener, bool foreground) {
     ++at;
   }
   if (!foreground) {
-    // Past the opener's family below it: the tabs it opened, and the tabs they opened.
     std::set<bc_id> family = {opener};
     for (; at != today_.end() && family.contains(OpenerOf(*at)); ++at) {
       family.insert(*at);
     }
   }
   today_.insert(today_.begin() + OutsideSplits(today_, at - today_.begin()), tab);
-  // One a page in a today's folder opened is in that folder too (the lead's answer 2).
   if (!pinned_opener && IsTodayFolder(FolderOf(opener))) {
     folder_of_[tab] = FolderOf(opener);
   }
@@ -468,7 +439,6 @@ void Space::Pin(bc_id tab, base::FunctionRef<GURL(bc_id)> url_of) {
     std::erase(today_, pane);
     pinned_.push_back(pane);
     pinned_urls_[pane] = url_of(pane);
-    // Out of its today's folder, which goes with its last tab.
     folder_of_.erase(pane);
   }
   ReportChanged();
@@ -484,7 +454,6 @@ void Space::Unpin(bc_id tab) {
     pinned_urls_.erase(pane);
     folder_of_.erase(pane);
   }
-  // Where a tab the user opens goes.
   today_.insert(today_.begin(), panes.begin(), panes.end());
   ReportChanged();
 }
@@ -495,19 +464,16 @@ void Space::Move(bc_id tab,
                  size_t index,
                  base::FunctionRef<GURL(bc_id)> url_of) {
   const bool is_folder = IsFolder(tab);
-  // A today's folder holds Today tabs alone, and moves by MoveFolder.
   const bool into_today_folder = IsTodayFolder(folder);
   if ((!Has(tab) && !is_folder) || (is_folder && !pinned) || (folder && !IsFolder(folder)) ||
       (pinned && own()) || (is_folder && Within(folder, tab)) || IsTodayFolder(tab) ||
       (pinned && into_today_folder) || (into_today_folder && is_folder)) {
     return;
   }
-  // Today's only folders are today's folders.
   if (!pinned && !into_today_folder) {
     folder = 0;
   }
   const bool was_pinned = IsPinned(tab) || is_folder;
-  // A folder's rows, else the tab's split.
   std::vector<bc_id> rows;
   if (is_folder) {
     auto first = std::ranges::find(pinned_, tab);
@@ -522,7 +488,6 @@ void Space::Move(bc_id tab,
   if (pinned) {
     pinned_.insert(pinned_.begin() + PinnedAt(folder, index), rows.begin(), rows.end());
   } else if (into_today_folder) {
-    // At |index| among the folder's tabs, else after its last.
     const std::vector<bc_id> in = TodayFolderTabs(folder);
     const size_t at = index < in.size() ? std::ranges::find(today_, in[index]) - today_.begin()
                       : in.empty()      ? today_.size()
@@ -587,7 +552,6 @@ bc_id Space::AddTodayFolder(std::string name, const std::vector<bc_id>& tabs) {
       std::set(tabs.begin(), tabs.end()).size() < tabs.size()) {
     return 0;
   }
-  // A split view goes in whole, as one dragged in does.
   for (bc_id tab : tabs) {
     if (!std::ranges::contains(today_, tab) || FolderOf(tab) ||
         !std::ranges::all_of(Panes(tab),
@@ -595,7 +559,6 @@ bc_id Space::AddTodayFolder(std::string name, const std::vector<bc_id>& tabs) {
       return 0;
     }
   }
-  // Together at the first one's place, every other tab keeping its order.
   const size_t first = std::ranges::find(today_, tabs.front()) - today_.begin();
   const size_t before = std::ranges::count_if(
       today_.begin(), today_.begin() + first,
@@ -621,11 +584,10 @@ void Space::MoveFolder(bc_id folder,
   }
   const bool today = IsTodayFolder(folder);
   if (pinned && !today) {
-    Move(folder, /*pinned=*/true, to, index, url_of);
+    Move(folder, true, to, index, url_of);
     return;
   }
   if (pinned) {
-    // A today's folder over the divider: a pinned folder, its tabs pinned where they are.
     if (own() || (to && (!IsFolder(to) || IsTodayFolder(to)))) {
       return;
     }
@@ -646,7 +608,6 @@ void Space::MoveFolder(bc_id folder,
     ReportChanged();
     return;
   }
-  // To Today, among its rows, never inside another's run.
   if (to || agent() || own() || FolderLive(folder)) {
     return;
   }
@@ -655,12 +616,10 @@ void Space::MoveFolder(bc_id folder,
     tabs = TodayFolderTabs(folder);
     std::erase_if(today_, [&](bc_id tab) { return std::ranges::contains(tabs, tab); });
   } else {
-    // A pinned folder over the divider: its tabs unpinned, the folders in it flattened into it.
     const size_t end = EndOf(folder);
     const auto first = std::ranges::find(pinned_, folder);
     std::vector<bc_id> rows(first + 1, pinned_.begin() + end);
     std::ranges::copy_if(rows, std::back_inserter(tabs), [&](bc_id row) { return !IsFolder(row); });
-    // An empty folder is refused under the divider, and goes back (the lead's answer 3).
     if (tabs.empty()) {
       return;
     }
@@ -763,7 +722,6 @@ void Space::TakeFolder(Space& from, bc_id folder, const std::map<bc_id, bc_id>& 
     from.folder_of_.erase(row);
     if (auto entry = from.folders_.extract(row)) {
       Folder& moved = entry.mapped();
-      // One this Space can't have, as an agent's Space can't, comes as a plain folder.
       if (moved.live && !TakesLiveFolder(moved.live)) {
         moved.live = 0;
       }
@@ -776,7 +734,6 @@ void Space::TakeFolder(Space& from, bc_id folder, const std::map<bc_id, bc_id>& 
     }
     pinned_.push_back(here(row));
   }
-  // A split sits whole in one folder, so each with a tab here comes whole.
   const std::set<bc_id> taken(rows.begin(), rows.end());
   for (auto split = from.splits_.begin(); split != from.splits_.end();) {
     if (!std::ranges::all_of(split->tabs, [&](bc_id tab) { return taken.contains(tab); })) {
@@ -792,7 +749,6 @@ void Space::TakeFolder(Space& from, bc_id folder, const std::map<bc_id, bc_id>& 
   for (bc_id row : rows) {
     from.LeaveSplit(row);
   }
-  // This Space first, so the app never hears of a tab in neither.
   ReportChanged();
   from.ReportChanged();
 }
@@ -807,7 +763,6 @@ void Space::TakeTodayFolder(Space& from, bc_id folder, const std::map<bc_id, bc_
   };
   const std::vector<bc_id> tabs = from.TodayFolderTabs(folder);
   std::erase_if(from.today_, [&](bc_id tab) { return std::ranges::contains(tabs, tab); });
-  // At the top of Today, as a today's folder there (the lead's answer 4).
   std::vector<bc_id> rows;
   std::ranges::transform(tabs, std::back_inserter(rows), here);
   today_.insert(today_.begin(), rows.begin(), rows.end());
@@ -818,7 +773,6 @@ void Space::TakeTodayFolder(Space& from, bc_id folder, const std::map<bc_id, bc_
     from.ForgetOpener(tab);
     folder_of_[here(tab)] = folder;
   }
-  // A split sits whole in one folder, so each with a tab here comes whole.
   const std::set<bc_id> taken(tabs.begin(), tabs.end());
   for (auto split = from.splits_.begin(); split != from.splits_.end();) {
     if (!std::ranges::all_of(split->tabs, [&](bc_id tab) { return taken.contains(tab); })) {
@@ -860,7 +814,6 @@ bool Space::Split(bc_id tab, bc_id with, GURL url, bool left) {
   } else {
     pinned_urls_.erase(tab);
   }
-  // In the folder its split is in.
   if (bc_id folder = FolderOf(with)) {
     folder_of_[tab] = folder;
   } else {
@@ -884,7 +837,6 @@ bool Space::MoveInSplit(bc_id tab, size_t index) {
   if (split == splits_.end() || index >= split->tabs.size()) {
     return false;
   }
-  // A split's tabs sit together in their list, in its order.
   std::vector<bc_id>& list = IsPinned(tab) ? pinned_ : today_;
   const auto first = std::ranges::find(list, split->tabs.front());
   std::erase(split->tabs, tab);
@@ -1008,7 +960,6 @@ bc_id Space::NextAfterLeaving(bc_id leaving, base::FunctionRef<bool(bc_id)> load
   }
   const std::vector<bc_id> tabs = pinned();
   if (auto pinned = std::ranges::find(tabs, leaving); pinned != tabs.end()) {
-    // As Dia: the top Today tab, else a pinned tab already loaded, so closing one loads no other.
     if (!today_.empty()) {
       return today_.front();
     }
@@ -1020,7 +971,6 @@ bc_id Space::NextAfterLeaving(bc_id leaving, base::FunctionRef<bool(bc_id)> load
     return above != tabs.rend() ? *above : 0;
   }
   auto it = std::ranges::find(today_, leaving);
-  // A favorite, which is in no Space.
   if (it == today_.end()) {
     return today_.empty() ? LastLoadedPinned(loaded) : today_.front();
   }
@@ -1117,7 +1067,6 @@ size_t Space::TodayAt(size_t index) const {
   size_t at = 0;
   for (size_t row = 0; at < today_.size() && row < index; ++row) {
     const bc_id folder = FolderOf(today_[at]);
-    // A run, or a split, is one row.
     do {
       ++at;
     } while (at < today_.size() && folder && FolderOf(today_[at]) == folder);
@@ -1127,18 +1076,14 @@ size_t Space::TodayAt(size_t index) const {
 }
 
 void Space::KeepTodayFolders() {
-  // Each folder's run runs from its first tab to its last: a tab put between joins it.
   std::map<bc_id, size_t> last;
   for (size_t at = 0; at < today_.size(); ++at) {
     if (const bc_id folder = FolderOf(today_[at]); IsTodayFolder(folder)) {
       last[folder] = at;
     } else if (folder) {
-      // A Today tab is in no pinned folder.
       folder_of_.erase(today_[at]);
     }
   }
-  // Most Spaces have no today's folder, and every change comes here, a new tab's too: one pass
-  // over Today, then only a today's folder the last tab out emptied goes.
   if (last.empty()) {
     if (std::erase_if(folders_, [](const auto& entry) { return entry.second.today; })) {
       std::erase_if(folder_of_,
@@ -1210,7 +1155,6 @@ void Space::ForgetOpener(bc_id tab) {
 }
 
 void Space::PlaceRows() {
-  // A window's own Space isn't synced, so its tabs have none.
   const std::vector<bc_id> no_today;
   const std::vector<bc_id>& today = own() ? no_today : today_;
   std::set<bc_id> rows(pinned_.begin(), pinned_.end());
@@ -1218,7 +1162,6 @@ void Space::PlaceRows() {
   const std::vector<bc_id> today_folders = own() ? std::vector<bc_id>() : TodayFolders();
   rows.insert(today_folders.begin(), today_folders.end());
   std::erase_if(nodes_, [&](const auto& node) { return !rows.contains(node.first); });
-  // By the folder they're in, or 0.
   std::map<bc_id, std::vector<Node*>> siblings;
   for (bc_id row : pinned_) {
     siblings[FolderOf(row)].push_back(&nodes_[row]);
@@ -1226,14 +1169,11 @@ void Space::PlaceRows() {
   for (const auto& [folder, nodes] : siblings) {
     Order(nodes);
   }
-  // The Today tabs are siblings of their own, apart from the pinned tabs. A tab pinned or unpinned
-  // keeps its id, and gets a place among its new siblings unless its old one fits there.
   std::vector<Node*> today_nodes;
   for (bc_id row : today) {
     today_nodes.push_back(&nodes_[row]);
   }
   Order(today_nodes);
-  // The today's folders too, in the order of their tabs.
   std::vector<Node*> folder_nodes;
   for (bc_id folder : today_folders) {
     folder_nodes.push_back(&nodes_[folder]);
@@ -1241,7 +1181,6 @@ void Space::PlaceRows() {
   Order(folder_nodes);
 }
 
-// static
 void Space::PlaceSpaces() {
   std::vector<Node*> nodes;
   for (Space* space : All()) {
@@ -1251,22 +1190,15 @@ void Space::PlaceSpaces() {
 }
 
 void Space::ReportChanged() {
-  // Every change to the Space comes here, so none leaves a row without its node or out of order,
-  // or a today's folder empty or broken.
   KeepTodayFolders();
   PlaceRows();
   SessionChanged();
   ScheduleAutoArchive();
-  // Posted: the app often changed the Space itself, and hears of it once its call has returned.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(
                      [](bc_id id) {
-                       // A tab that moved takes its new Space's colours in its Boost.
                        BoostSpacesChanged();
-                       // A tab that came to an agent's Space is heard for its page_log, and one
-                       // that left it isn't any more.
                        PageLogsSpacesChanged();
-                       // One kept from an agent's Space lets the field its page has go.
                        PageInFieldsSpacesChanged();
                        if (FromId(id) && Host().space_changed) {
                          Host().space_changed(Host().context, id);
@@ -1275,4 +1207,4 @@ void Space::ReportChanged() {
                      id_));
 }
 
-}  // namespace browser_core
+}

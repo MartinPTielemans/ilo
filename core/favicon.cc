@@ -17,7 +17,6 @@ namespace browser_core {
 
 namespace {
 
-// 16 points at 2×, as tab_favicon_changed's.
 constexpr int kFaviconPixels = 32;
 
 void Report(const std::string& url, const favicon_base::FaviconRawBitmapResult& result) {
@@ -29,24 +28,22 @@ void Report(const std::string& url, const favicon_base::FaviconRawBitmapResult& 
                       found ? result.bitmap_data->size() : 0);
 }
 
-}  // namespace
+}
 
 void FindFavicon(const std::string& url) {
-  // The history of the profile the core started with.
   Profile* profile = StartProfile();
   favicon::FaviconService* service =
       profile ? FaviconServiceFactory::GetForProfile(profile, ServiceAccessType::EXPLICIT_ACCESS)
               : nullptr;
   if (!service) {
-    // Posted, as the service's answer is, so the app hears of it once its call has returned.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&Report, url, favicon_base::FaviconRawBitmapResult()));
     return;
   }
   static base::NoDestructor<base::CancelableTaskTracker> tracker;
   service->GetRawFaviconForPageURL(GURL(url), {favicon_base::IconType::kFavicon}, kFaviconPixels,
-                                   /*fallback_to_host=*/true, base::BindOnce(&Report, url),
+                                   true, base::BindOnce(&Report, url),
                                    tracker.get());
 }
 
-}  // namespace browser_core
+}

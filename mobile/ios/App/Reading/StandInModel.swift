@@ -1,18 +1,10 @@
 #if DEBUG
   import Foundation
 
-  /// A stand-in for the phone's model, in debug builds only: the tests' model, and with the
-  /// `-reading-model stand-in` launch argument the sheet's, where the real one isn't installed.
-  /// `-reading-model downloading` and `off` pretend the system's two reasons for a line instead.
-  /// It writes no summary worth reading: its points are the opening sentences of passages it was
-  /// given, which is enough to see the pieces, the streaming and the links work.
   nonisolated final class StandInModel: ReadingModel, @unchecked Sendable {
     let contextSize: Int
-    /// The wait between words, so the streaming shows.
     let pace: Duration
-    /// What every request throws, for the failures' sentences.
     var failing: ReadingFailure?
-    /// The passage every point names, for a model that names one it wasn't given.
     var citing: Int?
     var counts = true
 
@@ -24,7 +16,6 @@
       self.pace = pace
     }
 
-    /// Every prompt it was given, in order.
     var prompts: [String] {
       lock.withLock { asked }
     }
@@ -40,7 +31,6 @@
       }
     }()
 
-    /// A word and a third to the token, near enough to what real models make of English.
     func tokens(in text: String) async -> Int? {
       counts ? Self.count(text) : nil
     }
@@ -52,7 +42,6 @@
     func points(instructions: String, prompt: String) -> AsyncThrowingStream<[DraftPoint], any Error> {
       let fits = Self.count(instructions) + Self.count(prompt) <= contextSize
       let passages = Self.passages(in: prompt)
-      // A few passages spread over what it was given.
       let wanted = min(passages.count, passages.count > 6 ? 4 : 2)
       let picked = (0..<wanted).map { passages[$0 * passages.count / max(1, wanted)] }
       let points = picked.map { DraftPoint(text: Self.sentence(of: $0.text), passage: citing ?? $0.id) }
@@ -111,7 +100,6 @@
       }
     }
 
-    /// The numbered passages in a prompt, as the model would read them.
     static func passages(in prompt: String) -> [(id: Int, text: String)] {
       prompt.split(separator: "\n").compactMap { line in
         guard line.hasPrefix("["), let close = line.firstIndex(of: "]"), let id = Int(line[line.index(after: line.startIndex)..<close])

@@ -1,6 +1,3 @@
-//! Installing, against stand-ins only: no test runs a maker's installer, its download, or Claude
-//! Code (`spawn` refuses a program outside the test's folder). The real steps are read, never run.
-
 use std::ffi::OsStr;
 
 use futures::StreamExt;
@@ -8,7 +5,6 @@ use futures::channel::mpsc::unbounded;
 
 use super::*;
 
-/// The real install's programs and arguments, as it would run them, without running them.
 fn said(steps: &[Step]) -> Vec<Vec<String>> {
     (steps.iter())
         .map(|step| {
@@ -21,8 +17,6 @@ fn said(steps: &[Step]) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Claude Code's install fetches Anthropic's installer over https alone to a file of its own, then
-/// runs that file with nothing of ilo's: no flag that changes where or what it installs.
 #[test]
 fn claude_runs_anthropics_installer_as_published() {
     let folder = Path::new("/made/up/install");
@@ -51,7 +45,6 @@ fn claude_runs_anthropics_installer_as_published() {
     assert!(steps[1].offline.is_empty());
 }
 
-/// Codex has no road yet, so its row never offers one.
 #[test]
 fn codex_has_no_install_yet() {
     assert!(steps(Cli::Codex, Path::new("/made/up")).is_none());
@@ -68,7 +61,6 @@ fn codex_has_no_install_yet() {
 mod stand_ins {
     use super::*;
 
-    /// A folder of the test's own, under the temp folder `spawn` allows.
     fn folder() -> PathBuf {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let number = NEXT.fetch_add(1, Ordering::SeqCst);
@@ -78,7 +70,6 @@ mod stand_ins {
         folder
     }
 
-    /// A stand-in program in `folder` named `name` that runs `body` as sh.
     fn stand_in(folder: &Path, name: &str, body: &str, offline: &'static [i32]) -> Step {
         use std::os::unix::fs::PermissionsExt;
         let path = folder.join(name);
@@ -115,7 +106,6 @@ mod stand_ins {
         );
     }
 
-    /// A fetch that can't reach the maker says the computer is offline, and nothing after it runs.
     #[test]
     fn a_fetch_with_no_connection_says_youre_offline() {
         let folder = folder();
@@ -129,7 +119,6 @@ mod stand_ins {
         assert!(!ran.exists());
     }
 
-    /// The installer's own failure has no reason ilo knows, and its words are never kept.
     #[test]
     fn an_installer_that_fails_ends_with_no_reason() {
         let folder = folder();
@@ -141,7 +130,6 @@ mod stand_ins {
         assert_eq!(end, Ended::Failed(None));
     }
 
-    /// Cancel ends the installer and what it started, and the install ends cancelled.
     #[test]
     fn cancel_ends_the_installer_and_what_it_started() {
         let folder = folder();
@@ -165,7 +153,6 @@ mod stand_ins {
         install.cancel();
         let end = futures::executor::block_on(ended.next()).unwrap();
         assert_eq!(end, Ended::Cancelled);
-        // What the installer started went with it.
         let pid: i32 = std::fs::read_to_string(&child)
             .unwrap()
             .trim()
@@ -182,8 +169,6 @@ mod stand_ins {
         assert!(gone, "the installer's own download outlived Cancel");
     }
 
-    /// The installer's folder is made new, for the user alone: a folder or a link already at its
-    /// name in the shared temp folder, as another user could leave one, is never used (#4536).
     #[test]
     fn the_installers_folder_is_made_new_for_the_user_alone() {
         use std::os::unix::fs::PermissionsExt;
@@ -215,7 +200,6 @@ mod stand_ins {
         assert_eq!(again, name(3), "two installs shared a folder");
     }
 
-    /// The installer's folder goes once the install ends, its file with it.
     #[test]
     fn the_installers_folder_goes_as_the_install_ends() {
         let folder = folder();

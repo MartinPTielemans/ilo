@@ -1,14 +1,3 @@
-//! Arc's sidebar, read from its `StorableSidebar.json`: the Spaces with their names, icons,
-//! themes and profiles, each Space's pinned tabs and folders and its Today tabs, and each
-//! profile's favorites; and its Air Traffic Control rules, from `StorableLinkRouting.json` beside
-//! it.
-//!
-//! The file is Swift's Codable encoding, as the public readers of it describe it (radian,
-//! notarc): a dictionary is a flat array of key, value, key, value; an enum is an object with one
-//! key, its value under `_0`; a colour is `red`, `green` and `blue` in extended sRGB, which can
-//! leave 0 to 1. Every node of the sidebar is an item, found by its id, and a node's children are
-//! its `childrenIds`, in order, some of which may name items that are gone.
-
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -23,7 +12,6 @@ use super::sources::Source;
 use crate::link_rules::Condition;
 use crate::theme::{Appearance, MAX_COLORS, Place, Texture, Theme, place_of};
 
-/// Arc's sidebar, beside its user data folder, where its Spaces, pinned tabs and favorites are.
 pub fn files(source: &Source) -> Vec<PathBuf> {
     sidebar(source).into_iter().collect()
 }
@@ -33,7 +21,6 @@ fn sidebar(source: &Source) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// Arc's Spaces, favorites and link rules, from its sidebar and the routing file beside it.
 pub fn read(source: &Source) -> Result<Option<Found>, ReadError> {
     let Some(path) = sidebar(source) else {
         return Ok(None);
@@ -45,8 +32,6 @@ pub fn read(source: &Source) -> Result<Option<Found>, ReadError> {
     )?))
 }
 
-/// Arc's Air Traffic Control rules beside its sidebar: `StorableLinkRouting.json`, else the
-/// newest `StorableLinkRouting<time>.json`, as some of Arc's versions name it.
 fn link_routing(source: &Source) -> Option<PathBuf> {
     let dir = sidebar(source)?.parent()?.to_path_buf();
     let plain = dir.join("StorableLinkRouting.json");
@@ -64,14 +49,11 @@ fn link_routing(source: &Source) -> Option<PathBuf> {
         .map(|entry| entry.path())
 }
 
-/// The sidebar `json` holds, with the link rules of `routing`, Arc's routing file, if it has one,
-/// or why the sidebar can't be read.
 pub fn parse(json: &str, routing: Option<&str>) -> Result<Found, String> {
     let root: Value = serde_json::from_str(json).map_err(|error| error.to_string())?;
     let containers = root
         .pointer("/sidebar/containers")
         .and_then(Value::as_array);
-    // The first is `{"global": {}}`; Little Arc can add others, so the one with Spaces is it.
     let container = containers
         .and_then(|all| all.iter().find(|each| each.get("spaces").is_some()))
         .ok_or("no Spaces in Arc's sidebar")?;
@@ -112,16 +94,6 @@ pub fn parse(json: &str, routing: Option<&str>) -> Result<Found, String> {
     })
 }
 
-/// The rules of Arc's routing file `json` that can be ours, in its order, and where it opens
-/// everything else if not in Little Arc, each to the Space of `spaces`, Arc's Spaces' ids, it
-/// names, Little Arc or the Space in front. Ours match a link's URL alone, so a rule that matches
-/// the app a link came from stays out, as does one to a Space that's gone and a file that can't
-/// be read.
-///
-/// A rule is `{"sourceComponents": [{"componentType": {"urlMatch": {"_0": {"contains": {}}, "_1":
-/// "text"}}}], "destination": …}`, and everything else's is the file's `defaultDestination`, as
-/// the public readers of it describe it (vane, notarc), who read "is equal to" as `isEqualTo` or
-/// `exact`, so either comes.
 fn link_rules(json: &str, spaces: &[&str]) -> (Vec<LinkRule>, Option<Destination>) {
     let Ok(root) = serde_json::from_str::<Value>(json) else {
         return (Vec::new(), None);
@@ -158,9 +130,6 @@ fn link_rules(json: &str, spaces: &[&str]) -> (Vec<LinkRule>, Option<Destination
     (rules, otherwise)
 }
 
-/// Where Arc's destination `to` opens a link: `{"littleArc": …}`, whose Space ours leaves to the
-/// window in front, or `{"space": {"_0": …}}`, the Space in front as `{"mostRecent": {}}` and one
-/// of `spaces` by its id, either as `{"specific": {"_0": id}}` or as the key itself.
 fn destination(to: &Value, spaces: &[&str]) -> Option<Destination> {
     match only_key(to)? {
         "littleArc" => Some(Destination::Little),
@@ -183,13 +152,11 @@ fn destination(to: &Value, spaces: &[&str]) -> Option<Destination> {
     }
 }
 
-/// The one key of an enum's object, as Swift encodes a case.
 fn only_key(value: &Value) -> Option<&str> {
     let object = value.as_object()?;
     (object.len() == 1).then(|| object.keys().next().map(String::as_str))?
 }
 
-/// The objects of a flat array of ids and objects, skipping the ids.
 fn objects(array: Option<&Value>) -> impl Iterator<Item = &Value> {
     array
         .and_then(Value::as_array)
@@ -198,7 +165,6 @@ fn objects(array: Option<&Value>) -> impl Iterator<Item = &Value> {
         .filter(|each| each.is_object())
 }
 
-/// `{"default": true}` or `{"custom": {"_0": {"directoryBasename": …}}}`.
 fn profile(value: &Value) -> Option<FromProfile> {
     if value.get("default").is_some() {
         return Some(FromProfile::Default);
@@ -239,16 +205,13 @@ impl Reader<'_> {
             pinned: container(space, "pinned")
                 .map(|id| self.nodes(id, &mut HashSet::new()))
                 .unwrap_or_default(),
-            // A split view among them comes as its tabs, as the import adds Today tabs one by one.
             today: container(space, "unpinned")
                 .map(|id| self.tabs(id))
                 .unwrap_or_default(),
         }
     }
 
-    /// The children of `id`: tabs, folders and split views.
     fn nodes(&self, id: &str, seen: &mut HashSet<String>) -> Vec<Node> {
-        // A file that names a folder inside itself would otherwise never end.
         if !seen.insert(id.into()) {
             return Vec::new();
         }
@@ -287,10 +250,6 @@ impl Reader<'_> {
         nodes
     }
 
-    /// A split view of `item`, Arc's `view`, holding `children`: with its name, its icon if it's an
-    /// emoji, as a split's is here, and stacked if Arc's is vertical, as Convert to Vertical Split
-    /// View stacks it. Only its tabs whose pages open here count: one alone is a tab, and past the
-    /// third, which is all a split holds here, they come after it as tabs.
     fn split(&self, item: &Value, view: &Value, children: Vec<Node>) -> Vec<Node> {
         let mut tabs: Vec<Tab> = (children.into_iter())
             .filter_map(|node| match node {
@@ -322,8 +281,6 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// The tabs under `id`, folders and split views flattened, as favorites have no folders and
-    /// Today tabs come one by one.
     fn tabs(&self, id: &str) -> Vec<Tab> {
         fn flatten(nodes: Vec<Node>, tabs: &mut Vec<Tab>) {
             for node in nodes {
@@ -339,7 +296,6 @@ impl Reader<'_> {
         tabs
     }
 
-    /// A tab whose page can open here: Arc's own pages and other browsers' can't.
     fn tab(&self, item: &Value, tab: &Value) -> Option<Tab> {
         let url = ["savedURL", "currentURL"]
             .iter()
@@ -359,8 +315,6 @@ impl Reader<'_> {
     }
 }
 
-/// The id of the item holding the Space's `kind` of tabs, "pinned" or "unpinned" (its Today
-/// tabs): after `kind` in `containerIDs`, else after the object keyed `kind` in `newContainerIDs`.
 fn container<'a>(space: &'a Value, kind: &str) -> Option<&'a str> {
     let after = |key: &str, is: &dyn Fn(&Value) -> bool| {
         let ids = space.get(key)?.as_array()?;
@@ -371,7 +325,6 @@ fn container<'a>(space: &'a Value, kind: &str) -> Option<&'a str> {
         .or_else(|| after("newContainerIDs", &|each| each.get(kind).is_some()))
 }
 
-/// An emoji as it is; one of Arc's icons as the glyph of ours that draws the same thing, else none.
 fn icon(icon: &Value) -> String {
     if let Some(emoji) = icon.get("emoji_v2").and_then(Value::as_str) {
         return emoji.into();
@@ -384,7 +337,6 @@ fn icon(icon: &Value) -> String {
     let Some(name) = icon.get("icon").and_then(Value::as_str) else {
         return String::new();
     };
-    // Arc's names that differ from ours; the rest are tried as they are.
     let ours = match name {
         "flash" | "bolt" => "bolt",
         "musicalNote" | "music" => "music",
@@ -407,9 +359,6 @@ fn icon(icon: &Value) -> String {
     known.map(crate::space_icon::glyph).unwrap_or_default()
 }
 
-/// The theme of Arc's `windowTheme`: one look, or a light and a dark one, and its appearance.
-/// `windowAppearance` forces light or dark; without it, two looks follow the system, and one
-/// looks as its `translucencyStyle` says, else follows the system too, as Ardia reads Arc's.
 fn theme(window_theme: &Value) -> Option<Theme> {
     let background = window_theme.get("background")?;
     let single = background.pointer("/single/_0").and_then(look);
@@ -436,8 +385,6 @@ fn theme(window_theme: &Value) -> Option<Theme> {
     })
 }
 
-/// `{"single": {"_0": "light"}}` forces light, and `{"appearanceBased": {"light": "light",
-/// "dark": "dark"}}` follows the system; one that says the same for both forces that.
 fn window_appearance(value: Option<&Value>) -> Option<Appearance> {
     let named = |value: Option<&Value>| match value?.as_str()? {
         "light" => Some(Appearance::Light),
@@ -457,12 +404,6 @@ fn window_appearance(value: Option<&Value>) -> Option<Appearance> {
     })
 }
 
-/// One of Arc's looks: its first colour as our main one, as many colours as it has up to ours,
-/// counting a gradient's third, overlaid one, its intensity, its grain and our texture for its;
-/// and the appearance its `translucencyStyle` names, else automatic. Arc places its colours
-/// freely, as ours can be, so each of the others is placed in the field at its own hue and
-/// lightness, at the main one's saturation, which is the theme's, and the third also comes
-/// exactly, as it lies over the other two. A basic colour is one colour with no grain.
 fn look(background: &Value) -> Option<(Theme, Appearance)> {
     let style = background.pointer("/style/color/_0")?;
     let (colors, config) = if let Some(gradient) = style.pointer("/blendedGradient/_0") {
@@ -472,7 +413,6 @@ fn look(background: &Value) -> Option<(Theme, Appearance)> {
             .iter()
             .filter_map(color)
             .collect();
-        // Arc's third colour is the second of its overlay colours, the first being clear.
         let overlay = gradient.get("overlayColors").and_then(Value::as_array);
         if let Some(third) = overlay.and_then(|overlay| overlay.get(1)).and_then(color) {
             colors.push(third);
@@ -519,8 +459,6 @@ fn look(background: &Value) -> Option<(Theme, Appearance)> {
     Some((theme, appearance))
 }
 
-/// Where `colors` after the main one go round `theme`'s main one, each at its own place in the
-/// field; none for a theme of one colour.
 fn places(theme: &Theme, colors: &[u32]) -> Option<[Place; 2]> {
     let place = |index: usize| match colors.get(index) {
         Some(&color) => {
@@ -532,7 +470,6 @@ fn places(theme: &Theme, colors: &[u32]) -> Option<[Place; 2]> {
     (theme.count > 1).then(|| [place(1), place(2)])
 }
 
-/// Ours for Arc's texture `name`; its grain, or one it doesn't have yet, as noise.
 fn texture(name: &str) -> Texture {
     match name {
         "sand" => Texture::Dust,
@@ -542,7 +479,6 @@ fn texture(name: &str) -> Texture {
     }
 }
 
-/// 0xRRGGBB of an Arc colour, its extended sRGB brought into sRGB.
 fn color(color: &Value) -> Option<u32> {
     let channel = |key: &str| {
         let value = color.get(key)?.as_f64()?;

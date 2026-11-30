@@ -1,16 +1,8 @@
-//! A thread's look at the user's open tabs and its copy of one (#4403): titles and sites alone,
-//! from the user's Spaces in the thread's profile, with private windows, other profiles, pages off
-//! the web, sensitive sites and sites put off limits left out; a copy opens through open_tab in a
-//! tab of the thread's own; and only the product's own threads have either, while the switch is on.
-
 use super::kept::Run;
 use super::*;
 use crate::agents::runner::Cli;
 use crate::agents::tools::{self, YOUR_TABS};
 
-/// The user's tabs beside Wikipedia's (10) in Space 1: news, a site they marked sensitive, an
-/// identity provider's page, the browser's own page and a site put off limits; one in a private
-/// window's Space 3, and one in Space 4, in another profile.
 fn users_tabs(run: &Run, cx: &mut TestAppContext) {
     run.browser.tabs.borrow_mut().extend([
         (11, 1, "Morning news", "https://news.example/today"),
@@ -29,7 +21,6 @@ fn users_tabs(run: &Run, cx: &mut TestAppContext) {
     });
 }
 
-/// The thread looks: the rows of its answer.
 fn look(run: &Run, thread: &str, cx: &mut TestAppContext) -> Vec<Value> {
     let answer = call(&run.agents, thread, "your_tabs", json!({}), cx);
     cx.run_until_parked();
@@ -39,14 +30,12 @@ fn look(run: &Run, thread: &str, cx: &mut TestAppContext) -> Vec<Value> {
     listed["tabs"].as_array().expect("its tabs").clone()
 }
 
-/// The thread opens a copy of its last look's tab `n`: the answer, if one came yet.
 fn copy(run: &Run, thread: &str, n: u64, cx: &mut TestAppContext) -> Option<ToolResult> {
     let answer = call(&run.agents, thread, "open_your_tab", json!({ "n": n }), cx);
     cx.run_until_parked();
     answer.try_recv().ok()
 }
 
-/// The tabs the thread's own Space has.
 fn its_tabs(run: &Run, thread: &str) -> Vec<(u64, &'static str)> {
     let space = run.browser.agent_space(thread);
     (run.browser.tabs.borrow().iter())
@@ -55,7 +44,6 @@ fn its_tabs(run: &Run, thread: &str) -> Vec<(u64, &'static str)> {
         .collect()
 }
 
-/// Which of the two tools `agent`'s tools/list has, with the switch `on`.
 fn listed(agent: &str, on: bool) -> Vec<String> {
     let listed = tools::listed(agent, on);
     (listed.as_array().into_iter().flatten())
@@ -84,12 +72,9 @@ fn a_look_lists_the_users_tabs_by_title_and_site_and_nothing_else(cx: &mut TestA
             json!({ "n": 2, "title": "Morning news", "site": "news.example" }),
         ]
     );
-    // Claude Code's tab in its Space, and the thread's own, aren't the user's.
     assert!(!rows.iter().any(|row| row["site"] == "example.com"));
 }
 
-/// Each look leaves one entry in the log, which counts the tabs it listed and holds no title or
-/// site of the user's; its step in the trace says the look alone.
 #[gpui::test]
 fn each_look_is_in_the_log_by_its_count_alone(cx: &mut TestAppContext) {
     let run = Run::new("your-tabs-log", cx);
@@ -121,7 +106,6 @@ fn each_look_is_in_the_log_by_its_count_alone(cx: &mut TestAppContext) {
         steps.iter().any(|step| step.ends_with("at your open tabs")),
         "{steps:?}"
     );
-    // One tab, and none, as the log counts them.
     run.browser.tabs.borrow_mut().retain(|tab| tab.0 != 11);
     look(&run, &thread, cx);
     assert_eq!(looks(cx)[0], "Looked at your open tabs · 1 tab");
@@ -133,8 +117,6 @@ fn each_look_is_in_the_log_by_its_count_alone(cx: &mut TestAppContext) {
     assert_eq!(looks(cx)[0], "Looked at your open tabs · none");
 }
 
-/// A copy is open_tab's open of the page the user's tab is at, in a tab of the thread's own: the
-/// user's tab stays where it is, at its page.
 #[gpui::test]
 fn a_copy_opens_in_a_tab_of_the_threads_and_leaves_the_users_alone(cx: &mut TestAppContext) {
     let run = Run::new("your-tabs-copy", cx);
@@ -154,7 +136,6 @@ fn a_copy_opens_in_a_tab_of_the_threads_and_leaves_the_users_alone(cx: &mut Test
             .collect()
     };
     assert_eq!(users(&run.browser.tabs.borrow()), users(&before));
-    // Its step and its entry say where it came from.
     let steps = super::searches::titles(&run, &thread, cx);
     assert!(
         steps
@@ -177,7 +158,6 @@ fn a_copy_opens_in_a_tab_of_the_threads_and_leaves_the_users_alone(cx: &mut Test
         opened.as_deref(),
         Some("Opened news.example from your tabs")
     );
-    // An open_tab of the thread's own is open_tab's, whatever its arguments say.
     let own = json!({ "url": "https://news.example/", "target": tools::FROM_YOUR_TABS });
     _ = call(&run.agents, &thread, "open_tab", own, cx);
     cx.run_until_parked();
@@ -188,22 +168,17 @@ fn a_copy_opens_in_a_tab_of_the_threads_and_leaves_the_users_alone(cx: &mut Test
     );
 }
 
-/// A copy reads the tab again, by every rule of the look: a number it wasn't given, a tab that
-/// closed or went where it can't be listed, and a page reached by sending a form open nothing.
 #[gpui::test]
 fn a_copy_of_a_tab_gone_stale_opens_nothing(cx: &mut TestAppContext) {
     let run = Run::new("your-tabs-stale", cx);
     let thread = run.start(Cli::Claude, cx);
     users_tabs(&run, cx);
-    // No look yet.
     stale(copy(&run, &thread, 1, cx));
     look(&run, &thread, cx);
     stale(copy(&run, &thread, 0, cx));
     stale(copy(&run, &thread, 3, cx));
-    // News reached by a form.
     run.browser.posted.borrow_mut().insert(11);
     stale(copy(&run, &thread, 2, cx));
-    // Wikipedia's tab went to a site the user marked sensitive.
     for tab in run
         .browser
         .tabs
@@ -214,14 +189,11 @@ fn a_copy_of_a_tab_gone_stale_opens_nothing(cx: &mut TestAppContext) {
         tab.3 = "https://mybank.example/transfer";
     }
     stale(copy(&run, &thread, 1, cx));
-    // And once closed, it's gone.
     run.browser.tabs.borrow_mut().retain(|tab| tab.0 != 10);
     stale(copy(&run, &thread, 1, cx));
     assert!(its_tabs(&run, &thread).is_empty());
 }
 
-/// Settings' switch off takes both tools from a thread's list and refuses a call to either as one
-/// it doesn't have, forgets what it looked at, and stays off from one run to the next.
 #[gpui::test]
 fn the_switch_off_takes_both_tools_away(cx: &mut TestAppContext) {
     let run = Run::new("your-tabs-off", cx);
@@ -248,7 +220,6 @@ fn the_switch_off_takes_both_tools_away(cx: &mut TestAppContext) {
     assert!(!again.agents.read_with(cx, |agents, _| agents.your_tabs()));
 }
 
-/// An app's agent from outside, and a thread's strand, never have either tool.
 #[gpui::test]
 fn only_the_products_own_threads_have_them(cx: &mut TestAppContext) {
     for agent in ["claude-code", "task-3-1"] {
@@ -264,7 +235,6 @@ fn only_the_products_own_threads_have_them(cx: &mut TestAppContext) {
     assert_eq!(answer.text, "There's no tool your_tabs.");
 }
 
-/// A thread's look goes as it ends.
 #[gpui::test]
 fn a_threads_look_ends_with_it(cx: &mut TestAppContext) {
     let run = Run::new("your-tabs-end", cx);

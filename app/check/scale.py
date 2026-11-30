@@ -14,7 +14,7 @@ import sys
 import time
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
-user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # per monitor v2
+user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 
 
 class LUID(ctypes.Structure):
@@ -26,8 +26,6 @@ class Header(ctypes.Structure):
                 ("id", ctypes.c_uint32)]
 
 
-# DISPLAYCONFIG_DEVICE_INFO_GET_DPI_SCALE and _SET_DPI_SCALE, which Settings uses and the SDK
-# doesn't declare: steps relative to the display's recommended scale.
 class GetScale(ctypes.Structure):
     _fields_ = [("header", Header), ("minimum", ctypes.c_int32), ("current", ctypes.c_int32),
                 ("maximum", ctypes.c_int32)]
@@ -84,13 +82,12 @@ def set_step(path, relative):
     heard = []
 
     def proc(hwnd, message, wparam, lparam):
-        if message == 0x02E0:  # WM_DPICHANGED
+        if message == 0x02E0:
             heard.append(wparam & 0xFFFF)
         return user32.DefWindowProcW(hwnd, message, wparam, lparam)
 
     callback = WNDPROC(proc)
     user32.RegisterClassW(ctypes.byref(WNDCLASS(lpfnWndProc=callback, lpszClassName="ScaleHelper")))
-    # A hidden window of its own on the display, which Windows tells as it tells the app's.
     hwnd = user32.CreateWindowExW(0x80, "ScaleHelper", "", 0x80000000, 0, 0, 10, 10, None, None, None,
                                   None)
     before = user32.GetDpiForWindow(hwnd)

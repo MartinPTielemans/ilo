@@ -63,4 +63,4 @@ AtClose ToldAtClose(bool closed_as_not_secure, bool running, const Running& job)
                                                               : AtClose::kTabEnded;
 }
 
-}  // namespace browser_core::secure_connections_rule
+}

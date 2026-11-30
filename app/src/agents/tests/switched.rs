@@ -1,8 +1,3 @@
-//! A thread moved mid-thread to another of the user's assistants or accounts (#4465): the model
-//! chip offers each ready one by the names their own data gives, and the next message runs on the
-//! new one with the conversation so far, under the kept log's rules: a page the user held is
-//! never in what it's handed, nor in any file.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -19,7 +14,6 @@ use crate::model_menu::ModelPick;
 
 const SECRET: &str = "stand-in-vault-secret-4410";
 
-/// A listing of two models, `{prefix}-1` and `{prefix}-2`, named `{name} One` and `{name} Two`.
 pub(super) fn listing(prefix: &str, name: &str) -> Answer {
     let listing = json!({ "models": [
         { "key": format!("{prefix}-1"), "title": format!("{name} One"), "window": 64000 },
@@ -32,7 +26,6 @@ pub(super) fn listing(prefix: &str, name: &str) -> Answer {
     ))
 }
 
-/// The user's account `id` at the stand-in, made by `maker`, its models as its listing gave them.
 pub(super) fn account(stand: &Stand, id: &str, maker: &str) -> Account {
     let endpoint = Arc::new(endpoint(stand));
     let models = http::list(&FAKE, &endpoint).expect("its listing");
@@ -64,7 +57,6 @@ pub(super) fn done(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext
     });
 }
 
-/// The browser, on `profile` if given, its threads on, with the user's `accounts`.
 pub(super) fn browser_with(
     profile: Option<&Path>,
     accounts: Vec<Account>,
@@ -88,7 +80,6 @@ pub(super) fn profile(name: &str) -> PathBuf {
     profile
 }
 
-/// A stand-in for `claude` that keeps what it's sent beside itself, `$0.in`, and never answers.
 #[cfg(unix)]
 fn fake_program(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("switched-cli-{}-{name}", std::process::id()));
@@ -98,7 +89,6 @@ fn fake_program(name: &str) -> PathBuf {
     std::fs::write(&program, "#!/bin/sh\nexec cat >> \"$0.in\"\n").unwrap();
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // Another test's fork may hold the script open for a moment (ETXTBSY): run it once, free.
     for _ in 0..100 {
         match crate::child::command(&program)
             .stdin(std::process::Stdio::null())
@@ -117,7 +107,6 @@ fn fake_program(name: &str) -> PathBuf {
     panic!("the fake program stayed busy for a second");
 }
 
-/// Every file under `dir` that holds `text`.
 pub(super) fn files_holding(dir: &Path, text: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -142,7 +131,6 @@ fn pick(agents: &Entity<Agents>, agent: &str, on: &str, model: &str, cx: &mut Te
     });
 }
 
-/// Whether the thread's conversation has ilo's line that the user switched to `model` (AP9).
 fn says_switched(agents: &Entity<Agents>, agent: &str, model: &str, cx: &mut TestAppContext) {
     let lines = agents.read_with(cx, |agents, cx| {
         agents.conversation(agent, cx).unwrap().lines
@@ -153,8 +141,6 @@ fn says_switched(agents: &Entity<Agents>, agent: &str, model: &str, cx: &mut Tes
     assert_eq!(switched.count(), 1, "{lines:?}");
 }
 
-/// A message after a switch to another account runs on its model, with what the thread said on
-/// the one before: the user's first ask and the model's answer, then the reply.
 #[gpui::test]
 fn a_switch_to_another_account_carries_the_conversation_to_its_model(cx: &mut TestAppContext) {
     let stand = stand(vec![
@@ -204,8 +190,6 @@ fn a_switch_to_another_account_carries_the_conversation_to_its_model(cx: &mut Te
     }
 }
 
-/// A thread on a program moved to an account: the account's model is handed what the user
-/// asked and what the program answered.
 #[cfg(unix)]
 #[gpui::test]
 fn a_switch_off_a_program_carries_its_conversation_to_the_accounts_model(cx: &mut TestAppContext) {
@@ -229,7 +213,6 @@ fn a_switch_off_a_program_carries_its_conversation_to_the_accounts_model(cx: &mu
             agents.start_task(Cli::Claude, "Book the table", None, 1, Tier::default(), cx)
         })
         .expect("started");
-    // The program's answer, as its run says it.
     agents.update(cx, |agents, cx| {
         let run = agents.run_of(&agent);
         for out in [
@@ -252,9 +235,6 @@ fn a_switch_off_a_program_carries_its_conversation_to_the_accounts_model(cx: &mu
     }
 }
 
-/// A page the user held is read live by the model it was on, but a switch hands the next model
-/// only its stub, onto another account and onto a program alike, and no file under the profile
-/// ever holds its words.
 #[cfg(unix)]
 #[gpui::test]
 fn a_held_pages_words_never_go_through_a_switch_into_any_file(cx: &mut TestAppContext) {
@@ -302,7 +282,6 @@ fn a_held_pages_words_never_go_through_a_switch_into_any_file(cx: &mut TestAppCo
     done(&agents, &agent, cx);
     assert!(stand.seen.lock().unwrap()[3].body.contains(SECRET));
 
-    // Onto another account: its model gets the stub in the page's place.
     pick(&agents, &agent, "other-key", "", cx);
     agents.update(cx, |agents, cx| agents.reply(&agent, "Still open?", cx));
     done(&agents, &agent, cx);
@@ -311,7 +290,6 @@ fn a_held_pages_words_never_go_through_a_switch_into_any_file(cx: &mut TestAppCo
     assert!(handed.contains(crate::agents::turns::WITHHELD), "{handed}");
     assert!(handed.contains("Your vault is open."), "{handed}");
 
-    // Onto a program: its first message is the conversation so far, the stub in its place.
     pick(&agents, &agent, Cli::Claude.id(), "", cx);
     let named = crate::agents::provider::caps(Cli::Claude.id())
         .unwrap()
@@ -336,9 +314,6 @@ fn a_held_pages_words_never_go_through_a_switch_into_any_file(cx: &mut TestAppCo
     _ = std::fs::remove_dir_all(&profile);
 }
 
-/// A thread's model chip offers each of the user's other ready assistants and accounts, by the
-/// names their own data gives and no maker's name of the UI's, none not signed in, and a pick
-/// there moves the thread; a session's has no menu.
 #[gpui::test]
 fn the_threads_chip_offers_the_users_other_ready_assistants_by_their_own_names(
     cx: &mut TestAppContext,
@@ -380,7 +355,6 @@ fn the_threads_chip_offers_the_users_other_ready_assistants_by_their_own_names(
         [Cli::Claude.account_name(), "Maker Q", "Maker R"],
         "{titles:?}"
     );
-    // The model it runs on is checked, and every other is a pick of its own.
     let checked: Vec<&str> = (items.iter())
         .filter(|item| item.checked)
         .map(|item| item.title.as_ref())
@@ -388,7 +362,6 @@ fn the_threads_chip_offers_the_users_other_ready_assistants_by_their_own_names(
     assert_eq!(checked, ["Q One"], "{titles:?}");
     assert!(picks.contains(&ModelPick::Model("r-key".into(), "r-2".into())));
     assert!(picks.contains(&ModelPick::Model(Cli::Claude.id().into(), String::new())));
-    // None not signed in, and no maker named but by its own data.
     assert!(
         !picks
             .iter()
@@ -401,7 +374,6 @@ fn the_threads_chip_offers_the_users_other_ready_assistants_by_their_own_names(
     }
     let codex = Cli::Codex.account_name();
     assert!(!titles.iter().any(|title| title == codex), "{titles:?}");
-    // The chip opens it.
     let chip = agents.read_with(cx, |agents, cx| {
         agents.conversation(&agent, cx).unwrap().model
     });

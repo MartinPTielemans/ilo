@@ -1,12 +1,7 @@
-# The Mac host's code, which a branch pushed from Linux can't compile, checked for errors in
-# minutes on GitHub's hosted Mac rather than hours later on the owner's: clang -fsyntax-only on
-# app/platform/mac with the flags build.rs gives it, against the runner's macOS SDK. The core's Mac
-# files compile only against Chromium's headers, so core-mac-syntax.yml checks them.
 name: Mac syntax
 
 on:
   push:
-    # Main and the merge queue's branches were checked on the branch they came from.
     branches-ignore: [main, 'gh-readonly-queue/**']
     paths:
       - app/platform/mac/**
@@ -16,8 +11,6 @@ on:
       - tools/update-order-test.sh
       - app/setup.sh
       - .github/workflows/mac-syntax.yml
-  # A push runs it only for commits new to the repo: a commit already on another ref is skipped, so
-  # a header that doesn't parse can reach an engine build unchecked. This runs it on any ref.
   workflow_dispatch:
 
 concurrency:
@@ -40,7 +33,6 @@ jobs:
             app/setup.sh
             core/public
 
-      # Sparkle's headers, for updates.mm, at the version and hash app/setup.sh pins.
       - name: Fetch Sparkle
         run: |
           eval "$(grep -E '^  SPARKLE(_SHA256)?=' app/setup.sh)"
@@ -49,8 +41,6 @@ jobs:
           mkdir "$RUNNER_TEMP/Sparkle"
           tar xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/Sparkle"
 
-      # build.rs's flags for the Mac host, with the cc crate's warnings and Rust's default target.
-      # Each error also shows on the commit as an annotation at its line.
       - name: Check
         run: |
           status=0
@@ -66,8 +56,6 @@ jobs:
           done
           exit $status
 
-  # The release's update check (tools/update-order.py) compares Mac builds with a port of Sparkle's
-  # comparator; here every case goes through the framework app/setup.sh pins as well (#4086).
   update-order:
     runs-on: macos-15
     timeout-minutes: 10

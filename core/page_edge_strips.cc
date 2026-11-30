@@ -14,7 +14,7 @@ bool Right(EdgeSides sides) {
   return sides == EdgeSides::kRight || sides == EdgeSides::kBoth;
 }
 
-}  // namespace
+}
 
 EdgeSides SidebarEdge(bool little, bool sidebar_right) {
   if (little) {
@@ -36,4 +36,4 @@ bool InPageEdgeStrip(double x, double width, double strip, EdgeSides sides) {
   return (Left(sides) && x < strip) || (Right(sides) && x >= width - strip);
 }
 
-}  // namespace browser_core
+}

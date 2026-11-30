@@ -1,28 +1,13 @@
-//! Files and folders from the desktop in the sidebar. A file is a tab, as a dropped one always
-//! was; a folder becomes one of the sidebar's folders, named for it, holding a tab for each of its
-//! files and a folder for each of its folders, so it expands in place as any folder does and is
-//! saved with the Space. A file's row dragged onto the page hands the file to the system's drag,
-//! to upload it there, as a download's row does. The +'s Add File or Folder… adds either.
-//!
-//! Agents get none of this: they open no pages outside http(s) (principle 3).
-
 use std::path::{Path, PathBuf};
 
 use gpui::{AppContext, Context, PathPromptOptions};
 
 use super::{Shell, file_url};
 
-/// The most files and folders a folder from the desktop brings in, its folders' included, taken
-/// a level at a time, so a home folder dropped by mistake doesn't make thousands of rows (ours).
 pub(super) const FOLDER_ROWS: usize = 100;
-/// How many folders deep it's brought in, in case a link loops (ours).
 const FOLDER_DEPTH: usize = 8;
-/// Whether the system's open panel picks files and folders together, as the Mac's does; the
-/// others' pick one or the other.
 pub(super) const PANEL_PICKS_BOTH: bool = cfg!(target_os = "macos");
 
-/// A folder on the desktop as it comes in: its name, then its folders and its files' URLs, each
-/// by name.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Listing {
     pub name: String,
@@ -30,7 +15,6 @@ pub(super) struct Listing {
     pub files: Vec<String>,
 }
 
-/// The path a `file:` URL names, if it names one.
 pub(super) fn file_path(url: &str) -> Option<PathBuf> {
     let rest = url.strip_prefix("file://")?;
     let rest = rest.strip_prefix("localhost").unwrap_or(rest);
@@ -58,20 +42,16 @@ pub(super) fn file_path(url: &str) -> Option<PathBuf> {
         }
     }
     let path = String::from_utf8(path).ok()?;
-    // Windows' "/C:/Users", a drive after the URL's slash, with the path's own backslashes.
     if cfg!(windows) && path.as_bytes().get(2) == Some(&b':') {
         return Some(PathBuf::from(path[1..].replace('/', "\\")));
     }
     Some(PathBuf::from(path))
 }
 
-/// The folder a dropped `url` names on the desktop, if it names one.
 pub(super) fn folder_path(url: &str) -> Option<PathBuf> {
     file_path(url).filter(|path| path.is_dir())
 }
 
-/// The folder at `path` as it comes in, by name, hidden files and folders left out, each taken
-/// costing one of `rows`: this folder's first, then its folders' in turn.
 pub(super) fn list(path: &Path, rows: &mut usize, depth: usize) -> Listing {
     let name = path
         .file_name()
@@ -88,7 +68,6 @@ pub(super) fn list(path: &Path, rows: &mut usize, depth: usize) -> Listing {
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = entry.path();
-            // Through a link, to what it names.
             let meta = std::fs::metadata(&path).ok()?;
             let kept = !name.starts_with('.') && (meta.is_dir() || meta.is_file());
             kept.then_some((name, path, meta.is_dir()))
@@ -115,9 +94,6 @@ pub(super) fn list(path: &Path, rows: &mut usize, depth: usize) -> Listing {
 }
 
 impl Shell {
-    /// Folders from the desktop, dropped or added: each becomes an open folder of the Space shown,
-    /// at `index` in `parent`, else at the bottom of the pinned tabs, as `make_folder` makes it.
-    /// They're read away from the main thread, as a folder can be slow to read.
     pub(super) fn add_folders(
         &mut self,
         paths: Vec<PathBuf>,
@@ -137,7 +113,6 @@ impl Shell {
             let listings = listed.await;
             shell
                 .update(cx, |shell, cx| {
-                    // Another Space shown meanwhile takes them at the bottom of its pinned tabs.
                     let (parent, index) = match shell.space == space {
                         true => (parent, index),
                         false => (0, usize::MAX),
@@ -151,8 +126,6 @@ impl Shell {
         .detach();
     }
 
-    /// Makes `listing` a folder at `index` in `parent`, with its folders, closed, then a tab for
-    /// each of its files, each loading once it's shown, and returns it.
     fn make_folder(
         &mut self,
         listing: &Listing,
@@ -168,7 +141,6 @@ impl Shell {
             return 0;
         }
         let (folders, files) = (listing.folders.len(), listing.files.len());
-        // check.sh waits for this line.
         log!(
             "browser: folder {folder} from disk {folders} {files} {}",
             listing.name
@@ -184,10 +156,7 @@ impl Shell {
         folder
     }
 
-    /// The +'s Add File or Folder…: what's picked in the system's panel comes in, `files` and
-    /// `folders` saying what it offers, since off the Mac it picks one or the other.
     pub(super) fn add_from_disk(&mut self, files: bool, folders: bool, cx: &mut Context<Self>) {
-        // A check run names its made-up files, as it can't drive the system's panel.
         if let Some(paths) = std::env::var_os("BROWSER_ADD_PATHS") {
             return self.add_paths(std::env::split_paths(&paths).collect(), cx);
         }
@@ -211,14 +180,11 @@ impl Shell {
         .detach();
     }
 
-    /// Picked files open as tabs at the top of Today, the first shown, as a new tab does; picked
-    /// folders come in at the bottom of the pinned tabs.
     pub(super) fn add_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) =
             paths.into_iter().partition(|path| path.is_dir());
         let url = |path: &PathBuf| file_url(&path.to_string_lossy());
         let urls: Vec<String> = files.iter().map(url).collect();
-        // check.sh waits for this line.
         log!(
             "browser: added {} files {} folders",
             urls.len(),
@@ -230,7 +196,6 @@ impl Shell {
         self.add_folders(folders, 0, usize::MAX, cx);
     }
 
-    /// The file on the desktop `tab` shows, if it's a file's tab alone in its row.
     pub(super) fn file_of_row(&self, tab: u64) -> Option<String> {
         if self.is_folder(tab) || self.panes(tab).len() != 1 {
             return None;

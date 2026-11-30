@@ -1,20 +1,3 @@
-//! The Library with the keyboard (#3238). Its key or command, or a section's, gives the section's
-//! search field the keyboard as it opens, so a screen reader, which follows the keyboard, says
-//! where it is, as the command bar's field does. Spaces has no field: a ring goes on its first
-//! card instead, as Focus Sidebar's does on a row, left and right move it along the cards and
-//! return shows the ringed card's Space, as a click on it does. Escape still closes the Library,
-//! as neither binds it. A swipe or a click on the Library moves no keyboard. Closed by its key, a
-//! section's or Escape, the Library gives the keyboard back to whoever had it as it opened, the
-//! page or the UI (#3313), unless the page shown since is an agent's; closed any other way, to the
-//! window.
-//!
-//! From the field, down and up ring the list's rows as the command bar's keys go over its
-//! suggestions, wrapping at the ends, and return does what a click on the ringed row does. The
-//! field keeps the keyboard, to go on typing, so the ringed row is said as the bar's selected one
-//! is: an option of the list, selected, and a polite live region with its name and where it
-//! stands. Media's tiles are each a stop, in reading order, as left and right are the field's.
-//! Headings, Agents' Clear and a past task's sites aren't rows to open, so the ring passes them.
-
 use gpui::{
     App, Bounds, Context, Focusable, KeyBinding, Modifiers, Pixels, Role, SharedString, Stateful,
     Window, accesskit::Live, actions, canvas, div, point, prelude::*, px,
@@ -24,11 +7,8 @@ use super::{DownloadAction, DownloadState, Item, Medium, Section, Shell};
 use crate::dismissal::{By, Close, FocusReturn, Returned, Why};
 use crate::tokens::shell::{KEYED, KEYED_RING, library::CARD_RADIUS};
 
-/// Spaces' key context while its cards have the keyboard.
 const CARDS: &str = "LibraryCards";
-/// The search field's, whose keys go over the list's rows.
 pub(super) const ROWS: &str = "LibraryRows";
-/// The Library's own, round all of it, where Tab goes over its controls.
 const PANEL: &str = "Library";
 
 actions!(
@@ -45,18 +25,11 @@ actions!(
     ]
 );
 
-/// The Library's keyboard, between the command that opens it and its close.
 #[derive(Default)]
 pub(in crate::shell) struct LibraryKeys {
-    /// A command opened the Library or showed a section: its field or first card takes the
-    /// keyboard on the next frame.
     asked: bool,
-    /// It opened the Library, and whether its key came from the page.
     opened: Option<bool>,
-    /// The keyboard's way back to whoever had it as the Library took it.
     back: FocusReturn,
-    /// How it closed, said by its key, a section's or Escape; any other close is a choice in it
-    /// or another surface taking over.
     closed: Option<Close>,
 }
 
@@ -73,8 +46,6 @@ pub(in crate::shell) fn bind(cx: &mut App) {
     ]);
 }
 
-/// Who ran a command, by where it came from (`Shell::run`): a key in the UI or the page, a click in
-/// the sidebar, or the app.
 fn by(from: &str) -> By {
     match from {
         "ui" | "page" => By::Keyboard,
@@ -84,8 +55,6 @@ fn by(from: &str) -> By {
 }
 
 impl Shell {
-    /// Runs a command that opens the Library or shows one of its sections, whose field or first
-    /// card then takes the keyboard, or closes it. `from` is where its key came from (`run`).
     pub(in crate::shell) fn library_command(
         &mut self,
         from: &str,
@@ -102,8 +71,6 @@ impl Shell {
         keys.closed = (open && !self.library_open).then(|| Close::new(Why::Toggled, by(from)));
     }
 
-    /// Escape closes the Library, giving the keyboard back as its key does, unless it was an input
-    /// method's, composing in its field (dismissal's rule).
     pub(in crate::shell) fn escape_library(&mut self, cx: &mut Context<Self>) {
         let search = (self.library.as_ref()).map(|library| library.search.clone());
         let Some(close) = Close::escape_from(&search, cx) else {
@@ -113,9 +80,6 @@ impl Shell {
         self.set_library(false, cx);
     }
 
-    /// Before the frame's drawn: gives the section shown the keyboard a command asked for, ends
-    /// Spaces' ring once something else has the keyboard, and gives the keyboard back as the
-    /// Library closes.
     pub(super) fn step_library_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids: Vec<u64> = self.spaces.iter().map(|space| space.id).collect();
         let first = ids.first().copied();
@@ -125,13 +89,10 @@ impl Shell {
         let (search, cards) = (library.search.focus_handle(cx), library.cards.clone());
         let keys = &mut self.library_keys;
         let asked = std::mem::take(&mut keys.asked) && self.library_open;
-        // Who has the keyboard as the Library takes it: the page, if the key came from it, as
-        // GPUI's focus doesn't see the page's, else the UI's focus.
         if let Some(from_page) = keys.opened.take().filter(|_| asked) {
             keys.back = FocusReturn::remember(from_page, window, cx);
         }
         if asked {
-            // The page may have the keyboard.
             self.take_keyboard(cx);
         }
         let Some(library) = &mut self.library else {
@@ -148,18 +109,14 @@ impl Shell {
         } else if library.keyed_card.is_some() && !cards.is_focused(window) {
             library.keyed_card = None;
         }
-        // A Space gone, by the user, the app or an agent, gives its card's ring to the card that
-        // took its place.
         if let Some(card) = library.keyed_card {
             library.keyed_card = crate::list_keys::took_place(&card, &library.cards_seen, &ids);
             library.cards_seen = ids;
         } else {
             library.cards_seen.clear();
         }
-        // A click elsewhere ends the rows' ring, as the field's keys move it.
         if library.keyed_row.is_some() && !search.is_focused(window) {
             library.keyed_row = None;
-            // check/screen-reader.sh reads this line.
             log!("browser: library rows ring ended");
         }
         if let Some(card) = library.keyed_card.filter(|_| asked) {
@@ -168,38 +125,25 @@ impl Shell {
         if self.library_open {
             return;
         }
-        // The field and cards go with the Library. Its key or Escape gives the keyboard back to
-        // whoever had it. Otherwise the window takes it, where Tab rings the sidebar, and not the
-        // page: a click on a row may be opening another, whose page the choice gives the keyboard,
-        // and a click elsewhere took it already, so it closed as the keyboard left it.
         let LibraryKeys { back, closed, .. } = std::mem::take(&mut self.library_keys);
         let close = closed.unwrap_or(Close::new(Why::FocusLeft, By::Code));
         let fallback = self.focus_handle.clone();
         match back.give_back(close, &[&search, &cards], &fallback, window, cx) {
-            // The tab shown may have changed since, by a key for another tab or Space: an agent's
-            // page the user doesn't hold never gets the keyboard from a key in the UI.
             Returned::Page if self.shows_agents_page() => {
                 log!("browser: library kept the keyboard from an agent's page");
             }
             Returned::Page => {
                 self.browser.focus_page(cx);
-                // check.sh reads this line.
                 log!("browser: library gave the keyboard back to the page");
             }
             Returned::Left | Returned::Opener | Returned::Fallback => {}
         }
     }
 
-    /// Whether the core shows an agent's page, or a task's watched is still drawn: agents' Spaces
-    /// are never the window's own, so only those are theirs. The Library's key closes the task's
-    /// area as it closes, while the core still shows the task's page, so the window keeps the
-    /// keyboard, a page the user holds from the agent too.
     fn shows_agents_page(&self) -> bool {
         self.task_core != 0 || self.agent_page().is_some()
     }
 
-    /// Spaces' cards, taking their keys while they have the keyboard. An assistive app reads them
-    /// as Spaces, and, as they have the keyboard, the ringed card.
     pub(super) fn with_card_keys(
         &self,
         cards: Stateful<gpui::Div>,
@@ -219,8 +163,6 @@ impl Shell {
             .on_action(cx.listener(|shell, _: &CardShow, _, cx| shell.card_show(cx)))
     }
 
-    /// A Space's card as an assistive app reads it, by the Space's name, and with the ring while
-    /// the keys are on it.
     pub(super) fn card_keyed(
         &self,
         card: Stateful<gpui::Div>,
@@ -245,9 +187,6 @@ impl Shell {
         })
     }
 
-    /// The Library, where Tab and Shift+Tab go over its controls in reading order and round
-    /// again: the section buttons, Back, the search field or Spaces' cards, Filter and the list's
-    /// buttons. The rows are the field's, on ↓ and ↑, as the command bar's suggestions are.
     pub(super) fn with_stops(&self, panel: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         panel
             .key_context(PANEL)
@@ -255,8 +194,6 @@ impl Shell {
             .on_action(cx.listener(|_, _: &PreviousStop, window, cx| window.focus_prev(cx)))
     }
 
-    /// One of the Library's controls as a Tab stop, read by `name`, ringed while the keys have
-    /// it. Return and Space press it, as a click does.
     pub(super) fn stop(
         &self,
         control: Stateful<gpui::Div>,
@@ -271,7 +208,6 @@ impl Shell {
             .focus_visible(self.stop_ring())
     }
 
-    /// The ring round a control the keys have, the rows' and cards' colour, inside its edge.
     pub(super) fn stop_ring(&self) -> impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement {
         let color = self.palette.plate(KEYED);
         move |style| {
@@ -285,8 +221,6 @@ impl Shell {
         }
     }
 
-    /// Tab or Shift+Tab from the window while the Library is open, as after a click on it: the
-    /// keyboard goes where the Library's key puts it, its field or Spaces' first card.
     pub(in crate::shell) fn tab_into_library(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.library_open || self.library.is_none() {
             return false;
@@ -296,7 +230,6 @@ impl Shell {
         true
     }
 
-    /// The search field, taking the keys that go over the list's rows.
     pub(super) fn with_row_keys(
         &self,
         field: Stateful<gpui::Div>,
@@ -307,15 +240,11 @@ impl Shell {
             .on_action(cx.listener(|shell, _: &RowDown, _, cx| shell.row_step(true, cx)))
             .on_action(cx.listener(|shell, _: &RowUp, _, cx| shell.row_step(false, cx)))
             .on_action(cx.listener(|shell, _: &RowOpen, _, cx| shell.row_open(cx)))
-            // The field's own menu keys, ⇧F10 and the menu key, as the sidebar's rows have them,
-            // are the ringed row's while one is ringed.
             .capture_action(
                 cx.listener(|shell, _: &crate::text_input::OpenMenu, _, cx| shell.row_menu(cx)),
             )
     }
 
-    /// The rows the ring goes over, in order: each by its line in the list and, in Media, its
-    /// tile's column.
     fn row_stops(&self) -> Vec<(usize, usize)> {
         let Some(library) = &self.library else {
             return Vec::new();
@@ -340,15 +269,12 @@ impl Shell {
         stops
     }
 
-    /// Whether the step at `step` of the past task at `past` opens to show what it did.
     pub(super) fn past_step_opens(&self, past: usize, step: usize) -> bool {
         (self.agent_history.get(past))
             .and_then(|past| past.steps.get(step))
             .is_some_and(|each| !each.url.is_empty())
     }
 
-    /// Down or up from the field: rings the next row or the one before, wrapping at the ends as the
-    /// command bar's keys do, from the first or the last while none is ringed.
     fn row_step(&mut self, down: bool, cx: &mut Context<Self>) {
         let stops = self.row_stops();
         let Some(library) = &mut self.library else {
@@ -368,13 +294,10 @@ impl Shell {
         let (line, column) = stops[next];
         library.keyed_row = Some((line, column));
         library.list.scroll_to_reveal_item(line);
-        // check.sh waits for this line.
         log!("browser: library row keyed {line} {column}");
         cx.notify();
     }
 
-    /// Rings the list's `rows`th row as ↓ from the field does, for the preview, once the list
-    /// has rows: whether it had.
     pub fn preview_ring_library_row(&mut self, rows: usize, cx: &mut Context<Self>) -> bool {
         if self.row_stops().is_empty() {
             return false;
@@ -385,7 +308,6 @@ impl Shell {
         true
     }
 
-    /// Whether the ring is on `item`'s row, or on its tile at `column` in Media.
     pub(super) fn row_keyed(&self, item: Item, column: usize) -> bool {
         self.library.as_ref().is_some_and(|library| {
             library
@@ -394,8 +316,6 @@ impl Shell {
         })
     }
 
-    /// A row of the list, or a tile of Media's, as an assistive app reads it, an option of the
-    /// list named as the live region names it, selected while the ring is on it, which then draws.
     pub(super) fn library_row(
         &self,
         row: Stateful<gpui::Div>,
@@ -419,7 +339,6 @@ impl Shell {
                         return;
                     };
                     if drawn.replace(Some(bounds)) != Some(bounds) {
-                        // tools/parity.sh waits for this line.
                         log!(
                             "browser: library row ring at {:.0} {:.0} {:.0} {:.0}",
                             f32::from(bounds.origin.x),
@@ -443,8 +362,6 @@ impl Shell {
         })
     }
 
-    /// What a screen reader says for the row at `item`, or its tile at `column`: its title, or
-    /// its address or name where it has none.
     pub(super) fn row_name(&self, item: Item, column: usize) -> SharedString {
         let titled = |title: &SharedString, or: &SharedString| match title.is_empty() {
             true => or.clone(),
@@ -485,8 +402,6 @@ impl Shell {
         name.unwrap_or_default()
     }
 
-    /// What the live region says as the ring moves: the ringed row's name and where it stands
-    /// among the rows, as the command bar's says its selected suggestion.
     pub(super) fn row_said(&self) -> Option<String> {
         let keyed = self.library.as_ref()?.keyed_row?;
         let stops = self.row_stops();
@@ -501,9 +416,6 @@ impl Shell {
         ))
     }
 
-    /// A live region that says the ringed row as the ring moves, a polite one, as the command
-    /// bar's says its selected suggestion: the field keeps the keyboard, so a screen reader would
-    /// say nothing of the row otherwise.
     pub(super) fn rows_announcer(&self) -> impl IntoElement + use<> {
         let said = self.row_said();
         div()
@@ -517,7 +429,6 @@ impl Shell {
             .a11y_synthetic_children(|builder| builder.parent_node().set_live(Live::Polite))
     }
 
-    /// Return from the field: does what a click on the ringed row does, and ends the ring.
     fn row_open(&mut self, cx: &mut Context<Self>) {
         let Some(library) = &mut self.library else {
             return;
@@ -529,12 +440,10 @@ impl Shell {
             return;
         };
         let bounds = library.row_drawn.take();
-        // Where a click on it would be: Peek grows from there, and a menu opens under it.
         let at = bounds.map(|bounds| bounds.center()).unwrap_or_default();
         let under = bounds
             .map(|bounds| point(bounds.left(), bounds.bottom()))
             .unwrap_or_default();
-        // check.sh waits for this line.
         log!("browser: library row opened {line} {column}");
         cx.notify();
         match item {
@@ -578,7 +487,6 @@ impl Shell {
                     return;
                 };
                 let (id, held, state) = (each.id, each.held, each.state);
-                // As a click on its row: a held file's choices are in its menu.
                 if held {
                     self.download_menu(id, under, cx);
                 } else if state == DownloadState::Done {
@@ -604,10 +512,6 @@ impl Shell {
         }
     }
 
-    /// ⇧F10 or the menu key from the field with a row ringed: the row's menu under it, as a
-    /// right-click on it shows, with the keyboard on its first item, as the sidebar's keys do. The
-    /// ring stays, so Escape from the menu leaves it on the row. A row with no menu shows none, as
-    /// a right-click on it does; with no row ringed, the field shows its own.
     fn row_menu(&mut self, cx: &mut Context<Self>) {
         let Some(library) = &self.library else {
             return;
@@ -652,14 +556,11 @@ impl Shell {
             Item::Heading(_) | Item::Day(_) | Item::Clear | Item::PastSite(_) => None,
         };
         if shown.is_some() {
-            // check.sh waits for this line.
             log!("browser: library row menu {line} {column}");
-            // After the host's own deferred show, where overlays open for a shortcut.
             cx.defer(crate::menu::highlight_first);
         }
     }
 
-    /// Moves the ring to the next card along or back, stopping at the ends.
     fn card_step(&mut self, along: bool, cx: &mut Context<Self>) {
         let ids: Vec<u64> = self.spaces.iter().map(|space| space.id).collect();
         let Some(library) = &mut self.library else {
@@ -680,7 +581,6 @@ impl Shell {
         }
     }
 
-    /// Return: shows the ringed card's Space, as a click on the card does.
     fn card_show(&mut self, cx: &mut Context<Self>) {
         let Some(card) = self
             .library
@@ -701,7 +601,6 @@ mod tests {
 
     use crate::shell::{Command, Folders, Section, Shell, commands::bind_keys, recorder::Recorder};
 
-    /// A window on Space 1 of three, a tab showing, the Library to open on `section`.
     fn window(
         section: Section,
         cx: &mut TestAppContext,
@@ -743,7 +642,6 @@ mod tests {
         run_from(shell, command, "test", cx);
     }
 
-    /// Runs `command` for a key from `from`, "page" for one the page handed back.
     fn run_from(shell: &Entity<Shell>, command: Command, from: &str, cx: &mut VisualTestContext) {
         shell.update(cx, |shell, cx| {
             shell.run(command, from, cx);
@@ -752,7 +650,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// The Library's motion and the sidebar's fade at their ends.
     fn settle(shell: &mut Shell) {
         shell.library_motion = None;
         shell.sidebar_fade = None;
@@ -762,8 +659,6 @@ mod tests {
         cx.update(|window, cx| shell.read(cx).focus_handle.is_focused(window))
     }
 
-    /// What has the keyboard, as a screen reader reads it: its role and name, or, inside it, the
-    /// active one's.
     fn keyed(cx: &mut VisualTestContext) -> (Role, String) {
         let tree = cx.a11y_tree().expect("GPUI built a tree");
         let (_, node) = (tree.nodes.iter())
@@ -772,8 +667,6 @@ mod tests {
         (node.role(), node.label().unwrap_or_default().to_string())
     }
 
-    /// The ring goes over each row that opens, in the list's order, and over Media's tiles in
-    /// reading order, past headings, Agents' Clear and a past task's sites, wrapping at the ends.
     #[gpui::test]
     fn the_rows_ring_goes_in_reading_order(cx: &mut TestAppContext) {
         use crate::shell::library::{Item, Medium};
@@ -800,8 +693,6 @@ mod tests {
         assert_eq!(went, [(2, 0), (2, 1), (2, 2), (4, 0), (2, 0), (4, 0)]);
     }
 
-    /// The Library's key gives History's search field the keyboard, taking it from the page, and
-    /// the window takes it back as the Library closes. A section's own command gives its field it.
     #[gpui::test]
     fn the_librarys_key_gives_its_search_field_the_keyboard(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -817,15 +708,12 @@ mod tests {
         );
     }
 
-    /// Opened by its key from the page, the Library gives the page the keyboard back as its key or
-    /// a section's closes it, or Escape does, and the window's UI lets it go (#3313).
     #[gpui::test]
     fn the_page_gets_the_keyboard_back_as_a_key_closes_the_library(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
         let focused_page = |host: &Recorder| host.take().contains(&"focus page".to_owned());
         run_from(&shell, Command::ViewDownloads, "page", cx);
         assert_eq!(keyed(cx), (Role::TextInput, "Search downloads".into()));
-        // Another section's key keeps the Library open, and the page's turn for the keyboard.
         run(&shell, Command::ViewArchive, cx);
         assert!(
             !focused_page(&host),
@@ -857,9 +745,6 @@ mod tests {
         assert!(focused_page(&host), "escape didn't give the page it back");
     }
 
-    /// Escape while an input method composes in the search field is the composition's: the Library
-    /// stays open, its field keeping the keyboard and the marked text, and once the method has
-    /// dropped it, the next Escape closes the Library.
     #[gpui::test]
     fn escape_while_composing_keeps_the_library(cx: &mut TestAppContext) {
         use gpui::EntityInputHandler as _;
@@ -902,10 +787,6 @@ mod tests {
         assert!(root_keyed(&shell, cx));
     }
 
-    /// Tab goes over the Library's controls in reading order and round again: from the field to
-    /// the section rows, each a tab of the Sections list, and on to Back and the field, and
-    /// Shift+Tab goes the other way. ↓ moves along the sections, and Return shows the one the keys
-    /// are on, which keeps them (#3238).
     #[gpui::test]
     fn tab_goes_over_the_librarys_controls(cx: &mut TestAppContext) {
         let (shell, _, cx) = window(Section::Archive, cx);
@@ -923,7 +804,6 @@ mod tests {
             (Role::Tab, "Downloads".into()),
             "↑ left the first section"
         );
-        // Pressed and let go, as a keyboard sends it: Return clicks on the release.
         cx.simulate_keystrokes("enter");
         let keystroke = gpui::Keystroke::parse("enter").unwrap();
         cx.update(|window, cx| {
@@ -943,7 +823,6 @@ mod tests {
         assert_eq!(keyed(cx), (Role::Tab, "Downloads".into()));
         cx.simulate_keystrokes("down");
         assert_eq!(keyed(cx), (Role::Tab, "History".into()));
-        // Escape closes the Library from any of its stops, not only the field.
         cx.simulate_keystrokes("escape");
         shell.update(cx, |shell, _| settle(shell));
         cx.run_until_parked();
@@ -953,8 +832,6 @@ mod tests {
         );
     }
 
-    /// Opened by a click, the Library leaves the keyboard with the window, and Tab or Shift+Tab
-    /// from there goes to its field, where its key puts it, not to the sidebar under it.
     #[gpui::test]
     fn tab_from_the_window_goes_into_the_open_library(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -976,9 +853,6 @@ mod tests {
         assert_eq!(keyed(cx), (Role::TextInput, "Search history".into()));
     }
 
-    /// Closed as a click closes it, the Library opened from the page gives the window the
-    /// keyboard: the click went where the user wants it. Opened from the UI, its key gives the UI
-    /// the keyboard back, never the page.
     #[gpui::test]
     fn a_click_or_the_uis_key_never_gives_the_page_the_keyboard(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -997,7 +871,6 @@ mod tests {
         assert!(root_keyed(&shell, cx));
     }
 
-    /// The archive's tabs `ids`, for a Library opened on History.
     fn archive(shell: &Entity<Shell>, ids: &[u64], cx: &mut VisualTestContext) {
         let tab = |id: u64| crate::shell::Archived {
             id,
@@ -1012,9 +885,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// The menu keys from the field, ⇧F10 and the menu key, open the ringed row's menu under it,
-    /// as a right-click on the row does. Its close leaves the ring on the row and the keyboard in
-    /// the field, where ↓ goes on. With no row ringed, they open the field's own menu, as before.
     #[gpui::test]
     fn the_menu_keys_open_the_ringed_rows_menu(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -1075,8 +945,6 @@ mod tests {
         );
     }
 
-    /// Opened by its key, the Library's empty search field has the keyboard, and ⌘Z after Clear
-    /// Archive brings the tabs back, as its toast offers, and ⇧⌘Z clears them again (#3306).
     #[gpui::test]
     fn z_in_the_empty_field_undoes_clear_archive(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -1098,9 +966,6 @@ mod tests {
         assert_eq!(host.take_edits(), ["archive clear as 9002"]);
     }
 
-    /// With text in the Library's search field and no toast offering it, ⌘Z stops at the field,
-    /// so typing never undoes what's out of sight, here a tab deleted from the archive before the
-    /// search, once the toast that offered its undo has gone.
     #[gpui::test]
     fn z_with_text_in_the_field_undoes_nothing(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -1110,7 +975,6 @@ mod tests {
         assert_eq!(host.take_edits(), ["archive remove 7 as 9001"]);
         cx.simulate_input("ex");
         cx.run_until_parked();
-        // The toast's time is up.
         host.undo_toast.borrow_mut().take();
         cx.simulate_keystrokes("cmd-z");
         assert!(
@@ -1126,9 +990,6 @@ mod tests {
         assert_eq!(text.as_deref(), Some("ex"));
     }
 
-    /// A key for another tab can show another of the user's pages while the Library is open, and
-    /// the Library's key then gives that page the keyboard. An agent's page watched is task_area's
-    /// test.
     #[gpui::test]
     fn the_page_shown_since_gets_the_keyboard(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -1150,9 +1011,6 @@ mod tests {
         assert!(host.take().contains(&"focus page".to_owned()));
     }
 
-    /// Searched for and deleted from the archive, a tab comes back with ⌘Z while the toast that
-    /// offers it shows, with the search's text still in the field: the toast is in sight and
-    /// promises the key (#3307). ⇧⌘Z, which no toast offers, still stops at the field.
     #[gpui::test]
     fn z_with_text_in_the_field_undoes_what_the_toast_offers(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -1182,8 +1040,6 @@ mod tests {
         assert_eq!(text.as_deref(), Some("ex"));
     }
 
-    /// Opened by a swipe, or set open as the gesture does, the Library leaves the keyboard where
-    /// it was.
     #[gpui::test]
     fn a_swipe_moves_no_keyboard(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
@@ -1192,8 +1048,6 @@ mod tests {
         assert!(!host.take().contains(&"focus ui".to_owned()));
     }
 
-    /// A Space going with its card ringed, here by the app, gives the ring to the card that took
-    /// its place, the next, else the one before (#4108).
     #[gpui::test]
     fn a_ringed_card_gone_gives_the_ring_to_the_card_in_its_place(cx: &mut TestAppContext) {
         let (shell, _, cx) = window(Section::Spaces, cx);
@@ -1227,9 +1081,6 @@ mod tests {
         );
     }
 
-    /// In Spaces, which has no field, the ring goes on the first card, read by its Space's name;
-    /// left and right move it along the cards, stopping at the ends, and return shows its Space.
-    /// Escape closes the Library.
     #[gpui::test]
     fn spaces_rings_its_first_card(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Spaces, cx);
@@ -1274,7 +1125,6 @@ mod tests {
         );
     }
 
-    /// Pressed and let go, as a keyboard sends it: a button clicks on the release.
     fn press(key: &'static str, cx: &mut VisualTestContext) {
         cx.simulate_keystrokes(key);
         let keystroke = gpui::Keystroke::parse(key).unwrap();
@@ -1285,20 +1135,15 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// Whether a screen reader finds a button named `name`.
     fn has_button(name: &str, cx: &mut VisualTestContext) -> bool {
         let tree = cx.a11y_tree().expect("GPUI built a tree");
         (tree.nodes.iter())
             .any(|(_, node)| node.role() == Role::Button && node.label().as_deref() == Some(name))
     }
 
-    /// With no Boards, the list offers New Board (#3575): Tab from the search field reaches it,
-    /// read as "New Board" without its key, and Space, Return or a click asks the core for a Board,
-    /// as New Board's key does, closing the Library so the new row's name field takes the keyboard.
     #[gpui::test]
     fn the_empty_boards_list_s_new_board_makes_one_from_the_keys(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Boards, cx);
-        // A click leaves the keyboard in the search field, where the Library put it.
         for (made, key) in [(1, "space"), (2, "enter"), (3, "click")] {
             run(&shell, Command::ViewLibrary, cx);
             assert_eq!(keyed(cx), (Role::TextInput, "Search boards".into()));
@@ -1344,8 +1189,6 @@ mod tests {
         }
     }
 
-    /// A search that matches no Board keeps "No Boards match." and offers no New Board: the list
-    /// isn't empty, the search is.
     #[gpui::test]
     fn a_search_matching_no_board_offers_no_new_board(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Boards, cx);

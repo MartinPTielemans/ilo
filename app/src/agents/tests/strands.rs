@@ -1,7 +1,3 @@
-//! A thread's strands (helpers.rs): a run of the thread's assistant of its own, with the thread's
-//! tools but its own, counted toward the most a thread starts, whose last message answers the
-//! call that started it, and which ends with its thread.
-
 use super::kept::{Run, after};
 use super::*;
 use crate::agents::runner::{Cli, Failure, Out};
@@ -11,7 +7,6 @@ use crate::agents::tier::Tier;
 use crate::agents::wall::{Wall, WallFor};
 use crate::tokens::agents::helpers::MOST;
 
-/// The thread starts a strand for `goal`: its call, which waits on the strand.
 fn strand(
     run: &Run,
     thread: &str,
@@ -27,19 +22,16 @@ fn strand(
     )
 }
 
-/// The thread's answer when a strand's run ended badly for `reason` (AP29).
 fn ended(reason: &str) -> String {
     format!("The helper ended: {reason} Check what's already done and finish its part yourself.")
 }
 
-/// The thread's name, as its strands' answers say it.
 fn name_of(run: &Run, thread: &str, cx: &mut TestAppContext) -> String {
     (run.agents).read_with(cx, |agents, _| {
         agents.task(thread).unwrap().name.to_string()
     })
 }
 
-/// The strand `strand`'s run says `out`.
 fn said(run: &Run, strand: &str, out: Out, cx: &mut TestAppContext) {
     let event = runner::Event {
         agent: strand.into(),
@@ -53,7 +45,6 @@ fn strands(run: &Run, thread: &str, cx: &mut TestAppContext) -> Vec<String> {
     (run.agents).read_with(cx, |agents, _| agents.strands_of(thread))
 }
 
-/// The limits of ilo's lines about the thread's helpers, in its conversation's order.
 fn stops(run: &Run, thread: &str, cx: &mut TestAppContext) -> Vec<HelpersLimit> {
     (run.ilo_lines(thread, cx).into_iter())
         .filter_map(|kind| match kind {
@@ -81,7 +72,6 @@ fn a_strands_id_is_its_threads_with_a_number() {
     assert!(is_task("task-3-1"));
 }
 
-/// A strand has every tool of its thread's but the thread's own, and the thread has `strand`.
 #[test]
 fn a_strands_tools_leave_out_the_threads_own() {
     let (thread, strand) = (tools::names("task-3"), tools::names("task-3-1"));
@@ -104,8 +94,6 @@ fn a_strand_starts_as_its_threads_assistant_with_its_tools_alone(cx: &mut TestAp
     let answer = strand(&run, &thread, "Find the fare on the first result", cx);
     let id = format!("{thread}-1");
     assert_eq!(strands(&run, &thread, cx), [id.clone()]);
-    // Its run is the thread's assistant's, with nothing of Claude's own, and its goal its message.
-    // It starts while the thread's own run may still be starting, so either may be numbered first.
     let goal = "Find the fare on the first result";
     let (args, first) = [run.ran(1), run.ran(2)]
         .into_iter()
@@ -118,7 +106,6 @@ fn a_strand_starts_as_its_threads_assistant_with_its_tools_alone(cx: &mut TestAp
         assert!(!allowed.contains(&format!("__{own}")), "{allowed}");
     }
     assert_eq!(first, goal);
-    // It may call while it runs, and its call waits on it.
     assert!(answer.try_recv().is_err());
     let none = call(
         &run.agents,
@@ -146,7 +133,6 @@ fn a_strands_last_message_answers_its_call(cx: &mut TestAppContext) {
         ("The fare is 42 euros.", false)
     );
     assert!(strands(&run, &thread, cx).is_empty());
-    // Ended, it calls no more, and nothing it said is the thread's.
     let gone = call(&run.agents, &id, "list_tabs", json!({}), cx);
     assert_eq!(gone.recv().unwrap().text, "This agent isn't connected.");
     assert_eq!(run.state(&thread, cx), State::Working);
@@ -172,8 +158,6 @@ fn a_strand_that_fails_answers_with_what_went_wrong(cx: &mut TestAppContext) {
     assert_eq!(run.state(&thread, cx), State::Working);
 }
 
-/// A strand's run that started with tools of its assistant's own ends, and its thread is told
-/// so in the AP17 sentence, with what to do next (AP29), and goes on.
 #[gpui::test]
 fn a_strand_with_tools_of_its_own_ends_and_its_thread_is_told(cx: &mut TestAppContext) {
     let run = Run::new("strand-not-our-tools", cx);
@@ -193,8 +177,6 @@ fn a_strand_with_tools_of_its_own_ends_and_its_thread_is_told(cx: &mut TestAppCo
     assert_eq!(run.state(&thread, cx), State::Working);
 }
 
-/// The call past the most a thread starts for a message of the user's is refused, starts
-/// nothing, and stops that turn with one line of ilo's (S1).
 #[gpui::test]
 fn the_strand_past_most_is_refused_and_starts_nothing(cx: &mut TestAppContext) {
     let run = Run::new("strand-most", cx);
@@ -218,7 +200,6 @@ fn the_strand_past_most_is_refused_and_starts_nothing(cx: &mut TestAppContext) {
     assert!(started.iter().all(|answer| answer.try_recv().is_err()));
 }
 
-/// Its thread's turn ends, and each strand of it with it, its call answered as stopped.
 #[gpui::test]
 fn a_strand_ends_with_its_thread(cx: &mut TestAppContext) {
     let run = Run::new("strand-ends", cx);
@@ -233,13 +214,10 @@ fn a_strand_ends_with_its_thread(cx: &mut TestAppContext) {
         (Some(tools::Kind::Stopped), STOPPED)
     );
     assert!(strands(&run, &thread, cx).is_empty());
-    // What its run says after is no one's.
     said(&run, &id, Out::Said("The fare is 42 euros.".into()), cx);
     assert_eq!(run.state(&thread, cx), State::Stopped);
 }
 
-/// A strand that calls a strand of its own (S2), or one of its thread's own tools (S3), stops
-/// the thread, with one line of ilo's that says which.
 #[gpui::test]
 fn a_strand_calling_what_it_hasnt_stops_its_thread(cx: &mut TestAppContext) {
     for (tool, limit) in [
@@ -265,8 +243,6 @@ fn a_strand_calling_what_it_hasnt_stops_its_thread(cx: &mut TestAppContext) {
     }
 }
 
-/// A strand's search that names no tab opens a page that's the strand's own: the thread's trace
-/// has one line for the strand, under the name its thread gave it, on that page.
 #[gpui::test]
 fn a_strands_search_opens_a_page_of_its_own(cx: &mut TestAppContext) {
     let run = Run::new("strand-searches", cx);
@@ -304,7 +280,6 @@ fn a_strands_search_opens_a_page_of_its_own(cx: &mut TestAppContext) {
     assert_eq!(strands, [("Find the fare".to_string(), Some(30))]);
 }
 
-/// A strand's start leaves its thread an entry in the activity log that names the strand.
 #[gpui::test]
 fn a_strands_start_is_its_threads_entry(cx: &mut TestAppContext) {
     let run = Run::new("strand-start-entry", cx);
@@ -326,7 +301,6 @@ fn a_strands_start_is_its_threads_entry(cx: &mut TestAppContext) {
             })
             .collect()
     });
-    // A row for each strand, never a count, and none keeps its goal.
     let row = |strand: u32| {
         let strand = format!("{thread}-{strand}");
         (thread.clone(), "Started a strand".to_string(), strand)
@@ -338,8 +312,6 @@ fn a_strands_start_is_its_threads_entry(cx: &mut TestAppContext) {
     assert!(!kept, "an entry kept a strand's goal");
 }
 
-/// Each entry a strand's call leaves is its thread's, at its thread's access, and names the
-/// strand; its thread's own name none.
 #[gpui::test]
 fn a_strands_entries_name_it_beside_its_thread(cx: &mut TestAppContext) {
     let run = Run::new("strand-entries", cx);
@@ -380,8 +352,6 @@ fn a_strands_entries_name_it_beside_its_thread(cx: &mut TestAppContext) {
     );
 }
 
-/// A strand has its thread's NO_ANSWER to call or say something, on its thread's own timer: one
-/// that doesn't ends, its call answered as its thread's turn would be, and the thread goes on.
 #[gpui::test]
 fn a_strand_that_never_answers_ends_as_its_thread_would(cx: &mut TestAppContext) {
     use crate::agents::task::NO_ANSWER;
@@ -409,11 +379,8 @@ fn a_strand_that_never_answers_ends_as_its_thread_would(cx: &mut TestAppContext)
     assert_eq!(run.state(&thread, cx), State::Working);
 }
 
-/// Each box a stand-in for the system's was asked for: the folder and config of the run it was
-/// for, by their names, and whether that run keeps its conversation.
 type Boxes = std::rc::Rc<std::cell::RefCell<Vec<(String, String, bool)>>>;
 
-/// A thread started where the system boxes each run in, whose boxes a stand-in puts up.
 fn boxed(name: &str, cx: &mut TestAppContext) -> (Run, Boxes, String) {
     let run = Run::new(name, cx);
     let boxes = Boxes::default();
@@ -421,7 +388,6 @@ fn boxed(name: &str, cx: &mut TestAppContext) -> (Run, Boxes, String) {
     (run.agents).update(cx, |agents, _| {
         agents.tasks.box_available = Some(Ok(()));
         agents.tasks.wall = Some(std::rc::Rc::new(move |wall: &WallFor| {
-            // As the system's box resolves them, each strand's folder is there before its box.
             assert!(
                 wall.task_dir.is_dir(),
                 "the strand's folder is made before its box"
@@ -435,8 +401,6 @@ fn boxed(name: &str, cx: &mut TestAppContext) -> (Run, Boxes, String) {
     (run, boxes, thread)
 }
 
-/// A strand runs in a box of its own, made for its own folder and config, which hold its token,
-/// never for its thread's, and keeps nothing.
 #[gpui::test]
 fn a_strands_box_is_its_own(cx: &mut TestAppContext) {
     let (run, boxes, thread) = boxed("strand-boxed", cx);
@@ -449,8 +413,6 @@ fn a_strands_box_is_its_own(cx: &mut TestAppContext) {
     assert_eq!(strands(&run, &thread, cx), [id]);
 }
 
-/// A change of its thread's level ends no strand: its box is the same at every level, so the
-/// strand goes on and no box is asked for again.
 #[gpui::test]
 fn a_change_of_level_ends_no_strand(cx: &mut TestAppContext) {
     let (run, boxes, thread) = boxed("strand-level", cx);
@@ -467,8 +429,6 @@ fn a_change_of_level_ends_no_strand(cx: &mut TestAppContext) {
     assert_eq!(run.state(&thread, cx), State::Working);
 }
 
-/// Each strand's line has its time from its start, and it stops as that strand ends while the
-/// other's goes on (screen 4c).
 #[gpui::test]
 fn a_strands_time_runs_from_its_start_and_stops_as_it_ends(cx: &mut TestAppContext) {
     let run = Run::new("strand-times", cx);
@@ -493,8 +453,6 @@ fn a_strands_time_runs_from_its_start_and_stops_as_it_ends(cx: &mut TestAppConte
     assert_eq!(times(cx), [(true, true), (true, false)]);
 }
 
-/// A strand's call, once answered, ends its step on its thread's trace, with why it failed: on
-/// either road the answer comes in the strand's own name (#4538).
 #[gpui::test]
 fn a_strands_answer_ends_its_step_on_its_threads_trace(cx: &mut TestAppContext) {
     let run = Run::new("strand-answered", cx);

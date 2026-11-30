@@ -1,9 +1,4 @@
 #!/bin/bash
-# Builds ilo's Flatpak, app.ilo.browser, from the prod build `app/build.sh prod` makes on the prebuilt
-# Linux engine, into app/build/ilo.flatpak, a bundle that fetches its runtime from Flathub. It needs
-# flatpak and flatpak-builder, and puts the runtime, SDK and Chromium base in the user's install.
-# Try it with `flatpak install --user app/build/ilo.flatpak` and `flatpak run app.ilo.browser`.
-# Usage: tools/flatpak.sh
 set -euo pipefail
 app=$(cd "$(dirname "$0")/../app" && pwd)
 [ "$(uname -s)" = Linux ] || { echo "A Flatpak builds on Linux." >&2; exit 1; }

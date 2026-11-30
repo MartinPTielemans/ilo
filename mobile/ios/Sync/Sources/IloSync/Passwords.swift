@@ -1,29 +1,17 @@
-// The account's saved passwords: Chromium's PASSWORDS type
-// (components/sync/protocol/password_specifics.proto), which the account's computers keep under
-// the same keys as the Spaces. Each stays on the phone as the server sent it, encrypted, and is
-// decrypted in memory when a page asks. PasswordWrite.swift is how the phone saves one.
-
 import Foundation
 
-/// A password entity as the account has it: sync_pb.PasswordSpecifics' `encrypted`, untouched.
 struct PasswordRecord: Codable, Equatable, Sendable {
   var version: Int64
   var encrypted: EncryptedData
-  /// The server's id for the entity and when it was made, which a commit that changes it
-  /// gives back. Nil on one an earlier ilo kept, until it's downloaded again.
   var id: String?
   var created: Int64?
 }
 
-/// What the phone reads of sync_pb.PasswordSpecificsData, by the fields' numbers there.
 struct PasswordForm: Equatable {
-  /// PasswordSpecificsData.Scheme: 0 is a page's form, 1 and 2 HTTP authentication, 4 a
-  /// username with no password.
   var scheme = 0
   var realm = ""
   var username = ""
   var password = ""
-  /// A site the user said never to save for, which holds no login.
   var blocked = false
   var federation = ""
   var created: Int64 = 0
@@ -46,15 +34,11 @@ struct PasswordForm: Equatable {
     }
   }
 
-  /// Whether this is a login a page's form can be filled with: not a "never save" entry, a
-  /// federated sign-in, HTTP authentication or an Android app's.
   var fills: Bool {
     scheme == 0 && !blocked && !password.isEmpty && federation.isEmpty
       && (realm.hasPrefix("https://") || realm.hasPrefix("http://"))
   }
 
-  /// A page's sign-on realm as Chromium writes one for a form: the scheme, the host and a port
-  /// that isn't the scheme's own, then "/". Nil for what isn't a web page.
   static func realm(of page: URL) -> String? {
     guard let scheme = page.scheme?.lowercased(), scheme == "https" || scheme == "http",
       var host = page.host(percentEncoded: true)?.lowercased(), !host.isEmpty
@@ -66,32 +50,26 @@ struct PasswordForm: Equatable {
 }
 
 extension SavedLogin {
-  /// Whether `page` is at the site this login was saved for: the same scheme, host and port.
   public func isFor(_ page: URL?) -> Bool {
     page.flatMap(PasswordForm.realm) == realm
   }
 
-  /// The site as a page's script reads its own `location.origin`.
   public var origin: String {
     realm.hasSuffix("/") ? String(realm.dropLast()) : realm
   }
 }
 
 extension Account: IloPasswords {
-  /// The password entities of an answer. Whatever isn't one the phone can keep is passed over.
   func applyPasswords(_ response: SyncResponse) {
     var passwords = state.passwords ?? [:]
     for update in response.updates where update.serverTag == nil {
       guard let hash = update.hash else { continue }
       if update.deleted {
-        // A deletion may come without its type, and a hash is of one type only.
         passwords[hash] = nil
         continue
       }
       guard update.isPassword else { continue }
       if let known = passwords[hash], update.version <= known.version, known.id != nil { continue }
-      // One with no ciphertext isn't an account's with a passphrase: what the phone had of it is
-      // no longer the account's, so that goes too.
       passwords[hash] = update.password.map {
         PasswordRecord(version: update.version, encrypted: $0, id: update.id, created: update.created)
       }
@@ -112,19 +90,14 @@ extension Account: IloPasswords {
   }
 
   struct LoginIndex {
-    /// The logins by realm, most recently used first and one for each username.
     var logins: [String: [IndexedLogin]] = [:]
-    /// The realms the user said never to save a password for.
     var never: Set<String> = []
   }
 
-  /// A login decrypted, if the phone has its key and it reads as a password's data: what the
-  /// phone wrote and hasn't sent, over what the account has.
   func form(_ hash: String) -> PasswordForm? {
     login(hash).flatMap { keys?.decrypt($0) }.flatMap(PasswordForm.init)
   }
 
-  /// Usernames only: a password is decrypted again when one is asked for.
   func index() -> LoginIndex {
     if let loginIndex { return loginIndex }
     var found = LoginIndex()

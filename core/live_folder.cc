@@ -65,14 +65,11 @@ constexpr net::NetworkTrafficAnnotationTag kLiveFolder =
           "Only for a Live Folder the user made, or a hover card the user rests on."
       })");
 
-// How long a list is waited for. Not a timer that asks again: a request that hangs ends, failed,
-// so the app may ask again on what the user does next.
 constexpr base::TimeDelta kTimeout = base::Seconds(30);
 
 constexpr std::array<live_folder::List, 2> kLists = {live_folder::List::kReviewRequests,
                                                      live_folder::List::kCreated};
 
-// A profile's fetch of a source's lists, until both have come.
 struct Fetch {
   std::array<std::unique_ptr<network::SimpleURLLoader>, kLists.size()> loaders;
   std::array<std::optional<live_folder::Answer>, kLists.size()> answers;
@@ -89,14 +86,11 @@ live_folder::SharedFetches& Shared() {
   return *shared;
 }
 
-// The folders waiting on an answer, each once: one made plain while it waits leaves.
 std::set<bc_id>& Waiting() {
   static base::NoDestructor<std::set<bc_id>> waiting;
   return *waiting;
 }
 
-// The folder's Space's profile, which is the user's own, loaded, and not off the record; else
-// null, never another profile the Space's falls back to.
 Profile* ProfileOf(const Space& space) {
   if (space.agent() || space.own()) {
     return nullptr;
@@ -114,7 +108,6 @@ void Report(bc_id folder,
             int answer,
             base::Time answered,
             const std::vector<live_folder::Item>& items) {
-  // The rows are the user's account's, so nothing of them is logged, here or by the app.
   if (!Host().folder_live_answered) {
     return;
   }
@@ -131,18 +124,14 @@ void Report(bc_id folder,
                               answered.InMillisecondsSinceUnixEpoch(), rows.data(), rows.size());
 }
 
-// Answers the folder that asked with |asked|'s session, unless it was made plain since.
 void Deliver(bc_id folder, const std::string& asked, const live_folder::Kept& kept) {
   if (!Waiting().erase(folder)) {
     return;
   }
-  // Made plain, deleted or moved to an agent's Space while it waited: nobody asked for this.
   const Space* space = Space::HoldingFolder(folder);
   if (!space || !space->FolderLive(folder)) {
     return;
   }
-  // Moved while it waited to a Space on another profile, or one not loaded: it fails rather than
-  // give that Space rows from the session it was asked with.
   const std::string now = ProfileOf(*space) ? space->profile() : std::string();
   const live_folder::Outcome outcome = live_folder::OutcomeOf(kept.answers, asked, now);
   Report(folder, static_cast<int>(outcome.kind), kept.answered, outcome.items);
@@ -158,7 +147,6 @@ void Answered(const live_folder::SharedFetches::Key& key,
   Fetch& fetch = it->second;
   const std::unique_ptr<network::SimpleURLLoader> loader = std::move(fetch.loaders[list]);
   const network::mojom::URLResponseHead* head = loader->ResponseInfo();
-  // A redirect fails the request (kError), so an answer is the site's own, at the address asked.
   const bool came =
       loader->NetError() == net::OK && body && head && head->headers &&
       head->headers->response_code() == 200 &&
@@ -180,9 +168,6 @@ std::unique_ptr<network::SimpleURLLoader> Ask(live_folder::List list) {
   request->url = live_folder::ListUrl(list);
   request->method = net::HttpRequestHeaders::kGetMethod;
   request->headers.SetHeader(net::HttpRequestHeaders::kAccept, "application/json");
-  // As the user's own visit to the site: its cookies, the site as the first party, and never a
-  // redirect. The HTTP cache is neither read nor written, so no answer, and none of its rows,
-  // stays on disk.
   request->credentials_mode = network::mojom::CredentialsMode::kInclude;
   request->mode = network::mojom::RequestMode::kSameOrigin;
   request->redirect_mode = network::mojom::RedirectMode::kError;
@@ -199,7 +184,6 @@ std::unique_ptr<network::SimpleURLLoader> Ask(live_folder::List list) {
   return loader;
 }
 
-// Asks the site for |key|'s lists on |profile|'s session.
 void Start(const live_folder::SharedFetches::Key& key, Profile* profile) {
   scoped_refptr<network::SharedURLLoaderFactory> factory =
       profile->GetDefaultStoragePartition()->GetURLLoaderFactoryForBrowserProcess();
@@ -207,14 +191,13 @@ void Start(const live_folder::SharedFetches::Key& key, Profile* profile) {
   for (size_t list = 0; list < kLists.size(); ++list) {
     fetch.loaders[list] = Ask(kLists[list]);
   }
-  // Each loader answers a task later at the soonest, after both have started.
   for (size_t list = 0; list < kLists.size(); ++list) {
     fetch.loaders[list]->DownloadToString(factory.get(), base::BindOnce(&Answered, key, list),
                                           live_folder::kMaxBytes);
   }
 }
 
-}  // namespace
+}
 
 void FetchSourceLists(Profile* profile,
                       int source,
@@ -233,8 +216,6 @@ void FetchLiveFolder(bc_id folder, bool refresh) {
   }
   Profile* profile = ProfileOf(*space);
   if (!profile) {
-    // Its profile isn't loaded: the fetch fails, a task later, as one that went would. No lists
-    // fails in OutcomeOf even if the profile has loaded by then.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&Deliver, folder, space->profile(),
                                   live_folder::Kept{.answered = base::Time::Now()}));
@@ -247,4 +228,4 @@ void DropLiveFolderFetch(bc_id folder) {
   Waiting().erase(folder);
 }
 
-}  // namespace browser_core
+}

@@ -1,14 +1,3 @@
-//! Drags from other apps onto the UI, as host_take_drops says.
-//! Under X11 (freedesktop.org's XDND, version 5), a source hands its drag to the top-level window
-//! under the pointer, which is Chromium's, whose Aura hands drops only to pages, and Chromium's own
-//! drags go to the deepest named window, which may be the UI's. So the XdndProxy of each browser
-//! window and of its UI's windows names a window of the app's, which takes the drag where the UI is
-//! and hands it on to Chromium's window where a page is. Chromium answers whichever window its
-//! messages say they come from, so the proxy stands in for the source there, and passes Chromium's
-//! answers back.
-//! Under Wayland the compositor hands a drag to the surface under the pointer, the page's
-//! Chromium's and the UI's GPUI's, whose data device hands it here (`take_embedder_drops`).
-
 use std::{
     cell::{Cell, RefCell},
     ffi::{CString, c_int, c_void},
@@ -56,7 +45,6 @@ x11rb::atom_manager! {
 type Dragged =
     extern "C" fn(*mut c_void, c_int, f64, f64, *const platform::host_dragged, usize) -> bool;
 
-/// The app's own connection, the proxy window on it, and the atoms.
 struct Proxy {
     connection: RustConnection,
     root: xproto::Window,
@@ -64,29 +52,21 @@ struct Proxy {
     atoms: Atoms,
 }
 
-/// Where a drag is: over the UI's window in a browser window, at a point in its pixels, or over
-/// the pages of the browser window whose top-level window is Chromium's.
 #[derive(Clone, Copy)]
 enum Over {
     Ui(xproto::Window, i16, i16),
     Page(xproto::Window),
 }
 
-/// The drag over one of the app's windows.
 struct Drag {
     source: xproto::Window,
-    /// The window the source's messages name, which its answers name too.
     target: xproto::Window,
-    /// The source's XdndEnter, which Chromium hears as the drag reaches a page.
     enter: [u32; 5],
     types: Vec<xproto::Atom>,
     over: Option<Over>,
-    /// What it carries once read, its URLs and whether each is a file's, or the app's tab.
     items: Option<Vec<(String, bool)>>,
     tab: u64,
     asked: bool,
-    /// Over the UI before the items were read: the answer waits for them, as a source waits for
-    /// one before it says more.
     waiting: bool,
 }
 
@@ -102,11 +82,8 @@ pub extern "C" fn host_take_drops(dragged: Dragged) {
     gpui_linux::take_embedder_drops(&TYPES, dropped);
 }
 
-/// The type of a tab host_drag_tab drags, this process's id and the tab's, which the UI takes only
-/// from this process.
 const TAB_TYPE: &str = "application/x-ilo-tab";
 
-/// The app's tab `data` carries, as host_drag_tab writes it, else 0.
 fn tab_of(data: &[u8]) -> u64 {
     let text = String::from_utf8_lossy(data);
     let mut words = text.split_whitespace();
@@ -118,7 +95,6 @@ fn tab_of(data: &[u8]) -> u64 {
     }
 }
 
-/// The types the UI reads a drag as: the app's own tab, its links and files, else its text.
 const TYPES: [&str; 5] = [
     TAB_TYPE,
     "text/uri-list",
@@ -127,7 +103,6 @@ const TYPES: [&str; 5] = [
     "text/plain",
 ];
 
-/// A drag under Wayland, over the UI in the browser window whose surface is `view`.
 fn dropped(
     view: *mut c_void,
     drag: gpui_linux::EmbedderDrag,
@@ -154,7 +129,6 @@ fn dropped(
         }
         gpui_linux::EmbedderDrag::Dropped => {
             let taken = carries && tell(view, platform::DRAG_DROP, x, y, &items, tab);
-            // After a drop too, as the Mac's draggingEnded, which the UI keeps.
             tell(view, DRAG_LEFT, x, y, &[], 0);
             taken
         }
@@ -183,7 +157,6 @@ fn proxy() -> Option<Rc<Proxy>> {
         &CreateWindowAux::new(),
     ))
     .ok()?;
-    // A proxy names itself, which sources check so as not to follow a stale one.
     (connection.change_property32(
         PropMode::REPLACE,
         window,
@@ -216,7 +189,6 @@ fn proxy() -> Option<Rc<Proxy>> {
     Some(proxy)
 }
 
-/// Takes the drags over the browser window whose UI's window is `ui_view`, under X11.
 pub(crate) fn take(ui_view: *mut c_void) {
     let Some(proxy) = proxy() else { return };
     let connection = &proxy.connection;
@@ -224,7 +196,6 @@ pub(crate) fn take(ui_view: *mut c_void) {
     let Some(tree) = connection.query_tree(ui).ok().and_then(|c| c.reply().ok()) else {
         return;
     };
-    // Chromium's window holds the UI's by now; the root's proxy would take every app's drags.
     if tree.parent == tree.root {
         return;
     }
@@ -241,7 +212,6 @@ pub(crate) fn take(ui_view: *mut c_void) {
     pump();
 }
 
-/// Handles what the X server has sent the proxy, and what it read while waiting for a reply.
 fn pump() {
     let Some(proxy) = PROXY.with_borrow(Clone::clone) else {
         return;
@@ -265,13 +235,11 @@ fn send(proxy: &Proxy, to: xproto::Window, kind: xproto::Atom, data: [u32; 5]) {
     _ = proxy.connection.flush();
 }
 
-/// Sends Chromium's window `page` the source's message, as from the proxy.
 fn to_page(proxy: &Proxy, page: xproto::Window, kind: xproto::Atom, mut data: [u32; 5]) {
     data[0] = proxy.window;
     send(proxy, page, kind, data);
 }
 
-/// Answers the source, as the window it sent to.
 fn to_source(proxy: &Proxy, drag: &Drag, kind: xproto::Atom, mut data: [u32; 5]) {
     data[0] = drag.target;
     send(proxy, drag.source, kind, data);
@@ -290,7 +258,6 @@ fn handle(proxy: &Proxy, message: &ClientMessageEvent) {
                 .collect(),
             _ => type_list(proxy, data[0]),
         };
-        // Chromium reads the list from the window the drag says it comes from.
         _ = (proxy.connection).change_property32(
             PropMode::REPLACE,
             proxy.window,
@@ -317,7 +284,6 @@ fn handle(proxy: &Proxy, message: &ClientMessageEvent) {
         Some(Over::Page(page)) => Some(page),
         _ => None,
     };
-    // Chromium's answers, from the page's window, which go back to the source.
     if kind == atoms.XdndStatus || kind == atoms.XdndFinished {
         let from_page = page == Some(data[0]);
         if from_page {
@@ -361,7 +327,6 @@ fn handle(proxy: &Proxy, message: &ClientMessageEvent) {
         match drag.over {
             Some(Over::Page(page)) => {
                 to_page(proxy, page, kind, data);
-                // Until Chromium says it's finished.
                 DRAG.set(Some(drag));
             }
             Some(Over::Ui(ui, x, y)) => {
@@ -369,7 +334,6 @@ fn handle(proxy: &Proxy, message: &ClientMessageEvent) {
                     .items
                     .as_ref()
                     .is_some_and(|items| tell_ui(ui, platform::DRAG_DROP, x, y, items, drag.tab));
-                // After a drop too, as the Mac's draggingEnded, which the UI keeps.
                 tell_ui(ui, DRAG_LEFT, x, y, &[], 0);
                 let action = if taken { atoms.XdndActionCopy } else { 0 };
                 to_source(
@@ -386,8 +350,6 @@ fn handle(proxy: &Proxy, message: &ClientMessageEvent) {
 
 const DRAG_LEFT: c_int = 1;
 
-/// Tells whichever of the UI and Chromium the drag was over that it left, unless it's still `over`
-/// that, and Chromium that it came if it's over a page now.
 fn leave(proxy: &Proxy, drag: &mut Drag, over: Option<Over>) {
     let page = |over: Option<Over>| match over {
         Some(Over::Page(page)) => Some(page),
@@ -408,8 +370,6 @@ fn leave(proxy: &Proxy, drag: &mut Drag, over: Option<Over>) {
     }
 }
 
-/// The browser window at (`x`, `y`) on the root, and whether it's the UI there or a page, as the X
-/// server picks the window under the pointer: the UI's window's shape leaves holes for the pages.
 fn locate(proxy: &Proxy, x: i16, y: i16) -> Option<Over> {
     let connection = &proxy.connection;
     let at = |window: xproto::Window| {
@@ -426,7 +386,6 @@ fn locate(proxy: &Proxy, x: i16, y: i16) -> Option<Over> {
         WINDOWS.with_borrow(|windows| windows.iter().map(|w| w.ui_view as usize as u32).collect());
     uis.into_iter().find_map(|ui| {
         let toplevel = connection.query_tree(ui).ok()?.reply().ok()?.parent;
-        // A window manager's frame holds Chromium's window.
         let mut window = toplevel;
         while window != top {
             let tree = connection.query_tree(window).ok()?.reply().ok()?;
@@ -460,7 +419,6 @@ fn type_list(proxy: &Proxy, source: xproto::Window) -> Vec<xproto::Atom> {
         .unwrap_or_default()
 }
 
-/// The first of TYPES the drag has.
 fn wanted(proxy: &Proxy, drag: &Drag) -> Option<xproto::Atom> {
     let atoms = &proxy.atoms;
     [
@@ -474,7 +432,6 @@ fn wanted(proxy: &Proxy, drag: &Drag) -> Option<xproto::Atom> {
     .find(|kind| drag.types.contains(kind))
 }
 
-/// Asks the source for what the drag carries, as `kind`, which comes in a SelectionNotify.
 fn ask_items(proxy: &Proxy, kind: xproto::Atom, time: u32) {
     _ = proxy.connection.convert_selection(
         proxy.window,
@@ -486,7 +443,6 @@ fn ask_items(proxy: &Proxy, kind: xproto::Atom, time: u32) {
     _ = proxy.connection.flush();
 }
 
-/// Reads what the drag carries, which the source has put in `property`, or none if it's NONE.
 fn read_items(proxy: &Proxy, property: xproto::Atom) {
     let reply = (property != x11rb::NONE)
         .then(|| {
@@ -520,9 +476,6 @@ fn read_done(proxy: &Proxy, items: Vec<(String, bool)>, tab: u64) {
     });
 }
 
-/// The links and files in `data`, a URI list or text, as the Mac's HostUIView reads them: the
-/// files a URI list holds, else its links, else the text, trimmed, which the UI opens only if it's
-/// a link.
 fn items(uri_list: bool, data: &[u8]) -> Vec<(String, bool)> {
     let text = String::from_utf8_lossy(data);
     if uri_list {
@@ -548,7 +501,6 @@ fn items(uri_list: bool, data: &[u8]) -> Vec<(String, bool)> {
     }
 }
 
-/// Tells the UI the drag is over it, and the source whether a drop there would open something.
 fn answer(proxy: &Proxy, drag: &Drag) {
     let Some(Over::Ui(ui, x, y)) = drag.over else {
         return;
@@ -557,7 +509,6 @@ fn answer(proxy: &Proxy, drag: &Drag) {
     let taken = (drag.tab != 0 || !items.is_empty())
         && tell_ui(ui, platform::DRAG_OVER, x, y, items, drag.tab);
     let action = if taken { proxy.atoms.XdndActionCopy } else { 0 };
-    // Bit 1 asks for each move, as the UI's drop line follows the pointer.
     to_source(
         proxy,
         drag,
@@ -566,7 +517,6 @@ fn answer(proxy: &Proxy, drag: &Drag) {
     );
 }
 
-/// Calls the UI's `dragged` for the UI's window `ui`, at (`x`, `y`) in its pixels.
 fn tell_ui(
     ui: xproto::Window,
     phase: c_int,
@@ -580,8 +530,6 @@ fn tell_ui(
     tell(ui as usize as *mut c_void, phase, x, y, items, tab)
 }
 
-/// Calls the UI's `dragged` for the UI's view `view`, at (`x`, `y`) in its points, with the links
-/// and files the drag carries, or the app's `tab` if it isn't 0.
 fn tell(
     view: *mut c_void,
     phase: c_int,

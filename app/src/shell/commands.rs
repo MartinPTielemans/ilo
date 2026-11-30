@@ -1,6 +1,3 @@
-//! The browser's commands: their names, their keys and where the command bar offers
-//! them, and what each does, run from a key, a menu, the command bar or the page.
-
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
@@ -31,301 +28,153 @@ use super::{
     trace, translate, user_keys,
 };
 
-/// A browser command, from a key or the sidebar.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Command {
     NewTab,
-    /// Opens the command bar on the open tabs alone, the Space shown's first, to switch to one.
     SearchTabs,
-    /// Opens another window on the same Spaces.
     NewWindow,
-    /// Opens a private window, in the profile's off-the-record session.
     NewPrivateWindow,
-    /// Opens a Little ilo window, Arc's Little Arc, for the user's Space shown.
     NewLittleWindow,
-    /// Opens a Blank Window, Arc's: one list of tabs that aren't kept or shown in other windows.
     NewBlankWindow,
-    /// A Little ilo window's ⌘O: its page goes to the main window, live.
     OpenInMainWindow,
-    /// Closes the window, its tabs going to the window in front of the others.
     CloseWindow,
     EditUrl,
     CloseTab,
-    /// Reopens the Today tab closed last.
     ReopenClosedTab,
     NextTab,
     PreviousTab,
-    /// The tab shown before this one, and on while ⌃ is held.
     RecentTab,
-    /// The same walk, backwards.
     RecentTabBack,
-    /// The tab at this index in sidebar order.
     SelectTab(usize),
     SelectLastTab,
-    /// Pins the selected tab, or unpins it.
     TogglePin,
-    /// Makes the selected tab a favorite, as its menu's Add to Favorites does.
     FavoriteTab,
-    /// Copies the selected tab, with its history, under it, as its menu's Duplicate Tab does.
     DuplicateTab,
-    /// Shows the selected tab's row with its name in a field, as its menu's Rename Tab does.
     RenameTab,
-    /// Makes a folder at the bottom of the pinned tabs, and names it.
     NewFolder,
-    /// Closes every folder of the Space shown.
     CollapseFolders,
-    /// Hides the pinned rows of the Space shown but the tab shown's, as a closed folder does.
     CollapsePinned,
-    /// Shows them again.
     ExpandPinned,
-    /// Opens every folder of the Space shown.
     ExpandFolders,
-    /// Shows the sidebar's row of the tab shown: opens its folders and scrolls the list to it.
     RevealTab,
-    /// Gives the sidebar the keyboard, its arrows moving over the rows (sidebar_keys.rs).
     FocusSidebar,
-    /// Gives the newest of the task's ilo lines the keyboard, or with the keyboard on it, gives it
-    /// back (conversation/ilo_keys.rs).
     FocusAgentQuestion,
-    /// Off the Mac, rings the footer's menu control, which Return opens, as Chrome's F10 rings its
-    /// menu button (menu_keys.rs).
     FocusMenu,
-    /// Loads the selected pinned tab's pinned URL.
     BackToPinnedUrl,
-    /// Loads the pinned URL of each pinned tab of the Space shown that's away from it, as Arc's
-    /// Reset all tabs in this Space does.
     ResetSpaceTabs,
-    /// Mutes the selected tab, or unmutes it.
     ToggleMute,
-    /// Turns Chrome's Battery Saver off until the computer's plugged in, while it's on (#686).
     TurnOffBatterySaver,
-    /// Translates the page shown into the user's language on the device, where it's in another
-    /// (#671).
     TranslatePage,
-    /// Puts the translated page's own words back, as Arc's Use Original does.
     UseOriginal,
-    /// Mutes every tab of the window (`true`), or unmutes them all: Arc's Mute All Tabs.
     MuteAll(bool),
-    /// Puts the window full screen, or takes it out, as View's Enter Full Screen does.
     ToggleFullScreen,
-    /// Arc's View › Exit (⎋): takes the window out of full screen, and a page full screen with
-    /// it, as Exit Full Screen does.
     Exit,
-    /// Closes the Today tabs of the Space shown, but the one shown.
     Clear,
-    /// Brings each site's Today tabs in the Space shown together, at its first tab's place
-    /// (`crate::sort_by_site`).
     SortBySite,
-    /// Sorts the Space shown's today's tabs into folders, as a click on the broom does
-    /// (Browser::start_broom, #4252): the user's alone, so no agent tool runs it.
     SortIntoFolders,
-    /// Undoes the last thing the user did that lost or moved something (`Shell::undo`).
     Undo,
-    /// Does again what Undo undid.
     Redo,
-    /// Copies the selected tab's URL.
     CopyUrl,
-    /// Copies a Markdown link to the selected tab: its title, then its URL.
     CopyMarkdownLink,
-    /// Opens the web link on the clipboard as a new tab.
     PasteUrlAsTab,
-    /// Shares the selected tab's page through the system's share sheet.
     Share,
     Find,
-    /// Opens the Site Controls for the selected tab's site, or closes them.
     SiteControls,
-    /// Opens the selected tab's Cast dialog, or closes it.
     Cast,
-    /// Starts capture mode over the selected tab's page, or leaves it.
     CapturePortion,
-    /// Captures all of the selected tab's page, beyond its view, and copies it.
     CaptureFullPage,
-    /// Opens Portrait Mode's card for the page the URL field shows, or closes it (portrait.rs).
     CapturePortrait,
-    /// Portrait Mode on the background kept, without the card, as ⌥ on Site Controls' Capture
-    /// Full Page runs it. Not in the command bar, which has the card.
     CapturePortraitNow,
     FindNext,
     FindPrevious,
-    /// Scrolls the page to its selection.
     JumpToSelection,
     Back,
     Forward,
     Reload,
-    /// Reloads without the cache.
     ForceReload,
-    /// Deletes the page's site's cache, then reloads without the cache.
     ClearCacheAndRefresh,
-    /// Deletes the page's site's cookies, then reloads.
     ClearCookiesAndRefresh,
     Stop,
-    /// Zooms the page's site to 100 %.
     ActualSize,
     ZoomIn,
     ZoomOut,
-    /// Opens the page's source in a tab under it.
     ViewSource,
-    /// Asks where to save the page, and saves it.
     SavePage,
-    /// Shows print preview for the page.
     Print,
-    /// Opens the page's DevTools, or closes them.
     DevTools,
-    /// Opens the page's DevTools picking an element.
     InspectElements,
-    /// Opens the page's DevTools at the console, or closes them there.
     JavaScriptConsole,
-    /// Opens Chrome's Task Manager.
     TaskManager,
-    /// Starts recording a trace of the whole browser, or stops it and asks where to save it.
     RecordTrace,
-    /// Keeps the window over other apps' windows, or lets it go back among them (Arc's Window ›
-    /// Stay On Top).
     StayOnTop,
-    /// Moves the sidebar to the window's other side, Settings' Sidebar position, in every window.
-    /// The command bar's alone, with no key (#2375).
     MoveSidebar,
-    /// Turns Developer Mode on or off for the page's site.
     ToggleDeveloperMode,
-    /// Opens Chrome's extensions page in a new tab.
     ManageExtensions,
-    /// Opens the Web Store in a new tab, as Dia's Add Extension… does.
     AddExtension,
     NewSpace,
-    /// Shows the Space shown with its name in a field.
     RenameSpace,
-    /// Opens the theme picker for the Space shown, as its menu's Edit Theme Color… does.
     EditTheme,
-    /// Saves the Space shown's pinned tabs, folders and Today tabs as Markdown links.
     ExportSpace,
-    /// Puts the Space shown in this profile, or with none in a new one.
     ChangeProfile(Option<u64>),
-    /// Brings back the shown Space's profile's sidebar from its backup taken at this time, in
-    /// milliseconds since 1970, once the user confirms.
     RestoreSidebar(u64),
-    /// Lists the shown profile's sidebar backups in ilo's menu, to restore one as Help's does:
-    /// the way in where there's no menu bar.
     RestoreEarlierSidebar,
-    /// The Space at this index in the switcher.
     SelectSpace(usize),
-    /// Moves the tab shown to this Space, as the tab menu's Move to does.
     MoveToSpace(u64),
-    /// Pins the tab shown and moves it to this Space, at the bottom of its pinned tabs.
     PinToSpace(u64),
-    /// Opens this folder of the Space shown, with the folders it's in, and scrolls to it.
     OpenFolder(u64),
-    /// Pins the tab shown, or the rows chosen, at the bottom of this folder of the Space shown, as
-    /// their menu's Add to Folder › does.
     MoveToFolder(u64),
-    /// Runs the action of the extension with this id (`extensions::id_number`) on the tab shown,
-    /// as the Extensions menu does.
     RunExtension(u128),
     NextSpace,
     PreviousSpace,
-    /// Hides the docked sidebar, or shows it.
     ToggleSidebar,
-    /// Opens the Library, or closes it.
     ViewLibrary,
-    /// Opens the Library on the archive.
     ViewArchive,
     ClearArchive,
-    /// Asks how far back, then deletes the pages the window's profile visited since (#4084).
     ClearHistory,
-    /// Opens the Library on the downloads, or closes it there.
     ViewDownloads,
-    /// Opens the Library on its media, or closes it there.
     ViewMedia,
-    /// Opens the Library on its agents' past tasks, or closes it there.
     ViewAgents,
-    /// Opens the card for a Boost of the site of the page shown, which has none yet (#695).
     NewBoost,
-    /// Opens the card of the Boost of the site of the page shown.
     EditBoost,
-    /// Opens the Library on the profile's Boosts, or closes it there.
     ViewBoosts,
-    /// Opens the Library on the profile's Boards, or closes it there.
     ViewBoards,
-    /// Opens the command bar over a new pane beside the pages shown, for a split view.
     AddSplit,
-    /// Opens a new document in the notes service the Space's profile picks (`crate::notes`), in a
-    /// tab, as Arc's New Note does.
     NewNote,
-    /// The same, in a split view with the tab shown.
     NewNoteSplit,
-    /// Makes a Board in the Space's profile and opens it in a pinned tab, with its row's name in
-    /// a field to type over, as New Folder names a folder (#3073).
     NewBoard,
-    /// Copies the Board shown into a Board of its own, named as a copy, in a new tab (#3406).
     DuplicateBoard,
-    /// Closes the split view's focused page.
     CloseSplitPane,
-    /// Takes the split view's focused page out of it, to show alone.
     SeparatePane,
-    /// Takes every page of the split view out of it, and shows the focused one alone.
     SeparateSplit,
-    /// Puts the split view's pages in the opposite order.
     FlipSplit,
-    /// Stacks the split view's pages top to bottom, or puts them back side by side.
     ChangeOrientation,
-    /// Gives the split view's focused page the card, leaving the others 220 pt each.
     ExpandSplit,
-    /// Swaps the split view's focused page with the one on its left, or on its right.
     MovePaneLeft,
     MovePaneRight,
-    /// Focuses the split view's page right of the focused one, or left of it.
     NextPane,
     PreviousPane,
-    /// Focuses the split view's page at this place from the left, as Arc's ⌃⇧1–⌃⇧4 do.
     FocusPane(usize),
-    /// Opens Chrome's history page in a new tab.
     ViewHistory,
-    /// Opens Chromium's search engines page in a new tab, where the profile's site searches are
-    /// added and edited: each a name, a keyword and a URL with %s for the query.
     SiteSearchSettings,
-    /// Opens Chrome's Clear browsing data dialog in a new tab, for the Space's profile, as Arc's
-    /// Settings › Profiles does for each profile.
     ClearBrowsingData,
-    /// Opens the Settings window, or brings it to the front.
     Settings,
-    /// Opens the Settings window on its Shortcuts tab.
     KeyboardShortcuts,
-    /// Opens the Settings window on its About tab: the version, the engine's and the credits.
     About,
-    /// Asks the updater to look, or says where the update stands, in a build that updates itself.
     CheckForUpdates,
-    /// Opens the Settings window on its Import tab.
     Import,
-    /// Opens the Settings window on its Passwords tab, with the Space's profile's logins.
     Passwords,
-    /// Opens Chrome's autofill dropdown at the field of the page that has the keyboard, as a click
-    /// in the field does, or with no field there, Settings › Passwords, as Edit › AutoFill's
-    /// Contact… and Credit Card… do.
     AutoFill,
-    /// The same, its dropdown with every login the profile has, as Chrome's Select Password and
-    /// Edit › AutoFill › Passwords… do.
     AutoFillPasswords,
-    /// Plays a new profile's first launch again.
     Welcome,
-    /// Gives every window this appearance where its Space's theme doesn't choose one, in place of
-    /// the system's (View › Appearance).
     Appearance(Appearance),
-    /// Opens a new issue on the bug report form in a tab, its version and system fields filled
-    /// with the build's details. Nothing is sent until the user submits it.
     ReportProblem,
-    /// Copies the build's details: the version, the engine's, the system's and the chip.
     CopyBuildInfo,
-    /// Opens the site's help in a tab.
     HelpCenter,
-    /// Opens the site's release notes in a tab.
     WhatsNew,
-    /// Opens the site's privacy policy in a tab.
     PrivacyPolicy,
     Quit,
 }
 
-/// The browser's shortcuts (docs/ux-spec.md › Keyboard): the keystroke, with modifiers in the order
-/// ctrl, alt, shift, cmd, its command, and whether it's reserved. As in Chrome, reserved ones reach
-/// the browser before the page sees them, and the others only if the page doesn't keep them.
 pub(super) const SHORTCUTS: &[(&str, Command, bool)] = &[
     ("cmd-t", Command::NewTab, true),
     ("cmd-w", Command::CloseTab, true),
@@ -340,8 +189,6 @@ pub(super) const SHORTCUTS: &[(&str, Command, bool)] = &[
     ("cmd-,", Command::Settings, false),
     ("alt-cmd-down", Command::NextTab, true),
     ("alt-cmd-up", Command::PreviousTab, true),
-    // Arc's ⌘} and ⌘{, Chrome's too. GPUI names them by their character and a page by the key with
-    // shift, as ⌃⇧] below.
     ("shift-cmd-]", Command::NextTab, true),
     ("shift-cmd-}", Command::NextTab, true),
     ("shift-cmd-[", Command::PreviousTab, true),
@@ -364,8 +211,6 @@ pub(super) const SHORTCUTS: &[(&str, Command, bool)] = &[
     ("cmd-g", Command::FindNext, false),
     ("shift-cmd-g", Command::FindPrevious, false),
     ("cmd-j", Command::JumpToSelection, false),
-    // The first is the one the menu shows. ⇧2 is @ on US layouts, which GPUI names by its
-    // character and a page by the key with shift.
     ("shift-cmd-2", Command::CapturePortion, false),
     ("cmd-@", Command::CapturePortion, false),
     ("shift-cmd-@", Command::CapturePortion, false),
@@ -386,8 +231,6 @@ pub(super) const SHORTCUTS: &[(&str, Command, bool)] = &[
     ("shift-cmd-r", Command::ForceReload, false),
     ("cmd-.", Command::Stop, false),
     ("cmd-0", Command::ActualSize, false),
-    // The first is the one the menu shows. ⌘+ is ⇧⌘= on most layouts, which a page names either
-    // way, and ⌘= is Chrome's hidden second ⌘+.
     ("cmd-+", Command::ZoomIn, false),
     ("cmd-=", Command::ZoomIn, false),
     ("shift-cmd-=", Command::ZoomIn, false),
@@ -400,28 +243,17 @@ pub(super) const SHORTCUTS: &[(&str, Command, bool)] = &[
     ("f12", Command::DevTools, false),
     ("alt-cmd-c", Command::InspectElements, false),
     ("alt-cmd-j", Command::JavaScriptConsole, false),
-    // Chrome's off the Mac, where the Task Manager is a window of Chromium's own.
     ("shift-escape", Command::TaskManager, false),
-    // Arc's, unreserved: a page or field that uses ⌃D, as a Mac text field's forward delete,
-    // keeps it. Off the Mac it would be Alt+D, Chrome's, so it has none there.
     ("ctrl-d", Command::ToggleDeveloperMode, false),
     ("cmd-s", Command::ToggleSidebar, false),
-    // Chrome's key for moving the keyboard out of the page, unreserved as Chrome's is, as Arc's ⌘.
-    // is Stop Loading here.
     ("f6", Command::FocusSidebar, false),
-    // Chrome's Focus Inactive Popup, which gives its permission bubbles the keyboard: ⌥⇧⌘A on the
-    // Mac and Alt+Shift+A elsewhere (#3869). Unreserved, and kept from the page only while a task's
-    // conversation shows (conversation/ilo_keys.rs).
     ("alt-shift-cmd-a", Command::FocusAgentQuestion, false),
     ("ctrl-shift-a", Command::FocusAgentQuestion, false),
-    // Chrome's key for its menu button, unreserved as Chrome's is, off the Mac alone, whose menu
-    // bar has the system's own key.
     ("f10", Command::FocusMenu, false),
     ("shift-cmd-l", Command::ViewLibrary, false),
     ("shift-cmd-j", Command::ViewDownloads, false),
     ("cmd-y", Command::ViewHistory, false),
     ("shift-cmd-backspace", Command::ClearBrowsingData, false),
-    // ⌃+ is ⌃⇧= on most layouts, as ⌘+ is.
     ("ctrl-+", Command::AddSplit, false),
     ("ctrl-shift-=", Command::AddSplit, false),
     ("ctrl-shift-+", Command::AddSplit, false),
@@ -433,7 +265,6 @@ pub(super) const SHORTCUTS: &[(&str, Command, bool)] = &[
     ("ctrl-shift-}", Command::NextPane, false),
     ("ctrl-shift-[", Command::PreviousPane, false),
     ("ctrl-shift-{", Command::PreviousPane, false),
-    // A split view has at most four pages. GPUI may name the digit or what ⇧ makes of it.
     ("ctrl-shift-1", Command::FocusPane(0), false),
     ("ctrl-shift-!", Command::FocusPane(0), false),
     ("ctrl-shift-2", Command::FocusPane(1), false),
@@ -454,7 +285,6 @@ pub(super) const SHORTCUTS: &[(&str, Command, bool)] = &[
     ("ctrl-9", Command::SelectSpace(8), false),
 ];
 
-/// What turns Developer Mode the other way, for a page in it or not.
 pub(super) fn developer_mode_title(on: bool) -> &'static str {
     if on {
         DEVELOPER_MODE_OFF
@@ -463,7 +293,6 @@ pub(super) fn developer_mode_title(on: bool) -> &'static str {
     }
 }
 
-/// What turns a split the other way, for one `stacked` or side by side.
 pub(super) fn orientation_title(stacked: bool) -> &'static str {
     if stacked {
         CONVERT_HORIZONTAL
@@ -472,7 +301,6 @@ pub(super) fn orientation_title(stacked: bool) -> &'static str {
     }
 }
 
-/// The command bar's row for `command`, by its name, which `words` find too.
 const fn row(
     command: Command,
     words: &'static [&'static str],
@@ -480,9 +308,6 @@ const fn row(
     (command.title(), command, words)
 }
 
-/// The commands the command bar finds, with the words besides their names' that find them, in
-/// lowercase: Arc's bar's names and words where they're known, else its menus' names and ours
-/// (docs/ux-spec.md › Command bar › Commands). Among equal matches, the first here comes first.
 pub(super) const BAR_COMMANDS: &[(&str, Command, &[&str])] = &[
     (PIN_TAB, Command::TogglePin, &["unpin"]),
     row(Command::NextTab, &[]),
@@ -560,9 +385,7 @@ pub(super) const BAR_COMMANDS: &[(&str, Command, &[&str])] = &[
     row(Command::CloseSplitPane, &[]),
     row(Command::SeparatePane, &[]),
     row(Command::ExpandSplit, &[]),
-    // Dia's (docs/ux-spec.md › Split view).
     row(Command::FlipSplit, &[]),
-    // Arc's names, with Dia's among the words.
     (
         CONVERT_VERTICAL,
         Command::ChangeOrientation,
@@ -661,8 +484,6 @@ pub(super) const BAR_COMMANDS: &[(&str, Command, &[&str])] = &[
     row(Command::AddExtension, &[]),
     row(Command::NewSpace, &[]),
     row(Command::RenameSpace, &[]),
-    // Arc's bar's name, where its Space menu says Edit Theme Color…. "theme" finds it before the
-    // Appearance rows, whose "app theme" it finds as a later word.
     row(Command::EditTheme, &["theme", "color", "colour"]),
     row(Command::ExportSpace, &["save", "links", "backup"]),
     row(Command::RenameTab, &["title"]),
@@ -683,7 +504,6 @@ pub(super) const BAR_COMMANDS: &[(&str, Command, &[&str])] = &[
     row(Command::Settings, &["preferences"]),
     row(Command::KeyboardShortcuts, &["keys"]),
     row(Command::About, &["version", "credits", "licence"]),
-    // The app menu's, which Linux shows no bar for, and its name once an update is ready.
     (
         crate::updates::CHECK_FOR_UPDATES,
         Command::CheckForUpdates,
@@ -706,7 +526,6 @@ pub(super) const BAR_COMMANDS: &[(&str, Command, &[&str])] = &[
     row(Command::Quit, &[]),
 ];
 
-/// BAR_COMMANDS' names in lowercase, made once, since the bar matches them on every key.
 static LOWERCASE_NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
     BAR_COMMANDS
         .iter()
@@ -714,52 +533,35 @@ static LOWERCASE_NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
         .collect()
 });
 
-/// The most rows the command bar lists, five shown and the rest scrolled (Arc), so the most
-/// commands it's given.
 pub const BAR_ROWS: usize = 15;
 
-/// How well a command matches what's typed, the weakest first.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Match {
-    /// What's typed has its letters in the name in order, from a word's start.
     Letters,
-    /// A word of the name after its first, or of a keyword after its first, starts with it.
     Word,
-    /// One of its keywords starts with it.
     Keyword,
-    /// Its name starts with it.
     Name,
 }
 
-/// A command the command bar offers for what's typed.
 pub struct BarCommand {
     pub name: SharedString,
     pub command: Command,
-    /// The shortcut that runs it, as a menu shows it.
     pub shortcut: Option<SharedString>,
     pub matched: Match,
 }
 
-/// The most tabs the command bar lists before anything is typed (ours: Arc's limit isn't measured).
 pub const BAR_TABS_SHOWN: usize = 10;
 
-/// One of the Space's tabs, which the command bar lists before anything is typed, and puts first
-/// when what's typed starts its name.
 #[derive(Clone)]
 pub struct BarTab {
     pub tab: u64,
     pub title: SharedString,
     pub url: SharedString,
     pub favicon: Option<Arc<Image>>,
-    /// Whether its title is the name the user gave it, which counts more when what's typed starts
-    /// it, as Arc's custom title does.
     pub renamed: bool,
-    /// How much the user's switches to it count, which ranks the tabs matching what's typed.
     pub switched: f32,
 }
 
-/// One of the user's Spaces, which a Little ilo window's Spaces menu lists for its page to go to,
-/// with the mark Move to Space's menu shows it by.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BarSpace {
     pub space: u64,
@@ -767,7 +569,6 @@ pub struct BarSpace {
     pub swatch: crate::menu::Swatch,
 }
 
-/// The commands that do something now that match `typed`, best first.
 pub fn bar_commands(typed: &str, cx: &App) -> Vec<BarCommand> {
     let shell = key_shell(cx).and_then(|shell| shell.upgrade());
     let Some(shell) = shell else {
@@ -785,10 +586,6 @@ pub fn bar_commands(typed: &str, cx: &App) -> Vec<BarCommand> {
     with_named_ranked(found, typed, &named, keys, picks)
 }
 
-/// The commands of BAR_COMMANDS that match `typed`, best first and then in the table's order, at
-/// most BAR_ROWS, each with the name `named` gives it now, leaving out those it gives none. With
-/// nothing typed, as the command bar's commands-only list starts, it's all of them in the table's
-/// order.
 pub fn find_commands(
     typed: &str,
     keys: &UserKeys,
@@ -797,7 +594,6 @@ pub fn find_commands(
     find_ranked(typed, keys, None, named)
 }
 
-/// As `find_commands`, with equal matches ranked by the user's `picks` of them.
 fn find_ranked(
     typed: &str,
     keys: &UserKeys,
@@ -812,9 +608,6 @@ fn find_ranked(
                 true => Match::Letters,
                 false => match_of(lowercase, keywords, &typed)?,
             };
-            // "close" means the tab, as Arc lists Archive Tab above Close Window for it, and ↩ on
-            // the window's close would take every tab with it: Close Window comes before the
-            // suggestions only once what's typed goes past its first word.
             let first_word = matched == Match::Name && !typed.contains(' ');
             let matched = match command == Command::CloseWindow && first_word {
                 true => Match::Letters,
@@ -826,12 +619,8 @@ fn find_ranked(
     ranked(found, &typed, keys, picks)
 }
 
-/// A command bar row the browser names now: its name, the words that find it as hidden words do,
-/// such as what it's for, and its command.
 pub type NamedRow = (SharedString, Vec<SharedString>, Command);
 
-/// `found` with the rows of `rows` that match `typed`, ranked as `find_commands` ranks. None with
-/// nothing typed, so the commands-only list starts with the table's commands alone (ours).
 pub fn with_named_rows(
     found: Vec<BarCommand>,
     typed: &str,
@@ -864,9 +653,6 @@ fn with_named_ranked(
     ranked(found.chain(named).collect(), &typed, keys, picks)
 }
 
-/// `found` best first, equals by how much the user picked them, then in their order, at most
-/// BAR_ROWS unless nothing is `typed`, when it's the table's order alone, which the user learns by
-/// place.
 fn ranked(
     mut found: Vec<(Match, SharedString, Command)>,
     typed: &str,
@@ -875,8 +661,6 @@ fn ranked(
 ) -> Vec<BarCommand> {
     use std::cmp::Reverse;
     match picks.filter(|picks| !typed.is_empty() && !picks.is_empty()) {
-        // A score is never negative, so its bits order as it does. Stable, so equals keep the
-        // table's order.
         Some(picks) => {
             let now = usage::now();
             let picked = |name: &str| picks.score(name, now).to_bits();
@@ -893,7 +677,6 @@ fn ranked(
         .map(|(matched, name, command)| BarCommand {
             name,
             command,
-            // Exit is View › Exit's ⎋, which leaves full screen as it does, bound to no command.
             shortcut: (keys.label(command))
                 .or_else(|| (command == Command::Exit).then(|| keystroke_label("escape")))
                 .map(Into::into),
@@ -902,7 +685,6 @@ fn ranked(
         .collect()
 }
 
-/// How `name`, lowercase, or its `keywords` match `typed`, which is lowercase too, if they do.
 fn match_of(name: &str, keywords: &[&str], typed: &str) -> Option<Match> {
     let later_word = |text: &str| words(text).skip(1).any(|word| word.starts_with(typed));
     if name.starts_with(typed) {
@@ -926,21 +708,16 @@ fn match_of(name: &str, keywords: &[&str], typed: &str) -> Option<Match> {
         .then_some(Match::Letters)
 }
 
-/// `text` from each of its words' starts on, a word starting after a space or a slash.
 fn words(text: &str) -> impl Iterator<Item = &str> {
     (text.char_indices())
         .filter(move |&(at, _)| at == 0 || text[..at].ends_with([' ', '/']))
         .map(move |(at, _)| &text[at..])
 }
 
-/// How a menu shows `keystroke`, as SHORTCUTS writes it: ⇧⌘K for shift-cmd-k, and Ctrl+Shift+K
-/// off the Mac, where it's pressed that way.
 pub fn keystroke_label(keystroke: &str) -> String {
     keystroke_label_on(keystroke, super::keys::OFF_THE_MAC)
 }
 
-/// `keystroke_label`, on the Mac or `off_the_mac`, for each key chip that spells a chord, such as
-/// Stop's ⌘. or Ctrl+., the way a menu does.
 pub(super) fn keystroke_label_on(keystroke: &str, off_the_mac: bool) -> String {
     match off_the_mac {
         true => keystroke_keys_on(keystroke, true).join("+"),
@@ -948,8 +725,6 @@ pub(super) fn keystroke_label_on(keystroke: &str, off_the_mac: bool) -> String {
     }
 }
 
-/// How a menu would show `pressed`, a key as this platform's keyboard presses it rather than as
-/// SHORTCUTS writes it, as Chrome's Alt+Left Arrow.
 pub fn pressed_label(pressed: &str) -> String {
     pressed_label_on(pressed, super::keys::OFF_THE_MAC)
 }
@@ -961,8 +736,6 @@ pub(super) fn pressed_label_on(pressed: &str, off_the_mac: bool) -> String {
     }
 }
 
-/// The keys of `keystroke` as a menu shows them, one by one, for a chip each: ⇧, ⌘ and K for
-/// shift-cmd-k, and Ctrl, Shift and K off the Mac. None if it can't be pressed here.
 pub fn keystroke_keys(keystroke: &str) -> Vec<String> {
     keystroke_keys_on(keystroke, super::keys::OFF_THE_MAC)
 }
@@ -976,7 +749,6 @@ fn keystroke_keys_on(keystroke: &str, off_the_mac: bool) -> Vec<String> {
     }
 }
 
-/// The keys of `keystroke`, its modifiers and key named as on the Mac, or `off_the_mac` in words.
 fn keys_named(keystroke: &str, off_the_mac: bool) -> Vec<String> {
     let names = match off_the_mac {
         true => ["Ctrl", "Alt", "Shift", "Super"],
@@ -994,9 +766,6 @@ fn keys_named(keystroke: &str, off_the_mac: bool) -> Vec<String> {
     keys
 }
 
-/// How a menu names `key`, a binding's key such as "enter": by its symbol on the Mac, as macOS
-/// does, and `off_the_mac` by Chrome's word for it on Linux and Windows, where the UI's font has no
-/// keyboard symbols (#772).
 pub fn key_name(key: &str, off_the_mac: bool) -> String {
     let (symbol, word) = match key {
         "enter" => ("↩", "Enter"),
@@ -1021,8 +790,6 @@ pub fn key_name(key: &str, off_the_mac: bool) -> String {
     }
 }
 
-/// Copies `text`, a sum's result chosen in the command bar, once the bar has gone, and says so in
-/// the toast.
 pub fn copy_from_bar(text: &str, cx: &mut App) {
     if let Some(shell) = key_shell(cx) {
         shell
@@ -1034,8 +801,6 @@ pub fn copy_from_bar(text: &str, cx: &mut App) {
     }
 }
 
-/// ⇧⌘C in the link preview copies its page's address, not the tab's under it, as Arc's Peek
-/// does, with the toast ⇧⌘C shows. `tabs` are the preview's and the page it was peeked from.
 pub fn copy_url_of_preview(url: &str, tabs: &[u64], cx: &mut App) {
     let Some(shell) = key_shell(cx) else {
         return;
@@ -1050,7 +815,6 @@ pub fn copy_url_of_preview(url: &str, tabs: &[u64], cx: &mut App) {
         .ok();
 }
 
-/// Runs `command`, whose row in the command bar was chosen, once the bar has gone.
 pub fn run_from_bar(command: Command, cx: &mut App) {
     if let Some(shell) = key_shell(cx) {
         shell
@@ -1063,8 +827,6 @@ pub fn run_from_bar(command: Command, cx: &mut App) {
 }
 
 impl Command {
-    /// Whether it opens the command bar or the find bar with the keyboard, which the keys typed
-    /// right after its shortcut belong in (docs/ux-spec.md › Command bar › Keys).
     pub fn opens_field(self) -> bool {
         matches!(
             self,
@@ -1076,8 +838,6 @@ impl Command {
         )
     }
 
-    /// The command's name as Settings knows it, in the user's saved keys and the lines it logs:
-    /// its name, with the number of a Space's, as each of ⌃1–⌃9 has keys of its own.
     pub fn key_name(self) -> String {
         match self {
             Command::SelectTab(index) => format!("select-tab-{}", index + 1),
@@ -1087,7 +847,6 @@ impl Command {
         }
     }
 
-    /// The command's name in the log.
     pub fn name(self) -> &'static str {
         match self {
             Command::NewTab => "new-tab",
@@ -1252,12 +1011,9 @@ pub(super) struct ShellHandle(pub(super) WeakEntity<Shell>);
 impl Global for ShellHandle {}
 
 thread_local! {
-    /// The shell of the browser window made key last, from the moment the host says so until the
-    /// shell has heard: a shortcut pressed in between acts on it, not on the window behind.
     static MADE_KEY: std::cell::RefCell<Option<WeakEntity<Shell>>> = const { std::cell::RefCell::new(None) };
 }
 
-/// The shell of the browser window last key, which the browser's shortcuts and menus act on.
 pub(super) fn key_shell(cx: &App) -> Option<WeakEntity<Shell>> {
     let made_key = MADE_KEY.with_borrow(Clone::clone);
     made_key
@@ -1268,21 +1024,15 @@ pub(super) fn key_shell(cx: &App) -> Option<WeakEntity<Shell>> {
         })
 }
 
-/// A browser window became key, as the host says from inside AppKit's update that made it so,
-/// where the app can't change (#819). The shortcuts act on it from now; what the shell does about
-/// it is returned, for once that update is over.
 pub fn window_became_key(shell: WeakEntity<Shell>) -> impl FnOnce(&mut App) + 'static {
     MADE_KEY.set(Some(shell.clone()));
     move |cx| {
         if shell.update(cx, |shell, cx| shell.became_key(cx)).is_err() {
-            // Closed before it heard.
             heard_key(&shell);
         }
     }
 }
 
-/// Whether a window made key since `shell` was has yet to be heard, so `shell` hearing late mustn't
-/// take the shortcuts back from it (#2648).
 pub(super) fn key_moved_on(shell: &WeakEntity<Shell>) -> bool {
     MADE_KEY.with_borrow(|made_key| {
         made_key
@@ -1291,7 +1041,6 @@ pub(super) fn key_moved_on(shell: &WeakEntity<Shell>) -> bool {
     })
 }
 
-/// The shell made key has heard, so the ShellHandle names it.
 pub(super) fn heard_key(shell: &WeakEntity<Shell>) {
     MADE_KEY.with_borrow_mut(|made_key| {
         if made_key.as_ref() == Some(shell) {
@@ -1300,7 +1049,6 @@ pub(super) fn heard_key(shell: &WeakEntity<Shell>) {
     });
 }
 
-/// Whether `command` moves to another pane of a split, which a page dialog's keys may do (#3461).
 pub(super) fn moves_pane(command: Command) -> bool {
     matches!(
         command,
@@ -1308,13 +1056,8 @@ pub(super) fn moves_pane(command: Command) -> bool {
     )
 }
 
-/// The key context at the root of the browser's windows, where its shortcuts apply. GPUI ranks a
-/// binding with no context above every other, so without one the shortcuts would take keys a
-/// focused field binds for itself, such as escape and ⌘←.
 pub const KEY_CONTEXT: &str = "Browser";
 
-/// Binds the shortcuts for while the UI has the keyboard. The browser hands them over itself while
-/// the page has it.
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(keys::key_bindings(cx));
     cx.bind_keys([
@@ -1324,15 +1067,10 @@ pub fn bind_keys(cx: &mut App) {
     ]);
     super::bind_conversation_keys(cx);
     cx.on_action(|run: &Run, cx| {
-        // The menu's keys reach it from the dialog's window too, and the dialog has to be
-        // answered first, as an alert's does. A page's blocks its own pane alone, so the keys
-        // to another pane leave it, at rest (#3461).
         let leaves = moves_pane(run.0) && crate::dialog::asks_page(cx);
         if crate::dialog::awaits_answer(cx) && !leaves {
             return;
         }
-        // A shortcut in the UI opens its field before GPUI has read the keys typed after it, which
-        // it holds for the field under Wayland, as for one the page has (gpui_linux::hold_keys).
         #[cfg(target_os = "linux")]
         if run.0.opens_field() {
             gpui_linux::hold_keys(None);
@@ -1353,9 +1091,6 @@ pub fn bind_keys(cx: &mut App) {
     super::library::keys::bind(cx);
 }
 
-/// The command bar is about to put `tab` in a split view with `with`: the pages shown take back the
-/// room of the pane being added, if one is, so the split view shows at its place at once. ⌘Z takes
-/// `tab` back out, or closes it if it was `opened` for the split.
 pub fn pane_added(tab: u64, with: u64, opened: bool, cx: &mut App) {
     if let Some(shell) = key_shell(cx) {
         shell
@@ -1373,21 +1108,16 @@ pub fn pane_added(tab: u64, with: u64, opened: bool, cx: &mut App) {
     }
 }
 
-/// The tab the window shows, or 0.
 pub fn shown_tab(cx: &App) -> u64 {
     let shell = key_shell(cx).and_then(|shell| shell.upgrade());
     shell.map_or(0, |shell| shell.read(cx).selected)
 }
 
-/// Whether `tab` is a task's page the window shows in place, which the user may edit the address
-/// of but which stays in the task's Space.
 pub fn task_page_shown(tab: u64, cx: &App) -> bool {
     let shell = key_shell(cx).and_then(|shell| shell.upgrade());
     shell.is_some_and(|shell| shell.read(cx).task_page_live() == Some(tab))
 }
 
-/// Whether the window's page, or one the command bar opens there, is an agent's: while a task's area
-/// is up, whose page is the task's or opens under it, or in an agent's Space.
 pub fn agents_page_shown(cx: &App) -> bool {
     let shell = key_shell(cx).and_then(|shell| shell.upgrade());
     shell.is_some_and(|shell| {
@@ -1396,21 +1126,16 @@ pub fn agents_page_shown(cx: &App) -> bool {
     })
 }
 
-/// A menu item that runs `command`, showing its shortcut.
 pub fn menu_item(name: impl Into<SharedString>, command: Command) -> MenuItem {
     MenuItem::action(name, Run(command))
 }
 
 impl Shell {
-    /// Opens the command bar on the tab the URL field shows, or as for a new one with none.
     pub(super) fn edit_url(&mut self, from: &str, cx: &mut Context<Self>) {
         self.set_new_tab(false, cx);
         let tab = self.field_tab();
         let editing = (tab != 0).then(|| (tab, self.url(tab)));
         self.set_bar_over_card(editing.is_none(), cx);
-        // A click on the URL field opens the bar over the field, and ⌘L centred (Arc). In a Little
-        // ilo window a click on its bar's title opens it compact over the title, and the keys
-        // inside the window.
         let field = match self.little_field_bounds(cx) {
             Some(title) if from == "little bar" => Some(title),
             Some(_) => {
@@ -1427,9 +1152,6 @@ impl Shell {
             .command_bar(editing, shown, self.bar_tabs(cx), field, cx);
     }
 
-    /// ⌘W: closes the tab shown. From a window of Chrome's, such as its Task Manager, it closes
-    /// that window, as in Chrome, and leaves the tab alone. With no tab selected there is no page
-    /// to close, so it closes the window, as ⇧⌘W does.
     pub(super) fn close_shown(&mut self, cx: &mut Context<Self>) {
         if self.browser.close_other_window(cx) {
             return;
@@ -1437,16 +1159,12 @@ impl Shell {
         if !self.chosen.is_empty() {
             self.close_chosen(cx);
         } else if self.selected != 0 && !self.tab_open(self.selected) {
-            // The tab shown has closed and the core hasn't said which shows next: that's the one
-            // this press closes, as a user closing tabs fast means (#3570).
             let presses = match self.close_waits {
                 Some((space, presses)) if space == self.space => presses,
                 _ => 0,
             };
             self.close_waits = Some((self.space, presses + 1));
         } else if self.selected != 0 {
-            // A pinned split's pages all go, and it stays a pinned split, as its − does (Arc
-            // 1.171), and so do a favorite split's, its tile kept.
             let tab = self.selected;
             let kept = self.pinned().contains(&tab) || self.favorite_split(tab).is_some();
             let split = kept && self.panes(tab).len() > 1;
@@ -1456,11 +1174,7 @@ impl Shell {
         }
     }
 
-    /// Runs a browser command and logs it. `from` says which side had the key: GPUI's bindings
-    /// ("ui"), the browser handing it back ("page"), or the sidebar.
     pub fn run(&mut self, command: Command, from: &str, cx: &mut Context<Self>) {
-        // First run's card has no close, so ⌘W and ⇧⌘W there close nothing; ⌘[ is the card's own
-        // Back (onboarding_key), not a page's.
         if matches!(
             command,
             Command::CloseTab | Command::CloseWindow | Command::Back
@@ -1468,30 +1182,22 @@ impl Shell {
         {
             return;
         }
-        // check.sh waits for these lines.
         log!("browser: command {} via {from}", command.name());
-        // And a command of the user's after a close a page hasn't answered is no answer to it,
-        // so the view kept for its refusal goes. The same close again keeps it (#4202).
         let closes = matches!(command, Command::CloseWindow | Command::Quit);
         if users_own(from) && !closes {
             self.forget_closing(cx);
         }
-        // A command after a ⌘L still waiting for the tab shown next is the one the user wants.
         self.edit_url_waits = None;
-        // And so is any but another ⌘W after one waiting to close the tab shown next (#3570).
         if !matches!(command, Command::CloseTab) {
             self.close_waits = None;
         }
         if self.one_space() && !private_runs(command) {
             return;
         }
-        // ⌘T in a Little ilo window opens its command bar on its page, as ⌘L does (Arc): it holds
-        // one page.
         let command = match command {
             Command::NewTab if self.little.is_some() => Command::EditUrl,
             command => command,
         };
-        // Its Spaces menu sends its page to the Space picked, in the main window (Arc).
         if let (Command::MoveToSpace(space), Some(_)) = (command, &self.little) {
             return self.open_in_space(space, cx);
         }
@@ -1507,10 +1213,6 @@ impl Shell {
             .position(|&row| row == self.row_of(self.selected));
         let count = rows.len();
         let space = self.spaces.iter().position(|space| space.id == self.space);
-        // Next and previous wrap around for tabs, as in Chrome, and stop at the ends for Spaces, as
-        // in Arc.
-        // Escape puts back a dragged row or dot, or lets chosen rows go, before it stops the page
-        // (docs/ux-spec.md › Tab list).
         let put_back = |shell: &mut Self, cx: &mut Context<Self>| {
             shell.cancel_drag(cx) || shell.cancel_space_drag(cx) || shell.unchoose(cx)
         };
@@ -1520,21 +1222,16 @@ impl Shell {
         if self.run_in_task_area(command, from, cx) {
             return;
         }
-        // An Esc with nothing to stop closes a Little ilo window (Arc), as no menu's Stop does.
         let key = matches!(from, "ui" | "page");
         if matches!(command, Command::Stop) && key && self.escape_unused(cx) {
             return;
         }
-        // With no page the Space rests on its field, which every way to ⌘T's bar gives the
-        // keyboard: the floating bar opens only over a page (#4542). Start Again's ask fills the
-        // bar's composer with its words, so it opens the bar still.
         let to_field =
             matches!(command, Command::NewTab | Command::EditUrl) && from != "start again";
         if to_field && self.keys_to_resting(cx) {
             self.leave_keys("new tab", cx);
             return;
         }
-        // The command bar opens over the page, and the reveal's panel makes way for it.
         if matches!(
             command,
             Command::NewTab | Command::SearchTabs | Command::EditUrl | Command::AddSplit
@@ -1544,8 +1241,6 @@ impl Shell {
         }
         let target = match command {
             Command::NewTab => {
-                // The page it opens is where the user's going, so the ring ends, as return on a
-                // tab's row ends it, and Tab from the window rings that page's row (#3151).
                 self.leave_keys("new tab", cx);
                 self.set_new_tab(true, cx);
                 self.set_bar_over_card(true, cx);
@@ -1559,14 +1254,11 @@ impl Shell {
                 self.set_bar_over_card(true, cx);
                 return self.browser.search_tabs(self.open_tabs(cx), cx);
             }
-            // The tab shown closed and the core hasn't said which shows next, which the bar edits
-            // then, as the closed one's ↩ would load nothing (#2953).
             Command::EditUrl if self.field_tab() != 0 && !self.tab_open(self.field_tab()) => {
                 self.edit_url_waits = Some(from.to_string());
                 return;
             }
             Command::EditUrl => return self.edit_url(from, cx),
-            // A Little ilo window's page closes with it (Arc).
             Command::CloseTab if self.little.is_some() => {
                 if !self.browser.close_other_window(cx) {
                     self.browser.close_window(cx);
@@ -1576,9 +1268,7 @@ impl Shell {
             Command::CloseTab => return self.close_shown(cx),
             Command::NewWindow => return self.browser.new_window(cx),
             Command::NewPrivateWindow => return self.browser.new_private_window(cx),
-            // Off in Settings › Features, ⌥⌘N does nothing.
             Command::NewLittleWindow if !self.little_windows => return,
-            // And ⌃⇧N, or the keys the user gave either.
             Command::NewNote | Command::NewNoteSplit if !self.new_note => return,
             Command::NewBlankWindow => return self.browser.new_blank_window(cx),
             Command::NewLittleWindow => {
@@ -1587,7 +1277,6 @@ impl Shell {
             }
             Command::OpenInMainWindow => return self.open_in_main_window(cx),
             Command::CloseWindow => {
-                // As ⌘W does, from a window of Chrome's it closes that one.
                 if !self.browser.close_other_window(cx) {
                     self.about_to_close(cx);
                     self.browser.close_window(cx);
@@ -1630,14 +1319,12 @@ impl Shell {
             Command::Exit => return self.browser.toggle_full_screen(cx),
             Command::Clear => return self.clear(cx),
             Command::SortBySite => return self.sort_by_site(cx),
-            // What the browser says now, as the broom's click reads it.
             Command::SortIntoFolders => {
                 if self.browser.broom().is_some_and(super::Broom::sorts) {
                     self.start_broom(cx);
                 }
                 return;
             }
-            // While Arrange is on, ⌘Z and the Edit menu's Undo take back its steps (shell/arrange.rs).
             Command::Undo if self.undo_arrange(self.field_tab(), cx) => return,
             Command::Undo => {
                 self.undo(cx);
@@ -1666,10 +1353,7 @@ impl Shell {
             Command::ClearCookiesAndRefresh => {
                 return self.browser.clear_site(self.selected, true, cx);
             }
-            // Escape closes the Library, after a picker over it, which has the keyboard, has
-            // closed (the owner, #1074; Arc's doesn't).
             Command::Stop if self.library_open => return self.escape_library(cx),
-            // Escape leaves full screen when there's no load to stop, as the note there says.
             Command::Stop if self.full_screen && !self.page_fullscreen => {
                 if !self.page(self.selected).loading {
                     return self.browser.press_window_button(WindowButton::Zoom, cx);
@@ -1733,17 +1417,12 @@ impl Shell {
                 return self.browser.open_page(build_info::PRIVACY_POLICY, cx);
             }
             Command::ViewHistory => {
-                // Chrome's ⌘Y shows the history page it has open rather than a second one.
                 if !self.url(self.selected).starts_with("chrome://history") {
                     self.browser.view_history(cx);
                 }
                 return;
             }
             Command::Quit => {
-                // A task's view stands while Quit asks, so Cancel leaves the window as it was
-                // (#4202). Once the quit is decided it's as the window's close: the core shows the
-                // user's Space again, which the session then keeps for the window, and a page that
-                // refuses brings the view back.
                 let shell = cx.weak_entity();
                 let going = std::rc::Rc::new(move |cx: &mut App| {
                     shell.update(cx, |shell, cx| shell.about_to_close(cx)).ok();
@@ -1852,7 +1531,6 @@ impl Shell {
             Command::RestoreSidebar(time) => return self.restore_sidebar(time, cx),
             Command::RestoreEarlierSidebar => return self.list_sidebar_backups(cx),
             Command::SelectSpace(index) => return self.show_space_at(Some(index), cx),
-            // As the chosen rows' menu moves them (#1353).
             Command::MoveToSpace(space) if !self.chosen.is_empty() => {
                 if self
                     .spaces_for_chosen()
@@ -1901,7 +1579,6 @@ impl Shell {
             Command::NextTab => position.map(|index| (index + 1) % count),
             Command::PreviousTab => position.map(|index| (index + count - 1) % count),
             Command::SelectTab(index) => self.numbered(index, count, cx),
-            // The ninth, as ⌘1–⌘8 count, if the user chose it: nothing if there are fewer.
             Command::SelectLastTab if user_keys(cx).last_tab_ninth() => self.numbered(8, count, cx),
             Command::SelectLastTab => count.checked_sub(1),
         };
@@ -1910,8 +1587,6 @@ impl Shell {
         }
     }
 
-    /// The row ⌘ and `index` + 1 goes to, of `count`: past the favorites, which sidebar_rows puts
-    /// first, if the user left them out.
     fn numbered(&self, index: usize, count: usize, cx: &App) -> Option<usize> {
         let index = match user_keys(cx).favorites_numbered() {
             true => index,
@@ -1920,19 +1595,14 @@ impl Shell {
         (index < count).then_some(index)
     }
 
-    /// Clears the Space shown, but the tab shown, unless that's all there is to clear. Its rows go
-    /// in one frame, with no toast (Arc).
     fn clear(&mut self, cx: &mut Context<Self>) {
         let space = self.space;
-        // The task cards in Today aren't tabs, so they stay (spec-thread-card).
         if let Some(clear) = self.clear_now(cx) {
             self.keep(What::CLEAR, Some(Edit::UndoClear { space, clear }), cx);
         }
     }
 
-    /// Clears, and returns the core's id for the Clear if it closed any.
     pub(super) fn clear_now(&mut self, cx: &mut Context<Self>) -> Option<u64> {
-        // A split view shown stays whole.
         let shown = self.panes(self.selected);
         let last = self.clears_last();
         let today = self.today().iter().copied();
@@ -1941,13 +1611,10 @@ impl Shell {
             return None;
         }
         let clear = self.browser.clear(cx);
-        // check.sh reads this line.
         log!("browser: cleared {}", self.clearing.len());
         (clear != 0).then_some(clear)
     }
 
-    /// Runs `command` for a key the page didn't keep, and returns whether it was used. With
-    /// nothing to undo or redo, ⌘Z and ⇧⌘Z go on, for the Edit menu to give the page.
     pub fn run_for_page(&mut self, command: Command, cx: &mut Context<Self>) -> bool {
         self.hide_hover(cx);
         let done = match command {
@@ -1959,14 +1626,11 @@ impl Shell {
             }
         };
         if done {
-            // check.sh waits for this line.
             log!("browser: command {} via page", command.name());
         }
         done
     }
 
-    /// Copies the selected tab's URL, or a Markdown link to it, without its tracking parameters,
-    /// and says so in the toast.
     fn copy_url(&mut self, markdown: bool, cx: &mut Context<Self>) {
         let tab = self.field_tab();
         let Some((text, toast)) = self.link_to_copy(tab, markdown) else {
@@ -1978,14 +1642,11 @@ impl Shell {
         }
     }
 
-    /// Copies `tab`'s link, `url`, and says so in `toast`, which shares the page too where there's
-    /// a share sheet, with the capture toast's Share button: ⇧⌘C's and the URL field's button's.
     fn copy_page_url(&mut self, tab: u64, url: String, toast: &str, cx: &mut Context<Self>) {
         if !self.browser.has_share_sheet() {
             return self.copy_from(&[tab], &url, toast, cx);
         }
         self.browser.copy(&url, cx);
-        // check.sh reads this line. A sign-in's page's address can hold its code or a token.
         log!(
             "browser: copied {}",
             crate::agents::sign_in::logged(tab, &url)
@@ -1997,32 +1658,24 @@ impl Shell {
         self.browser.toast_share(toast, share, COPIED_TIME, cx);
     }
 
-    /// Opens the clipboard's web link at the top of the Today tabs and shows it, as Arc's ⌥⌘V
-    /// does. The clipboard is read only now, and text that isn't one http(s) link opens nothing,
-    /// as a drop of it doesn't. No agent path: the clipboard is the user's.
     fn paste_url_as_tab(&mut self, cx: &mut Context<Self>) {
         self.pasted_urls(cx, |shell, urls, cx| {
             shell.browser.open_at(&urls, false, 0, 0, cx);
         });
     }
 
-    /// Hands `then` the clipboard's web link, read now, as one URL to open, and nothing for
-    /// anything else.
     pub(super) fn pasted_urls(
         &self,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, Vec<String>, &mut Context<Self>) + 'static,
     ) {
         let shell = cx.entity().downgrade();
-        // From the host, where Copy Link put it: a driven Mac run's pasteboard is its own.
         self.browser.pasted(
             cx,
             Box::new(move |text, cx| {
                 let text = text.unwrap_or_default();
-                // Text that isn't a web link opens nothing here, not a search, as Arc's ⌥⌘V does.
                 let urls = dropped_urls([(text.trim(), false)], |_| None);
                 if urls.is_empty() {
-                    // check.sh reads this line.
                     log!("browser: pasted no URL");
                     return;
                 }
@@ -2031,8 +1684,6 @@ impl Shell {
         );
     }
 
-    /// File › Share… and the command bar's Share…: the system's share sheet for the page shown,
-    /// as Site Controls' Share tile opens it, hanging from the URL field, else from the page's top.
     fn share_page(&mut self, cx: &mut Context<Self>) {
         let link = self.copied_link(&self.url(self.selected));
         if link.is_empty() || !self.browser.has_share_sheet() {
@@ -2046,12 +1697,10 @@ impl Shell {
             }
         };
         let (tab, title) = (self.selected, self.title(self.selected));
-        // After this update, as finding the tab's window reads every Shell (#2459).
         let browser = self.browser.clone();
         cx.defer(move |cx| browser.show_share_sheet(tab, &link, &title, at, cx));
     }
 
-    /// `tab`'s link to copy, as a Markdown link if `markdown`, and the toast to say so with.
     pub(super) fn link_to_copy(&self, tab: u64, markdown: bool) -> Option<(String, &'static str)> {
         let url = self.copied_link(&self.url(tab));
         if url.is_empty() {
@@ -2067,10 +1716,7 @@ impl Shell {
         Some((text, toast))
     }
 
-    /// A click on the URL field's Copy URL button: copies with the toast, as Arc's does, and
-    /// shows a checkmark in the glyph's place for `COPIED_TIME`.
     pub(super) fn copy_url_from_button(&mut self, cx: &mut Context<Self>) {
-        // check.sh waits for this line.
         log!("browser: command copy-url via sidebar");
         let tab = self.field_tab();
         let Some((text, toast)) = self.link_to_copy(tab, false) else {
@@ -2096,13 +1742,10 @@ impl Shell {
         cx.notify();
     }
 
-    /// Copies `text` and shows `toast`.
     pub(super) fn copy(&mut self, text: &str, toast: &str, cx: &mut Context<Self>) {
         self.copy_from(&[], text, toast, cx);
     }
 
-    /// Copies `text`, made from the pages of `tabs`, and shows `toast`. A sign-in's page's address
-    /// can hold its code or a token (#4100), so the line names none of it when one is.
     pub(super) fn copy_from(
         &mut self,
         tabs: &[u64],
@@ -2113,16 +1756,10 @@ impl Shell {
         self.browser.copy(text, cx);
         let logged =
             (tabs.iter()).fold(text, |text, &tab| crate::agents::sign_in::logged(tab, text));
-        // check.sh reads this line.
         log!("browser: copied {logged}");
         self.browser.toast(toast, None, COPIED_TIME, cx);
     }
 
-    /// The tabs the command bar lists before anything is typed, as Arc's does: the favorites and
-    /// the Space's pinned and Today tabs, those shown most recently first, then the rest in the
-    /// sidebar's order. It leaves out the tab shown and what shows with it, as its suggestions do.
-    /// All of them: the bar lists the first BAR_TABS_SHOWN, and looks through the rest for a name
-    /// that what's typed starts.
     pub(super) fn bar_tabs(&self, cx: &App) -> Vec<BarTab> {
         let mut tabs = self.favorites.clone();
         if let Some(space) = self.shown_space() {
@@ -2131,8 +1768,6 @@ impl Shell {
         self.as_bar_tabs(self.recent_first(tabs), cx)
     }
 
-    /// The tabs Search Tabs lists: the command bar's, then the other Spaces' pinned and Today tabs,
-    /// those shown most recently first, then the rest in the Spaces' order.
     pub(super) fn open_tabs(&self, cx: &App) -> Vec<BarTab> {
         let others = self.spaces.iter().filter(|space| space.id != self.space);
         let others = self.recent_first(others.flat_map(space_tabs).collect());
@@ -2141,7 +1776,6 @@ impl Shell {
         tabs
     }
 
-    /// `tabs`, those shown most recently first, then the rest in their order.
     pub(super) fn recent_first(&self, tabs: Vec<u64>) -> Vec<u64> {
         let recent = self.recent.iter().copied().filter(|tab| tabs.contains(tab));
         let mut order: Vec<u64> = recent.collect();
@@ -2153,8 +1787,6 @@ impl Shell {
         order
     }
 
-    /// `tabs` as the command bar lists them, without the tab shown and what shows with it, and
-    /// without those that have no page yet.
     fn as_bar_tabs(&self, tabs: Vec<u64>, cx: &App) -> Vec<BarTab> {
         let shown = self.panes(self.selected);
         tabs.into_iter()
@@ -2170,7 +1802,6 @@ impl Shell {
             .collect()
     }
 
-    /// The pages shown, the tab's and what shows with it, whose rows the command bar puts last.
     fn shown_urls(&self) -> Vec<SharedString> {
         let pages = self
             .panes(self.selected)
@@ -2179,14 +1810,10 @@ impl Shell {
         pages.filter(|url| !url.is_empty()).collect()
     }
 
-    /// Starts capture mode over the focused page, or with `full_page` captures all of it.
     fn capture(&mut self, full_page: bool, cx: &mut Context<Self>) {
         self.capture_pane(self.selected, full_page, None, cx);
     }
 
-    /// Starts capture mode over the page of `tab`, a pane of the tab shown, dragging from `press`
-    /// in it for a ⇧⌘-drag on the page (Arc's), else choosing; or with `full_page` captures all of
-    /// it. Returns whether `tab`'s page shows here.
     pub fn capture_pane(
         &mut self,
         tab: u64,
@@ -2203,8 +1830,6 @@ impl Shell {
         true
     }
 
-    /// Where `tab`'s page is in the window, a pane of the tab shown, and its corners' radius; none
-    /// if it isn't shown here.
     pub(super) fn pane_frame(&self, tab: u64) -> Option<(Bounds<Pixels>, f32)> {
         if self.selected == 0 {
             return None;
@@ -2220,16 +1845,12 @@ impl Shell {
         ))
     }
 
-    /// Whether `tab`'s page is in Developer Mode, or None where the user can't change it: a page
-    /// that isn't http(s), or a private window.
     pub(super) fn developer_mode(&self, tab: u64) -> Option<bool> {
         let page = self.page(tab);
         let web = page.url.starts_with("http://") || page.url.starts_with("https://");
         (tab != 0 && web && !self.private).then_some(page.developer_mode)
     }
 
-    /// Settings › Features' New Note switch: off, the + menu, the command bar and its keys offer
-    /// neither New Note nor New Note Split. The tabs it opened stay.
     pub fn set_new_note(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.new_note == on {
             return;
@@ -2239,14 +1860,11 @@ impl Shell {
         cx.notify();
     }
 
-    /// Settings › Privacy's Copy links without tracking: off, every copy path, and the share sheet,
-    /// gives the address as it is (#2351).
     pub fn set_clean_links(&mut self, on: bool, cx: &mut Context<Self>) {
         self.clean_links = on;
         cx.notify();
     }
 
-    /// `url` as the copy paths give it: without its trackers, unless the user turned that off.
     pub(super) fn copied_link(&self, url: &str) -> String {
         match self.clean_links {
             true => clean_link(url),
@@ -2254,7 +1872,6 @@ impl Shell {
         }
     }
 
-    /// Whether `command` would do something now, for the command bar to offer it.
     pub(super) fn offers(&self, command: Command) -> bool {
         if self.one_space() && !private_runs(command) {
             return false;
@@ -2271,7 +1888,6 @@ impl Shell {
             Command::Back => page.can_go_back,
             Command::Forward => page.can_go_forward,
             Command::Stop => page.loading,
-            // Only a web page has a site to clear, or to show in Developer Mode.
             Command::ClearCacheAndRefresh | Command::ClearCookiesAndRefresh => {
                 page.url.starts_with("http://") || page.url.starts_with("https://")
             }
@@ -2292,15 +1908,12 @@ impl Shell {
                     .keys()
                     .any(|&folder| space.is_open(folder))
             }),
-            // Only when they'd hide or show a row now (docs/ux-principles.md: a control with nothing
-            // to act on is noise).
             Command::CollapsePinned => self
                 .shown_space()
                 .is_some_and(|space| !space.folders.pinned_shut && space.collapsing_hides()),
             Command::ExpandPinned => self
                 .shown_space()
                 .is_some_and(|space| space.folders.pinned_shut && space.collapsing_hides()),
-            // The Library and a page's full screen keep the sidebar away.
             Command::FocusSidebar => {
                 self.library.is_none() && !self.page_fullscreen && !self.sidebar_rows().is_empty()
             }
@@ -2314,17 +1927,13 @@ impl Shell {
                     .any(|&folder| !space.is_open(folder))
             }),
             Command::Clear => !self.today().is_empty(),
-            // With every site's tabs together already, it would change nothing.
             Command::SortBySite => self.sorted_by_site(self.space).is_some(),
-            // Where the broom is drawn and takes a click: never in a private window or an agent's
-            // Space, and never with fewer than four tabs to sort or a sort running.
             Command::SortIntoFolders => self.browser.broom().is_some_and(super::Broom::sorts),
             Command::FavoriteTab => {
                 let tab = self.selected;
                 tab != 0 && !self.favorites.contains(&tab) && self.has_room_for(tab)
             }
             Command::Share => self.browser.has_share_sheet() && !self.url(self.selected).is_empty(),
-            // A favorite's menu has no Rename, and the field is in the tab's row in the sidebar.
             Command::RenameTab => {
                 let favorite = self.favorites.contains(&self.selected);
                 self.selected != 0 && !favorite && !self.sidebar_hidden
@@ -2336,16 +1945,12 @@ impl Shell {
                 self.offers_boost(command)
             }
             Command::MuteAll(muted) => self.tabs.values().any(|tab| tab.page.muted != muted),
-            // As the menus' New Profile: only an empty Space changes profile.
             Command::ChangeProfile(None) => {
                 self.profile_choices(self.space).is_some_and(|(_, new)| new)
             }
             Command::ToggleFullScreen => true,
-            // A Board's second tab would only say it's open in another tab, so over a Board it's
-            // Duplicate Board.
             Command::DuplicateTab => crate::boards::id_in(&page.url).is_none(),
             Command::DuplicateBoard => crate::boards::id_in(&page.url).is_some(),
-            // Only full screen, the page's too, has something to leave.
             Command::Exit => self.full_screen,
             Command::CheckForUpdates => self.browser.updates(),
             Command::ClearHistory => self.learning_profile().is_some(),
@@ -2403,9 +2008,6 @@ impl Shell {
         }
     }
 
-    /// The pinned tabs of the Space shown that Reset all tabs in this Space takes back, those away
-    /// from their pinned URL. An unloaded one waits until it's shown, as loading it unseen would
-    /// cost what showing it does.
     fn tabs_to_reset(&self) -> Vec<u64> {
         let Some(space) = self.shown_space() else {
             return Vec::new();
@@ -2423,8 +2025,6 @@ impl Shell {
             .collect()
     }
 
-    /// What the command bar calls `command`, listed as `name`, if it offers it now: a toggle's row
-    /// says what it would do.
     pub(super) fn bar_name(
         &self,
         name: &'static str,
@@ -2436,7 +2036,6 @@ impl Shell {
         }
         match command {
             Command::TogglePin if self.pinned().contains(&self.selected) => Some(UNPIN_TAB),
-            // The appearance chosen already would do nothing.
             Command::Appearance(appearance) => (appearance != self.app_appearance).then_some(name),
             Command::ToggleSidebar if name == HIDE_SIDEBAR => {
                 (!self.sidebar_hidden).then_some(name)
@@ -2456,7 +2055,6 @@ impl Shell {
                 };
                 (name == title).then_some(name)
             }
-            // The row that changes it, where the window can stay on top at all.
             Command::StayOnTop => (self.browser.can_stay_on_top()
                 && name
                     == if self.on_top {
@@ -2479,12 +2077,6 @@ impl Shell {
 }
 
 impl Shell {
-    /// The command bar's rows for the Spaces and the folders, each with what it's for and its
-    /// command, as Arc's bar has them: Focus for each other Space, then Pin to and Move to for
-    /// each other of the user's while a tab is shown, Open for each closed folder of the Space
-    /// shown, and Move to for each of its folders but the tab's. With rows chosen, Move to is
-    /// theirs, as their menu's, for the Spaces it lists and the folders. A private window has one
-    /// Space and no folders.
     pub(super) fn named_bar_rows(&self) -> Vec<NamedRow> {
         if self.one_space() {
             return Vec::new();
@@ -2523,7 +2115,6 @@ impl Shell {
                 let command = Command::OpenFolder(folder);
                 rows.push((format!("Open {name}").into(), vec![name], command));
             }
-            // Named by its path, as Add to Folder › names it, and found by its own name too.
             let held = |folder: u64| tab && space.folder_of(self.selected) == folder;
             if (tab || chosen) && space.agent.is_empty() {
                 for (folder, path) in super::menus::folder_paths(space) {
@@ -2539,10 +2130,6 @@ impl Shell {
         rows
     }
 
-    /// The command bar's Go to Sidebar Item row for the number `typed` has, found by its name or
-    /// as Arc's "3. tab" and "3. item". It goes where ⌘3 goes, and 9 to the ninth item, where ⌘9
-    /// goes to the last. Only once the number is typed, so "tab" or "item" alone doesn't list
-    /// nine, and none past the sidebar's rows.
     pub(super) fn numbered_bar_row(&self, typed: &str, cx: &App) -> Option<NamedRow> {
         let number = typed.chars().find(|c| ('1'..='9').contains(c))?;
         let index = number as usize - '1' as usize;
@@ -2559,24 +2146,15 @@ impl Shell {
     }
 }
 
-/// `space`'s pinned tabs, without its folders, and its Today tabs, in the sidebar's order.
 pub(super) fn space_tabs(space: &Space) -> impl Iterator<Item = u64> + '_ {
     let pinned = space.pinned.iter().filter(|&&row| !space.is_folder(row));
     pinned.chain(&space.today).copied()
 }
 
-/// Whether a command from `from` is the user's own act in this window. Every key, menu, click and
-/// gesture is, and so is Chrome's Downloads after the user stopped a quit for them. No agent's path
-/// runs a command. What isn't: another launch asking the window in front for a new one, the bar ilo
-/// opens by itself as the onboarding ends and in a new window, and the preview's start.
 fn users_own(from: &str) -> bool {
     !matches!(from, "launch" | "onboarding" | "new window" | "preview")
 }
 
-/// Whether a private window runs `command`. It has one Space, unsaved, so nothing that keeps a tab
-/// or shows another Space, and none of what the regular windows keep: the closed tabs, the
-/// Library's Spaces and archived tabs, the history. Its Library has its own session's downloads
-/// and their media (#669).
 pub(super) fn private_runs(command: Command) -> bool {
     !matches!(
         command,
@@ -2610,7 +2188,6 @@ pub(super) fn private_runs(command: Command) -> bool {
             | Command::ClearHistory
             | Command::SortIntoFolders
             | Command::ViewAgents
-            // It keeps nothing, so it makes no Boost, though it shows its profile's.
             | Command::NewBoost
             | Command::EditBoost
             | Command::ViewBoosts
@@ -2620,17 +2197,14 @@ pub(super) fn private_runs(command: Command) -> bool {
             | Command::ManageExtensions
             | Command::AddExtension
             | Command::ToggleDeveloperMode
-            // The service's document needs the profile's sign-in, which a private window hasn't.
             | Command::NewNote
             | Command::NewNoteSplit
-            // A Board is a folder of the profile's, and a private window keeps none.
             | Command::NewBoard
             | Command::DuplicateBoard
             | Command::ViewBoards
     )
 }
 
-/// `text` for a Markdown link's text, with what would end it escaped.
 pub(super) fn markdown_text(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for c in text.chars() {
@@ -2647,8 +2221,6 @@ mod tests {
     use super::*;
     use crate::shell::UserKeys;
 
-    /// A key that ran two commands would run the first of them, and the menu would show it for
-    /// the other.
     #[test]
     fn no_key_is_bound_twice() {
         for (at, &(key, ..)) in SHORTCUTS.iter().enumerate() {
@@ -2659,8 +2231,6 @@ mod tests {
         }
     }
 
-    /// ⌃n shows the nth Space, as the Spaces menu lists them, and the ones past the ninth have
-    /// no key.
     #[test]
     fn ctrl_and_a_digit_show_the_spaces_in_order() {
         let keys = UserKeys::default();
@@ -2673,10 +2243,6 @@ mod tests {
         assert_eq!(keys.label(Command::SelectSpace(9)), None);
     }
 
-    /// Each key chip that spells a chord after its words spells it as a menu does: Stop's in the
-    /// conversation and under a task's page, and the command bar's Run and Ask at its input's end.
-    /// Off the Mac they read Ctrl+. and Ctrl+Enter, not Ctrl. and CtrlEnter, and Enter and Tab in
-    /// the words the UI's font has.
     #[test]
     fn key_chips_spell_their_chords_as_the_menus_do() {
         let stop = "cmd-.";
@@ -2693,8 +2259,6 @@ mod tests {
         }
     }
 
-    /// Off the Mac, keys are named in Chrome's words, as the UI's font there has no keyboard
-    /// symbols; the Mac keeps its symbols (#772).
     #[test]
     fn keys_are_named_in_words_off_the_mac() {
         assert_eq!(keys_named("shift-cmd-k", false), ["⇧", "⌘", "K"]);
@@ -2712,7 +2276,6 @@ mod tests {
         assert_eq!(key_name("delete", true), "Del");
     }
 
-    /// ⌘Y is a page's to keep, as Chrome's is, unlike the reserved keys.
     #[test]
     fn history_is_not_a_reserved_key() {
         let keys = UserKeys::default();
@@ -2720,8 +2283,6 @@ mod tests {
         assert_eq!(keys.command_for("cmd-y", true), None);
     }
 
-    /// ⌘N, ⇧⌘N and ⇧⌘W reach the browser before the page, as Chrome's do, so a page can't keep
-    /// them.
     #[test]
     fn window_keys_are_reserved() {
         let keys = UserKeys::default();
@@ -2736,8 +2297,6 @@ mod tests {
         );
     }
 
-    /// ⇧⌘A is a page's to keep, as Chrome's Search Tabs is, and the keys typed right after it wait
-    /// for the bar it opens.
     #[test]
     fn search_tabs_is_not_a_reserved_key() {
         let keys = UserKeys::default();
@@ -2750,8 +2309,6 @@ mod tests {
         assert_eq!(keys.label(Command::SearchTabs).as_deref(), Some("⇧⌘A"));
     }
 
-    /// ⇧⌘A with the UI focused lists the open tabs but the one shown: the Space shown's first, as
-    /// the command bar lists them, then the other Space's, the one shown last there first.
     #[gpui::test]
     fn search_tabs_lists_the_open_tabs_the_space_shown_first(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -2807,8 +2364,6 @@ mod tests {
         );
     }
 
-    /// Reset all tabs in this Space takes back the pinned tabs away from their pinned URL, in a
-    /// folder too, but neither an unloaded one, which waits to be shown, nor a Today tab.
     #[gpui::test]
     fn reset_all_tabs_takes_back_the_loaded_pinned_tabs(cx: &mut gpui::TestAppContext) {
         use std::{collections::HashMap, rc::Rc};
@@ -2850,9 +2405,6 @@ mod tests {
         );
     }
 
-    /// Another Space shown while the command bar is open gives the bar that Space's tabs once its
-    /// tab is selected, but the one shown, and New Tab keeps its plate there for the bar's pick.
-    /// With the bar closed, the bar hears nothing.
     #[gpui::test]
     fn the_open_command_bar_follows_another_space(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -2900,7 +2452,6 @@ mod tests {
             shell.read_with(cx, |shell, _| shell.new_tab),
             "New Tab keeps its plate"
         );
-        // A tab selected in the same Space isn't another Space.
         shell.update(cx, |shell, cx| shell.set_selected(22, cx));
         assert!(host.followed_tabs.take().is_empty());
 
@@ -2913,10 +2464,6 @@ mod tests {
         assert!(!shell.read_with(cx, |shell, _| shell.new_tab));
     }
 
-    /// A browser shortcut pressed while ⌘L's bar has the keyboard, which shows another tab of the
-    /// Space, tells the bar, whose pick opens a new tab now, and New Tab takes the plate: ↩ never
-    /// loads in the tab the user left (#3428). ⌘L opened from the page or from the UI alike. The
-    /// same tab shown again, or the bar closed, tells it nothing.
     #[gpui::test]
     fn the_open_url_bar_follows_another_tab_a_shortcut_shows(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -2951,7 +2498,6 @@ mod tests {
             });
             assert_eq!(host.bar_edits.take(), [Some(11)], "⌘L from the {from}");
             host.take();
-            // The bar has the keyboard, so the shortcut comes from it, as the UI's.
             shell.update(cx, |shell, cx| shell.run(Command::NextTab, "ui", cx));
             assert_eq!(host.take(), ["select 12"], "⌘L from the {from}");
             shell.update(cx, |shell, cx| shell.set_selected(12, cx));
@@ -2969,8 +2515,6 @@ mod tests {
         }
     }
 
-    /// ⌘L in the moment after the tab shown closes, before the window shows the next, opens the
-    /// bar on the tab shown next, which ↩ then loads, in the order the core reports them (#2953).
     #[gpui::test]
     fn edit_url_as_the_tab_shown_closes_edits_the_one_shown_next(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -2996,7 +2540,6 @@ mod tests {
             }
             shell.set_space(1, cx);
             shell.set_selected(8, cx);
-            // The pop-up's tab closes, and ⌘L comes before the window shows the tab before it.
             today(shell, vec![4, 6, 7], cx);
             shell.run(Command::EditUrl, "ui", cx);
         });
@@ -3007,12 +2550,9 @@ mod tests {
         shell.update(cx, |shell, cx| shell.set_selected(7, cx));
         assert_eq!(host.bar_edits.take(), [Some(7)]);
 
-        // With the tab shown open, ⌘L opens the bar on it at once.
         shell.update(cx, |shell, cx| shell.run(Command::EditUrl, "ui", cx));
         assert_eq!(host.bar_edits.take(), [Some(7)]);
 
-        // A command after the ⌘L is the one the user wants: ⌘T's bar stays, and the tab shown next
-        // opens no other over it.
         shell.update(cx, |shell, cx| {
             today(shell, vec![4, 6], cx);
             shell.run(Command::EditUrl, "ui", cx);
@@ -3021,7 +2561,6 @@ mod tests {
         });
         assert_eq!(host.bar_edits.take(), [None], "only ⌘T's bar opened");
 
-        // The Space left empty shows no tab, and the bar opens as for none.
         shell.update(cx, |shell, cx| {
             today(shell, Vec::new(), cx);
             shell.run(Command::EditUrl, "ui", cx);
@@ -3030,9 +2569,6 @@ mod tests {
         assert_eq!(host.bar_edits.take(), [None]);
     }
 
-    /// ⌘W in the moment after the tab shown closes, before the window shows the next, closes the
-    /// tab shown next, and each of two such presses closes one, as when the user closes tabs fast
-    /// (#3570). With the Space left empty, the press closes nothing more, not the window.
     #[gpui::test]
     fn close_tab_as_the_tab_shown_closes_closes_the_one_shown_next(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -3068,7 +2604,6 @@ mod tests {
         });
         assert_eq!(closes(&host), ["close 8"]);
 
-        // The core says 8 has gone, and ⌘W comes before it says which tab shows next.
         shell.update(cx, |shell, cx| {
             today(shell, vec![4, 6, 7], cx);
             shell.run(Command::CloseTab, "ui", cx);
@@ -3081,7 +2616,6 @@ mod tests {
         shell.update(cx, |shell, cx| shell.set_selected(7, cx));
         assert_eq!(closes(&host), ["close 7"], "⌘W closes the tab shown next");
 
-        // Two presses in the gap close one tab each, as the core shows each next.
         shell.update(cx, |shell, cx| {
             today(shell, vec![4, 6], cx);
             shell.run(Command::CloseTab, "ui", cx);
@@ -3099,8 +2633,6 @@ mod tests {
             "the second press closes the next"
         );
 
-        // The Space left empty shows no tab: the press waiting closes neither a tab nor the window,
-        // and the next ⌘W, with no tab shown, closes the window as before.
         shell.update(cx, |shell, cx| {
             today(shell, Vec::new(), cx);
             shell.run(Command::CloseTab, "ui", cx);
@@ -3113,7 +2645,6 @@ mod tests {
         shell.update(cx, |shell, cx| shell.run(Command::CloseTab, "ui", cx));
         assert_eq!(closes(&host), ["close window"]);
 
-        // Nor does a press in the gap close a tab of another Space the window shows next.
         shell.update(cx, |shell, cx| {
             let space =
                 |id, name: &str| (id, name.into(), None, 1, "".into(), "".into(), "".into());
@@ -3129,9 +2660,6 @@ mod tests {
         assert!(closes(&host).is_empty(), "another Space's tab stays");
     }
 
-    /// ⌘W's wait for the tab shown next never outlives its moment: the user's next action, the
-    /// core's next selection whichever way it goes, or another Space shown ends it, and a tab the
-    /// user picks later never closes (#3570).
     #[gpui::test]
     fn close_tab_waiting_ends_with_the_next_selection_or_action(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -3161,8 +2689,6 @@ mod tests {
             }
             shell.set_space(1, cx);
         });
-        // `shown` shows in One with `rest` under it; ⌘W closes it, the core says it's gone, and a
-        // second ⌘W comes before the core says which tab shows next.
         let press_in_the_gap = |shell: &gpui::Entity<Shell>,
                                 shown: u64,
                                 rest: Vec<u64>,
@@ -3178,7 +2704,6 @@ mod tests {
             });
         };
 
-        // The user picks a tab before the core's selection comes: only the first tab closes.
         press_in_the_gap(&shell, 8, vec![7, 6, 4, 3], cx);
         shell.update(cx, |shell, cx| {
             shell.select(4, cx);
@@ -3187,7 +2712,6 @@ mod tests {
         });
         assert_eq!(closes(&host), ["close 8"], "the tab the user picked stays");
 
-        // Any other command ends the wait, as ⌘T here.
         press_in_the_gap(&shell, 4, vec![7, 6, 3], cx);
         shell.update(cx, |shell, cx| {
             shell.run(Command::NewTab, "ui", cx);
@@ -3195,8 +2719,6 @@ mod tests {
         });
         assert_eq!(closes(&host), ["close 4"], "⌘T after the press keeps 7");
 
-        // The core's selection that a task's page takes ends it too, and a tab selected later
-        // stays.
         press_in_the_gap(&shell, 7, vec![6, 3], cx);
         shell.update(cx, |shell, cx| {
             shell.task_core = 2;
@@ -3210,7 +2732,6 @@ mod tests {
             "6 stays after a task's page took the selection"
         );
 
-        // Another Space reported first (#1332), then its tab, then back: nothing more closes.
         press_in_the_gap(&shell, 6, vec![3], cx);
         shell.update(cx, |shell, cx| {
             shell.set_space(2, cx);
@@ -3221,8 +2742,6 @@ mod tests {
         assert_eq!(closes(&host), ["close 6"], "9 and 3 stay");
     }
 
-    /// The bar finds Site Search Settings by its name or by Chrome's, and it opens the search
-    /// engines page. A private window keeps no site searches of its own, so it offers none.
     #[gpui::test]
     fn site_search_settings_open_from_the_bar_but_not_in_a_private_window(
         cx: &mut gpui::TestAppContext,
@@ -3267,9 +2786,6 @@ mod tests {
         );
     }
 
-    /// ⇧⌘⌫ and the bar open Chrome's Clear browsing data dialog for the Space's profile, as Dia's
-    /// ⇧⌘⌫ does. A page may keep the key, as Chrome's isn't reserved. A private window's session
-    /// keeps nothing once it ends, so it offers none.
     #[gpui::test]
     fn clear_browsing_data_opens_from_its_key_and_the_bar_but_not_in_a_private_window(
         cx: &mut gpui::TestAppContext,
@@ -3326,9 +2842,6 @@ mod tests {
         );
     }
 
-    /// ⌥⌘V opens the clipboard's web link as a tab at the top of Today, and text that isn't one
-    /// opens nothing, as a drop of it doesn't. The clipboard is the host's, where Copy Link puts
-    /// it, as a driven Mac run's pasteboard of its own isn't GPUI's.
     #[gpui::test]
     fn paste_url_as_new_tab_opens_only_a_web_link(cx: &mut gpui::TestAppContext) {
         let shell_with = crate::shell::drag::detents::shell_with;
@@ -3364,8 +2877,6 @@ mod tests {
         );
     }
 
-    /// The command bar offers to turn Developer Mode on for a web page and off for one in it, and
-    /// neither for a page with no site or in a private window, which can't change it.
     #[gpui::test]
     fn developer_mode_s_row_says_what_it_would_do(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -3433,8 +2944,6 @@ mod tests {
         private.update(cx, |shell, cx| assert!(listed(shell, cx).is_empty()));
     }
 
-    /// Record a Trace starts one, and while it records the command bar and Help › Troubleshooting
-    /// offer Stop Recording Trace in its place, which stops it.
     #[gpui::test]
     fn record_a_trace_s_row_says_what_it_would_do(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -3483,8 +2992,6 @@ mod tests {
         );
     }
 
-    /// ⌃⇧N opens a new note in the Space's profile's service, New Note Split opens it beside the
-    /// tab shown, and neither runs in a private window, which has no sign-ins.
     #[gpui::test]
     fn new_note_opens_in_the_spaces_service_and_new_note_split_beside_the_tab(
         cx: &mut gpui::TestAppContext,
@@ -3522,9 +3029,6 @@ mod tests {
         );
     }
 
-    /// New Board, from ⌃⇧E, the command bar or the + menu, makes a Board in the Space shown and
-    /// puts its row's name in a field, "Board" all selected, to type over. A private window keeps
-    /// no Boards, so it neither offers nor runs it (#3073's condition 4).
     #[gpui::test]
     fn new_board_names_its_row_and_a_private_window_makes_none(cx: &mut gpui::TestAppContext) {
         use std::rc::Rc;
@@ -3586,8 +3090,6 @@ mod tests {
         );
     }
 
-    /// Off in Settings › Features, nothing offers or runs New Note or New Note Split: not the +
-    /// menu, the command bar or ⌃⇧N. On again, ⌃⇧N opens one.
     #[gpui::test]
     fn new_note_off_is_in_no_menu_bar_or_key(cx: &mut gpui::TestAppContext) {
         use gpui::{point, px};
@@ -3635,7 +3137,6 @@ mod tests {
         );
     }
 
-    /// A shell with one Space and Today tabs `tabs`, on a host that records what it asks.
     fn shell_with_today(
         cx: &mut gpui::TestAppContext,
         tabs: Vec<u64>,
@@ -3655,20 +3156,15 @@ mod tests {
         (shell, host)
     }
 
-    /// A shortcut acts on the window just made key, though the shell hears of the change only
-    /// once AppKit's update that made it is over: a click into another window and ⌘2 right away
-    /// show that window's second tab, not the one behind's.
     #[gpui::test]
     fn a_shortcut_acts_on_the_window_just_made_key(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (first, first_host) = shell_with_today(cx, vec![11, 12]);
-        // Made last, it's the one the shortcuts act on, as a window just opened is.
         let (_second, second_host) = shell_with_today(cx, vec![21, 22]);
         cx.run_until_parked();
         first_host.take();
         second_host.take();
 
-        // As the host's key change does, and the press comes before the executor's next turn.
         let later = window_became_key(first.downgrade());
         cx.update(|cx| cx.dispatch_action(&Run(Command::SelectTab(1))));
         let asked = |host: &super::super::recorder::Recorder| -> Vec<String> {
@@ -3697,9 +3193,6 @@ mod tests {
         );
     }
 
-    /// A window opened in front keeps the shortcuts when the window made key before it, as one
-    /// closed, hears only after it opened, as macOS reports no key change for the window opened
-    /// in front: ⌘N right after ⇧⌘W, then ⇧⌘W, closes the new window, not the one behind (#2648).
     #[gpui::test]
     fn a_window_opened_in_front_keeps_the_shortcuts_from_one_made_key_before(
         cx: &mut gpui::TestAppContext,
@@ -3708,9 +3201,7 @@ mod tests {
         let (behind, behind_host) = shell_with_today(cx, vec![11]);
         cx.run_until_parked();
 
-        // A window closed and left this one key, and its shell hears once the executor turns.
         let behind_heard = window_became_key(behind.downgrade());
-        // ⌘N's window opens before that turn, and is key from when it opens, as the app makes it.
         let (opened, opened_host) = shell_with_today(cx, vec![21]);
         let opened_heard = window_became_key(opened.downgrade());
         cx.update(behind_heard);

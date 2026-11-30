@@ -32,8 +32,6 @@ namespace browser_core {
 class SidePanel;
 class Window;
 
-// Chrome's code reaches the location bar through the window without checking for one. This one
-// has nothing in it: the app draws its own.
 class NoLocationBar : public LocationBar {
  public:
   NoLocationBar();
@@ -81,8 +79,6 @@ class NoLocationBar : public LocationBar {
   raw_ptr<BrowserWindowInterface> browser_ = nullptr;
 };
 
-// Autofill's controllers dereference the bubble they're handed, so each offer gets a bubble. A
-// save address or save card offer is the app's (autofill_offer.h); the rest show nothing.
 class NoAutofillBubbles : public autofill::AutofillBubbleHandler {
  public:
   autofill::AutofillBubbleBase* ShowSaveCreditCardBubble(
@@ -154,7 +150,6 @@ class NoAutofillBubbles : public autofill::AutofillBubbleHandler {
       bool is_user_gesture) override;
 };
 
-// Find in page keeps its state in Chrome's FindBarController; this bar only holds what it's told.
 class NoFindBar : public FindBar {
  public:
   NoFindBar();
@@ -191,9 +186,6 @@ class NoFindBar : public FindBar {
   bool visible_ = false;
 };
 
-// What a Browser takes for its window: Chrome's own is a whole browser UI, and ours is the app's.
-// Each Browser has one, and the core's Window, holding a Browser per profile, does the work.
-// The Browser owns it.
 class BrowserWindowStandIn : public BrowserWindow,
                              public ExclusiveAccessContext,
                              public ui::AcceleratorProvider,
@@ -203,14 +195,10 @@ class BrowserWindowStandIn : public BrowserWindow,
   BrowserWindowStandIn(const BrowserWindowStandIn&) = delete;
   BrowserWindowStandIn& operator=(const BrowserWindowStandIn&) = delete;
 
-  // The Browser is made after its window, so the window hears of it here.
   void SetBrowser(BrowserWindowInterface* browser);
 
-  // Off the Mac, as the window starts to leave full screen: Chrome's controller lets go of a page
-  // full screen now, before the window resizes, as it does on the Mac.
   void LetGoOfPage();
 
-  // ui::BaseWindow:
   bool IsActive() const override;
   bool IsMaximized() const override;
   bool IsMinimized() const override;
@@ -234,7 +222,6 @@ class BrowserWindowStandIn : public BrowserWindow,
   ui::ZOrderLevel GetZOrderLevel() const override;
   void SetZOrderLevel(ui::ZOrderLevel order) override;
 
-  // BrowserWindow:
   bool IsOnCurrentWorkspace() const override;
   bool IsVisibleOnScreen() const override;
   void SetTopControlsShownRatio(content::WebContents* web_contents, float ratio) override {}
@@ -258,7 +245,6 @@ class BrowserWindowStandIn : public BrowserWindow,
   autofill::AutofillBubbleHandler* GetAutofillBubbleHandler() override;
   LocationBar* GetLocationBar() const override;
   ui::AcceleratorProvider* GetAcceleratorProvider() override;
-  // The window has no toolbar, so nothing pinned to one.
   PinnedToolbarActions* GetPinnedToolbarActions() override { return nullptr; }
   void SetFocusToLocationBar(bool is_user_initiated) override {}
   void UpdateReloadStopState(bool is_loading, bool force) override {}
@@ -308,8 +294,6 @@ class BrowserWindowStandIn : public BrowserWindow,
   web_modal::WebContentsModalDialogHost* GetWebContentsModalDialogHostFor(
       content::WebContents* web_contents) override;
   void ShowAvatarBubbleFromAvatarButton(bool is_source_accelerator) override {}
-  // Chromium 156's BrowserWindow has these and 157's doesn't, so they aren't marked override,
-  // which builds on both while the Mac and Linux are on 156. Drop them once every pin is on 157.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Winconsistent-missing-override"
   void MaybeShowProfileSwitchIPH() {}
@@ -340,7 +324,6 @@ class BrowserWindowStandIn : public BrowserWindow,
   void ShowChromeLabs() override {}
   BrowserView* AsBrowserView() override;
 
-  // ExclusiveAccessContext:
   Profile* GetProfile() override;
   void EnterFullscreen(const url::Origin& origin,
                        ExclusiveAccessBubbleType bubble_type,
@@ -354,10 +337,8 @@ class BrowserWindowStandIn : public BrowserWindow,
   bool CanUserEnterFullscreen() const override;
   bool CanUserExitFullscreen() const override;
 
-  // ui::AcceleratorProvider:
   bool GetAcceleratorForCommandId(int command_id, ui::Accelerator* accelerator) const override;
 
-  // views::WidgetObserver:
   void OnWidgetShowStateChanged(views::Widget* widget) override;
   void OnWidgetDestroying(views::Widget* widget) override;
 
@@ -369,19 +350,14 @@ class BrowserWindowStandIn : public BrowserWindow,
 
   views::Widget* widget() const;
 
-  // HandleKeyboardEvent's work: whether the dialog's keys, the app or the window's menus ran a key
-  // the page left.
   bool RunPageLeftKey(const input::NativeWebKeyboardEvent& event);
 
-  // Takes the window full screen for the page, or back, on |display_id| going.
   void PutFullscreen(bool fullscreen, int64_t display_id);
 
   base::WeakPtr<Window> window_;
   raw_ptr<BrowserWindowInterface> browser_ = nullptr;
-  // The window counts itself out of full screen to Chrome's controller (LetGoOfPage).
   bool letting_go_ = false;
   std::unique_ptr<NoLocationBar> location_bar_;
-  // Made with the Browser, in place of the one Chrome's window makes.
   std::unique_ptr<SidePanel> side_panel_;
   NoAutofillBubbles autofill_bubbles_;
   std::optional<ui::ScopedUnownedUserData<autofill::AutofillBubbleHandler>> autofill_bubbles_data_;
@@ -390,6 +366,6 @@ class BrowserWindowStandIn : public BrowserWindow,
   base::WeakPtrFactory<BrowserWindowStandIn> weak_factory_{this};
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_BROWSER_WINDOW_STAND_IN_H_
+#endif

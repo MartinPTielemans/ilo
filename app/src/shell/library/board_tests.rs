@@ -1,5 +1,3 @@
-//! Library › Boards (#3073), on a profile folder of the test's own.
-
 use std::rc::Rc;
 
 use gpui::{AppContext as _, Entity, Modifiers, MouseButton, TestAppContext, point, px};
@@ -34,9 +32,6 @@ fn listed(shell: &Entity<Shell>, cx: &mut TestAppContext) -> Vec<(String, String
     })
 }
 
-/// View Boards… lists the profile's Boards, the last changed first. Renaming a Board's tab names
-/// its row. Delete closes the window's tab of it and takes it out of the list, into the folder ⌘Z
-/// brings it back from, and ⌘Z brings it back, and then its tab.
 #[gpui::test]
 fn boards_list_rename_and_delete_with_undo(cx: &mut TestAppContext) {
     let profile = std::env::temp_dir().join(format!("ilo-board-list-{}", boards::new_id()));
@@ -96,7 +91,6 @@ fn boards_list_rename_and_delete_with_undo(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(&profile).unwrap();
 }
 
-/// A private window keeps no Boards: no Boards section, and View Boards… does nothing.
 #[gpui::test]
 fn a_private_window_has_no_boards(cx: &mut TestAppContext) {
     let browser: Rc<dyn Browser> = Rc::new(Recorder::default());
@@ -109,8 +103,6 @@ fn a_private_window_has_no_boards(cx: &mut TestAppContext) {
     });
 }
 
-/// A Board's row's menu with the keyboard: ↓ from Boards' field rings the row, ⇧F10 opens its
-/// menu, and Duplicate in it makes a copy, as from a right-click (#3526).
 #[gpui::test]
 fn a_boards_row_menu_opens_from_the_keyboard(cx: &mut TestAppContext) {
     let profile = std::env::temp_dir().join(format!("ilo-board-keys-{}", boards::new_id()));
@@ -154,9 +146,6 @@ fn a_boards_row_menu_opens_from_the_keyboard(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(&profile).unwrap();
 }
 
-/// A right-click on a Board's row offers Open, Duplicate and Delete. Duplicate opens a copy named
-/// as one in a new tab and closes the Library, and Delete takes the Board out of the list. The
-/// point is the first row's, under its day's heading, where tools/parity.sh right-clicks.
 #[gpui::test]
 fn a_boards_row_offers_open_duplicate_and_delete(cx: &mut TestAppContext) {
     let profile = std::env::temp_dir().join(format!("ilo-board-menu-{}", boards::new_id()));
@@ -219,9 +208,6 @@ fn a_boards_row_offers_open_duplicate_and_delete(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(&profile).unwrap();
 }
 
-/// Over a Board, the bar offers Duplicate Board, first for "dup", and not Duplicate Current Tab,
-/// whose tab would only say the Board is open in another tab; over a page it's the other way
-/// round. Duplicate Board copies the Board shown. A private window offers no Board command.
 #[gpui::test]
 fn the_bar_duplicates_the_board_shown(cx: &mut TestAppContext) {
     let profile = std::env::temp_dir().join(format!("ilo-board-copy-{}", boards::new_id()));
@@ -281,8 +267,6 @@ fn the_bar_duplicates_the_board_shown(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(&profile).unwrap();
 }
 
-/// Boards takes its place in the column's drawn order, after Spaces, once the profile has
-/// boards to keep.
 #[gpui::test]
 fn boards_follow_spaces_in_the_column(cx: &mut TestAppContext) {
     let profile = std::env::temp_dir().join(format!("ilo-board-order-{}", boards::new_id()));

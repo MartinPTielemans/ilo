@@ -1,8 +1,3 @@
-//! The two switches (#4260): the inside one, for the product's own threads, and the outside one,
-//! for other apps' agents. The server listens while either is on, each lets in its own kind
-//! alone, turning one off leaves the other's work going, only the user sets either, and each
-//! comes back by itself, from settings saved before there were two as well.
-
 use std::path::{Path, PathBuf};
 
 use super::*;
@@ -10,15 +5,12 @@ use crate::agents::ready::{Found, Ready};
 use crate::agents::runner::Cli;
 use crate::agents::task::TaskAction;
 
-/// A settings file of the test's own, not there yet.
 fn settings() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("agents-switches-{}", random_token()));
     std::fs::create_dir_all(&dir).unwrap();
     dir.join("Agents")
 }
 
-/// A launch whose agents keep their settings at `path`, as the app reads them, with nothing
-/// else turned.
 fn launch(path: &Path, cx: &mut TestAppContext) -> Entity<Agents> {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
     let agents = agents(&browser, &configs, Some(path.into()), cx);
@@ -28,7 +20,6 @@ fn launch(path: &Path, cx: &mut TestAppContext) -> Entity<Agents> {
     agents
 }
 
-/// Each switch as it is: the inside one, then the outside one.
 fn switches(agents: &Entity<Agents>, cx: &mut TestAppContext) -> (bool, bool) {
     agents.read_with(cx, |agents, _| (agents.threads(), agents.other_apps()))
 }
@@ -40,7 +31,6 @@ fn set(agents: &Entity<Agents>, (threads, others): (bool, bool), cx: &mut TestAp
     });
 }
 
-/// Claude Code connected, a thread of the product's own under way, and both switches on.
 fn both_at_work(cx: &mut TestAppContext) -> (Entity<Agents>, String) {
     let (agents, _, _) = connected(cx);
     agents.update(cx, |agents, cx| {
@@ -66,7 +56,6 @@ fn both_at_work(cx: &mut TestAppContext) -> (Entity<Agents>, String) {
     (agents, thread)
 }
 
-/// The threads' tokens in the map the server reads.
 fn thread_tokens(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<String> {
     agents.read_with(cx, |agents, _| {
         let tokens = agents.tokens.lock().unwrap();
@@ -76,7 +65,6 @@ fn thread_tokens(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<String
 
 const NOT_CONNECTED: &str = "This agent isn't connected.";
 
-/// Over the four states, the socket is there exactly while either switch is on.
 #[gpui::test]
 fn the_listener_is_up_while_either_is_on(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -96,8 +84,6 @@ fn the_listener_is_up_while_either_is_on(cx: &mut TestAppContext) {
     }
 }
 
-/// The inside switch off leaves an app's agent live and answered; the outside one off leaves a
-/// thread's calls answered.
 #[gpui::test]
 fn turning_one_off_leaves_the_others_work_going(cx: &mut TestAppContext) {
     let (agents, thread) = both_at_work(cx);
@@ -127,8 +113,6 @@ fn turning_one_off_leaves_the_others_work_going(cx: &mut TestAppContext) {
     assert_eq!(answer.unwrap().text, NOT_CONNECTED, "an app answered off");
 }
 
-/// With the inside switch off no thread has a token: the one under way loses its own, none
-/// starts from the bar, and what's done to a card makes none.
 #[gpui::test]
 fn inside_off_makes_no_token(cx: &mut TestAppContext) {
     let (agents, thread) = both_at_work(cx);
@@ -152,8 +136,6 @@ fn inside_off_makes_no_token(cx: &mut TestAppContext) {
     );
 }
 
-/// No tool sets either switch, whoever calls it and whatever it's given: an app's agent, the
-/// `ilo` command, whose verbs are the same tools, or a thread.
 #[gpui::test]
 fn no_tool_sets_a_switch(cx: &mut TestAppContext) {
     let (agents, thread) = both_at_work(cx);
@@ -172,13 +154,10 @@ fn no_tool_sets_a_switch(cx: &mut TestAppContext) {
     }
 }
 
-/// Each switch is saved by itself and comes back by itself, in all four states, as `threads` and
-/// `other_apps`; the one switch before them is never written again.
 #[gpui::test]
 fn each_survives_a_relaunch_by_itself(cx: &mut TestAppContext) {
     for state in [(true, false), (false, true), (true, true), (false, false)] {
         let path = settings();
-        // Turned away and back, so each change is saved whatever the state.
         let first = launch(&path, cx);
         set(&first, (!state.0, !state.1), cx);
         set(&first, state, cx);
@@ -191,10 +170,6 @@ fn each_survives_a_relaunch_by_itself(cx: &mut TestAppContext) {
     }
 }
 
-/// Settings saved before the two switches come up once as the user had them, with nothing
-/// listening that didn't before: the inside switch on only where agents and the command bar's
-/// tasks both were, other apps' agents only where agents were on and they weren't turned off. A
-/// new profile has both off, and a later launch never upgrades again.
 #[gpui::test]
 fn the_one_switch_upgrades_once(cx: &mut TestAppContext) {
     for (saved, state) in [
@@ -218,7 +193,6 @@ fn the_one_switch_upgrades_once(cx: &mut TestAppContext) {
         assert_eq!(switches(&launch(&path, cx), cx), state, "{saved}");
         assert_eq!(switches(&launch(&path, cx), cx), state, "again, {saved}");
     }
-    // Upgraded, a file that still says agents are on keeps what the user set after.
     let path = settings();
     std::fs::write(&path, json!({ "on": true }).to_string()).unwrap();
     set(&launch(&path, cx), (false, false), cx);

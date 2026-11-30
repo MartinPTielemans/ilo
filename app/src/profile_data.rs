@@ -1,16 +1,8 @@
-//! What Settings asks the core for of a profile: its logins, addresses and cards, the account's
-//! sync and devices, and what an import brought.
-
 use super::*;
 
-/// The window showing `tab`'s page, as the core says, else the one whose shell thinks it does,
-/// else the one last key, such as for a key from a page no shell has heard is shown yet.
-/// Removes the profile's `login`, or takes its site off Never, as the Site Controls and Settings
-/// do. The user's alone: agents get sessions, never secrets.
 pub(crate) fn remove_login(profile: bc::bc_id, login: &passwords::Login) {
     let text = |text: &str| CString::new(text).unwrap_or_default();
     let (key, username) = (text(&login.key), text(&login.username));
-    // check.sh reads this line.
     log!(
         "browser: remove login {profile} {}",
         passwords::describe(std::slice::from_ref(login))
@@ -23,8 +15,6 @@ pub(crate) unsafe extern "C" fn history_added(_: *mut c_void, profile: bc::bc_id
     update_app_later(move |cx| import_host::history_added(added, cx));
 }
 
-/// The user deleted pages from the profile's history, and the command bar forgets what it learned
-/// of them. The pages aren't logged: they're the user's.
 pub(crate) unsafe extern "C" fn history_deleted(
     _: *mut c_void,
     profile: bc::bc_id,
@@ -45,7 +35,6 @@ pub(crate) unsafe extern "C" fn history_deleted(
                 .into_owned()
         })
         .collect();
-    // check.sh reads this line.
     match all {
         true => log!("browser: history deleted all from profile {profile}"),
         false => log!(
@@ -63,14 +52,10 @@ pub(crate) unsafe extern "C" fn history_deleted(
     };
     update_app_later(move |cx| {
         browser::shell::history_deleted(profile, deleted, cx);
-        // Library › History lists what's left.
         update_shells_in(cx, |shell, cx| shell.history_forgotten(profile, cx));
     });
 }
 
-/// The profile's visited pages a window's History asked for with `request`, newest first, and
-/// whether older ones are left. Each window keeps its own answers. The pages aren't logged:
-/// they're the user's.
 pub(crate) unsafe extern "C" fn history_listed(
     _: *mut c_void,
     profile: bc::bc_id,
@@ -96,7 +81,6 @@ pub(crate) unsafe extern "C" fn history_listed(
         .map(|page| browser::shell::Visited {
             url: text(page.url),
             title: text(page.title),
-            // The Library's times are milliseconds.
             visited: page.last_visit as f64 / 1000.,
         })
         .collect();
@@ -112,12 +96,10 @@ pub(crate) unsafe extern "C" fn history_listed(
 }
 
 pub(crate) unsafe extern "C" fn addresses_added(_: *mut c_void, profile: bc::bc_id, added: usize) {
-    // check.sh waits for this line.
     log!("browser: addresses added {added} to profile {profile}");
     update_app_later(move |cx| import_host::addresses_added(added, cx));
 }
 
-/// The core's `count` logins at `logins`, as the app keeps them.
 pub(crate) fn logins(logins: *const bc::bc_login, count: usize) -> Vec<passwords::Login> {
     let string = |text: *const c_char| -> SharedString {
         unsafe { CStr::from_ptr(text) }
@@ -139,7 +121,6 @@ pub(crate) fn logins(logins: *const bc::bc_login, count: usize) -> Vec<passwords
         .collect()
 }
 
-/// The profile's saved addresses and cards, which Settings asked the core for.
 pub(crate) unsafe extern "C" fn profile_autofill_changed(
     _: *mut c_void,
     profile: bc::bc_id,
@@ -167,7 +148,6 @@ pub(crate) unsafe extern "C" fn profile_autofill_changed(
     update_app(|cx| settings::autofill_changed(profile, saved, cx));
 }
 
-/// The profile's logins, which Settings asked the core for.
 pub(crate) unsafe extern "C" fn profile_logins_changed(
     _: *mut c_void,
     profile: bc::bc_id,
@@ -178,7 +158,6 @@ pub(crate) unsafe extern "C" fn profile_logins_changed(
     update_app(|cx| settings::logins_changed(profile, list, cx));
 }
 
-/// The browser's account, for Settings. Never logged here: the email is the user's.
 pub(crate) unsafe extern "C" fn sync_changed(_: *mut c_void, state: *const bc::bc_sync_state) {
     let Some(state) = (unsafe { state.as_ref() }) else {
         return;
@@ -219,9 +198,6 @@ pub(crate) unsafe extern "C" fn sync_changed(_: *mut c_void, state: *const bc::b
     update_app_later(move |cx| settings::sync_changed(state, cx));
 }
 
-/// Settings came from the account's other devices, and the core has them: what the app keeps of
-/// them follows, and Settings shows them. Before the app runs there's nothing to follow, as its
-/// windows read them as they open.
 pub(crate) unsafe extern "C" fn settings_synced(_: *mut c_void) {
     update_app_later(|cx| {
         little_windows_followed(cx);
@@ -229,8 +205,6 @@ pub(crate) unsafe extern "C" fn settings_synced(_: *mut c_void) {
     });
 }
 
-/// Another device asks to be added to the account: the dialog asks over the front window, or
-/// leaves once the request has ended unanswered.
 pub(crate) unsafe extern "C" fn sync_pairing_asked(
     _: *mut c_void,
     pairing: *const bc::bc_sync_pairing,
@@ -262,7 +236,6 @@ pub(crate) unsafe extern "C" fn sync_pairing_asked(
         asked: account::clock(asked_at, day_starts[0]).into(),
         signed_in: signed_in.into(),
     };
-    // check.sh waits for this line.
     log!("browser: pairing asked");
     update_app_later(move |cx| {
         let id = CString::new(pairing.id.as_str()).unwrap_or_default();
@@ -273,7 +246,6 @@ pub(crate) unsafe extern "C" fn sync_pairing_asked(
     });
 }
 
-/// The account's devices, which Settings asked the core for.
 pub(crate) unsafe extern "C" fn sync_devices_changed(
     _: *mut c_void,
     devices: *const bc::bc_sync_device,
@@ -294,8 +266,6 @@ pub(crate) unsafe extern "C" fn sync_devices_changed(
     update_app_later(move |cx| settings::devices_changed(devices, cx));
 }
 
-/// What came of a passwords file the import gave the core. Never logged: the counts are the
-/// user's.
 pub(crate) unsafe extern "C" fn passwords_imported(
     _: *mut c_void,
     profile: bc::bc_id,

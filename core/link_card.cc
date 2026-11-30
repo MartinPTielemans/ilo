@@ -79,13 +79,9 @@ constexpr net::NetworkTrafficAnnotationTag kLinkCard =
           "Asked only on the user's ⇧ press, one page and its picture at a time."
       })");
 
-// The link target's own delay, link-target's delay in app/design/tokens.toml: a ⇧ that's the
-// start of a site's shortcut, such as Gmail's ⇧I, costs nothing.
 constexpr base::TimeDelta kWait = base::Milliseconds(150);
-// A page or its picture, every redirect included.
 constexpr base::TimeDelta kTimeout = base::Seconds(5);
 
-// Whether the card may ask from |tab|: one of the user's, never an agent's Space's.
 content::WebContents* UsersPage(bc_id tab) {
   const Space* space = Space::Holding(tab);
   return space && space->agent() ? nullptr : Tab::FromId(tab);
@@ -101,8 +97,6 @@ std::unique_ptr<Card>& Current() {
 uint64_t g_last_card = 0;
 uint64_t g_cancelled_card = 0;
 
-// What the card came to, told from a task of its own, once the card's own call has returned; and
-// only while it's the last card and not cancelled, as the app may have moved on since.
 void Tell(uint64_t card,
           int status,
           const std::string& url,
@@ -114,9 +108,6 @@ void Tell(uint64_t card,
   }
 }
 
-// A card: its wait, then its page, then its picture if the app asks. The wait watches the tab's
-// input and nothing else; the fetches follow redirects themselves, so each hop is checked as the
-// first is, its proxy looked up again and its address refused if it's a private network's.
 class Card : public content::WebContentsObserver,
              public network::SimpleURLLoaderStreamConsumer,
              public network::mojom::ProxyLookupClient {
@@ -132,14 +123,12 @@ class Card : public content::WebContentsObserver,
   uint64_t id() const { return id_; }
 
   void Picture(GURL url) {
-    // Only once the page is told, and once.
     if (!told_page_ || asked_picture_) {
       return;
     }
     asked_picture_ = true;
     picture_ = true;
     hops_ = 0;
-    // The page's, which a picture that fails before its answer starts mustn't be told with.
     type_.clear();
     mime_.clear();
     if (!LinkCardAsks(url)) {
@@ -151,9 +140,6 @@ class Card : public content::WebContentsObserver,
   }
 
  private:
-  // content::WebContentsObserver, only during the wait: anything the user does in the page ends
-  // the card, a ⇧-click or ⇧-wheel too, but the ⇧ itself, which the page gets after the app asked
-  // for the card, and its repeats.
   void DidGetUserInteraction(const blink::WebInputEvent& event) override {
     if (blink::WebInputEvent::IsKeyboardEventType(event.GetType()) &&
         Shift(static_cast<const blink::WebKeyboardEvent&>(event).windows_key_code)) {
@@ -169,14 +155,11 @@ class Card : public content::WebContentsObserver,
   }
 
   void Waited() {
-    // The tab is let go here: the fetches need only its profile's network, which Ask finds again
-    // for each hop.
     Observe(nullptr);
     Limit();
     Ask(url_);
   }
 
-  // The page or its picture in kTimeout, proxy lookups and every redirect included.
   void Limit() {
     limit_.Start(FROM_HERE, kTimeout, base::BindOnce(&Card::TimedOut, base::Unretained(this)));
   }
@@ -189,7 +172,6 @@ class Card : public content::WebContentsObserver,
                : nullptr;
   }
 
-  // One hop: the address is checked, then where the profile's proxy settings send it.
   void Ask(GURL url) {
     url_ = std::move(url);
     network::mojom::NetworkContext* network = Network();
@@ -204,7 +186,6 @@ class Card : public content::WebContentsObserver,
                                                   BC_LINK_CARD_PROXY, url_, std::string()));
   }
 
-  // network::mojom::ProxyLookupClient.
   void OnProxyLookupComplete(int32_t net_error,
                              const std::optional<net::ProxyInfo>& proxy_info) override {
     lookup_.reset();
@@ -226,8 +207,6 @@ class Card : public content::WebContentsObserver,
       params->process_id = network::OriginatingProcessId::browser();
       params->is_trusted = true;
       params->is_orb_enabled = false;
-      // Its own, never the profile's, which could pick a client certificate or answer a sign-in
-      // for the user.
       params->url_loader_network_observer = refuser_.Bind();
       params->network_restrictions_id = network::GetNoOpNetworkRestrictionsId();
       network->CreateURLLoaderFactory(factory_.BindNewPipeAndPassReceiver(), std::move(params));
@@ -238,8 +217,6 @@ class Card : public content::WebContentsObserver,
     request->credentials_mode = network::mojom::CredentialsMode::kOmit;
     request->referrer_policy = net::ReferrerPolicy::NO_REFERRER;
     request->do_not_prompt_for_login = true;
-    // Nothing kept in the cache, and nothing shared with the user's browsing: its own sockets,
-    // TLS sessions and cache partition, gone with it.
     request->load_flags = net::LOAD_DISABLE_CACHE;
     request->trusted_params = network::ResourceRequest::TrustedParams();
     request->trusted_params->isolation_info = net::IsolationInfo::CreateTransient(std::nullopt);
@@ -247,8 +224,6 @@ class Card : public content::WebContentsObserver,
         net::HttpRequestHeaders::kAccept,
         picture_ ? "image/webp,image/png,image/jpeg,image/gif" : "text/html,application/xhtml+xml");
     loader_ = network::SimpleURLLoader::Create(std::move(request), kLinkCard);
-    // No cookie read or written, and no address on a private network, checked against the address
-    // each connection actually reached.
     loader_->SetURLLoaderFactoryOptions(network::mojom::kURLLoadOptionBlockAllCookies |
                                         network::mojom::kURLLoadOptionBlockLocalRequest);
     loader_->SetAllowHttpErrorResults(true);
@@ -262,7 +237,6 @@ class Card : public content::WebContentsObserver,
                   const net::RedirectInfo& redirect,
                   const network::mojom::URLResponseHead& head,
                   std::vector<std::string>* removed_headers) {
-    // Followed here, as a new request, so the next hop is checked as the first was.
     loader_.reset();
     if (!LinkCardFollows(redirect.new_url, ++hops_)) {
       End(BC_LINK_CARD_REDIRECT, redirect.new_url);
@@ -274,7 +248,6 @@ class Card : public content::WebContentsObserver,
   void Started(const GURL& url, const network::mojom::URLResponseHead& head) {
     status_ = head.headers ? head.headers->response_code() : 0;
     type_ = head.mime_type;
-    // With the charset the server named, which the app decodes the page with before its meta's.
     mime_ = head.charset.empty() ? type_ : type_ + ";charset=" + head.charset;
     const bool fine = status_ >= 200 && status_ < 300 &&
                       (picture_ ? LinkCardPicture(type_) : LinkCardPage(type_));
@@ -287,7 +260,6 @@ class Card : public content::WebContentsObserver,
     }
   }
 
-  // network::SimpleURLLoaderStreamConsumer.
   void OnDataReceived(std::string_view data, base::OnceClosure resume) override {
     read_.append(data);
     if (picture_) {
@@ -327,8 +299,6 @@ class Card : public content::WebContentsObserver,
   }
   void OnRetry(base::OnceClosure start_retry) override {}
 
-  // Tells the app what the page or the picture came to. A page told keeps the card, idle, for its
-  // picture; anything else ends it.
   void End(int status, const GURL& url, std::string bytes = std::string()) {
     loader_.reset();
     lookup_.reset();
@@ -342,7 +312,6 @@ class Card : public content::WebContentsObserver,
       told_page_ = true;
       return;
     }
-    // Last: deletes this.
     Current().reset();
   }
 
@@ -366,10 +335,9 @@ class Card : public content::WebContentsObserver,
   base::WeakPtrFactory<Card> weak_{this};
 };
 
-}  // namespace
+}
 
 uint64_t StartLinkCard(bc_id tab) {
-  // A new card cancels the one before, told of no more.
   Current().reset();
   content::WebContents* contents = UsersPage(tab);
   const GURL url = contents ? Tab::PointerLink(tab) : GURL();
@@ -395,4 +363,4 @@ void CancelLinkCard(uint64_t card) {
   }
 }
 
-}  // namespace browser_core
+}

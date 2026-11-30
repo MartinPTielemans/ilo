@@ -1,13 +1,4 @@
 #!/bin/bash
-# Uploads a release's crash report symbols to the collector app/branding/crash-reports names
-# (docs/decisions.md, 9) with sentry-cli: the files and folders given, which sentry-cli searches for
-# debug files, and on Windows the engine's PDBs, which its release keeps apart from it
-# (engine/fetch.sh symbols). SENTRY_URL, SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT name the
-# collector's project: for ilo's, https://de.sentry.io, the EU region, though an organization
-# token's own URL wins over SENTRY_URL. Without the token, the owner's to make, or with no
-# collector, as in a fork's build, it says so and uploads nothing; with the token but not the rest
-# it stops. Given nothing, it checks only that, so a release stops before it builds.
-# Usage: tools/symbols.sh [file or folder]...
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -29,7 +20,6 @@ if [ -z "$(tr -d '[:space:]' <"$root/app/branding/crash-reports")" ]; then
 fi
 [ $# -gt 0 ] || exit 0
 
-# sentry-cli's own build for the OS, checked against the digest GitHub has for its release.
 version=3.8.2
 case $(uname -sm) in
 "Darwin arm64")
@@ -55,7 +45,6 @@ bin=$(mktemp -d)
 trap 'rm -rf "$bin"' EXIT
 cli=$bin/$asset
 curl -fsSL -o "$cli" "https://github.com/getsentry/sentry-cli/releases/download/$version/$asset"
-# shasum on the Mac, sha256sum on Linux and in Git Bash.
 if command -v sha256sum >/dev/null; then sum=$(sha256sum "$cli"); else sum=$(shasum -a 256 "$cli"); fi
 [ "${sum%% *}" = "$sha256" ] || { echo "symbols: $asset doesn't match its sha256." >&2 && exit 1; }
 chmod +x "$cli"

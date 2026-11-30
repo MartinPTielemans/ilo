@@ -1,13 +1,8 @@
-//! An open or a navigate whose page was still loading as it stopped waiting, after the core's limit,
-//! says it opened once that page loads after all, fine and at the site it was to open: the core
-//! says so as the tab's load ends (tab_state_changed), as it does for every tab.
-
 use super::*;
 use crate::agents::task::{Line, TraceStep};
 
 const LOADING: &str = "example.com is still loading after 15 s. Wait, or try again.";
 
-/// Claude Code said hello on connection 1, as its server does before its first call.
 fn hello(agents: &Entity<Agents>, cx: &mut TestAppContext) {
     let event = Event::Hello {
         agent: "claude-code".into(),
@@ -17,8 +12,6 @@ fn hello(agents: &Entity<Agents>, cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| agents.handle(event, cx));
 }
 
-/// Calls `tool` on connection 1 as the server does, answers it from the core as still loading,
-/// and tells the agents it was answered, as the server does once the answer has gone.
 fn still_loading(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -56,7 +49,6 @@ fn still_loading(
     agents.update(cx, |agents, cx| agents.handle(event, cx));
 }
 
-/// The core says `tab` is at `url`, loading or not, its page fine or not.
 fn state(
     agents: &Entity<Agents>,
     tab: u64,
@@ -70,8 +62,6 @@ fn state(
     });
 }
 
-/// The steps of Claude Code's one session, as its conversation draws them: each one's title and
-/// whether it failed.
 fn steps(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<(String, bool)> {
     let talk = agents.read_with(cx, |agents, cx| {
         let cards = agents.shown_cards(cx);
@@ -103,7 +93,6 @@ fn an_open_still_loading_says_it_opened_once_its_page_loads(cx: &mut TestAppCont
         [("Couldn't open: still loading".into(), true)]
     );
 
-    // Still loading, and then loaded: it opened.
     state(&agents, 30, "https://example.com/", true, true, cx);
     assert_eq!(
         steps(&agents, cx),
@@ -123,9 +112,6 @@ fn a_navigate_still_loading_says_it_opened_once_its_page_loads(cx: &mut TestAppC
     assert_eq!(steps(&agents, cx), [("Opened iana.org".into(), false)]);
 }
 
-/// A load that ends on an error page, or at another site, or after the tab closed, didn't open what
-/// the step was to open: it still says it couldn't, and the conversation draws the steps that
-/// couldn't as one. Only the load the call stopped waiting for counts.
 #[gpui::test]
 fn a_load_that_ends_badly_or_elsewhere_still_could_not_open(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -141,7 +127,6 @@ fn a_load_that_ends_badly_or_elsewhere_still_could_not_open(cx: &mut TestAppCont
         cx,
     );
     state(&agents, 30, "https://example.com/", false, false, cx);
-    // The next load is another one's.
     state(&agents, 30, "https://example.com/", false, true, cx);
     assert_eq!(
         steps(&agents, cx),

@@ -1,24 +1,14 @@
-//! A window's shell's requests, as calls to the core, and the helpers that read the core's
-//! answers.
-
 use super::*;
 use browser::shell::LiveSource;
 use std::time::Instant;
 
-/// A window's shell's requests, as calls to the core. The core reports back once each call has
-/// returned.
 pub(crate) struct Engine {
-    /// The window's, in the core.
     pub(crate) window: bc::bc_id,
-    /// The view the UI draws in, for the host.
     pub(crate) ui_view: *mut c_void,
-    /// GPUI's view, which has the keyboard when the UI does.
     pub(crate) view: *mut c_void,
-    /// The videos Media's tiles play, by tile.
     pub(crate) videos: RefCell<HashMap<u64, Video>>,
 }
 
-/// A video a Media tile plays, from the host, with the pixels its frames are copied into.
 pub(crate) struct Video {
     pub(crate) player: *mut c_void,
     pub(crate) side: u32,
@@ -33,8 +23,6 @@ impl Drop for Engine {
     }
 }
 
-/// Opens `url` in a link preview over the tab `over` in the browser window `window`, of the
-/// archived tab `archived` if it's one (Browser::open_preview, open_archived_preview).
 fn open_preview_in(
     window: u64,
     over: u64,
@@ -43,7 +31,6 @@ fn open_preview_in(
     page: (Bounds<Pixels>, f32),
     archived: Option<u64>,
 ) {
-    // Outside the shell's update, as the core tells the shell of the tab it opens.
     update_app_later(move |cx| {
         let Ok(text) = CString::new(url.as_ref()) else {
             return;
@@ -65,9 +52,6 @@ impl Browser for Engine {
     }
 
     fn close(&self, tab: u64, split: bool, address: &dyn Fn(u64) -> SharedString, cx: &mut App) {
-        // A tab of the user's a thread holds never closes while it's the thread's: their close
-        // of it returns it to their own tabs, which the activity log then says. Each pane of a
-        // split is asked, and the rest close.
         let left = match browser::agents::global(cx) {
             Some(agents) => agents.update(cx, |agents, cx| {
                 agents.close_leaves(tab, split, address, cx)
@@ -78,7 +62,6 @@ impl Browser for Engine {
             unsafe { bc::bc_tab_close(tab, split) };
             return;
         }
-        // The named one went back, out of its split: the others close each by itself.
         for pane in left {
             unsafe { bc::bc_tab_close(pane, false) };
         }
@@ -99,8 +82,6 @@ impl Browser for Engine {
         address: &dyn Fn(u64) -> SharedString,
         cx: &mut App,
     ) {
-        // A tab of the user's a thread holds is returned by their own move of it, which the
-        // activity log then says, and moves as any tab of theirs.
         if let Some(agents) = browser::agents::global(cx) {
             agents.update(cx, |agents, cx| agents.move_returns(tab, address, cx));
         }
@@ -139,7 +120,6 @@ impl Browser for Engine {
         agents_core::update(move |agents, _| agents.users_pin(tab));
     }
 
-    // The ones after the first load once shown, as links opened behind do.
     fn open_at(
         &self,
         urls: &[String],
@@ -232,7 +212,6 @@ impl Browser for Engine {
         unsafe { bc::bc_folder_live_end(folder) };
     }
 
-    // The core knows what fills the folder, so `source` only names it to the app.
     fn fetch_live_folder(&self, folder: u64, _: LiveSource, refresh: bool, _: &mut App) {
         unsafe { bc::bc_folder_live_fetch(folder, refresh) };
     }
@@ -279,7 +258,6 @@ impl Browser for Engine {
 
     fn open_split_at(&self, url: &str, with: u64, left: bool, stacked: bool, _: &mut App) {
         let (window, url) = (self.window, url.to_string());
-        // After the drop that asked, which Chromium is still handling.
         update_app_later(move |cx| {
             let tab = open_tab_behind(window, &url, false);
             if tab == 0 {
@@ -300,14 +278,11 @@ impl Browser for Engine {
 
     fn show_drop_targets(&self, shown: bool, cx: &mut App) {
         let ui_view = self.ui_view;
-        // After the shell's draw, which asks for it.
         cx.defer(move |cx| drop_targets::show(shown, ui_view, cx));
     }
 
     fn pointer(&self, _: &mut App) -> Option<Point<Pixels>> {
         let (mut x, mut y, mut left, mut top, mut width, mut height) = (0., 0., 0., 0., 0., 0.);
-        // The window's frame stands in for its content's, near enough for where a download's
-        // flight leaves from: the browser window draws its own title bar.
         let known = unsafe {
             platform::host_pointer(&mut x, &mut y)
                 && platform::host_window_frame(
@@ -485,7 +460,6 @@ impl Browser for Engine {
     }
 
     fn undo_remove_suggestion(&self, removal: u64, _: &mut App) -> bool {
-        // check.sh reads this line.
         log!("browser: put back removal {removal}");
         unsafe { bc::bc_window_undo_remove_suggestion(self.window, removal) }
     }
@@ -552,7 +526,6 @@ impl Browser for Engine {
         if !unsafe { platform::host_video_frame(video.player, video.pixels.as_mut_ptr()) } {
             return None;
         }
-        // BGRA, as GPUI draws a RenderImage's pixels.
         let frame = image::RgbaImage::from_raw(video.side, video.side, video.pixels.clone())?;
         Some(Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
             frame,
@@ -678,7 +651,6 @@ impl Browser for Engine {
     }
 
     fn stop_agent(&self, agent: SharedString, _: &mut App) {
-        // A task's Stop, from its page's strip too, ends its turn as well as what it's doing.
         agents_core::update(move |agents, cx| match browser::agents::is_task(&agent) {
             true => agents.stop_task(&agent, cx),
             false => agents.stop_agent(&agent, cx),
@@ -689,7 +661,6 @@ impl Browser for Engine {
         let window = self.window;
         agents_core::update(move |agents, cx| {
             let (opened, _) = agents.task_action(&agent, action, cx);
-            // Open shows the tab it moved into the user's Space, in the window it was opened from.
             if let Some(tab) = opened {
                 unsafe { bc::bc_window_select(window, tab) };
             }
@@ -697,13 +668,10 @@ impl Browser for Engine {
     }
 
     fn ask_again(&self, asked: SharedString, cx: &mut App) {
-        // The bar's ask reads the front window's Shell, which asks this inside its own update.
         cx.defer(move |cx| with_overlays(move |cx| command_bar::ask_again(asked, cx), cx));
     }
 
     fn show_task(&self, agent: SharedString, _: &mut App) {
-        // The Agents send a window its conversation as it changes; this sends it now, and a task
-        // a run before left asks for its kept log.
         agents_core::update(move |agents, cx| {
             agents.task_shown(&agent, cx);
             cx.notify();
@@ -725,14 +693,12 @@ impl Browser for Engine {
     }
 
     fn task_picture(&self, tab: u64, request: u64, _: &mut App) {
-        // At twice Pages' tile's size, for a Retina screen.
         let width = (2. * browser::tokens::shell::conversation::PICTURE_WIDTH) as i32;
         let height = (2. * browser::tokens::shell::conversation::PICTURE_HEIGHT) as i32;
         unsafe { bc::bc_tab_picture(tab, request, width, height) };
     }
 
     fn show_page_dialog(&self, shown: Option<shell::ShownPageDialog>, cx: &mut App) {
-        // The dialog shows over the window last key, as the others do; another's waits for it.
         if self.window != front().0 {
             return;
         }
@@ -765,9 +731,7 @@ impl Browser for Engine {
             action: asked.accept.clone(),
             cancel: asked.cancel.clone(),
             tone: match asked.kind {
-                // Leaving loses what the user changed in the page.
                 shell::DialogKind::Leave => dialog::Tone::Destructive,
-                // Another answer to a page takes nothing back.
                 _ => dialog::Tone::Accent,
             },
             also: None,
@@ -787,7 +751,6 @@ impl Browser for Engine {
                     .and_then(|w| w.shell.upgrade())
             })
         };
-        // A click on the dialog at rest focuses its pane, which brings it live.
         let focus_pane = Rc::new(move |cx: &mut App| {
             if let Some(shell) = shell_of() {
                 shell.update(cx, |shell, cx| shell.focus_dialog_pane(tab, cx));
@@ -814,7 +777,6 @@ impl Browser for Engine {
                 Some(shell) => shell.update(cx, |shell, cx| {
                     shell.answer_page_dialog(tab, asked.id, reply, cx)
                 }),
-                // Its window closed while the dialog left, so the page isn't left waiting.
                 None => answer_page_dialog(tab, asked.id, reply),
             }
         });
@@ -874,7 +836,6 @@ impl Browser for Engine {
             return;
         }
         let percent = unsafe { bc::bc_tab_zoom(tab, step) };
-        // check.sh reads this line.
         log!("browser: zoom {tab} {percent}%");
         let shell = shell_with_view(self.ui_view);
         with_overlays(move |cx| zoom_hud::show(tab, percent, shell, cx), cx);
@@ -894,11 +855,9 @@ impl Browser for Engine {
 
     fn save_markdown(&self, name: &str, markdown: String, links: usize, cx: &mut App) {
         let save = move |path: std::path::PathBuf| match std::fs::write(&path, markdown) {
-            // check.sh reads this line.
             Ok(()) => log!("browser: exported {links} links to {}", path.display()),
             Err(error) => log!("couldn't export to {}: {error}", path.display()),
         };
-        // A check names its file, as it can't drive the system's panel.
         if !cfg!(feature = "prod")
             && let Some(file) = std::env::var_os("BROWSER_EXPORT_FILE")
         {
@@ -962,7 +921,6 @@ impl Browser for Engine {
 
     fn set_menus(&self, bar: &shell::MenuBar, cx: &mut App) {
         MENUS.with_borrow_mut(|menus| menus.bar = bar.clone());
-        // The menu bar is the key window's, which lists its own Space's extensions.
         if front().0 == self.window {
             show_menus(cx);
         }
@@ -1079,7 +1037,6 @@ impl Browser for Engine {
             if beside.is_some() { " split" } else { "" }
         );
         match beside {
-            // Outside the shell's update, which the split's layout updates.
             Some(with) => {
                 let window = self.window;
                 cx.defer(move |cx| open_split(window, url, "", with, cx));
@@ -1110,11 +1067,9 @@ impl Browser for Engine {
                 log!("browser: new board {id} failed: {error}");
                 return;
             }
-            // The capture is in the Board before a page of it opened after this reads it.
             if let Some(png) = capture {
                 capture_host::put_on_board(profile, &id, &png);
             }
-            // Its page opens once the folder is there, so the host finds the Board at its hello.
             cx.update(|cx| {
                 let tab = open_tab_behind(window, &browser::boards::url(&id), false);
                 if tab == 0 {
@@ -1124,7 +1079,6 @@ impl Browser for Engine {
                     bc::bc_tab_set_pinned(tab, true);
                     bc::bc_window_select(window, tab);
                 }
-                // check/board.sh reads this line.
                 log!("browser: new board {id} tab {tab}");
                 opened(tab, cx);
             });
@@ -1153,7 +1107,6 @@ impl Browser for Engine {
     }
 
     fn zap(&self, tab: u64, on: bool, _: &mut App) {
-        // check.sh reads this line.
         log!("browser: zap {tab} {}", if on { "on" } else { "off" });
         unsafe { bc::bc_tab_boost_zap(tab, on) };
     }
@@ -1165,7 +1118,6 @@ impl Browser for Engine {
         _: &mut App,
     ) -> bool {
         let Some(look) = look else {
-            // check.sh reads this line.
             log!("browser: arrange {tab} off");
             unsafe { bc::bc_tab_arrange(tab, false, std::ptr::null()) };
             return false;
@@ -1195,7 +1147,6 @@ impl Browser for Engine {
             land_damping: look.land_damping.into(),
         };
         let on = unsafe { bc::bc_tab_arrange(tab, true, &look) };
-        // check.sh reads this line.
         log!(
             "browser: arrange {tab} {}",
             if on { "on" } else { "refused" }
@@ -1215,7 +1166,6 @@ impl Browser for Engine {
             Ask::ScrollsWithPage => bc::BC_ARRANGE_DO_SCROLLS_WITH_PAGE,
             Ask::Reset => bc::BC_ARRANGE_DO_RESET,
         };
-        // check.sh reads this line.
         log!("browser: arrange {tab} {ask:?}");
         unsafe { bc::bc_tab_arrange_do(tab, action as std::os::raw::c_int) };
     }
@@ -1226,8 +1176,6 @@ impl Browser for Engine {
         cx: &mut App,
     ) {
         let window = self.window;
-        // The shell asks from its render, and the bar's window is made the first time it shows: a
-        // window made while another draws left that one drawing nothing more on Linux and Windows.
         cx.defer(move |cx| with_overlays(move |cx| browser::mini_bar::show(window, shown, cx), cx));
     }
 
@@ -1237,14 +1185,12 @@ impl Browser for Engine {
         cx: &mut App,
     ) {
         let window = self.window;
-        // As the mini bar's: asked from the shell's render, and its window made at first show.
         cx.defer(move |cx| {
             with_overlays(
                 move |cx| match bar {
                     Some((page, content, bar)) => {
                         browser::foot_bar::show(window, page, content, bar, cx)
                     }
-                    // Another window's mode may have it.
                     None if browser::foot_bar::shown_over(cx) == Some(window) => {
                         browser::foot_bar::hide(cx)
                     }
@@ -1396,8 +1342,6 @@ impl Browser for Engine {
     }
 
     fn account_host(&self) -> Option<Rc<dyn browser::account::Host>> {
-        // A build that names no server leaves the first launch's step out, as the address is for
-        // Settings › Sync to ask (main's --sync-url).
         (!env!("SYNC_SERVER").is_empty()).then(settings::browser_account)
     }
 
@@ -1502,7 +1446,6 @@ impl Browser for Engine {
     }
 
     fn preview_page_moved(&self, page: (Bounds<Pixels>, f32), cx: &mut App) {
-        // After the shell's update, which may be drawing its window.
         let window = self.window;
         cx.defer(move |cx| link_preview::page_moved(window, page, cx));
     }
@@ -1570,8 +1513,6 @@ impl Browser for Engine {
     }
 
     fn toggle_full_screen(&self, _: &mut App) {
-        // The Mac's green button is View › Enter Full Screen's toggleFullScreen:; off the Mac the
-        // core puts the window full screen, as the window manager's key does.
         match cfg!(target_os = "macos") {
             true => unsafe { platform::host_press_window_button(self.ui_view, 2) },
             false => unsafe { bc::bc_window_toggle_full_screen(self.window) },
@@ -1579,8 +1520,6 @@ impl Browser for Engine {
     }
 
     fn press_window_button(&self, button: WindowButton, _: &mut App) {
-        // Windows' own zoom button maximizes, and its window has no full screen of its own, so the
-        // zoom Escape presses in full screen takes the window out through the core.
         if cfg!(target_os = "windows")
             && matches!(button, WindowButton::Zoom)
             && self.window_full_screen()
@@ -1608,7 +1547,6 @@ impl Browser for Engine {
     }
 
     fn start_window_move(&self, _: &mut App) {
-        // The core moves a window on Linux alone; on Windows the host does, from the app.
         #[cfg(target_os = "windows")]
         unsafe {
             platform::host_start_window_move(self.ui_view)
@@ -1617,14 +1555,11 @@ impl Browser for Engine {
         unsafe {
             bc::bc_window_start_move(self.window)
         };
-        // The check's driver lets go of a drag only once the window manager has the pointer.
         #[cfg(target_os = "linux")]
         crate::drive::window_move_asked();
     }
 
     fn start_window_resize(&self, right: bool, _: &mut App) {
-        // Only Linux's UI has a band to resize from: the Mac's and Windows' resize areas are
-        // outside the window's content, the system's.
         #[cfg(target_os = "linux")]
         unsafe {
             bc::bc_window_start_resize(self.window, right)
@@ -1702,7 +1637,6 @@ impl Browser for Engine {
         browser::clipboard::read_text(cx, done);
         #[cfg(not(target_os = "linux"))]
         {
-            // Asked for its length first, then for the text.
             let length = unsafe { platform::host_paste(std::ptr::null_mut(), 0) };
             let mut text = vec![0u8; length.saturating_add(1)];
             unsafe { platform::host_paste(text.as_mut_ptr().cast(), text.len()) };
@@ -1814,7 +1748,6 @@ impl Browser for Engine {
     ) {
         let text = text.to_string();
         let show = move |cx: &mut App| {
-            // The capture toast's Share button, as it is (capture.rs).
             let button = toast::Button {
                 label: toast::Label::Glyph("icons/share.svg"),
                 name: "share",
@@ -1872,8 +1805,6 @@ impl Browser for Engine {
     }
 
     fn enter_full_screen(&self, cx: &mut App) -> bool {
-        // The Mac's as its green button does, which moves it to a desktop of its own; elsewhere
-        // the core's, as the window manager's key does.
         #[cfg(target_os = "macos")]
         {
             let _ = cx;
@@ -1882,12 +1813,10 @@ impl Browser for Engine {
         #[cfg(not(target_os = "macos"))]
         {
             let already = self.window_full_screen();
-            // After the frame that asks, as the core resizes the window it's drawing.
             let window = self.window;
             if !already {
                 cx.defer(move |_| {
                     unsafe { bc::bc_window_toggle_full_screen(window) };
-                    // check.sh reads this line.
                     let now = unsafe { bc::bc_window_is_full_screen(window) };
                     log!(
                         "browser: window {window} asked for full screen, now {}",
@@ -2013,7 +1942,6 @@ impl Browser for Engine {
         window: &mut gpui::Window,
         cx: &mut App,
     ) -> gpui::Entity<command_bar::CommandBar> {
-        // It's typed in only while its window is the one in front, which the host acts on.
         command_bar::in_place(Rc::new(command_bar_host::Bar), window, cx)
     }
 
@@ -2032,7 +1960,6 @@ impl Browser for Engine {
     fn key_repeated(&self) -> bool {
         #[cfg(target_os = "linux")]
         {
-            // The press GPUI numbered for the key held, the same for each of its repeats.
             thread_local!(static LAST_HELD: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) });
             let held = gpui_linux::held_key().map(|(_, press)| press);
             held.is_some() && LAST_HELD.replace(held) == held
@@ -2053,7 +1980,6 @@ impl Browser for Engine {
     }
 
     fn page_has_keyboard(&self, _: &App) -> Option<bool> {
-        // The core routes every key between page and UI there, X11's by the X server's focus.
         #[cfg(target_os = "linux")]
         return Some(unsafe { !bc::bc_window_keyboard_is_ui(self.window) });
         #[cfg(not(target_os = "linux"))]
@@ -2061,7 +1987,6 @@ impl Browser for Engine {
     }
 
     fn command_bar_follows(&self, tabs: Vec<BarTab>, open_tabs: Vec<BarTab>, cx: &mut App) -> bool {
-        // The bar shows over the window in front; another's Space, as an agent's, isn't its.
         self.window == front().0 && command_bar::space_shown(tabs, open_tabs, cx)
     }
 
@@ -2100,7 +2025,6 @@ impl Browser for Engine {
         extensions: Vec<site_controls::Extension>,
         cx: &mut App,
     ) {
-        // The panel isn't open while the overlays wait to open.
         site_controls::set_extensions(tab, extensions, cx);
     }
 
@@ -2139,14 +2063,11 @@ impl Browser for Engine {
         );
     }
 
-    /// The Mac's and Windows' hosts read the desktop's picture. Linux has no way an app in its
-    /// sandbox can, so there it's never offered (#2682).
     fn desktop_picture_offered(&self) -> bool {
         cfg!(any(target_os = "macos", target_os = "windows"))
     }
 
     fn page_picture(&self, tab: u64, request: u64, _: &mut App) {
-        // The page's whole view, which is the shape it has where it's live; the card fits it.
         unsafe { bc::bc_tab_picture(tab, request, 0, 0) };
     }
 
@@ -2176,7 +2097,6 @@ impl Browser for Engine {
 
     fn card_picture(&self, tab: u64, scale: f32, cx: &mut App) {
         let request = hover_card::asking(tab, cx);
-        // check.sh reads this line: a hidden page draws for its picture from here.
         log!("browser: tab {tab} picturing {request}");
         let (width, height) = hover_card::picture_pixels(scale);
         unsafe { bc::bc_tab_picture(tab, request, width, height) };
@@ -2254,7 +2174,6 @@ impl Browser for Engine {
 
     fn show_autofill(&self, tab: u64, logins: bool) -> bool {
         let shown = unsafe { bc::bc_tab_show_autofill(tab, logins) };
-        // check.sh waits for this line.
         log!(
             "browser: autofill {tab} {}",
             if shown { "dropdown" } else { "no field" }
@@ -2271,7 +2190,6 @@ impl Browser for Engine {
         settings::set_send_crash_reports(on, cx);
     }
 
-    // Every build has the agents' server, a new profile's off.
     fn threads(&self, cx: &App) -> Option<bool> {
         Some(browser::agents::global(cx).is_some_and(|agents| agents.read(cx).threads()))
     }
@@ -2298,9 +2216,7 @@ impl Browser for Engine {
     fn new_window(&self, cx: &mut App) {
         let id = self.window;
         let asked = Instant::now();
-        // Outside the shell's update, as the new window's shell reads this one's.
         cx.defer(move |cx| {
-            // From a private window, the Spaces are the regular window's in front.
             let from = WINDOWS.with_borrow(|windows| {
                 let this = windows.iter().find(|w| w.id == id && w.regular());
                 this.or_else(|| windows.iter().find(|w| w.regular()))
@@ -2336,7 +2252,6 @@ impl Browser for Engine {
     }
 
     fn show_in_window(&self, window: u64, tab: u64, cx: &mut App) {
-        // Outside the shell's update, as the window it shows in hears of it.
         cx.defer(move |_| {
             if WINDOWS.with_borrow(|windows| windows.iter().any(|w| w.id == window)) {
                 unsafe { bc::bc_window_select(window, tab) };
@@ -2354,7 +2269,6 @@ impl Browser for Engine {
 
     fn tab_to_new_window(&self, tab: u64, at: Option<Point<f32>>, grab: Point<f32>, cx: &mut App) {
         let id = self.window;
-        // Outside the shell's update, as the new window's shell reads this one's.
         cx.defer(move |cx| {
             let from = WINDOWS.with_borrow(|windows| {
                 (windows.iter())
@@ -2364,7 +2278,6 @@ impl Browser for Engine {
             let Some(from) = from else {
                 return;
             };
-            // As big as this window, with the row under the pointer where it held it here.
             let bounds = at.and_then(|at| {
                 let (mut x, mut y, mut width, mut height) = (0., 0., 0., 0.);
                 unsafe {
@@ -2387,7 +2300,6 @@ impl Browser for Engine {
                 return;
             };
             unsafe { bc::bc_window_select(new, tab) };
-            // check.sh reads this line.
             log!("browser: window {new} took {tab} from window {id}");
             update_window_in(new, cx, |shell, cx| shell.came_by_window_drag(tab, id, cx));
         });
@@ -2413,7 +2325,6 @@ impl Browser for Engine {
         unsafe { platform::host_make_default_browser(settings::default_browser_answered) };
     }
 
-    // Settings' own switches, read and set as its rows do.
     fn setting(&self, space: u64, setting: shell::Setting, _: &App) -> Option<bool> {
         match setting {
             shell::Setting::RestoreWindows => Some(unsafe { bc::bc_restore_windows() }),
@@ -2438,8 +2349,6 @@ impl Browser for Engine {
         }
     }
 
-    // A new profile's loads after the flow starts, and until then it's the time a profile takes
-    // the first time it's used, which Never (-1) isn't.
     fn archive_after(&self, space: u64) -> Option<(f64, Vec<f64>)> {
         let after = unsafe { bc::bc_profile_archive_after(bc::bc_space_profile(space)) };
         let after = if after == 0. {
@@ -2481,12 +2390,9 @@ impl Browser for Engine {
         }
     }
 
-    // The Mac's host grows first run's window where it can (host_grow_first_run); no other does
-    // yet, so there the exit is the cross-fade.
     fn grows_first_run(&self) -> bool {
         #[cfg(target_os = "macos")]
         {
-            // The bar's overlay comes in with the window's content.
             let reveal = browser::tokens::shell::onboarding::exit::REVEAL;
             unsafe { platform::host_grow_first_run(reveal.into()) }
         }
@@ -2497,10 +2403,6 @@ impl Browser for Engine {
     }
 
     fn end_first_run(&self, window: Option<gpui::AnyWindowHandle>, cx: &mut App) {
-        // The browser window first, then first run's off on the same turn, as the launch window
-        // gives way: taken off first, it would still be leaving behind the browser window, and
-        // show through its material. Where a grow put it under first run's already, the host only
-        // gives it the keyboard.
         show_window_held_for_first_run(cx);
         unsafe { platform::host_close_first_run() };
         if let Some(window) = window {
@@ -2515,7 +2417,6 @@ impl Browser for Engine {
         let asked = Instant::now();
         cx.defer(move |cx| {
             let from = WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.id == id).cloned());
-            // The profile of the Space this window shows, a private one's too.
             let profile = unsafe { bc::bc_space_profile(bc::bc_window_space(id)) };
             if from.is_some()
                 && profile != 0
@@ -2530,7 +2431,6 @@ impl Browser for Engine {
         let id = self.window;
         cx.defer(move |cx| {
             let from = WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.id == id).cloned());
-            // The profile of the Space this window shows, a private one's base too.
             let profile = unsafe { bc::bc_space_profile(bc::bc_window_space(id)) };
             if from.is_some() && profile != 0 {
                 open_window(from, Some(Own::Blank(profile)), cx);
@@ -2551,7 +2451,6 @@ impl Browser for Engine {
                 bc::bc_tab_move_to_space(tab, space);
                 bc::bc_window_select(main, tab);
             }
-            // check.sh reads this line.
             log!("browser: blank window {id} moved {tab} to window {main} space {space}");
         });
     }
@@ -2574,12 +2473,10 @@ impl Browser for Engine {
                 return;
             };
             if unsafe { bc::bc_window_take_tab(little, tab) } == 0 {
-                // check.sh reads this line.
                 log!("browser: little window {little} refused {tab}");
                 unsafe { bc::bc_window_close(little) };
                 return;
             }
-            // check.sh reads this line.
             log!("browser: little window {little} took {tab} from window {id}");
         });
     }
@@ -2592,7 +2489,6 @@ impl Browser for Engine {
                 return;
             };
             let space = little_home(space, main);
-            // The user's now, which no page closes away.
             crate::sign_in_close::link_tab_left(tab);
             unsafe {
                 if bc::bc_window_space(main) != space {
@@ -2600,7 +2496,6 @@ impl Browser for Engine {
                 }
                 bc::bc_tab_move_to_space(tab, space);
             }
-            // In another profile the page opens again as a new tab, at the top of the Space's Today.
             let today = unsafe {
                 let count = bc::bc_space_today(space, std::ptr::null_mut(), 0);
                 let mut today = vec![0; count];
@@ -2614,7 +2509,6 @@ impl Browser for Engine {
                 today.first().copied().unwrap_or(0)
             };
             if moved == 0 {
-                // check.sh reads this line.
                 log!("browser: little window {id} couldn't put {tab} in space {space}");
                 return;
             }
@@ -2622,7 +2516,6 @@ impl Browser for Engine {
                 bc::bc_window_select(main, moved);
                 bc::bc_window_activate(main);
             }
-            // check.sh reads this line.
             let copied = if moved == tab {
                 String::new()
             } else {
@@ -2639,7 +2532,6 @@ impl Browser for Engine {
             little_sites_host::remember(&url, profile);
             let own = unsafe { bc::bc_space_profile(bc::bc_window_space(id)) };
             if profile == own || url.is_empty() {
-                // check.sh reads this line.
                 log!("browser: little window {id} keeps profile {profile}");
                 return;
             }
@@ -2649,7 +2541,6 @@ impl Browser for Engine {
                 return;
             };
             let own_home = window.little.unwrap_or(0);
-            // From a regular window, whose Spaces give the new one its home's look.
             let from = WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.regular()).cloned());
             let home = home_in_profile(own_home, profile);
             let Some(opened) = home.and_then(|home| open_little(from.unwrap_or(window), home, cx))
@@ -2661,7 +2552,6 @@ impl Browser for Engine {
             if tab != 0 {
                 unsafe { bc::bc_window_select(opened, tab) };
             }
-            // check.sh reads this line.
             log!("browser: little window {id} reopened {url} in profile {profile} as {opened}");
             unsafe { bc::bc_window_close(id) };
         });
@@ -2669,8 +2559,6 @@ impl Browser for Engine {
 
     fn close_window(&self, cx: &mut App) {
         let id = self.window;
-        // Outside the shell's update: the core closes the NSWindow at once, and GPUI's handler for
-        // that needs the App.
         cx.spawn(async move |_| {
             if WINDOWS.with_borrow(|windows| windows.iter().any(|w| w.id == id)) {
                 unsafe { bc::bc_window_close(id) };
@@ -2679,15 +2567,9 @@ impl Browser for Engine {
         .detach();
     }
 
-    /// Asks first, as Arc does, unless the user said not to. Only the user's Quit asks: a quit from
-    /// the Dock or at logout doesn't come here.
     fn quit(&self, going: Rc<dyn Fn(&mut App)>, cx: &mut App) {
-        // Once the shell that asked is done, as it reads the shell. Chromium's quit is posted, so
-        // comes after.
         cx.defer(save_launch_picture);
-        // With no window to ask over, there's nothing open to lose.
         if !unsafe { bc::bc_warn_before_quitting() } || front().1.is_null() {
-            // Deferred, as `going` updates the shell that asked.
             return cx.defer(move |cx| {
                 going(cx);
                 quit_because("the user's Quit, which had nothing to ask");
@@ -2706,7 +2588,6 @@ impl Browser for Engine {
             also: Some((
                 "Quit, and don’t ask again".into(),
                 Box::new(move |cx| {
-                    // check.sh waits for this line.
                     log!("browser: warn before quitting off");
                     unsafe { bc::bc_set_warn_before_quitting(false) };
                     also_going(cx);
@@ -2717,8 +2598,6 @@ impl Browser for Engine {
             check: None,
             on_return: dialog::Return::Action,
         };
-        // A Quit as the window comes on screen, before its overlays are made, asks too (#905):
-        // with no dialog to ask in, pose would drop it and the app would never quit.
         let quit = Box::new(move |_: Vec<String>, cx: &mut App| {
             going(cx);
             quit_because("the user's Quit, answered");
@@ -2727,7 +2606,6 @@ impl Browser for Engine {
     }
 }
 
-/// A Space's or a folder's name, or a Space's icon, which `copy` copies as bc_space_name does.
 pub(crate) fn name(
     copy: unsafe extern "C" fn(bc::bc_id, *mut c_char, usize) -> usize,
     id: u64,
@@ -2739,7 +2617,6 @@ pub(crate) fn name(
     String::from_utf8_lossy(&name).into_owned().into()
 }
 
-/// The ids the core's `copy` copies.
 pub(crate) fn ids(copy: unsafe extern "C" fn(*mut bc::bc_id, usize) -> usize) -> Vec<bc::bc_id> {
     let count = unsafe { copy(std::ptr::null_mut(), 0) };
     let mut ids = vec![0; count];
@@ -2748,7 +2625,6 @@ pub(crate) fn ids(copy: unsafe extern "C" fn(*mut bc::bc_id, usize) -> usize) ->
     ids
 }
 
-/// A string the core passed, for as long as the app keeps it.
 pub(crate) fn core_text(text: *const c_char) -> SharedString {
     match text.is_null() {
         true => SharedString::default(),
@@ -2759,8 +2635,6 @@ pub(crate) fn core_text(text: *const c_char) -> SharedString {
     }
 }
 
-/// ⌘N's or ⇧⌘N's window `opened`, from `from`, opens ⌘T's command bar once it's on screen, and
-/// goes full screen first if `from` is full screen of its own (docs/ux-spec.md › Window).
 fn open_bar_when_shown(from: bc::bc_id, opened: bc::bc_id, asked: Instant, cx: &mut App) {
     let shell_of = |id: bc::bc_id| {
         WINDOWS.with_borrow(|windows| {
@@ -2770,8 +2644,6 @@ fn open_bar_when_shown(from: bc::bc_id, opened: bc::bc_id, asked: Instant, cx: &
     let full_screen = shell_of(from).is_some_and(|shell| shell.read(cx).in_window_full_screen());
     let shown = crate::window_opening::drawn_before_shown();
     if let Some(shown) = shown {
-        // check.sh reads this line, the new window's time from the key to its first frame, which
-        // came on screen with it, before its overlays were made.
         let ms = shown.duration_since(asked).as_secs_f64() * 1000.;
         log!("browser: new window first frame at {ms:.1} ms");
     }

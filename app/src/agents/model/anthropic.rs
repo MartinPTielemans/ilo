@@ -1,8 +1,3 @@
-//! Anthropic's Messages API with the user's key. Its listing says what each model can do; its
-//! reasoning comes as summaries, signed, and goes back to it unchanged. The instructions, the
-//! tools and the conversation so far are marked for its cache, so each step of a turn pays for
-//! what's new alone.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -12,7 +7,6 @@ use super::{
 
 const MAKER: &str = "anthropic";
 const LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
-/// The levels of models listed before the listing said what each can do.
 const EFFORTS: &[(&str, &[&str])] = &[
     ("claude-opus-4-5", &["low", "medium", "high"]),
     ("claude-opus-4-6", &["low", "medium", "high", "max"]),
@@ -146,15 +140,12 @@ impl Wire for Anthropic {
     }
 }
 
-/// The conversation as messages, each run of one side's items one message, the last marked for
-/// the cache. Another maker's reasoning is left out.
 fn messages(items: &[Item]) -> Vec<Value> {
     let mut messages: Vec<Value> = Vec::new();
     for item in items {
         let (role, blocks) = match item {
             Item::User(parts) => ("user", parts.iter().map(block).collect()),
             Item::Result { id, parts, error } => {
-                // An empty text block is refused, so an empty answer is a result with no content.
                 let content: Vec<Value> = (parts.iter())
                     .filter(|part| !matches!(part, Part::Text(text) if text.is_empty()))
                     .map(block)
@@ -205,8 +196,6 @@ fn messages(items: &[Item]) -> Vec<Value> {
     messages
 }
 
-/// Redacted thinking, which is kept whole as its block, where a thought's signature is the
-/// maker's own string and never a JSON object.
 fn redacted(signature: &str) -> Option<Value> {
     let block: Value = serde_json::from_str(signature).ok()?;
     (block["type"] == "redacted_thinking").then_some(block)
@@ -222,14 +211,12 @@ fn block(part: &Part) -> Value {
     }
 }
 
-/// The block being streamed.
 enum Block {
     Other,
     Thinking {
         text: String,
         signature: String,
     },
-    /// Thinking its maker encrypted, which goes back to it as it came.
     Redacted(Value),
     Call {
         id: String,

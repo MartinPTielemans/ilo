@@ -8,7 +8,6 @@ use crate::{
     tokens::shell::permission::{BUTTON_HEIGHT, PADDING},
 };
 
-/// One Space with tabs 10 and 11, tab 10 shown, in a window.
 fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     cx.update(|cx| {
         crate::shell::commands::bind_keys(cx);
@@ -43,14 +42,12 @@ fn pair(kind: PairKind) -> Option<Pair> {
     })
 }
 
-/// What the browser was asked about pairing, without the card's other calls.
 fn asked(host: &Recorder) -> Vec<String> {
     (host.take().into_iter())
         .filter(|asked| asked.contains("pair"))
         .collect()
 }
 
-/// The middle of the card's Pair button, its last row.
 fn pair_button(shell: &Shell) -> Point<Pixels> {
     let card = shell
         .pair_drawn
@@ -63,8 +60,6 @@ fn pair_button(shell: &Shell) -> Point<Pixels> {
     )
 }
 
-/// A device that asks for its PIN gets the field, which takes the keyboard. Return pairs only once
-/// the PIN has a digit, as Chrome's OK, and sends it as typed; the card goes.
 #[gpui::test]
 fn return_pairs_once_the_pin_has_a_digit(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -84,7 +79,6 @@ fn return_pairs_once_the_pin_has_a_digit(cx: &mut TestAppContext) {
     });
 }
 
-/// Esc in the PIN field cancels, as Chrome's Cancel.
 #[gpui::test]
 fn escape_cancels(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -95,9 +89,6 @@ fn escape_cancels(cx: &mut TestAppContext) {
     assert_eq!(asked(&host), ["cancel pair 10"]);
 }
 
-/// ↩ and esc while an input method composes in the PIN are the composition's: ↩ pairs nothing,
-/// esc cancels nothing, and both leave the marked text for the method. Once the method has
-/// committed it, the next ↩ pairs.
 #[gpui::test]
 fn return_and_escape_while_composing_are_the_compositions(cx: &mut TestAppContext) {
     use gpui::EntityInputHandler as _;
@@ -106,7 +97,6 @@ fn return_and_escape_while_composing_are_the_compositions(cx: &mut TestAppContex
     cx.run_until_parked();
     cx.simulate_input("12");
     let pin = shell.read_with(cx, |shell, _| shell.pairs[&10].pin.clone());
-    // The input method marks "３", or with Some ends its composition with that text.
     let input_method = |commit: Option<&str>, cx: &mut VisualTestContext| {
         cx.update(|window, cx| {
             pin.update(cx, |pin, cx| match commit {
@@ -139,8 +129,6 @@ fn return_and_escape_while_composing_are_the_compositions(cx: &mut TestAppContex
     assert_eq!(asked(&host), ["pair 10 12３"]);
 }
 
-/// A device that asks only whether to pair, or whether its passkey matches, has no field, and Pair
-/// agrees, with no PIN.
 #[gpui::test]
 fn pair_agrees_without_a_pin(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -159,7 +147,6 @@ fn pair_agrees_without_a_pin(cx: &mut TestAppContext) {
     assert_eq!(asked(&host), ["pair 10"]);
 }
 
-/// Another tab's prompt waits for its tab, as its chooser would, and the core's end takes it.
 #[gpui::test]
 fn another_tabs_prompt_waits_for_it(cx: &mut TestAppContext) {
     let (shell, cx, _) = shell(cx);

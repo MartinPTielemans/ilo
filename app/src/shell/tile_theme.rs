@@ -1,7 +1,3 @@
-//! What a favicon's pixels say, found once for each favicon: its main colour, which lights the
-//! open tab's pane and tints the shown favorite's tile (#4398), and the ink copy a one-colour icon
-//! too faint for the window is drawn as.
-
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 use gpui::{Image, RenderImage};
@@ -11,10 +7,8 @@ use crate::palette::Tone;
 use crate::tokens::selected::pane::{GLOW_SATURATION, GLOW_SHARE, GLOW_VALUE};
 use crate::tokens::shell::tile_theme::{COLOURFUL, LEGIBLE_ICON, OPAQUE};
 
-/// The icon is looked at at no more than this on its long side.
 const MAX_SIDE: usize = 32;
 
-/// An icon's pixels as straight RGBA, 0…1.
 struct Icon {
     width: usize,
     height: usize,
@@ -22,7 +16,6 @@ struct Icon {
 }
 
 impl Icon {
-    /// `image`'s pixels, shrunk to MAX_SIDE on the long side if they're bigger.
     fn new(image: &RgbaImage) -> Icon {
         let (width, height) = (image.width() as usize, image.height() as usize);
         let pixels = image
@@ -49,8 +42,6 @@ impl Icon {
             self.width as f32 / width as f32,
             self.height as f32 / height as f32,
         );
-        // The mean of the source pixels under each new one, weighted by how much of each it covers
-        // and by alpha, so transparent pixels' colours don't bleed in.
         let mut pixels = Vec::with_capacity(width * height);
         for y in 0..height {
             for x in 0..width {
@@ -81,7 +72,6 @@ impl Icon {
         }
     }
 
-    /// The mean colour of the pixels that are nearly opaque, and their mean distance from it.
     fn colour(&self) -> Option<([f32; 3], f32)> {
         let opaque: Vec<[f32; 3]> = self
             .pixels
@@ -103,7 +93,6 @@ impl Icon {
         Some((mean, distance))
     }
 
-    /// The mean of the most common saturated hue's pixels, if enough of the opaque ones are it.
     fn main_colour(&self) -> Option<[f32; 3]> {
         const BUCKETS: usize = 12;
         let mut buckets = [([0f32; 3], 0usize); BUCKETS];
@@ -138,7 +127,6 @@ impl Icon {
     }
 }
 
-/// WCAG's relative luminance of an sRGB colour.
 fn luminance([r, g, b]: [f32; 3]) -> f32 {
     let linear = |c: f32| {
         if c <= 0.04045 {
@@ -150,16 +138,11 @@ fn luminance([r, g, b]: [f32; 3]) -> f32 {
     0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 }
 
-/// An image from straight BGRA bytes, the order GPUI draws.
 fn render_image(width: usize, height: usize, data: Vec<u8>) -> Arc<RenderImage> {
     let image = RgbaImage::from_raw(width as u32, height as u32, data).expect("sized to fit");
     Arc::new(RenderImage::new(vec![Frame::new(image)]))
 }
 
-/// `favicon`'s main colour, 0…1, for the light behind it on the open tab's pane (pane.rs) and the
-/// shown favorite's tint (favorites.rs): the mean of its most common saturated hue, or None for an
-/// icon of no colour (black, white, gray) or of colours scattered too thin. Found once for each
-/// favicon, as it arrives (`Tab::keep_favicon`), so one picture on many tabs is decoded once.
 pub(super) fn main_colour(favicon: &Image) -> Option<[f32; 3]> {
     const MAIN_COLOURS: usize = 512;
     thread_local! {
@@ -180,16 +163,10 @@ pub(super) fn main_colour(favicon: &Image) -> Option<[f32; 3]> {
 
 #[cfg(test)]
 thread_local! {
-    /// How many favicons `main_colour` has decoded, for a test that a tab switch decodes none.
     pub(super) static MAIN_COLOURS_FOUND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// `favicon` in the ink of `tone`, if it's one colour and would barely show on that tone's
-/// sidebar: under LEGIBLE_ICON's contrast with its tint, black or white. A tile or row draws this
-/// in its place, so a black favicon reads in a dark window and a white one in a light window.
 pub(super) fn ink_copy(favicon: &Image, tone: Tone) -> Option<Arc<RenderImage>> {
-    // Looked at once for each favicon and tone, not each frame. A session sees a few hundred
-    // favicons; past INK_COPIES the lot is dropped and made again as drawn.
     const INK_COPIES: usize = 512;
     thread_local! {
         static MADE: RefCell<HashMap<(u64, Tone), Option<Arc<RenderImage>>>> = RefCell::default();
@@ -212,7 +189,6 @@ fn make_ink_copy(favicon: &Image, tone: Tone) -> Option<Arc<RenderImage>> {
         .then(|| template(&decoded, [ink.r, ink.g, ink.b, ink.a]))
 }
 
-/// Whether `colour` is under LEGIBLE_ICON's contrast with the tint of `tone`.
 fn faint(colour: [f32; 3], tone: Tone) -> bool {
     let shade = luminance(colour) + 0.05;
     let contrast = match tone {
@@ -222,7 +198,6 @@ fn faint(colour: [f32; 3], tone: Tone) -> bool {
     contrast < LEGIBLE_ICON
 }
 
-/// `image`'s shape filled with `colour`, straight RGBA 0…1, keeping each pixel's alpha.
 fn template(image: &RgbaImage, [r, g, b, a]: [f32; 4]) -> Arc<RenderImage> {
     let byte = |c: f32| (c * 255.).round() as u8;
     let mut data = Vec::with_capacity(image.len());
@@ -253,14 +228,11 @@ mod tests {
         icon(vec![[colour[0], colour[1], colour[2], 1.]; count])
     }
 
-    /// An icon of opaque greys that are `spread` either side of a mid grey. Each is √3 × spread
-    /// from the mean, as the three channels are.
     fn greys(spread: f32) -> Icon {
         let (dark, light) = (0.5 - spread, 0.5 + spread);
         icon(vec![[dark, dark, dark, 1.], [light, light, light, 1.]])
     }
 
-    /// The mean distance from the mean colour: a one-colour icon's is none.
     fn spread(icon: &Icon) -> Option<f32> {
         icon.colour().map(|(_, distance)| distance)
     }
@@ -284,7 +256,6 @@ mod tests {
 
     #[test]
     fn the_threshold_is_a_mean_distance_of_0_055() {
-        // √3 × 0.03 = 0.052, and √3 × 0.035 = 0.061.
         assert!(spread(&greys(0.03)).unwrap() < COLOURFUL);
         assert!(spread(&greys(0.035)).unwrap() >= COLOURFUL);
     }
@@ -297,7 +268,6 @@ mod tests {
 
     #[test]
     fn pixels_under_0_975_alpha_do_not_count() {
-        // The blue ones are too faint to count, so the icon is one colour, however far they are.
         let faint = icon(vec![[1., 0., 0., 1.], [1., 0., 0., 1.], [0., 0., 1., 0.97]]);
         assert!(spread(&faint).unwrap() < COLOURFUL);
         let solid_enough = icon(vec![[1., 0., 0., 1.], [1., 0., 0., 1.], [0., 0., 1., 0.98]]);
@@ -323,7 +293,6 @@ mod tests {
 
     #[test]
     fn shrinking_keeps_the_colour_of_pixels_beside_transparent_ones() {
-        // Half transparent: the red that's left stays red, at half alpha, not darkened.
         let mut pixels = vec![[1., 0., 0., 1.]; 32 * 64];
         pixels.extend(vec![[0., 0., 0., 0.]; 32 * 64]);
         let halved = Icon {
@@ -340,7 +309,6 @@ mod tests {
 
     #[test]
     fn a_dark_icon_is_faint_on_a_dark_sidebar_and_a_light_one_on_a_light_sidebar() {
-        // Black, and a navy at 3:1's edge: 0.10 luminance is 3:1 against black.
         assert!(faint([0., 0., 0.], Tone::Dark));
         assert!(faint([0.1, 0.1, 0.25], Tone::Dark));
         assert!(!faint([0.5, 0.5, 0.5], Tone::Dark));

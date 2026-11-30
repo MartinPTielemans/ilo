@@ -1,6 +1,3 @@
-//! Where the shell asks for the Site Controls, and the tooltips its buttons ask for, on a host
-//! that records them.
-
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
@@ -23,25 +20,18 @@ use crate::{
     },
 };
 
-/// The plates of back, forward and reload in the 228 pt sidebar a window starts with: their
-/// glyphs' middles are 158, 182 and 206 across.
 const BACK_X: f32 = 146.;
 const FORWARD_X: f32 = 170.;
 const RELOAD_X: f32 = 194.;
 
-/// The sidebar button's plate, whose glyph starts the row's gap past the window's last button:
-/// off that button's middle, so another spacing of the window's buttons is one number.
 fn sidebar_x() -> f32 {
     let (last, _) = WINDOW_BUTTONS[2];
     last + WINDOW_BUTTON_SIZE / 2. + CONTROLS_GAP - (CONTROLS_PLATE - CONTROLS_SIDEBAR_GLYPH) / 2.
 }
 
-/// Where a glyph of the row's starts in its plate, and the row's ends, in from the sidebar's.
 const GLYPH_IN: f32 = (CONTROLS_PLATE - CONTROLS_GLYPH) / 2.;
 const EDGE: f32 = PLATE_INSET + CONTROLS_INSET;
 
-/// Back, forward and reload keep to the sidebar's right edge, their glyphs 14 in and 8 apart, at
-/// any width, and the sidebar button stays where it was, 8 past the window's buttons.
 #[test]
 fn back_forward_and_reload_keep_to_the_sidebars_right_edge() {
     let at = |width| nav_places(width, false, false);
@@ -59,23 +49,17 @@ fn back_forward_and_reload_keep_to_the_sidebars_right_edge() {
         [Some(sidebar_x()), Some(265.), Some(289.), Some(313.)]
     );
     let [_, _, forward, reload] = at(500.);
-    // Reload's glyph, 16 wide in the middle of its plate of 24.
     assert_eq!(
         (forward.unwrap() + 24., reload.unwrap() + 4. + 16.),
         (reload.unwrap(), 500. - 14.)
     );
 }
 
-/// A narrowing sidebar loses reload, then forward, each at the width where back's glyph would come
-/// nearer the sidebar button's than the row's gap; what's left stays at the right edge.
 #[test]
 fn a_narrow_sidebar_loses_reload_then_forward() {
     let at = |width| nav_places(width, false, false);
-    // Where the sidebar button's glyph ends, and the narrowest sidebar with room for `count`
-    // glyphs after it, each the row's gap after the one before.
     let glyph_end = sidebar_x() + (CONTROLS_PLATE + CONTROLS_SIDEBAR_GLYPH) / 2.;
     let narrowest = |count: f32| glyph_end + count * (CONTROLS_GAP + CONTROLS_GLYPH) + EDGE;
-    // How far back's glyph starts after the sidebar button's, and where the last glyph ends.
     let gap = |width: f32| at(width)[1].unwrap() + GLYPH_IN - glyph_end;
     let end = |width: f32| {
         let last = at(width).into_iter().flatten().last().unwrap();
@@ -87,7 +71,6 @@ fn a_narrow_sidebar_loses_reload_then_forward() {
         assert_eq!(places[0], Some(sidebar_x()));
         assert_eq!(places.iter().flatten().count(), shown, "at {width}");
         assert_eq!((gap(width), end(width)), (CONTROLS_GAP, EDGE), "at {width}");
-        // A point narrower the last one goes, and the rest are at the edge with room to spare.
         let places = at(width - 1.);
         assert_eq!(places.iter().flatten().count(), shown - 1, "under {width}");
         assert_eq!(end(width - 1.), EDGE, "under {width}");
@@ -95,13 +78,9 @@ fn a_narrow_sidebar_loses_reload_then_forward() {
     }
 }
 
-/// In full screen, with no window buttons, the sidebar button's glyph starts the row, 14 in as
-/// reload's ends it, and the others keep their places, with room for all three down to the
-/// narrowest.
 #[test]
 fn in_full_screen_the_sidebar_button_moves_left() {
     let [sidebar, back, ..] = nav_places(228., true, false);
-    // Its glyph, 18 wide in the middle of its plate.
     assert_eq!(
         (sidebar.unwrap() + (CONTROLS_PLATE - 18.) / 2., back),
         (14., Some(BACK_X))
@@ -109,7 +88,6 @@ fn in_full_screen_the_sidebar_button_moves_left() {
     assert_eq!(nav_places(165., true, false).iter().flatten().count(), 4);
 }
 
-/// A shell showing one Space with `pinned` and `today` tabs and `folders`.
 fn shell_with(
     cx: &mut TestAppContext,
     pinned: &[u64],
@@ -127,8 +105,6 @@ fn shell_with(
     (shell, host)
 }
 
-/// From the command bar as from its button: hanging from the button at x 191 of the 228 pt
-/// sidebar, where Arc's is, under the URL field.
 #[gpui::test]
 fn site_controls_open_under_the_url_field(cx: &mut TestAppContext) {
     let (shell, host) = shell_with(cx, &[], &[1, 2], Folders::default());
@@ -144,7 +120,6 @@ fn site_controls_open_under_the_url_field(cx: &mut TestAppContext) {
     );
 }
 
-/// With the sidebar hidden they open at the page's top left corner, as an extension's popup does.
 #[gpui::test]
 fn site_controls_open_at_the_corner_with_the_sidebar_hidden(cx: &mut TestAppContext) {
     let (shell, host) = shell_with(cx, &[], &[1], Folders::default());
@@ -157,7 +132,6 @@ fn site_controls_open_at_the_corner_with_the_sidebar_hidden(cx: &mut TestAppCont
     assert_eq!(host.site_controls.take(), [(1, Place::Corner(corner))]);
 }
 
-/// The new tab page has no site.
 #[gpui::test]
 fn site_controls_need_a_tab(cx: &mut TestAppContext) {
     let (shell, host) = shell_with(cx, &[], &[1], Folders::default());
@@ -165,7 +139,6 @@ fn site_controls_need_a_tab(cx: &mut TestAppContext) {
     assert!(host.site_controls.take().is_empty());
 }
 
-/// A drawn shell showing one Space.
 fn drawn_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
@@ -179,7 +152,6 @@ fn drawn_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContex
     (shell, cx, host)
 }
 
-/// The tooltips the shell asked for as the pointer moved to (`x`, `y`).
 fn move_to(cx: &mut VisualTestContext, host: &Recorder, x: f32, y: f32) -> Vec<String> {
     host.take();
     cx.simulate_mouse_move(point(px(x), px(y)), None, Modifiers::none());
@@ -190,9 +162,6 @@ fn move_to(cx: &mut VisualTestContext, host: &Recorder, x: f32, y: f32) -> Vec<S
         .collect()
 }
 
-/// Resting on the footer's Library button or the header's sidebar button asks for its name and
-/// keys, and leaving it ends the tooltip. Coming straight from a favorite's tile, whose leaving
-/// ends its own tooltip later in the same move, the button's still shows, as in the check.
 #[gpui::test]
 fn sidebar_buttons_name_themselves(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -223,8 +192,6 @@ fn sidebar_buttons_name_themselves(cx: &mut TestAppContext) {
     assert_eq!(move_to(cx, &host, 100., 300.), ["tooltip none"]);
 }
 
-/// Resting on Clear says what it does in Arc's words, with no keys, and leaving it, or pressing
-/// it, ends the tooltip.
 #[gpui::test]
 fn clear_says_what_it_does(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -238,7 +205,6 @@ fn clear_says_what_it_does(cx: &mut TestAppContext) {
             cx,
         )
     });
-    // The pointer coming onto the sidebar fades Clear in.
     move_to(cx, &host, 100., 300.);
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
@@ -258,9 +224,6 @@ fn clear_says_what_it_does(cx: &mut TestAppContext) {
     assert!(host.take().iter().any(|call| call == "tooltip none"));
 }
 
-/// A press in the sidebar with no move before it, as the check's click on a permission question's
-/// Allow, tells the sidebar the pointer is over it, so Clear and the URL field's buttons show once
-/// the question closes, and a move to the page hides them.
 #[gpui::test]
 fn a_press_with_no_move_before_it_puts_the_pointer_over_the_sidebar(cx: &mut TestAppContext) {
     let (shell, cx, _host) = drawn_shell(cx);
@@ -273,12 +236,10 @@ fn a_press_with_no_move_before_it_puts_the_pointer_over_the_sidebar(cx: &mut Tes
     assert_eq!(tools(&shell, cx), (true, true));
     cx.simulate_mouse_move(point(px(600.), px(400.)), None, Modifiers::none());
     assert!(!tools(&shell, cx).0);
-    // A press on the page leaves the sidebar's hover where it is.
     cx.simulate_click(point(px(600.), px(400.)), Modifiers::none());
     assert!(!tools(&shell, cx).0);
 }
 
-/// A shell with Spaces One and Two, One shown, its tab 10 on a page with history both ways.
 fn two_spaces(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let (shell, cx, host) = drawn_shell(cx);
     let page = Page {
@@ -301,9 +262,6 @@ fn two_spaces(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
     (shell, cx, host)
 }
 
-/// A press of the mouse's back or forward button over the sidebar: the Spaces it showed and what
-/// else it asked of the core. The page's history is never one of them: over the UI the buttons
-/// are the Spaces', and over a page, which takes them itself, they're its history's.
 fn navigate(back: bool, cx: &mut VisualTestContext, host: &Recorder) -> (Vec<u64>, Vec<String>) {
     let direction = match back {
         true => NavigationDirection::Back,
@@ -321,8 +279,6 @@ fn library_open(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| shell.library_open)
 }
 
-/// Between Spaces the mouse's buttons show the one before and after, as Arc's do, and Back on the
-/// first Space shows the Library, as a swipe from it does (#1852).
 #[gpui::test]
 fn mouse_back_on_the_first_space_shows_the_library(cx: &mut TestAppContext) {
     let (shell, cx, host) = two_spaces(cx);
@@ -335,8 +291,6 @@ fn mouse_back_on_the_first_space_shows_the_library(cx: &mut TestAppContext) {
     assert!(library_open(&shell, cx));
 }
 
-/// Forward on the last Space starts a new one after it, with its form, as the pull past it does;
-/// Forward again makes no second, and Back cancels it (#1852).
 #[gpui::test]
 fn mouse_forward_on_the_last_space_starts_a_new_space(cx: &mut TestAppContext) {
     let (shell, cx, host) = two_spaces(cx);
@@ -369,8 +323,6 @@ fn mouse_forward_on_the_last_space_starts_a_new_space(cx: &mut TestAppContext) {
     assert_eq!(form(&shell, cx), None);
 }
 
-/// In the Library, opened from any Space, Forward shows the first Space as a swipe out of it does,
-/// and Back does nothing; neither moves the Space behind it (#1852).
 #[gpui::test]
 fn mouse_buttons_in_the_library_leave_the_space_behind_it(cx: &mut TestAppContext) {
     let (shell, cx, host) = two_spaces(cx);
@@ -388,7 +340,6 @@ fn mouse_buttons_in_the_library_leave_the_space_behind_it(cx: &mut TestAppContex
     assert!(!library_open(&shell, cx));
 }
 
-/// The reveal's window, which draws the shell's panel, as the app's does.
 struct Reveal(Entity<Shell>);
 
 impl gpui::Render for Reveal {
@@ -402,8 +353,6 @@ impl gpui::Render for Reveal {
     }
 }
 
-/// With the sidebar hidden and brought out over the page, the mouse's buttons on its panel page
-/// the Spaces as on the docked sidebar, and never the page's history behind it (#3811).
 #[gpui::test]
 fn mouse_buttons_on_the_revealed_sidebar_page_the_spaces(cx: &mut TestAppContext) {
     let (shell, cx, host) = two_spaces(cx);
@@ -430,7 +379,6 @@ fn mouse_buttons_on_the_revealed_sidebar_page_the_spaces(cx: &mut TestAppContext
     shell.update(&mut panel, |shell, cx| shell.set_space(2, cx));
     assert_eq!(navigate(true, &mut panel, &host).0, [1]);
     assert!(shell.read_with(&panel, |shell, _| shell.revealed));
-    // A wheel's tick across the panel pages too, as the swipe it shares a path with does.
     shell.update(&mut panel, |shell, cx| shell.set_space(1, cx));
     assert_eq!(navigate(false, &mut panel, &host).0, [2]);
     shell.update(&mut panel, |shell, cx| shell.set_space(2, cx));
@@ -444,8 +392,6 @@ fn mouse_buttons_on_the_revealed_sidebar_page_the_spaces(cx: &mut TestAppContext
     assert!(shell.read_with(&panel, |shell, _| shell.revealed));
 }
 
-/// Whether the pointer is over the sidebar and Clear and the URL field's buttons show, once the
-/// sidebar has stopped moving.
 fn tools(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (bool, bool) {
     shell.update(cx, |shell, cx| {
         shell.sidebar_motion = None;
@@ -455,8 +401,6 @@ fn tools(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (bool, bool) {
     shell.read_with(cx, |shell, _| (shell.sidebar_hovered, shell.tools_shown()))
 }
 
-/// The pointer leaving while the sidebar is hidden, with nothing drawn to hear it go, leaves ⌘S's
-/// sidebar without its tools until the pointer comes over it.
 #[gpui::test]
 fn the_sidebar_comes_back_with_its_tools_only_under_the_pointer(cx: &mut TestAppContext) {
     let (shell, cx, _host) = drawn_shell(cx);
@@ -471,8 +415,6 @@ fn the_sidebar_comes_back_with_its_tools_only_under_the_pointer(cx: &mut TestApp
     assert_eq!(tools(&shell, cx), (true, true));
 }
 
-/// The reveal's panel shows them, and docking it, under the pointer that keeps it out, keeps them
-/// with no fade.
 #[gpui::test]
 fn the_revealed_sidebar_keeps_its_tools_as_it_docks(cx: &mut TestAppContext) {
     let (shell, cx, _host) = drawn_shell(cx);
@@ -485,8 +427,6 @@ fn the_revealed_sidebar_keeps_its_tools_as_it_docks(cx: &mut TestAppContext) {
     assert_eq!(shell.read_with(cx, |shell, _| shell.tools_opacity()), 1.);
 }
 
-/// A click on the URL field opens the command bar over the field, as Arc's does, and ⌘L centred.
-/// With the sidebar hidden there's no field, and the bar is centred (*interim*).
 #[gpui::test]
 fn a_click_on_the_url_field_opens_the_command_bar_over_it(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -519,8 +459,6 @@ fn a_click_on_the_url_field_opens_the_command_bar_over_it(cx: &mut TestAppContex
     assert_eq!(host.command_bars.take(), [None]);
 }
 
-/// A click on the URL field's Copy URL button says so in the toast, as ⇧⌘C does and Arc's button
-/// does, and swaps its glyph for the checkmark, without opening the command bar.
 #[gpui::test]
 fn copy_url_shows_the_toast_and_the_checkmark(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -533,7 +471,6 @@ fn copy_url_shows_the_toast_and_the_checkmark(cx: &mut TestAppContext) {
         };
         shell.set_page(1, page, cx);
     });
-    // The pointer coming onto the sidebar fades the button in, at check.sh's point.
     move_to(cx, &host, 100., 300.);
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
@@ -543,8 +480,6 @@ fn copy_url_shows_the_toast_and_the_checkmark(cx: &mut TestAppContext) {
     assert!(shell.read_with(cx, |shell, _| shell.url_copied.is_some()));
 }
 
-/// Where there's a share sheet, ⇧⌘C's toast has the capture toast's Share button, which shares the
-/// page from where it was pressed in the toast. Copy URL as Markdown's toast has none.
 #[gpui::test]
 fn copy_url_s_toast_shares_the_page(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -576,14 +511,10 @@ fn copy_url_s_toast_shares_the_page(cx: &mut TestAppContext) {
     });
     assert_eq!(host.toasts.take(), ["Copied URL as Markdown"]);
     assert!(host.toast_share.take().is_none());
-    // The URL field's button shows ⇧⌘C's toast, Share and all.
     shell.update(cx, |shell, cx| shell.copy_url_from_button(cx));
     assert_eq!(host.toasts.take(), ["Copied Current URL [share]"]);
 }
 
-/// The password manager's key shows after the host of the tab it's for. A press on it brings back
-/// the offer that showing another tab closed, or opens the Site Controls, which list the site's
-/// logins, and it goes once the page has nothing for the password manager.
 #[gpui::test]
 fn the_key_brings_the_offer_back_or_opens_the_site_controls(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -657,11 +588,6 @@ fn the_key_brings_the_offer_back_or_opens_the_site_controls(cx: &mut TestAppCont
     );
 }
 
-/// Back, forward and reload shrink about their middle, 1 pt in at each end, over PRESS_TIME while
-/// they're held, and grow back as long once let go; the click still goes on the release. Reload
-/// keeps shrinking as it turns into stop. Held for its menu, back grows back as the menu opens, and
-/// the sidebar button doesn't shrink. Grown back, the button is let go at the next frame, so a
-/// button at rest asks for no frames.
 #[gpui::test]
 fn back_forward_and_reload_shrink_a_little_while_held(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -688,8 +614,6 @@ fn back_forward_and_reload_shrink_a_little_while_held(cx: &mut TestAppContext) {
             shell.nav_scale(x, cx.background_executor().now())
         })
     };
-    // As if the press were `ago` seconds back, and the release `let_go` seconds back, on the
-    // executor's clock, which the button's times are on: the runner's speed doesn't move it.
     let back = |cx: &mut VisualTestContext, ago: f32, let_go: f32| {
         shell.update(cx, |shell, cx| {
             let held = shell.held_nav.as_mut().unwrap();
@@ -777,7 +701,6 @@ fn back_forward_and_reload_shrink_a_little_while_held(cx: &mut TestAppContext) {
     );
 }
 
-/// The URL field says the page's host, and its whole URL while it's in Developer Mode.
 #[gpui::test]
 fn the_url_field_shows_the_whole_url_in_developer_mode(cx: &mut TestAppContext) {
     let (shell, _) = shell_with(cx, &[], &[1], Folders::default());
@@ -798,9 +721,6 @@ fn the_url_field_shows_the_whole_url_in_developer_mode(cx: &mut TestAppContext) 
     assert_eq!(words(true), url);
 }
 
-/// In Developer Mode the URL field has DevTools' button before Copy URL, under the pointer as
-/// those are, named with ⌥⌘I, and a click on it opens the page's DevTools as ⌥⌘I does. Out of it
-/// there's none, and a click there is the field's, which opens the command bar.
 #[gpui::test]
 fn developer_mode_puts_devtools_in_the_url_field(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -832,7 +752,6 @@ fn developer_mode_puts_devtools_in_the_url_field(cx: &mut TestAppContext) {
     host.take();
     cx.simulate_click(point(px(150.), px(64.)), Modifiers::none());
     let calls = host.take();
-    // The click ends the button's tooltip, and it doesn't come back at the release.
     assert!(
         !(calls.iter()).any(|call| call == "tooltip Developer Tools ⌥⌘I"),
         "{calls:?}"
@@ -849,8 +768,6 @@ fn developer_mode_puts_devtools_in_the_url_field(cx: &mut TestAppContext) {
     assert_eq!(host.command_bars.take().len(), 1);
 }
 
-/// While the page slides with a Space switch, a press on DevTools' place does what it does once
-/// it settles, in Developer Mode only.
 #[gpui::test]
 fn devtools_rests_in_the_url_field_in_developer_mode(cx: &mut TestAppContext) {
     let (shell, _) = shell_with(cx, &[], &[1], Folders::default());
@@ -872,11 +789,6 @@ fn devtools_rests_in_the_url_field_in_developer_mode(cx: &mut TestAppContext) {
     assert_eq!(at(false, cx), AtRest::Field);
 }
 
-/// The header's glyphs take the disabled alpha, 0.26, as it is while the host says the window isn't
-/// the one the user is in, as Arc's do, under the glyph floor that would leave the dim unseen, and
-/// the row's own ink again once it is. In the user's window a glyph that can't act, as back's with
-/// no history, takes the row's quietest ink, never under the floor. GPUI's window losing the keyboard, as it does to the window's own page on X11 and to
-/// its command bar or menu on the Mac, leaves them lit, and so does the command bar open over it.
 #[gpui::test]
 fn the_header_glyphs_dim_while_the_window_is_not_the_users(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -900,7 +812,6 @@ fn the_header_glyphs_dim_while_the_window_is_not_the_users(cx: &mut TestAppConte
     let lit = (Some(false), ICON_INK.max(floor), TEXT_TERTIARY.max(floor));
     cx.update(|window, _| window.activate_window());
     assert_eq!(alphas(cx), lit, "not lit in the user's window");
-    // The page or an overlay has the keyboard: GPUI's window isn't active, the host's still main.
     cx.deactivate_window();
     assert_eq!(
         alphas(cx),
@@ -910,22 +821,16 @@ fn the_header_glyphs_dim_while_the_window_is_not_the_users(cx: &mut TestAppConte
     host.bar_open.set(true);
     assert_eq!(alphas(cx), lit, "dimmed under the window's command bar");
     host.bar_open.set(false);
-    // Another window came to the front: 0.26 for every glyph, under the floor.
     set_main(false, cx);
     assert_eq!(
         alphas(cx),
         (Some(true), 0.26, 0.26),
         "not 0.26 behind another window"
     );
-    // Back, by a click in its page, which doesn't give GPUI's window the keys.
     set_main(true, cx);
     assert_eq!(alphas(cx), lit, "not lit once it's the user's again");
 }
 
-/// A click on the Library button ends its tooltip, and it doesn't come back until the pointer has
-/// left the button and returned: not at the release, which GPUI reports as the pointer coming onto
-/// the button again once it moved while held, and not a delay and a grace later either, over the
-/// Library the click opened.
 #[gpui::test]
 fn a_press_ends_a_buttons_tooltip_until_the_pointer_has_left(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);
@@ -955,7 +860,6 @@ fn a_press_ends_a_buttons_tooltip_until_the_pointer_has_left(cx: &mut TestAppCon
     cx.run_until_parked();
     assert!(!named(&move_to(cx, &host, x + 2., y)));
 
-    // Off it, and back once the Library the click opened, which covers it, has closed.
     move_to(cx, &host, 120., 300.);
     shell.update(cx, |shell, cx| {
         shell.close_library_now();
@@ -965,10 +869,6 @@ fn a_press_ends_a_buttons_tooltip_until_the_pointer_has_left(cx: &mut TestAppCon
     assert!(named(&move_to(cx, &host, x, y)));
 }
 
-/// The Library a click on its button opens covers the button, so the press that ended the
-/// tooltip is kept while the pointer stays on the button's frame, and forgotten at the first move
-/// off it, though the button under the Library isn't hovered: back on it once the Library has
-/// closed, its tooltip comes as any rest's does (#4243).
 #[gpui::test]
 fn a_press_under_the_library_is_forgotten_once_the_pointer_leaves(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn_shell(cx);

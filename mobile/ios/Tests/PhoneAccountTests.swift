@@ -5,7 +5,6 @@ import Testing
 
 @testable import ilo
 
-/// The phone without an account, and what becomes of its tabs when one opens.
 @MainActor
 @Suite struct PhoneAccountTests {
   let directory = URL.temporaryDirectory.appending(path: "phone-tests-\(UUID().uuidString)")
@@ -35,7 +34,6 @@ import Testing
     phone.updateToday(first.id, url: page("https://example.com/c"), title: "")
     #expect(phone.node(first.id)?.url == page("https://example.com/c"))
     phone.updateToday(first.id, url: page("https://example.com/c"), title: "C")
-    // A page that hasn't said its title yet doesn't take away the one it has.
     phone.updateToday(first.id, url: page("https://example.com/c"), title: "")
     #expect(phone.node(first.id)?.title == "C")
 
@@ -94,7 +92,6 @@ import Testing
     let pin = try #require(phone.pin(today: phone.openToday(url: page("https://example.org/b"), title: "B", in: phoneSpace).id))
     let file = try #require(saved)
 
-    // Closed at the server's page, then at the recovery words, then signed out from there.
     _ = phone.beginSignIn(server: page("https://sync.fixture.invalid"))
     #expect(phone.today(in: phoneSpace).map(\.id) == [tab.id])
     try await phone.finishSignIn(redirect: redirect)
@@ -118,7 +115,6 @@ import Testing
     let pin = try #require(phone.pin(today: phone.openToday(url: page("https://example.net/pinned"), title: "Pinned", in: phoneSpace).id))
 
     try await phone.finishSignIn(redirect: redirect)
-    // Signed in isn't open: nothing has gone anywhere yet.
     #expect(moved.isEmpty)
     #expect(phone.today(in: phoneSpace).count == 2)
     try await phone.enterRecoveryWords(words)
@@ -135,7 +131,6 @@ import Testing
     #expect(moved.first?[newer.id] == today[0].id)
     #expect(moved.first?[pin.id] == phone.pinned(in: first, folder: nil).last?.id)
 
-    // A later launch finds nothing left to hand over.
     let relaunched = self.phone(on: account)
     relaunched.joined = { moved.append($0) }
     await relaunched.refresh()
@@ -148,7 +143,6 @@ import Testing
     let account = FixtureAccount(signedIn: false)
     let phone = phone(on: account)
     let tab = phone.openToday(url: page("https://example.com/a"), title: "A", in: phoneSpace)
-    // As a pairing's yes or the first download's end comes: not through the phone's own calls.
     try await account.finishSignIn(redirect: redirect)
     try await account.enterRecoveryWords(words)
     for _ in 0..<100 where !phone.showsAccount { try await Task.sleep(for: .milliseconds(10)) }
@@ -158,8 +152,6 @@ import Testing
     #expect(phone.today(in: "work").count == 4)
   }
 
-  /// A phone that starts with `left` in its file beside an account that's open already, and
-  /// where its tabs went.
   func joining(_ left: PhoneTabs, to account: FixtureAccount) throws -> (phone: PhoneAccount, moved: [String: String]) {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     try JSONEncoder().encode(left).write(to: directory.appending(path: "tabs.json"))
@@ -174,7 +166,6 @@ import Testing
   }
 
   @Test func `a join cut short doubles the tab it was at, and takes none of the account's for it`() throws {
-    // The account took this page, and the app stopped before the phone's file said so.
     let account = FixtureAccount(signedIn: true)
     let left = PhoneTabs(
       today: [
@@ -186,12 +177,10 @@ import Testing
 
     let today = phone.today(in: "work")
     #expect(today.count == 5)
-    // Which of the two the phone made can't be told, and the other may be open on a computer.
     #expect(today.count(where: at("https://example.com/")) == 2)
     #expect(moved["today:left"] == today[0].id)
     #expect(moved["today:left"] != "today:1")
     #expect(moved["today:new"] == today[1].id)
-    // Pinned in another Space isn't in the first, so there it's pinned.
     #expect(phone.pinned(in: "work", folder: nil).last?.url == page("https://www.yr.no/en"))
     #expect(try JSONDecoder().decode(PhoneTabs.self, from: #require(saved)).isEmpty)
   }
@@ -205,7 +194,6 @@ import Testing
     let today = phone.today(in: "work")
     #expect(today.count == 4)
     #expect(today.count(where: at("https://example.com/")) == 2)
-    // The account's own is as it was, and the phone's web view goes on as the new one.
     #expect(account.node("today:1") == theirs)
     let mine = try #require(moved["today:mine"])
     #expect(mine != "today:1")
@@ -220,7 +208,6 @@ import Testing
     let (phone, moved) = try joining(
       PhoneTabs(pinned: [.init(id: "mine", url: page("https://example.com/"), title: "Mine")]), to: account)
 
-    // Their Today tab is still one, untouched, and the pin is a tab made for it.
     #expect(account.node("today:1") == theirs)
     #expect(phone.today(in: "work").map(\.id) == ["today:1", "today:2", "today:3"])
     let pinned = phone.pinned(in: "work", folder: nil)
@@ -242,7 +229,6 @@ import Testing
     let pinned = phone.pinned(in: "work", folder: nil).filter(at("https://example.org/both"))
     #expect(today.count == 1)
     #expect(pinned.count == 1)
-    // The pin didn't use the Today tab up.
     #expect(moved["today:mine"] == today.first?.id)
     #expect(moved["mine"] == pinned.first?.id)
     #expect(moved["today:mine"] != moved["mine"])
@@ -257,7 +243,6 @@ import Testing
     let (phone, moved) = try joining(
       PhoneTabs(pinned: [
         .init(id: "mine", url: page("https://www.w3.org/TR/css-color-4/"), title: "Colour"),
-        // In a folder there, which is as much the Space's.
         .init(id: "other", url: page("https://en.wikipedia.org/wiki/Peer_review"), title: "Peer review"),
       ]), to: account)
 
@@ -277,7 +262,6 @@ import Testing
     #expect(!phone.showsAccount)
     #expect(phone.spaces == [PhoneAccount.space])
 
-    // Whatever asks the phone to look again, it's still the phone's own Space, written to its file.
     await phone.refresh()
     #expect(!phone.showsAccount)
     let tab = phone.openToday(url: page("https://example.com/a"), title: "A", in: phoneSpace)
@@ -292,14 +276,12 @@ import Testing
     #expect(phone.today(in: "work").map(\.url) == [tab.url])
     #expect(moved[tab.id] == phone.today(in: "work").first?.id)
 
-    // Its Spaces going again doesn't bring the phone's own back over the account's tabs.
     account.spaces = []
     await phone.refresh()
     #expect(phone.showsAccount)
     #expect(phone.spaces.isEmpty)
   }
 
-  /// A browser on `phone`, keeping its files in the test's own directory.
   func browser(on phone: PhoneAccount) throws -> Browser {
     let defaults = try #require(UserDefaults(suiteName: "phone-tests-\(UUID().uuidString)"))
     return Browser(
@@ -311,12 +293,10 @@ import Testing
     TypedText(url: page("https://example.com/"), fields: [TypedText.Field(key: "note", value: "Hello", was: "")])
   }
 
-  /// An account open on the phone with one tab, whose page is up and which has typed text kept.
   func open() async throws -> (account: BareAccount, phone: PhoneAccount, browser: Browser, tab: SyncedNode) {
     let account = BareAccount()
     account.phase = .ready
     account.spaces = [SyncedSpace(id: "work", name: "Work")]
-    // A blank page, so the tab's web view asks no server for anything.
     let tab = account.openToday(url: page("about:blank"), title: "Theirs", in: "work")
     let phone = PhoneAccount(account: account, directory: directory)
     let browser = try browser(on: phone)
@@ -329,18 +309,15 @@ import Testing
 
   @Test func `coming to the front lets go of nothing while an account that was open isn't`() async throws {
     let (account, phone, browser, tab) = try await open()
-    // The account's words changed, say: it's signed in still, and its tabs can't be read.
     account.phase = .needsSecret
     await phone.refresh()
     #expect(!phone.showsAccount && !phone.listsEveryTab)
 
     browser.foreground()
     try await Task.sleep(for: .milliseconds(400))
-    // The page that was up is up, and what was typed into it is kept.
     #expect(browser.shown == tab.id)
     #expect(await browser.cache.typed(of: tab.id) == typed)
 
-    // The same while it downloads again.
     account.phase = .starting
     await phone.refresh()
     browser.foreground()
@@ -348,7 +325,6 @@ import Testing
     #expect(browser.shown == tab.id)
     #expect(await browser.cache.typed(of: tab.id) == typed)
 
-    // Open again, a tab it no longer has does go, as one closed elsewhere.
     account.phase = .ready
     await phone.refresh()
     #expect(phone.showsAccount && phone.listsEveryTab)
@@ -405,13 +381,11 @@ import Testing
     #expect(phone.spaces == [PhoneAccount.space])
     #expect(phone.today(in: phoneSpace).isEmpty)
     #expect(phone.pinned(in: phoneSpace, folder: nil).isEmpty)
-    // And it's a Space to open tabs in again.
     phone.openToday(url: page("https://example.org/b"), title: "B", in: phoneSpace)
     #expect(phone.today(in: phoneSpace).count == 1)
   }
 }
 
-/// An account whose phase and Spaces a test sets, for the states the fixture is never in.
 @MainActor @Observable final class BareAccount: IloAccount {
   var phase = AccountPhase.signedOut
   var spaces: [SyncedSpace] = []

@@ -1,6 +1,3 @@
-//! Sort Today Tabs by Site (#2344) in a window, on a host that records what the shell asks of the
-//! core; the test plays the core's moves back as its reports, as the core does a moment after each.
-
 use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
@@ -8,8 +5,6 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use super::recorder::Recorder;
 use super::{Command, Folders, Page, Shell, Split};
 
-/// Today's tabs and their pages: two sites with three tabs, one with two, one with one, a split
-/// view (14 and 15) and a page off the web. 20's page is a subdomain of 10's site.
 const TABS: &[(u64, &str)] = &[
     (10, "https://github.com/ilo/ilo"),
     (11, "https://en.wikipedia.org/wiki/Arc"),
@@ -33,7 +28,6 @@ fn split() -> Vec<Split> {
     }]
 }
 
-/// A window showing Space 1, with `TABS` as its Today tabs in order and 16 shown.
 fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
@@ -62,9 +56,6 @@ fn today(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<u64> {
     shell.read_with(cx, |shell, _| shell.today().to_vec())
 }
 
-/// Plays the moves the shell asked of the core since the last, a tab with its split as the core
-/// moves it, and reports Today's tabs as they are then. Returns how many there were; the shell
-/// asked nothing else.
 fn play(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) -> usize {
     let mut tabs = today(shell, cx);
     let asked = host.take_edits();
@@ -90,8 +81,6 @@ fn play(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) -> u
 }
 
 const BEFORE: [u64; 11] = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
-/// github.com's three at 10's place, wikipedia.org's two at 11's, ycombinator.com's at 12's; the
-/// split, the blank page and rust-lang.org's one tab keep their order among them.
 const AFTER: [u64; 11] = [10, 13, 20, 11, 16, 12, 19, 14, 15, 17, 18];
 
 #[gpui::test]
@@ -101,7 +90,6 @@ fn each_site_gathers_at_its_first_tab_and_the_tab_shown_stays(cx: &mut TestAppCo
     assert!(play(&shell, cx, &host) > 0);
     assert_eq!(today(&shell, cx), AFTER);
     assert_eq!(shell.read_with(cx, |shell, _| shell.selected), 16);
-    // Nothing else: no tab loaded, unloaded, closed or shown.
     assert!(host.take().iter().all(|call| !call.starts_with("select")));
 }
 
@@ -121,7 +109,6 @@ fn undo_puts_every_row_back_and_redo_sorts_again(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), AFTER);
 }
 
-/// A tab opened after the sort keeps its place when it's undone, and one closed since is left out.
 #[gpui::test]
 fn undo_leaves_a_tab_opened_since_where_it_is(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -139,13 +126,9 @@ fn undo_leaves_a_tab_opened_since_where_it_is(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), back);
 }
 
-/// With every site's tabs together already, it's dimmed, in the Tabs menu and the divider's menu
-/// too, and run anyway it does nothing and takes no ⌘Z step. A Today tab gone to another site
-/// offers it again.
 #[gpui::test]
 fn it_is_dimmed_when_it_would_change_nothing(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
-    // Whether the command, the Tabs menu's item and the divider menu's offer it.
     let offers = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
             shell.divider_menu(gpui::point(gpui::px(100.), gpui::px(200.)), cx)
@@ -162,7 +145,6 @@ fn it_is_dimmed_when_it_would_change_nothing(cx: &mut TestAppContext) {
     shell.update(cx, |shell, cx| shell.run(Command::SortBySite, "ui", cx));
     assert_eq!(play(&shell, cx, &host), 0);
 
-    // 20, github.com's last after the sort, goes to Hacker News, away from that site's two.
     let page = |url: &str| Page {
         url: url.into(),
         ..Page::default()
@@ -178,8 +160,6 @@ fn it_is_dimmed_when_it_would_change_nothing(cx: &mut TestAppContext) {
     assert_eq!(today(&shell, cx), BEFORE, "one ⌘Z undid the one sort");
 }
 
-/// It's in the Tabs menu, the command bar and the divider's menu, which lead with Today's own two
-/// commands.
 #[gpui::test]
 fn the_divider_menu_leads_with_todays_commands(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);

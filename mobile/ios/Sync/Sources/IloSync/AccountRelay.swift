@@ -1,9 +1,5 @@
-// The relay: a websocket the server tells the account's devices of each other's changes on,
-// and carries a pairing over. Open only while the app is in front, so nothing wakes the phone.
-
 import Foundation
 
-/// A relay connection, closed when the account lets go of it.
 final class Socket: Sendable {
   let task: URLSessionWebSocketTask
 
@@ -16,22 +12,17 @@ final class Socket: Sendable {
   }
 }
 
-/// A pairing the phone asked for.
 struct PairingAsk {
   var keys = PairingRequest()
   var sent = false
-  /// The server's id for it, once it has the request.
   var id: String?
   var approver: Bytes?
   var expiry: Task<Void, Never>?
 }
 
 extension Account {
-  // MARK: The connection
-
   func watchForeground() {
     #if os(iOS)
-      // UIKit's notifications by name, as the package doesn't link UIKit.
       for (name, active) in [
         ("UIApplicationDidBecomeActiveNotification", true),
         ("UIApplicationDidEnterBackgroundNotification", false),
@@ -51,13 +42,10 @@ extension Account {
     if active {
       refreshAhead()
       openRelay()
-      // What the last time in the background couldn't send.
       if !state.changes.isEmpty { requestSync() }
     } else {
       closeRelay()
       failPairing(Said.pairingExpired, ifSent: true)
-      // What waits to be sent goes while iOS still lets the app run, if the phone's token is
-      // still good: one that ran out isn't refreshed now, and the changes wait for the app.
       if settleTask != nil {
         settleTask?.cancel()
         settleTask = nil
@@ -111,7 +99,6 @@ extension Account {
     socket = nil
     relayOpen = false
     relayUp = nil
-    // Leaving was the phone's doing, so the next connection starts from the first delay.
     relayDelay = Self.firstDelay
   }
 
@@ -119,8 +106,6 @@ extension Account {
     guard socket?.task === task else { return }
     socket = nil
     relayOpen = false
-    // Only a connection that held earns a quick return. A server that takes one and drops it
-    // would otherwise be asked for it, and for the account's changes, every 2 s.
     if let relayUp, Date().timeIntervalSince(relayUp) >= 30 { relayDelay = Self.firstDelay }
     relayUp = nil
     failPairing(Said.pairingExpired, ifSent: true)
@@ -130,8 +115,6 @@ extension Account {
       retryRelay()
       return
     }
-    // The server no longer takes the token: another one, or the news that the device was
-    // removed, before trying again.
     Task { [weak self] in
       _ = try? await self?.accessToken(refused: access)
       self?.retryRelay()
@@ -165,7 +148,6 @@ extension Account {
     case "hello":
       relayOpen = true
       relayUp = Date()
-      // Whatever changed while the phone wasn't listening.
       requestSync()
       sendPairingRequest()
     case "changed":
@@ -173,7 +155,6 @@ extension Account {
     case "pair_requested":
       guard let id, ask?.sent == true, ask?.id == nil else { return }
       ask?.id = id
-      // The server ends a pairing only at its next step, so the phone gives up at its time.
       var left = 300.0
       if let expires = frame["expires_at"] as? Double {
         left = min(max(expires - Date().timeIntervalSince1970, 0), 300)
@@ -185,7 +166,6 @@ extension Account {
         approver.count == 32, let keys = ask?.keys
       else { return }
       guard ask?.approver == nil else {
-        // A second key, from someone between the devices trying to make the codes agree.
         relaySend(["type": "pair_cancel", "pairing": id])
         failPairing(Said.pairingFailed)
         return
@@ -204,7 +184,6 @@ extension Account {
         return
       }
       Task { [weak self] in
-        // The pairing gave a secret, which is the account's only if it opens its keys.
         let opened = await self?.takeSecret(secret)
         self?.pairing = .none
         if opened == false { self?.problem = Said.pairingFailed }
@@ -218,15 +197,12 @@ extension Account {
         failPairing(Said.pairingExpired)
       }
     case "error":
-      // About the request the server hasn't named yet, or about the pairing by its name.
       guard let ask, ask.id == nil || ask.id == id else { return }
       failPairing(Said.pairingFailed)
     default:
       break
     }
   }
-
-  // MARK: Pairing
 
   public func requestPairing() async {
     guard session != nil, keys == nil else { return }
@@ -239,7 +215,6 @@ extension Account {
     ask = PairingAsk()
     pairing = .waiting(code: "")
     problem = nil
-    // The relay gets half a minute to open and take the request.
     expirePairing(after: .seconds(30), saying: Said.pairingUnreachable)
     openRelay()
     sendPairingRequest()
@@ -275,8 +250,6 @@ extension Account {
     ask = nil
   }
 
-  /// Ends the pairing with a reason. With `ifSent`, only one the relay had been told of, which
-  /// is lost with the connection; one still waiting for the relay goes on waiting.
   private func failPairing(_ why: String, ifSent: Bool = false) {
     guard ask != nil || !ifSent, !ifSent || ask?.sent == true else { return }
     endPairing()

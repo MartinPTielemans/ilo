@@ -1,7 +1,3 @@
-//! OpenAI's Responses API with the user's key, stored nowhere on OpenAI's side: each request
-//! carries the conversation, and the reasoning goes back encrypted, as OpenAI hands it over. Its
-//! listing names models alone, so what each can do is this file's table.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -10,8 +6,6 @@ use super::{
 };
 
 const MAKER: &str = "openai";
-/// The models that chat, by id prefix; the rest of the listing (pictures, speech, embeddings)
-/// doesn't.
 const CHATS: &[&str] = &["gpt-4o", "gpt-4.1", "gpt-5", "o1", "o3", "o4"];
 const NOT_CHATS: &[&str] = &["audio", "realtime", "tts", "transcribe", "image", "search"];
 const EFFORTS: &[(&str, &[&str])] = &[
@@ -139,7 +133,6 @@ fn input(items: &[Item]) -> Vec<Value> {
             Item::Said(text) => Some(json!({ "role": "assistant", "content": text })),
             Item::Thought(signed) if signed.maker == MAKER => {
                 let kept: Value = serde_json::from_str(&signed.signature).ok()?;
-                // One kept with none, before ilo checked, would be refused with its null.
                 kept["encrypted_content"].as_str()?;
                 let summary: Vec<Value> = match signed.text.is_empty() {
                     true => Vec::new(),

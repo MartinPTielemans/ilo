@@ -1,13 +1,8 @@
-//! The opener, against made-up pages only, in folders of the tests' own. The script runs through
-//! the system's shell as `/bin/sh <script>`, as its own start would run it, so no test execs a file
-//! another test's fork may still hold open for writing (#4180).
-
 use std::path::PathBuf;
 use std::time::Duration;
 
 use super::*;
 
-/// A folder of the test's own, which goes as it ends.
 struct Folder(PathBuf);
 
 impl Folder {
@@ -25,7 +20,6 @@ impl Drop for Folder {
     }
 }
 
-/// What the opener says when the program opens `args` with it: its exit code.
 fn open(opener: &Opener, args: &[&str]) -> Option<i32> {
     let status = crate::child::command("/bin/sh")
         .arg(opener.program())
@@ -37,8 +31,6 @@ fn open(opener: &Opener, args: &[&str]) -> Option<i32> {
 
 const SHORT: Duration = Duration::from_millis(300);
 
-/// A made-up page on Claude's sign-in host, with the challenge and state a real one carries and
-/// the way back to the program's own server.
 const PAGE: &str = "https://claude.com/cai/oauth/authorize?code=true&client_id=made-up\
 &redirect_uri=http%3A%2F%2Flocalhost%3A49999%2Fcallback&code_challenge=made-up-challenge\
 &state=made-up-state";
@@ -88,7 +80,6 @@ fn only_its_own_files_are_made_and_only_its_user_reads_them() {
     assert_eq!(pipe.permissions().mode() & 0o777, 0o600);
     let program = std::fs::metadata(opener.program()).unwrap();
     assert_eq!(program.permissions().mode() & 0o777, 0o700);
-    // A second sign-in in the same folder makes nothing over the first's.
     assert!(Opener::make(&folder.0).is_err());
 }
 
@@ -101,7 +92,6 @@ fn only_claudes_own_sign_in_pages_are_opened() {
         assert!(super::page(page), "{page}");
     }
     for other in [
-        // Its way back, which the browser takes itself, never through here.
         "http://localhost:49999/callback?code=made-up-code&state=made-up",
         "http://claude.com/cai/oauth/authorize",
         "https://claude.com:8443/cai/oauth/authorize",

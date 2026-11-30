@@ -1,8 +1,3 @@
-//! Link rules (docs/ux-spec.md › Link rules): the Space a link from another app, or one that would
-//! open in a link preview, opens in, or Little ilo, and Settings' Links tab, which makes them.
-//! They're the user's alone: agents get no way to read or change them, as with the default
-//! browser.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -24,9 +19,6 @@ use crate::tokens::settings::{
 #[cfg(test)]
 mod tests;
 
-/// What a rule asks of a link's URL, as Arc 1.170's routes were measured to ask it (#692): to hold
-/// its text anywhere, query and fragment too, or to be it, by host and path alone. Both ignore case,
-/// the scheme and a leading www., on the URL and the text alike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Condition {
     Contains,
@@ -43,7 +35,6 @@ impl Condition {
         }
     }
 
-    /// Its name in the rules' file.
     fn key(self) -> &'static str {
         match self {
             Condition::Contains => "contains",
@@ -52,42 +43,26 @@ impl Condition {
     }
 }
 
-/// Where a rule or everything else sends a link in place of a Space: a new Little ilo window, for
-/// the Space in front. No Space of the core's has this id.
 pub const LITTLE: u64 = u64::MAX;
 
-/// The row for links no rule matches, as it's labelled and an assistive app calls its pop-up.
 const OTHERWISE: &str = "Everything else opens in";
 
-/// What an assistive app calls rule `index`'s `part`, by its place from 1: "Rule 1 Condition".
 fn rule_name(index: usize, part: &str) -> SharedString {
     format!("Rule {} {part}", index + 1).into()
 }
 
-/// Little Window's place in the rules' file, unchanged so profiles from before the name keep it.
 const LITTLE_KEY: &str = "Little ilo";
-/// Little Window's name in the pop-ups and check.sh's lines.
 const LITTLE_NAME: &str = "Little Window";
-/// What a rule to Little Window's pop-up says while Little Window is off.
 const LITTLE_OFF: &str = "Little Window is off";
 
-/// Where a rule sends a link in place of a Space: the Space the regular window in front shows, as
-/// Arc's Most Recent Space. No Space of the core's has this id.
 pub const FRONT: u64 = u64::MAX - 1;
 
-/// The Space in front's name in the rules' file.
 const FRONT_KEY: &str = "front";
 
-/// The rule a profile starts with, once, as Arc seeds its Google Meet route (#692): a call joins
-/// in the Space in front, not in Little ilo, where everything else goes. The trash takes it for
-/// good, as the file then says it was added.
 const MEET: &str = "meet.google.com";
 
-/// The line that says the Meet rule was added, so it's added once.
 const SEEDED: &str = "seeded\tmeet";
 
-/// A rule: links whose URL meets its condition open in its Space, the Space in front or Little ilo,
-/// 0 for none.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
     pub condition: Condition,
@@ -96,7 +71,6 @@ pub struct Rule {
 }
 
 impl Rule {
-    /// Whether a link to `url` meets it. A rule without text yet meets none.
     pub fn matches(&self, url: &str) -> bool {
         let text = match self.condition {
             Condition::Contains => bare(&self.text),
@@ -110,8 +84,6 @@ impl Rule {
     }
 }
 
-/// `url` in lower case without its scheme or a leading www., as a rule's text is often typed
-/// without them: Arc's "contains https://example.com/" meets http:// and www. links.
 fn bare(url: &str) -> String {
     let url = url.trim().to_lowercase();
     let rest = match url.split_once("://") {
@@ -121,7 +93,6 @@ fn bare(url: &str) -> String {
     rest.strip_prefix("www.").unwrap_or(rest).to_string()
 }
 
-/// Whether `text` is a URL's scheme, so a "://" further on, in a query, isn't taken for one.
 fn is_scheme(text: &str) -> bool {
     let mut chars = text.chars();
     chars
@@ -130,9 +101,6 @@ fn is_scheme(text: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
-/// What Arc's "is equal to" compares of `url`: its host, without a user or www., and its path,
-/// without a trailing slash, in lower case. The query and the fragment don't count, nor does the
-/// scheme, but a port does, as one typed names another server.
 fn host_and_path(url: &str) -> String {
     let rest = bare(url);
     let rest = &rest[..rest.find(['?', '#']).unwrap_or(rest.len())];
@@ -142,9 +110,6 @@ fn host_and_path(url: &str) -> String {
     format!("{host}{}", path.trim_end_matches('/'))
 }
 
-/// The rules, top to bottom, and the Space everything else opens in, 0 for the Space in front:
-/// Little ilo unless the user picks another, as Arc's Little Arc (the owner, 2026-10-31). A
-/// profile starts with the Meet rule.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rules {
     pub rules: Vec<Rule>,
@@ -161,7 +126,6 @@ impl Default for Rules {
 }
 
 impl Rule {
-    /// The rule a profile starts with: Google Meet's calls in the Space in front.
     fn meet() -> Rule {
         Rule {
             condition: Condition::Contains,
@@ -172,16 +136,10 @@ impl Rule {
 }
 
 impl Rules {
-    /// Where a link to `url` opens, of the user's `spaces`: the Space of the first rule it meets
-    /// whose Space is still there, or Little ilo, with that rule, else everything else's, 0 being
-    /// the Space in front.
     pub fn route(&self, url: &str, spaces: &[u64]) -> (u64, Option<usize>) {
         self.route_with(url, spaces, true)
     }
 
-    /// As `route`, with Little ilo on or off in Settings › Features: off, a rule or everything
-    /// else that sends a link there sends it to the Space in front, and the choice stays for when
-    /// it's on again.
     pub fn route_with(&self, url: &str, spaces: &[u64], little: bool) -> (u64, Option<usize>) {
         let there = |space: u64| (space == LITTLE && little) || spaces.contains(&space);
         let rule = self.rules.iter().position(|rule| {
@@ -204,11 +162,6 @@ impl Rules {
         }
     }
 
-    /// Where a link that would open in a link preview goes instead, of the user's `spaces`: the
-    /// Space of the first rule it meets, with that rule, if it's another than `shown`. A rule to
-    /// the Space shown keeps it in the preview, as does one to the Space in front, which is the
-    /// one shown, or to Little ilo, a quick look as the preview is, and everything else's Space is
-    /// only for links from other apps.
     pub fn preview_route(&self, url: &str, spaces: &[u64], shown: u64) -> Option<(u64, usize)> {
         match self.route(url, spaces) {
             (space, Some(rule)) if space != shown && space != LITTLE && space != 0 => {
@@ -218,10 +171,6 @@ impl Rules {
         }
     }
 
-    /// The rules the file `text` holds, its Spaces by their places among the user's `spaces`, as
-    /// the core's ids are new each launch and the Spaces come back in their order. A file with no
-    /// line for everything else sends it to Little ilo, the default, and one that doesn't say the
-    /// Meet rule was added gets it after its own, as a profile from before it does.
     pub fn parse(text: &str, spaces: &[u64]) -> Rules {
         let space = |place: &str| match place {
             LITTLE_KEY => Some(LITTLE),
@@ -267,9 +216,6 @@ impl Rules {
         rules
     }
 
-    /// The file of the rules, as `parse` reads it. A Space not among `spaces`, such as one
-    /// deleted, is written as none, and so is everything else's Space in front. It always says
-    /// the Meet rule was added, so a trashed one stays gone.
     pub fn to_text(&self, spaces: &[u64]) -> String {
         let place = |space: u64| match spaces.iter().position(|&each| each == space) {
             _ if space == LITTLE => LITTLE_KEY.to_string(),
@@ -291,8 +237,6 @@ impl Rules {
         text
     }
 
-    /// The rules as check.sh reads them: each one's condition, its text and its Space's name,
-    /// then where everything else opens.
     pub fn describe(&self, spaces: &[(u64, SharedString)]) -> String {
         let rules: Vec<String> = (self.rules.iter())
             .map(|rule| {
@@ -315,7 +259,6 @@ impl Rules {
     }
 }
 
-/// The name a rule's pop-up shows for `space`: "No Space" for one deleted or none.
 fn space_name(space: u64, spaces: &[(u64, SharedString)]) -> SharedString {
     match spaces.iter().find(|(id, _)| *id == space) {
         _ if space == LITTLE => LITTLE_NAME.into(),
@@ -325,7 +268,6 @@ fn space_name(space: u64, spaces: &[(u64, SharedString)]) -> SharedString {
     }
 }
 
-/// The name Everything else's pop-up shows for `space`: the Space in front for 0, or one deleted.
 fn otherwise_name(space: u64, spaces: &[(u64, SharedString)]) -> SharedString {
     match spaces.iter().find(|(id, _)| *id == space) {
         _ if space == LITTLE => LITTLE_NAME.into(),
@@ -334,16 +276,10 @@ fn otherwise_name(space: u64, spaces: &[(u64, SharedString)]) -> SharedString {
     }
 }
 
-/// What the Links tab asks of the browser.
 pub trait Host {
-    /// The user's Spaces, in order, with their names: never an agent's.
     fn spaces(&self) -> Vec<(u64, SharedString)>;
     fn rules(&self) -> Rules;
-    /// Keeps `rules`, for the links from now on and across launches.
     fn set_rules(&self, rules: &Rules);
-    /// Shows `items` in ilo's menu over `window`, the chosen one's text at `at`, as a pop-up
-    /// button's menu opens, light or dark as the tab is, and calls `picked` with the one picked,
-    /// if any, once it closes.
     fn show_menu(
         &self,
         items: Vec<MenuEntry>,
@@ -353,14 +289,11 @@ pub trait Host {
         picked: Box<dyn FnOnce(Option<usize>, &mut App)>,
         cx: &mut App,
     );
-    /// Whether Little ilo is on in Settings › Features: off, the pop-ups don't offer it.
     fn little_windows(&self) -> bool {
         true
     }
 }
 
-/// A pop-up button of the tab's: a rule's condition or Space, by the rule's place, or everything
-/// else's Space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Popup {
     Condition(usize),
@@ -368,10 +301,8 @@ enum Popup {
     Otherwise,
 }
 
-/// A rule's row being dragged, by its place.
 struct RuleDrag(usize);
 
-/// What follows the pointer while a rule's row is dragged: its condition and text.
 struct DraggedRule(SharedString, Look);
 
 impl Render for DraggedRule {
@@ -389,26 +320,16 @@ impl Render for DraggedRule {
     }
 }
 
-/// Settings' Links section: a group of the rules, a row each with its trash, + under it, and
-/// where everything else opens.
 pub struct LinkRulesView {
     host: Rc<dyn Host>,
     look: Look,
     rules: Rules,
-    /// Each rule's text field, in the rules' order.
     fields: Vec<Entity<TextInput>>,
     choosing: Option<Popup>,
-    /// Where each pop-up's text starts in the window, as last drawn, where its menu puts the
-    /// chosen item's.
     popup_texts: Rc<RefCell<Vec<(Popup, Point<Pixels>)>>>,
-    /// The rule whose field takes the keyboard at the next draw: the one + added.
     focus: Option<usize>,
-    /// What the last draw showed, which check.sh reads once each time it changes.
     drawn: Option<String>,
-    /// Where each control was logged as drawn, for check.sh to click.
     drawn_at: crate::settings_rows::Drawn,
-    /// The rules the trash took, the last at the end, each with its place, which ⌘Z brings back
-    /// until Settings closes. A rule with no text goes without one: there's nothing to lose.
     removed: Vec<(usize, Rule)>,
     _typed: Vec<Subscription>,
 }
@@ -432,7 +353,6 @@ impl LinkRulesView {
         view
     }
 
-    /// Draws it in `look`, as Settings' window turns light or dark.
     pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
         if self.look == look {
             return;
@@ -441,7 +361,6 @@ impl LinkRulesView {
         cx.notify();
     }
 
-    /// A field for each rule, holding its text, whose typing changes the rule.
     fn make_fields(&mut self, cx: &mut Context<Self>) {
         self.fields = (self.rules.rules.iter().enumerate())
             .map(|(index, rule)| {
@@ -471,14 +390,11 @@ impl LinkRulesView {
         self.keep(cx);
     }
 
-    /// Keeps the rules as they are now and draws them.
     fn keep(&mut self, cx: &mut Context<Self>) {
         self.host.set_rules(&self.rules);
         cx.notify();
     }
 
-    /// + : a rule at the end, matching what its URL contains, to the Space in front, as Arc's New
-    /// Route goes to Most Recent Space (#692), its field taking the keyboard.
     pub fn add(&mut self, cx: &mut Context<Self>) {
         let rule = Rule {
             condition: Condition::Contains,
@@ -491,7 +407,6 @@ impl LinkRulesView {
         self.keep(cx);
     }
 
-    /// The trash on the rule at `index`.
     pub fn remove(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.rules.rules.len() {
             let rule = self.rules.rules.remove(index);
@@ -503,7 +418,6 @@ impl LinkRulesView {
         }
     }
 
-    /// ⌘Z: the last rule the trash took, back at its place. Whether there was one.
     pub fn undo(&mut self, cx: &mut Context<Self>) -> bool {
         let Some((index, rule)) = self.removed.pop() else {
             return false;
@@ -515,12 +429,10 @@ impl LinkRulesView {
         true
     }
 
-    /// Settings closed: what the trash took stays gone.
     pub fn forget_removed(&mut self) {
         self.removed.clear();
     }
 
-    /// The rule at `from` dragged onto the row at `to`, which it takes the place of.
     pub fn move_rule(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         let count = self.rules.rules.len();
         if from == to || from >= count || to >= count {
@@ -530,7 +442,6 @@ impl LinkRulesView {
         self.rules.rules.insert(to, rule);
         let field = self.fields.remove(from);
         self.fields.insert(to, field);
-        // Each field is called by its rule's place, which moved.
         for (index, field) in self.fields.iter().enumerate() {
             field.update(cx, |field, cx| {
                 field.set_spoken(Some(rule_name(index, "Text").into()), cx)
@@ -557,8 +468,6 @@ impl LinkRulesView {
         self.keep(cx);
     }
 
-    /// Opens `which`'s menu over its button: the conditions, or the Space in front, the user's
-    /// Spaces, then Little ilo, as Arc's offers Most Recent Space, the Spaces and Little Arc.
     fn choose(&mut self, which: Popup, window: &Window, cx: &mut Context<Self>) {
         let entry = |title: SharedString, on: bool| MenuEntry {
             checked: on,
@@ -566,7 +475,6 @@ impl LinkRulesView {
             ..MenuEntry::named(title, true)
         };
         let spaces = self.host.spaces();
-        // What a Space pop-up picks from, in its order.
         let targets: Vec<u64> = spaces
             .iter()
             .map(|(space, _)| *space)
@@ -657,7 +565,6 @@ impl LinkRulesView {
             Popup::Space(index) => format!("link space {index}"),
             Popup::Otherwise => "link otherwise".into(),
         };
-        // An assistive app reads it by what it sets, with what it shows as its value.
         let spoken = match which {
             Popup::Condition(index) => rule_name(index, "Condition"),
             Popup::Space(index) => rule_name(index, "Space"),
@@ -677,13 +584,10 @@ impl LinkRulesView {
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |view, _, window, cx| {
-                // A press on a control isn't the start of its row's drag.
                 cx.stop_propagation();
                 view.choose(which, window, cx)
             }),
         )
-        // An assistive app's press is a press at its middle, which it offers for what takes
-        // clicks; a key's click opens it as Settings' pop-ups do.
         .on_click(cx.listener(move |view, event: &ClickEvent, window, cx| {
             if event.is_keyboard() {
                 view.choose(which, window, cx)
@@ -718,7 +622,6 @@ impl LinkRulesView {
             .bg(look.control)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(self.fields[index].clone());
-        // A rule to Little ilo, while it's off, sends its links to the Space in front, as it says.
         let name = match rule.space == LITTLE && !self.host.little_windows() {
             true => LITTLE_OFF.into(),
             false => space_name(rule.space, spaces),
@@ -771,7 +674,6 @@ impl Render for LinkRulesView {
         let spaces = self.host.spaces();
         let described = self.rules.describe(&spaces);
         if self.drawn.as_ref() != Some(&described) {
-            // check.sh waits for this line.
             crate::log!("browser: link rules drawn {described}");
             self.drawn = Some(described);
         }
@@ -779,7 +681,6 @@ impl Render for LinkRulesView {
             && let Some(field) = self.fields.get(index)
         {
             window.focus(&field.focus_handle(cx), cx);
-            // check.sh waits for this line, which says the field has the keyboard.
             crate::log!("browser: link rule {index} field has the keyboard");
         }
         let look = self.look;
@@ -801,7 +702,6 @@ impl Render for LinkRulesView {
             .relative()
             .child(drawn("link add".into(), self.drawn_at.clone()))
             .on_click(cx.listener(|view, _, _, cx| view.add(cx)));
-        // Everything else to Little ilo, while it's off, goes to the Space in front.
         let otherwise = match self.rules.otherwise == LITTLE && !self.host.little_windows() {
             true => otherwise_name(0, &spaces),
             false => otherwise_name(self.rules.otherwise, &spaces),

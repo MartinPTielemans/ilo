@@ -1,28 +1,14 @@
-//! Links as they're copied: without the query parameters that only tell a site where a click came
-//! from, as Dia copies them (docs/ux-spec.md › Copy URL). A name goes only where it's known to be a
-//! tracker, and a name nobody listed always stays: the same name can be a tracker on one site and
-//! the content on another (`t` is a share's ID on X and a video's time on YouTube), so a name is on
-//! the every-site list only if it means the same everywhere.
-
-/// Click IDs that ad and mail services add to links on every site, besides the utm_ parameters
-/// (ours).
 const TRACKERS: &[&str] = &[
     "_hsenc", "_hsmi", "dclid", "fbclid", "gbraid", "gclid", "igshid", "mc_cid", "mc_eid",
     "mkt_tok", "msclkid", "ttclid", "twclid", "wbraid", "yclid",
 ];
 
-/// Names that are trackers on their sites alone, with the sites, each a host and its subdomains.
-/// A row grows by a PR with its source and a test (#2351).
 const SITE_TRACKERS: &[(&[&str], &[&str])] = &[
-    // The share sheet's ID. ClearURLs' rules, provider "youtube".
     (&["youtube.com", "youtu.be"], &["si"]),
-    // The share sheet's ID. ClearURLs' rules, provider "instagram".
     (&["instagram.com"], &["igsh"]),
-    // The share's client and its ID. ClearURLs' rules, providers "twitter" and "x".
     (&["x.com", "twitter.com"], &["s", "t"]),
 ];
 
-/// `url` without its tracking parameters, and otherwise as it was.
 pub fn clean_link(url: &str) -> String {
     let (rest, fragment) = match url.split_once('#') {
         Some((rest, fragment)) => (rest, Some(fragment)),
@@ -68,7 +54,6 @@ pub fn clean_link(url: &str) -> String {
     clean
 }
 
-/// The host of `base`, a link up to its query, in lower case, without a user or a port.
 fn host(base: &str) -> String {
     let after = base.split_once("://").map_or(base, |(_, after)| after);
     let authority = after.split('/').next().unwrap_or_default();
@@ -114,7 +99,6 @@ mod tests {
         }
     }
 
-    /// The owner's worry (#2351): a video's time never goes. YouTube's share ID does.
     #[test]
     fn a_videos_time_stays() {
         let cases = [
@@ -140,8 +124,6 @@ mod tests {
         ]);
     }
 
-    /// `t` and `s` are a share's ID and client on X and Twitter alone; `si` and `igsh` are trackers
-    /// on their sites alone.
     #[test]
     fn a_sites_trackers_go_on_that_site_alone() {
         let cases = [
@@ -175,15 +157,12 @@ mod tests {
             "https://open.spotify.com/track/ID?si=X",
             "https://example.com/?si=X&igsh=Y",
             "https://x.com/search?q=rust&src=typed_query",
-            // A host that only ends in a site's name, or has it before its own.
             "https://notx.com/?t=1",
             "https://youtube.com.example/?si=X",
             "https://example.com/?next=https://x.com/a?t=1",
         ]);
     }
 
-    /// What a page is, never a tracker: a search, a shop's item and page, a video and its list, a
-    /// language, and a signed link's token, signature and expiry.
     #[test]
     fn a_pages_content_stays() {
         unchanged(&[

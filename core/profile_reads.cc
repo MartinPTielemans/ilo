@@ -25,10 +25,7 @@ namespace browser_core {
 
 namespace {
 
-// Tells the app how |read| ended. The log line, for the checks, names no address and no body;
-// outside a check the app quiets error lines (launch.rs's quiet_log_level).
 void Report(uint64_t read, const SavedReadAnswer& answer) {
-  // Past here the app may have let go of what it waited with.
   if (browser_shutdown::HasShutdownStarted()) {
     return;
   }
@@ -63,8 +60,6 @@ void Refuse(uint64_t read, std::string why) {
                      std::move(why)));
 }
 
-// One profile's reads, on its storage partition's loader, as live_folder.cc's: no tab, no
-// renderer. They end as the profile goes, before its partition does.
 class ProfileReads : public ProfileObserver {
  public:
   explicit ProfileReads(Profile* profile)
@@ -74,7 +69,6 @@ class ProfileReads : public ProfileObserver {
 
   SavedReads& reads() { return reads_; }
 
-  // ProfileObserver:
   void OnProfileWillBeDestroyed(Profile* profile) override;
 
  private:
@@ -88,7 +82,6 @@ std::map<Profile*, std::unique_ptr<ProfileReads>>& All() {
 }
 
 void ProfileReads::OnProfileWillBeDestroyed(Profile* profile) {
-  // A profile deleted while the app runs answers each read; one going with the quit drops them.
   if (!browser_shutdown::HasShutdownStarted()) {
     reads_.EndAll("The profile closed before it answered.");
   }
@@ -110,18 +103,17 @@ void ReadOn(Profile* profile, uint64_t read, const GURL& url, size_t max_bytes,
   reads->reads().Read(url, max_bytes, timeout_ms, base::BindOnce(&Report, read));
 }
 
-// ProfileFor stands the start profile in for one that isn't loaded.
 Profile* Loaded(const std::string& dir) {
   Profile* profile = ProfileFor(dir);
   return profile && DirOf(profile) == dir ? profile : nullptr;
 }
 
-}  // namespace
+}
 
 void ReadOnProfile(bc_id profile, uint64_t read, const GURL& url, size_t max_bytes,
                    int64_t timeout_ms) {
   const std::string refused =
-      SavedReadRefusal(url, /*off_the_record=*/false, max_bytes, timeout_ms);
+      SavedReadRefusal(url, false, max_bytes, timeout_ms);
   if (!refused.empty()) {
     Refuse(read, refused);
     return;
@@ -148,4 +140,4 @@ void ReadOnProfile(bc_id profile, uint64_t read, const GURL& url, size_t max_byt
                           dir, read, url, max_bytes, timeout_ms));
 }
 
-}  // namespace browser_core
+}

@@ -1,15 +1,5 @@
 # check.sh runs this at 202.
-# The browser's own ad blocker (--ad-block-engine=native, #2111) hides what a page's filters hide
-# and runs their scriptlets from the page's start, as uBlock Origin does: a site's own rule, and a
-# generic one that isn't a class or an id, hide their elements before the page's first frame, over
-# the page's own !important, and a scriptlet sets a value before the page's first script reads it.
-# Filters for another site do neither there. Generic rules that hide by a class or an id hide
-# their elements soon after the page has them, on both sites, as uBlock Origin's do: one in the
-# page, and one the page adds once it has loaded. The site's procedural filters apply too, out of
-# the page's reach: :has-text() hides a post the page adds, :upward() styles an ad's box, and
-# :style() a plain selector's.
 
-# An engine from before the page's rules has no agent to send them to.
 if ! engine_has ../core/ad_block_page_agent.cc ../core/native_ad_block.cc \
   ../engine/patches/ours/chromium-core-ad-block-page.patch; then
   echo "skip: adblock-cosmetic. This engine is from before the native ad blocker's page rules."
@@ -60,19 +50,13 @@ requestAnimationFrame(() => setTimeout(() => {
 }));
 </script>' > "$out/site/cosmetic.html"
 page="${site}cosmetic.html"
-# localhost is another site, where the site's rule and scriptlet don't apply.
 other="http://localhost:$port/cosmetic.html"
-# EasyList turns generic rules off on 127.0.0.1 and localhost, for uBlock Origin too, so the
-# filters take those exceptions back with $badfilter for the generic rule to apply here.
 filters="$(printf '%s\n' '127.0.0.1##.check-ad' '##[data-check-ad]' '##.check-class-ad' \
   '###check-late-ad' \
   '127.0.0.1##+js(set, checkAdsShown, false)' \
   '127.0.0.1##.check-post:has-text(Sponsored)' '127.0.0.1##.check-boxed-ad:upward(2):style(opacity: 0)' \
   '127.0.0.1##.check-styled:style(opacity: 0 !important)' \
   '@@://127.0.0.1$generichide,badfilter' '@@://localhost:$generichide,badfilter')"
-# Launches the app at $1 on a new profile, logging to $2, and sets $reported to the page's first
-# report, from its first frame, so nothing the page showed before the blocker's rules came in
-# passes. No input, so the app needn't be the active one.
 report_at() {
   profile_dir="$PWD/$out/$2/profile"
   rm -rf "$profile_dir"

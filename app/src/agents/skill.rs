@@ -1,14 +1,3 @@
-//! The skill file the command's Add writes for Claude Code and Codex (first run's step 6, and the
-//! command's row in Settings › Other apps): one `SKILL.md` in the one folder each maker reads a
-//! user's own skills from, which tells the agent when to run the command and to pass its own name.
-//! It's written only at the user's click, never over a file the product didn't write, and the
-//! command's Remove takes it away only while it's still byte for byte ours.
-//!
-//! Each step opens the next folder by name from the one before with O_NOFOLLOW and checks it's a
-//! directory of the user's own, so no link anywhere under the home is followed, and a folder
-//! swapped for a link between two steps is refused. Neither CLAUDE_CONFIG_DIR nor CODEX_HOME
-//! moves either maker's folder.
-
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
 #[cfg(not(unix))]
@@ -20,10 +9,8 @@ use serde_json::{Value, json};
 
 use super::clients::Client;
 
-/// The programs a skill is written for, each into its maker's folder for a user's own skills.
 pub const PROGRAMS: [Client; 2] = [Client::ClaudeCode, Client::Codex];
 
-/// The folder in the home that holds the maker's `skills`, which the product never makes.
 pub fn folder(program: Client) -> Option<&'static str> {
     match program {
         Client::ClaudeCode => Some(".claude"),
@@ -35,10 +22,8 @@ pub fn folder(program: Client) -> Option<&'static str> {
 const SKILLS: &str = "skills";
 const FILE: &str = "SKILL.md";
 
-/// The most of a `SKILL.md` read to learn whether it's ours, far over the text's own size.
 const READ_AT_MOST: u64 = 64 * 1024;
 
-/// The file's text, `{command}` standing for the command's name.
 const TEXT: &str = "---
 name: {command}
 description: Use the user's own browser from the command line with the {command} command. Use when a task needs a website the user is signed in to, a page a plain fetch can't read, or something done on a page: open it, read it, click, type.
@@ -53,13 +38,10 @@ description: Use the user's own browser from the command line with the {command}
 - When the task is finished, run `{command} done`.
 ";
 
-/// The skill's text for the command `name`.
 pub fn text(name: &str) -> String {
     TEXT.replace("{command}", name)
 }
 
-/// The skill's name and the command's: the link on the path, so the skill always names the
-/// command an agent can run.
 pub fn name() -> &'static str {
     super::cli::LINK
 }
@@ -72,18 +54,12 @@ pub fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// A name the skill's folder may have: a word of the command's own letters, never a path.
 fn valid(name: &str) -> bool {
     !name.is_empty()
         && (name.bytes())
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// What the product keeps of a file it wrote, in its own data folder: which program's, under which
-/// name, the file's hash, and whether the product made the `skills` folder too. No path is kept:
-/// where the file is comes from the home, the program and the name each time, so an edited entry
-/// can't point anywhere else. Which file was written, by its device and inode, is known only to
-/// the run that wrote it, for its undo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     pub program: Client,
@@ -103,8 +79,6 @@ impl Kept {
         })
     }
 
-    /// An entry read from disk, checked as input before any of it reaches a folder: one of the two
-    /// programs, a name of the command's letters, a hash of the length one has. Else none.
     fn from_json(value: &Value) -> Option<Kept> {
         let program = Client::from_id(value.get("program")?.as_str()?)?;
         let name: String = value.get("name")?.as_str()?.into();
@@ -123,11 +97,8 @@ impl Kept {
     }
 }
 
-/// The most of the kept file read, far over two entries' size.
 const KEPT_AT_MOST: u64 = 16 * 1024;
 
-/// The kept entries in `file`. One that's missing, unreadable, larger than any list of ours or
-/// not a list reads as none, so nothing is removed or written over for it.
 pub fn read_kept(file: &Path) -> Vec<Kept> {
     use std::io::Read;
     let mut text = String::new();
@@ -146,8 +117,6 @@ pub fn read_kept(file: &Path) -> Vec<Kept> {
     .collect()
 }
 
-/// Keeps `kept` in `file`, only the user able to read it, written beside and renamed in; with
-/// none, the file goes.
 pub fn write_kept(file: &Path, kept: &[Kept]) -> std::io::Result<()> {
     if kept.is_empty() {
         return match std::fs::remove_file(file) {
@@ -174,11 +143,8 @@ pub fn write_kept(file: &Path, kept: &[Kept]) -> std::io::Result<()> {
     written
 }
 
-/// The kept file's name in the product's data folder.
 pub const FILE_KEPT: &str = "skills.json";
 
-/// The kept skills, and whether the command is added, which the runs that bring the files to it
-/// share: one at a time, under the lock, each looking at what the row is as it runs.
 #[derive(Clone, Default)]
 pub struct Shared {
     skills: Arc<Mutex<Skills>>,
@@ -186,13 +152,11 @@ pub struct Shared {
 }
 
 impl Shared {
-    /// The command was added, or taken away, at the user's click.
     pub fn want(&self, added: bool) {
         self.wanted.store(added, SeqCst);
     }
 }
 
-/// What was written, and how many runs have held the lock, so the UI shows the latest.
 #[derive(Default)]
 pub struct Skills {
     pub kept: Vec<Kept>,
@@ -201,7 +165,6 @@ pub struct Skills {
 }
 
 impl Skills {
-    /// Waits for the lock, off the UI thread.
     pub fn lock(shared: &Shared) -> Lock<'_> {
         Lock {
             skills: (shared.skills.lock()).unwrap_or_else(PoisonError::into_inner),
@@ -210,20 +173,16 @@ impl Skills {
     }
 }
 
-/// The kept skills while a run holds them.
 pub struct Lock<'a> {
     skills: MutexGuard<'a, Skills>,
     wanted: &'a AtomicBool,
 }
 
 impl Lock<'_> {
-    /// Whether the command is added now.
     pub fn wanted(&self) -> bool {
         self.wanted.load(SeqCst)
     }
 
-    /// Takes the kept list from `file` the first time a run holds the lock, so launch reads
-    /// nothing.
     pub fn read_once(&mut self, file: Option<&Path>) {
         if !std::mem::replace(&mut self.skills.read, true) {
             if let Some(file) = file {
@@ -232,8 +191,6 @@ impl Lock<'_> {
         }
     }
 
-    /// Where each kept skill's file is by `look`, dropping each that's gone and keeping the list
-    /// then; what the UI shows of this run, numbered after the runs before it.
     pub fn settle(
         &mut self,
         look: impl FnOnce(&[Kept]) -> Vec<Place>,
@@ -272,47 +229,29 @@ fn random() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Why nothing was written. Each leaves the home as it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// The home isn't a directory of the user's own.
     Home,
-    /// The maker's folder or its `skills` folder is missing, a link or not the user's.
     NoFolder,
-    /// A skill of that name is there that the product didn't write.
     NotOurs,
-    /// The file the product wrote was changed since.
     Changed,
-    /// The system refused a step, or the build has no write that can't replace a file.
     Failed,
 }
 
-/// What a remove did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Removed {
-    /// The file and the skill's folder are gone, and `skills` if the product made it and it's
-    /// empty.
     Gone,
-    /// The file was changed since the product wrote it, so it stays, and its folder.
     Changed,
-    /// Nothing of it was there to remove.
     Missing,
 }
 
-/// Where a kept skill's file is, as the remover's own walk finds it, read only: for the
-/// command's row, when Settings › Other apps opens and after an Add or a Remove.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
-    /// Byte for byte the file the product wrote.
     Ours,
-    /// Changed since, or put in its place.
     Changed,
-    /// Not there, or not reached by a walk that takes no link.
     Missing,
 }
 
-/// The file a kept skill's reveal shows, made again at the click from the home, the program and
-/// the checked name, never from anything stored.
 pub fn at(home: &Path, program: Client, name: &str) -> Option<std::path::PathBuf> {
     (home.is_absolute() && valid(name))
         .then(|| {
@@ -326,9 +265,6 @@ pub fn at(home: &Path, program: Client, name: &str) -> Option<std::path::PathBuf
         .flatten()
 }
 
-/// The command's Add, at the user's click: takes away a kept skill under another name than the
-/// command's now, as after the command took a new name, then writes the skill for each of
-/// `programs` found. What to keep after: each written, and each kept one left as it was.
 pub fn add(home: &Path, programs: &[Client], kept: &[Kept]) -> Vec<Kept> {
     let Some(home) = open(home) else {
         return kept.to_vec();
@@ -348,7 +284,6 @@ pub fn add(home: &Path, programs: &[Client], kept: &[Kept]) -> Vec<Kept> {
             }
             match write_in(home, program, name, &text, ours) {
                 Ok(written) => Some(written),
-                // Changed by the user, it's theirs now, and no longer said to be left.
                 Err(Refused::Changed) => None,
                 Err(_) => ours.cloned(),
             }
@@ -356,9 +291,6 @@ pub fn add(home: &Path, programs: &[Client], kept: &[Kept]) -> Vec<Kept> {
         .collect()
 }
 
-/// Keeps what an Add left with `keep`; where that fails, takes away with `undo` each file this
-/// run wrote, by the inode it wrote, so no file of ours is ever on disk without its entry. What
-/// to keep after.
 pub fn kept_or_undone(
     after: Vec<Kept>,
     keep: impl FnOnce(&[Kept]) -> std::io::Result<()>,
@@ -373,8 +305,6 @@ pub fn kept_or_undone(
     carried
 }
 
-/// The command's Remove: takes away each kept skill still ours, and says what each did. Those
-/// changed stay kept, so the row can say so until they're gone or the command is added again.
 pub fn remove_all(home: &Path, kept: &[Kept]) -> Vec<(Client, Removed)> {
     let home = open(home);
     (kept.iter())
@@ -387,7 +317,6 @@ pub fn remove_all(home: &Path, kept: &[Kept]) -> Vec<(Client, Removed)> {
         .collect()
 }
 
-/// Where each kept skill's file is, from one opening of the home.
 pub fn look_all(home: &Path, kept: &[Kept]) -> Vec<Place> {
     let home = open(home);
     (kept.iter())
@@ -403,8 +332,6 @@ pub use unix::{
     Opened, home_of, look, look_in, open, real_home, remove, remove_in, write, write_in,
 };
 
-/// Off Mac and Linux no skill is written: its checks need a walk by open folders the system
-/// doesn't give.
 #[cfg(not(unix))]
 pub fn real_home() -> Option<PathBuf> {
     None
@@ -471,14 +398,12 @@ mod unix {
 
     use super::{Client, FILE, Kept, Place, READ_AT_MOST, Refused, Removed, SKILLS, folder};
 
-    /// Why a folder or file couldn't be opened as one of the user's own.
     #[derive(Debug, PartialEq)]
     enum Bad {
         Missing,
         Not,
     }
 
-    /// An open folder of the user's own.
     struct Dir {
         fd: OwnedFd,
         uid: libc::uid_t,
@@ -506,9 +431,7 @@ mod unix {
     }
 
     impl Dir {
-        /// The home, which may itself be a link the system made, as the one open that follows one.
         fn home(home: &Path) -> Result<Dir, Bad> {
-            // A relative home would be opened from wherever the app was started.
             if !home.is_absolute() {
                 return Err(Bad::Not);
             }
@@ -526,7 +449,6 @@ mod unix {
                 });
             }
             let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-            // The user's own, and no one else's to write in; a group may.
             match stat(&fd) {
                 Ok(stat)
                     if is(&stat, libc::S_IFDIR)
@@ -539,7 +461,6 @@ mod unix {
             }
         }
 
-        /// The folder `name` in this one, never through a link.
         fn sub(&self, name: &str) -> Result<Dir, Bad> {
             let name = self::name(name).map_err(|_| Bad::Not)?;
             let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
@@ -563,8 +484,6 @@ mod unix {
             checked(unsafe { libc::unlinkat(self.fd.as_raw_fd(), name.as_ptr(), 0) })
         }
 
-        /// The file `name`'s bytes and which file it is, never through a link, and only a file of
-        /// the user's own no larger than any skill of ours.
         fn read(&self, name: &str) -> Result<(Vec<u8>, (u64, u64)), Bad> {
             let name = self::name(name).map_err(|_| Bad::Not)?;
             let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
@@ -590,7 +509,6 @@ mod unix {
             Ok((bytes, (stat.st_dev as u64, stat.st_ino as u64)))
         }
 
-        /// Which file `name` is now, without following a link.
         fn which(&self, name: &str) -> io::Result<(u64, u64)> {
             let name = self::name(name)?;
             let mut stat = unsafe { std::mem::zeroed::<libc::stat>() };
@@ -599,8 +517,6 @@ mod unix {
             Ok((stat.st_dev as u64, stat.st_ino as u64))
         }
 
-        /// A new file `name`, only the user able to read it, that wasn't there before, and which
-        /// file it is.
         fn create(&self, name: &str) -> io::Result<(File, (u64, u64))> {
             let name = self::name(name)?;
             let flags =
@@ -616,8 +532,6 @@ mod unix {
             Ok((File::from(fd), (stat.st_dev as u64, stat.st_ino as u64)))
         }
 
-        /// Renames `from` to `to`, which mustn't be there: a file that appeared meanwhile is never
-        /// replaced.
         fn rename_new(&self, from: &str, to: &str) -> io::Result<()> {
             let (from, to, fd) = (self::name(from)?, self::name(to)?, self.fd.as_raw_fd());
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -645,17 +559,11 @@ mod unix {
         }
     }
 
-    /// The user's home, as the product's other writes there take it (the command's link, Codex's
-    /// config): the check runs give the app a made-up one this way, which the system's user list
-    /// would get past. No other variable moves it. No test may reach it.
     #[cfg(not(test))]
     pub fn real_home() -> Option<PathBuf> {
-        // HOME as clients::home reads it.
         home_of(std::env::var("HOME").ok())
     }
 
-    /// The home `HOME` names, where it's set and absolute: else none, and nothing is written or
-    /// removed, with no other place to fall back on.
     pub fn home_of(home: Option<String>) -> Option<PathBuf> {
         home.map(PathBuf::from).filter(|home| home.is_absolute())
     }
@@ -665,8 +573,6 @@ mod unix {
         panic!("a test asked for the real home; tests use a made-up one (first run's floor 9)")
     }
 
-    /// Writes `text` as the skill `name` for `program` in `home`, at the user's click alone, over
-    /// a file only where `kept` says it's ours and it's unchanged, and says what to keep of it.
     pub fn write(
         home: &Path,
         program: Client,
@@ -677,7 +583,6 @@ mod unix {
         write_in(&open(home).ok_or(Refused::Home)?, program, name, text, kept)
     }
 
-    /// The home, opened once as a directory of the user's own, which each step after goes from.
     pub struct Opened(Dir);
 
     pub fn open(home: &Path) -> Option<Opened> {
@@ -698,7 +603,6 @@ mod unix {
         let ours = kept.filter(|kept| kept.program == program && kept.name == name);
         let home_dir = &home.0;
         let maker = home_dir.sub(parent).map_err(|_| Refused::NoFolder)?;
-        // The one folder the product may make, in a maker's folder of the user's own.
         let (skills, made_skills) = match maker.sub(SKILLS) {
             Ok(skills) => (skills, false),
             Err(Bad::Missing) => {
@@ -739,7 +643,6 @@ mod unix {
             undo_folder();
             return Err(Refused::NotOurs);
         };
-        // Over a file only as the one hashed, by its device and inode.
         let replace = match (made_folder, ours) {
             (true, _) => None,
             (false, Some(ours)) => match skill.read(FILE) {
@@ -779,13 +682,6 @@ mod unix {
         })
     }
 
-    /// Takes away the skill `kept` names, if its file is still byte for byte the one written, and
-    /// the very file where the run that wrote it asks, then its folder, and `skills` if the
-    /// product made it: each folder only if it's empty, which the system's own remove refuses
-    /// otherwise, so nothing lists a folder. Where it is comes from the home, the program and the
-    /// name.
-    /// The maker's folder, its `skills` and the kept skill's folder, each opened from the one
-    /// before as the user's own, by the program and checked name alone.
     fn walk(home: &Opened, kept: &Kept) -> Option<(Dir, Dir, Dir)> {
         let parent = folder(kept.program)?;
         if !super::valid(&kept.name) {
@@ -797,7 +693,6 @@ mod unix {
         Some((maker, skills, skill))
     }
 
-    /// Whether the skill's file is byte for byte the one the product wrote, and which file it is.
     fn ours(skill: &Dir, kept: &Kept) -> Result<(u64, u64), Place> {
         match skill.read(FILE) {
             Ok((bytes, which))
@@ -835,7 +730,6 @@ mod unix {
         };
         let removed = match ours(&skill, kept) {
             Ok(which) => {
-                // The same file as read, not one put in its place since.
                 if skill.which(FILE).ok() != Some(which) || skill.unlink(FILE).is_err() {
                     return Removed::Changed;
                 }

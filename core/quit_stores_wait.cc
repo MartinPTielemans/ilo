@@ -12,7 +12,6 @@ namespace browser_core {
 
 namespace {
 
-// The answer and the limit race for |done|; the first to come takes it.
 class Wait : public base::RefCounted<Wait> {
  public:
   explicit Wait(base::OnceCallback<void(std::optional<std::string>)> done)
@@ -55,17 +54,16 @@ class Wait : public base::RefCounted<Wait> {
   base::OnceCallback<void(std::optional<std::string>)> done_;
 };
 
-}  // namespace
+}
 
 void WaitForStores(base::OnceCallback<void(base::OnceCallback<void(StoresWritten)>)> write,
                    base::OnceCallback<void(std::optional<std::string> line)> done) {
   auto wait = base::MakeRefCounted<Wait>(std::move(done));
   std::move(write).Run(base::BindOnce(&Wait::Answered, wait));
-  // An answer that came at once needs no limit, so a quit that had nothing to write posts nothing.
   if (!wait->ended()) {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
         FROM_HERE, base::BindOnce(&Wait::Reached, wait), kStoresWriteLimit);
   }
 }
 
-}  // namespace browser_core
+}

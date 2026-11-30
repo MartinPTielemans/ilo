@@ -1,20 +1,5 @@
 # check.sh runs this at 50.
-# A page's popup opens as a tab in the window, under the page. The page's context menu is Chrome's
-# without the items the window can't do, shown in ilo's menu at the click: a dismiss leaves the page
-# free to show another, and a text field's has its spelling and writing direction items and Select
-# All, which selects the field's text for typing to replace. Its Open Link in New Tab opens a tab
-# under the page without showing it, after the tabs the page opened before and above the others, and
-# closing one shows the nearest other tab the page opened. A link's tab opened behind shows the
-# link's address and loads only once it's first shown, and one still waiting at a quit comes back
-# after the relaunch, while a window the page makes behind loads at once. Its Print and ⌘P from the
-# page show print preview centred over the page, at its top, which takes the keys typed and escape
-# closes. Switching or closing a full-screen page's tab ends its full screen and the window's, and
-# closing it shows the tab it opened first. A sign-in popup, as Google's, keeps its opener through
-# the identity site and back, sends the page what it got and closes itself, which the page sees,
-# and the page shows again.
 
-# A page's popup opens as a tab in the window, as links to new tabs do, instead of a window of
-# Chrome's own.
 serve
 page='data:text/html,<title>loading</title>
 <a href="'"http://localhost:$port/two.html"'" style="font:24px system-ui">a link</a>
@@ -41,9 +26,6 @@ exec 3> "$out/drive"
 await_load
 await '^browser: title [0-9]* ready$' || fail "the popup test page didn't draw"
 opener=$(grep -m1 '^browser: today [0-9]' "$log" | cut -d' ' -f3)
-# A tab the page didn't open, dragged under the page, for the links it opens behind to go above.
-# Opened first: a tab opened from the bar in front has the Space forget which tabs opened which, as
-# Chrome's tab strip does, so after the popup it would cut the popup off from its page.
 open_from_bar "http://localhost:$port/three.html"
 other=$tab
 send drag $(row 0) 100 330
@@ -59,10 +41,6 @@ expect "^browser: today $opener $popup $other\$" "the popup's tab didn't go unde
 expect "^browser: loaded [0-9]* http://localhost:$port/one.html\$" "the popup's page didn't load in its tab"
 check_layout "with the popup's tab"
 ../tools/window-screenshot.sh "$pid" "$out/popup.png" || fail "no window to capture"
-# The page's context menu is Chrome's, with Arc's link items and ilo's Open Link in Peek (#1370),
-# without those Arc's leaves out or whose UI is in Chrome's own window (Copy Link Text, Reading
-# Mode, Lens, QR Code, Cast). It shows in ilo's menu, with its top left at the click. Off the Mac
-# its items are in sentence case, as Chrome's are there.
 if windows || [ "$(uname)" = Linux ]; then
   in_tab='Open link in new tab'
   link_items="$in_tab, Open link in Peek, Open link in new window, Open link in split view, "
@@ -90,15 +68,12 @@ send choose $in_tab
 expect "^browser: tab [0-9]* opened by $opener in the background\$" \
   "Open Link in New Tab didn't open a tab under the page"
 none_since '^browser: selected' || fail "Open Link in New Tab showed its tab"
-# Links opened behind line up after the tabs their page opened, in the order opened, and above the
-# tabs it didn't open (Chrome).
 behind() {
   grep "^browser: tab [0-9]* opened by $opener in the background\$" "$log" | tail -1 | cut -d' ' -f3
 }
 first=$(behind)
 expect "^browser: today $opener $popup $first $other\$" \
   "the link's tab didn't go after the popup's: $(grep '^browser: today' "$log" | tail -1)"
-# It waits to load until it's first shown (Dia), with the link's address.
 expect "^browser: page $first unloaded 1\$" "the link's tab behind didn't wait to load"
 expect "^browser: page $first back 0 forward 0 loading 0 http://localhost:$port/two.html\$" \
   "the link's tab behind doesn't have the link's address"
@@ -114,8 +89,6 @@ expect "^browser: today $opener $popup $first $second $other\$" \
 expect "^browser: page $second unloaded 1\$" "the second link's tab didn't wait to load"
 ../tools/window-screenshot.sh "$pid" "$out/links-behind.png" || fail "no window to capture"
 grep -q "^browser: loaded \($first\|$second\) " "$log" && fail "a link's tab loaded behind"
-# Each loads once it's shown. Closing one of them goes to the nearest other tab the page opened,
-# though a tab it didn't open is below it (Chrome).
 send key 4 cmd
 expect "^browser: selected $second\( in .*\)\{0,1\}\$" "⌘4 didn't show the second link's tab"
 expect "^browser: loaded $second http://localhost:$port/two.html\$" \
@@ -128,7 +101,6 @@ expect "^browser: selected $first\( in .*\)\{0,1\}\$" \
 expect "^browser: loaded $first http://localhost:$port/two.html\$" \
   "the first link's tab didn't load once shown"
 switch "1 cmd" "$opener"
-# A third, still waiting at the quit, for the relaunch at the end.
 post rightclick 250 30
 expect "^browser: menu shown $in_tab, " \
   "a right-click on the link didn't show its menu"
@@ -137,17 +109,12 @@ expect "^browser: tab [0-9]* opened by $opener in the background\$" \
   "Open Link in New Tab didn't open a third tab"
 third=$(behind)
 expect "^browser: page $third unloaded 1\$" "the third link's tab didn't wait to load"
-# A window the page makes itself behind, which it can reach, loads at once (Chrome).
 send click 300 140 cmd
 expect "^browser: tab [0-9]* opened by $opener in the background\$" \
   "⌘-click on what opens a window didn't open a tab behind"
 made=$(behind)
 expect "^browser: loaded $made http://localhost:$port/one.html\$" \
   "the window the page made behind didn't load at once"
-# Print preview is the tab's dialog, a child window centred over the page, at its top. Once $1
-# has asked for it: waits for it, captures it in $out/$2 once it has drawn over before-print.png,
-# a capture of the window before, and closes it with escape. With $3, types it and a tab first,
-# which go to the preview, whose focus moves, and not to the page's field under it or the app.
 print_preview() {
   child=""
   for _ in $(seq 50); do
@@ -166,7 +133,6 @@ print_preview() {
   off=$((2 * x + width - 2 * page_x - page_width))
   [ "$y" -eq "$page_y" ] && [ "$off" -ge -1 ] && [ "$off" -le 1 ] ||
     fail "$1 showed print preview at $child, over the page at $shown"
-  # Its window is on screen before its page draws, which then takes escape once it has loaded.
   for _ in $(seq 50); do
     ../tools/window-screenshot.sh "$pid" "$out/$2" || fail "no window to capture"
     cmp -s "$out/before-print.png" "$out/$2" || break
@@ -192,8 +158,6 @@ print_preview() {
 }
 send click $page_point
 ../tools/window-screenshot.sh "$pid" "$out/before-print.png" || fail "no window to capture"
-# A menu closed without a choice runs nothing and leaves the page free to show the next, which a
-# page whose menu Chrome still thought open wouldn't.
 post rightclick $page_point
 expect '^browser: menu shown Back' "a right-click on the page didn't show the page's menu"
 send dismiss
@@ -201,7 +165,6 @@ expect '^browser: menu closed$' "dismiss didn't close the page's menu"
 post rightclick $page_point
 expect '^browser: menu shown Back' "the page didn't show its menu again after a dismiss"
 menu=$(grep '^browser: menu shown' "$log" | tail -1 | cut -d' ' -f4-)
-# No tab came before it, and none after.
 if windows || [ "$(uname)" = Linux ]; then
   page_items="Back (disabled), Forward (disabled), Reload, Save as…, Print…, Cast…, View page source, Inspect"
 else
@@ -212,18 +175,12 @@ fi
 ../tools/window-screenshot.sh "$pid" "$out/page-menu.png" || fail "no window to capture"
 send choose Print…
 print_preview "the page menu's Print…" print.png
-# ⌘P, as File › Print, with the page's text field focused, as what's typed there shows. Its last
-# word stays spelt right, where the field's menu below is opened: a misspelt word's has no Select
-# All, Language Settings or Writing Direction (Chrome), and Windows checks the spelling.
 send click 300 250
 send type s
 expect "^browser: title $opener .*notes\$" "typing in the page's text field didn't reach it"
 ../tools/window-screenshot.sh "$pid" "$out/before-print.png" || fail "no window to capture"
 page_shortcut p print
 print_preview ⌘P print-key.png xy
-# A text field's menu has what Chrome gives it, its Language Settings for spelling and its Writing
-# Direction submenu, and Select All selects the field's text, which typing then replaces. The check
-# chooses nothing that uses the pasteboard.
 if windows || [ "$(uname)" = Linux ]; then
   select_all='Select all' languages='Language settings'
 else
@@ -243,7 +200,6 @@ send choose "$select_all"
 send type ok
 expect "^browser: title $opener ok\$" \
   "Select All in the field's menu didn't select its text for typing to replace"
-# Switching or closing a full-screen page's tab ends its full screen, and the window's with it.
 send click $page_point
 send key f
 expect '^browser: page entered full screen$' "the page didn't go full screen"
@@ -258,7 +214,6 @@ send key f
 expect '^browser: window entered full screen$' "the page didn't go full screen again"
 send key w cmd
 expect '^browser: page left full screen$' "closing its tab didn't take the page out of full screen"
-# Closing a page goes to the nearest tab it opened (Chrome).
 expect "^browser: selected $popup\( in .*\)\{0,1\}\$" \
   "closing the page didn't show the tab it opened first"
 expect '^browser: window left full screen$' "the window didn't leave full screen as its page closed"
@@ -266,7 +221,6 @@ check_layout "after closing a full-screen page's tab"
 exec 3>&-
 quit
 
-# After the relaunch, the third link's tab is back with the link's address, and loads once shown.
 log="$out/popup-relaunch.log"
 step=0
 BROWSER_DRIVE=1 "$browser" < "$out/drive" > "$log" 2>&1 &
@@ -280,7 +234,6 @@ await "^browser: page $waited back 0 forward 0 loading 0 http://localhost:$port/
   fail "the link's tab waiting at the quit didn't come back with its address"
 grep -q "^browser: loaded $waited " "$log" &&
   fail "the link's tab loaded after the relaunch before it was shown"
-# Chromium drops a key for the page before its renderer is up, as the shown tab's is at a launch.
 await "^browser: loaded [0-9]* http://localhost:$port/one.html\$" ||
   fail "the shown tab didn't load after the relaunch"
 send key 3 cmd
@@ -290,9 +243,6 @@ expect "^browser: loaded $waited http://localhost:$port/two.html\$" \
 exec 3>&-
 quit
 
-# A sign-in popup (#388): the page opens the identity site, another, whose Continue redirects back to
-# the page's site, which posts what it got to the opener and closes the popup itself, as Sign in
-# with Google does. Its title says whether it found its opener.
 printf '%s' '<title>loading</title><script>
 requestAnimationFrame(() => setTimeout(() => document.title = "ready"));
 let got = "", gone = false;

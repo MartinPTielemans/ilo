@@ -1,16 +1,7 @@
-//! Opening a browser window and the shell in it, where it opens, the overlays' windows it makes,
-//! and its closing.
-
 use super::*;
 
 pub(crate) const WINDOW_SIZE: (f64, f64) = (1280., 800.);
 
-/// Opens a browser window and returns its id, with `ui_view` filling it under the page: the first
-/// at the frame the front window had when the browser last quit, saved window `saved` behind the
-/// others at its own (bc_window_open_saved), each kept on screen, else centered on the main
-/// display, or cascaded from the one of `after` and as big, or at `at`, kept on a screen. With
-/// `own`, it's a private window in that profile's off-the-record session, or a Little ilo window,
-/// where Little ilo's open.
 pub(crate) fn open_browser_window(
     ui_view: *mut c_void,
     after: Option<*mut c_void>,
@@ -24,7 +15,6 @@ pub(crate) fn open_browser_window(
         Vec::new()
     };
     let frame = match own {
-        // A page's pop-up's Little ilo window is where its page asked, else Little ilo's own.
         Some(Own::Little { .. }) => Some(at.unwrap_or_else(little_frame)),
         _ if at.is_some() => at.map(|at| placed(at).unwrap_or(at)),
         _ => frames.get(saved.unwrap_or(0)).copied().and_then(placed),
@@ -61,9 +51,6 @@ pub(crate) fn open_browser_window(
     (window != 0).then_some(window)
 }
 
-/// Maximizes the browser window `id` of `ui_view`, which then un-maximizes to the frame it has, as
-/// Windows' title bar and Linux's third window button do. The Mac's zoom is a frame, which the core
-/// saves (bc_saved_window_maximized).
 #[allow(unused_variables)]
 fn maximize(id: bc::bc_id, ui_view: *mut c_void) {
     #[cfg(target_os = "windows")]
@@ -76,7 +63,6 @@ fn maximize(id: bc::bc_id, ui_view: *mut c_void) {
     };
 }
 
-/// The frames of the windows open when the browser last quit, front to back.
 pub(crate) fn saved_frames() -> Vec<bc::bc_rect> {
     let count = unsafe { bc::bc_saved_window_frames(std::ptr::null_mut(), 0) };
     let mut frames = vec![
@@ -93,8 +79,6 @@ pub(crate) fn saved_frames() -> Vec<bc::bc_rect> {
     frames
 }
 
-/// Where a window saved at `saved` opens on the screens there are now, or None for the app's own
-/// place.
 pub(crate) fn placed(saved: bc::bc_rect) -> Option<bc::bc_rect> {
     let saved = Frame {
         x: saved.x,
@@ -111,7 +95,6 @@ pub(crate) fn placed(saved: bc::bc_rect) -> Option<bc::bc_rect> {
     })
 }
 
-/// The visible frames of the screens a window may open on, the main one first (host_screens).
 pub(crate) fn screens() -> Vec<Frame> {
     let count = unsafe { platform::host_screens(std::ptr::null_mut(), 0) };
     let mut screens = vec![0.; count * 4];
@@ -127,7 +110,6 @@ pub(crate) fn screens() -> Vec<Frame> {
         .collect()
 }
 
-/// Logs where the window is, for check.sh.
 pub(crate) fn log_frame(id: bc::bc_id, ui_view: *mut c_void) {
     let (mut x, mut y, mut width, mut height) = (0., 0., 0., 0.);
     if unsafe { platform::host_window_frame(ui_view, &mut x, &mut y, &mut width, &mut height) } {
@@ -135,11 +117,8 @@ pub(crate) fn log_frame(id: bc::bc_id, ui_view: *mut c_void) {
     }
 }
 
-/// Opens a browser window after `id`'s, for ⇧↩ in the command bar: as ⌘N does, or from a private
-/// window as ⇧⌘N does, so what was typed there stays off the record. Returns it.
 pub(crate) fn open_window_after(id: bc::bc_id, cx: &mut App) -> Option<bc::bc_id> {
     let from = WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.id == id).cloned())?;
-    // The profile of the Space a private window shows, as ⇧⌘N takes it.
     let private = from
         .private
         .then(|| unsafe { bc::bc_space_profile(bc::bc_window_space(id)) });
@@ -150,18 +129,12 @@ pub(crate) fn open_window_after(id: bc::bc_id, cx: &mut App) -> Option<bc::bc_id
 }
 
 thread_local! {
-    /// Whether the window opened last came on screen with its first frame drawn.
     static DRAWN_BEFORE_SHOWN: Cell<Option<Instant>> = const { Cell::new(None) };
-    /// The first window's view, kept off screen while first run shows in its own window.
     static HELD_FOR_FIRST_RUN: Cell<Option<*mut c_void>> = const { Cell::new(None) };
 }
 
-/// Puts the first window, which first run kept off screen, on screen as first run ends, drawn.
 pub(crate) fn show_window_held_for_first_run(cx: &mut App) {
     if let Some(ui_view) = HELD_FOR_FIRST_RUN.take() {
-        // Drawn before it's on screen, as a later window is (#2141): the Mac draws a window only
-        // once it reports it visible, some frames on, which it would spend blank where first
-        // run's grown card just was.
         #[cfg(target_os = "macos")]
         if let Some(handle) = WINDOWS.with_borrow(|windows| {
             (windows.iter())
@@ -174,22 +147,14 @@ pub(crate) fn show_window_held_for_first_run(cx: &mut App) {
         #[cfg(not(target_os = "macos"))]
         let _ = cx;
         unsafe { platform::host_show_window(ui_view) };
-        // check.sh reads this line.
         log!("browser: window on screen after first run");
     }
 }
 
-/// When the window opened last came on screen with its first frame drawn, so that frame was on
-/// screen as it was shown, if it did.
 pub(crate) fn drawn_before_shown() -> Option<Instant> {
     DRAWN_BEFORE_SHOWN.get()
 }
 
-/// Opens a browser window and the shell inside it under the page, and returns it. The first opens
-/// the overlays every window shares and the Spaces as the user left them. Another, from `from`,
-/// starts with its shell's state and shows its Space with no page, as ⌘N's window does. With
-/// `own`, it's ⇧⌘N's private window or a Little ilo window, which shows a Space of its own
-/// instead, with no page.
 pub(crate) fn open_window(
     from: Option<BrowserWindow>,
     own: Option<Own>,
@@ -198,7 +163,6 @@ pub(crate) fn open_window(
     open_window_as(from, own, None, None, cx)
 }
 
-/// open_window, as ⌘N does, at `at` if given, kept on a screen, for a tab dragged out of `from`.
 pub(crate) fn open_window_at(
     from: Option<BrowserWindow>,
     at: Option<bc::bc_rect>,
@@ -207,9 +171,6 @@ pub(crate) fn open_window_at(
     open_window_as(from, None, None, at, cx)
 }
 
-/// open_window, or with `saved`, the saved window after the first the launch brings back
-/// (bc_window_open_saved): behind `from` and not key, starting with its shell's state as ⌘N's
-/// window does, but showing the Space it showed, with its page.
 pub(crate) fn open_window_as(
     from: Option<BrowserWindow>,
     own: Option<Own>,
@@ -219,21 +180,16 @@ pub(crate) fn open_window_as(
 ) -> Option<bc::bc_id> {
     #[cfg(not(target_os = "linux"))]
     let ui_view = unsafe { platform::host_ui_view() };
-    // GPUI's own X11 window, which its window opens in, as the view the core holds.
     #[cfg(target_os = "linux")]
     let ui_view = gpui_linux::new_host_window().unwrap_or(0) as usize as *mut c_void;
     let after = from.as_ref().map(|from| from.ui_view);
     let id = open_browser_window(ui_view, after, own, saved, at)?;
-    // A saved window maximized as it quit, at the frame it un-maximizes to, as the core kept it.
-    // Before its UI opens, so that starts at the maximized size.
     if let Some(index) =
         window_frames::saved_at(from.is_none(), own.is_none() && at.is_none(), saved)
         && unsafe { bc::bc_saved_window_maximized(index) }
     {
         maximize(id, ui_view);
     }
-    // Under Wayland, the window's surface, which GPUI's goes in as a subsurface, is the view, and
-    // GPUI's window starts at its size.
     #[cfg(target_os = "linux")]
     let (ui_view, wayland_size) = {
         let (mut width, mut height) = (0., 0.);
@@ -250,9 +206,7 @@ pub(crate) fn open_window_as(
     #[cfg(target_os = "linux")]
     crate::drive::window_made(id, ui_view);
     let from_shell = from.as_ref().and_then(|from| from.shell.upgrade());
-    // Its Space, which the core made with the window.
     let own_space = own.map(|own| (unsafe { bc::bc_window_space(id) }, own));
-    // The shell reads its sidebar's width from the core as it's made. A saved window's is its own.
     if let Some(from) = from.as_ref().filter(|_| saved.is_none()) {
         let width = unsafe { bc::bc_window_sidebar_width(from.id) };
         unsafe { bc::bc_window_set_sidebar_width(id, width) };
@@ -266,7 +220,6 @@ pub(crate) fn open_window_as(
         Some(_) => gpui_linux::open_next_window_in_surface(ui_view, 0, 0),
         None => gpui_linux::open_next_window_in(ui_view as usize as u32),
     }
-    // Transparent, over the window's material.
     let options = WindowOptions {
         window_background: WindowBackgroundAppearance::Transparent,
         #[cfg(target_os = "linux")]
@@ -276,19 +229,14 @@ pub(crate) fn open_window_as(
     };
     let window = cx.open_window(options, |window, cx| {
         let shell = cx.new(|cx| {
-            // The page keeps its place in the card as the window resizes.
             cx.observe_window_bounds(window, move |shell: &mut Shell, window, cx| {
                 let viewport = window.viewport_size();
-                // First, as a page's full screen can end with the window's.
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 shell.bounds_changed(cx);
                 if let Some(frame) = shell.window_page_frame(viewport) {
                     set_frames(id, shell, frame, viewport);
                     shell.full_screen_step("laid", viewport);
                 }
-                // The panels keep their place from the page's top right corner, and the dialog
-                // its insets from the content's edges. A menu closes as the window resizes, as the
-                // Mac's does.
                 #[cfg(target_os = "linux")]
                 {
                     panels::place(ui_view);
@@ -302,7 +250,6 @@ pub(crate) fn open_window_as(
             .detach();
             #[cfg(target_os = "linux")]
             system::watch_activation(window, ui_view, wayland_size.is_some(), cx);
-            // Once GPUI's window is in the UI's, where Chromium's own drags may go.
             #[cfg(target_os = "linux")]
             if wayland_size.is_none() {
                 drops::take(ui_view);
@@ -337,7 +284,6 @@ pub(crate) fn open_window_as(
             }
         });
         window.focus(&shell.focus_handle(cx), cx);
-        // As Settings › Features has it, which the core read with the Spaces.
         let little = unsafe { crate::bc::bc_little_windows() };
         shell.update(cx, |shell, cx| shell.set_little_windows(little, cx));
         CX.set(Some(cx.to_async()));
@@ -346,10 +292,6 @@ pub(crate) fn open_window_as(
         }
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         emoji::keep(cx);
-        // In front, as it's about to be key, or a saved one behind the others. One in front is the
-        // key shell from now, as macOS reports no key change for the window first in the list, so
-        // a window made key before it, such as the one left as another closed, hears too late to
-        // take the shortcuts back (#2648).
         if saved.is_none() {
             update_app_later(shell::window_became_key(shell.downgrade()));
         }
@@ -376,10 +318,8 @@ pub(crate) fn open_window_as(
             )
         });
         if from_shell.is_none() {
-            // The core read the extensions before there was a shell to take them.
             unsafe { bc::bc_extensions_report() };
         }
-        // As at a launch below 20 %, before there was a window to hear it.
         let battery = BATTERY_SAVER.get();
         shell.update(cx, |shell, cx| shell.set_battery_saver(battery, cx));
         shell
@@ -403,7 +343,6 @@ pub(crate) fn open_window_as(
         })
         .ok();
     if let Some(from) = from.as_ref().filter(|_| own.is_none()) {
-        // A saved window shows the Space the core put back in it.
         let space = if saved.is_some() {
             unsafe { bc::bc_window_space(id) }
         } else {
@@ -411,20 +350,12 @@ pub(crate) fn open_window_as(
             unsafe { bc::bc_window_show_space_empty(id, space) };
             space
         };
-        // Its Space drawn before it's on screen, rather than once the core's report comes.
         window
             .update(cx, |shell, _, cx| shell.set_space(space, cx))
             .ok();
     }
     let first = from.is_none();
-    // Once the page frame is set, so the tab shown loads at its size, and before the window is on
-    // screen, so the core's reports of its tabs can come before its first frame.
     let restored = first && restore_spaces(id, window, cx);
-    // Under Wayland the compositor can answer a window the restore puts back full screen with a
-    // configure of no size before its first frame, which Chromium, holding the full screen it asked
-    // for (chromium-wayland-state-after-ack.patch), gives no bounds, and the frame it then commits
-    // traps. Undone in this task, before any configure is read, it comes back windowed, at its
-    // windowed frame, and goes full screen once its UI shows.
     #[cfg(target_os = "linux")]
     let full_screen_later =
         restored && wayland_size.is_some() && unsafe { bc::bc_window_is_full_screen(id) };
@@ -437,11 +368,6 @@ pub(crate) fn open_window_as(
     if let Some(Own::Little { .. }) = own {
         unsafe { platform::host_set_window_little(ui_view, !browser::motion::still(cx)) };
     }
-    // A later window comes on screen drawn, as the overlays do: AppKit reports a new window
-    // visible, which GPUI on the Mac draws only once it has, about 100 ms after it's ordered in,
-    // which the window would spend blank (#2141). The first stays under the launch picture until
-    // its own first frame, so it doesn't wait for this one. Through the window alone, as drawing
-    // renders the shell, which the WindowHandle's update would hold.
     #[cfg(target_os = "macos")]
     let drawn = !first
         && cx
@@ -449,8 +375,6 @@ pub(crate) fn open_window_as(
             .is_ok();
     #[cfg(not(target_os = "macos"))]
     let drawn = false;
-    // First run is the only window on screen until it ends (docs/ux-spec.md › Onboarding), so a launch that
-    // starts it keeps the browser window off screen till then; the timer below finishes opening.
     let held = first && window.read(cx).is_ok_and(|shell| shell.first_run_open());
     match (&from, saved) {
         _ if held => unsafe {
@@ -469,23 +393,14 @@ pub(crate) fn open_window_as(
         finish_opening(id, ui_view, window, true, saved.is_none(), own, cx);
         return Some(id);
     }
-    // check.sh reads this line.
     log!("browser: window on screen at {:.1} ms", unsafe {
         platform::host_since_launch()
     });
-    // Making the overlays' windows takes the main thread for a while, so at launch they wait for a
-    // turn of their own after the frame that follows the first. That frame draws the sidebar the
-    // core has reported by then and takes the launch picture down, so it goes on screen first. A
-    // shortcut that wants an overlay before makes them at once (with_overlays). Later windows
-    // don't wait, as a page may open in them at once. A window that isn't visible (another
-    // desktop, launched hidden) draws no frames, so a timer makes them if the frames haven't.
     let open = move |cx: &mut App| {
         finish_opening(id, ui_view, window, false, false, own, cx);
-        // After the overlays, so the window the user sees first waits for neither.
         if restored {
             open_saved_windows(cx);
         }
-        // Last, as nothing the user sees at launch waits for it.
         start_updates(cx);
     };
     OVERLAYS.set(Some(Box::new(open)));
@@ -496,22 +411,16 @@ pub(crate) fn open_window_as(
             if !pending.replace(false) {
                 return;
             }
-            // Once the frame this precedes is drawn.
             cx.spawn(async move |cx| {
                 unsafe { platform::host_close_launch_window() };
-                // check.sh reads this line: the UI comes out from under the launch picture.
-                // In every launch: flatpak.yml reads it with no check flag, and it holds a time.
                 log_always!("browser: UI shown at {:.1} ms", unsafe {
                     platform::host_since_launch()
                 });
-                // Unless the compositor's answer to the full screen undone has put it there.
                 if full_screen_later && !unsafe { bc::bc_window_is_full_screen(id) } {
                     unsafe { bc::bc_window_toggle_full_screen(id) };
                 }
                 cx.update(overlays_now);
                 cx.update(agents_core::start);
-                // The command bar's settings rows, built in a task of their own once the UI
-                // shows.
                 cx.update(crate::settings::index_after_launch)
             })
             .detach();
@@ -522,18 +431,12 @@ pub(crate) fn open_window_as(
     window
         .update(cx, |_, window, _| {
             window.on_next_frame(move |window, _| {
-                // check.sh reads this line.
                 log!("browser: first frame at {:.1} ms", unsafe {
                     platform::host_since_launch()
                 });
-                // Deferred, as the shell's window is borrowed while it draws.
                 let next = move |window: &mut Window| {
                     window.on_next_frame(move |_, cx| cx.defer(on_frame))
                 };
-                // The picture stays over the sidebar until a frame drawn once AppKit has handed
-                // over the links that launched the browser, so the restored tab never shows
-                // selected first. A plain launch has heard by now or within a few ms, before the
-                // next frame, so it doesn't wait.
                 match FINISHED_LAUNCHING.get() {
                     true => next(window),
                     false => AFTER_LAUNCH.set(Some(Box::new(move |cx| {
@@ -554,28 +457,20 @@ pub(crate) fn open_window_as(
 }
 
 thread_local! {
-    /// AppKit has finished launching the app, and so has handed over the links that launched it.
     pub(crate) static FINISHED_LAUNCHING: Cell<bool> = const { Cell::new(false) };
-    /// What waits for it: the first window's frame that takes the launch picture down.
     pub(crate) static AFTER_LAUNCH: RefCell<Option<Box<dyn FnOnce(&mut App)>>> = const { RefCell::new(None) };
-    /// The overlays' windows at launch, made on the turn after the frame that takes the launch
-    /// picture down, as making them holds the main thread a while.
     pub(crate) static OVERLAYS: RefCell<Option<Box<dyn FnOnce(&mut App)>>> = const { RefCell::new(None) };
 }
 
-/// Makes the overlays' windows now if they're still to come.
 pub(crate) fn overlays_now(cx: &mut App) {
     if let Some(open) = OVERLAYS.take() {
         open(cx);
     }
 }
 
-/// Shows an overlay, making the overlays' windows first if a shortcut asks for one before they're
-/// made. Then at the end of the update, as making them reads the shell, which is in one.
 pub(crate) fn with_overlays(show: impl FnOnce(&mut App) + 'static, cx: &mut App) {
     match OVERLAYS.with_borrow(Option::is_some) {
         true => cx.defer(move |cx| {
-            // check.sh reads this line.
             log!("browser: overlays opened for a shortcut");
             overlays_now(cx);
             show(cx);
@@ -584,9 +479,6 @@ pub(crate) fn with_overlays(show: impl FnOnce(&mut App) + 'static, cx: &mut App)
     }
 }
 
-/// The window's last steps: its own overlays, and the first's those every window shares. With
-/// `seeded`, it's a later window, whose keyboard is the UI's with `ui_keyboard`, as one without a
-/// page.
 pub(crate) fn finish_opening(
     id: bc::bc_id,
     ui_view: *mut c_void,
@@ -614,7 +506,6 @@ pub(crate) fn finish_opening(
         let (right, top) = (offer::RIGHT.into(), offer::TOP.into());
         unsafe { platform::host_add_offer(ui_view, view, right, top) };
         make_room(view, Level::Popover);
-        // The core can report the window's tab before this, so the offer learns it here.
         let selected = shell.read(cx).selected();
         offer::tab_shown(id, selected, cx);
     }
@@ -643,7 +534,6 @@ pub(crate) fn finish_opening(
             window.children = children;
         }
     });
-    // check.sh reads these lines.
     log!("browser: window opened {id}");
     #[cfg(target_os = "linux")]
     crate::active_window::window_opened();
@@ -659,11 +549,9 @@ pub(crate) fn finish_opening(
         None => {}
     }
     if own.is_some() {
-        // The core showed its Space before there was a window to title.
         shell.update(cx, |shell, cx| shell.update_title(cx));
     }
     if seeded {
-        // With no page, the keyboard is the UI's, as in a Space without tabs.
         if ui_keyboard && let Ok(view) = window.update(cx, |_, window, _| ns_view(window)) {
             focus_ui(id, view, false);
         }
@@ -689,7 +577,6 @@ pub(crate) fn finish_opening(
     if let Some((on, off)) = platform::caret_blink() {
         browser::text_input::set_caret_blink(on, off);
     }
-    // After the first frame: no time shows before the Library opens.
     update_app_later(follow_clock);
     browser::shell::follow_scroll_bars(cx);
     #[cfg(not(target_os = "linux"))]
@@ -706,8 +593,6 @@ pub(crate) fn finish_opening(
         unsafe { platform::host_add_overlay(COMMAND_BAR, view, radius, command_bar_dismissed) };
         make_room(view, command_bar::ROOM);
     }
-    // The rest are made the first time one shows: a hidden overlay's window still holds what its
-    // drawing needs, which a user who never opens it shouldn't pay for (#2138).
     use browser::lazy_window::when_asked;
     when_asked::<icon_picker::IconPicker>(
         |cx| {
@@ -798,8 +683,6 @@ pub(crate) fn finish_opening(
         },
         cx,
     );
-    // The window the toast and the link target show over gives its colour and palette; the toast
-    // takes only the palette, as its fill is what floats' (#4090).
     let look = |cx: &App| {
         let shell = WINDOWS.with_borrow(|windows| windows.first().map(|w| w.shell.clone()));
         let shell = shell?.upgrade()?;
@@ -826,9 +709,7 @@ pub(crate) fn finish_opening(
         },
         cx,
     );
-    // Auto-archive at launch can come before the toast its note shows in is asked for.
     show_archive_note(cx);
-    // A mode's foot bar takes the main button's accent from the window it shows over.
     when_asked::<browser::foot_bar::FootBar>(
         |cx| {
             let palette = |window: u64, cx: &App| {
@@ -868,8 +749,6 @@ pub(crate) fn finish_opening(
         },
         cx,
     );
-    // Each host holds a preview, so a link goes to one before its window is made, which then says
-    // whether this one did.
     LINK_PREVIEWS.set(true);
     when_asked::<link_preview::LinkPreview>(
         |cx| {
@@ -911,8 +790,6 @@ pub(crate) fn finish_opening(
                 unsafe {
                     platform::host_add_menu_window(view, menu_pointer, menu_dismissed, menu_choose)
                 };
-                // The Mac's host takes a menu's shortcuts before its window does; elsewhere the
-                // window's own keys reach it (menu.rs key_down).
                 #[cfg(target_os = "macos")]
                 unsafe {
                     platform::host_menu_window_on_undo(crate::hosts::menu_undo)
@@ -921,7 +798,6 @@ pub(crate) fn finish_opening(
         },
         cx,
     );
-    // Their windows reach this far past the plate, for its shadow.
     let margin = f64::from(browser::elevation::WINDOW_MARGIN);
     when_asked::<tooltip::Tooltip>(
         move |cx| {
@@ -933,7 +809,6 @@ pub(crate) fn finish_opening(
         },
         cx,
     );
-    // The card's pictures are kept from the first switch, before its window is made.
     unsafe { platform::host_watch_memory_pressure(memory_pressed) };
     when_asked::<hover_card::HoverCard>(
         move |cx| {
@@ -973,8 +848,6 @@ pub(crate) fn finish_opening(
     drop_targets::open(cx);
 }
 
-/// Has the host leave room round the panel in `view`'s window, one it has added, for the shadow of
-/// `level` the panel draws there on Windows (elevation::PANEL_SHADOW_IN_WINDOW).
 pub(crate) fn make_room(view: *mut c_void, level: Level) {
     #[cfg(target_os = "windows")]
     {
@@ -986,7 +859,6 @@ pub(crate) fn make_room(view: *mut c_void, level: Level) {
     let _ = (view, level);
 }
 
-/// Gives an overlay's shadow window its level's shadow, before the overlay is added.
 pub(crate) fn elevate(overlay: c_int, level: Level) {
     let shadow = level.host_shadow();
     unsafe {
@@ -1001,7 +873,6 @@ pub(crate) fn elevate(overlay: c_int, level: Level) {
     };
 }
 
-// Closing the last window quits, as its close button does in Chrome's last window.
 pub(crate) unsafe extern "C" fn window_closed(_: *mut c_void, id: bc::bc_id) {
     let (window, left) = WINDOWS.with_borrow_mut(|windows| {
         let index = windows.iter().position(|window| window.id == id);
@@ -1010,13 +881,9 @@ pub(crate) unsafe extern "C" fn window_closed(_: *mut c_void, id: bc::bc_id) {
     let own = window.as_ref().is_some_and(|window| !window.regular());
     let regular = WINDOWS.with_borrow(|windows| windows.iter().any(BrowserWindow::regular));
     if let Some(window) = window {
-        // The user closing the last regular window, which doesn't resign the app, sets where the
-        // next launch's window opens. Not in a quit, which closes the windows in no order once the
-        // user's Quit has taken the one in front.
         if !own && !regular && !unsafe { bc::bc_quitting() } {
             save_launch_frame(window.ui_view);
         }
-        // A sign-in pop-up's size is its page's, not the next Little ilo window's (#1919).
         let popup = crate::little_ilo::popup_window_closed(id);
         if window.little.is_some() && !popup {
             save_little_size(window.ui_view);
@@ -1029,7 +896,6 @@ pub(crate) unsafe extern "C" fn window_closed(_: *mut c_void, id: bc::bc_id) {
             for child in window.children {
                 child.update(cx, |_, window, _| window.remove_window()).ok();
             }
-            // The shared overlays and the menu bar follow the window now in front.
             if let Some(front) = WINDOWS.with_borrow(|windows| windows.first().cloned()) {
                 front
                     .shell
@@ -1039,18 +905,13 @@ pub(crate) unsafe extern "C" fn window_closed(_: *mut c_void, id: bc::bc_id) {
         });
     }
     log!("browser: window closed {id}");
-    // A private or Little ilo window alone doesn't keep the browser: the Spaces' pages closed with
-    // the last regular window, which the next launch brings back, so theirs close with them.
     if left == 0 || (!own && !regular) {
         quit_because("the last window closed");
     }
 }
 
-/// The size a picker the host grows in starts from, about its arrow's tip: near nothing, as a
-/// system popover grows (Arc 1.170 rec at 2×, the Space's icon picker).
 const PICKER_FROM: f64 = 0.05;
 
-/// A picker the host grows in, `overlay`, comes in and goes out as a small surface does.
 fn grows_small(overlay: c_int) {
     platform::overlay_moves_small(overlay, PICKER_FROM);
 }

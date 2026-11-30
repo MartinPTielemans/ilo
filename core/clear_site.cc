@@ -25,8 +25,6 @@ namespace browser_core {
 
 namespace {
 
-// Loads the tab's page again, if the tab's still open: in the engine that shows it, unless the
-// profile no longer keeps the site for the system's engine, as once its choices were cleared.
 void Reload(bc_id tab, bool bypass_cache) {
   content::WebContents* contents = Tab::FromId(tab);
   if (!contents) {
@@ -41,12 +39,10 @@ void Reload(bc_id tab, bool bypass_cache) {
   reloading->Reload(bypass_cache);
 }
 
-// Runs |done| once the remover's task is done, then goes.
 class WhenCleared : public content::BrowsingDataRemover::Observer {
  public:
   WhenCleared(content::BrowsingDataRemover* remover, base::OnceClosure done)
       : done_(std::move(done)) {
-    // The remover tells only the observers it knows when their task is done.
     observation_.Observe(remover);
   }
 
@@ -61,10 +57,9 @@ class WhenCleared : public content::BrowsingDataRemover::Observer {
       observation_{this};
 };
 
-}  // namespace
+}
 
 void ClearSiteAndReload(bc_id tab, platform::SiteData what) {
-  // A tab without its page has nothing to reload, and loads afresh once shown.
   const Tab* clearing = Tab::Get(tab);
   if (!clearing || !clearing->profile()) {
     return;
@@ -73,8 +68,6 @@ void ClearSiteAndReload(bc_id tab, platform::SiteData what) {
   if (!url.SchemeIsHTTPOrHTTPS()) {
     return;
   }
-  // A site's cookies can be any of its hosts', so the filter takes the site's registrable domain,
-  // as the Clear-Site-Data header does. An IP address or a bare host name is a site of its own.
   std::string domain = net::registry_controlled_domains::GetDomainAndRegistry(
       url, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
   if (domain.empty()) {
@@ -99,11 +92,6 @@ void ClearSiteAndReload(bc_id tab, platform::SiteData what) {
               Remover::DATA_TYPE_CACHE;
       break;
   }
-  // The system's engine keeps the site's data apart, once the profile has used it, and the page
-  // loads again once both have let it go. A reload after the cache's clearing also fetches again
-  // what the page loads from other sites.
-  // The site's settings go with its data, which engine it opens in among them: a listed service
-  // opens in the system's engine again, and any other site in Chromium, until it asks again.
   if (what == platform::SiteData::kAll) {
     system_engine::ForgetChoices(profile, url);
   }
@@ -118,4 +106,4 @@ void ClearSiteAndReload(bc_id tab, platform::SiteData what) {
   }
 }
 
-}  // namespace browser_core
+}

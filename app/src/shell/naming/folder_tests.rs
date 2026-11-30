@@ -1,6 +1,3 @@
-//! A double-click on a folder's row opens or closes it at its first press and gives its name a
-//! field at its second, wherever the keyboard was before (#3329).
-
 use std::rc::Rc;
 
 use gpui::{
@@ -20,7 +17,6 @@ fn folders(open: bool) -> Folders {
     }
 }
 
-/// An active window with a closed folder pinned, its tab 12 in it, and the Today tab 10 selected.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
@@ -74,7 +70,6 @@ fn naming(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Naming> {
     })
 }
 
-/// The core reports the folder opened, as it does after the first press.
 fn opened(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         shell.set_tabs(1, vec![FOLDER, 12], vec![10], Vec::new(), folders(true), cx)
@@ -101,7 +96,6 @@ fn a_double_click_on_a_folder_opens_it_then_names_it(cx: &mut TestAppContext) {
     );
 }
 
-/// The page had the keyboard, from a press in it the host tells of only after the double-click.
 #[gpui::test]
 fn a_double_click_on_a_folder_after_a_press_in_the_page_names_it(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);
@@ -121,8 +115,6 @@ fn a_double_click_on_a_folder_after_a_press_in_the_page_names_it(cx: &mut TestAp
     );
 }
 
-/// Both presses come before a frame is drawn, and the core's word that the folder opened between
-/// them.
 #[gpui::test]
 fn a_double_click_on_a_folder_before_a_frame_names_it(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx);

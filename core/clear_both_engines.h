@@ -10,18 +10,11 @@
 
 namespace browser_core {
 
-// Chrome's delegate for a profile's BrowsingDataRemover, wrapped so a whole clear also reaches the
-// system's engine. The remover calls its delegate for every removal, with the filter an observer
-// never sees: the core's Clear Site Data and a site's Clear-Site-Data header go through it for one
-// site, and act on the system's engine themselves or not at all.
 class ClearBothEngines : public content::BrowsingDataRemoverDelegate {
  public:
-  // Clears the system's engine's cookies, or everything it keeps when |everything|, that changed
-  // since |begin|, then runs |done|.
   using ClearStore =
       base::RepeatingCallback<void(base::Time begin, bool everything, base::OnceClosure done)>;
 
-  // |chrome| outlives this. |clear_choices| empties the profile's engine choices.
   ClearBothEngines(content::BrowsingDataRemoverDelegate* chrome,
                    ClearStore clear_store,
                    base::RepeatingClosure clear_choices);
@@ -31,9 +24,6 @@ class ClearBothEngines : public content::BrowsingDataRemoverDelegate {
 
   content::BrowsingDataRemoverDelegate* chrome() const { return chrome_; }
 
-  // content::BrowsingDataRemoverDelegate, every method forwarded. A method a later major adds
-  // without a body fails to compile here; one with a body would go unforwarded, so a new major
-  // reads that header against this list.
   EmbedderOriginTypeMatcher GetOriginTypeMatcher() override;
   bool MayRemoveDownloadHistory() override;
   void RemoveEmbedderData(const base::Time& delete_begin,
@@ -51,6 +41,6 @@ class ClearBothEngines : public content::BrowsingDataRemoverDelegate {
   const base::RepeatingClosure clear_choices_;
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_CLEAR_BOTH_ENGINES_H_
+#endif

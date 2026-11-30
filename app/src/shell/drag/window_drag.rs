@@ -1,6 +1,3 @@
-//! A tab's row dragged out of its window: the system's drag of the tab, another window's list taking
-//! it, or a window of its own where nothing does (docs/ux-spec.md › Dragging out of the list).
-
 use std::rc::Rc;
 
 use gpui::{TestAppContext, point, px};
@@ -8,8 +5,6 @@ use gpui::{TestAppContext, point, px};
 use super::detents::{X, at, drag_to, press, row_y, shell_with};
 use crate::shell::{Folders, ROW_HEIGHT, Shell, WindowDragEnd, recorder::Recorder};
 
-/// A drawn window, so its list has the bounds a drag in is taken over, showing Space 1, its Today
-/// `today`, beside Space 2.
 fn drawn(
     cx: &mut TestAppContext,
     today: Vec<u64>,
@@ -31,7 +26,6 @@ fn drawn(
     (shell, cx, host)
 }
 
-/// The host's calls that start with `prefix`.
 fn calls(host: &Recorder, prefix: &str) -> Vec<String> {
     host.take()
         .into_iter()
@@ -39,9 +33,6 @@ fn calls(host: &Recorder, prefix: &str) -> Vec<String> {
         .collect()
 }
 
-/// Dragged past the window's edge, a tab's row asks for the system's drag of the tab, showing its
-/// band of the sidebar where it was pressed, held where it was pressed, and goes back to its place.
-/// A folder's row stays in the window, and so does every row where the system can't drag a tab.
 #[gpui::test]
 fn a_tabs_row_dragged_past_the_windows_edge_leaves_as_the_systems_drag(cx: &mut TestAppContext) {
     let folders = Folders {
@@ -53,7 +44,6 @@ fn a_tabs_row_dragged_past_the_windows_edge_leaves_as_the_systems_drag(cx: &mut 
     shell.update(cx, |shell, _| {
         shell.viewport = gpui::size(px(1000.), px(700.))
     });
-    // Where the system can't, the row stays in the window, as it always has.
     let y = press(&shell, cx, 4);
     drag_to(&shell, cx, X, y + 10.);
     drag_to(&shell, cx, -40., y + 10.);
@@ -86,16 +76,12 @@ fn a_tabs_row_dragged_past_the_windows_edge_leaves_as_the_systems_drag(cx: &mut 
     });
     cx.run_until_parked();
 
-    // A folder's row doesn't leave.
     let y = press(&shell, cx, 7);
     drag_to(&shell, cx, X, y + 10.);
     drag_to(&shell, cx, X, -30.);
     assert!(calls(&host, "drag tab").is_empty(), "a folder left");
 }
 
-/// Let go where nothing takes it, the tab opens in a window of its own at the point less where it
-/// was pressed, so its row comes in under the pointer, and the window it left shows the tab used
-/// before it. Taken by another window's list, no window opens.
 #[gpui::test]
 fn let_go_where_nothing_takes_it_the_tab_opens_in_a_window_under_the_pointer(
     cx: &mut TestAppContext,
@@ -141,12 +127,8 @@ fn let_go_where_nothing_takes_it_the_tab_opens_in_a_window_under_the_pointer(
     assert!(asked.contains(&"select 3".to_string()), "{asked:?}");
 }
 
-/// Another window's list takes the tab where its line marks, among its rows without the tab's own,
-/// shows it there, its page moving there live, and ⌘Z there puts it back where it was and shows it
-/// in the window it came from.
 #[gpui::test]
 fn another_windows_list_takes_the_tab_at_its_gap_and_undo_puts_it_back(cx: &mut TestAppContext) {
-    // On the same Space, listing 3, 4 and 5; 4 shows in window 1.
     let (shell, cx, host) = drawn(cx, vec![3, 4, 5]);
     host.tab_windows.borrow_mut().insert(4, 1);
     let above_three = shell.read_with(cx, |shell, _| row_y(shell, 3)) - ROW_HEIGHT / 2. + 2.;
@@ -156,7 +138,6 @@ fn another_windows_list_takes_the_tab_at_its_gap_and_undo_puts_it_back(cx: &mut 
     assert!(shell.update(cx, |shell, cx| shell.drop_tab_in(at(X, above_three), 4, cx)));
     assert_eq!(host.take_edits(), ["move 4 false 0 0"]);
     assert!(calls(&host, "select").contains(&"select 4".to_string()));
-    // Below 5, past its own row, it's the last place among the others.
     shell.update(cx, |shell, _| shell.drag = None);
     let below_five = shell.read_with(cx, |shell, _| row_y(shell, 5)) + ROW_HEIGHT / 2. - 2.;
     assert!(shell.update(cx, |shell, cx| shell.drop_tab_in(at(X, below_five), 4, cx)));
@@ -181,7 +162,6 @@ fn another_windows_list_takes_the_tab_at_its_gap_and_undo_puts_it_back(cx: &mut 
     assert_eq!(calls(&host, "show"), ["show 4 in window 1"]);
 }
 
-/// From another Space, the tab moves into the one this window shows, then to its gap.
 #[gpui::test]
 fn a_tab_from_another_space_moves_into_the_one_shown(cx: &mut TestAppContext) {
     let (shell, cx, host) = drawn(cx, vec![3]);
@@ -192,7 +172,6 @@ fn a_tab_from_another_space_moves_into_the_one_shown(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["space 9 1", "move 9 false 0 1"]);
 }
 
-/// A private window's list takes no tab from another window, whose Space is the user's.
 #[gpui::test]
 fn a_private_windows_list_takes_no_tab(cx: &mut TestAppContext) {
     let (shell, host) = shell_with(cx, &[], &[3], Folders::default());
@@ -206,8 +185,6 @@ fn a_private_windows_list_takes_no_tab(cx: &mut TestAppContext) {
     assert!(host.take_edits().is_empty());
 }
 
-/// The window a drag opened for a tab: ⌘Z there shows the tab in the window it came from again and
-/// closes this one, which holds nothing else of the user's.
 #[gpui::test]
 fn undo_in_the_window_a_drag_opened_sends_the_tab_back_and_closes_it(cx: &mut TestAppContext) {
     let (shell, host) = shell_with(cx, &[], &[3, 4], Folders::default());
@@ -222,8 +199,6 @@ fn undo_in_the_window_a_drag_opened_sends_the_tab_back_and_closes_it(cx: &mut Te
     assert!(asked.contains(&"close window".to_string()), "{asked:?}");
 }
 
-/// Cancelled, as escape cancels it, the drag changes nothing: no window opens and the window it
-/// left still shows the tab.
 #[gpui::test]
 fn a_cancelled_drag_changes_nothing(cx: &mut TestAppContext) {
     let (shell, host) = shell_with(cx, &[], &[3, 4], Folders::default());
@@ -250,9 +225,6 @@ fn a_cancelled_drag_changes_nothing(cx: &mut TestAppContext) {
     assert!(shell.read_with(cx, |shell, _| shell.window_drag.is_none()));
 }
 
-/// Into another profile's Space, where the core makes it a new tab whose page loads again, the
-/// drop asks first, with Move to's one-time warning, and once it's answered moves the tab as Move
-/// to does. Not asked, it moves at once; the same profile's Space never asks.
 #[gpui::test]
 fn a_drop_into_another_profiles_space_warns_as_move_to_does(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -286,7 +258,6 @@ fn a_drop_into_another_profiles_space_warns_as_move_to_does(cx: &mut TestAppCont
     assert!(message.starts_with("Move this tab to the"), "{message}");
     cx.update(|_, cx| moved(cx));
     assert_eq!(host.take_edits(), ["space 9 1"]);
-    // Answered once, as the core keeps it, it moves at once.
     host.warn_profiles.set(false);
     cx.run_until_parked();
     shell.update(cx, |shell, _| shell.drag = None);

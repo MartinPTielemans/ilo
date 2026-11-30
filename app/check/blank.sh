@@ -1,9 +1,4 @@
 # check.sh runs this at 230.
-# A Blank Window, Arc's (⌃⌘N on the Mac; New Blank Window in the command bar everywhere): one Space
-# of its own in the profile of the Space shown, unsaved and listed nowhere, whose pages load in that
-# profile and whose tabs stay in it. A tab's Move to › a Space of that profile moves it out, live, to
-# the regular window, and closing the window puts the tabs still in it in the archive. A relaunch
-# brings back no Blank Window and none of its tabs (#669).
 
 serve
 log="$out/blank.log"
@@ -26,14 +21,11 @@ if [ "$active" != 1 ]; then
 fi
 archived=$(grep '^browser: archive [0-9]* tabs$' "$log" | tail -1 | cut -d' ' -f3)
 
-# The command bar's New Blank Window, with the page's keyboard, and on the Mac ⌃⌘N.
 bar_command new-blank-window "New Blank Window" "blank window"
 expect '^browser: blank window opened [0-9]* profile [0-9]*$' "New Blank Window opened no Blank Window"
 blank=$(grep '^browser: blank window opened ' "$log" | tail -1 | cut -d' ' -f5)
 expect "^browser: window opened $blank\$" "the Blank Window didn't open"
-# It shows a Space of its own, which the Spaces never list.
 none_since "^browser: spaces .*" || fail "opening a Blank Window changed the Spaces listed"
-# The driver numbers windows in the order they were made, the closed ones too.
 send window "$(grep -c '^browser: window opened ' "$log")"
 resting_key l "Blank Window"
 send insert "${site}notes.txt"
@@ -42,8 +34,6 @@ expect "^browser: loaded [0-9]* ${site}notes.txt\$" "the Blank Window didn't loa
 first=$(sed -n "s|^browser: loaded \([0-9]*\) ${site}notes.txt\$|\1|p" "$log" | tail -1)
 expect "^browser: window $blank shows $first\$" "the Blank Window didn't show its page"
 expect "^browser: today \(.* \)\{0,1\}$first\( .*\)\{0,1\}\$" "the Blank Window's tab isn't in its own Today"
-# Both windows are the same size, so which of them is "the" window would be the system's pick: the
-# picture takes both, and the Blank Window is read where the frames the app logged put it in it.
 ../tools/window-screenshot.sh "$pid" "$out/blank.png" all || fail "no window to capture"
 frame_of() {
   grep "^browser: window $1 frame " "$log" | tail -1 | cut -d' ' -f5-
@@ -51,18 +41,13 @@ frame_of() {
 set -- $(frame_of "$main") $(frame_of "$blank")
 [ $# -eq 8 ] || fail "the app didn't log both windows' frames"
 if [ "$(uname)" = Linux ]; then
-  # There "all" is the whole screen, from its corner, at the frames' own scale.
   across=0 at_x=$5 at_y=$6
 else
-  # Elsewhere it's the two windows' frames together.
   from_x=$(($1 < $5 ? $1 : $5))
   from_y=$(($2 < $6 ? $2 : $6))
   across=$(($1 + $3 > $5 + $7 ? $1 + $3 - from_x : $5 + $7 - from_x))
   at_x=$(($5 - from_x)) at_y=$(($6 - from_y))
 fi
-# Its name row's words start on the tab titles' column, within 1 pt, the square glyph before them
-# where a Space's icon goes (#669): the first ink of the name, at y 98–114, and of New Tab's, on the
-# titles' column at y 142–158, both straight-stemmed capitals, from x 36, against each row's ground.
 if windows; then
   to_bmp "$out/blank.png" "$out/blank.bmp" || fail "PowerShell couldn't read $out/blank.png"
 elif [ "$(uname)" = Linux ]; then
@@ -98,7 +83,6 @@ set -- $inks
 awk "BEGIN { d = $1 - $2; exit !(d <= 1 && d >= -1) }" ||
   fail "the Blank Window's name starts at x $1, not on the tab titles' column at x $2"
 
-# A second tab in it, which goes in the archive with the window.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar in the Blank Window"
 send insert "${site}?kept"
@@ -106,7 +90,6 @@ send key return
 expect "^browser: loaded [0-9]* ${site}?kept\$" "the Blank Window didn't load its second page"
 second=$(sed -n "s|^browser: loaded \([0-9]*\) ${site}?kept\$|\1|p" "$log" | tail -1)
 
-# The first tab's menu moves it out to the user's Space, where the regular window shows it, live.
 post rightclick $(row 1)
 expect '^browser: menu shown .*Move to › ' "the Blank Window's tab menu offers no Move to"
 send choose "$(grep '^browser: menu shown ' "$log" | tail -1 | sed 's/.*Move to › \([^,]*\).*/\1/')"
@@ -115,7 +98,6 @@ expect "^browser: blank window $blank moved $first to window $main space $home\$
 expect "^browser: window $main shows $first\$" "the regular window didn't show the tab moved out"
 none_since "^browser: loaded $first " || fail "the tab moved out of the Blank Window loaded again"
 
-# Closing the Blank Window puts the tab still in it in the archive.
 send window "$(grep -c '^browser: window opened ' "$log")"
 send key w cmd shift
 expect "^browser: window closed $blank\$" "⇧⌘W didn't close the Blank Window"
@@ -124,7 +106,6 @@ expect "^browser: archive $((${archived:-0} + 1)) tabs\$" \
 none_since "^browser: tab $first closed\$" || fail "the tab moved out closed with the Blank Window"
 send window 1
 
-# A relaunch brings back no Blank Window.
 exec 3>&-
 quit
 log="$out/blank-relaunch.log"

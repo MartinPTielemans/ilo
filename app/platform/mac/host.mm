@@ -25,22 +25,17 @@
 
 #include "../host.h"
 
-// Whether the checks run the app, under their driver or check.sh, read once: a line naming an
-// address, a title or the user's own words is written only then, as log! lines are (#3725).
 static bool Checked() {
   static const bool checked = getenv("BROWSER_DRIVE") || getenv("BROWSER_CHECK");
   return checked;
 }
 
-// menu_window.mm's: ilo's menu over an overlay takes the keyboard without the user leaving it.
 bool HostIsMenuWindow(NSWindow* window);
 
 namespace {
-// The UI's, which hears the drags over its view.
 bool (*g_dragged)(void*, int, double, double, const host_dragged*, size_t);
-}  // namespace
+}
 
-// The source of a file host_drag_file drags, which offers a copy wherever it's let go.
 @interface HostFileDragSource : NSObject <NSDraggingSource>
 @property(nonatomic) void (*ended)(bool);
 @end
@@ -60,12 +55,8 @@ bool (*g_dragged)(void*, int, double, double, const host_dragged*, size_t);
 }
 @end
 
-// The type of a tab host_drag_tab drags: this process's id and the tab's, which only the app's views
-// take, so another app, or another ilo, leaves it be.
 static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
 
-// The source of a tab host_drag_tab drags, which moves it to another of the app's windows and
-// nowhere else.
 @interface HostTabDragSource : NSObject <NSDraggingSource>
 @property(nonatomic) void (*ended)(uint64_t, int, bool, double, double);
 @property(nonatomic) uint64_t tab;
@@ -83,10 +74,7 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
 - (void)draggingSession:(NSDraggingSession*)session
            endedAtPoint:(NSPoint)point
               operation:(NSDragOperation)operation {
-  // In host_window_frame's terms: from the top-left of the first screen, y down.
   const double y = NSHeight(NSScreen.screens.firstObject.frame) - point.y;
-  // Escape ends a drag no view took as a release where none takes it does: the event that ended
-  // it tells them apart.
   NSEvent* event = NSApp.currentEvent;
   const bool escape = event.type == NSEventTypeKeyDown && event.keyCode == 53;
   const int how = operation != NSDragOperationNone ? HOST_TAB_TAKEN
@@ -96,16 +84,12 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
 }
 @end
 
-// The view the UI draws in. It takes the links and files dragged onto it, from the page or another
-// app, for the UI, and the tabs host_drag_tab drags from the app's windows.
 @interface HostUIView : NSView
 @end
 
 @implementation HostUIView {
-  // What the drag over the view carries, read as it comes.
   std::vector<std::string> _urls;
   std::vector<bool> _files;
-  // The app's tab it carries instead, else 0.
   uint64_t _tab;
 }
 
@@ -118,7 +102,6 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
   return self;
 }
 
-// Tells the UI, with where the pointer is from the view's top-left corner.
 - (BOOL)tell:(int)phase info:(id<NSDraggingInfo>)info {
   if (!g_dragged) {
     return NO;
@@ -140,7 +123,6 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
   _files.clear();
   _tab = 0;
   NSPasteboard* pasteboard = info.draggingPasteboard;
-  // "<pid> <tab>", this process's alone.
   NSArray<NSString*>* tab =
       [[pasteboard stringForType:kTabDragType] componentsSeparatedByString:@" "];
   if (tab.count == 2 && tab[0].longLongValue == getpid()) {
@@ -160,7 +142,6 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
       _files.push_back(false);
     }
   }
-  // Text, which the UI opens only if it's a web link.
   NSString* text = [pasteboard stringForType:NSPasteboardTypeString];
   if (_urls.empty() && text) {
     NSCharacterSet* space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
@@ -181,7 +162,6 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
   [self tell:HOST_DRAG_LEFT info:info];
 }
 
-// After a drop too, which the UI keeps.
 - (void)draggingEnded:(id<NSDraggingInfo>)info {
   [self tell:HOST_DRAG_LEFT info:info];
   _urls.clear();
@@ -193,16 +173,11 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
   return [self tell:HOST_DRAG_DROP info:info];
 }
 
-// Only as the pointer moves, so a drag held still doesn't wake the UI.
 - (BOOL)wantsPeriodicDraggingUpdates {
   return NO;
 }
 @end
 
-// An overlay's shadow, round it by the shadow's reach. Near the browser window's top that reaches
-// past the screen's, and AppKit would keep it below the menu bar, away from the overlay, its
-// cut-out showing the page under the overlay's bottom edge (#2075). It goes where the host puts it,
-// as the overlay does (Unconstrained).
 @interface HostShadowWindow : NSWindow
 @end
 
@@ -212,8 +187,6 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
 }
 @end
 
-// The view the link preview's page goes in, over the UI's: flipped, so the core places the page
-// from its top left at any size, and the mouse goes through it but for the page.
 @interface HostPageHolder : NSView
 @end
 
@@ -228,7 +201,6 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
 }
 @end
 
-// Gives the service the user picks in the share menu the page's title, as a mail's subject.
 @interface HostShareDelegate : NSObject <NSSharingServicePickerDelegate>
 @property(copy) NSString* title;
 @end
@@ -242,27 +214,18 @@ static NSPasteboardType const kTabDragType = @"dev.ilo.browser.tab";
 
 namespace {
 
-// A browser window, once shown, the view the UI draws in, and the windows over it that are its
-// own. The others show over one browser window at a time, the one they're asked to.
 struct Browser {
   NSWindow* window;
   NSView* ui_view;
-  // The material under the UI, which turns light or dark with the Space shown.
   NSVisualEffectView* material;
 
-  // The find bar's window and view, and its distance from the top right of the window's content.
   NSWindow* find_bar;
   NSView* find_bar_view;
   bool find_bar_shown = false;
   double find_bar_right = 0;
   double find_bar_top = 0;
-  // The find bar has the keyboard, or gets it back once the command bar closes: it took it opening
-  // or from a click, and the user hasn't clicked the browser window since. AppKit also makes it key
-  // when the command bar closes, which isn't the user choosing it.
   bool find_bar_keyboard = false;
 
-  // The offer to save a password: its window and view, its distance from the top right of the
-  // window's content, and whether it has the keyboard, or gets it back, as the find bar does.
   NSWindow* offer;
   NSView* offer_view;
   bool offer_shown = false;
@@ -270,36 +233,22 @@ struct Browser {
   double offer_top = 0;
   bool offer_keyboard = false;
 
-  // How far the focused page's top right corner is inside the card's, in a split view, which the
-  // find bar, the offer, the HUD and the toast keep to, and where that page's left edge is in the
-  // window, which the toast's window starts at.
   double page_right = 0;
   double page_top = 0;
   double page_left = 0;
 
-  // The sidebar reveal's window and view, the shell's handler for the pointer, the window's width,
-  // and while it shows, the monitor that hands the handler the pointer.
   NSWindow* reveal;
   NSView* reveal_view;
   void (*reveal_pointer)(void* ui_view, double x);
   double reveal_width = 0;
   id reveal_monitor;
-  // Whether the sidebar is on the window's right, with the window's buttons and the reveal there
-  // too (host_set_sidebar_right).
   bool sidebar_right = false;
-  // The edge knot's window and view (host_add_edge_knot), the room round its tab for its shadow,
-  // where its tab is in the window from its top left, and while it shows, the monitor that lets
-  // the mouse through the window but on the tab.
   NSWindow* edge_knot;
   NSView* edge_knot_view;
   double edge_knot_margin = 0;
   NSRect edge_knot_tab;
   id edge_knot_monitor;
 
-  // A Little ilo window's, and whether it grows in as it first comes on screen
-  // (host_set_window_little). Its opening, held small until its UI draws and then growing, the
-  // transform it grows from, whether it fades in at its frame instead, under Reduce Motion, and
-  // the opacity and shadow its window gets back after.
   bool little = false;
   bool grows = false;
   enum class Opening { kNone, kHeld, kGrowing };
@@ -309,23 +258,16 @@ struct Browser {
   BOOL opening_opaque = YES;
   BOOL opening_shadow = YES;
 
-  // Kept off screen while first run shows (host_hold_window), until host_show_window.
   bool held = false;
 
-  // The notification center's observers made for this window, which host_forget_window removes,
-  // so none outlives it or holds it (#4540), and whether its resize is watched yet, as it's shown
-  // twice when first run held it.
   NSMutableArray* watches = [NSMutableArray array];
   bool resize_watched = false;
 };
 
-// In the order their views were made. Each is allocated alone, so the pointers stay put.
 std::vector<std::unique_ptr<Browser>> g_browsers;
 
-// Told of a press in a browser window's page, which takes the keyboard from its UI.
 void (*g_ui_keyboard_left)(void* ui_view);
 
-// The browser whose UI draws in |ui_view|, or null.
 Browser* BrowserWithView(void* ui_view) {
   for (auto& browser : g_browsers) {
     if ((__bridge void*)browser->ui_view == ui_view) {
@@ -335,7 +277,6 @@ Browser* BrowserWithView(void* ui_view) {
   return nullptr;
 }
 
-// The browser whose window is |window|, or null.
 Browser* BrowserOf(NSWindow* window) {
   for (auto& browser : g_browsers) {
     if (window && browser->window == window) {
@@ -345,16 +286,11 @@ Browser* BrowserOf(NSWindow* window) {
   return nullptr;
 }
 
-// Whether |window| is a dialog of Chromium's views over a tab in |browser|'s window, such as
-// Chrome's warning before http or the passkey dialog. On the Mac it's a window of its own, but it's
-// part of the browser window: taking the keyboard isn't the user leaving an overlay, and while it
-// has the keyboard a click on the window's pages is still an ordinary click (#3209, #3210).
 static bool IsTabDialogOf(NSWindow* window, Browser* browser) {
   return browser && window && window.parentWindow == browser->window &&
          [window isKindOfClass:NSClassFromString(@"NativeWidgetMacNSWindow")];
 }
 
-// The browser window in front, else the first still open.
 Browser* FrontBrowser() {
   for (NSWindow* window in NSApp.orderedWindows) {
     if (Browser* browser = BrowserOf(window)) {
@@ -369,88 +305,51 @@ Browser* FrontBrowser() {
   return nullptr;
 }
 
-// The overlays' shadow, one of the elevation levels (host_set_overlay_elevation): the outline round
-// the overlay and a drop shadow. It's a window of its own under the overlay's that the mouse
-// goes through, so a click on it lands on the browser window and closes the overlay as any click
-// outside it does, and the overlay's window keeps the overlay's frame. It goes on screen with the
-// overlay's first show over a browser window and stays there, shown and hidden by its alpha, since
-// putting a window on screen cost each ⌘T about 4 ms.
-// An overlay that grows in, as a system popover does, is done in 0.2 s, mostly in the first 0.1
-// (Arc 1.170 rec at 2×, the Space's icon picker: 0.57 of its size at 55 ms, 0.83 at 105 ms).
 constexpr double kOverlayGrow = 0.2;
 constexpr double kOverlayGrowFade = 0.1;
-// The size it grows from, about its growth point.
 constexpr double kOverlayShrunk = 0.05;
-// Arc's theme picker shrinks to its arrow and fades as it closes, gone in 0.11 s.
 constexpr double kOverlayShrink = 0.11;
-// Little ilo grows in as Little Arc does, from a small rectangle to its frame in 6 to 7 frames,
-// easing out, never faded (Arc 1.168 at 60 fps, from an outside reverse-engineering, #1407).
-// Under Reduce Motion it fades in at its frame over the same time instead.
 constexpr double kLittleGrow = 0.12;
 constexpr NSSize kLittleGrowFrom = {40, 28};
-// It's held small until its UI draws on screen, which takes a few frames; should that never come,
-// it shows at its frame after this.
 constexpr double kLittleHold = 0.5;
 
-// A window of the UI's over a browser window's page, translucent over a blur, with a shadow: the
-// command bar, the Space's icon or theme picker, or the Site Controls.
 struct Overlay {
   explicit Overlay(const char* name) : name(name) {}
-  // What its log lines call it, which check.sh reads.
   const char* name;
   NSWindow* window = nil;
   NSView* view = nil;
   NSVisualEffectView* blur = nil;
-  // The browser it shows over.
   Browser* over = nullptr;
-  // The window of Chromium's over the page that had the keyboard as it showed, such as a tab's
-  // dialog, which gets it back as the overlay hides.
   __weak NSWindow* keyboard_from = nil;
   bool shown = false;
   void (*dismissed)(void) = nullptr;
   double radius = 0;
-  // Where host_show_overlay last put it.
   bool centered = false;
   double left = 0;
   double top = 0;
   double width = 0;
-  // From host_set_overlay_shape: x, y and radius for each corner, else it's a rounded rectangle.
   std::vector<double> corners;
   NSWindow* shadow = nil;
   CALayer* shadow_layer = nil;
-  // The black line round the shape, a point of blur wide.
   CALayer* outline_layer = nil;
   CAShapeLayer* shadow_mask = nil;
-  // From host_set_overlay_growth: whether it grows in as it shows, and from where, in points from
-  // its top left.
   bool grows = false;
   double grow_x = 0;
   double grow_y = 0;
-  // From host_set_overlay_elevation, which the UI calls before it adds the overlay.
   float outline_opacity = 0;
   double outline_radius = 0;
   float shadow_opacity = 0;
   double shadow_radius = 0;
-  // How far down it falls.
   double shadow_drop = 0;
-  // Past this, three times the blur and its drop, the shadow is nothing.
   double reach() const { return 3 * shadow_radius + shadow_drop; }
-  // From host_set_overlay_shrink: whether it shrinks back there as it hides.
   bool shrinks = false;
-  // From host_set_overlay_motion: the size it grows from, over how long, how long its fade in
-  // takes, and how long it fades out as it hides, or 0 for a popover's shrink, and the curve all
-  // of that runs on, or nil for a popover's.
   double grow_from = kOverlayShrunk;
   double grow_time = kOverlayGrow;
   double grow_fade = kOverlayGrowFade;
   double fade_out = 0;
   CAMediaTimingFunction* curve = nil;
-  // From the driver's makekey: its window is made key at its next hide, as its fade out starts.
   bool key_at_hide = false;
-  // Shown over a browser window under first run's card, or held behind it, and waiting there
-  // unseen until that window takes the card's place (RevealUnseenOverlays).
   bool unseen = false;
-  // How many of its shows' blocks are queued and haven't run: a show's first frame is drawn there.
   int shows_queued = 0;
 };
 
@@ -458,16 +357,10 @@ Overlay g_overlays[] = {Overlay("command bar"), Overlay("icon picker"), Overlay(
                         Overlay("folder preview"), Overlay("boost editor"),
                         Overlay("tab switcher")};
 
-// The Site Controls: an overlay for its blur and shadow alone, outside g_overlays, so the tooltip
-// shows over it.
 Overlay g_site_controls_overlay("site controls");
 
-// First run's grow, asked at the press that also opened an overlay, held until the last of the
-// overlays' queued shows has drawn its first frame (host_grow_first_run).
 static dispatch_block_t g_grow_after_shows;
 
-// Runs that grow once no overlay's show is queued, at the end of the show that drew last, before
-// any frame of the card's can come between them.
 struct GrowAfterShows {
   ~GrowAfterShows() {
     for (const Overlay& overlay : g_overlays) {
@@ -488,13 +381,10 @@ Overlay* OverlayAt(int index) {
              : nullptr;
 }
 
-// What a log line calls |object|, by its class.
 const char* ClassName(id object) {
   return object ? NSStringFromClass([object class]).UTF8String : "nothing";
 }
 
-// The overlay's view takes the keys only as its window's first responder. GPUI makes it that and
-// nothing here changes it, but an assistive app can, which would leave the overlay key and deaf.
 void KeepFirstResponder(Overlay& overlay) {
   NSResponder* responder = overlay.window.firstResponder;
   if (responder != overlay.view) {
@@ -504,27 +394,15 @@ void KeepFirstResponder(Overlay& overlay) {
   }
 }
 
-// The dialog's window and view, and the browser it shows over.
 Browser* g_dialog_over;
 NSWindow* g_dialog;
 NSView* g_dialog_view;
 bool g_dialog_shown = false;
-// The dialog shown is leaving: it goes on drawing, but takes no click and doesn't take the keyboard
-// back (host_dialog_leaving).
 bool g_dialog_leaving = false;
-// When the app last became the active one, in the system's uptime, as events' timestamps are: a
-// press from before it is the one that activated the app.
 NSTimeInterval g_active_since = 0;
-// What the dialog covers, as insets from the browser window's content edges: none for all of it,
-// or a tab's card for a page's dialog, which keeps them as the window resizes.
 NSEdgeInsets g_dialog_insets;
-// The browser window has the keyboard for the page beside a page's dialog in a split view: the
-// user pressed that page, which the UI then answers by bringing the dialog to rest, or the dialog
-// shows at rest. It lasts until the UI shows the dialog live again, or it hides (#3231, #3461).
 bool g_dialog_lent = false;
 
-// The Site Controls' window and view, the browser they show over, and where their top left goes
-// there. Released, they're on screen only for the motion of their leaving, and take no clicks.
 Browser* g_site_controls_over;
 NSWindow* g_site_controls;
 NSView* g_site_controls_view;
@@ -534,8 +412,6 @@ double g_site_controls_left;
 double g_site_controls_top;
 void (*g_site_controls_dismissed)(void);
 
-// The link preview's window, view and the view its page goes in, and the browser it shows over.
-// Released, it's on screen only for the motion of its leaving, and takes no clicks.
 Browser* g_link_preview_over;
 NSWindow* g_link_preview;
 NSView* g_link_preview_view;
@@ -544,8 +420,6 @@ bool g_link_preview_shown = false;
 bool g_link_preview_released = false;
 void (*g_link_preview_dismissed)(void);
 
-// Capture's window and view, the browser it shows over, where it goes there, the camera pointer,
-// and while it shows, the monitor that keeps the pointer the camera.
 Browser* g_capture_over;
 NSWindow* g_capture;
 NSView* g_capture_view;
@@ -556,14 +430,11 @@ NSCursor* g_capture_cursor;
 bool g_capture_camera = true;
 id g_capture_monitor;
 
-// The toast's window and view, and the browser it shows over.
 Browser* g_toast_over;
 NSWindow* g_toast;
 NSView* g_toast_view;
 bool g_toast_shown = false;
 
-// The foot bar, the browser window it shows over, and where: its size, centred between its insets
-// from the content's left and right edges, its bottom over the content's (host_show_foot_bar).
 Browser* g_foot_bar_over;
 NSWindow* g_foot_bar;
 NSView* g_foot_bar_view;
@@ -585,10 +456,6 @@ void PlaceFootBar() {
                display:NO];
 }
 
-// Arrange's mini bar, the browser window it shows over, and where: the bar's frame in points from
-// the top left of that window's content (host_show_mini_bar), and how far its window reaches past
-// the bar, for the shadow the bar draws, where the mouse goes through. A window is all or nothing
-// for the mouse, so a monitor hears the pointer move on and off the bar while it shows.
 Browser* g_mini_bar_over;
 NSWindow* g_mini_bar;
 NSView* g_mini_bar_view;
@@ -608,7 +475,6 @@ void PlaceMiniBar() {
                display:NO];
 }
 
-// Lets the mouse through the mini bar's window but on the bar, with the pointer at |screen|.
 void PlaceMiniBarClicks(NSPoint screen) {
   NSPoint at = [g_mini_bar convertPointFromScreen:screen];
   at.y = NSHeight(g_mini_bar.frame) - at.y;
@@ -616,31 +482,21 @@ void PlaceMiniBarClicks(NSPoint screen) {
                                 NSHeight(g_mini_bar_place));
   g_mini_bar.ignoresMouseEvents = !NSPointInRect(at, bar);
 }
-// Whether the toast has buttons, so its plate takes clicks; its window's margin, where its shadow
-// falls, never does. The plate, from the window's top left, and the monitor that hears the pointer
-// move on and off it, since a window is all or nothing for the mouse.
 bool g_toast_takes = false;
 NSRect g_toast_plate = NSZeroRect;
 id g_toast_monitor;
 
-// The tooltip's window and view, the browser it shows over, where its top left goes there, and a
-// count of its shows and hides, so a fade's end doesn't hide one shown since.
 Browser* g_tooltip_over;
 NSWindow* g_tooltip;
 NSView* g_tooltip_view;
 bool g_tooltip_shown = false;
 double g_tooltip_left = 0;
 double g_tooltip_top = 0;
-// How far its window reaches past the plate, for the shadow.
 double g_tooltip_margin = 0;
-// The overlay holding what it names, which it shows over, as a command bar row's button, or -1.
 int g_tooltip_overlay = -1;
 unsigned g_tooltip_changes = 0;
 void (*g_tooltip_away)(void);
 
-// The hover card's window and view, as the tooltip's, and the plate in it, from the window's top
-// left, which alone takes the mouse, for its buttons; while it shows, the monitor that hears the
-// pointer move on and off the plate and a press, a scroll or a key outside it, which end it.
 Browser* g_card_over;
 NSWindow* g_card;
 NSView* g_card_view;
@@ -653,9 +509,6 @@ unsigned g_card_changes = 0;
 void (*g_card_away)(void);
 id g_card_monitor;
 
-// The link target's window and view, the browser it shows over, where its top left goes there, a
-// count of its shows and hides as the tooltip's, the UI's handler for the pointer, and while it
-// shows, the monitor that hands the handler the pointer.
 Browser* g_link_over;
 NSWindow* g_link;
 NSView* g_link_view;
@@ -667,9 +520,6 @@ unsigned g_link_changes = 0;
 void (*g_link_pointer)(double x, double y);
 id g_link_monitor;
 
-// The zoom HUD's window and view, the browser it shows over, its distance from the top right of
-// that window's content, and a count of its shows and hides, so one posted before another doesn't
-// undo it.
 Browser* g_hud_over;
 NSWindow* g_hud;
 NSView* g_hud_view;
@@ -679,29 +529,22 @@ double g_hud_top;
 double g_hud_margin;
 unsigned g_hud_changes = 0;
 
-// The drop targets' window and view, and the browser they show over.
 Browser* g_drop_targets_over;
 NSWindow* g_drop_targets;
 NSView* g_drop_targets_view;
 bool g_drop_targets_shown = false;
 
-// The Settings window and its view, whether it's to show, and whether it has, after which it keeps
-// the place the user left it in.
 NSWindow* g_settings;
 NSView* g_settings_view;
 bool g_settings_shown = false;
 bool g_settings_placed = false;
 
-// While a host_watch_control is on, its monitor, its observer and the handler to call.
 id g_control_monitor;
 id g_control_observer;
 void (*g_control_released)(void);
 
-// The alert showing, for host_choose.
 NSAlert* g_alert;
 
-// The main display, or with BROWSER_DISPLAY=builtin the Mac's own, so a check doesn't open over
-// what the owner is watching on another.
 NSScreen* WindowScreen() {
   NSScreen* main = NSScreen.screens.firstObject;
   if (strcmp(getenv("BROWSER_DISPLAY") ?: "", "builtin") != 0) {
@@ -715,29 +558,19 @@ NSScreen* WindowScreen() {
   return main;
 }
 
-// AppKit keeps a titled window's top below the menu bar, which full screen on a screen without a
-// notch puts over the browser window's top. An overlay goes where the host puts it, over that.
 NSRect Unconstrained(id, SEL, NSRect frame, NSScreen*) {
   return frame;
 }
 
-// NeverKey's mark on a window, which GPUI's panel class asks as AppKit offers it the keyboard.
 char kNeverKey;
-// GPUI's own answer, which a panel without the mark gets.
 BOOL (*g_panel_can_become_key)(id, SEL);
 
 BOOL PanelCanBecomeKey(id window, SEL key) {
   return !objc_getAssociatedObject(window, &kNeverKey) && g_panel_can_become_key(window, key);
 }
 
-// An overlay that never takes the keyboard. GPUI's panel class is every overlay's and can become
-// key, so AppKit can hand one the keyboard as the key menu orders out over it, which ends a name
-// field the menu just opened (#1664). The window is marked, and the class asks the mark: swapping a
-// window's class under the observers AppKit keeps on it aborted the app as a browser window's edge
-// knot was freed.
 void NeverKey(NSWindow* window) {
   static Class panel = NSClassFromString(@"GPUIPanel");
-  // -class, as KVO answers it with the window's own class, not the subclass it observes it by.
   if (!panel || ![[window class] isSubclassOfClass:panel]) {
     static bool told;
     if (!told) {
@@ -751,7 +584,6 @@ void NeverKey(NSWindow* window) {
     SEL key = @selector(canBecomeKeyWindow);
     IMP own = class_replaceMethod(panel, key, (IMP)PanelCanBecomeKey,
                                   method_getTypeEncoding(class_getInstanceMethod(panel, key)));
-    // GPUI defines it on the class; were it inherited, the superclass's is the one it had.
     if (!own) {
       own = class_getMethodImplementation(class_getSuperclass(panel), key);
     }
@@ -762,26 +594,15 @@ void NeverKey(NSWindow* window) {
   objc_setAssociatedObject(window, &kNeverKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// Another app that asks which of ours is in front takes the first window at the normal level, in
-// the window server's order: T3 Code's window capture does, and so do others. Our windows over a
-// browser window are child windows, ahead of it in that order, so a tooltip or an overlay's shadow
-// on screen at alpha 0 was taken for it. Over the main window of the active app, they're a level
-// above, as AppKit's own help tags and menus are. Over any other window, and while another app is
-// active, they're at its level, so they don't cover another window or app over it.
 constexpr NSWindowLevel kOverLevel = NSNormalWindowLevel + 1;
 
-// Ours of a window's child windows: GPUI's panels, the overlays' shadows and the host's plain
-// windows, not the bubbles Chromium levels itself. A shadow is a subclass, so it's named (#4540).
 bool IsOurs(NSWindow* child) {
   static Class panel = NSClassFromString(@"GPUIPanel");
   return [child isKindOfClass:panel] || [child isKindOfClass:HostShadowWindow.class] ||
          child.class == NSWindow.class;
 }
 
-// A window above the normal level defaults to transient, which Spaces and Mission Control treat
-// apart from a normal window, so it's managed, as Chromium makes its own.
 void SetOverLevel(NSWindow* child, NSWindow* parent, bool raised) {
-  // A level above its parent's, which Stay On Top raises (host_set_window_on_top).
   const NSWindowLevel level = parent.level + (raised ? kOverLevel - NSNormalWindowLevel : 0);
   if (child.level != level) {
     child.collectionBehavior |= NSWindowCollectionBehaviorManaged;
@@ -789,8 +610,6 @@ void SetOverLevel(NSWindow* child, NSWindow* parent, bool raised) {
   }
 }
 
-// Puts ours of |parent|'s child windows at the level the rule above gives them, back to front, so
-// they keep their order.
 void LevelOver(NSWindow* parent, bool raised) {
   NSArray<NSWindow*>* children = [parent.childWindows
       sortedArrayUsingComparator:^NSComparisonResult(NSWindow* a, NSWindow* b) {
@@ -805,14 +624,11 @@ void LevelOver(NSWindow* parent, bool raised) {
   }
 }
 
-// Puts |child| over |parent|, at the level of |parent|'s others.
 void AddOver(NSWindow* parent, NSWindow* child) {
   SetOverLevel(child, parent, NSApp.active && parent.mainWindow);
   [parent addChildWindow:child ordered:NSWindowAbove];
 }
 
-// The menus AppKit tracks now, the menu bar's and context menus alike, and what waits for them
-// to close.
 NSHashTable<NSMenu*>* g_menus_open;
 void (*g_after_menus)(void);
 
@@ -838,19 +654,14 @@ void WatchMenus() {
                     }
                     void (*apply)(void) = g_after_menus;
                     g_after_menus = nullptr;
-                    // Once AppKit has finished closing it: GCD's main queue waits for that.
                     dispatch_async(dispatch_get_main_queue(), ^{
                       apply();
                     });
                   }];
 }
 
-// Told whether a browser window is the one the user is in (host_watch_window_main).
 void (*g_window_main_changed)(void* ui_view, bool main);
 
-// Tells the app whether |window|, if a browser window, is the one the user is in: the active app's
-// main window, which the levels below follow too. An overlay, a menu or a sheet over it is never
-// main, so it stays.
 void TellMain(NSWindow* window, bool main) {
   if (!g_window_main_changed) {
     return;
@@ -860,8 +671,6 @@ void TellMain(NSWindow* window, bool main) {
   }
 }
 
-// From the first browser window, the levels follow the main window and the active app, and so does
-// whether each browser window is the one the user is in.
 void WatchMainWindow() {
   static bool watching = false;
   if (watching) {
@@ -891,7 +700,6 @@ void WatchMainWindow() {
                     LevelOver(NSApp.mainWindow, true);
                     TellMain(NSApp.mainWindow, true);
                   }];
-  // Before the tooltip and Site Controls start fading out as the app goes.
   [center addObserverForName:NSApplicationWillResignActiveNotification
                       object:nil
                        queue:nil
@@ -903,10 +711,6 @@ void WatchMainWindow() {
                   }];
 }
 
-// A display going away under a full-screen browser window, as a monitor unplugged mid-video, ends
-// with AppKit taking the window out on another display, and as that ends macOS can slide to a
-// Space without the window and make another app active, though the user never left ilo (#1554).
-// The app takes back the activation it had, until a second after that window's way out ends.
 void WatchDisplayGone() {
   static bool watching = false;
   if (watching) {
@@ -957,20 +761,14 @@ void WatchDisplayGone() {
                   }];
 }
 
-// GPUI gives a window a title bar. Keeping it (transparent) keeps the system's rounded corners;
-// only its buttons go. A child window stays above its parent, so it doesn't need GPUI's floating
-// level, which would also put it above other apps' windows.
 void MakeOverlay(NSWindow* window) {
   for (NSWindowButton button :
        {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
     [window standardWindowButton:button].hidden = YES;
   }
   window.level = NSNormalWindowLevel;
-  // The Window menu lists the browser windows only.
   window.excludedFromWindowsMenu = YES;
-  // AppKit would otherwise hide the panel when the app deactivates and show it again on return.
   ((NSPanel*)window).hidesOnDeactivate = NO;
-  // GPUI's class for its panels, which are all overlays here.
   SEL constrain = @selector(constrainFrameRect:toScreen:);
   class_addMethod(object_getClass(window), constrain, (IMP)Unconstrained,
                   method_getTypeEncoding(class_getInstanceMethod(NSWindow.class, constrain)));
@@ -986,7 +784,6 @@ void PlaceFindBar(Browser* browser) {
                                      size.height)];
 }
 
-// 8 points below the find bar while it shows, which would cover it.
 void PlaceOffer(Browser* browser) {
   NSRect content = [browser->window contentRectForFrameRect:browser->window.frame];
   NSSize size = browser->offer.frame.size;
@@ -999,8 +796,6 @@ void PlaceOffer(Browser* browser) {
                                  NSMaxY(content) - browser->page_top - top - size.height)];
 }
 
-// The window of |browser| that gets the keyboard back when what had it over the page goes: the find
-// bar or the offer if the user gave it the keyboard, else the browser window.
 NSWindow* KeyWindowOver(Browser* browser) {
   if (browser->find_bar_shown && browser->find_bar_keyboard) {
     return browser->find_bar;
@@ -1011,22 +806,12 @@ NSWindow* KeyWindowOver(Browser* browser) {
   return browser->window;
 }
 
-// The window that gets the keyboard back as |overlay| hides: the window of Chromium's that had it
-// as the overlay showed, while it's still over the page, else as KeyWindowOver. A tab's dialog,
-// such as Chrome's warning before http, blocks its page's input, which drops ilo's shortcuts too
-// before the core can ask about them, so with the page's view given the keyboard they'd be lost
-// (#2625).
 NSWindow* KeyWindowAfter(Overlay& overlay, Browser* browser) {
   NSWindow* back = overlay.keyboard_from;
   overlay.keyboard_from = nil;
   return back.visible && back.parentWindow == browser->window ? back : KeyWindowOver(browser);
 }
 
-// Gives the keyboard back as |overlay| over |browser| is put away, hidden or folded. Not when
-// another window has the keyboard, another browser window or one of its own such as Settings: the
-// user went there, and taking it back would leave that window in front with the keys going to this
-// one (#4502). A menu, a tab's dialog or another window over a browser window is over it, not
-// elsewhere.
 void GiveKeyboardBackAfter(Overlay& overlay, Browser* browser) {
   NSWindow* back = KeyWindowAfter(overlay, browser);
   NSWindow* key = NSApp.keyWindow;
@@ -1039,7 +824,6 @@ void GiveKeyboardBackAfter(Overlay& overlay, Browser* browser) {
   [back makeKeyWindow];
 }
 
-// The dialog's frame over |browser|'s window, by its insets.
 NSRect DialogFrame(Browser* browser) {
   NSWindow* window = browser->window;
   if (NSEdgeInsetsEqual(g_dialog_insets, NSEdgeInsetsZero)) {
@@ -1052,8 +836,6 @@ NSRect DialogFrame(Browser* browser) {
                     NSHeight(content) - g_dialog_insets.top - g_dialog_insets.bottom);
 }
 
-// Where the UI asked, from the top left of the browser window's content, which a window resized
-// from its top moves.
 void PlaceSiteControls() {
   NSWindow* window = g_site_controls_over->window;
   NSRect content = [window contentRectForFrameRect:window.frame];
@@ -1062,7 +844,6 @@ void PlaceSiteControls() {
                                               NSMaxY(content) - g_site_controls_top - size.height)];
 }
 
-// The user left the Site Controls. Posted: the UI may be handling the event that left them.
 void DismissSiteControls() {
   if (!g_site_controls_shown || g_site_controls_released) {
     return;
@@ -1075,8 +856,6 @@ void DismissSiteControls() {
   }
 }
 
-// The user left the link preview for another window. Posted: the UI may be handling the event
-// that left it.
 void DismissLinkPreview() {
   if (!g_link_preview_shown || g_link_preview_released) {
     return;
@@ -1089,7 +868,6 @@ void DismissLinkPreview() {
   }
 }
 
-// The user left Capture. Posted: the UI may be handling the event that left it.
 void DismissCapture() {
   if (!g_capture_shown) {
     return;
@@ -1103,9 +881,7 @@ void DismissCapture() {
 }
 
 // Lucide's camera (https://github.com/lucide-icons/lucide, commit
-// 7faf87628a1ad6175975bc595344337ce14a7db4), ISC License; see NOTICE. Drawn as Arc's capture
-// pointer is (docs/ux-spec.md › Capture): a light line a point wide, over a dark fill, with a dark
-// edge either side so it shows on any page.
+// 7faf87628a1ad6175975bc595344337ce14a7db4), ISC License; see NOTICE.
 constexpr const char* kCameraBody =
     "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4"
     "a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z";
@@ -1131,8 +907,6 @@ void SetCaptureCursor() {
   [(g_capture_camera ? g_capture_cursor : NSCursor.arrowCursor) set];
 }
 
-// At the browser window's top right corner, where the toast draws itself, or in a split view at the
-// focused pane's (host_set_pane_corner), and as wide as that page, so no toast runs past it.
 void PlaceToast() {
   NSRect frame = g_toast_over->window.frame;
   const double height = NSHeight(g_toast.frame);
@@ -1143,9 +917,6 @@ void PlaceToast() {
             display:NO];
 }
 
-// Where the UI asked, which it has kept inside the browser window, or the overlay it shows over:
-// its window is wider than the tooltip it holds, so clamping the window here would move the
-// tooltip off the tile it names.
 void PlaceTooltip() {
   Overlay* overlay = OverlayAt(g_tooltip_overlay);
   NSWindow* window = overlay ? overlay->window : g_tooltip_over->window;
@@ -1156,7 +927,6 @@ void PlaceTooltip() {
                                             size.height)];
 }
 
-// As the tooltip's.
 void PlaceHoverCard() {
   NSWindow* window = g_card_over->window;
   NSRect content = [window contentRectForFrameRect:window.frame];
@@ -1165,8 +935,6 @@ void PlaceHoverCard() {
                                      NSMaxY(content) - g_card_top + g_card_margin - size.height)];
 }
 
-// As the tooltip's: where the UI asked, inside the browser window, and its window wider than the
-// plate it holds.
 void PlaceLinkTarget() {
   NSWindow* window = g_link_over->window;
   NSRect content = [window contentRectForFrameRect:window.frame];
@@ -1175,7 +943,6 @@ void PlaceLinkTarget() {
                                      NSMaxY(content) - g_link_top + g_link_margin - size.height)];
 }
 
-// The overlay's shape filling |bounds|, in coordinates whose y goes up, as Core Graphics draws.
 CGPathRef OverlayPath(const Overlay& overlay, CGRect bounds) {
   const size_t count = overlay.corners.size() / 3;
   if (count < 3) {
@@ -1186,7 +953,6 @@ CGPathRef OverlayPath(const Overlay& overlay, CGRect bounds) {
     return CGPointMake(CGRectGetMinX(bounds) + at[0], CGRectGetMaxY(bounds) - at[1]);
   };
   CGMutablePathRef path = CGPathCreateMutable();
-  // From the middle of the last side, so each corner rounds between its two sides.
   const CGPoint first = corner(0);
   const CGPoint last = corner(count - 1);
   CGPathMoveToPoint(path, nullptr, (first.x + last.x) / 2, (first.y + last.y) / 2);
@@ -1200,7 +966,6 @@ CGPathRef OverlayPath(const Overlay& overlay, CGRect bounds) {
   return path;
 }
 
-// Under the UI's view, in the overlay's shape at the window's size, so nothing shows outside it.
 void MaskOverlayBlur(Overlay& overlay) {
   const NSSize size = overlay.window.frame.size;
   if (overlay.corners.empty()) {
@@ -1231,13 +996,10 @@ void MaskOverlayBlur(Overlay& overlay) {
                             CGPathRelease(path);
                             return YES;
                           }];
-  // Drawn at the window's size, but stretched rather than tiled if the view's differs.
   mask.resizingMode = NSImageResizingModeStretch;
   overlay.blur.maskImage = mask;
 }
 
-// Around the overlay by the shadow's reach, with the overlay's shape cut out of it, since what's
-// under the translucent overlay shows through it.
 void PlaceOverlayShadow(Overlay& overlay) {
   const double reach = overlay.reach();
   const NSRect frame = NSInsetRect(overlay.window.frame, -reach, -reach);
@@ -1250,7 +1012,6 @@ void PlaceOverlayShadow(Overlay& overlay) {
   CGMutablePathRef outside = CGPathCreateMutable();
   CGPathAddRect(outside, nullptr, bounds);
   CGPathAddPath(outside, nullptr, shape);
-  // At once, not animated to the new size.
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   overlay.shadow_layer.superlayer.frame = bounds;
@@ -1265,15 +1026,9 @@ void PlaceOverlayShadow(Overlay& overlay) {
   CGPathRelease(shape);
 }
 
-// Puts the window's material under the overlay's view and makes its shadow's window.
 void AddBlurAndShadow(Overlay& overlay) {
-  // The UI draws the overlay's shape, translucent, over the blur, and the shadow is its own
-  // window. A titled window would draw its edge at the window's full size.
   overlay.window.styleMask = NSWindowStyleMaskBorderless;
   overlay.window.hasShadow = NO;
-  // One glass with the window (#4090): the HUD window's material, its tint kept, under the UI's
-  // fill at the transparency level. AppKit makes it opaque with Reduce Transparency or Increase
-  // Contrast, as it does the window's.
   overlay.blur = [[NSVisualEffectView alloc] initWithFrame:overlay.view.frame];
   overlay.blur.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   overlay.blur.blendingMode = NSVisualEffectBlendingModeBehindWindow;
@@ -1294,7 +1049,6 @@ void AddBlurAndShadow(Overlay& overlay) {
   overlay.shadow.ignoresMouseEvents = YES;
   NSView* shadow_view = overlay.shadow.contentView;
   shadow_view.wantsLayer = YES;
-  // The mask is on a layer holding the shadow's, since a layer's own mask doesn't cut its shadow.
   CALayer* holder = [CALayer layer];
   overlay.shadow_mask = [CAShapeLayer layer];
   overlay.shadow_mask.fillRule = kCAFillRuleEvenOdd;
@@ -1303,7 +1057,6 @@ void AddBlurAndShadow(Overlay& overlay) {
   overlay.shadow_layer.shadowColor = NSColor.blackColor.CGColor;
   overlay.shadow_layer.shadowOpacity = overlay.shadow_opacity;
   overlay.shadow_layer.shadowRadius = overlay.shadow_radius;
-  // The layer's y goes up.
   overlay.shadow_layer.shadowOffset = CGSizeMake(0, -overlay.shadow_drop);
   [holder addSublayer:overlay.shadow_layer];
   overlay.outline_layer = [CALayer layer];
@@ -1315,15 +1068,12 @@ void AddBlurAndShadow(Overlay& overlay) {
   [shadow_view.layer addSublayer:holder];
 }
 
-// Gives the overlay's material the look of the window it shows over, dark or light, which the UI's
-// fill over it is drawn for.
 void MatchWindowLook(Overlay& overlay, Browser* browser) {
   if (overlay.blur && browser && browser->material) {
     overlay.blur.appearance = browser->material.appearance;
   }
 }
 
-// Puts the overlays showing over |browser| above |window|, one of its child windows.
 void RaiseOverlays(Browser* browser, NSWindow* window) {
   for (Overlay& overlay : g_overlays) {
     if (overlay.shown && overlay.over == browser) {
@@ -1332,7 +1082,6 @@ void RaiseOverlays(Browser* browser, NSWindow* window) {
   }
 }
 
-// 8 points below the find bar while it shows, where the HUD would cover it.
 void PlaceHud() {
   Browser* browser = g_hud_over;
   NSRect content = [browser->window contentRectForFrameRect:browser->window.frame];
@@ -1346,8 +1095,6 @@ void PlaceHud() {
                             NSMaxY(content) - browser->page_top - top - size.height)];
 }
 
-// At the browser window's edge on the sidebar's side and as tall as its content, so a point is at
-// the same height in both windows.
 void PlaceReveal(Browser* browser) {
   NSRect content = [browser->window contentRectForFrameRect:browser->window.frame];
   const CGFloat x = browser->sidebar_right ? NSMaxX(content) - browser->reveal_width
@@ -1357,25 +1104,13 @@ void PlaceReveal(Browser* browser) {
                     display:NO];
 }
 
-// Keys typed right after a shortcut that opens the command bar or the find bar belong in its field
-// (Ardia P§7), but the bar takes the keyboard only once it has drawn, a main-queue turn later, and
-// a shortcut the page gets first, such as ⌘L, comes back after the keys behind it went to the page.
-// So from the shortcut until the bar has the keyboard, keys are held and then given to it in order,
-// a composition whole. For a shortcut the page gets first, the core says if the page kept it and
-// no bar opens (host_release_held_keys). A hold lasts kHoldKeys at most, as the core's does.
 NSMutableArray<NSEvent*>* g_held_keys;
 bool g_holding_keys = false;
-// The bar the keys wait for, or nil for whichever opens.
 NSWindow* g_keys_for;
-// Where the last hold's keys went, and when: keys typed before then that were still queued go there
-// too.
 NSWindow* g_keys_to;
 NSTimeInterval g_keys_released;
-// Counts holds, so a hold's time running out doesn't end a later one.
 unsigned g_hold = 0;
 constexpr double kHoldKeys = 1;
-// The shortcut a hold is for, which is never held: Safari's engine sends a shortcut its page didn't
-// keep through the app again, which runs it then, so holding it would hold it again each time.
 NSTimeInterval g_holding_for_time = -1;
 unsigned short g_holding_for_key = 0;
 
@@ -1384,8 +1119,6 @@ bool HoldsFor(NSEvent* event) {
          event.keyCode == g_holding_for_key;
 }
 
-// |event| as typed in |window|, so it goes there whether AppKit hands a key to the key window or to
-// the window the event names.
 NSEvent* Retarget(NSEvent* event, NSWindow* window) {
   if (!window || event.windowNumber == window.windowNumber) {
     return event;
@@ -1403,9 +1136,6 @@ NSEvent* Retarget(NSEvent* event, NSWindow* window) {
                            keyCode:event.keyCode];
 }
 
-// Gives the keys held, and those typed until now, to the key window, now that |from| has the
-// keyboard or won't take it, unless they wait for another bar. The held ones are posted, since a
-// GPUI window drops a key that comes while it's handling another event, such as the shortcut.
 void ReleaseKeys(NSWindow* from) {
   if (from && g_keys_for && from != g_keys_for) {
     return;
@@ -1423,19 +1153,12 @@ void ReleaseKeys(NSWindow* from) {
     fprintf(stderr, "browser: held %lu key events for %s\n", (unsigned long)g_held_keys.count,
             to ? NSStringFromClass(to.class).UTF8String : "none");
   }
-  // At the queue's start, last first, so they come in the order typed and before any typed since.
   for (NSEvent* event in g_held_keys.reverseObjectEnumerator) {
     [NSApp postEvent:Retarget(event, to) atStart:YES];
   }
   [g_held_keys removeAllObjects];
 }
 
-// The key events let through, the newest kPassedKeys of them. Chromium sends a key its page didn't
-// keep through the app again once the page's handler returns, which can be after an alert the
-// handler asked was answered and a bar opened (#3791): that's a key already typed, so it's neither
-// held nor given to the window with the keyboard now, where it would be typed a second time. An
-// event is known by its time and type alone, which no two of a keyboard's share, so nothing of
-// what was typed is kept.
 struct PassedKey {
   NSTimeInterval timestamp;
   NSEventType type;
@@ -1458,7 +1181,6 @@ void PassKey(NSEvent* event) {
   g_passed_keys[g_passed_count++ % kPassedKeys] = {event.timestamp, event.type};
 }
 
-// From launch, so the first key a page doesn't keep is known when it comes back.
 void WatchHeldKeys() {
   if (g_held_keys) {
     return;
@@ -1483,12 +1205,10 @@ void WatchHeldKeys() {
                                         }];
 }
 
-// Holds the keys typed from now until |window|, or if nil whichever bar opens, has the keyboard.
 void HoldKeys(NSWindow* window) {
   WatchHeldKeys();
   g_holding_keys = true;
   g_keys_for = window;
-  // The key being handled is the shortcut that holds the keys after it.
   NSEvent* shortcut = NSApp.currentEvent;
   const bool key = shortcut.type == NSEventTypeKeyDown;
   g_holding_for_time = key ? shortcut.timestamp : -1;
@@ -1502,10 +1222,6 @@ void HoldKeys(NSWindow* window) {
                  });
 }
 
-// A held Escape's repeats go only to the window its press went to. The press that closes an
-// overlay, such as the command bar or the find bar, leaves the browser window with the keyboard,
-// and the repeats would go on to the page there, taking it out of its full screen or closing its
-// own dialog (#385). Once the key is let go, the next press goes wherever the keyboard is.
 void WatchHeldEscape() {
   static bool watching = false;
   if (watching) {
@@ -1531,16 +1247,11 @@ void WatchHeldEscape() {
                                         }];
 }
 
-}  // namespace
+}
 
 namespace {
 
-// The window's material (docs/ux-spec.md › Window material): what's behind the window, blurred,
-// under the UI, which tints it, dark or light. AppKit swaps it for an opaque fill with Reduce
-// Transparency or Increase Contrast, whichever window is active.
 void SetWindowMaterialLight(NSVisualEffectView* material, bool light) {
-  // The HUD window's in both looks, ilo's own pick: the same glass dark and light, a material
-  // AppKit names, and the one the transparency levels' tints are reckoned against.
   material.material = NSVisualEffectMaterialHUDWindow;
   material.appearance =
       [NSAppearance appearanceNamed:light ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
@@ -1550,50 +1261,31 @@ NSVisualEffectView* WindowMaterial(NSRect frame, bool light) {
   NSVisualEffectView* material = [[NSVisualEffectView alloc] initWithFrame:frame];
   material.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   material.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-  // Active even with another app in front, so the glass and the Space's colour stay; AppKit still
-  // gives its opaque fill with Reduce Transparency or Increase Contrast.
   material.state = NSVisualEffectStateActive;
   material.emphasized = YES;
   SetWindowMaterialLight(material, light);
   return material;
 }
 
-// Whether the system's appearance is light, which a window follows until its Space's look is
-// known.
 bool SystemIsLight() {
   NSAppearanceName name = [NSApp.effectiveAppearance
       bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
   return [name isEqualToString:NSAppearanceNameAqua];
 }
 
-// What the first window looks like until its UI has drawn, put on screen before the browser
-// starts, and the sidebar's picture in it, which the browser window takes over.
 NSWindow* g_launch_window;
 NSView* g_launch_picture;
-// From a launch LaunchServices made until the app is first active (#4519). LaunchServices starts
-// the app from the Dock, Finder or `open` as launchd's child, and activates it unless the launch
-// asked it not to (`open -g`, NSWorkspaceOpenConfiguration's activates), so the app leaves that to
-// it, and the activations Chromium asks for as it shows its windows wait. Its activation reaches
-// NSApp in the run loop's first turn, after the launch window shows and before the browser window
-// does, so the browser window goes behind the app the user is in if it hasn't come. A shell starts
-// the app as its own child, as check.sh's driven runs do, and only the app's own activation brings
-// it forward.
 bool g_awaiting_activation;
 
-// The picture of a |width| by |height| window's sidebar, named for the size, as a window opens at
-// another size than the one it quit at.
 NSString* LaunchPicturePath(const char* profile_dir, double width, double height) {
   return [NSString stringWithFormat:@"%s/launch-picture-%.0fx%.0f.png", profile_dir, width, height];
 }
 
-// With BROWSER_LAUNCH_CAPTURE, writes the launch window as it has been on screen to that PNG, for
-// check.sh: its first frame is up for only a moment before the browser window takes its place.
 void CaptureLaunchWindow() {
   const char* path = getenv("BROWSER_LAUNCH_CAPTURE");
   if (!path || !g_launch_window) {
     return;
   }
-  // As host_save_launch_picture takes the browser window's.
   using CreateImage = CGImageRef (*)(CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption);
   static const auto create_image =
       reinterpret_cast<CreateImage>(dlsym(RTLD_DEFAULT, "CGWindowListCreateImage"));
@@ -1617,17 +1309,13 @@ void CaptureLaunchWindow() {
   }
 }
 
-}  // namespace
+}
 
 static void Replace(Class kind, SEL selector, IMP replacement, IMP* original);
 
-// NSApplication's own, which an activation not held goes on to.
 static IMP g_activate_ignoring_other_apps;
 static IMP g_activate;
 
-// An activation the app asks for before the system's waits for it, and the windows ordered in
-// with it go back behind the app the user is in: Chromium shows a browser window as it makes it,
-// and again as it adds a tab, ordering it to the front and activating the app.
 static bool HeldActivation() {
   if (!g_awaiting_activation) {
     return false;
@@ -1644,7 +1332,6 @@ static bool HeldActivation() {
     }
     in_front = window;
   }
-  // So a check can tell a held activation from one that never came.
   if (Checked()) {
     fprintf(stderr, "browser: activation held for the system's\n");
   }
@@ -1663,7 +1350,6 @@ static void Activate(NSApplication* self, SEL selector) {
   }
 }
 
-// NSRunningApplication's, the other way to ask for the app's own activation.
 static IMP g_activate_with_options;
 
 static BOOL ActivateWithOptions(NSRunningApplication* self,
@@ -1676,27 +1362,19 @@ static BOOL ActivateWithOptions(NSRunningApplication* self,
       self, selector, options);
 }
 
-// The user asked the app for something from outside its windows: its Dock menu, its menu bar
-// button or its notification. What they asked for comes forward with the app, as their click on
-// the Dock's icon would bring it, so the app's activations are no longer held (#4540).
 void HostUserActed() {
   if (!std::exchange(g_awaiting_activation, false)) {
     return;
   }
-  // check.sh reads this line.
   if (Checked()) {
     fprintf(stderr, "browser: activations let go, as the user acted\n");
   }
 }
 
-// Holds the app's own activations until the system first activates it, or the user acts on the
-// app (HostUserActed): for the launch, or later as the user comes to it from the Dock, a click on
-// its window or its notification's banner.
 static void HoldActivationsUntilActive() {
   g_awaiting_activation = true;
   Replace(NSApp.class, @selector(activateIgnoringOtherApps:), (IMP)ActivateIgnoringOtherApps,
           &g_activate_ignoring_other_apps);
-  // macOS 14's, which Chromium may ask for in place of the other.
   if ([NSApp respondsToSelector:@selector(activate)]) {
     Replace(NSApp.class, @selector(activate), (IMP)Activate, &g_activate);
   }
@@ -1709,7 +1387,6 @@ static void HoldActivationsUntilActive() {
                    queue:nil
               usingBlock:^(NSNotification*) {
                 g_awaiting_activation = false;
-                // check.sh reads this line.
                 if (Checked()) {
                   fprintf(stderr, "browser: activated by the system at %.1f ms\n",
                           host_since_launch());
@@ -1719,11 +1396,9 @@ static void HoldActivationsUntilActive() {
               }];
 }
 
-// Never maximized, which is Windows' alone: a zoomed window's frame is the one it has.
 void host_show_launch_window(const char* profile_dir, double x, double y, double width,
                              double height, bool, double picture_width, double picture_height,
                              double foot_top, bool right) {
-  // The core's y runs down from the main display's top, AppKit's up from its bottom.
   const NSRect frame =
       NSMakeRect(x, NSHeight(NSScreen.screens.firstObject.frame) - y - height, width, height);
   NSWindow* window = [[NSWindow alloc]
@@ -1737,23 +1412,17 @@ void host_show_launch_window(const char* profile_dir, double x, double y, double
   window.titlebarAppearsTransparent = YES;
   window.titleVisibility = NSWindowTitleHidden;
   window.ignoresMouseEvents = YES;
-  // The picture has the window's buttons, where ilo puts them.
   for (NSWindowButton button : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
     [window standardWindowButton:button].hidden = YES;
   }
-  // The material's colour rather than the material: its blur slows the browser's start by a
-  // third, and the window is gone by the time the material could show through. Light is Dia's
-  // light composite over grey 20, as the dark is near its dark one.
   window.backgroundColor = [NSColor colorWithWhite:SystemIsLight() ? 0.91 : 0.15 alpha:1];
   NSView* content = window.contentView;
   NSString* path = LaunchPicturePath(profile_dir, picture_width, picture_height);
   NSImage* picture = picture_width > 0 ? [[NSImage alloc] initWithContentsOfFile:path] : nil;
   NSBitmapImageRep* pixels = (NSBitmapImageRep*)picture.representations.firstObject;
   const CGFloat scale = window.backingScaleFactor;
-  // A picture taken on a screen of another scale is left out.
   if ([pixels isKindOfClass:NSBitmapImageRep.class] && pixels.CGImage &&
       pixels.pixelsHigh == lround(picture_height * scale)) {
-    // The sidebar's edge toward the page, halfway down, is the material with nothing on it.
     NSColor* edge = [pixels colorAtX:right ? 0 : pixels.pixelsWide - 1 y:pixels.pixelsHigh / 2];
     window.backgroundColor = [edge colorWithAlphaComponent:1];
     const long rows = pixels.pixelsHigh;
@@ -1762,9 +1431,7 @@ void host_show_launch_window(const char* profile_dir, double x, double y, double
     const long grows = lround(height * scale) - rows;
     NSView* shown = [[NSView alloc]
         initWithFrame:NSMakeRect(right ? width - columns / scale : 0, 0, columns / scale, height)];
-    // At its edge of the window, should the browser window's view be another width.
     shown.autoresizingMask = right ? NSViewMinXMargin : NSViewMaxXMargin;
-    // Puts the picture's rows |from| to |to| |at| rows down from the window's top.
     auto place = [&](long from, long to, long at) {
       if (to <= from) {
         return;
@@ -1779,8 +1446,6 @@ void host_show_launch_window(const char* profile_dir, double x, double y, double
       part.frame = NSMakeRect(0, height - (at + to - from) / scale, size.width, size.height);
       [shown addSubview:part];
     };
-    // The top at the window's top and the foot at its bottom: a shorter window loses the room
-    // just above the foot, and a taller one repeats it (launch_picture.rs).
     place(0, foot + std::min(grows, 0L), 0);
     place(foot, rows, foot + grows);
     if (grows > 0) {
@@ -1788,11 +1453,8 @@ void host_show_launch_window(const char* profile_dir, double x, double y, double
     }
     [content addSubview:shown];
     g_launch_picture = shown;
-    // check.sh reads this line.
     fprintf(stderr, "browser: launch picture shown\n");
   }
-  // In front, whether or not the system's activation comes: it isn't known until the run loop
-  // turns, and a launch it activates shows its picture at once.
   [window makeKeyAndOrderFront:nil];
   const bool by_system = getppid() == 1;
   if (by_system) {
@@ -1800,9 +1462,7 @@ void host_show_launch_window(const char* profile_dir, double x, double y, double
   } else {
     [NSApp activateIgnoringOtherApps:YES];
   }
-  // check.sh reads this line.
   fprintf(stderr, "browser: launched by %s\n", by_system ? "the system" : "its parent");
-  // On screen now, as Chromium's startup holds the main thread for a while before its run loop.
   [CATransaction flush];
   g_launch_window = window;
 }
@@ -1812,16 +1472,12 @@ void host_close_launch_window(void) {
   g_launch_window = nil;
   [g_launch_picture removeFromSuperview];
   g_launch_picture = nil;
-  // On screen now, before what the main thread does next holds it.
   [CATransaction flush];
 }
 
-// AppKit's handler for the quit Apple Event, which LogQuitEvent hands each one on to.
 AEEventHandlerUPP g_quit_handler;
 SRefCon g_quit_refcon;
 
-// A quit from outside the app, from the Dock, a logout or a script, comes as an Apple Event, and
-// says nothing in the log by itself. It names its sender and reason, then quits as AppKit would.
 OSErr LogQuitEvent(const AppleEvent* event, AppleEvent* reply, SRefCon) {
   pid_t sender = 0;
   OSType reason = 0;
@@ -1833,14 +1489,11 @@ OSErr LogQuitEvent(const AppleEvent* event, AppleEvent* reply, SRefCon) {
       sender ? [NSRunningApplication runningApplicationWithProcessIdentifier:sender].localizedName
              : nil;
   const char why[5] = {char(reason >> 24), char(reason >> 16), char(reason >> 8), char(reason), 0};
-  // The sender's name, another of the user's apps, only when the checks run the app (#3776).
   fprintf(stderr, "browser: quit Apple Event from %d %s, reason %s\n", sender,
           name && Checked() ? name.UTF8String : "unknown", reason ? why : "none");
   return g_quit_handler(event, reply, g_quit_refcon);
 }
 
-// Twice the browser went through exit() off the main thread, past every line its quits log
-// (#937), so this names the thread and what called it. The main thread's is main()'s return.
 void LogExit() {
   if (pthread_main_np()) {
     fprintf(stderr, "browser: exit on the main thread\n");
@@ -1857,37 +1510,28 @@ void LogExit() {
 }
 
 void host_watch_finished_launching(void (*finished)(void)) {
-  // AppKit adds the system's AutoFill submenu to the Edit menu, filling a field from Contacts and
-  // the Passwords app; ilo's own fills from the profile with Chrome's dropdown (docs/ux-spec.md ›
-  // Passwords and autofill). AppKit reads this before it first shows a menu.
   [NSUserDefaults.standardUserDefaults registerDefaults:@{
     @"NSAutoFillSystemInsertMenuEnabled" : @NO,
   }];
-  // AppKit posts it once.
   [NSNotificationCenter.defaultCenter
       addObserverForName:NSApplicationDidFinishLaunchingNotification
                   object:nil
                    queue:nil
               usingBlock:^(NSNotification*) {
                 WatchHeldKeys();
-                // AppKit has its handler by now. Without one there's nothing to hand on to.
                 if (AEGetEventHandler(kCoreEventClass, kAEQuitApplication, &g_quit_handler,
                                       &g_quit_refcon, false) == noErr &&
                     g_quit_handler) {
                   AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, LogQuitEvent, nullptr,
                                         false);
                 }
-                // After the frameworks' handlers, so exit() runs it before theirs.
                 atexit(LogExit);
-                // A plain launch (Dock, Finder, `open -a`) carried no links to wait for.
                 NSAppleEventDescriptor* launch =
                     NSAppleEventManager.sharedAppleEventManager.currentAppleEvent;
                 if (launch.eventClass == kCoreEventClass && launch.eventID == kAEOpenApplication) {
                   finished();
                   return;
                 }
-                // After AppController's own handler, which hands the links to the core, as the
-                // order observers hear a notification in isn't promised.
                 dispatch_async(dispatch_get_main_queue(), ^{
                   finished();
                 });
@@ -1908,9 +1552,6 @@ bool host_save_launch_picture(void* ui_view, const char* profile_dir, double wid
   if (!window.visible || (window.styleMask & NSWindowStyleMaskFullScreen) || width < 1) {
     return false;
   }
-  // Only the sidebar: the page could be anything, and shouldn't be kept on disk.
-  // The SDK no longer declares it, though macOS keeps it, and it reads the app's own windows
-  // without the Screen Recording permission that ScreenCaptureKit asks for.
   using CreateImage = CGImageRef (*)(CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption);
   static const auto create_image =
       reinterpret_cast<CreateImage>(dlsym(RTLD_DEFAULT, "CGWindowListCreateImage"));
@@ -1930,7 +1571,6 @@ bool host_save_launch_picture(void* ui_view, const char* profile_dir, double wid
   if (!sidebar) {
     return false;
   }
-  // Encoded off the main thread, which the user is about to use elsewhere or quit.
   NSURL* url = [NSURL fileURLWithPath:path];
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     CGImageDestinationRef png =
@@ -1949,7 +1589,6 @@ void host_centered(double width, double height, double* x, double* y) {
   NSScreen* main = NSScreen.screens.firstObject;
   NSRect visible = WindowScreen().visibleFrame;
   *x = NSMidX(visible) - width / 2;
-  // AppKit's y runs up from the bottom of the main display, the core's down from its top.
   *y = NSHeight(main.frame) - NSMidY(visible) - height / 2;
 }
 
@@ -1957,7 +1596,6 @@ void* host_ui_view(void) {
   auto browser = std::make_unique<Browser>();
   browser->ui_view = [[HostUIView alloc] initWithFrame:NSZeroRect];
   g_browsers.push_back(std::move(browser));
-  // Kept by its browser, and by the window the core puts it in.
   return (__bridge void*)g_browsers.back()->ui_view;
 }
 
@@ -1968,17 +1606,10 @@ void host_set_window_little(void* ui_view, bool grows) {
   }
 }
 
-// From host_set_overlays_still: Reduce Motion, under which an overlay's growth is a fade alone, and
-// Little ilo's too.
 static bool g_overlays_still = false;
 
-// Whether the user's last press in the app was a key's rather than a click's. A key from a page
-// reaches the app only once the page has passed on it, after other events, so the event at hand
-// can't say.
 static bool g_pressed_key = false;
 
-// Gives Little ilo's window of |ui_view| back its own opacity and shadow once its opening, at
-// |stage|, is over, or ended sooner as its UI never drew.
 static void EndLittleOpening(void* ui_view, Browser::Opening stage, const char* how) {
   Browser* browser = BrowserWithView(ui_view);
   if (!browser || browser->opening != stage) {
@@ -1989,19 +1620,10 @@ static void EndLittleOpening(void* ui_view, Browser::Opening stage, const char* 
   window.opaque = browser->opening_opaque;
   window.hasShadow = browser->opening_shadow;
   [window invalidateShadow];
-  // check.sh reads this line.
   fprintf(stderr, "browser: little window %s\n", how);
 }
 
-// Holds Little ilo's |window| at a small rectangle under the pointer, or at its middle when a key
-// in the app opened it, as it comes on screen, until its UI has drawn there and it grows in
-// (host_grow_little_window). A link from another app was clicked there, under the pointer. What it
-// draws is scaled rather than its frame resized, so its page and UI are laid out at full size the
-// whole way and never again on a frame. The frame view's layer holds all the window draws, its
-// corners and material too, so the window is clear and without its shadow until it has grown, or
-// the rest of its frame would show from the start.
 static void HoldLittleWindow(Browser* browser, NSWindow* window) {
-  // AppKit makes the frame view's layer only once the window is first on screen, a frame too late.
   NSView* frame_view = window.contentView.superview;
   frame_view.wantsLayer = YES;
   CALayer* layer = frame_view.layer;
@@ -2010,7 +1632,6 @@ static void HoldLittleWindow(Browser* browser, NSWindow* window) {
     return;
   }
   const NSRect frame = window.frame;
-  // In the window, from its bottom left, as AppKit's y runs up.
   NSPoint from = NSMakePoint(NSWidth(frame) / 2, NSHeight(frame) / 2);
   if (!NSApp.active || !g_pressed_key) {
     const NSPoint pointer = NSEvent.mouseLocation;
@@ -2020,8 +1641,6 @@ static void HoldLittleWindow(Browser* browser, NSWindow* window) {
   const NSRect small = NSMakeRect(from.x - kLittleGrowFrom.width / 2,
                                   from.y - kLittleGrowFrom.height / 2, kLittleGrowFrom.width,
                                   kLittleGrowFrom.height);
-  // The transform applies about the layer's position, so the rectangle at rest maps to the small
-  // one once that's taken out.
   const double scale_x = NSWidth(small) / NSWidth(rest);
   const double scale_y = NSHeight(small) / NSHeight(rest);
   const double dx = NSMinX(small) - scale_x * NSMinX(rest) - layer.position.x * (1 - scale_x);
@@ -2034,7 +1653,6 @@ static void HoldLittleWindow(Browser* browser, NSWindow* window) {
   browser->opening = Browser::Opening::kHeld;
   window.opaque = NO;
   window.hasShadow = NO;
-  // Under Reduce Motion it's held unseen at its frame, to fade in there.
   CABasicAnimation* hold = [CABasicAnimation
       animationWithKeyPath:browser->opening_fades ? @"opacity" : @"transform"];
   hold.fromValue = browser->opening_fades
@@ -2049,7 +1667,6 @@ static void HoldLittleWindow(Browser* browser, NSWindow* window) {
   }];
   [layer addAnimation:hold forKey:@"little opening"];
   [CATransaction commit];
-  // check.sh reads this line: where it grows from, from the window's top left as the UI's points go.
   fprintf(stderr, "browser: little window grows from %g %g\n", from.x, NSHeight(frame) - from.y);
 }
 
@@ -2070,14 +1687,10 @@ void host_grow_little_window(void* ui_view) {
   [CATransaction setCompletionBlock:^{
     EndLittleOpening(ui_view, Browser::Opening::kGrowing, "grown");
   }];
-  // In the hold's place, which ends with it.
   [browser->window.contentView.superview.layer addAnimation:grow forKey:@"little opening"];
   [CATransaction commit];
 }
 
-// Brings Little ilo's |window| to the desktop shown on its way on screen, as Arc's Little Arc
-// comes. macOS moves a window there only while it has MoveToActiveSpace, but counts a window with it
-// as on no desktop, so it has it only until then, as Settings does (OrderSettingsFront).
 static void ToActiveSpace(NSWindow* window) {
   window.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
   __weak NSWindow* weak = window;
@@ -2086,13 +1699,8 @@ static void ToActiveSpace(NSWindow* window) {
   });
 }
 
-// The observer that takes MoveToActiveSpace off a window once it shows, while it waits.
 static char g_shown_watch;
 
-// As ToActiveSpace, but for a window coming on screen from another desktop or from hidden, it keeps
-// MoveToActiveSpace until the window shows. The window server moves a window as it orders it in,
-// and one slower than the main queue's next turn, as a check VM's on macOS 26, ordered it in on the
-// desktop it was left on, where macOS then took the user (#2268).
 static void ToActiveSpaceOnceShown(NSWindow* window) {
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
   if (id waiting = objc_getAssociatedObject(window, &g_shown_watch)) {
@@ -2122,18 +1730,6 @@ static void ToActiveSpaceOnceShown(NSWindow* window) {
   objc_setAssociatedObject(window, &g_shown_watch, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// Brings Little ilo's |window| of |browser| to the desktop shown, each time it comes on screen:
-// over a full-screen browser window there, as Arc's comes over a full-screen Arc window, or else
-// to that desktop. A window joins another's full-screen desktop only as its auxiliary, as
-// Chromium's SetCanAppearInExistingFullscreenSpaces makes one, which can't go full screen itself;
-// without it, bringing one back over full screen took the user to the desktop it was left on.
-//
-// A browser window that has just entered full screen isn't on the active Space until macOS has
-// finished sliding to it, which is after AppKit's "did enter full screen", so a ⌥⌘N right then
-// found none on the active Space and the window went to the desktop it was left on, taking the
-// user there (#4513). The window is an auxiliary for any full-screen browser window, which costs
-// it nothing on an ordinary desktop, and the line check.sh reads waits for the Space to change,
-// or a second, whichever is first.
 static void ToShownDesktop(Browser* browser, NSWindow* window) {
   NSWindow* full_screen = nil;
   for (auto& each : g_browsers) {
@@ -2150,7 +1746,6 @@ static void ToShownDesktop(Browser* browser, NSWindow* window) {
                                        NSWindowCollectionBehaviorFullScreenPrimary)) |
         NSWindowCollectionBehaviorFullScreenAuxiliary;
     if (full_screen.onActiveSpace) {
-      // check.sh reads this line.
       fprintf(stderr, "browser: little window over full screen\n");
     } else {
       __block bool said = false;
@@ -2170,7 +1765,6 @@ static void ToShownDesktop(Browser* browser, NSWindow* window) {
                                 say();
                                 if (said) {
                                   [center removeObserver:watch];
-                                  // The observer holds this block, which holds it (#4540).
                                   watch = nil;
                                 }
                               }];
@@ -2185,8 +1779,6 @@ static void ToShownDesktop(Browser* browser, NSWindow* window) {
   ToActiveSpaceOnceShown(window);
 }
 
-// The window on screen right behind |window| at the normal level, one with something to see, and
-// its process, as the window server stacks every app's windows.
 static bool WindowBehind(NSWindow* window, CGWindowID* behind, pid_t* owner) {
   NSArray* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
       kCGWindowListOptionOnScreenBelowWindow | kCGWindowListExcludeDesktopElements,
@@ -2201,7 +1793,6 @@ static bool WindowBehind(NSWindow* window, CGWindowID* behind, pid_t* owner) {
   return false;
 }
 
-// Whether |window| is on screen in front of the window |behind|.
 static bool InFrontOf(NSWindow* window, CGWindowID behind) {
   NSArray* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
       kCGWindowListOptionOnScreenAboveWindow, behind));
@@ -2213,14 +1804,8 @@ static bool InFrontOf(NSWindow* window, CGWindowID behind) {
   return false;
 }
 
-// NativeWidgetMacNSWindow's, which a Little ilo window's goes on to.
 static IMP g_order_out;
 
-// A Little ilo window going with the keyboard leaves another app's window right behind it in front
-// and active, as closing any app's window does (#1689): AppKit would hand the keyboard to the app's
-// next window and bring it in front of that app. Chromium orders a closing window out before it
-// closes it, so the Dock's Hide All comes here too. A Little ilo window without the keyboard, as
-// the archive closes one and ⌘O, which gives the main window the keyboard first, leaves all as is.
 static void OrderLittleOut(NSWindow* self, SEL selector, id sender) {
   Browser* browser = BrowserOf(self);
   NSWindow* key = NSApp.keyWindow;
@@ -2235,32 +1820,26 @@ static void OrderLittleOut(NSWindow* self, SEL selector, id sender) {
     to = [NSRunningApplication runningApplicationWithProcessIdentifier:owner];
   }
   if (to) {
-    // Always, as the app needs macOS 15 (build.sh), but mac-syntax.yml compiles for macOS 11.
     if (@available(macOS 14, *)) {
       [NSApp yieldActivationToApplication:to];
       [to activateFromApplication:NSRunningApplication.currentApplication options:0];
     }
-    // Inactive, the app has no key window for AppKit to hand on from.
     [NSApp deactivate];
   }
   ((void (*)(id, SEL, id))g_order_out)(self, selector, sender);
   if (!to) {
     return;
   }
-  // Any of the app's windows AppKit brought in front anyway goes back behind that window.
   for (NSWindow* each in NSApp.orderedWindows) {
     if (BrowserOf(each) && each != self && each.visible && InFrontOf(each, behind)) {
       [each orderWindow:NSWindowBelow relativeTo:behind];
     }
   }
-  // check.sh reads this line.
   if (Checked()) {
     fprintf(stderr, "browser: little window gave way to %s\n", to.localizedName.UTF8String ?: "");
   }
 }
 
-// Little ilo windows order out through OrderLittleOut. They're Chromium's class, whose browser
-// windows all share it, so it's added once, and it passes the others on.
 static void WatchLittleOrderingOut(NSWindow* window) {
   const SEL selector = @selector(orderOut:);
   Class kind = window.class;
@@ -2275,15 +1854,11 @@ static void WatchLittleOrderingOut(NSWindow* window) {
   }
 }
 
-// NativeWidgetMacNSWindow's own, which a window not held goes on to, by selector.
 static IMP g_order_front;
 static IMP g_make_key_and_order_front;
 static IMP g_order_front_regardless;
 static IMP g_order_window;
 
-// A held window stays off screen whatever orders it in: Chromium shows a browser window as it makes
-// it, and again as it adds a tab, a link from another app's included, and a reopen from the Dock
-// or a second launch comes here too. Ordering out still goes through.
 static bool StaysHeld(NSWindow* window) {
   Browser* browser = BrowserOf(window);
   return browser && browser->held;
@@ -2317,8 +1892,6 @@ static void OrderHeldWindow(NSWindow* self,
   }
 }
 
-// Puts |replacement| in for |selector| on |kind|, keeping what it had in |original|. Chromium's
-// browser windows all share the class, so it's done once, and the others pass through.
 static void Replace(Class kind, SEL selector, IMP replacement, IMP* original) {
   if (class_getMethodImplementation(kind, selector) == replacement) {
     return;
@@ -2345,9 +1918,7 @@ void host_hold_window(void* ui_view) {
   Replace(kind, @selector(orderFrontRegardless), (IMP)OrderHeldFrontRegardless,
           &g_order_front_regardless);
   Replace(kind, @selector(orderWindow:relativeTo:), (IMP)OrderHeldWindow, &g_order_window);
-  // The core put it on screen as it made it, clear until its first frame.
   [window orderOut:nil];
-  // check.sh reads this line.
   if (Checked()) {
     fprintf(stderr, "browser: window held off screen\n");
   }
@@ -2366,29 +1937,16 @@ void host_show_window_behind(void* ui_view, void* above_ui_view) {
   ShowWindow(ui_view, above ? above->window : nil, false);
 }
 
-// Whether the window first run held is on, in the place of first run's (host_close_first_run).
 static bool g_took_first_runs_place;
 
-// The browser window a grow put under first run's, unseen until it takes the card's place and
-// comes to the front.
 static __weak NSWindow* g_under_first_run;
 
-// From host_grow_first_run: how long the content of the window that takes first run's place takes
-// to come in, which the overlays waiting over it take too.
 static double g_first_run_reveal = 0;
 
-// Its opacity while unseen: not none, as a window with none counts as hidden, and then GPUI
-// doesn't draw it nor Chromium its pages; and too little to see over any desktop.
 constexpr CGFloat kUnseen = 0.01;
 
-// What hears Chromium change the opacity of the window under first run's.
 static id g_under_watch;
 
-// Makes |window|, or none, the one under first run's, unseen. Chromium keeps a window it shows
-// clear until its compositor's first frame, then gives it back the opacity it had as the core
-// showed it, whole, which put it over the card for the rest of the grow (NativeWidgetNSWindowBridge
-// in Chromium 157). On that same call it posts the occlusion change, heard here at once, so the
-// window is unseen again before that frame is on screen.
 static void SetUnderFirstRun(NSWindow* window) {
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
   if (g_under_watch) {
@@ -2411,9 +1969,6 @@ static void SetUnderFirstRun(NSWindow* window) {
                                   }];
 }
 
-// check.sh reads these lines as |overlay| comes on screen over |window|. The shadow's window holds
-// the overlay's shape cut out of it, so off by any amount it shows what's under the overlay past
-// its edge (#2075).
 static void SayOverlayShown(const Overlay& overlay, NSWindow* window) {
   const NSRect content = [window contentRectForFrameRect:window.frame];
   const NSRect frame = overlay.window.frame;
@@ -2427,8 +1982,6 @@ static void SayOverlayShown(const Overlay& overlay, NSWindow* window) {
   fprintf(stderr, "browser: %s shown\n", overlay.name);
 }
 
-// The overlays waiting unseen over |window|, which has just taken first run's place, come in as
-// its content does, and the one shown takes the keyboard and the keys typed since it opened.
 static void RevealUnseenOverlays(NSWindow* window) {
   for (Overlay& overlay : g_overlays) {
     if (!std::exchange(overlay.unseen, false) || !overlay.shown || !overlay.over ||
@@ -2453,8 +2006,6 @@ static void RevealUnseenOverlays(NSWindow* window) {
   }
 }
 
-// Shows the window of |ui_view| in front with the keyboard, or right behind |above|, neither key
-// nor activating the app, and there all but transparent where |unseen|.
 static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
   Browser* browser = BrowserWithView(ui_view);
   if (!browser) {
@@ -2462,7 +2013,6 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
   }
   NSView* view = browser->ui_view;
   NSWindow* window = view.window;
-  // Shown already under first run's, drawn there through the grow: whole, and in front.
   if (window && window == g_under_first_run && !above) {
     SetUnderFirstRun(nil);
     window.alphaValue = 1;
@@ -2472,36 +2022,22 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
     return;
   }
   browser->window = window;
-  // The window first run held comes on at its frame whole, with none of AppKit's motion for a
-  // window ordered in: first run's card has just grown to that frame, or faded where it stood.
   if (browser->held) {
     window.animationBehavior = NSWindowAnimationBehaviorNone;
     g_took_first_runs_place = true;
   }
   browser->held = false;
-  // As the sidebar's side was told before there was a window (host_set_sidebar_right).
   PlaceTitlebarSide(browser);
   if (browser->little) {
     ToShownDesktop(browser, window);
-    // Its own motion, or none under Reduce Motion, rather than AppKit's for a new window.
     window.animationBehavior = NSWindowAnimationBehaviorNone;
-    // Closing it over another app's window, mid-grow too, leaves that app in front (#1692): the
-    // grow scales the frame view's layer and never orders the window out, so only a close does.
     WatchLittleOrderingOut(window);
   }
-  // Never drawn, but Mission Control and the Window menu name the window by it.
   window.title = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleName"];
-  // Under the UI's view, since the core keeps only the UI's and the page's views in its own.
-  // The system's look until the shell says its Space's.
   browser->material = WindowMaterial(view.bounds, SystemIsLight());
   [view addSubview:browser->material positioned:NSWindowBelow relativeTo:nil];
-  // Views keeps a new window clear until its compositor's first frame, which waits for the GPU
-  // process to start, though the UI's and the pages' views cover all of that compositor.
   window.alphaValue = unseen ? kUnseen : 1;
   if (g_launch_window && !above) {
-    // It takes the launch window's place, and its picture stays over the UI until the UI has
-    // drawn. The launch window itself can't stay over it: Chromium counts a covered window's
-    // pages as hidden, and they don't paint.
     window.animationBehavior = NSWindowAnimationBehaviorNone;
     CaptureLaunchWindow();
     if (g_launch_picture) {
@@ -2511,8 +2047,6 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
   WatchMenus();
   WatchMainWindow();
   WatchDisplayGone();
-  // Shown, the app hears whether it's the one the user is in: one shown behind another never
-  // becomes main, so it hears nothing else.
   __weak NSWindow* shown = window;
   dispatch_async(dispatch_get_main_queue(), ^{
     TellMain(shown, NSApp.active && shown.isMainWindow);
@@ -2521,16 +2055,12 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
   if (above) {
     [window orderWindow:NSWindowBelow relativeTo:above.windowNumber];
   } else {
-    // Before it's on screen, so its first frame is already the small one.
     if (browser->grows) {
       browser->grows = false;
       HoldLittleWindow(browser, window);
     }
-    // A launch the system hasn't activated by now asked it not to, and its window goes behind the
-    // app the user is in, without the keyboard, until the user comes to the app.
     if (g_awaiting_activation) {
       [window orderBack:nil];
-      // check.sh reads this line.
       if (g_launch_window) {
         fprintf(stderr, "browser: launched behind\n");
       }
@@ -2543,17 +2073,11 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
     RevealUnseenOverlays(window);
   }
 
-  // A click outside the command bar closes it first, so the click lands the way it would with
-  // the bar closed. Otherwise it only makes the browser window key again: the page doesn't take
-  // the click that activates its window.
   constexpr NSEventMask kMouseDown =
       NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
-  // The find bar and the offer stay open, and a click on their browser window takes the keyboard
-  // from them.
   static bool watching_clicks = false;
   if (!watching_clicks) {
     watching_clicks = true;
-    // Before the press reaches anything it could open a Little ilo window from.
     [NSEvent addLocalMonitorForEventsMatchingMask:kMouseDown | NSEventMaskKeyDown
                                           handler:^NSEvent*(NSEvent* event) {
                                             g_pressed_key = event.type == NSEventTypeKeyDown;
@@ -2569,12 +2093,6 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
                                                 break;
                                               }
                                               if (event.window == each->window) {
-                                                // A press on the window while its tab's dialog
-                                                // has the keyboard: the window takes it first, so
-                                                // the press lands as AppKit's first click wouldn't,
-                                                // and a page in another pane hears it and focuses
-                                                // its pane, as on Linux and Windows (#3210). A
-                                                // press that activated the app stays a first click.
                                                 if (NSApp.isActive &&
                                                     event.timestamp > g_active_since &&
                                                     !each->window.keyWindow &&
@@ -2590,19 +2108,11 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
                                                     each->offer.keyWindow) {
                                                   [each->window makeKeyWindow];
                                                 }
-                                                // A press in the window's content outside the
-                                                // UI's view is in a page, which becomes first
-                                                // responder without GPUI hearing.
                                                 NSView* content = each->window.contentView;
                                                 NSView* hit = [content.superview
                                                     hitTest:event.locationInWindow];
                                                 if (hit && [hit isDescendantOf:content] &&
                                                     ![hit isDescendantOf:each->ui_view]) {
-                                                  // The page in the pane beside a page's dialog,
-                                                  // which covers its own pane alone: the window
-                                                  // takes the keyboard first, so the press lands
-                                                  // and focuses that pane, as a press in a page
-                                                  // without a dialog does (#3231).
                                                   if (g_dialog_shown &&
                                                       g_dialog_over == each.get() &&
                                                       g_dialog.keyWindow &&
@@ -2631,8 +2141,6 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
                                             }
                                             for (int index = 0;
                                                  index < int(std::size(g_overlays)); index++) {
-                                              // Not one waiting unseen under first run's card
-                                              // for its window: the press is on the card.
                                               if (event.window != g_overlays[index].window &&
                                                   !g_overlays[index].unseen) {
                                                 host_dismiss_overlay(index);
@@ -2644,17 +2152,12 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
                                             if (event.window != g_capture) {
                                               DismissCapture();
                                             }
-                                            // Its dim covers its own browser window, so a click
-                                            // outside it is in another window.
                                             if (event.window != g_link_preview) {
                                               DismissLinkPreview();
                                             }
                                             return event;
                                           }];
   }
-  // A window resizes from its top left corner as often as its bottom right, and AppKit moves a
-  // child window only with its parent's bottom left. The block holds the entry, not the window,
-  // which it would keep from being freed once closed (#4540).
   if (!std::exchange(browser->resize_watched, true)) {
     id watch = [NSNotificationCenter.defaultCenter
         addObserverForName:NSWindowDidResizeNotification
@@ -2689,7 +2192,6 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
                   if (g_capture_shown && g_capture_over == browser) {
                     DismissCapture();
                   }
-                  // The UI moves its page with the window's (link_preview::page_moved).
                   if (g_link_preview_shown && g_link_preview_over == browser) {
                     [g_link_preview setFrame:browser->window.frame display:YES];
                   }
@@ -2702,7 +2204,6 @@ size_t host_screens(double* frames, size_t count) {
   NSScreen* main = NSScreen.screens.firstObject;
   NSScreen* first = WindowScreen();
   NSMutableArray<NSScreen*>* screens = [NSMutableArray arrayWithObject:first];
-  // With BROWSER_DISPLAY=builtin, the Mac's own alone, so no window opens over the other.
   if (strcmp(getenv("BROWSER_DISPLAY") ?: "", "builtin") != 0) {
     for (NSScreen* screen in NSScreen.screens) {
       if (screen != first) {
@@ -2713,7 +2214,6 @@ size_t host_screens(double* frames, size_t count) {
   for (size_t i = 0; i < MIN(count, (size_t)screens.count); i++) {
     const NSRect visible = screens[i].visibleFrame;
     frames[i * 4] = NSMinX(visible);
-    // AppKit's y runs up from the bottom of the main display, the core's down from its top.
     frames[i * 4 + 1] = NSHeight(main.frame) - NSMaxY(visible);
     frames[i * 4 + 2] = NSWidth(visible);
     frames[i * 4 + 3] = NSHeight(visible);
@@ -2721,13 +2221,9 @@ size_t host_screens(double* frames, size_t count) {
   return screens.count;
 }
 
-// Where drive.mm's pointer last was, which a driven run's pointer is, as its events move no real
-// one.
 NSPoint g_driven_pointer;
 bool g_driven_pointer_known = false;
 
-// The pointer on screen: the driven one in a driven run, which NSEvent.mouseLocation doesn't see,
-// so an overlay shown under it takes its clicks as under a hand's (#3387).
 static NSPoint Pointer() {
   return g_driven_pointer_known ? g_driven_pointer : NSEvent.mouseLocation;
 }
@@ -2769,7 +2265,6 @@ bool host_app_icon(const char* bundle_id, size_t size, uint8_t* rgba) {
 bool host_pointer(double* x, double* y) {
   const NSPoint point = Pointer();
   *x = point.x;
-  // AppKit's y runs up from the bottom of the main display, the core's down from its top.
   *y = NSHeight(NSScreen.screens.firstObject.frame) - point.y;
   return true;
 }
@@ -2797,7 +2292,6 @@ void host_cascaded(void* ui_view, double* x, double* y, double* width, double* h
   NSScreen* main = NSScreen.screens.firstObject;
   NSRect frame = window.frame;
   NSRect visible = (window.screen ?: WindowScreen()).visibleFrame;
-  // Where AppKit puts the next window, so both title bars show. The zero point leaves this one be.
   NSPoint top_left = [window cascadeTopLeftFromPoint:NSZeroPoint];
   if (top_left.x + NSWidth(frame) > NSMaxX(visible)) {
     top_left.x = NSMinX(visible);
@@ -2838,7 +2332,6 @@ bool host_has_window_material(void) {
 }
 
 void host_set_app_appearance(int appearance) {
-  // Chromium's pages follow NSApp's appearance, so prefers-color-scheme follows the choice too.
   NSApp.appearance = appearance == 1   ? [NSAppearance appearanceNamed:NSAppearanceNameAqua]
                      : appearance == 2 ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]
                                        : nil;
@@ -2857,7 +2350,6 @@ void host_activate(void* ui_view) {
     [window deminiaturize:nil];
   }
   [window makeKeyAndOrderFront:nil];
-  // Its find bar or offer takes the keyboard back if it had it, as when an overlay over it hides.
   if (NSWindow* over = KeyWindowOver(browser); over != window) {
     [over makeKeyWindow];
   }
@@ -2869,8 +2361,6 @@ void host_set_window_shown(void* ui_view, bool shown) {
     return;
   }
   NSWindow* window = browser->window;
-  // As it's ordered in, as Show All does before it activates one: a window ordered in outside a
-  // full-screen desktop stays on its own, which activating it then shows.
   if (shown && browser->little) {
     ToShownDesktop(browser, window);
   }
@@ -2894,7 +2384,6 @@ bool host_window_shown(void* ui_view) {
 
 static int (*g_dock_little)(void);
 static void (*g_dock_chosen)(int);
-// The engine's applicationDockMenu:, which ours calls first.
 static IMP g_engine_dock_menu;
 
 @interface DockItems : NSObject
@@ -2910,9 +2399,6 @@ static IMP g_engine_dock_menu;
 
 static DockItems* g_dock_items;
 
-// The engine's Dock menu, its profiles' items first, with ilo's in place of its commands: New
-// Window and New Incognito Window, as File's run them (the engine's open Chrome's windows), then
-// Little ilo's.
 static NSMenu* DockMenu(id delegate, SEL selector, NSApplication* app) {
   NSMenu* menu = g_engine_dock_menu
                      ? ((NSMenu * (*)(id, SEL, NSApplication*)) g_engine_dock_menu)(delegate,
@@ -2921,7 +2407,6 @@ static NSMenu* DockMenu(id delegate, SEL selector, NSApplication* app) {
   if (!menu) {
     menu = [[NSMenu alloc] initWithTitle:@""];
   }
-  // Where the engine's commands were, after the profiles' items, which it puts first.
   NSInteger at = menu.numberOfItems;
   const SEL command = NSSelectorFromString(@"commandFromDock:");
   for (NSInteger index = menu.numberOfItems - 1; index >= 0; index--) {
@@ -2940,7 +2425,6 @@ static NSMenu* DockMenu(id delegate, SEL selector, NSApplication* app) {
   };
   add(@"New Window", 3);
   add(@"New Incognito Window", 4);
-  // With Little ilo off (-1), none of its items.
   const int little = g_dock_little();
   if (little >= 0) {
     add(@"New Little Window", 0);
@@ -2990,12 +2474,10 @@ static NSStatusItem* g_little_status_item;
 
 static LittleStatusTarget* g_little_status_target;
 
-// The menu bar's Little ilo button, for drive.mm's statusitem; nil while it's off.
 NSStatusBarButton* HostLittleStatusButton() {
   return g_little_status_item.button;
 }
 
-// The Dock's menu has the Mac's New Little Window (host_add_dock_items).
 void host_set_little_task(const char* title, const char* arguments) {}
 
 void host_set_little_status_item(void (*clicked)(void)) {
@@ -3015,7 +2497,6 @@ void host_set_little_status_item(void (*clicked)(void)) {
   }
   NSStatusItem* item =
       [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
-  // A symbol is a template image, so the menu bar tints it as it does its own.
   NSImage* image = [NSImage imageWithSystemSymbolName:@"macwindow.badge.plus"
                              accessibilityDescription:@"New Little Window"];
   if (image) {
@@ -3069,8 +2550,6 @@ void host_watch_full_screen(void (*changed)(void* ui_view, bool entered)) {
 
 static bool (*g_swiped)(void* ui_view, double x, double y, bool back);
 
-// A swipe between pages at |in_window|, AppKit's point in |window|, whether its own or the
-// driver's; returns whether the UI took it.
 bool SwipeBetweenPages(NSWindow* window, NSPoint in_window, bool back) {
   Browser* browser = BrowserOf(window);
   if (!browser || !g_swiped) return false;
@@ -3082,9 +2561,6 @@ bool SwipeBetweenPages(NSWindow* window, NSPoint in_window, bool back) {
 
 void host_watch_swipes(bool (*swiped)(void* ui_view, double x, double y, bool back)) {
   g_swiped = swiped;
-  // macOS sends these only for the gesture System Settings set to swipe between pages, three
-  // fingers or a mouse's swipe, and Chrome's own window, which takes them, isn't ours. One to
-  // the right, deltaX > 0, goes back.
   [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskSwipe
                                         handler:^NSEvent*(NSEvent* event) {
                                           if (event.deltaX == 0) return event;
@@ -3103,13 +2579,8 @@ void host_watch_ui_keyboard(void (*left)(void* ui_view)) {
 void host_watch_option_taps(void (*tapped)(void* ui_view)) {
   static void (*g_tapped)(void* ui_view);
   g_tapped = tapped;
-  // ⌥ pressed and let go with nothing else between. A key, another modifier, a press or a scroll
-  // makes it part of something else: a shortcut, a typed character, an ⌥-click or a zoom.
   static bool alone = false;
   static NSEventModifierFlags held = 0;
-  // When the newest change of modifiers seen came. Chromium sends a key the page didn't use, ⌥
-  // among them, through the app again, as pressed and maybe after the next (redispatchKeyEvent:):
-  // taken as a second press, it would make ⌥ alone look held with something else.
   static NSTimeInterval seen = -1;
   constexpr NSEventMask kBetween = NSEventMaskKeyDown | NSEventMaskLeftMouseDown |
                                    NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown |
@@ -3135,8 +2606,6 @@ void host_watch_option_taps(void (*tapped)(void* ui_view)) {
                                      } else if (held == 0 && was == NSEventModifierFlagOption &&
                                                 alone) {
                                        alone = false;
-                                       // The browser window with the keyboard, not an
-                                       // overlay of it.
                                        if (Browser* browser = BrowserOf(NSApp.keyWindow)) {
                                          g_tapped((__bridge void*)browser->ui_view);
                                        }
@@ -3174,7 +2643,6 @@ void host_watch_active(void (*became_active)(void)) {
 }
 
 bool host_caret_blink(double* on, double* off) {
-  // AppKit's text views read these defaults, which have no API of their own; unset, they're 0.
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
   double period = [defaults doubleForKey:@"NSTextInsertionPointBlinkPeriod"];
   double shown = [defaults doubleForKey:@"NSTextInsertionPointBlinkPeriodOn"];
@@ -3199,7 +2667,6 @@ void host_watch_reduce_motion(void (*changed)(void)) {
 }
 
 bool host_twelve_hour_clock(void) {
-  // "j" is the locale's preferred hour, which follows the user's 24-hour switch; "a" is AM/PM.
   NSString* format = [NSDateFormatter dateFormatFromTemplate:@"j"
                                                      options:0
                                                       locale:NSLocale.autoupdatingCurrentLocale];
@@ -3226,8 +2693,6 @@ void host_make_default_browser(void (*answered)(void)) {
       answered();
     });
   };
-  // https only once the user has said yes for http, as Chrome does, so a user who keeps their
-  // browser is asked once.
   [workspace setDefaultApplicationAtURL:app
                    toOpenURLsWithScheme:@"http"
                       completionHandler:^(NSError* error) {
@@ -3241,14 +2706,10 @@ void host_make_default_browser(void (*answered)(void)) {
                                                                 done();
                                                               }];
                       }];
-  // From macOS 26.4, HTML files ask in a second dialog of Finder's, as Chrome found, so there the
-  // user picks the app for them in Finder.
   if (@available(macOS 26.4, *)) {
   } else {
     [workspace setDefaultApplicationAtURL:app toOpenContentType:UTTypeHTML completionHandler:nil];
   }
-  // The system's agent that asks can put its dialog behind the app's windows, where the user
-  // never sees it.
   NSString* asker = @"com.apple.coreservices.uiagent";
   for (NSRunningApplication* agent in
        [NSRunningApplication runningApplicationsWithBundleIdentifier:asker]) {
@@ -3310,8 +2771,6 @@ void host_forget_window(void* ui_view) {
     [NSEvent removeMonitor:browser->reveal_monitor];
     browser->reveal_monitor = nil;
   }
-  // The windows over it that stand alone, each hidden now, while the window is still the entry's,
-  // and their UI told, as when the user leaves them (#4540).
   if (g_site_controls_shown && g_site_controls_over == browser) {
     DismissSiteControls();
     host_hide_site_controls();
@@ -3323,7 +2782,6 @@ void host_forget_window(void* ui_view) {
   if (g_capture_shown && g_capture_over == browser) {
     DismissCapture();
   }
-  // The toast's buttons' monitor, which would wake the browser at every move of the pointer.
   if (g_toast_monitor && g_toast_over == browser) {
     host_toast_takes_clicks(false);
   }
@@ -3333,9 +2791,6 @@ void host_forget_window(void* ui_view) {
   [browser->watches removeAllObjects];
   [browser->material removeFromSuperview];
   browser->material = nil;
-  // The entry stays, as the observers made for it hold it and the driver counts windows by it,
-  // but nothing finds it by its window or view again, and they go. The app closes the find bar's,
-  // the offer's and the reveal's windows.
   browser->find_bar_shown = false;
   browser->offer_shown = false;
   browser->window = nil;
@@ -3377,7 +2832,6 @@ void host_set_overlay_elevation(int index,
   if (!overlay->shadow_layer) {
     return;
   }
-  // Already added, as the command bar is, whose level changes with where it shows.
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   overlay->shadow_layer.shadowOpacity = shadow_opacity;
@@ -3386,7 +2840,6 @@ void host_set_overlay_elevation(int index,
   overlay->outline_layer.shadowOpacity = outline_opacity;
   overlay->outline_layer.shadowRadius = outline_radius;
   [CATransaction commit];
-  // Drawn again at its next show, as its reach changed.
   [overlay->shadow setFrame:NSZeroRect display:NO];
 }
 
@@ -3403,12 +2856,7 @@ void host_add_overlay(int index, void* overlay_view, double radius, void (*dismi
   overlay.window = overlay.view.window;
   MakeOverlay(overlay.window);
   AddBlurAndShadow(overlay);
-  // The command bar grows and shrinks from its top with the rows. Until the frame at the new size
-  // lands, the last one stays as drawn at the top; scaled to the window, it stretched or squashed
-  // them.
   overlay.view.layer.contentsGravity = kCAGravityTopLeft;
-  // An overlay closes when the user leaves it: a click outside it, another window taking the
-  // keyboard, or switching apps.
   Overlay* each = &overlay;
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
   [center addObserverForName:NSApplicationDidResignActiveNotification
@@ -3417,8 +2865,6 @@ void host_add_overlay(int index, void* overlay_view, double radius, void (*dismi
                   usingBlock:^(NSNotification*) {
                     host_dismiss_overlay(index);
                   }];
-  // Chromium makes its window key by itself, such as when a page commits and its view replaces
-  // the one that had focus. That isn't the user leaving, so the overlay takes the keyboard back.
   [center addObserverForName:NSWindowDidBecomeKeyNotification
                       object:nil
                        queue:nil
@@ -3427,9 +2873,6 @@ void host_add_overlay(int index, void* overlay_view, double radius, void (*dismi
                     if (HostIsMenuWindow(window)) {
                       return;
                     }
-                    // Waiting unseen under first run's card, it stays for the window that takes
-                    // the card's place, and the card keeps the keyboard: what the user types is
-                    // held for the overlay until it's seen (#4540).
                     if (each->shown && each->unseen) {
                       NSWindow* card = (__bridge NSWindow*)host_first_run_window();
                       if (window == each->window && card) {
@@ -3441,18 +2884,9 @@ void host_add_overlay(int index, void* overlay_view, double radius, void (*dismi
                     if (each->shown && window == each->window) {
                       KeepFirstResponder(*each);
                     } else if (window == each->window) {
-                      // Hidden, or fading out after the UI hid it, and AppKit made it key anyway:
-                      // its panel class can become key, and what the user types would go to it
-                      // unseen. Its browser window takes the keyboard back, as on Windows (#2594).
                       KeyboardFromHidden(*each);
                     } else if (each->shown) {
-                      // What took the keyboard, for the next time an overlay is shown and deaf
-                      // (#1314): the release build's log is stderr alone.
                       if (browser == each->over || IsTabDialogOf(window, each->over)) {
-                        // A tab's dialog that shows under it, as a page's link comes to Chrome's
-                        // warning, is its window's too: the overlay keeps every key, and when it
-                        // closes the keyboard goes where it would have, the dialog's included
-                        // (#3209).
                         fprintf(stderr,
                                 "browser: %s takes the keyboard back from its window's %s\n",
                                 each->name, ClassName(window.firstResponder));
@@ -3465,8 +2899,6 @@ void host_add_overlay(int index, void* overlay_view, double radius, void (*dismi
                     } else if (index == 0 && !g_dialog_shown && browser &&
                                std::none_of(std::begin(g_overlays), std::end(g_overlays),
                                             [](const Overlay& other) { return other.shown; })) {
-                      // The same for the find bar and the offer, which the user left only by
-                      // clicking.
                       if (NSWindow* over = KeyWindowOver(browser); over != window) {
                         [over makeKeyWindow];
                       }
@@ -3474,8 +2906,6 @@ void host_add_overlay(int index, void* overlay_view, double radius, void (*dismi
                   }];
 }
 
-// A hidden overlay made key gives the keyboard to the browser window it showed over, if that's still
-// open, as host_hide_overlay does.
 static void KeyboardFromHidden(const Overlay& overlay) {
   Browser* over = overlay.over;
   if (!over || std::none_of(g_browsers.begin(), g_browsers.end(),
@@ -3486,9 +2916,6 @@ static void KeyboardFromHidden(const Overlay& overlay) {
   [KeyWindowOver(over) makeKeyWindow];
 }
 
-// For the driver: overlay |name|'s window is made key at its next hide, in the turn its fade out
-// starts, as AppKit can make a fading one key. A fade can be 110 ms, too short for a driver command
-// to land in it every time. Says whether there is one.
 bool HostMakeOverlayKey(const char* name) {
   for (Overlay& overlay : g_overlays) {
     if (overlay.window && strcmp(overlay.name, name) == 0) {
@@ -3506,7 +2933,6 @@ void host_set_overlay_shape(int index, const double* corners, size_t count) {
   }
   overlay->corners.assign(corners, corners + 3 * count);
   MaskOverlayBlur(*overlay);
-  // Drawn again at its next show.
   [overlay->shadow setFrame:NSZeroRect display:NO];
 }
 
@@ -3517,7 +2943,6 @@ void host_set_overlay_radius(int index, double radius) {
   }
   overlay->radius = radius;
   MaskOverlayBlur(*overlay);
-  // Drawn again at its next show.
   [overlay->shadow setFrame:NSZeroRect display:NO];
 }
 
@@ -3525,16 +2950,11 @@ void host_set_overlays_still(bool still) {
   g_overlays_still = still;
 }
 
-// |overlay| at the size it grows from, about its growth point, as a sublayer transform of
-// |container|'s layer: the one holding its blur and drawing, or its shadow's, whose window reaches
-// |inset| past it on each side. At its size under Reduce Motion.
 static CATransform3D ShrunkOverlay(const Overlay& overlay, NSView* container, double inset) {
   CALayer* layer = container.layer;
   const NSSize size = container.bounds.size;
   const double grow_x = overlay.grow_x + inset;
   const double grow_y = overlay.grow_y + inset;
-  // A sublayer transform applies about the layer's anchor point, which AppKit puts at a view's
-  // bottom left, and y goes up unless the view is flipped.
   const double x = grow_x - layer.anchorPoint.x * size.width;
   const double y = (container.isFlipped ? grow_y : size.height - grow_y) -
                    layer.anchorPoint.y * size.height;
@@ -3544,24 +2964,16 @@ static CATransform3D ShrunkOverlay(const Overlay& overlay, NSView* container, do
   return CATransform3DTranslate(shrunk, -x, -y, 0);
 }
 
-// Takes |overlay|'s shadow off screen as the overlay goes; its show puts it back. At alpha 0 it
-// showed nothing but stayed ordered in over the page, over the panels that show there later, such
-// as the mini bar (#3871).
 static void TakeOffShadow(Overlay& overlay) {
   [overlay.shadow.parentWindow removeChildWindow:overlay.shadow];
   [overlay.shadow orderOut:nil];
 }
 
-// Grows |overlay| in about its growth point, its blur, drawing and shadow together, as NSPopover
-// does, with its shadow fading in alongside.
 static void GrowOverlay(Overlay& overlay) {
   NSView* container = overlay.view.superview;
   container.wantsLayer = YES;
   CALayer* layer = container.layer;
-  // The shadow, and the overlay's shape cut out of it, grow with the overlay, or they'd stand at
-  // full size round the small overlay, the page showing through all of that shape (#2084).
   NSView* shadow = overlay.shadow.contentView;
-  // Shown again while it shrank away.
   for (CALayer* each in @[ layer, shadow.layer ]) {
     [each removeAnimationForKey:@"shrink"];
   }
@@ -3596,13 +3008,10 @@ static void GrowOverlay(Overlay& overlay) {
       completionHandler:nil];
 }
 
-// Fades |overlay| out, shrinking it back to its growth point if it shrinks, then takes it off
-// |parent|.
 static void ShrinkOverlay(Overlay& overlay, NSWindow* parent) {
   CALayer* layer = overlay.view.superview.layer;
   NSView* shadow = overlay.shadow.contentView;
   NSWindow* window = overlay.window;
-  // What it shows stays, and the clicks go through it to what's under it.
   window.ignoresMouseEvents = YES;
   Overlay* shrinking = &overlay;
   [CATransaction begin];
@@ -3624,7 +3033,6 @@ static void ShrinkOverlay(Overlay& overlay, NSWindow* parent) {
   CABasicAnimation* shrink = [CABasicAnimation animationWithKeyPath:@"sublayerTransform"];
   shrink.toValue =
       [NSValue valueWithCATransform3D:ShrunkOverlay(overlay, overlay.view.superview, 0)];
-  // Its shadow shrinks with it, as it grew.
   CABasicAnimation* shrink_shadow = [CABasicAnimation animationWithKeyPath:@"sublayerTransform"];
   shrink_shadow.toValue =
       [NSValue valueWithCATransform3D:ShrunkOverlay(overlay, shadow, overlay.reach())];
@@ -3633,7 +3041,6 @@ static void ShrinkOverlay(Overlay& overlay, NSWindow* parent) {
   for (CABasicAnimation* animation in @[ shrink, shrink_shadow, fade ]) {
     animation.duration = seconds;
     animation.timingFunction = timing;
-    // Held at its end until the window goes, so it doesn't come back for a frame.
     animation.fillMode = kCAFillModeForwards;
     animation.removedOnCompletion = NO;
   }
@@ -3703,14 +3110,12 @@ void host_show_overlay(int index,
   overlay->top = top;
   overlay->width = width;
   if (overlay->shown && overlay->over == browser) {
-    // Such as ⌘L while the command bar is open over the URL field: it moves without going.
     if (!moved) {
       [overlay->window makeKeyAndOrderFront:nil];
       ReleaseKeys(overlay->window);
       return;
     }
   } else {
-    // One overlay at a time, as one has the keyboard.
     for (int other = 0; other < int(std::size(g_overlays)); other++) {
       if (other != index) {
         host_dismiss_overlay(other);
@@ -3724,13 +3129,9 @@ void host_show_overlay(int index,
     overlay->keyboard_from = IsTabDialogOf(key, browser) ? key : nil;
     HoldKeys(overlay->window);
   }
-  // The window still holds what it drew when it last closed, such as the previous query. It goes
-  // on screen once the UI has drawn it as it is now, which can't happen while the UI is still
-  // handling the shortcut that opened it.
   overlay->shows_queued++;
   dispatch_async(dispatch_get_main_queue(), ^{
     overlay->shows_queued--;
-    // However the block ends.
     GrowAfterShows grow_after;
     if (!overlay->shown) {
       ReleaseKeys(overlay->window);
@@ -3749,34 +3150,26 @@ void host_show_overlay(int index,
       frame = NSMakeRect(NSMinX(content) + left, NSMaxY(content) - top - height,
                          fmin(width, NSWidth(content) - left - 8), height);
     }
-    // At its new size before it draws, so it draws once.
     [overlay->window setFrame:frame display:NO];
     [overlay->view.layer setNeedsDisplay];
     [overlay->view.layer displayIfNeeded];
     PlaceOverlayShadow(*overlay);
     overlay->shadow.alphaValue = 1;
-    // Last shown over a window on another desktop, such as a full-screen one that ⌘N's opened
-    // from, it would take macOS back there as it comes on screen.
     ToActiveSpace(overlay->window);
     ToActiveSpace(overlay->shadow);
     if (overlay->shadow.parentWindow != window) {
       [overlay->shadow.parentWindow removeChildWindow:overlay->shadow];
       AddOver(window, overlay->shadow);
     }
-    // Still on another browser window as it shrinks away from there.
     if (overlay->window.parentWindow && overlay->window.parentWindow != window) {
       [overlay->window.parentWindow removeChildWindow:overlay->window];
     }
-    // Over a browser window under first run's card, or held behind it, as the bar first run's end
-    // opens at its press: drawn and placed there, but unseen, neither key nor taking clicks, and
-    // the keys typed meanwhile held for it, until that window takes the card's place.
     const bool unseen = browser->held || window == g_under_first_run;
     overlay->unseen = unseen;
     overlay->window.ignoresMouseEvents = unseen;
     if (unseen) {
       overlay->shadow.alphaValue = 0;
     }
-    // Shown again while it faded from a fold.
     [NSAnimationContext
         runAnimationGroup:^(NSAnimationContext* context) {
           context.duration = 0;
@@ -3802,18 +3195,14 @@ void host_set_overlay_height(int index, double height) {
   if (!overlay) {
     return;
   }
-  // After the UI's update that asked, since the overlay draws at its new size here.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (NSHeight(overlay->window.frame) == height) {
       return;
     }
     NSRect frame = overlay->window.frame;
-    // Keeping its top edge, so the rows grow down from the input.
     [overlay->window
         setFrame:NSMakeRect(NSMinX(frame), NSMaxY(frame) - height, NSWidth(frame), height)
          display:NO];
-    // A shaped overlay's mask is drawn at the window's size, so a taller one, such as the Boost
-    // editor's with Advanced open, would stretch the old one over it.
     if (!overlay->corners.empty()) {
       MaskOverlayBlur(*overlay);
     }
@@ -3830,7 +3219,6 @@ void host_hide_overlay(int index) {
     return;
   }
   overlay->shown = false;
-  // Its tooltip goes with it, at once, not left over the page as it fades.
   if (g_tooltip_shown && g_tooltip_overlay == index) {
     host_hide_tooltip(0);
     if (g_tooltip_away) {
@@ -3860,7 +3248,6 @@ void host_dismiss_overlay(int index) {
     return;
   }
   host_hide_overlay(index);
-  // Posted: the UI may be handling the event that closed the overlay.
   if (void (*dismissed)(void) = overlay->dismissed) {
     dispatch_async(dispatch_get_main_queue(), ^{
       dismissed();
@@ -3868,10 +3255,7 @@ void host_dismiss_overlay(int index) {
   }
 }
 
-// The window the folds fly in, over the browser window's content, which clicks go through.
 NSWindow* g_fold_window = nil;
-// The layer they fly in, whose points go down from the top left, as the UI's do. AppKit keeps the
-// geometry of a view's own layer, so a flip set there doesn't hold.
 CALayer* g_fold_layer = nil;
 int g_folds_flying = 0;
 
@@ -3934,7 +3318,6 @@ bool host_fold_overlay(int index,
     g_fold_layer.frame = g_fold_window.contentView.bounds;
     [CATransaction commit];
     [g_fold_window orderFront:nil];
-    // The bar stays over its plate as its drawing fades, so the plate shows through it.
     [window orderWindow:NSWindowAbove relativeTo:g_fold_window.windowNumber];
     const CGRect start = CGRectMake(NSMinX(bar) - NSMinX(content), NSMaxY(content) - NSMaxY(bar),
                                     NSWidth(bar), NSHeight(bar));
@@ -3948,7 +3331,6 @@ bool host_fold_overlay(int index,
     plate.cornerRadius = overlay->radius;
     plate.cornerCurve = kCACornerCurveContinuous;
     plate.backgroundColor = start_fill;
-    // The bar's shadow, which the plate takes as the bar's own window of it goes.
     plate.shadowColor = NSColor.blackColor.CGColor;
     plate.shadowOpacity = overlay->shadow_opacity;
     plate.shadowRadius = overlay->shadow_radius;
@@ -3983,7 +3365,6 @@ bool host_fold_overlay(int index,
     group.animations = animations;
     group.duration = duration;
     group.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.2:0.8:0.2:1];
-    // Held at its end until it goes, so it doesn't jump back for a frame.
     group.fillMode = kCAFillModeForwards;
     group.removedOnCompletion = NO;
     [plate addAnimation:group forKey:@"fold"];
@@ -3992,7 +3373,6 @@ bool host_fold_overlay(int index,
     CGColorRelease(start_fill);
     CGColorRelease(end_fill);
   }
-  // Its drawing fades where it is, and the clicks go through it meanwhile.
   window.ignoresMouseEvents = YES;
   Overlay* folding = overlay;
   [NSAnimationContext
@@ -4020,8 +3400,6 @@ bool host_fold_overlay(int index,
 
 void host_take_overlay_keyboard(int index) {
   Overlay* overlay = OverlayAt(index);
-  // Not yet on screen, or unseen under first run's card, it takes the keyboard as it goes there
-  // (RevealUnseenOverlays).
   if (!overlay || !overlay->shown || overlay->unseen || !overlay->window.visible ||
       !NSApp.active) {
     return;
@@ -4030,7 +3408,6 @@ void host_take_overlay_keyboard(int index) {
     KeepFirstResponder(*overlay);
     return;
   }
-  // ilo's menu over it has the keyboard, or another window took it, which closed the overlay.
   NSWindow* key = NSApp.keyWindow;
   if (key && (HostIsMenuWindow(key) || BrowserOf(key) != overlay->over)) {
     return;
@@ -4046,7 +3423,6 @@ void host_hold_keys(void) {
 }
 
 void host_release_held_keys(void) {
-  // Unless a bar opened since, which holds them for itself.
   if (g_holding_keys && !g_keys_for) {
     ReleaseKeys(nil);
   }
@@ -4062,7 +3438,6 @@ void host_add_find_bar(void* ui_view, void* find_bar_view, double right, double 
   browser->find_bar_right = right;
   browser->find_bar_top = top;
   MakeOverlay(browser->find_bar);
-  // The UI draws the bar's rounded shape, which a borderless window's shadow takes.
   browser->find_bar.styleMask = NSWindowStyleMaskBorderless;
   browser->find_bar.hasShadow = YES;
 }
@@ -4078,7 +3453,6 @@ void host_show_find_bar(void* ui_view, bool keyboard) {
     browser->offer_keyboard = false;
   }
   if (browser->find_bar_shown) {
-    // Once it's on screen. Until then, it takes the keyboard as it goes on.
     if (keyboard && find_bar.visible) {
       [find_bar makeKeyAndOrderFront:nil];
       ReleaseKeys(find_bar);
@@ -4091,7 +3465,6 @@ void host_show_find_bar(void* ui_view, bool keyboard) {
   if (keyboard) {
     HoldKeys(find_bar);
   }
-  // As the command bar does: it goes on screen once it has drawn what it shows now.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!browser->find_bar_shown) {
       ReleaseKeys(find_bar);
@@ -4103,7 +3476,6 @@ void host_show_find_bar(void* ui_view, bool keyboard) {
     PlaceFindBar(browser);
     AddOver(browser->window, find_bar);
     if (browser->find_bar_keyboard) {
-      // From the command bar too, which closes.
       [find_bar makeKeyAndOrderFront:nil];
       ReleaseKeys(find_bar);
     } else {
@@ -4151,7 +3523,6 @@ void host_add_offer(void* ui_view, void* offer_view, double right, double top) {
   browser->offer_right = right;
   browser->offer_top = top;
   MakeOverlay(browser->offer);
-  // The UI draws the card's rounded shape, which a borderless window's shadow takes.
   browser->offer.styleMask = NSWindowStyleMaskBorderless;
   browser->offer.hasShadow = YES;
 }
@@ -4163,7 +3534,6 @@ void host_show_offer(void* ui_view) {
   }
   browser->offer_shown = true;
   NSWindow* offer = browser->offer;
-  // As the find bar does: it goes on screen once it has drawn what it shows now.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!browser->offer_shown) {
       return;
@@ -4174,7 +3544,6 @@ void host_show_offer(void* ui_view) {
     PlaceOffer(browser);
     AddOver(browser->window, offer);
     RaiseOverlays(browser, offer);
-    // The core reports an offer when it comes, which can be while a dialog covers the window.
     if (g_dialog_shown && g_dialog_over == browser && g_dialog.visible) {
       [g_dialog orderWindow:NSWindowAbove relativeTo:offer.windowNumber];
     }
@@ -4228,7 +3597,6 @@ void host_add_hud(void* hud_view, double right, double top, double margin) {
   g_hud_margin = margin;
   MakeOverlay(g_hud);
   g_hud.styleMask = NSWindowStyleMaskBorderless;
-  // The HUD draws its pill's shadow, which grows and shrinks with it.
   g_hud.hasShadow = NO;
   g_hud.ignoresMouseEvents = YES;
 }
@@ -4241,7 +3609,6 @@ void host_show_hud(void* ui_view) {
   g_hud_shown = true;
   g_hud_over = browser;
   const unsigned change = ++g_hud_changes;
-  // As the find bar does, once it has drawn what it shows now, which may be narrower than before.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (change != g_hud_changes) {
       return;
@@ -4266,7 +3633,6 @@ void host_hide_hud() {
     return;
   }
   g_hud_shown = false;
-  // Cancels a show still waiting for the HUD to draw.
   ++g_hud_changes;
   [g_hud.parentWindow removeChildWindow:g_hud];
   [g_hud orderOut:nil];
@@ -4295,8 +3661,6 @@ void host_show_drop_targets(void* ui_view) {
   }
   g_drop_targets_shown = true;
   g_drop_targets_over = browser;
-  // After the UI's update that asked, since the window draws here: at the content's frame, before
-  // it shows, since it keeps the last frame it drew.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_drop_targets_shown || g_drop_targets_over != browser ||
         g_drop_targets.parentWindow) {
@@ -4325,12 +3689,7 @@ void host_add_dialog(void* dialog_view) {
   g_dialog_view = (__bridge NSView*)dialog_view;
   g_dialog = g_dialog_view.window;
   MakeOverlay(g_dialog);
-  // Titled, as GPUI made it, so its corners are the browser window's. It draws the dim over all
-  // of the browser window, which has its own shadow.
   g_dialog.hasShadow = NO;
-  // The dialog is answered before anything else, as an alert is. Chromium makes its window key by
-  // itself, such as when a page commits, and the dialog takes the keyboard back. A page's dialog
-  // holds only its tab, so another window may take the keyboard, and the dialog leaves.
   [NSNotificationCenter.defaultCenter
       addObserverForName:NSWindowDidBecomeKeyNotification
                   object:nil
@@ -4363,16 +3722,13 @@ void host_show_dialog(void* ui_view, double x, double y, double width, double he
     if (g_dialog_over != browser) {
       return;
     }
-    // The card or pane it's over moved, such as when the sidebar hid.
     [g_dialog setFrame:DialogFrame(browser) display:YES];
     if (!keyboard) {
-      // At rest: the browser window keeps the keyboard for the page beside, through a resize too.
       g_dialog_lent = true;
       if (g_dialog.isKeyWindow) {
         [browser->window makeKeyWindow];
       }
     } else if (g_dialog_lent) {
-      // Live again, its pane focused: it takes the keyboard back, unless another window has it.
       g_dialog_lent = false;
       if (browser->window.isKeyWindow) {
         [g_dialog makeKeyWindow];
@@ -4385,8 +3741,6 @@ void host_show_dialog(void* ui_view, double x, double y, double width, double he
   g_dialog_leaving = false;
   g_dialog.ignoresMouseEvents = NO;
   g_dialog_over = browser;
-  // After the UI's update that asked, since the window draws here: at its frame, before it shows,
-  // since it keeps the last frame it drew.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_dialog_shown) {
       return;
@@ -4413,7 +3767,6 @@ void host_hide_dialog(void) {
   g_dialog_leaving = false;
   g_dialog.ignoresMouseEvents = NO;
   Browser* browser = g_dialog_over;
-  // Unless another window took the keyboard, such as from a page's dialog.
   const bool key = g_dialog.isKeyWindow || !NSApp.keyWindow;
   [browser->window removeChildWindow:g_dialog];
   [g_dialog orderOut:nil];
@@ -4443,10 +3796,7 @@ void host_add_site_controls(void* view, void (*dismissed)(void)) {
   overlay.view = g_site_controls_view;
   overlay.window = g_site_controls;
   AddBlurAndShadow(overlay);
-  // Until the frame at a new height lands, the last one stays as drawn at the top.
   g_site_controls_view.layer.contentsGravity = kCAGravityTopLeft;
-  // They close when the user leaves them, as the command bar does: a click outside them (the
-  // browser window's click monitor), another window taking the keyboard, or switching apps.
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
   [center addObserverForName:NSApplicationDidResignActiveNotification
                       object:nil
@@ -4454,8 +3804,6 @@ void host_add_site_controls(void* view, void (*dismissed)(void)) {
                   usingBlock:^(NSNotification*) {
                     DismissSiteControls();
                   }];
-  // Chromium makes its window key by itself, such as when a page commits. That isn't the user
-  // leaving, so they take the keyboard back.
   [center addObserverForName:NSWindowDidBecomeKeyNotification
                       object:nil
                        queue:nil
@@ -4481,22 +3829,19 @@ void host_set_site_controls_shape(const double* corners, size_t count) {
 
 namespace {
 
-// The blur and the shadow in the Site Controls' shape at their window's size now.
 void ShapeSiteControls() {
   Overlay& overlay = g_site_controls_overlay;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   overlay.blur.frame = overlay.view.frame;
-  // At its full size while it's placed, as a transform would scale the new frame.
   overlay.shadow_layer.superlayer.affineTransform = CGAffineTransformIdentity;
   [CATransaction commit];
   MaskOverlayBlur(overlay);
-  // Drawn again at the new shape.
   [overlay.shadow setFrame:NSZeroRect display:NO];
   PlaceOverlayShadow(overlay);
 }
 
-}  // namespace
+}
 
 void host_show_site_controls(void* ui_view, double left, double top, double width, double height) {
   Browser* browser = BrowserWithView(ui_view);
@@ -4512,8 +3857,6 @@ void host_show_site_controls(void* ui_view, double left, double top, double widt
   g_site_controls_left = left;
   g_site_controls_top = top;
   g_site_controls.ignoresMouseEvents = NO;
-  // As the command bar does: on screen once the UI has drawn it as it is now, which it can't while
-  // it handles the press that opened it.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_site_controls_shown || g_site_controls_released || g_site_controls_over != browser) {
       return;
@@ -4526,7 +3869,6 @@ void host_show_site_controls(void* ui_view, double left, double top, double widt
     [g_site_controls_view.layer setNeedsDisplay];
     [g_site_controls_view.layer displayIfNeeded];
     ShapeSiteControls();
-    // They come in from nothing, as the UI's frames say (host_site_controls_drew).
     overlay.blur.alphaValue = 0;
     overlay.shadow.alphaValue = 0;
     if (overlay.shadow.parentWindow != window) {
@@ -4535,14 +3877,12 @@ void host_show_site_controls(void* ui_view, double left, double top, double widt
     }
     AddOver(window, g_site_controls);
     [g_site_controls makeKeyAndOrderFront:nil];
-    // check.sh reads these lines.
     fprintf(stderr, "browser: site controls at %g %g %g %g\n", left, top, width, height);
     fprintf(stderr, "browser: site controls shown\n");
   });
 }
 
 void host_set_site_controls_height(double height) {
-  // After the UI's update that asked, since they draw at their new size here.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_site_controls_shown || NSHeight(g_site_controls.frame) == height) {
       return;
@@ -4559,14 +3899,12 @@ void host_set_site_controls_height(double height) {
 }
 
 void host_site_controls_drew(double scale, double opacity, double x, double y) {
-  // Posted, so the blur and the shadow take the frame the UI is drawing now.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_site_controls_shown) {
       return;
     }
     Overlay& overlay = g_site_controls_overlay;
     const NSRect full = overlay.view.frame;
-    // From the window's top left to AppKit's bottom left.
     const double up = NSHeight(full) - y;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -4574,11 +3912,9 @@ void host_site_controls_drew(double scale, double opacity, double x, double y) {
         NSMakeRect(NSMinX(full) + x * (1 - scale), NSMinY(full) + up * (1 - scale),
                    NSWidth(full) * scale, NSHeight(full) * scale);
     overlay.blur.alphaValue = opacity;
-    // Scaled about the same point of the shadow's window, which reaches past the panel's.
     CALayer* holder = overlay.shadow_layer.superlayer;
     const double reach = overlay.reach();
     const CGPoint about = CGPointMake(reach + x, reach + up);
-    // Its middle, which a layer's transform scales about.
     const CGPoint middle = holder.position;
     holder.affineTransform =
         CGAffineTransformMake(scale, 0, 0, scale, (1 - scale) * (about.x - middle.x),
@@ -4618,8 +3954,6 @@ void* host_add_link_preview(void* view, void (*dismissed)(void)) {
   g_link_preview = g_link_preview_view.window;
   g_link_preview_dismissed = dismissed;
   MakeOverlay(g_link_preview);
-  // Titled, as GPUI made it, so its corners are the browser window's, as the dialog's are. It
-  // draws the dim over all of the browser window, which has its own shadow.
   g_link_preview.hasShadow = NO;
   g_link_preview_page = [[HostPageHolder alloc] initWithFrame:g_link_preview_view.frame];
   g_link_preview_page.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -4627,9 +3961,6 @@ void* host_add_link_preview(void* view, void (*dismissed)(void)) {
   [g_link_preview_view.superview addSubview:g_link_preview_page
                                  positioned:NSWindowAbove
                                  relativeTo:g_link_preview_view];
-  // Chromium makes its window key by itself, such as when a page commits. That isn't the user
-  // leaving, so the preview takes the keyboard back; another window becoming key is. Switching
-  // apps isn't: the preview stays, as closing it would close its page.
   [NSNotificationCenter.defaultCenter
       addObserverForName:NSWindowDidBecomeKeyNotification
                   object:nil
@@ -4662,10 +3993,7 @@ void host_show_link_preview(void* ui_view) {
   g_link_preview_released = false;
   g_link_preview_over = browser;
   g_link_preview.ignoresMouseEvents = NO;
-  // The page comes in with the UI's first frame (host_link_preview_drew).
   g_link_preview_page.alphaValue = 0;
-  // As the dialog does: on screen at the browser window's frame once the UI has drawn it as it is
-  // now, which it can't while it handles the click that opened it.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_link_preview_shown || g_link_preview_released || g_link_preview_over != browser) {
       return;
@@ -4676,7 +4004,6 @@ void host_show_link_preview(void* ui_view) {
     [g_link_preview_view.layer displayIfNeeded];
     AddOver(window, g_link_preview);
     [g_link_preview makeKeyAndOrderFront:nil];
-    // check.sh reads this line.
     fprintf(stderr, "browser: link preview shown\n");
   });
 }
@@ -4687,19 +4014,14 @@ void host_link_preview_drew(double left,
                             double height,
                             double radius,
                             double opacity) {
-  // Posted, so the page takes the frame the UI is drawing now.
   dispatch_async(dispatch_get_main_queue(), ^{
     NSView* page = g_link_preview_page.subviews.firstObject;
     if (!g_link_preview_shown || !page || NSWidth(page.frame) <= 0 || NSHeight(page.frame) <= 0) {
       return;
     }
-    // The page is laid out at its frame at rest, and drawn at the UI's frame by the holder's
-    // sublayer transform, as relayout on each frame would make the page draw again.
     CALayer* layer = g_link_preview_page.layer;
     const NSRect rest = page.frame;
     const NSSize size = g_link_preview_page.bounds.size;
-    // A layer's y goes up unless its geometry is flipped, and the transform applies about its
-    // anchor point.
     const bool down = layer.geometryFlipped;
     auto up = [&](double y, double height) { return down ? y : size.height - y - height; };
     const double scale_x = width / NSWidth(rest);
@@ -4716,8 +4038,6 @@ void host_link_preview_drew(double left,
                                   ? CATransform3DIdentity
                                   : CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0),
                                                        scale_x, scale_y, 1);
-    // The page's corners as drawn, before the transform scales them: the preview's own at rest,
-    // the window's page's as it grows into the tab's place, so it lands with them.
     page.layer.cornerRadius = 2 * radius / (scale_x + scale_y);
     [CATransaction commit];
     g_link_preview_page.alphaValue = opacity;
@@ -4755,10 +4075,8 @@ void host_add_capture(void* view, void (*dismissed)(void)) {
   g_capture_dismissed = dismissed;
   g_capture_cursor = CameraCursor();
   MakeOverlay(g_capture);
-  // The UI draws the page's rounded card, which the browser window's shadow is already under.
   g_capture.styleMask = NSWindowStyleMaskBorderless;
   g_capture.hasShadow = NO;
-  // GPUI keeps its pointer in cursor rects, which would put the arrow back over the camera.
   [g_capture disableCursorRects];
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
   [center addObserverForName:NSApplicationDidResignActiveNotification
@@ -4767,8 +4085,6 @@ void host_add_capture(void* view, void (*dismissed)(void)) {
                   usingBlock:^(NSNotification*) {
                     DismissCapture();
                   }];
-  // Chromium makes its window key by itself, such as when a page commits. That isn't the user
-  // leaving, so Capture takes the keyboard back.
   [center addObserverForName:NSWindowDidBecomeKeyNotification
                       object:nil
                        queue:nil
@@ -4798,8 +4114,6 @@ void host_show_capture(void* ui_view, double left, double top, double width, dou
   g_capture_shown = true;
   g_capture_over = browser;
   g_capture_camera = true;
-  // As the dialog does: on screen once the UI has drawn the picture of the page it covers, so the
-  // page doesn't flash between.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_capture_shown || g_capture_over != browser || g_capture.parentWindow) {
       return;
@@ -4823,7 +4137,6 @@ void host_show_capture(void* ui_view, double left, double top, double width, dou
                                        }
                                        return event;
                                      }];
-    // check.sh reads this line.
     fprintf(stderr, "browser: capture shown at %g %g %g %g\n", left, top, width, height);
   });
 }
@@ -4859,13 +4172,10 @@ void host_hide_capture(void) {
 
 namespace {
 
-// host_copy's pasteboard: the clipboard, which in a driven run is the driver's own (drive.mm), so
-// checks never touch the user's clipboard, and the driver's pasteboard command reads what's copied.
 NSPasteboard* CopyPasteboard() {
   return NSPasteboard.generalPasteboard;
 }
 
-// A capture's name, for when it was taken, as macOS names a screenshot.
 NSString* CaptureName() {
   NSDateFormatter* format = [[NSDateFormatter alloc] init];
   format.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
@@ -4873,7 +4183,7 @@ NSString* CaptureName() {
   return [[format stringFromDate:NSDate.date] stringByAppendingString:@".png"];
 }
 
-}  // namespace
+}
 
 void host_capture_name(char* name, size_t capacity) {
   if (capacity) {
@@ -4885,7 +4195,6 @@ void host_copy_png(const uint8_t* png, size_t size) {
   NSPasteboard* pasteboard = CopyPasteboard();
   [pasteboard clearContents];
   [pasteboard setData:[NSData dataWithBytes:png length:size] forType:NSPasteboardTypePNG];
-  // check.sh reads this line: what the pasteboard holds now, and which one it is.
   fprintf(stderr, "browser: pasteboard png %lu bytes, %s\n",
           (unsigned long)[pasteboard dataForType:NSPasteboardTypePNG].length,
           [pasteboard.name isEqualToString:NSPasteboardNameGeneral] ? "general" : "private");
@@ -4899,8 +4208,6 @@ bool host_desktop_picture(void* context,
   if (!image) {
     return false;
   }
-  // Drawn at the display's size in pixels, filling it as the desktop does, so a 6K picture isn't
-  // encoded whole.
   NSSize points = screen.frame.size;
   CGFloat scale = screen.backingScaleFactor;
   NSInteger width = (NSInteger)(points.width * scale), height = (NSInteger)(points.height * scale);
@@ -4962,7 +4269,6 @@ void host_share_png(const uint8_t* png,
                     double width,
                     double height,
                     bool messages) {
-  // Shared as a file, so what takes it gets the capture's name, in a folder of its own.
   NSString* folder = [NSTemporaryDirectory()
       stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
   [NSFileManager.defaultManager createDirectoryAtPath:folder
@@ -4990,15 +4296,11 @@ void host_share_png(const uint8_t* png,
   fprintf(stderr, "browser: capture share menu shown\n");
 }
 
-// Lets the mouse through the toast's window, unless it has buttons and the pointer, at |screen|, is
-// on its plate. |event| is the number of the move that put it there, or -1 for none.
 void PlaceToastClicks(NSPoint screen, NSInteger event = -1) {
   NSPoint at = [g_toast convertPointFromScreen:screen];
   at.y = NSHeight(g_toast.frame) - at.y;
   const bool passed = g_toast.ignoresMouseEvents;
   g_toast.ignoresMouseEvents = !(g_toast_takes && NSPointInRect(at, g_toast_plate));
-  // A move the window server sends has a number and one the app posts, as the driver's, has 0, so
-  // this tells a toast the real pointer left from one a check's pointer did (#3611).
   if (passed != g_toast.ignoresMouseEvents) {
     fprintf(stderr, "browser: pointer %s the toast's plate at %.0f,%.0f, event %ld\n",
             passed ? "on" : "off", at.x, at.y, (long)event);
@@ -5016,8 +4318,6 @@ void host_toast_takes_clicks(bool takes) {
     g_toast.ignoresMouseEvents = YES;
     return;
   }
-  // The page's view takes the pointer's moves while it's over the page, so the toast's window
-  // doesn't hear them. Only while the toast has buttons, so an idle browser is never woken.
   if (!g_toast_monitor) {
     g_toast_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved
                                                             handler:^NSEvent*(NSEvent* event) {
@@ -5046,10 +4346,8 @@ void host_add_toast(void* toast_view) {
   g_toast = g_toast_view.window;
   MakeOverlay(g_toast);
   g_toast.styleMask = NSWindowStyleMaskBorderless;
-  // The toast draws its own, which scales with it.
   g_toast.hasShadow = NO;
   g_toast.ignoresMouseEvents = YES;
-  // Its undo is a click, and the keyboard stays with the browser window, where ⌘Z is.
   NeverKey(g_toast);
 }
 
@@ -5066,16 +4364,10 @@ void host_show_toast(void* ui_view) {
   }
   g_toast_shown = true;
   g_toast_over = browser;
-  // After the UI's update that asked, since the window draws here, before it shows, since it
-  // keeps the last frame it drew.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_toast_shown || g_toast_over != browser) {
       return;
     }
-    // AppKit tells a window it orders out nothing of the pointer leaving it, so GPUI would still
-    // have it where it was, on the last toast's plate, and this one's first frame would find it
-    // hovered, keeping it past its time (#2076). It's a move outside the window, as GPUI's leave is
-    // on Linux and Windows.
     [g_toast_view
         mouseMoved:[NSEvent mouseEventWithType:NSEventTypeMouseMoved
                                       location:NSMakePoint(-1, NSHeight(g_toast_view.bounds) + 1)
@@ -5109,12 +4401,8 @@ void host_add_foot_bar(void* foot_bar_view) {
   g_foot_bar_view = (__bridge NSView*)foot_bar_view;
   g_foot_bar = g_foot_bar_view.window;
   MakeOverlay(g_foot_bar);
-  // The UI draws the bar's rounded shape, which a borderless window's shadow takes, as the find
-  // bar's does.
   g_foot_bar.styleMask = NSWindowStyleMaskBorderless;
   g_foot_bar.hasShadow = YES;
-  // Its buttons take clicks, and the keyboard stays with the browser window, where the page has
-  // the mode's keys.
   NeverKey(g_foot_bar);
 }
 
@@ -5138,8 +4426,6 @@ void host_show_foot_bar(void* ui_view,
   g_foot_bar_bottom = bottom;
   g_foot_bar_size = NSMakeSize(width, height);
   const unsigned change = ++g_foot_bar_changes;
-  // After the UI's update that asked, as the find bar does: it goes on screen once it has drawn
-  // what it shows now, since a hidden window keeps the last frame it drew.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (change != g_foot_bar_changes) {
       return;
@@ -5161,12 +4447,9 @@ void host_add_mini_bar(void* mini_bar_view, double margin) {
   g_mini_bar = g_mini_bar_view.window;
   g_mini_bar_margin = margin;
   MakeOverlay(g_mini_bar);
-  // The UI draws the bar and its shadow, in the margin round it, as the hover card's.
   g_mini_bar.styleMask = NSWindowStyleMaskBorderless;
   g_mini_bar.hasShadow = NO;
   g_mini_bar.ignoresMouseEvents = YES;
-  // Its buttons take clicks, and the keyboard stays with the browser window, where the page has
-  // the mode's keys.
   NeverKey(g_mini_bar);
 }
 
@@ -5182,8 +4465,6 @@ void host_show_mini_bar(void* ui_view, double x, double y, double width, double 
   g_mini_bar_over = browser;
   g_mini_bar_place = NSMakeRect(x, y, width, height);
   const unsigned change = ++g_mini_bar_changes;
-  // After the UI's update that asked, as the find bar does: it goes on screen once it has drawn
-  // what it shows now, since a hidden window keeps the last frame it drew.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (change != g_mini_bar_changes) {
       return;
@@ -5191,8 +4472,6 @@ void host_show_mini_bar(void* ui_view, double x, double y, double width, double 
     PlaceMiniBar();
     [g_mini_bar_view.layer setNeedsDisplay];
     [g_mini_bar_view.layer displayIfNeeded];
-    // The page's view takes the pointer's moves while it's over the page, so the bar's window
-    // doesn't hear them. Only while it shows, so an idle browser is never woken.
     if (!g_mini_bar_monitor) {
       g_mini_bar_monitor =
           [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved
@@ -5219,7 +4498,6 @@ void host_hide_foot_bar(void) {
     return;
   }
   g_foot_bar_shown = false;
-  // Cancels a show still waiting for the bar to draw.
   ++g_foot_bar_changes;
   [g_foot_bar.parentWindow removeChildWindow:g_foot_bar];
   [g_foot_bar orderOut:nil];
@@ -5231,9 +4509,7 @@ void host_hide_mini_bar(void) {
     return;
   }
   g_mini_bar_shown = false;
-  // Cancels a show still waiting for the bar to draw.
   ++g_mini_bar_changes;
-  // A show still waiting hasn't added it.
   if (g_mini_bar_monitor) {
     [NSEvent removeMonitor:g_mini_bar_monitor];
     g_mini_bar_monitor = nil;
@@ -5252,12 +4528,9 @@ void host_add_tooltip(void* tooltip_view, double margin, void (*away)(void)) {
   MakeOverlay(g_tooltip);
   g_tooltip.styleMask = NSWindowStyleMaskBorderless;
   g_tooltip.hasShadow = NO;
-  // It takes neither a click nor the keyboard.
   g_tooltip.ignoresMouseEvents = YES;
   NeverKey(g_tooltip);
-  // To accessibility it's a help tag, as AppKit's tooltips are, not one of the app's windows.
   g_tooltip.accessibilityRole = NSAccessibilityHelpTagRole;
-  // The user leaves the browser window for another or another app.
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
   void (^left_window)(NSNotification*) = ^(NSNotification*) {
     if (g_tooltip_shown && g_tooltip_away) {
@@ -5278,8 +4551,6 @@ void host_add_tooltip(void* tooltip_view, double margin, void (*away)(void)) {
                   usingBlock:left_window];
 }
 
-// The window's alpha, which AppKit animates, so the fade wakes nothing of ours but its end. With
-// no seconds it's set in the group, which also ends a fade still running.
 void FadeTooltip(double alpha, double seconds, void (^done)(void)) {
   [NSAnimationContext
       runAnimationGroup:^(NSAnimationContext* context) {
@@ -5301,7 +4572,6 @@ void host_show_tooltip(void* ui_view, int overlay, double left, double top, doub
   if (g_tooltip_shown && g_tooltip_over != browser) {
     host_hide_tooltip(0);
   }
-  // Over the browser window again after an overlay, the overlays go back over it.
   const bool left_overlay = overlay < 0 && g_tooltip_overlay >= 0;
   g_tooltip_left = left;
   g_tooltip_top = top;
@@ -5309,16 +4579,12 @@ void host_show_tooltip(void* ui_view, int overlay, double left, double top, doub
   g_tooltip_over = browser;
   g_tooltip_overlay = overlay;
   const unsigned change = ++g_tooltip_changes;
-  // After the UI's update that asked, since the window draws here, before it shows or moves, since
-  // it keeps the last frame it drew, the last name.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (change != g_tooltip_changes) {
       return;
     }
     PlaceTooltip();
     {
-      // Where the window really is, from the content top left of the window it shows over, for
-      // check.sh to compare with where the UI asked.
       NSWindow* over = owner ? owner->window : browser->window;
       NSRect content = [over contentRectForFrameRect:over.frame];
       fprintf(stderr, "browser: tooltip window at %g %g\n",
@@ -5327,28 +4593,22 @@ void host_show_tooltip(void* ui_view, int overlay, double left, double top, doub
     }
     [g_tooltip_view.layer setNeedsDisplay];
     [g_tooltip_view.layer displayIfNeeded];
-    // Still fading out over this window, it goes back to full, as Arc's shows in one frame.
     const bool reparented = g_tooltip.parentWindow != browser->window;
     if (reparented) {
       [g_tooltip.parentWindow removeChildWindow:g_tooltip];
       g_tooltip.alphaValue = 0;
       AddOver(browser->window, g_tooltip);
     }
-    // The overlays go over a tooltip from the browser window, but the one holding what it names
-    // goes under it: a sibling child window at the same level, so it's put above that by name.
     if (owner) {
       [g_tooltip orderWindow:NSWindowAbove relativeTo:owner->window.windowNumber];
     } else if (reparented || left_overlay) {
       RaiseOverlays(browser, g_tooltip);
     }
-    // Peek's buttons have tooltips, and Peek is a sibling child window at the same level, so the
-    // tooltip goes above it by name, even when it was still parented as Peek came in front.
     if (g_link_preview_shown && g_link_preview_over == browser) {
       [g_tooltip orderWindow:NSWindowAbove relativeTo:g_link_preview.windowNumber];
     }
     FadeTooltip(1, fade, ^{
       if (change == g_tooltip_changes) {
-        // check.sh waits for this line, so a capture after it shows the tooltip whole.
         fprintf(stderr, "browser: tooltip window shown\n");
       }
     });
@@ -5356,7 +4616,6 @@ void host_show_tooltip(void* ui_view, int overlay, double left, double top, doub
 }
 
 void host_hide_tooltip(double fade) {
-  // At once, it also ends a fade out.
   if (!g_tooltip_shown && fade > 0) {
     return;
   }
@@ -5369,7 +4628,6 @@ void host_hide_tooltip(double fade) {
     [g_tooltip.parentWindow removeChildWindow:g_tooltip];
     [g_tooltip orderOut:nil];
   };
-  // At once as its window closes, which a fade's end would come after.
   if (fade == 0) {
     gone();
     return;
@@ -5386,8 +4644,6 @@ void host_add_hover_card(void* card_view, double margin, void (*away)(void)) {
   g_card.styleMask = NSWindowStyleMaskBorderless;
   g_card.hasShadow = NO;
   g_card.ignoresMouseEvents = YES;
-  // A click on its buttons leaves the keyboard where it was, in the page or the browser window, as
-  // the browser window losing it ends the card before the click reaches the button (#818).
   NeverKey(g_card);
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
   void (^left_window)(NSNotification*) = ^(NSNotification*) {
@@ -5409,8 +4665,6 @@ void host_add_hover_card(void* card_view, double margin, void (*away)(void)) {
                   usingBlock:left_window];
 }
 
-// Lets the mouse through the card's window but on its plate, with the pointer at |screen|. Returns
-// whether that changed, as the pointer came onto the plate or left it.
 bool PlaceCardClicks(NSPoint screen) {
   NSPoint at = [g_card convertPointFromScreen:screen];
   at.y = NSHeight(g_card.frame) - at.y;
@@ -5419,9 +4673,6 @@ bool PlaceCardClicks(NSPoint screen) {
   return was != g_card.ignoresMouseEvents;
 }
 
-// The move onto the plate or off it, to |screen|, went to the window under it, so the card hears
-// it too: on it, or the card would go as the row is left with the pointer on it, and off it, or a
-// hidden sidebar would stay out for it (#830).
 void MovedOverCard(NSPoint screen, NSEvent* move) {
   [g_card_view mouseMoved:[NSEvent mouseEventWithType:NSEventTypeMouseMoved
                                              location:[g_card convertPointFromScreen:screen]
@@ -5434,9 +4685,6 @@ void MovedOverCard(NSPoint screen, NSEvent* move) {
                                              pressure:0]];
 }
 
-// The pointer moved, or dragged, to where |move| says: the card takes the mouse there or doesn't,
-// and hears the move that changes that. The reveal's monitor asks it first, and the card's own
-// then finds nothing changed.
 void CardHearsMove(NSEvent* move) {
   if (!g_card_monitor) {
     return;
@@ -5450,10 +4698,6 @@ void CardHearsMove(NSEvent* move) {
   }
 }
 
-// The pointer's moves over the page go to the page's view, so the card's window doesn't hear them:
-// this sets where it takes the mouse from them, and ends the card on a press or a scroll anywhere
-// else, which still go where they were aimed. The UI ends it on a key. Only while it shows, so an
-// idle browser is never woken.
 void WatchCard() {
   if (g_card_monitor) {
     return;
@@ -5489,15 +4733,12 @@ void host_show_hover_card(void* ui_view, double left, double top, double width, 
   g_card_shown = true;
   g_card_over = browser;
   const unsigned change = ++g_card_changes;
-  // After the UI's update that asked, since the window draws here, before it shows or moves, since
-  // it keeps the last frame it drew, the last tab's.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (change != g_card_changes) {
       return;
     }
     PlaceHoverCard();
     {
-      // Where the window really is, for check.sh to compare with where the UI asked.
       NSWindow* over = browser->window;
       NSRect content = [over contentRectForFrameRect:over.frame];
       fprintf(stderr, "browser: hover card window at %g %g\n",
@@ -5513,14 +4754,12 @@ void host_show_hover_card(void* ui_view, double left, double top, double width, 
     }
     WatchCard();
     PlaceCardClicks(Pointer());
-    // check.sh waits for this line, and for the UI's "hover card settled" before a capture.
     fprintf(stderr, "browser: hover card window shown\n");
   });
 }
 
 void host_hide_hover_card() {
   g_card_shown = false;
-  // A show still waiting to draw doesn't come after.
   ++g_card_changes;
   g_card.ignoresMouseEvents = YES;
   [NSEvent removeMonitor:g_card_monitor];
@@ -5551,7 +4790,6 @@ void host_add_link_target(void* link_view, double margin, void (*pointer)(double
   MakeOverlay(g_link);
   g_link.styleMask = NSWindowStyleMaskBorderless;
   g_link.hasShadow = NO;
-  // It takes neither a click nor the keyboard.
   g_link.ignoresMouseEvents = YES;
 }
 
@@ -5568,8 +4806,6 @@ void host_show_link_target(void* ui_view, double left, double top, double fade) 
   g_link_shown = true;
   g_link_over = browser;
   const unsigned change = ++g_link_changes;
-  // The page's view takes the pointer's moves while it's over the page, so the UI's view doesn't
-  // hear them. Only while the plate shows, so an idle browser is never woken.
   if (!g_link_monitor) {
     g_link_monitor = [NSEvent
         addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved
@@ -5589,8 +4825,6 @@ void host_show_link_target(void* ui_view, double left, double top, double fade) 
                                        return event;
                                      }];
   }
-  // After the UI's update that asked, since the window draws here, before it shows or moves, since
-  // it keeps the last frame it drew, the last address.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (change != g_link_changes) {
       return;
@@ -5598,7 +4832,6 @@ void host_show_link_target(void* ui_view, double left, double top, double fade) 
     PlaceLinkTarget();
     [g_link_view.layer setNeedsDisplay];
     [g_link_view.layer displayIfNeeded];
-    // Still fading out over this window, it goes back to full.
     if (g_link.parentWindow != browser->window) {
       [g_link.parentWindow removeChildWindow:g_link];
       g_link.alphaValue = 0;
@@ -5614,7 +4847,6 @@ void host_show_link_target(void* ui_view, double left, double top, double fade) 
         }
         completionHandler:^{
           if (change == g_link_changes) {
-            // check.sh waits for this line, so a capture after it shows the plate whole.
             fprintf(stderr, "browser: link target window shown\n");
           }
         }];
@@ -5622,7 +4854,6 @@ void host_show_link_target(void* ui_view, double left, double top, double fade) 
 }
 
 void host_hide_link_target(double fade) {
-  // At once, it also ends a fade out.
   if (!g_link_shown && fade > 0) {
     return;
   }
@@ -5639,7 +4870,6 @@ void host_hide_link_target(double fade) {
     [g_link.parentWindow removeChildWindow:g_link];
     [g_link orderOut:nil];
   };
-  // At once as its window closes, which a fade's end would come after.
   if (fade == 0) {
     gone();
     return;
@@ -5654,7 +4884,6 @@ void host_hide_link_target(double fade) {
       completionHandler:gone];
 }
 
-// Windows blend with what's under them, so the room round an overlay's outline shows through.
 void host_outline_overlay(void*, double, double, double, double, double) {}
 
 bool host_mouse_down(void) {
@@ -5672,14 +4901,6 @@ void host_show_window_buttons(void* ui_view, bool shown) {
   }
 }
 
-// The browser windows whose sidebar is on the right lay their title bar out right to left, so AppKit
-// puts zoom, minimize and close at the window's right, close at the corner, and the core's inset
-// for them from that edge. AppKit's windowTitlebarLayoutDirection is read-only, so the windows'
-// class answers it for each window, and the rest of the window keeps its direction: the title,
-// which is hidden, and the Window menu and Mission Control, which read the title, not this. A
-// window with its sidebar on the left answers left to right under an Arabic or Hebrew system too:
-// its buttons sit in the sidebar's header row, and the core reads the direction as the sidebar's
-// side, for the strip at its edge (core/platform/mac/window_views.mm).
 static char kSidebarRight;
 static IMP g_titlebar_direction;
 
@@ -5708,7 +4929,6 @@ static bool AnswerTitlebarDirection(NSWindow* window) {
   return true;
 }
 
-// Lays |browser|'s title bar out for the side its sidebar is on.
 static void PlaceTitlebarSide(Browser* browser) {
   NSWindow* window = browser->window;
   if (!AnswerTitlebarDirection(window)) {
@@ -5718,13 +4938,9 @@ static void PlaceTitlebarSide(Browser* browser) {
   const NSUserInterfaceLayoutDirection was = window.windowTitlebarLayoutDirection;
   objc_setAssociatedObject(window, &kSidebarRight, @(browser->sidebar_right),
                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-  // Only a change moves the buttons, so a window on the system's own side costs nothing more.
   if (window.windowTitlebarLayoutDirection == was) {
     return;
   }
-  // AppKit places the buttons as the window's frame view changes size, and not when its layout is
-  // only marked or the style mask set again (check/titlebar-right.sh on a hosted Mac, run
-  // 42943383202), so the frame view grows by a point and back. The window's frame stays as it is.
   NSView* frame = window.contentView.superview;
   const NSSize size = frame.frame.size;
   [frame setFrameSize:NSMakeSize(size.width + 1, size.height)];
@@ -5737,8 +4953,6 @@ void host_set_sidebar_right(void* ui_view, bool right) {
     return;
   }
   browser->sidebar_right = right;
-  // A window the UI is made in hears its side before it's shown, and so before it's the browser's
-  // window: host_show_window lays its title bar out then.
   if (browser->window) {
     PlaceTitlebarSide(browser);
   }
@@ -5747,9 +4961,6 @@ void host_set_sidebar_right(void* ui_view, bool right) {
   }
 }
 
-// The diameter of the circle |button| draws, from the middle row of a picture of it: macOS 26
-// draws a larger one for an app built with its SDK than for one built with an older SDK, in a
-// frame of the same width (#1310). A pixel counts once it's half as covered as the most covered.
 static CGFloat DrawnDiameter(NSButton* button) {
   NSBitmapImageRep* picture = [button bitmapImageRepForCachingDisplayInRect:button.bounds];
   [button cacheDisplayInRect:button.bounds toBitmapImageRep:picture];
@@ -5766,8 +4977,6 @@ static CGFloat DrawnDiameter(NSButton* button) {
 }
 
 bool host_window_buttons(void* ui_view, double centres[3], double* y, double* diameter) {
-  // Read once: they're the same in every browser window, by the SDK the app was built with and
-  // the system it runs on. Hidden, AppKit lays the others out again, so all three must show.
   static double g_centres[3], g_y, g_diameter;
   if (g_diameter == 0) {
     Browser* browser = BrowserWithView(ui_view);
@@ -5784,8 +4993,6 @@ bool host_window_buttons(void* ui_view, double centres[3], double* y, double* di
       if (!button || button.hidden) {
         return false;
       }
-      // As drive.mm's layout line gives them: points from the window's top-left corner, or from
-      // its top-right one, mirrored, in a window with the sidebar there.
       NSRect frame = [button convertRect:button.bounds toView:nil];
       read[i] = browser->sidebar_right ? NSWidth(window.frame) - NSMidX(frame) : NSMidX(frame);
       row = NSHeight(window.frame) - NSMidY(frame);
@@ -5808,7 +5015,6 @@ bool host_window_buttons(void* ui_view, double centres[3], double* y, double* di
   return true;
 }
 
-// Level change: AppKit's alignment haptic was too faint to feel (#1075).
 void host_detent(void) {
   [NSHapticFeedbackManager.defaultPerformer
       performFeedbackPattern:NSHapticFeedbackPatternLevelChange
@@ -5824,7 +5030,6 @@ void ControlReleased() {
   [NSNotificationCenter.defaultCenter removeObserver:g_control_observer];
   g_control_observer = nil;
   void (*released)(void) = g_control_released;
-  // After the event that showed it, so that a click or key goes where it was going first.
   dispatch_async(dispatch_get_main_queue(), ^{
     released();
   });
@@ -5853,7 +5058,6 @@ void host_watch_control(void (*released)(void)) {
                                      }
                                      return event;
                                    }];
-  // ⌃ can go up in another app, where the monitor doesn't see it.
   g_control_observer = [NSNotificationCenter.defaultCenter
       addObserverForName:NSApplicationDidResignActiveNotification
                   object:nil
@@ -5870,7 +5074,6 @@ bool host_trash(const char* path) {
 }
 
 bool host_drag_file(const char* path, void (*ended)(bool taken)) {
-  // Kept until the next drag, as the session doesn't keep its source.
   static HostFileDragSource* source;
   NSString* file = @(path);
   NSEvent* event = NSApp.currentEvent;
@@ -5882,7 +5085,6 @@ bool host_drag_file(const char* path, void (*ended)(bool taken)) {
   NSView* view = browser->ui_view;
   NSDraggingItem* item =
       [[NSDraggingItem alloc] initWithPasteboardWriter:[NSURL fileURLWithPath:file]];
-  // The file's icon under the pointer, 32 points square, as Finder drags one.
   NSPoint point = [view convertPoint:event.locationInWindow fromView:nil];
   [item setDraggingFrame:NSMakeRect(point.x - 16, point.y - 16, 32, 32)
                 contents:[NSWorkspace.sharedWorkspace iconForFile:file]];
@@ -5894,7 +5096,6 @@ bool host_drag_file(const char* path, void (*ended)(bool taken)) {
 bool host_drag_tab(void* ui_view, uint64_t tab, double x, double y, double width, double height,
                    double grab_x, double grab_y,
                    void (*ended)(uint64_t tab, int how, bool placed, double x, double y)) {
-  // Kept until the next drag, as the session doesn't keep its source.
   static HostTabDragSource* source;
   Browser* browser = BrowserWithView(ui_view);
   NSEvent* event = NSApp.currentEvent;
@@ -5903,8 +5104,6 @@ bool host_drag_tab(void* ui_view, uint64_t tab, double x, double y, double width
     return false;
   }
   NSView* view = browser->ui_view;
-  // The row as it's drawn, from the window's own picture, which needs no Screen Recording
-  // permission, as the launch picture's (host_save_launch_picture).
   using CreateImage = CGImageRef (*)(CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption);
   static const auto create_image =
       reinterpret_cast<CreateImage>(dlsym(RTLD_DEFAULT, "CGWindowListCreateImage"));
@@ -5928,7 +5127,6 @@ bool host_drag_tab(void* ui_view, uint64_t tab, double x, double y, double width
   [carried setString:[NSString stringWithFormat:@"%d %llu", getpid(), (unsigned long long)tab]
              forType:kTabDragType];
   NSDraggingItem* item = [[NSDraggingItem alloc] initWithPasteboardWriter:carried];
-  // Held where the pointer is in it, in the view's terms, whose y is up.
   const NSPoint at = [view convertPoint:event.locationInWindow fromView:nil];
   [item setDraggingFrame:NSMakeRect(at.x - grab_x, at.y - (height - grab_y), width, height)
                 contents:picture];
@@ -5938,12 +5136,10 @@ bool host_drag_tab(void* ui_view, uint64_t tab, double x, double y, double width
   NSDraggingSession* session = [view beginDraggingSessionWithItems:@[ item ]
                                                              event:event
                                                             source:source];
-  // Let go, it comes back to nowhere: the tab has gone where it was dropped, or to a new window.
   session.animatesToStartingPositionsOnCancelOrFail = NO;
   return session != nil;
 }
 
-// |image| as a PNG, or nil.
 static NSData* PNGOf(CGImageRef image) {
   NSMutableData* png = [NSMutableData data];
   CGImageDestinationRef destination = CGImageDestinationCreateWithData(
@@ -5961,7 +5157,6 @@ void host_file_preview(const char* path, uint64_t id,
                        void (*done)(uint64_t id, const uint8_t* png, size_t size, double width,
                                     double height, bool image)) {
   NSString* file = @(path);
-  // A photo's thumbnail reads and decodes its file, which can take a while for a large one.
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     NSData* thumbnail = nil;
     size_t width = 0, height = 0;
@@ -5985,7 +5180,6 @@ void host_file_preview(const char* path, uint64_t id,
       }
       CFRelease(source);
     }
-    // A video's is its first frame.
     if (!thumbnail) {
       AVURLAsset* asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:file] options:nil];
       AVAssetImageGenerator* generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
@@ -6009,7 +5203,6 @@ void host_file_preview(const char* path, uint64_t id,
         done(id, nullptr, 0, 0, 0, false);
         return;
       }
-      // The icon at 26 points on a 2× display, drawn as Finder draws it.
       const NSInteger side = 52;
       NSBitmapImageRep* bitmap =
           [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr
@@ -6033,12 +5226,10 @@ void host_file_preview(const char* path, uint64_t id,
   });
 }
 
-// A video playing for a Media tile, at the size of the frames it gives.
 @interface BrowserVideo : NSObject
 @property(nonatomic) AVPlayer* player;
 @property(nonatomic) AVPlayerItemVideoOutput* output;
 @property(nonatomic) int side;
-// The observer that takes it back to its start at its end.
 @property(nonatomic) id ended;
 @end
 
@@ -6050,7 +5241,6 @@ void* host_video_open(const char* path, int side) {
   BrowserVideo* video = [[BrowserVideo alloc] init];
   video.side = side;
   video.player = [AVPlayer playerWithURL:url];
-  // A check run makes no sound, and Media's tiles never do.
   video.player.muted = YES;
   video.player.actionAtItemEnd = AVPlayerActionAtItemEndNone;
   __weak AVPlayer* player = video.player;
@@ -6074,7 +5264,6 @@ bool host_video_frame(void* handle, uint8_t* pixels) {
   }
   CGFloat side = video.side;
   if (!video.output) {
-    // Decoded at the tile's size, its shorter side the tile's, as the frames are copied each time.
     CGSize size = item.presentationSize;
     if (size.width <= 0 || size.height <= 0) {
       return false;
@@ -6102,7 +5291,6 @@ bool host_video_frame(void* handle, uint8_t* pixels) {
   if (!frame) {
     return false;
   }
-  // BGRA, its middle filling the square.
   CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
   CGContextRef context = CGBitmapContextCreate(
       pixels, video.side, video.side, 8, video.side * 4, space,
@@ -6133,39 +5321,28 @@ void host_copy(const char* text) {
   [pasteboard setString:@(text) forType:NSPasteboardTypeString];
 }
 
-// The pasteboard's change count once it held the secret, which anything copied since changes; -1
-// with none.
 static NSInteger g_secret_count = -1;
 
 bool host_copy_secret(const char* text, uint32_t seconds) {
   NSPasteboard* pasteboard = CopyPasteboard();
-  // Kept from Universal Clipboard, which would send it to the user's other devices.
   const NSInteger count =
       [pasteboard prepareForNewContentsWithOptions:NSPasteboardContentsCurrentHostOnly];
   g_secret_count = count;
   [pasteboard setString:@(text) forType:NSPasteboardTypeString];
-  // nspasteboard.org's markers, which clipboard managers honour by not recording what they mark,
-  // as 1Password marks a password it copies.
   [pasteboard setData:[NSData data] forType:@"org.nspasteboard.ConcealedType"];
   [pasteboard setData:[NSData data] forType:@"org.nspasteboard.TransientType"];
   NSDate* copied = [NSDate date];
-  // A strict timer, as dispatch_after may run a 90 s one up to 9 s late (a tenth of its delay) in
-  // an app idle in the background, past the time Settings gives the words; it fires once, within
-  // 100 ms, and is cancelled, so it wakes an idle browser only then.
   dispatch_source_t clear = dispatch_source_create(
       DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
   dispatch_source_set_timer(clear,
                             dispatch_time(DISPATCH_TIME_NOW, (int64_t)seconds * NSEC_PER_SEC),
                             DISPATCH_TIME_FOREVER, 100 * NSEC_PER_MSEC);
   dispatch_source_set_event_handler(clear, ^{
-    // Lets go of this handler, and with it the timer it holds.
     dispatch_source_cancel(clear);
-    // Only if it's still the words: anything copied since changed the count.
     const NSInteger now = pasteboard.changeCount;
     if (now == count) {
       [pasteboard clearContents];
     }
-    // When it ran and what it did, as check/sync-devices.sh can't see either.
     fprintf(stderr, "browser: secret clear %.0f ms after the copy, %s (count %ld, now %ld)\n",
             -copied.timeIntervalSinceNow * 1000, now == count ? "cleared" : "kept", (long)count,
             (long)now);
@@ -6183,7 +5360,6 @@ void host_forget_secret(void) {
 }
 
 bool host_key_repeated(void) {
-  // A page's key reaches the core while AppKit dispatches it.
   NSEvent* event = NSApp.currentEvent;
   return event.type == NSEventTypeKeyDown && event.ARepeat;
 }
@@ -6197,7 +5373,6 @@ size_t host_paste(char* text, size_t capacity) {
 }
 
 void host_open_full_disk_access(void) {
-  // check.sh reads this line.
   fprintf(stderr, "browser: open full disk access\n");
   if (getenv("BROWSER_DRIVE")) {
     return;
@@ -6209,11 +5384,9 @@ void host_open_full_disk_access(void) {
 
 void host_open_elsewhere(const char* url) {
   NSURL* page = [NSURL URLWithString:@(url)];
-  // Only web pages go to another app.
   if (![page.scheme isEqualToString:@"http"] && ![page.scheme isEqualToString:@"https"]) {
     return;
   }
-  // check.sh reads this line. A driven run opens nothing, so checks never launch Safari.
   if (Checked()) {
     fprintf(stderr, "browser: open in safari %s\n", url);
   }
@@ -6242,8 +5415,6 @@ void host_share(void* ui_view,
                 const char* url,
                 const char* title) {
   Browser* browser = BrowserWithView(ui_view);
-  // The toast's view, for ⇧⌘C's Share, is no browser's: the menu hangs from the same place in the
-  // browser window the toast shows over (#2067).
   const bool from_toast = !browser && g_toast_shown && ui_view == (__bridge void*)g_toast_view;
   if (from_toast) {
     browser = g_toast_over;
@@ -6253,7 +5424,6 @@ void host_share(void* ui_view,
     return;
   }
   NSView* content = browser->window.contentView;
-  // From the content's top left, under the tile it hangs from.
   NSRect rect = NSMakeRect(x, content.flipped ? y : NSHeight(content.bounds) - y - height, width,
                            height);
   if (from_toast) {
@@ -6263,14 +5433,12 @@ void host_share(void* ui_view,
         [g_toast convertRectToScreen:[g_toast_view convertRect:in_toast toView:nil]];
     rect = [content convertRect:[browser->window convertRectFromScreen:on_screen] fromView:nil];
   }
-  // check.sh reads this line. A driven run doesn't show the menu, which would wait on a choice.
   if (Checked()) {
     fprintf(stderr, "browser: share %s\n", url);
   }
   if (getenv("BROWSER_DRIVE")) {
     return;
   }
-  // Kept while the menu shows, which doesn't keep its delegate.
   static NSSharingServicePicker* picker;
   static HostShareDelegate* delegate;
   delegate = [[HostShareDelegate alloc] init];
@@ -6284,8 +5452,6 @@ void host_share(void* ui_view,
 
 namespace {
 
-// The system's share services for |link|, as its share menu lists them. AppKit's own Share item
-// can't be a submenu of the UI's menus, and this is the list its picker shows.
 NSArray<NSSharingService*>* ShareServices(NSURL* link) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -6293,7 +5459,7 @@ NSArray<NSSharingService*>* ShareServices(NSURL* link) {
 #pragma clang diagnostic pop
 }
 
-}  // namespace
+}
 
 void host_share_services(const char* url,
                          void (*each)(void* context, const char* name),
@@ -6314,8 +5480,6 @@ void host_share_with(const char* url, const char* title, size_t index) {
     return;
   }
   NSSharingService* service = services[index];
-  // check.sh reads this line. A driven run shares nothing, as the service takes the page to
-  // another app.
   if (Checked()) {
     fprintf(stderr, "browser: share %s with %s\n", url, service.menuItemTitle.UTF8String ?: "");
   }
@@ -6350,7 +5514,6 @@ bool host_window_on_active_space(void* ui_view) {
 
 bool host_window_full_screen(void* ui_view) {
   Browser* browser = BrowserWithView(ui_view);
-  // AppKit sets the mask as the transition starts.
   return browser && browser->window && (browser->window.styleMask & NSWindowStyleMaskFullScreen);
 }
 
@@ -6360,7 +5523,6 @@ bool host_enter_full_screen(void* ui_view) {
     return false;
   }
   NSWindow* window = browser->window;
-  // AppKit sets the mask as the transition starts.
   if (window.styleMask & NSWindowStyleMaskFullScreen) {
     return true;
   }
@@ -6372,11 +5534,8 @@ bool host_enter_full_screen(void* ui_view) {
   return false;
 }
 
-// The browser windows Window › Stay On Top keeps over other apps' windows.
 static NSHashTable<NSWindow*>* g_on_top;
 
-// The level Stay On Top gives |window|: floating, but not while it's full screen, which macOS
-// keeps at its own level, and then over its overlays again.
 static void LevelOnTop(NSWindow* window) {
   const bool on = [g_on_top containsObject:window] &&
                   !(window.styleMask & NSWindowStyleMaskFullScreen);
@@ -6391,8 +5550,6 @@ void host_set_window_on_top(void* ui_view, bool on) {
   }
   if (!g_on_top) {
     g_on_top = [NSHashTable weakObjectsHashTable];
-    // Before full screen's transition, which a floating window would make over every Space, and
-    // once it's over.
     NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
     [center addObserverForName:NSWindowWillEnterFullScreenNotification
                         object:nil
@@ -6428,7 +5585,6 @@ void host_press_window_button(void* ui_view, int button) {
     return;
   }
   NSWindow* window = browser->window;
-  // After the UI's update that asked, since closing or going full screen calls back into it.
   dispatch_async(dispatch_get_main_queue(), ^{
     switch (button) {
       case 0:
@@ -6438,7 +5594,6 @@ void host_press_window_button(void* ui_view, int button) {
         [window miniaturize:nil];
         break;
       default:
-        // What a click on the green button does.
         [window toggleFullScreen:nil];
     }
   });
@@ -6456,10 +5611,8 @@ void host_add_reveal(void* ui_view,
   browser->reveal = reveal;
   browser->reveal_pointer = pointer_moved;
   MakeOverlay(reveal);
-  // A click in the panel leaves the keyboard where it was, in the page or the browser window.
   ((NSPanel*)reveal).becomesKeyOnlyIfNeeded = YES;
   reveal.hasShadow = NO;
-  // Removed as the window is forgotten (host_forget_window).
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
   [browser->watches addObject:[center addObserverForName:NSWindowDidResizeNotification
                                                   object:browser->window
@@ -6469,7 +5622,6 @@ void host_add_reveal(void* ui_view,
                                                   PlaceReveal(browser);
                                                 }
                                               }]];
-  // The pointer can't be in the panel's hold zone in an app that isn't the active one.
   [browser->watches addObject:[center addObserverForName:NSApplicationDidResignActiveNotification
                                                   object:nil
                                                    queue:nil
@@ -6482,7 +5634,6 @@ void host_add_reveal(void* ui_view,
 
 void host_show_reveal(void* ui_view, double width) {
   Browser* browser = BrowserWithView(ui_view);
-  // After the UI's update that asked: the window draws as it goes on screen and as it resizes.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!browser || !browser->reveal || !browser->window) {
       return;
@@ -6492,13 +5643,10 @@ void host_show_reveal(void* ui_view, double width) {
       PlaceReveal(browser);
       return;
     }
-    // As the command bar does, it goes on screen once it has drawn what it shows now.
     PlaceReveal(browser);
     [browser->reveal_view.layer setNeedsDisplay];
     [browser->reveal_view.layer displayIfNeeded];
     AddOver(browser->window, browser->reveal);
-    // The page's view takes the pointer's moves while it's over the page, so the panel's view
-    // doesn't hear them leave.
     browser->reveal_monitor = [NSEvent
         addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged
                                      handler:^NSEvent*(NSEvent* event) {
@@ -6507,8 +5655,6 @@ void host_show_reveal(void* ui_view, double width) {
                                          at = [event.window convertPointToScreen:at];
                                        }
                                        at = [browser->window convertPointFromScreen:at];
-                                       // The card hears it first, so the reveal knows whether
-                                       // the pointer is on it, which keeps the sidebar out.
                                        CardHearsMove(event);
                                        browser->reveal_pointer(ui_view, at.x);
                                        return event;
@@ -6525,19 +5671,15 @@ void host_hide_reveal(void* ui_view) {
     }
     [NSEvent removeMonitor:browser->reveal_monitor];
     browser->reveal_monitor = nil;
-    // Asked before it goes: a window that hides while key leaves AppKit to pick the next key one
-    // later, and the panel can still be it when a key arrives.
     const bool had_keyboard = browser->reveal.keyWindow;
     [browser->window removeChildWindow:browser->reveal];
     [browser->reveal orderOut:nil];
-    // Its first responder, the page or the UI, has the keyboard again.
     if (had_keyboard) {
       [browser->window makeKeyWindow];
     }
   });
 }
 
-// Lets the mouse through |browser|'s edge knot window but on its tab, with the pointer at |screen|.
 static void PlaceEdgeKnotClicks(Browser* browser, NSPoint screen) {
   NSPoint at = [browser->edge_knot convertPointFromScreen:screen];
   at.y = NSHeight(browser->edge_knot.frame) - at.y;
@@ -6553,11 +5695,9 @@ void host_add_edge_knot(void* ui_view, void* edge_knot_view, double margin) {
   browser->edge_knot = browser->edge_knot_view.window;
   browser->edge_knot_margin = margin;
   MakeOverlay(browser->edge_knot);
-  // The UI draws the tab and its shadow, in the margin round it, as the mini bar's.
   browser->edge_knot.styleMask = NSWindowStyleMaskBorderless;
   browser->edge_knot.hasShadow = NO;
   browser->edge_knot.ignoresMouseEvents = YES;
-  // A click on it brings the sidebar out, and the keyboard stays where it was.
   NeverKey(browser->edge_knot);
 }
 
@@ -6580,12 +5720,9 @@ void host_show_edge_knot(void* ui_view, double top, double width, double height)
       PlaceEdgeKnotClicks(browser, Pointer());
       return;
     }
-    // As the reveal does, it goes on screen once it has drawn what it shows now.
     [browser->edge_knot_view.layer setNeedsDisplay];
     [browser->edge_knot_view.layer displayIfNeeded];
     AddOver(browser->window, browser->edge_knot);
-    // The page's view takes the pointer's moves while it's over the page, so the knot's window
-    // doesn't hear them. Only while it shows, and only as the pointer moves.
     browser->edge_knot_monitor =
         [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved
                                               handler:^NSEvent*(NSEvent* event) {
@@ -6622,17 +5759,11 @@ void host_focus(void* view) {
 void host_add_settings(void* settings_view) {
   g_settings_view = (__bridge NSView*)settings_view;
   g_settings = g_settings_view.window;
-  // It follows NSApp.appearance, as View › Appearance sets it, and has nothing to zoom to: its
-  // close alone does anything, as the Linux and Windows windows have it.
   [g_settings standardWindowButton:NSWindowZoomButton].enabled = NO;
   g_settings.tabbingMode = NSWindowTabbingModeDisallowed;
   g_settings.collectionBehavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
 }
 
-// Puts Settings in front on the desktop shown, wherever it was. macOS moves a window to the active
-// desktop only while it has MoveToActiveSpace, but counts a window with it as on no desktop, so
-// one coming back with Settings in front had no window to make key and left ilo inactive: it has
-// it only on its way on screen.
 static void OrderSettingsFront() {
   g_settings.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
   [g_settings makeKeyAndOrderFront:nil];
@@ -6651,8 +5782,6 @@ void host_show_settings(void) {
     return;
   }
   g_settings_shown = true;
-  // On screen once the UI has drawn it as it is now, which it can't while it handles the shortcut
-  // that opened it, as the command bar does.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_settings_shown) {
       return;
@@ -6672,7 +5801,6 @@ void host_show_settings(void) {
     [g_settings_view.layer setNeedsDisplay];
     [g_settings_view.layer displayIfNeeded];
     OrderSettingsFront();
-    // check.sh waits for this line. The window's title is its tab's name.
     fprintf(stderr, "browser: settings shown %s\n", g_settings.title.UTF8String);
   });
 }
@@ -6682,7 +5810,6 @@ void host_hide_settings(void) {
   [g_settings orderOut:nil];
 }
 
-// First run's window, while it's open.
 static NSWindow* g_first_run;
 static NSView* g_first_run_view;
 
@@ -6690,12 +5817,8 @@ void* host_first_run_window(void) {
   return g_first_run.visible ? (__bridge void*)g_first_run : nullptr;
 }
 
-// Chromium's AppController's, which a reopen goes on to while first run doesn't show.
 static BOOL (*g_engine_reopen)(id, SEL, NSApplication*, BOOL);
 
-// A reopen, as a click on the Dock's icon or a second launch sends, brings first run's window to
-// the front while it shows and makes nothing: Chromium's own would make a browser window of its
-// own, as the browser's is held off screen and it finds none on screen.
 static BOOL ReopenToFirstRun(id self, SEL selector, NSApplication* app, BOOL visible) {
   if (!g_first_run) {
     return g_engine_reopen ? g_engine_reopen(self, selector, app, visible) : YES;
@@ -6703,7 +5826,6 @@ static BOOL ReopenToFirstRun(id self, SEL selector, NSApplication* app, BOOL vis
   if (g_first_run.visible) {
     [g_first_run makeKeyAndOrderFront:nil];
   }
-  // check.sh reads this line.
   if (Checked()) {
     fprintf(stderr, "browser: reopen brought first run to the front\n");
   }
@@ -6727,8 +5849,6 @@ void host_add_first_run(void* first_run_view) {
                                                     YES)
                           .types);
     }
-    // A window over first run's that closes, such as a Little window a link from another app
-    // opened, gives the keyboard back to first run's, not to none, as the browser's is held.
     [NSNotificationCenter.defaultCenter
         addObserverForName:NSWindowWillCloseNotification
                     object:nil
@@ -6745,15 +5865,11 @@ void host_add_first_run(void* first_run_view) {
                   });
                 }];
   }
-  // The card is the window: no title bar, buttons or frame of the system's, whose rim and corners
-  // would show round the card's own, and its shadow the card's shape (host_set_first_run_frame).
-  // A borderless window takes the keyboard as GPUI's window says it can.
   g_first_run.styleMask = NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView;
   g_first_run.hasShadow = YES;
   g_first_run.tabbingMode = NSWindowTabbingModeDisallowed;
 }
 
-// A mask for the glass with corners of |radius|, stretched to any size between them.
 static NSImage* FirstRunMask(double radius) {
   const CGFloat edge = radius * 2 + 1;
   NSImage* mask = [NSImage imageWithSize:NSMakeSize(edge, edge)
@@ -6770,22 +5886,16 @@ static NSImage* FirstRunMask(double radius) {
   return mask;
 }
 
-// The card as the UI shaped it last, none before the first: a window that grows places its glass
-// by it again, as the UI gives a shape only when it changes.
 static NSSize g_first_run_card;
 static double g_first_run_radius;
-// The last frame the UI said it drew the card in (host_set_first_run_frame), for the checks' log.
 static uint64_t g_first_run_drawn;
 
-// Keeps the glass and the shadow to the card as last shaped, centred in first run's window, and
-// commits it at once if |commit|.
 static void PlaceFirstRunGlass(bool commit) {
   NSView* content = g_first_run.contentView;
   const NSRect bounds = content.bounds;
   const NSRect card = NSMakeRect(round(NSMidX(bounds) - g_first_run_card.width / 2),
                                  round(NSMidY(bounds) - g_first_run_card.height / 2),
                                  g_first_run_card.width, g_first_run_card.height);
-  // GPUI's glass fills the window; it's kept to the card, which the UI draws over it.
   for (NSView* view in content.subviews) {
     if ([view isKindOfClass:NSVisualEffectView.class]) {
       NSVisualEffectView* glass = (NSVisualEffectView*)view;
@@ -6794,20 +5904,13 @@ static void PlaceFirstRunGlass(bool commit) {
       glass.maskImage = FirstRunMask(g_first_run_radius);
     }
   }
-  // Committed now, with the frame the UI is drawing the card in: left to the run loop, a frame
-  // that keeps the main thread busy holds every shape set meanwhile, and the card grows past a
-  // glass still at its old size.
   if (commit) {
     [CATransaction flush];
-    // Under the checks, each shape is logged once it's committed, with the frame the UI is
-    // drawing, which onboarding.sh reads against the frame that draws the card in it. Nothing in
-    // use.
     if (Checked()) {
       fprintf(stderr, "browser: first run glass %.1f %.1f committed at frame %llu\n",
               card.size.width, card.size.height, (unsigned long long)g_first_run_drawn);
     }
   }
-  // The shadow is the window's drawn shape, read once this frame is on screen.
   dispatch_async(dispatch_get_main_queue(), ^{
     [g_first_run invalidateShadow];
   });
@@ -6823,9 +5926,6 @@ void host_set_first_run_frame(double width, double height, double radius, uint64
   PlaceFirstRunGlass(true);
 }
 
-// Whether Stage Manager, which places the windows on its stage itself, is on, read from the setting
-// its switch writes as the system has no documented call for it: a wrong read means the cross-fade
-// or a grow nobody tried, never a prompt.
 static bool StageManagerOn() {
   return [[[NSUserDefaults alloc] initWithSuiteName:@"com.apple.WindowManager"]
       boolForKey:@"GloballyEnabled"];
@@ -6835,7 +5935,6 @@ bool host_grow_first_run(double reveal) {
   if (!g_first_run.visible || g_first_run_card.width <= 0 || StageManagerOn()) {
     return false;
   }
-  // The window first run ends on: the one held, and with none or more than one there's no saying.
   NSWindow* held = nil;
   NSView* held_view = nil;
   for (auto& browser : g_browsers) {
@@ -6851,9 +5950,6 @@ bool host_grow_first_run(double reveal) {
   if (!held || held.miniaturized || (held.styleMask & NSWindowStyleMaskFullScreen)) {
     return false;
   }
-  // The card stays where it is as its window grows round it, so the held window's frame must hold
-  // first run's with the same centre, as it does unless either was moved, and be whole on its
-  // display.
   const NSRect from = g_first_run.frame;
   const NSRect to = held.frame;
   NSScreen* screen = g_first_run.screen;
@@ -6861,16 +5957,9 @@ bool host_grow_first_run(double reveal) {
       fabs(NSMidX(to) - NSMidX(from)) > 1 || fabs(NSMidY(to) - NSMidY(from)) > 1) {
     return false;
   }
-  // On the next turn, not here: the ask comes while the UI handles the press, and GPUI can neither
-  // hear of the new size nor draw at it until that's over. The frame, the glass in its place in it
-  // and the UI's picture at the new size then reach the screen as one. Where either window isn't
-  // by then the one this answered for, nothing changes, and the card grows to the window as it is.
   NSWindow* first_run = g_first_run;
   void (^grow)(void) = ^{
     [first_run setFrame:to display:NO];
-    // Not committed here: a commit would draw the UI's frame inside it, which sets and commits the
-    // card's own shape first, and this one, the steps', would then go out over the grown window
-    // with the old picture. The frame, the glass and the picture go out with the UI's frame next.
     PlaceFirstRunGlass(false);
     [g_first_run_view.layer setNeedsDisplay];
     [g_first_run_view.layer displayIfNeeded];
@@ -6880,25 +5969,15 @@ bool host_grow_first_run(double reveal) {
         !NSEqualRects(held.frame, to) || !NSEqualRects(first_run.frame, from)) {
       return;
     }
-    // The bar first run's end opens at the press draws its first frame in its own queued block.
-    // Behind the grow's, it waited for the card drawn at the new size (#4490), so that frame
-    // goes behind it, the held window shown first for the bar to go over.
     const bool overlay_queued =
         std::any_of(std::begin(g_overlays), std::end(g_overlays),
                     [](const Overlay& overlay) { return overlay.shows_queued > 0; });
     if (!overlay_queued) {
       grow();
     }
-    // Under the card from the grow's start, unseen, so the UI and its pages draw it on their own
-    // frames while the card grows, and the reveal only changes opacities: drawn at the reveal or
-    // at the exit's end, as before, it took frames from the card's motion or left the grown card
-    // blank until it came.
     ShowWindow((__bridge void*)held_view, first_run, true);
     SetUnderFirstRun(held);
     if (overlay_queued) {
-      // Run at the end of the overlay's block, not queued again: a frame of the card's could come
-      // first, and on a stalled runner end the exit before the window grew. The first block's
-      // guard again, the window no longer held but under first run's now.
       g_grow_after_shows = ^{
         if (g_first_run == first_run && first_run.visible && g_under_first_run == held &&
             NSEqualRects(held.frame, to) && NSEqualRects(first_run.frame, from)) {
@@ -6915,8 +5994,6 @@ void host_show_first_run(void) {
   if (!g_first_run) {
     return;
   }
-  // On screen once the UI has drawn it, as Settings comes, and centred on the screen the browser
-  // window opens on, as it opens before any.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (!g_first_run) {
       return;
@@ -6929,19 +6006,15 @@ void host_show_first_run(void) {
     [g_first_run_view.layer displayIfNeeded];
     [g_first_run makeKeyAndOrderFront:nil];
     host_close_launch_window();
-    // check.sh waits for this line.
     fprintf(stderr, "browser: first run shown\n");
   });
 }
 
 void host_close_first_run(void) {
-  // With the window it held on in its place, it goes whole on this turn, with none of AppKit's
-  // fade for a window ordered out: what fades behind that window shows through its material.
   if (g_took_first_runs_place) {
     g_took_first_runs_place = false;
     g_first_run.animationBehavior = NSWindowAnimationBehaviorNone;
   }
-  // A window still under it, as on a quit mid-exit, isn't left unseen.
   g_under_first_run.alphaValue = 1;
   SetUnderFirstRun(nil);
   [g_first_run orderOut:nil];
@@ -6952,13 +6025,10 @@ void host_close_first_run(void) {
 
 bool host_close_other_window(void) {
   NSWindow* key = NSApp.keyWindow;
-  // The browser window, the windows over it and Settings take ⌘W themselves.
   if (!key || BrowserOf(key) || key == g_settings || key.parentWindow ||
       !(key.styleMask & NSWindowStyleMaskClosable)) {
     return false;
   }
-  // Closed after the menu's action returns: a GPUI window closing inside it finds the app borrowed
-  // and aborts.
   dispatch_async(dispatch_get_main_queue(), ^{
     [key performClose:nil];
   });
@@ -7000,7 +6070,6 @@ bool host_choose(const char* title) {
   return false;
 }
 
-// For menu_window.mm, whose window goes over a browser window as the overlays here do.
 void HostAddOver(NSWindow* parent, NSWindow* child) {
   AddOver(parent, child);
 }
@@ -7014,7 +6083,6 @@ NSView* HostRevealView(void* ui_view) {
   return browser ? browser->reveal_view : nil;
 }
 
-// The activity NSProcessInfo makes the PreventUserIdleSystemSleep assertion of, while one is held.
 static id<NSObject> g_awake;
 
 void host_keep_awake(bool on, const char* reason) {

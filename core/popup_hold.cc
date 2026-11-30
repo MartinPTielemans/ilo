@@ -33,7 +33,7 @@ void PopupHold::Decided(bool closes) {
 }
 
 void PopupHold::Ended() {
-  Decided(/*closes=*/false);
+  Decided(false);
 }
 
 void PopupHold::OpenerGone() {
@@ -53,4 +53,4 @@ bool PopupHold::Report(base::OnceClosure report) {
   return closes_;
 }
 
-}  // namespace browser_core
+}

@@ -1,37 +1,18 @@
-//! Safe start (docs/ux-spec.md › Safe start, #2345). After the browser ended by a crash at launch
-//! twice in a row, the next launch starts with extensions and Boosts not loaded, and a card at the
-//! sidebar's foot says so. "At launch" is the first minute after the window shows. Turn Back On, or
-//! the next quit, ends it. Nothing the user set changes: the core holds the extensions for this
-//! launch alone (core/extensions.cc), and the Boosts stay as their files and Settings have them.
-//!
-//! The count is one small mark in the app's folder, where the last launch got to: written as the
-//! app launches, once a minute after its window shows, and as it quits. It's never sent anywhere.
-
 use std::time::Duration;
 
-/// The mark's file, in the app's folder.
 pub const MARK: &str = "Last launch";
-/// The core's switch, given at every launch: "1" holds the extensions (core/extensions.cc). Every
-/// launch says, as a restart starts the browser again with the switches it was given.
 pub const SWITCH: &str = "--safe-start";
-/// How long after the window shows a crash is still one at launch.
 pub const AT_LAUNCH: Duration = Duration::from_secs(60);
-/// The crashes at launch in a row after which a launch starts safe.
 const CRASHES: u32 = 2;
 
-/// Where a launch got to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// In its first minute, after this many launches in a row that ended by a crash in theirs.
     Launching(u32),
-    /// Past its first minute, so a crash now is an ordinary one.
     Running,
-    /// Quit.
     Quit,
 }
 
 impl Mark {
-    /// The mark in the file's words, None for anything else, as a file of an older build.
     pub fn read(text: &str) -> Option<Mark> {
         let mut words = text.split_whitespace();
         let mark = match (words.next()?, words.next()) {
@@ -43,7 +24,6 @@ impl Mark {
         words.next().is_none().then_some(mark)
     }
 
-    /// The file's line.
     pub fn line(self) -> String {
         match self {
             Mark::Launching(crashes) => format!("launching {crashes}\n"),
@@ -52,7 +32,6 @@ impl Mark {
         }
     }
 
-    /// This launch's mark, after the last one's: one left launching ended by a crash at launch.
     pub fn after(last: Option<Mark>) -> Mark {
         match last {
             Some(Mark::Launching(crashes)) => Mark::Launching(crashes.saturating_add(1)),
@@ -60,7 +39,6 @@ impl Mark {
         }
     }
 
-    /// Whether a launch marked so starts safe.
     pub fn is_safe(self) -> bool {
         matches!(self, Mark::Launching(crashes) if crashes >= CRASHES)
     }
@@ -70,7 +48,6 @@ impl Mark {
 mod tests {
     use super::*;
 
-    /// The launches after `last`, each ended as `ends` says: true for a crash before its minute.
     fn launches(last: Option<Mark>, ends: &[bool]) -> Vec<bool> {
         let mut mark = last;
         ends.iter()
@@ -105,7 +82,6 @@ mod tests {
 
     #[test]
     fn a_crash_past_the_first_minute_counts_nothing() {
-        // Each launch crashed after its minute had marked it running.
         let after_minute = Mark::after(Some(Mark::Running));
         assert_eq!(after_minute, Mark::Launching(0));
         assert!(!Mark::after(Some(after_minute)).is_safe());

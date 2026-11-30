@@ -1,12 +1,3 @@
-// ilo's, added to uBlock Origin's background page by app/fetch-ublock.sh as js/ilo.js.
-//
-// Settings › Ad blocking is ilo's own, and uBlock Origin applies it: the core's policy for it holds
-// the lists to turn on and off and the user's own filters, under "ilo" (core/ad_block.cc). uBlock
-// Origin reads its managed storage only as it starts, from a copy it kept, so this applies them
-// as it starts and each time the policy changes, through the calls its own dashboard makes. An
-// event, so nothing polls. What an administrator's toOverwrite sets stays as uBlock Origin applies
-// it at launch.
-
 import µb from './background.js';
 
 async function apply() {
@@ -40,13 +31,11 @@ async function apply() {
             changed = true;
         }
     }
-    // As the dashboard's Apply changes does, which fetches a list turned on that it hasn't kept.
     if ( changed ) {
         await µb.loadFilterLists();
     }
 }
 
-// One at a time, in the order they came.
 let applying = Promise.resolve();
 function applySoon() {
     applying = applying.then(apply, apply);

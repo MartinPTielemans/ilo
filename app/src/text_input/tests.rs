@@ -1,5 +1,3 @@
-//! A field as an input method asks it where its caret is, and as an assistive app reads it.
-
 use gpui::{
     Bounds, TestAppContext, VisualTestContext,
     accesskit::{Node, NodeId, TextSelection, TreeUpdate},
@@ -8,7 +6,6 @@ use gpui::{
 use super::*;
 use gpui::{Modifiers, PlatformInput};
 
-/// A window showing a field alone, focused.
 struct Shows(Entity<TextInput>);
 
 impl Render for Shows {
@@ -40,13 +37,10 @@ fn shown_as(
     (input, cx.clone())
 }
 
-/// What the field below takes its placeholder from, as an owner's look is.
 struct Look(Hsla);
 
 impl gpui::Global for Look {}
 
-// A field stays as its window goes from dark to light, so it has no colours from its making: it
-// asks for them each time it draws.
 #[gpui::test]
 fn a_field_draws_in_the_colours_its_owner_has_now(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(Look(gpui::black())));
@@ -80,8 +74,6 @@ fn caret(
     })
 }
 
-// Under Wayland the browser's input method composes for a field only once it knows where its
-// caret is, and the command bar opens empty, showing its placeholder.
 #[gpui::test]
 fn an_empty_field_has_its_caret_at_its_start(cx: &mut TestAppContext) {
     let (input, mut cx) = shown("", cx);
@@ -103,8 +95,6 @@ fn a_field_has_its_caret_after_what_it_holds(cx: &mut TestAppContext) {
     );
 }
 
-// A press or a focus gives a field the keyboard, but text gets into it only from the frame that
-// draws it so, which check.sh waits for before it sends any (#2847).
 #[gpui::test]
 fn text_gets_in_from_the_frame_that_draws_the_field_with_the_keyboard(cx: &mut TestAppContext) {
     cx.update(bind_keys);
@@ -148,9 +138,6 @@ impl Render for Hides {
     }
 }
 
-// A field hidden with the keyboard, such as Always ask first's once it adds a site, is drawn
-// with it again only by a frame after it's shown again and reset: text sent before that frame
-// is lost as at first (#2847, #3724).
 #[gpui::test]
 fn a_field_shown_again_says_it_has_the_keyboard_from_its_next_frame(cx: &mut TestAppContext) {
     cx.update(bind_keys);
@@ -191,7 +178,6 @@ fn a_field_shown_again_says_it_has_the_keyboard_from_its_next_frame(cx: &mut Tes
     );
 }
 
-/// The field and its text run, as an assistive app reads them.
 fn read(cx: &mut VisualTestContext) -> (Node, Node, NodeId) {
     let tree: TreeUpdate = cx.a11y_tree().expect("GPUI built a tree");
     let node = |id: NodeId| {
@@ -212,8 +198,6 @@ fn read(cx: &mut VisualTestContext) -> (Node, Node, NodeId) {
     (field, node(run), run)
 }
 
-// Orca reads a field's text and caret through AT-SPI's Text, which AccessKit gives only a field
-// with text runs, in characters as the user sees them: a thumbs-up with its skin tone is one.
 #[gpui::test]
 fn an_assistive_app_reads_the_text_and_the_selection_in_it(cx: &mut TestAppContext) {
     let (_, mut cx) = shown("née 👍🏽", cx);
@@ -230,7 +214,6 @@ fn an_assistive_app_reads_the_text_and_the_selection_in_it(cx: &mut TestAppConte
         node: id,
         character_index,
     };
-    // Selected leftwards from the end, so the caret, the focus, is before the space.
     assert_eq!(
         field.text_selection(),
         Some(&TextSelection {
@@ -240,7 +223,6 @@ fn an_assistive_app_reads_the_text_and_the_selection_in_it(cx: &mut TestAppConte
     );
 }
 
-// A password field reads as one, and gives the dots it shows, never what was typed.
 #[gpui::test]
 fn an_assistive_app_reads_a_secure_fields_dots(cx: &mut TestAppContext) {
     let (_, mut cx) = shown_as("hunter2", true, cx);
@@ -260,8 +242,6 @@ fn an_assistive_app_reads_a_secure_fields_dots(cx: &mut TestAppContext) {
     );
 }
 
-/// ⌘⌫ deletes what's before the caret and ⌥⌫ the word before it, as in any Mac field, or the
-/// selection where there is one, and an input method's composition keeps them (#1076).
 #[gpui::test]
 fn cmd_and_option_backspace_delete_back_to_the_start_and_a_word(cx: &mut TestAppContext) {
     let (input, mut cx) = shown("example.com/some/path", cx);
@@ -277,7 +257,6 @@ fn cmd_and_option_backspace_delete_back_to_the_start_and_a_word(cx: &mut TestApp
     );
     assert_eq!(keys("alt-backspace", cx), ("example.com/".into(), 12..12));
     assert_eq!(keys("left left cmd-backspace", cx), ("m/".into(), 0..0));
-    // At the start there's nothing before the caret to delete.
     assert_eq!(keys("cmd-backspace", cx), ("m/".into(), 0..0));
     assert_eq!(keys("alt-backspace", cx), ("m/".into(), 0..0));
     assert_eq!(keys("cmd-a cmd-backspace", cx), (String::new(), 0..0));
@@ -296,8 +275,6 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// With the browser's reader, as under Wayland, a field pastes what the reader hands it once it
-/// has it, not what GPUI's clipboard holds: GPUI there can't read a copy Chromium holds (#2463).
 #[gpui::test]
 fn a_paste_lands_once_the_browsers_reader_answers(cx: &mut TestAppContext) {
     crate::clipboard::read_through(|done| ASKED.set(Some(done)));
@@ -309,14 +286,12 @@ fn a_paste_lands_once_the_browsers_reader_answers(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(text(&mut cx), "go ");
     let done = ASKED.take().expect("the field asked the reader");
-    // From the app, outside any window's update, as the core hands it from a task of its own.
     cx.cx.update(|cx| done(Some("chromium's".into()), cx));
     cx.run_until_parked();
     assert_eq!(text(&mut cx), "go chromium's");
     assert!(input.read_with(&cx, |input, _| input.pasted()));
 }
 
-/// A window showing a field 120 wide that fades its edges, focused.
 struct Narrow(Entity<TextInput>);
 
 impl Render for Narrow {
@@ -325,8 +300,6 @@ impl Render for Narrow {
     }
 }
 
-/// A long ask in ⌘T scrolls to keep the caret in view, clear of the fade over an edge with more
-/// text past it, and Home brings its start back.
 #[gpui::test]
 fn a_long_text_scrolls_to_keep_the_caret_in_view(cx: &mut TestAppContext) {
     cx.update(bind_keys);
@@ -343,7 +316,6 @@ fn a_long_text_scrolls_to_keep_the_caret_in_view(cx: &mut TestAppContext) {
     let typed = "find the museum in Lisbon with the most azulejos and buy two tickets";
     cx.simulate_input(typed);
     cx.run_until_parked();
-    // Where the caret is, against the field.
     let caret = |cx: &mut VisualTestContext| {
         input.update_in(cx, |input, window, cx| {
             let field = input.last_bounds.expect("drawn");
@@ -364,7 +336,6 @@ fn a_long_text_scrolls_to_keep_the_caret_in_view(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("home");
     cx.run_until_parked();
     assert_eq!(caret(cx), (px(0.), width, px(0.)), "the start is back");
-    // Moving within what shows leaves the line where it is, and past the fade at the end scrolls.
     cx.simulate_keystrokes("right right");
     cx.run_until_parked();
     assert_eq!(caret(cx).2, px(0.));
@@ -380,8 +351,6 @@ fn a_long_text_scrolls_to_keep_the_caret_in_view(cx: &mut TestAppContext) {
     );
 }
 
-/// The line moves only as far as it must: a caret already in view leaves it, one past an edge
-/// brings it just clear of that edge's fade, and it never scrolls past the text's end.
 #[test]
 fn a_line_scrolls_no_further_than_it_must() {
     let (width, fade) = (px(100.), px(24.));
@@ -412,7 +381,6 @@ fn a_line_scrolls_no_further_than_it_must() {
     );
 }
 
-/// The text the field shows after each of `calls`: what's committed, then what's composing.
 fn composed(calls: &[korean::Ime]) -> Vec<String> {
     let mut committed = String::new();
     (calls.iter())
@@ -426,9 +394,6 @@ fn composed(calls: &[korean::Ime]) -> Vec<String> {
         .collect()
 }
 
-/// Korean from a 2-set keyboard, where one key can commit a syllable and start the next (#2457).
-/// Each syllable stays whole, the caret follows what's composing, and Find searches each committed
-/// syllable as it comes, never a lone consonant or vowel.
 #[gpui::test]
 fn korean_composes_syllable_by_syllable(cx: &mut TestAppContext) {
     for (word, calls) in [("한글", korean::HANGEUL), ("안녕하세요", korean::ANNYEONG)] {
@@ -476,9 +441,6 @@ fn korean_composes_syllable_by_syllable(cx: &mut TestAppContext) {
     }
 }
 
-/// Backspace while a syllable composes takes its last letter off, as the Korean input method
-/// rebuilds it, down to nothing; then it deletes committed text as usual. Korean composes in the
-/// middle of text too.
 #[gpui::test]
 fn korean_backspace_takes_a_syllable_apart(cx: &mut TestAppContext) {
     let (input, mut cx) = shown("", cx);
@@ -509,9 +471,6 @@ fn korean_backspace_takes_a_syllable_apart(cx: &mut TestAppContext) {
     assert_eq!(shows(&input, &mut cx), ("a한글b".into(), 7..7, true));
 }
 
-/// A field draws the caret and the selection its owner gives. One whose owner gives none wears no
-/// colour of its own: its caret is the colour its text is drawn in and its selection that colour
-/// at the token's share, each on its own, whatever the Space.
 #[test]
 fn a_field_with_no_caret_of_its_owners_draws_it_in_its_texts_colour() {
     let (text, given, behind) = (gpui::white(), gpui::red(), gpui::blue());
@@ -526,8 +485,6 @@ fn a_field_with_no_caret_of_its_owners_draws_it_in_its_texts_colour() {
     );
 }
 
-/// The owner's `edit`, then presses across `field` before any frame draws it: one click and a
-/// double-click at each place. The selection after each.
 fn press_across(
     input: &Entity<TextInput>,
     field: Bounds<Pixels>,
@@ -564,9 +521,6 @@ fn press_across(
     })
 }
 
-/// Japanese IME: the owner putting other text in the field mid-composition, as a completion or
-/// a new search does, ends the composition with the text it was in, and the field draws and reads
-/// what it holds now (#4539).
 #[gpui::test]
 fn other_text_mid_composition_ends_it(cx: &mut TestAppContext) {
     let (input, mut cx) = shown("abc", cx);
@@ -597,9 +551,6 @@ fn other_text_mid_composition_ends_it(cx: &mut TestAppContext) {
     });
 }
 
-/// Japanese IME: mid-composition the owner puts shorter text in, and a click or double-click comes
-/// before the frame that draws it. The press doesn't go by the line drawn before, whose places are
-/// past the text or inside its characters now: the caret stays where it is (#4539).
 #[gpui::test]
 fn a_press_right_after_an_edit_lands_in_the_text(cx: &mut TestAppContext) {
     let (input, mut cx) = shown("aaaaaaaaaaaa", cx);

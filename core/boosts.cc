@@ -42,14 +42,8 @@ namespace {
 
 using Type = blink::WebInputEvent::Type;
 
-// Chrome's world for its own features, which ilo's Chrome doesn't otherwise run script in: the
-// page's scripts can't see what runs there, though they share the document.
 constexpr int kWorld = ISOLATED_WORLD_ID_CHROME_INTERNAL;
 
-// The Boost's script, called with what to do. "css" adopts a style sheet with |css|, or drops it
-// for none. "zap" outlines what's under the pointer, with a crosshair, until "unzap". "at" names
-// what's at |x|, |y| in the viewport, in CSS pixels, by a selector from the nearest unique id or
-// the body, by tag and place among its kind, or null for the body or nothing.
 constexpr char16_t kScript[] =
     uR"js((function (op, css, x, y) {
   const boost = (globalThis.__iloBoost ??= {});
@@ -131,20 +125,16 @@ constexpr char16_t kScript[] =
   return parts.join(" > ");
 }))js";
 
-// The CSS of each profile's Boosts, by profile and site.
 std::map<bc_id, std::map<std::string, std::string, std::less<>>>& Store() {
   static base::NoDestructor<std::map<bc_id, std::map<std::string, std::string, std::less<>>>> store;
   return *store;
 }
 
-// Each Space's colours for its tabs' Boosts, by Space.
 std::map<bc_id, bc_boost_colors>& SpaceColorStore() {
   static base::NoDestructor<std::map<bc_id, bc_boost_colors>> store;
   return *store;
 }
 
-// The tabs with a frame showing a Boost, so a change of Spaces walks those alone and a user with
-// none pays nothing per tab.
 std::set<Boosts*>& Boosted() {
   static base::NoDestructor<std::set<Boosts*>> boosted;
   return *boosted;
@@ -158,21 +148,17 @@ bool Same(const std::optional<bc_boost_colors>& a, const std::optional<bc_boost_
          a->accent_text == b->accent_text;
 }
 
-// The profile whose Boosts |contents| takes: a private window's takes its original's.
 bc_id ProfileIdOf(content::WebContents* contents) {
   Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
   return profile ? ProfileId(DirOf(profile->GetOriginalProfile())) : 0;
 }
 
-// The script the app read from each profile's Boost files, by profile and site. It runs only while
-// the record says these bytes are the ones turned on.
 std::map<bc_id, std::map<std::string, std::string, std::less<>>>& Scripts() {
   static base::NoDestructor<std::map<bc_id, std::map<std::string, std::string, std::less<>>>>
       scripts;
   return *scripts;
 }
 
-// Builds no service: Chrome registers a profile's prefs through its factories.
 class PrefsFactory : public ProfileKeyedServiceFactory {
  public:
   static PrefsFactory* GetInstance() {
@@ -193,8 +179,6 @@ class PrefsFactory : public ProfileKeyedServiceFactory {
   }
 };
 
-// Whether |frame| and every frame it's in show |site|: a script never runs in a frame another
-// site's page holds, nor in one whose origin is opaque, as a sandboxed or srcdoc frame's is.
 bool AllOf(content::RenderFrameHost* frame, std::string_view site) {
   for (; frame; frame = frame->GetParentOrOuterDocument()) {
     if (frame->GetLastCommittedOrigin().opaque() ||
@@ -236,14 +220,13 @@ void Run(content::RenderFrameHost* frame,
                                           std::move(done), kWorld);
 }
 
-// |event|'s point in the page's view: an out-of-process frame's widget has it in its own.
 gfx::PointF InPage(content::RenderWidgetHost* widget, const blink::WebMouseEvent& event) {
   content::RenderWidgetHostView* view = widget->GetView();
   return view ? view->TransformPointToRootCoordSpaceF(event.PositionInWidget())
               : event.PositionInWidget();
 }
 
-}  // namespace
+}
 
 Boosts::Boosts(content::WebContents* contents, bc_id tab)
     : content::WebContentsObserver(contents),
@@ -255,7 +238,6 @@ Boosts::~Boosts() {
   Unhook();
 }
 
-// static
 std::string Boosts::SiteOf(const GURL& url) {
   if (!url.SchemeIsHTTPOrHTTPS() || url.host().empty()) {
     return {};
@@ -267,7 +249,6 @@ std::string Boosts::SiteOf(const GURL& url) {
   return std::string(host);
 }
 
-// static
 void Boosts::Set(bc_id profile, std::string_view site, std::string_view css) {
   if (site.empty()) {
     return;
@@ -292,7 +273,6 @@ void Boosts::Set(bc_id profile, std::string_view site, std::string_view css) {
   }
 }
 
-// static
 void Boosts::SetSpaceColors(bc_id space, const bc_boost_colors* colors) {
   auto& store = SpaceColorStore();
   auto it = store.find(space);
@@ -311,12 +291,10 @@ void Boosts::SetSpaceColors(bc_id space, const bc_boost_colors* colors) {
   SpacesChanged();
 }
 
-// static
 void Boosts::SpacesChanged() {
   if (Boosted().empty()) {
     return;
   }
-  // Reapply can take a tab out, as one of its frames no longer takes a Boost.
   const std::vector<Boosts*> boosted(Boosted().begin(), Boosted().end());
   for (Boosts* each : boosted) {
     if (Boosted().contains(each) && !Same(each->SpaceColors(), each->colors_)) {
@@ -333,12 +311,10 @@ void BoostSpaceGone(bc_id space) {
   SpaceColorStore().erase(space);
 }
 
-// static
 boost_script::State Boosts::SetScript(bc_id profile,
                                       std::string_view site,
                                       std::optional<std::string_view> script) {
   auto& scripts = Scripts()[profile];
-  // One too large never runs, so it isn't kept.
   if (!script || site.empty() || script->size() > boost_script::kMaxBytes) {
     scripts.erase(std::string(site));
   } else {
@@ -347,7 +323,6 @@ boost_script::State Boosts::SetScript(bc_id profile,
   return ScriptState(profile, site, script.value_or(std::string_view()));
 }
 
-// static
 boost_script::State Boosts::ScriptState(bc_id profile,
                                         std::string_view site,
                                         std::string_view script) {
@@ -359,13 +334,11 @@ boost_script::State Boosts::ScriptState(bc_id profile,
                 : boost_script::State::kNew;
 }
 
-// static
 bool Boosts::TurnOnScript(bc_id profile, std::string_view site, std::string_view script) {
   Profile* loaded = ProfileOrLoad(profile);
   if (!loaded || !boost_script::TurnOn(*loaded->GetPrefs(), site, script)) {
     return false;
   }
-  // What runs is what the user was shown, even if the file changed while the dialog was open.
   Scripts()[profile].insert_or_assign(std::string(site), std::string(script));
   if (Checked()) {
     LOG(ERROR) << "browser: boost script turned on " << site;
@@ -373,7 +346,6 @@ bool Boosts::TurnOnScript(bc_id profile, std::string_view site, std::string_view
   return true;
 }
 
-// static
 void Boosts::ForgetScript(bc_id profile, std::string_view site) {
   if (Profile* loaded = ProfileOrLoad(profile)) {
     boost_script::Forget(*loaded->GetPrefs(), site);
@@ -383,7 +355,6 @@ void Boosts::ForgetScript(bc_id profile, std::string_view site) {
   }
 }
 
-// static
 void Boosts::RegisterPrefs() {
   PrefsFactory::GetInstance();
 }
@@ -394,7 +365,6 @@ void Boosts::RunScript(content::RenderFrameHost* frame) {
   if (!profile || profile->IsOffTheRecord()) {
     return;
   }
-  // An agent's tab acts in the user's sessions, never with the user's own code (#2297's 1.5).
   if (Space* space = Space::Holding(tab_); space && space->agent()) {
     return;
   }
@@ -408,7 +378,6 @@ void Boosts::RunScript(content::RenderFrameHost* frame) {
       boost_script::Check(*profile->GetPrefs(), site, script->second) != boost_script::State::kOn) {
     return;
   }
-  // The bytes that were hashed, as UTF-8: an invalid sequence becomes U+FFFD, as a file would.
   frame->ExecuteJavaScriptInIsolatedWorld(base::UTF8ToUTF16(script->second),
                                           content::RenderFrameHost::JavaScriptResultCallback(),
                                           ISOLATED_WORLD_ID_BOOST_SCRIPT);
@@ -427,15 +396,12 @@ void Boosts::Apply(content::RenderFrameHost* frame) {
   }
   colors_ = SpaceColors();
   Took(frame, true);
-  // A frame another site's page holds takes its own Boost, but not the colours of the Space the
-  // page is in.
   const bc_boost_colors* colors = colors_ && AllOf(frame, site) ? &*colors_ : nullptr;
   Run(frame, "css", BoostSheet(colors, css), 0, 0,
       content::RenderFrameHost::JavaScriptResultCallback());
 }
 
 std::optional<bc_boost_colors> Boosts::SpaceColors() const {
-  // An agent's tab acts in the user's sessions, and its pages get nothing of the user's theme.
   const Space* space = Window::SpaceOf(web_contents());
   if (!space || space->agent()) {
     return std::nullopt;
@@ -445,8 +411,6 @@ std::optional<bc_boost_colors> Boosts::SpaceColors() const {
 }
 
 void Boosts::Reapply() {
-  // Blink would hold the script in a page in the back-forward cache and run it at the restore,
-  // which applies the sheet again anyway, so the tab's colours are its live frames' alone.
   colors_ = SpaceColors();
   const bc_id profile = ProfileIdOf(web_contents());
   web_contents()->ForEachRenderFrameHost([&](content::RenderFrameHost* frame) {
@@ -481,16 +445,14 @@ void Boosts::Zap(bool on) {
   }
   content::RenderFrameHost* page = web_contents()->GetPrimaryMainFrame();
   if (!page || SiteOf(page->GetLastCommittedURL()).empty()) {
-    // Nothing to zap on a page that isn't http(s): the app hears it ended.
     EndZap(true);
     return;
   }
-  // Arrange and Point take the page's presses too.
   if (Arrange* arrange = Arrange::FromWebContents(web_contents())) {
-    arrange->End(/*tell=*/true);
+    arrange->End(true);
   }
   if (PagePoint* point = PagePoint::FromWebContents(web_contents())) {
-    point->End(/*tell=*/true);
+    point->End(true);
   }
   zapping_ = true;
   web_contents()->ForEachRenderFrameHost(
@@ -514,7 +476,6 @@ void Boosts::EndZap(bool tell) {
 }
 
 void Boosts::Hook(content::RenderWidgetHost* widget) {
-  // A frame in its parent's process shares its widget.
   if (!widget || widgets_.IsObservingSource(widget)) {
     return;
   }
@@ -534,15 +495,12 @@ void Boosts::Unhook() {
 }
 
 bool Boosts::OnMouse(content::RenderWidgetHost* widget, const blink::WebMouseEvent& event) {
-  // A left press, its drag and its release are Zap's, so the page neither follows a link nor
-  // starts a selection. Moves without it reach the page, which the outline follows.
   if (!zapping_ || event.button != blink::WebPointerProperties::Button::kLeft) {
     return false;
   }
   if (event.GetType() != Type::kMouseDown) {
     return event.GetType() == Type::kMouseUp || event.GetType() == Type::kMouseMove;
   }
-  // The page's view has it in DIPs; the page lays out in CSS pixels, its zoom apart.
   const gfx::PointF at = InPage(widget, event);
   const double zoom =
       blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(web_contents()));
@@ -571,9 +529,6 @@ void Boosts::DidFinishNavigation(content::NavigationHandle* navigation) {
   }
   const bc_id profile = ProfileIdOf(web_contents());
   if (navigation->IsServedFromBackForwardCache()) {
-    // A restored page keeps the sheets its frames had, which may have changed since, and Reapply
-    // passed it by while it was cached. Only its main frame navigates, so each frame that had a
-    // Boost or has one now takes it again here.
     frame->ForEachRenderFrameHost([&](content::RenderFrameHost* each) {
       if (boosted_frames_.contains(each->GetGlobalId()) ||
           !CssFor(profile, SiteOf(each->GetLastCommittedURL())).empty()) {
@@ -582,8 +537,6 @@ void Boosts::DidFinishNavigation(content::NavigationHandle* navigation) {
     });
     return;
   }
-  // A site with no Boost has nothing to run. A new document with none, or an error page, leaves the
-  // frame unboosted.
   if (!navigation->IsErrorPage() &&
       !CssFor(profile, SiteOf(frame->GetLastCommittedURL())).empty()) {
     Apply(frame);
@@ -607,7 +560,6 @@ void Boosts::RenderFrameDeleted(content::RenderFrameHost* frame) {
 }
 
 void Boosts::PrimaryPageChanged(content::Page& page) {
-  // Zap was the last page's.
   if (zapping_) {
     EndZap(true);
   }
@@ -627,4 +579,4 @@ void Boosts::RenderWidgetHostDestroyed(content::RenderWidgetHost* widget) {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(Boosts);
 
-}  // namespace browser_core
+}

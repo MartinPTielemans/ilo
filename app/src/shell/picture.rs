@@ -1,6 +1,3 @@
-//! The picture of a page that another window shows, which the window it left draws in its card, and
-//! a click on it takes the page back (docs/ux-spec.md › Window › Several windows; ours).
-
 use std::time::Instant;
 use std::{
     cell::RefCell,
@@ -22,28 +19,21 @@ use super::{Shell, new_space::ease_out, pane_frames};
 use crate::elevation::Level;
 
 use crate::tokens::shell::picture::REST;
-/// It steps back from the card's size to REST as the page goes to the other window, easing out.
 const STEP_BACK: f32 = 0.2;
 use crate::tokens::shell::picture::RIM;
 use crate::tokens::shell::picture::VEIL;
 
 static REQUESTS: AtomicU64 = AtomicU64::new(1);
 
-/// The id of a new request for a picture, which no other request of the app's has.
 pub(crate) fn next_request() -> u64 {
     REQUESTS.fetch_add(1, Ordering::Relaxed)
 }
 
 thread_local! {
-    /// The pictures the windows show, by tab, held by the windows alone: the window a page leaves
-    /// shows at once the one the window taking it showed, of the page as it was here.
     static SHOWN: RefCell<HashMap<u64, (Weak<RenderImage>, (f32, f32))>> =
         RefCell::new(HashMap::new());
 }
 
-/// The core's answer to `request`, a picture of a page, for whichever of `shells` asked. It reaches
-/// them once the update under way, if any, is over: an answer that came inside the call that asked
-/// would come while that shell is being updated, and a second update of it panics.
 pub fn picture_answered(
     shells: Vec<WeakEntity<Shell>>,
     request: u64,
@@ -62,7 +52,6 @@ pub fn picture_answered(
     .detach();
 }
 
-/// A page's picture, in the BGRA GPUI draws, and its size in pixels.
 #[derive(Clone)]
 pub struct PagePicture {
     image: Arc<RenderImage>,
@@ -70,7 +59,6 @@ pub struct PagePicture {
 }
 
 impl PagePicture {
-    /// The core's picture: `width` by `height` pixels, row after row, 4 bytes each in BGRA order.
     pub fn from_bgra(bgra: Vec<u8>, width: u32, height: u32) -> Option<Self> {
         let image = RgbaImage::from_raw(width, height, bgra)?;
         Some(Self {
@@ -79,7 +67,6 @@ impl PagePicture {
         })
     }
 
-    /// A kept card's picture, read back after a quit (agents/kept/cards.rs).
     pub fn kept(plate: &crate::agents::kept::cards::Plate) -> Self {
         let (width, height) = plate.size;
         Self {
@@ -88,7 +75,6 @@ impl PagePicture {
         }
     }
 
-    /// The picture as GPUI draws it, and its size in pixels.
     pub(crate) fn image(&self) -> Arc<RenderImage> {
         self.image.clone()
     }
@@ -97,7 +83,6 @@ impl PagePicture {
         self.size
     }
 
-    /// The one a window shows of `tab`, if any does.
     fn shown(tab: u64) -> Option<Self> {
         SHOWN.with_borrow(|shown| {
             let (image, size) = shown.get(&tab)?;
@@ -108,7 +93,6 @@ impl PagePicture {
         })
     }
 
-    /// A window shows it, of `tab`, in place of any other.
     fn share(&self, tab: u64) {
         SHOWN.with_borrow_mut(|shown| {
             shown.retain(|_, (image, _)| image.strong_count() > 0);
@@ -117,7 +101,6 @@ impl PagePicture {
     }
 }
 
-/// The scale of the picture going from `from` to `to`, since `start`.
 #[derive(Clone, Copy)]
 struct Move {
     start: Instant,
@@ -127,8 +110,6 @@ struct Move {
 }
 
 impl Move {
-    /// From the card's size to REST, as the page goes, on the executor's clock, which the tests
-    /// move on themselves.
     fn step_back(cx: &gpui::App) -> Self {
         Self {
             start: crate::motion::start_at(cx.background_executor().now(), cx),
@@ -148,39 +129,28 @@ impl Move {
     }
 }
 
-/// What a window shows in place of a page another window shows: the picture of the tab it has
-/// selected. At most one per window.
 pub(super) struct Picture {
     tab: u64,
-    /// The last request made to the core, and whether its answer hasn't come.
     request: u64,
     pending: bool,
-    /// The page changed while that answer was out, so another picture follows it.
     again: bool,
     image: Option<PagePicture>,
-    /// Whether the window has drawn `image`, for the handover lines.
     drawn: bool,
     motion: Option<Move>,
-    /// A press on it has asked for the page.
     taken: bool,
 }
 
 impl Picture {
-    /// How big it is, as a share of the card, at `now`.
     fn scale(&self, now: Instant) -> f32 {
         self.motion.map_or(REST, |motion| motion.at(now))
     }
 }
 
 impl Shell {
-    /// The core says another window shows the page of the tab this one has selected, or with 0 that
-    /// this one shows a page again. The picture the window taking it showed, if it showed one,
-    /// shows here at once, and a fresh one replaces it where it is once it comes.
     pub fn page_elsewhere(&mut self, tab: u64, cx: &mut Context<Self>) {
         if tab == 0 {
             return self.drop_picture(cx);
         }
-        // A report that was overtaken by the window's own pick.
         if tab != self.selected
             || self
                 .picture
@@ -205,21 +175,18 @@ impl Shell {
         cx.notify();
     }
 
-    /// Whether the window shows `tab`'s picture, or waits for it, in place of its page.
     pub(super) fn pictured(&self, tab: u64) -> bool {
         self.picture
             .as_ref()
             .is_some_and(|picture| picture.tab == tab)
     }
 
-    /// The window selected `tab` or none: the picture of any other tab goes.
     pub(super) fn selected_for_picture(&mut self, tab: u64, cx: &mut Context<Self>) {
         if !self.pictured(tab) {
             self.drop_picture(cx);
         }
     }
 
-    /// The window is in front: its picture is of the page as it is now.
     pub(super) fn refresh_picture(&mut self, cx: &mut Context<Self>) {
         let seen = self
             .picture
@@ -230,9 +197,6 @@ impl Shell {
         }
     }
 
-    /// The page of `tab` finished a load or went to another URL: a picture of it is taken again, so
-    /// the window it left shows what it is now. From the core's reports alone, never on a timer, so
-    /// an idle browser takes none (#359).
     pub(super) fn picture_page_changed(&mut self, tab: u64, cx: &mut Context<Self>) {
         let Some(picture) = self
             .picture
@@ -275,7 +239,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The core answers `request` with the picture, or none.
     pub fn page_pictured(
         &mut self,
         request: u64,
@@ -305,8 +268,6 @@ impl Shell {
             return;
         };
         image.share(picture.tab);
-        // The page steps back as it goes, the first time; a fresh picture of it replaces the old
-        // where it is.
         if picture.image.is_none() {
             picture.motion = Some(Move::step_back(cx));
         }
@@ -318,13 +279,10 @@ impl Shell {
             "picture shown",
             &format!("window {window}, tab {}", picture.tab),
         );
-        // check.sh waits for this line.
         log!("browser: window {window} pictures tab {}", picture.tab);
         cx.notify();
     }
 
-    /// A press on the picture takes the page back at once, by the call a press on the tab's row
-    /// makes. The page covers the picture as it comes.
     fn press_picture(&mut self, cx: &mut Context<Self>) {
         let Some(picture) = self.picture.as_mut() else {
             return;
@@ -338,7 +296,6 @@ impl Shell {
         self.select(tab, cx);
     }
 
-    /// The card of the page the picture stands for: the focused pane's, in a split view.
     fn picture_card(&self) -> Bounds<Pixels> {
         let (frame, _) = self.page_frame(self.viewport);
         let panes = self.panes(self.selected);
@@ -350,14 +307,12 @@ impl Shell {
         pane_frames(frame, panes.len(), stacked, &shares)[focused]
     }
 
-    /// Where the picture is at `now`: fitted to its scale of the card, centred in it.
     pub(super) fn picture_bounds(&self, now: Instant) -> Option<Bounds<Pixels>> {
         let picture = self.picture.as_ref()?;
         let ready = picture.image.as_ref()?;
         Some(fit(self.picture_card(), ready.size, picture.scale(now)))
     }
 
-    /// Steps the motion for a frame, and lets go of the pictures the window has no use for.
     pub(super) fn step_picture(&mut self, window: &mut Window, cx: &gpui::App) {
         for image in self.stale_pictures.drain(..) {
             window.drop_image(image).ok();
@@ -380,12 +335,10 @@ impl Shell {
             window.request_animation_frame();
         } else {
             picture.motion = None;
-            // check.sh waits for this line, which says the picture has stopped moving.
             log!("browser: window {id} picture rests");
         }
     }
 
-    /// The picture over the card, which takes a press.
     pub(super) fn picture_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let picture = self.picture.as_ref()?;
         let ready = picture.image.as_ref()?;
@@ -418,8 +371,6 @@ impl Shell {
                 .rounded(radius)
                 .shadow(Level::Resting.shadow())
                 .cursor_pointer()
-                // A press here is the picture's, not the window background's, which moves the
-                // window.
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|shell, _, _, cx| {
@@ -428,7 +379,6 @@ impl Shell {
                     }),
                 )
                 .child(picture)
-                // The veil goes in one frame under the pointer, as header buttons light.
                 .child(
                     div()
                         .absolute()
@@ -450,7 +400,6 @@ impl Shell {
     }
 }
 
-/// The largest box of the picture's shape that fits `scale` of `card`, centred in it.
 fn fit(card: Bounds<Pixels>, picture: (f32, f32), scale: f32) -> Bounds<Pixels> {
     let (card_width, card_height) = (f32::from(card.size.width), f32::from(card.size.height));
     let (room_width, room_height) = (card_width * scale, card_height * scale);

@@ -1,25 +1,13 @@
 # check.sh runs this at 690, only when named.
-# The Chrome Web Store installs, updates and removes an extension through its own page. Its "Add to
-# Chrome" asks with the browser's dialog, listing Chrome's warnings, and return adds the extension
-# to the Extensions menu. At the next launch, the extension's update check asks Google's store and
-# reads its answer. The page's "Remove from Chrome" asks with Chrome's dialog, and return removes
-# it. With no store extension left, the next launch's update check asks no one. It needs the
-# network and Google's store, so it runs only when named: ./check.sh store.
 
 . check/webstore.sh
-# It installs in a profile of the run's own, as the extensions run's .crx does.
 profile_dir="$PWD/$out/store/profile"
 mkdir -p "$profile_dir/Default"
 printf '{"download": {"default_directory": "%s", "prompt_for_download": false}}' \
   "$(native_path "$PWD/$out/downloads" | sed 's/\\/\\\\/g')" > "$profile_dir/Default/Preferences"
-# Chromium's log of the update checks, which an official build writes only when asked.
 updates="--enable-logging=stderr --vmodule=extension_downloader=2,extension_updater=2"
-# On Linux, removing the extension runs xdg-icon-resource for its icons, here in the run's own data
-# folder, never the runner's home. Without a hicolor folder its error lands in the log, and once
-# came in the middle of the app's line that ⌘Q's wait reads (Check on Linux 43492843229, X11).
 data_dir="$PWD/$out/store/data"
 mkdir -p "$data_dir/icons/hicolor"
-# Launches the app on the store's page for the extension, with the log $1.
 open_store() {
   log="$out/$1.log"
   step=0
@@ -29,11 +17,7 @@ open_store() {
   exec 3> "$out/drive"
   await '^browser: loaded [0-9]* https://[a-z]*\.google\.com/' ||
     fail "neither the store nor Google's consent page loaded: $(grep '^browser: loaded' "$log")"
-  # A touchpad's pixel down the sidebar's foot, which has nothing to scroll. On Windows a relaunch
-  # finds the runner's console in front, and the driver brings the app in front only for input, as
-  # a hand's first touch does, so asking where it is alone skipped the update launch. A press would
-  # take the keyboard from the page, whose button the find then can't give it.
-  # shellcheck disable=SC2086 # x and y
+  # shellcheck disable=SC2086
   send scroll $sidebar_point 1 1
   if [ "$active" != 1 ]; then
     exec 3>&-
@@ -57,22 +41,18 @@ expect '^browser: dialog takes input$' "the install dialog never took input"
 send key return
 expect '^browser: dialog confirmed$' "return didn't confirm adding the extension"
 expect '^browser: extension question none$' "Chrome didn't hear the install was confirmed"
-# The store's download, then Chrome's install.
 await "^browser: extensions menu.* $store_id" || fail "the store's extension wasn't added"
 ../tools/window-screenshot.sh "$pid" "$out/store-installed.png" || fail "no window to capture"
 quit_by_key
 await '^browser: command quit via ' || fail "⌘Q didn't quit"
 exited
 
-# Chrome checks for updates once its extensions have loaded, then every five hours.
 open_store store-update
 listed || fail "the store's extension wasn't there at the next launch"
 await 'Fetching https://clients2.google.com/service/update2/crx?.*'"$store_id" ||
   fail "the update check didn't ask the store: $(grep -i 'update check\|fetching' "$log")"
 await 'parsing manifest succeeded (https://clients2.google.com/service/update2/crx?' ||
   fail "the store's answer to the update check didn't parse: $(grep 'manifest' "$log")"
-# Removed from the store's page, which asks with Chrome's dialog, once the extension's icon has
-# loaded. Its default button removes.
 focus_button "remove from chrome"
 send key return
 for _ in $(seq 100); do
@@ -94,7 +74,6 @@ quit_by_key
 await '^browser: command quit via ' || fail "⌘Q didn't quit"
 exited
 
-# Without a store extension, the update check has nothing to ask.
 open_store store-none
 await 'Finished update check' || fail "the update check didn't run"
 grep -q 'Fetching https://clients2.google.com' "$log" &&

@@ -38,14 +38,10 @@ using performance_manager::policies::CannotDiscardReason;
 using performance_manager::policies::DiscardEligibilityPolicy;
 using DiscardReason = DiscardEligibilityPolicy::DiscardReason;
 
-// The owner's call: long enough that the tabs the user works between keep their pages.
 constexpr base::TimeDelta kUnloadAfter = base::Hours(2);
 
-// Whether check.sh aged the tabs, and waits for each check's line.
 bool g_aged = false;
 
-// What the core knows of |tab| for MayUnload (idle_check.h). It stops looking once a fact keeps the
-// tab, so Chrome's checks run only for a page nothing else keeps.
 UnloadFacts FactsOf(const Tab& tab, DiscardReason reason) {
   UnloadFacts facts;
   content::WebContents* contents = tab.web_contents();
@@ -69,8 +65,6 @@ UnloadFacts FactsOf(const Tab& tab, DiscardReason reason) {
   if (!MayUnload(facts)) {
     return facts;
   }
-  // Chrome's checks for its Memory Saver, and for |reason| PROACTIVE a page that shows
-  // notifications or works in the background too.
   DiscardEligibilityPolicy* policy =
       DiscardEligibilityPolicy::GetFromGraph(PerformanceManager::GetGraph());
   base::WeakPtr<performance_manager::PageNode> page =
@@ -85,18 +79,14 @@ UnloadFacts FactsOf(const Tab& tab, DiscardReason reason) {
   }
   std::vector<CannotDiscardReason> reasons;
   policy->CanDiscardWithCustomRecentVisibilityWindow(
-      page.get(), reason, /*minimum_time_in_background=*/base::TimeDelta(), &reasons);
-  // Each profile's Browser keeps an active tab no window need show. Whether one shows it is the
-  // core's to say, above.
+      page.get(), reason, base::TimeDelta(), &reasons);
   std::erase(reasons, CannotDiscardReason::kActiveTab);
   facts.chrome_keeps = !reasons.empty();
   return facts;
 }
 
-// The core as a check sees it.
 class CoreHost : public IdleCheck::Host {
  public:
-  // Best effort, so each task waits for the work queued before it, such as a switch's frames.
   void Post(base::OnceClosure task) override {
     content::GetUIThreadTaskRunner({base::TaskPriority::BEST_EFFORT})
         ->PostTask(FROM_HERE, std::move(task));
@@ -134,10 +124,6 @@ IdleCheck& Check() {
   return *check;
 }
 
-// Unloads the page of the tab unseen longest that has one, whatever its age, each time the system
-// says memory is short (PickUnderPressure): one a notification, as Chrome's urgent discarding does,
-// which the core turns off (main_delegate.cc), and macOS notifies again while it lasts. It runs only
-// when the system's notification comes, with no timer of its own.
 class PressureListener : public base::MemoryPressureListener {
  public:
   PressureListener() = default;
@@ -161,16 +147,13 @@ class PressureListener : public base::MemoryPressureListener {
     }
   }
 
-  // Base has no tag for the core, and adding one rebuilds most of Chromium. The tag only picks
-  // which field trial may silence a listener, and our build runs none, so it's the nearest one's.
   base::MemoryPressureListenerRegistration registration_{
       base::MemoryPressureListenerTag::kBackgroundTabLoadingPolicy, this};
 };
 
-}  // namespace
+}
 
 void UnloadIdleTabsSoon() {
-  // Made with the first tab shown, which is soon enough to hear of memory running short.
   static base::NoDestructor<PressureListener> listener;
   Check().Ask();
 }
@@ -182,4 +165,4 @@ void AgeTabsForTesting(base::TimeDelta by) {
   }
 }
 
-}  // namespace browser_core
+}

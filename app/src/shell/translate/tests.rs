@@ -40,9 +40,6 @@ fn offered(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (bool, bool) {
     })
 }
 
-/// A page is offered in the user's language only when it declares another they don't read: not in
-/// the user's own with another region's spelling, nor one the system prefers, as Arc offers none
-/// for those, nor one that declares none.
 #[gpui::test]
 fn only_a_page_in_another_language_is_offered(cx: &mut TestAppContext) {
     let (shell, _, cx) = window(cx);
@@ -57,14 +54,11 @@ fn only_a_page_in_another_language_is_offered(cx: &mut TestAppContext) {
         shell.update(cx, |shell, cx| shell.set_page_language(10, language, cx));
         assert_eq!(offered(&shell, cx).0, offer, "{language}");
     }
-    // Another tab's language is its own.
     shell.update(cx, |shell, cx| shell.set_page_language(11, "es", cx));
     shell.update(cx, |shell, cx| shell.set_page_language(10, "en", cx));
     assert_eq!(offered(&shell, cx), (false, false));
 }
 
-/// Translate Page asks for the page's language into the user's, and Use Original takes it back:
-/// at once while it translates, and once it's translated.
 #[gpui::test]
 fn translate_page_and_use_original_go_both_ways(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -88,8 +82,6 @@ fn translate_page_and_use_original_go_both_ways(cx: &mut TestAppContext) {
     assert_eq!(host.take(), ["use original 10"]);
 }
 
-/// A new page forgets the last one's translation, and a translation that comes back for it after
-/// is dropped: it was the last page's.
 #[gpui::test]
 fn a_new_page_forgets_the_translation(cx: &mut TestAppContext) {
     let (shell, _, cx) = window(cx);
@@ -104,7 +96,6 @@ fn a_new_page_forgets_the_translation(cx: &mut TestAppContext) {
     assert_eq!(offered(&shell, cx), (true, false));
 }
 
-/// An agent's Space offers none, so the page an agent reads is in its own words.
 #[gpui::test]
 fn an_agents_space_offers_no_translation(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -117,8 +108,6 @@ fn an_agents_space_offers_no_translation(cx: &mut TestAppContext) {
     assert_eq!(host.take(), Vec::<String>::new());
 }
 
-/// The mark's press opens the card, whose Translate translates, and a language whose model isn't
-/// on the computer opens it again to say so, with the way to System Settings. Escape closes it.
 #[gpui::test]
 fn the_card_asks_and_says_what_went_wrong(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -130,13 +119,11 @@ fn the_card_asks_and_says_what_went_wrong(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let card = shell.read_with(cx, |shell, _| shell.translate_card_drawn.get());
     let card = card.expect("the mark's press opened no card");
-    // Translate is the right of the buttons, over Always Translate along the card's bottom.
     let bottom = card.origin.y + card.size.height;
     let answers = bottom - px(26. + BUTTON_HEIGHT + BUTTON_GAP);
     let translate = point(card.origin.x + card.size.width * 0.75, answers);
     cx.simulate_click(translate, Modifiers::none());
     cx.run_until_parked();
-    // The mark's tooltip came and went with the pointer.
     let asked: Vec<_> = (host.take().into_iter())
         .filter(|call| !call.starts_with("tooltip"))
         .collect();
@@ -161,8 +148,6 @@ fn the_card_asks_and_says_what_went_wrong(cx: &mut TestAppContext) {
     assert_eq!(card, None, "escape left the card open");
 }
 
-/// The mark names itself under the pointer, as the URL field's other buttons do, and says so once
-/// the page is translated, as its press then opens the card that takes it back (#2112).
 #[gpui::test]
 fn the_mark_names_itself_under_the_pointer(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -191,7 +176,6 @@ fn the_mark_names_itself_under_the_pointer(cx: &mut TestAppContext) {
     assert_eq!(tips(mark.center(), cx), ["tooltip Translated "]);
 }
 
-/// A row along the bottom of the card the mark opens, whatever it says.
 fn click_card_bottom(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let card = shell.read_with(cx, |shell, _| shell.translate_card_drawn.get());
     let card = card.expect("no translate card");
@@ -203,8 +187,6 @@ fn click_card_bottom(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// What the host was asked, without what the pointer on its way showed: the mark's tooltip and a
-/// sidebar row's hover card.
 fn asked(host: &Recorder) -> Vec<String> {
     (host.take().into_iter())
         .filter(|call| !call.starts_with("tooltip") && !call.starts_with("card left"))
@@ -219,9 +201,6 @@ fn always_translated(cx: &mut VisualTestContext) -> Vec<String> {
     })
 }
 
-/// The card's Always Translate translates the page and keeps its language, so the next page in it
-/// translates as it opens, in any region's spelling; Stop Always Translating on a translated page
-/// leaves it translated and the next asks again.
 #[gpui::test]
 fn always_translate_keeps_the_language_until_stopped(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -235,7 +214,6 @@ fn always_translate_keeps_the_language_until_stopped(cx: &mut TestAppContext) {
     assert_eq!(asked(&host), ["always translated es", "translate 10 es en"]);
     assert_eq!(always_translated(cx), ["es"]);
 
-    // The next page, and another tab's, translate as they come.
     shell.update(cx, |shell, cx| {
         shell.set_translation(10, Translation::Translated, cx);
         shell.set_page_language(10, "", cx);
@@ -243,7 +221,6 @@ fn always_translate_keeps_the_language_until_stopped(cx: &mut TestAppContext) {
         shell.set_page_language(11, "es", cx);
     });
     assert_eq!(host.take(), ["translate 10 es-MX en", "translate 11 es en"]);
-    // One the user reads doesn't, nor an agent's Space's.
     host.space_agents.borrow_mut().insert(1, "claude".into());
     shell.update(cx, |shell, cx| {
         shell.set_page_language(11, "", cx);
@@ -253,7 +230,6 @@ fn always_translate_keeps_the_language_until_stopped(cx: &mut TestAppContext) {
     shell.update(cx, |shell, cx| shell.set_page_language(11, "en", cx));
     assert_eq!(host.take(), Vec::<String>::new());
 
-    // A translated page's card says why, and stops it.
     shell.update(cx, |shell, cx| {
         shell.set_translation(10, Translation::Translated, cx);
         shell.translate_card = Some(10);

@@ -1,6 +1,3 @@
-// Protocol buffers' wire format, as much of it as sync's messages use: the package takes no
-// dependency, and a generated codec would hide which fields an entity came with.
-
 import Foundation
 
 typealias Bytes = [UInt8]
@@ -9,7 +6,6 @@ enum WireValue: Equatable {
   case varint(UInt64)
   case fixed64(UInt64)
   case bytes(Bytes)
-  /// A group's fields, between its start and end tags.
   case group(Bytes)
   case fixed32(UInt32)
 }
@@ -26,7 +22,6 @@ struct ProtoField: Equatable {
     if case .bytes(let value) = value { return value }
     return nil
   }
-  /// A nested message, which the wire carries as bytes or as a group.
   var message: Bytes? {
     switch value {
     case .bytes(let value), .group(let value): return value
@@ -38,7 +33,6 @@ struct ProtoField: Equatable {
   }
 }
 
-/// A message's fields in the order the wire has them, or nil when it isn't a message.
 func protoFields(_ bytes: Bytes) -> [ProtoField]? {
   var reader = ProtoReader(bytes: bytes)
   var fields: [ProtoField] = []
@@ -74,9 +68,6 @@ private struct ProtoReader {
     return value
   }
 
-  /// The next field. An end-group tag comes back with wire type 4 and no value of its own.
-  /// A group more than 32 groups deep isn't read, as protobuf's own parsers stop at a depth:
-  /// each is a call inside the last, and a server's answer could nest them without end.
   mutating func field(depth: Int = 0) -> (number: Int, wire: Int, value: WireValue)? {
     guard let tag = varint(), tag >> 3 > 0, tag >> 3 <= 536_870_911 else { return nil }
     let number = Int(tag >> 3)
@@ -129,7 +120,6 @@ struct ProtoWriter {
     raw(value)
   }
 
-  /// An int32, int64 or enum: a negative one is its 64-bit two's complement.
   mutating func int(_ field: Int, _ value: Int64) {
     varint(field, UInt64(bitPattern: value))
   }
@@ -154,8 +144,6 @@ struct ProtoWriter {
     bytes(field, inner.bytes)
   }
 
-  /// A field as it was read, whatever it is: what a message is written back with when only
-  /// some of its fields are this ilo's to change.
   mutating func field(_ field: ProtoField) {
     let number = UInt64(field.number) << 3
     switch field.value {
@@ -178,7 +166,6 @@ struct ProtoWriter {
 }
 
 extension Array where Element == ProtoField {
-  /// The last value of a field that isn't repeated, as a parser keeps it.
   func last(_ number: Int) -> ProtoField? {
     last { $0.number == number }
   }

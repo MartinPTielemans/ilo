@@ -13,15 +13,12 @@ namespace browser_core::boost_script {
 
 namespace {
 
-// Each site's record: the SHA-256 of the script turned on, in lowercase hex.
 constexpr char kRecords[] = "browser_core.boost_scripts";
 
 std::string Hash(std::string_view script) {
   return base::ToLowerASCII(base::HexEncode(crypto::hash::Sha256(base::as_byte_span(script))));
 }
 
-// A Boost's site as Boosts::SiteOf makes it from a page's host, which names the app's files: a
-// site that's anything else has no record, so its script never runs.
 bool IsSite(std::string_view site) {
   if (site.empty() || site.size() > 253 || site.front() == '.' || site.back() == '.' ||
       site.find("..") != std::string_view::npos) {
@@ -35,10 +32,9 @@ bool IsSite(std::string_view site) {
   return true;
 }
 
-}  // namespace
+}
 
 void RegisterPrefs(user_prefs::PrefRegistrySyncable* registry) {
-  // No sync flag: the record never leaves this computer.
   registry->RegisterDictionaryPref(kRecords);
 }
 
@@ -65,4 +61,4 @@ void Forget(PrefService& prefs, std::string_view site) {
   ScopedDictPrefUpdate(&prefs, kRecords)->Remove(site);
 }
 
-}  // namespace browser_core::boost_script
+}

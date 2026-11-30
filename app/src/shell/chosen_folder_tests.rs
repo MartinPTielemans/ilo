@@ -1,7 +1,3 @@
-//! Add to Folder › New Folder with several rows chosen: where the folder goes (#4168, #4169). Agent path:
-//! the same through `bc_folder_create` and `bc_tab_move`, which put a folder and a tab where the
-//! agent says, so nothing here needs an agent tool of its own.
-
 use std::collections::HashMap;
 
 use gpui::TestAppContext;
@@ -9,8 +5,6 @@ use gpui::TestAppContext;
 use super::drag::detents::shell_with;
 use super::{Folders, Shell};
 
-/// The shell showing `pinned` and `today`, `chosen` chosen and New Folder made from them, and what
-/// the browser was asked.
 fn new_folder_from(
     cx: &mut TestAppContext,
     pinned: &[u64],
@@ -29,9 +23,6 @@ fn new_folder_from(
     host.take_edits()
 }
 
-/// Chosen tabs in one folder, among its others, make a folder inside that one, where the first of
-/// them was, with them in it in their order, and don't leave it for the top of the pinned tabs
-/// (#4169, as #690 does for one).
 #[gpui::test]
 fn a_folder_of_chosen_tabs_in_a_folder_stays_in_it_at_the_first_ones_place(
     cx: &mut TestAppContext,
@@ -52,8 +43,6 @@ fn a_folder_of_chosen_tabs_in_a_folder_stays_in_it_at_the_first_ones_place(
     );
 }
 
-/// Tabs from two folders, or a folder's and a top-level one, have no folder in common to make it
-/// in, so it goes at the bottom of the pinned tabs, as it has.
 #[gpui::test]
 fn a_folder_of_tabs_from_two_folders_goes_to_the_bottom(cx: &mut TestAppContext) {
     let folders = Folders {
@@ -68,8 +57,6 @@ fn a_folder_of_tabs_from_two_folders_goes_to_the_bottom(cx: &mut TestAppContext)
     );
 }
 
-/// Several pinned tabs among the others, chosen, make their folder where the first of them was,
-/// with them in it in their order; not at the bottom of the pinned tabs.
 #[gpui::test]
 fn a_folder_of_chosen_pinned_tabs_takes_the_first_ones_place(cx: &mut TestAppContext) {
     let edits = new_folder_from(
@@ -89,8 +76,6 @@ fn a_folder_of_chosen_pinned_tabs_takes_the_first_ones_place(cx: &mut TestAppCon
     );
 }
 
-/// A Today tab among them, or pinned tabs in different folders, leave the folder at the bottom of
-/// the pinned tabs, as a folder of several rows has been.
 #[gpui::test]
 fn a_folder_of_a_today_tab_and_pinned_ones_goes_to_the_bottom(cx: &mut TestAppContext) {
     let max = usize::MAX;

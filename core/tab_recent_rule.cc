@@ -5,7 +5,6 @@
 namespace browser_core::tab_recent {
 
 int SourceOf(const Asker& tab) {
-  // The site's own origin: not another scheme, port or host under it, such as gist.github.com.
   const bool on_site =
       tab.committed.is_valid() &&
       url::Origin::Create(tab.committed).IsSameOriginWith(GURL(live_folder::kSite));
@@ -22,4 +21,4 @@ std::optional<live_folder::Outcome> OutcomeFor(int source,
   return live_folder::OutcomeOf(kept.answers, asked, now->profile);
 }
 
-}  // namespace browser_core::tab_recent
+}

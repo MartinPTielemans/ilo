@@ -1,6 +1,3 @@
-//! Sort Tabs into Folders (#4252) in a window, on a host that records what the shell asks of the
-//! core.
-
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -10,8 +7,6 @@ use crate::broom::Folder;
 use crate::shell::recorder::Recorder;
 use crate::shell::{Folders, Page, Shell, Split};
 
-/// Today's tabs: four on the web, a split view (14 and 15), a page off the web (16), and two in a
-/// today's folder (17 and 18, folder 50, "Work"). Pinned: 30, in the pinned folder 60, "Trips".
 const TABS: &[(u64, &str, &str)] = &[
     (10, "https://github.com/ilo/ilo?tab=readme#top", "ilo"),
     (11, "https://en.wikipedia.org/wiki/Arc", "Arc"),
@@ -164,13 +159,11 @@ fn a_sort_makes_its_folders_and_joins_a_todays_folder_of_its_name(cx: &mut TestA
         "a pinned folder's name makes a new one; a today's folder's, case aside, is joined"
     );
     shell.update(cx, |shell, cx| assert!(shell.undo(cx)));
-    // The today's folder Work, 17 and 18, is one row: it goes back to its place whole.
     assert_eq!(
         host.take_edits(),
         ["unsort 1 made [70] joined [10, 13] rows [10, 11, 12, 13, 14, 16, 50]"],
         "one step: the new folder goes, the joined tabs leave, the order comes back"
     );
-    // The answer isn't kept, so there's nothing to redo.
     assert!(!shell.update(cx, |shell, cx| shell.redo(cx)));
     assert!(host.take_edits().is_empty());
 }
@@ -223,9 +216,6 @@ fn a_ninth_new_folder_moves_nothing(cx: &mut TestAppContext) {
     assert!(host.take_edits().is_empty());
 }
 
-/// The pass's own cost, as ⌘T and a window's first showing of a Space run it: 200 today's tabs
-/// none of which counts, which it reads to the end, and the usual case, where the first four count.
-/// `cargo test --release --lib broom_pass_bench -- --ignored --nocapture`
 #[gpui::test]
 #[ignore]
 fn broom_pass_bench(cx: &mut TestAppContext) {

@@ -1,7 +1,3 @@
-//! An assistant's sign-in window's shell (#4497) on a host that records what it asks of the core:
-//! one page under its title and its address, which nothing edits, ⌘W closing it, and nothing of its
-//! address in a log line.
-
 use std::rc::Rc;
 
 use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
@@ -9,11 +5,8 @@ use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, po
 use crate::shell::{Command, Folders, Page, Shell, recorder::Recorder};
 use crate::tokens::shell::SIGN_IN_BAR;
 
-/// Claude's page, with the state a real one carries.
 const PAGE: &str = "https://claude.example.test/oauth/authorize?code=true&state=made-up-state-0003";
 
-/// A sign-in window, its own Space 9 holding the page 10 at PAGE, titled as the Agents title it,
-/// drawn.
 fn sign_in_window(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -29,7 +22,6 @@ fn sign_in_window(
             ..Page::default()
         };
         shell.set_page(10, page, cx);
-        // The core's title for it while it loads is its address.
         shell.set_title(10, PAGE.into(), cx);
     });
     cx.run_until_parked();
@@ -37,9 +29,6 @@ fn sign_in_window(
     (shell, cx, host)
 }
 
-/// It's the page alone, under the window's title and its address: no sidebar, and the card under
-/// the address. The window is titled as the Agents title it, never by its page, whose title can be
-/// its address.
 #[gpui::test]
 fn it_is_one_page_under_its_title_and_address(cx: &mut TestAppContext) {
     let (shell, cx, host) = sign_in_window(cx);
@@ -50,12 +39,9 @@ fn it_is_one_page_under_its_title_and_address(cx: &mut TestAppContext) {
         assert_eq!(shell.card_frames(viewport).0.top(), px(SIGN_IN_BAR));
     });
     assert_eq!(*host.window_title.borrow(), "Sign in to Claude");
-    // It opens as a window does: not growing, as Little ilo's do.
     assert!(!host.take().iter().any(|asked| asked == "little drawn"));
 }
 
-/// Nothing edits its address, as nothing in Chrome's pop-up window does: ⌘L, ⌘T and a click on
-/// the address open no command bar, and what Little ilo adds, ⌘O and Developer Mode, isn't its.
 #[gpui::test]
 fn nothing_edits_its_address(cx: &mut TestAppContext) {
     let (shell, cx, host) = sign_in_window(cx);
@@ -75,12 +61,9 @@ fn nothing_edits_its_address(cx: &mut TestAppContext) {
             "{command:?}"
         );
     }
-    // Its page's own keys still work.
     assert!(shell.read_with(cx, |shell, _| shell.offers(Command::Reload)));
 }
 
-/// ⌘W closes the window, which ends the sign-in; an Esc the page didn't use doesn't, as it closes a
-/// Little ilo window.
 #[gpui::test]
 fn command_w_closes_it_and_escape_doesnt(cx: &mut TestAppContext) {
     let (shell, cx, host) = sign_in_window(cx);
@@ -91,7 +74,6 @@ fn command_w_closes_it_and_escape_doesnt(cx: &mut TestAppContext) {
     assert_eq!(host.take(), ["close window"]);
 }
 
-/// It takes no Space's look: the Spaces reported, it's as it was.
 #[gpui::test]
 fn it_takes_no_spaces_look(cx: &mut TestAppContext) {
     let (shell, cx, _) = sign_in_window(cx);
@@ -107,7 +89,6 @@ fn it_takes_no_spaces_look(cx: &mut TestAppContext) {
     });
 }
 
-/// Drawn, as the page loads and is resized, no log line names its address or any part of it.
 #[gpui::test]
 fn no_line_names_its_address(cx: &mut TestAppContext) {
     crate::heard::listen();
@@ -139,8 +120,6 @@ fn no_line_names_its_address(cx: &mut TestAppContext) {
     }
 }
 
-/// Its whole address shows after its lock, and the user can select it to check the site, by a drag
-/// or a triple-click: a press in it takes the keyboard from the page, for ⌘C.
 #[gpui::test]
 fn its_address_is_whole_and_selectable(cx: &mut TestAppContext) {
     let (shell, cx, _) = sign_in_window(cx);
@@ -165,7 +144,6 @@ fn its_address_is_whole_and_selectable(cx: &mut TestAppContext) {
         selection.copied().as_deref(),
         Some("https://claude.example.test")
     );
-    // Nothing a press in it does edits it or opens the command bar.
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.url(10).to_string()),
         PAGE

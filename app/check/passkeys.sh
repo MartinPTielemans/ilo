@@ -1,23 +1,7 @@
 # check.sh runs this at 370.
-# Passkeys (#611): a local page registers a passkey and signs in with it, on a virtual security key
-# that DevTools' WebAuthn domain gives the page's tab (check/cdp.py), in a profile of the run's
-# own. Chrome's own dialog asks for the key while it waits for a touch: a child window of the
-# browser window, centred across the page, which escape closes, failing the page's request.
-# On the Mac, a security key, a virtual one included, needs no entitlement. Only iCloud Keychain's
-# passkeys need Apple's com.apple.developer.web-browser.public-key-credential, which a browser
-# asks Apple for and its provisioning profile carries; without it, Chrome leaves iCloud Keychain
-# out of its dialog.
-# The domain is the check's alone. Agents never get DevTools: it runs any script in any page.
 
 passkeys_check() {
   serve
-  # The page's title says where it is: ready, registering, registered, signing in, signed in, or
-  # failed with the error's name. "r" registers ada@check.test, "s" signs in with that passkey. A
-  # passkey's site is a host, never an address, so the page is at localhost. Signing in names the
-  # passkey: asked for any, Chrome lists the key's accounts to choose from, even one, and the
-  # ceremony waits on that choice, which no touch makes. At ?platform it says instead whether the
-  # device has an authenticator of its own, which isUserVerifyingPlatformAuthenticatorAvailable()
-  # answers.
   printf '%s' '<title>loading</title>
 <script>
 const bytes = n => crypto.getRandomValues(new Uint8Array(n));
@@ -73,18 +57,13 @@ if (location.search == "?platform") {
   grep -q '^cdp: authenticator ready$' "$cdp_log" ||
     fail "DevTools gave the page no virtual authenticator: $(tail -3 "$cdp_log")"
   send click $page_point
-  # The browser window's own child windows, before Chrome's dialog adds one.
   send layout
   children=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -c '^browser: layout child' || true)
   if [ "$active" != 1 ]; then
-    # Quits before cdp.py's pipe closes: the browser ends by itself as the pipe goes, and a quit
-    # asked then finds it ending, which the Mac answers with an error (#3870).
     quit
     exec 5>&-
     echo "skip: passkeys. Browser wasn't the active app, so the page didn't get its keys."
   else
-    # Waits up to 10 s for the page to say $1 and cdp.py to log $2, or captures what's over the
-    # page, where a dialog may be waiting, and fails with $3.
     ceremony() {
       for _ in $(seq 100); do
         none_since "^browser: title $tab $1\$" || { grep -q "^cdp: $2\$" "$cdp_log" && return 0; }
@@ -95,10 +74,6 @@ if (location.search == "?platform") {
       fail "$3, its title $title, the keyboard in $sent_key on $sent_focus as the key went:" \
         "$out/passkeys-stuck.png"
     }
-    # Chrome closes its dialog once the request is over, a moment after the page hears, and until
-    # it has gone the dialog has the keyboard and the page ignores keys (Chromium's
-    # WebContentsModalDialogManager), so a key sent at once is lost. Waits up to 10 s for the dialog's
-    # window to go and the page to have the keyboard, or fails with where it is, after $1.
     page_has_keyboard() {
       for _ in $(seq 100); do
         send layout
@@ -112,20 +87,17 @@ if (location.search == "?platform") {
       fail "after $1, Chrome's dialog didn't give the page back the keyboard: $now child windows" \
         "where there were $children, the keyboard in $key on $focus: $out/passkeys-stuck.png"
     }
-    # A key for the page, noting where the keyboard was as it went.
     page_key() {
       send key "$1"
       sent_key=$key
       sent_focus=$focus
     }
-    # The key is touched for each, so its dialog shows only as long as Chrome takes.
     page_key r
     ceremony registered "credential added" "the page didn't register a passkey"
     page_has_keyboard registering
     page_key s
     ceremony "signed in" "credential asserted" "the page didn't sign in with its passkey"
     page_has_keyboard "signing in"
-    # Untouched, the key leaves Chrome's dialog up, asking for it.
     echo "presence 0" >&5
     for _ in $(seq 100); do
       grep -q '^cdp: presence 0$' "$cdp_log" && break
@@ -134,9 +106,6 @@ if (location.search == "?platform") {
     grep -q '^cdp: presence 0$' "$cdp_log" || fail "cdp.py didn't stop the key's touches"
     send key s
     expect "^browser: title $tab signing in\$" "\"s\" didn't start signing in again"
-    # Chrome's dialog, a child window more than the browser window had, on Windows a window it
-    # owns. On Linux, Chrome draws it in its own window, which the X server doesn't see, so only
-    # escape below finds it there.
     if [ "$(uname)" != Linux ]; then
       for _ in $(seq 100); do
         send layout
@@ -151,7 +120,6 @@ if (location.search == "?platform") {
         fail "no window to capture"
       [ -n "$dialog" ] ||
         fail "signing in, Chrome's passkey dialog wasn't a child window: $out/passkeys-dialog.png"
-      # Centred across the page: its middle and the page view's within a point.
       view=$(echo "$lines" | grep -m1 '^browser: layout content' |
         sed -n 's/.*, WebContentsViewCocoa \([0-9-]*\),[0-9-]* \([0-9]*\)x.*/\1 \2/p')
       [ -n "$view" ] || fail "the layout had no page view under Chrome's passkey dialog"
@@ -172,10 +140,6 @@ if (location.search == "?platform") {
           "where the X server can't find it."
       fi
     fi
-    # On the Mac, ⌘T over the dialog opens the command bar, and escape closes it and gives the
-    # keyboard back to the dialog, not to the page under it, which drops every key while the dialog's
-    # up, ilo's shortcuts with them (#2625). A second ⌘T then opens the bar again. A click on the
-    # dialog's top edge first gives it the keyboard, as the user's would, if it hasn't it.
     if [ "$(uname)" = Darwin ] && [ -n "$dialog" ]; then
       send state
       if [ "$key" != NativeWidgetMacNSWindow ]; then
@@ -202,8 +166,6 @@ if (location.search == "?platform") {
     elif [ "$(uname)" != Darwin ]; then
       echo "skip: ⌘T and escape over Chrome's passkey dialog: a click on the dialog's edge gives it the keyboard first, and only the Mac's run finds where the dialog is."
     fi
-    # Where the dialog can't be seen, escape goes again until it's up and closes it: the page does
-    # nothing with one.
     send key escape
     if [ -z "$dialog" ]; then
       from=$step
@@ -215,11 +177,6 @@ if (location.search == "?platform") {
     fi
     expect "^browser: title $tab failed NotAllowedError\$" \
       "escape didn't close Chrome's passkey dialog and fail the page's request"
-    # On the Mac, the Touch ID authenticator keeps passkeys on this Mac in the keychain access group
-    # the app's signature holds for them, its keychain-access-groups entry ending in ".webauthn", and
-    # with none, as in a dev build, in the engine's own, which names no team, so no signed app holds
-    # it: it's unavailable, and says so with the group it expected (#2354). A tab with no virtual key asks, as the virtual key
-    # answers for its own tab.
     said=
     if [ "$(uname)" = Darwin ]; then
       app=${browser%/Contents/MacOS/*}
@@ -236,7 +193,6 @@ if (location.search == "?platform") {
       unavailable='Touch ID authenticator unavailable because keychain-access-group entitlement is missing or incorrect. Expected value: '
       expected=$(grep -o "$unavailable.*" "$log" | tail -1 | sed "s/^$unavailable//" | tr -d '\r')
       if [ -z "$group" ]; then
-        # The engine's branding's bundle id, after an empty team.
         case $expected in
           .?*.webauthn) ;;
           *) fail "with no keychain group for passkeys in its signature, the Touch ID authenticator" \

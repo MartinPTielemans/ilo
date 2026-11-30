@@ -1,10 +1,7 @@
 import Foundation
 
-/// A page's readable content, taken from the page once: what the summary, the questions, the
-/// Reader and translation all read. Each block keeps the anchor of its element in the page.
 nonisolated struct Article: Equatable, Sendable {
   struct Link: Equatable, Sendable {
-    /// Where the link's words are in the block's text, in UTF-16 units as the page counts them.
     var start: Int
     var length: Int
     var url: URL
@@ -14,15 +11,12 @@ nonisolated struct Article: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
       case heading(level: Int)
       case paragraph
-      /// A list's item, with its number in a numbered list.
       case item(number: Int?)
       case quote
       case code
-      /// A picture, whose text is its caption. `aspect` is its width over its height, if known.
       case image(source: URL, aspect: Double?)
     }
 
-    /// The block's anchor: which of the page's elements it is, for the script that scrolls to it.
     var id: Int
     var kind: Kind
     var text: String
@@ -36,22 +30,17 @@ nonisolated struct Article: Equatable, Sendable {
   var url: URL?
   var title: String
   var byline = ""
-  /// The language the page says it's in, which may be wrong or missing.
   var declaredLanguage = ""
   var blocks: [Block]
 
-  /// The blocks with words in them, which is what a model or a translator reads.
   var textBlocks: [Block] {
     blocks.filter { !$0.isImage && !$0.text.isEmpty }
   }
 
-  /// How many characters of prose the page has.
   var length: Int {
     textBlocks.reduce(0) { $0 + $1.text.count }
   }
 
-  /// Whether the page is an article: several real paragraphs that aren't mostly links. A front
-  /// page of teasers, a list of results and an app's screen are not.
   var isArticle: Bool {
     let paragraphs = blocks.filter { $0.kind == .paragraph && $0.text.count >= 140 }
     let prose = paragraphs.reduce(0) { $0 + $1.text.count }
@@ -60,7 +49,6 @@ nonisolated struct Article: Equatable, Sendable {
     return Double(linked) < Double(length) * 0.35
   }
 
-  /// Whether there's enough to summarise or ask about, article or not.
   var hasProse: Bool {
     length >= 600
   }
@@ -69,8 +57,6 @@ nonisolated struct Article: Equatable, Sendable {
     blocks.first { $0.id == id }
   }
 
-  /// The page's word on who wrote it, to show apart from where the page is. A byline that reads
-  /// as an address isn't shown at all: the only address the Reader names is the real one.
   var credit: String {
     let address = #/(?i)[\p{L}\d-]+(\.[\p{L}\d-]+)*\.\p{L}{2,}/#
     let words = byline.split(whereSeparator: \.isWhitespace)
@@ -80,7 +66,6 @@ nonisolated struct Article: Equatable, Sendable {
 }
 
 nonisolated extension Article {
-  /// Reads what the page's script answered. Blocks it can't make sense of are left out.
   init(json: Data) throws {
     let raw = try JSONDecoder().decode(Raw.self, from: json)
     url = URL(string: raw.url)
@@ -97,7 +82,6 @@ nonisolated extension Article {
       case "quote": kind = .quote
       case "code": kind = .code
       case "image":
-        // Only pictures the web serves: never a file's or an app's address.
         guard let source = block.src.flatMap({ URL(string: $0) }), ["http", "https"].contains(source.scheme?.lowercased()) else { return nil }
         kind = .image(source: source, aspect: block.aspect.flatMap { $0 > 0.1 && $0 < 10 ? $0 : nil })
       default: return nil

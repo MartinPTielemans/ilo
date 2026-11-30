@@ -1,9 +1,3 @@
-//! ilo's lines of what happened to a task (#4086 step 3): each refusal, each step that's the
-//! user's, each time an agent asks for a tab back, each change of the task's access, each time the
-//! user stops it, each folder it wasn't given, and each time ilo ended what a run before left
-//! running (#4101). The app makes each from the task's own state, at the end of the turn it came in: nothing an agent sends
-//! and no page's text makes one, names its buttons or gives it a link.
-
 use std::time::Instant;
 
 use gpui::{App, Context, SharedString};
@@ -15,20 +9,14 @@ use super::task::{Mark, Task};
 use super::tier::{self, Tier};
 use super::{Agents, site};
 
-/// Where the keys of the task's refusals' lines and of its other lines start, apart from the
-/// keys of its steps below and of the helpers' and the kept task's lines above.
 pub(super) const STOPS: usize = usize::MAX / 8;
 const PLACED: usize = usize::MAX / 4;
-/// What the user gave a task as a line names it: the folder, and each file they attached.
 #[derive(Default)]
 struct Shown {
     folder: Option<SharedString>,
     attached: Vec<SharedString>,
 }
 
-/// The names `files` are shown by: the one place a line takes a folder's or a file's name from,
-/// so nothing else of a line holds one. Each is the name the user saw where they gave the task its
-/// files (`names`), and only for what `files` still has.
 fn shown(names: &Names, files: &Given) -> Shown {
     let Names { folder, files } = names.kept_for(files);
     Shown {
@@ -37,8 +25,6 @@ fn shown(names: &Names, files: &Given) -> Shown {
     }
 }
 
-/// What `files` are said as where a line says what a task is without, by the names in `names`:
-/// the folder first, then the attached files, one by its name and more by their count.
 fn left_out(names: &Names, files: &Given) -> impl Iterator<Item = LeftOut> {
     let Shown { folder, attached } = shown(names, files);
     let attached = match attached.as_slice() {
@@ -49,59 +35,59 @@ fn left_out(names: &Names, files: &Given) -> impl Iterator<Item = LeftOut> {
     folder.map(LeftOut::Folder).into_iter().chain(attached)
 }
 
-/// One of a task's lines other than a refusal, which a refusal's count keeps in `Task::stops`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
     pub kind: Happened,
-    /// The names of what the user gave the task as it was placed, which its words take: a folder
-    /// or files added later never rename what an earlier line says.
     names: Names,
-    /// How many of the task's messages and steps came before it, which places it among them.
     after: usize,
     traced: usize,
     appeared: Instant,
-    /// Acted on, or passed: its tab came back, or the user kept it.
     pub settled: bool,
 }
 
-/// What a placed line says, from the task's state only.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Happened {
-    /// A step in `tab` only the user can do: a hand-off, a sign-in or a passkey.
-    Yours { tab: u64 },
-    /// The agent asks for `tab` back.
-    TabBack { tab: u64 },
-    /// The user changed the task's access.
-    TierChanged { from: Tier, to: Tier },
-    /// The user moved the thread to another model, by its listed name (#4465).
-    Switched { model: SharedString },
-    /// The user revoked the task's folder, `files` (J2).
-    Revoked { files: Given },
-    /// The user added a folder or files to the going task, which `added` names (G2).
-    Added { added: Names },
-    /// The user took the files named `files` out of the going task (RF2): those taken out with
-    /// no message between are one line.
-    Removed { files: Vec<String> },
-    /// ilo couldn't copy the files named `files` the user added to the going task (CF1).
-    NotCopiedHere { files: Vec<String> },
-    /// ilo couldn't copy the files the user attached, so the task started without them. `files`
-    /// is where the copies were to be.
-    NotCopied { files: Given },
-    /// The folder the user picked, `files`, wasn't given, for `why`, so the task started without
-    /// it (X6).
-    NotGiven { files: Given, why: NotGiven },
-    /// A later sweep ended what a run of the task's had left running (wall/leftovers.rs).
+    Yours {
+        tab: u64,
+    },
+    TabBack {
+        tab: u64,
+    },
+    TierChanged {
+        from: Tier,
+        to: Tier,
+    },
+    Switched {
+        model: SharedString,
+    },
+    Revoked {
+        files: Given,
+    },
+    Added {
+        added: Names,
+    },
+    Removed {
+        files: Vec<String>,
+    },
+    NotCopiedHere {
+        files: Vec<String>,
+    },
+    NotCopied {
+        files: Given,
+    },
+    NotGiven {
+        files: Given,
+        why: NotGiven,
+    },
     EndedLeft,
-    /// The user stopped the task, which held `pages` pages then; `client` names an outside app's.
     YouStopped {
         pages: usize,
         client: Option<SharedString>,
     },
-    /// ilo ended the task's run, as its assistant started with a tool that isn't ilo's own.
     NotOurTools,
-    /// The user kept the page titled `title` as their own tab (keep.rs). Not a line about a tab
-    /// that stands: it's what happened, and settles nothing.
-    KeptTab { title: SharedString },
+    KeptTab {
+        title: SharedString,
+    },
 }
 
 impl Happened {
@@ -125,9 +111,6 @@ impl Happened {
 }
 
 impl Agents {
-    /// Puts `made` in a task's conversation. A line about a page stands where the page is, in
-    /// the task under way that holds it, whichever of its client's connections asked; any other
-    /// in the task `agent`'s act on `connection`, for its call `call`, is of.
     pub(super) fn place(&mut self, agent: &str, connection: u64, call: u64, made: Happened) {
         let held_by = made.tab().and_then(|tab| self.page_task(agent, tab));
         let key = held_by
@@ -138,8 +121,6 @@ impl Agents {
         }
     }
 
-    /// The user took the file named `file` out of the task `key` (RF2): it joins the line of
-    /// those taken out just before, with no message or step between, else is a line of its own.
     pub(super) fn place_removed(&mut self, key: &str, file: String) {
         let Some(task) = self.task_mut(key) else {
             return;
@@ -157,19 +138,15 @@ impl Agents {
         self.place_in(key, Happened::Removed { files: vec![file] });
     }
 
-    /// Puts `made` in the task `key`'s conversation, at the end of the turn under way.
     pub(super) fn place_in(&mut self, key: &str, made: Happened) {
         let Some(task) = self.task_mut(key) else {
             return;
         };
         let (after, traced) = (task.messages.len(), task.trace.len());
-        // A tab comes once at a time: the same step on it isn't said twice while it stands.
         let standing = |placed: &Placed| !placed.settled && placed.kind == made;
         if made.tab().is_some() && task.placed.iter().any(standing) {
             return;
         }
-        // The task's access changed, the user or ilo stopped it, or its files changed: the line
-        // said so, and it needs nothing of the user.
         let settled = matches!(
             made,
             Happened::TierChanged { .. }
@@ -195,8 +172,6 @@ impl Agents {
         });
     }
 
-    /// The step on `tab`, or its asking back, is over: its line keeps its words and loses its
-    /// buttons.
     pub(super) fn settle_placed(&mut self, tab: u64) {
         for task in &mut self.tasks.tasks {
             for placed in (task.placed.iter_mut()).filter(|placed| placed.kind.tab() == Some(tab)) {
@@ -205,15 +180,11 @@ impl Agents {
         }
     }
 
-    /// Carries out what a hold on `tab` that `event` moved to `life` says in its task's
-    /// conversation: a step handed to the user, or an ask for the tab back, comes as a line; a
-    /// wait that ends settles it.
     pub(super) fn held_lines(&mut self, tab: u64, event: held::Event, life: held::Life) {
         use held::{Event as E, Life as L};
         let made = match (event, life) {
             (E::HandOff, L::HandedOff) | (E::Passkey, L::Held) => Happened::Yours { tab },
             (E::Ask { holder: true }, L::Asked) => Happened::TabBack { tab },
-            // The hold ended, or the wait on it did with the tab still the user's.
             (_, L::Free)
             | (E::Keep | E::Timer | E::NotNow | E::Stop { .. } | E::Gone { .. }, L::Held) => {
                 return self.settle_placed(tab);
@@ -225,14 +196,10 @@ impl Agents {
         else {
             return;
         };
-        // A tab asked back is no longer the step the user was given there.
         self.settle_placed(tab);
         self.place(&agent, connection, call, made);
     }
 
-    /// The user's Not Now on the line `key` of the task `agent`: the step stays theirs, and the
-    /// agent's call that waits on it hears they won't do it now. On an ask for the tab back, it
-    /// keeps the tab.
     pub(super) fn not_now(&mut self, agent: &str, key: usize, cx: &mut Context<Self>) {
         let Some(at) = key.checked_sub(PLACED) else {
             return;
@@ -259,9 +226,6 @@ impl Agents {
         cx.notify();
     }
 
-    /// ilo's lines of `task`'s refusals and of the rest that happened to it, in the order they
-    /// came, each with how many of the task's messages and steps came before it, for `fold` to
-    /// place among them. An ended task's have no buttons.
     pub(super) fn ilo_lines(&self, task: &Task, cx: &App) -> Vec<Mark> {
         let ended = task.ended.is_some();
         let pages = self.pages(task, cx);
@@ -290,7 +254,6 @@ impl Agents {
         }
         for (index, placed) in task.placed.iter().enumerate() {
             let kind = match &placed.kind {
-                // Among several pages, it says which the step is on (O1).
                 Happened::Yours { tab } => IloKind::Yours {
                     tab: *tab,
                     site: (pages.len() > 1)
@@ -301,12 +264,10 @@ impl Agents {
                     from: *from,
                     to: *to,
                 },
-                // None where a line would have no name to say.
                 Happened::Revoked { files } => match shown(&placed.names, files).folder {
                     Some(folder) => IloKind::Revoked { folder },
                     None => continue,
                 },
-                // What was added, by the names it was added with: the folder, else the files.
                 Happened::Added { added } => IloKind::Added {
                     what: match (&added.folder, added.files.as_slice()) {
                         (Some(folder), _) => LeftOut::Folder(folder.clone().into()),
@@ -351,8 +312,6 @@ impl Agents {
                 },
             };
             let settled = match &placed.kind {
-                // An outside agent's task the user stopped offers its pages back, ended as it
-                // is, until they're handed back.
                 Happened::YouStopped { .. } => !Self::offers_pages_back(task),
                 _ => placed.settled || ended,
             };

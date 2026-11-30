@@ -1,13 +1,3 @@
-# A stand-in Google on loopback, for check/sync-google.sh: the authorization page and the token
-# endpoint an ilo-server in DEV_MODE reaches through GOOGLE_TEST_URL, never the real Google.
-#   python3 -I check/google-standin.py <client id> <client secret> <mode file> <email> <sub>
-# Says "standin is up on <port>" once it listens on 127.0.0.1. Each authorization request is
-# checked as Google's page would read the server's: the code flow with PKCE, the address alone,
-# the account picker, no refresh token. The mode file says what the person on the page does:
-# "hold" leaves the page up, as someone who hasn't chosen yet, and "pass" chooses <email> and
-# sends the tab back with a code. The token endpoint gives the code's ID token once, for the
-# client with its secret and the verifier the request committed to. Its lines name what happened,
-# never a code, a token or a nonce, so the run can look for those in every other log.
 import base64
 import hashlib
 import json
@@ -30,7 +20,6 @@ def say(line):
 
 
 class Google(BaseHTTPRequestHandler):
-    # The server's own lines carry the query, and so the code.
     def log_message(self, *args):
         pass
 
@@ -90,8 +79,6 @@ class Google(BaseHTTPRequestHandler):
                 "sub": subject,
                 "email": email,
                 "email_verified": True,
-                # The address's domain is a Workspace domain, so Google holds its mailbox, and
-                # the server links it without a mailed code.
                 "hd": email.split("@")[-1],
             },
             "challenge": query["code_challenge"],

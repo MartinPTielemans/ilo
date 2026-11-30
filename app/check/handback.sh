@@ -1,37 +1,8 @@
 # check.sh runs this at 600.
-# A desktop app's sign-in in the browser hands back to the app (#1914), as Chrome's does, with
-# stand-ins for the app and its sign-in, never a real account or launcher. A stand-in handler for
-# the ilohandback scheme writes each URL it's given to a file the run reads: an xdg desktop entry on
-# Linux, an HKCU URL protocol on Windows, an AppleScript applet on the Mac, each taken away after.
-# Each case runs in a Little ilo window, where a link from another app opens, and in a tab of the
-# main window:
-# - delay: a click on the page, as typing a password is, then 6 s on, past the click's activation,
-#   the page goes to ilohandback://delay with no gesture, as a sign-in's redirect does.
-# - click: a click on the page goes to ilohandback://click.
-# - popup: a click opens a pop-up, as a sign-in's, which goes to ilohandback://popup and stays.
-# - popup-closes: the same pop-up closes itself 0.3 s after, before anyone could answer.
-# - newtab: a click on a link to ilohandback://newtab that opens in a new tab, as a meeting link
-#   that only starts its app does (#685). Only in the main window's tab, where the window has
-#   another tab: once Open gives the stand-in the URL, the tab the link opened closes, as Chrome's
-#   does, and the page with the link stays.
-# - local: a public page, https on a host of its own that the run calls public, fetches the
-#   stand-in app's own server on 127.0.0.1, which logs each request it gets.
-# For each scheme case, the open-app dialog shows over the window that shows the page, and Open
-# gives the stand-in the URL. For local, the page's question for Local Network Access shows over
-# the window, and Allow lets the request reach the server. The run tries every case and fails at
-# the end with each that didn't hand back, and how far it got. Chrome's own behaviour is the
-# reference, ungoogled-chromium 156's under Xvfb: a pop-up that stays shows Chrome's dialog over
-# it, and one that closes itself 0.3 s on is gone before Chrome asks, so nothing opens. So
-# popup-closes asks only that nothing opens, and that the app lives through it.
-# Chrome closes a tab whose first page was the app's link once the app has it, only where its
-# window keeps another (ExternalProtocolHandler's LaunchUrlWithoutSecurityCheck), so newtab asks it
-# of ilo. A page that loads first and then opens the app, as Zoom's join page does, stays, as in
-# Chrome.
 
 serve
 log="$out/handback.log"
 step=0
-# The stand-in runs wherever its system starts it, so it's given whole paths.
 case $out in
 /*) here=$out ;;
 *) here=$PWD/$out ;;
@@ -39,11 +10,8 @@ esac
 handled="$here/handback-handled.txt"
 : > "$handled"
 rm -f "$saved" "$launch_frame"
-# Where the stand-in app's server logs each request, empty until one comes, so it counts from 0.
 : > "$out/handback-local.log"
 scheme=ilohandback
-# seen <pattern> <seconds> [<step>]: whether a line matching it is logged since the last command,
-# or <step>, within <seconds>, without failing.
 seen() {
   for _ in $(seq $(($2 * 10))); do
     logged "$1" "${3:-}" && return 0
@@ -52,11 +20,9 @@ seen() {
   return 1
 }
 
-# The stand-in app: what it's given goes to $handled, a line each.
 standin=
 case "$(uname)" in
 Linux)
-  # On a runner alone, as it sets the user's default for the scheme, put back after.
   if [ -n "${GITHUB_ACTIONS:-}" ] && command -v xdg-mime > /dev/null; then
     handback_apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     handback_lists="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list $handback_apps/mimeapps.list"
@@ -79,7 +45,6 @@ Linux)
   fi
   ;;
 Darwin)
-  # An applet that handles the scheme's open location, registered with Launch Services.
   if [ -n "${CI:-}" ] || [ "$(sysctl -n kern.hv_vmm_present 2> /dev/null)" = 1 ]; then
     handback_applet="$here/Handback.app"
     printf 'on open location theURL\n  do shell script "printf %%s\\\\\\\\n " & quoted form of theURL & " >> " & quoted form of "%s"\nend open location\n' \
@@ -100,7 +65,6 @@ Darwin)
   ;;
 *)
   if windows; then
-    # pythonw, with no console, which would take the foreground from the browser.
     handback_python=$(python3 -I -c 'import os, sys
 windowless = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
 print(windowless if os.path.exists(windowless) else sys.executable)')
@@ -108,7 +72,6 @@ print(windowless if os.path.exists(windowless) else sys.executable)')
       > "$out/handback-handler.py"
     handback_key="HKCU\\Software\\Classes\\$scheme"
     handback_command="\"$handback_python\" \"$(cygpath -w "$here/handback-handler.py")\" \"$(cygpath -w "$handled")\" \"%1\""
-    # Git Bash converts none of these, so reg.exe gets its switches as written.
     reg() { MSYS2_ARG_CONV_EXCL='*' reg.exe "$@" >> "$out/handback-reg.log" 2>&1; }
     reg add "$handback_key" /ve /d "URL:Handback" /f &&
       reg add "$handback_key" /v "URL Protocol" /d "" /f &&
@@ -138,8 +101,6 @@ forget_standin() {
 }
 trap 'cleanup; forget_standin' EXIT
 
-# The stand-in app's own server, on 127.0.0.1, which logs each request's path and lets any page
-# read its answer.
 rm -f "$out/handback-local.port"
 mkfifo "$out/handback-local.port"
 python3 -I -u -c '
@@ -165,9 +126,6 @@ stuck=$!
 read -r local_port < "$out/handback-local.port" || true
 [ -n "$local_port" ] || fail "the stand-in's server didn't start: $(cat "$out/handback-local.err")"
 
-# The sign-in's pages over https, on hosts of the run's own, a Little ilo window's and a tab's, as
-# Local Network Access remembers an answer by origin. The browser takes the certificate made for
-# this run by its key alone, and calls the server's address public, as a sign-in's site is.
 mkdir -p "$out/handback-tls"
 MSYS2_ARG_CONV_EXCL=/CN= openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=signin.test \
   -addext "subjectAltName=DNS:little.signin.test,DNS:tab.signin.test" \
@@ -203,7 +161,6 @@ tls=$!
 read -r tls_port < "$out/handback-tls.port" || true
 [ -n "$tls_port" ] || fail "the sign-in's https server didn't start: $(cat "$out/handback-tls.log")"
 
-# The pages that hand back by the scheme, each ready once drawn.
 ready='requestAnimationFrame(() => setTimeout(() => document.title = "ready"));'
 printf '<title>loading</title><p style="font:16px system-ui">Sign in, then wait.</p>
 <script>%s
@@ -251,23 +208,18 @@ if [ "$active" != 1 ]; then
   echo "skip: handback. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# That click went to ilohandback://click in the first tab, which the run doesn't count: its
-# dialog, if any, is answered no.
 if seen "^browser: page [0-9]* dialog OpenApp " 5; then
   seen '^browser: dialog settled$' 5 && send key escape
 fi
 
 results=
 failed=
-# record <context> <case> <ok|what went wrong>
 record() {
   results="$results$1 $2: $3; "
   [ "$3" = ok ] || failed="$failed$1 $2 ($3); "
   echo "handback $1 $2: $3"
 }
 
-# open_in <context> <url>: shows <url> in the main window's tab, or in a new Little ilo window,
-# and sets $tab to its tab and $window to the driver's number for its window.
 open_in() {
   case $1 in
   tab)
@@ -283,9 +235,6 @@ open_in() {
     expect "^browser: window opened $little\$" "the Little ilo window didn't open"
     window=$(($(grep -c '^browser: window opened ' "$log")))
     send window "$window"
-    # The front can go to another app between any two inputs (a system prompt took it between the
-    # window and ⌘L, #4503), and an input made then is dropped. So each waits for ilo first, and the
-    # window is asked for again once it has the front, so it has the keyboard.
     little_input() {
       if [ "$(uname)" = Darwin ]; then
         await_active "ilo wasn't the active app to $1 in the Little ilo window"
@@ -304,7 +253,6 @@ open_in() {
   expect "^browser: title [0-9]* ready\$" "$2 didn't draw in the $1"
   tab=$(grep '^browser: title [0-9]* ready$' "$log" | tail -1 | cut -d' ' -f3)
 }
-# Closes the Little ilo window a case opened, if it's still there.
 close_little() {
   [ "$1" = little ] || return 0
   grep -q "^browser: window closed $little\$" "$log" && return 0
@@ -313,18 +261,8 @@ close_little() {
   seen "^browser: window closed $little\$" 5 || true
 }
 
-# On the Mac the stand-in comes to the front to take the URL, as the app a sign-in hands back to
-# does, then quits, and macOS gives the front to another app a moment later: ilo on a Mac in use,
-# and Finder in a check VM, whose desktop is all it has open (#2396). The next case waits for ilo
-# to have it, as the user goes back to the browser, from the Dock if need be, which `open` does:
-# typed while the stand-in had the front, its keys went nowhere and its command bar closed as ilo
-# stopped being the active app (#1930).
 back_from_standin() {
   [ "$standin" = mac ] || return 0
-  # The driver logs the stand-in's coming to the front after the file has its URL, so ilo's own
-  # `active` read before that line is the front before the stand-in took it, and the next case
-  # typed into an app that had just lost it (#4503). Then it quits, and the front goes to Finder
-  # in a check VM, whose line is waited for too, or to ilo, which logs none.
   seen '^browser: app activated app.ilo.check.handback,' 5 "$started" || true
   for _ in $(seq 100); do
     pgrep -f "$handback_applet/Contents/MacOS/" > /dev/null || break
@@ -334,8 +272,6 @@ back_from_standin() {
   await_active "ilo didn't become the active app again once the stand-in app had taken the URL and quit, nor from the Dock"
 }
 
-# by_scheme <context> <case>: the case's page hands back by the scheme, and the run follows it
-# from the core's question to the stand-in's file.
 by_scheme() {
   open_in "$1" "${site}handback-$2.html"
   started=$step
@@ -343,8 +279,6 @@ by_scheme() {
   wait=15
   [ "$2" != delay ] || wait=20
   if [ "$2" = popup-closes ]; then
-    # As in Chrome, nothing opens. The pop-up goes first, then 2 s more for a launch the
-    # default-handler check could still start, which would show in the stand-in's file.
     seen '^browser: tab [0-9]* closed$' 10 "$started" || true
     sleep 2 # the 2 s a launch could still start in
     if grep -q "^$scheme://$2" "$handled"; then
@@ -384,8 +318,6 @@ by_scheme() {
     close_little "$1"
     return 0
   fi
-  # A Little ilo window's sign-in pop-up opens as a window of its own (#1919), whose dialog is
-  # there: the driver clicks in it.
   popup_window=$(sed -n "s/^browser: little window [0-9]* popup $asked in window \([0-9]*\) at .*/\1/p" "$log" |
     tail -1)
   if [ -n "$popup_window" ]; then
@@ -420,7 +352,6 @@ by_scheme() {
   close_little "$1"
 }
 
-# local <context>: the public page's fetch of the stand-in's server asks, and once allowed arrives.
 local_server() {
   before=$(wc -l < "$out/handback-local.log" 2> /dev/null || echo 0)
   open_in "$1" "https://$1.signin.test:$tls_port/local.html"
@@ -460,8 +391,6 @@ if [ -z "$standin" ]; then
     "computer's own handlers; a runner or a check VM registers one."
 else
   for context in little tab; do
-    # popup-closes thrice: its window is activated as it closes, which on X11 once crashed the
-    # browser in a focus posted for the window and run once it had gone (#3088).
     for case in delay click popup popup-closes popup-closes popup-closes newtab; do
       [ "$context $case" != "little newtab" ] || continue
       by_scheme "$context" "$case"
@@ -474,7 +403,6 @@ done
 
 exec 3>&-
 quit
-# Its server stops with it, as the runs after it in the call start their own (#3345).
 kill "$tls" 2> /dev/null || true
 tls= tls_port=
 echo "handback: $results"

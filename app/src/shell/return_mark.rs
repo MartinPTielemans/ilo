@@ -1,7 +1,3 @@
-//! A pinned tab's or favorite's return mark (#2338): while it's away from its pinned URL, Lucide's
-//! undo arrow in a round notch cut out of its icon's bottom right, so the row says at rest that a
-//! click on its favicon goes back, which before showed only under the pointer.
-
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 use gpui::{AnyElement, App, Image, ImageId, IntoElement, RenderImage, div, img, prelude::*, px};
@@ -16,7 +12,6 @@ use crate::{
     tokens::shell::{RETURN_GLYPH, RETURN_NOTCH, RETURN_OUT},
 };
 
-/// The bitmap an icon draws, as a favicon is handed to the UI or as the UI made it from one.
 #[derive(Clone)]
 pub(super) enum Source {
     Encoded(Arc<Image>),
@@ -32,17 +27,12 @@ impl Source {
     }
 }
 
-/// An icon's bitmap and the size it's drawn at, centred in its box, so the notch can be cut out
-/// of it once rather than drawn around it each frame.
 pub(super) struct Bitmap {
     pub(super) source: Source,
     pub(super) drawn: f32,
 }
 
 impl Shell {
-    /// `tab`'s icon, which `icon` makes, in a box `side` square, notched with the return mark while
-    /// the tab is away from its pinned URL or the mark is coming or going. `bitmap` is what `icon`
-    /// draws, if it's a bitmap: at rest the notch is cut out of a copy of it, made once.
     pub(super) fn with_return_mark(
         &self,
         palette: &Palette,
@@ -54,8 +44,6 @@ impl Shell {
     ) -> AnyElement {
         let away = self.page(tab).away_from_pinned_url;
         let what = Swapped::Away(tab);
-        // The notch opens and closes with its glyph's change, and is whole under Reduce Motion,
-        // as the glyph is at its size.
         let open = match self.swaps.toward(what, UNDO, self.clock.now()) {
             Some(way) => crate::motion::scale(way, cx),
             None if away => 1.,
@@ -75,13 +63,11 @@ impl Shell {
             .and_then(|bitmap| Some((cut_out(&bitmap, side, middle, radius, cx)?, bitmap.drawn)));
         let frame = div().relative().flex_none().size(px(side));
         let frame = match at_rest {
-            // One image, as an icon that isn't away is.
             Some((cut, drawn)) => frame
                 .flex()
                 .items_center()
                 .justify_center()
                 .child(img(cut).size(px(drawn))),
-            // While the notch opens or closes, and for an emoji or the globe, which have no bitmap.
             None => frame.children(notched(
                 side,
                 middle,
@@ -106,10 +92,6 @@ impl Shell {
     }
 }
 
-/// `icon`, `side` square, but for a disc `radius` about (`middle`, `middle`): whole above the
-/// disc, and beside it in strips each clipped at the disc's edge. GPUI can't cut one shape out of
-/// another, and a disc painted over the icon would show as a patch on the Mac's translucent window,
-/// so the icon is drawn around the notch and what's under it shows through as it is.
 fn notched(
     side: f32,
     middle: f32,
@@ -144,10 +126,6 @@ fn notched(
         .collect()
 }
 
-/// The rectangles `notched` draws the icon in, each its top, width and height: down to the disc
-/// whole, then strips each stopping where the disc is widest within it. Each strip is a device
-/// pixel, `pixel` points, tall: GPUI rounds a box's height to whole device pixels before layout, so
-/// a thinner one has none and draws nothing.
 fn strips(side: f32, middle: f32, radius: f32, pixel: f32) -> Vec<(f32, f32, f32)> {
     if radius <= 0. {
         return vec![(0., side, side)];
@@ -165,16 +143,12 @@ fn strips(side: f32, middle: f32, radius: f32, pixel: f32) -> Vec<(f32, f32, f32
     rects
 }
 
-/// Which bitmap a cut copy is of.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Key {
     Encoded(u64),
     Decoded(ImageId),
 }
 
-/// `bitmap` with the disc `radius` about (`middle`, `middle`) in its `side` box cut out, made the
-/// first time it's asked for and kept, so an away icon at rest costs one image a frame, as an icon
-/// that isn't away does. None if it can't be decoded, which draws it in strips.
 fn cut_out(
     bitmap: &Bitmap,
     side: f32,
@@ -182,8 +156,6 @@ fn cut_out(
     radius: f32,
     cx: &App,
 ) -> Option<Arc<RenderImage>> {
-    // A session sees a few hundred favicons; past CUT_COPIES the lot is dropped and made again as
-    // drawn.
     const CUT_COPIES: usize = 512;
     thread_local! {
         static MADE: RefCell<HashMap<(Key, [u32; 4]), Option<Arc<RenderImage>>>> =
@@ -201,7 +173,6 @@ fn cut_out(
         made.entry((key, shape))
             .or_insert_with(|| {
                 let image = match &bitmap.source {
-                    // As GPUI decodes it to draw it, SVG and all.
                     Source::Encoded(image) => image.to_image_data(cx.svg_renderer()).ok()?,
                     Source::Decoded(image) => image.clone(),
                 };
@@ -223,9 +194,6 @@ fn cut_out(
     })
 }
 
-/// Clears what of `data`, `width` by `height` BGRA pixels drawn to fit `drawn` square centred in a
-/// `side` box, lies in the disc `radius` about (`middle`, `middle`), its edge smoothed over one of
-/// the bitmap's pixels.
 fn cut(
     data: &mut [u8],
     (width, height): (u32, u32),
@@ -234,7 +202,6 @@ fn cut(
     middle: f32,
     radius: f32,
 ) {
-    // A bitmap that isn't square is drawn whole, to fit, as `img` draws it.
     let pixel = (drawn / width as f32).min(drawn / height as f32);
     let left = (side - width as f32 * pixel) / 2.;
     let top = (side - height as f32 * pixel) / 2.;
@@ -252,8 +219,6 @@ fn cut(
 mod tests {
     use super::*;
 
-    /// At 1x and 2x, the strips cover the icon with no gap or overlap, each a whole device pixel
-    /// tall, leave out the disc and only the disc, and a closed notch leaves the icon whole.
     #[test]
     fn the_notch_leaves_out_the_disc_and_nothing_else() {
         let (side, middle, radius) = (18., 15.5, 5.5);
@@ -277,13 +242,11 @@ mod tests {
                     .iter()
                     .any(|&(ry, w, h)| y >= ry && y < ry + h && x < w)
             };
-            // Each device pixel's middle.
             let across = (side * scale) as usize;
             for i in 0..across {
                 for j in 0..across {
                     let (x, y) = ((i as f32 + 0.5) * pixel, (j as f32 + 0.5) * pixel);
                     let off = (x - middle).hypot(y - middle) - radius;
-                    // A pixel at the disc's rim may go either way within its strip.
                     if off.abs() >= pixel {
                         assert_eq!(inside(x, y), off >= 0., "at {x}, {y}, {scale}x");
                     }
@@ -297,8 +260,6 @@ mod tests {
         }
     }
 
-    /// The cut copy of a favicon is clear inside the disc and untouched outside it, past a pixel
-    /// of smoothing at its edge, for a square bitmap and one drawn to fit.
     #[test]
     fn the_cut_clears_the_disc_and_nothing_else() {
         let (side, drawn, middle, radius) = (18., 16., 15.5, 5.5);
@@ -333,7 +294,6 @@ mod tests {
         }
     }
 
-    /// An away icon at rest is cut once: asked again, the same image comes back.
     #[gpui::test]
     fn a_cut_copy_is_made_once(cx: &mut gpui::TestAppContext) {
         let pixels = RgbaImage::from_pixel(32, 32, image::Rgba([255, 0, 0, 255]));

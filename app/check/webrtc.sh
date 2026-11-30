@@ -1,22 +1,6 @@
 # check.sh runs this at 610.
-# A page's WebRTC tells it no address its HTTP doesn't (decision 10, #1774), read from getStats.
-# With no setting and no proxy, it gathers only server-reflexive UDP candidates, on the default
-# route's interface, none of the computer's own, and two peers of the page connect through STUN
-# with no TURN relay. With Settings › Privacy's Relay calls on it gathers no host or
-# server-reflexive UDP candidate, so they don't connect, and off again they do. A profile that uses
-# a proxy gathers none either, the switch off.
-# The STUN server is the run's own (check/stun.py), on the default route's address, so the
-# server-reflexive candidate is that address and the peers reach each other without a NAT.
 
 serve
-# The page connects two of its peers on a data channel through the STUN server its query names,
-# each sending the other its description once it has gathered, then says which local candidates
-# getStats lists, by type, protocol and address, and whether they connected, within 5 s. It leaves
-# out the active TCP candidates WebRTC lists at 0.0.0.0 and ::, port 9, which hold no address and
-# listen on nothing (RFC 6544). The channel is negotiated, each peer making its own: one the other
-# announces is Blink's remote channel, opened without its event, which a state change posted before
-# can take back to connecting, and opening again it fails a DCHECK on a Dev engine
-# (rtc_data_channel.cc:873, upstream; the IP handling policy only filters candidates).
 printf '%s' '<title>loading</title><body style="background:#333">
 <script>
 const servers = {iceServers: [{urls: "stun:" + location.search.slice(1)}]};
@@ -56,8 +40,6 @@ const gathered = peer => new Promise(done => {
 })();
 </script>' > "$out/site/webrtc.html"
 
-# The default route's address, found as WebRTC finds it: a UDP socket connected out, which sends
-# nothing.
 route=$(python3 -I -c 'import socket
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.connect(("8.8.8.8", 53))
@@ -78,7 +60,6 @@ page="${site}webrtc.html?$route:$(cat "$out/stun-port")"
 direct="candidates srflx/udp $route, connected"
 relayed="candidates none, not connected"
 
-# Sets $said to what the page in the tab $tab says, once it has: after a reload with $1.
 said() {
   if [ "${1:-}" = reload ]; then
     send click $page_point
@@ -89,7 +70,6 @@ said() {
   fi
   said=$(grep "^browser: title $tab \(candidates\|failed\) " "$log" | tail -1 | cut -d' ' -f4-)
 }
-# relay_switch <on|off>: Settings › Privacy's Relay calls, turned to <on|off> by a click.
 relay_switch() {
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings"
@@ -137,8 +117,6 @@ said reload
 exec 3>&-
 quit
 
-# A profile whose proxy, a SOCKS one nothing answers at, its page never uses, as it's on this
-# computer, which a proxy never takes.
 log="$out/webrtc-proxy.log"
 step=0
 rm -rf "$profile_dir"

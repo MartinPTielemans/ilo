@@ -1,20 +1,11 @@
-//! A link card's picture, decoded from the bytes the core fetched (bc_link_card_picture): PNG, JPEG,
-//! GIF's first frame or WebP, in pure Rust, off the main thread, within limits a hostile file can't
-//! get past, and scaled down to what the card draws.
-
 use std::io::Cursor;
 
 use image::{ImageFormat, ImageReader, Limits, RgbaImage, imageops::FilterType};
 
-/// The largest side a picture may claim before it's decoded. Share images are 1200 × 630.
 const MAX_SIDE: u32 = 4096;
-/// The most a decode may allocate.
 const MAX_ALLOC: u64 = 64 << 20;
-/// The widest the card keeps it, in pixels: its well at twice its width in points, for 2× screens.
 pub const KEEP_WIDTH: u32 = 640;
 
-/// The picture in |bytes|, or None for one that isn't a PNG, JPEG, GIF or WebP, or is broken or
-/// over the limits.
 pub fn decode(bytes: &[u8]) -> Option<RgbaImage> {
     decode_within(bytes, MAX_SIDE, MAX_ALLOC)
 }
@@ -23,7 +14,6 @@ fn decode_within(bytes: &[u8], max_side: u32, max_alloc: u64) -> Option<RgbaImag
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
-    // By its bytes, not the server's word, and only the four the core asks for.
     if !matches!(
         reader.format(),
         Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Gif | ImageFormat::WebP)

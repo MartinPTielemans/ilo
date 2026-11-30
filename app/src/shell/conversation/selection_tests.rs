@@ -1,6 +1,3 @@
-//! Selecting a thread's words and copying them (#4454): its question, its answers and its steps'
-//! lines, with the keyboard in the UI or in a page, and its links still a click.
-
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -17,7 +14,6 @@ use crate::shell::{Shell, recorder::Recorder};
 
 const ANSWER: &str = "Both museums open at ten.\n\nThe **Gulbenkian** closes at six.";
 
-/// The conversation with `answer` as its line 1, drawn, and its view.
 pub(super) fn answered<'a>(
     answer: &str,
     cx: &'a mut TestAppContext,
@@ -45,7 +41,6 @@ pub(super) fn answer_group() -> u64 {
     group(&("said", 1usize))
 }
 
-/// Where `index` of `group`'s `piece` was drawn, just inside the character there, mid-line.
 pub(super) fn at(
     view: &Entity<TalkView>,
     group: u64,
@@ -60,7 +55,6 @@ pub(super) fn at(
     })
 }
 
-/// A drag with the button held from `from` to `to`, drawn between, as frames come.
 pub(super) fn drag(
     view: &Entity<TalkView>,
     from: Point<Pixels>,
@@ -86,8 +80,6 @@ pub(super) fn selected(
     view.read_with(cx, |view, _| view.selection.selected())
 }
 
-/// A drag from the first paragraph into the second selects across them, ⌘C copies it as plain
-/// text, its bold taken out, and the reply field gives up the keyboard to the selection.
 #[gpui::test]
 fn a_drag_selects_across_paragraphs_and_cmd_c_copies_it(cx: &mut TestAppContext) {
     let (_, host, view, cx) = answered(ANSWER, cx);
@@ -96,7 +88,6 @@ fn a_drag_selects_across_paragraphs_and_cmd_c_copies_it(cx: &mut TestAppContext)
     host.take();
 
     let words = answer_group();
-    // From "museums" to past "Gulbenkian".
     let from = at(&view, words, 0, 5, cx);
     let to = at(&view, words, 1, "The Gulbenkian".len(), cx);
     drag(&view, from, to, cx);
@@ -125,8 +116,6 @@ fn a_drag_selects_across_paragraphs_and_cmd_c_copies_it(cx: &mut TestAppContext)
     );
 }
 
-/// With the page holding the keyboard, a drag in the thread takes it for the UI, so ⌘C copies the
-/// thread's words rather than reaching the page.
 #[gpui::test]
 fn with_the_page_focused_a_drag_takes_the_keyboard_and_cmd_c_copies(cx: &mut TestAppContext) {
     let (_, host, view, cx) = answered(ANSWER, cx);
@@ -147,8 +136,6 @@ fn with_the_page_focused_a_drag_takes_the_keyboard_and_cmd_c_copies(cx: &mut Tes
     assert_eq!(clipboard(cx).as_deref(), Some("The"));
 }
 
-/// A double-click selects a word, a triple-click its paragraph, and ⌘A all of the message pressed
-/// in, never another's.
 #[gpui::test]
 fn clicks_select_a_word_a_paragraph_and_cmd_a_the_message(cx: &mut TestAppContext) {
     let (_, _, view, cx) = answered(ANSWER, cx);
@@ -185,8 +172,6 @@ fn clicks_select_a_word_a_paragraph_and_cmd_a_the_message(cx: &mut TestAppContex
     );
 }
 
-/// A plain click on a link opens its page as a tab of the user's, and a drag that starts on it
-/// selects instead.
 #[gpui::test]
 fn a_link_opens_on_a_click_and_a_drag_from_it_selects(cx: &mut TestAppContext) {
     let (_, host, view, cx) = answered("Tickets at [the MAAT](https://maat.pt/en) today.", cx);
@@ -206,8 +191,6 @@ fn a_link_opens_on_a_click_and_a_drag_from_it_selects(cx: &mut TestAppContext) {
     assert_eq!(selected(&view, cx), None, "the click kept the selection");
 }
 
-/// The selection holds as the thread draws again with its words the same, which aren't parsed
-/// again, and ends once the words it's in change.
 #[gpui::test]
 fn a_selection_holds_while_its_words_stay_and_ends_as_they_change(cx: &mut TestAppContext) {
     let (shell, _, view, cx) = answered(ANSWER, cx);
@@ -240,7 +223,6 @@ fn a_selection_holds_while_its_words_stay_and_ends_as_they_change(cx: &mut TestA
     assert_eq!(selected(&view, cx), None);
 }
 
-/// The user's question is selectable too, apart from the answer: a drag from it stays in it.
 #[gpui::test]
 fn the_question_is_selectable_on_its_own(cx: &mut TestAppContext) {
     let (_, _, view, cx) = answered(ANSWER, cx);
@@ -255,8 +237,6 @@ fn the_question_is_selectable_on_its_own(cx: &mut TestAppContext) {
     );
 }
 
-/// A step's line is selectable: a drag over its title selects it and doesn't open what it opens
-/// to, which a plain click still does.
 #[gpui::test]
 fn a_steps_title_selects_on_a_drag_and_opens_on_a_click(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -292,7 +272,6 @@ fn a_steps_title_selects_on_a_drag_and_opens_on_a_click(cx: &mut TestAppContext)
     assert_ne!(open(cx), was, "a click on the title didn't open it");
 }
 
-/// A long answer is parsed once, not again each frame it's drawn in, as it scrolls.
 #[gpui::test]
 fn a_long_answer_is_parsed_once_as_it_draws(cx: &mut TestAppContext) {
     let answer: Vec<String> = (0..400)

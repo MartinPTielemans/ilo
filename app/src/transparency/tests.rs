@@ -1,7 +1,3 @@
-//! The picker as the user meets it: it shows the level it's given, a click on a picture, ← and →
-//! with the keyboard on it and VoiceOver's press each pick the right level, and the line under it
-//! says what the chosen one does.
-
 use gpui::{
     Context, Entity, FocusHandle, Modifiers, Render, TestAppContext, VisualTestContext,
     accesskit::{Action, Node, NodeId, Role, Toggled},
@@ -11,7 +7,6 @@ use gpui::{
 use super::*;
 use crate::tokens::settings::SIDE_GAP;
 
-/// Where the picker sits in the test's window.
 const INSET: f32 = 20.;
 const WIDTH: f32 = 640.;
 
@@ -65,7 +60,6 @@ fn picks(view: &Entity<Shown>, cx: &mut VisualTestContext) -> Vec<Transparency> 
     view.read_with(cx, |view, _| view.picks.clone())
 }
 
-/// The middle of `level`'s picture: three alike, side by side across the picker, inside its room.
 fn picture_at(level: Transparency) -> gpui::Point<gpui::Pixels> {
     let across = WIDTH - 2. * INSET - 2. * SIDE_ROOM;
     let each = (across - 2. * SIDE_GAP) / 3.;
@@ -74,7 +68,6 @@ fn picture_at(level: Transparency) -> gpui::Point<gpui::Pixels> {
     point(px(x), px(y))
 }
 
-/// The node with `role` named `label` in what the picker last told VoiceOver.
 fn named(cx: &mut VisualTestContext, role: Role, label: &str) -> (NodeId, Node) {
     let tree = cx.a11y_tree().expect("no accessibility tree");
     let found =
@@ -84,7 +77,6 @@ fn named(cx: &mut VisualTestContext, role: Role, label: &str) -> (NodeId, Node) 
         .unwrap_or_else(|| panic!("no {role:?} named {label}"))
 }
 
-/// Which level the picker shows chosen, and the line it shows under them.
 fn showing(cx: &mut VisualTestContext) -> (Vec<Transparency>, String) {
     let chosen = Transparency::ALL
         .into_iter()
@@ -126,8 +118,6 @@ fn a_click_on_each_picture_picks_its_level_and_the_line_follows(cx: &mut TestApp
     assert_eq!(picks(&view, cx).len(), 3);
 }
 
-/// ⇥ reaches the three, and → and ← move the choice a level at a time, stopping at either end, as
-/// radio buttons' arrows do; with ⌘ or another key held they're the window's.
 #[gpui::test]
 fn arrows_move_the_choice_once_the_picker_has_the_keyboard(cx: &mut TestAppContext) {
     let (view, cx) = shown(Transparency::Standard, cx);
@@ -171,7 +161,6 @@ fn voiceover_presses_a_level(cx: &mut TestAppContext) {
     assert_eq!(showing(cx).0, [Transparency::More]);
 }
 
-/// What's kept reads back as the level it was, and nothing else reads as one.
 #[test]
 fn a_level_reads_back_from_its_key() {
     for level in Transparency::ALL {
@@ -180,8 +169,6 @@ fn a_level_reads_back_from_its_key() {
     assert_eq!(Transparency::named(""), None);
 }
 
-/// Each level lets more through than the one before it: the window's tint and what floats fall
-/// from Less to More, in both looks.
 #[test]
 fn each_level_lets_more_through_than_the_last() {
     for dark in [true, false] {
@@ -192,7 +179,6 @@ fn each_level_lets_more_through_than_the_last() {
     assert!(fills[0] > fills[1] && fills[1] > fills[2], "{fills:?}");
 }
 
-/// The drawn material over white and over black gives the colours it was measured at.
 #[test]
 fn the_drawn_material_gives_its_measured_colours() {
     for (dark, white, black) in [
@@ -210,7 +196,6 @@ fn the_drawn_material_gives_its_measured_colours() {
     }
 }
 
-/// Settings' row in a window of its own, the level kept in a folder of the test's.
 struct Settings {
     glass: bool,
 }
@@ -225,7 +210,6 @@ impl Render for Settings {
     }
 }
 
-/// A folder of the test's own, empty, for the level to be kept in.
 fn folder(name: &str) -> String {
     let dir = std::env::temp_dir().join(format!("ilo-transparency-{}-{name}", std::process::id()));
     _ = std::fs::remove_dir_all(&dir);
@@ -292,7 +276,6 @@ fn the_row_is_absent_where_the_host_has_no_glass(cx: &mut TestAppContext) {
     );
 }
 
-/// `under` seen through `layers`, bottom layer first, each laid over what's under it.
 fn through(layers: [Rgba; 2], under: Rgba) -> [f32; 3] {
     layers
         .into_iter()
@@ -302,8 +285,6 @@ fn through(layers: [Rgba; 2], under: Rgba) -> [f32; 3] {
         })
 }
 
-/// How far the back window's lines stand out from its white through each level's glass: what
-/// tells the three pictures apart where the glass is.
 fn lines_through(dark: bool) -> [f32; 3] {
     Transparency::ALL.map(|level| {
         let ground = through(glass(level, dark), rgb(BRIGHT));
@@ -320,8 +301,6 @@ fn lines_through(dark: bool) -> [f32; 3] {
     })
 }
 
-/// Where the glass is, the three pictures differ: the back window's lines show through each level
-/// more than through the one before it, in both looks, by a step a reader sees.
 #[test]
 fn the_back_windows_lines_tell_the_levels_apart_through_the_glass() {
     for dark in [true, false] {
@@ -332,10 +311,8 @@ fn the_back_windows_lines_tell_the_levels_apart_through_the_glass() {
     }
 }
 
-/// The least step between two levels' lines through the glass: 5 of 255.
 const STEP: f32 = 5. / 255.;
 
-/// The centred picker, as first run shows it, `width` wide, keeping how tall it's drawn.
 struct Centred {
     chosen: Transparency,
     width: f32,
@@ -365,9 +342,6 @@ impl Render for Centred {
     }
 }
 
-/// Centred, as first run has it, the picker is as tall at every level at any width: its line is
-/// as tall as the longest level's however each one wraps, so what's under it stays put as the
-/// pick changes.
 #[gpui::test]
 fn centred_it_is_as_tall_at_every_level_at_any_width(cx: &mut TestAppContext) {
     let height = Rc::new(std::cell::Cell::new(0.));

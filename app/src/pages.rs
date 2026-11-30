@@ -1,15 +1,9 @@
-//! What a tab's page asks of the user: its dialogs, permissions, Cast, its menu, the Site
-//! Controls, offers, protected media and sharing.
-
 use super::*;
 
-/// Whether host_share opens a share sheet, which the tab menu's Share… and Site Controls' Share
-/// tile both ask. Linux's host has none yet.
 pub(crate) fn has_share_sheet() -> bool {
     cfg!(any(target_os = "macos", target_os = "windows"))
 }
 
-/// Opens the system's share sheet in `window` for the page at `url`, hanging from `frame`.
 pub(crate) fn share_page(window: &BrowserWindow, url: &str, title: &str, frame: Bounds<Pixels>) {
     let (Ok(url), Ok(title)) = (CString::new(url), CString::new(title)) else {
         return;
@@ -20,10 +14,6 @@ pub(crate) fn share_page(window: &BrowserWindow, url: &str, title: &str, frame: 
     unsafe { platform::host_share(window.ui_view, x, y, width, height, url, title) };
 }
 
-/// Asks `message` in an alert with `buttons`, the first the default if `returns`, and returns the
-/// index of the one chosen, or none if AppKit ended it. It blocks in AppKit's loop until the alert
-/// closes, so it's called in a task. Linux has no alert, and its loop can't wait for one
-/// (settings.rs).
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn ask(message: &str, detail: &str, buttons: &[&str], returns: bool) -> usize {
     let text = |text: &str| CString::new(text).unwrap_or_default();
@@ -42,10 +32,7 @@ pub(crate) fn ask(message: &str, detail: &str, buttons: &[&str], returns: bool) 
     usize::try_from(chosen).unwrap_or(usize::MAX)
 }
 
-/// Shows `tab`'s page in Safari's engine, in the tab, and has its profile keep the site for it: the
-/// protected-video note's button and Site Controls' On.
 pub(crate) fn use_system_engine(tab: u64) {
-    // check.sh reads this line.
     let used = unsafe { bc::bc_tab_set_system_engine(tab, true) };
     log!(
         "browser: system engine {tab} {}",
@@ -53,8 +40,6 @@ pub(crate) fn use_system_engine(tab: u64) {
     );
 }
 
-/// Shows `tab`'s page in Chromium again, and has its profile keep the site there: the moved note's
-/// Move Back and Site Controls' Off.
 pub(crate) fn leave_system_engine(tab: u64) {
     unsafe { bc::bc_tab_set_system_engine(tab, false) };
 }
@@ -150,7 +135,6 @@ pub(crate) unsafe extern "C" fn tab_site_controls(
         sensitive: None,
     };
     update_app(|cx| {
-        // The app keeps the Boosts, so its window says what the core can't.
         let shell = tab_window(tab, cx).and_then(|window| window.shell.upgrade());
         let ((boostable, boost), (misfits, off), recent, private) =
             shell.map_or(((false, None), (None, None), None, true), |shell| {
@@ -164,7 +148,6 @@ pub(crate) unsafe extern "C" fn tab_site_controls(
                     private,
                 )
             });
-        // The Agents keep the marks, so the window says what the core can't (#4369).
         let agents = browser::agents::global(cx).filter(|_| !private);
         let sensitive = agents.and_then(|agents| agents.read(cx).tab_sensitive(tab, cx));
         let site = site_controls::Site {
@@ -236,13 +219,11 @@ pub(crate) unsafe extern "C" fn tab_passwords_changed(
         bc::BC_PASSWORDS_OFFER => Some(passwords::Key::Offer),
         _ => None,
     };
-    // check.sh reads this line.
     let words = key.map_or("none".into(), |key| format!("{key:?}").to_lowercase());
     log!("browser: key {tab} {words}");
     update_shells(|shell, cx| shell.set_key(tab, key, cx));
 }
 
-/// Tells the core the user's answer to the dialog `id` of `tab`'s page.
 pub(crate) fn answer_page_dialog(tab: u64, id: u64, reply: shell::PageReply) {
     let text = CString::new(reply.text).unwrap_or_default();
     let password = CString::new(reply.password).unwrap_or_default();
@@ -258,7 +239,6 @@ pub(crate) fn answer_page_dialog(tab: u64, id: u64, reply: shell::PageReply) {
     };
 }
 
-/// A tab's page asks a dialog, such as its alert(), or no longer does (null).
 pub(crate) unsafe extern "C" fn tab_dialog(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -289,7 +269,6 @@ pub(crate) unsafe extern "C" fn tab_dialog(
         username: text(asked.username),
         password: text(asked.password),
     });
-    // check.sh waits for these lines.
     match &dialog {
         Some(dialog) => log!(
             "browser: page {tab} dialog {:?} {}",
@@ -343,7 +322,6 @@ pub(crate) unsafe extern "C" fn tab_permission_asked(
     update_shells(|shell, cx| shell.set_question(tab, question.clone(), cx));
 }
 
-/// A tab's Cast dialog, or that it closed (a null header), for the window showing the tab.
 pub(crate) unsafe extern "C" fn tab_cast(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -380,7 +358,6 @@ pub(crate) unsafe extern "C" fn tab_cast(
                 .collect(),
         }
     });
-    // check.sh waits for these lines.
     match &cast {
         Some(cast) => {
             let devices: Vec<String> = (cast.devices.iter())
@@ -400,8 +377,6 @@ pub(crate) unsafe extern "C" fn tab_cast(
     update_shells(|shell, cx| shell.set_cast(tab, cast.clone(), cx));
 }
 
-/// What a tab's page asks a device for, as the core finds them, or that the request ended (a null
-/// site), for the window showing the tab.
 pub(crate) unsafe extern "C" fn tab_chooser(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -446,7 +421,6 @@ pub(crate) unsafe extern "C" fn tab_chooser(
             },
         }
     });
-    // check.sh waits for these lines.
     match &chooser {
         Some(chooser) => {
             log!(
@@ -469,8 +443,6 @@ pub(crate) unsafe extern "C" fn tab_chooser(
     update_shells(|shell, cx| shell.set_chooser(tab, chooser.clone(), cx));
 }
 
-/// What a Bluetooth device a tab's page pairs with asks, or that it ended (a null device), for the
-/// window showing the tab.
 pub(crate) unsafe extern "C" fn tab_pair(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -492,7 +464,6 @@ pub(crate) unsafe extern "C" fn tab_pair(
             _ => shell::PairKind::Confirm,
         },
     });
-    // check.sh waits for these lines.
     match &pair {
         Some(pair) => log!("browser: pair {tab} {} {:?}", pair.device, pair.kind),
         None => log!("browser: pair {tab} ended"),
@@ -500,8 +471,6 @@ pub(crate) unsafe extern "C" fn tab_pair(
     update_shells(|shell, cx| shell.set_pair(tab, pair.clone(), cx));
 }
 
-/// The user right-clicked a page: its menu, as the core has Chrome build it, in ilo's menu over the
-/// window that shows it. With no window, the menu went with its page.
 pub(crate) unsafe extern "C" fn tab_page_menu(
     _: *mut c_void,
     window: bc::bc_id,
@@ -535,7 +504,6 @@ pub(crate) unsafe extern "C" fn tab_page_menu(
     log!("browser: page menu {tab} at {x:.0},{y:.0}");
     let at = point(px(x as f32), px(y as f32));
     if update_window(window, |shell, cx| shell.show_page_menu(tab, items, at, cx)).is_none() {
-        // No window to show it in, and the page opens no other menu until this one closes.
         unsafe { bc::bc_tab_close_page_menu(tab, 0) };
     }
 }
@@ -548,7 +516,6 @@ pub(crate) unsafe extern "C" fn tab_media_unsupported(
     let key_system = unsafe { CStr::from_ptr(key_system) }
         .to_string_lossy()
         .into_owned();
-    // check.sh reads these lines.
     match key_system.is_empty() {
         true => log!("browser: page {tab} needs nothing"),
         false => log!("browser: page {tab} needs {key_system}"),
@@ -556,10 +523,7 @@ pub(crate) unsafe extern "C" fn tab_media_unsupported(
     update_shells(|shell, cx| shell.set_media_unsupported(tab, &key_system, cx));
 }
 
-/// Google's Widevine module moved along: the notes that offer it and Settings' row say where to.
-/// Later, as the user's yes in a note or Settings calls back from inside their update.
 pub(crate) unsafe extern "C" fn widevine_changed(_: *mut c_void, state: c_int) {
-    // check/widevine.sh reads this line.
     log!(
         "browser: widevine state {}",
         Widevine::from_core(state).name()
@@ -581,7 +545,6 @@ pub(crate) unsafe extern "C" fn window_suggestions(
     suggestions: *const bc::bc_suggestion,
     count: usize,
 ) {
-    // The command bar shows over the window last key.
     if window != front().0 {
         return;
     }

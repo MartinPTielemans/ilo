@@ -1,23 +1,16 @@
 import IloSync
 import SwiftUI
 
-/// What typing finds, stacked up from the field: the row right above it is what return does, the
-/// address or a search, over that the Space's tabs that match, the best nearest, and over those
-/// the pages of history that match, the latest nearest.
 struct SearchResults: View {
   let query: String
-  /// The site whose own search the field has turned into: then the rows are searches on it,
-  /// what's typed and the ones the Space's tabs show were made before.
   var site: SiteSearch?
   let pick: (SyncedNode) -> Void
   let go: (Destination) -> Void
 
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
-  /// The pages of history that match, newest first, which the store finds a moment after the tabs.
   @State private var past: [Visit] = []
 
-  /// What the history matches are for: asked again when any of it changes.
   private struct Asked: Equatable {
     var query: String
     var space: String?
@@ -85,15 +78,12 @@ struct SearchResults: View {
       .scrollIndicators(.hidden)
     }
     .task(id: Asked(query: query, space: browser.currentSpace?.id, onSite: site != nil)) {
-      // A site's own search has its past searches there instead.
       let found = site == nil ? await browser.pages(matching: query) : []
-      // Words typed since have an answer of their own on its way.
       if !Task.isCancelled { past = found }
     }
   }
 }
 
-/// The row return acts on, on a plate to say so.
 private struct GoLabel: View {
   let destination: Destination
   let query: String

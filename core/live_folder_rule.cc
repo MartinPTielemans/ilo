@@ -18,7 +18,6 @@ namespace browser_core::live_folder {
 
 namespace {
 
-// An owner or a repository name as GitHub allows them: letters, digits, '-', '_' and '.'.
 bool IsName(std::string_view name) {
   if (name.empty() || name == "." || name == "..") {
     return false;
@@ -31,8 +30,6 @@ bool IsName(std::string_view name) {
   return true;
 }
 
-// The character a reference such as "&amp;" or "&#39;" stands for, at the start of |text|, and
-// how long the reference is; nullopt if it isn't one the site writes.
 std::optional<std::pair<std::string, size_t>> Reference(std::string_view text) {
   static constexpr std::pair<std::string_view, std::string_view> kNamed[] = {
       {"&amp;", "&"}, {"&lt;", "<"},   {"&gt;", ">"},   {"&quot;", "\""},
@@ -64,7 +61,6 @@ std::optional<Item> Row(const base::Value& value, List list) {
             .repo = *owner + "/" + *name,
             .number = static_cast<uint32_t>(*number),
             .title = PlainTitle(*title)};
-  // The site gives a draft's state as "draft", and an open one's reviewable_state as "draft" too.
   const std::string* reviewable = row->FindString("reviewable_state");
   if (row->FindBool("merged").value_or(false) || (*state != "open" && *state != "draft")) {
     return std::nullopt;
@@ -75,10 +71,9 @@ std::optional<Item> Row(const base::Value& value, List list) {
   return item;
 }
 
-}  // namespace
+}
 
 GURL ListUrl(List list) {
-  // Open ones alone, not archived, most recently updated first: the page the user would read.
   const std::string_view whose =
       list == List::kReviewRequests ? "review-requested:@me" : "author:@me";
   const std::string query =
@@ -149,8 +144,6 @@ void SharedFetches::Ended(const Key& key, std::vector<std::optional<Answer>> ans
   Shared& shared = it->second;
   shared.under_way = false;
   const Kept kept{.answers = std::move(answers), .answered = base::Time::Now()};
-  // Signed out isn't kept: once the user signs in, as its row asks, the next ask goes to the site.
-  // A failure is, so the floor still guards a site that's down.
   const bool signed_out = std::ranges::any_of(
       kept.answers,
       [](const std::optional<Answer>& answer) { return answer && !answer->signed_in; });
@@ -166,7 +159,6 @@ void SharedFetches::Ended(const Key& key, std::vector<std::optional<Answer>> ans
 Outcome OutcomeOf(const std::vector<std::optional<Answer>>& answers,
                   std::string_view asked,
                   std::string_view now) {
-  // No lists is nothing asked, as for a profile that wasn't loaded: never an answer of no rows.
   if (answers.empty() || now.empty() || asked != now) {
     return {.kind = Kind::kFailed};
   }
@@ -187,7 +179,6 @@ std::string PlainTitle(std::string_view title) {
   std::string plain;
   bool space = false;
   for (size_t i = 0; i < title.size();) {
-    // Markup, such as the <em> the site puts round a match, goes: a title's own '<' comes as &lt;.
     if (title[i] == '<') {
       const size_t end = title.find('>', i);
       i = end == std::string_view::npos ? title.size() : end + 1;
@@ -212,9 +203,8 @@ std::string PlainTitle(std::string_view title) {
     }
     plain += character;
   }
-  // JSONReader gives valid UTF-8, which the cut keeps whole.
   base::TruncateUTF8ToByteSize(plain, kMaxTitle, &plain);
   return plain;
 }
 
-}  // namespace browser_core::live_folder
+}

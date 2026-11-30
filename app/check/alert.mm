@@ -1,13 +1,3 @@
-// macOS's own question in a check VM or a hosted Mac, as "Allow … to find devices on local
-// networks?", which UserNotificationCenter shows over the app and which takes its activation: it
-// finds the alert whose text has TEXT, or any with TEXT empty, among UserNotificationCenter's
-// windows, through the accessibility API, and presses its button named BUTTON. It waits up to
-// 15 s for it and says "pressed BUTTON on TEXT", never the rest of the alert, which names the
-// process that asked. Without one it says which app is in front and exits 1. With no arguments it
-// waits for any of its alerts and says only what it asks about, from a fixed list of topics, and
-// its buttons. It reads UserNotificationCenter's windows alone, never another app's. The run's
-// process needs Accessibility, which check-mac.yml grants.
-// Usage: alert [TEXT BUTTON]. Built with clang++ -fobjc-arc -framework Cocoa.
 #import <Cocoa/Cocoa.h>
 
 #include <initializer_list>
@@ -27,7 +17,6 @@ NSArray* Children(AXUIElementRef element, CFStringRef name = kAXChildrenAttribut
   return [children isKindOfClass:NSArray.class] ? children : @[];
 }
 
-// What the element and everything in it say, as VoiceOver would read them.
 NSString* AllText(AXUIElementRef element, int depth) {
   NSMutableArray* parts = [NSMutableArray array];
   for (CFStringRef name : {kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute}) {
@@ -47,7 +36,6 @@ NSString* AllText(AXUIElementRef element, int depth) {
   return [parts componentsJoinedByString:@" "];
 }
 
-// The button titled |title| under |element|.
 AXUIElementRef Button(AXUIElementRef element, NSString* title, int depth) {
   if ([Attribute(element, kAXRoleAttribute) isEqual:NSAccessibilityButtonRole] &&
       [Attribute(element, kAXTitleAttribute) isEqual:title]) {
@@ -63,7 +51,6 @@ AXUIElementRef Button(AXUIElementRef element, NSString* title, int depth) {
   return NULL;
 }
 
-// The titles of the buttons under |element|.
 void Buttons(AXUIElementRef element, NSMutableArray* titles, int depth) {
   if ([Attribute(element, kAXRoleAttribute) isEqual:NSAccessibilityButtonRole]) {
     id title = Attribute(element, kAXTitleAttribute);
@@ -78,7 +65,7 @@ void Buttons(AXUIElementRef element, NSMutableArray* titles, int depth) {
   }
 }
 
-}  // namespace
+}
 
 int main(int argc, char** argv) {
   @autoreleasepool {

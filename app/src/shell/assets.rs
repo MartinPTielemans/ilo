@@ -1,28 +1,18 @@
-//! The glyphs the UI draws, built into the app.
-
 use std::borrow::Cow;
 
 use gpui::{AssetSource, SharedString};
 
-/// The shell's glyphs, built in: Lucide's outlines (NOTICE) at one stroke weight, and the nav
-/// buttons, the Library's cards, the loading ring, the window buttons' glyphs, the close button's
-/// bars, the baseball and the planet, which are ours. The product's mark comes from `product`.
 pub struct Assets;
 
-// The close button's bars, as Arc's: 11.4 pt between the middles of their round ends, 2 wide,
-// crossing in a 14 pt box (Arc 1.170 rec at 2×).
 const BARS: &str = "bars/";
 use crate::tokens::shell::assets::BAR_LENGTH;
 use crate::tokens::shell::assets::BAR_WIDTH;
 use crate::tokens::shell::assets::BARS_BOX;
 
-/// The close button's bars, crossing `angle` degrees from level either way, to the nearest
-/// degree: 45 for ✕ and 0 for −.
 pub(super) fn bars_path(angle: f32) -> SharedString {
     format!("{BARS}{}.svg", angle.round() as i32).into()
 }
 
-/// The bars at `angle` as one path, which the glyph's mask draws once where they cross.
 fn bars_svg(angle: f32) -> String {
     let (sin, cos) = angle.to_radians().sin_cos();
     let (x, y) = (BAR_LENGTH / 2. * cos, BAR_LENGTH / 2. * sin);
@@ -37,18 +27,11 @@ fn bars_svg(angle: f32) -> String {
     )
 }
 
-/// The makers' marks before their own models in the model menu (#4394), each its maker's
-/// published file, byte for byte. They're their makers' trademarks, not ilo's, used only to name
-/// each maker's own models (NOTICE).
 pub const MAKERS: &[(&str, &[u8])] = &[
-    // OpenAI's Blossom, OAI_OpenAI-Blossom_Black.svg from https://cdn.openai.com/brand/openai-logos.zip
-    // on https://openai.com/brand/ (read 11-27); its White file is the same shape.
     (
         "makers/openai-blossom.svg",
         include_bytes!("../../assets/makers/openai-blossom.svg"),
     ),
-    // Claude's Spark, "Claude Spark - Clay.svg" from Anthropic's press kit,
-    // https://www.anthropic.com/press-kit (read 11-27).
     (
         "makers/claude-spark.svg",
         include_bytes!("../../assets/makers/claude-spark.svg"),
@@ -986,7 +969,6 @@ mod tests {
     use super::{Assets, bars_path};
     use gpui::AssetSource;
 
-    /// The ✕ crosses its bars, the − lays them on one line, and both are the glyph one path draws.
     #[test]
     fn the_close_bars_cross_for_x_and_lie_level_for_minus() {
         let load = |angle: f32| {
@@ -1007,9 +989,6 @@ mod tests {
         );
     }
 
-    /// The glyphs that keep their own stroke: Arc's measured nav glyphs, the window buttons' and
-    /// the loading ring, the Library's cards, which has one solid, a folder's on its line, and the
-    /// agent's pointer's outline, a wider stroke drawn under the pointer.
     fn keeps_its_own_stroke(name: &str) -> bool {
         name.starts_with("nav-")
             || name.starts_with("window-")
@@ -1023,11 +1002,8 @@ mod tests {
             .contains(&name)
     }
 
-    /// What the names of a folder's drawings on its line start with.
     const ROW_FOLDER: &str = "row-folder";
 
-    /// A folder's line draws Lucide's folder at the line's own lighter stroke, each of its three
-    /// drawings at the same one, so a folder doesn't change weight as it opens or hides folders.
     #[test]
     fn a_folders_line_has_its_three_drawings_at_one_stroke() {
         use crate::tokens::shell::assets::{ICON_GRID, ROW_FOLDER_STROKE};
@@ -1044,9 +1020,6 @@ mod tests {
         }
     }
 
-    /// One family: every other glyph is an outline on Lucide's grid at the one stroke, with round
-    /// ends and no fill, so a footer, a menu and the picker don't mix weights. And a glyph's file
-    /// that nothing builds in would be missing from the app without a word.
     #[test]
     fn every_icon_is_a_round_outline_at_the_one_stroke() {
         use crate::tokens::shell::assets::{ICON_GRID, ICON_STROKE};
@@ -1085,7 +1058,6 @@ mod tests {
         assert!(checked > 90, "{checked}");
     }
 
-    /// A glyph that isn't built in draws nothing, with no error to say so.
     #[test]
     fn every_icon_the_ui_names_is_built_in() {
         let mut paths = vec![std::path::PathBuf::from(concat!(
@@ -1102,7 +1074,6 @@ mod tests {
             let text = std::fs::read_to_string(&path).unwrap();
             for (at, _) in text.match_indices("\"icons/") {
                 let icon = text[at + 1..].split('"').next().unwrap_or_default();
-                // Not this test's own pattern.
                 if !icon.ends_with(".svg") {
                     continue;
                 }

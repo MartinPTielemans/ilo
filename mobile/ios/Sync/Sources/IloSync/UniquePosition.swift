@@ -2,9 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 //
-// A port of Chromium's components/sync/base/unique_position.cc, at 149.0.7827.4: where a row
-// sits among its siblings, as bytes that order as the rows do. The computer orders the sidebar
-// by these and makes one for each row it adds, so the phone compares and makes them the same way.
+// A port of Chromium's components/sync/base/unique_position.cc, at 149.0.7827.4.
 
 import Foundation
 import zlib
@@ -13,13 +11,10 @@ struct UniquePosition: Equatable, Sendable {
   static let suffixLength = 28
   private static let maxUncompressed = 10 * 1024 * 1024
 
-  /// The position's bytes, run-length compressed in a way that keeps their order. Empty for an
-  /// invalid position.
   private(set) var compressed: Bytes = []
 
   var isValid: Bool { !compressed.isEmpty }
 
-  /// What makes a position unlike every other: random bytes, the last never zero.
   static func randomSuffix() -> Bytes {
     var suffix = randomBytes(suffixLength)
     suffix[suffixLength - 1] = 0x7f
@@ -36,7 +31,6 @@ struct UniquePosition: Equatable, Sendable {
     self.init(compressed: Self.compress(uncompressed))
   }
 
-  /// From a serialized sync_pb.UniquePosition, in any of the three forms it has had.
   init(proto: Bytes) {
     self.init()
     guard let fields = protoFields(proto) else { return }
@@ -56,7 +50,6 @@ struct UniquePosition: Equatable, Sendable {
     }
   }
 
-  /// The form Chromium writes now.
   var proto: Bytes {
     var writer = ProtoWriter()
     writer.bytes(4, compressed)
@@ -67,8 +60,6 @@ struct UniquePosition: Equatable, Sendable {
     UniquePosition(uncompressed: suffix)
   }
 
-  // Before and after a position that isn't valid there's nothing to find, so those give a first
-  // position, where Chromium only asserts.
   static func before(_ x: UniquePosition, suffix: Bytes) -> UniquePosition {
     guard x.isValid else { return initial(suffix: suffix) }
     return UniquePosition(uncompressed: findSmaller(uncompress(x.compressed), suffix) + suffix)
@@ -90,7 +81,6 @@ struct UniquePosition: Equatable, Sendable {
     Self.less(compressed, other.compressed)
   }
 
-  /// Bytes compared as std::string compares them: by unsigned value, a prefix first.
   private static func less(_ a: Bytes, _ b: Bytes) -> Bool {
     a.lexicographicallyPrecedes(b)
   }
@@ -99,33 +89,25 @@ struct UniquePosition: Equatable, Sendable {
     bytes.count >= suffixLength && bytes[bytes.count - 1] != 0
   }
 
-  // The shortest prefix that, with `suffix` after it, sorts before `reference`.
   private static func findSmaller(_ reference: Bytes, _ suffix: Bytes) -> Bytes {
     let refZeroes = reference.firstIndex { $0 != 0 } ?? reference.count
     let suffixZeroes = suffix.firstIndex { $0 != 0 } ?? suffix.count
     if suffixZeroes > refZeroes {
-      // Implies suffix < reference.
       return []
     }
     if less(Bytes(suffix[suffixZeroes...]), Bytes(reference[refZeroes...])) {
-      // Prepend zeroes so the result has as many zero digits as `reference`.
       return Bytes(repeating: 0, count: refZeroes - suffixZeroes)
     } else if suffixZeroes > 1 {
-      // Prepend zeroes so the result has one more zero digit than `reference`.
       return Bytes(repeating: 0, count: refZeroes - suffixZeroes + 1)
     } else {
-      // Prepend zeroes to match those in `reference`, then a digit smaller than its first
-      // non-zero one.
       return Bytes(repeating: 0, count: refZeroes) + [reference[refZeroes] / 2]
     }
   }
 
-  // The shortest prefix that, with `suffix` after it, sorts after `reference`.
   private static func findGreater(_ reference: Bytes, _ suffix: Bytes) -> Bytes {
     let refFFs = reference.firstIndex { $0 != 0xff } ?? reference.count
     let suffixFFs = suffix.firstIndex { $0 != 0xff } ?? suffix.count
     if suffixFFs > refFFs {
-      // Implies suffix > reference.
       return []
     }
     if less(Bytes(reference[refFFs...]), Bytes(suffix[suffixFFs...])) {
@@ -133,8 +115,6 @@ struct UniquePosition: Equatable, Sendable {
     } else if suffixFFs > 1 {
       return Bytes(repeating: 0xff, count: refFFs - suffixFFs + 1)
     } else {
-      // A digit halfway between the reference's first non-0xff one and 0xff. Chromium reads
-      // the string's terminator when the reference is all 0xff, which a valid position isn't.
       let digit = refFFs < reference.count ? Int(reference[refFFs]) : 0
       return Bytes(repeating: 0xff, count: refFFs) + [UInt8(digit + (255 - digit + 1) / 2)]
     }
@@ -142,7 +122,6 @@ struct UniquePosition: Equatable, Sendable {
 
   private static func findBetween(_ before: Bytes, _ after: Bytes, _ suffix: Bytes) -> Bytes {
     var middle: Bytes = []
-    // The suffix alone may already sort between the two.
     if less(before, suffix) && less(suffix, after) {
       return []
     }
@@ -155,13 +134,10 @@ struct UniquePosition: Equatable, Sendable {
         return middle
       } else if a == b {
         middle.append(UInt8(a))
-        // The suffix may sort between the two from here on.
         if less(Bytes(before[(i + 1)...]), suffix) && less(suffix, Bytes(after[(i + 1)...])) {
           return middle
         }
       } else {
-        // The digits differ by one: take the shorter of going just above `before` under its
-        // digit and just below `after` under its own.
         let above = middle + [UInt8(a)] + findGreater(Bytes(before[(i + 1)...]), suffix)
         if after.count > i + 1 {
           let below = middle + [UInt8(b)] + findSmaller(Bytes(after[(i + 1)...]), suffix)
@@ -173,7 +149,6 @@ struct UniquePosition: Equatable, Sendable {
       }
       i += 1
     }
-    // `before` is a prefix of `after`, so anything smaller than what's left of `after` does.
     return middle + findSmaller(Bytes(after[i...]), suffix)
   }
 
@@ -181,8 +156,6 @@ struct UniquePosition: Equatable, Sendable {
     bytes[at] == bytes[at + 1] && bytes[at] == bytes[at + 2] && bytes[at] == bytes[at + 3]
   }
 
-  // Blocks of eight bytes: four of one digit and a count stand for a run of it, the count
-  // written from the top down when the digit after the run is greater, so that order is kept.
   private static func compress(_ bytes: Bytes) -> Bytes {
     var out: Bytes = []
     out.reserveCapacity(48)

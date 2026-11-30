@@ -1,6 +1,3 @@
-//! Link rules' routing and file, and the Links tab's clicks, typing and drags, on a host that
-//! records what the tab keeps and the menus it shows.
-
 use std::cell::{Cell, RefCell};
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, size};
@@ -19,8 +16,6 @@ fn rule(condition: Condition, text: &str, space: u64) -> Rule {
     }
 }
 
-/// The first rule a link meets sends it to its Space: a URL holding the text, or one that is it. A rule whose Space is gone, or without text, sends nothing, and
-/// everything else goes to its Space, else to the Space in front.
 #[test]
 fn rules_send_links_to_their_spaces() {
     let rules = Rules {
@@ -42,7 +37,6 @@ fn rules_send_links_to_their_spaces() {
         rules.route("https://home.example/", &spaces),
         (HOME, Some(2))
     );
-    // A longer path isn't it, so the rule after it, as its Space 9 is gone.
     assert_eq!(
         rules.route("https://home.example/more", &spaces),
         (WORK, Some(4))
@@ -63,8 +57,6 @@ fn rules_send_links_to_their_spaces() {
     assert_eq!(gone.route("https://news.example/", &spaces), (0, None));
 }
 
-/// "Is equal to" compares host and path alone, as Arc 1.170's was measured to (#692): the query,
-/// the fragment, the scheme, www., case and a trailing slash don't count, a longer path does.
 #[test]
 fn is_equal_to_compares_host_and_path() {
     let rule = rule(Condition::Is, "example.com/atc-eq", WORK);
@@ -90,13 +82,11 @@ fn is_equal_to_compares_host_and_path() {
     ] {
         assert!(!rule.matches(url), "{url}");
     }
-    // The text is read the same way, so a URL pasted whole, its query and all, is its page.
     let pasted = Rule {
         text: "HTTPS://www.example.com/atc-eq/?from=mail#top".into(),
         ..rule.clone()
     };
     assert!(pasted.matches("http://example.com/atc-eq"));
-    // A host alone is its home page, and a text with no host left meets nothing.
     let home = Rule {
         text: "example.com".into(),
         ..rule.clone()
@@ -112,8 +102,6 @@ fn is_equal_to_compares_host_and_path() {
     }
 }
 
-/// "Contains" looks for the text without its scheme or a leading www., on the link too, and
-/// ignores case, as Arc 1.170's was measured to (#692); it sees the query and the fragment.
 #[test]
 fn contains_ignores_the_scheme_www_and_case() {
     let rule = rule(Condition::Contains, "https://example.com/atc-scheme", WORK);
@@ -130,7 +118,6 @@ fn contains_ignores_the_scheme_www_and_case() {
     };
     assert!(query.matches("https://example.com/?tab=work"));
     assert!(query.matches("https://example.com/#TAB=WORK"));
-    // A "://" in the query isn't a scheme.
     let inner = Rule {
         text: "u=https://example.com".into(),
         ..rule.clone()
@@ -143,8 +130,6 @@ fn contains_ignores_the_scheme_www_and_case() {
     assert!(!empty.matches("https://www.example.com/"));
 }
 
-/// A link that would open in a link preview goes by the rules too, but only to another Space than
-/// the one shown, and only by a rule: everything else's Space is for links from other apps.
 #[test]
 fn a_rule_sends_a_previews_link_to_another_space() {
     let rules = Rules {
@@ -159,7 +144,6 @@ fn a_rule_sends_a_previews_link_to_another_space() {
         rules.preview_route("https://work.example/doc", &spaces, HOME),
         Some((WORK, 0))
     );
-    // Its rule's Space is the one shown, so it stays in the preview, and the next rule isn't tried.
     assert_eq!(
         rules.preview_route("https://work.example/home.example", &spaces, WORK),
         None
@@ -178,8 +162,6 @@ fn a_rule_sends_a_previews_link_to_another_space() {
     );
 }
 
-/// The file keeps each rule's Space by its place among the user's Spaces, which come back in
-/// their order under new ids, and a Space that's gone as none.
 #[test]
 fn the_file_keeps_spaces_by_their_place() {
     let rules = Rules {
@@ -219,9 +201,7 @@ struct Recorder {
     spaces: Vec<(u64, SharedString)>,
     rules: RefCell<Rules>,
     menus: RefCell<Vec<String>>,
-    /// The item the next menu's user picks.
     answer: Cell<Option<usize>>,
-    /// Little ilo is off in Settings › Features.
     little_off: Cell<bool>,
 }
 
@@ -262,13 +242,11 @@ impl Host for Recorder {
     }
 }
 
-/// The section alone in a window as wide as Settings' page, on a host with two Spaces and `rules`.
 fn tab(rules: Rules, cx: &mut TestAppContext) -> (Rc<Recorder>, &mut VisualTestContext) {
     let (host, _, cx) = tab_view(rules, cx);
     (host, cx)
 }
 
-/// `tab`, and its view, which Settings passes ⌘Z on to.
 fn tab_view(
     rules: Rules,
     cx: &mut TestAppContext,
@@ -290,9 +268,6 @@ fn click(cx: &mut VisualTestContext, (x, y): (f32, f32)) {
     cx.run_until_parked();
 }
 
-/// The page's width in Settings, and the group's places at the window's top-left here: the rows
-/// 40 tall, their controls 8 under their tops, the pop-up of the condition 14 in, the Space's
-/// pop-up 8 before the trash, the arrow 8 before that, and the trash 24 across, 14 from the end.
 const BOX_WIDTH: f32 = PAGE_WIDTH;
 const RULE_ROW: f32 = CONTROL_HEIGHT + 2. * SHORT_PADDING;
 const CONDITION_LEFT: f32 = ROW_X;
@@ -305,7 +280,6 @@ fn row_y(index: usize) -> f32 {
     index as f32 * RULE_ROW + RULE_ROW / 2.
 }
 
-/// Where `which` pop-up's text was drawn, which its menu puts the chosen item's at.
 fn text_at(view: &Entity<LinkRulesView>, which: Popup, cx: &mut VisualTestContext) -> (f32, f32) {
     view.read_with(cx, |view, _| {
         let texts = view.popup_texts.borrow();
@@ -318,14 +292,11 @@ fn text_at(view: &Entity<LinkRulesView>, which: Popup, cx: &mut VisualTestContex
     })
 }
 
-/// A click in the middle of Everything else's pop-up, wherever its row's text puts it.
 fn otherwise(view: &Entity<LinkRulesView>, cx: &mut VisualTestContext) -> (f32, f32) {
     let (x, y) = text_at(view, Popup::Otherwise, cx);
     (x + 40., y + CONTROL_HEIGHT / 2.)
 }
 
-/// + under the box adds a rule to the Space in front, as Arc's New Route goes to Most Recent
-/// Space, whose field takes the keyboard, and what's typed there is the rule's text.
 #[gpui::test]
 fn plus_adds_a_rule_whose_field_takes_the_typing(cx: &mut TestAppContext) {
     let none = Rules {
@@ -333,7 +304,6 @@ fn plus_adds_a_rule_whose_field_takes_the_typing(cx: &mut TestAppContext) {
         otherwise: LITTLE,
     };
     let (host, cx) = tab(none, cx);
-    // Under the empty group's one row, 4 in.
     click(
         cx,
         (
@@ -356,8 +326,6 @@ fn plus_adds_a_rule_whose_field_takes_the_typing(cx: &mut TestAppContext) {
     );
 }
 
-/// A rule's pop-ups open on its condition and Space, checked, and set what's picked; a Space's
-/// offers the Space in front, the Spaces, then Little ilo, as Everything else's does.
 #[gpui::test]
 fn pop_ups_set_a_rules_condition_and_space(cx: &mut TestAppContext) {
     let rules = Rules {
@@ -371,8 +339,6 @@ fn pop_ups_set_a_rules_condition_and_space(cx: &mut TestAppContext) {
     click(cx, (SPACE_X, row_y(0)));
     let everything = otherwise(&view, cx);
     click(cx, everything);
-    // Each menu puts the chosen item's text on its button's: a rule's 10 into its pop-ups, 8
-    // under the row's top, and Everything else's at its row's end, as a group has no rim (#4402).
     let (otherwise_x, otherwise_y) = text_at(&view, Popup::Otherwise, cx);
     assert_eq!(
         otherwise_x,
@@ -409,7 +375,6 @@ fn pop_ups_set_a_rules_condition_and_space(cx: &mut TestAppContext) {
     );
 }
 
-/// A rule's row dragged onto another's takes its place, and the trash takes a rule away.
 #[gpui::test]
 fn a_drag_reorders_the_rules_and_the_trash_removes_one(cx: &mut TestAppContext) {
     let rules = Rules {
@@ -438,8 +403,6 @@ fn a_drag_reorders_the_rules_and_the_trash_removes_one(cx: &mut TestAppContext) 
     assert_eq!(texts(&host), ["work"]);
 }
 
-/// ⌘Z brings back the rules the trash took, the last first, each at its place and with its
-/// field, until Settings closes; a rule with nothing typed goes without a trace (#1377).
 #[gpui::test]
 fn undo_brings_back_a_rule_the_trash_took_until_settings_closes(cx: &mut TestAppContext) {
     let rules = Rules {
@@ -463,7 +426,6 @@ fn undo_brings_back_a_rule_the_trash_took_until_settings_closes(cx: &mut TestApp
             .map(|rule| rule.text)
             .collect()
     };
-    // The empty rule goes, then the two others, the first each time.
     click(cx, (REMOVE_X, row_y(2)));
     click(cx, (REMOVE_X, row_y(0)));
     click(cx, (REMOVE_X, row_y(0)));
@@ -472,9 +434,7 @@ fn undo_brings_back_a_rule_the_trash_took_until_settings_closes(cx: &mut TestApp
     assert_eq!(texts(&host), ["https://home.example/"]);
     assert!(undo(cx));
     assert_eq!(host.rules().rules, rules.rules[..2]);
-    // Nothing was typed in the empty one, so there's nothing to bring back.
     assert!(!undo(cx), "⌘Z brought back the empty rule");
-    // The fields hold their texts again.
     let fields = view.read_with(cx, |view, cx| {
         view.fields
             .iter()
@@ -482,14 +442,12 @@ fn undo_brings_back_a_rule_the_trash_took_until_settings_closes(cx: &mut TestApp
             .collect::<Vec<_>>()
     });
     assert_eq!(fields, ["work", "https://home.example/"]);
-    // Settings closed: what the trash takes from then on stays gone.
     click(cx, (REMOVE_X, row_y(0)));
     view.update(cx, |view, _| view.forget_removed());
     assert!(!undo(cx));
     assert_eq!(texts(&host), ["https://home.example/"]);
 }
 
-/// A rule whose Space is gone says No Space, and the log names each rule and everything else's.
 #[test]
 fn the_rules_read_with_their_spaces_names() {
     let rules = Rules {
@@ -507,9 +465,6 @@ fn the_rules_read_with_their_spaces_names() {
     );
 }
 
-/// Everything else goes to Little ilo until the user picks another, as Arc's goes to Little Arc,
-/// and a rule can send its links there too: links from other apps, not a preview's, which is a
-/// quick look already. The file names it, and leaves out the default.
 #[test]
 fn little_ilo_is_the_default_and_a_rules_place() {
     let spaces = [WORK, HOME];
@@ -549,8 +504,6 @@ fn little_ilo_is_the_default_and_a_rules_place() {
     assert_eq!(Rules::parse(&text, &[15, 17]), little);
 }
 
-/// Little ilo, picked last in a rule's pop-up or Everything else's, is where they send links, and
-/// the Space in front takes Everything else back from it.
 #[gpui::test]
 fn the_pop_ups_pick_little_ilo_and_back(cx: &mut TestAppContext) {
     let rules = Rules {
@@ -583,9 +536,6 @@ fn the_pop_ups_pick_little_ilo_and_back(cx: &mut TestAppContext) {
     assert_eq!(host.rules().otherwise, LITTLE);
 }
 
-/// A rule can send its links to the Space in front, as Arc's to Most Recent Space: a link from
-/// another app opens as a tab in the Space the front window shows, and a preview's link stays in
-/// the preview, as that's the Space shown. The file names it.
 #[test]
 fn a_rule_sends_links_to_the_space_in_front() {
     let spaces = [WORK, HOME];
@@ -616,9 +566,6 @@ fn a_rule_sends_links_to_the_space_in_front() {
     );
 }
 
-/// A profile gets the Meet rule once, as Arc seeds its Google Meet route: a new one starts with
-/// it, one from before gets it after its own rules, and once the trash has taken it, it stays
-/// gone across launches.
 #[test]
 fn the_meet_rule_is_added_once() {
     let spaces = [WORK, HOME];
@@ -641,8 +588,6 @@ fn the_meet_rule_is_added_once() {
     assert_eq!(Rules::parse(&text, &spaces), trashed);
 }
 
-/// With Little ilo off in Settings › Features, a rule to it and everything else to it send links
-/// to the Space in front, and the choice stays for when it's on again.
 #[test]
 fn off_little_ilo_sends_its_links_to_the_space_in_front() {
     let rules = Rules {
@@ -669,7 +614,6 @@ fn off_little_ilo_sends_its_links_to_the_space_in_front() {
     assert_eq!(rules.otherwise, LITTLE);
 }
 
-/// With Little ilo off, neither a rule's Space pop-up nor Everything else's offers it.
 #[gpui::test]
 fn off_the_pop_ups_have_no_little_ilo(cx: &mut TestAppContext) {
     let rules = Rules {
@@ -692,9 +636,6 @@ fn off_the_pop_ups_have_no_little_ilo(cx: &mut TestAppContext) {
     }
 }
 
-/// Every control of the Links tab has a role and a name that says what it sets, and the pop-ups
-/// say what they show (#1911): each rule's by its place, its field too, which keeps it as the
-/// rules are dragged into another order.
 #[gpui::test]
 fn every_control_in_links_has_a_name(cx: &mut TestAppContext) {
     use crate::settings_rows::spoken::{pressable, stops, unnamed};
@@ -728,7 +669,6 @@ fn every_control_in_links_has_a_name(cx: &mut TestAppContext) {
             "{expected:?} in {pressable:?}"
         );
     }
-    // VoiceOver's press on a pop-up opens its menu, as a press does.
     let tree = cx.a11y_tree().expect("a tree");
     let condition = (tree.nodes.iter())
         .find(|(_, node)| node.label() == Some("Rule 1 Condition"))

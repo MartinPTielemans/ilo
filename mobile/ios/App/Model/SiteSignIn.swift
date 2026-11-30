@@ -1,7 +1,5 @@
 import Foundation
 
-/// WebKit's handler for a challenge, called once whatever becomes of the challenge: WebKit
-/// raises on a second call, and on a handler let go of uncalled.
 final class ChallengeAnswer {
   typealias Handler = @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
 
@@ -17,15 +15,12 @@ final class ChallengeAnswer {
     handler?(disposition, credential)
   }
 
-  // A challenge nobody answered, as one whose tab closed, is cancelled.
   isolated deinit {
     handler?(.cancelAuthenticationChallenge, nil)
   }
 }
 
-/// A site's question for a name and password, waiting on the user.
 final class SiteSignIn: Identifiable {
-  /// What a name and password are for: one realm of one server, asked for in one way.
   nonisolated struct Door: Hashable, Sendable {
     var host: String
     var port: Int
@@ -43,14 +38,9 @@ final class SiteSignIn: Identifiable {
   }
 
   let door: Door
-  /// The page's own site, when it isn't the one that asks: a part of the page from elsewhere
-  /// asks under its own name, never the page's.
   let page: String?
-  /// Whether the password would travel where it can be read.
   let unencrypted: Bool
-  /// Whether the last answer was turned down.
   let wrong: Bool
-  /// The name given last time, to try another password with.
   let name: String
 
   private var answers: [ChallengeAnswer]
@@ -66,11 +56,8 @@ final class SiteSignIn: Identifiable {
     answers = [answer]
   }
 
-  /// The server that asks, as the sheet names it.
   var host: String { door.host }
 
-  /// The site's own words for what it guards, cut to what a line holds: they're quoted as its
-  /// words, and can't run on into ilo's.
   var realm: String? {
     guard let realm = door.realm else { return nil }
     let plain = realm.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) }
@@ -81,7 +68,6 @@ final class SiteSignIn: Identifiable {
 
   static let realmLength = 60
 
-  /// The same door asking again while the sheet is up gets the answer the sheet gives.
   func add(_ answer: ChallengeAnswer) {
     answers.append(answer)
   }

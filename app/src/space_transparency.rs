@@ -1,28 +1,10 @@
-//! Transparency, one per Space: how much of what's behind the window comes through its glass while
-//! the Space is shown, from solid at 0 to 1, the clearest at which text still holds its floor over a
-//! white window behind, which is today's More. It's kept in the Space's theme text, which the core
-//! keeps and syncs with the Space, as `transparency=0.400`, so a Space with no colour keeps a text
-//! with that key alone. A build before this one reads the text as it always has: its theme reader
-//! skips a key it doesn't know, and a text without the main colour's place is no colour, as before.
-//!
-//! Today's level, the app's one, carries into every Space once, at the first Spaces a window is
-//! given after the launch has read the level: while no Space keeps a value, each takes the level's
-//! place on the bar. A Space keeping one is the mark that it's done, so nothing more is read at
-//! launch than the level and the Spaces, which it reads already. The level's own file is left as
-//! it is, so a build before this one reads the same level after the move as before it. What it
-//! can't keep: an older build that changes a Space's colour writes the text without the value, and
-//! the Space then comes back at the start value, or at today's level again if every Space did.
-
 use crate::tokens::space_transparency::{LESS as SPACE_LESS, START as SPACE_START};
 use crate::transparency::Transparency;
 
-/// The key in a Space's theme text.
 const KEY: &str = "transparency";
 
-/// The value a Space comes with, and where Reset puts it: the look of today's Standard.
 pub const START: f32 = SPACE_START;
 
-/// Where `level` sits on the bar, so a Space carried over at it looks as the app did.
 pub fn of_level(level: Transparency) -> f32 {
     match level {
         Transparency::Less => SPACE_LESS,
@@ -31,7 +13,6 @@ pub fn of_level(level: Transparency) -> f32 {
     }
 }
 
-/// The value a Space's theme `text` keeps, or None where it keeps none.
 pub fn read(text: &str) -> Option<f32> {
     text.split_whitespace()
         .filter_map(|pair| pair.split_once('='))
@@ -41,14 +22,12 @@ pub fn read(text: &str) -> Option<f32> {
         .map(|value| value.clamp(0., 1.))
 }
 
-/// `text` without its value, as the theme is logged.
 pub fn without(text: &str) -> String {
     let pairs = text.split_whitespace();
     let kept = pairs.filter(|pair| pair.split_once('=').is_none_or(|(key, _)| key != KEY));
     kept.collect::<Vec<_>>().join(" ")
 }
 
-/// `text` keeping `value` in place of any it kept, or none.
 pub fn with(text: &str, value: Option<f32>) -> String {
     let mut text = without(text);
     if let Some(value) = value {
@@ -60,8 +39,6 @@ pub fn with(text: &str, value: Option<f32>) -> String {
     text
 }
 
-/// The window's black over its material in dark, or its white in light, at `value` on the bar:
-/// solid at 0, then through today's three levels where they sit, so a carried Space is unchanged.
 pub fn tint(value: f32, dark: bool) -> f32 {
     let stops = [
         (0., 1.),
@@ -80,14 +57,10 @@ pub fn tint(value: f32, dark: bool) -> f32 {
         })
 }
 
-/// How much of the drawing's solid ground a dark window's tint is at `value` on the bar, in place
-/// of black: all of it at 0, none from where Less sits, so today's levels are as they were.
 pub fn solid_share(value: f32) -> f32 {
     (1. - value.clamp(0., 1.) / SPACE_LESS).max(0.)
 }
 
-/// The texts `spaces` (each its id and theme text) take as today's `level` carries into them: every
-/// one, while none keeps a value; once one does, the carry is done and there's nothing.
 pub fn carry_in(level: Transparency, spaces: &[(u64, String)]) -> Vec<(u64, String)> {
     if spaces.iter().any(|(_, text)| read(text).is_some()) {
         return Vec::new();
@@ -119,8 +92,6 @@ mod tests {
         assert_eq!(read("transparency=clear"), None);
     }
 
-    /// What a build before this one reads: the theme it read before, and no colour where there was
-    /// none, as its reader is today's without this module.
     #[test]
     fn an_older_build_reads_each_space_as_before() {
         let theme = Theme::at(0.3, -0.5);
@@ -154,8 +125,6 @@ mod tests {
         assert_eq!(START, of_level(Transparency::Standard));
     }
 
-    /// Today's level reaches every Space, and once one keeps a value, as each does after it, the
-    /// carry is done: the next launch, with the Spaces as the core kept them, carries nothing.
     #[test]
     fn todays_level_carries_into_every_space_once() {
         let colored = Theme::at(0.3, -0.5).to_text();

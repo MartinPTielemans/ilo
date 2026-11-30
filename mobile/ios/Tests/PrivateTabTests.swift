@@ -6,9 +6,6 @@ import WebKit
 
 @testable import ilo
 
-/// What private means, each part checked where it would show: in what a site is sent, in the
-/// phone's files, in the account, and after a relaunch. An ordinary tab does the same beside it
-/// wherever that's what proves the check would have caught something.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct PrivateTabTests {
   nonisolated private static let chart = Data(
     """
@@ -27,7 +24,6 @@ import WebKit
     History(store: HistoryStore(file: directory.appending(path: "history.sqlite")))
   }
 
-  /// A browser over the test's own files. A second one made here reads them as a relaunch does.
   private func browser(history: History? = nil) throws -> Browser {
     Browser(
       account: PhoneAccount(account: FixtureAccount(signedIn: false), directory: directory.appending(path: "phone")),
@@ -37,7 +33,6 @@ import WebKit
       downloads: testDownloads(in: directory), history: history)
   }
 
-  /// A site that sets a cookie by name, has pages with a title, an icon and a field, and a file.
   private func site() async throws -> Loopback {
     let icon = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).pngData { context in
       UIColor.systemGreen.setFill()
@@ -54,19 +49,16 @@ import WebKit
       case "/bread": return .html("<title>Rye</title><link rel=icon href=/icon.png><input id=note>")
       case "/icon.png": return Loopback.Response(headers: ["Content-Type": "image/png"], body: icon)
       case "/boat.pdf": return .file("boat.pdf", Data("%PDF-1.4 made-up".utf8), type: "application/pdf")
-      // A document the tab shows, where the one above is a file it's handed.
       case "/chart.pdf": return Loopback.Response(headers: ["Content-Type": "application/pdf"], body: Self.chart)
       default: return Loopback.Response(status: 404)
       }
     }
   }
 
-  /// The cookies the site was sent with the last request to `path`.
   private func cookies(sentTo path: String, of server: Loopback) -> String {
     server.requests.last { $0.path == path }?.headers["cookie"] ?? ""
   }
 
-  /// Opens a private tab as the Space's sheet does, and loads a page in it.
   private func openPrivate(_ path: String, in browser: Browser, on server: Loopback) async throws -> WebTab {
     browser.openPrivate()
     let tab = try #require(browser.page)
@@ -76,7 +68,6 @@ import WebKit
     return tab
   }
 
-  /// The files under the test's directory, by their path in it.
   private func files(in folder: String) -> [String] {
     let root = directory.appending(path: folder)
     guard let all = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
@@ -84,13 +75,10 @@ import WebKit
       .map(\.lastPathComponent)
   }
 
-  /// Says to the tab what its page's script says when the user types into a field.
   private func type(into tab: WebTab) async {
     let script = "webkit.messageHandlers.iloTyped.postMessage({url: location.href, fields: [{key: 'note', value: 'made-up', was: ''}]})"
     _ = try? await tab.webView.callAsyncJavaScript(script, contentWorld: .defaultClient)
   }
-
-  // MARK: Cookies and site data
 
   @Test func `a private tab's cookies are in a store that's never written, and are no other tab's`() async throws {
     let server = try await site()
@@ -105,7 +93,6 @@ import WebKit
     #expect(!store.isPersistent)
     secret.load(server.url("/who/secret"))
     #expect(await eventually { await secret.shows("/who/secret") })
-    // Its own cookie comes back to the site, and the ordinary tab's never does.
     #expect(cookies(sentTo: "/who/secret", of: server).contains("secret=1"))
     #expect(!cookies(sentTo: "/who/secret", of: server).contains("ordinary=1"))
 
@@ -114,14 +101,12 @@ import WebKit
     #expect(cookies(sentTo: "/who/ordinary", of: server).contains("ordinary=1"))
     #expect(!cookies(sentTo: "/who/ordinary", of: server).contains("secret=1"))
 
-    // Another private tab opened from the Space's sheet starts with nothing of the first's.
     let other = try await openPrivate("/who/other", in: browser, on: server)
     #expect(other.webView.configuration.websiteDataStore !== store)
     #expect(!other.webView.configuration.websiteDataStore.isPersistent)
     #expect(!cookies(sentTo: "/who/other", of: server).contains("secret=1"))
     #expect(!cookies(sentTo: "/who/other", of: server).contains("ordinary=1"))
 
-    // The ordinary cookie is the test host's own, and isn't left for another test.
     let kept = WKWebsiteDataStore.default().httpCookieStore
     for cookie in await kept.allCookies() where cookie.name == "ordinary" { await kept.deleteCookie(cookie) }
   }
@@ -133,7 +118,6 @@ import WebKit
     let secret = try await openPrivate("/set/secret", in: browser, on: server)
     let store = secret.webView.configuration.websiteDataStore
 
-    // Open in New Tab, from a long press on a link.
     secret.chose(.openInNewTab, for: server.url("/who/behind"))
     #expect(browser.privateTabs.count == 2)
     let behind = try #require(browser.privateTabs.last?.tab)
@@ -143,7 +127,6 @@ import WebKit
     #expect(await eventually { await behind.shows("/who/behind") })
     #expect(cookies(sentTo: "/who/behind", of: server).contains("secret=1"))
 
-    // A window the page's script opens, which WebKit makes.
     #expect(await secret.run("window.made = window.open('/who/window'); return window.made !== null") as? Bool == true)
     let window = try #require(browser.page)
     #expect(window !== secret && window.isPrivate)
@@ -151,19 +134,16 @@ import WebKit
     #expect(await eventually { await window.shows("/who/window") })
     #expect(cookies(sentTo: "/who/window", of: server).contains("secret=1"))
     #expect(browser.privateTabs.count == 3)
-    // It closes itself as any window, back to the page that opened it.
     _ = await window.run("window.close()")
     #expect(await eventually { browser.page === secret })
     #expect(browser.privateTabs.count == 2)
 
-    // A link to a new window that the user followed.
     browser.opensWindow(server.url("/who/followed"), from: secret)
     let followed = try #require(browser.page)
     #expect(followed !== secret && followed.isPrivate)
     #expect(followed.webView.configuration.websiteDataStore === store)
     #expect(await eventually { await followed.shows("/who/followed") })
 
-    // None of them is a tab of the account's.
     #expect(browser.account.today(in: space.id).isEmpty)
   }
 
@@ -201,7 +181,6 @@ import WebKit
     browser.close(secret.id)
     #expect(browser.page == nil)
     #expect(browser.privateTabs.map(\.id) == [behind.id])
-    // The tab it opened is still signed in.
     behind.load(server.url("/who/still"))
     #expect(await eventually { await behind.shows("/who/still") })
     #expect(cookies(sentTo: "/who/still", of: server).contains("secret=1"))
@@ -211,8 +190,6 @@ import WebKit
     #expect(await eventually { await store.httpCookieStore.allCookies().isEmpty })
   }
 
-  // MARK: What the phone keeps
-
   @Test func `a private page is in no history, file, setting or account, where an ordinary page is in each`() async throws {
     let server = try await site()
     let history = history
@@ -221,10 +198,8 @@ import WebKit
     let defaults = try #require(UserDefaults(suiteName: suite))
 
     let secret = try await openPrivate("/tea", in: browser, on: server)
-    // Its site's icon is asked for and held by the tab alone.
     #expect(await eventually { secret.icon != nil })
     await type(into: secret)
-    // Back to the Space and off the screen, which is when a tab's picture and state are kept.
     browser.leave()
     browser.left(secret.id)
     browser.open(secret)
@@ -251,8 +226,6 @@ import WebKit
     #expect(!"\(defaults.dictionaryRepresentation())".contains(secret.id))
     #expect(defaults.string(forKey: "openTab") == nil)
 
-    // The same in an ordinary tab is kept in each of those places: the checks above look where
-    // a page is written.
     browser.openNew(server.url("/bread"), typed: true)
     browser.opened()
     let ordinary = try #require(browser.page)
@@ -268,7 +241,6 @@ import WebKit
     #expect(await eventually { await browser.cache.saved(of: ordinary.id) != nil })
     #expect(await eventually { !files(in: "tabs").isEmpty && files(in: "favicons") == ["127.0.0.1.png"] })
     #expect(await eventually { (try? String(contentsOf: phoneFile, encoding: .utf8))?.contains("/bread") == true })
-    // And still nothing of the private page beside it.
     #expect(!((try? String(contentsOf: phoneFile, encoding: .utf8)) ?? "").contains("/tea"))
     #expect(try await history.store.search("Oolong").isEmpty)
   }
@@ -289,7 +261,6 @@ import WebKit
     let record = directory.appending(path: "downloads/list.json")
     #expect((try? String(contentsOf: record, encoding: .utf8))?.contains("boat") != true)
 
-    // After a relaunch the file is in the folder and the list has nothing of it.
     let again = testDownloads(in: directory)
     await again.settled()
     #expect(again.list.isEmpty)
@@ -313,13 +284,11 @@ import WebKit
     #expect(try Data(contentsOf: first) == Self.chart)
     #expect(try Data(contentsOf: second) == Self.chart)
 
-    // An ordinary tab's copy waits for the next launch, as whatever it was handed to may read it yet.
     browser.close(page.id)
     #expect(FileManager.default.fileExists(atPath: kept.path))
     browser.close(secret.id)
     #expect(files(in: "parts") == [kept.lastPathComponent])
 
-    // One made for a tab that closed meanwhile is never handed on.
     browser.openPrivate()
     let closing = try #require(browser.page)
     closing.load(server.url("/chart.pdf"), entered: true, typed: true)
@@ -342,8 +311,6 @@ import WebKit
     #expect(await eventually { await secret.shows("/tea") })
     #expect(browser.privateTabs(in: space.id).map(\.id) == [secret.id])
 
-    // The ordinary tab is closed on the account's side, as another device closes one: coming to
-    // the front lets go of it, and of no private tab, which is in no account to be missing from.
     browser.account.closeToday(ordinary.id)
     browser.foreground()
     #expect(await eventually { browser.page == nil })
@@ -359,8 +326,6 @@ import WebKit
     #expect(relaunched.page == nil)
     #expect(!relaunched.account.today(in: space.id).contains { $0.url == server.url("/tea") })
   }
-
-  // MARK: Among the other tabs
 
   @Test func `a private tab is never pinned, and a swipe along the bar never crosses between it and an ordinary tab`() async throws {
     let server = try await site()
@@ -399,7 +364,6 @@ import WebKit
     #expect(!tab.hasPage)
     #expect(HostLabel.name(of: tab.url, isPrivate: true) == "Private tab")
 
-    // Return in the field sends this tab there, and not a new ordinary one.
     browser.go(.page(server.url("/tea")))
     #expect(!browser.searchingPage)
     #expect(browser.page === tab)
@@ -407,8 +371,6 @@ import WebKit
     #expect(tab.hasPage)
     #expect(browser.account.today(in: try #require(browser.currentSpace).id).isEmpty)
   }
-
-  // MARK: Blocking
 
   @Test func `blocking turned off in a private tab is that tab's alone and is never written`() throws {
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -428,15 +390,12 @@ import WebKit
     #expect(blocker.choice.sitesOff.isEmpty)
     #expect((defaults.stringArray(forKey: "blockingOffSites") ?? []).isEmpty)
 
-    // The other way too: a site the user turned it off for is blocked again in one tab alone.
     blocker.set(false, at: page)
     blocker.hold(true, at: page, in: other)
     #expect(blocker.blocks(page, in: other))
     #expect(!blocker.blocks(page))
     #expect(defaults.stringArray(forKey: "blockingOffSites") == ["example.org"])
   }
-
-  // MARK: The app's picture in the switcher
 
   @Test func `the app is covered off screen while a private page or card is on it, and not otherwise`() async throws {
     let server = try await site()
@@ -450,7 +409,6 @@ import WebKit
 
     browser.openPrivateBehind(server.url("/tea"))
     let secret = try #require(browser.privateTabs.first?.tab)
-    // An ordinary page covers the Space, and the private card with it.
     #expect(!browser.showsPrivate)
     browser.leave()
     #expect(browser.showsPrivate)

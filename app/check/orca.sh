@@ -1,18 +1,4 @@
 # check.sh runs this at 306, only when named.
-# What Orca says as a screen-reader user moves through ilo on Linux, from a new profile's first
-# launch (#3226): the onboarding's steps, Tab and ⇧Tab in them, then Tab and the arrows in the
-# sidebar of the Space it leaves, and F6 and the arrows along two pages' rows. It records and
-# judges nothing yet. Orca follows the focus AT-SPI
-# reports, so what it says after each key is what ilo told it had the keyboard.
-# Orca writes what it would say to its debug log, "SPEECH OUTPUT: …", with or without a speech
-# server, and where it takes the focus to be, "FOCUS MANAGER: …". The run marks the time of each
-# step and splits the log by them once Orca has quit: orca-speech.txt is what each step made Orca
-# say and where its focus went, and orca-debug.log all of it.
-# Runs named together share one shell, so its names start with orca_, but for buses, which lib.sh's
-# cleanup reads to stop the buses as it does access's.
-# Orca comes from the distribution's package: on a hosted runner without it the run installs it
-# with apt, and elsewhere without it it skips. It reads ilo's tree over AT-SPI on buses of the
-# run's own, as access does, so it never reads the desktop's other apps.
 
 if [ "$(uname)" != Linux ]; then
   echo "skip all: Orca reads Linux only; screen-reader runs NVDA on Windows"
@@ -20,7 +6,6 @@ if [ "$(uname)" != Linux ]; then
 fi
 orca_bin=$(command -v orca || true)
 if [ -z "$orca_bin" ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] && sudo -n true 2> /dev/null; then
-  # Again after an update, where the runner's package lists are older than the mirror's.
   { sudo -n env DEBIAN_FRONTEND=noninteractive timeout 900 apt-get install -y -q orca ||
     { sudo -n timeout 600 apt-get update -q &&
       sudo -n env DEBIAN_FRONTEND=noninteractive timeout 900 apt-get install -y -q orca; }; } \
@@ -32,8 +17,6 @@ if [ -z "$orca_bin" ]; then
   return 0
 fi
 
-# The app's session bus, whose at-spi-bus-launcher starts AT-SPI's, and AT-SPI's registry, as in
-# access: GPUI publishes its tree only while that session bus says AT-SPI is on.
 orca_started=$(dbus-daemon --session --fork --print-address=1 --print-pid=1 2> /dev/null | tr '\n' ' ')
 orca_session=$(echo "$orca_started" | cut -d' ' -f1)
 buses=$(echo "$orca_started" | cut -d' ' -f2)
@@ -60,13 +43,6 @@ done
 DBUS_SESSION_BUS_ADDRESS=$orca_session busctl --user set-property org.a11y.Bus /org/a11y/bus \
   org.a11y.Status IsEnabled b true || fail "AT-SPI's bus didn't turn on"
 
-# Orca with settings of its own, its whole debug log in the run's folder. Orca opens that log
-# block-buffered, and what was still in the buffer when it was stopped never reached the file
-# (44431039438's ended before the onboarding's first step), so its open gives the log line
-# buffering.
-# No speech server either: on the hosted runner, with no sound, the speech-dispatcher Orca started
-# never answered, and Orca waited on it from the first thing it said (44433125069). Without one,
-# Orca still writes each thing it would say, so its own config refuses to start one.
 orca_log="$out/orca-debug.log"
 rm -rf "$out/orca-prefs" "$out/orca-config" "$orca_log"
 mkdir -p "$out/orca-prefs" "$out/orca-config/speech-dispatcher"
@@ -104,9 +80,6 @@ done
 
 orca_marks="$out/orca-marks.txt"
 : > "$orca_marks"
-# Until Orca's log has stopped growing for 0.6 s, up to 5 s, so the next key comes after what the
-# last one made Orca say. That's a record's pace only: a step that judges waits for a line of
-# Orca's or ilo's own instead.
 orca_settled() {
   local size last=-1 still=0
   for _ in $(seq 50); do
@@ -121,7 +94,6 @@ orca_settled() {
     sleep 0.1
   done
 }
-# Step $1 starts now, in Orca's clock.
 orca_mark() {
   echo "$(date '+%H:%M:%S.%6N') $1" >> "$orca_marks"
 }
@@ -134,24 +106,14 @@ orca_press() {
 log="$out/orca-ilo.log"
 step=0
 rm -f "$saved" "$profile_dir/Account"
-# An empty home for the import step, as a new user's may be, and never the runner's own browsers.
 mkdir -p "$out/orca-home"
 orca_mark launch
-# A count endpoint nothing listens on, so the last step offers Help improve's switch, as the prod
-# build's does, while it stays off and nothing is sent.
 DBUS_SESSION_BUS_ADDRESS=$orca_session BROWSER_IMPORT_HOME="$out/orca-home" BROWSER_DRIVE=1 \
   BROWSER_ONBOARDING=light "$browser" --daily-count-url=http://127.0.0.1:9/v1/daily \
   < "$out/drive" > "$log" 2>&1 &
 pid=$!
 exec 3> "$out/drive"
 await '^browser: onboarding started$' || fail "the onboarding didn't start"
-# On through the card's steps, each left the way that takes nothing it offers (pass_step), each
-# one's speech recorded as it comes, marked once Orca is quiet on the step before: the next thing is
-# the key or click leaving it, and Orca speaks within milliseconds of that, sooner than a wait for
-# the app's line sees it. Your first Space (4), which every run shows, rests on its swatches, where
-# ⇥ goes on to Back and Next, ⇧⇥ back, and → picks a colour; step 6, the last, rests on
-# Start Browsing, where ⇥ goes round its row's button and Help improve's switch, and ⇧⇥ back. Each
-# goes back as far as it went, so the step's ↩ is still its main button's.
 for orca_step in $(onboarding_steps); do
   step_settled "$orca_step" "the onboarding's step $orca_step didn't draw"
   orca_settled
@@ -181,15 +143,12 @@ expect '^browser: command bar shown$' "the command bar didn't come up after the 
 orca_mark "command bar after the onboarding"
 orca_settled
 orca_press escape
-# The Space the onboarding leaves, its sidebar from Tab.
 orca_press tab
 orca_press tab
 orca_press tab shift
 orca_press down
 orca_press down
 orca_press up
-# Two pages in the Space, so F6 and the arrows have rows to move along: the empty Space's arrows
-# said nothing, having none (#3226).
 orca_mark "two pages opened"
 for orca_title in First Second; do
   send key t cmd
@@ -199,14 +158,11 @@ for orca_title in First Second; do
   expect '^browser: loaded [0-9]* data:text/html' "the $orca_title page didn't load"
 done
 orca_settled
-# From the page to the sidebar's rows and along them, and out again.
 orca_press f6
 orca_press down
 orca_press down
 orca_press up
 orca_press escape
-# F10 from the page rings the footer's menu control (#4030), and F10 again leaves it. The window is
-# captured before and with the ring, for the PR's record of how it looks on Linux.
 ../tools/window-screenshot.sh "$pid" "$out/f10-before.png" || fail "no window to capture"
 orca_press f10
 expect '^browser: menu ring at ' "F10 from the page didn't draw the menu control's ring"
@@ -220,7 +176,6 @@ run_undo=
 kill $buses 2> /dev/null || true
 buses=
 
-# Each step and, until the next, what Orca said and where it took the focus to be.
 orca_speech="$out/orca-speech.txt"
 awk -v marks="$orca_marks" '
   BEGIN { while ((getline line < marks) > 0) { n++; at[n] = substr(line, 1, 15); what[n] = substr(line, 17) } }

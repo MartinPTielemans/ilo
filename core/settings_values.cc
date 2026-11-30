@@ -13,8 +13,6 @@ namespace {
 
 constexpr char kAgentTabsCloseAfter[] = "agent_tabs_close_after";
 
-// A BCP 47 tag as Chromium's accept-languages holds them: a language of two or three letters,
-// then subtags of one to eight letters or digits.
 bool IsTag(std::string_view tag) {
   const std::vector<std::string_view> parts =
       base::SplitStringPiece(tag, "-", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
@@ -34,7 +32,7 @@ bool IsTag(std::string_view tag) {
   return !parts.empty();
 }
 
-}  // namespace
+}
 
 std::optional<std::string> Languages(std::string_view text) {
   std::vector<std::string> tags;
@@ -104,4 +102,4 @@ void FromEntity(const sync_settings_pb::SettingEntity& entity, Values& values) {
   }
 }
 
-}  // namespace browser_core::settings_values
+}

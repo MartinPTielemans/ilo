@@ -1,9 +1,3 @@
-//! The zoom HUD: Arc's pill with the percent over the top right of the page for a while after a
-//! zoom, its only sign of one (docs/ux-spec.md › Zoom). GPUI can't draw over the page's native
-//! view, so as the toast is, it's a window of its own that the host shows over the browser window,
-//! as its child, and the mouse goes through it to the page. What it asks of its window goes
-//! through `Host`.
-
 use std::time::Instant;
 use std::{rc::Rc, time::Duration};
 
@@ -25,14 +19,9 @@ use crate::tokens::zoom_hud::RADIUS;
 use crate::tokens::zoom_hud::TEXT_SIZE;
 pub use crate::tokens::zoom_hud::WINDOW_HEIGHT;
 pub use crate::tokens::zoom_hud::WINDOW_WIDTH;
-/// Where the window goes, from the top right corner of the focused page's pane in the window.
 pub const WINDOW_RIGHT: f32 = CARD_INSET + 8. - MARGIN;
 pub const WINDOW_TOP: f32 = CARD_INSET + 8. - MARGIN;
-/// Arc's stayed 4.9 s after the last zoom before a tab switch took it, so at least that long.
 const SHOWN: Duration = Duration::from_secs(5);
-/// Arc's motion: it grows from 0.4 about the middle of its top edge over 0.18 s, easing out, and
-/// leaves the way it came over 0.07 s. A change shrinks it to 0.45 over 0.085 s, the old percent
-/// going with it, and grows it back with the new one over 0.15 s.
 const FROM: f32 = 0.4;
 const GROW: f32 = 0.18;
 const FADE_IN: f32 = 0.1;
@@ -41,15 +30,11 @@ const DIP: f32 = 0.085;
 const BACK: f32 = 0.15;
 const LEAVE: f32 = 0.07;
 
-/// What the HUD asks of its window.
 pub trait Host {
-    /// Shows the HUD's window over the browser window `shell` draws in, as the HUD draws now.
     fn show(&self, shell: &WeakEntity<Shell>);
-    /// Hides it.
     fn hide(&self);
 }
 
-/// How big the pill is drawn, from 0.4 to its size (1), and how opaque.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pose {
     scale: f32,
@@ -61,7 +46,6 @@ fn ease_out(t: f32) -> f32 {
 }
 
 impl Pose {
-    /// `seconds` after its window was first on screen.
     fn arriving(seconds: f32) -> Self {
         Pose {
             scale: FROM + (1. - FROM) * ease_out(seconds / GROW),
@@ -69,7 +53,6 @@ impl Pose {
         }
     }
 
-    /// `seconds` after the percent changed, from where the motion was then.
     fn changing(self, seconds: f32) -> Self {
         let opacity = self.opacity + (1. - self.opacity) * (seconds / DIP).min(1.);
         let scale = if seconds < DIP {
@@ -80,7 +63,6 @@ impl Pose {
         Pose { scale, opacity }
     }
 
-    /// `seconds` after it started leaving, from where the motion was then.
     fn leaving(self, seconds: f32) -> Self {
         let t = cubic_bezier(0.42, 0., 1., 1., (seconds / LEAVE).min(1.));
         Pose {
@@ -89,25 +71,18 @@ impl Pose {
         }
     }
 
-    /// How opaque the percent is: it's gone by the time the pill has shrunk to 0.45.
     fn text_opacity(self) -> f32 {
         ((self.scale - DIPPED) / (1. - DIPPED)).clamp(0., 1.)
     }
 }
 
 struct Shown {
-    /// The shell of the browser window it shows over, for the window's colour, which it takes.
     shell: WeakEntity<Shell>,
-    /// The tab zoomed, which the HUD goes with.
     tab: u64,
     percent: i32,
-    /// The percent before the last change, which shrinks away with the pill.
     was: i32,
-    /// When its window was first on screen, where the motion starts.
     shown: Option<Instant>,
-    /// When the percent last changed, and where the motion was.
     changed: Option<(Instant, Pose)>,
-    /// Once it's leaving: when, and where the motion was.
     leaving: Option<(Instant, Pose)>,
     _timer: Task<()>,
 }
@@ -135,7 +110,6 @@ impl Shown {
                 .is_some_and(|(at, _)| at.elapsed().as_secs_f32() < DIP + BACK)
     }
 
-    /// The percent the pill shows now: the old one until it has shrunk away.
     fn percent(&self) -> i32 {
         match self.changed {
             Some((at, _)) if at.elapsed().as_secs_f32() < DIP => self.was,
@@ -153,8 +127,6 @@ struct ZoomHudWindow(WindowHandle<ZoomHud>);
 
 impl Global for ZoomHudWindow {}
 
-/// Opens the HUD's window, hidden, for `host` to show over every browser window, ahead of time as
-/// the find bar's is.
 pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<ZoomHud>> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -172,7 +144,6 @@ pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<ZoomHud>> {
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // The pill and its shadow are drawn.
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
@@ -189,7 +160,6 @@ pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<ZoomHud>> {
     }
 }
 
-/// Shows `tab`'s zoom, `percent`, over the browser window `shell` draws in, for a while from now.
 pub fn show(tab: u64, percent: i32, shell: WeakEntity<Shell>, cx: &mut App) {
     crate::lazy_window::ready::<ZoomHud>(cx);
     let Some(window) = cx.try_global::<ZoomHudWindow>().map(|hud| hud.0) else {
@@ -201,8 +171,6 @@ pub fn show(tab: u64, percent: i32, shell: WeakEntity<Shell>, cx: &mut App) {
                 cx.background_executor().timer(SHOWN).await;
                 hud.update(cx, |hud, cx| hud.leave(cx)).ok();
             });
-            // One in place over the same window shrinks and grows back with the new percent; any
-            // other pops in.
             let shown = hud.shown.take().filter(|shown| {
                 shown.leaving.is_none()
                     && shown.shown.is_some()
@@ -225,7 +193,6 @@ pub fn show(tab: u64, percent: i32, shell: WeakEntity<Shell>, cx: &mut App) {
         .ok();
 }
 
-/// The window shows `tab`, or no page (0): the HUD goes at once if it showed another tab's zoom.
 pub fn tab_shown(tab: u64, cx: &mut App) {
     let Some(window) = cx.try_global::<ZoomHudWindow>().map(|hud| hud.0) else {
         return;
@@ -275,8 +242,6 @@ impl Render for ZoomHud {
         let Some(shown) = &mut self.shown else {
             return root;
         };
-        // AppKit puts the window on screen some frames after it's asked to, and only then does
-        // GPUI draw it, so the motion starts there rather than skip its start.
         if shown.shown.is_none() && window.is_visible() {
             shown.shown = Some(Instant::now());
         }

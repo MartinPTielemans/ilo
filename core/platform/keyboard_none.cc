@@ -2,7 +2,6 @@
 
 namespace browser_core::platform {
 
-// On Linux, a shortcut's key comes from the layout as it types.
 std::string LatinKey(const input::NativeWebKeyboardEvent&) {
   return std::string();
 }
@@ -14,4 +13,4 @@ const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent&) {
 
 void StopHearingLayouts() {}
 
-}  // namespace browser_core::platform
+}

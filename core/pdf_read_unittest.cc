@@ -10,18 +10,14 @@
 namespace browser_core {
 namespace {
 
-// A page with a line of text, and one with only a picture on it, as a scan is.
 constexpr char kTextPage[] = "BT /F1 12 Tf 72 700 Td (Taxable income for the year: 41,250) Tj ET";
 constexpr char kScanPage[] = "q 500 0 0 700 50 50 cm /Im1 Do Q";
 
-// A US Letter PDF of |pages|, each a content stream, with the offsets PDFium reads, so nothing is
-// rebuilt. |encrypt| is an encryption dictionary's entries, for a locked one.
 std::string Pdf(const std::vector<std::string>& pages, const std::string& encrypt = "") {
   std::vector<std::string> objects = {
       "<< /Type /Catalog /Pages 2 0 R >>",
-      "",  // The page tree, once the pages' numbers are known.
+      "",
       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-      // Two by two grey pixels, as hex.
       "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray "
       "/BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 9 >>\nstream\n00FFFF00>\nendstream",
   };
@@ -70,7 +66,6 @@ bool IsJpeg(const std::vector<uint8_t>& picture) {
   return picture.size() > 2 && picture[0] == 0xFF && picture[1] == 0xD8;
 }
 
-// A page's text comes as PDFium reads it, with no picture, as the words are what's read.
 TEST(PdfReadTest, APageWithTextIsReadAsText) {
   const PdfRead read = Read(Pdf({kTextPage}));
   ASSERT_EQ(read.result, PdfResult::kRead);
@@ -80,7 +75,6 @@ TEST(PdfReadTest, APageWithTextIsReadAsText) {
   EXPECT_TRUE(read.pages[0].picture.empty());
 }
 
-// A page with no text layer, as a scan, is a picture to look at, as JPEG.
 TEST(PdfReadTest, AScannedPageIsAPicture) {
   const PdfRead read = Read(Pdf({kScanPage}));
   ASSERT_EQ(read.result, PdfResult::kRead);
@@ -89,7 +83,6 @@ TEST(PdfReadTest, AScannedPageIsAPicture) {
   EXPECT_TRUE(IsJpeg(read.pages[0].picture));
 }
 
-// Each page is judged alone, in the document's order.
 TEST(PdfReadTest, AMixedDocumentsPagesComeInOrder) {
   const PdfRead read = Read(Pdf({kTextPage, kScanPage, kTextPage}));
   ASSERT_EQ(read.result, PdfResult::kRead);
@@ -100,8 +93,6 @@ TEST(PdfReadTest, AMixedDocumentsPagesComeInOrder) {
   EXPECT_FALSE(read.pages[2].text.empty());
 }
 
-// A read takes 30 pages at most, from where it's asked, and says how many the document has, so
-// the thread can ask for the rest; past the end it reads none.
 TEST(PdfReadTest, AReadTakesThirtyPagesFromWhereItsAsked) {
   const std::string pdf = Pdf(std::vector<std::string>(35, kTextPage));
   const PdfRead first = Read(pdf);
@@ -109,7 +100,6 @@ TEST(PdfReadTest, AReadTakesThirtyPagesFromWhereItsAsked) {
   EXPECT_EQ(first.page_count, 35);
   EXPECT_EQ(first.pages.size(), 30u);
   EXPECT_EQ(Read(pdf, 30, 30).pages.size(), 5u);
-  // From page 2, 33 are left, so only the cap stops it at 30.
   EXPECT_EQ(Read(pdf, 2, 100).pages.size(), 30u);
   const PdfRead past = Read(pdf, 40, 30);
   EXPECT_EQ(past.result, PdfResult::kRead);
@@ -117,7 +107,6 @@ TEST(PdfReadTest, AReadTakesThirtyPagesFromWhereItsAsked) {
   EXPECT_TRUE(Read(pdf, 2147483600, 30).pages.empty());
 }
 
-// One that needs a password is locked, and nothing tries one.
 TEST(PdfReadTest, ALockedDocumentIsLocked) {
   const std::string garbled(64, 'A');
   const PdfRead read =
@@ -132,7 +121,6 @@ TEST(PdfReadTest, WhatIsntAPdfIsBroken) {
   EXPECT_EQ(Read(Pdf({kTextPage}), -1, 1).result, PdfResult::kBroken);
 }
 
-// Only next to no text is a picture: a stamp's few letters are, a line of words isn't.
 TEST(PdfReadTest, APictureIsForPagesWithNextToNoText) {
   EXPECT_TRUE(PageWantsPicture(u""));
   EXPECT_TRUE(PageWantsPicture(u"  PAID \r\n 12/03  "));
@@ -140,7 +128,6 @@ TEST(PdfReadTest, APictureIsForPagesWithNextToNoText) {
   EXPECT_FALSE(PageWantsPicture(u"abcdefgh ijklmnop"));
 }
 
-// 1568 px on the long side, or 200 dots an inch for a page too small to need that.
 TEST(PdfReadTest, APicturesLongSideIs1568OrTwoHundredDotsAnInch) {
   EXPECT_EQ(PdfPictureSize(612, 792), gfx::Size(1212, 1568));
   EXPECT_EQ(PdfPictureSize(792, 612), gfx::Size(1568, 1212));
@@ -148,5 +135,5 @@ TEST(PdfReadTest, APicturesLongSideIs1568OrTwoHundredDotsAnInch) {
   EXPECT_TRUE(PdfPictureSize(0, 792).IsEmpty());
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

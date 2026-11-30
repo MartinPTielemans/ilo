@@ -1,15 +1,4 @@
 # check.sh runs this at 675.
-# Every window the Windows host floats, through the four events that left one stale (#2563): a menu
-# opened by a real click (#2516), the display adapter restarting (#2536), a scale change (#2541),
-# and Win+D and back (#2545). After each, each overlay is opened and closed as a user does, and the
-# driver's lives say where it is: shown, it's on screen, shown or with the keyboard, at its browser
-# window's scale; closed, it's hidden, off screen, with neither the keyboard nor the pointer's
-# capture. For the scale change, each hidden overlay is told another scale first, as one made
-# hidden on another display is. The names come from the host's code, and a name this run has no way
-# to open fails it, so a new overlay is walked as soon as it's added. Each shown overlay is
-# captured with the windows over the browser window, as overlays-<event>-<name>.png.
-# Real input needs CI's hosted desktop, and lives are the Windows host's; the Mac's and Linux's
-# events are #2563's audit.
 
 if ! windows; then
   echo "skip: overlays. The driver's lives are the Windows host's; #2563 audits the Mac and Linux."
@@ -20,8 +9,6 @@ if [ -z "${CI:-}" ]; then
   exit 0
 fi
 
-# The names from the host's code: the seven in kOverlayNames, each window it adopts, and the menu,
-# one a line.
 names=$({
   sed -n '/^const char\* const kOverlayNames/,/};/p' platform/windows/host.cc | grep -o '"[^"]*"'
   grep -o 'Adopt([^,]*, [^,]*, "[^"]*"' platform/windows/host.cc | grep -o '"[^"]*"'
@@ -29,7 +16,6 @@ names=$({
 } | tr -d '"' | awk '!seen[$0]++')
 [ "$(printf '%s\n' "$names" | grep -c .)" -ge 22 ] ||
   fail "the host's code gave fewer than the 22 names it had (#2563, #2954): $(printf '%s\n' "$names" | tr '\n' ',')"
-# The order the run walks them in. Each is opened and closed by open and close below.
 order='command bar
 find bar
 hud
@@ -59,8 +45,6 @@ done)
   fail "the host floats ${unknown%, } as well, which this run has no way to open: add it to its order, open and close"
 
 serve
-# The page: a link to another site over its top 40%, which a pinned tab opens in a link preview,
-# and below it a part that counts presses; "a" asks with an alert.
 target="http://localhost:$port/notes.txt"
 printf '%s' "<title>loading</title>
 <a href=\"$target\" style=\"position:fixed;left:0;top:0;width:100%;height:40%;font:24px system-ui\">
@@ -74,7 +58,6 @@ onkeydown = (event) => { if (event.key == \"a\") alert(\"overlays\"); };
 requestAnimationFrame(() => requestAnimationFrame(() => document.title = \"ready\"));
 </script>" > "$out/site/overlays.html"
 link_point="600 200"
-# A Boost for the page's site, which Edit Boost's card customizes in the editor.
 host=${site#http://}
 host=${host%%:*}
 mkdir -p "$profile_dir/Default/Boosts"
@@ -99,8 +82,6 @@ if [ "$active" != 1 ]; then
 fi
 logged '^browser: drive: real press' || fail "CI's desktop gave no real input, which the run's events need"
 
-# The tabs: the page pinned, then a folder under it holding a pinned tab, closed, and a login page
-# in Today. The Today row is under the two pinned rows, the gap over Today and "+ New Tab".
 send key d cmd
 expect "^browser: pinned $a\$" "⌘D didn't pin the overlays page"
 send key t cmd
@@ -130,15 +111,12 @@ today_row="100 $((86 + 42 + 34 * 2 + 6 + 34 + 17))"
 send click $(pinned_row 0)
 expect "^browser: selected $a in " "a click on the pinned overlays page didn't show it again"
 
-# Sets $got to the driver's lives entry for the window the host floats as $1, and $lives to all
-# of them. Not in a command substitution, whose subshell would lose the step's count.
 entry() {
   send lives
   lives=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: lives ')
   got=$(printf '%s\n' "${lives#browser: lives }" | sed 's/, /\n/g' |
     grep "^$1 \(hidden\|placed\|shown\|key\|hiding\)\( \|\$\)" || true)
 }
-# Fails unless the overlay $1 is $2, shown or hidden, by its lives entry, after the event $3.
 lives_say() {
   entry "$1"
   case "$2" in
@@ -152,7 +130,6 @@ lives_say() {
       ;;
   esac || fail "after $3, the $1 should be $2: shown or key and on screen at its window's scale, or hidden, off screen, with neither the keyboard nor the capture. Lives say: ${got:-nothing of it}; all: $lives"
 }
-# Opens the overlay $1 as a user does, after the event $2.
 open() {
   case "$1" in
     'command bar')
@@ -233,11 +210,9 @@ open() {
       read -r bx by bw bh << EOF
 $(grep "^browser: boost card $a at " "$log" | tail -1 | cut -d' ' -f6-)
 EOF
-      # Customize…, the left of the card's last line, beside Arrange.
       send click $((bx + bw / 4)) $((by + bh - 26))
       expect '^browser: boost editor drawn$' "$2: Customize… didn't open the Boost editor"
       ;;
-    # Arrange's, over the thing a click selects in the mode, which the card's Arrange starts.
     'mini bar')
       bar_command edit-boost "Edit Boost" "edit boost"
       expect "^browser: boost card $a at " "$2: Edit Boost drew no card"
@@ -245,13 +220,11 @@ EOF
       read -r bx by bw bh << EOF
 $(grep "^browser: boost card $a at " "$log" | tail -1 | cut -d' ' -f6-)
 EOF
-      # Arrange, the right of the card's last line.
       send click $((bx + bw * 3 / 4)) $((by + bh - 26))
       expect "browser: tab $a arrange on\$" "$2: the card's Arrange didn't turn the mode on"
       send click $page_point
       expect '^browser: mini bar window shown$' "$2: a click on the page in Arrange selected nothing, so no mini bar showed over it"
       ;;
-    # Arrange's too, at the page's foot for as long as the mode is on.
     'foot bar')
       bar_command edit-boost "Edit Boost" "edit boost"
       expect "^browser: boost card $a at " "$2: Edit Boost drew no card"
@@ -262,7 +235,6 @@ EOF
       send click $((bx + bw * 3 / 4)) $((by + bh - 26))
       expect "browser: tab $a arrange on\$" "$2: the card's Arrange didn't turn the mode on"
       expect '^browser: foot bar drawn over [0-9]*$' "$2: Arrange on drew no foot bar"
-      # The keyboard to the page, where Escape is Done.
       send click $page_point
       ;;
     'folder preview')
@@ -270,7 +242,6 @@ EOF
       send move $(pinned_row 1)
       expect "^browser: folder preview shown $f at " "$2: resting on the closed folder didn't preview it"
       ;;
-    # ⌃Tab twice, ⌃ held, shows it at once.
     'tab switcher')
       send click $page_point
       send key tab ctrl
@@ -307,7 +278,6 @@ EOF
       ;;
   esac
 }
-# Closes the overlay $1, after the event $2.
 close() {
   case "$1" in
     'command bar' | 'find bar' | 'theme picker' | 'site controls' | capture | 'link preview' | \
@@ -315,7 +285,6 @@ close() {
       send key escape
       expect "^browser: $1 hidden\$" "$2: Escape didn't close the $1"
       ;;
-    # Escape in the page is Done, which ends the mode and takes its bar.
     'mini bar' | 'foot bar')
       send key escape
       expect "browser: tab $a arrange off\$" "$2: Escape in the page didn't end Arrange, which shows the $1"
@@ -325,8 +294,6 @@ close() {
       send key escape
       expect '^browser: menu window hidden$' "$2: Escape didn't close the menu"
       ;;
-    # The offer doesn't take the keyboard, so Escape would go to the page: another tab shown
-    # closes it, as passwords' does.
     offer)
       send click $(pinned_row 0)
       expect '^browser: offer hidden$' "$2: showing the pinned page didn't close the offer"
@@ -342,8 +309,6 @@ close() {
       away
       expect '^browser: tooltip hidden$' "$2: the pointer leaving Hide Sidebar left its tooltip"
       ;;
-    # ⌃ going up, as Ctrl+Esc is Windows' Start menu: it shows the row selected, and the walk
-    # shows the pinned page again.
     'tab switcher')
       send flags
       expect '^browser: tab switcher hidden$' "$2: letting go of Ctrl didn't close the tab switcher"
@@ -375,9 +340,6 @@ close() {
   esac
 }
 offers=0
-# Logs in on the login page, its username field with the keyboard, with password $1, as
-# passwords' does, as a username of its own: Chrome counts the offers ignored for a site and
-# username, and stops offering once there have been a few.
 log_in() {
   send key a cmd
   send type "check-$1@example.test"
@@ -386,11 +348,7 @@ log_in() {
   send type "$1"
   send key return
 }
-# Opens and closes each overlay after the event $1, named $2 in its captures. With $3, each hidden
-# one made so far is told the scale $3 first.
 walk() {
-  # The names come in on 7, as a loop in a pipe would run in a subshell, where a failure wouldn't
-  # end the run and the steps' count would be lost.
   while read -r name <&7; do
     if [ -n "${3:-}" ]; then
       entry "$name"
@@ -405,7 +363,6 @@ walk() {
       fail "no window to capture"
     close "$name" "$1"
     lives_say "$name" hidden "$1"
-    # Each overlay starts from the pinned page shown, as some take the tab elsewhere.
     if [ "$(grep '^browser: selected ' "$log" | tail -1 | cut -d' ' -f3)" != "$a" ]; then
       send click $(pinned_row 0)
       expect "^browser: selected $a in " "$1: a click on the pinned overlays page didn't show it"
@@ -419,7 +376,6 @@ $order
 EOF
 }
 
-# A menu opened by a real click, as #2516's left the pointer's capture with the browser window.
 post rightclick $today_row
 expect '^browser: menu window at ' "a real right-click on the Today tab showed no menu"
 send key escape
@@ -427,10 +383,6 @@ expect '^browser: menu window hidden$' "Escape didn't close the menu"
 walk "a menu opened by a real click" menu
 events="a menu opened by a real click"
 
-# The display adapter restarting, as a driver update does, which took GPUI's device away (#2536).
-# pnputil needs an administrator, as CI's runner is. Nothing is shown over the browser window, so
-# only the sidebar's GPUI view, a child of Chromium's window, is on screen, and it stayed black
-# until the next input drew (#2983). tabs.sh restarts it under the command bar.
 send overlays
 expect '^browser: overlays shown none$' "an overlay was still shown before the display adapter restarted"
 restarted=$(powershell.exe -NoProfile -Command \
@@ -451,15 +403,11 @@ case "$restarted" in
   *) echo "skip: overlays after the display adapter restarting, as pnputil couldn't: $restarted" ;;
 esac
 
-# The browser window at 125%, each hidden overlay told 150% first, as one made hidden on a display
-# of another scale and shown over the browser window's (#2541).
 send dpi 125
 walk "the scale changing to 125%" scale 150
 send dpi 100
 events="$events, the scale changing"
 
-# Win+D and back, real keys, as #2545's left the hidden command bar the active window. The page
-# hearing a real click says the window is back.
 send realkey d win
 send realkey d win
 pressed=$(grep -c "^browser: title $a pressed " "$log" || true)

@@ -35,12 +35,6 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 
-// The core never links WebKit, and starts none of it, no view, store or WebKit process, before the
-// first system page, or before it clears or deletes a store a profile made in an earlier run. Its
-// code is mapped at launch all the same: system frameworks Chromium's framework links, such as
-// AuthenticationServices, SafariServices and Quartz, link it. Its classes are found by name and its
-// constants by symbol, so the core adds no link of its own.
-
 namespace browser_core::platform {
 class SystemPageMac;
 }
@@ -50,18 +44,12 @@ namespace {
 constexpr char kWebKitPath[] = "/System/Library/Frameworks/WebKit.framework/WebKit";
 void* g_webkit = nullptr;
 
-// Loads WebKit, once, and sets it up. Only the calls below that need it do, each saying why.
 bool LoadWebKit(const char* why) {
   if (!g_webkit) {
-    // Whether something else mapped it first, such as a system framework of Chromium's.
     const bool mapped = dlopen(kWebKitPath, RTLD_LAZY | RTLD_LOCAL | RTLD_NOLOAD) != nullptr;
     g_webkit = dlopen(kWebKitPath, RTLD_LAZY | RTLD_LOCAL);
-    // check.sh reads this line.
     fprintf(stderr, "browser: system engine loaded for %s%s\n", why,
             mapped ? ", already mapped" : "");
-    // WebKit sets itself up, its main run loop with it, as it makes its first object. Listing and
-    // deleting stores make none, and their replies through that run loop crashed on its null
-    // before any page had made one (WebsiteDataStoreCocoa.mm), so its smallest object comes first.
     if (g_webkit) {
       (void)[[NSClassFromString(@"WKWebpagePreferences") alloc] init];
     }
@@ -69,7 +57,6 @@ bool LoadWebKit(const char* why) {
   return g_webkit != nullptr;
 }
 
-// WebKit, once a call above has loaded it.
 void* WebKit() {
   return g_webkit;
 }
@@ -83,8 +70,6 @@ NSString* WebKitConstant(const char* name) {
   return symbol ? *static_cast<NSString* __unsafe_unretained*>(symbol) : nil;
 }
 
-// The stores the pages use, by id, which one profile's pages share. A private session's keeps
-// nothing on disk, and goes once it's released.
 NSMutableDictionary<NSString*, WKWebsiteDataStore*>* Stores() {
   static NSMutableDictionary<NSString*, WKWebsiteDataStore*>* const stores =
       [NSMutableDictionary dictionary];
@@ -110,8 +95,6 @@ WKWebsiteDataStore* StoreFor(const browser_core::platform::SystemStore& store) {
   return made;
 }
 
-// Safari's application name, which the page's user agent ends with. Spotify serves WKWebView's
-// own user agent, which has none, its phone page, and Safari's its web player.
 NSString* SafariName() {
   static NSString* const name = [] {
     NSDictionary* info =
@@ -122,31 +105,23 @@ NSString* SafariName() {
   return name;
 }
 
-// The world the browser's own scripts run in, which the page's can't see or reach. localStorage is
-// the origin's, the same in each world.
 WKContentWorld* BrowserWorld() {
   return [WebKitClass(@"WKContentWorld") worldWithName:@"ilo"];
 }
 
-// The page's own world, for what only it sees.
 WKContentWorld* PageWorld() {
   return [WebKitClass(@"WKContentWorld") pageWorld];
 }
 
-// Whether |action| is a server's redirect of a navigation already under way. WebKit's own, not
-// public; without it, a redirect is taken for the navigation it continues.
 bool IsRedirect(WKNavigationAction* action) {
   SEL redirect = NSSelectorFromString(@"_isRedirect");
   return [action respondsToSelector:redirect] &&
          reinterpret_cast<BOOL (*)(id, SEL)>(objc_msgSend)(action, redirect);
 }
 
-// |cookie| as WebKit's store takes it, or nil for one Foundation can't hold.
 NSHTTPCookie* WebKitCookie(const net::CanonicalCookie& cookie) {
   NSString* name = base::SysUTF8ToNSString(cookie.Name());
   NSString* value = base::SysUTF8ToNSString(cookie.Value());
-  // With a leading dot for a domain cookie; without, it goes to its host alone, as Chromium's
-  // host cookie does.
   NSString* domain = base::SysUTF8ToNSString(cookie.Domain());
   NSString* path = base::SysUTF8ToNSString(cookie.Path());
   if (!name || !value || !domain || !path) {
@@ -161,7 +136,6 @@ NSHTTPCookie* WebKitCookie(const net::CanonicalCookie& cookie) {
   if (cookie.SecureAttribute()) {
     properties[NSHTTPCookieSecure] = @"TRUE";
   }
-  // CFNetwork's attribute, which NSHTTPCookie reads into isHTTPOnly: Foundation names no key.
   if (cookie.IsHttpOnly()) {
     properties[@"HttpOnly"] = @"TRUE";
   }
@@ -178,8 +152,6 @@ NSHTTPCookie* WebKitCookie(const net::CanonicalCookie& cookie) {
   return [NSHTTPCookie cookieWithProperties:properties];
 }
 
-// When the store made |cookie|, which CFNetwork keeps as an absolute time under "Created", or null
-// where it has none.
 base::Time CreatedAt(NSHTTPCookie* cookie) {
   id created = cookie.properties[@"Created"];
   return [created isKindOfClass:[NSNumber class]]
@@ -187,9 +159,6 @@ base::Time CreatedAt(NSHTTPCookie* cookie) {
              : base::Time();
 }
 
-// |cookie| as Chromium's store takes it, or null for one it wouldn't. Made when the system's store
-// made it, so a copy can tell which store's is newer (system_engine_cookies.h); one with no such
-// time counts as made now, the newest.
 std::unique_ptr<net::CanonicalCookie> ChromiumCookie(NSHTTPCookie* cookie) {
   const base::Time now = base::Time::Now();
   const base::Time created = CreatedAt(cookie);
@@ -203,7 +172,6 @@ std::unique_ptr<net::CanonicalCookie> ChromiumCookie(NSHTTPCookie* cookie) {
   const bool host_only = !domain.starts_with('.');
   const GURL url(std::string(cookie.secure ? "https://" : "http://") +
                  (host_only ? domain : domain.substr(1)) + "/");
-  // Foundation has no word for SameSite=None, which Chromium takes only from a secure cookie.
   net::CookieSameSite same_site =
       cookie.secure ? net::CookieSameSite::NO_RESTRICTION : net::CookieSameSite::UNSPECIFIED;
   if ([cookie.sameSitePolicy isEqualToString:NSHTTPCookieSameSiteStrict]) {
@@ -215,12 +183,9 @@ std::unique_ptr<net::CanonicalCookie> ChromiumCookie(NSHTTPCookie* cookie) {
       url, base::SysNSStringToUTF8(cookie.name), base::SysNSStringToUTF8(cookie.value),
       host_only ? std::string() : domain, base::SysNSStringToUTF8(cookie.path), made, expiry, now,
       cookie.secure, cookie.HTTPOnly, same_site, net::COOKIE_PRIORITY_DEFAULT,
-      /*partition_key=*/std::nullopt, /*status=*/nullptr);
+      std::nullopt, nullptr);
 }
 
-// A script for the first load of a page, in the browser's world at each document's start, that
-// sets the items |storage| has for the document's origin and no other's. Arrays, not an object, so
-// no key the page used can name a prototype. Nil if Foundation can't write a string as JSON.
 NSString* StorageScript(const browser_core::platform::StorageByOrigin& storage) {
   NSMutableArray* origins = [NSMutableArray array];
   for (const auto& [origin, items] : storage) {
@@ -247,7 +212,6 @@ NSString* StorageScript(const browser_core::platform::StorageByOrigin& storage) 
                        [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
 }
 
-// Reads the localStorage of the document it runs in, as [origin, [[key, value], …]].
 NSString* const kReadStorage =
     @"(() => {\n"
      "  const items = [];\n"
@@ -258,14 +222,8 @@ NSString* const kReadStorage =
      "  return [location.origin, items];\n"
      "})()";
 
-// What the page's world posts to once its protected video is kept off the screen.
 NSString* const kOutputRestricted = @"outputRestricted";
 
-// Watches the protected-media sessions a document makes, in the page's world, as no other sees
-// them, and posts once a key's status is "output-restricted": WebKit's word for a display
-// connection whose protection (HDCP) falls short, which its player shows as black. It takes the
-// handler at the document's start, before the page's scripts, which can post to it all the same.
-// A Proxy, so the page's createSession still reads as WebKit's own.
 NSString* const kWatchOutput =
     @"(() => {\n"
      "  const handler = window.webkit?.messageHandlers?.outputRestricted;\n"
@@ -288,13 +246,8 @@ NSString* const kWatchOutput =
      "  });\n"
      "})();";
 
-// What the browser's world posts to as the page's media plays, pauses or changes.
 NSString* const kMedia = @"media";
 
-// Reads, in the browser's world, what the player shows of the page's media and nothing else:
-// [named, title, artist, an element of the document playing]. Its metadata, as the page names its
-// track, reads the same in each world. An element nothing in the document holds plays unseen here,
-// and WebKit's _isPlayingAudio tells of it.
 NSString* const kReadMedia =
     @"(() => {\n"
      "  const metadata = navigator.mediaSession?.metadata;\n"
@@ -302,9 +255,6 @@ NSString* const kReadMedia =
      "  return [!!metadata, metadata?.title ?? '', metadata?.artist ?? '', playing];\n"
      "})()";
 
-// Calls the page's own handler for |action| from the browser's world. Where the page has none,
-// WebKit's own play and pause still reach what it plays, an Audio no document holds included, and
-// the rest do nothing.
 void CallAction(WKWebView* web, NSString* action) {
   NSString* script = [NSString
       stringWithFormat:@"navigator.mediaSession?.callActionHandler?.({action: '%@'}), true",
@@ -312,9 +262,6 @@ void CallAction(WKWebView* web, NSString* action) {
   [web evaluateJavaScript:script inFrame:nil inContentWorld:BrowserWorld() completionHandler:nil];
 }
 
-// Has the browser's world tell what kReadMedia reads each time the document's media starts, stops
-// or changes source, as those events reach the document in its capture phase. Nothing runs between
-// them, and the page's world sees none of it.
 NSString* WatchMediaScript() {
   return [NSString stringWithFormat:@"(() => {\n"
                                      "  const handler = window.webkit?.messageHandlers?.%@;\n"
@@ -328,23 +275,16 @@ NSString* WatchMediaScript() {
                                     kMedia, kReadMedia];
 }
 
-// How long a page has to answer for its localStorage, before its tab goes back to Chromium
-// without it.
 constexpr int64_t kStorageWaitSeconds = 2;
 
-// WebKit's keys that tell of the page's media.
 NSArray<NSString*>* MediaKeys() {
   return @[ @"_isPlayingAudio", @"_hasActiveNowPlayingSession" ];
 }
 
-// The WebKit page's own keys, which KVO reports.
 NSArray<NSString*>* ObservedKeys(WKWebView* web) {
   NSMutableArray<NSString*>* keys = [@[
     @"URL", @"title", @"loading", @"canGoBack", @"canGoForward", @"hasOnlySecureContent"
   ] mutableCopy];
-  // WebKit's own, not public: whether the page plays sound, as Safari's speaker shows, and whether
-  // it has a session the system's Now Playing would show, some seconds after it starts. Each change
-  // has the page's media read again.
   for (NSString* key in MediaKeys()) {
     if ([web respondsToSelector:NSSelectorFromString(key)]) {
       [keys addObject:key];
@@ -353,8 +293,6 @@ NSArray<NSString*>* ObservedKeys(WKWebView* web) {
   return keys;
 }
 
-// |image| as a PNG at its pixels' size, which WebKit's snapshot draws at the display's scale, in
-// sRGB, as the app reads a PNG's pixels and as the core gives Chromium's pages.
 std::optional<std::vector<uint8_t>> SrgbPng(NSImage* image) {
   CGImageRef pixels = [image CGImageForProposedRect:nullptr context:nil hints:nil];
   if (!pixels) {
@@ -371,33 +309,21 @@ std::optional<std::vector<uint8_t>> SrgbPng(NSImage* image) {
   return std::vector<uint8_t>(bytes, bytes + png.length);
 }
 
-}  // namespace
+}
 
-// The view the window shows in the tab's pane, holding the WebKit page. A page full screen leaves
-// it for WebKit's own window and comes back, while this stays in the core's window. AppKit offers
-// it every key equivalent in the window before the page has it, as Chromium's page hands the
-// browser's shortcuts over (AGENTS.md › Keyboard with the page focused). Escape isn't one, so the
-// page's own view asks it about escape as it gets it (PageWebViewClass).
 @interface BrowserCoreSystemPageView : NSView {
  @public
   browser_core::platform::SystemPageMac* _owner;
 }
-// Whether the app keeps the page's escape `event` from it.
 - (BOOL)keepsEscapeFromPage:(NSEvent*)event;
 @end
 
-// One of the two key views either side of the page's own, where Tab past its last control and ⇧Tab
-// before its first land. Without WebKit's private delegate method, WebKit hands focus leaving the
-// page to the window's key view loop (WebViewImpl::takeFocus), whose next view after the page's,
-// with none of these, is the page's own again. Nobody stays on one: each passes the keyboard on as
-// it gets it, has no size to click, and is out of the accessibility tree.
 @interface BrowserCorePageEndView : NSView {
  @public
   browser_core::platform::SystemPageMac* _owner;
 }
 @end
 
-// WebKit's delegates, which tell the page's C++ side.
 @interface BrowserCoreWebKitDelegate
     : NSObject <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler> {
  @public
@@ -408,13 +334,8 @@ std::optional<std::vector<uint8_t>> SrgbPng(NSImage* image) {
 namespace {
 
 using KeyDown = void (*)(id, SEL, NSEvent*);
-// WKWebView's own keyDown:.
 KeyDown g_web_key_down = nullptr;
 
-// Escape goes from AppKit straight to the page's keyDown:, never offered as a key equivalent, so
-// the app is asked about it there, before WebKit has it, as Chromium's page asks about every key.
-// WebKit takes the page's view out of the holder for a page's own full screen, whose window has
-// escape for itself.
 void PageKeyDown(NSView* web, SEL selector, NSEvent* event) {
   NSView* holder = web.superview;
   if ([holder isKindOfClass:[BrowserCoreSystemPageView class]] &&
@@ -424,7 +345,6 @@ void PageKeyDown(NSView* web, SEL selector, NSEvent* event) {
   g_web_key_down(web, selector, event);
 }
 
-// WKWebView with that keyDown:, made as the first page is, as the core never links WebKit.
 Class PageWebViewClass() {
   static Class const page_class = []() -> Class {
     Class web = WebKitClass(@"WKWebView");
@@ -441,7 +361,7 @@ Class PageWebViewClass() {
   return page_class;
 }
 
-}  // namespace
+}
 
 namespace browser_core::platform {
 
@@ -452,18 +372,14 @@ class SystemPageMac : public SystemPage {
     WKWebViewConfiguration* config = [[WebKitClass(@"WKWebViewConfiguration") alloc] init];
     config.websiteDataStore = store;
     config.applicationNameForUserAgent = SafariName();
-    // A video's full screen button takes it full screen in WebKit's own window.
     config.preferences.elementFullscreenEnabled = YES;
-    // No site-safety lookups with Apple's service, as Chromium's pages make none (#2322).
     config.preferences.fraudulentWebsiteWarningEnabled = NO;
     web_ = [[PageWebViewClass() alloc] initWithFrame:NSZeroRect configuration:config];
     web_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     web_.allowsMagnification = YES;
     if (@available(macOS 13.3, *)) {
-      // The user's: Safari's Develop menu inspects it, as DevTools can't.
       web_.inspectable = YES;
     }
-    // As Chromium's pages are, for the checks.
     if (base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kMuteAudio)) {
       SetMuted(true);
     }
@@ -511,14 +427,11 @@ class SystemPageMac : public SystemPage {
     delegates_->_owner = nullptr;
     view_->_owner = nullptr;
     before_->_owner = after_->_owner = nullptr;
-    // Out of full screen and Picture in Picture, whose windows would keep the page.
     [web_ closeAllMediaPresentationsWithCompletionHandler:^{
     }];
     [web_ stopLoading];
     [web_ removeFromSuperview];
     [view_ removeFromSuperview];
-    // Let go on the next turn: the tab can go inside a call the page made, such as ⌘W passed on
-    // from a key equivalent, with these still on the stack.
     WKWebView* web = web_;
     BrowserCoreSystemPageView* view = view_;
     BrowserCoreWebKitDelegate* delegates = delegates_;
@@ -531,7 +444,6 @@ class SystemPageMac : public SystemPage {
     });
   }
 
-  // SystemPage:
   gfx::NativeView view() override { return gfx::NativeView(view_); }
 
   void Focus() override {
@@ -546,9 +458,6 @@ class SystemPageMac : public SystemPage {
     if (!window || web_.window != window) {
       return;
     }
-    // The page focuses its first or last control as it becomes first responder from the key view
-    // loop going that way (WebViewImpl::becomeFirstResponder), and does nothing while it stays
-    // first responder, so it gives that up first.
     if (Focused()) {
       [window makeFirstResponder:nil];
     }
@@ -577,7 +486,6 @@ class SystemPageMac : public SystemPage {
   }
 
   void GetStorage(base::OnceCallback<void(url::Origin, StorageItems)> done) override {
-    // Whichever comes first, the page's answer or the wait's end, answers.
     __block base::OnceCallback<void(url::Origin, StorageItems)> then = std::move(done);
     [web_ evaluateJavaScript:kReadStorage
                      inFrame:nil
@@ -619,7 +527,6 @@ class SystemPageMac : public SystemPage {
                       }];
   }
 
-  // Until Start, the URL it will load, which WebKit reports once its load starts.
   GURL url() override { return web_.URL ? net::GURLWithNSURL(web_.URL) : first_url_; }
   std::u16string title() override { return base::SysNSStringToUTF16(web_.title ?: @""); }
   bool loading() override { return !started_ || web_.loading; }
@@ -662,8 +569,6 @@ class SystemPageMac : public SystemPage {
   void Stop() override { [web_ stopLoading]; }
 
   void SetMuted(bool muted) override {
-    // WebKit's own, not public: _WKMediaAudioMuted mutes the whole page, Web Audio included, as
-    // Chrome's speaker button does.
     SEL mute = NSSelectorFromString(@"_setPageMuted:");
     if (![web_ respondsToSelector:mute]) {
       return;
@@ -690,16 +595,13 @@ class SystemPageMac : public SystemPage {
     }
   }
 
-  // From the views and delegates above.
   void Changed() { delegate_->SystemPageChanged(); }
   void Committed() {
-    // A new document has played nothing and named nothing.
     media_ = SystemMedia();
     element_playing_ = false;
     Soon(base::BindOnce(&Delegate::SystemPageCommitted));
   }
 
-  // WebKit's sound or Now Playing changed: the page's media is read again.
   void MediaChanged() {
     base::WeakPtr<SystemPageMac> page = weak_factory_.GetWeakPtr();
     [web_ evaluateJavaScript:kReadMedia
@@ -712,7 +614,6 @@ class SystemPageMac : public SystemPage {
            }];
   }
 
-  // What kReadMedia read, from the browser's world. Tells the tab only of a change.
   void TookMedia(id result) {
     NSArray* read = [result isKindOfClass:[NSArray class]] ? result : nil;
     if (read.count != 4 || ![read[0] isKindOfClass:[NSNumber class]] ||
@@ -736,7 +637,6 @@ class SystemPageMac : public SystemPage {
     Seeded();
     Soon(base::BindOnce(&Delegate::SystemPageLoaded));
   }
-  // The first load ended, past its commit: the storage it took is set, and later loads take none.
   void Seeded() {
     if (seeding_) {
       seeding_ = false;
@@ -749,12 +649,8 @@ class SystemPageMac : public SystemPage {
     Soon(base::BindOnce([](const GURL& url, Delegate* delegate) { delegate->SystemPageOpen(url); },
                         url));
   }
-  // As Chromium's page's click is: the window is part way through the event.
   void ClickedSoon() { Soon(base::BindOnce(&Delegate::SystemPageClicked)); }
 
-  // Whether the page starts loading |url| in its main frame, not as a redirect: a link the user
-  // followed to a page of its own site does, and the tab takes another site's. Any other
-  // navigation, a form's, a script's or the tab's own, loads where it goes.
   bool Navigates(const GURL& url, bool link) {
     const GURL from = net::GURLWithNSURL(web_.URL);
     link_from_ = link ? from : GURL();
@@ -765,9 +661,6 @@ class SystemPageMac : public SystemPage {
     return false;
   }
 
-  // Whether the page shows the main frame's answer from |url|, where its redirects ended. A link
-  // the user followed on the page's site that ended at another site leaves for it, as a link
-  // there would; one through other sites and back, as a sign-in goes, stays.
   bool Lands(const GURL& url) {
     const GURL from = std::exchange(link_from_, GURL());
     if (!from.is_valid() || !url.SchemeIsHTTPOrHTTPS() || SameSite(url, from)) {
@@ -779,8 +672,6 @@ class SystemPageMac : public SystemPage {
 
   bool Key(NSEvent* event, bool before_page) {
     const input::NativeWebKeyboardEvent key{base::apple::OwnedNSEvent(event)};
-    // WebKit gives the window's input context only to a page whose focused element takes text,
-    // so input methods leave the rest alone.
     return delegate_->SystemPageKey(key, before_page, web_.inputContext != nil);
   }
 
@@ -795,15 +686,8 @@ class SystemPageMac : public SystemPage {
            [static_cast<NSView*>(responder) isDescendantOf:web_];
   }
 
-  // Whether the page is in the view its window shows, and not in WebKit's own full screen window,
-  // where Tab past its ends goes round the page as before.
   bool Holds() { return web_.superview == view_; }
 
-  // The key view before the page, or after it, became first responder going |direction|. It
-  // passes the keyboard on once AppKit's call that gave it returns, as nothing should change the
-  // first responder inside becomeFirstResponder: the main run loop runs a block queued for its
-  // modes right after the call out that queued it, before the turn ends and the frame is drawn, so
-  // no frame shows neither the page nor the app with the keyboard.
   void EndReached(BrowserCorePageEndView* end, NSSelectionDirection direction) {
     const bool before = end == before_;
     base::WeakPtr<SystemPageMac> page = weak_factory_.GetWeakPtr();
@@ -815,9 +699,7 @@ class SystemPageMac : public SystemPage {
     CFRunLoopWakeUp(CFRunLoopGetMain());
   }
 
-  // The content process went: crashed, or killed for memory. WebKit shows nothing until a load.
   void Gone() {
-    // An error, as Chromium's tab's is.
     if (Checked()) {
       LOG(ERROR) << "browser: system page gone at " << url().spec();
     }
@@ -830,7 +712,6 @@ class SystemPageMac : public SystemPage {
         a, b, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
   }
 
-  // Has every document watch its protected video, from its start, and the main frame's its media.
   void Watch() {
     WKUserScript* output = [[WebKitClass(@"WKUserScript") alloc]
           initWithSource:kWatchOutput
@@ -846,8 +727,6 @@ class SystemPageMac : public SystemPage {
     [web_.configuration.userContentController addUserScript:media];
   }
 
-  // Calls WebKit's own |name|, not public, which takes a block told whether it did, and runs
-  // |otherwise| if it didn't or there's none.
   void TryWebKit(NSString* name, dispatch_block_t otherwise) {
     SEL selector = NSSelectorFromString(name);
     if (![web_ respondsToSelector:selector]) {
@@ -862,8 +741,6 @@ class SystemPageMac : public SystemPage {
     reinterpret_cast<void (*)(id, SEL, id)>(objc_msgSend)(web_, selector, done);
   }
 
-  // The page's Now Playing session, through its pause handler, as the media keys pause it. Without
-  // one, everything the page plays.
   void Pause() {
     WKWebView* web = web_;
     TryWebKit(@"_pauseNowPlayingMediaSession:", ^{
@@ -871,9 +748,6 @@ class SystemPageMac : public SystemPage {
     });
   }
 
-  // The page's Now Playing session, or what WebKit takes for its main media, through its play
-  // handler, as the media keys play it. WebKit says it did nothing for a session only seconds old,
-  // so then the page's play action, which plays even a page without a handler.
   void Play() {
     WKWebView* web = web_;
     TryWebKit(@"_playPredominantOrNowPlayingMediaSession:", ^{
@@ -890,18 +764,14 @@ class SystemPageMac : public SystemPage {
       [window makeFirstResponder:web_];
       return;
     }
-    // From the page: past its last control onto the view after it, or before its first onto the
-    // view before. The app takes the keyboard there, or the page has it again from its other end,
-    // as WebKit's own loop had it.
     if (before == (direction == NSSelectingPrevious)) {
-      if (!delegate_->SystemPageFocusLeft(/*reverse=*/before) ||
+      if (!delegate_->SystemPageFocusLeft(before) ||
           window.firstResponder == (before ? before_ : after_)) {
-        FocusEnd(/*last=*/before);
+        FocusEnd(before);
       }
       return;
     }
-    // From outside the page, through the window's key view loop: into it at that end.
-    FocusEnd(/*last=*/!before);
+    FocusEnd(!before);
   }
 
   void Leave(const GURL& url) {
@@ -909,8 +779,6 @@ class SystemPageMac : public SystemPage {
                         url));
   }
 
-  // Tells the tab from a task of its own: WebKit is part way through its call, and the tab may let
-  // the page go.
   void Soon(base::OnceCallback<void(Delegate*)> call) {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
@@ -923,7 +791,6 @@ class SystemPageMac : public SystemPage {
                        weak_factory_.GetWeakPtr(), std::move(call)));
   }
 
-  // WebKit's icon loading, not public. WebKit loads no icon for a page without its delegate.
   void SetIconDelegate(id delegate) {
     SEL set = NSSelectorFromString(@"_setIconLoadingDelegate:");
     if ([web_ respondsToSelector:set]) {
@@ -931,7 +798,6 @@ class SystemPageMac : public SystemPage {
     }
   }
 
-  // Answers WebKit for the icons it offered and nothing loaded, as each answer is owed once.
   void ForgetIcons() {
     for (IconOffer& offer : icon_offers_) {
       offer.answer(nil);
@@ -940,17 +806,12 @@ class SystemPageMac : public SystemPage {
   }
 
  public:
-  // A new document committed: what WebKit offered for the last one is no longer the page's.
   void IconsGone() {
     ForgetIcons();
     ++icon_document_;
     icon_offered_ = false;
   }
 
-  // An icon WebKit offers the document, as its load event starts: its <link rel=icon>s and touch
-  // icons, else its site's /favicon.ico. Of the favicons, SVG aside, the one whose declared size is
-  // nearest the row's 32 pixels loads, once the document's offers are in. Undeclared counts as 16,
-  // a favicon's own.
   void IconOffered(id parameters, void (^answer)(void (^)(NSData*))) {
     id url = IconParameter(parameters, @"url");
     id type = IconParameter(parameters, @"iconType");
@@ -960,7 +821,6 @@ class SystemPageMac : public SystemPage {
                       [static_cast<NSString*>(mime) containsString:@"svg"]) ||
                      ([url isKindOfClass:[NSURL class]] &&
                       [[static_cast<NSURL*>(url).pathExtension lowercaseString] isEqual:@"svg"]);
-    // WKLinkIconTypeFavicon is 0; touch icons are the others.
     if (![url isKindOfClass:[NSURL class]] || ![type isKindOfClass:[NSNumber class]] ||
         [static_cast<NSNumber*>(type) integerValue] != 0 || svg) {
       answer(nil);
@@ -976,8 +836,6 @@ class SystemPageMac : public SystemPage {
     }
   }
 
-  // The document finished loading, or failed to after its commit. With nothing offered, it has no
-  // icon.
   void IconsDone() {
     if (!icon_offered_) {
       icon_offered_ = true;
@@ -1022,7 +880,6 @@ class SystemPageMac : public SystemPage {
       if (!page || page->icon_document_ != document) {
         return;
       }
-      // An icon is small. One over a megabyte isn't decoded, and the page has none.
       constexpr NSUInteger kMaxIconBytes = 1024 * 1024;
       if (!data.length || data.length > kMaxIconBytes) {
         page->TellIcon(url, {});
@@ -1044,36 +901,25 @@ class SystemPageMac : public SystemPage {
   const raw_ptr<Delegate> delegate_;
   WKWebView* __strong web_;
   BrowserCoreSystemPageView* __strong view_;
-  // The key views before and after the page's.
   BrowserCorePageEndView* __strong before_;
   BrowserCorePageEndView* __strong after_;
   BrowserCoreWebKitDelegate* __strong delegates_;
-  // What the first load loads, once Start has the page's storage in place.
   GURL first_url_;
   bool started_ = false;
-  // The icons WebKit offered the document that committed last, counted by icon_document_, until
-  // one loads, and whether it offered any.
   std::vector<IconOffer> icon_offers_;
   int icon_document_ = 0;
   bool icon_offered_ = false;
-  // The first load's storage script is in place.
   bool seeding_ = false;
-  // The page a link the user followed in the main frame left, until its answer comes.
   GURL link_from_;
   bool muted_ = false;
-  // What the browser's world last read of the page's media, and whether an element of its
-  // document was playing then.
   SystemMedia media_;
   bool element_playing_ = false;
   base::WeakPtrFactory<SystemPageMac> weak_factory_{this};
 };
 
-}  // namespace browser_core::platform
+}
 
 @implementation BrowserCoreSystemPageView {
-  // The key equivalent last passed to the page, which WebKit sends round again if the page
-  // doesn't keep it. Known by when it was typed and what it is: the app may hold it while a bar
-  // opens and post it again, and AppKit hands a posted event back as a new one.
   BOOL _sent;
   NSTimeInterval _sentTime;
   unsigned short _sentKey;
@@ -1094,10 +940,9 @@ class SystemPageMac : public SystemPage {
   const bool unkept = _sent && event.timestamp == _sentTime && event.keyCode == _sentKey &&
                       flags == _sentFlags;
   _sent = NO;
-  if (_owner->Key(event, /*before_page=*/!unkept)) {
+  if (_owner->Key(event, !unkept)) {
     return YES;
   }
-  // The page didn't keep it, and the app didn't use it: the menus get it next.
   if (unkept) {
     return NO;
   }
@@ -1109,17 +954,13 @@ class SystemPageMac : public SystemPage {
 }
 
 - (BOOL)keepsEscapeFromPage:(NSEvent*)event {
-  // Escape alone, the one the app uses: ⌘ and ⌃ chords come as key equivalents. An input
-  // method's composition has it first, to cancel.
   constexpr unsigned short kEscape = 0x35;
   const NSEventModifierFlags chord =
       NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption;
   return _owner && event.keyCode == kEscape && !(event.modifierFlags & chord) &&
-         _owner->Focused() && !_owner->Composing() && _owner->Key(event, /*before_page=*/true);
+         _owner->Focused() && !_owner->Composing() && _owner->Key(event, true);
 }
 
-// A click in the page, for the split view's focus. The page's view takes the event itself, so it's
-// seen as the window finds the view it goes to.
 - (NSView*)hitTest:(NSPoint)point {
   NSView* hit = [super hitTest:point];
   NSEvent* event = NSApp.currentEvent;
@@ -1139,8 +980,6 @@ class SystemPageMac : public SystemPage {
   return _owner && _owner->Holds();
 }
 
-// AppKit's key view loop selects only a view that says it can be one, with the system's Keyboard
-// navigation on or off.
 - (BOOL)canBecomeKeyView {
   return _owner && _owner->Holds();
 }
@@ -1181,12 +1020,10 @@ class SystemPageMac : public SystemPage {
     decidePolicyForNavigationAction:(WKNavigationAction*)action
                     decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
   const GURL url = net::GURLWithNSURL(action.request.URL);
-  // Frames load as they do. A new window's link comes to createWebView below.
   if (!_owner || !action.targetFrame.mainFrame) {
     decide(WKNavigationActionPolicyAllow);
     return;
   }
-  // No downloads in this engine, nor other apps' schemes, such as mailto: the page goes nowhere.
   if (action.shouldPerformDownload ||
       !(url.SchemeIsHTTPOrHTTPS() || url.SchemeIs("about") || url.SchemeIs("blob"))) {
     if (browser_core::Checked()) {
@@ -1195,13 +1032,10 @@ class SystemPageMac : public SystemPage {
     decide(WKNavigationActionPolicyCancel);
     return;
   }
-  // A server's redirect goes where it goes, and its answer says where the navigation ended.
   if (IsRedirect(action)) {
     decide(WKNavigationActionPolicyAllow);
     return;
   }
-  // A link the user followed to another site can leave the engine. A form and the page's own
-  // script stay in it: sign-ins go through other sites.
   if (!_owner->Navigates(url, action.navigationType == WKNavigationTypeLinkActivated)) {
     decide(WKNavigationActionPolicyCancel);
     return;
@@ -1217,7 +1051,6 @@ class SystemPageMac : public SystemPage {
     decide(WKNavigationResponsePolicyCancel);
     return;
   }
-  // What the page can't show would be a download, which this engine doesn't do.
   if (response.forMainFrame && !response.canShowMIMEType) {
     if (browser_core::Checked()) {
       LOG(WARNING) << "browser: system page refused a download of "
@@ -1236,7 +1069,6 @@ class SystemPageMac : public SystemPage {
   }
 }
 
-// WebKit's _WKIconLoadingDelegate, not public. Each offer is answered once, nil to load nothing.
 - (void)webView:(WKWebView*)web
     shouldLoadIconWithParameters:(id)parameters
                completionHandler:(void (^)(void (^)(NSData*)))completionHandler {
@@ -1247,8 +1079,6 @@ class SystemPageMac : public SystemPage {
   _owner->IconOffered(parameters, completionHandler);
 }
 
-// The main frame's document and what it loads have finished loading, as Chromium's DidFinishLoad
-// reports a page's: not a same-document navigation, nor a load that failed.
 - (void)webView:(WKWebView*)web didFinishNavigation:(WKNavigation*)navigation {
   if (_owner) {
     _owner->Loaded();
@@ -1256,7 +1086,6 @@ class SystemPageMac : public SystemPage {
   }
 }
 
-// A load that failed after its commit ends the first load too.
 - (void)webView:(WKWebView*)web
     didFailNavigation:(WKNavigation*)navigation
             withError:(NSError*)error {
@@ -1272,8 +1101,6 @@ class SystemPageMac : public SystemPage {
   }
 }
 
-// A new window opens as a tab of the browser's, at its URL: the page's opener is lost, and a
-// site the engine is kept for comes back to it there.
 - (WKWebView*)webView:(WKWebView*)web
     createWebViewWithConfiguration:(WKWebViewConfiguration*)config
                forNavigationAction:(WKNavigationAction*)action
@@ -1297,7 +1124,6 @@ class SystemPageMac : public SystemPage {
   }
 }
 
-// The camera and the microphone are refused: this engine has no question to ask the user.
 - (void)webView:(WKWebView*)web
     requestMediaCapturePermissionForOrigin:(WKSecurityOrigin*)origin
                           initiatedByFrame:(WKFrameInfo*)frame
@@ -1306,7 +1132,6 @@ class SystemPageMac : public SystemPage {
   decide(WKPermissionDecisionDeny);
 }
 
-// Nor does it pick files for the page.
 - (void)webView:(WKWebView*)web
     runOpenPanelWithParameters:(WKOpenPanelParameters*)parameters
               initiatedByFrame:(WKFrameInfo*)frame
@@ -1318,7 +1143,6 @@ class SystemPageMac : public SystemPage {
 
 namespace browser_core::platform {
 
-// static
 bool SystemPage::Available() {
   if (@available(macOS 14, *)) {
     return true;
@@ -1326,7 +1150,6 @@ bool SystemPage::Available() {
   return false;
 }
 
-// static
 std::unique_ptr<SystemPage> SystemPage::Create(const SystemStore& store,
                                                const GURL& url,
                                                Delegate* delegate) {
@@ -1337,7 +1160,6 @@ std::unique_ptr<SystemPage> SystemPage::Create(const SystemStore& store,
   return data ? std::make_unique<SystemPageMac>(data, url, delegate) : nullptr;
 }
 
-// static
 void SystemPage::DeleteStore(const std::string& id, base::OnceCallback<void(bool)> done) {
   NSString* key = base::SysUTF8ToNSString(id);
   NSUUID* uuid = [[NSUUID alloc] initWithUUIDString:key];
@@ -1345,14 +1167,12 @@ void SystemPage::DeleteStore(const std::string& id, base::OnceCallback<void(bool
     std::move(done).Run(false);
     return;
   }
-  // Ours lets go first: WebKit won't delete a store in use.
   [Stores() removeObjectForKey:key];
   if (@available(macOS 14, *)) {
     __block base::OnceCallback<void(bool)> then = std::move(done);
     [WebKitClass(@"WKWebsiteDataStore")
         removeDataStoreForIdentifier:uuid
                    completionHandler:^(NSError* error) {
-                     // check.sh reads these lines. Never the store's id.
                      if (error) {
                        fprintf(stderr, "browser: system store not deleted: %s\n",
                                base::SysNSStringToUTF8(error.localizedDescription).c_str());
@@ -1364,7 +1184,6 @@ void SystemPage::DeleteStore(const std::string& id, base::OnceCallback<void(bool
   }
 }
 
-// static
 void SystemPage::ListStores(base::OnceCallback<void(std::vector<std::string>)> done) {
   if (!Available() || !LoadWebKit("listing the profiles' stores")) {
     std::move(done).Run({});
@@ -1375,7 +1194,6 @@ void SystemPage::ListStores(base::OnceCallback<void(std::vector<std::string>)> d
     [WebKitClass(@"WKWebsiteDataStore") fetchAllDataStoreIdentifiers:^(NSArray<NSUUID*>* ids) {
       std::vector<std::string> listed;
       for (NSUUID* each in ids) {
-        // Lower case, as the core makes its ids.
         listed.push_back(base::ToLowerASCII(base::SysNSStringToUTF8(each.UUIDString)));
       }
       std::move(then).Run(std::move(listed));
@@ -1383,14 +1201,12 @@ void SystemPage::ListStores(base::OnceCallback<void(std::vector<std::string>)> d
   }
 }
 
-// static
 void SystemPage::ReleaseStore(const std::string& id) {
   [Stores() removeObjectForKey:base::SysUTF8ToNSString(id)];
 }
 
 namespace {
 
-// WebKit's data types for |what|. Call it once WebKit is loaded.
 NSSet<NSString*>* WebKitTypes(SiteData what) {
   switch (what) {
     case SiteData::kCookies:
@@ -1404,11 +1220,9 @@ NSSet<NSString*>* WebKitTypes(SiteData what) {
   return nil;
 }
 
-}  // namespace
+}
 
-// static
 void SystemPage::WriteStores(base::OnceCallback<void(StoresWritten)> done) {
-  // A store is made only with WebKit loaded, so with none kept this never loads it.
   WKWebsiteDataStore* kept = nil;
   for (WKWebsiteDataStore* each in Stores().objectEnumerator) {
     if (each.persistent) {
@@ -1420,10 +1234,6 @@ void SystemPage::WriteStores(base::OnceCallback<void(StoresWritten)> done) {
     std::move(done).Run(StoresWritten::kNone);
     return;
   }
-  // WebKit commits localStorage half a second after a write, and as the app exits its networking
-  // process can exit before it commits (WebKit's XPCServiceMain). Preparing that process to suspend
-  // commits every store's, and flushes their cookies: it's one process for all of them, so any
-  // store asks it. There's no public call for it.
   SEL prepare = NSSelectorFromString(@"_sendNetworkProcessPrepareToSuspend:");
   if (![kept respondsToSelector:prepare]) {
     std::move(done).Run(StoresWritten::kNoWay);
@@ -1435,7 +1245,6 @@ void SystemPage::WriteStores(base::OnceCallback<void(StoresWritten)> done) {
   });
 }
 
-// static
 void SystemPage::ClearSite(const SystemStore& store,
                            const std::string& domain,
                            SiteData what,
@@ -1451,8 +1260,6 @@ void SystemPage::ClearSite(const SystemStore& store,
   NSString* site = base::SysUTF8ToNSString(domain);
   [data fetchDataRecordsOfTypes:types
               completionHandler:^(NSArray<WKWebsiteDataRecord*>* records) {
-                // WebKit names a record by its site's registrable domain, as the core's filter
-                // takes it.
                 NSMutableArray<WKWebsiteDataRecord*>* of_site = [NSMutableArray array];
                 for (WKWebsiteDataRecord* record in records) {
                   if ([record.displayName isEqualToString:site]) {
@@ -1467,7 +1274,6 @@ void SystemPage::ClearSite(const SystemStore& store,
               }];
 }
 
-// static
 void SystemPage::ClearSince(const SystemStore& store,
                             base::Time begin,
                             SiteData what,
@@ -1487,7 +1293,6 @@ void SystemPage::ClearSince(const SystemStore& store,
         }];
 }
 
-// static
 void SystemPage::SetCookies(const SystemStore& store,
                             const std::vector<net::CanonicalCookie>& cookies,
                             base::OnceCallback<void(size_t)> done) {
@@ -1515,7 +1320,6 @@ void SystemPage::SetCookies(const SystemStore& store,
   }
 }
 
-// static
 void SystemPage::GetCookies(const SystemStore& store,
                             const std::string& site,
                             base::OnceCallback<void(std::vector<net::CanonicalCookie>)> done) {
@@ -1525,8 +1329,6 @@ void SystemPage::GetCookies(const SystemStore& store,
     return;
   }
   __block base::OnceCallback<void(std::vector<net::CanonicalCookie>)> then = std::move(done);
-  // A copy: a block captures a reference as the reference, and the caller's string is gone by the
-  // time the store answers.
   const std::string of = site;
   [data.httpCookieStore getAllCookies:^(NSArray<NSHTTPCookie*>* all) {
     std::vector<net::CanonicalCookie> of_site;
@@ -1543,8 +1345,6 @@ void SystemPage::GetCookies(const SystemStore& store,
         of_site.push_back(std::move(*made));
       }
     }
-    // Counts only: never a name or a value. With the copy back's own line, it says which step
-    // dropped a cookie, and the dated count whether the store said when it made each.
     fprintf(stderr,
             "browser: system store has %lu cookies, %zu of %s, %zu Chromium takes, %zu dated\n",
             static_cast<unsigned long>(all.count), matched, of.c_str(), of_site.size(), dated);
@@ -1552,4 +1352,4 @@ void SystemPage::GetCookies(const SystemStore& store,
   }];
 }
 
-}  // namespace browser_core::platform
+}

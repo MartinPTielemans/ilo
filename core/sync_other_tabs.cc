@@ -31,7 +31,6 @@
 namespace browser_core {
 namespace {
 
-// As bc_sync_device's: only ilo's systems sync with an ilo account.
 std::string OsName(syncer::DeviceInfo::OsType os) {
   switch (os) {
     case syncer::DeviceInfo::OsType::kMac:
@@ -45,8 +44,6 @@ std::string OsName(syncer::DeviceInfo::OsType os) {
   }
 }
 
-// Reads the profile's other computers each time sync brings a change to their tabs or to the
-// devices that name them, and tells the app when the list differs from the one it has.
 class Watch : public syncer::DeviceInfoTracker::Observer, public ProfileObserver {
  public:
   static Watch& Get() {
@@ -74,22 +71,16 @@ class Watch : public syncer::DeviceInfoTracker::Observer, public ProfileObserver
     Report();
   }
 
-  // Tells the app of the tabs as they are now, if they changed: another computer's, or the Spaces'
-  // here, which leave out those in them.
   void Report() {
     if (!profile_ || !Host().other_tabs_changed) {
       return;
     }
-    // While sync is off, as once the profile signs out, Chromium has deleted the other computers'
-    // sessions and has no delegate: none.
     std::vector<OtherComputer> computers;
     sync_sessions::SessionSyncService* service = SessionSyncServiceFactory::GetForProfile(profile_);
     sync_sessions::OpenTabsUIDelegate* open_tabs =
         service ? service->GetOpenTabsUIDelegate() : nullptr;
     std::vector<raw_ptr<const sync_sessions::SyncedSession, VectorExperimental>> sessions;
     if (open_tabs && open_tabs->GetAllForeignSessions(&sessions)) {
-      // Every device's record: GetDeviceInfo takes only one with a Chrome version, which
-      // TrimSyncCommit keeps on its device.
       std::vector<const syncer::DeviceInfo*> devices;
       if (const syncer::DeviceInfoTracker* tracker = devices_observation_.GetSource()) {
         devices = tracker->GetAllDeviceInfo();
@@ -97,7 +88,6 @@ class Watch : public syncer::DeviceInfoTracker::Observer, public ProfileObserver
       for (const sync_sessions::SyncedSession* session : sessions) {
         OtherComputer computer{.name = session->GetSessionName(),
                                .seen = session->GetModifiedTime()};
-        // A session's tag is its device's cache GUID, which names the device's own record.
         auto device =
             std::ranges::find(devices, session->GetSessionTag(), &syncer::DeviceInfo::guid);
         if (device != devices.end()) {
@@ -109,10 +99,6 @@ class Watch : public syncer::DeviceInfoTracker::Observer, public ProfileObserver
       }
     }
     std::vector<OtherTab> tabs = OtherTabsOf(computers);
-    // The Spaces' Today and pinned tabs sync as the Spaces' own (#2098), so another computer's are
-    // in a Space here already, where the command bar lists them as this computer's. What it lists
-    // as another computer's is what's outside the Spaces there: a Little ilo window's or a Blank
-    // Window's tabs, and the favorites.
     std::set<std::string> in_spaces;
     for (Space* space : Space::All()) {
       for (const std::vector<bc_id>* rows : {&space->pinned_rows(), &space->today()}) {
@@ -152,10 +138,8 @@ class Watch : public syncer::DeviceInfoTracker::Observer, public ProfileObserver
     profile_ = nullptr;
   }
 
-  // syncer::DeviceInfoTracker::Observer: a computer's name or system came after its tabs.
   void OnDeviceInfoChange() override { Report(); }
 
-  // ProfileObserver: its sync services go with it.
   void OnProfileWillBeDestroyed(Profile* profile) override { Stop(); }
 
   raw_ptr<Profile> profile_ = nullptr;
@@ -163,12 +147,11 @@ class Watch : public syncer::DeviceInfoTracker::Observer, public ProfileObserver
   base::ScopedObservation<syncer::DeviceInfoTracker, syncer::DeviceInfoTracker::Observer>
       devices_observation_{this};
   base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
-  // What the app was last told, so a change that leaves the list as it was says nothing.
   bool reported_ = false;
   std::vector<OtherTab> tabs_;
 };
 
-}  // namespace
+}
 
 void WatchOtherTabs(Profile* profile) {
   Watch::Get().Start(profile);
@@ -178,4 +161,4 @@ void RefreshOtherTabs() {
   Watch::Get().Report();
 }
 
-}  // namespace browser_core
+}

@@ -1,16 +1,9 @@
-//! Tabs: opening and splitting them, what the core says of their pages, and what's dragged in
-//! and out of a window.
-
 use super::*;
 
-/// Opens a tab loading `url` at the top of the Today tabs of the Space `window` shows, and shows
-/// it there.
 pub(crate) fn open_tab(window: bc::bc_id, url: &str) {
     open_tab_typed(window, url, "");
 }
 
-/// As `open_tab`, for the address the user typed as `typed`: an http address written out loads as
-/// written, as Chrome's address bar loads it (`bc_tab_open_typed`).
 pub(crate) fn open_tab_typed(window: bc::bc_id, url: &str, typed: &str) {
     let tab = open_typed(window, url, typed, false);
     if tab != 0 {
@@ -18,13 +11,10 @@ pub(crate) fn open_tab_typed(window: bc::bc_id, url: &str, typed: &str) {
     }
 }
 
-/// Opens a tab loading `url` at the top of the Today tabs of the Space `window` shows, behind the
-/// one shown, or with `when_shown` loading it only once it's first shown. Returns it, or 0.
 pub(crate) fn open_tab_behind(window: bc::bc_id, url: &str, when_shown: bool) -> u64 {
     open_typed(window, url, "", when_shown)
 }
 
-/// As `open_tab_behind`, for the address the user typed as `typed`, as `open_tab_typed` reads it.
 pub(crate) fn open_typed(window: bc::bc_id, url: &str, typed: &str, when_shown: bool) -> u64 {
     match (CString::new(url), CString::new(typed)) {
         (Ok(url), Ok(typed)) => unsafe {
@@ -34,9 +24,6 @@ pub(crate) fn open_typed(window: bc::bc_id, url: &str, typed: &str, when_shown: 
     }
 }
 
-/// Puts `tab` in a split view with `with`, on its right, and shows it in `window`. The pane being
-/// added for it, if there is one, gives the split its room first, so it shows at once at its place.
-/// ⌘Z takes it back out, or closes it if it was `opened` for the split.
 pub(crate) fn split_tab(window: bc::bc_id, tab: u64, with: u64, opened: bool, cx: &mut App) {
     shell::pane_added(tab, with, opened, cx);
     unsafe {
@@ -45,7 +32,6 @@ pub(crate) fn split_tab(window: bc::bc_id, tab: u64, with: u64, opened: bool, cx
     }
 }
 
-/// `tab`, opened to join a split view in `window`, joined it: that window's ⌘Z closes it.
 pub(crate) fn split_opened(window: bc::bc_id, tab: u64, cx: &mut App) {
     if let Some(shell) = shell_of(window) {
         shell
@@ -54,7 +40,6 @@ pub(crate) fn split_opened(window: bc::bc_id, tab: u64, cx: &mut App) {
     }
 }
 
-/// The shell of browser window `window`, if it's open.
 pub(crate) fn shell_of(window: bc::bc_id) -> Option<WeakEntity<Shell>> {
     WINDOWS.with_borrow(|windows| {
         windows
@@ -64,8 +49,6 @@ pub(crate) fn shell_of(window: bc::bc_id) -> Option<WeakEntity<Shell>> {
     })
 }
 
-/// Opens a tab loading `url` in a split view with `with`, on its right, and shows it in `window`,
-/// for the address the user typed as `typed`, as `open_tab_typed` reads it.
 pub(crate) fn open_split(window: bc::bc_id, url: &str, typed: &str, with: u64, cx: &mut App) {
     let tab = open_typed(window, url, typed, false);
     if tab != 0 {
@@ -73,19 +56,16 @@ pub(crate) fn open_split(window: bc::bc_id, url: &str, typed: &str, with: u64, c
     }
 }
 
-/// Makes a Space right after `after`, else after the others.
 pub(crate) fn create_space(name: &str, after: bc::bc_id) -> bc::bc_id {
     let name = CString::new(name).unwrap_or_default();
     unsafe { bc::bc_space_create(name.as_ptr(), after) }
 }
 
-/// The URL the core's `get` copies for `text`.
 pub(crate) fn url_for(
     text: &str,
     get: impl Fn(*const c_char, *mut c_char, usize) -> usize,
 ) -> Option<String> {
     let text = CString::new(text).ok()?;
-    // Long enough for most, so the core reads what was typed once.
     let mut url = vec![0u8; 2048];
     let length = get(text.as_ptr(), url.as_mut_ptr().cast(), url.len());
     if length >= url.len() {
@@ -96,14 +76,12 @@ pub(crate) fn url_for(
     (length > 0).then(|| String::from_utf8_lossy(&url).into_owned())
 }
 
-/// The site of the page at `url`, as the core gives it (bc_url_site), or None off the web.
 pub(crate) fn url_site(url: &str) -> Option<String> {
     url_for(url, |url, site, capacity| unsafe {
         bc::bc_url_site(url, site, capacity)
     })
 }
 
-// The ⌃Tab walk and the file's drag were the user's in the window in front.
 pub(crate) extern "C" fn control_released() {
     update_window(front().0, |shell, cx| shell.control_released(cx));
 }
@@ -139,8 +117,6 @@ pub(crate) extern "C" fn file_drag_ended(taken: bool) {
     update_window(front().0, |shell, cx| shell.file_drag_ended(taken, cx));
 }
 
-/// The system's drag of `tab` out of a window ended, `how` host_drag_tab says, let go at (`x`, `y`)
-/// on the screen where `placed`.
 pub(crate) extern "C" fn tab_drag_ended(tab: u64, how: c_int, placed: bool, x: f64, y: f64) {
     let ended = match how {
         platform::TAB_TAKEN => shell::WindowDragEnd::Taken,
@@ -165,7 +141,6 @@ pub(crate) extern "C" fn dragged(
         false => unsafe { std::slice::from_raw_parts(items, count) },
     };
     let position = point(px(x as f32), px(y as f32));
-    // A tab dragged out of one of the app's windows (host_drag_tab).
     if let Some(tab) = items.iter().map(|item| item.tab).find(|&tab| tab != 0) {
         let window = window_with_view(ui_view);
         let answer = update_window(window, |shell, cx| match phase {
@@ -207,14 +182,11 @@ pub(crate) extern "C" fn dragged(
 }
 
 pub(crate) unsafe extern "C" fn window_selected(_: *mut c_void, window: bc::bc_id, tab: bc::bc_id) {
-    // check.sh reads this line, as a tab's page moves between windows.
     log!("browser: window {window} shows {tab}");
     browser::log_handover(
         "window shows the tab",
         &format!("window {window}, tab {tab}"),
     );
-    // A tab that wasn't shown had no event for its page's colour, so what the core kept is read
-    // here: a value it holds, which asks the page nothing.
     let mut color = 0;
     let background = unsafe { bc::bc_tab_background_color(tab, &mut color) }.then_some(color);
     update_window(window, |shell, cx| {
@@ -233,7 +205,6 @@ pub(crate) unsafe extern "C" fn window_page_elsewhere(
     window: bc::bc_id,
     tab: bc::bc_id,
 ) {
-    // check.sh reads this line.
     log!("browser: window {window} page elsewhere {tab}");
     let (stage, detail) = match tab {
         0 => ("taker told", format!("window {window}")),
@@ -244,15 +215,11 @@ pub(crate) unsafe extern "C" fn window_page_elsewhere(
     update_app(|cx| offer::page_elsewhere(window, tab != 0, cx));
 }
 
-// check.sh reads these lines. Test pages report what reached them through their title.
 pub(crate) unsafe extern "C" fn tab_loaded(_: *mut c_void, tab: bc::bc_id, url: *const c_char) {
     let url = unsafe { CStr::from_ptr(url) }.to_string_lossy();
-    // A sign-in's page's addresses can hold its code or a token (#4100).
     match browser::agents::sign_in::quiet(tab) {
         true => {
             log!("browser: loaded {tab} (a sign-in's page)");
-            // Kept nowhere: not in history, nor, as its window closes on the user or the CLI,
-            // archived or reopened by ⇧⌘T (#4497). Its login is kept as any site's.
             unsafe { bc::bc_tab_forget_page(tab) };
         }
         false => log!("browser: loaded {tab} {url}"),
@@ -267,9 +234,6 @@ pub(crate) unsafe extern "C" fn tab_loaded(_: *mut c_void, tab: bc::bc_id, url: 
     sample_mini_bar(tab);
 }
 
-/// check.sh's foot-bar run: BROWSER_FOOT_BAR=arrange, =point or =long shows the foot bar with made-up
-/// words (`foot_bar::sample`) over the window of the first page that loads, as a mode will, so the
-/// host's window for it shows on each OS before a mode uses it.
 fn sample_foot_bar(tab: bc::bc_id) {
     static KIND: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     thread_local!(static SHOWN: Cell<bool> = const { Cell::new(false) });
@@ -304,9 +268,6 @@ fn sample_foot_bar(tab: bc::bc_id) {
     });
 }
 
-/// check.sh's mini-bar run: BROWSER_MINI_BAR=selected, =float or =scrolls shows Arrange's mini bar
-/// over a made-up thing selected (`mini_bar::sample`) on the first page that loads, so the host's
-/// window for it shows on each OS before the core's mode drives it.
 fn sample_mini_bar(tab: bc::bc_id) {
     static KIND: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     thread_local!(static SHOWN: Cell<bool> = const { Cell::new(false) });
@@ -410,7 +371,6 @@ pub(crate) unsafe extern "C" fn tab_state_changed(
     if unsafe { bc::bc_tab_window(tab) } == 0 {
         update_app(|cx| link_preview::set_url(tab, page.url.clone(), cx));
     }
-    // What a sort of today's tabs counts changes only when a page turns web or not (#4252).
     let flipped = Cell::new(false);
     let developer_mode = Cell::new(false);
     update_shells(|shell, cx| {
@@ -419,7 +379,6 @@ pub(crate) unsafe extern "C" fn tab_state_changed(
         flipped.set(flipped.get() || counted != shell.broom_counts(tab));
         developer_mode.set(developer_mode.get() || was != page.developer_mode);
     });
-    // The list of sites in Developer Mode in Settings follows the mode, with no timer.
     if developer_mode.get() {
         update_app(settings::developer_mode_changed);
     }
@@ -436,7 +395,6 @@ pub(crate) unsafe extern "C" fn tab_title_changed(
     let title = unsafe { CStr::from_ptr(title) }
         .to_string_lossy()
         .into_owned();
-    // A sign-in's tab keeps the title ilo gave it: its page's can be its address (#4497).
     let title = browser::agents::sign_in::quiet_title(tab).unwrap_or(title);
     browser::title_log::title(tab, &title);
     update_shells(|shell, cx| shell.set_title(tab, title.clone().into(), cx));
@@ -453,7 +411,6 @@ pub(crate) unsafe extern "C" fn tab_favicon_changed(
         Arc::new(Image::from_bytes(ImageFormat::Png, png))
     });
     log!("browser: favicon {tab} {size} bytes");
-    // A tab of no window's is the link preview's, which shows its site's.
     if unsafe { bc::bc_tab_window(tab) } == 0 {
         update_app(|cx| link_preview::set_favicon(tab, favicon.clone(), cx));
     }
@@ -466,8 +423,6 @@ pub(crate) unsafe extern "C" fn tab_background_color_changed(
     has_color: bool,
     color: u32,
 ) {
-    // No log line: a page's colour stays out of the logs. Only the window showing the tab draws
-    // its line in it.
     let window = unsafe { bc::bc_tab_window(tab) };
     update_window(window, |shell, cx| {
         shell.set_tab_background(tab, has_color.then_some(color), cx)
@@ -554,10 +509,7 @@ pub(crate) unsafe extern "C" fn tab_opened(
         }
         return;
     }
-    // A pop-up elsewhere is a tab of its window, as decision 3 has it.
     take_popup(tab);
-    // A link ⌥⌘-clicked, or opened in a split view from the page's menu, joined its page's split,
-    // which ⌘Z takes back as it does the user's other ways in.
     let mut split = [0; 3];
     let count = unsafe { bc::bc_tab_split(tab, split.as_mut_ptr(), split.len()) };
     if opener != 0 && count > 1 && split[..count.min(3)].contains(&opener) {
@@ -565,8 +517,6 @@ pub(crate) unsafe extern "C" fn tab_opened(
     }
 }
 
-// Called while Chromium closes the tab, which can be inside a GPUI update that asked for it, so
-// the shell hears of it from space_changed instead, and Site Controls once that update is over.
 pub(crate) unsafe extern "C" fn tab_closed(_: *mut c_void, tab: bc::bc_id) {
     log!("browser: tab {tab} closed");
     browser::title_log::closed(tab);
@@ -576,7 +526,6 @@ pub(crate) unsafe extern "C" fn tab_closed(_: *mut c_void, tab: bc::bc_id) {
         let executor = cx.foreground_executor().clone();
         executor
             .spawn(async move {
-                // Outside the update, as closing the pop-up's window calls back into GPUI.
                 popup_closed(tab);
                 crate::sign_in_close::tab_closed(tab);
                 cx.update(|cx| {
@@ -612,7 +561,6 @@ pub(crate) unsafe extern "C" fn tab_fullscreen_changed(
     tab: bc::bc_id,
     fullscreen: bool,
 ) {
-    // check.sh times the steps from the core's "asked" line to the window's and the UI's.
     log!(
         "browser: full screen {} told at {:.1} ms",
         if fullscreen { "enter" } else { "exit" },
@@ -628,16 +576,12 @@ pub(crate) unsafe extern "C" fn tab_fullscreen_changed(
         else {
             return;
         };
-        // A page leaves full screen as its tab is switched away from or closes, and only one page
-        // is full screen at a time.
         let shown = shell
             .read_with(cx, |shell, _| shell.selected() == tab)
             .unwrap_or(false);
         if fullscreen && !shown {
             return;
         }
-        // Told before AppKit resizes a window going full screen with the page, or back, so the
-        // resize lays the page out once, at its new size. Otherwise it's laid out now.
         cx.update_window(handle, |_, window, cx| {
             shell.update(cx, |shell, cx| {
                 shell.set_page_fullscreen(fullscreen, window, cx);

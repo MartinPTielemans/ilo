@@ -1,38 +1,3 @@
-# A release of ilo (#454): one draft GitHub release, v<version>, with each OS's package under a name
-# that stays the same from release to release, so the site can link releases/latest/download/<name>:
-#   ilo-mac-arm64.dmg            signed and notarized (tools/release.sh)
-#   ilo-windows-x64.msix         unsigned, as the Store signs it (app/platform/windows/package)
-#   ilo-windows-x64-setup.exe    unsigned, for winget and direct downloads
-#   ilo-linux-x86_64.flatpak     flatpak.yml's bundle, naming ilo's Flatpak repository, which it
-#   ilo.flatpakref               updates from, and the repository's entry (tools/flatpak-repo.sh)
-#   SHA256SUMS, and appcast.xml  the updates feed's next state (tools/appcast.sh)
-#   ilo-mac-arm64-<a>-to-<b>.delta  Sparkle's deltas to the DMG's app from the three builds before
-# and, in the run rather than the release, winget's manifests for the Windows installer.
-# On a pushed v* tag, or by hand with the tag's name. The tag must be app/Cargo.toml's version, and
-# its message is the release's notes, which the release's body follows with its new contributors.
-# By hand before the tag exists, it's a try: it skips, and says so in the run, what needs the owner
-# (the Store's identity, the Developer ID, notarization, the appcast) and makes no release, leaving
-# its packages as the run's artifact release-try. `-f tag=try-<name>` is the same try from a branch
-# whose version is tagged already. A try's artifacts last a day, as the repository is public, and
-# with the secrets there its DMG is signed and notarized as a release's. Each job builds on
-# its OS's prebuilt engine for the commit, which engine/fetch.sh finds or fails on; a release never
-# builds an engine. The Linux and Windows engines are built nightly, not for each core change, so
-# before pushing the tag, dispatch Engine on Linux and Engine on Windows (cross-compiled) on its
-# commit (gh workflow run engine-linux.yml --ref main, and engine-windows-cross.yml, with main at
-# that commit) and wait for their releases engine-linux-<commit> and engine-windows-<commit>;
-# otherwise the Windows job stops at "No Windows engine release for this commit", or either packs an
-# older core. The owner publishes
-# the draft, which puts its Linux build in the Flatpak repository (the publish job) and the release
-# on ilobrowser.com (the site job), and tells the bot that announces releases (the announce job).
-# docs/releasing.md names the secrets it needs. GitHub's hosted runners only.
-# Each night it's main's nightly build instead (#871), with the release's own jobs, so each night
-# rehearses a release: the DMG signed and notarized, the Windows installer, and the Flatpak bundle,
-# built only to check it. tools/nightly-commit.sh picks the commit, the newest whose core the Mac
-# engine has, and tools/appcast.sh --nightly the feed's next state, which goes to the release
-# `nightly` with its packages, named by their build. The night publishes only once that commit's
-# app/branding/update-feed-nightly names that feed: until then main's builds offer no nightly
-# track, and the run says so. By hand, `-f tag=nightly-<name>` publishes the same to a release of
-# that name, to try it. A nightly that fails keeps one issue open (.github/scripts/main-check.sh).
 name: Release
 
 on:
@@ -40,7 +5,6 @@ on:
     tags: ['v*']
   release:
     types: [published]
-  # After the night's engines and checks.
   schedule:
     - cron: '0 6 * * *'
   workflow_dispatch:
@@ -52,7 +16,6 @@ on:
 permissions:
   contents: read
 
-# A nightly is apart from the releases, so it never replaces a release's pending run.
 concurrency:
   group: ${{ (github.event_name == 'schedule' || startsWith(inputs.tag, 'nightly')) && format('release-{0}', inputs.tag || 'nightly') || 'release' }}
 
@@ -65,14 +28,11 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       trial: ${{ steps.check.outputs.trial }}
       nightly: ${{ steps.check.outputs.nightly }}
-      # The commit the jobs build, which is a nightly's own, its build number, whether they build
-      # at all, and whether Windows does.
       commit: ${{ steps.check.outputs.commit }}
       build: ${{ steps.check.outputs.build }}
       go: ${{ steps.check.outputs.go }}
       windows: ${{ steps.check.outputs.windows }}
     steps:
-      # With the tags, for the tag's message.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -99,7 +59,6 @@ jobs:
             feed=$(cat app/branding/update-feed)
             url=${feed%%/releases/*}/releases/download/$TAG/appcast.xml
             go=true
-            # The track is on once the commit's builds name its feed. A try's needn't.
             if [ "$TAG" = nightly ] && [ "$(git show "$commit:app/branding/update-feed-nightly" 2>/dev/null)" != "$url" ]; then
               echo "::notice::${commit:0:12}'s app/branding/update-feed-nightly doesn't name $url, so the nightly track is off and nothing was built (docs/releasing.md)."
               go=false
@@ -122,7 +81,6 @@ jobs:
             exit 0
             ;;
           try-*)
-            # A try from any branch whose version has a tag already, such as the rework's (#4510).
             if ! [[ $TAG =~ ^try-[a-z0-9][a-z0-9.-]*$ ]] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
               echo "::error::$TAG isn't try-<name>, run by hand."
               exit 1
@@ -139,12 +97,7 @@ jobs:
             echo "::error::The tag is $TAG, but app/Cargo.toml's version is $version. Tag v$version, or change the version first."
             exit 1
           fi
-          # An install of the release before is offered this one by each updater, though the shown
-          # version may start again (#4086).
           python3 -I tools/update-order.py "$TAG"
-          # On a tag push, checkout writes the tag it ran for as a lightweight one on the commit
-          # (actions/checkout#290), so the annotated tag, and its message, comes again from the
-          # remote. A run by hand before the tag exists finds none, and stays a trial.
           git fetch -q --force origin "+refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null || true
           if [ "$(git cat-file -t "refs/tags/$TAG" 2>/dev/null)" = tag ]; then
             if [ "$(git rev-parse "$TAG^{commit}")" != "$GITHUB_SHA" ]; then
@@ -157,16 +110,12 @@ jobs:
             echo "::error::$TAG is a lightweight tag. A release's notes are its tag's message: git tag -a $TAG"
             exit 1
           else
-            # A run by hand before the tag exists, to try the release: its notes say so.
             printf '%s\n' "ilo $version, built by hand from $GITHUB_REF_NAME (${GITHUB_SHA:0:12}) to try the release. Not for publishing." > "$notes"
             echo "trial=true" >> "$GITHUB_OUTPUT"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # Crash reports' symbols, which each OS's job uploads to the collector app/branding/crash-reports
-      # names (tools/symbols.sh). Optional: without the token no symbols are uploaded, and with the
-      # token but not the rest the release stops here rather than after its builds.
       - name: Crash reports' symbols
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -191,7 +140,6 @@ jobs:
         shell: bash
         working-directory: app
     steps:
-      # setup.sh and the patches it applies need the repository's line endings.
       - run: git config --global core.autocrlf false
         working-directory: .
       - uses: actions/checkout@v4
@@ -199,7 +147,6 @@ jobs:
           ref: ${{ needs.version.outputs.commit }}
           fetch-depth: 0
 
-      # Without one, package.sh would pack Browser.dll alone, which doesn't run; a release stops.
       - name: Engine
         run: |
           ../engine/fetch.sh || {
@@ -213,11 +160,6 @@ jobs:
           ./setup.sh
           [ -x "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup -y --no-progress
 
-      # The installer's ilo updates itself (platform/windows/updates.cc), from updates signed with
-      # the key whose public half is app/branding/update-key, or the UPDATE_PUBLIC_KEY secret.
-      # With Cargo's release profile, which strips debuginfo, MSVC's linker writes no PDB, and
-      # Browser.pdb's public symbols are what name Browser.dll's functions in a crash report.
-      # A nightly is marked as one (APP_TRACK), so it says so and follows the nightly feed.
       - name: Browser.dll
         working-directory: app/windows
         env:
@@ -230,16 +172,8 @@ jobs:
             exit 1
           fi
           cargo build --release --features prod
-          # The bridge an agent's MCP client runs, which package.sh puts beside Browser.dll, and the
-          # ilo command an agent in a terminal runs, which it puts in bin.
           cargo build --release --features prod --manifest-path ../Cargo.toml --bin mcp-bridge --bin ilo-command --target-dir target
 
-      # The packaging is app/platform/windows/package's, under the release's names. --release stops
-      # on a missing engine and on windows-store.ini's placeholder identity, and only its release
-      # names are taken, never an -app-only or -placeholder-identity package. A trial packs a test
-      # MSIX while the identity is a placeholder, so the rest of the job can be tried before
-      # Partner Center gives one; the Engine step has already stopped one without an engine. A
-      # nightly is the installer alone: the Store's MSIX is release-only.
       - name: Package
         env:
           version: ${{ needs.version.outputs.version }}
@@ -266,9 +200,6 @@ jobs:
           mv "$msix" "$RUNNER_TEMP/windows/ilo-windows-x64.msix"
           cp "$RUNNER_TEMP/packages/ilo-$version-x64-setup.exe" "$RUNNER_TEMP/windows/ilo-windows-x64-setup.exe"
 
-      # winget's manifests for the installer at the URL this release publishes it at, which the
-      # owner puts in a pull request to microsoft/winget-pkgs once the draft is published
-      # (docs/releasing.md). They're the run's, not the release's: users never need them.
       - name: winget manifests
         if: ${{ needs.version.outputs.nightly != 'true' }}
         env:
@@ -287,8 +218,6 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ needs.version.outputs.trial == 'true' && 1 || 0 }}
 
-      # The engine's executables and libraries with their PDBs, from its release, and Browser.dll
-      # with its own. A trial's builds aren't the release's, so it uploads none (#3866).
       - name: Crash reports' symbols
         if: ${{ needs.version.outputs.trial != 'true' }}
         env:
@@ -305,8 +234,6 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ needs.version.outputs.trial == 'true' && 1 || 0 }}
 
-  # A nightly builds the bundle of the workflow's own commit only to check it, and skips it without
-  # an engine, as the Flatpak follows the branch it's installed from. A trial uploads no symbols.
   linux:
     needs: version
     if: ${{ needs.version.outputs.go == 'true' }}
@@ -318,12 +245,6 @@ jobs:
     secrets:
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
-  # The Linux build in ilo's Flatpak repository, which installs from GitHub update from, and the
-  # release's Linux files from it (tools/flatpak-repo.sh). Its objects and deltas go to the R2 bucket
-  # now, unseen, as the live summary doesn't name them; the new summary and refs wait in
-  # pending/<tag>/ until the owner publishes the draft (publish, below). Without the secrets a
-  # release stops here; a run by hand before the tag exists signs with a key of its own instead and
-  # keeps the repository in the run, to try it.
   flatpak-repo:
     needs: [version, linux]
     if: ${{ needs.version.outputs.nightly != 'true' }}
@@ -351,7 +272,6 @@ jobs:
           for name in FLATPAK_GPG_KEY FLATPAK_REPO_URL R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
             [ -n "$(printenv "$name")" ] || missing="$missing $name"
           done
-          # A trial stages nothing in the bucket (#3866), so it never syncs, whatever is set.
           if [ "$TRIAL" = true ]; then
             echo "::notice::This try signs the Flatpak repository with a key of its own and keeps it in the run."
             echo "sync=false" >> "$GITHUB_OUTPUT"
@@ -362,7 +282,6 @@ jobs:
             exit 1
           fi
 
-      # From the Actions cache, and from the mirror only on a miss (#1969).
       - uses: ./.github/actions/apt-install
         with:
           packages: flatpak ostree
@@ -397,8 +316,6 @@ jobs:
           fi
           FLATPAK_GPG_KEY=$key tools/flatpak-repo.sh "$RUNNER_TEMP/bundle/ilo.flatpak" "$repo" "$url" "$RUNNER_TEMP/linux"
 
-      # What a user gets, from a copy of the repository served here: the flatpakref installs from
-      # it, and the bundle's install then checks it for updates, both with the key they carry.
       - name: Install and update
         run: |
           (cd "$RUNNER_TEMP/repo" && exec python3 -m http.server 8123 --bind 127.0.0.1 > /dev/null 2>&1) &
@@ -413,8 +330,6 @@ jobs:
           flatpak remote-ls --user "$origin" | grep -q app.ilo.browser
           flatpak update --user -y --noninteractive app.ilo.browser
 
-      # Objects, deltas and summaries are named by their content, so adding them changes nothing a
-      # client sees; the files that do wait for the publish job.
       - name: Stage
         if: ${{ steps.secrets.outputs.sync == 'true' }}
         env:
@@ -450,8 +365,6 @@ jobs:
     outputs:
       signed: ${{ steps.secrets.outputs.signed }}
     steps:
-      # Without them nothing is signed, so a release builds nothing. A try before the tag builds
-      # and signs ad hoc instead, to try every step but the Developer ID's and notarization.
       - name: Secrets
         id: secrets
         env:
@@ -484,15 +397,11 @@ jobs:
           ref: ${{ needs.version.outputs.commit }}
           fetch-depth: 0
 
-      # The engine, from engine/fetch.sh, and Sparkle.
       - name: Setup
         run: |
           rustup update stable --no-self-update
           ./setup.sh
 
-      # The engine's dSYMs, beside its Chromium.app, where build.sh finds them for tools/symbols.sh,
-      # so the framework's frames in crash reports have names (#2951). An engine released without
-      # them still makes a release, with those frames unnamed until Mac symbols adds them.
       - name: Engine's symbols
         run: |
           status=0
@@ -503,8 +412,6 @@ jobs:
           *) exit "$status" ;;
           esac
 
-      # A keychain of the run's own, which the runner deletes, with the Developer ID and the
-      # notarization key as notarytool's profile "notary".
       - name: Keychain
         if: ${{ steps.secrets.outputs.signed == 'true' }}
         env:
@@ -537,15 +444,10 @@ jobs:
             --key-id "$MAC_NOTARY_KEY_ID" --issuer "$MAC_NOTARY_ISSUER_ID"
           rm "$RUNNER_TEMP/notary.p8"
 
-      # The committed profile must list MAC_CERTIFICATE_P12's certificate, be for the app's App ID
-      # and last 30 days more, or the app would ship and macOS wouldn't start it. It asks Apple
-      # nothing, so the API can't stop a release.
       - name: Provisioning profile
         if: ${{ steps.secrets.outputs.signed == 'true' }}
         run: ../tools/check-profile.sh "$SIGN_IDENTITY"
 
-      # It uploads the crash reports' symbols too (tools/symbols.sh), except in a trial, which gets
-      # no token (#3866). A nightly is marked as one.
       - name: Build
         env:
           APP_TRACK: ${{ needs.version.outputs.nightly == 'true' && 'nightly' || '' }}
@@ -556,10 +458,6 @@ jobs:
           SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
         run: ./build.sh prod
 
-      # AppKit gives an app the look of the SDK it linked on macOS 26 and later: the window
-      # buttons' size, the corners, the title bar. The checks run builds with the current SDK, so a
-      # release on an older one would ship a window nobody verified (#1319). minos is rustc's default
-      # for the target, which the runner's Xcode doesn't change.
       - name: SDK
         run: |
           built=$(vtool -show-build build/Browser.app/Contents/MacOS/Browser)
@@ -577,15 +475,12 @@ jobs:
         if: ${{ steps.secrets.outputs.signed == 'true' }}
         run: ../tools/release.sh
 
-      # Every signature the release's makes, ad hoc, which stops before the DMG.
       - name: Sign ad hoc
         if: ${{ steps.secrets.outputs.signed != 'true' }}
         env:
           SIGN_IDENTITY: '-'
         run: ../tools/release.sh
 
-      # The app as the DMG ships it, started as far as macOS's check of its profile and keys, which
-      # refuses a mismatch only there: a release whose app wouldn't open stops before it's uploaded.
       - name: Start the signed app
         if: ${{ steps.secrets.outputs.signed == 'true' }}
         run: ../tools/start-signed.sh build/release/ilo.dmg
@@ -604,9 +499,6 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ needs.version.outputs.trial == 'true' && 1 || 0 }}
 
-  # The updates feed's next state, with the Mac's DMG and, when Windows's job built it, its
-  # installer. Sparkle's tools, which sign both, run on macOS alone, so this is a job of its own
-  # after both: the Mac's build runs beside Windows's rather than after it.
   appcast:
     needs: [version, windows, mac]
     if: ${{ !cancelled() && needs.mac.result == 'success' && needs.mac.outputs.signed == 'true' }}
@@ -616,8 +508,6 @@ jobs:
       run:
         working-directory: app
     steps:
-      # Sparkle's tools come from setup.sh, which links the engine too, found in the history. The
-      # appcast's tools are the workflow's own, which a nightly's commit can be older than.
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.version.outputs.commit }}
@@ -644,13 +534,6 @@ jobs:
           name: notes
           path: ${{ runner.temp }}/notes
 
-      # appcast.sh finds the DMG, and the app in it, where tools/release.sh left them in the Mac's
-      # job. Signed with UPDATE_PRIVATE_KEY, which appcast.sh hands Sparkle's tools on their
-      # standard input, never through the Keychain. appcast.sh names the DMG ilo.dmg in the
-      # appcast; the release's is ilo-mac-arm64.dmg.
-      # A nightly's appcast is the nightly feed's next state, beside its packages under the names
-      # it gives them (tools/appcast.sh --nightly). Either's Mac deltas, from the three builds
-      # before it, are assets beside the appcast: appcast.sh downloads those builds' DMGs.
       - name: Appcast
         env:
           UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_PRIVATE_KEY }}
@@ -697,9 +580,6 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ needs.version.outputs.trial == 'true' && 1 || 0 }}
 
-  # The draft, once the Mac's and Linux's packages and, with a signed DMG, the appcast are built.
-  # Windows's join it when they built; 0.1.0's Windows packages wait on a Windows engine and the
-  # Store's identity.
   release:
     needs: [version, windows, flatpak-repo, mac, appcast]
     if: >-
@@ -709,7 +589,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      # Who wrote each new contributor's pull request.
       pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
@@ -741,9 +620,6 @@ jobs:
           name: notes
           path: notes
 
-      # A release never takes a quarantined check as passed silently (#2197): the summary lists the
-      # quarantine at its commit, for each OS. Only a summary, so it can't cost the release: the
-      # checkout and the step continue on an error.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         continue-on-error: true
         with:
@@ -767,13 +643,6 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The body ends with the people whose first pull request is in this release (#3257): that
-      # section of GitHub's generated notes alone. Each line's pull request decides who counts, a
-      # person and not the owner, since the notes name a bot without its [bot]. The appcast job
-      # took the notes before this, so the updater's text never has it. Only a list, so it can't
-      # cost the release: the step continues on an error. A pull request that changed only mobile/
-      # is the iPhone app's, whose versions are their own, tagged ios-v* (mobile/AGENTS.md), so its
-      # author isn't new to this release; one whose files can't be read counts as the desktop's.
       - name: New contributors
         continue-on-error: true
         env:
@@ -803,15 +672,12 @@ jobs:
 
       - run: |
           (cd assets && sha256sum -- ilo-* > SHA256SUMS)
-          # The Mac's minimum, LSMinimumSystemVersion in app/build.sh.
           printf '\nThe Mac build needs macOS 15 (Sequoia) or later, on Apple silicon.\n' >> notes/notes.md
           if [ ! -f assets/ilo-windows-x64-setup.exe ]; then
             printf '\nThe Windows packages are not in this release yet.\n' >> notes/notes.md
             echo "No Windows packages: the Windows job failed. The draft has the Mac's and Linux's." >> "$GITHUB_STEP_SUMMARY"
           fi
           [ ! -f notes/contributors.md ] || cat notes/contributors.md >> notes/notes.md
-          # A try makes no release, not even a draft, which would hold the tag's name: its packages
-          # are the run's artifact release-try instead.
           if [ "$TRIAL" = true ]; then
             [ -f assets/ilo-mac-arm64.dmg ] || echo "No Mac DMG: the try signed ad hoc." >> "$GITHUB_STEP_SUMMARY"
             echo "::notice title=Skipped: the draft release::$TAG has no tag yet, so this is a try: its packages and SHA256SUMS are the run's artifact release-try, and no release was made."
@@ -834,9 +700,6 @@ jobs:
             notes
           retention-days: ${{ needs.version.outputs.trial == 'true' && 1 || 0 }}
 
-  # The night's packages, then the appcast that sends every copy to them, in the release the feed
-  # is served from, a prerelease that's never latest, so the site's downloads, which follow the
-  # latest release, never offer a nightly. Packages the appcast no longer names go.
   nightly:
     needs: [version, appcast]
     if: ${{ !cancelled() && needs.version.outputs.nightly == 'true' && needs.appcast.result == 'success' }}
@@ -881,8 +744,6 @@ jobs:
             { echo "::error::$feed doesn't serve build $BUILD."; exit 1; }
           echo "Build $BUILD is in $feed: $(gh release view "$TAG" "${r[@]}" --json url -q .url)" >> "$GITHUB_STEP_SUMMARY"
 
-  # A scheduled nightly that fails opens or comments on one issue, "Release fails on main", and the
-  # next that publishes closes it, as the night's checks do. A night with nothing new leaves it.
   report:
     needs: [version, windows, linux, mac, appcast, nightly]
     if: >-
@@ -905,11 +766,6 @@ jobs:
           FOUND: ${{ needs.nightly.result == 'success' }}
         run: .github/scripts/main-check.sh report "$RESULT" "$FOUND"
 
-  # The owner published a draft: its Linux build goes live in the Flatpak repository. The summary
-  # and refs staged in pending/<tag>/ replace the live ones, then what no staged build's repository
-  # holds goes: the builds they pruned, and the objects of drafts deleted unpublished. A draft
-  # built before the previous one went live doesn't build on it, so publish each before the next.
-  # Its appcast.xml becomes the updates feed, the file the Mac and Windows builds read.
   publish:
     if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-24.04
@@ -920,8 +776,6 @@ jobs:
       AWS_REQUEST_CHECKSUM_CALCULATION: when_required
       AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
     steps:
-      # The feed is release `updates`'s appcast.xml (app/branding/update-feed), so it's first: a
-      # Flatpak repository that fails doesn't keep the Mac and Windows from their update.
       - name: Updates feed
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -947,7 +801,6 @@ jobs:
           aws s3 sync "$bucket/pending" "$pending" --endpoint-url "$R2_ENDPOINT" --only-show-errors
           [ -f "$pending/$TAG/keys.txt" ] || { echo "::error::The bucket has no Linux build staged for $TAG."; exit 1; }
           aws s3 cp "$pending/$TAG" "$bucket" --recursive --exclude keys.txt --endpoint-url "$R2_ENDPOINT" --only-show-errors
-          # Another draft's objects stay, for when it's published.
           cat "$pending"/*/keys.txt | sort -u > "$RUNNER_TEMP/keep.txt"
           aws s3 ls "$bucket" --recursive --endpoint-url "$R2_ENDPOINT" | awk '{ print $4 }' |
             grep -v '^pending/' | sort > "$RUNNER_TEMP/have.txt"
@@ -956,8 +809,6 @@ jobs:
           aws s3 rm "$bucket/pending/$TAG" --recursive --endpoint-url "$R2_ENDPOINT" --only-show-errors
           echo "$TAG is live in the Flatpak repository." >> "$GITHUB_STEP_SUMMARY"
 
-  # The owner published a draft: ilobrowser.com shows its changelog entry now (site.yml).
-  # `published` never comes for a draft, and a prerelease isn't a release of ilo.
   site:
     if: >-
       ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') &&
@@ -967,13 +818,10 @@ jobs:
     uses: ./.github/workflows/site.yml
     with:
       deploy: true
-    # Only the ilobrowser.com environment holds them, and only site.yml's deploy job sets it.
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-  # The owner published a draft: the bot that announces releases hears of it now, rather than at its
-  # next check-in, and its answer never fails or holds up the release (docs/releasing.md).
   announce:
     if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-24.04
@@ -990,8 +838,6 @@ jobs:
             echo "::notice::No RELEASE_WEBHOOK_URL or RELEASE_WEBHOOK_KEY (docs/releasing.md), so the announcement bot finds $TAG at its next check-in."
             exit 0
           fi
-          # A body in a variable, not on stdin, so curl's retry can send it again. curl's own errors
-          # name the host, so they go nowhere: the status alone is printed.
           body=$(jq -n --arg tag "$TAG" --arg url "$RELEASE_URL" '{tag: $tag, url: $url}')
           status=$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 15 --retry 1 \
             -H "Authorization: Bearer $RELEASE_WEBHOOK_KEY" -H 'Content-Type: application/json' \

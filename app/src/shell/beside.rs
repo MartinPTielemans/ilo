@@ -1,7 +1,3 @@
-//! The Spaces' pages as they page (docs/ux-spec.md › Spaces › Switching): the URL field and the
-//! favorites are the page's, so the shown Space's move with its page, and the page of the Space
-//! beside draws its own, as they show once it's shown.
-
 use std::collections::HashMap;
 
 use gpui::{
@@ -16,23 +12,17 @@ use super::{
     URL_FIELD_TOP, drag::in_sidebar,
 };
 
-/// What rests at a point of the shown Space's URL field and favorites.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum AtRest {
     Field,
     CopyUrl,
     SiteControls,
-    /// DevTools' button, in Developer Mode.
     DevTools,
-    /// A pinned extension's action, whose button takes its own presses.
     Action,
     Tile(u64),
 }
 
 impl Shell {
-    /// How far the shown Space's URL field and favorites are from their places: with its page
-    /// while another Space's comes in beside it, else in place, as past the last Space, where its
-    /// title and tabs rubber-band under them (Arc).
     pub(super) fn top_offset(&self) -> f32 {
         let pages = self.pages();
         match pages.len() {
@@ -44,7 +34,6 @@ impl Shell {
         }
     }
 
-    /// `part`, the shown Space's URL field or favorites, with its page.
     pub(super) fn with_page(&self, part: impl IntoElement) -> AnyElement {
         let x = self.top_offset();
         if x == 0. {
@@ -65,9 +54,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The pages of the Spaces beside the shown one's, while they page: each with its URL field,
-    /// its favorites and its rows under them, as they show once it's shown, at its offset. They
-    /// take no input.
     pub(super) fn beside_pages(&self, cx: &App) -> Vec<gpui::Div> {
         let width = self.width();
         let pages = self
@@ -101,8 +87,6 @@ impl Shell {
             .collect()
     }
 
-    /// What of the URL field and favorites is at `at` in the sidebar with their page `x` from its
-    /// place and the tiles at `tiles`, under the favorites' top.
     fn top_at(&self, at: Point<f32>, x: f32, tiles: &HashMap<u64, [f32; 3]>) -> Option<AtRest> {
         let width = self.width();
         if !(0. ..width).contains(&at.x) {
@@ -113,7 +97,6 @@ impl Shell {
         if field && (PLATE_INSET..width - PLATE_INSET).contains(&x) {
             return Some(self.field_part_at(x - PLATE_INSET));
         }
-        // Tiles that scroll with the list go under the URL field.
         let top = self.tiles_top();
         let mut tiles = tiles.iter().filter(|_| at.y >= LIST_TOP);
         tiles.find_map(|(&tab, &[left, tile_top, tile_width])| {
@@ -123,12 +106,6 @@ impl Shell {
         })
     }
 
-    /// A press on the URL field or the favorites while the frame last drawn doesn't have them at
-    /// rest: their page slides with a Space switch, or tiles move to their places. As a press on
-    /// the list does (`press_at_rest`), it acts on what rests under the pointer, and its release
-    /// clicks that, so a click does what it does once they settle. Over a place where nothing
-    /// rests, it does nothing. A swipe's fingers hold the page where they have it, and a press
-    /// then is what's drawn's. Returns whether it took the press.
     pub(super) fn press_top_at_rest(
         &mut self,
         event: &MouseDownEvent,
@@ -163,8 +140,6 @@ impl Shell {
         true
     }
 
-    /// The release of a press `press_top_at_rest` took: a click on what it rests on, if it rests
-    /// under the pointer still.
     pub(super) fn release_at_rest(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
         let Some(pressed) = self.rest_press.take() else {
             return;
@@ -183,8 +158,6 @@ impl Shell {
         }
     }
 
-    /// Records where the page beside drew `tab`'s tile, or its URL field as 0, `outset` past its
-    /// padding box (`framed`), for the tests.
     #[cfg(test)]
     pub(super) fn beside_framed(&self, tab: u64, outset: f32) -> impl IntoElement + use<> {
         let frames = self.beside_frames.clone();
@@ -211,9 +184,6 @@ mod tests {
         PLATE_INSET, Shell, TILE_HEIGHT, URL_FIELD_HEIGHT, URL_FIELD_TOP, recorder::Recorder,
     };
 
-    /// A window on the second of two Spaces, of two profiles, the first with favorites 10 and 11
-    /// side by side and the second with 20, from which ⌃1 has begun to slide the first Space's
-    /// page in from the left.
     fn sliding_back(
         cx: &mut TestAppContext,
     ) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
@@ -250,8 +220,6 @@ mod tests {
         (shell, host, cx)
     }
 
-    /// Steps the slide on, a frame at a time, until the frame drawn has `drawn` under `at`, in the
-    /// window, where `rest` rests.
     fn slide_until(
         shell: &Entity<Shell>,
         cx: &mut VisualTestContext,
@@ -278,8 +246,6 @@ mod tests {
         }
     }
 
-    /// A click as a trackpad's tap makes it, while the slide goes on between its press and its
-    /// release.
     fn click_mid_slide(shell: &Entity<Shell>, cx: &mut VisualTestContext, at: Point<f32>) {
         let origin = shell.read_with(cx, |shell, _| shell.sidebar_origin.get());
         let at = origin + point(px(at.x), px(at.y));
@@ -296,9 +262,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// ⌃1, from the second Space: a click mid-slide where the first Space's favorite 10 rests,
-    /// with its favorite 11 drawn there on its way in, shows 10, as it does once the slide has
-    /// settled, and never just hangs 11's tooltip (#486).
     #[gpui::test]
     fn a_click_while_spaces_slide_shows_the_favorite_at_rest(cx: &mut TestAppContext) {
         let (shell, host, cx) = sliding_back(cx);
@@ -316,9 +279,6 @@ mod tests {
         assert!(!calls.contains(&"select 11".to_string()), "{calls:?}");
     }
 
-    /// ⌃1, from the second Space: a click mid-slide where the first Space's URL field rests, at
-    /// its end, with the second Space's field drawn there on its way out, is the shown Space's, as
-    /// it is once the slide has settled (#486): with no page, it goes to that Space's field (#4542).
     #[gpui::test]
     fn a_click_while_spaces_slide_opens_the_url_field_at_rest(cx: &mut TestAppContext) {
         let (shell, host, cx) = sliding_back(cx);
@@ -328,7 +288,6 @@ mod tests {
                 URL_FIELD_TOP + URL_FIELD_HEIGHT / 2.,
             )
         });
-        // The page beside's field takes no input: under the pointer, none of the shown one's is.
         slide_until(&shell, cx, at, AtRest::Field, None);
         host.command_bars.borrow_mut().clear();
         click_mid_slide(&shell, cx, at);

@@ -1,6 +1,3 @@
-//! The favorites' tiles over the list, which scroll with it once they're taller than
-//! 40 % of the window (docs/ux-spec.md › Favorites).
-
 use std::collections::HashMap;
 
 use gpui::{
@@ -28,22 +25,15 @@ use super::{
 use crate::palette::{Palette, composite, luminance};
 use crate::tokens::shell::{TILE_TINT, TILE_TINT_LEAST};
 
-/// The most favorites a Space shows, as Arc's 12 a profile. Past it a tab doesn't become one,
-/// and a list longer already, from before or an import, is kept. A split view counts as one.
 pub(super) const MOST_FAVORITES: usize = 12;
 
 use crate::tokens::shell::SPLIT_TILE_FAVICON;
 
-/// Who shares the favorites, as Settings lists the choices. Each is the core's BC_FAVORITES_ value
-/// of the same name, which the bin checks at compile time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FavoritesScope {
-    /// The same sites in every Space, each profile opening them in its own tabs.
     Every,
-    /// The Spaces of one profile share them, as in Arc.
     #[default]
     Profile,
-    /// Every Space has its own.
     Space,
 }
 
@@ -58,8 +48,6 @@ impl FavoritesScope {
         }
     }
 
-    /// Its name under its drawing in Settings, a caption, so in sentence case on every OS as the
-    /// pane's other lines are. Space keeps its capital: it's ours.
     pub fn caption(self) -> &'static str {
         match self {
             Self::Every => "In every Space",
@@ -76,7 +64,6 @@ impl FavoritesScope {
         }
     }
 
-    /// The scope the core reports. One it doesn't know is the default.
     pub fn from_core(scope: i32) -> Self {
         Self::ALL
             .into_iter()
@@ -86,9 +73,6 @@ impl FavoritesScope {
 }
 
 impl Shell {
-    /// The favorites' tiles under the URL field, which page with their Space's page (`with_page`),
-    /// and slide to their places as tiles come, go and make room for a dragged tab. Taller
-    /// than TALL_FAVORITES of the window, they scroll with the list, under the URL field.
     pub(super) fn tiles(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let drawn = self.drawn_tiles();
         let dragged = self.tile_ghost().map(|(tab, _)| tab);
@@ -120,8 +104,6 @@ impl Shell {
         })
     }
 
-    /// A tab dragged over the favorites, as a tile where the pointer has it, over the rest of the
-    /// sidebar.
     pub(super) fn dragged_tile(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let (tab, [left, top, width]) = self.tile_ghost()?;
         if self.turning_shape().is_some() {
@@ -131,9 +113,6 @@ impl Shell {
         Some(tile.top(px(self.tiles_top() + top)).w(px(width)))
     }
 
-    /// A tab dragged across the favorites' edge, mid-turn between its row and its tile: the plate
-    /// takes the tile's size, corners and colours, the title fades over the first part of the
-    /// turn, and the favicon goes to the middle. A turn the other way reverses it.
     pub(super) fn turning_drag(&self) -> Option<impl IntoElement + use<>> {
         let (tab, [left, top, width, height, radius], turned) = self.turning_shape()?;
         let selected = tab == self.selected && self.shown_has_plate();
@@ -185,8 +164,6 @@ impl Shell {
                         .child(title(&self.palette, self.title(tab), selected)),
                 )
                 .child(icon)
-                // The ring over the rest, as the tile's border would shift the favicon in by its
-                // width.
                 .child(
                     div()
                         .absolute()
@@ -198,8 +175,6 @@ impl Shell {
         )
     }
 
-    /// The tiles in their order: the favorites, with a dragged tab out of its place, and in the
-    /// place it would go to among them.
     pub(super) fn tile_tabs(&self) -> Vec<u64> {
         let mut tabs = self.favorites.clone();
         if let Some(drag) = self.drag.as_ref().filter(|drag| drag.moving) {
@@ -211,17 +186,10 @@ impl Shell {
         tabs
     }
 
-    /// Where `count` tiles go, down from the favorites' top: each one's left, top and width, as
-    /// Arc 1.171 lays them out. The widest a row gets is the most tiles, up to TILE_COLUMNS, that
-    /// keep each TILE_MIN wide; then it takes the fewest that need no more rows, so 5 go 3 + 2
-    /// rather than 4 + 1. Every tile is as wide, a short last row starting on the left, and a
-    /// tile's left edge is on the half point.
     pub(super) fn tile_places(&self, count: usize) -> Vec<[f32; 3]> {
         tile_places_in(self.width(), count)
     }
 
-    /// Where each tile is drawn, down from the favorites' top: at its place or on its way there,
-    /// and a dragged one where the pointer has it.
     pub(super) fn drawn_tiles(&self) -> HashMap<u64, [f32; 3]> {
         let tabs = self.tile_tabs();
         let places = self.tile_places(tabs.len());
@@ -243,7 +211,6 @@ impl Shell {
         drawn
     }
 
-    /// A tab dragged over the favorites, and its tile where the pointer has it.
     fn tile_ghost(&self) -> Option<(u64, [f32; 3])> {
         let drag = self.drag.as_ref().filter(|drag| drag.moving)?;
         if !matches!(drag.to, Place::Favorite(_)) {
@@ -255,13 +222,10 @@ impl Shell {
         Some((drag.tab, [centre.x - width / 2., top, width]))
     }
 
-    /// Where the tiles and the list's top are drawn, for motion from there.
     pub(super) fn drawn(&self) -> (HashMap<u64, [f32; 3]>, f32) {
         (self.drawn_tiles(), self.drawn_list_top())
     }
 
-    /// Starts the tiles and the list's top from where they were drawn `before` to their places.
-    /// Under Reduce Motion they're in their places at once.
     pub(super) fn move_tiles(
         &mut self,
         before: (HashMap<u64, [f32; 3]>, f32),
@@ -280,7 +244,6 @@ impl Shell {
                 (from != [0.; 3]).then_some((tab, (from, now, curve)))
             })
             .collect();
-        // As the rows' (move_rows): slides over stay for the next frame to say the tiles settled.
         let clock = self.clock.clone();
         let over = |(_, start, curve): &([f32; 3], std::time::Instant, Curve)| {
             curve.at(Self::since_on(&clock, *start)).is_none()
@@ -291,9 +254,6 @@ impl Shell {
         self.list_slide = (from != 0.).then_some((from, now, curve));
     }
 
-    /// Where the Space's pages start with `count` tiles: under them, else under the URL field.
-    /// The name's line brings the block's gap over itself, so with no tiles the pages start that
-    /// far up, and the line is where the tiles' top would be.
     pub(super) fn list_top_with(&self, count: usize) -> f32 {
         let rows = self
             .tile_places(count)
@@ -302,12 +262,10 @@ impl Shell {
         LIST_TOP + rows
     }
 
-    /// Where the Space's pages start: under the tiles.
     pub(super) fn list_top(&self) -> f32 {
         self.list_top_with(self.tile_tabs().len())
     }
 
-    /// Where the Space's pages start as drawn: at list_top, or on their way there.
     pub(super) fn drawn_list_top(&self) -> f32 {
         self.list_top()
             + self.list_slide.map_or(0., |(from, start, curve)| {
@@ -317,13 +275,10 @@ impl Shell {
             })
     }
 
-    /// Whether the tiles scroll with the list, as they do while they're taller than
-    /// TALL_FAVORITES of the window.
     pub(super) fn tiles_scroll(&self) -> bool {
         self.list_top() - LIST_TOP > TALL_FAVORITES * f32::from(self.viewport.height)
     }
 
-    /// How far the tiles have gone up with the list.
     pub(super) fn tiles_scrolled(&self) -> f32 {
         match self.tiles_scroll() {
             true => -f32::from(self.list_scroll.offset().y),
@@ -331,13 +286,10 @@ impl Shell {
         }
     }
 
-    /// Where the tiles' top is drawn.
     pub(super) fn tiles_top(&self) -> f32 {
         LIST_TOP - self.tiles_scrolled()
     }
 
-    /// Where the Space's pages are drawn from: under the tiles, or under the URL field while the
-    /// tiles scroll with them.
     pub(super) fn pages_top(&self) -> f32 {
         if self.tiles_scroll() {
             LIST_TOP
@@ -346,25 +298,18 @@ impl Shell {
         }
     }
 
-    /// Where the sidebar under the tiles starts, as they're drawn.
     pub(super) fn under_tiles(&self) -> f32 {
         (self.list_top() - self.tiles_scrolled()).max(LIST_TOP)
     }
 
-    /// The room a page leaves above its rows for the tiles that scroll with it.
     pub(super) fn tiles_room(&self) -> f32 {
         self.drawn_list_top() - self.pages_top()
     }
 
-    /// The tooltip over a folder's row: its name, after a moment, hung from the row, wherever the
-    /// pointer is on it. The pointer leaving, or a drag or a menu, ends it. A tab's row and a
-    /// favorite's tile have their hover card instead, which names the tab (hover_cards.rs).
     pub(super) fn hover_tooltip(&self, row: Row, hovered: bool, cx: &mut Context<Self>) {
         let Row::Tab(tab) = row else {
             return;
         };
-        // A closed folder with tabs has its preview, which names it, in place of the tooltip, but
-        // a Live Folder's says how old its rows are.
         let live = self.live_source(tab).is_some();
         if !self.is_folder(tab) || (!live && !self.previewed(tab).is_empty()) {
             return;
@@ -386,9 +331,6 @@ impl Shell {
         self.hover_tip(tip, cx);
     }
 
-    /// Asks for `tip` from a hover handler, or ends the tooltip with none. One the pointer has come
-    /// onto is asked for after the move, since the handler of the tile it left, which ends the
-    /// tooltip, may run after this one in it.
     pub(super) fn hover_tip(&self, tip: Option<(Tip, Anchor)>, cx: &mut Context<Self>) {
         match tip {
             Some(tip) => {
@@ -399,15 +341,10 @@ impl Shell {
         }
     }
 
-    /// Keeps the frame `tab`'s tile or row is drawn in, its inside grown by its `border`, for its
-    /// tooltip and card to hang from, since GPUI gives a hover handler no bounds.
     pub(super) fn framed(&self, tab: u64, border: f32) -> impl IntoElement + use<> {
         let frames = self.tip_frames.clone();
         canvas(
             move |bounds, window, _| {
-                // GPUI draws a border at least a device pixel wide, rounding half a pixel down, so
-                // a hairline is 1 pt at 1×, where a -0.5 inset would round to none and put the
-                // frame 1 pt inside the tile.
                 let scale = window.scale_factor();
                 let drawn = match border > 0. {
                     true => ((border * scale - 0.5).ceil().max(1.)) / scale,
@@ -421,12 +358,8 @@ impl Shell {
         .inset_0()
     }
 
-    /// A favorite's tile: its favicon on a plate, or the open tab's pane for the tab shown, tinted
-    /// by its icon (`tile_look`). A click shows it, a double-click takes it back to its URL (Dia), and a
-    /// right-click shows its menu.
     fn tile(&self, tab: u64, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let selected = self.tile_shown(tab);
-        // Full for a dragged tile, which covers what it passes, and none for the others then.
         let dragging = self.dragging();
         let hover = match dragging {
             Some(dragged) => (dragged == Slot::Tab(tab)).then_some(1.),
@@ -437,7 +370,6 @@ impl Shell {
         if selected && !developer {
             self.developer_outline_gone();
         }
-        // The shown one is its pane, drawn under the icon, over the window where it's dragged.
         let fill = match (selected, dragging == Some(Slot::Tab(tab))) {
             (true, true) => self.window_fill(),
             (true, false) => gpui::transparent_black(),
@@ -499,9 +431,6 @@ impl Shell {
             .child(self.icon_drawn(tab))
     }
 
-    /// A favorite's mark in its tile's top right: what its page captures or shares, as its row's,
-    /// else a note while it plays sound (Arc animates musical notes; ours is still, as a song would
-    /// draw every frame).
     fn tile_mark(&self, tab: u64) -> Option<impl IntoElement + use<>> {
         let page = self.page(tab);
         let playing = (page.audible && !page.muted).then_some("icons/eighth-note.svg");
@@ -517,15 +446,12 @@ impl Shell {
         )
     }
 
-    /// Logs the icon `tab`'s tile draws once it's another than the one it drew, or first draws one,
-    /// as after a relaunch, so a capture waits for the frame that shows it.
     fn icon_drawn(&self, tab: u64) -> impl IntoElement + use<> {
         let (drawn, icon) = (self.tile_icons_drawn.clone(), self.page(tab).icon);
         canvas(
             move |_, _, _| {
                 let before = drawn.borrow_mut().insert(tab, icon.clone());
                 if before.map_or(!icon.is_empty(), |before| before != icon) {
-                    // check.sh reads this line.
                     let icon = if icon.is_empty() { "none" } else { &icon };
                     log!("browser: tile {tab} drawn with icon {icon}");
                 }
@@ -536,7 +462,6 @@ impl Shell {
         .inset_0()
     }
 
-    /// A left press on `tab`'s tile, which may become a drag.
     pub(super) fn pressed_tile(
         &mut self,
         tab: u64,
@@ -544,7 +469,6 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.end_hovers(cx);
-        // The first click showed it.
         if event.click_count == 2 {
             log!("browser: command back-to-pinned-url via favorite");
             return self.back_to_pinned_url(vec![self.favorite_focused(tab)], cx);
@@ -552,27 +476,21 @@ impl Shell {
         self.press_tile(tab, event.position)
     }
 
-    /// The release of a click on `tab`'s tile: it shows the tab, unless it ended a drag.
     pub(super) fn clicked_tile(&mut self, tab: u64, cx: &mut Context<Self>) {
         if self.dragged || self.dragging().is_some() {
             return;
         }
         log!("browser: command select via favorite");
-        // A split shows focused where it was focused last.
         self.select(self.favorite_focused(tab), cx);
-        // As a row's press does (show_row).
         self.browser.focus_page(cx)
     }
 
-    /// Where each tile rests, down from the favorites' top, as `drawn_tiles` has them once they
-    /// stop.
     pub(super) fn resting_tiles(&self) -> HashMap<u64, [f32; 3]> {
         let tabs = self.tile_tabs();
         let places = self.tile_places(tabs.len());
         tabs.into_iter().zip(places).collect()
     }
 
-    /// A tile's favicon.
     fn tile_icon(&self, tab: u64, cx: &App) -> gpui::Div {
         let palette = self.palette;
         div()
@@ -593,11 +511,6 @@ impl Shell {
             ))
     }
 
-    /// `tab`'s tile's fill, ring width and ring, `hover` of the way to its pointer's step. Shown,
-    /// it's the open tab's pane (pane.rs), as one flat colour, with no ring, as a plate is never an
-    /// outline (#4401), tinted by its icon's main colour where `favorite_tint` allows; in
-    /// Developer Mode, the plain pane under its outline. Not shown, it's the quiet plate with the
-    /// resting rim.
     pub(super) fn tile_look(&self, tab: u64, selected: bool, hover: f32) -> (Hsla, f32, Hsla) {
         if !selected {
             let developer = self.page(tab).developer_mode;
@@ -612,8 +525,6 @@ impl Shell {
         (fill.into(), HAIRLINE, gpui::transparent_black())
     }
 
-    /// The shown favorite's tint: its icon's main colour at the most `favorite_tint` allows over
-    /// the window shown, or None for the plain pane.
     fn tile_tint(&self, tab: u64) -> Option<Rgba> {
         let colour = (self.icon_colour(tab)).filter(|_| !self.page(tab).developer_mode)?;
         let backdrops = self.palette.over_backdrops(self.space_color());
@@ -622,7 +533,6 @@ impl Shell {
         Some(Rgba { r, g, b, a: amount })
     }
 
-    /// The shown favorite's pane under its icon, the open tab's, with its tint over it.
     fn shown_tile_pane(&self, tab: u64, hover: f32) -> gpui::Div {
         let look = Pane {
             tone: self.palette.tone,
@@ -635,20 +545,15 @@ impl Shell {
         pane(look, TILE_RADIUS, 1.).children(tint)
     }
 
-    /// How `tab`'s tile rests in the Space shown, for a test.
     #[cfg(test)]
     pub(super) fn resting_tile(&self, tab: u64) -> (Hsla, f32, Hsla) {
         self.tile_look(tab, self.tile_shown(tab), 0.)
     }
 
-    /// Whether `tab` can become a favorite of the Space shown, or is one already, below the most
-    /// it shows.
     pub(super) fn has_room_for(&self, tab: u64) -> bool {
         self.favorites.contains(&tab) || self.favorites.len() < MOST_FAVORITES
     }
 
-    /// The favorites `space` shows: its own, or its profile's. A split view is one, its first
-    /// tab's tile.
     pub(super) fn favorites_of(&self, space: &Space) -> Vec<u64> {
         let held_by = [space.id, space.profile];
         let holders = &self.favorite_holders;
@@ -665,7 +570,6 @@ impl Shell {
             .collect()
     }
 
-    /// Whether the tab shown is `tab`'s, or one of its split's for a favorite split's tile.
     pub(super) fn tile_shown(&self, tab: u64) -> bool {
         self.shown_has_plate()
             && match self.favorite_split(tab) {
@@ -674,10 +578,6 @@ impl Shell {
             }
     }
 
-    /// A favorite split's tile's middle: each tab's favicon in a segment of its own, all as wide,
-    /// each after the first behind the split row's line, so it reads as the row it was (ours: Arc's
-    /// tile isn't recorded). Three in a narrow tile take a smaller favicon. An icon the user gave
-    /// it takes their place.
     fn split_icons(&self, tabs: &[u64], width: f32, cx: &App) -> gpui::Div {
         let segment = width / tabs.len() as f32;
         let size = match segment < FAVICON_SIZE + 6. {
@@ -727,7 +627,6 @@ impl Shell {
             }))
     }
 
-    /// `tab`'s icon in a box `size` wide, as tab_icon draws it in a favicon's.
     pub(super) fn tab_icon_sized(&self, tab: u64, size: f32) -> gpui::AnyElement {
         let page = self.page(tab);
         if size >= FAVICON_SIZE || !page.icon.is_empty() {
@@ -744,7 +643,6 @@ impl Shell {
         }
     }
 
-    /// The bitmap `tab_icon_sized` draws, if it draws one.
     fn tab_bitmap_sized(&self, tab: u64, size: f32) -> Option<Bitmap> {
         if size >= FAVICON_SIZE || !self.page(tab).icon.is_empty() {
             return self.tab_bitmap_in(&self.palette, tab);
@@ -755,10 +653,7 @@ impl Shell {
         })
     }
 
-    /// What a tile draws in its middle: a favorite split's segments, unless it has an icon of its
-    /// own, else the favicon.
     fn tile_middle(&self, tab: u64, cx: &App) -> gpui::AnyElement {
-        // A split's row dragged over the favorites is its tile too.
         let panes = self.panes(tab);
         match panes.len() > 1 && self.page(tab).icon.is_empty() {
             true => {
@@ -769,8 +664,6 @@ impl Shell {
         }
     }
 
-    /// The tiles of `favorites` on the page of a Space beside the shown one's, at their places
-    /// as they show once it's shown, `selected`'s filled and ringed. They take no input.
     pub(super) fn still_tiles(
         &self,
         favorites: &[u64],
@@ -818,21 +711,12 @@ impl Shell {
     }
 }
 
-/// A tile's fill while it isn't shown, `hover` of the way to its hover fill: the ink's quiet plate
-/// in both looks, a step firmer for a tab in Developer Mode.
 pub(super) fn tile_fill(palette: &Palette, developer: bool, hover: f32) -> Hsla {
     let rest = if developer { DEVELOPER_TILE } else { TILE };
-    // The ladder's hover step over the resting plate.
     let under = rest + crate::palette::STATE_HOVERED * (1. - rest);
     palette.plate(rest + (under - rest) * hover)
 }
 
-/// How much of its icon's main `colour`, 0…1, the shown favorite lays over its pane (#4398), on
-/// each of the window's `backdrops`, the darkest and the lightest its glass has: soft, never the
-/// raw colour, and never darker than a tile not shown, so the shown one is lifted, never sunk.
-/// The icon isn't held to 3:1 from it: a tile has no text, and a favicon carries its own contrast,
-/// as YouTube's white play mark does. None where under TILE_TINT_LEAST is all that keeps the tile
-/// lifted, and the plain pane stays.
 pub(super) fn favorite_tint(
     [r, g, b]: [f32; 3],
     palette: &Palette,
@@ -850,7 +734,6 @@ pub(super) fn favorite_tint(
     crate::palette::tint(&grounds, colour, TILE_TINT, TILE_TINT_LEAST)
 }
 
-/// A favicon's square, its icon in the middle.
 fn centred() -> gpui::Div {
     div()
         .absolute()
@@ -860,7 +743,6 @@ fn centred() -> gpui::Div {
         .justify_center()
 }
 
-/// Where `count` tiles go in a sidebar `width` wide, as `Shell::tile_places` says.
 pub(super) fn tile_places_in(width: f32, count: usize) -> Vec<[f32; 3]> {
     let room = width - 2. * PLATE_INSET + TILE_GAP;
     let fit = ((room / (TILE_MIN + TILE_GAP)).floor() as usize).clamp(1, TILE_COLUMNS as usize);

@@ -1,35 +1,20 @@
-//! The model menu's content: which assistants and models the composer's model choice offers, what
-//! each row picks, and what its trigger says. The row it sits in is the command bar's (#4094); this
-//! is only what the menu says (#4394).
-
 use gpui::SharedString;
 
 use crate::shell::{MakerMark, MenuEntry};
 
-/// An agent ⌘T's ask lists (Agent task).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TaskAgent {
     pub id: SharedString,
     pub name: SharedString,
-    /// The model it runs tasks on, by name, or None for its own default.
     pub model: Option<SharedString>,
-    /// That model by id, empty for its own default: Settings' Model row.
     pub model_id: String,
-    /// Which of `models` its default is, by id, where it said: the menu's check while nothing
-    /// else is picked (Z54b).
     pub default_id: Option<String>,
-    /// The models it offers, as id and name: the one list Settings' Model row is built from.
     pub models: Vec<(String, String)>,
-    /// The effort levels each model takes, by id, as its Caps say: a model not named takes the
-    /// levels of the empty id, as a program's models all take its own.
     pub efforts: Vec<(String, Vec<&'static str>)>,
-    /// When its plan's limit resets, if it's at it.
     pub resets: Option<SharedString>,
 }
 
 impl TaskAgent {
-    /// The effort levels its model `model` takes, none where it takes none, which leaves the
-    /// effort trigger out and sends no level.
     pub fn efforts(&self, model: &str) -> &[&'static str] {
         let model = match model.is_empty() {
             true => self.default_id.as_deref().unwrap_or_default(),
@@ -42,23 +27,14 @@ impl TaskAgent {
     }
 }
 
-/// What ⌘T's ask offers, as the browser last learned it: the agents signed in, the default first,
-/// and whether it has learned which are yet.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TaskAgents {
     pub agents: Vec<TaskAgent>,
     pub known: bool,
-    /// The assistants installed but not signed in, by id and name, which the composer's model
-    /// menu offers to sign in.
     pub signed_out: Vec<(SharedString, SharedString)>,
-    /// The assistant first in the list's own order, signed in or not, by id: Settings › Agents'
-    /// mark, else the first installed. None until the browser has learned one.
     pub first: Option<SharedString>,
 }
 
-/// The accounts a thread may run on in ilo's own loop as the model menu's groups, in Models'
-/// order: each under its own name, its first model the one a thread starts on, and each model
-/// with the levels its Caps list.
 pub fn account_agents(accounts: &[crate::agents::turns::run::Account]) -> Vec<TaskAgent> {
     let agent = |account: &crate::agents::turns::run::Account| {
         let first = account.models.first();
@@ -84,10 +60,6 @@ pub fn account_agents(accounts: &[crate::agents::turns::run::Account]) -> Vec<Ta
     accounts.iter().map(agent).collect()
 }
 
-/// What the composer and Settings' `A new thread starts with` offer, from what `agents` last
-/// learned: the assistants signed in, Settings › Agents' mark first, then each account's models in
-/// ilo's own loop, under its own name, those installed but not signed in, and the one first in the
-/// list's own order.
 pub fn offered(agents: &crate::agents::Agents) -> TaskAgents {
     let listed = (agents.ask_agents().into_iter()).map(|agent| TaskAgent {
         id: agent.cli.id().into(),
@@ -114,10 +86,6 @@ pub fn offered(agents: &crate::agents::Agents) -> TaskAgents {
     }
 }
 
-/// A going thread's model menu (#4465): every assistant and account ready to take it, as the
-/// composer's menu has them, the model it runs on (`on`, by its assistant's or account's id and
-/// the model's) checked. Its next message runs on the pick, with the conversation so far; one not
-/// signed in isn't offered, and there's no way to Settings from it.
 pub fn thread_choices(
     agents: &TaskAgents,
     on: &(SharedString, String),
@@ -129,14 +97,10 @@ pub fn thread_choices(
     model_choices(&ready, Some(on), false)
 }
 
-/// The mark before the model trigger's words: the maker's of `agent`'s models, as the menu's rows
-/// have it (#4394), none for an agent that isn't one of the assistants.
 pub fn mark(agent: &TaskAgent) -> Option<MakerMark> {
     crate::agents::provider::caps(&agent.id).map(|caps| caps.mark)
 }
 
-/// The model the next task on `agent` starts on, by id, empty for its own default: the pick for
-/// it, or Settings'. A pick it no longer offers is its default, as in Settings.
 pub fn next_model(picked: Option<&(SharedString, String)>, agent: &TaskAgent) -> String {
     let picked = picked.filter(|(on, _)| *on == agent.id).map(|(_, id)| id);
     let id = picked.unwrap_or(&agent.model_id);
@@ -146,9 +110,6 @@ pub fn next_model(picked: Option<&(SharedString, String)>, agent: &TaskAgent) ->
     }
 }
 
-/// What the assistant's chip says: its name and the model the next task starts on, its default by
-/// the model it is where it said, else the assistant's own name alone, as its menu's one row has
-/// it (Z54).
 pub fn model_words(agent: &TaskAgent, id: &str) -> String {
     let id = match id.is_empty() {
         true => agent.default_id.as_deref().unwrap_or_default(),
@@ -161,25 +122,18 @@ pub fn model_words(agent: &TaskAgent, id: &str) -> String {
     }
 }
 
-/// The assistant the composer names, by id, signed in or not: the one `picked` names (Settings'
-/// `A new thread starts with`, which is what the user last started a thread with, or a pick on
-/// the menu) while it's installed or not learned yet, else the first in the list's own order.
-/// Never the first to answer a look, so one that answers later never takes the chip.
 pub fn named(agents: &TaskAgents, picked: Option<&(SharedString, String)>) -> Option<SharedString> {
     let listed = |id: &SharedString| {
         !agents.known
             || agents.agents.iter().any(|agent| agent.id == *id)
             || agents.signed_out.iter().any(|(each, _)| each == id)
     };
-    // With no assistant installed to be first, an account of ilo's own loop is, in Models' order.
     (picked.map(|(id, _)| id).filter(|id| listed(id)))
         .or(agents.first.as_ref())
         .or(agents.agents.first().map(|agent| &agent.id))
         .cloned()
 }
 
-/// The assistant a thread starts on: the one the composer names (`named`), else, while that one
-/// is at its limit, the first that isn't. None while it isn't signed in: no thread starts on it.
 pub fn starts_on<'a>(
     agents: &'a TaskAgents,
     picked: Option<&(SharedString, String)>,
@@ -192,8 +146,6 @@ pub fn starts_on<'a>(
     }
 }
 
-/// What the model chip says while no thread can start on the one the composer names: Sign In to
-/// it where it's installed but signed out, with its maker's mark, else Sign In alone.
 pub fn sign_in_words(
     agents: &TaskAgents,
     picked: Option<&(SharedString, String)>,
@@ -212,14 +164,6 @@ pub fn sign_in_words(
     }
 }
 
-/// The model menu, as its items and what each picks: each assistant by its own name, then the
-/// models it offers (`task::model_rows`), the one a thread starts on (`picked`, else Settings',
-/// else the assistant's default) checked, with no Default row; one at its limit says when it resets, and one not signed in has Sign In, which starts
-/// its own sign-in as Settings' does; then Settings › Agents while `to_settings`. Each assistant's
-/// heading is its name as Settings' page has it. Over them all a field narrows them as the user
-/// types: an assistant with no model matching goes, heading and all, as Sign In does, and Settings
-/// stays whatever is typed; a pick is still one of these rows. The composer and Settings'
-/// `A new thread starts with` both open it.
 pub fn model_choices(
     agents: &TaskAgents,
     picked: Option<&(SharedString, String)>,
@@ -231,8 +175,6 @@ pub fn model_choices(
     };
     let mut items = vec![MenuEntry::search(SEARCH_MODELS)];
     let mut picks: Vec<ModelPick> = vec![ModelPick::Nothing];
-    // The one the composer names while it's signed out comes first, as one row with its mark
-    // (Z54a), the others after it.
     let (mark, words) = sign_in_words(agents, picked);
     let first = (on.is_none())
         .then(|| named(agents, picked))
@@ -245,7 +187,6 @@ pub fn model_choices(
         });
         picks.push(ModelPick::SignIn(id.clone()));
     }
-    // Settings' name for the assistant, so the two never say it differently.
     let label = |id: &SharedString, name: &SharedString| -> SharedString {
         match crate::agents::runner::Cli::from_id(id) {
             Some(cli) => crate::settings_rows::assistant_name(cli).into(),
@@ -260,7 +201,6 @@ pub fn model_choices(
             .clone()
             .map(|resets| format!("Limit resets {resets}"));
         let checked = chosen.as_deref().filter(|_| on.as_ref() == Some(&agent.id));
-        // A provider's group, or an account's, named as its account is.
         let caps = match crate::agents::provider::caps(&agent.id) {
             Some(caps) => caps.into(),
             None => crate::agents::provider::Group {
@@ -274,7 +214,6 @@ pub fn model_choices(
             default_id: agent.default_id.clone(),
             ..Default::default()
         };
-        // Only the assistant a thread starts on has a check.
         let (ids, entries) =
             crate::agents::task::model_rows(checked.unwrap_or("\0"), caps, &listing, 0);
         for (id, entry) in ids.into_iter().zip(entries) {
@@ -304,7 +243,6 @@ pub fn model_choices(
     (items, picks)
 }
 
-/// A heading in a menu named as written, such as an assistant's name over its models.
 fn heading(title: SharedString) -> MenuEntry {
     MenuEntry {
         header: true,
@@ -312,22 +250,16 @@ fn heading(title: SharedString) -> MenuEntry {
     }
 }
 
-/// A pick on the composer's model menu.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModelPick {
-    /// A header or a line, which is never chosen.
     Nothing,
-    /// A model of an assistant, by the assistant's id and the model's, empty for its default.
     Model(SharedString, String),
-    /// Sign In under an assistant not signed in, by its id.
     SignIn(SharedString),
     Settings,
 }
 
-/// Words on the composer's choices, from the words table (Z9, A5).
 pub(crate) const SIGN_IN: &str = "Sign In";
 const SETTINGS: &str = "Settings";
-/// The model menu's search field (Z9).
 const SEARCH_MODELS: &str = "Search models";
 
 #[cfg(test)]
@@ -335,8 +267,6 @@ mod tests {
     use super::*;
     use crate::agents::provider::{PROVIDERS, caps};
 
-    /// The model trigger leads with the same mark as the menu's rows, its provider's, and none
-    /// for an agent that isn't one of the providers.
     #[test]
     fn the_triggers_mark_is_its_makers_as_the_menus_rows_have_it() {
         let agent = |id: &str| TaskAgent {

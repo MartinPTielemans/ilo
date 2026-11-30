@@ -36,7 +36,6 @@ namespace {
 using held_page_rule::Facts;
 using held_page_rule::Field;
 
-// As page_text.cc's snapshot: a page's frames and their names are far fewer.
 constexpr size_t kMaxNodes = 20000;
 constexpr base::TimeDelta kSnapshotTimeout = base::Seconds(5);
 
@@ -48,22 +47,17 @@ Field FieldOf(const autofill::FormFieldData& field, bool one_time_code) {
   };
 }
 
-// As the password manager's renderer half parsed the field's autocomplete.
 bool ParsedOneTimeCode(const autofill::FormFieldData& field) {
   return field.parsed_autocomplete() &&
          field.parsed_autocomplete()->field_type == autofill::HtmlFieldType::kOneTimeCode;
 }
 
-// Bound to the tab's id, which a closing tab's watch doesn't outlive.
 void Tell(bc_id tab, bc_held_page page) {
   if (Host().held_page) {
     Host().held_page(Host().context, tab, &page);
   }
 }
 
-// A held tab's pages, from the hold until the core lets it go. Each page it commits after the hold
-// is reported once its main frame loaded and the password manager saw its forms rendered, and
-// again once a later form or frame turns a fact true.
 class Watcher : public content::WebContentsUserData<Watcher>,
                 public content::WebContentsObserver,
                 public autofill::AutofillManager::Observer {
@@ -73,7 +67,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
   ~Watcher() override { StopAutofill(); }
 
   void Rendered(content::RenderFrameHost* frame, const std::vector<autofill::FormData>& forms) {
-    // The page the hold began on is the agent's step, never reported.
     if (!document_ || frame->GetOutermostMainFrame() != web_contents()->GetPrimaryMainFrame()) {
       return;
     }
@@ -85,7 +78,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
     }
     Learn(held_page_rule::FactsOf(fields));
     if (frame->IsInPrimaryMainFrame()) {
-      // Autofill parsed the forms by now or soon after, and says so in OnAfterFormsSeen.
       WatchAutofill(frame);
       Snapshot();
     }
@@ -98,7 +90,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
       : content::WebContentsUserData<Watcher>(*contents),
         content::WebContentsObserver(contents) {}
 
-  // What the page turned true, and a report if it was told of before and this is new.
   void Learn(const Facts& more) {
     if (held_page_rule::Add(facts_, more) && reported_) {
       Report();
@@ -119,8 +110,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
                                                .captcha = facts_.captcha}));
   }
 
-  // The names the page's frames have, for its CAPTCHA, in one snapshot at a time: one asked for
-  // while another is out is taken once that answers.
   void Snapshot() {
     if (snapshotting_) {
       again_ = true;
@@ -135,10 +124,8 @@ class Watcher : public content::WebContentsUserData<Watcher>,
 
   void Snapshotted(uint64_t document, ui::AXTreeUpdate& update) {
     snapshotting_ = false;
-    // One of the page before tells nothing of this one, which may have asked for its own since.
     if (document == document_) {
       Learn({.captcha = held_page_rule::CaptchaIn(update, BC_CAPTCHA_WORDS)});
-      // The first report waits for the snapshot, so it says all three.
       if (!reported_) {
         Report();
       }
@@ -149,7 +136,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
   }
 
   void WatchAutofill(content::RenderFrameHost* frame) {
-    // As the base class, where GetAutofillManager is public; ContentAutofillDriver hides it.
     autofill::AutofillDriver* driver =
         autofill::ContentAutofillDriver::GetForRenderFrameHost(frame);
     if (!driver || manager_ == &driver->GetAutofillManager()) {
@@ -168,7 +154,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
     }
   }
 
-  // Autofill's forms take in the fields of the page's frames.
   void LearnAutofill(const autofill::AutofillManager& manager) {
     std::vector<Field> fields;
     manager.ForEachCachedForm([&](const autofill::FormStructure& form) {
@@ -180,7 +165,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
     Learn(held_page_rule::FactsOf(fields));
   }
 
-  // autofill::AutofillManager::Observer:
   void OnAfterFormsSeen(autofill::AutofillManager& manager,
                         base::span<const autofill::FormGlobalId> updated_forms,
                         base::span<const autofill::FormGlobalId> removed_forms) override {
@@ -195,7 +179,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
     }
   }
 
-  // content::WebContentsObserver:
   void PrimaryPageChanged(content::Page& page) override {
     StopAutofill();
     ++document_;
@@ -204,7 +187,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
     again_ = false;
   }
 
-  // A frame that loads after the page was reported may be a CAPTCHA's.
   void DidFinishLoad(content::RenderFrameHost* frame, const GURL& url) override {
     if (reported_ && !facts_.captcha && !frame->IsInPrimaryMainFrame() &&
         frame->GetOutermostMainFrame() == web_contents()->GetPrimaryMainFrame()) {
@@ -212,7 +194,6 @@ class Watcher : public content::WebContentsUserData<Watcher>,
     }
   }
 
-  // The pages the tab committed since the hold: 0 is the one it began on.
   uint64_t document_ = 0;
   Facts facts_;
   bool reported_ = false;
@@ -226,7 +207,7 @@ class Watcher : public content::WebContentsUserData<Watcher>,
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(Watcher);
 
-}  // namespace
+}
 
 void Watch(bc_id tab) {
   if (content::WebContents* contents = Tab::FromId(tab)) {
@@ -247,4 +228,4 @@ void FormsRendered(content::RenderFrameHost* frame, const std::vector<autofill::
   }
 }
 
-}  // namespace browser_core::held_page
+}

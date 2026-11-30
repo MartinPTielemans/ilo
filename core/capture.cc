@@ -44,7 +44,6 @@ namespace browser_core {
 
 namespace {
 
-// A PNG's size, from its header, which DevTools' screenshot doesn't otherwise give.
 gfx::Size PngSize(const std::vector<uint8_t>& png) {
   if (png.size() < 24) {
     return gfx::Size();
@@ -55,8 +54,6 @@ gfx::Size PngSize(const std::vector<uint8_t>& png) {
   return gfx::Size(read(16), read(20));
 }
 
-// A picture of a page for a window that shows it elsewhere, in sRGB, as the PNGs are, and in the
-// BGRA order GPUI draws, so the app reads it as it is.
 struct Pixels {
   std::vector<uint8_t> bgra;
   int width = 0;
@@ -75,8 +72,6 @@ std::optional<Pixels> ToPixels(const SkBitmap& bitmap) {
   return pixels;
 }
 
-// The size a picture |whole| pixels big takes to fit |at_most|, its shape kept: never bigger than
-// it is, and |whole| for an empty |at_most|.
 gfx::Size Fitted(gfx::Size whole, gfx::Size at_most) {
   if (at_most.IsEmpty() || whole.IsEmpty()) {
     return whole;
@@ -88,7 +83,6 @@ gfx::Size Fitted(gfx::Size whole, gfx::Size at_most) {
   return gfx::Size(std::max(fitted.width(), 1), std::max(fitted.height(), 1));
 }
 
-// The picture of a page in the system's engine, which gives a PNG, scaled to fit |at_most|.
 std::optional<Pixels> PngToPixels(gfx::Size at_most, std::optional<std::vector<uint8_t>> png) {
   if (!png) {
     return std::nullopt;
@@ -106,8 +100,6 @@ std::optional<Pixels> PngToPixels(gfx::Size at_most, std::optional<std::vector<u
   return ToPixels(bitmap);
 }
 
-// The width, in DIPs, of a page's scrollbar across a side |side| long, or 0 where leaving it out
-// would leave too little of the page. The web's theme's, as the system's is another width.
 int ScrollbarSize(int side) {
   const int size = std::ceil(
       ui::NativeTheme::GetInstanceForWeb()
@@ -127,21 +119,17 @@ void Pictured(bc_id tab, uint64_t request, std::optional<Pixels> pixels) {
   }
 }
 
-// No picture, told from a task of its own, so the app never hears inside its own bc_tab_picture,
-// which it calls while updating the window that asked (#364).
 void NoPicture(bc_id tab, uint64_t request) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&Pictured, tab, request, std::nullopt));
 }
 
-// Made on a worker, as a page's picture is millions of pixels, and told from a task of its own.
 void PictureOnWorker(bc_id tab, uint64_t request, base::OnceCallback<std::optional<Pixels>()> make) {
   base::ThreadPool::PostTaskAndReplyWithResult(FROM_HERE, {base::TaskPriority::USER_BLOCKING},
                                                std::move(make),
                                                base::BindOnce(&Pictured, tab, request));
 }
 
-// Copies the page's last frame, or with |wait| its next one when it has none yet.
 void CopyPage(base::WeakPtr<content::WebContents> contents,
               bc_id tab,
               uint64_t request,
@@ -152,33 +140,19 @@ void CopyPage(base::WeakPtr<content::WebContents> contents,
     NoPicture(tab, request);
     return;
   }
-  // The compositor's last frame, at the display's scale, made the app's on a worker: a page in a
-  // big window is millions of pixels, which the UI thread, drawing the page's next frames, has no
-  // time for. A PNG would take longer still, made here and read in the app. A small one the
-  // compositor scales as it copies, so it costs only its own pixels. It leaves out the strips at
-  // the right and bottom edges where a page's scrollbars go, as Chrome's tab thumbnails do: a
-  // scrollbar looks out of place in a picture.
   gfx::Rect copied(view->GetViewBounds().size());
   copied.Inset(
       gfx::Insets::TLBR(0, 0, ScrollbarSize(copied.height()), ScrollbarSize(copied.width())));
   const gfx::Size whole = gfx::ScaleToCeiledSize(copied.size(), view->GetDeviceScaleFactor());
   const gfx::Size fitted = Fitted(whole, at_most);
-  // A hidden page's view gives up its compositor on the Mac, so nothing draws it and a copy waits
-  // for a frame that never comes. Held as captured, still hidden to the page, as Chrome holds a
-  // background tab for its preview, it draws once unseen, until the copy answers. A page still on
-  // screen is held so too: a switch keeps the page it left there until the new one draws (the
-  // Mac's window_views.mm), and one that leaves during the copy would otherwise give up its
-  // compositor as it goes, and the copy come back empty (#1658). Off the Mac a page no window
-  // shows is out of every window, with no compositor at all, so it's held hidden in its tab's
-  // window too.
   base::ScopedClosureRunner held;
   if (!view->IsShowing()) {
     Window* window = Window::Holding(tab);
     held = platform::DrawUnseen(window ? window->widget() : nullptr, contents->GetNativeView());
   }
   base::ScopedClosureRunner drawing =
-      contents->IncrementCapturerCount(gfx::Size(), /*stay_hidden=*/true,
-                                       /*stay_awake=*/false, /*is_activity=*/false);
+      contents->IncrementCapturerCount(gfx::Size(), true,
+                                       false, false);
   view->CopyFromSurface(
       copied, fitted == whole ? gfx::Size() : fitted, base::TimeDelta(),
       base::BindOnce(
@@ -190,9 +164,6 @@ void CopyPage(base::WeakPtr<content::WebContents> contents,
               PictureOnWorker(tab, request, base::BindOnce(&ToPixels, result->bitmap));
               return;
             }
-            // A page that has just loaded may have drawn no frame yet, as on Windows (#2190): its
-            // next frame is copied, the page held drawing until then. Once, so a page that never
-            // draws answers with no picture.
             if (!wait || !contents) {
               NoPicture(tab, request);
               return;
@@ -205,20 +176,17 @@ void CopyPage(base::WeakPtr<content::WebContents> contents,
                     NoPicture(tab, request);
                     return;
                   }
-                  // Its view looked up again, as a navigation can replace it.
-                  CopyPage(contents, tab, request, at_most, /*wait=*/false);
+                  CopyPage(contents, tab, request, at_most, false);
                 },
                 contents, tab, request, at_most, std::move(held), std::move(drawing)));
           },
           contents, tab, request, at_most, wait, std::move(held), std::move(drawing)));
 }
 
-}  // namespace
+}
 
 void PicturePage(content::WebContents* contents, uint64_t request, gfx::Size at_most) {
   const bc_id tab = Tab::IdOf(contents);
-  // A page in the system's engine has nothing in Chromium's compositor: WebKit's snapshot of its
-  // view stands for it, as for bc_tab_capture.
   Tab* owner = Tab::FromWebContents(contents);
   if (platform::SystemPage* page = owner ? owner->system_page() : nullptr) {
     page->Snapshot(base::BindOnce(
@@ -229,7 +197,7 @@ void PicturePage(content::WebContents* contents, uint64_t request, gfx::Size at_
         tab, request, at_most));
     return;
   }
-  CopyPage(contents->GetWeakPtr(), tab, request, at_most, /*wait=*/true);
+  CopyPage(contents->GetWeakPtr(), tab, request, at_most, true);
 }
 
 PageCapture::PageCapture(content::WebContents* contents)
@@ -249,7 +217,6 @@ void PageCapture::ElementAt(gfx::PointF point) {
 
 void PageCapture::AskElementAt(gfx::PointF point) {
   asking_ = true;
-  // Read where the page has scrolled with each question, as the user may scroll while capturing.
   Send("Page.getLayoutMetrics", base::DictValue(),
        base::BindOnce(&PageCapture::HitTest, weak_factory_.GetWeakPtr(), point, Zoom()));
 }
@@ -260,7 +227,6 @@ void PageCapture::HitTest(gfx::PointF point, double zoom, const base::DictValue*
     Answer(point, gfx::RectF());
     return;
   }
-  // DevTools' hit test takes the page's CSS pixels from the top of the document.
   const double x = point.x() / zoom + viewport->FindDouble("pageX").value_or(0);
   const double y = point.y() / zoom + viewport->FindDouble("pageY").value_or(0);
   Send("DOM.getNodeForLocation",
@@ -290,8 +256,6 @@ void PageCapture::Box(gfx::PointF point, double zoom, const base::DictValue* nod
                capture->Answer(point, gfx::RectF());
                return;
              }
-             // The border's quad, in the view's CSS pixels, is a rectangle unless the page
-             // transforms it, so its bounds are what the user sees highlighted.
              double left = (*quad)[0].GetIfDouble().value_or(0), right = left;
              double top = (*quad)[1].GetIfDouble().value_or(0), bottom = top;
              for (size_t i = 2; i < 8; i += 2) {
@@ -310,8 +274,6 @@ void PageCapture::Box(gfx::PointF point, double zoom, const base::DictValue* nod
 
 void PageCapture::Answer(gfx::PointF point, gfx::RectF box) {
   asking_ = false;
-  // Every answer goes to the app, as one for a point the pointer just left is closer than none
-  // while it keeps moving.
   if (Host().tab_element_box) {
     Host().tab_element_box(Host().context, Tab::IdOf(&GetWebContents()), point.x(), point.y(),
                            bc_rect{box.x(), box.y(), box.width(), box.height()});
@@ -322,8 +284,6 @@ void PageCapture::Answer(gfx::PointF point, gfx::RectF box) {
 }
 
 void PageCapture::Capture(uint64_t request, bool full_page, gfx::RectF rect) {
-  // A page in the system's engine has nothing in Chromium's compositor or its DevTools: WebKit
-  // draws its whole view, and nothing else.
   Tab* tab = Tab::FromWebContents(&GetWebContents());
   if (platform::SystemPage* page = tab ? tab->system_page() : nullptr) {
     if (full_page || !rect.IsEmpty()) {
@@ -344,8 +304,6 @@ void PageCapture::Capture(uint64_t request, bool full_page, gfx::RectF rect) {
     Captured(request, std::nullopt);
     return;
   }
-  // The compositor's last frame, which is what the user saw when they chose, at the display's
-  // scale, as the output size left empty keeps it.
   view->CopyFromSurface(gfx::ToEnclosingRect(rect), gfx::Size(), base::TimeDelta(),
                         base::BindOnce(&PageCapture::CopiedSurface, weak_factory_.GetWeakPtr(),
                                        request));
@@ -354,8 +312,6 @@ void PageCapture::Capture(uint64_t request, bool full_page, gfx::RectF rect) {
 void PageCapture::CopiedSurface(uint64_t request, const content::CopyFromSurfaceResult& result) {
   std::optional<std::vector<uint8_t>> png;
   if (result.has_value() && !result->bitmap.drawsNothing()) {
-    // The frame is in the display's colour space, and the PNG has no profile, so it reads as sRGB,
-    // in capture mode's picture and wherever it's pasted: converted, it keeps the page's colours.
     SkBitmap bitmap = result->bitmap;
     if (bitmap.colorSpace() && !bitmap.colorSpace()->isSRGB()) {
       SkBitmap srgb;
@@ -364,7 +320,7 @@ void PageCapture::CopiedSurface(uint64_t request, const content::CopyFromSurface
         bitmap = srgb;
       }
     }
-    png = gfx::PNGCodec::EncodeBGRASkBitmap(bitmap, /*discard_transparency=*/true);
+    png = gfx::PNGCodec::EncodeBGRASkBitmap(bitmap, true);
   }
   Captured(request, std::move(png));
 }
@@ -375,8 +331,6 @@ void PageCapture::Screenshot(uint64_t request, const base::DictValue* result) {
 }
 
 void PageCapture::Captured(uint64_t request, std::optional<std::vector<uint8_t>> png) {
-  // Posted, so the app never hears inside its own bc_tab_capture, which it calls while updating the
-  // window that asked: a page that can't be captured would answer at once.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&PageCapture::ReportCaptured, weak_factory_.GetWeakPtr(), request,
                                 std::move(png)));
@@ -402,7 +356,6 @@ void PageCapture::Send(const char* method, base::DictValue params, Reply reply) 
   if (!agent_host_) {
     scoped_refptr<content::DevToolsAgentHost> host =
         content::DevToolsAgentHost::GetOrCreateFor(&GetWebContents());
-    // The profile's policy may keep DevTools from the page, which leaves it without Capture too.
     if (!host || !host->AttachClient(this)) {
       std::move(reply).Run(nullptr);
       return;
@@ -423,7 +376,6 @@ void PageCapture::Send(const char* method, base::DictValue params, Reply reply) 
 }
 
 void PageCapture::Detach() {
-  // Answers still owed go unanswered: the app asked to end, or the tab is closing.
   replies_.clear();
   if (scoped_refptr<content::DevToolsAgentHost> host = std::move(agent_host_)) {
     host->DetachClient(this);
@@ -436,7 +388,6 @@ void PageCapture::DispatchProtocolMessage(content::DevToolsAgentHost* agent_host
       std::string_view(reinterpret_cast<const char*>(message.data()), message.size()),
       base::JSON_PARSE_RFC);
   std::optional<int> id = dict ? dict->FindInt("id") : std::nullopt;
-  // Events, which the client doesn't ask for, have no id.
   if (!id) {
     return;
   }
@@ -451,7 +402,6 @@ void PageCapture::DispatchProtocolMessage(content::DevToolsAgentHost* agent_host
 
 void PageCapture::AgentHostClosed(content::DevToolsAgentHost* agent_host) {
   agent_host_ = nullptr;
-  // The page's renderer went: what was asked is answered as nothing, so the app isn't left waiting.
   base::flat_map<int, Reply> replies = std::move(replies_);
   replies_.clear();
   for (auto& [id, reply] : replies) {
@@ -465,4 +415,4 @@ double PageCapture::Zoom() {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PageCapture);
 
-}  // namespace browser_core
+}

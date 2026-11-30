@@ -1,9 +1,3 @@
-//! A thread's trace shows work from the moment the user sends (#4527): the stretch's head stands
-//! at once, its time counts from the send, and Thinking stands under its last step while the
-//! model works between steps, gone once a step comes, the model writes or the turn ends. Each
-//! road's run is written in its own event shapes and read by its own reader: Claude's stream,
-//! Codex's notifications, and the deltas of ilo's own loop.
-
 use std::time::Instant;
 
 use super::*;
@@ -12,8 +6,6 @@ use crate::agents::model::{Caps, Delta, Part, Stop};
 use crate::agents::task::{Line, Trace, TraceItem};
 use crate::agents::turns::{Step, Turns};
 
-/// One road's run, what its model says between two steps and as it ends, as its reader hands it
-/// on.
 #[derive(Clone, Copy, Debug)]
 enum Road {
     Claude,
@@ -60,7 +52,6 @@ fn codex(lines: &[Value]) -> Vec<Out> {
         .collect()
 }
 
-/// The loop's outs of one model call that streams `deltas`.
 fn looped(deltas: Vec<Delta>) -> Vec<Out> {
     let mut turns = Turns::new(Caps::plain(100_000), "Work.".into(), Vec::new(), None, 100);
     let steps = turns.say(vec![Part::Text("Which tabs are open?".into())], false);
@@ -75,7 +66,6 @@ fn looped(deltas: Vec<Delta>) -> Vec<Out> {
         .flat_map(|delta| turns.delta(turn, delta, now))
         .filter_map(|step| match step {
             Step::Out(out) => Some(out),
-            // As its run says it (turns/run.rs); a failure here is none of these runs'.
             Step::Ended(_) => Some(Out::Ended(None)),
             _ => None,
         })
@@ -83,19 +73,16 @@ fn looped(deltas: Vec<Delta>) -> Vec<Out> {
 }
 
 impl Road {
-    /// As the model starts a call: what it writes before its words come.
     fn starts(self) -> Vec<Out> {
         match self {
             Road::Claude => claude(&[json!({ "type": "stream_event",
                 "event": { "type": "message_start", "message": {} } })]),
-            // Codex says nothing as its turn starts.
             Road::Codex => codex(&[json!({ "method": "turn/started",
                 "params": { "turn": { "id": "u1" } } })]),
             Road::Loop => looped(Vec::new()),
         }
     }
 
-    /// Its words between two steps, and its next call.
     fn between(self) -> Vec<Out> {
         let words = "Looking at the tabs.";
         match self {
@@ -118,7 +105,6 @@ impl Road {
         }
     }
 
-    /// Its answer, which ends the turn.
     fn ends(self) -> Vec<Out> {
         let words = "There are two tabs.";
         match self {
@@ -145,7 +131,6 @@ fn says(agents: &Entity<Agents>, agent: &str, outs: Vec<Out>, cx: &mut TestAppCo
     }
 }
 
-/// The thread calls a tool: its step, under way until `answer` ends it.
 fn begin(agents: &Entity<Agents>, agent: &str, id: u64, cx: &mut TestAppContext) {
     let (reply, _) = mpsc::channel();
     let call = Call {
@@ -161,7 +146,6 @@ fn begin(agents: &Entity<Agents>, agent: &str, id: u64, cx: &mut TestAppContext)
     cx.run_until_parked();
 }
 
-/// The call `id`'s answer has gone back to the thread: its step is done.
 fn answer(agents: &Entity<Agents>, agent: &str, id: u64, cx: &mut TestAppContext) {
     let answered = Event::Answered {
         agent: agent.into(),
@@ -175,7 +159,6 @@ fn answer(agents: &Entity<Agents>, agent: &str, id: u64, cx: &mut TestAppContext
     agents.update(cx, |agents, cx| agents.handle(answered, cx));
 }
 
-/// A step that starts and is done.
 fn step(agents: &Entity<Agents>, agent: &str, id: u64, cx: &mut TestAppContext) {
     begin(agents, agent, id, cx);
     answer(agents, agent, id, cx);
@@ -187,7 +170,6 @@ fn lines(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) -> Vec<L
     })
 }
 
-/// The turn's stretch, the last trace of the conversation.
 fn stretch(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) -> Trace {
     let lines = lines(agents, agent, cx);
     (lines.iter().rev())
@@ -205,9 +187,6 @@ fn thinks(trace: &Trace) -> bool {
         .any(|item| matches!(item, TraceItem::Thinking))
 }
 
-/// On each road: the head stands from the send and counts from it, Thinking sits under the
-/// last step in each gap between steps and goes as the next lands or the model writes, and
-/// once the turn is over nothing thinks.
 #[gpui::test]
 fn the_stretch_heads_from_the_send_and_thinks_between_steps(cx: &mut TestAppContext) {
     for road in ROADS {
@@ -215,7 +194,6 @@ fn the_stretch_heads_from_the_send_and_thinks_between_steps(cx: &mut TestAppCont
         let before = Instant::now();
         let agent = start(&agents, "Which tabs are open?", cx);
         let sent = Instant::now();
-        // At the send: the head, counting from it, and Thinking under it.
         let head = stretch(&agents, &agent, cx);
         assert!(head.running && head.took.is_none(), "{road:?}: {head:?}");
         let started = head.started.expect("its time");
@@ -230,8 +208,6 @@ fn the_stretch_heads_from_the_send_and_thinks_between_steps(cx: &mut TestAppCont
             "{road:?}: a call's start"
         );
 
-        // The first step takes Thinking's place while it's under way, and the head keeps the
-        // send's time.
         begin(&agents, &agent, 1, cx);
         let first = stretch(&agents, &agent, cx);
         assert!(!thinks(&first), "{road:?}: under way: {first:?}");
@@ -243,14 +219,12 @@ fn the_stretch_heads_from_the_send_and_thinks_between_steps(cx: &mut TestAppCont
             "{road:?}: the first step moved it"
         );
         assert_eq!(first.steps(), 1, "{road:?}: {first:?}");
-        // Done, with nothing under way: Thinking, under it.
         assert_eq!(
             first.items.last(),
             Some(&TraceItem::Thinking),
             "{road:?}: nothing shows the model works"
         );
 
-        // Its words and its next call, then the second step: Thinking under the last alone.
         says(&agents, &agent, road.between(), cx);
         step(&agents, &agent, 2, cx);
         let second = stretch(&agents, &agent, cx);
@@ -266,7 +240,6 @@ fn the_stretch_heads_from_the_send_and_thinks_between_steps(cx: &mut TestAppCont
         );
         assert_eq!(second.started, Some(started), "{road:?}");
 
-        // The answer ends it: no Thinking, and the head is over.
         says(&agents, &agent, road.ends(), cx);
         let done = stretch(&agents, &agent, cx);
         assert!(!done.running && done.took.is_some(), "{road:?}: {done:?}");
@@ -274,14 +247,12 @@ fn the_stretch_heads_from_the_send_and_thinks_between_steps(cx: &mut TestAppCont
     }
 }
 
-/// While the model writes, its words are the work: Thinking goes as they come.
 #[gpui::test]
 fn thinking_goes_while_the_model_writes(cx: &mut TestAppContext) {
     let (agents, _) = ready(Some(fake_cli("from-send-writes")), cx);
     let agent = start(&agents, "Which tabs are open?", cx);
     step(&agents, &agent, 1, cx);
     assert!(thinks(&stretch(&agents, &agent, cx)));
-    // Claude's stream, its first words.
     let piece = |event: Value| json!({ "type": "stream_event", "event": event });
     says(
         &agents,
@@ -298,7 +269,6 @@ fn thinking_goes_while_the_model_writes(cx: &mut TestAppContext) {
     assert!(!thinks(&stretch(&agents, &agent, cx)), "it writes");
 }
 
-/// A reply's stretch counts from the reply, not from the step that follows it.
 #[gpui::test]
 fn a_replys_stretch_counts_from_the_reply(cx: &mut TestAppContext) {
     let (agents, _) = ready(Some(fake_cli("from-send-reply")), cx);
@@ -316,8 +286,6 @@ fn a_replys_stretch_counts_from_the_reply(cx: &mut TestAppContext) {
     assert!(before <= started && started <= sent, "{started:?}");
 }
 
-/// Before the agent names it, the header holds the request's first line, so the name takes its
-/// place on the same one line.
 #[gpui::test]
 fn the_title_before_the_name_is_the_requests_first_line(cx: &mut TestAppContext) {
     let (agents, _) = ready(Some(fake_cli("from-send-title")), cx);

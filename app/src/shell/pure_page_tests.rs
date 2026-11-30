@@ -1,7 +1,3 @@
-//! With the sidebar hidden the page is the whole window: no rim, no rounded corners, and the strip
-//! that brings the sidebar back is the window's resize edge, which the core leaves to the UI over
-//! the page.
-
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -21,7 +17,6 @@ use crate::agents::task::Dot;
 
 const VIEWPORT: Size<Pixels> = size(px(1000.), px(700.));
 
-/// A window's shell, not drawn, showing tab 10 in Space 1, the window `VIEWPORT`.
 fn shell(cx: &mut TestAppContext) -> Entity<Shell> {
     let host = Rc::new(Recorder::default());
     let shell = cx.new(|cx| Shell::new(host, cx));
@@ -36,7 +31,6 @@ fn shell(cx: &mut TestAppContext) -> Entity<Shell> {
     shell
 }
 
-/// ⌘S, the sidebar's motion done.
 fn toggle(shell: &Entity<Shell>, cx: &mut TestAppContext) {
     shell.update(cx, |shell, cx| {
         shell.toggle_sidebar(cx);
@@ -85,7 +79,6 @@ fn hidden_the_page_is_the_whole_window_and_shown_it_has_its_rim_back(cx: &mut Te
     );
 }
 
-/// The rim and the corners go with the sidebar's motion, not on a clock of their own.
 #[gpui::test]
 fn the_rim_and_the_corners_go_with_the_sidebar(cx: &mut TestAppContext) {
     let shell = shell(cx);
@@ -102,12 +95,10 @@ fn the_rim_and_the_corners_go_with_the_sidebar(cx: &mut TestAppContext) {
             0. < rim && rim < CARD_INSET,
             "halfway, the rim is {rim}, not between none and {CARD_INSET}"
         );
-        // Each read is on the real clock the motion runs on, a little later than the last.
         let near = |a: f32, b: f32| (a - b).abs() < 0.05;
         let top = f32::from(frame.top());
         assert!(near(top, rim), "the card's top {top} isn't its rim {rim}");
         let left = f32::from(frame.left());
-        // The edge crosses the window in a tenth of a second, so it gets a point.
         let edge = shell.card_left();
         assert!(
             (left - edge).abs() < 1.,
@@ -120,7 +111,6 @@ fn the_rim_and_the_corners_go_with_the_sidebar(cx: &mut TestAppContext) {
     });
 }
 
-/// A Little window has no sidebar to hide, and keeps its rim and corners.
 #[gpui::test]
 fn a_little_window_keeps_its_rim(cx: &mut TestAppContext) {
     let main = shell(cx);
@@ -131,7 +121,6 @@ fn a_little_window_keeps_its_rim(cx: &mut TestAppContext) {
         shell.set_selected(10, cx);
         shell.viewport = VIEWPORT;
     });
-    // Its top is under its bar.
     let (frame, radius) = frame(&little, cx);
     assert_eq!(radius, CARD_RADIUS);
     assert_eq!(f32::from(frame.left()), CARD_INSET);
@@ -161,8 +150,6 @@ fn a_full_screen_page_is_the_window_without_its_panel(cx: &mut TestAppContext) {
     assert_eq!(panel, None, "a full-screen page left its side panel");
 }
 
-/// With the sidebar hidden a side panel still shows, at the window's right edge, the gap between
-/// it and the page kept.
 #[gpui::test]
 fn a_side_panel_shows_at_the_window_s_edge_with_the_sidebar_hidden(cx: &mut TestAppContext) {
     let shell = shell(cx);
@@ -176,8 +163,6 @@ fn a_side_panel_shows_at_the_window_s_edge_with_the_sidebar_hidden(cx: &mut Test
     assert_eq!(panel.left() - page.right(), px(CARD_INSET));
 }
 
-/// A split's outer pages reach the window's edges, the gaps between them kept, and its handles,
-/// which sit in the rim over the card, go as they do in full screen.
 #[gpui::test]
 fn a_split_reaches_the_window_s_edges_with_its_gaps(cx: &mut TestAppContext) {
     let shell = shell(cx);
@@ -215,8 +200,6 @@ fn a_split_reaches_the_window_s_edges_with_its_gaps(cx: &mut TestAppContext) {
     assert_eq!(handles(&shell, cx), 0, "the hidden split kept its handles");
 }
 
-/// The Library opened over the hidden sidebar brings the rim back as the sidebar's would, and
-/// closed it goes again.
 #[gpui::test]
 fn the_library_brings_the_rim_back_while_it_shows(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
@@ -234,8 +217,6 @@ fn the_library_brings_the_rim_back_while_it_shows(cx: &mut TestAppContext) {
     assert_eq!(frame(&shell, cx), (whole_window(), 0.));
 }
 
-/// The strip that brings the hidden sidebar out is the window's resize edge, 3 points wide: what
-/// the core leaves to the UI over a page reaching the window's side.
 #[gpui::test]
 fn the_reveal_strip_is_the_resize_edge(cx: &mut TestAppContext) {
     let (shell, _) = shell_with(cx, &[], &[1], Default::default());
@@ -245,7 +226,6 @@ fn the_reveal_strip_is_the_resize_edge(cx: &mut TestAppContext) {
         cx.executor().advance_clock(REVEAL_WAIT * 2);
         shell.read_with(cx, |shell, _| shell.revealed)
     };
-    // Out of the strip, then down it.
     assert!(!to(&shell, 400., 300., cx));
     assert!(!to(&shell, 4., 300., cx));
     assert!(!to(&shell, 4., 304., cx), "4 points in brought it out");
@@ -254,7 +234,6 @@ fn the_reveal_strip_is_the_resize_edge(cx: &mut TestAppContext) {
     assert!(to(&shell, 2., 304., cx), "2 points in didn't bring it out");
 }
 
-/// A task turning to wait on the user moves nothing on the page.
 #[gpui::test]
 fn a_waiting_task_leaves_the_page_where_it_is(cx: &mut TestAppContext) {
     let shell = shell(cx);
@@ -270,7 +249,6 @@ fn a_waiting_task_leaves_the_page_where_it_is(cx: &mut TestAppContext) {
     assert_eq!(before, (whole_window(), 0.));
 }
 
-/// A drawn window with Developer Mode on for its tab 1, the sidebar hidden or not.
 fn developer_window(
     hidden: bool,
     cx: &mut TestAppContext,
@@ -296,8 +274,6 @@ fn developer_window(
     (shell, cx)
 }
 
-/// Developer Mode's outline is the shown tab's row's, in the sidebar: with it hidden, nothing on
-/// the page has one.
 #[gpui::test]
 fn developer_mode_outlines_nothing_with_the_sidebar_hidden(cx: &mut TestAppContext) {
     let (docked, cx) = developer_window(false, cx);
@@ -312,9 +288,6 @@ fn developer_mode_outlines_nothing_with_the_sidebar_hidden(cx: &mut TestAppConte
     assert_eq!(drawn, None, "an outline drew with the sidebar hidden");
 }
 
-/// A press in the strip at the hidden sidebar's edge leaves the page the keyboard it had: the strip
-/// brings the sidebar out on hover, and the host's move of the keyboard to the UI with the press is
-/// undone. A press in the UI past it takes the keyboard, as any does.
 #[gpui::test]
 fn a_press_in_the_edge_strip_leaves_the_page_the_keyboard(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());

@@ -11,4 +11,4 @@ std::optional<KeychainItem> KeychainItemFor(
   return KeychainItem{.service = name + " Safe Storage", .account = name};
 }
 
-}  // namespace browser_core
+}

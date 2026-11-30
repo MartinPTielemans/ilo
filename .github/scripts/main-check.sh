@@ -1,29 +1,4 @@
 #!/bin/bash
-# The verdicts of the full checks (check-linux.yml, check-windows.yml, check-mac.yml), which run each
-# night and when the integrator dispatches them on main after a merge train (#871).
-#
-# `main-check.sh seen` writes seen=true to GITHUB_OUTPUT when another run of this workflow on this
-# branch already checked this commit, so a night with no new merge costs no runner. A run checked
-# it when its job named "check", the one with the default runs, or its build job, failed past its
-# "Engine" step, or each check job passed with its "Runs" step done: one with no engine for the
-# commit, or cancelled, checked nothing.
-#
-# `main-check.sh rerun`, in a re-run's check job, fails when an earlier attempt of this run's check
-# or build jobs failed past its "Engine" step, or passed with a failure in its annotations, as the
-# windows-2025 night's steps leave one. A run's page, summary and conclusion are its last attempt's,
-# and each attempt's artifact has the same name, so a re-run's pass would show over that failure, as
-# run 41574039797's attempt 2 did over attempt 1 failing spaces (#1589). A new run checks again
-# instead.
-#
-# `main-check.sh report <result> <found>` keeps one open issue per workflow, "<workflow> fails on
-# main": a run that fails opens it, or comments on it if it's open, and one that passes with an
-# engine found (<found> true) closes it. Other results, such as cancelled, leave it as it is.
-# A run of check.sh that fails this verdict and the one before it on main, the night's or a
-# train's, gets an issue of its own, "<workflow>: the <run> run fails on main twice running": fixed,
-# the next verdict that passes closes it, and otherwise app/check/quarantine.<os> names it within
-# the hour, or Check scripts fails (app/check/quarantine.sh lint) (#2197). A quarantined failure is a
-# warning, not an error, so it counts for neither.
-# MAIN_CHECK_DRY=1 prints the issues it would write instead.
 set -euo pipefail
 repo=$GITHUB_REPOSITORY
 runs=$GITHUB_SERVER_URL/$repo/actions/runs
@@ -38,16 +13,9 @@ gh() {
   fi
 }
 
-# The jobs with the default runs: the one named "check", or the Mac's and Windows' "check 1/3" and
-# so on, which they're dealt across (#2618, #3917). CHECK_ON names the runner a run beside the
-# gate's says it ran on, such as " on windows-2025" (check-windows.yml, #3011), so its runs and the
-# gate's are each other's to skip for, never one for the other.
 defaults='[.jobs[] | select(.name == "check'"${CHECK_ON:-}"'" or (.name | test("^check [0-9]+/[0-9]+'"${CHECK_ON:-}"'$")))]'
-# The job that builds the app they run, before them: one that fails leaves them skipped (#3917).
 built='[.jobs[] | select(.name == "build'"${CHECK_ON:-}"'")]'
 
-# Whether run $1 checked its commit: one of its default jobs, or its build job, failed past its
-# "Engine" step, or each default job passed with its "Runs" step done.
 checked() {
   gh api "repos/$repo/actions/runs/$1/jobs" --jq "$defaults"' as $jobs | '"$built"' as $built |
     any(($jobs + $built)[]; .conclusion == "failure"
@@ -56,8 +24,6 @@ checked() {
         and all($jobs[]; .conclusion == "success" and any(.steps[]; .name == "Runs" and .conclusion == "success")))'
 }
 
-# The runs that run $1 failed, from its default jobs' errors, a line each: "tabs", or "tabs@wayland"
-# as app/check/quarantine.linux names a session's.
 failed_runs() {
   local job
   for job in $(gh api "repos/$repo/actions/runs/$1/jobs" --jq "$defaults"' | .[].id'); do
@@ -89,8 +55,6 @@ rerun)
     failed=$(gh api "$jobs" --jq 'any(.jobs[];
       (.name | startswith("check") or startswith("build")) and .conclusion == "failure"
         and (any(.steps[]; .name == "Engine" and .conclusion == "failure") | not))')
-    # The windows-2025 night's steps go on past a failure, so its job passes with the failure left
-    # in its annotations (check-windows.yml, #3055).
     for job in $(gh api "$jobs" --jq '.jobs[] | select((.name | startswith("check")) and .conclusion == "success") | .id'); do
       [ "$failed" != true ] || break
       failed=$(gh api "repos/$repo/check-runs/$job/annotations" --jq 'any(.[]; .annotation_level == "failure")')
@@ -111,13 +75,11 @@ report)
     --jq "map(select(.title == \"$title\"))[0].number // empty")
   case $result in
   failure)
-    # What each failed job said went wrong, or else its failed steps, and each one cancelled, as
-    # one is whose time ran out (#3444).
     failed=
     for job in $(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id'); do
       said=$(gh api "repos/$repo/check-runs/$job/annotations" --jq '.[] | select(.annotation_level == "failure"
         and (.message | startswith("Process completed with exit code") | not)) | "- " + .message')
-      # shellcheck disable=SC2016 # $job is jq's.
+      # shellcheck disable=SC2016
       [ -n "$said" ] || said=$(gh api "repos/$repo/actions/jobs/$job" --jq '.name as $job | .steps[]
         | select(.conclusion == "failure" or .conclusion == "cancelled")
         | "- \($job): the \(.name) step \(if .conclusion == "failure" then "failed" else "was cancelled" end)"')
@@ -149,7 +111,6 @@ The next run of $GITHUB_WORKFLOW on main that passes closes this issue (.github/
     --json number,title --jq ".[] | select(.title | startswith(\"$GITHUB_WORKFLOW: the \")) | \"\(.number)\t\(.title)\"")
   case $result in
   failure)
-    # This verdict's failures that the one before it on main had too.
     read -r workflow created < <(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID" --jq '"\(.workflow_id) \(.created_at)"')
     before=
     for id in $(gh api "repos/$repo/actions/workflows/$workflow/runs?branch=$GITHUB_REF_NAME&status=completed&created=<$created&per_page=30" \
@@ -176,7 +137,6 @@ Fix it now: the next run of $GITHUB_WORKFLOW on main that passes closes this iss
     done
     ;;
   success)
-    # Passed, unless quarantined: a quarantined run's issue stays open while its line names it.
     [ "$found" = true ] || exit 0
     printf '%s\n' "$open" | while IFS=$'\t' read -r number title; do
       [ -n "$number" ] || continue

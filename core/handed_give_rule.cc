@@ -8,4 +8,4 @@ bool MayGive(const Tab& tab) {
          !tab.saved_login && !tab.device && !tab.files;
 }
 
-}  // namespace browser_core::handed_give_rule
+}

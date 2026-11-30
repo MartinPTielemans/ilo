@@ -1,11 +1,3 @@
-//! A split view's row gives its width to the pane with the keyboard, the others folded to their
-//! favicons and marks, so one title reads whole where every pane's was cut short (#2340).
-//!
-//! Each pane has a weight, 1 for the wide one and 0 for the folded: a segment is as wide as its
-//! favicon and marks, then its weight of what's left of the row. Weights move on a fixed curve, so
-//! the panes trade widths, and wait while the pointer is on the row, so the segment the user aims
-//! at doesn't move from under it. A press on a segment refolds the row at once: that's the aim.
-
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -18,12 +10,8 @@ use crate::tokens::shell::{
     FAVICON_SIZE, LOADING_SIZE, SEGMENT_END, SEGMENT_FAVICON_X, SEGMENT_MARK_GAP, SPEAKER_SIZE,
 };
 
-// The panes trade widths on CSS's ease, as Arc's tab rows make room; a spring would overshoot and
-// show the next pane's favicon past its line.
 const SEGMENT_FOLD: f32 = 0.12;
 
-/// A split view's row: the pane it's folding to, the pane it was last told to, and the weights it
-/// left and when, while it moves.
 #[derive(Default)]
 pub(super) struct Fold {
     wide: u64,
@@ -33,7 +21,6 @@ pub(super) struct Fold {
 }
 
 impl Fold {
-    /// Each of `panes`' weight at `now`, summing to 1.
     fn weights(&self, panes: &[u64], now: Instant) -> Vec<f32> {
         let to = |pane: u64| f32::from(u8::from(pane == self.wide));
         let eased = self.start.map_or(1., |start| {
@@ -48,7 +35,6 @@ impl Fold {
                 from + (to - from) * eased
             })
             .collect();
-        // A pane that left mid-motion took its weight with it.
         let sum: f32 = weights.iter().sum();
         if sum > 0. {
             weights.into_iter().map(|weight| weight / sum).collect()
@@ -57,7 +43,6 @@ impl Fold {
         }
     }
 
-    /// Folds to `wide` from where the row is at `now`.
     fn to(&mut self, wide: u64, panes: &[u64], start: Instant, now: Instant) {
         let weights = self.weights(panes, now);
         self.from = panes.iter().copied().zip(weights).collect();
@@ -67,8 +52,6 @@ impl Fold {
 }
 
 impl Shell {
-    /// The pane of `panes` the row folds to, in a Space showing `shown`: that one, else the one
-    /// shown last, so the row says which comes back while the split isn't shown.
     pub(super) fn wide_pane(&self, panes: &[u64], shown: u64) -> u64 {
         if panes.contains(&shown) {
             return shown;
@@ -80,7 +63,6 @@ impl Shell {
             .unwrap_or(panes[0])
     }
 
-    /// How wide `tab`'s segment is folded: its favicon, its speaker and its loading dot.
     pub(super) fn folded_width(&self, tab: u64) -> f32 {
         let page = self.page(tab);
         let speaker = if page.audible || page.muted {
@@ -96,7 +78,6 @@ impl Shell {
         SEGMENT_FAVICON_X + FAVICON_SIZE + speaker + loading + SEGMENT_END
     }
 
-    /// The weight of each of the row's `panes`, which starts at `first`, as drawn now.
     pub(super) fn fold_weights(&self, first: u64, panes: &[u64]) -> Vec<f32> {
         match self.split_folds.get(&first) {
             Some(fold) => fold.weights(panes, Instant::now()),
@@ -104,8 +85,6 @@ impl Shell {
         }
     }
 
-    /// The weight of each of `panes` at rest, in a Space showing `shown`: for a Space's rows
-    /// drawn still, as it slides in or on its card.
     pub(super) fn rest_weights(&self, panes: &[u64], shown: u64) -> Vec<f32> {
         let wide = self.wide_pane(panes, shown);
         panes
@@ -114,13 +93,10 @@ impl Shell {
             .collect()
     }
 
-    /// Moves each split view's row in the Space shown to the pane it folds to, unless the pointer
-    /// is on it, and runs frames while one moves.
     pub(super) fn step_split_folds(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(space) = self.shown_space() else {
             return;
         };
-        // A named split is one plate with no segments to fold.
         let rows: Vec<Vec<u64>> = space
             .splits
             .iter()
@@ -139,7 +115,6 @@ impl Shell {
                 seen: wide,
                 ..Fold::default()
             });
-            // Only a change moves it, so a press's fold isn't undone before the core shows its pane.
             if fold.seen != wide && !aimed {
                 fold.seen = wide;
                 if fold.wide != wide {
@@ -162,7 +137,6 @@ impl Shell {
         }
     }
 
-    /// A press on `tab`'s segment folds its row to it now, the pointer on it or not.
     pub(super) fn refold(&mut self, tab: u64, cx: &mut Context<Self>) {
         let panes = self.panes(tab);
         let Some(&first) = panes.first() else {

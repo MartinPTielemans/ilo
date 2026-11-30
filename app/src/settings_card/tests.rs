@@ -1,6 +1,3 @@
-//! The card as the user meets it at Settings' smallest: scrolled, the section's name and the
-//! heading gone under it hold at its top, and back at the top nothing does.
-
 use gpui::{
     InputEvent as _, Render, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window,
     rgb, size,
@@ -9,8 +6,6 @@ use gpui::{
 use super::Paging as To;
 use super::*;
 
-/// A section at Settings' 720 × 480 minimum: a page much taller than its card, with two
-/// headings far apart.
 struct Section {
     card: Card,
 }
@@ -49,8 +44,6 @@ fn held(view: &gpui::Entity<Section>, cx: &mut VisualTestContext) -> Option<Shar
     view.read_with(cx, |view, _| view.card.held("Import & Export"))
 }
 
-/// Moves the page by `dy` under the wheel and draws it twice, as the next frames do: the first
-/// places the headings where the scroll put them, the second reads them.
 fn wheel(view: &gpui::Entity<Section>, cx: &mut VisualTestContext, dy: f32) {
     cx.update(|window, cx| {
         let event = ScrollEvent {
@@ -78,16 +71,12 @@ fn the_section_and_the_heading_scrolled_past_hold_at_the_top(cx: &mut TestAppCon
         None,
         "the card's top holds something before a scroll"
     );
-    // Past the page's top, before either heading: the section's name alone.
     wheel(&view, cx, -100.);
     assert_eq!(held(&view, cx).as_deref(), Some("Import & Export"));
-    // Import's heading gone under it.
     wheel(&view, cx, -400.);
     assert_eq!(held(&view, cx).as_deref(), Some("Import & Export › Import"));
-    // Then Export's.
     wheel(&view, cx, -700.);
     assert_eq!(held(&view, cx).as_deref(), Some("Import & Export › Export"));
-    // Back at the top, nothing holds, and a section shown afresh starts there.
     wheel(&view, cx, -400.);
     view.update(cx, |view, _| view.card.reset());
     wheel(&view, cx, 0.);
@@ -98,7 +87,6 @@ fn the_section_and_the_heading_scrolled_past_hold_at_the_top(cx: &mut TestAppCon
     );
 }
 
-/// A page `tall` points high on the card, at Settings' smallest.
 struct Page {
     card: Card,
     tall: f32,
@@ -120,9 +108,6 @@ impl Render for Page {
     }
 }
 
-/// The card around a page `tall` high, turned by a wheel as far up the page as it goes: how far it
-/// scrolled, how far it could, the scroll view's height, and whether the wheel's frame, which
-/// nothing draws again after over a page that didn't move, held the section's name at the top.
 fn scrolled(tall: f32, cx: &mut TestAppContext) -> (f32, f32, f32, bool) {
     let (view, cx) = cx.add_window_view(|_, _| Page {
         card: Card::default(),
@@ -152,7 +137,6 @@ fn scrolled(tall: f32, cx: &mut TestAppContext) -> (f32, f32, f32, bool) {
 #[gpui::test]
 fn a_page_that_fits_its_card_doesnt_scroll(cx: &mut TestAppContext) {
     let (_, _, card, _) = scrolled(0., cx);
-    // Its rows, its top margin and its bottom one, a point short of the card.
     let (offset, most, _, held) = scrolled(card - PAGE_TOP - PAGE_BOTTOM - 1., cx);
     assert_eq!((offset, most), (0., 0.), "a page that fits scrolled");
     assert!(
@@ -190,10 +174,8 @@ fn a_page_scrolled_and_then_grown_into_its_card_holds_nothing(cx: &mut TestAppCo
     });
     cx.run_until_parked();
     assert!(view.read_with(cx, |view, _| view.card.logged.borrow().is_some()));
-    // The window made taller than the page, as a resize does.
     cx.simulate_resize(size(px(720.), px(900.)));
     cx.run_until_parked();
-    // And the frame after, which the card asks for once the page's new layout holds it.
     cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
@@ -205,14 +187,10 @@ fn a_page_scrolled_and_then_grown_into_its_card_holds_nothing(cx: &mut TestAppCo
     });
 }
 
-/// Settings at its smallest with a page taller than its window: thirty controls down the card,
-/// each a stop for ⇥ that a press doesn't give the keyboard, as Settings' are, in a window that
-/// takes the keys as Settings does.
 struct Controls {
     card: Card,
     focus: gpui::FocusHandle,
     controls: Vec<gpui::FocusHandle>,
-    /// Where each control was last drawn.
     drawn: Rc<RefCell<Vec<Bounds<Pixels>>>>,
 }
 
@@ -268,7 +246,6 @@ impl Render for Controls {
 }
 
 impl Controls {
-    /// As Settings pages its card.
     fn page(&mut self, to: To, cx: &mut gpui::Context<Self>) {
         if self.card.page(to) {
             cx.notify();
@@ -276,7 +253,6 @@ impl Controls {
     }
 }
 
-/// A control's height on the test's page, and how many it has: three cards' worth.
 const ROW: f32 = 40.;
 const COUNT: usize = 30;
 
@@ -300,7 +276,6 @@ fn controls(cx: &mut TestAppContext) -> (gpui::Entity<Controls>, &mut VisualTest
     (view, cx)
 }
 
-/// The frames after a key: the one that draws its change, and those the card asks for after it.
 fn settle(view: &gpui::Entity<Controls>, cx: &mut VisualTestContext) {
     for _ in 0..3 {
         view.update(cx, |_, cx| cx.notify());
@@ -308,8 +283,6 @@ fn settle(view: &gpui::Entity<Controls>, cx: &mut VisualTestContext) {
     }
 }
 
-/// The control with the keyboard, and whether the card shows it whole: under the held title once
-/// the page is scrolled, and over the fade.
 fn focused(view: &gpui::Entity<Controls>, cx: &mut VisualTestContext) -> (Option<usize>, bool) {
     cx.update(|window, cx| {
         let view = view.read(cx);
@@ -336,8 +309,6 @@ fn offset(view: &gpui::Entity<Controls>, cx: &mut VisualTestContext) -> f32 {
     view.read_with(cx, |view, _| f32::from(view.card.scroll.offset().y))
 }
 
-/// ⇥ down a page taller than its window keeps each control it reaches in sight, scrolling only as
-/// a control would leave it, and ⇧⇥ back up does the same the other way (#2506).
 #[gpui::test]
 fn the_keyboard_scrolls_the_control_it_moves_to_into_sight(cx: &mut TestAppContext) {
     let (view, cx) = controls(cx);
@@ -353,7 +324,6 @@ fn the_keyboard_scrolls_the_control_it_moves_to_into_sight(cx: &mut TestAppConte
             scrolled_at = Some(at);
         }
     }
-    // The first controls were in sight already: the page moved only for one under the fade.
     assert!(
         scrolled_at.is_some_and(|at| at > 3),
         "the page scrolled before a control left sight: {scrolled_at:?}"
@@ -376,8 +346,6 @@ fn the_keyboard_scrolls_the_control_it_moves_to_into_sight(cx: &mut TestAppConte
     );
 }
 
-/// A control followed into sight is left where a wheel puts it, out of sight again, until the
-/// keys move.
 #[gpui::test]
 fn a_wheel_takes_the_page_from_the_control_with_the_keyboard(cx: &mut TestAppContext) {
     let (view, cx) = controls(cx);
@@ -406,9 +374,6 @@ fn a_wheel_takes_the_page_from_the_control_with_the_keyboard(cx: &mut TestAppCon
     assert_eq!(focused(&view, cx), (Some(12), true));
 }
 
-/// A press on a control leaves the page where it is: the keyboard it leaves to the card itself
-/// is nothing in the page to scroll to, and following it moved the page from under the pointer by
-/// the held title's height (#2522).
 #[gpui::test]
 fn a_press_on_a_control_leaves_the_page_where_it_is(cx: &mut TestAppContext) {
     let (view, cx) = controls(cx);
@@ -433,8 +398,6 @@ fn a_press_on_a_control_leaves_the_page_where_it_is(cx: &mut TestAppContext) {
     assert_eq!(view.read_with(cx, |view, _| view.drawn.borrow()[10]), row);
 }
 
-/// Page Down and Page Up move the page by what the card shows, Home and End to its ends, and Space
-/// and ⇧Space page while the window has the keyboard, but are a control's while it has.
 #[gpui::test]
 fn the_paging_keys_move_the_page(cx: &mut TestAppContext) {
     let (view, cx) = controls(cx);
@@ -469,17 +432,13 @@ fn the_paging_keys_move_the_page(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("home");
     settle(&view, cx);
     assert_eq!(offset(&view, cx), 0.);
-    // With a control, Space is the control's.
     cx.simulate_keystrokes("tab space");
     settle(&view, cx);
     assert_eq!(offset(&view, cx), 0., "Space with a control paged");
 }
 
-/// Search results in a card, as Settings draws them: a found General row, under its section's
-/// name, which `drawn` places where check.sh clicks it.
 struct Found {
     card: Card,
-    /// Where each found name was last drawn, by what check.sh calls it.
     names: Rc<std::cell::RefCell<Vec<(String, f32)>>>,
 }
 
@@ -528,7 +487,6 @@ impl Render for Found {
     }
 }
 
-/// What the card says it shows, from its last "settings card shows" line.
 fn sight(lines: &[String]) -> (f32, f32) {
     let shows = lines
         .iter()
@@ -539,8 +497,6 @@ fn sight(lines: &[String]) -> (f32, f32) {
     (top.parse().unwrap(), bottom.parse().unwrap())
 }
 
-/// A found row's name, the first thing on a search's card, is drawn inside what the card says it
-/// shows, as check.sh clicks it there without scrolling: at its top nothing is held over it.
 #[gpui::test]
 fn a_found_rows_place_lies_inside_what_the_card_shows(cx: &mut TestAppContext) {
     crate::heard::listen();
@@ -566,8 +522,6 @@ fn a_found_rows_place_lies_inside_what_the_card_shows(cx: &mut TestAppContext) {
     );
 }
 
-/// Settings' page lies on ilo's own page's plane where a browser window's page card lies beside its
-/// sidebar: from the column's edge, at the card's inset, in the own page's fill.
 #[gpui::test]
 fn the_page_is_on_the_plane_a_web_page_is(cx: &mut TestAppContext) {
     let (_view, cx) = cx.add_window_view(|_, _| Section {

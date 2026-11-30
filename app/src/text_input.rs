@@ -5,9 +5,6 @@
 // the field, ⌘← and ⌘→ as Home and End, word moves and selection, double- and triple-click, a
 // context menu, `Away`, scrolling to keep the caret in view with a fade where text runs past an
 // edge, a mode of several lines, and no styling of its own.
-//
-//! A text field of one line, or of several (`multi_line`), with IME support through GPUI's input
-//! handler. GPUI has no text field of its own; Zed's is its editor.
 
 use std::{
     cell::{Cell, RefCell},
@@ -79,10 +76,6 @@ actions!(
     ]
 );
 
-/// Shows a field's context menu: `items`' titles, dimmed where they aren't enabled and a line for
-/// an empty one, at `position` in `window`, with its first item highlighted where it opened from
-/// the keyboard, and calls `chosen` once it closes, with how it closed. The app's,
-/// `menu::field_menu`, shows it in ilo's own menu.
 pub struct FieldMenu(pub Rc<ShowMenu>);
 
 pub type ShowMenu =
@@ -91,9 +84,6 @@ pub type Chosen = Box<dyn FnOnce(Closed, &mut Window, &mut App)>;
 
 impl Global for FieldMenu {}
 
-/// Calls `listener` once the keyboard leaves the field `focus` for something else in its window.
-/// A window that stops being the key one, as while the field's own menu, another window or another
-/// app has the keyboard, keeps the field focused for when it's back, so that isn't leaving it.
 pub fn on_leave<T: 'static>(
     focus: &FocusHandle,
     window: &mut Window,
@@ -108,15 +98,10 @@ pub fn on_leave<T: 'static>(
     })
 }
 
-/// The user went away from the field with the keyboard still in it: a press outside it, which
-/// moves the keyboard only where it lands on something that takes it, or its own menu closed by
-/// the user going to another window or app. A press that only closes that menu isn't one.
 pub struct Away;
 
 impl EventEmitter<Away> for TextInput {}
 
-/// What a composer's field (`keeps_pastes`) hands its owner instead of taking it as text: a long
-/// paste, to fold into a chip, or the clipboard's images.
 pub enum Kept {
     Long(String),
     Images(Vec<crate::pastes::Offered>),
@@ -124,10 +109,6 @@ pub enum Kept {
 
 impl EventEmitter<Kept> for TextInput {}
 
-/// Calls `listener` once the field loses the keyboard, however it goes (owner, 2026-11-02, #1414):
-/// to something else in its window, with a press away from it (`Away`), or with its window, to an
-/// overlay, another window or another app. Its own menu takes the window's keyboard and gives it
-/// back, so it counts only once the user goes away from both.
 pub fn on_lose_keyboard<T: 'static>(
     field: &Entity<TextInput>,
     window: &mut Window,
@@ -138,7 +119,6 @@ pub fn on_lose_keyboard<T: 'static>(
     let (left, away, deactivated) = (listener.clone(), listener.clone(), listener);
     let input = field.downgrade();
     let focus = field.focus_handle(cx);
-    // Each says which way it went, for a check that finds a field ended it didn't end (#1664).
     vec![
         on_leave(&focus, window, cx, move |view, window, cx| {
             crate::log!("browser: field lost the keyboard to another element");
@@ -152,10 +132,6 @@ pub fn on_lose_keyboard<T: 'static>(
             if !left_window(&input, window, cx) {
                 return;
             }
-            // GPUI hears of each key window change in a task of its own, with the state the window
-            // had then, so this one can be over already, with the change that says so waiting
-            // behind it: a menu took the keyboard, and gave it back as its choice opened the field
-            // (#1589). The field ends only if the window is still inactive once that has arrived.
             let (input, deactivated) = (input.clone(), deactivated.clone());
             cx.spawn_in(window, async move |view, cx| {
                 view.update_in(cx, |view, window, cx| {
@@ -172,25 +148,17 @@ pub fn on_lose_keyboard<T: 'static>(
 }
 
 thread_local! {
-    /// Whether a window has the keyboard now, as its platform says, where GPUI's own word can come
-    /// late (`set_window_has_keyboard`).
     static HAS_KEYBOARD: Cell<fn(&Window) -> bool> = const { Cell::new(Window::is_window_active) };
 }
 
 thread_local! {
-    /// The field each window's frame drew with the keyboard, since its root began to draw it.
     static TYPING: RefCell<HashMap<WindowId, WeakFocusHandle>> = RefCell::default();
 }
 
-/// The window's root begins to draw it, before any field does: no field has drawn with its
-/// keyboard in this frame yet.
 pub fn drawing(window: &Window) {
     TYPING.with_borrow_mut(|typing| typing.remove(&window.window_handle().window_id()));
 }
 
-/// Whether a field of `window`'s has its keyboard: GPUI's focus is on a field the window's last
-/// frame drew with it, composing or not. A field gone, or one that keeps GPUI's focus but is no
-/// longer drawn, doesn't count. Asked once the frame has drawn.
 pub fn typing_in(window: &Window, cx: &App) -> bool {
     let Some(focused) = window.focused(cx) else {
         return false;
@@ -202,16 +170,11 @@ pub fn typing_in(window: &Window, cx: &App) -> bool {
     })
 }
 
-/// Asks `has_keyboard` whether a field's window has the keyboard, for one whose platform knows
-/// sooner than GPUI. On the Mac, GPUI hears a window became key in a task of its own, which can
-/// come after the field heard of the menu's window taking the keyboard, so it ended a field the
-/// menu's choice had just opened (#2019).
 pub fn set_window_has_keyboard(has_keyboard: fn(&Window) -> bool) {
     HAS_KEYBOARD.set(has_keyboard);
 }
 
 impl TextInput {
-    /// Where the field was drawn last, for a test's press on it.
     #[cfg(test)]
     pub(crate) fn drawn_bounds(&self) -> Option<Bounds<Pixels>> {
         self.last_bounds
@@ -219,46 +182,31 @@ impl TextInput {
 }
 
 thread_local! {
-    /// How long the caret shows, then hides, as it blinks: the system's (`set_caret_blink`).
     static BLINK: Cell<(Duration, Duration)> = const { Cell::new((HALF_SECOND, HALF_SECOND)) };
 }
 
-/// The caret's blink where the system says none: half a second shown, half hidden.
 const HALF_SECOND: Duration = Duration::from_millis(500);
 
-/// The caret blinks shown for `on`, then hidden for `off`, as the system's does.
 pub fn set_caret_blink(on: Duration, off: Duration) {
     BLINK.set((on, off));
 }
 
-/// The caret's blink, as Zed's `BlinkManager` keeps it, though written here. It runs only while
-/// the field draws its caret focused in a window with the keyboard, not under Reduce Motion, so an
-/// idle browser stays asleep: a field that stops being drawn ends it at its next turn.
 #[derive(Default)]
 struct Blink {
-    /// The caret is hidden now, half way through a blink.
     hidden: bool,
-    /// The blink's next turn, while it runs.
     turn: Option<Task<()>>,
-    /// A frame drew the field since the last turn.
     drawn: bool,
-    /// The text, selection and marked text the caret was last drawn with: a frame that draws
-    /// another shows it solid, as a keystroke or a caret move does, and blinks once it's still.
     seen: Option<(SharedString, Range<usize>, Option<Range<usize>>)>,
 }
 
-/// Whether `window` has the keyboard now, as its platform says (`set_window_has_keyboard`).
 pub fn window_has_keyboard(window: &Window) -> bool {
     HAS_KEYBOARD.get()(window)
 }
 
-/// Whether the user types in a field of `window`, a window of its own over a browser window: it
-/// has the keyboard, and a field of its last frame has that.
 pub fn window_typed_in(window: &Window, cx: &App) -> bool {
     window_has_keyboard(window) && typing_in(window, cx)
 }
 
-/// Whether the field's window is inactive, with no menu of the field's up.
 fn left_window(input: &WeakEntity<TextInput>, window: &Window, cx: &App) -> bool {
     let menu = input
         .upgrade()
@@ -266,9 +214,6 @@ fn left_window(input: &WeakEntity<TextInput>, window: &Window, cx: &App) -> bool
     !HAS_KEYBOARD.get()(window) && !menu
 }
 
-/// `text` without the `javascript:` schemes it starts with, past any whitespace and control
-/// characters, as Chrome's address bar takes a paste: a page that talks the user into pasting
-/// script there can't run it. Typed, it runs, as in Chrome.
 pub fn without_javascript(text: &str) -> &str {
     const SCHEME: &str = "javascript:";
     let mut rest = text;
@@ -285,8 +230,6 @@ pub fn without_javascript(text: &str) -> &str {
     }
 }
 
-/// Whose keys a field takes: a Mac text field's, or Chrome's fields' on Linux or on Windows,
-/// where Ctrl+→ goes to a word's end on one and the next word's start on the other.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Keys {
     Mac,
@@ -306,7 +249,6 @@ pub fn bind_keys(cx: &mut App) {
     bind_keys_for(Keys::HERE, cx)
 }
 
-/// Binds `keys`' field keys, which a test can pick to drive another platform's.
 pub fn bind_keys_for(keys: Keys, cx: &mut App) {
     let context = Some("TextInput");
     let key = |key, action| crate::shell::view_binding(key, action, "TextInput", cx);
@@ -315,17 +257,12 @@ pub fn bind_keys_for(keys: Keys, cx: &mut App) {
         key("cmd-v", Box::new(Paste)),
         key("cmd-c", Box::new(Copy)),
         key("cmd-x", Box::new(Cut)),
-        // So the Edit menu shows them. The menu's Undo and Redo go to the first responder, which
-        // undoes for itself, as a page does.
         key("cmd-z", Box::new(Undo)),
         key("shift-cmd-z", Box::new(Redo)),
         key("shift-cmd-v", Box::new(PasteAndMatchStyle)),
     ];
     cx.bind_keys(mac_keys);
     match keys {
-        // A Mac text field's keys: ⌘⌫ deletes to the start, ⌥ moves and deletes by words, ⌘
-        // goes to an end, ⌃A and ⌃E as Emacs does, and ⌃D deletes forward, which keeps it from
-        // the browser's Developer Mode.
         Keys::Mac => cx.bind_keys([
             KeyBinding::new("cmd-backspace", DeleteToStart, context),
             KeyBinding::new("alt-backspace", DeleteWordBack, context),
@@ -342,9 +279,6 @@ pub fn bind_keys_for(keys: Keys, cx: &mut App) {
             KeyBinding::new("ctrl-shift-a", SelectToStart, context),
             KeyBinding::new("ctrl-shift-e", SelectToEnd, context),
         ]),
-        // Chrome's fields there: Ctrl moves and deletes by words, ahead of the browser's Back
-        // and Forward while a field has the keys. On Linux Ctrl+Shift+Backspace deletes to the
-        // start, ahead of Clear Browsing Data.
         Keys::Linux | Keys::Windows => cx.bind_keys([
             KeyBinding::new("ctrl-backspace", DeleteWordBack, context),
             KeyBinding::new("ctrl-left", WordLeft, context),
@@ -376,16 +310,12 @@ pub fn bind_keys_for(keys: Keys, cx: &mut App) {
         KeyBinding::new("end", End, context),
         KeyBinding::new("shift-home", SelectToStart, context),
         KeyBinding::new("shift-end", SelectToEnd, context),
-        // As in any Mac text field, and ahead of the browser's back and forward.
         KeyBinding::new("cmd-left", Home, context),
         KeyBinding::new("cmd-right", End, context),
         KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, context),
-        // Full Keyboard Access's, and Windows' and Linux's, way to a field's menu.
         KeyBinding::new("shift-f10", OpenMenu, context),
         KeyBinding::new("menu", OpenMenu, context),
     ]);
-    // A field of several lines: ⇧↩ starts a line, as in a chat's field, and ↑ ↓ move between its
-    // rows, past its first and last to its owner.
     let lines = Some("TextInput && multi_line");
     cx.bind_keys([
         KeyBinding::new("shift-enter", Newline, lines),
@@ -396,8 +326,6 @@ pub fn bind_keys_for(keys: Keys, cx: &mut App) {
     ]);
 }
 
-/// What a field draws its placeholder, its caret and its selection in. A caret its owner gives
-/// none is the colour the field's text is drawn in, and a selection that colour, faint.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colors {
     pub placeholder: Hsla,
@@ -415,8 +343,6 @@ impl Default for Colors {
     }
 }
 
-/// The caret and the selection a field draws: its owner's, or for either its owner gives none,
-/// the colour its text is drawn in and that colour faint, since text lies on its selection.
 fn own_or_texts(caret: Option<Hsla>, selection: Option<Hsla>, text: Hsla) -> (Hsla, Hsla) {
     (
         caret.unwrap_or(text),
@@ -425,7 +351,6 @@ fn own_or_texts(caret: Option<Hsla>, selection: Option<Hsla>, text: Hsla) -> (Hs
 }
 
 impl Colors {
-    /// A field whose owner gives its placeholder alone.
     pub fn placeholder(placeholder: impl Into<Hsla>) -> Colors {
         Colors {
             placeholder: placeholder.into(),
@@ -441,8 +366,6 @@ pub struct TextInput {
     placeholder_color: Hsla,
     caret_color: Option<Hsla>,
     selection_color: Option<Hsla>,
-    /// Where its colours come from as it draws, for a field that doesn't get them from its owner
-    /// each frame.
     follows: Option<Box<dyn Fn(&App) -> Colors>>,
     selected_range: Range<usize>,
     selection_reversed: bool,
@@ -451,35 +374,21 @@ pub struct TextInput {
     keeps_pastes: bool,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
-    /// How far the line has scrolled left to keep the caret in view.
     scroll: Pixels,
-    /// The most rows a field of several lines shows before it scrolls; None for one line.
     multi_line: Option<usize>,
-    /// A field of several lines as last laid out, and how far it has scrolled up.
     lines: Option<Lines>,
     scroll_y: Pixels,
-    /// How wide a fade an edge with more text past it gets, and the ground it fades into.
     fade: Option<(Pixels, Hsla)>,
     is_selecting: bool,
-    /// The word a double-click selected, which a drag from it grows by whole words.
     word_drag: Option<Range<usize>>,
-    /// The selection came whole, from a double- or triple-click or Select All, so the first key
-    /// that grows it picks the end it moves by the way it goes, as in a Mac field.
     undirected: bool,
     paste_and_go: bool,
     secure: bool,
-    /// The field's own menu shows, with the keyboard its window had.
     menu_shown: bool,
-    /// What an assistive app calls it, where its placeholder, such as "https://", doesn't say.
     spoken: Option<SharedString>,
-    /// The frame last drawn gave its window the field's input handler, which text needs to get in.
     keyboard_drawn: bool,
-    /// The placeholder starts past the caret, which would otherwise stand on its first letter.
     after_caret: bool,
-    /// ⌘Z and ⇧⌘Z go on to the window while the field has nothing of its own to undo
-    /// (`passes_undo`).
     undo_passes: bool,
-    /// The user has changed its text since its owner last set it.
     edited: bool,
     blink: Blink,
 }
@@ -522,22 +431,17 @@ impl TextInput {
         }
     }
 
-    /// A field of several lines, as a composer's: ⇧↩ starts a line, a paste keeps its lines, and
-    /// it grows to `rows` rows, then scrolls. IME is as in one line: ↩ while composing commits.
     pub fn multi_line(mut self, rows: usize) -> Self {
         self.multi_line = Some(rows.max(1));
         self
     }
 
-    /// As `multi_line`, once it's made, for a field that's a composer only some of the time; None
-    /// makes it one line again, its lines joined by spaces.
     pub fn set_multi_line(&mut self, rows: Option<usize>, cx: &mut Context<Self>) {
         if self.multi_line == rows.map(|rows| rows.max(1)) {
             return;
         }
         self.multi_line = rows.map(|rows| rows.max(1));
         if rows.is_none() && self.content.contains('\n') {
-            // The same length, so the selection stays where it was.
             self.content = self.content.replace('\n', " ").into();
         }
         self.lines = None;
@@ -545,7 +449,6 @@ impl TextInput {
         cx.notify();
     }
 
-    /// How many rows the frame last drawn showed it in: one for a field of one line.
     pub fn rows_drawn(&self) -> usize {
         match (self.multi_line, &self.lines) {
             (Some(most), Some(lines)) => lines.rows().min(most),
@@ -553,8 +456,6 @@ impl TextInput {
         }
     }
 
-    /// How much taller than one row the frame last drawn made it, for an owner whose window is as
-    /// tall as what it shows.
     pub fn grown(&self) -> f32 {
         match &self.lines {
             Some(lines) => f32::from(lines.line_height) * (self.rows_drawn() - 1) as f32,
@@ -562,13 +463,11 @@ impl TextInput {
         }
     }
 
-    /// An assistive app calls it `name`, not by its placeholder.
     pub fn spoken(mut self, name: impl Into<SharedString>) -> Self {
         self.spoken = Some(name.into());
         self
     }
 
-    /// What it's called: what an assistive app calls it, or its placeholder.
     fn name(&self) -> String {
         match &self.spoken {
             Some(name) => name.to_string(),
@@ -576,27 +475,20 @@ impl TextInput {
         }
     }
 
-    /// Whether the frame last drawn let text into the field: a press or a focus that gives it the
-    /// keyboard does only from the next frame.
     pub fn keyboard_drawn(&self) -> bool {
         self.keyboard_drawn
     }
 
-    /// As `spoken`, once it's made, as a list's field does when its row moves; None goes back to
-    /// its placeholder.
     pub fn set_spoken(&mut self, name: Option<SharedString>, cx: &mut Context<Self>) {
         self.spoken = name;
         cx.notify();
     }
 
-    /// With `secure`, it shows a dot for each character typed and won't copy or cut them, as a
-    /// password field. An input method still composes in it.
     pub fn secure(mut self, secure: bool) -> Self {
         self.secure = secure;
         self
     }
 
-    /// What the field shows: its text, or a secure field's dots.
     pub fn shown(&self) -> SharedString {
         match self.secure {
             true => "•".repeat(self.content.chars().count()).into(),
@@ -604,7 +496,6 @@ impl TextInput {
         }
     }
 
-    /// Where `offset` in the text is in what the field shows.
     fn shown_offset(&self, offset: usize) -> usize {
         match self.secure {
             true => self.content[..offset].chars().count() * '•'.len_utf8(),
@@ -612,7 +503,6 @@ impl TextInput {
         }
     }
 
-    /// Where `offset` in what the field shows is in the text.
     fn text_offset(&self, offset: usize) -> usize {
         match self.secure {
             true => (self.content.char_indices())
@@ -622,54 +512,38 @@ impl TextInput {
         }
     }
 
-    /// Its menu has Paste and Go and Paste and Search, as an address bar's has, which dispatch
-    /// PasteAndGo and PasteAndSearch for the field's owner to take, and a paste loses its leading
-    /// `javascript:`, as Chrome's address bar's does.
     pub fn paste_and_go(mut self) -> Self {
         self.paste_and_go = true;
         self
     }
 
-    /// A composer's field: a long paste and the clipboard's images go to its owner (`Kept`), and
-    /// ⇧⌘V pastes text as it is, however long.
     pub fn keeps_pastes(mut self) -> Self {
         self.keeps_pastes = true;
         self
     }
 
-    /// As `keeps_pastes`, for a field that is a composer's only while it composes.
     pub fn set_keeps_pastes(&mut self, keeps: bool) {
         self.keeps_pastes = keeps;
     }
 
-    /// ⌘Z and ⇧⌘Z go on to the window while the field holds no text, the user hasn't changed it
-    /// and no input method composes in it, as for a field that takes the keyboard by itself:
-    /// the user didn't come to it, so the keys are for what they did last.
     pub fn passes_undo(mut self, passes: bool) -> Self {
         self.undo_passes = passes;
         self
     }
 
-    /// Whether ⌘Z and ⇧⌘Z go on to the window now.
     fn undo_passes_now(&self) -> bool {
         self.undo_passes && self.content.is_empty() && !self.edited && self.marked_range.is_none()
     }
 
-    /// Its colours are what `colors` says each time it draws. A field has no colours of its own
-    /// to be made with: it outlives a change of its window's look, light to dark or to a Space of
-    /// another colour, and the gray of the look it was made in is close to the other look's
-    /// ground. So `colors` reads the look where its owner keeps it, and holds none.
     pub fn follows(mut self, colors: impl Fn(&App) -> Colors + 'static) -> Self {
         self.follows = Some(Box::new(colors));
         self
     }
 
-    /// The placeholder's colour as it was last drawn or given.
     pub fn placeholder_hsla(&self) -> Hsla {
         self.placeholder_color
     }
 
-    /// Its colours as they were last drawn or given.
     pub fn colors(&self) -> Colors {
         Colors {
             placeholder: self.placeholder_color,
@@ -678,8 +552,6 @@ impl TextInput {
         }
     }
 
-    /// The placeholder's, caret's and selection's colours from an owner that gives them each time
-    /// it draws, before the field does, as the command bar does on its way to every frame.
     pub fn set_colors(&mut self, placeholder: Hsla, caret: Hsla, selection: Hsla) {
         self.wear(Colors {
             placeholder,
@@ -688,7 +560,6 @@ impl TextInput {
         });
     }
 
-    /// As `set_colors`, from an owner that may give no caret or no selection of its own.
     pub fn wear(&mut self, colors: Colors) {
         (
             self.placeholder_color,
@@ -697,20 +568,15 @@ impl TextInput {
         ) = (colors.placeholder, colors.caret, colors.selection);
     }
 
-    /// Fades an edge with more text past it over `width` into `ground`, the opaque fill under the
-    /// field, which may change with the Space.
     pub fn set_fade(&mut self, width: Pixels, ground: Hsla) {
         self.fade = Some((width, ground));
     }
 
-    /// The placeholder starts past the caret, where a field with no other mark of its start, as a
-    /// reply field in a conversation, would show the caret on the placeholder's first letter.
     pub fn placeholder_after_caret(mut self) -> Self {
         self.after_caret = true;
         self
     }
 
-    /// How far in from the field's start its placeholder is drawn, while it shows.
     pub fn placeholder_inset(&self) -> Pixels {
         match self.after_caret && self.content.is_empty() {
             true => CARET + CARET_GAP,
@@ -718,14 +584,12 @@ impl TextInput {
         }
     }
 
-    /// Starts with `text` in the field and the caret after it, as it was left.
     pub fn with_draft(mut self, text: SharedString) -> Self {
         self.selected_range = text.len()..text.len();
         self.content = text;
         self
     }
 
-    /// Starts with `text` in the field, all selected.
     pub fn with_text(mut self, text: SharedString) -> Self {
         self.selected_range = 0..text.len();
         self.undirected = true;
@@ -737,13 +601,10 @@ impl TextInput {
         &self.content
     }
 
-    /// An input method is composing in the field, so its text isn't what the user means yet.
     pub fn composing(&self) -> bool {
         self.marked_range.is_some()
     }
 
-    /// A frame draws the field, its caret blinking if `blinks`: shown solid while what it's drawn
-    /// with changes, blinking from the end of a shown spell after. Whether the caret shows.
     fn blink_drawn(&mut self, blinks: bool, window: &Window, cx: &mut Context<Self>) -> bool {
         if !blinks {
             self.blink = Blink::default();
@@ -765,7 +626,6 @@ impl TextInput {
         !self.blink.hidden
     }
 
-    /// Waits out the caret's spell shown or hidden, then turns it.
     fn blink_next(&mut self, window: &Window, cx: &mut Context<Self>) {
         let (on, off) = BLINK.get();
         let spell = if self.blink.hidden { off } else { on };
@@ -777,10 +637,7 @@ impl TextInput {
         }));
     }
 
-    /// The caret shows or hides, while it still blinks: a field undrawn since its last turn, or
-    /// that has lost the keyboard or gone still, stops with its caret shown.
     fn blink_turn(&mut self, window: &Window, cx: &mut Context<Self>) {
-        // This turn runs now; it finishes as it is.
         if let Some(turn) = self.blink.turn.take() {
             turn.detach()
         }
@@ -799,25 +656,20 @@ impl TextInput {
         cx.notify();
     }
 
-    /// Whether the caret is hidden now, part way through a blink.
     #[cfg(test)]
     pub(crate) fn caret_hidden(&self) -> bool {
         self.blink.hidden
     }
 
-    /// Whether the caret's blink has a turn to come.
     #[cfg(test)]
     pub(crate) fn blinking(&self) -> bool {
         self.blink.turn.is_some()
     }
 
-    /// The field's text if it isn't `last` and an input method has committed it: what Find
-    /// searches as the user types, as Chrome's does.
     pub fn committed_change(&self, last: &str) -> Option<&str> {
         (!self.composing() && self.content != last).then_some(self.text())
     }
 
-    /// The field's text without what an input method is still composing in it.
     pub fn committed(&self) -> String {
         match &self.marked_range {
             Some(marked) => format!(
@@ -829,8 +681,6 @@ impl TextInput {
         }
     }
 
-    /// The field's own menu shows, which has its window's keyboard until it closes, so the field
-    /// hasn't been left.
     pub fn menu_shown(&self) -> bool {
         self.menu_shown
     }
@@ -839,7 +689,6 @@ impl TextInput {
         self.selected_range.clone()
     }
 
-    /// The last change to the text was a paste.
     pub fn pasted(&self) -> bool {
         self.pasted
     }
@@ -940,8 +789,6 @@ impl TextInput {
         self.select_whole(0..self.content.len(), window, cx)
     }
 
-    /// Moves the caret a word, from the selection's end the way it goes where there is one, as
-    /// Chrome's fields and a Mac's do.
     fn move_by_word(
         &mut self,
         forward: bool,
@@ -960,8 +807,6 @@ impl TextInput {
         self.move_to(self.word_from(from, forward, step), window, cx)
     }
 
-    /// Moves the selection's moving end to where `to` finds from it. A selection that came whole
-    /// grows the way the key goes, keeping its other end.
     fn grow(
         &mut self,
         forward: bool,
@@ -972,15 +817,12 @@ impl TextInput {
         if self.composing() {
             return;
         }
-        // Chrome's fields elsewhere keep the end a selection was made toward, as their own do.
         if self.undirected && Keys::HERE == Keys::Mac {
             self.selection_reversed = !forward;
         }
         self.select_to(to(self, self.cursor_offset()), window, cx)
     }
 
-    /// Where a word move from `offset` lands. A secure field's go to its ends, as a Mac password
-    /// field's do, so they don't tell where its words are.
     fn word_from(&self, offset: usize, forward: bool, step: fn(&str, usize) -> usize) -> usize {
         match (self.secure, forward) {
             (true, true) => self.content.len(),
@@ -989,8 +831,6 @@ impl TextInput {
         }
     }
 
-    /// What a double-click at `offset` selects: the word, the spaces or the mark there, with the
-    /// spaces after a word on Windows, as its fields take them. A secure field's is all of it.
     fn word_at(&self, offset: usize) -> Range<usize> {
         match self.secure {
             true => 0..self.content.len(),
@@ -998,15 +838,12 @@ impl TextInput {
         }
     }
 
-    /// Selects `range` as one piece, as Select All and a double- or triple-click do.
     fn select_whole(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
         self.move_to(range.start, window, cx);
         self.select_to(range.end, window, cx);
         self.undirected = true;
     }
 
-    // An input method composing has the keys first, and the ones it leaves the field, as ⌃A can
-    // be, move nothing in its text, which stays one piece until it commits.
     fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
         if !self.composing() {
             self.move_to(0, window, cx);
@@ -1065,10 +902,7 @@ impl TextInput {
         self.delete_to(end, window, cx);
     }
 
-    /// Deletes the selection, or with none, from the caret to `offset`, as ⌫ and ⌦ do a
-    /// character.
     fn delete_to(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
-        // The input method's while it composes, which has the keys before the field.
         if self.marked_range.is_some() {
             return;
         }
@@ -1104,7 +938,6 @@ impl TextInput {
         window.request_virtual_keyboard();
         let at = self.index_for_mouse_position(event.position);
         self.word_drag = None;
-        // While an input method composes, its text is one piece, so more clicks are one.
         let clicks = if self.composing() {
             1
         } else {
@@ -1117,7 +950,6 @@ impl TextInput {
             self.select_whole(word.clone(), window, cx);
             self.word_drag = Some(word);
         } else if clicks >= 3 {
-            // A field is one line, so its line is all of it.
             self.select_whole(0..self.content.len(), window, cx);
             self.is_selecting = false;
         } else {
@@ -1125,9 +957,6 @@ impl TextInput {
         }
     }
 
-    /// A right-click shows the field's menu, as any Mac text field has, with the keyboard in the
-    /// field. Outside the selection, the caret moves to the click first. Paste stays enabled, as
-    /// asking what the clipboard holds before the user pastes can make macOS ask them.
     fn on_right_mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -1137,7 +966,6 @@ impl TextInput {
         let Some(menu) = cx.try_global::<FieldMenu>().map(|menu| menu.0.clone()) else {
             return;
         };
-        // The click is the field's, not the menu of a row it's in, as when renaming a tab.
         cx.stop_propagation();
         window.focus(&self.focus_handle, cx);
         let at = self.index_for_mouse_position(event.position);
@@ -1147,7 +975,6 @@ impl TextInput {
         self.show_menu(menu, event.position, false, window, cx);
     }
 
-    /// ⇧F10 or the Menu key shows the field's menu under the caret, its first item highlighted.
     fn open_menu(&mut self, _: &OpenMenu, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = cx.try_global::<FieldMenu>().map(|menu| menu.0.clone()) else {
             return;
@@ -1209,8 +1036,6 @@ impl TextInput {
         let chosen: Chosen = Box::new(move |closed, window, cx| {
             let away = field.update(cx, |field, _| {
                 field.menu_shown = false;
-                // A press that closed the menu was spent on it, wherever it was, so the field goes
-                // on as it was: only the user leaving the window takes them away from it.
                 closed == Closed::Left
             });
             if let Some(action) = closed
@@ -1243,8 +1068,6 @@ impl TextInput {
         let Some(word) = self.word_drag.clone() else {
             return self.select_to(self.index_for_mouse_position(event.position), window, cx);
         };
-        // A drag from a double-click selects whole words, from the one it started on to the one
-        // under the pointer.
         let under = self.word_at(self.index_under_mouse(event.position));
         let reversed = under.start < word.start;
         self.selected_range = under.start.min(word.start)..under.end.max(word.end);
@@ -1266,7 +1089,6 @@ impl TextInput {
         self.paste_as(true, window, cx)
     }
 
-    /// A paste, which in a field that `keeps_pastes` is a chip when long and `folds`.
     fn paste_as(&mut self, folds: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.keeps_pastes {
             return self.paste_kept(folds, window, cx);
@@ -1283,8 +1105,6 @@ impl TextInput {
         });
     }
 
-    /// A composer's paste: images to its owner, and text into the field, or to its owner when
-    /// it's long and `folds`.
     fn paste_kept(&mut self, folds: bool, window: &mut Window, cx: &mut Context<Self>) {
         let field = cx.entity().downgrade();
         let window = window.window_handle();
@@ -1312,7 +1132,6 @@ impl TextInput {
     }
 
     fn paste_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        // A field of several lines keeps a paste's, whatever ends them.
         let text = match self.multi_line {
             Some(_) => text.replace("\r\n", "\n").replace('\r', "\n"),
             None => text.replace("\n", " "),
@@ -1365,8 +1184,6 @@ impl TextInput {
         let Some(bounds) = self.last_bounds.as_ref() else {
             return 0;
         };
-        // A press after an edit the frame hasn't drawn yet leaves the caret where it is: the last
-        // layout is of text that's gone, and its places aren't the text's now.
         if let Some(lines) = self.lines.as_ref() {
             if lines.text != self.shown() {
                 return self.cursor_offset();
@@ -1390,8 +1207,6 @@ impl TextInput {
         self.text_offset(line.closest_index_for_x(position.x - bounds.left() + self.scroll))
     }
 
-    /// The character under `position`, whose word a double-click selects, where a click goes to
-    /// the nearest place between two. Past the text, its end.
     fn index_under_mouse(&self, position: Point<Pixels>) -> usize {
         if self.lines.is_some() {
             return self.index_for_mouse_position(position);
@@ -1427,8 +1242,6 @@ impl TextInput {
         cx.notify()
     }
 
-    /// ⇧↩ in a field of several lines: a newline where the caret is. While an input method
-    /// composes, the key is its own, and adds nothing here.
     fn newline(&mut self, _: &Newline, window: &mut Window, cx: &mut Context<Self>) {
         if self.multi_line.is_none() {
             return cx.propagate();
@@ -1454,10 +1267,7 @@ impl TextInput {
         self.by_row(true, true, window, cx)
     }
 
-    /// The caret goes a row down or up, as near where it was across as that row has, selecting
-    /// with `select`. From the first row up, or the last down, the key is its owner's.
     fn by_row(&mut self, down: bool, select: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // The input method's while it composes, as ← and → are: its candidates take ↑ and ↓.
         if self.composing() {
             return;
         }
@@ -1533,7 +1343,6 @@ impl TextInput {
             .unwrap_or(self.content.len())
     }
 
-    /// Starts over with `text` in the field, all selected.
     pub fn reset(&mut self, text: SharedString, window: &Window, cx: &mut Context<Self>) {
         self.selected_range = 0..text.len();
         self.content = text;
@@ -1545,8 +1354,6 @@ impl TextInput {
         self.last_bounds = None;
         self.lines = None;
         self.scroll_y = px(0.);
-        // A field reset to be shown again may have been hidden with the keyboard: it says it has
-        // it again from the next frame that draws it so (#2847).
         self.keyboard_drawn = false;
         self.scroll = px(0.);
         self.is_selecting = false;
@@ -1556,7 +1363,6 @@ impl TextInput {
         cx.notify();
     }
 
-    /// Shows `text` with the caret at byte `caret`, nothing selected.
     pub fn set_text(
         &mut self,
         text: SharedString,
@@ -1568,7 +1374,6 @@ impl TextInput {
         self.selection_reversed = false;
         self.undirected = false;
         self.content = text;
-        // What an input method was composing went with the text it was in.
         self.marked_range = None;
         self.edited = false;
         window.notify_text_input_changed(&self.focus_handle);
@@ -1585,8 +1390,6 @@ impl TextInput {
         &self.placeholder
     }
 
-    /// Shows `text`, with what follows its first `typed` bytes selected and the caret before it,
-    /// as an address bar shows a completion of what was typed.
     pub fn complete(
         &mut self,
         text: SharedString,
@@ -1678,7 +1481,6 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
-        // A field of one line takes no line break, such as a key's the owner left to it.
         let one_line;
         let new_text = match self.multi_line {
             Some(_) => new_text,
@@ -1759,7 +1561,6 @@ impl EntityInputHandler for TextInput {
                 lines.position(self.shown_offset(range.start)),
                 lines.position(self.shown_offset(range.end)),
             );
-            // A range over rows is told by its first, where the input method's window goes.
             let to_x = if to.y == from.y { to.x } else { from.x };
             let top = bounds.top() - self.scroll_y + from.y;
             return Some(Bounds::from_corners(
@@ -1768,8 +1569,6 @@ impl EntityInputHandler for TextInput {
             ));
         }
         let last_layout = self.last_layout.as_ref()?;
-        // An empty field lays out its placeholder, and its caret is at its start. An input method
-        // under Wayland composes for a field only once it knows where that is.
         if self.content.is_empty() {
             return Some(Bounds::new(bounds.origin, size(px(0.), bounds.size.height)));
         }
@@ -1833,29 +1632,19 @@ struct TextElement {
 
 struct PrepaintState {
     line: Option<ShapedLine>,
-    /// A field of several lines', in `line`'s place, and its selection, a rectangle a row.
     lines: Option<Lines>,
     selections: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
     selection: Option<PaintQuad>,
-    /// How far the line is scrolled left.
     scroll: Pixels,
-    /// The fades over the start and the end, where more text runs past them.
     fades: Vec<PaintQuad>,
 }
 
-/// The caret's width.
 pub(crate) const CARET: Pixels = px(2.);
-/// The room between the caret and a placeholder that starts past it.
 const CARET_GAP: Pixels = px(2.);
 
-/// Where a fade is the ground at full, from its inner side: its outer third is solid, so a glyph
-/// the field's edge cuts doesn't show a sliver.
 const SOLID: f32 = 2. / 3.;
 
-/// How far a field `width` wide scrolls a line `text` wide so the caret, at `caret`, is in view
-/// and `margin` clear of an edge with more text past it, moving no further from `scroll` than it
-/// must, so the line stays put while the caret moves within it.
 fn scrolled(scroll: Pixels, caret: Pixels, text: Pixels, width: Pixels, margin: Pixels) -> Pixels {
     let end = (text + CARET - width).max(px(0.));
     let margin = margin.min(width / 4.);
@@ -1869,7 +1658,6 @@ fn scrolled(scroll: Pixels, caret: Pixels, text: Pixels, width: Pixels, margin: 
     scroll.clamp(px(0.), end)
 }
 
-/// The text's runs, in `color`, with what an input method composes underlined.
 fn runs(
     input: &TextInput,
     text: &SharedString,
@@ -1950,7 +1738,6 @@ impl Element for TextElement {
             style.size.height = window.line_height().into();
             return (window.request_layout(style, [], cx), ());
         };
-        // Several lines: as many rows as its text wraps to at the width it's given, up to `most`.
         let text_style = window.text_style();
         let text = match input.content.is_empty() {
             true => input.placeholder.clone(),
@@ -2018,8 +1805,6 @@ impl Element for TextElement {
             .shape_line(display_text, font_size, &runs, None);
 
         let cursor_pos = line.x_for_index(cursor);
-        // The line follows the caret, except under a selection of all of it, as a field shows when
-        // it opens holding a URL: that keeps where it was, from its start.
         let width = bounds.size.width;
         let fade = input.fade.map_or(px(0.), |(width, _)| width);
         let scroll = if empty {
@@ -2106,8 +1891,6 @@ impl Element for TextElement {
             return self.paint_lines(bounds, prepaint, window, cx);
         };
         let caret = self.caret_shown(prepaint.cursor.is_some(), window, cx);
-        // A line scrolled, or longer than the field, shows only within the field's sides; its
-        // glyphs may still reach above and below the line's height.
         let tall = window.line_height();
         let mask = Bounds::from_corners(
             point(bounds.left(), bounds.top() - tall),
@@ -2139,8 +1922,6 @@ impl Element for TextElement {
 }
 
 impl TextElement {
-    /// A field of several lines, laid out at the width it was given, scrolled to keep the caret's
-    /// row in view.
     fn prepaint_lines(
         &mut self,
         bounds: Bounds<Pixels>,
@@ -2175,7 +1956,6 @@ impl TextElement {
             true => point(px(0.), px(0.)),
             false => lines.position(input.shown_offset(input.cursor_offset())),
         };
-        // The rows follow the caret, moving no further than they must.
         let height = bounds.size.height;
         let mut scroll = (input.scroll_y).min((lines.height() - height).max(px(0.)));
         if caret.y + tall > scroll + height {
@@ -2236,7 +2016,6 @@ impl TextElement {
         };
         let caret = self.caret_shown(prepaint.cursor.is_some(), window, cx);
         let inset = self.input.read(cx).placeholder_inset();
-        // Rows scrolled out of the field show only within it.
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for selection in prepaint.selections.drain(..) {
                 window.paint_quad(selection);
@@ -2263,8 +2042,6 @@ impl TextElement {
             let rows = input.rows_drawn();
             input.last_layout = None;
             input.lines = Some(lines);
-            // An owner as tall as the field read `grown` before this frame laid it out, and a
-            // notify while drawing asks for no frame: a row more or fewer draws it once more after.
             if input.rows_drawn() != rows {
                 let field = cx.entity();
                 cx.defer(move |cx| field.update(cx, |_, cx| cx.notify()));
@@ -2273,9 +2050,6 @@ impl TextElement {
         self.drawn(bounds, window, cx);
     }
 
-    /// Whether the frame draws the field's caret, which it has if `caret`: only while it's focused,
-    /// and not while it's hidden part way through a blink. It blinks only while its window has the
-    /// keyboard, and never under Reduce Motion.
     fn caret_shown(&self, caret: bool, window: &mut Window, cx: &mut App) -> bool {
         let focused = self.input.read(cx).focus_handle.is_focused(window);
         let blinks = caret && focused && window_has_keyboard(window) && !crate::motion::still(cx);
@@ -2285,15 +2059,11 @@ impl TextElement {
         focused && shown
     }
 
-    /// What the field keeps of a frame that drew it, either way.
     fn drawn(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let focus_handle = self.input.read(cx).focus_handle.clone();
         let focused = focus_handle.is_focused(window);
         self.input.update(cx, |input, _cx| {
             input.last_bounds = Some(bounds);
-            // GPUI gives the window the field's input handler only in a frame that draws it
-            // focused, so text sent between the press that focuses it and that frame is lost.
-            // check.sh waits for this line before it sends any (#2847).
             if focused && !input.keyboard_drawn {
                 crate::log!("browser: field {} has the keyboard", input.name());
             }
@@ -2308,17 +2078,11 @@ impl TextElement {
 
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Asked each frame, as its owner's look may have changed since the last.
         if let Some(colors) = self.follows.as_ref().map(|colors| colors(cx)) {
             self.wear(colors);
         }
         div()
             .id("text-input")
-            // A text field called what its placeholder asks for, saying what's typed in it, while
-            // an assistive app reads the window. Typing still goes through the input handler, so
-            // VoiceOver hears what IME commits. The text is a text run too, with the caret in it,
-            // as AT-SPI's Text, which Orca reads, has text only from runs. A secure field gives
-            // its dots, never what was typed.
             .when(window.is_a11y_active(), |field| {
                 let name = self.name();
                 let role = if self.secure {
@@ -2393,14 +2157,11 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::down))
             .on_action(cx.listener(Self::select_up))
             .on_action(cx.listener(Self::select_down))
-            // A field's text has no style, so it pastes as Paste does, but never as a chip.
             .on_action(cx.listener(|field, _: &PasteAndMatchStyle, window, cx| {
                 field.paste_as(false, window, cx)
             }))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
-            // A field has no undo yet. Its ⌘Z stops here, so it doesn't undo a Clear, unless it
-            // passes it on (`passes_undo`).
             .on_action(cx.listener(|field, _: &Undo, _, cx| {
                 if field.undo_passes_now() {
                     cx.propagate()

@@ -1,118 +1,3 @@
-"""The calls, passkeys, passwords and sync-account runs' DevTools client (check/calls.sh,
-check/passkeys.sh, check/passwords.sh, check/sync-account.sh), over the pipe
---remote-debugging-pipe gives the browser: the browser reads from IN and writes to OUT, each
-message JSON ending in NUL. Or, with --socket, over the WebSocket at URL that
---remote-debugging-port has the browser listen on: on Windows the pipe is handles, which Git Bash
-can't give the browser.
-
-It attaches to the page whose address ends in PAGE, if one is named, logging "cdp: attached", then
-takes a command a line on its standard input:
-  attach PREFIX   attaches to the page opened last at an address starting with PREFIX, once there
-                  is one, in place of the page before, logging "cdp: attached": a page that opens
-                  after the browser, such as the sync sign-in window's
-  authenticator [quiet]
-                  gives the page a virtual authenticator, through DevTools' WebAuthn domain, with
-                  the browser's own passkey dialogs: a USB security key that keeps passkeys,
-                  verifies its user and is touched for each request. It holds the passkeys the
-                  run's authenticators before it took, as a key carried from one window to the
-                  next. Quiet, it has none of the dialogs, so Chrome picks a passkey the page
-                  didn't name itself, where its dialog asks which, even of one. It logs
-                    cdp: authenticator ready
-                    cdp: credential added | credential asserted   as the page registers, signs in
-  presence 0|1    stops or starts the key's touches, then logs "cdp: presence 0|1"
-  pressure moderate|critical
-                  says memory is short to the browser process, as the system does, through
-                  DevTools' Memory domain on the page attached, then logs "cdp: pressure LEVEL"
-  reveal ID       logs "cdp: reveal shown|hidden|none": whether the eye Blink draws in the
-                  password field with the id ID shows, from the field's user-agent shadow tree,
-                  which the page's script can't see
-  shows PREFIX TEXT
-                  logs "cdp: shows yes|no|none": whether the page opened last at an address
-                  starting with PREFIX has TEXT in a text node or an attribute, shadow trees
-                  included, or none for no such page, such as Chrome's password manager page, a
-                  WebUI page
-  focus PREFIX    logs "cdp: focus NAME|none|nothing ...": the name of what has the keyboard in
-                  the page opened last at an address starting with PREFIX, through its shadow
-                  trees, its label, its text or its id, or none for no such page: a WebUI dialog
-                  takes the keyboard a moment after its page loads. With nothing focused, it says
-                  why one mightn't be, as "nothing, visible|hidden, focused|unfocused, dialogs
-                  open N": whether the page is shown, whether it has the window's keyboard, and
-                  its open dialogs, shadow trees included
-  focus-within PREFIX SELECTOR
-                  logs "cdp: focus-within SELECTOR yes|no|none": whether what has the keyboard in
-                  the page opened last at an address starting with PREFIX matches the CSS
-                  selector SELECTOR, which has no spaces, or is in an element that does, through
-                  its shadow hosts, or none for no such page: a WebUI page's control, as
-                  chrome://extensions' Allow in Incognito switch, is in a row by id
-  has PREFIX SELECTOR
-                  logs "cdp: has SELECTOR yes|no|none": whether an element in the page opened
-                  last at an address starting with PREFIX matches SELECTOR, in its shadow trees
-                  too, or none for no such page: a WebUI page shows what Chrome did by its
-                  controls' attributes, as a disabled menu
-  video PREFIX    logs "cdp: video SECONDS playing|paused ad|no-ad refused|cued|STATE", or "cdp:
-                  video none" for no such page or no video in it: how far the first video in the
-                  page opened last at an address starting with PREFIX has played, whether it's
-                  paused, whether its player shows an ad, and refused where Chrome kept it from
-                  starting, cued where it waits for play, or else the player's state, as
-                  YouTube's player says, - with no player, then why it isn't refused: "asked"
-                  or "unasked", "unstarted" or "started", as the player's classes say, "data"
-                  and the video's readyState, "visible" or "hidden", "focused" or "unfocused"
-  content         logs "cdp: content TEXT IMAGES COVER", or "cdp: content none" for no page: the
-                  attached page's shown text, in characters, its shown pictures at least 50 px a
-                  side, and the percent of the viewport the largest element fixed in place over
-                  its middle covers, as a wall asking the user to turn their ad blocker off does,
-                  or a site's own banner
-  hidden FILE [BASE]
-                  writes to FILE, as JSON, the attached page's elements at display: none from a
-                  style sheet, as the ad blocker's hiding would be, each as the selector its tag,
-                  id and classes make, with the elements that selector takes in the page and
-                  those of them shown, and of those it hid all of, which a blocker's style
-                  sheet hides and which the page hid itself (#3268); and with BASE, an
-                  earlier run's FILE for the same site, its selectors none of whose elements were
-                  shown then, the page's own aside, and some are now. Logs "cdp: hidden SELECTORS
-                  ELEMENTS SHOWN blocker SELECTORS page SELECTORS missed SELECTORS ELEMENTS
-                  untold ELEMENTS SELECTORS gone ELEMENTS in MS ms", untold those not told apart
-                  in 40 s, and gone those of them the page removed before their ask was answered
-  requests FILE   records each request the attached page and its frames make from now on, a JSON
-                  line each in FILE: "sent" with its id, address and wall time in ms, and
-                  "redirect": true where it's a redirect of the request before it, and
-                  "document": true where it's the page's own, its top frame's, "failed"
-                  with its id and Chromium's error, as net::ERR_BLOCKED_BY_CLIENT for an ad
-                  blocker's, "answered" with its id for a response from no server, network
-                  cache or service worker, as the browser's own ad blocker's stand-in is, and
-                  "document" with its id, HTTP status and address for the page's own response,
-                  then logs "cdp: recording requests"
-For perf's Chrome on the same runner (check/perf.sh), which has no driver of its own:
-  titles          logs "cdp: title TARGET TITLE" for each page's title now, then each time a page's
-                  changes, where perf's page stamps its paint and each time it's shown. DevTools
-                  says a title only as its page navigates, so it asks each 50 ms: the stamp is the
-                  page's own, so the asking isn't in the time
-  titles off      stops asking, as idle and power are measured, then logs "cdp: titles off"
-  open URL        logs "cdp: opening at MS", the Unix ms, then opens URL in a new tab in front,
-                  as a link from another app does, and logs "cdp: opened TARGET"
-  activate TARGET logs "cdp: activating TARGET at MS", then shows the tab, through its window's tab
-                  strip, as a click on it or ⌘1–⌘8 do: stamped here, the shell's clock and the
-                  pipe aren't in the time
-  window          logs "cdp: window LEFT TOP WIDTH HEIGHT STATE", a page's window's bounds on the
-                  screens, from the main display's top left, once there's a page
-  histogram NAME  logs "cdp: histogram NAME SUM COUNT", or "cdp: histogram NAME none" while the
-                  browser has none by that name, such as Chrome's startup times
-For board-perf's traced switches (check/board-perf.sh):
-  frame PREFIX    logs "cdp: frame visible|hidden|none" once the page opened last at an address
-                  starting with PREFIX has run two animation frames, so one shown has drawn since,
-                  as a switch's span ends at its first frame and the next switch would cut it off,
-                  or none for no such page
-For perf's traced switches, in ilo and Chrome:
-  trace start CATEGORIES
-                  starts tracing the comma-separated CATEGORIES, keeping the trace's last part
-                  once its buffer is full, then logs "cdp: tracing"
-  trace end FILE  ends it and writes it to FILE as JSON, then logs "cdp: traced FILE", with
-                  " lossy" after if the browser dropped some of it
-The domains are for the checks alone. Agents never get DevTools: it runs any script in any page.
-
-Usage: cdp.py IN OUT [PAGE] | cdp.py --socket URL [PAGE]
-"""
-
 import base64
 import json
 import os
@@ -124,13 +9,11 @@ import time
 
 page = sys.argv[3] if len(sys.argv) > 3 else ""
 if sys.argv[1] == "--socket":
-    # ws://127.0.0.1:PORT/devtools/browser/ID, as the browser says it listens.
     address, _, path = sys.argv[2].removeprefix("ws://").partition("/")
     path = "/" + path
     port = int(address.rpartition(":")[2])
     connection = socket.create_connection(("127.0.0.1", port))
     from_socket = connection.makefile("rb")
-    # A request with no Origin, which DevTools takes without --remote-allow-origins.
     connection.sendall(("GET %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nUpgrade: websocket\r\n"
                         "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
                         "Sec-WebSocket-Version: 13\r\n\r\n"
@@ -142,7 +25,6 @@ if sys.argv[1] == "--socket":
         pass
 
     def send(raw):
-        # A client's frames are masked; one text frame for each message.
         size = len(raw)
         header = b"\x81" + (bytes([0x80 | size]) if size < 126
                              else b"\xfe" + struct.pack(">H", size) if size < 65536
@@ -151,7 +33,6 @@ if sys.argv[1] == "--socket":
         connection.sendall(header + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(raw)))
 
     def receive():
-        """Each message the browser sends, until it closes the socket."""
         message = b""
         while True:
             head = from_socket.read(2)
@@ -180,7 +61,6 @@ else:
         to_browser.flush()
 
     def receive():
-        """Each message the browser sends, until it closes the pipe."""
         buffer = b""
         while True:
             chunk = from_browser.read1(65536)
@@ -192,19 +72,14 @@ else:
                 yield raw
 
 lock = threading.Lock()
-# Whether page titles are logged as they change, once titles asks.
 titles = False
-# The title logged last for each page, by its target.
 logged = {}
-# One message at a time on the pipe or the socket, from the main thread, the reader and the poller.
 sending = threading.Lock()
 replies = {}
 answered = threading.Condition(lock)
 events = []
 sent = 0
-# Where requests records to, once it's asked to.
 recording = None
-# The passkeys the run's authenticators took, by their ids.
 passkeys = {}
 
 
@@ -213,14 +88,12 @@ def log(line):
 
 
 def log_title(info):
-    """Logs a page's title if it isn't the one logged last for it; under the lock."""
     if info["type"] == "page" and logged.get(info["targetId"]) != info["title"]:
         logged[info["targetId"]] = info["title"]
         log("title %s %s" % (info["targetId"], info["title"]))
 
 
 def call(method, params=None, session=None, quiet=False):
-    """METHOD's result; with QUIET, None where it fails, as a node gone from the page since."""
     global sent
     with lock:
         sent += 1
@@ -241,8 +114,6 @@ def call(method, params=None, session=None, quiet=False):
 
 
 def calls(method, many, session):
-    """METHOD's result for each of MANY's params, None where one fails. They're sent together and
-    the browser answers them in turn, matched by id, so asking N costs no N round trips (#3335)."""
     global sent
     numbers = []
     for params in many:
@@ -263,7 +134,6 @@ def calls(method, many, session):
 
 
 def post(method, params, session):
-    """Sends a command whose reply nothing waits for, from the thread that reads the replies."""
     global sent
     with lock:
         sent += 1
@@ -274,14 +144,10 @@ def post(method, params, session):
 
 
 def top_document(params):
-    """Whether a request's event is the attached page's own document, its top frame's, whose id is
-    the page's target id."""
     return params.get("type") == "Document" and params.get("frameId") == attached
 
 
 def record(message):
-    """Records a request's event for requests, and attaches to each frame the page gets in a
-    process of its own, an ad's often, to record its requests too. True for what it took."""
     method, params = message.get("method"), message.get("params", {})
     if method == "Target.attachedToTarget":
         child = params["sessionId"]
@@ -292,8 +158,6 @@ def record(message):
     if method == "Network.requestWillBeSent":
         line = {"event": "sent", "id": params["requestId"], "url": params["request"]["url"],
                 "at": int(params["wallTime"] * 1000)}
-        # A redirect keeps its request's id, but a new request can take an id used before: ids
-        # are a renderer's process id and a count, and the OS gives a later process the same id.
         if "redirectResponse" in params:
             line["redirect"] = True
         if top_document(params):
@@ -303,7 +167,6 @@ def record(message):
     elif method == "Network.responseReceived":
         response = params["response"]
         if top_document(params):
-            # The page's own answer, so a page that didn't load says whether its server refused it.
             recording.write(json.dumps({"event": "document", "id": params["requestId"],
                                         "status": response["status"], "url": response["url"]})
                             + "\n")
@@ -320,7 +183,6 @@ def record(message):
 def read():
     for raw in receive():
         message = json.loads(raw)
-        # Not kept with the events, as a run records tens of thousands.
         if recording and record(message):
             continue
         with answered:
@@ -330,7 +192,6 @@ def read():
                 events.append(message)
                 if message["method"] in ("WebAuthn.credentialAdded",
                                          "WebAuthn.credentialAsserted"):
-                    # With its private key and count, for the authenticators after.
                     credential = message["params"]["credential"]
                     passkeys[credential["credentialId"]] = credential
                 if titles and message["method"] in ("Target.targetCreated",
@@ -347,20 +208,16 @@ def read():
 
 
 threading.Thread(target=read, daemon=True).start()
-# The page's target, once it's there: the browser may start before the page has.
 call("Target.setDiscoverTargets", {"discover": True})
 
 
 def page_target(wanted):
-    """The page open now and opened last whose address WANTED takes, or None."""
     pages = {}
     for event in events:
         if event is None:
             raise SystemExit("cdp: the browser closed the pipe")
         if event["method"] in ("Target.targetCreated", "Target.targetInfoChanged"):
             info = event["params"]["targetInfo"]
-            # A page outside a tab, as the sync sign-in window's, may be "other" before it's in
-            # its view (ChromeDevToolsManagerDelegate::GetTargetType).
             if info["type"] in ("page", "other"):
                 pages[info["targetId"]] = info["url"]
         elif event["method"] == "Target.targetDestroyed":
@@ -370,7 +227,6 @@ def page_target(wanted):
 
 
 def attach(wanted):
-    """Attaches to the page page_target finds with WANTED, once there is one."""
     global attached, session, authenticator
     with answered:
         answered.wait_for(lambda: page_target(wanted))
@@ -381,7 +237,6 @@ def attach(wanted):
 
 
 def poll_titles():
-    """Logs each page's title as it changes, while titles is on."""
     while True:
         if titles:
             infos = call("Target.getTargets")["targetInfos"]
@@ -395,14 +250,11 @@ def poll_titles():
 attached = session = authenticator = None
 if page:
     attach(lambda url: url.endswith(page))
-# Sessions on the other pages shows looked in, by their targets.
 sessions = {}
-# The thread that asks for the titles, once titles starts it.
 poller = None
 
 
 def trace_end(path):
-    """Ends the trace and writes it to PATH, " lossy" if the browser dropped some of it."""
     with answered:
         before = len(events)
     call("Tracing.end")
@@ -435,7 +287,6 @@ def attributes(node):
 
 
 def find(node, wanted):
-    """The first node in NODE's tree, shadow trees and frames' documents included, WANTED takes."""
     if wanted(node):
         return node
     inner = node.get("shadowRoots", []) + node.get("children", [])
@@ -455,12 +306,10 @@ def reveal(field_id):
     eye = field and find(field, lambda node: attributes(node).get("id") == "password-reveal")
     if not eye:
         return "none"
-    # Blink hides it with an inline display: none, and takes that away to show it.
     return "hidden" if "display: none" in attributes(eye).get("style", "") else "shown"
 
 
 def page_session(prefix):
-    """A session on the page opened last at an address starting with PREFIX, or None."""
     with answered:
         target = page_target(lambda url: url.startswith(prefix))
     if not target:
@@ -483,7 +332,6 @@ def shows(prefix, text):
     return "yes" if found else "no"
 
 
-# What has the keyboard, through the shadow trees a WebUI page's elements keep it in.
 FOCUSED = """(() => {
   let focused = document.activeElement;
   while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) {
@@ -507,8 +355,6 @@ def focus(prefix):
     return value or "none"
 
 
-# Whether an element matching the selector given, or one in it, has the keyboard, through shadow
-# hosts.
 FOCUSED_WITHIN = """((selector) => {
   let focused = document.activeElement;
   while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) {
@@ -520,7 +366,6 @@ FOCUSED_WITHIN = """((selector) => {
   return "no";
 })"""
 
-# Whether an element matching the selector given is in the page, its shadow trees included.
 HAS = """((selector) => {
   const roots = [document];
   while (roots.length) {
@@ -542,14 +387,6 @@ def ask(prefix, script, selector):
     return value or "none"
 
 
-# The page's first video: how far it has played, whether it's paused, whether its player shows an
-# ad, and whether Chrome refused to start it, as YouTube's says with classes on the player round
-# it. Refused, the player has asked to play, as playing-mode says, and has the data to, but the
-# video is still paused and has never started, as Chrome lets a page start a video with sound only
-# once the user has acted on it. Cued, the player has the video and waits for play to be pressed,
-# as its state 5 says (#3272). Otherwise the player's state, as a number, or - with no player,
-# then what of refused's test the reading met, and whether the page was shown and had the keyboard,
-# as YouTube starts no video in a hidden page: why it wasn't pressed (#3272).
 VIDEO = """(() => {
   const video = document.querySelector("video");
   if (!video) return "";
@@ -578,8 +415,6 @@ def video(prefix):
     return value or "none"
 
 
-# What a page shows: its text, its pictures and whether something covers it, which a page broken
-# by a blocked script, or a wall, changes.
 CONTENT = """(() => {
   if (!document.body) return "";
   const shown = (e) => {
@@ -607,12 +442,6 @@ def content():
     return value or "none"
 
 
-# The selectors, of tag, id and classes, of the elements the page has at display: none from a
-# style sheet, where an ad blocker's hiding would be: not those with neither id nor class, as
-# their selector would take in the page's every such element, nor those under one, nor those the
-# page hides itself with an inline style or the hidden attribute. Which of them the ad blocker
-# hid can't be told here: an extension's injected sheets and the browser's user ones aren't among
-# the page's style sheets, so whose() asks for the rules each element matches.
 HIDDEN_NOW = """(() => {
   const kept = new Set(["SCRIPT", "STYLE", "TEMPLATE", "HEAD", "META", "LINK", "TITLE",
                         "NOSCRIPT", "BR", "PARAM", "SOURCE", "TRACK"]);
@@ -629,7 +458,6 @@ HIDDEN_NOW = """(() => {
   }
   return [...found];
 })()"""
-# Each selector's elements in the page and those of them shown, a box with an area.
 COUNT = """((selectors) => {
   const counted = {};
   for (const selector of selectors) {
@@ -646,7 +474,6 @@ COUNT = """((selectors) => {
 })"""
 
 
-# Two animation frames, which a hidden page runs none of until it's shown.
 FRAME = """new Promise((done) => requestAnimationFrame(() =>
   requestAnimationFrame(() => done(document.visibilityState))))"""
 
@@ -667,8 +494,6 @@ def count(selectors):
     return json.loads(evaluate("%s(%s)" % (COUNT, json.dumps(selectors))) or "{}")
 
 
-# Marks up to 6 elements at display: none of each of the selectors given, in the order the
-# selectors come, with their index, and says each marked element's index in the document's order.
 MARK = """((selectors) => {
   selectors.forEach((selector, i) => {
     let found;
@@ -682,7 +507,6 @@ MARK = """((selectors) => {
   });
   return [...document.querySelectorAll("[data-parity-hidden]")].map((e) => +e.dataset.parityHidden);
 })"""
-# Whether each marked element, in the document's order, matches any of the selector lists given.
 MATCHES = """((lists) => [...document.querySelectorAll("[data-parity-hidden]")].map((element) =>
   lists.some((list) => { try { return element.matches(list); } catch (e) { return false; } })))"""
 UNMARK = """(() => {
@@ -699,50 +523,20 @@ def hides_none(rule, important=False):
                for p in rule["style"].get("cssProperties", []))
 
 
-# Blink's own rules that set display: none !important, which DevTools reports with origin
-# user-agent, as it does a blocker's. They were read from every style sheet Blink gives a page, as
-# third_party/blink/public/blink_resources.grd and core/css/css_default_style_sheets.cc name them,
-# at Chromium 156.0.8078.79 and 157.0.8103.78: html.css has these two, and -internal- ones that
-# the word leaves out, as fullscreen.css, capability_element.css and media_controls'
-# mediaControls.css have. Another major may add one, so a browser of a major not in
-# BLINKS_READ fails the run until its sheets are read the same way.
 BLINKS = {"audio:not([controls])", 'input[type="hidden" i]'}
 BLINKS_READ = {156, 157}
 
 
 def blockers(rules):
-    """The selector lists of RULES, those matched for an element, that are a blocker's: not from
-    a style sheet of the page's, and setting display: none !important, as the native engine's
-    (core/native_ad_block.cc) and uBlock Origin's do. Blink matches a sheet injected as the
-    user's, as both are, without the sheet, so DevTools gives its rules origin user-agent rather
-    than injected, as Blink's own; its own that hide as !important are named in BLINKS."""
     return [r["selectorList"]["text"] for r in rules
             if r.get("origin") in ("injected", "user-agent") and hides_none(r, important=True)
             and r["selectorList"]["text"] not in BLINKS and "-internal-" not in r["selectorList"]["text"]]
 
 
-# How many of whose() asks go to the browser together: enough that it's never waiting on the
-# check, few enough that a blocker's rule found in one says the next wave's answers already. The
-# browser answers them one at a time, up to 0.4 s each on a page of many rules, so a wave's also
-# what the budget can run over by (#3335).
 WAVE = 8
 
 
 def whose(selectors, budget=40):
-    """Of SELECTORS, those a blocker hid and those the page hid itself, as two lists, then how many
-    marked elements and selectors weren't told apart when BUDGET ended, and how many of those
-    elements the page removed before their ask was answered. It asks until every marked
-    element is told, so only a page of many hidden parts and style rules takes long: Chromium
-    answers each ask in turn, cold, up to 0.4 s on Windows, about 35 s for a YouTube watch page
-    there (#3335). A blocker's
-    hiding is a rule from a style sheet the page didn't load, as blockers() tells it: the
-    browser's own engine's (core/ad_block_page_agent.cc) and uBlock Origin's, their procedural
-    filters' too, which hide by an attribute and a rule. The page's own is an element at display: none that no such
-    rule hides, as a player's controls before it plays (#3268). A selector is the page's only
-    where every element looked at is, and one not told apart in BUDGET seconds is neither, so it
-    counts as the blocker's would. Each selector's first element is asked about before any
-    selector's second, so a page's many hidden parts get the most selectors an answer, and a
-    selector one of whose elements is the blocker's is the blocker's, so its others aren't asked."""
     began = time.monotonic()
     owners = evaluate("%s(%s)" % (MARK, json.dumps(selectors))) or []
     call("DOM.enable", {}, session)
@@ -751,17 +545,13 @@ def whose(selectors, budget=40):
     nodes = (call("DOM.querySelectorAll", {"nodeId": root, "selector": "[data-parity-hidden]"},
                   session, quiet=True) or {}).get("nodeIds", [])
     said = [None] * len(nodes)
-    # The blocker's rules found so far, their selector lists, which say for every marked element
-    # at once where it's the blocker's: most of a page's hiding is a few of its rules.
     lists = []
     if len(nodes) == len(owners):
-        # Each marked element's place among its selector's, the order they're asked about in.
         nth, seen = [], {}
         for owner in owners:
             nth.append(seen.get(owner, 0))
             seen[owner] = nth[-1] + 1
         order = sorted(range(len(nodes)), key=lambda k: (nth[k], k))
-        # The selectors an element of which is the blocker's, which nothing more can change.
         settled = set()
         while time.monotonic() - began <= budget:
             wave = [k for k in order if said[k] is None and owners[k] not in settled][:WAVE]
@@ -773,7 +563,6 @@ def whose(selectors, budget=40):
             for k, styles in zip(wave, calls("CSS.getMatchedStylesForNode",
                                              [{"nodeId": nodes[k]} for k in wave], session)):
                 if styles is None:
-                    # An ask for a node the page has removed since it was marked fails.
                     said[k] = "gone"
                     continue
                 rules = [m["rule"] for m in styles.get("matchedCSSRules", []) if hides_none(m["rule"])]
@@ -788,7 +577,6 @@ def whose(selectors, budget=40):
                         said[i] = "blocker"
             settled.update(owner for owner, verdict in zip(owners, said) if verdict == "blocker")
     evaluate(UNMARK)
-    # Each would send an event a change of the page's from here on.
     call("CSS.disable", {}, session)
     call("DOM.disable", {}, session)
     told = {}
@@ -797,7 +585,6 @@ def whose(selectors, budget=40):
     blocker = sorted(s for s, v in told.items() if "blocker" in v)
     page = sorted(s for s, v in told.items() if all(x == "page" for x in v))
     untold = [s for s, v in told.items() if (None in v or "gone" in v) and "blocker" not in v]
-    # A blocker's selector's elements left unasked aren't untold: their selector is told.
     gone = sum(told[s].count("gone") for s in untold)
     return blocker, page, [sum(told[s].count(None) for s in untold) + gone, len(untold), gone]
 
@@ -809,13 +596,9 @@ def hidden(path, base):
     major = product.partition("/")[2].partition(".")[0]
     if not major.isdigit() or int(major) not in BLINKS_READ:
         found["blinks_unread"] = product
-    # Only a selector none of whose elements show can be one a later run misses.
     found["blocker"], found["page"], found["untold"] = whose([s for s, (_, shown) in found["hidden"].items()
                                              if not shown])
     before = json.load(open(base, encoding="utf-8")) if base else {"hidden": {}}
-    # What the earlier run hid all of and this one shows some of. A selector whose elements were
-    # partly shown then, as a column's, is the page's own layout, which changes from load to load,
-    # and so is one the page hid itself then (#3268).
     page = set(before.get("page", []))
     found["missed"] = {selector: shown for selector, (_, shown) in count(list(before["hidden"])).items()
                        if shown and not before["hidden"][selector][1] and selector not in page}
@@ -835,7 +618,6 @@ for line in sys.stdin:
         attach(lambda url: url.startswith(words[1]))
     elif (words[:1] == ["authenticator"] and words[1:] in ([], ["quiet"]) and session
           and not authenticator):
-        # The run's passkeys before this key, which may take its own as soon as it's there.
         with answered:
             carried = list(passkeys.values())
         call("WebAuthn.enable", {"enableUI": words[1:] != ["quiet"]}, session)
@@ -886,8 +668,6 @@ for line in sys.stdin:
         with answered:
             titles = True
             if not poller:
-                # The pages' titles now, the last each event said, before the reader and the
-                # poller log those after.
                 now = {}
                 for event in events:
                     if event and event["method"] in ("Target.targetCreated",
@@ -909,7 +689,6 @@ for line in sys.stdin:
         log("activating %s at %d" % (words[1], time.time() * 1000))
         call("Target.activateTarget", {"targetId": words[1]})
     elif words[:2] == ["trace", "start"] and len(words) == 3:
-        # Bounded to what's traced, the buffer holds it all, where a whole session's overflows.
         call("Tracing.start", {"traceConfig": {"recordMode": "recordContinuously",
                                                "traceBufferSizeInKb": 512 * 1024,
                                                "includedCategories": words[2].split(",")},
@@ -929,5 +708,4 @@ for line in sys.stdin:
             histogram = call("Browser.getHistogram", {"name": words[1]})["histogram"]
             log("histogram %s %d %d" % (words[1], histogram["sum"], histogram["count"]))
         except SystemExit:
-            # DevTools answers an error for a histogram nothing has recorded yet.
             log("histogram %s none" % words[1])

@@ -11,16 +11,12 @@ namespace browser_core {
 
 namespace {
 
-// Kept on a download a page in an agent's Space started, until it ends.
 struct AgentDownload : base::SupportsUserData::Data {
   static constexpr char kKey[] = "browser_core::AgentDownload";
   std::string agent;
   uint64_t tab = 0;
-  // The user said yes, so its completion goes on.
   bool allowed = false;
-  // Paused while it asks, once its target was resolved.
   bool paused = false;
-  // Chrome's question about its completion, asked again once the user says yes.
   base::OnceClosure again;
 };
 
@@ -28,7 +24,7 @@ AgentDownload* Of(download::DownloadItem* item) {
   return static_cast<AgentDownload*>(item->GetUserData(AgentDownload::kKey));
 }
 
-}  // namespace
+}
 
 void MarkAgentDownload(download::DownloadItem* item, std::string agent, uint64_t tab) {
   auto held = std::make_unique<AgentDownload>();
@@ -83,9 +79,8 @@ void AllowAgentDownload(download::DownloadItem* item) {
     return;
   }
   held->allowed = true;
-  // Out first, as a completion it lets go on ends the download, and its data with it.
   base::OnceClosure again = std::move(held->again);
-  item->Resume(/*user_resume=*/true);
+  item->Resume(true);
   if (again && item->GetState() == download::DownloadItem::IN_PROGRESS) {
     std::move(again).Run();
   }
@@ -95,8 +90,8 @@ void RefuseAgentDownload(download::DownloadItem* item) {
   if (!Of(item)) {
     return;
   }
-  item->Cancel(/*user_cancel=*/true);
+  item->Cancel(true);
   item->Remove();
 }
 
-}  // namespace browser_core
+}

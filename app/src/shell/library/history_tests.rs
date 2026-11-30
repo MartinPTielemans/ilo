@@ -1,8 +1,3 @@
-//! History (#2337): the closed tabs and the profile's visited pages in one list, newest first, a
-//! page once a day and a closed tab's page as the closed tab; asked for a page at a time once the
-//! Library has drawn, found by the browser's search, filtered, marked where an agent's tab visited,
-//! and removed a day at a time. Never in a private window.
-
 use std::rc::Rc;
 
 use chrono::{Local, NaiveDate, TimeZone};
@@ -19,10 +14,8 @@ use crate::shell::{Command, Folders, Section, Shell, recorder::Recorder};
 use crate::tokens::shell::CLOSE_SIZE;
 use crate::tokens::shell::library::{HISTORY_GAP, HISTORY_PITCH, HISTORY_POINTED_RIGHT, SEARCH_X};
 
-/// The profile of the window's Space.
 const PROFILE: u64 = 7;
 
-/// `hour` o'clock on 2026-11-`day` where the test runs, in milliseconds since the Unix epoch.
 fn at(day: u32, hour: u32) -> f64 {
     let time = NaiveDate::from_ymd_opt(2026, 11, day)
         .and_then(|day| day.and_hms_opt(hour, 0, 0))
@@ -69,8 +62,6 @@ fn space(id: u64, profile: u64) -> crate::shell::SpaceEntry {
     )
 }
 
-/// A window on Space 1, of profile 7, with Space 2 of profile 8 beside it, and the Library open on
-/// History at rest, holding `archive`, its first frame drawn but not the one after.
 fn history(
     archive: Vec<Archived>,
     cx: &mut TestAppContext,
@@ -95,7 +86,6 @@ fn history(
     (shell, host, cx)
 }
 
-/// The frame after the Library's first.
 fn next_frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         window.simulate_next_frame(cx);
@@ -103,8 +93,6 @@ fn next_frame(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// What History asked the browser for since the last time, each as its request and the rest:
-/// profile, before, text and how many.
 fn asked(host: &Recorder) -> Vec<(u64, String)> {
     (host.take().into_iter())
         .filter_map(|call| {
@@ -116,7 +104,6 @@ fn asked(host: &Recorder) -> Vec<(u64, String)> {
         .collect()
 }
 
-/// The one request History asked for, with what it asked.
 fn one_ask(host: &Recorder) -> (u64, String) {
     let asked = asked(host);
     assert_eq!(asked.len(), 1, "asked {asked:?}");
@@ -136,8 +123,6 @@ fn answer(
     cx.run_until_parked();
 }
 
-/// The list's lines: headings, "closed <title>", "visited <title>" and "visited <title> by
-/// <agent>".
 fn items(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     shell.read_with(cx, |shell, _| {
         let library = shell.library.as_ref().unwrap();
@@ -158,7 +143,6 @@ fn items(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     })
 }
 
-/// The middle of the list's `row`th row, under the first heading.
 fn row(row: usize) -> gpui::Point<gpui::Pixels> {
     let top = ARCHIVE_TOP + HEADING_TOP + HEADING_HEIGHT + HEADING_BOTTOM;
     point(
@@ -198,9 +182,6 @@ fn empty_line(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> &'static str
     })
 }
 
-/// The Library asks for the first page of history only once it has drawn, never as it opens, and
-/// once; then for the older pages as its list nears its end, from before the oldest it has, one at
-/// a time, until there are none.
 #[gpui::test]
 fn history_asks_a_page_at_a_time_after_the_library_opens(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(Vec::new(), cx);
@@ -211,7 +192,6 @@ fn history_asks_a_page_at_a_time_after_the_library_opens(cx: &mut TestAppContext
     next_frame(cx);
     assert!(asked(&host).is_empty(), "asked again while asking");
 
-    // Five rows are all near the end, so the older pages come next.
     let pages: Vec<_> = (0..5)
         .map(|n| page(&format!("p{n}"), at(9, 20 - n)))
         .collect();
@@ -240,9 +220,6 @@ fn history_asks_a_page_at_a_time_after_the_library_opens(cx: &mut TestAppContext
     );
 }
 
-/// The closed tabs and the visited pages list together, newest first, a page that's also a closed
-/// tab once, as the closed tab. While older pages are left, a closed tab older than the oldest page
-/// waits for them, so each page only adds to the list's end.
 #[gpui::test]
 fn history_lists_closed_tabs_and_visited_pages_together(cx: &mut TestAppContext) {
     let archive = vec![
@@ -278,8 +255,6 @@ fn history_lists_closed_tabs_and_visited_pages_together(cx: &mut TestAppContext)
     );
 }
 
-/// A page visited more than once a day is one row that day, at its last visit, though its visits
-/// that day come in two pages; another day's visit is a row of its own.
 #[gpui::test]
 fn history_lists_a_page_once_a_day(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(Vec::new(), cx);
@@ -314,9 +289,6 @@ fn history_lists_a_page_once_a_day(cx: &mut TestAppContext) {
     assert_eq!(times, [at(9, 14), at(9, 12), at(8, 20)]);
 }
 
-/// The Filter shows once History has two kinds of line, and its menu lists the closed tabs alone,
-/// the visited pages alone, or all, each saying what fills it while it's empty, and with a search,
-/// that nothing matches.
 #[gpui::test]
 fn each_filter_lists_its_lines_and_says_when_it_has_none(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(Vec::new(), cx);
@@ -358,7 +330,6 @@ fn each_filter_lists_its_lines_and_says_when_it_has_none(cx: &mut TestAppContext
     filter(&host, "Closed Tabs", cx);
     assert_eq!(empty_line(&shell, cx), "No closed tabs match.");
 
-    // The profile has had pages, so the Filter stays though none are left.
     search(&shell, "", cx);
     let (all, _) = one_ask(&host);
     answer(&shell, all, Vec::new(), false, cx);
@@ -389,10 +360,6 @@ fn task() -> crate::agents::task::ArchivedTask {
     }
 }
 
-/// After a quit and a launch, the empty window's recents list the task that run left (#4105,
-/// #4140), in the Spaces of its own profile and no other's, with no card at the sidebar's foot. Its
-/// row opens its conversation, which has ilo's one line and the reply field, and from then it's a
-/// card at the foot as any task opened in this run. The open is made by the row's own call.
 #[cfg(unix)]
 #[gpui::test]
 fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
@@ -404,7 +371,6 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
     let browser = host.clone();
     let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
     cx.update(|window, _| window.activate_window());
-    // No tab is shown in either Space, so each shows the composer.
     shell.update(cx, |shell, cx| {
         shell.set_spaces(vec![space(1, PROFILE), space(2, 8)], cx);
         shell.set_tabs(1, Vec::new(), vec![10], Vec::new(), Folders::default(), cx);
@@ -428,7 +394,6 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
         });
         cx.run_until_parked();
     };
-    // The threads the recents list, by the tasks' ids.
     host.threads.set(Some(true));
     let listed = |cx: &mut VisualTestContext| {
         let recents = shell.update(cx, |shell, cx| shell.recents(cx));
@@ -439,12 +404,10 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
             })
             .collect::<Vec<_>>()
     };
-    // The page draws without it, and its row comes in as the agents send it.
     assert!(listed(cx).is_empty());
     give(cx);
     assert_eq!(listed(cx), [past.as_str()]);
     assert!(shell.read_with(cx, |shell, _| shell.task_cards.is_empty()));
-    // Another profile's Space lists none of it.
     shell.update(cx, |shell, cx| shell.set_space(2, cx));
     cx.run_until_parked();
     assert!(listed(cx).is_empty());
@@ -452,7 +415,6 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(listed(cx), [past.as_str()]);
 
-    // The row's ↩ or click.
     made(&host);
     let agent: gpui::SharedString = past.clone().into();
     shell.update(cx, |shell, cx| shell.restore_archived_task(agent, cx));
@@ -464,7 +426,6 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
     give(cx);
     let shown = shell.read_with(cx, |shell, _| shell.talk_agent());
     assert_eq!(shown.as_deref(), Some(past.as_str()));
-    // The window asked for its conversation, which the agents send as they send the rest.
     give(cx);
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
@@ -481,12 +442,6 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
     });
 }
 
-/// A task that ended in a run before is there to reply to after a quit (#4105), on the agents as
-/// they are after that quit and the launch (`after_a_quit`), the test doing the app's part between
-/// them and the window. Its row is in History; a click on it brings its card back to the Space of
-/// its own profile and no other, with its conversation open and the reply field in it, though it
-/// has no Space of its own. A reply is its task's, and once its run opens a page the area is the
-/// Space made for it, and goes with that Space.
 #[cfg(unix)]
 #[gpui::test]
 fn a_click_on_a_past_tasks_row_opens_its_conversation(cx: &mut TestAppContext) {
@@ -499,7 +454,6 @@ fn a_click_on_a_past_tasks_row_opens_its_conversation(cx: &mut TestAppContext) {
         crate::text_input::bind_keys(cx);
     });
     let (shell, host, cx) = history(Vec::new(), cx);
-    // What the app sends its windows as the agents change, by the way it sends it.
     let give = |cx: &mut VisualTestContext| {
         let (status, cards, archived, kept) = agents.read_with(cx, |agents, cx| {
             (
@@ -542,7 +496,6 @@ fn a_click_on_a_past_tasks_row_opens_its_conversation(cx: &mut TestAppContext) {
     give(cx);
     assert_eq!(shown(cx).as_deref(), Some(past.as_str()));
     assert!(made(&host).contains(&format!("show task {past}")));
-    // The window asked for its conversation, which the agents send as they send the rest.
     give(cx);
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
@@ -557,7 +510,6 @@ fn a_click_on_a_past_tasks_row_opens_its_conversation(cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| _ = agents.task_action(&past, reply, cx));
     let own = opens_a_page(&agents, &past, cx);
     assert_ne!(own, 0);
-    // The cards come before the core tells of the Space, and the conversation stays where it is.
     give(cx);
     assert_eq!(shown(cx).as_deref(), Some(past.as_str()));
     let spaces = |own: Option<u64>, cx: &mut VisualTestContext| {
@@ -578,14 +530,10 @@ fn a_click_on_a_past_tasks_row_opens_its_conversation(cx: &mut TestAppContext) {
     spaces(Some(own), cx);
     assert_eq!(shown(cx).as_deref(), Some(past.as_str()));
     assert_eq!(shell.read_with(cx, |shell, _| shell.task_open()), Some(own));
-    // The Space gone, as when the task goes for good, its area goes with it.
     spaces(None, cx);
     assert_eq!(shown(cx), None);
 }
 
-/// The search field's "Search history" follows a switch between light and dark while the Library
-/// stays open, in the placeholder gray of the palette it's drawn in: a field that kept the gray of
-/// the look it opened in drew Paper on a light window's field, almost the field's own colour.
 #[gpui::test]
 fn the_search_placeholder_follows_the_appearance(cx: &mut TestAppContext) {
     use crate::shell::Appearance;
@@ -614,8 +562,6 @@ fn the_search_placeholder_follows_the_appearance(cx: &mut TestAppContext) {
     assert_eq!(colours[0], colours[2]);
 }
 
-/// A search asks the browser for the pages with its words. Until it answers, the pages listed are
-/// searched as typed; its answer is the list, though a page's title doesn't hold the text as typed.
 #[gpui::test]
 fn a_search_asks_the_history(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(vec![closed(1, "wiki-shop", at(9, 15), false)], cx);
@@ -645,7 +591,6 @@ fn a_search_asks_the_history(cx: &mut TestAppContext) {
             "visited encyclopedia"
         ]
     );
-    // An answer for a search since replaced is left.
     search(&shell, "wik", cx);
     let (_, what) = one_ask(&host);
     assert_eq!(what, "7 0 \"wik\" 60");
@@ -672,9 +617,6 @@ fn past(agent: &str, started: u64, ended: u64, pages: &[&str]) -> Past {
     }
 }
 
-/// A page an agent's task's tab visited is marked with its agent: one the task recorded, last
-/// visited that day while it ran. Another page then, the page after the task, or a task that ended
-/// 30 days ago or more, which Library › Agents no longer keeps, leaves it unmarked.
 #[gpui::test]
 fn a_page_an_agents_tab_visited_is_marked(cx: &mut TestAppContext) {
     let now = crate::usage::now();
@@ -715,7 +657,6 @@ fn a_page_an_agents_tab_visited_is_marked(cx: &mut TestAppContext) {
             "visited mail"
         ]
     );
-    // After its task ended, the page is the user's visit.
     let (shell, host, cx) = history(Vec::new(), cx);
     host.agent_history
         .borrow_mut()
@@ -726,9 +667,6 @@ fn a_page_an_agents_tab_visited_is_marked(cx: &mut TestAppContext) {
     assert_eq!(items(&shell, cx), ["Today", "visited shop"]);
 }
 
-/// Remove from History in a visited page's menu deletes that page's visits on its row's day, from
-/// its midnight to the next, and its row goes; another day's row stays. Deleting history asks for
-/// what's left.
 #[gpui::test]
 fn remove_from_history_takes_the_rows_day(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(Vec::new(), cx);
@@ -765,7 +703,6 @@ fn remove_from_history_takes_the_rows_day(cx: &mut TestAppContext) {
     });
     assert_eq!(times, [at(8, 20)]);
 
-    // The core says it's gone, and History asks for what's left, as much as it had.
     shell.update(cx, |shell, cx| shell.history_forgotten(8, cx));
     assert!(asked(&host).is_empty(), "another profile's deletion");
     shell.update(cx, |shell, cx| shell.history_forgotten(PROFILE, cx));
@@ -777,7 +714,6 @@ fn library_open(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| shell.library_open)
 }
 
-/// The calls History made since the last time, past its asks for pages and favicons.
 fn made(host: &Recorder) -> Vec<String> {
     let calls = host.take().into_iter();
     calls
@@ -785,9 +721,6 @@ fn made(host: &Recorder) -> Vec<String> {
         .collect()
 }
 
-/// A click on a visited page opens it in Peek over the tab shown, growing from the row, as a
-/// closed tab's does, and the Library stays; kept, it's the window's tab and the Library closes.
-/// ⌘-click opens it in a new tab at once and closes the Library (the orchestrator, 11-14).
 #[gpui::test]
 fn a_click_on_a_visited_page_opens_it_in_peek(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(Vec::new(), cx);
@@ -817,7 +750,6 @@ fn a_click_on_a_visited_page_opens_it_in_peek(cx: &mut TestAppContext) {
     assert!(!library_open(&shell, cx));
 }
 
-/// Where a History row's trash is, at the end of the list's `row`th row under the pointer.
 fn trash(
     shell: &Entity<Shell>,
     row: usize,
@@ -835,9 +767,6 @@ fn pointed(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Pointed>
     })
 }
 
-/// A History row's trash shows only under the pointer, as a tab row's ✕ does, and goes as the
-/// pointer leaves: at rest the row's text has its whole width. A closed tab's trash deletes it
-/// from the archive, which ⌘Z brings back, and the Library stays (the orchestrator, 11-14).
 #[gpui::test]
 fn a_closed_tabs_trash_shows_under_the_pointer(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(vec![closed(5, "news", at(9, 15), false)], cx);
@@ -874,8 +803,6 @@ fn a_closed_tabs_trash_shows_under_the_pointer(cx: &mut TestAppContext) {
     assert!(library_open(&shell, cx));
 }
 
-/// A closed tab under the pointer has Reopen in its time's place, before its trash, as drawn,
-/// which restores it as Open as Tab does and closes the Library.
 #[gpui::test]
 fn a_closed_tab_under_the_pointer_reopens(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(vec![closed(5, "news", at(9, 15), false)], cx);
@@ -885,7 +812,6 @@ fn a_closed_tab_under_the_pointer_reopens(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(row(0), None, Modifiers::none());
     next_frame(cx);
     assert_eq!(pointed(&shell, cx), Some(Pointed::Closed(5)));
-    // Just inside Reopen's end, which is the gap before the trash.
     let trash = trash(&shell, 0, cx);
     let reopen = point(trash.x - px(CLOSE_SIZE / 2. + HISTORY_GAP + 4.), trash.y);
     cx.simulate_mouse_move(reopen, None, Modifiers::none());
@@ -896,7 +822,6 @@ fn a_closed_tab_under_the_pointer_reopens(cx: &mut TestAppContext) {
     assert!(!library_open(&shell, cx));
 }
 
-/// A visited page's trash removes its visits that day, and its row goes at once.
 #[gpui::test]
 fn a_visited_pages_trash_removes_its_day(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(Vec::new(), cx);
@@ -920,8 +845,6 @@ fn a_visited_pages_trash_removes_its_day(cx: &mut TestAppContext) {
     assert!(items(&shell, cx).iter().all(|item| item != "visited mail"));
 }
 
-/// History is the profile's of the Space shown: another profile's Space lists its own, from the
-/// top, and the first's answer is left.
 #[gpui::test]
 fn history_is_the_shown_spaces_profiles(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(Vec::new(), cx);
@@ -935,8 +858,6 @@ fn history_is_the_shown_spaces_profiles(cx: &mut TestAppContext) {
     assert!(!items(&shell, cx).contains(&"visited mail".to_string()));
 }
 
-/// A private window has no History: its Library offers none, asks the browser for no pages, and
-/// lists none it's told of.
 #[gpui::test]
 fn a_private_window_lists_no_history(cx: &mut TestAppContext) {
     let host = Rc::new(Recorder::default());
@@ -971,11 +892,8 @@ fn a_private_window_lists_no_history(cx: &mut TestAppContext) {
     });
 }
 
-/// A row's time is on the system's clock, 12- or 24-hour, today, this week and last; a date has no
-/// time to show.
 #[test]
 fn row_times_follow_the_systems_clock() {
-    // Today the 13th, yesterday, this week from the 9th, last week from the 2nd.
     let starts = [at(13, 0), at(12, 0), at(9, 0), at(2, 0)];
     let minute = 5. * 60. * 1000.;
     let today = at(13, 14) + minute;
@@ -990,9 +908,6 @@ fn row_times_follow_the_systems_clock() {
     assert_eq!(history_when(at(1, 14), starts, true), "1 Nov");
 }
 
-/// A task is listed under the day it ended, whenever it left the foot, so the time its row says
-/// is its heading's day's, as the pages' rows around it: last night's task is under Yesterday
-/// with its time alone, though the user dismissed it this morning.
 #[gpui::test]
 fn a_task_is_listed_under_the_day_it_ended(cx: &mut TestAppContext) {
     let minute = 5. * 60. * 1000.;
@@ -1025,7 +940,6 @@ fn a_task_is_listed_under_the_day_it_ended(cx: &mut TestAppContext) {
     assert_eq!(listed, ["Today", "a tab", "Yesterday", row.as_str()]);
 }
 
-/// What the Library's row ring is on, as `items` names it.
 fn ringed(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> {
     let line = shell
         .read_with(cx, |shell, _| shell.library.as_ref()?.keyed_row)?
@@ -1033,9 +947,6 @@ fn ringed(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> {
     items(shell, cx).get(line).cloned()
 }
 
-/// ↓ and ↑ from History's search field ring its rows as the command bar's keys go over its
-/// suggestions: past the day headings, wrapping at the ends, the ringed row an option of the list,
-/// selected, and said with where it stands. Return opens it as a click does; typing ends the ring.
 #[gpui::test]
 fn the_arrows_ring_historys_rows(cx: &mut TestAppContext) {
     use gpui::Focusable;
@@ -1103,8 +1014,6 @@ fn the_arrows_ring_historys_rows(cx: &mut TestAppContext) {
     assert_eq!(ringed(&shell, cx), None, "typing left the ring on a row");
 }
 
-/// What ⌘Z, ⌘F and ⌘W each did, as History's field holds the keyboard after `before`: the calls
-/// to the browser, whether the Library stayed open and what has the keyboard.
 fn window_shortcuts(before: &str, cx: &mut TestAppContext) -> Vec<String> {
     use gpui::Focusable;
     let (shell, host, cx) = history(vec![closed(5, "news", at(9, 15), false)], cx);
@@ -1137,8 +1046,6 @@ fn window_shortcuts(before: &str, cx: &mut TestAppContext) -> Vec<String> {
     did
 }
 
-/// The ring takes only ↓, ↑ and Return: the window's shortcuts do with a row ringed what they do
-/// without one.
 #[gpui::test]
 fn the_rows_ring_leaves_the_windows_shortcuts_as_they_are(cx: &mut TestAppContext) {
     let without = window_shortcuts("", cx);
@@ -1146,8 +1053,6 @@ fn the_rows_ring_leaves_the_windows_shortcuts_as_they_are(cx: &mut TestAppContex
     assert_eq!(with, without);
 }
 
-/// Tab from the field to the Library's sections moves the keyboard and nothing else: the window's
-/// shortcuts make the same calls and leave the Library as they do from the field.
 #[gpui::test]
 fn a_section_stop_leaves_the_windows_shortcuts_as_they_are(cx: &mut TestAppContext) {
     let calls = |did: Vec<String>| -> Vec<String> {
@@ -1165,8 +1070,6 @@ fn a_section_stop_leaves_the_windows_shortcuts_as_they_are(cx: &mut TestAppConte
     assert_eq!(calls(with), calls(without));
 }
 
-/// A ringed row removed by code, here a closed tab reopened elsewhere, gives the ring to the row
-/// that took its place, as one the user closes does (#4108).
 #[gpui::test]
 fn a_ringed_row_removed_gives_the_ring_to_the_row_in_its_place(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(vec![closed(5, "news", at(9, 15), false)], cx);
@@ -1187,11 +1090,6 @@ fn a_ringed_row_removed_gives_the_ring_to_the_row_in_its_place(cx: &mut TestAppC
     assert_eq!(ringed(&shell, cx).as_deref(), Some("visited mail"));
 }
 
-/// Clear History… on History's right-click, beside Clear Archive, asks how far back in the lead's
-/// words (#4084), the last hour first, and deletes everything the Space shown's profile visited
-/// since the chosen span's start as one removal: the note after names ⌘Z, whose undo puts it all
-/// back and its redo takes it out again, History asking for what's there after each. The Edit menu
-/// says Undo and Redo before the title it's given.
 #[gpui::test]
 fn clear_history_asks_how_far_back_and_one_undo_puts_it_back(cx: &mut TestAppContext) {
     let (shell, host, cx) = history(Vec::new(), cx);
@@ -1289,7 +1187,6 @@ fn clear_history_asks_how_far_back_and_one_undo_puts_it_back(cx: &mut TestAppCon
     );
 }
 
-/// The spans start an hour back, at today's midnight, at yesterday's, and at the start.
 #[test]
 fn clear_history_spans_start_where_they_say() {
     let now = Local

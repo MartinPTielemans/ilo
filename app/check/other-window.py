@@ -1,7 +1,3 @@
-"""Another app's window on X11, for a run that needs ilo in the background: a plain window of its own
-client, mapped and named "Other app", whose id it prints once the X server has it. The run makes it
-active with xdotool, as a click on it would, and it goes once stdin closes.
-Usage: python3 -I check/other-window.py < fifo"""
 import ctypes
 import sys
 

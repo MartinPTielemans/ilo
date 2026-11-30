@@ -1,13 +1,6 @@
-//! Linux's Reduce Motion: the desktop's own setting, read through the settings portal, which a
-//! Flatpak reaches too, as the Mac's and Windows' hosts read theirs (host_reduce_motion). GNOME
-//! keeps it as animations turned off, KDE as an animation speed of 0. A desktop with neither, such
-//! as sway's or Hyprland's, has GTK's settings file say it, with gtk-enable-animations; with none
-//! of those, the motion stays on.
-
 use std::path::PathBuf;
 
 use gpui::App;
-// zbus's, as this crate has no futures of its own.
 use zbus::export::futures_core::Stream;
 use zbus::zvariant::OwnedValue;
 
@@ -17,7 +10,6 @@ const SETTINGS: &str = "org.freedesktop.portal.Settings";
 const GNOME: (&str, &str) = ("org.gnome.desktop.interface", "enable-animations");
 const KDE: (&str, &str) = ("org.kde.kdeglobals.KDE", "AnimationDurationFactor");
 
-/// Reads the setting away from the UI and gives GPUI the answer once it comes.
 pub fn read(cx: &mut App) {
     cx.spawn(async move |cx| {
         if let Some(reduce) = reduced().await {
@@ -27,8 +19,6 @@ pub fn read(cx: &mut App) {
     .detach();
 }
 
-/// Reads it again each time the portal says the desktop's changed. The wait is the session bus's,
-/// woken only by a change.
 pub fn watch(cx: &mut App) {
     cx.spawn(async move |cx| {
         let Ok(connection) = zbus::Connection::session().await else {
@@ -75,7 +65,6 @@ async fn from_portal() -> Option<bool> {
     f64::try_from(speed).ok().map(|factor| factor == 0.)
 }
 
-/// GTK 4's settings file, else GTK 3's, as a GTK app reads them.
 fn from_gtk_settings() -> Option<bool> {
     let home = || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config"));
     let config = std::env::var_os("XDG_CONFIG_HOME")
@@ -88,8 +77,6 @@ fn from_gtk_settings() -> Option<bool> {
     })
 }
 
-/// What a settings file's gtk-enable-animations says, in its [Settings] group, as GLib reads a
-/// key file's true and false.
 fn animations_off(settings: &str) -> Option<bool> {
     let mut group = "";
     for line in settings.lines().map(str::trim) {

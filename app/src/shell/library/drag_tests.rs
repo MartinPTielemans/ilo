@@ -1,5 +1,3 @@
-//! A tab dragged from one Space's card to another's in the Library (Arc).
-
 use std::rc::Rc;
 
 use gpui::{
@@ -10,8 +8,6 @@ use super::{CARD_NAME_HEIGHT, CARD_NAME_TOP, CARD_WIDTH, SPACES_INSET, card_x};
 use crate::shell::{Folders, Section, Shell, recorder::Recorder};
 use crate::tokens::shell::ROW_HEIGHT;
 
-/// The Library open on Spaces over Home, with 3 pinned, and Work, which is empty, shown, so a click
-/// on Home's card would show it.
 fn library(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
@@ -45,13 +41,11 @@ fn library(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, R
     (shell, cx, host)
 }
 
-/// The middle of the first row of the `index`th card.
 fn first_row(index: usize) -> Point<Pixels> {
     let y = SPACES_INSET + CARD_NAME_TOP + CARD_NAME_HEIGHT + ROW_HEIGHT / 2.;
     point(px(card_x(index) + CARD_WIDTH / 2.), px(y))
 }
 
-/// Presses at `from`, drags to `to` and lets go there.
 fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(
@@ -68,8 +62,6 @@ fn library_open(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| shell.library_open)
 }
 
-/// Let go over another Space's card, an empty one too, a tab moves there as Move to moves it,
-/// and the Library stays open with no Space shown.
 #[gpui::test]
 fn a_tab_dragged_to_another_spaces_card_moves_there(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -79,7 +71,6 @@ fn a_tab_dragged_to_another_spaces_card_moves_there(cx: &mut TestAppContext) {
     assert!(library_open(&shell, cx));
 }
 
-/// Let go over its own card it stays, and isn't a click that shows the Space.
 #[gpui::test]
 fn its_own_card_takes_no_tab(cx: &mut TestAppContext) {
     let (shell, cx, host) = library(cx);
@@ -90,7 +81,6 @@ fn its_own_card_takes_no_tab(cx: &mut TestAppContext) {
         "the drag was a click on its card"
     );
     assert!(library_open(&shell, cx));
-    // Where a click on its card does show it.
     cx.simulate_click(first_row(0) + point(px(0.), px(40.)), Modifiers::none());
     cx.run_until_parked();
     assert_eq!(host.shown.take(), [1]);

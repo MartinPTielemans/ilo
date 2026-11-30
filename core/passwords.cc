@@ -34,17 +34,14 @@ namespace {
 
 using password_manager::CredentialUIEntry;
 
-// Each original profile's, once something asked.
 std::map<Profile*, std::unique_ptr<Passwords>>& Instances() {
   static base::NoDestructor<std::map<Profile*, std::unique_ptr<Passwords>>> instances;
   return *instances;
 }
 
-// The loaded profile of |id|, or null.
 Profile* ProfileOf(bc_id id) {
   const std::string dir = ProfileDir(id);
   Profile* profile = dir.empty() ? nullptr : ProfileFor(dir);
-  // ProfileFor falls back to the profile the core started with, whose logins aren't these.
   return profile && DirOf(profile) == dir ? profile : nullptr;
 }
 
@@ -58,20 +55,18 @@ Passwords::Login LoginOf(const CredentialUIEntry& credential) {
   };
 }
 
-// The saved logins by site and username, then the sites set to Never by site.
 void Sort(std::vector<Passwords::Login>& logins) {
   std::ranges::stable_sort(logins, [](const Passwords::Login& a, const Passwords::Login& b) {
     return std::tie(a.never, a.site, a.username) < std::tie(b.never, b.site, b.username);
   });
 }
 
-}  // namespace
+}
 
 Passwords* Passwords::Of(Profile* profile) {
   if (!profile) {
     return nullptr;
   }
-  // A private window's logins are saved to its original profile, as in Chrome.
   profile = profile->GetOriginalProfile();
   std::unique_ptr<Passwords>& passwords = Instances()[profile];
   if (!passwords) {
@@ -100,16 +95,12 @@ void Passwords::Remove(bc_id profile,
     return;
   }
   const std::u16string username16 = base::UTF8ToUTF16(username);
-  // The lists the app was given: GetSavedCredentials() has no sites set to Never, and passkeys
-  // and federated logins aren't listed, so aren't the user's to remove here.
   const std::vector<CredentialUIEntry> listed = never ? passwords->presenter_.GetBlockedSites()
                                                       : passwords->presenter_.GetSavedPasswords();
   for (const CredentialUIEntry& credential : listed) {
     if (credential.GetFirstSignonRealm() != key || (!never && credential.username != username16)) {
       continue;
     }
-    // With its copies in the other store, as Chrome's password manager page removes it. The store
-    // tells the presenter, which tells this.
     passwords->presenter_.RemoveCredential(credential);
     return;
   }
@@ -136,9 +127,6 @@ void Passwords::StartImport() {
 void Passwords::Imported(const password_manager::ImportResults& results) {
   using password_manager::ImportResults;
   if (results.status == ImportResults::CONFLICTS) {
-    // Chrome's page asks which to replace. The saved password is the one the user signs in with
-    // here, so it stays, and the counts say how many did. Continued from a task of its own, as the
-    // importer calls this before it's done with the call.
     conflicted_ = results.displayed_entries.size();
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
@@ -170,11 +158,9 @@ void Passwords::Imported(const password_manager::ImportResults& results) {
       break;
   }
   const bool imported = result == BC_PASSWORDS_IMPORTED;
-  // After a success, the rows it lists are the ones it couldn't take.
   const size_t skipped = imported ? results.displayed_entries.size() : 0;
   const size_t conflicted = std::exchange(conflicted_, 0);
   import_path_.clear();
-  // The importer is still in the call that brought this.
   base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE, std::move(importer_));
   if (Host().passwords_imported) {
     Host().passwords_imported(Host().context, ProfileId(DirOf(profile_)), result,
@@ -207,7 +193,6 @@ Passwords::Passwords(Profile* profile)
   profile_observation_.Observe(profile);
   presenter_.AddObserver(this);
   presenter_.Init();
-  // Without a store, which some configurations have, there's nothing to read.
   if (!ProfilePasswordStoreFactory::GetForProfile(profile, ServiceAccessType::EXPLICIT_ACCESS)) {
     ready_ = true;
   }
@@ -223,8 +208,6 @@ std::vector<Passwords::Login> Passwords::ForPage(const GURL& url) {
     return logins;
   }
   for (const CredentialUIEntry& credential : presenter_.GetSavedPasswords()) {
-    // As Chrome's password manager fills a login on the other hosts of its domain, by the public
-    // suffix list, and on its affiliated sites.
     const bool matches = std::ranges::any_of(credential.facets, [&url](const auto& facet) {
       return net::registry_controlled_domains::SameDomainOrHost(
           url, facet.url, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
@@ -233,7 +216,6 @@ std::vector<Passwords::Login> Passwords::ForPage(const GURL& url) {
       logins.push_back(LoginOf(credential));
     }
   }
-  // Never is kept for one site, and the offer still comes on the domain's others.
   const std::string realm = password_manager_util::GetSignonRealm(url);
   for (const CredentialUIEntry& credential : presenter_.GetBlockedSites()) {
     if (std::ranges::any_of(credential.facets,
@@ -286,4 +268,4 @@ void Passwords::Report() {
                                 c_logins.size());
 }
 
-}  // namespace browser_core
+}

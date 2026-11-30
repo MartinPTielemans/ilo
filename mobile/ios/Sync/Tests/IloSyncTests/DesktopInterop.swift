@@ -1,14 +1,3 @@
-// The phone beside a real desktop ilo on one account: with ILO_INTEROP naming a file, the phone
-// signs in to the account that file says a desktop made on a local ilo-server, then does what
-// it's told, one step a line, so a script can read the desktop between steps
-// (~/.cache/ilo-ios-spike/interop/run.sh is that script). Without ILO_INTEROP this is skipped.
-//
-// The file's lines: "server <url>", "email <address>", "words <the 24>", "log <the server's log,
-// for the sign-in code>" and "dir <a folder>". Each line of <dir>/phone.in is a JSON object with
-// "n" and "do"; its answer is a line of <dir>/phone.out with the same "n". "do" is one of
-// snapshot, refresh, openToday, updateToday, sawToday, closeToday, pin, unpin, rename, nameAnyway,
-// age, logins, saving, save and quit.
-
 import Foundation
 import XCTest
 
@@ -30,14 +19,12 @@ final class DesktopInterop: XCTestCase {
     let words = try XCTUnwrap(given["words"])
     let log = URL(fileURLWithPath: try XCTUnwrap(given["log"]))
     let directory = URL(fileURLWithPath: try XCTUnwrap(given["dir"]))
-    // Never the hosted server or a real account.
     guard ["localhost", "127.0.0.1"].contains(server.host() ?? ""), email.hasSuffix("@example.org") else {
       throw XCTSkip("\(server) as \(email) isn't a local server's throwaway account")
     }
 
     let state = directory.appendingPathComponent("phone-state-\(UUID().uuidString.lowercased())")
     defer { try? FileManager.default.removeItem(at: state) }
-    // As the app makes it: a change waits a second for the next before it's sent.
     let account = Account(
       secrets: MemorySecretStore(), state: FileStateStore(directory: state), deviceName: "ilo on iPhone")
     defer {
@@ -103,8 +90,6 @@ final class DesktopInterop: XCTestCase {
       case "rename":
         account.rename(text("id"), to: text("name"))
       case "nameAnyway":
-        // A name written as a computer writes one, past rename(_:to:), which sends none for a tab
-        // while the computer puts the old one back: what the computer does with it is the question.
         var change = account.state.changes[text("id")] ?? Change()
         change.name = text("name")
         account.revision += 1
@@ -113,16 +98,12 @@ final class DesktopInterop: XCTestCase {
         account.changed()
         account.requestSync()
       case "age":
-        // An hour or more passes for the phone alone: what it has of a Today tab's last showing
-        // is that much older, so its next showing is one to tell the account of. Nothing is sent.
         let by = (ask["seconds"] as? NSNumber)?.int64Value ?? 7200
         if let seen = account.state.records[text("id")]?.entity.seen {
           account.state.records[text("id")]?.entity.seen = seen - by
           account.rebuild()
         }
       case "logins":
-        // The logins the account has for a page, after a refresh, and each one's password as the
-        // phone decrypts it: a made-up login of the run's own, written out for the script to compare.
         await account.refresh()
         let page = try XCTUnwrap(URL(string: text("url")))
         let logins = account.logins(for: page)
@@ -130,20 +111,13 @@ final class DesktopInterop: XCTestCase {
         said["passwords"] = logins.map { (try? account.password(for: $0)) ?? "" }
         said["realm"] = PasswordForm.realm(of: page) ?? ""
         said["entities"] = account.state.passwords?.count ?? 0
-        // Each login's name at the server and the version the phone has of it, which say whether
-        // a change another device made was to that entity or to one beside it.
         said["ids"] = logins.map(\.id)
         said["versions"] = logins.map { account.state.passwords?[$0.id]?.version ?? -1 }
         said["unsentLogins"] = (account.state.passwordWrites ?? [:]).keys.sorted()
       case "saving":
-        // What the app asks before it offers to save a login a page was signed in with.
         let site = try XCTUnwrap(URL(string: text("url")))
         said["saving"] = "\(account.saving(username: text("username"), password: text("password"), on: site))"
       case "save":
-        // The app's offer, taken (App/Passwords/LoginSave.swift): what saving would do, then the
-        // save, which goes to the account in the background, and the refresh that waits for it.
-        // "anyway" saves where the app would have made no offer, as when another device saved
-        // the login between the offer and the tap.
         let site = try XCTUnwrap(URL(string: text("url")))
         let would = account.saving(username: text("username"), password: text("password"), on: site)
         said["saving"] = "\(would)"
@@ -156,7 +130,6 @@ final class DesktopInterop: XCTestCase {
             said["error"] = "\(error)"
           }
         }
-        // What the save left to send, before anything is, and after the cycle that sends it.
         said["kept"] = (account.state.passwordWrites ?? [:]).keys.sorted()
         await account.refresh()
         said["unsentLogins"] = (account.state.passwordWrites ?? [:]).keys.sorted()
@@ -167,14 +140,11 @@ final class DesktopInterop: XCTestCase {
       default:
         said["error"] = "no such step"
       }
-      // What the change left to send, before anything is.
       said["pending"] = account.state.changes.keys.sorted()
       try answer(n, said)
     }
   }
 
-  /// What the phone shows, by the calls the app's views make, and beside each row what the
-  /// account has of it as the phone last heard: its version there and its place.
   @MainActor
   static func snapshot(_ account: Account) -> [String: Any] {
     func row(_ node: SyncedNode, in space: String) -> [String: Any] {
@@ -212,9 +182,6 @@ final class DesktopInterop: XCTestCase {
     ]
   }
 
-  /// The server's sign-in page walked as the phone's web view walks it, with the code the
-  /// server logs, to the address the page sends the view on to (Support.swift's signedIn, for a
-  /// server this process didn't start).
   @MainActor
   static func signedIn(_ page: SignInPage, email: String, log: URL) async throws -> URL {
     final class NoRedirects: NSObject, URLSessionTaskDelegate {
@@ -250,7 +217,6 @@ final class DesktopInterop: XCTestCase {
     while codes().count <= before, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
     var answer = try await load("/authorize/code", form: [("code", codes().last ?? "")])
     if answer.1.statusCode == 200 {
-      // An account with no passkey offers one: not now.
       answer = try await load("/authorize/continue", form: [])
     }
     XCTAssertEqual(answer.1.statusCode, 303)

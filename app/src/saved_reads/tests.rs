@@ -9,7 +9,6 @@ use super::table::tables;
 
 const SITE: &str = "https://shop.example";
 
-/// The prototype's item read (#3814): one string parameter with a strict pattern.
 fn item() -> Definition {
     Definition::parse(&json!({
         "name": "item",
@@ -29,7 +28,6 @@ fn params(pairs: &[(&str, Value)]) -> Map<String, Value> {
         .collect()
 }
 
-/// The prototype's ten hostile values for a parameter.
 const HOSTILE: [&str; 10] = [
     "../../away",
     "..%2F..%2Faway",
@@ -43,9 +41,6 @@ const HOSTILE: [&str; 10] = [
     "%2e%2e",
 ];
 
-/// Whether `url` stayed where item's reads go: on the site, at /items/ and one segment that is
-/// no separator, dot segment or encoding even decoded, with no query, fragment or user. It's the
-/// tests' own reading, written apart from the address check it tests.
 fn stays(url: &Url) -> bool {
     let Some(segment) = url.path().strip_prefix("/items/") else {
         return false;
@@ -121,21 +116,16 @@ fn the_address_check_alone_keeps_each_hostile_value_on_the_path() {
     }
 }
 
-/// Without either check the same values leave, so the two tests above see a check taken out.
 #[test]
 fn without_the_checks_hostile_values_leave_the_path() {
     for value in HOSTILE {
         let url = build(&item(), &params(&[("id", json!(value))]), NEITHER).unwrap();
-        // "@127.0.0.2" in a path is a segment on the site, which the checks may let pass.
         if value != "@127.0.0.2" {
             assert!(!stays(&url), "{value:?} stayed even with no check: {url}");
         }
     }
 }
 
-/// The prototype's finding: a value of "..%2F..%2Faway" stays on the path as a browser reads it,
-/// but a server that decodes %2F before it routes sees a path off it. The address check reads a
-/// segment decoded, and no pattern a definition may have matches a "%".
 #[test]
 fn an_encoded_separator_is_off_the_path() {
     let value = "..%2F..%2Faway";
@@ -236,8 +226,6 @@ fn integers_and_lists_are_checked_and_encoded() {
         let asked = params(&[("krate", json!(krate)), ("days", days.clone())]);
         assert!(super::address(&read, &asked).is_err(), "{krate} {days}");
     }
-    // A value that adds a query key or a fragment is off the read's address, with the values
-    // check out too.
     for days in ["7&extra=1", "7#top"] {
         let asked = params(&[("krate", json!("serde")), ("days", json!(days))]);
         assert!(build(&read, &asked, ADDRESS_ONLY).is_err(), "{days}");
@@ -349,8 +337,6 @@ fn a_definition_reads_back_as_it_was_kept() {
     assert_eq!(Definition::parse(&read.to_json()), Ok(read));
     assert_eq!(Definition::parse(&buildings().to_json()), Ok(buildings()));
 }
-
-// The data kind.
 
 fn downloads() -> Definition {
     Definition::parse(&json!({
@@ -541,7 +527,6 @@ fn the_answer_decides_a_sign_in() {
     );
 }
 
-/// The read's site is one origin: scheme, host and port, never the registrable domain.
 #[test]
 fn the_site_is_one_origin() {
     for elsewhere in [
@@ -557,8 +542,6 @@ fn the_site_is_one_origin() {
         &item(),
         &Url::parse("https://shop.example:443/items/A-1").unwrap()
     ));
-    // A sign-in path on another origin is no sign-in: the core stops that redirect itself, and
-    // an answer landing there otherwise is off the read.
     let mut read = downloads();
     read.sign_in = Some("/login".into());
     let away = answered("http://crates.example/login", "text/html", b"");
@@ -571,7 +554,6 @@ fn the_site_is_one_origin() {
         broken(outcome(&read, &other)),
         "The site redirected to another address."
     );
-    // A name a person writes in its own letters is the same origin the url crate reads.
     let mut value = item().to_json();
     value["site"] = json!("https://Bücher.example");
     let read = Definition::parse(&value).unwrap();
@@ -579,8 +561,6 @@ fn the_site_is_one_origin() {
     assert!(super::address(&read, &params(&[("id", json!("A-1"))])).is_ok());
 }
 
-/// Settings shows a broken reason and the log keeps it, and neither keeps a row's content, so a
-/// reason built from a site's text holds none of it.
 #[test]
 fn a_broken_reason_holds_none_of_the_sites_text() {
     let hostile = "SECRET-7f3a <img src=x onerror=alert(1)>";
@@ -645,8 +625,6 @@ fn a_broken_reason_holds_none_of_the_sites_text() {
         }
     }
 }
-
-// The table kind.
 
 fn buildings() -> Definition {
     Definition::parse(&json!({
@@ -713,7 +691,6 @@ fn cells_and_rows_without_end_tags_end_at_the_next() {
         rows(table(html)),
         [["One", "Leiden", "100"], ["Two", "Gouda", "99"]]
     );
-    // A table the page never closes ends with the page.
     let open = "<table><tr><th>Name<th>City<th>Height (m)<tr><td>One<td>Leiden<td>100<tr><td>Two<td>Gouda<td>99";
     assert_eq!(rows(table(open)).len(), 2);
 }
@@ -745,7 +722,6 @@ fn a_table_inside_a_cell_is_not_the_outer_tables_rows() {
         <tr><td>One<table><tr><th>Name</th><th>City</th><th>Height (m)</th></tr>\
         <tr><td>Inner</td><td>Nowhere</td><td>1</td></tr></table></td><td>Leiden</td><td>100</td></tr>\
         </table>";
-    // Both have the columns, so neither is read.
     assert_eq!(
         broken(table(html)),
         concat!(
@@ -878,8 +854,6 @@ fn an_address_column_reads_a_cells_link() {
     );
 }
 
-// Storage.
-
 #[test]
 fn reads_are_saved_changed_and_removed() {
     let mut store = Store::default();
@@ -966,7 +940,6 @@ fn reads_survive_a_restart_in_the_profiles_folder() {
     store.keep(Some(&folder)).unwrap();
     assert_eq!(Store::load(Some(&folder)), store);
 
-    // A read the file can't hold as a definition, as one kept before a rule tightened, is left out.
     let file = std::fs::read_to_string(folder.join(super::store::FILE)).unwrap();
     let mut value: Value = serde_json::from_str(&file).unwrap();
     value["reads"][0]["read"]["params"]["id"]["pattern"] = json!(".*");

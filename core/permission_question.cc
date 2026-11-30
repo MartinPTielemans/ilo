@@ -26,18 +26,16 @@ namespace browser_core {
 
 namespace {
 
-// The tabs' questions, one a tab at most, as Chrome asks one at a time.
 std::map<bc_id, raw_ptr<PermissionQuestion>>& Questions() {
   static base::NoDestructor<std::map<bc_id, raw_ptr<PermissionQuestion>>> questions;
   return *questions;
 }
 
-}  // namespace
+}
 
 std::unique_ptr<permissions::PermissionPrompt> PermissionQuestion::Create(
     content::WebContents* contents,
     permissions::PermissionPrompt::Delegate* delegate) {
-  // Chrome's quiet prompt is for sites that ask too much, which it would rather not ask about.
   if (delegate->ShouldCurrentRequestUseQuietUI()) {
     return nullptr;
   }
@@ -63,7 +61,6 @@ void PermissionQuestion::Answer(bc_id tab, int answer) {
     return;
   }
   permissions::PermissionPrompt::Delegate& delegate = *found->second->delegate_;
-  // Options are for choosing how precise a location to give, which desktop Chrome doesn't offer.
   switch (answer) {
     case BC_PERMISSION_ALLOW:
       delegate.Accept(std::monostate());
@@ -83,7 +80,6 @@ bool PermissionQuestion::Quiet(bc_id tab) {
     return false;
   }
   const auto& requests = found->second->delegate_->Requests();
-  // A request that doesn't say whether it had a gesture asks as a card, as all did before.
   return !requests.empty() &&
          std::ranges::all_of(
              requests, [](const std::unique_ptr<permissions::PermissionRequest>& request) {
@@ -114,7 +110,6 @@ void PermissionQuestion::Report(bc_id tab) {
     return;
   }
   permissions::PermissionPrompt::Delegate& delegate = *found->second->delegate_;
-  // As Chrome's prompt names the site.
   const std::string site = base::UTF16ToUTF8(url_formatter::FormatUrlForSecurityDisplay(
       delegate.GetRequestingOrigin(), url_formatter::SchemeDisplay::OMIT_CRYPTOGRAPHIC));
   std::vector<std::string> permissions;
@@ -129,12 +124,10 @@ void PermissionQuestion::Report(bc_id tab) {
 }
 
 bool PermissionQuestion::UpdateAnchor() {
-  // The app places it.
   return true;
 }
 
 permissions::PermissionPrompt::TabSwitchingBehavior PermissionQuestion::GetTabSwitchingBehavior() {
-  // As Chrome's bubble: the question goes with its tab and comes back with it.
   return kDestroyPromptButKeepRequestPending;
 }
 
@@ -160,4 +153,4 @@ PermissionQuestion::GetPromptPosition() const {
   return std::nullopt;
 }
 
-}  // namespace browser_core
+}

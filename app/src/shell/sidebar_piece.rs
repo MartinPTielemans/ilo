@@ -1,8 +1,3 @@
-//! A piece of a Space's sidebar, as if seen through a window onto the desktop: its address field,
-//! two favourites, the Space's name, a pinned row, three Today tabs and the foot, over a stand-in
-//! desktop and drawn from the Space's palette as the theme editor makes it (#4450). First run's
-//! Space step shows it beside its editor, so each control's effect is seen as it moves.
-
 use gpui::{FontWeight, SharedString, div, point, prelude::*, px, rgb, svg};
 
 use super::onboarding::Step;
@@ -20,20 +15,15 @@ use crate::tokens::shell::{
     URL_FIELD_TEXT_X,
 };
 
-/// The made-up sites: two favourites, the pinned row, then Today's three, the first shown.
 const FAVOURITES: [&str; 2] = ["M", "P"];
 const PINNED: &str = "Reading list";
 const TODAY: [&str; 3] = ["Island Ferries", "Recipe notes", "Weekly plan"];
-/// The shown tab's address, as the field says it.
 const HOST: &str = "islandferries.example";
 
-/// What the piece last drew, for a test to read its colours changing.
 #[cfg(test)]
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Drawn {
     pub name: SharedString,
-    /// What lies over the desktop under the Space's colour: the tint over the material, or the
-    /// opaque ground where nothing blurs.
     pub ground: gpui::Rgba,
     pub space_tint: gpui::Rgba,
     pub selected: gpui::Hsla,
@@ -46,9 +36,6 @@ thread_local! {
 }
 
 impl Shell {
-    /// The window's ground in `palette` as the real one lays it (`window_tint`), back to front:
-    /// the material and its tint at the Space's Transparency where the window's material blurs
-    /// what's behind it, else the opaque stand-in; then the Space's flat colour (#4402).
     pub(super) fn glass_ground(&self, palette: &crate::palette::Palette) -> Vec<gpui::Rgba> {
         let dark = palette.tone == crate::palette::Tone::Dark;
         let mut ground = match self.blurred {
@@ -59,8 +46,6 @@ impl Shell {
         ground
     }
 
-    /// `space`'s sidebar called `name`, in the look its window shows now, filling its parent with
-    /// the plane's corners.
     pub(super) fn sidebar_piece(&self, space: u64, name: SharedString) -> gpui::Div {
         let palette = self.palette_of(space);
         #[cfg(test)]
@@ -135,21 +120,16 @@ impl Shell {
             .child(self.piece_window(space, name, list.collect(), inset))
     }
 
-    /// `space`'s grain, as its window's background has it, if it has some.
     fn piece_grain(&self, space: u64) -> Option<(crate::theme::Texture, f32)> {
         (self.space_theme(space))
             .filter(|theme| theme.grain > 0.)
             .map(|theme| (theme.texture, theme.grain_opacity()))
     }
 
-    /// `space`'s window `inset` from the plane's top left and cut off by its other edges: its ground
-    /// and grain alone, as a window behind another shows.
     pub(super) fn piece_ground(&self, space: u64, inset: f32) -> gpui::Div {
         self.piece_ground_in(space, [inset, inset, 0.], false)
     }
 
-    /// `piece_ground` at `[left, top, right]` from the plane's edges; a `strip` has its own round
-    /// corners at both top ends, as a card stacked behind another has, and none at the bottom.
     fn piece_ground_in(&self, space: u64, [left, top, right]: [f32; 3], strip: bool) -> gpui::Div {
         let palette = self.palette_of(space);
         let [_, window_radius, _] = t::SPACE_PIECE;
@@ -179,8 +159,6 @@ impl Shell {
             }))
     }
 
-    /// `space` as a sheet behind another Space's window, at `frame` from the plane's left, top and
-    /// right: its ground in one tone of its colour, as its swatch has it, so it reads as that Space.
     pub(super) fn piece_sheet(&self, space: u64, frame: [f32; 3]) -> gpui::Div {
         let [_, window_radius, _] = t::SPACE_PIECE;
         let tone = gpui::Rgba {
@@ -197,9 +175,6 @@ impl Shell {
         )
     }
 
-    /// What stands under `space`'s window `inset` from the plane's top left, in its shape: its
-    /// opaque ground, so another Space's sheet behind doesn't come through its glass and each
-    /// reads in its own colour.
     pub(super) fn piece_backing(&self, space: u64, inset: f32) -> gpui::Div {
         let [_, window_radius, _] = t::SPACE_PIECE;
         div()
@@ -213,8 +188,6 @@ impl Shell {
             .bg(self.palette_of(space).underlay)
     }
 
-    /// `space`'s window as `piece_ground` lays it, with its sidebar, `list` top to bottom over the
-    /// foot that has `name`'s mark, and the page beside it, cut off by the plane's edges.
     pub(super) fn piece_window(
         &self,
         space: u64,
@@ -277,8 +250,6 @@ impl Shell {
             .flex_col()
             .children(list)
             .child(foot);
-        // The page beside the sidebar, cut off by the plane's edges, with its corner where they
-        // meet.
         let page = div()
             .absolute()
             .left(px(SIDEBAR_WIDTH))
@@ -291,14 +262,11 @@ impl Shell {
         self.piece_ground(space, inset).child(sidebar).child(page)
     }
 
-    /// The piece's divider between its pinned rows and Today's.
     pub(super) fn piece_divider(&self, palette: &crate::palette::Palette) -> gpui::Div {
         divider_box(palette, self.hairline(), None::<gpui::Div>)
     }
 }
 
-/// The piece's address field, saying `host`, or with none the bar's placeholder, as the sidebar's
-/// field says them.
 pub(super) fn piece_field(
     palette: &crate::palette::Palette,
     host: Option<SharedString>,
@@ -334,15 +302,12 @@ pub(super) fn piece_field(
         .child(div().truncate().text_color(ink).child(words))
 }
 
-/// The Space's name over its rows, a block under what's above it.
 pub(super) fn piece_name(palette: &crate::palette::Palette, name: SharedString) -> gpui::Div {
     name_box(palette, false, false)
         .mt(px(BLOCK_GAP))
         .child(div().truncate().child(name))
 }
 
-/// A row of the piece: `icon` and `label` on the sidebar's own plate, the shown one's selected,
-/// with `over` over the plate.
 pub(super) fn piece_row(
     palette: &crate::palette::Palette,
     icon: impl IntoElement,
@@ -360,8 +325,6 @@ pub(super) fn piece_row(
     row_box().child(plate)
 }
 
-/// The stand-in desktop: the Transparency pictures' with soft lights on it, as what's behind a
-/// window comes through its material blurred.
 fn desktop() -> gpui::Div {
     let [size, blur] = t::SPACE_LIGHT;
     let lights = t::SPACE_LIGHT_COLORS
@@ -386,7 +349,6 @@ fn desktop() -> gpui::Div {
     crate::transparency::desktop().children(lights)
 }
 
-/// A made-up site's icon: its `letter` on a tile of `color`, as big as a favicon is drawn.
 fn letter_icon(color: u32, letter: &str) -> impl IntoElement + use<> {
     let [radius, size] = t::SPACE_ICON;
     div()

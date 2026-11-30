@@ -1,10 +1,4 @@
 #!/bin/bash
-# Prepares ungoogled-chromium-windows at the tag pins.ini names, in the directory its CI builds in,
-# to build our engine: its build.py with three hooks, and package.py with one. After its patches and
-# domain substitution, it runs series.sh (the core and our series). It builds what ILO_TARGETS
-# names: chrome, or with ILO_CORE_ONLY the core's own objects, the compile check. And beside its
-# package it leaves chrome.dll.lib, which the app links. Run by .github/workflows/engine-windows.yml,
-# in Git Bash.
 set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: prepare.sh <directory>" >&2 && exit 2; }
 ucw=$1
@@ -16,12 +10,8 @@ git clone -q -c advice.detachedHead=false -c core.autocrlf=false --depth 1 --bra
   https://github.com/ungoogled-software/ungoogled-chromium-windows.git "$ucw"
 . "$engine/tree.sh"
 check_ungoogled "$ucw/ungoogled-chromium" "ungoogled-chromium-windows $ucw_tag"
-# PlayReady, which Chromium turns on only for Chrome's own builds, plays protected video on
-# Windows (decision 1). build.py writes this file's args after ungoogled-chromium's.
 printf '\nenable_playready=true\n' >>"$ucw/flags.windows.gn"
 
-# Each hook replaces lines a script has at this tag, build.py unless it names another, and fails if
-# they're gone.
 hook() {
   local anchor=$1 replacement=$2 script=${3:-build.py}
   ANCHOR=$anchor REPLACEMENT=$replacement SCRIPT=$script perl -0pi -e \
@@ -55,8 +45,6 @@ hook "        subprocess.run([sys.executable, 'package.py', '--cpu-arch', '32bit
 "        if not os.environ.get('ILO_CORE_ONLY'):
             subprocess.run([sys.executable, 'package.py', '--cpu-arch', '64bit'], check=True)
             shutil.copy2('build/src/out/Default/chrome.dll.lib', 'build/ungoogled-chromium_chrome.dll.lib')"
-# package.py copies the installer out first, but only chrome is built, and the package it zips
-# leaves the installer out anyway, so without this the last stage fails after the build.
 hook "    shutil.copyfile('build/src/out/Default/mini_installer.exe',
         'build/ungoogled-chromium_{}-{}.{}_installer_{}.exe'.format(
             get_chromium_version(), _get_release_revision(),

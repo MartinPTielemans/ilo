@@ -27,12 +27,11 @@ aura::Window* FocusedWindowIn(views::Widget* widget) {
   return client ? client->GetFocusedWindow() : nullptr;
 }
 
-}  // namespace
+}
 
 UITextInput::UITextInput(views::Widget* widget, bool app_window)
     : widget_(widget), app_window_(app_window) {}
 
-// The window detached it as its widget went (SetKeyboard(false)).
 UITextInput::~UITextInput() = default;
 
 void UITextInput::SetCaret(std::optional<gfx::Rect> caret) {
@@ -47,7 +46,6 @@ void UITextInput::SetCaret(std::optional<gfx::Rect> caret) {
 
 void UITextInput::SetKeyboard(bool ui) {
   keyboard_ = ui;
-  // The field that took the keys went before its caret came.
   if (!ui && hold_ == Hold::kCaret) {
     EndHold();
     return;
@@ -59,9 +57,6 @@ void UITextInput::HoldForPage(bool hold, bool claimed) {
   if (hold) {
     ui::InputMethod* ime = widget_->GetInputMethod();
     ui::TextInputClient* page = ime ? ime->GetTextInputClient() : nullptr;
-    // A page with no field focused gets the keys themselves, which the hold has. One composing
-    // keeps the input method too: the page would commit its composition as it lost it, which v3
-    // can't reset, so the composition would carry on here and the page would get it twice.
     if (attached_ || !page || page->GetTextInputType() == ui::TEXT_INPUT_TYPE_NONE ||
         page->HasCompositionText()) {
       return;
@@ -87,10 +82,6 @@ void UITextInput::EndHold() {
     return;
   }
   base::WeakPtr<ui::TextInputClient> page = page_;
-  // The composition goes to the page committed. Giving the input method's client back to the
-  // page disables and enables the text input, which resets the input method, and resets Chromium's
-  // own (ResetContext), so neither has a composition left to finish: one set in the page would be
-  // replaced by the next, and the user's text lost with it.
   const std::u16string text = std::exchange(kept_, std::u16string()) +
                               std::exchange(composition_, std::u16string());
   composition_kept_ = false;
@@ -134,9 +125,7 @@ void UITextInput::Attach() {
   page_window_.RemoveAll();
   page_.reset();
   if (ui::TextInputClient* page = ime->GetTextInputClient()) {
-    // The input method drops what the page composed as the field it composes for changes, where a
-    // page keeps it as it loses the focus.
-    page->ConfirmCompositionText(/*keep_selection=*/false);
+    page->ConfirmCompositionText(false);
     page_ = page->AsWeakPtr();
     if (aura::Window* window = FocusedWindowIn(widget_)) {
       page_window_.Add(window);
@@ -148,9 +137,6 @@ void UITextInput::Attach() {
 
 void UITextInput::Detach() {
   attached_ = false;
-  // What the UI's field composed stays in it, as a page's field keeps it losing the focus. Told
-  // after the call that detached it, which may be the app's own. An app's window keeps it itself:
-  // a commit told later would come for window 0 once the app has focused another field.
   std::u16string text = std::exchange(composition_, std::u16string());
   if (!text.empty() && !app_window_) {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -158,7 +144,6 @@ void UITextInput::Detach() {
         base::BindOnce(&UITextInput::Committed, weak_factory_.GetWeakPtr(), std::move(text)));
   }
   ui::InputMethod* ime = widget_->GetInputMethod();
-  // A page that took the focus took the input method already.
   if (!ime || ime->GetTextInputClient() != this) {
     return;
   }
@@ -219,7 +204,6 @@ void UITextInput::SetCompositionText(const ui::CompositionText& composition) {
 size_t UITextInput::ConfirmCompositionText(bool) {
   const size_t length = composition_.size();
   if (length) {
-    // InsertText clears composition_ first, so it gets the text by value.
     InsertText(std::exchange(composition_, std::u16string()),
                InsertTextCursorBehavior::kMoveCursorAfterText);
   }
@@ -248,8 +232,6 @@ void UITextInput::InsertText(const std::u16string& text, InsertTextCursorBehavio
 }
 
 void UITextInput::InsertChar(const ui::KeyEvent& event) {
-  // A key the input method let through reaches the app's UI as a key too, which types it; only
-  // the character it committed for a key it took (VKEY_PROCESSKEY) is the UI's to insert here.
   if (event.key_code() == ui::VKEY_PROCESSKEY && event.GetCharacter()) {
     InsertText(std::u16string(1, event.GetCharacter()),
                InsertTextCursorBehavior::kMoveCursorAfterText);
@@ -257,7 +239,6 @@ void UITextInput::InsertChar(const ui::KeyEvent& event) {
 }
 
 ui::TextInputType UITextInput::GetTextInputType() const {
-  // Held for the field, it's one before the field has its caret.
   return caret_ || hold_ != Hold::kNone ? ui::TEXT_INPUT_TYPE_TEXT : ui::TEXT_INPUT_TYPE_NONE;
 }
 
@@ -300,7 +281,6 @@ ui::TextInputClient::FocusReason UITextInput::GetFocusReason() const {
   return FOCUS_REASON_OTHER;
 }
 
-// The field's text stays the app's: the input method gets no surrounding text.
 bool UITextInput::GetTextRange(gfx::Range*) const {
   return false;
 }
@@ -345,7 +325,6 @@ bool UITextInput::ShouldDoLearning() {
   return false;
 }
 
-// GPUI tells the core only where the caret is, not the field's bounds, so neither is known.
 void UITextInput::GetActiveTextInputControlLayoutBounds(std::optional<gfx::Rect>*,
                                                         std::optional<gfx::Rect>*) {}
 
@@ -354,4 +333,4 @@ bool UITextInput::SetCompositionFromExistingText(const gfx::Range&,
   return false;
 }
 
-}  // namespace browser_core::platform
+}

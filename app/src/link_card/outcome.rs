@@ -1,17 +1,11 @@
-//! What a link card shows for what the core's fetch of its page came to (link_card_fetched): the
-//! page's own words, the reason it couldn't, or nothing at all when the user moved on. Pure, so the
-//! page is read off the main thread and its tests run without the engine.
-
 use url::Url;
 
 use super::page::{self, Page};
 
-/// browser_core.h's BC_LINK_CARD_ refusals, each below every net error.
 pub const PRIVATE: i32 = -20001;
 pub const PROXY: i32 = -20002;
 pub const REDIRECT: i32 = -20003;
 pub const TOO_BIG: i32 = -20004;
-/// Chromium's net errors a card tells apart.
 const ABORTED: i32 = -3;
 const TIMED_OUT: i32 = -7;
 const NAME_NOT_RESOLVED: i32 = -105;
@@ -22,16 +16,11 @@ const CERT_LAST: i32 = -299;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
-    /// What the page says; `lands` is the site the redirects ended on, when it isn't the link's.
     Page { page: Page, lands: Option<String> },
-    /// "Couldn't load this page", and why.
     Failed(String),
-    /// The user moved on before the wait was over, or the card was cancelled: it goes quietly.
     Gone,
 }
 
-/// The card's page from link_card_fetched's |status|, final |url|, |mime| and |bytes|, for a link
-/// whose registrable domain, as the link target showed it, is |site|.
 pub fn of_page(status: i32, url: &str, mime: &str, bytes: &[u8], site: &str) -> Outcome {
     if status == ABORTED {
         return Outcome::Gone;
@@ -49,7 +38,6 @@ pub fn of_page(status: i32, url: &str, mime: &str, bytes: &[u8], site: &str) -> 
     }
 }
 
-/// Why a fetch with |status| and |mime| gave no page, or None if it did.
 fn failure(status: i32, mime: &str) -> Option<String> {
     Some(match status {
         200..=299 => {
@@ -96,7 +84,6 @@ fn reason(status: i32) -> &'static str {
     }
 }
 
-/// The host the page ended on, without "www.", when it isn't |site| or a host under it.
 fn lands(url: &str, site: &str) -> Option<String> {
     let url = Url::parse(url).ok()?;
     let host = url.host_str()?.to_ascii_lowercase();

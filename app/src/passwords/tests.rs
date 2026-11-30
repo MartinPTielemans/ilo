@@ -1,5 +1,3 @@
-//! What the Passwords row and Settings say of a site's logins, and what each item does.
-
 use super::*;
 
 fn saved(site: &str, username: &str) -> Login {
@@ -25,7 +23,6 @@ fn titles(items: &[(MenuEntry, Option<Action>)]) -> Vec<String> {
         .collect()
 }
 
-/// No row for a site with none; the username for one; a count for more; Never on its own.
 #[test]
 fn the_row_says_what_the_site_keeps() {
     assert_eq!(state(&[]), None);
@@ -44,12 +41,10 @@ fn the_row_says_what_the_site_keeps() {
         state(&[never("example.com")]),
         Some(("Never saved".into(), false))
     );
-    // A login saved on another of the domain's sites says more than Never on this one.
     let both = [saved("login.example.com", "me"), never("example.com")];
     assert_eq!(state(&both), Some(("me".into(), true)));
 }
 
-/// Each login is removed on its own, Never has its way back, and Settings lists them all.
 #[test]
 fn the_menu_removes_each_login_and_takes_back_never() {
     let logins = [
@@ -72,7 +67,6 @@ fn the_menu_removes_each_login_and_takes_back_never() {
     assert_eq!(items[4].1, Some(Action::ShowAll));
 }
 
-/// Removing asks first, naming the login, as nothing brings it back.
 #[test]
 fn removing_asks_first() {
     let (message, detail) = question(&saved("example.com", "me"));

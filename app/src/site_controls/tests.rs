@@ -1,6 +1,3 @@
-//! The Site Controls' keys, clicks and hovers, on a host that records what the panel asks of its
-//! window and the core.
-
 use std::cell::{Cell, RefCell};
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
@@ -10,13 +7,9 @@ use super::*;
 #[derive(Default)]
 struct Recorder {
     calls: RefCell<Vec<String>>,
-    /// The shape the panel last gave its window.
     corners: RefCell<Vec<(f32, f32, f32)>>,
-    /// The tooltips asked for, apart from the calls, as each close takes one away.
     tips: RefCell<Vec<String>>,
-    /// The index the next menu answers with.
     answer: Cell<Option<usize>>,
-    /// The system has no share sheet, as on Linux.
     no_share_sheet: bool,
 }
 
@@ -40,7 +33,6 @@ impl Host for Recorder {
         self.push(format!("height {height}"));
         self.corners.replace(corners.to_vec());
     }
-    // A frame of the motion, which tells nothing of what the user did.
     fn drew(&self, _: f32, _: f32, _: Point<Pixels>) {}
     fn release(&self) {
         self.push("release".into());
@@ -119,7 +111,6 @@ impl Host for Recorder {
             .map(|item| format!("{}{}", item.title, if item.checked { "*" } else { "" }))
             .collect();
         self.push(format!("menu {}", items.join(", ")));
-        // Once the update that asked is over, as ilo's menu answers.
         let answer = self.answer.get();
         cx.defer(move |cx| chosen(answer, cx));
     }
@@ -135,7 +126,6 @@ impl Host for Recorder {
 }
 
 const TAB: u64 = 7;
-/// Window management, in Chrome's ContentSettingsType.
 const WINDOWS: i32 = 36;
 
 fn permission(kind: i32, name: &'static str, value: Value, choices: &[Value]) -> Permission {
@@ -154,8 +144,6 @@ fn permission(kind: i32, name: &'static str, value: Value, choices: &[Value]) ->
     }
 }
 
-/// A site that asks for where the user is, may manage windows, and runs JavaScript as a policy
-/// says, which the user can't change.
 fn site() -> Site {
     Site {
         site: "example.com".into(),
@@ -208,7 +196,6 @@ fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
-/// The URL field and its Site Controls button, as the shell lays them out in a 228 pt sidebar.
 fn under_button() -> Place {
     Place::Button {
         field: bounds(8., 46., 212., 36.),
@@ -220,11 +207,9 @@ fn window() -> Size<Pixels> {
     size(px(1200.), px(800.))
 }
 
-/// The panel opened from its button, once the core has read the site.
 struct Panel {
     cx: VisualTestContext,
     host: Rc<Recorder>,
-    /// The tab's profile and the others, which the shell gives the panel as it opens.
     profiles: Option<Profiles>,
 }
 
@@ -259,7 +244,6 @@ impl Panel {
         let panel = cx.update(|cx| open(host.clone(), cx));
         let panel = panel.expect("no window for the Site Controls");
         let cx = VisualTestContext::from_window(panel.into(), cx);
-        // As tall as the host makes it for the tallest panel here, so every part takes a click.
         cx.simulate_resize(size(px(WIDTH), px(500.)));
         let mut panel = Panel { cx, host, profiles };
         panel.show(place, window);
@@ -268,7 +252,6 @@ impl Panel {
         panel
     }
 
-    /// What the button's press does.
     fn show(&mut self, place: Place, window: Size<Pixels>) {
         let profiles = self.profiles.clone();
         self.cx
@@ -308,8 +291,6 @@ impl Panel {
         self.cx.run_until_parked();
     }
 
-    /// Where the panel says it drew `part`, as the Mac checks read it from the log, back in the
-    /// panel's own window, which shows at 88 78.5.
     fn placed(&mut self, part: &str) -> (f32, f32) {
         let places = self.cx.cx.update(|cx| {
             let window = cx.global::<SiteControlsWindow>().0;
@@ -325,7 +306,6 @@ impl Panel {
         )
     }
 
-    /// What the panel asked since the last time, once it has had time to leave.
     fn calls(&mut self) -> Vec<String> {
         self.cx
             .executor()
@@ -334,7 +314,6 @@ impl Panel {
         self.host.calls.take()
     }
 
-    /// What a click closing the panel to run `run` asks.
     fn ran(&mut self, run: &str) -> Vec<String> {
         let calls = self.calls();
         assert_eq!(
@@ -345,29 +324,18 @@ impl Panel {
     }
 }
 
-// The panel's places in its window, which is 236 pt wide under a beak 12.5 pt tall (#4404): the
-// header from y 22.5, 36 pt tall, with "…" at its end; the tiles from y 68.5, four of 48 from x 10
-// with Share, the site's closed up from the left; "This site" at y 114.5 over its plate, whose
-// rows are 30 pt apart from y 134.5; for `site()`'s three rows, the extensions' grid from y 258.5,
-// and the foot's row from y 308.5.
 const SHARE: (f32, f32) = (34., 84.5);
 const CAPTURE: (f32, f32) = (90., 84.5);
 const CAPTURE_FULL_PAGE: (f32, f32) = (146., 84.5);
 const MORE: (f32, f32) = (212., 40.5);
-/// The extension's tile and +, under `site()`'s rows.
 const EXTENSION: (f32, f32) = (34., 274.5);
 const ADD: (f32, f32) = (90., 274.5);
-/// Reset permissions, in `site()`'s foot.
 const RESET_ROW: (f32, f32) = (118., 322.5);
-/// "This site", which takes no click.
 const SITE_LABEL: (f32, f32) = (40., 121.5);
-/// The site's plate's `index`th row.
 fn line(index: usize) -> (f32, f32) {
     (118., 134.5 + index as f32 * ROW + ROW / 2.)
 }
 
-/// Centred under its button at x 206, its top 9 pt under the URL field's bottom, which its beak
-/// reaches over.
 #[gpui::test]
 fn it_hangs_from_its_button_once_the_site_is_read(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -377,7 +345,6 @@ fn it_hangs_from_its_button_once_the_site_is_read(cx: &mut TestAppContext) {
     assert_eq!(corners.len(), 7);
 }
 
-/// It stays inside the window, and its beak at its button as far as the body's corner allows.
 #[gpui::test]
 fn it_keeps_inside_the_window(cx: &mut TestAppContext) {
     let field = bounds(8., 46., 284., 36.);
@@ -393,7 +360,6 @@ fn it_keeps_inside_the_window(cx: &mut TestAppContext) {
     );
 }
 
-/// With the sidebar hidden it opens at the page's corner, without a beak.
 #[gpui::test]
 fn in_the_corner_it_has_no_beak(cx: &mut TestAppContext) {
     let place = Place::Corner(point(px(18.), px(8.)));
@@ -402,9 +368,6 @@ fn in_the_corner_it_has_no_beak(cx: &mut TestAppContext) {
     assert_eq!(panel.host.corners.take().len(), 4);
 }
 
-/// Arc's order down the panel (#4404): the header, the tiles 10 under it, "This site" 14 under
-/// them over its plate, the extensions' label 14 under that, and without a permission to reset no
-/// foot, the grid 10 from the bottom.
 #[gpui::test]
 fn the_header_the_tiles_the_site_then_the_extensions(_: &mut TestAppContext) {
     let two = Site {
@@ -417,7 +380,6 @@ fn the_header_the_tiles_the_site_then_the_extensions(_: &mut TestAppContext) {
     assert_eq!(found, (10., 56., Some(102.), 122.));
     let found = (at.extensions_label, at.extensions, at.foot, at.height);
     assert_eq!(found, (196., 216., None, 258.));
-    // A permission to reset brings the foot: a line 12 under the grid, its row 6 under the line.
     let at = layout(&site(), 0, false);
     assert_eq!((at.foot, at.height), (Some(290.), 334.));
 }
@@ -427,7 +389,6 @@ fn escape_closes_it(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
     panel.calls();
     panel.keys("escape");
-    // The browser window gets the keyboard back at once, and the window goes once it has left.
     assert_eq!(panel.host.calls.borrow().as_slice(), ["release", "stop"]);
     assert_eq!(panel.calls(), ["release", "stop", "hide"]);
 }
@@ -440,7 +401,6 @@ fn a_click_outside_closes_it(cx: &mut TestAppContext) {
     assert_eq!(panel.calls(), ["release", "stop", "hide"]);
 }
 
-/// The button's second press closes the panel, and a third opens it again.
 #[gpui::test]
 fn its_button_toggles_it(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -455,7 +415,6 @@ fn its_button_toggles_it(cx: &mut TestAppContext) {
     );
 }
 
-/// Share closes the panel first, then the share menu hangs from it, in the browser window.
 #[gpui::test]
 fn share_hangs_its_menu_from_its_tile(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -464,8 +423,6 @@ fn share_hangs_its_menu_from_its_tile(cx: &mut TestAppContext) {
     panel.ran("share 98 147 48 32");
 }
 
-/// Without a share sheet, as on Linux, there's no Share tile to do nothing: the row is three
-/// places of 66.7, the captures closing up from the left (#4404).
 #[gpui::test]
 fn share_is_left_out_where_the_system_cant_share(cx: &mut TestAppContext) {
     let host = Recorder {
@@ -489,8 +446,6 @@ fn share_is_left_out_where_the_system_cant_share(cx: &mut TestAppContext) {
     panel.ran("CaptureFullPage");
 }
 
-/// The capture tiles close the panel first, so the picture has none of it, then ask for what
-/// Capture's commands do.
 #[gpui::test]
 fn the_capture_tile_closes_the_panel_and_starts_a_capture(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -514,13 +469,10 @@ fn a_tile_names_itself_in_a_tooltip(cx: &mut TestAppContext) {
     panel.hover(SHARE);
     panel.hover(EXTENSION);
     panel.hover((120., 60.));
-    // Under each tile's middle in the browser window, and Share's leave, after Notes came, leaves
-    // Notes'.
     let tips = panel.host.tips.take();
     assert_eq!(tips, ["Share at 122 179", "Notes at 122 369", "none"]);
 }
 
-/// Its popup hangs from the tile, in the browser window.
 #[gpui::test]
 fn an_extension_runs_as_its_toolbar_button(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -529,8 +481,6 @@ fn an_extension_runs_as_its_toolbar_button(cx: &mut TestAppContext) {
     panel.ran("extension abc 98 337 48 32");
 }
 
-/// A right-click on a tile gives its menu: Move to Top, which the first tile has done, then the
-/// pinned action's items. Pinning keeps the panel, whose grid the core redraws.
 #[gpui::test]
 fn a_right_click_on_a_tile_gives_its_menu(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -570,7 +520,6 @@ fn a_right_click_on_a_tile_gives_its_menu(cx: &mut TestAppContext) {
     );
 }
 
-/// Remove closes the panel for the browser window's dialog, which asks first.
 #[gpui::test]
 fn a_tiles_remove_closes_the_panel_to_ask(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -588,8 +537,6 @@ fn a_tiles_remove_closes_the_panel_to_ask(cx: &mut TestAppContext) {
     );
 }
 
-/// The core reports the unpinned extensions once the panel opens, and the grid takes them, four to
-/// a row with the + tile last, the panel growing by a row for the fifth tile.
 #[gpui::test]
 fn the_grid_takes_the_extensions_the_core_reports_once_open(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -610,13 +557,10 @@ fn the_grid_takes_the_extensions_the_core_reports_once_open(cx: &mut TestAppCont
         panel.calls(),
         [format!("height {}", height + TILE_HEIGHT + GAP)]
     );
-    // The second's tile is where + was, and runs it.
     panel.click(ADD);
     panel.ran("extension def 154 337 48 32");
 }
 
-/// Each extension's tile says where it drew, which the Mac checks click by name (#4498): left to
-/// right, then a row down, all under the tiles, and a click there runs that one.
 #[gpui::test]
 fn each_extensions_tile_is_where_its_place_says(cx: &mut TestAppContext) {
     let ids = ["abc", "def", "ghi", "jkl", "mno"];
@@ -661,7 +605,6 @@ fn each_extensions_tile_is_where_its_place_says(cx: &mut TestAppContext) {
     }
 }
 
-/// Another tab's extensions don't reach the panel.
 #[gpui::test]
 fn the_grid_takes_only_its_tabs_extensions(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -680,8 +623,6 @@ fn the_grid_takes_only_its_tabs_extensions(cx: &mut TestAppContext) {
     panel.ran("ManageExtensions");
 }
 
-/// The browser has no add path of its own, so + opens Chrome's extensions page, which links the
-/// store.
 #[gpui::test]
 fn the_add_tile_opens_the_extensions_page(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -698,7 +639,6 @@ fn a_value_chosen_sets_the_permission(cx: &mut TestAppContext) {
     panel.click(line(1));
     let set = format!("set {TAB} {WINDOWS} Block");
     assert_eq!(panel.calls(), ["menu Allow*, Block, Ask", &set]);
-    // The value it has sets nothing, nor does a menu closed without a choice.
     panel.host.answer.set(Some(0));
     panel.click(line(1));
     panel.host.answer.set(None);
@@ -709,8 +649,6 @@ fn a_value_chosen_sets_the_permission(cx: &mut TestAppContext) {
     );
 }
 
-/// Escape goes to the topmost layer (#4108): a value's menu over the panel, closed with Escape
-/// (no choice), closes alone, and the next Escape closes the panel.
 #[gpui::test]
 fn escape_in_a_values_menu_closes_the_menu_and_the_next_the_panel(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -735,8 +673,6 @@ fn device(name: &str, removable: bool) -> Device {
     }
 }
 
-/// A device the site was given follows its permissions, and its menu's Remove takes it away; a
-/// menu closed without a choice keeps it.
 #[gpui::test]
 fn a_devices_remove_takes_it_away(cx: &mut TestAppContext) {
     let mut site = site();
@@ -754,7 +690,6 @@ fn a_devices_remove_takes_it_away(cx: &mut TestAppContext) {
     );
 }
 
-/// One a policy gave isn't the user's to take away, so it has no menu, and no stop for the keys.
 #[gpui::test]
 fn a_policys_device_stays(cx: &mut TestAppContext) {
     let mut site = site();
@@ -771,8 +706,6 @@ fn a_policys_device_stays(cx: &mut TestAppContext) {
     );
 }
 
-/// A site kept for Safari's engine has its row, the plate's first, which says On, and its menu's
-/// Off turns it off; On, which it is, does nothing.
 #[gpui::test]
 fn the_engine_switch_turns_safaris_engine_off(cx: &mut TestAppContext) {
     let mut panel = Panel::new(
@@ -792,7 +725,6 @@ fn the_engine_switch_turns_safaris_engine_off(cx: &mut TestAppContext) {
         panel.calls(),
         ["menu On*, Off", &format!("system engine {TAB} false")]
     );
-    // The lines follow, under the strip.
     panel.host.answer.set(Some(1));
     panel.click(line(2));
     assert_eq!(
@@ -804,9 +736,6 @@ fn the_engine_switch_turns_safaris_engine_off(cx: &mut TestAppContext) {
     );
 }
 
-/// A site the core offers Safari's engine for, as a page asked for what it plays, or the user closed
-/// the site's note or turned it off, lists it off, and its menu's On turns it on, as the note's button does; Off,
-/// which it is, does nothing. The core then reports the site kept, and the switch says On.
 #[gpui::test]
 fn the_engine_switch_offers_safaris_engine(cx: &mut TestAppContext) {
     let mut panel = Panel::new(
@@ -836,7 +765,6 @@ fn the_engine_switch_offers_safaris_engine(cx: &mut TestAppContext) {
     assert_eq!(panel.calls(), ["menu On*, Off"]);
 }
 
-/// A site turned off stays offered, as the core reports it after Off, so On brings it back.
 #[gpui::test]
 fn after_off_the_engine_switch_offers_on(cx: &mut TestAppContext) {
     let mut panel = Panel::new(
@@ -866,8 +794,6 @@ fn after_off_the_engine_switch_offers_on(cx: &mut TestAppContext) {
     );
 }
 
-/// A site the core neither keeps nor offers Safari's engine for has no row for it: its plate's
-/// first is the first permission's.
 #[gpui::test]
 fn without_the_offer_there_is_no_engine_switch(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -877,8 +803,6 @@ fn without_the_offer_there_is_no_engine_switch(cx: &mut TestAppContext) {
     assert_eq!(panel.calls(), ["menu Allow, Block, Ask*"]);
 }
 
-/// A site with logins has a row for them, the plate's last; Remove closes the panel for the browser
-/// window to ask, Never's way back acts at once, and the last item opens them all in Settings.
 #[gpui::test]
 fn the_passwords_line_removes_a_login_or_takes_back_never(cx: &mut TestAppContext) {
     let logins = vec![login("me", false), login("", true)];
@@ -924,8 +848,6 @@ fn the_passwords_line_removes_a_login_or_takes_back_never(cx: &mut TestAppContex
     );
 }
 
-/// The row says what the site keeps, after the permissions, and makes the panel a row taller; with
-/// none it isn't there.
 #[gpui::test]
 fn the_passwords_line_shows_only_for_a_site_with_logins(cx: &mut TestAppContext) {
     let plain = Panel::new(cx, site()).calls();
@@ -952,8 +874,6 @@ fn the_passwords_line_shows_only_for_a_site_with_logins(cx: &mut TestAppContext)
     );
 }
 
-/// With every part, the site's plate in its order: Block ads and trackers, Safari's engine, the
-/// permissions, then Passwords, the panel three rows taller than without.
 #[gpui::test]
 fn ad_blocking_the_switches_the_permissions_then_passwords(cx: &mut TestAppContext) {
     let logins = vec![login("me", false)];
@@ -978,8 +898,6 @@ fn ad_blocking_the_switches_the_permissions_then_passwords(cx: &mut TestAppConte
     assert_eq!(panel.calls(), ["menu Remove “me”…, , All Passwords…"]);
 }
 
-/// Each switch is a row of the plate, Developer Mode, Safari's engine and the Boost in that
-/// order, each turning its setting at a click anywhere on it.
 #[gpui::test]
 fn each_switch_is_a_row_of_the_sites_plate(cx: &mut TestAppContext) {
     let site = Site {
@@ -1000,8 +918,6 @@ fn each_switch_is_a_row_of_the_sites_plate(cx: &mut TestAppContext) {
     assert_eq!(panel.calls(), [format!("boost {TAB} true")]);
 }
 
-/// A GitHub page's switch for what's recent in its cards (#3074) is a row of the plate, which turns
-/// it off and on again, kept as the user left it.
 #[gpui::test]
 fn the_recent_switch_turns_the_sites_cards_rows_off_and_on(cx: &mut TestAppContext) {
     let mut panel = Panel::new(
@@ -1018,7 +934,6 @@ fn the_recent_switch_turns_the_sites_cards_rows_off_and_on(cx: &mut TestAppConte
     assert_eq!(panel.calls(), [format!("recent {TAB} true")]);
 }
 
-/// A value a policy set shows, without a chevron, but isn't the user's to change.
 #[gpui::test]
 fn a_managed_value_has_no_menu(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1028,7 +943,6 @@ fn a_managed_value_has_no_menu(cx: &mut TestAppContext) {
     assert!(panel.calls().is_empty());
 }
 
-/// The foot's row, while there's a permission to reset.
 #[gpui::test]
 fn reset_sets_the_permissions_back(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1037,7 +951,6 @@ fn reset_sets_the_permissions_back(cx: &mut TestAppContext) {
     assert_eq!(panel.calls(), [format!("reset {TAB}")]);
 }
 
-/// Arc's "…" menu without Boost's items, each the browser's own command.
 #[gpui::test]
 fn the_more_menu_runs_what_it_lists(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1061,14 +974,11 @@ fn the_more_menu_runs_what_it_lists(cx: &mut TestAppContext) {
         panel.changed(site());
         panel.calls();
     }
-    // Closed without a choice, it leaves the panel be.
     panel.host.answer.set(None);
     panel.click(MORE);
     assert_eq!(panel.calls(), [menu]);
 }
 
-/// The tab's profile while the user has two or more, and the others: Work has a Space, Side
-/// none (#2339).
 fn profiles() -> Profiles {
     Profiles {
         name: "Personal".into(),
@@ -1083,8 +993,6 @@ fn profiled(cx: &mut TestAppContext, site: Site) -> Panel {
     panel
 }
 
-/// The chip's menu opens the page in another profile's Space, or New Space in a profile with
-/// none, and closes the panel as the shell does either.
 #[gpui::test]
 fn the_profile_chip_opens_the_page_in_another_profile(cx: &mut TestAppContext) {
     let mut panel = profiled(cx, site());
@@ -1118,8 +1026,6 @@ fn the_profile_chip_opens_the_page_in_another_profile(cx: &mut TestAppContext) {
     );
 }
 
-/// The chip is before "…" in the header, and the site's name keeps its room: the chip's name cuts
-/// first, and with too little room goes, named in its tooltip whenever it's cut (#4404).
 #[gpui::test]
 fn the_chips_name_gives_way_to_the_sites(cx: &mut TestAppContext) {
     let tip = |panel: &mut Panel| {
@@ -1128,7 +1034,6 @@ fn the_chips_name_gives_way_to_the_sites(cx: &mut TestAppContext) {
         let tips = panel.host.tips.take();
         tips.into_iter().find(|tip| !tip.starts_with("none"))
     };
-    // The tests' face is wide: "example.com" takes 102 of the header's 153.
     let short = Site {
         site: "a.io".into(),
         ..site()
@@ -1143,7 +1048,6 @@ fn the_chips_name_gives_way_to_the_sites(cx: &mut TestAppContext) {
         cut,
         "a tooltip only for a cut name"
     );
-    // Too little room beside a longer name: the chip's goes.
     let mut panel = profiled(cx, site());
     assert_eq!(panel.head().chip.map(|(_, shown)| shown), Some(0.));
     assert!(tip(&mut panel).is_some_and(|tip| tip.starts_with("Personal at ")));
@@ -1152,8 +1056,6 @@ fn the_chips_name_gives_way_to_the_sites(cx: &mut TestAppContext) {
     assert!(f32::from(head.text.x) + head.room <= f32::from(chip.left()));
 }
 
-/// The keyboard reaches the chip after the connection's words, before "…", and space opens its
-/// menu.
 #[gpui::test]
 fn the_keyboard_reaches_the_profile_chip_before_more(cx: &mut TestAppContext) {
     let mut panel = profiled(cx, site());
@@ -1164,8 +1066,6 @@ fn the_keyboard_reaches_the_profile_chip_before_more(cx: &mut TestAppContext) {
     assert_eq!(panel.calls()[0], "menu Open in Work, New Space in Side…");
 }
 
-/// With one profile, or in a window with a Space of its own, the shell gives none, and the header
-/// is the site and "…".
 #[gpui::test]
 fn with_one_profile_there_is_no_chip(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1173,7 +1073,6 @@ fn with_one_profile_there_is_no_chip(cx: &mut TestAppContext) {
     assert_eq!(panel.head().chip, None);
 }
 
-/// The connection's words under the site's name, the words table's SC1, open the certificate.
 #[gpui::test]
 fn the_lock_shows_the_certificate(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1184,8 +1083,6 @@ fn the_lock_shows_the_certificate(cx: &mut TestAppContext) {
     panel.ran("certificate");
 }
 
-/// A page with no certificate, as an http one, has nothing to show; one of the browser's own has
-/// no connection to name.
 #[gpui::test]
 fn without_a_certificate_the_lock_does_nothing(cx: &mut TestAppContext) {
     let plain = Site {
@@ -1216,7 +1113,6 @@ fn without_a_certificate_the_lock_does_nothing(cx: &mut TestAppContext) {
     );
 }
 
-/// A change the core reports, such as a reset that leaves nothing to reset, resizes the panel.
 #[gpui::test]
 fn a_change_resizes_it(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1225,16 +1121,13 @@ fn a_change_resizes_it(cx: &mut TestAppContext) {
         reset: None,
         ..site()
     });
-    // Nothing to reset: no foot.
     assert_eq!(panel.calls(), ["height 300.5"]);
     assert_eq!(panel.host.corners.take()[3], (WIDTH, 300.5, RADIUS));
     assert!(!panel.places().iter().any(|place| place.contains("Reset")));
-    // A report for another tab isn't this panel's.
     panel.cx.cx.update(|cx| changed(TAB + 1, site(), cx));
     assert!(panel.calls().is_empty());
 }
 
-/// With nothing to list, "This site" and its plate go, and the extensions follow the tiles.
 #[gpui::test]
 fn without_lines_there_is_no_site_heading(cx: &mut TestAppContext) {
     let bare = Site {
@@ -1246,9 +1139,6 @@ fn without_lines_there_is_no_site_heading(cx: &mut TestAppContext) {
     assert_eq!(panel.calls(), ["show 88 78.5 236 176.5"]);
 }
 
-/// Block ads and trackers, the site's plate's first row and a switch in the ink (#4404), lets ads
-/// and trackers load on the site at a click, and blocks them again at the next; the core reloads
-/// the page and reports the site again.
 #[gpui::test]
 fn the_shield_turns_ad_blocking_off_and_on_for_the_site(cx: &mut TestAppContext) {
     let mut panel = Panel::new(
@@ -1278,8 +1168,6 @@ fn the_shield_turns_ad_blocking_off_and_on_for_the_site(cx: &mut TestAppContext)
     );
 }
 
-/// The places the panel logs for the Mac checks take their clicks, by the names they had before
-/// #4404: the tiles, the shield, each switch, each line, Reset, the lock and "…".
 #[gpui::test]
 fn a_click_at_each_logged_place_lands_on_its_part(cx: &mut TestAppContext) {
     let busy = Site {
@@ -1324,8 +1212,6 @@ fn a_click_at_each_logged_place_lands_on_its_part(cx: &mut TestAppContext) {
     assert_eq!(panel.calls()[..2], ["release", "stop"]);
 }
 
-/// Developer Mode has its switch only while it's on, which turns it off; off, "…" turns it on, as
-/// the command bar does (#2334).
 #[gpui::test]
 fn developer_mode_s_switch_shows_while_it_s_on(cx: &mut TestAppContext) {
     let site = Site {
@@ -1359,8 +1245,6 @@ fn developer_mode_s_switch_shows_while_it_s_on(cx: &mut TestAppContext) {
     );
 }
 
-/// "…" holds the user's mark of a sensitive site, checked while it's marked, which takes it off;
-/// a private window has none (#4369).
 #[gpui::test]
 fn the_sensitive_mark_is_a_checkmark_in_more(cx: &mut TestAppContext) {
     let marked = Site {
@@ -1387,8 +1271,6 @@ fn the_sensitive_mark_is_a_checkmark_in_more(cx: &mut TestAppContext) {
     assert!(!(private.iter()).any(|(item, _)| item.title.contains("Sensitive")));
 }
 
-/// Where it isn't the user's to change, such as a private window, there's no ad blocking row: the
-/// plate starts with the permissions.
 #[gpui::test]
 fn without_a_say_there_is_no_shield(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1421,7 +1303,6 @@ fn the_log_names_each_permission_and_its_value(_: &mut TestAppContext) {
         describe(&bare),
         "example.com: Connection is secure; no permissions"
     );
-    // Ad blocking first, which check.sh reads, and Developer Mode next.
     let blocking = Site {
         ad_blocking: Some(false),
         ..bare.clone()
@@ -1457,7 +1338,6 @@ fn each_permission_has_its_glyph(_: &mut TestAppContext) {
     assert_eq!(glyph_for("geolocation"), "icons/map-pin.svg");
     assert_eq!(glyph_for("media-stream-camera"), "icons/video.svg");
     assert_eq!(glyph_for("window-placement"), "icons/app-window.svg");
-    // A type Chrome adds later.
     assert_eq!(glyph_for("something-new"), "icons/settings.svg");
 }
 
@@ -1469,7 +1349,6 @@ impl Panel {
         })
     }
 
-    /// Where the header's parts went as it last drew.
     fn head(&mut self) -> Head {
         self.cx.cx.update(|cx| {
             let window = cx.global::<SiteControlsWindow>().0;
@@ -1480,13 +1359,11 @@ impl Panel {
         })
     }
 
-    /// The middle of the profile's chip.
     fn chip(&mut self) -> (f32, f32) {
         let (chip, _) = self.head().chip.expect("a chip");
         (f32::from(chip.center().x), f32::from(chip.center().y))
     }
 
-    /// What the keyboard's ring is on, and the tooltip last asked for.
     fn keyed(&mut self) -> (Option<Stop>, Option<String>) {
         let keyed = self.cx.cx.update(|cx| {
             let window = cx.global::<SiteControlsWindow>().0;
@@ -1499,10 +1376,6 @@ impl Panel {
     }
 }
 
-/// Tab goes down the panel (#1382): the connection's words, "…", the tiles, the site's rows a click
-/// changes, past one a policy sets, the extensions' tiles and +, then Reset permissions, round from
-/// the last to the first and back with ⇧Tab; the arrows go the same way and stop at the ends. A
-/// tile, which is a glyph alone, is named by its tooltip.
 #[gpui::test]
 fn tab_and_the_arrows_go_down_the_panel(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1517,7 +1390,6 @@ fn tab_and_the_arrows_go_down_the_panel(cx: &mut TestAppContext) {
     assert_eq!(keyed, Some(Stop::Tile("share")));
     assert!(tip.is_some_and(|tip| tip.starts_with("Share at ")));
     panel.keys("tab tab tab");
-    // The rows take it without a tooltip, which goes.
     assert_eq!(
         panel.keyed(),
         (Some(Stop::Permission(5)), Some("none".into()))
@@ -1550,9 +1422,6 @@ fn tab_and_the_arrows_go_down_the_panel(cx: &mut TestAppContext) {
     assert!(panel.calls().is_empty(), "moving the ring did something");
 }
 
-/// Space or return does what a click on the ringed stop does: a row's menu under it, a toggle,
-/// Reset, or a tile's or the lock's run, which closes the panel. Block ads and trackers comes after
-/// the tiles, and the switches after it.
 #[gpui::test]
 fn space_and_return_act_on_the_ringed_stop(cx: &mut TestAppContext) {
     let site = Site {
@@ -1579,14 +1448,12 @@ fn space_and_return_act_on_the_ringed_stop(cx: &mut TestAppContext) {
             format!("set {TAB} 5 Block")
         ]
     );
-    // Past Window management, the extension's tile and +.
     panel.keys("down down down down space");
     assert_eq!(panel.calls(), [format!("reset {TAB}")]);
     panel.keys("tab enter");
     panel.ran("certificate");
 }
 
-/// The tiles run from the keyboard as from a click, and a click takes the ring away.
 #[gpui::test]
 fn a_tile_runs_from_the_keyboard_and_a_click_takes_the_ring_away(cx: &mut TestAppContext) {
     let mut panel = Panel::new(cx, site());
@@ -1598,10 +1465,6 @@ fn a_tile_runs_from_the_keyboard_and_a_click_takes_the_ring_away(cx: &mut TestAp
     panel.ran("CapturePortion");
 }
 
-/// VoiceOver reads each part of the panel by what it does (#1381): the tiles and the header's
-/// buttons by their names, the labels as headings, a switch as a switch, a row with a menu as a
-/// button that says its value and opens one, and a row a policy sets as dimmed. Its press on a line does what a click does, and its menu key on an extension gives the
-/// tile's menu.
 #[gpui::test]
 fn voiceover_reads_the_panel(cx: &mut TestAppContext) {
     use gpui::accesskit::{Action, HasPopup, Node, NodeId, Role, Toggled};
@@ -1670,8 +1533,6 @@ fn voiceover_reads_the_panel(cx: &mut TestAppContext) {
     assert!(!menu(&mut panel).is_empty(), "the extension's menu");
 }
 
-/// The Site Controls are a small surface (motion.rs): they open and close in 110 ms on ease-out
-/// cubic, both ways, closing from however far they had opened (#4413).
 #[test]
 fn they_open_and_close_on_ease_out_cubic_over_110_ms() {
     use crate::motion::tests::ease_out_cubic;
@@ -1689,7 +1550,6 @@ fn they_open_and_close_on_ease_out_cubic_over_110_ms() {
             1. - way
         );
     }
-    // Closed halfway open, they go from there.
     assert!((closed(0.5, 0.) - 0.5).abs() < 1e-6);
     assert!((closed(0.5, 0.055) - 0.5 * (1. - ease_out_cubic(0.5))).abs() < 0.005);
 }

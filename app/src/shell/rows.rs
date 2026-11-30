@@ -1,6 +1,3 @@
-//! The list's rows: a tab's, a split view's and a folder's, the Space's name, and the
-//! divider with Clear and New Tab.
-
 use std::time::Instant;
 use std::{cell::Cell, f32::consts::FRAC_PI_2, time::Duration};
 
@@ -49,36 +46,24 @@ use crate::{
     tooltip::{Anchor, Tip},
 };
 
-/// Whether Show Space Header keeps a lone unnamed Space's name row in every window: Arc 1.171's
-/// `showSpaceHeaderOnSingleUnnamedSpaces`, off until it's chosen. The user's: agents have no call
-/// to change it.
 #[derive(Clone, Copy, Default)]
 pub struct LoneSpaceHeader(pub bool);
 
 impl Global for LoneSpaceHeader {}
 
-/// Whether `name` is one ilo gives a Space the user doesn't name, "Space 2" (the form's and the
-/// first launch's), where Arc 1.171 keeps no name and shows one like it.
 pub(super) fn given_name(name: &str) -> bool {
     let number = name.strip_prefix("Space ").unwrap_or_default();
     !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// What Clear's tooltip says (Arc 1.170.0 cap).
 pub(super) const CLEAR_TIP: &str = "Clear unpinned tabs in this space";
-/// What an unloaded pinned row's remove button's tooltip says, and the Edit menu after Undo.
 pub(super) const REMOVE_TIP: &str = "Remove Tab";
-/// The remove button's glyph, in the icon picker's trash's style.
 const REMOVE: &str = "icons/trash.svg";
-/// What a split row's ✕ or − shows while ⌥ is held over it: a click separates its tabs.
 const SEPARATE: &str = "icons/ungroup.svg";
-/// The close button's glyphs, its two bars crossed or level, drawn rather than a file.
 pub(super) const CLOSE: &str = "close";
 pub(super) const UNLOAD: &str = "unload";
 
 impl Shell {
-    /// Opens `folder` of the Space shown, with the folders it's in, and scrolls the sidebar to it,
-    /// as the command bar's Open does.
     pub(super) fn open_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
         let Some(space) = self.shown_space() else {
             return;
@@ -92,7 +77,6 @@ impl Shell {
         self.scroll_to_row(folder);
     }
 
-    /// Opens or closes every folder of the Space shown, all on one fold.
     pub(super) fn fold_folders(&mut self, open: bool, cx: &mut Context<Self>) {
         let Some(space) = self.shown_space() else {
             return;
@@ -101,16 +85,13 @@ impl Shell {
         let changed: Vec<u64> = folders
             .filter(|&folder| space.is_open(folder) != open)
             .collect();
-        // The core reports each, and the first report has them all folded.
         self.folding = (!changed.is_empty()).then_some(open);
         for folder in changed {
             self.browser.set_folder_open(folder, open, cx);
         }
     }
 
-    /// Collapses the pinned rows of the Space shown or expands them, on a folder's fold.
     pub(super) fn set_pinned_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        // The key and the menu bar's item act only as the caret is offered.
         let command = if open {
             Command::ExpandPinned
         } else {
@@ -124,14 +105,10 @@ impl Shell {
         self.browser.set_pinned_open(space, open, cx);
     }
 
-    /// Whether the Space's pinned rows can collapse or expand now, which the name row then does
-    /// as it's pressed.
     pub(super) fn pinned_folds(&self) -> bool {
         self.offers(Command::CollapsePinned) || self.offers(Command::ExpandPinned)
     }
 
-    /// Starts the chevron's quarter turn as the Space shown's pinned rows collapse or expand, and
-    /// runs frames while it turns.
     pub(super) fn step_pinned_turn(&mut self, window: &mut Window) {
         let seen = self
             .shown_space()
@@ -153,10 +130,6 @@ impl Shell {
         }
     }
 
-    /// The chevron that says the name row collapses the Space's pinned rows or expands them (Arc
-    /// 1.171): in the icon's slot if `in_slot`, else after the name, while the row is `shown` and
-    /// while they're collapsed, so the way back shows, with no fade. It turns a quarter, down to
-    /// pointing right, as they fold.
     fn pinned_caret(&self, in_slot: bool, shown: bool) -> Option<AnyElement> {
         let shut = self.shown_space()?.folders.pinned_shut;
         let drawn = self.caret_drawn.clone();
@@ -171,7 +144,6 @@ impl Shell {
         } else {
             "Collapse Pinned Tabs"
         };
-        // check.sh clicks where this says it's drawn.
         let frame = canvas(
             move |bounds, _, _| {
                 if drawn.replace(Some((shut, bounds))) != Some((shut, bounds)) {
@@ -198,7 +170,6 @@ impl Shell {
             .size(px(PINNED_CARET))
             .text_color(self.palette.text(SPACE_NAME))
             .with_transformation(Transformation::rotate(Radians(-FRAC_PI_2 * turned)));
-        // The row takes the press; VoiceOver's goes to the row through it.
         let caret = div()
             .id("pinned-caret")
             .flex_none()
@@ -221,7 +192,6 @@ impl Shell {
         })
     }
 
-    /// Opens or closes the folder as it's pressed, as Arc's does, even if the press becomes a drag.
     pub(super) fn press_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
         let head = self.list_head();
         let Some(space) = self.spaces.iter_mut().find(|space| space.id == self.space) else {
@@ -231,9 +201,6 @@ impl Shell {
         let before = space.slots(head);
         let shown = space.panes(space.shown)[0];
         let holds_shown = space.holders(shown).any(|holder| holder == folder);
-        // A closed folder still listing tabs shown before closes over them for good, as Arc's
-        // does, and opens on the next click. Opening or closing one lets go of them too, so it
-        // closes whole next time.
         if space.drop_peeks(folder) && !open && !holds_shown {
             log!("browser: folder {folder} closed for good");
             self.move_rows(before, Curve::Slide, cx);
@@ -245,8 +212,6 @@ impl Shell {
         self.browser.set_folder_open(folder, !open, cx);
     }
 
-    /// A sidebar row: the plate, with the favicon slot and the label. The `ghost` is a dragged
-    /// row's copy the pointer holds, drawn over the list while the row stays in its place.
     fn row(
         &self,
         row: Row,
@@ -260,8 +225,6 @@ impl Shell {
             Row::Tab(tab) => (("tab", tab), Slot::Tab(tab)),
         };
         let folder = matches!(row, Row::Tab(tab) if self.is_folder_anywhere(tab));
-        // Full for a dragged row's ghost, which the pointer holds, and for the row it has rested
-        // on, and none for the others then.
         let dragging = self.dragging();
         let onto = self.drag.as_ref().and_then(|drag| drag.onto);
         let onto = onto.is_some_and(|(tab, _)| row == Row::Tab(tab));
@@ -269,7 +232,6 @@ impl Shell {
             Some(_) => (ghost || onto).then_some(1.),
             None => self.hover_fill(row),
         };
-        // A new tab's plate fades in, and rows that come together fade in whole.
         let opened = self
             .opened
             .as_ref()
@@ -281,12 +243,10 @@ impl Shell {
                 .clamp(0., 1.);
             if opened.whole { (done, 1.) } else { (1., done) }
         });
-        // A page Open sent from a task's plate shows as its flight lands on its row.
         let row_in = match row {
             Row::Tab(tab) if !ghost && self.landing(tab) => 0.,
             _ => row_in,
         };
-        // In from its folders, or where a dragged row would go.
         let depth = match (row, &self.drag) {
             (_, Some(drag)) if ghost => drag.depth,
             (Row::Tab(tab), _) => self.listed_depth(tab),
@@ -298,14 +258,10 @@ impl Shell {
             _ => None,
         };
         let chosen = matches!(row, Row::Tab(tab) if self.chosen.contains(&tab)) && !selected;
-        // Developer Mode's look is the shown tab's own: New Tab's row has the plate while ⌘T's bar
-        // is open, and none of it.
         let developer = selected
             && matches!(row, Row::Tab(_))
             && !folder
             && self.page(self.selected).developer_mode;
-        // The open tab's line is a pane lifted out of the sidebar's glass (pane.rs); the plain
-        // plate is for a line that has none.
         let open_pane = matches!(row, Row::Tab(_)) && selected && !developer && self.pane_shows();
         let plate = content
             .relative()
@@ -328,20 +284,15 @@ impl Shell {
             .when_some(hover.filter(|_| !selected), |plate, hover| {
                 plate.bg(self.palette.hovered_row().opacity(hover))
             })
-            // Pressed, a tab's row has the selected fill before the core answers its press, and a
-            // folder's keeps its hover fill, as Arc's do. The held row says so, not GPUI's pressed
-            // state, which outlives the release of a press that selected its row.
             .when(
                 self.pressed(row) && !selected && dragging != Some(slot) && !folder,
                 |plate| plate.bg(self.palette.shown(0.)),
             )
             .when(row == Row::NewTab && !selected, |plate| {
-                // GPUI keeps an element's pressed state only once a listener gives it a hitbox.
                 plate
                     .on_mouse_down(MouseButton::Left, |_, _, _| {})
                     .group_active("row", |style| style.bg(self.palette.shown(0.)))
             })
-            // A ghost covers the rows it passes, in the colours its row has in place.
             .when(ghost, |plate| {
                 let fill = match selected {
                     true => self.palette.shown(0.),
@@ -358,7 +309,6 @@ impl Shell {
             .id(id)
             .group("row")
             .opacity(row_in)
-            // A dragged row stays in its place, and its ghost is drawn over the list, from `list`.
             .top(px(if dragging == Some(slot) {
                 0.
             } else {
@@ -371,11 +321,9 @@ impl Shell {
                 shell.hover_card(row, *hovered, cx);
                 shell.folder_preview(row, *hovered, cx)
             }))
-            // The ghost is a picture of a row that stays in the list.
             .when(self.a11y && !ghost, |element| {
                 self.row_access(element, row, selected)
             })
-            // Under the plate, in its place and pressed smaller with it, as its plain fill is.
             .children((open_pane && !ghost).then(|| {
                 let Row::Tab(tab) = row else { unreachable!() };
                 let pane = self.open_pane(tab, depth, plate_in, hover.unwrap_or(0.));
@@ -384,8 +332,6 @@ impl Shell {
             .child(scaled_from_middle(plate, scale))
     }
 
-    /// What assistive apps read of a row: a tab, selected or not, a folder, open or closed, or New
-    /// Tab. A split view's row is its segments, each a tab.
     fn row_access(
         &self,
         element: gpui::Stateful<gpui::Div>,
@@ -422,24 +368,17 @@ impl Shell {
                 .accessibility_id(Self::tab_access_id(tab))
                 .aria_label(self.tab_label(tab))
                 .aria_selected(selected)
-                // The ring's row, read as Focus Sidebar's arrows move it (#3151).
                 .when(self.keyed == Some(tab), |row| row.aria_active_descendant())
                 .pressed_by_mouse_down(true, true),
         }
     }
 
-    /// Whether the open tab's line, or its split view's, is the pane: beside the docked sidebar,
-    /// with the page area beside it. Developer Mode's line keeps its own look, and a hidden
-    /// sidebar's line, brought out over the page, the plain plate.
     pub(super) fn pane_shows(&self) -> bool {
         self.shown_has_plate()
             && self.beside_page_area()
             && !self.page(self.selected).developer_mode
     }
 
-    /// The open tab's pane at `opacity`, `hover` of the way to its pointer's step, in its plate's
-    /// place, `depth` folders in, with the light of its favicon's main colour behind the icon. A
-    /// split view's has no one icon, and no light.
     fn open_pane(&self, tab: u64, depth: usize, opacity: f32, hover: f32) -> Div {
         let inset = (ROW_HEIGHT - PLATE_HEIGHT) / 2.;
         let glow = (self.icon_colour(tab))
@@ -458,20 +397,15 @@ impl Shell {
             .child(super::pane::pane(look, PLATE_RADIUS, opacity))
     }
 
-    /// Whether the page area starts at the sidebar's edge, where a line of the sidebar wears the
-    /// colour of what the area shows: the sidebar docked and settled beside it.
     pub(super) fn beside_page_area(&self) -> bool {
         self.card_left() > 0. && self.card_left() == self.width()
     }
 
-    /// Whether `row` is a tab's that's pressed and not yet let go.
     pub(super) fn pressed(&self, row: Row) -> bool {
         let held = self.held_row.as_ref().filter(|held| held.let_go.is_none());
         held.is_some_and(|held| row == Row::Tab(held.tab))
     }
 
-    /// How full `row`'s hover fill is: full under the pointer or with its menu up, and for the
-    /// selected row, easing back once it's left. None for none.
     pub(super) fn hover_fill(&self, row: Row) -> Option<f32> {
         let onto = self.drag.as_ref().and_then(|drag| drag.onto);
         if self.pointer_row() == Some(row)
@@ -492,8 +426,6 @@ impl Shell {
         })
     }
 
-    /// A closed tab's row where it was, without the selected fill it may have had, fading as the
-    /// rows below slide over it.
     pub(super) fn closing_row(&self, row: &Closing, room: f32) -> impl IntoElement + use<> {
         let done = row_spring(self.since(row.start)).unwrap_or(1.);
         div()
@@ -523,7 +455,6 @@ impl Shell {
             ))
     }
 
-    /// `developer_outline` for the shown `tab`, which logs where it draws once that changes.
     pub(super) fn logged_developer_outline(&self, tab: u64, radius: f32) -> gpui::Div {
         let drawn = self.developer_outline_drawn.clone();
         let logged = move |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| {
@@ -531,7 +462,6 @@ impl Shell {
                 return;
             }
             drawn.set(Some((tab, bounds)));
-            // check.sh reads this line.
             log!(
                 "browser: developer outline {tab} at {:.0} {:.0} {:.0} {:.0}",
                 f32::from(bounds.origin.x),
@@ -543,22 +473,17 @@ impl Shell {
         developer_outline(&self.palette, radius).child(canvas(logged, |_, _, _, _| {}).size_full())
     }
 
-    /// The shown tab drew without its Developer Mode outline: logs that it went, once.
     pub(super) fn developer_outline_gone(&self) {
         if self.developer_outline_drawn.take().is_some() {
-            // check.sh reads this line.
             log!("browser: developer outline none");
         }
     }
 
-    /// A tab's row, its split view's for the split's first tab, or a folder's, or its `ghost`.
     pub(super) fn tab_row(&self, tab: u64, ghost: bool, cx: &mut Context<Self>) -> AnyElement {
-        // A folder dragged to another Space is drawn there as one too.
         if self.is_folder_anywhere(tab) {
             return self.folder_row(tab, ghost, cx).into_any_element();
         }
         let panes = self.panes(tab);
-        // Rested on, a row shows the split view it would make, the dragged tab on its side.
         let drop = self.drag.as_ref().filter(|_| !ghost).and_then(|drag| {
             drag.onto
                 .filter(|&(row, _)| row == tab)
@@ -570,8 +495,6 @@ impl Shell {
         }
     }
 
-    /// A folder's row: its icon, open or closed, and its name. A press opens or closes it, a
-    /// double-click renames it and a right-click shows its menu.
     fn folder_row(
         &self,
         folder: u64,
@@ -589,7 +512,6 @@ impl Shell {
         };
         let renaming = renaming.is_some();
         let live = self.live_source(folder);
-        // Closed, a Live Folder's row ends with the review requests waiting in it.
         let waiting = live
             .filter(|_| !open && !renaming)
             .map(|_| self.live_waiting(folder))
@@ -636,7 +558,6 @@ impl Shell {
                     MouseButton::Left,
                     cx.listener(move |shell, event: &MouseDownEvent, _, cx| {
                         shell.end_hovers(cx);
-                        // The first press opened or closed it.
                         if event.click_count == 2 {
                             return shell.rename_folder(folder, cx);
                         }
@@ -658,9 +579,6 @@ impl Shell {
             })
     }
 
-    /// The button that closes `tabs`, which shows under the pointer at a row's end: − on a pinned
-    /// row, which unloads them and keeps the row, else ✕. On a split's, ⌥ held turns it to
-    /// separate, which takes the tabs out of the split and closes none, as Arc's ⌥-click does.
     fn close_button(&self, tabs: Vec<u64>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let row = tabs[0];
         let unload = self.close_glyph(row) == UNLOAD;
@@ -684,14 +602,12 @@ impl Shell {
                         shell.alt_on_close(event.modifiers.alt, cx)
                     }))
                     .on_hover(cx.listener(move |shell, hovered: &bool, window, cx| {
-                        // Off it, only its own: the pointer may be on another's already.
                         if *hovered || shell.on_split_close.is_some_and(|(on, _)| on == row) {
                             shell.on_split_close = hovered.then(|| (row, window.modifiers().alt));
                             cx.notify();
                         }
                     }))
             })
-            // A pinned tab closed unloads, which the core does for the same call.
             .on_click(cx.listener(move |shell, event: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 if split && event.modifiers().alt {
@@ -704,9 +620,6 @@ impl Shell {
             }))
     }
 
-    /// The button at a line's end under the pointer, `glyph` in its pressable square at the
-    /// plate's end: a tab row's ✕ or − and a thread's ✕ are this one form. Its press isn't the
-    /// line's, which would show the tab or thread before it went.
     pub(super) fn row_end_button(
         &self,
         id: impl Into<gpui::ElementId>,
@@ -726,7 +639,6 @@ impl Shell {
             .flex()
             .items_center()
             .justify_center()
-            // The bars as one glyph, so they don't darken where they cross (assets::bars).
             .child(
                 svg()
                     .path(glyph)
@@ -737,7 +649,6 @@ impl Shell {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     }
 
-    /// ⌥ is held, or not: a split row's ✕ or − under the pointer shows separate while it is.
     pub(super) fn alt_on_close(&mut self, alt: bool, cx: &mut Context<Self>) {
         if let Some((_, held)) = self
             .on_split_close
@@ -749,8 +660,6 @@ impl Shell {
         }
     }
 
-    /// Closes the row whose first tab is `row`, as its ✕ or − does. A pinned row keeps its place
-    /// without its pages, and its remove button waits for the pointer to leave it.
     fn close_row(&mut self, row: u64, cx: &mut Context<Self>) {
         if self.pinned().contains(&row) {
             self.remove_held = Some(row);
@@ -758,9 +667,6 @@ impl Shell {
         self.close_tab(row, true, cx);
     }
 
-    /// The button an unloaded pinned row shows in its close button's place under the pointer,
-    /// which takes the row, `tabs`, out of the pinned tabs: unpinned and closed, not into Today
-    /// (owner, 2026-11-02, #1349). It names itself after a moment, as a header button does.
     fn remove_button(&self, tabs: Vec<u64>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let row = tabs[0];
         let palette = self.palette;
@@ -786,7 +692,6 @@ impl Shell {
             .on_hover(cx.listener(move |shell, hovered: &bool, _, cx| {
                 shell.hover_remove(row, *hovered, cx)
             }))
-            // Not the row's press, which would show the tab and load it before removing it.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|shell, _, _, cx| {
@@ -801,9 +706,6 @@ impl Shell {
             }))
     }
 
-    /// The pointer has come onto the remove button of the row whose first tab is `row`, or left
-    /// it: the button's tooltip names it, and the row's card waits until the pointer is back on
-    /// the row, so only one speaks at a time.
     fn hover_remove(&mut self, row: u64, hovered: bool, cx: &mut Context<Self>) {
         let busy = self.dragging().is_some() || self.menu_row.is_some();
         let frame = self.button_frames.borrow().get(REMOVE_TIP).copied();
@@ -819,8 +721,6 @@ impl Shell {
         }
     }
 
-    /// The button at the end of the row whose first tab is `tabs[0]`, under the pointer: ✕ or −
-    /// while it has a page to close, else, on a pinned row, remove.
     fn row_button(
         &self,
         tabs: Vec<u64>,
@@ -834,9 +734,6 @@ impl Shell {
         }
     }
 
-    /// The speaker at the end of `tab`'s line while its page plays sound, crossed out while it's
-    /// muted, which a click mutes or unmutes (Dia). Its glyph ends where a title would, and the
-    /// line's button, under the pointer, comes after it.
     fn speaker(&self, tab: u64, cx: &mut Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
         let page = self.page(tab);
         let icon = speaker_glyph(page.muted);
@@ -856,8 +753,6 @@ impl Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                // check.sh reads the line to click the speaker, which the row's button moves.
-                // Only where a line is read: the owner's launch draws no more.
                 .when(crate::checked() || cfg!(test), |speaker| {
                     let logged = self.speakers_drawn.clone();
                     (speaker.relative()).child(drawn_of("speaker", tab.to_string(), logged))
@@ -869,7 +764,6 @@ impl Shell {
                     palette.text(palette.secondary()).into(),
                     cx,
                 ))
-                // Not the row's press, which would show the tab, nor a double-click's rename.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     cx.stop_propagation();
@@ -879,8 +773,6 @@ impl Shell {
         })
     }
 
-    /// What `tab`'s page captures or shares, after its favicon and before its speaker, as Chrome's
-    /// tab strip marks it (Arc animates it; ours is still, as a call would draw every frame).
     fn capture_mark(&self, tab: u64) -> Option<Div> {
         let glyph = capture_glyph(&self.page(tab))?;
         Some(
@@ -900,7 +792,6 @@ impl Shell {
         )
     }
 
-    /// Mutes `tab`, or unmutes it.
     pub(super) fn toggle_mute(&mut self, tab: u64, cx: &mut Context<Self>) {
         if tab != 0 {
             let muted = self.page(tab).muted;
@@ -908,8 +799,6 @@ impl Shell {
         }
     }
 
-    /// Mutes every tab of the window, or unmutes them, those silent now too, so none starts playing
-    /// aloud (Arc's Mute All Tabs; ours, which tabs: the window's, as Arc's isn't recorded).
     pub(super) fn mute_all(&mut self, muted: bool, cx: &mut Context<Self>) {
         let tabs: Vec<u64> = (self.tabs.iter())
             .filter(|(_, tab)| tab.page.muted != muted)
@@ -920,13 +809,10 @@ impl Shell {
         }
     }
 
-    /// What stands for `tab`: the emoji the user gave it, else its page's favicon, or a Board's
-    /// glyph, as its page has none.
     pub(super) fn tab_icon(&self, tab: u64) -> AnyElement {
         self.tab_icon_in(&self.palette, tab)
     }
 
-    /// `tab`'s icon drawn in `palette`, such as a Library card's, which is its own Space's.
     pub(super) fn tab_icon_in(&self, palette: &Palette, tab: u64) -> AnyElement {
         match self.tabs.get(&tab) {
             Some(each) if has_icon(&each.page.icon) => emoji(each.page.icon.clone()),
@@ -943,7 +829,6 @@ impl Shell {
         }
     }
 
-    /// The bitmap `tab_icon_in` draws, if it draws one: not an emoji or the globe.
     pub(super) fn tab_bitmap_in(&self, palette: &Palette, tab: u64) -> Option<Bitmap> {
         let each = self.tabs.get(&tab)?;
         if has_icon(&each.page.icon) {
@@ -955,25 +840,12 @@ impl Shell {
         })
     }
 
-    /// Shows `tab` for a press on its row, or its segment of a split view's, at once, as Arc's
-    /// does, even if the press becomes a drag. Its page takes the keyboard, as a tab clicked in
-    /// Chrome's tab strip does, so the keys that follow, ⌘D or Space, are the page's.
     pub(super) fn show_row(&mut self, tab: u64, cx: &mut Context<Self>) {
         log!("browser: command select via sidebar");
         self.select(tab, cx);
         self.browser.focus_page(cx)
     }
 
-    /// A press on the list where the row drawn isn't the one that rests there. While the page of
-    /// a Space switched to slides in, the frame last drawn has it somewhere on its way, which a
-    /// busy main thread leaves behind the slide, so the pointer may be over the outgoing page,
-    /// which takes no input, over nothing, or over another part of the row, such as its ✕. Among
-    /// rows that moved, as ⌘D or a close moves them, it may have another row under the pointer,
-    /// one on its way out. Either way it acts on the row that will be there, as the press that it
-    /// is (docs/ux-principles.md: act on the press), so a click under a pointer that hasn't moved
-    /// acts on the row it rests on, and a right-click where no row rests shows the menu of the
-    /// Space's name or of its empty space. Returns whether it took the press; a press on a row
-    /// drawn where it rests is the rows' own.
     pub(super) fn press_at_rest(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) -> bool {
         let busy = self.swipe.is_some() || self.form().is_some() || self.renaming.is_some();
         if busy || self.dragging().is_some() || (self.settle.is_some() && self.drag.is_some()) {
@@ -985,7 +857,6 @@ impl Shell {
         if !(0. ..width).contains(&at.x) || !rows.contains(&at.y) {
             return false;
         }
-        // The name row stays put over the rows scrolled under it, which take no press there.
         if self.on_fixed_head(at.y) && self.settle.is_none() {
             if event.button == MouseButton::Right {
                 self.space_menu(self.space, event.position, cx);
@@ -994,7 +865,6 @@ impl Shell {
             return false;
         }
         let y = self.list_y(at.y);
-        // A row a thread's line moved under a resting pointer takes no press yet (#4095).
         if event.button == MouseButton::Left && self.moved_under_rest(y) {
             return true;
         }
@@ -1052,16 +922,11 @@ impl Shell {
         true
     }
 
-    /// How wide each segment of a split view's row is, `count` of them `depth` folders in.
     pub(super) fn segment_width(&self, depth: usize, count: usize) -> f32 {
         let plate = self.rows_width() - 2. * PLATE_INSET - depth as f32 * FOLDER_INDENT;
         (plate - (FAVICON_X - PLATE_INSET - SEGMENT_FAVICON_X)) / count as f32
     }
 
-    /// A tab's segment of its split view's row, drawn in `palette`: its favicon, its `speaker`, its
-    /// title, bright if `focused`, and its loading dot, after a line unless it's the `first`. It's
-    /// as wide as those but the title, and `weight` of the row's room past them: 0 folds it to its
-    /// favicon and marks, 1 gives it the row's `room` with its title whole, and between it moves.
     pub(super) fn segment(
         &self,
         palette: &Palette,
@@ -1098,8 +963,6 @@ impl Shell {
                 Tone::Dark => SEGMENT_RULE,
                 Tone::Light => LIGHT_SEGMENT_RULE,
             }));
-        // While it moves the title keeps the width it has whole, so it's cut by the segment's
-        // edge and fades, rather than its ellipsis running along it.
         let title = (weight > 0.).then(|| {
             let title = title(palette, self.title(tab), focused || page.developer_mode)
                 .ml(px(SEGMENT_TITLE_GAP));
@@ -1138,8 +1001,6 @@ impl Shell {
             .children(self.status_dot(tab))
     }
 
-    /// `tab`'s speaker as a segment that takes no input draws it, while its page plays or is
-    /// muted.
     pub(super) fn still_speaker(&self, palette: &Palette, tab: u64) -> Option<AnyElement> {
         let page = self.page(tab);
         (page.audible || page.muted).then(|| {
@@ -1158,15 +1019,12 @@ impl Shell {
         })
     }
 
-    /// The room a split view's row of `count` segments `depth` folders in has past its segments'
-    /// favicons and marks, `panes`' and a dropped `tab`'s, and its close button while it `closes`.
     fn fold_room(&self, depth: usize, panes: &[u64], dropped: Option<u64>, closes: bool) -> f32 {
         let folded: f32 = panes
             .iter()
             .chain(&dropped)
             .map(|&tab| self.folded_width(tab))
             .sum();
-        // The close button and its margins, as `close_button` draws them.
         let close = if closes {
             4. + CLOSE_SIZE + CLOSE_RIGHT
         } else {
@@ -1175,7 +1033,6 @@ impl Shell {
         (self.segment_width(depth, 1) - folded - close).max(0.)
     }
 
-    /// Where the middle of `tab`'s segment is across the sidebar, as `split_row` lays it out.
     #[cfg(test)]
     pub(super) fn segment_middle(&self, tab: u64) -> f32 {
         let panes = self.panes(tab);
@@ -1194,8 +1051,6 @@ impl Shell {
         x
     }
 
-    /// `segment`, which a press shows focused, a double-click renames and a right-click shows the
-    /// tab's menu for.
     fn split_segment(
         &self,
         tab: u64,
@@ -1220,7 +1075,6 @@ impl Shell {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |shell, event: &MouseDownEvent, _, cx| {
-                    // The first press selected the tab (Dia); the row's press may start a drag.
                     if event.click_count == 2 {
                         cx.stop_propagation();
                         return shell.rename_tab(tab, cx);
@@ -1244,8 +1098,6 @@ impl Shell {
             )
     }
 
-    /// Where the row or tile of `subject`, a tab or a folder, is, for the icon picker to hang under
-    /// while it waits for it to settle.
     pub(super) fn drawn_for_picker(&self, subject: Subject) -> Option<impl IntoElement + use<>> {
         let pending = Some(Pending::Icon(subject));
         (self.picker_pending.map(|(picker, _)| picker) == pending).then(|| {
@@ -1258,9 +1110,6 @@ impl Shell {
         })
     }
 
-    /// A split view's row, for its first tab: a segment per tab, left to right. A press on one
-    /// shows the split with its page focused, and the close button closes them all. With a tab
-    /// `drop`ped on it, the row of one tab or more shows that tab's slot on its left or right.
     fn split_row(
         &self,
         panes: Vec<u64>,
@@ -1271,7 +1120,6 @@ impl Shell {
         let first = panes[0];
         let row_selected = self.selected_row() == Some(Row::Tab(first));
         let hovered = self.pointer_row() == Some(Row::Tab(first)) && drop.is_none();
-        // A pinned tab closed already has nothing to close.
         let pinned = self.pinned().contains(&first);
         let closable = panes
             .iter()
@@ -1316,7 +1164,6 @@ impl Shell {
                 let dropped = drop.map(|(tab, _)| tab);
                 let depth = self.listed_depth(first);
                 let room = self.fold_room(depth, &panes, dropped, close.is_some());
-                // A tab dropped on the row takes its width at once: it's what the row would show.
                 let weights = match drop {
                     Some(_) => vec![0.; panes.len()],
                     None => self.fold_weights(first, &panes),
@@ -1358,9 +1205,6 @@ impl Shell {
         })
     }
 
-    /// A split view's row with a name or an icon of its own, as Arc's custom-info cell: one plate
-    /// with the split's icon and `name`, in place of its segments. A press shows the page shown
-    /// last, a double-click renames the split and a right-click shows its menu, as a segment's do.
     fn named_split(
         &self,
         first: u64,
@@ -1396,7 +1240,6 @@ impl Shell {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |shell, event: &MouseDownEvent, _, cx| {
-                    // The first press showed the split; the row's press may start a drag.
                     if event.click_count == 2 {
                         cx.stop_propagation();
                         return shell.rename_tab(first, cx);
@@ -1419,8 +1262,6 @@ impl Shell {
         div().size_full().child(content)
     }
 
-    /// The icon of `tab`'s split view: the one the user gave it, else Lucide's columns-2, or rows-2
-    /// while it's stacked, in a folder's ink.
     fn split_icon(&self, icon: &SharedString, tab: u64) -> AnyElement {
         if has_icon(icon) {
             return emoji(icon.clone());
@@ -1438,10 +1279,7 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The slot `tab`, dragged onto a row, would take in the split view it would make: its segment,
-    /// faint, on a plate inset in its place, so the row reads as the split before it's let go.
     fn drop_slot(&self, tab: u64, room: f32, first: bool, cx: &App) -> AnyElement {
-        // The first segment starts inside the split plate's padding, and the slot from its edge.
         let padding = FAVICON_X - PLATE_INSET - SEGMENT_FAVICON_X;
         let left = if first {
             DROP_SLOT_INSET - padding
@@ -1470,10 +1308,7 @@ impl Shell {
         slot.child(fill).child(segment).into_any_element()
     }
 
-    /// A middle press on the row whose first tab is `row` closes it as its ✕ or − does, on the
-    /// press as a row's press shows its tab.
     fn middle_press(&mut self, row: u64, closable: bool, cx: &mut Context<Self>) {
-        // As every press does: the card would show a tab the press closes.
         self.end_hovers(cx);
         if closable && self.dragging().is_none() {
             log!("browser: command close-tab via sidebar");
@@ -1481,13 +1316,10 @@ impl Shell {
         }
     }
 
-    /// Whether a tab's row has a ✕ or − to show: a pinned tab closed already has nothing to close.
     pub(super) fn closable(&self, tab: u64) -> bool {
         !(self.page(tab).unloaded && self.pinned().contains(&tab))
     }
 
-    /// Whether the row whose first tab is `row` shows the remove button in the −'s place: a pinned
-    /// row whose pages are all unloaded, unless the pointer hasn't left it since its − unloaded it.
     pub(super) fn removable(&self, row: u64) -> bool {
         self.pinned().contains(&row)
             && !self.is_folder(row)
@@ -1495,9 +1327,6 @@ impl Shell {
             && self.panes(row).iter().all(|&tab| self.page(tab).unloaded)
     }
 
-    /// The close button's glyph on the row whose first tab is `row`: one shape per action (owner,
-    /// 2026-11-02, #1349), so − on a pinned row, selected or not, which unloads it and keeps the
-    /// row, and ✕ on a Today row, which closes it for good.
     pub(super) fn close_glyph(&self, row: u64) -> &'static str {
         if self.pinned().contains(&row) {
             UNLOAD
@@ -1506,10 +1335,6 @@ impl Shell {
         }
     }
 
-    /// The host a tab's row names under its title, as Arc's does: a pinned tab's whose page left
-    /// its pinned URL's host, and a tab's in Developer Mode, whose site is what's worked on. A
-    /// renamed pinned tab at its pinned host has none (*interim*: Arc's rule for those isn't
-    /// known, and one of its two seen has none).
     pub(super) fn host_line(&self, tab: u64) -> Option<SharedString> {
         let kept = self.tabs.get(&tab)?;
         let named = kept.left_pinned_host || kept.page.developer_mode;
@@ -1525,7 +1350,6 @@ impl Shell {
         let page = self.page(tab);
         let closable = self.closable(tab);
         let hovered = self.pointer_row() == Some(Row::Tab(tab));
-        // Away from its pinned URL, a pinned tab's favicon is a way back.
         let away = page.away_from_pinned_url;
         let back = away && self.pointer_favicon() == Some(tab);
         let label = if back {
@@ -1536,11 +1360,8 @@ impl Shell {
         let open = Some(Row::Tab(tab)) == self.selected_row();
         let bright = open || page.developer_mode;
         let palette = self.palette;
-        // A tab opened from a Live Folder is its item's row: its title and place, and its state's
-        // glyph, merged or closed too, while the tab stays.
         let item = self.live_item_of(tab).filter(|_| !back).cloned();
         let label = item.as_ref().map_or(label, |item| item.title.clone());
-        // The open tab's title is a step heavier, as text on a plate is.
         let title = title(&palette, label, bright)
             .when(open, |title| title.font_weight(FontWeight::MEDIUM))
             .children(noted(move || format!("title {tab}")));
@@ -1552,7 +1373,6 @@ impl Shell {
             Some(host) => with_host(&palette, title, host),
             None => title,
         };
-        // The row's button shows under the pointer, and the title truncates before it.
         let button = hovered
             .then(|| self.row_button(vec![tab], closable, cx))
             .flatten();
@@ -1575,8 +1395,6 @@ impl Shell {
                 .flex()
                 .items_center()
                 .when(button.is_none(), |label| label.pr(px(TITLE_END_INSET)))
-                // The mark takes the capture mark's place, and the speaker goes, while the page
-                // has died or hung; the amber one takes it while the page waits on the user.
                 .children(match trouble.or(waiting) {
                     Some(mark) => Some(mark.into_any_element()),
                     None => self.capture_mark(tab).map(IntoElement::into_any_element),
@@ -1628,9 +1446,6 @@ impl Shell {
                 }
                 cx.notify();
             }))
-            // It shows the tab after going back, which the row's press leaves to it, so the old
-            // page never loads. With ⌘ the page goes on in a copy at the top of Today, shown, as
-            // Arc's does.
             .when(away, |icon| {
                 icon.on_click(cx.listener(move |shell, event: &ClickEvent, _, cx| {
                     if shell.dragged {
@@ -1648,7 +1463,6 @@ impl Shell {
             })
             .child(icon);
         let bounds = self.drawn_for_picker(Subject::Tab(tab));
-        // The field of a rename takes the row's clicks while it's up.
         let plate = plate(icon.into_any_element(), label).child(self.framed(tab, 0.));
         let row = self.row(Row::Tab(tab), plate, ghost, cx);
         row.children(bounds).when(!renaming, |row| {
@@ -1658,7 +1472,6 @@ impl Shell {
                     shell
                         .browser
                         .hover_card(crate::hover_card::Hover::Close, cx);
-                    // The first press selected the tab (Dia).
                     if event.click_count == 2 {
                         return shell.rename_tab(tab, cx);
                     }
@@ -1671,7 +1484,6 @@ impl Shell {
                     if shell.choose_by_press(tab, event, cx) {
                         return;
                     }
-                    // On the way back to the pinned URL, the favicon's click shows the tab.
                     if !back {
                         shell.show_row(tab, cx);
                     }
@@ -1693,8 +1505,6 @@ impl Shell {
         })
     }
 
-    /// The Space's name over its rows, or with the row hidden what Arc leaves of it, which keeps
-    /// its place for the theme picker that waits for it to settle.
     pub(super) fn name_row(&self, cx: &mut Context<Self>) -> AnyElement {
         if !self.name_row_hidden() {
             return self.shown_name_row(cx).into_any_element();
@@ -1706,9 +1516,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The name row. Under the pointer it's a row of its own (Arc 1.171): a tab row's plate, the
-    /// chevron in the icon's slot and the ••• at its end, in one frame, kept while its menu is
-    /// up. A press anywhere on it but the ••• collapses the pinned rows or expands them.
     fn shown_name_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let space = self.space;
         let icon = (self.shown_space()).and_then(|each| space_icon(&self.palette, &each.icon));
@@ -1720,7 +1527,6 @@ impl Shell {
         let lit = renaming.is_some()
             || self.dragging().is_none() && self.name_hovered
             || self.name_menu && self.menu_open;
-        // VoiceOver's cursor is no pointer, so the chevron and the ••• stay for it.
         let shown = renaming.is_none() && (lit || self.a11y);
         let in_slot = icon.is_some();
         let caret = self.pinned_caret(in_slot, shown);
@@ -1728,9 +1534,6 @@ impl Shell {
             .shown_space()
             .is_some_and(|space| space.folders.pinned_shut);
         let icon = icon.filter(|_| caret.is_none() || !in_slot || !(shut || shown));
-        // A click on the plate under its icon opens the icon picker, or closes it: the click
-        // outside the picker has closed it by now, but the picker hears so only after this event.
-        // While the row folds the pinned rows, the slot is the chevron's.
         let icon_plate = (icon.is_some() && !self.pinned_folds()).then(|| {
             div()
                 .id("space-icon")
@@ -1756,7 +1559,6 @@ impl Shell {
                 )
         });
         let drawn = self.name_row_drawn.clone();
-        // Where the row is, for the icon picker to hang under.
         let bounds = canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {})
             .absolute()
             .top_0()
@@ -1776,12 +1578,10 @@ impl Shell {
             .shown_space()
             .map(|space| space.name.clone())
             .unwrap_or_default();
-        // VoiceOver reads the profile as it's seen, after the name.
         let label: SharedString = match self.name_row_profile(&name) {
             Some(profile) => format!("{name}, {profile}").into(),
             None => name.clone(),
         };
-        // A heading VoiceOver can jump to, whose menu is the Space's.
         let row = name_box(&self.palette, room, self.blank)
             .id("space-name")
             .when(self.a11y, |row| {
@@ -1795,7 +1595,6 @@ impl Shell {
             .on_hover(cx.listener(|shell, hovered: &bool, _, cx| {
                 if shell.name_hovered != *hovered {
                     shell.name_hovered = *hovered;
-                    // check.sh waits for this line.
                     log!(
                         "browser: space name {}",
                         if *hovered { "hovered" } else { "left" }
@@ -1812,7 +1611,6 @@ impl Shell {
             true => (caret, None),
             false => (None, caret),
         };
-        // The end of the plate, where the ••• is and Rename Space… puts Done.
         let end = PLATE_INSET + SPACE_MORE_INSET;
         if let Some(field) = renaming {
             let done = div()
@@ -1856,7 +1654,6 @@ impl Shell {
                 .child(field)
                 .child(done);
         }
-        // Arc's •••, on a tab row's ✕ square in its place, opens the Space's menu as it's pressed.
         let more = div()
             .id("space-edit")
             .absolute()
@@ -1892,7 +1689,6 @@ impl Shell {
                 if !shell.pinned_folds() {
                     return;
                 }
-                // Not the window's background, which a drag from it would move.
                 cx.stop_propagation();
                 let shut = shell
                     .shown_space()
@@ -1911,7 +1707,6 @@ impl Shell {
                 shell.name_row_menu(space, event.position, cx)
             }),
         )
-        // The name ends before the ••• while it shows, as a tab's title does before its ✕.
         .when(shown, |row| row.pr(px(end + SPACE_MORE + 4.)))
         .children(caret_in_slot)
         .child(self.name_and_profile(name))
@@ -1919,12 +1714,8 @@ impl Shell {
         .child(more)
     }
 
-    /// The Space's name, then its profile's in grey while there's more than one profile (#2339),
-    /// which gives way first. None where the names are the same, or in a private window, whose
-    /// session shares none of the profile's logins or cookies.
     fn name_and_profile(&self, name: SharedString) -> Div {
         let profile = self.name_row_profile(&name);
-        // Shrink-wrapped, so the pinned rows' caret still follows the names.
         div()
             .flex()
             .min_w_0()
@@ -1940,7 +1731,6 @@ impl Shell {
             }))
     }
 
-    /// The profile's name the name row shows after the Space's `name`, if any.
     fn name_row_profile(&self, name: &str) -> Option<SharedString> {
         (self.shown_space())
             .filter(|_| self.profiles.len() > 1 && !self.private)
@@ -1949,24 +1739,17 @@ impl Shell {
             .filter(|profile| profile != name)
     }
 
-    /// The Space's menu from its name row, which keeps the row lit while it's up.
     fn name_row_menu(&mut self, space: u64, position: Point<Pixels>, cx: &mut Context<Self>) {
         self.space_menu(space, position, cx);
         self.name_menu = self.menu_open;
         cx.notify();
     }
 
-    /// Whether the window's Space is the browser's only one, with no icon and the name ilo gives a
-    /// Space the user doesn't name, which Arc 1.171 counts as unnamed: its name tells it from no
-    /// other. An agent's Space is one more, which the name then tells it from.
     pub(super) fn lone_unnamed(&self) -> bool {
         let unnamed = |space: &Space| !has_glyph(&space.icon) && given_name(&space.name);
         !self.private && self.spaces.len() == 1 && self.shown_space().is_some_and(unnamed)
     }
 
-    /// Whether the name row hides, as Arc 1.171's does for a lone unnamed Space unless Show Space
-    /// Header keeps it. It shows while the Space is renamed or given an icon there, as both hang
-    /// from it.
     pub(super) fn name_row_hidden(&self) -> bool {
         let space = self.space;
         let naming = (self.renaming.as_ref())
@@ -1977,8 +1760,6 @@ impl Shell {
         !self.lone_header && self.lone_unnamed() && !naming && !picking
     }
 
-    /// How tall the list's head is: the name row, or the block's gap it leaves once it hides, so
-    /// the first line is where the name's was.
     pub(super) fn list_head(&self) -> f32 {
         match self.name_row_hidden() {
             false => NAME_HEIGHT,
@@ -1986,10 +1767,7 @@ impl Shell {
         }
     }
 
-    /// Show Space Header or Hide Space Header, from a lone unnamed Space's menu: every window's,
-    /// kept for the next launch.
     pub(super) fn keep_lone_header(&mut self, kept: bool, cx: &mut Context<Self>) {
-        // check.sh waits for this line.
         log!(
             "browser: space header {}",
             if kept { "kept" } else { "hidden" }
@@ -1997,13 +1775,10 @@ impl Shell {
         cx.set_global(LoneSpaceHeader(kept));
         self.lone_header = kept;
         self.browser.keep_lone_header(kept, cx);
-        // check.sh waits for the outline the rows are drawn with next.
         self.outline_changed = true;
         cx.refresh_windows();
     }
 
-    /// The room between what's kept and the New Tab line, while there are tabs today. A right-click
-    /// on it is one on that line's own line.
     pub(super) fn today_gap(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
             .flex_none()
@@ -2012,7 +1787,6 @@ impl Shell {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|shell, event: &MouseDownEvent, _, cx| {
-                    // Not the empty space's menu, from the page under it.
                     cx.stop_propagation();
                     if shell.drag.is_none() && shell.renaming.is_none() {
                         shell.divider_menu(event.position, cx);
@@ -2021,7 +1795,6 @@ impl Shell {
             )
     }
 
-    /// The New Tab line's Clear, at its end, where the titles end.
     fn clear_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let color = if self.clear_hovered {
             CLEAR_HOVERED
@@ -2036,7 +1809,6 @@ impl Shell {
             .child(self.button_frame(Command::Clear.name()))
             .block_mouse_except_scroll()
             .on_hover(cx.listener(|shell, hovered: &bool, _, cx| shell.hover_clear(*hovered, cx)))
-            // Not the line's press, which would open the command bar.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|shell, _, _, cx| {
@@ -2050,11 +1822,8 @@ impl Shell {
             }))
     }
 
-    /// The pointer has come onto Clear or left it: it lights up, and after a moment says what it
-    /// does in Arc's words, hung under it as a header button's tooltip is.
     fn hover_clear(&mut self, hovered: bool, cx: &mut Context<Self>) {
         self.clear_hovered = hovered;
-        // check.sh waits for this line.
         log!("browser: clear hovered {}", hovered as u8);
         let busy = self.dragging().is_some() || self.menu_row.is_some();
         let frame = self
@@ -2072,18 +1841,14 @@ impl Shell {
         cx.notify();
     }
 
-    /// Whether the Space shown shows only its Today tabs, which Clear then closes.
     pub(super) fn clears_last(&self) -> bool {
         self.shown_space()
             .is_some_and(|space| space.clears_last(self.selected))
     }
 
-    /// "+ New Tab", and while there are tabs today the line that parts them from what's kept,
-    /// with Clear at its end.
     pub(super) fn new_tab_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (plus, label) = new_tab_label(&self.palette);
         let line = (!self.today().is_empty()).then(|| {
-            // What the broom shows is the browser's answer, and it's drawn where that makes sense.
             let broom = self.browser.broom();
             let clear = match broom {
                 Some(Broom::Failed) => self.sort_failed(cx).into_any_element(),
@@ -2106,7 +1871,6 @@ impl Shell {
                 }),
             )
         });
-        // ⌥-click opens the new tab beside the page, as Dia's does.
         self.row(Row::NewTab, plate(plus, label).children(line), false, cx)
             .on_mouse_down(
                 MouseButton::Left,
@@ -2123,7 +1887,6 @@ impl Shell {
     }
 }
 
-/// The speaker after a playing tab's favicon, crossed out while it's muted.
 pub(super) fn speaker_glyph(muted: bool) -> &'static str {
     if muted {
         "icons/volume-x.svg"
@@ -2132,34 +1895,20 @@ pub(super) fn speaker_glyph(muted: bool) -> &'static str {
     }
 }
 
-// How often the dots are drawn. GPUI can't redraw only a dot, so each frame is the whole shell
-// again; 30 ms lands on every second display frame at 60 Hz and every fourth at 120.
 const LOADING_FRAME: Duration = Duration::from_millis(30);
-// Dots left undrawn this long start their breath again.
 const LOADING_GAP: Duration = Duration::from_millis(200);
 
-/// The loading dots' clock: every dot breathes with it, and one timer redraws them all while one
-/// is drawn, where an animation for each would ask for the shell at every display frame. With no
-/// page loading nothing asks for it, so an idle browser draws nothing. Under Reduce Motion a dot
-/// still breathes, as that's a fade, and what turns on this clock stands still and asks for no
-/// frame.
 #[derive(Default)]
 pub(super) struct Breath {
-    /// When the breath began that the dots are on, and when a dot was last drawn.
     since: Cell<Option<Instant>>,
     last: Cell<Option<Instant>>,
-    /// The frame being built draws something on this clock, a loading dot among it, and a timer
-    /// is out to draw the next.
     drawn: Cell<bool>,
     breathing: Cell<bool>,
     pending: Cell<bool>,
-    /// Motion is reduced, so what turns holds still, and a dot's breath starts at full strength.
     still: Cell<bool>,
 }
 
 impl Breath {
-    /// How strong a loading dot drawn at `now`, on the list's clock, is. Under Reduce Motion it
-    /// starts at full, half a breath on, so a dot that comes doesn't fade in.
     pub(super) fn strength(&self, now: Instant) -> f32 {
         self.breathing.set(true);
         let phase = self.through(BREATH, now);
@@ -2169,14 +1918,11 @@ impl Breath {
         }
     }
 
-    /// How far round a loading ring drawn at `now` is, as a fraction of a turn each `turn`: none
-    /// while motion is reduced.
     pub(super) fn turned(&self, turn: Duration, now: Instant) -> f32 {
         let turned = self.through(turn, now);
         if self.still.get() { 0. } else { turned }
     }
 
-    /// How far through its `period` something drawn at `now` on this clock is.
     fn through(&self, period: Duration, now: Instant) -> f32 {
         self.drawn.set(true);
         if self
@@ -2190,19 +1936,15 @@ impl Breath {
         (now.duration_since(since).as_secs_f32() / period.as_secs_f32()).fract()
     }
 
-    /// Something drawn now moves on this clock, as a loading dot does.
     pub(super) fn keep(&self) {
         self.drawn.set(true);
     }
 
-    /// Whether a timer is out to draw the next frame.
     #[cfg(test)]
     pub(super) fn pending(&self) -> bool {
         self.pending.get()
     }
 
-    /// Once a frame is built: if it drew something on this clock, draws the next in a moment, under
-    /// Reduce Motion only for a loading dot, as nothing else on it moves then.
     pub(super) fn arm(&self, cx: &mut Context<Shell>) {
         self.still.set(crate::motion::still(cx));
         let (drawn, breathing) = (self.drawn.take(), self.breathing.take());
@@ -2223,15 +1965,11 @@ impl Breath {
     }
 }
 
-/// A dot's strength `phase` of the way through its breath: from BREATH_LOW up to full half way
-/// and back, eased in and out.
 pub(super) fn breath_strength(phase: f32) -> f32 {
     BREATH_LOW + (1. - BREATH_LOW) * (1. - (std::f32::consts::TAU * phase).cos()) / 2.
 }
 
 impl Shell {
-    /// A tab's status dot, in the slot at its row's end, while its page loads: the row's text,
-    /// breathing.
     fn status_dot(&self, tab: u64) -> Option<impl IntoElement + use<>> {
         if !self.page(tab).loading {
             return None;
@@ -2254,7 +1992,6 @@ impl Shell {
     }
 }
 
-/// An emoji in a favicon's place.
 pub(super) fn emoji(icon: SharedString) -> AnyElement {
     div()
         .text_size(px(EMOJI_SIZE))
@@ -2263,8 +2000,6 @@ pub(super) fn emoji(icon: SharedString) -> AnyElement {
         .into_any_element()
 }
 
-/// The glyph for what `page` captures or shares: sharing a screen, a window or a tab, or being
-/// shared, then the camera, then the microphone alone.
 pub(super) fn capture_glyph(page: &Page) -> Option<&'static str> {
     if page.sharing || page.shared {
         Some("icons/screen-share.svg")
@@ -2277,7 +2012,6 @@ pub(super) fn capture_glyph(page: &Page) -> Option<&'static str> {
     }
 }
 
-/// A row's title with its host under it, the two centred in the row together.
 pub(super) fn with_host(palette: &Palette, title: gpui::Div, host: SharedString) -> gpui::Div {
     let host = div()
         .truncate()
@@ -2324,12 +2058,8 @@ mod tests {
     };
     use crate::icon_picker::{self, Picked, Recents};
 
-    /// A loading dot breathes from BREATH_LOW to full half a breath in, eased, and back, all
-    /// together; left undrawn for a while they start again.
     #[test]
     fn the_loading_dots_breathe_together() {
-        // The list's clock, held at one time as a test's is, so the runner's speed can't move the
-        // dots between two lines (#3468).
         let now = Instant::now();
         let breath = Breath::default();
         assert!((breath.strength(now) - BREATH_LOW).abs() < 0.01);
@@ -2349,9 +2079,6 @@ mod tests {
         );
     }
 
-    /// Under Reduce Motion a loading dot pulses as a fade (#4413): its strength, its opacity, goes
-    /// from full to BREATH_LOW half a loop in and back once a loop, 1.4 s, where it used to hold at
-    /// full; a ring on the same clock stands still.
     #[test]
     fn under_reduce_motion_a_loading_dot_pulses_in_opacity_once_a_loop() {
         let now = Instant::now();
@@ -2376,9 +2103,6 @@ mod tests {
         assert_eq!(breath.turned(BREATH, now), 0., "a ring turns");
     }
 
-    /// Under Reduce Motion a loading dot wakes the shell no more than it does with motion: a timer
-    /// for its next frame, one LOADING_FRAME on, while its page loads, and none once the page has
-    /// loaded and the dot has gone.
     #[gpui::test]
     fn under_reduce_motion_a_loading_dot_wakes_only_while_it_shows(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -2412,8 +2136,6 @@ mod tests {
         assert!(!pending(cx), "a timer is out with no dot");
     }
 
-    /// A row's hover fill comes and goes at once, and only the selected row's eases back, from
-    /// full to none over SELECTED_UNHOVER, as Arc's does.
     #[gpui::test]
     fn only_the_selected_rows_hover_eases_away(cx: &mut TestAppContext) {
         let (shell, _) = shell_with(cx, &[], &[1, 2], Folders::default());
@@ -2442,9 +2164,6 @@ mod tests {
         assert_eq!(fill(&shell, cx, 1), Some(0.));
     }
 
-    /// The Space's icon answers the pointer on its plate, Arc's 26 pt frame, as a header button
-    /// does: a press anywhere on the plate opens the picker, even past the glyph, and one above
-    /// it, still in the name's row, doesn't.
     #[gpui::test]
     fn the_space_icon_opens_the_picker_from_its_plate(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -2471,7 +2190,6 @@ mod tests {
             row.left() + px(FAVICON_X + FAVICON_SIZE / 2.),
             row.center().y,
         );
-        // Whether a press at `at` asked for the picker.
         let press = |cx: &mut VisualTestContext, at| {
             cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
             let asked = shell.update(cx, |shell, _| shell.picker_pending.take().is_some());
@@ -2491,9 +2209,6 @@ mod tests {
         );
     }
 
-    /// The … at the end of the Space's name row, under the pointer, opens the Space's menu where
-    /// it's pressed, as a right-click on the name does (#1090), with the pinned rows' caret beside
-    /// it or without.
     #[gpui::test]
     fn the_name_rows_edit_button_shows_the_spaces_menu(cx: &mut TestAppContext) {
         for (pinned, a11y) in [(&[][..], false), (&[5][..], false), (&[5][..], true)] {
@@ -2552,8 +2267,6 @@ mod tests {
         }
     }
 
-    /// The click that makes the window active, which GPUI on the Mac takes as its first mouse,
-    /// shows the Space's menu from the … as it selects a tab from its row (#1090).
     #[gpui::test]
     fn the_click_that_activates_the_window_reaches_the_edit_button_as_a_row(
         cx: &mut TestAppContext,
@@ -2604,10 +2317,8 @@ mod tests {
         );
     }
 
-    /// The ••• 's middle, in from the name row's end: its square's end is 6 in from the plate's.
     const MORE_END: f32 = PLATE_INSET + SPACE_MORE_INSET + SPACE_MORE / 2.;
 
-    /// A Space with an icon whose pinned rows can collapse, shown with a Today tab.
     fn header_shell(
         cx: &mut TestAppContext,
     ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -2633,9 +2344,6 @@ mod tests {
         (shell, cx, host)
     }
 
-    /// A press anywhere on the name row but its •••, the name and the icon's slot too, collapses
-    /// the pinned rows, and the next expands them (Arc 1.171), each turning the chevron a quarter
-    /// over PINNED_TURN. A double-click no longer renames the Space.
     #[gpui::test]
     fn a_press_on_the_name_row_folds_the_pinned_rows(cx: &mut TestAppContext) {
         let (shell, cx, host) = header_shell(cx);
@@ -2661,8 +2369,6 @@ mod tests {
                 shell.set_tabs(1, vec![5, 6], vec![2], Vec::new(), folded(!open), cx)
             });
             cx.run_until_parked();
-            // On the list's clock, which a test holds, so the runner's speed can't end the turn
-            // (#3468); moving that clock past it does.
             let turning = |cx: &mut VisualTestContext| {
                 shell.read_with(cx, |shell, _| {
                     shell.pinned_turn.map(|start| shell.since(start))
@@ -2671,7 +2377,6 @@ mod tests {
             assert!(turning(cx).is_some_and(|t| t < PINNED_TURN), "at {at:?}");
             cx.executor()
                 .advance_clock(Duration::from_secs_f32(PINNED_TURN));
-            // The next frame, which the turn asked for, finds it done.
             shell.update(cx, |_, cx| cx.notify());
             cx.run_until_parked();
             assert_eq!(turning(cx), None, "at {at:?}");
@@ -2689,8 +2394,6 @@ mod tests {
         }
     }
 
-    /// Under the pointer the row is lit, its chevron in the icon's place and its ••• showing, all
-    /// at once; the menu the ••• opens keeps them while it's up.
     #[gpui::test]
     fn the_name_row_lights_under_the_pointer_and_keeps_it_for_its_menu(cx: &mut TestAppContext) {
         let (shell, cx, host) = header_shell(cx);
@@ -2713,8 +2416,6 @@ mod tests {
         cx.simulate_mouse_move(point(px(600.), px(400.)), None, Modifiers::none());
         cx.run_until_parked();
         assert!(lit(cx), "the row went dark under its menu");
-        // Arc 1.171's order, with Remove Icon (ours) after what it undoes and Export as Markdown…
-        // where Arc shares and exports; the lines between its groups.
         let top: Vec<String> = (host.entries.borrow().iter())
             .filter(|entry| entry.parent.is_none())
             .map(|entry| {
@@ -2749,9 +2450,6 @@ mod tests {
         assert!(library, "Manage Spaces… didn't open the Library");
     }
 
-    /// Collapsed, the name row's chevron stays with the pointer gone, so the way back shows. The
-    /// sidebar is at rest here: closing the Library just before would leave it faded out, and
-    /// undrawn, for as long as the fade back waits, which reads the wall clock.
     #[gpui::test]
     fn the_chevron_stays_for_collapsed_rows_with_the_pointer_gone(cx: &mut TestAppContext) {
         let (shell, cx, _) = header_shell(cx);
@@ -2774,7 +2472,6 @@ mod tests {
         );
     }
 
-    /// Rename Space… puts Done in the •••'s place, and a press on it keeps the name typed.
     #[gpui::test]
     fn done_keeps_the_spaces_new_name(cx: &mut TestAppContext) {
         let (shell, cx, host) = header_shell(cx);
@@ -2803,8 +2500,6 @@ mod tests {
         );
     }
 
-    /// Change Icon… on a tab asks for the icon picker under that tab's row, which draws where the
-    /// picker is to hang: only the row asked for tells where it is.
     #[gpui::test]
     fn change_icon_has_the_tabs_row_say_where_it_is(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -2831,7 +2526,6 @@ mod tests {
         });
         assert_eq!(pending, Some(Pending::Icon(Subject::Tab(3))));
         let row = row.expect("the tab's row didn't say where it is");
-        // The other row is a row's pitch off.
         shell.update(cx, |shell, cx| shell.change_icon(2, cx));
         cx.run_until_parked();
         let first = shell
@@ -2843,8 +2537,6 @@ mod tests {
         );
     }
 
-    /// A favorite's Change Icon… has its tile say where it is, for the picker to hang under its
-    /// middle.
     #[gpui::test]
     fn change_icon_on_a_favorite_has_its_tile_say_where_it_is(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -2861,13 +2553,11 @@ mod tests {
         cx.run_until_parked();
         let tile = shell.read_with(cx, |shell, _| shell.tab_row_drawn.get());
         let tile = tile.expect("the favorite's tile didn't say where it is");
-        // Inside the tile's hairline.
         let height = f32::from(tile.size.height);
         assert!(
             (height - crate::tokens::shell::TILE_HEIGHT).abs() <= 1.,
             "{height} tall"
         );
-        // The first tile is a tile's pitch left of it.
         shell.update(cx, |shell, cx| shell.change_icon(20, cx));
         cx.run_until_parked();
         let first = shell
@@ -2881,7 +2571,6 @@ mod tests {
         );
     }
 
-    /// An icon picker's window that shows nowhere.
     struct NoWhere;
 
     impl icon_picker::Host for NoWhere {
@@ -2892,9 +2581,6 @@ mod tests {
         fn keep_recents(&self, _: &str) {}
     }
 
-    /// While the icon picker shows for a Space with no icon, its name row holds the icon's place,
-    /// the name after it as after an icon. It lets go once the picker closes, and the Space's icon
-    /// takes the place once it has one.
     #[gpui::test]
     fn the_name_row_holds_the_icons_place_while_the_picker_shows_for_a_space_with_none(
         cx: &mut TestAppContext,
@@ -2940,7 +2626,6 @@ mod tests {
         assert!(!holds(cx), "the icon took its place");
     }
 
-    /// The window, showing a Space whose Today tabs the core reports as `today`, with `shown`.
     fn report(shell: &Entity<Shell>, cx: &mut VisualTestContext, today: Vec<u64>, shown: u64) {
         shell.update(cx, |shell, cx| {
             shell.set_tabs(1, Vec::new(), today, Vec::new(), Folders::default(), cx);
@@ -2949,8 +2634,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// With two Today tabs, Clear keeps the one shown. Once that one is Today's last, Clear closes
-    /// it too, and ⌘Z brings it back.
     #[gpui::test]
     fn clear_closes_the_shown_tab_when_it_is_todays_last_and_undo_brings_it_back(
         cx: &mut TestAppContext,
@@ -2964,7 +2647,6 @@ mod tests {
             shell.set_spaces(vec![space], cx);
             shell.set_space(1, cx);
         });
-        // The keys reach the shell as they do with the UI focused.
         cx.update(|window, cx| window.focus(&shell.read(cx).focus_handle.clone(), cx));
         report(&shell, cx, vec![2, 3], 2);
 
@@ -2988,9 +2670,6 @@ mod tests {
         assert!(host.take().contains(&"undo clear".to_string()));
     }
 
-    /// Under Reduce Motion the rows are in their places at once, and the frame after a move still
-    /// sees it end, which check.sh waits for, when the core's next answer with the same lists
-    /// comes before that frame, as a ⌘Z's for each tab it brings back do (#1380).
     #[gpui::test]
     fn under_reduce_motion_rows_moved_before_a_frame_still_settle(cx: &mut TestAppContext) {
         let (shell, cx, _) = window(cx, vec![10, 11], vec![20, 21], 20);
@@ -3023,7 +2702,6 @@ mod tests {
         });
     }
 
-    /// A window showing one Space with `pinned` and `today` tabs and `shown`.
     fn window(
         cx: &mut TestAppContext,
         pinned: Vec<u64>,
@@ -3033,7 +2711,6 @@ mod tests {
         window_with(cx, pinned, today, shown, Folders::default())
     }
 
-    /// `window`, with `folders` among the pinned tabs.
     fn window_with(
         cx: &mut TestAppContext,
         pinned: Vec<u64>,
@@ -3055,7 +2732,6 @@ mod tests {
         (shell, cx, host)
     }
 
-    /// Where `tab`'s row's close button is in the window, and its row's middle.
     fn close_button(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64) -> (f32, f32) {
         shell.read_with(cx, |shell, _| {
             let top = shell.drawn_list_top() + shell.layout()[&Slot::Tab(tab)];
@@ -3069,7 +2745,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// The glyph the close button of the row under the pointer shows.
     fn hovered_glyph(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<&'static str> {
         shell.read_with(cx, |shell, _| match shell.hovered {
             Some(Row::Tab(row)) => Some(shell.close_glyph(row)),
@@ -3077,9 +2752,6 @@ mod tests {
         })
     }
 
-    /// One shape per action (owner, 2026-11-02, #1349): under the pointer, a loaded pinned row's
-    /// button is −, selected or not, and a click on it unloads the tab with the call that closes
-    /// one, without showing it. A Today row's is ✕, selected or not.
     #[gpui::test]
     fn a_loaded_pinned_row_shows_minus_and_a_today_row_x(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2, 3], vec![4, 5], 2);
@@ -3107,7 +2779,6 @@ mod tests {
         );
     }
 
-    /// A loaded pinned row in a folder, and a pinned split's row, show − as well.
     #[gpui::test]
     fn pinned_rows_in_a_folder_or_a_split_show_minus(cx: &mut TestAppContext) {
         let folders = Folders {
@@ -3133,8 +2804,6 @@ mod tests {
         assert_eq!(drawn_button(&shell, cx), "−", "a pinned split's row");
     }
 
-    /// A pressed row's plate shrinks to PRESS_SCALE over PRESS_TIME while it's held and grows
-    /// back over as long once it's let go. Once it comes away to be dragged, it's full size.
     #[gpui::test]
     fn a_pressed_row_shrinks_a_little_until_it_is_let_go(cx: &mut TestAppContext) {
         let (shell, cx, _) = window(cx, Vec::new(), vec![2, 3], 2);
@@ -3143,8 +2812,6 @@ mod tests {
         let scale = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
             shell.read_with(cx, |shell, _| shell.press_scale(3))
         };
-        // As if the press were `ago` seconds back, and the release `let_go` seconds back, on the
-        // list's clock, which the test holds (#3468).
         let back = |shell: &Entity<Shell>, cx: &mut VisualTestContext, ago: f32, let_go: f32| {
             shell.update(cx, |shell, _| {
                 let now = shell.clock.now();
@@ -3181,10 +2848,6 @@ mod tests {
         assert_eq!(scale(&shell, cx), 1.);
     }
 
-    /// A press on a row shows its tab at once, as Arc's does, before it's let go, and gives its
-    /// page the keyboard, as Chrome's tab strip does; letting go asks for nothing more. A press on
-    /// the row shown gives its page the keyboard too. A row's − or ✕ closes its tab without showing
-    /// it, and a right-click shows the row's menu without showing its tab or moving the keyboard.
     #[gpui::test]
     fn a_press_shows_its_tab_before_it_is_let_go(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2], vec![3, 4], 3);
@@ -3207,7 +2870,6 @@ mod tests {
         move_to(cx, close);
         cx.simulate_click(point(px(close.0), px(close.1)), Modifiers::none());
         cx.run_until_parked();
-        // The pointer left the row whose card the press closed.
         assert_eq!(
             host.take(),
             ["card left 4", "close 2"],
@@ -3225,9 +2887,6 @@ mod tests {
         );
     }
 
-    /// A click on a row while the rows still slide, as they do once a link opens a tab under its
-    /// opener, selects the row resting under it, pressed and let go before a frame as the Mac
-    /// check's driver does (#2658).
     #[gpui::test]
     fn a_click_on_settling_rows_selects_the_row_resting_there(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2], vec![3, 4, 5], 3);
@@ -3279,7 +2938,6 @@ mod tests {
         })
     }
 
-    /// Row 4's resting place in today's three rows.
     fn row_four(
         cx: &mut TestAppContext,
     ) -> (
@@ -3294,9 +2952,6 @@ mod tests {
         (shell, cx, host, point(px(x - 100.), px(y)))
     }
 
-    /// A press and release on a row that come while the App is in an update, as a nested event
-    /// pump delivers them, show the row once, as a click at rest does, once the update is over
-    /// (#2658).
     #[gpui::test]
     fn a_click_that_comes_mid_update_still_selects_its_row(cx: &mut TestAppContext) {
         let (shell, cx, host, at) = row_four(cx);
@@ -3309,8 +2964,6 @@ mod tests {
         assert_eq!(host.take(), ["card close", "select 4", "focus page"]);
     }
 
-    /// A press held for the update it came in goes ahead of input that comes once it's over: the
-    /// release after it lands and ends the press, so a move then drags nothing.
     #[gpui::test]
     fn a_press_held_mid_update_lands_before_the_release_after_it(cx: &mut TestAppContext) {
         let (shell, cx, host, at) = row_four(cx);
@@ -3321,7 +2974,6 @@ mod tests {
         input.simulate_input(released(at));
         input.simulate_input(moved(point(at.x, at.y - px(2. * ROW_PITCH)), None));
         cx.run_until_parked();
-        // The move leaves the row, so its hover card goes.
         assert_eq!(
             host.take(),
             ["card close", "select 4", "focus page", "card left 4"]
@@ -3330,8 +2982,6 @@ mod tests {
         assert_eq!(host.moves.get(), 0);
     }
 
-    /// A drag begun mid-update keeps its moves behind its press, so it moves the tab as a drag at
-    /// rest does, whether it ends in the update or after.
     #[gpui::test]
     fn a_drag_begun_mid_update_still_drags(cx: &mut TestAppContext) {
         for release_after in [false, true] {
@@ -3366,9 +3016,6 @@ mod tests {
         }
     }
 
-    /// What a window holds while its callback is out (the Mac's, when a nested event pump delivers
-    /// input inside another event) or the App is in an update: presses, releases and keys, and
-    /// what comes behind them; never a lone move, which the next one replaces.
     #[test]
     fn held_input_waits_for_a_press_or_a_key_and_what_follows_it() {
         let at = point(px(10.), px(10.));
@@ -3389,8 +3036,6 @@ mod tests {
         assert!(!held.is_empty());
     }
 
-    /// A press that becomes a drag has shown its tab, and still drags it: let go two rows up, the
-    /// tab moves there, and nothing is shown again.
     #[gpui::test]
     fn a_press_that_becomes_a_drag_still_drags(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, Vec::new(), vec![2, 3, 4], 2);
@@ -3410,8 +3055,6 @@ mod tests {
         assert!(!host.take().iter().any(|call| call.starts_with("select")));
     }
 
-    /// Expand All Folders opens the Space's closed folders and Collapse All Folders closes its
-    /// open ones, each on one fold, leaving the rest alone.
     #[gpui::test]
     fn expand_and_collapse_all_fold_only_the_folders_that_change(cx: &mut TestAppContext) {
         let docs = [(20, ("Docs".into(), true)), (22, ("Work".into(), false))];
@@ -3442,9 +3085,6 @@ mod tests {
         );
     }
 
-    /// A tab shown in closed folders stays listed there, with its dots, as another tab shows, as
-    /// Arc keeps it (#1405). A click on the folder then closes it over the tab for good, and the
-    /// next click opens it. While the tab shown is in the folder, a click opens it as ever.
     #[gpui::test]
     fn a_peeked_tab_stays_listed_until_its_folder_is_clicked(cx: &mut TestAppContext) {
         let (shell, cx, host) = window_with(cx, vec![10, 11, 3, 6], vec![4], 3, work_and_plans());
@@ -3462,7 +3102,6 @@ mod tests {
             (vec![10, 3], vec![(10, 3)]),
             "kept after 4 shows"
         );
-        // A second tab shown there is kept with the first.
         shell.update(cx, |shell, cx| shell.set_selected(6, cx));
         shell.update(cx, |shell, cx| shell.set_selected(4, cx));
         cx.run_until_parked();
@@ -3481,9 +3120,6 @@ mod tests {
         assert_eq!(host.take(), ["folder open 10 true"]);
     }
 
-    /// A tab shown two closed folders down slides in from under the outer folder's row over
-    /// 0.15 s, fading in as it comes, and the rows under it make room on the same curve, as Arc
-    /// 1.171's does (#1405).
     #[gpui::test]
     fn a_tab_shown_in_closed_folders_slides_in_under_them(cx: &mut TestAppContext) {
         let (shell, cx, _host) =
@@ -3491,8 +3127,6 @@ mod tests {
         let before = shell.read_with(cx, |shell, _| shell.layout());
         shell.update(cx, |shell, cx| {
             shell.set_selected(3, cx);
-            // A loaded runner's late first frame, longer than the slide: it holds, as the list's
-            // motion is on the test's clock (#2630).
             std::thread::sleep(Duration::from_secs_f32(crate::shell::PEEK_IN + 0.05));
         });
         shell.read_with(cx, |shell, _| {
@@ -3516,8 +3150,6 @@ mod tests {
         });
     }
 
-    /// While the tab shown is in a folder that keeps tabs shown before, a click opens it as ever,
-    /// and lets go of the kept tabs, so it closes whole next time.
     #[gpui::test]
     fn a_click_with_the_tab_shown_in_the_folder_opens_it(cx: &mut TestAppContext) {
         let (shell, cx, host) = window_with(cx, vec![10, 11, 3, 6], vec![4], 3, work_and_plans());
@@ -3530,8 +3162,6 @@ mod tests {
         assert_eq!(peeked, Vec::<u64>::new());
     }
 
-    /// A folder opened and closed again from anywhere, as by Expand All Folders, lets go of the
-    /// tabs it kept, so it closes whole.
     #[gpui::test]
     fn a_folder_opened_elsewhere_lets_go_of_its_kept_tabs(cx: &mut TestAppContext) {
         let (shell, cx, _) = window_with(cx, vec![10, 11, 3, 6], vec![4], 3, work_and_plans());
@@ -3553,7 +3183,6 @@ mod tests {
         assert_eq!(listed, [10]);
     }
 
-    /// Work, closed, holds Plans, closed, which holds 3; Work also holds 6.
     fn work_and_plans() -> Folders {
         Folders {
             folders: [(10, ("Work".into(), false)), (11, ("Plans".into(), false))].into(),
@@ -3562,9 +3191,6 @@ mod tests {
         }
     }
 
-    /// A dragged row that rests on another tab's row's middle for less than SPLIT_REST still goes
-    /// where it's let go; one that rests there longer joins that tab in a split view, as Arc's
-    /// does, with the row lit and no drop line.
     #[gpui::test]
     fn a_rest_on_a_rows_middle_splits_and_a_short_one_reorders(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, Vec::new(), vec![2, 3, 4], 2);
@@ -3612,13 +3238,11 @@ mod tests {
         });
         cx.run_until_parked();
         drag_and_rest(cx, 500);
-        // The pointer is on the row's left half, where the tab would join it on the left.
         assert_eq!(onto(&shell, cx), Some((Some((2, true)), None)));
         assert_eq!(
             shell.read_with(cx, |shell, _| shell.hover_fill(Row::Tab(2))),
             Some(1.)
         );
-        // Across the plate's middle, it would join on the right, with no second wait.
         let right = point(px(x - 40.), to.y);
         cx.simulate_mouse_move(right, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
@@ -3629,8 +3253,6 @@ mod tests {
         assert_eq!(host.take_edits(), ["split 4 2 false"]);
     }
 
-    /// ⌥-click in the sidebar splits as Arc's does: another tab joins the page shown, the page
-    /// shown splits with a copy of itself, and a split's tab leaves it.
     #[gpui::test]
     fn an_option_click_on_a_row_splits_duplicates_or_separates(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, Vec::new(), vec![2, 3, 4], 2);
@@ -3683,9 +3305,6 @@ mod tests {
         );
     }
 
-    /// Shift+Alt-click does what ⌥-click does, for Linux desktops whose window manager takes every
-    /// Alt-click but leaves one with Shift (#2755): another tab joins the page shown, and the page
-    /// shown splits with a copy of itself, where Shift-click alone would select.
     #[gpui::test]
     fn a_shift_alt_click_on_a_row_splits_as_an_option_click_does(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, Vec::new(), vec![2, 3, 4], 2);
@@ -3713,9 +3332,6 @@ mod tests {
         assert_eq!(edits.len(), 1, "{edits:?}");
     }
 
-    /// ⌥ held over a split row's ✕ turns it to separate, as Arc's does: the glyph follows the key
-    /// as the pointer moves or GPUI hears it, a click with ⌥ takes every tab out of the split from
-    /// the right and closes none, and without ⌥ the ✕ closes them. A tab's own ✕ never turns.
     #[gpui::test]
     fn option_on_a_split_rows_close_separates_it(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, Vec::new(), vec![2, 3, 4, 5], 5);
@@ -3748,7 +3364,6 @@ mod tests {
         cx.simulate_mouse_move(at + point(px(1.), px(0.)), None, option);
         cx.run_until_parked();
         assert_eq!(shown(cx), Some((2, true)), "⌥ held as the pointer moves");
-        // GPUI hears the keys while it has the keyboard, as in a field of the sidebar's.
         cx.update(|window, cx| window.focus(&shell.read(cx).focus_handle.clone(), cx));
         cx.simulate_modifiers_change(Modifiers::none());
         cx.run_until_parked();
@@ -3773,8 +3388,6 @@ mod tests {
         assert_eq!(shown(cx), None);
     }
 
-    /// A row dragged onto a page shown alone finds a target at each of the card's edges, and let go
-    /// on the top one it joins the page above it in a stacked split, as Arc's does.
     #[gpui::test]
     fn a_row_let_go_on_the_top_target_stacks_its_split(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, Vec::new(), vec![2, 3], 2);
@@ -3796,7 +3409,6 @@ mod tests {
         assert!(host.take().contains(&"split stacked 2 true".to_string()));
     }
 
-    /// A press on a folder's row closes it at once, as Arc's does, and a press again opens it.
     #[gpui::test]
     fn a_press_opens_or_closes_a_folder(cx: &mut TestAppContext) {
         let docs = [(20, ("Docs".into(), true))];
@@ -3818,8 +3430,6 @@ mod tests {
         );
     }
 
-    /// The chevron after the Space's name collapses its pinned rows as it's pressed, which hides
-    /// them but the tab shown's from the list and from the tabs' order, and expands them again.
     #[gpui::test]
     fn the_caret_collapses_and_expands_the_pinned_rows(cx: &mut TestAppContext) {
         let (shell, cx, host) = window_with(cx, vec![1, 2], vec![4], 4, Folders::default());
@@ -3859,11 +3469,6 @@ mod tests {
         assert_eq!(shell.read_with(cx, |shell, _| shell.folding), Some(true));
     }
 
-    /// Collapse and Expand Pinned Tabs are offered only while they'd hide or show a row now
-    /// (#1208): the tab shown keeps its row, so with it the only pinned tab there's no caret, no
-    /// command bar row and a dimmed View item, and the key does nothing. A Today tab shown leaves
-    /// the pinned row to hide, and once it's hidden Expand brings it back; the pinned tab shown
-    /// again from the command bar is its row. A tab shown in a folder with another collapses them.
     #[gpui::test]
     fn the_pinned_rows_collapse_only_when_that_hides_one(cx: &mut TestAppContext) {
         use crate::shell::commands::{ShellHandle, bar_commands};
@@ -3922,7 +3527,6 @@ mod tests {
         assert_eq!(bar(cx), [Command::ExpandPinned]);
         assert_eq!(menu(), Some(Command::ExpandPinned));
 
-        // As the core answers the command bar's row for the pinned tab.
         shell.update(cx, |shell, cx| shell.set_selected(1, cx));
         assert_eq!(shell.read_with(cx, |shell, _| shell.rows().0), [1]);
         assert_eq!(caret(cx), None, "a caret with nothing hidden");
@@ -3945,9 +3549,6 @@ mod tests {
         assert_eq!(bar(cx), [Command::CollapsePinned]);
     }
 
-    /// Presses in the first frames after ⌃2, while the second Space's rows still slide in from the
-    /// right, act on its row at the pointer, as they do once it has settled (docs/ux-principles.md:
-    /// act on the press): a right-click shows its menu, and a left-click shows its tab.
     #[gpui::test]
     fn a_press_while_a_space_slides_in_acts_on_its_row(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -4023,7 +3624,6 @@ mod tests {
             "a left-click mid-slide: {calls:?}"
         );
 
-        // Where the page has come, its drawn row takes the press, and only once.
         shell.update(cx, |shell, cx| {
             if let Some(settle) = shell.settle.as_mut() {
                 settle.start -= Duration::from_millis(60);
@@ -4047,10 +3647,6 @@ mod tests {
         );
     }
 
-    /// A click on a row while its Space's page slides back in from the left shows that row's tab,
-    /// as it rests under the pointer, whatever the frame last drawn has there (#1437): the page
-    /// further back than it is by now, as a busy main thread draws it, or the row's ✕ under a
-    /// pointer that rested on the sidebar as the page slid under it.
     #[gpui::test]
     fn a_click_while_a_space_slides_back_in_shows_the_row_at_rest(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -4114,7 +3710,6 @@ mod tests {
             host.take()
         };
 
-        // Drawn with the pointer still over the outgoing page, then on, undrawn, past the pointer.
         back(cx);
         cx.simulate_mouse_move(point(px(97.), px(y + 400.)), None, Modifiers::none());
         let (space, drawn) = slide_in(cx, 0);
@@ -4143,9 +3738,6 @@ mod tests {
             "behind the slide: {calls:?}"
         );
 
-        // The pointer rests where row 10's ✕ is drawn as the page slides under it, a point that
-        // at rest is on the row, left of its ✕. Taken from the frame drawn, not a time into the
-        // slide, so the ✕'s place in the row doesn't move it off the pointer.
         back(cx);
         cx.simulate_mouse_move(at, None, Modifiers::none());
         let (_, drawn) = slide_in(cx, 60);
@@ -4167,8 +3759,6 @@ mod tests {
         );
     }
 
-    /// A press on an away pinned tab's favicon leaves showing the tab to its click, which takes
-    /// the tab back to its pinned URL first, so its old page never loads.
     #[gpui::test]
     fn the_way_back_shows_the_tab_once_it_is_back(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2], vec![3], 3);
@@ -4199,8 +3789,6 @@ mod tests {
         );
     }
 
-    /// ⌘-click on an away pinned tab's favicon keeps its page in a copy, which the core shows, and
-    /// takes the tab back without showing it.
     #[gpui::test]
     fn a_command_click_on_the_way_back_keeps_the_page_in_a_new_tab(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2], vec![3], 3);
@@ -4226,7 +3814,6 @@ mod tests {
         );
     }
 
-    /// Arc's ⌘} and ⌘{ show the next and previous tab, as ⌥⌘↓ and ⌥⌘↑ do, either way GPUI names them.
     #[gpui::test]
     fn the_brace_keys_show_the_next_and_previous_tab(cx: &mut TestAppContext) {
         cx.update(bind_keys);
@@ -4246,20 +3833,13 @@ mod tests {
         }
     }
 
-    /// How the user goes back to the tab they came from.
     #[derive(Clone, Copy, Debug)]
     enum Back {
         Click,
-        /// A key in the UI.
         Key,
-        /// A key in the page, which hands it back.
         PageKey,
     }
 
-    /// The issue's steps: the pointer on pinned tab 2, shown, a click on tab 3 below it, whose page
-    /// may show the protected-media note, then `back` to tab 2. Returns the rows other than the one
-    /// shown that draw a hover fill, then the shell and where the pointer is. The two rows are
-    /// below where the note hangs, so a click reaches each.
     fn switch_back(
         cx: &mut TestAppContext,
         back: Back,
@@ -4305,7 +3885,6 @@ mod tests {
         (filled(&shell, cx), shell, cx)
     }
 
-    /// The rows other than the one shown that draw a hover fill.
     fn filled(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<u64> {
         shell.read_with(cx, |shell, _| {
             let rows = [2, 3, 4, 5, 6, 7, 8]
@@ -4320,9 +3899,6 @@ mod tests {
         })
     }
 
-    /// A row whose press showed its tab before it was let go reads as pressed only while it's
-    /// held: once another tab is shown, by a key or the core, it reads as neither pressed nor
-    /// selected (#427).
     #[gpui::test]
     fn a_row_let_go_is_not_drawn_pressed_once_another_is_shown(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2], vec![3, 4], 3);
@@ -4335,13 +3911,11 @@ mod tests {
         cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
         assert!(pressed(&shell, cx), "held");
-        // The core answers the press before the row is let go.
         shell.update(cx, |shell, cx| shell.set_selected(4, cx));
         cx.run_until_parked();
         cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
         assert!(!pressed(&shell, cx), "let go");
-        // Then the pointer leaves for the page, and a key shows the tab before.
         cx.simulate_mouse_move(point(px(900.), px(y)), None, Modifiers::none());
         shell.update(cx, |shell, cx| shell.set_selected(3, cx));
         cx.run_until_parked();
@@ -4349,10 +3923,6 @@ mod tests {
         assert_eq!(filled(&shell, cx), Vec::<u64>::new());
     }
 
-    /// After a click on a tab and back to the one before, by a click or a key in the UI or in the
-    /// page, with or without the note on the other tab's page, only the shown tab's row reads as
-    /// selected. A key in the page hides the row the pointer rests on, as one in the UI does,
-    /// until the pointer moves.
     #[gpui::test]
     fn switching_back_leaves_one_row_selected(cx: &mut TestAppContext) {
         for back in [Back::Click, Back::Key, Back::PageKey] {
@@ -4371,9 +3941,6 @@ mod tests {
         );
     }
 
-    /// Under its title, a pinned tab's row names the host its page went to from its pinned URL's,
-    /// but not another page on the same host, and a tab's row in Developer Mode names its host,
-    /// without "www." or the port, as the URL field does.
     #[gpui::test]
     fn a_row_names_its_host_off_its_pinned_host_and_in_developer_mode(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2, 3], vec![4, 5], 4);
@@ -4408,13 +3975,10 @@ mod tests {
                 None
             ]
         );
-        // Back at its pinned URL's host, the line goes.
         report(cx, 2, "https://p.example/", false, false);
         assert_eq!(shell.read_with(cx, |shell, _| shell.host_line(2)), None);
     }
 
-    /// A middle press on a tab's row closes it, as its ✕ does: a Today tab goes, a pinned one lets
-    /// go of its page, and a pinned one without its page has nothing to close. The tab shown stays.
     #[gpui::test]
     fn a_middle_press_on_a_row_closes_its_tab(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2, 3], vec![4, 5], 4);
@@ -4443,7 +4007,6 @@ mod tests {
         middle(cx, 5);
         middle(cx, 3);
         middle(cx, 2);
-        // Each press also ends the hovers, which hover_cards' tests check.
         let asked = host.take();
         let closes: Vec<_> = asked
             .iter()
@@ -4453,8 +4016,6 @@ mod tests {
         assert_eq!(shell.read_with(cx, |shell, _| shell.selected), 4);
     }
 
-    /// A Today tab whose page was let go after hours unseen keeps its ✕, as the tab itself is
-    /// still there to close, and a click on it closes it without loading it.
     #[gpui::test]
     fn a_today_tab_without_its_page_still_closes(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2], vec![4, 5], 4);
@@ -4475,15 +4036,11 @@ mod tests {
         assert_eq!(host.take(), ["close 5"]);
     }
 
-    /// A row's speaker logs where it's drawn, its tab and its square's middle alone, for check.sh
-    /// to click it: once where it is, once more where the row's button, under the pointer, moves
-    /// it, and not again on a draw that leaves it there. A row without one logs nothing.
     #[gpui::test]
     fn a_speaker_logs_its_place_once_and_again_where_the_rows_button_moves_it(
         cx: &mut TestAppContext,
     ) {
         let (shell, cx, _host) = window(cx, vec![2], vec![4, 5], 4);
-        // The lines since the last ask, the speakers' alone.
         let heard = || {
             let lines = crate::heard::take();
             crate::heard::listen();
@@ -4517,7 +4074,6 @@ mod tests {
         draw_again(&shell, cx);
         assert_eq!(heard(), [""; 0], "drawn again where it was");
 
-        // The row's button comes under the pointer, and the speaker makes room for it.
         let button = close_button(&shell, cx, 5);
         move_to(cx, button);
         let lines = heard();
@@ -4528,7 +4084,6 @@ mod tests {
         draw_again(&shell, cx);
         assert_eq!(heard(), [""; 0], "drawn again where it moved to");
 
-        // The pointer on a row with no speaker: its own back where it was, and nothing of that row.
         let silent = close_button(&shell, cx, 4);
         move_to(cx, silent);
         let lines = heard();
@@ -4537,8 +4092,6 @@ mod tests {
         crate::heard::take();
     }
 
-    /// VoiceOver reads the button the row under the pointer shows by what it does, and the speaker
-    /// by what a press on it would do (#1381). Its press closes the tab as a click does.
     #[gpui::test]
     fn the_row_buttons_say_what_they_do(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2, 3], vec![4, 5], 4);
@@ -4598,13 +4151,10 @@ mod tests {
         assert!(button(cx, "Unmute").is_some());
     }
 
-    /// The button the row under the pointer draws, as check.sh reads it: "1" for ✕, "−" for −,
-    /// "remove" for remove and "0" for none.
     fn drawn_button(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> &'static str {
         shell.read_with(cx, |shell, _| shell.drawn_hover.2)
     }
 
-    /// The core reports the Space's tabs, as it does a moment after each call.
     fn report_lists(
         shell: &Entity<Shell>,
         cx: &mut VisualTestContext,
@@ -4617,12 +4167,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// A pinned tab without its page has nothing to close, so under the pointer its row shows the
-    /// remove button in the −'s place (#1349), selected or not. A click on it takes the tab out of
-    /// the pinned tabs without showing or loading it: the core unpins it, which puts it at the top
-    /// of Today, and closes it there, into the archive, so Today doesn't gain it. The toast offers
-    /// its Undo, as a pinned tab is kept as a favorite is, and ⌘Z pins it again at its place, with
-    /// its pinned URL.
     #[gpui::test]
     fn an_unloaded_pinned_rows_button_removes_it_and_undo_pins_it_again(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2, 3], vec![4, 5], 4);
@@ -4656,7 +4200,6 @@ mod tests {
             [4, 5]
         );
 
-        // The core forgot its pinned URL when it unpinned it.
         host.pinned_urls.borrow_mut().clear();
         shell.update(cx, |shell, cx| shell.run(Command::Undo, "ui", cx));
         assert_eq!(
@@ -4679,9 +4222,6 @@ mod tests {
         );
     }
 
-    /// A click on a pinned row's − unloads it, and the remove button it now has waits until the
-    /// pointer has left the row or pressed it, so a second click meant for the − never removes the
-    /// tab. A middle press on the unloaded row does nothing, as removing is the button's alone.
     #[gpui::test]
     fn the_remove_button_waits_for_the_pointer_to_leave_the_row_it_unloaded(
         cx: &mut TestAppContext,
@@ -4694,7 +4234,6 @@ mod tests {
         cx.simulate_click(point(px(button.0), px(button.1)), Modifiers::none());
         cx.run_until_parked();
         assert_eq!(host.take_edits(), ["close 2"]);
-        // The core lets go of its page and keeps its row.
         shell.update(cx, |shell, cx| {
             let page = Page {
                 unloaded: true,
@@ -4724,7 +4263,6 @@ mod tests {
         );
         cx.run_until_parked();
         assert!(host.take_edits().is_empty(), "a middle press");
-        // The core hasn't loaded it yet, so the row has the button once pressed.
         cx.simulate_click(point(px(60.), px(button.1)), Modifiers::none());
         cx.run_until_parked();
         assert_eq!(drawn_button(&shell, cx), "remove", "pressed");
@@ -4747,8 +4285,6 @@ mod tests {
         assert_eq!(drawn_button(&shell, cx), "remove", "left and back");
     }
 
-    /// A pinned tab in a folder has the same button, and ⌘Z pins it again in its folder, at its
-    /// place there.
     #[gpui::test]
     fn a_pinned_tab_in_a_folder_is_removed_and_comes_back_in_it(cx: &mut TestAppContext) {
         let folders = Folders {
@@ -4785,10 +4321,6 @@ mod tests {
         );
     }
 
-    /// ⌘D, from the UI or the page, unpins the tab shown under a pointer that doesn't move, and
-    /// the tab below slides up under it. A click there, as a trackpad tap makes, shows that tab,
-    /// whether the rows are still on their way or not yet drawn where they moved, and with no
-    /// row before it drawing a hover fill (#271).
     #[gpui::test]
     fn a_click_after_a_key_acts_on_the_row_under_the_pointer(cx: &mut TestAppContext) {
         cx.update(bind_keys);
@@ -4823,9 +4355,6 @@ mod tests {
         }
     }
 
-    /// ⌘-click chooses rows along with the one shown and ⇧-click the rows through one, drawn with
-    /// the secondary fill without showing them. ⇧⌘C copies their links, ⌘W closes them as one
-    /// step, and a plain click or Esc lets them go, as Arc's do.
     #[gpui::test]
     fn command_and_shift_clicks_choose_rows_to_close_or_copy_together(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx, vec![2], vec![3, 4, 5, 6], 3);
@@ -4887,9 +4416,6 @@ mod tests {
         assert!(chosen(cx).is_empty());
     }
 
-    /// A press on a chosen row keeps the rows chosen, as it may start a drag that takes them all
-    /// (#4170); let go where it was, it's a click, and they go. Agent path: none needed, as an
-    /// agent has no selection to keep or let go.
     #[gpui::test]
     fn a_press_on_a_chosen_row_lets_the_rows_go_only_once_it_is_a_click(cx: &mut TestAppContext) {
         let (shell, cx, _host) = window(cx, Vec::new(), vec![2, 3, 4, 5, 6], 2);
@@ -4910,8 +4436,6 @@ mod tests {
         cx.simulate_mouse_up(six, MouseButton::Left, Modifiers::none());
         assert!(chosen(cx).is_empty());
 
-        // A press on a row that isn't chosen lets them go at once, as before.
-        // The tab shown is 2 still, which ⌘-click on 4 chooses with it.
         cx.simulate_click(four, command);
         assert_eq!(chosen(cx), [2, 4]);
         let three = at(cx, 3);
@@ -4919,8 +4443,6 @@ mod tests {
         assert!(chosen(cx).is_empty());
     }
 
-    /// Developer Mode's outline is the shown tab's. While ⌘T's bar gives New Tab the plate no row
-    /// has it, and the tab's row has it back where it was once the bar goes.
     #[gpui::test]
     fn new_tab_s_plate_has_no_developer_outline(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());

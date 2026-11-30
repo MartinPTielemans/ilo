@@ -36,7 +36,6 @@ namespace prefs = performance_manager::user_tuning::prefs;
 
 constexpr char kBatteryForTesting[] = "battery-for-testing";
 
-// The check's battery, and the sampler's call to read it again.
 struct CheckBattery {
   int percent = 100;
   bool plugged = true;
@@ -48,7 +47,6 @@ CheckBattery& Battery() {
   return *battery;
 }
 
-// Samples only when the check says the battery changed.
 class CheckSamplingSource : public base::SamplingEventSource {
  public:
   bool Start(SamplingEventCallback callback) override {
@@ -79,7 +77,6 @@ BatterySaverModeManager* Manager() {
 
 void Tell(bool active) {
   const int percent = Manager() ? Manager()->SampledBatteryPercentage() : -1;
-  // check.sh reads these lines.
   if (active) {
     LOG(ERROR) << "browser: battery saver on at " << percent << "%";
   } else {
@@ -94,7 +91,6 @@ class BatterySaverWatcher : public BatterySaverModeManager::Observer {
  public:
   void Watch(BatterySaverModeManager* manager) {
     observation_.Observe(manager);
-    // On already, as at a launch below 20%, before this watched.
     if (manager->IsBatterySaverActive()) {
       Tell(true);
     }
@@ -108,8 +104,6 @@ class BatterySaverWatcher : public BatterySaverModeManager::Observer {
       observation_{this};
 };
 
-// Tells the app as Chrome freezes a tab's page, as Battery Saver does a busy one out of sight, and
-// as it thaws, as it does once shown. The graph owns it, so it goes as the graph does.
 class FrozenWatcher : public performance_manager::GraphOwned,
                       public performance_manager::PageNodeObserver {
  public:
@@ -137,7 +131,6 @@ class FrozenWatcher : public performance_manager::GraphOwned,
     } else {
       frozen_.erase(tab->id());
     }
-    // check.sh reads this line.
     LOG(ERROR) << "browser: tab " << tab->id() << (frozen ? " frozen" : " thawed");
     if (Host().tab_frozen) {
       Host().tab_frozen(Host().context, tab->id(), frozen);
@@ -147,7 +140,7 @@ class FrozenWatcher : public performance_manager::GraphOwned,
   std::set<bc_id> frozen_;
 };
 
-}  // namespace
+}
 
 void InstallBatterySampler() {
   platform::Battery battery;
@@ -159,8 +152,6 @@ void InstallBatterySampler() {
   if (!battery.source) {
     return;
   }
-  // Chrome makes its own only if there's none "for testing" (ChromeBrowserMainExtraParts-
-  // PerformanceManager::PostCreateThreads), so this one takes its place with no engine patch.
   static base::NoDestructor<std::unique_ptr<base::BatteryStateSampler>> sampler(
       base::BatteryStateSampler::CreateInstanceForTesting(std::move(battery.source),
                                                           std::move(battery.provider)));
@@ -208,4 +199,4 @@ void SetBatteryForTesting(int percent, bool plugged) {
   }
 }
 
-}  // namespace browser_core
+}

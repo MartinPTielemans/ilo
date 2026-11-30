@@ -1,10 +1,4 @@
 # check.sh runs this at 200.
-# uBlock Origin's filter lists come from the source the core gives it (kFilterListsSource in
-# core/ad_block.cc), here the check's own, through --ad-block-lists: uBlock Origin's assets.json
-# with every remote address taken out, so nothing reaches the network, and one list more, on the
-# check's server. A new profile fetches that list and blocks the script its rule names. Stale
-# 20 s after it's fetched, the list is fetched again 37 s after the launch, and not before.
-# Not here: the weekly update while the browser stays open, a week after the last.
 
 serve
 if [ -d "$app/ublock" ]; then
@@ -49,7 +43,6 @@ requestAnimationFrame(() => setTimeout(() => {
 }));
 </script>' > "$out/site/listed.html"
 listed="${site}listed.html"
-# How many times the server has sent the list.
 fetches() {
   grep -c "^GET chromium 127.0.0.1:$port/lists/check-list.txt" "$out/site.log" || true
 }
@@ -76,8 +69,6 @@ if [ "$active" != 1 ]; then
   quit
   echo "skip: adblock-lists. Browser wasn't the active app, so the page didn't get its keys."
 else
-  # uBlock Origin lets the page through until it has read the list, then blocks its script at the
-  # next load, so the tab reloads once its page has reported, until it's blocked.
   for _ in $(seq 100); do
     send key r cmd
     expect "^browser: title $tab listed script " "the list's page didn't report after ⌘R"
@@ -86,8 +77,6 @@ else
   grep "^browser: title $tab listed script " "$log" | tail -1 | grep -q ' blocked$' ||
     fail "the check's list didn't block the script its rule names"
   ../tools/window-screenshot.sh "$pid" "$out/adblock-lists.png" || fail "no window to capture"
-  # The launch's check, 37 s in, by the server's log, and up to 60 s for a slow start. A fetch
-  # since the first, sooner, would be one uBlock Origin's 37 s doesn't allow.
   for _ in $(seq 600); do
     [ "$(fetches)" -gt "$first" ] && break
     [ $(($(date +%s) - launched)) -lt 60 ] || break
@@ -97,7 +86,6 @@ else
   refetched_at="$(($(date +%s) - launched))"
   [ "$(fetches)" -gt "$first" ] ||
     fail "the stale list wasn't fetched again within 60 s of the launch"
-  # Whole seconds, so 36 is the earliest the 37 s can read.
   [ "$refetched_at" -ge 36 ] ||
     fail "the stale list was fetched again $refetched_at s after the launch, before the 37 s"
   exec 3>&-

@@ -1,12 +1,7 @@
-//! The fades the Mac's host gives the tooltip and the link target with Core Animation, on Windows:
-//! GPUI paints all the window draws at the opacity of the moment (`Window::set_root_look`), as
-//! Linux's floats do (linux/motion.rs). The host starts each (host.cc, FadeIn and FadeOut).
-
 use std::{cell::RefCell, ffi::c_void, time::Instant};
 
 use gpui::{AnyWindowHandle, RootLook, Window, point, px};
 
-/// A window's opacity on its way from `from` to `to`, easing out as the Mac's does.
 #[derive(Clone, Copy)]
 struct Fade {
     from: f32,
@@ -16,7 +11,6 @@ struct Fade {
 }
 
 impl Fade {
-    /// Its opacity now, and whether it goes on past now.
     fn now(self) -> (f32, bool) {
         let elapsed = self.started.elapsed().as_secs_f32();
         if elapsed >= self.seconds {
@@ -28,12 +22,10 @@ impl Fade {
 }
 
 thread_local! {
-    /// Each window that fades, by its HWND, and its last fade.
     static FADING: RefCell<Vec<(usize, AnyWindowHandle, Option<Fade>)>> =
         const { RefCell::new(Vec::new()) };
 }
 
-/// The opacity the window `hwnd` shows at now, 1 if it never faded, and whether it's fading.
 fn now(hwnd: usize) -> (f32, bool) {
     let fade = FADING.with_borrow(|fading| {
         (fading.iter().find(|(each, ..)| *each == hwnd)).and_then(|(.., fade)| *fade)
@@ -41,7 +33,6 @@ fn now(hwnd: usize) -> (f32, bool) {
     fade.map_or((1., false), Fade::now)
 }
 
-/// `window`, whose HWND is `hwnd`, fades as the host tells it from now on.
 pub(crate) fn attach(window: &mut Window, hwnd: *mut c_void) {
     let hwnd = hwnd as usize;
     let handle = window.window_handle();
@@ -57,8 +48,6 @@ pub(crate) fn attach(window: &mut Window, hwnd: *mut c_void) {
     })));
 }
 
-/// Fades the window `hwnd` from `from`, or from where it shows now if `from` is below 0, to `to`
-/// over `seconds`, for the host.
 #[unsafe(no_mangle)]
 pub extern "C" fn browser_fade(hwnd: *mut c_void, from: f64, to: f64, seconds: f64) {
     let hwnd = hwnd as usize;

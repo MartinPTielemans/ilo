@@ -22,7 +22,6 @@ namespace browser_core {
 
 namespace {
 
-// A read's bytes are copied once, into memory its reader maps read-only.
 constexpr size_t kMostBytes = size_t{256} << 20;
 
 static_assert(kMostPdfPages == BC_PDF_MOST_PAGES);
@@ -59,8 +58,6 @@ void Tell(bc_id id, int result, int page_count, int pages_read) {
   }
 }
 
-// The reader answered, or it's BROKEN as its process went, or TIMEOUT as its deadline passed:
-// the read keeps what it read, and its process ends.
 void Answered(bc_id id,
               PdfReadTime time,
               mojom::PdfReadResult result,
@@ -93,7 +90,7 @@ const mojom::PdfPage* PageOf(bc_id id, int index) {
   return found->second->pages[index].get();
 }
 
-}  // namespace
+}
 
 bc_id StartPdfRead(base::span<const uint8_t> bytes, int first, int count) {
   if (bytes.empty() || bytes.size() > kMostBytes || first < 0 || count < 1 ||
@@ -136,13 +133,11 @@ void DropPdfRead(bc_id id) {
     return;
   }
   const bool answered = found->second->answered;
-  // Its wait goes with it, whose remote going ends a reader still reading.
   Reads().erase(found);
   if (!answered) {
-    // Posted, so the app never hears inside its own call.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&Tell, id, BC_PDF_CLOSED, 0, 0));
   }
 }
 
-}  // namespace browser_core
+}

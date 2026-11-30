@@ -41,13 +41,9 @@ namespace {
 
 using Type = blink::WebInputEvent::Type;
 
-// Chrome's world for its own features, as Zap's: the page's scripts can't see what runs there.
 constexpr int kWorld = ISOLATED_WORLD_ID_CHROME_INTERNAL;
 
-// A scroll or a key that may have scrolled is over once nothing has come for this long.
 constexpr base::TimeDelta kSettle = base::Milliseconds(300);
-// The runtime holds a settle or trade whose neighbour hasn't come for 1.5 s; the core asks which
-// fit just after.
 constexpr base::TimeDelta kHold = base::Milliseconds(1550);
 
 #if BUILDFLAG(IS_MAC)
@@ -56,8 +52,6 @@ constexpr int kFreeKey = blink::WebInputEvent::kMetaKey;
 constexpr int kFreeKey = blink::WebInputEvent::kControlKey;
 #endif
 
-// The runtime, called with what to do and its JSON. The source is here, not in a file of its own,
-// as Zap's is; check/arrange.sh drives it in the engine.
 constexpr char16_t kScript[] =
     uR"js((function (op, json) {
   'use strict';
@@ -1377,26 +1371,22 @@ constexpr char16_t kScript[] =
   }
 }))js";
 
-// A call to the runtime the document already has, or "missing".
 constexpr char16_t kCall[] = uR"js((function (op, json) {
   const R = globalThis.__iloArrange;
   return R ? R.run(op, json ? JSON.parse(json) : {}) : "missing";
 }))js";
 
-// The bytes the app read for each profile's sites, placed only while they're on in its record.
 std::map<bc_id, std::map<std::string, std::string, std::less<>>>& Store() {
   static base::NoDestructor<std::map<bc_id, std::map<std::string, std::string, std::less<>>>> store;
   return *store;
 }
 
-// |id|'s profile if it's loaded, without loading it.
 Profile* Loaded(bc_id id) {
   const std::string dir = ProfileDir(id);
   Profile* profile = dir.empty() ? nullptr : ProfileFor(dir);
   return profile && DirOf(profile) == dir ? profile : nullptr;
 }
 
-// The profile whose arrangements |contents| takes: a private window's takes its original's.
 Profile* OriginalOf(content::WebContents* contents) {
   Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
   return profile ? profile->GetOriginalProfile() : nullptr;
@@ -1421,7 +1411,6 @@ int Code(arrangement::State state) {
   NOTREACHED();
 }
 
-// Builds no service: Chrome registers a profile's prefs through its factories.
 class PrefsFactory : public ProfileKeyedServiceFactory {
  public:
   static PrefsFactory* GetInstance() {
@@ -1442,14 +1431,12 @@ class PrefsFactory : public ProfileKeyedServiceFactory {
   }
 };
 
-// |event|'s point in the page's view: an out-of-process frame's widget has it in its own.
 gfx::PointF InPage(content::RenderWidgetHost* widget, const blink::WebMouseEvent& event) {
   content::RenderWidgetHostView* view = widget->GetView();
   return view ? view->TransformPointToRootCoordSpaceF(event.PositionInWidget())
               : event.PositionInWidget();
 }
 
-// How lifted elements stand off the page, which the app gives once for every tab.
 arrangement::Lift& TheLift() {
   static arrangement::Lift lift;
   return lift;
@@ -1473,7 +1460,6 @@ base::DictValue LookOf(const Arrange::Look& look) {
       .Set("land_damping", look.land_damping);
 }
 
-// The site's tabs in |profile| other than |except| place its arrangement again.
 void Reload(bc_id profile, std::string_view site, bc_id except) {
   for (Tab* tab : Tab::All()) {
     content::WebContents* contents = tab->web_contents();
@@ -1485,7 +1471,7 @@ void Reload(bc_id profile, std::string_view site, bc_id except) {
   }
 }
 
-}  // namespace
+}
 
 Arrange::Arrange(content::WebContents* contents, bc_id tab)
     : content::WebContentsObserver(contents),
@@ -1496,12 +1482,10 @@ Arrange::~Arrange() {
   Unhook();
 }
 
-// static
 void Arrange::RegisterProfilePrefs() {
   PrefsFactory::GetInstance();
 }
 
-// static
 int Arrange::Set(bc_id profile, std::string_view site, std::optional<std::string_view> bytes) {
   if (site.empty()) {
     return BC_ARRANGEMENT_NEW;
@@ -1522,7 +1506,6 @@ int Arrange::Set(bc_id profile, std::string_view site, std::optional<std::string
   return state;
 }
 
-// static
 bool Arrange::TurnOn(bc_id profile, std::string_view site, std::string_view bytes) {
   Profile* loaded = Loaded(profile);
   if (!loaded || !arrangement::TurnOn(*loaded->GetPrefs(), site, bytes)) {
@@ -1557,7 +1540,6 @@ std::string Arrange::Placed() const {
   return bytes->second;
 }
 
-// static
 void Arrange::SetLift(const arrangement::Lift& lift) {
   TheLift() = lift;
 }
@@ -1567,13 +1549,11 @@ void Arrange::Load() {
   const std::string placed = Placed();
   std::optional<base::DictValue> file = placed.empty() ? std::nullopt : arrangement::Parse(placed);
   if (!file) {
-    // Nothing runs for a site with none, but a page that had one gives it back.
     if (installed_) {
       Run("unload", base::DictValue());
     }
     return;
   }
-  // What the page's script parses is the file rebuilt from its checked fields, with the app's lift.
   file->Set("lift", arrangement::Shadow(TheLift()));
   Run("load", std::move(*file), base::BindOnce(&Arrange::Fits, weak_factory_.GetWeakPtr()));
   hold_.Start(FROM_HERE, kHold, base::BindOnce(&Arrange::HoldEnded, base::Unretained(this)));
@@ -1608,18 +1588,14 @@ bool Arrange::Start(const Look& look) {
                               space && space->agent())) {
     return false;
   }
-  // The user is pointing at the page for an agent, which ends first.
   if (const PagePoint* point = PagePoint::FromWebContents(contents); point && point->on()) {
     return false;
   }
-  // Zap takes the page's presses too.
   if (Boosts* boosts = Boosts::FromWebContents(contents); boosts && boosts->zapping()) {
-    boosts->EndZap(/*tell=*/true);
+    boosts->EndZap(true);
   }
   on_ = true;
   told_.reset();
-  // A carry that rests this long shows the page with the drop made (ux-principles: a preview that
-  // waits for intent, so passing over the page doesn't reflow it).
   rest_after_ = base::Seconds(look.rest);
   contents->ForEachRenderFrameHost(
       [this](content::RenderFrameHost* frame) { Hook(frame->GetRenderWidgetHost()); });
@@ -1659,7 +1635,6 @@ void Arrange::Do(int action) {
 void Arrange::Run(std::string_view op,
                   base::DictValue arg,
                   base::OnceCallback<void(base::Value)> done) {
-  // Only load and on put the runtime in a document: anything else to one without it does nothing.
   const bool installs = op == "load" || op == "on";
   RunScript(op, base::WriteJson(arg).value_or("{}"), installs && !installed_, std::move(done));
 }
@@ -1686,12 +1661,10 @@ void Arrange::RunScript(std::string_view op,
             if (!self) {
               return;
             }
-            // The page's document is new since the runtime went in: it goes in now, for what
-            // puts it in.
             if (!whole && answer.is_string() && answer.GetString() == "missing") {
               self->installed_ = false;
               if (op == "load" || op == "on") {
-                self->RunScript(op, arg, /*whole=*/true, std::move(done));
+                self->RunScript(op, arg, true, std::move(done));
               } else if (done) {
                 std::move(done).Run(base::Value());
               }
@@ -1714,7 +1687,6 @@ void Arrange::Answered(base::Value answer) {
     Saved(*saved);
   }
   if (const std::string* zap = state.FindString("zap"); zap && Host().tab_boost_zapped) {
-    // Hide is Zap's: the app adds the rule to the site's Boost.
     LOG(ERROR) << "browser: tab " << tab_ << " arrange hid " << *zap;
     Host().tab_boost_zapped(Host().context, tab_, zap->c_str());
   }
@@ -1726,8 +1698,6 @@ void Arrange::Answered(base::Value answer) {
 void Arrange::Saved(const base::DictValue& changed) {
   const std::string site = Site();
   Profile* profile = OriginalOf(web_contents());
-  // The runtime's words are the page's: rebuilt and checked as any file is, and one past a limit
-  // goes back.
   const std::optional<std::string> json = base::WriteJson(changed);
   std::optional<base::DictValue> file = json ? arrangement::Parse(*json) : std::nullopt;
   if (site.empty() || !profile || !file) {
@@ -1762,7 +1732,6 @@ void Arrange::Tell(const base::DictValue& state) {
   if (!Host().tab_arrange_state) {
     return;
   }
-  // The strings last for the call.
   std::string words[6];
   auto element = [&state, &words](const char* key, int at) {
     const base::DictValue* each = state.FindDict(key);
@@ -1783,7 +1752,6 @@ void Arrange::Tell(const base::DictValue& state) {
       .can_undo = state.FindBool("can_undo").value_or(false),
       .can_reset = state.FindBool("can_reset").value_or(false),
   };
-  // The page lays out in CSS pixels; the app's view has points.
   if (const base::DictValue* box = state.FindDict("box")) {
     const double zoom = Zoom();
     told.box = {
@@ -1797,7 +1765,6 @@ void Arrange::Tell(const base::DictValue& state) {
 }
 
 void Arrange::Hook(content::RenderWidgetHost* widget) {
-  // A frame in its parent's process shares its widget.
   if (!widget || widgets_.IsObservingSource(widget)) {
     return;
   }
@@ -1823,7 +1790,6 @@ bool Arrange::OnMouse(content::RenderWidgetHost* widget, const blink::WebMouseEv
     return false;
   }
   const bool left = event.button == blink::WebPointerProperties::Button::kLeft;
-  // The page's view has it in DIPs; the page lays out in CSS pixels, its zoom apart.
   const gfx::PointF at = InPage(widget, event);
   const double zoom = Zoom();
   base::DictValue point = base::DictValue()
@@ -1837,8 +1803,6 @@ bool Arrange::OnMouse(content::RenderWidgetHost* widget, const blink::WebMouseEv
       if (!left) {
         return false;
       }
-      // A left press, its drag and its release are Arrange's, so the page neither follows a link
-      // nor starts a selection.
       pressed_ = true;
       move_.reset();
       rest_.Stop();
@@ -1848,7 +1812,6 @@ bool Arrange::OnMouse(content::RenderWidgetHost* widget, const blink::WebMouseEv
       if (still) {
         return pressed_;
       }
-      // Moves without a press still reach the page, which the outline follows.
       move_ = std::move(point);
       if (!moving_) {
         Move();
@@ -1909,8 +1872,6 @@ void Arrange::OnInputEvent(const content::RenderWidgetHost& widget,
   if (!on_) {
     return;
   }
-  // The mini bar hides while the page scrolls and comes back once it rests, so the app hears the
-  // scroll start and end, never each frame of it.
   switch (event.GetType()) {
     case Type::kGestureScrollBegin:
       settle_.Stop();
@@ -1922,7 +1883,6 @@ void Arrange::OnInputEvent(const content::RenderWidgetHost& widget,
       break;
     case Type::kGestureScrollEnd:
     case Type::kKeyUp:
-      // A key may have scrolled the page, which no gesture says.
       settle_.Start(FROM_HERE, kSettle, base::BindOnce(&Arrange::Settle, base::Unretained(this)));
       break;
     default:
@@ -1935,7 +1895,6 @@ void Arrange::DidFinishNavigation(content::NavigationHandle* navigation) {
       navigation->IsSameDocument() || navigation->IsErrorPage()) {
     return;
   }
-  // A page from the back-forward cache keeps what it had placed, which may have changed since.
   if (navigation->IsServedFromBackForwardCache()) {
     installed_ = true;
     Load();
@@ -1951,8 +1910,7 @@ void Arrange::RenderFrameCreated(content::RenderFrameHost* frame) {
 }
 
 void Arrange::PrimaryPageChanged(content::Page& page) {
-  // The mode was the last page's, and so was the runtime.
-  End(/*tell=*/true);
+  End(true);
   installed_ = false;
 }
 
@@ -1971,4 +1929,4 @@ void Arrange::RenderWidgetHostDestroyed(content::RenderWidgetHost* widget) {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(Arrange);
 
-}  // namespace browser_core
+}

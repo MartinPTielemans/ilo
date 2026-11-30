@@ -1,17 +1,4 @@
 #!/bin/bash
-# A build's functional checks on GitHub's hosted Macs, which the integrator starts at each cut of
-# the rework line: it makes sure an engine-mac release fits the cut, the one engine/fetch.sh would
-# take, and dispatches .github/workflows/check-mac.yml on the cut's branch. The engine may come from
-# Engine on macOS (engine-mac.yml), which publishes its own, or from the Mac, where with the
-# checkout on the cut this publishes the tree's build with tools/mac-engine-publish.sh. A cut whose
-# core no engine has yet, with engine-mac.yml building it, waits for that run with --wait, and
-# otherwise says so. The owner's Mac keeps engine builds, perf, adblock-cost and the live passes.
-# Usage: cut-checks.sh [--kind look|full] [--wait] [--watch] [--dry] <branch|commit> [run...]
-#        cut-checks.sh times <run id>
-# A commit names the branch whose head it is. The runs are check-mac.yml's runs input: none for the
-# default ones. --watch follows the check run to its end, then prints its times, as `times` does
-# for any run: its wait for its first Mac runner, its time from there to its end, and each job's
-# wait and length. --dry finds the engine and says what it would dispatch, and dispatches nothing.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(cat "$root/app/branding/repository")
@@ -24,9 +11,6 @@ fail() {
   exit 1
 }
 
-# Each job of run $1 with its wait for a runner and its length, and the run's time split in two:
-# queued, from its dispatch to its first Mac job's start, and checking, from there to its last
-# job's end. A look build's gate takes whichever runner is free first by these.
 times() {
   gh api "repos/$repo/actions/runs/$1" --jq '"\(.created_at) \(.status) \(.conclusion // "")"' |
     { read -r made status conclusion
@@ -76,8 +60,6 @@ target=$1
 shift
 runs=$(echo "$*")
 
-# The branch and its head: a commit names the branch on GitHub whose head it is, a build's cut
-# before any other branch there.
 if printf '%s' "$target" | grep -qE '^[0-9a-f]{7,40}$'; then
   branch=$(git ls-remote "https://github.com/$repo.git" 'refs/heads/*' |
     awk -v c="$target" 'index($1, c) == 1 { sub("refs/heads/", "", $2); print ($2 ~ /^scratch\/build-/ ? 0 : 1), $2 }' |
@@ -93,8 +75,6 @@ git -C "$root" -c gc.auto=0 -c maintenance.auto=false fetch -q "https://github.c
 [ "$(git -C "$root" rev-parse --is-shallow-repository)" = false ] ||
   fail "this clone is shallow, so the engines in ${sha:0:12}'s history can't be found. git fetch --unshallow first."
 
-# The engine-mac release engine/fetch.sh takes on the Mac for the cut, when it has the cut's core:
-# the nearest in its history whose core is the cut's.
 fitting() {
   local ref tagged
   git ls-remote --tags "https://github.com/$engines.git" 'refs/tags/engine-mac-*' |
@@ -106,14 +86,12 @@ fitting() {
     done | sort -n | {
       nearest=
       while read -r _ tagged; do
-        # As fetch.sh: only the nearest, and engines off its history, can have the cut's core.
         if [ -z "$nearest" ]; then
           nearest=$tagged
         elif git -C "$root" merge-base --is-ancestor "$tagged" "$nearest"; then
           continue
         fi
         if (cd "$root" && tools/core-same.sh "$tagged" "$sha" core engine/series engine/patches ':(exclude)*.md') 2>/dev/null; then
-          # Its release has the engine itself, not only the tag.
           curl -fsSL --retry 5 -o /dev/null \
             "https://github.com/$engines/releases/download/engine-mac-${tagged:0:12}/Chromium-mac-arm64.tar.xz.sha256" &&
             echo "$tagged"
@@ -129,7 +107,6 @@ while [ -z "$engine" ]; do
     echo "cut-checks: no engine has ${sha:0:12}'s core, so this Mac publishes its build of it."
     "$root/tools/mac-engine-publish.sh"
   else
-    # An Engine on macOS run building the cut, or a commit before it with its core.
     building=
     while read -r id head; do
       [ "$head" = "$sha" ] || {
@@ -158,7 +135,6 @@ while [ -z "$engine" ]; do
 done
 echo "cut-checks: $branch (${sha:0:12}) runs on engine-mac-${engine:0:12}."
 
-# A cut from before check-mac.yml took a kind has the workflow without it, which refuses the input.
 set -- -f "runs=$runs"
 if git -C "$root" show "$sha:.github/workflows/check-mac.yml" | grep -q '^      kind:$'; then
   set -- "$@" -f "kind=$kind"
@@ -169,7 +145,6 @@ if [ -n "$dry" ]; then
   echo "cut-checks: would run: gh workflow run check-mac.yml -R $repo --ref $branch $*"
   exit 0
 fi
-# The run the dispatch makes is the branch's one that wasn't there before it.
 listed() {
   gh run list -R "$repo" -w check-mac.yml -b "$branch" -e workflow_dispatch -L 10 \
     --json databaseId,headSha --jq ".[] | select(.headSha == \"$sha\") | .databaseId"
@@ -178,7 +153,6 @@ before=" $(listed | tr '\n' ' ') "
 gh workflow run check-mac.yml -R "$repo" --ref "$branch" "$@"
 run=
 for _ in $(seq 30); do
-  # GitHub lists a dispatched run a few seconds after it takes the dispatch.
   sleep 2
   for id in $(listed); do
     case $before in *" $id "*) ;; *) run=$id ;; esac

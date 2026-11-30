@@ -1,20 +1,12 @@
-// A Board (#3073): notes, pictures, links and pen strokes on a canvas that pans and zooms. It reads
-// its Board with GETs from chrome://board and writes it through chrome.send in slices, each
-// answered before the next is sent (core/board.cc). Text is always set as text, never as markup,
-// and nothing runs while the Board is idle: no timer outlives the edit or gesture that set it.
-
 const SLICE = 256 * 1024;
-// The most a Board's own file may be, as the host has it (core/board_store.h, kMaxBoardJson).
 const MAX_BOARD = 4 * 1024 * 1024;
 const tenth = (v) => Math.round(v * 10) / 10;
 const MAX_FILE = 50 * 1024 * 1024;
-const SMALL = 2048; // A picture draws from a copy at most this long on its long side.
+const SMALL = 2048;
 const SAVE_AFTER = 1000;
 const ZOOMS = [0.1, 4];
-// tokens.css's swatches, by name: a note's fill, and with ink the pen's colours.
 const SWATCHES = ["sand", "pink", "plum", "red", "orange", "yellow", "green", "blue", "slate"];
 const FILLS = ["none", "plain", ...SWATCHES];
-// A fill is its swatch over the plate, as much as the theme's share says.
 const fillColor = (fill) => SWATCHES.includes(fill)
   ? `color-mix(in srgb, var(--fill-${fill}) var(--fill-share), var(--plate))` : "";
 
@@ -22,9 +14,6 @@ const id = location.pathname.slice(1);
 const $ = (selector) => document.querySelector(selector);
 const view = $("#view"), world = $("#world"), ink = $("#ink");
 
-// --- The core's messages ---
-
-// chrome.send's answers come back through cr, which a page of the browser's own defines.
 const answers = new Map();
 const listeners = new Map();
 let asked = 0;
@@ -45,9 +34,6 @@ const send = (message, ...args) =>
     chrome.send(message, [callback, ...args]);
   });
 
-// Writes |bytes| as |kind| ("board", "thumb" or "file"), a slice at a time: the stored file's name
-// for a picture, "" for the others, or false. The core takes one write at a time, so each waits for
-// the one before: a thumbnail still being written as the tab shows again would fail a landing's save.
 let writing = Promise.resolve();
 function write(kind, bytes) {
   const now = writing.then(() => writeNow(kind, bytes));
@@ -57,23 +43,19 @@ function write(kind, bytes) {
 async function writeNow(kind, bytes) {
   if (!(await send("write", kind, bytes.byteLength))) return false;
   for (let at = 0; at < bytes.byteLength; at += SLICE) {
-    // ArrayBuffer, which chrome.send carries as binary.
     if (!(await send("slice", bytes.slice(at, at + SLICE).buffer))) return false;
   }
   return send("done");
 }
 
-// --- The Board ---
-
 let cards = [];
 let camera = { x: 0, y: 0, zoom: 1 };
 let writable = false;
-const byId = new Map(); // card id => its element
+const byId = new Map();
 
 const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 16);
 const cardOf = (cardId) => cards.find((card) => card.id === cardId);
 
-// Only http(s) addresses become links, at paste and at Open.
 function webAddress(text) {
   try {
     const url = new URL(text.trim());
@@ -83,7 +65,6 @@ function webAddress(text) {
   }
 }
 
-// Undo and redo hold the cards as they were before each edit.
 const undos = [], redos = [];
 const snapshot = () => JSON.stringify(cards);
 function edit(change) {
@@ -101,11 +82,8 @@ function restore(from, to) {
   selection.clear();
   renderAll();
   changed();
-  // The cards were drawn again: the keyboard stays on them, on the card it was on if it's back.
   if (focused) cardOf(tabStop) ? focusCard(cardOf(tabStop)) : view.focus();
 }
-
-// --- Saving ---
 
 let saveTimer = 0, saving = null, again = false, pending = false;
 function changed() {
@@ -114,7 +92,6 @@ function changed() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, SAVE_AFTER);
 }
-// Returns whether the Board as it is now was written.
 async function save() {
   clearTimeout(saveTimer);
   if (!writable) return false;
@@ -139,16 +116,12 @@ async function save() {
   return done !== false;
 }
 
-// Round the cards in the Library's picture, and the least it shows of the Board, in its own units:
-// one note of the usual width fills half its square, a block that reads at the row's 18 points.
 const PICTURE_MARGIN = 24, PICTURE_LEAST = 480;
 
-// A card's height in the Board's own units: a note's card keeps 0, as its words size it as it shows.
 function cardHeight(card) {
   return card.h || byId.get(card.id)?.offsetHeight || 0;
 }
 
-// The cards' bounds in the Board's own units, or null for an empty Board.
 function cardsBounds() {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   const take = (x0, y0, x1, y1) => {
@@ -168,12 +141,6 @@ function cardsBounds() {
   return left === Infinity ? null : { left, top, right, bottom };
 }
 
-// The Library's picture, 268 × 188 at twice that, of what's on the Board rather than what's in
-// view: the cards' bounds, at least PICTURE_LEAST across, in its middle square, which is all of it
-// the Library's row shows. The Library shows it on the paper of whichever look the window has, not
-// the one it was taken in, so it has no ground of its own and draws only in colours that read on
-// either: a note's fill as its swatch, and every other plate and the ink as --picture. A plate's
-// words are left out, as they're too small to read there; a note with no plate is its words.
 async function saveThumb() {
   const scale = 2, w = 268, h = 188;
   const canvas = new OffscreenCanvas(w * scale, h * scale);
@@ -212,8 +179,6 @@ async function saveThumb() {
   const png = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
   if (writable) await write("thumb", png);
 }
-
-// --- Drawing the cards ---
 
 const selection = new Set();
 
@@ -301,10 +266,6 @@ function renderAll() {
   showStyle();
 }
 
-// --- What a screen reader reaches ---
-
-// A card's role and name, and whether Tab stops on it: a note by its first line, a picture as
-// "Picture", as its file's name is only its bytes' hash, ink as "Drawing" and a link by its text.
 function label(card) {
   if (card.kind === "picture") return "Picture";
   if (card.kind === "stroke") return "Drawing";
@@ -320,8 +281,6 @@ function name(el, card) {
   el.tabIndex = card.id === tabStop ? 0 : -1;
 }
 
-// The cards are one stop of Tab's, the one the keyboard was last on or else the first in reading
-// order, and Tab and ⇧Tab go on from card to card in that order: top to bottom, then left to right.
 let tabStop = null;
 const ordered = () => cards.slice().sort((a, b) => a.y - b.y || a.x - b.x);
 function setTabStop(cardId) {
@@ -340,7 +299,6 @@ const focusedCard = () => {
   const el = document.activeElement?.closest?.("[data-id]");
   return el && view.contains(el) ? cardOf(el.dataset.id) : null;
 };
-// Shows |card| with the keyboard on it, and pans to it if it's out of view.
 function focusCard(card) {
   const el = byId.get(card.id);
   if (!el) return;
@@ -354,8 +312,6 @@ function focusCard(card) {
     moveCamera();
   }
 }
-// The keyboard on a card selects it alone, as a click does. A click never moves the focus (the
-// view's pointerdown keeps it), so this is Tab's, ⇧Tab's or the page's own.
 world.addEventListener("focusin", (e) => {
   const el = e.target.closest?.("[data-id]");
   if (!el || editing) return;
@@ -366,11 +322,8 @@ world.addEventListener("focusin", (e) => {
     renderSelection();
   }
 });
-// The view is the camera's, never scrolled: a focus that would scroll it pans instead.
 view.addEventListener("scroll", () => (view.scrollTop = view.scrollLeft = 0));
 
-// What a screen reader says of an edit the keyboard made: polite, unseen, and said again even when
-// it's the same words, as each press of an arrow moves the cards again.
 let said = false;
 function announce(text) {
   said = !said;
@@ -382,14 +335,10 @@ function redraw(card) {
   if (cardOf(card.id)) make(card);
 }
 
-// --- The camera ---
-
 let settle = 0;
-// |moved| is false for the camera the Board opened with, which needs no save.
 function moveCamera(moved = true) {
   world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
   $("#zoom-level").textContent = `${Math.round(camera.zoom * 100)}%`;
-  // While it moves the world is one scaled layer; at rest it's drawn again, sharp, once.
   world.style.willChange = "transform";
   clearTimeout(settle);
   settle = setTimeout(() => {
@@ -417,8 +366,6 @@ view.addEventListener("wheel", (e) => {
   }
 }, { passive: false });
 
-// --- Tools ---
-
 let tool = "select";
 let style = { fill: "plain", size: "m", color: "ink", width: 4 };
 function useTool(name) {
@@ -430,8 +377,6 @@ function useTool(name) {
   showStyle();
 }
 
-// The style bar: a note's fill and size, or the pen's colour and width, for what's selected or
-// the pen about to draw.
 function showStyle() {
   const picked = [...selection].map(cardOf).filter(Boolean);
   const notes = picked.filter((card) => card.kind === "note");
@@ -501,8 +446,6 @@ $("#chooser").addEventListener("change", async (e) => {
   e.target.value = "";
 });
 
-// --- Adding ---
-
 const top = () => cards.reduce((z, card) => Math.max(z, card.z ?? 0), 0) + 1;
 
 function addNote(x, y, text = "") {
@@ -518,8 +461,6 @@ function addLink(url, x, y, title = "") {
   make(card);
 }
 
-// A picture's bytes go to the core, which keeps them only if they're a PNG, JPEG, GIF or WebP. A
-// big one also stores a small copy, which is what the Board draws.
 async function addPicture(blob, x, y) {
   if (!writable || blob.size === 0 || blob.size > MAX_FILE) {
     if (blob.size > MAX_FILE) say("A picture can be at most 50 MB.", true);
@@ -539,8 +480,6 @@ async function addPicture(blob, x, y) {
   make(card);
 }
 
-// A picture card of the stored |file|, drawn from |bitmap|, at most 480 wide, with a small copy
-// stored beside a big one; it's placed by the caller.
 async function picture(file, bitmap) {
   let small = "";
   const long = Math.max(bitmap.width, bitmap.height);
@@ -556,18 +495,8 @@ async function picture(file, bitmap) {
   return { id: newId(), kind: "picture", x: 0, y: 0, w, h, z: top(), file, small };
 }
 
-// --- Arrivals ---
-
-// A capture the browser put into this Board waits in its arrivals, a stored file's name a line
-// (core/board.cc), until the page takes it. Each lands as a picture card at the centre of what's
-// in view, a step down and right of any card already there so none hides another, and leaves the
-// selection as a drop does. A landing is an edit, as a paste is, so ⌘Z takes it back. A Board whose
-// tab isn't showing lands nothing until it's shown, so its arrivals land in the view the user sees.
-// The arrivals are taken only once the save holding their cards is written: a crash between lands
-// one again rather than losing it.
-const STEP = 24, RUN = 8; // A run of 8 steps starts again a step across.
+const STEP = 24, RUN = 8;
 let landing = null, landAgain = false;
-// Arrivals landed whose taking the core hasn't answered yet, which a landing passes over.
 let held = [];
 async function land() {
   if (!writable || document.visibilityState === "hidden") return;
@@ -601,7 +530,6 @@ async function landArrivals() {
     } catch {
       bitmap = null;
     }
-    // One that can't be read is taken all the same, as it can never land.
     if (bitmap) landed.push(await picture(file, bitmap));
   }
   if (landed.length) {
@@ -614,20 +542,15 @@ async function landArrivals() {
     });
     for (const card of landed) make(card);
   }
-  // A save already under way doesn't hold the cards just landed.
   while (saving) await saving;
   if ((await save()) && (await send("taken", names))) held = [];
 }
-// Where |card| lands: centred in the view, or the first free place down a run of steps from there,
-// each run a step across from the last, so a long list of arrivals stays in view.
 function spot(card) {
   const [cx, cy] = toWorld(innerWidth / 2, innerHeight / 2);
   const step = STEP / camera.zoom;
   const x0 = cx - card.w / 2, y0 = cy - card.h / 2;
   const free = (x, y) => !cards.some((other) => other.kind !== "stroke" &&
     Math.abs(other.x - x) < step && Math.abs(other.y - y) < step);
-  // Each place is rounded before it's tried, as a card is kept at whole pixels: a view an odd
-  // number of pixels across would otherwise find a step from a card's place a half pixel short.
   for (let k = 0; k < RUN * RUN; k++) {
     const down = k % RUN;
     const x = Math.round(x0 + (down + Math.floor(k / RUN)) * step), y = Math.round(y0 + down * step);
@@ -636,7 +559,6 @@ function spot(card) {
   return [Math.round(x0), Math.round(y0)];
 }
 
-// What's pasted or dropped: a picture's bytes, a web address, or text as a note.
 async function take(data, x, y) {
   const own = data.getData("application/x-ilo-board+json");
   if (own) return pasteCards(own, x, y);
@@ -649,7 +571,6 @@ async function take(data, x, y) {
   const text = data.getData("text/plain");
   const url = webAddress(uri || text || "");
   if (url) return addLink(url, x, y, uri && text !== uri ? text : "");
-  // An address that isn't http(s) (javascript:, data:, file:, chrome:) is kept as text, never a link.
   if (text.trim()) addNote(x, y, text);
 }
 
@@ -674,8 +595,6 @@ function pasteCards(json, x, y) {
   });
   renderAll();
 }
-
-// --- Pointer ---
 
 let drag = null;
 let spaceHeld = false;
@@ -734,7 +653,6 @@ view.addEventListener("pointermove", (e) => {
     moveCamera();
   } else if (drag.kind === "stroke") {
     const [x, y] = toWorld(e.clientX, e.clientY);
-    // A tenth of a pixel is finer than a line can show, and keeps the Board's file small.
     drag.card.points.push([tenth(x - drag.card.x), tenth(y - drag.card.y)]);
     drag.moved = true;
     byId.get(drag.card.id).setAttribute("d", strokePath(drag.card));
@@ -763,7 +681,6 @@ view.addEventListener("pointerup", (e) => {
   drag = null;
   if (!done) return;
   if (done.kind === "stroke") {
-    // A stroke's frame is its points' box, so it moves and copies as the others do.
     const xs = done.card.points.map((p) => p[0]), ys = done.card.points.map((p) => p[1]);
     done.card.w = Math.max(...xs) - Math.min(...xs);
     done.card.h = Math.max(...ys) - Math.min(...ys);
@@ -774,7 +691,6 @@ view.addEventListener("pointerup", (e) => {
     redos.length = 0;
     changed();
   } else if (done.kind === "move" && !done.moved && done.link && !e.shiftKey) {
-    // A click on a link opens it, http(s) only, as the user's own tab, with the click's modifiers.
     open(done.link, e);
   }
 });
@@ -784,7 +700,6 @@ function open(link, e) {
   if (!url) return;
   link.dispatchEvent(new MouseEvent("click", { bubbles: false, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey }));
 }
-// The link's own click opens it only when it comes from open() above: a drag ends in a click too.
 world.addEventListener("click", (e) => {
   if (e.target.closest("a") && e.isTrusted) e.preventDefault();
 });
@@ -810,8 +725,6 @@ function renderSelection() {
   clearUnsaved();
 }
 
-// --- Notes ---
-
 let editing = null;
 function startEditing(card) {
   stopEditing();
@@ -836,11 +749,9 @@ function typed(e) {
 function stopEditing() {
   if (!editing) return;
   const { card, before, text: was, first } = editing;
-  // The first note's field is out of byId until the Board is open (offerFirstNote).
   const el = byId.get(card.id) ?? editing.el;
   editing = null;
   if (first) {
-    // The first note's field, left before it took a key: it was never a card.
     el?.remove();
     byId.delete(card.id);
     return;
@@ -852,7 +763,6 @@ function stopEditing() {
     text.removeEventListener("input", typed);
   }
   if (!card.text.trim() && !was.trim()) {
-    // An empty note left is gone, with no undo step of its own.
     cards = cards.filter((c) => c.id !== card.id);
     el?.remove();
     byId.delete(card.id);
@@ -874,20 +784,11 @@ view.addEventListener("dblclick", (e) => {
   startEditing(addNote(x - 20, y - 20));
 });
 
-// On an empty Board the first note's field holds the keyboard unseen, so the Board takes the
-// first keys, typed or composed (an IME's included), and the note appears with them. The field is
-// the note's own, never moved to another parent, so a composition under way carries on in it.
-// An input method composes only into a field, and held keys can't replay a composition, so the
-// field is offered as the page starts, before the Board's file says whether it's empty (#3793):
-// keepFirstNote, once the Board is open, keeps it or takes it away.
 function offerFirstNote() {
   const card = { id: newId(), kind: "note", x: 0, y: 0, w: 240, h: 0, z: 1, text: "", fill: style.fill, size: style.size };
   make(card);
   const el = byId.get(card.id);
-  // Out of the Board's cards until it's open, so drawing them (renderAll) leaves it be.
   byId.delete(card.id);
-  // Not a card yet, so not Tab's stop: the page's first focus, as when it takes the keyboard
-  // before it has loaded, would go to it rather than its field.
   if (tabStop === card.id) tabStop = null;
   el.tabIndex = -1;
   el.classList.add("first", "editing");
@@ -902,7 +803,6 @@ function offerFirstNote() {
     if (opening) editing.taken = true;
     else becomeCard(card);
   };
-  // The keys held while the Board opened make it appear too (opened, below).
   editing = { card, before: null, text: "", first: true, appear, el };
   field.addEventListener("beforeinput", appear);
   field.addEventListener("compositionstart", appear);
@@ -914,14 +814,10 @@ function becomeCard(card) {
   keepTabStop();
   editing = { card, before: undos.at(-1), text: "" };
 }
-// The first note's field at the centre of the view, as the camera is now.
 function centre(card, el) {
   [card.x, card.y] = toWorld(innerWidth / 2 - 120, innerHeight / 2 - 40);
   place(el, card);
 }
-// Once the Board is open: an empty Board keeps the first note's field, and so does one with
-// cards if something was typed or composed in it while it opened, as a note of its own. Returns
-// whether the field stays.
 function keepFirstNote() {
   if (!editing?.first) return false;
   const { card, el, taken } = editing;
@@ -936,19 +832,11 @@ function keepFirstNote() {
   return true;
 }
 
-// --- Keys ---
-
-// The page has the keyboard as soon as it loads, but whether its Board is empty, and so whether
-// it keeps the first note's field, waits for the host's hello and the Board's file. A key typed
-// before then could be a note's letter or a tool's, so the keys that type are held until the Board
-// is open (#3424): typed into the first note's field, the way typing there goes, or given to the
-// canvas in order on a Board with cards.
 let opening = true;
 const early = [];
 document.addEventListener(
   "keydown",
   (e) => {
-    // A key an input method takes (229) goes on to the first note's field, to compose there.
     if (!opening || e.isComposing || e.keyCode === 229) return;
     if (e.metaKey || e.ctrlKey || e.altKey || [...e.key].length !== 1) return;
     e.preventDefault();
@@ -973,7 +861,6 @@ function opened() {
 
 document.addEventListener("keydown", (e) => {
   const command = e.metaKey || e.ctrlKey;
-  // The canvas keeps ⌘+, ⌘− and ⌘0 for its own zoom, as Docs keeps ⌘F.
   if (command && (e.key === "=" || e.key === "+")) return e.preventDefault(), zoomAt(camera.zoom * 1.25);
   if (command && e.key === "-") return e.preventDefault(), zoomAt(camera.zoom / 1.25);
   if (command && e.key === "0") return e.preventDefault(), zoomAt(1);
@@ -1010,7 +897,6 @@ document.addEventListener("keydown", (e) => {
     });
     keepTabStop();
     announce(gone.length === 1 ? `Deleted ${label(gone[0])}` : `Deleted ${gone.length} cards`);
-    // The keyboard goes on to the card after, as a list's does once its item is gone.
     if (focused) {
       const next = after || ordered().findLast((card) => card.y < focused.y || (card.y === focused.y && card.x < focused.x));
       next ? focusCard(next) : view.focus();
@@ -1021,7 +907,6 @@ document.addEventListener("keydown", (e) => {
     if (selection.size) announce("Nothing selected");
     return selection.clear(), renderSelection();
   }
-  // The arrows move what's selected a point on screen, and with ⇧ ten, each press a step of ⌘Z's.
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (arrows[e.key] && selection.size && !command && !e.altKey && !inTools(e.target)) {
     e.preventDefault();
@@ -1039,7 +924,6 @@ document.addEventListener("keydown", (e) => {
     });
     return announce(`Moved ${e.key.slice(5).toLowerCase()}`);
   }
-  // Tab and ⇧Tab go from card to card in reading order, and past the last or first out of them.
   if (e.key === "Tab" && !command && !e.altKey) {
     const focused = focusedCard();
     if (!focused) return;
@@ -1051,7 +935,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && selection.size === 1) {
     const card = cardOf([...selection][0]);
     if (card?.kind === "note") return e.preventDefault(), startEditing(card);
-    // A link card's own ↩ would be a click, which the Board keeps from opening it (below).
     if (card?.kind === "link") return e.preventDefault(), open(byId.get(card.id), e);
   }
   if (e.key === " ") spaceHeld = true, view.classList.add("panning");
@@ -1062,8 +945,6 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keyup", (e) => {
   if (e.key === " ") spaceHeld = false, view.classList.remove("panning");
 });
-
-// --- Clipboard and drops ---
 
 function copied() {
   return cards.filter((card) => selection.has(card.id));
@@ -1089,7 +970,6 @@ document.addEventListener("cut", (e) => {
 });
 document.addEventListener("paste", (e) => {
   const data = e.clipboardData;
-  // Text pasted into the first note's field is its first input; anything else is a card.
   const card = data.files.length || data.getData("application/x-ilo-board+json") || webAddress(data.getData("text/plain"));
   if (editing && !(editing.first && card)) return;
   stopEditing();
@@ -1104,21 +984,12 @@ view.addEventListener("drop", (e) => {
   take(e.dataTransfer, x, y);
 });
 
-// --- Opening ---
-
-// A save that didn't go through stays said over the Board until one does: what's on screen is
-// kept, and nothing reads as saved that isn't.
-// A save the core refused, said until one goes through: a note in the page's top corner, as a
-// page's question hangs under the URL field beside it, never over the cards being worked on and
-// never taking the keyboard.
 function unsaved(text) {
   const note = $("#unsaved");
   note.textContent = text ?? "";
   note.hidden = !text;
   clearUnsaved();
 }
-// The top corner with fewer cards under the note, and never one with a card being worked on.
-// While a card moves or grows (|moving|), only that is looked at, and the note moves away from it.
 function clearUnsaved(moving = false) {
   const note = $("#unsaved");
   if (note.hidden) return;
@@ -1145,7 +1016,6 @@ function clearUnsaved(moving = false) {
   note.classList.toggle("aside", right < left);
 }
 
-// |text| in place of the Board, or for a moment over it.
 let toastTimer = 0;
 function say(text, briefly = false) {
   const note = $(briefly ? "#toast" : "#note");
@@ -1157,8 +1027,6 @@ function say(text, briefly = false) {
   }
 }
 
-// |path| from the host as |type| ("text" or "blob"), or null. Blink's fetch() takes no chrome:
-// address, so it's a GET the old way.
 function read(path, type = "text") {
   return new Promise((done) => {
     const request = new XMLHttpRequest();
@@ -1170,9 +1038,6 @@ function read(path, type = "text") {
   });
 }
 
-// Under the note of a Board that can't be read, its file in the system's file manager, to copy out
-// or mend, as the page never writes over it (#3224). Chrome's word for that off the Mac. It takes
-// the keyboard, as nothing else on the page does anything.
 function offerFile() {
   const show = document.createElement("button");
   show.textContent = navigator.userAgent.includes("Mac OS X") ? "Show in Finder" : "Show in Folder";
@@ -1190,9 +1055,6 @@ async function open_() {
     listeners.set("board-free", () => location.reload());
     return;
   }
-  // Every Board has its file from the start (app/src/boards.rs), so one that can't be read (over
-  // the host's 4 MiB, or not parsing) is never written over.
-  // Only an object is a Board: 5, [] or null parse, but would read as an empty one.
   const text = await read(`/${id}/board.json`);
   let board = null;
   try {
@@ -1209,17 +1071,13 @@ async function open_() {
   $("#note").hidden = true;
   moveCamera(false);
   renderAll();
-  // What came while it was closed lands now, and what comes while it's open lands as it comes.
   listeners.set("board-arrived", land);
   await land();
 }
 
-// Opening the bar or the Library takes the keyboard from the page, so what's done there with the
-// Board, a Duplicate among it, finds its last change saved rather than a second old.
 addEventListener("blur", () => { if (pending) save(); });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && writable) save().then(saveThumb);
-  // What came while its tab wasn't showing lands now, at the centre of the view shown.
   else land();
 });
 

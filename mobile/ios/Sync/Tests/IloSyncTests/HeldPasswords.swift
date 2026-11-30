@@ -1,8 +1,3 @@
-// Saved passwords for the account HeldAccount holds, to try the app's sign-in offer by hand:
-// with ILO_HELD naming that account's file and ILO_LOGIN_SITES the made-up logins to save, as
-// "realm|username|password" separated by commas, a second computer signs in to the held server
-// and saves them as a desktop does. Without ILO_HELD this is skipped.
-
 import Foundation
 import XCTest
 
@@ -29,7 +24,6 @@ final class HeldPasswords: XCTestCase {
       let parts = site.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
       guard parts.count == 3 else { continue }
       let data = passwordData(realm: parts[0], username: parts[1], password: parts[2], used: Int64(1000 - index))
-      // A new tag each run: this computer doesn't know what an earlier one saved.
       let answer = try await computer.put(password: data, tag: "held-\(UUID().uuidString)")
       XCTAssertEqual(answer.result, .success)
       saved += 1

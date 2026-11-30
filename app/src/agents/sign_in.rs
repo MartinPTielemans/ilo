@@ -1,18 +1,3 @@
-//! Signing in to a task CLI and out of it, from Settings › Agents and first run (#4100). ilo starts
-//! the CLI's own sign-in, as its maker ships it, and waits for the CLI to say it's done: it never
-//! reads, receives or keeps a password, a token or a code. Claude Code's `claude auth login` gets
-//! no input, so it can't be handed a code. Where its runs are boxed it runs in a box of its own
-//! (#4497), whose one connection in is its own server on this computer, where its page comes back
-//! with the code from the browser, and whose page comes to ilo by its opener (opener.rs); it keeps
-//! its sign-in in its home's one file a boxed run reads. Elsewhere it opens its page in the
-//! default browser itself. Codex's app-server gives the page's address. Either page opens in a tab
-//! of a private window, which keeps nothing of it, and no log names it. A failure's words show in
-//! the row only where `said` keeps them, and no line either CLI writes is kept whole or logged.
-//!
-//! Each ends on its own: Claude's command as it exits, which a thread waits on, and Codex's as its
-//! app-server says the sign-in completed. The one wait with an end of its own is a boxed sign-in's
-//! for its page, once, as it starts (`OPEN_WAIT`).
-
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -33,39 +18,26 @@ use crate::child::command;
 #[cfg(unix)]
 mod opener;
 
-/// What a sign-in under way tells the Agents.
 #[derive(Debug, PartialEq)]
 pub enum Heard {
-    /// Codex's page, for a sign-in window of its own. Its address is the CLI's: never logged, and
-    /// not kept once opened.
     Page(String),
     Ended(Ended),
 }
 
-/// How a sign-in ended.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ended {
-    /// The CLI says it's done; whether it's signed in is asked again.
     Done,
-    /// It ended without, in its words where `said` keeps them.
     Failed(Option<String>),
-    /// The user cancelled it.
     Cancelled,
 }
 
-/// A sign-in under way. Dropping it ends it, as quitting does.
 pub trait Session: Send {
     fn cancel(&mut self);
-    /// Whether its page opens in a private window here, where it says it's waiting (FR19).
     fn opens_here(&self) -> bool {
         false
     }
 }
 
-/// Starts `cli`'s own sign-in with `program` on `path`, where its runs start as `runs` says
-/// (wall.rs), which tells `heard` what it hears. Claude Code signs in inside a box of its own where
-/// its runs are boxed, and where they don't run it doesn't: never outside a box that could be
-/// (#4497).
 pub fn start(
     cli: Cli,
     program: &Path,
@@ -82,10 +54,6 @@ pub fn start(
     }
 }
 
-/// Signs `cli` out, everywhere it's used, as its own command does. Blocks: runs the CLI.
-///
-/// A sign-in from its box (`kept`, its file) is woven's alone: Sign Out removes that file and runs
-/// no program, so a sign-in of the user's own elsewhere stays (AP6, #4497).
 pub fn sign_out(
     cli: Cli,
     program: &Path,
@@ -120,10 +88,6 @@ pub fn sign_out(
     }
 }
 
-/// The words of a CLI's line, for the row: its sentences up to the first that might hold what a
-/// sign-in carries, None if that's the first. An address can hold a code or a sign-in's state, and
-/// anything token-shaped, such as a path, or a word mixing letters and digits, as a one-time code
-/// is, might be one. Never logged, and kept only while the row shows it.
 pub fn said(line: &str) -> Option<String> {
     let line: String = line.chars().filter(|c| !c.is_control()).collect();
     let mut kept = String::new();
@@ -144,7 +108,6 @@ pub fn said(line: &str) -> Option<String> {
     })
 }
 
-/// Whether `words` hold none of what `said` keeps out.
 fn plain(words: &str) -> bool {
     if words.contains("://") || words.contains("www.") {
         return false;
@@ -165,7 +128,6 @@ fn plain(words: &str) -> bool {
     })
 }
 
-/// The last line of `output` that `said` keeps.
 fn last_said(output: impl Read) -> Option<String> {
     let lines = BufReader::new(output).lines().map_while(Result::ok);
     lines
@@ -174,23 +136,16 @@ fn last_said(output: impl Read) -> Option<String> {
         .and_then(|line| said(&line))
 }
 
-/// The tabs a sign-in's page is in, whose addresses no log line names (`quiet`).
 static QUIET: Mutex<Option<HashMap<u64, String>>> = Mutex::new(None);
 
-/// Whether `tab` shows a sign-in's page: what it loads isn't logged, as a sign-in's addresses can
-/// hold its code or a token.
 pub fn quiet(tab: u64) -> bool {
     OPENING.get() || (QUIET.lock().unwrap().as_ref()).is_some_and(|tabs| tabs.contains_key(&tab))
 }
 
 thread_local! {
-    /// Whether a sign-in's page is opening on this thread, before its tab is known: every tab is
-    /// quiet meanwhile, so what the core reports of it as it opens names none of its address.
     static OPENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Opens a sign-in's page with `open`, quiet from before its tab is known (`OPENING`) and after,
-/// its tab titled `title`.
 fn open_quietly(title: String, open: impl FnOnce() -> Option<(u64, u64)>) -> Option<(u64, u64)> {
     OPENING.set(true);
     let page = open();
@@ -201,13 +156,10 @@ fn open_quietly(title: String, open: impl FnOnce() -> Option<(u64, u64)>) -> Opt
     page
 }
 
-/// The title `tab` shows while it shows a sign-in's page, in place of the page's own.
 pub fn quiet_title(tab: u64) -> Option<String> {
     (QUIET.lock().unwrap().as_ref()).and_then(|tabs| tabs.get(&tab).cloned())
 }
 
-/// What a log line says of `text`, an address, a title or a link from `tab`'s page: nothing of it
-/// while the tab shows a sign-in's page, whose title can be its address and whose links its host.
 pub fn logged(tab: u64, text: &str) -> &str {
     match quiet(tab) {
         true => "(a sign-in's page)",
@@ -215,14 +167,11 @@ pub fn logged(tab: u64, text: &str) -> &str {
     }
 }
 
-/// set_quiet, for the shell's tests of a sign-in window, which no Agents open: on, titled as
-/// Claude's is.
 #[cfg(test)]
 pub fn set_quiet_for_test(tab: u64, on: bool) {
     set_quiet(tab, on.then(|| sign_in_title(Cli::Claude)));
 }
 
-/// Makes `tab` a sign-in's, with `title` as its title, or with None no longer one.
 pub(super) fn set_quiet(tab: u64, title: Option<String>) {
     let mut tabs = QUIET.lock().unwrap();
     let tabs = tabs.get_or_insert_default();
@@ -232,7 +181,6 @@ pub(super) fn set_quiet(tab: u64, title: Option<String>) {
     };
 }
 
-/// `program`, on `path` if given, as the look runs it.
 fn cli_command(program: &Path, path: Option<&str>) -> Command {
     let mut cli = command(program);
     if let Some(path) = path {
@@ -241,8 +189,6 @@ fn cli_command(program: &Path, path: Option<&str>) -> Command {
     cli
 }
 
-/// Starts `cli`. In the tests, only a stand-in in the test's own folder: no test may start this
-/// computer's Claude Code or Codex, whose sign-in the computer's own agents run on.
 pub(super) fn spawn(cli: &mut Command) -> std::io::Result<Child> {
     #[cfg(test)]
     {
@@ -252,8 +198,6 @@ pub(super) fn spawn(cli: &mut Command) -> std::io::Result<Child> {
             "a test may start only a stand-in in its folder, not {}",
             program.display()
         );
-        // A stand-in written a moment ago can still be open in a child another test forked and
-        // hasn't yet exec'd, and Linux won't run a file open for writing (#4180).
         for _ in 0..100 {
             match cli.spawn() {
                 Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
@@ -266,26 +210,19 @@ pub(super) fn spawn(cli: &mut Command) -> std::io::Result<Child> {
     cli.spawn()
 }
 
-/// Claude Code's sign-in: `claude auth login`, its input closed, its output unread, and its errors'
-/// last line kept, through `said`, for the row if it fails. Boxed, it's in a box of its own until
-/// it ends, and its page comes to ilo by its opener.
 struct Claude {
     process: Arc<Process>,
     cancelled: Arc<AtomicBool>,
     end: Report,
 }
 
-/// The sign-in's program, until it's reaped.
 struct Process {
     pid: u32,
-    /// Whether it's a box's, whose group is ended whole.
     boxed: bool,
-    /// Set as the command ends, after which its id may be another program's.
     ended: Mutex<bool>,
 }
 
 impl Process {
-    /// Ends it if it hasn't ended, first doing `before`, and says whether it had.
     fn stop(&self, before: impl FnOnce()) -> bool {
         let ended = self.ended.lock().unwrap();
         if !*ended {
@@ -301,7 +238,6 @@ impl Process {
     }
 }
 
-/// Tells the Agents how a sign-in ended, once: the first to know does.
 #[derive(Clone)]
 struct Report {
     heard: UnboundedSender<Heard>,
@@ -320,7 +256,6 @@ impl Report {
         }
     }
 
-    /// Its page, unless it has ended.
     fn page(&self, page: String) {
         if !self.told.load(Ordering::SeqCst) {
             _ = self.heard.unbounded_send(Heard::Page(page));
@@ -328,9 +263,6 @@ impl Report {
     }
 }
 
-/// What a boxed sign-in holds until its program ends: its box, the folder it was made in, the
-/// system's word to come that the program rose inside it, the program's input, which the
-/// launcher's rules went into and which closes once it has, and the opener its page comes by.
 #[cfg(unix)]
 struct Boxed {
     wall: super::wall::Wall,
@@ -342,8 +274,6 @@ struct Boxed {
 
 #[cfg(unix)]
 impl Boxed {
-    /// Waits for the program to rise inside the box, then closes its input, as an unboxed one's
-    /// is closed from the start.
     fn rise(&mut self, pid: u32) -> Result<(), super::wall::WallRefused> {
         let risen = self.rising.take().map_or(Ok(()), |rising| rising.risen());
         risen.and_then(|()| self.wall.control(pid))?;
@@ -351,8 +281,6 @@ impl Boxed {
         Ok(())
     }
 
-    /// After its program is reaped: its opener's wait ends, what it left running is ended, and
-    /// the box goes with its folder.
     fn close(self) {
         self.opener.close();
         _ = self.wall.sweep_after();
@@ -361,12 +289,8 @@ impl Boxed {
     }
 }
 
-/// What a boxed sign-in that can't open its page says on its row, beside Try Again (SI4, #4497).
 pub(crate) const COULDNT_OPEN: &str = "Sign-in page didn't load";
 
-/// How long a boxed sign-in's page may take to come by its opener before it ends with
-/// `COULDNT_OPEN`: a program that opens it another way, which the box refuses, would wait for it
-/// for good. Once, as it starts.
 const OPEN_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl Claude {
@@ -385,10 +309,6 @@ impl Claude {
         Ok(Claude::over(child, None, heard))
     }
 
-    /// The sign-in in its own box (#4497): `claude auth login` in a box with none of ilo's tools,
-    /// in a folder of its own that goes with it. Its server for the page's way back is the one
-    /// connection the box takes, and the page it opens comes to ilo by its opener, for a private
-    /// window. It writes its sign-in in its home as a boxed run reads it, and nothing else there.
     #[cfg(unix)]
     fn boxed(
         program: &Path,
@@ -446,12 +366,10 @@ impl Claude {
             }
         };
         let claude = Claude::over(child, Some(boxed), heard);
-        // Its page, once, from its opener alone, and only where its sign-in is.
         std::thread::spawn({
             let (process, end) = (claude.process.clone(), claude.end.clone());
             move || match opener::wait(page, OPEN_WAIT) {
                 opener::Waited::Page(line) if opener::page(&line) => end.page(line),
-                // Ended first, as it says.
                 opener::Waited::Closed => {}
                 _ => {
                     end.ended(Ended::Failed(Some(COULDNT_OPEN.into())));
@@ -462,7 +380,6 @@ impl Claude {
         Ok(claude)
     }
 
-    /// The sign-in by `child`, started, whose errors are piped, and boxed in `boxed` if given.
     fn over(
         mut child: Child,
         #[cfg(unix)] boxed: Option<Boxed>,
@@ -475,8 +392,6 @@ impl Claude {
             ended: Mutex::new(false),
         });
         let errors = child.stderr.take().expect("piped");
-        // The last kept line, read as it comes, and the end of its errors, which a program the
-        // command started, such as a browser, may hold open past the command's own end.
         let last = Arc::new(Mutex::new(None));
         let (read, all_read) = std::sync::mpsc::channel::<()>();
         std::thread::spawn({
@@ -497,7 +412,6 @@ impl Claude {
             move || {
                 #[cfg(unix)]
                 let boxed = boxed.map(|mut boxed| {
-                    // Not inside its box, it's ended, and fails as any that can't start.
                     if boxed.rise(process.pid).is_err() {
                         _ = child.kill();
                     }
@@ -515,7 +429,6 @@ impl Claude {
                     _ if cancelled.load(Ordering::SeqCst) => end.ended(Ended::Cancelled),
                     Ok(status) if status.success() => end.ended(Ended::Done),
                     _ => {
-                        // Its words come once its errors are all read. Cancel ends the wait.
                         _ = all_read.recv();
                         end.ended(Ended::Failed(last.lock().unwrap().take()));
                     }
@@ -533,7 +446,6 @@ impl Claude {
         let ended = self
             .process
             .stop(|| self.cancelled.store(true, Ordering::SeqCst));
-        // It failed, and its words are still coming.
         if ended {
             self.end.ended(Ended::Cancelled);
         }
@@ -556,8 +468,6 @@ impl Drop for Claude {
     }
 }
 
-/// Ends the program `pid`, which hasn't been waited for: on Windows with the programs an npm shim
-/// started for it, but not theirs, as the browser the sign-in opened may be one.
 pub(super) fn end_process(pid: u32) {
     #[cfg(unix)]
     unsafe {
@@ -602,28 +512,21 @@ fn windows_end(pid: u32) {
     children.into_iter().for_each(terminate);
 }
 
-/// The ids of Codex's requests.
 const INITIALIZE: u64 = 1;
 const LOGIN: u64 = 2;
 const CANCEL: u64 = 3;
 const LOGOUT: u64 = 4;
 
-/// Codex's input, which closing ends it.
 type Input = Arc<Mutex<Option<Box<dyn Write + Send>>>>;
 
-/// Codex's sign-in, on an app-server of its own: initialize, then `account/login/start`, whose
-/// answer has the page's address, then `account/login/completed`. Closing its input ends the
-/// server, and with it the sign-in and the listener its page comes back to.
 struct Codex {
     input: Input,
     login: Arc<Mutex<Option<String>>>,
     cancelled: Arc<AtomicBool>,
-    /// The server's id, while it may still run.
     pid: Option<u32>,
     ended: Arc<Mutex<bool>>,
 }
 
-/// Writes `message` to Codex, unless its input has closed.
 fn say(input: &Mutex<Option<Box<dyn Write + Send>>>, message: &Value) -> bool {
     let mut input = input.lock().unwrap();
     let Some(input) = input.as_mut() else {
@@ -645,8 +548,6 @@ fn initialize() -> Value {
     })
 }
 
-/// Codex's app-server with its input and output piped and its errors dropped, in its home of
-/// ilo's: it signs in and out there, never in the user's (codex.rs `home`).
 fn app_server(program: &Path, path: Option<&str>) -> std::io::Result<Child> {
     let home = super::codex::made_home()?;
     let mut server = cli_command(program, path);
@@ -659,16 +560,13 @@ fn app_server(program: &Path, path: Option<&str>) -> std::io::Result<Child> {
     spawn(&mut server)
 }
 
-/// What one line from Codex says to a sign-in: the line is read for these and dropped.
 #[derive(Debug, PartialEq)]
 enum Line {
     Initialized,
-    /// login/start's answer: its id and the page.
     Started {
         login: String,
         page: String,
     },
-    /// login/start refused, in its words.
     Refused(Option<String>),
     Completed {
         login: Option<String>,
@@ -694,7 +592,6 @@ fn read_line(line: &str) -> Line {
             text(message.pointer("/result/loginId")),
             text(message.pointer("/result/authUrl")),
         ) {
-            // Only a web page of its own, which the sign-in window shows as any.
             (Some(login), Some(page)) if https(&page) => Line::Started { login, page },
             _ => Line::Refused(text(message.pointer("/error/message")).and_then(|m| said(&m))),
         },
@@ -719,8 +616,6 @@ impl Codex {
         Ok(Codex::over(output, input, Some(child), heard))
     }
 
-    /// The sign-in on the server whose output is `output` and input `input`: `child`, or in the
-    /// tests, a stand-in on this computer's every system.
     fn over(
         output: impl Read + Send + 'static,
         input: Box<dyn Write + Send>,
@@ -773,7 +668,6 @@ impl Codex {
                         Line::Other => {}
                     }
                 }
-                // Its input closing ends it, and its listener with it.
                 input.lock().unwrap().take();
                 if let Some(mut child) = child {
                     _ = child.wait();
@@ -817,7 +711,6 @@ impl Session for Codex {
 impl Drop for Codex {
     fn drop(&mut self) {
         self.cancel();
-        // A server that doesn't end as its input closes ends with ilo all the same.
         let ended = self.ended.lock().unwrap();
         if let Some(pid) = self.pid
             && !*ended
@@ -827,9 +720,6 @@ impl Drop for Codex {
     }
 }
 
-/// Codex's `account/login/start`, asking it to end on OpenAI's page, whose address holds no token,
-/// where its own would hold the account's identity token. Codex since 0.144.0 takes it; an older
-/// one leaves it out, and its page, in its sign-in window, is kept nowhere either way (#4497).
 fn login_start() -> Value {
     json!({
         "id": LOGIN,
@@ -838,14 +728,12 @@ fn login_start() -> Value {
     })
 }
 
-/// The longest Codex's sign-out may take to answer before its server is ended.
 const SIGN_OUT_MOST: std::time::Duration = if cfg!(test) {
     std::time::Duration::from_secs(2)
 } else {
     std::time::Duration::from_secs(30)
 };
 
-/// Codex's `account/logout`, on an app-server of its own, which ends once it answers.
 fn codex_sign_out(program: &Path, path: Option<&str>) -> Result<(), Option<String>> {
     let mut child = app_server(program, path).map_err(|_| None)?;
     let output = child.stdout.take().expect("piped");
@@ -854,7 +742,6 @@ fn codex_sign_out(program: &Path, path: Option<&str>) -> Result<(), Option<Strin
     let asked = std::thread::Builder::new()
         .name("codex-sign-out".into())
         .spawn(move || _ = answered.send(log_out_over(output, input)));
-    // One that doesn't answer in time is ended, before it's reaped, and didn't sign out.
     let answer = match asked
         .ok()
         .and_then(|_| answer.recv_timeout(SIGN_OUT_MOST).ok())
@@ -869,8 +756,6 @@ fn codex_sign_out(program: &Path, path: Option<&str>) -> Result<(), Option<Strin
     answer
 }
 
-/// `account/logout` on the server whose output is `output` and input `input`, whose input closes
-/// once it answers.
 fn log_out_over(output: impl Read, input: Box<dyn Write + Send>) -> Result<(), Option<String>> {
     let input = Mutex::new(Some(input));
     say(&input, &initialize());
@@ -900,69 +785,47 @@ fn log_out_over(output: impl Read, input: Box<dyn Write + Send>) -> Result<(), O
     answer
 }
 
-/// What an assistant's row says of its sign-in, beside what was last found of it (`Agents::found`).
-/// Held for the window only: never saved, sent or logged.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Row {
     #[default]
     Idle,
-    /// Its program is being installed, its sign-in to start once it's found (install.rs).
     Installing,
-    /// The install ended without it, for the reason its line gives where one is known.
     InstallFailed(Option<String>),
     SigningIn,
     SigningOut,
-    /// The last sign-in or sign-out ended without, in the CLI's words where `said` kept them.
     Failed(Option<String>),
-    /// The user closed the last sign-in's window, which cancelled it.
     Closed,
 }
 
-/// A sign-in under way.
 struct Running {
     session: Box<dyn Session>,
-    /// Whether its page opens in a private window here (`Session::opens_here`).
     here: bool,
-    /// Codex's page's tab and window, once open.
     page: Option<(u64, u64)>,
-    /// Whether the user closed its window, which ends it.
     closed: bool,
     _heard: gpui::Task<()>,
 }
 
-/// An install under way, which the sign-in follows.
 struct Installing {
     session: Box<dyn Session>,
     _ended: gpui::Task<()>,
 }
 
-/// The sign-ins under way and what each row says, by CLI.
 #[derive(Default)]
 pub struct SignIns {
     running: HashMap<Cli, Running>,
     rows: HashMap<Cli, Row>,
     installing: HashMap<Cli, Installing>,
-    /// Installed, waiting on the look that finds the program to sign in with.
     looking_after_install: HashSet<Cli>,
-    /// The programs ilo installed, as it noted at the time: saved, so Settings › Models says so
-    /// for as long as each is there (AS6).
     pub(super) installed: HashSet<Cli>,
-    /// The sign-ins whose page opens as a tab here, the browser being the computer's default as
-    /// each started (FR19).
     in_a_tab: HashSet<Cli>,
 }
 
 impl Agents {
-    /// What `cli`'s row says of its sign-in.
     pub fn sign_in_row(&self, cli: Cli) -> Row {
         let rows = &self.tasks.sign_ins.rows;
         rows.get(&cli).cloned().unwrap_or_default()
     }
 
-    /// Starts `cli`'s own sign-in, from its row: Claude Code's opens its page in the default
-    /// browser itself, and Codex's in a sign-in window here. One at a time for each.
-    /// Where its program isn't on the computer and its maker's installer is known, the press is
-    /// Install and Sign In: the install, then the sign-in at once.
     pub fn sign_in(&mut self, cli: Cli, cx: &mut Context<Self>) {
         let sign_ins = &self.tasks.sign_ins;
         if sign_ins.running.contains_key(&cli)
@@ -997,8 +860,6 @@ impl Agents {
                     _heard: listen,
                 };
                 self.tasks.sign_ins.running.insert(cli, running);
-                // Claude Code outside a box opens its page in the computer's default browser;
-                // Codex's, and Claude's from its box, open in a window of the browser's own.
                 let in_a_tab = &mut self.tasks.sign_ins.in_a_tab;
                 if cli == Cli::Claude && !here && self.browser.is_default_browser() {
                     in_a_tab.insert(cli);
@@ -1017,7 +878,6 @@ impl Agents {
         cx.notify();
     }
 
-    /// Starts `cli`'s install, the user's press alone, then its sign-in once its program is found.
     fn install(&mut self, cli: Cli, cx: &mut Context<Self>) {
         let (ended, mut ending) = futures::channel::mpsc::unbounded();
         let row = match self.clients.start_install(cli, ended) {
@@ -1049,14 +909,12 @@ impl Agents {
             return;
         }
         let (row, ended) = match end {
-            // Looked for again, where its installer put it, then signed in to.
             Ended::Done => {
                 self.tasks.sign_ins.installed.insert(cli);
                 self.tasks.sign_ins.looking_after_install.insert(cli);
                 self.look_up_assistant(cli, cx);
                 (Row::Installing, "ended")
             }
-            // As it was before the press.
             Ended::Cancelled => (Row::Idle, "cancelled"),
             Ended::Failed(reason) => (Row::InstallFailed(reason), "failed"),
         };
@@ -1066,11 +924,7 @@ impl Agents {
         cx.notify();
     }
 
-    /// The look after `cli`'s install ended: its sign-in starts with the program it found, unless
-    /// it's signed in already. Not found where its installer said it put it, the install failed.
     pub(super) fn looked_after_install(&mut self, cli: Cli, cx: &mut Context<Self>) {
-        // A look that began before the install ended can't have found it: the one queued after
-        // it does.
         let queued = (self.tasks.look_again.iter()).any(|(each, _)| *each == cli);
         if queued || !self.tasks.sign_ins.looking_after_install.remove(&cli) {
             return;
@@ -1081,7 +935,6 @@ impl Agents {
                 self.tasks.sign_ins.rows.insert(cli, Row::Idle);
                 return self.sign_in(cli, cx);
             }
-            // An older one than the browser runs: the row says it needs an update (AP27).
             Ready::SignedIn | Ready::NeedsUpdate => Row::Idle,
             Ready::NotFound | Ready::Unknown => {
                 log!(
@@ -1095,8 +948,6 @@ impl Agents {
         cx.notify();
     }
 
-    /// Whether ilo installed `cli`'s program and it's still there, for Settings › Models' line
-    /// (AS6): signing out leaves it (AS7).
     pub fn installed_here(&self, cli: Cli) -> bool {
         use super::ready::Ready;
         self.tasks.sign_ins.installed.contains(&cli)
@@ -1106,8 +957,6 @@ impl Agents {
             )
     }
 
-    /// Ends `cli`'s install or sign-in under way, as its row's Cancel does. Its end comes as any
-    /// other.
     pub fn cancel_sign_in(&mut self, cli: Cli) {
         if let Some(installing) = self.tasks.sign_ins.installing.get_mut(&cli) {
             installing.session.cancel();
@@ -1117,7 +966,6 @@ impl Agents {
         }
     }
 
-    /// Signs `cli` out, everywhere it's used, as its row's Sign Out does once the user confirms.
     pub fn sign_out(&mut self, cli: Cli, cx: &mut Context<Self>) {
         if self.sign_in_row(cli) == Row::SigningOut
             || self.tasks.sign_ins.running.contains_key(&cli)
@@ -1163,7 +1011,6 @@ impl Agents {
                     return;
                 };
                 running.page = page;
-                // With nowhere to finish it, it ends.
                 if page.is_none() {
                     running.session.cancel();
                 }
@@ -1178,14 +1025,12 @@ impl Agents {
                 }
                 let (row, ended) = match end {
                     Ended::Done => (Row::Idle, "ended"),
-                    // Its window closed by the user: the row says it didn't finish.
                     Ended::Cancelled if running.closed => (Row::Closed, "closed"),
                     Ended::Cancelled => (Row::Idle, "cancelled"),
                     Ended::Failed(said) => (Row::Failed(said), "failed"),
                 };
                 log!("browser: task agent {} sign-in {ended}", cli.id());
                 self.tasks.sign_ins.rows.insert(cli, row);
-                // check.sh reads a failure's words as the row shows them, said's plain ones alone.
                 if ended == "failed" {
                     let says = self.assistant_row(cli).line;
                     log!("browser: task agent {} sign-in row says {says}", cli.id());
@@ -1196,12 +1041,9 @@ impl Agents {
         }
     }
 
-    /// `tab` closed, as the user's close of its sign-in window closes it: a sign-in whose page it
-    /// showed can't finish there, so it ends, and its row says so.
     pub(super) fn sign_in_tab_closed(&mut self, tab: u64, _: &mut Context<Self>) {
         let running = self.tasks.sign_ins.running.values_mut();
         for running in running.filter(|running| running.page.is_some_and(|(at, _)| at == tab)) {
-            // Closed already.
             running.page = None;
             running.closed = true;
             set_quiet(tab, None);
@@ -1210,32 +1052,20 @@ impl Agents {
     }
 }
 
-/// What an assistant's row offers, at its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Offer {
-    /// Nothing, while it's looked for or signing out.
     Nothing,
-    /// Get Codex: its maker's install page, where no install of its own is known yet.
     Get,
-    /// Install and Sign In: its maker's installer, then its sign-in (AS1).
     Install,
-    /// Sign In to Claude Code or Sign In to Codex.
     SignIn,
-    /// Cancel, while it signs in.
     Cancel,
-    /// Try Again, once a sign-in failed.
     TryAgain,
-    /// Try Again, once an install failed: the install again, then the sign-in (AS4).
     TryInstall,
-    /// How to Update: its maker's page on updating it, for one older than the browser runs
-    /// (AP27). The browser never updates it itself.
     Update,
-    /// Its ⋯ menu, with Model and Sign Out, and the mark that has tasks run on it.
     SignedIn,
 }
 
 impl Offer {
-    /// Its one button's words, on the assistant's row and a task's card; None where it has none.
     pub fn label(self, cli: Cli) -> Option<String> {
         let name = cli.assistant();
         match self {
@@ -1250,40 +1080,27 @@ impl Offer {
     }
 }
 
-/// An assistant's row, the same in Settings › Agents and first run: its line and what it offers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
     pub line: String,
     pub offer: Offer,
 }
 
-/// Claude's line while its sign-in waits, in the computer's browser (FR19). One line in first run's
-/// column, so the row keeps its height.
 pub(crate) const CLAUDE_WAITING: &str = "Finish in your browser.";
-/// A sign-in's line while it waits in a window the browser opens (FR19): ChatGPT's, and Claude's
-/// from its box (#4497).
 pub(crate) const CHATGPT_WAITING: &str = "Finish in the new window.";
-/// Claude's line while its sign-in waits where the browser is the computer's default, which
-/// opens its page as a new tab (FR19).
 pub(crate) const CLAUDE_WAITING_IN_A_TAB: &str = "Finish in the new tab.";
 
-/// The button of a row whose program isn't on the computer (AS1).
 pub const INSTALL_AND_SIGN_IN: &str = "Install and Sign In";
 
-/// The title of the window a sign-in's page opens in, whatever the page calls itself (SI3, as
-/// AP11b).
 pub fn sign_in_title(cli: Cli) -> String {
     format!("Sign in to {}", cli.caps().provider)
 }
-/// What Settings › Models' button beside the line of a program ilo installed says (AS6).
 pub const HOW_TO_UNINSTALL: &str = "How to Uninstall";
 
-/// The line of a row signed in through woven's own sign-in, from its box (SI1, #4497).
 pub fn for_woven_only() -> String {
     format!("Signed in for {} only", crate::product::PRODUCT)
 }
 
-/// The title of the ask before Sign Out of a sign-in from its box (SI5).
 pub fn sign_woven_out(cli: Cli) -> String {
     format!(
         "Sign {} out of {}?",
@@ -1292,7 +1109,6 @@ pub fn sign_woven_out(cli: Cli) -> String {
     )
 }
 
-/// The ask before Sign Out of a sign-in from its box (SI2, as AP6).
 pub fn signs_woven_out(cli: Cli) -> String {
     let provider = cli.caps().provider;
     format!(
@@ -1301,7 +1117,6 @@ pub fn signs_woven_out(cli: Cli) -> String {
     )
 }
 
-/// The file a sign-in from `cli`'s box keeps in its home, where its sign-in is woven's own.
 pub fn box_file(cli: Cli) -> Option<PathBuf> {
     let name = super::wall::rules::sign_in(cli).first()?;
     cli.signs_in_boxed()
@@ -1309,8 +1124,6 @@ pub fn box_file(cli: Cli) -> Option<PathBuf> {
 }
 
 impl Cli {
-    /// Whether its sign-in is woven's own, from a box of its own: Claude Code's where its runs
-    /// are boxed.
     pub fn signs_in_boxed(self) -> bool {
         use super::wall;
         wall::runs(self, wall::available()) == Runs::Boxed
@@ -1318,11 +1131,9 @@ impl Cli {
     }
 }
 
-/// What Claude Code's line says to run where its sign-in needs a terminal.
 pub const CLAUDE_SIGN_IN: &str = "claude auth login";
 
 impl Shown {
-    /// Where in its line a command to type is, set in the face a terminal shows it in.
     pub fn command(&self) -> Option<std::ops::Range<usize>> {
         let at = self.line.find(CLAUDE_SIGN_IN)?;
         Some(at..at + CLAUDE_SIGN_IN.len())
@@ -1330,12 +1141,10 @@ impl Shown {
 }
 
 impl Cli {
-    /// Its maker's name for it, as its row says it, in text only (provider.rs).
     pub fn assistant(self) -> &'static str {
         self.caps().assistant
     }
 
-    /// Its maker's name, as the row's line says whose program an install brings (AS2).
     pub fn maker(self) -> &'static str {
         match self {
             Cli::Claude => "Anthropic's",
@@ -1343,7 +1152,6 @@ impl Cli {
         }
     }
 
-    /// The quiet line of Settings › Models' row whose program ilo installed (AS6).
     pub fn installed_line(self) -> String {
         format!(
             "{} installed {}. Other apps on this computer can use it too.",
@@ -1352,7 +1160,6 @@ impl Cli {
         )
     }
 
-    /// Its maker's page that says how to install it, which Get opens.
     pub fn install_page(self) -> &'static str {
         match self {
             Cli::Claude => "https://code.claude.com/docs/en/setup",
@@ -1361,7 +1168,6 @@ impl Cli {
     }
 }
 
-/// What `cli`'s row shows, found `ready` with `plan` and its sign-in at `row`.
 pub fn shown(cli: Cli, ready: super::ready::Ready, plan: Option<&str>, row: &Row) -> Shown {
     use super::ready::Ready;
     let shown = |line: &str, offer| Shown {
@@ -1386,14 +1192,11 @@ pub fn shown(cli: Cli, ready: super::ready::Ready, plan: Option<&str>, row: &Row
             Cli::Codex => shown(CHATGPT_WAITING, Offer::Cancel),
         },
         (Row::SigningOut, _) => shown("Signing out…", Offer::Nothing),
-        // Its Sign Out failed: still signed in, and the ⋯ menu has Sign Out again.
         (Row::Failed(said), Ready::SignedIn) => Shown {
             line: said.clone().unwrap_or_else(|| "Couldn't sign out".into()),
             offer: Offer::SignedIn,
         },
         (Row::Failed(Some(said)), _) => shown(said, Offer::TryAgain),
-        // Claude Code's command ends this way when it asks for a code in a terminal, which ilo
-        // never gives it.
         (Row::Failed(None), _) if cli == Cli::Claude => shown(
             &format!("Run {CLAUDE_SIGN_IN} in a terminal"),
             Offer::TryAgain,
@@ -1414,7 +1217,6 @@ pub fn shown(cli: Cli, ready: super::ready::Ready, plan: Option<&str>, row: &Row
 }
 
 impl Agents {
-    /// What `cli`'s row shows now.
     pub fn assistant_row(&self, cli: Cli) -> Shown {
         let found = self.tasks.found.get(&cli);
         let plan = found.and_then(|found| found.plan.as_deref());
@@ -1431,14 +1233,10 @@ impl Agents {
         shown
     }
 
-    /// Whether `cli`'s sign-in is woven's own, from a box of its own (#4497).
     pub fn signs_in_boxed(&self, cli: Cli) -> bool {
         self.clients.signs_in_boxed(cli)
     }
 
-    /// Settings › Models' assistants: every one the app can run, in its state, whether agents
-    /// and tasks are on or not, so the page is never only its title; each with whether its model
-    /// for a new thread is drawn under it, which is once it's signed in.
     pub fn providers(&self) -> Vec<(Cli, Shown, bool)> {
         Cli::ALL
             .into_iter()
@@ -1450,9 +1248,6 @@ impl Agents {
             .collect()
     }
 
-    /// What the card of a task that failed for want of `cli`'s sign-in or install offers: its
-    /// row's own button, so the two never differ. Try Again reads as Sign in there, as on a card it
-    /// would read as trying the task again.
     pub(super) fn card_offer(&self, cli: Cli) -> Option<Offer> {
         match self.assistant_row(cli).offer {
             Offer::TryAgain => Some(Offer::SignIn),
@@ -1466,8 +1261,6 @@ impl Agents {
         }
     }
 
-    /// The Sign in to … on the card of `agent`'s task, which starts its assistant's own sign-in,
-    /// as the row's does. The user's alone: only a card's press sends it.
     pub(super) fn sign_in_for_task(&mut self, agent: &str, cx: &mut Context<Self>) {
         if let Some(cli) = self.task(agent).and_then(|task| task.cli()) {
             log!("browser: assistant sign-in from task {agent}");
@@ -1475,7 +1268,6 @@ impl Agents {
         }
     }
 
-    /// The Cancel on the card of `agent`'s task while its assistant signs in, as the row's.
     pub(super) fn cancel_sign_in_for_task(&mut self, agent: &str) {
         if let Some(cli) = self.task(agent).and_then(|task| task.cli()) {
             self.cancel_sign_in(cli);

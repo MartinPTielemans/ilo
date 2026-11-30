@@ -1,8 +1,3 @@
-//! The Library button's plate of recent downloads: with the pointer resting on the button, the
-//! button turns into a plate that grows upward out of the foot, inside the sidebar, and lists the
-//! last four downloads, newest first, a running one with how far it's got. Leaving it folds it
-//! back (docs/ux-spec.md › Downloads).
-
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{sync::Arc, time::Duration};
 
@@ -20,9 +15,7 @@ use crate::tokens::shell::recent_downloads as t;
 use crate::tokens::shell::recent_downloads::motion::{EASE, FOLD, GROW, REST, ROWS_FROM};
 use crate::tokens::shell::{FOOT_ROW, LIBRARY_BUTTON};
 
-/// How long the pointer rests on the button before the plate opens, so one passing it opens none.
 const RECENT_REST: Duration = crate::motion::ms(REST);
-/// How many downloads the plate lists.
 const RECENT_COUNT: usize = t::COUNT as usize;
 
 const MINUTE: f64 = 60_000.;
@@ -33,45 +26,32 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// What `Browser::file_preview` found for a file: an image's thumbnail, else its icon, `width` by
-/// `height` pixels.
 #[derive(Clone)]
 pub struct FilePreview {
     pub image: Arc<Image>,
     pub width: f32,
     pub height: f32,
-    /// It's the image's own, not an icon.
     pub photo: bool,
 }
 
-/// The plate, and where the pointer is that keeps it.
 #[derive(Default)]
 pub(super) struct RecentDownloads {
     over_button: bool,
     over_plate: bool,
-    /// The rest before it opens, from the pointer coming onto the button.
     wait: Option<Task<()>>,
-    /// The downloads listed, newest first. Empty while the plate is shut.
     rows: Vec<u64>,
-    /// It's folding back, and takes no pointer.
     going: bool,
-    /// When it turned toward open or shut, from the first frame drawn after it did.
     turned: Option<Instant>,
-    /// How far open it was as it turned.
     from: f32,
-    /// Its motion has ended, and its line is logged.
     settled: bool,
 }
 
 impl RecentDownloads {
-    /// Whether the Library button is the plate's foot: while any of the plate shows.
     pub(super) fn plated(&self) -> bool {
         !self.rows.is_empty()
     }
 }
 
-/// How far open the plate is, 0 shut to 1 open, `t` seconds after it turned toward going or coming
-/// from `from`: the whole way open takes GROW, and the whole way shut FOLD.
 fn opened(going: bool, from: f32, t: f32) -> f32 {
     match going {
         false => (from + t / GROW).min(1.),
@@ -79,8 +59,6 @@ fn opened(going: bool, from: f32, t: f32) -> f32 {
     }
 }
 
-/// How much of its size the plate has when it's `open`: on its ease, so it leaves the button fast
-/// and settles. Shut and open are exact, which the curve's solver only comes close to.
 fn grown(open: f32) -> f32 {
     match open {
         open if open <= 0. => 0.,
@@ -89,7 +67,6 @@ fn grown(open: f32) -> f32 {
     }
 }
 
-/// How strong the heading's ink is on the plate in a `tone` window.
 fn heading_ink(tone: Tone) -> f32 {
     match tone {
         Tone::Dark => t::HEADING_INK,
@@ -97,10 +74,6 @@ fn heading_ink(tone: Tone) -> f32 {
     }
 }
 
-/// The plate's colour in a `tone` window whose own look, opaque, is `ground`: the floating level's
-/// fill over it. GPUI draws a box's shadow under the box too, so through the fill alone the plate
-/// would be as much darker than the button's box under it, which has no shadow, and the tab list
-/// would show through both.
 fn plate(tone: Tone, ground: Hsla) -> Hsla {
     ground.blend(Hsla::from(rgba(match tone {
         Tone::Dark => crate::tokens::floating::FILL,
@@ -108,10 +81,6 @@ fn plate(tone: Tone, ground: Hsla) -> Hsla {
     })))
 }
 
-/// The inks of what the plate says, where it's `plate`: a name's, a detail's and the heading's.
-/// They lie on the plate, so their floor is its own, and a row's the plate's under the one the
-/// row wears under the pointer. The window's floor answers for its material over any backdrop,
-/// and on a dark window lifts the quiet inks all the way to a name's.
 fn inks(palette: &Palette, plate: Hsla) -> [Hsla; 3] {
     let lit = plate.blend(palette.plate(t::ROW_HOVERED));
     [
@@ -121,17 +90,12 @@ fn inks(palette: &Palette, plate: Hsla) -> [Hsla; 3] {
     ]
 }
 
-/// The plate and the button's box under it as one shape: a body `width` by `height` over a box
-/// `LIBRARY_BUTTON` by `FOOT_ROW` at its near side, with a curve taking the box's far side into
-/// the body's foot. While the body is growing its corners are as round as it has room for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Outline {
     width: f32,
     height: f32,
-    /// The body's top corners and its far bottom one.
     top: f32,
     far: f32,
-    /// The curve from the body's foot into the box's far side.
     curve: f32,
 }
 
@@ -149,10 +113,8 @@ impl Outline {
         }
     }
 
-    /// Its line, `inset` inside its edge, from `origin`, the body's top near corner.
     fn trace(&self, path: &mut PathBuilder, origin: Point<Pixels>, inset: f32) {
         let at = |x: f32, y: f32| origin + point(px(x), px(y));
-        // A corner `radius` round at the edge, turning with the line or against it.
         let turn = |path: &mut PathBuilder, radius: f32, with: bool, to: Point<Pixels>| match radius
             > 0.
         {
@@ -194,14 +156,10 @@ impl Outline {
     }
 }
 
-/// How opaque the rows are when the plate is `open`: they come in over the second half of the way.
 fn rows_shown(open: f32) -> f32 {
     ((open - ROWS_FROM) / (1. - ROWS_FROM)).clamp(0., 1.)
 }
 
-/// Whether the plate lists a download: a finished one with a file, and one still coming, as a
-/// download that runs on shouldn't hide the files before it. A held one lists too, as nothing
-/// else says it's waiting to be kept or deleted.
 fn lists(download: &Download) -> bool {
     match download.state {
         DownloadState::Done => !download.path.is_empty(),
@@ -210,7 +168,6 @@ fn lists(download: &Download) -> bool {
     }
 }
 
-/// The downloads the plate lists, newest first.
 fn recent(downloads: &[Download]) -> Vec<u64> {
     let mut files: Vec<_> = downloads.iter().filter(|each| lists(each)).collect();
     files.sort_by(|a, b| b.started.total_cmp(&a.started));
@@ -218,7 +175,6 @@ fn recent(downloads: &[Download]) -> Vec<u64> {
     files.iter().map(|each| each.id).collect()
 }
 
-/// How far a download still coming has got, 0 to 1, if its size is known and it isn't held.
 pub(super) fn progress(download: &Download) -> Option<f32> {
     let coming = matches!(
         download.state,
@@ -228,9 +184,6 @@ pub(super) fn progress(download: &Download) -> Option<f32> {
         .then(|| (download.received as f32 / download.total as f32).clamp(0., 1.))
 }
 
-/// A number of a unit as the plate writes it: whole from 10 up and with one decimal under it, so
-/// a small one still moves as its file comes, but never a decimal that is nought. One that rounds
-/// up to 10 is written whole.
 fn amount(of: f64) -> String {
     let tenths = (of * 10.).round();
     match tenths {
@@ -240,9 +193,6 @@ fn amount(of: f64) -> String {
     }
 }
 
-/// How much of a download has come, beside its bar, where the Library's words for it don't fit:
-/// both sizes in the whole one's unit, said once ("48 of 122 MB", "1.2 of 4.8 GB"). Kilobytes
-/// and bytes are always whole.
 pub(super) fn come(received: i64, total: i64) -> String {
     if total <= 0 {
         return bytes(received);
@@ -261,8 +211,6 @@ pub(super) fn come(received: i64, total: i64) -> String {
     )
 }
 
-/// The glyph on the tile of a file with no picture: a page, or the warning triangle for one the
-/// browser holds until it's kept or deleted.
 pub(super) fn tile_glyph(download: &Download) -> &'static str {
     match download.held {
         true => "icons/triangle-alert.svg",
@@ -270,9 +218,6 @@ pub(super) fn tile_glyph(download: &Download) -> &'static str {
     }
 }
 
-/// What a row says under its file's name: a held one and a finished one as their rows in the
-/// Library's Downloads do, and one still coming how much of it has. A paused one's bar says how
-/// far it got, and "Paused" with the sizes doesn't fit beside it.
 fn detail(download: &Download) -> SharedString {
     match download.state {
         _ if download.held => "May harm your computer".into(),
@@ -285,9 +230,6 @@ fn detail(download: &Download) -> SharedString {
     }
 }
 
-/// How long ago `started` is at `now`, in milliseconds since the Unix epoch, in words, with
-/// `today` the start of today in the user's calendar: "just now", minutes, hours, "yesterday",
-/// days, weeks, then the date.
 pub(super) fn age(started: f64, now: f64, today: f64) -> String {
     let ago = (now - started).max(0.);
     let count = |unit: f64, name: &str| match (ago / unit).floor() as i64 {
@@ -305,10 +247,7 @@ pub(super) fn age(started: f64, now: f64, today: f64) -> String {
     }
 }
 
-/// The day `at`, before `today`, falls on in the user's calendar, as "Sep 12", with the year if
-/// it isn't this year's.
 fn date(at: f64, today: f64) -> String {
-    // Local midnight is within 12 hours of UTC's on the same date in all but the furthest zones.
     let today_day = (today / DAY).round() as i64;
     let back = ((today - at) / DAY).ceil().max(0.) as i64;
     let (year, month, day) = civil(today_day - back);
@@ -319,8 +258,6 @@ fn date(at: f64, today: f64) -> String {
     }
 }
 
-/// The year, month and day `days` after 1 January 1970, in the Gregorian calendar (Howard
-/// Hinnant's `civil_from_days`).
 fn civil(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -340,8 +277,6 @@ pub(super) fn now() -> f64 {
 }
 
 impl Shell {
-    /// The pointer came onto the Library button, or the plate, or left. It leaves one as it comes
-    /// onto the other in the same move, in either order, so what that means waits for both.
     pub(super) fn hover_recent_downloads(
         &mut self,
         plate: bool,
@@ -356,19 +291,12 @@ impl Shell {
         cx.defer_in(window, |shell, _, cx| shell.settle_recent_downloads(cx));
     }
 
-    /// Opens the plate once the pointer has rested on the button, keeps it while the pointer is on
-    /// the button or it, and folds it back once it's on neither. The rest is one timer, started as
-    /// the pointer comes and dropped as it leaves: nothing here runs while the pointer is elsewhere.
     pub(super) fn settle_recent_downloads(&mut self, cx: &mut Context<Self>) {
-        // A row's menu takes the pointer from the plate as it comes on screen over it, and the
-        // plate stays while it's open, as the reveal does, for it to act on. It settles as the
-        // menu closes.
         if self.menu_open {
             return;
         }
         let recent = &self.recent_downloads;
         if recent.over_plate && !recent.going && !recent.rows.is_empty() {
-            // check.sh reads this line, which says the pointer keeps it.
             log!("browser: recent downloads under the pointer");
         }
         if !recent.over_button && !(recent.over_plate && !recent.going) {
@@ -376,7 +304,6 @@ impl Shell {
             return self.hide_recent_downloads(cx);
         }
         if !recent.rows.is_empty() {
-            // Back on the button as it folds, it grows again from where it is.
             if recent.going {
                 self.turn_recent_downloads(false, cx);
             }
@@ -396,15 +323,12 @@ impl Shell {
         }));
     }
 
-    /// Whether the plate can open: the sidebar is still, docked or out in the reveal, with the
-    /// Library closed.
     fn recent_downloads_can_show(&self) -> bool {
         let still = self.sidebar_motion.is_none() && self.library.is_none();
         let shown = !self.sidebar_hidden || self.revealed;
         still && shown && !self.page_fullscreen && self.recent_downloads.over_button
     }
 
-    /// Lists the newest downloads, if there are any, and asks for the pictures it hasn't yet.
     fn open_recent_downloads(&mut self, cx: &mut Context<Self>) {
         if !self.recent_downloads_can_show() {
             return;
@@ -419,15 +343,11 @@ impl Shell {
         recent.turned = None;
         recent.from = 0.;
         recent.settled = false;
-        // The plate lists the download the bin holds.
         self.bin_leaves(cx);
         self.ask_download_previews(cx);
         cx.notify();
     }
 
-    /// Asks once for the picture of each listed file that has finished and whose name says it's an
-    /// image or a video: one still coming has no file to look at yet, and any other file's tile
-    /// shows the page glyph.
     fn ask_download_previews(&mut self, cx: &mut Context<Self>) {
         let path = |id: u64| {
             let each = self.downloads.iter().find(|each| each.id == id)?;
@@ -444,14 +364,12 @@ impl Shell {
         }
     }
 
-    /// Folds the plate back, from where it is, if it shows.
     pub(super) fn hide_recent_downloads(&mut self, cx: &mut Context<Self>) {
         if !self.recent_downloads.rows.is_empty() && !self.recent_downloads.going {
             self.turn_recent_downloads(true, cx);
         }
     }
 
-    /// Takes the plate away at once, as what it shows over goes.
     pub(super) fn recent_downloads_gone(&mut self, cx: &mut Context<Self>) {
         let recent = &mut self.recent_downloads;
         recent.wait = None;
@@ -460,12 +378,10 @@ impl Shell {
             return;
         }
         recent.rows.clear();
-        // check.sh waits for this line.
         log!("browser: recent downloads hidden");
         cx.notify();
     }
 
-    /// Turns the plate toward folding back, or growing, from as far open as it is.
     fn turn_recent_downloads(&mut self, going: bool, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         let from = self.recent_downloads_open(now, cx);
@@ -476,13 +392,10 @@ impl Shell {
             recent.over_plate = false;
         }
         recent.from = from;
-        // Now, or from the first frame if none has been drawn yet.
         recent.turned = recent.turned.map(|_| now);
         cx.notify();
     }
 
-    /// How far open the plate is at `now` on the executor's clock, which a test moves on. Under
-    /// Reduce Motion it's where it's going at once: it appears and goes.
     fn recent_downloads_open(&self, now: Instant, cx: &gpui::App) -> f32 {
         let recent = &self.recent_downloads;
         if crate::motion::still(cx) {
@@ -494,7 +407,6 @@ impl Shell {
         opened(recent.going, recent.from, t)
     }
 
-    /// The downloads changed: the plate keeps those still listed, and goes with none.
     pub(super) fn recent_downloads_changed(&mut self, cx: &mut Context<Self>) {
         if self.recent_downloads.rows.is_empty() {
             return;
@@ -503,16 +415,12 @@ impl Shell {
         (self.recent_downloads.rows)
             .retain(|id| downloads.iter().any(|each| each.id == *id && lists(each)));
         if self.recent_downloads.rows.is_empty() {
-            // check.sh waits for this line.
             log!("browser: recent downloads hidden");
         }
         self.ask_download_previews(cx);
-        // A row still coming shows its bytes, which change with each report, and only while the
-        // pointer keeps the plate.
         cx.notify();
     }
 
-    /// The preview `Browser::file_preview` asked for.
     pub fn set_download_preview(
         &mut self,
         id: u64,
@@ -528,9 +436,6 @@ impl Shell {
         }
     }
 
-    /// Steps the plate's motion for a frame, and once it's done, says so, and lets the plate go if
-    /// it folded. With the plate shut it returns at once, so a tab switch or a launch asks for no
-    /// frame here.
     pub(super) fn step_recent_downloads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.recent_downloads.rows.is_empty() || self.recent_downloads.settled {
             return;
@@ -545,7 +450,6 @@ impl Shell {
         let recent = &mut self.recent_downloads;
         recent.settled = true;
         recent.from = end;
-        // check.sh waits for these lines, logged with the frame that ends the motion.
         if recent.going {
             recent.rows.clear();
             log!("browser: recent downloads hidden");
@@ -554,8 +458,6 @@ impl Shell {
         }
     }
 
-    /// The plate where it's all open: as wide as the sidebar's rows, and as tall as its heading
-    /// and rows inside its padding.
     fn recent_downloads_size(&self) -> (f32, f32) {
         let rows = self.recent_downloads.rows.len() as f32;
         (
@@ -564,10 +466,6 @@ impl Shell {
         )
     }
 
-    /// The plate, drawn by the sidebar inside its own bounds, under the Library button: a menu's
-    /// shadow, then the plate and the button's own box as one shape in its fill with its line
-    /// along the whole of it, and the body with what it lists, growing upward from the box. While
-    /// it shows it takes the tab list's pointer.
     pub(super) fn recent_download_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let recent = &self.recent_downloads;
         if recent.rows.is_empty() || self.page_fullscreen {
@@ -577,7 +475,6 @@ impl Shell {
         let open = self.recent_downloads_open(cx.background_executor().now(), cx);
         let (size, shown) = (grown(open), rows_shown(open));
         let tone = self.palette.tone;
-        // The window's look at its foot, where the plate lies.
         let fill = plate(tone, self.window_fill());
         let rim = Hsla::from(rgba(match tone {
             Tone::Dark => crate::tokens::floating::RIM,
@@ -603,7 +500,6 @@ impl Shell {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(heading_ink)
             .child("Downloads");
-        // The body's box, which the shadow lies under and what it lists is cut to.
         let boxed = || {
             div()
                 .absolute()
@@ -615,7 +511,6 @@ impl Shell {
                 .rounded_tr(px(outline.top))
                 .rounded_br(px(outline.far))
         };
-        // What floats' shadows, which come with the plate as the shape does.
         let shadows: Vec<_> = (crate::elevation::menu_shadow().into_iter())
             .map(|shadow| BoxShadow {
                 color: shadow.color.opacity(size),
@@ -623,8 +518,6 @@ impl Shell {
             })
             .collect();
         let shadow = boxed().shadow(shadows);
-        // One shape, so the fill has no seam where the body meets the box and the line runs
-        // round both: GPUI's borders follow one box each.
         let shape = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
@@ -655,7 +548,6 @@ impl Shell {
                     },
                 ))
             })
-            // Laid out as it is all open, from its top: the body shows as much as it has grown.
             .child(
                 div()
                     .absolute()
@@ -677,9 +569,6 @@ impl Shell {
         ]
     }
 
-    /// A row: the file's picture, or the page glyph on a tile, then its name over how much of it
-    /// has come, with a bar while it's coming, or its size and where it's from; and while the
-    /// plate shows, what its row in the Library does.
     fn recent_row(&self, id: u64, live: bool, cx: &mut Context<Self>) -> AnyElement {
         let Some(download) = self.downloads.iter().find(|each| each.id == id) else {
             return div().flex_none().h(px(t::ROW)).into_any_element();
@@ -806,8 +695,6 @@ mod tests {
     use crate::tokens::shell::recent_downloads::motion::{FOLD, GROW, ROWS_FROM};
     use crate::tokens::shell::{FOOT_ROW, LIBRARY_BUTTON};
 
-    /// Ages count minutes, hours, then yesterday, days and weeks, and past four weeks give the
-    /// date, with its year if it isn't this one's.
     #[test]
     fn ages_say_how_long_ago_in_words() {
         let now = 1_790_000_000_000.;
@@ -827,19 +714,15 @@ mod tests {
         assert_eq!(ago(WEEK + DAY), "1 week ago");
         assert_eq!(ago(4. * WEEK + 6. * DAY), "4 weeks ago");
 
-        // 26 October 2026, at midnight in UTC+2.
         let today = 1_792_965_600_000.;
         let at = |date: f64| age(date, today + 9. * HOUR, today);
-        // 7 September, in the evening, and the first minute of that day.
         assert_eq!(at(today - 49. * DAY + 20. * HOUR), "Sep 7");
         assert_eq!(at(today - 49. * DAY + MINUTE), "Sep 7");
         assert_eq!(at(today - 50. * DAY + HOUR), "Sep 6");
-        // 31 December 2025, a leap of years and months back.
         assert_eq!(at(today - 299. * DAY + HOUR), "Dec 31, 2025");
         assert_eq!(at(today - 300. * DAY + 23. * HOUR), "Dec 30, 2025");
     }
 
-    /// A finished download `id`, started `ago` milliseconds back.
     fn done(id: u64, ago: f64) -> Download {
         Download {
             id,
@@ -880,13 +763,11 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// A frame drawn, which steps the plate's motion.
     fn frame(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         shell.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
     }
 
-    /// The downloads listed, newest first, and whether the plate is folding back.
     fn rows(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Vec<u64>, bool) {
         shell.read_with(cx, |shell, _| {
             let recent = &shell.recent_downloads;
@@ -894,8 +775,6 @@ mod tests {
         })
     }
 
-    /// The middle of the Library button, and of row `index` of the `count` the plate lists, the
-    /// newest at its top; and a point over the page, on neither.
     fn button(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (f32, f32) {
         let height = shell.read_with(cx, |shell, _| f32::from(shell.viewport.height));
         (
@@ -921,9 +800,6 @@ mod tests {
 
     const AWAY: (f32, f32) = (400., 300.);
 
-    /// The plate opens only once the pointer has rested on the button, and a pointer passing over
-    /// it starts nothing that outlives its leaving. With no downloads, or only ones that were
-    /// cancelled or failed, it doesn't open at all.
     #[gpui::test]
     fn the_plate_opens_after_the_rest_and_never_with_none(cx: &mut TestAppContext) {
         let (shell, cx, _) = window(cx);
@@ -975,11 +851,6 @@ mod tests {
         assert!(!waits(cx), "the rest is one shot");
     }
 
-    /// It lists the last four downloads and nothing else, newest first whatever order the core
-    /// gives them in: those still coming and a held one among the finished, none that was
-    /// cancelled, and none of the Library's captures. It asks once for the picture of each
-    /// finished file that is one, and for a running one's once it has finished. A click on the
-    /// button still opens the Library where it was, and takes the plate away at once.
     #[gpui::test]
     fn the_plate_lists_the_last_four_downloads_newest_first(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx);
@@ -1028,7 +899,6 @@ mod tests {
             .collect();
         assert_eq!(asked, ["file preview 5"], "only the finished picture's");
 
-        // The running one finishing keeps its row and gets its picture.
         let mut finished = shell.read_with(cx, |shell, _| shell.downloads.clone());
         let clip = finished.iter_mut().find(|each| each.id == 9).unwrap();
         clip.state = DownloadState::Done;
@@ -1040,7 +910,6 @@ mod tests {
             .collect();
         assert_eq!(previews, ["file preview 9"]);
 
-        // A later rest asks for none again.
         shell.update(cx, |shell, cx| shell.recent_downloads_gone(cx));
         move_to(cx, AWAY);
         move_to(cx, at);
@@ -1063,8 +932,6 @@ mod tests {
         assert!(open && archive, "a click opens the Library where it was");
     }
 
-    /// A click on the button opens the Library with no plate up too: before the rest is over,
-    /// which the click ends, and with nothing to list.
     #[gpui::test]
     fn a_click_on_the_button_opens_the_library_with_no_plate_up(cx: &mut TestAppContext) {
         let (shell, cx, _) = window(cx);
@@ -1081,8 +948,6 @@ mod tests {
         );
     }
 
-    /// The plate stays as the pointer crosses from the button onto it, folds back once the pointer
-    /// is on neither, grows again from the button while it folds, and is gone when its fold ends.
     #[gpui::test]
     fn the_plate_stays_under_the_pointer_and_folds_back_as_it_leaves(cx: &mut TestAppContext) {
         let (shell, cx, _) = window(cx);
@@ -1099,7 +964,6 @@ mod tests {
             "it's open after its growth"
         );
 
-        // Up from the button onto the plate's foot, then its rows, the oldest and the newest.
         move_to(cx, (at.0, at.1 - FOOT_ROW / 2. - 2.));
         assert_eq!(rows(&shell, cx), (vec![2, 1], false), "its foot keeps it");
         let (oldest, newest) = (row(&shell, cx, 2, 1), row(&shell, cx, 2, 0));
@@ -1113,7 +977,6 @@ mod tests {
             (vec![2, 1], true),
             "it folds with the pointer on neither"
         );
-        // Folding, it takes no pointer: only the button brings it back.
         move_to(cx, newest);
         assert!(rows(&shell, cx).1);
         move_to(cx, at);
@@ -1138,9 +1001,6 @@ mod tests {
         );
     }
 
-    /// A right-click on a row shows its menu, which takes the pointer as it comes on screen over
-    /// the plate, and the plate stays while it's open for it to act on, then folds back once it
-    /// closes with the pointer on neither it nor the button.
     #[gpui::test]
     fn the_plate_stays_under_a_rows_menu(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx);
@@ -1179,9 +1039,6 @@ mod tests {
         );
     }
 
-    /// A download running alone lists, and so does a held one, which Chrome keeps running until
-    /// it's kept or deleted, whose row's click offers Keep and Delete, as its row in the Library
-    /// does.
     #[gpui::test]
     fn the_plate_lists_a_held_download_whose_row_offers_keep_and_delete(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx);
@@ -1216,7 +1073,6 @@ mod tests {
         assert_eq!(titles, ["Keep", "Delete"]);
     }
 
-    /// Under Reduce Motion the plate appears, open, after the same rest, and goes at once.
     #[gpui::test]
     fn under_reduce_motion_the_plate_appears_and_goes(cx: &mut TestAppContext) {
         let (shell, cx, _) = window(cx);
@@ -1237,15 +1093,11 @@ mod tests {
         frame(&shell, cx);
         assert!(shell.read_with(cx, |shell, _| shell.recent_downloads.settled));
 
-        // No clock moves between the pointer leaving and the plate being gone.
         move_to(cx, AWAY);
         frame(&shell, cx);
         assert!(rows(&shell, cx).0.is_empty(), "it goes at once");
     }
 
-    /// It grows from the button over GROW and folds back over FOLD, each from as far open as it is
-    /// when it turns; its size leaves the button fast and settles, and its rows come in over the
-    /// second half of the way.
     #[test]
     fn the_plate_grows_out_of_the_button_and_folds_back() {
         let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
@@ -1255,7 +1107,6 @@ mod tests {
         assert_eq!(opened(true, 1., 0.), 1.);
         assert!(close(opened(true, 1., FOLD / 2.), 0.5));
         assert_eq!(opened(true, 1., FOLD * 2.), 0.);
-        // Turned half open: a quarter of either way on from there.
         assert!(close(opened(false, 0.5, GROW / 4.), 0.75));
         assert!(close(opened(true, 0.5, FOLD / 4.), 0.25));
         assert!(FOLD < GROW, "it folds back faster than it grows");
@@ -1270,8 +1121,6 @@ mod tests {
         assert_eq!(rows_shown(1.), 1.);
     }
 
-    /// A file with no picture has a page on its tile, and one the browser holds the warning
-    /// triangle, so the row that asks something of the user is told from the rest before it's read.
     #[test]
     fn a_held_files_tile_wears_the_warning_triangle() {
         let mut download = done(1, HOUR);
@@ -1282,10 +1131,6 @@ mod tests {
         assert_eq!(tile_glyph(&download), "icons/triangle-alert.svg");
     }
 
-    /// A row says what its row in the Library's Downloads does, but one still coming, whose words
-    /// there don't fit beside its bar: both sizes in the whole one's unit, said once, each whole
-    /// from 10 up and with one decimal under it, never a nought after the point, and kilobytes
-    /// and bytes always whole.
     #[test]
     fn a_row_says_how_much_has_come_in_one_unit() {
         for (received, total, says) in [
@@ -1330,11 +1175,6 @@ mod tests {
         assert_eq!(detail(&download), "May harm your computer");
     }
 
-    /// What the plate says reads on it, the floating fill over the sidebar, in both looks: a name
-    /// at 7:1, and its detail and the heading, small text both, at the text's floor, as all of a
-    /// row is on the plate it wears under the pointer. The heading's ink is its token's there,
-    /// which no floor lifts. Over a theme the sidebar's own look is another colour, and the floors
-    /// hold where it's as dark and as light as a colour can be.
     #[test]
     fn the_plates_text_reads_on_its_fill() {
         let mut short = Vec::new();
@@ -1373,9 +1213,6 @@ mod tests {
         assert!(short.is_empty(), "{}", short.join("\n"));
     }
 
-    /// The plate's corners are a panel's once it's open, and never rounder than it has room for
-    /// on the way: none while it's no bigger than the button, and the curve into the button's
-    /// side never past the middle of what runs on beyond it.
     #[test]
     fn the_outlines_corners_fit_the_plate_as_it_grows() {
         let open = Outline::of(224., 200.);

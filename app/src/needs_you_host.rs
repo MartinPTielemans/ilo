@@ -1,7 +1,3 @@
-//! The needs' host (browser::needs_you): the count and the notifications through the platform
-//! layer, and a notification's click, which brings the regular window in front forward and opens
-//! the task's card there, as a click on the card does.
-
 use super::*;
 
 pub(crate) struct NeedsYou;
@@ -21,8 +17,6 @@ impl browser::needs_you::Host for NeedsYou {
     }
 
     fn key_space(&self, cx: &App) -> Option<u64> {
-        // The window first is the browser window last made key; on the Mac it's asked whether it
-        // still is, as Settings or a panel may be key over it.
         let window = WINDOWS.with_borrow(|windows| windows.first().cloned())?;
         #[cfg(target_os = "macos")]
         if !unsafe { platform::host_window_is_key(window.ui_view) } {
@@ -50,7 +44,6 @@ fn c_string(text: &str) -> CString {
     CString::new(text.replace('\0', "")).unwrap_or_default()
 }
 
-/// Starts following the tasks' needs, with the clicks on their notifications.
 pub(crate) fn start(cx: &mut App) {
     browser::needs_you::open(Rc::new(NeedsYou), cx);
     #[cfg(not(target_os = "linux"))]
@@ -66,7 +59,6 @@ extern "C" fn clicked(id: u64) {
     update_app_later(move |cx| open_clicked(id, cx));
 }
 
-/// Notification `id`'s click: its task's card, in the regular window in front, brought forward.
 fn open_clicked(id: u64, cx: &mut App) {
     let Some(agent) = browser::needs_you::clicked(id, cx) else {
         return;
@@ -83,8 +75,6 @@ fn show_needed(window: BrowserWindow, agent: SharedString, cx: &mut App) {
     update_window_in(window.id, cx, |shell, cx| shell.show_needed_task(agent, cx));
 }
 
-/// The Mac driver's `needsyou`: a click on task `agent`'s notification, the app already in front,
-/// as a check can't click macOS's banner.
 #[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 pub extern "C" fn browser_drive_needs_you_clicked(agent: *const c_char) {
@@ -101,7 +91,6 @@ pub extern "C" fn browser_drive_needs_you_clicked(agent: *const c_char) {
     });
 }
 
-/// Linux's, over D-Bus: the desktop's notification server, or the portal's in a Flatpak.
 #[cfg(target_os = "linux")]
 mod desktop {
     use std::cell::RefCell;
@@ -139,7 +128,6 @@ mod desktop {
         };
         cx.spawn(async move |_| {
             let posted = desktop.notify(id, &title, &body).await;
-            // check.sh reads this line.
             match posted {
                 Ok(()) => log!("browser: needs you posted {id}"),
                 Err(error) => log!("browser: needs you posted {id}: {error}"),

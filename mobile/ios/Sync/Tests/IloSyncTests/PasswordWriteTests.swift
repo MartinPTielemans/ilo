@@ -1,32 +1,21 @@
-// A login the phone saves, and a password it changes: named and written as the account's
-// computers do it, sent when the server is reached, and read back as a computer takes one.
-
 import Foundation
 import XCTest
 
 @testable import IloSync
 
 final class PasswordWriteCodecTests: XCTestCase {
-  // base/strings/escape.cc's EscapePath, by its kPathCharmap.
   func testEscapesAsChromiumsEscapePath() {
     XCTAssertEqual(PasswordTag.escapePath("https://example.org/"), "https%3A//example.org/")
     XCTAssertEqual(PasswordTag.escapePath("http://example.org:8080/a b"), "http%3A//example.org%3A8080/a%20b")
-    // Every byte it writes as "%XX", in capitals.
     XCTAssertEqual(
       PasswordTag.escapePath(" \"#%:<>?[\\]^`{|}"), "%20%22%23%25%3A%3C%3E%3F%5B%5C%5D%5E%60%7B%7C%7D")
     XCTAssertEqual(PasswordTag.escapePath("\u{01}\u{1f}\u{7f}"), "%01%1F%7F")
     XCTAssertEqual(PasswordTag.escapePath("zoë"), "zo%C3%AB")
-    // And what it leaves.
     let plain = "!$&'()*+,-./0129;=@AZ_az~"
     XCTAssertEqual(PasswordTag.escapePath(plain), plain)
     XCTAssertEqual(PasswordTag.escapePath(""), "")
   }
 
-  // A login a desktop ilo saved, in a made-up account on a server of this Mac's that is long
-  // gone (the interop run of 2026-11-18: the desktop typed a made-up login into a page of its
-  // own and took its own offer to save it). Its secret, the five things a computer names a
-  // password by as its entity had them once decrypted, and the client tag hash the server kept
-  // for it: what the desktop's own Chromium made of them, through ilo's key.
   func testNamesALoginAsADesktopDid() throws {
     let secret = try XCTUnwrap(
       Bytes(hex: "87354b92d368a44c39e400798c31a7fed9856eee6829d48b3f42b99467ffc623"))
@@ -35,14 +24,12 @@ final class PasswordWriteCodecTests: XCTestCase {
         secret: secret, origin: "http://127.0.0.1:49154/p/login.html", usernameElement: "username",
         username: "interop-user@example.test", passwordElement: "password", realm: "http://127.0.0.1:49154/"),
       "G/wMVXw1sne7tBOwjaH6VTDfKII=")
-    // Another account's secret, or another username, is another name.
     XCTAssertNotEqual(
       PasswordTag.hash(
         secret: Bytes(repeating: 7, count: 32), origin: "http://127.0.0.1:49154/p/login.html",
         usernameElement: "username", username: "interop-user@example.test", passwordElement: "password",
         realm: "http://127.0.0.1:49154/"),
       "G/wMVXw1sne7tBOwjaH6VTDfKII=")
-    // The phone's own: the site for the page, and no field names.
     XCTAssertEqual(
       PasswordTag.hash(secret: secret, realm: "https://example.org/", username: "pat"),
       PasswordTag.hash(
@@ -67,7 +54,6 @@ final class PasswordWriteCodecTests: XCTestCase {
     }
   }
 
-  // The fields, and their order, of the data the same desktop wrote for the login above.
   func testANewLoginIsWrittenAsADesktopWritesOne() throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let data = PasswordData.new(realm: "https://example.org/", username: "pat", password: "made-up-pass", at: now)
@@ -77,7 +63,6 @@ final class PasswordWriteCodecTests: XCTestCase {
     XCTAssertEqual(fields.last(3)?.string, "https://example.org/")
     XCTAssertEqual(fields.last(5)?.string, "")
     XCTAssertEqual(fields.last(7)?.string, "")
-    // Microseconds since 1601.
     XCTAssertEqual(PasswordData.time(Date(timeIntervalSince1970: 0)), 11_644_473_600_000_000)
     let time = UInt64(PasswordData.time(now))
     XCTAssertEqual(fields.last(11)?.varint, time)
@@ -98,14 +83,12 @@ final class PasswordWriteCodecTests: XCTestCase {
       password: "old-made-up", element: "email", used: 5)
     for field in try XCTUnwrap(protoFields(written)) { known.field(field) }
     XCTAssertEqual(known.bytes, written)
-    // Fields of a Chromium to come, of each kind the wire has.
     known.int(90, -4)
     known.field(ProtoField(number: 91, value: .fixed64(0x0102_0304_0506_0708)))
     known.field(ProtoField(number: 92, value: .fixed32(0x0a0b_0c0d)))
     known.field(ProtoField(number: 93, value: .group([0x08, 0x01])))
     known.string(94, "kept")
     let before = try XCTUnwrap(protoFields(known.bytes))
-    // The login's notes, and an issue found with its old password.
     var data = ProtoWriter()
     for field in before where field.number != 19 && field.number != 22 { data.field(field) }
     data.message(19) { $0.message(1) { $0.int(1, 5) } }
@@ -117,7 +100,6 @@ final class PasswordWriteCodecTests: XCTestCase {
     XCTAssertEqual(after.last(18)?.varint, UInt64(PasswordData.time(now)))
     XCTAssertEqual(after.last(20)?.varint, UInt64(PasswordData.time(now)))
     XCTAssertNil(after.last(19))
-    // Everything else as it was, the notes and what this ilo doesn't know among it.
     let rest: ([ProtoField]) -> [ProtoField] = { $0.filter { ![8, 18, 19, 20].contains($0.number) } }
     XCTAssertEqual(rest(after), rest(try XCTUnwrap(protoFields(data.bytes))))
     XCTAssertEqual(after.filter { $0.number == 8 }.count, 1)
@@ -126,7 +108,6 @@ final class PasswordWriteCodecTests: XCTestCase {
     XCTAssertNil(PasswordData.changed([0xff, 0xff, 0xff], password: "x", at: now))
   }
 
-  // CommitContributionImpl::PopulateCommitProto, after EncryptPasswordSpecificsData.
   func testAPasswordsCommitEntry() throws {
     let key = NigoriTests.pbkdf2Key
     let keys = Keybag(keys: [key.name: key], defaultName: key.name)
@@ -146,7 +127,6 @@ final class PasswordWriteCodecTests: XCTestCase {
     XCTAssertEqual(own.map(\.number), [1, 5])
     XCTAssertEqual(own[0].bytes.flatMap(EncryptedData.init).flatMap(keys.decrypt), data)
     XCTAssertEqual(own[1].bytes.flatMap(EncryptedData.init).flatMap(keys.decrypt), [])
-    // The package's own reader takes it for a password.
     let update = try XCTUnwrap(SyncUpdate(writer.bytes))
     XCTAssertTrue(update.isPassword)
     XCTAssertFalse(update.isSpace)
@@ -182,7 +162,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     var account: Account { phone.account }
   }
 
-  /// An account a computer set up, and a phone signed in to it with its words.
   @MainActor
   private func setUp(_ name: String, logins: [Bytes] = []) async throws -> Setup {
     let server = try Self.running ?? TestServer()
@@ -223,21 +202,18 @@ final class PasswordWriteSyncTests: XCTestCase {
     }
     let before = Date()
     try account.save(username: "new-user-41c7", password: "new-pass-88e2", on: site)
-    // It fills on this phone at once, and there's nothing left to offer.
     let logins = account.logins(for: site)
     XCTAssertEqual(logins.map(\.username), ["new-user-41c7"])
     XCTAssertEqual(try account.password(for: logins[0]), "new-pass-88e2")
     XCTAssertEqual(account.saving(username: "new-user-41c7", password: "new-pass-88e2", on: site), .none)
     XCTAssertEqual(account.saving(username: "new-user-41c7", password: "another-pass-0d", on: site), .update)
     XCTAssertEqual(account.saving(username: "other-user-5a", password: "new-pass-88e2", on: site), .save)
-    // Saving what's saved does nothing.
     let waiting = account.state.passwordWrites
     try account.save(username: "new-user-41c7", password: "new-pass-88e2", on: site)
     XCTAssertEqual(account.state.passwordWrites, waiting)
     await settled(account)
     XCTAssertNil(account.problem)
 
-    // The account has it, as a computer takes one: under the name it would give it itself.
     let all = try await setup.computer.passwords()
     XCTAssertEqual(all.count, 1)
     let saved = try XCTUnwrap(all.values.first)
@@ -249,11 +225,9 @@ final class PasswordWriteSyncTests: XCTestCase {
     XCTAssertEqual(protoFields(saved.data)?.last(3)?.string, realm)
     XCTAssertEqual(account.state.passwords?[logins[0].id]?.id, saved.id)
     XCTAssertEqual(account.state.passwords?[logins[0].id]?.version, saved.version)
-    // And the phone still fills it, from what the account has now.
     XCTAssertEqual(account.logins(for: site), logins)
     XCTAssertEqual(try account.password(for: logins[0]), "new-pass-88e2")
 
-    // Another of the account's phones reads it, by the reader that reads a computer's.
     let other = Phone()
     try await other.signIn(setup.computer.email, on: try XCTUnwrap(Self.running))
     try await other.account.enterRecoveryWords(setup.computer.words)
@@ -263,11 +237,9 @@ final class PasswordWriteSyncTests: XCTestCase {
     XCTAssertEqual(other.account.saving(username: "new-user-41c7", password: "new-pass-88e2", on: site), .none)
     other.end()
 
-    // Nothing of it in the saved state, before or after.
     let file = String(decoding: try XCTUnwrap(setup.phone.store.load()), as: UTF8.self)
     for plain in ["new-user-41c7", "new-pass-88e2", "shop.example.org"] { XCTAssertFalse(file.contains(plain), plain) }
 
-    // A password with no username is one too, and another login of the site.
     try account.save(username: "", password: "nameless-pass-3b", on: site)
     await settled(account)
     XCTAssertEqual(Set(account.logins(for: site).map(\.username)), ["new-user-41c7", ""])
@@ -279,7 +251,6 @@ final class PasswordWriteSyncTests: XCTestCase {
 
   @MainActor
   func testAChangedPasswordChangesTheComputersLogin() async throws {
-    // As a computer saved it from a page's form, used since, with notes.
     var data = ProtoWriter()
     let written = try XCTUnwrap(
       protoFields(
@@ -289,7 +260,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     for field in written where field.number != 19 && field.number != 22 { data.field(field) }
     data.message(19) { $0.message(1) { $0.int(1, 5) } }
     data.message(22) { $0.message(1) { $0.string(2, "a made-up note") } }
-    // The same username once more, as an older form saved it and nobody used since.
     let older = passwordData(
       realm: realm, origin: realm + "old", username: "known-user-7d", password: "older-pass-2c", element: "user", used: 10)
     let setup = try await setUp("update", logins: [data.bytes, older])
@@ -308,8 +278,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     await settled(account)
     XCTAssertNil(account.problem)
 
-    // The same entity, changed: no second login of that name, and everything of it kept but
-    // the password, its times and the issue found with the old one.
     let all = try await setup.computer.passwords()
     XCTAssertEqual(all.count, 2)
     let after = try XCTUnwrap(all[name])
@@ -324,7 +292,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     XCTAssertGreaterThan(after.form.used, before.form.used)
     XCTAssertEqual(all[try setup.computer.name(of: older)]?.form.password, "older-pass-2c")
 
-    // The computer changes it again, and the phone has that.
     let theirs = try XCTUnwrap(PasswordData.changed(after.data, password: "desk-pass-40b", at: Date()))
     let answer = try await setup.computer.save(login: theirs)
     XCTAssertEqual(answer.result, .success)
@@ -342,7 +309,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     try account.save(username: "offline-user-9e", password: "offline-pass-c4", on: site)
     await eventually("the cycle gave up") { account.syncTask == nil }
     XCTAssertTrue(account.hasPasswordWrites)
-    // It fills meanwhile, and what waits is ciphertext.
     let logins = account.logins(for: site)
     XCTAssertEqual(logins.map(\.username), ["offline-user-9e"])
     XCTAssertEqual(try account.password(for: logins[0]), "offline-pass-c4")
@@ -351,7 +317,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     let none = try await setup.computer.passwords()
     XCTAssertTrue(none.isEmpty)
 
-    // The app ends and starts again before the server is back.
     setup.phone.end()
     let again = setup.phone.relaunched()
     defer {
@@ -383,8 +348,6 @@ final class PasswordWriteSyncTests: XCTestCase {
       return try await send()
     }
 
-    // A computer changes the login, its password and what it calls the page, between the
-    // phone's download and its commit: the phone's password goes on what the login is now.
     var theirs = ProtoWriter()
     for field in try XCTUnwrap(protoFields(data)) where field.number != 8 && field.number != 4 { theirs.field(field) }
     theirs.string(8, "desk-pass-b2")
@@ -401,7 +364,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     XCTAssertEqual(all[name]?.form.password, "phone-pass-c3")
     XCTAssertEqual(protoFields(try XCTUnwrap(all[name]).data)?.last(4)?.string, realm + "moved")
 
-    // A computer saved the very password meanwhile: there's nothing to send after all.
     let same = try XCTUnwrap(PasswordData.changed(try XCTUnwrap(all[name]).data, password: "both-pass-d4", at: Date()))
     account.meanwhile = { _ = try? await setup.computer.save(login: same) }
     try account.save(username: "shared-user-3f", password: "both-pass-d4", on: site)
@@ -409,12 +371,9 @@ final class PasswordWriteSyncTests: XCTestCase {
     XCTAssertNil(account.problem)
     let version = try await setup.computer.passwords()[name]?.version
     XCTAssertEqual(account.state.passwords?[name]?.version, version)
-    // The one commit the server refused, which is how the phone came to look.
     XCTAssertEqual(commits.all.count, 3)
     XCTAssertEqual(try account.password(for: account.logins(for: site)[0]), "both-pass-d4")
 
-    // A computer deletes the login while the phone's change waits: the user's save makes it
-    // again, the one login of that name.
     account.meanwhile = { _ = try? await setup.computer.save(login: same, deleted: true) }
     try account.save(username: "shared-user-3f", password: "again-pass-e5", on: site)
     await settled(account)
@@ -433,7 +392,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     account.wire = { request, send in
       guard isCommit(request) else { return try await send() }
       commits.add(request)
-      // The server takes it, and the answer is lost on the way.
       _ = try await send()
       throw ServerFailure.unreachable("lost")
     }
@@ -446,7 +404,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     }
     await account.refresh()
     await settled(account)
-    // The download brought the phone's own, so nothing was sent again.
     XCTAssertEqual(commits.all.count, 1)
     XCTAssertNil(account.problem)
     let all = try await setup.computer.passwords()
@@ -458,7 +415,6 @@ final class PasswordWriteSyncTests: XCTestCase {
 
   @MainActor
   func testWhatThePhoneNeverSaves() async throws {
-    // "Never save" for one site, said on a computer.
     let never = passwordData(realm: realm, origin: realm, username: "", password: "", blocked: true, element: "")
     let setup = try await setUp("never", logins: [never])
     let account = setup.account
@@ -469,7 +425,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     let elsewhere = URL(string: "https://other.example.org/")!
     XCTAssertEqual(account.saving(username: "any-user", password: "any-pass", on: elsewhere), .save)
 
-    // Something the phone can't read under the name a new login would get: never written over.
     let secret = setup.computer.secret
     let taken = PasswordTag.hash(secret: secret, realm: "https://other.example.org/", username: "taken-user")
     try await setup.computer.put(password: [0xff, 0xff, 0xff], tag: "taken", hash: taken)
@@ -478,7 +433,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     XCTAssertThrowsError(try account.save(username: "taken-user", password: "any-pass", on: elsewhere))
     XCTAssertFalse(account.hasPasswordWrites)
 
-    // A save the server refuses is dropped, and said.
     account.wire = { request, send in
       guard isCommit(request) else { return try await send() }
       return (refusedCommit(request), 200)
@@ -489,7 +443,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     XCTAssertEqual(account.logins(for: elsewhere), [])
     account.wire = nil
 
-    // A phone with no account, or without its words, saves nothing.
     let other = Phone()
     XCTAssertEqual(other.account.saving(username: "u", password: "p", on: site), .none)
     XCTAssertThrowsError(try other.account.save(username: "u", password: "p", on: site))
@@ -506,7 +459,6 @@ final class PasswordWriteSyncTests: XCTestCase {
     let data = passwordData(realm: realm, origin: realm + "login", username: "kept-user-8c", password: "kept-pass-01")
     let setup = try await setUp("earlier", logins: [data])
     let name = try setup.computer.name(of: data)
-    // As the ilo before this one saved its state: each password without the server's id.
     setup.phone.end()
     var state = try JSONDecoder().decode(SyncState.self, from: try XCTUnwrap(setup.phone.store.load()))
     XCTAssertNotNil(state.passwords?[name]?.id)
@@ -519,7 +471,6 @@ final class PasswordWriteSyncTests: XCTestCase {
       again.active = false
       again.closeRelay()
     }
-    // Saved before the download has come: it waits for the id, and goes with it.
     XCTAssertEqual(again.saving(username: "kept-user-8c", password: "next-pass-02", on: site), .update)
     try again.save(username: "kept-user-8c", password: "next-pass-02", on: site)
     await settled(again)

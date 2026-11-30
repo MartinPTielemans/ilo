@@ -1,12 +1,4 @@
 # check.sh runs this at 460.
-# Every Space switch, by ⌃1 and ⌃2 and by the Space button's menu, and every switch between a Space's
-# tabs by a click on its row, shows a page in the page area at every frame: the one it leaves until
-# the one it shows has drawn, and never the empty page area between them, for 60 to 230 ms on
-# GitHub's hosted Mac (#1438). A burst of the window's pictures (tools/window-frames.sh) looks at
-# the page area in each: one flat colour is no page. Its pages are never flat, the first striped and
-# the others one.html's and two.html's text on their backgrounds.
-# The pictures need the Mac's ScreenCaptureKit, check.sh's Xvfb or tools/headless.sh's sway session
-# on Linux, or a CI runner's screen on Windows; elsewhere the run says it can't take them.
 page="data:text/html,<title>ready</title><body style=\"margin:0;height:100vh;background:repeating-linear-gradient(45deg,%23cc3333 0 24px,%23ffffff 24px 48px)\">"
 serve
 log="$out/switch-frames.log"
@@ -41,8 +33,6 @@ second=$(grep '^browser: spaces' "$log" | tail -1 | cut -d' ' -f4)
 expect '^browser: field Space name has the keyboard$' "New Space's name didn't have the keyboard"
 send type frames
 send key return
-# The new Space shows no page, so ⌘T gives its resting bar the keyboard, which lights no plate for
-# New Tab (#4140): open_from_bar's steps without the plate's.
 before=$(today)
 resting_key t "new Space"
 send type "http://localhost:$port/two.html"
@@ -55,14 +45,11 @@ send key 1 ctrl
 expect "^browser: space $first in " "⌃1 didn't show the first Space"
 open_from_bar "http://localhost:$port/one.html"
 c=$tab
-# Today's rows, newest first: one.html's over the striped page's.
 [ "$(today)" = "$c $a" ] || fail "Today is \"$(today)\", not one.html's tab over the striped page's"
 
-# The page area, 16 in from the card's edges: past the sidebar's 228, and 10 from the window's
-# other sides.
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 mark() { echo "$(now) $*" >> "$marks"; }
-# shellcheck disable=SC2086 # numbers
+# shellcheck disable=SC2086
 ../tools/window-frames.sh "$pid" 120 "$stop" 244 26 $((width - 270)) $((height - 52)) \
   "$out/switch-flat" > "$frames" 2> "$out/switch-frames-capture.log" &
 capture=$!
@@ -84,9 +71,6 @@ if ! grep -q '^capturing' "$frames"; then
   esac
   fail "the window's pictures didn't start: $why"
 fi
-# Shows the Space named $1, whose id is $2, from the Space button's menu, which lists it among the
-# Spaces before New Space…, and waits for the button's mark to settle, which a click on the button
-# waits for after any switch. The menu's choosing is the switch the pictures look at.
 button_switch() {
   mark "$3"
   post click "$(sed -n 's/^browser: space button in window [0-9]* at //p' "$log" | tail -1)"
@@ -132,9 +116,6 @@ touch "$stop"
 wait "$capture" || fail "the window's pictures failed: $(tail -1 "$out/switch-frames-capture.log")"
 exec 3>&-
 quit
-# A picture shows the window at a moment between when it was asked for and when it came back, so it
-# goes with the last switch begun by when it came back: one taken across a switch's start, as a
-# blank there would be, is that switch's, and says how far each side of its start it reached.
 status=0
 python3 -I - "$marks" "$frames" > "$out/switch-frames-summary.txt" << 'PY' || status=$?
 import statistics, sys
@@ -180,8 +161,6 @@ for problem in problems:
     print("problem: " + problem)
 sys.exit(1 if problems else 0)
 PY
-# How long the core kept the page each switch left over the one it showed, from its lines: on the
-# Mac until that one's renderer had a frame on screen.
 awk '/^browser: switch keeps/ { kept++ }
   /^browser: switch let the page it left go after/ { after = after " " $(NF - 1) }
   /^browser: switch let the page it left go at the limit/ { limit++ }

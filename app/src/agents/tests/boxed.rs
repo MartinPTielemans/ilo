@@ -1,8 +1,3 @@
-//! Each run of Claude Code in its box (#4101), on a stand-in assistant in a profile folder of the
-//! test's own and a stand-in for the system's box, which says what it was asked for and can
-//! refuse: where it starts, that a change of level or a revoked folder ends nothing, that a box
-//! refused fails the run, where there's no box at all, and the sweep after a boxed run's end.
-
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -19,15 +14,11 @@ use crate::agents::tier::{self, Tier};
 use crate::agents::wall::leftovers::{SweepFailed, Swept};
 use crate::agents::wall::{Granted, Unavailable, Wall, WallFor, WallRefused};
 
-/// What the task was asked, as `Run::start` asks it.
 const ASKED: &str = "Find two seats to Lisbon for Saturday";
 
-/// The stand-in for the system's box: each box it was asked for, by its run's folder and config
-/// as names and whether the run keeps its conversation, and whether it refuses the next.
 #[derive(Default)]
 struct Boxes {
     asked: Rc<RefCell<Vec<(String, String, bool)>>>,
-    /// The assistant's home and `.claude.json` each box names.
     homes: Rc<RefCell<Vec<(PathBuf, Option<PathBuf>)>>>,
     refuses: Rc<Cell<bool>>,
 }
@@ -37,8 +28,6 @@ impl Boxes {
         let (asked, refuses) = (self.asked.clone(), self.refuses.clone());
         let homes = self.homes.clone();
         Rc::new(move |wall: &WallFor| {
-            // The system's box resolves every path its rules name, so the run's folder and its
-            // config's are there before it's asked for, in a profile no run has used yet too.
             assert!(
                 wall.task_dir.is_dir(),
                 "the run's folder is made before its box"
@@ -74,11 +63,8 @@ fn folder() -> Given {
     }
 }
 
-/// The name `folder()` is shown by.
 const FOLDER: &str = "folder";
 
-/// A run whose system boxes it in, with `boxes` for the system's box and the task started with
-/// `files`, at Work on pages, where every task starts.
 fn started(name: &str, files: Given, cx: &mut TestAppContext) -> (Run, Boxes, String) {
     let (run, boxes) = (Run::new(name, cx), Boxes::default());
     (run.agents).update(cx, |agents, _| {
@@ -98,7 +84,6 @@ fn run_of(run: &Run, agent: &str, cx: &mut TestAppContext) -> u32 {
     (run.agents).read_with(cx, |agents, _| agents.run_of(agent))
 }
 
-/// What ilo's lines in the task's conversation say, in its order, each settled.
 fn lines(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<IloKind> {
     (run.talk(agent, cx).lines.into_iter())
         .filter_map(|line| match line {
@@ -111,7 +96,6 @@ fn lines(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<IloKind> {
         .collect()
 }
 
-/// The access entries the log has for the task, oldest first.
 fn logged(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
     (run.agents).read_with(cx, |agents, _| {
         let mut changes: Vec<String> = (agents.activity(agent))
@@ -123,7 +107,6 @@ fn logged(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
     })
 }
 
-/// The messages the stand-in's run `to` was sent, once it has `count` of them.
 pub(super) fn sent(run: &Run, to: usize, count: usize) -> Vec<String> {
     let path = beside(&run.program, &format!("in.{to}"));
     for _ in 0..500 {
@@ -140,7 +123,6 @@ pub(super) fn sent(run: &Run, to: usize, count: usize) -> Vec<String> {
     panic!("run {to} wasn't sent {count} messages");
 }
 
-/// What the task's card says of its failure.
 fn why_failed(run: &Run, agent: &str, cx: &mut TestAppContext) -> String {
     match run.state(agent, cx) {
         State::Failed { why, .. } => why.to_string(),
@@ -148,18 +130,14 @@ fn why_failed(run: &Run, agent: &str, cx: &mut TestAppContext) -> String {
     }
 }
 
-/// Whether a run's arguments are a boxed start's.
 fn boxed(args: &[String]) -> bool {
     after(args, "--settings").is_some()
 }
 
-/// Whether the stand-in was started for its run `at`.
 fn ran(run: &Run, at: usize) -> bool {
     beside(&run.program, &format!("args.{at}")).exists()
 }
 
-/// Every Claude Code run starts in a box of its own, for the folder it runs in, which is its kept
-/// conversation's, and keeps that conversation, a task with files too.
 #[gpui::test]
 fn every_claude_code_run_starts_in_its_box_and_keeps_its_conversation(cx: &mut TestAppContext) {
     for (name, files) in [("plain", Given::default()), ("files", folder())] {
@@ -176,9 +154,6 @@ fn every_claude_code_run_starts_in_its_box_and_keeps_its_conversation(cx: &mut T
     }
 }
 
-/// A boxed run's Claude Code has woven's home, the profile's folder, never the user's own: its
-/// kept conversation is filed under it, in its `projects`, and a reply's run resumes it from there
-/// (#4497).
 #[gpui::test]
 fn a_boxed_runs_home_is_wovens_and_its_conversation_is_kept_there(cx: &mut TestAppContext) {
     let (run, boxes, _) = started("home", Given::default(), cx);
@@ -191,7 +166,6 @@ fn a_boxed_runs_home_is_wovens_and_its_conversation_is_kept_there(cx: &mut TestA
     assert!(!ours.starts_with(&user));
 }
 
-/// A run's box that rose says so in the dev log, which the checks wait for, and is no answer.
 #[gpui::test]
 fn a_box_that_rose_says_so_in_the_dev_log(cx: &mut TestAppContext) {
     let (run, _, agent) = started("risen", Given::default(), cx);
@@ -203,8 +177,6 @@ fn a_box_that_rose_says_so_in_the_dev_log(cx: &mut TestAppContext) {
     assert_eq!(run.state(&agent, cx), State::Working);
 }
 
-/// A change of level is told to the run the task has, in a box that's the same at every level:
-/// no box is asked for again, and no run ends or starts.
 #[gpui::test]
 fn a_change_of_level_ends_nothing(cx: &mut TestAppContext) {
     let (run, boxes, agent) = started("level", folder(), cx);
@@ -221,8 +193,6 @@ fn a_change_of_level_ends_nothing(cx: &mut TestAppContext) {
     assert_eq!(run.state(&agent, cx), State::Working);
 }
 
-/// A box that isn't put up fails the run as any start that can't, with the words that say so, and
-/// nothing starts outside one.
 #[gpui::test]
 fn a_box_that_isnt_put_up_fails_the_run_and_starts_nothing(cx: &mut TestAppContext) {
     let (run, boxes) = (Run::new("refused", cx), Boxes::default());
@@ -237,8 +207,6 @@ fn a_box_that_isnt_put_up_fails_the_run_and_starts_nothing(cx: &mut TestAppConte
     assert_eq!(why_failed(&run, &agent, cx), "Claude couldn't start.");
 }
 
-/// A box whose folders above take more bytes than the launcher has room for fails the run with
-/// the line any box that isn't put up has, and starts nothing (#4509).
 #[gpui::test]
 fn a_box_past_the_launchers_room_fails_the_run_with_the_cards_line(cx: &mut TestAppContext) {
     use crate::agents::wall::rules::{ABOVE_MAX, above_of};
@@ -255,8 +223,6 @@ fn a_box_past_the_launchers_room_fails_the_run_with_the_cards_line(cx: &mut Test
     assert_eq!(why_failed(&run, &agent, cx), "Claude couldn't start.");
 }
 
-/// The system's own no, once the launcher had started, fails the run the same way, and ilo starts
-/// nothing again.
 #[gpui::test]
 fn a_box_the_system_refuses_fails_the_run(cx: &mut TestAppContext) {
     let (run, boxes, agent) = started("system-no", Given::default(), cx);
@@ -268,8 +234,6 @@ fn a_box_the_system_refuses_fails_the_run(cx: &mut TestAppContext) {
     assert!(!ran(&run, 2), "it started again");
 }
 
-/// Where there's no box, Claude Code never starts: the start fails with the words any start that
-/// can't has, and nothing is asked of a box. Codex, which runs outside one, starts.
 #[gpui::test]
 fn where_there_is_no_box_claude_code_never_starts(cx: &mut TestAppContext) {
     let (run, boxes) = (Run::new("no-box", cx), Boxes::default());
@@ -285,8 +249,6 @@ fn where_there_is_no_box_claude_code_never_starts(cx: &mut TestAppContext) {
     assert_eq!(codex, crate::agents::wall::Runs::Unboxed);
 }
 
-/// Where the system has no sandbox ilo uses, Claude Code starts outside a box, as a test's does
-/// unless it says otherwise.
 #[gpui::test]
 fn where_there_is_no_sandbox_claude_code_starts_unboxed(cx: &mut TestAppContext) {
     let (run, boxes) = (Run::new("no-sandbox", cx), Boxes::default());
@@ -300,8 +262,6 @@ fn where_there_is_no_sandbox_claude_code_starts_unboxed(cx: &mut TestAppContext)
     assert!(boxes.asked().is_empty());
 }
 
-/// A folder a live task holds, as Settings › Agents › Folders in use lists it: by the name the
-/// user saw, beside its task's title.
 fn in_use(run: &Run, cx: &mut TestAppContext) -> Vec<(String, String)> {
     (run.agents).read_with(cx, |agents, _| {
         (agents.folders_in_use().into_iter())
@@ -310,9 +270,6 @@ fn in_use(run: &Run, cx: &mut TestAppContext) -> Vec<(String, String)> {
     })
 }
 
-/// Revoke takes a live task's folder at once: Folders in use no longer lists it, its assistant is
-/// told in the run it has, and the conversation alone says so by the folder's name (J2). The log
-/// has the act with no name in it.
 #[gpui::test]
 fn a_revoked_folder_goes_at_once_and_only_the_conversation_names_it(cx: &mut TestAppContext) {
     use crate::agents::task::revoke::REVOKED_LOGGED;
@@ -332,13 +289,10 @@ fn a_revoked_folder_goes_at_once_and_only_the_conversation_names_it(cx: &mut Tes
     assert_eq!(lines(&run, &agent, cx), [revoked]);
     let started = tier::started_logged(Tier::default(), Default::default());
     assert_eq!(logged(&run, &agent, cx), [started.as_str(), REVOKED_LOGGED]);
-    // Nothing to revoke a second time, and no second line.
     (run.agents).update(cx, |agents, cx| agents.revoke_folder(&agent, cx));
     assert_eq!(lines(&run, &agent, cx).len(), 1);
 }
 
-/// The folder's chip under a live task's reply field names the folder the task holds, and its
-/// Revoke is the user's press on Folders in use: the folder goes, and the chip with it.
 #[gpui::test]
 fn the_reply_fields_revoke_takes_the_folder_and_its_chip(cx: &mut TestAppContext) {
     use crate::agents::task::TaskAction;
@@ -357,11 +311,6 @@ fn the_reply_fields_revoke_takes_the_folder_and_its_chip(cx: &mut TestAppContext
     assert_eq!(shown(&run, cx), None, "the chip outlived the folder");
 }
 
-/// A folder's name is the user's, and one place says it: ilo's line in the task's conversation.
-/// With each line made on a boxed task whose folder has a name no other string holds, and with a
-/// box refused, which says no line, nothing else holds it: the dev log, what the browser was
-/// asked, the activity log, the task's card and its bar, a posted notification, each tool's
-/// answer to the task and to a client from outside, Library's record and every file ilo wrote.
 #[gpui::test]
 fn a_folders_name_is_in_ilos_line_and_nowhere_else(cx: &mut TestAppContext) {
     use crate::agents::files::Picked;
@@ -386,10 +335,8 @@ fn a_folders_name_is_in_ilos_line_and_nowhere_else(cx: &mut TestAppContext) {
     let names = |text: &str| text.contains(NAME) || text.contains("nonexistent");
     let posted = Rc::new(Posted::default());
 
-    // Each starts its task, as its test above does, and says the line that names the folder.
     type Makes = fn(&Run, &Boxes, &mut TestAppContext) -> (String, Option<IloKind>);
     let cases: [(&str, Makes); 3] = [
-        // A folder ilo couldn't give (X6): the task starts in its box without it.
         ("named-not-given", |run, _, cx| {
             (run.agents).update(cx, |agents, _| agents.tasks.files_available = true);
             let start = Start {
@@ -433,7 +380,6 @@ fn a_folders_name_is_in_ilos_line_and_nowhere_else(cx: &mut TestAppContext) {
     ];
     let mut notified = 0;
     for (name, makes) in cases {
-        // Each task's notification is its own, whatever the one before was told.
         cx.update(|cx| needs_you::open(posted.clone(), cx));
         crate::heard::listen();
         let (run, boxes) = (Run::new(name, cx), Boxes::default());
@@ -445,7 +391,6 @@ fn a_folders_name_is_in_ilos_line_and_nowhere_else(cx: &mut TestAppContext) {
         let (agent, line) = makes(&run, &boxes, cx);
         assert_eq!(boxes.asked().len(), 1, "{name}");
 
-        // The conversation says it once, in ilo's line, and no other line of it does.
         let said = run.talk(&agent, cx).lines;
         let held: Vec<&Line> = (said.iter())
             .filter(|line| names(&format!("{line:?}")))
@@ -459,7 +404,6 @@ fn a_folders_name_is_in_ilos_line_and_nowhere_else(cx: &mut TestAppContext) {
         }
 
         let mut words: Vec<String> = Vec::new();
-        // Its card and its notification, as it is and once it ends, where it still works.
         let mut follow = |cx: &mut TestAppContext| {
             let cards = (run.agents).read_with(cx, |agents, cx| agents.shown_cards(cx));
             cx.update(|cx| needs_you::follow(&cards, Notify::Away, cx));
@@ -478,7 +422,6 @@ fn a_folders_name_is_in_ilos_line_and_nowhere_else(cx: &mut TestAppContext) {
             agents.connect(Client::ClaudeCode, cx);
         });
         cx.run_until_parked();
-        // Each tool, asked with nothing: what it answers at once, a refusal included.
         let before = words.len();
         for client in [agent.as_str(), "claude-code"] {
             for tool in tools::names(client) {
@@ -504,7 +447,6 @@ fn a_folders_name_is_in_ilos_line_and_nowhere_else(cx: &mut TestAppContext) {
         assert!(!heard.is_empty(), "{name}: the dev log was never heard");
         words.extend(heard);
         let posted = posted.0.borrow();
-        // A task that ended posted its notification, so one was read.
         assert_eq!(posted.len() > notified, works, "{name}: {posted:?}");
         words.extend(posted[notified..].iter().cloned());
         notified = posted.len();
@@ -515,8 +457,6 @@ fn a_folders_name_is_in_ilos_line_and_nowhere_else(cx: &mut TestAppContext) {
     assert_eq!(notified, 2);
 }
 
-/// What the assistant is told as its folder goes is one of the lead's texts exactly, and none
-/// names a folder, holds a path or gives a reason.
 #[test]
 fn a_revoked_folders_assistant_is_told_the_leads_words_alone() {
     use crate::agents::task::revoke::revoked_told;
@@ -551,8 +491,6 @@ fn a_revoked_folders_assistant_is_told_the_leads_words_alone() {
     }
 }
 
-/// Attached files ilo couldn't copy don't go silently: the task starts without them, its line
-/// names the one file (X6c), and the start's entry counts them and says they were left out.
 #[gpui::test]
 fn files_ilo_couldnt_copy_are_said_and_the_start_counts_them(cx: &mut TestAppContext) {
     use crate::agents::files::Picked;
@@ -599,9 +537,6 @@ fn files_ilo_couldnt_copy_are_said_and_the_start_counts_them(cx: &mut TestAppCon
     assert_eq!(logged(&run, &agent, cx), [started]);
 }
 
-/// A folder the user picked that ilo doesn't give isn't given, and the task starts in its box
-/// without it, its line saying why by the folder's name (X6): one that no longer resolves to
-/// itself, moved, renamed or gone, and one ilo never gives, its own tasks' folder among them.
 #[gpui::test]
 fn a_folder_ilo_doesnt_give_starts_the_task_without_it_and_says_why(cx: &mut TestAppContext) {
     use crate::agents::files::Picked;
@@ -663,7 +598,6 @@ fn a_folder_ilo_doesnt_give_starts_the_task_without_it_and_says_why(cx: &mut Tes
     }
 }
 
-/// The sweep after `at`, a run of `agent`'s, answers.
 fn swept(
     run: &Run,
     agent: &str,
@@ -679,15 +613,12 @@ fn swept(
     (run.agents).update(cx, |agents, cx| agents.task_said(event, cx));
 }
 
-/// A sweep that couldn't end everything a boxed run started is in the log, once for that run,
-/// and the task's run goes on; a clean one, or one of a run that wasn't boxed, says nothing.
 #[gpui::test]
 fn a_sweep_that_couldnt_end_everything_is_in_the_log(cx: &mut TestAppContext) {
     let (run, _, agent) = started("swept", Given::default(), cx);
     run.ran(1);
     let now = run_of(&run, &agent, cx);
     let before = logged(&run, &agent, cx);
-    // As a boxed start keeps them, with a run before that ended.
     (run.agents).update(cx, |agents, _| {
         agents.task_mut(&agent).unwrap().ran_boxed = vec![(now - 1, None), (now, None)];
     });
@@ -704,11 +635,6 @@ fn a_sweep_that_couldnt_end_everything_is_in_the_log(cx: &mut TestAppContext) {
     assert_eq!(run.state(&agent, cx), State::Working);
 }
 
-/// A kept task whose run left something running carries that run's place's name in its row,
-/// nothing more of it. A later launch whose cleanup sweeps the place clean says on the task, in
-/// the Archive, that ilo ended what its assistant had left, with an entry of how many, and the row
-/// no longer carries the name; the cleanup may answer before the kept tasks are read. A sweep
-/// that ended nothing, or a place no row carries, says nothing.
 #[gpui::test]
 fn a_later_launch_that_ends_what_a_kept_task_left_says_so_on_it(cx: &mut TestAppContext) {
     const PLACE: &str = "0123456789abcdef";
@@ -732,7 +658,6 @@ fn a_later_launch_that_ends_what_a_kept_task_left_says_so_on_it(cx: &mut TestApp
         agents.tasks.kept.listed().next().unwrap().to_string()
     });
     assert!(!next.ilo_lines(&past, cx).contains(&IloKind::EndedLeft));
-    // The cleanup answers before the kept tasks are read.
     (next.agents).update(cx, |agents, cx| {
         agents.tasks.kept_taken = false;
         let clean = vec![(PLACE.to_string(), 2), ("fedcba9876543210".to_string(), 3)];
@@ -750,7 +675,6 @@ fn a_later_launch_that_ends_what_a_kept_task_left_says_so_on_it(cx: &mut TestApp
     });
     assert!(left.is_empty(), "{left:?}");
 
-    // Once more, and with a sweep that ended nothing: nothing more is said.
     (next.agents).update(cx, |agents, cx| {
         let record = agents.tasks.kept.of_mut(&past).unwrap();
         record.left.push(PLACE.into());
@@ -763,7 +687,5 @@ fn a_later_launch_that_ends_what_a_kept_task_left_says_so_on_it(cx: &mut TestApp
     assert!(left.is_empty(), "{left:?}");
 }
 
-/// Each needs a folder the never list gives, which the system's temporary folder isn't on the Mac
-/// or Windows.
 #[cfg(not(any(windows, target_os = "macos")))]
 mod added;

@@ -1,7 +1,3 @@
-//! The caret blinks as the system's does (#4522): only while its field is focused and drawn in a
-//! window with the keyboard, solid for a spell after each keystroke or caret move, and never under
-//! Reduce Motion. Nothing waits to turn it otherwise, so an idle browser stays asleep.
-
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
@@ -50,7 +46,6 @@ fn blinking(root: &Entity<Root>, cx: &mut VisualTestContext) -> bool {
     root.read_with(cx, |root, cx| root.field.read(cx).blinking())
 }
 
-/// Waits a few blinks, and says whether the caret ever hid or anything waited to turn it.
 fn ever_blinks(root: &Entity<Root>, cx: &mut VisualTestContext) -> bool {
     let mut blinked = blinking(root, cx);
     for _ in 0..6 {
@@ -75,7 +70,6 @@ fn the_caret_blinks_while_its_field_is_focused_in_the_key_window(cx: &mut TestAp
     wait(500, cx);
     assert!(!hidden(&root, cx), "the caret didn't come back");
 
-    // Away from the key window, it shows solid and nothing waits to turn it.
     wait(500, cx);
     assert!(hidden(&root, cx));
     cx.deactivate_window();
@@ -89,7 +83,6 @@ fn the_caret_blinks_while_its_field_is_focused_in_the_key_window(cx: &mut TestAp
         "the caret blinked with its window not key"
     );
 
-    // Back, it blinks again.
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     wait(500, cx);
@@ -117,7 +110,6 @@ fn the_caret_shows_solid_for_a_spell_after_a_keystroke(cx: &mut TestAppContext) 
         "the caret didn't blink again once typing stopped"
     );
 
-    // A caret move is one too, and so is an input method's marked text.
     root.update_in(cx, |root, window, cx| {
         root.field
             .update(cx, |field, cx| field.left(&Left, window, cx))
@@ -173,7 +165,6 @@ fn nothing_waits_to_blink_an_unfocused_or_unseen_field(cx: &mut TestAppContext) 
     let (root, cx) = root(cx);
     assert!(!ever_blinks(&root, cx), "an unfocused field blinked");
 
-    // Focused in a window that isn't key.
     cx.deactivate_window();
     focus(&root, cx);
     assert!(
@@ -181,7 +172,6 @@ fn nothing_waits_to_blink_an_unfocused_or_unseen_field(cx: &mut TestAppContext) 
         "a field in a window not key blinked"
     );
 
-    // Focused, key, but no longer drawn: it stops at its next turn and stays stopped.
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     assert!(blinking(&root, cx));

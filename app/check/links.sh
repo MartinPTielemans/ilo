@@ -1,53 +1,14 @@
 # check.sh runs this at 280.
-# Links from other apps, as `open` sends them on the Mac, the way a link clicked in Mail does, and
-# off it as a second launch with the link does, which `xdg-open` makes on Linux and the command the
-# installer registers for links on Windows. Each opens once: Chrome opens no tab of its own for it
-# beside the one the app places (#1413). A launch with no link, from the Start menu, the taskbar,
-# a shortcut or the Dock, brings the minimized window back and to the front, as the system says:
-# Windows' IsIconic and GetForegroundWindow, the X server's mapped and active windows under Xvfb,
-# and AppKit's ordered and key windows on the Mac. With the app
-# running, one opens in a Little ilo window of its own for the Space the window in front shows, and
-# loads there, as Settings › Links sends everything else there until the user picks another, and
-# the same link again brings that window back to the front, and a sign-in's page there closes it
-# once done (#2327), leaving nothing to reopen (#2527). On Windows one sent to the Store's MSIX,
-# which Windows activates for it, opens the same way, once (#1427). Sent
-# instead to the Space in front, one opens as a new tab in the Space the window in front shows. With
-# a private window in front, it goes in the regular window, which comes to the front. Settings › Links
-# makes rules: a link whose URL holds a rule's text, or is its page, opens in the rule's Space, or
-# Little ilo, the first rule that matches winning, a drag reorders them, everything else goes to
-# the Space picked, and the trash takes a rule away, which ⌘Z brings back until Settings closes;
-# the rules are kept for the launches after. Settings › General says the browser isn't the
-# default, as a dev build never is: on the Mac it declares no links
-# (build.sh), and making it the default asks in a system dialog the driver can't answer; on Linux
-# the desktop's defaults name no dev build. A link that launches the browser opens over the Spaces
-# it brings back, before the UI comes out from under the launch picture, or with no rules, in Little
-# ilo, over them; on the Mac the notes of an update that launch is the first of open beside it as a
-# tab in the window, never in Little ilo. On Windows a click on a site's notification, which comes
-# as a launch too, reaches the page (#1426). On the Mac ⌘Q keeps the
-# sidebar's picture, which both the launch without a link and the one with it show; Linux has no
-# launch picture (host_show_launch_window). On Linux two launches at once on a new profile open one
-# window, the one that hands over exiting 0 with no launch window, and leave no crash report
-# (#2494). Reports the launch times from the process's start, without a link and with one.
 
 serve
 log="$out/links.log"
 step=0
-# On Windows another app's link, Teams' or `start https://…`'s, runs the command ilo.iss registers
-# for http and https: chrome.exe with these switches, then the link. Chromium reads none as a
-# switch, so chrome.exe hands the link straight to the browser running on the engine's own profile
-# folder, %LOCALAPPDATA%\ilo\User Data, the prod build's, before the core has added the
-# --no-startup-window that keeps Chrome from opening it too (#1413). Where that folder isn't the
-# user's ilo's, as on CI, the run takes it, so its links go that way, and gives it back after.
-# Elsewhere the run keeps its own and names it in each link's command, which only Chrome's slower
-# way takes, as an ilo of the user's could be the one running on the engine's.
 fast=
 via_msix=
 if windows; then
   switches=$(sed -n 's/^Root: HKCU; Subkey: "Software\\Classes\\IloHTML\\shell\\open\\command";.* ValueData: """{app}\\chrome\.exe"" \(.*\) %1"$/\1/p' \
     platform/windows/package/ilo.iss)
   [ -n "$switches" ] || fail "ilo.iss registers no command for links"
-  # A launch with no link runs chrome.exe alone, as the Start menu's shortcut does and the command
-  # ilo.iss registers to start the browser itself.
   grep -q '^Root: HKCU; Subkey: "Software\\Clients\\StartMenuInternet\\{#AppName}\\shell\\open\\command"; ValueType: string; ValueData: """{app}\\chrome\.exe"""$' \
     platform/windows/package/ilo.iss || fail "ilo.iss no longer starts the browser by chrome.exe alone"
   engines="$(cygpath -u "$LOCALAPPDATA")/ilo"
@@ -62,7 +23,6 @@ if windows; then
     check_saved=$saved
     check_launch_frame=$launch_frame
     profile_dir="$engines/User Data"
-    # The app keeps its own files, the link rules and the launch frame among them, where this says.
     BROWSER_PROFILE_DIR="$(cygpath -w "$profile_dir")"
     export BROWSER_PROFILE_DIR
     saved="$profile_dir/Spaces.json"
@@ -77,17 +37,11 @@ pid=$!
 exec 3> "$out/drive"
 await_load
 first=$(space)
-# The app can say which window opened after its page has loaded.
 await '^browser: window opened [0-9]' || fail "the app didn't say which window opened"
 window=$(grep -m1 '^browser: window opened ' "$log" | cut -d' ' -f4)
-# The line the app logs for a link from another app, $1 being what follows the site's address.
 link_line() {
   echo "^browser: link from another app ${site}$1: tab [1-9][0-9]* in space $2 of window $3\$"
 }
-# Runs the command Windows runs for the link $1 from another app, or with none, chrome.exe alone. It
-# names no profile, so it's the engine's, and on any other the run names it, which sends the launch
-# Chrome's slower way. `registered exec $1` runs it in place of the shell, so in the background its
-# $! is the app's.
 registered() {
   run=
   [ "$1" = exec ] && { run=exec; shift; }
@@ -98,11 +52,6 @@ registered() {
     $run "$app/chrome.exe" "--user-data-dir=$(cygpath -w "$profile_dir")" "$@"
   fi
 }
-# Sends $1 to the browser as another app does, or with none launches it again as the user does:
-# off the Mac a second launch on the run's profile, which hands its command line to the running
-# browser and exits, and on the Mac `open`, which with no link reopens the app. On Windows
-# chrome.exe's fast way says nothing, where Chrome's slower one prints that it's opening in the
-# browser already running.
 send_link() {
   sent=$(wc -l < "$log")
   what="the link ${1:-}"
@@ -112,8 +61,6 @@ send_link() {
   elif [ -n "$via_msix" ]; then
     python3 -I check/msix.py "$CHECK_MSIX" "$1" >> "$out/links-sent.log" 2>&1 ||
       fail "Windows didn't activate the MSIX for $what: $(tail -1 "$out/links-sent.log")"
-    # Its chrome.exe hands the link to the browser running on the engine's folder and ends, as the
-    # installer's does, rather than starting a browser of its own.
     for _ in $(seq 100); do
       pgrep -f "/WindowsApps/$CHECK_MSIX/" > /dev/null || break
       sleep 0.1
@@ -135,10 +82,6 @@ send_link() {
     XDG_ACTIVATION_TOKEN=$link_token "$browser" "$@" >> "$out/links-sent.log" 2>&1 ||
       fail "the second launch with $what failed"
   elif [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
-    # Wayland brings a window forward only with an activation token, which a launcher gives the
-    # app it starts, and the second launch hands it the running browser. sway's exec gives its
-    # command one, which this launch takes. A script, as sway reads a newline or ; in the command
-    # it's sent as the start of another.
     activation_token="$PWD/$out/activation-token"
     rm -f "$activation_token"
     printf '%s\n' 'printf %s "$XDG_ACTIVATION_TOKEN" > "$1.part" && mv "$1.part" "$1"' \
@@ -156,26 +99,18 @@ send_link() {
     "$browser" "$@" >> "$out/links-sent.log" 2>&1 || fail "the second launch with $what failed"
   fi
 }
-# How many tabs loaded the link $1 after line $2 of the log. Chrome opened a tab of its own for a
-# link from another app on Windows, beside the one the app placed (#1413), in the task that hands
-# the app the link, so once the app's tab has loaded, or the driver has done a command since, its
-# own would show.
 tabs_loading() {
   tail -n "+$(($2 + 1))" "$log" | awk -v url="$1" '
     $1 == "browser:" && $2 == "page" && $(NF - 2) == "loading" && $NF == url && !seen[$3]++ { n++ }
     END { print n + 0 }'
 }
-# Fails unless the link $1 send_link sent loaded in one tab.
 opened_once() {
   tabs=$(tabs_loading "$1" "$sent")
   [ "$tabs" = 1 ] || fail "the link $1 loaded in $tabs tabs, not one: Chrome opened one of its own too"
 }
-# The line the app logs for a link from another app in a Little ilo window for Space $2.
 little_line() {
   echo "^browser: link from another app ${site}$1: tab [1-9][0-9]* in little window [0-9]* of space $2\$"
 }
-# Sends https://…/$1 as another app does, and waits for its tab in a Little ilo window for Space $2
-# to load it, that window being $little.
 open_little_link() {
   send_link "${site}$1"
   await "$(little_line "$1" "$2")" ||
@@ -185,7 +120,6 @@ open_little_link() {
   await "^browser: loaded $tab ${site}$1\$" || fail "the link ${site}$1 didn't load in tab $tab"
   opened_once "${site}$1"
 }
-# Sends https://…/$1 as another app does, and waits for its tab in Space $2 of window $3 to load it.
 open_link() {
   send_link "${site}$1"
   await "$(link_line "$1" "$2" "$3")" ||
@@ -194,19 +128,14 @@ open_link() {
   await "^browser: loaded $tab ${site}$1\$" || fail "the link ${site}$1 didn't load in tab $tab"
   opened_once "${site}$1"
 }
-# With no rules, everything else goes to Little ilo. The driver numbers windows in the order they
-# were made, the closed ones too.
 open_little_link "?ext" "$first"
 await "^browser: window $little shows $tab\$" || fail "the Little ilo window doesn't show the link"
 grep -q "^browser: link from another app .* of window " "$log" &&
   fail "the link from another app opened as a tab too"
 send window 2
 ../tools/window-screenshot.sh "$pid" "$out/links-little.png" all || fail "no window to capture"
-# The same link again, with the regular window in front, brings that Little ilo window back.
 send window 1
 expect "^browser: key window $window\$" "the regular window didn't come to the front"
-# Under Wayland the link comes as from another app the user clicked it in, with the token for that
-# click (other_app_click), which sway brings an open window forward for.
 link_token=
 if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
   other_app_click
@@ -225,13 +154,6 @@ send window 2
   fail "the same link again loaded in a tab of Chrome's own beside its Little ilo window"
 send key w cmd
 await "^browser: window closed $little\$" || fail "⌘W didn't close the link's Little ilo window"
-# A sign-in another app's link opened in Little ilo closes its window by itself once it's done
-# (#2327), on a signal that isn't the page's words: a load onto a loopback address carrying a code,
-# from another site. The provider here is localhost, another site than the callback's 127.0.0.1, as
-# a CLI's or an MCP client's login ends at its own server. The bar says it's closing and the window
-# closes 2 s on. Its address carries a single-use code, so the browser keeps nothing of it (#2527):
-# ⇧⌘T brings back the Little ilo window closed before it instead. One carrying an error stays, and
-# the same page in a tab the user opened stays.
 printf '%s' '<title>sign-in</title><script>
 addEventListener("load", () => setTimeout(() => location = "/bounce?to=" +
   encodeURIComponent("http://127.0.0.1:" + location.port + "/signed-in.html" + location.search), 100));
@@ -239,7 +161,6 @@ addEventListener("load", () => setTimeout(() => location = "/bounce?to=" +
 printf '%s' '<title>signed in</title>' > "$out/site/signed-in.html"
 callback="http://127.0.0.1:$port/signed-in.html"
 provider="http://localhost:$port"
-# Sends the link $1 as another app does, and waits for its tab, $tab, in Little ilo window $little.
 sign_in_link() {
   sign_in_line="^browser: link from another app $1: tab [1-9][0-9]* in little window [0-9]* of space $first\$"
   send_link "$1"
@@ -254,7 +175,6 @@ await "^browser: little window $little sign-in done\$" ||
   fail "the callback with a code didn't end the sign-in"
 grep -q "^browser: tab $tab page forgotten\$" "$log" || fail "the sign-in's callback page wasn't forgotten"
 await "^browser: little bar closing true\$" || fail "the sign-in's Little ilo bar didn't say it was closing"
-# The bar's words, for the PR: the window has the 2 s of its pause to be caught in.
 ../tools/window-screenshot.sh "$pid" "$out/links-sign-in-closing.png" all ||
   echo "note: the sign-in's Little ilo window closed before its capture"
 await "^browser: little window $little closed after its sign-in\$" ||
@@ -271,13 +191,11 @@ send key w cmd
 expect "^browser: window closed [0-9]*\$" "⌘W didn't close the reopened Little ilo window"
 sign_in_link "$provider/signin.html?error=denied"
 await "^browser: loaded $tab $callback?error=denied\$" || fail "the failed sign-in didn't come back to its callback"
-# The user's ⌘W closes it, and only then: the load decided it, before the key was sent.
 send window "$(grep -c '^browser: window opened ' "$log")"
 send key w cmd
 expect "^browser: window closed $little\$" "⌘W didn't close the failed sign-in's Little ilo window"
 grep -q "^browser: little window $little \(sign-in done\|closed\)" "$log" &&
   fail "a failed sign-in's Little ilo window closed by itself: $(grep "^browser: little window $little " "$log" | tail -1)"
-# In a tab the user opened, it doesn't count.
 send window 1
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar for the user's sign-in"
@@ -287,13 +205,8 @@ await "^browser: loaded [0-9]* $callback?code=user\$" || fail "the user's sign-i
 user_sign_in=$(sed -n "s|^browser: loaded \([0-9]*\) $callback?code=user\$|\1|p" "$log" | tail -1)
 send key w cmd
 expect "^browser: tab $user_sign_in closed\$" "⌘W didn't close the user's sign-in tab"
-# The one sign-in done is the Little ilo window's above, as the line names no address.
 [ "$(grep -c ' sign-in done$' "$log")" = 1 ] ||
   fail "a sign-in in a tab the user opened counted as done: $(grep ' sign-in done$' "$log" | tail -1)"
-# The Store's MSIX declares http and https in its manifest, not by ilo.iss's command, so Windows
-# activates the package for a link sent to it, and the package's chrome.exe, which names no
-# profile, hands the link to the browser running on the engine's folder (#1427). check-windows.yml
-# installs an MSIX of this build, signed for its runner alone, and names it in CHECK_MSIX.
 msix=
 if windows; then
   if [ -z "${CHECK_MSIX:-}" ]; then
@@ -306,8 +219,6 @@ if windows; then
     open_little_link "?msix" "$first"
     via_msix=
     msix=1
-    # The window the MSIX's link opened, the last the app made: the driver counts them in the order
-    # they opened, closed ones too, and the sign-ins' Little ilo windows came before it (#2603).
     send window "$(grep -c '^browser: window opened ' "$log")"
     send key w cmd
     await "^browser: window closed $little\$" || fail "⌘W didn't close the MSIX's link's Little ilo window"
@@ -318,12 +229,7 @@ send click $page_point
 driven=$active
 again=
 if [ "$driven" = 1 ]; then
-  # A launch with no link while the window is minimized, from the Start menu, the taskbar or a
-  # shortcut, brings it back and to the front, which the core asks of the app as it keeps Chrome
-  # from opening a window of its own, and on the Mac a Dock click or `open`, which Chrome answers.
   if windows; then
-    # The browser window's states, as Windows has them: minimized is IsIconic, and foreground is
-    # GetForegroundWindow's.
     window_states() {
       echo " $(python3 -I check/app-windows.py list "$(cat "/proc/$pid/winpid")" |
         sed -n 's/.*" browser visible\(.*\)$/\1/p' | tr '\n' ' ') "
@@ -345,8 +251,6 @@ if [ "$driven" = 1 ]; then
     *) fail "the launch with no link didn't bring the window to the front:$states" ;;
     esac
   elif [ "$(uname)" = Linux ] && [ "${BROWSER_HEADLESS:-xvfb}" = xvfb ]; then
-    # The X server's: the window mapped, as openbox unmaps a minimized one, and the active one,
-    # which openbox names.
     xid=$(xdotool getactivewindow) || fail "openbox names no active window"
     mapped() {
       xdotool search --onlyvisible --pid "$pid" 2> /dev/null | grep -qx "$xid"
@@ -363,9 +267,6 @@ if [ "$driven" = 1 ]; then
       fail "the launch with no link didn't bring the window to the front"
     again=1
   elif [ "$(uname)" = Darwin ]; then
-    # AppKit's: whether the window is on screen, as the driver does nothing while it's out of sight
-    # but bring it back, saying it can't to the rest, and then the browser windows front to back
-    # with the key one.
     out_of_sight() {
       post order
       await "^browser: drive $step done" || fail "the driver didn't finish \"order\""
@@ -400,20 +301,11 @@ if [ "$driven" = 1 ]; then
       "state from Windows, Xvfb's X server or AppKit."
   fi
   send click $page_point
-  # Settings says the browser isn't the default and offers to make it so.
   send key , cmd
   expect '^browser: settings shown Overview$' "⌘, didn't show Settings"
   settings_drew Overview
   expect '^browser: default browser no$' "Settings didn't read whether the browser is the default"
   ../tools/window-screenshot.sh "$pid" "$out/links-settings.png" || fail "no window to capture"
-  # Settings › Links, its second tab, starts with the Meet rule, as Arc seeds its Google Meet route
-  # (#692): a link holding meet.google.com opens as a tab in the Space in front, not in Little ilo.
-  # Once the trash takes it, the box says what rules do while it has none, and that everything
-  # else goes to Little ilo, the default, which its pop-up, 20 under +, sets to the Space in front.
-  # Settings' box of rules starts 108 down, each rule's row 41 below the one before, 129 the
-  # first's middle: the pop-up of its condition there at 142, its field at 305, its arrow at 407,
-  # its Space's pop-up at 500 and − at 597. + sits 11 under the box, and the pop-up of where
-  # everything else goes 20 under +, at 510.
   rules_drawn() {
     echo "^browser: link rules drawn $1; everything else $2\$"
   }
@@ -445,7 +337,6 @@ if [ "$driven" = 1 ]; then
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
   open_link "?ext" "$first" "$window"
   await "^browser: selected $tab\( in .*\)\{0,1\}\$" || fail "the link's tab isn't shown"
-  # A second Space of the user's, for the link rules to send links to.
   send menu New Space…
   expect "^browser: spaces $first [0-9]*\$" "New Space didn't make a second Space"
   second=$(grep '^browser: spaces' "$log" | tail -1 | cut -d' ' -f4)
@@ -455,7 +346,6 @@ if [ "$driven" = 1 ]; then
   expect "^browser: create space $second work\$" "return didn't name the second Space"
   send key 1 ctrl
   expect "^browser: space $first\( in .*\)\{0,1\}\$" "⌃1 didn't show the first Space again"
-  # With a private window in front, the link goes to the regular window, which comes to the front.
   send key n cmd shift
   expect '^browser: private window opened [0-9]* profile [0-9]*$' "⇧⌘N didn't open a private window"
   private=$(grep '^browser: private window opened ' "$log" | tail -1 | cut -d' ' -f5)
@@ -464,8 +354,6 @@ if [ "$driven" = 1 ]; then
   await "^browser: key window $window\$" || fail "the regular window didn't come to the front"
   grep -q "^browser: link from another app .* of window $private\$" "$log" &&
     fail "a link from another app opened in the private window"
-  # + adds a rule to the Space in front, as Arc's New Route goes to Most Recent Space, whose field
-  # takes what's typed, and its Space's pop-up picks the second.
   send menu Settings…
   expect '^browser: settings shown Links$' "Settings… didn't show Settings on its Links tab"
   settings_drew Links
@@ -478,12 +366,8 @@ if [ "$driven" = 1 ]; then
     "the rule's Space pop-up didn't list the Space in front, the user's Spaces and Little ilo"
   send choose work
   expect "$(rules_drawn 'URL contains "work" → work' "$front")" "the rule's pop-up didn't set its Space"
-  # A link whose URL holds the text goes to the rule's Space, which the regular window switches to.
   open_link "?work" "$second" "$window"
   expect "^browser: link rule 0 sends ${site}?work to space $second\$" "the rule didn't send the link"
-  # A second rule, for a page, to the Space in front, here the second. "Is equal to" compares host
-  # and path alone, as Arc's (#692): the page with a query meets it, and the site's home with the
-  # page in its query doesn't.
   send menu Settings…
   expect '^browser: settings shown Links$' "Settings… didn't show Settings on its Links tab"
   settings_drew Links
@@ -501,21 +385,18 @@ if [ "$driven" = 1 ]; then
   open_link "index.html?exact" "$second" "$window"
   expect "^browser: link rule 1 sends ${site}index.html?exact to the space in front\$" \
     "the is-equal-to rule didn't send its page with a query"
-  # Dragged by its arrow onto the first row, the second rule goes first.
   send menu Settings…
   expect '^browser: settings shown Links$' "Settings… didn't show Settings on its Links tab"
   settings_drew Links
   send dragkey $(drawn "link arrow 1") $(drawn "link arrow 0")
   expect "$(rules_drawn "$exact, URL contains \"work\" → work" "$front")" "the drag didn't put the second rule first"
   ../tools/window-screenshot.sh "$pid" "$out/links-rules.png" || fail "no window to capture"
-  # Everything else, now to the second Space.
   post clickkey $(drawn "link otherwise")
   expect "^browser: menu shown $front (checked), [^,]*, work, Little Window\$" \
     "everything else's pop-up didn't offer the Space in front, the user's Spaces and Little ilo"
   send choose work
   expect "$(rules_drawn "$exact, URL contains \"work\" → work" work)" "everything else's pop-up didn't set its Space"
   open_link "?else" "$second" "$window"
-  # The trash takes the first rule away, ⌘Z brings it back to its place, and the trash again.
   send menu Settings…
   expect '^browser: settings shown Links$' "Settings… didn't show Settings on its Links tab"
   settings_drew Links
@@ -527,8 +408,6 @@ if [ "$driven" = 1 ]; then
   ../tools/window-screenshot.sh "$pid" "$out/links-rule-back.png" || fail "no window to capture"
   click_in_sight "link remove 0"
   expect "$(rules_drawn 'URL contains "work" → work' work)" "the trash didn't take the rule away again"
-  # A rule to Little ilo opens its links in one, for the Space in front: the second, the last link
-  # to the window having shown it.
   post clickkey $(drawn "link space 0")
   expect "^browser: menu shown $front, [^,]*, work (checked), Little Window\$" \
     "the rule's Space pop-up didn't offer Little ilo"
@@ -539,8 +418,6 @@ if [ "$driven" = 1 ]; then
   open_little_link "?work-little" "$second"
   expect "^browser: link rule 0 sends ${site}?work-little to little ilo\$" \
     "the rule didn't send its link to Little ilo"
-  # Back to the second Space, for the launch after. Settings closed since the trash, so ⌘Z has
-  # nothing of it to bring back.
   send menu Settings…
   expect '^browser: settings shown Links$' "Settings… didn't show Settings on its Links tab"
   settings_drew Links
@@ -555,21 +432,13 @@ if [ "$driven" = 1 ]; then
   send key w cmd
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 else
-  # As the driven run leaves everything else to a Space, so the link that launches the browser
-  # below opens as a tab.
   printf 'otherwise\t1\n' > "$rules_file"
 fi
-# The sidebar's picture, which the launches below show until their UI has drawn, on the Mac and
-# Windows.
 mac=
 [ "$(uname)" = Darwin ] && mac=1
 pictures=$mac
 ! windows || pictures=1
 if [ -n "$mac" ]; then
-  # A window the screen has less room for at the next launch opens smaller, and past
-  # launch_picture.rs's tolerance with no picture. One filling the hosted Mac's 1024 by 768 screen
-  # opened 2 or 3 points shorter whenever the Dock had grown since (#1528), so the window quits
-  # well inside the screen, and the launch below is made 3 points shorter on purpose (#1450).
   send screen
   corner=$(grep '^browser: screen at ' "$log" | tail -1 | cut -d' ' -f4,5)
   send place $((${corner% *} + 40)) $((${corner#* } + 60)) 900 560
@@ -583,9 +452,6 @@ quit_by_key
 exited
 [ -z "$pictures" ] || ls "$(dirname "$saved")"/launch-picture-*.png > /dev/null 2>&1 ||
   fail "the sidebar's picture ⌘Q took wasn't on disk once the app quit"
-# The next launch opens 3 points shorter than the picture, as when the Dock or the menu bar has
-# grown since the quit (#1450), and still shows it, its foot at the window's bottom: the launch
-# window's frame and the browser window's, which the screen would have clamped alike.
 capture=
 if [ -n "$mac" ]; then
   shorter=$(awk '{ printf "%.0f %.0f %.0f %.0f", $1, $2, $3, $4 - 3 }' "$launch_frame")
@@ -598,21 +464,15 @@ saved["windows"][0]["bounds"][3] -= 3
 with open(sys.argv[1], "w") as file:
     json.dump(saved, file)
 ' "$saved" || fail "the window kept in $saved has no frame to make shorter"
-  # Whole: `open` starts the app in /.
   capture="$PWD/$out/links-launch-shorter.png"
 elif windows; then
-  # In Windows' terms, which the app opens it by.
   capture=$(cygpath -w "$PWD/$out/links-launch.png")
 fi
 
-# Launched as the system launches the default browser, by `open` on the Mac and by the command
-# registered for links on Windows, the app logs to $1 and is $pid once it runs. Then $2, if given, is
-# the link that launched it.
 launch() {
   log=$1
   rm -f "$log"
   if [ -n "$mac" ]; then
-    # The first launch's window is captured as it was, $capture.
     open -a "$app" --env BROWSER_DISPLAY="$BROWSER_DISPLAY" --env BROWSER_CHECK=1 \
       ${capture:+--env "BROWSER_LAUNCH_CAPTURE=$capture"} --stdout "$log" --stderr "$log" ${2:+"$2"}
     capture=
@@ -633,7 +493,6 @@ launch() {
   [ -n "$pid" ] || fail "open didn't launch the app"
   await '^browser: first frame at ' || fail "the window didn't draw"
 }
-# Quits the app `open` launched, which isn't this shell's child to wait for.
 quit_launched() {
   quit_app
   for _ in $(seq 20); do
@@ -648,12 +507,9 @@ quit_launched() {
   pgrep -f "$procs" > /dev/null && fail "Chromium helper processes were left running"
   return 0
 }
-# Milliseconds from the process's start to the line "browser: $1 at <ms> ms".
 at() {
   grep -m1 "^browser: $1 at " "$log" | sed 's/.* at \([0-9.]*\) ms$/\1/'
 }
-# On the Mac and Windows, fails with $1 unless the launch showed the sidebar's picture, which it
-# leaves out when it opens at another size than the picture's, so the failure names both.
 pictured() {
   [ -z "$pictures" ] || grep -q '^browser: launch picture shown$' "$log" || {
     kept=$(ls "$(dirname "$saved")" | grep '^launch-picture-' | tr '\n' ' ')
@@ -673,9 +529,6 @@ plain="launch window $(at 'launch window') ms, started $(at 'started') ms, first
 quit_launched
 ! windows || [ -s "$out/links-launch.png" ] || fail "the launch window wasn't captured as it closed"
 
-# The link that launches the browser opens over the Spaces it brings back, before the UI comes out
-# from under the launch picture, so the restored tab never shows selected first. The UI's first
-# frame can come before the link, under the picture.
 launch "$out/links-cold.log" "${site}?cold"
 await '^browser: restored in ' || fail "the Spaces didn't come back under the link"
 pictured "the launch by a link didn't show the sidebar's picture"
@@ -693,15 +546,10 @@ cold="launch window $(at 'launch window') ms, started $(at 'started') ms, first 
 quit_launched
 rm -f "$rules_file"
 
-# On the Mac the first launch of an update opens the notes Sparkle kept for it, here the run's, as
-# What's New, ilo's own page: a tab in the window's Space, never where links from other apps go
-# (#1484). Off it no updater keeps notes.
 if [ -n "$mac" ]; then
   defaults write "$app_id" UpdateNotes -dict \
     version "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" url "${site}?notes"
 fi
-# With no rules, the link that launches the browser opens in Little ilo, for the Space the window
-# brings back, over it.
 launch "$out/links-little.log" "${site}?little"
 if [ -n "$mac" ]; then
   notes_line="^browser: update notes ${site}?notes: tab [1-9][0-9]* in space [1-9][0-9]* of window [0-9]*\$"
@@ -728,13 +576,6 @@ grep -q '^browser: link from another app .* of window ' "$log" &&
 ../tools/window-screenshot.sh "$pid" "$out/links-little-launch.png" all || fail "no window to capture"
 quit_launched
 
-# On Windows a click on a toast comes as a launch: notification_helper.exe, which Windows starts for
-# it, runs chrome.exe with the toast's id, which hands it to the browser running, and Chrome gives
-# the page its click, as the user allowed the site to notify (#1426). The id is the one Chrome
-# gives the toast of a page's notification (NotificationLaunchId): a click, on a page's
-# notification, its profile's, the app's name, not private, the site, and the notification, which
-# Chrome names by the site and its tag. Chrome gives Windows a toast only for a copy whose Start
-# menu shortcut the installer made, which the run's has none of, so the run sends the toast's click.
 toasted=
 if windows; then
   printf '%s' '<title>loading</title><script>
@@ -747,8 +588,6 @@ toast.onclick = () => {
   document.title = "toast clicked";
 };
 </script>' > "$out/site/toast.html"
-  # Allows or takes back ($1) the site's notifications in the profile, while the app isn't running,
-  # as it writes its preferences as it quits.
   site_notifies() {
     MSYS2_ARG_CONV_EXCL='*' python3 -I - "$(cygpath -w "$profile_dir/Default/Preferences")" \
       "${site%/},*" "$1" << 'PY' || fail "the profile's notifications for the site couldn't be set"
@@ -779,7 +618,6 @@ PY
   click_toast() {
     set -- "--notification-launch-id=0|1|Default|$(cat branding/name)|0|$site|n#${site%/}#check"
     [ -n "$fast" ] || set -- "--user-data-dir=$(cygpath -w "$profile_dir")" "$@"
-    # Its | and # are the id's own, which Git Bash would take a path list of.
     MSYS2_ARG_CONV_EXCL='*' "$app/chrome.exe" "$@" < /dev/null >> "$out/links-sent.log" 2>&1 || true
   }
   click_toast
@@ -788,7 +626,6 @@ PY
   site_notifies take-back
   toasted=1
 fi
-# The engine's profile folder goes back to how the run found it, with the check's profile.
 if [ -n "$fast" ]; then
   rm -rf "$made"
   trap cleanup EXIT
@@ -798,13 +635,6 @@ if [ -n "$fast" ]; then
   launch_frame=$check_launch_frame
 fi
 
-# Two launches at once on a new profile, with no ilo running (#2494): Chromium gives the profile's
-# lock to one, and the other hands its command line over and exits. Started together, both find no
-# lock where the app reads it, so only the core keeps the one that hands over from hearing
-# launching: it shows no launch window, so starts no early Vulkan thread to exit under, as #2488's
-# did, exits 0 and leaves no crash report. One pair, on a profile of its own with the daily count
-# off. Linux only, as #2488's early thread is Linux's, and not in a Flatpak, whose two launches
-# app_pid can't tell apart.
 raced=
 if [ "$(uname)" = Linux ] && [ -z "${BROWSER_FLATPAK:-}" ]; then
   dir="$out/links-race"
@@ -815,7 +645,6 @@ if [ "$(uname)" = Linux ] && [ -z "${BROWSER_FLATPAK:-}" ]; then
   a=$!
   BROWSER_PROFILE_DIR="$dir" "$browser" > "$out/links-race-b.log" 2>&1 &
   b=$!
-  # The one that hands over goes; the other stays, with its window.
   handed=
   for _ in $(seq 300); do
     if ! kill -0 "$a" 2>/dev/null; then handed=$a stays=$b gone_log=a stays_log=b; break; fi
@@ -839,8 +668,6 @@ if [ "$(uname)" = Linux ] && [ -z "${BROWSER_FLATPAK:-}" ]; then
     sleep 0.1
   done
   ! kill -0 "$pid" 2>/dev/null || fail "of two launches at once, the one that stayed didn't quit"
-  # Crashpad's handler, which writes a crash's report, goes once it has, so every process of the
-  # profile's is gone first.
   for _ in $(seq 300); do
     pgrep -f -- "$dir" > /dev/null || break
     sleep 0.1

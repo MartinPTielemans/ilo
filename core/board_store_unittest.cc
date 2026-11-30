@@ -21,7 +21,6 @@ base::span<const uint8_t> Bytes(std::string_view text) {
   return base::as_byte_span(text);
 }
 
-// What's in |dir|, by name, in order.
 std::vector<std::string> Names(const base::FilePath& dir) {
   std::vector<std::string> names;
   base::FileEnumerator each(dir, false,
@@ -82,7 +81,6 @@ TEST_F(BoardStore, APictureIsStoredByTheHashOfItsBytes) {
   const std::string bytes = kPng;
   std::unique_ptr<FileAdd> add = FileAdd::Start(board_, bytes.size());
   ASSERT_TRUE(add);
-  // In two slices, as the page sends them.
   ASSERT_TRUE(add->Append(Bytes(bytes).first(16u)));
   ASSERT_TRUE(add->Append(Bytes(bytes).subspan(16u)));
   std::optional<std::string> name = add->Finish();
@@ -93,7 +91,6 @@ TEST_F(BoardStore, APictureIsStoredByTheHashOfItsBytes) {
   ASSERT_TRUE(base::ReadFileToString(files().AppendASCII(*name), &stored));
   EXPECT_EQ(stored, bytes);
 
-  // The same bytes again are the same file.
   add = FileAdd::Start(board_, bytes.size());
   ASSERT_TRUE(add && add->Append(Bytes(bytes)));
   EXPECT_EQ(add->Finish(), name);
@@ -112,7 +109,6 @@ TEST_F(BoardStore, WhatIsntAPictureIsRefusedAtItsFirstSliceAndLeavesNothing) {
 TEST_F(BoardStore, TheCapIsCountedAcrossSlices) {
   EXPECT_FALSE(FileAdd::Start(board_, kMaxFile + 1));
   EXPECT_FALSE(FileAdd::Start(board_, 0));
-  // Slices that run past the size the add started with end it.
   const std::string bytes = kPng;
   std::unique_ptr<FileAdd> add = FileAdd::Start(board_, bytes.size());
   ASSERT_TRUE(add && add->Append(Bytes(bytes)));
@@ -125,10 +121,8 @@ TEST_F(BoardStore, AnAbandonedAddLeavesNothing) {
   const std::string bytes = kPng;
   std::unique_ptr<FileAdd> add = FileAdd::Start(board_, bytes.size() * 2);
   ASSERT_TRUE(add && add->Append(Bytes(bytes)));
-  // Short of its size, it isn't stored.
   EXPECT_FALSE(add->Finish());
   EXPECT_TRUE(Names(files()).empty());
-  // Nor when the page goes away mid-add.
   add = FileAdd::Start(board_, bytes.size() * 2);
   ASSERT_TRUE(add && add->Append(Bytes(bytes)));
   EXPECT_EQ(Names(files()).size(), 1u);
@@ -141,7 +135,6 @@ TEST_F(BoardStore, NothingIsWrittenToABoardThatIsntThere) {
   EXPECT_FALSE(FileAdd::Start(board_, 64));
   EXPECT_FALSE(SaveBoardJson(board_, "{}"));
   EXPECT_FALSE(SaveThumb(board_, Bytes(kPng)));
-  // Not even its folder, which only the app's New Board makes.
   EXPECT_FALSE(base::PathExists(board_));
   EXPECT_FALSE(SaveBoardJson(base::FilePath(), "{}"));
 }
@@ -177,7 +170,6 @@ TEST_F(BoardStore, ACaptureIsStoredWholeAndWaitsInTheArrivalsInTheOrderItCame) {
   EXPECT_TRUE(Arrived(board_).empty());
   ASSERT_TRUE(Arrive(board_, *second));
   ASSERT_TRUE(Arrive(board_, *first));
-  // The same picture twice is two cards to make.
   ASSERT_TRUE(Arrive(board_, *second));
   EXPECT_EQ(Arrived(board_), (std::vector<std::string>{*second, *first, *second}));
 }
@@ -186,15 +178,12 @@ TEST_F(BoardStore, WhatTheBoardsPageTookLeavesTheArrivalsAndWhatCameSinceStays) 
   const std::string name = *AddFile(board_, Bytes(kPng));
   const std::string later = *AddFile(board_, Bytes(std::string(kPng) + " later"));
   ASSERT_TRUE(Arrive(board_, name) && Arrive(board_, name) && Arrive(board_, later));
-  // The page took the two it read; the third came after its read.
   ASSERT_TRUE(TakeArrived(board_, {name, name}));
   EXPECT_EQ(Arrived(board_), (std::vector<std::string>{later}));
-  // A name it never had takes nothing.
   ASSERT_TRUE(TakeArrived(board_, {name}));
   EXPECT_EQ(Arrived(board_), (std::vector<std::string>{later}));
   ASSERT_TRUE(TakeArrived(board_, {later}));
   EXPECT_TRUE(Arrived(board_).empty());
-  // The pictures stay: nothing removes a stored file.
   EXPECT_EQ(Names(files()).size(), 2u);
 }
 
@@ -204,7 +193,6 @@ TEST_F(BoardStore, OnlyAStoredFilesNameArrivesAndOnlyInABoardThatsThere) {
   EXPECT_FALSE(Arrive(board_, "board.json"));
   EXPECT_FALSE(Arrive(board_, std::string(64, 'a') + ".svg"));
   EXPECT_TRUE(Arrived(board_).empty());
-  // A line the browser didn't write is passed over.
   const std::string name = FileName(std::string(64, 'a'), Image::kPng);
   ASSERT_TRUE(base::WriteFile(board_.Append(FILE_PATH_LITERAL("arrived")),
                               "../../Cookies\n" + name + "\n\nthumb.png\n"));
@@ -239,7 +227,6 @@ TEST_F(BoardStore, ACaptureArrivesOnlyWhereItCanWaitAndARefusalStoresNothing) {
   for (size_t i = 1; i < kMaxArrived; ++i) {
     ASSERT_TRUE(Arrive(board_, *name)) << i;
   }
-  // With kMaxArrived waiting, a new picture is refused before it's stored: nothing removes one.
   EXPECT_FALSE(AddArrival(board_, Bytes(std::string(kPng) + " refused")));
   EXPECT_EQ(Names(files()), (std::vector<std::string>{*name}));
   EXPECT_EQ(Arrived(board_).size(), kMaxArrived);
@@ -249,5 +236,5 @@ TEST_F(BoardStore, ACaptureArrivesOnlyWhereItCanWaitAndARefusalStoresNothing) {
   EXPECT_FALSE(base::PathExists(board_));
 }
 
-}  // namespace
-}  // namespace browser_core::board
+}
+}

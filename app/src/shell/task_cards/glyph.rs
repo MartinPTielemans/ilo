@@ -1,8 +1,3 @@
-//! A finished task's mark at rest, as the Library and an ended card show it, and a card's mark.
-//! The task glyph: asking, a grown dot in the middle of a full ring, both in the title's ink;
-//! at rest, none, as a thread at rest is just at rest (#4412); stopped, a grey ring. At work it's the card's ring, held
-//! at the top. No mark is green.
-
 use gpui::{
     BorderStyle, Bounds, Hsla, PathBuilder, Pixels, Point, Window, fill, point, px, quad,
     transparent_black,
@@ -14,7 +9,6 @@ use crate::tokens::shell::task::{
     RING_WORKING_SELECTED,
 };
 
-/// What the glyph says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum State {
     Working,
@@ -34,15 +28,11 @@ impl From<Dot> for State {
     }
 }
 
-/// How the glyph's parts look in a state.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Look {
-    /// The ring's alpha and its size.
     ring: f32,
     scale: f32,
-    /// How far the ring's and the dot's ink is from the title's to the stopped ring's.
     grey: f32,
-    /// How far the dot is from the ring to the middle, its size, and its alpha.
     inward: f32,
     dot_scale: f32,
     dot: f32,
@@ -69,7 +59,6 @@ impl Look {
             State::Done => Look {
                 ring: 0.,
                 scale: RING_DONE,
-                // The ring greys as it goes, and comes back from grey.
                 grey: 1.,
                 inward: 1.,
                 dot_scale: DOT_DONE,
@@ -87,8 +76,6 @@ impl Look {
     }
 }
 
-/// The glyph's colours: asking, the ring and the dot are in the title's ink, and the stopped ring
-/// has its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Inks {
     pub(super) title: Hsla,
@@ -96,20 +83,15 @@ pub(super) struct Inks {
 }
 
 impl Inks {
-    /// The ring's and the dot's colour in `look`.
     fn of(&self, look: Look) -> Hsla {
         mix(self.title, self.stopped, look.grey)
     }
 }
 
-/// The mark a task at rest in `state` draws in place of today's glyph, as the Library shows it: at
-/// work the card's ring, held at the top; none in any other state.
 pub(super) fn at_rest(state: State) -> Option<Mark> {
     (state == State::Working).then_some(Mark::Ring { turns: 0. })
 }
 
-/// Paints `look` in `bounds`, the glyph's box, in `inks`. On the selected plate's fill the ring is as
-/// much brighter as the working ring's `ring-working-selected` is.
 pub(super) fn paint(
     look: Look,
     bounds: Bounds<Pixels>,
@@ -142,7 +124,6 @@ pub(super) fn paint(
         ));
     }
     if look.dot > 0. {
-        // The dot stands at the ring's top, or in the middle once it has gone in.
         let middle = point(centre.x, centre.y - px(RING * (1. - look.inward)));
         dot(
             middle,
@@ -153,27 +134,19 @@ pub(super) fn paint(
     }
 }
 
-/// A thread card's mark (spec-thread-card), from its task's state alone: at work the turning ring,
-/// waiting the paused disc. A thread at rest has none (#4412), and an ended task's is today's glyph.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Mark {
-    /// `turns` of the way round from the top.
-    Ring {
-        turns: f32,
-    },
+    Ring { turns: f32 },
     Pause,
 }
 
-/// A card mark's colours: the window's ink, and the label's on a filled button.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct MarkInks {
     pub(super) ink: Hsla,
     pub(super) on_primary: Hsla,
-    /// A waiting task's, amber (#4402).
     pub(super) needs_you: Hsla,
 }
 
-/// Paints `mark` in `bounds`, the card's glyph box.
 pub(super) fn paint_mark(mark: Mark, bounds: Bounds<Pixels>, inks: MarkInks, window: &mut Window) {
     use crate::tokens::shell::task_card::{
         PAUSE, PAUSE_BOTTOM, PAUSE_LEFT, PAUSE_RIGHT, PAUSE_STROKE, PAUSE_TOP, RING as CARD_RING,
@@ -197,7 +170,6 @@ pub(super) fn paint_mark(mark: Mark, bounds: Bounds<Pixels>, inks: MarkInks, win
         );
         window.paint_quad(ring);
     };
-    // A stroke through `points` with round caps and joins, as a path's stroke has none.
     let stroke = |points: &[Point<Pixels>], width: f32, colour: Hsla, window: &mut Window| {
         let mut path = PathBuilder::stroke(px(width));
         path.move_to(points[0]);
@@ -243,19 +215,13 @@ pub(super) fn paint_mark(mark: Mark, bounds: Bounds<Pixels>, inks: MarkInks, win
     }
 }
 
-/// The outside app's mark, in a box of `from-mark` (the drawing's 12): a rounded square, and a
-/// prompt's chevron and a short line inside it.
 const FROM_SQUARE: (f32, f32, f32, f32, f32) = (1.1, 1.6, 9.8, 8.8, 2.4);
 const FROM_CHEVRON: [(f32, f32); 3] = [(3.7, 4.6), (5.3, 6.), (3.7, 7.4)];
 const FROM_LINE: [(f32, f32); 2] = [(6.6, 7.5), (8.4, 7.5)];
 
-/// Paints the product's mark for an outside app's session in `bounds`, its box, in `colour`. It's
-/// drawn from the kind of connection alone, so nothing the app says draws it.
 pub(super) fn paint_from_mark(bounds: Bounds<Pixels>, colour: Hsla, window: &mut Window) {
     use crate::tokens::shell::task_card::FROM_STROKE as STROKE;
     let at = |(x, y): (f32, f32)| point(bounds.origin.x + px(x), bounds.origin.y + px(y));
-    // A quad's border lies inside its bounds, so the square's are grown by half the stroke for it
-    // to lie on the drawing's outline.
     let (x, y, width, height, radius) = FROM_SQUARE;
     let square = Bounds::new(
         at((x - STROKE / 2., y - STROKE / 2.)),
@@ -278,7 +244,6 @@ pub(super) fn paint_from_mark(bounds: Bounds<Pixels>, colour: Hsla, window: &mut
         if let Ok(path) = path.build() {
             window.paint_path(path, colour);
         }
-        // Round caps and joins, as the stroke has none of its own.
         for &end in points {
             dot(at(end), STROKE / 2., colour, window);
         }
@@ -293,7 +258,6 @@ fn dot(middle: Point<Pixels>, radius: f32, colour: Hsla, window: &mut Window) {
     window.paint_quad(fill(square, colour).corner_radii(px(radius)));
 }
 
-/// `from` gone `way` of the way to `to`.
 fn mix(from: Hsla, to: Hsla, way: f32) -> Hsla {
     if way <= 0. {
         return from;
@@ -318,9 +282,6 @@ mod tests {
 
     use super::{Inks, Look, Mark, State, at_rest};
 
-    /// No mark is green (spec-bar-composer, "The greens still worn"): at work a task at rest draws
-    /// the card's ring, held at the top, in the window's ink; asking, the ring and the dot are in
-    /// the title's ink, and the stopped ring is in its own.
     #[test]
     fn no_glyph_is_green_and_work_is_the_cards_ring() {
         let ink = |h: f32| -> Hsla { hsla(h, 0.5, 0.5, 1.) };
@@ -334,7 +295,6 @@ mod tests {
         }
         assert_eq!(inks.of(Look::of(State::Asks)), inks.title);
         assert_eq!(inks.of(Look::of(State::Stopped)), inks.stopped);
-        // At rest it has neither ring nor dot: nothing is drawn (#4412).
         let done = Look::of(State::Done);
         assert_eq!((done.ring, done.dot), (0., 0.));
     }

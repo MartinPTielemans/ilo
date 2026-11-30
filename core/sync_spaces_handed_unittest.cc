@@ -16,7 +16,6 @@ constexpr char kToday[] = "today:3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
 constexpr char kSpace[] = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
 constexpr char kFolder[] = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b";
 
-// A pinned tab in a folder, as the account has it.
 Entity Pin() {
   Entity entity;
   entity.set_id(kPin);
@@ -41,8 +40,6 @@ Entity Today() {
   return entity;
 }
 
-// A handed pin is in no Space sync keeps, so nothing would be sent of it and the account's other
-// devices would lose it.
 TEST(SyncSpacesHandedTest, AHandedPinIsSentAsThePinTheAccountHas) {
   const Entities known = {{kPin, Pin()}};
   Entities sent;
@@ -59,8 +56,6 @@ TEST(SyncSpacesHandedTest, AHandedTodayTabIsSentAsTheAccountHasIt) {
   EXPECT_EQ(sent[kToday].SerializeAsString(), Today().SerializeAsString());
 }
 
-// Where the agent took it, and what its page is called there, is never what's sent of it: not its
-// address, its title, its folder or its place.
 TEST(SyncSpacesHandedTest, NothingTheAgentMadeOfItIsSent) {
   const Entities known = {{kPin, Pin()}};
   Entity taken = Pin();
@@ -73,7 +68,6 @@ TEST(SyncSpacesHandedTest, NothingTheAgentMadeOfItIsSent) {
   EXPECT_EQ(sent[kPin].SerializeAsString(), Pin().SerializeAsString());
 }
 
-// One handed before the account was ever sent it stays unsent until it's back.
 TEST(SyncSpacesHandedTest, NothingIsSentOfOneTheAccountNeverHad) {
   Entities sent;
   SendAsKnown(kPin, {}, sent);
@@ -83,5 +77,5 @@ TEST(SyncSpacesHandedTest, NothingIsSentOfOneTheAccountNeverHad) {
   EXPECT_TRUE(sent.empty());
 }
 
-}  // namespace
-}  // namespace browser_core::sync_spaces
+}
+}

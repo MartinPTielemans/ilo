@@ -1,15 +1,7 @@
-//! How often and how lately the user took something, which the command bar puts first among equal
-//! matches: a command picked (#1395), a tab switched to (#1396). Only the times, kept on this
-//! computer: never synced, sent or put in a crash report (the owner, 2026-11-03).
-
-/// The uses kept of each thing, newest first, as Arc keeps a tab's last 10 switches.
 pub const TIMES: usize = 10;
-/// The most things kept. Past it, the one that counts least goes (ours).
 pub const CAP: usize = 256;
-/// A use counts half as much a week later (ours: Arc's weights weren't recovered).
 pub const HALF_LIFE: u64 = 7 * 24 * 60 * 60;
 
-/// Each thing used, with the times it was, in seconds since 1970, newest first.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Usage<K> {
     uses: Vec<(K, Vec<u64>)>,
@@ -22,7 +14,6 @@ impl<K> Default for Usage<K> {
 }
 
 impl<K: PartialEq> Usage<K> {
-    /// `key` was used at `now`.
     pub fn used(&mut self, key: K, now: u64) {
         if let Some((_, times)) = self.uses.iter_mut().find(|(each, _)| *each == key) {
             times.insert(0, now);
@@ -40,7 +31,6 @@ impl<K: PartialEq> Usage<K> {
         self.uses.push((key, vec![now]));
     }
 
-    /// How much `key`'s uses count at `now`: one for each, halving every HALF_LIFE.
     pub fn score<Q: PartialEq + ?Sized>(&self, key: &Q, now: u64) -> f32
     where
         K: std::borrow::Borrow<Q>,
@@ -50,8 +40,6 @@ impl<K: PartialEq> Usage<K> {
             .map_or(0.0, |(_, times)| decayed(times, now))
     }
 
-    /// Forgets the uses from `begin` to `end`, in seconds since 1970, as history cleared for a
-    /// time takes them, and the things with no use left.
     pub fn forget_between(&mut self, begin: u64, end: u64) {
         for (_, times) in &mut self.uses {
             times.retain(|time| !(begin..end).contains(time));
@@ -59,7 +47,6 @@ impl<K: PartialEq> Usage<K> {
         self.uses.retain(|(_, times)| !times.is_empty());
     }
 
-    /// Keeps only the things `keep` says to, as a closed tab's switches go with it.
     pub fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
         self.uses.retain(|(key, _)| keep(key));
     }
@@ -74,7 +61,6 @@ impl<K: PartialEq> Usage<K> {
 }
 
 impl Usage<String> {
-    /// Reads the file: a line a thing, its name, a tab, then its times, newest first, by commas.
     pub fn parse(text: &str) -> Self {
         let mut usage = Usage::default();
         for (key, times) in text.lines().filter_map(|line| line.split_once('\t')) {
@@ -104,7 +90,6 @@ fn decayed(times: &[u64], now: u64) -> f32 {
         .sum()
 }
 
-/// Now, in seconds since 1970.
 pub fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -124,7 +109,6 @@ mod tests {
         assert_eq!(usage.score(&"New Window", 0), 1.0);
         assert_eq!(usage.score(&"New Window", 7 * DAY), 0.5);
         assert_eq!(usage.score(&"New Folder…", 0), 0.0);
-        // Three uses a month ago count less than one today.
         let mut usage = Usage::default();
         for _ in 0..3 {
             usage.used("old", 0);
@@ -154,7 +138,6 @@ mod tests {
         assert_eq!(usage.len(), CAP);
         usage.used(CAP as u64, 2 * DAY);
         assert_eq!(usage.len(), CAP);
-        // Thing 0's two uses a day older still count more than one of the others'.
         assert!(usage.score(&0, 2 * DAY) > 1.0);
         assert_eq!(usage.score(&(CAP as u64), 2 * DAY), 1.0);
         assert_eq!(usage.score(&1, 2 * DAY), 0.0);

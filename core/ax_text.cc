@@ -19,7 +19,6 @@ namespace browser_core {
 
 namespace {
 
-// The roles whose text stands on lines of its own, as the page lays them out.
 bool IsBlock(ax::mojom::Role role) {
   switch (role) {
     case ax::mojom::Role::kArticle:
@@ -49,9 +48,6 @@ bool IsBlock(ax::mojom::Role role) {
   }
 }
 
-// A field the user types, picks or has filled in, whose value is theirs, as autofill's is: a text
-// field or text area of any kind, an editable region such as a mail's body, a select, and a date,
-// time, number or colour input. Its subtree too, where Chromium puts the text typed into it.
 bool IsField(const ui::AXNodeData& node) {
   if (node.IsTextField() || node.HasState(ax::mojom::State::kEditable) ||
       node.HasState(ax::mojom::State::kRichlyEditable)) {
@@ -84,7 +80,6 @@ void NewLine(std::string& text) {
   }
 }
 
-// Pieces of a line are separate nodes, such as a link inside a sentence, which a space joins.
 void Append(std::string& text, std::string_view piece) {
   piece = base::TrimWhitespaceASCII(piece, base::TRIM_ALL);
   if (piece.empty()) {
@@ -96,7 +91,6 @@ void Append(std::string& text, std::string_view piece) {
   text += piece;
 }
 
-// IsBlock's roles as DevTools names them, the landmark ones by their ARIA names.
 bool IsBlock(std::string_view role) {
   static constexpr std::string_view kBlocks[] = {
       "article", "banner", "blockquote", "caption", "contentinfo", "dialog", "figcaption",
@@ -107,8 +101,6 @@ bool IsBlock(std::string_view role) {
   return std::ranges::find(kBlocks, lower) != std::end(kBlocks);
 }
 
-// Whether DevTools' tree has the node as not drawn, as the snapshot's IsInvisible: display: none,
-// or visibility: hidden.
 bool NotDrawn(const base::DictValue& node) {
   if (const base::ListValue* reasons = node.FindList("ignoredReasons")) {
     for (const base::Value& reason : *reasons) {
@@ -122,7 +114,6 @@ bool NotDrawn(const base::DictValue& node) {
   return false;
 }
 
-// Blink cuts a node's URL at this length, so a longer one is matched by what's left of it.
 constexpr size_t kMaxUrlLength = 10000;
 
 bool IsReadable(std::string_view url, const std::set<std::string, std::less<>>& readable) {
@@ -143,14 +134,10 @@ Nodes NodesOf(const ui::AXTreeUpdate& update) {
   return nodes;
 }
 
-// The text from |start| down, and in |withheld| whether it left out a field holding a value or a
-// frame an agent may not read.
 std::string Walk(const Nodes& nodes,
                  const ui::AXNodeData& start,
                  const std::set<std::string, std::less<>>& readable,
                  bool& withheld) {
-  // A step back up out of a block ends its line. A stack of its own, as a page nests deeper than
-  // the thread's.
   struct Step {
     const ui::AXNodeData* node;
     bool leaving;
@@ -165,16 +152,11 @@ std::string Walk(const Nodes& nodes,
       NewLine(text);
       continue;
     }
-    // A frame's document an agent may not read, an extension's above all, with all that's in it.
-    // Every document's root is a kRootWebArea, a frame's too.
     if (node.role == ax::mojom::Role::kRootWebArea &&
         !IsReadable(node.GetStringAttribute(ax::mojom::StringAttribute::kUrl), readable)) {
       withheld = true;
       continue;
     }
-    // Hidden, or a field, a password field above all, whose value is the user's alone. Or what an
-    // extension's content script made, which is the extension's, not the page's
-    // (engine/patches/ours/chromium-agent-extension-nodes.patch marks it, and each node inside it).
     if (node.IsInvisible() || node.HasState(ax::mojom::State::kProtected) || IsField(node) ||
         FromExtension(node)) {
       if ((node.HasState(ax::mojom::State::kProtected) || IsField(node)) &&
@@ -183,7 +165,6 @@ std::string Walk(const Nodes& nodes,
       }
       continue;
     }
-    // An ignored node, such as a plain wrapper, has no text of its own, but its children may.
     const bool shown = !node.IsIgnored();
     if (shown && node.role == ax::mojom::Role::kStaticText) {
       Append(text, node.GetStringAttribute(ax::mojom::StringAttribute::kName));
@@ -206,7 +187,7 @@ std::string Walk(const Nodes& nodes,
   return std::string(base::TrimWhitespaceASCII(text, base::TRIM_ALL));
 }
 
-}  // namespace
+}
 
 std::string TextOf(const ui::AXTreeUpdate& update,
                    const std::set<std::string, std::less<>>& readable) {
@@ -238,8 +219,6 @@ ElementText TextUnder(const base::ListValue& nodes, int node) {
   if (!start) {
     return text;
   }
-  // As Walk goes: a stack of its own, and a step back up out of a block ends its line. Each node
-  // once, whatever the tree says.
   struct Step {
     const base::DictValue* node;
     bool leaving;
@@ -258,8 +237,6 @@ ElementText TextUnder(const base::ListValue& nodes, int node) {
     if (!seen.insert(&each).second || NotDrawn(each) || Has(each, "fromExtension")) {
       continue;
     }
-    // A field's value is the user's, and what's under it is that value again: none goes, as none
-    // goes into the outline (#2372), a filled email or card number as much as a password.
     if (IsField(each)) {
       const std::optional<std::string> value = ValueOf(each);
       text.withheld |= value && !value->empty();
@@ -294,8 +271,6 @@ ElementText TextUnder(const base::ListValue& nodes, int node) {
   return text;
 }
 
-// Whether the node is a field, whose value is the user's: a text field of any kind, a select, a
-// date, time or number input, or an editable region such as a mail's body.
 bool IsField(const base::DictValue& node) {
   if (const base::ListValue* properties = node.FindList("properties")) {
     for (const base::Value& property : *properties) {
@@ -323,7 +298,6 @@ bool IsField(const base::DictValue& node) {
   return false;
 }
 
-// Whether the node has the boolean |property|, such as "selected", and it's true.
 bool Has(const base::DictValue& node, std::string_view property) {
   if (const base::ListValue* properties = node.FindList("properties")) {
     for (const base::Value& each : *properties) {
@@ -337,7 +311,6 @@ bool Has(const base::DictValue& node, std::string_view property) {
   return false;
 }
 
-// What a node of the tree holds, as text: a field's value, or a number field's number.
 std::optional<std::string> ValueOf(const base::DictValue& node) {
   const base::Value* value = node.FindByDottedPath("value.value");
   if (!value) {
@@ -357,9 +330,7 @@ std::string OneSpaced(std::string_view text) {
 }
 
 std::u16string OneSpaced(std::u16string_view text) {
-  // Only UTF-16 strings collapse Unicode's white space; a line break's run stays a space, as
-  // Rust's split_whitespace leaves it.
-  return base::CollapseWhitespace(text, /*trim_sequences_with_line_breaks=*/false);
+  return base::CollapseWhitespace(text, false);
 }
 
-}  // namespace browser_core
+}

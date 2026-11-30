@@ -48,7 +48,6 @@ namespace browser_core {
 
 namespace {
 
-// What the app last asked to show: one video at a time, across windows.
 struct Ask {
   bc_id tab;
   bc_id window;
@@ -61,7 +60,6 @@ std::optional<Ask>& Asked() {
   return asked;
 }
 
-// |natural|, as large as fits in |box|, in its middle: the black about it is the card's.
 gfx::Rect Fitted(const gfx::Size& box, const gfx::Size& natural) {
   if (natural.IsEmpty() || box.IsEmpty()) {
     return gfx::Rect(box);
@@ -75,7 +73,6 @@ gfx::Rect Fitted(const gfx::Size& box, const gfx::Size& natural) {
                    size.width(), size.height());
 }
 
-// The tab whose video a card asked to go into Picture in Picture, until it does.
 bc_id& Entering() {
   static bc_id entering = 0;
   return entering;
@@ -83,7 +80,6 @@ bc_id& Entering() {
 
 class VideoWindow;
 
-// The window showing its video at a card, if one is.
 VideoWindow*& InCard() {
   static VideoWindow* in_card = nullptr;
   return in_card;
@@ -96,27 +92,23 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
       : controller_(controller), make_chrome_(std::move(chrome)) {}
 
   ~VideoWindow() override {
-    // Its controller is going, so the card goes unlogged.
-    DropCard(/*log=*/false);
+    DropCard(false);
     if (InCard() == this) {
       InCard() = nullptr;
     }
   }
 
-  // The tab whose video this is.
   bc_id tab() const {
     content::WebContents* contents = controller_->GetWebContents();
     return contents ? Tab::IdOf(contents) : 0;
   }
 
-  // Puts the card's video where the app last asked, in that window.
   void Place() {
     const std::optional<Ask>& ask = Asked();
     Window* window = ask && ask->tab == tab() ? Window::FromId(ask->window) : nullptr;
     views::Widget* browser = window ? window->widget() : nullptr;
     if (!browser || !browser->IsVisible()) {
       HideCard();
-      // Still its card's, so it shows again once its window does.
       if (ask && ask->tab == tab()) {
         InCard() = this;
       }
@@ -138,21 +130,17 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
       in_card_ = true;
     }
     InCard() = this;
-    // check.sh waits for this line.
     LOG(ERROR) << "browser: card video " << tab() << " in its card at " << bounds.ToString();
     controller_->UpdateLayerBounds();
   }
 
-  // Out of Picture in Picture, playing on in its page.
-  void End() { controller_->Close(/*should_pause_video=*/false); }
+  void End() { controller_->Close(false); }
 
-  // From the card into Chrome's window, as the card's float button asks.
   void Float() {
     DropCard();
     ShowInChrome();
   }
 
-  // content::VideoOverlayWindow:
   bool IsActive() const override { return !InCardNow() && chrome_ && chrome_->IsActive(); }
 
   void Close() override {
@@ -168,27 +156,22 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
     if (entering) {
       Entering() = 0;
     }
-    // A page in an agent's Space has no Picture in Picture, at a card or floating, so it leaves at
-    // once (agent_space_rule.h).
     if (RefusesInAgentSpace(agent_space_rule::Ask::kPictureInPicture,
                             controller_->GetWebContents())) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&VideoWindow::Refuse, weak_factory_.GetWeakPtr()));
       return;
     }
-    // Asked for, it shows at its card or nowhere: never floating unasked.
     if (ask && ask->tab == tab()) {
       if (chrome_) {
         chrome_->Hide();
       }
-      // The card's even while its tab shows, so the app's empty frame ends it.
       InCard() = this;
       if (!Window::Showing(ask->tab)) {
         Place();
       }
       return;
     }
-    // Its card went before it came, so it leaves at once.
     if (entering) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&VideoWindow::Leave, weak_factory_.GetWeakPtr()));
@@ -231,7 +214,6 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
     Forward(&VideoOverlayWindow::SetSurfaceId, surface_id);
   }
 
-  // The rest are Chrome's window's alone, which gets them as it's made, and as they change.
   void SetPlaybackState(PlaybackState state) override {
     Forward(&VideoOverlayWindow::SetPlaybackState, state);
   }
@@ -288,9 +270,7 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
     Forward(&VideoOverlayWindow::SetImmersiveVideoOptions, options);
   }
 
-  // views::WidgetObserver, for the browser window the card's in:
   void OnWidgetBoundsChanged(views::Widget*, const gfx::Rect&) override {
-    // A window of its own off the Mac, which a browser window moving leaves behind.
     if (InCardNow()) {
       Place();
     }
@@ -299,7 +279,6 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
   void OnWidgetDestroying(views::Widget*) override {
     const bool was_in_card = InCardNow();
     DropCard();
-    // Its card went with its window, so the video leaves Picture in Picture.
     if (was_in_card) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&VideoWindow::Leave, weak_factory_.GetWeakPtr()));
@@ -315,14 +294,11 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
     }
   }
 
-  // Out of Picture in Picture before it showed anywhere. Not End(): the controller closes only a
-  // window that shows, so it's told its window is gone, which deletes this one.
   void Refuse() {
     content::VideoPictureInPictureWindowController* controller = controller_;
-    controller->OnWindowDestroyed(/*should_pause_video=*/false);
+    controller->OnWindowDestroyed(false);
   }
 
-  // Calls |setter| on Chrome's window, now if it's made and as it's made otherwise.
   template <typename Param, typename Arg>
   void Forward(void (VideoOverlayWindow::*setter)(Param), Arg&& arg) {
     using Value = std::decay_t<Arg>;
@@ -333,7 +309,6 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
     if (chrome_) {
       call.Run(chrome_.get());
     }
-    // Only each setter's last call matters to a window made later.
     const std::string key(reinterpret_cast<const char*>(&setter), sizeof(setter));
     std::erase_if(replay_, [&key](const Replay& replay) { return replay.first == key; });
     replay_.emplace_back(key, std::move(call));
@@ -357,8 +332,6 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
     card_ = std::make_unique<views::Widget>();
     views::Widget::InitParams params(views::Widget::InitParams::CLIENT_OWNS_WIDGET,
                                      views::Widget::InitParams::TYPE_POPUP);
-    // Over the browser window, moving with it where the platform keeps a child window with its
-    // parent, and never taking the keyboard or the pointer from the UI under it.
     params.parent = browser->GetNativeView();
     params.activatable = views::Widget::InitParams::Activatable::kNo;
     params.accept_events = false;
@@ -366,8 +339,6 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
     params.shadow_type = views::Widget::InitParams::ShadowType::kNone;
     params.name = "BrowserCoreCardVideo";
 #if BUILDFLAG(IS_OZONE)
-    // A window of its own on Linux too, as on the Mac and Windows: X11's UI is a window over the
-    // browser window's, which a view drawn in it would be under.
     params.use_accelerated_widget_override = true;
 #endif
     card_->Init(std::move(params));
@@ -404,7 +375,7 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
     surface->SetFallbackBackgroundColor(SkColors::kBlack);
     surface->SetShowSurface(surface_id_, video_view_->size(),
                             cc::DeadlinePolicy::UseDefaultDeadline(),
-                            /*stretch_content_to_fill_bounds=*/true);
+                            true);
   }
 
   void HideCard(bool log = true) {
@@ -412,7 +383,6 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
       in_card_ = false;
       card_->Hide();
       if (log) {
-        // check.sh waits for this line.
         LOG(ERROR) << "browser: card video " << tab() << " left its card";
       }
     }
@@ -443,7 +413,6 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
   gfx::Size natural_size_;
   viz::SurfaceId surface_id_;
   std::unique_ptr<views::Widget> card_;
-  // Whether |card_| shows the video, which a Mac window's own visibility says only later.
   bool in_card_ = false;
   raw_ptr<views::View> video_view_ = nullptr;
   raw_ptr<views::Widget> browser_ = nullptr;
@@ -452,12 +421,9 @@ class VideoWindow : public content::VideoOverlayWindow, public views::WidgetObse
   base::WeakPtrFactory<VideoWindow> weak_factory_{this};
 };
 
-}  // namespace
+}
 
 bool CardCanShowVideo(content::WebContents* contents) {
-  // Its media session's Picture in Picture goes to the page's own handler where it has one, which
-  // floats a page of its own, as a call's does, or the music check/media.sh plays: never for a card
-  // under the pointer.
   const scoped_refptr<MediaStreamCaptureIndicator> capture =
       MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator();
   if (capture->IsCapturingVideo(contents) || capture->IsCapturingAudio(contents)) {
@@ -489,13 +455,11 @@ void ShowCardVideo(bc_id tab, bc_id window, const gfx::Rect& frame, double corne
     if (asked && asked->tab == tab && asked->window == window) {
       asked.reset();
     }
-    // The video leaves Picture in Picture, and plays on in its page.
     if (in_card && in_card->tab() == tab) {
       in_card->End();
     }
     return;
   }
-  // A page in an agent's Space has no Picture in Picture, at a card either (agent_space_rule.h).
   if (RefusesInAgentSpace(agent_space_rule::Ask::kPictureInPicture, Tab::FromId(tab))) {
     return;
   }
@@ -509,15 +473,12 @@ void ShowCardVideo(bc_id tab, bc_id window, const gfx::Rect& frame, double corne
   if (!started || !contents || Window::Showing(tab) || !CardCanShowVideo(contents)) {
     return;
   }
-  // A window that has a video already, the Mini Player or one the page floated, keeps it, as a
-  // call's floating page does.
   if (!in_card && PictureInPictureWindowManager::GetInstance()->IsInPictureInPicture()) {
     return;
   }
   if (in_card) {
     in_card->End();
   }
-  // The page's one video, or its own handler: its window comes from NewVideoWindow.
   Entering() = tab;
   content::MediaSession::Get(contents)->EnterPictureInPicture();
 }
@@ -527,14 +488,12 @@ void EndCardVideo(bc_id tab) {
   if (asked && asked->tab == tab) {
     asked.reset();
   }
-  // One still on its way to the card stays marked as the card's, so it leaves as it comes.
   if (VideoWindow* in_card = InCard(); in_card && in_card->tab() == tab) {
     in_card->End();
   }
 }
 
 bool FloatCardVideo(content::WebContents* contents) {
-  // The user's own Picture in Picture, which a card's that never came mustn't end.
   Entering() = 0;
   VideoWindow* in_card = InCard();
   if (!in_card || !contents || in_card->tab() != Tab::IdOf(contents)) {
@@ -548,4 +507,4 @@ bool FloatCardVideo(content::WebContents* contents) {
   return true;
 }
 
-}  // namespace browser_core
+}

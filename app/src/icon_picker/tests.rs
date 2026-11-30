@@ -1,6 +1,3 @@
-//! The icon picker's tabs, clicks and keys, on a host that records what the picker asks of its
-//! window and what it picks.
-
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -36,14 +33,12 @@ impl Host for Recorder {
         self.record(format!("recents {recents:?}"));
     }
 
-    /// A system too old for 🫠 melting face, which came with Unicode 14.
     fn draws(&self, emoji: &str) -> bool {
         self.1.set(self.1.get() + 1);
         emoji != "🫠"
     }
 }
 
-/// The picker, shown for Space 7, or tab 7, which has `icon`, its arrow at (23, 66).
 struct Picker {
     cx: VisualTestContext,
     window: WindowHandle<IconPicker>,
@@ -55,12 +50,10 @@ impl Picker {
         Self::of(Subject::Space(7), icon, "", cx)
     }
 
-    /// The picker for a tab, 7, which has `icon`.
     fn for_tab(icon: &str, cx: &mut TestAppContext) -> Self {
         Self::with_recents(icon, "", cx)
     }
 
-    /// The tab's picker, as the app opens it after `recents` were saved.
     fn with_recents(icon: &str, recents: &str, cx: &mut TestAppContext) -> Self {
         Self::of(Subject::Tab(7), icon, recents, cx)
     }
@@ -68,7 +61,6 @@ impl Picker {
     fn of(subject: Subject, icon: &str, recents: &str, cx: &mut TestAppContext) -> Self {
         let host = Rc::new(Recorder::default());
         let recents = Recents::parse(recents);
-        // The app binds the field's keys once for every window.
         cx.update(text_input::bind_keys);
         let window = cx
             .update(|cx| open(host.clone(), recents, cx))
@@ -76,7 +68,6 @@ impl Picker {
         let recorded = host.clone();
         let picked: Picked = Rc::new(move |icon, _| recorded.record(format!("picked {icon:?}")));
         let icon = SharedString::from(icon.to_string());
-        // From browser window 2, as a context menu in a window behind another asks (#1432).
         cx.update(|cx| show(2, subject, icon, point(23., 66.), picked, cx));
         let cx = VisualTestContext::from_window(window.into(), cx);
         cx.run_until_parked();
@@ -97,7 +88,6 @@ impl Picker {
         self.cx.run_until_parked();
     }
 
-    /// A click on the glyph `index` places from the first, row by row.
     fn click_glyph(&mut self, index: usize) {
         let (row, column) = (index / COLUMNS, index % COLUMNS);
         let x = GRID_X + PITCH * (column as f32 + 0.5);
@@ -105,7 +95,6 @@ impl Picker {
         self.click(x, y);
     }
 
-    /// A click on the emoji `column` across in the list's `row`th row in view, from the first.
     fn click_emoji(&mut self, row: usize, column: usize) {
         let x = GRID_X + PITCH * (column as f32 + 0.5);
         let y = ARROW + emoji::LIST_TOP + PITCH * (row as f32 + 0.5);
@@ -117,7 +106,6 @@ impl Picker {
         self.cx.run_until_parked();
     }
 
-    /// The emoji the list shows from the first, and the one on the plate.
     fn listed(&mut self) -> (Vec<&'static str>, Option<&'static str>) {
         self.window
             .read_with(&self.cx.cx, |picker, _| {
@@ -138,7 +126,6 @@ impl Picker {
             .unwrap()
     }
 
-    /// An input method composes "ぴ" in the search.
     fn compose(&mut self) {
         use gpui::EntityInputHandler as _;
         self.cx.update(|window, cx| {
@@ -151,8 +138,6 @@ impl Picker {
         self.cx.run_until_parked();
     }
 
-    /// The input method ends what it composes in the search, as it does when it takes the key
-    /// itself: committing `text` in its place, or with `text` empty dropping it.
     fn end_composition(&mut self, text: &str) {
         use gpui::EntityInputHandler as _;
         self.cx.update(|window, cx| {
@@ -165,7 +150,6 @@ impl Picker {
         self.cx.run_until_parked();
     }
 
-    /// What the search holds, and whether an input method composes there.
     fn search(&mut self) -> (String, bool) {
         self.window
             .read_with(&self.cx.cx, |picker, cx| {
@@ -180,22 +164,17 @@ impl Picker {
         self.cx.run_until_parked();
     }
 
-    /// What the picker asked of the host since it showed.
     fn calls(&mut self) -> Vec<String> {
         self.host.0.borrow().iter().skip(1).cloned().collect()
     }
 }
 
-/// A Space's mark is a glyph only (#4400): its picker has the glyphs and no emoji, even for a
-/// Space that keeps an emoji from before, which opens with no glyph chosen. A tab's still has the
-/// emoji.
 #[gpui::test]
 fn a_spaces_picker_offers_only_glyphs_and_a_tabs_still_offers_emoji(cx: &mut TestAppContext) {
     assert_eq!(Subject::Space(1).tabs(), [Tab::Icon]);
     let mut picker = Picker::new("🦊", cx);
     assert_eq!(picker.tab(), Some(Tab::Icon));
     assert_eq!(picker.listed(), (vec![], None));
-    // The system was never asked which emoji it draws, as none is offered.
     assert_eq!(picker.host.1.get(), 0);
     picker.cx.simulate_a11y_activation();
     picker.cx.run_until_parked();
@@ -214,7 +193,6 @@ fn a_spaces_picker_offers_only_glyphs_and_a_tabs_still_offers_emoji(cx: &mut Tes
         "a glyph was chosen for a Space with an emoji"
     );
     has(&mut picker, Role::ListBox, "Icons");
-    // The emoji draws as the name's letter, as no icon does, so there's nothing shown to remove.
     let tree = picker.cx.a11y_tree().expect("GPUI built a tree");
     assert!(
         !tree.nodes.iter().any(|(_, node)| {
@@ -234,8 +212,6 @@ fn a_spaces_picker_offers_only_glyphs_and_a_tabs_still_offers_emoji(cx: &mut Tes
 fn it_hangs_its_card_under_the_icon_with_the_arrow_at_it(cx: &mut TestAppContext) {
     let mut picker = Picker::new("glyph:star", cx);
     assert_eq!(picker.tab(), Some(Tab::Icon));
-    // The arrow's tip is 13 in from the window's left, and the card 25 under the icon's middle,
-    // over the window that asked.
     assert_eq!(picker.host.0.borrow()[0], "show 10 78 over 2");
 }
 
@@ -258,26 +234,21 @@ fn the_glyph_the_space_has_changes_nothing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_trash_takes_the_icon_away(cx: &mut TestAppContext) {
     let mut picker = Picker::new("glyph:moon", cx);
-    // The trash is the 24 pt button 7 after Icon, the two centred under the arrow.
     let left = (WIDTH - (SEGMENT_WIDTH + TRASH_GAP + SEGMENTS_HEIGHT)) / 2.;
     let x = left + SEGMENT_WIDTH + TRASH_GAP + SEGMENTS_HEIGHT / 2.;
     picker.click(x, ARROW + SEGMENTS_TOP + SEGMENTS_HEIGHT / 2.);
     assert_eq!(picker.calls(), ["hide", "picked \"\""]);
 }
 
-/// With no icon there's nothing to remove: the one segment is centred alone, with no trash after
-/// it.
 #[gpui::test]
 fn a_space_with_no_icon_is_offered_no_trash(cx: &mut TestAppContext) {
     let mut picker = Picker::new("", cx);
     let y = ARROW + SEGMENTS_TOP + SEGMENTS_HEIGHT / 2.;
-    // Where the trash would be after Icon.
     let left = (WIDTH - (SEGMENT_WIDTH + TRASH_GAP + SEGMENTS_HEIGHT)) / 2.;
     picker.click(left + SEGMENT_WIDTH + TRASH_GAP + SEGMENTS_HEIGHT / 2., y);
     assert_eq!(picker.calls(), Vec::<String>::new());
     assert_eq!(picker.tab(), Some(Tab::Icon));
 
-    // A tab with no emoji: Emoji alone.
     let mut picker = Picker::for_tab("", cx);
     let left = (WIDTH - (SEGMENT_WIDTH + TRASH_GAP + SEGMENTS_HEIGHT)) / 2.;
     picker.click(left + SEGMENT_WIDTH + TRASH_GAP + SEGMENTS_HEIGHT / 2., y);
@@ -292,15 +263,11 @@ fn escape_closes_it_with_no_change(cx: &mut TestAppContext) {
     assert_eq!(picker.calls(), ["hide"]);
     assert_eq!(picker.tab(), None);
 
-    // The search on a tab's Emoji tab has the keyboard, and escape is the picker's.
     let mut picker = Picker::for_tab("🦊", cx);
     picker.keys("escape");
     assert_eq!(picker.calls(), ["hide"]);
 }
 
-/// Esc while an input method composes in the search is the composition's: it closes nothing and
-/// leaves the marked text for the method. Once the method has dropped it, the next Esc closes the
-/// picker.
 #[gpui::test]
 fn escape_while_composing_closes_nothing(cx: &mut TestAppContext) {
     let mut picker = Picker::for_tab("🦊", cx);
@@ -317,9 +284,6 @@ fn escape_while_composing_closes_nothing(cx: &mut TestAppContext) {
     assert_eq!(picker.calls(), ["hide"]);
 }
 
-/// ↩ while an input method composes in the search is the composition's: it picks nothing and
-/// leaves the marked text for the method. Once the method has ended it, the next ↩ picks what's on
-/// the plate.
 #[gpui::test]
 fn return_while_composing_picks_nothing(cx: &mut TestAppContext) {
     let mut picker = Picker::for_tab("", cx);
@@ -345,7 +309,6 @@ fn the_tabs_emoji_is_on_the_plate_when_it_opens(cx: &mut TestAppContext) {
     let mut picker = Picker::for_tab("🌱", cx);
     let (items, plate) = picker.listed();
     assert_eq!(plate, Some("🌱"));
-    // The whole list, not a search's.
     assert!(items.len() > 1_500);
 }
 
@@ -356,12 +319,10 @@ fn the_list_leaves_out_what_the_system_cant_draw_and_asks_once(cx: &mut TestAppC
     assert!(items.contains(&"🦊") && !items.contains(&"🫠"));
     let asked = picker.host.1.get();
     assert!(asked > 1_500, "{asked}");
-    // A search asks nothing more.
     picker.type_in_search("face");
     assert!(!picker.listed().0.contains(&"🫠"));
     assert_eq!(picker.host.1.get(), asked);
 
-    // A tab whose emoji the system can't draw opens on the Emoji tab with nothing on the plate.
     let mut picker = Picker::for_tab("🫠", cx);
     assert_eq!(picker.tab(), Some(Tab::Emoji));
     assert_eq!(picker.listed().1, None);
@@ -376,7 +337,6 @@ fn a_tab_is_offered_the_emoji_tab_only() {
 
 #[gpui::test]
 fn a_tabs_picker_opens_on_the_emoji_tab_and_picks_an_emoji(cx: &mut TestAppContext) {
-    // A tab with no icon, or a character no glyph is, still opens on the grid.
     let mut picker = Picker::for_tab("", cx);
     let showing = picker
         .window
@@ -391,10 +351,8 @@ fn a_tabs_picker_opens_on_the_emoji_tab_and_picks_an_emoji(cx: &mut TestAppConte
         ["recents \"🦊\\n\"", "hide", "picked \"🦊\""]
     );
 
-    // The tab's emoji is on the plate, and the trash gives the favicon back.
     let mut picker = Picker::for_tab("🌱", cx);
     assert_eq!(picker.listed().1, Some("🌱"));
-    // The one segment and the trash after it, centred under the arrow.
     let left = (WIDTH - (SEGMENT_WIDTH + TRASH_GAP + SEGMENTS_HEIGHT)) / 2.;
     let x = left + SEGMENT_WIDTH + TRASH_GAP + SEGMENTS_HEIGHT / 2.;
     picker.click(x, ARROW + SEGMENTS_TOP + SEGMENTS_HEIGHT / 2.);
@@ -409,11 +367,9 @@ fn typing_narrows_the_list_and_the_first_match_takes_the_plate(cx: &mut TestAppC
     assert_eq!(items[0], "🦊");
     assert_eq!(plate, Some("🦊"));
     assert!(items.len() < 10, "{items:?}");
-    // The shortcode names it too.
     picker.type_in_search("x");
     picker.type_in_search("zzz");
     assert_eq!(picker.listed(), (vec![], None));
-    // Emptied, the whole list is back with the tab's emoji on the plate.
     for _ in 0..8 {
         picker.keys("backspace");
     }
@@ -447,7 +403,6 @@ fn arrows_move_the_plate_and_return_picks(cx: &mut TestAppContext) {
     let mut picker = Picker::for_tab("🌱", cx);
     let (items, _) = picker.listed();
     let start = items.iter().position(|emoji| *emoji == "🌱").unwrap();
-    // → one on, ↓ a row down.
     picker.keys("right");
     assert_eq!(picker.listed().1, Some(items[start + 1]));
     picker.keys("down");
@@ -476,10 +431,8 @@ fn left_and_right_move_the_caret_once_something_is_typed(cx: &mut TestAppContext
     picker.keys("right");
     picker.keys("left");
     assert_eq!(picker.listed().1, Some(items[0]));
-    // Down still moves the plate.
     picker.keys("down");
     assert_eq!(picker.listed().1, Some(items[COLUMNS]));
-    // The caret moved left twice, so a letter typed lands after "fa".
     picker.keys("left");
     picker.type_in_search("s");
     let text = picker
@@ -503,14 +456,11 @@ fn the_last_pick_is_first_in_the_list_and_kept(cx: &mut TestAppContext) {
     assert_eq!(items[..2], ["🌱", "🐙"]);
     picker.type_in_search("fox");
     picker.click_emoji(0, 0);
-    // The pick goes before the ones before it.
     assert_eq!(picker.calls()[0], format!("recents {:?}", "🦊\n🌱\n🐙\n"));
 
-    // Opened again with what was kept, the list starts with it.
     let mut picker = Picker::with_recents("🌱", "🦊\n🌱\n🐙\n", cx);
     let (items, plate) = picker.listed();
     assert_eq!(items[..3], ["🦊", "🌱", "🐙"]);
-    // The tab's emoji is on the plate where the recents have it.
     assert_eq!(plate, Some("🌱"));
     assert_eq!(
         picker
@@ -529,7 +479,6 @@ fn a_folders_icon_is_an_emoji_as_a_tabs_is(cx: &mut TestAppContext) {
     assert_eq!(picker.tab(), Some(Tab::Emoji));
 }
 
-/// The node an assistive app reads with `role` and `label`.
 fn has(picker: &mut Picker, role: Role, label: &str) -> (NodeId, Node) {
     let tree = picker.cx.a11y_tree().expect("GPUI built a tree");
     let found = tree
@@ -539,9 +488,6 @@ fn has(picker: &mut Picker, role: Role, label: &str) -> (NodeId, Node) {
     found.unwrap_or_else(|| panic!("no {role:?} called {label}"))
 }
 
-/// VoiceOver reads the picker as what it picks for (#1381): Icon as the tab selected, the trash as
-/// Remove Icon, and the glyphs as a list of options by name, the Space's selected. Its press on a
-/// glyph picks it.
 #[gpui::test]
 fn voiceover_reads_the_icon_tab(cx: &mut TestAppContext) {
     use gpui::accesskit::Action;
@@ -569,8 +515,6 @@ fn voiceover_reads_the_icon_tab(cx: &mut TestAppContext) {
     assert_eq!(picker.calls(), ["hide", "picked \"glyph:moon\""]);
 }
 
-/// On the Emoji tab VoiceOver lists the emoji as the system names them, the one ↩ picks
-/// selected, and the tone button says the tone. A tab's picker reads as that.
 #[gpui::test]
 fn voiceover_reads_the_emoji_tab(cx: &mut TestAppContext) {
     let mut picker = Picker::for_tab("🦊", cx);
@@ -590,7 +534,6 @@ fn voiceover_reads_the_emoji_tab(cx: &mut TestAppContext) {
     has(&mut picker, Role::Button, "Skin Tone, Default");
 }
 
-/// A page dialog waits while the user types in the search, and not once the picker has gone.
 #[gpui::test]
 fn its_search_counts_as_typing_until_it_goes(cx: &mut TestAppContext) {
     let mut picker = Picker::for_tab("🙂", cx);

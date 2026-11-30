@@ -25,7 +25,6 @@ namespace browser_core {
 
 namespace {
 
-// Runs on the history database's thread, where it can see what the profile has before adding.
 class AddPages : public history::HistoryDBTask {
  public:
   AddPages(bc_id profile, history::URLRows rows) : profile_(profile), rows_(std::move(rows)) {}
@@ -42,8 +41,6 @@ class AddPages : public history::HistoryDBTask {
         continue;
       }
       if (id) {
-        // AddPagesWithDetails adds only the visit to a page it has, so the page's own last visit
-        // moves here, which a second import of it then finds.
         had.set_last_visit(row.last_visit());
         had.set_visit_count(had.visit_count() + 1);
         db->UpdateURLRow(id, had);
@@ -51,7 +48,6 @@ class AddPages : public history::HistoryDBTask {
       add.push_back(std::move(row));
     }
     added_ = add.size();
-    // Marked imported, as Chrome's importer marks another browser's pages.
     backend->AddPagesWithDetails(add, history::SOURCE_IE_IMPORTED);
     return true;
   }
@@ -73,7 +69,7 @@ base::CancelableTaskTracker& Tracker() {
   return *tracker;
 }
 
-}  // namespace
+}
 
 bool AddImportedHistory(Profile* profile, bc_id id, const bc_history_page* pages, size_t count) {
   if (!profile || profile->IsOffTheRecord()) {
@@ -103,4 +99,4 @@ bool AddImportedHistory(Profile* profile, bc_id id, const bc_history_page* pages
   return true;
 }
 
-}  // namespace browser_core
+}

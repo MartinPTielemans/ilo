@@ -1,6 +1,3 @@
-// What bc_tab_follow and bc_agent_navigate load (#3576): http(s) alone, as a link, so an agent's
-// visit or a card's row never counts as an address the user typed.
-
 #include "browser_core/tab_follow_rule.h"
 
 #include <memory>
@@ -50,10 +47,10 @@ class TabFollowHistoryTest : public testing::Test {
   }
 
   void Visit(const GURL& url, ui::PageTransition transition) {
-    history_->AddPage(url, base::Time::Now(), history::ContextID(), /*nav_entry_id=*/0,
-                      /*referrer=*/GURL(), history::RedirectList(), transition,
+    history_->AddPage(url, base::Time::Now(), history::ContextID(), 0,
+                      GURL(), history::RedirectList(), transition,
                       history::SOURCE_BROWSED, history::VisitResponseCodeCategory::kNot404,
-                      /*did_replace_entry=*/false);
+                      false);
     history::BlockUntilHistoryProcessesPendingRequests(history_.get());
   }
 
@@ -78,8 +75,6 @@ class TabFollowHistoryTest : public testing::Test {
   base::CancelableTaskTracker tracker_;
 };
 
-// bc_agent_navigate loaded as typed before, so each page an agent visited climbed the address
-// bar's typed matches as if the user had written it out.
 TEST_F(TabFollowHistoryTest, AVisitIsNotTyped) {
   const GURL followed("https://example.com/followed");
   Visit(followed, kTransition);
@@ -87,11 +82,10 @@ TEST_F(TabFollowHistoryTest, AVisitIsNotTyped) {
   EXPECT_EQ(Row(followed).visit_count(), 2);
   EXPECT_EQ(Row(followed).typed_count(), 0);
 
-  // What it was: the typed count rises with each visit.
   const GURL typed("https://example.com/typed");
   Visit(typed, ui::PAGE_TRANSITION_TYPED);
   EXPECT_EQ(Row(typed).typed_count(), 1);
 }
 
-}  // namespace
-}  // namespace browser_core::tab_follow
+}
+}

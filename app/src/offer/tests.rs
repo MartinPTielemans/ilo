@@ -1,6 +1,3 @@
-//! The offer's keys, clicks and tabs, on a host that records what the offer asks of its window and
-//! the core.
-
 use std::cell::RefCell;
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, hsla};
@@ -46,7 +43,6 @@ fn offer(kind: Kind, usernames: &[&str]) -> Offer {
     }
 }
 
-/// An offer to save an address or a card, which says what it saves in `details`.
 fn saving(kind: Kind, details: &[&str]) -> Offer {
     Offer {
         kind,
@@ -62,13 +58,11 @@ fn saving(kind: Kind, details: &[&str]) -> Offer {
     }
 }
 
-/// The offer's window over browser window 1, showing tab 1.
 struct Prompt {
     cx: VisualTestContext,
     host: Rc<Recorder>,
 }
 
-/// Opens the offer's window over browser window `browser`, showing tab `tab`.
 fn open_over(
     browser: u64,
     tab: u64,
@@ -98,7 +92,6 @@ impl Prompt {
         Prompt { cx, host }
     }
 
-    /// The core reports `tab`'s offer, and the user waits for it to settle.
     fn offered(&mut self, tab: u64, offer: Option<Offer>) {
         self.cx.cx.update(|cx| changed(tab, offer, cx));
         self.settle();
@@ -109,7 +102,6 @@ impl Prompt {
         self.settle();
     }
 
-    /// The offer has been on screen long enough to take a yes.
     fn settle(&mut self) {
         self.cx.executor().advance_clock(SETTLING);
         self.cx.run_until_parked();
@@ -125,8 +117,6 @@ impl Prompt {
         self.cx.run_until_parked();
     }
 
-    /// A click at `x`, `y` in the offer, which its window has inside the room it keeps round it
-    /// where the offer draws its own shadow (#2988).
     fn click(&mut self, x: f32, y: f32) {
         let room = crate::elevation::Level::Popover.panel_margin();
         let at = point(px(x + room.sides), px(y + room.above));
@@ -134,12 +124,10 @@ impl Prompt {
         self.cx.run_until_parked();
     }
 
-    /// A click on the left of the buttons' row, where Never is.
     fn click_never(&mut self) {
         self.click(INSET + 8., HEIGHT - INSET - BUTTON_HEIGHT / 2.);
     }
 
-    /// What the offer asked of the host since the last time.
     fn calls(&self) -> Vec<String> {
         self.host.0.take()
     }
@@ -153,13 +141,10 @@ fn return_saves_the_shown_tabs_offer(cx: &mut TestAppContext) {
     assert_eq!(prompt.calls(), ["show"]);
     prompt.keys("enter");
     assert_eq!(prompt.calls(), ["Accept 1 check@example.test", "hide"]);
-    // Answered, it takes no more keys.
     prompt.keys("enter");
     assert!(prompt.calls().is_empty());
 }
 
-/// A page can bring the offer up under a double-click the user started on its login, so for its
-/// first moment on screen neither ↩ nor Never answers, while escape still declines.
 #[gpui::test]
 fn the_offer_takes_no_answer_for_good_for_its_first_moment(cx: &mut TestAppContext) {
     let mut prompt = Prompt::new(cx);
@@ -176,7 +161,6 @@ fn the_offer_takes_no_answer_for_good_for_its_first_moment(cx: &mut TestAppConte
     prompt.settle();
     prompt.click_never();
     assert_eq!(prompt.calls(), ["Never 1 check@example.test", "hide"]);
-    // Shown again, as with its tab, it settles again, and escape needn't wait.
     prompt
         .cx
         .cx
@@ -189,7 +173,6 @@ fn the_offer_takes_no_answer_for_good_for_its_first_moment(cx: &mut TestAppConte
     assert_eq!(prompt.calls(), ["NotNow 1 check@example.test", "hide"]);
 }
 
-/// An input method composes "ぴ" in the offer's field; its field.
 fn compose(prompt: &mut Prompt) -> gpui::Entity<crate::text_input::TextInput> {
     use gpui::EntityInputHandler as _;
     prompt.cx.update(|window, cx| {
@@ -205,8 +188,6 @@ fn compose(prompt: &mut Prompt) -> gpui::Entity<crate::text_input::TextInput> {
     })
 }
 
-/// The input method ends what it composes in `field`, as it does when it takes the key itself:
-/// committing `text` in its place, or with `text` empty dropping it.
 fn end_composition(
     prompt: &mut Prompt,
     field: &gpui::Entity<crate::text_input::TextInput>,
@@ -220,16 +201,12 @@ fn end_composition(
     });
 }
 
-/// What the field shows, and whether it's still marked.
 fn marked(prompt: &Prompt, field: &gpui::Entity<crate::text_input::TextInput>) -> (String, bool) {
     field.read_with(&prompt.cx, |field, _| {
         (field.text().to_string(), field.composing())
     })
 }
 
-/// Escape while an input method composes in the field is the composition's: the offer stays and
-/// the marked text is left for the method. Once the method has dropped it, the next Escape
-/// declines.
 #[gpui::test]
 fn escape_while_composing_declines_nothing(cx: &mut TestAppContext) {
     let mut prompt = Prompt::new(cx);
@@ -251,9 +228,6 @@ fn escape_while_composing_declines_nothing(cx: &mut TestAppContext) {
     assert_eq!(prompt.calls(), [format!("NotNow 1 {typed}"), "hide".into()]);
 }
 
-/// Return while an input method composes in the field is the composition's: nothing is saved and
-/// the marked text is left for the method. Once the method has committed it, the next Return saves
-/// the username with it.
 #[gpui::test]
 fn return_while_composing_saves_nothing(cx: &mut TestAppContext) {
     let mut prompt = Prompt::new(cx);
@@ -284,8 +258,6 @@ fn escape_is_not_now(cx: &mut TestAppContext) {
     assert_eq!(prompt.calls(), ["NotNow 1 check@example.test", "hide"]);
 }
 
-/// Save and Not Now name their keys after their words, and each key named answers as its button
-/// does, so what the offer teaches works. Never has no key to name.
 #[gpui::test]
 fn the_key_each_button_names_answers_as_the_button_does(cx: &mut TestAppContext) {
     let mut prompt = Prompt::new(cx);
@@ -339,7 +311,6 @@ fn the_picker_puts_the_username_chosen_in_the_field(cx: &mut TestAppContext) {
     });
     prompt.offered(1, Some(offer(Kind::Save, &["check@example.test", "check"])));
     prompt.calls();
-    // The chevron, at the username row's right end.
     let row_middle = INSET + TITLE_LINE + SITE_LINE + HEADER_GAP + ROW / 2.;
     prompt.click(WIDTH - INSET - ROW / 2., row_middle);
     let (titles, chosen) = shown.take().expect("the chevron showed no menu");
@@ -368,7 +339,6 @@ fn another_tab_closes_the_offer_for_good(cx: &mut TestAppContext) {
 fn each_tab_has_its_own_offer(cx: &mut TestAppContext) {
     let mut prompt = Prompt::new(cx);
     prompt.calls();
-    // Reported for a tab no longer shown, as the core's reports come from a task of their own.
     prompt.offered(2, Some(offer(Kind::Save, &["two@example.test"])));
     assert!(prompt.calls().is_empty());
     prompt.shown(2);
@@ -397,7 +367,6 @@ fn each_window_shows_its_own_tabs_offer(cx: &mut TestAppContext) {
     prompt.offered(2, Some(offer(Kind::Save, &["two@example.test"])));
     assert!(prompt.calls().is_empty());
     assert_eq!(other.0.take(), ["show"]);
-    // A tab shown in one window doesn't close the offer of the other's.
     prompt.shown(3);
     assert_eq!(prompt.calls(), ["hide"]);
     prompt.cx.cx.update(|cx| changed(2, None, cx));
@@ -411,12 +380,10 @@ fn the_window_showing_the_page_shows_its_offer(cx: &mut TestAppContext) {
     let (_, other) = open_over(2, 3, &mut prompt.cx.cx);
     prompt.calls();
     other.0.take();
-    // Window 2 shows tab 1's page, and window 1 a picture of it.
     prompt.cx.cx.update(|cx| tab_shown(2, 1, cx));
     assert_eq!(other.0.take(), ["show"]);
     prompt.cx.cx.update(|cx| page_elsewhere(1, true, cx));
     assert_eq!(prompt.calls(), ["hide"]);
-    // Window 1 selecting another tab leaves the offer to window 2.
     prompt.shown(4);
     prompt.cx.cx.update(|cx| page_elsewhere(1, false, cx));
     assert_eq!(prompt.calls(), ["hide", "hide"]);
@@ -432,7 +399,6 @@ fn the_page_coming_back_brings_its_offer(cx: &mut TestAppContext) {
     prompt.cx.cx.update(|cx| page_elsewhere(1, true, cx));
     prompt.calls();
     other.0.take();
-    // Window 2 selects another tab, and tab 1's page goes back to window 1.
     prompt.cx.cx.update(|cx| tab_shown(2, 3, cx));
     assert_eq!(other.0.take(), ["hide"]);
     prompt.cx.cx.update(|cx| page_elsewhere(1, false, cx));
@@ -442,8 +408,6 @@ fn the_page_coming_back_brings_its_offer(cx: &mut TestAppContext) {
     assert_eq!(prompt.calls(), ["Accept 1 check@example.test", "hide"]);
 }
 
-/// An address's or a card's offer has no field: the card has the keyboard, so typing goes nowhere,
-/// return saves and escape declines. A login's offer after it has its field back.
 #[gpui::test]
 fn an_address_or_a_card_saves_with_return_and_declines_with_escape(cx: &mut TestAppContext) {
     let mut prompt = Prompt::new(cx);
@@ -474,7 +438,6 @@ fn an_address_or_a_card_saves_with_return_and_declines_with_escape(cx: &mut Test
     assert_eq!(prompt.calls(), ["Accept 1 other@example.test", "hide"]);
 }
 
-/// A page dialog waits while the user types the offer's username, and not once it has gone.
 #[gpui::test]
 fn its_username_counts_as_typing_while_it_shows(cx: &mut TestAppContext) {
     let mut prompt = Prompt::new(cx);

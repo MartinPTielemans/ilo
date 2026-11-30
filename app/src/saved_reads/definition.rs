@@ -1,72 +1,44 @@
-//! What a saved read is: its name, its site, its kind, the address it reads with the parameters
-//! that fill it, the columns it reads with their types, and the least rows a fitting answer has.
-//! A definition holds no code: an address on its own site, field paths or column headers, and
-//! patterns of a narrow kind. Everything is checked when it's made, so a definition that could
-//! read off its site or path is never kept, and a use only has values left to check.
-
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-/// The most characters a read's or a column's name has: a task title's (#3690).
 pub const NAME_MOST: usize = crate::agents::task::TITLE_KEPT;
-/// The most columns a read has.
 pub const COLUMNS_MOST: usize = 20;
-/// The most parameters a read has.
 pub const PARAMS_MOST: usize = 8;
-/// The longest address template, in bytes.
 pub const URL_MOST: usize = 1000;
-/// The longest pattern, field path or header, in characters.
 pub const PATTERN_MOST: usize = 200;
-/// The most values a one-of parameter lists.
 pub const VALUES_MOST: usize = 100;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Definition {
     pub name: String,
-    /// The site's origin, "https://host[:port]", in lower case without its default port.
     pub site: String,
     pub kind: Kind,
-    /// A path on the site from its root, with an optional query, and a {name} for each
-    /// parameter in a path segment or a query value: "/api/v1/crates/{crate}/downloads".
     pub url: String,
     pub params: BTreeMap<String, Param>,
-    /// For the data kind, the path in the answer to its list of rows, "" for the answer itself.
     pub rows: String,
     pub columns: Vec<Column>,
     pub least_rows: usize,
-    /// The path on the site its sign-in page is at, such as /login, if it has one: a read the
-    /// site sends there needs a sign-in rather than being broken.
     pub sign_in: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
-    /// The site's own data: a JSON answer, read by field paths.
     Data,
-    /// A table on a page, found by its column headers. The page's scripts never run.
     Table,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Param {
-    Integer {
-        min: i64,
-        max: i64,
-    },
+    Integer { min: i64, max: i64 },
     OneOf(Vec<String>),
-    /// A string matching the whole of `pattern`, whose kind (safe_pattern) can't let a path
-    /// separator, an encoded one or a query through.
-    Text {
-        pattern: String,
-    },
+    Text { pattern: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
     pub name: String,
     pub kind: Type,
-    /// For the data kind, the field's path in a row; for the table kind, its header's words.
     pub from: String,
 }
 
@@ -74,7 +46,6 @@ pub struct Column {
 pub enum Type {
     Text,
     Number,
-    /// An http(s) address.
     Address,
 }
 
@@ -97,7 +68,6 @@ impl Type {
     }
 }
 
-/// Why a definition can't be made, as a sentence for the agent that proposed it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wrong(pub String);
 
@@ -106,7 +76,6 @@ fn wrong<T>(why: impl Into<String>) -> Result<T, Wrong> {
 }
 
 impl Definition {
-    /// The definition `value` describes, checked whole, or why it can't be one.
     pub fn parse(value: &Value) -> Result<Definition, Wrong> {
         let field = |key: &str| value.get(key);
         let string = |key: &str| -> Result<&str, Wrong> {
@@ -182,7 +151,6 @@ impl Definition {
         })
     }
 
-    /// The definition as it's kept, which parse reads back.
     pub fn to_json(&self) -> Value {
         let params: Map<String, Value> = (self.params.iter())
             .map(|(name, param)| {
@@ -218,14 +186,10 @@ impl Definition {
     }
 }
 
-/// `text`, cut for a sentence that quotes it.
 fn shown(text: &str) -> String {
     super::text(text, NAME_MOST)
 }
 
-/// A read's or a column's name: one line of text that shows, at most NAME_MOST characters. It's
-/// what agents call it by and what the user sees, so it's refused rather than changed: nothing in
-/// it is hidden, and the name kept is the one asked.
 fn named(what: &str, name: &str) -> Result<String, Wrong> {
     use crate::agents::request::{blank, invisible};
     let count = name.chars().count();
@@ -252,9 +216,6 @@ fn named(what: &str, name: &str) -> Result<String, Wrong> {
     Ok(name.to_string())
 }
 
-/// The site's origin, from an http(s) origin with nothing after it but an optional "/". A read's
-/// site is one origin (scheme, host and port), as request.rs's and the core's reads are, never a
-/// registrable domain; it's kept as the url crate writes an origin, which every check compares to.
 fn site(site: &str) -> Result<String, Wrong> {
     let refused = || {
         wrong(format!(
@@ -262,7 +223,6 @@ fn site(site: &str) -> Result<String, Wrong> {
             shown(site)
         ))
     };
-    // request.rs's rule first: http(s) only, with a host and no user or password in it.
     if crate::agents::request::origin(site).is_none() {
         return refused();
     }
@@ -279,9 +239,6 @@ fn site(site: &str) -> Result<String, Wrong> {
     Ok(parsed.origin().ascii_serialization())
 }
 
-/// A sign-in page's path: from the site's root, with no query, fragment, parameter, encoding or
-/// dot segment, so it names one path on the read's own origin. It only tells a redirect there
-/// from a broken read; ilo never reads it.
 fn sign_in_path(path: &str) -> bool {
     path.starts_with('/')
         && !path.starts_with("//")
@@ -296,7 +253,6 @@ fn sign_in_path(path: &str) -> bool {
         && !path.split('/').any(|segment| matches!(segment, "." | ".."))
 }
 
-/// A parameter's name: a lower-case letter, then letters, digits or "_".
 fn param_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_lowercase())
@@ -345,7 +301,6 @@ fn params(params: &Map<String, Value>) -> Result<BTreeMap<String, Param>, Wrong>
                     ));
                 }
                 for value in &values {
-                    // A value is checked as a pattern's literal would be: it fills a path too.
                     if value.is_empty()
                         || value.len() > PATTERN_MOST
                         || !value.chars().all(unreserved)
@@ -376,21 +331,14 @@ fn params(params: &Map<String, Value>) -> Result<BTreeMap<String, Param>, Wrong>
     Ok(out)
 }
 
-/// A character every part of an address holds as it is: RFC 3986's unreserved ones.
 pub(super) fn unreserved(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~')
 }
 
-/// A value of nothing but dots, which an address reads as "this folder" or "the one above".
 pub(super) fn dots(value: &str) -> bool {
     !value.is_empty() && value.chars().all(|c| c == '.')
 }
 
-/// Whether `pattern` is of the narrow kind a text parameter may have, or why not. It can name
-/// only letters, digits and "- _ ~ .", in classes such as [a-z0-9-] and with counts such as
-/// {1,40}, so nothing it matches can hold a path separator, a "%" that encodes one, a query or a
-/// fragment, whatever the pattern says: "." for any character and a class starting "^" are
-/// refused, as are ranges across kinds, such as "+-0", that would take "/" in.
 pub fn safe_pattern(pattern: &str) -> Result<(), String> {
     if pattern.is_empty() {
         return Err("a text parameter needs a pattern, such as [a-z0-9-]{1,40}.".into());
@@ -470,7 +418,6 @@ pub fn safe_pattern(pattern: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks a class's members from `at`, past its "[", and gives where its "]" is.
 fn class(chars: &[char], mut at: usize) -> Result<usize, String> {
     let start = at;
     if chars.get(at) == Some(&'^') {
@@ -491,7 +438,6 @@ fn class(chars: &[char], mut at: usize) -> Result<usize, String> {
                 _ => return Err("in a class, only \\., \\- and \\d are allowed after a \\.".into()),
             },
             '-' => {
-                // A range between the members either side, both of one kind: a-z, A-Z or 0-9.
                 let before = chars
                     .get(at.wrapping_sub(1))
                     .copied()
@@ -518,9 +464,6 @@ fn class(chars: &[char], mut at: usize) -> Result<usize, String> {
     Err("a class opens that never closes.".into())
 }
 
-/// Checks the address template against its parameters: a path from the site's root, with a
-/// query of its own keys, a {name} for each parameter, each used once, in a path segment or a
-/// query value.
 fn template(url: &str, params: &BTreeMap<String, Param>) -> Result<(), Wrong> {
     if url.len() > URL_MOST {
         return wrong(format!("url is longer than {URL_MOST} bytes."));
@@ -598,7 +541,6 @@ pub(super) enum Piece<'a> {
     Param(&'a str),
 }
 
-/// A part of the template, as its literals and its {name}s.
 pub(super) fn pieces(part: &str) -> Result<Vec<Piece<'_>>, String> {
     let mut out = Vec::new();
     let mut rest = part;
@@ -625,7 +567,6 @@ pub(super) fn pieces(part: &str) -> Result<Vec<Piece<'_>>, String> {
     Ok(out)
 }
 
-/// A field path: keys joined by ".", each a name or a list's index.
 fn path(what: &str, path: &str) -> Result<String, Wrong> {
     if path.chars().count() > PATTERN_MOST {
         return wrong(format!("{what} is longer than {PATTERN_MOST} characters."));

@@ -1,11 +1,3 @@
-// A Board is a page of the browser's own, not a surface GPUI draws in the page's place: the
-// owner's choice on #3073, as a page already has what GPUI would need built on each OS (a tab with
-// no page on every tab path; a multi-line editor with IME, spell check and accessibility; paste and
-// drag across the page's edge). The page draws only its canvas: the hot paths and all chrome stay
-// native, and no other surface becomes a page by this precedent. It may never name the Board it
-// writes, store a file that isn't a PNG, JPEG, GIF or WebP by its bytes, run a script that isn't
-// its host's own, or be there in a private window.
-
 #include "browser_core/board.h"
 
 #include <map>
@@ -54,8 +46,6 @@ namespace {
 
 constexpr char kHost[] = "board";
 
-// Where every Board's files are read and written, in order, off the UI thread. A write in progress
-// at a quit finishes before the browser goes.
 scoped_refptr<base::SequencedTaskRunner> Sequence() {
   static base::NoDestructor<scoped_refptr<base::SequencedTaskRunner>> sequence(
       base::ThreadPool::CreateSequencedTaskRunner({base::MayBlock(),
@@ -64,14 +54,11 @@ scoped_refptr<base::SequencedTaskRunner> Sequence() {
   return *sequence;
 }
 
-// The profile's folder, where its Boards are, or empty where it keeps none: a private window's or a
-// guest's profile, whose pages show "This Board isn't here."
 base::FilePath ProfileDir(Profile* profile) {
   return profile->IsOffTheRecord() || profile->IsGuestSession() ? base::FilePath()
                                                                 : profile->GetPath();
 }
 
-// The page's own files, from the app's board/ folder beside uBlock Origin's: a name, never a path.
 bool IsPageFile(std::string_view name) {
   if (name.empty() || name.front() == '.' || name.find("..") != std::string_view::npos) {
     return false;
@@ -89,7 +76,6 @@ bool IsPageFile(std::string_view name) {
   return false;
 }
 
-// What a request for |path| reads, and as what.
 struct Asked {
   base::FilePath file;
   uint64_t max = 0;
@@ -100,7 +86,6 @@ Asked Ask(const base::FilePath& profile_dir, std::string_view path) {
   base::FilePath assets;
   base::PathService::Get(base::DIR_ASSETS, &assets);
   assets = assets.Append(FILE_PATH_LITERAL("board"));
-  // The page itself: at chrome://board/<id>, and at an address with no Board, which says so.
   if (path.empty() || board::IsBoardId(path)) {
     return {assets.Append(FILE_PATH_LITERAL("index.html")), 1 << 20, "text/html"};
   }
@@ -112,7 +97,6 @@ Asked Ask(const base::FilePath& profile_dir, std::string_view path) {
                                                            : "font/woff2";
     return {assets.AppendASCII(path), 8 << 20, std::string(mime)};
   }
-  // A Board's own: <id>/board.json, <id>/thumb.png, <id>/arrived, <id>/files/<hash>.<picture>.
   const size_t slash = path.find('/');
   base::FilePath board = slash == std::string_view::npos
                              ? base::FilePath()
@@ -149,8 +133,6 @@ scoped_refptr<base::RefCountedMemory> Read(const base::FilePath& file, uint64_t 
   return base::MakeRefCounted<base::RefCountedString>(std::move(bytes));
 }
 
-// chrome://board's files. Each read is posted to the Boards' sequence, and its bytes come back as
-// a pointer, which WebUI's loader copies into the page's pipe on the thread pool.
 class BoardSource : public content::URLDataSource {
  public:
   explicit BoardSource(Profile* profile) : profile_dir_(ProfileDir(profile)) {}
@@ -170,27 +152,19 @@ class BoardSource : public content::URLDataSource {
     return mime.empty() ? "text/plain" : mime;
   }
 
-  // A Board changes as it's used: every read is the file as it is.
   bool AllowCaching() override { return false; }
 
-  // A stored file navigated to is the picture its type says, which a navigation doesn't sniff
-  // past, so it's never a document in chrome://board's origin.
   bool ShouldServeMimeTypeAsContentTypeHeader() override { return true; }
 
   std::string GetContentSecurityPolicy(network::mojom::CSPDirectiveName directive) override {
     using Directive = network::mojom::CSPDirectiveName;
     switch (directive) {
-      // The page's own scripts, no inline script and no eval, and markup only through trusted
-      // types, of which the page makes none: card text is set as text.
       case Directive::ScriptSrc:
         return "script-src 'self';";
       case Directive::DefaultSrc:
         return "default-src 'none';";
-      // Its reads, from the host alone, which can't send anywhere.
       case Directive::ConnectSrc:
         return "connect-src 'self';";
-      // A link card's icon is the one the profile holds, which chrome://favicon2 reads from the
-      // profile's store and never fetches for this page.
       case Directive::ImgSrc:
         return "img-src 'self' chrome://favicon2;";
       case Directive::StyleSrc:
@@ -210,9 +184,6 @@ class BoardSource : public content::URLDataSource {
   const base::FilePath profile_dir_;
 };
 
-// The page's writes, on the Boards' sequence, one at a time: the page sends a write's next slice
-// once the last is answered. Gone with the page's handler, and with it any write it left
-// unfinished, whose temporary file goes too.
 class Writes {
  public:
   enum class Kind { kNone, kBoard, kThumb, kFile };
@@ -221,7 +192,6 @@ class Writes {
 
   bool Here() const { return base::DirectoryExists(board_); }
 
-  // The most a write of |kind| may be.
   static uint64_t Cap(Kind kind) {
     return kind == Kind::kBoard   ? board::kMaxBoardJson
            : kind == Kind::kThumb ? board::kMaxThumb
@@ -254,8 +224,6 @@ class Writes {
     return true;
   }
 
-  // The stored file's name for a picture, "" for the Board's file or its picture, or nothing if
-  // the write failed.
   std::optional<std::string> Finish() {
     std::optional<std::string> done;
     if (kind_ == Kind::kFile) {
@@ -270,10 +238,8 @@ class Writes {
     return done;
   }
 
-  // Takes the stored files |names| out of the Board's arrivals, its cards holding them now.
   bool Take(std::vector<std::string> names) { return board::TakeArrived(board_, names); }
 
-  // Drops the write on its way; false, so a refusal can end with it.
   bool Drop() {
     kind_ = Kind::kNone;
     size_ = 0;
@@ -292,19 +258,16 @@ class Writes {
 
 class BoardHandler;
 
-// The page each Board is open in, by its folder: a Board has one writer.
 std::map<base::FilePath, BoardHandler*>& Open() {
   static base::NoDestructor<std::map<base::FilePath, BoardHandler*>> open;
   return *open;
 }
 
-// Pages that found their Board open in another tab, told when it closes.
 std::set<BoardHandler*>& Waiting() {
   static base::NoDestructor<std::set<BoardHandler*>> waiting;
   return *waiting;
 }
 
-// The Board's id in |url|, chrome://board/<id>, or empty.
 std::string_view IdIn(const GURL& url) {
   std::string_view path = url.path();
   if (path.starts_with('/')) {
@@ -313,18 +276,6 @@ std::string_view IdIn(const GURL& url) {
   return board::IsBoardId(path) ? path : std::string_view();
 }
 
-// The page's messages. None names a Board: the handler's is the one its frame's committed address
-// names, which the browser reads, at each hello since Chrome keeps a WebUI across navigations of
-// its own type. A write whose frame's address no longer names that Board is refused, so a page
-// that changes its own address still writes only the Board it was opened as.
-//   hello(id) => "here", "missing" or "elsewhere"
-//   write(id, "board" | "thumb" | "file", size) => whether it can start
-//   slice(id, ArrayBuffer) => whether it was taken; the page sends the next once answered
-//   done(id) => a picture's stored name, "" for the others, or false
-//   taken(id, [name...]) => whether the arrivals named are out of the Board's arrivals
-//   show(id) => whether its Board's file was shown in the system's file manager
-// And it tells the page "board-arrived" when a picture came into its Board's arrivals while it's
-// open, which it reads at <id>/arrived.
 class BoardHandler : public content::WebUIMessageHandler {
  public:
   explicit BoardHandler(base::FilePath profile_dir) : profile_dir_(std::move(profile_dir)) {}
@@ -347,21 +298,17 @@ class BoardHandler : public content::WebUIMessageHandler {
     on("show", &BoardHandler::Show);
   }
 
-  // The page that writes |board|, if one is open.
   static BoardHandler* Writing(const base::FilePath& board) {
     auto open = Open().find(board);
     return open == Open().end() ? nullptr : open->second;
   }
 
-  // Tells the page a picture came into its Board's arrivals.
   void Arrived() {
     if (IsJavascriptAllowed()) {
       FireWebUIListener("board-arrived");
     }
   }
 
-  // A reload or a navigation away: what the page had on its way is dropped, a picture half-added
-  // with it, and the answers it waited for go nowhere.
   void OnJavascriptDisallowed() override {
     weak_factory_.InvalidateWeakPtrs();
     if (!writes_.is_null()) {
@@ -370,8 +317,6 @@ class BoardHandler : public content::WebUIMessageHandler {
   }
 
  private:
-  // The Board the frame's committed address names, or empty: a private window's, or an address
-  // with no id.
   base::FilePath Committed() {
     return profile_dir_.empty()
                ? base::FilePath()
@@ -379,10 +324,8 @@ class BoardHandler : public content::WebUIMessageHandler {
                                  IdIn(web_ui()->GetRenderFrameHost()->GetLastCommittedURL()));
   }
 
-  // Whether this page may write: it holds its Board, and its address still names it.
   bool Writer() { return owner_ && !board_.empty() && Committed() == board_; }
 
-  // Gives up the Board, telling the pages waiting for it.
   void Release() {
     if (!owner_) {
       return;
@@ -405,7 +348,6 @@ class BoardHandler : public content::WebUIMessageHandler {
       Release();
       Waiting().erase(this);
       board_ = std::move(board);
-      // The last Board's writes go, on the sequence, and any temporary file with them.
       writes_.Reset();
       if (!board_.empty()) {
         writes_ = base::SequenceBound<Writes>(Sequence(), board_);
@@ -422,7 +364,7 @@ class BoardHandler : public content::WebUIMessageHandler {
 
   void Found(base::FilePath board, base::Value id, bool here) {
     if (board != board_) {
-      return;  // An answer for the Board the page was before.
+      return;
     }
     if (!here) {
       Release();
@@ -465,19 +407,15 @@ class BoardHandler : public content::WebUIMessageHandler {
     if (args.empty()) {
       return;
     }
-    // A slice comes as an ArrayBuffer, which chrome.send carries as binary.
     if (!Writer() || args.size() != 2 || !args[1].is_blob()) {
       Answer(args[0].Clone(), base::Value(false));
       return;
     }
-    // A wall against a page that goes wrong, not the budget: by now the UI thread has carried the
-    // slice. The write it was part of goes.
     if (args[1].GetBlob().size() > board::kSlice) {
       writes_.AsyncCall(base::IgnoreResult(&Writes::Drop));
       Answer(args[0].Clone(), base::Value(false));
       return;
     }
-    // The UI thread only hands the slice on.
     writes_.AsyncCall(&Writes::Append)
         .WithArgs(args[1].GetBlob())
         .Then(base::BindOnce(&BoardHandler::Answered, weak_factory_.GetWeakPtr(), args[0].Clone()));
@@ -518,9 +456,6 @@ class BoardHandler : public content::WebUIMessageHandler {
         .Then(base::BindOnce(&BoardHandler::Answered, weak_factory_.GetWeakPtr(), args[0].Clone()));
   }
 
-  // A Board whose file the page can't read offers the user its file in the system's file manager
-  // to copy out or mend, as it never writes over it (#3224): selected in the Finder and Explorer,
-  // its folder on Linux. Only the page that holds the Board, as its writes.
   void Show(const base::ListValue& args) {
     if (args.empty()) {
       return;
@@ -531,7 +466,6 @@ class BoardHandler : public content::WebUIMessageHandler {
     }
     platform_util::ShowItemInFolder(Profile::FromWebUI(web_ui()),
                                     board_.Append(FILE_PATH_LITERAL("board.json")));
-    // check.sh reads this line. A Board's id and name stay out of it.
     LOG(ERROR) << "browser: board shows its file";
     Answer(args[0].Clone(), base::Value(true));
   }
@@ -552,7 +486,6 @@ class BoardHandler : public content::WebUIMessageHandler {
     }
   }
 
-  // Empty where it keeps no Boards: a private window's profile, or a guest's.
   const base::FilePath profile_dir_;
   base::FilePath board_;
   bool owner_ = false;
@@ -585,13 +518,11 @@ class BoardUIConfig : public content::WebUIConfig {
   }
 };
 
-// Stores the capture in the Board and adds it to its arrivals, on the Boards' sequence.
 bool StoreCapture(base::FilePath board, std::vector<uint8_t> png) {
   return board::AddArrival(board, png).has_value();
 }
 
 void CaptureStored(base::FilePath board, base::OnceCallback<void(bool)> done, bool arrived) {
-  // Nothing of the capture's, not even its stored name, a hash of the user's picture.
   LOG(ERROR) << "browser: board " << (arrived ? "arrived" : "refused a capture");
   if (BoardHandler* page = arrived ? BoardHandler::Writing(board) : nullptr) {
     page->Arrived();
@@ -599,7 +530,7 @@ void CaptureStored(base::FilePath board, base::OnceCallback<void(bool)> done, bo
   std::move(done).Run(arrived);
 }
 
-}  // namespace
+}
 
 bool AddCapture(Profile* profile,
                 std::string_view id,
@@ -611,8 +542,6 @@ bool AddCapture(Profile* profile,
       board::Sniff(png) != board::Image::kPng) {
     return false;
   }
-  // Posted before the call returns, so a page of the Board opened after it reads its arrivals on
-  // the same sequence after the capture is in them.
   Sequence()->PostTaskAndReplyWithResult(
       FROM_HERE, base::BindOnce(&StoreCapture, board, std::vector<uint8_t>(png.begin(), png.end())),
       base::BindOnce(&CaptureStored, board, std::move(done)));
@@ -623,4 +552,4 @@ void RegisterBoards() {
   content::WebUIConfigMap::GetInstance().AddWebUIConfig(std::make_unique<BoardUIConfig>());
 }
 
-}  // namespace browser_core
+}

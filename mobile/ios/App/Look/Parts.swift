@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// A site's icon: an emoji the user gave the tab, the site's own icon, or a letter on a colour.
 struct SiteIcon: View {
   let url: URL?
   let label: String
   var emoji = ""
   var size: CGFloat = 20
-  /// Whether a site whose icon isn't kept is asked for it. A page of history's isn't: the icon
-  /// kept from when it was open, or a letter.
   var asks = true
 
   @Environment(Favicons.self) private var favicons
@@ -47,7 +44,6 @@ struct SiteIcon: View {
     return name.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? "•"
   }
 
-  /// The same colour for a site every time, from the mocks' tiles.
   private static func colour(for name: String) -> Color {
     let colours: [UInt32] = [
       0xB55C99, 0x3E9A62, 0xC8564B, 0x3B82C4, 0xD09A2E, 0x6E5BD0, 0x4A4740, 0xB8743A, 0x2F8FA8, 0x8C5A3C,
@@ -57,7 +53,6 @@ struct SiteIcon: View {
   }
 }
 
-/// A press shows at once, on the thing pressed.
 struct PressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
@@ -67,7 +62,6 @@ struct PressStyle: ButtonStyle {
   }
 }
 
-/// A row in a list takes a plate while it's pressed.
 struct RowStyle: ButtonStyle {
   @Environment(\.palette) private var palette
 
@@ -79,24 +73,16 @@ struct RowStyle: ButtonStyle {
 }
 
 extension View {
-  /// In the middle of the foot, no wider than the widest phone upright: where the bar stands,
-  /// and what rises around it, on a phone on its side.
   func footColumn() -> some View {
     frame(maxWidth: Column.widest).frame(maxWidth: .infinity)
   }
 }
 
-/// A sheet's rows over its foot. They are as tall as they are while the sheet has the room, and
-/// scroll from the lowest when it hasn't, as on a phone on its side or over a keyboard: the
-/// buttons under them never move.
 struct SheetRows<Content: View>: View {
-  /// The end a list too long for its room starts from.
   var from = UnitPoint.bottom
-  /// The most the rows stand before they scroll, in a sheet with more room than that.
   var most = CGFloat.infinity
   @ViewBuilder var content: Content
 
-  /// Whether the rows have less room than they need. Rows that fit don't take a pull on the sheet.
   @State private var scrolls = false
 
   var body: some View {
@@ -112,7 +98,6 @@ struct SheetRows<Content: View>: View {
   }
 }
 
-/// As tall as its view wants to be, and no taller than the room it's given or the most it may be.
 private struct Hug: Layout {
   var most = CGFloat.infinity
 
@@ -127,7 +112,6 @@ private struct Hug: Layout {
   }
 }
 
-/// The bar: a pill floating over the foot of the screen.
 struct Pill<Content: View>: View {
   var tinted = false
   var floats = true
@@ -142,17 +126,14 @@ struct Pill<Content: View>: View {
       .scaled(17)
       .foregroundStyle(tinted ? palette.glassText : palette.glassSoft)
       .barGlass(tinted: tinted, floats: floats)
-      // The bar is a control, and at the largest text sizes its label would push its buttons off.
       .dynamicTypeSize(...DynamicTypeSize.accessibility1)
   }
 }
 
-/// A round button on the bar, 34 across to look at and a full 44 by the bar's height to touch.
 struct RoundButton: View {
   let symbol: String
   let label: String
   var dimmed = false
-  /// At a pill's end, where it's a glass circle of its own beside the pill.
   var apart = false
   let action: () -> Void
 
@@ -177,7 +158,6 @@ struct RoundButton: View {
   }
 }
 
-/// The tabs glyph: two cards, one over the other.
 struct TabsGlyph: View {
   @Environment(\.palette) private var palette
 
@@ -198,9 +178,7 @@ struct TabsGlyph: View {
   }
 }
 
-/// A button beside or above the main one, on a plate.
 struct PlateButtonStyle: ButtonStyle {
-  /// For the one that goes on past a warning.
   var warns = false
 
   @Environment(\.palette) private var palette
@@ -217,12 +195,9 @@ struct PlateButtonStyle: ButtonStyle {
   }
 }
 
-/// A sheet that rises from the foot of the screen over a dimmed page, with its controls at its
-/// own foot. A pull down, or a tap above it, puts it away.
 struct BottomSheet<Content: View>: View {
   let isPresented: Bool
   var ground = SheetGround.plain
-  /// Kept clear above a sheet that grows as tall as the screen, so what it rose over still shows.
   var headroom: CGFloat = 0
   let dismiss: () -> Void
   @ViewBuilder var content: Content
@@ -248,7 +223,6 @@ struct BottomSheet<Content: View>: View {
             .padding(.top, 8)
             .padding(.bottom, 6)
           content
-            // A sheet's rows keep their two ends on one line, which the largest sizes don't leave room for.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .padding(.horizontal, Bar.side)
@@ -256,7 +230,6 @@ struct BottomSheet<Content: View>: View {
         .frame(maxWidth: Column.widest)
         .foregroundStyle(palette.text)
         .sheetGround(ground)
-        // On its side the screen has no status bar to keep a tall sheet's top clear of.
         .padding(.top, low ? Bar.side : headroom)
         .offset(y: pull > 0 ? pull : Motion.resist(pull))
         .gesture(Pull(moved: { pull = $0 }, ended: release))
@@ -270,7 +243,6 @@ struct BottomSheet<Content: View>: View {
     .animation(Motion.sheet, value: isPresented)
   }
 
-  /// Where the pull was heading decides, not where it stopped.
   private func release(_ distance: CGFloat, _ speed: CGFloat) {
     if distance + speed * 0.15 > 110 {
       dismiss()
@@ -280,13 +252,9 @@ struct BottomSheet<Content: View>: View {
   }
 }
 
-/// A vertical drag that takes the touch from what's under it, so pulling a sheet by one of its
-/// buttons moves the sheet and doesn't press the button.
 struct Pull: UIGestureRecognizerRepresentable {
-  /// Only a drag that starts upward, for a card flicked away over a list that scrolls.
   var upOnly = false
   let moved: (CGFloat) -> Void
-  /// How far it went and how fast it was going, in points a second.
   let ended: (CGFloat, CGFloat) -> Void
 
   func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
@@ -323,19 +291,15 @@ struct Pull: UIGestureRecognizerRepresentable {
       return abs(speed.y) > abs(speed.x) && (!upOnly || speed.y < 0)
     }
 
-    /// The lists under a card wait to see whether the drag is the card's.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
       upOnly && other is UIPanGestureRecognizer
     }
   }
 }
 
-/// A sideways drag that takes the touch from what's under it, so a swipe that starts on a tile
-/// turns the Space and doesn't open the tile. A tap and a long press stay the tile's.
 struct Sideways: UIGestureRecognizerRepresentable {
   var isOn = true
   let moved: (CGFloat) -> Void
-  /// How far it went and how fast it was going, in points a second.
   let ended: (CGFloat, CGFloat) -> Void
 
   func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
@@ -360,7 +324,6 @@ struct Sideways: UIGestureRecognizerRepresentable {
     case .ended:
       ended(pan.translation(in: pan.view).x, pan.velocity(in: pan.view).x)
     case .cancelled, .failed:
-      // Taken away mid-swipe, it goes back to where it started.
       ended(0, 0)
     default:
       break

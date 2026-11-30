@@ -5,8 +5,6 @@ import os
 
 @testable import ilo
 
-/// Downloads as the app does them: a real tab asks a server on this machine for a file, and the
-/// list follows it into the folder.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct DownloadsTests {
   nonisolated private static let boat = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0) })
   nonisolated private static let paper = Data(
@@ -29,7 +27,6 @@ import os
       favicons: Favicons(directory: directory.appending(path: "favicons")), downloads: testDownloads(in: directory))
   }
 
-  /// A site with a page, and a file behind every other address: whole at once, or held as said.
   private func site(held: Loopback.Held? = nil) async throws -> Loopback {
     try await Loopback { request in
       request.path == "/files" ? .html("<title>Files</title>") : .file("boat.pdf", Self.boat, type: "application/pdf", held: held)
@@ -43,7 +40,6 @@ import os
     return page
   }
 
-  /// Follows a link to a file and says yes to the question it asks.
   private func fetch(_ path: String, from server: Loopback, on page: WebTab, in browser: Browser) async {
     let had = browser.downloads.list.count
     page.webView.load(URLRequest(url: server.url(path)))
@@ -80,13 +76,11 @@ import os
     #expect(row.size == Int64(Self.boat.count))
     #expect(downloads.file(of: row).deletingLastPathComponent().path == downloads.folder.path)
     #expect(try Data(contentsOf: downloads.file(of: row)) == Self.boat)
-    // The page stays, and the file waits to be asked for: no sheet, no preview.
     #expect(await page.shows("/files"))
     #expect(browser.sheet == nil)
     #expect(browser.looking == nil)
     #expect(browser.shared == nil)
     #expect(browser.prompt == nil)
-    // A tick for a moment, then the button waits until the list is looked at.
     #expect(downloads.mark == .tick)
     #expect(downloads.ended == 1)
     #expect(await eventually { downloads.mark == .waiting })
@@ -124,7 +118,6 @@ import os
     let fraction = try #require(downloads.fraction)
     #expect(fraction > 0 && fraction < 1)
     #expect(downloads.mark == .running(fraction))
-    // The folder holds whole files only.
     #expect(!exists(downloads.folder.appending(path: "boat.pdf")))
 
     gate.open()
@@ -173,7 +166,6 @@ import os
         count += 1
         return count == 1
       }
-      // The first answer is dropped part of the way; the next is whole.
       return .file("boat.pdf", Self.boat, held: first ? Loopback.Held(first: 80_000, gate: gate, drops: true) : nil)
     }
     let browser = browser()
@@ -206,7 +198,6 @@ import os
     let downloads = browser.downloads
     let page = try await page(in: browser, on: server)
 
-    // Both on their way at once, then a third after they've landed.
     await fetch("/boat.pdf", from: server, on: page, in: browser)
     await fetch("/boat.pdf", from: server, on: page, in: browser)
     #expect(downloads.list.map(\.name) == ["boat.pdf", "boat 2.pdf"])
@@ -271,18 +262,15 @@ import os
     await fetch("/slow.zip", from: server, on: page, in: browser)
     await downloads.settled()
 
-    // The app as it starts again: the same folder and the same file of its own.
     let again = testDownloads(in: directory)
     await again.settled()
     #expect(again.list.map(\.id) == downloads.list.map(\.id))
     #expect(again.list.map(\.name) == ["boat.pdf", "slow.zip"])
     #expect(again.list.first == downloads.list.first)
     #expect(again.list.last?.state == .failed("Interrupted"))
-    // The button that leads to the list says so, until it's looked at.
     #expect(again.mark == .trouble)
     #expect(try Data(contentsOf: again.file(of: try #require(again.list.first))) == Self.boat)
 
-    // Only the address is left of what was asked: it's asked again, with no tab at all.
     gate.open()
     again.retry(try #require(again.list.last?.id))
     #expect(await downloaded { again.list.last?.state == .done })
@@ -322,14 +310,12 @@ import os
     #expect(await eventually { page.isPDF })
 
     downloads.save(server.url("/timetable.pdf"), from: page.webView)
-    // Its row is there from the tap.
     #expect(downloads.list.first?.state == .running)
     #expect(await downloaded { downloads.list.first?.state == .done })
     #expect(downloads.list.first?.name == "timetable.pdf")
     #expect(try Data(contentsOf: downloads.folder.appending(path: "timetable.pdf")) == Self.paper)
     #expect(browser.prompt == nil)
 
-    // Share and Print take a copy of the file, which the list knows nothing of.
     let copy = try #require(await browser.copy(of: page))
     #expect(copy.pathExtension == "pdf")
     #expect(try Data(contentsOf: copy) == Self.paper)
@@ -355,7 +341,6 @@ import os
     downloads.save(server.url("/quiet.pdf"), from: page.webView, listed: false)
     #expect(await downloaded { downloads.list.first?.state == .done })
     #expect(exists(downloads.folder.appending(path: "quiet.pdf")))
-    // Where it came from isn't held either, so Retry, which asks with ordinary tabs' cookies, isn't offered.
     #expect(downloads.list.first?.source == nil)
     #expect(downloads.list.first?.canRetry == false)
     await downloads.settled()
@@ -385,7 +370,6 @@ import os
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let text = directory.appending(path: "notes.txt")
     try Data("made-up".utf8).write(to: text)
-    // Not a pass Wallet would take: a file like any other.
     let pass = directory.appending(path: "ticket.pkpass")
     try Data("not a pass".utf8).write(to: pass)
 
@@ -400,7 +384,6 @@ import os
   }
 }
 
-/// What the list says of a file, and the names it gives one.
 @Suite struct DownloadWordsTests {
   private var calendar: Calendar {
     var calendar = Calendar(identifier: .gregorian)
@@ -436,11 +419,9 @@ import os
   @Test func `a file on its way says how much of it has come, in the whole's unit`() {
     #expect(Download.amount(31_000_000, of: 48_000_000) == "31 of 48 MB")
     #expect(Download.amount(12_000, of: 212_000) == "12 of 212 KB")
-    // The numbers are the phone's own: a comma for the point where it's written so.
     let part = (0.4).formatted(.number.precision(.fractionLength(1)))
     let whole = (2.4).formatted(.number.precision(.fractionLength(1)))
     #expect(Download.amount(400_000_000, of: 2_400_000_000) == "\(part) of \(whole) GB")
-    // No size to go by: what has come, alone.
     #expect(!Download.amount(5_000, of: nil).contains("of"))
     #expect(Download.amount(nil, of: nil).isEmpty)
     #expect(Download.amount(nil, of: 2_400_000).contains(whole))

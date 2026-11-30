@@ -1,6 +1,3 @@
-//! Which tabs have a hover card and what it has, when it closes, what its buttons do, and when the
-//! tabs' pictures are taken, on a host that records what the shell asks.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -17,9 +14,6 @@ use crate::{
     theme_picker,
 };
 
-/// A drawn shell with the pinned tab 1, the Today tabs 2, 3 and 4, and the favorite 10, showing 2.
-/// Under Reduce Motion, so the rows are in their places from the first frame: their motion runs on
-/// real time, and a press at a row's frame drawn mid-slide lands on its neighbour.
 fn with_tabs(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -69,7 +63,6 @@ fn with_tabs(
     (shell, cx, host)
 }
 
-/// What the shell asks of the card as the pointer rests on `tab`'s row or tile.
 fn rest_on(
     shell: &gpui::Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -98,7 +91,6 @@ fn each_kind_of_tab_has_its_own_buttons(cx: &mut TestAppContext) {
         rest_on(&shell, cx, &host, 1),
         "card rest 1 unpin favorite split picture"
     );
-    // A favorite can't join a split view, as its drag onto the page can't.
     assert_eq!(
         rest_on(&shell, cx, &host, 10),
         "card rest 10 unfavorite picture"
@@ -139,7 +131,6 @@ fn a_split_shown_full_has_no_split_button(cx: &mut TestAppContext) {
         rest_on(&shell, cx, &host, 5),
         "card rest 5 pin favorite picture"
     );
-    // And a split view's row has no card.
     shell.update(cx, |shell, cx| shell.hover_card(Row::Tab(2), true, cx));
     assert!(!host.take().iter().any(|call| call.starts_with("card rest")));
 }
@@ -195,7 +186,6 @@ fn a_scroll_or_a_press_closes_the_card(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"card close".to_string()), "a press");
 }
 
-/// A middle press closes the row's tab, and its card with it.
 #[gpui::test]
 fn a_middle_press_closes_the_card(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -218,13 +208,10 @@ fn a_rows_menu_closes_the_card(cx: &mut TestAppContext) {
         shell.tab_menu(3, point(px(50.), px(200.)), cx)
     });
     assert!(host.take().contains(&"card close".to_string()));
-    // And none rests while it's up.
     shell.update(cx, |shell, cx| shell.hover_card(Row::Tab(4), true, cx));
     assert!(!host.take().iter().any(|call| call.starts_with("card rest")));
 }
 
-/// No card rests while a name field is open, a tab's or a Space's, its menu up or not, as the card
-/// would keep the name being changed (#1452).
 #[gpui::test]
 fn no_card_rests_while_a_name_field_is_open(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -240,8 +227,6 @@ fn no_card_rests_while_a_name_field_is_open(cx: &mut TestAppContext) {
     assert!(!rests(cx, 3), "the Space's name field is open");
 }
 
-/// A tab's new title, the name the core reports it was given or its page's, goes to its card,
-/// which shows it if it's that tab's (#1452); a title that didn't change doesn't.
 #[gpui::test]
 fn a_tab_s_new_name_goes_to_its_card(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -259,7 +244,6 @@ fn a_tab_s_new_name_goes_to_its_card(cx: &mut TestAppContext) {
     assert!(told(cx, "Weather").is_empty());
 }
 
-/// The pickers' windows, which show nowhere.
 struct NoWhere;
 
 impl theme_picker::Host for NoWhere {
@@ -278,8 +262,6 @@ impl icon_picker::Host for NoWhere {
     fn keep_recents(&self, _: &str) {}
 }
 
-/// The theme picker, as Edit Space opens it beside the sidebar, sends the card showing away, and
-/// none rests while it or the icon picker shows, as the card would be under it (#1071).
 #[gpui::test]
 fn a_picker_closes_the_card(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -308,8 +290,6 @@ fn a_picker_closes_the_card(cx: &mut TestAppContext) {
     assert!(rests(cx, 4), "the icon picker closed");
 }
 
-/// A colour typed in the theme picker's value field and left there is kept as a swipe across the
-/// sidebar takes the picker away, as a press outside would keep it.
 #[gpui::test]
 fn a_swipe_keeps_the_colour_typed_in_the_theme_picker(cx: &mut TestAppContext) {
     cx.update(|cx| theme_picker::open(Rc::new(NoWhere), cx));
@@ -349,8 +329,6 @@ fn a_swipe_keeps_the_colour_typed_in_the_theme_picker(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-/// Each button makes the call the row's menu makes, or for Split, the one its drag onto the page
-/// makes, beside the tab shown.
 #[gpui::test]
 fn the_buttons_make_the_menus_calls(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -371,8 +349,6 @@ fn the_buttons_make_the_menus_calls(cx: &mut TestAppContext) {
     assert_eq!(act(cx, 3, Action::Split), ["split 3 2 false"]);
 }
 
-/// While a page shares another tab, the card of a tab Chrome would offer instead has Share This
-/// Tab Instead, which has the core switch the share to it; the others' cards don't.
 #[gpui::test]
 fn a_tab_to_share_instead_offers_it(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -397,7 +373,6 @@ fn a_tab_to_share_instead_offers_it(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"share instead 3".to_owned()));
 }
 
-/// The sidebar shown over the page while hidden has the cards it has docked, Split and all.
 #[gpui::test]
 fn a_hidden_sidebars_card_splits(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -415,8 +390,6 @@ fn a_hidden_sidebars_card_splits(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["split 3 2 false"]);
 }
 
-/// The tabs a run of switches hides are pictured once it's over, never on a switch; the tab shown
-/// and an unloaded one aren't.
 #[gpui::test]
 fn hidden_tabs_are_pictured_once_the_switches_are_quiet(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -442,16 +415,12 @@ fn hidden_tabs_are_pictured_once_the_switches_are_quiet(cx: &mut TestAppContext)
     cx.executor().advance_clock(PICTURE_HIDDEN / 2);
     cx.run_until_parked();
     assert!(pictured(&host).is_empty(), "another switch puts it off");
-    // Asked once the last switch has been quiet for 400 ms, while the core may
-    // still keep the page it left on screen, which it holds for the picture (#1658).
     cx.executor().advance_clock(PICTURE_HIDDEN / 2);
     cx.run_until_parked();
     assert_eq!(PICTURE_HIDDEN, std::time::Duration::from_millis(400));
     assert_eq!(pictured(&host), ["card picture 2", "card picture 4"]);
 }
 
-/// A card showing for a loaded tab in the back pictures it again, as it is now; the tab shown's
-/// doesn't.
 #[gpui::test]
 fn a_card_showing_pictures_its_tab_again(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -466,8 +435,6 @@ fn a_card_showing_pictures_its_tab_again(cx: &mut TestAppContext) {
     assert_eq!(asked, ["card picture 3"]);
 }
 
-/// A drawn shell with the pinned tab 1, then the closed folder 5 holding 6 and the open folder 7,
-/// which holds 8, and the open folder 9 holding 10, with the Today tab 2 shown.
 fn with_folders(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -523,10 +490,8 @@ fn with_folders(
     (shell, cx, host)
 }
 
-/// A point off every row, where the pointer is last seen as it leaves one.
 const OFF: Point<Pixels> = point(px(-100.), px(-100.));
 
-/// What the shell asks of the folder preview as the pointer moves onto `row`'s row.
 fn preview_on(shell: &gpui::Entity<Shell>, cx: &mut VisualTestContext, row: u64) {
     shell.update(cx, |shell, cx| {
         let at = shell
@@ -556,7 +521,6 @@ fn a_closed_folder_previews_the_tabs_in_it_and_in_its_folders(cx: &mut TestAppCo
     let aged = (host.folder_preview.borrow().iter())
         .any(|rest| rest.items.iter().any(|item| !item.age.is_empty()));
     assert!(!aged, "a tab never seen has an age");
-    // An open folder's rows show what's in it, and a tab has its card instead.
     preview_on(&shell, cx, 9);
     preview_on(&shell, cx, 1);
     assert!(host.take().is_empty());
@@ -567,9 +531,6 @@ fn a_closed_folder_previews_the_tabs_in_it_and_in_its_folders(cx: &mut TestAppCo
     assert_eq!(host.take(), ["folder preview left 5"]);
 }
 
-/// A press that opens a closed folder, with the pointer heard coming onto its row after it, as a
-/// click that moves the pointer is, doesn't rest for the preview, which would show over the folder
-/// opened, or gone by then.
 #[gpui::test]
 fn a_press_opening_a_folder_doesnt_rest_for_its_preview(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_folders(cx);
@@ -600,10 +561,6 @@ fn a_preview_lists_the_tab_seen_last_first_with_how_long_ago(cx: &mut TestAppCon
     );
 }
 
-/// A hover lost while the preview is open, with the pointer last moved onto the folder's row, isn't
-/// the pointer leaving: the browser window loses the hover with no move as the preview takes the
-/// keyboard, and GPUI may then say the pointer is wherever the system's cursor is. Its next move
-/// off the row is the leave.
 #[gpui::test]
 fn the_preview_hears_the_pointer_leave_only_once_it_moves_off_the_row(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_folders(cx);
@@ -651,7 +608,6 @@ fn a_press_or_a_menu_ends_the_preview(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_folders(cx);
     shell.update(cx, |shell, cx| shell.end_hovers(cx));
     assert!(host.take().contains(&"folder preview close".to_string()));
-    // Nor does one open while a row has its menu up.
     shell.update(cx, |shell, cx| {
         shell.tab_menu(5, point(px(100.), px(200.)), cx)
     });
@@ -664,9 +620,6 @@ fn a_press_or_a_menu_ends_the_preview(cx: &mut TestAppContext) {
     );
 }
 
-/// A hidden sidebar out over the page counts its row's card as its own (#830): the pointer past
-/// the panel but on the card keeps it out, back over the panel too, and once it's off both, the
-/// sidebar slides away and the card goes with it.
 #[gpui::test]
 fn a_hidden_sidebar_stays_out_while_the_pointer_is_on_a_row_s_card(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -676,7 +629,6 @@ fn a_hidden_sidebar_stays_out_while_the_pointer_is_on_a_row_s_card(cx: &mut Test
     });
     rest_on(&shell, cx, &host, 3);
     let rest = host.card.borrow().clone().unwrap();
-    // As the Mac host has it, the card hears a move before the reveal does, in the same turn.
     let pointer = |cx: &mut VisualTestContext, on: bool, x: f32| {
         cx.update(|_, cx| (rest.events)(3, Event::Pointer(on), cx));
         shell.update(cx, |shell, cx| shell.pointer_at(x, cx));
@@ -702,8 +654,6 @@ fn a_hidden_sidebar_stays_out_while_the_pointer_is_on_a_row_s_card(cx: &mut Test
     );
 }
 
-/// `with_tabs` with the pinned tab 1, the Today tab 3 and the favorite 10 on GitHub, the core able
-/// to ask a site, and both switches on (#3074).
 fn on_github(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -728,7 +678,6 @@ fn on_github(
     (shell, cx, host)
 }
 
-/// What the shell asks of the core as `tab`'s card shows.
 fn asked_on_show(
     shell: &gpui::Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -765,7 +714,6 @@ fn only_a_pinned_tab_or_favorite_on_github_asks_whats_recent(cx: &mut TestAppCon
         asked_on_show(&shell, cx, &host, 3).is_empty(),
         "a Today tab"
     );
-    // Site Controls' switch off, Settings' off, or a core that can't ask: no card asks.
     cx.update(|_, cx| recent::set_site_on("github.com", false, cx));
     assert!(asked_on_show(&shell, cx, &host, 1).is_empty());
     cx.update(|_, cx| {
@@ -794,23 +742,18 @@ fn the_cards_rows_are_the_sites_answer_until_the_switch_goes_off(cx: &mut TestAp
         Some(Recent::Rows { rows, stale: None }) => assert_eq!(rows[0].0, pull(482)),
         other => panic!("{other:?}"),
     }
-    // The favorite on the same profile shows them too, without asking again first.
     rest_on(&shell, cx, &host, 10);
     let favorite = host.card.borrow().clone().unwrap().card.recent;
     assert!(
         matches!(favorite, Some(Recent::Rows { .. })),
         "{favorite:?}"
     );
-    // Off, they go; back on, the card waits for a new answer.
     cx.update(|_, cx| recent::set_on(false, cx));
     assert_eq!(shown(cx), None);
     cx.update(|_, cx| recent::set_on(true, cx));
     assert_eq!(shown(cx), Some(Recent::Loading));
 }
 
-/// A row opens in the tab, a pinned one leaving its pinned address, behind it (⌘), or beside the
-/// page shown (⌥); signed out, the card's click goes to GitHub's sign-in in the tab. A favorite's
-/// row opens in it the same way.
 #[gpui::test]
 fn a_row_opens_in_the_tab_behind_it_or_beside_the_page(cx: &mut TestAppContext) {
     let (shell, cx, host) = on_github(cx);
@@ -841,7 +784,6 @@ fn a_row_opens_in_the_tab_behind_it_or_beside_the_page(cx: &mut TestAppContext) 
         opens(cx, 1, Event::Open(pull(482), Opening::Beside)),
         [format!("open split {url} 2 false false")]
     );
-    // In the pinned tab itself, which shows with its page focused, as a click on its row does.
     assert_eq!(
         opens(cx, 1, Event::Open(pull(482), Opening::Here)),
         [
@@ -865,7 +807,6 @@ fn a_row_opens_in_the_tab_behind_it_or_beside_the_page(cx: &mut TestAppContext) 
     );
 }
 
-/// An agent's Space and a private window ask the site nothing, nor show rows, whatever their tabs.
 #[gpui::test]
 fn no_card_asks_in_an_agents_space_or_a_private_window(cx: &mut TestAppContext) {
     let (shell, vcx, host) = on_github(cx);
@@ -910,9 +851,6 @@ fn no_card_asks_in_an_agents_space_or_a_private_window(cx: &mut TestAppContext) 
     assert_eq!(host.card.borrow().clone().unwrap().card.recent, None);
 }
 
-/// No card rests while a row's menu is up, the pointer on that row or another, and once the menu
-/// closes with the pointer still on the row, its card rests again with no move, to show after its
-/// wait (#4108; a menu opened by a real click in the overlays run).
 #[gpui::test]
 fn a_rows_card_rests_again_once_its_menu_closes_under_the_pointer(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
@@ -938,8 +876,6 @@ fn a_rows_card_rests_again_once_its_menu_closes_under_the_pointer(cx: &mut TestA
     );
 }
 
-/// A pick in a row's menu under the pointer rests no card for it: Archive Tab's row is going, and a
-/// renamed row holds its field; the next move does, as for any row.
 #[gpui::test]
 fn a_pick_in_a_rows_menu_rests_no_card_for_it(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);

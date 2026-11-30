@@ -1,6 +1,3 @@
-//! The sidebar's menus, a Space's, a tab's, a favorite's, a folder's and the plus
-//! button's, and what their items do.
-
 use std::sync::Arc;
 
 use std::rc::Rc;
@@ -22,15 +19,11 @@ use crate::{
     theme::Theme,
 };
 
-/// ilo's nouns, which stay capitalized in a sentence, as Chrome's Incognito does.
 const PROPER_NOUNS: [&str; 4] = ["Space", "Spaces", "Library", "Markdown"];
 
-/// `title`, written in title case, in sentence case, as Chromium's menus and the Windows and GNOME
-/// guidelines write theirs off the Mac, so ilo's menus read as the window's others do there.
 fn sentence_case(title: &str) -> String {
     let word = |(i, word): (usize, &str)| {
         let noun = word.trim_end_matches('…');
-        // An acronym's plural too, as Copy URLs.
         let stem = noun.strip_suffix('s').unwrap_or(noun);
         let acronym = stem.len() > 1 && stem.chars().all(|c| c.is_ascii_uppercase());
         match i == 0 || acronym || PROPER_NOUNS.contains(&noun) {
@@ -46,97 +39,56 @@ fn sentence_case(title: &str) -> String {
         .join(" ")
 }
 
-/// What an item of a menu does once chosen.
 pub(super) type MenuAction = Box<dyn FnOnce(&mut Shell, &mut Context<Shell>)>;
 
-/// A maker's mark: its own asset, drawn unaltered in its own ink, in a box that holds whatever
-/// clear space the asset keeps round it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MakerMark {
     pub path: &'static str,
     pub size: f32,
-    /// Its ink, 0xRRGGBBAA, in the light look and the dark.
     pub light: u32,
     pub dark: u32,
 }
 
 impl MakerMark {
-    /// Its ink in the light look or the dark.
     pub fn ink(self, light: bool) -> gpui::Rgba {
         gpui::rgba(if light { self.light } else { self.dark })
     }
 }
 
-/// An item in a menu the host shows. A line between items has no title.
 #[derive(Clone)]
 pub struct MenuEntry {
     pub title: SharedString,
     pub enabled: bool,
-    /// The keystroke it shows, as SHORTCUTS writes it.
     pub shortcut: Option<String>,
-    /// The item whose submenu it's in, by index.
     pub parent: Option<usize>,
-    /// Whether it shows a check mark.
     pub checked: bool,
-    /// Whether it deletes something, which ilo's menu shows in red.
     pub destructive: bool,
-    /// Whether the menu opens with its title at the point it's shown at, highlighted, as a pop-up
-    /// button's menu opens over the button's title.
     pub over: bool,
-    /// The Space it stands for, whose swatch goes before its title.
     pub swatch: Option<Swatch>,
-    /// Whether it's shown and chosen in place of the item before it while ⌥ is held, as AppKit's
-    /// alternates are, taking no row of its own.
     pub alternate: bool,
-    /// Whether it stands for a page, whose favicon goes before its title, or a globe without one.
     pub page: bool,
     pub favicon: Option<Arc<Image>>,
-    /// Whether it heads the items after it, as Arc's Tab Options does, never to be chosen.
     pub header: bool,
-    /// Words after its title in the secondary ink, which say more of it, as Default's model.
     pub detail: Option<SharedString>,
-    /// Whether it's the menu's search field, its first row, titled with its placeholder: what's
-    /// typed there narrows the rows after it (`menu::narrowed`).
     pub field: bool,
-    /// Whether a search leaves it whatever is typed, as the model menu's Settings.
     pub kept: bool,
-    /// Whether it's an offer beside the menu's choices, as a not-signed-in assistant's Sign In:
-    /// in the secondary ink, and gone, its heading with it, once anything is typed, as it names
-    /// nothing a search looks for.
     pub offer: bool,
-    /// Whether it leaves the menu for a page of its own, with the out arrow after its title.
     pub out: bool,
-    /// What it does each time it's chosen, where choosing it leaves the menu open with it
-    /// highlighted, as one of several things picked together. Its check is as this last answered.
     pub stays: Option<crate::menu::Stays>,
-    /// The icon before its title, as the add menu's rows have.
     pub icon: Option<&'static str>,
-    /// The letter in the icon's place, for a Space with no glyph of its own.
     pub mark: Option<SharedString>,
-    /// Its maker's mark in the icon's place, as a model's row has.
     pub maker_mark: Option<MakerMark>,
-    /// What a screen reader says for it in place of its title, where the title leans on something
-    /// only seen, as a model's row says its maker, whose mark isn't read, or leaves out what it
-    /// stands for, as All Tabs leaves out how many (Z33b).
     pub spoken: Option<SharedString>,
-    /// One of a run of rows that scrolls once it's longer than [menu] `scroll-rows`, as the Space
-    /// button's menu's Spaces do.
     pub scrolls: bool,
-    /// One of a run of rows that a press on and a drag along the run reorders (#4440), as the
-    /// Space button's menu's Spaces do: the others make room as its middle passes theirs.
     pub reorders: bool,
-    /// Whether it says a search found nothing, its title with `{query}` for what's typed: shown
-    /// only while what's typed leaves none of the rows a search looks through (`menu::narrowed`).
     pub unmatched: bool,
 }
 
 impl MenuEntry {
-    /// An item ilo names, in the platform's case.
     pub fn new(title: &'static str, enabled: bool) -> Self {
         MenuEntry::named(MenuEntry::label(title), enabled)
     }
 
-    /// `title`, an item ilo names, in the platform's case, also for a pop-up button showing it.
     pub fn label(title: &'static str) -> SharedString {
         match super::OFF_THE_MAC {
             true => sentence_case(title).into(),
@@ -144,8 +96,6 @@ impl MenuEntry {
         }
     }
 
-    /// An item named by what it stands for, such as a Space's name, a page's title or Chromium's
-    /// item, as written.
     pub fn named(title: impl Into<SharedString>, enabled: bool) -> Self {
         MenuEntry {
             title: title.into(),
@@ -176,7 +126,6 @@ impl MenuEntry {
         }
     }
 
-    /// A search field over the rows after it, with the words table's `placeholder`.
     pub fn search(placeholder: impl Into<SharedString>) -> Self {
         MenuEntry {
             field: true,
@@ -184,7 +133,6 @@ impl MenuEntry {
         }
     }
 
-    /// The words table's `words` for a search that found nothing (`unmatched`), never chosen.
     pub fn unmatched(words: &'static str) -> Self {
         MenuEntry {
             unmatched: true,
@@ -192,12 +140,10 @@ impl MenuEntry {
         }
     }
 
-    /// Left by any search (`kept`).
     pub fn kept(self) -> Self {
         MenuEntry { kept: true, ..self }
     }
 
-    /// An offer beside the menu's choices (`offer`).
     pub fn offer(self) -> Self {
         MenuEntry {
             offer: true,
@@ -205,12 +151,10 @@ impl MenuEntry {
         }
     }
 
-    /// With the out arrow (`out`).
     pub fn out(self) -> Self {
         MenuEntry { out: true, ..self }
     }
 
-    /// Chosen as often as the user likes while the menu stays open (`stays`).
     pub fn stays(self, chosen: impl Fn(&mut App) -> bool + 'static) -> Self {
         MenuEntry {
             stays: Some(std::rc::Rc::new(chosen)),
@@ -218,7 +162,6 @@ impl MenuEntry {
         }
     }
 
-    /// With `icon` before its title (`icon`).
     pub fn icon(self, icon: &'static str) -> Self {
         MenuEntry {
             icon: Some(icon),
@@ -226,7 +169,6 @@ impl MenuEntry {
         }
     }
 
-    /// A heading over the items after it, in the platform's case.
     pub fn header(title: &'static str) -> Self {
         MenuEntry {
             header: true,
@@ -238,7 +180,6 @@ impl MenuEntry {
         MenuEntry::new("", false)
     }
 
-    /// In the submenu of the item at `parent`.
     pub(in crate::shell) fn under(self, parent: usize) -> Self {
         MenuEntry {
             parent: Some(parent),
@@ -257,7 +198,6 @@ impl MenuEntry {
         }
     }
 
-    /// The item before it's ⌥ alternate.
     fn alternate(self) -> Self {
         MenuEntry {
             alternate: true,
@@ -272,7 +212,6 @@ impl MenuEntry {
         }
     }
 
-    /// For a page with `favicon`.
     pub(super) fn page(self, favicon: Option<Arc<Image>>) -> Self {
         MenuEntry {
             page: true,
@@ -281,18 +220,12 @@ impl MenuEntry {
         }
     }
 
-    /// Shows the shortcut that runs `command`.
     fn shortcut(self, command: Command, keys: &UserKeys) -> Self {
         let shortcut = keys.keys(command).first().map(|&key| key.to_string());
         MenuEntry { shortcut, ..self }
     }
 }
 
-/// What a profile's Delete confirmation says goes with it, counting the `favorites` its tabs hold.
-/// A profile with no Space can hold favorites no Space shows (#1524). Under Every Space the other
-/// profiles keep those sites, so none of them goes. Where a profile can keep `passkeys` on this
-/// computer they go too, and nothing gets one back, so it says so for every profile: whether this
-/// one has any is the Keychain's to answer.
 pub fn profile_goes_with(scope: FavoritesScope, favorites: usize, passkeys: bool) -> String {
     let favorites = if scope == FavoritesScope::Every {
         0
@@ -312,7 +245,6 @@ pub fn profile_goes_with(scope: FavoritesScope, favorites: usize, passkeys: bool
     }
 }
 
-/// A new profile's name as Chrome numbers them, "Profile 2" after the first, that `names` hasn't.
 pub fn new_profile_name(names: &[SharedString]) -> String {
     (names.len() + 1..)
         .map(|number| format!("Profile {number}"))
@@ -320,11 +252,6 @@ pub fn new_profile_name(names: &[SharedString]) -> String {
         .unwrap_or_default()
 }
 
-/// Why Settings › Profiles has no Delete for a profile, for the line under its name, or None when
-/// it has one or nothing needs saying. The core deletes none a Space is in, nor the one it started
-/// with, `first`; its favorites go with it. `profiles` counts them all; `spaces` counts the Spaces
-/// listed in it, and `task` says whether an agent's task, whose Space isn't listed, is working in
-/// it.
 pub fn profile_kept(first: bool, profiles: usize, spaces: usize, task: bool) -> Option<String> {
     let its = match spaces {
         0 => None,
@@ -332,7 +259,6 @@ pub fn profile_kept(first: bool, profiles: usize, spaces: usize, task: bool) -> 
         _ => Some("its Spaces"),
     };
     let why = match its {
-        // With no other profile there's nothing to delete it for, so nothing to explain.
         _ if first && profiles < 2 => return None,
         _ if first => "The first profile can't be deleted.".into(),
         Some(its) => format!("Delete {its} to delete it."),
@@ -343,10 +269,6 @@ pub fn profile_kept(first: bool, profiles: usize, spaces: usize, task: bool) -> 
 }
 
 impl Shell {
-    /// The menu a right-click on the header's reload button shows, or a Ctrl-click on the Mac,
-    /// which GPUI hands on as one (the owner, #1959): Reload, Hard Reload, and the site's data
-    /// cleared before a reload past the cache. Like Clear Cookies and Refresh, it doesn't ask: it's
-    /// picked by name, and the View menu's doesn't either.
     pub(super) fn reload_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let keys = user_keys(cx);
         let page = self.selected != 0;
@@ -356,7 +278,6 @@ impl Shell {
         let run = |command: Command| -> MenuAction {
             Box::new(move |shell, cx| shell.run(command, "sidebar", cx))
         };
-        // Only a web page has a site whose data to clear, as for the View menu's clearing.
         let clear = MenuEntry::new(
             "Clear Site Data and Reload",
             page && self.offers(Command::ClearCookiesAndRefresh),
@@ -374,7 +295,6 @@ impl Shell {
                     if shell.selected == 0 || !shell.offers(Command::ClearCookiesAndRefresh) {
                         return;
                     }
-                    // check.sh waits for this line.
                     log!("browser: command clear-site-data via sidebar");
                     shell.browser.clear_site_data(shell.selected, cx)
                 }),
@@ -383,14 +303,12 @@ impl Shell {
         self.show_menu(items, position, None, cx);
     }
 
-    /// The menu a right-click on a Space's name or dot shows (Arc), with its icon (ours).
     pub(super) fn space_menu(
         &mut self,
         space: u64,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        // A private window's Space has nothing to change.
         if self.one_space() {
             return;
         }
@@ -398,8 +316,6 @@ impl Shell {
         self.show_menu(items, position, None, cx);
     }
 
-    /// The menu a right-click on the sidebar's empty space in `space`'s page shows: New Tab, as
-    /// ⌘T, New Folder…, then the Space's own menu (ours: Arc's isn't recorded, #433, #1088).
     pub(super) fn empty_space_menu(
         &mut self,
         space: u64,
@@ -410,8 +326,6 @@ impl Shell {
         self.show_menu(items, position, None, cx);
     }
 
-    /// The menu a right-click on the line over Today shows: Today's own commands, then the
-    /// sidebar's empty space's menu (ours: Arc's divider has none recorded, #2344).
     pub(super) fn divider_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let keys = user_keys(cx);
         let command = |command: Command| {
@@ -421,7 +335,6 @@ impl Shell {
             (entry, action)
         };
         let mut items = vec![command(Command::SortBySite)];
-        // Only where the broom would sort: with nothing to sort, or a sort running, it's not offered.
         if self.browser.broom().is_some_and(super::Broom::sorts) {
             items.push(command(Command::SortIntoFolders));
         }
@@ -437,18 +350,15 @@ impl Shell {
         self.show_menu(items, position, None, cx);
     }
 
-    /// The empty space's menu's items, for `space`.
     fn empty_space_items(&self, space: u64, cx: &App) -> Vec<(MenuEntry, MenuAction)> {
         let new_tab = MenuEntry::new("New Tab", true).shortcut(Command::NewTab, user_keys(cx));
         let mut items: Vec<(MenuEntry, MenuAction)> = vec![(
             new_tab,
-            // Into the Space it was asked in, which a swipe may not have shown yet.
             Box::new(move |shell, cx| {
                 shell.show_space(space, cx);
                 shell.run(Command::NewTab, "sidebar", cx)
             }),
         )];
-        // A private window's Space has no folders, and nothing to change.
         if !self.one_space() {
             let new_folder =
                 MenuEntry::new("New Folder…", true).shortcut(Command::NewFolder, user_keys(cx));
@@ -460,7 +370,6 @@ impl Shell {
                 }),
             ));
             items.push((MenuEntry::line(), Box::new(|_, _| {})));
-            // Its Profile submenu's items name their parent by where it is, now further down.
             let after = items.len();
             items.extend(
                 self.space_items(space, false, cx)
@@ -474,17 +383,11 @@ impl Shell {
         items
     }
 
-    /// The Space's menu's items, for its name, its dot and the sidebar's empty space, in Arc
-    /// 1.171's order. The empty space's menu leads with its own New Folder…, so `new_folder` is
-    /// false there.
     fn space_items(&self, space: u64, new_folder: bool, cx: &App) -> Vec<(MenuEntry, MenuAction)> {
         let entry = self.spaces.iter().find(|each| each.id == space);
         let icon = entry.is_some_and(|each| has_glyph(&each.icon));
         let theme = entry.is_some_and(|each| each.color.is_some() || each.theme.is_some());
         let mut items = space_menu_head(space, icon, theme);
-        // A lone unnamed Space's name row hides and comes back here (Arc 1.171), its item saying
-        // which it does, wherever the menu shows: its name row, its dot or the sidebar's empty
-        // space, where the way back is while it's hidden.
         if space == self.space && self.lone_unnamed() {
             let kept = self.lone_header;
             let title = if kept {
@@ -516,14 +419,12 @@ impl Shell {
                 MenuEntry::new("New Folder…", true).shortcut(Command::NewFolder, user_keys(cx));
             items.push((
                 entry,
-                // Into the Space it was asked in, from its dot or its Library card too.
                 Box::new(move |shell, cx| {
                     shell.show_space(space, cx);
                     shell.run(Command::NewFolder, "space menu", cx)
                 }),
             ));
         }
-        // Each source, ticked while the Space has its folder, which unticking deletes.
         let live = self.offers_live_folders(space);
         if live {
             let at = items.len();
@@ -544,12 +445,10 @@ impl Shell {
         if new_folder || live {
             items.push((MenuEntry::line(), Box::new(|_, _| {})));
         }
-        // Every one of the user's Spaces, its own dimmed as Arc's is, while one can take it.
         let targets = self.folder_targets(space);
         if targets.iter().any(|&(_, _, can)| can) {
             let name = entry.map_or_else(SharedString::default, |each| each.name.clone());
             let at = items.len();
-            // The name the user gave keeps its case; ilo's words around it take the platform's.
             let folder = if super::OFF_THE_MAC {
                 "folder"
             } else {
@@ -562,18 +461,15 @@ impl Shell {
                 items.push((
                     MenuEntry::named(name, can).swatch(swatch).under(at),
                     Box::new(move |shell, cx| {
-                        // check.sh waits for this line.
                         log!("browser: command export-into-folder {space} {into} via space menu");
                         shell.export_into_folder(space, into, cx)
                     }),
                 ));
             }
         }
-        // Ours, after Arc's: Arc exports every Space at once, from Settings.
         items.push((
             MenuEntry::new("Export as Markdown…", true),
             Box::new(move |shell, cx| {
-                // check.sh waits for this line.
                 log!("browser: command export-space via space menu");
                 shell.export_space(space, cx)
             }),
@@ -594,8 +490,6 @@ impl Shell {
         items
     }
 
-    /// Shows `entries` in ilo's own menu at `position` in the sidebar, in the window or the
-    /// reveal's panel, in the Space's look, and calls `chosen` once it closes.
     pub(super) fn context_menu(
         &mut self,
         entries: Vec<MenuEntry>,
@@ -606,7 +500,6 @@ impl Shell {
         self.context_menu_in(entries, position, self.sidebar_hidden, chosen, cx);
     }
 
-    /// `context_menu` at `position` in the window, or in the reveal's panel if `in_reveal`.
     pub(super) fn context_menu_in(
         &mut self,
         entries: Vec<MenuEntry>,
@@ -617,7 +510,6 @@ impl Shell {
     ) {
         let look = self.menu_look();
         self.menu_open = true;
-        // The name row, the menu control and the + say so after this if the menu is their own.
         self.name_menu = false;
         self.app_menu = false;
         self.space_switcher_up = false;
@@ -642,8 +534,6 @@ impl Shell {
         );
     }
 
-    /// The look of the window's menus: the Space's window's, dark or light, and its accent, which
-    /// capture's markup marks what's chosen in.
     pub fn menu_look(&self) -> Look {
         let palette = self.palette_of(self.space);
         Look {
@@ -652,8 +542,6 @@ impl Shell {
         }
     }
 
-    /// Shows `items` at `position` in ilo's menu, or with the one at `over` there, as a pop-up
-    /// button's, and does what the one chosen does.
     pub(super) fn show_menu(
         &mut self,
         items: Vec<(MenuEntry, MenuAction)>,
@@ -664,7 +552,6 @@ impl Shell {
         self.show_menu_in(items, position, over, self.sidebar_hidden, cx);
     }
 
-    /// `show_menu` in the window, or in the reveal's panel if `in_reveal`.
     pub(super) fn show_menu_in(
         &mut self,
         items: Vec<(MenuEntry, MenuAction)>,
@@ -692,8 +579,6 @@ impl Shell {
         );
     }
 
-    /// The profiles a Space can be in, its own checked, which only an empty Space can change to, as
-    /// its tabs' pages are in its own; and a new one.
     pub(super) fn profile_items(&self, space: u64) -> Vec<(MenuEntry, MenuAction)> {
         let Some((choices, new)) = self.profile_choices(space) else {
             return Vec::new();
@@ -714,8 +599,6 @@ impl Shell {
         items
     }
 
-    /// The profiles the Space can be in, as its menu and Spaces › Change Profile list them, and
-    /// whether it can go in a new one: only an empty Space changes profile.
     pub(super) fn profile_choices(&self, space: u64) -> Option<(Vec<ProfileChoice>, bool)> {
         let entry = self.spaces.iter().find(|each| each.id == space)?;
         let (current, empty) = (
@@ -733,8 +616,6 @@ impl Shell {
         Some((choices, empty))
     }
 
-    /// Spaces › Change Profile's choice: puts the Space shown in `profile`, or with none in a new
-    /// one, as its menu's Profile items do. Agents reach the same through `bc_space_set_profile`.
     pub(super) fn change_profile(&mut self, profile: Option<u64>, cx: &mut Context<Self>) {
         let Some((choices, new)) = self.profile_choices(self.space) else {
             return;
@@ -752,9 +633,7 @@ impl Shell {
         }
     }
 
-    /// A Delete item for each profile no Space is in. Its favorites go with it.
     fn delete_profile_items(&self) -> Vec<(MenuEntry, MenuAction)> {
-        // The one the browser started with stays, as the browser needs one.
         (self.profiles.iter().skip(1))
             .filter(|(profile, _)| !self.spaces.iter().any(|each| each.profile == *profile))
             .map(|(profile, name)| {
@@ -767,10 +646,8 @@ impl Shell {
             .collect()
     }
 
-    /// Deletes the profile once the user confirms, as nothing brings it back.
     fn delete_profile(&mut self, profile: u64, name: SharedString, cx: &mut Context<Self>) {
         let shell = cx.weak_entity();
-        // Under Each Space a favorite's holder is its Space, never a profile.
         let favorites = self
             .favorite_holders
             .values()
@@ -793,8 +670,6 @@ impl Shell {
         );
     }
 
-    /// Moves the tab, or the folder with what's in it, to the Space, warning the first time either
-    /// goes to another profile's, where pages load again without this profile's cookies and logins.
     pub(super) fn move_to_space(
         &mut self,
         tab: u64,
@@ -809,7 +684,6 @@ impl Shell {
                 .map(|each| each.profile)
         };
         let to = profile_of(space);
-        // The tab's own Space, which isn't the one shown once New Space… shows the new one.
         let from = (self.spaces.iter())
             .find(|each| each.pinned.contains(&tab) || each.today.contains(&tab))
             .map_or(self.space, |each| each.id);
@@ -844,10 +718,6 @@ impl Shell {
         );
     }
 
-    /// Makes a profile and puts the empty Space in it, named at once. In the New Space form it's
-    /// made with the name Chrome would number it, which the Profile row then shows in a field, as
-    /// Finder's New Folder does. Elsewhere the dialog asks for the name first, and Cancel makes
-    /// none. Left empty, the name is the numbered one.
     fn new_profile(&mut self, space: u64, cx: &mut Context<Self>) {
         let names: Vec<SharedString> = self.profiles.iter().map(|(_, name)| name.clone()).collect();
         let numbered = new_profile_name(&names);
@@ -890,10 +760,8 @@ impl Shell {
         self.browser.tell(question, made, cx);
     }
 
-    /// Makes a profile named `name`, puts the empty Space in it, and returns it.
     fn make_profile(&mut self, space: u64, name: &str, cx: &mut Context<Self>) -> Option<u64> {
         let profile = self.browser.create_profile(name, cx);
-        // check.sh waits for this line.
         log!("browser: create profile {profile} {name}");
         if profile == 0 {
             return None;
@@ -902,13 +770,10 @@ impl Shell {
         Some(profile)
     }
 
-    /// The menu a right-click on a tab's row shows: Chrome's tab actions that Arc's sidebar has,
-    /// with their shortcuts.
     pub(super) fn tab_menu(&mut self, tab: u64, position: Point<Pixels>, cx: &mut Context<Self>) {
         self.end_hovers(cx);
         self.read_boosts_of(tab, cx);
         let row = Row::Tab(self.row_of(tab));
-        // A right-click on a row not chosen lets the chosen ones go, as a plain click does.
         let chosen = self.chosen.contains(&self.row_of(tab));
         if !chosen {
             self.unchoose(cx);
@@ -934,7 +799,6 @@ impl Shell {
             entries,
             position,
             Box::new(move |chosen, shell, cx| {
-                // The fill goes as the pointer leaving the row takes it.
                 shell.menu_row = None;
                 if shell.hovered != Some(row) {
                     shell.unhover(row);
@@ -945,9 +809,6 @@ impl Shell {
                     log!("browser: command {name} via tab menu");
                     return action(shell, cx);
                 }
-                // Closed with no pick, the pointer still on the row rests for its card again, with
-                // no move, as none rested while the menu was up (#4108). A pick changed the row or
-                // is closing it, as Rename's field and Close Tab do, so it rests on the next move.
                 if shell.hovered == Some(row) {
                     shell.hover_card(row, true, cx);
                 }
@@ -958,7 +819,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// A favorite's menu.
     fn favorite_menu(
         &self,
         keys: &UserKeys,
@@ -987,11 +847,9 @@ impl Shell {
             (
                 MenuEntry::new("Remove from Favorites", true),
                 "remove-from-favorites",
-                // To the top of Today, a split whole.
                 Box::new(move |shell, cx| shell.move_tab_to(tab, false, 0, 0, cx)),
             ),
         ];
-        // A split's first page stays the favorite, and the others go to the top of Today.
         if self.favorite_split(tab).is_some() {
             items.insert(
                 3,
@@ -1011,8 +869,6 @@ impl Shell {
             items.push(remove_icon(tab));
         }
         items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
-        // One closed already has nothing to close. A split's pages all go, and its tile stays, as
-        // a pinned split's do.
         let split = self.favorite_split(tab).is_some();
         let open = self
             .panes(tab)
@@ -1026,17 +882,13 @@ impl Shell {
         items
     }
 
-    /// The chosen rows' menu (ours, *interim* until Arc's is captured): what's done to them
-    /// together, each as one step to undo.
     fn chosen_menu(&self, keys: &UserKeys) -> Vec<(MenuEntry, &'static str, MenuAction)> {
-        // A chosen folder isn't a tab to close or unpin.
         let tabs = !self.chosen_tabs().is_empty();
         let close: (MenuEntry, &'static str, MenuAction) = (
             MenuEntry::new("Close Tabs", tabs).shortcut(Command::CloseTab, keys),
             "close-tab",
             Box::new(|shell, cx| shell.close_chosen(cx)),
         );
-        // ⇧⌘C does it too, as Arc's Copy URLs does (owner, 2026-10-29).
         let copy: (MenuEntry, &'static str, MenuAction) = (
             MenuEntry::new("Copy URLs", true).shortcut(Command::CopyUrl, keys),
             "copy-url",
@@ -1045,7 +897,6 @@ impl Shell {
         let line = || -> (MenuEntry, &'static str, MenuAction) {
             (MenuEntry::line(), "", Box::new(|_, _| {}))
         };
-        // A private window's tabs are Today's alone, and stay in it.
         if self.one_space() {
             return vec![copy, line(), close];
         }
@@ -1080,8 +931,6 @@ impl Shell {
         items
     }
 
-    /// A Live Folder's menu: Refresh, which the floor doesn't hold back, and the way back to a
-    /// plain folder (#2979's spike).
     fn live_folder_menu(&self, folder: u64) -> Vec<(MenuEntry, &'static str, MenuAction)> {
         vec![
             (
@@ -1109,14 +958,12 @@ impl Shell {
         ]
     }
 
-    /// A folder's menu, as Arc's.
     pub(super) fn folder_menu(&self, folder: u64) -> Vec<(MenuEntry, &'static str, MenuAction)> {
         let rename: (MenuEntry, &'static str, MenuAction) = (
             MenuEntry::new("Rename Folder", true),
             "rename-folder",
             Box::new(move |shell, cx| shell.rename_folder(folder, cx)),
         );
-        // A today's folder is named and let go, its tabs staying in Today (#4252).
         if self
             .shown_space()
             .is_some_and(|space| space.today_folder(folder))
@@ -1154,7 +1001,6 @@ impl Shell {
             "duplicate-folder",
             Box::new(move |shell, cx| shell.duplicate_folder(folder, cx)),
         ));
-        // Each other Space, as a pinned tab's Move to Space lists them (owner, #1353).
         let others = self.spaces_to_move_to(false);
         let move_to = items.len();
         items.push((
@@ -1199,13 +1045,10 @@ impl Shell {
         items
     }
 
-    /// A folder's Duplicate, as Arc's: a copy under it of what it holds, the tabs unloaded until
-    /// shown. As a tab's Duplicate, it's no step to undo; the copy is deleted as any folder is.
     fn duplicate_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
         self.browser.duplicate_folder(folder, cx);
     }
 
-    /// The tabs in `folder` and the folders in it, in the sidebar's order.
     pub(super) fn folder_tabs(&self, folder: u64) -> Vec<u64> {
         let Some(space) = self.spaces.iter().find(|space| space.is_folder(folder)) else {
             return Vec::new();
@@ -1224,16 +1067,12 @@ impl Shell {
         tabs.copied().collect()
     }
 
-    /// The tabs in `folder` and the folders in it, in the sidebar's order, with their links,
-    /// without their tracking parameters. Those with none are left out.
     fn folder_links(&self, folder: u64) -> Vec<(u64, String)> {
         let tabs = self.folder_tabs(folder).into_iter();
         let links = tabs.map(|tab| (tab, self.copied_link(&self.url(tab))));
         links.filter(|(_, link)| !link.is_empty()).collect()
     }
 
-    /// A folder's Copy All Links, as Arc's: each link on a line, or each a Markdown link, which
-    /// Arc's menu offers with ⌥ held.
     pub(super) fn copy_folder_links(
         &mut self,
         folder: u64,
@@ -1256,8 +1095,6 @@ impl Shell {
         self.copy_from(&tabs, &lines.join("\n"), toast, cx);
     }
 
-    /// A folder's Paste URL as New Tab: the clipboard's web link as a tab at the folder's top,
-    /// opened and shown, as ⌥⌘V opens one at the top of Today.
     fn paste_url_into(&mut self, folder: u64, cx: &mut Context<Self>) {
         self.pasted_urls(cx, move |shell, urls, cx| {
             shell.browser.set_folder_open(folder, true, cx);
@@ -1265,7 +1102,6 @@ impl Shell {
         });
     }
 
-    /// A pinned tab's menu (ours: Arc's isn't recorded).
     fn pinned_tab_menu(
         &self,
         keys: &UserKeys,
@@ -1290,7 +1126,6 @@ impl Shell {
                 Box::new(move |shell, cx| shell.back_to_pinned_url(vec![tab], cx)),
             ),
         ];
-        // Arc's Pinned URL › Replace Pinned URL with Current and Edit….
         let pinned_url = items.len();
         items.push((MenuEntry::new("Pinned URL", true), "", Box::new(|_, _| {})));
         let (entry, name, action) = replace_pinned_url(
@@ -1323,7 +1158,6 @@ impl Shell {
             Box::new(move |shell, cx| shell.duplicate_row(tab, cx)),
         ));
         self.push_add_to_folder(vec![tab], &mut items);
-        // Each other Space, in the switcher's order.
         let others = self.spaces_to_move_to(false);
         let move_to = items.len();
         let any = !others.is_empty();
@@ -1342,7 +1176,6 @@ impl Shell {
             ));
         }
         items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
-        // One closed already has nothing to close.
         items.push((
             MenuEntry::new("Close Tab", !page.unloaded).shortcut(Command::CloseTab, keys),
             "close-tab",
@@ -1351,10 +1184,6 @@ impl Shell {
         items
     }
 
-    /// Share as the system can: a submenu of its services where it lists them, as the Mac does;
-    /// else one Share… that opens its share sheet, as on Windows, which lists none; else nothing,
-    /// as on Linux, which has neither, so the menu never holds a Share that leads nowhere. Dimmed
-    /// for a page with no link. In the submenu of the item at `under`, if any.
     fn push_share(
         &self,
         items: &mut Vec<(MenuEntry, &'static str, MenuAction)>,
@@ -1378,7 +1207,6 @@ impl Shell {
                     placed(MenuEntry::new("Share…", !link.is_empty())),
                     "share",
                     Box::new(move |shell, cx| {
-                        // After this update, as finding the tab's window reads every Shell (#2459).
                         let browser = shell.browser.clone();
                         cx.defer(move |cx| browser.show_share_sheet(tab, &link, &title, at, cx));
                     }),
@@ -1402,12 +1230,6 @@ impl Shell {
         }
     }
 
-    /// A Today tab's menu, as Arc's (docs/ux-spec.md › Tab list), with Remove Icon once it has
-    /// one, ours. Arc's Customize Page… is its Boost, here New Boost… or Edit Boost…, as Site
-    /// Controls' "…" names it. Each item's agent path is the core call it makes, but Copy Link's,
-    /// Share's and the Boost's: the clipboard and the system's share services are the user's,
-    /// outside the browser, and a Boost's CSS could carry a page's values out (decision 8), so
-    /// agents get none of them.
     fn today_tab_menu(
         &self,
         keys: &UserKeys,
@@ -1426,7 +1248,6 @@ impl Shell {
                 "copy-link",
                 Box::new(move |shell, cx| shell.copy_link(tab, false, cx)),
             ),
-            // Holding ⌥ makes Copy Link copy it as Markdown, as ⌥⇧⌘C does (owner, 2026-10-29).
             (
                 markdown,
                 "copy-markdown-link",
@@ -1456,7 +1277,6 @@ impl Shell {
                 Box::new(move |shell, cx| shell.open_boost_for(tab, cx)),
             ));
         }
-        // While a page shares another tab, as Chrome's infobar offers it on the rest.
         if page.share_instead {
             items.push((
                 MenuEntry::new("Share This Tab Instead", true),
@@ -1475,8 +1295,6 @@ impl Shell {
             "duplicate-tab",
             Box::new(move |shell, cx| shell.duplicate_row(tab, cx)),
         ));
-        // A Blank Window's tab moves out to one of the user's Spaces of its profile, its way out
-        // (Arc's Move to › Space), and shows there; a private window's stay in it.
         if self.blank {
             let profile = self.shown_space().map_or(0, |space| space.profile);
             let targets: Vec<(u64, SharedString)> = (self.blank_targets.iter())
@@ -1495,8 +1313,6 @@ impl Shell {
                 }
             }
         }
-        // A private window's tabs stay in it. The others: every one of the user's Spaces, the
-        // tab's checked, then a new one.
         if !self.one_space() {
             self.push_add_to_folder(vec![tab], &mut items);
             let move_to = items.len();
@@ -1514,7 +1330,6 @@ impl Shell {
                     items.push((entry.under(move_to), "move-to-space", to_space));
                     continue;
                 }
-                // A Space with folders is a submenu of its Today tabs and its folders (Arc).
                 let parent = items.len();
                 items.push((entry.under(move_to), "", Box::new(|_, _| {})));
                 let today = MenuEntry::new("Today", true).checked(shown).under(parent);
@@ -1536,7 +1351,6 @@ impl Shell {
             ));
         }
         items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
-        // Closing a Today tab archives it.
         items.push((
             MenuEntry::new("Archive Tab", true),
             "close-tab",
@@ -1550,11 +1364,6 @@ impl Shell {
         items
     }
 
-    /// A split view's row's menu, from either of its pages, as Arc 1.171's: what's done to the
-    /// split, a submenu for each page under Tab Options, then what's done to the row. Arc's Share
-    /// Split View… shares a link through Arc's servers, which ilo hasn't, and it has no Pin item:
-    /// ⌘D and a drag pin and unpin the split. Change Icon… and Rename… are the page
-    /// right-clicked's, as a split keeps no icon or name of its own.
     fn split_menu(
         &self,
         keys: &UserKeys,
@@ -1563,7 +1372,6 @@ impl Shell {
     ) -> Vec<(MenuEntry, &'static str, MenuAction)> {
         let panes = self.panes(tab);
         let pinned = self.pinned().contains(&tab);
-        // Arc's closed split is a pinned one with none of its pages loaded.
         let closed = pinned && panes.iter().all(|&pane| self.page(pane).unloaded);
         let orientation = super::commands::orientation_title(self.stacked(tab));
         let mut items: Vec<(MenuEntry, &'static str, MenuAction)> = vec![
@@ -1611,8 +1419,6 @@ impl Shell {
             "duplicate-tab",
             Box::new(move |shell, cx| shell.duplicate_row(tab, cx)),
         ));
-        // Every one of the user's Spaces, the split's checked, then a new one, each taking the
-        // whole split. A private window's tabs stay in it.
         if !self.one_space() {
             let move_to = items.len();
             items.push((MenuEntry::new("Move to", true), "", Box::new(|_, _| {})));
@@ -1639,8 +1445,6 @@ impl Shell {
             ));
         }
         items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
-        // A Today split's pages go to the archive. A pinned split leaves the pinned tabs for it,
-        // as its row's remove button takes it, and ⌘Z pins it again in its place.
         let first = panes[0];
         items.push((
             MenuEntry::new("Archive Item", true),
@@ -1662,11 +1466,6 @@ impl Shell {
         items
     }
 
-    /// A split view's page's submenu in its row's menu, titled with the page, as Arc's: Separate
-    /// from Split View, then the page's own items. A pinned page has Back to Pinned URL and Pinned
-    /// URL ›, as a pinned tab's menu does, in place of Archive Item, which would take it out of
-    /// the pinned tabs; its way out is Separate, then its row's remove button. Copy Link and Back
-    /// to Pinned URL show their keys on the page focused, which they act on.
     fn push_pane(
         &self,
         items: &mut Vec<(MenuEntry, &'static str, MenuAction)>,
@@ -1750,8 +1549,6 @@ impl Shell {
         ));
     }
 
-    /// The user's Spaces a tab can move to, by id and name in the switcher's order, and whether
-    /// each is the one shown, which `with_shown` lists too. None moves into an agent's.
     fn spaces_to_move_to(&self, with_shown: bool) -> Vec<(u64, SharedString, bool)> {
         (self.spaces.iter())
             .filter(|space| space.agent.is_empty() && (with_shown || space.id != self.space))
@@ -1759,8 +1556,6 @@ impl Shell {
             .collect()
     }
 
-    /// The other Spaces the chosen rows can move to: the profile's, where every row keeps its
-    /// place to undo.
     pub(super) fn spaces_for_chosen(&self) -> Vec<(u64, SharedString, bool)> {
         let profile = self.shown_space().map(|space| space.profile);
         (self.spaces_to_move_to(false).into_iter())
@@ -1772,8 +1567,6 @@ impl Shell {
             .collect()
     }
 
-    /// The folders of `space` that `tab` can move into, in the sidebar's order, each named by its
-    /// path, "Docs / Old". None in another profile's Space, where the tab goes as a new tab.
     fn folders_to_move_to(&self, tab: u64, space: u64) -> Vec<(u64, String)> {
         let profile_of = |space: Option<&super::Space>| space.map(|space| space.profile);
         let from = self.spaces.iter().find(|each| each.today.contains(&tab));
@@ -1786,8 +1579,6 @@ impl Shell {
         folder_paths(to)
     }
 
-    /// Add to Folder ›, as Chrome's Add Tab to Group (#1088): New Folder, then the shown Space's
-    /// folders, nested ones after their parent, each named by its path. Each moves `rows` in.
     fn push_add_to_folder(
         &self,
         rows: Vec<u64>,
@@ -1819,8 +1610,6 @@ impl Shell {
         }
     }
 
-    /// Move to › a folder: the tab goes to the folder's top, from its Space's Today tabs or
-    /// another Space's, as one step to undo.
     fn move_into_folder(&mut self, tab: u64, space: u64, folder: u64, cx: &mut Context<Self>) {
         if self
             .spaces
@@ -1833,8 +1622,6 @@ impl Shell {
         self.browser.move_tab(tab, true, folder, 0, cx);
     }
 
-    /// `space`'s swatch: its theme's first two colours, or its one colour going lighter down as
-    /// the window's gradient does, with the untinted palette's accent for a Space without one.
     pub(super) fn space_swatch(&self, space: u64) -> Swatch {
         let color = self
             .spaces
@@ -1844,8 +1631,6 @@ impl Shell {
         self.swatch_of(self.theme_of(space), color)
     }
 
-    /// The mark of a Space with `theme` and `color`, which a Little ilo window knows of the
-    /// user's Spaces without holding them.
     pub(super) fn swatch_of(&self, theme: Option<Theme>, color: Option<u32>) -> Swatch {
         let tone = self.tone_with(theme.as_ref());
         let theme = theme.map(|theme| theme.shown(tone == Tone::Dark));
@@ -1871,16 +1656,12 @@ impl Shell {
         }
     }
 
-    /// Copy Link: copies `tab`'s URL without its tracking parameters, as ⇧⌘C does the tab
-    /// shown's, or as a Markdown link, as ⌥⇧⌘C does.
     fn copy_link(&mut self, tab: u64, markdown: bool, cx: &mut Context<Self>) {
         if let Some((text, toast)) = self.link_to_copy(tab, markdown) {
             self.copy_from(&[tab], &text, toast, cx);
         }
     }
 
-    /// The Space button's menu (#4400). It hangs from the button, right edges together, above
-    /// it.
     pub(super) fn space_switcher(&mut self, window: &gpui::Window, cx: &mut Context<Self>) {
         let Some(frame) = (self.button_frames.borrow())
             .get(super::footer::SPACE_BUTTON)
@@ -1899,16 +1680,12 @@ impl Shell {
         self.show_space_switcher(items, at, cx);
     }
 
-    /// Shows the Space button's `items` with the menu's top left at `at`. The button keeps its
-    /// plate while they're up.
     pub(super) fn show_space_switcher(
         &mut self,
         items: Vec<(MenuEntry, MenuAction)>,
         at: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        // Its Spaces reorder by a drag along them (#4440): the menu tells of each move by the rows'
-        // places, which are these Spaces' as it opened, and ⌘Z in it is the window's.
         let ids: Vec<u64> = (self.spaces.iter())
             .filter(|space| space.agent.is_empty())
             .map(|space| space.id)
@@ -1936,10 +1713,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The Space button's menu: every Space, the one shown checked, with its mark and its ⌃
-    /// number; after a line what the + made, by Arc's menus' names for it (ours: Arc's + menu
-    /// isn't recorded), and the shown page's Boost, New Boost… or Edit Boost…, where it can have
-    /// one; and after another line, what it adds from the desktop.
     pub(super) fn space_switcher_items(
         &mut self,
         cx: &mut Context<Self>,
@@ -1960,7 +1733,6 @@ impl Shell {
                 entry = entry.shortcut(Command::SelectSpace(index), keys);
             }
             let show: MenuAction = Box::new(move |shell, cx| {
-                // check.sh reads this line, as it read the dots' (#4400).
                 log!("browser: command select-space via footer");
                 shell.show_space(id, cx)
             });
@@ -1974,7 +1746,6 @@ impl Shell {
             ("New Split View", Command::AddSplit),
             ("New Board", Command::NewBoard),
         ];
-        // Off in Settings › Features, it has no item.
         if self.new_note {
             made.push(("New Note", Command::NewNote));
         }
@@ -1992,8 +1763,6 @@ impl Shell {
             let action: MenuAction = Box::new(move |shell, cx| shell.run(command, "footer", cx));
             items.push((MenuEntry::new(title, enabled), action));
         }
-        // From the desktop: the Mac's panel picks files and folders together, the others' one or
-        // the other (ours, as Arc adds both from its +).
         let disk: &[(&'static str, bool, bool)] = match files::PANEL_PICKS_BOTH {
             true => &[("Add File or Folder…", true, true)],
             false => &[("Add Files…", true, false), ("Add Folder…", false, true)],
@@ -2001,7 +1770,6 @@ impl Shell {
         items.push(line());
         for &(title, files, folders) in disk {
             let action: MenuAction = Box::new(move |shell, cx| {
-                // check.sh waits for this line.
                 log!("browser: footer {title}");
                 shell.add_from_disk(files, folders, cx);
             });
@@ -2010,10 +1778,6 @@ impl Shell {
         items
     }
 
-    /// The menu control's menu, off the Mac (#3148): what the Mac's menu bar holds under ilo's
-    /// name, Settings… first, with the menu bar's titles and keys. It opens above the control,
-    /// its left edge on the plate's, so the control and the + stay in sight; over the page if it
-    /// reaches there, as it's a window of its own.
     pub(super) fn app_menu(&mut self, cx: &mut Context<Self>) {
         let Some(frame) = (self.button_frames.borrow())
             .get(super::footer::MENU_CONTROL)
@@ -2046,7 +1810,6 @@ impl Shell {
     }
 }
 
-/// `space`'s folders, in the sidebar's order, each named by its path, "Docs / Old".
 pub(super) fn folder_paths(space: &super::Space) -> Vec<(u64, String)> {
     let name = |folder: u64| {
         space
@@ -2069,9 +1832,6 @@ pub(super) fn folder_paths(space: &super::Space) -> Vec<(u64, String)> {
     folders.map(|&folder| (folder, path(folder))).collect()
 }
 
-/// The top of a Space's menu, above its profiles, in Arc 1.171's order: Change Space Icon…, Rename
-/// Space… and Edit Theme Color…, with Remove Icon and Remove Theme Color (ours) after what they
-/// undo once the Space has an icon or a colour.
 fn space_menu_head(space: u64, has_icon: bool, has_theme: bool) -> Vec<(MenuEntry, MenuAction)> {
     let mut items: Vec<(MenuEntry, MenuAction)> = vec![(
         MenuEntry::new("Change Space Icon…", true),
@@ -2093,7 +1853,6 @@ fn space_menu_head(space: u64, has_icon: bool, has_theme: bool) -> Vec<(MenuEntr
         MenuEntry::new("Edit Theme Color…", true),
         Box::new(move |shell, cx| shell.edit_space_theme(space, cx)),
     ));
-    // The way back to no theme, which the picker has none of (ours: Arc's isn't recorded).
     if has_theme {
         items.push((
             MenuEntry::new("Remove Theme Color", true),
@@ -2103,13 +1862,10 @@ fn space_menu_head(space: u64, has_icon: bool, has_theme: bool) -> Vec<(MenuEntr
     items
 }
 
-/// A Space's item in the menu bar: its name alone. GPUI's menu items have no image, so a glyph
-/// isn't shown, and an emoji a Space keeps from before is no mark of it (#4400).
 pub(super) fn space_menu_label(_icon: &str, name: &str) -> SharedString {
     name.to_string().into()
 }
 
-/// Mute, dimmed while the tab is silent, as Arc's; a muted one unmutes.
 fn mute(tab: u64, page: &Page) -> (MenuEntry, &'static str, MenuAction) {
     let title = if page.muted { "Unmute" } else { "Mute" };
     (
@@ -2119,7 +1875,6 @@ fn mute(tab: u64, page: &Page) -> (MenuEntry, &'static str, MenuAction) {
     )
 }
 
-/// The menu item that takes a tab out of its split view, to show alone.
 fn separate(tab: u64) -> (MenuEntry, &'static str, MenuAction) {
     (
         MenuEntry::new("Separate from Split View", true),
@@ -2128,8 +1883,6 @@ fn separate(tab: u64) -> (MenuEntry, &'static str, MenuAction) {
     )
 }
 
-/// The menu item that makes the page a pinned tab or a favorite is at the one it goes back to,
-/// dimmed while it's there.
 fn replace_pinned_url(
     tab: u64,
     title: &'static str,
@@ -2145,7 +1898,6 @@ fn replace_pinned_url(
     )
 }
 
-/// The menu item that gives a tab back its favicon.
 pub(super) fn remove_icon(tab: u64) -> (MenuEntry, &'static str, MenuAction) {
     (
         MenuEntry::new("Remove Icon", true),
@@ -2169,10 +1921,6 @@ mod tests {
         recorder::Recorder,
     };
 
-    /// A profile no Space is in can be deleted, favorites and all, from a Space's menu, and its
-    /// confirmation counts the favorites that go with it: none under Every Space, where the other
-    /// profiles keep the sites, and none under Each Space, where favorites close with their Space
-    /// (#1524).
     #[gpui::test]
     fn a_profile_with_favorites_alone_is_deleted_with_them(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[10], Folders::default());
@@ -2183,7 +1931,6 @@ mod tests {
                 (6, "Spare".into()),
             ];
             shell.set_profiles(profiles, cx);
-            // Work has no Space to show its favorites in.
             shell.set_favorites(vec![(20, 0), (21, 5), (22, 5), (23, 6)], cx);
         });
         let says = |scope, profile: &str, cx: &mut TestAppContext| {
@@ -2201,14 +1948,10 @@ mod tests {
         assert_eq!(says(FavoritesScope::Profile, "Spare", cx), spare);
         let kept = "Delete “Work”? Its history, cookies and logins go with it.";
         assert_eq!(says(FavoritesScope::Every, "Work", cx), kept);
-        // Under Each Space a favorite is its Space's, so no profile holds one.
         shell.update(cx, |shell, cx| shell.set_favorites(vec![(21, 1)], cx));
         assert_eq!(says(FavoritesScope::Space, "Work", cx), kept);
     }
 
-    /// Where a profile can keep passkeys on this computer, which nothing gets back once its
-    /// profile is deleted, its Delete confirmation names them with the rest; where it can't, the
-    /// confirmation doesn't.
     #[gpui::test]
     fn a_profile_that_can_keep_passkeys_says_they_go_with_it(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[10], Folders::default());
@@ -2244,9 +1987,6 @@ mod tests {
         );
     }
 
-    /// Settings › Profiles says why a profile has no Delete: what keeps it, and what the user does
-    /// to delete it. A profile nothing keeps, and the only one, say nothing. Its favorites don't
-    /// keep it: they go with it (#1524).
     #[test]
     fn a_profile_kept_from_deleting_says_why() {
         let says = |first, profiles, spaces, task| {
@@ -2270,8 +2010,6 @@ mod tests {
         );
     }
 
-    /// Off the Mac, ilo's items are in sentence case, keeping its nouns Space and Library and
-    /// acronyms capitalized.
     #[test]
     fn items_off_the_mac_are_in_sentence_case() {
         let cases = [
@@ -2294,8 +2032,6 @@ mod tests {
         }
     }
 
-    /// Share favorites' captions under its drawings are its menu titles in sentence case, on
-    /// every OS, so the two can't drift apart.
     #[test]
     fn share_favorites_captions_are_its_titles_in_sentence_case() {
         for scope in crate::shell::FavoritesScope::ALL {
@@ -2311,8 +2047,6 @@ mod tests {
             .collect()
     }
 
-    /// A Space's menu leads with Change Space Icon… and Rename Space…, as Arc 1.171's does, and
-    /// offers Remove Icon after Change Space Icon… only once the Space has an icon.
     #[test]
     fn remove_icon_is_offered_once_the_space_has_one() {
         let (icon, name, theme) = ("Change Space Icon…", "Rename Space…", "Edit Theme Color…");
@@ -2320,15 +2054,12 @@ mod tests {
         assert_eq!(titles(true, false), [icon, "Remove Icon", name, theme]);
     }
 
-    /// Remove Theme Color follows Edit Theme Color… only once the Space has a colour, as Remove
-    /// Icon follows Change Icon….
     #[test]
     fn remove_theme_color_is_offered_once_the_space_has_one() {
         let titles = titles(false, true);
         assert_eq!(titles[2..], ["Edit Theme Color…", "Remove Theme Color"]);
     }
 
-    /// The menu bar lists a Space by its name alone, an emoji it keeps from before too.
     #[test]
     fn the_menu_bar_names_a_space_by_its_name_alone() {
         assert_eq!(space_menu_label("", "Work"), "Work");
@@ -2336,8 +2067,6 @@ mod tests {
         assert_eq!(space_menu_label("glyph:star", "Work"), "Work");
     }
 
-    /// A menu as the host logs it: lines left out, a submenu's items after their parent's title,
-    /// and the dimmed and checked ones marked.
     fn logged(entries: &[MenuEntry]) -> Vec<String> {
         let parents: Vec<usize> = entries.iter().filter_map(|entry| entry.parent).collect();
         let mark = |entry: &MenuEntry, title: String| match (entry.enabled, entry.checked) {
@@ -2359,7 +2088,6 @@ mod tests {
             .collect()
     }
 
-    /// What a right-click on `tab`'s row shows.
     fn tab_menu(
         shell: &Entity<Shell>,
         host: &Recorder,
@@ -2381,8 +2109,6 @@ mod tests {
         }
     }
 
-    /// A Today tab's menu is Arc's: its link, its look and Boost, its place, then archiving, with
-    /// Move to listing the Space it's in checked and New Space… under the rest.
     #[gpui::test]
     fn a_today_tabs_menu_is_arcs(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10, 11], Folders::default());
@@ -2408,7 +2134,6 @@ mod tests {
                 "Archive Tabs Below",
             ]
         );
-        // Copy Link alone shows its key, as in Arc's, and so does its ⌥ alternate.
         let entries = host.entries.borrow().clone();
         let keyed: Vec<&str> = (entries.iter())
             .filter(|entry| entry.shortcut.is_some())
@@ -2423,8 +2148,6 @@ mod tests {
         assert!(host.take().contains(&markdown), "{markdown}");
     }
 
-    /// Move to › lists another Space of the profile with folders as a submenu of its Today and its
-    /// folders, and the folder moves the tab into it.
     #[gpui::test]
     fn move_to_lists_another_spaces_folders(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[10], Folders::default());
@@ -2445,7 +2168,6 @@ mod tests {
             shell.set_tabs(2, vec![20], vec![21], Vec::new(), folders, cx);
         });
         tab_menu(&shell, &host, cx, 10);
-        // As check.sh reads it, each submenu's items after its path.
         let shown = crate::menu::described(&host.entries.borrow());
         let moves = "Move to › Work (checked), Move to › Reading › Today, \
                      Move to › Reading › Shelf, Move to › New Space…";
@@ -2459,8 +2181,6 @@ mod tests {
         );
     }
 
-    /// `tabs` as a split view in Space 1, its pinned tabs `pinned` and Today tabs `today`, titled
-    /// Ten, Eleven and so on, each at a page, the second playing sound.
     fn split_in(shell: &Entity<Shell>, cx: &mut TestAppContext, pinned: &[u64], today: &[u64]) {
         shell.update(cx, |shell, cx| {
             let split = crate::shell::Split {
@@ -2483,9 +2203,6 @@ mod tests {
         });
     }
 
-    /// A Today split's row has Arc 1.171's menu, from either page: the split's own items, a
-    /// submenu for each page under the Tab Options header, then the row's. Only the page focused
-    /// shows Copy Link's key, as it's the one the key copies.
     #[gpui::test]
     fn a_splits_menu_is_arcs(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[10, 11, 12], Folders::default());
@@ -2523,7 +2240,6 @@ mod tests {
                 (eleven, "Copy Link as Markdown".into())
             ]
         );
-        // The split's Archive Item archives every page of it, and a page's only that page.
         host.take();
         cx.update(|cx| host.choose_last("Archive Item", cx));
         assert_eq!(host.take(), ["close 10"]);
@@ -2533,7 +2249,6 @@ mod tests {
         cx.update(|cx| host.choose("Archive Item", cx));
         assert_eq!(host.take(), ["close 10"]);
         assert!(host.split_closes.take().is_empty());
-        // Stacked, it converts back to side by side.
         shell.update(cx, |shell, cx| {
             let tabs = vec![10, 11];
             let split = crate::shell::Split {
@@ -2553,9 +2268,6 @@ mod tests {
         assert!(menu(cx, 10).starts_with("Separate All Tabs, Add Tab…, Convert to Horizontal"));
     }
 
-    /// A pinned split's menu has no Archive Tabs Below, and its Archive Item takes it out of the
-    /// pinned tabs, split and all, as its remove button does. Each page keeps a pinned tab's
-    /// Back to Pinned URL and Pinned URL ›, and Add Tab… is dimmed while the split is closed.
     #[gpui::test]
     fn a_pinned_splits_menu_archives_it_whole(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[10, 11], &[12], Folders::default());
@@ -2596,9 +2308,6 @@ mod tests {
         );
     }
 
-    /// Separate All Tabs takes each page out from the right, so they keep their order in the
-    /// list, and Duplicate copies the whole split, joined again in its order and orientation, as
-    /// Arc's does.
     #[gpui::test]
     fn a_splits_menu_separates_and_duplicates_it_whole(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10, 11, 12], Folders::default());
@@ -2642,8 +2351,6 @@ mod tests {
         );
     }
 
-    /// The last tab has none below to archive, and a tab with no page has no link to copy or share.
-    /// Move to marks each Space with its swatch, and New Space… with none (#320).
     #[gpui::test]
     fn move_to_shows_each_spaces_swatch(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10, 11], Folders::default());
@@ -2671,8 +2378,6 @@ mod tests {
         assert_eq!(menu.last().unwrap(), "Archive Tabs Below (disabled)");
     }
 
-    /// Where the system lists its share services, as the Mac's does, Share is a submenu of them,
-    /// and each shares the page with its service.
     #[gpui::test]
     fn share_lists_the_systems_services(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10, 11], Folders::default());
@@ -2687,9 +2392,6 @@ mod tests {
         assert_eq!(host.take(), ["share https://example.com/ with 1"]);
     }
 
-    /// Where the system lists none but has a share sheet, as Windows does, Share… is one item that
-    /// opens the sheet for the page, rather than an empty submenu. It opens once the Shell's update
-    /// is over, as finding the tab's window reads every Shell (#2459).
     #[gpui::test]
     fn share_opens_the_systems_sheet_when_it_lists_no_services(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10, 11], Folders::default());
@@ -2708,8 +2410,6 @@ mod tests {
         );
     }
 
-    /// A folder's menu is Arc's: its name and icon, a copy of it, its links, then its deletion,
-    /// with Remove Icon once it has one.
     #[gpui::test]
     fn a_folders_menu_is_arcs(cx: &mut TestAppContext) {
         let folders = Folders {
@@ -2720,8 +2420,6 @@ mod tests {
         };
         let (shell, host) = shell_with(cx, &[20, 21, 22], &[24], folders);
         let menu = tab_menu(&shell, &host, cx, 20);
-        // Its tab has no address here, so Copy All Links is greyed out, and the window has no other
-        // Space to move it to.
         let head = [
             "Rename Folder",
             "Change Icon…",
@@ -2749,8 +2447,6 @@ mod tests {
         );
     }
 
-    /// A folder's Move to Space lists the user's other Spaces, another profile's too, as a pinned
-    /// tab's does, never an agent's, and moves the folder whole (owner, #1353).
     #[gpui::test]
     fn a_folder_moves_to_the_users_other_spaces_but_never_an_agents(cx: &mut TestAppContext) {
         let host = std::rc::Rc::new(Recorder::default());
@@ -2797,8 +2493,6 @@ mod tests {
         assert_eq!(host.take_edits(), ["space folder 20 2"]);
     }
 
-    /// A folder's menu copies the links of every tab in it, nested folders' too, each on a line or
-    /// as Markdown, and pastes the clipboard's link as a tab at its top, as Arc's does.
     #[gpui::test]
     fn a_folders_menu_copies_its_links_and_pastes_one_in(cx: &mut TestAppContext) {
         let folders = Folders {
@@ -2821,7 +2515,6 @@ mod tests {
         let at = menu.iter().position(|title| title == "Copy All Links");
         let at = at.unwrap_or_else(|| panic!("{menu:?}"));
         assert_eq!(menu[at..at + 2], ["Copy All Links", "Paste URL as New Tab"]);
-        // As Markdown, it's Copy All Links' ⌥ alternate, as in Arc's.
         let entries = host.entries.borrow().clone();
         let markdown = entries
             .iter()
@@ -2857,9 +2550,6 @@ mod tests {
         );
     }
 
-    /// Move to lists each Space's folders under it, by their paths, after its Today tabs, and a
-    /// folder chosen takes the tab at its top, in its Space or another of the same profile. Another
-    /// profile's Space lists none, as the tab goes there as a new tab.
     #[gpui::test]
     fn move_to_reaches_a_folder_in_any_space_of_the_profile(cx: &mut TestAppContext) {
         let folders = Folders {
@@ -2929,8 +2619,6 @@ mod tests {
         assert_eq!(host.take_edits(), ["space 10 2", "move 10 true 31 0"]);
     }
 
-    /// The chosen rows' menu pins, folders or moves them together, each as one step that ⌘Z puts
-    /// back in place and ⇧⌘Z does again, and a right-click on a row not chosen lets them go.
     #[gpui::test]
     fn the_chosen_rows_menu_pins_folders_and_moves_them_together(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[2], &[3, 4, 5], Folders::default());
@@ -2986,7 +2674,6 @@ mod tests {
         host.take_edits();
         cx.update(|cx| host.choose("Pin Tabs", cx));
         assert_eq!(host.take_edits(), ["pinned 3 true", "pinned 5 true"]);
-        // The core reports them pinned once the calls return.
         tabs(&shell, cx, 1, vec![2, 3, 5], vec![4], Folders::default());
         shell.update(cx, |shell, cx| shell.undo(cx));
         assert_eq!(host.take_edits(), ["move 3 false 0 0", "move 5 false 0 2"]);
@@ -3048,8 +2735,6 @@ mod tests {
         shell.read_with(cx, |shell, _| assert!(shell.chosen.is_empty()));
     }
 
-    /// File › Share… and the command bar's Share… open the same sheet for the page shown, and
-    /// aren't offered where the system has none, as on Linux, or for a page with no link.
     #[gpui::test]
     fn the_share_command_opens_the_sheet_for_the_page_shown(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10, 11], Folders::default());
@@ -3068,7 +2753,6 @@ mod tests {
         assert!(offered(cx));
         let title = shell.read_with(cx, |shell, _| shell.title(10));
         host.take();
-        // Its sheet opens once the Shell's update is over, as it reads every Shell (#2459).
         host.reads_shell(shell.downgrade());
         shell.update(cx, |shell, cx| shell.run(Command::Share, "ui", cx));
         assert_eq!(
@@ -3081,7 +2765,6 @@ mod tests {
         assert!(!offered(cx), "offered for a page with no link");
     }
 
-    /// Where the system has neither, as Linux, the menu has no Share at all.
     #[gpui::test]
     fn share_is_left_out_where_the_system_cant_share(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10, 11], Folders::default());
@@ -3092,7 +2775,6 @@ mod tests {
         assert!(!menu.iter().any(|item| item.starts_with("Share")));
     }
 
-    /// Mute is dimmed while the tab is silent, and a muted tab's menu unmutes it.
     #[gpui::test]
     fn mute_follows_the_tabs_sound(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[10], Folders::default());
@@ -3107,7 +2789,6 @@ mod tests {
         assert!(tab_menu(&shell, &host, cx, 10).contains(&"Unmute".to_string()));
     }
 
-    /// A pinned tab's menu keeps its own items: it unpins, goes back to its URL and closes.
     #[gpui::test]
     fn a_pinned_tabs_menu_keeps_its_items(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());
@@ -3129,9 +2810,6 @@ mod tests {
         );
     }
 
-    /// A tab's Add to Folder › lists New Folder, then the Space's folders. A folder takes the tab
-    /// at its bottom, and New Folder makes one in the tab's place, named for its site, each one
-    /// step for ⌘Z (#1088).
     #[gpui::test]
     fn add_to_folder_moves_a_tab_into_a_folder_or_a_new_one_in_its_place(cx: &mut TestAppContext) {
         let docs = Folders {
@@ -3166,7 +2844,6 @@ mod tests {
         shell.read_with(cx, |shell, _| {
             assert!(shell.renaming.is_some(), "no name field")
         });
-        // The core reports the folder made once the calls return.
         let made = Folders {
             folders: [
                 (20, ("Docs".into(), true)),
@@ -3187,8 +2864,6 @@ mod tests {
         assert_eq!(host.take_edits(), back);
     }
 
-    /// Away from its pinned URL, a pinned tab's Replace Pinned URL with Current makes the page it's
-    /// at the one it goes back to, and a favorite's Replace Favorite URL with Current does the same.
     #[gpui::test]
     fn replace_with_current_keeps_the_page_its_at(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());

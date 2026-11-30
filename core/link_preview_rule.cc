@@ -17,4 +17,4 @@ void LinkPreviewAsk::Forget() {
   asked_.clear();
 }
 
-}  // namespace browser_core
+}

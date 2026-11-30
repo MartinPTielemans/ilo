@@ -1,8 +1,3 @@
-//! Linux's 12- or 24-hour clock, as the Mac's and Windows' hosts read theirs
-//! (host_twelve_hour_clock): GNOME's clock-format, through the settings portal, which a Flatpak
-//! reaches too. A desktop without it, such as KDE's, sway's or Hyprland's, shows times as its
-//! locale's time format does.
-
 use std::ffi::CStr;
 
 use gpui::App;
@@ -12,7 +7,6 @@ const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.portal.Settings";
 
-/// Reads the setting away from the UI and gives the app the answer once it comes.
 pub fn read(cx: &mut App) {
     cx.spawn(async move |_| {
         let twelve = match from_portal().await {
@@ -36,8 +30,6 @@ async fn from_portal() -> Option<bool> {
     }
 }
 
-/// The time format of the locale LC_TIME, LC_ALL or LANG names, as a C program's strftime("%X")
-/// would show it.
 fn from_locale() -> bool {
     // SAFETY: the locale is this function's own, freed once its format is read.
     unsafe {

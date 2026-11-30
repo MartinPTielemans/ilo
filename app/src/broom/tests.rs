@@ -191,8 +191,6 @@ fn the_run_has_no_tool_server_command_or_session() {
     );
 }
 
-/// A task's Claude Code holds its provider's search now; the broom's sorting run holds none of it,
-/// nor the web fetch: it reads its list alone.
 #[test]
 fn the_run_names_neither_the_web_search_nor_the_web_fetch() {
     for model in [Some("haiku"), None] {
@@ -244,8 +242,6 @@ fn a_run_takes_the_users_sign_in_and_nothing_of_a_session() {
     }
 }
 
-/// A stand-in for Claude Code, on a test PATH of its own: `--version` says `version`, and a sort
-/// writes what it was handed to `handed` and runs `body`.
 #[cfg(unix)]
 struct StandIn {
     folder: PathBuf,
@@ -257,7 +253,6 @@ impl StandIn {
         StandIn::answering(&format!("echo '{version} (Claude Code)'"), body)
     }
 
-    /// One that runs `version` when asked its version.
     fn answering(version: &str, body: &str) -> StandIn {
         use std::os::unix::fs::PermissionsExt;
         let folder = super::folder().unwrap();
@@ -270,9 +265,6 @@ impl StandIn {
         let program = folder.join("claude");
         std::fs::write(&program, script).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
-        // Another test's thread that forked while the script was open for writing holds it until
-        // its child runs, and it won't run meanwhile ("Text file busy"): run it, doing nothing,
-        // until it does.
         for _ in 0..200 {
             match crate::child::command(&program).arg("--ready").output() {
                 Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
@@ -344,7 +336,6 @@ fn a_run_hands_the_list_and_reads_the_folders() {
         list
     );
     let ran_in = std::fs::read_to_string(stand_in.at("where")).unwrap();
-    // The Mac's temporary folder is under /var, a link to /private/var, which the program sees.
     let real = |path: &Path| path.canonicalize().unwrap();
     assert_eq!(
         real(Path::new(ran_in.trim())),
@@ -381,8 +372,6 @@ fn a_run_that_fails_or_says_something_else_moves_nothing() {
     }
 }
 
-/// A version's read that fails or reaches the cap hands nothing over, so the run never started:
-/// no line of the 30-day file says it was handed.
 #[cfg(unix)]
 #[test]
 fn a_version_that_isnt_read_hands_nothing_and_never_started() {
@@ -413,9 +402,6 @@ fn the_cap_kills_the_run_with_all_it_started() {
     );
 }
 
-// Whatever else holds the program's output open, as a process of its own that left the run's group
-// does, or another test's fork that hasn't yet exec'd on a busy runner, `end` is the answer: the
-// run says Ended at once, not when its output closes (#4479).
 #[cfg(unix)]
 #[test]
 fn ending_a_run_does_not_wait_for_what_holds_its_output() {
@@ -431,7 +417,6 @@ fn ending_a_run_does_not_wait_for_what_holds_its_output() {
     let run = Arc::new(Run::new(Duration::from_secs(60)).unwrap());
     let ender = Arc::clone(&run);
     let ends = std::thread::spawn(move || {
-        // Once what holds the pipe has left the run's group, which `end` can't kill.
         while !ready.exists() {
             std::thread::sleep(Duration::from_millis(5));
         }

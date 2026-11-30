@@ -1,8 +1,3 @@
-//! The app's menus and dialog for the Windows driver (drive.cc), which runs its menu and menubar
-//! commands through them as the Mac's runs them through its menu bar, and its choose in the dialog
-//! as Linux's does. Windows shows no menu bar, so an item is run in the driven window as AppKit's
-//! menu bar runs it in the key one.
-
 use std::ffi::{CStr, c_char, c_void};
 
 use browser::log;
@@ -10,8 +5,6 @@ use gpui::{Menu, MenuItem};
 
 use crate::{CX, MENUS, WINDOWS};
 
-/// Chooses the item titled `title`, or with `bar` logs the items of the menu so titled, in the
-/// browser window whose UI view is `ui_view`. False if there's none.
 pub extern "C" fn run(ui_view: *mut c_void, title: *const c_char, bar: bool) -> bool {
     // SAFETY: the driver passes a C string it holds for the call.
     let Ok(title) = unsafe { CStr::from_ptr(title) }.to_str() else {
@@ -47,7 +40,6 @@ pub extern "C" fn run(ui_view: *mut c_void, title: *const c_char, bar: bool) -> 
     .is_ok()
 }
 
-/// Answers with the button `label` names in the app's dialog that shows. False if none shows.
 pub extern "C" fn choose(label: *const c_char) -> bool {
     // SAFETY: the driver passes a C string it holds for the call.
     let Ok(label) = unsafe { CStr::from_ptr(label) }.to_str() else {
@@ -57,8 +49,6 @@ pub extern "C" fn choose(label: *const c_char) -> bool {
         .is_some_and(|cx| cx.update(|cx| browser::dialog::choose(label, cx)))
 }
 
-/// `menu`'s items as drive.mm's menubar logs them: a submenu's as "Submenu › Item", and each
-/// "(checked)" and "(disabled)" as it is.
 fn titles(menu: &Menu) -> Vec<String> {
     let mut titles = Vec::new();
     let mut add = |item: &MenuItem, prefix: &str| {
@@ -87,8 +77,6 @@ fn titles(menu: &Menu) -> Vec<String> {
     titles
 }
 
-/// The item of `menus` titled `title`, in a submenu too, or with "Submenu › Item", the item in the
-/// submenu so titled.
 fn item<'a>(menus: &'a [Menu], title: &str) -> Option<&'a MenuItem> {
     let (parent, title) = title
         .split_once(" › ")

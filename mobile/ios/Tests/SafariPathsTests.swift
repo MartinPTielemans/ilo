@@ -5,9 +5,7 @@ import os
 
 @testable import ilo
 
-/// What a long press on a link or a picture offers.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct PressMenuTests {
-  /// WebKit's own actions for a link that is a picture, by the names it gives them.
   private let webKits = [
     "WKElementActionTypeOpen", "WKElementActionTypeAddToReadingList", "WKElementActionTypeSaveImage", "WKElementActionTypeCopy",
     "WKElementActionTypeShare", "WKElementActionTypeSomethingNew",
@@ -19,13 +17,11 @@ import os
     #expect(
       menu.children.map(\.title) == ["Open", "Open in New Tab", "Open in Private Tab", "Copy Link", "Share…", PressMenu.savesPicture])
     #expect(menu.title == link.absoluteString)
-    // A private page's new tab is private already.
     let inPrivate = try #require(PressMenu.menu(link: link, suggested: webKits, privately: true) { _ in })
     #expect(inPrivate.children.map(\.title) == ["Open", "Open in New Tab", "Copy Link", "Share…", PressMenu.savesPicture])
 
     let picture = try #require(PressMenu.menu(link: nil, suggested: webKits) { _ in })
     #expect(Set(picture.children.map(\.title)) == PressMenu.forPicture)
-    // With nothing of WebKit's to keep there's no menu, rather than an empty one.
     #expect(PressMenu.menu(link: nil, suggested: Array(webKits.prefix(2))) { _ in } == nil)
   }
 
@@ -40,7 +36,6 @@ import os
 
     page.chose(.openInNewTab, for: server.url("/next?utm_source=mail"))
     let opened = browser.account.today(in: space.id).filter { !before.contains($0.id) }
-    // Without its tracking parameters, as a link that's tapped opens.
     #expect(opened.map(\.url) == [server.url("/next")])
     #expect(browser.page === page)
     #expect(page.webView.url == server.url("/first"))
@@ -80,24 +75,19 @@ import os
     let browser = testBrowser()
     let written = try #require(URL(string: "https://example.org/story?id=7&utm_source=mail&fbclid=abc"))
     let opened = try #require(URL(string: "https://example.org/story?id=7"))
-    // A card in the Space and a tile in the dock, which have no page of their own up.
     browser.copyLink(written)
     #expect(UIPasteboard.general.url == opened)
     #expect(browser.link(written) == opened)
-    // The page's own sheet, for the page it's of.
     let page = WebTab(id: "tab", role: .today, browser: browser)
     UIPasteboard.general.url = nil
     browser.copyLink(written, from: page)
     #expect(UIPasteboard.general.url == opened)
     #expect(browser.link(written, from: page) == opened)
-    // A link with nothing to leave out is as it's written.
     #expect(browser.link(opened) == opened)
   }
 }
 
-/// What the app's Info.plist promises iOS, read from the app the tests run in.
 @Suite struct InfoTests {
-  /// iOS stops an app that asks for one of these without a sentence saying why.
   @Test(arguments: [
     "NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSLocationWhenInUseUsageDescription",
     "NSPhotoLibraryAddUsageDescription", "NSLocalNetworkUsageDescription", "NSFaceIDUsageDescription",
@@ -107,25 +97,18 @@ import os
     #expect(sentence.count > 20)
   }
 
-  /// Without it iOS stops a page's sound the moment the app leaves the screen. The audio
-  /// session is WebKit's to set, to playback while a page plays, so the app sets none.
   @Test func `a page's sound may go on when the app leaves the screen`() {
     let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
     #expect(modes.contains("audio"))
   }
 
-  /// Both, or the Files app doesn't show the app's folder under On My iPhone, and a downloaded
-  /// file is out of every other app's reach.
   @Test(arguments: ["UIFileSharingEnabled", "LSSupportsOpeningDocumentsInPlace"])
   func `the folder downloads are kept in is one the Files app shows`(key: String) {
     #expect(Bundle.main.object(forInfoDictionaryKey: key) as? Bool == true)
   }
 }
 
-/// A window a page's script opens, as a sign-in or a payment does.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct WindowTests {
-  /// A made-up sign-in: the page waits to hear from the window it opens, which says who signed
-  /// in and closes itself.
   private func site() async throws -> Loopback {
     try await Loopback { request in
       switch request.path {
@@ -204,7 +187,6 @@ import os
   }
 }
 
-/// The menu over selected text.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct SelectionMenuTests {
   @Test func `Search Web is ilo's, after Look Up and Translate, which stay the system's`() throws {
     let system = ["_define:", "_translate:"].map { UICommand(title: $0, action: Selector($0)) }
@@ -236,7 +218,6 @@ import os
     #expect(results !== page)
     #expect(await eventually { server.requests(to: "/search?q=made-up%20words") == 1 })
 
-    // Text selected in a field isn't the page's selection, and is searched for all the same.
     browser.openNew(server.url("/words"))
     let second = try #require(browser.page)
     #expect(await eventually { await second.shows("/words") })
@@ -256,7 +237,6 @@ import os
   }
 }
 
-/// A file a page makes itself and hands over through a link that says to download it.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct MadeFileTests {
   nonisolated private static let blob = "const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob(['made-up,csv\\n1,2\\n'], { type: 'text/csv' })); link.download = 'export.csv'; document.body.appendChild(link); link.click()"
   nonisolated private static let data = "const link = document.createElement('a'); link.href = 'data:text/plain;base64,aGVsbG8='; link.download = 'hello.txt'; document.body.appendChild(link); link.click()"
@@ -285,7 +265,6 @@ import os
     #expect(await downloaded { browser.downloads.list.first?.state == .done })
     let row = try #require(browser.downloads.list.first)
     #expect(row.name == name)
-    // A file the page made has no address to ask again.
     #expect(row.source == nil)
     #expect(try String(contentsOf: browser.downloads.file(of: row), encoding: .utf8) == holds)
     #expect(await page.shows("/files"))
@@ -307,7 +286,6 @@ import os
   }
 }
 
-/// A reload of the page a form's answers brought.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct ResendTests {
   @Test func `a reload sends a form again only once the user says so`() async throws {
     let server = try await Loopback { request in
@@ -355,9 +333,7 @@ import os
   }
 }
 
-/// Try Again on a page that didn't load.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct TryAgainTests {
-  /// A site whose `/broken` hangs up without an answer while it's `down`.
   private func site(_ down: OSAllocatedUnfairLock<Bool>) async throws -> Loopback {
     try await Loopback { request in
       if request.path == "/broken", down.withLock({ $0 }) { return nil }
@@ -386,7 +362,6 @@ import os
     #expect(server.requests(to: "/first") == before)
     #expect(server.requests(to: "/broken") == tries + 1)
 
-    // With the page up, a reload is the page's own again.
     page.reload()
     #expect(await eventually { server.requests(to: "/broken") == tries + 2 })
     #expect(server.requests(to: "/first") == before)
@@ -407,7 +382,6 @@ import os
   }
 }
 
-/// Request desktop site.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct DesktopSiteTests {
   @Test func `a desktop site is asked for as a Mac's Safari asks, and a mobile one as a phone's`() async throws {
     let server = try await Loopback { _ in .html("<title>Site</title>") }
@@ -424,7 +398,6 @@ import os
     #expect(desktop.contains("Macintosh"))
     #expect(!desktop.contains("Mobile") && !desktop.contains("iPhone"))
     #expect(await eventually { await page.shows("/site") })
-    // The page's own script reads the same.
     #expect(await page.run("return navigator.userAgent") as? String == desktop)
     #expect(await page.run("return navigator.platform") as? String == "MacIntel")
 
@@ -434,7 +407,6 @@ import os
   }
 }
 
-/// A page's prompt(), its question with an answer to type.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct TypedAnswerTests {
   private func page(in browser: Browser) async throws -> WebTab {
     let server = try await Loopback { _ in .html("<title>Page</title>") }
@@ -466,7 +438,6 @@ import os
     let page = try await page(in: browser)
 
     let answer = Task { await page.run("return prompt('Your name?', 'Ann') === null") as? Bool }
-    // Not gone on without: the page waits for its answer for as long as nobody gives one.
     try #require(await eventually { browser.prompt != nil })
     browser.answer(false)
     #expect(await answer.value == true)

@@ -1,8 +1,5 @@
 use super::*;
 
-/// Every filter of `header=`, `ipaddress=` or `requestheader=` in the lists uBlock Origin turns on,
-/// as they were downloaded on 2026-11-14: ublock-badware 39, ublock-filters 58, ublock-privacy 6
-/// and ublock-quick-fixes 6. The other lists have none.
 const LISTS: &str = include_str!("lists-2026-11-14.txt");
 
 fn asked<'a>(url: &'a str, source: &str, kind: &'a str) -> Asked<'a> {
@@ -39,8 +36,6 @@ fn every_response_time_filter_in_the_lists_parses_but_four_named() {
             (line.as_str(), kind)
         })
         .collect();
-    // replace= rewrites a body, which uBlock Origin on Chromium can't either, and requestheader=
-    // reads the request's Cookie, which the orchestrator ruled out on 2026-11-14.
     let expected: Vec<(&str, &str)> = LISTS
         .lines()
         .filter(|line| line.contains(",replace=") || line.contains("$replace="))

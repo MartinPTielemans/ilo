@@ -1,17 +1,4 @@
 #!/bin/bash
-# The proof sparkle-mac-proof.yml runs on a hosted macOS runner, from the checkout's root: a
-# released Mac copy updates itself to the next release through Sparkle, as a user's copy would.
-#   1. FROM's DMG, from its GitHub release, is mounted and its ilo.app copied to /Applications.
-#   2. TO's appcast, DMG and deltas, signed with the real update key, are served on 127.0.0.1:443
-#      for github.com (server.py), under the paths of the feed (app/branding/update-feed) and of
-#      the entry.
-#   3. FROM launches with its last check long past, so Sparkle checks at launch; it downloads TO,
-#      checks its signatures and says it's ready to install on quit. Where the appcast offers a
-#      delta from FROM's build, as it does for the releases before, a user's copy takes it, so the
-#      delta must be what's downloaded and applied: the whole DMG after it is the delta failing.
-#   4. FROM quits, Sparkle's installer puts TO in /Applications, and TO launches on FROM's
-#      profile, where its own updater finds nothing newer than itself on the same appcast.
-# Bash 3.2, macOS's. Usage: proof.sh <out directory> <FROM tag> release:<TO tag>|run:<release.yml run id>
 set -uo pipefail
 out=$1 from=$2 to=$3
 mkdir -p "$out/shots"
@@ -24,14 +11,11 @@ mounted=
 
 ok() { echo "ok: $*"; }
 note() { echo "-- $*"; }
-# Sparkle's own log, which says more than the app's lines do.
 sparkle_log() {
   /usr/bin/log show --last 30m --style compact \
     --predicate 'subsystem == "org.sparkle-project.Sparkle" OR process == "Autoupdate" OR process == "Installer Progress"' \
     > "$out/sparkle.txt" 2>&1 || true
 }
-# The proof's own server failing to send, which a fail line names first: Sparkle only sees the
-# connection drop.
 fail() {
   local stopped
   stopped=$(grep -m1 '^server: sending .* failed' "$out/server.log" 2>/dev/null)
@@ -57,13 +41,11 @@ cleanup() {
   [ -z "${id:-}" ] || defaults read "$id" > "$out/defaults.txt" 2>&1
 }
 trap cleanup EXIT
-# ilo's window only, never the screen.
 shot() {
   tools/window-screenshot.sh "$pid" "$out/shots/$1.png" all > "$out/shots/$1.txt" 2>&1 ||
     note "no capture of ilo's window for $1: $(tail -1 "$out/shots/$1.txt")"
 }
 plist() { plutil -extract "$1" raw "$installed/Contents/Info.plist" 2>/dev/null; }
-# macOS's grep takes a $ before \| as a character, so an alternation has no end anchors.
 await() {
   for _ in $(seq $((${3:-30} * 10))); do
     grep -q "$1" "$2" && return 0
@@ -72,12 +54,9 @@ await() {
   return 1
 }
 updates() { grep 'browser: update' "$1" | tail -${2:-5} | tr '\n' ';'; }
-# The app's own process, from the install, not its helpers in its frameworks.
 ilo_pid() { pgrep -n -f "^$installed/Contents/MacOS/" || true; }
-launch() { # <log> <what>
-  # Last checked long ago, so Sparkle checks once the updater starts, as a copy left a day would.
+launch() {
   defaults write "$id" SULastCheckTime -date "2020-01-01 00:00:00 +0000"
-  # open passes no environment, and the app writes its lines only when a check runs it (#3725).
   open -n -a "$installed" --stdout "$1" --stderr "$1" --env BROWSER_CHECK=1 \
     --env 'BROWSER_URL=data:text/html,<title>Proof tab</title><h1>Proof tab</h1>' ||
     fail "$2 didn't open"
@@ -90,7 +69,7 @@ launch() { # <log> <what>
   [ -n "$pid" ] || fail "$2 didn't start"
   await '^browser: updater started' "$1" 120 || fail "$2's updater didn't start: $(tail -5 "$1")"
 }
-quit_ilo() { # <what>
+quit_ilo() {
   kill "$pid" 2>/dev/null
   for _ in $(seq 600); do
     kill -0 "$pid" 2>/dev/null || break
@@ -108,7 +87,6 @@ case $to in
       -p 'ilo-mac-arm64-*.delta' -D "$out/to" || fail "no appcast or Mac DMG in ${to#release:}"
     ;;
   run:*)
-    # The appcast artifact has the deltas beside the appcast, and the mac one the DMG.
     gh run download "${to#run:}" -R "$repo" -n mac -D "$out/to" &&
       gh run download "${to#run:}" -R "$repo" -n appcast -D "$out/to" ||
       fail "run ${to#run:} has no mac or appcast artifact"
@@ -117,8 +95,6 @@ case $to in
 esac
 ls -l "$out/from" "$out/to"
 feed=$(cat app/branding/update-feed)
-# The newest Mac entry, "<url> <length> <version> <build>", then a "<from> <url> <length>" line for
-# each of its deltas.
 python3 -I - "$out/to/appcast.xml" > "$out/entry.txt" <<'PY'
 import sys, xml.etree.ElementTree as ET
 S = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
@@ -171,7 +147,6 @@ was=$(plist CFBundleShortVersionString)
 id=$(plist CFBundleIdentifier)
 from_build=$(plist CFBundleVersion)
 echo "bundle id $id, build $from_build, feed $(plist SUFeedURL)"
-# The delta a user's copy of FROM takes, if the appcast has one: "<url> <length>".
 offered=$(awk -v b="$from_build" 'NR > 1 && $1 == b { print $2, $3 }' "$out/entry.txt")
 [ "$(plist SUFeedURL)" = "$feed" ] || fail "$from's feed is $(plist SUFeedURL), not $feed"
 codesign --verify --deep --strict "$installed" 2> "$out/codesign-from.txt" ||
@@ -209,8 +184,6 @@ for _ in $(seq 50); do
   curl -sf --cacert "$out/tls.pem" "$feed" > /dev/null && break
   sleep 0.2
 done
-# grep reads the whole feed: -q would leave at the first match, and curl, still writing, fails
-# on the closed pipe, which pipefail makes the check's.
 curl -sf --cacert "$out/tls.pem" "$feed" | grep "$version" > /dev/null || fail "the feed isn't served"
 security verify-cert -c "$out/tls.pem" -p ssl -s github.com > "$out/verify-cert.txt" 2>&1 ||
   fail "macOS doesn't trust the run's certificate for github.com: $(tail -2 "$out/verify-cert.txt")"
@@ -218,7 +191,6 @@ ok "github.com is this run's server, trusted by macOS, with $to's appcast, DMG a
 
 note "3. $from launches, and Sparkle gets $version ready"
 launch "$out/from.log" "$from"
-# A check that's due runs as Sparkle starts, without saying when it's scheduled.
 await "GET ${feed#https://github.com}" "$out/server.log" 180 ||
   fail "$from didn't check at launch: $(updates "$out/from.log")"
 await "^browser: update $build found" "$out/from.log" 60 ||
@@ -228,8 +200,6 @@ await "^browser: update stage ready $version\|^browser: update stage failed\|^br
   "$out/from.log" 900
 grep -q "^browser: update stage ready $version\$" "$out/from.log" ||
   fail "$from didn't get $version ready: $(updates "$out/from.log" 8)"
-# Which download Sparkle took: the delta from FROM's build, when the appcast offers one, and
-# otherwise the DMG. Both, in that order, is Sparkle falling back after the delta failed.
 took_dmg=no
 grep -q "^server: sent ${url#https://github.com}: " "$out/server.log" && took_dmg=yes
 if [ -n "$offered" ]; then
@@ -249,7 +219,6 @@ fi
 grep '^server: ' "$out/server.log"
 grep -q "^browser: update stage downloading $version\$" "$out/from.log" ||
   note "the stage never said downloading"
-# macOS's own check of the staged copy, which runs while the user goes on browsing.
 await "^browser: update $build prewarmed" "$out/from.log" 120 &&
   grep "^browser: update $build \(signature checked\|prewarmed\)" "$out/from.log"
 profile=$(find "$HOME/Library/Application Support" -maxdepth 3 -name "Local State" -path "*ilo*" 2>/dev/null | head -1)
@@ -260,7 +229,6 @@ ok "$from's Sparkle downloaded $version in the background as $took, checked its 
 shot 3-ready
 
 note "4. $from quits, and Sparkle installs $version"
-# What $from made, which $version must read rather than make anew: databases, changed in place.
 kept=
 for file in Default/History Default/Cookies Default/Favicons Default/Shortcuts; do
   [ -f "$profile/$file" ] && kept="$kept $file:$(stat -f '%i-%B' "$profile/$file")"

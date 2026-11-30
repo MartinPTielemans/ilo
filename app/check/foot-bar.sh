@@ -1,9 +1,4 @@
 # check.sh runs this at 670.
-# The foot bar, the window over the page's bottom centre that Arrange and pointing show (#2380),
-# drawn by each OS's host: BROWSER_FOOT_BAR shows it with made-up words over the first page that
-# loads, with one line (arrange), two (point), and a question past its two lines (long), and each is
-# captured over the window with the host's material, corners and shadow. Nothing uses the bar yet,
-# so this is where its host is seen.
 
 page='data:text/html;charset=utf-8,<title>ready</title>
 <body style="margin:0;height:100vh;background:linear-gradient(%23d9e2e6,%23f3f5f6)">'

@@ -1,85 +1,3 @@
-//! Test driver for check.sh on Linux, as platform/mac/drive.mm is on the Mac. With BROWSER_DRIVE=1
-//! the app reads one command per line on stdin, in drive.mm's language. Its pointer and keys are
-//! the X server's own, through XTEST, as a hand's are: the server routes them, with its grabs,
-//! crossings, input focus and the window manager in the way (#2721). XTEST goes to whatever window
-//! the server picks, so the driver uses it only on a display a check's session started (`xtest`):
-//! BROWSER_HEADLESS set, which only check.sh and tools/headless.sh set, and an X server with no
-//! screen of a desktop's, Xvfb's one "screen" or tools/headless.sh's Xwayland on a headless sway.
-//! Anywhere else it refuses, and its pointer and keys can't do anything.
-//!
-//! The pointer goes through XTEST alone, a click's modifiers as keys held around it, and so do keys,
-//! a chord's modifiers as keys pressed before it, Alt's too, which the window manager may take as
-//! it would a hand's, and `flags`' modifiers as keys held until it lets them go. Only a held key's
-//! repeat, which the server makes only of a key held past its delay, still goes as an X event sent
-//! to the window the server would pick, which its client handles as the device's.
-//!
-//! Under Wayland no client can hand another's surfaces input, so there the pointer and keys are
-//! sway's virtual devices, and ime on's typing and insert are sway's input method, in
-//! tools/headless.sh's session alone (drive_wayland.rs).
-//!
-//! Four things still don't come as a hand's, each for its reason (#2721):
-//! - On X11, ime on's typing and insert post into GPUI's field (`gpui_linux::drive_compose`,
-//!   `drive_commit`, a keystroke with the text). XTEST types only what the keymap has, never
-//!   日本語, and X11's real input method is an fcitx5, which check/ime.sh runs: one in every run
-//!   would cost each run its start.
-//! - On X11, scroll by points in GPUI's windows (`gpui_linux::drive_scroll`): XTEST has the wheel's
-//!   notches and no smooth amounts. A page's scroll is the notches, through XTEST.
-//! - window, on both: it asks the window manager or sway to activate the window, as a taskbar or
-//!   Alt+Tab does. Steps about a click making a window active use click, which is a hand's.
-//! - On X11, a held key's repeat, as above: the server makes one only of a key held past its
-//!   delay, which would be a wait on time.
-//!
-//! The commands are drive.mm's, with what Linux has: click, doubleclick, rightclick, middleclick,
-//! sideclick, clickkey, doubleclickkey, rightclickkey, drag, dragkey, press, dragto,
-//! release, rightpress, rightdragto, rightrelease, dragover, dragdrop, dragleave, move, warp (Linux's), scroll, wheel, pageswipe, key,
-//! keydown, keyup, flags, type, resize, resizekey, place, order, layout, state, title, pasteboard,
-//! front, menu, menubar, choose, dismiss, window, window <n> behind, agentspace, agentmayact,
-//! agentopen, agentnavigate, agentrelease, agentdisconnect, takeback, age, battery, pair and insert, and Windows' stack.
-//! desktop on and off, Linux's own, shows the desktop and the windows again as a pager asks,
-//! desktop shell maps a desktop window as a desktop shell does and desktop shell off takes it away, and
-//! onscreen logs what the X server shows of the driven window and the app's overlays over it.
-//! refocus, X11's own, gives the driven browser window the input focus and asks it raised, as a
-//! window manager activating it again does.
-//! The Mac's modifiers are pressed as the app reads them off the Mac (keys.rs): cmd with Ctrl, ctrl
-//! and alt with Alt, and ⌃Tab as Ctrl+Tab; a click's as Chrome reads them, cmd with Ctrl and alt
-//! with Alt. flags presses and lets go of those keys, the last key's among them, and the keys after
-//! it go with what it holds. key's again, Linux's alone, presses the key again as the app answers
-//! the first press in a page, and logs "browser: drive pressed again". insert commits its text to
-//! the field with the keys: on X11 the UI's, a page's getting plain keys; under Wayland through
-//! the input method, a page's too. Linux's own keyonreturn sends a key as key does, the moment
-//! the X input focus is back in a browser window from one of the app's own, such as a dialog that
-//! closes, as a key typed as it goes reaches the window, before Chromium has run what it posts on
-//! reading the focus come back (#1711). scroll turns the wheel a notch for each event,
-//! where the Mac's moves the content by points. choose works on ilo's menu and on ilo's dialog,
-//! whose buttons it presses by their labels as drive.mm does an alert's, and dismiss on the menu;
-//! Linux shows no alerts yet. fullscreen toggles the window's full screen through the core. ime on types as
-//! drive.mm's scripted input method does, and ime ko as its 2-set Korean one: on X11 in the UI's fields alone, as a page's input method
-//! is Chromium's, out of the driver's reach; under Wayland in the field sway gives the input
-//! method, a page's too, and ime on fails, saying why, if the seat has another. dragover and
-//! dragdrop are XDND's source, as
-//! another app's drag is, to the browser window's top-level window or its proxy, and wait for its
-//! answer; under Wayland, the data device's, from a client of the driver's own (drive_drags.rs). swipe is Wayland's alone, as X11 sends no touchpad's phases. display add and remove
-//! are Wayland's alone too: an output of sway's headless backend, beside the others, as the
-//! session's (drive_wayland.rs). The others the driver can't do yet, and says so as drive.mm does. pip, which drive.mm doesn't
-//! have yet, finds a video's Picture in Picture window, the Mini Player, or a page's, as a call
-//! floats in, and logs "browser: pip at <x> <y> <width> <height>" as it is and each time it moves
-//! or resizes, then "browser: pip gone", or "browser: pip none" without one. pip doubleclick, pip
-//! wheel, and pip press, dragto and release work in it, at points from its top-left corner as the
-//! command finds it, or as it was at the press. pip press, dragto and release alone move the
-//! display's pointer, through XTest, onto the window only, and the release puts it back once the
-//! window manager has let go, logging where the drag left the window. Under Wayland pip is
-//! drive_wayland.rs's, from sway's tree, with its virtual pointer and in sway's layout.
-//!
-//! It logs as drive.mm does: "browser: drive <n>: <command>" as command n arrives, "browser: drive
-//! <n>: can't do that" for one it can't, and "browser: drive <n> done, key <window>, focus <view>,
-//! active <0|1>, marked <none|start,length>" once Chromium and GPUI have handled its events, with
-//! what the UI's field with the keys has marked. The window and view
-//! are named as AppKit's classes are on the Mac, so the runs read one vocabulary: key is
-//! BrowserCoreNSWindow for a browser window, GPUIPanel for an overlay and NativeWidgetMacNSWindow for
-//! a window of Chromium's, such as an extension's popup or a tab's dialog, and focus
-//! RenderWidgetHostViewCocoa for a page, AccessKitSubclassOfGPUIView for the UI and GPUIView for an
-//! overlay's. Active is whether the input focus is in one of the app's windows.
-
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeSet, HashMap},
@@ -115,7 +33,6 @@ use crate::{
 };
 
 unsafe extern "C" {
-    // GLib's, from chrome, whose main loop is GLib's.
     fn g_idle_add_full(
         priority: c_int,
         function: extern "C" fn(*mut c_void) -> c_int,
@@ -129,21 +46,12 @@ unsafe extern "C" {
     ) -> c_uint;
 }
 
-/// GLib's G_PRIORITY_LOW, below its idle priority.
 const G_PRIORITY_LOW: c_int = 300;
-/// How long, in milliseconds, a command waits for the loop to be free before it runs anyway: past
-/// the longest wait seen while windows animate on a loaded machine, about 110, so it only runs
-/// early while frames draw without a break.
 const IDLE_WAIT: c_uint = 250;
 
-/// The last command the main thread started, and the last it reported done, for `watch_stalls`.
 static STARTED: AtomicU64 = AtomicU64::new(0);
 static FINISHED: AtomicU64 = AtomicU64::new(0);
 
-/// Says, from a thread of its own, when a command has gone 10 s without being done, and what the
-/// main thread is waiting in then: one that's blocked can't say it itself, and a check's red
-/// otherwise ends at the command's own line, with nothing to tell a blocked loop from a slow
-/// answer (#3624).
 fn watch_stalls() {
     std::thread::spawn(|| {
         let (mut seen, mut since, mut said) = (0, 0, 0);
@@ -165,7 +73,6 @@ fn watch_stalls() {
                         .map(|text| text.trim().to_owned())
                         .unwrap_or_default()
                 };
-                // The state is the letter after the name's closing bracket.
                 let stat = read("stat");
                 let state = stat
                     .rsplit(") ")
@@ -181,7 +88,6 @@ fn watch_stalls() {
     });
 }
 
-/// Starts reading commands from stdin.
 pub fn start() {
     crate::drive_wayland::start();
     watch_stalls();
@@ -200,7 +106,6 @@ pub fn start() {
                 }
                 log!("browser: drive {n}: {line}");
                 STARTED.store(n, Ordering::Relaxed);
-                // It's done once the title has come, which it reports itself.
                 if let Some(text) = line.strip_prefix("title ").filter(|text| !text.is_empty()) {
                     await_key_title(n, text.to_owned(), 100);
                     return;
@@ -211,7 +116,6 @@ pub fn start() {
     });
 }
 
-/// Runs command `n`, `line`, and again 10 ms on while it asks to be (`again`), until `until`.
 fn attempt(n: u64, line: String, until: Option<Instant>) {
     RETRY_UNTIL.set(until);
     RUNNING.set(n);
@@ -241,17 +145,10 @@ fn attempt(n: u64, line: String, until: Option<Instant>) {
     }
 }
 
-/// Has `press` press the key the command is pressing again as the app answers its press in a page
-/// (`page_key_answered`), with key's "again": while the app still handles the first press, before
-/// Chromium's loop goes on to what it posted, as a quick second press on a busy machine comes. A
-/// command whose press no page had drops it once it's done.
 pub(super) fn press_again(press: Box<dyn FnOnce() -> Option<()>>) {
     PRESS_AGAIN.set(Some(press));
 }
 
-/// The app has answered a page's key, before the page has it (keys.rs's tab_key_before_page): a key
-/// to press again (`press_again`) goes now, and is with the X server or the compositor before the
-/// app returns.
 pub(crate) fn page_key_answered() {
     let Some(press) = PRESS_AGAIN.take() else {
         return;
@@ -259,15 +156,12 @@ pub(crate) fn page_key_answered() {
     let pressed = press().is_some();
     sync();
     crate::drive_wayland::sync();
-    // check.sh reads this line.
     log!(
         "browser: drive pressed again{}",
         if pressed { "" } else { ", but couldn't" }
     );
 }
 
-/// Has the command running, which can't yet, run again soon, as one naming a window the window
-/// manager hasn't listed yet. False once it has been trying for 2 s, when it can't.
 pub(super) fn again() -> bool {
     let until = RETRY_UNTIL
         .get()
@@ -279,12 +173,6 @@ pub(super) fn again() -> bool {
     trying
 }
 
-/// Runs `task` on the main thread once nothing more urgent is ready: the X events Chromium and GPUI
-/// have to read, and the tasks Chromium has posted. Those run at GLib's idle priority, a few a turn,
-/// so a command there could come between them, as a key between the browser window becoming active
-/// and the page taking the keyboard back, which reached no page (#1621). Frames drawn without a
-/// break, as a shimmer's under software rendering, keep the loop from ever being free, as their
-/// sources are above the idle priority, so after IDLE_WAIT the task runs anyway (#1700).
 fn idle(task: Box<dyn FnOnce() + Send>) {
     type Slot = Mutex<Option<Box<dyn FnOnce() + Send>>>;
     extern "C" fn run(data: *mut c_void) -> c_int {
@@ -306,13 +194,10 @@ fn idle(task: Box<dyn FnOnce() + Send>) {
     }
 }
 
-/// Has the command running go on after it returns, with `rest`, which gets what reports the
-/// command done, to call once it has finished, as one that ends at once is.
 pub(super) fn go_on(rest: Box<dyn FnOnce(Box<dyn FnOnce()>)>) {
     LATER.set(Some(rest));
 }
 
-/// Runs `task` on the main thread `ms` from now, from a task already on it.
 pub(super) fn after(ms: u32, task: Box<dyn FnOnce()>) {
     extern "C" fn run(data: *mut c_void) -> c_int {
         // SAFETY: the box `after` leaked, which runs once.
@@ -323,20 +208,13 @@ pub(super) fn after(ms: u32, task: Box<dyn FnOnce()>) {
     unsafe { g_timeout_add(ms, run, Box::into_raw(Box::new(task)) as *mut c_void) };
 }
 
-/// Reports command `n` done once Chromium and GPUI have handled its events: once the X server has
-/// handed them over, and the main loop has read them. Twice, as the server may write the windows'
-/// clients' events after its answer to the driver's. GPUI's are handled as it syncs, since xcb
-/// may have read them into its queue already, where they don't wake the loop. Then once the
-/// windows have drawn what the events changed.
 fn settle(n: u64) {
     sync();
     crate::drive_wayland::sync();
-    // Until the drag's target has answered, which it does from the loop.
     if drag_waits() || crate::drive_drags::waits() {
         after(10, Box::new(move || settle(n)));
         return;
     }
-    // Until the clipboard's owner has answered `pasteboard`, which Chromium does from the loop.
     if paste_waits() {
         after(100, Box::new(move || settle(n)));
         return;
@@ -350,7 +228,6 @@ fn settle(n: u64) {
             if let Some(browser) = driven() {
                 watch_zoom(browser.window);
             }
-            // Past here no press of the command's is still to be answered.
             PRESS_AGAIN.take();
             let (key, focus, active) = keyboard();
             let marked = marked();
@@ -376,8 +253,6 @@ fn settle(n: u64) {
     }));
 }
 
-/// Has the command running, which can't yet, run again once every command before it is done,
-/// when it returns: true, unless they are already.
 pub(super) fn after_earlier_done() -> bool {
     let running = RUNNING.get();
     let waits = UNDONE.with_borrow(|undone| undone.first().is_some_and(|first| *first < running));
@@ -387,13 +262,8 @@ pub(super) fn after_earlier_done() -> bool {
     waits
 }
 
-/// Runs `then` once each browser window has drawn its next frame, as AppKit has by the time the
-/// Mac's driver reports: GPUI hit-tests the frame it drew last, so a click right after a command
-/// that changed the layout, such as a double-click that opens a field, would hit what was there
-/// before. A window that draws nothing, as a minimized one, is given up on after a few frames.
 fn drawn(then: Box<dyn FnOnce()>) {
     let then = Rc::new(Cell::new(Some(then)));
-    // After the frame's draw, which follows its next-frame callbacks.
     let finish = move || {
         if let Some(then) = then.take() {
             after(0, then);
@@ -426,79 +296,40 @@ fn drawn(then: Box<dyn FnOnce()>) {
 }
 
 thread_local! {
-    /// The driver's own connection to the X server, with its root window.
     static X: RefCell<Option<Rc<(RustConnection, xproto::Window)>>> = const { RefCell::new(None) };
-    /// Each browser window the app has made, in order, by its UI's X window (`host_ui_view`'s
-    /// order on the Mac): the window command's numbers. Numbered as it's made, so one that closes
-    /// before a command reaches it, as a pop-up that closes itself, still counts, as on the Mac.
     static MADE: RefCell<Vec<(bc::bc_id, xproto::Window)>> = const { RefCell::new(Vec::new()) };
-    /// The window command's, from 0.
     static DRIVEN: Cell<usize> = const { Cell::new(0) };
-    /// The window the window command asked the window manager to give the keyboard, which it's
-    /// done once it has.
     static ACTIVATING: Cell<Option<xproto::Window>> = const { Cell::new(None) };
-    /// The UI's view of the browser window the resize command asked a size of, in points, which
-    /// it's done once the UI has.
     static RESIZING: Cell<Option<(usize, f64, f64)>> = const { Cell::new(None) };
-    /// The rest of a command that goes on after it returns, as a swipe that rests before the
-    /// fingers lift (drive_wayland.rs), which reports it done (go_on).
     static LATER: Cell<Option<Box<dyn FnOnce(Box<dyn FnOnce()>)>>> = const { Cell::new(None) };
-    /// Until when the command running may run again, once it has asked to (`again`).
     static RETRY_UNTIL: Cell<Option<Instant>> = const { Cell::new(None) };
-    /// That the command running asked to run again, and until when.
     static AGAIN: Cell<Option<Instant>> = const { Cell::new(None) };
-    /// The command running, the commands started and not yet reported done, and those waiting
-    /// for the ones before them to be (`after_earlier_done`).
     static RUNNING: Cell<u64> = const { Cell::new(0) };
     static UNDONE: RefCell<BTreeSet<u64>> = const { RefCell::new(BTreeSet::new()) };
     static AFTER_DONE: Cell<bool> = const { Cell::new(false) };
     static WAITING: RefCell<Vec<(u64, String)>> = const { RefCell::new(Vec::new()) };
-    /// A key's second press, which the app's answer to the first page key presses (`press_again`).
     static PRESS_AGAIN: Cell<Option<Box<dyn FnOnce() -> Option<()>>>> = const { Cell::new(None) };
-    /// The window a press went to, which gets the drag's events until the release, as the X
-    /// server's grab of the pointer does.
     static PRESSED: Cell<Option<Target>> = const { Cell::new(None) };
-    /// That the app asked the window manager to move a browser window, as a drag on the window's
-    /// background does as the app handles its move (`window_move_asked`).
     static MOVE_ASKED: Cell<bool> = const { Cell::new(false) };
-    /// The window manager's grab of the pointer for that move, as the browser window hears it.
     static WM_GRAB: Cell<WmGrab> = const { Cell::new(WmGrab::None) };
-    /// What runs once the main loop has read the events the driver sent (`handled`).
     static HANDLED: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
-    /// The Mini Player's press through XTest, till its release (hold_mini_player).
     static PIP_HELD: Cell<Option<HeldPip>> = const { Cell::new(None) };
-    /// The window the pointer is in, which hears it leave.
     static HOVERED: Cell<Option<Target>> = const { Cell::new(None) };
-    /// The modifiers the flags command holds down through XTEST, in an X state, which the keys and
-    /// the pointer go with until it lets them go.
     static FLAGS: Cell<u16> = const { Cell::new(0) };
-    /// The modifiers the last key went with.
     static KEY_FLAGS: Cell<u16> = const { Cell::new(0) };
-    /// Whether the Control the last key left down is a ⌃Tab walk's, which a click keeps held: a
-    /// hand holds ⌃ through a click on the switcher's row, and letting it go first would end the
-    /// walk before the press (#3340).
     static WALK: Cell<bool> = const { Cell::new(false) };
-    /// The modifier keys the driver holds down through XTEST.
     static XTEST_MODIFIERS: Cell<u16> = const { Cell::new(0) };
-    /// The other keys the driver holds down through XTEST, whose next press is a repeat.
     static XTEST_KEYS: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-    /// Whether the display is one XTEST may drive (`xtest`), once known.
     static XTEST: Cell<Option<bool>> = const { Cell::new(None) };
-    /// The last press, a click's or a drag's, in any of the app's windows: its time, place and
-    /// button.
     static LAST_CLICK: Cell<Option<(std::time::Instant, Target, u8)>> = const { Cell::new(None) };
-    /// The keysyms on each key, from the server's first keycode, and how many each key has.
     static KEYMAP: RefCell<Option<(u8, usize, Vec<u32>)>> = const { RefCell::new(None) };
-    /// Whether the scripted input method types (`ime_key`), and what it composes, if anything.
     static IME_ON: Cell<bool> = const { Cell::new(false) };
     static COMPOSITION: RefCell<Option<String>> = const { RefCell::new(None) };
-    /// Whether it types `ime ko`'s Korean, and the syllable it composes.
     static KOREAN: Cell<bool> = const { Cell::new(false) };
     static SYLLABLE: Cell<Syllable> = const { Cell::new([None; 3]) };
 }
 
 fn server() -> Option<Rc<(RustConnection, xproto::Window)>> {
-    // Under Wayland the views are pointers, which as X ids could name another client's windows.
     let window = WINDOWS.with_borrow(|windows| windows.first().map(|w| w.id))?;
     let (mut width, mut height) = (0., 0.);
     let wayland = unsafe { bc::bc_window_wayland_surface(window, &mut width, &mut height) };
@@ -507,8 +338,6 @@ fn server() -> Option<Rc<(RustConnection, xproto::Window)>> {
         if x.is_none() {
             let (connection, screen) = x11rb::connect(None).ok()?;
             let root = &connection.setup().roots[screen];
-            // The display's pointer waits in the screen's corner, out of the windows, until the
-            // first command moves it.
             let corner = (
                 root.width_in_pixels as i16 - 1,
                 root.height_in_pixels as i16 - 1,
@@ -522,8 +351,6 @@ fn server() -> Option<Rc<(RustConnection, xproto::Window)>> {
     })
 }
 
-/// The views of the app's windows that show over a browser window: the overlays, the Site Controls
-/// and Capture, the find bar and the offer to save a password, then ilo's menu, and the toast.
 pub(super) fn overlay_views() -> Vec<*mut c_void> {
     let mut views = overlays::shown();
     views.extend(popovers::shown());
@@ -536,8 +363,6 @@ pub(super) fn overlay_views() -> Vec<*mut c_void> {
     views
 }
 
-/// Waits for the X server to have handled what the driver sent, and drops the errors it answered
-/// with, such as for a window that has closed since.
 fn sync() {
     let Some(x) = server() else { return };
     let (connection, _) = &*x;
@@ -564,8 +389,6 @@ fn sync() {
     }
 }
 
-/// The window manager's grab of the pointer for a window move, as the browser window the pointer
-/// is in hears it: the pointer leaves it as the window manager takes it, and comes back as it ends.
 #[derive(Clone, Copy, PartialEq)]
 enum WmGrab {
     None,
@@ -573,12 +396,6 @@ enum WmGrab {
     GivenBack,
 }
 
-/// The grab after the browser window hears the pointer `leave` it, or enter, in `mode`, as
-/// `detail` says. Openbox grabs the pointer, which leaves the window in Grab mode, and comes back
-/// in Ungrab mode. KWin first maps a window of its own over the screen and grabs the pointer
-/// there, so it leaves as a plain move would, and comes back as KWin takes that window away. A
-/// crossing into or out of the window's own children changes nothing, nor does an earlier grab's
-/// end.
 fn wm_grab_after(
     now: WmGrab,
     leave: bool,
@@ -596,14 +413,10 @@ fn wm_grab_after(
     }
 }
 
-/// The app has asked the window manager to move a browser window, which takes the pointer for it.
 pub(crate) fn window_move_asked() {
     MOVE_ASKED.set(true);
 }
 
-/// Has the driver hear the pointer cross into and out of browser window `window`, as the window
-/// manager's grab makes it (`WmGrab`). Each client selects events for itself, so Chromium's are
-/// as they were.
 fn watch_crossings(window: xproto::Window) -> Option<()> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -613,8 +426,6 @@ fn watch_crossings(window: xproto::Window) -> Option<()> {
     connection.flush().ok()
 }
 
-/// Runs `then` once the main loop has read the events the driver sent and the windows have drawn
-/// what they changed, as `settle` waits before it reports a command done.
 fn handled(then: Box<dyn FnOnce()>) {
     sync();
     gpui_linux::sync_display();
@@ -628,11 +439,6 @@ fn handled(then: Box<dyn FnOnce()>) {
     }));
 }
 
-/// Lets go of a drag's press at `to` once the app has handled its move, as no hand can sooner.
-/// When the app asked the window manager to move the window, the release also waits for the
-/// window manager to take the pointer, as a hand's comes during the move: before then, the move
-/// would outlive the drag and take the next press. The drag is then done once the window manager
-/// has given the pointer back.
 fn release_after_move(to: Target, done: Box<dyn FnOnce()>) {
     handled(Box::new(move || {
         let asked = MOVE_ASKED.take();
@@ -648,8 +454,6 @@ fn release_after_move(to: Target, done: Box<dyn FnOnce()>) {
     }));
 }
 
-/// Runs `then` once the window manager's grab for the window move the app `asked` for is `want`,
-/// at once if it asked for none. After `until` it says what it waited for, and runs it anyway.
 fn await_wm_grab(asked: bool, want: WmGrab, until: Instant, then: Box<dyn FnOnce()>) {
     sync();
     if !asked || WM_GRAB.get() == want {
@@ -669,19 +473,14 @@ fn await_wm_grab(asked: bool, want: WmGrab, until: Instant, then: Box<dyn FnOnce
     );
 }
 
-/// A browser window, as the X server has it.
 #[derive(Clone, Copy)]
 struct Browser {
     id: bc::bc_id,
-    /// Chromium's window.
     window: xproto::Window,
-    /// The app's UI's window in it, the view the core holds (`host_ui_view`), and GPUI's window,
-    /// which fills it.
     ui: xproto::Window,
     gpui: xproto::Window,
 }
 
-/// Numbers the browser window the app just made, for the window command.
 pub(crate) fn window_made(id: bc::bc_id, ui_view: *mut std::ffi::c_void) {
     match crate::drive_wayland::on() {
         true => crate::drive_wayland::window_made(id),
@@ -689,7 +488,6 @@ pub(crate) fn window_made(id: bc::bc_id, ui_view: *mut std::ffi::c_void) {
     }
 }
 
-/// The browser window the app made `index`th, from 0, while it's open.
 fn browser(index: usize) -> Option<Browser> {
     let (id, ui) = MADE.with_borrow(|made| made.get(index).copied())?;
     let open = WINDOWS.with_borrow(|windows| {
@@ -698,7 +496,6 @@ fn browser(index: usize) -> Option<Browser> {
     open.then_some(())?;
     let x = server()?;
     let (connection, _) = &*x;
-    // Under Wayland the view is a surface, which the X server knows nothing of.
     let tree = connection.query_tree(ui).ok()?.reply().ok()?;
     Some(Browser {
         id,
@@ -712,7 +509,6 @@ fn driven() -> Option<Browser> {
     browser(DRIVEN.get())
 }
 
-/// The driven browser window's id, under Wayland too.
 fn driven_id() -> Option<bc::bc_id> {
     match crate::drive_wayland::on() {
         true => crate::drive_wayland::driven_id(),
@@ -720,7 +516,6 @@ fn driven_id() -> Option<bc::bc_id> {
     }
 }
 
-/// Whether `window` is mapped, with every window it's in: the server sends no key to one that isn't.
 fn viewable(connection: &RustConnection, window: xproto::Window) -> bool {
     connection
         .get_window_attributes(window)
@@ -729,10 +524,6 @@ fn viewable(connection: &RustConnection, window: xproto::Window) -> bool {
         .is_some_and(|attributes| attributes.map_state == xproto::MapState::VIEWABLE)
 }
 
-/// The client window in top-level window `top`: the one with ICCCM's WM_STATE, which a window
-/// manager puts on each window it manages. openbox holds it in its frame, and KWin a level deeper,
-/// in a wrapper inside its frame (#2756, #2757). `top` itself when no window down to there has it,
-/// as with no window manager.
 fn client_in(connection: &RustConnection, top: xproto::Window) -> xproto::Window {
     let Some(state) = atom("WM_STATE") else {
         return top;
@@ -756,7 +547,6 @@ fn client_in(connection: &RustConnection, top: xproto::Window) -> xproto::Window
     top
 }
 
-/// Whether `window` is `ancestor` or inside it.
 fn within(
     connection: &RustConnection,
     mut window: xproto::Window,
@@ -781,8 +571,6 @@ fn within(
     false
 }
 
-/// The overlay, Settings or the browser window the X server's input focus is in, if it's the
-/// app's, with the focus, and Settings' window.
 enum Keyboard {
     Overlay(xproto::Window),
     Settings(xproto::Window, xproto::Window),
@@ -810,10 +598,6 @@ fn keyboard_window() -> Option<Keyboard> {
         .map(|browser| Keyboard::Browser(browser, focus))
 }
 
-/// Commits `text` to the field of the UI or overlay with the keyboard, as an input method does, or
-/// the Mac's character palette: as a keystroke that types it, with no key, which GPUI hands the
-/// field as it would a commit. A page with the keyboard gets its characters as plain keys, as
-/// Windows' driver posts them, since Chromium's input method is out of the driver's reach.
 fn insert(text: &str) -> Option<()> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -843,7 +627,6 @@ fn insert(text: &str) -> Option<()> {
     }
 }
 
-/// The done line's key window, focus and whether the app is active.
 fn keyboard() -> (&'static str, &'static str, bool) {
     if crate::drive_wayland::on() {
         return crate::drive_wayland::keyboard();
@@ -864,7 +647,6 @@ fn keyboard() -> (&'static str, &'static str, bool) {
     }
 }
 
-/// Where a pointer event goes: a window of the app's, and the point in its pixels and the root's.
 #[derive(Clone, Copy, PartialEq)]
 struct Target {
     window: xproto::Window,
@@ -878,7 +660,6 @@ fn scale() -> f64 {
     unsafe { bc::bc_display_scale() }
 }
 
-/// The point (`x`, `y`), in points from `window`'s top-left corner, in `window`.
 fn target_in(window: xproto::Window, x: f64, y: f64) -> Option<Target> {
     let connection = server()?;
     let (connection, root) = &*connection;
@@ -897,15 +678,10 @@ fn target_in(window: xproto::Window, x: f64, y: f64) -> Option<Target> {
     })
 }
 
-/// The window of the app's that the pointer at (`x`, `y`) in the driven browser window is over
-/// (`target_at_in`).
 fn target_at(x: f64, y: f64) -> Option<Target> {
     target_at_in(driven()?, x, y)
 }
 
-/// The window of the app's that the pointer at (`x`, `y`) in `browser` is over, as the X server
-/// picks it: an overlay over the window, or a panel in it, then GPUI's window, but where its shape
-/// leaves holes for the pages, which are Chromium's window's.
 fn target_at_in(browser: Browser, x: f64, y: f64) -> Option<Target> {
     let at = target_in(browser.window, x, y)?;
     let connection = server()?;
@@ -920,8 +696,6 @@ fn target_at_in(browser: Browser, x: f64, y: f64) -> Option<Target> {
         .reply()
         .ok()?
         .child;
-    // An overlay is a child of the root, and a panel, such as the find bar or the offer to save a
-    // password, one of the browser window's, over its page.
     if let Some(view) = overlay_views()
         .into_iter()
         .find(|&view| [top.child, child].contains(&(view as usize as u32)))
@@ -939,7 +713,6 @@ fn target_at_in(browser: Browser, x: f64, y: f64) -> Option<Target> {
             ..at
         });
     }
-    // The toast lets the pointer through but on its plate, which a click there lands on.
     if let Some((view, plate)) = floats::toast_plate()
         && top.child == view as usize as u32
     {
@@ -968,10 +741,8 @@ fn target_at_in(browser: Browser, x: f64, y: f64) -> Option<Target> {
     })
 }
 
-/// How far the Mac's close button is in from its window's top-left corner, at most, in points.
 pub(super) const CLOSE_CORNER: f64 = 26.;
 
-/// Asks `window` to close, as the window manager does for its close button.
 fn close(window: xproto::Window) -> Option<()> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -987,9 +758,6 @@ fn close(window: xproto::Window) -> Option<()> {
     connection.flush().ok()
 }
 
-/// The point (`x`, `y`) in points from the key window's top-left corner, such as the command
-/// bar's or a Little ilo window's that has the keyboard though another is driven, as the Mac's
-/// driver clicks in its key window, or else the driven browser window's.
 fn target_in_key(x: f64, y: f64) -> Option<Target> {
     match keyboard_window() {
         Some(Keyboard::Overlay(window) | Keyboard::Settings(window, _)) => target_in(window, x, y),
@@ -998,8 +766,6 @@ fn target_in_key(x: f64, y: f64) -> Option<Target> {
     }
 }
 
-/// The state's bit for `button` held: X has one for each of the first five, the wheel's among
-/// them, and none for the others.
 fn button_mask(button: u8) -> u16 {
     match button {
         1..=5 => 1 << (7 + button),
@@ -1007,9 +773,6 @@ fn button_mask(button: u8) -> u16 {
     }
 }
 
-/// Moves the pointer to `to` through XTEST, with the server's crossings. Not when it's there
-/// already, as a hand sends no move then: Blink takes a move while a button is down, even to the
-/// same point, for a drag, and the release then clicks nothing (#2717, #2736).
 fn hover(to: Target) -> Option<()> {
     HOVERED.set(Some(to));
     let x = server()?;
@@ -1021,13 +784,8 @@ fn hover(to: Target) -> Option<()> {
     xtest_event(xproto::MOTION_NOTIFY_EVENT, 0, to.root_x, to.root_y)
 }
 
-/// A press of `button`, 1 the left, 3 the right and 4 to 7 the wheel's, or its release, at `at`,
-/// through XTEST, with `state` the modifiers and the buttons held before it. The modifiers' keys
-/// go down before the press and up after the release.
 fn button(at: Target, button: u8, press: bool, state: u16) -> Option<()> {
     if press {
-        // A hand lifts the ⌘ of its last chord before it clicks, and holds the click's own: the
-        // Control a key left down would make the press a Ctrl-click.
         if XTEST_MODIFIERS.get() != 0 {
             KEY_FLAGS.set(0);
             WALK.set(false);
@@ -1049,11 +807,6 @@ fn button(at: Target, button: u8, press: bool, state: u16) -> Option<()> {
     }
 }
 
-/// Before a press at `at`, with the pointer there: waits until no window of the screen's that's
-/// input-only, which a hand can't see and so never means to click, is over the point. KWin keeps
-/// one over each screen corner that has an action, and takes it away as the pointer comes into it
-/// (its X11 WindowBasedEdge's approach window), so a hand's press reaches the window under it; the
-/// driver's, sent with the move, reached KWin's first (#2765). For 2 s at most, then it goes.
 fn uncover(at: Target) {
     let Some(x) = server() else { return };
     let (connection, root) = &*x;
@@ -1080,9 +833,6 @@ fn uncover(at: Target) {
     }
 }
 
-/// Asks `covering` which window covers the point until it's none, with `pause` between, as the
-/// window's client takes it away once it hears the pointer come; until `until`, when it answers the
-/// window still there. How many times it was covered, otherwise.
 fn await_uncovered(
     until: Instant,
     mut covering: impl FnMut() -> Option<xproto::Window>,
@@ -1099,8 +849,6 @@ fn await_uncovered(
     Ok(times)
 }
 
-/// Moves the pointer to `at` through XTEST, which holds the buttons itself. While one is held, the
-/// modifiers' keys `state` names are held with it, as a drag's ⌥ that drops a copy comes during it.
 fn motion(at: Target, state: u16) -> Option<()> {
     if state & BUTTONS != 0 {
         xtest_modifiers(state & MODIFIERS | FLAGS.get())?;
@@ -1108,19 +856,10 @@ fn motion(at: Target, state: u16) -> Option<()> {
     hover(at)
 }
 
-/// The five buttons X has a state's bit for.
 const BUTTONS: u16 = 0x1f00;
 
-/// Control, Shift and Alt, in an X state.
 const MODIFIERS: u16 = 1 << 2 | 1 | 1 << 3;
 
-/// Whether XTEST may drive this display: only one a check's session started, as its input goes to
-/// whatever window the X server picks, and on someone's own desktop that would be their other
-/// windows. Asked once, and said once in the log. Under Xvfb, as check.sh and CI start it, with
-/// openbox or KWin, BROWSER_HEADLESS is "xvfb" and the server's one RandR output is Xvfb's
-/// "screen", where a desktop's are named for its connectors. On tools/headless.sh's Xwayland it's
-/// the session's socket, whose sway's outputs are all headless (drive_wayland::headless_sway), and
-/// the server's outputs are Xwayland's.
 fn xtest() -> Option<()> {
     if XTEST.get().is_none() {
         let x = server()?;
@@ -1146,8 +885,6 @@ fn xtest_session(
     })
 }
 
-/// `xtest`'s answer for the session `headless` names (BROWSER_HEADLESS), on an X server whose
-/// RandR outputs are `outputs`, with `sway` asked whether the sway at SWAYSOCK is headless.
 fn xtest_verdict(
     headless: &str,
     outputs: &[String],
@@ -1166,7 +903,6 @@ fn xtest_verdict(
         };
     }
     sway()?;
-    // Xwayland names its outputs for the compositor's, or XWAYLAND<n> where it can't.
     match all(&|output| output.starts_with("HEADLESS-") || output.starts_with("XWAYLAND")) {
         true => Ok("tools/headless.sh's Xwayland"),
         false => Err(format!(
@@ -1175,7 +911,6 @@ fn xtest_verdict(
     }
 }
 
-/// The names of the X server's RandR outputs.
 fn output_names(connection: &RustConnection, root: xproto::Window) -> Option<Vec<String>> {
     use x11rb::protocol::randr::ConnectionExt as _;
     let resources = (connection
@@ -1191,9 +926,6 @@ fn output_names(connection: &RustConnection, root: xproto::Window) -> Option<Vec
         .collect()
 }
 
-/// One XTEST event at the root's `x`, `y`, waited on until the server has handled it, on a
-/// display `xtest` allows. A button's press says so in the log, as Windows' driver does for its
-/// real input: a check waits on what only a held real button gives, such as `little`'s plate.
 fn xtest_event(kind: u8, detail: u8, x: i16, y: i16) -> Option<()> {
     xtest()?;
     let server = server()?;
@@ -1207,10 +939,6 @@ fn xtest_event(kind: u8, detail: u8, x: i16, y: i16) -> Option<()> {
     Some(())
 }
 
-/// The milliseconds the server waits before an XTEST event of `kind`, XTEST's time being a delay.
-/// A press waits one, as a hand's two presses never share a millisecond: Chromium takes a press
-/// stamped as its last for that one handled again, and counts no double click
-/// (MouseEvent::GetRepeatCount).
 fn xtest_delay(kind: u8) -> u32 {
     match kind {
         xproto::BUTTON_PRESS_EVENT => 1,
@@ -1218,11 +946,8 @@ fn xtest_delay(kind: u8) -> u32 {
     }
 }
 
-/// The left Control, Shift and Alt keys, by their masks.
 const MODIFIER_KEYS: [(u16, u32); 3] = [(1 << 2, 0xffe3), (1, 0xffe1), (1 << 3, 0xffe9)];
 
-/// Presses and lets go of the left modifier keys through XTEST until the server holds down `want`'s
-/// Control, Shift and Alt, and no others of them.
 fn xtest_modifiers(want: u16) -> Option<()> {
     for (mask, keysym) in MODIFIER_KEYS {
         let kind = match (XTEST_MODIFIERS.get() & mask != 0, want & mask != 0) {
@@ -1236,17 +961,12 @@ fn xtest_modifiers(want: u16) -> Option<()> {
     Some(())
 }
 
-/// A click of `which` (1 the left, 3 the right, 4 to 7 the wheel's) at `at`, the second of a
-/// double click with `again`.
 fn click(at: Target, which: u8, state: u16, again: bool) -> Option<()> {
     first_press(at, which, again);
     button(at, which, true, state)?;
     button(at, which, false, state | button_mask(which))
 }
 
-/// Before a press of `which` at `at`: unless it's `again`, the second of a double click, waits
-/// until neither GPUI nor Chromium would count it with the last press, as the driver presses
-/// faster than a hand does. A drag's press counts too, as GPUI counts it.
 fn first_press(at: Target, which: u8, again: bool) {
     if which <= 3
         && !again
@@ -1255,9 +975,6 @@ fn first_press(at: Target, which: u8, again: bool) {
         && (last.x - at.x).abs() <= 5 * scale().ceil() as i16
         && (last.y - at.y).abs() <= 5 * scale().ceil() as i16
     {
-        // Chromium's kDoubleClickTimeMs, 500, with a margin; GPUI's interval is shorter. Chromium
-        // counts clicks across its windows, by their places in each, so a click in the page at
-        // the place of one in another window just before is its second, and selects a word.
         std::thread::sleep(std::time::Duration::from_millis(550).saturating_sub(then.elapsed()));
     }
     if which <= 3 {
@@ -1265,9 +982,6 @@ fn first_press(at: Target, which: u8, again: bool) {
     }
 }
 
-/// The Mac's modifiers named in `words`, cmd, shift, alt and ctrl, as an X state holds them on
-/// the keys that press them off the Mac: ⌘ with Ctrl, and ⌃ and ⌥ with Alt (docs/ux-spec.md ›
-/// Keyboard), so ⌥⌘↓ is Ctrl+Alt+↓ and ⌥↩ is Alt+Enter.
 pub(super) fn modifiers<'a>(words: impl Iterator<Item = &'a str>) -> u16 {
     let (ctrl, alt) = (u16::from(KeyButMask::CONTROL), u16::from(KeyButMask::MOD1));
     words.fold(0, |state, word| {
@@ -1281,9 +995,6 @@ pub(super) fn modifiers<'a>(words: impl Iterator<Item = &'a str>) -> u16 {
     })
 }
 
-/// The Mac's modifiers named in `words` for a click, as Chrome reads a click's off the Mac: ⌘ with
-/// Ctrl and ⌥ with Alt. Its ⌥⌘-click is Ctrl+Alt there, and Ctrl+Alt+Shift, as keys press ⌥⇧, is
-/// a foreground tab's. ⌃-click, the Mac's right-click, has none.
 pub(super) fn click_modifiers<'a>(words: impl Iterator<Item = &'a str>) -> u16 {
     words.fold(0, |state, word| {
         state
@@ -1296,7 +1007,6 @@ pub(super) fn click_modifiers<'a>(words: impl Iterator<Item = &'a str>) -> u16 {
     })
 }
 
-/// The keysym of drive.mm's key `key`: a printable ASCII character, or a named key.
 pub(super) fn keysym(key: &str) -> Option<u32> {
     Some(match key {
         "return" => 0xff0d,
@@ -1326,7 +1036,6 @@ pub(super) fn keysym(key: &str) -> Option<u32> {
     })
 }
 
-/// The key that types `keysym` on the server's keyboard, and whether with shift.
 fn keycode(keysym: u32) -> Option<(u8, bool)> {
     KEYMAP.with_borrow_mut(|keymap| {
         if keymap.is_none() {
@@ -1351,8 +1060,6 @@ fn keycode(keysym: u32) -> Option<(u8, bool)> {
     })
 }
 
-/// Presses and releases `key` with the modifiers `state` in the window with the keyboard, which is
-/// the driven browser window's unless the input focus is in one of the app's.
 fn key(key: &str, state: u16) -> Option<()> {
     if ime_key(key, state)? {
         return Some(());
@@ -1364,15 +1071,11 @@ fn key(key: &str, state: u16) -> Option<()> {
     )
 }
 
-/// The window with the input focus.
 fn input_focus() -> Option<xproto::Window> {
     let x = server()?;
     Some(x.0.get_input_focus().ok()?.reply().ok()?.focus)
 }
 
-/// Where the scripted input method composes: GPUI's field in the X window with the input focus,
-/// posted into, or under Wayland the field sway gives the driver's input method to
-/// (drive_wayland.rs), a page's or the UI's.
 #[derive(Clone, Copy)]
 enum Field {
     X(xproto::Window),
@@ -1402,8 +1105,6 @@ impl Field {
     }
 }
 
-/// What the UI's field with the keys has marked, for the done line: GPUI's in the X window with
-/// the input focus, or in the surface drive_wayland.rs's `ime_surface` names.
 fn marked() -> Option<std::ops::Range<usize>> {
     match crate::drive_wayland::on() {
         true => gpui_linux::marked_range_in(crate::drive_wayland::ime_surface()?),
@@ -1411,16 +1112,11 @@ fn marked() -> Option<std::ops::Range<usize>> {
     }
 }
 
-/// Forgets what the scripted input method composed, as a real one does when sway activates or
-/// deactivates it: the text input it composed for has been reset, and the composition with it.
 pub(super) fn input_method_reset() {
     COMPOSITION.set(None);
     SYLLABLE.set([None; 3]);
 }
 
-/// A letter of `ime ko`'s 2-set (dubeolsik) Korean keyboard: its key, its compatibility letter for
-/// it composing alone, and its index as a syllable's first consonant (or None for a vowel), its
-/// last (or 0) and its vowel (or None for a consonant).
 struct Jamo {
     key: u8,
     alone: char,
@@ -1451,8 +1147,6 @@ const fn vowel(key: u8, alone: char, vowel: u32) -> Jamo {
     }
 }
 
-/// drive.mm's table: the plain consonants and vowels, without the compound ones, which "한글" and
-/// "안녕하세요" don't need.
 const JAMO: [Jamo; 26] = [
     consonant(b'r', 'ㄱ', 0, 1),
     consonant(b's', 'ㄴ', 2, 4),
@@ -1482,12 +1176,8 @@ const JAMO: [Jamo; 26] = [
     vowel(b'l', 'ㅣ', 20),
 ];
 
-/// The syllable `ime ko` composes, as its letters' places in JAMO: its first consonant, vowel and
-/// last consonant, each None if it has none.
 type Syllable = [Option<u8>; 3];
 
-/// What `syllable` shows: a whole syllable once it has a first consonant and a vowel, or its one
-/// letter alone, or nothing.
 fn syllable_text([first, vowel, last]: Syllable) -> String {
     let jamo = |at: Option<u8>| at.map(|at| &JAMO[usize::from(at)]);
     let (first, vowel, last) = (jamo(first), jamo(vowel), jamo(last));
@@ -1502,12 +1192,6 @@ fn syllable_text([first, vowel, last]: Syllable) -> String {
         .unwrap_or_default()
 }
 
-/// What `ime ko` does with `key` while it composes `syllable`, as macOS's 2-Set Korean makes the
-/// calls (#2457), drive.mm's KoreanKey: the syllable it commits, if any, the syllable it composes
-/// after, and whether it takes the key. A letter that can't join the syllable commits it and
-/// starts the next, and a vowel after a last consonant takes that consonant into the next syllable
-/// (핫 then ㅔ gives 하 and 세). Backspace takes the last letter off, and any other key commits
-/// what's composing and goes on to the window, return too, unlike Japanese input.
 fn korean_key(syllable: Syllable, key: &str) -> (Option<String>, Syllable, bool) {
     let [first, vowel, last] = syllable;
     let composing = syllable != [None; 3];
@@ -1534,18 +1218,11 @@ fn korean_key(syllable: Syllable, key: &str) -> (Option<String>, Syllable, bool)
         }
         None => (committed(syllable), [at, None, None]),
         Some(_) if first.is_some() && vowel.is_none() => (None, [first, at, None]),
-        // The last consonant moves on to start the syllable this vowel is in.
         Some(_) => (committed([first, vowel, None]), [last, at, None]),
     };
     (committed, next, true)
 }
 
-/// Handles `key` as drive.mm's scripted input method does, with the calls a Japanese one makes in
-/// the field with the keys: letters compose, space converts them all, return commits and escape
-/// cancels. Returns false for a key it leaves to the window, as one with a shortcut's modifiers,
-/// and None for one no field took: on X11 one it would compose in a page, whose input method is
-/// Chromium's, which the driver can't type through, as plain keys would pass for a composition;
-/// under Wayland one where sway gave the input method no text input.
 pub(super) fn ime_key(key: &str, state: u16) -> Option<bool> {
     let shortcut = u16::from(KeyButMask::CONTROL | KeyButMask::MOD1);
     let letter = key.len() == 1 && key.bytes().all(|b| b.is_ascii_lowercase());
@@ -1553,14 +1230,7 @@ pub(super) fn ime_key(key: &str, state: u16) -> Option<bool> {
     if !IME_ON.get() || (state | FLAGS.get()) & shortcut != 0 || !(composing || letter) {
         return Some(false);
     }
-    // Under Wayland, the activates and deactivates sway sent since the last key come first: the
-    // composition may have gone with them, and then Return and Escape are plain keys.
     if crate::drive_wayland::on() {
-        // A letter that starts a composition waits for the commands before it to be done, as a ⌘L
-        // sent with no wait: Chromium reads that key on this thread only once this command
-        // returns, and sway resets the input method as the hold moves it from the page after
-        // that. Composed in that gap, which a person's typing doesn't fit in, the letters would
-        // be reset under the field that showed them.
         if letter && !composing && after_earlier_done() {
             return None;
         }
@@ -1582,7 +1252,6 @@ pub(super) fn ime_key(key: &str, state: u16) -> Option<bool> {
     let handled = match key {
         "return" => field.commit(composition.as_deref().unwrap_or_default()),
         "escape" => field.compose("", None),
-        // As a real one does, the conversion is selected whole.
         "space" => mark("日本語", 0..3),
         _ if letter => {
             let text = composition.clone().unwrap_or_default() + key;
@@ -1601,14 +1270,12 @@ pub(super) fn ime_key(key: &str, state: u16) -> Option<bool> {
     Some(true)
 }
 
-/// `ime_key` for `ime ko`: commits and composes in `field` as `korean_key` says.
 fn korean_ime_key(field: Field, key: &str) -> Option<bool> {
     let (committed, next, taken) = korean_key(SYLLABLE.get(), key);
     let text = syllable_text(next);
     let committed_ok = committed
         .as_deref()
         .is_none_or(|committed| field.commit(committed));
-    // A commit ends the composition, so only a syllable after it is composed again.
     let end = text.encode_utf16().count();
     let cursor = (!text.is_empty()).then_some(end..end);
     let composed = committed.is_some() && text.is_empty() || field.compose(&text, cursor);
@@ -1620,14 +1287,11 @@ fn korean_ime_key(field: Field, key: &str) -> Option<bool> {
     Some(taken)
 }
 
-/// Sends `key`'s events of `kinds` as `key` does. A held key's repeats are presses without
-/// releases between them, as the X server sends them while it auto-repeats.
 fn key_events(key: &str, mut state: u16, kinds: &[u8]) -> Option<()> {
     let (code, shift) = keycode(keysym(key)?)?;
     state |= FLAGS.get();
     let modifiers = KeyButMask::CONTROL | KeyButMask::MOD1 | KeyButMask::SHIFT;
     KEY_FLAGS.set(state & u16::from(modifiers));
-    // The walk's keys after its ⌃Tab, such as an arrow with Control, keep it.
     let control = state & u16::from(KeyButMask::CONTROL) != 0;
     WALK.set(control && (key == "tab" || WALK.get()));
     hold_modifiers();
@@ -1637,20 +1301,14 @@ fn key_events(key: &str, mut state: u16, kinds: &[u8]) -> Option<()> {
     code_events(code, state, kinds)
 }
 
-/// Has the X server's keyboard hold down, through XTEST, the modifier keys `flags` holds and the
-/// Control the last key went with, as a hand's would stay down: the app's ⌃Tab walk lasts while
-/// the server says Control is held (gpui_linux::watch_control), as a menu shows ⌥'s alternates
-/// while it says Alt is.
 fn hold_modifiers() -> Option<()> {
     xtest_modifiers(held_modifiers())
 }
 
-/// The modifiers the driver holds between its keys: `flags`', and the Control of the last key.
 fn held_modifiers() -> u16 {
     FLAGS.get() | KEY_FLAGS.get() & u16::from(KeyButMask::CONTROL)
 }
 
-/// The Control a click `action` keeps: a ⌃Tab walk's (WALK), for a left click, as a hand's.
 fn walk_control(action: &str) -> u16 {
     let kept = matches!(action, "click" | "clickkey") && WALK.get();
     if kept {
@@ -1660,10 +1318,6 @@ fn walk_control(action: &str) -> u16 {
     }
 }
 
-/// Lets go of the keys and buttons an earlier launch's driver left down through XTEST. The server
-/// keeps a key or button XTEST pressed, so a launch that quit or crashed after a key with ⌘ or ⌃
-/// left the next launch on the same server reading every key typed as a shortcut, in its UI and
-/// in pages that get keys through XTest, as xdotool's (#2511).
 fn release_held_modifiers() {
     if crate::drive_wayland::on() {
         return;
@@ -1691,9 +1345,6 @@ fn release_held_modifiers() {
     release();
 }
 
-/// Runs `key`, a key command, once the X input focus is in a browser window, looking each
-/// millisecond until `until`: GLib's timeouts come before Chromium's posted tasks, so the key comes
-/// with the focus, before what Chromium posts on reading it.
 fn key_on_return(key: String, until: std::time::Instant, done: Box<dyn FnOnce()>) {
     let back = matches!(keyboard_window(), Some(Keyboard::Browser(..)));
     if !back && std::time::Instant::now() < until {
@@ -1709,14 +1360,7 @@ fn key_on_return(key: String, until: std::time::Instant, done: Box<dyn FnOnce()>
     done();
 }
 
-/// The key `code`'s events of `kinds`, with the modifiers `state`, as `key_events` does: through
-/// XTEST, with the modifier keys `state` has going down before the press and those the driver
-/// holds staying down after the release, unless it's a repeat. A chord with Alt, the Mac's ⌃ or ⌥,
-/// goes as a hand's does, so a window manager's bind would take it first: check/openbox.xml leaves
-/// the chords the checks press, which tools/check-lints.py holds it to (#2721).
 fn code_events(code: u8, state: u16, kinds: &[u8]) -> Option<()> {
-    // A held key's repeat, a press of a key down already, is what XTEST can't send: the server
-    // makes repeats only of a key held past its delay, which is a wait on time.
     let repeat =
         kinds == [xproto::KEY_PRESS_EVENT] && XTEST_KEYS.with_borrow(|down| down.contains(&code));
     if repeat {
@@ -1741,13 +1385,9 @@ fn code_events(code: u8, state: u16, kinds: &[u8]) -> Option<()> {
     Some(())
 }
 
-/// Sends the key `code`'s events of `kinds`, with the modifiers `state`, to the window the X
-/// server would pick.
 fn sent_code_events(code: u8, state: u16, kinds: &[u8]) -> Option<()> {
     let x = server()?;
     let (connection, root) = &*x;
-    // As the X server picks it: the window under the pointer when that's shown and in the focus
-    // window, else the focus window. A find bar closed by a click is still the last one hovered.
     let window = match keyboard_window() {
         Some(
             Keyboard::Overlay(focus) | Keyboard::Settings(_, focus) | Keyboard::Browser(_, focus),
@@ -1755,7 +1395,6 @@ fn sent_code_events(code: u8, state: u16, kinds: &[u8]) -> Option<()> {
             .map(|hovered| hovered.window)
             .filter(|&hovered| viewable(connection, hovered) && within(connection, hovered, focus))
             .unwrap_or(focus),
-        // A window of Chromium's own, such as the Task Manager, else none of the app's has it.
         None => chromium_focus().or_else(|| driven().map(|browser| browser.window))?,
     };
     for &kind in kinds {
@@ -1774,8 +1413,6 @@ fn sent_code_events(code: u8, state: u16, kinds: &[u8]) -> Option<()> {
             state: KeyButMask::from(state),
             same_screen: true,
         };
-        // A release goes to every client listening for one in the window, as the X server sends
-        // it, and so to the app's watch on a held Escape (held_escape.rs) too.
         let mask = match kind {
             xproto::KEY_RELEASE_EVENT => EventMask::KEY_RELEASE,
             _ => EventMask::NO_EVENT,
@@ -1785,13 +1422,10 @@ fn sent_code_events(code: u8, state: u16, kinds: &[u8]) -> Option<()> {
     connection.flush().ok()
 }
 
-/// Two numbers from `words`.
 pub(super) fn point<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<(f64, f64)> {
     Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
 }
 
-/// The browser window `window` is, as order and front name it: "window <n>", numbered as the
-/// window command numbers them.
 fn name_of(browser: &Browser) -> String {
     let index = MADE.with_borrow(|made| made.iter().position(|&(id, _)| id == browser.id));
     index.map_or_else(
@@ -1800,10 +1434,6 @@ fn name_of(browser: &Browser) -> String {
     )
 }
 
-/// Logs the windows on screen over the driven browser window and overlapping it, front first, down
-/// to it, as the X server stacks them and Windows' driver lists them: a browser window by what
-/// order calls it, another of the app's as "ilo" and its title, and another app's as "other" and
-/// its title.
 fn stack() -> Option<()> {
     let driven = driven()?;
     let x = server()?;
@@ -1834,8 +1464,6 @@ fn stack() -> Option<()> {
             break;
         }
         let Some(at) = bounds(top) else { continue };
-        // A window for input alone draws nothing, so it's in front of nothing, such as KWin's at
-        // the screen's corner for its edge actions (#2756).
         let input_only = (connection.get_window_attributes(top).ok())
             .and_then(|cookie| cookie.reply().ok())
             .is_some_and(|a| a.class == xproto::WindowClass::INPUT_ONLY);
@@ -1852,7 +1480,6 @@ fn stack() -> Option<()> {
             stack.push(name_of(browser));
             continue;
         }
-        // The window manager's frame holds the client, which has the title and process.
         let clients = [client_in(connection, top), top];
         let property = |window, name: &str| {
             let reply = connection
@@ -1880,7 +1507,6 @@ fn stack() -> Option<()> {
     Some(())
 }
 
-/// The browser windows that are open, front to back, as the X server stacks them.
 fn stacked() -> Option<Vec<Browser>> {
     let x = server()?;
     let (connection, root) = &*x;
@@ -1900,8 +1526,6 @@ fn stacked() -> Option<Vec<Browser>> {
     )
 }
 
-/// Whether (`x`, `y`) in browser window `id`'s content is on one of its pages.
-/// shortcut: where the shell lays them out, as `pages` has them.
 pub(super) fn over_page(id: bc::bc_id, x: f64, y: f64) -> bool {
     let shell =
         WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.id == id).map(|w| w.shell.clone()));
@@ -1921,14 +1545,6 @@ pub(super) fn over_page(id: bc::bc_id, x: f64, y: f64) -> bool {
     })
 }
 
-/// The pages of browser window `id`, as drive.mm lists their views: from the bottom-left corner of
-/// content `width` by `height`, with the radius of their corners if they're round, and a pane's
-/// docked DevTools before its page, as the core reports them.
-/// shortcut: where the shell lays them out and the radius it gives their corners, which the core
-/// follows. They're Aura's windows in Chromium's one X window, and no core call says where they
-/// are or how round. At the content's size now, which a resize lays the pages out at before the
-/// shell draws there: at the size it last drew, a page full screen in a window that had just
-/// grown read as the window before (#1903).
 pub(super) fn pages(id: bc::bc_id, width: f64, height: f64) -> Option<String> {
     let shell = WINDOWS
         .with_borrow(|windows| windows.iter().find(|w| w.id == id).map(|w| w.shell.clone()))?;
@@ -1942,7 +1558,6 @@ pub(super) fn pages(id: bc::bc_id, width: f64, height: f64) -> Option<String> {
     let docked = devtools(id);
     let frames = pages.into_iter().flat_map(|(_, page)| {
         let page = [page.left(), page.top(), page.size.width, page.size.height].map(f64::from);
-        // DevTools fill the pane they're docked in.
         match docked {
             Some((devtools, beside)) if (0..4).all(|i| (devtools[i] - page[i]).abs() <= 1.) => {
                 vec![devtools, beside]
@@ -1961,8 +1576,6 @@ pub(super) fn pages(id: bc::bc_id, width: f64, height: f64) -> Option<String> {
     Some(views.collect())
 }
 
-/// Where DevTools docked in a page of `id` show, and the page beside them, from the content's
-/// top-left corner, which the core reports, as the X server can't see them.
 fn devtools(id: bc::bc_id) -> Option<([f64; 4], [f64; 4])> {
     let mut devtools = bc::bc_rect {
         x: 0.,
@@ -1976,8 +1589,6 @@ fn devtools(id: bc::bc_id) -> Option<([f64; 4], [f64; 4])> {
     Some((frame(devtools), frame(page)))
 }
 
-/// The ring the core draws inside a split view's focused page, over the pages, as the Mac's driver
-/// lists its view: from the content's bottom-left corner, as the pages are.
 pub(super) fn ring(id: bc::bc_id, height: f64) -> Option<String> {
     let mut frame = bc::bc_rect {
         x: 0.,
@@ -1998,8 +1609,6 @@ pub(super) fn ring(id: bc::bc_id, height: f64) -> Option<String> {
     ))
 }
 
-/// The page of `id` with the keyboard, by its pane's frame from the bottom-left corner of content
-/// `height` high, as the pages are, which tells a split view's pages apart, or "none".
 pub(super) fn keyboard_page(id: bc::bc_id, height: f64) -> String {
     let mut page = bc::bc_rect {
         x: 0.,
@@ -2019,8 +1628,6 @@ pub(super) fn keyboard_page(id: bc::bc_id, height: f64) -> String {
     format!("{x:.0},{:.0} {width:.0}x{high:.0}", height - (y + high))
 }
 
-/// A tab's dialog over `id`, such as print preview, from the content's top-left corner, and its
-/// size, as the Mac's driver lists a child window.
 pub(super) fn dialog(id: bc::bc_id) -> Option<String> {
     let mut frame = bc::bc_rect {
         x: 0.,
@@ -2038,8 +1645,6 @@ pub(super) fn dialog(id: bc::bc_id) -> Option<String> {
     Some(format!("{x:.0},{y:.0} {width:.0}x{height:.0}"))
 }
 
-/// The centres of the window buttons the UI draws for `id`, from the window's top-left corner, as
-/// the Mac's driver gives AppKit's, or "hidden" for each.
 pub(super) fn buttons(id: bc::bc_id) -> Option<String> {
     let shell = WINDOWS
         .with_borrow(|windows| windows.iter().find(|w| w.id == id).map(|w| w.shell.clone()))?;
@@ -2052,7 +1657,6 @@ pub(super) fn buttons(id: bc::bc_id) -> Option<String> {
     Some(each.join(" "))
 }
 
-/// `window`'s frame in points, from the root's top-left corner: x, y, width and height.
 fn frame(window: xproto::Window) -> Option<[f64; 4]> {
     let x = server()?;
     let (connection, root) = &*x;
@@ -2074,7 +1678,6 @@ fn frame(window: xproto::Window) -> Option<[f64; 4]> {
     )
 }
 
-/// The text property `name` of `window`, as UTF-8.
 fn text_property(window: xproto::Window, name: &str) -> Option<String> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -2091,8 +1694,6 @@ fn text_property(window: xproto::Window, name: &str) -> Option<String> {
     String::from_utf8(property.value).ok()
 }
 
-/// The window with the input focus while it's in one of this process's that isn't the app's own,
-/// such as Chromium's Task Manager, by the process id its window manager hint names.
 fn chromium_focus() -> Option<xproto::Window> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -2121,7 +1722,6 @@ fn chromium_focus() -> Option<xproto::Window> {
     }
 }
 
-/// The title of the window with the keyboard.
 fn key_title() -> Option<String> {
     if crate::drive_wayland::on() {
         return crate::drive_wayland::key_title();
@@ -2130,8 +1730,6 @@ fn key_title() -> Option<String> {
         Some(Keyboard::Overlay(window) | Keyboard::Settings(window, _)) => {
             text_property(window, "_NET_WM_NAME").unwrap_or_default()
         }
-        // A dialog of Chromium's in it is an aura window, which the X server has no title for, so
-        // the core gives it.
         Some(Keyboard::Browser(browser, _))
             if unsafe { bc::bc_window_keyboard_in_child(browser.id) } =>
         {
@@ -2140,12 +1738,10 @@ fn key_title() -> Option<String> {
         Some(Keyboard::Browser(browser, _)) => {
             text_property(browser.window, "_NET_WM_NAME").unwrap_or_default()
         }
-        // A window of Chromium's own, such as the Task Manager.
         None => focus_title()?,
     })
 }
 
-/// The title of the dialog of Chromium's with the keyboard in browser window `id`.
 pub(super) fn child_title(id: bc::bc_id) -> String {
     let length = unsafe { bc::bc_window_child_title(id, std::ptr::null_mut(), 0) };
     let mut title = vec![0u8; length + 1];
@@ -2155,9 +1751,6 @@ pub(super) fn child_title(id: bc::bc_id) -> String {
     String::from_utf8_lossy(&title).into_owned()
 }
 
-/// Logs the title of the window with the keyboard once it has `text` in it, as a window that takes
-/// the keyboard a moment after a command does, for up to 10 s as drive.mm's AwaitKeyTitle, then
-/// reports command `n` done.
 fn await_key_title(n: u64, text: String, tries: u32) {
     let title = key_title().unwrap_or_default();
     if title.contains(&text) {
@@ -2171,8 +1764,6 @@ fn await_key_title(n: u64, text: String, tries: u32) {
     settle(n);
 }
 
-/// Reports command `n` done once `window` has the keyboard, which the window manager gives it a
-/// moment after it's asked, or at `until`. A deadline, as a busy main loop runs the timer late.
 fn await_focus(n: u64, window: xproto::Window, until: std::time::Instant) {
     let has = server().is_some_and(|x| input_focus().is_some_and(|f| within(&x.0, f, window)));
     if !has && std::time::Instant::now() < until {
@@ -2185,9 +1776,6 @@ fn await_focus(n: u64, window: xproto::Window, until: std::time::Instant) {
     settle(n);
 }
 
-/// Reports command `n` done once the UI's window `gpui` is `size` in points, as the UI has then
-/// laid out at that size and placed what floats over it, or at `until`.
-/// Has the command wait, before it's done, for the UI's view `view` to be `width` by `height`.
 pub(super) fn resizing(view: usize, width: f64, height: f64) {
     RESIZING.set(Some((view, width, height)));
 }
@@ -2211,7 +1799,6 @@ fn await_size(n: u64, gpui: usize, size: (f64, f64), until: std::time::Instant) 
     settle(n);
 }
 
-/// The size GPUI has for its window whose view is `gpui`, in points.
 fn ui_size(gpui: usize) -> Option<(f32, f32)> {
     let cx = CX.with_borrow(Clone::clone)?;
     cx.update(|cx| {
@@ -2226,7 +1813,6 @@ fn ui_size(gpui: usize) -> Option<(f32, f32)> {
     .map(|size| (f32::from(size.width), f32::from(size.height)))
 }
 
-/// The title of the window with the input focus, or of the first window it's in that has one.
 fn focus_title() -> Option<String> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -2243,7 +1829,6 @@ fn focus_title() -> Option<String> {
     }
 }
 
-/// Whether the window manager has `window` full screen.
 fn full_screen(window: xproto::Window) -> Option<bool> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -2263,7 +1848,6 @@ fn full_screen(window: xproto::Window) -> Option<bool> {
     Some(property.value32()?.any(|atom| atom == full))
 }
 
-/// Whether the window manager has `window` maximized, both ways.
 fn maximized(window: xproto::Window) -> Option<bool> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -2284,9 +1868,6 @@ fn maximized(window: xproto::Window) -> Option<bool> {
     Some(atoms.contains(&vertical?) && atoms.contains(&horizontal?))
 }
 
-/// Logs "browser: window zoomed <0|1>" as the window manager maximizes `window` or restores it, as
-/// drive.mm logs AppKit's zoom. On a connection of the driver's own, whose thread waits on the X
-/// server's property changes, so it wakes only for one.
 fn watch_zoom(window: xproto::Window) {
     static WATCHER: OnceLock<Option<Arc<RustConnection>>> = OnceLock::new();
     let watcher = WATCHER.get_or_init(|| {
@@ -2298,7 +1879,6 @@ fn watch_zoom(window: xproto::Window) {
     });
     let Some(connection) = watcher else { return };
     let aux = ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE);
-    // A window that has closed since answers with an error, which is dropped.
     if let Ok(cookie) = connection.change_window_attributes(window, &aux) {
         cookie.ignore_error();
     }
@@ -2342,10 +1922,6 @@ fn zoom_changes(connection: &RustConnection) {
     }
 }
 
-/// Chromium's own windows over browser window `browser`, such as autofill's dropdown, which
-/// drive.mm lists among a window's child windows: those that show and that no window manager takes,
-/// from the bottom up. Chromium's are the X client's that made `browser`, as a window's id says,
-/// where GPUI's, such as the overlays' shadows, are another client's.
 fn popups(browser: xproto::Window) -> Option<Vec<xproto::Window>> {
     let x = server()?;
     let (connection, root) = &*x;
@@ -2367,8 +1943,6 @@ fn popups(browser: xproto::Window) -> Option<Vec<xproto::Window>> {
     )
 }
 
-/// The item of `menus` titled `title`, in a submenu too, or with "Submenu › Item", the item in the
-/// submenu so titled.
 fn menu_item<'a>(menus: &'a [Menu], title: &str) -> Option<&'a MenuItem> {
     let (parent, item_title) = title
         .split_once(" › ")
@@ -2394,36 +1968,23 @@ fn find_item<'a>(
     })
 }
 
-/// A drag from another app, as dragover, dragdrop and dragleave play it: XDND's source
-/// (freedesktop.org's, version 5), with a window of the driver's own that owns the drag's
-/// selection, handing the drag to the browser window's top-level window, or the proxy that names,
-/// as another app's would.
 struct Source {
     window: xproto::Window,
-    /// What it carries, in each type it offers.
     data: Vec<(xproto::Atom, Vec<u8>)>,
-    /// The window its messages name, and the one they go to, its XdndProxy if it has one.
     target: Option<(xproto::Window, xproto::Window)>,
-    /// The view under it, as the Mac's driver names AppKit's.
     view: &'static str,
     waiting: Option<Waiting>,
 }
 
-/// What the drag waits for its target to say.
 #[derive(Clone, Copy)]
 enum Waiting {
-    /// Whether it takes the drag there, and whether to let go once it says.
     Status(bool, std::time::Instant),
-    /// Whether it took the drop.
     Finished(std::time::Instant),
 }
 
 thread_local! {
     static SOURCE: RefCell<Option<Source>> = const { RefCell::new(None) };
-    /// The driver's window, which owns a drag's selection and is handed the clipboard's text,
-    /// made once.
     static DRIVER_WINDOW: Cell<Option<xproto::Window>> = const { Cell::new(None) };
-    /// Since when `pasteboard` waits for the clipboard's owner to hand its text to the driver.
     static PASTE_ASKED: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
 }
 
@@ -2438,9 +1999,6 @@ fn atom(name: &str) -> Option<xproto::Atom> {
     )
 }
 
-/// Maps a desktop window over the whole screen, as a desktop shell (Plasma's, xfdesktop) does, or
-/// takes it away: KWin shows the desktop by raising that window over the others and giving it the
-/// keyboard, and without one it shows nothing.
 fn desktop_shell(on: bool) -> Option<()> {
     thread_local! {
         static SHELL: Cell<Option<xproto::Window>> = const { Cell::new(None) };
@@ -2483,7 +2041,6 @@ fn desktop_shell(on: bool) -> Option<()> {
     connection.flush().ok()
 }
 
-/// The driver's own window, on its connection, which nobody sees.
 fn driver_window() -> Option<xproto::Window> {
     if let Some(window) = DRIVER_WINDOW.get() {
         return Some(window);
@@ -2509,9 +2066,6 @@ fn driver_window() -> Option<xproto::Window> {
     Some(window)
 }
 
-/// Asks the clipboard's owner for its text, on the driver's connection, which `sync` reads the
-/// answer from: the owner may be Chromium, such as DevTools after ⌘C, which answers on the main
-/// thread that GPUI's own read would block.
 fn ask_clipboard() -> Option<()> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -2524,7 +2078,6 @@ fn ask_clipboard() -> Option<()> {
     Some(())
 }
 
-/// Logs the clipboard's text the owner handed over, or none if it had none.
 fn pasted(notify: &xproto::SelectionNotifyEvent) {
     if PASTE_ASKED.get().is_none() || Some(notify.requestor) != DRIVER_WINDOW.get() {
         return;
@@ -2542,8 +2095,6 @@ fn pasted(notify: &xproto::SelectionNotifyEvent) {
     log!("browser: pasteboard text {}", text.unwrap_or_default());
 }
 
-/// Whether `pasteboard` still waits for the clipboard's owner, which gets 4 s, as GPUI's own read
-/// gives it, before the driver logs no text.
 fn paste_waits() -> bool {
     let Some(since) = PASTE_ASKED.get() else {
         return false;
@@ -2556,7 +2107,6 @@ fn paste_waits() -> bool {
     false
 }
 
-/// `path` as a file: URL's path, its bytes outside the unreserved ones escaped.
 pub(super) fn file_url(path: &str) -> String {
     let mut url = String::from("file://");
     for byte in path.bytes() {
@@ -2570,8 +2120,6 @@ pub(super) fn file_url(path: &str) -> String {
     url
 }
 
-/// Starts a drag of `kind` carrying `value`, as drive.mm's pasteboard holds it: a URL or a file's
-/// as a URI list, a URL as text too, and text as text.
 fn start_drag(kind: &str, value: &str) -> Option<Source> {
     let x = server()?;
     let (connection, _) = &*x;
@@ -2584,7 +2132,6 @@ fn start_drag(kind: &str, value: &str) -> Option<Source> {
         ],
         "file" => vec![(uris?, format!("{}\r\n", file_url(value)).into_bytes())],
         "text" => vec![(utf8?, value.into()), (plain?, value.into())],
-        // As host_drag_tab carries one from another of the app's windows.
         "tab" => vec![(
             atom("application/x-ilo-tab")?,
             format!("{} {value}", std::process::id()).into_bytes(),
@@ -2625,8 +2172,6 @@ fn send_xdnd(to: xproto::Window, named: xproto::Window, kind: &str, data: [u32; 
     x.0.flush().ok()
 }
 
-/// Moves the drag to (`x`, `y`) in the driven browser window, starting it with what `carried` says
-/// if there's none, and has the target say whether it takes it there, then with `drop` let go.
 fn drag_over(x: f64, y: f64, carried: Option<(&str, &str)>, drop: bool) -> Option<()> {
     let browser = driven()?;
     let at = target_in(browser.window, x, y)?;
@@ -2639,7 +2184,6 @@ fn drag_over(x: f64, y: f64, carried: Option<(&str, &str)>, drop: bool) -> Optio
     };
     let x11 = server()?;
     let (connection, _) = &*x11;
-    // AppKit's names for the views a drag there goes to: the UI's, and the page's.
     let child = (connection.translate_coordinates(browser.window, browser.window, at.x, at.y))
         .ok()?
         .reply()
@@ -2685,7 +2229,6 @@ fn drag_over(x: f64, y: f64, carried: Option<(&str, &str)>, drop: bool) -> Optio
     Some(())
 }
 
-/// Takes the drag away, as cancelled.
 fn drag_leave() {
     if let Some(source) = SOURCE.take()
         && let Some((named, to)) = source.target
@@ -2706,7 +2249,6 @@ fn end_drag() {
     }
 }
 
-/// Hands the drag's target what it carries, as `request` asks for it.
 fn serve_drag(request: &xproto::SelectionRequestEvent) {
     let Some(x) = server() else { return };
     let (connection, _) = &*x;
@@ -2715,7 +2257,6 @@ fn serve_drag(request: &xproto::SelectionRequestEvent) {
             .filter(|source| source.window == request.owner)
             .map(|source| source.data.clone())
     });
-    // An old client's request names no property.
     let property = match request.property {
         x11rb::NONE => request.target,
         property => property,
@@ -2770,8 +2311,6 @@ fn serve_drag(request: &xproto::SelectionRequestEvent) {
     _ = connection.flush();
 }
 
-/// Hears the drag's target say whether it takes the drag, and whether it took the drop, and logs
-/// it as drive.mm does.
 fn drag_answered(message: &xproto::ClientMessageEvent) {
     let Some(mut source) = SOURCE.take() else {
         return;
@@ -2810,8 +2349,6 @@ fn drag_answered(message: &xproto::ClientMessageEvent) {
     SOURCE.set(Some(source));
 }
 
-/// Whether the drag waits for its target, which gets 5 s before the driver takes its silence for
-/// a no, as AppKit's answer comes at once.
 fn drag_waits() -> bool {
     let waiting =
         SOURCE.with_borrow(|source| source.as_ref().and_then(|s| s.waiting.map(|w| (w, s.view))));
@@ -2832,7 +2369,6 @@ fn drag_waits() -> bool {
     false
 }
 
-/// Runs a command. Returns false for one it can't do.
 fn run(line: &str) -> bool {
     run_command(line).is_some()
 }
@@ -2840,7 +2376,6 @@ fn run(line: &str) -> bool {
 fn run_command(line: &str) -> Option<()> {
     let mut words = line.split_whitespace();
     let action = words.next()?;
-    // What follows the command's name, for those that take text.
     let rest = line.get(action.len() + 1..).unwrap_or("");
     let none = 0;
     if crate::drive_wayland::on()
@@ -2862,22 +2397,15 @@ fn run_command(line: &str) -> Option<()> {
                 "browser: drive window {number}{}",
                 if behind { " behind" } else { "" }
             );
-            // With behind, it stays where it is, as drive.mm's does, for another app's window over it.
             if behind {
                 return Some(());
             }
-            // To the front with the keyboard, as a click on it does.
             let x = server()?;
             let (connection, root) = &*x;
             let above = ConfigureWindowAux::new().stack_mode(StackMode::ABOVE);
             connection.configure_window(browser.window, &above).ok()?;
-            // A window that has it keeps it where it is, as a window manager leaves it: taken up
-            // from GPUI's window to the browser window's own, the keys go to neither.
             let focus = connection.get_input_focus().ok()?.reply().ok()?.focus;
             if !within(connection, focus, browser.window) {
-                // Asked of the window manager, as a taskbar asks, so it knows which window has the
-                // keyboard: one that thought another still had it would take that window's own
-                // request to be activated, as Chrome's DevTools window makes, for done (#1039).
                 let data = [2, x11rb::CURRENT_TIME, 0, 0, 0];
                 let active = atom("_NET_ACTIVE_WINDOW")?;
                 let message = xproto::ClientMessageEvent::new(32, browser.window, active, data);
@@ -2906,7 +2434,6 @@ fn run_command(line: &str) -> Option<()> {
             }
             Some(())
         }
-        // sideclick <x> <y> back|forward: a mouse's side button, X's buttons 8 and 9.
         "sideclick" => {
             let (x, y) = point(&mut words)?;
             let at = target_at(x, y)?;
@@ -2919,7 +2446,6 @@ fn run_command(line: &str) -> Option<()> {
         }
         "clickkey" | "rightclickkey" | "doubleclickkey" => {
             let (x, y) = point(&mut words)?;
-            // Settings' close button is the window manager's off the Mac, in its title bar.
             if action == "clickkey"
                 && x.max(y) < CLOSE_CORNER
                 && let Some(Keyboard::Settings(window, _)) = keyboard_window()
@@ -2940,7 +2466,6 @@ fn run_command(line: &str) -> Option<()> {
         }
         "dragover" | "dragdrop" => {
             let (x, y) = point(&mut words)?;
-            // What it carries: its kind, then the rest of the line, which can hold spaces.
             let carried = words.next().map(|kind| {
                 let value = line.splitn(5, ' ').nth(4).unwrap_or("");
                 (kind, value)
@@ -2958,7 +2483,6 @@ fn run_command(line: &str) -> Option<()> {
             let to = target_in_key(x2, y2)?;
             first_press(at, 1, false);
             button(at, 1, true, none)?;
-            // Halfway first, so the view sees the drag start before it ends.
             motion(target_in_key((x + x2) / 2., (y + y2) / 2.)?, button_mask(1))?;
             motion(to, button_mask(1))?;
             button(to, 1, false, button_mask(1))
@@ -2987,7 +2511,6 @@ fn run_command(line: &str) -> Option<()> {
                 Some(step) => (3, step),
                 None => (1, action),
             };
-            // The keys named after the point, such as ⌥ for a drag that drops a copy.
             let keys = click_modifiers(words);
             let held = button_mask(which) | keys;
             if step == "press" {
@@ -3011,8 +2534,6 @@ fn run_command(line: &str) -> Option<()> {
             let (x, y) = point(&mut words)?;
             motion(target_at(x, y)?, none)
         }
-        // The display's own pointer, to the point, as a capture with the pointer drawn needs: the
-        // window under it shows its cursor there. Without a point it goes back to the corner.
         "warp" => {
             let connection = server()?;
             let (connection, root) = &*connection;
@@ -3034,9 +2555,6 @@ fn run_command(line: &str) -> Option<()> {
                 .ok()?;
             connection.flush().ok()
         }
-        // Each event moves the content up by <dy> points, as drive.mm's trackpad events do.
-        // scrollkey scrolls in the window with the keyboard, such as Settings', as clickkey
-        // clicks there.
         "scroll" | "scrollkey" => {
             let (x, y) = point(&mut words)?;
             let dy: f64 = words.next()?.parse().ok()?;
@@ -3045,16 +2563,12 @@ fn run_command(line: &str) -> Option<()> {
                 "scrollkey" => target_in_key(x, y)?,
                 _ => target_at(x, y)?,
             };
-            // A page, Chromium's, scrolls a notch of the wheel an event, the notches alone: with a
-            // move before them, the window run's page stopped short of its 3000 points under Xvfb.
             if at.window == driven()?.window {
                 for _ in 0..count.max(1) {
                     click(at, if dy > 0. { 5 } else { 4 }, none, false)?;
                 }
                 return Some(());
             }
-            // GPUI's windows scroll by the points asked, as the Mac's trackpad events do, where a
-            // wheel's notch moves three lines.
             motion(at, none)?;
             let logical = |each: i16| px((f64::from(each) / scale()) as f32);
             let position = gpui::point(logical(at.x), logical(at.y));
@@ -3069,14 +2583,11 @@ fn run_command(line: &str) -> Option<()> {
             let (x, y) = point(&mut words)?;
             let dx: f64 = words.next()?.parse().ok()?;
             let at = target_at(x, y)?;
-            // Lines right are the Mac's wheel's positive x, which GPUI reads from button 6 here.
             for _ in 0..(dx.abs().round() as usize).max(1) {
                 click(at, if dx > 0. { 6 } else { 7 }, none, false)?;
             }
             Some(())
         }
-        // Handed to the app as the Mac's driver hands it to its host's monitor's handler.
-        // shortcut: no Linux input, such as a mouse's back and forward buttons, sends one yet.
         "pageswipe" => {
             let (x, y) = point(&mut words)?;
             let back = match words.next()? {
@@ -3091,7 +2602,6 @@ fn run_command(line: &str) -> Option<()> {
             let name = words.next()?;
             let words: Vec<_> = words.collect();
             let mut state = modifiers(words.iter().copied());
-            // ⌃Tab stays Ctrl+Tab, as keys.rs presses it, since Alt+Tab is the desktop's.
             let (ctrl, alt) = (u16::from(KeyButMask::CONTROL), u16::from(KeyButMask::MOD1));
             if name == "tab" && words.contains(&"ctrl") && !words.contains(&"cmd") {
                 let option = if words.contains(&"alt") { alt } else { 0 };
@@ -3109,18 +2619,12 @@ fn run_command(line: &str) -> Option<()> {
             go_on(Box::new(move |done| key_on_return(key, until, done)));
             Some(())
         }
-        // Each modifier's left key going down or up through XTEST, as a hand's, so the X server
-        // reports it in the state held before it and holds it for the keys and clicks after.
-        // The modifiers the last key went with are let go of, as a hand lets go of a chord, unless
-        // `flags` names them: the Mac's app takes them to be held until the flags change, such as
-        // ⌃ through a ⌃Tab walk.
         "flags" => {
             KEY_FLAGS.set(0);
             WALK.set(false);
             FLAGS.set(modifiers(words));
             hold_modifiers()
         }
-        // Repeats are presses like the first, so repeat changes nothing here.
         "keydown" => key_events(words.next()?, none, &[xproto::KEY_PRESS_EVENT]),
         "keyup" => key_events(words.next()?, none, &[xproto::KEY_RELEASE_EVENT]),
         "type" => rest.chars().try_for_each(|c| key(&c.to_string(), none)),
@@ -3132,7 +2636,6 @@ fn run_command(line: &str) -> Option<()> {
                 "off" => (false, false),
                 _ => return None,
             };
-            // Under Wayland the driver is sway's input method from here, or refuses to be.
             if on && crate::drive_wayland::on() {
                 crate::drive_wayland::input_method()?;
             }
@@ -3141,15 +2644,10 @@ fn run_command(line: &str) -> Option<()> {
             input_method_reset();
             Some(())
         }
-        // As the window manager's full-screen key, through the core, as the Mac's goes through the
-        // green button.
         "fullscreen" => {
             unsafe { bc::bc_window_toggle_full_screen(driven_id()?) };
             Some(())
         }
-        // As the window manager's maximize key: it maximizes the driven window, or restores it
-        // once maximized, through the root window, as a pager asks (EWMH's _NET_WM_STATE). Chromium
-        // hears of it after the window manager has done it, as of the user's (#1454).
         "maximize" => {
             let browser = driven()?;
             let maximized = maximized(browser.window)?;
@@ -3161,16 +2659,12 @@ fn run_command(line: &str) -> Option<()> {
                 "_NET_WM_STATE_MAXIMIZED_HORZ",
             ]
             .map(atom);
-            // 0 takes the state off and 1 puts it on, and 1 says it's from an application.
             let data = [u32::from(!maximized), vertical?, horizontal?, 1, 0];
             let message = xproto::ClientMessageEvent::new(32, browser.window, state?, data);
             let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
             connection.send_event(false, *root, mask, message).ok()?;
             connection.flush().ok()
         }
-        // As a pager's show-desktop button or openbox's Super+D, Linux's own: the window manager
-        // hides every window to show the desktop, or shows them again, asked through the root
-        // window (EWMH's _NET_SHOWING_DESKTOP), as wmctrl -k asks.
         "desktop" => {
             let on = match words.next()? {
                 "on" => 1,
@@ -3186,9 +2680,6 @@ fn run_command(line: &str) -> Option<()> {
             connection.send_event(false, *root, mask, message).ok()?;
             connection.flush().ok()
         }
-        // What the X server shows of the driven window and the app's windows over it, Linux's own:
-        // "browser: onscreen window <0|1>, overlays <on screen> of <shown>, keyboard
-        // <overlay|window|none>", the window that has the X input focus.
         "onscreen" => {
             let browser = driven()?;
             let x = server()?;
@@ -3216,9 +2707,6 @@ fn run_command(line: &str) -> Option<()> {
             );
             Some(())
         }
-        // The driven window's state as the window manager has it and its frame now, as Windows'
-        // driver logs its placement: "browser: placement <maximized|normal> <x> <y> <width>
-        // <height>". The window manager keeps the frame a maximized window restores to itself.
         "placement" => {
             let browser = driven()?;
             let state = match maximized(browser.window)? {
@@ -3246,12 +2734,9 @@ fn run_command(line: &str) -> Option<()> {
                 .height((height * scale) as u32);
             let x = server()?;
             x.0.configure_window(browser.window, &aux).ok()?;
-            // The window manager gives the window its size a moment later, and the UI follows,
-            // where the Mac's resize is done at once (#1065).
             resizing(browser.gpui as usize, width, height);
             x.0.flush().ok()
         }
-        // Settings with the keyboard, as resize does the driven browser window.
         "resizekey" => {
             let numbers: Vec<f64> = words.map(|w| w.parse().ok()).collect::<Option<_>>()?;
             let &[width, height] = numbers.as_slice() else {
@@ -3285,9 +2770,6 @@ fn run_command(line: &str) -> Option<()> {
             Some(())
         }
         "stack" => stack(),
-        // The window manager focusing the driven browser window again with no input, as sway does
-        // as it activates it while an overlay over it maps (#3044): the X focus to its window, and
-        // a raise asked of the manager, which sway's leaves to its own activations.
         "refocus" => {
             let browser = driven()?;
             let x = server()?;
@@ -3317,11 +2799,6 @@ fn run_command(line: &str) -> Option<()> {
             log!("browser: front {first}, main {key}, key {key}, ax focused {key}, ax main {key}");
             Some(())
         }
-        // The window's content and the views the X server has in it: GPUI's, and the overlays
-        // and floats over it, with a tab's dialog, which the core reports, as the Mac's lists its
-        // child windows. The floats, such as the zoom HUD, take no input, so they're left out of
-        // overlay_views. The pages are where the UI lays them out, and docked DevTools where the
-        // core says (pages).
         "layout" => {
             let browser = driven()?;
             let [_, _, width, height] = frame(browser.window)?;
@@ -3363,8 +2840,6 @@ fn run_command(line: &str) -> Option<()> {
             log!("browser: key window titled {title}");
             Some(())
         }
-        // The headless session's clipboard is the run's own, as drive.mm's pasteboard is. Under X
-        // the driver asks for it on its own connection, and settle logs it.
         "pasteboard" => {
             if ask_clipboard().is_some() {
                 return Some(());
@@ -3374,8 +2849,6 @@ fn run_command(line: &str) -> Option<()> {
             log!("browser: pasteboard text {}", text.unwrap_or_default());
             Some(())
         }
-        // The app's menus, which Linux shows no bar for, run in the driven window as the Mac's
-        // menu bar runs them in the key one.
         "menu" | "menubar" => {
             let menus = MENUS.with_borrow(|menus| menus.build());
             if action == "menubar" {
@@ -3422,7 +2895,6 @@ fn run_command(line: &str) -> Option<()> {
             })
             .ok()
         }
-        // An item of ilo's menu that shows, a button of ilo's dialog, or an alert's button.
         "choose" => {
             let title = CString::new(rest).ok()?;
             let in_dialog = || {
@@ -3514,7 +2986,6 @@ fn run_command(line: &str) -> Option<()> {
             unsafe { bc::bc_age_tabs_for_testing(seconds) };
             Some(())
         }
-        // battery <percent> plugged|unplugged: the check's battery, with --battery-for-testing.
         "battery" => {
             let percent: i32 = words.next()?.parse().ok()?;
             let plugged = match words.next()? {
@@ -3525,7 +2996,6 @@ fn run_command(line: &str) -> Option<()> {
             unsafe { bc::bc_battery_for_testing(percent, plugged) };
             Some(())
         }
-        // pair <tab> pin|confirm|passkey: a Bluetooth device the tab's page pairs with asks.
         "pair" => {
             let tab: u64 = words.next()?.parse().ok()?;
             let kind = match words.next()? {
@@ -3538,8 +3008,6 @@ fn run_command(line: &str) -> Option<()> {
             Some(())
         }
         "pip" => mini_player_command(words),
-        // hold press, hold dragto and hold release <x> <y>: as pip's, on the driven browser window,
-        // for its edges, which the window manager resizes it from with the display's pointer.
         "hold" => {
             let step = words.next()?;
             let (x, y) = point(&mut words)?;
@@ -3552,9 +3020,6 @@ fn run_command(line: &str) -> Option<()> {
     }
 }
 
-/// Chromium's Picture in Picture window, if one shows: a window of the X client's that made the
-/// driven browser window, kept over the others, as Chrome keeps a video's, the Mini Player, and a
-/// page's, as a call floats in. The page's is titled as its opener, so the title alone won't do.
 fn mini_player() -> Option<xproto::Window> {
     let browser = driven()?;
     let x = server()?;
@@ -3584,7 +3049,6 @@ fn mini_player() -> Option<xproto::Window> {
         .find(|&window| ours(window))
 }
 
-/// pip, and pip doubleclick, wheel, press, dragto and release (run_command's header).
 fn mini_player_command<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<()> {
     let Some(window) = mini_player() else {
         log!("browser: pip none");
@@ -3607,8 +3071,6 @@ fn mini_player_command<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<(
             click(at, 1, 0, false)?;
             click(at, 1, 0, true)
         }
-        // pip wheel <x> <y> <notches> [cmd]: a notch of the wheel for each, down for content moving
-        // up, as scroll's.
         "wheel" => {
             let notches: i32 = words.next()?.parse().ok()?;
             let state = click_modifiers(words);
@@ -3621,10 +3083,6 @@ fn mini_player_command<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<(
     }
 }
 
-/// pip press, pip dragto and pip release <x> <y>, at points where the window was at the press: the
-/// display's own pointer, through XTest. Sent events can't move it, as the window manager moves it
-/// with the pointer the X server has, as a hand moves it. hold's are the same on a browser window.
-/// The release logs where the drag left the window, as "browser: <what> at".
 fn hold_window(window: xproto::Window, what: &str, step: &str, x: f64, y: f64) -> Option<()> {
     let server = server()?;
     let (connection, root) = &*server;
@@ -3634,8 +3092,6 @@ fn hold_window(window: xproto::Window, what: &str, step: &str, x: f64, y: f64) -
         let was = connection.query_pointer(*root).ok()?.reply().ok()?;
         let back = (was.root_x, was.root_y);
         fake(xproto::MOTION_NOTIFY_EVENT, 0, (at.root_x, at.root_y))?;
-        // The pointer is the display's, so a press anywhere but on the window would be another
-        // window's.
         let under = connection.query_pointer(*root).ok()?.reply().ok()?.child;
         if !within(connection, window, under) {
             log!("browser: {what} press: another window is over it there");
@@ -3662,11 +3118,6 @@ fn hold_window(window: xproto::Window, what: &str, step: &str, x: f64, y: f64) -
     if step == "dragto" {
         return Some(());
     }
-    // The window manager takes the pointer only once it has the core's request to move the
-    // window, which can be after the drag's last motion, and it then moves the window with the
-    // pointer until a click, so the release would leave the window following the pointer home.
-    // A hand that drags keeps moving: a pixel back and forth till the window has moved or sized,
-    // or 2 s.
     if to != held.root {
         for _ in 0..20 {
             if frame(window)? != held.frame {
@@ -3679,24 +3130,17 @@ fn hold_window(window: xproto::Window, what: &str, step: &str, x: f64, y: f64) -
     }
     PIP_HELD.set(None);
     fake(xproto::BUTTON_RELEASE_EVENT, 1, to)?;
-    // A hand rests after it lets go. The window manager takes a move's queued motions as one, the
-    // last first, so the pointer sent home before it has read the release took the window with it,
-    // its grabbed point under the corner (#1780). The pointer waits till no one holds it, or 2 s.
     for _ in 0..20 {
         if !pointer_held_elsewhere()? {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    // Where the drag left it, as the last frame the window manager gave it may have come before.
     let [left, top, width, height] = frame(window)?;
     log!("browser: {what} at {left:.0} {top:.0} {width:.0} {height:.0}");
     fake(xproto::MOTION_NOTIFY_EVENT, 0, held.back)
 }
 
-/// Whether another client holds the display's pointer, as the window manager does through a move
-/// or resize it took over, and the window a press was on until its release: a grab of ours fails
-/// then. Ours, when it succeeds, goes at once.
 fn pointer_held_elsewhere() -> Option<bool> {
     let server = server()?;
     let (connection, root) = &*server;
@@ -3718,8 +3162,6 @@ fn pointer_held_elsewhere() -> Option<bool> {
     Some(status == xproto::GrabStatus::ALREADY_GRABBED)
 }
 
-/// A press on the Mini Player through XTest: where it was in the window and on the screen, where
-/// the display's pointer was before it, where the release puts it back, and the window's frame.
 #[derive(Clone, Copy)]
 struct HeldPip {
     x: f64,
@@ -3729,11 +3171,8 @@ struct HeldPip {
     frame: [f64; 4],
 }
 
-/// Logs the Mini Player's frame each time `window`, it, moves or resizes, from a thread of its own
-/// on a connection of its own, as watch_zoom does.
 fn watch_mini_player(window: xproto::Window) {
     static WATCHER: OnceLock<Option<Arc<RustConnection>>> = OnceLock::new();
-    // The display's scale, which the thread can't ask the core for.
     static SCALE: AtomicU64 = AtomicU64::new(0);
     SCALE.store(scale().to_bits(), Ordering::Relaxed);
     let watcher = WATCHER.get_or_init(|| {
@@ -3744,8 +3183,6 @@ fn watch_mini_player(window: xproto::Window) {
         std::thread::spawn(move || {
             while let Ok(event) = reader.wait_for_event() {
                 match event {
-                    // Placed in the root's terms, as the event places it only where no window
-                    // manager reparents it, as none does in sway, but openbox does.
                     Event::ConfigureNotify(e) => {
                         let Some(at) = (reader.translate_coordinates(e.window, root, 0, 0).ok())
                             .and_then(|cookie| cookie.reply().ok())
@@ -3772,7 +3209,6 @@ fn watch_mini_player(window: xproto::Window) {
     connection.flush().ok();
 }
 
-/// `to`, a point in the root's terms, in `window`, which a press grabbed the pointer for.
 fn relative_to(to: Target, window: xproto::Window) -> Option<Target> {
     let x = server()?;
     let (connection, root) = &*x;
@@ -3794,8 +3230,6 @@ mod tests {
     use super::{WmGrab, await_uncovered, wm_grab_after, xproto, xtest_delay, xtest_verdict};
     use std::time::{Duration, Instant};
 
-    // ime ko types Korean a syllable at a time, as drive.mm's does, for keys' Korean typed right
-    // after Ctrl+L under Wayland (#3403).
     #[test]
     fn ime_ko_composes_a_syllable_at_a_time_from_a_2_set_keyboard() {
         use super::{Syllable, korean_key, syllable_text};
@@ -3810,19 +3244,16 @@ mod tests {
             }
             (committed, syllable)
         };
-        // A vowel after a last consonant takes it into the next syllable: 안 then ㅕ gives 안 and 녀.
         let (committed, syllable) = typed("dkssudgktpdy");
         assert_eq!(
             (committed.as_str(), syllable_text(syllable).as_str()),
             ("안녕하세", "요")
         );
-        // A consonant after a last one commits the syllable and starts the next.
         let (committed, syllable) = typed("gksrmf");
         assert_eq!(
             (committed.as_str(), syllable_text(syllable).as_str()),
             ("한", "글")
         );
-        // Backspace takes the last letter off, and escape commits what's left and goes on.
         let (commit, syllable, taken) = korean_key(syllable, "backspace");
         assert_eq!(
             (commit, syllable_text(syllable).as_str(), taken),
@@ -3833,14 +3264,10 @@ mod tests {
             (commit.as_deref(), syllable, taken),
             (Some("그"), [None; 3], false)
         );
-        // With nothing composing, a key that isn't a letter is the window's.
         assert_eq!(korean_key([None; 3], "escape"), (None, [None; 3], false));
-        // A letter alone shows as its own letter.
         assert_eq!(syllable_text(typed("k").1), "ㅏ");
     }
 
-    // KWin's input-only window over the screen's corner took the press the driver sent with the
-    // move there, before KWin heard the pointer come and took the window away (#2765).
     #[test]
     fn a_press_waits_for_an_input_only_window_over_the_point_to_go() {
         let later = Instant::now() + Duration::from_secs(60);
@@ -3849,11 +3276,9 @@ mod tests {
         let waited = await_uncovered(later, || answers.next().flatten(), || pauses += 1);
         assert_eq!(waited, Ok(2));
         assert_eq!(pauses, 2);
-        // Nothing over the point: the press goes at once.
         let mut pauses = 0;
         assert_eq!(await_uncovered(later, || None, || pauses += 1), Ok(0));
         assert_eq!(pauses, 0);
-        // One that stays past the deadline is named, and the press goes anyway.
         let past = Instant::now();
         assert_eq!(
             await_uncovered(past, || Some(0x20001b), || {}),
@@ -3861,26 +3286,20 @@ mod tests {
         );
     }
 
-    // The driver let go of a drag before the window manager took the pointer for the window move
-    // the drag started, and the move outlived it and took the next press (#2721).
     #[test]
     fn a_window_move_waits_for_the_window_managers_grab_and_its_end() {
         use xproto::{NotifyDetail as Detail, NotifyMode as Mode};
         let (leave, enter) = (true, false);
         let after = |now, leave, mode, detail| wm_grab_after(now, leave, mode, detail);
-        // Openbox: the grab takes the pointer out of the window, and its end brings it back.
         let taken = after(WmGrab::None, leave, Mode::GRAB, Detail::VIRTUAL);
         assert!(taken == WmGrab::Taken);
         assert!(after(taken, enter, Mode::UNGRAB, Detail::VIRTUAL) == WmGrab::GivenBack);
-        // KWin: the window it maps over the screen takes the pointer, and goes at the move's end.
         let taken = after(WmGrab::None, leave, Mode::NORMAL, Detail::NONLINEAR);
         assert!(taken == WmGrab::Taken);
         assert!(after(taken, leave, Mode::GRAB, Detail::NONLINEAR) == WmGrab::Taken);
         assert!(after(taken, enter, Mode::NORMAL, Detail::NONLINEAR) == WmGrab::GivenBack);
-        // The pointer going into or out of the window's own children is no grab.
         assert!(after(WmGrab::None, leave, Mode::NORMAL, Detail::INFERIOR) == WmGrab::None);
         assert!(after(WmGrab::Taken, enter, Mode::NORMAL, Detail::INFERIOR) == WmGrab::Taken);
-        // An earlier grab's end, before the move's, gives nothing back and takes nothing.
         assert!(after(WmGrab::None, enter, Mode::UNGRAB, Detail::VIRTUAL) == WmGrab::None);
         assert!(after(WmGrab::None, leave, Mode::UNGRAB, Detail::VIRTUAL) == WmGrab::None);
     }
@@ -3889,12 +3308,9 @@ mod tests {
         names.iter().map(|name| name.to_string()).collect()
     }
 
-    // A double click's two presses went out within a millisecond, so Chromium took the second
-    // for the first handled again and the Mini Player saw no double click (#2721).
     #[test]
     fn xtest_presses_never_share_a_millisecond() {
         assert!(xtest_delay(xproto::BUTTON_PRESS_EVENT) >= 1);
-        // Nothing else waits: a release, a move or a key goes as soon as it's sent.
         for kind in [
             xproto::BUTTON_RELEASE_EVENT,
             xproto::MOTION_NOTIFY_EVENT,
@@ -3909,16 +3325,13 @@ mod tests {
     fn xtest_drives_only_a_checks_own_display() {
         let headless = || Ok(());
         let desktop = || Err("sway's outputs aren't all headless".to_string());
-        // Xvfb, as check.sh and CI start it, and headless.sh's Xwayland.
         assert!(xtest_verdict("xvfb", &outputs(&["screen"]), headless).is_ok());
         assert!(xtest_verdict("wayland-1", &outputs(&["HEADLESS-1"]), headless).is_ok());
         assert!(xtest_verdict("wayland-1", &outputs(&["XWAYLAND0"]), headless).is_ok());
-        // Someone's own desktop: no BROWSER_HEADLESS, or one set by hand over a real screen.
         assert!(xtest_verdict("", &outputs(&["screen"]), headless).is_err());
         assert!(xtest_verdict("xvfb", &outputs(&["eDP-1", "HDMI-1"]), headless).is_err());
         assert!(xtest_verdict("xvfb", &outputs(&["XWAYLAND0"]), headless).is_err());
         assert!(xtest_verdict("xvfb", &[], headless).is_err());
-        // A desktop sway's Xwayland, and an Xwayland that isn't the headless sway's.
         assert!(xtest_verdict("wayland-1", &outputs(&["XWAYLAND0"]), desktop).is_err());
         assert!(xtest_verdict("wayland-1", &outputs(&["DP-1"]), headless).is_err());
     }

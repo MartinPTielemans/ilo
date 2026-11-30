@@ -27,5 +27,5 @@ TEST(AgentPageAreaTest, NoneBeforeAnyWindowLaidOutAPage) {
   EXPECT_TRUE(AgentPageArea({}, gfx::Size()).IsEmpty());
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

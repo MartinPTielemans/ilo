@@ -50,8 +50,6 @@ namespace browser_core {
 
 namespace {
 
-// Asks the app, through |callback|, about a key going down in |browser|'s page, which is the one
-// its window shows. Returns whether the app used it.
 bool AskApp(bool (*callback)(void*, bc_id, const bc_key*),
             BrowserWindowInterface* browser,
             const input::NativeWebKeyboardEvent& event) {
@@ -64,7 +62,7 @@ bool AskApp(bool (*callback)(void*, bc_id, const bc_key*),
                                          contents->IsFocusedElementEditable());
 }
 
-}  // namespace
+}
 
 NoLocationBar::NoLocationBar() : LocationBar(nullptr) {}
 NoLocationBar::~NoLocationBar() = default;
@@ -155,7 +153,7 @@ autofill::AutofillBubbleBase* NoBubbleShown() {
   return &bubble;
 }
 
-}  // namespace
+}
 
 autofill::AutofillBubbleBase* NoAutofillBubbles::ShowSaveCreditCardBubble(
     content::WebContents* web_contents,
@@ -312,12 +310,9 @@ BrowserWindowStandIn::BrowserWindowStandIn(base::WeakPtr<Window> window)
     : window_(std::move(window)), location_bar_(std::make_unique<NoLocationBar>()) {}
 
 BrowserWindowStandIn::~BrowserWindowStandIn() {
-  // Before the features it uses go, as Chrome's window closes its panel first.
   side_panel_.reset();
-  // While the browser still holds it, as BrowserView lets go of Chrome's first.
   autofill_bubbles_data_.reset();
   if (browser_) {
-    // BrowserWidget does this for Chrome's windows: features may read the window as they go.
     browser_->GetFeatures().TearDownPreBrowserWindowDestruction();
   }
   if (window_) {
@@ -327,7 +322,6 @@ BrowserWindowStandIn::~BrowserWindowStandIn() {
 
 void BrowserWindowStandIn::SetBrowser(BrowserWindowInterface* browser) {
   browser_ = browser;
-  // Chrome's card and address offers find the handler there, where BrowserView puts Chrome's.
   autofill_bubbles_data_.reset();
   autofill_bubbles_data_.emplace(browser->GetUnownedUserDataHost(), autofill_bubbles_);
   location_bar_->set_browser(browser);
@@ -343,10 +337,6 @@ void BrowserWindowStandIn::LetGoOfPage() {
   if (!controller || !controller->IsWindowFullscreenForTabOrPending()) {
     return;
   }
-  // Off the Mac the controller lets go of the page only once it hears the window is out, after the
-  // window has resized. A page its tab switch had hidden by then never heard it was out: it kept
-  // its full screen, and stopped drawing or taking input when shown again. Told the window is out
-  // now, the controller lets go first, as it does on the Mac (ExitFullscreenModeInternal).
   base::WeakPtr<BrowserWindowStandIn> alive = weak_factory_.GetWeakPtr();
   letting_go_ = true;
   controller->WindowFullscreenStateChanged();
@@ -399,9 +389,6 @@ void BrowserWindowStandIn::Show() {
   if (!widget()) {
     return;
   }
-  // A window that shows is only activated, as BrowserView does: Chrome shows it again for each
-  // tab it adds, a pop-up's included, and on Windows a show of a window already shown also moves
-  // the keyboard to the window itself, from the page that had it (#2806).
   if (widget()->IsVisible()) {
     widget()->Activate();
     return;
@@ -420,12 +407,9 @@ void BrowserWindowStandIn::ShowInactive() {
 }
 
 void BrowserWindowStandIn::Close() {
-  // Chrome closes a Browser once its last tab has, but a private window's holds its session.
   if (window_ && window_->KeepsBrowsers()) {
     return;
   }
-  // As BrowserView does when its widget is asked to close: the unload controller runs the pages'
-  // beforeunload handlers, closes the tabs, and comes back here once they're gone to finish.
   if (browser_) {
     UnloadController::From(browser_)->OnWindowClosing();
   }
@@ -433,9 +417,6 @@ void BrowserWindowStandIn::Close() {
 
 void BrowserWindowStandIn::Activate() {
 #if BUILDFLAG(IS_WIN)
-  // Chrome asks a window that's active to activate again, as tab restore does for the tab it
-  // brings back, which on Windows focuses the window itself (DesktopNativeWidgetAura::Activate).
-  // That took the keyboard from the UI, and the page shown next took it from the window (#872).
   if (widget() && widget()->IsActive()) {
     return;
   }
@@ -534,11 +515,6 @@ ui::AcceleratorProvider* BrowserWindowStandIn::GetAcceleratorProvider() {
   return this;
 }
 
-// Chrome calls these when the URL a tab shows changes without a navigation telling the core, as
-// when Chromium stops showing a new tab's pending URL once its blank document draws (#1668):
-// UpdateToolbar with no contents for the tab shown, ResetToolbarTabState for one behind it. The
-// app hears of it in the tab's state. Chrome's switch to a tab passes that tab, which the app
-// picked itself, so it says nothing new.
 void BrowserWindowStandIn::UpdateToolbar(content::WebContents* contents) {
   if (!contents && browser_) {
     ResetToolbarTabState(browser_->GetTabStripModel()->GetActiveWebContents());
@@ -590,7 +566,6 @@ void BrowserWindowStandIn::ConfirmBrowserCloseWithPendingDownloads(
     DownloadCloseType dialog_type,
     base::OnceCallback<void(bool)> callback) {
 #if !BUILDFLAG(IS_MAC)
-  // The app asks, in its dialog. On the Mac, Chrome's own alert has asked as the app quits.
   if (window_) {
     window_->AskAboutDownloads(download_count, dialog_type != DownloadCloseType::kBrowserShutdown,
                                std::move(callback));
@@ -605,7 +580,6 @@ content::KeyboardEventProcessingResult BrowserWindowStandIn::PreHandleKeyboardEv
     const input::NativeWebKeyboardEvent& event) {
   content::WebContents* contents =
       browser_ ? browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
-  // Typed after a shortcut that opens a field of the app's, for the field.
   if (contents && held_keys::Holds(Tab::IdOf(contents), event)) {
     dialog_keys::KeyGate(event, "kept: held for a field of the app's");
     return content::KeyboardEventProcessingResult::HANDLED;
@@ -616,13 +590,11 @@ content::KeyboardEventProcessingResult BrowserWindowStandIn::PreHandleKeyboardEv
 }
 
 bool BrowserWindowStandIn::HandleKeyboardEvent(const input::NativeWebKeyboardEvent& event) {
-  // Read first, as what the key runs can close the tab, the window and this with it, and |event|.
   content::WebContents* contents =
       browser_ ? browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
   const bc_id tab = contents ? Tab::IdOf(contents) : 0;
   const base::TimeTicks key = event.TimeStamp();
   const bool ran = RunPageLeftKey(event);
-  // What the page left and the browser ran was pressed for the browser, not the page (#3593).
   if (Tab* each = ran && tab ? Tab::Get(tab) : nullptr) {
     each->PageKeyTakenBack(key);
   }
@@ -632,12 +604,8 @@ bool BrowserWindowStandIn::HandleKeyboardEvent(const input::NativeWebKeyboardEve
 bool BrowserWindowStandIn::RunPageLeftKey(const input::NativeWebKeyboardEvent& event) {
   views::Widget* widget = this->widget();
   views::FocusManager* focus_manager = widget ? widget->GetFocusManager() : nullptr;
-  // A tab's dialog, such as print preview off the Mac, hands on the keys its page doesn't use, and
-  // its own keys come first, as in Chrome, where they're the window's: escape closes it rather
-  // than stopping the tab's page.
   views::FocusManager* dialog_keys = focus_manager;
 #if BUILDFLAG(IS_WIN)
-  // There the dialog is a window of its own, with its own keys.
   if (views::Widget* dialog = widget ? platform::PageDialog(widget) : nullptr) {
     dialog_keys = dialog->GetFocusManager();
   }
@@ -650,7 +618,6 @@ bool BrowserWindowStandIn::RunPageLeftKey(const input::NativeWebKeyboardEvent& e
   if (AskApp(Host().tab_key_unhandled, browser_, event)) {
     return true;
   }
-  // As BrowserView does: what neither the page nor the app used goes to the window's menus.
   return focus_manager &&
          unhandled_keyboard_event_handler_.HandleKeyboardEvent(event, focus_manager);
 }
@@ -700,8 +667,6 @@ void BrowserWindowStandIn::ShowEmojiPanel() {
 std::unique_ptr<content::EyeDropper> BrowserWindowStandIn::OpenEyeDropper(
     content::RenderFrameHost* frame,
     content::EyeDropperListener* listener) {
-  // The picker is the system's and reads the screen where the user clicks, so a page in an agent's
-  // Space gets none (agent_permission_rule.h) and hears that nothing was picked.
   if (NoColorPicker(frame)) {
     return nullptr;
   }
@@ -740,12 +705,7 @@ Profile* BrowserWindowStandIn::GetProfile() {
 void BrowserWindowStandIn::EnterFullscreen(const url::Origin& origin,
                                            ExclusiveAccessBubbleType bubble_type,
                                            FullscreenTabParams fullscreen_tab_params) {
-  // Chrome's fullscreen controller asks when a page goes full screen in a window that isn't, and
-  // back only if the window went for the page. The app hears of the page from its tab.
 #if BUILDFLAG(IS_WIN)
-  // Before the window resizes, which on Windows it does as SetFullscreen is called, ahead of the
-  // page's request returning: the app hears of the page first, as on the Mac and Linux, where the
-  // window resizes later, so it lays the page out once, at the window's new size (#1051).
   base::WeakPtr<BrowserWindowStandIn> alive = weak_factory_.GetWeakPtr();
   ExclusiveAccessManager* manager = browser_ ? ExclusiveAccessManager::From(browser_) : nullptr;
   FullscreenController* controller = manager ? manager->fullscreen_controller() : nullptr;
@@ -772,20 +732,13 @@ void BrowserWindowStandIn::PutFullscreen(bool fullscreen, int64_t display_id) {
     return;
   }
   base::WeakPtr<BrowserWindowStandIn> alive = weak_factory_.GetWeakPtr();
-  // Off the Mac the way out is the one every exit takes, which holds the pages and lets go of a
-  // page full screen (Window::LeaveFullScreen); on the Mac AppKit takes it as the window leaves.
   if (!BUILDFLAG(IS_MAC) && !fullscreen && window_) {
     window_->LeaveFullScreen();
   } else {
-    // The app lays the page out once, at the window's new size, which it hears of after the
-    // window has resized.
     platform::HoldPagesForResize(widget);
     widget->SetFullscreen(fullscreen, display_id);
   }
 #if !BUILDFLAG(IS_MAC)
-  // Off the Mac the window is there as SetFullscreen returns, and no show state change follows
-  // when the window manager agrees, so the controller hears it now, as from Chrome's own windows
-  // (BrowserView::ProcessFullscreen). Only then does it let go of a page leaving full screen.
   ExclusiveAccessManager* manager = alive ? ExclusiveAccessManager::From(browser_) : nullptr;
   if (manager) {
     manager->fullscreen_controller()->WindowFullscreenStateChanged();
@@ -796,7 +749,6 @@ void BrowserWindowStandIn::PutFullscreen(bool fullscreen, int64_t display_id) {
 void BrowserWindowStandIn::UpdateExclusiveAccessBubble(
     const ExclusiveAccessBubbleParams& params,
     ExclusiveAccessBubbleHideCallback first_hide_callback) {
-  // No bubble yet: the app will say how to leave fullscreen.
   if (first_hide_callback) {
     std::move(first_hide_callback).Run(ExclusiveAccessBubbleHideReason::kNotShown);
   }
@@ -825,29 +777,21 @@ bool BrowserWindowStandIn::GetAcceleratorForCommandId(int command_id,
 
 void BrowserWindowStandIn::OnWidgetShowStateChanged(views::Widget* widget) {
 #if !BUILDFLAG(IS_MAC)
-  // Off the Mac a window the window manager took out of full screen, by its own key, says so here,
-  // on Wayland before its new size: it leaves the one way every exit takes, so a page full screen
-  // goes with it and is laid out once.
   if (!IsFullscreen() && window_ && window_->FullScreenForPage()) {
     window_->LeaveFullScreen();
   }
 #endif
-  // As Chrome's windows do once a fullscreen change is done, or has failed. The controller takes a
-  // full-screen page back when the window has left full screen, as by its green button.
   ExclusiveAccessManager* manager = ExclusiveAccessManager::From(browser_);
   if (!manager) {
     return;
   }
   FullscreenController* controller = manager->fullscreen_controller();
-  // A page's full screen whose display went away while the window was on its way there ends with
-  // the window's: AppKit finishes on another display, which the page didn't ask for, and Chrome's
-  // controller, which still holds the first, would abort the Dev engine on it (#420).
   content::WebContents* page = controller->exclusive_access_tab();
   if (page && controller->IsTabFullscreen() && IsFullscreen() &&
       controller->GetFullscreenState(page).target_display_id !=
           FullscreenController::GetDisplayId(*page)) {
     fprintf(stderr, "browser: page full screen ended, its display gone\n");
-    page->ExitFullscreen(/*will_cause_resize=*/true);
+    page->ExitFullscreen(true);
   }
   controller->WindowFullscreenStateChanged();
 }
@@ -856,4 +800,4 @@ void BrowserWindowStandIn::OnWidgetDestroying(views::Widget* widget) {
   widget_observation_.Reset();
 }
 
-}  // namespace browser_core
+}

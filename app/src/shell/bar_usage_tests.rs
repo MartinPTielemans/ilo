@@ -1,8 +1,3 @@
-//! What the command bar learns of the user (#1395, #1396), on a host that records what the shell
-//! asks of it: a pick ranks a command above its equals and no further, per profile, a switch ranks
-//! a tab, and neither is kept from a private window or an agent's Space, past a tab's close or past
-//! the history it was learned in being deleted.
-
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,7 +14,6 @@ use crate::usage;
 
 const DAY: u64 = 24 * 60 * 60;
 
-/// Folders the test made, removed when it ends.
 struct TestFolders(PathBuf);
 
 impl TestFolders {
@@ -32,7 +26,6 @@ impl TestFolders {
         Self(root)
     }
 
-    /// A profile's folder, which the browser would give.
     fn folder(&self, name: &str) -> PathBuf {
         let folder = self.0.join(name);
         std::fs::create_dir_all(&folder).unwrap();
@@ -46,7 +39,6 @@ impl Drop for TestFolders {
     }
 }
 
-/// What the file in `profile`'s folder keeps, None for no file.
 fn file_of(host: &Recorder, profile: u64) -> Option<String> {
     std::fs::read_to_string(picks_file(host, profile)?).ok()
 }
@@ -55,8 +47,6 @@ fn put_file(host: &Recorder, profile: u64, text: &str) {
     std::fs::write(picks_file(host, profile).unwrap(), text).unwrap();
 }
 
-/// Space 1 in profile 7 with tabs 10, 11 and 12, Space 2 in profile 8 with tab 20, and Claude
-/// Code's Space 3, in profile 7, with tab 30. Space 1 shows. Each profile has its folder.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, TestFolders) {
     let host = Rc::new(Recorder::default());
     let folders = TestFolders::new();
@@ -104,7 +94,6 @@ fn window(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, TestFolders)
     (shell, host, folders)
 }
 
-/// The names of the commands the bar lists for `typed`.
 fn names(typed: &str, cx: &mut TestAppContext) -> Vec<String> {
     let found = cx.update(|cx| bar_commands(typed, cx));
     found.iter().map(|row| row.name.to_string()).collect()
@@ -129,13 +118,11 @@ fn before(names: &[String], first: &str, second: &str) -> bool {
 fn a_pick_ranks_a_command_above_its_equals_and_no_further(cx: &mut TestAppContext) {
     let (shell, host, _folders) = window(cx);
     open_bar(&shell, cx);
-    // The table's order, before any pick.
     let found = names("new", cx);
     assert!(before(&found, "New Folder…", "New Window"), "{found:?}");
     pick("New Window", Command::NewWindow, cx);
     let found = names("new", cx);
     assert!(before(&found, "New Window", "New Folder…"), "{found:?}");
-    // Only the times are kept, in a file in the profile's own folder, so it goes with the profile.
     let path = picks_file(&*host, 7).unwrap();
     assert_eq!(
         path.parent(),
@@ -144,7 +131,6 @@ fn a_pick_ranks_a_command_above_its_equals_and_no_further(cx: &mut TestAppContex
     let kept = file_of(&host, 7).unwrap_or_default();
     assert!(kept.starts_with("New Window\t"), "{kept}");
     assert_eq!(kept.lines().count(), 1);
-    // A pick breaks ties only: a better match still comes first, however often it's picked.
     for _ in 0..5 {
         pick("New Window", Command::NewWindow, cx);
     }
@@ -153,7 +139,6 @@ fn a_pick_ranks_a_command_above_its_equals_and_no_further(cx: &mut TestAppContex
         let matched: Vec<_> = found.iter().map(|row| row.matched).collect();
         assert!(matched.is_sorted_by(|a, b| a >= b), "{typed}: {matched:?}");
     }
-    // With nothing typed, the commands-only list keeps the table's order, learned by place.
     let all = names("", cx);
     assert!(before(&all, "New Folder…", "New Window"), "{all:?}");
 }
@@ -182,7 +167,6 @@ fn each_profile_learns_its_own_picks(cx: &mut TestAppContext) {
     assert_eq!(file_of(&host, 8), None);
 }
 
-/// The number shown for tab 11's switches.
 fn switched(shell: &Entity<Shell>, tab: u64, cx: &mut TestAppContext) -> Option<f32> {
     let tabs = shell.read_with(cx, |shell, cx| shell.open_tabs(cx));
     tabs.iter()
@@ -190,7 +174,6 @@ fn switched(shell: &Entity<Shell>, tab: u64, cx: &mut TestAppContext) -> Option<
         .map(|each| each.switched)
 }
 
-/// Picks New Window and switches to tabs 11 and 12 before showing 10.
 fn learn(shell: &Entity<Shell>, cx: &mut TestAppContext) {
     open_bar(shell, cx);
     pick("New Window", Command::NewWindow, cx);
@@ -205,18 +188,15 @@ fn learn(shell: &Entity<Shell>, cx: &mut TestAppContext) {
 fn deleting_all_history_forgets_what_the_bar_learned(cx: &mut TestAppContext) {
     let (shell, host, _folders) = window(cx);
     learn(&shell, cx);
-    // Opening Clear Browsing Data forgets nothing: the user may cancel it.
     shell.update(cx, |shell, cx| {
         shell.run(Command::ClearBrowsingData, "menu", cx)
     });
     assert_eq!(host.clear_browsing_data.get(), 1);
     assert!(before(&names("new", cx), "New Window", "New Folder…"));
     assert!(switched(&shell, 11, cx).is_some_and(|score| score > 0.0));
-    // Another profile's history going leaves this one's.
     cx.update(|cx| history_deleted(8, HistoryDeleted::All, cx));
     assert!(before(&names("new", cx), "New Window", "New Folder…"));
     cx.update(|cx| history_deleted(7, HistoryDeleted::All, cx));
-    // None picked leaves no file.
     assert_eq!(file_of(&host, 7), None);
     cx.update(|cx| assert_eq!(picks_of(7, cx).as_deref(), Some("")));
     let found = names("new", cx);
@@ -224,8 +204,6 @@ fn deleting_all_history_forgets_what_the_bar_learned(cx: &mut TestAppContext) {
     assert_eq!(switched(&shell, 11, cx), Some(0.0));
 }
 
-/// A page deleted from the History page or the command bar takes the switches to the tabs at it,
-/// and leaves the rest.
 #[gpui::test]
 fn deleting_a_page_forgets_the_switches_to_its_tabs(cx: &mut TestAppContext) {
     let (shell, host, _folders) = window(cx);
@@ -239,13 +217,11 @@ fn deleting_a_page_forgets_the_switches_to_its_tabs(cx: &mut TestAppContext) {
     cx.update(|cx| history_deleted(7, deleted, cx));
     assert_eq!(switched(&shell, 11, cx), Some(0.0));
     assert!(switched(&shell, 12, cx).is_some_and(|score| score > 0.0));
-    // A pick names no page, so it stays.
     assert!(before(&names("new", cx), "New Window", "New Folder…"));
     let kept = file_of(&host, 7).unwrap_or_default();
     assert!(kept.starts_with("New Window\t"), "{kept}");
 }
 
-/// Clear Browsing Data's Last hour takes what was learned in that hour, and keeps what came before.
 #[gpui::test]
 fn deleting_a_span_of_history_forgets_the_uses_in_it(cx: &mut TestAppContext) {
     let (shell, host, _folders) = window(cx);
@@ -279,9 +255,7 @@ fn switches_rank_a_tab_until_it_closes(cx: &mut TestAppContext) {
             .map(|tab| (tab.tab, tab.switched.round() as u32))
             .collect::<Vec<_>>()
     };
-    // The list before anything is typed stays most recently shown first.
     assert_eq!(scores(&shell, cx), [(11, 3), (12, 2)]);
-    // Tab 11 closes, and its switches go with it.
     shell.update(cx, |shell, cx| {
         shell.set_tabs(
             1,
@@ -324,7 +298,6 @@ fn an_agents_space_and_a_private_window_teach_the_bar_nothing(cx: &mut TestAppCo
         shell.set_space(1, cx);
         shell.set_selected(10, cx);
     });
-    // The window doesn't list an agent's tabs, and the bar learns nothing of them either.
     let agents = shell.read_with(cx, |shell, cx| shell.switch_score(30, cx));
     assert_eq!(agents, 0.0);
 
@@ -356,8 +329,6 @@ fn an_agents_space_and_a_private_window_teach_the_bar_nothing(cx: &mut TestAppCo
     assert_eq!(scores(&before), scores(&after));
 }
 
-/// The picks all profiles shared in one file move into each profile's folder once, by name,
-/// and the old file goes. A profile that has its own file keeps it.
 #[test]
 fn the_old_shared_file_moves_into_each_profiles_folder() {
     let folders = TestFolders::new();

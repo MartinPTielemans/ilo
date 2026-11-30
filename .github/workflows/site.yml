@@ -1,16 +1,3 @@
-# ilobrowser.com, from site/ (site/AGENTS.md). ci.yml calls it for a change to site/, which runs the
-# site's checks and nothing else, and on a push to main deploys once they pass. release.yml calls it
-# when the owner publishes a release, which puts that release's changelog entry on the site: it is
-# then this file as it stood at the release's tag, run on main's site/. By hand on main, it uploads
-# a preview to the Worker ilo-site-preview on workers.dev (site/wrangler.jsonc's env.preview),
-# which never touches ilobrowser.com, or deploys with live.
-#
-# Only the deploy job reads the Cloudflare secrets: they're the GitHub environment ilobrowser.com's,
-# which only main and v* tags may use (docs/releasing.md). A caller has to pass both by name, or
-# they're empty here even in that environment's job, without an error (GitHub's "Reuse workflows").
-# With either missing, it deploys nothing: a red once SITE_DEPLOY is `live`, a notice before. A live
-# deploy also waits for that environment's SITE_DEPLOY variable to be `live`, so this repo deploys
-# ilobrowser.com only once the owner switches the old site repo's deploy off.
 name: Site
 
 on:
@@ -20,8 +7,6 @@ on:
         description: Deploy after the checks
         type: boolean
         default: false
-    # Named, never `secrets: inherit`, which would hand over every repository secret. They resolve
-    # only in the job that sets the environment, deploy, and check reads neither.
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -45,7 +30,6 @@ jobs:
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
     steps:
-      # A published release's event is on its tag, and the site deploys main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'release' && 'refs/heads/main' || github.sha }}
@@ -75,7 +59,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: ilobrowser.com
-    # One at a time, never cancelled half way.
     concurrency:
       group: site-deploy
       cancel-in-progress: false
@@ -89,7 +72,6 @@ jobs:
           LIVE: ${{ inputs.live }}
         run: |
           if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
-            # A live site that silently doesn't deploy reads as one that did (#3957).
             if [ "$SITE_DEPLOY" = live ]; then
               echo "::error::SITE_DEPLOY is live, but this job has no CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID: the ilobrowser.com environment needs both, and a workflow calling site.yml has to pass them (docs/releasing.md). Nothing is deployed."
               exit 1
@@ -118,13 +100,8 @@ jobs:
           persist-credentials: false
           sparse-checkout: site
 
-      # The changelog shows only published releases (site/src/changelog.ts). A list that can't be
-      # read, or is empty, fails the deploy, rather than one that would publish every dated entry.
-      # The home page's stars and contributors are asked for here too (site/tools/numbers.mjs),
-      # which keeps the committed ones when GitHub doesn't answer.
       - name: Releases and counts
         if: ${{ steps.switch.outputs.mode != 'none' }}
-        # The only step that holds the token, so Install and Build run with none, as with the secrets.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -140,7 +117,6 @@ jobs:
           echo "Published: $published" >> "$GITHUB_STEP_SUMMARY"
           node site/tools/numbers.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # Without the dependency cache, so the job that holds the token runs nothing another run wrote.
       - if: ${{ steps.switch.outputs.mode != 'none' }}
         uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
@@ -148,13 +124,11 @@ jobs:
           working-directory: site
           run-install: false
 
-      # wrangler too comes from the lockfile, hashes and all, not from the registry at deploy.
       - name: Install
         if: ${{ steps.switch.outputs.mode != 'none' }}
         working-directory: site
         run: vp install --frozen-lockfile
 
-      # Neither secret here: only the Deploy step's wrangler gets them, not the build's plugins.
       - name: Build
         if: ${{ steps.switch.outputs.mode != 'none' }}
         working-directory: site

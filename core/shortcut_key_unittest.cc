@@ -21,47 +21,37 @@ constexpr HeldKeys kAltShift = {.shift = true, .alt = true};
 constexpr HeldKeys kControlAltShift = {.shift = true, .control = true, .alt = true};
 constexpr HeldKeys kControlShiftCommand = {.shift = true, .control = true, .meta = true};
 constexpr HeldKeys kOption = {.alt = true};
-// Chrome's VKEY_OEM_4, the US layout's [ key, which is å on Danish.
 constexpr int kBracketKey = 0xDB;
-// Chrome's VKEY_PROCESSKEY, a key an input method takes, as a Japanese composition's are.
 constexpr int kProcessKey = 0xE5;
 
-// ⌃⇧2, Go to Pane 2, on a Mac page is named 2 whatever ⇧2 types: " on Danish and German, @ on
-// US, as GPUI names it from the UI (#3502).
 TEST(ShortcutKeyTest, ControlShiftDigitIsNamedByItsPlaceOnTheMac) {
   for (const char* typed : {"\"", "@"}) {
-    EXPECT_EQ(ShortcutKeyName(typed, '2', "", kControlShift, /*mac=*/true), "2") << typed;
+    EXPECT_EQ(ShortcutKeyName(typed, '2', "", kControlShift, true), "2") << typed;
   }
-  EXPECT_EQ(ShortcutKeyName("=", '0', "", kControlShift, /*mac=*/true), "0");
+  EXPECT_EQ(ShortcutKeyName("=", '0', "", kControlShift, true), "0");
 }
 
-// Off the Mac, Ctrl is ⌘, whose keys go by the Latin layout's key instead (latin_key), and ⌃ is
-// Alt, which already names the key by its place.
 TEST(ShortcutKeyTest, ControlShiftDigitOffTheMacIsWhatItTyped) {
-  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kControlShift, /*mac=*/false), "\"");
-  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kAltShift, /*mac=*/false), "2");
+  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kControlShift, false), "\"");
+  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kAltShift, false), "2");
 }
 
-// Keys that type, or that hold ⌘ too, are what the layout types, as before.
 TEST(ShortcutKeyTest, OtherKeysAreWhatTheyType) {
-  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kShift, /*mac=*/true), "\"");
-  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kControlShiftCommand, /*mac=*/true), "\"");
-  EXPECT_EQ(ShortcutKeyName("2", '2', "", {}, /*mac=*/true), "2");
-  EXPECT_EQ(ShortcutKeyName("A", 'A', "", kControlShift, /*mac=*/true), "A");
-  EXPECT_EQ(ShortcutKeyName("Å", kBracketKey, "", kControlShift, /*mac=*/true), "Å");
-  EXPECT_EQ(ShortcutKeyName("Process", kProcessKey, "", {}, /*mac=*/true), "Process");
-  EXPECT_EQ(ShortcutKeyName("Process", kProcessKey, "", kShift, /*mac=*/false), "Process");
+  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kShift, true), "\"");
+  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kControlShiftCommand, true), "\"");
+  EXPECT_EQ(ShortcutKeyName("2", '2', "", {}, true), "2");
+  EXPECT_EQ(ShortcutKeyName("A", 'A', "", kControlShift, true), "A");
+  EXPECT_EQ(ShortcutKeyName("Å", kBracketKey, "", kControlShift, true), "Å");
+  EXPECT_EQ(ShortcutKeyName("Process", kProcessKey, "", {}, true), "Process");
+  EXPECT_EQ(ShortcutKeyName("Process", kProcessKey, "", kShift, false), "Process");
 }
 
-// With ⌥ held, a letter's or digit's key is named by its place, as ⌥I types "ˆ".
 TEST(ShortcutKeyTest, OptionLetterOrDigitIsNamedByItsPlace) {
-  EXPECT_EQ(ShortcutKeyName("ˆ", 'I', "", kOption, /*mac=*/true), "I");
-  EXPECT_EQ(ShortcutKeyName("¡", '1', "", kOption, /*mac=*/true), "1");
-  EXPECT_EQ(ShortcutKeyName("“", kBracketKey, "", kOption, /*mac=*/true), "“");
+  EXPECT_EQ(ShortcutKeyName("ˆ", 'I', "", kOption, true), "I");
+  EXPECT_EQ(ShortcutKeyName("¡", '1', "", kOption, true), "1");
+  EXPECT_EQ(ShortcutKeyName("“", kBracketKey, "", kOption, true), "“");
 }
 
-// The split keys are held as GPUI's patches hold them in the UI: ⌃⇧ without ⌘ on the Mac, ⇧ with
-// one of Ctrl or Alt on Windows, where both are AltGr, and ⇧ with either on Linux.
 TEST(ShortcutKeyTest, SplitKeysAreHeldAsTheUiHoldsThem) {
   EXPECT_TRUE(SplitKeysHeld(kControlShift, KeysPlatform::kMac));
   EXPECT_TRUE(SplitKeysHeld(kControlAltShift, KeysPlatform::kMac));
@@ -85,15 +75,12 @@ TEST(ShortcutKeyTest, SplitKeysAreHeldAsTheUiHoldsThem) {
   }
 }
 
-// A line of core/split_keys_layouts.txt: a layout's base characters by the web's code for each
-// key's place, and the US place of the key each split key runs on, or "none".
 struct TableLayout {
   std::string name;
   LayoutKeys keys;
   std::vector<std::pair<char, std::string>> runs_on;
 };
 
-// The web's code for a US place the table names.
 std::string CodeAt(const std::string& place) {
   static const std::map<std::string, std::string> kCodes = {
       {"[", "BracketLeft"}, {"]", "BracketRight"}, {"-", "Minus"},
@@ -140,9 +127,6 @@ std::vector<TableLayout> ReadTable() {
   return layouts;
 }
 
-// Each layout in the table the app's tests read names a page's key as the UI does: the split key
-// runs on the key whose base character it is, else on the key at its US place, unless that types
-// another split key. A key that's a digit's, as French's 6 key typing -, is the split key's first.
 TEST(ShortcutKeyTest, SplitKeysRunOnTheKeysTheLayoutsTableSays) {
   const std::vector<TableLayout> table = ReadTable();
   ASSERT_GE(table.size(), 6u);
@@ -158,19 +142,16 @@ TEST(ShortcutKeyTest, SplitKeysRunOnTheKeysTheLayoutsTableSays) {
       if (place == "none") {
         continue;
       }
-      // Named so ahead of a digit's place and what the key types with ⇧, on the Mac and off it.
       const std::string named = SplitKeyName(CodeAt(place), layout);
       const int windows_key_code = place == "6" ? '6' : kBracketKey;
-      EXPECT_EQ(ShortcutKeyName("&", windows_key_code, named, kControlShift, /*mac=*/true), key)
+      EXPECT_EQ(ShortcutKeyName("&", windows_key_code, named, kControlShift, true), key)
           << line.name;
-      EXPECT_EQ(ShortcutKeyName("&", windows_key_code, named, kAltShift, /*mac=*/false), key)
+      EXPECT_EQ(ShortcutKeyName("&", windows_key_code, named, kAltShift, false), key)
           << line.name;
     }
   }
 }
 
-// Only the three keys change: a layout's other keys, and every key on a layout that couldn't be
-// read, are named as before.
 TEST(ShortcutKeyTest, OnlySplitKeysAreNamedByTheirLayout) {
   const SplitLayout danish(
       LayoutKeys({{"BracketLeft", "å"}, {"Slash", "-"}, {"KeyA", "a"}, {"Digit2", "2"}}));
@@ -184,8 +165,6 @@ TEST(ShortcutKeyTest, OnlySplitKeysAreNamedByTheirLayout) {
   }
 }
 
-// On Wayland and Windows the layout is compared with the one its table was made for: a change of
-// layout between two presses is seen on the second, and no press reads it again otherwise.
 TEST(ShortcutKeyTest, ALayoutChangedBetweenTwoPressesIsSeenOnTheSecond) {
   const LayoutKeys us({{"BracketLeft", "["}, {"BracketRight", "]"}, {"Minus", "-"}});
   const LayoutKeys danish({{"BracketLeft", "å"}, {"BracketRight", "¨"}, {"Slash", "-"}});
@@ -207,5 +186,5 @@ TEST(ShortcutKeyTest, ALayoutChangedBetweenTwoPressesIsSeenOnTheSecond) {
   EXPECT_EQ(reads, 3);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

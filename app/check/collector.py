@@ -1,11 +1,3 @@
-# A crash collector for the crash run, as Sentry's minidump endpoint takes reports: a multipart
-# POST whose upload_file_minidump part is the minidump, and whose sentry part says to keep no IP
-# address. It listens on a free port of 127.0.0.1, which it writes to the file it's given, and logs
-# each request on stdout: "report <bytes> <path>" for one it takes, then "annotations <names>", or
-# "refused <why>" for one it doesn't. It refuses everything under /refuse, as a collector that's
-# down does, and a report with an annotation that has any of the other words it's given, such as
-# the profile's folder.
-# Usage: collector.py <port file> [word]...
 import email.parser
 import email.policy
 import http.server
@@ -18,8 +10,6 @@ CRASHPAD_INFO = 0x43500001
 
 
 def annotations(minidump):
-    """Crashpad's annotations in a minidump, as (name, value) pairs: the process's simple ones,
-    and each module's list, simple and objects (minidump_extensions.h)."""
 
     def u32(at):
         return struct.unpack_from("<I", minidump, at)[0]
@@ -67,7 +57,6 @@ class Collector(http.server.BaseHTTPRequestHandler):
     def refusal(self, body):
         if self.path.startswith("/refuse"):
             return "as asked"
-        # A report goes without the user's cookies.
         if "Cookie" in self.headers:
             return "a cookie"
         message = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
@@ -100,8 +89,6 @@ class Collector(http.server.BaseHTTPRequestHandler):
         pass
 
 
-# TCPServer, as site.sh's server binds: HTTPServer's bind looks 127.0.0.1's name up, 35 s
-# on the hosted Mac (#2022). Imported, it only reads annotations, as tools/flatpak-crashes.sh does.
 if __name__ == "__main__":
     server = socketserver.TCPServer(("127.0.0.1", 0), Collector)
     with open(sys.argv[1], "w", encoding="utf-8") as port:

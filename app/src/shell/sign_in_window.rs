@@ -1,13 +1,3 @@
-//! An assistant's sign-in window (#4497): the shape of Chrome's pop-up window for a page's
-//! window.open() with features, as Chrome and Arc open a sign-in's. One page, no sidebar and no
-//! buttons: the header's row with the window buttons and the window's title, then the page's whole
-//! address after its lock, which the user can select to check the site but not edit, then the
-//! page. It's a Little ilo window's shell, which has one page and no sidebar already, less what
-//! Little ilo adds: its bar, its Space's look, ⌘O and its command bar.
-//!
-//! The window is the user's alone: no agent opens one or sees it in a list of tabs, its page is in
-//! the user's own profile, and no log line names its address (`agents::sign_in::quiet`).
-
 use gpui::{Context, FontWeight, SharedString, div, point, prelude::*, px, size, svg};
 
 use super::{
@@ -20,21 +10,14 @@ use crate::selectable::Selection;
 use crate::tokens::shell::{NAV_SIZE, NAV_TOP, SIDEBAR_BUTTON_X, SIGN_IN_BAR};
 use crate::tokens::text;
 
-/// The gap between the lock and the address (ours, the URL field's buttons' inset each side).
 const LOCK_GAP: f32 = 6.;
 
-/// What a sign-in window has of its own, in its Little ilo shell.
 pub(super) struct SignIn {
-    /// The window's title, whatever its page calls itself (SI3).
     pub(super) title: SharedString,
-    /// The address's selection, and its ⌘C.
     pub(super) selection: Selection,
 }
 
 impl Shell {
-    /// A sign-in window's shell: it shows `space`, the window's own, holding its page in
-    /// `profile`, the user's. It hears nothing of the other Spaces' tabs, the favorites or the
-    /// Library, and takes no Space's look.
     pub fn sign_in_window(
         browser: std::rc::Rc<dyn super::browser::Browser>,
         space: u64,
@@ -42,7 +25,6 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut shell = Self::little_window(browser, space, 0, profile, None, cx);
-        // A press in the address takes the keyboard from the page, for ⌘C.
         let selection = Selection::new(cx);
         let keys = cx.weak_entity();
         selection.on_press(move |_, cx| {
@@ -59,18 +41,15 @@ impl Shell {
         shell
     }
 
-    /// The sign-in window's title, or None for any other window.
     pub fn sign_in_title(&self) -> Option<SharedString> {
         let little = self.little.as_ref()?;
         little.sign_in.as_ref().map(|sign_in| sign_in.title.clone())
     }
 
-    /// Whether this is a sign-in window.
     pub(super) fn is_sign_in(&self) -> bool {
         (self.little.as_ref()).is_some_and(|little| little.sign_in.is_some())
     }
 
-    /// Titles the sign-in window, its row and the window's own title, which the platform lists.
     pub fn set_sign_in_title(&mut self, title: SharedString, cx: &mut Context<Self>) {
         let Some(sign_in) = (self.little.as_mut()).and_then(|little| little.sign_in.as_mut())
         else {
@@ -81,15 +60,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// The window's row and its address, over the window's material. None while the page is full
-    /// screen.
     pub(super) fn sign_in_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let sign_in = self.little.as_ref()?.sign_in.as_ref()?;
         if self.page_fullscreen {
             return None;
         }
         let url = self.url(self.selected);
-        // The title in the row's middle, as a title bar's is, clear of the window buttons.
         let title = div()
             .id("sign-in-title")
             .absolute()
@@ -104,8 +80,6 @@ impl Shell {
             .font_weight(FontWeight::MEDIUM)
             .text_color(self.palette.text(TITLE))
             .child(div().min_w(px(0.)).truncate().child(sign_in.title.clone()));
-        // A page served without TLS, as a CLI's own callback on this computer is, has the lock
-        // open, as Chrome's address says it isn't private.
         let lock = match url.starts_with("https://") {
             true => "icons/lock.svg",
             false => "icons/lock-open.svg",
@@ -116,7 +90,6 @@ impl Shell {
             point(px(PLATE_INSET), px(URL_FIELD_TOP)),
             size(width, px(URL_FIELD_HEIGHT)),
         );
-        // The URL field's plate and line, which takes no click: nothing here edits the address.
         let address = div()
             .id("sign-in-address")
             .absolute()
@@ -170,9 +143,6 @@ impl Shell {
     }
 }
 
-/// Whether a sign-in window runs `command`: it has one page whose address can't be edited, so of
-/// a Little ilo window's commands only those on the page itself and the windows, as Chrome's pop-up
-/// window has. ⌘W closes it, which cancels the sign-in.
 pub(super) fn sign_in_runs(command: Command) -> bool {
     matches!(
         command,

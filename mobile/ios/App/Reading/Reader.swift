@@ -1,7 +1,6 @@
 import ImageIO
 import SwiftUI
 
-/// The Reader over its page, risen from the foot of the screen.
 struct ReaderCover: View {
   let tab: WebTab
 
@@ -19,7 +18,6 @@ struct ReaderCover: View {
   }
 }
 
-/// The steps of the Reader's text size, as a share of the size it's set in.
 nonisolated enum ReaderSize {
   static let steps: [Double] = [0.85, 1, 1.15, 1.3, 1.5, 1.75]
   static let standard = 1
@@ -29,8 +27,6 @@ nonisolated enum ReaderSize {
   }
 }
 
-/// Just the article, in ilo's type and colours: what's read fills the screen, and the way out and
-/// the text's size are at its foot.
 private struct ReaderScreen: View {
   let reader: Reading.Reader
 
@@ -40,7 +36,6 @@ private struct ReaderScreen: View {
   @State private var position = ScrollPosition(idType: Int.self)
   @State private var isPlaced = false
 
-  /// The page's place is the Reader's: it opens at the block that was at the page's top.
   private var opening: Int? {
     let blocks = reader.article.blocks
     guard let start = reader.start, let block = blocks.first(where: { $0.id >= start }), block.id != blocks.first?.id else { return nil }
@@ -53,16 +48,12 @@ private struct ReaderScreen: View {
     GeometryReader { safe in
       ScrollViewReader { scroll in
         ScrollView {
-          // A lazy stack: a long page's rows are made, and its pictures fetched, as they come
-          // on screen.
           LazyVStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
               Text(article.title)
                 .scaled(28 * scale, .bold, relativeTo: .title)
                 .lineSpacing(2)
               VStack(alignment: .leading, spacing: 3) {
-                // The site's real name stands first and alone, in a style of its own: what a page
-                // says of who wrote it is never read as where the page is.
                 Text(Site.name(of: article.url))
                   .scaled(14 * scale, .semibold, relativeTo: .footnote)
                   .foregroundStyle(palette.text.opacity(0.85))
@@ -85,8 +76,6 @@ private struct ReaderScreen: View {
                 .column()
                 .id(block.id)
                 .onAppear {
-                  // A lazy stack guesses the heights of rows it hasn't made, so the first move
-                  // lands near the block: once the block is there, the second lands on it.
                   guard block.id == opening, !isPlaced else { return }
                   isPlaced = true
                   Task { scroll.scrollTo(block.id, anchor: .top) }
@@ -107,7 +96,6 @@ private struct ReaderScreen: View {
         reading.follow(url)
         return .handled
       })
-      // The clock and the battery keep a ground of their own, so no line of text runs under them.
       .overlay(alignment: .top) {
         palette.overlay
           .frame(height: safe.safeAreaInsets.top)
@@ -138,15 +126,12 @@ private struct ReaderScreen: View {
     .accessibilityAction(.escape) { reading.closeReader(at: place) }
   }
 
-  /// The block at the Reader's top, for the page to go to: under the title, the article's first.
   private var place: Int? {
     position.viewID(type: Int.self).flatMap { $0 >= 0 ? $0 : reader.article.blocks.first?.id }
   }
 }
 
 extension View {
-  /// The Reader's column: a line's comfortable measure, in the middle of a wide screen. Each row
-  /// carries its own margins, so the row the Reader scrolls to spans the screen.
   fileprivate func column() -> some View {
     padding(.horizontal, 24)
       .frame(maxWidth: 680, alignment: .leading)
@@ -222,7 +207,6 @@ private struct ReaderBlock: View {
   }
 }
 
-/// A picture of the article, fetched when its row comes on screen.
 private struct ReaderPicture: View {
   let source: URL
   let aspect: Double?
@@ -243,7 +227,6 @@ private struct ReaderPicture: View {
           .fill(palette.plate)
           .aspectRatio(aspect ?? 1.6, contentMode: .fit)
       }
-      // A picture that won't come leaves no hole.
     }
     .task(id: source) {
       guard picture == nil else { return }
@@ -257,9 +240,6 @@ private struct ReaderPicture: View {
   }
 }
 
-/// The Reader's pictures, which the app fetches itself, outside the page. They're asked for
-/// through one session that sends and keeps no cookies and writes nothing to disk, so a picture's
-/// server learns only that the picture was asked for again.
 final class ReaderPictures {
   static let shared = ReaderPictures()
 
@@ -281,7 +261,6 @@ final class ReaderPictures {
   }
 
   private let session = URLSession(configuration: configuration)
-  /// The pictures of the article being read, so a row that comes back on screen has its own.
   private let held = NSCache<NSURL, UIImage>()
 
   init() {
@@ -297,7 +276,6 @@ final class ReaderPictures {
     return picture
   }
 
-  /// The picture no bigger than a phone's screen shows it, so a camera's original isn't held whole.
   @concurrent private nonisolated static func decode(_ data: Data) async -> UIImage? {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -312,7 +290,6 @@ final class ReaderPictures {
 }
 
 extension Article.Block {
-  /// The block's words with its links in place.
   nonisolated var attributed: AttributedString {
     var out = AttributedString(text)
     let units = text.utf16

@@ -46,48 +46,24 @@ HEADER = re.compile(r"\.(h|hh|hpp|inc|def|ipp)$")
 CLANG = "third_party/llvm-build/Release+Asserts"
 OUT = "out/Release"
 LINUX_OUT = "out/Default"
-# A check's exit when the pack can't stand for the engine: on Linux for a full compile instead, on
-# the Mac as needing a newer pack (#4347).
 FALL_BACK = 3
-# Packed whole, whatever their names: libc++'s headers have none, and clang's are its own.
 WHOLE = [
     "third_party/libc++/src/include",
     "third_party/libc++abi/src/include",
     "buildtools/third_party/libc++",
     CLANG + "/lib/clang",
 ]
-# A file the core's flags name.
 FLAG_FILES = ["build/config/warning_suppression.txt"]
-# The build's outputs other than gen/, and LLVM's own sources. The core, a link to the checkout's,
-# isn't walked.
 SKIP = {"out", "third_party/llvm-build", "third_party/llvm", ".git"}
-# Microsoft's sources in the Windows tree, which ungoogled-chromium-windows downloads (prepare.sh).
 MICROSOFT = {
     "third_party/microsoft_dxheaders",
     "third_party/microsoft_webauthn",
     "third_party/microsoft_multimedia_redirection",
 }
-# The directories of Microsoft's toolchain and SDK, as the toolchain's zip lays them out, and the
-# vs_files and win_sdk Chromium's own scripts unpack them into. A packed name with one as a part is
-# a copy of Microsoft's files inside the tree, so it stops the Windows pack, as does a name under
-# any third_party/microsoft_* dir. Matched without case, as the toolchain's mount is
-# case-insensitive.
-# Chromium's own checked-in files of Microsoft origin elsewhere in its public tree, such as
-# third_party/win_build_output and third_party/wtl, are Chromium's to ship and stay: this is the
-# toolchain's layout, not a list of every Microsoft file, so it isn't widened by guess. MSVC counts
-# only under VC/Tools, where the toolchain has it: dav1d and libusb have msvc/ dirs of their own.
 TOOLCHAIN_PARTS = ["windows kits", "vc/tools", "win_sdk", "vs_files", "dia sdk"]
-# What a Windows check reads from Chromium's tree besides headers: clang's revision, whose Windows
-# package it compiles with, and the SDK the build was made with, which it names beside the runner's.
 WINDOWS_FILES = ["tools/clang/scripts/update.py", "build/vs_toolchain.py"]
-# The core's files when the engine was built, in the build's out dir, so a check can tell the ones
-# a branch adds.
 CORE_FILES = "core-files.txt"
-# Where the Windows pack's build files say Microsoft's toolchain was. Nothing is there, and a
-# check's compiler takes the runner's own from Visual Studio's environment.
 NO_TOOLCHAIN = "/windows-toolchain"
-# What an engine patch changes that the build turns into headers in gen/, which the pack holds only
-# as the engine generated them.
 GENERATES = re.compile(r"\.(mojom|proto|pdl|idl|json5|gni?)$|(^|/)BUILD\.gn$")
 
 
@@ -106,7 +82,6 @@ def pack(src, archive, out=OUT, toolchain=None, linux=False):
     names = list(files_under(src, ".", is_header, (SKIP | MICROSOFT) if windows else SKIP))
     names += files_under(src, out + "/gen", is_header)
     for d in WHOLE:
-        # Chromium's Windows package of clang brings its own headers.
         if not (windows and d.startswith(CLANG)):
             names += files_under(src, d)
     names += FLAG_FILES
@@ -115,7 +90,6 @@ def pack(src, archive, out=OUT, toolchain=None, linux=False):
     if windows:
         names += WINDOWS_FILES
     else:
-        # clang++, the link to clang, and the link's binary, clang-<major>.
         clang_bin = os.path.join(CLANG, "bin")
         names += [
             os.path.join(clang_bin, f)
@@ -124,9 +98,6 @@ def pack(src, archive, out=OUT, toolchain=None, linux=False):
         ]
     names += files_under(src, out + "/obj/browser_core", lambda f: f.endswith(".ninja"))
     names.append(out + "/args.gn")
-    # Under src, as files_under takes it: src joined again found nothing when src was relative, as
-    # the engine's build gives it, so every core file read as one a branch adds (#2782). An empty
-    # list would do that again, so it stops the pack.
     core_files = [os.path.relpath(p, "browser_core") for p in files_under(src, "browser_core")]
     if not core_files:
         sys.exit("No core files in the tree's browser_core.")
@@ -139,13 +110,9 @@ def pack(src, archive, out=OUT, toolchain=None, linux=False):
         written.update(scrubbed(src, out, toolchain, names))
     names = sorted(set(names) - set(written))
     zstd = subprocess.Popen(["zstd", "-10", "-T0", "-q", "-o", archive], stdin=subprocess.PIPE)
-    # A Windows checker's tar can't always make a link, and each one here leads to a file in the
-    # tree (in_tree), so that file goes in in its place.
     with tarfile.open(fileobj=zstd.stdin, mode="w|", dereference=windows) as t:
         for name in names:
             path = os.path.join(src, name)
-            # A link by the machine's path leads to a file in the tree (in_tree), which goes in in
-            # its place, as the path would name the machine.
             if linux and os.path.islink(path) and os.path.isabs(os.readlink(path)):
                 path = os.path.realpath(path)
             t.add(path, arcname="src/" + name, recursive=False, filter=anonymous)
@@ -160,15 +127,12 @@ def pack(src, archive, out=OUT, toolchain=None, linux=False):
 
 
 def anonymous(info):
-    """A packed file's entry without the build machine's account, which a tar names by default, as
-    the pack is public."""
     info.uid = info.gid = 0
     info.uname = info.gname = ""
     return info
 
 
 def flag_files(src, out):
-    """The tree's files the core's compile flags name, such as Linux's CFI ignore list."""
     found = set()
     for name in files_under(src, out + "/obj/browser_core", lambda f: f.endswith(".ninja")):
         for line in open(os.path.join(src, name)):
@@ -182,8 +146,6 @@ def flag_files(src, out):
 
 
 def in_tree(src, toolchain, names):
-    """|names| less those whose real path is outside the tree, such as in Microsoft's toolchain:
-    those aren't Chromium's to pack. A compile that needs one fails the check, as missing."""
     root = os.path.realpath(src)
     kept = os.path.realpath(toolchain) + os.sep if toolchain else None
     inside = [
@@ -198,8 +160,6 @@ def in_tree(src, toolchain, names):
 
 
 def not_microsoft(names):
-    """Stops the pack where a packed name is in a copy of Microsoft's toolchain or SDK, or under a
-    third_party/microsoft_* dir. Its message names a packed file only."""
     found = [
         name
         for name in names
@@ -215,17 +175,12 @@ def not_microsoft(names):
 
 
 def scrubbed(src, out, toolchain, names):
-    """A Windows or Linux pack's build files with the build machine's paths rewritten, by name.
-    Stops the pack where one still names the machine after the rewrite. Its message names a packed
-    file only, as the job's log is public."""
     root = os.path.realpath(src)
     paths = {os.path.abspath(src): "../..", root: "../.."}
     if toolchain:
         for path in [os.path.abspath(toolchain), os.path.realpath(toolchain)]:
             paths[path] = NO_TOOLCHAIN
-    # Longest first, so the tree's path goes before a path that holds it.
     rewrites = sorted(paths.items(), key=lambda kv: -len(kv[0]))
-    # A home of / would be in every file, and names nothing.
     machine = [
         m.encode()
         for m in [
@@ -235,7 +190,6 @@ def scrubbed(src, out, toolchain, names):
         ]
         if m.strip("/")
     ]
-    # The core's build files, and any header the build generated that names the tree.
     rewritten = [n for n in names if n == os.path.join(out, "args.gn") or n.endswith(".ninja")]
     rewritten += [n for n in names if n.startswith(out + "/gen/")]
     written, named = {}, []
@@ -259,11 +213,9 @@ def scrubbed(src, out, toolchain, names):
 
 
 def compiles(out_dir, tests=False):
-    """Each core source the engine compiled, as (source, rule, its target's variables, target)."""
     found = []
     core = os.path.join(out_dir, "obj/browser_core")
     for name in sorted(os.listdir(core)):
-        # The tests' target is in the build files, and only the Linux engine builds it.
         if not name.endswith(".ninja") or (name.endswith("_unittests.ninja") and not tests):
             continue
         variables, builds = {}, []
@@ -282,7 +234,6 @@ def compiles(out_dir, tests=False):
 def command(clang, rule, variables, source):
     keys = ["defines", "include_dirs", "framework_dirs", "cflags"]
     keys.append("cflags_cc" if rule == "cxx" else "cflags_objcc")
-    # The PGO profile and the crash folder are for code generation, which a syntax check skips.
     args = [
         a
         for a in shlex.split(" ".join(variables.get(k, "") for k in keys))
@@ -298,8 +249,6 @@ def xcrun(*args):
 
 
 def series(engine, major, mac=True):
-    """The Mac's series for a Chromium major, or with mac False another OS's, as tree.sh's
-    series_for gives it."""
     names = []
     for line in open(os.path.join(engine, "series")):
         if line.startswith("#") or not line.split():
@@ -316,7 +265,6 @@ def series(engine, major, mac=True):
 
 
 def sections(text):
-    """A patch's file sections, as (the file, the section's text)."""
     found, path, lines = [], None, text.splitlines(keepends=True)
     for i, line in enumerate(lines):
         if line.startswith("--- ") and i + 1 < len(lines) and lines[i + 1].startswith("+++ "):
@@ -331,12 +279,6 @@ def sections(text):
 
 
 def engine_patches(src, checkout, built, mac=True):
-    """Brings the pack's headers from the series the engine was built with to the branch's: the
-    headers' part of each patch from the first that differs is taken out, last first, and the
-    branch's from there are put in. Returns the summary's lines, an error when one can't be, and
-    the patches, the branch's or the engine's, whose change to what the engine generates headers
-    from differs between the two, which the pack can't follow. A patch renamed with the same change
-    to them, or the series's changes to them in another order, is no difference."""
     pins = open(os.path.join(checkout, "engine/pins.ini")).read()
     major = int(re.search(r"^\s*version\s*=\s*(\d+)\.", pins, re.M).group(1))
 
@@ -350,7 +292,6 @@ def engine_patches(src, checkout, built, mac=True):
         return out
 
     had, wants = headers(built), headers(os.path.join(checkout, "engine"))
-    # What the build generates from, where it differs from the engine's: the pack can't follow it.
     generated = {name: g for name, _, g in had}
     wanted = {name: g for name, _, g in wants}
 
@@ -389,7 +330,6 @@ def engine_patches(src, checkout, built, mac=True):
                 "doesn't apply to the packed engine's headers, so the core can't be checked here "
                 f"until {'a Mac' if mac else 'an'} engine with it is built."
             ), unpacked
-    # The patches that differ, without those taken out only to go back in after them.
     out = [name for name, text in had[first:] if (name, text) not in wants]
     put = [name for name, text in wants[first:] if (name, text) not in had]
     if out:
@@ -415,8 +355,6 @@ def check(pack_dir, checkout, built=None, linux=False):
     engine_lines, error, unpacked = (
         engine_patches(src, checkout, built, mac=not linux) if built else ([], None, [])
     )
-    # Where the pack can't stand for the engine, a tree of the branch's own can, which Core on Linux
-    # prepares instead.
     if linux and (error or unpacked):
         instead = "So the core is compiled in a tree of this branch's own instead."
         print(f"::notice::{error or engine_lines[-1]} {instead}")
@@ -426,8 +364,6 @@ def check(pack_dir, checkout, built=None, linux=False):
         print(f"::error::{error}")
         summary("\n\n".join([*engine_lines, error]))
         return 1
-    # The Mac has no tree to compile in instead, and a check on headers the branch's patches would
-    # generate otherwise means nothing, so it fails as needing a newer pack (#4347).
     if unpacked:
         gap = (
             f"{engine_lines[-1]} So this branch's core needs a newer pack from an engine with them."
@@ -439,7 +375,6 @@ def check(pack_dir, checkout, built=None, linux=False):
     core = os.path.join(os.path.abspath(checkout), "core")
     if not os.path.lexists(os.path.join(src, "browser_core")):
         os.symlink(core, os.path.join(src, "browser_core"))
-    # The runner's SDK, where the build had its own. Linux's sysroot is packed.
     if not linux:
         ninja = open(os.path.join(out_dir, "obj/browser_core/browser_core.ninja")).read()
         sysroot = re.search(r"-isysroot (\S+)", ninja).group(1)
@@ -456,10 +391,6 @@ def check(pack_dir, checkout, built=None, linux=False):
     built = compiles(out_dir, tests=linux)
     jobs = [job for job in built if os.path.exists(os.path.join(core, job[0]))]
     gone = [job[0] for job in built if not os.path.exists(os.path.join(core, job[0]))]
-    # A file the branch adds is checked with the core's flags if it's this OS's or portable: on the
-    # Mac a .mm, or a .cc outside platform/, where the core keeps each OS's own, and on Linux a .cc
-    # outside platform/ or in platform/linux/. One elsewhere in platform/ may be another OS's, which
-    # Core on Linux and Windows compile.
     before = set(open(os.path.join(out_dir, CORE_FILES)).read().splitlines())
     sources = (".cc",) if linux else (".mm", ".cc")
     added = [
@@ -487,10 +418,6 @@ def check(pack_dir, checkout, built=None, linux=False):
 
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         results = list(pool.map(run, jobs))
-        # A file whose target's packed flags find no header it includes may be in a target the
-        # branch gave a new dependency, which the packed engine's build files don't have yet
-        # (#3868). It's checked again with the core's flags, as a file the branch adds is, and fails
-        # only if that fails too: a header the pack doesn't hold still fails.
         again = [
             (source, rule, core_flags, "")
             for (source, code, err), (_, rule, _, target) in zip(results, jobs)
@@ -542,12 +469,10 @@ def check(pack_dir, checkout, built=None, linux=False):
     return 1 if failed else 0
 
 
-# A compile error's line, as (file, line, column, message).
 ERROR = r"^(\S+?):(\d+):(\d+): (?:fatal )?error: (.*)$"
 
 
 def missing_headers_only(err):
-    """Whether each of a compile's errors is a header not found."""
     errors = [m.group(4) for m in re.finditer(ERROR, err, re.M)]
     return bool(errors) and all(re.fullmatch(r"'[^']+' file not found", e) for e in errors)
 

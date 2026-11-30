@@ -1,7 +1,3 @@
-# Fails a branch or pull request with a commit that has no Signed-off-by line, the Developer
-# Certificate of Origin's sign-off (CONTRIBUTING.md#sign-off), a line crediting an AI tool, or a
-# title that isn't a conventional commit (#3392). It reads commit messages through the API, so it
-# never checks out or runs the pull request's code.
 name: DCO
 
 on:
@@ -14,7 +10,6 @@ permissions: {}
 jobs:
   sign-off:
     name: Sign-off
-    # A pull request from a branch here already ran on its push.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -34,7 +29,6 @@ jobs:
                 per_page: 100,
               });
             } else {
-              // The commits on the branch that main doesn't have.
               const basehead = `${context.payload.repository.default_branch}...${context.sha}`;
               commits = [];
               for (let page = 1; ; page++) {
@@ -46,13 +40,8 @@ jobs:
               }
             }
 
-            // A merge commit, such as GitHub's Update branch makes, brings in commits checked on
-            // their own.
             const own = commits.filter((c) => c.parents.length < 2);
             const signedOff = /^Signed-off-by: \S.* <[^<>\s]+@[^<>\s]+>\s*$/m;
-            // A tool's Co-Authored-By is told by what only a tool has: its maker's address, a bot's
-            // GitHub address, or a name that is the tool's own fixed trailer. A person called
-            // Claude or Devin, with an address of their own, passes.
             const coAuthor = /^co-authored-by:\s*([^<]*?)\s*(?:<([^<>\s]*)>)?\s*$/i;
             const toolAddress =
               /@(?:[\w-]+\.)*(?:anthropic\.com|openai\.com|cursor\.com|cognition\.ai)$|^(?:\d+\+)?(?:copilot|[\w-]+\[bot\])@users\.noreply\.github\.com$/i;
@@ -62,11 +51,7 @@ jobs:
               const m = coAuthor.exec(l);
               return m !== null && (toolAddress.test(m[2] || "") || toolName.test(m[1]));
             };
-            // Nobody signs as generated, so any tool's name there will do.
             const generated = /^\W*generated (with|by)\b.*\b(claude|anthropic|openai|codex|copilot|cursor|chatgpt|gpt|gemini|devin)\b/i;
-            // The template's types, and check and spike, which main uses; a diag or wip commit
-            // stays on a probe branch. Revert " and Reapply " are git's own titles for a revert and
-            // for the revert of a revert, which a batch's history keeps (#3857).
             const title =
               /^((feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|check|spike)(\([^()]+\))?!?: \S|Revert "|Reapply ")/;
             const rules = [

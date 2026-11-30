@@ -1,7 +1,3 @@
-//! A Board's name stays out of the log (#3094): a window on a host that records what the shell
-//! asks of the core, with the core's reports of a tab's page and title played as the app's
-//! callbacks take them (tabs.rs), in each order they can come, and the lines written read back.
-
 use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
@@ -14,7 +10,6 @@ const NAME: &str = "kitchen shelves";
 const BOARD: &str = "chrome://board/0123456789abcdef0123456789abcdef";
 const OTHER_BOARD: &str = "chrome://board/fedcba9876543210fedcba9876543210";
 
-/// A window showing Space 1, with `today` as its Today tabs and none shown.
 fn shell<'a>(
     cx: &'a mut TestAppContext,
     today: &[u64],
@@ -39,7 +34,6 @@ fn shell<'a>(
     (shell, cx)
 }
 
-/// The core reports `tab`'s page at `url`, as tab_state_changed takes it.
 fn page(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64, url: &str) {
     title_log::page(tab, url);
     let page = Page {
@@ -50,7 +44,6 @@ fn page(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64, url: &str) 
     cx.run_until_parked();
 }
 
-/// The core reports `tab`'s title, as tab_title_changed takes it.
 fn title(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64, title: &str) {
     title_log::title(tab, title);
     let title = title.to_string().into();
@@ -63,7 +56,6 @@ fn show(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64) {
     cx.run_until_parked();
 }
 
-/// The lines written since the last read, none of them with the Board's name.
 fn written() -> Vec<String> {
     let written = title_log::take_written();
     for line in &written {
@@ -98,8 +90,6 @@ fn a_new_board_named_while_open_is_logged_as_a_board(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_title_before_its_page_waits_for_the_page(cx: &mut TestAppContext) {
-    // A Board restored at launch, or reopened from the archive or Recently Closed: a new tab whose
-    // name comes before its page, shown at once.
     let (shell, cx) = shell(cx, &[6]);
     title(&shell, cx, 6, NAME);
     show(&shell, cx, 6);
@@ -108,7 +98,6 @@ fn a_title_before_its_page_waits_for_the_page(cx: &mut TestAppContext) {
         Vec::<String>::new(),
         "a line came before the tab's page"
     );
-    // An empty page tells nothing yet.
     page(&shell, cx, 6, "");
     assert_eq!(
         written(),
@@ -132,7 +121,6 @@ fn a_tab_that_leaves_a_board_logs_its_pages_but_not_the_name(cx: &mut TestAppCon
     page(&shell, cx, 7, "https://example.com/");
     title(&shell, cx, 7, "Example Domain");
     assert!(written().contains(&titled(7, "Example Domain")));
-    // Its name, which it keeps on a page, is still the Board's.
     title(&shell, cx, 7, NAME);
     assert!(written().contains(&titled(7, A_BOARD)));
     page(&shell, cx, 7, OTHER_BOARD);

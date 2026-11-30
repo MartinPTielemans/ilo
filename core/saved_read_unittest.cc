@@ -43,7 +43,6 @@ using ::testing::HasSubstr;
 
 constexpr char kClosed[] = "The profile closed before it answered.";
 
-// What the read sends, on a loader factory that records each request.
 class SavedReadRequestTest : public testing::Test {
  protected:
   static void SetUpTestSuite() { StartMojoOnceForTesting(); }
@@ -117,7 +116,6 @@ TEST_F(SavedReadRequestTest, ARefusalSendsNothingAndAnswersFromATaskOfItsOwn) {
   EXPECT_TRUE(sent_.empty());
 }
 
-// The profile's going (profile_reads.cc's OnProfileWillBeDestroyed) ends its reads so.
 TEST_F(SavedReadRequestTest, AReadUnderWayWhenItsProfileGoesEndsOnceAndHearsNothingAfter) {
   const GURL url("https://www.example.test/slow");
   std::vector<SavedReadAnswer> answers;
@@ -136,18 +134,15 @@ TEST_F(SavedReadRequestTest, AReadUnderWayWhenItsProfileGoesEndsOnceAndHearsNoth
   EXPECT_EQ(answers[0].status, 0);
   EXPECT_EQ(reads_->Reading(), 0u);
 
-  // The site answering late reaches no one.
   factory_.AddResponse(url.spec(), "late");
   task_environment_.RunUntilIdle();
   EXPECT_EQ(answers.size(), 1u);
 
-  // Nor once the profile's reads are gone.
   reads_.reset();
   task_environment_.RunUntilIdle();
   EXPECT_EQ(answers.size(), 1u);
 }
 
-// At the quit the reads go with no answer, as the app may have let go of what waits for them.
 TEST_F(SavedReadRequestTest, AReadUnderWayWhenItsReadsGoIsNeverAnswered) {
   const GURL url("https://www.example.test/slow");
   bool answered = false;
@@ -161,7 +156,6 @@ TEST_F(SavedReadRequestTest, AReadUnderWayWhenItsReadsGoIsNeverAnswered) {
   EXPECT_FALSE(answered);
 }
 
-// The read on a network service and context of its own, against a site on this machine.
 class SavedReadNetworkTest : public testing::Test {
  protected:
   static void SetUpTestSuite() { StartMojoOnceForTesting(); }
@@ -193,7 +187,6 @@ class SavedReadNetworkTest : public testing::Test {
     params->is_trusted = true;
     context_->CreateURLLoaderFactory(factory_.BindNewPipeAndPassReceiver(), std::move(params));
 
-    // Another origin: the same host on another port.
     other_.RegisterRequestHandler(base::BindLambdaForTesting(
         [this](const net::test_server::HttpRequest&)
             -> std::unique_ptr<net::test_server::HttpResponse> {
@@ -218,7 +211,6 @@ class SavedReadNetworkTest : public testing::Test {
     auto response = std::make_unique<net::test_server::BasicHttpResponse>();
     response->set_content_type("text/plain");
     if (path == "/sign-in") {
-      // A same-site Strict cookie and one in the site's own partition, as a session would set.
       response->AddCustomHeader("Set-Cookie", "strict=1; Secure; SameSite=Strict; Path=/");
       response->AddCustomHeader("Set-Cookie",
                                 "parted=2; Secure; SameSite=None; Partitioned; Path=/");
@@ -256,7 +248,6 @@ class SavedReadNetworkTest : public testing::Test {
   std::unique_ptr<network::mojom::NetworkContextClient> client_;
   mojo::Remote<network::mojom::NetworkContext> context_;
   mojo::Remote<network::mojom::URLLoaderFactory> factory_;
-  // HTTPS, as a Secure or Partitioned cookie needs, on the fake verifier.
   net::EmbeddedTestServer site_{net::EmbeddedTestServer::TYPE_HTTPS};
   net::EmbeddedTestServer other_{net::EmbeddedTestServer::TYPE_HTTPS};
   std::atomic<int> other_asked_{0};
@@ -305,5 +296,5 @@ TEST_F(SavedReadNetworkTest, ASiteThatNeverAnswersEndsAtItsTime) {
   EXPECT_FALSE(answer.cut);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

@@ -50,10 +50,8 @@ namespace browser_core {
 
 namespace {
 
-// Ours: Arc's limit isn't known. Chrome's history keeps downloads without end.
 constexpr size_t kMaxListed = 500;
 
-// The id the app knows a download by, kept on it.
 struct DownloadId : base::SupportsUserData::Data {
   static constexpr char kKey[] = "browser_core::DownloadId";
   bc_id id = NewId();
@@ -69,7 +67,6 @@ bc_id IdOf(download::DownloadItem* item) {
   return data->id;
 }
 
-// The profile a download is of, its private session's for a private one.
 Profile* ProfileOf(download::DownloadItem* item) {
   return Profile::FromBrowserContext(content::DownloadItemUtils::GetBrowserContext(item));
 }
@@ -89,22 +86,18 @@ int StateOf(const download::DownloadItem& item) {
 
 class Downloads : public download::AllDownloadItemNotifier::Observer {
  public:
-  // Adds |profile|'s downloads to the list, or its private session's, once.
   void Observe(Profile* profile) {
     content::DownloadManager* manager = profile->GetDownloadManager();
     if (std::ranges::any_of(notifiers_,
                             [manager](const auto& each) { return each->GetManager() == manager; })) {
       return;
     }
-    // Made here, as it tells of a manager that has read the history at once.
     notifiers_.push_back(
         std::make_unique<download::AllDownloadItemNotifier>(manager, this));
     Changed();
     ScheduleAutoArchive();
   }
 
-  // The ones Chrome's downloads page lists, of every profile the core uses and of their private
-  // sessions while they run, newest first.
   std::vector<download::DownloadItem*> Listed() {
     std::vector<download::DownloadItem*> listed;
     for (const auto& notifier : notifiers_) {
@@ -140,7 +133,6 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
     return nullptr;
   }
 
-  // Of every download, as one held for an agent may not be listed yet, before its file is named.
   download::DownloadItem* FindAny(bc_id id) {
     for (const auto& notifier : notifiers_) {
       content::DownloadManager* manager = notifier->GetManager();
@@ -158,13 +150,10 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
   }
 
  private:
-  // download::AllDownloadItemNotifier::Observer:
-  // The history read, its ended downloads wait to leave the list.
   void OnManagerInitialized(content::DownloadManager* manager) override {
     Changed();
     ScheduleAutoArchive();
   }
-  // A deleted profile's downloads leave the list.
   void OnManagerGoingDown(content::DownloadManager* manager) override { Changed(); }
   void OnDownloadCreated(content::DownloadManager* manager,
                          download::DownloadItem* item) override {
@@ -174,7 +163,6 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
   void OnDownloadUpdated(content::DownloadManager* manager,
                          download::DownloadItem* item) override {
     if (ResolvedToPause(item)) {
-      // After the update, as Chrome lets no observer change the download it's telling of.
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(
                          [](base::WeakPtr<Downloads> downloads, bc_id id) {
@@ -202,14 +190,12 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
                            .bytes = done ? item->GetReceivedBytes() : 0,
                            .path = done ? item->GetTargetFilePath().AsUTF8Unsafe() : ""});
     }
-    // One that ended waits to leave the list.
     if (state != BC_DOWNLOAD_RUNNING && state != BC_DOWNLOAD_PAUSED) {
       ScheduleAutoArchive();
     }
     Changed();
   }
 
-  // What agent_download tells, kept until the posted call.
   struct AgentReport {
     std::string agent;
     bc_id tab = 0;
@@ -223,11 +209,6 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
     bool tab_empty = false;
   };
 
-  // A download a page in an agent's Space starts puts a file on the user's disk, so it waits on
-  // them, paused, and the agent hears of it in place of the action it came from, which would
-  // otherwise answer that its tab has no web page (#1446). It's the agent's whether or not a call
-  // of its is open (#3655): only one the user starts in a tab they hold, taken over or handed to
-  // them, is theirs.
   void HoldForAgent(download::DownloadItem* item) {
     content::WebContents* contents = content::DownloadItemUtils::GetWebContents(item);
     const bc_id tab = contents ? Tab::IdOf(contents) : 0;
@@ -239,12 +220,7 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
     if (!request && IsHeld(tab)) {
       return;
     }
-    // Paused once Chrome has resolved where it goes, it takes nothing more while it asks
-    // (ResolvedToPause, from OnDownloadUpdated), and a file that comes whole before then isn't
-    // put in place until the user says yes (HoldCompletion).
     MarkAgentDownload(item, space->agent()->id, tab);
-    // Its file isn't named until Chrome picks where it goes: the name the server gives, as Chrome
-    // finds it.
     const base::FilePath name = net::GenerateFileName(
         item->GetURL(), item->GetContentDisposition(), std::string(),
         item->GetSuggestedFilename(), item->GetMimeType(), "download");
@@ -257,7 +233,6 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
                          .tab_empty = !contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()});
   }
 
-  // Posted, so the app never hears inside its own bc_agent_download_answer.
   void ReportAgentDownload(AgentReport report) {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
@@ -286,8 +261,6 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
     Changed();
   }
 
-  // Tells the app once, after the call that changed them has returned. A running download changes
-  // about twice a second.
   void Changed() {
     if (report_posted_) {
       return;
@@ -303,7 +276,6 @@ class Downloads : public download::AllDownloadItemNotifier::Observer {
       return;
     }
     const std::vector<download::DownloadItem*> items = Listed();
-    // Each download's name, URL and path, kept until the call returns.
     std::vector<std::string> text;
     text.reserve(items.size() * 3);
     std::vector<bc_download> downloads;
@@ -350,12 +322,11 @@ void ReportIcon(bc_id id, gfx::Image icon) {
   std::optional<std::vector<uint8_t>> png;
   if (!icon.IsEmpty()) {
     png = gfx::PNGCodec::EncodeBGRASkBitmap(icon.AsImageSkia().GetRepresentation(2).GetBitmap(),
-                                            /*discard_transparency=*/false);
+                                            false);
   }
   Host().download_icon(Host().context, id, png ? png->data() : nullptr, png ? png->size() : 0);
 }
 
-// Builds no service: Chrome registers a profile's prefs through its factories, after its own.
 class PrefsFactory : public ProfileKeyedServiceFactory {
  public:
   static PrefsFactory* GetInstance() {
@@ -371,21 +342,18 @@ class PrefsFactory : public ProfileKeyedServiceFactory {
     return nullptr;
   }
 
-  // ungoogled-chromium asks where each download goes by default; Arc doesn't. A profile whose user
-  // turned asking on in chrome://settings keeps it, as that's saved and a default isn't.
   void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) override {
     registry->SetDefaultPrefValue(prefs::kPromptForDownload, base::Value(false));
   }
 };
 
-}  // namespace
+}
 
 void RegisterDownloadPrefs() {
   PrefsFactory::GetInstance();
 }
 
 void ObserveDownloads(Profile* profile) {
-  // Chrome asks before it puts a download's file in place, which an agent's waits on the user for.
   static const bool held = [] {
     ChromeDownloadManagerDelegate::SetCompletionHold(base::BindRepeating(&HoldCompletion));
     return true;
@@ -401,7 +369,6 @@ void ActOnDownload(bc_id id, int action) {
   }
   switch (action) {
     case BC_DOWNLOAD_OPEN:
-      // A download still running opens once it's done, or no longer.
       item->OpenDownload();
       break;
     case BC_DOWNLOAD_SHOW:
@@ -411,10 +378,10 @@ void ActOnDownload(bc_id id, int action) {
       item->Pause();
       break;
     case BC_DOWNLOAD_RESUME:
-      item->Resume(/*user_resume=*/true);
+      item->Resume(true);
       break;
     case BC_DOWNLOAD_CANCEL:
-      item->Cancel(/*user_cancel=*/true);
+      item->Cancel(true);
       break;
     case BC_DOWNLOAD_REMOVE:
       item->Remove();
@@ -450,7 +417,6 @@ void ForEachEndedDownload(
       continue;
     }
     Profile* profile = ProfileOf(item);
-    // From its start where Chrome kept no end.
     const base::Time ended =
         item->GetEndTime().is_null() ? item->GetStartTime() : item->GetEndTime();
     each(IdOf(item), profile ? profile->GetOriginalProfile() : nullptr, ended);
@@ -476,9 +442,8 @@ void FindDownloadIcon(bc_id id) {
     return;
   }
   static base::NoDestructor<base::CancelableTaskTracker> tracker;
-  // 16 points at 2×, as favicons are.
   icons->LoadIcon(item->GetTargetFilePath(), IconLoader::SMALL, 2,
                   base::BindOnce(&ReportIcon, id), tracker.get());
 }
 
-}  // namespace browser_core
+}

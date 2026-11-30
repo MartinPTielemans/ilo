@@ -30,8 +30,6 @@ mojom::PdfReadResult ResultOf(PdfResult result) {
   return mojom::PdfReadResult::kBroken;
 }
 
-// The reader's side of bc_pdf_read, in its utility process: one read a process, which the browser
-// ends as it answers.
 class PdfReaderService : public mojom::PdfReader {
  public:
   explicit PdfReaderService(mojo::PendingReceiver<mojom::PdfReader> receiver)
@@ -40,7 +38,6 @@ class PdfReaderService : public mojom::PdfReader {
   PdfReaderService& operator=(const PdfReaderService&) = delete;
   ~PdfReaderService() override = default;
 
-  // mojom::PdfReader:
   void Read(base::ReadOnlySharedMemoryRegion pdf,
             int32_t first,
             int32_t count,
@@ -70,7 +67,7 @@ auto RunPdfReader(mojo::PendingReceiver<mojom::PdfReader> receiver) {
   return std::make_unique<PdfReaderService>(std::move(receiver));
 }
 
-}  // namespace
+}
 
 UtilityClient::UtilityClient() = default;
 
@@ -81,4 +78,4 @@ void UtilityClient::RegisterMainThreadServices(mojo::ServiceFactory& services) {
   services.Add(RunPdfReader);
 }
 
-}  // namespace browser_core
+}

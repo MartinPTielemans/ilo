@@ -1,21 +1,15 @@
-//! Other apps' agents' switch (#4260): off for a new profile, on once for one that had agents on
-//! before it had a switch of its own, and while it's off an app's agent is answered as with agents
-//! off and its sessions end, while the command bar's tasks never notice.
-
 use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::agents::ready::{Found, Ready};
 use crate::agents::runner::Cli;
 
-/// A settings file of the test's own, not there yet.
 fn settings() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("agents-other-apps-{}", random_token()));
     std::fs::create_dir_all(&dir).unwrap();
     dir.join("Agents")
 }
 
-/// A launch of the browser whose agents keep their settings at `path`, as the app reads them.
 fn launch(path: &Path, cx: &mut TestAppContext) -> Entity<Agents> {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
     let agents = agents(&browser, &configs, Some(path.into()), cx);
@@ -28,13 +22,11 @@ fn other_apps(agents: &Entity<Agents>, cx: &mut TestAppContext) -> bool {
     agents.read_with(cx, |agents, _| agents.other_apps())
 }
 
-/// What the settings file says of the switch.
 fn saved(path: &Path) -> Option<bool> {
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     saved.get("other_apps").and_then(Value::as_bool)
 }
 
-/// A new profile has other apps' agents off, agents on or not, and the user's switch comes back.
 #[gpui::test]
 fn a_new_profile_has_other_apps_off_and_the_switch_comes_back(cx: &mut TestAppContext) {
     let path = settings();
@@ -49,9 +41,6 @@ fn a_new_profile_has_other_apps_off_and_the_switch_comes_back(cx: &mut TestAppCo
     assert!(other_apps(&launch(&path, cx), cx));
 }
 
-/// Settings saved with agents on, before other apps had a switch of their own, keep other apps on
-/// at the first launch that has it, which saves it: turned off, it stays off at the next. With
-/// agents off they start off, and agents turned on later don't carry them.
 #[gpui::test]
 fn agents_on_carries_other_apps_on_once(cx: &mut TestAppContext) {
     let path = settings();
@@ -73,8 +62,6 @@ fn agents_on_carries_other_apps_on_once(cx: &mut TestAppContext) {
     );
 }
 
-/// Connects to the agents' server with `token`, and gives its answer and the connection, which
-/// reads None once closed.
 fn open(
     agents: &Entity<Agents>,
     token: &str,
@@ -102,9 +89,6 @@ fn token_of(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) -> St
     })
 }
 
-/// With agents on and other apps' agents off, Claude Code's connection is answered as with agents
-/// off and closed, and makes no task, card or activity entry, while a task from the command bar
-/// starts and its own token is taken.
 #[gpui::test]
 fn with_other_apps_off_an_apps_connection_makes_nothing_and_a_task_starts(cx: &mut TestAppContext) {
     let (agents, _, _) = connected(cx);
@@ -113,7 +97,6 @@ fn with_other_apps_off_an_apps_connection_makes_nothing_and_a_task_starts(cx: &m
         agents.set_threads(true, cx);
     });
     let token = token_of(&agents, "claude-code", cx);
-    // What the user's Connect logged, before the connection.
     let logged = log(&agents, "claude-code", cx);
     let (answer, mut read) = open(&agents, &token, cx);
     assert_eq!(answer, json!({ "error": bridge::off() }));
@@ -146,9 +129,6 @@ fn with_other_apps_off_an_apps_connection_makes_nothing_and_a_task_starts(cx: &m
     assert_eq!(open(&agents, &token, cx).0, json!({ "ok": true }));
 }
 
-/// Turning other apps' agents off ends Claude Code's session as agents off does: the call it waits
-/// on is dropped, its connection closes, the browser hears it's gone and its log says so, while
-/// the server runs on and it stays connected.
 #[gpui::test]
 fn turning_other_apps_off_ends_their_sessions(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -193,7 +173,6 @@ fn turning_other_apps_off_ends_their_sessions(cx: &mut TestAppContext) {
         assert!(!agents.live.contains("claude-code"));
     });
 
-    // A hello the server read before, and a call, make nothing.
     let hello = Event::Hello {
         agent: "claude-code".into(),
         connection: 2,

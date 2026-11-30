@@ -1,41 +1,24 @@
-//! What Help › Copy Build Info copies and Help › Report a Problem… fills a new issue with: the
-//! app's version and build, its engine's, the system's and the chip, and on Linux and Windows how
-//! the app is installed, with Linux's session and desktop. Nothing leaves the computer until the
-//! user submits the issue GitHub shows them.
-
 use std::sync::LazyLock;
 
 use gpui::App;
 
 use crate::updates::{self, Updater};
 
-/// Where a new issue is filed: a default service URL, which a fork changes (branding/issues).
 pub const NEW_ISSUE: &str = env!("APP_ISSUES");
-/// The site's help and release notes, at a default service URL (branding/site).
 pub const HELP_CENTER: &str = concat!(env!("APP_SITE"), "/help");
 pub const WHATS_NEW: &str = concat!(env!("APP_SITE"), "/changelog");
-/// What ilo sends and keeps, and where, on the same site.
 pub const PRIVACY_POLICY: &str = concat!(env!("APP_SITE"), "/privacy");
 
-/// The details of this copy of the app and the computer it runs on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BuildInfo {
-    /// The version, with the build number a prod build has: "0.1.0 (4321)".
     pub version: String,
-    /// Chromium's version, where it can be read.
     pub engine: Option<String>,
-    /// The system and its version: "macOS 15.1".
     pub system: String,
-    /// The processor: "Apple M2 Pro", else the architecture.
     pub chip: String,
-    /// How this copy is installed and, on Linux, the session and desktop it runs in, as the bug
-    /// report form's Linux or Windows field asks: "Flatpak, Wayland, Hyprland". None on the Mac,
-    /// where the form asks for none.
     pub setup: Option<String>,
 }
 
 impl BuildInfo {
-    /// This copy's, read from the system when asked.
     pub fn here(cx: &App) -> Self {
         BuildInfo {
             version: version(),
@@ -46,7 +29,6 @@ impl BuildInfo {
         }
     }
 
-    /// One detail a line, as Copy Build Info copies them.
     pub fn text(&self) -> String {
         let mut lines = vec![format!("{} {}", env!("APP_NAME"), self.version)];
         lines.extend(
@@ -60,16 +42,12 @@ impl BuildInfo {
         lines.join("\n")
     }
 
-    /// A new issue at `new_issue` on the bug report form, its version, Chromium, operating system,
-    /// system and this system's install fields filled with these
-    /// (.github/ISSUE_TEMPLATE/bug_report.yml's ids).
     pub fn issue_url(&self, new_issue: &str) -> String {
         let mut fields = vec![("template", "bug_report.yml".to_owned())];
         fields.push(("version", self.version.clone()));
         fields.extend(self.engine.clone().map(|engine| ("chromium", engine)));
         fields.push(("platform", PLATFORM.to_owned()));
         fields.push(("os", format!("{}, {}", self.system, self.chip)));
-        // The form's field for this system's install: one for Linux, one for Windows.
         let field = if cfg!(windows) { "windows" } else { "linux" };
         fields.extend(self.setup.clone().map(|setup| (field, setup)));
         let query: Vec<String> = fields
@@ -80,7 +58,6 @@ impl BuildInfo {
     }
 }
 
-/// The system's family, as the bug report form's Operating system offers it.
 const PLATFORM: &str = if cfg!(target_os = "macos") {
     "macOS"
 } else if cfg!(windows) {
@@ -89,7 +66,6 @@ const PLATFORM: &str = if cfg!(target_os = "macos") {
     "Linux"
 };
 
-/// How this copy is installed, and on Linux its session and desktop, read when asked.
 #[cfg(target_os = "linux")]
 fn here_setup(_: Updater) -> Option<String> {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
@@ -105,14 +81,11 @@ fn here_setup(updater: Updater) -> Option<String> {
     Some(windows_install(updater).to_owned())
 }
 
-/// The Mac's form asks for none.
 #[cfg(not(any(target_os = "linux", windows)))]
 fn here_setup(_: Updater) -> Option<String> {
     None
 }
 
-/// The Flatpak from ilo's releases or not, which the form takes as built from source, the session
-/// GPUI connects to, and the desktop, as the form's Linux field asks for them.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn linux_setup(flatpak: bool, session: &str, desktop: Option<&str>) -> String {
     let install = if flatpak {
@@ -125,8 +98,6 @@ fn linux_setup(flatpak: bool, session: &str, desktop: Option<&str>) -> String {
     words.join(", ")
 }
 
-/// What installed this copy, from what updates it: winget runs the same installer as a download
-/// does, so the two can't be told apart, and a build that updates itself not at all is a dev build.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn windows_install(updater: Updater) -> &'static str {
     match updater {
@@ -136,13 +107,8 @@ fn windows_install(updater: Updater) -> &'static str {
     }
 }
 
-/// This copy's version, as the release names it. This crate's: on Linux and Windows src/main.rs
-/// is built in a crate of its own (linux/, windows/), whose version isn't the app's.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The channel this copy's crash reports and daily counts name, so the rework's daily copy's and a
-/// nightly's never mix with a release's: the rework's whatever its track, else the track it was
-/// built for.
 pub fn channel(nightly: bool) -> &'static str {
     match (option_env!("APP_REWORK").is_some(), nightly) {
         (true, _) => "rework",
@@ -151,7 +117,6 @@ pub fn channel(nightly: bool) -> &'static str {
     }
 }
 
-/// The version Settings › About shows, with the build number build.sh gives a prod build.
 pub fn version() -> String {
     match option_env!("APP_BUILD") {
         Some(build) => format!("{VERSION} ({build})"),
@@ -159,8 +124,6 @@ pub fn version() -> String {
     }
 }
 
-/// The engine's version: on the Mac, the name of the folder its framework's current version is in,
-/// as Chromium names it; elsewhere what the engine carries beside chrome (`engine_beside`).
 pub static ENGINE_VERSION: LazyLock<Option<String>> = LazyLock::new(|| {
     let exe = std::env::current_exe().ok()?;
     if !cfg!(target_os = "macos") {
@@ -180,12 +143,7 @@ pub static ENGINE_VERSION: LazyLock<Option<String>> = LazyLock::new(|| {
         })
 });
 
-/// The version of the engine in `dir`: Windows's build names a manifest after it, such as
-/// "156.0.8078.47.manifest", and the Linux engine's package writes it in VERSION
-/// (engine/linux/package.sh). An engine packaged before that has neither. Windows's engine also
-/// carries the manifests of the versions its runner built before (#1983), so the newest is its own.
 fn engine_beside(dir: &std::path::Path) -> Option<String> {
-    // Its four numbers, for comparing, with the text.
     let version = |text: &str| -> Option<(Vec<u64>, String)> {
         let number = |part: &str| {
             part.bytes()
@@ -206,7 +164,6 @@ fn engine_beside(dir: &std::path::Path) -> Option<String> {
         .map(|(_, text)| text)
 }
 
-/// `text` for a URL's query: what isn't a letter, a digit or `-._~` as UTF-8 bytes in %XX.
 fn escape(text: &str) -> String {
     let mut escaped = String::new();
     for byte in text.bytes() {
@@ -260,8 +217,6 @@ fn system() -> String {
     std::env::consts::OS.to_owned()
 }
 
-/// Windows's edition, release and build: "Windows 11 Pro 24H2 (build 26100)". Windows 11 still
-/// names itself Windows 10 in the registry, so its build, 22000 on, says which it is.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn windows_system(product: Option<&str>, release: Option<&str>, build: Option<&str>) -> String {
     fn given(text: Option<&str>) -> Option<&str> {
@@ -277,16 +232,13 @@ fn windows_system(product: Option<&str>, release: Option<&str>, build: Option<&s
     words.join(" ")
 }
 
-/// The first build of Windows 11.
 const WINDOWS_11: u32 = 22000;
 
-/// A text value of Windows's own key for its version, as the registry holds it.
 #[cfg(windows)]
 fn windows_current_version(name: &str) -> Option<String> {
     windows_machine_text(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", name)
 }
 
-/// A text value under HKEY_LOCAL_MACHINE's `folder`, if it's there.
 #[cfg(windows)]
 fn windows_machine_text(folder: &str, name: &str) -> Option<String> {
     use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
@@ -315,7 +267,6 @@ fn windows_machine_text(folder: &str, name: &str) -> Option<String> {
     })
 }
 
-/// The processor's name, else the architecture's.
 fn chip() -> String {
     #[cfg(target_os = "macos")]
     let name = (crate::child::command("/usr/sbin/sysctl")
@@ -346,7 +297,6 @@ mod tests {
 
     #[test]
     fn a_build_names_the_channel_it_was_built_for() {
-        // The rework's copy is built with build.sh rework, never in the tests.
         assert_eq!(channel(false), "release");
         assert_eq!(channel(true), "nightly");
     }
@@ -373,8 +323,6 @@ mod tests {
         );
     }
 
-    /// On Windows, the system and the chip come from the registry, not the fallbacks, which
-    /// named them "windows" and "x86_64" (#2458).
     #[cfg(windows)]
     #[test]
     fn reads_windows_version_and_processor() {
@@ -391,8 +339,6 @@ mod tests {
         );
     }
 
-    /// Windows is named by its edition, release and build, Windows 11 by its build though the
-    /// registry calls it Windows 10, and what the registry lacks is left out (#2458).
     #[test]
     fn names_windows_edition_release_and_build() {
         let named = |product, release, build| windows_system(product, release, build);
@@ -438,8 +384,6 @@ mod tests {
         );
     }
 
-    /// Linux's and Windows's install go in the form's field for that system, and Copy Build Info
-    /// copies them last (#2458).
     #[test]
     fn fills_the_install_field() {
         let info = BuildInfo {
@@ -482,8 +426,6 @@ mod tests {
         assert_eq!(escape("a&b=c/d é"), "a%26b%3Dc%2Fd%20%C3%A9");
     }
 
-    /// The Linux engine's VERSION and Windows's newest manifest each name the engine's version; a
-    /// file that isn't one, or an engine with neither, names none.
     #[test]
     fn reads_the_engines_version_beside_chrome() {
         let dir = std::env::temp_dir().join(format!("ilo-engine-version-{}", std::process::id()));
@@ -494,7 +436,6 @@ mod tests {
         assert_eq!(engine_beside(&dir), None);
         file("156.0.8078.47.manifest", "");
         assert_eq!(engine_beside(&dir).as_deref(), Some("156.0.8078.47"));
-        // Older builds' manifests beside the newest, one of them after it as text.
         file("156.0.8078.9.manifest", "");
         file("156.0.8078.79.manifest", "");
         file("155.0.9999.99.manifest", "");

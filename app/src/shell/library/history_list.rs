@@ -1,8 +1,3 @@
-//! History's visited pages (#2337): the profile's own history, beside the closed tabs, asked for a
-//! page at a time once the Library has drawn, and again as its list nears its end. The app keeps
-//! nothing of them past the open Library: they're read from the profile's history each time, and a
-//! visit an agent's tab made is told by the past tasks Library › Agents keeps (crate::agent_history).
-
 use std::{
     cell::Cell,
     collections::HashSet,
@@ -32,7 +27,6 @@ use crate::tokens::shell::library::{
 };
 use crate::tokens::shell::{CLOSE_GLYPH, CLOSE_HOVERED, CLOSE_SIZE, NAV_RADIUS};
 
-/// A closed tab's title's name for a test, as its favicon's is.
 fn selector(row: Item) -> Option<String> {
     match row {
         Item::Tab(index) => Some(format!("title archived-tab {index}")),
@@ -40,71 +34,49 @@ fn selector(row: Item) -> Option<String> {
     }
 }
 
-/// How many pages History asks for at a time: a few screens of its rows.
 const PAGE: usize = 60;
-/// It asks for older pages once a row this near its list's end draws.
 const NEAR_END: usize = 10;
 
-/// Each window's requests have their own ids, so a window hears only its own answers.
 static REQUESTS: AtomicU64 = AtomicU64::new(1);
 
-/// A page the profile's history has, as the browser lists it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Visited {
     pub url: SharedString,
     pub title: SharedString,
-    /// Its last visit that day, in milliseconds since the Unix epoch.
     pub visited: f64,
 }
 
-/// A visited page History lists: once a day, on its calendar day, and with the agent whose task's
-/// tab visited it.
 pub(super) struct Visit {
     pub(super) page: Visited,
     pub(super) day: Option<NaiveDate>,
     pub(super) by: Option<SharedString>,
 }
 
-/// The History row under the pointer, which shows its trash: a closed tab's by its id, or a visited
-/// page's by its line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Pointed {
     Closed(u64),
     Visited(usize),
 }
 
-/// What a request asked for.
 struct Asked {
     request: u64,
-    /// It's for the pages older than those listed, not the list from its top.
     older: bool,
     text: String,
 }
 
-/// The open Library's visited pages.
 #[derive(Default)]
 pub(super) struct History {
-    /// The profile they're of: the Space shown's, none in a window without one.
     profile: Option<u64>,
-    /// Newest first, each once a day.
     pub(super) pages: Vec<Visit>,
     listed: HashSet<(SharedString, Option<NaiveDate>)>,
-    /// When the Library came, until its first frame, after which it asks.
     pub(super) opening: Option<Instant>,
     drawn: bool,
     asked: Option<Asked>,
-    /// The search the pages are of, once answered.
     text: Option<String>,
-    /// Older pages are left to ask for.
     more: bool,
-    /// Some of what's listed was deleted, so the list is asked for again from its top.
     stale: bool,
-    /// The profile has visited pages, which the Filter button picks out: kept through a search
-    /// that finds none.
     pub(super) any: bool,
-    /// The profile's agents' past tasks of the last 30 days, read once.
     pasts: Option<Vec<Past>>,
-    /// The row under the pointer.
     pub(super) pointed: Option<Pointed>,
 }
 
@@ -117,13 +89,10 @@ impl History {
         }
     }
 
-    /// Whether the pages are the search `query`'s, as the browser found them.
     pub(super) fn found(&self, query: &str) -> bool {
         self.text.as_deref() == Some(query)
     }
 
-    /// The time before which History lists nothing yet, while older pages are left: what's older
-    /// comes with them, so each page only adds to the list's end.
     pub(super) fn horizon(&self) -> Option<f64> {
         match self.more && self.text.is_some() {
             true => self.pages.last().map(|visit| visit.page.visited),
@@ -132,12 +101,9 @@ impl History {
     }
 }
 
-/// How far back Clear History goes, as its pop-up lists them (#4084).
 pub(super) const CLEAR_SPANS: [&str; 4] =
     ["Last hour", "Today", "Today and yesterday", "All history"];
 
-/// Where the span Clear History's pop-up names by `chosen` starts, at `now`, in microseconds since
-/// the Unix epoch: an hour ago, today's midnight, yesterday's, or the start of it all.
 pub(super) fn clear_since(chosen: usize, now: chrono::DateTime<Local>) -> Option<i64> {
     let midnight = |days| {
         let day = now.date_naive().checked_sub_days(chrono::Days::new(days))?;
@@ -151,7 +117,6 @@ pub(super) fn clear_since(chosen: usize, now: chrono::DateTime<Local>) -> Option
     }
 }
 
-/// The calendar day of `at`, in milliseconds since the Unix epoch, where the user is.
 pub(super) fn day(at: f64) -> Option<NaiveDate> {
     Local
         .timestamp_millis_opt(at as i64)
@@ -159,10 +124,7 @@ pub(super) fn day(at: f64) -> Option<NaiveDate> {
         .map(|time| time.date_naive())
 }
 
-/// `day` from its start to the next's, in microseconds since the Unix epoch, as the core removes
-/// a page's visits by.
 pub(super) fn day_span(day: NaiveDate) -> Option<(i64, i64)> {
-    // Where a clock change skips midnight, the day starts when the clock comes back.
     let start = |day: NaiveDate| {
         (0..3)
             .find_map(|hour| {
@@ -175,9 +137,6 @@ pub(super) fn day_span(day: NaiveDate) -> Option<(i64, i64)> {
     Some((start(day)?, start(day.succ_opt()?)?))
 }
 
-/// When a History row's tab closed or its page was visited, under its day's heading: the time
-/// today and yesterday, with the weekday this week and last, and the date before. Times are on the
-/// system's clock, 12- or 24-hour (`twelve`).
 pub(in crate::shell) fn history_when(at: f64, starts: [f64; 4], twelve: bool) -> String {
     let Some(time) = Local.timestamp_millis_opt(at as i64).single() else {
         return String::new();
@@ -191,8 +150,6 @@ pub(in crate::shell) fn history_when(at: f64, starts: [f64; 4], twelve: bool) ->
     time.format(&format).to_string()
 }
 
-/// When a History row's tab closed or its page was visited, as its end says it: the time alone,
-/// as the row is under its day's heading, on the system's clock, 12- or 24-hour (`twelve`).
 pub(super) fn history_time(at: f64, twelve: bool) -> String {
     match Local.timestamp_millis_opt(at as i64).single() {
         Some(time) => time.format(crate::clock::hour_minute(twelve)).to_string(),
@@ -200,7 +157,6 @@ pub(super) fn history_time(at: f64, twelve: bool) -> String {
     }
 }
 
-/// A board's row's title over what it is and when, which truncate before the row's end.
 pub(super) fn history_text(
     title: SharedString,
     about: SharedString,
@@ -222,17 +178,12 @@ pub(super) fn history_text(
             17.,
             palette.text(UNSELECTED_TITLE),
         ))
-        // On a row that names itself as one under the pointer, a plate's gray while it is.
         .child(
             text_line(about, text::SMALL, 15., palette.gray(SECONDARY))
                 .group_hover(POINTED_ROW, move |style| style.text_color(on_plate)),
         )
 }
 
-/// The agent whose past task's tab visited `page`: one that recorded the page, and ran when it was
-/// last visited that day. A task's pages are the pages its tabs ended at, so a page a tab went
-/// through on its way shows unmarked, as does a visit after its task went from Library › Agents,
-/// 30 days after it ended.
 fn visited_by(pasts: &[Past], page: &Visited) -> Option<SharedString> {
     let at = page.visited;
     (pasts.iter())
@@ -244,20 +195,17 @@ fn visited_by(pasts: &[Past], page: &Visited) -> Option<SharedString> {
 }
 
 impl Shell {
-    /// The pointer came onto a History row, or left it: only the row under it shows its trash.
     pub(super) fn point_history(&mut self, row: Pointed, hovered: bool, cx: &mut Context<Self>) {
         let Some(library) = &mut self.library else {
             return;
         };
         let pointed = &mut library.history.pointed;
-        // Off it, only its own: the pointer may be on another's already.
         let now = match hovered {
             true => Some(row),
             false => pointed.filter(|on| *on != row),
         };
         if *pointed != now {
             *pointed = now;
-            // check.sh waits for this line, which tells it which kind of row is under the pointer.
             match now {
                 Some(Pointed::Closed(id)) => log!("browser: history pointed closed {id}"),
                 Some(Pointed::Visited(line)) => log!("browser: history pointed visited {line}"),
@@ -267,9 +215,6 @@ impl Shell {
         }
     }
 
-    /// A History row as drawn: `plate`, the row's own control, holding its favicon, its title on
-    /// one line, and `end`, which takes what room the title leaves. Under the pointer the row's
-    /// end comes in, so the buttons there sit as far in from its end as from its top.
     pub(super) fn history_row(
         &self,
         plate: gpui::Stateful<gpui::Div>,
@@ -316,8 +261,6 @@ impl Shell {
             )
     }
 
-    /// A History row's time at its end, in text-3, or a plate's gray while the row is under the
-    /// pointer.
     pub(super) fn history_end_words(&self, words: SharedString) -> AnyElement {
         let on_plate = self.palette.gray_on_plate(SECONDARY);
         div()
@@ -330,9 +273,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// A History row's trash: the sidebar's close button with History's glyph, as the owner's
-    /// "trash removes" has it (11-02), at the row's end. It shows only under the pointer, and the
-    /// title truncates before it then, so at rest a title has the row's whole width.
     pub(super) fn history_trash(
         &self,
         id: impl Into<gpui::ElementId>,
@@ -356,7 +296,6 @@ impl Shell {
                     .size(px(CLOSE_GLYPH))
                     .text_color(self.palette.text(SECONDARY)),
             )
-            // Not the row's press, which would open what it lists.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |shell, _, _, cx| {
                 cx.stop_propagation();
@@ -364,8 +303,6 @@ impl Shell {
             }))
     }
 
-    /// The Library drew its first frame: History asks for its pages now, off the way the Library
-    /// opens.
     pub(super) fn library_drawn(&mut self, cx: &mut Context<Self>) {
         let Some(library) = &mut self.library else {
             return;
@@ -376,9 +313,6 @@ impl Shell {
         }
     }
 
-    /// Asks for History's pages from the top, when the list hasn't them for the search typed, or
-    /// some of them were deleted: once the Library has drawn, for the profile of the Space shown.
-    /// A browser whose history hasn't loaded gets asked again at the next change.
     pub(super) fn ask_visited(&mut self, cx: &mut Context<Self>) {
         let profile = self.learning_profile();
         let Some(library) = &mut self.library else {
@@ -386,7 +320,6 @@ impl Shell {
         };
         let query = library.search.read(cx).text().trim().to_lowercase();
         let history = &mut library.history;
-        // Another profile's Space shows: its own history, from nothing.
         if history.profile != profile {
             let drawn = history.drawn;
             *history = History {
@@ -424,8 +357,6 @@ impl Shell {
         }
     }
 
-    /// Asks for the pages older than History lists, as its list nears its end, unless it has them
-    /// all or is asking already.
     fn ask_older_visited(&mut self, cx: &mut Context<Self>) {
         let Some(library) = &mut self.library else {
             return;
@@ -440,7 +371,6 @@ impl Shell {
         let Some(oldest) = history.pages.last() else {
             return;
         };
-        // Back to the core's microseconds, which the milliseconds hold exactly.
         let before = (oldest.page.visited * 1000.).round() as i64;
         let request = REQUESTS.fetch_add(1, Ordering::Relaxed);
         if self
@@ -455,8 +385,6 @@ impl Shell {
         }
     }
 
-    /// The pages History asked for with `request`, newest first, and whether older ones are left.
-    /// Another window's answer, or one a later request replaced, is left.
     pub fn history_listed(
         &mut self,
         profile: u64,
@@ -491,7 +419,6 @@ impl Shell {
         }
         for page in pages {
             let day = day(page.visited);
-            // A page the last page listed that day, from before its visit there.
             if !history.listed.insert((page.url.clone(), day)) {
                 continue;
             }
@@ -501,14 +428,11 @@ impl Shell {
         history.any |= !history.pages.is_empty();
         history.more = more;
         history.text = Some(asked.text);
-        // check.sh waits for this line, then for where the next frame draws the rows, which the
-        // visits may have moved: the pages aren't logged, as they're the user's.
         log!("browser: history listed {}", history.pages.len());
         library.drawn.borrow_mut().clear();
         self.filter(true, cx);
     }
 
-    /// Some of `profile`'s history was deleted: History lists what's left.
     pub fn history_forgotten(&mut self, profile: u64, cx: &mut Context<Self>) {
         let Some(library) = &mut self.library else {
             return;
@@ -522,7 +446,6 @@ impl Shell {
         }
     }
 
-    /// The Space shown changed, and History lists its profile's pages, if it's another's.
     pub(in crate::shell) fn history_space_shown(&mut self, cx: &mut Context<Self>) {
         let profile = self.learning_profile();
         if self.section == Section::Archive
@@ -532,8 +455,6 @@ impl Shell {
         }
     }
 
-    /// History's line `index` drew: near the list's end, while it lists visited pages, it asks for
-    /// the older ones.
     pub(super) fn history_row_drawn(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(library) = &self.library else {
             return;
@@ -546,10 +467,6 @@ impl Shell {
         }
     }
 
-    /// A visited page's line in History, as a closed tab's: its favicon, its title, and when it
-    /// was visited at its end, after the agent whose tab visited it if one did, as a thread's row
-    /// names what it is before its time. A click opens it in Peek, and a right-click shows its
-    /// menu.
     pub(super) fn visited_item(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(library) = &self.library else {
             return div().into_any_element();
@@ -569,8 +486,6 @@ impl Shell {
         };
         let day = visit.day;
         let pointed = library.history.pointed == Some(Pointed::Visited(index));
-        // Where the row is, by its line alone as the page is the user's: a day's heading can come
-        // between rows, so a walk down them by their pitch can land on one (#4154).
         let drawn =
             crate::settings_rows::drawn(format!("library visited {index}"), library.drawn.clone());
         if !self.page_favicons.contains_key(&url) {
@@ -611,9 +526,6 @@ impl Shell {
             .into_any_element()
     }
 
-    /// A click on a visited page's row opens it in Peek, growing from the row at `at`, as a closed
-    /// tab's does, so a click means one thing down the list; Open as Tab keeps it. ⌘-click, or a
-    /// page Peek can't show, opens it at once.
     pub(super) fn open_visited(
         &mut self,
         url: SharedString,
@@ -628,20 +540,16 @@ impl Shell {
         let Some(page) = page else {
             return self.open_visited_tab(&url, cx);
         };
-        // check.sh waits for this line. The page isn't logged: it's the user's.
         log!("browser: history page in preview");
         self.browser.open_preview(self.selected, url, at, page, cx);
     }
 
-    /// Opens a visited page in a new tab of the Space shown, and closes the Library.
     fn open_visited_tab(&mut self, url: &str, cx: &mut Context<Self>) {
         log!("browser: history open");
         self.browser.open_at(&[url.to_string()], false, 0, 0, cx);
         self.set_library(false, cx);
     }
 
-    /// The menu a right-click on a visited page's row shows: open it in a new tab, copy its URL,
-    /// or take that day's visits to it out of the profile's history.
     pub(super) fn visited_menu(
         &mut self,
         url: SharedString,
@@ -678,17 +586,12 @@ impl Shell {
         );
     }
 
-    /// Whether Clear History has something to clear: the Space shown's profile keeps history, and
-    /// History hasn't found it has none.
     pub(super) fn history_to_clear(&self) -> bool {
         let none = (self.library.as_ref())
             .is_some_and(|library| library.history.found("") && library.history.pages.is_empty());
         self.learning_profile().is_some() && !none
     }
 
-    /// Clear History…: asks how far back, then deletes what the Space shown's profile visited
-    /// since, as one removal ⌘Z puts back while the window is open (#4084). It's the user's alone,
-    /// as the core's call is: no agent path runs it.
     pub(in crate::shell) fn ask_clear_history(&mut self, cx: &mut Context<Self>) {
         let Some(profile) = self.learning_profile() else {
             return;
@@ -727,7 +630,6 @@ impl Shell {
         self.browser.tell(question, cleared, cx);
     }
 
-    /// Deletes the profile's visits to `url` on `day`, the row's, and the row goes at once.
     fn remove_visited(&mut self, url: &str, day: Option<NaiveDate>, cx: &mut Context<Self>) {
         let Some(library) = &mut self.library else {
             return;

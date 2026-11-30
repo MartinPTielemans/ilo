@@ -1,8 +1,3 @@
-//! The link card (#3080): ⇧ alone on a link grows its plate into a card of what the page behind it
-//! says about itself, in the plate's own window, whose last row stays the plate's address. The
-//! core fetches the page and its picture as no user would (bc_tab_link_card); they're read and
-//! decoded off the main thread (`crate::link_card`), and the card closes with its plate.
-
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
@@ -25,51 +20,38 @@ use crate::tokens::link_card::{
 use crate::tokens::link_target::{HEIGHT, TEXT_SIZE};
 use crate::tokens::text::{BODY, SMALL};
 
-/// The picture's box, inside the card's padding.
 pub const INNER: f32 = WIDTH - 2. * PADDING;
 pub const PICTURE_HEIGHT: f32 = INNER * PICTURE_RATIO;
-/// A picture not decoded in this long isn't waited for: the card stays without one.
 pub const PICTURE_WAIT: Duration = Duration::from_secs(1);
 
-/// What the card shows.
 #[derive(Clone)]
 pub enum State {
-    /// Asked, with no answer yet: two bars in the title's place.
     Loading,
     Page {
         title: Option<SharedString>,
         description: Option<SharedString>,
-        /// The site the redirects ended on, when it isn't the link's.
         lands: Option<SharedString>,
         picture: Picture,
     },
-    /// "Couldn't load this page", and why.
     Failed(SharedString),
 }
 
 #[derive(Clone)]
 pub enum Picture {
     None,
-    /// Asked for; the card draws without it until it comes.
     Waiting,
     Shown(Arc<RenderImage>, (u32, u32)),
 }
 
-/// The card asked for the link the plate shows.
 pub(super) struct Card {
     pub id: u64,
-    /// The link it's for, whose ⇧ again, or auto-repeat, asks nothing more.
     pub link: Target,
     pub state: State,
-    /// Whether it shows: after the plate's own delay, as the core waits that long before it asks,
-    /// or with its page's answer.
     pub shown: bool,
-    /// Its wait, its page being read or its picture being decoded. Dropping it cancels it.
     pub task: Option<Task<()>>,
 }
 
 impl State {
-    /// For check.sh's line, which names the state alone, never the link or what the page said.
     pub fn name(&self) -> &'static str {
         match self {
             State::Loading => "loading",
@@ -87,7 +69,6 @@ impl State {
     }
 }
 
-/// The card's state for the page's answer, as `outcome` read it: None if it goes quietly.
 pub fn page_state(outcome: Outcome, picture_asked: bool) -> Option<State> {
     match outcome {
         Outcome::Gone => None,
@@ -104,7 +85,6 @@ pub fn page_state(outcome: Outcome, picture_asked: bool) -> Option<State> {
     }
 }
 
-/// The picture GPUI draws from `bytes`, BGRA as its atlas takes it, or None.
 pub fn render_picture(bytes: &[u8]) -> Option<(Arc<RenderImage>, (u32, u32))> {
     let mut picture: RgbaImage = picture::decode(bytes)?;
     for pixel in picture.chunks_exact_mut(4) {
@@ -115,7 +95,6 @@ pub fn render_picture(bytes: &[u8]) -> Option<(Arc<RenderImage>, (u32, u32))> {
 }
 
 impl LinkTarget {
-    /// The page's answer for `id`, read off the main thread.
     pub(super) fn card_page(
         &mut self,
         id: u64,
@@ -148,11 +127,8 @@ impl LinkTarget {
         }
         let mut asked = false;
         if let Outcome::Page { page, .. } = &outcome {
-            // Asked only if the ad blocker lets it through as an image of the page it ended at.
             asked = (page.picture.as_ref())
                 .is_some_and(|picture| self.host.card_picture(id, picture, url));
-            // A page told keeps the core's card for its picture; with none to ask, it goes. Any
-            // other answer ended it.
             if !asked {
                 self.host.card_cancel(id);
             }
@@ -167,12 +143,10 @@ impl LinkTarget {
         card.state = state;
         card.shown = true;
         card.task = None;
-        // check.sh reads this line.
         log!("browser: link card {}", card.state.name());
         cx.notify();
     }
 
-    /// The picture's answer for `id`, decoded off the main thread within PICTURE_WAIT.
     pub(super) fn card_picture(
         &mut self,
         id: u64,
@@ -216,13 +190,11 @@ impl LinkTarget {
                 None => Picture::None,
             };
         }
-        // check.sh reads this line.
         log!("browser: link card {}", card.state.name());
         cx.notify();
     }
 }
 
-/// The tallest card: what the window's room above the plate has to fit.
 pub fn tallest() -> f32 {
     PADDING
         + PICTURE_HEIGHT
@@ -235,7 +207,6 @@ pub fn tallest() -> f32 {
         + ROW_BOTTOM
 }
 
-/// The address row: the plate's address, and → the site it landed on.
 fn address(
     plate: &Plate,
     lands: Option<&SharedString>,
@@ -271,7 +242,6 @@ fn bar(width: f32, height: f32, palette: &Palette) -> AnyElement {
         .into_any_element()
 }
 
-/// The card, `plate` its last row, on `fill` with `palette`'s ink, at `scale` pixels a point.
 pub fn render(
     state: &State,
     plate: &Plate,
@@ -286,8 +256,6 @@ pub fn render(
         ..
     } = state
     {
-        // A picture smaller than the box at the screen's scale sits whole on the well; a larger
-        // one covers it.
         let small = (*width as f32) < INNER * scale && (*height as f32) < PICTURE_HEIGHT * scale;
         let picture = img(ImageSource::Render(image.clone())).rounded(px(PICTURE_RADIUS));
         let picture = match small {

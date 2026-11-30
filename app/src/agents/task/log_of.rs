@@ -1,11 +1,3 @@
-//! A kept thread's log as its card's folder stores it at the thread's Done (kept/log.rs): the
-//! conversation as the panel draws it closed, line for line, by the panel's own grouping and
-//! words, so what comes back is what was there. Left out by rule, not by size: a file's or a
-//! folder's chip, anything of a page an agent was kept from but its site, and the same of a tab
-//! the user handed the thread, the words a step opens to, the assistant's note on a step, and a
-//! thought. What was typed into a field is in a step's words only where
-//! `page::Element::shows_typed` let the step draw it.
-
 use gpui::{App, SharedString};
 
 use super::ilo::{IloKind, IloLine};
@@ -18,14 +10,10 @@ use crate::shell::conversation::pages::{Page, Paged, paged};
 use crate::shell::conversation::words;
 
 impl Agents {
-    /// `task`'s conversation as its kept log's records.
     pub(super) fn log_of(&self, task: &Task, cx: &App) -> Vec<Record> {
         let Some(talk) = self.conversation_with(&task.agent, false, cx) else {
             return Vec::new();
         };
-        // The page the user asked on, as the chip over what they asked; one the agent was kept from,
-        // by its site alone. So is it in a thread the user ever handed a tab: the page asked on may
-        // be that tab, and nothing here says which tab it was.
         let chip = (talk.page.as_ref()).map(|asked| {
             let site = super::super::site(&asked.url);
             let users = task.sends.had_users();
@@ -34,7 +22,6 @@ impl Agents {
                 false => asked.title.to_string(),
             }
         });
-        // What was asked heads the log, over the lines, with the page it was asked on.
         let mut records = Vec::new();
         if !talk.asked.is_empty() {
             records.push(Record::You(talk.asked.to_string()));
@@ -70,7 +57,6 @@ impl Agents {
                             | Paged::Item(_, TraceItem::Helper { step, .. }) => {
                                 records.push(self.on_its_page(task, step, cx))
                             }
-                            // Work under way, which no log keeps.
                             Paged::Item(_, TraceItem::Thinking) => {}
                         }
                     }
@@ -86,9 +72,6 @@ impl Agents {
         records
     }
 
-    /// A step's record, judged by the page it names, if any. The same step on several tabs is one
-    /// line, which names what it clicked or typed in: where one of them is a tab the user handed
-    /// the thread, it's judged as on that tab.
     fn on_its_page(&self, task: &Task, step: &TraceStep, cx: &App) -> Record {
         let users = |step: &TraceStep| {
             let tab = step.page.as_ref().and_then(|page| page.tab);
@@ -100,10 +83,6 @@ impl Agents {
         self.step_of(task, step, kept_from)
     }
 
-    /// Whether the agent was kept from the page on `tab` at `site`: a site the user put off limits,
-    /// a page off the web or another Space's, or a page a session's agent is kept from now. A tab
-    /// the user handed the thread is kept as one is, by its site alone, held still or gone back:
-    /// it is theirs, and its title and what is on it are never kept (handed.rs, `Sends::users`).
     fn kept_from(&self, task: &Task, tab: Option<u64>, site: &str, cx: &App) -> bool {
         self.fence_of(site).is_some()
             || tab.is_some_and(|tab| {
@@ -113,8 +92,6 @@ impl Agents {
             })
     }
 
-    /// A step's line as drawn, which shows what it typed only where `shows_typed` let it, and on a
-    /// page the agent was kept from, the product's own words for its kind and nothing of the page.
     fn step_of(&self, task: &Task, step: &TraceStep, kept_from: bool) -> Record {
         let words = match kept_from {
             true => {
@@ -135,9 +112,6 @@ impl Agents {
     }
 }
 
-/// A page's line as drawn: the title its steps kept while it had one, else its site; one the
-/// agent was kept from, its site alone. Never its tab's title at Done, which is whatever page the
-/// tab went on to.
 fn page_title(page: &Page, kept_from: bool) -> String {
     match kept_from || page.title.is_empty() {
         true => page.site.to_string(),
@@ -145,8 +119,6 @@ fn page_title(page: &Page, kept_from: bool) -> String {
     }
 }
 
-/// A kept log drawn back: its lines as a done thread draws them, the chip's title over what was
-/// asked, and each answer's line with the time it finished.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Drawn {
     pub lines: Vec<Line>,
@@ -154,13 +126,8 @@ pub(crate) struct Drawn {
     pub finished: Vec<(usize, SharedString)>,
 }
 
-/// The keys of a kept log's ilo lines, from here up: none of them takes a press, and none is
-/// the key of a line the app makes now.
 const KEPT_LINES: usize = usize::MAX / 2;
 
-/// `records` drawn back. A record's kind alone decides its line's form, and every line is settled:
-/// no stretch under way, no step running, nothing that opens, no button. A page's line says the
-/// title it stored, as one with no tab says its site, and is never an open tab's.
 pub(crate) fn drawn(records: &[Record]) -> Drawn {
     let mut drawn = Drawn::default();
     let mut trace: Option<Trace> = None;
@@ -224,8 +191,6 @@ pub(crate) fn drawn(records: &[Record]) -> Drawn {
                     items: Vec::new(),
                 });
             }
-            // Going to the page starts its line, as it does in the log; that step has no line of
-            // its own.
             Record::Page(title) => {
                 if let Some(trace) = trace.as_mut() {
                     let title: SharedString = title.clone().into();
@@ -273,10 +238,6 @@ pub(crate) fn drawn(records: &[Record]) -> Drawn {
     drawn
 }
 
-/// ilo's line as the log stores it (`words::stored`). Of a stop on a tab the user handed the
-/// thread, the step it stopped is said by its kind and the page's site alone, as a step there is,
-/// never by what the page calls what it was stopped at; one whose step wasn't traced, by no words
-/// of the step.
 fn ilo_stored(task: &Task, line: &IloLine) -> String {
     let users = match &line.kind {
         IloKind::Stopped {
@@ -304,7 +265,6 @@ fn ilo_stored(task: &Task, line: &IloLine) -> String {
     words::stored(users.as_ref().unwrap_or(&line.kind), &task.name)
 }
 
-/// The glyph of the step that went to a page, which no line draws.
 fn log_glyph() -> &'static str {
     crate::agents::kept::log::GLYPHS[0]
 }
@@ -312,10 +272,6 @@ fn log_glyph() -> &'static str {
 #[cfg(test)]
 mod tests;
 
-/// Whether ilo's line of `kind` goes in the log, `words::stored` taking out any file's or
-/// folder's name. Every kind is named here, never a wildcard, so a kind added later is decided
-/// before anything of it is kept: one whose words name a folder that can't be taken out, as the
-/// links a task's end found in one do (X10, X11), is never stored.
 fn logged(kind: &IloKind) -> bool {
     match kind {
         IloKind::Stopped { .. }

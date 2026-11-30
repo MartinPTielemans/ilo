@@ -1,19 +1,12 @@
-//! Settings › Threads' `A new thread starts with` (S8): Access and Model, which open the composer's
-//! own menus and keep a pick where the composer keeps its last, in the front window's profile, so
-//! the two are one choice and never two.
-
 use super::*;
 use browser::agents::task::MODEL;
 use browser::agents::tier::{ACCESS, Tier};
 use browser::command_bar::{self, EFFORT_NAME, ModelPick};
 
-/// The group's heading, as drawn (S8), and the line under it, as the table has it (ST1).
 const NEW_THREAD: &str = "A new thread starts with";
 const NEW_THREAD_FOOT: &str = "Pick differently for one thread where you write it.";
 
 impl Settings {
-    /// The group, while threads are on: Access, Model once an assistant is signed in, and Effort
-    /// while the assistant a new thread starts on has a program that takes one.
     pub(super) fn new_thread(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Vec<Block> {
         let look = &self.look;
         let space = crate::command_bar_host::front_space(cx);
@@ -37,8 +30,6 @@ impl Settings {
         let picked = (last.model()).map(|(cli, id)| (SharedString::from(cli.id()), id.clone()));
         let starts_on = command_bar::starts_on(&offered, picked.as_ref());
         let next = starts_on.map(|agent| command_bar::next_model(picked.as_ref(), agent));
-        // One named but signed out keeps its row, which says to sign in to it, as the composer's
-        // chip does.
         let words = match (starts_on, &next) {
             (Some(agent), Some(next)) => Some(command_bar::model_words(agent, next)),
             _ => (browser::model_menu::named(&offered, picked.as_ref()))
@@ -79,8 +70,6 @@ impl Settings {
         ]
     }
 
-    /// Access's menu: the composer's level menu, row for row, Full access too: a thread may start
-    /// at any level (#4360), and this row sets it back.
     fn choose_access(
         &mut self,
         agents: &Entity<Agents>,
@@ -105,8 +94,6 @@ impl Settings {
         self.pop_up(Popup::NewThreadAccess, items, picked, window, cx);
     }
 
-    /// Effort's menu: the composer's effort menu, for the program of the assistant a new thread
-    /// starts on.
     fn choose_effort(
         &mut self,
         agents: &Entity<Agents>,
@@ -131,7 +118,6 @@ impl Settings {
         self.pop_up(Popup::NewThreadEffort, items, picked, window, cx);
     }
 
-    /// Model's menu: the composer's model menu, without the way to Settings it's already in.
     fn choose_new_model(
         &mut self,
         agents: &Entity<Agents>,

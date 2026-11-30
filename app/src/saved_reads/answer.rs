@@ -1,10 +1,3 @@
-//! What a read's answer says: rows of text under the definition's columns, or that it's broken,
-//! with a sentence a person can read, or that the site wants a sign-in. The core reads the
-//! address and answers with its status, its final address, whether it stopped at a redirect off
-//! the site, its MIME type and its body (#3820); deciding what that means is here. A body is
-//! parsed as data, never run, and an answer that doesn't fit the definition is broken, never
-//! read as other rows.
-
 use serde_json::Value;
 use url::Url;
 
@@ -12,45 +5,31 @@ use super::definition::{Column, Definition, Kind, Type};
 use super::table::{Cell, tables};
 use crate::product::PRODUCT;
 
-/// The most of a body the core reads (#3820), and so the most a read takes.
 pub const BODY_MOST: usize = 4 << 20;
 
-/// A row's values, a column each, in the definition's order: text, clipped, never markup.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row(pub Vec<String>);
 
-/// Why an answer doesn't fit its read, as a sentence for the user and the agent. Settings shows
-/// it and the log keeps it, which never keep a row's content, so it holds only what the
-/// definition names, row numbers and counts, never a site's text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Broken(pub String);
 
-/// What a read's answer came to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     Rows(Vec<Row>),
-    /// The site wants a sign-in first. Where it sent the read never goes to an agent.
     NeedsSignIn,
     Broken(Broken),
 }
 
-/// What the core answered a read with.
 #[derive(Clone, Debug, Default)]
 pub struct Answered<'a> {
     pub status: u16,
-    /// The address it read last, after the redirects on the site it followed.
     pub url: &'a str,
-    /// It stopped at a redirect to another origin.
     pub left: bool,
     pub mime: &'a str,
     pub body: &'a [u8],
-    /// The body was longer than the core reads, so it's cut.
     pub cut: bool,
 }
 
-/// What `answered` means for `read`: a 401 or a 403, a redirect off the site or one to its
-/// sign-in path wants a sign-in; another status, an address off the read's, a cut body or one
-/// that doesn't fit is broken; else its rows.
 pub fn outcome(read: &Definition, answered: &Answered<'_>) -> Outcome {
     if answered.left || matches!(answered.status, 401 | 403) {
         return Outcome::NeedsSignIn;
@@ -81,7 +60,6 @@ pub fn outcome(read: &Definition, answered: &Answered<'_>) -> Outcome {
     }
 }
 
-/// A field path as a reason names it, with the title treatment (#3690).
 fn named(path: &str) -> String {
     super::text(path, super::definition::NAME_MOST)
 }
@@ -90,7 +68,6 @@ fn broken(why: impl Into<String>) -> Outcome {
     Outcome::Broken(Broken(why.into()))
 }
 
-/// The rows `body` holds for `read`, read at `url`, shape checked.
 pub fn read(read: &Definition, body: &[u8], mime: &str, url: &Url) -> Result<Vec<Row>, Broken> {
     read_body(read, body, mime, url)
 }
@@ -103,7 +80,6 @@ fn read_body(read: &Definition, body: &[u8], mime: &str, url: &Url) -> Result<Ve
     shaped(read, rows, url)
 }
 
-/// A value as read, before its shape is checked: its text, and for a table's cell its link.
 type Read = (String, Option<String>);
 
 fn data_rows(read: &Definition, body: &[u8]) -> Result<Vec<Vec<Read>>, Broken> {
@@ -153,7 +129,6 @@ fn data_rows(read: &Definition, body: &[u8]) -> Result<Vec<Vec<Read>>, Broken> {
     Ok(out)
 }
 
-/// The value at a dot path, each key a field's name or a list's index; "" is the value itself.
 fn at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     if path.is_empty() {
         return Some(value);
@@ -167,7 +142,6 @@ fn at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
 
 fn table_rows(read: &Definition, body: &[u8], mime: &str) -> Result<Vec<Vec<Read>>, Broken> {
     let html = crate::link_card::page::decode(body, mime);
-    // The read's row in Settings lists its columns, so a reason names none of them.
     let these = if read.columns.len() == 1 {
         "this column"
     } else {
@@ -184,8 +158,6 @@ fn table_rows(read: &Definition, body: &[u8], mime: &str) -> Result<Vec<Vec<Read
             found.push((table, places));
         }
     }
-    // Two tables with the read's columns could each be the one it was made from, and reading
-    // the wrong one would be wrong rows, so neither is read.
     let (table, places) = match found.len() {
         0 => return Err(Broken(format!("No table on the page has {these}."))),
         1 => found.pop().unwrap(),
@@ -207,8 +179,6 @@ fn table_rows(read: &Definition, body: &[u8], mime: &str) -> Result<Vec<Vec<Read
         .collect())
 }
 
-/// Which of `headers` a column read from `from` is: the one with those words, else the one
-/// alone whose words start with them, as "Population" names "Population (2020)".
 fn place(headers: &[String], from: &str) -> Option<usize> {
     let from = super::table::cell_text(from).to_lowercase();
     let lower: Vec<String> = headers.iter().map(|header| header.to_lowercase()).collect();
@@ -232,7 +202,6 @@ fn place(headers: &[String], from: &str) -> Option<usize> {
     }
 }
 
-/// The rows, each value of its column's type, and at least as many as the read needs.
 fn shaped(read: &Definition, rows: Vec<Vec<Read>>, url: &Url) -> Result<Vec<Row>, Broken> {
     let mut out = Vec::with_capacity(rows.len());
     for (index, row) in rows.into_iter().enumerate() {
@@ -282,13 +251,11 @@ fn typed(
             }
         }
         Type::Address => {
-            // A table's link is the cell's address; a data field's value is.
             let written = link.unwrap_or(&text).trim();
             if written.is_empty() {
                 return Err(Broken(format!("Row {number}: {name} is missing.")));
             }
             match url.join(written) {
-                // An address is kept whole or not at all: one cut short would lead somewhere else.
                 Ok(address)
                     if matches!(address.scheme(), "http" | "https")
                         && address.username().is_empty()

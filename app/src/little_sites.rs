@@ -1,16 +1,9 @@
-//! The profile Little ilo opens each site in: the one the user last picked for it in Little ilo's
-//! bar, as Arc's Little Arc remembers a domain's (docs/ux-spec.md › Little Arc › Profile). The
-//! app keeps them in its profile directory; they're the user's, so no agent path reads or sets
-//! them.
-
-/// Each site, by its host less a leading "www.", with the name of the profile picked for it.
 #[derive(Default, Debug, PartialEq)]
 pub struct Sites {
     sites: Vec<(String, String)>,
 }
 
 impl Sites {
-    /// Reads the file: a line a site, its host, a tab, then its profile's name.
     pub fn parse(text: &str) -> Self {
         let sites = text
             .lines()
@@ -28,7 +21,6 @@ impl Sites {
             .collect()
     }
 
-    /// The profile picked for `url`'s site, if one was.
     pub fn profile(&self, url: &str) -> Option<&str> {
         let site = site(url)?;
         self.sites
@@ -37,7 +29,6 @@ impl Sites {
             .map(|(_, profile)| profile.as_str())
     }
 
-    /// Keeps `profile` as the one `url`'s site opens in, and says whether that changed anything.
     pub fn remember(&mut self, url: &str, profile: &str) -> bool {
         let Some(site) = site(url) else {
             return false;
@@ -55,7 +46,6 @@ impl Sites {
         }
     }
 
-    /// The profile `from` is now named `to`, and its sites follow it.
     pub fn rename(&mut self, from: &str, to: &str) -> bool {
         let mut changed = false;
         for (_, profile) in self.sites.iter_mut().filter(|(_, profile)| profile == from) {
@@ -65,7 +55,6 @@ impl Sites {
         changed
     }
 
-    /// Forgets the sites of profiles not in `names`, which were deleted.
     pub fn keep_profiles(&mut self, names: &[&str]) -> bool {
         let before = self.sites.len();
         self.sites
@@ -74,7 +63,6 @@ impl Sites {
     }
 }
 
-/// A web page's site: its host, lowercased, less a leading "www.", or None for any other URL.
 pub fn site(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
@@ -84,7 +72,6 @@ pub fn site(url: &str) -> Option<String> {
     let host = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
-    // A port follows the last colon, but for an IPv6 address's own, inside its brackets.
     let host = match host.rfind(':') {
         Some(at) if !host[at..].contains(']') => &host[..at],
         _ => host,
@@ -113,7 +100,6 @@ mod tests {
         assert_eq!(site("about:blank"), None);
     }
 
-    /// A pick is kept for its site, survives the file, follows a rename, and goes with its profile.
     #[test]
     fn the_profile_picked_for_a_site_is_kept() {
         let mut sites = Sites::default();

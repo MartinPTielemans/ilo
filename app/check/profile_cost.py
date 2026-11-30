@@ -1,19 +1,3 @@
-"""What a profile costs at launch, for profile-cost.sh.
-
-  profile_cost.py spaces FILE N      adds a Space in each of N-1 more profiles, "Profile 1" on, to
-                                     the Spaces the app saved in FILE: the second has a Today tab,
-                                     the first Space's page at ?otherN, the others none
-  profile_cost.py loaded SNAP DIR    the profile directories under the user data dir DIR that the
-                                     processes in usage.py's snapshot SNAP hold files open in, and
-                                     how many each, by kind of process
-  profile_cost.py kinds SNAP         the number of processes by kind
-  profile_cost.py count SNAP KIND    the number of processes of KIND
-  profile_cost.py trace FILE         the profile-loading spans in a JSON startup trace, by profile
-  profile_cost.py active DIR [P...]  the profiles Chrome's Local State under DIR lists as active at
-                                     its last quit, which it loads before its first window; with
-                                     profiles P, lists those instead, as a crash may leave it
-"""
-
 import base64
 import json
 import os
@@ -22,9 +6,6 @@ import uuid
 
 
 def other_tab(tab, count):
-    """|tab| at ?other<count> for ?setup<count>, with an id and no sessionStorage of its own. The
-    two are the same length, so the saved navigation stays whole with its URL and title changed in
-    place, in UTF-8 and UTF-16."""
     old, new = f"setup{count}", f"other{count}"
     history = []
     for entry in tab["history"]:
@@ -97,7 +78,6 @@ def kinds(snap):
 def trace(path):
     with open(path) as f:
         text = f.read()
-    # A trace cut at the quit can lack its closing brackets.
     try:
         data = json.loads(text)
     except ValueError:

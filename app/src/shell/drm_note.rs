@@ -1,40 +1,3 @@
-//! A note that a page needs protected-media playback Chromium doesn't have, such as Netflix's video:
-//! a card under the URL field, where a page's question shows, until the tab goes to another site.
-//! Safari's engine plays these sites with Apple's DRM, so its one button shows the tab's page there,
-//! in the tab, and the profile keeps the site for it: its pages open there from then on, with no
-//! note, until the Site Controls turn it off (decision 1). The site's session goes with the tab, so
-//! the user stays signed in. Where the Mac has no engine to give, on macOS 13, and in an agent's
-//! Space, whose tabs never switch, it opens the page in Safari instead and leaves the tab as it is.
-//! On Windows, while ilo isn't the system's default browser, it offers that browser instead, and on
-//! Linux nothing (Elsewhere::on).
-//! Its ×, shown under the pointer, and escape while the UI has the keyboard close it for the site in
-//! the profile, across launches, or for a private window's session: the core no longer reports it
-//! there, and the Site Controls offer Safari's engine for the site instead, the way back to its
-//! button. The site's own error stays in the page. Agents get no path: it hands the user's page to
-//! another engine or app. The core reports it (tab_media_unsupported) and keeps the sites it was
-//! closed for (tab_close_media_note).
-//!
-//! On Linux a Widevine page's note offers Google's Widevine module instead, named as Google's and
-//! downloaded from Google only at the button's yes; Linux loads it at launch, so the note then
-//! offers a restart, which brings the page back. Its × is the no, and Settings › Advanced keeps the
-//! way back. In an agent's Space it says why and offers nothing, as the yes is the user's alone.
-//!
-//! On Windows, Chromium plays sites that offer Microsoft's PlayReady where the PC can, so the note
-//! shows only where it can't, and says why: it needs Windows 11, an x64 PC and graphics with
-//! hardware DRM, outside private windows (bc_playready_needs). It offers nothing, as there's no
-//! other engine to give.
-//!
-//! In Safari's engine the note says why a protected video shows black when the display connection's
-//! protection (HDCP) falls short, as a dock's can, which the site never says. A statement, with
-//! nothing to offer: the fix is the user's cable. Its × and escape close it for the tab, until it
-//! goes to another site, as the cause is the desk's and not the site's.
-//!
-//! Where a tab moves to Safari's engine by itself, on the user's press of play, the note there says
-//! so and what doesn't run there, with Move Back, which Site Controls' Off does too. Its × and
-//! escape close it for the tab, as the output's. Where the tab didn't move, as the page has typing
-//! or captures the camera, microphone or screen, the note says what moving loses, and plays it in
-//! the tab only at the button.
-
 use gpui::{
     App, Context, FontWeight, KeyBinding, MouseButton, SharedString, actions, div, prelude::*, px,
 };
@@ -47,9 +10,6 @@ use crate::default_browser::Os;
 use crate::tooltip::{Anchor, Tip};
 use crate::widevine::Widevine;
 
-/// Ours, as neither Arc nor Dia has protected media to explain: short and plain. It says the video
-/// plays here, in this tab. There's no sign-in to warn of, as the core brings the site's cookies and
-/// localStorage over with the tab.
 const SWITCH_WORDS: &str = "This site's video needs Safari's engine. Play it in this tab.";
 const SWITCH: &str = "Play in This Tab";
 const WORDS: &str = concat!(
@@ -71,12 +31,9 @@ const PLAYREADY_HARDWARE: &str =
     "This site's video needs hardware DRM, which this PC's graphics don't offer.";
 const PLAYREADY_PRIVATE: &str = "This site's video doesn't play in a private window.";
 const OPEN_SAFARI: &str = "Open in Safari";
-/// A private window's page leaves it for the other browser's own window, which keeps history.
 const OPEN_SAFARI_PRIVATE: &str = "Open in Safari, not private";
-/// Named for what it does, as the user picked the browser and ilo needn't (#2468).
 const OPEN_DEFAULT: &str = "Open in Default Browser";
 const OPEN_DEFAULT_PRIVATE: &str = "Open in Default Browser, not private";
-/// Ours, naming the module as Google's, as the user downloads a proprietary file from Google.
 const WIDEVINE: &str = "com.widevine.alpha";
 const WIDEVINE_WORDS: &str = concat!(
     "This site's video needs Google's Widevine module, which ",
@@ -93,26 +50,17 @@ const WIDEVINE_RESTART_WORDS: &str = concat!(
     " to play this video."
 );
 const WIDEVINE_RESTART: &str = crate::widevine::RESTART;
-/// Ours: what the × does, as there's no second control for it.
 const CLOSE_TIP: &str = "Don't Show for This Site";
-/// What the core reports for a page in Safari's engine whose protected video is kept off the
-/// screen, EME's own word for it.
 const OUTPUT_RESTRICTED: &str = "output-restricted";
-/// Ours, as the issue put it: what's wrong and the likely cause, without HDCP's name.
 const OUTPUT_WORDS: &str =
     "This video needs a protected display connection. A dock or adapter may be limiting it.";
 const OUTPUT_CLOSE_TIP: &str = "Close";
-/// What the core reports, in place of a key system, for a tab it moved to Safari's engine on the
-/// user's press of play, and for one where the ad blocker ran on the site, which doesn't run there.
 const MOVED: &str = "moved";
 const MOVED_AD_BLOCKING: &str = "moved-ad-blocking";
-/// Ours, as #3593's mocks put it: what happened and what the user gives up for it.
 const MOVED_WORDS: &str =
     "This tab moved to Safari's engine to play its video. Extensions don't run there.";
 const MOVED_AD_BLOCKING_WORDS: &str = "This tab moved to Safari's engine to play its video. Extensions and ad blocking don't run there.";
 const MOVE_BACK: &str = "Move Back";
-/// What the core reports for a tab it didn't move, as the move's reload would lose what the user
-/// typed, or a page that asks before leaving, or what the page captures.
 const TYPED: &str = "typed";
 const CAPTURING: &str = "capturing";
 const TYPED_WORDS: &str = "This site's video needs Safari's engine. Moving there reloads the page, without what you typed.";
@@ -121,12 +69,10 @@ const CLOSE_KEY: &str = "drm-note-close";
 
 actions!(drm_note, [CloseNote]);
 
-/// Whether `note` is one of Safari's engine's notes, shown while the tab's page is there.
 fn safaris(note: &str) -> bool {
     matches!(note, OUTPUT_RESTRICTED | MOVED | MOVED_AD_BLOCKING)
 }
 
-/// The other browser the note offers for video ilo can't play (#2468).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Elsewhere {
     Safari,
@@ -134,11 +80,6 @@ pub enum Elsewhere {
 }
 
 impl Elsewhere {
-    /// Safari on the Mac, which plays these sites with Apple's DRM. On Windows the default browser
-    /// while it isn't ilo, as Edge and Chrome play what ilo can't on Windows 10, on ARM and without
-    /// the graphics' hardware DRM. On Linux none: there a Widevine page's note offers Google's
-    /// module, no Linux browser has the other DRMs, and a Flatpak can't tell whether it's the
-    /// default, so the page could come back to ilo.
     pub fn on(os: Os, is_default: impl FnOnce() -> bool) -> Option<Self> {
         match os {
             Os::Mac => Some(Self::Safari),
@@ -157,16 +98,12 @@ impl Elsewhere {
     }
 }
 
-/// What the note's one button does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Offer {
-    /// Shows the page in Safari's engine, in the tab.
     Switch,
     DownloadWidevine,
     RestartForWidevine,
-    /// Opens the page in the other browser, leaving the tab as it is.
     Elsewhere,
-    /// Shows the moved page in Chromium again, as Site Controls' Off.
     MoveBack,
 }
 
@@ -192,15 +129,12 @@ impl Offer {
     }
 }
 
-/// What Windows' PlayReady needs that the PC may lack, as the core says (bc_playready_needs).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlayReady {
-    /// Not Windows.
     #[default]
     None,
     Windows11,
     X64,
-    /// Windows 11 on x64: the graphics' hardware DRM.
     Hardware,
 }
 
@@ -215,8 +149,6 @@ impl PlayReady {
     }
 }
 
-/// Escape while the UI has the keyboard, over Stop's, which it falls through to unless it closes
-/// the note. The page keeps its own escape, which reaches Stop if it hands it back.
 pub(super) fn escape_binding() -> KeyBinding {
     KeyBinding::new("escape", CloseNote, Some(KEY_CONTEXT))
 }
@@ -233,10 +165,6 @@ pub(super) fn bind(cx: &mut App) {
 }
 
 impl Shell {
-    /// The core reports the protected-media key system `tab`'s page asked for that ilo can't play,
-    /// that its page in Safari's engine has its protected video kept off the screen
-    /// (`output-restricted`), that it moved there (`moved`, `moved-ad-blocking`), why it didn't
-    /// (`typed`, `capturing`), or that there's no note any more (empty).
     pub fn set_media_unsupported(&mut self, tab: u64, key_system: &str, cx: &mut Context<Self>) {
         let changed = match key_system.is_empty() {
             true => self.drm_notes.remove(&tab).is_some(),
@@ -252,10 +180,6 @@ impl Shell {
         }
     }
 
-    /// The key system behind the note of the tab shown, if its page needs one. A page's question
-    /// takes the note's place until it's answered, as both hang from the same place. Each note is its engine's: Chromium's until the tab is in Safari's, which has the
-    /// output's and the move's. The move's stays reported until Chromium's page commits, so a tab
-    /// on its way back never shows it as Chromium's.
     pub(super) fn drm_note(&self) -> Option<&SharedString> {
         let playing = self.page(self.selected).system_engine;
         let asked = self.page_asks();
@@ -264,27 +188,21 @@ impl Shell {
             .filter(|key_system| safaris(key_system) == playing && !asked)
     }
 
-    /// Whether the note of the tab shown is Safari's engine's, which closes for the tab alone.
     fn safaris_note(&self) -> bool {
         self.drm_note()
             .is_some_and(|key_system| safaris(key_system))
     }
 
-    /// Whether the note of the tab shown says the tab moved to Safari's engine.
     fn moved_note(&self) -> bool {
         self.drm_note()
             .is_some_and(|key_system| matches!(key_system.as_ref(), MOVED | MOVED_AD_BLOCKING))
     }
 
-    /// Closes the note of the tab shown for its site, which the core keeps from asking again. It
-    /// goes at once, before the core takes it back from the site's other tabs. The output's goes
-    /// for the tab alone, which the core tells once a site.
     fn close_drm_note(&mut self, cx: &mut Context<Self>) {
         if self.drm_note().is_none() {
             return;
         }
         let tab = self.selected;
-        // check.sh reads this line.
         log!("browser: drm note {tab} closed");
         if !self.safaris_note() {
             self.browser.close_media_note(tab, cx);
@@ -293,8 +211,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The pointer has come onto the note's × or left it: after a moment it says what it does,
-    /// hung under it as a header button's tooltip is.
     fn hover_drm_close(&mut self, hovered: bool, cx: &mut Context<Self>) {
         let busy = self.dragging().is_some() || self.menu_row.is_some();
         let frame = self.button_frames.borrow().get(CLOSE_KEY).copied();
@@ -309,7 +225,6 @@ impl Shell {
         self.hover_tip(tip, cx);
     }
 
-    /// Escape closes the note when it's what the sidebar shows in front, and says whether it did.
     fn escape_drm_note(&mut self, cx: &mut Context<Self>) -> bool {
         let shown = !self.sidebar_hidden || self.revealed;
         let in_front = shown && self.library.is_none() && self.form().is_none();
@@ -320,13 +235,10 @@ impl Shell {
         true
     }
 
-    /// Whether the note's button shows the page in Safari's engine, in the tab: where the Mac has
-    /// one.
     fn can_switch(&self) -> bool {
         self.browser.can_use_system_engine()
     }
 
-    /// Shows the page of the tab shown in Safari's engine. The core takes the note away.
     fn use_system_engine(&mut self, cx: &mut Context<Self>) {
         if self.drm_note().is_none() || self.safaris_note() || !self.can_switch() {
             return;
@@ -334,8 +246,6 @@ impl Shell {
         self.browser.use_system_engine(self.selected, cx);
     }
 
-    /// Shows the moved page of the tab shown in Chromium again, and has its profile keep the site
-    /// there, as Site Controls' Off. The note goes once the core says the tab is Chromium's.
     fn move_back(&mut self, cx: &mut Context<Self>) {
         if !self.moved_note() {
             return;
@@ -343,8 +253,6 @@ impl Shell {
         self.browser.leave_system_engine(self.selected, cx);
     }
 
-    /// Where Google's Widevine module is, if the note of the tab shown offers it: for a Widevine
-    /// page, where the core offers the module.
     fn widevine_offer(&self) -> Option<Widevine> {
         let state = self.browser.widevine();
         let offered = state != Widevine::None;
@@ -352,17 +260,14 @@ impl Shell {
         self.drm_note().filter(widevine).map(|_| state)
     }
 
-    /// The user's yes to Google's Widevine module, from the note of the tab shown.
     fn download_widevine(&mut self, cx: &mut Context<Self>) {
         if !self.widevine_offer().is_some_and(Widevine::downloadable) {
             return;
         }
-        // check/widevine.sh reads this line.
         log!("browser: widevine download");
         self.browser.download_widevine(cx);
     }
 
-    /// Restarts the browser, which loads the module downloaded, from the note of the tab shown.
     fn restart_for_widevine(&mut self, cx: &mut Context<Self>) {
         if self.widevine_offer() != Some(Widevine::Restart) {
             return;
@@ -371,7 +276,6 @@ impl Shell {
         self.browser.restart(cx);
     }
 
-    /// The note's words and button, if it has one, for Google's Widevine module in `state`.
     fn widevine_note(state: Widevine) -> (&'static str, Option<(Offer, &'static str)>) {
         let download = |label| Some((Offer::DownloadWidevine, label));
         match state {
@@ -382,25 +286,20 @@ impl Shell {
                 WIDEVINE_RESTART_WORDS,
                 Some((Offer::RestartForWidevine, WIDEVINE_RESTART)),
             ),
-            // Loaded, the core reports no note; one shown after Remove plays until a restart.
             Widevine::Ready | Widevine::None => (WORDS, None),
         }
     }
 
-    /// What the note says where it has no engine to give: on Windows, what PlayReady needs.
     fn unplayable_words(&self) -> &'static str {
         match self.browser.playready_needs() {
             PlayReady::None => WORDS,
             PlayReady::Windows11 => PLAYREADY_WINDOWS_11,
             PlayReady::X64 => PLAYREADY_X64,
-            // A private window keeps no licence, so it's the one place a capable PC can't play.
             PlayReady::Hardware if self.private => PLAYREADY_PRIVATE,
             PlayReady::Hardware => PLAYREADY_HARDWARE,
         }
     }
 
-    /// Opens the page of the tab shown in the other browser, where there's one. The tab keeps its
-    /// page, and its note.
     fn open_elsewhere(&mut self, cx: &mut Context<Self>) {
         if self.drm_note().is_none() || self.safaris_note() || self.browser.elsewhere().is_none() {
             return;
@@ -409,8 +308,6 @@ impl Shell {
         self.browser.open_elsewhere(&url, cx);
     }
 
-    /// What the note of the tab shown says, and its button's offer and words, if it has one. Where
-    /// there's nothing to offer, it says why.
     fn note_offer(&self) -> (&'static str, Option<(Offer, &'static str)>) {
         let note = self.drm_note().map_or("", |key_system| key_system.as_ref());
         let move_back = Some((Offer::MoveBack, MOVE_BACK));
@@ -436,12 +333,9 @@ impl Shell {
         }
     }
 
-    /// The note of the tab shown, as a card under the URL field.
     pub(super) fn drm_note_card(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         if self.drm_note().is_none() {
-            // Drawn again, it's logged again.
             if self.drm_drawn.take().is_some() {
-                // check.sh waits for this line.
                 log!("browser: drm note hidden");
             }
             return None;
@@ -451,8 +345,6 @@ impl Shell {
             card_button_wrapping(&self.palette, offer.id(), label)
                 .on_click(cx.listener(move |shell, _, _, cx| offer.take(shell, cx)))
         });
-        // Shown under the pointer, as a row's ×, and always to VoiceOver's cursor, which is no
-        // pointer. It takes clicks either way, as the pointer is over the card to click it.
         let close = card_close(&self.palette, CLOSE_KEY)
             .when(!self.a11y, |close| {
                 close
@@ -546,7 +438,6 @@ mod tests {
             shell.set_media_unsupported(10, "com.widevine.alpha", cx);
             let noted = shell.drm_note().map(|key_system| key_system.to_string());
             assert_eq!(noted.as_deref(), Some("com.widevine.alpha"));
-            // Another tab shown has none, and the first has it again once it's back.
             shell.set_selected(11, cx);
             assert!(shell.drm_note().is_none());
             shell.set_selected(10, cx);
@@ -559,7 +450,6 @@ mod tests {
         let (shell, _) = window_with_tabs(cx);
         shell.update(cx, |shell, cx| {
             shell.set_media_unsupported(10, "com.widevine.alpha", cx);
-            // Clearing a tab that has none changes nothing.
             shell.set_media_unsupported(11, "", cx);
             assert!(shell.drm_note().is_some());
             shell.set_media_unsupported(10, "", cx);
@@ -590,7 +480,6 @@ mod tests {
         let (shell, host) = window_with_tabs(cx);
         host.system_engine.set(true);
         shell.update(cx, |shell, cx| {
-            // Without a note, there's nothing to switch.
             shell.use_system_engine(cx);
             shell.set_media_unsupported(10, "com.widevine.alpha", cx);
             host.take();
@@ -625,7 +514,6 @@ mod tests {
         assert!(host.take().is_empty());
     }
 
-    /// The card's words and its button's offer and words, for the tab shown.
     fn offered(
         shell: &gpui::Entity<Shell>,
         cx: &mut TestAppContext,
@@ -633,7 +521,6 @@ mod tests {
         shell.read_with(cx, |shell, _| shell.note_offer())
     }
 
-    /// Takes what the card's button offers, as its click does, and returns what the host was asked.
     fn take_offer(
         shell: &gpui::Entity<Shell>,
         host: &Recorder,
@@ -646,14 +533,11 @@ mod tests {
         host.take()
     }
 
-    /// The Mac, where Safari's engine isn't there to give, as on macOS 13: the card offers Safari,
-    /// which opens the tab's page, and the tab keeps its page and its note.
     #[gpui::test]
     fn on_the_mac_the_card_opens_the_page_in_safari(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
         host.os.set(Some(Os::Mac));
         shell.update(cx, |shell, cx| {
-            // Without a note, there's nothing to open.
             shell.open_elsewhere(cx);
             shell.set_media_unsupported(10, "com.widevine.alpha", cx);
         });
@@ -666,15 +550,11 @@ mod tests {
             ["open elsewhere https://www.netflix.com/browse"]
         );
         shell.update(cx, |shell, _| assert!(shell.drm_note().is_some()));
-        // Where Safari's engine is, the card plays the page in the tab instead.
         host.system_engine.set(true);
         assert_eq!(offered(&shell, cx).1, Some((Offer::Switch, SWITCH)));
         assert_eq!(take_offer(&shell, &host, cx), ["system engine 10"]);
     }
 
-    /// Windows, while ilo isn't the default browser: the card offers that browser, named for what
-    /// it does, which opens the tab's page; a private window's says it won't be private. Once ilo is
-    /// the default, it offers nothing, as the page would come back. It never names Safari.
     #[gpui::test]
     fn on_windows_the_card_opens_the_page_in_the_default_browser_unless_thats_ilo(
         cx: &mut TestAppContext,
@@ -709,8 +589,6 @@ mod tests {
         assert!(!words.contains("Safari"));
     }
 
-    /// Linux, the Flatpak's and a native install's, default browser or not: a Widevine page's card
-    /// offers Google's module, which downloads it, and any other's offers nothing, never Safari.
     #[gpui::test]
     fn on_linux_the_card_offers_the_module_or_nothing(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -755,13 +633,10 @@ mod tests {
         }
     }
 
-    /// Closing asks the core to keep the site closed: it stops reporting the note for each of the
-    /// site's tabs, then and later, which the clear check proves with the engine.
     #[gpui::test]
     fn closing_the_note_hides_it_and_has_the_core_keep_the_site(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
         shell.update(cx, |shell, cx| {
-            // Without a note, there's nothing to close.
             shell.close_drm_note(cx);
             shell.set_media_unsupported(10, "com.widevine.alpha", cx);
             host.take();
@@ -786,8 +661,6 @@ mod tests {
         });
     }
 
-    /// The ×, under the pointer, says what it does, and a click on it closes the note for the
-    /// site.
     #[gpui::test]
     fn the_close_button_says_what_it_does_and_closes_the_note(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -830,15 +703,12 @@ mod tests {
         shell.read_with(cx, |shell, _| assert!(shell.drm_note().is_none()));
     }
 
-    /// A page in Safari's engine whose protected video is kept off the screen says why, and
-    /// offers nothing to switch or open.
     #[gpui::test]
     fn the_outputs_note_shows_in_safaris_engine_and_offers_nothing(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
         host.system_engine.set(true);
         shell.update(cx, |shell, cx| {
             shell.set_media_unsupported(10, OUTPUT_RESTRICTED, cx);
-            // Not while the tab is Chromium's, as the note is Safari's engine's.
             assert!(shell.drm_note().is_none());
             let page = Page {
                 system_engine: true,
@@ -853,8 +723,6 @@ mod tests {
         assert!(host.take().is_empty());
     }
 
-    /// Its ×, under the pointer, says it closes, and a click closes it for the tab alone: the
-    /// core is told nothing, as the cause is the display connection and not the site.
     #[gpui::test]
     fn the_outputs_note_closes_for_the_tab(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -904,7 +772,6 @@ mod tests {
         shell.read_with(cx, |shell, _| assert!(shell.drm_note().is_none()));
     }
 
-    /// Shows tab 10's page in Safari's engine, or in Chromium.
     fn in_safaris_engine(shell: &gpui::Entity<Shell>, on: bool, cx: &mut TestAppContext) {
         shell.update(cx, |shell, cx| {
             let page = Page {
@@ -915,16 +782,12 @@ mod tests {
         });
     }
 
-    /// A tab the core moved says so in Safari's engine, with what doesn't run there, and Move
-    /// Back hands it to Chromium. On its way back, before Chromium's page commits and the core
-    /// takes the note back, it shows nothing, never Chromium's offer to play it there.
     #[gpui::test]
     fn the_moved_note_shows_in_safaris_engine_and_moves_back(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
         host.system_engine.set(true);
         in_safaris_engine(&shell, true, cx);
         shell.update(cx, |shell, cx| {
-            // Without a note, there's nothing to move back.
             shell.move_back(cx);
             shell.set_media_unsupported(10, MOVED, cx);
         });
@@ -955,8 +818,6 @@ mod tests {
         assert!(host.take().is_empty(), "the tab on its way back was moved");
     }
 
-    /// Its × and escape close it for the tab alone, as the output's: the core is told nothing, so
-    /// the site keeps its move.
     #[gpui::test]
     fn the_moved_note_closes_for_the_tab(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -970,8 +831,6 @@ mod tests {
         assert!(host.take().is_empty());
     }
 
-    /// A tab the core didn't move, as moving would lose what the page has, says what, and plays
-    /// in the tab only at the button. Its × closes it for the site, as any site's.
     #[gpui::test]
     fn a_tab_that_didnt_move_says_what_moving_loses(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -989,8 +848,6 @@ mod tests {
         }
     }
 
-    /// On Linux, the core offers Google's Widevine module: a Widevine page's note offers it and
-    /// downloads it at the user's yes, the button, and at nothing else.
     #[gpui::test]
     fn the_note_offers_googles_widevine_module_and_downloads_it_at_the_yes(
         cx: &mut TestAppContext,
@@ -998,7 +855,6 @@ mod tests {
         let (shell, host) = window_with_tabs(cx);
         host.widevine.set(Widevine::Absent);
         shell.update(cx, |shell, cx| {
-            // Without a note, there's nothing to say yes to.
             shell.download_widevine(cx);
             shell.set_media_unsupported(10, "com.widevine.alpha", cx);
             assert_eq!(shell.widevine_offer(), Some(Widevine::Absent));
@@ -1008,7 +864,6 @@ mod tests {
         assert_eq!(host.take(), ["download widevine"]);
     }
 
-    /// The no: the × closes the note for the site, as anywhere, and downloads nothing.
     #[gpui::test]
     fn closing_the_widevine_note_downloads_nothing(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -1022,7 +877,6 @@ mod tests {
         assert_eq!(host.take(), ["close media note 10"]);
     }
 
-    /// While it downloads, the note offers nothing; a download that failed is offered again.
     #[gpui::test]
     fn a_failed_download_is_offered_again(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -1039,8 +893,6 @@ mod tests {
         assert_eq!(host.take(), ["download widevine"]);
     }
 
-    /// Linux loads the module at launch, so once it's downloaded the note restarts the browser,
-    /// and downloads nothing more.
     #[gpui::test]
     fn once_downloaded_the_note_restarts_the_browser(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -1054,7 +906,6 @@ mod tests {
         assert_eq!(host.take(), ["restart"]);
     }
 
-    /// The module plays Widevine alone, and where the core offers none, nothing changes.
     #[gpui::test]
     fn the_module_is_offered_for_widevine_where_the_core_has_it(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -1067,8 +918,6 @@ mod tests {
         });
     }
 
-    /// On Windows the note shows only where PlayReady can't play, and says what the PC lacks:
-    /// Windows 11 first, then an x64 PC, then the graphics' hardware DRM.
     #[gpui::test]
     fn on_windows_the_note_says_what_playready_needs(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -1089,8 +938,6 @@ mod tests {
         });
     }
 
-    /// A private window can't keep PlayReady's licences, so on a PC that plays, the note says
-    /// that's why, and elsewhere still what the PC lacks.
     #[gpui::test]
     fn a_private_window_says_it_cant_play(cx: &mut TestAppContext) {
         let (shell, host) = window_with_tabs(cx);
@@ -1104,8 +951,6 @@ mod tests {
         });
     }
 
-    /// Escape with the UI focused closes the note in front, and with none it stops, as before:
-    /// here, in full screen with nothing loading, it leaves full screen.
     #[gpui::test]
     fn escape_closes_the_note_and_otherwise_stops(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());

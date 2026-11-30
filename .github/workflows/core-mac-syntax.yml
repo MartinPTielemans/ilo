@@ -1,24 +1,7 @@
-# The core's Mac compile, checked in minutes on GitHub's hosted Mac rather than in the next Mac
-# engine build, a day later, where an error costs the build (#2668). Each finished Mac engine build
-# packs what a compile of //browser_core reads besides the core and the SDK: the tree's and the
-# build's headers, Chromium's clang and libc++, and the core's compile variables
-# (engine/core_syntax.py). This takes the newest pack of pins.ini's Chromium major and runs clang
-# -fsyntax-only, with the build's own flags, on each core file the engine compiled, as the branch
-# has it. A .mm the branch adds, or a .cc outside platform/, is checked with the core's flags.
-# The pack's headers are first brought from the engine patches its engine was built with to the
-# branch's, so a core change that needs a new or changed patch is checked with it (#2747); one whose
-# headers don't apply fails as needing an engine with that patch, not as a compile error.
-# The pack holds the engine's generated headers, so its engine must have generated them from the
-# core's .mojom and .proto files and its mojom() and proto_library() targets as the branch has them:
-# the newest pack that did is taken, and with none the job fails as needing a newer pack, as it does
-# for a patch that changes or drops what the engine generates from (#4347).
-# Not checked: a file the branch adds in platform/, which may be another OS's, a BUILD.gn change to
-# a target's flags or to a generator target other than those, and the link.
 name: Core Mac syntax
 
 on:
   push:
-    # Main and the merge queue's branches were checked on the branch they came from.
     branches-ignore: [main, 'gh-readonly-queue/**']
     paths:
       - core/**
@@ -27,7 +10,6 @@ on:
       - engine/patches/**
       - engine/pins.ini
       - .github/workflows/core-mac-syntax.yml
-  # A push runs it only for commits new to the repo; this runs it on any ref.
   workflow_dispatch:
 
 concurrency:
@@ -43,7 +25,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # The pack, from an Engine on macOS run.
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -56,14 +37,6 @@ jobs:
             engine/series
             engine/patches
 
-      # The newest unexpired pack of pins.ini's major whose engine generated its headers from the
-      # core's .mojom and .proto files, and core/BUILD.gn's mojom() and proto_library() targets, as
-      # this branch has them, from a run of this repository's own engine-mac.yml, dispatched here.
-      # Lines of work that changed them differently each need a pack of their own, so a newer pack
-      # of another line is passed over (#4347). With packs but none that matches, or none whose
-      # commit could be fetched to compare, the branch needs a newer one: the job fails saying so,
-      # as a pass on the stale headers would mean nothing. Only when every Engine on macOS run was
-      # looked at and none packed one is there nothing to check. A failed call fails the job.
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,8 +50,6 @@ jobs:
               exit 1
               ;;
           esac
-          # The core's generator targets, as a commit's core/BUILD.gn has them: their options change
-          # what the engine generates with no .mojom or .proto changed.
           targets() {
             git show "$1:core/BUILD.gn" | awk '
               /^[[:space:]]*(mojom|proto_library)\(/ { on = 1 }
@@ -101,14 +72,10 @@ jobs:
               <<<"$artifacts" | tail -1)
             [ -n "$name" ] || continue
             sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .head_sha)
-            # Its commit's trees alone, which the diff of names needs.
             git fetch -q --depth=1 --filter=blob:none --no-tags origin "$sha" || {
               unfetched="$unfetched $id"
               continue
             }
-            # What the engine generates the core's headers from. Other BUILD.gn changes aren't
-            # among them: a branch that adds a file changes it, and the check takes an added file
-            # with the core's flags.
             names=$(git diff --no-renames --name-only "$sha" HEAD -- core)
             changes=$(grep -E '\.(mojom|proto|pdl|idl|json5)$' <<<"$names" || true)
             built=$(targets "$sha")
@@ -142,7 +109,6 @@ jobs:
           run-id: ${{ steps.find.outputs.run }}
           github-token: ${{ github.token }}
 
-      # The engine patches the pack's engine was built with: its run's commit's series and patches.
       - if: steps.find.outputs.run != ''
         name: The engine's patches
         env:
@@ -152,12 +118,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/built"
           git archive "$SHA" engine/series engine/patches | tar -xf - -C "$RUNNER_TEMP/built"
 
-      # Each error also shows on the commit as an annotation at its line.
       - if: steps.find.outputs.run != ''
         name: Check
         run: |
           zstd -dc "$RUNNER_TEMP/pack/core-syntax.tar.zst" | tar -xf - -C "$RUNNER_TEMP/pack"
-          # The Xcode whose SDK the engine built with, where the runner has it.
           sdk=$(grep -m1 -oE 'MacOSX[0-9.]+\.sdk' "$RUNNER_TEMP/pack/src/out/Release/obj/browser_core/browser_core.ninja")
           sdk=${sdk#MacOSX}
           sdk=${sdk%.sdk}

@@ -23,8 +23,6 @@ fn offer(space: u64, tabs: &[(u64, &'static str)]) -> Offer {
     }
 }
 
-/// A click picks, a second click on the same row unpicks, and the chips stand in the order
-/// picked.
 #[test]
 fn a_click_picks_a_tab_and_a_second_unpicks_it() {
     let mut picks = Picks::default();
@@ -38,7 +36,6 @@ fn a_click_picks_a_tab_and_a_second_unpicks_it() {
     assert!(picks.is_empty());
 }
 
-/// ⌫ in the empty field takes the chip picked last, and nothing with none.
 #[test]
 fn the_last_chip_goes_first() {
     let mut picks = Picks::default();
@@ -50,8 +47,6 @@ fn the_last_chip_goes_first() {
     assert!(!picks.unpick_last());
 }
 
-/// The picks are of the Space they were made in: a click in another Space's menu starts over,
-/// and a list of another Space keeps none.
 #[test]
 fn picks_of_another_space_are_not_carried_into_this_one() {
     let mut picks = Picks::default();
@@ -62,8 +57,6 @@ fn picks_of_another_space_are_not_carried_into_this_one() {
     assert!(picks.is_empty());
 }
 
-/// A chip whose tab is no longer listed goes, silently; one that stays shows its tab as it is
-/// now; and a list that changes nothing says so.
 #[test]
 fn a_chip_goes_with_its_tab_and_follows_its_title() {
     let mut picks = Picks::default();
@@ -76,8 +69,6 @@ fn a_chip_goes_with_its_tab_and_follows_its_title() {
     assert_eq!(picks.chips()[0].title.as_ref(), "Eleven, again");
 }
 
-/// The send takes the chips' tabs, in their order, for the Space they are of, and leaves no
-/// pick: nothing is remembered for the next message.
 #[test]
 fn the_send_takes_the_chips_tabs_and_leaves_no_pick() {
     let mut picks = Picks::default();
@@ -89,8 +80,6 @@ fn the_send_takes_the_chips_tabs_and_leaves_no_pick() {
     assert!(picks.take().is_empty(), "a pick was sent twice");
 }
 
-/// A pick never sent is nothing but the composer's own memory: with no send, there is nothing
-/// to hand.
 #[test]
 fn a_pick_cleared_before_the_send_hands_nothing() {
     let mut picks = Picks::default();
@@ -99,7 +88,6 @@ fn a_pick_cleared_before_the_send_hands_nothing() {
     assert!(picks.take().is_empty());
 }
 
-/// What a failed test or a debug line prints of a pick names no tab's title.
 #[test]
 fn no_debug_form_carries_a_tabs_title() {
     let mut picks = Picks::default();
@@ -109,9 +97,6 @@ fn no_debug_form_carries_a_tabs_title() {
     assert!(!printed.contains("private"), "{printed}");
 }
 
-/// The second menu lists the offer's tabs by title, in its order, the picked ones checked, and
-/// a click on a row asks the composer to flip that tab, the menu staying open with the check
-/// it answers.
 #[gpui::test]
 fn the_menu_lists_the_offer_and_a_click_flips_its_tab(cx: &mut TestAppContext) {
     let flipped: Rc<RefCell<Vec<(u64, u64)>>> = Rc::default();
@@ -137,15 +122,12 @@ fn the_menu_lists_the_offer_and_a_click_flips_its_tab(cx: &mut TestAppContext) {
     assert_eq!(*flipped.borrow(), [(4, 10)]);
 }
 
-/// The words a screen reader hears are the table's, around the tab's title.
 #[test]
 fn the_spoken_words_carry_the_tabs_title() {
     assert!(remove("Ten").ends_with("Ten"));
     assert!(not_moved("Ten").starts_with("Ten"));
 }
 
-/// All Tabs picks each listed tab not picked yet, after the chips already there, in the menu's
-/// order; unpicking takes each listed tab's chip and leaves the rest.
 #[test]
 fn all_tabs_picks_the_rest_in_order_and_unpicks_them_all() {
     let listed = offer(4, &[(10, "Ten"), (11, "Eleven"), (12, "Twelve")]);
@@ -161,7 +143,6 @@ fn all_tabs_picks_the_rest_in_order_and_unpicks_them_all() {
     assert!(picks.is_empty());
 }
 
-/// All Tabs of another Space's menu starts that Space's picks afresh, as a tab's row does.
 #[test]
 fn all_tabs_of_another_space_drops_this_ones_picks() {
     let mut picks = Picks::default();
@@ -172,8 +153,6 @@ fn all_tabs_of_another_space_drops_this_ones_picks() {
     assert_eq!(picks.take().tabs(), [20, 21]);
 }
 
-/// All Tabs is in the menu with two tabs or more, checked only while each is picked; with one
-/// it would be that tab's row again.
 #[test]
 fn all_tabs_is_listed_with_two_tabs_and_checked_while_each_is_picked() {
     let two = offer(4, &[(10, "Ten"), (11, "Eleven")]);

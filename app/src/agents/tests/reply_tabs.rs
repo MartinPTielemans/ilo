@@ -1,15 +1,9 @@
-//! A tab the user picks in a thread's reply (#4403): its address goes with that message, as a
-//! start's pages do (`with_added`), whether the message waits for the turn or is steered into it;
-//! the thread opens a copy of its own, never the user's tab; the message's chip is the record, and
-//! the log counts it. A message with no pick gives no page.
-
 use super::kept::{Run, beside};
 use super::*;
 use crate::agents::runner::{Cli, Out};
 use crate::agents::task::{Line, PickedPage, TaskAction, with_added};
 use crate::agents::tools::{self, REPLIED};
 
-/// The user's tab picked, beside the user's Wikipedia tab (10) in Space 1.
 const PARKS: &str = "https://www.atlas.example/parks";
 
 fn parks() -> PickedPage {
@@ -20,12 +14,10 @@ fn parks() -> PickedPage {
     }
 }
 
-/// What the assistant is given for `text` with the parks picked: a start's pages' words.
 fn with_parks(text: &str) -> String {
     with_added(text.into(), &[PARKS.into()])
 }
 
-/// The user picks the parks in the reply's add menu, then sends `text`.
 fn reply_with_parks(run: &Run, agent: &str, text: &str, cx: &mut TestAppContext) {
     (run.agents).update(cx, |agents, cx| {
         agents.task_action(agent, TaskAction::Pages(vec![parks()]), cx);
@@ -37,7 +29,6 @@ fn reply(run: &Run, agent: &str, text: &str, cx: &mut TestAppContext) {
     (run.agents).update(cx, |agents, cx| agents.reply(agent, text, cx));
 }
 
-/// The lines the stand-in's first run read, once it has `count`, as written.
 fn read(run: &Run, count: usize) -> Vec<Value> {
     let path = beside(&run.program, "in.1");
     for _ in 0..500 {
@@ -52,14 +43,12 @@ fn read(run: &Run, count: usize) -> Vec<Value> {
     panic!("the run wasn't sent {count} lines");
 }
 
-/// The words of each user's message the run read, in order.
 fn messages(run: &Run, count: usize) -> Vec<String> {
     (read(run, count).into_iter())
         .filter_map(|line| Some(line["message"]["content"].as_str()?.to_string()))
         .collect()
 }
 
-/// The tabs in the thread's own Space.
 fn its_tabs(run: &Run, thread: &str) -> Vec<u64> {
     let space = run.browser.agent_space(thread);
     (run.browser.tabs.borrow().iter())
@@ -68,8 +57,6 @@ fn its_tabs(run: &Run, thread: &str) -> Vec<u64> {
         .collect()
 }
 
-/// A tab picked in a reply that waits for the turn goes with it as its address, after its words,
-/// and the next message, with no pick, has none; the message's chip and the log say so.
 #[gpui::test]
 fn a_tab_picked_in_a_queued_reply_goes_with_it_and_no_other(cx: &mut TestAppContext) {
     let run = Run::new("reply-tabs-queued", cx);
@@ -91,7 +78,6 @@ fn a_tab_picked_in_a_queued_reply_goes_with_it_and_no_other(cx: &mut TestAppCont
         "a tab nobody picked went"
     );
 
-    // The message shows the tab's chip, the record that it was given.
     let chips: Vec<(String, Vec<String>)> = (run.talk(&agent, cx).lines.into_iter())
         .filter_map(|line| match line {
             Line::You(text, chips) => Some((
@@ -109,7 +95,6 @@ fn a_tab_picked_in_a_queued_reply_goes_with_it_and_no_other(cx: &mut TestAppCont
         chips.contains(&("And the trains".into(), Vec::new())),
         "{chips:?}"
     );
-    // The log counts it, as a start's entry counts its pages, with no address.
     let logged: Vec<String> = (run.agents).read_with(cx, |agents, _| {
         (agents.activity(&agent))
             .filter(|entry| entry.action.as_ref() == REPLIED)
@@ -124,12 +109,9 @@ fn a_tab_picked_in_a_queued_reply_goes_with_it_and_no_other(cx: &mut TestAppCont
             })
             .collect()
     });
-    // Newest first: the reply with none picked has the entry a reply to a thread at rest has.
     assert_eq!(logged, ["You replied", "You replied · 1 page"]);
 }
 
-/// A tab picked in a reply steered into the turn goes with it; the thread opens a copy of its own
-/// from the address, never the user's tab, which stays where it was.
 #[gpui::test]
 fn a_tab_picked_in_a_steer_goes_with_it_and_the_thread_opens_its_own(cx: &mut TestAppContext) {
     let run = Run::new("reply-tabs-steer", cx);
@@ -150,7 +132,6 @@ fn a_tab_picked_in_a_steer_goes_with_it_and_the_thread_opens_its_own(cx: &mut Te
     reply(&run, &agent, "And the trains", cx);
     assert_eq!(messages(&run, 5).last().unwrap(), "And the trains");
 
-    // The answer waits for the page to load; the tab is there before.
     let _opening = call(&run.agents, &agent, "open_tab", json!({ "url": PARKS }), cx);
     cx.run_until_parked();
     let now = its_tabs(&run, &agent);

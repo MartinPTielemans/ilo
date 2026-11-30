@@ -1,7 +1,3 @@
-// The engine's chromium-omnibox-match-last-visit.patch gives a match made from a history row that
-// row's last visit, which the address bar's rows say as "Visited yesterday" (#2337). Nothing else
-// in Chromium reads the field, so these fail if a rebase onto the next Chromium loses it.
-
 #include <memory>
 #include <utility>
 
@@ -39,12 +35,9 @@ class OmniboxLastVisitTest : public testing::Test, public AutocompleteProviderLi
     client_ = std::make_unique<FakeAutocompleteProviderClient>();
     client_->set_history_service(history::CreateHistoryService(dir_.GetPath(), true));
     ASSERT_NE(client_->GetHistoryService(), nullptr);
-    // No bookmark model, which the providers do without: an empty one titles its folders from
-    // the ResourceBundle, which this suite doesn't load, so it would crash the test as it starts.
-    // As Chromium's own HistoryURLProvider tests add their pages.
     client_->GetHistoryService()->AddPageWithDetails(GURL(kVisited), u"Visited page",
-                                                     /*visit_count=*/3, /*typed_count=*/1,
-                                                     visited_, /*hidden=*/false,
+                                                     3, 1,
+                                                     visited_, false,
                                                      history::SOURCE_BROWSED);
     history::BlockUntilHistoryProcessesPendingRequests(client_->GetHistoryService());
   }
@@ -54,14 +47,12 @@ class OmniboxLastVisitTest : public testing::Test, public AutocompleteProviderLi
     task_environment_.RunUntilIdle();
   }
 
-  // AutocompleteProviderListener:
   void OnProviderUpdate(bool updated_matches, const AutocompleteProvider* provider) override {
     if (provider->done() && quit_) {
       std::move(quit_).Run();
     }
   }
 
-  // The match |provider| gives for the visited page, after it's done.
   const AutocompleteMatch* MatchFrom(AutocompleteProvider* provider, const std::u16string& text) {
     AutocompleteInput input(text, metrics::OmniboxEventProto::OTHER, TestSchemeClassifier());
     provider->Start(input, false);
@@ -91,7 +82,6 @@ class OmniboxLastVisitTest : public testing::Test, public AutocompleteProviderLi
 };
 
 TEST_F(OmniboxLastVisitTest, HistoryUrlMatchHasItsLastVisit) {
-  // Alone, as the address bar's HistoryURL gives way to HistoryQuick otherwise.
   HistoryQuickProvider::set_disabled(true);
   auto provider = base::MakeRefCounted<HistoryURLProvider>(client_.get(), this);
   const AutocompleteMatch* match = MatchFrom(provider.get(), u"example.com/vis");
@@ -102,7 +92,7 @@ TEST_F(OmniboxLastVisitTest, HistoryUrlMatchHasItsLastVisit) {
 
 TEST_F(OmniboxLastVisitTest, HistoryQuickMatchHasItsLastVisit) {
   client_->set_in_memory_url_index(std::make_unique<InMemoryURLIndex>(
-      /*bookmark_model=*/nullptr, client_->GetHistoryService(), nullptr, dir_.GetPath(),
+      nullptr, client_->GetHistoryService(), nullptr, dir_.GetPath(),
       SchemeSet()));
   client_->GetInMemoryURLIndex()->Init();
   history::BlockUntilHistoryProcessesPendingRequests(client_->GetHistoryService());
@@ -113,7 +103,6 @@ TEST_F(OmniboxLastVisitTest, HistoryQuickMatchHasItsLastVisit) {
   ExpectVisit(*match);
 }
 
-// AutocompleteMatch's copy and move are written out field by field, so each needs the field.
 TEST(OmniboxLastVisit, CopiesAndMovesKeepIt) {
   AutocompleteMatch match;
   match.last_visit = base::Time::Now();
@@ -126,5 +115,5 @@ TEST(OmniboxLastVisit, CopiesAndMovesKeepIt) {
   EXPECT_EQ(moved.last_visit, match.last_visit);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

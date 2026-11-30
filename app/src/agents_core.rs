@@ -1,6 +1,3 @@
-//! The agents' browser: the core, as the Agents in the lib ask it (decision 8), and the Agents made
-//! once the first window's UI shows, so nothing of theirs is on the launch's path.
-
 use std::cell::Cell;
 use std::ffi::CString;
 use std::rc::Rc;
@@ -15,16 +12,13 @@ use gpui::{App, AppContext};
 use crate::{WINDOWS, bar_picks_host, bc, ids, name};
 
 thread_local! {
-    /// A call of the Agents' into the core is under way, whose check the Agents log themselves.
     static CALLING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether the core's report of an agent's call is of one the Agents made.
 pub fn calling() -> bool {
     CALLING.get()
 }
 
-/// Calls the core for the Agents.
 fn call<T>(core: impl FnOnce() -> T) -> T {
     CALLING.set(true);
     let answer = core();
@@ -34,8 +28,6 @@ fn call<T>(core: impl FnOnce() -> T) -> T {
 
 struct Core;
 
-/// An agent's Space in the private session of the private window's Space `like`
-/// (bc_space_create_for_agent_private), or 0 for none, as once that session has ended.
 #[cfg(header_space_private)]
 fn private_space_for(agent: &str, agent_name: &str, like: u64) -> u64 {
     let (Ok(id), Ok(named)) = (CString::new(agent), CString::new(agent_name)) else {
@@ -48,41 +40,29 @@ fn private_space_for(agent: &str, agent_name: &str, like: u64) -> u64 {
     space
 }
 
-/// dev/rework's header can't make a Space off the record yet (build.rs), so a private window's
-/// thread gets none and starts nowhere, never in the profile's Space.
 #[cfg(not(header_space_private))]
 fn private_space_for(agent: &str, _: &str, like: u64) -> u64 {
     log!("browser: no off-the-record space for agent {agent} from space {like}");
     0
 }
 
-/// Pauses what plays in the task agent `agent`'s tabs (bc_agent_pause_media).
 #[cfg(header_agent_pause_media)]
 fn pause_media_of(agent: &str) {
     let Ok(id) = CString::new(agent) else {
         return;
     };
-    // check.sh reads this line.
     log!("browser: task {agent} pauses its media");
     unsafe { bc::bc_agent_pause_media(id.as_ptr()) };
 }
 
-/// dev/rework's header can't pause a thread's media yet (build.rs): its tabs are muted, so
-/// bc_tab_media has no session of theirs to pause, and they play on until a build line's core.
 #[cfg(not(header_agent_pause_media))]
 fn pause_media_of(agent: &str) {
-    // check.sh reads this line.
     log!("browser: no media pause for task {agent}");
 }
 
-/// bc_profile_search_url's shape, as browser_core.h declares it on core/profile-search-url
-/// (306b2ada4), in build 14: `size_t (bc_id profile, const char* text, char* url, size_t
-/// capacity)`. The caller's buffer takes the URL, so nothing is freed; 0 is no engine.
 type ProfileSearchUrl =
     unsafe extern "C" fn(bc::bc_id, *const std::ffi::c_char, *mut std::ffi::c_char, usize) -> usize;
 
-/// bc_profile_search_url, where the core linked has it (build 14 on). It's looked up by name, so a
-/// core from before it still starts the app, which searches as it did; logged once, at the start.
 fn profile_search_url() -> Option<ProfileSearchUrl> {
     static FOUND: std::sync::OnceLock<Option<ProfileSearchUrl>> = std::sync::OnceLock::new();
     *FOUND.get_or_init(|| {
@@ -96,7 +76,6 @@ fn profile_search_url() -> Option<ProfileSearchUrl> {
         };
         #[cfg(not(unix))]
         let found = None;
-        // check.sh reads this line.
         let by = if found.is_some() { "profile" } else { "window" };
         log!("browser: core searches by {by}");
         found
@@ -115,8 +94,6 @@ impl Browser for Core {
     }
 
     fn make_agent_space(&self, agent: &str, space_name: &str, profile: u64, _: &mut App) -> u64 {
-        // An app's name is its own, without the profile its Space's name may add; a task's is its
-        // Space's.
         let app = agents::Client::from_id(agent).map_or(space_name, |client| client.name());
         let (Ok(id), Ok(named), Ok(app)) = (
             CString::new(agent),
@@ -128,7 +105,6 @@ impl Browser for Core {
         let space = unsafe {
             bc::bc_space_create_for_agent(named.as_ptr(), id.as_ptr(), app.as_ptr(), profile)
         };
-        // check.sh reads this line, as the driver's agentspace writes it.
         browser::log!("browser: made space {space} for agent {agent}");
         space
     }
@@ -159,9 +135,7 @@ impl Browser for Core {
     }
 
     fn tab(&self, tab: u64, cx: &App) -> TabInfo {
-        // A pinned tab has the URL it goes back to; agents' Spaces have no favorites, which do too.
         let pinned = unsafe { bc::bc_tab_pinned_url(tab, std::ptr::null_mut(), 0) } > 0;
-        // Every window's shell has every Space's tabs.
         let shell = WINDOWS.with_borrow(|windows| windows.first().map(|w| w.shell.clone()));
         let Some(shell) = shell.and_then(|shell| shell.upgrade()) else {
             return TabInfo {
@@ -180,7 +154,6 @@ impl Browser for Core {
     }
 
     fn off_limits(&self, tab: u64, cx: &App) -> Option<&'static str> {
-        // A pinned tab not yet loaded has no page, only the URL it's pinned to.
         agents::off_limits(&self.tab(tab, cx).url, &name(bc::bc_tab_pinned_url, tab))
     }
 
@@ -233,8 +206,6 @@ impl Browser for Core {
             return (String::new(), false);
         };
         let mut developer_mode = false;
-        // A page that reports between the two calls grows the log, so a copy that came up short
-        // asks again for the length it was told.
         let mut capacity = 0;
         loop {
             let mut log = vec![0u8; capacity];
@@ -247,7 +218,6 @@ impl Browser for Core {
                     log.len(),
                 )
             };
-            // The copy keeps room for its terminator, which the length leaves out.
             if length < capacity {
                 log.truncate(length);
                 return (String::from_utf8_lossy(&log).into_owned(), developer_mode);
@@ -324,7 +294,6 @@ impl Browser for Core {
             PageAction::Select => bc::BC_AGENT_PAGE_SELECT,
             PageAction::FileField => bc::BC_AGENT_PAGE_FILE_FIELD,
         };
-        // A NUL can't reach the page, so text with one goes without what follows it.
         let text = text.split('\0').next().unwrap_or_default();
         let (Ok(agent), Ok(text)) = (CString::new(agent), CString::new(text)) else {
             return;
@@ -342,7 +311,6 @@ impl Browser for Core {
     }
 
     fn url_for(&self, text: &str) -> Option<String> {
-        // Searches with the engine of the profile the core started with, as no window is asked.
         crate::url_for(text, |text, url, capacity| unsafe {
             bc::bc_typed_url(0, text, url, capacity)
         })
@@ -350,15 +318,11 @@ impl Browser for Core {
 
     fn search_url(&self, space: u64, words: &str) -> Option<String> {
         let profile = unsafe { bc::bc_space_profile(space) };
-        // The engine of the Space's profile, whichever window is open, where the core has it.
         if let Some(search) = profile_search_url() {
             return crate::url_for(words, |words, url, capacity| unsafe {
                 search(profile, words, url, capacity)
             });
         }
-        // Else that of a window that shows the profile. A thread's Space has none of its own, and
-        // with no window of its profile open there's no engine to search with, never another
-        // profile's.
         let window = WINDOWS.with_borrow(|windows| {
             (windows.iter())
                 .filter(|window| window.regular())
@@ -447,8 +411,6 @@ impl Browser for Core {
         crate::url_site(url)
     }
 
-    // The core has no call that removes a pinned tab, so it's the two the row's remove button
-    // takes: unpinning, then closing it with its split.
     fn remove_pinned(&self, tab: u64, _: &mut App) {
         unsafe {
             bc::bc_tab_set_pinned(tab, false);
@@ -462,7 +424,6 @@ impl Browser for Core {
         split[..count.min(split.len())].to_vec()
     }
 
-    // Unlike the UI's, an agent's split isn't shown: its tabs never take the user's window.
     fn split_with(&self, tab: u64, with: u64, _: &mut App) -> bool {
         unsafe { bc::bc_tab_split_with(tab, with, false) }
     }
@@ -479,11 +440,8 @@ impl Browser for Core {
         pause_media_of(agent);
     }
 
-    // In the profile from the start, so no open lands in another while it loads (#4376).
     fn make_task_space(&self, agent: &str, agent_name: &str, from: TaskSpace, cx: &mut App) -> u64 {
         let like = match from {
-            // A private window's Space is never a profile's to work in: its pages would keep
-            // the profile's history and cookies.
             TaskSpace::ProfileOf(like) if self.private_space(like) => return 0,
             TaskSpace::ProfileOf(like) => like,
             TaskSpace::PrivateSessionOf(like) => return private_space_for(agent, agent_name, like),
@@ -513,8 +471,6 @@ impl Browser for Core {
         if self.space_tab_ids(space, cx).contains(&tab) {
             return true;
         }
-        // A favorite is in no Space's rows: its holder is the Space it belongs to under Each
-        // Space, else its profile, whose every Space shows it (spaces::favorites_changed).
         ids(bc::bc_favorites).contains(&tab)
             && match unsafe { bc::bc_favorite_space(tab) } {
                 0 => unsafe { bc::bc_tab_profile(tab) == bc::bc_space_profile(space) },
@@ -561,7 +517,6 @@ impl Browser for Core {
     }
 
     fn in_use(&self, tab: u64, cx: &App) -> bool {
-        // Every window's shell has every Space's tabs, each with the state the core last gave.
         let shell = WINDOWS.with_borrow(|windows| windows.first().map(|w| w.shell.clone()));
         (shell.and_then(|shell| shell.upgrade())).is_some_and(|shell| {
             let page = shell.read(cx).page(tab);
@@ -571,7 +526,6 @@ impl Browser for Core {
 
     fn user_space(&self, like: u64) -> u64 {
         let profile = unsafe { bc::bc_space_profile(like) };
-        // A private window's is never one: agents get no path into it.
         let users = |space: u64| {
             space != 0
                 && name(bc::bc_space_agent, space).is_empty()
@@ -630,7 +584,6 @@ impl Browser for Core {
             .collect()
     }
 
-    /// The core doesn't say yet how a tab's page was reached, so its address is all there is.
     fn posted(&self, _: u64, _: &App) -> bool {
         false
     }
@@ -641,7 +594,6 @@ impl Browser for Core {
             .collect();
         let method = CString::new(sent.method.as_str());
         let url = CString::new(sent.url.as_str());
-        // The tool's checks leave no NUL, but an answer comes whatever happens.
         let (Ok(agent), Ok(method), Ok(url), Ok(headers)) =
             (CString::new(agent), method, url, CString::new(headers))
         else {
@@ -679,8 +631,6 @@ impl Browser for Core {
     }
 
     fn open_sign_in(&self, url: &str, title: &str, cx: &mut App) -> Option<(u64, u64)> {
-        // The user's window in front, whose profile the page opens in, so a login the user has
-        // carries over, and which the window opens centred over, on its screen.
         let from = WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.regular()).cloned())?;
         let profile = unsafe { bc::bc_space_profile(bc::bc_window_space(from.id)) };
         if profile == 0 {
@@ -713,7 +663,6 @@ impl Browser for Core {
                 height: frame.height,
             }
         });
-        // With no frame for the window in front, centred on the main screen.
         let at = at.unwrap_or_else(|| {
             let (x, y) = crate::platform::centered(size.0, size.1);
             bc::bc_rect {
@@ -734,16 +683,12 @@ impl Browser for Core {
             unsafe { bc::bc_window_close(window) };
             return None;
         }
-        // Its addresses carry its state and, on a redirect's hop, its code: as it closes, the
-        // profile keeps none of them, in history, its cache or the archive, and its login stays.
         unsafe { bc::bc_tab_keep_nothing(tab) };
         unsafe { bc::bc_window_select(window, tab) };
-        // Its own title from the start, which the page's never replaces (tab_title_changed).
         let title = gpui::SharedString::from(title.to_string());
         crate::browser_windows::update_shells_in(cx, |shell, cx| {
             shell.set_title(tab, title.clone(), cx)
         });
-        // It names no address: a sign-in's can hold its state.
         browser::log!("browser: sign-in page {tab} in sign-in window {window}");
         Some((tab, window))
     }
@@ -757,8 +702,6 @@ impl Browser for Core {
     }
 }
 
-/// The core's pick of a profile for an agent's tab (bc_profile_pick_for_site): the profile, or 0
-/// with none, and why, which the app needs only to know it was the history's.
 pub unsafe extern "C" fn profile_picked(
     _: *mut std::ffi::c_void,
     request: u64,
@@ -772,7 +715,6 @@ pub unsafe extern "C" fn profile_picked(
     update(move |agents, cx| agents.profile_picked(request, profile, cx));
 }
 
-/// The core's answer to a saved read (bc_profile_read), for what waits on it.
 pub unsafe extern "C" fn profile_read_done(
     _: *mut std::ffi::c_void,
     read: u64,
@@ -782,8 +724,6 @@ pub unsafe extern "C" fn profile_read_done(
     update(move |agents, cx| agents.read_done(read, answer, cx));
 }
 
-/// The core's answer to a PDF read (bc_pdf_read): its pages are copied, then the read is
-/// dropped, so the core keeps nothing of it once the Agents have it.
 pub unsafe extern "C" fn pdf_read_done(
     _: *mut std::ffi::c_void,
     read: u64,
@@ -818,7 +758,6 @@ pub unsafe extern "C" fn pdf_read_done(
     update(move |agents, cx| agents.pdf_read_done(read, pdf, cx));
 }
 
-/// What came of a thread's files put into a page's field (bc_file_field_put), for its upload.
 pub unsafe extern "C" fn file_field_done(
     _: *mut std::ffi::c_void,
     field: u64,
@@ -828,7 +767,6 @@ pub unsafe extern "C" fn file_field_done(
     update(move |agents, cx| agents.file_field_done(field, result, count.max(0) as usize, cx));
 }
 
-/// The tabs `copy` copies of `space`, as bc_space_today does.
 fn tabs(
     copy: unsafe extern "C" fn(bc::bc_id, *mut bc::bc_id, usize) -> usize,
     space: u64,
@@ -840,21 +778,14 @@ fn tabs(
     tabs
 }
 
-/// Where the Agents' settings are kept: in the profile directory, beside the Shortcuts.
 fn path() -> std::path::PathBuf {
     format!("{}/Agents", crate::profile_dir()).into()
 }
 
-/// Makes the Agents, off, and reads what was saved in the background, which turns the server on
-/// if the user left it on. Once: as first run's card starts (`start_now`), else as the first
-/// window's UI shows.
 pub fn start(cx: &mut App) {
     start_reading(false, cx);
 }
 
-/// `start`, with what was saved read before it returns: first run's card asks the Agents what
-/// they have as it starts, as the move's does for the apps ilo connected (#4510). The card plays
-/// once a profile, and the file is small.
 pub fn start_now(cx: &mut App) {
     start_reading(true, cx);
 }
@@ -864,8 +795,6 @@ fn start_reading(now: bool, cx: &mut App) {
         return;
     }
     let socket = agents::address(std::path::Path::new(&crate::profile_dir()));
-    // Beside the browser's executable: in the app bundle, or beside Chromium's on Linux and
-    // Windows, but in a copy the Store updates, whose folder moves with each update, its alias.
     #[allow(unused_mut)]
     let mut bridge = std::env::current_exe()
         .unwrap_or_default()
@@ -887,23 +816,17 @@ fn start_reading(now: bool, cx: &mut App) {
     );
     let made = cx.new(|cx| {
         let mut made = made;
-        // A run before that ended without quitting left its tasks' Spaces.
         made.end_old_tasks(cx);
         made
     });
     cx.set_global(GlobalAgents(made.clone()));
-    // The bar in an agent's Space follows what it does, and what the user holds from it.
     cx.observe(&made, |agents, cx| {
         crate::broom_host::agents_changed(cx);
         let status = agents.read(cx).status();
-        // Each card is compared with the last, so a window redraws only for a task that changed.
         let cards = agents.read(cx).shown_cards(cx);
         let when = agents.read(cx).notify();
         browser::needs_you::follow(&cards, when, cx);
-        // The computer stays awake while a thread is under way (awake.rs).
         browser::awake::follow(cards.iter().map(|card| card.dot), cx);
-        // Each task that ended goes to Library › Agents of its home Space's profile, as its receipt
-        // shows it, for 30 days (browser::agent_history).
         let ended = agents.update(cx, |agents, cx| agents.take_ended(cx));
         for (home, past) in ended {
             let profile = unsafe { bc::bc_space_profile(home) };
@@ -913,7 +836,6 @@ fn start_reading(now: bool, cx: &mut App) {
             let kept = browser::agent_history::read(&bar_picks_host::sessions(profile));
             let kept = browser::agent_history::kept(kept, past, browser::usage::now());
             bar_picks_host::set_sessions(profile, &browser::agent_history::write(&kept));
-            // check.sh reads this line.
             browser::log!(
                 "browser: agents history keeps {} in profile {profile}",
                 kept[0].id
@@ -945,15 +867,12 @@ fn start_reading(now: bool, cx: &mut App) {
     .detach();
 }
 
-/// The name of `profile`'s own folder, "Default" or "Profile 2", or nothing for one the core
-/// doesn't know. The core's number for a profile is new each run; its folder's name isn't.
 pub fn profile_folder(profile: u64) -> String {
     (crate::bar_picks_host::folder(profile))
         .and_then(|folder| Some(folder.file_name()?.to_string_lossy().into_owned()))
         .unwrap_or_default()
 }
 
-/// Tells the Agents what the core reported, once the update the report came from, if any, is over.
 pub fn update(change: impl FnOnce(&mut Agents, &mut gpui::Context<Agents>) + 'static) {
     crate::update_app_later(move |cx| {
         if let Some(agents) = agents::global(cx) {
@@ -962,8 +881,6 @@ pub fn update(change: impl FnOnce(&mut Agents, &mut gpui::Context<Agents>) + 'st
     });
 }
 
-/// The core's code for why it didn't do an agent's call (bc_agent_failure), as the app decides on
-/// it.
 pub(crate) fn failure_of(code: std::ffi::c_int) -> Failure {
     match code as bc::bc_agent_failure {
         bc::bc_agent_failure_BC_AGENT_FAILURE_ACTION => Failure::Action,

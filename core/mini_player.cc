@@ -70,53 +70,36 @@ namespace browser_core {
 
 namespace {
 
-// The key that makes a scroll size the window rather than move it: ⌘, or Ctrl where there's none.
 #if BUILDFLAG(IS_MAC)
 constexpr int kSizing = ui::EF_COMMAND_DOWN;
 #else
 constexpr int kSizing = ui::EF_CONTROL_DOWN;
 #endif
 
-// How much a notch of the wheel, or a scroll as far, sizes it.
 constexpr float kNotchScale = 1.1f;
 
-// Where the left button went down in the window, off its controls, until it's dragged far enough to
-// move the window, or let go.
 std::optional<gfx::Point> g_pressed;
 
-// The Mini Player Chrome made last, as it makes one for each video floated.
 base::WeakPtr<views::Widget> g_made;
 
 int g_shows = 0;
 
-// Whether the pointer is in the Mini Player, as its window last heard, since it last showed.
 bool g_pointer_in = false;
 
 #if BUILDFLAG(IS_MAC)
-// The window the Mini Player took the keyboard from, for the rest of the task it took it in: AppKit
-// makes the Mini Player key as a press on it comes, in the same task as the press reaches it.
 bc_id g_took_from = 0;
-// The window a press that made the Mini Player key gives the keyboard back to as it ends.
 bc_id g_give_back_to = 0;
 
-// As the Mac's own floating video, a press on the Mini Player, a drag or a click on its buttons,
-// leaves the keyboard where it was (#2896): the window that had it has it back as the press ends,
-// while the app is still active, which the Mini Player's still having it says. One made key
-// another way, by window cycling or VoiceOver, keeps it through a press, for its controls' keys.
 void GiveKeyboardBack(views::Widget* window) {
   Window* to = Window::FromId(std::exchange(g_give_back_to, 0));
   if (!to || !to->widget() || !window->IsActive()) {
     return;
   }
-  // check.sh reads this line.
   LOG(ERROR) << "browser: mini player pressed gave the keyboard back";
   to->widget()->Activate();
 }
 #endif
 
-// Tells the windows as the Mini Player takes the keyboard, which on Linux can come after the window
-// that let it go asked whether it had (MiniPlayerHasKeyboard). And logs it showing, and its first
-// frame on screen, on the clock of the tab switch that floated it (LogHandover).
 class MiniPlayerWatch : public views::WidgetObserver {
  public:
   void Watch(views::Widget* widget) {
@@ -128,7 +111,6 @@ class MiniPlayerWatch : public views::WidgetObserver {
     if (!visible) {
       return;
     }
-    // check.sh reads these lines.
     LogHandover("mini player shows", widget->GetWindowBoundsInScreen().size().ToString());
     if (ui::Compositor* compositor = widget->GetCompositor()) {
       compositor->RequestSuccessfulPresentationTimeForNextFrame(base::BindOnce(
@@ -136,12 +118,7 @@ class MiniPlayerWatch : public views::WidgetObserver {
             if (!widget) {
               return;
             }
-            // Its size as its first frame is presented, not as it showed: Chrome can resize it
-            // after the show, in the same task, as for its automatic Picture in Picture question
-            // (#2822).
             std::string detail = widget->GetWindowBoundsInScreen().size().ToString();
-            // The time is when this ran on the UI thread. Beside it, when the frame was
-            // presented, so a UI thread late to run it shows apart from a late frame (#3181).
             if (const std::optional<base::TimeDelta> presented =
                     SinceHandoverClicked(timing.presentation_feedback.timestamp)) {
               detail += base::StringPrintf(", presented at %.1f ms", presented->InMillisecondsF());
@@ -177,14 +154,10 @@ MiniPlayerWatch& Watching() {
   return *watch;
 }
 
-// When the pointer event being handled happened, as the system says, or else now: a busy UI thread
-// gets to a throw's last move and its release late, and times taken then read it as a rest (#3415).
 [[maybe_unused]] base::TimeTicks PointerTime() {
   return platform::PointerEventTime().value_or(base::TimeTicks::Now());
 }
 
-// Where a Mini Player was each time its move loop moved it, for the speed it's let go at. Where the
-// loop moves only its outline, and the window at the release, it's where the outline was (#3062).
 class MoveWatch : public views::WidgetObserver {
  public:
   explicit MoveWatch(views::Widget* widget)
@@ -202,7 +175,6 @@ class MoveWatch : public views::WidgetObserver {
     return MiniPlayerLastMove(moves_.moves(), released);
   }
 
-  // views::WidgetObserver:
   void OnWidgetBoundsChanged(views::Widget* widget, const gfx::Rect& bounds) override {
     moves_.Window(bounds.origin(), PointerTime());
   }
@@ -216,15 +188,12 @@ class MoveWatch : public views::WidgetObserver {
   base::ScopedClosureRunner outline_;
 };
 
-// Settles a Mini Player let go onto its rest, on the spring its release starts, moving it a frame
-// at a time as the window's compositor draws, and no longer.
 class Settle : public ui::CompositorAnimationObserver, public views::WidgetObserver {
  public:
   void Start(views::Widget* widget, const gfx::Rect& rest, const gfx::Vector2dF& velocity) {
     Stop();
     const gfx::Rect from = widget->GetWindowBoundsInScreen();
     ui::Compositor* compositor = widget->GetCompositor();
-    // Under Reduce Motion it goes there at once, as Dia skips its throw.
     if (!compositor || gfx::Animation::PrefersReducedMotion()) {
       widget->SetBounds(rest);
       return;
@@ -249,12 +218,10 @@ class Settle : public ui::CompositorAnimationObserver, public views::WidgetObser
     observation_.Reset();
   }
 
-  // Where |widget| is going, while it settles.
   std::optional<gfx::Rect> Rest(const views::Widget* widget) const {
     return widget_ && widget_ == widget ? std::optional<gfx::Rect>(rest_) : std::nullopt;
   }
 
-  // ui::CompositorAnimationObserver:
   void OnAnimationStep(base::TimeTicks now) override {
     if (!start_) {
       start_ = now;
@@ -271,7 +238,6 @@ class Settle : public ui::CompositorAnimationObserver, public views::WidgetObser
   }
   void OnCompositingShuttingDown(ui::Compositor* compositor) override { Stop(); }
 
-  // views::WidgetObserver:
   void OnWidgetDestroying(views::Widget* widget) override { Stop(); }
 
  private:
@@ -290,9 +256,6 @@ Settle& Settling() {
   return *settle;
 }
 
-// |window| let go at |released| after its move loop, which |watch| watched: thrown or caught by a
-// side, it settles at its rest, on the screen it's mostly on. The Mac's and Windows' alone: Linux's
-// window manager or compositor moves it, and lets it go without the core hearing.
 [[maybe_unused]] void LetGo(views::Widget* window, const MoveWatch& watch,
                             base::TimeTicks released) {
   const gfx::Rect bounds = window->GetWindowBoundsInScreen();
@@ -300,7 +263,6 @@ Settle& Settling() {
   const std::optional<gfx::Rect> rest =
       MiniPlayerRest(bounds, velocity, watch.LastMove(released),
                      display::Screen::Get()->GetDisplayMatching(bounds).work_area());
-  // check.sh reads this line.
   LOG(ERROR) << "browser: mini player let go at " << bounds.x() << " " << bounds.y()
              << " moving at " << std::lround(velocity.x()) << " " << std::lround(velocity.y())
              << (rest ? ", settling at " + base::NumberToString(rest->x()) + " " +
@@ -311,8 +273,6 @@ Settle& Settling() {
   }
 }
 
-// Where the last Mini Player was left, for the next, across launches as Arc's LastPiPPosition:
-// app-wide, in local state, so every profile's and a private window's share it.
 constexpr char kLeftPref[] = "browser_core.mini_player_left";
 
 std::optional<gfx::Rect> LastLeft() {
@@ -327,7 +287,6 @@ std::optional<gfx::Rect> LastLeft() {
   return gfx::Rect(*x, *y, *width, *height);
 }
 
-// Where |window| goes, given Chrome's |bounds| for it at its present place.
 gfx::Rect Placed(VideoOverlayWindowViews* window,
                  const gfx::Rect& bounds,
                  bool shown,
@@ -337,23 +296,17 @@ gfx::Rect Placed(VideoOverlayWindowViews* window,
     Watching().Watch(window);
   }
   gfx::Rect placed = bounds;
-  // Chrome hides a tab's Mini Player and shows the same window when the tab floats a video again,
-  // so one showing again, hidden yet, goes by the rule as a new one does.
   if (shown && window->IsVisible()) {
-    // Kept on its screen as a move keeps it, where Chrome would keep it a margin from its corner.
     placed.AdjustToFit(work_area);
     return placed;
   }
-  // A new one isn't the last one's settle.
   Settling().Stop();
   ++g_shows;
   g_pointer_in = false;
   const std::optional<gfx::Rect> left = LastLeft();
-  // A kept place's screen, or the nearest, if the screens changed since.
   const gfx::Rect on =
       left ? display::Screen::Get()->GetDisplayMatching(*left).work_area() : work_area;
   placed = FirstMiniPlayerPlace(bounds.size(), left, on);
-  // check.sh reads this line.
   LOG(ERROR) << "browser: mini player placed at " << placed.x() << " " << placed.y() << " "
              << placed.width() << " " << placed.height() << " on " << on.x() << " " << on.y()
              << " " << on.width() << " " << on.height();
@@ -361,11 +314,9 @@ gfx::Rect Placed(VideoOverlayWindowViews* window,
 }
 
 void Left(VideoOverlayWindowViews* window) {
-  // One closed before it showed was never anywhere.
   if (!window->IsVisible()) {
     return;
   }
-  // Where it was going, if it was settling, which stops with it.
   const gfx::Rect left = Settling().Rest(window).value_or(window->GetWindowBoundsInScreen());
   Settling().Stop();
   g_browser_process->local_state()->SetDict(kLeftPref, base::DictValue()
@@ -373,18 +324,15 @@ void Left(VideoOverlayWindowViews* window) {
                                                            .Set("y", left.y())
                                                            .Set("width", left.width())
                                                            .Set("height", left.height()));
-  // check.sh reads this line.
   LOG(ERROR) << "browser: mini player left at " << left.x() << " " << left.y() << " "
              << left.width() << " " << left.height();
 }
 
-// Puts |window| at |bounds|, moved onto the display it's mostly on.
 void Place(VideoOverlayWindowViews* window, gfx::Rect bounds) {
   bounds.AdjustToFit(display::Screen::Get()->GetDisplayMatching(bounds).work_area());
   window->SetBounds(bounds);
 }
 
-// Sizes |window| by |scale| about its middle, keeping its shape, within its least and greatest.
 void Size(VideoOverlayWindowViews* window, float scale) {
   const gfx::Rect bounds = window->GetWindowBoundsInScreen();
   if (bounds.IsEmpty() || !(scale > 0)) {
@@ -405,8 +353,6 @@ void Size(VideoOverlayWindowViews* window, float scale) {
   Place(window, sized);
 }
 
-// A scroll of |offset| over |window|, with the keys in |flags|: it moves the window with the
-// content a scroll would move, or with ⌘ grows it as the content would go down.
 void Scrolled(VideoOverlayWindowViews* window, const gfx::Vector2dF& offset, int flags) {
   if (flags & kSizing) {
     Size(window, std::pow(kNotchScale, offset.y() / ui::MouseWheelEvent::kWheelDelta));
@@ -418,7 +364,6 @@ void Scrolled(VideoOverlayWindowViews* window, const gfx::Vector2dF& offset, int
 }
 
 bool OnEvent(VideoOverlayWindowViews* window, ui::Event* event) {
-  // The user's own moves and sizes take it from a settle.
   switch (event->type()) {
     case ui::EventType::kMousewheel:
     case ui::EventType::kScroll:
@@ -452,7 +397,6 @@ bool OnEvent(VideoOverlayWindowViews* window, ui::Event* event) {
         return false;
       }
       if (window->ControlsHitTestContainsPoint(mouse->location())) {
-        // check.sh reads these lines.
         LOG(ERROR) << "browser: mini player pressed on its controls";
         return false;
       }
@@ -474,21 +418,15 @@ bool OnEvent(VideoOverlayWindowViews* window, ui::Event* event) {
       const gfx::Point press = *g_pressed;
       g_pressed.reset();
       event->SetHandled();
-      // check.sh reads this line.
       LOG(ERROR) << "browser: mini player moving from " << press.ToString();
 #if BUILDFLAG(IS_LINUX)
-      // The window manager or compositor moves it, as it moves a window by its title bar: under
-      // Wayland a window can't move itself, and under X11 Chromium's move loop left it in place,
-      // with a real pointer too (#813).
       platform::StartMove(window, press);
 #else
-      // As Chrome's caption would, but the window sees the press first. It may be gone after.
       if (window->IsMoveLoopSupported()) {
         const base::WeakPtr<views::Widget> moved = window->GetWeakPtr();
         MoveWatch watch(window);
         window->RunMoveLoop(press.OffsetFromOrigin(), views::Widget::MoveLoopSource::kMouse,
                             views::Widget::MoveLoopEscapeBehavior::kDontHide);
-        // The loop returns as the button comes up, with that event the one being handled.
         if (moved) {
           LetGo(moved.get(), watch, PointerTime());
 #if BUILDFLAG(IS_MAC)
@@ -507,14 +445,6 @@ bool OnEvent(VideoOverlayWindowViews* window, ui::Event* event) {
       return false;
     case ui::EventType::kMouseEntered:
     case ui::EventType::kMouseMoved:
-      // check.sh reads this line, once each time the pointer comes in: Chrome has had the event and
-      // shown the controls for it, so a pointer that never reaches the window has no line, and one
-      // that reaches it and brings nothing says the controls are hidden (#3354). This is the
-      // window's own handler, so its views' crossings never come here, and each OS's exit is the
-      // window's: Windows drops a leave while the pointer is still over it, and Wayland's
-      // subsurfaces take no input. A Mini Player shown under a still pointer has no line until the
-      // OS sends it an enter or a move; the Mac's doesn't, as its view's tracking area doesn't
-      // assume the pointer inside.
       if (!g_pointer_in) {
         g_pointer_in = true;
         LOG(ERROR) << "browser: mini player pointer in, controls "
@@ -531,9 +461,6 @@ bool OnEvent(VideoOverlayWindowViews* window, ui::Event* event) {
   return true;
 }
 
-// Dia's Mini Player, as measured (docs/ux-parity/phase-4.md): 6 pt corners and a 1 pt rim of white
-// at 0.17 at rest; under the pointer a scrim of black at 0.35, and its buttons 28 × 28 and 29 × 28,
-// 12 pt in, on white at 0.09, 0.13 under the pointer.
 constexpr float kCornerRadius = 6;
 constexpr SkColor kRim = SkColorSetA(SK_ColorWHITE, 0x2B);
 constexpr SkColor kScrim = SkColorSetA(SK_ColorBLACK, 0x59);
@@ -541,18 +468,13 @@ constexpr int kButtonInset = 12;
 constexpr gfx::Size kCloseSize(28, 28);
 constexpr gfx::Size kBackSize(29, 28);
 constexpr SkColor kButton = SkColorSetA(SK_ColorWHITE, 0x17);
-// The white ink drop's highlight over the button's 0.09, together about 0.13.
 constexpr float kButtonHover = 0.045f;
 
-// Between the × and Chrome's favicon, and the origin's end and the button after it.
 constexpr int kTitleGap = 8;
-// Between Chrome's favicon and its origin, as Chrome has it.
 constexpr int kFaviconGap = 4;
 
-// The rim's view, among the window's own, found again at each layout.
 constexpr int kRimId = 0x1b0;
 
-// Gives |button| Dia's background and hover, once.
 void Restyle(views::View* button, const gfx::Size& size) {
   if (!button) {
     return;
@@ -568,7 +490,6 @@ void Restyle(views::View* button, const gfx::Size& size) {
   }
 }
 
-// The first child of |parent| that's a |T|, as Chrome's views have no getters for these.
 template <typename T>
 T* ChildOf(views::View* parent) {
   if (!parent) {
@@ -582,15 +503,10 @@ T* ChildOf(views::View* parent) {
   return nullptr;
 }
 
-// Chrome's origin, the label in its title by the favicon.
 views::Label* Origin(VideoOverlayWindowViews* window) {
   return ChildOf<views::Label>(window->GetTitleView());
 }
 
-// Chrome's origin, its word on whose video this is, and its favicon, beside the × rather than under
-// it, now that the × is at the top left: on the buttons' row, the origin ending short of the "–",
-// or of back to the tab without one, and eliding its start as Chrome's does. The "–" goes on the
-// row too. Returns the "–".
 views::View* PlaceTitle(VideoOverlayWindowViews* window,
                         const gfx::Size& size,
                         views::View* close) {
@@ -614,13 +530,10 @@ views::View* PlaceTitle(VideoOverlayWindowViews* window,
   const int left = favicon->bounds().right() + kFaviconGap;
   origin->SetBounds(left, middle - origin->height() / 2, std::max(0, end - kTitleGap - left),
                     origin->height());
-  // The title clips what's in it, and Chrome sizes it to its own row.
   title->SetBounds(0, 0, size.width(), 2 * kButtonInset + kCloseSize.height());
   return minimize;
 }
 
-// Once Chrome has laid out |window|'s controls, as it shows and each time it's sized: Dia's look.
-// The close button goes at the top left and back to the tab at the top right, as a Mac window's.
 void LaidOut(VideoOverlayWindowViews* window) {
   views::View* root = window->GetRootView();
   views::View* contents = window->GetContentsView();
@@ -628,25 +541,17 @@ void LaidOut(VideoOverlayWindowViews* window) {
     return;
   }
 #if !BUILDFLAG(IS_WIN)
-  // The root view's layer clips the video and controls under it, as ChromeOS rounds its own. On
-  // Windows Chrome's window isn't translucent (crbug.com/425711450), where the corners it clipped
-  // would be black, so it keeps the system's.
   root->layer()->SetRoundedCornerRadius(gfx::RoundedCornersF(kCornerRadius));
   root->layer()->SetIsFastRoundedCorner(true);
 #endif
   views::View* rim = contents->GetViewByID(kRimId);
   if (!rim) {
-    // Over the video and the controls, on a layer of its own, taking no events, which go on to
-    // the controls under it.
     rim = contents->AddChildView(std::make_unique<views::View>());
     rim->SetID(kRimId);
     rim->SetPaintToLayer();
     rim->layer()->SetFillsBoundsOpaquely(false);
     rim->SetCanProcessEventsWithinSubtree(false);
     rim->SetBorder(views::CreateRoundedRectBorder(1, kCornerRadius, kRim));
-    // One flat scrim, rather than Chrome's and its gradients at the top and bottom. The gradients'
-    // views lose their backgrounds rather than being hidden, since the controls' fade shows each
-    // view it fades in (#2881).
     window->GetControlsScrimView()->SetBackground(views::CreateSolidBackground(kScrim));
     window->GetControlsTopScrimView()->SetBackground(nullptr);
     window->GetControlsBottomScrimView()->SetBackground(nullptr);
@@ -664,7 +569,6 @@ void LaidOut(VideoOverlayWindowViews* window) {
     back->SetPosition(gfx::Point(size.width() - kButtonInset - kBackSize.width(), kButtonInset));
   }
   views::View* minimize = PlaceTitle(window, size, close);
-  // check.sh reads this line.
   views::View* origin = Origin(window);
   LOG(ERROR) << "browser: mini player look " << size.ToString() << " close "
              << (close ? close->bounds().ToString() : "none") << " back "
@@ -673,11 +577,6 @@ void LaidOut(VideoOverlayWindowViews* window) {
              << (minimize && minimize->GetVisible() ? minimize->bounds().ToString() : "none");
 }
 
-// Where a page's own floating window, such as a call's, was placed and where it first moved, as a
-// log for #3623: on X11 a call has now and then floated at the screen's top left rather than its
-// bottom right. Chrome places the window on the display nearest its opener's window as the page
-// asks (browser_navigator.cc), so the core reads that display then too, and the window a task
-// later, once Chrome has made it.
 class FloatingPageWatch : public PictureInPictureWindowManager::Observer,
                           public views::WidgetObserver {
  public:
@@ -714,7 +613,6 @@ class FloatingPageWatch : public PictureInPictureWindowManager::Observer,
     if (bounds.origin() == placed_.origin()) {
       return;
     }
-    // The first move alone: a window manager's place, or the user's first drag.
     observation_.Reset();
     LOG(ERROR) << "browser: floating page moved to " << bounds.ToString() << " on " << On(widget);
   }
@@ -736,7 +634,6 @@ class FloatingPageWatch : public PictureInPictureWindowManager::Observer,
                << (widget->IsVisible() ? ", shown" : ", not shown yet") << ", opened " << from;
   }
 
-  // The display |widget| is on, as Chrome reads it for the window's later places.
   static std::string On(views::Widget* widget) {
     const display::Display display =
         display::Screen::Get()->GetDisplayNearestWindow(widget->GetNativeWindow());
@@ -754,7 +651,7 @@ FloatingPageWatch& FloatingPage() {
   return *watch;
 }
 
-}  // namespace
+}
 
 void SetUpMiniPlayer() {
   g_browser_core_mini_player_event = &OnEvent;
@@ -786,10 +683,8 @@ void CameBackTo(Window& window) {
       Window::Showing(Tab::IdOf(contents)) != &window) {
     return;
   }
-  // check.sh reads this line.
   LOG(ERROR) << "browser: mini player back in its tab";
-  // Not while the window's activation is being told.
   PictureInPictureWindowManager::ExitPictureInPictureSoon();
 }
 
-}  // namespace browser_core
+}

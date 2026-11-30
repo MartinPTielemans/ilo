@@ -1,39 +1,4 @@
 #!/usr/bin/env python3
-"""Lints for check.sh's runs and the log lines they read (#2196), which check-scripts.yml runs:
-
-- A "check.sh reads this line" marker sits over a log line that a run reads. Over a line nothing
-  matches, it freezes dead wording and sends a reader looking for a step that isn't there.
-- A bare `sleep N` outside a poll loop says on its line, or just above it, what window it waits
-  out. One that stands in for a wait on the app passes on a fast machine and fails on a slow one.
-- A `none_since` straight after a `send` of input follows an `expect` that the app handled it:
-  without one it can pass because the app hasn't got to the input yet.
-- A file in app/check/ that check.sh runs starts with its place among the runs, in the form
-  check.sh reads (#2562). A file without one is a helper or a script of its own, which another
-  file names as check/<file>; a run whose line is missing or misspelt would never run, unsaid.
-- A key a run presses with a modifier, outside a Windows-only block, isn't one of the keybinds in
-  app/check/openbox.xml. On X11 the driver presses keys through the X server as a hand does, so
-  Openbox, under Xvfb, would take that key before the app (#2721). Only openbox.xml is read: a
-  key that KWin or sway takes isn't caught here, and a step that loses one there is a finding.
-- No pattern in a run has a "$" just before "\\|". BSD grep, the Mac's, reads that "$" as a
-  dollar sign, not the line's end, so that half of the choice never matches there while GNU's
-  matches it on Linux (#2676). A choice keeps its anchors outside it, as "^\\(A\\|B\\)$".
-- No Swift, Objective-C or Metal in the product's code outside the Mac's platform layer, app/src,
-  app/platform/ but mac/, and core/ but core/platform/mac/ (CONTRIBUTING.md#portability, #3392):
-  no file of theirs, no Objective-C reached from Rust, and none of its syntax in a C++ file. The
-  checks' own Mac helpers in app/check/ and CI's scripts aren't the product's.
-- The app's log lines are written only when the checks run it, as many name what the user
-  browses or types, and a desktop can keep an app's stderr, as GNOME's journal does (#3725):
-  `log!` in app/src/lib.rs tests `checked()` before it formats, `log_always!` writes only the
-  lines in ALWAYS, and no other write to stderr or stdout in the app's Rust formats a value. The
-  MCP bridge's binary, which speaks to its client, the preview and the tests aren't the app's.
-- The same holds for the hosts' C++ and Objective-C in app/platform/ (#3776): a print to stderr
-  or stdout there that formats a string (%s, %@, %ls) sits under a test of Checked() or of the
-  checks' variables, or each string it formats is a literal, or one in FIXED, which says why it
-  names nothing of the user's. Numbers pass: a size, a count or an id says nothing of a page.
-  The drivers, which run only under BROWSER_DRIVE, aren't the app's.
-
-Run from anywhere in the checkout. Prints each finding and exits 1 if there are any.
-"""
 
 import pathlib
 import re
@@ -41,15 +6,10 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SELF = "tools/check-lints.py"
 READERS = ["app/check.sh", "app/check", "tools", ".github/workflows"]
 RUNS = ["app/check.sh", "app/check/*.sh"]
 
-MARKER = re.compile(r"(//|#).*\b(reads|waits for|can wait for) this line")
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
-# Rust's {...} and C's %s and the like.
-PLACEHOLDER = re.compile(r"\{[^{}]*\}|%[-+ #0-9.*]*(?:ll|l|z|h|j)?[a-zA-Z@]")
-# The driver's commands that ask it something rather than send the app input.
 QUERIES = {"state", "layout", "screen", "order", "title", "pasteboard", "pip", "front", "stack",
            "menubar"}
 
@@ -64,112 +24,7 @@ def read(path):
     return (ROOT / path).read_text(errors="replace")
 
 
-# --- Markers ---------------------------------------------------------------------------------
-
-
-def literal(lines, at):
-    """The log line's text under the marker at `at`: the first string in the next few lines of
-    code, with the pieces a C++ << chain or a PRIu64 adds to it, each piece's value as {}."""
-    code = []
-    for line in lines[at + 1 : at + 16]:
-        if line.lstrip().startswith(("//", "#")):
-            continue
-        code.append(line)
-        if line.rstrip().endswith((";", "{", "}")) and "browser:" in "\n".join(code):
-            break
-    # A Rust string goes on past a \ at a line's end, without the next line's indent.
-    code = re.sub(r"\\\n\s*", "", "\n".join(code))
-    pieces = [p for p in STRING.finditer(code) if p.group(1).strip()]
-    first = next((i for i, p in enumerate(pieces) if "browser:" in p.group(1)), 0)
-    pieces = pieces[first:]
-    if not pieces:
-        return None
-    text = pieces[0].group(1)
-    for before, piece in zip(pieces, pieces[1:]):
-        between = code[before.end() : piece.start()]
-        if "<<" not in between and "PRI" not in between:
-            break
-        text += "{}" + piece.group(1)
-    return text
-
-
-def unescape(text):
-    return text.replace('\\"', '"').replace("\\n", "").replace("{{", "{").replace("}}", "}")
-
-
-def fixed(text):
-    """The longest run of the line's words between its placeholders."""
-    runs = [r.strip().removeprefix("browser:").strip() for r in PLACEHOLDER.split(unescape(text))]
-    return max(runs, key=len)
-
-
-def patterns(scripts):
-    """The scripts' patterns for a browser: line, as Python regexes whose shell variables and
-    wildcards match anything, each with whether it has any: a helper's
-    `"^browser: command $2 via $3\\$"` reads a line for each call."""
-    out = []
-    for _, body in re.findall(r"""(['"])\^?(browser: (?:\\.|(?!\1).)*)\1""", scripts):
-        body = re.sub(r"\$\([^()]*\)|\$\{[^}]*\}|\$[A-Za-z_0-9]+", "\0", body)
-        body = body.replace("\\$", "$").replace(".*", "\0")
-        # A pattern with no words of its own, as `"^browser: $1 "`, reads no line in particular.
-        if not re.search(r"[A-Za-z]{2}", re.sub(r"\[[^]]*\]", "", body[len("browser:") :])):
-            continue
-        # grep's basic regex groups with \( \) and \|, its extended one with ( ) and |.
-        swap = {"\\(": "(", "\\)": ")", "\\|": "|", "(": "\\(", ")": "\\)", "|": "\\|"}
-        basic = re.sub(r"\\[()|]|[()|]", lambda m: swap[m.group()], body)
-        for form in (basic, body):
-            try:
-                out.append((re.compile(form.replace("\0", "(.*)").replace('\\"', '"')), "\0" in body))
-            except re.error:
-                pass
-    return out
-
-
-def matches(pattern, logged, readers):
-    """Whether `pattern` matches `logged`, with what its variables and wildcards take in the
-    scripts too, as a helper's arguments are."""
-    found = pattern.match(logged)
-    return bool(found) and all(
-        re.sub(r"\b1\b", "", g).strip(" :,.\"'") in readers for g in found.groups() if g
-    )
-
-
-def unread_markers():
-    scripts = "\n".join(read(p) for p in tracked(*READERS) if p != SELF)
-    readers, read_by = scripts.replace("\\", ""), patterns(scripts)
-    marked = []
-    for path in tracked("app/src", "app/platform", "core"):
-        if not path.endswith((".rs", ".cc", ".mm", ".h", ".cpp", ".m")):
-            continue
-        lines = read(path).splitlines()
-        marked += [(path, at + 1, literal(lines, at)) for at, l in enumerate(lines) if MARKER.search(l)]
-    logged = {(p, n): PLACEHOLDER.sub("1", unescape(t)).rstrip() for p, n, t in marked if t}
-    # A pattern with no variables that matches many marked lines, as `'^browser: command bar '`,
-    # waits for the family, not for one line's words.
-    read_by = [
-        p for p, variable in read_by
-        if variable or sum(bool(p.match(line)) for line in logged.values()) <= 3
-    ]
-    found = []
-    for path, n, text in marked:
-        if text is None:
-            found.append((path, n, "a marker over no log line"))
-            continue
-        words = fixed(text)
-        if len(words) < 4 or words in readers:
-            continue
-        if any(matches(p, logged[path, n], readers) for p in read_by):
-            continue
-        found.append((path, n, f"no run reads this line ({words!r}): take its marker away"))
-    return found
-
-
-# --- Sleeps and none_since -------------------------------------------------------------------
-
-
 def run_lines(path):
-    """The run's lines, each with its code: no comment, no quoted text, and empty inside a here
-    document."""
     out, heredoc = [], None
     for line in read(path).split("\n"):
         if heredoc:
@@ -222,15 +77,12 @@ def quiet_after_send():
     return found
 
 
-# --- Each run's place ------------------------------------------------------------------------
-
 PLACE = re.compile(r"# check\.sh runs this at [0-9]+(, only when named)?\.")
 
 
 def run_places():
     found = []
     others = {path: read(path) for path in tracked(*READERS)}
-    # Only check/ itself: a file in a folder under it, such as check/import/, is one a run sources.
     for path in tracked(":(glob)app/check/*.sh"):
         lines = read(path).splitlines()
         said = [n for n, line in enumerate(lines) if line.startswith("# check.sh runs this")]
@@ -248,20 +100,12 @@ def run_places():
     return found
 
 
-# --- Keys Openbox takes ----------------------------------------------------------------------
-
 OPENBOX = "app/check/openbox.xml"
-# A drive command's key and the Mac's modifiers after it, quoted or not, as in show_space's
-# "key 1 ctrl".
 DRIVE_KEY = re.compile(r"\b(?:key|keydown|keyonreturn)\s+([^\s\"'$;]+)((?:\s+(?:cmd|ctrl|alt|shift|again))+)")
-# The driver's key names whose X keysym is named otherwise.
 KEYSYM = {"pageup": "prior", "pagedown": "next"}
 
 
 def x11_chord(key, words):
-    """The X11 chord, as Openbox names its keys, that the Linux driver presses for drive.mm's `key`
-    with the Mac's modifiers `words`, as drive.rs's modifiers() maps them: ⌘ to Control, ⌃ and ⌥
-    to Alt, and ⌃Tab to Control+Tab."""
     mods = set()
     for word in words:
         mods |= {"cmd": {"C"}, "ctrl": {"A"}, "alt": {"A"}, "shift": {"S"}}.get(word, set())
@@ -271,7 +115,6 @@ def x11_chord(key, words):
 
 
 def openbox_keys():
-    """openbox.xml's keybinds, each as its modifiers and its key, by its name there."""
     binds = {}
     for name in re.findall(r'<keybind key="([^"]+)"', read(OPENBOX)):
         *mods, key = name.split("-")
@@ -280,7 +123,6 @@ def openbox_keys():
 
 
 def windows_only(lines):
-    """Whether each of a run's lines is inside an `if windows; then` block, to its else or fi."""
     inside, out = None, []
     for line, code in lines:
         indent = len(line) - len(line.lstrip())
@@ -313,14 +155,11 @@ def openbox_takes():
     return found
 
 
-# --- Anchors in a choice ---------------------------------------------------------------------
-
 
 def dollar_before_choice():
     found = []
     for path in tracked(*RUNS):
         for n, (line, code) in enumerate(run_lines(path)):
-            # A here document's lines are another language's, and a comment's are prose.
             if code.strip() and re.search(r"\$\\\|", line):
                 found.append((path, n + 1, "a \"$\" before \"\\|\": the Mac's grep, BSD's, reads it "
                               "as a dollar sign, so that half never matches there though GNU's "
@@ -329,12 +168,9 @@ def dollar_before_choice():
     return found
 
 
-# --- The Mac's languages outside its platform layer -------------------------------------------
-
 PRODUCT = ["app/src", "app/platform", "core"]
 MAC_LAYER = ("app/platform/mac/", "core/platform/mac/")
 MAC_FILE = re.compile(r"\.(swift|m|mm|metal)$")
-# Objective-C reached from Rust, and Objective-C's own syntax in a C++ file or header.
 OBJC_FROM_RUST = re.compile(r"msg_send!|\bobjc2?(?:_\w+)?::|\bcocoa::|\bclass!\(")
 OBJC_IN_CPP = re.compile(r"^\s*(?:@interface|@implementation|@protocol|#import\s*<)")
 MAC_CODE = {".rs": OBJC_FROM_RUST, ".cc": OBJC_IN_CPP, ".cpp": OBJC_IN_CPP, ".h": OBJC_IN_CPP}
@@ -362,16 +198,11 @@ def mac_outside_platform():
     return found
 
 
-# The lines `log_always!` writes in every launch, by their format strings, each holding nothing
-# of what the user browses or types: BROWSER_LOG's areas, which the user turns on and whose lines
-# name nothing browsed (app/src/logging.rs), its warning, and the time flatpak.yml reads.
 ALWAYS = {
     "browser: [{}] {}",
     "browser: BROWSER_LOG names no area {}; the areas are {}",
     "browser: UI shown at {:.1} ms",
 }
-# Not the app's: the MCP bridge's binary and the `ilo` command's, whose output is their answer to
-# the agent, the preview, whose tabs are made up, and test code.
 NOT_THE_APP = ("app/src/bridge.rs", "app/src/agents/bridge.rs", "app/src/ilo_command.rs",
                "app/src/preview.rs", "app/src/shell/swipe/model.rs")
 RAW_WRITE = re.compile(r"\b(e?println|e?print)!\(|\bio::std(err|out)\(\)")
@@ -411,13 +242,7 @@ def quiet_log_lines():
     return found
 
 
-# --- The hosts' log lines --------------------------------------------------------------------
-
-# The strings the hosts write in every launch, by file and the expression the print formats, each
-# naming nothing the user browses or types. A bare name, which says less of where it comes from,
-# passes only in its line, so the key holds its format, without its \n.
 FIXED = {
-    # An overlay's or floating window's name, a literal in the host's table: the command bar, Peek.
     ("app/platform/mac/host.mm", "overlay.name"),
     ("app/platform/mac/host.mm", "overlay->name"),
     ("app/platform/mac/host.mm", "each->name"),
@@ -428,34 +253,24 @@ FIXED = {
     ("app/platform/windows/host.cc",
      "browser: %s leaves the keyboard: its window is no longer in front", "name"),
     ("app/platform/windows/host.cc", "browser: %s takes the keyboard back from its window", "name"),
-    # When the hidden menu window came back on screen, a literal at both of its callers.
     ("app/platform/mac/menu_window.mm", "browser: menu window back on screen %s, taken off", "when"),
-    # A class's name, AppKit's or the host's, saying which view has the keys.
     ("app/platform/mac/host.mm", "ClassName(responder)"),
     ("app/platform/mac/host.mm", "ClassName(window)"),
     ("app/platform/mac/host.mm", "ClassName(window.firstResponder)"),
     ("app/platform/mac/host.mm", "ClassName(key.firstResponder)"),
     ("app/platform/mac/host.mm", "NSStringFromClass(to.class).UTF8String"),
-    # The names the code gave the thread and the queue that went through exit() (#937), and the quit
-    # Apple Event's four-letter reason.
     ("app/platform/mac/host.mm", "browser: exit on thread %llx %s, queue %s", "name"),
     ("app/platform/mac/host.mm", "dispatch_queue_get_label(DISPATCH_CURRENT_QUEUE_LABEL)"),
     ("app/platform/mac/host.mm", "browser: quit Apple Event from %d %s, reason %s", "why"),
-    # A literal from the function's callers in the file: how Little ilo's window opened, which
-    # window showed, the jump list's step, why updates are off or an update wasn't kept.
     ("app/platform/mac/host.mm", "browser: little window %s", "how"),
     ("app/platform/windows/host.cc", "browser: %s window shown", "what"),
     ("app/platform/windows/host.cc", "browser: jump list refused at %s: 0x%08lx", "step"),
     ("app/platform/windows/updates.cc", "browser: no updates: %s", "off"),
     ("app/platform/windows/updates.cc", "browser: update %s: %s", "wrong"),
-    # The Settings window's title, a section's name (Section::name in app/src/settings.rs).
     ("app/platform/mac/host.mm", "g_settings.title.UTF8String"),
     ("app/platform/windows/host.cc", "Utf8(title).c_str()"),
-    # The badge's count.
     ("app/platform/mac/needs_you.mm", "NSApp.dockTile.badgeLabel.UTF8String"),
     ("app/platform/windows/host.cc", "std::to_string(count).c_str()"),
-    # The system's words for an error, or Sparkle's, which a user's report of a failed update needs:
-    # they may name a path in the app's own folders, never a page.
     ("app/platform/mac/needs_you.mm", "error.localizedDescription.UTF8String"),
     ("app/platform/windows/host.cc", "error.message().c_str()"),
     ("app/platform/mac/updates.mm", "error.domain"),
@@ -464,9 +279,6 @@ FIXED = {
     ('app/platform/mac/updates.mm', '[@" " stringByAppendingString:cause.description]'),
     ("app/platform/mac/updates.mm", "update %@ prewarmed in %.0f ms, %@", "outcome"),
     ("app/platform/mac/updates.mm", "update cycle ended: %@", "outcome"),
-    # An update's version, the build's number and its feed or download's address: ilo's own service
-    # or a fork's, never a page; the first line of its notes, from that feed; the app's own
-    # signature.
     ("app/platform/mac/updates.mm", "update %@ prewarmed in %.0f ms, %@", "version"),
     ("app/platform/mac/updates.mm", "update %@ signature checked in %.0f ms", "version"),
     ("app/platform/mac/updates.mm", "item.versionString"),
@@ -481,17 +293,12 @@ FIXED = {
     ("app/platform/windows/updates.cc", "browser: update: none newer than build %s", "APP_BUILD"),
     ("app/platform/windows/updates.cc", "browser: update feed %s", "url"),
     ("app/platform/windows/updates.cc", "url.c_str()"),
-    # updates.mm's Log, whose values this rule reads at each call to it.
     ("app/platform/mac/updates.mm", "line.UTF8String"),
-    # The file a driver's command names, as only drive.cc asks for a window's picture.
     ("app/platform/windows/host.cc", "browser: drive: can't write %s", "path"),
 }
-# The drivers, started only under BROWSER_DRIVE (app/src/main.rs).
 DRIVERS = ("app/platform/mac/drive.mm", "app/platform/windows/drive.cc")
 HOST_PRINT = re.compile(r"\b(?:fprintf\s*\(\s*std(?:err|out)\s*,|printf\s*\(|NSLog\s*\(|"
                         r"Log\s*\(\s*\[NSString\s+stringWithFormat:|std::c(?:err|out)\b)")
-# A printf or NSString specifier: its width, its precision, which a * takes from the arguments,
-# and its conversion, s, S or @ for a string.
 SPECIFIER = re.compile(r"%(?:%|[-+ #0]*(\*|\d+)?(?:\.(\*|\d+))?(?:hh|h|ll|l|L|z|j|t|q)?"
                        r"([a-zA-Z@]))")
 GATE = re.compile(r"(?<!!)(?<!! )\b(?:Checked\(\)|getenv\(\"BROWSER_(?:DRIVE|CHECK)\"\)|"
@@ -499,11 +306,8 @@ GATE = re.compile(r"(?<!!)(?<!! )\b(?:Checked\(\)|getenv\(\"BROWSER_(?:DRIVE|CHE
 
 
 def gated(condition):
-    """Whether `condition` holds only when the checks run the app: it tests them, and nothing
-    else can make it true."""
     condition = re.sub(r"^(else\s+)?if\s*", "", condition.strip())
     depth, either = 0, False
-    # The if's own brackets, or a choice's around all of it, hold the whole condition.
     while condition.startswith("(") and split_top(condition, 1, len(condition), "") == [
             len(condition) - 1]:
         condition = condition[1:-1].strip()
@@ -514,8 +318,6 @@ def gated(condition):
 
 
 def blank(text, strings=True):
-    """`text` with its comments, and its strings' insides if `strings`, as spaces, so offsets
-    and lines stay where they were."""
     out, i, n = [], 0, len(text)
     while i < n:
         if text.startswith("//", i) or text.startswith("/*", i):
@@ -542,8 +344,6 @@ def blank(text, strings=True):
 
 
 def split_top(code, start, end, at):
-    """The offsets in code[start:end] of the characters in `at` outside brackets, but a `::`'s,
-    and of the bracket that closes the one before `start`, if it's there, last."""
     depth, out = 0, []
     for i in range(start, end):
         c = code[i]
@@ -556,14 +356,11 @@ def split_top(code, start, end, at):
 
 
 def unfixed(path, form, text, code, start, end):
-    """The part of the expression text[start:end], written by the print whose format is `form`,
-    that's neither a literal, a choice between literals, nor in FIXED, or None if there's none."""
     while start < end and text[start].isspace():
         start += 1
     while end > start and text[end - 1].isspace():
         end -= 1
     expr = " ".join(text[start:end].split())
-    # A bare name says less of where it comes from, so FIXED lists it with its line's format.
     key = (path, form, expr) if re.fullmatch(r"[A-Za-z_]\w*", expr) else (path, expr)
     if re.fullmatch(r'@?"(?:[^"\\]|\\.)*"(\s*@?"(?:[^"\\]|\\.)*")*', expr) or key in FIXED:
         return None
@@ -571,7 +368,6 @@ def unfixed(path, form, text, code, start, end):
     colons = split_top(code, asks[0] + 1, end, ":") if asks else []
     if not colons:
         return expr
-    # `a ? b : c` writes b or c, and `a ?: c` a or c, but b only under the checks when a tests them.
     q, colon = asks[0], colons[0]
     first = (start, q) if colon == q + 1 else (q + 1, colon)
     checked_only = colon != q + 1 and gated(text[start:q])
@@ -633,7 +429,7 @@ def quiet_host_lines():
 
 
 def main():
-    found = (unread_markers() + bare_sleeps() + quiet_after_send() + run_places() +
+    found = (bare_sleeps() + quiet_after_send() + run_places() +
              openbox_takes() + dollar_before_choice() +
              mac_outside_platform() + quiet_log_lines() + quiet_host_lines())
     for path, line, message in found:

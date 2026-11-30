@@ -20,7 +20,6 @@ namespace browser_core {
 FindInPage::FindInPage(content::WebContents* contents)
     : content::WebContentsObserver(contents),
       content::WebContentsUserData<FindInPage>(*contents) {
-  // Chrome's tab helpers make it as the tab is made.
   if (auto* helper = find_in_page::FindTabHelper::FromWebContents(contents)) {
     observation_.Observe(helper);
   }
@@ -39,18 +38,14 @@ std::u16string FindInPage::Open() {
     typed_ = false;
     Changed();
   }
-  // As Chrome's find bar does: text selected in the page is what the user wants to find, unless
-  // they've typed something since the bar opened.
   if (std::u16string selected = typed_ ? std::u16string() : SelectedText();
       !selected.empty() && selected != text_) {
     text_ = std::move(selected);
     Changed();
   }
   if (!text_.empty()) {
-    // Counts and highlights the matches without going to one, which would scroll the page to text
-    // the user may not be after.
-    helper->StartFinding(text_, /*forward_direction=*/true, /*case_sensitive=*/false,
-                         /*find_match=*/false);
+    helper->StartFinding(text_, true, false,
+                         false);
   }
   return text_;
 }
@@ -68,8 +63,7 @@ void FindInPage::Find(std::u16string text, bool forward) {
     typed_ = !text.empty();
     text_ = std::move(text);
   }
-  // The text the page already finds goes on to its next match.
-  helper->StartFinding(text_, forward, /*case_sensitive=*/false, /*find_match=*/true);
+  helper->StartFinding(text_, forward, false, true);
   Changed();
 }
 
@@ -78,7 +72,6 @@ void FindInPage::Close() {
   if (!helper || !helper->find_ui_active()) {
     return;
   }
-  // As when the user closes Chrome's find bar: the selected match stays selected, to copy.
   helper->StopFinding(find_in_page::SelectionAction::kKeep);
   Changed();
 }
@@ -90,9 +83,7 @@ find_in_page::FindTabHelper* FindInPage::helper() {
 std::u16string FindInPage::SelectedText() {
   content::RenderWidgetHostView* view = web_contents()->GetRenderWidgetHostView();
   std::u16string selected = view ? view->GetSelectedText() : std::u16string();
-  // As pasting it into the bar would.
   base::TrimWhitespace(selected, base::TRIM_ALL, &selected);
-  // Chrome's limit: more is a passage, not a query.
   return selected.size() <= 250 ? selected : std::u16string();
 }
 
@@ -108,9 +99,6 @@ void FindInPage::NavigationEntryCommitted(const content::LoadCommittedDetails& d
       !details.is_navigation_to_different_page()) {
     return;
   }
-  // As Chrome's find bar does (crbug.com/469819146): a new page closes it, unless the user opened
-  // it while the page loaded, to search that. Then only what it found on the old page goes, and the
-  // next search is the new page's.
   helper->StopFinding(open_at_navigation_.value_or(true) ? find_in_page::SelectionAction::kKeep
                                                          : find_in_page::SelectionAction::kClear);
   open_at_navigation_.reset();
@@ -153,8 +141,6 @@ void FindInPage::Report() {
   const find_in_page::FindNotificationDetails& result = helper->find_result();
   int matches = result.number_of_matches();
   if (matches > -1) {
-    // As Chrome's find bar does: a page starting a search guesses one match before it has counted
-    // them, which would flash "1 of 1" over the count before as the user types.
     if (reported_matches_ > 0 && matches == 1 && !result.final_update() &&
         result.active_match_ordinal() == reported_selected_) {
       matches = reported_matches_;
@@ -175,4 +161,4 @@ void FindInPage::Report() {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(FindInPage);
 
-}  // namespace browser_core
+}

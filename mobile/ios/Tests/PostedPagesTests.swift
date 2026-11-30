@@ -4,12 +4,8 @@ import WebKit
 
 @testable import ilo
 
-// Every site and every word sent here is made up, and every page is this test's own.
-
-/// What a POST sent, and the state a tab is saved with.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct PostedPagesTests {
   private let directory = URL.temporaryDirectory.appending(path: "posted-tests-\(UUID().uuidString)")
-  /// The tab cache's own directory.
   private var tabs: URL { directory.appending(path: "tabs") }
 
   private func browser() -> Browser {
@@ -21,8 +17,6 @@ import WebKit
       downloads: testDownloads(in: directory))
   }
 
-  /// A site whose /form posts a note to /sent, which answers with the page itself. /sent is
-  /// there for a GET too, and /framing holds a frame that posts `framed` by itself.
   private func site(framed: String = "") async throws -> Loopback {
     try await Loopback { request in
       switch (request.method, request.path) {
@@ -50,21 +44,17 @@ import WebKit
     return tab
   }
 
-  /// Leaves the screen, as the app does when it writes every tab's state down, and waits for
-  /// the writing to be over: a tab opened for it is written last.
   private func writtenDown(_ browser: Browser, on server: Loopback) async throws {
     let last = try await open("/books", in: browser, on: server)
     browser.background()
     #expect(await eventually { await browser.cache.saved(of: last.id) != nil })
   }
 
-  /// Every file under the tab cache's directory.
   private func files() -> [URL] {
     guard let all = FileManager.default.enumerator(at: tabs, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
     return all.compactMap { $0 as? URL }.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
   }
 
-  /// Whether `data` holds `text`, as bytes or as the two-byte characters a property list writes.
   private func holds(_ data: Data, _ text: String) -> Bool {
     data.range(of: Data(text.utf8)) != nil || data.range(of: text.data(using: .utf16LittleEndian)!) != nil
       || data.range(of: text.data(using: .utf16BigEndian)!) != nil
@@ -84,14 +74,11 @@ import WebKit
       contentWorld: .page)
     #expect(await eventually { await tab.shows("/sent") && !tab.webView.isLoading })
     #expect(server.requests.contains { $0.method == "POST" && $0.path == "/sent" && holds($0.body, marker) })
-    // WebKit keeps what was sent with the page it brought, in the state it hands out: the
-    // check below has something to find.
     #expect(tab.stateHoldsPost)
     #expect(holds(try #require(tab.state), marker))
     try await writtenDown(browser, on: server)
     #expect(try #require(await browser.cache.saved(of: tab.id)).state == before)
 
-    // Still so with that page behind the one showing.
     tab.load(server.url("/books"), entered: true)
     #expect(await eventually { await tab.shows("/books") && !tab.webView.isLoading })
     #expect(tab.stateHoldsPost)

@@ -1,7 +1,3 @@
-//! The move's Other apps (#4510): each app that was connected under ilo's name, which no longer
-//! reaches the browser, as a row with its Connect Again (the command's Install Again). Only the
-//! user's press connects one; the step itself connects nothing.
-
 use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 
 use super::card::{self, Inks};
@@ -10,15 +6,12 @@ use super::{Shell, Step};
 use crate::agents::{Agents, Client};
 use crate::settings_rows::{self, named_button};
 
-/// The apps connected under ilo's name as the card began, in Settings' order: the rows stay as
-/// each connects again.
 pub(super) fn stale(agents: &Agents) -> Vec<Client> {
     (Client::ALL.into_iter())
         .filter(|&client| agents.is_stale(client))
         .collect()
 }
 
-/// Where `client`'s row is.
 pub(super) fn progress(agents: &Agents, client: Client) -> Progress {
     match (agents.is_pending(client), agents.is_connected(client)) {
         (true, _) => Progress::Working,
@@ -27,7 +20,6 @@ pub(super) fn progress(agents: &Agents, client: Client) -> Progress {
     }
 }
 
-/// The words for `client` at `progress`: its button's, or what shows in the button's place.
 pub(super) fn label(client: Client, progress: Progress) -> &'static str {
     match (client, progress) {
         (Client::Command, Progress::Off) => "Install Again",
@@ -39,7 +31,6 @@ pub(super) fn label(client: Client, progress: Progress) -> &'static str {
     }
 }
 
-/// The button's id, one a row.
 fn id(client: Client) -> &'static str {
     match client {
         Client::ClaudeCode => "onboarding-reconnect-claude-code",
@@ -50,12 +41,10 @@ fn id(client: Client) -> &'static str {
 }
 
 impl Shell {
-    /// The step's rows and its quiet note under them.
     pub(super) fn reconnect_rows(&self, inks: Inks, cx: &mut Context<Self>) -> gpui::AnyElement {
         let look = super::switch_look(inks);
         let a11y = self.a11y;
         let clients = (self.onboarding.as_ref()).map_or(&[][..], |o| &o.reconnect[..]);
-        // The preview has no Agents: its rows are as nothing has connected them yet.
         let agents = crate::agents::global(cx);
         let rows: Vec<gpui::Div> = (clients.iter().copied())
             .map(|client| {
@@ -67,7 +56,6 @@ impl Shell {
                         let agents = agents.clone();
                         card::small(id(client), words.into(), inks)
                             .when(a11y, |control| named_button(control, words))
-                            // Nothing says which: the card logs no pick (#4093's floor).
                             .on_click(move |_, _, cx| {
                                 if let Some(agents) = &agents {
                                     agents.update(cx, |agents, cx| agents.connect(client, cx))

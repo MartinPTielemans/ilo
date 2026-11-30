@@ -1,15 +1,3 @@
-# The core compiles on Linux (AGENTS.md, Hit every surface: Platforms). See engine/check-linux.sh.
-# ci.yml calls it when a change touches the core or the engine (.github/scripts/ci-changes.cjs).
-# Each Linux engine build packs what a compile of the core reads besides the core
-# (engine/core_syntax.py), so this checks the core against the newest pack in minutes, with the
-# build's own flags, instead of preparing a tree of its own for half an hour (#3917). It prepares
-# one still where the pack can't stand for this tree's engine: no pack for pins.ini's Chromium,
-# a change to how the Linux tree is prepared or what its build generates headers from, or an
-# engine patch the packed headers don't take.
-# The fast path is clang's syntax check against the packed headers, not the build: nothing is
-# generated, compiled to code or linked, and the generated headers are the pack's engine's. So an
-# error only code generation finds, or one in a generated header the branch would change, passes
-# here, and every core batch's engine build is the real compile.
 name: Core on Linux
 
 on:
@@ -24,17 +12,12 @@ jobs:
     timeout-minutes: 360
     permissions:
       contents: read
-      # The pack, from an Engine on Linux run.
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      # The newest unexpired pack of pins.ini's Chromium that Engine on Linux made in this
-      # repository, as an artifact of that name could come from any workflow a pull request runs.
-      # Its commit must differ from this tree only where the pack follows: the core's sources and
-      # the engine patches' headers. Else, as when there's no pack, the full compile runs.
       - id: pack
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,8 +41,6 @@ jobs:
           done
           [ -n "$run" ] || full "No Engine on Linux run has packed the core's headers for Chromium ${name#engine-linux-core-}."
           git fetch -q --depth=1 --no-tags origin "$sha" || full "The pack's commit, $sha, can't be fetched."
-          # How the tree is prepared and built, and what the build generates headers from, as
-          # core_syntax.py's GENERATES has it.
           changed=$(git diff --name-only "$sha" HEAD | grep -E \
             '^engine/(pins\.ini|args\.gn|tree\.sh|check-linux\.sh|linux/|patches/ungoogled-chromium-portablelinux/)|^(core|engine/patches)/(.*/)?([^/]*\.(mojom|proto|pdl|idl|json5|gni?)|BUILD\.gn)$' || true)
           [ -z "$changed" ] || full "Since the pack's commit, $sha, this changes what the pack can't follow: $(echo "$changed" | tr '\n' ' ')"
@@ -72,9 +53,6 @@ jobs:
           path: ${{ runner.temp }}/pack
           run-id: ${{ steps.pack.outputs.run }}
           github-token: ${{ github.token }}
-      # With the engine patches the pack's engine was built with, its commit's, to bring the packed
-      # headers to this tree's. Exit 3 is a patch they can't take or one that changes what the
-      # build generates headers from, for the full compile. Each error shows on its line.
       - id: check
         if: steps.pack.outputs.run != ''
         name: Check against the pack
@@ -89,20 +67,12 @@ jobs:
           [ "$status" != 3 ] || { echo full=true >> "$GITHUB_OUTPUT"; exit 0; }
           exit "$status"
 
-      # The full compile, from here to engine/check-linux.sh.
-      # Dawn's code generators need the Go its go.mod names, newer than Ubuntu's.
       - if: steps.pack.outputs.run == '' || steps.check.outputs.full
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.26'
           cache: false
 
-      # A run reads no Ubuntu mirror's index: GitHub's runners couldn't resolve
-      # azure.archive.ubuntu.com for hours on 11-11 (#2425), which no retry outlasts. The runner image
-      # has clang-format and ninja. gperf's .deb is kept in the Actions cache under its own version,
-      # which Ubuntu 24.04 hasn't changed since release, so the key outlives image updates. A miss
-      # fetches that one file from whichever of three hosts answers, checked against the SHA-256
-      # that noble's signed index gives it, and saves it for the runs after.
       - id: gperf
         if: steps.pack.outputs.run == '' || steps.check.outputs.full
         uses: actions/cache/restore@v4
@@ -140,7 +110,6 @@ jobs:
           done
           sudo npm install -g --prefix /usr esbuild typescript
 
-      # The tree takes about 40 GB. The runner's second disk has more room than its first.
       - name: Make room
         if: steps.pack.outputs.run == '' || steps.check.outputs.full
         run: |

@@ -1,6 +1,3 @@
-// The account's secret as 24 words, as core/sync_words.cc writes and reads them: the secret's
-// 256 bits and 8 of checksum, 11 bits a word.
-
 import CryptoKit
 import Foundation
 
@@ -11,7 +8,6 @@ enum RecoveryWords {
     secret + [Bytes(SHA256.hash(data: secret))[0]]
   }
 
-  /// The words in lowercase with one space between, which is also the account's passphrase.
   static func words(for secret: Bytes) -> String {
     precondition(secret.count == secretLength)
     let bits = withChecksum(secret)
@@ -24,7 +20,6 @@ enum RecoveryWords {
     }.joined(separator: " ")
   }
 
-  /// The secret that words typed in any case, with any space around them, stand for.
   static func secret(from words: String) -> Bytes? {
     let typed = words.lowercased().split(whereSeparator: \.isWhitespace)
     guard typed.count == 24 else { return nil }
@@ -41,7 +36,6 @@ enum RecoveryWords {
     return withChecksum(secret)[secretLength] == bits[secretLength] ? secret : nil
   }
 
-  /// The list is sorted, so a word and the words after a prefix are found by halving.
   private static func lowerBound(_ text: String) -> Int {
     var low = 0
     var high = syncWords.count

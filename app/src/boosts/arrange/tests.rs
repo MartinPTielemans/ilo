@@ -7,7 +7,6 @@ const FILE: &str = r#"{"version": 1, "changes": [
   {"kind": "settle", "name": "", "role": "div", "after": {"name": "", "role": "contentinfo"}}
 ], "core": {"seen": 4}}"#;
 
-/// A thing is its page's words, quoted, or the app's word for its kind where it has none.
 #[test]
 fn each_change_reads_as_the_card_lists_it() {
     let listed: Vec<(String, String)> = (read(FILE).unwrap().iter())
@@ -27,7 +26,6 @@ fn each_change_reads_as_the_card_lists_it() {
     );
 }
 
-/// Putting one back drops that entry alone, and what the app doesn't read stays as it was.
 #[test]
 fn putting_one_back_keeps_the_rest_as_it_was() {
     let left = without(FILE, 1).unwrap();
@@ -51,8 +49,6 @@ fn putting_one_back_keeps_the_rest_as_it_was() {
     assert_eq!(without(FILE, 4), None, "an index past the end dropped one");
 }
 
-/// A file someone else wrote: over any cap or off its shape, it's refused whole, and nothing in
-/// it panics.
 #[test]
 fn a_hostile_file_is_refused_whole() {
     let settle = |name: &str| format!(r#"{{"kind":"float","name":"{name}","pin":"page"}}"#);
@@ -67,14 +63,12 @@ fn a_hostile_file_is_refused_whole() {
     let refused = [
         file(vec![settle("a"); MAX_CHANGES + 1]),
         file(vec![settle(&long)]),
-        // A long string the app doesn't read is still over the cap.
         format!(r#"{{"version":1,"changes":[],"x":"{long}"}}"#),
         format!(r#"{{"version":1,"changes":[],"{long}":1}}"#),
         format!(
             r#"{{"version":1,"changes":[],"pad":"{}"}}"#,
             " ".repeat(MAX_BYTES)
         ),
-        // Of one change off its shape, none is listed.
         file(vec![settle("a"), r#"{"kind":"resize","name":"b"}"#.into()]),
         file(vec![
             r#"{"kind":"settle","name":"a","before":{"name":"b"},"after":{"name":"c"}}"#.into(),
@@ -104,10 +98,8 @@ fn a_hostile_file_is_refused_whole() {
     }
 }
 
-/// Names reach the card as text, whatever they hold.
 #[test]
 fn a_name_is_text_whatever_it_holds() {
-    // JSON's escapes, of a right-to-left override and a null.
     let name = "<img src=x onerror=alert(1)> \\u202e\\u0000 ✓";
     let bytes = format!(
         r#"{{"version":1,"changes":[{{"kind":"trade","name":"{name}","with":{{"name":"b"}}}}]}}"#
@@ -119,8 +111,6 @@ fn a_name_is_text_whatever_it_holds() {
     );
 }
 
-/// The foot bar's line follows the mode's last step, in the mock's words: what to do, what the
-/// drop here would do, and what the thing's change did, naming things by the page's words or kind.
 #[test]
 fn the_foot_line_says_the_last_step() {
     let named = |kind: &str, name: &str| Element {

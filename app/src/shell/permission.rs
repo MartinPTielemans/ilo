@@ -1,10 +1,3 @@
-//! A page's question about permissions, such as a site asking for the camera: a card under the URL
-//! field, over the sidebar's rows, until the user answers or the page stops asking. Chrome hangs
-//! its prompt from the address bar's site icon, which in our layout is the sidebar's URL field.
-//! With the sidebar hidden, the reveal brings it out with the question and keeps it out until the
-//! question goes. The core keeps each tab's request while another tab is shown and asks again
-//! once it's back.
-
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
@@ -35,31 +28,22 @@ use crate::tokens::shell::permission::LINE;
 use crate::tokens::shell::permission::PADDING;
 use crate::tokens::shell::permission::RADIUS;
 use crate::tokens::text;
-/// The room a card's first line leaves for its ×.
 pub(super) const BESIDE_CLOSE: f32 = CLOSE + CLOSE_INSET - PADDING;
 
-/// What a tab's page asks, as the core reports it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Question {
-    /// Who asks, as the user should see it.
     pub site: SharedString,
-    /// What it asks for, each a phrase that follows "wants to", such as "Use your camera".
     pub permissions: Vec<SharedString>,
 }
 
-/// The user's answer to a page's question.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Answer {
-    /// The site may, now and whenever it asks again.
     Allow,
-    /// It may not, now or again.
     Block,
-    /// Not now: it may ask again.
     Dismiss,
 }
 
 impl Shell {
-    /// The core reports what `tab`'s page asks, or that it no longer asks (None).
     pub fn set_question(&mut self, tab: u64, question: Option<Question>, cx: &mut Context<Self>) {
         let changed = self.questions.get(&tab) != question.as_ref();
         match question {
@@ -67,18 +51,15 @@ impl Shell {
             None => self.questions.remove(&tab),
         };
         self.note_waits(tab, cx);
-        // A question that changes under the pointer is a new one to settle.
         if tab == self.selected && changed {
             self.question_settling.replace(None);
         }
-        // The question needs the sidebar, so a hidden one comes out with it.
         if tab == self.selected && self.question().is_some() && self.can_reveal() {
             self.set_revealed(true, cx);
         }
         cx.notify();
     }
 
-    /// The question of the tab shown, if its page asks one.
     pub(super) fn question(&self) -> Option<&Question> {
         self.questions.get(&self.selected)
     }
@@ -97,10 +78,8 @@ impl Shell {
         }
     }
 
-    /// The question of the tab shown, as a card under the URL field.
     pub(super) fn question_card(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let Some(question) = self.question() else {
-            // Drawn again, it's logged again, and settles again.
             self.question_drawn.set(None);
             self.question_settling.replace(None);
             return None;
@@ -130,8 +109,6 @@ impl Shell {
                         .pr(px(BESIDE_CLOSE))
                         .text_color(self.palette.text(TITLE))
                         .font_weight(FontWeight::MEDIUM)
-                        // Kept together, so "to" doesn't wrap alone under a long site, which breaks
-                        // between its parts (#3748).
                         .child(crate::address_wrap::text(&format!(
                             "{} wants\u{a0}to",
                             question.site
@@ -155,7 +132,6 @@ impl Shell {
     }
 }
 
-/// A card's ×, in its top corner, its glyph's edge on the text's.
 pub(super) fn card_close(palette: &Palette, id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
@@ -177,8 +153,6 @@ pub(super) fn card_close(palette: &Palette, id: &'static str) -> Stateful<Div> {
         )
 }
 
-/// A button on a card, as wide as its share of the row, as tall as a line of text and a half, and
-/// taller if its words wrap.
 pub(super) fn card_button(
     palette: &Palette,
     id: impl Into<gpui::ElementId>,
@@ -187,10 +161,6 @@ pub(super) fn card_button(
     card_button_as(palette, id, label, Look::Quiet)
 }
 
-/// A card's lone button whose words wrap inside the card, for a label wider than the narrowest
-/// sidebar's card, as the protected-playback card's Open in Default Browser (#2468). GPUI's text
-/// measures its narrowest as one line, so without a min width of 0 on the button and its words they
-/// run past the card.
 pub(super) fn card_button_wrapping(
     palette: &Palette,
     id: impl Into<gpui::ElementId>,
@@ -199,10 +169,6 @@ pub(super) fn card_button_wrapping(
     card_button(palette, id, div().min_w_0().child(label.into())).min_w_0()
 }
 
-/// How a card's or a strip's button looks, by what its press does (#1080): the one answer the
-/// agent waits on in the Space's accent, the one that leaves things as they are on the quiet plate,
-/// and one that reaches further than it looks, such as Always Allow, as its words alone until the
-/// pointer is on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Look {
     Primary,
@@ -210,9 +176,6 @@ pub(super) enum Look {
     Text,
 }
 
-/// A card's button in `look`: the URL field's plate for Quiet; the accent with its label, darker
-/// under the pointer and pressed as every filled button goes, for Primary; no plate at rest for
-/// Text, and the state ladder's under the pointer.
 pub(super) fn card_button_as(
     palette: &Palette,
     id: impl Into<gpui::ElementId>,
@@ -252,18 +215,13 @@ pub(super) fn card_button_as(
 }
 
 impl Shell {
-    /// Where a card's top left is in the window.
     pub(super) fn plate_at(&self) -> (f32, f32) {
-        // A Little ilo window has no URL field: its bar is where the page's site shows, and a
-        // card hangs under it, where the page makes room for it (little_card).
         match self.little.is_some() {
             true => (LITTLE_BAR, CARD_INSET),
             false => (URL_FIELD_TOP + URL_FIELD_HEIGHT + GAP, PLATE_INSET),
         }
     }
 
-    /// The card the page's question and the DRM note are: under the URL field, as wide as it, in
-    /// the window's fill with a line inside its edge.
     pub(super) fn plate(&self, id: &'static str) -> Stateful<Div> {
         let (top, left) = self.plate_at();
         div()
@@ -284,9 +242,6 @@ impl Shell {
     }
 }
 
-/// Logs where a card is in its window, as `what` ("question") for `tab`, when that changes.
-/// check.sh clicks the buttons from where the card is, inside its edge, which depends on how its
-/// text wraps.
 pub(super) fn card_listener(
     what: &'static str,
     drawn: &Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -295,9 +250,6 @@ pub(super) fn card_listener(
     let drawn = drawn.clone();
     canvas(
         move |bounds, window, _| {
-            // A Little ilo window's page makes room for the card where it's drawn, so a card
-            // that moved is laid out again: at the next frame, as a refresh while the window draws
-            // does nothing, and the page would cover a question until something else drew (#1930).
             if logged_at(what, &drawn, tab, bounds) {
                 window.on_next_frame(|window, _| window.refresh());
             }
@@ -310,7 +262,6 @@ pub(super) fn card_listener(
     .size_full()
 }
 
-/// As card_listener, for a part of a card a check clicks, such as a chooser's row.
 pub(super) fn part_listener(
     what: String,
     drawn: &Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -329,7 +280,6 @@ pub(super) fn part_listener(
     .size_full()
 }
 
-/// Logs where a card is in its window when that changes, and says whether it did.
 pub(super) fn logged_at(
     what: &str,
     drawn: &Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -340,7 +290,6 @@ pub(super) fn logged_at(
         return false;
     }
     drawn.set(Some(bounds));
-    // check.sh reads this line.
     log!(
         "browser: {what} {tab} at {:.0} {:.0} {:.0} {:.0}",
         f32::from(bounds.origin.x),
@@ -367,8 +316,6 @@ mod tests {
         shell::{Folders, Question, Shell, recorder::Recorder},
     };
 
-    /// A page can time its question to come up under a double-click the user started, so for the
-    /// card's first moment on screen a click on Allow does nothing, while × dismisses at once.
     #[gpui::test]
     fn the_card_takes_no_answer_for_good_for_its_first_moment(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -394,7 +341,6 @@ mod tests {
             ask(shell, cx);
         });
         cx.run_until_parked();
-        // Allow is at the right of the buttons along the card's bottom, × in its top corner.
         let at = |shell: &Shell| -> (Point<Pixels>, Point<Pixels>) {
             let card = shell
                 .question_drawn
@@ -416,7 +362,6 @@ mod tests {
         cx.simulate_click(allow, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(host.take(), ["answer 10 Allow"]);
-        // Asked again, it settles again, but × needn't wait.
         shell.update(cx, |shell, cx| ask(shell, cx));
         cx.run_until_parked();
         cx.simulate_click(allow, Modifiers::none());
@@ -427,9 +372,6 @@ mod tests {
         assert_eq!(host.take(), ["answer 10 Dismiss"]);
     }
 
-    /// A wrapping button whose words are wider than the card wraps them, growing as tall as they
-    /// need, rather than running past the card, as Open in Default Browser would in the narrowest
-    /// sidebar's protected-playback card (#2468).
     #[gpui::test]
     fn a_buttons_long_label_wraps_inside_its_row(cx: &mut TestAppContext) {
         const ROW: f32 = 120.;
@@ -455,7 +397,6 @@ mod tests {
             button.size.width <= px(ROW),
             "the button ran past its row: {button:?}"
         );
-        // Its words take two lines or more, where without wrapping they'd take one.
         assert!(
             button.size.height >= px(BUTTON_HEIGHT + LINE),
             "the long label didn't wrap: {button:?}"

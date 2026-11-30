@@ -1,29 +1,4 @@
 # check.sh runs this at 440.
-# Settings › Sync & Import signs the browser in to an ilo account, on an ilo-server of the run's own: SQLite,
-# DEV_MODE, which logs its sign-in codes, and a throwaway address, never the hosted server or a real
-# account. ILO_SERVER names the server's binary, built from its repo (check-linux.yml builds it);
-# without it the run skips. Sign In opens the server's page in the core's window, where the run
-# types the address and the code the server logged, and adds a passkey, on a virtual security key
-# that DevTools' WebAuthn domain gives the window's page (check/cdp.py): untouched, the key leaves
-# Chrome's dialog up over the window, where escape closes it and fails the page's request (#1295),
-# and touched, it adds the passkey. The account's first device makes the recovery words, which
-# Done hides, and sync turns on. Copy puts the words on the clipboard, which holds them no longer
-# 90 s later (#641): on the Mac the driver's own pasteboard, elsewhere the session's or Windows'
-# (ilo-server.sh's clipboard). Then what the server keeps: each item it holds of a type Chromium
-# encrypts is ciphertext alone, nameless or named "encrypted", the Spaces among them, and the
-# device is named by its label, such as "ilo on Linux", not its owner's name, and the Sync tab,
-# shown again, says when it last synced. No request in Chromium's net log of the whole run goes to
-# Google's servers.
-# A sync trouble shows once it lasts (#3435), on an engine with core/sync_trouble.cc, where the
-# browser reaches the server through check/sync-proxy.py, which drops sync's requests when asked.
-# Turning Extensions on again, with one request dropped, leaves the line green; with each dropped,
-# the third failed cycle in a row turns it red, saying there's no connection. Details… then opens
-# chrome://sync-internals in the regular window, never the private one in front, and once the
-# server answers again, the line turns green while Settings shows it.
-# Sign Out, as the account's only device, asks first, and the server forgets the device. Signed
-# out, the passkey signs in again, on a key in the next window that holds it, and on Linux Delete
-# Account, asked first, leaves the server nothing of the account and the browser signed out. The domain is the check's alone. Agents never get DevTools: it runs any
-# script in any page.
 
 if [ -z "${ILO_SERVER:-}" ]; then
   echo "skip: sync-account. It needs ILO_SERVER, an ilo-server built from its repo, to sign in to."
@@ -34,8 +9,6 @@ cdp_log="$out/sync-account-cdp.log"
 netlog="$out/sync-account-net.json"
 step=0
 rm -f "$saved" "$launch_frame" "$profile_dir/Account" "$netlog"
-# An engine whose core tells of a sync trouble once it lasts has the browser reach the server
-# through check/sync-proxy.py, which fails sync's requests when the run asks (ilo-server.sh).
 sync_faults=
 if engine_has ../core/sync_trouble.cc ../core/sync.cc; then
   sync_faults="$out/sync-account-faults"
@@ -44,8 +17,6 @@ else
 fi
 . check/ilo-server.sh
 
-# Sends cdp.py the command $1 and waits up to 10 s for its answer, the next line it logs matching
-# $2, which it leaves in $answer, or fails with $3.
 devtools() {
   seen=$(grep -c "$2" "$cdp_log" || true)
   echo "$1" >&5
@@ -57,8 +28,6 @@ devtools() {
   done
   fail "$3: $(tail -3 "$cdp_log")"
 }
-# On the Mac, the window with the keyboard, as the driver's front names it: its class, size and
-# role, where the sign-in window and Chrome's dialog over it are both a views window.
 key_window() {
   send front
   keyed=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: front ' |
@@ -88,7 +57,6 @@ devtools authenticator '^cdp: authenticator ready$' \
 devtools "presence 0" '^cdp: presence 0$' "cdp.py didn't stop the key's touches"
 sign_in passkey "$out/sync-sign-in-address.png"
 [ "$(uname)" != Darwin ] || { key_window; sign_in_key=$keyed; }
-# Add a Passkey, focused, asks for the key, and Chrome's dialog waits for its touch over the window.
 sign_in_keys key return
 await 'browser: sync sign-in dialog shown$' ||
   fail "Add a Passkey showed no dialog over the sign-in window (#1295)"
@@ -105,10 +73,6 @@ if [ "$(uname)" = Darwin ] && { [ "$keyed" = "$sign_in_key" ] || [ "$keyed" = no
   fail "Chrome's passkey dialog didn't take the keyboard from the sign-in window, $keyed:" \
     "$out/sync-passkey-dialog.png"
 fi
-# Escape closes the dialog, which on the Mac has the keyboard. Elsewhere one may go to the page
-# first, which gives the dialog the keyboard for the next (DidGetIgnoredUIEvent, in Chromium's
-# WebContentsModalDialogManager); on X11 it's the X server's, to whichever window has it, and on
-# Wayland the driver's, to the window sway focuses.
 [ "$(uname)" != Darwin ] || send key escape
 for _ in $(seq 100); do
   grep -q 'browser: sync sign-in dialog closed$' "$log" && break
@@ -129,8 +93,6 @@ for _ in $(seq 50); do
 done
 [ "$answer" = "cdp: shows yes" ] ||
   fail "closing Chrome's passkey dialog didn't fail the page's request: $answer"
-# The page has the keyboard again: on the Mac, the sign-in window has AppKit's, and its page the
-# window's.
 if [ "$(uname)" = Darwin ]; then
   for _ in $(seq 100); do
     key_window
@@ -142,8 +104,6 @@ if [ "$(uname)" = Darwin ]; then
 else
   echo "skip: the keyboard back in the sign-in window's page once Chrome's passkey dialog is gone: it's read from AppKit's key window, and off the Mac it isn't checked yet."
 fi
-# Touched, the key adds the passkey. The page blurred Add a Passkey as it went disabled, so the
-# next tab is from it, to Not Now, and shift-tab comes back to it.
 devtools "presence 1" '^cdp: presence 1$' "cdp.py didn't start the key's touches"
 sign_in_keys key tab
 sign_in_keys key tab shift
@@ -159,7 +119,6 @@ await '^browser: account FirstDevice None$' ||
   fail "the server didn't keep the account's passkey"
 await '^browser: account On None$' || fail "the first device's recovery words didn't turn sync on"
 settings_keyboard
-# The words and Done show from FirstDevice on, where On can move them: a frame drawn once it's on.
 on='^browser: account On None$'
 at=$(drawn_after "sync done" "$on") || fail "Settings › Sync & Import didn't show the recovery words with Done"
 ../tools/window-screenshot.sh "$(app_pid)" "$out/sync-words.png" || fail "no window to capture"
@@ -178,10 +137,6 @@ await 'browser: sync service active$' ||
   fail "sync's service didn't become active: $(grep 'browser: sync service ' "$log" | tail -1)"
 grep -q 'browser: sync engine ' "$log" || fail "sync's engine made no request"
 
-# What the server keeps, once the Spaces are there: Chromium leaves Nigori and its device records
-# unencrypted (ilo-server's README, What the server can see); it would its priority preferences
-# too, which ilo doesn't sync (chromium-sync-no-priority-preferences.patch). Every other item the
-# browser sent holds only ciphertext. The server's own folders, with a server tag, aren't.
 check_store() {
   python3 -I - "$db" << 'PY'
 import sqlite3, sys
@@ -273,7 +228,6 @@ case $store in
 *", plain none") ;;
 *) fail "the server holds what it can read: $store" ;;
 esac
-# Nor does the device ask the server for them, so none the server writes reaches it.
 types=$(grep 'browser: sync types ' "$log" | tail -1)
 [ -n "$types" ] || fail "the device's sync never said what it carries"
 case $types in
@@ -289,8 +243,6 @@ case $devices in
 *) fail "the server knows the device as \"$devices\", not by its label" ;;
 esac
 
-# Once the Spaces have reached the server, the Sync & Import tab, shown again, says when it last
-# synced: it reads that as it shows, and nothing stops sync.
 send clickkey $(drawn "toolbar General")
 expect '^browser: settings tab General$' "a click on General didn't show its tab"
 send clickkey $(drawn "toolbar Sync & Import")
@@ -299,11 +251,7 @@ expect '^browser: sync activity synced None$' \
   "shown again after the Spaces reached the server, Sync & Import didn't say it had synced"
 ../tools/window-screenshot.sh "$pid" "$out/sync-status.png" || fail "no window to capture"
 
-# A sync trouble shows only once it lasts, and the line follows sync as its cycles end, while
-# Settings shows it (#3435). Turning Extensions on again downloads them, in a cycle of their own.
 if [ -n "$sync_faults" ]; then
-  # Waits up to 30 s for the core's word, since the last command, that sync is active again with
-  # the extensions ($1 with) or without them ($1 without), failing with $2.
   synced_extensions() {
     for _ in $(seq 300); do
       types=$(since | grep 'browser: sync types ' | tail -1)
@@ -322,8 +270,6 @@ if [ -n "$sync_faults" ]; then
     click_in_sight "sync switch extensions"
     expect "^browser: sync extensions $1\$" "a click on Extensions' switch didn't turn them $1"
   }
-  # The proxy drops that cycle's request once, and sync, trying again a second later, goes through:
-  # the line stays green.
   extensions off
   synced_extensions without "sync didn't start again without the extensions"
   echo once > "$sync_faults"
@@ -334,7 +280,6 @@ if [ -n "$sync_faults" ]; then
   missed=$(since | grep '^browser: sync activity .* Some(' || true)
   [ -z "$missed" ] || fail "one missed sync cycle turned the line red: $missed"
 
-  # With each request dropped, the third cycle in a row that fails turns it red, saying since when.
   extensions off
   synced_extensions without "sync didn't start again without the extensions"
   had=$(dropped)
@@ -347,13 +292,10 @@ if [ -n "$sync_faults" ]; then
   in_sight "sync details" || fail "the red line drew no Details…"
   ../tools/window-screenshot.sh "$pid" "$out/sync-trouble.png" || fail "no window to capture"
 
-  # Details… opens sync's own page in a regular window of the profile the account syncs, never
-  # the private window in front, whose tab would read its own profile's page.
   send window 1
   send key n cmd shift
   expect '^browser: private window opened [0-9]* profile [0-9]*$' "⇧⌘N didn't open a private window"
   private=$(grep '^browser: private window opened ' "$log" | tail -1 | cut -d' ' -f5)
-  # The driver's number for it: windows count in the order they opened.
   private_number=$(grep -c '^browser: window opened ' "$log")
   new_window_bar
   send menu Settings…
@@ -370,15 +312,12 @@ if [ -n "$sync_faults" ]; then
   send window "$private_number"
   send key w cmd shift
   expect "^browser: window closed $private\$" "⇧⌘W didn't close the private window"
-  # The driver still drives the closed window, and does nothing there.
   send window 1
 
-  # Shown again, it's still red, and once the server answers, the line turns green while it shows.
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings again"
   expect '^browser: sync activity synced Some(Offline)$' "Settings, shown again, didn't read the trouble"
   : > "$sync_faults"
-  # Sync tries again as it backs off, which may be most of a minute after the cycles that failed.
   recovered=
   for _ in $(seq 900); do
     since | grep -q '^browser: sync activity synced None$' && recovered=1 && break
@@ -389,7 +328,6 @@ if [ -n "$sync_faults" ]; then
   ../tools/window-screenshot.sh "$pid" "$out/sync-recovered.png" || fail "no window to capture"
 fi
 
-# The words leave the clipboard 90 s after the copy.
 while [ $(($(date +%s) - copied_at)) -le 100 ]; do
   clipboard
   echo "$clipped" | grep -q "$words" || break
@@ -400,9 +338,6 @@ done
 kept=$(($(date +%s) - copied_at))
 [ "$kept" -ge 89 ] || fail "the words left the clipboard $kept s after the copy, not 90 s"
 
-# Sign Out, as the account's only device, asks first, where return signs out: in Settings' dialog
-# on Linux, and elsewhere in the system's alert, with Sign Out its default button. The alert has
-# the keyboard once the driver logs it as a modal, AppKit's and the task dialog's alike.
 post clickkey $(drawn "sync sign-out")
 asked="Sign Out on the only device didn't ask first"
 if [ "$(uname)" = Linux ]; then
@@ -412,7 +347,6 @@ else
   [ "$(uname)" != Darwin ] || expect "^browser: alert shown Sign out of $email?\$" "$asked"
   expect "^browser: modal shown Sign out of $email?, This is the account's only device\\. " "$asked"
 fi
-# Not send: the alert runs its own loop until it closes, so the driver may only finish after.
 post key return
 await '^browser: account SignedOut None$' || fail "Sign Out didn't sign out"
 ../tools/window-screenshot.sh "$(app_pid)" "$out/sync-signed-out-again.png" || fail "no window to capture"
@@ -423,10 +357,6 @@ for _ in $(seq 50); do
 done
 [ "$left" = 0 ] || fail "signed out, the server still knows the device"
 
-# Signing in again, Use a Passkey, after the address field and Continue, signs in with it, on a key
-# in the new window's page that holds it, with none of Chrome's dialogs: asked for any passkey, as
-# the server names none, its dialog would ask which, even of one.
-# Sign In as the signed-out frame draws it: the one before is the signed-in layout's (#1885).
 at=$(drawn_after "sync sign-in" '^browser: account SignedOut None$') ||
   fail "Settings › Sync & Import didn't draw Sign In once signed out"
 send clickkey $at
@@ -454,14 +384,8 @@ grep -q '^cdp: credential asserted$' "$cdp_log" ||
 await '^browser: account NeedsSecret None$' ||
   fail "signed in with the passkey, the device didn't need the account's secret"
 
-# Delete Account, on a device without the secret too, asks first, where only a click on its
-# button deletes, and the server then has nothing of the account, and the browser is signed out.
-# Settings' own dialog says where that button is, on Linux; the Mac's and Windows' alerts don't,
-# and their return chooses Cancel, so there it's unrun.
 deleted=,
 if [ "$(uname)" = Linux ]; then
-  # Settings asks the other devices for the secret once it shows a device that needs it, which
-  # moves the rows below down, so Delete Account is where a frame after that request draws it.
   await '^browser: account Pairing None$' ||
     fail "the device without the secret didn't ask the others for it"
   post clickkey $(drawn_after "sync delete-account" '^browser: account Pairing None$')
@@ -469,7 +393,6 @@ if [ "$(uname)" = Linux ]; then
   expect '^browser: dialog settled$' "Settings' dialog didn't settle"
   expect '^browser: dialog confirm at ' "Delete Account's question didn't say where its button is"
   ../tools/window-screenshot.sh "$pid" "$out/sync-delete-asked.png" || fail "no window to capture"
-  # In Settings' window, which has the keyboard, as the dialog is drawn in it.
   send clickkey $(sed -n 's/^browser: dialog confirm at //p' "$log" | tail -1)
   expect '^browser: dialog confirmed$' "a click on Delete Account didn't delete it"
   expect '^browser: account SignedOut None$' "Delete Account didn't sign the browser out"
@@ -479,15 +402,9 @@ if [ "$(uname)" = Linux ]; then
   done
   deleted=", deleted the account, after which the server held nothing of it,"
 fi
-# Quits before cdp.py's pipe closes: the browser ends by itself as the pipe goes, and a quit
-# asked then finds it ending, which the Mac answers with an error (#3870).
 quit
 exec 5>&-
-# The runs after start signed out.
 rm -f "$profile_dir/Account"
-# The sign-in window has an off-the-record profile of its own, where uBlock Origin's page never
-# starts, so a page held for it there waits out the whole hold, 10 s a page (#2619). Once signing
-# in starts the window's pages are the run's only http(s) ones, as its own tab's is a data: page.
 held=$(sed -n '/^browser: account SigningIn /,$p' "$log" | grep -A1 '^browser: ad blocking held a page' |
   grep -v '^--$' || true)
 [ -z "$held" ] ||
@@ -495,8 +412,6 @@ held=$(sed -n '/^browser: account SigningIn /,$p' "$log" | grep -A1 '^browser: a
     "profile: $(printf '%s\n' "$held" | tr '\n' ' ')"
 [ -s "$netlog" ] || fail "Chromium wrote no net log"
 urls=$(grep -o '"url":"[a-z]*://[^"]*"' "$netlog" | cut -d'"' -f4 | sort -u)
-# Google's servers, but the security components' updates, which a run this long, with the words'
-# 90 s on the clipboard, reaches.
 google=$(printf '%s\n' "$urls" | google_asked)
 [ -z "$google" ] ||
   fail "the browser asked Google's servers: $(printf "%s\n" "$google" | tr "\n" " ")"

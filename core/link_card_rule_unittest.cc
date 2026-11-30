@@ -31,7 +31,6 @@ TEST(LinkCardRule, EveryRedirectIsHttpOrHttpsAndAtMostFive) {
 
 TEST(LinkCardRule, OnlyADirectConnectionIsAsked) {
   EXPECT_TRUE(LinkCardDirect(net::OK, true, true));
-  // A proxy, a failed lookup or none at all: the private-network check can't see past a proxy.
   EXPECT_FALSE(LinkCardDirect(net::OK, true, false));
   EXPECT_FALSE(LinkCardDirect(net::ERR_FAILED, true, true));
   EXPECT_FALSE(LinkCardDirect(net::OK, false, false));
@@ -47,7 +46,6 @@ TEST(LinkCardRule, ReadsPagesAndTheImagesTheAppDecodes) {
   for (const char* image : {"image/png", "image/jpeg", "image/gif", "image/webp"}) {
     EXPECT_TRUE(LinkCardPicture(image)) << image;
   }
-  // AVIF and SVG need decoders the app doesn't link.
   EXPECT_FALSE(LinkCardPicture("image/avif"));
   EXPECT_FALSE(LinkCardPicture("image/svg+xml"));
   EXPECT_FALSE(LinkCardPicture("text/html"));
@@ -58,7 +56,6 @@ TEST(LinkCardRule, KeepsThePageUpToItsHeadsEnd) {
             std::string("<title>a</title></head>").size());
   EXPECT_EQ(LinkCardKeep("<TITLE>a</TITLE></HEAD><body>"),
             std::string("<TITLE>a</TITLE></HEAD>").size());
-  // No end yet: all of it, and the read goes on.
   EXPECT_EQ(LinkCardKeep("<head><title>a</title></he"),
             std::string("<head><title>a</title></he").size());
 }
@@ -66,9 +63,8 @@ TEST(LinkCardRule, KeepsThePageUpToItsHeadsEnd) {
 TEST(LinkCardRule, KeepsAtMostTheCap) {
   const std::string big(kLinkCardPageCap + 100, 'x');
   EXPECT_EQ(LinkCardKeep(big), kLinkCardPageCap);
-  // A head ending past the cap is cut at the cap.
   EXPECT_EQ(LinkCardKeep(big + "</head>"), kLinkCardPageCap);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

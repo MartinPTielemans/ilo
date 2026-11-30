@@ -1,14 +1,4 @@
 # check.sh runs this at 700, only when named.
-# What a device chooses to sync besides the Spaces (#1235), on an ilo-server of the run's own
-# (ilo-server.sh), each device a copy of the app with a profile of its own. A adds uBlock Origin
-# Lite from the Chrome Web Store, as the store run does, and picks View › Appearance › Dark, then
-# signs in first, which starts with Also sync's Settings and Extensions on, and turns Little ilo
-# off. B recovers with A's words and takes them by itself: Dark, which its windows draw in, Little
-# ilo's setting, and the extension, which it installs from the store. B turns Settings off, and the
-# core takes it. It needs the network and Google's store, so it runs only when named:
-# ./check.sh sync-extensions. On Linux under Xvfb and Wayland, on Windows, where each copy's window
-# takes the foreground from the other's as the run drives it, as sync-devices' do, and on the Mac,
-# where each copy activates itself as it starts.
 
 if [ -z "${ILO_SERVER:-}" ]; then
   echo "skip: sync-extensions. It needs ILO_SERVER, an ilo-server built from its repo," \
@@ -24,7 +14,6 @@ rm -f "$saved" "$launch_frame"
 . check/ilo-server.sh
 . check/webstore.sh
 others=
-# Chromium's log of the installs sync asks for, which an official build writes only when asked.
 device_args="--enable-logging=stderr --vmodule=extension_downloader=2,extension_updater=2"
 device_args="$device_args,pending_extension_manager=2,extension_sync_service=2"
 
@@ -43,7 +32,6 @@ expect '^browser: dialog takes input$' "A's install dialog never took input"
 send key return
 expect '^browser: dialog confirmed$' "return didn't confirm adding the extension on A"
 await "^browser: extensions menu.* $store_id" || fail "A didn't add the store's extension"
-# Dark goes up with A's settings as A signs in first.
 send menu "Appearance › Dark"
 expect '^browser: appearance dark$' "View › Appearance › Dark didn't change A's appearance"
 
@@ -68,7 +56,6 @@ await '^browser: account syncs settings true extensions true$' ||
 ../tools/window-screenshot.sh "$pid" "$out/sync-extensions-a.png" || fail "no window to capture"
 send clickkey $(drawn "toolbar General")
 expect '^browser: settings tab General$' "a click on General didn't show A's tab"
-# Little ilo is under General's own rows: in_sight scrolls it up, from the tab's frames.
 in_sight "switch little windows" '^browser: settings tab General$' ||
   fail "Settings didn't draw Little ilo's switch on A"
 send clickkey $at
@@ -94,7 +81,6 @@ await 'browser: sync settings took little_windows off$' ||
 await 'browser: sync settings took appearance 2$' ||
   fail "B didn't take A's appearance: $(grep 'sync settings took' "$log" | tr '\n' ' ')"
 await '^browser: appearance followed dark$' || fail "B's windows didn't take A's appearance"
-# Sync asks the store for the extension, as an update check would, and installs it.
 installed=
 for _ in $(seq 1200); do
   listed && installed=1 && break
@@ -105,11 +91,9 @@ done
   "$store_id\|pending\|extension_downloader" "$log" | tail -8 | tr '\n' ' ')"
 ../tools/window-screenshot.sh "$pid" "$out/sync-extensions-b.png" || fail "no window to capture"
 
-# B stops syncing its settings, and the core takes the choice.
 settings_keyboard
 click_in_sight "sync switch settings"
 expect '^browser: sync settings off$' "a click on Settings' switch didn't turn it off on B"
-# Sync starts again without ilo's settings, and with the extensions.
 types=
 for _ in $(seq 300); do
   types=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep 'browser: sync types ' | tail -1)
@@ -123,8 +107,6 @@ done
 
 device b
 exec 3>&-
-# On the Mac quit_app asks by the app's bundle id, which A's copy shares, so B takes SIGINT there,
-# as on Linux.
 if windows; then quit_app; else kill -INT "$pid"; fi
 wait "$pid" || fail "B exited with status $?"
 exec 6>&-

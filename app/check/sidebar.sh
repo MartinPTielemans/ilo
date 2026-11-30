@@ -1,14 +1,4 @@
 # check.sh runs this at 665.
-# The sidebar's edge shows the resize arrows (#4455). The pointer 5 points inside the docked
-# sidebar's edge toward the page, which drags its width, hits one of GPUI's views and not the
-# page's, and GPUI's ask for the resize arrows reaches the embedded view: the run logs each style
-# GPUI asks the Mac window for ("browser: cursor style <Style> applied", or dropped; the gpui_macos
-# patch, only with the driver), with the keyboard in the UI, with a click in the page first, and on
-# the right after the command bar's Move Sidebar to the Right. Asked there with the key window
-# Chromium's, it was dropped, so the view's cursor rect stayed an arrow (run 46088950116). The
-# driver's synthetic moves don't reach GPUI's cursor rects (over the command bar's field, which
-# GPUI sets to an I-beam, it read an arrow, run 46077244069), so what shows is the owner's to see.
-# The Mac's alone, where the page's view is and the window is Chromium's.
 if [ "$(uname)" != Darwin ]; then
   echo "skip: sidebar: the page's native view that could cover the edge is the Mac's."
 else
@@ -19,7 +9,6 @@ else
   pid=$!
   exec 3> "$out/drive"
   await_load
-  # The default width is 228, so 5 points in from it is inside the edge's 10.
   edge_hit() {
     send cursor "$2" 300
     expect '^browser: cursor ' "the driver didn't read the edge ($1)"
@@ -29,8 +18,6 @@ else
       *) fail "the sidebar's edge isn't GPUI's view ($1): $last" ;;
     esac
   }
-  # What GPUI asks the platform for on the edge: the app's own cursor asked there (the gpui_macos
-  # patch's "browser: cursor style" line, check-only) and whether it reached a GPUI window.
   edge_asks() {
     send cursor "$2" 300
     expect '^browser: cursor ' "the driver didn't read the edge ($1)"
@@ -49,9 +36,6 @@ else
   send click 700 300
   edge_hit "left, the page has the keyboard" 223
   edge_asks "left, the page has the keyboard" 223
-  # Over the page GPUI applies no style, so the page's own cursors stay Chromium's: the pointer
-  # over the page's view isn't over GPUIView, and the platform asks of none while it is. The
-  # driver moves no real pointer, so the platform tests the last event GPUI heard.
   asks_before=$(grep -c '^browser: cursor style ' "$log")
   reads_before=$(grep -c '^browser: cursor [^s]' "$log")
   send cursor 700 300

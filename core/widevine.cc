@@ -4,8 +4,6 @@
 #include "build/build_config.h"
 #include "third_party/widevine/cdm/buildflags.h"
 
-// Offered only on Linux. The Mac plays these sites in its system engine and Windows with
-// PlayReady, and Netflix-class sites want a signed browser's Widevine on both (decision 1).
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
 #define BROWSER_CORE_OFFERS_WIDEVINE 1
 #endif
@@ -40,17 +38,14 @@ namespace browser_core::widevine {
 
 namespace {
 
-// The component's id, from its CRX's hash (widevine_cdm_component_installer.cc).
 constexpr char kComponentId[] = "oimompecagnajdejgnnjijobebaeigek";
 
 component_updater::ComponentUpdateService* Updater() {
   return g_browser_process ? g_browser_process->component_updater() : nullptr;
 }
 
-}  // namespace
+}
 
-// Follows the component updater for the module, and downloads it at the user's yes, which
-// component_updater_service.h lets this class alone of the core's ask for.
 class Downloader : public component_updater::ServiceObserver {
  public:
   static Downloader& Get() {
@@ -62,10 +57,6 @@ class Downloader : public component_updater::ServiceObserver {
     if (component_updater::ComponentUpdateService* updater = Updater()) {
       observation_.Observe(updater);
     }
-    // What Chromium loaded, as cdm_registration.cc found it before the zygote: the module the hint
-    // file names, if it's there. Nothing has changed it since, as the component updater's first
-    // check is a minute after launch, and nothing has asked yet: a page's first request comes once
-    // the Spaces are read and a tab has loaded.
     base::ThreadPool::PostTaskAndReplyWithResult(
         FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
         base::BindOnce([] { return !GetSoftwareSecureWidevine().empty(); }),
@@ -88,7 +79,6 @@ class Downloader : public component_updater::ServiceObserver {
     UserSettings().widevine = true;
     SessionChanged();
     Set(BC_WIDEVINE_DOWNLOADING);
-    // Removing it unregistered it, and a component's registration reads its folder first.
     if (std::ranges::contains(updater->GetComponentIDs(), kComponentId)) {
       Update();
     } else {
@@ -100,8 +90,6 @@ class Downloader : public component_updater::ServiceObserver {
   void Remove() {
     UserSettings().widevine = false;
     SessionChanged();
-    // Its installer deletes each version it has. The hint file goes too, which would name a module
-    // no longer there at the next launch.
     if (component_updater::ComponentUpdateService* updater = Updater()) {
       updater->UnregisterComponent(kComponentId);
     }
@@ -137,25 +125,19 @@ class Downloader : public component_updater::ServiceObserver {
         base::BindOnce(&Downloader::Updated, weak_factory_.GetWeakPtr()));
   }
 
-  // The on-demand update is done, after its events. One that ends still downloading never began:
-  // another check was going, or the component wasn't registered.
   void Updated(update_client::Error) {
     if (state_ == BC_WIDEVINE_DOWNLOADING) {
       Set(BC_WIDEVINE_FAILED);
     }
   }
 
-  // component_updater::ServiceObserver:
   void OnEvent(const update_client::CrxUpdateItem& item) override {
     if (item.id != kComponentId) {
       return;
     }
     switch (item.state) {
-      // The user's yes, or a check since, as after a yes whose download the last launch never
-      // finished. Linux loads the module at launch, so a new one plays after a restart.
       case update_client::ComponentState::kUpdated:
         return Set(loaded_ ? BC_WIDEVINE_READY : BC_WIDEVINE_RESTART);
-      // Google's service has none newer than the one in place, if there is one.
       case update_client::ComponentState::kUpToDate:
         if (state_ == BC_WIDEVINE_DOWNLOADING) {
           const bool installed = item.component &&
@@ -243,6 +225,6 @@ void Download() {}
 
 void Remove() {}
 
-#endif  // defined(BROWSER_CORE_OFFERS_WIDEVINE)
+#endif
 
-}  // namespace browser_core::widevine
+}

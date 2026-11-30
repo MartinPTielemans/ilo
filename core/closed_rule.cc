@@ -107,4 +107,4 @@ std::optional<ClosedWindow> LoadWindow(const base::DictValue& dict) {
   return window;
 }
 
-}  // namespace browser_core::closed_rule
+}

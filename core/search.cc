@@ -28,16 +28,13 @@ namespace browser_core {
 
 namespace {
 
-// ungoogled-chromium's engine in Google's place, which "searches" by going to http://<the words>.
 constexpr char16_t kNoSearch[] = u"nosearch";
 
-// A profile's wait for its engines to load, held on the profile.
 struct SeedOnLoad : base::SupportsUserData::Data {
   base::CallbackListSubscription loaded;
 };
 constexpr char kSeedOnLoad[] = "browser_core.seed_site_searches";
 
-// Builds no service: Chrome registers a profile's prefs through its factories.
 class PrefsFactory : public ProfileKeyedServiceFactory {
  public:
   static PrefsFactory* GetInstance() {
@@ -59,14 +56,11 @@ class PrefsFactory : public ProfileKeyedServiceFactory {
   }
 };
 
-// |profile|'s engines once they've loaded.
 TemplateURLService* LoadedEngines(Profile* profile) {
   TemplateURLService* engines = profile ? TemplateURLServiceFactory::GetForProfile(profile) : nullptr;
   return engines && engines->loaded() ? engines : nullptr;
 }
 
-// Whether the user can make |engine| the default, or has: none while a policy or an extension
-// picks it. Chrome's CanMakeDefault is false for the default itself, which the user's list keeps.
 bool IsChoice(TemplateURLService* engines, const TemplateURL* engine) {
   if (engine->keyword() == kNoSearch ||
       !(engines->ShowInDefaultList(engine) || IsGoogleChoice(*engine))) {
@@ -77,7 +71,6 @@ bool IsChoice(TemplateURLService* engines, const TemplateURL* engine) {
              : engines->CanMakeDefault(engine);
 }
 
-// Gives |profile| its site searches once its engines have loaded (site_searches.h).
 void SeedOnceLoaded(Profile* profile) {
   if (TemplateURLService* engines = LoadedEngines(profile)) {
     SeedSiteSearches(profile->GetPrefs(), engines);
@@ -85,7 +78,7 @@ void SeedOnceLoaded(Profile* profile) {
   }
 }
 
-}  // namespace
+}
 
 void RegisterSearchPrefs() {
   PrefsFactory::GetInstance();
@@ -98,7 +91,6 @@ void SetUpSearch(Profile* profile) {
     return;
   }
   engines->Load();
-  // A private profile's engines are its original's, which keeps its own pref.
   if (profile->IsOffTheRecord()) {
     return;
   }
@@ -114,10 +106,9 @@ void SetUpSearch(Profile* profile) {
 
 GURL TypedUrl(Profile* profile, std::string_view text) {
   AutocompleteMatch match;
-  // As Chrome's paste and go does: the address bar's choice without completing what was typed.
   AutocompleteClassifierFactory::GetForProfile(profile)->Classify(
-      base::UTF8ToUTF16(text), /*in_keyword_mode=*/false, /*allow_exact_keyword_match=*/false,
-      metrics::OmniboxEventProto::OTHER, &match, /*alternate_nav_url=*/nullptr);
+      base::UTF8ToUTF16(text), false, false,
+      metrics::OmniboxEventProto::OTHER, &match, nullptr);
   if (AutocompleteMatch::IsSearchType(match.type)) {
     if (GURL url = TypedWithScheme(text); url.is_valid()) {
       return url;
@@ -149,7 +140,6 @@ std::string DefaultEngineChoices(Profile* profile) {
   if (!engines) {
     return choices;
   }
-  // Google's comes last, never where a region's own list would put it (decision 2).
   std::string google;
   for (const TemplateURL* engine : engines->GetTemplateURLs()) {
     if (IsChoice(engines, engine)) {
@@ -176,4 +166,4 @@ bool SetDefaultEngine(Profile* profile, const std::u16string& keyword) {
   return true;
 }
 
-}  // namespace browser_core
+}

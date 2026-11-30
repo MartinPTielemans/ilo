@@ -1,14 +1,4 @@
 # check.sh runs this at 560.
-# Every host the browser connects to on its own is one ilobrowser.com/privacy names (#684): a run
-# that launches with Chromium's net log on, idles until the security components' first check
-# (about a minute in) shows in it, opens one of its own pages and types in the command bar, so
-# search suggestions go out if they do, then quits. Each host in the net log, from the requests'
-# addresses and the names the resolver looked up, must match check/hosts.txt, which says why each
-# is there. Sync points at a port of the run's own where nothing listens, so nothing reaches the
-# hosted server, and nothing may ask it. A dev build has no update feed, crash collector or daily
-# count's server, which only the prod build names (engine/README.md, decision 11), so none shows
-# here. It leaves the hosts it saw, with how often, in hosts-seen.txt, and each address it
-# connected to, with the name that led to it or none, which fails it, in hosts-addresses.txt.
 
 serve
 log="$out/hosts.log"
@@ -26,7 +16,6 @@ BROWSER_DRIVE=1 BROWSER_URL="data:text/html,<title>hosts</title>" "$browser" \
 pid=$!
 exec 3> "$out/drive"
 await_load
-# The net log is written as it goes, so the first security check shows in it once it's made.
 for _ in $(seq 1800); do
   grep -q 'update\.googleapis\.com' "$netlog" 2>/dev/null && break
   kill -0 "$pid" 2>/dev/null || gone
@@ -40,8 +29,6 @@ send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 send type "weather in lisbon"
 expect '^browser: command bar ' "the command bar didn't take what was typed"
-# A suggestion request goes out as the typing does, if it does at all; a page loads in the time
-# the run waits for one, and none coming is an answer too.
 suggested="not sent"
 for _ in $(seq 100); do
   grep -q 'lisbon' "$netlog" && { suggested=sent; break; }
@@ -51,8 +38,6 @@ send key escape
 exec 3>&-
 quit
 [ -s "$netlog" ] || fail "Chromium wrote no net log"
-# What's wrong, if anything, goes in hosts-result.txt, as a here-document in a command substitution
-# trips the Mac's bash 3.2.
 result="$out/hosts-result.txt"
 python3 -I - "$netlog" check/hosts.txt "$out" "$sync_port" > "$result" << 'PY' || fail "$(cat "$result")"
 

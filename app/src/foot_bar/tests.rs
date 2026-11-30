@@ -1,6 +1,3 @@
-//! The foot bar's size and place, and its buttons, on a host that records what it asks of its
-//! window.
-
 use std::cell::{Cell, RefCell};
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
@@ -21,7 +18,6 @@ impl Host for Recorder {
     }
 }
 
-/// Each character a tenth of the size wide, so widths are easy to add up.
 fn measure(text: &SharedString, size: f32, _: FontWeight) -> f32 {
     text.chars().count() as f32 * size / 10.
 }
@@ -37,7 +33,6 @@ fn button(label: &str, key: Option<&'static str>, primary: bool, enabled: bool) 
     }
 }
 
-/// Arrange's: its words, then Undo, Reset and Done.
 fn arrange() -> Bar {
     Bar {
         lead: None,
@@ -51,7 +46,6 @@ fn arrange() -> Bar {
     }
 }
 
-/// Pointing's: who asks over the question, the hint, Not Now and Send.
 fn ask(question: &str) -> Bar {
     Bar {
         lead: Some(Lead {
@@ -77,7 +71,6 @@ fn button_width(label: &str, key: Option<&str>) -> f32 {
         + key.map_or(0., |key| KEY_GAP + width(&key_text(key), TEXT))
 }
 
-/// Keys read as the menus write them on this OS, and escape as "esc".
 #[test]
 fn keys_are_named_as_menus_name_them() {
     assert_eq!(key_text("escape"), "esc");
@@ -88,12 +81,10 @@ fn keys_are_named_as_menus_name_them() {
     assert_eq!(key_text("cmd-z"), crate::shell::keystroke_label("cmd-z"));
 }
 
-/// Whether two widths are the same, but for float rounding.
 fn same(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-3
 }
 
-/// The bar's width, `content` rounded up to a whole point, and its words', `words` with the rest.
 fn whole(content: f32, words: f32) -> (f32, f32) {
     (content.ceil(), words + content.ceil() - content)
 }
@@ -126,14 +117,11 @@ fn two_lines_are_who_asks_over_the_words() {
     assert!(same(laid.words, words));
     assert_eq!(laid.size, size(px(bar), px(TALL_HEIGHT)));
 
-    // A lead wider than the words sets the column's width.
     let laid = layout(&ask("Here?"), 2000., &measure);
     let lead = LEAD_GLYPH + LEAD_GLYPH_GAP + width("Claude asks", LEAD);
     assert!(laid.words >= lead && laid.words < lead + 1.);
 }
 
-/// #2352's call 4: a long question takes a second line and then ends in an ellipsis, and the bar
-/// is never wider than its words' width.
 #[test]
 fn a_long_question_wraps_once_and_never_widens_the_bar() {
     let long = layout(&ask(&"a".repeat(1000)), 2000., &measure);
@@ -145,7 +133,6 @@ fn a_long_question_wraps_once_and_never_widens_the_bar() {
     assert_eq!(longer, long);
 }
 
-/// In a narrow window the words give way, and the buttons keep their size.
 #[test]
 fn a_narrow_page_shortens_the_words() {
     let wide = layout(&arrange(), 2000., &measure);
@@ -154,7 +141,6 @@ fn a_narrow_page_shortens_the_words() {
     assert_eq!(laid.size.width, px(room));
     assert!(same(laid.words, wide.words - 10.));
     assert!(!laid.whole, "cut words end in an ellipsis");
-    // With no room at all, there are no words, never fewer buttons.
     let laid = layout(&arrange(), 10., &measure);
     assert!(laid.words < 1.);
     assert!(same(
@@ -187,7 +173,6 @@ fn open_bar(cx: &mut TestAppContext) -> (Rc<Recorder>, WindowHandle<FootBar>) {
     (host, window)
 }
 
-/// Shows `bar` over window 7, and makes its window the size it asked for, as the host does.
 fn show_bar(cx: &mut TestAppContext, host: &Recorder, window: WindowHandle<FootBar>, bar: Bar) {
     let page = Bounds::new(point(px(250.), px(40.)), size(px(1000.), px(700.)));
     cx.update(|cx| show(7, page, size(px(1260.), px(750.)), bar, cx));
@@ -196,7 +181,6 @@ fn show_bar(cx: &mut TestAppContext, host: &Recorder, window: WindowHandle<FootB
     cx.run_until_parked();
 }
 
-/// Clicks the bar's last button, at its right end.
 fn click_last(cx: &mut TestAppContext, host: &Recorder, window: WindowHandle<FootBar>) {
     let place = *host.1.borrow().last().unwrap();
     let at = point(
@@ -235,7 +219,6 @@ fn its_user_hides_it_and_it_never_takes_the_keyboard(cx: &mut TestAppContext) {
     show_bar(cx, &host, window, ask("Which one?"));
     assert_eq!(cx.update(|cx| shown_over(cx)), Some(7));
     click_last(cx, &host, window);
-    // A click on it leaves the keyboard where it was.
     let focused = cx.update(|cx| window.update(cx, |_, window, _| window.is_window_active()));
     assert!(!focused.unwrap());
     cx.update(hide);
@@ -258,8 +241,6 @@ fn a_bar_that_grows_draws_once_its_window_has_grown(cx: &mut TestAppContext) {
     show_bar(cx, &host, window, saying("Short", "before"));
     let page = Bounds::new(point(px(250.), px(40.)), size(px(1000.), px(700.)));
     let wider = saying("Inner scrolls with the page, over it", "after");
-    // The host sizes the window after the update that asked: until it has, the bar drawn, and the
-    // one a click presses, is the one before, not the new one cut at the old size (#2991).
     cx.update(|cx| show(7, page, size(px(1260.), px(750.)), wider, cx));
     cx.run_until_parked();
     let places = host.1.borrow().clone();
@@ -281,8 +262,6 @@ fn a_bar_that_grows_draws_once_its_window_has_grown(cx: &mut TestAppContext) {
     assert_eq!(*ran.borrow(), ["before", "after"]);
 }
 
-/// Words that change twice before a frame, as Windows' log had them in Arrange: the window at the
-/// size of the bar between draws that one, not the newest cut to it.
 #[gpui::test]
 fn a_bar_replaced_before_it_drew_draws_when_its_window_fits_it(cx: &mut TestAppContext) {
     let (host, window) = open_bar(cx);
@@ -334,9 +313,6 @@ fn a_bar_replaced_before_it_drew_draws_when_its_window_fits_it(cx: &mut TestAppC
     assert_eq!(*ran.borrow(), ["first", "between", "last"]);
 }
 
-/// A tiling manager on X11 can refuse the bar's window its size and give it a tile (#2900): the
-/// bar keeps its size, centred over the tile's bottom, and in a tile narrower than it, its words
-/// give way so its buttons stay in the tile.
 #[gpui::test]
 fn in_a_tile_it_didnt_ask_for_it_shows_whole_and_centred(cx: &mut TestAppContext) {
     let (host, window) = open_bar(cx);
@@ -347,8 +323,6 @@ fn in_a_tile_it_didnt_ask_for_it_shows_whole_and_centred(cx: &mut TestAppContext
     bar.buttons.last_mut().unwrap().run = Rc::new(move |_| counting.set(counting.get() + 1));
     show_bar(cx, &host, window, bar);
     let asked = host.1.borrow().last().unwrap().size;
-    // Its last button's right end, in a tile `width` wide and 800 tall with the bar centred over
-    // its bottom.
     let mut press_in = |width: Pixels, bar_width: Pixels| {
         let tile = size(width, px(800.));
         let mut window = VisualTestContext::from_window(window.into(), cx);

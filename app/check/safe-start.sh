@@ -1,12 +1,4 @@
 # check.sh runs this at 655.
-# Safe start (#2345): a crash at launch, the browser killed in its first minute, changes nothing by
-# itself, as the next launch loads the profile's extension and Boost as before. A second in a row
-# starts the third launch safe: the core holds the extension and the ad blocker, the Extensions menu
-# then doesn't list the extension, the site's Boost doesn't show, and the card at the sidebar's foot
-# says so. Its Turn Back On restarts the browser, into a normal launch, and the next launch loads
-# them both again, the profile's own switches as they were. The mark is one line in the app's
-# folder, "Last launch", which check.sh takes away before each run. That a crash after the first
-# minute counts nothing is the unit tests' (safe_start.rs), as waiting it out costs a minute.
 
 serve
 printf '%s' '<!doctype html><meta charset="utf-8"><title>Safe</title>
@@ -20,7 +12,6 @@ setInterval(() => {
 </script>' > "$out/site/safe.html"
 host=${site#http://}
 host=${host%%:*}
-# A profile of the run's own, new each time, with one extension and the site's Boost.
 safe_dir="$PWD/$out/safe-start"
 rm -rf "$safe_dir"
 mkdir -p "$safe_dir/extension" "$safe_dir/profile/Default/Boosts"
@@ -33,7 +24,6 @@ mark="$profile_dir/Last launch"
 ublock=oghkpboejbohceocapipmnjifoklonij
 boosted="^browser: title [0-9]* body rgb(0, 0, 128)\$"
 
-# Launches the app on the run's profile with the extension, logging to $1.
 safe_launch() {
   log="$out/$1.log"
   step=0
@@ -44,18 +34,14 @@ safe_launch() {
   exec 3> "$out/drive"
   await_load
 }
-# The launch counted $1 crashes at launch before it, and said whether it's safe.
 launch_said() {
   await "^browser: safe start $2 after $1 crashes at launch\$" ||
     fail "the launch after $1 crashes at launch didn't say safe start $2: $(grep '^browser: safe start' "$log")"
   [ "$(cat "$mark")" = "launching $1" ] || fail "the launch mark says \"$(cat "$mark")\", not launching $1"
 }
-# Whether the launch's log has a line matching $1 anywhere, as these launches send no command before.
 in_log() {
   grep -q "$1" "$log"
 }
-# A launch that loaded the extension and the Boost, as normal. The ad blocker is Settings › Ad
-# blocking, never an extension list's (#2113), so the menu lists the check's extension alone.
 loaded_all() {
   await '^browser: extensions menu [a-p]\{32\}$' ||
     fail "the Extensions menu didn't list Check Safe Start: $(grep '^browser: extensions menu' "$log")"
@@ -66,7 +52,6 @@ loaded_all() {
   in_log '^browser: safe start card shown$' && fail "a normal launch showed the safe-start card"
   return 0
 }
-# Kills the browser in its first minute, as a crash at launch ends it, and waits for its processes.
 crash_at_launch() {
   exec 3>&-
   if windows; then
@@ -82,7 +67,6 @@ crash_at_launch() {
   fail "Chromium's processes outlived the browser killed at launch"
 }
 
-# The first launch is a normal one, and so is the one after a single crash at launch.
 safe_launch safe-start-first
 launch_said 0 off
 loaded_all
@@ -92,7 +76,6 @@ launch_said 1 off
 loaded_all
 crash_at_launch
 
-# The second crash at launch in a row starts the third launch safe.
 safe_launch safe-start-held
 launch_said 2 on
 held_log=$log
@@ -104,13 +87,10 @@ await '^browser: title [0-9]* body rgb(51, 51, 51)$' ||
   fail "the page wasn't its own in a safe start: $(grep '^browser: title' "$log" | tail -1)"
 ../tools/window-screenshot.sh "$pid" "$out/safe-start.png" || fail "no window to capture"
 
-# Turn Back On restarts it, into a normal launch.
 read -r bx by bw bh << EOF
 $(grep '^browser: safe start button 0 at ' "$log" | tail -1 | cut -d' ' -f7-)
 EOF
-# Its Windows id, read while it runs: once it has quit, Git Bash has no /proc entry for it.
 ! windows || old_id=$(cat "/proc/$pid/winpid")
-# Posted: the app quits before the driver could say it's done.
 post click $((bx + bw / 2)) $((by + bh / 2))
 expect '^browser: command turn-back-on via sidebar$' "Turn Back On didn't take the click"
 exec 3>&-
@@ -122,8 +102,6 @@ done
 kill -0 "$old" 2> /dev/null && fail "Turn Back On didn't quit the browser"
 wait "$old" || fail "the browser Turn Back On quit exited with status $?"
 in_log '^browser: stopping$' || fail "Turn Back On ended the browser without quitting it"
-# The browser's own process the restart started, not a helper: on Linux and Windows a helper runs
-# the same file, with --type. On Windows its id is the system's, which the old one's isn't.
 restarted() {
   if windows; then
     windows_procs "^$procs(?!.*--type=)" | grep -vx "$old_id" | head -1
@@ -150,7 +128,6 @@ for _ in $(seq 300); do
   sleep 0.1
 done
 [ -n "$relaunched" ] || fail "the browser didn't come back after Turn Back On"
-# It logs where the restart sends it, not here: its mark says it's a normal launch.
 for _ in $(seq 300); do
   [ "$(cat "$mark" 2> /dev/null)" = "launching 0" ] && break
   sleep 0.1
@@ -160,8 +137,6 @@ done
 if windows; then
   python3 -I check/app-windows.py close "$relaunched"
 else
-  # On Linux the restarted browser logs on in this launch's log. Its mark comes 40 ms into the
-  # launch, and a quit as early ended it before it could quit, leaving the mark.
   if [ "$(uname)" = Linux ]; then
     for _ in $(seq 300); do
       sed -n '/^browser: stopping$/,$p' "$log" | grep -q '^browser: UI shown at ' && break
@@ -180,16 +155,12 @@ done
 restarted_runs && fail "the browser Turn Back On started didn't quit"
 [ "$(cat "$mark")" = "quit" ] || fail "the quit left the mark \"$(cat "$mark")\""
 
-# The next launch loads them all again.
 safe_launch safe-start-back
 launch_said 0 off
 loaded_all
 exec 3>&-
 quit
 
-# What the safe launch held, from its log up to its quit, as on Linux the normal launch Turn Back On
-# started logs on after it: the command line's extensions, the run's and the ad blocker, load after
-# the core's first sweep and are held as each loads (#2629).
 held=$(sed '/^browser: stopping$/q' "$held_log")
 echo "$held" | grep -q 'browser: safe start holds 2 extensions$' ||
   fail "the core didn't hold Check Safe Start and the ad blocker: $(echo "$held" | grep 'safe start holds')"

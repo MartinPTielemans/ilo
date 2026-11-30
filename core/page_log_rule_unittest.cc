@@ -104,8 +104,6 @@ TEST(PageLogRuleTest, ThereIsNoSessionOutsideDeveloperMode) {
   log.Add("1", {.url = GURL("https://example.com/missing?token=x"),
                 .status = 404,
                 .response_headers = {{"Server", "kept"}}});
-  // The user turns it off for the site: the session goes, and with it all the answer may no longer
-  // hold.
   log.SetDeveloperMode(false);
   EXPECT_FALSE(log.WantsSession());
   EXPECT_FALSE(log.HasDetail("1"));
@@ -164,9 +162,8 @@ TEST(PageLogRuleTest, TheWholeLogStaysUnderItsSize) {
     log.Body(std::to_string(each), std::string(kMostBodyBytes, 'b'), false);
   }
   EXPECT_LT(log.Json().size(), kMostBytes + 64 * 1024);
-  // The failed requests themselves outlast their bodies.
   EXPECT_NE(log.Json().find("\"url\":\"https://example.com/0\""), std::string::npos);
 }
 
-}  // namespace
-}  // namespace browser_core::page_log
+}
+}

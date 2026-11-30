@@ -1,20 +1,13 @@
-//! The assistant a new thread starts on: Settings' `A new thread starts with`, else the one the
-//! user last started a thread with, else the first in the list's own order. Never the first to
-//! answer a look: two assistants signing in in either order give the same default, and one that
-//! answers later never takes the chip from the one it named.
-
 use super::*;
 use crate::agents::ready::{Found, Ready};
 use crate::agents::runner::Cli;
 use crate::agents::task::Last;
 use crate::model_menu::{TaskAgents, starts_on};
 
-/// What the composer offers, as the app hands it over.
 fn offered(agents: &Agents) -> TaskAgents {
     crate::model_menu::offered(agents)
 }
 
-/// `cli` as a look finds it.
 fn found(cli: Cli, ready: Ready) -> (Cli, Found) {
     let found = Found {
         ready,
@@ -24,9 +17,6 @@ fn found(cli: Cli, ready: Ready) -> (Cli, Found) {
     (cli, found)
 }
 
-/// The assistant the composer names after each look, where `first` signs in before `then`:
-/// one look with `first` alone signed in and `then` signed out, then one with both, as when
-/// `then` finishes its sign-in. `before` sets what the profile keeps first.
 fn named_as_they_sign_in(
     (first, then): (Cli, Cli),
     before: impl Fn(&mut Agents),
@@ -55,7 +45,6 @@ fn named_as_they_sign_in(
     seen
 }
 
-/// Each order of signing in, for one rule: `expected` named after every look in both.
 fn same_in_either_order(
     rule: &str,
     before: impl Fn(&mut Agents) + Copy,
@@ -74,7 +63,6 @@ fn same_in_either_order(
     }
 }
 
-/// (1) Settings' `A new thread starts with` names Codex: it's Codex whoever signs in first.
 #[gpui::test]
 fn settings_pick_is_the_default_whoever_signs_in_first(cx: &mut TestAppContext) {
     let settings = |agents: &mut Agents| {
@@ -83,7 +71,6 @@ fn settings_pick_is_the_default_whoever_signs_in_first(cx: &mut TestAppContext) 
     same_in_either_order("Settings' pick", settings, Cli::Codex, cx);
 }
 
-/// (2) The user last started a thread on Codex: the next starts there whoever signs in first.
 #[gpui::test]
 fn the_last_started_is_the_default_whoever_signs_in_first(cx: &mut TestAppContext) {
     let started = |agents: &mut Agents| {
@@ -92,15 +79,11 @@ fn the_last_started_is_the_default_whoever_signs_in_first(cx: &mut TestAppContex
     same_in_either_order("the last started", started, Cli::Codex, cx);
 }
 
-/// (3) Nothing picked or started: the first in the list's own order, Claude Code, whoever signs
-/// in first.
 #[gpui::test]
 fn the_lists_first_is_the_default_whoever_signs_in_first(cx: &mut TestAppContext) {
     same_in_either_order("the list's first", |_| {}, Cli::Claude, cx);
 }
 
-/// One named but not signed in starts nothing, and the composer says to sign in to it rather
-/// than moving to another; one at its limit gives way to the next that isn't.
 #[gpui::test]
 fn one_signed_out_starts_nothing_and_one_at_its_limit_gives_way(cx: &mut TestAppContext) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
@@ -143,7 +126,6 @@ fn one_signed_out_starts_nothing_and_one_at_its_limit_gives_way(cx: &mut TestApp
     });
 }
 
-/// Both signed in, as after a look that found them.
 fn both_signed_in(cx: &mut TestAppContext) -> (Rc<Made>, Arc<Configs>, Entity<Agents>) {
     let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
     let agents = agents(&browser, &configs, None, cx);
@@ -157,15 +139,12 @@ fn both_signed_in(cx: &mut TestAppContext) -> (Rc<Made>, Arc<Configs>, Entity<Ag
     (browser, configs, agents)
 }
 
-/// The assistant the composer names in Space 1's profile.
 fn named_now(agents: &Agents) -> Option<SharedString> {
     let picked = (agents.composer_last(1).model().cloned())
         .map(|(cli, model)| (SharedString::from(cli.id()), model));
     crate::model_menu::named(&offered(agents), picked.as_ref())
 }
 
-/// Settings' pick is the user's alone: a thread started on another assistant doesn't move it,
-/// so the next new thread is still on the pick. With no pick, the last started names it.
 #[gpui::test]
 fn a_start_on_another_never_moves_settings_pick(cx: &mut TestAppContext) {
     let (_browser, _configs, agents) = both_signed_in(cx);
@@ -183,15 +162,12 @@ fn a_start_on_another_never_moves_settings_pick(cx: &mut TestAppContext) {
             Some("claude"),
             "the start moved the pick"
         );
-        // Settings' Access is no pick of an assistant.
         agents.remember_composer(1, Tier::Look, Some((Cli::Claude, String::new())));
         agents.remember_start(1, Cli::Codex, Tier::Look, Some(String::new()), None);
         assert_eq!(named_now(agents).as_deref(), Some("claude"));
     });
 }
 
-/// The pick and the last started are kept apart across a relaunch, and a profile saved before
-/// there were two reads its one `model`, which every start wrote, as the last started: no pick.
 #[gpui::test]
 fn the_pick_and_the_last_started_are_saved_apart(cx: &mut TestAppContext) {
     let folder = std::env::temp_dir().join(format!("ilo-composer-pick-{}", std::process::id()));

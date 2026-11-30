@@ -1,8 +1,5 @@
-//! The update banner's made-up states.
-
 use crate::*;
 
-/// An updater that does nothing, at the stage PREVIEW_UPDATE names.
 pub(crate) fn preview_update(update: &str, cx: &mut App) {
     use browser::updates::{self, Stage, Track, Updater};
     struct Made;

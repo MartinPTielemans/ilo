@@ -1,15 +1,3 @@
-//! The Site Controls and Capture of platform/host.h on Linux, which float over a browser window
-//! with its keyboard until the user leaves them, as their windows do on the Mac. GPUI shows each as
-//! an overlay of that window (overlays.rs); the core lends it the window's keyboard while it has it.
-//!
-//! The Site Controls cast their shadow from a window under them (shadows.rs), which scales and
-//! fades with the frames they draw of their motion.
-//!
-//! The pointer over Capture is ilo's camera, as on the Mac, which GPUI shows in the crosshair's
-//! place over its window (`gpui_linux::set_overlay_cursor`); the crosshair where it can't.
-//!
-//! shortcut: no blur under the Site Controls.
-
 use std::{
     cell::{Cell, RefCell},
     ffi::c_void,
@@ -19,7 +7,6 @@ use gpui::{App, Bounds, CursorStyle, DevicePixels, Pixels, SvgSize, point, px, s
 
 use crate::{bc, overlays, shadows};
 
-/// The Site Controls' slot in the host's overlays, for their elevation (platform/host.h).
 const SITE_CONTROLS: std::ffi::c_int = 7;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -37,19 +24,15 @@ struct Popover {
 
 #[derive(Clone, Copy)]
 struct Shown {
-    /// The UI's view of the browser window they're over, the core's id of it, and its content's
-    /// size as they showed, which Capture's picture of the page fits.
     ui_view: *mut c_void,
     window: bc::bc_id,
     content: gpui::Size<Pixels>,
     bounds: Bounds<Pixels>,
-    /// They take no more clicks or keys as they leave (host_release_site_controls).
     released: bool,
 }
 
 thread_local! {
     static POPOVERS: RefCell<Vec<Popover>> = const { RefCell::new(Vec::new()) };
-    /// The pointer over Capture is the camera, not the arrow, as it is till its menu shows.
     static CAMERA: Cell<bool> = const { Cell::new(true) };
 }
 
@@ -76,8 +59,6 @@ fn name(kind: Kind) -> &'static str {
     }
 }
 
-/// Shows `kind` over `ui_view`'s window at `left`, `top`, `width` by `height` in its content, with
-/// the keyboard.
 fn show(kind: Kind, ui_view: *mut c_void, left: f64, top: f64, width: f64, height: f64) -> bool {
     if with(kind, |p| {
         p.shown.is_some_and(|shown| shown.ui_view != ui_view)
@@ -111,7 +92,6 @@ fn show(kind: Kind, ui_view: *mut c_void, left: f64, top: f64, width: f64, heigh
     }
     gpui_linux::set_overlay_pointer(view, None);
     if kind == Kind::SiteControls {
-        // It comes in from nothing, as their frames say (host_site_controls_drew).
         if !had {
             shadows::drew(SITE_CONTROLS, 1., 0., point(px(0.), px(0.)));
         }
@@ -121,8 +101,6 @@ fn show(kind: Kind, ui_view: *mut c_void, left: f64, top: f64, width: f64, heigh
     true
 }
 
-/// They take no more clicks or keys: the pointer goes through them, and the window has its
-/// keyboard back.
 fn release(kind: Kind) -> bool {
     let Some(Some((view, window))) = with(kind, |p| {
         let shown = p.shown.as_mut().filter(|shown| !shown.released)?;
@@ -150,13 +128,10 @@ fn hide(kind: Kind) -> bool {
     if kind == Kind::SiteControls {
         shadows::hide(SITE_CONTROLS);
     }
-    // check.sh reads this line.
     browser::log!("browser: {} hidden", name(kind));
     true
 }
 
-/// The user left `kind`: a press outside it or the keyboard going to another window. Site Controls
-/// let go and the UI moves them out; Capture goes at once. The UI hears after the event.
 fn dismiss(kind: Kind) {
     let gone = match kind {
         Kind::SiteControls => release(kind),
@@ -168,7 +143,6 @@ fn dismiss(kind: Kind) {
 }
 
 fn left_popover(view: *mut c_void) {
-    // To ilo's menu over them, such as a tile's, which gives the keyboard back as it closes.
     if crate::menu_window::over(view) {
         gpui_linux::set_overlay_keyboard(view, true, left_popover);
         return;
@@ -183,8 +157,6 @@ fn left_popover(view: *mut c_void) {
     }
 }
 
-/// `ui_view`'s window's content may have changed size: Capture's picture of the page no longer
-/// fits, so it goes, as the user leaving it. The UI hears once its update is over.
 pub(crate) fn resized(ui_view: *mut c_void) {
     let shown = with(Kind::Capture, |p| p.shown).flatten();
     if let Some(shown) = shown
@@ -197,7 +169,6 @@ pub(crate) fn resized(ui_view: *mut c_void) {
     }
 }
 
-/// The views of those that show and still take clicks and keys, for the driver.
 pub(crate) fn shown() -> Vec<*mut c_void> {
     POPOVERS.with_borrow(|all| {
         (all.iter())
@@ -207,8 +178,6 @@ pub(crate) fn shown() -> Vec<*mut c_void> {
     })
 }
 
-/// The browser window the popover of `view` shows over, by its UI's view, and where in its
-/// content, for ilo's menu to show over it (overlays::placed).
 pub(crate) fn placed(view: *mut c_void) -> Option<(*mut c_void, Bounds<Pixels>)> {
     POPOVERS.with_borrow(|all| {
         (all.iter())
@@ -217,7 +186,6 @@ pub(crate) fn placed(view: *mut c_void) -> Option<(*mut c_void, Bounds<Pixels>)>
     })
 }
 
-/// `ui_view`'s window is closing: what shows over it goes.
 pub(crate) fn forget_window(ui_view: *mut c_void) {
     for kind in [Kind::SiteControls, Kind::Capture] {
         if with(kind, |p| {
@@ -261,7 +229,6 @@ pub extern "C" fn host_show_site_controls(
     height: f64,
 ) {
     if show(Kind::SiteControls, ui_view, left, top, width, height) {
-        // check.sh reads these lines.
         browser::log!("browser: site controls at {left} {top} {width} {height}");
         browser::log!("browser: site controls shown");
     }
@@ -316,7 +283,6 @@ pub extern "C" fn host_show_capture(
 ) {
     if show(Kind::Capture, ui_view, left, top, width, height) {
         camera();
-        // check.sh reads this line.
         browser::log!("browser: capture shown at {left} {top} {width} {height}");
     }
 }
@@ -327,7 +293,6 @@ pub extern "C" fn host_capture_camera(camera: bool) {
     self::camera();
 }
 
-/// Capture's window shows the pointer as the camera, or the arrow, as `CAMERA` says.
 fn camera() {
     let Some(view) = with(Kind::Capture, |p| p.view) else {
         return;
@@ -343,14 +308,11 @@ fn camera() {
 }
 
 // Lucide's camera (https://github.com/lucide-icons/lucide, commit
-// 7faf87628a1ad6175975bc595344337ce14a7db4), ISC License; see NOTICE. Drawn as the Mac's is
-// (mac/host.mm): a light line a point wide, over a dark fill, with a dark edge either side so it
-// shows on any page.
+// 7faf87628a1ad6175975bc595344337ce14a7db4), ISC License; see NOTICE.
 const CAMERA_BODY: &str = "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9\
     a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904\
     A2 2 0 0 1 10.004 4z";
 
-/// The camera pointer, 24 points square at `scale`, with its hot spot in the middle as the Mac's.
 fn camera_picture(scale: f32, cx: &App) -> Option<gpui_linux::CursorPicture> {
     let svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" \
@@ -369,7 +331,6 @@ fn camera_picture(scale: f32, cx: &App) -> Option<gpui_linux::CursorPicture> {
     let pixels = DevicePixels(side as i32);
     let drawn = (renderer.render_parsed(&parsed, SvgSize::ExactSize(size(pixels, pixels)))).ok()?;
     let mut rgba = drawn.as_bytes(0)?.to_vec();
-    // GPUI's are BGRA.
     rgba.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
     Some(gpui_linux::CursorPicture {
         width: side,

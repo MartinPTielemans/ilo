@@ -1,17 +1,3 @@
-//! Arrange's mini bar (#2347): the small bar over the thing selected on the page, with the pin
-//! while a floating thing is selected ("Stays on screen" or "Scrolls with page"), Hide, and Put back
-//! once the thing has a change to take back. The mode's state gives what it shows (Shell's
-//! `arrange_state`), and the bar draws it in the find bar's material. GPUI can't draw over the
-//! page's native view, so as the find bar is, it's a window of its own that the host shows over the
-//! browser window, as its child. Its window is the bar and `MARGIN` round it, where the bar draws
-//! its popover shadow, as the hover card's is, so it's the same on every OS; only the bar takes the
-//! pointer, the margin letting it through to the page. It takes clicks on its buttons and never the
-//! keyboard, which stays with the browser window, so with the page, whose keys the mode handles
-//! itself. What it asks of its window goes through `Host`.
-//!
-//! The core sends the selection's box once a scroll rests and none while the page scrolls, so the
-//! bar hides as a scroll starts and comes back at the box after, and nothing runs each frame.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -30,30 +16,21 @@ use crate::tokens::find_bar::FILL;
 use crate::tokens::mini_bar::*;
 use crate::tokens::text::SMALL;
 
-/// How far the bar's window reaches past the bar on every side, for its shadow.
 pub const MARGIN: f32 = WINDOW_MARGIN;
 
-/// What the bar asks of its window.
 pub trait Host {
-    /// Shows the bar's window over the browser window `window`, or moves it there, with the bar at
-    /// `place`, in points from that window's content's top left: the window is `MARGIN` bigger on
-    /// every side, and only the bar takes the pointer.
     fn show(&self, window: u64, place: Bounds<Pixels>);
-    /// Hides it.
     fn hide(&self);
 }
 
-/// A button of the bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
-    /// The pin: a floating thing stays on screen, or scrolls with the page.
     Pin,
     Hide,
     PutBack,
 }
 
 impl Press {
-    /// For the logs and the checks.
     pub fn name(self) -> &'static str {
         match self {
             Press::Pin => "pin",
@@ -63,27 +40,18 @@ impl Press {
     }
 }
 
-/// What the bar shows, and where, from the mode's state on a page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
-    /// The tab whose page the thing is on.
     pub tab: u64,
-    /// The thing selected's box and its page's, in points from the window's content's top left.
     pub selection: Bounds<Pixels>,
     pub page: Bounds<Pixels>,
-    /// While a floating thing is selected, whether it stays on screen.
     pub pin: Option<bool>,
-    /// Whether the thing has a change Put back takes back.
     pub put_back: bool,
-    /// The window's accent as it's worn on a dark fill, which the pin is tinted with while the
-    /// thing stays on screen.
     pub accent: Hsla,
 }
 
-/// What a press runs: the mode's ask on the tab's page (Shell::press_mini_bar).
 pub type OnPress = Rc<dyn Fn(u64, Press, &mut App)>;
 
-/// The bar's buttons for `shown`, in their order: each one's press, glyph and label.
 pub fn buttons(shown: &Shown) -> Vec<(Press, &'static str, &'static str)> {
     let pin = shown.pin.map(|on_screen| {
         let label = match on_screen {
@@ -99,9 +67,6 @@ pub fn buttons(shown: &Shown) -> Vec<(Press, &'static str, &'static str)> {
         .collect()
 }
 
-/// A made-up thing selected on `page`, a box at its right as the mock's, for the preview and the
-/// checks: "selected" with Hide and Put back, "float" adding the pin as the thing stays on screen,
-/// and "scrolls" with the pin as it scrolls with the page.
 pub fn sample(kind: &str, page: Bounds<Pixels>, accent: Hsla) -> Option<Shown> {
     let pin = match kind {
         "selected" => None,
@@ -109,7 +74,6 @@ pub fn sample(kind: &str, page: Bounds<Pixels>, accent: Hsla) -> Option<Shown> {
         "scrolls" => Some(false),
         _ => return None,
     };
-    // Whole points, so the box and the bar over it land on the pixel grid at 1x.
     let (width, height) = (
         (page.size.width * 0.28).round(),
         (page.size.height * 0.2).round(),
@@ -128,13 +92,10 @@ pub fn sample(kind: &str, page: Bounds<Pixels>, accent: Hsla) -> Option<Shown> {
     })
 }
 
-/// The labels' weight: regular, as the mock's.
 const WEIGHT: FontWeight = FontWeight::NORMAL;
 
-/// How wide some words are, in a size and weight of the UI's font.
 type Measure<'a> = &'a dyn Fn(&SharedString, f32, FontWeight) -> f32;
 
-/// The bar's size for `shown`, a whole point wide, as the window is a whole number of pixels.
 fn bar_size(shown: &Shown, measure: Measure) -> Size<Pixels> {
     let buttons = buttons(shown);
     let widths: f32 = (buttons.iter())
@@ -154,8 +115,6 @@ fn bar_size(shown: &Shown, measure: Measure) -> Size<Pixels> {
     )
 }
 
-/// Where a bar `size` big goes over `selection` on `page`: its right end at the box's, `GAP` over
-/// its top, or under its bottom where there's no room over it, and `EDGE` inside the page.
 pub fn place(
     selection: Bounds<Pixels>,
     page: Bounds<Pixels>,
@@ -187,7 +146,6 @@ struct Showing {
     window: u64,
     shown: Shown,
     on_press: OnPress,
-    /// Whether it has drawn on screen, which the log says once, for the checks.
     drawn: bool,
 }
 
@@ -200,14 +158,12 @@ struct MiniBarWindow(WindowHandle<MiniBar>);
 
 impl Global for MiniBarWindow {}
 
-/// Opens the bar's window, hidden, ahead of time as the find bar's is.
 pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<MiniBar>> {
     let side = px(HEIGHT + 2. * MARGIN);
     let bounds = Bounds::new(point(px(0.), px(0.)), size(side, side));
     open_at(host, bounds, false, cx)
 }
 
-/// Opens it at `bounds`, and on screen if `show`, as the preview does to show it alone.
 pub fn open_at(
     host: Rc<dyn Host>,
     bounds: Bounds<Pixels>,
@@ -227,7 +183,6 @@ pub fn open_at(
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // The bar's rounded shape and its shadow are drawn, in the margin round it.
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
@@ -249,10 +204,7 @@ pub fn open_at(
     }
 }
 
-/// Shows the bar for `shown` over the browser window `window`, or moves it there, or hides it for
-/// none. Its user calls it again as the selection or what it shows changes.
 pub fn show(window: u64, shown: Option<(Shown, OnPress)>, cx: &mut App) {
-    // Its window is made the first time it's shown, as the other floats' are.
     if shown.is_some() {
         crate::lazy_window::ready::<MiniBar>(cx);
     }
@@ -272,8 +224,6 @@ pub fn show(window: u64, shown: Option<(Shown, OnPress)>, cx: &mut App) {
             crate::tooltip::text_width(text, size, weight, &system)
         };
         let at = place(shown.selection, shown.page, bar_size(&shown, &measure));
-        // check.sh reads this line: the bar, the thing selected and the page, each as x, y, width
-        // and height in points from the top left of the window's content.
         let frame = |b: Bounds<Pixels>| {
             let [x, y, w, h] = [b.origin.x, b.origin.y, b.size.width, b.size.height]
                 .map(|v| f32::from(v).round() as i32);
@@ -297,7 +247,6 @@ pub fn show(window: u64, shown: Option<(Shown, OnPress)>, cx: &mut App) {
     });
 }
 
-/// The browser window the bar shows over, while it shows.
 pub fn shown_over(cx: &App) -> Option<u64> {
     let handle = cx.try_global::<MiniBarWindow>()?.0;
     let bar = handle.read(cx).ok()?;
@@ -311,7 +260,6 @@ impl MiniBar {
         };
         log!("browser: mini bar {} pressed", press.name());
         let (tab, on_press) = (showing.shown.tab, showing.on_press.clone());
-        // After this update, as what it runs may show the bar again or hide it.
         cx.defer(move |cx| on_press(tab, press, cx));
     }
 }
@@ -322,8 +270,6 @@ impl Render for MiniBar {
         let Some(showing) = &mut self.showing else {
             return root;
         };
-        // GPUI draws a window only once the system reports it visible, some frames after the host
-        // shows it, so the line comes with the first frame that's seen. check.sh reads it.
         if !showing.drawn {
             match window.is_visible() {
                 true => log!("browser: mini bar drawn over {}", showing.window),
@@ -362,7 +308,6 @@ impl Render for MiniBar {
                     .on_click(cx.listener(move |bar, _, _, cx| bar.press(press, cx)))
                     .child(svg().path(glyph).size(px(GLYPH)).text_color(rgba(INK)))
                     .child(label);
-                // The pin's divider, DIVIDER_GAP from the buttons either side.
                 let divider = (press == Press::Pin).then(|| {
                     div()
                         .flex_none()
@@ -396,8 +341,6 @@ impl Render for MiniBar {
                 .font_weight(WEIGHT)
                 .text_color(rgba(INK))
                 .children(buttons)
-                // The popover level's rim, as the find bar's, its own layer so the border doesn't
-                // move the bar's parts.
                 .child(
                     div()
                         .absolute()

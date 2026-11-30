@@ -1,37 +1,21 @@
-//! A task's access: how far its agent may act on pages without the user. ilo runs what's inside it
-//! and refuses what's above it, never asking, and only the user changes it (#4086). What each one
-//! refuses is a row of this table, so nothing else decides.
-
 use crate::product::PRODUCT;
 
-/// Settings › Agents' group that explains each tier, the one place that does; the level's menu
-/// opens Settings there by this name (settings::show_row).
 pub const ACCESS: &str = "Access";
 
-/// Settings › Agents' line under its name, the one place it says what a task never gets.
 pub const NEVER_GETS: &str =
     "A thread never gets passwords or cookies, and sees your open tabs only as titles and sites.";
 
-/// A task's access, lowest first, which their order follows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tier {
-    /// It opens pages, reads, scrolls and takes pictures, and changes nothing.
     Look,
-    /// It types, presses, fills in and sends forms, but not what ilo recognises as paying, placing
-    /// an order, sending a message as the user, or a sensitive site. Where every task starts, but
-    /// an outside client's whose others the user left lower (`Agents::starting_tier`).
     #[default]
     Work,
-    /// Everything the user could do on a page. Set by the user alone, for one task or as where
-    /// new threads start, which is remembered like the others (#4360).
     Full,
 }
 
 impl Tier {
-    /// Every tier, lowest first, as its menu lists them.
     pub const ALL: [Tier; 3] = [Tier::Look, Tier::Work, Tier::Full];
 
-    /// Its name, as its chip, its menu and an ilo line say it.
     pub fn label(self) -> &'static str {
         match self {
             Tier::Look => "Look only",
@@ -40,7 +24,6 @@ impl Tier {
         }
     }
 
-    /// Its name in the saved settings, which stays when its label changes.
     pub fn id(self) -> &'static str {
         match self {
             Tier::Look => "look",
@@ -53,13 +36,10 @@ impl Tier {
         Tier::ALL.into_iter().find(|tier| tier.id() == id)
     }
 
-    /// The lowest tier above this one at which an act refused for `why` happens, which its
-    /// refusal offers, or None if none does.
     pub fn lifting(self, why: Why) -> Option<Tier> {
         (Tier::ALL.into_iter()).find(|tier| *tier as usize > self as usize && tier.allows(why))
     }
 
-    /// What it lets a task do, under its name in Settings › Agents' Access, each past the one below.
     pub fn explained(self) -> &'static str {
         match self {
             Tier::Look => "Reads pages.",
@@ -68,7 +48,6 @@ impl Tier {
         }
     }
 
-    /// The tier one up, which a refusal offers, or None from the top.
     pub fn up(self) -> Option<Tier> {
         match self {
             Tier::Look => Some(Tier::Work),
@@ -77,13 +56,11 @@ impl Tier {
         }
     }
 
-    /// Whether an act refused for `why` happens at this tier.
     pub fn allows(self, why: Why) -> bool {
         let row = ROWS.iter().find(|row| row.why == why).unwrap();
         row.allowed[self as usize]
     }
 
-    /// The tier's promise, as its menu says it.
     pub fn promise(self) -> &'static str {
         match self {
             Tier::Look => "Opens pages and reads them, and does nothing on them.",
@@ -100,47 +77,26 @@ impl Tier {
     }
 }
 
-/// What an act does that a tier may refuse. An act that only opens or reads a page has none and
-/// happens at every tier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Why {
-    /// Types, presses, chooses or sends a key that acts on a page.
     Act,
-    /// Sends a message or a post as the user (page::SENDS).
     Message,
-    /// A payment or an order (page::ORDER).
     Order,
-    /// Opens a sensitive site, or acts on one (sensitive.rs).
     Sensitive,
-    /// Saves a file to the user's computer.
     Download,
-    /// Closes a page the user gave it, losing what it hadn't saved.
     Discard,
-    /// An HTTP request that isn't GET or HEAD.
     Request,
-    /// A site on the user's Off limits list, which no tier lifts.
     Fenced,
-    /// A site the user answered Never for this agent, which no tier lifts until they revoke it in
-    /// Settings.
     Never,
-    /// Signs in with what the browser keeps (#4098): a stub row until that tool comes.
     SignIn,
-    /// Signs in on an identity provider's page, a bank or government ID's (sensitive.rs).
     SignInSensitive,
-    /// Anything but reading, on a page that is using the camera or the microphone
-    /// (access::IN_USE_ANSWERS).
     InUse,
-    /// Puts a tab the user handed the thread in a today's folder of theirs (#4278).
     Folder,
 }
 
-/// A row: what each tier, Look only, Work on pages and Full access, does with an act of `why`.
 struct Row {
     why: Why,
     allowed: [bool; 3],
-    /// The user's line's whole sentence on the refusal, `{level}` standing for the tier: one per
-    /// act, whose first words also name the act in the activity log. Fenced, Never and InUse name
-    /// the site instead (`why_line`).
     refused: &'static str,
 }
 
@@ -205,7 +161,6 @@ const ROWS: [Row; 13] = [
         allowed: [false, false, true],
         refused: "",
     },
-    // Z37c.
     Row {
         why: Why::Folder,
         allowed: [false, true, true],
@@ -213,53 +168,34 @@ const ROWS: [Row; 13] = [
     },
 ];
 
-/// How long after a refusal's line appears a press on its step up is ignored, as an
-/// agent card's buttons ignore keys (agent_card_keys::PROTECT): a click meant for what was there
-/// lands on a button that has just come. Where a line moves is the view's to protect.
 pub const PROTECT: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// A refusal the user hasn't settled, which their task's conversation shows as ilo's line: the
-/// same one again counts on it, so retrying can't fill the conversation or press the user.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stop {
     pub tab: u64,
-    /// What it stopped, as the step names it, such as a button's name: page text, plain and capped.
     pub at: String,
     pub site: String,
-    /// The refused step's under-way phrase, its first letter lowered (`IloKind::Stopped`).
     pub doing: String,
-    /// The same phrase with nothing of the page in it but its site: what a kept log stores of a
-    /// stop on a tab the user handed the thread (log_of.rs). Empty where its step isn't traced.
     pub kind: String,
     pub why: Why,
     pub tier: Tier,
     pub count: u32,
-    /// When it first showed, which a click already under way then mustn't answer.
     pub appeared: std::time::Instant,
-    /// How many of the task's messages came before it, which places it among them.
     pub after: usize,
-    /// How many of the task's steps came before it, which places it among them.
     pub traced: usize,
-    /// Acted on, or passed: a change of tier, its page moving past it, or the task's end.
     pub settled: bool,
-    /// Whether the refused order's form asks for a card's details (`Outline::asks_for_card`),
-    /// which makes a wait on it paying.
     pub pays: bool,
 }
 
 impl Stop {
-    /// Whether it's the same refusal as one of `why` on `tab` at `at` and `tier`.
     pub fn same(&self, tab: u64, at: &str, why: Why, tier: Tier) -> bool {
         !self.settled && self.tab == tab && self.at == at && self.why == why && self.tier == tier
     }
 }
 
-/// A step ilo refused of a kind the user does on the page, which its thread's line says while
-/// the thread waits on it (N1f–N1i, #4410), by the refusal's own kind and never by the page's words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pause {
     Order,
-    /// An order whose form asks for a card's details.
     Paying,
     Message,
     Download,
@@ -267,8 +203,6 @@ pub enum Pause {
 }
 
 impl Pause {
-    /// The step a wait on `stop` is, or None for a refusal of another kind, which is no step the
-    /// user does on the page.
     pub fn of(stop: &Stop) -> Option<Self> {
         match stop.why {
             Why::Order if stop.pays => Some(Self::Paying),
@@ -281,13 +215,10 @@ impl Pause {
     }
 }
 
-/// The user's line's sentence on why ilo stopped an act at `tier` on `site`: a closed set of the
-/// app's own sentences, keyed by `why`, with nothing of the agent's or a page's in it but `site`.
 pub fn why_line(why: Why, tier: Tier, site: &str) -> String {
     match why {
         Why::Fenced => format!("{site} is on your Off limits list."),
         Why::Never => format!("{site} is set to Never for this agent."),
-        // A page with no host to give is named as the page it is.
         Why::InUse if site.is_empty() => IN_USE_NO_SITE.to_string(),
         Why::InUse => {
             format!(
@@ -301,19 +232,13 @@ pub fn why_line(why: Why, tier: Tier, site: &str) -> String {
     }
 }
 
-/// `why_line`'s sentence for a page in use that has no host.
 const IN_USE_NO_SITE: &str =
     "This page is using the camera or microphone, so this thread can only read it.";
 
-/// What the agent's call answers on a page in use, whole: the page's own state is why, it names
-/// no level, as no refusal does, and says to carry on with the rest of the task.
 pub const IN_USE_TOLD: &str = "Not done: this page is using the camera or microphone, so at this \
      task's access you can only read it. Don't repeat the step or try another way to act on the \
      page; say what you were about to do and carry on with the rest.";
 
-/// What the agent's call answers: what was refused, that it's outside the task's access, that only
-/// the user changes that, and not to try another way. It never names a tier to ask for. `what` is
-/// the act as the agent's own call put it, page text included, so it's set in quotes, capped.
 pub fn told(why: Why, tier: Tier, what: &str, site: &str) -> String {
     let what = capped(what, TOLD_MOST);
     match why {
@@ -336,8 +261,6 @@ pub fn told(why: Why, tier: Tier, what: &str, site: &str) -> String {
     }
 }
 
-/// The turn ilo sends a task it runs itself once the user changes its tier from `from` to `to`:
-/// fixed words, with nothing of a page's or the agent's in them.
 pub fn changed_turn(from: Tier, to: Tier) -> String {
     let told = match to as usize > from as usize {
         true => format!(
@@ -349,7 +272,6 @@ pub fn changed_turn(from: Tier, to: Tier) -> String {
             to.label()
         ),
     };
-    // Into or out of Full access, what it's told of orders changes with it (#4358).
     match (from == Tier::Full, to == Tier::Full) {
         (false, true) => format!("{told}\n\n{}", super::tools::BINDING_AT_FULL),
         (true, false) => format!("{told}\n\n{}", super::tools::BINDING),
@@ -357,27 +279,18 @@ pub fn changed_turn(from: Tier, to: Tier) -> String {
     }
 }
 
-/// The activity log's words for a change of tier, which its entry keeps as its target.
 pub fn changed_logged(from: Tier, to: Tier) -> String {
     format!("{} → {}", from.label(), to.label())
 }
 
-/// What a task starts with, as its start's entry counts it: never an address, a title or a name.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StartedWith {
-    /// The pages the user added.
     pub pages: usize,
-    /// Whether they gave it a folder.
     pub folder: bool,
-    /// How many files they attached.
     pub files: usize,
-    /// Whether ilo couldn't copy those files, so it started without them.
     pub left_out: bool,
 }
 
-/// The activity log's words for the tier a task starts at, which its start's entry keeps as its
-/// target, as a change's keeps `changed_logged`, with what it starts with, in this order: pages,
-/// folder, files.
 pub fn started_logged(tier: Tier, with: StartedWith) -> String {
     let mut said = format!("Started at {}", tier.label());
     match with.pages {
@@ -399,20 +312,14 @@ pub fn started_logged(tier: Tier, with: StartedWith) -> String {
     said
 }
 
-/// The most of a page's text a line carries.
 pub const TEXT_MOST: usize = 80;
 
-/// The most of an act's description, page text in it quoted, a refusal tells its agent: enough
-/// for a press that may click a button after typing into a field.
 pub const TOLD_MOST: usize = 200;
 
-/// `text` as one line of at most TEXT_MOST characters: what a line shows of a page's text.
 pub fn plain(text: &str) -> String {
     capped(text, TEXT_MOST)
 }
 
-/// `text` as one line of at most `most` characters, its control characters spaces and its
-/// direction marks gone, so it can't run on into ilo's words or turn them around.
 pub fn capped(text: &str, most: usize) -> String {
     let line: String = (text.chars())
         .filter(|c| !matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
@@ -432,8 +339,6 @@ pub fn capped(text: &str, most: usize) -> String {
 mod tests {
     use super::*;
 
-    /// The start's entry counts what the task starts with, pages, then folder, then files, and
-    /// names none of them.
     #[test]
     fn a_start_counts_its_pages_folder_and_files_in_that_order() {
         let with = |pages, folder, files, left_out| StartedWith {
@@ -488,7 +393,6 @@ mod tests {
         assert_eq!(at(Download), [false, true, true]);
         assert_eq!(at(Discard), [false, false, true]);
         assert_eq!(at(Request), [false, false, true]);
-        // A fence is the user's own, and no tier lifts it.
         assert_eq!(at(Fenced), [false, false, false]);
         assert_eq!(at(Never), [false, false, false]);
         assert_eq!(at(SignIn), [false, true, true]);
@@ -522,8 +426,6 @@ mod tests {
         }
     }
 
-    /// An ilo line's sentence is the app's own: one per reason, whole, naming the tier, with
-    /// nothing in it from the agent or a page but the site it's handed.
     #[test]
     fn each_refusal_is_a_whole_sentence_of_the_apps() {
         let mut seen = std::collections::HashSet::new();
@@ -549,9 +451,6 @@ mod tests {
         }
     }
 
-    /// A step refused on a page in use is told in the one text, with nothing of the step, the
-    /// site or the task's level in it, and the user's line names the page by its host alone, or
-    /// as the page it is where it has none.
     #[test]
     fn a_page_in_use_is_told_in_its_own_words() {
         for tier in [Tier::Look, Tier::Work] {

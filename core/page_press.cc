@@ -38,20 +38,18 @@ uint32_t Modifiers(int held) {
   return modifiers;
 }
 
-// |event|'s point in the page's view: an out-of-process frame's widget has it in its own.
 gfx::PointF InPage(content::RenderWidgetHost* widget, const blink::WebMouseEvent& event) {
   content::RenderWidgetHostView* view = widget->GetView();
   return view ? view->TransformPointToRootCoordSpaceF(event.PositionInWidget())
               : event.PositionInWidget();
 }
 
-}  // namespace
+}
 
 PagePresses::PagePresses(content::WebContents* contents, bc_id tab)
     : content::WebContentsObserver(contents),
       content::WebContentsUserData<PagePresses>(*contents),
       tab_(tab) {
-  // A page is often made with its first frames, before anything observes it.
   contents->ForEachRenderFrameHost(
       [this](content::RenderFrameHost* frame) { Hook(frame->GetRenderWidgetHost()); });
 }
@@ -61,7 +59,6 @@ PagePresses::~PagePresses() {
 }
 
 void PagePresses::Hook(content::RenderWidgetHost* widget) {
-  // A frame in its parent's process shares its widget.
   if (!widget || widgets_.IsObservingSource(widget)) {
     return;
   }
@@ -87,15 +84,10 @@ bool PagePresses::OnMouse(content::RenderWidgetHost* widget, const blink::WebMou
   }
   const Type type = event.GetType();
   if (pressed_) {
-    // From the event, not its modifiers: on the Mac those are the hardware's buttons, which an
-    // event posted to the app, as the check's driver's are, never holds, while a drag's move says
-    // its button.
     const bool held = event.button == blink::WebPointerProperties::Button::kLeft;
     if (type == Type::kMouseDown) {
-      // The release went elsewhere, such as to a window that opened over the page.
       End(last_);
     } else if (widget != pressed_ || (type == Type::kMouseMove && !held)) {
-      // Aura makes up moves with the buttons the pointer has, which may not be the press's.
       return false;
     } else if (type == Type::kMouseMove) {
       last_ = InPage(widget, event);
@@ -107,7 +99,6 @@ bool PagePresses::OnMouse(content::RenderWidgetHost* widget, const blink::WebMou
       if (End(InPage(widget, event))) {
         return true;
       }
-      // Handed back: the page gets the press now, and this release after it, as a click.
       base::AutoReset<bool> replaying(&replaying_, true);
       widget->ForwardMouseEvent(press_);
       return false;
@@ -138,10 +129,6 @@ bool PagePresses::OnMouse(content::RenderWidgetHost* widget, const blink::WebMou
 }
 
 void PagePresses::FocusPane(content::RenderWidgetHost* widget) {
-  // A page behind its tab's dialog ignores input, so it never hears the press that would focus its
-  // pane (Tab::DidGetUserInteraction), and the dialog, hidden while its pane isn't focused, would
-  // never show (#3196). Posted as the page's is. An agent's tab is left as it is. A page's own
-  // dialog, as alert(), blocks its renderer's input rather than the tab (#3231).
   content::WebContents* contents = web_contents();
   tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
   BrowserWindowInterface* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
@@ -181,4 +168,4 @@ void PagePresses::RenderWidgetHostDestroyed(content::RenderWidgetHost* widget) {
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PagePresses);
 
-}  // namespace browser_core
+}

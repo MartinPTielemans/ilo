@@ -1,25 +1,3 @@
-"""The mcp run's agent of ten cases (check/mcp.sh): the check's MCP client, on its own connection,
-which mcp.sh hands it over pipes on stdin and stdout, so the cases are steps of the client's one
-card. Its last message is a ping with the id "cases-done", whose answer tells mcp.sh's relay that
-the answers after it are mcp.sh's again. It does
-what an agent does to move ten cases of a web toolkit to Closed, each the same form on a
-page of its own: it opens the ten pages in one turn, then takes each step on all ten in one turn,
-one call a tab, as the server's instructions tell an agent to, and the server answers a turn's
-calls at once (#1476). The pages are tabs in the agent's Space, which the user isn't looking at.
-
-  python3 -I check/cases.py URL < ANSWERS > REQUESTS
-
-URL is the case page's address, to which each tab adds ?n=1 to ?n=10. The connection is past its
-initialize already. A case's status is a scripted
-dropdown, as such toolkits draw them: a button whose list opens on the page's next frame and closes
-once focus leaves it. Save saves on a timer, as a request would. A tab that draws no frames, or
-loses focus as the next tab is acted on, fails its step, and a timer a hidden page throttles too
-far fails its wait. It prints a line for each turn on standard error, as standard output is the connection's, and
-last:
-  cases: 10 cases in TURNS turns of CALLS calls, SECONDS s
-It fails with why, there too, and exit status 1.
-"""
-
 import atexit
 import json
 import os
@@ -44,7 +22,6 @@ def send(message):
     os.write(sys.stdout.fileno(), (json.dumps(message) + "\n").encode())
 
 
-# On every way out, failing ones too, so the relay never waits on an answer that isn't coming.
 atexit.register(send, {"jsonrpc": "2.0", "id": "cases-done", "method": "ping"})
 
 
@@ -60,8 +37,6 @@ def read_answer():
 
 
 def turn(calls, errors=False):
-    """Sends a turn's calls at once and gives their answers' texts in the calls' order, failing
-    on an error unless |errors|, when an error's text is its answer."""
     global next_id
     ids = []
     for tool, arguments in calls:
@@ -112,8 +87,6 @@ for text in opened:
     if not tab:
         fail(f"open_tab answered: {text[:200]}")
     tabs.append(int(tab.group(1)))
-# The page says Ready once its script has run and it has painted, as its outline then has the
-# dropdown.
 outlines = timed("wait for the form", [
     ("run_steps", {"tab": tab, "steps": [{"action": "wait", "text": "Ready"},
                                          {"action": "snapshot"}]})
@@ -125,9 +98,6 @@ if not all(picks):
 outlines = timed("open the status", [
     ("click", {"tab": tab, "ref": pick}) for tab, pick in zip(tabs, picks)
 ])
-# The list opens on the next frame, which the click's own outline may come before. On Linux a
-# snapshot straight after has come before it too, as a hidden page there may draw a frame only
-# every second or so. An agent that doesn't see it yet waits for it with run_steps' wait.
 options = [ref(outline, "option", "Closed") for outline in outlines]
 if not all(options):
     outlines = timed("wait for the list", [

@@ -1,60 +1,5 @@
 # check.sh runs this at 30.
-# A tab opened from the command bar goes at the top of the Space's Today tabs and shows. The command
-# bar lists the Space's other tabs before anything is typed, those shown last first, and suggests
-# pages from history as it's typed in, growing to fit them, with the tabs already at them, never the
-# one shown, and well-known sites under them. An open tab whose name the typing starts is the first
-# row. ↩ or a click on a tab's row shows that tab without opening one. Typing at the end completes
-# the text to the first row's page, and ↩ goes there. ⌘L opens the bar centred and a click on the
-# URL field over the field. ⇧⌘A opens it for Search Tabs, listing the open tabs alone, which typing
-# filters, and ↩ switches to the one left. ⌘T or ⌘L closes the open bar again, ⌘L's field holds the
-# whole address, and ↩ on it as it opened reloads the page. Tab in the empty field, or "/ ", lists
-# only the commands, which typing filters, until Esc or ⌫ at the start leaves, and "2. tab" goes to
-# the second sidebar item. ⌘1–⌘9, ⌥⌘↓, ⌥⌘↑ and clicks on rows show tabs. A quick ⌃Tab, with the
-# page or the UI focused, shows the tab shown before and nothing else; held, it shows the switcher
-# of the tabs in the order they were shown, where ⌃Tab, ⇧ and the arrows move the selection, letting
-# go of ⌃ or a press on a row shows it, and Escape goes back to the tab the walk started from
-# (switcher-light.png, switcher-dark.png); ⌃⇧Tab starts the other way. A tab a page opens goes under it and closing it goes back there, and
-# ⌘W otherwise shows the tab below, or above at the bottom. Tabs opened behind close to their
-# sibling, then their opener; after a switch to an unrelated tab, a tab opened in front closes to
-# the tab below; and a pinned tab's newest tab opened in front closes back to it, past an older one.
-# A tab opened from the command bar closes back to the tab it opened over, pinned, in Today or a
-# favorite.
-# On Linux two quick ⇧⌘T from the page, the second before the first's tab has its page focused,
-# reopen both tabs closed last.
-# Closing the last tab leaves the Space empty, with no pane, its window resizing, and on Windows
-# maximizing and restoring, with no page, and ⌘T there puts the cursor in the bar it rests on.
-# Mute/Unmute Tab mutes a tab, its row shows a speaker while it plays, crossed out while it's muted,
-# and a click on it unmutes the tab. Over a page opened from that bar, ⇧⌦ takes a page out of
-# history, as a click on the trash the pointer draws on its row does, and ⌥⌘⌫ a search typed
-# before, ⇧⌘↩ searches for what was typed, ⌘↩ opens it in a tab behind
-# that loads once it's first shown, Tab on the row that hints a search engine, or a space after its
-# keyword, searches with that engine alone until ⌫ leaves, ↩ on a sum's row copies its result, and a
-# right-click in its field shows the field's menu, with Paste and Go. Site Search Settings opens
-# Chromium's search engines page, where a site search added for the run's own server and made the
-# default is the one Settings' Search engine shows chosen, until it picks DuckDuckGo back. A new
-# profile, through its onboarding, opens on DuckDuckGo and its Search engine lists Google last,
-# whose pick asks Google's hosts, the run's own server here, for the search alone, and which stays gone once
-# Chromium's page deletes it. The command bar's tests, in src/command_bar/tests.rs, have the rest of its keys and what the menu's
-# items do. A tab's menu walks by its keys past lines and dimmed items, selects by typing, opens a
-# submenu by → and by the pointer, which crosses a row on its way there without taking it, picks
-# what a press-drag-release ends on and closes on a click outside. A tab unseen for 2 hours lets go
-# of its page as another is shown, unless it plays sound,
-# its page asks before it's left or a split shows it, and loads it back with its history once shown,
-# and Settings' Unload switch turns that off and on. The header's glyphs stay lit with the
-# command bar open and with the page having the keyboard, and dim behind Settings till it goes. Back right-clicked or held lists the pages
-# back, nearest first, with their favicons, a row picked goes there, and ⌘-clicked it opens the page
-# back in a tab behind. Tabs › Reset all tabs in this Space takes the loaded pinned tabs away from
-# their pinned URLs back there, and leaves an unloaded one. ⌘-click and ⇧-click choose rows,
-# whose menu and ⇧⌘C copy their links, one a line, and ⌘D, New Folder and ⌘W pin, folder and
-# close them all, each one step for ⌘Z. Sort Today Tabs by Site puts each site's tabs together at
-# its first tab's place, recorded light and dark, dimmed in the Tabs menu then, one step for ⌘Z,
-# and the order comes back after a quit. Reports how long switches take.
 
-# A Space's Today tabs. The page opens a tab of its own from its button, the way a link to a new tab
-# does, p in it plays a quiet tone until x, and u has it ask before it's left, or stop asking. The
-# app asks Chrome to trace its tab switches, timed as Chrome times its own: from the tab strip's
-# change to the first frame shown. The trace is written as the app quits. In a handler attribute a
-# bare open() is document.open(), which would blank the page instead.
 page='data:text/html,<title>loading</title>
 <button onclick=window.open() style="font:24px system-ui">Open a tab</button>
 <script>
@@ -81,10 +26,6 @@ log="$out/tabs.log"
 trace="$PWD/$out/trace.json"
 step=0
 rm -f "$saved" "$launch_frame"
-# The example.com and example.org pages the steps open, and DuckDuckGo's for the searches, come from
-# a server of the run's own, which a runner always reaches (#3144).
-# h puts what a page has heard of presses, releases and scrolls in its title, and h again takes it
-# out.
 serve_tls example '<meta charset=utf-8><link rel=icon href="data:,"><title>Example Domain</title>
 <h1>Example Domain</h1>
 <script>
@@ -97,7 +38,7 @@ onkeydown = e => {
   document.title = (said = !said) ? "heard " + downs + " " + ups + " " + wheels : "Example Domain";
 };
 </script>' example.com '*.example.com' example.org duckduckgo.com
-# shellcheck disable=SC2086 # the record mode, or nothing
+# shellcheck disable=SC2086
 BROWSER_DRIVE=1 BROWSER_URL="$page" "$browser" --enable-tracing="$trace_categories" $trace_mode \
   --enable-tracing-format=json --trace-startup-file="$trace" \
   --host-resolver-rules="$tls_rules" --ignore-certificate-errors-spki-list="$tls_key" \
@@ -116,9 +57,6 @@ if [ "$active" != 1 ]; then
   echo "skip: tabs. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# Mute/Unmute Tab mutes the tab, and its row shows the speaker crossed out. The page plays only
-# once it's muted, so the run makes no sound, and Chrome counts its sound for 2 s after it stops.
-# A click on the speaker unmutes the tab, and the speaker goes.
 bar_command toggle-mute "Mute/Unmute Tab" mute
 expect "^browser: page $a audible 0 muted 1\$" "Mute/Unmute Tab didn't mute the tab"
 send click $page_point
@@ -128,8 +66,6 @@ expect "^browser: page $a audible 1 muted 1\$" "the muted tab's sound didn't sho
 ../tools/window-screenshot.sh "$pid" "$out/muted.png" || fail "no window to capture"
 send key x
 expect "^browser: page $a audible 0 muted 1\$" "the tab's sound didn't stop"
-# The speaker sits at the line's end, before the row's button, which the pointer on the row brings
-# and which moves it, so it's clicked where its line says once the pointer rests on its row.
 await "^browser: speaker $a at " || fail "the muted tab's row logged no speaker"
 speaker_y=$(grep "^browser: speaker $a at " "$log" | tail -1 | cut -d' ' -f6)
 send move $(row 0 | cut -d' ' -f1) $speaker_y
@@ -144,18 +80,13 @@ c=$tab
 expect_tabs "$c $b $a" "$c" "after opening two tabs"
 ../tools/window-screenshot.sh "$pid" "$out/tabs.png" || fail "no window to capture"
 
-# The command bar's last suggestions, as "<url>[ tab <id>][ site <keyword>]" a line.
 suggestions() {
   grep '^browser: command bar suggestions' "$log" | tail -1 | sed 's/^[^:]*: [^:]* ms: //' |
     tr -s ', ' '\n ' | sed 's/^ //'
 }
-# The command bar's height logged last.
 bar_height() {
   grep '^browser: command bar height' "$log" | tail -1 | sed 's/.* //'
 }
-# Waits for the bar to take its last suggestions' height, which the host sets after the UI logs
-# them, so a capture then shows the rows drawn. It may have been as many rows before. Arc's panel:
-# the input 64, its line and the gap under it 4.5, 50 a row up to five, 10 below.
 await_bar_height() {
   rows=$(suggestions | wc -l | tr -d ' ')
   want=$(awk -v rows="$rows" 'BEGIN { if (rows > 5) rows = 5; print 78.5 + 50 * rows }')
@@ -165,10 +96,6 @@ await_bar_height() {
   done
   fail "the command bar is $(bar_height) tall, not $want for $rows rows"
 }
-# Opens the command bar and types "example", which completes to a page and suggests example.com
-# and example.org. ⌫ takes the completion back, so the first row is the search for what was typed.
-# Waits for $1's tab among the rows, and checks that $2's isn't, since $2 is shown. "example" starts
-# the open tab's site, so tab $3 is the first row, with Switch to Tab, where ↩ switches to it.
 suggest_example() {
   send key t cmd
   expect '^browser: command bar shown$' "⌘T didn't open the command bar"
@@ -188,15 +115,11 @@ expect "^browser: command bar switch to tab $b\$" "↩ on example.com's row didn
 expect "^browser: selected $b\( in .*\)\{0,1\}\$" "↩ on example.com's row didn't show its tab"
 [ "$(today)" = "$c $b $a" ] || fail "switching to a tab changed Today to \"$(today)\""
 suggest_example example.org example.com "$c"
-# Rows are 50 tall, under the 64 of the input, its line and a gap of 4. The tab's is the first.
 send clickkey 320 $((68 + 25))
 expect "^browser: command bar switch to tab $c\$" "a click on example.org's row didn't switch to its tab"
 expect "^browser: selected $c\( in .*\)\{0,1\}\$" "a click on example.org's row didn't show its tab"
 [ "$(today)" = "$c $b $a" ] || fail "switching to a tab changed Today to \"$(today)\""
 
-# Typing at the end completes the text to the first row's page, as Chrome's address bar does:
-# example.com, typed before, completes "example.c", and ↩ goes where it goes: to its tab, since a
-# tab has it open (issue #247).
 send key l cmd
 expect '^browser: command bar opens centred$' "⌘L didn't open the command bar centred"
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
@@ -208,9 +131,6 @@ send key return
 expect "^browser: command bar switch to tab $b\$" "↩ didn't switch to the tab the completion's page is open in"
 expect "^browser: selected $b\( in .*\)\{0,1\}\$" "↩ on the completion didn't show its tab"
 [ "$(today)" = "$c $b $a" ] || fail "switching to the completion's tab changed Today to \"$(today)\""
-# ⇧⌘A opens Search Tabs on the Space's tabs but the one shown, $1 and $2, those shown last first.
-# "exa" names only $1, at example.com or example.org, where ↩ switches to it. It reaches the
-# browser via $3, the page or the UI, which has the keyboard.
 search_tabs() {
   send key a shift cmd
   expect "^browser: command search-tabs via $3\$" "⇧⌘A with $3 focused didn't run Search Tabs"
@@ -229,8 +149,6 @@ search_tabs() {
 send click $page_point
 search_tabs "$c" "$a" page
 search_tabs "$b" "$a" '[a-z]*'
-# A click on the URL field opens the bar on the tab's URL over the field, as Arc's does: 350 wide,
-# its left at the field's and its top 2 above the field's, where ⌘L's is centred.
 send click 100 64
 expect '^browser: command edit-url via sidebar$' \
   "a click on the URL field didn't open the command bar"
@@ -240,11 +158,9 @@ expect '^browser: command bar shown$' "a click on the URL field didn't open the 
 expect '^browser: command bar drew "https://example.com/"$' \
   "the command bar from the URL field didn't show the tab's URL"
 at=$(grep '^browser: command bar at' "$log" | tail -1 | cut -d' ' -f5-)
-# The input alone is a row, 50 tall, over the field at 8, 44 (url-field-top).
 [ "$at" = "8 42 350 50" ] ||
   fail "the command bar from the URL field opened at $at, not at 8 42 and 350 by 50"
 ../tools/window-screenshot.sh "$pid" "$out/url-field-bar.png" || fail "no window to capture"
-# The field's own menu is ilo's, and gives the keyboard back to the field.
 post rightclickkey 175 25
 expect "^browser: menu shown $(cased 'Cut[^,]*, Copy[^,]*, Paste, Paste and Go, Paste and Search, Select All')\$" \
   "a right-click in the command bar's field didn't show its menu"
@@ -253,8 +169,6 @@ none_since '^browser: command bar hidden$' || fail "the field's menu closed the 
 send choose "$(cased 'Select All')"
 expect '^browser: menu window hidden$' "choosing Select All didn't close the field's menu"
 none_since '^browser: command bar hidden$' || fail "choosing in the field's menu closed the command bar"
-# The menu over the bar, closed by a click outside both: the bar's window, the menu's parent, may
-# go first (#4506).
 post rightclickkey 175 25
 expect '^browser: menu window at ' "the field's menu didn't open its window again"
 send click $page_point
@@ -266,9 +180,6 @@ if ! logged '^browser: command bar hidden$' "$clicked"; then
   expect '^browser: command bar hidden$' "escape didn't close the command bar"
 fi
 
-# ⌘T or ⌘L closes the open bar, whichever opened it, as Arc's does. ⌘L's field holds the tab's
-# whole address, https:// too, so a copy of it keeps the scheme; the run copies nothing, as the
-# field's copy goes to the owner's pasteboard. ↩ on that address as it opened reloads the page.
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 expect '^browser: command bar drew "https://example.com/"$' \
@@ -290,10 +201,6 @@ expect "^browser: command bar reloads tab $b\$" "↩ on the address ⌘L opened 
 expect "^browser: loaded $b https://example.com/\$" "↩ on the address ⌘L opened on didn't load it again"
 expect '^browser: command bar hidden$' "↩ on the address ⌘L opened on didn't close the command bar"
 [ "$(today)" = "$c $b $a" ] || fail "↩ on the address ⌘L opened on changed Today to \"$(today)\""
-# Tab in the empty field lists only the commands, and what's typed next filters them, as Arc's
-# bar does; Esc leaves the list, putting back what was typed, then closes the bar. "/ " typed lists
-# them too, and ⌫ at the field's start leaves, putting "/ " back. The driver types no "/", so it
-# commits one as an input method would, and then types the space.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send key tab
@@ -325,8 +232,6 @@ expect '^browser: command bar drew "/ "$' "leaving the commands-only list didn't
 send key escape
 expect '^browser: command bar hidden$' "Esc didn't close the command bar"
 
-# ilo's menu as #324 has it. The keys walk it past the line and the dimmed Mute, and typing selects
-# by a title's start.
 post rightclick $(row 0)
 expect "^browser: menu shown $(cased 'Copy Link, .*, Mute (disabled), .*, Duplicate, Add to Folder › New Folder, Move to › ')" \
   "a right-click on the top Today row didn't show its tab's menu"
@@ -337,8 +242,6 @@ send key d
 expect '^browser: menu highlights Duplicate at ' "typing d didn't select Duplicate"
 send key escape
 expect '^browser: menu closed$' "escape didn't close the menu"
-# m passes the dimmed Mute for Move to, → opens its submenu on its first item, and escape closes
-# only the submenu.
 post rightclick $(row 0)
 expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the top Today row didn't show its menu"
 expect '^browser: menu window at ' "the menu didn't take the keyboard"
@@ -347,10 +250,6 @@ expect '^browser: menu highlights Move to at ' "typing m didn't pass the dimmed 
 send key right
 expect '^browser: menu submenu Move to shown at ' "→ didn't open Move to's submenu"
 expect '^browser: menu highlights Move to › ' "→ didn't highlight the submenu's first item"
-# On Linux the menu is a window over the browser window's. Under X11 with no compositor, as under
-# Xvfb, a window can't blend and shows its clear pixels black, so there the panels are square and
-# opaque with nothing round them (#1479): no corner of the menu or its submenu is black, and nor is
-# the sidebar just left of it, where the shadow's room was.
 if [ "$(uname)" = Linux ]; then
   expect '^browser: menu submenu Move to drawn$' "Move to's submenu wasn't drawn"
   set -- $(grep '^browser: menu window at ' "$log" | tail -1 | sed 's/.* at //; s/[,x]/ /g')
@@ -359,9 +258,7 @@ if [ "$(uname)" = Linux ]; then
   sub_right=$(($1 + $3 - 2)) sub_bottom=$(($2 + $4 - 2))
   points="$((left + 1)),$((top + 1)) $(($1 + 2)),$((top + 1)) $((left - 3)),$((top + 12))"
   points="$points $(($1 + 1)),$(($2 + 1)) $sub_right,$(($2 + 1)) $(($1 + 1)),$sub_bottom $sub_right,$sub_bottom"
-  # The root's bottom is the window's where the submenu ends above it.
   [ "$sub_bottom" -ge $((bottom - 2)) ] || points="$points $((left + 1)),$((bottom - 2))"
-  # A few captures, as the window takes its new shape as the submenu draws.
   black=
   for _ in 1 2 3 4 5; do
     ../tools/window-screenshot.sh "$pid" "$out/menu.png" || fail "no window to capture"
@@ -383,8 +280,6 @@ expect '^browser: menu submenu Move to hidden$' "escape didn't close Move to's s
 none_since '^browser: menu closed$' || fail "escape in the submenu closed the whole menu"
 send key escape
 expect '^browser: menu closed$' "escape didn't close the menu after its submenu"
-# The safe triangle: on its way to the submenu, the pointer crosses the row under Move to without
-# taking the highlight, until it rests there.
 post rightclick $(row 0)
 expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the top Today row didn't show its menu"
 expect '^browser: menu window at ' "the menu didn't take the keyboard"
@@ -394,14 +289,11 @@ set -- $(grep '^browser: menu highlights Move to at ' "$log" | tail -1 | sed 's/
 from_x=$(($1 + $3 / 2)) from_y=$(($2 + $4 / 2)) below=$(($2 + $4))
 send move $from_x $from_y
 expect '^browser: menu submenu Move to shown at ' "the pointer on Move to didn't open its submenu"
-# The triangle runs from the pointer to the submenu's near edge. Aim just short of that edge, at
-# the lowest point the triangle reaches there, which is over the rows under Move to.
 set -- $(grep '^browser: menu submenu Move to shown at ' "$log" | tail -1 | sed 's/.* at //')
 if [ "$1" -ge "$from_x" ]; then edge=$1 to_x=$(($1 - 6)); else edge=$(($1 + $3)) to_x=$(($1 + $3 + 6)); fi
 to_y=$((from_y + (to_x - from_x) * ($2 + $4 - from_y) / (edge - from_x) - 2))
 [ "$to_y" -ge $((below + 2)) ] ||
   fail "Move to's submenu at $* leaves no room in its triangle for the row under Move to"
-# Read as the move is handled: the rest ends the triangle 300 ms on (menu.rs's SAFE_TIMEOUT).
 send move $to_x $to_y
 none_while '^browser: menu highlights ' ||
   fail "the pointer on its way to the submenu took the highlight of the row it crossed"
@@ -410,10 +302,6 @@ none_while '^browser: menu submenu Move to hidden$' ||
 expect '^browser: menu submenu Move to hidden$' "resting under Move to didn't close its submenu"
 send key escape
 expect '^browser: menu closed$' "escape didn't close the menu"
-# Press, drag and release: a right press opens the menu, and letting go on an item picks it. The
-# page has had the keyboard since the bar's ↩ loaded it, and each menu closing gives it back, so a
-# click on the sidebar gives the UI the keyboard first: the click into the page after the pick then
-# shows where it went.
 send click $sidebar_point
 set -- $(row 0)
 send rightpress $1 $2
@@ -423,9 +311,6 @@ send rightdragto $(($1 + 60)) $(($2 + 16))
 expect "^browser: menu highlights $(cased 'Copy Link') at " "dragging onto Copy Link didn't highlight it"
 send rightrelease $(($1 + 60)) $(($2 + 16))
 expect "^browser: menu chose $(cased 'Copy Link')\$" "letting go on Copy Link didn't pick it"
-# The first click after an item chosen with the pointer lands in the page, and the window stays
-# where it was: on Windows the press that opened the menu, whose release the menu took, left the
-# browser window holding the mouse captured, so the click went to the UI over the page (#2516).
 send order
 [ "$focus" != RenderWidgetHostViewCocoa ] ||
   fail "the page had the keyboard before the click into it, which then can't say where the click went"
@@ -435,10 +320,6 @@ in_browser RenderWidgetHostViewCocoa "a click into the page right after a menu i
 send order
 [ "$(grep '^browser: frame window 1 ' "$log" | tail -1 | cut -d' ' -f5-)" = "$chosen_frame" ] ||
   fail "a click into the page right after a menu item chosen with the pointer moved the window from $chosen_frame"
-# While a menu is open, what the pointer does outside it is the menu's. A scroll leaves it open and
-# scrolls nothing, and a click only closes it and goes no further: the page under it hears neither
-# the press nor the release, which alone would be half a click. The page has the keyboard from the
-# click into it above, and has it back as the menu closes, so it can be asked on both sides.
 send key h
 expect '^browser: title [0-9]* heard [0-9 ]*$' "h in the page didn't say what it had heard"
 heard=$(since | sed -n 's/^browser: title [0-9]* heard //p' | tail -1)
@@ -469,8 +350,6 @@ else
     fail "the scroll outside the menu or the click that closed it reached the page under them: of presses, releases and scrolls it had heard $heard, and then $heard_since"
   send key h
   expect '^browser: title [0-9]* Example Domain$' "h again didn't give the page its title back"
-  # Nor does it show the tab whose row it's on: the next click there does. Then back to the tab
-  # shown, which the steps after this go on from.
   post rightclick $(row 1)
   expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the second Today row didn't show its menu"
   expect '^browser: menu window at ' "the menu didn't take the keyboard"
@@ -488,9 +367,6 @@ else
   send click $(($1 - 60)) $2
   expect "^browser: selected $b\( in .*\)\{0,1\}\$" "a click on the second row didn't show its tab again"
 fi
-# The one press outside that goes on is a right press, which opens that thing's menu in this
-# one's place: on the next row, left of the menu, which opens right of the pointer. ↓ shows the new
-# one has the keys, not closed as it opened.
 post rightclick $(row 0)
 expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the top Today row didn't show its menu"
 expect '^browser: menu window at ' "the menu didn't take the keyboard"
@@ -507,8 +383,6 @@ expect "^browser: menu highlights $(cased 'Copy Link') at " \
 send key escape
 expect '^browser: menu closed$' "escape didn't close the next row's menu"
 
-# Before anything is typed, the bar lists the Space's other tabs, as Arc's does: those shown most
-# recently first, then the rest, such as favorites never shown.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 listed=$(grep '^browser: command bar tabs' "$log" | tail -1 | sed 's/^[^:]*: command bar tabs *//')
@@ -517,7 +391,6 @@ case "$listed" in
   *) fail "the command bar listed tabs \"$listed\" before anything was typed, not $c then $a" ;;
 esac
 ../tools/window-screenshot.sh "$pid" "$out/listed.png" || fail "no window to capture"
-# Well-known sites fill the rows under the profile's own, never first, so ↩ still searches.
 send type g
 expect '^browser: command bar suggestions "g" in [0-9.]* ms: https://duckduckgo.com/?q=g, .*https://www.google.com/, https://mail.google.com/' \
   "the command bar didn't suggest well-known sites under the search: $(suggestions | tr '\n' ' ')"
@@ -530,41 +403,27 @@ switch "1 cmd" "$c"
 switch "9 cmd" "$a"
 switch "up alt cmd" "$b"
 switch "down alt cmd" "$a"
-# Next wraps around, as in Chrome.
 switch "down alt cmd" "$c"
-# ⌃Tab goes back through the tabs in the order they were shown, c, a and b by now (#2954). A quick
-# one switches once, on its press, and shows nothing; the tab it showed counts as shown last.
 send click $page_point
 tapped_from=$(wc -l < "$log")
 send key tab ctrl
 tapped=$step
 send flags
-# Arithmetic, as the Mac's wc pads its count with spaces, which tail -n refuses.
 let_go=$(($(wc -l < "$log")))
 expect "^browser: selected $a in " "a quick ⌃Tab didn't show $a, the tab shown before $c" "$tapped"
 expect '^browser: command recent-tab via page$' "⌃Tab with the page focused didn't reach the UI" "$tapped"
-# Windows' driver sends its next command later than [tab-switcher.motion] delay, so there the tap
-# is held long enough to show the switcher before ⌃ goes up, and letting go on the tab shown
-# switches no more. One shown after ⌃ went up is a failure, read at the next step's.
 sed -n "/^browser: drive $tapped: /,/^browser: drive $((tapped + 1)): /p" "$log" |
   grep -q '^browser: tab switcher lists ' &&
   echo "skip: a quick ⌃Tab showing nothing, as the driver let go of ⌃ after the switcher's delay"
-# The switcher's rows: ⌘T's place and width, its rows 50 tall inside a 6 inset, row $1's middle.
 switcher_row() {
   echo "$((765 / 2)) $((6 + 50 * $1 + 25))"
 }
-# Presses the switcher's key $1 with ⌃ still held: Ctrl off the Mac, where the driver's ctrl is Alt
-# but for Tab, and a key without Ctrl would let it go.
 held_key() {
   if [ "$(uname)" = Darwin ]; then send key "$1" ctrl; else send key "$1" cmd; fi
 }
-# The number of tabs shown since the log's line $1.
 switches_since() {
   tail -n +"$(($1 + 1))" "$log" | grep -c '^browser: selected ' || true
 }
-# Held, it shows the Space's tabs, most recently shown first, with the one ⌃Tab showed selected,
-# and the page stays: ⌃Tab and the arrows move the selection, wrapping, and letting go of ⌃ shows
-# its row, one more switch.
 send menu "$(cased 'Appearance › Light')"
 expect '^browser: appearance light$' "View › Appearance › Light didn't change the appearance"
 from=$(wc -l < "$log")
@@ -590,7 +449,6 @@ expect "^browser: selected $b in " "letting go of ⌃ on $b didn't show it"
 expect '^browser: tab switcher hidden$' "letting go of ⌃ didn't close the switcher"
 [ "$(switches_since "$from")" = 2 ] ||
   fail "a held ⌃Tab walk switched $(switches_since "$from") times, not twice: on the press and as ⌃ went up"
-# Escape goes back to the tab the walk started from, b.
 send menu "$(cased 'Appearance › Dark')"
 expect '^browser: appearance dark$' "View › Appearance › Dark didn't change the appearance"
 send key tab ctrl
@@ -602,7 +460,6 @@ expect '^browser: tab switcher drawn$' "the switcher's window didn't draw a fram
 send key tab ctrl
 expect "^browser: tab switcher selected $c\$" "⌃Tab with the switcher shown didn't select $c"
 if windows; then
-  # Ctrl+Esc is the Start menu's on Windows, so it walks back to b and lets go, the same end.
   echo "skip: Escape in the tab switcher on Windows, where Ctrl+Esc opens the Start menu"
   held_key left
   expect "^browser: tab switcher selected $a\$" "← didn't go back to $a"
@@ -619,9 +476,6 @@ else
   send flags
 fi
 send menu "$(cased 'Appearance › Automatic')"
-# A second ⌃Tab before the delay shows it at once, and the page stays.
-# Where the driver's commands come further apart than the delay, the first shows it, and the
-# second moves its selection.
 from=$(wc -l < "$log")
 send key tab ctrl
 pressed=$step
@@ -633,9 +487,6 @@ send flags
 expect "^browser: selected $c in " "letting go of ⌃ on $c didn't show it"
 [ "$(switches_since "$from")" = 2 ] ||
   fail "⌃Tab twice switched $(switches_since "$from") times, not twice: on the first press and as ⌃ went up"
-# A press on a row shows its tab, a, and the tab the walk passed through, b, doesn't count as shown
-# (#3114), so ⌃⇧Tab goes back to it. The press keeps the walk's ⌃ held, as a hand's does (#3340),
-# and waits for the switcher to draw its rows.
 send key tab ctrl
 expect "^browser: tab switcher lists $c $b $a selected $b\$" \
   "⌃Tab held didn't list $c, $b and $a with $b selected: $(grep '^browser: tab switcher lists ' "$log" | tail -1)"
@@ -644,7 +495,6 @@ send clickkey $(switcher_row 2)
 expect "^browser: tab switcher chose $a\$" "a press on the switcher's third row didn't choose $a"
 expect "^browser: selected $a in " "a press on the switcher's row didn't show $a"
 send flags
-# ⌃⇧Tab starts from the tab shown longest ago, and goes back.
 send key tab ctrl shift
 expect "^browser: selected $b in " "⌃⇧Tab didn't show $b, the tab shown longest ago"
 expect "^browser: tab switcher lists $a $c $b selected $b\$" \
@@ -664,8 +514,6 @@ expect '^browser: command new-tab via sidebar$' "a click on \"+ New Tab\" didn't
 expect '^browser: command bar shown$' "a click on \"+ New Tab\" didn't open the command bar"
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"
-# "2. tab", Arc's words for its numbered rows, finds Go to Sidebar Item 2 first, and ↩ shows the
-# second item, b, as ⌘2 does (#1396). After the walk, so the order the tabs were shown in is its.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type 2. tab
@@ -681,8 +529,6 @@ send click 290 34
 expect "^browser: tab [0-9]* opened by $a in the foreground\$" "the page's button didn't open a tab"
 d=$(grep '^browser: tab [0-9]* opened by' "$log" | tail -1 | cut -d' ' -f3)
 expect_tabs "$c $b $a $d" "$d" "a tab the page opened"
-# Typing close and return in the command bar archives the tab, as Arc's bar lists Archive Tab
-# first for it, and never closes the window (#1374).
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 send type close
@@ -694,11 +540,6 @@ send key return
 expect '^browser: command close-tab via command bar$' "close and return in the command bar didn't archive the tab"
 expect_tabs "$c $b $a" "$a" "after closing the page's tab"
 
-# A tab unseen for 2 hours lets go of its page as another is shown, keeping its row, and shown
-# again it loads its page back with its history. One that plays sound, whose page asks before it's
-# left, or that the window shows beside another in a split keeps its page. The driver's age makes
-# every tab 2 hours older, which the run can't wait. Settings' switch turns it off, and back on.
-# A copy of the page's tab, whose page asks before it's left.
 bar_command duplicate-tab "Duplicate Current Tab" duplicate
 expect "^browser: today $c $b $a [0-9][0-9]*\$" "Duplicate Current Tab didn't copy the tab under it"
 asks=$(today | cut -d' ' -f4)
@@ -706,14 +547,12 @@ expect "^browser: title $asks ready\$" "the copy's page didn't draw"
 send click $page_point
 send key u
 expect "^browser: title $asks asks\$" "u didn't have the copy's page ask before it's left"
-# The page's tab plays its sound, muted.
 switch "3 cmd" "$a"
 bar_command toggle-mute "Mute/Unmute Tab" mute
 expect "^browser: page $a audible 0 muted 1\$" "Mute/Unmute Tab didn't mute the tab"
 send click $page_point
 send key p
 expect "^browser: page $a audible 1 muted 1\$" "the muted tab's sound didn't show"
-# example.org beside b's page.
 switch "2 cmd" "$b"
 send menu Add Split View
 expect '^browser: command bar shown$' "Add Split View didn't open the command bar"
@@ -722,7 +561,6 @@ send key return
 expect "^browser: panes $b [0-9][0-9]*\$" "Add Split View didn't show a page beside b's"
 n=$(grep '^browser: panes' "$log" | tail -1 | cut -d' ' -f4)
 expect "^browser: loaded $n https://example.org/\$" "example.org didn't load beside b's page"
-# The x of each pane, left to right.
 send layout
 panes_x=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout' |
   grep -o 'WebContentsViewCocoa [0-9]*' | cut -d' ' -f2)
@@ -745,9 +583,6 @@ switch "1 cmd" "$c"
 expect "browser: tab $c has its page\$" "c's tab didn't get its page back once shown"
 expect "^browser: loaded $c ${c_page##* }\$" "c's page didn't load once shown at ${c_page##* }"
 expect "^$c_page\$" "c's tab came back without its history: $(grep "^browser: page $c back" "$log" | tail -1)"
-# The header's glyphs stay lit while the window is the one the user is in, with its command bar
-# open over it or its page having the keyboard, which GPUI's window loses, and dim behind another
-# window, Settings here, as Arc's do (host_watch_window_main).
 window=$(grep -m1 '^browser: window opened ' "$log" | cut -d' ' -f4)
 nav_lit() {
   [ "$(last 'nav glyphs dimmed')" != true ] && none_since "^browser: window $window main false\$" ||
@@ -763,10 +598,6 @@ send click $page_point
 await "^browser: drive $step done" || fail "the driver didn't finish the click in c's page"
 nav_lit "with the page having the keyboard"
 ../tools/window-screenshot.sh "$pid" "$out/nav-lit.png" || fail "no window to capture"
-# With the switch off, a tab 2 hours unseen keeps its page, and turned on, it lets go. Settings
-# stays open behind the browser window between the two clicks and comes back to the front for the
-# second: a click in a Settings window closed and opened again, on the switch it last changed, never
-# reached it.
 send menu Settings…
 expect '^browser: settings shown Overview$' "Settings… didn't show Settings"
 settings_drew Overview
@@ -777,7 +608,6 @@ expect "^browser: window $window drew main false\$" "the window behind Settings 
 send clickkey $(drawn "toolbar Tabs & Spaces")
 expect '^browser: settings tab Tabs & Spaces$' "a click on Tabs & Spaces didn't show its section"
 settings_drew 'Tabs & Spaces'
-# Where Settings drew the switch, which differs by OS: it logs that once a place.
 await '^browser: settings switch unload idle tabs at ' || fail "Settings didn't draw Unload tabs' switch"
 unload_switch=$(sed -n 's/^browser: settings switch unload idle tabs at //p' "$log" | tail -1)
 send clickkey $unload_switch
@@ -791,7 +621,6 @@ expect "^browser: selected $n\$" "a click in the right pane didn't focus it"
 expect 'browser: idle tabs checked$' "showing a tab didn't check for tabs unseen 2 hours"
 since $aged | grep -q "browser: tab $c without its page\$" && fail "a tab let go of its page with the switch off"
 send menu Settings…
-# Settings comes back on the section it showed last.
 expect '^browser: settings shown Tabs & Spaces$' "Settings… didn't bring Settings back to the front"
 settings_drew 'Tabs & Spaces'
 send clickkey $unload_switch
@@ -802,16 +631,11 @@ post clickkey $close
 expect '^browser: settings hidden$' "the close button didn't hide Settings"
 expect "^browser: window $window main true\$" "the window wasn't told it's the user's again once Settings went"
 expect '^browser: nav glyphs dimmed false$' "the window didn't light its header's glyphs again once Settings went"
-# A key sent while the keyboard leaves the closing Settings window for the browser's is lost, so
-# ⌘W waits for the click to finish and the browser window to have the keyboard. On the Mac the
-# click's done can go with the window it closed, as in favorites.sh, so there the state says.
 [ "$(uname)" = Darwin ] ||
   await "^browser: drive $step done" || fail "the driver didn't finish the click on Settings' close button"
 send state
 [ "$key" = BrowserCoreNSWindow ] ||
   fail "the browser window didn't get the keyboard back from Settings: it's in $key"
-# On Windows Alt+F4, ⌃F4 to the driver, hides Settings too. It asks Windows to close the window, as
-# the taskbar's Close window does, which Settings takes as hiding.
 if windows; then
   send menu Settings…
   expect '^browser: settings shown Tabs & Spaces$' \
@@ -824,7 +648,6 @@ if windows; then
   [ "$key" = BrowserCoreNSWindow ] ||
     fail "the browser window didn't get the keyboard back from Settings after Alt+F4: it's in $key"
 fi
-# Back to the page's tab alone, as the run had them.
 send key w cmd
 expect "^browser: tab $n closed\$" "⌘W didn't close the right pane"
 expect "^browser: panes $b\$" "⌘W on the right pane didn't leave b's page alone"
@@ -846,14 +669,6 @@ expect_tabs "$b $a" "$b" "after closing the top tab"
 switch "9 cmd" "$a"
 send key w cmd
 expect_tabs "$b" "$b" "after closing the bottom tab"
-# Two quick ⇧⌘T from the page reopen both tabs just closed. Linux's driver presses the second as the
-# app answers the first, its tab started and its renderer starting: a quick second press on a busy
-# machine comes then, before the tasks the first posted, among them the one that focuses the tab's
-# page, and went to the pane the page before left, where nothing heard it (#1519).
-# Whether the second press comes in that race is the runner's: Chromium may run the task focusing
-# the page before it reads the press, which then reaches the page and comes back as the first did.
-# Both tabs come back either way, but only a press in the race proves #1519's fix, so the step
-# goes again from the same tabs until one is, up to 5 times (#3382).
 if [ "$(uname)" = Linux ]; then
   for try in 1 2 3 4 5; do
     send key t cmd shift again
@@ -871,7 +686,6 @@ if [ "$(uname)" = Linux ]; then
     logged '^browser: key for tab [0-9]*, with no page view to hear it, to the browser$' "$pressed" && raced=1
     top=$(today | cut -d' ' -f1)
     bottom=$(today | cut -d' ' -f3)
-    # Closed again, so the run goes on as it was, or the step goes again as it began.
     shown=$(grep '^browser: selected ' "$log" | tail -1 | cut -d' ' -f3)
     [ "$shown" = "$bottom" ] || switch "9 cmd" "$bottom"
     send key w cmd
@@ -888,15 +702,9 @@ fi
 send key w cmd
 expect_tabs " *" 0 "after closing the last tab"
 ../tools/window-screenshot.sh "$pid" "$out/empty.png" || fail "no window to capture"
-# The capture shows no pane, as in an empty Space: on Windows a pane is a window of its own, and the
-# closed tab's went on drawing black over the Space (#1343).
 send layout
 none_since '^browser: layout content.*WebContentsViewCocoa' ||
   fail "a pane stayed over the empty Space: $(grep '^browser: layout content' "$log" | tail -1)"
-# The window resized, maximized and restored with no page after the last tab closed, as after a
-# close with only unloaded tabs left, goes on: on Windows the pane went on laying out the closed
-# tab's freed page at each resize, and the browser crashed (#1340). Maximized by the system command,
-# as by the title bar's button or Win+↑, as in the crash.
 size=$(grep '^browser: layout content' "$log" | tail -1 |
   sed 's/^browser: layout content \([0-9]*\)x\([0-9]*\),.*/\1 \2/')
 smaller="$((${size% *} - 100)) $((${size#* } - 100))"
@@ -914,19 +722,15 @@ if windows; then
 fi
 send resize $size
 expect "^browser: drawn at ${size% *}x${size#* }\$" "the window with no page didn't draw back at its size"
-# The empty Space rests on its bar, and ⌘T puts the cursor in it, opening no floating bar over it.
 send key t cmd
 expect '^browser: command new-tab via ui$' "⌘T in an empty Space didn't reach the UI"
 expect '^browser: resting field has the keyboard$' "⌘T in an empty Space didn't give its resting bar the keyboard"
 none_since '^browser: command bar shown$' || fail "⌘T in an empty Space opened a floating bar over its resting bar"
-# The rows below need ⌘T's floating bar, whose own window has the trash's tooltip and closes on
-# Esc, so a page opened from the resting bar is under it.
 send insert 'data:text/html,<title>first</title>'
 send key return
 expect '^browser: loaded [0-9]* data:text/html,<title>first</title>$' \
   "the page from the empty Space's resting bar didn't load"
 expect '^browser: resting field dropped$' "the page from the empty Space's resting bar didn't take its place"
-# ⇧⌦ takes a page from history out of the rows.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T over a page didn't open the command bar"
 send type example
@@ -944,12 +748,7 @@ expect '^browser: command bar removes https://example.org/$' "⇧⌦ didn't take
 expect '^browser: command bar suggestions "example" in ' \
   "the command bar didn't list its rows again after ⇧⌦"
 suggestions | grep -q '^https://example.org/' && fail "example.org's row stayed after ⇧⌦"
-# The pointer on a row from history draws a trash at the row's end, where Arc's has a ✕, and a
-# click on it takes the row's page out rather than going there. Rows are 50 tall under the input's
-# 68, and the trash's middle is 29 in from the bar's right edge; the pointer goes down them to example.com's.
-# The bar's frame in the window, which can be in half points.
 bar_at=$(grep '^browser: command bar at' "$log" | tail -1 | cut -d' ' -f5-)
-# The trash of row $1, in the bar's window, or in the browser window's with "window".
 cross() {
   echo "$bar_at" | awk -v row="$1" -v where="${2:-}" '{
     x = $3 - 29; y = 93 + 50 * row
@@ -968,14 +767,11 @@ done
 expect "$drew" "the pointer on example.com's row didn't draw its trash: $(suggestions | tr '\n' ' ')"
 row=$(grep "$drew" "$log" | tail -1 | cut -d' ' -f8)
 ../tools/window-screenshot.sh "$pid" "$out/remove-suggestion.png" || fail "no window to capture"
-# Resting on it, its tooltip names it and its key. It hangs from it in the bar's window and goes
-# over the bar, a window of its own over the page, which a tooltip otherwise goes under (#1394).
 remove_keys=⌥⌘⌫
 [ "$(uname)" = Darwin ] || remove_keys=Shift+Del
 expect "^browser: tooltip shown Remove from History $remove_keys\$" \
   "resting on the trash didn't show Remove from History and $remove_keys"
 expect '^browser: tooltip window shown$' "the trash's tooltip didn't show"
-# Where the UI asked, in the bar, and where the host put it, which the Mac's and Linux's say.
 asked=$(grep '^browser: tooltip at ' "$log" | tail -1 | cut -d' ' -f4,5)
 placed=$(grep '^browser: tooltip window at ' "$log" | tail -1 | cut -d' ' -f5,6)
 [ -z "$placed" ] || echo "$asked $placed" | awk '{ exit !(($1 - $3)^2 < 1 && ($2 - $4)^2 < 1) }' ||
@@ -988,8 +784,6 @@ expect '^browser: command bar suggestions "example" in ' \
   "the command bar didn't list its rows again after the trash"
 none_since '^browser: command bar \(go\|switch to tab\|behind\)' || fail "a click on the trash took its row too"
 suggestions | grep -q '^https://example.com/' && fail "example.com's row stayed after its trash"
-# The removal is the window's step: ⌘Z in the field puts it back as it was, its visits with it,
-# and the core lists it again, and ⇧⌘Z takes it out again, as the rest of the run has it (#1394).
 send key z cmd
 expect '^browser: put back removal [0-9]*$' "⌘Z in the command bar didn't put example.com back"
 expect '^browser: undo done$' "⌘Z in the command bar didn't undo the removal"
@@ -1008,7 +802,6 @@ done
 suggestions | grep -q '^https://example.com/' && fail "example.com's row stayed after ⇧⌘Z"
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"
-# ⇧⌘↩ searches for what was typed even when it names a page, as Chrome's does.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type example.com
@@ -1016,9 +809,6 @@ send key return shift cmd
 expect '^browser: command bar go https://duckduckgo.com/?q=example.com$' \
   "⇧⌘↩ didn't search for what was typed: $(grep '^browser: command bar go' "$log" | tail -1)"
 expect '^browser: command bar hidden$' "⇧⌘↩ didn't close the command bar"
-# Site search, as Chrome's keyword mode: Tab on the row that hints the default engine searches
-# with it alone, ⌫ in its empty field leaves it, putting back what was typed before Tab, and a
-# space typed after the keyword is only a space, as in Arc, where Tab enters it again (#1397).
 listed='^browser: command bar suggestions "duckduckgo.com'
 hint="[0-9.]* ms: [^,]* site duckduckgo.com"
 send key t cmd
@@ -1034,8 +824,6 @@ expect '^browser: command bar site search duckduckgo.com by tab$' \
 send type example
 expect "$listed example\" in [0-9.]* ms: https://duckduckgo.com/?q=example" \
   "the site search didn't list DuckDuckGo's search first: $(suggestions | tr '\n' ' ')"
-# It lists only that search, as Arc's does, though the core also lists DuckDuckGo's searches from
-# history, such as ⇧⌘↩'s for example.com above: one row under the input, 78.5 + 50 tall.
 listed_rows=$(suggestions | wc -l | tr -d ' ')
 for _ in $(seq 50); do
   [ "$(bar_height)" = 128.5 ] && break
@@ -1069,9 +857,6 @@ expect '^browser: command bar go https://duckduckgo.com/?q=dogs' \
   "↩ in the site search didn't search DuckDuckGo: $went"
 expect '^browser: command bar hidden$' "↩ in the site search didn't close the command bar"
 searching dogs "↩ in the site search didn't start DuckDuckGo's search for dogs: $went"
-# A new profile has Arc's 19 site searches, and a word that starts one's host hints it on the first
-# row, whatever that row is; Tab enters it, in YouTube's red (#1397). It needs an engine built with
-# this core (core/site_searches.cc).
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type yout
@@ -1084,9 +869,6 @@ expect '^browser: command bar site search youtube.com by tab$' \
   "Tab on the row that hints YouTube didn't enter its site search"
 expect '^browser: command bar drew ""$' "the command bar didn't draw YouTube's site search"
 ../tools/window-screenshot.sh "$pid" "$out/site-search-youtube.png" || fail "no window to capture"
-# ⌫ puts back what was typed before Tab, "yout" and not YouTube's keyword, and Esc the bar as it
-# opened, as Arc's do (#1397). Each is captured once the bar has left, before the expect on what
-# it put back, so a build that puts back something else shows it.
 send key backspace
 expect '^browser: command bar leaves site search$' "⌫ didn't leave YouTube's site search"
 expect '^browser: command bar drew "you' "the command bar didn't draw what ⌫ put back"
@@ -1109,8 +891,6 @@ expect '^browser: command bar drew ""$' \
   "Esc didn't put back the bar as ⌘T opened it: $(grep '^browser: command bar drew' "$log" | tail -1)"
 send key escape
 expect '^browser: command bar hidden$' "Esc didn't close the command bar"
-# A sum's result is the row after the first, and ↩ on it copies the result, to a pasteboard of the
-# run's own.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type 12+7
@@ -1122,8 +902,6 @@ send key return
 expect '^browser: command bar copies 19$' "↩ on the sum's row didn't copy its result"
 expect '^browser: copied 19$' "the sum's result wasn't copied"
 expect '^browser: command bar hidden$' "copying the sum's result didn't close the command bar"
-# A right-click in the command bar's field shows its menu, with Paste and Go and Paste and Search.
-# The check chooses only Select All: Cut, Copy and the Paste items use the owner's pasteboard.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type 8-3
@@ -1139,14 +917,11 @@ expect '^browser: command bar calculates "2+2": 4$' \
   "Select All in the field's menu didn't select its text for typing to replace"
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar after its menu"
-# ⌘↩ opens what was typed in a tab behind, at the top of Today, which loads only once it's first
-# shown (Dia), and the bar stays open.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 before=$(today)
 send type example.org
 send key return cmd
-# The bar may go over http, from history, as the https page was taken out of it above.
 expect '^browser: command bar behind https\{0,1\}://example.org/$' \
   "⌘↩ didn't open example.org behind"
 expect "^browser: today [0-9][0-9]* $before\$" "⌘↩'s tab didn't open at the top of Today"
@@ -1159,14 +934,6 @@ grep -q "^browser: loaded $waiting " "$log" && fail "⌘↩'s tab loaded before 
 switch "1 cmd" "$waiting"
 expect "^browser: loaded $waiting https\{0,1\}://example.org/\$" "⌘↩'s tab didn't load once shown"
 
-# Back's history, as Arc's. A right-click on back lists the pages back, nearest first, each with its
-# favicon, and a row picked goes there; held for 0.5 s it lists them too, and letting go doesn't go
-# back; ⌘-clicked it opens the page back in a tab under, behind, which loads once shown, and the tab
-# shown stays. On Linux the driver sends cmd as Ctrl, so that's the Ctrl-click. From two pages, each
-# with its own favicon, whose links, over all of them, go on in the same tab: back to next, and next
-# to a text file. Each page's title is its name once it has drawn, and the name its row shows.
-# Held, back shrinks a little and grows back as its menu opens; reload pressed shrinks too, and let
-# go off it grows back without reloading, as a button does.
 serve
 back_button='158 23.5'
 reload_button='206 23.5'
@@ -1186,19 +953,14 @@ send type "${site#http://}back.html"
 send key return
 expect "^browser: today [0-9][0-9]* $rest\$" "the back page's tab didn't open at the top of Today"
 h=$(today | cut -d' ' -f1)
-# A page has drawn, so takes clicks, once its title is its name, and its favicon is in the profile's
-# favicons once the tab has it.
 page_drawn() {
   expect "^browser: title $h $1\$" "the $1 page didn't draw"
   expect "^browser: favicon $h [0-9]* bytes\$" "the $1 page's tab didn't get its favicon"
 }
-# A click on the page's link, which goes on to $1 in the same tab.
 go_on() {
   send click $page_point
   expect "^browser: page $h back 1 forward 0 loading 0 ${site}$1\$" \
     "a click on the page's link didn't go on to $1 in its tab"
-  # A click hits the buttons the window drew last, where back was dimmed as the page before had
-  # nowhere to go back to. Off the Mac that frame can come after the driver's click (#1048, #1179).
   for _ in $(seq 100); do
     [ "$(last 'nav back drawn')" = on ] && return
     sleep 0.1
@@ -1217,7 +979,6 @@ expect '^browser: menu drawn next (favicon), back (favicon)$' \
 send choose back
 expect '^browser: command history -2 via sidebar$' "choosing the back page's row didn't reach the UI"
 expect "^browser: page $h back 0 forward 1 loading 0 ${site}back.html\$" "choosing the back page's row didn't go there"
-# The page comes back from the back-forward cache, which logs no title or load again.
 expect "^browser: favicon $h [0-9]* bytes\$" "the back page's tab didn't get its favicon"
 go_on next.html
 page_drawn next
@@ -1235,8 +996,6 @@ expect '^browser: command history -1 via sidebar$' "choosing the held menu's row
 none_since '^browser: command back via sidebar$' "$let_go" || fail "letting go of back held went back too"
 expect "^browser: page $h back 0 forward 1 loading 0 ${site}back.html\$" "choosing the held menu's row didn't go back"
 expect "^browser: favicon $h [0-9]* bytes\$" "the back page's tab didn't get its favicon"
-# A press hits the button drawn last, which is stop until the window draws the loaded page.
-# Off the Mac that frame can come after the driver's press (#1048).
 if [ "$(uname)" != Darwin ]; then
   for _ in $(seq 100); do
     [ "$(last 'nav shows')" = reload ] && break
@@ -1247,7 +1006,6 @@ fi
 send press $reload_button
 expect '^browser: nav reload pressed drawn$' "reload pressed didn't draw itself shrunk"
 ../tools/window-screenshot.sh "$pid" "$out/reload-pressed.png" || fail "no window to capture"
-# Let go on the URL field's left end, off reload.
 send release 40 64
 expect '^browser: nav reload at rest drawn$' "reload let go didn't grow back"
 none_since '^browser: command reload via sidebar$' || fail "reload let go off it reloaded"
@@ -1271,8 +1029,6 @@ expect_tabs "$h $rest" "$h" "closing ⌘-click on back's tab didn't go back to i
 send key w cmd
 expect "^browser: today $rest\$" "⌘W didn't close the back page's tab"
 
-# Which tab closing one goes back to (issue #442), from a page whose link, over all of it, opens a
-# tab in front, and with ⌘ behind. Last, as it pins a tab, which moves Today's rows down.
 serve
 printf '%s' '<title>opener</title>
 <a target=_blank href="notes.txt" style="position:fixed;inset:0">opener</a>
@@ -1285,14 +1041,10 @@ send key return
 expect "^browser: today [0-9][0-9]* $before\$" \
   "the opener page's tab didn't open at the top of Today"
 o=$(today | cut -d' ' -f1)
-# Chromium drops a click on a page that hasn't drawn yet.
 expect "^browser: title $o ready\$" "the opener page didn't draw"
-# The tab a page opened last.
 opened() {
   grep '^browser: tab [0-9]* opened by' "$log" | tail -1 | cut -d' ' -f3
 }
-# Two tabs opened behind, shown one after the other, keep their opener: closing the second goes
-# to the first, its sibling, and closing that to the opener.
 send click $page_point cmd
 expect "^browser: tab [0-9]* opened by $o in the background\$" \
   "a ⌘-click on the link didn't open a tab"
@@ -1310,8 +1062,6 @@ send key w cmd
 expect_tabs "$o $b1 $before" "$b1" "closing the second tab opened behind didn't go to its sibling"
 send key w cmd
 expect_tabs "$o $before" "$o" "closing the first tab opened behind didn't go to its opener"
-# A switch to a tab unrelated to the one shown forgets where tabs came from: back from there,
-# closing the tab the link opened goes to the tab below, not its opener.
 send click $page_point
 expect "^browser: tab [0-9]* opened by $o in the foreground\$" \
   "a click on the link didn't open a tab"
@@ -1325,9 +1075,6 @@ expect "^browser: selected $f in " "a click on the link's tab didn't show it aga
 send key w cmd
 expect_tabs "$o $before" "$u" \
   "after a switch away and back, closing the link's tab went to its opener"
-# A pinned tab's link opens a tab in front twice, the pinned tab shown in between: closing the
-# second goes back to the pinned tab, not to the first, as a tab opened in front forgets the
-# openers before it.
 send click $(row 0)
 expect "^browser: selected $o in " "a click on the opener page's row didn't show it"
 send key d cmd
@@ -1347,9 +1094,6 @@ expect_tabs "$y $x $before" "$y" "the pinned tab's second link didn't open its t
 send key w cmd
 expect_tabs "$x $before" "$o" \
   "closing the pinned tab's newest link didn't go back to the pinned tab"
-# A tab opened from the command bar goes back, on ⌘W, to the tab it opened over, not to the tab
-# under it (#3813): over the pinned tab, over the second Today tab, and over a favorite, which
-# Favorite Tab makes of a tab from the bar and its menu then closes. open_from_bar sets before.
 kept=$before
 open_from_bar "${site}notes.txt"
 send key w cmd
@@ -1373,15 +1117,10 @@ post rightclick 114 114
 expect "^browser: menu shown .*$(cased 'Remove from Favorites, Change Icon…, Close Tab')\$" \
   "a right-click on the favorite's tile didn't show its menu"
 send choose "$(cased 'Close Tab')"
-# A favorite keeps its tile, and only its page goes, as Arc's does. The app shows the tab shown
-# before it that's still open, the Today tab ⌘T's tab first opened over, as Arc 1.170 does.
 expect "^browser: selected $u\( in .*\)\{0,1\}\$" \
   "closing the favorite didn't show the tab shown before it"
 expect "^browser: page $fav unloaded 1\$" "Close Tab in the tile's menu didn't unload the favorite"
 none_since '^browser: favorites ' || fail "Close Tab in the tile's menu took the favorite away"
-# Its tile offers no Close Tab, with no page to close. Out of the favorites, it's the top of Today
-# with no tab to go back to, the bar's tab having taken its way back, so ⌘W on it shows the tab
-# under it.
 post rightclick 114 114
 expect "^browser: menu shown .*$(cased 'Remove from Favorites, Change Icon…, Close Tab (disabled)')\$" \
   "a right-click on the closed favorite's tile didn't show its menu, with Close Tab off"
@@ -1389,16 +1128,11 @@ send choose "$(cased 'Remove from Favorites')"
 expect '^browser: favorites $' "Remove from Favorites left the closed favorite's tile"
 expect "^browser: today $fav $x $kept\$" \
   "Remove from Favorites didn't put the closed favorite at the top of Today: Today is \"$(today)\""
-# With no favorite left the rows move off the places row gives, so its ⌘ digit shows it.
 switch "$(($(pinned | wc -w) + 1)) cmd" "$fav"
 send key w cmd
 expect_tabs "$x $kept" "$x" "closing the former favorite didn't show the Today tab under it"
 before=$kept
-# Tabs › Reset all tabs in this Space takes the Space's pinned tabs away from their pinned URLs back
-# there, as Arc's does, but only those loaded: one unloaded stays as it is until it's shown. Edit…
-# gives two pinned tabs a pinned URL their pages aren't at, and ⌘W unloads the second.
 printf '<title>reset</title>' > "$out/site/reset.html"
-# Pinned URL › Edit… on pinned row $1, tab $2, takes $3 typed over its pinned URL.
 edit_pinned_url() {
   post rightclick $(pinned_row "$1")
   expect "^browser: menu shown $(cased 'Unpin Tab, ')" "a right-click on pinned row $1 didn't show its menu"
@@ -1408,7 +1142,6 @@ edit_pinned_url() {
   send key return
   expect "^browser: page $2 away 1\$" "the pinned URL typed didn't take tab $2 away from it"
 }
-# The former favorite's close left $x shown, so its row's click starts from the tab under it.
 under=$(echo $kept | cut -d' ' -f1)
 [ -n "$under" ] || fail "no Today tab under $x: Today is \"$(today)\""
 switch "$(($(pinned | wc -w) + 2)) cmd" "$under"
@@ -1429,15 +1162,10 @@ expect "^browser: loaded $o ${site}reset.html\$" "Reset all tabs didn't take the
 expect "^browser: page $o away 0\$" "the pinned tab Reset took back still read as away"
 none_since "^browser: loaded $x " || fail "Reset all tabs loaded the unloaded pinned tab"
 none_since "^browser: page $x \(away 0\|unloaded 0\)\$" || fail "Reset all tabs took the unloaded pinned tab back"
-# Site Search Settings, from the bar, opens Chromium's search engines page in a new tab, where the
-# profile's site searches are added and edited.
 bar_command site-search-settings "Site Search Settings" "site search"
 expect '^browser: loaded [0-9]* chrome://settings/searchEngines$' \
   "Site Search Settings didn't open Chromium's search engines page: $(grep '^browser: loaded' "$log" | tail -1)"
 ../tools/window-screenshot.sh "$pid" "$out/site-search-settings.png" || fail "no window to capture"
-# Among equal matches the bar lists first the command picked more and lately, per profile (ux-spec.md
-# › Command bar › What the bar learns): "view" finds View Archive… above View Media… until View
-# Media… is picked, all three opening the Library.
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 send type view
@@ -1457,11 +1185,7 @@ expect '^browser: command bar commands "view": .*View Media…, .*View Archive�
 ../tools/window-screenshot.sh "$pid" "$out/bar-picked.png" || fail "no window to capture"
 send key escape
 expect '^browser: command bar hidden$' "Esc didn't close the command bar"
-# ⌘-click and ⇧-click choose several rows, as Arc's do, drawn with the secondary fill. Their menu
-# and ⇧⌘C copy their links, one a line; ⌘D pins them and New Folder folders them, each one step
-# for ⌘Z; ⌘W closes them all, and ⌘Z brings them back. Three pages of the site's, opened from ⌘T.
 for name in one two three; do printf '<title>%s</title>' "$name" > "$out/site/$name.html"; done
-# Opens the site's page $1 from ⌘T at the top of Today, as tab $opened.
 open_site() {
   was=$(today)
   send key t cmd
@@ -1472,12 +1196,10 @@ open_site() {
   opened=$(today | cut -d' ' -f1)
   expect "^browser: loaded $opened $site$1.html\$" "$1 didn't load in its tab"
 }
-# The centre of Today's row $1, under the pinned tabs.
 today_row() {
   set -- $(row "$1")
   echo "$1 $(($2 + 34 * $(echo $(pinned) | wc -w)))"
 }
-# The links copied last, from the line logged and the two after it.
 copied() {
   grep -A2 '^browser: copied ' "$log" | tail -3 | sed 's/^browser: copied //'
 }
@@ -1513,7 +1235,6 @@ send key z cmd
 expect_lists "$shown_pinned" "$c $b $a $rest" "⌘Z after ⌘D on the chosen rows"
 expect_after '^browser: rows settled$' "the rows didn't settle after ⌘Z" \
   "^browser: today $c $b $a $rest\$"
-# A plain click lets them go, and ⌘-clicks choose them again.
 send click $(today_row 0)
 expect '^browser: chosen $' "a plain click on a row didn't let the chosen rows go"
 send click $(today_row 1) cmd
@@ -1540,14 +1261,7 @@ send key z cmd
 expect "^browser: today [0-9][0-9]* [0-9][0-9]* [0-9][0-9]* $rest\$" \
   "⌘Z after ⌘W didn't bring the three chosen tabs back: $(today)"
 
-# On Windows a window the UI floats over the page is on screen only while the UI shows it, in
-# whatever order keys, clicks, focus and minimizing come (#1346). Windows shows the windows a
-# browser window owns again as it comes back from minimized, and it brought back the bar, a tooltip
-# and a menu the UI had closed, empty and taking the page's clicks. The driver lists what's over
-# the browser window by each window's own visibility, and its reshow shows the UI's hidden windows
-# again as Windows does.
 if windows; then
-  # What's over the page is none, once a fade out has ended.
   overlays_none() {
     for _ in $(seq 20); do
       send overlays
@@ -1557,13 +1271,11 @@ if windows; then
     done
     fail "$1 left windows over the page: $shown"
   }
-  # The bar's window goes with the bar, and the plate for New Tab with it.
   bar_gone() {
     expect '^browser: command bar hidden$' "$1 left the command bar open"
     expect '^browser: new tab plate 0$' "$1 left New Tab's plate selected"
     overlays_none "$1"
   }
-  # Where each window over the page is, "x,y" in points, in the driver's order, once there's one.
   overlays_at() {
     for _ in $(seq 20); do
       send overlays
@@ -1574,9 +1286,6 @@ if windows; then
     done
     fail "$1"
   }
-  # The toast from ⌘Z and the hover card under the pointer go by themselves, once the pointer is
-  # over the page. The driver's pointer is real (#2544), so it rests where a menu was opened, on its
-  # row, which shows the row's hover card once the menu closes, as it does to a hand.
   settle() {
     away
     for _ in $(seq 100); do
@@ -1615,8 +1324,6 @@ if windows; then
   send reshow
   expect '^browser: reshown [1-9][0-9]*$' "the driver found none of the UI's windows hidden to show again"
   overlays_none "Windows showing the bar's, the tooltip's and the menu's windows again"
-  # Minimized, the window closes its bar and its menu, as the user leaving them, and they stay
-  # closed as it comes back.
   send key t cmd
   expect '^browser: command bar shown$' "⌘T didn't open the command bar"
   send minimize
@@ -1636,10 +1343,6 @@ if windows; then
   else
     echo "skip: a menu in a minimized window, as the app wasn't active once its window came back."
   fi
-  # Windows' own Win+D and back with the bar open: the bar closes with the window, and once the
-  # window is back the keyboard is the window's, not the hidden bar's, where what the user typed
-  # went unseen and Ctrl+T closed the bar again (#2545). Real keys, which need the desktop to be
-  # the check's own.
   if [ -n "${CI:-}" ] && [ "$active" = 1 ]; then
     send key t cmd
     expect '^browser: command bar shown$' "⌘T didn't open the command bar"
@@ -1659,8 +1362,6 @@ if windows; then
   else
     echo "skip: Win+D with the command bar open, as real keys need CI's desktop and the app active."
   fi
-  # Moved with the bar open, the window takes the bar along, over the same place, where it stayed
-  # behind on the screen, and the window's menu closes, as the Mac's do (#1364).
   send order
   frame=$(grep '^browser: frame window 1 ' "$log" | tail -1 | cut -d' ' -f5-)
   read -r frame_x frame_y frame_width frame_height <<FRAME
@@ -1674,7 +1375,6 @@ FRAME
   send place $((frame_x + 60)) $((frame_y + 40)) "$frame_width" "$frame_height"
   overlays_at "the command bar's window left the screen as its window moved"
   ../tools/window-screenshot.sh "$pid" "$out/command-bar-moved.png" || fail "no window to capture"
-  # Within a point, as each is rounded from pixels.
   echo "$bar_before" "$at" | awk '{ n = NF / 2; for (i = 1; i <= n; i++) {
       split($i, a, ","); split($(i + n), b, ",")
       if ((b[1] - a[1] - 60) ^ 2 > 1 || (b[2] - a[2] - 40) ^ 2 > 1) exit 1 } }' ||
@@ -1692,9 +1392,6 @@ FRAME
   send place "$frame_x" "$frame_y" "$frame_width" "$frame_height"
   settle
   overlays_none "the menu, closed as its window moved,"
-  # The bar opened while a page loads in another site's renderer, so its view replaces the one
-  # that had the keyboard as it commits: the bar stays open with the keyboard, as it closes only
-  # when the user leaves it, where it closed as Chromium made its window the active one (#1363).
   rm -f "$out/site/held.go"
   before=$(today)
   send key t cmd
@@ -1711,7 +1408,6 @@ FRAME
   hidden=$(grep -c '^browser: command bar hidden$' "$log" || true)
   touch "$out/site/held.go"
   expect "^browser: loaded $committing http://localhost:$port/held\$" "/held didn't load in its tab"
-  # Twice round the UI thread, for what the commit posted to it to have run.
   send state
   send state
   [ "$(grep -c '^browser: command bar hidden$' "$log")" = "$hidden" ] ||
@@ -1726,12 +1422,6 @@ FRAME
   bar_gone "Esc in the command bar after the page under it committed"
   send key w cmd
   expect "^browser: tab $committing closed\$" "⌘W didn't close the tab that loaded /held"
-  # Alt+F4 in the bar closes the browser window under it, as in Chrome's address field, and the
-  # bar's window, which every browser window shares, lives on to open over the next one: Ctrl+T
-  # there opens the bar again (#1362). The windows over the page that have no Alt+F4 of the UI's,
-  # such as the dialog, close themselves on it (dialogs.sh). Search Tabs opens the bar over the
-  # second window, which shows no page, where Ctrl+T and "+ New Tab" give the Space's resting bar
-  # the keyboard instead (#4140, #4542).
   send key n cmd
   expect '^browser: window opened [0-9]' "⌘N didn't open a second window"
   second=$(grep '^browser: window opened ' "$log" | tail -1 | cut -d' ' -f4)
@@ -1750,12 +1440,6 @@ FRAME
   expect '^browser: command bar shown$' "Ctrl+T didn't open the command bar after Alt+F4 closed a window"
   send key escape
   bar_gone "Esc in the command bar after Alt+F4 closed the window it was over"
-  # The display adapter restarting, as a driver update or a reset does, takes GPUI's device away.
-  # With the bar open and the app idle, the bar's window stayed on screen with nothing drawn in it,
-  # the page reading through its frame and shadow, and the sidebar black, until the next input asked
-  # for a frame (#2536). The device's removal now wakes GPUI to draw its windows again on a new one.
-  # The bar's view isn't rendered again for it, so its "drew" line doesn't say. pnputil needs an
-  # administrator, as CI's runner is.
   send key t cmd
   expect '^browser: command bar shown$' "Ctrl+T didn't open the command bar"
   restarted=$(powershell.exe -NoProfile -Command \
@@ -1763,7 +1447,6 @@ FRAME
     2>&1 || true)
   case "$restarted" in
     *"restarted successfully"*)
-      # A driver command that draws nothing, for what's logged after the restart.
       send overlays
       expect '^browser: gpui redrew its windows on a new device$' \
         "the windows drew nothing after the display adapter restarted under the bar, with no input"
@@ -1778,20 +1461,7 @@ FRAME
   bar_gone "Esc in the command bar after the display adapter restarted"
 fi
 
-# Showing the desktop with the command bar open (#2711). On X11 the bar is a window of its own that
-# no window manager takes, so it has to leave the screen as its window does: openbox hides every
-# window, and the bar goes with the browser window and comes back with it, with the keys. KWin
-# raises the desktop shell's window over the others and gives it the keys, and the bar closes as
-# it does for any window that takes them; without a shell KWin shows nothing, so the driver maps
-# one. EWMH's _NET_SHOWING_DESKTOP asks either, as openbox's Super+D, KWin's Ctrl+F12 and a
-# pager's button do. sway has no desktop to show and hides a window on another workspace: under
-# Wayland the bar is part of the window's surface and goes with it, and closes as the app goes
-# inactive, as on leaving it for another app's window. sway's Xwayland, where the app is only when
-# X11 is forced in a Wayland session, draws the bar on every workspace and tells no X client its
-# window left the screen (#2720), so the step doesn't run there.
 if [ "$(uname)" = Linux ] && { [ -n "${WAYLAND_DISPLAY:-}" ] || [ "${BROWSER_HEADLESS:-xvfb}" = xvfb ]; }; then
-  # The share, in thousandths, of the capture's most common colour: the empty screen's, with the
-  # pointer the only other thing on it.
   plain() {
     ../tools/window-screenshot.sh "$pid" "$1" all || fail "no screen to capture"
     convert "$1" -format %c histogram:info:- |
@@ -1822,7 +1492,6 @@ if [ "$(uname)" = Linux ] && { [ -n "${WAYLAND_DISPLAY:-}" ] || [ "${BROWSER_HEA
     ../tools/window-screenshot.sh "$pid" "$out/workspace-back.png" all || fail "no screen to capture"
     desktop="on another workspace the window and its bar are off screen, and the bar closes as the app does on leaving it"
   else
-    # What the X server shows, as "window <0|1>, overlays <on screen> of <shown>, keyboard <whose>".
     onscreen() {
       for _ in $(seq 50); do
         send onscreen
@@ -1865,12 +1534,6 @@ elif [ "$(uname)" = Linux ]; then
   echo "skip: another workspace with the command bar open, on sway's Xwayland: sway draws the bar on every workspace and tells no X client its window left the screen; the app is there only when X11 is forced (#2720)."
 fi
 
-# Arc's bar commands that call what the menus do: Mute All Tabs mutes every tab, and Unmute All
-# Tabs, listed while one is muted, unmutes them; Enter Full Screen puts the window full screen and
-# reads Exit Full Screen there, which takes it out; and there Exit, View › Exit's, with ⎋'s key,
-# takes it out too.
-# The ⌘Z above gave the tab shown a fresh page, and ⌘L reaches the browser while its renderer is
-# still starting (#1519).
 send click $page_point
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar for Mute All Tabs"
@@ -1882,10 +1545,6 @@ expect '^browser: command mute-all-tabs via command bar$' "Mute All Tabs didn't 
 expect '^browser: page [0-9]* audible [01] muted 1$' "Mute All Tabs muted no tab"
 bar_command unmute-all-tabs "Unmute All Tabs" unmute
 expect '^browser: page [0-9]* audible [01] muted 0$' "Unmute All Tabs unmuted no tab"
-# A window that already fills its screen goes full screen at the size it has, as a tiled one does
-# under sway or Hyprland, so the UI can't wait for a resize to hear it (#1864). The headless sway
-# session's window fills its output already; under Xvfb, openbox's tiled case is a window
-# maximized to the screen, so there it's maximized first.
 if [ "${BROWSER_HEADLESS:-}" = xvfb ]; then
   send doubleclick 115 24
   expect '^browser: window maximized true$' "a double-click on the header didn't maximize the window"
@@ -1901,12 +1560,9 @@ bar_command exit Exit escape
 expect '^browser: window left full screen$' "Exit didn't take the window out of full screen"
 
 exec 3>&-
-# Chrome writes the trace before it quits, once every process has started tracing or 10 s have
-# passed, so a renderer that closed early can hold the quit that long.
 quit 30
 kill "$tls" 2> /dev/null || true
 tls=
-# Each example.com, example.org and DuckDuckGo page the launch loaded came from the run's server.
 examples=$(grep -E '^browser: loaded [0-9]+ https?://([a-z.]*example\.[a-z]+|duckduckgo\.com)/' "$log" |
   cut -d' ' -f4- | sort -u)
 [ -n "$examples" ] || fail "the launch loaded no example.com or example.org page"
@@ -1920,27 +1576,18 @@ echo "ok: the example.com, example.org and DuckDuckGo pages the launch loaded ca
 
 app_ms=$(sed -n 's/^browser: selected [0-9]* in \([0-9.]*\) ms$/\1/p' "$log" | summary)
 [ -s "$trace" ] || fail "the app didn't write its trace"
-# Without the format switch, as when Linux's process title garbled the app's switches (#605),
-# Chrome writes Perfetto's proto, its default.
 head -c 1 "$trace" | grep -q '[[{]' ||
   fail "the trace isn't JSON, so Chrome didn't get --enable-tracing-format=json"
 spans=$(python3 -I check/tab_switches.py "$trace")
 chrome_ms=$(echo "$spans" | grep -v incomplete | summary)
-# With more than latency, a trace whose buffer ran out may keep none, and the product's not at fault.
 if [ "$trace_categories" = latency ]; then
   [ -n "$chrome_ms" ] || fail "the trace has no finished tab switches"
 elif [ -z "$(echo "$spans" | grep -v incomplete | grep .)" ]; then
   chrome_ms=none
 fi
-# grep -c finds none in a run where no switch was cut off, and exits 1 then.
 chrome_ms="$chrome_ms, $(echo "$spans" | grep -c incomplete || true) incomplete, not counted"
-# With more than latency, the trace keeps the run's last part, where its buffer runs out, so the
-# switches before are left out of it.
 [ "$trace_categories" = latency ] || chrome_ms="$chrome_ms; with $trace_categories, $(echo "$spans" |
   grep -c . || true) of the $(grep -c '^browser: selected [0-9]* in ' "$log" || true) switches have a span"
-# A tab that let go of its page, unseen 2 hours, gets its page back once shown with its
-# sessionStorage, where a site keeps its sign-in, as Chrome's discarded tabs keep theirs (#1934).
-# Its cookies are its profile's, so only the storage could go.
 log="$out/tabs-sign-in.log"
 step=0
 rm -f "$saved" "$launch_frame"
@@ -1960,8 +1607,6 @@ else
   send key s
   expect "^browser: title $signed sign-in cookie kept storage kept, set\$" \
     "s in the session sign-in page didn't set its session cookie and sessionStorage"
-  # Another of the site's pages in front, then the driver makes the tabs 2 hours older, and a third
-  # shown checks for tabs unseen that long.
   for page in notes.txt notes.txt?again; do
     send key t cmd
     expect '^browser: command bar shown$' "⌘T didn't open the command bar"
@@ -1986,8 +1631,6 @@ else
   exec 3>&-
   quit
 fi
-# Whether what has the keyboard in Chromium's search engines page matches the selector $1, or is
-# in what does.
 settings_focus() {
   asked=$(grep -c '^cdp: focus-within ' "$cdp_log" || true)
   echo "focus-within chrome://settings/ $1" >&5
@@ -1997,7 +1640,6 @@ settings_focus() {
   done
   grep '^cdp: focus-within ' "$cdp_log" | tail -1 | grep -q ' yes$'
 }
-# Whether an element in the page matches the selector $1, shadow trees included.
 settings_has() {
   asked=$(grep -c '^cdp: has ' "$cdp_log" || true)
   echo "has chrome://settings/ $1" >&5
@@ -2007,8 +1649,6 @@ settings_has() {
   done
   grep '^cdp: has ' "$cdp_log" | tail -1 | grep -q ' yes$'
 }
-# Tab until $1 has the keyboard, failing with $2 after 80 presses: the page's every row has its
-# own buttons.
 tab_to() {
   for _ in $(seq 80); do
     settings_focus "$1" && return 0
@@ -2016,13 +1656,9 @@ tab_to() {
   done
   settings_focus "$1" || fail "$2 in 80 presses of Tab: $(grep '^cdp: focus-within ' "$cdp_log" | tail -1)"
 }
-# Shows Settings' General, where Settings opens on the section it showed last.
 settings_general() {
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings"
-  # Settings takes the pointer's scrolls once the window behind it has drawn as not the user's: on
-  # Wayland a scroll sent before that frame moved nothing (#3372). It's the last such line, as
-  # Settings may already have been in front.
   for _ in $(seq 100); do
     [ "$(grep '^browser: window [0-9]* drew main ' "$log" | tail -1 | sed 's/.* //')" = false ] && break
     sleep 0.1
@@ -2036,16 +1672,6 @@ settings_general() {
   fi
   settings_drew General
 }
-# A search's page has to commit for history to have it, and DuckDuckGo may never answer a runner
-# (#1875), so the steps that need one search the run's own server, in a launch of its own with a new
-# profile. The search for dogs above goes to DuckDuckGo, as the navigation's own line says
-# (searching in lib.sh), which needs no answer. This launch's DuckDuckGo is the run's own server too,
-# with the same page as the run's search. Settings' Search engine lists the engines Chrome
-# offers and the one it uses, so a site search the user adds is set as Chrome's users set it: Add on
-# Chromium's search engines page, from the bar's Site Search Settings, and Make default in its
-# menu. The page's controls are Chromium's WebUI, which takes keys through its shadow trees, so
-# check/cdp.py says which has the keyboard. The server's page puts the search in its title once it
-# has drawn.
 log="$out/tabs-search.log"
 cdp_log="$out/tabs-search-cdp.log"
 step=0
@@ -2072,8 +1698,6 @@ else
     "Site Search Settings didn't open Chromium's search engines page: $(grep '^browser: loaded' "$log" | tail -1)"
   tab_to '#addSearchEngine' "Tab didn't reach the site searches' Add"
   send key space
-  # The dialog's name field takes the keyboard as it opens. Its Add is disabled until Chrome has
-  # found all three fields valid, and Tab passes over it until then.
   for _ in $(seq 50); do
     settings_focus '#searchEngine' && break
     sleep 0.1
@@ -2090,8 +1714,6 @@ else
   ../tools/window-screenshot.sh "$pid" "$out/site-search-add.png" || fail "no window to capture"
   tab_to '#actionButton' "Tab didn't reach the dialog's Add, so Chrome didn't take the fields"
   send key space
-  # Chrome lists site searches by name, and a digit is before Arc's, so the run's is first, and its
-  # menu's first item is Make default.
   menu=".icon-more-vert[aria-label*=\"$engine\"]"
   tab_to "$menu" "Tab didn't reach the run's site search's menu"
   send key space
@@ -2102,18 +1724,13 @@ else
   settings_focus '#makeDefault' || fail "the run's site search's menu didn't reach Make default"
   ../tools/window-screenshot.sh "$pid" "$out/site-search-menu.png" || fail "no window to capture"
   send key space
-  # Chrome's default engine's menu has nothing to do, so the page disables it once Chrome says the
-  # run's site search is the default.
   for _ in $(seq 50); do
     settings_has "$menu[disabled]" && break
     sleep 0.1
   done
   settings_has "$menu[disabled]" ||
     fail "Make default didn't make the run's site search Chrome's default: its menu stayed enabled"
-  # Settings › General's Search engine shows it chosen, among the engines it offers.
   settings_general
-  # The row is named by the profile's number, which in_sight takes as it is, not as a pattern. Not
-  # $profile: the runs share one shell, and lib.sh's menus read that for the runs after this one.
   drawn 'search engine [0-9]*' > /dev/null || fail "Settings didn't draw the profile's Search engine"
   engine_profile=$(sed -n 's/^browser: settings search engine \([0-9]*\) at .*/\1/p' "$log" | tail -1)
   in_sight "search engine $engine_profile" ||
@@ -2137,9 +1754,6 @@ else
   expect "^browser: command bar go $dogs\$" \
     "↩ didn't search the run's engine: $(grep '^browser: command bar go' "$log" | tail -1)"
   await "^browser: title [0-9]* searched dogs\$" || fail "the run's search for dogs didn't draw"
-  # ⌥⌘⌫ takes the selected row out too, beside ⇧⌦, as Arc's does: here the search for dogs, typed
-  # before. Off the Mac it would be Ctrl+Alt+Backspace, which X11 can take to end the session, so
-  # there ⇧⌦ alone does (command_bar.rs).
   if [ "$(uname)" = Darwin ]; then
     remove="backspace alt cmd" removed=⌥⌘⌫
   else
@@ -2156,14 +1770,11 @@ else
   done
   send key $remove
   expect "^browser: command bar removes $dogs" "$removed didn't take the search for dogs out"
-  # Chrome says the page left the history, which the bar forgets what it learned of.
   expect '^browser: history deleted [1-9][0-9]* urls from profile [0-9]*$' \
     "Chrome didn't say $removed deleted the search for dogs from the history"
   expect '^browser: command bar suggestions "dog" in ' "the command bar didn't list its rows again after $removed"
   send key escape
   expect '^browser: command bar hidden$' "escape didn't close the command bar"
-  # And back: Search engine picks DuckDuckGo again, which the next search goes to. Its item is
-  # named as the default, as Page zoom's 100% is.
   settings_general
   in_sight "search engine $engine_profile" || fail "Settings didn't draw the profile's Search engine again"
   post clickkey $at
@@ -2186,7 +1797,6 @@ wait "$helper" 2>/dev/null || true
 helper=
 kill "$tls" 2> /dev/null || true
 tls=
-# What DuckDuckGo was asked in this launch, the run's server answered.
 searches=$(grep -E '^browser: loaded [0-9]+ https?://duckduckgo\.com/' "$log" | cut -d' ' -f4- | sort -u || true)
 while read -r url; do
   [ -n "$url" ] || continue
@@ -2195,36 +1805,20 @@ while read -r url; do
 done << EOF
 $searches
 EOF
-# Google's search, which the core adds once to each profile as a choice only (decision 2,
-# core/search_default.h), on a new profile of its own in three launches. Its first launch's search
-# engine step opens on DuckDuckGo, the default, so Return there sets nothing. Settings lists Google
-# last, with DuckDuckGo chosen; picking it there makes ↩ in ⌘T's bar search
-# https://www.google.com/search?q=… and nothing else of Google's, typing included, since the
-# engine has no suggest URL. A second launch picks DuckDuckGo again and deletes Google on
-# Chromium's search engines page, and a third finds it gone from Settings' list. Google's hosts go
-# to an https server of the run's own, as ranking.sh's GitHub does, which logs each request, so
-# nothing reaches Google and whatever the browser asks of it shows. The security components'
-# downloads from www.google.com, which come on their own, are off in these launches. An engine
-# built before the core added Google skips the step.
 if ! engine_has ../core/search_default.cc ../core/search.cc; then
   echo "skip: Google's search engine. The engine linked was built before the core offered it (core/search_default.cc)."
 else
   google_profile="$PWD/$out/google-profile"
   rm -rf "$google_profile" "$out/google-home"
-  # An empty home, so the first launch's import step finds no browser of the runner's.
   mkdir -p "$out/google-home"
-  # Its page, for any path, puts the search in its title once drawn, and names its own icon, so no
-  # /favicon.ico is asked.
   serve_tls google '<meta charset=utf-8><link rel=icon href="data:,"><title>loading</title><script>
 requestAnimationFrame(() => setTimeout(() => document.title = "google " +
   new URLSearchParams(location.search).get("q")));</script>' www.google.com google.com '*.google.com'
   google_key=$tls_key
   google_rules=$tls_rules
-  # The engines Settings' Search engine lists, as it last showed them.
   engines_listed() {
     grep '^browser: menu shown ' "$log" | tail -1 | sed 's/^browser: menu shown //'
   }
-  # Opens Settings' General and the profile's Search engine there, setting $engine_profile.
   engines_menu() {
     settings_general
     drawn 'search engine [0-9]*' > /dev/null || fail "Google: Settings didn't draw the profile's Search engine"
@@ -2234,14 +1828,12 @@ requestAnimationFrame(() => setTimeout(() => document.title = "google " +
     post clickkey $at
     expect '^browser: menu shown ' "Google: the profile's Search engine didn't open its engines"
   }
-  # The engines listed have no Google, or fail with $1.
   no_google() {
     case ", $(engines_listed)," in
       *", Google,"* | *", Google (checked),"*) fail "$1: $(engines_listed)" ;;
     esac
   }
 
-  # The first launch: the onboarding, Settings' list and a search.
   log="$out/tabs-google.log"
   step=0
   BROWSER_ONBOARDING=light BROWSER_IMPORT_HOME="$(app_path "$PWD/$out/google-home")" \
@@ -2251,8 +1843,6 @@ requestAnimationFrame(() => setTimeout(() => document.title = "google " +
   pid=$!
   exec 3> "$out/drive"
   await '^browser: onboarding started$' || fail "Google: the new profile's first launch didn't play the onboarding"
-  # Through each step the way that takes nothing it offers, as count.sh goes; the card asks no
-  # engine, so none is set before Settings' list is read.
   walk_steps "" "Google: "
   ! grep -q '^browser: profile [0-9]* searches with ' "$log" ||
     fail "Google: the onboarding set an engine: $(grep '^browser: profile [0-9]* searches with ' "$log" | tail -1)"
@@ -2284,13 +1874,11 @@ requestAnimationFrame(() => setTimeout(() => document.title = "google " +
   await '^browser: title [0-9]* google pelicans$' ||
     fail "Google: the search didn't draw the run's page for www.google.com: $(grep '^browser: page [0-9]* trouble' "$log" | tail -1) $(grep -v '^google: ' "$out/google-tls.log" | tail -3)"
   google_tab=$(sed -n 's/^browser: title \([0-9]*\) google pelicans$/\1/p' "$log" | tail -1)
-  # Closed, so the next launches bring back no tab of Google's that would ask it again.
   send key w cmd
   expect "^browser: tab $google_tab closed\$" "Google: ⌘W didn't close the search's tab"
   exec 3>&-
   quit
 
-  # The second launch: DuckDuckGo again, and Google deleted on Chromium's search engines page.
   log="$out/tabs-google-delete.log"
   cdp_log="$out/tabs-google-cdp.log"
   step=0
@@ -2315,9 +1903,6 @@ requestAnimationFrame(() => setTimeout(() => document.title = "google " +
     bar_command site-search-settings "Site Search Settings" "site search"
     expect '^browser: loaded [0-9]* chrome://settings/searchEngines$' \
       "Google: Site Search Settings didn't open Chromium's search engines page: $(grep '^browser: loaded' "$log" | tail -1)"
-    # Its menu's label is "… Google", where the site searches the core adds name Google Drive and
-    # the like. Site searches past the first few are in a collapsed list, which Tab reaches as its
-    # expand button first.
     menu='.icon-more-vert[aria-label$=Google]'
     found=
     for _ in $(seq 200); do
@@ -2328,7 +1913,6 @@ requestAnimationFrame(() => setTimeout(() => document.title = "google " +
     [ -n "$found" ] ||
       fail "Google: Tab didn't reach Google's menu on Chromium's search engines page in 200 presses: $(grep '^cdp: focus-within ' "$cdp_log" | tail -1)"
     send key space
-    # Chrome's menu has Delete, or Delete among Edit and Turn off where its newer page is on.
     for _ in $(seq 10); do
       settings_focus '#delete,#deleteOption' && break
       send key down
@@ -2351,7 +1935,6 @@ requestAnimationFrame(() => setTimeout(() => document.title = "google " +
     exec 3>&-
     quit
 
-    # The third launch: Google stays gone, never added again.
     log="$out/tabs-google-gone.log"
     step=0
     BROWSER_PROFILE_DIR="$(app_path "$google_profile")" BROWSER_DRIVE=1 "$browser" \
@@ -2361,9 +1944,6 @@ requestAnimationFrame(() => setTimeout(() => document.title = "google " +
     exec 3> "$out/drive"
     await '^browser: restored in ' || fail "Google: the third launch didn't bring the Spaces back"
     await '^browser: UI shown at ' || fail "Google: the third launch didn't show its UI"
-    # The page first, as in the second launch: Settings shown while another app is in front, as a
-    # relaunch on Windows finds the runner's console, stays behind the browser window that the
-    # first press brings in front, and its click lands in the page.
     await '^browser: title [0-9]* searched nothing$' || fail "Google: the third launch didn't bring the run's page back"
     send click $page_point
     if [ "$active" != 1 ]; then
@@ -2389,31 +1969,19 @@ requestAnimationFrame(() => setTimeout(() => document.title = "google " +
   helper=
   kill "$tls" 2> /dev/null || true
   tls=
-  # The whole step asked Google's hosts for the search alone: no suggestion as "pelicans" was
-  # typed, nothing on a launch, nothing from Chromium's page.
   requests=$(grep '^google: ' "$out/google-tls.log" || true)
   [ "$requests" = "google: GET https://www.google.com/search?q=pelicans" ] ||
     fail "Google: its hosts were asked for more than the search, or not for it: $(printf '%s' "$requests" | tr '\n' ';')"
   echo "ok: Google's search engine, on a new profile: the first launch, through its onboarding, opens on DuckDuckGo, Settings lists Google last with DuckDuckGo chosen, its pick searches https://www.google.com/search?q=… and asks Google for nothing else, and once Chromium's search engines page deletes it a relaunch doesn't bring it back. Windows: $out/search-engine-google.png, $out/search-engine-google-delete.png"
 fi
-# Sort Today Tabs by Site, from the command bar, puts the served page's tabs together at each
-# site's first tab's place, 127.0.0.1 and localhost being two sites of one server, records the rows
-# sliding there, light and dark, and the Tabs menu shows it dimmed once they're together, as does
-# the line over Today's menu, which leads with it and Clear Today. ⌘Z and ⇧⌘Z take it back and do
-# it again, and the core keeps the sorted order across a quit (#2344).
-# The URL of tab $1, as the app last heard it.
 url_of() {
   grep "^browser: page $1 back " "$log" | tail -1 | sed 's/.* //'
 }
-# The Tabs menu lists Sort Today Tabs by Site, dimmed if $1 is "(disabled)".
 sort_item() {
   send menubar Tabs
   expect "^browser: menu bar Tabs: .*, Sort Today Tabs by Site$1, " \
     "the Tabs menu's Sort Today Tabs by Site wasn't ${2:-there}"
 }
-# A right-click on the gap over Today, under the Space's name with no pinned tab, shows Sort Today
-# Tabs by Site, dimmed if $1 is "(disabled)", and Clear Today over the empty space's menu, captured
-# in $2.png, which escape closes.
 divider_menu() {
   post rightclick 60 $((86 + 42 + 3))
   expect "^browser: menu shown $(cased "Sort Today Tabs by Site$1, Clear Today, New Tab, New Folder…"), " \
@@ -2423,20 +1991,15 @@ divider_menu() {
   send key escape
   expect '^browser: menu closed$' "escape didn't close the line over Today's menu"
 }
-# Waits for Today as $1, with $s3 still shown, $2 saying what went wrong. A sort and its undo and
-# redo move rows but never the tab shown, which logs no new selected line, so that one is read.
 expect_order() {
   expect "^browser: today $1\$" "$2: Today is \"$(today)\", not \"$1\""
   [ "$(grep '^browser: selected ' "$log" | tail -1 | cut -d' ' -f3)" = "$s3" ] ||
     fail "$2: tab $s3 isn't shown: $(grep '^browser: selected ' "$log" | tail -1)"
 }
-# Sorts with the command bar in appearance $1, recording the rows sliding, and captures the window
-# and, on the Mac, the Tabs menu open with the command dimmed.
 sort_in() {
   send menu "Appearance › $1"
   scheme=$(echo "$1" | tr A-Z a-z)
   expect "^browser: appearance $scheme\$" "View › Appearance › $1 didn't change the appearance"
-  # Read, not waited for: the appearance changes nothing in Today, which logs no new line.
   [ "$(today)" = "$before" ] ||
     fail "before Sort Today Tabs by Site, $scheme: Today is \"$(today)\", not \"$before\""
   sort_item "" "offered with the sites apart"
@@ -2473,7 +2036,6 @@ if [ "$active" != 1 ]; then
   echo "skip: Sort Today Tabs by Site. Browser wasn't the active app, so the page ignored the click."
   sorted=skipped
 else
-  # New tabs open at the top, so Today reads 127.0.0.1, localhost, 127.0.0.1, localhost, 127.0.0.1.
   for page in "http://localhost:$port/notes.txt" "${site}notes.txt?again" \
     "http://localhost:$port/notes.txt?2" "${site}notes.txt?3"; do
     send key t cmd

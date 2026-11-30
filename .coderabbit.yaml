@@ -1,8 +1,4 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# The review bot is a second reader on the PRs that ask for one, and advisory only: the owner and
-# the integrator decide what merges. PRs here merge minutes after they're ready, so reviewing every
-# PR would read most of them after they've landed; a lane adds `review:bot` where a reader is worth
-# it, a draft included.
 tone_instructions: >-
   Plain, short findings. Each names the concrete failure: the input or state, then the wrong
   result. No praise, no nits a formatter catches, no retelling of the diff.
@@ -11,22 +7,14 @@ reviews:
   profile: chill
 
   auto_review:
-    # With automatic reviews off, a positive label match is what starts one.
     enabled: false
     labels: ["review:bot"]
     drafts: true
-    # Core changes merge into a batch branch before main, so a PR into one is read too.
     base_branches: ["^engine-build/batch-"]
-    # Every lane pushes as one account, and the bot allows about one review an hour per account,
-    # so the whole fleet shares it: a push to a labelled PR mustn't spend it on a re-review.
     auto_incremental_review: false
 
-  # Nothing of the bot's own goes into a PR: authorship here is human only and every commit is
-  # signed off, so it writes no description, title, label, reviewer or commit.
   high_level_summary: false
   high_level_summary_in_walkthrough: false
-  # A title or description that holds its placeholder is rewritten even with the summary off,
-  # and the defaults are words a PR here could hold, so these are words nobody writes.
   auto_title_placeholder: "@coderabbitai never-write-the-title"
   high_level_summary_placeholder: "@coderabbitai never-write-the-description"
   auto_apply_labels: false
@@ -45,15 +33,12 @@ reviews:
     resolve_merge_conflict:
       enabled: false
 
-  # Advisory: it never approves, requests changes or fails a status.
   auto_approvals:
     enabled: false
     allow_author_approval: false
     approve_on_skipped_review: false
   fail_commit_status: false
 
-  # Quiet: its notes on reviews it skipped were most of its comments here before this file, and
-  # the walkthrough's extras retell what the diff and the PR body already say.
   review_status: false
   review_info: false
   in_progress_fortune: false
@@ -65,12 +50,9 @@ reviews:
   related_issues: false
   related_prs: false
   enable_prompt_for_ai_agents: false
-  # Classifying an outside contributor's PR is a reply to them, which is the owner's.
   slop_detection:
     enabled: false
 
-  # What it can't read usefully. A patch file's diff is a diff of a diff, against a tree the bot
-  # hasn't checked out; the rest is binary, a lock, someone else's code or recorded data.
   path_filters:
     - "!app/patches/**"
     - "!engine/patches/**"
@@ -93,7 +75,6 @@ reviews:
     - "!app/src/import/fixture-cra/**"
 
   pre_merge_checks:
-    # The generic description and linked-issue checks would restate the custom checks below.
     description:
       mode: "off"
     issue_assessment:
@@ -165,7 +146,6 @@ reviews:
         runs it starts or cancels.
 
   tools:
-    # Prose and YAML style linters: the docs and workflows keep their own style.
     languagetool:
       enabled: false
     markdownlint:
@@ -174,13 +154,11 @@ reviews:
       enabled: false
 
 chat:
-  # Replies to outside users are the owner's, so it answers only when asked, and only to them.
   auto_reply: false
   allow_non_org_members: false
   art: false
 
 issue_enrichment:
-  # Issues come from outside reporters too; it writes nothing on them.
   auto_enrich:
     enabled: false
   planning:

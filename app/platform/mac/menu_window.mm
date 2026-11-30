@@ -1,10 +1,3 @@
-// ilo's own context menu's window (app/src/menu.rs). GPUI draws the menu in a window of its own,
-// as nothing can draw over the page's native view, which goes over the browser window as its
-// child and takes the keyboard while it shows, as the command bar does (AGENTS.md › Over the
-// page). The menu sees every pointer event in the app first, so a press outside only closes it,
-// the click going no further, but for a right press, which goes on and opens the menu of what
-// it's on in its place (menu.rs has the rule).
-
 #import <Cocoa/Cocoa.h>
 
 #include <initializer_list>
@@ -12,7 +5,6 @@
 
 #include "menu_window.h"
 
-// host.mm's, for the levels and title bar its overlays have.
 void HostAddOver(NSWindow* parent, NSWindow* child);
 void HostMakeOverlay(NSWindow* window);
 NSView* HostRevealView(void* ui_view);
@@ -21,32 +13,22 @@ namespace {
 
 NSWindow* g_window;
 NSView* g_view;
-// The window's material under the open panels and not the room round them, which the UI draws
-// their shadows in (#4090).
 NSVisualEffectView* g_glass;
 bool (*g_pointer)(int, double, double);
 void (*g_dismissed)(void);
 bool (*g_undo)(void);
 bool (*g_choose)(const char*);
 bool g_shown;
-// Where the menu's window goes, on screen, which the pointer is measured from before it's there.
 NSRect g_frame;
-// The browser window the menu is over, and the window it's the child of: that one, or its
-// reveal's panel.
 NSWindow* g_browser_window;
 NSWindow* g_parent;
-// The window that had the keyboard, which gets it back unless the user went to another.
 __weak NSWindow* g_had_keyboard;
 bool g_give_back;
-// Bumped by each show and hide, so a show posted before a hide doesn't put the menu back.
 unsigned g_showing;
-// The button whose press the menu took, or -1. A press outside closes the menu and goes no
-// further, and the menu is hidden by the time that button comes up.
 NSInteger g_press_taken = -1;
 
 enum Pointer { kMoved, kPressed, kRightPressed, kReleased, kScrolled };
 
-// The view's own coordinates for a point |x|, |y| from its top left.
 NSPoint InView(NSView* view, double x, double y) {
   return NSMakePoint(x, view.flipped ? y : NSHeight(view.bounds) - y);
 }
@@ -61,17 +43,12 @@ NSPoint FromScreen(NSView* view, NSPoint screen) {
   return NSMakePoint(in_view.x, view.flipped ? in_view.y : NSHeight(view.bounds) - in_view.y);
 }
 
-// What the menu's coordinates are from: the browser window's content or the reveal's panel.
 NSView* PlacedIn(void* ui_view, bool in_reveal) {
   NSView* ui = (__bridge NSView*)ui_view;
   NSView* reveal = in_reveal ? HostRevealView(ui_view) : nil;
   return reveal ?: ui.window.contentView;
 }
 
-// Takes the window off screen and out of every window's children, at the normal level and with no
-// glass. A window still listing it as a child would order it in again with itself, and a window
-// ordered in after its hide showed an empty plate of glass at the raised level, over other apps'
-// windows too, until the app quit (#4506).
 void TakeOff() {
   for (NSWindow* window in NSApp.windows) {
     if ([window.childWindows containsObject:g_window]) {
@@ -83,7 +60,6 @@ void TakeOff() {
   g_glass.hidden = YES;
 }
 
-// Whatever ordered the hidden window in again, it goes. check.sh reads the line.
 void TakeOffIfBack(const char* when) {
   if (g_shown || !g_window.visible) {
     return;
@@ -92,7 +68,6 @@ void TakeOffIfBack(const char* when) {
   TakeOff();
 }
 
-// The user left the menu. Posted: the UI may be handling what made them leave.
 void Dismiss(bool give_back) {
   if (!g_shown) {
     return;
@@ -107,8 +82,6 @@ void Dismiss(bool give_back) {
 
 NSEvent* Track(NSEvent* event) {
   if (!g_shown) {
-    // The rest of a click whose press the menu took goes no further either: a page that heard
-    // the release, or the drag before it, would have half of the click that closed the menu.
     switch (event.type) {
       case NSEventTypeLeftMouseDown:
       case NSEventTypeRightMouseDown:
@@ -136,11 +109,8 @@ NSEvent* Track(NSEvent* event) {
     return event;
   }
   if (event.type == NSEventTypeKeyDown) {
-    // The menu shows shortcuts but doesn't run them: one closes it, and goes no further, as it
-    // was typed at the menu.
     const NSEventModifierFlags flags = event.modifierFlags;
     if (flags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) {
-      // ⌘Z undoes the reorder the menu made, if it made one, and the menu stays.
       const NSEventModifierFlags held = flags & NSEventModifierFlagDeviceIndependentFlagsMask;
       if (held == NSEventModifierFlagCommand && [event.charactersIgnoringModifiers isEqual:@"z"] &&
           g_undo && g_undo()) {
@@ -189,7 +159,7 @@ NSEvent* Track(NSEvent* event) {
   return taken ? nil : event;
 }
 
-}  // namespace
+}
 
 bool HostIsMenuWindow(NSWindow* window) {
   return window && window == g_window;
@@ -209,14 +179,8 @@ void host_add_menu_window(void* view,
   g_dismissed = dismissed;
   g_choose = choose;
   HostMakeOverlay(g_window);
-  // Borderless, as GPUI made it titled, whose edge AppKit draws as a light line along the top of
-  // the whole window, which reaches past the panels for their shadows (#643). The UI draws the
-  // panels' shadows, inside the window.
   g_window.styleMask = NSWindowStyleMaskBorderless;
   g_window.hasShadow = NO;
-  // One glass with the window, as under the overlays (host.mm): the HUD window's material under
-  // the UI's fill at the transparency level. AppKit makes it opaque with Reduce Transparency or
-  // Increase Contrast. Hidden until the UI says where the panels are.
   g_glass = [[NSVisualEffectView alloc] initWithFrame:g_view.frame];
   g_glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   g_glass.blendingMode = NSVisualEffectBlendingModeBehindWindow;
@@ -233,7 +197,6 @@ void host_add_menu_window(void* view,
     return Track(event);
   }];
   NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
-  // AppKit says when the window comes on screen, whatever put it there.
   [center addObserverForName:NSWindowDidChangeOcclusionStateNotification
                       object:g_window
                        queue:nil
@@ -246,8 +209,6 @@ void host_add_menu_window(void* view,
                   usingBlock:^(NSNotification*) {
                     Dismiss(false);
                   }];
-  // Chromium makes its window key by itself, such as when a page commits; that isn't the user
-  // leaving, so the menu takes the keyboard back. Another window is.
   [center addObserverForName:NSWindowDidBecomeKeyNotification
                       object:nil
                        queue:nil
@@ -256,8 +217,6 @@ void host_add_menu_window(void* view,
                     if (!g_shown || window == g_window) {
                       return;
                     }
-                    // A tab's dialog is its browser window's too, such as Chrome's warning
-                    // showing under the menu (#3209).
                     const bool tab_dialog =
                         window.parentWindow == g_browser_window &&
                         [window isKindOfClass:NSClassFromString(@"NativeWidgetMacNSWindow")];
@@ -267,7 +226,6 @@ void host_add_menu_window(void* view,
                       Dismiss(false);
                     }
                   }];
-  // The menu stays where it opened, so it closes when its window changes under it.
   for (NSNotificationName name : {NSWindowWillStartLiveResizeNotification,
                                   NSWindowDidResizeNotification, NSWindowDidMoveNotification,
                                   NSWindowWillEnterFullScreenNotification,
@@ -306,11 +264,8 @@ void host_show_menu_window(void* ui_view,
   const NSPoint origin = ToScreen(in, left, top);
   const NSRect frame = NSMakeRect(origin.x, origin.y - height, width, height);
   g_frame = frame;
-  // The press that opened it, for how long it took.
   NSEvent* press = NSApp.currentEvent;
   const unsigned showing = ++g_showing;
-  // It goes on screen once it has drawn this menu, which it can't while the UI is still handling
-  // the click that opened it. Until then it holds the last menu it drew.
   dispatch_async(dispatch_get_main_queue(), ^{
     if (showing != g_showing) {
       return;
@@ -321,14 +276,11 @@ void host_show_menu_window(void* ui_view,
     if (g_window.parentWindow != g_parent) {
       [g_window.parentWindow removeChildWindow:g_window];
       HostAddOver(g_parent, g_window);
-      // Over an overlay, such as the command bar, which isn't the main window but is a level
-      // above the normal one, it goes at the overlay's level.
       if (g_window.level < g_parent.level) {
         g_window.level = g_parent.level;
       }
     }
     [g_window makeKeyAndOrderFront:nil];
-    // check.sh reads these lines.
     fprintf(stderr, "browser: menu window at %.0f,%.0f %.0fx%.0f\n", left, top, width, height);
     if (press) {
       const double ms = (NSProcessInfo.processInfo.systemUptime - press.timestamp) * 1000;
@@ -350,8 +302,6 @@ void host_set_menu_glass(const double* panels, size_t count, bool light) {
     const double* at = &panels[5 * index];
     shapes.push_back({NSMakeRect(at[0], at[1], at[2], at[3]), at[4]});
   }
-  // At the size the window is going to, from its top left as the UI measures, so it lines up
-  // with the panels once the window has moved there.
   NSImage* mask = [NSImage imageWithSize:g_frame.size
                                  flipped:YES
                           drawingHandler:^BOOL(NSRect) {
@@ -365,7 +315,6 @@ void host_set_menu_glass(const double* panels, size_t count, bool light) {
                           }];
   mask.resizingMode = NSImageResizingModeStretch;
   g_glass.maskImage = mask;
-  // The window's look, which the UI's fill over it is drawn for, as its material's (host.mm).
   g_glass.appearance =
       [NSAppearance appearanceNamed:light ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
   g_glass.hidden = count == 0;
@@ -378,7 +327,6 @@ void host_hide_menu_window(void) {
   g_shown = false;
   ++g_showing;
   TakeOff();
-  // Once what's handling the close has run, such as a parent's ordering in.
   dispatch_async(dispatch_get_main_queue(), ^{
     TakeOffIfBack("after its hide");
   });

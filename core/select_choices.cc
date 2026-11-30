@@ -14,7 +14,7 @@ bool IsRole(const base::DictValue& node, std::string_view role) {
   return value && *value == role;
 }
 
-}  // namespace
+}
 
 std::map<std::string, std::vector<std::string>> SelectChoices(const base::ListValue& nodes) {
   std::map<std::string, const base::DictValue*> by_id;
@@ -27,7 +27,6 @@ std::map<std::string, std::vector<std::string>> SelectChoices(const base::ListVa
   }
   std::map<std::string, std::vector<std::string>> choices;
   for (const base::Value& node : nodes) {
-    // Chromium gives a select's options a popup of their own, which no other field has.
     const base::DictValue* popup = node.GetIfDict();
     const std::string* select = popup ? popup->FindString("parentId") : nullptr;
     if (!select || !IsRole(*popup, "MenuListPopup")) {
@@ -60,4 +59,4 @@ std::map<std::string, std::vector<std::string>> SelectChoices(const base::ListVa
   return choices;
 }
 
-}  // namespace browser_core
+}

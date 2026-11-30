@@ -1,7 +1,3 @@
-//! A kept task's card across a quit (#4090): what its Done writes to the card's folder, the
-//! picture only one an agent could have had, and each way the card goes. On the stand-in assistant
-//! and a profile folder of the tests' own.
-
 use std::sync::Arc;
 
 use gpui::RenderImage;
@@ -11,13 +7,11 @@ use super::past::opens_a_page;
 use super::*;
 use crate::agents::kept::cards::{self, CardId};
 
-/// A made-up picture, 2 by 2 pixels.
 pub(super) fn picture() -> Arc<RenderImage> {
     let pixels = RgbaImage::from_pixel(2, 2, image::Rgba([40, 80, 120, 255]));
     Arc::new(RenderImage::new(vec![Frame::new(pixels)]))
 }
 
-/// The task's agent opens a page: the tab.
 pub(super) fn last_page(run: &Run, agent: &str, cx: &mut TestAppContext) -> u64 {
     let space = opens_a_page(&run.agents, agent, cx);
     let tabs = run.browser.tabs.borrow();
@@ -28,7 +22,6 @@ pub(super) fn last_page(run: &Run, agent: &str, cx: &mut TestAppContext) -> u64 
         .0
 }
 
-/// The task's conversation took a picture of `tab`: `picture`, or none if it couldn't be given.
 pub(super) fn pictured(
     run: &Run,
     agent: &str,
@@ -53,13 +46,11 @@ fn card_id(run: &Run, agent: &str, cx: &mut TestAppContext) -> CardId {
     })
 }
 
-/// What the task's card folder holds, once what was asked of it is done.
 fn card(run: &Run, agent: &str, cx: &mut TestAppContext) -> cards::Card {
     cx.run_until_parked();
     cards::read(&root(run), &card_id(run, agent, cx))
 }
 
-/// The task's kept log as its card folder holds it, once what was asked of it is done.
 fn kept_log(
     run: &Run,
     agent: &str,
@@ -73,7 +64,6 @@ fn size(card: &cards::Card) -> Option<(u32, u32)> {
     (card.picture.as_ref()).map(|picture| (picture.width, picture.height))
 }
 
-/// A task started, at work on a page of its own.
 fn at_work(run: &Run, at: usize, cx: &mut TestAppContext) -> (String, u64) {
     let agent = run.start(Cli::Claude, cx);
     run.ran(at);
@@ -81,9 +71,6 @@ fn at_work(run: &Run, at: usize, cx: &mut TestAppContext) -> (String, u64) {
     (agent, tab)
 }
 
-/// A kept task's Done writes its card: the line its card shows and the last picture its
-/// conversation took of its last page, under an id of the card's own that the file of kept tasks
-/// holds. The line is in the card's folder alone: no other file under the profile has it.
 #[gpui::test]
 fn a_done_kept_task_keeps_its_line_and_its_last_pages_picture(cx: &mut TestAppContext) {
     let run = Run::new("card", cx);
@@ -103,7 +90,6 @@ fn a_done_kept_task_keeps_its_line_and_its_last_pages_picture(cx: &mut TestAppCo
     }
 }
 
-/// A conversation shown with no picture taken keeps the line alone.
 #[gpui::test]
 fn a_task_with_no_picture_keeps_its_line_alone(cx: &mut TestAppContext) {
     let run = Run::new("card-line", cx);
@@ -114,8 +100,6 @@ fn a_task_with_no_picture_keeps_its_line_alone(cx: &mut TestAppContext) {
     assert_eq!(card.picture, None);
 }
 
-/// The last picture is the card's: one after it that couldn't have been given to an agent leaves
-/// the card none, never the one before; and a picture of another page is never a card's.
 #[gpui::test]
 fn a_card_keeps_no_older_picture_nor_another_pages(cx: &mut TestAppContext) {
     let run = Run::new("card-later", cx);
@@ -133,8 +117,6 @@ fn a_card_keeps_no_older_picture_nor_another_pages(cx: &mut TestAppContext) {
     assert!(card.line.is_some());
 }
 
-/// A card goes with its task: deleted from the Archive, removed from Settings, with Remove All
-/// and with its profile. Each of its files goes, and the file of kept tasks no longer has its id.
 #[gpui::test]
 fn a_card_goes_with_its_task_and_remove_all_leaves_none(cx: &mut TestAppContext) {
     let run = Run::new("card-out", cx);
@@ -187,9 +169,6 @@ fn a_card_goes_with_its_task_and_remove_all_leaves_none(cx: &mut TestAppContext)
     assert!(!root(&run).exists());
 }
 
-/// Library › Threads' Clear for a profile: each finished thread asked in it loses its kept
-/// conversation and its card, its log and transcript with it, and the file of ids no longer names
-/// it. Another profile's keep theirs, as does one still at work (#4537).
 #[gpui::test]
 fn clearing_a_profiles_threads_removes_their_kept_files(cx: &mut TestAppContext) {
     let run = Run::new("card-clear", cx);
@@ -243,9 +222,6 @@ fn clearing_a_profiles_threads_removes_their_kept_files(cx: &mut TestAppContext)
     assert!(held, "a thread at work lost its conversation");
 }
 
-/// At the Done, a picture is written only if its page could still be kept: one taken before the
-/// user held the page keeps none, and a later Done after the user held it takes out the one an
-/// earlier Done wrote.
 #[gpui::test]
 fn a_page_held_since_its_picture_keeps_none_at_the_done(cx: &mut TestAppContext) {
     let run = Run::new("card-held", cx);
@@ -265,7 +241,6 @@ fn a_page_held_since_its_picture_keeps_none_at_the_done(cx: &mut TestAppContext)
     assert!(held.line.is_some());
     assert_eq!(held.picture, None);
 
-    // On a run of its own, as the stand-in browser gives every opened page the same tab.
     let run = Run::new("card-held-again", cx);
     let (other, tab) = at_work(&run, 1, cx);
     pictured(&run, &other, tab, Some(picture()), cx);
@@ -285,9 +260,6 @@ fn a_page_held_since_its_picture_keeps_none_at_the_done(cx: &mut TestAppContext)
     assert_eq!(after.picture, None);
 }
 
-/// Deleted from the Archive, a thread has no row, and nothing of its card is written then or
-/// while it has none; its card stays while ⌘Z can bring it back, and goes when the thread goes
-/// for good, in this run or at the next launch.
 #[gpui::test]
 fn a_deleted_threads_card_goes_when_the_thread_goes_for_good(cx: &mut TestAppContext) {
     let run = Run::new("card-deleted", cx);
@@ -298,7 +270,6 @@ fn a_deleted_threads_card_goes_when_the_thread_goes_for_good(cx: &mut TestAppCon
         run.finish(&agent, cx);
         let id = card_id(&run, &agent, cx);
         cx.run_until_parked();
-        // So a write at the Delete shows.
         cards::write(
             &root(&run),
             &id,
@@ -328,8 +299,6 @@ fn a_deleted_threads_card_goes_when_the_thread_goes_for_good(cx: &mut TestAppCon
     assert!(!root(&next).join(quit.1.as_str()).exists());
 }
 
-/// The next launch takes out a card whose task is gone and keeps the one a kept task holds; with
-/// no kept task at all, it takes out every card.
 #[gpui::test]
 fn the_launch_takes_a_card_no_kept_task_holds(cx: &mut TestAppContext) {
     let run = Run::new("card-sweep", cx);
@@ -359,11 +328,6 @@ fn the_launch_takes_a_card_no_kept_task_holds(cx: &mut TestAppContext) {
     assert!(!root(&last).exists());
 }
 
-/// A picture is one an agent could have had only while no one holds its page and since the last
-/// new document after anyone did: not while the user holds it, nor after they let go until a load
-/// of a new document, which a same-document navigation isn't; not once an agent typed into it
-/// what may not be shown, until the same, by the tool or a step of run_steps, though what may be
-/// shown, a choice or a key keeps it; and never at a fenced site.
 #[gpui::test]
 fn a_picture_is_kept_only_while_an_agent_could_have_had_it(cx: &mut TestAppContext) {
     let run = Run::new("card-rules", cx);
@@ -397,8 +361,6 @@ fn a_picture_is_kept_only_while_an_agent_could_have_had_it(cx: &mut TestAppConte
     new_document("https://www.example.com/seats", cx);
     assert!(keeps(cx));
 
-    // The core answers each act with the page's tree: a field anything typed in may show, as the
-    // core says it's no secret and wasn't filled for the user, and one whose name says it's one.
     let answered = |cx: &mut TestAppContext| {
         let tree = json!({ "nodes": [
             { "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Seats" },
@@ -419,7 +381,6 @@ fn a_picture_is_kept_only_while_an_agent_could_have_had_it(cx: &mut TestAppConte
         cx.run_until_parked();
         answered(cx);
     };
-    // The page it opened.
     answered(cx);
     act("snapshot", json!({ "tab": tab }), cx);
     act("type", json!({ "tab": tab, "ref": "e1", "text": "4" }), cx);
@@ -438,7 +399,6 @@ fn a_picture_is_kept_only_while_an_agent_could_have_had_it(cx: &mut TestAppConte
     assert!(!keeps(cx));
     new_document("https://www.example.com/paid", cx);
     assert!(keeps(cx));
-    // A step of run_steps marks as the tool alone does.
     act("snapshot", json!({ "tab": tab }), cx);
     let typed = json!({ "action": "type", "ref": "e2", "text": "4242" });
     act("run_steps", json!({ "tab": tab, "steps": [typed] }), cx);
@@ -450,9 +410,6 @@ fn a_picture_is_kept_only_while_an_agent_could_have_had_it(cx: &mut TestAppConte
     assert!(!keeps(cx));
 }
 
-/// A kept task's Done writes its log beside its line: the user's message first, the stretch's
-/// head, the page it worked on and the answer with the time it finished, in the card's folder
-/// alone. Remove All takes it with the card.
 #[gpui::test]
 fn a_done_kept_task_keeps_its_log_and_remove_all_takes_it(cx: &mut TestAppContext) {
     use crate::agents::kept::log::Record;
@@ -493,8 +450,6 @@ fn a_done_kept_task_keeps_its_log_and_remove_all_takes_it(cx: &mut TestAppContex
     assert!(!file.exists());
 }
 
-/// A kept log keeps each page by the title its steps saw, not the title its tab has at Done: a
-/// tab that went on to another page doesn't name the pages before by the last one.
 #[gpui::test]
 fn a_kept_log_keeps_each_page_by_the_title_its_steps_saw(cx: &mut TestAppContext) {
     use crate::agents::kept::log::Record;
@@ -529,8 +484,6 @@ fn a_kept_log_keeps_each_page_by_the_title_its_steps_saw(cx: &mut TestAppContext
     assert_eq!(pages, ["Shop", "Slow page"], "{log:?}");
 }
 
-/// A page the agent was kept from, a site the user put off limits, keeps its site alone in the
-/// log, never its title, and a step on it the product's own words for its kind.
 #[gpui::test]
 fn a_page_off_limits_keeps_its_site_alone_in_the_log(cx: &mut TestAppContext) {
     use crate::agents::kept::log::Record;
@@ -564,8 +517,6 @@ fn a_page_off_limits_keeps_its_site_alone_in_the_log(cx: &mut TestAppContext) {
 
 mod typed;
 
-/// A working thread archived is stopped first, with nothing asked, and ⌘Z's Restore brings it
-/// back stopped, in its place among the threads (#4535).
 #[gpui::test]
 fn an_archived_working_thread_comes_back_stopped_in_its_place(cx: &mut TestAppContext) {
     let run = Run::new("card-archived-working", cx);

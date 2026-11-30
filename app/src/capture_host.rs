@@ -1,12 +1,6 @@
-//! The capture's host: screenshots and recordings of pages, where they're kept, and the elements
-//! and pictures the core takes of a page.
-
 use super::*;
 
-/// Capture's requests, as calls to the core, to the host's window for capture mode and to the
-/// system, over the window in front (`front`).
 pub(crate) struct CaptureHost {
-    /// The toast's view, which its Share button's menu shows from.
     pub(crate) toast: Rc<ToastHost>,
 }
 
@@ -71,9 +65,7 @@ impl capture::Host for CaptureHost {
 
     fn save_to_library(&self, png: &[u8]) {
         let (name, png) = (capture_name(), png.to_vec());
-        // After the update under way, which the capture's menu is in.
         update_app_later(move |cx| {
-            // A picture of a whole screen is megabytes, too many to write on the main thread.
             let saved = cx.background_spawn(async move { save_capture(&name, &png) });
             cx.spawn(async move |cx| {
                 if saved.await {
@@ -113,7 +105,6 @@ impl capture::Host for CaptureHost {
             return;
         };
         update_app_later(move |cx| {
-            // It reads the disk, so off the main thread.
             let listed = cx.background_spawn(async move { browser::boards::list(&folder) });
             cx.spawn(async move |cx| {
                 let boards = (listed.await.into_iter())
@@ -153,13 +144,10 @@ impl capture::Host for CaptureHost {
     }
 }
 
-/// The front window's shell.
 fn front_shell() -> Option<WeakEntity<Shell>> {
     WINDOWS.with_borrow(|windows| windows.first().map(|window| window.shell.clone()))
 }
 
-/// Puts `png`, capture mode's, onto `profile`'s Board `id`. Returns whether the core will try, and
-/// then it answers in `board_capture_added`.
 pub(crate) fn put_on_board(profile: u64, id: &str, png: &[u8]) -> bool {
     let Ok(id) = CString::new(id) else {
         return false;
@@ -167,7 +155,6 @@ pub(crate) fn put_on_board(profile: u64, id: &str, png: &[u8]) -> bool {
     unsafe { bc::bc_board_add_capture(profile, id.as_ptr(), png.as_ptr(), png.len()) }
 }
 
-/// Whether a capture put on `profile`'s Board `id` arrived there.
 pub(crate) unsafe extern "C" fn board_capture_added(
     _: *mut c_void,
     _: bc::bc_id,
@@ -180,21 +167,17 @@ pub(crate) unsafe extern "C" fn board_capture_added(
     });
 }
 
-/// Takes the desktop picture's PNG into the Vec at `context`.
 extern "C" fn desktop_png(context: *mut c_void, data: *const u8, size: usize) {
     let out = unsafe { &mut *context.cast::<Vec<u8>>() };
     out.extend_from_slice(unsafe { std::slice::from_raw_parts(data, size) });
 }
 
-/// Where the Library's captures are.
 pub(crate) fn media_dir() -> PathBuf {
     PathBuf::from(profile_dir()).join("Media")
 }
 
-/// Saves a capture into the Library as `name`, and says whether it did.
 pub(crate) fn save_capture(name: &str, png: &[u8]) -> bool {
     let media = media_dir();
-    // Two captures in a second each keep theirs, as the system's screenshots do.
     let stem = name.trim_end_matches(".png");
     let path = (1..)
         .map(|n| match n {
@@ -205,7 +188,6 @@ pub(crate) fn save_capture(name: &str, png: &[u8]) -> bool {
         .unwrap_or_default();
     match std::fs::create_dir_all(&media).and_then(|_| std::fs::write(&path, png)) {
         Ok(()) => {
-            // check.sh reads this line.
             log!("browser: saved to library {}", path.display());
             true
         }
@@ -219,7 +201,6 @@ pub(crate) fn save_capture(name: &str, png: &[u8]) -> bool {
     }
 }
 
-/// Lists the Library's captures, newest first, away from the main thread, for every window.
 pub(crate) fn list_captures(cx: &mut App) {
     let listed = cx.background_spawn(async {
         let entries = std::fs::read_dir(media_dir())
@@ -247,14 +228,12 @@ pub(crate) fn list_captures(cx: &mut App) {
     });
     cx.spawn(async move |_| {
         let captures = listed.await;
-        // check.sh reads this line.
         log!("browser: library captures {}", captures.len());
         update_shells(|shell, cx| shell.set_captures(captures.clone(), cx));
     })
     .detach();
 }
 
-/// A capture's file name, as the system names a screenshot.
 pub(crate) fn capture_name() -> String {
     let mut name = [0 as c_char; 64];
     unsafe { platform::host_capture_name(name.as_mut_ptr(), name.len()) };
@@ -263,7 +242,6 @@ pub(crate) fn capture_name() -> String {
         .into_owned()
 }
 
-/// The user left capture mode: a click outside it, another window or another app.
 pub(crate) extern "C" fn capture_dismissed() {
     update_app(capture::dismissed);
 }
@@ -294,14 +272,12 @@ pub(crate) unsafe extern "C" fn tab_captured(
     width: i32,
     height: i32,
 ) {
-    // check.sh reads this line.
     log!("browser: tab {tab} captured {request}: {width}x{height}, {size} bytes");
     let png = (!png.is_null()).then(|| unsafe { std::slice::from_raw_parts(png, size) }.to_vec());
     update_app_later(move |cx| capture::captured(tab, request, png, cx));
 }
 
 pub(crate) unsafe extern "C" fn trace_recorded(_: *mut c_void, json: *const c_char, size: usize) {
-    // check.sh reads this line.
     log!("browser: trace recorded {size} bytes");
     let json = (!json.is_null()).then(|| unsafe { std::slice::from_raw_parts(json.cast(), size) });
     let json = json.map(<[u8]>::to_vec);
@@ -316,7 +292,6 @@ pub(crate) unsafe extern "C" fn tab_pictured(
     width: i32,
     height: i32,
 ) {
-    // check.sh reads this line.
     log!("browser: tab {tab} pictured {request}: {width}x{height}");
     if hover_card::is_card_request(request) {
         let (width, height) = (width.max(0) as u32, height.max(0) as u32);
@@ -339,8 +314,6 @@ pub(crate) unsafe extern "C" fn tab_pictured(
     }
 }
 
-/// A ⇧⌘ press the core held from a page (`tab_press_before_page`): a drag from it captures the
-/// rectangle dragged, as Arc's ⇧⌘-drag does, and let go before it's a drag it's the page's click.
 #[derive(Clone, Copy)]
 struct PagePress {
     tab: bc::bc_id,
@@ -363,7 +336,6 @@ pub(crate) unsafe extern "C" fn tab_press_before_page(
     x: f64,
     y: f64,
 ) -> bool {
-    // ⌘ is Ctrl off the Mac, as in the shortcuts.
     let command = match shell::OFF_THE_MAC {
         true => bc::BC_MODIFIER_CONTROL,
         false => bc::BC_MODIFIER_META,

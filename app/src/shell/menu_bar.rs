@@ -1,6 +1,3 @@
-//! What the menu bar shows that changes with the window, and the window's title, which the Window
-//! menu lists it by (docs/ux-spec.md › Menus).
-
 use gpui::{App, Context, SharedString};
 
 use super::{
@@ -11,58 +8,33 @@ use super::{
 };
 use crate::theme::Appearance;
 
-/// What the key window's menu bar shows that changes with it.
 #[derive(Clone, Default, PartialEq)]
 pub struct MenuBar {
-    /// The Spaces' names, each after its icon if it has one, for the Spaces menu.
     pub spaces: Vec<SharedString>,
-    /// The shown Space's profile's extensions that run in the window, for the Extensions menu.
     pub extensions: Vec<Extension>,
     pub sidebar_hidden: bool,
-    /// Whether the tab shown is pinned, or None with none shown.
     pub pinned: Option<bool>,
-    /// Whether the Space shown has its pinned rows collapsed.
     pub pinned_shut: bool,
-    /// Whether View's pinned tabs item would show or hide a row now, else it's dimmed.
     pub pinned_offered: bool,
-    /// Whether File › Reopen Closed Tab would bring something back now, else it's dimmed (#4408).
     pub reopen_offered: bool,
-    /// Whether Tabs › Sort Today Tabs by Site would move a row now, else it's dimmed (#2344).
     pub sort_offered: bool,
-    /// Whether Tabs › Sort Tabs into Folders would sort now, as the broom takes a click (#4252).
     pub broom_offered: bool,
-    /// Whether the page shown is in Developer Mode, or None where it can't change: no web page, or
-    /// a private window.
     pub developer_mode: Option<bool>,
-    /// Whether a trace is recording, which Help › Troubleshooting's item stops.
     pub tracing: bool,
-    /// Little ilo is off in Settings › Features, so File has no New Little Window.
     pub little_off: bool,
-    /// Window › Stay On Top's tick, or None where the window can't stay on top.
     pub on_top: Option<bool>,
-    /// Whether Window has View Boosts…: not in a private window or an agent's Space, nor with
-    /// Settings' switch off, which takes every way into Boosts away.
     pub boosts: bool,
-    /// Spaces › Change Profile: each profile by id and name, whether the Space shown can change to
-    /// it and whether it's in it, then whether New Profile can be chosen. None in a private window.
     pub profiles: Option<(Vec<ProfileChoice>, bool)>,
-    /// View › Appearance's choice, which it checks.
     pub appearance: Appearance,
-    /// Help › Restore Earlier Sidebar: the backups of the shown Space's profile's sidebar, newest
-    /// first. None in a private window or an agent's Space.
     pub sidebar_backups: Vec<SidebarBackup>,
 }
 
-/// A backup of a profile's sidebar, as the core lists it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct SidebarBackup {
-    /// When it was taken, in milliseconds since 1970.
     pub time: u64,
-    /// When, as the user's locale writes it.
     pub label: SharedString,
 }
 
-/// A profile a Space can be in, as its menus list it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct ProfileChoice {
     pub profile: u64,
@@ -72,7 +44,6 @@ pub struct ProfileChoice {
 }
 
 impl MenuBar {
-    /// View's item for ⌘S, by what it does now, as Arc's.
     pub fn sidebar_title(&self) -> &'static str {
         if self.sidebar_hidden {
             SHOW_SIDEBAR
@@ -81,7 +52,6 @@ impl MenuBar {
         }
     }
 
-    /// Tabs' item for ⌘D, by the tab shown, as Arc's, which names both with none shown.
     pub fn pin_title(&self) -> &'static str {
         match self.pinned {
             Some(true) => UNPIN_TAB,
@@ -90,8 +60,6 @@ impl MenuBar {
         }
     }
 
-    /// View's item that collapses the pinned rows or expands them, by what it does now, after the
-    /// sidebar's, as Arc's.
     pub fn pinned_item(&self) -> (&'static str, Command) {
         let command = match self.pinned_shut {
             true => Command::ExpandPinned,
@@ -100,39 +68,29 @@ impl MenuBar {
         (command.title(), command)
     }
 
-    /// View › Developer's item for the page's Developer Mode, by what it would do, as the command
-    /// bar names it. None leaves it out, as Arc's shows only with a page.
     pub fn developer_mode_title(&self) -> Option<&'static str> {
         self.developer_mode
             .map(super::commands::developer_mode_title)
     }
 
-    /// Help › Troubleshooting's item for the trace, by what it would do, as the command bar names
-    /// it.
     pub fn trace_title(&self) -> &'static str {
         trace::title(self.tracing)
     }
 }
 
 impl Shell {
-    /// Window › Stay On Top: keeps this window over other apps' windows, or lets it go back among
-    /// them. The menu's tick and the command bar's Don't Stay On Top show it's on, and end it.
     pub(super) fn toggle_on_top(&mut self, cx: &mut Context<Self>) {
         if !self.browser.can_stay_on_top() {
             return;
         }
         self.on_top = !self.on_top;
-        // check.sh reads this line.
         log!("browser: stays on top {}", self.on_top as u8);
         self.browser.set_on_top(self.on_top, cx);
         self.update_menus(cx);
     }
 
-    /// What the menu bar shows for this window now.
     pub(super) fn menu_bar(&self, cx: &App) -> MenuBar {
         let profile = self.shown_space().map_or(0, |space| space.profile);
-        // A private window lists no Spaces, as its one Space isn't one of them, and only the
-        // extensions the user allowed in Incognito, which Chrome runs in a private session.
         let extensions = (self.extensions.get(&profile).into_iter().flatten())
             .filter(|extension| extension.runs(self.private))
             .cloned()
@@ -172,15 +130,12 @@ impl Shell {
         }
     }
 
-    /// Gives the menu bar what it shows now, once that changes, so most tab switches and page
-    /// updates leave the menus as they are.
     pub(super) fn update_menus(&mut self, cx: &mut Context<Self>) {
         let bar = self.menu_bar(cx);
         if bar == self.menus {
             return;
         }
         if bar.extensions != self.menus.extensions {
-            // check.sh waits for this line.
             let ids: Vec<&str> = bar.extensions.iter().map(|each| each.id.as_ref()).collect();
             log!("browser: extensions menu {}", ids.join(" "));
         }
@@ -188,21 +143,14 @@ impl Shell {
         self.menus = bar;
     }
 
-    /// Gives the menu bar this window's menus again, with the keys the commands have now.
     pub(super) fn refresh_menus(&mut self, cx: &mut Context<Self>) {
-        // The menu bar is the key window's, so its Undo and Redo name this window's steps.
         self.send_edit_titles(true, cx);
         self.menus = self.menu_bar(cx);
         self.browser.set_menus(&self.menus, cx);
     }
 
-    /// Titles the window by the tab shown, as the sidebar names it, or by its Space with none
-    /// shown (Arc), once that changes. AppKit lists the window in the Window menu and Mission
-    /// Control by it; the window doesn't draw it.
     pub fn update_title(&mut self, cx: &mut Context<Self>) {
         let title = match self.selected {
-            // A sign-in window's is its own, whatever its page calls itself, which can be its
-            // address.
             _ if self.is_sign_in() => self.sign_in_title().unwrap_or_default(),
             0 => self
                 .shown_space()
@@ -215,9 +163,6 @@ impl Shell {
             self.browser.set_window_title(&title, cx);
             self.window_title = title;
         }
-        // The window's root node takes its Space's name, as Chromium's window has with no tab
-        // shown, so a screen reader names the window it comes back to (#3537). The window's own
-        // title stays the browser window's, which the platform draws and lists.
         let space =
             (self.shown_space()).map_or_else(SharedString::default, |space| space.name.clone());
         if space != self.root_name {
@@ -235,8 +180,6 @@ mod tests {
     use super::ProfileChoice;
     use crate::shell::{Command, Folders, Page, drag::detents::shell_with};
 
-    /// The window's root node, which a screen reader names the window by, takes its Space's name
-    /// as it shows and as it's renamed; a tab shown titles the window, not its root (#3537).
     #[gpui::test]
     fn the_windows_root_is_named_by_its_space(cx: &mut TestAppContext) {
         use std::rc::Rc;
@@ -274,8 +217,6 @@ mod tests {
         assert_eq!(root(cx).as_deref(), Some("Away"), "the Space renamed");
     }
 
-    /// Tabs › Pin Tab is named by the tab shown, and with none both ways; View's sidebar and pinned
-    /// tabs items by what they do now.
     #[gpui::test]
     fn the_menu_bar_names_items_by_what_they_do_now(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());
@@ -302,8 +243,6 @@ mod tests {
         assert_eq!(item, ("Expand Pinned Tabs", Command::ExpandPinned));
     }
 
-    /// Window › Stay On Top keeps the window over other apps', ticked, and the command bar's row
-    /// then offers Don't Stay On Top, which lets it go back; where the window can't, neither.
     #[gpui::test]
     fn stay_on_top_shows_its_tick_and_the_way_back(cx: &mut TestAppContext) {
         use crate::shell::commands::{ShellHandle, bar_commands};
@@ -339,8 +278,6 @@ mod tests {
         );
     }
 
-    /// Tabs › Pin Tab pins the tab shown while its page loads, as the menu sends it to the shell
-    /// whatever the page is doing (#1289).
     #[gpui::test]
     fn the_menu_bar_pins_a_loading_page(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());
@@ -373,8 +310,6 @@ mod tests {
         assert_eq!(host.take_edits(), ["pinned 10 false"]);
     }
 
-    /// View › Developer turns the page's Developer Mode the other way, named by what it would do,
-    /// and is left out for a page that has none, as Arc's shows only with a page.
     #[gpui::test]
     fn developer_mode_s_item_follows_the_page(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[10], Folders::default());
@@ -400,7 +335,6 @@ mod tests {
         assert_eq!(title(), None);
     }
 
-    /// The window is titled by the tab shown, as the sidebar names it, and by its Space with none.
     #[gpui::test]
     fn the_window_is_titled_by_the_tab_shown(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[10], Folders::default());
@@ -414,8 +348,6 @@ mod tests {
         assert_eq!(*host.window_title.borrow(), "Example");
     }
 
-    /// Spaces › Change Profile checks the Space's profile and offers the others, and New Profile,
-    /// only while the Space has no tabs, as its menu's Profile items do.
     #[gpui::test]
     fn change_profile_offers_what_the_spaces_menu_does(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[10], Folders::default());

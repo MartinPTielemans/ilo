@@ -13,7 +13,6 @@ namespace {
 
 class QuitStoresWaitTest : public testing::Test {
  protected:
-  // Starts a wait whose engine answers through |answer|, kept to answer later.
   void Start() {
     WaitForStores(base::BindOnce(
                       [](base::OnceCallback<void(StoresWritten)>* kept,
@@ -24,7 +23,6 @@ class QuitStoresWaitTest : public testing::Test {
                   Done());
   }
 
-  // What the wait ends with, kept for the test to read.
   base::OnceCallback<void(std::optional<std::string>)> Done() {
     return base::BindOnce(&QuitStoresWaitTest::Ended, base::Unretained(this));
   }
@@ -48,7 +46,6 @@ TEST_F(QuitStoresWaitTest, AQuitWithNoStoreWaitsForNothingAndSaysNothing) {
                 Done());
   EXPECT_EQ(ends_, 1);
   EXPECT_FALSE(line_);
-  // Nothing left to run: no limit was posted.
   EXPECT_EQ(task_environment_.GetPendingMainThreadTaskCount(), 0u);
 }
 
@@ -59,7 +56,6 @@ TEST_F(QuitStoresWaitTest, TheEngineAnsweringFirstEndsTheWaitWithItsTime) {
   std::move(answer_).Run(StoresWritten::kWritten);
   EXPECT_EQ(ends_, 1);
   EXPECT_EQ(line_, "system stores written at 40 ms");
-  // The limit passing after changes nothing.
   task_environment_.FastForwardBy(kStoresWriteLimit);
   EXPECT_EQ(ends_, 1);
 }
@@ -71,7 +67,6 @@ TEST_F(QuitStoresWaitTest, TheLimitEndsAWaitTheEngineNeverAnswers) {
   task_environment_.FastForwardBy(base::Milliseconds(1));
   EXPECT_EQ(ends_, 1);
   EXPECT_EQ(line_, "system stores not written, gave up at 1000 ms");
-  // A late answer changes nothing.
   std::move(answer_).Run(StoresWritten::kWritten);
   EXPECT_EQ(ends_, 1);
   EXPECT_EQ(line_, "system stores not written, gave up at 1000 ms");
@@ -87,5 +82,5 @@ TEST_F(QuitStoresWaitTest, AnEngineWithNoWayToBeAskedSaysSoAtOnce) {
   EXPECT_EQ(task_environment_.GetPendingMainThreadTaskCount(), 0u);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// How far a file has come, as a ring. With no size to go by, an arc of it turns.
 struct DownloadRing: View {
   let fraction: Double?
   let size: CGFloat
@@ -31,9 +30,6 @@ struct DownloadRing: View {
   }
 }
 
-/// The ring a button wears for the files: filling while they run, whole for a moment when one
-/// ends. A button that's always there, as the dock's chevron is, keeps it whole until the list
-/// is looked at; one that's only there for the files needs no more than itself.
 struct MarkRing: View {
   let mark: DownloadMark
   let size: CGFloat
@@ -53,11 +49,8 @@ struct MarkRing: View {
   }
 }
 
-/// The glyph on a button that leads to the list: its own at rest, a tick for the moment after a
-/// file ends, whatever else is still on its way, and a mark for one that didn't.
 struct MarkGlyph: View {
   let mark: DownloadMark
-  /// A file ended a moment ago.
   let ticking: Bool
   let resting: String
 
@@ -68,7 +61,6 @@ struct MarkGlyph: View {
 }
 
 extension DownloadMark {
-  /// What VoiceOver says of a button wearing it.
   var spoken: String {
     switch self {
     case .none: ""

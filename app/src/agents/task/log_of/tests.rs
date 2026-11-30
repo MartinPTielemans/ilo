@@ -40,9 +40,6 @@ fn a_thread() -> Vec<Record> {
     ]
 }
 
-/// A kept log draws back as a done thread: the user's message, a closed stretch with its time,
-/// each page's line by its stored title with its steps under it, the words between them, the
-/// product's own line settled with no button, and the answer with the time it finished.
 #[test]
 fn a_kept_log_draws_back_as_a_done_thread() {
     let drawn = drawn(&a_thread());
@@ -103,8 +100,6 @@ fn a_kept_log_draws_back_as_a_done_thread() {
     assert_eq!(drawn.finished, [(3, "21:04".into())]);
 }
 
-/// A record's kind decides its line, whatever its text says: the assistant's words that copy the
-/// product's own line draw as the assistant's, and only an ilo record draws as the product's.
 #[test]
 fn a_records_kind_alone_decides_its_line() {
     let forged = "· You stopped this thread";

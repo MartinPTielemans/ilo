@@ -15,9 +15,6 @@
 
 namespace browser_core {
 
-// Asks the app about a left press with a modifier held on a page before the page gets it, as
-// tab_key_before_page does a key, so a gesture such as ⇧⌘-drag's capture is the app's. A press
-// the app takes sends it its moves and release instead of the page.
 class PagePresses : public content::WebContentsObserver,
                     public content::WebContentsUserData<PagePresses>,
                     public content::RenderWidgetHostObserver {
@@ -29,14 +26,10 @@ class PagePresses : public content::WebContentsObserver,
 
   PagePresses(content::WebContents* contents, bc_id tab);
 
-  // Each frame's widget, the page's and an out-of-process frame's, as each gets its own input.
   void Hook(content::RenderWidgetHost* widget);
   void Unhook();
   bool OnMouse(content::RenderWidgetHost* widget, const blink::WebMouseEvent& event);
-  // Focuses the pane of a press left to a page that ignores it under its tab's dialog or its own,
-  // in |widget|.
   void FocusPane(content::RenderWidgetHost* widget);
-  // The press taken ends at |at|; returns whether the app kept it.
   bool End(const gfx::PointF& at);
 
   void RenderFrameCreated(content::RenderFrameHost* frame) override;
@@ -49,16 +42,14 @@ class PagePresses : public content::WebContentsObserver,
       hooked_;
   base::ScopedMultiSourceObservation<content::RenderWidgetHost, content::RenderWidgetHostObserver>
       widgets_{this};
-  // The widget of the press the app took, and the press, to give the page if it hands it back.
   raw_ptr<content::RenderWidgetHost> pressed_ = nullptr;
   blink::WebMouseEvent press_;
-  // Where it was last, in the page's view.
   gfx::PointF last_;
   bool replaying_ = false;
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_PAGE_PRESS_H_
+#endif

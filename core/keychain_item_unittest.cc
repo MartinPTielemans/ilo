@@ -51,5 +51,5 @@ TEST(KeychainItem, IsChromiumsOwnWithoutTheFolderKey) {
   EXPECT_FALSE(ItemFor({}));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

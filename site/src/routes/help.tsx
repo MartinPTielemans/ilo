@@ -17,7 +17,6 @@ export const Route = createFileRoute("/help")({
   component: Help,
 });
 
-/** The page's sections, by id, as the index beside them names each. */
 const INDEX: [string, string][] = [
   ["install", "Installing"],
   ["spaces", "Spaces and profiles"],
@@ -30,8 +29,6 @@ const INDEX: [string, string][] = [
   ["questions", "Questions"],
 ];
 
-// The keys are the app's (the browser's docs/ux-spec.md › Keyboard). Off the Mac each is pressed
-// with Ctrl for ⌘ and Alt for ⌃, which the page says once rather than at every key.
 function Help() {
   return (
     <TextPage

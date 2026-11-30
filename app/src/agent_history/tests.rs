@@ -1,5 +1,3 @@
-//! What Library › Agents keeps of a past task, and for how long.
-
 use super::*;
 
 const DAY: u64 = 24 * 60 * 60;
@@ -20,7 +18,6 @@ fn past(id: &str, ended: u64) -> Past {
         steps: vec![
             step(ended - 50, "open_tab", "taberna.example", ""),
             step(ended - 40, "click", "taberna.example", ""),
-            // A call that failed, with why and with no known reason (#3823).
             Step {
                 failed: Some("not found".into()),
                 ..step(ended - 38, "type", "taberna.example", "")
@@ -69,8 +66,6 @@ fn step(at: u64, action: &str, site: &str, refused: &str) -> Step {
     }
 }
 
-/// An entry is read back as it was written, its pages and counts with it, and a line that isn't
-/// one is left out.
 #[test]
 fn an_entry_reads_back_as_it_was_kept() {
     let entries = vec![past("task-2", 2_000_000), past("task-1", 1_000_000)];
@@ -78,14 +73,11 @@ fn an_entry_reads_back_as_it_was_kept() {
     assert_eq!(read(&text), entries);
 }
 
-/// A thread's row says how its last turn ended and when, as W4 says it, and no more: the time or
-/// the day it's given, after V's word, and that alone for an entry kept before its end was.
 #[test]
 fn a_threads_row_says_how_it_ended_and_when() {
     use crate::agents::kept::End;
     let mut past = past("task-1", 1_000_000);
     for (end, said) in [
-        // At rest, the day alone (#4412).
         (Some(End::Done), "21 Nov"),
         (Some(End::Stopped), "Stopped 21 Nov"),
         (Some(End::Failed), "Interrupted 21 Nov"),
@@ -99,8 +91,6 @@ fn a_threads_row_says_how_it_ended_and_when() {
     assert_eq!(past.ended("13:31"), "13:31");
 }
 
-/// An entry kept before how it ended was has no end, and one a later build ended in a way this one
-/// doesn't know reads without it; both read all the same.
 #[test]
 fn an_entry_from_before_its_end_was_kept_reads_without_it() {
     let line = r#"{"id":"task-1","title":"Book","agent":"Claude Code","started":1,"ended":61,"pages":[],"orders":0,"messages":0}"#;
@@ -117,7 +107,6 @@ fn an_entry_from_before_its_end_was_kept_reads_without_it() {
     }
 }
 
-/// An entry kept before its steps and answers were has neither, and reads all the same.
 #[test]
 fn an_entry_from_before_steps_were_kept_reads_without_them() {
     let line = r#"{"id":"task-1","title":"Book","agent":"Claude Code","started":1,"ended":61,"pages":[],"orders":0,"messages":0}"#;
@@ -126,8 +115,6 @@ fn an_entry_from_before_steps_were_kept_reads_without_them() {
     assert!(read[0].steps.is_empty() && read[0].answers.is_empty());
 }
 
-/// Its page says how long it ran, and the sites it went to, from its log, then its pages, each
-/// once.
 #[test]
 fn its_page_says_how_long_it_ran_and_where() {
     let mut past = past("task-1", 1_000_000);
@@ -141,8 +128,6 @@ fn its_page_says_how_long_it_ran_and_where() {
     assert_eq!(past.sites(), ["taberna.example", "menu.example"]);
 }
 
-/// Kept, a task goes first; a later turn of the same task takes its place, and one that ended
-/// 30 days ago or more goes as another is kept or as they're shown.
 #[test]
 fn entries_live_thirty_days_and_a_tasks_later_turn_replaces_it() {
     let now = 100 * DAY;
@@ -175,15 +160,12 @@ fn one_entry_deletes_alone() {
     assert_eq!(deleted(entries, "task-2"), vec![past("task-1", DAY)]);
 }
 
-/// Its page says its agent, when it ended, what it did that had consequences, and its pages.
 #[test]
 fn a_page_says_what_its_receipt_did() {
     let about = past("task-1", 1_000_000).about("Tue 21:05");
     assert_eq!(about, "Claude Code · Tue 21:05 · 1 order placed · 1 page");
 }
 
-/// A sort's entry keeps its counts and its assistant alone, and a build from before sorts, which
-/// reads a task's title and pages, skips its line.
 #[test]
 fn a_sorts_entry_is_counts_alone() {
     let sorted = Sorted {

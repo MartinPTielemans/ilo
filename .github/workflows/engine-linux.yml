@@ -1,12 +1,3 @@
-# The engine on Linux: ungoogled-chromium-portablelinux's build with the core and our series
-# (engine/linux/), published as a release fetch.sh downloads. It runs on the owner's machine, which
-# keeps the tree and its build in $ILO_ENGINE_ROOT between runs, so a run recompiles only what
-# changed. Run by hand; each night on main when its core or engine changed since the newest Linux
-# engine (#871), so the download keeps up with the core without a build for each merge holding the
-# runner; and on engine-build/ branches, which only those who can push here make, to try an engine
-# change before it merges. Never on other branches or pull requests, as the repository is public.
-# core-linux.yml compiles the core alone on every push, against the core's pack from the newest of
-# these builds where it can.
 name: Engine on Linux
 
 on:
@@ -16,11 +7,8 @@ on:
         description: Set by tools/engine-yield.sh on a lane's retry after it gave the runner to a release.
         type: boolean
         default: false
-  # Main's core, at 00:30 UTC, before Check on Linux takes the engine at 03:23 (check-linux.yml) and
-  # before the Windows engine's night at 02:00 on the same runners.
   schedule:
     - cron: '30 0 * * *'
-  # These paths are the night's inputs too (tools/engine-changed.sh).
   push:
     branches: ['engine-build/**']
     paths:
@@ -34,23 +22,15 @@ on:
       - app/platform/windows/package/Assets/ilo.ico
       - .github/workflows/engine-linux.yml
 
-# One build per branch waits, the newest, and one that started finishes. Branches don't share it,
-# or each dispatch would cancel another branch's waiting build, and the night has a group of its
-# own, so it never replaces a build dispatched on main that's waiting, nor one of those it. The
-# runner takes one job at a time, which keeps builds of the one tree in $ILO_ENGINE_ROOT/linux, and
-# its disk, to one at a time, as it does beside the Windows engine.
 concurrency:
   group: engine-linux-${{ github.event_name == 'schedule' && 'night' || github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # On GitHub's runners, so a night with nothing to build never takes the engine's runner. A push or
-  # a dispatch always builds.
   changes:
     name: Changes
     if: github.repository == 'MartinPTielemans/ilo'
     runs-on: ubuntu-24.04
-    # A retry may wait for a release for up to 5 hours (tools/engine-yield.sh).
     timeout-minutes: ${{ inputs.yielded && 310 || 10 }}
     permissions:
       actions: read
@@ -58,8 +38,6 @@ jobs:
     outputs:
       build: ${{ steps.decide.outputs.build }}
     steps:
-      # A lane's retry after it gave the runner to a release waits here, on GitHub's runner, until the
-      # release has the runner, so it gives way once for each release (tools/engine-yield.sh).
       - if: inputs.yielded
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,18 +62,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.build == 'true'
     runs-on: [self-hosted, linux, x64, ilo-engine]
-    # The first build takes 6 to 10 hours on its 8 cores; a point release or a change to the core,
-    # much less.
     timeout-minutes: 1440
     permissions:
       actions: write
       contents: read
     env:
-      # A job per 3 GB of the job's 22 GB.
       BUILD_JOBS: 7
     steps:
-      # A lane's build that gets the runner while a release's waits gives it back, before any checkout,
-      # so that costs the runner seconds (tools/engine-yield.sh, #2332).
       - if: ${{ !startsWith(github.ref, 'refs/heads/engine-build/batch-') }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,18 +76,13 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/contents/tools/engine-yield.sh?ref=$GITHUB_SHA" \
             -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/engine-yield.sh" || exit 0
           bash "$RUNNER_TEMP/engine-yield.sh" yield
-      # With its history, where tree.sh finds the versions of our patches a kept tree from before it
-      # kept copies has in it.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Dawn's code generators need the Go its go.mod names.
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
           cache: false
-      # The engine goes to the repository prebuilt.ini names, with a token for it alone, which is
-      # checked before hours of build.
       - name: Check the release token
         env:
           ENGINE_RELEASE_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN }}
@@ -127,8 +95,6 @@ jobs:
         run: |
           [ -n "${ILO_ENGINE_ROOT:-}" ] || { echo "The runner doesn't set ILO_ENGINE_ROOT."; exit 1; }
           engine/linux/prepare.sh "$ILO_ENGINE_ROOT/linux"
-      # With the time chrome's link took and the most memory it held, sampled every 5 s: with
-      # ThinLTO on 8 cores, the link may be most of an incremental build.
       - name: Build
         run: |
           peak=$RUNNER_TEMP/link-peak
@@ -145,16 +111,8 @@ jobs:
             "$ILO_ENGINE_ROOT/linux/src/out/Default/.ninja_log")
           gb=$(awk '{ printf "%.1f", $1 / 1048576 }' "$peak")
           echo "chrome's last link: $link s, at most $gb GB" | tee -a "$GITHUB_STEP_SUMMARY"
-      # The core's tests that need no browser, such as which default search engine a policy
-      # outranks, with the test fonts they load, which never go in the package.
       - name: Test the core
         run: engine/linux/test.sh "$ILO_ENGINE_ROOT/linux"
-      # What a compile of the core reads besides the core, about 200 MB, for Core on Linux to check
-      # any branch's core against until the next build, in minutes rather than the half hour a tree
-      # of its own takes (#3917). The build machine's paths are rewritten, as the pack is public. Kept
-      # 90 days, the most GitHub keeps an artifact, as a quiet core can go weeks without a Linux
-      # engine build, and without a pack every push prepares a tree. A failure here costs only the
-      # pack, never the engine.
       - id: core
         continue-on-error: true
         run: |
@@ -171,8 +129,6 @@ jobs:
           compression-level: 0
       - name: Package
         run: engine/linux/package.sh "$ILO_ENGINE_ROOT/linux" "$RUNNER_TEMP/Chromium-linux-x64.tar.xz"
-      # A release in prebuilt.ini's repository, named after the commit, which holds the engine's
-      # source. fetch.sh takes the newest one in the checkout's history whose core API matches.
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN }}
@@ -180,12 +136,8 @@ jobs:
           repo=$(git config -f engine/prebuilt.ini prebuilt.repository)
           repo=${repo#https://github.com/}
           tag=engine-linux-${GITHUB_SHA::12}
-          # With ilo's rebase of its patches, it names the ungoogled-chromium tag it's on too.
           tag_ucl=$(. engine/tree.sh && platform_stamp ungoogled-chromium-portablelinux \
             "$(git config -f engine/pins.ini ungoogled-chromium-portablelinux.tag)")
-          # Never GitHub's Latest, which releases/latest/download/<name> links mean as a release of
-          # its repository's own (#804). The tag is on that repository's main, which hasn't this
-          # commit: the name carries it.
           gh release view "$tag" -R "$repo" >/dev/null 2>&1 ||
             gh release create "$tag" -R "$repo" --target main --title "Linux engine ${GITHUB_SHA::12}" --latest=false \
               --notes "The Linux engine (ungoogled-chromium-portablelinux $tag_ucl, x64) built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA, which holds its source."

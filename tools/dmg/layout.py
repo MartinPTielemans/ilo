@@ -1,19 +1,9 @@
 #!/usr/bin/env python3
-# Writes the .DS_Store that lays out the DMG's Finder window: its size, no toolbar, sidebar, path
-# bar or status bar, 128 pt icons where background.svg leaves room for them, and the background
-# picture. Finder reads it when the user opens the DMG; nothing drives Finder to make it, so it
-# runs on a headless CI runner. Python's standard library only, as macOS's own python3 has it.
-# The picture is named by a classic Mac alias, which holds the volume's and the file's IDs and
-# dates, so this runs on the mounted image, after .background/background.tiff is in place.
-# The format is the one Finder writes, as Mark Mentovai's and Wim Lewis's notes and the ds_store
-# and mac_alias Python packages (MIT, Alastair Houghton) describe it.
-# Usage: tools/dmg/layout.py <where the volume is mounted> <its name> <the app, such as ilo.app>
 import os
 import plistlib
 import struct
 import sys
 
-# In points from the window's top left. The icons' centres; keep background.svg in step.
 WINDOW = (640, 400)
 APP_AT = (176, 170)
 APPLICATIONS_AT = (464, 170)
@@ -21,17 +11,14 @@ ICON_SIZE = 128
 TEXT_SIZE = 13
 BACKGROUND = ".background/background.tiff"
 
-# Seconds from 1904, the classic Mac epoch, to 1970.
 MAC_EPOCH = 2082844800
 
 
 def alias(volume, name, path):
-    """A version 2 alias to `path`, a file on the volume `name` mounted at `volume`."""
     full = os.path.join(volume, path)
     folder, filename = os.path.split(path)
     voldate = int(os.stat(volume).st_birthtime) + MAC_EPOCH
     crdate = int(os.stat(full).st_birthtime) + MAC_EPOCH
-    # On HFS+ a file's inode number is its catalog node ID.
     folder_cnid = os.stat(os.path.join(volume, folder)).st_ino
     cnid = os.stat(full).st_ino
 
@@ -46,11 +33,11 @@ def alias(volume, name, path):
         b = s.encode("utf-16-be")
         return struct.pack(">H", len(b) // 2) + b
 
-    body = struct.pack(">h", 0)  # a file
+    body = struct.pack(">h", 0)
     body += pascal(name, 28) + struct.pack(">I", voldate) + b"H+" + struct.pack(">h", 0)
     body += struct.pack(">I", folder_cnid) + pascal(filename, 64)
-    body += struct.pack(">II", cnid, crdate) + b"\0" * 8  # creator and type
-    body += struct.pack(">hhI", -1, -1, 0) + b"\0" * 12  # levels, volume flags, fs ID, reserved
+    body += struct.pack(">II", cnid, crdate) + b"\0" * 8
+    body += struct.pack(">hhI", -1, -1, 0) + b"\0" * 12
     body += tag(0, folder.encode())
     body += struct.pack(">hHQhHQ", 16, 8, voldate << 16, 17, 8, crdate << 16)
     body += tag(1, struct.pack(">I", folder_cnid))
@@ -79,20 +66,13 @@ def iloc(point):
 
 
 def store(records):
-    """A .DS_Store holding `records`, sorted, in one leaf of the B-tree.
-
-    The file is a buddy allocator over 2**31 bytes, its offsets counted from byte 4. The 32-byte
-    header takes the first block, which leaves one free block of each width from 5 to 30 at the
-    offset 2**width. The root block takes the one of width 11, the B-tree's header the one of
-    width 5 and its only leaf the one of width 12; the free lists name the rest.
-    """
     records = sorted(records, key=lambda r: (r[0].lower(), r[1]))
     leaf = struct.pack(">II", 0, len(records)) + b"".join(record(*r) for r in records)
     if len(leaf) > 4096:
         raise ValueError("the records don't fit in one leaf")
     dsdb = struct.pack(">IIIII", 2, 0, len(records), 1, 0x1000)
     used = {5: 32, 11: 2048, 12: 4096}
-    blocks = [2048 | 11, 32 | 5, 4096 | 12]  # the root, the B-tree's header, its leaf
+    blocks = [2048 | 11, 32 | 5, 4096 | 12]
     root = struct.pack(">II", len(blocks), 0) + struct.pack(">256I", *blocks, *[0] * 253)
     root += struct.pack(">IB4sI", 1, 4, b"DSDB", 1)
     for width in range(32):
@@ -110,7 +90,6 @@ def store(records):
 def main():
     volume, name, app = sys.argv[1:4]
     window = {
-        # Where it opens on screen, and its size with the 28 pt title bar, which Finder counts.
         "WindowBounds": "{{200, 120}, {%d, %d}}" % (WINDOW[0], WINDOW[1] + 28),
         "ShowToolbar": False,
         "ShowSidebar": False,

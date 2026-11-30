@@ -11,4 +11,4 @@ bool GiveToAgent(base::FunctionRef<void()> end_arrange, base::FunctionRef<bool()
   return move();
 }
 
-}  // namespace browser_core::arrange_rule
+}

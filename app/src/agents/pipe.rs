@@ -1,12 +1,3 @@
-//! The agents' server on Windows: a named pipe, owned by the user and open to them alone, as the
-//! Unix socket elsewhere is a file only they can open (server.rs). No other user or service can
-//! connect to it or make an instance of it, no other machine can reach it, and a client checks
-//! the pipe it reached is the user's before it hands over its token, so a pipe another user made
-//! first under the name gets nothing. Its handles are overlapped, as a synchronous pipe handle
-//! lets one thread's write wait for another's read, and each wait also watches the connection's
-//! closed event, so closing it ends what another thread waits in. Threads wait in the kernel
-//! between messages, as on a socket, so an idle server wakes nothing.
-
 use std::io::{self, Read, Write};
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -44,16 +35,11 @@ use windows_sys::Win32::System::Threading::{
     WaitForSingleObject,
 };
 
-/// What each end buffers.
 const BUFFER: u32 = 64 * 1024;
-/// How long a client waits for the server to have an instance free, in ms, and how often it tries.
 const BUSY_WAIT: u32 = 2000;
 const TRIES: usize = 5;
 
-/// The pipe of the profile in `folder`: one of its own, so each profile's browser has its own, and
-/// the same at every launch, as the clients' configs name it.
 pub fn address(folder: &Path) -> PathBuf {
-    // FNV-1a, which no Rust release changes, as `Hash` might.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in folder.as_os_str().as_encoded_bytes() {
         hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
@@ -61,18 +47,13 @@ pub fn address(folder: &Path) -> PathBuf {
     PathBuf::from(format!(r"\\.\pipe\{}-agents-{hash:016x}", env!("APP_NAME")))
 }
 
-/// Waits for `thread` to end, as join does, but without join's panic for a thread that the
-/// process's exit ended before it let go of its result: the last drop of the server can come as
-/// the process exits, after its wake let the thread go on.
 pub fn wait_for(thread: std::thread::JoinHandle<()>) {
     use std::os::windows::io::AsRawHandle;
     unsafe { WaitForSingleObject(thread.as_raw_handle(), INFINITE) };
 }
 
-/// A handle, closed when it's dropped.
 struct Handle(HANDLE);
 
-// A kernel handle may be used and closed from any thread.
 unsafe impl Send for Handle {}
 unsafe impl Sync for Handle {}
 
@@ -82,7 +63,6 @@ impl Drop for Handle {
     }
 }
 
-/// A manual-reset event, not set.
 fn event() -> io::Result<Handle> {
     let made = unsafe { CreateEventW(null(), 1, 0, null()) };
     match made.is_null() {
@@ -91,21 +71,15 @@ fn event() -> io::Result<Handle> {
     }
 }
 
-/// What every clone of a connection shares.
 struct Connection {
     pipe: Handle,
-    /// Set once either side of the browser's or the bridge's closes it.
     closed: Handle,
-    /// Whether this is the server's end, which closing disconnects.
     server: bool,
-    /// How long a read waits, in ms, as a socket's read timeout does: every clone's.
     read_wait: AtomicU32,
 }
 
-/// One end of a connection, which a thread reads or writes while another does the other.
 pub struct Pipe {
     connection: Arc<Connection>,
-    /// This clone's own, for the operation it waits on.
     event: Handle,
 }
 
@@ -123,11 +97,9 @@ impl Pipe {
         })
     }
 
-    /// Connects to the server's pipe at `path`, if it's the user's.
     pub fn connect(path: &Path) -> io::Result<Pipe> {
         let name = wide(path);
         for _ in 0..TRIES {
-            // Identification only: a server can tell who the client is, and never act as them.
             let flags = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
             let access = GENERIC_READ | GENERIC_WRITE;
             let opened = unsafe {
@@ -169,8 +141,6 @@ impl Pipe {
         })
     }
 
-    /// Ends the connection: what waits on it here returns, and the server's end disconnects the
-    /// client's, as a socket's shutdown does.
     pub fn close(&self) {
         unsafe { SetEvent(self.connection.closed.0) };
         if self.connection.server {
@@ -178,8 +148,6 @@ impl Pipe {
         }
     }
 
-    /// How long a read waits before it fails with TimedOut, or None for as long as it takes, as
-    /// `UnixStream::set_read_timeout` has it.
     pub fn set_read_timeout(&self, wait: Option<Duration>) -> io::Result<()> {
         let ms = match wait {
             None => INFINITE,
@@ -194,15 +162,12 @@ impl Pipe {
         unsafe { WaitForSingleObject(self.connection.closed.0, 0) == WAIT_OBJECT_0 }
     }
 
-    /// An OVERLAPPED for an operation that sets this clone's event once it's done.
     fn overlapped(&self) -> OVERLAPPED {
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
         overlapped.hEvent = self.event.0;
         overlapped
     }
 
-    /// Waits for the operation `started` began, with `overlapped`, to finish, or for the
-    /// connection to close or `wait` ms to pass, which cancel it. Gives how many bytes it moved.
     fn finish(&self, overlapped: &mut OVERLAPPED, started: i32, wait: u32) -> io::Result<usize> {
         if started == 0 {
             let error = unsafe { GetLastError() };
@@ -216,10 +181,8 @@ impl Pipe {
         if woke != WAIT_OBJECT_0 {
             unsafe { CancelIoEx(pipe, &*overlapped) };
         }
-        // Waits for the cancel too, as `overlapped` is the kernel's until the operation ends.
         let mut moved = 0;
         if unsafe { GetOverlappedResult(pipe, &*overlapped, &mut moved, 1) } == 0 {
-            // Cancelled as the wait ran out, unless it finished first.
             if woke == WAIT_TIMEOUT {
                 return Err(io::ErrorKind::TimedOut.into());
             }
@@ -229,7 +192,6 @@ impl Pipe {
     }
 }
 
-/// Whether the error is the connection's end: the other side closed it, or this one did.
 fn ended(error: &io::Error) -> bool {
     let ends = [
         ERROR_BROKEN_PIPE,
@@ -283,10 +245,6 @@ impl Write for Pipe {
         }
     }
 
-    /// On the server's end, waits until the client has read what was written to it: closing
-    /// the connection disconnects it, which throws away what the client hasn't read yet
-    /// (DisconnectNamedPipe), so a stopped agent never heard that the user stopped it. On the
-    /// connection's own threads, never the UI's, as a client that doesn't read keeps it waiting.
     fn flush(&mut self) -> io::Result<()> {
         if !self.connection.server || self.is_closed() {
             return Ok(());
@@ -302,7 +260,6 @@ impl Write for Pipe {
     }
 }
 
-/// The server's pipe, with an instance always waiting for the next client.
 pub struct Listener {
     name: Vec<u16>,
     security: Descriptor,
@@ -310,7 +267,6 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// Makes the pipe at `path`, which fails if it's there already, whoever made it.
     pub fn bind(path: &Path) -> io::Result<Listener> {
         let name = wide(path);
         let security = Descriptor::users_alone()?;
@@ -322,18 +278,15 @@ impl Listener {
         })
     }
 
-    /// The next client's connection, once one connects. An error means no more can.
     pub fn accept(&mut self) -> io::Result<Pipe> {
         for _ in 0..TRIES {
             let mut overlapped = self.next.overlapped();
             let pipe = self.next.connection.pipe.0;
             let started = unsafe { ConnectNamedPipe(pipe, &mut overlapped) };
-            // A client that connected between the instance's making and now is connected.
             let connected = (started == 0 && unsafe { GetLastError() } == ERROR_PIPE_CONNECTED)
                 || self.next.finish(&mut overlapped, started, INFINITE).is_ok();
             let made = instance(&self.name, &self.security, false)?;
             let taken = std::mem::replace(&mut self.next, made);
-            // A client that went before it was taken leaves its instance behind.
             if connected {
                 return Ok(taken);
             }
@@ -344,7 +297,6 @@ impl Listener {
     }
 }
 
-/// An instance of the pipe, which the first must be, so that it's the browser's own.
 fn instance(name: &[u16], security: &Descriptor, first: bool) -> io::Result<Pipe> {
     let attributes = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -375,10 +327,8 @@ fn instance(name: &[u16], security: &Descriptor, first: bool) -> io::Result<Pipe
     }
 }
 
-/// A security descriptor, freed when it's dropped.
 struct Descriptor(PSECURITY_DESCRIPTOR);
 
-// Read only once it's made.
 unsafe impl Send for Descriptor {}
 
 impl Drop for Descriptor {
@@ -388,8 +338,6 @@ impl Drop for Descriptor {
 }
 
 impl Descriptor {
-    /// Owned by the user and open to them alone, with no access inherited: no other user, no
-    /// service and no administrator but by taking ownership.
     fn users_alone() -> io::Result<Descriptor> {
         let user = User::current()?.text()?;
         let text: Vec<u16> = format!("O:{user}D:P(A;;GA;;;{user})")
@@ -412,7 +360,6 @@ impl Descriptor {
     }
 }
 
-/// The user this process runs as: its token's TOKEN_USER, in a buffer aligned for it.
 struct User(Vec<u64>);
 
 impl User {
@@ -444,7 +391,6 @@ impl User {
         unsafe { (*self.0.as_ptr().cast::<TOKEN_USER>()).User.Sid }
     }
 
-    /// Its SID as text, such as "S-1-5-21-…", for a security descriptor.
     fn text(&self) -> io::Result<String> {
         let mut text = null_mut();
         if unsafe { ConvertSidToStringSidW(self.sid(), &mut text) } == 0 {
@@ -459,7 +405,6 @@ impl User {
     }
 }
 
-/// Whether the user this process runs as owns the pipe `pipe` is a handle to.
 fn owned_by_user(pipe: &Handle) -> io::Result<bool> {
     let user = User::current()?;
     let (mut owner, mut descriptor): (PSID, PSECURITY_DESCRIPTOR) = (null_mut(), null_mut());
@@ -496,9 +441,6 @@ mod tests {
 
     use super::{Listener, Pipe};
 
-    /// What the server writes and flushes before it closes the connection reaches a client that
-    /// reads only after, as the bridge may: the answer to a call the user stopped, written just
-    /// before the stop closes the connection.
     #[test]
     fn what_the_server_flushes_before_closing_reaches_a_client_that_reads_after() {
         let path = std::path::PathBuf::from(format!(
@@ -516,8 +458,6 @@ mod tests {
             server.close();
             _ = closed.send(());
         });
-        // Read once the server has closed, or, while its flush waits for the read, a moment on:
-        // no flush and the line is gone by then.
         _ = heard.recv_timeout(Duration::from_millis(200));
         let mut line = String::new();
         BufReader::new(client).read_line(&mut line).unwrap();

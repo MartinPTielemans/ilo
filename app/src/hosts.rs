@@ -1,9 +1,5 @@
-//! The hosts of the library's overlays and popups: dialogs, menus, the Site Controls, toasts,
-//! the zoom HUD, offers, the pickers, tooltips, hover cards and the link target.
-
 use super::*;
 
-/// The host's overlays (platform/host.h).
 pub(crate) const COMMAND_BAR: c_int = 0;
 
 pub(crate) const ICON_PICKER: c_int = 1;
@@ -16,11 +12,8 @@ pub(crate) const BOOST_EDITOR: c_int = 4;
 
 pub(crate) const TAB_SWITCHER: c_int = 5;
 
-/// The Site Controls aren't one of the host's overlays, but its elevation call takes them too.
 pub(crate) const SITE_CONTROLS: c_int = 7;
 
-/// Shows ilo's menu of `items` at `at` in the content of `ui_view`'s window, any of the app's, or
-/// of its reveal's panel if `in_reveal`, in `look`, and calls `chosen` once it closes.
 pub(crate) fn show_menu(
     ui_view: *mut c_void,
     items: Vec<MenuEntry>,
@@ -53,12 +46,10 @@ pub(crate) fn show_menu(
     );
 }
 
-/// The dialog's requests, to the host's dialog window.
 pub(crate) struct DialogHost;
 
 impl dialog::Host for DialogHost {
     fn show(&self, window: Option<u64>, over: Option<Bounds<Pixels>>, keyboard: bool) {
-        // A window's own question goes over it, else over the one in front, as the app's do.
         let view = window.and_then(ui_view_of).unwrap_or(front().1);
         let over = rect(over.unwrap_or_default());
         unsafe {
@@ -71,9 +62,6 @@ impl dialog::Host for DialogHost {
     }
 
     fn hold_keys(&self) {
-        // On Linux the browser window has the keyboard back at once, as the dialog draws its
-        // leaving, so nothing waits (overlays::dialog_leaving). The Mac and Windows hold the keys
-        // until it has hidden.
         #[cfg(target_os = "linux")]
         crate::overlays::dialog_leaving();
         #[cfg(not(target_os = "linux"))]
@@ -94,14 +82,10 @@ impl dialog::Host for DialogHost {
     }
 }
 
-/// The Site Controls' requests, as calls to the core and to the host's window for them, over the
-/// window in front (`front`).
 pub(crate) struct SiteControlsHost {
-    /// The panel's view, for its menus, once its window is open.
     pub(crate) view: Cell<*mut c_void>,
 }
 
-/// The panel's shape, for the host's blur and shadow, as x, y and radius each.
 pub(crate) fn set_site_controls_shape(corners: &[(f32, f32, f32)]) {
     let flat: Vec<f64> = (corners.iter())
         .flat_map(|&(x, y, radius)| [f64::from(x), f64::from(y), f64::from(radius)])
@@ -162,7 +146,6 @@ impl site_controls::Host for SiteControlsHost {
 
     fn set_system_engine(&self, tab: u64, on: bool) {
         match on {
-            // As the protected-video note's button does.
             true => use_system_engine(tab),
             false => leave_system_engine(tab),
         }
@@ -201,7 +184,6 @@ impl site_controls::Host for SiteControlsHost {
 
     fn set_ad_blocking(&self, tab: u64, on: bool) {
         unsafe { bc::bc_tab_set_ad_blocking(tab, on) };
-        // Settings lists the sites it's off on.
         update_app_later(settings::refresh);
     }
 
@@ -210,7 +192,6 @@ impl site_controls::Host for SiteControlsHost {
             return;
         };
         match run {
-            // The shell's commands, which the keys and the command bar run too.
             site_controls::Run::Command(command) => {
                 window
                     .shell
@@ -287,7 +268,6 @@ impl site_controls::Host for SiteControlsHost {
         chosen: Box<dyn FnOnce(Option<usize>, &mut App)>,
         cx: &mut App,
     ) {
-        // The panel's menus are dark, as the panel is.
         let chosen = menu::picked(chosen);
         show_menu(
             self.view.get(),
@@ -302,7 +282,6 @@ impl site_controls::Host for SiteControlsHost {
 
     fn tooltip(&self, tip: Option<(SharedString, tooltip::Anchor)>, cx: &mut App) {
         match tip {
-            // The panel shows over the window in front, and its tooltips with it.
             Some((text, anchor)) => {
                 tooltip::hover(front().0, tooltip::Tip::named(text), anchor, cx)
             }
@@ -316,16 +295,13 @@ impl site_controls::Host for SiteControlsHost {
 }
 
 thread_local! {
-    /// The UI's view of the browser window ilo's menu shows over, and whether in its reveal's panel.
     pub(crate) static MENU_OVER: Cell<(*mut c_void, bool)> = const { Cell::new((std::ptr::null_mut(), false)) };
 }
 
-/// ilo's menu's requests, to the host's window for it.
 pub(crate) struct MenuHost;
 
 impl menu::Host for MenuHost {
     fn show(&self, frame: Bounds<Pixels>, panels: &[Bounds<Pixels>]) {
-        // Linux's window takes the pointer on the panels alone, as its host can shape it.
         #[cfg(target_os = "linux")]
         menu_window::set_panels(panels);
         #[cfg(not(target_os = "linux"))]
@@ -336,7 +312,6 @@ impl menu::Host for MenuHost {
         unsafe { platform::host_show_menu_window(ui_view, in_reveal, left, top, width, height) };
     }
 
-    // The Mac's window has its material under the panels; the others' menus are opaque.
     #[cfg(target_os = "macos")]
     fn glass(&self, panels: &[(Bounds<Pixels>, f32)], light: bool) {
         let flat: Vec<f64> = (panels.iter())
@@ -354,17 +329,12 @@ impl menu::Host for MenuHost {
         unsafe { platform::host_hide_menu_window() };
     }
 
-    // The Mac's window has the pointer over its whole frame, so a press in the room is its own.
-    // The reveal's panel isn't the window's content, so a press over it goes on as it did.
     #[cfg(target_os = "macos")]
     fn press_under(&self, at: Point<Pixels>, cx: &mut App) -> bool {
         let (ui_view, in_reveal) = MENU_OVER.get();
         if ui_view.is_null() || in_reveal {
             return false;
         }
-        // A browser window's is in the app's list by the host's view, which its UI draws inside;
-        // any other window the menu is over, such as Settings, is the one whose own view it is.
-        // With none, the press isn't taken: it would go nowhere.
         let over = handle_with_view(ui_view).or_else(|| {
             cx.windows().into_iter().find(|window| {
                 (window.update(cx, |_, window, _| ns_view(window) == ui_view)).unwrap_or(false)
@@ -395,8 +365,6 @@ impl menu::Host for MenuHost {
     }
 }
 
-/// A pointer event anywhere in the app while ilo's menu shows, at `x`, `y` from its window's top
-/// left. Returns whether the menu takes it.
 pub(crate) extern "C" fn menu_pointer(kind: i32, x: f64, y: f64) -> bool {
     let event = match kind {
         0 => menu::Pointer::Moved,
@@ -410,12 +378,10 @@ pub(crate) extern "C" fn menu_pointer(kind: i32, x: f64, y: f64) -> bool {
     taken
 }
 
-/// The user left ilo's menu: another window or app, or its browser window changing.
 pub(crate) extern "C" fn menu_dismissed() {
     update_app(menu::dismissed);
 }
 
-/// ⌘Z typed at ilo's menu: whether the menu undid a reorder, rather than the key closing it.
 #[cfg(target_os = "macos")]
 pub(crate) extern "C" fn menu_undo() -> bool {
     let mut undone = false;
@@ -423,7 +389,6 @@ pub(crate) extern "C" fn menu_undo() -> bool {
     undone
 }
 
-/// The driver chooses `title` in ilo's menu.
 pub(crate) extern "C" fn menu_choose(title: *const c_char) -> bool {
     let title = unsafe { CStr::from_ptr(title) }
         .to_string_lossy()
@@ -433,17 +398,14 @@ pub(crate) extern "C" fn menu_choose(title: *const c_char) -> bool {
     chosen
 }
 
-/// The user left the Site Controls: a click outside them, another window or another app.
 pub(crate) extern "C" fn site_controls_dismissed() {
     update_app(site_controls::dismissed);
 }
 
 thread_local! {
-    /// The toast's view once its window is open, which a Share button's sheet hangs from.
     pub(crate) static TOAST_VIEW: Cell<*mut c_void> = const { Cell::new(std::ptr::null_mut()) };
 }
 
-/// Arrange's mini bar's requests, to the host's mini bar window, over the browser window it names.
 pub(crate) struct MiniBarHost;
 
 impl browser::mini_bar::Host for MiniBarHost {
@@ -461,9 +423,7 @@ impl browser::mini_bar::Host for MiniBarHost {
     }
 }
 
-/// The toast's requests, to the host's toast window.
 pub(crate) struct ToastHost {
-    /// The toast's view, for the share menu its Share button shows, once its window is open.
     pub(crate) view: Cell<*mut c_void>,
 }
 
@@ -487,7 +447,6 @@ impl toast::Host for ToastHost {
     }
 }
 
-/// The foot bar's requests, to the host's foot bar window, over the browser window it names.
 pub(crate) struct FootBarHost;
 
 impl browser::foot_bar::Host for FootBarHost {
@@ -505,7 +464,6 @@ impl browser::foot_bar::Host for FootBarHost {
     }
 }
 
-/// The zoom HUD's requests, to the host's HUD window, over the browser window it names.
 pub(crate) struct HudHost;
 
 impl zoom_hud::Host for HudHost {
@@ -525,13 +483,10 @@ impl zoom_hud::Host for HudHost {
     }
 }
 
-/// A window of a field the user may type in went away, so a page dialog waiting on it can show.
-/// Later: a window hides from inside the update that closes it.
 fn field_window_hidden() {
     update_app_later(|cx| update_shells_in(cx, |shell, cx| shell.field_let_go(cx)));
 }
 
-/// A browser window's password offer's requests, to the host's offer window over it and the core.
 pub(crate) struct OfferHost {
     pub(crate) ui_view: *mut c_void,
 }
@@ -557,7 +512,6 @@ impl offer::Host for OfferHost {
     }
 }
 
-/// The icon picker's requests, to the host's overlay window, over the window that asked.
 pub(crate) struct PickerHost;
 
 impl icon_picker::Host for PickerHost {
@@ -581,14 +535,11 @@ impl icon_picker::Host for PickerHost {
     }
 
     fn draws(&self, emoji: &str) -> bool {
-        // An emoji has no NUL, so the string always converts.
         std::ffi::CString::new(emoji)
             .is_ok_and(|emoji| unsafe { platform::host_can_draw_emoji(emoji.as_ptr()) })
     }
 }
 
-/// Where the emoji the icon picker offers first are kept: in the profile directory beside the
-/// shortcuts, as the core keeps no settings of the app's own.
 pub(crate) fn recent_emoji_path() -> String {
     format!("{}/Recent Emoji", profile_dir())
 }
@@ -597,7 +548,6 @@ pub(crate) fn recent_emoji() -> icon_picker::Recents {
     icon_picker::Recents::parse(&std::fs::read_to_string(recent_emoji_path()).unwrap_or_default())
 }
 
-/// The user left the icon picker without picking.
 pub(crate) extern "C" fn icon_picker_dismissed() {
     update_app(icon_picker::dismissed);
 }
@@ -610,7 +560,6 @@ impl folder_preview::Host for FolderPreviewHost {
             return;
         };
         let (left, top, width) = (left.into(), top.into(), folder_preview::WIDTH.into());
-        // At its height before it shows, so it grows from the middle of its left edge.
         unsafe {
             platform::host_set_overlay_height(FOLDER_PREVIEW, height.into());
             platform::host_set_overlay_growth(FOLDER_PREVIEW, 0., (height / 2.).into());
@@ -629,7 +578,6 @@ pub(crate) extern "C" fn folder_preview_dismissed() {
     update_app(folder_preview::dismissed);
 }
 
-/// The ⌃Tab switcher's requests, to the host's overlay window, where ⌘T's panel shows.
 pub(crate) struct TabSwitcherHost;
 
 impl tab_switcher::Host for TabSwitcherHost {
@@ -641,8 +589,6 @@ impl tab_switcher::Host for TabSwitcherHost {
             tab_switcher::ABOVE_MIDDLE.into(),
             tab_switcher::WIDTH.into(),
         );
-        // Under Wayland it has the keys only once it has drawn, and a ⌃Tab typed before then is
-        // its, not lost (a walk shows it once).
         #[cfg(target_os = "linux")]
         crate::keys::hold_keys_for_overlay();
         unsafe {
@@ -656,12 +602,10 @@ impl tab_switcher::Host for TabSwitcherHost {
     }
 }
 
-/// The user left the switcher: a click outside it, or another app.
 pub(crate) extern "C" fn tab_switcher_dismissed() {
     update_app(tab_switcher::dismissed);
 }
 
-/// The theme picker's requests, to the host's overlay window, over the window that asked.
 pub(crate) struct ThemeHost;
 
 impl theme_picker::Host for ThemeHost {
@@ -673,8 +617,6 @@ impl theme_picker::Host for ThemeHost {
             .iter()
             .flat_map(|&(x, y, radius)| [x, y, radius].map(f64::from))
             .collect();
-        // It grows in from its first corner: the arrow's tip, which moves along its side to point
-        // at what opened it, or with no arrow the card's top left, against the sidebar.
         let (x, y, _) = corners[0];
         let (left, top, width) = (left.into(), top.into(), theme_picker::WIDTH.into());
         unsafe {
@@ -695,13 +637,10 @@ impl theme_picker::Host for ThemeHost {
     }
 }
 
-/// The user left the theme picker, such as with a click outside it.
 pub(crate) extern "C" fn theme_picker_dismissed() {
     update_app(theme_picker::dismissed);
 }
 
-/// The Boost editor's requests, to the host's overlay window, over the window that asked, as the
-/// theme picker's.
 pub(crate) struct BoostEditorHost;
 
 impl boost_editor::Host for BoostEditorHost {
@@ -739,19 +678,16 @@ impl boost_editor::Host for BoostEditorHost {
     }
 }
 
-/// The user left the Boost editor, such as with a click outside it.
 pub(crate) extern "C" fn boost_editor_dismissed() {
     update_app(boost_editor::dismissed);
 }
 
-/// The tooltip's requests, to the host's tooltip window, over the window the pointer is in.
 pub(crate) struct TooltipHost;
 
 impl tooltip::Host for TooltipHost {
     fn show(&self, over: tooltip::Over, left: f32, top: f32) {
         let (view, overlay) = match over {
             tooltip::Over::Window(window) => (ui_view_of(window), -1),
-            // The overlays show over the window in front.
             tooltip::Over::Overlay(overlay) => (Some(front().1), overlay),
         };
         let Some(view) = view.filter(|view| !view.is_null()) else {
@@ -766,14 +702,10 @@ impl tooltip::Host for TooltipHost {
     }
 }
 
-/// The window lost the keyboard, or the app stopped being the active one.
 pub(crate) extern "C" fn tooltip_away() {
-    // Later: the window resigns key from inside the update that opened another, such as Settings.
     update_app_later(tooltip::dismiss);
 }
 
-/// The hover card's requests, to the host's card window, over the browser window whose row it's
-/// for.
 pub(crate) struct CardHost;
 
 impl hover_card::Host for CardHost {
@@ -790,20 +722,14 @@ impl hover_card::Host for CardHost {
     }
 }
 
-/// The window lost the keyboard, the app stopped being the active one, or a press or a scroll
-/// landed outside the card.
 pub(crate) extern "C" fn card_away() {
-    // Later, as tooltip_away.
     update_app_later(hover_card::close);
 }
 
-/// The system is short of memory: the hover cards' pictures, which the core can take again, go.
 pub(crate) extern "C" fn memory_pressed() {
     update_app(hover_card::forget_all);
 }
 
-/// The link target's requests, to the host's link target window, over the window whose page has
-/// the link.
 pub(crate) struct LinkTargetHost;
 
 impl link_target::Host for LinkTargetHost {
@@ -811,7 +737,6 @@ impl link_target::Host for LinkTargetHost {
         let Some(view) = ui_view_of(window) else {
             return;
         };
-        // check.sh reads this line: where the window is, the card's room above the plate included.
         log!("browser: link target window at {left} {top}");
         let fade = link_target::FADE_IN.as_secs_f64();
         unsafe { platform::host_show_link_target(view, left.into(), top.into(), fade) };
@@ -847,7 +772,6 @@ impl link_target::Host for LinkTargetHost {
     }
 }
 
-/// The pointer moved, at (`x`, `y`) in the window the link target shows over, while it shows.
 pub(crate) extern "C" fn link_pointer(x: f64, y: f64) {
     update_app(|cx| {
         if let Some(window) = link_target::over(cx) {
@@ -858,7 +782,6 @@ pub(crate) extern "C" fn link_pointer(x: f64, y: f64) {
     });
 }
 
-/// The pointer is on a link in `tab`'s page, or has left it and `url` is "".
 pub(crate) unsafe extern "C" fn tab_link_target(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -869,7 +792,6 @@ pub(crate) unsafe extern "C" fn tab_link_target(
     let url = unsafe { CStr::from_ptr(url) }
         .to_string_lossy()
         .into_owned();
-    // check.sh reads this line. A link on a sign-in's page is on its host (#4100), so it names none.
     log!(
         "browser: link target {}",
         if url.is_empty() {
@@ -882,8 +804,6 @@ pub(crate) unsafe extern "C" fn tab_link_target(
         text: url.into(),
         domain: domain_begin..domain_end,
     });
-    // After the update under way, if any: the core also says it when a page navigates, inside the
-    // call that navigated.
     update_app_later(move |cx| {
         if let Some(window) = tab_window(tab, cx) {
             window
@@ -894,8 +814,6 @@ pub(crate) unsafe extern "C" fn tab_link_target(
     });
 }
 
-/// After a crash, with Send Crash Reports off: a toast asks whether to send its report, until the
-/// user answers, rather than an alert in the way of the windows coming back.
 pub(crate) unsafe extern "C" fn crash_report_offered(_: *mut c_void) {
     let button = |label: &str, name, send| toast::Button {
         label: toast::Label::Text(label.to_owned().into()),

@@ -1,24 +1,6 @@
 # check.sh runs this at 659.
-# Arrange's order (#2975, #2981): a file's changes are laid out as one order, each in turn, so a
-# later change moves what an earlier one placed. Each file is written outside ilo and turned on
-# from the Site Controls, the user's own path, and the page says where its things are drawn:
-# - a settle beside a thing an earlier trade moved goes beside it where it now is;
-# - a column whose things are all moved;
-# - a settle whose anchor isn't on the page waits, and the trade after it still places;
-# - a settle into another column, and a trade of the thing it settled beside;
-# - a row's trade, and a settle beside one of the two;
-# - an anchor the site hides takes its thing's place, and comes back when the site shows it.
-# Then, in the mode, the mini bar's Put back takes each of a file's three changes back in all six
-# orders, and each time the page is the file without the changes taken back.
-# Last, a column of 300 things with one settled to its top and one traded: each pass takes
-# everything down and lays it all out again, so the page's own PerformanceObserver says the
-# longest task while the file is turned on and again after the window's width changes, and
-# neither may reach 50 ms.
 
 serve
-# The page says, once nothing moves, its things in each list by where they're drawn: the column's
-# and the side's from the top, the row's from the left, and those hidden. Its button hides Beta, as
-# a site's own script might, and shows it again.
 printf '%s' '<!doctype html><meta charset="utf-8"><title>-</title>
 <style>
 body { margin: 0; height: 1200px; font: 16px sans-serif; background: rgb(243, 245, 246) }
@@ -66,10 +48,6 @@ setInterval(() => {
 </script>' > "$out/site/arrange-order.html"
 own='a,b,c,w side s,n row r1,r2,r3,r4 hidden -'
 
-# The long list's page: 300 things in a column as wide as part of the view, so a width change
-# moves every one. Once nothing has moved for half a second it says which of four things is on top,
-# the order of the traded two, its view, how many times Mark was pressed, and the longest task the
-# browser reported since the last press, by long-animation-frame where it has it.
 things=
 for i in $(seq 0 299); do
   things="$things<section id=\"t$i\" aria-label=\"Thing $i\">Thing $i</section>"
@@ -112,7 +90,6 @@ boosts="$profile_dir/Default/Boosts"
 arranged="$boosts/$host.arrange.json"
 rm -rf "$boosts" "$profile_dir/Default/Boosts off" "$profile_dir/no-boosts"
 mkdir -p "$boosts"
-# Arrange is offered where the site has a Boost: one with no rule of its own.
 printf '%s\n' '/* The arrange-order run'"'"'s Boost. */' > "$boosts/$host.css"
 
 log="$out/arrange-order.log"
@@ -126,7 +103,6 @@ await "^browser: boost shown $host " || fail "the app didn't give the core the s
 await "^browser: title [0-9]* col $own at -\$" || fail "the fixture page didn't draw"
 tab=$(grep '^browser: title [0-9]* col ' "$log" | tail -1 | cut -d' ' -f3)
 said() { grep "^browser: title $tab " "$log" | tail -1 | cut -d' ' -f4-; }
-# Waits for the page to say its lists are $1, "col" first as its title has them, else fails with $2.
 shows() {
   for _ in $(seq 100); do
     case "$(said)" in "col $1 at "*) return 0 ;; esac
@@ -136,7 +112,6 @@ shows() {
   fail "$2: the page says $(said)"
 }
 
-# A click on the page's empty part tells where the page is in the window.
 send click $page_point
 if [ "$active" != 1 ]; then
   exec 3>&-
@@ -152,7 +127,6 @@ landed=$(said | sed -n 's/.* at \([0-9-]*\),\([0-9-]*\)$/\1 \2/p')
 left=$((${page_point% *} - ${landed% *}))
 top=$((${page_point#* } - ${landed#* }))
 page_at() { echo $(($1 + left)) $(($2 + top)); }
-# The column's nth place from 0, at its middle.
 slot() { page_at 280 $((100 + 140 * $1)); }
 
 if ! [ -e ../core/arrange.cc ] || ! engine_has ../core/arrange.cc ../core/api.cc; then
@@ -163,8 +137,6 @@ if ! [ -e ../core/arrange.cc ] || ! engine_has ../core/arrange.cc ../core/api.cc
 fi
 
 keyed() { grep '^browser: site controls keyed ' "$log" | tail -1 | cut -d' ' -f5-; }
-# Writes the changes $2 outside ilo as the site's file, turns it on from the Site Controls, and
-# waits for the page to say $3. $1 says the case, for the messages.
 placed() {
   printf '{"version":1,"changes":[%s]}' "$2" > "$arranged"
   expect "^browser: arrangement for $host ([0-9]* bytes) \(New\|Changed\)\$" \
@@ -174,7 +146,6 @@ placed() {
   shows "$3" "$1"
   ordered="$ordered $1,"
 }
-# Turns the site's file on from the Site Controls, the user's path. $1 says the case.
 turn_on() {
   send key l cmd
   expect '^browser: command bar shown$' "⌘L didn't open the command bar"
@@ -194,7 +165,6 @@ turn_on() {
   send key escape
   expect '^browser: site controls hidden$' "escape didn't close the Site Controls"
 }
-# A thing of the page by its id, and a trade and a settle of them, as Arrange's file has them.
 thing() { printf '"name":"%s","role":"region","target":{"path":"#%s"}' "$1" "$1"; }
 trade_of() { printf '{"kind":"trade",%s,"with":{%s}}' "$(thing $1)" "$(thing $2)"; }
 settle_of() { printf '{"kind":"settle",%s,"%s":{%s}}' "$(thing $1)" "$2" "$(thing $3)"; }
@@ -212,14 +182,12 @@ placed "a row's trade, then a settle beside one of the two" \
   "$(trade_of r1 r3),$(settle_of r2 after r1)" 'a,b,c,w side s,n row r3,r1,r2,r4 hidden -'
 placed 'a settle, then a trade, before the site hides the anchor' \
   "$(settle_of a after b),$(trade_of c w)" 'b,a,w,c side s,n row r1,r2,r3,r4 hidden -'
-# The site hides the settle's anchor, and its thing takes the anchor's place; shown, it's back.
 send click $(page_at 650 420)
 shows 'a,w,c side s,n row r1,r2,r3,r4 hidden b' "a settle whose anchor the site hid didn't take its place"
 send click $(page_at 650 420)
 shows 'b,a,w,c side s,n row r1,r2,r3,r4 hidden -' "a settle whose anchor the site showed again didn't go back beside it"
 ../tools/window-screenshot.sh "$pid" "$out/arrange-order-placed.png" || fail "no window to capture"
 
-# The card's Arrange starts the mode and closes the card.
 start_arranging() {
   bar_command edit-boost "Edit Boost" "edit boost"
   expect "^browser: boost card $tab at " "Edit Boost drew no card"
@@ -230,7 +198,6 @@ EOF
   send click $((bx + bw * 3 / 4)) $((by + bh - 26))
   expect "browser: tab $tab arrange on\$" "the card's Arrange didn't turn the mode on"
 }
-# Waits for the mini bar over the thing at ($1 $2), its box centred there, else fails with $3.
 bar_over() {
   for _ in $(seq 100); do
     read -r ox oy ow oh << EOF
@@ -244,11 +211,6 @@ EOF
   done
   fail "$3: $(grep '^browser: mini bar at ' "$log" | tail -1)"
 }
-# Presses the mini bar's last button, Put back, with the pointer on the bar first, as the Mac's
-# bar window takes the mouse only where the pointer is. The Mac's host moves a bar already shown
-# from the main queue after the UI's update, and the driver's commands run as the run loop's blocks,
-# so a move can come before the bar is there; the second comes after a turn of the run loop, which
-# drains that queue (a click on Gamma's moved bar went to the page).
 put_back() {
   read -r mx my mw mh << EOF
 $(grep '^browser: mini bar at ' "$log" | tail -1 | cut -d' ' -f5-8)
@@ -259,8 +221,6 @@ EOF
   send click $((mx + mw - 13)) $((my + mh / 2))
   expect '^browser: mini bar put back pressed$' "$1: a click on the mini bar's Put back didn't press it"
 }
-# The file's three changes, and the page with each set of them, by the changes left: 0 settles
-# Alpha after Beta, 1 trades Gamma with Beta, 2 settles Wide after Gamma.
 three="$(settle_of a after b),$(trade_of c b),$(settle_of w after c)"
 with() {
   case "$1" in
@@ -269,7 +229,6 @@ with() {
   esac
 }
 name() { case "$1" in a) echo Alpha ;; b) echo Beta ;; c) echo Gamma ;; w) echo Wide ;; esac; }
-# The change Put back on each thing takes back: its own.
 change() { case "$1" in a) echo 0 ;; c) echo 1 ;; w) echo 2 ;; esac; }
 backs=
 for order in acw awc caw cwa wac wca; do
@@ -299,12 +258,9 @@ for order in acw awc caw cwa wac wca; do
 done
 ../tools/window-screenshot.sh "$pid" "$out/arrange-order-put-back.png" || fail "no window to capture"
 
-# The long list: its page in the same tab, Mark pressed before the file is turned on and again
-# before the width changes, so each reading is that step's alone.
 go_from_bar "${site}arrange-long.html"
 long() { said | sed -n 's/^long \(.*\) longest [0-9]* by [a-z-]*$/\1/p'; }
 longest() { said | sed -n 's/^long .* longest \([0-9]*\) by [a-z-]*$/\1/p'; }
-# Waits for the long page to say $1, up to its view and Mark's count, else fails with $2.
 long_shows() {
   for _ in $(seq 100); do
     case "$(long)" in "$1"*) return 0 ;; esac
@@ -313,7 +269,6 @@ long_shows() {
   done
   fail "$2: the page says $(said)"
 }
-# Presses Mark and waits for the page to count press $1.
 mark() {
   send click $(page_at 70 60)
   for _ in $(seq 100); do
@@ -337,7 +292,6 @@ read -r vw vh << EOF
 $(long | sed -n 's/.* view \([0-9]*\)x\([0-9]*\) .*/\1 \2/p')
 EOF
 mark 2
-# The window as wide as the view was, as mini-bar.sh does, so the view narrows by the sidebar.
 send resize "$vw" $((vh + 40))
 for _ in $(seq 100); do
   case "$(long)" in "first t299 pair t200,t100 view ${vw}x"*) sleep 0.1 ;; "first t299 pair t200,t100 view "*) break ;; *) sleep 0.1 ;; esac
@@ -348,7 +302,6 @@ case "$(long)" in
   *) fail "the long list's arrangement didn't hold after a resize: the page says $(said)" ;;
 esac
 resized_ms=$(longest)
-# Both entry types report only tasks of 50 ms or more, so 0 is none reported, not a time.
 reading() { if [ "$1" -gt 0 ]; then echo "a task of $1 ms"; else echo "no task of 50 ms or more"; fi; }
 echo "arrange-order: 300 things, by $by: $(reading "$on_ms") turning the file on, $(reading "$resized_ms") after the width changed from ${vw} to $(long | sed 's/.* view \([0-9]*\)x.*/\1/')."
 [ "$on_ms" -lt 50 ] || fail "turning on a file for 300 things made a task of $on_ms ms, at or over 50"

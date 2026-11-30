@@ -28,7 +28,6 @@ import os
 import sys
 import time
 
-# Git Bash's grep reads UTF-8 lines ending in \n alone.
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
@@ -63,7 +62,6 @@ def windows(pid):
             found.append(hwnd)
         return True
 
-    # Front to back.
     user32.EnumWindows(EnumProc(each), 0)
     return found
 
@@ -80,7 +78,6 @@ class BITMAP(ctypes.Structure):
 
 
 def declare_icon_calls():
-    """The handle-taking calls icon makes, typed so 64-bit handles pass whole."""
     user32.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT,
                                            ctypes.POINTER(ctypes.c_size_t)]
     user32.GetClassLongPtrW.argtypes = [w.HWND, ctypes.c_int]
@@ -99,16 +96,12 @@ def declare_icon_calls():
 
 
 def window_icon(hwnd, big):
-    """The icon the shell shows for |hwnd|: the one the window was given, or its class's."""
     result = ctypes.c_size_t()
-    # WM_GETICON, ICON_BIG or ICON_SMALL, with SMTO_ABORTIFHUNG.
     user32.SendMessageTimeoutW(hwnd, 0x007F, 1 if big else 0, 0, 0x0002, 2000, ctypes.byref(result))
-    # GCLP_HICON or GCLP_HICONSM.
     return result.value or user32.GetClassLongPtrW(hwnd, -14 if big else -34)
 
 
 def pixels(icon):
-    """|icon|'s size and its colour bitmap as 32-bit top-down BGRA."""
     info = ICONINFO()
     if not user32.GetIconInfo(icon, ctypes.byref(info)):
         return None
@@ -129,12 +122,10 @@ def pixels(icon):
 
 
 def check_icons(pid, ico):
-    """Whether every window the taskbar and Alt+Tab show (visible, unowned, not a tool window) has
-    |ico|'s image, at the size each icon has, for its big and small icons."""
     declare_icon_calls()
     shown = [hwnd for hwnd in windows(pid) if user32.IsWindowVisible(hwnd)
              and not user32.GetWindow(hwnd, GW_OWNER)
-             and not user32.GetWindowLongW(hwnd, -20) & 0x80]  # GWL_EXSTYLE, WS_EX_TOOLWINDOW
+             and not user32.GetWindowLongW(hwnd, -20) & 0x80]
     if not shown:
         print("no window of the process is shown")
         return False
@@ -149,8 +140,6 @@ def check_icons(pid, ico):
                 ok = False
                 continue
             width, height, data = have
-            # LR_LOADFROMFILE, at the icon's size, so Windows picks and scales as it did for the
-            # window's.
             loaded = user32.LoadImageW(None, ico, 1, width, height, 0x10)
             want = pixels(loaded) if loaded else None
             if loaded:
@@ -173,14 +162,8 @@ class WNDCLASSW(ctypes.Structure):
 
 
 def end_session(pid):
-    """Asks each top-level window of process PID whether the session may end, as Windows does at a
-    sign-out, then tells each that it ends, as Windows does once every app agreed. A window that
-    refuses, or doesn't answer within 5 s, fails it. The process may end while a window hears the
-    end, and the windows left then answer nothing."""
     user32.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT,
                                            ctypes.POINTER(ctypes.c_size_t)]
-    # Windows promises no order, and its stacking put GPUI's hidden window first only while ilo was
-    # behind another app's, which exited the process under Chromium (#2617): the hidden ones first.
     found = sorted(windows(pid), key=lambda hwnd: bool(user32.IsWindowVisible(hwnd)))
     for hwnd in found:
         answer = ctypes.c_size_t()
@@ -195,14 +178,6 @@ def end_session(pid):
 
 
 def bring_forward(pid, title):
-    """Gives the foreground to process PID's browser window in front of its others, or with TITLE
-    to its window of that title, such as Settings' "Sync & Import", as a click on it would. The driver's
-    window command can't: it activates a window within its own app alone, and the runs with several
-    copies of the app need the one they drive in front (#2114). Windows lets a process take the
-    foreground only while it shares the input of the thread that has it, so this one attaches to
-    that thread for the moment. Fails if neither the window nor one it owns has the foreground 2 s
-    later: a dialog the window owns, such as sync's question whether to add a device, takes the
-    keyboard from it as soon as it's in front, as the app means it to."""
     user32.GetForegroundWindow.restype = w.HWND
     user32.GetWindow.restype = w.HWND
     kernel32 = ctypes.windll.kernel32
@@ -239,17 +214,10 @@ def bring_forward(pid, title):
 
 
 def cover(pid, foreground, front_file):
-    """Another app's plain window over the lower half of the browser window of process PID, where
-    the link target's corner is, with ilo's window under it, and the foreground in ilo's window
-    (FOREGROUND "ilo"), as when a window opens over ilo without taking the keyboard, or in a small
-    window away from ilo's ("away"), as the user's app on another part of the screen. Returns once
-    the browser's process has ended, or once FRONT_FILE exists, having brought the browser window
-    to the front, which Windows lets the app with the foreground do."""
     user32.SetProcessDPIAware()
     user32.GetForegroundWindow.restype = w.HWND
     shown = [hwnd for hwnd in windows(pid) if holds_ui(hwnd) and user32.IsWindowVisible(hwnd)]
     in_front = user32.GetForegroundWindow()
-    # With behind, the backmost: the one with the foreground stays in front of the cover.
     browser = (shown[-1] if foreground == "behind" else shown[0]) if shown else None
     if not browser:
         sys.exit("process %d has no browser window on screen" % pid)
@@ -291,7 +259,6 @@ def cover(pid, foreground, front_file):
     cover = None if foreground == "aside" else show(
         "cover", frame.left, middle, frame.right - frame.left, frame.bottom - middle, False)
     if foreground in ("away", "aside"):
-        # Beside ilo's window where the screen has room, so it's over none of it.
         screen = (user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
         size = (160, 120)
         if frame.right + 20 + size[0] <= screen[0]:
@@ -304,16 +271,12 @@ def cover(pid, foreground, front_file):
             at = (screen[0] - size[0], 0)
         away = show("away", at[0], at[1], size[0], size[1], True)
         cover = cover or away
-    # ilo's window goes under the cover, rather than the cover over it, as Windows keeps a window
-    # that doesn't have the foreground from going over the window that has it.
     if foreground == "behind":
-        # Right under the window with the foreground, and the others under it, in their order.
         user32.SetWindowPos(cover, in_front, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)
         for hwnd in reversed([hwnd for hwnd in shown if hwnd != in_front]):
             user32.SetWindowPos(hwnd, cover, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)
     elif foreground != "aside":
         user32.SetWindowPos(browser, cover, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)
-    # Until it's ended, or the browser's process ends, so it's never over a later run's windows.
     SYNCHRONIZE, INFINITE, QS_ALLINPUT, PM_REMOVE = 0x100000, 0xFFFFFFFF, 0x4FF, 1
     kernel32.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
     kernel32.OpenProcess.restype = w.HANDLE
@@ -331,7 +294,6 @@ def cover(pid, foreground, front_file):
                                         else "other"), flush=True)
     message = w.MSG()
     WAIT_TIMEOUT = 0x102
-    # Looking for FRONT_FILE every 100 ms, if there's one to look for.
     while user32.MsgWaitForMultipleObjects(1, ctypes.byref(browser_process), False,
                                            100 if front_file else INFINITE,
                                            QS_ALLINPUT) in (1, WAIT_TIMEOUT):
@@ -339,7 +301,6 @@ def cover(pid, foreground, front_file):
             with open(front_file) as said:
                 press = said.read().strip() == "press"
             if press:
-                # Real input, as a hand's: Windows activates the window under the pointer.
                 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x2, 0x4
                 clicks = (INPUT * 2)(INPUT(type=0, mi=MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTDOWN)),
                                      INPUT(type=0, mi=MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTUP)))
@@ -364,7 +325,6 @@ class MOUSEINPUT(ctypes.Structure):
     ]
 
 
-# The mouse's member of INPUT's union, its largest, so the size is SendInput's.
 class INPUT(ctypes.Structure):
     _fields_ = [("type", w.DWORD), ("mi", MOUSEINPUT)]
 
@@ -385,13 +345,12 @@ class PROCESSENTRY32W(ctypes.Structure):
 
 
 def family(pid):
-    """Process pid and the processes it started, and theirs."""
     kernel32 = ctypes.windll.kernel32
     kernel32.CreateToolhelp32Snapshot.restype = w.HANDLE
     each = [w.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
     kernel32.Process32FirstW.argtypes = kernel32.Process32NextW.argtypes = each
     kernel32.CloseHandle.argtypes = [w.HANDLE]
-    snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)
     parents = {}
     entry = PROCESSENTRY32W()
     entry.dwSize = ctypes.sizeof(entry)
@@ -412,8 +371,6 @@ def family(pid):
 
 
 def dialogs(pid, cancel):
-    """Prints the dialogs shown (class #32770) of process pid and the processes it started, as
-    Chrome's file dialogs may be a utility process's, and with cancel ends each as its Cancel does."""
     processes = family(pid)
     found = []
 

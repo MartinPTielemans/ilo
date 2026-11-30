@@ -32,7 +32,6 @@ void Clock::SetWorking(bool working, base::Time now) {
   if (working_ && !working) {
     last_ = now;
   }
-  // A thread the app names at launch, idle, counts from then.
   if (!working && !last_) {
     last_ = now;
   }
@@ -59,4 +58,4 @@ bool ClosesNow(const Tab& tab) {
   return Own(tab) && !tab.shown;
 }
 
-}  // namespace browser_core::agent_tabs_close_rule
+}

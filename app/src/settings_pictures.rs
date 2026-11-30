@@ -1,13 +1,3 @@
-//! Settings' rows chosen from drawings: a row of small pictures, the chosen one ringed in the text
-//! colour and its name beneath in the row's ink (#4092). A click on one picks it, and so do ←, →,
-//! Home and End while the row has the keyboard, a radio group's keys (list_keys); an assistive app
-//! reads them as options with one chosen.
-//!
-//! Sidebar position (#2407) draws the window with the sidebar on each side and Appearance (#2429)
-//! draws it light, dark, and split between the two for Automatic, each the control at its row's
-//! end; Share favorites (#2430) draws three Spaces' favorites, alike where they're shared, under
-//! its row's line.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -41,21 +31,13 @@ use crate::tokens::settings::{
 };
 use crate::tokens::text::SMALL;
 
-/// One of a row's pictures: its name, under it and as an assistive app says it, and its drawing.
 pub struct Choice {
     pub title: &'static str,
     pub drawing: gpui::Div,
 }
 
-/// What a row's pictures call with the index picked, by a click or a key, when it isn't the one
-/// chosen.
 pub type Picked = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-/// The row's pictures, `chosen` ringed, on a row's plate in `look`, the others with a hairline in
-/// the window's `base` ink. `name` is the row's, which an assistive app reads for the group, and
-/// `logged` is Settings' (settings_rows::drawn), so check.sh can click each picture as "<name>
-/// option <title>", the name in lower case. `pick` is called with the index picked, by a click or
-/// a key, only when it isn't the one chosen.
 #[allow(clippy::too_many_arguments)]
 pub fn pictures(
     look: &Look,
@@ -86,9 +68,6 @@ pub fn pictures(
     group(look, name, chosen, count, a11y, pick).children(options)
 }
 
-/// One of a row's pictures, its drawing ringed while it's `chosen`, with a hairline in `base` inside
-/// its edge, and its name under it, as `pictures` draws each. A row whose pictures share its width
-/// gives each `flex_1`.
 #[allow(clippy::too_many_arguments)]
 pub fn option(
     look: &Look,
@@ -106,7 +85,6 @@ pub fn option(
         .text_size(px(SMALL))
         .text_color(if is_chosen { look.ink } else { look.detail })
         .child(choice.title);
-    // GPUI paints a later shadow over an earlier one, so the plate's gap goes over the ring.
     let ring = match is_chosen {
         true => vec![
             spread(look.on, SIDE_RING_GAP + SIDE_RING),
@@ -145,12 +123,8 @@ pub fn option(
         })
 }
 
-/// A row of pictures' keys: a radio group's, so ← and → pick the one beside the chosen one, Home and
-/// End the first and the last, and they stop at the ends.
 const KEYS: ListKeys = ListKeys::radio(Axis::Horizontal, Ends::Stop);
 
-/// The group a row's pictures go in, `count` of them with `chosen` the one chosen: one stop for ⇥,
-/// ringed while it has the keyboard, where the keys (`KEYS`) pick another.
 pub fn group(
     look: &Look,
     name: &'static str,
@@ -182,9 +156,6 @@ pub fn group(
         })
 }
 
-/// The hairline `option` draws inside a picture's edge, in the window's `base` ink, as a layer for
-/// a drawing whose own layers cover its plate, and so the hairline under them, to put on top: its
-/// corners at the drawing's `radius`.
 pub fn edge_over(base: Rgba, radius: f32) -> gpui::Div {
     div()
         .absolute()
@@ -197,13 +168,10 @@ fn other(base: Rgba) -> Rgba {
     base.opacity(SIDE_OTHER)
 }
 
-/// A side's name, as the drawing's label and an assistive app say it.
 pub fn title(right: bool) -> &'static str {
     if right { "Right" } else { "Left" }
 }
 
-/// Sidebar position's pair, `right` chosen, its drawings in the window's `base` ink (the paper in
-/// dark, the ink in light). `pick` is called with the side picked.
 #[allow(clippy::too_many_arguments)]
 pub fn picker(
     look: &Look,
@@ -232,12 +200,9 @@ pub fn picker(
     )
 }
 
-/// Appearance's choices, in the order they're drawn.
 pub const APPEARANCES: [Appearance; 3] =
     [Appearance::Automatic, Appearance::Light, Appearance::Dark];
 
-/// An appearance's name, as its picture's label, View › Appearance's items and an assistive app
-/// say it.
 pub fn appearance_title(appearance: Appearance) -> &'static str {
     match appearance {
         Appearance::Automatic => "Automatic",
@@ -246,9 +211,6 @@ pub fn appearance_title(appearance: Appearance) -> &'static str {
     }
 }
 
-/// Appearance's three, `chosen` ringed: the window as Light and as Dark draw it whatever Settings'
-/// own appearance, and Automatic's split down the middle, its left light and its right dark.
-/// `base` is Settings' ink, for the others' hairline. `pick` is called with the appearance picked.
 pub fn appearance_picker(
     look: &Look,
     base: Rgba,
@@ -300,8 +262,6 @@ pub fn appearance_picker(
     )
 }
 
-/// Share favorites' three, `chosen` ringed, drawn in Settings' look (`dark`, its ink `base`).
-/// `pick` is called with the scope picked.
 #[allow(clippy::too_many_arguments)]
 pub fn favorites_picker(
     look: &Look,
@@ -331,7 +291,6 @@ pub fn favorites_picker(
     )
 }
 
-/// A favorites list's marks: four sites' colours and the list's own shape.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Mark {
     Dot,
@@ -339,15 +298,12 @@ enum Mark {
     Ring,
 }
 
-/// The three lists a drawing can show, each its favicons' colours and its shape.
 const LISTS: [([u32; 4], Mark); 3] = [
     (SHARE_DOTS, Mark::Dot),
     (SHARE_SQUARES, Mark::Square),
     (SHARE_RINGS, Mark::Ring),
 ];
 
-/// Which list each of the three Spaces shows under `scope`: the first two are one profile's, the
-/// third another's.
 fn lists(scope: FavoritesScope) -> [usize; 3] {
     match scope {
         FavoritesScope::Every => [0, 0, 0],
@@ -356,8 +312,6 @@ fn lists(scope: FavoritesScope) -> [usize; 3] {
     }
 }
 
-/// Three Spaces' sidebars in the window, on their profiles' plates, each with the favorites
-/// `scope` gives it.
 fn favorites(base: Rgba, dark: bool, scope: FavoritesScope) -> gpui::Div {
     let lists = lists(scope);
     let plate = |spaces: Vec<gpui::Div>| {
@@ -384,7 +338,6 @@ fn favorites(base: Rgba, dark: bool, scope: FavoritesScope) -> gpui::Div {
         .child(plate(vec![space(2)]))
 }
 
-/// One Space's sidebar in its `color`: its four favorites' tiles, then three tabs.
 fn space(base: Rgba, dark: bool, color: u32, (sites, mark): ([u32; 4], Mark)) -> gpui::Div {
     let tint = if dark { SHARE_TINT } else { SHARE_TINT_LIGHT };
     let tile_fill = match dark {
@@ -456,9 +409,6 @@ fn space(base: Rgba, dark: bool, color: u32, (sites, mark): ([u32; 4], Mark)) ->
         )
 }
 
-/// The window drawn: its ground with the sidebar on `right` or not, three bars for its rows, on
-/// a plate of the ink where the drawing is the sidebar's (`plated`), and the page's card on the
-/// other side.
 fn window(base: Rgba, dark: bool, right: bool, plated: bool) -> gpui::Div {
     let (first, rest) = match dark {
         true => (SIDE_BAR_FIRST, SIDE_BAR),
@@ -471,7 +421,6 @@ fn window(base: Rgba, dark: bool, right: bool, plated: bool) -> gpui::Div {
             .rounded_full()
             .bg(base.opacity(alpha))
     });
-    // Its rows start 4 in from the window's outer edge and end 3 short of the page.
     let (outer, inner) = (SIDE_INSET + 1., SIDE_INSET);
     let sidebar = div()
         .flex_none()
@@ -509,7 +458,6 @@ fn window(base: Rgba, dark: bool, right: bool, plated: bool) -> gpui::Div {
         })
 }
 
-/// A hairline just inside a drawing's edge, in `color`, which a ring outside it doesn't cover.
 fn inset(color: Rgba) -> BoxShadow {
     BoxShadow {
         color: color.into(),
@@ -520,7 +468,6 @@ fn inset(color: Rgba) -> BoxShadow {
     }
 }
 
-/// A ring `width` out from an element's edge, in `color`.
 fn spread(color: Rgba, width: f32) -> BoxShadow {
     BoxShadow {
         color: color.into(),

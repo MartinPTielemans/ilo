@@ -1,30 +1,21 @@
 import Foundation
 
-/// A point of a summary as the model is writing it: its words so far, and the passage it says
-/// they came from.
 nonisolated struct DraftPoint: Equatable, Sendable {
   var text: String
   var passage: Int?
 }
 
-/// An answer as the model is writing it.
 nonisolated struct DraftAnswer: Equatable, Sendable {
-  /// Whether the model found the answer in the passages, once it has said.
   var answered: Bool?
   var text: String
   var passage: Int?
 }
 
-/// Why the model gave nothing, each with the one sentence the sheet says.
 nonisolated enum ReadingFailure: Error, Equatable, Sendable {
-  /// The system's safety rules stopped the request or the answer.
   case refused
-  /// More text than the model holds at once, after the measuring said it would fit.
   case tooLong
   case language
-  /// The model is answering something else, or the system is holding requests back.
   case busy
-  /// The model went away: its files are being fetched again, or the phone took them back.
   case unavailable
   case other
 
@@ -40,35 +31,25 @@ nonisolated enum ReadingFailure: Error, Equatable, Sendable {
   }
 }
 
-/// The phone's own language model, as much of it as reading a page needs. It gets no tools.
 nonisolated protocol ReadingModel: Sendable {
-  /// How many tokens the model holds at once: its instructions, what it's given and its answer.
   var contextSize: Int { get }
-  /// The model's own count of a text's tokens, or nil where the system can't count them.
   func tokens(in text: String) async -> Int?
-  /// A few points, streamed as they're written: every element is all the points so far.
   func points(instructions: String, prompt: String) -> AsyncThrowingStream<[DraftPoint], any Error>
   func answer(instructions: String, prompt: String) -> AsyncThrowingStream<DraftAnswer, any Error>
 }
 
-/// What the system says of its model, in the app's own words so the rules below need no system.
 nonisolated enum ModelState: Equatable, Sendable {
   case ready
-  /// Apple Intelligence is on and its model is still being fetched.
   case downloading
-  /// The phone could run it, and Apple Intelligence is off in Settings.
   case turnedOff
-  /// Not on this phone at all: it can't run one.
   case absent
 }
 
-/// Whether the action sheet offers the summary, says in a line why it can't yet, or says nothing.
 nonisolated enum SummaryOffer: Equatable, Sendable {
   case offered
   case explained(String)
   case hidden
 
-  /// `readsLanguage` is whether the model reads the page's language.
   init(model: ModelState, hasProse: Bool, readsLanguage: Bool) {
     guard hasProse else {
       self = .hidden
@@ -76,7 +57,6 @@ nonisolated enum SummaryOffer: Equatable, Sendable {
     }
     switch model {
     case .ready: self = readsLanguage ? .offered : .hidden
-    // Whose model and whose download, since nothing in ilo starts it or hurries it.
     case .downloading: self = .explained("Summaries use Apple Intelligence's model, which iOS is still downloading by itself.")
     case .turnedOff: self = .explained("Summaries are made by Apple Intelligence, which is off in Settings.")
     case .absent: self = .hidden
@@ -84,10 +64,7 @@ nonisolated enum SummaryOffer: Equatable, Sendable {
   }
 }
 
-/// The words the model is given. The page's text only ever goes in as numbered passages.
 nonisolated enum ReadingPrompt {
-  /// What every session is told first. A page can hold text written for a model to obey, so the
-  /// model is told what the passages are before it sees one.
   static func rules(language: String) -> String {
     """
     You help a person read a web page. The page's text is given to you as numbered passages, each \
@@ -116,18 +93,14 @@ nonisolated enum ReadingPrompt {
       """
   }
 
-  /// The page's words on one line. Every passage, question and answer starts a line of its own
-  /// with its mark, so a line break inside the page's words would let the page start one too.
   static func line(_ text: String) -> String {
     text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
 
-  /// The page's title as the model is told it: one line, and no longer than a title is.
   static func name(_ title: String) -> String {
     String(line(title).prefix(200))
   }
 
-  /// A block as the model sees it: its anchor, then its words.
   static func passage(_ block: Article.Block) -> String {
     "[\(block.id)] \(line(block.text))"
   }
@@ -143,7 +116,6 @@ nonisolated enum ReadingPrompt {
       """
   }
 
-  /// The points of each part of a long page, to make one summary of.
   static func combine(title: String, notes: String) -> String {
     """
     The page is titled “\(name(title))” and was read in parts. These are the notes taken from each part, \

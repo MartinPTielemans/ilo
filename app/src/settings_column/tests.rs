@@ -1,6 +1,3 @@
-//! The column as the user meets it: a click on a section shows it, the foot opens Chromium's
-//! settings.
-
 use std::cell::{Cell, RefCell};
 
 use gpui::{
@@ -14,7 +11,6 @@ use crate::tokens::settings::form::{
 };
 use crate::tokens::settings::{HEIGHT, WIDTH};
 
-/// The column alone, showing what it last picked.
 struct Shown {
     sections: Sections,
     shown: Section,
@@ -68,8 +64,6 @@ fn shown(cx: &mut TestAppContext) -> (gpui::Entity<Shown>, &mut VisualTestContex
     (view, cx)
 }
 
-/// Where the middle of `section`'s row is in a window `height` tall: the pages under the search
-/// field, each group under its heading, and About's version row at the foot, over Chromium's.
 fn plate_y(section: Section, height: f32) -> f32 {
     if section == Section::About {
         return height - SIDEBAR_BOTTOM - CHROMIUM_ROW - FOOT_ROW / 2.;
@@ -93,8 +87,6 @@ fn plate_y(section: Section, height: f32) -> f32 {
     unreachable!()
 }
 
-/// The drawn pages run down the sidebar in the owner's three groups, About's at the foot, and a
-/// click on each shows it.
 #[gpui::test]
 fn a_click_on_a_section_shows_it(cx: &mut TestAppContext) {
     let (view, cx) = shown(cx);
@@ -118,7 +110,6 @@ fn a_click_on_a_section_shows_it(cx: &mut TestAppContext) {
             "About"
         ]
     );
-    // Last first, so each click is a change.
     for section in Section::all().collect::<Vec<_>>().into_iter().rev() {
         cx.simulate_click(
             point(px(SIDEBAR / 2.), px(plate_y(section, HEIGHT))),
@@ -132,16 +123,12 @@ fn a_click_on_a_section_shows_it(cx: &mut TestAppContext) {
             section.name()
         );
     }
-    // Each click picked once: none reached the ground, whose press moves the window, which the
-    // test window can't.
     assert_eq!(
         view.read_with(cx, |view, _| view.picked.borrow().len()),
         Section::all().count()
     );
 }
 
-/// Chromium's settings sit at the sidebar's foot, 8 up from the window's bottom, and a click there
-/// opens them.
 #[gpui::test]
 fn the_foot_opens_chromiums_settings(cx: &mut TestAppContext) {
     let (view, cx) = shown(cx);
@@ -152,8 +139,6 @@ fn the_foot_opens_chromiums_settings(cx: &mut TestAppContext) {
     assert!(view.read_with(cx, |view, _| view.picked.borrow().is_empty()));
 }
 
-/// At Settings' 720 × 480 minimum the pages don't fit over the foot: they scroll above it, so the
-/// last, Links, scrolled to, shows clear of the version row, and a click on the foot is the foot's.
 #[gpui::test]
 fn at_the_least_height_the_sections_scroll_above_the_foot(cx: &mut TestAppContext) {
     let (view, cx) = shown(cx);
@@ -194,8 +179,6 @@ fn at_the_least_height_the_sections_scroll_above_the_foot(cx: &mut TestAppContex
     );
 }
 
-/// Opened with no page named, Settings shows Overview: the column marks it the one shown, as an
-/// assistive app reads it.
 #[gpui::test]
 fn settings_opens_on_overview(cx: &mut TestAppContext) {
     use gpui::accesskit::Role;
@@ -214,8 +197,6 @@ fn settings_opens_on_overview(cx: &mut TestAppContext) {
     assert_eq!(selected, ["Overview"]);
 }
 
-/// VoiceOver reads the column as a tab list of the fourteen sections, the one shown selected, and
-/// Chromium settings as a button; its press on a section shows it, as a click does (#1381).
 #[gpui::test]
 fn voiceover_reads_the_sections_as_tabs(cx: &mut TestAppContext) {
     use gpui::accesskit::{Action, Role};
@@ -258,9 +239,6 @@ fn voiceover_reads_the_sections_as_tabs(cx: &mut TestAppContext) {
     assert_eq!(view.read_with(cx, |view, _| view.shown), Section::Privacy);
 }
 
-/// Settings in small with one of each of its tab stops, drawn as Settings draws them: the column
-/// and its search field, and on the card a button, a switch, a pop-up, and a command's chip with
-/// its ↺, while VoiceOver asks.
 struct Stops {
     input: gpui::Entity<crate::text_input::TextInput>,
     card: crate::settings_card::Card,
@@ -338,8 +316,6 @@ impl Render for Stops {
     }
 }
 
-/// Every place ⇥ stops in Settings is one VoiceOver can name: each has a role and a name, and ⇥
-/// goes round all twenty-one, the fourteen sections, the field, the card's five and the foot.
 #[gpui::test]
 fn voiceover_names_every_stop_the_keyboard_reaches(cx: &mut TestAppContext) {
     use gpui::accesskit::{NodeId, Role};
@@ -396,12 +372,9 @@ fn voiceover_names_every_stop_the_keyboard_reaches(cx: &mut TestAppContext) {
     ] {
         assert!(names.contains(&name), "⇥ never reached {name}: {names:?}");
     }
-    // The search field, five controls and Chromium settings, then the fourteen pages.
     assert_eq!(stops.len(), 21, "{names:?}");
 }
 
-/// Settings in small for the keyboard: the column with the search field, and the card with a
-/// button, under Settings' key context, as the window has them.
 struct Keyed {
     focus: gpui::FocusHandle,
     input: gpui::Entity<crate::text_input::TextInput>,
@@ -465,7 +438,6 @@ impl Render for Keyed {
     }
 }
 
-/// A key pressed and let go, as a keyboard sends it: Space and Return click on the release.
 fn press(key: &'static str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(key);
     let keystroke = gpui::Keystroke::parse(key).unwrap();
@@ -475,9 +447,6 @@ fn press(key: &'static str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// From the search field, where Settings opens, ⇥ goes to the card's button and Space or Return
-/// clicks it; ⇧⇥ goes back through the field to the sections, the last first; ↑ and ↓ move in the
-/// list without leaving it at its ends; Return shows the section that has the keyboard.
 #[gpui::test]
 fn the_keyboard_goes_through_settings_in_reading_order(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -516,18 +485,15 @@ fn the_keyboard_goes_through_settings_in_reading_order(cx: &mut TestAppContext) 
     press("space", cx);
     assert_eq!(pressed(cx), 2, "Space didn't click the button");
 
-    // Back through the field to the list's last section, About.
     cx.simulate_keystrokes("shift-tab shift-tab");
     press("enter", cx);
     assert_eq!(shown(cx), Section::About);
-    // ↓ at the list's end stays there; ↑ goes to the section above.
     cx.simulate_keystrokes("down");
     press("enter", cx);
     assert_eq!(shown(cx), Section::About, "↓ left the list at its end");
     cx.simulate_keystrokes("up up");
     press("enter", cx);
     assert_eq!(shown(cx), Section::TabsAndSpaces);
-    // ⇥ from the list goes on to the field, where typing searches.
     for _ in 0..3 {
         cx.simulate_keystrokes("down");
     }
@@ -542,10 +508,6 @@ fn the_keyboard_goes_through_settings_in_reading_order(cx: &mut TestAppContext) 
 
 gpui::actions!(settings_routes, [RoutedUndo, RoutedClose, RoutedEscape]);
 
-/// Settings in small for the keys' routes, as the window nests them: Settings holding the
-/// keyboard, as it opens; a row whose press doesn't reach Settings, as a link rule's with its
-/// trash; the import, a view with the keyboard of its own and its Esc, whose Import… gives way to
-/// what comes next; and a control that goes once pressed, as an ad-free site's row.
 struct Routes {
     focus: gpui::FocusHandle,
     import: gpui::FocusHandle,
@@ -607,7 +569,6 @@ impl Render for Routes {
     }
 }
 
-/// Settings holding the keyboard as it opens, with the keys bound as the app binds them.
 fn routes(cx: &mut TestAppContext) -> (gpui::Entity<Routes>, &mut VisualTestContext) {
     cx.update(|cx| {
         cx.bind_keys([
@@ -637,7 +598,6 @@ fn routes(cx: &mut TestAppContext) -> (gpui::Entity<Routes>, &mut VisualTestCont
     (view, cx)
 }
 
-/// A press on the control `what`, where it was drawn, and the frame after it.
 fn press_on(view: &gpui::Entity<Routes>, what: &str, cx: &mut VisualTestContext) {
     let at = view.read_with(cx, |view, _| {
         let logged = view.logged.borrow();
@@ -657,8 +617,6 @@ fn press_on(view: &gpui::Entity<Routes>, what: &str, cx: &mut VisualTestContext)
     cx.run_until_parked();
 }
 
-/// A link rule's trash takes its row with it, and ⌘Z then reaches Settings, which brings the rule
-/// back: the press left the keyboard with Settings, not with the trash that went.
 #[gpui::test]
 fn after_the_trash_cmd_z_reaches_settings(cx: &mut TestAppContext) {
     let (view, cx) = routes(cx);
@@ -672,8 +630,6 @@ fn after_the_trash_cmd_z_reaches_settings(cx: &mut TestAppContext) {
     );
 }
 
-/// A press on Import… gives the import the keyboard, as before, so Esc in what replaces it
-/// reaches the import.
 #[gpui::test]
 fn after_import_esc_reaches_the_import(cx: &mut TestAppContext) {
     let (view, cx) = routes(cx);
@@ -687,7 +643,6 @@ fn after_import_esc_reaches_the_import(cx: &mut TestAppContext) {
     );
 }
 
-/// A control that goes once pressed leaves the keyboard with Settings, so ⌘W still hides it.
 #[gpui::test]
 fn after_a_control_goes_cmd_w_reaches_settings(cx: &mut TestAppContext) {
     let (view, cx) = routes(cx);
@@ -701,9 +656,6 @@ fn after_a_control_goes_cmd_w_reaches_settings(cx: &mut TestAppContext) {
     );
 }
 
-/// At Settings' least height the pages scroll above the foot, and the keys keep the one they move
-/// to in sight: ⇧⇥ from the field to About, at the foot, then ↑ to Links, the list's last, scrolls
-/// the list to it, and ↑ back to General scrolls it back (#2506).
 #[gpui::test]
 fn the_keys_keep_the_section_they_move_to_in_sight(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -766,8 +718,6 @@ fn the_keys_keep_the_section_they_move_to_in_sight(cx: &mut TestAppContext) {
     assert_eq!(view.read_with(cx, |view, _| view.shown), Section::Overview);
 }
 
-/// The owner's groups, each under its heading, and no page of appearance settings: what it held
-/// is on Window (docs/ux-spec.md › Settings).
 #[test]
 fn the_pages_are_in_the_owners_groups() {
     assert_eq!(Section::LABELS, ["Personal", "Agents", "Features"]);

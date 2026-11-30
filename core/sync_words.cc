@@ -12,7 +12,6 @@ namespace browser_core {
 
 namespace {
 
-// The secret's 256 bits and the 8 of its checksum, as 24 words take them.
 std::array<uint8_t, 33> WithChecksum(const SyncSecret& secret) {
   std::array<uint8_t, 33> bits;
   std::ranges::copy(secret, bits.begin());
@@ -20,7 +19,6 @@ std::array<uint8_t, 33> WithChecksum(const SyncSecret& secret) {
   return bits;
 }
 
-// The 11 bits from bit |at| on, most significant first.
 int WordAt(const std::array<uint8_t, 33>& bits, size_t at) {
   int word = 0;
   for (size_t bit = at; bit < at + 11; ++bit) {
@@ -29,7 +27,7 @@ int WordAt(const std::array<uint8_t, 33>& bits, size_t at) {
   return word;
 }
 
-}  // namespace
+}
 
 std::string SyncWordsOf(const SyncSecret& secret) {
   const std::array<uint8_t, 33> bits = WithChecksum(secret);
@@ -75,4 +73,4 @@ std::optional<SyncSecret> SyncSecretOf(std::string_view words) {
   return secret;
 }
 
-}  // namespace browser_core
+}

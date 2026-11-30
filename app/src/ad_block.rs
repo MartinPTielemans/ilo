@@ -1,8 +1,3 @@
-//! The browser's own ad blocker (#2111): Brave's adblock-rust on the lists uBlock Origin comes with,
-//! in place of uBlock Origin with `--ad-block-engine=native`. The core finds the requests pages make
-//! and asks the app about each (core/native_ad_block.h), which `ad_block_host.rs` answers from the
-//! engine here, on the core's sequence, never the main thread.
-
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
@@ -22,49 +17,31 @@ pub mod choice;
 mod responses;
 mod scriptlets;
 
-/// What the engine blocks with, as the core gives it (bc_host's ad_block_use).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Setup {
-    /// uBlock Origin's folder as the browser comes with it, whose stand-ins filters name.
     pub folder: PathBuf,
-    /// The files of the filter lists turned on.
     pub lists: Vec<PathBuf>,
-    /// The user's own filters, one a line.
     pub filters: String,
 }
 
-/// The compiled lists: what blocks, redirects and rewrites requests and what pages hide and run,
-/// and apart, the filters for pop-ups, as uBlock Origin keeps them. adblock-rust drops every `$popup`
-/// filter, and would match one without a type against a pop-up, which uBlock Origin never does.
 pub struct Engine {
     rules: Rules,
     popups: Rules,
-    /// uBlock Origin's response-time filters, which adblock-rust doesn't read.
     responses: responses::Responses,
-    /// The stand-ins' data: URLs by name, for those filters' `$redirect`.
     stand_ins: std::collections::HashMap<String, String>,
 }
 
-/// What to do with a request (BC_AD_BLOCK_).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Allow,
     Block,
-    /// Answered in its place with this data: URL.
     Redirect(String),
-    /// Sent to this address instead.
     Rewrite(String),
-    /// Allowed now, and asked about again at each of its responses, a redirect's too, with the
-    /// values of these headers: `at_response` says then.
     AtResponse(Vec<String>),
 }
 
-/// The bit of adblock-rust's permission mask uBlock Origin's own lists carry, which its trusted
-/// scriptlets require, as its `requiresTrust` does.
 const TRUSTED: u8 = 1;
 
-/// How to read a list: uBlock Origin's own may run its trusted scriptlets, and one mostly of a hosts
-/// file's lines, as Peter Lowe's is, is read as one, as uBlock Origin reads it.
 fn options(folder: &Path, list: &Path, text: &str) -> ParseOptions {
     let (mut hosts, mut all) = (0, 0);
     for line in text
@@ -87,9 +64,6 @@ fn options(folder: &Path, list: &Path, text: &str) -> ParseOptions {
     }
 }
 
-/// Whether `pattern` is a hostname as uBlock Origin's filter parser takes one, its reHostnameAscii,
-/// in any case: labels of letters, digits, `-` and `_` that start with a letter or digit, the last
-/// with no `_`, ending in a letter or digit and at least two long.
 fn is_hostname(pattern: &str) -> bool {
     let edge = |byte: &u8| byte.is_ascii_alphanumeric();
     let mut labels = pattern.split('.').map(str::as_bytes).rev();
@@ -110,9 +84,6 @@ fn is_hostname(pattern: &str) -> bool {
         })
 }
 
-/// `text` with each line that is only a hostname, as URLhaus's are, read as uBlock Origin reads it:
-/// that host and its subdomains, `||host^`, which blocks a page there too. adblock-rust reads one as
-/// part of any address, so `1.2.3.44` matched `11.2.3.44` and never the page at `1.2.3.44`.
 fn hostnames_anchored(text: String) -> String {
     let anchored = |line: &str| {
         let (exception, pattern) = match line.strip_prefix("@@") {
@@ -135,7 +106,6 @@ fn hostnames_anchored(text: String) -> String {
     out
 }
 
-/// What a list's `!#if` tokens stand for, as uBlock Origin 1.75's preparser maps them.
 const IF_TOKENS: &[(&str, &str)] = &[
     ("ext_ublock", "ublock"),
     ("ext_ubol", "ubol"),
@@ -167,11 +137,8 @@ const IF_TOKENS: &[(&str, &str)] = &[
     ("adguard_ext_safari", "false"),
 ];
 
-/// What holds for uBlock Origin on Chromium, its webextFlavor's soup there.
 const IF_HOLDS: &[&str] = &["ublock", "webext", "ipaddress", "chromium"];
 
-/// Whether `token` of an `!#if` holds, or None for one that's unknown, as the preparser's
-/// evaluateExprToken: an unknown `cap_` token is false.
 fn if_token(token: &str) -> Option<bool> {
     let (not, token) = match token.strip_prefix('!') {
         Some(token) => (true, token),
@@ -185,10 +152,6 @@ fn if_token(token: &str) -> Option<bool> {
     Some(state == "false" && not || IF_HOLDS.contains(&state) != not)
 }
 
-/// Whether the condition `expression` of an `!#if` holds, or None where it's unknown, as the
-/// preparser's evaluateExpr: tokens joined by `&&` and `||` read left to right, in one pair of
-/// brackets or none. An unknown first token stays unknown through `&&` and gives way to `||`, as
-/// in JavaScript; any other unknown token makes it all unknown.
 fn if_holds(expression: &str) -> Option<bool> {
     let expression = expression
         .strip_prefix('(')
@@ -216,7 +179,6 @@ fn if_holds(expression: &str) -> Option<bool> {
     result
 }
 
-/// Which of `!#if`, `!#else` and `!#endif` `line` is, if any, and what follows the word.
 fn if_directive(line: &str) -> Option<(&str, &str)> {
     let rest = line.strip_prefix("!#")?;
     ["if", "else", "endif"].into_iter().find_map(|word| {
@@ -226,15 +188,10 @@ fn if_directive(line: &str) -> Option<(&str, &str)> {
     })
 }
 
-/// `text` without the lines its `!#if` conditions leave out for uBlock Origin on Chromium, as its
-/// preparser prunes every list before compiling it. adblock-rust reads the directives as comments,
-/// so it would compile every branch, Firefox's, Safari's and uBO Lite's too (#2760). A condition
-/// that's unknown keeps its lines.
 fn if_evaluated(text: String) -> String {
     if !text.contains("!#if") {
         return text;
     }
-    // Each open `!#if`: whether its condition is known, and whether the branch it's in goes.
     let mut open: Vec<(bool, bool)> = Vec::new();
     let mut discard = false;
     let goes = |open: &[(bool, bool)]| open.iter().any(|&(known, goes)| known && goes);
@@ -266,7 +223,6 @@ fn if_evaluated(text: String) -> String {
     out
 }
 
-/// The request types a filter's options can name, as uBlock Origin and adblock-rust write them.
 const TYPES: &[&str] = &[
     "doc",
     "document",
@@ -286,7 +242,6 @@ const TYPES: &[&str] = &[
     "other",
 ];
 
-/// The pattern and options of `line` if it's a network filter for pop-ups.
 fn popup_filter(line: &str) -> Option<(&str, Vec<&str>)> {
     let cosmetic = ["##", "#@#", "#?#", "#$#", "#@?#", "#@$#"]
         .iter()
@@ -298,9 +253,6 @@ fn popup_filter(line: &str) -> Option<(&str, Vec<&str>)> {
     options.contains(&"popup").then(|| (&line[..at], options))
 }
 
-/// `text` apart from its `$popup` filters, and those filters, each in the popups' engine without
-/// its types, since all it's asked about is pop-ups. A filter for pop-ups and other types too, as
-/// `$doc,popup` is, keeps the others in `text`: adblock-rust drops all of one that names `popup`.
 fn popups_apart(text: String) -> (String, String) {
     if !text.lines().any(|line| popup_filter(line).is_some()) {
         return (text, String::new());
@@ -318,7 +270,6 @@ fn popups_apart(text: String) -> (String, String) {
             .copied()
             .filter(|option| *option != "popup")
             .partition(is_type);
-        // An exception's pattern keeps its @@, and one of only options, any address.
         let pattern = match pattern.trim_start_matches("@@") {
             "" => format!("{pattern}*"),
             _ => pattern.to_string(),
@@ -340,8 +291,6 @@ fn popups_apart(text: String) -> (String, String) {
     (rest, popups)
 }
 
-/// Compiles `setup`'s lists and the user's filters, about 0.25 s for the lists uBlock Origin turns
-/// on, and gives it uBlock Origin's stand-ins and scriptlets. A list that can't be read is left out.
 pub fn compile(setup: &Setup) -> Engine {
     let (mut set, mut popups) = (FilterSet::new(false), FilterSet::new(false));
     let mut response_lines = String::new();
@@ -380,7 +329,6 @@ pub fn compile(setup: &Setup) -> Engine {
     }
 }
 
-/// The response-time filters of `lines`; those it can't honour are named in its unit tests.
 fn responses_of(lines: &str) -> responses::Responses {
     let (responses, not_honoured) = responses::Responses::of(lines);
     if !not_honoured.is_empty() {
@@ -392,15 +340,12 @@ fn responses_of(lines: &str) -> responses::Responses {
     responses
 }
 
-/// What filters name in uBlock Origin's `folder`: its stand-ins and its scriptlets.
 fn resources(folder: &Path) -> Vec<Resource> {
     let mut resources = stand_ins(folder);
     resources.extend(scriptlets::scriptlets(folder));
     resources
 }
 
-/// uBlock Origin's stand-ins, the files in its web_accessible_resources its
-/// js/redirect-resources.js names, with their aliases, which filters' `$redirect` name.
 pub fn stand_ins(folder: &Path) -> Vec<Resource> {
     let table = fs::read_to_string(folder.join("js").join("redirect-resources.js"));
     let files = folder.join("web_accessible_resources");
@@ -420,8 +365,6 @@ pub fn stand_ins(folder: &Path) -> Vec<Resource> {
         .collect()
 }
 
-/// The names and aliases in uBlock Origin's redirect-resources.js, a map of entries such as
-/// `[ '1x1.gif', { alias: '1x1-transparent.gif', data: 'blob' } ]`, whose alias may be a list.
 fn redirect_table(source: &str) -> Vec<(String, Vec<String>)> {
     let quoted = |text: &str| -> Vec<String> {
         text.split('\'')
@@ -452,8 +395,6 @@ fn redirect_table(source: &str) -> Vec<(String, Vec<String>)> {
     table
 }
 
-/// What the engine does with the request for `url`, of `kind` as filters name it, from the page at
-/// `source`. A "popup" is a page `source` opened, which only the popups' filters close.
 pub fn check(engine: &Engine, url: &str, source: &str, kind: &str) -> Verdict {
     if kind == "popup" {
         let Ok(request) = Request::new(url, source, "other", "GET") else {
@@ -501,7 +442,6 @@ pub fn check(engine: &Engine, url: &str, source: &str, kind: &str) -> Verdict {
     }
 }
 
-/// The request for `url` as the response-time filters read it.
 fn asked<'a>(request: &Request, url: &'a str, source: &str, kind: &'a str) -> responses::Asked<'a> {
     let host = responses::host_of(url);
     responses::Asked {
@@ -514,8 +454,6 @@ fn asked<'a>(request: &Request, url: &'a str, source: &str, kind: &'a str) -> re
     }
 }
 
-/// Whether a response to the request for `url`, which `check` said to ask about, is blocked:
-/// one sent for `method` with `headers`, lines of "name: value" of those `check` named.
 pub fn at_response(
     engine: &Engine,
     url: &str,
@@ -541,10 +479,6 @@ pub fn at_response(
     )
 }
 
-/// What the page at `url` hides and runs from the start, as bc_host's ad_block_page writes it: a
-/// JSON object of its "hide" selectors, its "styles", each a selector and the declarations for
-/// it, the "exceptions" to generic hiding, its scriptlets' "script", the "isolated" one that runs
-/// its procedural filters, and whether "generic" hiding applies.
 pub fn page(engine: &Engine, url: &str) -> String {
     let resources = engine.rules.url_cosmetic_resources(url);
     let sorted = |set: std::collections::HashSet<String>| {
@@ -566,17 +500,12 @@ pub fn page(engine: &Engine, url: &str) -> String {
     .to_string()
 }
 
-/// procedural.js and procedural_run.js, which match a page's procedural filters and act on what
-/// they find.
 const PROCEDURAL: &str = concat!(
     include_str!("ad_block/procedural.js"),
     "\n",
     include_str!("ad_block/procedural_run.js")
 );
 
-/// What a page's procedural filters need: the selectors its user style sheet hides, the styles it
-/// gives, each a selector and its declarations, and the script that finds the elements, for the
-/// isolated world.
 #[derive(Default)]
 struct Procedural {
     hide: Vec<String>,
@@ -585,13 +514,9 @@ struct Procedural {
 }
 
 impl Procedural {
-    /// Of `filters`, adblock-rust's procedural actions, each a JSON object of a "selector" and its
-    /// "action". One that only styles a plain selector, as `.ad:style(height: 0)` does, is a rule
-    /// of the style sheet, as uBlock Origin makes it, and needs no script.
     fn of(filters: &[String]) -> Self {
         let mut procedural = Self::default();
         let mut scripted = Vec::new();
-        // Names of the page's own, so a page can't hide its elements from them, nor find them out.
         let names = std::hash::BuildHasher::hash_one(
             &std::collections::hash_map::RandomState::new(),
             filters,
@@ -638,7 +563,6 @@ impl Procedural {
     }
 }
 
-/// `seed` as lowercase letters, an attribute name no page has.
 fn letters(mut seed: u64) -> String {
     let mut out = String::from("x");
     for _ in 0..8 {
@@ -648,8 +572,6 @@ fn letters(mut seed: u64) -> String {
     out
 }
 
-/// The page's scriptlets, `script`, in a scope of their own with the globals they share, as uBlock
-/// Origin runs them, or nothing for none.
 fn wrapped(script: &str) -> String {
     match script.trim().is_empty() {
         true => String::new(),
@@ -659,8 +581,6 @@ fn wrapped(script: &str) -> String {
     }
 }
 
-/// The generic selectors that hide the elements with these `classes` and `ids`, but the page's
-/// `exceptions` (page's), as bc_host's ad_block_hide writes them: a JSON array.
 pub fn hide(engine: &Engine, classes: &[String], ids: &[String], exceptions: &[String]) -> String {
     let exceptions = exceptions.iter().cloned().collect();
     let mut selectors = engine
@@ -670,17 +590,8 @@ pub fn hide(engine: &Engine, classes: &[String], ids: &[String], exceptions: &[S
     serde_json::Value::from(selectors).to_string()
 }
 
-/// What `compile` makes of the same lists: one more each time it reads them differently, so an
-/// engine the last compile made isn't loaded. 2: bare hostnames anchored. 3: pop-ups' filters apart,
-/// the file the two engines, the first's length before it. 4: procedural filters read as such.
-/// 5: `!#if` conditions evaluated as uBlock Origin on Chromium does. 6: response-time filters apart,
-/// their lines after the two engines, the second's length first.
 const COMPILED: u32 = 6;
 
-/// What an engine must have been compiled for and laid out as to answer for `setup` at all, even
-/// for a moment at launch (#2513): the user's choices (the folder, the lists turned on and My
-/// filters) and the file's layout (this build's version, adblock-rust's, whose serialisation it
-/// holds, and `compiled`, our own's). Only a list's new copy is left out, for `cache_name`.
 fn kind(setup: &Setup, compiled: u32) -> u64 {
     let mut hasher = DefaultHasher::new();
     setup.hash(&mut hasher);
@@ -690,15 +601,12 @@ fn kind(setup: &Setup, compiled: u32) -> u64 {
     hasher.finish()
 }
 
-/// The compiled engine's name in the cache folder, for `setup` as its files are now: its kind,
-/// then each list's copy: a list's new copy changes only the second part.
 fn cache_name(setup: &Setup) -> String {
     let mut hasher = DefaultHasher::new();
     for list in &setup.lists {
         let meta = fs::metadata(list).ok();
         meta.as_ref().map(|meta| meta.len()).hash(&mut hasher);
         (meta.and_then(|meta| meta.modified().ok()))
-            // A file's time is std's, as fs gives it, never read from a clock.
             .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
             .hash(&mut hasher);
     }
@@ -709,17 +617,12 @@ fn cache_name(setup: &Setup) -> String {
     )
 }
 
-/// What the cache in `cache` has for `setup`.
 enum Cached {
-    /// Its engine, as its files are now.
     Current(Engine),
-    /// The engine a launch before compiled for the same choices, in the same layout, from older
-    /// copies of the lists: it answers while the current one compiles.
     Last(Engine),
     None,
 }
 
-/// The engine in `file`, for `setup`'s stand-ins.
 fn read_file(file: &Path, setup: &Setup) -> Option<Engine> {
     let mut engine = read(&fs::read(file).ok()?)?;
     engine.rules.use_resources(resources(&setup.folder));
@@ -760,8 +663,6 @@ fn cached(setup: &Setup, cache: Option<&Path>) -> Cached {
     }
 }
 
-/// `setup`'s engine compiled, and kept in `cache` for the next launch. The last one there goes
-/// only once this one is whole there, so a quit while it compiles or writes leaves the last.
 fn compile_and_keep(setup: &Setup, cache: Option<&Path>) -> Engine {
     let start = Instant::now();
     let engine = compile(setup);
@@ -786,7 +687,6 @@ fn compile_and_keep(setup: &Setup, cache: Option<&Path>) -> Engine {
         && fs::write(&part, bytes).is_ok()
         && fs::rename(&part, cache.join(&name)).is_ok();
     if kept {
-        // The folder keeps one: this.
         for entry in fs::read_dir(cache).into_iter().flatten().flatten() {
             let file = entry.file_name();
             let file = file.to_string_lossy();
@@ -800,8 +700,6 @@ fn compile_and_keep(setup: &Setup, cache: Option<&Path>) -> Engine {
     engine
 }
 
-/// `setup`'s engine, from the cache in `cache` when it has one, in about 20 ms, else compiled and
-/// kept there, in place of the last, for the next launch.
 pub fn load(setup: &Setup, cache: Option<&Path>) -> Engine {
     match cached(setup, cache) {
         Cached::Current(engine) => engine,
@@ -809,7 +707,6 @@ pub fn load(setup: &Setup, cache: Option<&Path>) -> Engine {
     }
 }
 
-/// The engines `load` kept in `bytes`, or None for a file it didn't write.
 fn read(bytes: &[u8]) -> Option<Engine> {
     fn part(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
         let (length, rest) = bytes.split_first_chunk::<8>()?;
@@ -828,31 +725,23 @@ fn read(bytes: &[u8]) -> Option<Engine> {
     })
 }
 
-/// The engine the core asks, swapped whole as the setup changes, as a page's requests keep asking
-/// the one they have.
 #[derive(Default)]
 pub struct Blocker {
     state: Mutex<State>,
     ready: Condvar,
-    /// Held by a test to keep a loaded engine from coming in.
     #[cfg(test)]
     swap: Mutex<()>,
-    /// Held by a test to keep the engine compiled after the last one from starting.
     #[cfg(test)]
     current: Mutex<()>,
 }
 
 #[derive(Default)]
 struct State {
-    /// The setup asked for last, which the engine is, or is loading.
     wanted: Option<Setup>,
     engine: Option<Arc<Engine>>,
-    /// Whether a request may wait for an engine: until the first has loaded, or the wait for it
-    /// has once run out.
     waits: bool,
 }
 
-/// How long the requests after launch wait for the first engine, if it doesn't come.
 const FIRST_WAIT: Duration = Duration::from_secs(5);
 
 impl Blocker {
@@ -870,11 +759,6 @@ impl Blocker {
         }
     }
 
-    /// Blocks with `setup` once it's loaded, on a thread of its own. The engine before it answers
-    /// until then, so a list change holds no page's requests (#2826): only a launch's first engine
-    /// is waited for, and not even that once a launch before compiled one for the same lists and
-    /// filters, which answers until this one has compiled, then gives way to it once (#2513). The
-    /// same setup again changes nothing.
     pub fn use_setup(self: &Arc<Self>, setup: Setup, cache: Option<PathBuf>) {
         {
             let mut state = self.state.lock().unwrap();
@@ -902,8 +786,6 @@ impl Blocker {
         });
     }
 
-    /// Answers with `engine` from the next request, unless a later setup replaced `setup` while
-    /// it loaded. Whether it did.
     fn swap_in(&self, setup: &Setup, engine: Engine) -> bool {
         #[cfg(test)]
         let _swap = self.swap.lock().unwrap();
@@ -917,13 +799,10 @@ impl Blocker {
         wanted
     }
 
-    /// The last engine loaded, without waiting for the first: for the main thread, which mustn't.
     pub fn loaded(&self) -> Option<Arc<Engine>> {
         self.state.lock().unwrap().engine.clone()
     }
 
-    /// The engine to ask now: the last one loaded, or after launch, the first, waited for up to
-    /// FIRST_WAIT. None lets the request go.
     pub fn engine(&self) -> Option<Arc<Engine>> {
         let mut state = self.state.lock().unwrap();
         let deadline = Instant::now() + FIRST_WAIT;

@@ -1,7 +1,3 @@
-//! page_log (#4377): what a tab's page reported, which the core keeps for the agent's own tabs. The
-//! app passes the core's JSON on and adds nothing but one sentence for a page not in Developer
-//! Mode, which only the user turns on.
-
 use super::fenced::{arrives, fenced};
 use super::*;
 use crate::agents::fence;
@@ -9,12 +5,9 @@ use crate::agents::tools::{
     CONSOLE, Did, NEEDS_DEVELOPER_MODE, PAGE_LOG_FAILED, Tense, step_title,
 };
 
-/// What the core holds for a page not in Developer Mode: its failed requests, trimmed.
 const TRIMMED: &str = r#"{"developer_mode":false,"requests":[{"method":"GET","url":"https://www.example.com/missing","status":404}],"dropped":0}"#;
-/// And for one in it: the console and the requests whole.
 const WHOLE: &str = r#"{"developer_mode":true,"console":[{"level":"error","text":"Boom","line":3}],"requests":[{"method":"GET","url":"https://www.example.com/missing?q=1","status":404}],"dropped":0}"#;
 
-/// Calls page_log on tab 20, whose page the core reports as `log` says, in Developer Mode or not.
 fn page_log(
     agents: &Entity<Agents>,
     browser: &Made,
@@ -27,8 +20,6 @@ fn page_log(
     answer.try_recv().expect("page_log answers at once")
 }
 
-/// The answer is the core's JSON as it came, with the one sentence about Developer Mode after it
-/// for a page that isn't in it, and nothing added for one that is. The same at every level.
 #[gpui::test]
 fn the_answer_is_the_cores_log_and_for_a_page_not_in_developer_mode_one_sentence(
     cx: &mut TestAppContext,
@@ -51,8 +42,6 @@ fn the_answer_is_the_cores_log_and_for_a_page_not_in_developer_mode_one_sentence
     }
 }
 
-/// A tab the agent doesn't own is refused as read_page's is, and the core is never asked for its
-/// log, so none of another tab's reaches the agent.
 #[gpui::test]
 fn a_tab_not_the_agents_is_refused_and_the_core_is_not_asked_for_its_log(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -75,8 +64,6 @@ fn a_tab_not_the_agents_is_refused_and_the_core_is_not_asked_for_its_log(cx: &mu
     );
 }
 
-/// A tab on a site the user put off limits is refused, whatever the level, and the core isn't
-/// asked for its log.
 #[gpui::test]
 fn a_tab_on_an_off_limits_site_is_refused_and_the_core_is_not_asked_for_its_log(
     cx: &mut TestAppContext,
@@ -99,14 +86,11 @@ fn a_tab_on_an_off_limits_site_is_refused_and_the_core_is_not_asked_for_its_log(
     assert_eq!(*browser.page_log_asked.borrow(), []);
 }
 
-/// The log's entry is one a call, naming the host, and says the console was read only for a page
-/// in Developer Mode, and failed requests elsewhere.
 #[gpui::test]
 fn each_call_is_one_entry_naming_the_host_and_what_it_read(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
     page_log(&agents, &browser, TRIMMED, false, cx);
     page_log(&agents, &browser, WHOLE, true, cx);
-    // Newest first, after the connection's own entry.
     let entries: Vec<_> = log(&agents, "claude-code", cx)
         .into_iter()
         .take(2)
@@ -144,8 +128,6 @@ fn each_call_is_one_entry_naming_the_host_and_what_it_read(cx: &mut TestAppConte
     );
 }
 
-/// An outside agent and a thread are both offered page_log, and it says Developer Mode is the
-/// user's.
 #[test]
 fn both_kinds_of_agent_are_offered_page_log() {
     for agent in ["claude-code", "task-1"] {
@@ -161,8 +143,6 @@ fn both_kinds_of_agent_are_offered_page_log() {
     }
 }
 
-/// Developer Mode and its list of sites are the user's: no tool, of an outside agent's or a
-/// thread's, turns it on or off, or lists the sites it's on for.
 #[test]
 fn no_tool_reaches_developer_mode_or_its_list() {
     for agent in ["claude-code", "task-1"] {
@@ -184,8 +164,6 @@ fn no_tool_reaches_developer_mode_or_its_list() {
     }
 }
 
-/// A log longer than an answer loses whole entries, oldest first, and no more than it must: the
-/// JSON left still parses, the count line says how many went, and PL3 comes last and whole.
 #[test]
 fn a_log_too_long_for_an_answer_loses_whole_entries_oldest_first() {
     let request = |at: usize| json!({ "method": "GET", "status": 404, "url": format!("https://example.com/{at}/{}", "a".repeat(80)) });
@@ -226,7 +204,6 @@ fn a_log_too_long_for_an_answer_loses_whole_entries_oldest_first() {
         left_out,
         "the count is wrong"
     );
-    // Whole entries, and the newest of each list kept: what went was the oldest.
     assert_eq!(requests.last(), Some(&request(199)));
     assert_eq!(console.last(), Some(&message(39)));
     let first = 200 - requests.len();
@@ -236,7 +213,6 @@ fn a_log_too_long_for_an_answer_loses_whole_entries_oldest_first() {
             .all(|(kept, at)| *kept == request(at)),
         "a request was cut"
     );
-    // No more than it must: one entry fewer left out would pass the limit.
     let mut more = kept.clone();
     more["requests"]
         .as_array_mut()

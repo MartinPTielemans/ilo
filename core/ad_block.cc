@@ -91,52 +91,31 @@ namespace browser_core {
 
 namespace {
 
-// uBlock Origin's id, from the key app/ublock.ini adds to its manifest.
 constexpr char kId[] = "oghkpboejbohceocapipmnjifoklonij";
 
-// Where it reads its filter lists' addresses from: "" for the assets.json it comes with, which
-// names uBlock Origin's hosts and the lists' authors'. One of the browser's default service URLs,
-// which a fork may point at its own.
 constexpr char kFilterListsSource[] = "";
 
-// How often, in hours, it updates its lists while the browser stays open: weekly, so an idle
-// browser wakes for them once a week, as a launch updates the lists past their expiry 37 s in.
-// The browser's own ad blocker has no timer: it looks with a page instead (ad_block_list_check.h).
 constexpr char kUpdatePeriodHours[] = "168";
 constexpr base::TimeDelta kFirstUpdate = base::Seconds(37);
-// uBlock Origin's "emergency" update, for when a list is twice as old as it stays current.
 constexpr base::TimeDelta kFirstUpdateOfStaleLists = base::Seconds(2);
 
-// How long a list stays current where assets.json doesn't say, as uBlock Origin's default.
 constexpr base::TimeDelta kUpdateAfter = base::Days(5);
 
-// Where uBlock Origin's entry of the profile's extension prefs kept the patterns of the sites the
-// user turned it off on, before the profile's own prefs did (ad_block_off_sites.h). Read once, to
-// carry them over, and left for a release as the way back.
 constexpr char kOldOffSitesPref[] = "browser_core_off_sites";
 
-// Filters, one a line, for its "My filters" until the user sets theirs: check.sh's, which block
-// and hide what its page loads.
 constexpr char kFiltersSwitch[] = "ad-block-filters";
 
-// An assets.json in place of kFilterListsSource: check.sh's, on its own server, naming a list it
-// serves, so a run sees uBlock Origin fetch, apply and update a list without the network.
 constexpr char kListsSwitch[] = "ad-block-lists";
 
 constexpr int kSchemes = URLPattern::SCHEME_HTTP | URLPattern::SCHEME_HTTPS;
 
-// What it listens to once it's ready, with its lists loaded and its request listener set: an event
-// only ChromeOS's kiosk apps are sent, so the listener does nothing else (app/fetch-ublock.sh).
 constexpr char kReadyEvent[] = "runtime.onRestartRequired";
 
-// The longest a page waits for it, so one that never gets ready doesn't keep pages from loading.
 constexpr base::TimeDelta kLongestHold = base::Seconds(10);
 
-// The groups of its filter lists, in the order Settings shows them, as its assets.json names them.
 constexpr const char* kGroups[] = {"default",      "ads",        "privacy", "malware",
                                    "multipurpose", "annoyances", "regions"};
 
-// Where |group| is in kGroups, or -1.
 int GroupRank(const std::string& group) {
   for (size_t i = 0; i < std::size(kGroups); ++i) {
     if (group == kGroups[i]) {
@@ -146,30 +125,21 @@ int GroupRank(const std::string& group) {
   return -1;
 }
 
-// A filter list as uBlock Origin comes with it: on unless its assets.json says it starts off, as
-// the annoyance and regional lists do. uBlock Origin also turns on a new profile's regional list
-// for its language, which this turns off again, as the user turns it on in Settings.
 struct Listed {
   std::string key;
   std::string group;
   std::string title;
   bool on = false;
-  // The copy the browser's own ad blocker reads (native_ad_block.h): the one it downloaded last,
-  // else the one in the folder uBlock Origin comes in, if it comes with one, else none.
   base::FilePath file;
-  // Where the browser's own downloads it from, and how long a copy stays current.
   std::vector<GURL> addresses;
   base::TimeDelta update_after;
 };
 
-// The lists, by group and title, once ReadLists has read them.
 std::vector<Listed>& Lists() {
   static base::NoDestructor<std::vector<Listed>> lists;
   return *lists;
 }
 
-// The first of |entry|'s addresses that's a file in |folder|, uBlock Origin's, where it has one:
-// assets.json names its copy beside the lists' authors' addresses. Off the UI thread.
 base::FilePath LocalCopy(const base::FilePath& folder, const base::DictValue& entry) {
   std::vector<std::string> addresses;
   if (const std::string* one = entry.FindString("contentURL")) {
@@ -193,8 +163,6 @@ base::FilePath LocalCopy(const base::FilePath& folder, const base::DictValue& en
   return base::FilePath();
 }
 
-// |entry|'s web addresses, in the order uBlock Origin updates a list from: its mirrors, then the
-// list's authors'.
 std::vector<GURL> Addresses(const base::DictValue& entry) {
   std::vector<GURL> addresses;
   for (const char* field : {"cdnURLs", "contentURL"}) {
@@ -217,9 +185,6 @@ std::vector<GURL> Addresses(const base::DictValue& entry) {
   return addresses;
 }
 
-// Reads the lists from the assets.json at |path|, the one uBlock Origin comes with. Off the UI
-// thread. Lists its source adds later, as it updates assets.json, aren't Settings' until a browser
-// update brings them.
 std::vector<Listed> ReadLists(const base::FilePath& path) {
   std::vector<Listed> lists;
   std::string json;
@@ -253,8 +218,6 @@ std::vector<Listed> ReadLists(const base::FilePath& path) {
   return lists;
 }
 
-// What an administrator's policy for it overwrites at each launch, its toOverwrite, if any: the
-// core's own policy sets none.
 const base::DictValue* AdminOverwrite() {
   if (!g_browser_process || !g_browser_process->browser_policy_connector()) {
     return nullptr;
@@ -267,29 +230,23 @@ const base::DictValue* AdminOverwrite() {
   return overwrite ? overwrite->GetIfDict() : nullptr;
 }
 
-// The lists an administrator's policy chose, if it did, which uBlock Origin takes in place of the
-// user's.
 const base::ListValue* AdminLists() {
   const base::DictValue* overwrite = AdminOverwrite();
   const base::ListValue* lists = overwrite ? overwrite->FindList("filterLists") : nullptr;
   return lists && !lists->empty() ? lists : nullptr;
 }
 
-// The filters an administrator's policy set, if it did, even none, in place of the user's.
 const base::ListValue* AdminFilters() {
   const base::DictValue* overwrite = AdminOverwrite();
   return overwrite ? overwrite->FindList("filters") : nullptr;
 }
 
-// Whether |list| is on as the user left it.
 bool UserOn(const Listed& list) {
   const std::map<std::string, bool>& chosen = UserSettings().ad_block_lists;
   const auto it = chosen.find(list.key);
   return it == chosen.end() ? list.on : it->second;
 }
 
-// The user's own filters: as they set them, else check.sh's, else nullopt, which leaves uBlock
-// Origin's as they are, as they were before Settings had them.
 std::optional<std::string> UserFilters() {
   if (UserSettings().ad_block_filters) {
     return UserSettings().ad_block_filters;
@@ -303,12 +260,6 @@ std::optional<std::string> UserFilters() {
                           "\n");
 }
 
-// Makes My filters uBlock Origin kept the user's own, once, for the browser's own ad blocker, if
-// the user never set any in Settings: those of the profile the browser started in, as My filters
-// are the browser's and not a profile's. None count too, so it's done for good, but a storage that
-// couldn't be read leaves it for the next launch, as an empty My filters would empty uBlock
-// Origin's on the way back. uBlock Origin keeps its copy. On the UI thread, once the settings are
-// read.
 void CarryFiltersOver() {
   static bool tried = false;
   ProfileManager* manager = g_browser_process->profile_manager();
@@ -327,12 +278,10 @@ void CarryFiltersOver() {
                            .Append(extensions::kLocalExtensionSettingsDirectoryName)
                            .AppendASCII(kId)),
         base::BindOnce([](std::optional<std::string> filters) {
-          // The user's own, or the account's, may have come while it read.
           if (!filters || UserFilters() || AdminFilters()) {
             return;
           }
           if (filters->empty()) {
-            // Done, with nothing for the ad blocker to compile again.
             UserSettings().ad_block_filters = std::string();
             SessionChanged();
           } else {
@@ -343,11 +292,9 @@ void CarryFiltersOver() {
   }
 }
 
-// Its settings, as uBlock Origin reads them from managed storage (its managed_storage.json).
 policy::PolicyBundle Settings() {
   policy::PolicyMap map;
   const auto set = [&map](const char* name, base::Value value) {
-    // Defaults, which the platform's policy for it outranks, so an admin's still wins.
     map.Set(name, policy::POLICY_LEVEL_MANDATORY, policy::POLICY_SCOPE_MACHINE,
             policy::POLICY_SOURCE_ENTERPRISE_DEFAULT, std::move(value), nullptr);
   };
@@ -358,13 +305,9 @@ policy::PolicyBundle Settings() {
   const std::string lists = command_line.HasSwitch(kListsSwitch)
                                 ? command_line.GetSwitchValueASCII(kListsSwitch)
                                 : kFilterListsSource;
-  // It ignores an empty address.
   set("adminSettings",
       base::Value(base::WriteJson(base::DictValue().Set("assetsBootstrapLocation", lists))
                       .value_or(std::string())));
-  // Settings › Ad blocking's, which the bridge app/fetch-ublock.sh adds to its background page
-  // applies as it starts and whenever they change: the lists to turn on and off, My filters among
-  // them, and the user's own filters. It leaves what an administrator's toOverwrite sets.
   base::DictValue ilo;
   if (!Lists().empty()) {
     base::ListValue on;
@@ -385,15 +328,12 @@ policy::PolicyBundle Settings() {
   return bundle;
 }
 
-// Its settings for every profile, which change as the user's do.
 class Policy : public policy::ConfigurationPolicyProvider {
  public:
   Policy() { UpdatePolicy(Settings()); }
 
-  // Gives it the settings as they are now. The policy service tells it only if they changed.
   void Update() { UpdatePolicy(Settings()); }
 
-  // policy::ConfigurationPolicyProvider:
   void RefreshPolicies(policy::PolicyFetchReason reason) override { Update(); }
 };
 
@@ -406,9 +346,6 @@ policy::ConfigurationPolicyProvider* PolicyProvider() {
   return ThePolicy();
 }
 
-// Gives the ad blocker the lists and filters as they are now: uBlock Origin as its policy, which
-// the policy service tells it of only if they changed, or else the browser's own, once the lists
-// are read.
 void Apply() {
   ThePolicy()->Update();
   base::FilePath resources;
@@ -426,7 +363,6 @@ void Apply() {
   UseNativeAdBlock(resources.Append(FILE_PATH_LITERAL("ublock")), files, AdBlockFilters());
 }
 
-// The lists turned on that can be downloaded.
 std::vector<NativeAdBlockList> ListsToKeepCurrent() {
   std::vector<NativeAdBlockList> lists;
   for (const AdBlockList& list : AdBlockLists()) {
@@ -438,17 +374,13 @@ std::vector<NativeAdBlockList> ListsToKeepCurrent() {
   return lists;
 }
 
-// When the browser's own ad blocker last looked at its lists, or null until launch's look.
 base::TimeTicks& LastLook() {
   static base::TimeTicks last;
   return last;
 }
 
-// Downloads the lists turned on that are past their expiry, or that the browser has no copy of,
-// for the browser's own ad blocker, and gives it those it downloaded. One update at a time.
 void UpdateLists() {
   static bool updating = false;
-  // A look with ad blocking off counts, so the hour after it a page looks again.
   LastLook() = base::TimeTicks::Now();
   if (!NativeAdBlock() || !UserSettings().ad_blocking || updating) {
     return;
@@ -469,9 +401,6 @@ void UpdateLists() {
                            }));
 }
 
-// Updates the lists 37 s after launch, or 2 s if one is long out of date, as on a first launch
-// with the lists the browser came with, as uBlock Origin does its own. After that a page looks
-// (AddAdBlockHold), so an idle browser never wakes for them.
 void KeepListsCurrent() {
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
@@ -483,7 +412,6 @@ void KeepListsCurrent() {
       }));
 }
 
-// Reads the lists once, as the first profile loads, and gives them to it.
 void ReadListsOnce() {
   static bool read = false;
   base::FilePath resources;
@@ -504,15 +432,12 @@ void ReadListsOnce() {
       }));
 }
 
-// The pattern that turns it off on |url|'s site: its registrable domain with every subdomain, or
-// the host alone where it has none, as an address or localhost.
 std::string PatternFor(const GURL& url) {
   const std::string domain = net::registry_controlled_domains::GetDomainAndRegistry(
       url, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
   return domain.empty() ? "*://" + std::string(url.host()) + "/*" : "*://*." + domain + "/*";
 }
 
-// Builds no service: Chrome registers a profile's prefs through its factories.
 class PrefsFactory : public ProfileKeyedServiceFactory {
  public:
   static PrefsFactory* GetInstance() {
@@ -533,8 +458,6 @@ class PrefsFactory : public ProfileKeyedServiceFactory {
   }
 };
 
-// The prefs of |profile|, which keep the sites the user turned it off on: uBlock Origin's, carried
-// over as they're first read.
 PrefService* OffSitePrefs(Profile* profile) {
   PrefService* prefs = profile->GetOriginalProfile()->GetPrefs();
   if (!prefs->GetBoolean(kAdBlockOffSitesCarriedPref)) {
@@ -545,12 +468,10 @@ PrefService* OffSitePrefs(Profile* profile) {
   return prefs;
 }
 
-// The URL patterns of the sites the user turned it off on, in the order they did.
 const base::ListValue& OffSiteList(Profile* profile) {
   return OffSitePrefs(profile)->GetList(kAdBlockOffSitesPref);
 }
 
-// The patterns of the sites the user turned it off on, in the order they did.
 std::vector<URLPattern> OffSitePatterns(Profile* profile) {
   std::vector<URLPattern> patterns;
   for (const base::Value& site : OffSiteList(profile)) {
@@ -570,8 +491,6 @@ extensions::URLPatternSet OffSites(Profile* profile) {
   return sites;
 }
 
-// Keeps it off the sites the user turned it off on: Chrome then hides their requests and pages
-// from it, so it neither blocks nor hides anything there.
 void ApplyOffSites(Profile* profile, const extensions::Extension& extension) {
   extensions::URLPatternSet sites = OffSites(profile);
   extensions::PermissionsUpdater updater(profile);
@@ -581,31 +500,21 @@ void ApplyOffSites(Profile* profile, const extensions::Extension& extension) {
     }
     return;
   }
-  // An extension's own restrictions replace the ones the platform's policy sets for all of them,
-  // which still apply.
   const int context = extensions::util::GetBrowserContextId(profile);
   sites.AddPatterns(extensions::PermissionsData::GetDefaultPolicyBlockedHosts(context));
   updater.SetPolicyHostRestrictions(
       &extension, sites, extensions::PermissionsData::GetDefaultPolicyAllowedHosts(context));
 }
 
-// Keeps |sites|, URL patterns, as the sites it's off on in |profile|, and applies them.
 void KeepOffSites(Profile* profile, base::ListValue sites) {
   OffSitePrefs(profile)->SetList(kAdBlockOffSitesPref, std::move(sites));
-  // Turned off in Settings, it takes them up as it loads again.
   if (const extensions::Extension* extension =
           extensions::ExtensionRegistry::Get(profile)->enabled_extensions().GetByID(kId)) {
     ApplyOffSites(profile, *extension);
   }
-  // What a page takes from its renderer's memory cache never reaches uBlock Origin, so a page
-  // loaded again would run the ad script it loaded while blocking was off. Chrome empties those
-  // caches as an extension adds a request listener, which turning blocking on in Settings does, but
-  // not as a site's host restrictions change.
   extension_web_request_api_helpers::ClearCacheOnNavigation();
 }
 
-// Whether it's ready to block in |context|, a profile or its private windows, each with a page of
-// its own: that page has said so since it last started. Its listeners go with the page.
 bool Ready(content::BrowserContext* context) {
   for (const auto& listener :
        extensions::EventRouter::Get(context)->listeners().GetEventListenersByName(kReadyEvent)) {
@@ -616,14 +525,10 @@ bool Ready(content::BrowserContext* context) {
   return false;
 }
 
-// Holds a page's request until it's ready in the page's profile. Chromium sends a request only to
-// the listeners there are as it starts, and at launch its page starts with the first pages and is
-// ready only seconds later, so they would load their ads (#744).
 class Hold : public content::NavigationThrottle {
  public:
   using content::NavigationThrottle::NavigationThrottle;
 
-  // Lets go of each held page whose profile it's ready in.
   static void ReleaseReady() {
     std::vector<base::WeakPtr<Hold>> holds;
     holds.swap(Held());
@@ -639,7 +544,6 @@ class Hold : public content::NavigationThrottle {
     }
   }
 
-  // content::NavigationThrottle:
   ThrottleCheckResult WillStartRequest() override {
     if (Ready(Context())) {
       return PROCEED;
@@ -661,7 +565,6 @@ class Hold : public content::NavigationThrottle {
     return navigation_handle()->GetWebContents()->GetBrowserContext();
   }
 
-  // This may delete this.
   void Release() {
     timer_.Stop();
     weak_factory_.InvalidateWeakPtrs();
@@ -676,8 +579,6 @@ class Hold : public content::NavigationThrottle {
   base::WeakPtrFactory<Hold> weak_factory_{this};
 };
 
-// Loads it into |profile| from the framework's resources, as --load-extension would: synchronously,
-// and kept for this launch only, so the next one loads the version the browser comes with then.
 void Load(Profile* profile) {
   base::FilePath resources;
   if (!base::PathService::Get(base::DIR_ASSETS, &resources)) {
@@ -685,24 +586,17 @@ void Load(Profile* profile) {
   }
   scoped_refptr<extensions::UnpackedInstaller> installer =
       extensions::UnpackedInstaller::Create(profile);
-  // Chrome's dialog for a failure is Chrome's UI, and a build without it, as a spike's, just logs.
   installer->set_be_noisy_on_failure(false);
-  // Its own instance in private windows ("incognito": "split"), even if the user took it away
-  // there in Chrome's extensions page.
   installer->set_allow_incognito_access(true);
   std::string id;
   if (installer->LoadFromCommandLine(resources.Append(FILE_PATH_LITERAL("ublock")), &id,
-                                     /*only_allow_apps=*/false) &&
+                                     false) &&
       id != kId) {
     LOG(ERROR) << "uBlock Origin loaded as " << id << ", not " << kId
                << ": its manifest lacks app/ublock.ini's key";
   }
 }
 
-// Follows it in a profile: Chrome sets its permissions afresh each time it loads, a profile made
-// with ad blocking off everywhere has to turn it off, it has to be loaded again when it reloads
-// itself, and the pages held for it go once it's ready, there or in the profile's private windows,
-// which share the profile's event router.
 class Follower : public extensions::ExtensionRegistryObserver,
                  public extensions::EventRouter::Observer {
  public:
@@ -713,16 +607,13 @@ class Follower : public extensions::ExtensionRegistryObserver,
   }
   ~Follower() override { event_router_->UnregisterObserver(this); }
 
-  // extensions::EventRouter::Observer:
   void OnListenerAdded(const extensions::EventListenerInfo& details) override {
     if (details.extension_id == kId) {
-      // Not inside the router's notification, as a page let go may finish at once.
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&Hold::ReleaseReady));
     }
   }
 
-  // extensions::ExtensionRegistryObserver:
   void OnExtensionLoaded(content::BrowserContext* browser_context,
                          const extensions::Extension* extension) override {
     if (extension->id() != kId) {
@@ -730,7 +621,6 @@ class Follower : public extensions::ExtensionRegistryObserver,
     }
     ApplyOffSites(profile_, *extension);
     if (!UserSettings().ad_blocking) {
-      // Not inside the registry's notification.
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&ApplyAdBlocking));
     }
@@ -742,16 +632,9 @@ class Follower : public extensions::ExtensionRegistryObserver,
       return;
     }
     if (extension->location() != extensions::mojom::ManifestLocation::kCommandLine) {
-      // It reloads itself when the user restores or resets its settings (app/fetch-ublock.sh takes
-      // out the reload as it first starts). Chrome loads it back as one from its extensions page,
-      // which its policy turns off while developer mode is, so it would block nothing until the
-      // next launch. Not inside the registry's notification.
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&Follower::LoadAgain, weak_factory_.GetWeakPtr()));
     } else {
-      // Each load keeps the reasons it was off for, Chrome's own included, so one for a reload a
-      // quit cut short stays at every launch: Chrome clears that only for what loaded before this
-      // (#3063). The user's setting decides at each load, as launch's own look can come before it.
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&ApplyAdBlocking));
     }
@@ -773,18 +656,14 @@ std::map<Profile*, std::unique_ptr<Follower>>& Followers() {
   return *followers;
 }
 
-// The profile is going. This deletes this.
 void Follower::OnShutdown(extensions::ExtensionRegistry* registry) {
   Followers().erase(profile_);
 }
 
-// Loads it into |profile| once its saved extensions have loaded, and follows it there.
 void LoadInto(Profile* profile) {
   if (profile->IsOffTheRecord()) {
     return;
   }
-  // uBlock Origin, unless the browser's own blocks, which reads the lists uBlock Origin comes with.
-  // A safe start holds it by not loading it, so no page waits for it.
   const bool uses_ublock = !NativeAdBlock();
   const bool held = uses_ublock && SafeStart();
   if (uses_ublock && !held) {
@@ -792,11 +671,10 @@ void LoadInto(Profile* profile) {
     Load(profile);
   }
   ReadListsOnce();
-  // Here, as the profile's saved extensions have loaded and none has run yet.
   HoldExtensionsForSafeStart(profile, held ? 1 : 0);
 }
 
-}  // namespace
+}
 
 void RegisterAdBlockPrefs() {
   PrefsFactory::GetInstance();
@@ -814,15 +692,11 @@ bool IsAdBlocker(const std::string& id) {
 void AddAdBlockHold(content::NavigationThrottleRegistry& registry) {
   content::NavigationHandle& navigation = registry.GetNavigationHandle();
   const GURL& url = navigation.GetURL();
-  // The browser's own has nothing to hold: a request waits for it itself, for the moment after
-  // launch it takes to load. It gives a web page what it hides and runs where it blocks, on the
-  // site of the page the frame is in, as ProxyForAdBlock's requests.
   if (NativeAdBlock()) {
     if (!UserSettings().ad_blocking || !url.SchemeIsHTTPOrHTTPS()) {
       return;
     }
     content::RenderFrameHost* parent = navigation.GetParentFrameOrOuterDocument();
-    // A tab's page asks at each address it's redirected to, as a site turned off may be one.
     if (!parent) {
       AddNativeAdBlockPage(registry);
       if (ad_block_list_check::PageLooks(LastLook(), base::TimeTicks::Now())) {
@@ -840,10 +714,6 @@ void AddAdBlockHold(content::NavigationThrottleRegistry& registry) {
   }
   content::BrowserContext* context = navigation.GetWebContents()->GetBrowserContext();
   Profile* profile = Profile::FromBrowserContext(context);
-  // Only where it filters and will get ready: http(s), in a profile it's loaded and on in, and not
-  // on a site the user turned it off on, whose requests it never sees. Off the record, its page
-  // starts only in the profile's private windows, the original's primary off-the-record profile,
-  // never in one made apart, as the sync sign-in window's (#2619).
   if (!url.SchemeIsHTTPOrHTTPS() || !Followers().contains(profile->GetOriginalProfile()) ||
       !extensions::ExtensionRegistry::Get(profile)->enabled_extensions().Contains(kId) ||
       (profile->IsOffTheRecord() && (!profile->IsPrimaryOTRProfile() ||
@@ -859,7 +729,6 @@ void ApplyAdBlocking() {
   if (!manager) {
     return;
   }
-  // The settings read, its lists and filters are the user's.
   Apply();
   const bool on = UserSettings().ad_blocking;
   if (NativeAdBlock()) {
@@ -877,8 +746,6 @@ void ApplyAdBlocking() {
     if (on && !enabled) {
       registrar->EnableExtension(kId);
     } else if (!on && enabled) {
-      // As the user's switch in Chrome's extensions page, which the next launch's load clears, so
-      // the setting decides again.
       registrar->DisableExtension(kId, {extensions::disable_reason::DISABLE_USER_ACTION});
     }
   }
@@ -896,8 +763,6 @@ void ProxyForAdBlock(content::BrowserContext* context,
       type == Type::kDevTools) {
     return;
   }
-  // The page the requests are for, whose site decides: a frame's navigation is its page's, and a
-  // page's own goes ahead (native_ad_block.cc).
   GURL page;
   if (type == Type::kNavigation) {
     if (!frame || !frame->GetParentOrOuterDocument()) {
@@ -909,7 +774,6 @@ void ProxyForAdBlock(content::BrowserContext* context,
   } else {
     page = request_initiator.GetURL();
   }
-  // Only a web page's, as uBlock Origin sees: not the browser's own pages' nor an extension's.
   if (!page.SchemeIsHTTPOrHTTPS() ||
       OffSites(Profile::FromBrowserContext(context)->GetOriginalProfile()).MatchesURL(page)) {
     return;
@@ -924,7 +788,6 @@ bool AdBlockingOffAt(content::BrowserContext* context, const GURL& url) {
 std::optional<bool> AdBlockingOnSite(content::WebContents* contents) {
   Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
   const GURL& url = contents->GetLastCommittedURL();
-  // A private window's sites aren't kept, and its windows follow the profile's.
   const bool on =
       NativeAdBlock()
           ? UserSettings().ad_blocking
@@ -945,7 +808,6 @@ void SetAdBlockingOnSite(content::WebContents* contents, bool on) {
   base::ListValue sites;
   for (const base::Value& site : OffSiteList(profile)) {
     URLPattern pattern(kSchemes);
-    // Turning it back on lets go of every pattern that covers the page.
     if (on && site.is_string() &&
         pattern.Parse(site.GetString()) == URLPattern::ParseResult::kSuccess &&
         pattern.MatchesURL(url)) {
@@ -957,7 +819,7 @@ void SetAdBlockingOnSite(content::WebContents* contents, bool on) {
     sites.Append(PatternFor(url));
   }
   KeepOffSites(profile, std::move(sites));
-  contents->GetController().Reload(content::ReloadType::NORMAL, /*check_for_repost=*/true);
+  contents->GetController().Reload(content::ReloadType::NORMAL, true);
 }
 
 std::vector<std::string> AdBlockingOffSites(Profile* profile) {
@@ -1006,7 +868,6 @@ void SetAdBlockList(const std::string& key, bool on) {
   if (list == Lists().end() || AdminLists()) {
     return;
   }
-  // Only what differs from how it comes, so a list a new version turns on by default follows it.
   if (on == list->on) {
     UserSettings().ad_block_lists.erase(key);
   } else {
@@ -1014,7 +875,6 @@ void SetAdBlockList(const std::string& key, bool on) {
   }
   SessionChanged();
   Apply();
-  // One the browser has no copy of blocks once it's downloaded.
   if (on) {
     UpdateLists();
   }
@@ -1056,10 +916,9 @@ std::string AdBlockedOn(content::WebContents* contents) {
   if (!action) {
     return std::string();
   }
-  // Its badge is "!" while it hasn't seen the page's requests, and empty at none.
   std::string count =
       action->GetDisplayBadgeText(sessions::SessionTabHelper::IdForTab(contents).id());
   return std::ranges::any_of(count, base::IsAsciiDigit<char>) ? count : std::string();
 }
 
-}  // namespace browser_core
+}

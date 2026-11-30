@@ -16,25 +16,18 @@ private let utc: Calendar = {
   return calendar
 }()
 
-/// A moment of a made-up November.
 private func date(_ day: Int, _ hour: Int = 12) -> Date {
   utc.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour))!
 }
 
-/// An account that's open, whose tabs a test gives the showings it wants: the clock of these
-/// tests is the time each tab was seen and the `now` the check is asked at.
 @MainActor @Observable final class SeenAccount: IloAccount {
   let phase = AccountPhase.ready
   var spaces = [SyncedSpace(id: "work", name: "Work"), SyncedSpace(id: "home", name: "Home")]
   var nodes: [SyncedNode] = []
   var problem: String?
-  /// Tabs a newer ilo made, which this one can't close.
   var newer: Set<String> = []
-  /// Tabs of this phone alone, which no other device has.
   var own: Set<String> = []
-  /// Every showing noted, in order.
   var noted: [String] = []
-  /// Every close asked for, in order.
   var closes: [String] = []
   let email = ""
   let server = SeenAccount.defaultServer
@@ -59,7 +52,6 @@ private func date(_ day: Int, _ hour: Int = 12) -> Date {
   func refresh() async {}
   func signOut() async {}
 
-  /// A Today tab last seen at `seen`, or never noted as seen.
   @discardableResult func tab(_ path: String, seen: Date?, in space: String = "work", title: String = "") -> SyncedNode {
     let node = SyncedNode(
       id: "today:" + UUID().uuidString.lowercased(), kind: .today, space: space, url: page("https://example.org" + path), title: title, seen: seen)
@@ -91,7 +83,6 @@ private func date(_ day: Int, _ hour: Int = 12) -> Date {
   func rename(_ id: String, to name: String) {}
 }
 
-/// A browser with an archive of its own on `account`, keeping its files in a directory of its own.
 @MainActor private func browser(on account: any IloAccount, in directory: URL = newDirectory()) -> (Browser, Archive) {
   let archive = Archive(file: directory.appending(path: "archive/list.json"), undoLasts: .seconds(60))
   let browser = Browser(
@@ -105,18 +96,15 @@ private func newDirectory() -> URL {
   URL.temporaryDirectory.appending(path: "archive-tests-\(UUID().uuidString)")
 }
 
-/// When the tabs of these tests were last seen.
 private let then = date(10)
 
 @Suite @MainActor struct ArchiveUnseenTests {
   @Test func `a tab a sleeping computer still shows leaves this phone's Space for the archive, and stays in the account`() async {
     let account = SeenAccount()
-    // Yesterday evening: the last the account heard from the computer that has it on screen.
     let old = account.tab("/old", seen: then, title: "Old")
     let fresh = account.tab("/fresh", seen: then.addingTimeInterval(hour))
     let (browser, archive) = browser(on: account)
 
-    // A minute short of the default's twelve hours, nothing goes.
     await browser.archiveUnseen(now: then.addingTimeInterval(12 * hour - 60))
     #expect(browser.today(in: "work").count == 2)
     #expect(archive.tabs.isEmpty)
@@ -130,7 +118,6 @@ private let then = date(10)
     #expect(archive.tabs.first?.space == "work")
     #expect(archive.tabs.first?.word == "Unseen")
     #expect(archive.tabs.first?.date == now)
-    // The account has it as it was: no close was asked for, and nothing was written.
     #expect(account.node(old.id)?.seen == then)
     #expect(account.nodes.count == 2)
     #expect(account.closes.isEmpty)
@@ -160,14 +147,12 @@ private let then = date(10)
     await browser.archiveUnseen(now: morning)
     #expect(browser.today(in: "work").isEmpty)
 
-    // A computer shows it, which the account hears.
     account.nodes[0].seen = morning.addingTimeInterval(hour)
     await browser.archiveUnseen(now: morning.addingTimeInterval(2 * hour))
     #expect(browser.today(in: "work").map(\.id) == [tab.id])
     #expect(archive.tabs.isEmpty)
     #expect(browser.settings.awayTabs.isEmpty)
 
-    // Unseen again for as long, it waits again, and a check after that lists it no second time.
     await browser.archiveUnseen(now: morning.addingTimeInterval(13 * hour))
     await browser.archiveUnseen(now: morning.addingTimeInterval(14 * hour))
     #expect(browser.today(in: "work").isEmpty)
@@ -191,7 +176,6 @@ private let then = date(10)
     #expect(Set(archive.tabs.map(\.space)) == ["work", "home"])
     #expect(account.nodes.count == 2)
 
-    // A longer wait brings back those that haven't waited that long.
     browser.settings.archiveAfter = .days30
     await browser.archiveUnseen(now: then.addingTimeInterval(7 * day))
     #expect(browser.today(in: "work").count == 1)
@@ -231,7 +215,6 @@ private let then = date(10)
       SyncedNode(id: "today:login", kind: .today, space: "work", url: page("https://someone:word@example.org/"), title: "", seen: then),
     ]
     account.tab("/unnoted", seen: nil)
-    // Not one of this phone alone either, which would be closed.
     account.own = ["today:file", "today:login"]
     let (browser, archive) = browser(on: account)
 
@@ -248,7 +231,6 @@ private let then = date(10)
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
     #expect(archive.tabs.map(\.node) == [waiting.id])
 
-    // What it would say of either may be an hour old.
     account.problem = "The server couldn't be reached."
     account.nodes[0].seen = then.addingTimeInterval(2 * day)
     account.tab("/old", seen: then)
@@ -266,11 +248,9 @@ private let then = date(10)
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
     await browser.archiveUnseen(now: then.addingTimeInterval(2 * day))
     #expect(archive.tabs.map(\.node) == [theirs.id])
-    // The check wrote nothing, so there's nothing for the account to refuse and complain of.
     #expect(account.closes.isEmpty)
     #expect(account.problem == nil)
 
-    // The user's own close of it is refused, as on its card: it stays the account's, and waits on.
     browser.discard(try #require(archive.tabs.first))
     #expect(account.node(theirs.id) != nil)
     #expect(archive.tabs.map(\.node) == [theirs.id])
@@ -283,11 +263,9 @@ private let then = date(10)
     let (browser, archive) = browser(on: account)
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
 
-    // It waits for as long as the account has it, however long that is.
     await browser.archiveUnseen(now: then.addingTimeInterval(90 * day))
     #expect(archive.tabs.map(\.node) == [tab.id])
 
-    // A computer archives it by its own setting, which closes it in the account.
     account.nodes = []
     let closed = then.addingTimeInterval(91 * day)
     await browser.archiveUnseen(now: closed)
@@ -309,11 +287,9 @@ private let then = date(10)
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
     #expect(archive.tabs.map(\.word) == ["Unseen", "Unseen"])
 
-    // The account hears of the close by itself: nothing comes to the front, and no check runs.
     account.nodes.removeFirst()
     #expect(await eventually(seconds: 10) { archive.tabs.map(\.word).sorted() == ["Closed", "Unseen"] })
     #expect(archive.tabs.first { $0.title == "Old" }?.node == nil)
-    // The one the account still has waits on.
     #expect(browser.settings.awayTabs == [account.nodes[0].id])
     #expect(browser.today(in: "work").isEmpty)
   }
@@ -325,11 +301,9 @@ private let then = date(10)
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
     #expect(archive.tabs.map(\.word) == ["Unseen"])
 
-    // Pinned elsewhere, it's a new node among its Space's pinned tabs, and no Today tab.
     account.nodes = [SyncedNode(id: "pinned", kind: .pin, space: "work", url: tab.url, title: "Old")]
     #expect(await eventually(seconds: 10) { archive.tabs.isEmpty })
     #expect(browser.settings.awayTabs.isEmpty)
-    // The check as the app comes to the front doesn't list it as closed either.
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
     #expect(archive.tabs.isEmpty)
   }
@@ -347,11 +321,9 @@ private let then = date(10)
     #expect(archive.tabs.map(\.title) == ["Old"])
     #expect(archive.tabs.first?.node == nil)
     #expect(archive.tabs.first?.word == "Closed")
-    // A close isn't a forgetting: there's nothing to undo, and the row is the way back.
     #expect(archive.forgotten == nil)
     #expect(browser.settings.awayTabs.isEmpty)
 
-    // The swipe on a closed tab's row forgets it.
     browser.discard(try #require(archive.tabs.first))
     #expect(archive.tabs.isEmpty)
     #expect(archive.forgotten != nil)
@@ -441,14 +413,12 @@ private let then = date(10)
 
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
     #expect(browser.settings.archiveNote == 2)
-    // More go before it's answered: one note says them all, and none that waited already again.
     account.tab("/c", seen: then)
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
     #expect(browser.settings.archiveNote == 3)
 
     browser.settings.answerArchiveNote()
     #expect(browser.settings.archiveNote == 0)
-    // After that tabs go quietly.
     account.tab("/d", seen: then)
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
     #expect(archive.tabs.count == 4)
@@ -456,9 +426,7 @@ private let then = date(10)
   }
 }
 
-/// The archive and the pages that are up: these load pages, from a server on this machine.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct ArchivePageTests {
-  /// A page with a sound that goes on once it's started: two seconds of silence, over and over.
   private static let sound = """
     <audio loop></audio><p>Playing</p>
     <script>
@@ -480,7 +448,6 @@ private let then = date(10)
     }
   }
 
-  /// The tab's web view on screen, as the app shows it: a page plays only where it's shown.
   private func window(showing tab: WebTab) throws -> UIWindow {
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
@@ -520,7 +487,6 @@ private let then = date(10)
     #expect(await eventually { await tab.shows("/playing") })
     _ = await tab.run("await document.querySelector('audio').play()")
     #expect(await eventually { await tab.isPlaying() })
-    // Back in the Space, the page plays on behind it.
     browser.leave()
     browser.left(tab.id)
     #expect(browser.page == nil)
@@ -550,19 +516,16 @@ private let then = date(10)
     #expect(await eventually { await one.shows("/one") })
     #expect(account.noted.isEmpty)
 
-    // Left for the Space.
     browser.leave()
     browser.left(one.id)
     #expect(account.noted == [one.id])
 
-    // Another page takes its place.
     browser.open(try #require(account.node(one.id)))
     browser.opened()
     account.noted = []
     browser.openNew(server.url("/two"))
     #expect(account.noted == [one.id])
 
-    // The app leaves the screen.
     let two = try #require(browser.page)
     browser.opened()
     account.noted = []
@@ -604,24 +567,20 @@ private let then = date(10)
     let back = try #require(archive.tabs.first { $0.title == "Back" })
     browser.restore(back)
     #expect(archive.tabs.map(\.title) == ["Other"])
-    // The same tab, not a new one: the account has the two it had, and heard of the showing.
     #expect(account.nodes.map(\.id) == ["today:back", "today:other"])
     #expect(account.noted == ["today:back"])
     #expect(try #require(account.node("today:back")?.seen) > then)
     #expect(browser.today(in: "home").map(\.id) == ["today:back"])
-    // Its Space is the one on screen now, with its page up and the list out of the way.
     #expect(browser.currentSpace?.id == "home")
     #expect(browser.sheet == nil)
     let tab = try #require(browser.page)
     #expect(tab.id == "today:back")
     #expect(await eventually { await tab.shows("/back") })
 
-    // A second tap on a row that has gone opens nothing more.
     browser.restore(back)
     #expect(account.nodes.count == 2)
     #expect(account.noted == ["today:back"])
 
-    // It's in its Space at the next check too, which finds it seen.
     browser.leave()
     browser.left(tab.id)
     await browser.archiveUnseen(now: then.addingTimeInterval(day))
@@ -660,7 +619,6 @@ private let then = date(10)
     let row = try #require(archive.tabs.first)
     #expect(row.word == "Unseen")
 
-    // Pinned elsewhere, and picked before the list has followed.
     account.nodes = [SyncedNode(id: "pinned", kind: .pin, space: "home", url: server.url("/old"), title: "Old")]
     browser.restore(row)
     #expect(account.nodes.map(\.id) == ["pinned"])
@@ -705,20 +663,17 @@ private let then = date(10)
     #expect(browser.currentSpace?.id == "work")
     browser.sheet = .history
 
-    // As a row of the history sheet does, and one the Space's field finds.
     browser.revisit(Visit(url: server.url("/waits"), title: "Waits", time: Visit.time(of: then), typed: false, device: "phone"))
     #expect(account.nodes.map(\.id) == ["today:waits", "today:elsewhere"])
     #expect(browser.today(in: "work").map(\.id) == ["today:waits"])
     #expect(archive.tabs.map(\.title) == ["Elsewhere"])
     #expect(browser.settings.awayTabs == ["today:elsewhere"])
-    // Seen now, which every device hears, as when its row in the archive brings it back.
     #expect(account.noted == ["today:waits"])
     #expect(browser.sheet == nil)
     let tab = try #require(browser.page)
     #expect(tab.id == "today:waits")
     #expect(await eventually { await tab.shows("/waits") })
 
-    // One that waits in another Space is none of this one's, as an open one there isn't.
     browser.leave()
     browser.left(tab.id)
     browser.revisit(Visit(url: server.url("/elsewhere"), title: "Elsewhere", time: Visit.time(of: then), typed: false, device: "phone"))
@@ -794,7 +749,6 @@ private let then = date(10)
     #expect(archive.follow([stays, seen, closed], closed: { _ in false }, at: date(10, 9)) == [stays.id, seen.id, closed.id])
     #expect(!archive.hasClosed)
 
-    // The one that stays is as the account has it now.
     var renamed = stays
     renamed.title = "Renamed"
     #expect(archive.follow([renamed], closed: { $0.node == closed.id }, at: date(11, 9)).isEmpty)
@@ -803,7 +757,6 @@ private let then = date(10)
     #expect(archive.tabs.map(\.date) == [date(11, 9), date(10, 9)])
     #expect(archive.tabs.last?.title == "Renamed")
 
-    // Closing one that waits makes its row the record, not a second one.
     archive.keep(renamed, at: date(11, 10))
     #expect(archive.tabs.map(\.url.path) == ["/stays", "/closed"])
     #expect(archive.tabs.allSatisfy { $0.node == nil })
@@ -977,7 +930,6 @@ private let then = date(10)
     #expect(pin.seen == nil)
     let again = try #require(phone.unpin(pin.id))
     #expect(try #require(again.seen) >= before)
-    // And kept: the phone that starts again counts from the same time.
     #expect(self.phone().node(again.id)?.seen == again.seen)
   }
 

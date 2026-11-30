@@ -1,9 +1,5 @@
-//! The thread's composer, as the user drives it: what each key and paste does in its field.
-
 use super::*;
 
-/// The thread's reply field, with the keyboard, on a conversation of `lines` after what was
-/// asked.
 fn reply_on(
     lines: Vec<Line>,
     cx: &mut TestAppContext,
@@ -24,9 +20,6 @@ fn typed(reply: &Entity<TextInput>, cx: &mut VisualTestContext) -> String {
     reply.read_with(cx, |reply, _| reply.text().to_string())
 }
 
-/// ↑ in an empty field brings back the thread's own messages, newest first, from what was asked
-/// on; ↓ goes back towards the newest and past it to the empty field. Words of the user's own
-/// keep ↑ and ↓ for the caret, and an input method composing keeps them for its candidates.
 #[gpui::test]
 fn up_and_down_bring_back_the_threads_own_messages(cx: &mut TestAppContext) {
     let lines = vec![
@@ -41,7 +34,6 @@ fn up_and_down_bring_back_the_threads_own_messages(cx: &mut TestAppContext) {
         typed(&reply, cx)
     };
     assert_eq!(keys("up", cx), "The earlier one\nwith a bag");
-    // A message of two lines: ↑ goes up its rows first, the caret at its end.
     assert_eq!(keys("up", cx), "The earlier one\nwith a bag");
     assert_eq!(keys("up", cx), "Only direct");
     assert_eq!(keys("up", cx), "a flight to Lisbon next Friday");
@@ -53,7 +45,6 @@ fn up_and_down_bring_back_the_threads_own_messages(cx: &mut TestAppContext) {
     assert_eq!(keys("down", cx), "Only direct");
     assert_eq!(keys("down", cx), "The earlier one\nwith a bag");
     assert_eq!(keys("down", cx), "", "past the newest");
-    // One brought back and changed is the user's own words.
     keys("up", cx);
     cx.simulate_input("!");
     assert_eq!(keys("up", cx), "The earlier one\nwith a bag!");
@@ -75,10 +66,6 @@ fn up_and_down_bring_back_the_threads_own_messages(cx: &mut TestAppContext) {
     assert!(reply.read_with(cx, |input, _| input.composing()));
 }
 
-/// The plus under a thread that takes files offers the bar's rows, No open tabs with no web page
-/// open, then File… and Folder…, and what the user picks in the system's panel goes to the thread
-/// as theirs: each file, and a folder only where ilo would give it. Under one that takes none, with
-/// no web page open, the plus is disabled and opens nothing.
 #[gpui::test]
 fn the_plus_adds_a_folder_or_files_to_a_thread_that_takes_them(cx: &mut TestAppContext) {
     type Shown = Rc<RefCell<Option<Vec<MenuEntry>>>>;
@@ -121,7 +108,6 @@ fn the_plus_adds_a_folder_or_files_to_a_thread_that_takes_them(cx: &mut TestAppC
             ),
         }
     }
-    // The panel's answer: a file, and a folder ilo never gives, the disk's root.
     let file = std::env::temp_dir().join(format!("ilo-reply-plus-{}", std::process::id()));
     std::fs::write(&file, "Seat 41A").unwrap();
     host.take();
@@ -131,14 +117,11 @@ fn the_plus_adds_a_folder_or_files_to_a_thread_that_takes_them(cx: &mut TestAppC
         host.take(),
         ["task task-1 AddFiles(Picked { files: 1, folder: false })"]
     );
-    // Cancel picks nothing, and nothing goes.
     view.update(cx, |view, cx| view.added(Vec::new(), cx));
     assert!(host.take().is_empty());
     _ = std::fs::remove_file(file);
 }
 
-/// The files a thread holds are under its reply field, counted, and its menu lists each by its
-/// name, checked: a pick takes that one out of the thread. A thread with none has no such chip.
 #[gpui::test]
 fn the_files_chip_lists_the_threads_files_and_takes_one_out(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -173,7 +156,6 @@ fn the_files_chip_lists_the_threads_files_and_takes_one_out(cx: &mut TestAppCont
     assert_eq!(host.take(), ["task task-1 RemoveFile(1)"]);
 }
 
-/// Twelve lines, as a long paste is.
 fn long_paste() -> String {
     (1..=12)
         .map(|line| format!("row {line}"))
@@ -181,8 +163,6 @@ fn long_paste() -> String {
         .join("\n")
 }
 
-/// What a screen reader has of the window now: each node's role, name and help, and what the
-/// live region says.
 fn read_out(cx: &mut VisualTestContext) -> (Vec<(String, String, Option<String>)>, Option<String>) {
     use gpui::accesskit::Role;
     cx.run_until_parked();
@@ -203,12 +183,10 @@ fn read_out(cx: &mut VisualTestContext) -> (Vec<(String, String, Option<String>)
     (named, told)
 }
 
-/// Whether a screen reader has a long paste's chip, a button, not what's announced of it.
 fn chipped(named: &[(String, String, Option<String>)]) -> bool {
     (named.iter()).any(|(role, label, _)| role == "Button" && label.starts_with("Pasted text"))
 }
 
-/// The node a screen reader names `label`, to press.
 fn node_named(label: &str, cx: &mut VisualTestContext) -> gpui::accesskit::NodeId {
     let tree = cx.a11y_tree().expect("GPUI built a tree");
     (tree.nodes.iter())
@@ -223,8 +201,6 @@ fn paste(text: &str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// PC2: a long paste in a thread's reply is a chip beside its words, said and announced, and
-/// goes after them when sent; ⇧⌘V pastes it as it is.
 #[gpui::test]
 fn a_long_paste_is_a_chip_the_reply_sends_after_its_words(cx: &mut TestAppContext) {
     let (reply, host, cx) = reply_on(Vec::new(), cx);
@@ -245,7 +221,6 @@ fn a_long_paste_is_a_chip_the_reply_sends_after_its_words(cx: &mut TestAppContex
     assert!(named.contains(&chip), "{named:?}");
     assert!(named.contains(&("Button".into(), "Remove pasted text".into(), None)));
     assert_eq!(told.as_deref(), Some("Pasted text added, 12 lines"));
-    // A short paste is the field's text, as ever.
     paste(" now", cx);
     assert_eq!(typed(&reply, cx), "Sum these now");
     cx.simulate_keystrokes("enter");
@@ -257,10 +232,8 @@ fn a_long_paste_is_a_chip_the_reply_sends_after_its_words(cx: &mut TestAppContex
             format!("Sum these now\n\n{}", long_paste())
         )]
     );
-    // Sent, the chip goes with it.
     let (named, _) = read_out(cx);
     assert!(!named.contains(&chip));
-    // ⇧⌘V pastes it as it is, however long.
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(long_paste()));
     cx.dispatch_action(crate::text_input::PasteAndMatchStyle);
     cx.run_until_parked();
@@ -269,8 +242,6 @@ fn a_long_paste_is_a_chip_the_reply_sends_after_its_words(cx: &mut TestAppContex
     assert!(!chipped(&named));
 }
 
-/// The lead's PC2: a press on the chip puts its text back in the field, ⌘Z folds it again, and
-/// its ✕ takes it away, said.
 #[gpui::test]
 fn a_long_paste_opens_out_folds_back_and_goes(cx: &mut TestAppContext) {
     use gpui::accesskit::Action;
@@ -303,8 +274,6 @@ fn a_long_paste_opens_out_folds_back_and_goes(cx: &mut TestAppContext) {
     assert_eq!(host.take(), Vec::<String>::new(), "nothing to send");
 }
 
-/// PC1 in a thread's reply: a pasted image is a chip, said and announced, and goes with the
-/// message, ahead of it, as the images its next message carries.
 #[gpui::test]
 fn a_pasted_image_goes_with_the_reply(cx: &mut TestAppContext) {
     let (_, host, cx) = reply_on(Vec::new(), cx);
@@ -334,7 +303,6 @@ fn a_pasted_image_goes_with_the_reply(cx: &mut TestAppContext) {
     );
 }
 
-/// An image named `name`, or none, as the composer holds one.
 fn picture(name: Option<&str>) -> crate::agents::picture::Picture {
     crate::agents::picture::Picture {
         kind: crate::agents::picture::Kind::Png,
@@ -343,7 +311,6 @@ fn picture(name: Option<&str>) -> crate::agents::picture::Picture {
     }
 }
 
-/// The chips the reply field holds now, by their titles.
 fn held(view: &Entity<super::super::TalkView>, cx: &mut VisualTestContext) -> Vec<String> {
     view.read_with(cx, |view, _| {
         (view.pastes.chips().into_iter())
@@ -352,8 +319,6 @@ fn held(view: &Entity<super::super::TalkView>, cx: &mut VisualTestContext) -> Ve
     })
 }
 
-/// A sent message shows its images' chips in its bubble, as its composer had them: numbered
-/// when several, a copied file by its name, each said as the composer's was (PC1s).
 #[gpui::test]
 fn a_sent_message_shows_its_image_chips(cx: &mut TestAppContext) {
     let pictures = [picture(None), picture(None), picture(Some("plan.png"))];
@@ -367,7 +332,6 @@ fn a_sent_message_shows_its_image_chips(cx: &mut TestAppContext) {
             "{spoken}: {named:?}"
         );
     }
-    // Sent, they're the message's, with no ✕ of a composer's.
     assert!(
         !named
             .iter()
@@ -375,8 +339,6 @@ fn a_sent_message_shows_its_image_chips(cx: &mut TestAppContext) {
     );
 }
 
-/// Edit on a queued message puts its words back in the field and its images back as the
-/// field's chips, named as they were.
 #[gpui::test]
 fn edit_on_a_queued_message_brings_its_chips_back(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
@@ -406,7 +368,6 @@ fn edit_on_a_queued_message_brings_its_chips_back(cx: &mut TestAppContext) {
     let reply = view.read_with(cx, |view, _| view.reply.clone());
     assert_eq!(typed(&reply, cx), "Also these");
     assert_eq!(held(&view, cx), ["Image", "plan.png"]);
-    // Sent again, they go with it.
     cx.update(|window, cx| window.focus(&reply.focus_handle(cx), cx));
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -418,8 +379,6 @@ fn edit_on_a_queued_message_brings_its_chips_back(cx: &mut TestAppContext) {
     assert_eq!(sent[1], "task task-1 Reply(\"Also these\")");
 }
 
-/// A thread's draft keeps what's pasted beside its words while another thread shows: a long
-/// paste and an image come back as chips with the words, in the shell's memory alone.
 #[gpui::test]
 fn a_threads_draft_keeps_its_pastes(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -460,7 +419,6 @@ fn a_threads_draft_keeps_its_pastes(cx: &mut TestAppContext) {
     let reply = back.read_with(cx, |view, _| view.reply.clone());
     assert_eq!(typed(&reply, cx), "Sum these");
     assert_eq!(held(&back, cx), chips);
-    // Chips alone are a draft too.
     back.update(cx, |view, _| view.pastes.remove(0));
     let reply_again = reply.clone();
     cx.update(|window, cx| reply_again.update(cx, |input, cx| input.reset("".into(), window, cx)));
@@ -471,8 +429,6 @@ fn a_threads_draft_keeps_its_pastes(cx: &mut TestAppContext) {
     assert_eq!(held(&view(cx), cx), ["Image"]);
 }
 
-/// RF2 and CF1 as drawn: the user's removal and a failed mid-thread copy, each by the file's
-/// name or by the count of several, after the product's mark.
 #[test]
 fn a_removal_and_a_failed_copy_are_quiet_lines_by_name_or_count() {
     let said = |kind| super::super::ilo_head(&kind, "Claude").said;
@@ -499,10 +455,6 @@ fn a_removal_and_a_failed_copy_are_quiet_lines_by_name_or_count() {
     );
 }
 
-/// An @ in a thread's reply opens the plus's menu on its search (AT1): with no web page open, No
-/// open tabs, then File… and Folder… as the thread takes files. A pick takes the @ out and opens
-/// the system's panel; where the thread takes no files and no tab is open the @ opens nothing and
-/// stays.
 #[gpui::test]
 fn an_at_in_the_reply_opens_the_add_menu_on_its_search(cx: &mut TestAppContext) {
     type Shown = Rc<RefCell<Option<(Vec<MenuEntry>, crate::text_input::Chosen)>>>;
@@ -557,7 +509,6 @@ fn an_at_in_the_reply_opens_the_add_menu_on_its_search(cx: &mut TestAppContext) 
     }
 }
 
-/// What the add menu was shown with, once `act` showed it.
 type ShownMenu = Rc<RefCell<Option<(Vec<MenuEntry>, crate::text_input::Chosen)>>>;
 
 fn menu_shown(cx: &mut VisualTestContext) -> ShownMenu {
@@ -571,7 +522,6 @@ fn menu_shown(cx: &mut VisualTestContext) -> ShownMenu {
     shown
 }
 
-/// The parks, a web page open in the Space beside the thread, as tab 11.
 const PARKS: &str = "https://www.atlas.example/parks";
 
 fn parks_open(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
@@ -586,7 +536,6 @@ fn parks_open(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// The reply's field, focused, reading `text`.
 fn reply_reading(
     shell: &Entity<Shell>,
     text: &str,
@@ -603,9 +552,6 @@ fn reply_reading(
     (view, reply)
 }
 
-/// The reply's add menu lists the Space's tabs, as ⌘T's composer does (AT2), a thread going too:
-/// a pick is a chip in the reply, and the message gives the thread the tab by its address alone,
-/// with its title and site for the message's chip. The next message, with no pick, gives none.
 #[gpui::test]
 fn the_replys_menu_lists_the_spaces_tabs_and_a_pick_goes_with_that_message(
     cx: &mut TestAppContext,
@@ -676,8 +622,6 @@ fn the_replys_menu_lists_the_spaces_tabs_and_a_pick_goes_with_that_message(
     assert_eq!(host.take(), ["task task-1 Reply(\"And the trains\")"]);
 }
 
-/// A ＠ an input method commits opens the reply's add menu as an @ does, at a word's start alone;
-/// while it composes, nothing opens. A pick takes the ＠ out.
 #[gpui::test]
 fn a_full_width_at_committed_in_the_reply_opens_the_add_menu(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -696,7 +640,6 @@ fn a_full_width_at_committed_in_the_reply_opens_the_add_menu(cx: &mut TestAppCon
         });
         cx.run_until_parked();
     };
-    // Inside a word, as in an address, it opens nothing.
     compose("\u{ff20}", cx);
     commit("\u{ff20}", cx);
     assert!(shown_menu.borrow_mut().take().is_none(), "inside a word");

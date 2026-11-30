@@ -1,5 +1,3 @@
-//! What a card shows of the answers kept, and what goes when.
-
 use gpui::TestAppContext;
 
 use super::*;
@@ -58,7 +56,6 @@ fn nothing_kept_is_loading_then_the_rows_review_requests_first(cx: &mut TestAppC
         ],
     );
     cx.update(|cx| keep(1, answer, cx));
-    // Three at most, none new on the first answer, and another profile still has none.
     assert_eq!(numbers(&shows(1, cx)), [(9, false), (3, false), (7, false)]);
     assert_eq!(shows(2, cx), Recent::Loading);
 }
@@ -70,7 +67,6 @@ fn a_row_that_came_since_is_new_until_opened(cx: &mut TestAppContext) {
     let later = vec![row(List::Review, 2), row(List::Review, 1)];
     cx.update(|cx| keep(1, rows(2., later.clone()), cx));
     assert_eq!(numbers(&shows(1, cx)), [(2, true), (1, false)]);
-    // Still new on the answer after, until it's opened.
     cx.update(|cx| keep(1, rows(3., later.clone()), cx));
     assert_eq!(numbers(&shows(1, cx)), [(2, true), (1, false)]);
     cx.update(|cx| opened(1, &later[0], cx));
@@ -92,7 +88,6 @@ fn a_failed_ask_keeps_the_rows_and_says_their_age(cx: &mut TestAppContext) {
         stale.as_deref(),
         Some("Couldn't refresh · Updated 12 min ago")
     );
-    // The next answer is fresh again.
     cx.update(|cx| {
         keep(
             1,
@@ -118,7 +113,6 @@ fn signed_out_drops_the_rows(cx: &mut TestAppContext) {
     cx.update(|cx| keep(1, rows(1., vec![row(List::Review, 1)]), cx));
     cx.update(|cx| keep(1, Answer::SignedOut, cx));
     assert_eq!(shows(1, cx), Recent::SignedOut);
-    // A failure after keeps nothing to show.
     cx.update(|cx| keep(1, Answer::Failed, cx));
     assert_eq!(shows(1, cx), Recent::SignedOut);
 }
@@ -135,7 +129,6 @@ fn either_switch_off_forgets_every_profiles_rows(cx: &mut TestAppContext) {
     cx.update(|cx| keep(2, rows(1., vec![row(List::Review, 1)]), cx));
     cx.update(|cx| set_on(false, cx));
     assert!(!cx.update(|cx| super::shows("github.com", cx)));
-    // Off, an answer still on its way is dropped.
     cx.update(|cx| keep(2, rows(2., vec![row(List::Review, 1)]), cx));
     assert_eq!(shows(2, cx), Recent::Loading);
 }

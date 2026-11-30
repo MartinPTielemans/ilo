@@ -1,12 +1,7 @@
-//! The link preview's host, and the links dragged out of pages to a Space or a preview.
-
 use super::*;
 
-/// The link preview's requests, to the host's preview window and the core.
 pub(crate) struct LinkPreviewHost {
-    /// The view the host puts the preview's page in.
     pub(crate) holder: Cell<*mut c_void>,
-    /// The browser window it shows over, until that window's page has the keyboard back.
     pub(crate) over: Cell<u64>,
 }
 
@@ -47,20 +42,14 @@ impl link_preview::Host for LinkPreviewHost {
     }
 
     fn page_under(&self) -> bool {
-        // No window of the app's holds a page on Linux (link_preview_window.rs) or Windows
-        // (platform/windows/host.cc).
         cfg!(any(target_os = "linux", target_os = "windows"))
     }
 
     fn open_waits(&self) -> bool {
-        // Only Wayland's runs on main showed the window's page in the card as it came to rest;
-        // X11's and Windows' never did, so their hole opens the frame after, as it did.
         WAYLAND.get()
     }
 
     fn shown_at_once(&self) -> bool {
-        // Windows' core lays the page's child window out as it's asked, and has no word for when
-        // it's on screen (ShowPageIn).
         cfg!(target_os = "windows")
     }
 
@@ -78,9 +67,6 @@ impl link_preview::Host for LinkPreviewHost {
 
     fn release(&self) {
         unsafe { platform::host_release_link_preview() };
-        // The window's page has the keyboard back from the preview's, which goes, or no page has
-        // it, unless the user left for another window. Linux's host gives it as it releases;
-        // Windows' can't name the window.
         let window = self.over.replace(0);
         if cfg!(target_os = "windows") && window != 0 && !LINK_PREVIEW_LEFT.get() {
             unsafe { bc::bc_window_focus_page(window) };
@@ -88,7 +74,6 @@ impl link_preview::Host for LinkPreviewHost {
     }
 
     fn hide(&self) {
-        // Released as it left, unless it goes at once.
         self.release();
         unsafe { platform::host_hide_link_preview() };
     }
@@ -106,7 +91,6 @@ impl link_preview::Host for LinkPreviewHost {
 
     fn kept(&self, window: u64, archived: Option<u64>, cx: &mut App) {
         if let Some(archived) = archived {
-            // check.sh waits for this line.
             log!("browser: restore archived {archived} from preview");
         }
         let shell = WINDOWS.with_borrow(|windows| {
@@ -138,17 +122,13 @@ impl link_preview::Host for LinkPreviewHost {
 
     fn tooltip(&self, tip: Option<(tooltip::Tip, tooltip::Anchor)>, cx: &mut App) {
         match tip {
-            // The preview opens from a click in the window in front, and its tooltips go over it.
             Some((tip, anchor)) => tooltip::hover(front().0, tip, anchor, cx),
             None => tooltip::dismiss(cx),
         }
     }
 }
 
-/// The core says the preview's page is on screen where the preview laid it out, under its window,
-/// on Windows and Linux. Never on the Mac.
 pub(crate) extern "C" fn tab_shown_in(_: *mut c_void, tab: bc::bc_id, frame: bc::bc_rect) {
-    // The frame the preview passed, as it was, so it matches.
     let page = Bounds::new(
         point(px(frame.x as f32), px(frame.y as f32)),
         size(px(frame.width as f32), px(frame.height as f32)),
@@ -163,14 +143,10 @@ pub(crate) extern "C" fn link_preview_dismissed() {
 }
 
 thread_local! {
-    /// Whether the host has a view for a link preview's page.
     pub(crate) static LINK_PREVIEWS: Cell<bool> = const { Cell::new(false) };
-    /// The user left the preview for another window, which keeps the keyboard.
     pub(crate) static LINK_PREVIEW_LEFT: Cell<bool> = const { Cell::new(false) };
 }
 
-/// A link is dragged over `tab`'s page: the window showing it shows the split view's targets, and
-/// takes the drag while it's on one, opening the link there when it's let go.
 pub(crate) unsafe extern "C" fn tab_link_dragged(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -200,9 +176,6 @@ pub(crate) unsafe extern "C" fn tab_link_dragged(
     answer.unwrap_or(false)
 }
 
-/// A link clicked in `tab`'s page leads to another site. A pinned tab's or a favorite's opens in
-/// the link preview, over the window showing the tab, unless the user turned previews off or a link
-/// rule sends it to another Space.
 pub(crate) unsafe extern "C" fn tab_link_to_site(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -229,15 +202,11 @@ pub(crate) unsafe extern "C" fn tab_link_to_site(
         return false;
     };
     let url = unsafe { CStr::from_ptr(url) }.to_owned();
-    // A call's link opens as a tab of the Space shown, the one used last, as it outlasts a look.
     if link_preview::is_meeting(&url.to_string_lossy()) {
-        // check.sh waits for this line.
         log!("browser: meeting link from {tab} opens as a tab");
         update_app_later(move |_| open_tab(window, &url.to_string_lossy()));
         return true;
     }
-    // A link rule sends it to its Space instead, as one from another app, when that's another than
-    // the one shown. Never from a private window, whose links stay off the record.
     let shown = unsafe { bc::bc_window_space(window) };
     let routed = match private {
         true => 0,
@@ -247,11 +216,9 @@ pub(crate) unsafe extern "C" fn tab_link_to_site(
         update_app_later(move |_| {
             let url = url.to_string_lossy();
             let (to, opened, space) = open_link_in(window, &url, routed);
-            // A sign-in's page's links can hold its state (#4100), so its line names no address.
             if browser::agents::sign_in::quiet(tab) {
                 log!("browser: link from {tab}: tab {opened} in space {space} of window {to}");
             } else {
-                // check.sh reads this line.
                 log!(
                     "browser: link from {tab} {url}: tab {opened} in space {space} of window {to}"
                 );
@@ -264,7 +231,6 @@ pub(crate) unsafe extern "C" fn tab_link_to_site(
         });
         return true;
     }
-    // Outside the navigation that asked, which the core cancels once this returns.
     update_app_later(move |cx| {
         let at = rect(link_preview::resting(page.0));
         let preview = unsafe { bc::bc_tab_open_preview(tab, url.as_ptr(), at) };
@@ -279,8 +245,6 @@ pub(crate) unsafe extern "C" fn tab_link_to_site(
     true
 }
 
-/// The user asked for a link in `tab`'s page in a link preview, by ⇧-click or Open Link in Peek:
-/// it opens over the window showing the tab, where the shell has one for it.
 pub(crate) unsafe extern "C" fn tab_link_to_preview(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -296,8 +260,6 @@ pub(crate) unsafe extern "C" fn tab_link_to_preview(
     update_tab_window(tab, |shell, cx| shell.preview_link(tab, url, at, cx)).unwrap_or(false)
 }
 
-/// A key from the link preview's page acts on the preview alone: done, and whether the page loses
-/// it. None for another page's.
 pub(crate) fn link_preview_key(
     tab: bc::bc_id,
     key: *const bc::bc_key,
@@ -305,7 +267,6 @@ pub(crate) fn link_preview_key(
 ) -> Option<bool> {
     let window = unsafe { bc::bc_tab_window(tab) };
     let cx = CX.with_borrow(Clone::clone)?;
-    // Read without an update, as every key a page gets comes here.
     let holds = cx.try_read_global(|preview: &link_preview::LinkPreviewWindow, cx| {
         preview.holds(window, tab, cx)
     });

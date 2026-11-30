@@ -1,17 +1,3 @@
-# The Mac's Release engine on GitHub's hosted Macs, for when the owner's MacBook isn't on (#2205).
-# A job has 6 hours and a cold build takes several, so it runs in up to 8 stages. Each stage builds
-# for about 5 hours, then hands the whole tree on as the artifact engine-mac-tree-<Chromium version>.
-# A finished build keeps that tree for 90 days, so the next build of the same Chromium major starts
-# from it and recompiles only what changed. A tree of an earlier point release, such as a security
-# release's, is brought to pins.ini's in place by engine/setup.sh update, as the MacBook's is; another
-# major's is never built on. Without a kept tree it starts cold, from engine/setup.sh. A major keeps
-# one tree, the newest: the prune job deletes the older ones once a build has kept its own.
-# The stages run Chromium's build scripts and hold no secret. The publish job alone holds
-# ENGINE_RELEASE_TOKEN: it checks the packed engine's checksum and its dSYMs', then releases both as
-# engine-mac-<commit> in ilo-engine, as tools/mac-engine-publish.sh does from the MacBook. The first
-# engine uploaded for a commit is its engine, whichever of the two built it: neither replaces one a
-# check may already have run.
-# By hand only, and one at a time: it holds a Mac runner for as long as it builds.
 name: Engine on macOS
 
 on:
@@ -27,7 +13,6 @@ on:
         type: boolean
         default: false
 
-# A find-only run waits for no build, and for no other find-only run.
 concurrency:
   group: ${{ inputs.find-only && format('engine-mac-find-{0}', github.run_id) || 'engine-mac' }}
   cancel-in-progress: false
@@ -36,8 +21,6 @@ permissions:
   contents: read
 
 jobs:
-  # Which tree stage 1 starts from, found on a runner that isn't a Mac: the run the tree input names,
-  # or the newest kept tree of pins.ini's Chromium major among this workflow's runs, or none.
   tree:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -59,13 +42,11 @@ jobs:
         run: |
           version=$(git config -f engine/pins.ini chromium.version)
           major=${version%%.*}
-          # A run's unexpired trees, oldest first, as "<created> <name>".
           trees() {
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts?per_page=100" --jq \
               '.artifacts[] | select((.expired | not) and (.name | startswith("engine-mac-tree-"))) | "\(.created_at) \(.name)"' |
               sort
           }
-          # The newest of those of pins.ini's major.
           of_major() { awk -v p="engine-mac-tree-$major." 'index($2, p) == 1 { n = $2 } END { print n }'; }
           run= name=
           if [ -n "$TREE" ]; then
@@ -77,7 +58,6 @@ jobs:
               { echo "::error::Run $TREE's tree is Chromium ${found##*engine-mac-tree-}, and pins.ini names $version: a tree of another major isn't built on."; exit 1; }
             run=$TREE
           else
-            # Newest run first, so the first with a tree of the major has the newest.
             for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/engine-mac.yml/runs?per_page=100" --jq '.workflow_runs[].id'); do
               [ "$id" != "$GITHUB_RUN_ID" ] || continue
               name=$(trees "$id" | of_major)
@@ -96,17 +76,13 @@ jobs:
   build-1:
     needs: tree
     if: ${{ !inputs.find-only }}
-    # macos-15 has Xcode up to 26.3, and Chromium 156 and 157 build with the 26.5 SDK (mac_sdk.gni's
-    # universal SDK; engine/setup.sh).
     runs-on: macos-26
     timeout-minutes: 358
     permissions:
       contents: read
-      # The kept tree, from another run.
       actions: read
     env:
       STAGE: 1
-      # Only stage 1 has the tree job's answer.
       FROM_RUN: ${{ needs.tree.outputs.run }}
       FROM_NAME: ${{ needs.tree.outputs.name }}
     outputs: &outputs
@@ -117,14 +93,11 @@ jobs:
     steps: &steps
       - if: join(needs.*.outputs.finished) != 'true'
         run: echo "start=$(date +%s)" >> "$GITHUB_ENV"
-      # No token left in .git for the build's scripts to read.
       - if: join(needs.*.outputs.finished) != 'true'
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      # What ungoogled-chromium-macos's CI removes: the Android SDK, every Xcode but the one, the
-      # simulators. Spotlight off, as it would index the tree. 97 GiB free becomes 138.
       - name: Free disk
         if: join(needs.*.outputs.finished) != 'true'
         run: |
@@ -143,8 +116,6 @@ jobs:
           brew install -q ninja go esbuild typescript coreutils uv node >/dev/null
           xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
-      # The tree to build on: the stage before's, or the one the tree job found for stage 1. None
-      # makes a cold build. Each stage hands its tree on under pins.ini's version.
       - id: tree
         name: Find the tree
         if: join(needs.*.outputs.finished) != 'true'
@@ -163,8 +134,6 @@ jobs:
           path: ${{ runner.temp }}/tree
           run-id: ${{ steps.tree.outputs.run }}
           github-token: ${{ github.token }}
-      # A tree of another major would build neither, so it's refused, whatever its name says. One of
-      # another point release of the major is updated in place by setup.sh update, in Build.
       - if: ${{ join(needs.*.outputs.finished) != 'true' && steps.tree.outputs.run != '' }}
         run: |
           zstd -dc "$RUNNER_TEMP/tree/tree.tar.zst" | tar -xf - -C engine
@@ -176,19 +145,10 @@ jobs:
           [ "$built" = "$version" ] ||
             echo "::notice::The tree has Chromium $built, which engine/setup.sh update brings to $version in place."
           cat engine/.deps/tree.txt
-          # setup.sh links the PGO profile from the downloads into the tree, so it finds the
-          # tree's own there rather than download one, whose new time ninja would read as a change.
           pgo=$(cat engine/.deps/src/chrome/build/mac-arm.pgo.txt)
           mkdir -p engine/.deps/downloads
           ln -f "engine/.deps/src/chrome/build/pgo_profiles/$pgo" "engine/.deps/downloads/$pgo"
 
-      # setup.sh makes a cold tree, or on a kept one only links this runner's Python, SDK and core,
-      # applies the series and regenerates the build files. On a kept tree of another point release,
-      # update first stages pins.ini's beside it in .deps/next, about 25 GB, and copies over only the
-      # files that differ, so ninja rebuilds what the release changed. Then the build, to 45
-      # minutes before the job's 6 hours, for the hand-over. ninja's progress goes in the summary
-      # every 10 minutes, so a Check on macOS waiting for a Mac can see what holds one. 4 jobs on
-      # the 3 cores and 7 GiB left two thirds of the memory free in the measuring run (42715149523).
       - id: stage
         name: Build
         if: join(needs.*.outputs.finished) != 'true'
@@ -223,7 +183,6 @@ jobs:
             "$(git config -f engine/pins.ini chromium.version)" "$STAGE" "$GITHUB_RUN_ID" "$finished" \
             >engine/.deps/tree.txt
 
-      # The engine, packed as tools/mac-engine-publish.sh packs it, for the publish job.
       - if: steps.stage.outputs.finished == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/engine"
@@ -238,9 +197,6 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      # What a compile of the core reads besides the core and the SDK, about 200 MB, for Core Mac
-      # syntax to check any branch's Mac files against until the next build (#2668). A failure here
-      # costs only the check, never the engine.
       - id: core
         if: steps.stage.outputs.finished == 'true'
         continue-on-error: true
@@ -257,8 +213,6 @@ jobs:
           retention-days: 90
           compression-level: 0
 
-      # The tree, with its times, which ninja reads: for the next stage for a day, or as the kept
-      # tree for 90 days once it's finished. The downloads only the cold setup reads stay out.
       - if: steps.stage.outcome == 'success'
         run: |
           tar -C engine -cf - --exclude .deps/downloads .deps | zstd -3 -T0 -q -o "$RUNNER_TEMP/tree.tar.zst"
@@ -272,11 +226,6 @@ jobs:
           compression-level: 0
           overwrite: true
 
-      # The engine's dSYMs, for the publish job, after the tree is kept: their pack can fail where
-      # the engine's can't (no dSYM, another build's UUID, over 2 GiB), and a failure then costs
-      # the dSYMs and not a finished build's tree. The run still ends red, so the engine isn't
-      # published without them; one dispatched with this run's tree packs them again. The Mac's tar
-      # runs xz on one thread: 267 MiB from 1.7 GB took 9 min 49 s on the MacBook (#2951).
       - if: steps.stage.outputs.finished == 'true'
         run: |
           out=engine/.deps/src/out/Release
@@ -354,9 +303,6 @@ jobs:
     defaults: *defaults
     steps: *steps
 
-  # On a machine that ran none of the build: the release in prebuilt.ini's repository, named for the
-  # commit, which holds the engine's source. fetch.sh on a Mac takes the newest one in a checkout's
-  # history whose core API matches.
   publish:
     needs: build-8
     runs-on: ubuntu-latest
@@ -391,8 +337,6 @@ jobs:
           repo=${repo#https://github.com/}
           version=$(git config -f engine/pins.ini chromium.version)
           tag=engine-mac-${GITHUB_SHA::12}
-          # The first engine of a commit stays: a check may have run on it, and the MacBook may
-          # have built this commit too. Its label says which built it.
           there=$(gh api "repos/$repo/releases/tags/$tag" --jq \
             '.assets[] | select(.name == "Chromium-mac-arm64.tar.xz") | "\(if (.label // "") == "" then .name else .label end) uploaded \(.created_at)"' 2>/dev/null) ||
             there=
@@ -400,9 +344,6 @@ jobs:
             echo "::notice::$tag already has its engine, $there, so this run's isn't uploaded." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # Never GitHub's Latest, which releases/latest/download/<name> links mean as a release of
-          # its repository's own (#804). The tag is on that repository's main, which hasn't this
-          # commit: the name carries it.
           gh release view "$tag" -R "$repo" >/dev/null 2>&1 ||
             gh release create "$tag" -R "$repo" --target main --title "Mac engine ${GITHUB_SHA::12}" --latest=false \
               --notes "The Mac engine (Chromium $version, Apple silicon) built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA, which holds its source."
@@ -411,9 +352,6 @@ jobs:
             "$RUNNER_TEMP/engine/Chromium-mac-arm64.tar.xz.sha256" \
             "$RUNNER_TEMP/engine/Chromium-mac-arm64-dSYMs.tar.xz" "$RUNNER_TEMP/engine/Chromium-mac-arm64-dSYMs.tar.xz.sha256"
 
-  # One kept tree of a major, the newest, so nightly builds don't hold 8 GB each for 90 days. Only
-  # once this run kept its finished tree, and only trees of pins.ini's major, from other runs. The
-  # job holds GITHUB_TOKEN alone, with the one permission deleting an artifact needs.
   prune:
     needs: build-8
     if: needs.build-8.outputs.finished == 'true'

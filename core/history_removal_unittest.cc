@@ -1,7 +1,3 @@
-// The removals the Library's History undoes on ⌘Z (#2337), on a history service alone. Removing a
-// day's row deletes its visits at once, so no list, search or suggestion shows them after, nothing
-// keeps them but the removal, and an undo puts them back as they were.
-
 #include "browser_core/history_removal.h"
 
 #include <memory>
@@ -38,9 +34,7 @@
 namespace browser_core {
 namespace {
 
-// Visited the day before yesterday and twice yesterday.
 constexpr char kPage[] = "http://example.com/removal-page";
-// Visited only yesterday.
 constexpr char kOnce[] = "http://example.com/once";
 
 class HistoryRemovalTest : public testing::Test,
@@ -52,8 +46,6 @@ class HistoryRemovalTest : public testing::Test,
     client_ = std::make_unique<FakeAutocompleteProviderClient>();
     client_->set_history_service(history::CreateHistoryService(dir_.GetPath(), true));
     ASSERT_NE(history(), nullptr);
-    // The page's visit the day before yesterday is typed, so its typed count says whether an undo
-    // put back only what it took.
     Visit(GURL(kPage), before_, ui::PAGE_TRANSITION_TYPED);
     for (base::Time time : yesterday_) {
       Visit(GURL(kPage), time, ui::PAGE_TRANSITION_LINK);
@@ -74,13 +66,12 @@ class HistoryRemovalTest : public testing::Test,
   history::HistoryService* history() { return client_->GetHistoryService(); }
 
   void Visit(const GURL& url, base::Time time, ui::PageTransition transition) {
-    history()->AddPage(url, time, history::ContextID(), /*nav_entry_id=*/0, /*referrer=*/GURL(),
+    history()->AddPage(url, time, history::ContextID(), 0, GURL(),
                        history::RedirectList(), transition, history::SOURCE_BROWSED,
                        history::VisitResponseCodeCategory::kNot404,
-                       /*did_replace_entry=*/false);
+                       false);
   }
 
-  // As the Library's History removes |url|'s row for yesterday, and returns once it's done.
   scoped_refptr<RemovedHistory> RemoveYesterday(const GURL& url) {
     auto removed = base::MakeRefCounted<RemovedHistory>();
     base::RunLoop loop;
@@ -88,14 +79,13 @@ class HistoryRemovalTest : public testing::Test,
         FROM_HERE,
         std::make_unique<KeepHistory>(removed, std::vector<GURL>{url},
                                       std::vector<std::pair<history::KeywordID, std::u16string>>(),
-                                      day_, day_ + base::Days(1), /*take_out=*/true,
+                                      day_, day_ + base::Days(1), true,
                                       loop.QuitClosure()),
         &tracker_);
     loop.Run();
     return removed;
   }
 
-  // As the Library's History clears browsing history for yesterday, and returns once it's done.
   scoped_refptr<RemovedHistory> ClearYesterday() {
     auto removed = base::MakeRefCounted<RemovedHistory>();
     base::RunLoop loop;
@@ -115,7 +105,6 @@ class HistoryRemovalTest : public testing::Test,
     loop.Run();
   }
 
-  // The rows the Library's History lists for |text|: each page once a day, newest first.
   history::QueryResults List(const std::u16string& text) {
     history::QueryOptions options;
     options.duplicate_policy = history::QueryOptions::REMOVE_DUPLICATES_PER_DAY;
@@ -131,7 +120,6 @@ class HistoryRemovalTest : public testing::Test,
     return listed;
   }
 
-  // Whether |results| has a row for |url| on yesterday.
   bool ListsYesterday(const history::QueryResults& results, const char* url) {
     for (const history::URLResult& result : results) {
       if (result.url() == GURL(url) && result.visit_time() >= day_ &&
@@ -156,8 +144,6 @@ class HistoryRemovalTest : public testing::Test,
     return visits;
   }
 
-  // The command bar's history match for |text| going to |url|, as its HistoryQuick source finds
-  // it, or none.
   std::optional<AutocompleteMatch> BarMatch(const std::u16string& text, const char* url) {
     auto provider = base::MakeRefCounted<HistoryQuickProvider>(client_.get());
     AutocompleteInput input(text, metrics::OmniboxEventProto::OTHER, TestSchemeClassifier());
@@ -177,20 +163,18 @@ class HistoryRemovalTest : public testing::Test,
 
   void IndexForTheBar() {
     client_->set_in_memory_url_index(std::make_unique<InMemoryURLIndex>(
-        /*bookmark_model=*/nullptr, history(), nullptr, dir_.GetPath(), SchemeSet()));
+        nullptr, history(), nullptr, dir_.GetPath(), SchemeSet()));
     client_->GetInMemoryURLIndex()->Init();
     history::BlockUntilHistoryProcessesPendingRequests(history());
     ASSERT_TRUE(client_->GetInMemoryURLIndex()->restored());
   }
 
-  // AutocompleteProviderListener:
   void OnProviderUpdate(bool updated_matches, const AutocompleteProvider* provider) override {
     if (provider->done() && quit_) {
       std::move(quit_).Run();
     }
   }
 
-  // history::HistoryServiceObserver:
   void OnHistoryDeletions(history::HistoryService* history,
                           const history::DeletionInfo& info) override {
     deletions_.push_back({info.is_from_expiration(), info.time_range(), info.restrict_urls()});
@@ -204,11 +188,9 @@ class HistoryRemovalTest : public testing::Test,
   base::ScopedTempDir dir_;
   std::unique_ptr<FakeAutocompleteProviderClient> client_;
   base::CancelableTaskTracker tracker_;
-  // Yesterday, as the Library's History heads a day, and visits in it and the day before.
   const base::Time day_ = base::Time::Now().LocalMidnight() - base::Days(1);
   const base::Time yesterday_[2] = {day_ + base::Hours(9), day_ + base::Hours(15)};
   const base::Time before_ = day_ - base::Days(1) + base::Hours(10);
-  // What the tests read of each deletion, as a DeletionInfo can't be copied.
   struct Deletion {
     bool from_expiration;
     history::DeletionTimeRange time_range;
@@ -221,9 +203,6 @@ class HistoryRemovalTest : public testing::Test,
       this};
 };
 
-// The orchestrator's first condition: the row is gone everywhere at once. The list, a search and
-// the command bar show nothing of yesterday's visits once the removal's task has run, before
-// anything else is asked.
 TEST_F(HistoryRemovalTest, ADaysRowLeavesTheListASearchAndTheBarAtOnce) {
   IndexForTheBar();
   ASSERT_TRUE(ListsYesterday(List(u""), kPage));
@@ -235,7 +214,6 @@ TEST_F(HistoryRemovalTest, ADaysRowLeavesTheListASearchAndTheBarAtOnce) {
   const history::QueryResults all = List(u"");
   EXPECT_FALSE(ListsYesterday(all, kPage));
   EXPECT_FALSE(ListsYesterday(all, kOnce));
-  // The day before's row stays: only the day's visits went.
   bool before = false;
   for (const history::URLResult& result : all) {
     before |= result.url() == GURL(kPage) && result.visit_time() == before_;
@@ -243,16 +221,12 @@ TEST_F(HistoryRemovalTest, ADaysRowLeavesTheListASearchAndTheBarAtOnce) {
   EXPECT_TRUE(before) << "the removal took the page's other days too";
   EXPECT_FALSE(ListsYesterday(List(u"removal page"), kPage));
   EXPECT_FALSE(ListsYesterday(List(u"once"), kOnce));
-  // A page visited only that day isn't suggested; one visited before says that day's visit.
   EXPECT_FALSE(BarMatch(u"once page", kOnce).has_value());
   std::optional<AutocompleteMatch> page = BarMatch(u"removal page", kPage);
   ASSERT_TRUE(page.has_value());
   EXPECT_EQ(page->last_visit, before_);
 }
 
-// The second: the visits are really deleted no later than quit and no later than the tenth removal
-// after it. They're deleted in the removal's own task, so they're gone from the database a history
-// service opened again after a quit finds, with no other removal, undo or quit in between.
 TEST_F(HistoryRemovalTest, TheVisitsAreDeletedInTheRemovalsOwnTask) {
   RemoveYesterday(GURL(kPage));
   history::QueryURLAndVisitsResult now = Visits(GURL(kPage));
@@ -260,7 +234,6 @@ TEST_F(HistoryRemovalTest, TheVisitsAreDeletedInTheRemovalsOwnTask) {
   ASSERT_EQ(now.visits.size(), 1u);
   EXPECT_EQ(now.visits[0].visit_time, before_);
 
-  // Quit, as the browser does, and open the profile's history again.
   observation_.Reset();
   base::RunLoop closed;
   history()->SetOnBackendDestroyTask(closed.QuitClosure());
@@ -274,10 +247,6 @@ TEST_F(HistoryRemovalTest, TheVisitsAreDeletedInTheRemovalsOwnTask) {
   EXPECT_FALSE(Visits(GURL(kOnce)).visits.empty()) << "the removal took another page";
 }
 
-// The third: sync never carries a removed visit in between. What syncs history hears the deletion
-// with the removal, as the user's and not as old visits expiring, and between it and the undo
-// nothing has a visit to carry: the database has none and none is added. The undo then puts the day
-// back as it was, its visits at their times, the page's counts as before.
 TEST_F(HistoryRemovalTest, NothingHasARemovedVisitUntilTheUndo) {
   const history::QueryURLAndVisitsResult was = Visits(GURL(kPage));
   ASSERT_TRUE(was.success);
@@ -312,9 +281,6 @@ TEST_F(HistoryRemovalTest, NothingHasARemovedVisitUntilTheUndo) {
   EXPECT_EQ(back.row.title(), was.row.title());
 }
 
-// Clearing browsing history for a span takes every page's visits in it, as the user's deletion
-// over the span and not one page's, and leaves those outside it; the undo puts the span back as it
-// was (#4084).
 TEST_F(HistoryRemovalTest, ClearingASpanTakesEveryPagesVisitsInItAndTheUndoPutsThemBack) {
   const history::QueryURLAndVisitsResult was = Visits(GURL(kPage));
   ASSERT_TRUE(was.success);
@@ -342,5 +308,5 @@ TEST_F(HistoryRemovalTest, ClearingASpanTakesEveryPagesVisitsInItAndTheUndoPutsT
   EXPECT_EQ(back.row.title(), was.row.title());
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

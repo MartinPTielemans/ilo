@@ -1,6 +1,3 @@
-//! Where the hover cards of the favorites' tiles go, and what a click on one asks for, on a host
-//! that records them.
-
 use std::rc::Rc;
 
 use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
@@ -10,7 +7,6 @@ use crate::{
     shell::{Folders, LIST_TOP, PLATE_INSET, Row, Shell, TILE_HEIGHT, recorder::Recorder},
 };
 
-/// A drawn shell with the favorites 10, 11 and 12.
 fn with_tiles(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -32,8 +28,6 @@ fn with_tiles(
     (shell, cx, host)
 }
 
-/// Where the card the shell asked for as the pointer moved onto `tab`'s tile from wherever it was
-/// goes from, and the tile's frame.
 fn hover_tile(
     shell: &gpui::Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -49,15 +43,12 @@ fn hover_tile(
     (rest.anchor, frame)
 }
 
-/// The sidebar's rows' right edge in the window, which a card starts GAP past.
 fn rows_right(shell: &gpui::Entity<Shell>, cx: &mut VisualTestContext) -> f32 {
     shell.read_with(cx, |shell, _| {
         f32::from(shell.sidebar_origin.get().x) + shell.width() - PLATE_INSET
     })
 }
 
-/// Each tile's card goes beside the sidebar's rows, not over the tiles beside it, its top at the
-/// tile's, the pointer coming straight from the last tile's.
 #[gpui::test]
 fn each_tiles_card_goes_beside_the_rows_at_its_top(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tiles(cx);
@@ -71,8 +62,6 @@ fn each_tiles_card_goes_beside_the_rows_at_its_top(cx: &mut TestAppContext) {
     }
 }
 
-/// A tile's card starts at the tile's top, under the URL field, and its frame is the tile's
-/// outside on a 1× display as on a 2× one, where GPUI draws the hairline round it 1 pt wide.
 #[gpui::test]
 fn a_tiles_card_starts_at_its_top_at_1x_and_2x(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tiles(cx);
@@ -93,8 +82,6 @@ fn a_tiles_card_starts_at_its_top_at_1x_and_2x(cx: &mut TestAppContext) {
     }
 }
 
-/// In a sidebar as narrow as it goes, where the third tile wraps to a second row, each tile's card
-/// still starts at its own top.
 #[gpui::test]
 fn a_narrow_sidebars_tiles_have_cards_at_their_own_tops(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tiles(cx);
@@ -114,7 +101,6 @@ fn a_narrow_sidebars_tiles_have_cards_at_their_own_tops(cx: &mut TestAppContext)
     }
 }
 
-/// A drawn shell with the favorite 10, Docs, and the Today tabs 1 and 2.
 fn with_docs(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -150,9 +136,6 @@ fn cards_for(host: &Recorder, tab: u64) -> usize {
         .count()
 }
 
-/// A drop that leaves the pointer on a tile, which the drag had it hover, asks for the tile's
-/// card once the tile has settled: no hover change comes to ask for it, and not before, as a tile
-/// still sliding would put it beside where the tile was.
 #[gpui::test]
 fn a_tile_under_the_pointer_after_a_drag_has_its_card(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_docs(cx);
@@ -166,14 +149,12 @@ fn a_tile_under_the_pointer_after_a_drag_has_its_card(cx: &mut TestAppContext) {
     shell.update(cx, |shell, _| shell.press_tile(10, point(px(x), px(y))));
     shell.update(cx, |shell, cx| shell.drag_to(point(px(x), px(y + 30.)), cx));
     assert!(shell.read_with(cx, |shell, _| shell.dragging().is_some()));
-    // The tile is hovered under the drag, which keeps its card.
     shell.update(cx, |shell, cx| shell.hover(Row::Tab(10), true, cx));
     cx.run_until_parked();
     assert_eq!(cards_for(&host, 10), 0);
 
     shell.update(cx, |shell, cx| {
         assert!(shell.cancel_drag(cx));
-        // Its tile is still sliding home.
         shell
             .tile_slides
             .insert(10, ([0.; 3], shell.clock.now(), crate::shell::Curve::Slide));
@@ -193,7 +174,6 @@ fn a_tile_under_the_pointer_after_a_drag_has_its_card(cx: &mut TestAppContext) {
     assert_eq!(cards_for(&host, 10), 0, "only once");
 }
 
-/// A click on a tile shows its tab and gives its page the keyboard, as a press on a row does.
 #[gpui::test]
 fn a_click_on_a_tile_gives_its_page_the_keyboard(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tiles(cx);
@@ -208,9 +188,6 @@ fn a_click_on_a_tile_gives_its_page_the_keyboard(cx: &mut TestAppContext) {
     );
 }
 
-/// At MOST_FAVORITES no tab becomes another: Add to Favorites is dimmed and leaves them, the hover
-/// card has no Add to Favorites, and a row dragged over the tiles stays a row. One short of it, the
-/// drag makes it a tile.
 #[gpui::test]
 fn the_favorites_take_no_more_than_the_most(cx: &mut TestAppContext) {
     use crate::{
@@ -246,14 +223,10 @@ fn the_favorites_take_no_more_than_the_most(cx: &mut TestAppContext) {
     host.take_edits();
     shell.update(cx, |shell, cx| shell.favorite_tab(1, usize::MAX, cx));
     assert!(host.take_edits().is_empty(), "a thirteenth favorite");
-    // A favorite still moves among them.
     shell.update(cx, |shell, cx| shell.favorite_tab(100, 3, cx));
     assert_eq!(host.take_edits(), ["favorite 100 3"]);
 }
 
-/// The tiles take Arc 1.171's rows: the most columns, up to 4, that keep a tile 47 wide, then the
-/// fewest that need no more rows, a short last row on the left. The widths and counts are the
-/// ones the outside Arc measurement read from its accessibility tree.
 #[gpui::test]
 fn the_tiles_take_arcs_rows(cx: &mut TestAppContext) {
     let (shell, cx, _) = with_tiles(cx);
@@ -296,7 +269,6 @@ fn the_tiles_take_arcs_rows(cx: &mut TestAppContext) {
         assert_eq!(rows(width, count, cx), want, "{count} at {width}");
     }
 
-    // A tile keeps its width on a short last row, and its left edge is on the half point.
     shell.update(cx, |shell, _| shell.sidebar_width = 228.);
     let places = shell.read_with(cx, |shell, _| shell.tile_places(5));
     assert!(
@@ -312,8 +284,6 @@ fn the_tiles_take_arcs_rows(cx: &mut TestAppContext) {
     assert_eq!(places[3][1], TILE_HEIGHT + crate::shell::TILE_GAP);
 }
 
-/// A drawn shell whose favorites are the split 10 and 11, focused on 11, and 12, with the Today
-/// tab 1.
 fn with_split_tile(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -346,8 +316,6 @@ fn with_split_tile(
     (shell, cx, host)
 }
 
-/// A favorite split is one favorite, its first tab's tile, and a click on it or its ⌘ key shows it
-/// focused where it was focused last, which follows the page of it shown.
 #[gpui::test]
 fn a_favorite_split_is_one_tile_shown_where_it_was_focused(cx: &mut TestAppContext) {
     use crate::shell::Command;
@@ -366,7 +334,6 @@ fn a_favorite_split_is_one_tile_shown_where_it_was_focused(cx: &mut TestAppConte
         calls.ends_with(&["select 11".into(), "focus page".into()]),
         "{calls:?}"
     );
-    // The core shows it, then another tab, and ⌘1 shows it focused where it was.
     shell.update(cx, |shell, cx| {
         shell.set_selected(11, cx);
         shell.set_selected(1, cx);
@@ -374,7 +341,6 @@ fn a_favorite_split_is_one_tile_shown_where_it_was_focused(cx: &mut TestAppConte
     });
     let calls = host.take();
     assert!(calls.contains(&"select 11".into()), "{calls:?}");
-    // A click in the other page focuses it, and the split shows focused there next.
     shell.update(cx, |shell, cx| {
         shell.set_selected(10, cx);
         shell.set_selected(1, cx);
@@ -384,7 +350,6 @@ fn a_favorite_split_is_one_tile_shown_where_it_was_focused(cx: &mut TestAppConte
     assert!(calls.contains(&"select 10".into()), "{calls:?}");
 }
 
-/// The split's tile is shown, and ringed, while either of its pages is the tab shown.
 #[gpui::test]
 fn a_split_tile_is_shown_with_either_page(cx: &mut TestAppContext) {
     let (shell, cx, _) = with_split_tile(cx);
@@ -398,8 +363,6 @@ fn a_split_tile_is_shown_with_either_page(cx: &mut TestAppContext) {
     }
 }
 
-/// The split's card has both pages, the focused one's title and every page's host, and its star
-/// takes the whole split to the top of Today, which ⌘Z makes a favorite split again.
 #[gpui::test]
 fn a_split_tiles_card_shows_its_pages_and_removes_it_whole(cx: &mut TestAppContext) {
     use crate::hover_card::Action;
@@ -412,12 +375,10 @@ fn a_split_tiles_card_shows_its_pages_and_removes_it_whole(cx: &mut TestAppConte
     assert_eq!((panes, card.focused), (vec![10, 11], 11));
     assert_eq!(card.title.as_ref(), "Standup notes");
     assert_eq!(card.actions, [Action::Unfavorite]);
-    // Its second page has no tile, so no card of its own.
     assert!(shell.read_with(cx, |shell, _| shell.card(11)).is_none());
     host.take_edits();
     shell.update(cx, |shell, cx| shell.move_tab_to(10, false, 0, 0, cx));
     assert_eq!(host.take_edits(), ["move 10 false 0 0"]);
-    // The core has made it a split at the top of Today.
     shell.update(cx, |shell, cx| {
         let split = crate::shell::Split {
             tabs: vec![10, 11],
@@ -437,8 +398,6 @@ fn a_split_tiles_card_shows_its_pages_and_removes_it_whole(cx: &mut TestAppConte
     assert_eq!(host.take_edits(), ["favorite split 10 0"]);
 }
 
-/// ⌘W on a favorite split's page shown closes both its pages and keeps its tile, as a pinned
-/// split's do.
 #[gpui::test]
 fn closing_a_favorite_split_closes_its_pages_and_keeps_its_tile(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_split_tile(cx);
@@ -449,8 +408,6 @@ fn closing_a_favorite_split_closes_its_pages_and_keeps_its_tile(cx: &mut TestApp
     assert_eq!(host.split_closes.take(), [11]);
 }
 
-/// Separate All Tabs on the split's tile leaves its first page the favorite and takes the others
-/// to the top of Today.
 #[gpui::test]
 fn separating_a_favorite_split_keeps_its_first_page_the_favorite(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_split_tile(cx);
@@ -459,8 +416,6 @@ fn separating_a_favorite_split_keeps_its_first_page_the_favorite(cx: &mut TestAp
     assert_eq!(host.take_edits(), ["separate 11", "move 11 false 0 0"]);
 }
 
-/// ⌘Z after Separate All Tabs makes the favorite split again at its tile, its first page joined
-/// to the others through the top of Today, and ⇧⌘Z separates it again (#1776).
 #[gpui::test]
 fn separating_a_favorite_split_undoes(cx: &mut TestAppContext) {
     use crate::shell::{Command, Split};
@@ -469,7 +424,6 @@ fn separating_a_favorite_split_undoes(cx: &mut TestAppContext) {
     shell.update(cx, |shell, cx| shell.separate_favorite(10, cx));
     host.take_edits();
     host.take();
-    // The core has left 10 the favorite and put 11 at the top of Today.
     shell.update(cx, |shell, cx| {
         shell.set_tabs(
             1,
@@ -490,9 +444,7 @@ fn separating_a_favorite_split_undoes(cx: &mut TestAppContext) {
             "favorite split 10 0"
         ]
     );
-    // Tab 1 stays shown, where the core shows the split it joins.
     assert_eq!(host.take().last().map(String::as_str), Some("select 1"));
-    // The core has made them the favorite split again.
     shell.update(cx, |shell, cx| {
         shell.set_tabs(1, Vec::new(), vec![1], Vec::new(), Folders::default(), cx);
         let split = Split {
@@ -510,8 +462,6 @@ fn separating_a_favorite_split_undoes(cx: &mut TestAppContext) {
     assert_eq!(host.take_edits(), ["separate 11", "move 11 false 0 0"]);
 }
 
-/// A split's row dragged over the tiles is a tile there, its pages one favorite once it's let go,
-/// a split counting one of the most.
 #[gpui::test]
 fn a_split_dragged_onto_the_tiles_is_one_favorite(cx: &mut TestAppContext) {
     use crate::shell::{
@@ -542,7 +492,6 @@ fn a_split_dragged_onto_the_tiles_is_one_favorite(cx: &mut TestAppContext) {
     assert!(matches!(to, Some(Place::Favorite(_))), "{to:?}");
     host.take_edits();
     shell.update(cx, |shell, cx| {
-        // Let go once it has turned into its tile.
         if let Some(drag) = shell.drag.as_mut() {
             drag.shape.start = None;
         }

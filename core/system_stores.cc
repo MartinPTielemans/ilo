@@ -71,7 +71,6 @@ std::vector<std::string> StoresUnnamed(const std::vector<std::string>& given,
 }
 
 std::string OldStoreIdFor(const base::FilePath& path) {
-  // As StoreIdFor was before #2664, byte for byte, or the sweep finds none of its stores.
   std::string digest = base::SHA1HashString("ilo system store " + path.AsUTF8Unsafe());
   digest[6] = static_cast<char>((digest[6] & 0x0f) | 0x50);
   digest[8] = static_cast<char>((digest[8] & 0x3f) | 0x80);
@@ -81,7 +80,6 @@ std::string OldStoreIdFor(const base::FilePath& path) {
 }
 
 std::vector<base::FilePath> OldProfilePaths(const base::FilePath& folder, int profiles_created) {
-  // chrome::kInitialProfile, and ProfileManager::GenerateNextProfileDirectoryPath's names.
   std::vector<base::FilePath> paths = {folder.AppendASCII(chrome::kInitialProfile)};
   for (int n = 1; n < profiles_created; ++n) {
     paths.push_back(folder.AppendASCII(chrome::kMultiProfileDirPrefix + base::NumberToString(n)));
@@ -112,4 +110,4 @@ OldStores OldStoresFor(bool new_local_state, bool swept) {
   return swept ? OldStores::kNothing : OldStores::kSweep;
 }
 
-}  // namespace browser_core
+}

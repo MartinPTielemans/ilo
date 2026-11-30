@@ -47,8 +47,6 @@ int64_t Microseconds(base::Time time) {
   return (time - base::Time::UnixEpoch()).InMicroseconds();
 }
 
-// The profile's history, while the user's history is kept and has loaded: none for a private
-// profile, whose pages nothing keeps. BackendLoaded starts the load if it hasn't started.
 history::HistoryService* LoadedHistory(Profile* profile) {
   if (!profile || profile->IsOffTheRecord()) {
     return nullptr;
@@ -62,7 +60,6 @@ void Listed(bc_id profile, uint64_t request, history::QueryResults results) {
   if (!Host().history_listed) {
     return;
   }
-  // The strings the pages point into, which live until the call returns.
   std::vector<std::string> urls;
   std::vector<std::string> titles;
   urls.reserve(results.size());
@@ -78,7 +75,6 @@ void Listed(bc_id profile, uint64_t request, history::QueryResults results) {
     bc_history_page& page = pages.emplace_back();
     page.url = urls[i].c_str();
     page.title = titles[i].c_str();
-    // The visit the row stands for, its page's last that day, as each page shows once a day.
     page.last_visit = Microseconds(result.visit_time());
     page.visits = result.visit_count();
     page.typed = result.typed_count();
@@ -87,11 +83,6 @@ void Listed(bc_id profile, uint64_t request, history::QueryResults results) {
                         !results.reached_beginning());
 }
 
-// Runs on the history database's thread: the last visit to a page shown on |site_|, which it keeps
-// to itself. Only the time goes back, and only to the pick.
-// Reads one profile's history for the newest visit to any of |hosts|, by the history's index of
-// addresses, so its cost doesn't grow with the history. Its answer comes once on the main thread,
-// whether it runs, or is dropped unrun as its history shuts down.
 class LastOnSite : public history::HistoryDBTask {
  public:
   LastOnSite(std::vector<std::string> hosts, base::OnceCallback<void(int64_t)> done)
@@ -121,7 +112,6 @@ class LastOnSite : public history::HistoryDBTask {
 
  private:
   const std::vector<std::string> hosts_;
-  // Dropped unanswered, as the task is when its history goes first, it answers 0 as it goes.
   agent_space_rule::PickAnswer answer_;
   base::Time last_;
 };
@@ -134,7 +124,7 @@ void Picked(uint64_t request, std::vector<agent_space_rule::PickCandidate> candi
   Host().profile_picked(Host().context, request, profile, profile ? BC_PICK_HISTORY : 0);
 }
 
-}  // namespace
+}
 
 void PickProfileForSite(const std::vector<std::pair<bc_id, Profile*>>& profiles,
                         const GURL& url,
@@ -142,13 +132,11 @@ void PickProfileForSite(const std::vector<std::pair<bc_id, Profile*>>& profiles,
   const std::string site = SiteOf(url);
   std::vector<std::pair<size_t, history::HistoryService*>> read;
   for (size_t order = 0; order < profiles.size(); ++order) {
-    // LoadedHistory is none for a private profile and for one whose history hasn't loaded.
     if (history::HistoryService* history = LoadedHistory(profiles[order].second)) {
       read.emplace_back(order, history);
     }
   }
   if (site.empty() || read.empty()) {
-    // Answered after the call returns, as a pick that reads is.
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE,
         base::BindOnce(&Picked, request, std::vector<agent_space_rule::PickCandidate>()));
@@ -186,7 +174,6 @@ bool ListHistory(Profile* profile,
     return false;
   }
   history::QueryOptions options;
-  // A null end is no end, so now: no visit is later.
   options.end_time = before > 0 ? FromMicroseconds(before) : base::Time();
   options.max_count =
       static_cast<int>(std::min<size_t>(max, std::numeric_limits<int>::max()));
@@ -197,4 +184,4 @@ bool ListHistory(Profile* profile,
   return true;
 }
 
-}  // namespace browser_core
+}

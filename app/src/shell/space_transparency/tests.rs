@@ -1,5 +1,3 @@
-//! Transparency one per Space, on a host recording what the shell asks of the core.
-
 use std::rc::Rc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
@@ -11,7 +9,6 @@ use crate::shell::{Shell, SpaceEntry};
 use crate::theme::Theme;
 use crate::transparency::{self, Transparency};
 
-/// A folder of the test's own for the app's, keeping `level` as today's app does.
 fn folder(level: Transparency, cx: &mut TestAppContext) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "ilo-space-transparency-{}-{}",
@@ -26,14 +23,12 @@ fn folder(level: Transparency, cx: &mut TestAppContext) -> std::path::PathBuf {
     dir
 }
 
-/// Space `id` as the core reports it, with theme text `text`.
 fn entry(id: u64, text: &str) -> SpaceEntry {
     let color = Theme::parse(text).map(|theme| theme.main_color());
     let name = format!("Space {id}");
     (id, name.into(), color, 1, "".into(), "".into(), text.into())
 }
 
-/// A window given `spaces`, on a host of its own.
 fn window(
     spaces: Vec<SpaceEntry>,
     cx: &mut TestAppContext,
@@ -49,16 +44,12 @@ fn window(
     (shell, cx, host)
 }
 
-/// What the shell asked the core to keep as Spaces' theme texts.
 fn themes(host: &Recorder) -> Vec<String> {
     (host.take_edits().into_iter())
         .filter(|edit| edit.starts_with("theme "))
         .collect()
 }
 
-/// Today's level reaches every Space once, at the first Spaces a window is given: the Spaces given
-/// again, a second window and the next launch, with the Spaces as the core kept them, carry
-/// nothing, and the level's own file is as it was.
 #[gpui::test]
 fn todays_level_is_carried_into_every_space_once(cx: &mut TestAppContext) {
     let dir = folder(Transparency::More, cx);
@@ -91,15 +82,12 @@ fn todays_level_is_carried_into_every_space_once(cx: &mut TestAppContext) {
     _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A window before the launch has read the level, as in a test that keeps none, carries nothing.
 #[gpui::test]
 fn nothing_is_carried_before_the_level_is_read(cx: &mut TestAppContext) {
     let (_, _, host) = window(vec![entry(1, "")], cx);
     assert!(themes(&host).is_empty());
 }
 
-/// Settings' row and the onboarding's step set every Space at once, and a Space already at the
-/// level isn't asked again.
 #[gpui::test]
 fn a_level_picked_in_settings_reaches_every_space(cx: &mut TestAppContext) {
     let dir = folder(Transparency::Standard, cx);
@@ -121,7 +109,6 @@ fn a_level_picked_in_settings_reaches_every_space(cx: &mut TestAppContext) {
     _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A colour picked, or taken away, keeps the Space's value beside it.
 #[gpui::test]
 fn a_colour_change_keeps_the_spaces_value(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(vec![entry(1, "transparency=0.600")], cx);
@@ -146,7 +133,6 @@ fn a_colour_change_keeps_the_spaces_value(cx: &mut TestAppContext) {
     assert_eq!(themes(&host), ["theme 1 transparency=0.600"]);
 }
 
-/// The tint a window draws at, and where its glass sits.
 fn glass(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (f32, f32, bool) {
     shell.update(cx, |shell, _| {
         let palette = shell.palette;
@@ -154,7 +140,6 @@ fn glass(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (f32, f32, bool) 
     })
 }
 
-/// Ends a Space switch's slide, and draws the window again.
 fn settle(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.executor()
         .advance_clock(std::time::Duration::from_secs(2));
@@ -162,8 +147,6 @@ fn settle(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// Two windows showing two Spaces each draw their own Space's glass, and a window going to the
-/// other Space takes that one's.
 #[gpui::test]
 fn each_window_draws_its_shown_spaces_glass(cx: &mut TestAppContext) {
     let spaces = || {
@@ -192,8 +175,6 @@ fn each_window_draws_its_shown_spaces_glass(cx: &mut TestAppContext) {
     );
 }
 
-/// A window works out a palette once for each Space and value it shows, not at each frame or each
-/// switch back, and once more when a Space's value changes.
 #[gpui::test]
 fn a_palette_is_worked_out_once_for_each_spaces_value(cx: &mut TestAppContext) {
     let spaces = |first: &str| vec![entry(1, first), entry(2, "transparency=1.000")];
@@ -214,8 +195,6 @@ fn a_palette_is_worked_out_once_for_each_spaces_value(cx: &mut TestAppContext) {
     assert_eq!(glass(&shell, cx).1, 0.6);
 }
 
-/// A Space keeping no value, as one sync brings from a device that hasn't carried, draws at the
-/// app's level from its own file and not at the start, so nothing changes under the user.
 #[gpui::test]
 fn a_space_keeping_no_value_draws_at_the_apps_level(cx: &mut TestAppContext) {
     let dir = folder(Transparency::More, cx);

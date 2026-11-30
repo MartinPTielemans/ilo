@@ -41,7 +41,7 @@ bool Holds(const sessions::tab_restore::Entry& entry, const std::set<int>& navig
   return false;
 }
 
-}  // namespace
+}
 
 ClosedPages::ClosedPages(sessions::TabRestoreService* service) : service_(service) {
   if (service_) {
@@ -52,7 +52,6 @@ ClosedPages::ClosedPages(sessions::TabRestoreService* service) : service_(servic
 ClosedPages::~ClosedPages() = default;
 
 void ClosedPages::Forget(const std::set<int>& navigations) {
-  // 0 is no navigation's: an entry read back from the disk has it, as the file keeps no ids.
   for (int navigation : navigations) {
     if (navigation != 0) {
       navigations_.insert(navigation);
@@ -78,8 +77,6 @@ void ClosedPages::TakeOut() {
   if (!service_ || taking_out_ || navigations_.empty()) {
     return;
   }
-  // A deletion rewrites the service's file and tells its observers, so it runs only when an entry
-  // holds one of them, and nothing else in recently closed changes.
   if (std::ranges::none_of(service_->entries(),
                            [this](const auto& entry) { return Holds(*entry, navigations_); })) {
     return;
@@ -89,4 +86,4 @@ void ClosedPages::TakeOut() {
       base::BindRepeating(&ClosedPages::Forgets, base::Unretained(this)));
 }
 
-}  // namespace browser_core
+}

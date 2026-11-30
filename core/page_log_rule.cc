@@ -112,7 +112,6 @@ void Log::Body(const std::string& id, std::string body, bool base64) {
       continue;
     }
     if (body.size() > kMostBodyBytes) {
-      // A base64 body is ASCII, so a cut anywhere is a whole character.
       base::TruncateUTF8ToByteSize(body, kMostBodyBytes, &body);
     }
     bytes_ -= SizeOf(detail);
@@ -134,7 +133,6 @@ bool Log::HasDetail(const std::string& id) const {
 }
 
 void Log::Fit() {
-  // Bodies are the most of it, then the console; the failed requests themselves go last.
   while (bytes_ > kMostBytes && !details_.empty()) {
     bytes_ -= SizeOf(details_.front().second);
     details_.pop_front();
@@ -174,7 +172,6 @@ namespace {
 base::DictValue HeadersValue(const Headers& headers) {
   base::DictValue value;
   for (const auto& [name, kept] : headers) {
-    // Kept again where the answer is made, so no way in can put a secret in it.
     if (Kept(name)) {
       value.Set(name, kept);
     }
@@ -182,7 +179,7 @@ base::DictValue HeadersValue(const Headers& headers) {
   return value;
 }
 
-}  // namespace
+}
 
 std::string Log::Json() const {
   base::ListValue requests;
@@ -197,7 +194,6 @@ std::string Log::Json() const {
       entry.Set("error", request.error);
     }
     if (developer_mode_) {
-      // The newest details heard for the same address and status.
       for (auto it = details_.rbegin(); it != details_.rend(); ++it) {
         const Detail& detail = it->second;
         if (detail.url == request.url && detail.status == request.status) {
@@ -237,4 +233,4 @@ std::string Log::Json() const {
   return base::WriteJson(answer).value_or(std::string());
 }
 
-}  // namespace browser_core::page_log
+}

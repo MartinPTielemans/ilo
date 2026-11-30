@@ -76,9 +76,7 @@ TEST(SyncSignInTest, OnlyAServerThatSaysSoOffersGoogle) {
 
 TEST(SyncSignInTest, OnlyTheServerSayingSoRemovesGoogle) {
   EXPECT_TRUE(GoogleRemoved(204));
-  // Another device removed it first.
   EXPECT_TRUE(GoogleRemoved(404));
-  // No answer: the network, or the server's gone.
   EXPECT_FALSE(GoogleRemoved(0));
   EXPECT_FALSE(GoogleRemoved(200));
   EXPECT_FALSE(GoogleRemoved(401));
@@ -87,5 +85,5 @@ TEST(SyncSignInTest, OnlyTheServerSayingSoRemovesGoogle) {
   EXPECT_FALSE(GoogleRemoved(503));
 }
 
-}  // namespace
-}  // namespace browser_core::sync_sign_in
+}
+}

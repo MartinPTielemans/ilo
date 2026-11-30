@@ -8,7 +8,6 @@ use crate::menu::{Closed, EntriesMenu};
 use crate::shell::MenuEntry;
 use crate::text_input::Chosen;
 
-/// A field drawing a plus over the rows `rows` gives it each frame.
 struct Field {
     plus: Plus,
     rows: Rc<dyn Fn() -> Vec<Row>>,
@@ -31,11 +30,8 @@ impl Render for Field {
     }
 }
 
-/// A menu the plus showed: its rows' titles, where it hangs, and what closes it.
 type Shown = Rc<RefCell<Option<(Vec<String>, Point<Pixels>, Chosen)>>>;
 
-/// A window with a field whose rows are named `names`, each pick of one recorded in `picked`,
-/// and the menu it shows caught in what it returns.
 fn field<'a>(
     cx: &'a mut TestAppContext,
     names: &'static [&'static str],
@@ -66,8 +62,6 @@ fn field<'a>(
     (plus, cx, shown)
 }
 
-/// With no row the plus stays in its place, disabled: drawn, but a press and the keys a button
-/// takes show no menu.
 #[gpui::test]
 fn a_plus_with_no_row_is_drawn_disabled_and_takes_no_press_or_key(cx: &mut TestAppContext) {
     let (plus, cx, shown) = field(cx, &[], Rc::default());
@@ -79,8 +73,6 @@ fn a_plus_with_no_row_is_drawn_disabled_and_takes_no_press_or_key(cx: &mut TestA
     assert!(shown.borrow().is_none(), "a menu with nothing to add");
 }
 
-/// A click on the plus shows the caller's rows, in its order, under it; a pick runs its row
-/// alone, once.
 #[gpui::test]
 fn a_plus_shows_the_callers_rows_and_a_pick_runs_that_row(cx: &mut TestAppContext) {
     let picked: Rc<RefCell<Vec<&str>>> = Rc::default();
@@ -94,7 +86,6 @@ fn a_plus_shows_the_callers_rows_and_a_pick_runs_that_row(cx: &mut TestAppContex
     assert_eq!(*picked.borrow(), ["Second"]);
 }
 
-/// A menu closed without a pick runs no row.
 #[gpui::test]
 fn a_plus_menu_closed_without_a_pick_runs_nothing(cx: &mut TestAppContext) {
     let picked: Rc<RefCell<Vec<&str>>> = Rc::default();
@@ -105,8 +96,6 @@ fn a_plus_menu_closed_without_a_pick_runs_nothing(cx: &mut TestAppContext) {
     assert!(picked.borrow().is_empty(), "a row ran without a pick");
 }
 
-/// A second menu's row that picks, as the user's tabs' All Tabs, closes the menu and runs once
-/// it's chosen; one that stays runs nothing at the close, as its entry did its own.
 #[gpui::test]
 fn a_second_menus_row_that_picks_runs_at_the_close(cx: &mut TestAppContext) {
     let shown: Shown = Rc::default();
@@ -145,7 +134,6 @@ fn a_second_menus_row_that_picks_runs_at_the_close(cx: &mut TestAppContext) {
     assert_eq!(*picked.borrow(), ["All"]);
 }
 
-/// A tab of the Space's, titled `title`, at `url`.
 fn tab(title: &str, url: &str) -> crate::shell::BarTab {
     crate::shell::BarTab {
         tab: 1,
@@ -157,8 +145,6 @@ fn tab(title: &str, url: &str) -> crate::shell::BarTab {
     }
 }
 
-/// The add menu's rows over `tabs`, files to add, `searched` as an @'s, each pick of a tab
-/// recorded in `picked`.
 fn add_rows(
     tabs: Vec<crate::shell::BarTab>,
     searched: bool,
@@ -174,7 +160,6 @@ fn add_rows(
         .collect()
 }
 
-/// What the menu shows of `entries` with `typed` in its search, by title.
 fn searched(entries: &[MenuEntry], typed: &str) -> Vec<String> {
     let left = crate::menu::narrowed(entries, typed);
     (crate::menu::searched_for(crate::menu::kept_entries(entries, &left), typed).iter())
@@ -186,13 +171,10 @@ fn seats_and_hotel() -> Vec<crate::shell::BarTab> {
     vec![
         tab("Seats", "https://www.airline.test/seats"),
         tab("Lisbon stay", "https://hotel.test/lisbon"),
-        // Only a web page goes to a thread.
         tab("Settings", "chrome://settings/"),
     ]
 }
 
-/// The plus's menu and an @'s are one: the Space's web pages, each its title with its site after
-/// it, said as a tab (AT2), then File… and Folder… (AT3). The @'s opens on its search (AT1).
 #[gpui::test]
 fn the_add_menu_lists_the_spaces_pages_then_file_and_folder(_: &mut TestAppContext) {
     let plus = add_rows(seats_and_hotel(), false, Rc::default());
@@ -220,8 +202,6 @@ fn the_add_menu_lists_the_spaces_pages_then_file_and_folder(_: &mut TestAppConte
     );
 }
 
-/// What follows the @ narrows the tabs by title and by site, File… and Folder… staying; with no
-/// tab left, AT4 says what was typed found none.
 #[gpui::test]
 fn an_at_narrows_the_tabs_by_title_and_site_and_says_when_none_match(_: &mut TestAppContext) {
     let at = add_rows(seats_and_hotel(), true, Rc::default());
@@ -250,7 +230,6 @@ fn an_at_narrows_the_tabs_by_title_and_site_and_says_when_none_match(_: &mut Tes
     );
 }
 
-/// With no web page open, AT5 says so, whatever's typed, and File… and Folder… still add.
 #[gpui::test]
 fn with_no_tab_open_the_menu_says_so(_: &mut TestAppContext) {
     let tabs = vec![tab("Settings", "chrome://settings/")];
@@ -261,7 +240,6 @@ fn with_no_tab_open_the_menu_says_so(_: &mut TestAppContext) {
     assert_eq!(searched(&at, "seats"), none);
     let plus = add_rows(Vec::new(), false, Rc::default());
     assert!(!plus[0].enabled && plus[0].title == super::NO_OPEN_TABS);
-    // With no tab and nothing else to add, there's no menu, as the plus with no row.
     let tabs = super::Tabs {
         tabs: Vec::new(),
         picked: Rc::new(|_, _| {}),
@@ -269,8 +247,6 @@ fn with_no_tab_open_the_menu_says_so(_: &mut TestAppContext) {
     assert!(super::rows(Some(tabs), None, true).is_empty());
 }
 
-/// An @ typed at the start, or after a space or a line, opens the menu; one inside a word, as an
-/// address's, or pasted with more, doesn't.
 #[gpui::test]
 fn only_an_at_typed_alone_opens_the_menu(_: &mut TestAppContext) {
     use super::at_typed;
@@ -282,8 +258,6 @@ fn only_an_at_typed_alone_opens_the_menu(_: &mut TestAppContext) {
     assert_eq!(at_typed("", "@a", 2), None);
     assert_eq!(at_typed("pack @", "pack @", 6), None);
     assert_eq!(at_typed("pack", "pack ", 5), None);
-    // The full-width ＠ an input method commits, by its bytes, under the same rule: after a space,
-    // an ideographic one too, or a line, never inside a word.
     let at = "\u{ff20}";
     assert_eq!(at_typed("", at, 3), Some(0));
     assert_eq!(at_typed("pack ", &format!("pack {at}"), 8), Some(5));

@@ -1,14 +1,4 @@
 # check.sh runs this at 400.
-# The command bar's order, on the signals Arc's ranks on (#1396), driven against pages of the run's
-# own. The row for the page shown goes last, after a page from history it outranked. Two GitHub
-# pages with one title, from history, list as one row, as Arc's bar keeps one row per title on the
-# web apps that give many pages one. Typing a word four open tabs' titles start puts the most
-# recently shown first, as Switch to Tab, and the next two right after the search row, the rest
-# being at most three. Each is read from the rows the bar logs as it lists them and captured.
-# GitHub's host goes to an https server of the run's own, with a certificate made for this run,
-# which the browser takes by its key alone, so no other site's errors are let by and nothing
-# reaches GitHub. A row that's a closed tab ends "Closed today · Reopen", and a page only visited
-# "Visited today" (#2337).
 
 serve
 mkdir -p "$out/github/a" "$out/github/b"
@@ -29,11 +19,9 @@ for name in alpha beta gamma delta; do
   printf '<meta charset=utf-8><title>loading Rise %s</title><p style="font:24px system-ui">Rise %s</p>
 <script>%s</script>' "$name" "$name" "$ready" > "$out/site/rise-$name.html"
 done
-# Git Bash would pass the subject to Windows' openssl as a path under its own folder (#872).
 MSYS2_ARG_CONV_EXCL=/CN= openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=github.com \
   -addext subjectAltName=DNS:github.com -keyout "$out/ranking-tls.key" \
   -out "$out/ranking-tls.pem" 2> /dev/null || fail "openssl didn't make GitHub's certificate"
-# The base64 of the SHA-256 of the certificate's key, which is what the browser takes it by.
 key_of() {
   openssl x509 -in "$out/ranking-tls.pem" -pubkey -noout | openssl pkey -pubin -outform der |
     openssl dgst -sha256 -binary | base64
@@ -73,9 +61,6 @@ read -r tls_port < "$out/ranking-tls.port" || true
 log="$out/ranking.log"
 step=0
 rm -f "$saved"
-# The bar ranks history, where an earlier ranking's pages, from the check's server on another port,
-# match "ranking" as these do and fill the rows this run reads (#2391). So it starts with none: the
-# visits, and the index of them the bar's quick matches read until it's rebuilt.
 rm -f "$profile_dir/Default/History" "$profile_dir/Default/History-journal" \
   "$profile_dir/Default/History Provider Cache"
 BROWSER_DRIVE=1 BROWSER_URL="${site}ranking-one.html" "$browser" \
@@ -94,15 +79,10 @@ if [ "$active" != 1 ]; then
   exit 0
 fi
 
-# The rows the bar listed last for "$1", one a line, as "<url>[ tab <id>]" or a command's name.
 listed() {
   grep "^browser: command bar lists \"$1\": " "$log" | tail -1 | sed 's/^browser: command bar lists "[^"]*": //' |
     tr -s ', ' '\n ' | sed 's/^ //'
 }
-# Waits for tab $2 (or a pattern for it) to load $1, failing with $3 if it doesn't. A load the
-# network refused says its error, and for GitHub's, the key the browser was to take the
-# certificate by and what GitHub's server logged, as a refused certificate otherwise leaves no
-# trace (#2673).
 loads() {
   expect "^browser: \(loaded $2 $1\|page $2 trouble network -[0-9]*\)\$" "$3"
   error=$(sed -n "/^browser: drive $step: /,\$p" "$log" | sed -n "s/^browser: page $2 trouble network //p" |
@@ -117,13 +97,11 @@ loads() {
   esac
   fail "$3: error $error"
 }
-# Goes to $1 in the tab shown, from the command bar, and waits for its page to draw.
 go_to() {
   go_from_bar "$1"
   loads "$1" "[0-9]*" "$1 didn't load"
   expect "^browser: title [0-9]* $2\$" "$1 didn't draw"
 }
-# Opens $1 in a new tab from the command bar, sets $tab to it, and waits for its page to draw.
 open_page() {
   before=$(today)
   send key t cmd
@@ -135,8 +113,6 @@ open_page() {
   loads "$1" "$tab" "$1 didn't load in its tab"
   expect "^browser: title $tab $2\$" "$1 didn't draw"
 }
-# Opens the bar with ⌘T, types $1, waits for the rows listed for it to have a line matching $2,
-# and for the bar to take their height, then captures it in $3.
 type_for() {
   send key t cmd
   expect '^browser: command bar shown$' "⌘T didn't open the command bar"
@@ -156,8 +132,6 @@ type_for() {
   ../tools/window-screenshot.sh "$pid" "$out/$3" || fail "no window to capture"
 }
 
-# The page shown goes last: with Ranking one shown and Ranking two in history, "ranking" lists two
-# before one, and one at the end (Arc's derankCurrentItemURL).
 one="${site}ranking-one.html"
 two="${site}ranking-two.html"
 go_to "$two" "Ranking two"
@@ -172,8 +146,6 @@ listed ranking | grep -qx "$one" ||
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"
 
-# One row per title on GitHub: its pages a and b, both "Pull requests · ilo", visited in a tab
-# that then goes elsewhere, list once for "pull requests", though the core lists both.
 open_page https://github.com/a/ "Pull requests · ilo"
 go_to https://github.com/b/ "Pull requests · ilo"
 go_to "$two" "Ranking two"
@@ -187,9 +159,6 @@ github_rows=$(listed "pull requests" | grep -c '^https://github.com/' || true)
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"
 
-# Open tabs rise: four tabs whose titles start with "Rise", opened in turn, then another tab shown.
-# "rise" puts the last opened first, as Switch to Tab, then the search, then the two before it;
-# the first opened doesn't rise, as at most three do.
 for name in alpha beta gamma delta; do
   open_page "${site}rise-$name.html" "Rise $name"
   eval "rise_$name=\$tab"
@@ -203,9 +172,6 @@ want="${site}rise-delta.html tab $rise_delta https://duckduckgo.com/?q=rise ${si
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"
 
-# Where a page is: one whose tab ⌘W closed ends "Closed today · Reopen", and one only visited ends
-# "Visited today", read from what the bar logs its rows say. Pages of their own, which "place"
-# alone matches, as the core gives the bar three pages from history at most.
 closed="${site}place-closed.html"
 visited="${site}place-visited.html"
 go_to "$visited" "Place visited"
@@ -214,7 +180,6 @@ open_page "$closed" "Place closed"
 send key w cmd
 expect "^browser: tab $tab closed\$" "⌘W didn't close the tab for $closed"
 expect '^browser: archive [1-9][0-9]* tabs$' "⌘W didn't archive the tab for $closed"
-# The core gives both pages in one answer, as its history matches come together.
 type_for place "^$visited\$" ranking-closed-visited.png
 said=$(grep '^browser: command bar says "place": ' "$log" | tail -1 | sed 's/^browser: command bar says "place": //')
 case "; $said;" in
@@ -230,7 +195,6 @@ expect '^browser: command bar hidden$' "escape didn't close the command bar"
 
 exec 3>&-
 quit
-# Its server stops with it, as the runs after it in the call start their own (#3345).
 kill "$tls" 2> /dev/null || true
 tls= tls_port=
 echo "ok: the command bar lists the page shown last for \"ranking\" ($shown_rows), one row for two GitHub pages from history with one title, and for \"rise\" the last of four open tabs shown first, as Switch to Tab, the search second and the two tabs shown before it after, the first not risen, and a closed tab's row ends "Closed today · Reopen" and a visited page's "Visited today". Windows: $out/ranking-shown-last.png, $out/ranking-one-title.png, $out/ranking-tabs-rise.png, $out/ranking-closed-visited.png"

@@ -1,60 +1,9 @@
 # check.sh runs this at 840, only when named.
-# It takes 16 minutes, Chrome's measures beside ilo's, so it runs only when named.
-# Measures the browser against #456's targets, the way Ardia's bench measured Ardia, Chrome, Arc
-# and Helium (docs/perf/vs-browsers.md in Ardia's repo, its numbers of 2026-10-19 the targets), and
-# says each row's median of its samples, with their range, beside its target. Those targets are an
-# M5 Pro's, and a hosted runner is a slower machine shared with other jobs, so they only report.
-# The gate's rows that compare with Chrome are measured against Chrome on the same runner, and of
-# those, memory at 10 and 20 tabs, which moves under 5 % from run to run, fails the run more than
-# 10 % over Chrome's.
-#
-# Its page is Ardia's: 60 boxes, 120 paragraphs and a clock each second, served from the check's
-# own site, which puts in its title when it first painted ("<id> fcp <ms>") and, each time it's
-# shown, two frames after it became visible ("<id> shown <n> <ms>"), both in Unix ms.
-#
-# - A new profile's first launch, 3 times, to the page painted with BROWSER_URL and how long uBlock
-#   Origin held it, as it compiles the lists it ships. The last is the profile every launch after
-#   uses, as a user's.
-# - Where uBlock Origin holds a launch's page, 5 launches with no selfie of its filters, then one
-#   that stays until it writes the selfie, so the launches after are on it, as a user's.
-# - Launch to the page painted, 5 times, with BROWSER_URL, as a link from another app opens it.
-# - Launch to the restored page painted, 5 times, with no URL, its last tab put back.
-# - The first window on screen, as each of those 10 launches logged it: the launch window, on the
-#   Mac and Windows, which shows the last sidebar where the browser window will open before the
-#   browser starts, as #242 and Ardia's method time it; on Linux, which has none, the browser window.
-#   The browser window on screen too, a row of its own.
-# - Then one session, as Ardia's: memory at 1 tab, 30 s after launch; idle CPU and wakeups over
-#   the minute after, and again 2 minutes after the page loaded (settled); 19 new tabs opened from
-#   ⌘T's bar, ↩ to their page painted; memory at 10 and 20 tabs, 10 s and 15 s after; idle at 20
-#   tabs and settled at 20; 16 switches by ⌘1–⌘8, the key to the page shown; 3 new windows, ⌘N to
-#   their first frame; 5 opens of the Library, ⇧⌘L to its first frame; and memory back at 1 tab,
-#   30 s after closing the others.
-# - Then Google Chrome, where the runner has it, on the same page on the same machine, through
-#   DevTools, as it has no driver: 5 launches with a link, to the page painted and the window on
-#   screen, then the same session, its tabs opened and shown by DevTools, and the run says how far
-#   ilo is from it on each row. Of those, memory at 10 and 20 tabs can fail the run.
-# - With CHECK_TRACE_CATEGORIES (check/lib.sh), each browser's 16 switches again at 20 tabs, in a
-#   launch of their own, the first 8 a second apart and the last 8 back to back, traced with those
-#   through DevTools from the first switch to the last, as in #2377: perf/trace-ilo.json and
-#   trace-chrome.json, and a row a switch in traced-switches.tsv, with its span, failing unless
-#   each switch to a loaded tab has one. ilo's then go to 4 tabs without their page, unseen 2 hours.
-#   The first 3 of the 19 new tabs before them are traced too, in trace-ilo-newtab.json and
-#   trace-chrome-newtab.json, for where a new tab's time goes (#2383).
-#
-# Idle is measured in 10 s windows, six to the minute, and memory is summed over every process of
-# the browser, as check/usage.py says for each OS. Each browser's first launch waits for its CRLSet,
-# which it then keeps parsed in memory, and each memory sample says whether it was in (#2317). On
-# Linux and the Mac the shell's clock is a process of its own, so each time from a key includes one
-# process start, which the run says.
 
 serve
-# Windows turns the display off after the runner's idle minutes, which DevTools' input never resets
-# as the driver's does, and Chrome then takes its window as hidden, whose new tab reports no paint
-# (#2385), so the display stays on.
 ! windows || powercfg -change -monitor-timeout-ac 0 || echo "perf: the display's timeout stays"
 perf_dir="$out/perf"
 engine_switch=
-# perf-native sets engine=native for the browser's own ad blocker (#2111), which holds no page.
 if [ -n "${engine:-}" ] && [ "$engine" != ublock ]; then
   perf_dir="$out/perf-$engine"
   engine_switch=--ad-block-engine=$engine
@@ -63,36 +12,22 @@ rm -rf "$perf_dir"
 mkdir -p "$perf_dir"
 profile_dir="$PWD/$perf_dir/profile"
 mkdir -p "$profile_dir"
-# The CPU beside each tab-switch figure, which compares only with one from the same model (#3418).
 on_cpu=$(runner_cpu)
 perf_page
 
-# The CRLSet, Google's list of revoked certificates, comes from the component updater a minute or
-# more after a profile's first launch, and from then on the browser keeps it parsed, about 27 MiB
-# for the set of 2026-11 (#2317). So each browser's warm launch, not measured, checks for updates
-# 10 s in rather than a minute and waits for its set, and each memory sample says whether the set
-# was in, as a slow download would otherwise make one browser's figure the smaller by its size.
-# Chromium logs nothing at the parse, but at VLOG 1 its component installer logs each component's
-# version and folder as it hands it over, at launch or once downloaded, and the CRLSet's policy
-# then reads and parses it at once.
 crlset_wait=300
-# The flags that have a browser log that to $1, with --component-updater=fast-update if $2 is fast.
-# Logging to a file still puts errors on stderr, as the checks read them there.
 crlset_flags() {
   crlset_file=$1
   ! windows || crlset_file="$(cygpath -w "$crlset_file")"
   echo "${2:+--component-updater=fast-update }--enable-logging --vmodule=component_installer=1" \
     "--log-file=$crlset_file"
 }
-# The version of the CRLSet that log $1 says was handed over, with its file in user data folder $2.
 crlset_in() {
   [ -f "$1" ] || return 0
   v=$(tr -d '\r' < "$1" |
     sed -n 's|^.*Component ready, version \([0-9][0-9]*\) in .*CertificateRevocation[/\\]\1$|\1|p' | tail -1)
   [ -z "$v" ] || [ ! -f "$2/CertificateRevocation/$v/crl-set" ] || echo "$v"
 }
-# Waits, until $crlset_wait s after $3 in Unix seconds, for the CRLSet of $4, which logs to $1 with
-# user data folder $2, checking $pid is still there.
 crlset_await() {
   until [ -n "$(crlset_in "$1" "$2")" ]; do
     if [ "$(date +%s)" -ge $(($3 + crlset_wait)) ]; then
@@ -104,8 +39,6 @@ crlset_await() {
   done
   echo "perf: $4 CRLSet $(crlset_in "$1" "$2") arrived $(($(date +%s) - $3)) s into its first launch"
 }
-# The memory now, in $memory: "MiB processes", and by kind of process in $kinds; whether the
-# browser had its CRLSet in, which $crlset_log and $crlset_dir say, in $settled.
 perf_memory() {
   perf_snap "memory-$1" kinds
   memory=$(python3 -I check/usage.py memory "$perf_dir/memory-$1.json")
@@ -117,7 +50,6 @@ perf_memory() {
     settled="; not settled: $crlset_who CRLSet never arrived"
   fi
 }
-# The Unix ms page $1 said it first painted, in the log since step $2 (all of it with none).
 perf_painted() {
   if [ -n "${2:-}" ]; then
     sed -n "/^browser: drive $2: /,\$p" "$log"
@@ -126,21 +58,17 @@ perf_painted() {
   fi | sed -n "s/^browser: title [0-9]* $1 fcp //p" | tail -1
 }
 
-# The clock's own cost, which each time from a key includes: on Linux and the Mac a process start.
 perf_stamp
 clock=$stamp
 perf_stamp
 clock=$((stamp - clock))
 
-# Launches the app, on page $1 or with none to put back the last, and waits for page $2 to paint:
-# sets $painted to the ms from just before the launch, $on_screen to the first window's time, and
-# $browser_on_screen to the browser window's.
 perf_launch() {
   log="$perf_dir/launch-$3.log"
   perf_stamp
   launched=$stamp
   if [ -n "$1" ]; then
-    # shellcheck disable=SC2046,SC2086 # the flags, a word each
+    # shellcheck disable=SC2046,SC2086
     BROWSER_URL="$1" BROWSER_PROFILE_DIR="$profile_dir" "$browser" $engine_switch \
       $([ "$3" != warm ] || crlset_flags "$PWD/$perf_dir/crlset-warm.log" fast) \
       < /dev/null > "$log" 2>&1 &
@@ -148,7 +76,6 @@ perf_launch() {
     BROWSER_PROFILE_DIR="$profile_dir" "$browser" $engine_switch < /dev/null > "$log" 2>&1 &
   fi
   pid=$!
-  # A tab put back has its last title, an earlier launch's paint, until its page loads.
   fcp=0
   for _ in $(seq 300); do
     fcp=$(sed -n "s/^browser: title [0-9]* $2 fcp //p" "$log" | sort -n | tail -1)
@@ -159,12 +86,10 @@ perf_launch() {
   [ "${fcp:-0}" -gt "$launched" ] || fail "launch $3's page $2 didn't paint"
   painted=$((fcp - launched))
   browser_on_screen=$(sed -n 's/^browser: window on screen at \([0-9.]*\) ms$/\1/p' "$log" | head -1)
-  # Linux logs the launch window's line with no window behind it (platform/linux/host.cc).
   on_screen=$browser_on_screen
   if [ "$(uname)" = Darwin ] || windows; then
     on_screen=$(sed -n 's/^browser: launch window at \([0-9.]*\) ms$/\1/p' "$log" | head -1)
   fi
-  # The core holds a launch's first page until uBlock Origin is ready (core/ad_block.cc).
   held=$(sed -n 's/^.*browser: ad blocking held a page \([0-9]*\) ms.*$/\1/p' "$log" | head -1)
   [ "$3" != warm ] || crlset_await "$PWD/$perf_dir/crlset-warm.log" "$profile_dir" $((launched / 1000)) "ilo's"
   quit
@@ -174,8 +99,6 @@ perf_launch() {
 : > "$perf_dir/on-screen"
 : > "$perf_dir/browser-on-screen"
 : > "$perf_dir/held"
-# A new profile's first launch, 3 times: uBlock Origin compiles the lists it ships. The last profile
-# is the one every launch after uses, as a user's.
 : > "$perf_dir/new"
 : > "$perf_dir/new-held"
 for n in 1 2 3; do
@@ -188,13 +111,6 @@ done
 perf_row launch-new "Launch, a new profile's first, link to page painted" \
   "$(perf_stats '%.0f' < "$perf_dir/new") ms, held $(perf_stats '%.0f' < "$perf_dir/new-held") ms" \
   "none: once a profile"
-# uBlock Origin's selfie (#2381), all in this block and lib.sh's, which go whole with uBlock
-# Origin (#2111).
-# A launch takes its filters in from its selfie, the filters it compiled, or with none from its
-# lists. It writes the selfie 53 s after its lists last changed, in the session then, and takes it
-# out as a list changes, so a launch after a list update has none, as has each launch while no
-# session has lasted the 53 s. Those are 5 launches that quit seconds in; then one stays until the
-# selfie is written, and the launches after it are on it, a user's.
 if [ -n "$held" ]; then
   : > "$perf_dir/unselfied"
   : > "$perf_dir/unselfied-held"
@@ -215,16 +131,8 @@ if [ -n "$held" ]; then
     "the launches below are on it"
   selfied=", on uBlock Origin's selfie"
 fi
-# ilo's warm launch, not measured: it checks for updates 10 s in and stays until its CRLSet is in, so
-# the launches and the session after are on it, as a user's are. The updater's first check is a
-# minute into a launch otherwise, which only the selfie's launch above lasts, so with no selfie,
-# under the browser's own ad blocker, the set came a minute into the session, after its 1-tab
-# sample (#2111).
 rm -f "$profile_dir/Spaces.json" "$profile_dir/launch-frame"
 perf_launch "$page?warm" warm warm
-# Which urlhaus copy the launches below take their filters from: uBlock Origin fetched it from one
-# of the list's mirrors at random, whose copies have been a month and 2.5 against 12 MB apart and
-# put these rows in two modes 200 ms or more apart, so a comparison pairs goes on the same (#2906).
 if [ -n "${selfied:-}" ]; then
   urlhaus=$(python3 -I check/ublock_urlhaus.py \
     "$profile_dir/Default/Local Extension Settings/oghkpboejbohceocapipmnjifoklonij") ||
@@ -264,7 +172,7 @@ started=$(date +%s)
 crlset_log="$PWD/$perf_dir/crlset-session.log"
 crlset_dir=$profile_dir
 crlset_who="ilo's"
-# shellcheck disable=SC2046,SC2086 # the flags, a word each
+# shellcheck disable=SC2046,SC2086
 BROWSER_DRIVE=1 BROWSER_URL="$page?p1" BROWSER_PROFILE_DIR="$profile_dir" "$browser" $engine_switch \
   $(crlset_flags "$crlset_log") < "$out/drive" > "$log" 2>&1 &
 pid=$!
@@ -272,14 +180,10 @@ exec 3> "$out/drive"
 await "^browser: title [0-9]* p1 fcp " || fail "the session's first page didn't paint"
 send click $page_point
 
-# Opens page $1 from ⌘T's bar and keeps the ms from ↩ to its first paint in the file $2, and the
-# bar's own ms from ⌘T to its first frame on screen and to its first frame drawn in $2-bar and
-# $2-drawn, as the app logged them for this ⌘T and no other.
 perf_open() {
   send key t cmd
   bar_step=$step
   expect '^browser: command bar shown$' "⌘T didn't open the command bar for $1"
-  # The ⌘T gate's number: an open without it measured nothing.
   expect '^browser: command bar first frame in ' "the command bar for $1 logged no first frame"
   send type "$page?$1"
   perf_stamp
@@ -288,23 +192,14 @@ perf_open() {
   expect_late "^browser: title [0-9]* $1 fcp " "$1 didn't paint in its new tab"
   echo $(($(perf_painted "$1" "$step") - typed)) >> "$perf_dir/$2"
   loaded=$(date +%s)
-  # Every line of each kind the ⌘T step logged, so a count above one an open shows a reopen that
-  # logged early, or twice.
   sed -n "/^browser: drive $bar_step: /,/^browser: drive $((bar_step + 1)): /p" "$log" \
     > "$perf_dir/bar-open"
   sed -n 's/^browser: command bar first frame in \([0-9.]*\) ms$/\1/p' "$perf_dir/bar-open" >> "$perf_dir/$2-bar"
   sed -n 's/^browser: command bar frame drawn in \([0-9.]*\) ms$/\1/p' "$perf_dir/bar-open" >> "$perf_dir/$2-drawn"
 }
-# Says the ms in the file $1 as their median and range, then every one of them in the order taken,
-# and how many opens ($2) they came from.
 perf_every() {
   echo "$(perf_stats '%.1f' < "$1") ms over $2 opens; each: $(tr '\n' ' ' < "$1" | sed 's/ $//')"
 }
-# 16 switches by ⌘1–⌘8 at 20 tabs, keeping the ms from the key to the page shown in the file $1,
-# to the core's report in $1-core and each key's Unix ms in $1-keys, and a line a switch in $1-rows
-# for check/switch_table.py. ⌘1 is the newest Today tab, which shows, so each key goes to another
-# tab. With $2, the first 8 wait 1 s after their page shows, so each switch's work, and the hover
-# card's picture of the page it left after it, stand alone in a trace; the last 8 are back to back.
 perf_switches() {
   : > "$perf_dir/$1"
   : > "$perf_dir/$1-core"
@@ -331,7 +226,6 @@ perf_switches() {
     [ -z "${2:-}" ] || [ "$i" -gt 8 ] || sleep 1
   done
 }
-# The session, once the page has the active app's keyboard.
 perf_session() {
   perf_until $((started + 30))
   perf_memory 1
@@ -393,7 +287,6 @@ perf_session() {
     sed -n "/^browser: drive $step: /,\$p" "$log" |
       sed -n 's/^browser: new window first frame at \([0-9.]*\) ms$/\1/p' | head -1 >> "$perf_dir/newwindow"
     opened=$(grep '^browser: window opened ' "$log" | tail -1 | cut -d' ' -f4)
-    # Its empty page's resting bar takes the caret, where no bar opens over it (#4542).
     expect_late '^browser: resting field has the keyboard$' "⌘N's window didn't give its resting bar the caret"
     send key w cmd shift
     expect "^browser: window closed $opened\$" "⇧⌘W didn't close ⌘N's window"
@@ -401,8 +294,6 @@ perf_session() {
   perf_row newwindow "New window, ⌘N to first frame" \
     "$(perf_stats '%.1f' < "$perf_dir/newwindow") ms" "Ardia 79.9 ms, Chrome 100 ms"
 
-  # The Library opens on History, with the session's pages in it, which it asks for after its
-  # first frame (#2337).
   : > "$perf_dir/library"
   for _ in 1 2 3 4 5; do
     send key l cmd shift
@@ -419,7 +310,6 @@ perf_session() {
   for _ in $(seq 19); do
     send key w cmd
     expect '^browser: today ' "⌘W didn't close a tab"
-    # The next tab shows a moment after, and a ⌘W before then would close none.
     expect '^browser: selected [0-9]' "⌘W didn't show another tab"
   done
   [ "$(today | wc -w | tr -d ' ')" = 1 ] || fail "⌘W 19 times didn't leave 1 tab: $(today)"
@@ -436,14 +326,7 @@ fi
 exec 3>&-
 quit
 
-# With CHECK_TRACE_CATEGORIES, each browser's 16 switches again at 20 tabs, in a launch of their own,
-# as tracing slows what it times and the session's rows stay untraced. DevTools traces from just
-# before the first switch to just after the last, so the buffer holds them all, where a whole
-# session's would overflow. Each switch is a row of perf/traced-switches.tsv, with its span from the
-# trace, and the run fails unless each switch to a loaded tab has one: the trace is what this leg
-# is for.
 traced_tsv="$perf_dir/traced-switches.tsv"
-# Traces into perf/$1 what the command after does, through the DevTools client logging to $2.
 perf_traced() {
   perf_trace_file=$1 perf_trace_log=$2
   shift 2
@@ -458,8 +341,6 @@ perf_traced() {
   ! tail -n +$((since + 1)) "$perf_trace_log" | grep -q "^cdp: traced .* lossy$" ||
     echo "perf: $perf_trace_file: the browser dropped some of the trace"
 }
-# Traces the command after into perf/$1 with perf_traced, then adds its switches, kept in perf/$4,
-# to the table as browser $3's, with the browser's log $5.
 perf_trace() {
   perf_trace_browser=$3 perf_trace_rows=$4 perf_trace_app=$5
   perf_trace_at=$1 perf_trace_via=$2
@@ -470,7 +351,6 @@ perf_trace() {
     "$perf_dir/$perf_trace_rows" ${perf_trace_app:+"$perf_trace_app"} >> "$traced_tsv" 2> "$perf_dir/traced-missing" ||
     fail "$perf_trace_file lacks spans ($trace_categories): $(tr '\n' ';' < "$perf_dir/traced-missing")"
 }
-# Waits up to 60 s for a line matching $3 in the DevTools log $1 after its line $2, failing with $4.
 perf_cdp_await() {
   for _ in $(seq 600); do
     tail -n +$(($2 + 1)) "$1" | grep -q "$3" && return 0
@@ -479,7 +359,6 @@ perf_cdp_await() {
   done
   fail "$4: $(tail -3 "$1")"
 }
-# Waits up to 10 s for a line matching $1 in the log since this step, without failing the run.
 perf_saw() {
   for _ in $(seq 100); do
     sed -n "/^browser: drive $step: /,\$p" "$log" | grep -q "$1" && return 0
@@ -487,11 +366,6 @@ perf_saw() {
   done
   return 1
 }
-# The 16 switches, then ilo's alone, as DevTools can't take a page from Chrome's tab: unseen 2
-# hours, each tab but the one shown lets go of its page at the next switch, ⌘2's, then ⌘3–⌘6 to 4
-# tabs without it, each from the key to its page shown again, in perf/traced-unloaded and their rows
-# with the 16's. They're rows beside the switches, so a step that doesn't come says so rather than
-# failing the run.
 perf_traced_ilo() {
   perf_switches traced-switch spaced
   : > "$perf_dir/traced-unloaded"
@@ -505,14 +379,12 @@ perf_traced_ilo() {
     title=$(sed -n "/^browser: drive $step: /,\$p" "$log" | sed -n "s/^browser: title [0-9]* \(t19 shown [0-9]* [0-9]*\)$/\1/p" | tail -1) &&
     echo "check $step ${title% *} $pressed ${title##* }" | sed 's/ shown / /' >> "$perf_dir/traced-switch-rows"
   for k in 3 4 5 6; do
-    # Not $page, the perf page's address, which Chrome's launches after take.
     unloaded=t$((21 - k))
     perf_stamp
     pressed=$stamp
     send key "$k" cmd
     perf_saw "^browser: selected [0-9]* in " || { echo "perf: ⌘$k didn't switch to $unloaded"; return 0; }
     tab=$(sed -n "/^browser: drive $step: /,\$p" "$log" | sed -n 's/^browser: selected \([0-9]*\) in .*/\1/p' | head -1)
-    # The core's line, after Chromium's prefix. A page loaded as it's shown stamps shown 0.
     if ! perf_saw "browser: tab $tab has its page" || ! perf_saw "^browser: title $tab $unloaded shown 0 "; then
       echo "perf: tab $tab, $unloaded by ⌘$k, didn't get its page back and say it was shown"
       return 0
@@ -522,8 +394,6 @@ perf_traced_ilo() {
     echo "unloaded $step $unloaded 0 $pressed $shown" >> "$perf_dir/traced-switch-rows"
   done
 }
-# Rows $1, the traced switches to the page shown, and $1-span, the spans of browser $3's switches to
-# loaded tabs in the table, labelled $2.
 perf_traced_rows() {
   perf_row "$1" "$2, traced, to page shown" "$(perf_stats '%.0f' < "$perf_dir/$1") ms" "untraced's"
   perf_row "$1-span" "$2, traced, Chrome's span, tab strip to frame shown" \
@@ -543,8 +413,6 @@ if [ -n "${CHECK_TRACE_CATEGORIES:-}" ] && [ "$active" = 1 ]; then
   : > "$perf_dir/traced-newtab"
   : > "$perf_dir/traced-newtab-bar"
   : > "$perf_dir/traced-newtab-drawn"
-  # The first 3 new tabs, traced on their own into perf/trace-ilo-newtab.json, for where a new
-  # tab's ms go (#2383).
   perf_traced_opens() {
     for n in 2 3 4; do
       perf_open "t$n" traced-newtab
@@ -560,8 +428,6 @@ if [ -n "${CHECK_TRACE_CATEGORIES:-}" ] && [ "$active" = 1 ]; then
   [ ! -s "$perf_dir/traced-unloaded" ] || perf_row traced-unloaded \
     "Tab switch to a tab without its page, traced, key to page shown" \
     "$(perf_stats '%.0f' < "$perf_dir/traced-unloaded") ms" "none of its own"
-  # Quits before cdp.py's pipe closes: the browser ends by itself as the pipe goes, and a quit
-  # asked then finds it ending, which the Mac answers with an error (#3870).
   quit
   exec 5>&-
   kill "$helper" 2> /dev/null || true
@@ -570,15 +436,6 @@ if [ -n "${CHECK_TRACE_CATEGORIES:-}" ] && [ "$active" = 1 ]; then
   scratch=
 fi
 
-# Google Chrome, where the runner has it, as GitHub's images do, measured on this machine as ilo was,
-# for each of the gate's rows that compares with it, on the same page. Chrome has no driver, so
-# DevTools opens its tabs in front, as a link from another app does, a couple of seconds apart, and
-# shows them through the tab strip, as ⌘1–⌘8 do; ilo's are timed from ↩ in ⌘T's bar and from the
-# key. A profile of its own, launched once first, as ilo's was.
-# CHECK_CHROME names another, such as Chrome for Testing on the owner's Mac, whose own Chrome a run
-# never launches or quits: off CI, there's none without it, and a Google Chrome it names is refused.
-# Each launch's PID is kept in perf/chrome-pids, and Chrome is quit by it, never by its bundle id,
-# which would reach every Chrome of that id on the machine.
 if [ -n "${CHECK_CHROME:-}" ]; then
   chrome=$CHECK_CHROME
   chrome_procs=${chrome%/MacOS/*}
@@ -599,17 +456,11 @@ chrome_dir="$PWD/$perf_dir/chrome-profile"
 chrome_profile=$chrome_dir
 ! windows || chrome_profile="$(cygpath -w "$chrome_profile")"
 chrome_launches=0
-# On the Mac, Chrome opens 40 points into the display the app does, and each launch checks it's
-# there: on a Mac with another display, the main one may be playing something (AGENTS.md).
 chrome_at=
 if [ "$(uname)" = Darwin ] && [ "$chrome" != none ]; then
   chrome_display=$(display_bounds)
   chrome_at=$(echo "$chrome_display" | awk '{ print $1 + 40, $2 + 40 }')
 fi
-# Launches Chrome on page $1, with the arguments after, and check/cdp.py on the DevTools port it
-# picks, which logs its pages' titles to $log, as the app's log has its own, and takes commands on
-# fd 5. Sets $pid and $chrome_pid, its PID, which perf/chrome-pids keeps too, and $launched, the
-# Unix ms just before, or says Chrome didn't stay.
 chrome_launch() {
   chrome_url="$page?$1"
   shift
@@ -618,7 +469,7 @@ chrome_launch() {
   rm -f "$chrome_dir/DevToolsActivePort"
   perf_stamp
   launched=$stamp
-  # shellcheck disable=SC2046 # the place, two words, or none
+  # shellcheck disable=SC2046
   "$chrome" --user-data-dir="$chrome_profile" --no-first-run --no-default-browser-check \
     --use-mock-keychain --password-store=basic --remote-debugging-port=0 \
     $([ -z "$chrome_at" ] || echo "--window-position=${chrome_at% *},${chrome_at#* }" \
@@ -626,8 +477,6 @@ chrome_launch() {
   pid=$!
   chrome_pid=$pid
   echo "$pid" >> "$perf_dir/chrome-pids"
-  # Its port, then the browser's path, with no newline after, once DevTools listens, which a
-  # runner's first launch of it, from a cold disk, took 15.5 s to (#2385).
   tries=0
   until grep -q '^/devtools/browser/' "$chrome_dir/DevToolsActivePort" 2> /dev/null; do
     kill -0 "$pid" 2> /dev/null || return 1
@@ -643,8 +492,6 @@ chrome_launch() {
   esac
   rm -f "$perf_dir/chrome-cdp"
   mkfifo "$perf_dir/chrome-cdp"
-  # A native program can't read Git Bash's fifo, so cat passes cdp.py its commands, as lib.sh's
-  # start_with_cdp does.
   cat "$perf_dir/chrome-cdp" | python3 -I -u check/cdp.py --socket "$chrome_socket" > "$log" 2>&1 &
   exec 5> "$perf_dir/chrome-cdp"
   echo titles >&5
@@ -659,7 +506,6 @@ chrome_launch() {
     fi
   fi
 }
-# Waits for a line matching $1 in Chrome's log after its line $3, or any, failing with $2.
 chrome_await() {
   for _ in $(seq 300); do
     tail -n +$((${3:-0} + 1)) "$log" | grep -q "$1" && return 0
@@ -668,11 +514,9 @@ chrome_await() {
   done
   fail "$2"
 }
-# The Unix ms page $1's title says it $2 ("fcp" or "shown"), first after Chrome's log line $3.
 chrome_stamp() {
   tail -n +$((${3:-0} + 1)) "$log" | sed -n "s/^cdp: title [^ ]* $1 $2 \([0-9]* \)\{0,1\}//p" | head -1
 }
-# Chrome's histogram $1's sum, once it has one, or none after 5 s.
 chrome_histogram() {
   for _ in $(seq 50); do
     since=$(wc -l < "$log")
@@ -683,9 +527,6 @@ chrome_histogram() {
     sleep 0.1
   done
 }
-# Opens page $1 in a new tab in front, as a link from another app does, and keeps the ms from just
-# before, as cdp.py stamps it, to its first paint in the file $2, as the app's are kept from ↩ in
-# ⌘T's bar.
 chrome_open() {
   since=$(wc -l < "$log")
   echo "open $page?$1" >&5
@@ -694,10 +535,6 @@ chrome_open() {
   echo $(($(chrome_stamp "$1" fcp "$since") - typed)) >> "$perf_dir/$2"
   loaded=$(date +%s)
 }
-# The app's 16 switches by ⌘1–⌘8 at 20 tabs, to the same pages, $1<n>: ⌘2–⌘8 its tabs opened before
-# the last, 19 to 13, and ⌘1 the last, 20, which shows first, twice. Chrome's are through the tab
-# strip, keeping the ms from just before, as cdp.py stamps it, to the page shown in the file $2, each
-# Unix ms before in $2-keys and a line a switch in $2-rows. With $3, spaced as the app's.
 chrome_switches() {
   : > "$perf_dir/$2"
   : > "$perf_dir/$2-keys"
@@ -720,13 +557,9 @@ chrome_switches() {
     [ -z "${3:-}" ] || [ "$i" -gt 8 ] || sleep 1
   done
 }
-# Quits the last launch's Chrome by its PID, as Chrome quits on SIGINT, then ends what's left of it
-# after $1 s, or 20.
 chrome_quit() {
-  # cdp.py ends as its commands do, and as Chrome closes its socket.
   exec 5>&-
   if windows; then
-    # Without /F, taskkill asks its windows to close, as their close button does.
     taskkill //PID "$(cat "/proc/$chrome_pid/winpid")" > /dev/null 2>&1 || true
   else
     kill -INT "$chrome_pid" 2> /dev/null || true
@@ -737,12 +570,10 @@ chrome_quit() {
     sleep 0.5
   done
   echo "Chrome didn't quit in ${1:-20} s, so it's ended"
-  # As bytes: text stdout on Windows ends a line in \r\n, and taskkill takes no PID with a \r.
   python3 -I -c 'import json, sys; sys.stdout.buffer.write("".join("%s\n" % p for p in json.load(open(sys.argv[1]))["procs"]).encode())' \
     "$perf_dir/chrome-left.json" | while read -r left; do
     if windows; then taskkill //F //PID "$left" > /dev/null 2>&1; else kill -9 "$left" 2> /dev/null; fi
   done || true
-  # A Chrome still there would take the next launch's page as a tab and let that launch end.
   for _ in $(seq 20); do
     perf_snap chrome-left
     python3 -I check/usage.py memory "$perf_dir/chrome-left.json" | grep -q ' 0$' && return 0
@@ -765,10 +596,7 @@ elif [ -z "${CI:-}" ] && [ "$(uname)" = Darwin ] && [ "$(defaults read "$chrome_
 else
   snap_procs=$chrome_procs
   : > "$perf_dir/chrome.log"
-  # The 5 s a Chrome that won't stay takes to go, in its first 15 s, which warm its caches for the
-  # launches measured.
-  # It also checks for updates 10 s in and waits for its CRLSet, as ilo's warm launch does.
-  # shellcheck disable=SC2046 # the flags, a word each
+  # shellcheck disable=SC2046
   if ! chrome_launch warm $(crlset_flags "$PWD/$perf_dir/crlset-chrome-warm.log" fast) ||
     ! sleep 15 || ! kill -0 "$pid" 2> /dev/null; then
     echo "skip: perf's Chrome on this runner. It didn't stay open: $(tail -3 "$perf_dir/chrome.log")"
@@ -776,9 +604,6 @@ else
     crlset_await "$PWD/$perf_dir/crlset-chrome-warm.log" "$chrome_dir" $((launched / 1000)) \
       "Chrome's"
     chrome_quit
-    # Five launches with a link, as the app's: to the page painted, and to the window on screen,
-    # which Chrome times from its main to its window shown (Startup.BrowserWindowDisplay), and from
-    # its process's start to its main, as the app's log times its own from its process's start.
     : > "$perf_dir/chrome-link"
     : > "$perf_dir/chrome-on-screen"
     for n in 1 2 3 4 5; do
@@ -789,8 +614,6 @@ else
       [ -n "$shown" ] || fail "Chrome's launch $n timed no window shown"
       main=$(chrome_histogram Startup.LoadTime.ProcessCreateToApplicationStart)
       [ -n "$main" ] || fail "Chrome's launch $n timed no start to its main"
-      # On Linux, Chrome dates its process's start from /proc/stat's boot time, which is in whole
-      # seconds, so that histogram is long by the boot time's fraction, 0–999 ms on each runner.
       if [ "$(uname)" = Linux ]; then
         fraction=$(python3 -I -c 'import time
 boot = next(int(l.split()[1]) for l in open("/proc/stat") if l.startswith("btime "))
@@ -806,13 +629,10 @@ print(int((time.clock_gettime(time.CLOCK_REALTIME) - time.clock_gettime(time.CLO
     perf_row chrome-launch-window "Chrome here, launch, window on screen" \
       "$(perf_stats '%.0f' < "$perf_dir/chrome-on-screen") ms" "ilo's, the gate"
 
-    # Then the app's session, as the app's: the same rows at the same times, its tabs opened by
-    # DevTools, as Chrome has no driver.
-    # Its memory samples say whether its CRLSet was in, from the session's own log.
     crlset_log="$PWD/$perf_dir/crlset-chrome.log"
     crlset_dir=$chrome_dir
     crlset_who="Chrome's"
-    # shellcheck disable=SC2046 # the flags, a word each
+    # shellcheck disable=SC2046
     chrome_launch c1 $(crlset_flags "$crlset_log") ||
       fail "Chrome didn't stay open for its session: $(tail -3 "$perf_dir/chrome.log")"
     chrome_await "^cdp: title [^ ]* c1 fcp " "Chrome's session's first page didn't paint"
@@ -821,7 +641,6 @@ print(int((time.clock_gettime(time.CLOCK_REALTIME) - time.clock_gettime(time.CLO
     perf_memory chrome-1
     perf_row chrome-memory-1 "Chrome here, memory, 1 tab" \
       "${memory% *} MiB, ${memory#* } processes ($kinds)$settled" "ilo's, the gate"
-    # cdp.py asks for the titles each 50 ms, which idle mustn't count.
     echo "titles off" >&5
     perf_idle chrome-idle-1
     perf_row chrome-idle-cpu-1 "Chrome here, idle CPU, 1 tab" "$cpu" "ilo's"
@@ -833,7 +652,6 @@ print(int((time.clock_gettime(time.CLOCK_REALTIME) - time.clock_gettime(time.CLO
     perf_row chrome-settled-wakeups-1 "Chrome here, idle wakeups, 1 tab, settled" \
       "$wakeups /s ($wake_kinds over the minute)" "ilo's"
     echo titles >&5
-    # A couple of seconds apart, as before Chrome's new tabs were timed.
     : > "$perf_dir/chrome-newtab"
     for n in 2 3 4 5 6 7 8 9 10; do
       chrome_open "c$n" chrome-newtab
@@ -868,7 +686,6 @@ print(int((time.clock_gettime(time.CLOCK_REALTIME) - time.clock_gettime(time.CLO
     perf_row chrome-switch "Chrome here, tab switch, cdp.py's stamp to page shown" \
       "$(perf_stats '%.0f' < "$perf_dir/chrome-switch") ms on $on_cpu" "ilo's, the gate"
     chrome_quit
-    # The traced switches, in a launch of Chrome's own, as ilo's, its trace perf/trace-chrome.json.
     if [ -n "${CHECK_TRACE_CATEGORIES:-}" ]; then
       chrome_launch t1 || fail "Chrome didn't stay open for its traced switches: $(tail -3 "$perf_dir/chrome.log")"
       chrome_await "^cdp: title [^ ]* t1 fcp " "Chrome's traced launch didn't paint its page"
@@ -879,7 +696,6 @@ print(int((time.clock_gettime(time.CLOCK_REALTIME) - time.clock_gettime(time.CLO
           perf_until $((typed / 1000 + 2))
         done
       }
-      # As ilo's, its first 3 new tabs traced on their own, into perf/trace-chrome-newtab.json.
       perf_traced trace-chrome-newtab.json "$log" chrome_traced_opens 2 4
       chrome_traced_opens 5 20
       perf_until $((loaded + 15))
@@ -888,12 +704,6 @@ print(int((time.clock_gettime(time.CLOCK_REALTIME) - time.clock_gettime(time.CLO
       perf_traced_rows chrome-traced-switch "Chrome here, tab switch" chrome
       chrome_quit
     fi
-    # ilo against Chrome on this machine, for each of the gate's rows. Memory at 10 and 20 tabs moves
-    # under 5 % from run to run, so ilo more than 10 % over Chrome's fails the run. At 1 tab, 30 s
-    # after launch, uBlock Origin is still taking in its lists, and ilo's moved by 70 % from one run
-    # to the next, and idle moves 2 to 5 times from one 10 s window to the next on a hosted runner,
-    # so those only report. A memory row where either browser's sample hadn't its CRLSet in isn't a
-    # fair comparison either way, so it reports that and doesn't decide.
     python3 -I - "$perf_dir" << 'PY' | tee "$perf_dir/gate.txt"
 import json, os, statistics, sys
 

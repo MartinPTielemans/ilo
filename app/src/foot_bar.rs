@@ -1,14 +1,3 @@
-//! The foot bar: the bar a mode of the page shows over the page's bottom centre, such as Arrange's
-//! (#2347), one line of words and its buttons, and pointing's (#2352), who asks over their words,
-//! then a hint and the buttons. Its user gives what it says and the buttons; the bar draws them in
-//! the find bar's material. GPUI can't draw over the page's native view, so as the find bar is,
-//! it's a window of its own that the host shows over the browser window, as its child. It takes
-//! clicks on its buttons and never the keyboard, which stays with the browser window, so with the
-//! page, whose keys the mode handles itself. What it asks of its window goes through `Host`.
-//!
-//! There's one, which shows over one browser window at a time, as the toast does: a mode shows it
-//! over its own window when that window comes in front.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -23,17 +12,11 @@ use crate::palette::{Palette, STATE_HOVERED, STATE_PRESSED};
 use crate::tokens::find_bar::FILL;
 use crate::tokens::foot_bar::*;
 
-/// What the bar asks of its window.
 pub trait Host {
-    /// Shows the bar's window over the browser window `window`, or moves it there, at `place`.
     fn show(&self, window: u64, place: Place);
-    /// Hides it.
     fn hide(&self);
 }
 
-/// Where the bar's window goes over its browser window, in points from the edges of that window's
-/// content, which the host keeps as the window resizes: `size`, centred between `left` and
-/// `right` in from its left and right edges, its bottom `bottom` over its bottom edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {
     pub left: f32,
@@ -42,42 +25,30 @@ pub struct Place {
     pub size: Size<Pixels>,
 }
 
-/// What the bar says and its buttons.
 #[derive(Clone)]
 pub struct Bar {
-    /// Who's asking, over the words, which makes the bar two lines tall.
     pub lead: Option<Lead>,
-    /// Its words, which are its user's: an agent's question is the agent's own.
     pub words: SharedString,
-    /// A quieter line before the buttons, such as how many notes there are.
     pub hint: Option<SharedString>,
     pub buttons: Vec<Button>,
 }
 
-/// Who's asking: a glyph's path in the assets, and a name, as "Claude asks".
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lead {
     pub glyph: Option<&'static str>,
     pub text: SharedString,
 }
 
-/// A button, with its key's name after its label, as Send ⌘↩. A press runs it, while it's enabled.
 #[derive(Clone)]
 pub struct Button {
     pub label: SharedString,
-    /// Its key as the bindings write it, such as "cmd-enter", which the bar names as menus do:
-    /// Ctrl+Enter off the Mac.
     pub key: Option<&'static str>,
-    /// The mode's main button, in the accent, as Done and Send.
     pub primary: bool,
     pub enabled: bool,
-    /// For the logs and the checks.
     pub name: &'static str,
     pub run: Rc<dyn Fn(&mut App)>,
 }
 
-/// Made-up bars as each mode will show them, for the preview and the checks: "arrange", one line,
-/// as Arrange's; "point", two, as pointing's; and "long", a question past its two lines.
 pub fn sample(kind: &str) -> Option<Bar> {
     let button = |label: &str, key, primary, enabled| Button {
         label: label.to_owned().into(),
@@ -121,8 +92,6 @@ pub fn sample(kind: &str) -> Option<Bar> {
     }
 }
 
-/// How a button names `key`: escape as "esc", as the offer's and the onboarding's chips do, and
-/// any other as a menu shows it.
 fn key_text(key: &str) -> SharedString {
     match key {
         "escape" => "esc".into(),
@@ -130,8 +99,6 @@ fn key_text(key: &str) -> SharedString {
     }
 }
 
-/// How the bar is laid out: its size, how wide its words may be, how many lines they take, and
-/// whether they fit whole.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Layout {
     size: Size<Pixels>,
@@ -140,11 +107,8 @@ struct Layout {
     whole: bool,
 }
 
-/// How wide some words are, in a size and weight of the UI's font.
 type Measure<'a> = &'a dyn Fn(&SharedString, f32, FontWeight) -> f32;
 
-/// Lays `bar` out to be no wider than `room`: words that don't fit give way, wrapping to a second
-/// line in a two-line bar first, and the hint and the buttons keep their size.
 fn layout(bar: &Bar, room: f32, measure: Measure) -> Layout {
     let button = |button: &Button| {
         let label = measure(&button.label, TEXT, FontWeight::MEDIUM);
@@ -158,7 +122,6 @@ fn layout(bar: &Bar, room: f32, measure: Measure) -> Layout {
         true => (TALL_GAP, TALL_LEFT + TALL_RIGHT),
         false => (GAP, LEFT + RIGHT),
     };
-    // What follows the words, with the gap before each.
     let after: f32 = (bar.hint.iter())
         .map(|hint| gap + measure(hint, HINT, FontWeight::NORMAL))
         .chain(bar.buttons.iter().map(|each| gap + button(each)))
@@ -181,7 +144,6 @@ fn layout(bar: &Bar, room: f32, measure: Measure) -> Layout {
         }
         None => (measured.min(room_for_words), 1, HEIGHT),
     };
-    // A whole point wide, the words taking what's over, as the window is a whole number of pixels.
     let width = (edges + words + after).ceil();
     Layout {
         size: size(px(width), px(height)),
@@ -191,7 +153,6 @@ fn layout(bar: &Bar, room: f32, measure: Measure) -> Layout {
     }
 }
 
-/// Where the bar goes over a page at `page` in a window's content `content` big.
 fn place(page: Bounds<Pixels>, content: Size<Pixels>, size: Size<Pixels>) -> Place {
     Place {
         left: f32::from(page.left()),
@@ -201,8 +162,6 @@ fn place(page: Bounds<Pixels>, content: Size<Pixels>, size: Size<Pixels>) -> Pla
     }
 }
 
-/// The top left of a bar at `place` in a window's content `content` big: centred between its
-/// insets, `bottom` over the content's bottom edge, as each host puts it.
 fn origin(place: &Place, content: Size<Pixels>) -> Point<Pixels> {
     let between = f32::from(content.width) - place.left - place.right;
     point(
@@ -215,26 +174,16 @@ struct Shown {
     window: u64,
     bar: Rc<Bar>,
     layout: Layout,
-    /// Whether it has drawn on screen, which the log says once, for the checks.
     drawn: bool,
-    /// The bar's top left in its browser window's content, where the host centres it.
     origin: Point<Pixels>,
-    /// Where each button last drew in that content, which the log says as it changes, for the
-    /// checks to click.
     placed: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
 }
 
 pub struct FootBar {
     host: Rc<dyn Host>,
-    /// The palette of a browser window, by its id, for the main button's accent.
     look: Box<dyn Fn(u64, &App) -> Palette>,
     shown: Option<Shown>,
-    /// The bars shown before `shown` since one last drew, oldest first, that one included. The host
-    /// sizes the window after the update that asked, so until the window has the new bar's size the
-    /// latest of these that fits it draws instead: the new bar drawn at the old size was cut, and
-    /// the Mac stretched it to the new one (#2991).
     earlier: Vec<Shown>,
-    /// The bar the last frame drew, which a click presses.
     on_screen: Option<Rc<Bar>>,
 }
 
@@ -242,8 +191,6 @@ struct FootBarWindow(WindowHandle<FootBar>);
 
 impl Global for FootBarWindow {}
 
-/// Opens the bar's window, hidden, ahead of time as the find bar's is. `look` gives a browser
-/// window's palette, by its id.
 pub fn open(
     host: Rc<dyn Host>,
     look: impl Fn(u64, &App) -> Palette + 'static,
@@ -253,7 +200,6 @@ pub fn open(
     open_at(host, look, bounds, false, cx)
 }
 
-/// Opens it at `bounds`, and on screen if `show`, as the preview does to show it alone.
 pub fn open_at(
     host: Rc<dyn Host>,
     look: impl Fn(u64, &App) -> Palette + 'static,
@@ -274,7 +220,6 @@ pub fn open_at(
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // The bar's rounded shape is drawn, and the shadow takes it, as the find bar's does.
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
@@ -299,9 +244,6 @@ pub fn open_at(
     }
 }
 
-/// Shows `bar` over the page at `page` in the content of the browser window `window`, `content`
-/// big, or shows it there instead of what it showed. Its user calls it again as what it says
-/// changes, or the page moves.
 pub fn show(window: u64, page: Bounds<Pixels>, content: Size<Pixels>, bar: Bar, cx: &mut App) {
     crate::lazy_window::ready::<FootBar>(cx);
     let Some(handle) = cx.try_global::<FootBarWindow>().map(|bar| bar.0) else {
@@ -337,7 +279,6 @@ pub fn show(window: u64, page: Bounds<Pixels>, content: Size<Pixels>, bar: Bar, 
     });
 }
 
-/// Hides the bar, if it shows.
 pub fn hide(cx: &mut App) {
     let Some(handle) = cx.try_global::<FootBarWindow>().map(|bar| bar.0) else {
         return;
@@ -352,7 +293,6 @@ pub fn hide(cx: &mut App) {
     });
 }
 
-/// The browser window the bar shows over, while it shows.
 pub fn shown_over(cx: &App) -> Option<u64> {
     let handle = cx.try_global::<FootBarWindow>()?.0;
     handle
@@ -373,7 +313,6 @@ impl FootBar {
         }
         log!("browser: foot bar {} pressed", button.name);
         let run = button.run.clone();
-        // After this update, as what it runs may show the bar again or hide it.
         cx.defer(move |cx| run(cx));
     }
 }
@@ -403,10 +342,6 @@ impl Render for FootBar {
         let Some(shown) = shown else {
             return root;
         };
-        // GPUI draws a window only once the system reports it visible, some frames after the host
-        // shows it, so the lines come with the first frame that's seen. check.sh reads them: the
-        // second says the bar's size and the window's, which a frame drawn before the host sized
-        // the window shows apart.
         if !shown.drawn {
             match window.is_visible() {
                 true => {
@@ -437,16 +372,12 @@ impl Render for FootBar {
             }
             false => shown.layout,
         };
-        // A tiling manager can refuse the bar's window its size and give it a tile (#2900): the
-        // bar keeps its own size in it, laid out again if the tile is narrower, centred over the
-        // tile's bottom as it is over the page's.
         let root = root
             .flex()
             .flex_col()
             .items_center()
             .pt((viewport.height - layout.size.height - px(BOTTOM)).max(px(0.)));
         let tall = bar.lead.is_some();
-        // VoiceOver reads who's asking with the words.
         let bar_said = match &bar.lead {
             Some(lead) => format!("{}: {}", lead.text, bar.words),
             None => bar.words.to_string(),
@@ -461,8 +392,6 @@ impl Render for FootBar {
             .text_color(rgba(INK))
             .text_size(px(TEXT))
             .line_height(px(WORDS_LINE));
-        // Words that fit are never cut: GPUI decides where to cut by adding up each character's
-        // width without kerning, which comes out wider than the words.
         let words = match (layout.lines, layout.whole) {
             (1, true) => words.whitespace_nowrap(),
             (1, false) => words.truncate(),
@@ -509,7 +438,6 @@ impl Render for FootBar {
                     let mut placed = placed.borrow_mut();
                     if placed.get(index).is_some_and(|was| *was != Some(at)) {
                         placed[index] = Some(at);
-                        // check.sh reads this line, to click the button.
                         log!(
                             "browser: foot bar {name} at {} {} {} {}",
                             f32::from(at.origin.x).round(),
@@ -588,8 +516,6 @@ impl Render for FootBar {
                         .child(hint)
                 }))
                 .children(buttons)
-                // The popover level's rim, as the find bar's, its own layer so the border doesn't
-                // move the bar's parts.
                 .child(
                     div()
                         .absolute()

@@ -1,15 +1,5 @@
-# What setup.sh and linux/prepare.sh both do to a prepared Chromium tree. Sourced; each function
-# takes the tree's path.
-
 engine=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
-# Chromium's instructions and skills for its own contributors' agents. Ours are the repository's
-# AGENTS.md. Some are symlinks to an AGENTS.md beside them. Chrome's own `skills` folders are a
-# browser feature, not agent skills, so they stay.
-# portablelinux's setup_toolchain empties third_party/devtools-frontend/src/node_modules/esbuild/, its
-# slash and all, and puts a link to npm's global esbuild in its place. A run that stopped after it
-# left that link in the scratch tree, and the next run's rm follows it into the global module, which
-# root owns, and fails. The link alone goes, here, and setup_toolchain makes it again.
 unlink_esbuild() {
   local module=$1/third_party/devtools-frontend/src/node_modules/esbuild
   if [ -L "$module" ]; then
@@ -27,11 +17,6 @@ remove_agent_instructions() {
   rm -rf "$src/agents"
 }
 
-# ilo's icon in place of Chromium's logo in a Windows build (#1350): chrome.exe's first icon, which
-# Explorer, Task Manager and its shortcuts show, chrome.dll's IDR_MAINFRAME, which the browser
-# windows take for the taskbar's thumbnails, Alt+Tab and the title bar, and the exe's HTML and PDF
-# document icons, which the installer gives ilo's icon too. Copied only when it differs, so a kept
-# tree doesn't relink chrome.dll for nothing. icons.py reads them back from a build.
 windows_icons() {
   local theme=$1/chrome/app/theme/chromium/win name
   local ico=$engine/../app/platform/windows/package/Assets/ilo.ico
@@ -40,10 +25,6 @@ windows_icons() {
   done
 }
 
-# The same in a Linux build, whose logos are PNGs in its .pak files: IDR_PRODUCT_LOGO_128 is the
-# windows' icon, which X11 and Wayland get, and the rest are logos Chromium's own UI, notifications
-# and shortcuts show. Each is the size Chromium's file is, from ilo.ico's PNGs, its 128 the 256
-# halved, as the .ico has none (icons.py png). icons.py reads them back from a build.
 linux_icons() {
   local theme=$1/chrome/app/theme size file png
   local ico=$engine/../app/platform/windows/package/Assets/ilo.ico
@@ -66,22 +47,12 @@ LOGOS
   rm -f "$png"
 }
 
-# A platform repository that hasn't tagged a Chromium major within a few days of Stable builds on
-# ungoogled-chromium's tag with its last platform patches, and goes back to its own tag when one
-# appears. Its patches and other files that need it are rebased by ilo, in
-# engine/patches/<repository>/ laid out as in the repository, each saying in a comment at its top
-# what changed from the platform's and why; a patch's copy with no hunks is a patch left out. The directory goes when the platform tags the major; until
-# then, copies for a platform whose pin is on [chromium]'s version again are left alone.
 rebased_platform() {
   local tag
   tag=$(git config -f "$engine/pins.ini" "$1.tag") || return 1
   [ -d "$engine/patches/$1" ] && [ "${tag%%-*}" != "$(git config -f "$engine/pins.ini" chromium.version)" ]
 }
 
-# Puts a platform repository's clone on the pinned ungoogled-chromium tag, with ilo's rebased
-# copies over its patches and other files and the patches left out off its series, if ilo rebased
-# it. Safe to run again
-# on the same clone. Takes the clone's path and the repository's name.
 rebase_platform() {
   local dir=$1 name=$2 copies=$engine/patches/$2 uc_tag file
   rebased_platform "$name" || return 0
@@ -109,9 +80,6 @@ rebase_platform() {
   done
 }
 
-# What a tree prepared from a platform's tag is made from: the tag, and for a platform ilo rebased,
-# the ungoogled-chromium tag and the rebased copies too, so a change to either prepares it again.
-# Takes the repository's name and its tag.
 platform_stamp() {
   local sum
   rebased_platform "$1" || { echo "$2" && return; }
@@ -119,11 +87,6 @@ platform_stamp() {
   echo "$2 on ungoogled-chromium $(git config -f "$engine/pins.ini" ungoogled-chromium.tag), rebased $sum"
 }
 
-# Checks that a platform repository's ungoogled-chromium submodule builds the pinned tag, or a
-# later commit after it (ungoogled-chromium-macos 156.0.8078.47 builds one that fixes the tag's
-# patches), for the pinned Chromium version. A platform whose tag names another version, and that
-# ilo didn't rebase, is behind or ahead of the pins while they straddle a release, and is checked
-# against its tag alone. Takes the submodule's path and "<repository> <tag>".
 check_ungoogled() {
   local uc=$1 platform_tag=$2 version uc_tag pinned tag_version
   version=$(git config -f "$engine/pins.ini" chromium.version)
@@ -139,7 +102,6 @@ check_ungoogled() {
   uc_tag=$(git config -f "$engine/pins.ini" ungoogled-chromium.tag)
   pinned=$(git ls-remote https://github.com/ungoogled-software/ungoogled-chromium.git \
     "refs/tags/$uc_tag^{}" | cut -f1)
-  # The submodule is a shallow clone.
   git -C "$uc" fetch -q --deepen=20
   if ! git -C "$uc" merge-base --is-ancestor "$pinned" HEAD 2>/dev/null; then
     echo "$platform_tag doesn't build ungoogled-chromium $uc_tag" >&2
@@ -151,13 +113,6 @@ check_ungoogled() {
   fi
 }
 
-# Links the core into the tree as //browser_core, so the next build has every edit to it, and
-# applies our series. A copy of each patch applied is kept in the tree, in .browser_core-series, so
-# a later run on a kept tree takes out, newest first, the patches from the first one that changed
-# or left the series, and applies the series again from there. A patch already in the tree is
-# skipped, so this is safe to run again; one that neither applies cleanly nor is in the tree has
-# drifted from it. Takes the tree's path, then "mac" for the Mac's tree (series_for). In the Mac's
-# bash 3.2, which has no mapfile and calls an empty array unbound.
 apply_series() {
   local src=$1 platform=${2:-} kept=$1/.browser_core-series name patch first=0 i list
   local -a names=() applied=()
@@ -167,7 +122,6 @@ apply_series() {
   if [ -f "$kept/series" ]; then
     while read -r name; do applied+=("$name"); done <"$kept/series"
   elif ! series_fits "$src" "${names[@]}"; then
-    # A tree from before the copies were kept, with older versions of some patches in it.
     unapply_history "$src" "${names[@]}"
   fi
   while [ "$first" -lt "${#applied[@]}" ] && [ "${applied[first]}" = "${names[first]:-}" ] &&
@@ -198,9 +152,6 @@ apply_series() {
   done
 }
 
-# The series' patches for a tree on a Chromium major, in order. The mac/ section is the Mac's alone,
-# for "mac". A line ending in "<N" or ">=N" is for a tree before Chromium N, or from it: the two
-# versions of a patch whose context differs across a major, while the platforms' pins straddle it.
 series_for() {
   local major=$1 platform=${2:-} name when
   [ -n "$major" ] || { echo "series: no Chromium major for the tree" >&2 && return 1; }
@@ -216,8 +167,6 @@ series_for() {
   done < <(grep -v -e '^#' -e '^$' "$engine/series")
 }
 
-# Whether each of the series, in order, applies to the tree or is in it already, tried on a copy
-# of the files they change.
 series_fits() {
   local src=$1 name file try fits=0
   shift
@@ -237,9 +186,6 @@ series_fits() {
   return "$fits"
 }
 
-# Takes the series out of a tree that kept no copies, newest first, each in whichever of its
-# versions in the repository's history is in the tree. Needs that history: the engine's workflow
-# checks out all of it.
 unapply_history() {
   local src=$1 name rev i
   shift

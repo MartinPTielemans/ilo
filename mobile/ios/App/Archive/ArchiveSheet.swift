@@ -1,21 +1,12 @@
 import SwiftUI
 
-/// The phone's archive in a sheet from the foot, read as history is: the tabs that left today
-/// at the foot, older days above, over the field that searches them and the trash that forgets
-/// the closed ones. A tap puts a tab back in its Space and opens it. A row's swipe forgets a
-/// closed tab; for one that only waits here, still open in the account, it closes it there, as
-/// its card's close button would, and the row is the record of that.
 struct ArchiveSheet: View {
-  /// A browser that keeps no archive has none to show.
   let archive: Archive?
 
   @Environment(Browser.self) private var browser
-  /// The words in the field.
   @State private var query = ""
-  /// The row swiped aside, which shows its button. One at a time.
   @State private var swiped: ArchivedTab.ID?
   @State private var asksEverything = false
-  /// Goes up when forgetting, closing or an Undo changes the rows, which the list animates.
   @State private var changes = 0
 
   var body: some View {
@@ -38,10 +29,8 @@ struct ArchiveSheet: View {
         ) { tab in
           HistoryLabel(url: tab.url, title: tab.title, label: tab.label, when: tab.word)
         }
-        // In a row's room over the field: forgetting a tab leaves the sheet as tall as it was.
         if archive.forgotten != nil { undoChip(archive) }
         ListFoot(query: $query, prompt: "Search the archive") {
-          // There while there's a closed tab to forget: the tabs that wait here are still open.
           if archive.hasClosed {
             Button {
               asksEverything = true
@@ -84,7 +73,6 @@ struct ArchiveSheet: View {
 
   private func forget(_ tab: ArchivedTab) {
     browser.discard(tab)
-    // Forgetting says so with its Undo. A close has none: the row stays, as closed.
     guard tab.node != nil else { return }
     changes += 1
     AccessibilityNotification.Announcement("Closed").post()
@@ -92,7 +80,6 @@ struct ArchiveSheet: View {
 
   private func pick(_ tab: ArchivedTab) {
     if swiped != nil {
-      // A tap with a row swiped aside puts it back, as Mail's does.
       withAnimation(Motion.settle) { swiped = nil }
     } else {
       browser.restore(tab)
@@ -100,8 +87,6 @@ struct ArchiveSheet: View {
   }
 }
 
-/// "Archive tabs after" in Settings: the computer's choices, in the system's menu as the search
-/// engine's are.
 struct ArchiveSetting: View {
   @Environment(Browser.self) private var browser
   @Environment(\.palette) private var palette
@@ -129,27 +114,19 @@ struct ArchiveSetting: View {
           .padding(.trailing, Column.inset)
       }
       .contentShape(.rect)
-      // One thing to VoiceOver, with its choice as its value.
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Archive tabs after")
       .accessibilityValue(settings.archiveAfter.title)
     }
-    // The shortest wait at the top, as the computer lists them.
     .menuOrder(.fixed)
     .buttonStyle(RowStyle())
-    // A shorter wait takes the tabs that have waited that long already, as the computer's does,
-    // and a longer one brings back those that haven't.
     .onChange(of: settings.archiveAfter) {
       Task { await browser.archiveUnseen() }
     }
   }
 }
 
-/// The note over the dock the first time tabs leave the Spaces for the archive by themselves: how
-/// many, and the way to them. It shows once, until it's followed or put away.
 struct ArchiveNote: View {
-  /// The list is about to come up: the Space's field lets go of the keyboard, which would
-  /// leave the list three rows.
   let view: () -> Void
 
   @Environment(Browser.self) private var browser
@@ -187,7 +164,6 @@ struct ArchiveNote: View {
       .chipGlass()
       .padding(.bottom, Dock.gap)
       .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-      // Glass never fades: the chip is there or it isn't, and the dots settle where it was.
       .transition(.identity)
     }
   }

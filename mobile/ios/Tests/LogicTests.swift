@@ -183,7 +183,6 @@ import Testing
   @Test func `a word that isn't on the list is named`() {
     #expect(RecoveryEntry("act zebra zone").unknown(lookup) == "zebra")
     #expect(RecoveryEntry("act xq").unknown(lookup) == "xq")
-    // Still the start of a word, so not wrong yet.
     #expect(RecoveryEntry("act zo").unknown(lookup) == nil)
     #expect(RecoveryEntry("act zo ").unknown(lookup) == "zo")
   }
@@ -218,7 +217,6 @@ import Testing
   }
 
   @Test func `a launch argument's no, which comes as a word, turns a switch off`() {
-    // What `-keyboardOnLaunch NO` puts in the defaults a launch reads.
     defaults.set("NO", forKey: "keyboardOnLaunch")
     defaults.set("YES", forKey: "swipeAnywhere")
     let launched = Settings(defaults: defaults)
@@ -263,7 +261,6 @@ import Testing
 @Suite struct NavigationWritesTests {
   private let page = URL(string: "https://www.example.org/news")!
 
-  /// A navigation WebKit loads: its first request, the server's redirects, the page, its title.
   private func load(
     _ writes: inout NavigationWrites, _ cause: NavigationWrites.Cause, redirects: Int = 0, title: String = "News"
   ) -> [NavigationWrites.Write] {
@@ -283,7 +280,6 @@ import Testing
     var writes = NavigationWrites()
     writes.own()
     #expect(load(&writes, .other, redirects: 2).isEmpty)
-    // Its title changing later, as an unread count does, writes nothing either.
     #expect(writes.settle(url: page, title: "(1) News", finished: false) == nil)
   }
 
@@ -316,7 +312,6 @@ import Testing
 
     writes.touch()
     #expect(load(&writes, .other).count == 1)
-    // The touch was the last page's.
     #expect(load(&writes, .other).isEmpty)
   }
 
@@ -348,7 +343,6 @@ import Testing
     writes.ask(.link)
     writes.start()
     writes.commit()
-    // The next one is on its way before the first had a title.
     writes.ask(.link)
     writes.start()
     #expect(writes.settle(url: page, title: "First", finished: false) == nil)
@@ -379,7 +373,6 @@ import Testing
 }
 
 @Suite struct FaviconsTests {
-  /// A 32-pixel mark: a disc of one colour, on nothing or on a ground.
   private func mark(disc: CGFloat, ground: CGFloat?) -> CGImage {
     let context = CGContext(
       data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(),
@@ -393,7 +386,6 @@ import Testing
     return context.makeImage()!
   }
 
-  /// How solid the pixel in the middle of the top edge is, outside the disc.
   private func edge(of image: CGImage) -> UInt8 {
     let context = CGContext(
       data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(),

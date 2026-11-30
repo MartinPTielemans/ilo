@@ -13,7 +13,6 @@
 namespace browser_core {
 namespace {
 
-// Writes a profile folder |name| in |folder| whose Preferences hold |json|.
 void WriteProfile(const base::FilePath& folder, const char* name, const std::string& json) {
   const base::FilePath profile = folder.AppendASCII(name);
   ASSERT_TRUE(base::CreateDirectory(profile));
@@ -28,7 +27,6 @@ TEST(SystemStoresTest, ProfilesOnDiskNameTheirStores) {
   WriteProfile(folder.GetPath(), "Profile 1", R"({"browser_core": {"system_engine": {}}})");
   WriteProfile(folder.GetPath(), "Profile 2",
                R"({"browser_core": {"system_engine": {"store": "b"}}})");
-  // Not a profile's Preferences: a folder without, and a file that isn't JSON.
   ASSERT_TRUE(base::CreateDirectory(folder.GetPath().AppendASCII("Crashpad")));
   WriteProfile(folder.GetPath(), "Profile 3", "{");
   EXPECT_EQ(StoresNamedOnDisk(folder.GetPath()), (std::set<std::string>{"a", "b"}));
@@ -43,7 +41,6 @@ TEST(SystemStoresTest, AFolderRemovedByHandTakesItsStoresName) {
                R"({"browser_core": {"system_engine": {"store": "old"}}})");
   const std::vector<std::string> given = {"old"};
   EXPECT_TRUE(StoresUnnamed(given, StoresNamedOnDisk(folder.GetPath())).empty());
-  // The user removes the profile's folder, and a profile made at its path names a new store.
   ASSERT_TRUE(base::DeletePathRecursively(folder.GetPath().AppendASCII("Default")));
   WriteProfile(folder.GetPath(), "Default",
                R"({"browser_core": {"system_engine": {"store": "new"}}})");
@@ -51,7 +48,6 @@ TEST(SystemStoresTest, AFolderRemovedByHandTakesItsStoresName) {
             std::vector<std::string>{"old"});
 }
 
-// A data folder's own Local State, which lists the stores its profiles were given.
 class LocalState : public TestingPrefServiceSimple {
  public:
   LocalState() { RegisterGivenStores(registry()); }
@@ -66,22 +62,17 @@ TEST(SystemStoresTest, AFolderMovedAsideKeepsItsStoresFromACleanOneAtItsPath) {
   WriteProfile(folder, "Profile 1", R"({"browser_core": {"system_engine": {"store": "b"}}})");
   LocalState old_state;
   SetGivenStores(old_state, {"a", "b"});
-  // The user moves the data folder aside, its Local State with it, and the app starts a clean
-  // one at its path: its list is empty, so its first launch deletes none of the other's stores.
   ASSERT_TRUE(base::Move(folder, aside));
   LocalState clean_state;
   WriteProfile(folder, "Default", R"({"browser_core": {"system_engine": {}}})");
   EXPECT_TRUE(GivenStores(clean_state).empty());
   EXPECT_TRUE(StoresUnnamed(GivenStores(clean_state), StoresNamedOnDisk(folder)).empty());
-  // Put back, its profiles name every store its list holds, and none is deleted.
   ASSERT_TRUE(base::DeletePathRecursively(folder));
   ASSERT_TRUE(base::Move(aside, folder));
   EXPECT_EQ(GivenStores(old_state), (std::vector<std::string>{"a", "b"}));
   EXPECT_TRUE(StoresUnnamed(GivenStores(old_state), StoresNamedOnDisk(folder)).empty());
 }
 
-// A data folder removed whole takes its list: its stores are left, unreachable, rather than a
-// list outside it deleting a moved-aside folder's.
 TEST(SystemStoresTest, AWholeDataFolderRemovedTakesItsList) {
   base::ScopedTempDir parent;
   ASSERT_TRUE(parent.CreateUniqueTempDir());
@@ -91,7 +82,6 @@ TEST(SystemStoresTest, AWholeDataFolderRemovedTakesItsList) {
   EXPECT_TRUE(StoresUnnamed(GivenStores(clean_state), StoresNamedOnDisk(folder)).empty());
 }
 
-// The old ids of a data folder's profiles: Default and Profile 1 to 3, as Local State counts 4.
 class OldStoresTest : public testing::Test {
  protected:
   const base::FilePath folder{FILE_PATH_LITERAL("/Users/a/Library/Application Support/ilo")};
@@ -105,7 +95,6 @@ class OldStoresTest : public testing::Test {
 };
 
 TEST_F(OldStoresTest, IdsAreTheOnesAnOldVersionGave) {
-  // StoreIdFor's before #2664, worked out apart from it: the SHA-1 of the path, as version 5.
   EXPECT_EQ(OldStoreIdFor(base::FilePath(
                 FILE_PATH_LITERAL("/Users/a/Library/Application Support/ilo/Default"))),
             "c1186153-1520-5a7b-beca-0bcc5edb8688");
@@ -117,13 +106,11 @@ TEST_F(OldStoresTest, IdsAreTheOnesAnOldVersionGave) {
   EXPECT_EQ(OldProfilePaths(folder, 1), std::vector<base::FilePath>{folder.AppendASCII("Default")});
 }
 
-// Rule 1: only a store on disk is asked for.
 TEST_F(OldStoresTest, AStoreNotListedIsntDeleted) {
   EXPECT_TRUE(Gone({}).empty());
   EXPECT_EQ(Gone({Old("Profile 2")}), std::vector<std::string>{Old("Profile 2")});
 }
 
-// Rule 2: only an old id of this folder's own profiles, up to Local State's count.
 TEST_F(OldStoresTest, OnlyThisFoldersOldIdsGo) {
   const std::string other =
       OldStoreIdFor(base::FilePath(FILE_PATH_LITERAL("/Users/a/ilo-dev")).AppendASCII("Profile 1"));
@@ -133,26 +120,21 @@ TEST_F(OldStoresTest, OnlyThisFoldersOldIdsGo) {
   EXPECT_TRUE(OldStoresUnnamed({Old("Profile 1")}, folder, 1, {}, {}).empty());
 }
 
-// Rule 3: a store a profile names stays.
 TEST_F(OldStoresTest, ANamedStoreStays) {
   EXPECT_EQ(Gone({Old("Profile 1"), Old("Profile 2")}, {Old("Profile 1")}),
             std::vector<std::string>{Old("Profile 2")});
 }
 
-// Rule 4: a store whose path has a profile folder stays, even named by nothing, as a profile from
-// before #2664 whose Preferences were never written.
 TEST_F(OldStoresTest, AStoreWhosePathHasAFolderStays) {
   EXPECT_EQ(Gone({Old("Default"), Old("Profile 1")}, {}, {folder.AppendASCII("Default")}),
             std::vector<std::string>{Old("Profile 1")});
 }
 
-// A new data folder never had an old store, so it's marked and never swept: a folder set aside
-// and put back later keeps the stores of its profiles the new one hasn't.
 TEST(OldStoresSweepTest, ANewDataFolderIsMarkedWithoutASweep) {
-  EXPECT_EQ(OldStoresFor(/*new_local_state=*/true, /*swept=*/false), OldStores::kMark);
+  EXPECT_EQ(OldStoresFor(true, false), OldStores::kMark);
   EXPECT_EQ(OldStoresFor(false, true), OldStores::kNothing);
   EXPECT_EQ(OldStoresFor(false, false), OldStores::kSweep);
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

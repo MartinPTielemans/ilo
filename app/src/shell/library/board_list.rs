@@ -1,8 +1,3 @@
-//! Library › Boards (#3073): the window's profile's Boards, the last changed first, each opening
-//! from its row, and Delete taking one aside, where ⌘Z brings it back from. The disk is read and
-//! changed off the main thread (crate::boards), and no log line carries what a Board holds or is
-//! named: its id is random, and the only thing of it a line names.
-
 use std::path::PathBuf;
 
 use gpui::{
@@ -20,15 +15,11 @@ use crate::boards;
 use crate::menu::Look;
 
 impl Shell {
-    /// The window's profile and the folder it keeps its Boards' in; none in a private window,
-    /// which keeps no Boards.
     fn boards_profile(&self) -> Option<(u64, PathBuf)> {
         let profile = self.learning_profile()?;
         Some((profile, self.browser.profile_folder(profile)?))
     }
 
-    /// Reads the window's profile's Boards off the main thread, and lists them again if they
-    /// changed. A read asked for after it keeps its own list rather than this one's.
     pub(super) fn read_boards(&mut self, cx: &mut Context<Self>) {
         let Some((_, folder)) = self.boards_profile() else {
             self.board_list.clear();
@@ -44,7 +35,6 @@ impl Shell {
                     if shell.boards_asked != asked || listed == shell.board_list {
                         return;
                     }
-                    // check/board.sh reads this line.
                     log!("browser: library boards {}", listed.len());
                     shell.board_list = listed;
                     if shell.section == Section::Boards {
@@ -56,7 +46,6 @@ impl Shell {
         .detach();
     }
 
-    /// The window's tabs that show Board `id`, or are pinned at it, in the order they opened.
     pub(super) fn board_tabs(&self, id: &str) -> Vec<u64> {
         let mut tabs: Vec<u64> = (self.tabs.iter())
             .filter(|(tab, each)| {
@@ -69,16 +58,12 @@ impl Shell {
         tabs
     }
 
-    /// A Board's row: its picture, else the Board glyph, beside its name over when it changed. A
-    /// click opens it; a right-click opens its menu.
     pub(super) fn board_item(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let (Some(library), Some(board)) = (&self.library, self.board_list.get(index)) else {
             return div().into_any_element();
         };
         let when = history_when(board.changed, library.starts, crate::clock::twelve_hour());
         let picture = match &board.thumb {
-            // On the Board's paper in the window's look, as the page saves its picture with no
-            // ground, so it shows in either look whichever it was taken in.
             Some(thumb) => div()
                 .size(px(FAVICON_SIZE))
                 .bg(gpui::rgb(match self.palette.tone {
@@ -141,16 +126,12 @@ impl Shell {
             .into_any_element()
     }
 
-    /// Shows Board `id`, as a click on its row in Library › Boards does: capture's toast's Open.
     pub fn open_board(&mut self, id: &str, cx: &mut Context<Self>) {
         self.open_listed_board(id, cx);
     }
 
-    /// A click on a Board's row shows the window's tab of it, if it has one, and otherwise opens
-    /// it in a new tab named as its row was.
     pub(super) fn open_listed_board(&mut self, id: &str, cx: &mut Context<Self>) {
         let open = self.board_tabs(id).first().copied();
-        // check/board.sh reads this line.
         log!(
             "browser: library board {id} {}",
             if open.is_some() { "shown" } else { "opened" }
@@ -167,7 +148,6 @@ impl Shell {
         self.set_library(false, cx);
     }
 
-    /// Opens Board `id` in a new tab, named `name` as its row is, unless that's the product's.
     fn open_board_tab(&mut self, id: &str, name: Option<String>, cx: &mut Context<Self>) {
         let tab = self.browser.open_at(&[boards::url(id)], false, 0, 0, cx);
         if let Some(name) = name.filter(|name| tab != 0 && name != "Board") {
@@ -175,10 +155,6 @@ impl Shell {
         }
     }
 
-    /// Duplicate, on a Board's row or from the bar over its tab: a copy of Board `id`, with its
-    /// cards and pictures, opens in a new tab named as its row once it's whole on disk, and the
-    /// Library closes as on Open. It isn't a ⌘Z step: Delete on the copy is the way out, and says
-    /// what it does.
     pub(in crate::shell) fn duplicate_board(&mut self, id: String, cx: &mut Context<Self>) {
         let Some((_, folder)) = self.boards_profile() else {
             return;
@@ -193,7 +169,6 @@ impl Shell {
             shell
                 .update(cx, |shell, cx| match made {
                     Ok(name) => {
-                        // check/board.sh reads this line.
                         log!("browser: board {id} duplicated as {copy}");
                         shell.open_board_tab(&copy, Some(name), cx);
                         shell.set_library(false, cx);
@@ -206,7 +181,6 @@ impl Shell {
         .detach();
     }
 
-    /// A Board's menu in Library › Boards: Open, Duplicate, and Delete, which ⌘Z takes back.
     pub(super) fn board_menu(
         &mut self,
         id: String,
@@ -242,7 +216,6 @@ impl Shell {
         );
     }
 
-    /// Delete on a Board's row: a step of the window's ⌘Z history, as Delete Folder is.
     pub(super) fn delete_board(&mut self, id: String, cx: &mut Context<Self>) {
         let Some((profile, _)) = self.boards_profile() else {
             return;
@@ -251,9 +224,6 @@ impl Shell {
         self.keep(What::DELETE_BOARD, edit, cx);
     }
 
-    /// Takes Board `id` of `profile` out of the list, into the folder ⌘Z brings it back from,
-    /// off the main thread, and closes the window's tabs of it, whose page would find nothing.
-    /// The step that brings it all back.
     pub(in crate::shell) fn take_board(
         &mut self,
         profile: u64,
@@ -261,10 +231,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<Edit> {
         let folder = self.browser.profile_folder(profile)?;
-        // check/board.sh reads this line.
         log!("browser: board {id} deleted");
-        // A pinned row is removed, as its remove button does; a Today tab closes. A split's pane
-        // that went with its row is no longer there.
         let tabs: Vec<Edit> = (self.board_tabs(&id).into_iter())
             .filter_map(|tab| {
                 self.spot_of(tab)?;
@@ -294,8 +261,6 @@ impl Shell {
         Some(Edit::RestoreBoard { profile, id, tabs })
     }
 
-    /// ⌘Z on a Delete: the Board's folder comes back off the main thread, and only then its tabs,
-    /// the last closed first, so their pages find it.
     pub(in crate::shell) fn restore_board(
         &mut self,
         profile: u64,
@@ -306,7 +271,6 @@ impl Shell {
         let Some(folder) = self.browser.profile_folder(profile) else {
             return;
         };
-        // check/board.sh reads this line.
         log!("browser: board {id} restored");
         let restored = cx.background_spawn({
             let id = id.clone();
@@ -329,8 +293,6 @@ impl Shell {
         .detach();
     }
 
-    /// A Board's row renamed keeps its name in the Board's folder, for Library › Boards, off the
-    /// main thread.
     pub(in crate::shell) fn keep_board_name(
         &mut self,
         tab: u64,

@@ -1,61 +1,7 @@
 # check.sh runs this at 740, only when named.
-# The parity gate a native ad block engine has to pass before it takes uBlock Origin's place
-# (#2111), run with uBlock Origin, or with the browser's own engine where engine is native, as
-# adblock-native's is. In a new profile, once its lists block, each site in check/adblock-sites.txt
-# opens in one tab. For each,
-# the run gives the time from Return in the command bar to the page's load, the requests it made,
-# and those blocked or answered with a stand-in, with their hosts, which DevTools records (check/
-# cdp.py), as it sees what an extension's webRequest blocks where the net log doesn't. It
-# captures the window 8 s after the load, to show the ads that got through. After the last, it gives
-# the memory of every process of the browser's (check/usage.py), and off the Mac the most the
-# browser's process took, where the native engine runs, and uBlock Origin's. Where engine is off,
-# as adblock-cost's second pass is, Settings' Block ads and trackers is turned off before the
-# first site, and the probe waits for the ad script to load rather than be blocked. With
-# ADBLOCK_PARITY_BASELINE naming the sites.tsv an earlier run left, it fails where this run is worse:
-#   - a site that loaded there and doesn't here;
-#   - a host blocked on a site there that this run let through on that site. Where the baseline
-#     both blocked and let through a host's requests on the site, the host alone can't say, so
-#     its blocked addresses, host and path, are held to this run's instead (#2111);
-#   - 3 or more elements' selectors on a site, or 10 in the run, whose every element the baseline's
-#     run hid and some of which this run shows, as an ad's box the engine's hiding missed. Each
-#     selector is an element's tag, id and classes, read 8 s after the load (cdp.py's hidden), and
-#     doesn't count where the baseline's page hid it itself, by no rule of its blocker's style
-#     sheet, as a video player its controls before it plays (#3268);
-#   - a site this run breaks, or a wall uBlock Origin kept away: text under half the baseline's,
-#     where two loads of a page with the same engine differ by a seventh at most, or 70% of the
-#     viewport covered by an element fixed in place, a wall or a modal, where the baseline's page
-#     had nothing as large. A site's own banner covers half at most, in every run so far; a wall
-#     73% to all of it, as it draws in.
-#     Both are read 8 s after the load (cdp.py's content), and the table says them, with the
-#     page's pictures, which vary too much between loads to hold a run to, a site's count from 4
-#     to 38. A watch page's text is as far as its player and comments got, so the video says
-#     whether it works;
-#   - fewer than 45 of the sites compared, as bot checks stood in or the baseline's table has no
-#     row for them: a run that compared too few says nothing of the engine (#2111).
-# A host or address neither run requested counts for neither, as the ads a site serves change from
-# load to load. A site that's still Cloudflare's bot check 8 s after it loads gets one more go. If
-# the check still stands in either run, DataDome's captcha loaded over the page, the site sent
-# the run on to Google's unusual-traffic page, or the site's own wall stood in, a page that shows
-# under 500 characters and at most one picture and loaded Turnstile's widget, which the run's
-# blocker let through (#3383), the site isn't compared. The result names it and what stood in, as
-# a bot check has no ads to block, and where only one of the two runs got a bot check, which. A
-# Turnstile check is told by how little the page shows, as a page the blocker broke would be, so
-# one in this run alone fails it, and a widget the blocker blocked makes none. On a YouTube watch
-# page the run reads the player from the load on, to say whether an ad showed before the video
-# played 5 s, and it fails where the baseline's played with no ad and this run's showed one or
-# didn't play. It needs the network and the sites, so it runs only when named:
-# ./check.sh adblock-parity.
-# Both engines block with one copy of each list, downloaded once by the baseline's run, or with
-# ADBLOCK_PARITY_LISTS naming the lists/ another run left, that copy: a Check dispatched with
-# lists_from takes an earlier run's, so the three OSes' runs block with one snapshot (#2111).
-# It leaves adblock-parity/sites.tsv, a capture a site, the requests recorded, in hidden/ what
-# each site hid, and in lists/ the lists it blocked with, which a run with uBlock Origin copies
-# beside its table for the next to compare.
 engine=${engine:-ublock}
 
 serve
-# The probe's title says whether Google's ad script loaded, was blocked, or was blocked by uBlock
-# Origin's stand-in, whose adsbygoogle.push does nothing, as adblock-live's does.
 printf '%s' '<title>loading</title>
 <script>
 function loaded() {
@@ -79,19 +25,12 @@ ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
 scratch=$(mktemp -d)
 engine_switch=
 case $engine in ublock | off) ;; *) engine_switch=--ad-block-engine=$engine ;; esac
-# Both engines block with the same copy of each list, or a list's authors' edits between the two
-# runs read as one engine's miss: foxnews let rockspreading.com through on the Mac, which only that
-# day's EasyPrivacy named (#2111). The baseline's run downloads each list it starts with once, into
-# lists/ beside its table, and a run held to it takes those: uBlock Origin from the check's server,
-# through --ad-block-lists, and the browser's own engine as the copies it downloaded itself, too
-# new to download again.
 if [ -d "$app/ublock" ]; then
   ublock="$app/ublock"
 else
   ublock="$(echo "$app"/Contents/Frameworks/*Framework.framework)/Resources/ublock"
 fi
 lists="$dir/lists"
-# Lists named and not there fail the run: a download in their place would be another snapshot.
 held_lists=${ADBLOCK_PARITY_LISTS:-}
 [ -z "$held_lists" ] || [ -s "$held_lists/snapshot.txt" ] ||
   fail "ADBLOCK_PARITY_LISTS names no lists another run left: no $held_lists/snapshot.txt"
@@ -157,35 +96,26 @@ json.dump(assets, sys.stdout, indent=1)
 PY
 for list in $(sed 1d "$lists/snapshot.txt"); do
   cp "$lists/$list.txt" "$out/site/parity-lists/"
-  # Copied now, so younger than any list's updateAfter: the core's update finds none due.
   cp "$lists/$list.txt" "$dir/profile/Ad Blocking/Lists/"
 done
-# Its own switch: a set engine_switch is what says this run asked for an engine of the browser's.
 lists_switch="--ad-block-lists=${site}parity-lists/assets.json"
-# A site's ask to show notifications or the like would hold the keyboard from the next ⌘L, so
-# Chrome answers each with no; without uBlock Origin's lists, sites' scripts ask (nypost.com).
 start_with_cdp "${site}parity.html" "$PWD/$dir/profile" /parity.html --deny-permission-prompts $engine_switch "$lists_switch"
 await_load
 tab=$(today | cut -d' ' -f1)
 await "^browser: title $tab ad script " || fail "the probe didn't say whether the ad script loaded"
 send click $page_point
 if [ "$active" != 1 ]; then
-  # Quits before cdp.py's pipe closes: the browser ends by itself as the pipe goes, and a quit
-  # asked then finds it ending, which the Mac answers with an error (#3870).
   quit
   exec 5>&-
   echo "skip: adblock-parity. Browser wasn't the active app, so the page didn't get its keys."
   exit 0
 fi
 if [ "$engine" = off ]; then
-  # Off everywhere, as Settings › Privacy's Ad Blocking switch turns it off, and the probe's ad
-  # script loads.
   send menu Settings…
   expect '^browser: settings shown ' "Settings… didn't show Settings"
   send clickkey $(drawn "toolbar Privacy")
   expect '^browser: settings tab Privacy$' "a click on Privacy didn't show its section"
   settings_drew Privacy
-  # Ad Blocking is under Privacy's own rows: in_sight scrolls it up, from this show's frame.
   in_sight "switch ad blocking" '^browser: settings drew Privacy$' ||
     fail "Settings didn't draw Block ads and trackers' switch"
   send clickkey $at
@@ -196,8 +126,6 @@ if [ "$engine" = off ]; then
   send key r cmd
   expect "^browser: title $tab ad script loaded\$" "turned off in Settings, the probe's ad script didn't load"
 fi
-# A new profile's lists block once they're compiled, so the probe reloads until they do, for up to
-# 120 s, as adblock-live's does.
 since=$(date +%s)
 while [ "$engine" != off ] && ! grep -q "^browser: title $tab ad script blocked" "$log"; do
   [ $(($(date +%s) - since)) -lt 120 ] || fail "the lists didn't block Google's ad script within 120 s"
@@ -208,8 +136,6 @@ while [ "$engine" != off ] && ! grep -q "^browser: title $tab ad script blocked"
     sleep 0.1
   done
 done
-# A build without the engine --ad-block-engine names (#2116) blocks with uBlock Origin, so the run
-# would compare uBlock Origin with itself, where live sites alone make it look worse (#2284).
 engine_log='^browser: ad block engine \(loaded\|compiled\) in '
 if [ -n "$engine_switch" ] && ! grep -q "$engine_log" "$log"; then
   quit
@@ -226,9 +152,6 @@ for _ in $(seq 100); do
 done
 grep -q '^cdp: recording requests' "$cdp_log" ||
   fail "DevTools didn't record the requests: cdp.py said $(tail -1 "$cdp_log")"
-# What the ad blocker hides on the page now, in $hides, a file a site, as cdp.py's hidden writes
-# it; and, where the baseline's run left its own beside its table, the selectors it hid that match
-# shown elements now.
 hides="$dir/hidden"
 mkdir -p "$hides"
 before_hides=
@@ -240,13 +163,8 @@ look_hidden() {
   [ ! -s "$before_hides/$name" ] || before=" $(app_path "$before_hides/$name")"
   asked=$(grep -c '^cdp: hidden ' "$cdp_log" || true)
   echo "hidden $(app_path "$PWD/$hides/$name")$before" >&5
-  # Telling the blocker's hiding from the page's asks DevTools about elements, a few at a time,
-  # until each is told or 40 s have gone, and its last few may take 4 s more.
   for _ in $(seq 600); do
     if [ "$(grep -c '^cdp: hidden ' "$cdp_log" || true)" -gt "$asked" ]; then
-      # Where the 40 s ended first, so a site drifting over it shows before it turns a run red,
-      # and where the page removed elements before they were told apart. Either way they count as
-      # the blocker's.
       set -- "$1" $(grep '^cdp: hidden ' "$cdp_log" | tail -1 |
         sed -n 's/.* untold \([0-9]*\) \([0-9]*\) gone \([0-9]*\) in .*/\1 \2 \3/p')
       if [ $# = 4 ] && [ "$2" != 0 ]; then
@@ -265,8 +183,6 @@ look_hidden() {
   done
   fail "cdp.py didn't say what $1 hid: it said $(tail -1 "$cdp_log")"
 }
-# What cdp.py says of the first video in the page at an address starting with $1: its seconds
-# played, playing or paused, ad or no-ad, and refused or -, or none.
 video() {
   asked=$(grep -c '^cdp: video ' "$cdp_log" || true)
   echo "video $1" >&5
@@ -276,9 +192,6 @@ video() {
   done
   grep '^cdp: video ' "$cdp_log" | tail -1 | cut -d' ' -f3-
 }
-# A site's line in $contents: the site, then what cdp.py's content says the page shows 8 s after its
-# load: its text's characters, its pictures, and the percent of the viewport something fixed in
-# place covers.
 contents="$dir/contents.txt"
 : > "$contents"
 look_content() {
@@ -292,24 +205,11 @@ look_content() {
     fail "cdp.py didn't say what $1 shows: it said $(tail -1 "$cdp_log")"
   echo "$1 $(grep '^cdp: content ' "$cdp_log" | tail -1 | cut -d' ' -f3-)" >> "$contents"
 }
-# A watch page's line in $videos: the site, "ad" if its player showed an ad or "no-ad", the
-# seconds its video played, or none for no video, as YouTube's bot check has none, then what got
-# it playing. An ad plays before the video does, so the player is read each half second from the
-# load until the video has played 5 s, or for 30 s. Chrome lets a page start a video with sound
-# only once the user has acted on it, so a video whose start Chrome refused, as YouTube's player
-# says, gets k, YouTube's play key, once, as a user's press of play, and so does a cued video,
-# which waits for that press (#3272). Before the player has asked to play, the key would start the
-# video, and the player's own start would then pause it. What got it playing is "refused" or
-# "cued", which got the press, or else the player's state when last read, as cdp.py says it,
-# with why that reading wasn't pressed: only printed, as nothing compares it (#3272).
 videos="$dir/videos.txt"
 : > "$videos"
 watch_video() {
-  # Not site, the check's server, which a later pass in the same shell builds its pages on.
   watched=$1 ad=no-ad played=none met= state=- why= since=$(date +%s)
   while [ $(($(date +%s) - since)) -lt 30 ]; do
-    # The seconds, playing or paused, ad or no-ad, then refused, cued or the player's state, and
-    # after a state why it isn't refused.
     set -- $(video https://www.youtube.com/watch)
     if [ $# -ge 4 ]; then
       state=$4
@@ -334,12 +234,8 @@ watch_video() {
   if [ -n "$met" ]; then why=; fi
   echo "$watched $ad $played ${met:-$state} $why" >> "$videos"
 }
-# Each site: when Return went, in ms since the epoch, then the site, then the load's time and what
-# loaded, or "none" for a load that didn't come within 45 s, then "bot-check" where Cloudflare's
-# check stood in for the page.
 : > "$starts"
 n=0
-# The sites come on fd 4, as the steps' commands may read their standard input.
 while read -r url <&4; do
   case $url in '' | '#'*) continue ;; esac
   n=$((n + 1))
@@ -360,19 +256,10 @@ while read -r url <&4; do
       kill -0 "$pid" 2> /dev/null || gone
       sleep 0.1
     done
-    # adblock-cost, which has no time for it, gives no site the look a watch page gets.
     case $url in
       https://www.youtube.com/watch*) [ -n "${ADBLOCK_PARITY_NO_CAPTURE:-}" ] || watch_video "$url" ;;
     esac
-    # Ads load after the page does, from its scripts. adblock-cost, whose two passes have to fit a
-    # run's 20 minutes on Windows' Check, needs no pictures, so it waits only after the last site,
-    # and gives a bot check no second go.
     [ -n "${ADBLOCK_PARITY_NO_CAPTURE:-}" ] || sleep 8
-    # A page can send itself on once it has loaded, as dailymail.co.uk does to dailymail.com,
-    # which then loads itself again (#3309). DevTools asked about the page meanwhile waits on the
-    # page being replaced, and the next site would take its last load for its own. So the site's
-    # page is the one its tab ends on: a tab loading again is waited on to its last load, within
-    # the same 45 s from Return. The load's time stays the first's, the one the user waited on.
     if [ "$loaded" != none ] && [ -z "${ADBLOCK_PARITY_NO_CAPTURE:-}" ]; then
       while sed -n "/^browser: drive $step: /,\$p" "$log" | grep "^browser: page $tab " | tail -1 |
         grep -q ' loading 1 '; do
@@ -385,8 +272,6 @@ while read -r url <&4; do
       line=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep "^browser: loaded $tab " | tail -1)
       loaded="${loaded%% *} ${line#browser: loaded $tab }"
     fi
-    # The tab's title now: its last line, as the browser logs a title only when it changes, so a
-    # second go to the same check logs none.
     title=$(grep "^browser: title $tab " "$log" | tail -1)
     case ${title#browser: title $tab } in
       'Just a moment'*) bot=" bot-check" ;;
@@ -394,7 +279,6 @@ while read -r url <&4; do
     esac
     [ -n "$bot" ] && [ -z "${ADBLOCK_PARITY_NO_CAPTURE:-}" ] || break
   done
-  # The requests of both goes are the site's, from the first's Return on.
   echo "$first $url $loaded$bot" >> "$starts"
   [ -n "${ADBLOCK_PARITY_NO_CAPTURE:-}" ] && continue
   look_hidden "$url"
@@ -409,8 +293,6 @@ python3 -I check/usage.py snap "$procs" "$dir/memory.json" kinds || fail "the br
 summed=$(python3 -I check/usage.py memory "$dir/memory.json")
 memory=". Its processes held ${summed% *} MiB, ${summed#* } processes ($(python3 -I check/usage.py kinds "$dir/memory.json"))"
 echo "${summed% *}" > "$dir/memory.txt"
-# The most the browser's process and uBlock Origin's took, from the same snapshot, which finds
-# them by their own ids on each OS: Windows' Get-Process takes no id the shell gives (#3315).
 if ! [ "$(uname)" = Darwin ]; then
   peak=$(python3 -I check/usage.py peak "$dir/memory.json" browser)
   if [ -n "$peak" ]; then
@@ -418,7 +300,6 @@ if ! [ "$(uname)" = Darwin ]; then
   else
     memory="$memory; the browser's process's peak wasn't read"
   fi
-  # An extension's process is uBlock Origin's only in its own pass.
   owner="an extension's"
   [ "$engine" != ublock ] || owner="uBlock Origin's"
   peak=$(python3 -I check/usage.py peak "$dir/memory.json" extension)
@@ -428,10 +309,7 @@ quit
 exec 5>&-
 rm -rf "$scratch"
 [ -s "$requests" ] || fail "DevTools recorded no requests"
-# What's wrong, if anything, as a here-document in a command substitution trips the Mac's bash 3.2.
 result="$dir/result.txt"
-# Whether each site's hidden elements were read: not under ADBLOCK_PARITY_NO_CAPTURE, as
-# adblock-cost's passes skip the look with the pictures (#3928).
 looked=1
 [ -z "${ADBLOCK_PARITY_NO_CAPTURE:-}" ] || looked=
 python3 -I - "$requests" "$starts" "$videos" "$hides" "$contents" "$dir/sites.tsv" "${ADBLOCK_PARITY_BASELINE:-}" "$looked" > "$result" << 'PY' || fail "$(cat "$result")"
@@ -759,8 +637,6 @@ if worse:
     sys.exit(1)
 PY
 echo "$run: $(cat "$result")$memory. Per site: $dir/sites.tsv"
-# uBlock Origin's, for adblock-native's to compare with in the same check, or a later one that
-# names it in ADBLOCK_PARITY_BASELINE.
 if [ "$engine" = ublock ]; then
   cp "$dir/sites.tsv" build/adblock-parity-sites.tsv
   rm -rf build/adblock-parity-hidden build/adblock-parity-lists

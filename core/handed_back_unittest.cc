@@ -16,7 +16,6 @@ namespace {
 
 using Rows = std::vector<bc_id>;
 
-// What the core keeps of a tab as it's given (handed::Leaving).
 struct Left {
   Space::Node node;
   Rows split;
@@ -24,11 +23,8 @@ struct Left {
   bc_id today_folder = 0;
 };
 
-// Space alone, with what it asks of the rest of the core as space_unittest.cc stubs it.
 class HandedBackTest : public testing::Test {
  protected:
-  // In Work: a pinned tab, then the folder Docs with a tab, the folder Notes holding a split view,
-  // and a tab, then a pinned tab. Three Today tabs, the lower two in a split view.
   void SetUp() override {
     work_ = Space::Create("Work");
     work_->AddPinned(1, 0, 0, Url(1));
@@ -50,7 +46,6 @@ class HandedBackTest : public testing::Test {
 
   void TearDown() override { Space::Delete(work_->id()); }
 
-  // |tab| leaves Work as a given tab does: what's kept of it, and then out of the Space.
   Left Give(bc_id tab) {
     Left left{.node = *work_->NodeOf(tab),
               .split = work_->Panes(tab),
@@ -63,14 +58,11 @@ class HandedBackTest : public testing::Test {
     return left;
   }
 
-  // |tab| comes back to Work as a returned tab does: at the top of Today, then put back.
   void Return(bc_id tab, const Left& left) {
     work_->AddAt(tab, 0);
     Put(*work_, tab, left.node, left.split, left.pin, left.today_folder);
   }
 
-  // Four more Today tabs under the split view, the upper three in the today's folder Trip, which
-  // is returned.
   bc_id AddTrip() {
     for (bc_id tab : {21, 22, 23, 24}) {
       work_->AddAt(tab, SIZE_MAX);
@@ -81,13 +73,10 @@ class HandedBackTest : public testing::Test {
     return trip;
   }
 
-  // What the session saves of Work's Today tabs while |tab| is away with |left|.
   Today SavedToday(bc_id tab, const Left& left) const {
     return TodayWith(*work_, {{.tab = tab, .node = left.node, .folder = left.today_folder}});
   }
 
-  // The rows |saved| has in |folder|, which must be one unbroken run: a launch brings back only a
-  // today's folder whose tabs come back together.
   Rows RunOf(const Today& saved, bc_id folder) const {
     Rows in;
     std::vector<size_t> at;
@@ -103,14 +92,11 @@ class HandedBackTest : public testing::Test {
     return in;
   }
 
-  // Whether |tab| has the node it left with, its id and its place.
   bool HasNode(bc_id tab, const Left& left) const {
     const Space::Node* node = work_->NodeOf(tab);
     return node && node->id == left.node.id && node->position.Equals(left.node.position);
   }
 
-  // Each of Work's rows and today's folders with its node, its id and its place, as text to
-  // compare.
   std::map<bc_id, std::string> Nodes() const {
     std::map<bc_id, std::string> nodes;
     const Rows today_folders = work_->TodayFolders();
@@ -124,7 +110,6 @@ class HandedBackTest : public testing::Test {
     return nodes;
   }
 
-  // What the session saves of Work's pinned rows while |tab| is away with |left|.
   Pinned SavedWith(bc_id tab, const Left& left) const {
     return PinnedWith(*work_, {{.tab = tab, .node = left.node, .pin = *left.pin}});
   }
@@ -167,7 +152,6 @@ TEST_F(HandedBackTest, APinnedTabComesBackPinnedWhereItWas) {
   EXPECT_EQ(work_->FolderOf(6), 0u);
 }
 
-// Whatever was pinned, unpinned or closed around it meanwhile.
 TEST_F(HandedBackTest, APinnedTabComesBackBetweenTheRowsItWasBetween) {
   const Left left = Give(5);
   work_->AddPinned(7, docs_, 0, Url(7));
@@ -178,7 +162,6 @@ TEST_F(HandedBackTest, APinnedTabComesBackBetweenTheRowsItWasBetween) {
   EXPECT_TRUE(HasNode(5, left));
 }
 
-// The pin's node and its address are as they were, from either side of the split.
 TEST_F(HandedBackTest, APinnedTabOfASplitViewRejoinsItWithItsNodeAndItsAddress) {
   for (bc_id tab : {3, 4}) {
     const Left left = Give(tab);
@@ -192,7 +175,6 @@ TEST_F(HandedBackTest, APinnedTabOfASplitViewRejoinsItWithItsNodeAndItsAddress) 
   }
 }
 
-// Unpinned meanwhile, the other tab of its split is no pinned tab's to join.
 TEST_F(HandedBackTest, APinnedTabStaysLooseOnceItsSplitsOtherTabIsUnpinned) {
   const Left left = Give(4);
   work_->Unpin(3);
@@ -208,7 +190,6 @@ TEST_F(HandedBackTest, OnceItsFolderIsGoneItsInTheOneThatHeldItWhereTheFolderWas
   ASSERT_EQ(work_->pinned_rows(), (Rows{1, docs_, 2, 4, 5, 6}));
   Return(3, left);
   EXPECT_EQ(work_->FolderOf(3), docs_);
-  // Beside the tab of its split, which is where its folder was.
   EXPECT_EQ(work_->pinned_rows(), (Rows{1, docs_, 2, 3, 4, 5, 6}));
   EXPECT_EQ(work_->Panes(3), (Rows{3, 4}));
   EXPECT_EQ(work_->PinnedUrl(3), Url(3));
@@ -221,15 +202,12 @@ TEST_F(HandedBackTest, OutsideEveryFolderOnceAllItWasInAreGone) {
   Return(2, left);
   EXPECT_TRUE(work_->IsPinned(2));
   EXPECT_EQ(work_->FolderOf(2), 0u);
-  // Where its folder was: under the tab that was above the folder, over the one that was below.
   EXPECT_LT(RowOf(1), RowOf(2));
   EXPECT_LT(RowOf(2), RowOf(6));
   EXPECT_EQ(work_->PinnedUrl(2), Url(2));
   EXPECT_EQ(work_->NodeOf(2)->id, left.node.id);
 }
 
-// The account's other devices see no move, of the tab or of a row beside it: every node is as it
-// was before the give.
 TEST_F(HandedBackTest, NoRowsNodeChangesWithAGiveAndAReturn) {
   const std::map<bc_id, std::string> before = Nodes();
   for (bc_id tab : {1, 2, 3, 4, 5, 6, 11, 12, 13}) {
@@ -239,8 +217,6 @@ TEST_F(HandedBackTest, NoRowsNodeChangesWithAGiveAndAReturn) {
   }
 }
 
-// The session saves a handed pin among the Space's pinned rows where it would be pinned again, so
-// a quit while an agent has it brings it back as the pin it was.
 TEST_F(HandedBackTest, AHandedPinIsSavedWhereItComesBack) {
   for (bc_id tab : {1, 2, 3, 4, 5, 6}) {
     const bc_id folder = work_->FolderOf(tab);
@@ -268,7 +244,6 @@ TEST_F(HandedBackTest, HandedPinsOfOneFolderAreSavedInTheirOrder) {
   }
 }
 
-// In the folder that held its folder, past what that one holds, as it would be pinned again.
 TEST_F(HandedBackTest, AHandedPinWhoseFolderIsGoneIsSavedInTheOneThatHeldIt) {
   const Left left = Give(5);
   work_->DeleteFolder(docs_);
@@ -295,7 +270,6 @@ TEST_F(HandedBackTest, ATodayTabComesBackWhereItWasAndIntoItsSplit) {
   }
 }
 
-// Pinned meanwhile, the other tab of its split is no Today tab's to join.
 TEST_F(HandedBackTest, ATodayTabStaysLooseOnceItsSplitsOtherTabIsPinned) {
   const Left left = Give(13);
   work_->Pin(12, [](bc_id tab) { return Url(tab); });
@@ -308,7 +282,6 @@ TEST_F(HandedBackTest, OnlyATodayTabInATodaysFolderHasOne) {
   const bc_id trip = AddTrip();
   EXPECT_EQ(TodayFolderOf(*work_, 22), trip);
   EXPECT_EQ(TodayFolderOf(*work_, 24), 0u);
-  // A pinned tab's folder is its pin's.
   EXPECT_EQ(TodayFolderOf(*work_, 2), 0u);
 }
 
@@ -322,7 +295,6 @@ TEST_F(HandedBackTest, ATodayTabComesBackIntoItsTodaysFolderFromBetweenItsTabs) 
   EXPECT_TRUE(HasNode(22, left));
 }
 
-// At the folder's edge its place alone is beside the folder: what's kept of it puts it inside.
 TEST_F(HandedBackTest, ATodaysFoldersFirstTabAndItsLastComeBackIntoIt) {
   const bc_id trip = AddTrip();
   for (bc_id tab : {21, 23}) {
@@ -340,14 +312,11 @@ TEST_F(HandedBackTest, OnceItsTodaysFolderIsDeletedItsLooseAtItsPlace) {
   work_->DeleteFolder(trip);
   Return(22, left);
   EXPECT_EQ(work_->today(), (Rows{11, 12, 13, 21, 22, 23, 24}));
-  // No folder is made for it.
   EXPECT_TRUE(work_->TodayFolders().empty());
   EXPECT_EQ(work_->FolderOf(22), 0u);
   EXPECT_TRUE(HasNode(22, left));
 }
 
-// A today's folder goes with its last tab, so one whose tabs were all given isn't there to come
-// back to.
 TEST_F(HandedBackTest, OnceItsTodaysFolderWentWithItsLastTabItsLooseAtItsPlace) {
   const bc_id trip = AddTrip();
   std::map<bc_id, Left> left;
@@ -385,7 +354,6 @@ TEST_F(HandedBackTest, AHandedTodayTabIsSavedInItsTodaysFolderWhereItComesBack) 
     EXPECT_EQ(RunOf(saved, trip), (Rows{21, 22, 23})) << tab;
     Return(tab, left);
   }
-  // One that was in none is saved in none.
   const Left left = Give(24);
   const Today saved = SavedToday(24, left);
   EXPECT_EQ(saved.rows, (Rows{11, 12, 13, 21, 22, 23, 24}));
@@ -402,12 +370,10 @@ TEST_F(HandedBackTest, HandedTodayTabsOfOneTodaysFolderAreSavedInItInTheirOrder)
   EXPECT_EQ(RunOf(saved, trip), (Rows{21, 22, 23}));
 }
 
-// The user moved the folder meanwhile: the tab's own place is where the folder was, and it's saved
-// with the folder's tabs all the same, or a launch would find them apart and bring back none.
 TEST_F(HandedBackTest, AHandedTodayTabIsSavedWithItsTodaysFolderWhereverThatIsNow) {
   const bc_id trip = AddTrip();
   const Left left = Give(22);
-  work_->MoveFolder(trip, /*pinned=*/false, 0, 0, &Url);
+  work_->MoveFolder(trip, false, 0, 0, &Url);
   ASSERT_EQ(work_->today(), (Rows{21, 23, 11, 12, 13, 24}));
   const Today saved = SavedToday(22, left);
   EXPECT_EQ(RunOf(saved, trip).size(), 3u);
@@ -426,8 +392,6 @@ TEST_F(HandedBackTest, AHandedTodayTabWhoseTodaysFolderIsGoneIsSavedLoose) {
   EXPECT_TRUE(saved.folders.empty());
 }
 
-// A tab that was in no today's folder, whose place is now between two tabs the user made a folder
-// of meanwhile, comes back in that folder: the user's folder stays whole, and none is made.
 TEST_F(HandedBackTest, ATodayTabComesBackIntoATodaysFolderMadeAroundItsPlaceMeanwhile) {
   for (bc_id tab : {21, 22, 23}) {
     work_->AddAt(tab, SIZE_MAX);
@@ -443,7 +407,6 @@ TEST_F(HandedBackTest, ATodayTabComesBackIntoATodaysFolderMadeAroundItsPlaceMean
   EXPECT_TRUE(HasNode(22, left));
 }
 
-// And it's saved in that folder meanwhile, so after a quit it's there as after a return.
 TEST_F(HandedBackTest, ATodayTabIsSavedInATodaysFolderMadeAroundItsPlaceMeanwhile) {
   for (bc_id tab : {21, 22, 23}) {
     work_->AddAt(tab, SIZE_MAX);
@@ -455,12 +418,10 @@ TEST_F(HandedBackTest, ATodayTabIsSavedInATodaysFolderMadeAroundItsPlaceMeanwhil
   EXPECT_EQ(saved.rows, (Rows{11, 12, 13, 21, 22, 23}));
   EXPECT_EQ(RunOf(saved, trip), (Rows{21, 22, 23}));
   EXPECT_EQ(saved.folders.at(22), trip);
-  // Beside the folder, not between two of its tabs, it's in none.
   const Left beside = Give(13);
   EXPECT_TRUE(SavedToday(13, beside).folders.empty());
 }
 
-// The app draws the row of a pin an agent has where the pin comes back, in its folder.
 TEST_F(HandedBackTest, AHandedPinsPlaceIsWhereItComesBack) {
   const Left left = Give(5);
   const Pinned saved = SavedWith(5, left);
@@ -483,8 +444,6 @@ TEST_F(HandedBackTest, AHandedPinWhoseFolderIsGoneHasItsPlaceOutsideIt) {
   EXPECT_EQ(place->index, RowOf(5));
 }
 
-// Each among the rows with the other: the app puts both rows in, top to bottom, and has the list
-// the Space has once both are back.
 TEST_F(HandedBackTest, TwoHandedPinsOfOneFolderHaveTheirPlacesInOrder) {
   const Left two = Give(2);
   const Left five = Give(5);
@@ -525,7 +484,6 @@ TEST_F(HandedBackTest, ATodayTabInNoFolderHasItsPlaceInNone) {
   EXPECT_EQ(place->index, static_cast<size_t>(std::ranges::find(today, 11) - today.begin()));
 }
 
-// One that isn't handed out of the Space, or is the other kind of row.
 TEST_F(HandedBackTest, ATabThatIsNotAmongTheRowsHasNoPlace) {
   const Left left = Give(5);
   const Pinned saved = SavedWith(5, left);
@@ -533,5 +491,5 @@ TEST_F(HandedBackTest, ATabThatIsNotAmongTheRowsHasNoPlace) {
   EXPECT_FALSE(PlaceOf(saved.rows, saved.folders, 99));
 }
 
-}  // namespace
-}  // namespace browser_core::handed_back
+}
+}

@@ -18,11 +18,9 @@ class BoostScriptTest : public testing::Test {
 };
 
 TEST_F(BoostScriptTest, AScriptNewHereStaysOffUntilTurnedOn) {
-  // Whatever another computer did: the record is this profile's alone.
   EXPECT_EQ(Check(prefs_, "a.test", kScript), State::kNew);
   ASSERT_TRUE(TurnOn(prefs_, "a.test", kScript));
   EXPECT_EQ(Check(prefs_, "a.test", kScript), State::kOn);
-  // Another site's script is still new.
   EXPECT_EQ(Check(prefs_, "b.test", kScript), State::kNew);
 }
 
@@ -35,7 +33,6 @@ TEST_F(BoostScriptTest, AnyChangedByteTurnsItOff) {
   for (const std::string& changed : changed_ones) {
     EXPECT_EQ(Check(prefs_, "a.test", changed), State::kChanged) << changed;
   }
-  // The file back as it was runs again: the record is the bytes, not a version.
   EXPECT_EQ(Check(prefs_, "a.test", kScript), State::kOn);
 }
 
@@ -52,7 +49,6 @@ TEST_F(BoostScriptTest, OverTheLimitIsOffAndCantBeTurnedOn) {
   EXPECT_EQ(Check(prefs_, "a.test", at_limit), State::kOn);
   EXPECT_FALSE(TurnOn(prefs_, "a.test", over));
   EXPECT_EQ(Check(prefs_, "a.test", over), State::kTooLarge);
-  // The script turned on before keeps its record.
   EXPECT_EQ(Check(prefs_, "a.test", at_limit), State::kOn);
 }
 
@@ -66,10 +62,9 @@ TEST_F(BoostScriptTest, OnlyASiteHasARecord) {
 
 TEST_F(BoostScriptTest, TheRecordNeverSyncs) {
   ASSERT_TRUE(prefs_.FindPreference("browser_core.boost_scripts"));
-  // No flag at all, so neither the Settings choice nor priority preferences carry it.
   EXPECT_EQ(prefs_.registry()->GetRegistrationFlags("browser_core.boost_scripts"), 0u)
       << "a syncable record would let a server turn a script on";
 }
 
-}  // namespace
-}  // namespace browser_core::boost_script
+}
+}

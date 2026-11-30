@@ -13,7 +13,6 @@
 namespace browser_core {
 namespace {
 
-// A tab that went to each of |pages|, as "url title", and shows the one at |shown|.
 std::unique_ptr<sessions::SessionTab> TabOf(const std::vector<std::string>& pages, int shown) {
   auto tab = std::make_unique<sessions::SessionTab>();
   for (const std::string& page : pages) {
@@ -52,7 +51,6 @@ TEST(OtherTabsTest, OnlyPagesThatOpenHereAreListed) {
   auto settings = TabOf({"chrome://settings/ Settings"}, 0);
   auto file = TabOf({"file:///home/me/notes.txt notes.txt"}, 0);
   auto none = std::make_unique<sessions::SessionTab>();
-  // An index past the end, as a new tab page after the last saved page leaves, shows the last.
   auto past = TabOf({"http://example.org/ Example"}, 3);
   const std::vector<OtherComputer> computers = {
       {.name = "ilo on Windows",
@@ -64,5 +62,5 @@ TEST(OtherTabsTest, OnlyPagesThatOpenHereAreListed) {
   EXPECT_EQ(tabs[0].title, "Example");
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

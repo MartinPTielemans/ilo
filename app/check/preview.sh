@@ -1,24 +1,6 @@
 # check.sh runs this at 290.
-# The link preview. ⇧-click on a link in any tab's page, here a Today tab's, opens it in a card over
-# the window, and so does Open Link in Peek in the link's menu, with no tab opened and the tab on its
-# page (#1370). A link to another site in a pinned tab's page opens in one too, its page in a tab of
-# no Space, and the pinned tab stays on its page. Esc closes it and its page.
-# ⌘↩ keeps it as the top Today tab, shown, without loading it again. A click on the dim closes it,
-# and the page behind doesn't get the click, and so does Settings taking the keyboard. ⌘W with its
-# page focused closes it, and not the tab behind. ⌘Z reopens a closed one over its tab at its page,
-# and so does ⇧⌘T while no tab has closed since. A favorite's link opens it too. A call's link, such
-# as Google Meet's, opens as a tab instead. With the Settings switch off, the link goes in the
-# pinned tab, ⇧-click opens it in a new tab, and the link's menu has no Open Link in Peek. Back on,
-# a link rule to another Space sends the link there as a tab instead. Reports how long the first
-# preview took to draw its first frame. Captures it at rest in a light and a dark Space theme, and
-# records it opening and growing into a tab, for its look (#1373). Resting on its keep button names
-# it and its key in the tooltip, over the preview (#1410).
 
 serve
-# The test page's top 40% is a link to the same server under another name, localhost, which is
-# another site to the browser. Its bottom 60% counts the presses that reach it in its title. Each
-# has text, as Chromium ignores a click on a page until it has drawn, and an empty page draws
-# nothing. The title says "ready" once a frame is drawn, which the run waits for before a click.
 target="http://localhost:$port/preview-target.html"
 printf '%s' "<title>loading</title>
 <a href=\"$target\" style=\"position:fixed;left:0;top:0;width:100%;height:40%;font:24px system-ui\">
@@ -44,7 +26,6 @@ printf '%s' '<title>target</title><p style="font:24px system-ui">Another site</p
 log="$out/preview.log"
 step=0
 rm -f "$saved"
-# Meet's host goes to the run's server, which speaks no TLS, so a call's link never reaches Google.
 BROWSER_DRIVE=1 BROWSER_URL="${site}preview.html" "$browser" \
   --host-resolver-rules="MAP meet.google.com 127.0.0.1:$port" < "$out/drive" > "$log" 2>&1 &
 pid=$!
@@ -59,14 +40,10 @@ if [ "$active" != 1 ]; then
   echo "skip: link preview. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# That click made the window key, which a page ignores, so the next one is the first it counts.
 send click $page_point
 expect "^browser: title $a pressed [0-9]*\$" "a click on the test page's lower part didn't reach it"
-# The link, in the page's top 40%, and a point of the dim over the page's lower part, left of the
-# card, which is 10% of the page's height in from its edges.
 link_point="600 200"
 dim_point="240 600"
-# Clicks the link, and waits for its preview to settle, setting $p to the preview's tab.
 open_preview() {
   send click $link_point
   expect "^browser: link preview [1-9][0-9]* $target\$" "$1: a click on the link to another site didn't open the preview"
@@ -75,8 +52,6 @@ open_preview() {
   expect '^browser: link preview settled$' "$1: the preview didn't settle"
   expect "^browser: loaded $p $target\$" "$1: the preview's page didn't load"
 }
-# The lines matching $2, $3… came in that order since the last command was sent, once the last has.
-# $1 says when.
 in_order() {
   when=$1
   shift
@@ -91,34 +66,27 @@ in_order() {
     at=$n
   done
 }
-# The pinned tab's page is still the test page.
 still_home() {
   grep -q "^browser: loaded $a $target\$" "$log" && fail "$1: the link loaded in the pinned tab"
   [ "$(grep "^browser: loaded $a " "$log" | tail -1)" = "browser: loaded $a ${site}preview.html" ] ||
     fail "$1: the pinned tab isn't at its page"
 }
 
-# The pinned tab's row, 55 down once the favorite's row of tiles is over the Space's rows.
 tiles=0
 home_row() {
   echo "100 $(($(pinned_row 0 | cut -d' ' -f2) + tiles))"
 }
 
-# Where Settings last drew what $1 names, as the platforms' fonts move its tabs and rows.
 settings_at() {
   await "^browser: settings $1 at " || fail "Settings didn't draw its $1"
   grep "^browser: settings $1 at " "$log" | tail -1 | sed "s/^browser: settings $1 at //"
 }
 
-# A link's menu, with Open Link in Peek after Open Link in New Tab. Off the Mac its items are in
-# sentence case, as Chrome's are there, and Peek keeps its capital, as ilo's name for the preview.
 if windows || [ "$(uname)" = Linux ]; then
   in_tab='Open link in new tab' in_peek='Open link in Peek' in_window='Open link in new window'
 else
   in_tab='Open Link in New Tab' in_peek='Open Link in Peek' in_window='Open Link in New Window'
 fi
-# Waits for the preview the user asked for from the test page's tab to settle, setting $p to its
-# tab. $1 says how they asked.
 asked_preview() {
   expect "^browser: link preview asked from $a\$" "$1 didn't ask for the link in a preview"
   expect "^browser: link preview [1-9][0-9]* $target\$" "$1 didn't open the link in a preview"
@@ -127,9 +95,6 @@ asked_preview() {
   expect '^browser: link preview settled$' "$1: the preview didn't settle"
   expect "^browser: loaded $p $target\$" "$1: the preview's page didn't load"
 }
-# Asked for, a link opens in the preview from any tab, here a Today tab, whose plain click opens it
-# in the tab (#1370): ⇧-click, which Chrome opens in a new window, and Open Link in Peek in the
-# link's menu. No tab opens, and the tab stays on its page.
 send click $link_point shift
 asked_preview "⇧-click on the Today tab's link"
 [ "$(today)" = "$a" ] || fail "⇧-click on the link opened a tab too: Today is \"$(today)\""
@@ -151,7 +116,6 @@ in_order "after Esc on $in_peek's preview" '^browser: link preview closing (esca
   "^browser: tab $p closed\$"
 still_home "after the previews asked for"
 
-# Pinned, the tab's links to other sites open in the preview, which grows from the link.
 send key d cmd
 expect '^browser: command toggle-pin via page$' "⌘D with the page focused didn't reach the UI"
 expect "^browser: pinned $a\$" "⌘D didn't pin the test page's tab: the pinned tabs are \"$(pinned)\""
@@ -159,11 +123,7 @@ open_preview "from the pinned tab"
 first_frame=$(grep -m1 '^browser: link preview first frame in ' "$log" | sed 's/.* in //')
 [ -n "$first_frame" ] || fail "the preview didn't log its first frame"
 ../tools/window-screenshot.sh "$pid" "$out/preview-open.png" || fail "no window to capture"
-# On Windows the card holds Peek's page where the core shows it: the frame the UI draws it in, at its
-# window's scale, and the page's in the browser window, in pixels, each edge within 3 of the other's,
-# as the core rounds the page's frame in DIPs. The page is under the preview's window there, which
-# is made once and hidden between previews (#2541). Either may still be moving, for up to 5 s.
-peek_frame() { # <when>
+peek_frame() {
   for _ in $(seq 10); do
     send peek
     expect '^browser: peek page ' "$1: the driver found no page"
@@ -185,23 +145,16 @@ peek_frame() { # <when>
 rm -f "$out/preview-frames.txt"
 windows && peek_frame "at launch"
 
-# Esc in its page closes it, and its page once it has left.
 send key escape
 in_order "after Esc" '^browser: link preview closing (escape)$' '^browser: link preview released$' \
   '^browser: link preview hidden$' "^browser: tab $p closed\$"
 still_home "after Esc"
 
-# On Windows, the display's scale goes up a step while the preview's window is hidden, as Settings'
-# Scale changes it, and back, and the preview opens at each, and then up a step again while it's
-# open: the card still holds the page where the core shows it (#2541). The display goes back to its
-# scale even if the run fails.
 scaled="its display's scale stayed as it was"
 if windows; then
   read -r scale_at scale_least scale_most << EOF
 $(python3 -I check/scale.py get)
 EOF
-  # The browser window's content in points, from the layout, until it isn't $1, for up to 10 s, as
-  # the UI lays out once it has heard the scale.
   content_not() {
     for _ in $(seq 20); do
       send layout
@@ -226,7 +179,6 @@ EOF
     content_not "$content" || fail "the window's content stayed $content points back at the display's scale"
     open_preview "back at the display's scale"
     peek_frame "back at the display's scale"
-    # And up a step with the preview open, which lays out again over the window at the new scale.
     content_at=$content
     run_undo="python3 -I check/scale.py set $scale_at"
     python3 -I check/scale.py set $((scale_at + 1)) > /dev/null
@@ -241,11 +193,6 @@ EOF
     scaled="it held as the display's scale went a step up and back with the preview hidden, and up with it open"
   fi
 fi
-# On Windows the preview's window may have heard another scale than its display's: made hidden on a
-# display at one scale, at the screen's top left, and moved to the browser window on one at another,
-# as the owner's was, drawing its card at 0.8 of the page's frame (#2541). The runner has one
-# display, so the driver tells the hidden window alone a scale a step from the display's, as
-# Windows tells a window that moved, and the preview opens: the card still holds the page.
 if windows; then
   send dpis
   expect '^browser: dpis ' "the driver named no DPIs before the preview's window heard another scale"
@@ -262,24 +209,15 @@ if windows; then
   expect '^browser: link preview hidden$' "Esc didn't close the preview whose window was told $told %"
   scaled="$scaled; and the preview's window, told $told % while hidden, drew it at the display's"
 fi
-# Under Wayland an overlay's surface hears its scale from the compositor only once it's on screen.
-# The output's scale goes a step up while the preview is hidden, and back, and at each the preview,
-# last shown at the other, draws its first frame at its browser window's scale (#2592). The output
-# goes back to its scale even if the run fails.
 if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  # Its mode grows with its scale, as headless.sh makes it, so the window keeps its size in points.
   read -r output width height scale_at << EOF
 $(swaymsg -t get_outputs | jq -r '.[0] | "\(.name) \(.current_mode.width) \(.current_mode.height) \(.scale)"')
 EOF
   scale_at=$(awk "BEGIN { print $scale_at + 0 }")
-  # Sway's command that gives the output the scale $1.
-  scale_output() { # <scale>
+  scale_output() {
     echo "swaymsg output $output resolution $(awk "BEGIN { printf \"%dx%d\", $width / $scale_at * $1, $height / $scale_at * $1 }") scale $1"
   }
-  # Gives the output the scale $1, read back from sway for up to 10 s. Swaymsg gives up on its
-  # answer after 3 s, which a busy runner's sway can take to change the output's mode, though it
-  # changes it all the same (#2684).
-  give_scale() { # <scale>
+  give_scale() {
     $(scale_output "$1") > /dev/null 2>&1 || true
     for _ in $(seq 20); do
       now=$(swaymsg -t get_outputs 2> /dev/null | jq -r --arg name "$output" '.[] | select(.name == $name) | .scale')
@@ -288,9 +226,7 @@ EOF
     done
     fail "sway didn't give $output the scale $1 within 10 s: it's ${now:-unread}"
   }
-  # The browser window's scale and its overlays' first frames', once the window's is $1, for up to
-  # 10 s, as the window hears the output's scale from the compositor.
-  window_scaled() { # <scale> <when>
+  window_scaled() {
     for _ in $(seq 20); do
       send scales
       scales=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: scales ')
@@ -316,16 +252,7 @@ EOF
   scaled="its first frame was at its browser window's scale as the output's went a step up and back with it hidden"
 fi
 
-# Off the Mac the card's page shows in the browser window, under the preview's, through a hole in
-# the dim, which has to take the page's rounded shape: at each corner, a pixel in from the page
-# frame's square corner and outside the card's rounded edge is the dim's colour, as the dim beside
-# the card on the same row is, and not the window's page undimmed (#3982). Both lie over the test
-# page in the pinned tab behind, whose white is flat there: its text is at the top left of its two
-# parts, far from the card's corners. The point is 2 pixels in for each point of the window's scale,
-# rounded down, as the card's edge crosses the corner's diagonal about 4 points in, and the dim's is
-# 1 out past the card's edge. Xvfb has no compositor to show the browser window under the preview's
-# window, so the hole comes out black there. The Mac draws the dim over the whole window.
-peek_corners() { # <light|dark> <capture>
+peek_corners() {
   if [ "$(uname)" = Linux ] && [ -z "${WAYLAND_DISPLAY:-}" ] && ! sway_xwayland; then
     echo "skip: Peek's corners in a $1 Space. Xvfb has no compositor to show the browser window under the preview's window."
     return
@@ -341,7 +268,6 @@ EOF
   else
     magick "$2" BMP3:"$out/corners.bmp" || fail "ImageMagick couldn't read $2"
   fi
-  # Each corner's point, then the dim's beside the card on its row, each with its colour.
   printf '%s %s %s %s\n' \
     $(($3 + in)) $(($4 + in)) $(($3 - in - 1)) $(($4 + in)) \
     $((right - in)) $(($4 + in)) $((right + in + 1)) $(($4 + in)) \
@@ -369,9 +295,7 @@ for line in sys.stdin:
   done < "$out/preview-corners-$1.txt"
 }
 
-# Its look in a light and a dark Space theme: the theme panel's first palette, then Light, and
-# later Dark, as cards.sh and little.sh pick them.
-peek_look() { # <light|dark> [palette]
+peek_look() {
   post rightclick 100 112
   expect "^browser: menu shown $(cased "Change Space Icon…, Rename Space…, $colors")" \
     "the Space's menu didn't offer its theme"
@@ -395,13 +319,10 @@ peek_look() { # <light|dark> [palette]
 peek_look light palette
 peek_look dark
 
-# Resting on the keep button names it and its key under it, in the tooltip's window, which shows
-# over the preview's, so it lies over the card's page; the pointer leaving ends it.
 open_preview "for the keep button's tooltip"
 keep_at=$(grep '^browser: link preview keep button at ' "$log" | tail -1 | sed 's/.* at //')
 [ -n "$keep_at" ] || fail "the preview didn't say where its keep button is"
 send move $keep_at
-# Off the Mac the keys are named as Chrome names them there.
 keep_keys=⌘↩
 [ "$(uname)" = Darwin ] || keep_keys=Ctrl+Enter
 expect "^browser: tooltip shown Open as Tab $keep_keys\$" \
@@ -413,9 +334,6 @@ expect '^browser: tooltip hidden$' "the pointer leaving the keep button didn't h
 send key escape
 expect "^browser: tab $p closed\$" "Esc didn't close the preview after its keep button's tooltip"
 
-# ⇧⌘C copies the preview's address, not the pinned tab's under it, as Arc's Peek does, and the
-# preview stays. ⌘↩ keeps it as the top Today tab, shown, as it is: its page doesn't load again.
-# Recorded, from the click on the link to the tab it grows into.
 record preview-motion 3
 open_preview "for ⌘↩"
 kept=$p
@@ -426,7 +344,6 @@ in_order "after ⌘↩" '^browser: link preview keeping (cmd-enter)$' "^browser:
 expect "^browser: today $p\$" "⌘↩ didn't put the preview's tab at the top of Today: Today is \"$(today)\""
 expect "^browser: selected $p\( in .*\)\{0,1\}\$" "⌘↩ didn't show the preview's tab"
 expect '^browser: link preview hidden$' "⌘↩ didn't hide the preview"
-# A screenshot while the window records ends the recording with ReplayKit's -5814, so it waits.
 recorded
 check_layout "the kept tab"
 ../tools/window-screenshot.sh "$pid" "$out/preview-kept.png" || fail "no window to capture"
@@ -436,17 +353,13 @@ away
 send click $(home_row)
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "a click on the pinned row didn't show its tab"
 
-# A click on the dim closes it, and the page behind doesn't get the click.
 open_preview "for the dim"
 send click $dim_point
 in_order "after a click on the dim" '^browser: link preview closing (click outside)$' \
   "^browser: tab $p closed\$"
 none_since "^browser: title $a pressed" || fail "the click on the dim reached the page behind"
 
-# Settings taking the keyboard is the user leaving it for another window, which closes it, and
-# Settings keeps the keyboard.
 open_preview "for Settings"
-# The preview's page takes no window's keys but its own, so Settings comes from the menu.
 send menu Settings…
 expect '^browser: settings shown Overview$' "Settings… didn't show Settings over the preview"
 in_order "after Settings took the keyboard" '^browser: link preview released$' \
@@ -455,21 +368,17 @@ send key w cmd
 expect '^browser: settings hidden$' "⌘W didn't hide Settings, so it didn't keep the keyboard"
 none_since '^browser: command close-tab' || fail "⌘W after Settings left the preview closed a tab"
 
-# ⌘W in its page closes it, not the pinned tab behind.
 open_preview "for ⌘W"
 send key w cmd
 in_order "after ⌘W" '^browser: link preview closing (cmd-w)$' "^browser: tab $p closed\$"
 none_since '^browser: command close-tab' || fail "⌘W in the preview closed the tab behind"
 none_since "^browser: page $a unloaded 1\$" || fail "⌘W in the preview unloaded the pinned tab"
 
-# On X11, with another app active over ilo and then ilo again, the preview's page still has the keys:
-# Chromium's views restored them to the pinned tab's page under it, where ⌘↩ opened that page's
-# focused link (#2858).
 if [ "$(uname)" = Linux ] && [ -z "${WAYLAND_DISPLAY:-}" ] && ! sway_xwayland; then
   open_preview "for another app"
   rm -f "$out/other-in"
   mkfifo "$out/other-in"
-  : > "$out/other-window.log" # an earlier run's window stays named in it until emptied (#4040)
+  : > "$out/other-window.log"
   python3 -I check/other-window.py < "$out/other-in" > "$out/other-window.log" 2>&1 &
   other_app=$!
   exec 7> "$out/other-in"
@@ -488,8 +397,6 @@ if [ "$(uname)" = Linux ] && [ -z "${WAYLAND_DISPLAY:-}" ] && ! sway_xwayland; t
     fail "⌘W once ilo was active again after another app went to the page under the preview (#2858)"
 fi
 
-# ⌘Z reopens the preview closed last over the pinned tab, at its page, growing from its link as it
-# draws. Esc closes it again, and ⇧⌘T reopens it too, as no tab has closed since.
 reopened() {
   expect "^browser: link preview reopened over $a via $1\$" "$2 didn't reopen the closed preview"
   expect "^browser: link preview [1-9][0-9]* $target\$" "$2 didn't open the preview at its page"
@@ -511,8 +418,6 @@ send key escape
 expect "^browser: tab $p closed\$" "Esc didn't close the preview ⇧⌘T reopened"
 still_home "after reopening the preview"
 
-# A favorite's links open it too: the pinned tab's copy, which Duplicate Tab in its menu puts at the
-# top of Today, under the pinned row, the gap over Today and "+ New Tab", dragged onto the Space's name.
 away
 post rightclick $(home_row)
 expect "^browser: menu shown $(cased '.*Duplicate Tab')" "a right-click on the pinned row didn't show its menu"
@@ -536,9 +441,6 @@ away
 send click $(home_row)
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "a click on the pinned row didn't show its tab"
 
-# A call's link skips the preview and opens as a tab at the top of Today in the Space shown, which
-# it shows, and the pinned tab stays on its page.
-# M in the page turns its link from one to the other, once a click has given the page the keys.
 link_to() {
   send click $page_point
   expect "^browser: title $a pressed [0-9]*\$" "a click on the test page's lower part didn't reach it"
@@ -559,14 +461,11 @@ send click $(home_row)
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "a click on the pinned row didn't show its tab"
 link_to site
 
-# With the switch in Settings › General off, the link goes in the pinned tab.
 send click $page_point
 expect "^browser: title $a pressed [0-9]*\$" "a click on the test page's lower part didn't reach it"
 send key , cmd
 settings_on_general "⌘, didn't show Settings"
-# Settings takes no click until it has drawn, nor a tab's rows until the tab has (#1101, #1133).
 expect '^browser: settings drew General$' "Settings didn't draw General"
-# Peek is under General's own rows: in_sight scrolls it up, from this show's frame.
 in_sight "switch link previews" '^browser: settings drew General$' ||
   fail "Settings didn't draw the link previews' switch"
 send clickkey $at
@@ -576,12 +475,9 @@ expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 send click $link_point
 expect "^browser: loaded $a $target\$" "with previews off, the link didn't load in the pinned tab"
 none_since '^browser: link preview ' || fail "with previews off, the link opened in a preview"
-# ⌘← takes the pinned tab back to the page with the link.
 send key left cmd
 expect "^browser: command back via " "⌘← in the pinned tab didn't reach the UI"
 expect "^browser: loaded $a ${site}preview.html\$" "⌘← didn't take the pinned tab back to its page"
-# Off, the link's menu has no Open Link in Peek, and ⇧-click opens the link in a new tab, as
-# before.
 post rightclick $link_point
 expect "^browser: menu shown $in_tab, $in_window, " \
   "with previews off, the link's menu didn't go from $in_tab to $in_window: \
@@ -600,10 +496,6 @@ send key w cmd
 expect "^browser: tab $o closed\$" "⌘W didn't close the tab ⇧-click opened"
 expect "^browser: selected $a\( in .*\)\{0,1\}\$" "⌘W didn't show the pinned tab again"
 
-# Back on, a link rule to another Space sends the link there as a tab, as it sends one from another
-# app, and the preview doesn't open (#692). Settings' Links section adds the rule, as ./check.sh
-# links does: + and the new rule's Space pop-up, where the view logs them, after the Meet rule a
-# profile starts with.
 first=$(space)
 send menu New Space…
 expect "^browser: spaces $first [0-9]*\$" "New Space didn't make a second Space"
@@ -627,7 +519,6 @@ expect '^browser: settings tab Links$' "a click on Links didn't show its tab"
 settings_drew Links
 expect '^browser: link rules drawn ' "the Links tab didn't draw its rules"
 send clickkey $(settings_at "link add")
-# The Meet rule a profile starts with is the first, so the new one is the second.
 expect '^browser: link rule 1 field has the keyboard$' "+ didn't give the new rule's field the keyboard"
 send type preview-target
 post clickkey $(settings_at "link space 1")

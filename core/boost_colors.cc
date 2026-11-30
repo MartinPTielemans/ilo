@@ -5,7 +5,6 @@
 namespace browser_core {
 
 std::string BoostSheet(const bc_boost_colors* colors, std::string_view css) {
-  // A search of the Boost's own CSS, which the core already holds, on each frame it's shown in.
   if (!colors || css.find("--ilo-space-") == std::string_view::npos) {
     return std::string(css);
   }
@@ -17,4 +16,4 @@ std::string BoostSheet(const bc_boost_colors* colors, std::string_view css) {
          std::string(css);
 }
 
-}  // namespace browser_core
+}

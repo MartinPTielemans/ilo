@@ -1,52 +1,26 @@
-# ilo's look: colours, radii, type, elevation, state alphas, and the spacing and sizes that belong
-# to it. The code and the design file share these values. build.rs turns them into
-# `crate::tokens`, and tools/design-sync.md takes them to the design file and back.
-#
-# A table holds one surface's tokens and is named after its module, so `[shell.library]` becomes
-# `tokens::shell::library`, which `shell::library` re-exports. A key is its constant's name in
-# kebab-case. An integer is a `u32`, written in hex when it's a colour: six digits for `rgb`, eight
-# for `rgba`. A float is an `f32`, so a whole one keeps its `.0`. A one-line array of either is an
-# array. Comments right above a key become its docs.
-#
-# Timings, springs and other motion stay in the code, as the design file has no motion, except the
-# family in `[motion]` and a surface's `motion` table, which design sync leaves out: seconds, and
-# points for distances.
-
 [agents.helpers]
-# A task's helpers (#4102), which aren't a look: the most a task's assistant starts in one turn of
-# the user's, and how many levels under the task a helper may be, so a helper starts none.
 most = 4
 deep = 1
 
 [board]
-# A Board's page (#3073), which copy-board.sh writes as CSS custom properties, `--<key>`, each
-# `-dark` key the same property in dark mode: a colour as #rrggbb(aa), a `-share` as a percentage,
-# any other number in px. The values are the mocks' the owner chose (#3073).
 canvas = 0xFBF9F4
 canvas-dark = 0x131313
 ink = 0x16140F
 ink-dark = 0xF3F0E8
 ink-soft = 0x16140F99
 ink-soft-dark = 0xF3F0E899
-# A note's and a link's plate.
 plate = 0xFFFFFF
 plate-dark = 0x2A2720
 rim = 0x0000002E
 rim-dark = 0xFFFFFF1A
 shadow = 0x00000033
 shadow-dark = 0x00000066
-# The chosen tool's, size's and width's plate: the ink at 9 %, as the mocks', with its glyph in
-# ilo's accent, [palette]'s no-theme-accent, which copy-board.sh writes as --accent for it and the
-# selection's ring.
 chosen = 0x16140F17
 chosen-dark = 0xF3F0E817
-# A button's plate under the pointer, the ink at 6 %, lighter than the chosen one's, as the mocks'.
 hover = 0x16140F0F
 hover-dark = 0xF3F0E80F
-# The tools' and the zoom's bars, over the canvas.
 bar = 0xF3F0E8
 bar-dark = 0x1F1D17
-# A note's fills and the pen's colours, by name. A fill is its swatch this much over the plate.
 fill-sand = 0xF0EAE5
 fill-pink = 0xE59EBA
 fill-plum = 0x9E749B
@@ -58,18 +32,12 @@ fill-blue = 0x7EB6D5
 fill-slate = 0x656786
 fill-share = 0.3
 fill-share-dark = 0.22
-# A Board's picture in the Library, drawn on the canvas of the window's look whichever it was
-# taken in: its plates but a fill's, and its ink, halfway between the two looks' inks, so it reads
-# on either canvas.
 picture = 0x84827B
 card-radius = 12.0
 bar-radius = 16.0
 note-s = 13.0
 note-m = 15.0
-# The size a title takes: a note with no fill, at L.
 note-l = 28.0
-# A refused save's note: a page question's card (shell.permission), in the page's top corner, at
-# the tools' inset, as wide as the URL field.
 notice-inset = 16.0
 notice-width = 260.0
 notice-padding = 12.0
@@ -77,54 +45,36 @@ notice-text = 13.0
 notice-line = 18.0
 
 [boost-editor]
-# A Boost's editor without code (#695, ours as the owner approved it on 2026-11-10): the theme
-# picker's card, as wide and with its arrow, radius and field's look (`theme-picker`), over a
-# header, the field of two dots, and lines for Invert lightness, the faces, the size and the case.
-# Points from the card's top left, the arrow left of it.
 height = 496.0
 header = 48.0
-# The name's and the lines' left edge, and the controls' right one.
 inset = 16.0
-# The site's icon at the inset, `gap` before the name, as the mock drew it.
 site-icon = 16.0
-# Between the header's controls, and between a line's label and its control.
 gap = 8.0
-# The switch's right edge from the card's.
 switch-right = 10.0
-# A button's height: Shuffle's, a chip's and the size's − and +.
 button = 28.0
 chip-padding = 10.0
 field-top = 48.0
 field-height = 176.0
-# The hint in the field, at its top right, until the Boost's first drag.
 hint-right = 12.0
 hint-top = 9.0
-# The lines' middles.
 invert-y = 244.0
 font-y = 291.0
 size-y = 383.0
 case-y = 423.0
 footer-y = 470.0
-# The rules over the faces and the footer, 1 pt, the plate at this much.
 rules = [270.0, 449.0]
 rule = 0.12
 label-width = 52.0
-# The labels' and the hint's ink, raised to the overlay's text floor where it needs more.
 dim = 0.6
-# The chips' widths, fixed so a press lands by where they lie: Invert lightness, Edit CSS…, Edit
-# Script… and Zap.
 invert-width = 140.0
 edit-width = 84.0
 script-width = 96.0
 zap-width = 56.0
-# The face tiles, as many as the computer has, sharing the line.
 tiles-top = 305.0
 tile-height = 52.0
 tile-gap = 6.0
 tile-text = 18.0
-# The chosen tile's ring, in the accent.
 tile-ring = 2.0
-# Plates: a control's, under the pointer, and chosen.
 plate = 0.08
 plate-hovered = 0.13
 plate-chosen = 0.2
@@ -132,130 +82,79 @@ stepper-value = 48.0
 segment = 40.0
 segment-height = 24.0
 segment-padding = 2.0
-# The name's menu, under the name.
 menu-left = 14.0
 menu-top = 44.0
-# Advanced (#695 call a, ours, as Arc's isn't recorded): its chip at Invert lightness's line's
-# right end and, while it's open, Reset left of it and three sliders under the line, from
-# slider-y, slider-pitch apart. The card grows by advanced-height and all under them moves down.
 advanced-width = 96.0
 reset-width = 56.0
 slider-y = 280.0
 slider-pitch = 32.0
 advanced-height = 104.0
-# A slider's track runs from the controls' left edge to its value's box, whose % is right-aligned
-# at the controls' right edge, as Size's. Its track, fill and knob are the media player's volume
-# slider's, filled from a tick at 100 %, in the middle.
 slider-value = 48.0
 slider-track-ink = 0.25
 slider-fill-ink = 0.62
 slider-tick = 10.0
-# The focused slider's knob's ring, in the accent: the one the arrow keys move.
 slider-ring = 2.0
 
 [capture]
-# Arc's layout, measured at 1× (docs/ux-spec.md › Capture): the ring around what's chosen and the
-# pill that says how. Their look is ilo's: the ring in the Space's accent, and the pill and the
-# menu in ilo's menu's panel ([menu]), in the window's tone.
 ring = 4.0
 ring-radius = 6.0
-# The page around what's chosen is grey, Rec. 601's luma at this much of its brightness, which
-# gives Arc's grey to the level at each of the three measured.
 dim = 0.749
 pill-width = 356.0
 pill-height = 67.0
 pill-radius = 16.0
 pill-bottom = 35.5
 pill-text-size = 13.0
-# The menu, 10 in from the ring's left, with a glyph before each row's title.
 menu-left = 10.0
 glyph = 14.0
-# The menu keeps this far inside the page, where what's chosen reaches its edge (ours).
 margin = 8.0
 
 [capture.portrait]
-# Portrait Mode's picture (#673), ours, as Arc's sizes weren't recorded: the page at its window's
-# corners, this far inside the picture's edge, over a shadow this far down, this soft and this dark.
 margin = 56.0
 shadow-y = 12.0
 shadow-blur = 40.0
 shadow = 0.3
-# The card's backgrounds, in rows: each a swatch this big, ringed in the accent when it's chosen.
 swatch = 18.0
 swatch-gap = 6.0
 swatch-ring = 2.0
 
 [capture.markup]
-# Edit's marks on what's chosen (#673), ours, as Arc's markup wasn't recorded: a stroke this wide
-# with round ends, an arrow's head this long each side, and the colours offered, first chosen.
 width = 4.0
 head = 14.0
 colours = [0xff3b30, 0xff9500, 0xffcc00, 0x34c759, 0x0a84ff, 0x000000, 0xffffff]
-# Its bar under what's chosen, or over it where there's no room: buttons this big, this far apart,
-# its colours' dots this big, inside the menu's panel.
 gap = 4.0
 button = 28.0
 dot = 16.0
 
 [command-bar]
-# The panel's measures, in points, from Arc's capture (docs/ux-spec.md › Command bar).
 width = 765.0
-# The input's row, down to the line under it.
 height = 64.0
-# The line under it in the bar's height: one device pixel at 2×, as Arc's is.
 line = 0.5
-# The line stops this far short of the panel's sides.
 line-inset = 12.0
-# Between the line and the first row, and under the last.
 list-top = 4.0
 list-end = 10.0
 list-x = 6.0
 row-height = 50.0
-# The selected row's plate is this far inside its row, on every side, so it sits LIST_X plus this
-# from the panel's edge, and its corner is the panel's less that: 12 + 8 = 20.
 plate-inset = 2.0
 plate-radius = 12.0
-# The row's icon is a 24 pt box, and its title starts after it. Arc's list is 8 in from the panel
-# and measures them 12 and 43 from it; ours is 6 in, so they're 2 more and stay where Arc's are.
 icon-box = 24.0
 icon-box-x = 14.0
 icon-size = 16.0
-# The product's mark in a row's box, as in the composer's input: a little over a row's icons.
 mark = 18.0
 title-x = 45.0
-# A row's content ends this far inside its plate: Arc's 10, and the 2 the plate is wider than Arc's.
 row-end = 12.0
-# The input's icon is 18 pt and 23 in; its text, 18 pt too, starts 53 in, on a line 23 high, which
-# holds the field's 13 pt text too.
 input-icon = 18.0
 input-text = 18.0
 input-line = 23.0
-# Between the chips before the input: a page's each, as the composer can add several.
 chip-gap = 6.0
 input-icon-x = 23.0
 input-text-x = 53.0
-# The hint after the input ends this far from the panel's side, 11 after the field.
 hint-end = 22.0
 hint-gap = 11.0
-# The hint's key, "Ask Claude ⇥": a key's chip on the bar's chip plate with a hairline of the ink
-# at `hint-key-rim` inside its edge, as the dialog's return key has, its glyph `hint-key-x` in from
-# each side, `hint-key-gap` after the words, so the two read as one (#1080).
 hint-key-rim = 0.2
 hint-key-x = 6.0
 hint-key-gap = 6.0
-# A long ask scrolls to keep the caret in view, and an edge with more text past it fades over this
-# far into the bar (ours).
 field-fade = 24.0
-# The panel's corners, which the host's blur and shadow take too: the plates' 12 and their 8 in.
 radius = 20.0
-# The composer's row of choices, the bar's last (no foot, #4094): 48 high with 6 of it under the triggers, 14 in at
-# the left and 12 at the right, 2 between (P3, screen 48). A trigger is 26 high, its words 13 on a
-# 16 line and a chevron 10 after them, 8 in at each side and 5 between, with a plate only while
-# its menu shows; the model's starts 7 in, its assistant's mark 14 and 6 after it, its chevron 5
-# after its words as the level's (the lead, 26 Nov). Start is a
-# circle 30 with an arrow 14, 6 after the triggers. A trigger's menu hangs 6 under it. The plus,
-# first, is a trigger 26 square with a plus 16 in the secondary ink (spec-bar-composer 48); with
-# nothing to add it stays in its place at 0.26 of that ink and takes no press (the lead, 24 Nov).
 choices-height = 48.0
 choices-under = 6.0
 choices-left = 14.0
@@ -276,24 +175,13 @@ start-space = 6.0
 plus = 16.0
 plus-off = 0.26
 choices-menu-drop = 6.0
-# A composer's field, ⌘T's and a thread's, grows a row for each line typed or wrapped, up to 8,
-# then scrolls (#4457).
 composer-rows = 8
-# How far above the browser window's middle the panel's top is: Arc's is at y 396 of 1130 and at
-# 305.5 of 949, which no fraction of the height fits.
 above-middle = 169.0
-# A click on the URL field opens the panel over it (Arc 1.170 rec): 350 wide, its left at the
-# field's and its top 2 above, with the panel's corners, as its rows sit as far in.
 field-width = 350.0
 field-above = 2.0
 field-radius = 20.0
 field-input-text = 13.0
-# Over a new pane of a split view, the bar's right edge stays this far inside the card's (Arc).
 beside-end = 70.0
-# At rest in the empty window (49): the bar 560 wide in its column, its input 56 tall, the glyph 20
-# in and the end 16 in, 12 between, its words 16 on a 21 line, at the panel's corners. Bare, it is
-# a field (the field's plate and the resting rim, no shadow); with rows or the composer under it,
-# it floats over the cards as ⌘T's does.
 rest-width = 560.0
 rest-height = 56.0
 rest-left = 20.0
@@ -301,44 +189,24 @@ rest-right = 16.0
 rest-gap = 12.0
 rest-text = 16.0
 rest-line = 21.0
-# In a Little ilo window, ⌘L and ⌘T open the bar inside the window, this wide, centred across it,
-# its top this far down the window (Arc 1.168, measured by an outside reverse-engineering,
-# *interim*, #1407).
 little-width = 500.0
 little-down = 0.333_333
-# The bar is the palette's overlay, opaque, and what's on it the palette's ink at these alphas
-# (Arc's white ones over its #191919), text raised to the overlay's floor (palette.rs).
 line-color = 0.1
 title = 0.85
 dim = 0.35
-# The row under the pointer while the selection is elsewhere: white 0.05, (31, 31, 31) on the
-# (19, 19, 19) panel (Arc 1.170 rec).
 hovered = 0.05
 placeholder = 0.53
-# The glyphs on rows that aren't selected, and the arrow on a row that switches to a tab.
 row-glyph = 0.7
 arrow = 0.65
-# The selected row's detail, in the accent's label.
 selected-dim = 0.75
-# The bar's chosen row (P3) is on [selected.plate], and its kind in text-2, 60% and 65%; its
-# title, glyphs and chips are any row's, so Light's ink stays.
 chosen-kind = 0.6
 light-chosen-kind = 0.65
-# The bar's caret is the text's ink, and its selection the ink at this (Proposed), where both were
-# the accent: it tells from the bar at 2:1 in Dark and 1.7:1 in Light, with the text 7:1 on it.
 selection = 0.24
-# A tile under an icon or a hint's key, and a command's shortcut (ours).
 chip = 0.08
-# The arrow's tile on a row that switches to a tab.
 arrow-tile = 0.04
-# A command's keys, as chips.
 chip-radius = 6.0
 
 [dialog]
-# Arc's, measured at 2× (docs/ux-spec.md › Spaces › Renaming and deleting). The card is centred
-# in the window. Its text is inset 38 from its top and left, and its buttons 28 from its right
-# and bottom. Arc's has its icon over the title, and ours starts with the title unless what it
-# asks about has an icon of its own, such as an extension.
 width = 450.0
 radius = 16.0
 text-inset = 38.0
@@ -346,63 +214,40 @@ button-inset = 28.0
 title-line = 22.0
 detail-top = 15.5
 detail-line = 18.0
-# An icon over the title, such as the extension's, and the gap under it.
 icon = 32.0
 icon-gap = 16.0
-# A list under the detail, such as an extension's permission warnings, each with its smaller,
-# dimmer lines under it, indented.
 list-top = 10.0
 list-gap = 6.0
 subline = 16.0
 subline-indent = 12.0
 subline-text = 0.55
 buttons-top = 38.0
-# From the title's line to the buttons when there's no detail, as in Arc's ⌘Q.
 buttons-under-title = 46.0
-# Between a button at the left, such as "Quit, and don't ask again", and Cancel at least.
 also-gap = 16.0
-# The card is the palette's dialog fill (#320), with the modal level's rim in the palette's ink.
 detail = 0.78
-# The window under the card: #151515 at 0.62.
 dim = 0x151515
 dim-opacity = 0.62
-# A page's dialog at rest over a split view's other pane, the keyboard with the page beside: the
-# same dim, quiet, as the card says what waits (#3461).
 rest-dim-opacity = 0.1
-# The least room left each side of the card over a pane narrower than it, which takes the card's
-# width from it rather than clip it.
 pane-margin = 16.0
 button-height = 36.0
 button-radius = 6.0
-# A button's label starts 12 in from its left edge, and its key's chip ends 12 in from its
-# right, 8 after the label.
 label-x = 12.0
 chip-end = 12.0
 chip-gap = 8.0
-# Ink plates where Arc's are indigo: Cancel and the others are [button]'s secondary, which
-# lightens under the pointer as white 0.1 over it does (Arc 1.170 rec, ⌘Q's dialog). The fields
-# and the checkbox keep this fill and their border.
 cancel-fill = 0.1
 cancel-hovered = 0.16
 cancel-border = 0.2
 cancel-text = 0.9
-# What can't be undone is red, and darkens under the pointer. Any other action, such as Quit or
-# adding an extension, is [button]'s main one (#4402). Neither has a shadow of its own.
 action = 0xe1492c
 action-hovered = 0xcc4126
 chip-height = 20.0
 chip-radius = 6.0
-# Ink 0.14 over the button, so it lightens with it.
 esc-fill = 0.14
 esc-text = 0.73
 return-width = 30.0
-# The action's label at these.
 return-fill = 0.1
 return-border = 0.27
 return-glyph = 16.0
-# Ours, as Arc's dialog has no fields: a page's fields, such as a sign-in's, under the detail,
-# as tall as the buttons and in Cancel's look, with the text and placeholder at these, and a
-# checkbox under them, ticked in the action's colour.
 fields-top = 16.0
 field-gap = 8.0
 field-text = 0.9
@@ -412,21 +257,9 @@ check-box = 16.0
 check-radius = 6.0
 check-gap = 8.0
 check-glyph = 12.0
-# The red action's label and glyph.
 text = 0xffffff
 
 [elevation]
-# Four levels, each with its own shadow, which comes from the level, never from the surface
-# (#4401): flat, no shadow, for the sidebar, pages and groups; lifted, `resting`, for the open
-# tab's pane; floating, `popover`, for menus, the command bar, the switcher and popovers; window,
-# `modal`, for Settings and dialogs. Each is one recipe (#317): a white rim inside the surface's edge, which reads on dark
-# pages; the outline, a black line a point of blur wide round the outside, which reads on light
-# ones; and one drop shadow. Resting sits on the window: favorite tiles, library cards, pictures
-# of pages. A popover opens from something and closes on a click outside: menus, the Site
-# Controls, the toast, the zoom HUD, tooltips, the link target, the find bar, the tab switcher
-# and the command bar, centred or over the URL field (#4402). A modal takes the keyboard and
-# stands as a window: Settings, the dialog, the icon and theme pickers. A shadow's blur is CSS's, twice the Gaussian's standard deviation,
-# which is what the host's layers take halved.
 outline = 0x0000_00b3
 outline-blur = 1.0
 resting-rim = 0xffff_ff14
@@ -441,52 +274,29 @@ modal-rim = 0xffff_ff26
 modal-shadow = 0x0000_008f
 modal-shadow-y = 24.0
 modal-shadow-blur = 64.0
-# A menu's glass (#4090) lies on [floating]'s shadows, wider than a popover's, under the levels'
-# own outline.
-# How far a window that draws a popover's shadow itself reaches past what it holds, at least the
-# popover's `Level::reach` below it; a test holds every such window to it.
 window-margin = 40.0
 
-# "Selected" is one of two things, each with one form (#4401). What the keyboard is on, a row in
-# the command bar, the tab switcher, a menu or Settings' list, is this flat plate of the ink: no
-# rim, no shadow, no colour, a step weaker on a light window, where dark ink over light glass
-# weighs more (#4276). Where you are, the open tab or the thread shown, is [selected.pane].
 [selected.plate]
 dark = 0.2
 light = 0.16
 
-# Where you are, the open tab's line, its split view's and the shown thread's card, is this pane
-# lifted out of the sidebar's glass (#4398), at the lifted level by [elevation]'s resting shadow
-# alone: a plate, never an outline (#4401), so it has no rim. On a dark window its fill is brighter
-# at its top than its foot, under a lit top edge; on a light window it's the white Settings'
-# selected section had. Under the pointer its fill is `hovered` stronger.
 [selected.pane]
 dark-top = 0xffffff2e
 dark-bottom = 0xffffff1c
 dark-edge = 0xffffff29
 light-fill = 0xffffffd9
 hovered = 0.04
-# A faint light in the icon's main colour behind it: full at the icon's middle, gone `glow-reach`
-# past it, at `glow-dark` on a dark window and `glow-light` on a light one.
 glow-reach = 42.0
 glow-dark = 0.33
 glow-light = 0.2
-# The main colour is the most common hue of the icon's opaque pixels past `glow-saturation` and
-# `glow-value`, in twelve buckets, if at least `glow-share` of them are in it; an icon of no
-# colour, or of colours scattered too thin, gives no light.
 glow-saturation = 0.35
 glow-value = 0.25
 glow-share = 0.1
 
-# A group, Settings' or the sidebar's thread cards, is a plate, the address field's, never an
-# outline (#4401); the only line is a hairline between its rows.
 [group]
 fill = 0.085
 line = 0.1
 
-# Three buttons (#4401), all 26 tall at radius 8. Main is filled with the ink, at most one in a
-# place, for the step that moves things on, its label in the other look's ink. Secondary is a
-# plate. Icon is bare, with a plate under the pointer. Destructive keeps the red ([dialog]).
 [button]
 height = 26.0
 radius = 8.0
@@ -497,53 +307,35 @@ icon-hovered = 0.08
 width = 300.0
 height = 32.0
 radius = 6.0
-# Ours, where Arc's is navy: the overlay's dark fill (#319), with the caret and selection in ilo
-# green, so its white text holds on any theme.
 fill = 0x1d1d1d
-# Arc's buttons are 28 pt, 2 pt inside the bar, previous and next 26 apart, and a 4 pt divider
-# before close. The field starts 1 pt after the search glyph's square.
 inset = 2.0
 button = 28.0
 arrow-overlap = 2.0
 divider-gap = 4.0
 field-gap = 1.0
 count-gap = 2.5
-# Ours: Arc's glyph sizes and colours aren't measured, so the header's.
 glyph = 14.0
 glyph-color = 0xffffff99
 glyph-disabled = 0xffffff42
 divider = 0xffffff26
 divider-height = 16.0
 text = 0xffffff
-# The field's line, for body text.
 text-line = 18.0
 count = 0xffffff99
-# Arc's red for no match.
 not-found = 0xdb1929
-# The command bar's.
 placeholder = 0xffff_ff87
 
 [foot-bar]
-# The bar a mode of the page shows over its bottom centre, Arrange's (#2347) and pointing's (#2352):
-# ours, from their accepted mocks, in the find bar's material (find-bar.fill, the popover level's
-# rim and the system's shadow). Its bottom is this far over the page's.
 bottom = 16.0
 ink = 0xffffffeb
 quiet = 0xffffff8c
-# One line, such as Arrange's: its words, then the buttons. Its corners are a row's, concentric with
-# its last button's over the inset to its right.
 height = 40.0
 radius = 12.0
 left = 16.0
 right = 6.0
 gap = 6.0
-# More room after the words than between the buttons.
 line-gap = 10.0
 text = 13.0
-# Two lines, such as pointing's: who's asking, small and quiet, over its words, then a hint and the
-# buttons. Its words wrap to a second line past `words-width`, and end in an ellipsis after it, so
-# the bar never grows wider. Its corners are a floating card's, concentric with its last button's
-# too, where the mocks had 14 and 8.
 tall-height = 56.0
 tall-radius = 16.0
 tall-left = 16.0
@@ -555,13 +347,9 @@ lead-glyph-gap = 5.0
 lines-gap = 3.0
 hint = 12.0
 words-width = 300.0
-# The words' line, so a second one adds this much.
 words-line = 17.0
-# The buttons: a plate of white over the fill, the key after its label in the quiet ink, and the
-# main one in the accent, its key at `primary-key` of its label.
 button-height = 28.0
 button-pad = 10.0
-# A control's, where the mocks had 8.
 button-radius = 6.0
 button-plate = 0xffffff1a
 key-gap = 6.0
@@ -569,48 +357,32 @@ disabled = 0.38
 primary-key = 0.65
 
 [mini-bar]
-# Arrange's small bar over the thing selected (#2347): ours, from the accepted mock, in the find
-# bar's material (find-bar.fill, the popover level's rim and the system's shadow). Its right end is
-# at the outline's, `gap` over its top, or under its bottom where there's no room over it, and it
-# stays `edge` inside the page.
 gap = 8.0
 edge = 8.0
 height = 30.0
 inset = 3.0
-# Concentric with its buttons' over the inset.
 radius = 9.0
-# Its buttons, each a glyph and its label in text.small, medium: the pin while a floating thing is
-# selected, a divider, Hide, and Put back once the thing has a change to take back.
 button-height = 24.0
 button-pad = 8.0
-# A control's.
 button-radius = 6.0
 button-gap = 2.0
 glyph = 13.0
 glyph-gap = 5.0
 ink = 0xffffffeb
-# The pin while the thing stays on screen: the accent at this much under its label.
 pin-on = 0.3
 divider = 0xffffff26
 divider-height = 14.0
 divider-gap = 4.0
 
 [icon-picker]
-# Arc's, measured at 2× (docs/ux-spec.md › Spaces › Icon). The card is square, and the window
-# holds the arrow over it too.
 width = 273.0
 card = 273.0
-# The arrow's tip is this far over the card, and its sides go down at 45° from there.
 arrow = 13.0
-# Its tip, from the card's left edge, which its left side goes down to.
 arrow-x = 13.0
 arrow-tip-radius = 5.0
 arrow-foot-radius = 3.5
 radius = 20.0
-# The card's top is this far under the middle of the icon the arrow points at.
 below-icon = 25.0
-# Emoji | Icon, 14.5 under the card's top, with the trash button 7 after it, the two centred; with
-# no icon to remove, Emoji | Icon is centred alone (Arc 1.170 cap).
 segments-top = 14.5
 segment-width = 57.0
 segments-height = 24.0
@@ -626,57 +398,37 @@ glyph-size = 16.0
 plate = 30.0
 plate-radius = 6.0
 chosen = 0xffff_ff40
-# The search field's selection.
 hovered = 0xffff_ff1f
-# The search's placeholder and the emoji groups' headers. Arc's are white 0.53, under 4.5:1 on its
-# card over the window over a white backdrop; ours are the least alpha, in 25ths, that reads there.
 hint = 0xffff_ff99
-# The search field's caret.
 caret = 0xffffff
 
 [icon-picker.emoji]
-# The search field, 44 under the card's top, a segment control's height and the grid's width.
 search-top = 44.0
 search-height = 24.0
 search-radius = 6.0
 search-padding = 8.0
 list-bottom = 6.0
 emoji-size = 20.0
-# The skin tone button at the search's right end, a hand in the tone the grid shows, which opens
-# the six tones along the field (ours: Arc's isn't recorded): a plate 4 short of the field's height.
 tone-plate = 20.0
 tone-emoji = 14.0
-# A group's header takes a row, its text on the plates' left edge and the row's bottom.
 header-text = 11.0
 header-left = 4.0
 header-bottom = 3.0
 
 [hover-card]
-# Resting on a sidebar tab shows its card beside the row (#430). Ours, from the design system: a
-# floating card at the panel radius in the palette's overlay, with the popover level's rim and
-# shadow, and the picture of the tab's page inside it at the row radius, concentric: 16 - 4.
 width = 272.0
 radius = 16.0
 padding = 4.0
 picture-radius = 12.0
-# The picture's box is as wide as the card inside its padding and takes the page's shape, as tall
-# as these shares of its width at least and at most, and this share while there's no picture yet.
 picture-least = 0.5
 picture-most = 0.75
 picture-default = 0.625
-# A tab with no picture shows its favicon on a ground of the ink at this.
 ground = 0.05
 favicon = 24.0
-# A favorite split's card shows its pages side by side in the picture's box, as the window does
-# with the split's gap scaled down to this, and the page focused last ringed this wide in the
-# Space's colour (ours, from the mock the owner took, #689).
 split-gap = 4.0
 split-ring = 1.0
-# The card starts this far right of the row's plate, and stays this far inside the window.
 gap = 8.0
 edge = 8.0
-# The title, one line of body type at medium, and under it the page's host in small type, at these
-# alphas of the ink, raised to the overlay's floor (palette.rs).
 text-x = 12.0
 text-top = 10.0
 title-size = 13.0
@@ -684,28 +436,15 @@ title-line = 18.0
 title = 0.9
 host-size = 11.0
 host = 0.55
-# A page Battery Saver froze says so in the host's place (#686): Lucide's pause at the host's size,
-# then the words, this far after it.
 paused-gap = 5.0
-# The actions, beside the host: control-sized buttons, inset from the card's right and bottom
-# edges by as much as keeps their corners concentric with its: 16 - 10.
 button = 28.0
 button-radius = 6.0
 button-gap = 2.0
 button-inset = 10.0
 glyph = 16.0
 glyph-alpha = 0.7
-# The popover level's rim, as the tooltip's.
 rim = 0.5
-# A pinned tab's or favorite's card on a site with rows (#3074) has them in the picture's box, as
-# tall as the lists' headings and three rows in every state, and one heading taller with the line
-# saying they're stale: the folder preview's rows, the box's padding in from its sides
-# at the radius concentric with it, 12 - 4, under the lists' headings this tall, in small semibold
-# type at the host's alpha. The headings and the rows' glyphs' ink are on the card's text column.
-# A draft's ink is at this share of its row's. Loading, each row's places are bars at this alpha of
-# the ink, the title's over the detail's, these long and tall.
 recent-heading = 22.0
-# A heading's text sits this far over its rows.
 recent-heading-under = 3.0
 recent-row-radius = 8.0
 recent-draft = 0.55
@@ -717,20 +456,10 @@ recent-detail-bar-height = 7.0
 recent-bar-gap = 6.0
 
 [hover-card.motion]
-# Seconds: how long the pointer rests on a row before its card shows, and how long the card stays
-# after the pointer leaves the row (hover_card.rs says whose each is; #4108). It fades over
-# [motion] small.
 dwell = 0.5
 leave = 0.15
 
 [folder-preview]
-# Resting on a closed folder shows a searchable list of its tabs beside its row (Arc's Folder
-# Preview, #690). Arc 1.171's layout (outside measurement, #1405): 240 wide, the search 48 tall
-# with its glyph centred 20 in and its text from 36, a 1 pt line under it, then rows 4 below it on
-# a 45 pitch, each a 44 fill 4 in from the sides with the favicon centred 20 in and the title over
-# its age from 36, at most 320 tall. Ours: the hover card's look, the panel radius in the palette's
-# overlay with the popover level's rim, the rows at the row radius, concentric: 16 - 4, so 3 more
-# under the last row than Arc's 1.
 width = 240.0
 radius = 16.0
 padding = 4.0
@@ -738,11 +467,8 @@ rim = 0.5
 tallest = 320.0
 search = 48.0
 search-glyph = 14.0
-# The line under the search, at this alpha of the ink, as the sidebar's dividers.
 divider = 1.0
 divider-alpha = 0.15
-# Each tab a row: its icon, then its title over how long ago it was seen, at these alphas of the
-# ink. The selected row and the one under the pointer both have the selected state's plate.
 row = 45.0
 row-fill = 44.0
 row-radius = 12.0
@@ -757,121 +483,70 @@ title = 0.9
 hint = 0.55
 
 [folder-preview.motion]
-# Seconds: the rest on a folder's row before the preview shows, and how soon it goes after the
-# pointer leaves both (folder_preview.rs; #4108). It comes and goes over [motion] small.
 dwell = 0.45
 leave = 0.04
 
 [link-preview]
-# Ours (the owner, 2026-11-02, #1373), as nothing of Arc's preview is recorded: a quick look over
-# the page, which is the card, with its controls floating over the dim above it. The card and its
-# controls sit in from the window's page by a share of the page's smaller side, within these, so
-# the page under them shows round them as the context the link came from.
 inset-share = 0.1
 inset-min = 24.0
 inset-max = 120.0
-# The page's corners, a card that floats. Round them, the modal level's rim, its thickness, inside
-# the card's edge, as every overlay has it; the card's corners are concentric with the page's.
 radius = 16.0
 rim = 1.0
-# The controls: round plates as tall as the header's buttons (`[shell] nav-size`), this far above
-# the card's top edge and level with its sides, keep and close this far apart at the right, with
-# Little ilo's bar's glyphs (`[shell] little-glyph`). Each is the palette's overlay with the
-# popover level, as a chip floating over the page.
 controls = 32.0
 controls-gap = 8.0
 button-gap = 8.0
 glyph = 18.0
-# The site at the left, on a plate as tall: its favicon this far in, centred in the plate's round
-# end, then its host in body type at medium, as text on an overlay is, at the URL field's alpha.
 site-x = 8.0
 site-gap = 6.0
 site-end = 12.0
-# The whole window under it, sidebar too, takes the dialog's dim at this, lighter than the
-# dialog's, so the page under the card stays readable.
 dim-opacity = 0.4
 
 [link-target]
 height = 24.0
-# Its distance from the card's left or right edge and from its bottom: more than the card's
-# corner radius, so the plate clears the corner.
 margin = 8.0
-# The pointer this near the plate, in points, sends it to the other side.
 near = 16.0
-# The most a plate is wide until it shows the whole address.
 resting-width = 480.0
-# Its window, as wide as a whole address grows: about 200 characters at 11 pt, past which one still
-# loses the middle of its path.
 window-width = 1200.0
 pad-x = 10.0
 radius = 6.0
-# The rim's thickness, 0.5 pt.
 rim = 0.5
 text-size = 11.0
 secondary = 0.6
 primary = 1.0
 
 [link-target.motion]
-# Seconds: the rest on a link before its target shows, how soon after one went the next shows
-# at once, its fade out, and the rest that shows the whole address (link_target.rs; #4108).
 delay = 0.15
 grace = 0.4
 fade-out = 0.12
 whole-after = 1.5
 
 [link-card]
-# ⇧ on a link grows its plate into a card of what the page says about itself (#3080), in the hover
-# card's look (its radius, rim, padding, picture radius, text inset and ground), as the owner saw it
-# mocked: wide enough for three lines of a description of about 50 characters and, for most links,
-# the plate's whole address, which stays its last row.
 width = 320.0
-# The picture's box keeps Open Graph's 1200 × 630.
 picture-ratio = 0.525
-# The title at body size, two lines at most; the description at small, three at most; at these
-# alphas of the ink, raised to the overlay's floor.
 title-lines = 2
 desc-lines = 3
 desc-line = 15.0
 desc = 0.66
 desc-gap = 2.0
-# The address row, the plate's, under the text.
 row-gap = 4.0
 row-bottom = 2.0
-# Before the site a redirect landed on: →, this far from either side.
 lands-gap = 6.0
-# Loading: two bars in the title's place, the ink at the ground's twice, at these shares of the text's
-# width, this far apart.
 bar-title = 10.0
 bar-desc = 8.0
 bar-title-share = 0.78
 bar-desc-share = 0.5
 bar-gap = 8.0
-# Failed: Lucide's circle-alert at the title's size, this far before the words.
 alert-gap = 6.0
-# The window's room above the plate, which the tallest card fits: a picture, two lines of title,
-# three of description and the row.
 room = 300.0
 
 [mark]
-# The product's mark (app/src/product.rs) is one colour, the text's: the palette's text at this
-# alpha, or as much more as text needs on any theme.
 ink = 1.0
-# Below this size it is the small drawing, where the under-passes' gaps would close: none, and a
-# thicker cord, so it stays three clear loops.
 small-below = 24.0
-# From this size it is the large drawing, its gaps cut by a mask; between the two, the middle one.
 large-from = 40.0
-# Drawn part of the way along its cord, as first run's progress and entry draw it (first-run-v9
-# §1): the whole cord at this alpha of the ink under the part drawn, and how much wider than the
-# cord the part drawn is cut, so its edge never shows on the cord.
 ghost = 0.22
 reveal = 1.5
 
 [floating]
-# One fill for everything that floats (the lead, 25 Nov): a menu, the downloads plate and the
-# pickers' card. It lies at its own alpha over the host's material whatever the Transparency level,
-# which changes the window's glass only, and opaque where the host has none. Its rim, 1 pt inside
-# its edge, and its two shadows, wide and close, are the same in both looks.
 fill = 0x3030_36eb
 light-fill = 0xf5f5_f6eb
 rim = 0xffff_ff1a
@@ -884,11 +559,6 @@ contact-y = 4.0
 contact-blur = 12.0
 
 [tab-picks]
-# A tab of the user's picked for a message, as a chip over the composer's field: 26 high at the
-# control radius, as the triggers beside it, 7 in at its left and 6 at its right, its icon 14, its
-# title 12 on a line of 16, and its ✕ 12, 6 apart, the chip at most 190 wide. The chips are 6
-# apart, wrapping, and 10 from the composer's top and sides. In a sent message a chip whose tab
-# did not go is drawn at 40 %.
 chip-height = 26.0
 chip-radius = 6.0
 chip-left = 7.0
@@ -904,67 +574,33 @@ inset = 10.0
 not-handed = 0.4
 
 [menu]
-# ilo's own context menu (ours, #331): 24 pt rows of 13 pt text in a panel of [floating]'s fill,
-# frosted where the host blurs under it, in glass (#4090): a light from the top, the floating rim
-# inside and the outline outside, and the floating shadows.
 row = 24.0
-# A row's corner, and the panel's concentric with it, PADDING out: 7 + 5.
 row-radius = 7.0
 padding = 5.0
 radius = 12.0
-# A level of choices, with a check before the chosen one, has quiet rows (#4090): taller and
-# rounder, and its panel concentric with them, 9 + 5.
 quiet-row = 28.0
 quiet-row-radius = 9.0
 quiet-radius = 14.0
-# A row's text starts this far inside it, so 12 from the panel's edge.
 row-x = 8.0
-# A line between groups: 1 pt in the middle of this, 8 in from the rows' text.
 line = 9.0
 text = 13.0
-# A heading over the items after it, such as a split's Tab Options, in the secondary ink and
-# semibold, as AppKit's section headers are.
 header-text = 11.0
-# Between the check, the title and what trails it.
 gap = 6.0
-# Between an item's title and its detail in the secondary ink, as Default's model follows
-# "Default": a word space at 13 pt.
 detail-gap = 4.0
 check = 12.0
 chevron = 12.0
 min-width = 200.0
 max-width = 320.0
-# A run of rows that scroll, as the Space button's menu's Spaces, shows this many at a time, the
-# rows after it staying in place under it (ours, #4400).
 scroll-rows = 8
-# A Space dragged by its row up or down that run (#4440) scrolls it while the row's middle is within
-# `reorder-scroll-edge` of the run's top or foot, this many points a second: the card row's
-# sortable model, set on y.
 reorder-scroll-edge = 12.0
 reorder-scroll-speed = 240.0
-# How far a submenu lies over its parent, so their rows line up.
 overlap = 4.0
-# A menu's search field, its first row, as the model menu's (Z9): a row's text at a row's inset,
-# with a line under it in the line's ink, so the field stands apart from the rows it narrows.
 field-row = 32.0
-# The search glyph at the field's left, in the checks' column (spec-bar-composer Model), centred
-# on it where it's wider.
 search-glyph = 14.0
-# The out arrow after a row that leaves the menu for a page of its own, as the model menu's Sign In
-# and Settings do (spec-bar-composer Model).
 out-arrow = 12.0
-# The safe triangle keeps a submenu open while the pointer is on its way to it, and ends once the
-# pointer rests this long in it, in seconds, what's under it lit then: in every menu, the capture
-# menu's Add to Board too (#4108).
 submenu-rest = 0.3
-# How far inside the screen's work area a menu stays.
 edge = 8.0
-# How far a menu a control opens lies off the control's plate, so the plate shows whole beside it
-# (ours, #3148; the Space menu opens at the pointer, on its dot). Where a menu opens is #4108's.
 from-control = 4.0
-# The glass's light: white from the top, `top-light` at the edge to `top-light-end` at
-# `top-light-stop` of the way down and on to the bottom, and a line of it just under the top
-# edge in the dark look. The light look's inner rim is white, inside its Ink rim.
 dark-top-light = 0xffff_ff13
 dark-top-light-end = 0xffff_ff05
 dark-top-line = 0xffff_ff21
@@ -973,80 +609,40 @@ light-top-light-end = 0xffff_ff24
 light-inner-rim = 0xffff_ffb8
 top-light-stop = 0.46
 dark-label = 0xf2f2_f3eb
-# Shortcuts and chevrons, at the least alpha that holds 4.5:1 on [floating]'s dark fill and down
-# its glass's light.
 dark-secondary = 0xf2f2_f39a
 dark-line = 0xf2f2_f31a
 dark-disabled = 0xf2f2_f361
-# A destructive item's label: Delete Space, a folder or a profile, Delete from Archive. The dark
-# look's red is 0xf07a63 taken towards the label's ink only as far as 4.5:1 on [floating]'s dark
-# fill needs.
 dark-destructive = 0xf192_7eff
 light-label = 0x1616_18e6
 light-secondary = 0x1616_189e
 light-line = 0x1616_181a
 light-disabled = 0x1616_1861
-# The dark look's red darkened so its words read on a light ground (#4276): 4.5:1 at least on the
-# floating fill over the material at its worst and on an own page with a white window behind.
 light-destructive = 0xc236_2bff
-# A destructive item's highlight, with a Paper label on it.
 destructive-fill = 0xb326_1eff
 destructive-label = 0xf2f2_f3ff
-# Ink over the destructive highlight while the button is down on it.
 pressed = 0x1616_182e
-# The others' highlight is the flat plate of [selected.plate] (#4402), never the Space's accent
-# (#4090): the look's label ink at its strength, `pressed-step` stronger while the button is down
-# on it, under the label in its ink.
 pressed-step = 0.06
-# A Space's swatch in Move to (#320), before its name: its gradient, ringed by the palette's rule
-# for a swatch's ring (palette.rs) against the panel.
 swatch = 10.0
-# A page's favicon before its title in the back and forward buttons' menu of the tab's history
-# (#675), as Arc's and Chrome's show them: the engine's 16 pt favicon.
 favicon = 16.0
-# An item's icon before its title, in the secondary ink, as the add menu's rows have
-# (spec-bar-composer Add).
 icon = 16.0
-# A maker's mark before each of its models in the model menu (#4394): its maker's own asset,
-# unaltered, centred on the icons' column. OpenAI's Blossom keeps its clear space inside its box,
-# the mark half as wide, so its box is twice the Spark's and the two marks read the same size.
 claude-mark = 14.0
 openai-mark = 28.0
-# The Blossom in black or white, as OpenAI provides it, by the look.
 openai-mark-light = 0x0000_00ff
 openai-mark-dark = 0xffff_ffff
-# Claude's Spark keeps its own orange, the one coloured mark: the owner's exception (11-27) to
-# marks drawn in the text's ink, for this menu.
 claude-mark-ink = 0xd977_57ff
 
 [motion]
-# The motion family (owner, #4413), in seconds: the design file has no motion, so
-# tools/design-sync.md leaves this table out, and motion.rs reads it for every surface below.
-# A small floating surface (a picker, a popover, a hover card, the Site Controls, a folder's
-# preview) comes in and goes out over `small` on `small-ease`, ease-out cubic both ways, its fade
-# with it: one curve for them all, where each had its own. Under Reduce Motion it fades over the
-# same, at its size.
 small = 0.11
 small-ease = [0.33, 1.0, 0.68, 1.0]
-# A large one (the dialog, Peek) moves over `large` on `large-ease`, and is opaque after its first
-# `large-opaque`: the delete dialog's, ease-in-out (Arc 1.170 rec at 2×; ux-principles, Under the
-# fingers). Under Reduce Motion it fades over the same, in its place. The Library's push stays the
-# fingers' spring (ux-spec, Library push). A thread's column slides the same way as its pages'
-# rail comes or goes, so nothing in a conversation cuts sideways (#4527); under Reduce Motion it
-# fades out and back in at its new place.
 large = 0.275
 large-opaque = 0.135
 large-ease = [0.42, 0.0, 0.58, 1.0]
-# Every mark that works or waits goes round, breathes or sweeps once in `loop`, on the loading
-# dots' clock where it can be, so a list at rest draws nothing. Under Reduce Motion a turn stands
-# still.
 loop = 1.4
 
 [offer]
 width = 320.0
 inset = 16.0
 radius = 16.0
-# The card's body text's line, and its title's and site's.
 body-line = 18.0
 title-line = 16.0
 site-line = 14.0
@@ -1056,115 +652,47 @@ row-gap = 6.0
 field-x = 10.0
 chevron = 24.0
 glyph = 14.0
-# The permission card's buttons, and its colours as alphas of the palette's ink.
 buttons-top = 12.0
 button-height = 28.0
 button-x = 12.0
 button-gap = 8.0
-# Save's ↩ and Not Now's esc after their words, fainter, as the toast's Undo names ⌘Z: the
-# dialog's chips leave no room for Never in a 320-wide card (#1386).
 key-gap = 5.0
 key = 0.6
 plate-radius = 6.0
 title = 1.0
 detail = 0.78
 plate = 0.1
-# The find bar's.
 placeholder = 0.53
 
 [radius]
-# ilo's four corner radii (ours, #315), and the rule that joins them: a corner nested inside
-# another is concentric, so the inner radius is the outer one less the inset between them. Every
-# other `radius` key in this file holds one of these, or is derived by that rule, or is the shape
-# of a beak, a glyph or a pill (half its height). tokens/tests.rs holds the file to it.
-# Buttons, chips, the find bar, the header's plates.
 control = 6.0
-# The sidebar's plates (Arc's 12, measured), the favorites' tiles, and rows and fields like them.
 row = 12.0
-# A card that floats: the dialog, the toast, the site controls.
 panel = 16.0
-# A sheet the user types into, or sorts things in: the command bar, the pickers.
 sheet = 20.0
 
 [palette]
-# The chrome's text and glyphs, Ink on a light window and Paper on a dark one (#320). Ink is the
-# dark look's ground, the one near-black of the light look (#4276): no place spells it but here.
 ink = 0x161618
 paper = 0xf2f2f3
-# The window is the HUD window's material, behind the window, under black at `tint` on a dark
-# window and white at `light-tint` on a light one, then the Space's tint (#4087). How see-through
-# it is is the user's, in three levels: Less, Standard (`tint`) and More. 0.44 is the dark scale's
-# floor, where Paper at 0.6 still holds 3:1, so there's no level under it and none between.
 tint-less = 0.64
 tint = 0.52
 tint-more = 0.44
-# What text holds over the window's worst backdrop at each level: primary text (titles, a field's
-# own text, a button's label, a chip's key) the palette's 4.5:1 at all three, and gray text
-# (placeholders, section labels, a row's detail) these, as the page shows through more. Where
-# primary text misses it, the plate right under it takes the least shade of the tint that brings
-# it back (#4090).
 gray-text-less = 4.5
 gray-text = 3.0
 gray-text-more = 3.0
-# Gray text on a plate in a dark window (the foot's card's second line while the card is shown or
-# under the pointer, a page's word on its shown row's plate): the plate is lighter than the window
-# beside it, so the gray that reads off it reads less on it, and on a plate it is Paper at this,
-# one ink wherever that is. It is Paper itself, the title's ink, as nothing under it holds the
-# palette's 4.5:1 and its margin on the shown card's plate at its lightest measured, with a white
-# window behind (#6d6d6b at Standard, from the real app's own pixels at 469483355): 4.55, where
-# 0.97 reads 4.40 and the state line's 0.75 read 3.39. Over the check VM's desktop alone (#6b6a65
-# at Standard, #696762 at More, at f98ded880) it reads 4.76 and 4.96, where the state line read
-# 3.51 and 4.28.
 plate-gray = 1.0
-# The same on a light window (#4276), whose plates are the ink's or a Space's colour and darker
-# than the window beside them: the ink at this, the least hundredth at which gray on the shown
-# plate holds 4.5:1 with a white window behind, all along the Transparency bar, with no theme and
-# on each of the picker's swatches. It reads 4.54 there on a Space's colour and 5.76 on the ink's
-# plate, where the look's quiet ink, 0.65, read 4.23 and 5.26. Over a black window it reads 3.71
-# and 4.31: the level's gray floor, 3:1, is what holds there.
 light-plate-gray = 0.71
-# The HUD window's material alone, untinted, over a window of white, grey 128 and black behind
-# it, on a black desktop, as the app draws it on a Mac with the tint off, measured from its
-# window's pixels: the darkest the window can be. The desktop picture comes through what's behind
-# as well, and a light one lifts the material over each by up to `material-lift` levels of 255 (13
-# over the check VM's own picture, 12 to 13 at every grey). These are the reads with the Mac's
-# desktop tinting on, the system's default; with it off there's no lift, and the material reads
-# between these and the lifted ones in both looks, so the same range holds it. The window's ground
-# over each is the tint's colour at its alpha over these; its lightest is over white, lifted.
 material-over-white = 0xa0a0a0
 material-over-grey = 0x585858
 material-over-black = 0x131313
 material-lift = 13.0
-# The material under what floats at its worst for its ink (#4090), at Standard and at More: what
-# the menu's panel implied under its fill in the check VM at 57b22e75d, over a white page in dark
-# (262520 and 252421) and a deep blue one in light (dddcd8 and bbbaba). The material's own tint
-# takes a white page this dark under a float, far from the window's over white. Less takes
-# Standard's; it wasn't measured.
 float-material = 0x3f4140
 float-material-more = 0x2d2d2e
-# What stands in for the material where the window's look has to be opaque, under rows it covers
-# or in the reveal's panel over the page: the ground over grey at Standard. The palette works out
-# each level's from the tokens above; this one is for what reads it without a palette, and a test
-# holds it to the palette's.
 stand-in = 0x303030
-# What AppKit draws in the material's place with Reduce Transparency or Increase Contrast, at every
-# level: an opaque ground, nothing behind it showing through, so gray text on it holds what it does
-# at Less. The window background material's, from the VM's run 6, stands in until the VM reads the
-# HUD window's under those settings.
 material-solid = 0x333332
-# A Space's colour is a faint tint of the sidebar's glass: its main colour at `space-tint` over
-# the whole window (`light-space-tint` on a light one), at the intensity a theme starts with and in
-# proportion to the picker's Intensity. It is flat, with no gradient and no glow, draws nothing of
-# its own and is never on a mark (#4401, #4400, #4402). The picker stays for now: a theme's other
-# colours stay stored and unused.
 space-tint = 0.04
 light-space-tint = 0.03
-# What floats over the window: the command bar, a menu and the theme picker's panel, and a
-# dialog.
 overlay-dark = 0x1d1d1d
 dialog-dark = 0x272727
-# The light window: the same material under white, at each level (#4087), and its stand-in, as
-# the dark one's.
 light-tint-less = 0.83
 light-tint = 0.7
 light-tint-more = 0.58
@@ -1176,99 +704,40 @@ light-float-material = 0x6a7384
 light-float-material-more = 0x60626f
 light-stand-in = 0xebebeb
 light-material-solid = 0xffffff
-# What floats over the window at each level, for the transparency picker: the dark fill over the
-# window's material at these, beside the window's own tints.
 overlay-fill-less = 0.88
 overlay-fill = 0.78
 overlay-fill-more = 0.56
-# The light fill's and a light dialog's (#4090): at Less, where the light look's quiet ink
-# (`light-text-secondary`) holds 4.5:1 over a white, grey and black page through the material, as
-# run 6 measured it; at Standard and More, as far down as the dark fill steps. They were solved for
-# text at 0.6 of the warmer ink before #4276, which read 4.5 at these and the ink now reads 4.42
-# at: a word a float draws under its floor is drawn at the floor (`FloatInk::word`). Where the host
-# has no material, what floats is opaque.
 light-overlay-fill-less = 0.94
 light-overlay-fill = 0.84
 light-overlay-fill-more = 0.62
 light-dialog-fill-less = 0.87
 light-dialog-fill = 0.77
 light-dialog-fill-more = 0.55
-# What floats over a light window: Paper, the light menu's fill, and a dialog a step lighter, as
-# the dark dialog is a step lighter than the dark overlay (ours). Every grey of the chrome is
-# neutral, the warm blacks and creams gone (#4401): each grey at its warm one's luminance, so
-# what read on it still does, and Paper the cool white of the glass's neutrals (the
-# orchestrator, 11:09Z).
 overlay-light = 0xf2f2f3
 dialog-light = 0xf9f9f9
-# The one colour of the chrome's own, amber, says something is stuck until you act (#4401,
-# #4410): a thread's knot and its words while it waits on you, and the mark on a tab's row while
-# its page waits on a permission, a sign-in or a dialog, nowhere else. Where its words wouldn't
-# read at 4.5:1 on the window it's taken towards the ink only as far as they need (#4402), as the
-# menu's red is. Colour otherwise stays in favicons and pages, red for what destroys, and the
-# makers' logos.
 needs-you = 0xf5a524
-# ilo green, which a Board's page alone still takes, as its accent (copy-board.sh, [board]). A
-# Space without a theme no longer wears it: its accent is the text's ink with the other look's ink
-# on it, as the switch is (spec-bar-composer.md, The greens still worn).
 no-theme-accent = 0x289054
-# A Space's swatch of two colours runs from the main one to the second this far along its
-# diagonal, as the window's wash did (Arc 1.170 rec at 2×, with Ardia's account of Arc's rule:
-# OKLab, 45°, to 75 %); a swatch's ring is judged over that run.
 second-at = 0.75
-# How strongly the window takes a theme's colours at intensity `i`: in proportion to
-# `INTENSITY_FLOOR + INTENSITY_SPAN * i`, so the slider's start is the colour as before themes
-# and its left end washes most of it out (ours, fitted to Arc's window at 0.81 and 0.24).
 intensity-floor = 0.2
 intensity-span = 0.55
-# A Space swatch's ring, a hairline.
 ring = 1.0
-# A Space swatch of two colours holds its main colour, the one the Space's accents take, solid
-# this far along its 135° diagonal, then reaches the second at its far edge: about two thirds of
-# the disc is nearer the main colour, where the window's own 75 % would leave it a third (ours,
-# #1849).
 swatch-main-to = 0.25
-# The accent under the pointer, each channel at this, darker as every filled button goes (the
-# owner, 2026-10-26); pressed, each channel at this, a step darker again, whatever the label (the
-# owner, #707); and a text selection, the accent at this. Where the accent is the text's ink, in a
-# Space without a theme and in a field whose owner gives it none, a selection is the text at
-# `no-theme-selection`.
 accent-hovered = 0.9
 accent-pressed = 0.8
-# A button filled with the text's ink, a Space's without a theme and Settings' main one, has no
-# darker to go to in a light window, where 0.9 of Ink is 1.02:1 from Ink. Under the pointer its
-# fill goes this far toward its label's colour, `on-primary`, and pressed this far, in both looks
-# (the lead, spec-bar-composer.md, The greens, 3).
 ink-hover-mix = 0.12
 ink-pressed-mix = 0.2
 selection = 0.28
 no-theme-selection = 0.24
-# One ladder of states for every control whose states Arc wasn't recorded with, but the accent's
-# (#318): pressed, under the pointer, selected, and selected under the pointer. They're the
-# sidebar's rows', measured from Arc (`[shell]`: pressed, hovered, selected and selected-hovered),
-# as plates of the ink in Paper's terms, laid over a control's own resting plate. Arc's measured
-# states elsewhere, such as the command bar's row, stay theirs.
-# The selected step is [selected.plate]'s.
 state-pressed = 0.065
 state-hovered = 0.12
 state-selected-hovered = 0.36
-# The tab shown keeps the Space's colour on its row, the only colour in the chrome (#4089): its
-# main colour at `shown` on a dark window and `light-shown` on a light one, and a step firmer under
-# the pointer (ours: the mock has no hovered shown row). Where the ink wouldn't read on it at 4.5:1
-# over every point of the window, the colour moves in OKLab lightness, its hue kept, until it does.
-# A Space with no colour has the ladder's selected plate.
 shown = 0.3
 shown-hovered = 0.38
 light-shown = 0.22
 light-shown-hovered = 0.28
-# The neutrals every surface of the new look draws with (#4089), in the ink, Paper on dark and Ink
-# on light: text at three strengths, and a card's, a field's and a button's plate. Text at
-# `text-tertiary` is under 3:1 on a light window and on a dark one over white, so it's only for
-# what nobody has to read, never a label alone.
 text-primary = 1.0
 text-secondary = 0.6
 text-tertiary = 0.42
-# The two quiet inks are a step firmer on a light window, where dark ink over a bright desktop
-# falls under its reading floor sooner than light ink does over a dark one.
 light-text-secondary = 0.65
 light-text-tertiary = 0.5
 card-plate = 0.065
@@ -1276,20 +745,10 @@ field-plate = 0.085
 button-plate = 0.1
 
 [settings]
-# Ours (#1636): an ilo window of its own. Its sections run down a column on the window's material,
-# as the sidebar's rows do, and the section shown sits on a card, as a page does. Its colours are
-# alphas of the palette's paper in dark and its ink in light, over the stand-in and the card.
-# The owner's drawing: 940 by 740 to start (docs/ux-spec.md › Settings), its pages' rows 30 tall.
 width = 940.0
 height = 740.0
-# The least it can be made: room for the column and a row with a sentence and a control.
 min-width = 720.0
 min-height = 480.0
-# The column: the window buttons, then the sections in three groups, each under its small label
-# (Browser, Private, ilo: #4092), 14 under what's above, on a 14 line, 6 over its first section; at its
-# foot Chromium's settings, 8 up from the window's bottom. Each section is the sidebar's row, 36
-# tall on a plate 8 in at the row radius, 2 apart, its glyph 10 in and 9 before its name. The
-# mock's rows are 30 tall; they keep the sidebar's 36 so no hit area shrinks.
 column = 208.0
 column-top = 48.0
 plate-gap = 2.0
@@ -1301,23 +760,12 @@ section-glyph = 15.0
 section-glyph-gap = 9.0
 foot-bottom = 8.0
 foot-glyph = 13.0
-# A section's name and glyph, the selected one's glyph nearly the name's ink, and the foot's
-# quieter name and glyph. Labels and the foot's name are at the headings' alpha.
 section-text = 0.76
 section-glyph-alpha = 0.56
 section-selected-glyph = 0.9
 foot-glyph-alpha = 0.4
-# Ours (#1636): the search field at the column's top is the Library's (shell.library search-*),
-# 8 in, with the first group's label right under it (its own 14 above), and "Search" in the rows'
-# grey. ⌘F sits at its end, at the
-# headings' alpha, as 0.4 read at 2.4:1 on the light field, until typing starts; then ✕ on an 18
-# circle empties it. While it finds rows, the sections with none dim to 0.35, so where things live
-# stays readable, and a row a click on its section's name goes to flashes once: a plate under it up
-# to the sidebar's hovered 0.12 and back over 600 ms.
 search-gap = 0.0
 search-hint = 0.66
-# "Search" in the field, at the alpha that reads at 4.5:1 on its plate (#1636), until the drawn
-# field comes with the search's page (S15).
 search-placeholder = 0.66
 search-clear = 18.0
 search-clear-glyph = 10.0
@@ -1326,24 +774,13 @@ search-clear-ink = 0.9
 search-dimmed = 0.35
 found-flash = 0.12
 found-flash-time = 0.6
-# The card the section shows on: 10 in from the window's top, right and bottom at the card's
-# radius, its ring in light, and a fade into its fill over the last 28 where rows go on under it.
 card-ring = 0x00000012
 fade = 28.0
-# A section's page: one column 620 wide, centred on the card and at least 24 from its sides, 30
-# down, its text 16 in, so headings, names and lines share a column and the groups' plates hang
-# outside it (#4092).
 page-top = 30.0
 page-x = 24.0
 page-bottom = 36.0
 page-width = 620.0
 text-x = 16.0
-# The page's name, in the display face as the Library's heading (shell.library title-size and
-# title-line), then one sentence under it in the rows' grey (`detail`). A group's heading, as
-# drawn (docs/ux-spec.md › Settings): 42 tall with its name at its foot, 8 over its group,
-# so 18 under the group before, and as far under the page's name or sentence (the drawing's title
-# is 44 with 16 under it, then a heading of 26), 4 in, at 13 on 16 semibold (the scale's weight
-# nearest the drawing's 590) in the text colour.
 title = 0.96
 lede-top = 4.0
 lede-line = 18.0
@@ -1351,16 +788,9 @@ heading-top = 18.0
 heading-bottom = 8.0
 heading-x = 4.0
 heading-line = 16.0
-# Once scrolled, the section's name holds at the card's top, in body semibold over a hairline.
 held-title = 44.0
-# A group: one card of rows at the row radius, the palette's card plate of the ink in both looks
-# with the page's inner line (settings.form page-line), 12 apart, the first 16 under the page's
-# name or sentence (the drawing's title is 44 with 16 under it).
 group-gap = 12.0
 first-group = 16.0
-# A row, as drawn: its text 14 in, at least 44 tall, 52 with a line under its name; a hairline
-# across the group between rows, the ink at the drawing's 0.1; its name at medium, then its line 2
-# under it at 12 on 15, and its controls 12 after the text, 8 apart.
 row-height = 44.0
 line-row-height = 52.0
 row-x = 14.0
@@ -1368,39 +798,24 @@ padding = 8.0
 line = 0.1
 name = 1.0
 name-off = 0.7
-# The grey of a row's line, the page's sentence and the search's placeholder: the palette's
-# secondary text (`text-secondary`, `light-text-secondary`).
 detail-size = 12.0
 detail-top = 2.0
 detail-line = 15.0
 end-gap = 12.0
 control-gap = 8.0
-# A control too wide for a row's end, such as Transparency's pictures, goes under its text, this
-# far under the line (the mock's 12).
 stacked-gap = 12.0
-# A feature's row leads with its glyph on a quiet plate, 12 before its name, and its own settings
-# under it start where its name does.
 glyph-plate = 28.0
 glyph-plate-gap = 12.0
 glyph = 16.0
 glyph-plate-fill = 0.07
 glyph-on = 0.82
 glyph-off = 0.38
-# A switch, as drawn: 34 by 20, its knob 16 across, 2 in, no shadow. On, the pill is `primary`,
-# the text colour, with an `on-primary` knob, the other look's ink; never green. Off, the pill is
-# the ink at the shown plate's strength (settings.form shown) with a knob of the text colour. It
-# slides over 150 ms.
 switch-width = 34.0
 switch-height = 20.0
 knob = 16.0
 knob-inset = 2.0
 switch-off = 0.2
 switch-off-light = 0.16
-# Buttons are [button]'s three kinds (#4402), their title 12 in at medium: a secondary on its
-# plate, an icon one bare, and the main one. A pop-up is its value at its start, 10 in, where its
-# menu puts the chosen item's, and its chevrons 6 after it and 8 from its end in the quiet ink, on
-# a secondary's plate. Under the pointer, a step toward pressed, which is the shown plate, as an
-# open pop-up's is. Fields and chips keep the control radius.
 control-height = 26.0
 control-padding = 12.0
 control-radius = 6.0
@@ -1416,26 +831,16 @@ control-pressed = 0.2
 control-pressed-light = 0.16
 popup-width = 155.0
 popup-end = 0.0
-# The main button, as drawn: the text colour at this strength, its label the other look's ink at
-# the drawing's 590, semibold; never green (the owner's).
 primary = 1.0
-# The folder a pop-up names, as Save downloads to's: the folder 14 at its start, 8 in, its name 6
-# after it and 10 from its end, in the icon ink, with no chevrons.
 folder-left = 8.0
 folder-right = 10.0
 folder-glyph = 14.0
-# A short choice of words, as drawn: a track 28 tall on the field's plate, its segments 2 in and 2
-# apart at radius 8; each 24 tall, 10 in, at the control radius, its words at 12 on 16. The one
-# chosen is on the shown plate at medium in the ink (the drawing's 510), the rest in the quiet ink.
 segment-height = 24.0
 segment-inset = 2.0
 segment-x = 10.0
 segment-radius = 8.0
 segment-text = 12.0
 segment-line = 16.0
-# Whose settings a group shows, beside its heading, as drawn: 20 tall at radius 10 on a button's
-# plate, 9 in before "For" and 7 after its chevron, 5 apart, at 11 on 14, the profile's name at
-# medium, its chevron 8 in the chevrons' ink.
 scope-height = 20.0
 scope-left = 9.0
 scope-right = 7.0
@@ -1443,40 +848,23 @@ scope-gap = 5.0
 scope-text = 11.0
 scope-line = 14.0
 scope-chevron = 8.0
-# A row with the app's mark before its text, as Default browser: the mark 26, 12 before the text,
-# the row at least 56 tall.
 mark = 26.0
 mark-gap = 12.0
 mark-row = 56.0
-# The ring an assistant's row turns while its sign-in is under way, as drawn.
 working = 14.0
-# Buttons under the groups are 11 below them.
 buttons-top = 11.0
-# Ours: a checkbox, as the dialog's, 8 before its name, ticked in the look's on colour with its
-# knob's colour for the tick (Settings' neutral, the first launch's accent and `ground-knob`);
-# and a disclosure, such as the import's Choose folders, its chevron 4 after its words.
 check-box = 16.0
 check-radius = 6.0
 check-gap = 8.0
 check-glyph = 12.0
-# The knob, and the main button's label, on the first launch's ground, whose `on` is its accent.
 ground-knob = 0xffffff
 disclosure-gap = 4.0
 disclosure-glyph = 12.0
-# Ours (#1673): the import's numbered steps, such as Full Disk Access's, each number on a circle
-# of the control's fill, and the dot before a line that waits, or before an Arc Space's name in the
-# colour of its theme.
 step = 20.0
 dot = 7.0
-# The views Settings shows from the library, Sync and Import, put a heading 8 over a group and 20
-# under the one before, and their groups 10 apart.
 header-gap = 7.0
 section-gap = 20.0
 box-gap = 10.0
-# Keys in chips as the command bar shows them, at least 56 wide so they line up, with a command's
-# way back to its default 6 before its chip. A key that can't change is quieter, on a quieter
-# plate, and None is the same grey on the keys' plate, both at the headings' alpha, as 0.4 and 0.3
-# read under 3.3:1 (#1636).
 chip-height = 20.0
 chip-padding = 6.0
 chip-width = 56.0
@@ -1488,62 +876,32 @@ chip-fixed-text = 0.66
 chip-none-text = 0.66
 chip-radius = 6.0
 restore-radius = 6.0
-# Rows as tall as a button's with their padding, so they're even with and without one.
 profile-row = 48.0
-# Ours, for the Links section: a rule's row holds the pop-up of what its URL does, the field of
-# its text, 6 in, an arrow and the pop-up of its Space, 8 apart, and the trash at its end; + sits
-# under the rules, 4 in.
 rule-condition = 135.0
 rule-space = 140.0
 rule-gap = 8.0
 field-padding = 6.0
 add-x = 4.0
-# A row whose controls fill it, such as a rule's or a shortcut's: 8 over and under them, at least
-# 38 tall.
 short-row = 38.0
 short-padding = 8.0
-# Ours, for the Sync section: the recovery words down 4 columns, each after its number in the
-# detail grey, in a column as wide as "24" and a gap, with 6 between the rows.
 words-columns = 4
 word-number = 24.0
 word-gap = 6.0
-# Ours: the account's status line starts with a dot, the text's ink while it syncs and the destructive
-# red while something stops it, 6 before the line, which says what stops it in that red, 4 before
-# the rest.
 status-dot = 7.0
 status-dot-gap = 6.0
 word-space = 4.0
-# Ours: rows drawn on another view's ground, the first launch's, take its fill and text colour,
-# and their lines, controls and grey text are that text over the fill by as much as Settings' are
-# over its boxes.
 on-line = 0.11
 on-control = 0.09
 on-hovered = 0.14
 on-pressed = 0.18
 on-switch-off = 0.13
 on-detail = 0.77
-# Ours (#2326): an agent's request in the activity log opens in place under its title, in the
-# small size: "To" and its whole address, then "Sent", or "Not sent" for a refused one, each label
-# in a column 64 wide, a line each, 4 apart, nested fields 12 further in a level, the opened part
-# 4 into the row's bottom padding. Eight lines show, the eighth "Show all" when there are more,
-# which opens the rest in place, a value cut at the row's edge until then. Every row of the list
-# keeps the chevron's 12 at its end, so the times end on one edge (the orchestrator, 2026-11-10).
 sent-label = 64.0
 sent-gap = 4.0
 sent-indent = 12.0
 sent-tuck = 4.0
 sent-lines = 8
 sent-chevron = 12.0
-# Ours (#2407, #4092): Sidebar position and Appearance are drawings of the window, the row's one
-# control at its end in its padding, their ring's room outside it. Each is
-# 92 by 60 at radius 8, 12 apart, named 8 under it in the row's small text, the chosen one's name
-# in the row's ink. A drawing is the window's ground 3 in round the page's card (radius 5, which
-# is concentric), the sidebar 25% of it with three bars for its rows, 8 down and 4 in from its
-# outer edge, 3 tall and 3.5 apart, the first brighter. Sidebar position's sidebar sits on a plate
-# of the ink. The chosen one is ringed in the text colour 2 off its edge, 1.5 wide, never in a
-# colour; the others have a hairline. Appearance is three, the sidebar on the left: Automatic,
-# Light and Dark, Light's and Dark's in that look whatever Settings' own, and Automatic's Light's
-# with Dark's right half over it. Share favorites keeps its larger drawings under its row's line.
 side-width = 92.0
 side-height = 60.0
 side-radius = 8.0
@@ -1559,7 +917,6 @@ side-bar-height = 3.0
 side-ring = 1.5
 side-ring-gap = 2.0
 side-other = 0.12
-# How wide that hairline is, just inside each drawing's edge.
 side-edge = 1.0
 side-window = 0x232327
 side-window-light = 0xe5e5e5
@@ -1571,12 +928,6 @@ side-bar = 0.26
 side-bar-light = 0.2
 side-bar-first = 0.5
 side-bar-first-light = 0.42
-# Ours (#2430): Share favorites is three drawings 128 by 80, under its row's line 6 down from it,
-# at the side-* radius, ring and window, each three Spaces' sidebars, the first two on one profile's plate and the third on another's, 6 apart.
-# A sidebar is 32 by 60 at radius 4, tinted with its Space's colour, with four favorites' tiles
-# 13 by 10 at radius 3, 2 apart, over three tabs' bars. Spaces that share favorites show the same
-# four marks, in the same colours and the same shape, which is a list's alone: dots, squares or
-# rings 1.5 wide, so who shares reads without the colours.
 share-width = 128.0
 share-height = 80.0
 share-top = 6.0
@@ -1605,27 +956,16 @@ share-plate-padding = 3.0
 share-plate-gap = 3.0
 share-plate = 0.06
 share-profiles-gap = 6.0
-# The Spaces' colours: ilo's green, then two of Edit's marks' (capture.markup).
 share-spaces = [0x289054, 0x0a84ff, 0xff9500]
-# The favorites' marks stand for favicons, which keep their own colours (#4401): a list of dots,
-# one of squares and one of rings, four to a list.
 share-dots = [0xea4335, 0xa259ff, 0x1ed760, 0x0061ff]
 share-squares = [0xfbbc04, 0xff9900, 0x0a66c2, 0xfa243c]
 share-rings = [0x34a853, 0xff4500, 0x4285f4, 0xf06a6a]
 
-# The owner's drawing of Settings (docs/ux-spec.md › Settings, values-settings.md): a sidebar of pages 216
-# wide down the window's glass, and the page shown on its own plane, 8 in from the window's top,
-# right and bottom. Each colour is the drawing's in dark, and light-values.md's under `light-`,
-# which the lead derived from the drawing's rule (Proposed).
 [settings.form]
-# The sidebar: 8 in at its sides and foot, the window's buttons in its first row, 44 tall.
 sidebar = 216.0
 sidebar-x = 8.0
 sidebar-bottom = 8.0
 title-row = 44.0
-# The search field, 32 tall at the row radius on the field's fill, its magnifier 14 and 8 before
-# "Search settings", 10 in, and ⌘F on a chip 18 tall, 5 in, at radius 5, 8 from its end; the
-# first row 12 under it.
 search-height = 32.0
 search-radius = 12.0
 search-left = 10.0
@@ -1638,9 +978,6 @@ chip-x = 5.0
 chip-radius = 5.0
 chip-text = 10.0
 chip-line = 12.0
-# A page's row: 30 tall, 10 in, its glyph 16 and 9 before its name at 13 on 16, at radius 8;
-# the page shown on the `shown` plate, its name at medium, the scale's weight nearest the
-# drawing's 510. Under the pointer, the button's fill (ours: the drawing has no hover).
 row = 30.0
 row-x = 10.0
 row-gap = 9.0
@@ -1648,14 +985,10 @@ row-radius = 8.0
 row-glyph = 16.0
 row-text = 13.0
 row-line = 16.0
-# A group's heading: 34 tall, its name at 11 on 14 at its foot, 6 up, 10 in.
 heading = 34.0
 heading-bottom = 6.0
 heading-text = 11.0
 heading-line = 14.0
-# The foot: the version row, which is About's, 30 tall, its name at 12 on 16 and what the
-# updater last said at 11 on 14, 8 apart; then Chromium's settings, 28 tall, at 12 on 16, its
-# arrow 10 and 6 after it.
 foot-row = 30.0
 foot-gap = 8.0
 foot-text = 12.0
@@ -1665,16 +998,10 @@ foot-word-line = 14.0
 chromium-row = 28.0
 chromium-gap = 6.0
 chromium-glyph = 10.0
-# The page's title, 22 on 28 at the drawing's 600, semibold, in the heading face.
 title-size = 22.0
 title-line = 28.0
-# The column's text, glyphs, field and buttons are the palette's neutrals and the sidebar's icon
-# ink. The page shown is on [selected.plate], the keyboard's.
 
 [settings.overview]
-# Overview (docs/ux-spec.md › Settings, values-settings.md › S1): the default browser's notice, a row of
-# its own 60 tall; Loose ends' rows 52 tall, 14 in at the left and 10 at the right, their empty
-# ring 16 and 12 before the text, their ✕ 12 in a 26 box.
 notice = 60.0
 loose = 52.0
 loose-left = 14.0
@@ -1683,9 +1010,6 @@ loose-ring = 16.0
 loose-gap = 12.0
 close = 12.0
 close-box = 26.0
-# How it's set up: two rows of three tiles, 10 apart, each 112 tall at radius 12, 12 in above and
-# under and 14 at the sides, its head's glyph 16 and 8 before the page's name at 13 on 16, the
-# drawing's 590 read as semibold, its two lines at 12 on 17, 10 under the head.
 tile = 112.0
 tile-radius = 12.0
 tile-y = 12.0
@@ -1697,14 +1021,10 @@ tile-title = 13.0
 tile-title-line = 16.0
 tile-body = 12.0
 tile-body-line = 17.0
-# The line under the tiles, 10 under them and 4 in, at 12 on 17.
 note-top = 10.0
 note-x = 4.0
 
 [settings.sync]
-# Sync & Import's account row, 56 tall, the account's initial on a round tile 28 across, 12
-# before the address; a device's row 44, its glyph 16 and 10 before its name, its ✕ 12 on a
-# 26 plate, and the current device's empty slot as wide.
 account = 56.0
 tile = 28.0
 tile-text = 13.0
@@ -1716,97 +1036,48 @@ close = 12.0
 close-box = 26.0
 
 [shell]
-# The docked sidebar's width at first, where the card starts.
 sidebar-width = 228.0
-# The page area, as the redesign draws it: the card is this far from the window's top, right and
-# bottom edges, and starts at the sidebar's edge, with nothing above it.
 card-inset = 8.0
-# The radius of the card's corners and the page's in it, the same in every window on every OS: the
-# drawing's, whatever corner the OS gives the window.
 card-radius = 10.0
-# The plane ilo's own pages lie on (a thread's conversation, the empty window's card, Settings' page)
-# where a page's card is: Paper's own page, darker and calmer than the sidebar's glass with a little
-# of the wallpaper through it, never near-black. Its fill and corners are its edge, with no line
-# (LOOK-3: plates, not outlines).
 own-page = 0x1d1d21a8
 light-own-page = 0xfafa_fba8
-# The strip along the window's sides the UI keeps over a page that reaches them: where the pointer
-# brings out the hidden sidebar and, on Linux, resizes the window. The core leaves a page's input
-# out of it at the same width (core/page_edge_strips.h, kPageEdgeStrip).
 edge-strip = 3.0
-# The line round the card where it faces the window, a point wide, so a page of the window's own
-# shade keeps its edge. The side that meets the sidebar has none.
 page-outline = 0x00000080
 page-outline-light = 0x00000029
 page-outline-width = 1.0
-# Between the pages of a split view, as in Arc. The core's is the same.
 split-gap = 10.0
-# The glow outside a split view's focused page, in its ring's colour (Arc: ≈ 8 pt).
 focus-glow = 8.0
 focus-glow-alpha = 0.5
 sidebar-min = 164.0
 sidebar-max = 500.0
 reveal-inset = 5.0
-# The sidebar's first row, as the redesign draws it: 44 high, where the URL field starts
-# (url-field-top). Its parts are 6 in from the sidebar's own 8 at each side (plate-inset) and 8
-# apart: the window's buttons, the sidebar button with a glyph of 18, and at the far side back,
-# forward and reload with glyphs of 16, whose strokes are 1.5 there. A narrow sidebar loses reload,
-# then forward, while back would come nearer the sidebar button than the 8. In full screen, with no
-# window buttons, the sidebar button starts the row. They share the window buttons' line
-# (window-button-y), which the core's frame gives AppKit's on the Mac.
 controls-inset = 6.0
 controls-gap = 8.0
 controls-glyph = 16.0
 controls-sidebar-glyph = 18.0
-# A button's plate under the pointer (ours: the drawing has no pointer): the glyphs' pitch across,
-# so none reaches its neighbour's.
 controls-plate = 24.0
-# Little ilo's bar's buttons: their plates' tops and the first one's left edge, from the window's,
-# 3 pt past the traffic lights, and the pitch of the buttons at its end. The foot's are nav-pitch
-# apart.
 nav-top = 7.5
 sidebar-button-x = 77.0
 nav-pitch = 34.0
 nav-size = 32.0
 nav-radius = 6.0
-# The foot's and Little ilo's glyphs are drawn in points in a box this big.
 nav-glyph = 24.0
 url-field-top = 44.0
 url-field-height = 36.0
-# The address starts 12 inside its field, which is 8 inside the sidebar.
 url-field-text-x = 20.0
-# Under the address, the block of what's kept (the favorites, the Space's name, its pinned lines)
-# starts this far down, and its three parts are this far apart.
 block-top = 10.0
 block-gap = 4.0
-# The URL field's button, which shows while the pointer is over the sidebar: 30 pt, as Arc's, 3 pt
-# inside the field's end (ours: Arc's frames end 1 pt past where its field would).
 url-button-size = 30.0
 url-button-inset = 3.0
 url-button-glyph = 14.0
-# The favorites' tiles, over the Space's name (docs/ux-spec.md › Favorites): 40 tall, as the
-# redesign draws them, the gap between them, the narrowest a tile gets before its row takes one
-# fewer, the most a row takes (Arc 1.171), and their corners.
 tile-height = 40.0
 tile-gap = 8.0
 tile-min = 47.0
 tile-columns = 4
 tile-radius = 12.0
-# A favorite split's tile holds each tab's favicon in a segment of its own behind the split row's
-# line; a segment narrower than a favicon and 6, as three in a 47 pt tile are, takes this smaller
-# one (ours, from the mock the owner took, #689: Arc's tile isn't recorded).
 split-tile-favicon = 12.0
-# A favorite's mark in its tile's top right, while its page uses the camera or microphone, shares
-# or is shared, or plays sound (ours).
 tile-mark = 12.0
 tile-mark-inset = 4.0
-# The players at the sidebar's foot for tabs playing out of sight, as Arc 1.171's stack (an outside
-# measurement, #700): at rest only the newest card shows, this tall, 8 in from the sidebar's sides
-# and its bottom where the list ends, and up to two older ones peek out behind it, each this much
-# higher, this much narrower on each side and this much fainter. Under the pointer every card grows
-# to media-open, this far apart, the oldest on top. Ours: the list ends media-gap over the stack at
-# rest; the title row's 12 pt title and artist and its buttons, a row's ✕ square; the controls'
-# plates and 14 pt glyphs.
 media-rest = 33.0
 media-peek = 7.0
 media-peek-inset = 5.0
@@ -1818,38 +1089,20 @@ media-title = 12.0
 media-button = 24.0
 media-control = 28.0
 media-glyph = 14.0
-# Arc 1.171's Adjust Tab Volume opens a drawer that grows the card media-drawer, its bottom staying
-# put, with a slider. Ours: the drawer sits between the title row and the controls, so they stay
-# under the pointer; the slider's track and knob.
 media-drawer = 33.0
 media-slider-track = 4.0
 media-slider-knob = 12.0
-# Ours, as Arc's card has no picture (#2100): open, the newest card whose page has a video shows it
-# live over its title row, media-open-gap in from the card's edges, this wide for its height.
 media-video-aspect = 1.7777778
-# Favorites taller than this much of the window scroll with the list instead of staying put
-# (Ardia), so they never leave the rows too little room.
 tall-favorites = 0.4
-# The Space's name, over its tabs: a line as tall as a tab's, with the block's gap over it and
-# under it. With one Space, unnamed and with no icon, the row hides (Arc 1.171) and leaves that gap,
-# so the first line is where the name's was.
 name-height = 42.0
 name-x = 41.0
 space-icon-slot = 20.0
-# The sidebar's icon takes clicks on Arc's frame, which lights with the header's plate (ours).
 space-icon-plate = 26.0
-# The chevron that collapses the Space's pinned rows and expands them, in the icon's slot, or after
-# the name without an icon in a box this wide (ours): down while they show, a quarter turned to
-# point right while they're collapsed (Arc 1.171; its size is ours).
 pinned-caret = 12.0
 pinned-caret-plate = 20.0
 pinned-caret-gap = 2.0
-# Under the pointer the name row is a tab row's plate, with its ••• on a square this big whose end
-# is this far in from the plate's (Arc 1.171). Rename Space… puts Done there (Arc 1.171).
 space-more = 24.0
 space-more-inset = 6.0
-# Ours (#2339): while there's more than one profile the Space's name is followed, this far after
-# it, by its profile's in the secondary ink, which gives way first.
 space-profile-gap = 6.0
 space-done-width = 32.0
 space-done-height = 26.0
@@ -1857,142 +1110,73 @@ icon-placeholder = 24.0
 icon-placeholder-radius = 6.0
 icon-placeholder-line = 1.0
 icon-placeholder-color = 0x0000_004d
-# A glyph's box: Lucide's drawings fill 20/24 of theirs, 13 of 16 pt, so their ink is the emoji's
-# size.
 space-glyph = 16.0
-# A line of the list is its plate, 34 tall, and the lines lie against each other, as the redesign
-# draws them.
 row-pitch = 34.0
 row-height = 34.0
 plate-height = 34.0
 plate-inset = 8.0
-# Room after the list's last row: at full scroll its plate, as tall as its row, ends 121 above the
-# list's foot (Arc 1.170). Rows hidden only by it don't bring the foot's edge line.
 list-trail = 121.0
 folder-indent = 16.0
-# A dragged row's drop line is Arc's: 2 pt, from a ring 8 across, drawn with the same 2 pt,
-# whose left is 7 in from the plate's, to 2 before the plate's end (Arc 1.170 rec), in the window's
-# ink at `drop` (Arc's white at 0.9 over the dark Space; the ink is ilo's, and shows on the light
-# window, where white doesn't).
 drop-line = 2.0
 drop-ring = 8.0
 drop-ring-x = 7.0
 drop-line-end = 2.0
-# A tab rested on a row shows in the split it would make, in a slot this far in from its segment's
-# edges at the plate's radius less as much, filled as a hovered row (ours: Arc's preview isn't
-# measured).
 drop-slot-inset = 3.0
 drop = 0.9
 plate-radius = 12.0
-# A row's host under its title, in `secondary` at text's small size, Arc's 11 pt (Arc 1.168): a
-# pinned tab's whose page left its pinned URL's host, and a tab's in Developer Mode. The two lines
-# are this tall, centred in the row together (ours: Arc's lines aren't measured).
 host-title-line = 16.0
 host-line = 14.0
-# Around the row the keyboard acts on while the sidebar has it (Focus Sidebar), inside its plate,
-# in the ink at `keyed` (ours: Arc 1.170's isn't measured).
 keyed-ring = 2.0
-# While the selected tab's row is scrolled out past the list's top or bottom, a sliver of its plate
-# this tall shows at that edge, and a click this far in from the edge scrolls back to it (ours).
 shown-marker = 4.0
 shown-marker-hit = 14.0
 favicon-x = 17.0
 favicon-size = 18.0
-# The engine's favicons are 16 pt, drawn at 2×, so they sit in the middle of Arc's 18 pt slot
-# rather than scaled up soft.
 favicon-drawn = 16.0
-# An emoji's text size in a favicon's place, for its glyph to fill what a favicon does.
 emoji-size = 13.0
-# A pinned tab's or favorite's return mark while it's away from its pinned URL (#2338; ours, as
-# Arc and Dia show nothing at rest): Lucide's undo-2 at `return-glyph` in the secondary ink, in a
-# round notch `return-notch` across cut out of the icon's bottom right, its edge `return-out` past
-# the favicon slot's corner. The glyph is 9 so its hook keeps its shape at 1x.
 return-notch = 11.0
 return-glyph = 9.0
 return-out = 3.0
-# The slot at a row's end for its status dot, where Arc's loading ring was, so the title doesn't
-# move as a load starts or ends.
 loading-size = 12.0
-# The status dot (ours, #321): the row's text at 0.6 while its page loads. Breathing, from 0.35
-# of its strength to all of it, says it's loading. An agent at work has no colour of its own: the
-# knot's motion says so (#4401).
 status-dot = 6.0
 status-loading = 0.6
 breath-low = 0.35
 title-gap = 8.0
-# The speaker at a line's end, while its tab plays sound or is muted, and its pressable square: a
-# 15 pt glyph, 1.5 inside the square, which is 6.5 after the title, so the glyph is 8 after it. A
-# split's segment keeps its own after its favicon.
 speaker-drawn = 15.0
 speaker-size = 18.0
 speaker-gap = 6.5
-# Arc's close button, 5 inside the plate's right edge, and the box its glyph is drawn in.
 close-size = 26.0
 close-right = 5.0
 close-glyph = 14.0
-# An unloaded pinned row's button in the same place and plate, which removes the tab from the
-# pinned tabs (owner, 2026-11-02, #1349): Lucide's trash, the icon picker's remove, drawn in the
-# close glyph's box, so it reads as remove beside ✕ and − without growing past them.
 remove-glyph = 14.0
-# A split's row: a segment per tab, each after the first behind a line. Its favicon is 7 pt after the
-# line, its title 10 pt after the favicon, and it ends 5 pt before the next line (Arc). The pane
-# with the keyboard has the row's width and its title; the others fold to their favicon, with its
-# speaker and loading dot 4 pt after it, so a folded pane still says it plays or loads (#2340).
 segment-favicon-x = 5.0
 segment-title-gap = 7.0
 segment-end = 6.0
 segment-mark-gap = 4.0
 segment-line = 16.0
-# The line between a split's segments is the shown plate's ink: 0.20 on a dark window, and 0.16 on
-# a light one, where a dark line reads heavier.
 segment-rule = 0.2
 light-segment-rule = 0.16
-# Arc's divider line is one device pixel, 18 in from each side of the sidebar. GPUI widens a border
-# under one device pixel to one, so borders use this 0.5 pt; a line that's a box's height has to
-# ask the window for its pixel, or it's rounded away at 1x.
 hairline = 0.5
 divider-x = 18.0
 divider-height = 15.0
 divider-gap = 9.0
-# In the sidebar the line is the New Tab line's own: after its label, to Clear or the line's end,
-# and what's kept ends this far over that line while there are tabs today.
 today-gap = 6.0
 clear-height = 20.0
-# The broom before Clear on the New Tab line, where it's drawn: its glyph in a box of its own, the
-# line's gap before Clear, which keeps its place, and the hairline ends as far before the glyph.
 broom-size = 14.0
-# The footer: the Library button at its left and the Space button at its right (#4400). Its row is
-# 34 tall, 6 over the sidebar's foot and as far under the list, and the Space button's plate ends 10
-# inside the sidebar's 8.
 footer-height = 46.0
 foot-row = 34.0
 plus-inset = 10.0
 foot-glyph = 16.0
-# The Library button, at the foot's left.
 library-button = 36.0
-# The foot's two buttons while what they open is up, as the redesign draws them: a plate 28 across
-# with corners of 8. The Library button's is the shown plate's ink while the Library is open, 0.20
-# on a dark window and 0.16 on a light one, under its glyph in the text's. The Space button's is the
-# button plate's, 0.10, while its menu is up, and that box is where it takes the pointer. Under the
-# pointer it has the same plate (ours: the drawing has no pointer): the first row's 0.077 tells from
-# the window at 1.15:1 there, under the palette's 1.2, and this one at 1.21.
 foot-plate = 28.0
 foot-plate-radius = 8.0
 library-open-plate = 0.2
 light-library-open-plate = 0.16
 library-open-glyph = 1.0
 plus-plate = 0.1
-# The Space button at the foot's right (#4400), where the + was: the Space's mark at the glyph's
-# size and a chevron after it, on the plate above under the pointer and while its menu is up. Its
-# menu hangs from it, right edges together. A Space with no glyph shows its first letter,
-# uppercased, at this share of the glyph's box, here and in the menu's rows (Proposed).
 space-button-pad = 6.0
 space-button-gap = 3.0
 space-button-chevron = 10.0
 space-letter = 0.75
-# A Space's card dragged by its handle along the Library's: its place dims to half while its copy
-# follows the pointer, and the gap it would go into shows the rows' drop line stood up, with its
-# ring (ours: Arc's isn't recorded).
 space-dragged = 0.5
 form-title-top = 140.0
 form-title-height = 20.0
@@ -2009,142 +1193,62 @@ form-chevron = 18.0
 create-bottom = 96.0
 cancel-bottom = 66.5
 cancel-height = 15.0
-# The window's layers over its material (docs/ux-spec.md › Window material): the palette's
-# underlay (palette.rs), then the Space's theme. A private window's layer in the theme's place:
-# black, darker than any Space and without its colour (ours: Arc's and Dia's private look isn't
-# recorded).
 private-shade = 0.35
-# The card under the page, which ilo's own pages (a new tab's, the Library) are drawn on, so the
-# window shows through them (#4089): near-black at 0.4 on a dark window, white at 0.5 on a light one.
 card = 0x0606_0966
 light-card = 0xffff_ff80
-# What a page shows until its first frame: black while websites are told the appearance is dark,
-# white while it's light (Arc 1.171, measured by an outside reverse-engineering, #1404), the
-# colour a page in that appearance most likely draws.
 unpainted = 0x0000_00ff
 light-unpainted = 0xffff_ffff
-# Everything below is an alpha of the palette's ink, Ink or Paper (palette.rs): text and glyphs
-# through its floors, plates in Paper's terms. Arc's row tokens (docs/ux-spec.md › Tab rows): the
-# tab shown is 0.2, a row under the pointer 0.12 and a pressed one 0.065, with no line or shadow.
-# Every title is the text colour, as the redesign draws them: the tab shown is told by its plate.
 title = 1.0
 unselected-title = 1.0
 selected = 0.2
-# The selected row under the pointer: Arc's (113–116) over the dark Space's (37, 35, 53).
 selected-hovered = 0.36
-# A row chosen with ⌘- or ⇧-click besides the tab shown: Arc's secondary selection, P3 #FAFBFF
-# 0.10 over dark and black 0.10 over light (docs/ux-spec.md › Tokens).
 chosen = 0.1
-# A row under the pointer is the only plate a row has but the tab shown's (#4091): the ink at 0.12
-# in both looks (#4276), where 0.07 on a light window told from it at 1.16 at most, under the 1.2
-# a plate under the pointer has to.
 hovered = 0.12
 pressed = 0.065
 secondary = 0.62
-# The close button's square under the pointer: Dia's subtle fill, 0.12, at the header buttons'
-# radius (ours: Dia's fill isn't measured).
 close-hovered = 0.12
-# The update banner over the footer (#678), as Arc's: a pill this tall at rest, this far over the
-# footer and under the list, its glyph this size in the rows' icon column and its words on their
-# title column; under the pointer it opens upward to this height, in the dialog's timing.
 update-banner = 24.0
 update-banner-gap = 6.0
 update-banner-glyph = 14.0
 update-banner-open = 86.0
-# The safe-start card over the footer (#2345, ours), under the update banner, in its gaps: this
-# far in at its top and foot, its title's lines and its detail's this tall, all wrapped on the
-# rows' title column.
 safe-start-pad = 8.0
 safe-start-title-line = 18.0
 safe-start-detail-line = 14.0
-# The New Tab line's hairline, and the divider's in a Space's card in the Library: 0.10.
 divider = 0.1
-# The edges under the favorites while the list is scrolled and at its foot while rows are hidden
-# under it: Dia's separator, 0.09.
 scroll-edge = 0.09
-# Clear is the palette's quietest text, and 0.81 under the pointer: Arc lights the word and its
-# arrow, with no plate (Arc in use, the owner's captures, 2026-10-26).
 clear-hovered = 0.81
-# A tab whose page isn't loaded fades its favicon (ours: Arc's alpha isn't measured).
 sleeping-favicon = 0.5
-# A favorite's tile: a quiet plate with no shadow (#4091), the ink at 0.07 in both looks (#4276),
-# with the resting level's rim, and under the pointer the ladder's
-# hover over that (palette's `state-hovered`). The one shown is the open tab's pane,
-# [selected.pane], with no ring: lifted, never sunk, and never an outline (#4401).
 tile = 0.07
 keyed = 0.45
-# The shown one takes a soft tint of its icon's main colour (#4398, Proposed), the colour the open
-# tab's light is: `tile-tint` of it over the pane at most, less where over the window's darkest or
-# lightest backdrop that would leave the tile darker than one not shown, and none under
-# `tile-tint-least`, where the tint would barely show and the plain pane stays. The icon isn't held
-# to 3:1 against it, as row text is: a tile has no text, and a favicon carries its own contrast
-# (YouTube's white play mark, Gmail's envelope). So red lights a dark tile at the full tint and a
-# light one faintly pink.
 tile-tint = 0.32
 tile-tint-least = 0.06
-# A tab in Developer Mode (docs/ux-spec.md › Developer Mode; ours, as Arc's isn't recorded and its
-# yellow and black aren't ilo's). The one shown has a dashed outline, a work in progress, in the
-# ink, so it reads on every theme, over its row's fill, which stays the one every shown tab has (a
-# firmer one took its title under text's minimum over a bright window), or in place of its tile's
-# ring. Every tab in it keeps its title in the full ink, and a favorite's tile rests a step firmer,
-# so the sidebar sets them apart.
 developer-outline = 0.62
 developer-outline-width = 1.0
 developer-tile = 0.16
-# The sidebar's glyphs, as the redesign draws them (its first row's, a folder's, the foot's): the
-# icon ink, the text colour at 0.70 in both looks. Back or forward with nowhere to go is the
-# palette's quietest text.
 icon-ink = 0.7
-# The other header-like glyphs (Little ilo's bar, the panels'): 0.60, and every one's hover
-# plate, 0.077. In a window that isn't the user's the first row's take 0.26 as it is, under the
-# glyph floor (palette.rs), which would leave the dim unseen: nobody reads them till they're back,
-# as macOS greys the traffic lights, and WCAG's 1.4.11 exempts inactive controls. The active
-# window's, a back with nowhere to go too, keep the floor.
 nav = 0.6
 nav-inactive = 0.26
 nav-hovered = 0.077
-# The Space's name is the text colour, collapsed or not: the chevron says its pinned tabs are
-# collapsed.
 space-name = 1.0
-# The form (Arc): a title in the ink, plates of 0.075, a placeholder of 0.55, and Create Space in
-# the palette's accent and its label, all of it at 0.4 until there's a name.
 form-text = 1.0
 form-plate = 0.075
 form-placeholder = 0.55
-# The rows' glyphs are 0.5, and the profile's pill 0.1 over its row.
 form-glyph-color = 0.5
 form-pill = 0.1
 create-unnamed = 0.4
-# The reveal panel's radius, the plates' 12 and their 8 in (ours). It floats over the page, so its
-# edge is a hairline of the floating level's rim, [elevation]'s `popover-rim` in the palette's ink,
-# with no frame of its own (#3976). Its shadow is its window's, which the OS draws.
 reveal-radius = 20.0
 window-button-y = 22.0
 window-button-size = 14.0
 window-button-glyph = 0x00000080
-# The window buttons: close, minimize and zoom.
 window-button-close = 0xe0604f
 window-button-minimize = 0xf3bf12
 window-button-zoom = 0x58bb18
-# On Windows they're Windows' own (ours, #1244): minimize, maximize and close in Windows' order, in
-# the same three places, as glyphs in the header buttons' ink (nav) on a plate under the pointer
-# (nav-hovered, at nav-radius), close's plate Windows' red with a white glyph. Settings' close is
-# the same, in its title bar's top right corner.
 windows-button-plate = 22.0
 windows-button-glyph = 10.0
 windows-close-hovered = 0xc42b1c
 windows-close-glyph = 0xffffff
-# The bar over a Little ilo window's card (Arc's Little Arc), ours until Arc's is measured. Its row
-# is the header's, with the window buttons, and the card starts under it where the main window's
-# URL field does, so the page has the room under the row the header leaves. The buttons are the
-# header's, their glyphs Lucide's at 18, whose 1.69 pt stroke matches the header glyphs' 1.75.
 little-bar = 46.0
 little-glyph = 18.0
-# Open in <Space> ⌘O | ⌄ ends the bar (Arc 1.168, measured by an outside reverse-engineering,
-# *interim*, #1407), in ilo's look: the words in the body size at medium, its key dimmer after them,
-# little-open-pad in from its half's sides and little-open-gap apart, the half no wider than
-# little-open-max; a line little-split tall; then the chevron's half, whose plate ends where the last
-# button's did. Copy Link's plate ends little-copy-gap before the words' half.
 little-open = 0.85
 little-open-key = 0.45
 little-open-pad = 10.0
@@ -2155,30 +1259,14 @@ little-split-line = 0.16
 little-chevron = 28.0
 little-chevron-glyph = 12.0
 little-copy-gap = 2.0
-# The chevron's Spaces menu is the compact command bar this wide, its top this far under the
-# button, and its right edge the button's, but no nearer the window's than every overlay keeps
-# (host_show_overlay), so no host narrows or moves it.
 little-spaces-width = 240.0
 little-spaces-below = 4.0
 little-spaces-edge = 8.0
-# An assistant's sign-in window (#4497), the shape of Chrome's pop-up window for a page's
-# window.open() with features, measured from Aside's first run: sign-in-width by sign-in-height,
-# centred over the window the user started from and kept on its screen. Its row is the header's,
-# with the window buttons and the window's title in its middle; under it, where the main window's URL
-# field is and as wide as the window less the plate inset each side, the page's whole address, which
-# can't be edited, after a lock at the URL field's buttons' glyph size. The card starts sign-in-bar
-# down.
 sign-in-width = 520.0
 sign-in-height = 790.0
 sign-in-bar = 88.0
 
 [shell.agent-pointer]
-# Ours (#365), as Arc and Dia have no agents in pages: while an agent clicks or types in the page
-# the window shows, its pointer, Lucide's mouse-pointer-2, in `primary` with the name of its Space
-# beside it, and a `primary` ring round the element, outset from its box, with the ref the agent
-# named it by in a chip on the ring's top left.
-# `primary` is the text colour, never green; the chips' words and the pointer's outline, which
-# reads it on any page, are `on-primary`, the other look's ink.
 primary = 0xf2f2f3
 light-primary = 0x161618
 on-primary = 0x161618
@@ -2196,40 +1284,20 @@ tag-inset = 5.0
 tag-radius = 6.0
 
 [shell.task-area]
-# Ours (Agent task), as Arc and Dia have no tasks. A task's page is watched one way, standing on it
-# with the conversation beside it (#4095): the conversation is a panel this wide at the card's
-# left, between the sidebar and the page, and the page its own shape this far to its right. The
-# panel holds what a strip under the page would, as GPUI can't draw over a page.
 beside = 300.0
 beside-gap = 8.0
-# In a narrow window the page keeps this much, the least a page lays out in usably, and the panel
-# gives way down to its least; narrower still, both give way in proportion. Proposed, for the
-# lead's call.
 page-least = 320.0
 beside-least = 200.0
 
 [shell.assets]
-# Every Lucide outline's stroke, in its 24 grid: 1.5 pt in a 16 pt box, 1.3 at 14 and 1.69 at 18.
-# The nav glyphs keep Arc's 1.75 pt in 24 and the window buttons their 1.3 in 14, so those files
-# are the only ones that differ (ours, drawn on Lucide's grid with round ends).
 icon-stroke = 2.25
-# A folder's glyph on its line in the sidebar, which the redesign draws 16 with a stroke of 1.3:
-# 1.95 on the grid. Its three drawings (closed, open, with dots) are the only Lucide outlines not
-# at icon-stroke.
 row-folder-stroke = 1.95
-# The grid Lucide draws on and every outline here shares.
 icon-grid = 24.0
 bar-length = 11.4
 bar-width = 2.0
 bars-box = 14.0
 
 [shell.edge-knot]
-# The lead's (Paper 1b, 26 Nov, Proposed): the tab at the hidden sidebar's edge of the window while a
-# thread waits on the user, flush with that edge, its top this far below the window's, this wide and
-# tall, its corners away from the edge rounded by this. It wears [floating]'s dark fill and rim in
-# either look, as the board draws it in a light window, and this shadow, drawn in the room round it
-# that lets clicks through to the page. The knot in it is this size, its small drawing, this much
-# past the middle away from the edge.
 top = 64.0
 width = 28.0
 height = 36.0
@@ -2239,60 +1307,36 @@ mark-nudge = 1.0
 shadow = 0x0000_0059
 shadow-y = 4.0
 shadow-blur = 14.0
-# The shadow's room on each side but the edge: its blur and its drop.
 margin = 18.0
 
 [shell.empty]
-# The sidebar's New Tab row's size, body.
 words-size = 13.0
-# The command bar's key chip, which a command's row ends in: 24 tall, 7 in, white 0.08 on the
-# panel, with its text at body.
 keys-size = 13.0
 keys-height = 24.0
 keys-inset = 7.0
 keys-radius = 6.0
 keys-fill = 0xffff_ff14
-# From the words to their keys, as the toast sets its chip.
 keys-gap = 8.0
-# The product's mark (app/src/product.rs), its box this far across, as the asset has it; its ink
-# falls where the drawing puts it. Over the bar at rest (`shell.composer`), and over the welcome.
 mark-size = 48.0
-# From the mark's foot to the line, so they read as a sign and its caption, not one block.
 mark-gap = 24.0
-# The Space's name between the mark and the line, in the display face: its caps start the mark's
-# gap below the mark, and the line follows this far under its line. White 0.85 on the dark card.
 name-size = 28.0
 name-line = 34.0
 name-gap = 12.0
 name = 0xffff_ffd9
-# The first run's welcome, in place of the name and the line: "Welcome to" the product in the
-# display face under a mark this much bigger, and this far under it one button that opens a new
-# tab, first run's main button (`shell.onboarding.window`).
 welcome-mark = 1.5
 welcome-size = 44.0
 welcome-line = 52.0
 button-gap = 28.0
-# First run's one-time hint under the landing field, this far under it, at the line's size
-# under the mark (first-run v9 §10 gives no gap).
 hint-gap = 12.0
 
 
 [shell.composer]
-# The page an empty Space rests on (#4140), as the owner's drawing has it: ⌘T's bar at rest, with
-# its own tokens, and under it the recents, in a column a quarter of the way down the card, never
-# nearer its top than `top`. The bar keeps 24 from the window's sides. A plate's rim is white on a
-# dark window and ink 0.09 on a light one, where white doesn't show.
 top = 40.0
 column-down = 0.25
 field-gutter = 24.0
 light-rim = 0.09
-# A chip's menu hangs 4 under it, its names under the chip's word, 8 in (the names-only drawing).
 chip-inset = 8.0
 menu-drop = 4.0
-# The recents: one plate the bar's width, 12 under it, ink 0.04 at the panel radius in a rim of
-# white 0.09, of up to five rows 36 tall with a hairline between. A row is 14 in at each end: its
-# favicon or the knot, 10 to the title, the site 8 after it and the time at its end, both in the
-# bar's dim. The row the keys are on is on the flat plate (#4401); one under the pointer on 0.05.
 recents = 5
 recents-gap = 12.0
 recents-radius = 16.0
@@ -2303,54 +1347,29 @@ recent-inset = 14.0
 recent-gap = 10.0
 recent-site-gap = 8.0
 recent-hovered = 0.05
-# Of a profile's tasks a run before left, how many the browser makes cards of (pick_up.rs).
 cards = 3
 [shell.extensions]
-# The room the URL field keeps for the host before it shows fewer actions (Ardia).
 host-room = 84.0
-# An action's icon, 16 pt as in Chrome's toolbar, on its button's 30 pt pitch (Dia: 30.25).
 action-icon = 16.0
-# An action that doesn't act on the tab is dimmed, as in Chrome.
 action-dimmed = 0.4
-# The badge over the icon's bottom: Chrome's grey when the extension gives no colour, white text.
 badge-color = 0x5f6368
 badge-height = 11.0
 badge-text = 8.5
-# A badge is a pill, so its corners are half its height, and then its words.
 badge-radius = 5.5
 badge-text-color = 0xffffff
 
 [shell.header]
-# Arc's field buttons: Site Control Center 1 pt past the field's end and Copy URL 28 before it,
-# their plates overlapping by 2 (x 191 and 163 of 228). Pinned extensions' buttons keep the
-# field's end, and these go before them.
 site-controls-end = -1.0
 tool-pitch = 28.0
-# The URL field's words with no page shown: the command bar's placeholder, which a click opens
-# over them, at the ink's 0.32, which is to the host's 0.60 as the bar's placeholder is to its
-# text, raised as all text is to read on the window.
 url-placeholder = 0.32
-# The password manager's key after the host (ours, for Chrome's key icon), drawn as the engine's
-# compass is, 12 pt and 5 after the host, and taking clicks 4 around it.
 key-gap = 5.0
 key-glyph = 12.0
 key-reach = 4.0
 
 [shell.library]
-# Where the card's left edge goes while the Library is open: the Library's right edge, which is
-# this for every section but Spaces, which takes `spaces_width`. As drawn, 644: the 228 column and a
-# 416 list beside it, with no line between them (the lead, 25 Nov), the list narrower in a narrow
-# window (archive-least).
 library-width = 644.0
-# The Library's colours are alphas of the palette's ink (palette.rs), plates in Paper's terms.
-# The column of sections, as wide as the sidebar it takes (the drawing's 228), with no fill or edge
-# of its own, as drawn: its rows sit on the window as the sidebar's do.
 column-width = 228.0
-# The plate under Arc's column, which the drawn one doesn't have; palette.rs still solves the
-# accent glyph on it until that goes.
 column = 0.06
-# A section is a row of the column, as drawn: 34 tall against the next, 8 inside the column, its
-# glyph 10 in and its name 9 after it, and at its end, while files download, how many.
 section-x = 8.0
 section-height = 34.0
 section-radius = 12.0
@@ -2361,50 +1380,26 @@ section-text = 13.0
 section-line = 16.0
 section-count-text = 11.0
 section-count-line = 14.0
-# A section's glyph at rest, and the shown one's at full ink, as drawn. Under the pointer a row
-# takes the Library rows' plate.
 section-glyph-unselected = 0.7
-# The rows start under the window's buttons' row, 44, the heading's, 36, and 8 more.
 sections-top = 88.0
-# The plate under the search field.
 library-plate = 0.09
-# The back button, at the column's bottom.
 library-back-inset = 8.0
-# The "Library" heading, in the display face at 19 on 24, 10 into its row of 36, which is under
-# the window's buttons' row of 44.
 title-size = 19.0
 title-line = 24.0
 title-x = 10.0
 title-top = 44.0
 title-height = 36.0
-# The Spaces section (Arc 1.170 cap, one Space, and rec, three): a card per Space starts 28 after
-# the column, 240 wide, 24 apart and as tall as the window less 48 above and below, with Arc's
-# blue + 33 after the last, 30 across and halfway down, and the Library ends 37 after it, so it's
-# 216 + 264 a Space wide. The card is the Space's tint at radius 16, with its list drawn as
-# the sidebar draws it, under its name's field. Arc's card has no search field over it.
 spaces-left = 28.0
 spaces-inset = 48.0
 card-width = 240.0
 card-radius = 16.0
 card-gap = 24.0
-# A card dragged by its handle along the row (#4452) is lifted to this scale, and scrolls the row
-# while its middle is within `card-scroll-edge` of the row's ends, this many points a second.
 card-lift-scale = 1.02
 card-scroll-edge = 48.0
 card-scroll-speed = 480.0
-# Once its cards don't fit, the section leaves the page this much of the window, however narrow,
-# and its cards scroll across (Arc 1.171 ax: 500 → 444, 1100 → 1044, live as the window resizes).
 spaces-page = 56.0
-# The name's row in the card, 25 down to its middle, with the rows 44 down, the first one's middle
-# 64.5 down: Arc 1.170 rec, three Spaces, field 7 to 43 and the first row's middle 65, and Arc
-# 1.171's 25 and 64 (#1401). Arc 1.170.0's one-Space cap had both 8 lower.
 card-name-top = 6.0
 card-name-height = 38.0
-# The name's field across that row (*interim*, by proportion from stills of Arc 1.170's card, 240
-# wide): a plate 8 in from the card's sides and 36 tall, Ink at 0.1, at the controls' radius where
-# Arc's is 8; the icon in a dashed slot 24 square, 6 in, drawn as the icon picker's placeholder is
-# with its dashes Ink at 0.3; the name 6 after the slot, Ink at 0.5 until it's clicked into; and
-# the brush on a 28 square plate 4 in from the field's end.
 card-field-inset = 8.0
 card-field-height = 36.0
 card-field-radius = 6.0
@@ -2418,53 +1413,31 @@ card-brush = 28.0
 card-brush-inset = 4.0
 card-brush-glyph = 14.0
 card-brush-color = 0.35
-# The ••• at the card's foot, which shows the Space's menu: its middle 22 in from the card's right
-# and 21.5 above its foot (Arc 1.170 rec; Arc 1.171's 21). Ours: the sidebar's ••• button, with the
-# pointer on the card, as the brush shows only with it on the field.
 card-more-x = 22.0
 card-more-y = 21.5
 plus-gap = 33.0
 plus-size = 30.0
-# Ours: the + is the Space's accent where Arc's is blue (#319), with the palette's hovered and
-# pressed accents, and a card lightens by the sections' hover plate (Arc's aren't recorded).
 plus-glyph = 14.0
-# The room after the +, to the Library's edge.
 plus-after = 37.0
-# Ours: a tab dragged over another Space's card rings it in that card's accent, this wide, inside
-# its edge (Arc's isn't recorded).
 card-drop-ring = 2.0
-# The search field, as drawn: the list's padding is 8 over it and to its left and 16 to its right,
-# and it fills what that leaves, but while there's something to filter, when the Filter takes its
-# end and the field stops 8 before it.
 search-x = 8.0
 search-top = 8.0
 search-right = 16.0
 search-height = 36.0
 search-radius = 12.0
-# Inside it, as drawn: the magnifier 14 square, 12 in, and the text 8 after it.
 search-glyph = 14.0
 search-glyph-x = 12.0
 search-text-x = 34.0
 search-placeholder = 0.56
 filter-gap = 8.0
-# The Filter, as drawn: what it filters to, then a chevron 10 square, 6 after it, 12 in on the left
-# and 10 on the right, so it grows from its end to fit its choice.
 filter-pad-left = 12.0
 filter-pad-right = 10.0
 filter-chevron = 10.0
 filter-chevron-gap = 6.0
-# The list, beside the column: the library's width less the column's.
 archive-top = 56.0
 archive-width = 416.0
-# In a narrow window the list gives way, down to this, so the page keeps page-least beside the
-# Library; the column never does, so the Library is never under 532 (the lead, 26 Nov). The
-# window has no least width today.
 archive-least = 304.0
-# What the page keeps beside the Library before the list gives way. Proposed: [shell.task-area]
-# page-least's 320, the least a page lays out in usably.
 page-least = 320.0
-# A day's heading is a row of 36, as drawn, after rows as at the list's top: its small semibold
-# line, 14, at the row's foot, 8 over the rows under it.
 heading-x = 12.0
 heading-top = 14.0
 heading-height = 14.0
@@ -2475,14 +1448,8 @@ archived-left = 8.0
 archived-right = 3.0
 archived-favicon-x = 14.0
 archived-text-x = 44.0
-# A board's row's words end this far before its plate's end.
 archived-text-end = 12.0
 archived-radius = 12.0
-# A History row, as drawn: 34 high, the rows touching, in the list's padding (search-x and
-# search-right), its plate's radius archived-radius, 10 in either side and 9 between its favicon,
-# its title and its time. Its title is 13 on 16, one line; its time 11 on 16 in text-3, and never
-# shrinks. Under the pointer its end comes in to 4, so its buttons (a download's, 26 high) sit as
-# far in from its end as from its top.
 history-pitch = 34.0
 history-pad = 10.0
 history-gap = 9.0
@@ -2491,28 +1458,18 @@ history-title-line = 16.0
 history-time-size = 11.0
 history-time-line = 16.0
 history-pointed-right = 4.0
-# Ours, as Arc's Media isn't measured: three tiles a row in the rows' width, 6 apart, at the
-# favorites' tiles' radius.
 media-gap = 6.0
 media-radius = 12.0
-# A download's row, as drawn: 54 high, the rows touching, in the list's padding (search-x and
-# search-right), its plate's radius archived-radius, 10 in on the left and 8 on the right, and 11
-# between its tile, its words and its buttons.
 download-pitch = 54.0
 download-left = 10.0
 download-right = 8.0
 download-gap = 11.0
-# Its file's tile: 32 square, radius 8, in `card` with a line 1 wide inside it, the ink at this,
-# and the file's picture or the glyph, 16, in the glyphs' ink at text-2's alpha.
 download-tile = 32.0
 download-tile-radius = 8.0
 download-tile-line = 0.05
 download-tile-line-width = 1.0
 download-glyph = 16.0
 download-glyph-ink = 0.7
-# Its name, medium, 13 on 16, over a line 11 on 14, 1 below it, in text-2; or a running one's bar
-# row, 4 below it: the bar 84 by 3, radius 2, its track `shown` and what has come in the text's
-# ink, 8 before how much has come.
 download-name-size = 13.0
 download-name-line = 16.0
 download-detail-size = 11.0
@@ -2523,9 +1480,6 @@ download-bar-width = 84.0
 download-bar-height = 3.0
 download-bar-radius = 2.0
 download-bar-gap = 8.0
-# Its buttons at its end: 26 high, radius 8, in `button`; a glyph's square, the pause 12 and the
-# folder and the dots 14; a word's 10 either side, medium, 12 on 16; 6 apart (ours, as the drawing
-# has two words or two glyphs side by side without saying how far).
 download-button = 26.0
 download-button-radius = 8.0
 download-button-pad = 10.0
@@ -2536,66 +1490,42 @@ download-button-glyph = 14.0
 button-progress-width = 16.0
 button-progress-height = 2.0
 button-progress-bottom = 4.0
-# The footer button's bar, as the redesign draws it: its track the shown plate's ink, 0.20 on a
-# dark window and 0.16 on a light one, and what has arrived in the text's.
 button-progress-track = 0.2
 light-button-progress-track = 0.16
-# On the plate of recent downloads, whose foot the button is, the track is the button level's.
 button-progress-track-plated = 0.1
 button-progress-fill = 1.0
-# Arc's: a new download's icon lands in a bin on the footer button, its file's icon this big, its
-# centre right of and above the glyph's, until it leaves.
 bin = 32.0
 bin-right = 9.0
 bin-up = 12.0
 
 [shell.link]
-# The least a plate may be wide, in a card too narrow for the half it is.
 min-width = 160.0
 
 [shell.live-folder]
-# A Live Folder (#2979): a folder its profile's GitHub pull requests fill. Its two lists' headings,
-# "Review requests" and "Created by me", are this tall, at text's small size, semibold, in
-# `secondary`, as a menu's header is, starting this far in from their rows' plates (ours: the
-# measured app's folder wasn't recorded).
 heading-height = 22.0
 heading-x = 10.0
-# A draft's glyph and title are dimmed to this.
 draft = 0.55
-# After a refresh that failed, a mark this wide sits on the folder's glyph's bottom right corner,
-# on the sidebar's fill, with the circled ! in it.
 failed-mark = 9.0
-# Closed, the folder's row ends with how many review requests wait, this far in from its plate's
-# end.
 count-end = 12.0
 
 [shell.new-space]
-# The circle: across, its white ring, and the line of the sidebar's colour inside the ring.
 circle = 30.0
 ring = 2.5
 cut = 0.5
-# The + on it: its arms across, and their thickness.
 plus = 13.0
 plus-stroke = 1.5
-# The circle's label colour, Ink or Paper, has this much of the Space's accent.
 white-tint = 0.09
 dot = 13.0
-# The glow: its brightest white, how far left its middle reaches, and the strips it's drawn in.
 glow = 0.18
 glow-width = 80.0
 glow-strip = 4.0
-# The circle's shadow, black at this much, 1 down and blurred 4.
 shadow = 0.3
 shadow-y = 1.0
 shadow-blur = 4.0
 
 [shell.onboarding]
-# A new profile's first launch (docs/ux-spec.md › Onboarding): the Signal green on the import's and the
-# account's own views where the card holds them.
 signal = 0x0e9f55
 
-# First run's card (first-run-v9): one card over the desktop in a window of its own, the size of
-# the window. Dark's values are v9's; Light's are its light column.
 [shell.onboarding.card]
 width = 780.0
 height = 486.0
@@ -2604,25 +1534,19 @@ fill = 0x222226
 fill-alpha = 0.851
 light-fill = 0xf6f3ec
 light-fill-alpha = 0.878
-# A 1 pt rim inside its edge, white in both.
 rim = 0xffffff
 rim-alpha = 0.122
 light-rim-alpha = 0.6
-# What the platform layer draws behind and round it where the system can: the blur and its
-# saturation, and the shadow's y, blur and alpha, Dark then Light.
 blur = 40.0
 saturate = 1.5
 shadow = [30.0, 80.0, 0.451]
 light-shadow = [24.0, 64.0, 0.149]
-# The text, its second and third inks as alphas of it, and the main button's label, near-black on
-# off-white in Dark and the other way round in Light.
 text = 0xf2f2f3
 light-text = 0x161618
 text-2 = 0.6
 text-3 = 0.42
 on-main = 0x161618
 light-on-main = 0xf2f2f3
-# Fills at the text's ink: a group of rows, a field, a quiet button; and the hairline between rows.
 group = 0.067
 light-group = 0.051
 field = 0.086
@@ -2630,209 +1554,111 @@ light-field = 0.071
 button = 0.1
 light-button = 0.078
 row-line = 0.071
-# The keyboard's ring on a control: its width and its alpha of the text.
 ring = 2.5
 ring-alpha = 0.25
-# The step's heading in the display face: x, y, size and line; the one line under it: gap, size and
-# line. A centred step centres both across the card.
 heading = [30.0, 28.0, 26.0, 32.0]
 line = [4.0, 13.0, 18.0]
-# Where a step's controls start, and the column a split step keeps them in: x and width. A centred
-# step's column is `centred-column` wide in the card's middle.
 body-top = 106.0
 column = [30.0, 320.0]
 centred-column = 556.0
-# A split step's picture plane: x, y, width and height, its corners and its ground, Dark then Light.
 plane = [390.0, 20.0, 370.0, 446.0]
 plane-radius = 16.0
 plane-fill = 0x1d1d21
 plane-alpha = 0.66
 light-plane-fill = 0xfbf8f1
 light-plane-alpha = 0.72
-# The foot: its top and height; the card's padding, which its span keeps from each side of a
-# centred step, so Back's plate and the right-hand button sit the same inset from their edges;
-# the Space step's span, and the gap between its right-hand buttons.
 foot = [432.0, 32.0]
 foot-side = 30.0
 space-foot = 300.0
 foot-gap = 12.0
-# A button: height, corners, padding and gap; its words' size; a bare one's padding; the main
-# button's padding after its ↩ cap, and the cap: size, corners, words' size and its alpha of the
-# label's ink.
 button-size = [32.0, 8.0, 12.0, 7.0]
 button-text = 12.5
 bare-inset = 2.0
 main-end = 7.0
 cap = [18.0, 5.0, 11.0, 0.125]
-# The Welcome's larger buttons and its field: height, corners and words' size.
 welcome-button = [36.0, 10.0, 13.5]
-# The gap over the Welcome's Continue with Google, under Continue (v9 §3).
 welcome-google-gap = 8.0
-# The progress knot in the foot's middle, its ghost at this alpha of the text, and the seconds it
-# redraws in, ease-in-out.
 progress = 26.0
 progress-motion = 0.5
-# A step comes as a cut, its content fading in over these seconds, linear, and a picture over the
-# next; with Reduce Motion every travel is a fade of `still-fade`.
 step-fade = 0.2
 picture-fade = 0.24
 still-fade = 0.15
-# A button's opacity under the pointer.
 button-hover = 0.9
-# The entry (§2): a plate of this size and corners in the display's middle, holding the knot,
-# which draws itself over `entry-draw`; at `entry-grow`'s start the plate grows to the card over
-# its seconds, on ARRIVE, the knot settling to the Welcome's; the rest fades in over
-# `entry-rest`'s seconds from its start, after the growth starts.
 entry-plate = [132.0, 30.0]
 entry-knot = 84.0
 entry-draw = 0.9
 entry-grow = [1.0, 0.55]
 entry-rest = [0.4, 0.22]
-# ARRIVE, the curve a thing arriving takes.
 arrive = [0.3, 1.0, 0.3, 1.0]
-# The Welcome (§3): its knot's size and top, the name's top, size and line, the line's top, its
-# column's width and top, and Not Now's top.
 welcome-knot = [72.0, 40.0]
 welcome-name = [122.0, 30.0, 36.0]
 welcome-line = 164.0
 welcome-column = [290.0, 198.0]
 welcome-not-now = 446.0
-# The line under the Welcome's button (Cancel while the sign-in window is open): its gap below the
-# button and between its parts. A small button: height, corners, padding and words' size.
 welcome-new = [16.0, 9.0]
 small-button = [24.0, 6.0, 9.0, 12.0]
-# The recovery words (§3.3): the plate's x, y, width and corners, its padding down and across, its
-# columns, its line and the words' size, and a number's width; then Copy's top and its note's.
 words-plate = [130.0, 112.0, 520.0, 12.0]
 words-padding = [14.0, 22.0]
 words-grid = [4.0, 22.0, 13.0, 26.0]
 words-copy = 292.0
 words-note = 330.0
-# Approve this Mac (§3.4): the heading's top, the code's top, size and line, the line under it
-# (Waiting…, or why no device added this one), and the buttons' row.
 approve-heading = 128.0
 approve-code = [204.0, 34.0, 40.0]
 approve-line = 256.0
 approve-buttons = 294.0
-# The recovery words' field, under Approve this Mac's heading: its top and height, corners and
-# padding, and the line under it.
 restore-field = [198.0, 36.0, 10.0, 12.0]
-# How long "Your Spaces are syncing." shows once another device has added this one, in seconds.
 syncing-hold = 0.9
-# The last step (§9): its knot's size and top, its heading's top, and its group's top and width.
 done-knot = [60.0, 64.0]
 done-heading = 140.0
 done-group = [194.0, 420.0]
-# A row in a group: least height, padding before and after, and the gap in it; the name's and the
-# line's size and line.
 row = [56.0, 14.0, 11.0]
 row-name = [13.0, 16.0]
 row-words = [12.0, 15.0]
-# The check disc a row shows once what it offered is done: its glyph's size.
 check-disc = 14.0
-# Your first Space (v9 §6), the theme panel's parts as the fifth mock sets them out: the editor's
-# top and its head's height, the name's field; the field's corners, words' size, inset and gap to
-# Auto | Light | Dark, and the most characters it keeps; the pad's gap over it, its height, the gap
-# over the first bar and between bars; the pad's dots, the first's middle and how far the last is
-# across and down; and the look a Space with none comes with: its palette, Intensity, Transparency
-# and Grain.
 space-editor = [72.0, 30.0]
 space-field = [8.0, 13.0, 10.0, 8.0]
 space-name = 16.0
 space-pad = [10.0, 92.0, 8.0, 8.0]
 space-dots = [15.0, 11.0, 270.0, 70.0]
 space-start = [1.0, 0.7, 0.4, 0.3]
-# The step's picture (#4450), a piece of the Space's sidebar in the plane as if seen through a
-# window: the window's inset from the plane's top left, its top-left corner, and the address
-# field's top in it.
 space-piece = [24.0, 10.0, 10.0]
-# The desktop behind the piece's glass, the Transparency pictures' with soft lights on it so what
-# comes through is seen: each light's x and y in the plane, their size and blur, and their colours.
 space-lights = [120.0, 210.0, 200.0, 60.0, 70.0, 400.0]
 space-light = [80.0, 70.0]
 space-light-colors = [0xffffff, 0xf2c14e, 0x2f8f7a]
-# The made-up sites' letter icons: their corners and letter's size, and their fills, the two
-# favourites', the pinned row's, then Today's three.
 space-icon = [4.0, 10.0]
 space-icons = [0x3f6fd8, 0xd0533b, 0x3a8f5b, 0x2a7fb0, 0xb7762a, 0x7a4bd6]
-# The move's Welcome (#4510): its words and chips centred down the column, and in the plane, on
-# its own ground, the user's sidebar drawn by the sidebar's parts as it lays them, a window
-# `space-piece`'s first in: their first Space with pinned tabs, the favourites over it, its pinned
-# rows with their folders, and Today's, at most `moved-rows`' first, second and third of each.
-# A second Space stands behind it, the next one's, as a sheet of one tone: the Space's colour as its
-# swatch has it, at `moved-sheet`. `moved-sheets`' first is how many Spaces the picture shows in
-# all, its second how far the sheet is in from the front window's left and right edges, its third
-# how far it stands above the front window's top. Only a strip of it shows along the top, with its
-# own corners at both ends, like a card stacked behind; the chips carry the count.
 moved-sheets = [2.0, 8.0, 8.0]
 moved-sheet = 0.55
 moved-rows = [9.0, 4.0, 4.0]
-# The Spaces, back to front, then the favourites, the pinned rows and Today's, arrive one after
-# another: each over `moved-arrive`'s first, rising its third into place as it fades in, its second
-# after the one before, on `moved-ease`, the large surfaces' curve (rework/motion-family-4413's
-# [motion] large, #4413). A chip comes up from `bring-off` as its part's first arrives, the rest
-# with the knot.
 moved-arrive = [0.275, 0.07, 8.0]
 moved-ease = [0.42, 0.0, 0.58, 1.0]
-# Then the knot, this size in the page's middle, ties them off over `moved-tie` on DRAW, and the
-# picture holds, finished, for as long as the step is open: it plays once. The front window is
-# lifted as the open tab's pane is ([elevation] resting), so the sheets read as Spaces behind it.
-# With Reduce Motion it's the finished sidebar, still.
 moved-knot = 44.0
 moved-tie = 0.9
-# Bring your stuff (v9 §5). The browsers found: their icons' top, size and cell width, the names'
-# size, line and gap under the icon, and how many show before More….
 bring-row = [102.0, 44.0, 72.0]
 bring-name = [11.0, 14.0, 4.0]
 bring-shown = 5.0
-# A pick (#4449): the one look's selected plate (#4401) under its icon and name, reaching this far
-# over and under them, at these corners; its icon lifts in its cell over these seconds (ARRIVE)
-# to this height, and never leaves the row.
 bring-picked = [8.0, 12.0]
 bring-lift = [0.42, 6.0]
-# The copy of the picked icon at the flow's left end, where its strands start: left, top and size.
 bring-slot = [118.0, 260.0, 64.0]
-# The chips: the column's centre x, the centre line's y, a chip's width, height, corners and
-# pitch; the glyph's size, the words' size; a chip left out at this alpha.
 bring-chip = [372.0, 292.0, 172.0, 26.0, 9.0, 30.0]
 bring-chip-text = [12.0, 12.0]
 bring-off = 0.45
-# The knot the strands end in: its centre and size.
 bring-knot = [597.0, 292.0, 70.0]
-# The strands: width; a picked one's ghost and a left-out one's alpha; each written strand draws
-# icon → chip over the first seconds, chip → knot that much later, the kinds at least the third
-# apart; the knot's gap laps in this many seconds while it works and closes in the next; the step
-# goes on this long after All here.
 bring-strand = [2.5, 0.22, 0.12]
 bring-draw = [0.35, 0.3, 0.25]
 bring-lap = [1.3, 0.4]
 bring-on = 0.9
-# The Safari notice: its left and width.
 bring-notice = [214.0, 448.0]
-# An app icon's plate: its corners as a share of its size, the letter standing in for an icon and
-# More…'s glyph at these shares of it; a chip's sides and the gap after its glyph as shares of its
-# height.
 bring-plate = [0.22, 0.45, 0.4]
 bring-chip-inset = [0.333333, 0.25]
-# The favourites' tiles: width, height, corners and gap; four in a row; the plate, the name's size
-# and line, and the check disc.
 tile = [76.0, 72.0, 12.0, 8.0]
 tile-row = 4.0
 tile-plate = 28.0
-# The plate's corners as a share of its size.
 tile-plate-corner = 0.25
 tile-name = [11.0, 14.0]
 tile-disc = 16.0
-# MOVE and DRAW, the curves a thing moving and a cord drawing take.
 move = [0.4, 0.0, 0.2, 1.0]
 draw = [0.5, 0.0, 0.2, 1.0]
-# Other apps (v9 §8): two cards side by side, a way in each, centred: their top, width, height,
-# gap and corners, their padding top and side, and how much both grow while the command's line
-# takes two lines. A card's row: its glyph's plate, corners and glyph, the gap after it and the
-# name's size. Its line: the gap over it, size and line. Its plate, near-black in Dark and the
-# field in Light: the gap over it, width, height, corners, padding top and side, and the mono
-# face's size and line. The small line under it: gap, size and line. Off, a plate's text is at
-# `way-off` of itself, and a Copied stays for `way-copied` seconds.
 ways = [100.0, 336.0, 148.0, 16.0, 12.0]
 way-inset = [12.0, 14.0]
 way-grow = 16.0
@@ -2843,29 +1669,10 @@ way-plate-fill = 0x17171b
 way-small = [7.0, 11.0, 14.0]
 way-off = 0.45
 way-copied = 1.2
-# A way done shows a check and its word in its button's place, `way-done-gap` apart, as a way at
-# work shows the ring.
 way-done-gap = 6.0
-# Under the cards (v9 §8), one door and one result: a cord `ways-cord`'s first wide from each
-# card's bottom centre to a knot its second across, centred at its third on the card's centre
-# line, and one from the knot to the sidebar's line for an outside app's session, drawn by the
-# sidebar's own code and [shell.task-card]'s tokens on a patch of the sidebar's glass as wide as the
-# sidebar, `ways-card`'s first tall at its second and the plane's corners, with a line its third
-# under it. Everything under the cards moves down as they grow. Not done, a cord is at
-# `ways-cord-off`, the knot at `way-off` until a cord reaches it, and the line at `ways-cord-off`:
-# the first program's name at work, the line to come.
 ways-cord = [2.5, 40.0, 292.0]
 ways-card = [50.0, 328.0, 7.0]
 ways-cord-off = 0.12
-# As a button finishes, from the first frame the window shows: its plate types in, `ways-type`'s
-# first a character and its second between the lines; its cord draws to the knot over `ways-draw`
-# on DRAW; a bead `ways-bead`'s first across runs on through the knot and down over its second,
-# at one speed; and the card arrives, its ink over `ways-arrive`'s first and rising its second
-# over its third on ARRIVE, its ring turning, until `ways-done` after it started, when its ring
-# becomes a check and its line the finished one. With the card there, a second cord draws and its
-# bead runs, no more. Undone in Settings, a cord falls back over `ways-fall`, and with both undone
-# the card goes back to its outline over the same. With Reduce Motion each travel is a fade of
-# `ways-still-fade`, nothing types in, and the ring stands still.
 ways-type = [0.028, 0.3]
 ways-draw = 0.35
 ways-bead = [6.0, 0.6]
@@ -2875,17 +1682,6 @@ ways-fall = 0.2
 ways-still-fade = 0.15
 
 [shell.onboarding.exit]
-# First run's exit (first-run v9 §10): where the host grows first run's window, Start Browsing
-# fades the card's content over `content`, then the card grows to the window over `grow` on
-# ARRIVE, its `corners` from the card's to the window's, its fill crossing over `material` to the
-# window's tint. The browser window, drawn with none of its content and the new tab's bar, waits
-# unseen under first run's from the grow's start. Once the card is within `rest` points of the
-# window on every side, as ARRIVE's tail moves it less than the eye sees, the window takes the
-# card's place in one frame, so only one glass is ever on screen, and its content and the bar come
-# in over `reveal`. The last step's knot fades with the content. Where it can't, and with Reduce
-# Motion, the card cross-fades over `cross-fade`. The Mac's host grows it; no other does yet.
-# The bar opened at the press draws its first frame in a block the Mac's host queues behind the
-# card's next frames, so one frame of the content's fade waits for it, `bar-hold` at most (#4490).
 content = 0.12
 bar-hold = 0.017
 grow = 0.52
@@ -2896,12 +1692,6 @@ material = 0.3
 cross-fade = 0.22
 
 [shell.import]
-# Ours (#1673): while an import runs, each Space it makes is a card in its own colours, under the
-# name of the profile it goes into, its count rolling up as its pinned tabs go in, and ticked once
-# they're in. A card 80 by 96 on the first launch's ground, 72 wide in Settings' group, 8 apart, at
-# the row radius; its glyph, name and count `card-inset` in, the name 12/16 medium and the count
-# 11/14 at 0.6 of the ink. Its colour runs from `card-tint-top` of it at the top to
-# `card-tint-bottom` at the bottom over the ground, and less on a light one.
 card-width = 80.0
 card-width-settings = 72.0
 card-height = 96.0
@@ -2917,21 +1707,12 @@ card-tint-top = 0.42
 card-tint-bottom = 0.14
 card-tint-top-light = 0.38
 card-tint-bottom-light = 0.12
-# A card waiting on a profile that hasn't opened is drawn at this of itself, with ⚠ for its badge.
 card-held = 0.5
-# The badge, 16 across in the accent, `badge-inset` in from the card's top right, ticks once its
-# Space is in; until then a dot of the ink breathes there.
 badge = 16.0
 badge-inset = 8.0
-# A profile's cards sit under its name, 11/14, 6 above them; the profiles `profile-gap` apart,
-# wrapping at the view's width.
 profile-name = 11.0
 profile-name-line = 14.0
 profile-name-gap = 6.0
-# The favorites an import offers are tiles, `tiles-per-row` to a row across the view, `card-gap`
-# apart, at the row radius: the site's letter on a `tile-plate` plate at the control radius, 11 semibold, over its name,
-# 11/14, `tile-name-gap` under it, and the badge at the cards' place. A tile unticked loses its
-# fill for the line, and its letter and name are at `tile-unticked` of themselves.
 tile-height = 76.0
 tiles-per-row = 4
 tile-plate = 22.0
@@ -2941,12 +1722,6 @@ tile-name-line = 14.0
 tile-name-gap = 8.0
 tile-unticked = 0.4
 profile-gap = 24.0
-# First run's list says what comes with the browser picked as chips under the browsers (the
-# drawing, step 22): `kinds-top` under them, a label 11/14 in the detail, `kinds-label-gap` over a
-# wrap of chips `kind-chip-gap` apart. A chip is `kind-chip-height` high, fully round, its 12/16
-# label `kind-chip-inset` in, filled with the ink at `kind-chip-fill` while it comes; one that
-# never comes by itself, the passwords file, is that ink as a hairline round it instead, its
-# label in the detail.
 kinds-top = 16.0
 kinds-label = 11.0
 kinds-label-line = 14.0
@@ -2959,16 +1734,9 @@ kind-chip-line = 16.0
 kind-chip-fill = 0.2
 
 [shell.import.motion]
-# Seconds. A card comes as a task's chips do ([shell.task.motion] chips, chips-stagger,
-# chips-rise, on its ease), and its count rolls as a task's status ([shell.task.motion] roll,
-# roll-rise), once a roll at most. Its badge's check draws in `check`, ease-in-out (ux-spec, Check
-# draw), and its waiting dot breathes once a [motion] loop (ux-spec, Status dot breath).
 check = 0.25
 
 [shell.permission]
-# Ours, as Arc's wasn't recorded: under the URL field, as wide as it, with the dialog's corners
-# and the header's plates. The detail is the dialog's: the palette's ink at its alpha, dark in
-# light mode, as the card is the window's fill.
 gap = 6.0
 padding = 12.0
 radius = 16.0
@@ -2980,14 +1748,7 @@ buttons-top = 12.0
 close = 22.0
 close-inset = 7.0
 close-glyph = 12.0
-# Above each change a request card lists, and above why it asks, so each reads as one.
 change-gap = 6.0
-# A request's change (#3548): the agent's sentence, then the browser's facts line under it at the
-# small size, `facts-top` below; one change alone `change-alone-top` under the card's head, several
-# each `change-top` below the last, numbered in a `number` column `number-gap` before the sentence.
-# An action on the page's question has the tab's site as that head, its sentence `change-alone-top`
-# under it (#3836).
-# Why it asks sits `see-top` below the changes.
 facts-top = 4.0
 facts-line = 15.0
 change-alone-top = 2.0
@@ -2997,31 +1758,19 @@ number-gap = 6.0
 see-top = 10.0
 
 [shell.boost]
-# Ours (#2347): the Boost card's list of what Arrange moved, between its words and its buttons.
-# Each change is its name over what it did, with its put-back button at the line's end, on the
-# card's quiet plate, as the mock has it. One that no longer fits is dimmed to `misfit`.
 list-top = 8.0
 row-top = 6.0
 row-gap = 8.0
 put-back = 24.0
 put-back-glyph = 14.0
-# Arrange's marks in the page, in CSS px, as the mock draws them: the outline's width and corners.
 mark-line = 2.0
 mark-radius = 6.0
 misfit = 0.5
 
 [shell.boost.motion]
-# Seconds a carry in Arrange holds still before the page shows the drop made (ours, the owner's
-# call on #2347). The rest of its motion is the sidebar's, which the look takes from shell.rs, as
-# this file has no references: the page's other things make room on Favorites room's spring
-# (ROOM_OMEGA) and a dropped thing lands on Row motion's (ROW_RESPONSE, ROW_DAMPING).
 rest = 0.3
 
 [shell.cast]
-# Ours, as Chrome's dialog has Chrome's look: the Cast card is the question's, and each device a
-# row in it, its glyph before its name over what it's doing. A page's device chooser has the same
-# rows (#1649). The list starts `list-top` under the card's words, and a row's glyph sits on the
-# card's text column, so its plate, at a tab row's radius, hangs `row-inset` outside it.
 row = 40.0
 row-gap = 2.0
 list-top = 6.0
@@ -3032,41 +1781,20 @@ name = 13.0
 status = 11.0
 
 [shell.picture]
-# Ours: the picture is fitted to this much of the card, which reads as a page that isn't live.
 rest = 0.8
-# A veil of black dims it at REST and goes as it grows to the card's size, and in one frame
-# under the pointer.
 veil = 0.12
-# The rim's thickness; its colour and shadow are the resting level's.
 rim = 0.5
 
 [shell.recent-downloads]
-# The Library button's plate of recent downloads (the owner's): with the pointer resting on the
-# button, the button turns into a plate that grows upward out of the foot, inside the sidebar, and
-# lists this many downloads, newest first.
 count = 4
-# [floating]'s fill over the window's own look, and its rim along the whole of its outline, which
-# is the plate and the button's box under it as one shape; its shadows lie round it. On the sidebar
-# the fill alone is nearly the sidebar's own tone, so the line and the shadow are what lift it. Its
-# top corners and its far bottom one are a panel's, the near bottom one square where it runs into
-# the button.
-# The line's width. It's drawn half of this inside the outline, so all of it lies on the plate.
 line = 1.0
 radius = 16.0
 padding = 6.0
-# The button's own box takes the fill, round at its foot as the window's corner is, and a curve
-# this big takes its far side into the plate's foot.
 strip-radius = 12.0
 curve = 8.0
-# Its heading, at the detail's size, semibold. It's drawn in text-3, which reads at 3.4:1 on the
-# plate and under that on the light one: small text, so its ink is as much firmer as holds 4.5:1
-# on the plate in each look, a step under the detail's.
 heading = 26.0
 heading-ink = 0.56
 light-heading-ink = 0.6
-# A row: its plate under the pointer the button level's; a tile, the file's picture or the page
-# glyph on the card level's fill; its name, medium, over one line of detail in text-2. The name is
-# drawn at 12.5, which is off the chrome's four sizes: it's body, as a row of the Library's is.
 row = 44.0
 row-inset = 8.0
 row-gap = 9.0
@@ -3083,8 +1811,6 @@ name-line = 16.0
 detail-size = 11.0
 detail-line = 14.0
 detail-above = 1.0
-# A download still coming: a bar before how much of it has come, its track the button level's and
-# what has come in the text's.
 bar-width = 44.0
 bar-height = 3.0
 bar-gap = 7.0
@@ -3092,9 +1818,6 @@ bar-above = 2.0
 bar-track = 0.1
 bar-fill = 1.0
 
-# Ours: it opens once the pointer has rested this long on the button, grows from the button's own
-# box on `ease`, the cubic ease-out as CSS writes its curve, so it leaves the button fast and
-# settles, with its rows fading in from this far through, and folds back faster.
 [shell.recent-downloads.motion]
 rest = 0.15
 grow = 0.2
@@ -3103,34 +1826,21 @@ ease = [0.33, 1.0, 0.68, 1.0]
 rows-from = 0.5
 
 [shell.scroller]
-# The list's scroller is Arc 1.170's, AppKit's own: a knob and no track, this far in from the
-# sidebar's edge. While the system shows scroll bars only as they're used, it's the overlay knob,
-# 4 wide, the ink at 0.49 (white 49 % measured on a dark theme; the light theme's ink is ours).
 edge = 3.0
 knob = 4.0
 knob-alpha = 0.49
-# With the system's scroll bars shown always, it's AppKit's legacy knob, 5 wide and the ink at 0.5
-# (AppKit's light one is black 0.5), always there while the rows overflow, and the rows give up
-# this much for it. Its rect is 3 in from the rows' part's top and bottom, and the knob 1 inside
-# that. The overlay knob's ends are the same 3 in (ours: Arc's aren't measured).
 knob-shown = 5.0
 knob-shown-alpha = 0.5
 gutter = 8.0
 end = 3.0
 knob-inset = 1.0
-# Ours, *interim* (Arc's isn't measured): the shortest knob.
 knob-min = 18.0
 
 [shell.scroller.motion]
-# Seconds: the design file has no motion, so tools/design-sync.md leaves this table out. Ours,
-# *interim* (Arc's aren't measured): how long the overlay knob stays after the last scroll, and
-# then fades.
 hold = 0.8
 fade = 0.25
 
 [shell.side-panel]
-# The panel's width until the user gives it one, Chrome's, and the range they can give it,
-# Ardia's.
 panel-width = 360.0
 panel-min = 320.0
 panel-max = 600.0
@@ -3138,16 +1848,9 @@ header-icon = 16.0
 header-text = 13.0
 
 [shell.split-targets]
-# A link dragged from a page brings the targets only once the pointer is this far into the page
-# from an edge with a target, as a fraction of the page's width or height: short drags in its
-# middle stay the page's and its extensions' (#4493). A tab from the sidebar brings them at once.
 link-edge-zone = 0.15
 target-radius = 20.0
 target-dash-inset = 9.5
-# Ours: a target's fill, a step lighter than the window's in Ink or Paper (the palette's
-# target-plate), and its 0.5 pt edge. Under the tab the fill takes the accent at the palette's
-# target-accent, the line the accent, and the glyph and title full Ink or Paper: text never takes
-# the accent.
 target-edge = 0.14
 target-dashes = 0.25
 target-text = 0.6
@@ -3156,15 +1859,9 @@ picture-lights = [0xff5f57, 0xfebc2e, 0x28c840]
 picture-light = 6.0
 picture-top = 18.0
 picture-inset = 4.0
-# The corners of the half-filled glyph a target shows.
 half-glyph-radius = 3.5
 
 [shell.split-controls]
-# Ours, as Arc's split controls aren't measured: the handle over each page of a split view, in
-# the window's margin over the card, or the gap under the page over it stacked. Its hover plate is
-# this wide, and its strip's height less twice the inset, at the radius of half that. Its three
-# dots are this wide and this far apart, at the ink's dots alpha, or dots-hovered under the
-# pointer.
 width = 32.0
 inset = 1.0
 dot = 2.5
@@ -3174,14 +1871,9 @@ dots-hovered = 0.8
 
 [shell.swap]
 check-box = 24.0
-# The check is Lucide's, so it draws at the icons' one stroke, `shell::assets::ICON_STROKE`.
 check-stroke = 2.25
 
 [shell.swap.motion]
-# Seconds, and the scales between: a glyph's change (ux-spec, Glyph change; Arc 1.170 rec at 2×,
-# reload into stop and back). From one moment, linearly, about the glyph's middle, the old one
-# fades out and shrinks to `shrunk` over `leave`, and the new one fades in over `come` and grows
-# from `small` over `swap`: the header's and the rows' glyphs, and an import tile's badge (#4108).
 swap = 0.08
 leave = 0.07
 come = 0.04
@@ -3189,53 +1881,28 @@ shrunk = 0.6
 small = 0.8
 
 [shell.space-button.motion]
-# Seconds (Proposed, #4400). After a switch in this window, once the rows have slid, the Space
-# button's mark slides over `slide` on an ease-out, the one before leaving toward the side it was
-# on as the new one comes in from its own, by the mark's box; under Reduce Motion they cross-fade
-# over it. The Space's name shows in a pill above the button for `pill`, fading in and out over
-# `pill-fade` (ours: Arc has no such button).
 slide = 0.22
 pill = 1.2
 pill-fade = 0.15
 
 [shell.media.motion]
-# Seconds, on an ease-out: the design file has no motion, so tools/design-sync.md leaves this table
-# out. The stack opens and closes over `open` both ways (Arc 1.171), opening once the pointer has
-# rested on it `wait` (ours, as the sidebar's reveal waits), and a card put away folds and fades
-# over `fold` as the ones above close up (ours). A card's volume drawer opens and closes over
-# `drawer` (ours: Arc's isn't timed).
 open = 0.2
 wait = 0.1
 fold = 0.2
 drawer = 0.2
 
 [shell.task]
-# Ours, as Arc had no tasks: the window's agent tasks at the sidebar's foot, over the media
-# players, each a group, oldest lowest, the list's rows above never moving as they come and go. A
-# group's header is a sidebar row in every measure, with no plate at rest: the favicon's column
-# holds the state's glyph, centred on the two lines, the title is a row's, and the line under it
-# says who works on it and its state, small. Its pages are rows under it while its task is the
-# one shown. ✕ shows under the pointer, a player's button. Three show, waiting first, then
-# working, then done; a fourth row says how many more and opens the foot to all of them. The foot
-# scrolls past this share of the sidebar's height. ⌘T's ask opens an empty slot a row's plate
-# tall at the top, marked by the Library card's dashes at slot-dash, which its task fills.
 slot-dash = 0.3
 line = 16.0
 status-gap = 1.0
 status-line = 14.0
 foot-share = 0.5
-# A task's pages (the approved mock's measures): rows one step in from the header, a hairline
-# down their left under the middle of the glyph's column, each a favicon, the page's title and
-# one word at its end, with the sidebar's two plates and no other: under the pointer, and on the
-# page shown. A page being worked in has the working dot before its word, in Signal, and its word
-# in the stronger ink; the page its task needs the user at has its word in the title's ink.
 pages-top = 2.0
 pages-bottom = 4.0
 pages-line = 1.5
 pages-line-ink = 0.13
 pages-gap = 9.0
 page-height = 26.0
-# A control's corner, the smallest of the four radii, for a row this low.
 page-radius = 6.0
 page-start = 7.0
 page-end = 8.0
@@ -3247,16 +1914,6 @@ page-word = 0.4
 page-word-working = 0.8
 page-dot = 5.0
 page-dot-gap = 5.0
-# The glyph: a box at the favicon's column, a ring round a dot at the ring's top, at this alpha,
-# that goes to the middle, grown, while the task asks, both in the title's ink; done, the ring
-# shrinks away for a tick, in the state line's ink; stopped, the dot goes and the ring shrinks, in
-# the ink at `stopped`. A task at work draws the card's ring ([shell.task-card]) instead, held at
-# the top where it rests; no mark is green.
-# The rings are drawn at these values, under the floor text keeps (palette), as they're marks
-# beside a status that says the same in words. On the selected plate's fill the ring is as much
-# brighter as `ring-working-selected` is than `ring-working`:
-# a dark window's selected fill takes 0.5 for the ring to stand out from it as 0.28 does from the
-# sidebar's own ground, over a black backdrop and a white one.
 glyph = 18.0
 ring = 5.25
 ring-stroke = 1.5
@@ -3268,43 +1925,17 @@ stopped = 0.45
 dot = 1.9
 dot-asks = 1.58
 dot-done = 0.3
-# The state line's ink, above the sidebar's secondary so its 11 pt reads at 4.5:1 or more over a
-# white backdrop, where secondary's 0.62 measured 4.3:1 (#1080). At Full access the level's name
-# leads it, in the title's ink at medium.
 status = 0.75
-# The status while it works: a highlight sweeping along it, from the status's own colour to the
-# ink at `shimmer-high`, over `shimmer-reach` of the line's width either side of its middle, which
-# goes from `shimmer-from` to `shimmer-to` of the width from the line's start, so it rests past
-# the end for a while before the next sweep. It's text, so it never dims under the floor text
-# keeps (palette), and the highlight goes from wherever that floor puts the status, to the full
-# ink, so it shows however far the window raises it: a dark window raises the status to 0.88.
 shimmer-high = 1.0
 shimmer-reach = 0.312
 shimmer-from = -0.3
 shimmer-to = 2.26
-# A chip at the sidebar's scale, as Safe Start's card has them: the URL field's plate 22 tall at a
-# control's corners, 11 pt medium, as wide as its words, `chips-top` under what it follows, a row
-# of them `chip-gap` apart and running to `chip-end` from the card's edge. A task's one chip, an
-# act that is the user's and has no page (Retry, Sign in to …, Get …), is quieter: a row's text
-# on the sidebar's hovered plate, of this height and padding, its words on the title's column.
 chips-top = 7.0
 chip-height = 22.0
 chip-x = 8.0
 chip-gap = 6.0
 chip-end = 6.0
-# A page the strip's Open sends to Today flies there from the chip as a plate going from a chip's
-# corners and fill to a row's hover plate.
 ghost-radius = 6.0
-# The thread's stage (docs/ux-spec.md › Spaces › Threads): its pages run down a rail `rail-width` wide at the page
-# area's right, `rail-edge` from its top, foot and right, beside the conversation's column, tiles
-# `rail-gap` apart (#4396: the rail as wide as the reference's, measured). Where the area is
-# narrower than `rail-breakpoint`, the column at its least ([shell.conversation] `column-least`)
-# with its inset each side and the rail at its edge no longer all fit, and the rail goes; the pages fall to one
-# row of tiles under the head, scrolling sideways, so each stays a click away. A tile is a head
-# (the page's icon, its title, and its state at the right) over its live picture, cut at
-# `tile-picture`; on a plate with an inner line. The page the assistant is on has the stronger
-# line and the ring before its word, in the text's ink. Light's plate and line are the ink at the drawing's strength (light-values.md),
-# Proposed.
 rail-width = 300.0
 rail-gap = 8.0
 rail-edge = 8.0
@@ -3328,44 +1959,27 @@ tile-line-on = 0xf2f2f380
 light-tile-line-on = 0x16161880
 tile-ring = 12.0
 tile-ring-stroke = 1.8
-# The ring's track under its turning quarter: the ink at this (light-values.md's ring track).
 ring-track = 0.2
 
 [shell.task.motion]
-# Seconds, on the motion's ease, and points: the design file has no motion, so tools/design-sync.md
-# leaves this table out. ⌘T's bar folds into the slot as its drawing fades, and the header's
-# content fades in once it lands, as the plate the bar landed on goes.
 ease = [0.2, 0.8, 0.2, 1.0]
 fold = 0.38
 fold-fade = 0.11
 content = 0.15
-# A group grows to its content, its pages' rows as it opens, or folds to nothing as it goes, and
-# fades as it comes and goes.
 height = 0.28
 fade = 0.2
-# A new status rolls in from under the old, which goes up; a new title crossfades.
 roll = 0.2
 roll-rise = 8.0
 title = 0.2
-# Chips rise in one after another once the plate has started to grow.
 chips = 0.18
 chips-delay = 0.12
 chips-stagger = 0.05
 chips-rise = 4.0
-# Open's pages fly to their rows one after another, their contents fading in, and their rows show
-# as they land.
 ghost = 0.42
 ghost-delay = 0.04
 ghost-stagger = 0.07
 ghost-content = 0.2
 ghost-land = 0.03
-# A finished task the user has seen folds into the Archive button: its plate goes at once, the
-# plates above closing its room after `archive-close-delay`, as a copy flies from where it was to
-# the button's box and its corners on `archive-ease`, its content fading in its first
-# `archive-content` and its plate from `archive-hold` of the way to the end. As it lands, the
-# button's glyph grows to `bump-scale` and brightens to the `bump-glyph` alpha `bump-peak` of the
-# way through `bump`, eased out, and goes back. It starts `archive-leave` after the user leaves
-# its conversation, or `archive-open` after Open's last page lands.
 archive = 0.38
 archive-ease = [0.4, 0.0, 0.2, 1.0]
 archive-content = 0.1
@@ -3379,38 +1993,21 @@ bump-ease = [0.0, 0.0, 0.58, 1.0]
 bump-peak = 0.35
 bump-scale = 1.18
 bump-glyph = 0.95
-# With motion reduced, every change is a crossfade this long.
 crossfade = 0.2
 
 [shell.task-card]
-# The owner's drawing (sidebar-and-library, Notes · 36; spec-sidebar, "Thread"; #4095): a thread
-# is a line in today's list, among the tabs. Every ink is the window's ink at an alpha, as a
-# plate's is, so one line reads on a dark window and a light one (light-values: the Light values
-# are the lead's, Proposed). The row radius; the state's glyph, `glyph` square, `glyph-gap` before
-# the title, which is body type on `title-line`.
 radius = 12.0
 glyph = 16.0
 glyph-gap = 9.0
 title-line = 16.0
-# A line at rest takes text-2 for its title. Text-2 is a step stronger on a light window, where
-# dark ink at 60% over a light glass falls under the reading floor sooner.
 text-2 = 0.6
 text-2-light = 0.65
-# On the ink: the waiting mark's bars, in `on-primary` (`on-primary-light` on a light window).
 on-primary = 0x161618
 on-primary-light = 0xf2f2f3
-# A line, a tab's: `line` tall against the rows beside it, `line-x` at each side, with no fill or
-# outline but the shown thread's own shape. While it needs you it grows a second line under the
-# title, small type on `needs-line` in the needs-you amber, at the title's inset, and the pair sits
-# where the title sat, as much room above as below (the lead's 48, Proposed).
 line = 34.0
 line-x = 10.0
 needs-line = 14.0
-# Unread: a dot `dot` across after the title, in the ink.
 dot = 6.0
-# The glyphs in their box. At work, a quarter arc in the ink on a ring at `track`, radius `ring`,
-# stroke `ring-stroke`, turning once a [motion] loop. At rest, none (#4412). Waiting, a disc of radius `pause` in the ink, with two bars in on-primary, stroke `pause-stroke`,
-# from `pause-top` to `pause-bottom` at `pause-left` and `pause-right` of the box.
 track = 0.2
 ring = 6.25
 ring-stroke = 1.5
@@ -3420,93 +2017,44 @@ pause-top = 5.6
 pause-bottom = 10.4
 pause-left = 6.3
 pause-right = 9.7
-# An outside app's line (spec-thread-card, "An outside app's card, told from a thread's"): the
-# product's mark, `from-mark` square, stroked `from-stroke` in the ink at `from-ink`, at the line's
-# right, `glyph-gap` after the title. The conversation's head says the app's name on a line
-# `from-line` tall.
 from-line = 14.0
 from-mark = 12.0
 from-stroke = 1.2
 from-ink = 0.6
 
 [shell.conversation]
-# Ours, as Arc had no tasks: a task's conversation in the page's place, a column of text no wider
-# than reads easily, inset from the card as the empty card's line is. A header of the task's title
-# over what it runs on and where it is, with Stop at its right while it works; its pages' pictures
-# in a row under it, a tab's hover card's shape at a third of its size with their sites under them,
-# which scrolls sideways rather than wrap. The user's messages are plates at a row's corners, the
-# page they asked on a chip inside the first. Its chips are the toast's, the page's scale. The reply
-# field at its foot is as tall as the URL field's row, and the lines meet a clean edge above it.
-# The column, its header, lines and reply field, is `column` at most, the reference's as measured
-# (#4396), and keeps it beside the pages' rail wherever it fits, in the middle of the room left of
-# the rail; narrower, it keeps `inset` each side, and beside the rail it's never under
-# `column-least`, where the rail goes ([shell.task] `rail-breakpoint`).
 column = 832.0
 column-least = 520.0
 inset = 24.0
 top = 30.0
-# The key on a page chip, Stop's and the strip's under a page watched, after its word, fainter:
-# 0.68 of the ink, the least that reads at 4.5:1 on the chip over the plain light window, where
-# the toast's 0.6 read 3.75:1 (#1080).
 chip-key = 0.68
-# The stage's head (docs/ux-spec.md › Spaces › Threads): the thread's title at `title-size` on `title-line`,
-# semibold, then `meta-gap` under it the line of who works on it at the body size on `meta-line` in
-# text-2, and the log `header-bottom` under the head.
 title-size = 20.0
 title-line = 26.0
 meta-line = 16.0
 meta-gap = 2.0
 header-bottom = 22.0
-# A task's pages are pictured at the page's own shape, this size's (#1080), and drawn on its rail at
-# the rail's width ([shell.task]). The pictures are taken at twice this size, when the agent acts.
 picture-width = 326.0
 picture-height = 204.0
 picture-radius = 6.0
-# Each tile's edge: a hairline of the ink at this, inside its corners and over its picture, so a
-# tile holds its shape on the window in both looks.
 picture-rim = 0.14
 site = 16.0
 site-gap = 3.0
-# A page with no picture yet has only its favicon, or its site's globe, in its tile's middle at
-# this size.
 picture-empty-glyph = 16.0
-# Ours: a page that died keeps its last picture under a wash of the page's own plane at this, so it
-# reads as not live, with the crash card's glyph in its middle at a tab row's favicon's size.
 picture-crashed-wash = 0.72
-# The agent's text, at body, and the gap under each block.
 text-line = 21.0
-# The words the user and the assistant wrote, at this size on `text-line`, in the full ink at
-# `words`: the user's on their plate and the assistant's prose and answers. All else in the log is
-# the one grey of `trace-title` and `trace-note`: trace heads, steps, summaries, and the time and
-# copy row under an answer, so both sides' words lead (#4463).
 text = 14.0
 words = 1.0
-# A turn of the user's has this much more air above it than the log's blocks have between them,
-# so the back-and-forth reads at a glance (#4463).
 turn-gap = 16.0
 block-gap = 14.0
-# Its Markdown: paragraphs this far apart and a list's items closer, each item's marker in a column
-# of its own so its lines wrap under its text, and a list in a list in by that column. Bold is
-# semibold; inline code sits on a faint plate in the text's face; a link is underlined in the
-# text's colour, fainter.
 paragraph-gap = 8.0
 item-gap = 4.0
 list-marker = 18.0
 code-fill = 0.08
 link-line = 1.0
 link-underline = 0.35
-# A heading (#4526): `#` at the type's heading size on `title-line`, `##` at its title size and
-# deeper ones at `text`, all semibold. A code block's lines are in the mono face (src/face.rs) on
-# the code's plate, `code-pad` in from its edges (top and bottom, then sides), the user's plate's
-# padding, at the control radius ([radius]). A table's columns share the column alike, so
-# a row that comes never moves those above it; each cell is `cell-pad` in, the head is semibold,
-# and each row sits over a hairline at `table-rule` of the ink, between the code's plate and a
-# said rule's.
 code-pad = [10.0, 14.0]
 cell-pad = [5.0, 8.0]
 table-rule = 0.12
-# Under an answer, `answer-foot-top` down: a row `answer-foot` high, its parts `answer-foot-gap`
-# apart: the copy glyph, then the time it finished, both in the log's grey, `trace-note`.
 answer-foot-top = 10.0
 answer-foot = 20.0
 answer-foot-gap = 8.0
@@ -3515,17 +2063,12 @@ answer-time = 12.0
 answer-time-line = 16.0
 text-3 = 0xf2f2f36b
 light-text-3 = 0x16161880
-# The user's message: its plate's padding, and its share of the column at most, right-aligned and
-# as wide as its words, as T3 Code's are (#4463). On dark its plate is a group's ([group] `fill`,
-# #4401), a step lighter than the page; on light it's this.
 bubble-top = 10.0
 bubble-bottom = 10.0
 bubble-x = 14.0
 bubble-share = 0.8
 radius = 14.0
 light-bubble-fill = 0x16161811
-# The page chip in the first message, over its text: its words on the text's column, the plate
-# hanging out by its padding less 2.
 page-chip-height = 20.0
 page-chip-x = 6.0
 page-chip-hang = 4.0
@@ -3533,19 +2076,6 @@ page-chip-favicon = 12.0
 page-chip-gap = 5.0
 page-chip-below = 5.0
 page-chip-fill = 0.08
-# The work between two messages (docs/ux-spec.md › Spaces › Threads): one flat running log, a quiet
-# line per step, with no page's line over them. A stretch is a fold: its head `fold-head` tall, at
-# work its word at medium, the time counting up, and a chevron down; done, one phrase and a chevron
-# right, and it closes by itself. Under the head, its lines `stretch-gap` apart, flat at one
-# indent: an icon slot, the words at `trace-text` on `trace-text-line`. A step is its kind's glyph,
-# the assistant's words on it, and the product's account at the right; a step with no words of the
-# assistant's is its account alone. The step under way shimmers, with no ring. A failed step is as
-# quiet as any other, a cross for its glyph and its reason in its account: never red. Everything
-# the trace writes, heads, steps, accounts, helpers' names and times, and the copy row under an
-# answer, is the one grey `trace-ink`, under the user's and the assistant's words in full ink
-# (#4463). While a stretch runs its done steps stay as lines, the step under way last: the newest
-# `steps-live` show, and those before fold into one line at its top; under a helper's row, the
-# newest `helper-steps-live` (#4464).
 trace-line = 26.0
 fold-head = 28.0
 fold-gap = 6.0
@@ -3563,13 +2093,6 @@ trace-hover = 0.06
 trace-hang = 6.0
 step-ring = 14.0
 step-ring-stroke = 1.6
-# A helper's row (screen 4c), `helper-above` under the one before it with nothing between them:
-# its knot at `trace-glyph` in the icon slot, `trace-gap` before its name at `trace-text` on
-# `helper-name-line` in `trace-ink`; under the name at its indent, `helper-quiet-top` below the
-# name's top, its steps as lines at `helper-quiet-text` on `helper-quiet-line`, the one it's on
-# last, each as a step's line says it; once it ends, the one line of what it did by kind. Done, its
-# knot stands at `knot-done`. At the name line's right, its time from the split at `helper-time`
-# in `trace-ink`, which stops as it ends.
 helper-above = 4.0
 helper-name-line = 16.0
 helper-quiet-top = 20.0
@@ -3578,41 +2101,24 @@ helper-quiet-line = 17.0
 helper-time = 12.0
 knot-done = 0.6
 trace-below = 12.0
-# What the assistant itself says in a trace, an opened thought, has one form (docs/ux-spec.md › Spaces › Threads,
-# spec-held-abilities.md part 5): text-2 behind a rule `said-rule` wide at the ink's `said-ink`,
-# `said-gap` before the words. Its note on a step leads that step's line instead.
 said-rule = 1.0
 said-ink = 0.2
 said-gap = 8.0
-# What a line opens to, under its title: a thought's or an error's text, or the page it saw.
 open-top = 2.0
 open-below = 6.0
 trace-picture-width = 150.0
 trace-picture-height = 94.0
 trace-picture-radius = 6.0
 shimmer = 1.0
-# Half the band, in the title's widths.
 shimmer-band = 0.3
-# The question's answers, and the result's Open, under its text.
 chips-top = 10.0
 chips-below = 16.0
-# The composer's fill, the field's: the ink at `reply-fill` (#1080). Where a thread takes no reply,
-# its line stands `reply-height` high in the composer's place.
 reply-height = 34.0
 reply-fill = 0.1
 reply-bottom = 20.0
 reply-gap = 16.0
-# Room under the newest line at the end, over the reply gap. The lines meet a clean edge there:
-# the window's material under them is the system's, so no fade's colour can match it.
 lines-below = 16.0
 
-# The composer at the column's foot (docs/ux-spec.md › Spaces › Threads): in the field's fill (`reply-fill`) at
-# `composer-radius`, with a 1 px inner line of white at `composer-rim`, no blur, no shadow. The field
-# is `composer-field` high for a line, `composer-field-x` in, its words `composer-text` on
-# `composer-line`; under it the row of choices, the bar's own (command_bar/choices.rs), `composer-row`
-# high with `composer-row-under` of it under the items, `composer-row-x` in, `composer-row-gap`
-# apart; its round button `composer-round`, its arrow `composer-arrow`, Stop's square
-# `composer-square` at `composer-square-radius`.
 composer-radius = 16.0
 composer-rim = 0.05
 composer-field = 44.0
@@ -3629,14 +2135,6 @@ composer-square = 10.0
 composer-square-radius = 2.0
 
 [shell.conversation.ilo]
-# Ours (#4086, no asks; the owner's dev build tunes these): what ilo itself says in a task's
-# conversation, drawn as the trace's lines are, flat and unboxed. An ilo line is the trace's line
-# with ilo's mark at `glyph` before its words, the mark in its own ink and the words at `ink` of
-# the full ink, the text's (docs/ux-spec.md › Spaces › Threads); what it says more is under its
-# words; a held step's reason, buttons and note are set as below. A name it takes from a page,
-# the button it stopped at or a site, is cut to `quoted-chars` and drawn in the title's ink, apart
-# from ilo's words. A refusal repeated is one
-# line, its count at its end in the trace's note ink.
 glyph = 16.0
 ink = 1.0
 quoted-chars = 40.0
@@ -3645,12 +2143,6 @@ text-line = 17.0
 note-top = 8.0
 note-ink = 0.6
 below = 12.0
-# A held step (docs/ux-spec.md › Spaces › Threads): under its line, `held-top` down, a column `held-gap`
-# apart: the reason at `held-reason`/`held-reason-line` in text-2, the buttons `held-buttons-gap`
-# apart, each `held-button` high, `held-button-x` at each side, at `held-button-radius`, words at
-# `held-button-text`/`held-button-text-line`, the first on `primary` with `on-primary` words, the
-# second on `button`; then the quiet line at `held-note`/`held-note-line` in text-3. Under the
-# pointer a button shows at `held-button-hover`.
 held-top = 6.0
 held-gap = 10.0
 held-reason = 13.0
@@ -3670,27 +2162,9 @@ held-button-fill = 0xf2f2f31a
 light-held-button-fill = 0x1616181a
 held-note = 12.0
 held-note-line = 16.0
-# A button that widens what the agent may do takes no press for this long, in seconds, after its
-# line comes or moves under the pointer, as Chromium's permission prompts do: an agent decides when
-# such a line comes, and the user's press may have been meant for what was there before.
 arm = 0.5
 
 [shell.conversation.panel]
-# The panel beside a page (docs/ux-spec.md › Spaces › Threads), standing in the stage's header
-# and rail. Its head is `head` high, `head-left` and `head-right` in, `head-gap` apart: the
-# thread's title at the body size on `title-line`, at semibold, the scale's weight nearest the
-# drawing's 590; then the thread's pages as buttons `pages-gap` apart, each `page` square at
-# `page-radius`, the page's icon at `page-icon`. The page shown wears `page-plate`, a page the user
-# hasn't been to is at `unvisited`. Left of them, while the page shown plays or is muted, its
-# speaker, a `speaker` glyph in the icon ink on a button the pages' size. The log is under it, its text `body-x` in and `body-top` down,
-# and the reply field and its row are `foot` in from the panel's sides and foot. Over the field,
-# `foot-gap` above it, the page's row for the page shown: `row` high, `row-left` in, `row-gap`
-# apart. While the thread works on it, the step's ring, the live line at `live`/`live-line` in
-# text-2, then Take Over as a held step's second button; while the user holds it, the live line and
-# Hand Back; once the thread has ended with it, Open alone. An outside app's session, which has no
-# composer here, has Stop at its right end in the composer's round button's form, and under its
-# title, `from-gap` below it, the line its card has on top: the product's mark, then
-# `from-name-gap` after it the name the app gave ([shell.task-card] from-*).
 from-gap = 3.0
 from-name-gap = 6.0
 head = 50.0
@@ -3715,25 +2189,11 @@ row-left = 4.0
 row-gap = 8.0
 live = 12.0
 live-line = 16.0
-# The way back on a tab the user handed the thread (spec-held-abilities.md, part 1): after the
-# row's button, and at the right end of the page's tile head in the rail, whose right padding is
-# then `way-back-head-right`. A `way-back` box at `way-back-radius`, the tab-return glyph at
-# `way-back-glyph` in the text at `way-back-ink`, Dark and Light alike, on `held-button-fill` (the
-# stage's `button`) under the pointer.
 way-back = 22.0
 way-back-radius = 6.0
 way-back-glyph = 14.0
 way-back-ink = 0.7
 way-back-head-right = 6.0
-# The composer, reduced: `composer-radius`, the field `composer-field` high and `composer-field-x`
-# in, its words `composer-text` on `composer-line`; the row `composer-row` high, `composer-row-x` in,
-# the level `composer-level-x` in at `composer-level`/`composer-level-line`, the model in text-2
-# without its mark, the round button `composer-round` with Stop's square at `composer-square`. The
-# drawing gives no arrow or space under the row here: `composer-arrow` is the stage's less one, by
-# the round button's, and the row keeps the stage's `composer-row-under`. Its corner is the stage
-# composer's, `radius.panel`, where the drawing has 14: a corner is one of the four. The round
-# button stands the row's gap from the model, with `composer-round-space` more (the bar has its
-# `start-space`).
 composer-radius = 16.0
 composer-field = 38.0
 composer-field-x = 12.0
@@ -3748,8 +2208,6 @@ composer-round = 28.0
 composer-round-space = 0.0
 composer-arrow = 13.0
 composer-square = 9.0
-# The user's message, reduced: `bubble-share` of the panel's column wide at most, its words
-# wrapping inside it; `bubble-y` and `bubble-x` round them at `bubble-text`/`bubble-line`.
 bubble-share = 0.8
 bubble-y = 8.0
 bubble-x = 12.0
@@ -3757,18 +2215,6 @@ bubble-text = 13.0
 bubble-line = 18.0
 
 [shell.conversation.motion]
-# Ours, in seconds on the task's ease ([shell.task.motion], whose roll, chips and crossfade it
-# shares): only what changes while the conversation shows moves. What the user sent goes from the
-# reply field's box to its plate over `land`, and the lines, at their end, follow on the same
-# curve. A line or a step rises the chips' distance over `rise`, as Thinking does, and Stop fades
-# in and out over it; Open comes as a question's chips do. A line's words crossfade, the old going over `swap` and the new coming
-# over the crossfade's rest; a finished step's note fades in over the task's `fade`. A page grows
-# into Pages over `picture` as it fades in over `rise`, and the Signal ring rings the page the
-# agent is on. As the turn ends its trace folds: its steps fade over `steps-fade` and it
-# closes over the task's `height`, its chevron turning over `chevron`. The answer comes once it
-# has folded, each block `stagger` after the one before and fading in over `stream`, as each run
-# of the words Claude writes does as it comes. A picked answer lands as a sent reply does; the
-# others fade over `pick-fade` as their row closes over `land`.
 land = 0.26
 rise = 0.15
 swap = 0.09
@@ -3780,44 +2226,26 @@ stagger = 0.05
 pick-fade = 0.12
 
 [shell.tile-theme]
-# A pixel counts towards the icon's colour from this alpha.
 opaque = 0.975
-# The mean distance from the mean colour at which an icon is colourful.
 colourful = 0.055
-# A one-colour icon under this contrast with the window's tint, black or white, which the sidebar
-# lies under, is drawn in the ink on every tile and row
-# (ours: WCAG 1.4.11's 3:1 for graphics; Arc and Dia weren't recorded with a black favicon).
 legible-icon = 3.0
 
 [shell.trouble]
-# The empty card's line is body, as the sidebar's New Tab row.
 words-size = 13.0
-# The card's button, wider than the plates' pair as it stands alone.
 button-inset = 14.0
 line = 18.0
 
 [site-controls]
-# The body's inside edge to its tiles: with the plates' 6, the body's 16.
 padding = 10.0
 radius = 16.0
 gap = 8.0
-# The beak's sharp tip is this far over the body, its sides at 45°, rounded at the tip and where
-# they meet the top edge: 10.5 pt shows.
 beak = 12.5
 beak-tip-radius = 5.0
 beak-foot-radius = 3.0
-# The body's top under the URL field's bottom edge, which puts the beak's tip 1.5 pt into it.
 below-field = 9.0
-# Ours: how close to the browser window's edges the body comes.
 window-margin = 8.0
-# The panel is the palette's overlay, frosted over the host's blur (#350, #4090), and what's on
-# it the palette's ink: plates at these alphas in Paper's terms, text and glyphs at these alphas
-# raised to the overlay's floors (palette.rs). Arc's are white over its see-through blue-grey.
-# Its rim is the popover level's, in the ink.
 text = 0.8
 secondary = 0.45
-# Ours (#4404): the header is the site, as Arc's is: its icon on a small plate, its name, the
-# connection in quiet words under it, the profile's chip while there's more than one, and "…".
 header = 36.0
 header-inset = 2.0
 header-to-tiles = 10.0
@@ -3832,17 +2260,10 @@ connection-size = 11.0
 connection-line = 14.0
 connection-glyph = 11.0
 connection-glyph-gap = 4.0
-# The connection's words take the pointer's plate around them this far out, a click opening the
-# certificate.
 connection-pad = 4.0
-# "…" and the profile's chip: no plate at rest, the ladder's under the pointer.
 more = 28.0
 more-fill = 0.0
 more-glyph = 17.5
-# Ours (#2339): the profile's chip, before "…" while there's more than one profile: the Profiles
-# glyph, the name, and this chevron this far after it, in the secondary ink. The site's name keeps
-# its room, so the chip's name cuts first, and with less room than this it goes, the glyph and
-# chevron left, as a letter and an ellipsis say nothing.
 chip-inset = 6.0
 chip-glyph = 15.0
 profile-chevron = 12.0
@@ -3850,125 +2271,77 @@ profile-chevron-gap = 4.0
 profile-name-min = 24.0
 tile-width = 48.0
 tile-height = 32.0
-# Every plate's, by the concentric rule: the body's 16 less its 10 inside (#4404).
 tile-radius = 6.0
-# Kept for the accent's search in palette.rs, which still asks it to read on a tile tinted with
-# it; the panel draws neither since #4404.
 tile-top = 0.1
 tile-bottom = 0.04
 tint = 0.16
-# A tile's, an extension's and the site's plate, flat.
 plate = 0.05
-# Ours: an extension's icon, as the toolbar's is.
 extension-icon = 16.0
 plus-glyph = 16.5
 tile-glyph = 19.5
-# "This site" and "Extensions", over their plates.
 label-size = 11.0
 label-line = 14.0
 label-above = 14.0
 label-below = 6.0
-# The site's plate (#4404): a row each, a glyph, a name and its value at the right in the
-# secondary ink with a chevron where a click opens a menu, or a switch; hairlines between them
-# from the names' edge.
 row = 30.0
 item-inset = 8.0
 item-glyph = 16.0
 item-glyph-off = 0.6
-# The name's widest, past which the value gives way first.
-# A row's value at its widest; its name takes the rest, cut at its end.
 item-value = 96.0
 chevron = 12.0
 hairline = 0.12
-# Ours: a policy's row, which the user can't change.
 managed-opacity = 0.5
-# The switch, in the ink: its track at these alphas on and off, its knob the panel's fill.
 switch-width = 26.0
 switch-height = 16.0
 switch-knob = 12.0
 switch-on = 0.85
 switch-off = 0.18
-# The foot, only while Reset permissions has something to reset: a hairline this far under the
-# extensions, and its row this far under the line.
 foot-above = 12.0
 foot-below = 6.0
 foot-row = 28.0
 
 [tab-switcher]
-# ⌃Tab held shows the Space's recent tabs (#2954). Arc's was never recorded, so it's ours: ⌘T's
-# panel in ⌘T's place, at its width and radius, on the floating level (#4402), with its rows
-# (command-bar) and the flat plate for the chosen one, and no field. The list sits the rows' own inset (command-bar list-x) inside the panel on every side.
-# This many rows show; past them the list scrolls the least that shows the selected row whole, and
-# a cut edge fades over command-bar field-fade.
 rows = 8
 
 [tab-switcher.motion]
-# Seconds from ⌃Tab's press, with ⌃ still held, before the switcher shows (ours, #2954). A quick
-# ⌃Tab lets go of ⌃ within a keystroke's hold, around 0.1 s, so it never shows; past this the hold
-# is deliberate. A second ⌃Tab before then shows it at once. It shows in one frame and goes in one,
-# as ⌘T's panel does.
 delay = 0.16
 
 [text]
-# The chrome's four type sizes, in its face (src/face.rs). A surface's own size token holds one of
-# them, and only the extension badge's 8.5, a pictogram inside its pill, stands outside. Rows share
-# body, so the Space name leads its tabs by weight, not size.
 small = 11.0
 body = 13.0
 title = 15.0
 heading = 18.0
-# The three weights: regular for lists, medium for text on plates and overlays, semibold for
-# headings and labels.
 regular = 400.0
 medium = 500.0
 semibold = 600.0
 
 [text-input]
-# A field's placeholder, black at this much, until its surface sets its own; its caret and
-# selection are ilo green's.
 placeholder = 0.2
 
 [theme]
-# Where the intensity slider starts (Arc: its knob at 0.81 of its travel).
 default-intensity = 0.81
-# How strongly grain at 1 lies over the colours: Arc's window at full grain is ≈ 5.5 levels of
-# luminance noisier (Arc 1.170 rec at 2×).
 grain-strength = 0.075
-# Ours, each texture's strength as a share of grain's, so it moves the window's colours as much as
-# the noise does at the same grain: the noise's root mean square opacity over its own.
 dust-strength = 2.47
 weave-strength = 0.91
 fleck-strength = 1.47
-# Arc's texture in an inactive window, at a quarter of its strength (Arc 1.167).
 inactive-texture = 0.25
 
 [theme-picker]
-# Arc 1.170's, measured at 2× (docs/ux-spec.md › Themes), in points from the card's top left.
-# The window holds the arrow left of the card too.
 card-width = 357.0
 height = 509.0
-# The arrow's sides meet this far left of the card, at 45°, as the icon picker's do.
 arrow = 13.0
 arrow-tip-radius = 5.0
 arrow-foot-radius = 3.5
 radius = 20.0
-# The arrow's tip is this far right of the row it points at.
 gap = 2.5
-# Kept off the browser window's top and bottom, when the card can't centre on its arrow (ours).
 margin = 8.0
-# From the Space's menu, Arc 1.171's picker has no arrow, its card this far inside a window 382 × 534
-# against the sidebar's edge at the browser window's top.
 edge-inset = 14.0
-# The square field, 8.5 inside the card's top and sides.
 field-inset = 8.5
 field = 340.0
 field-radius = 12.0
-# The panel is the pickers' card (palette.rs), and what's on it the palette's ink at Arc's
-# alphas (#350): plates, and glyphs raised to the overlay's floors where Arc's don't read.
 field-fill = 0.03
 field-rim = 0.2
 dot-pitch = 4.3
-# The field's dots, left out under − and +'s targets so the glyphs sit on the plain field (ours).
 dot-alpha = 0.25
 appearance-y = 49.0
 appearance-x = [137.9, 178.3, 218.7]
@@ -3977,17 +2350,12 @@ appearance-radius = 6.0
 appearance-chosen = 0.08
 appearance-glyph = 16.0
 appearance-color = 0.65
-# − and +, at the field's foot.
 count-y = 316.5
 remove-x = 158.5
 add-x = 198.5
 count-glyph = 12.0
-# Ours (#419): Arc's 0.35 doesn't read on our field, so they take the appearance glyphs' 0.65,
-# raised to the overlay's glyph floor as those are, and go brighter pressed.
 count-color = 0.65
 count-pressed = 0.9
-# With one colour or three (ours): about 2:1 on the plain field, over the dots' 0.25 so it reads
-# as there, and under the glyph floor's 3:1 so it reads as off. Not raised, which would undo that.
 count-disabled = 0.3
 count-target = 24.0
 swatch-y = 380.0
@@ -3995,7 +2363,6 @@ swatches = [0xf0eae5, 0xe59eba, 0x9e749b, 0xe1676f, 0xef8c63, 0xf2d46c, 0x73e49b
 swatch-x = 60.5
 swatch-pitch = 29.5
 swatch = 24.0
-# The intensity's wave slider: a pill with a sine over it, brighter left of the knob.
 slider-y = 452.0
 track-left = 18.5
 track-right = 242.5
@@ -4005,94 +2372,61 @@ wave-left = 26.5
 wave-right = 235.5
 wave-periods = 7.0
 wave-stroke = 4.0
-# Half the wave's height at full intensity: 12.25 at 0.81.
 wave-amplitude = 15.0
-# The wave left of the knob, and right of it.
 wave-on = 0.55
 wave-off = 0.25
 knob-width = 23.0
 knob-height = 55.5
-# The knob's middle at intensity 0 and at 1.
 knob-left = 30.0
 knob-right = 231.0
 dial-ring = 32.0
 dial-dot = 4.0
-# The dots the knob has swept, and the rest.
 dial-swept = 0.54
 dial-dim = 0.16
 dial-disc = 20.0
 dial-disc-fill = 0x0000_001a
 dial-disc-rim = 0.3
-# How far from the dial's middle a press turns it (ours).
 dial-reach = 44.0
-# The handles: the main colour's 44 pt with a 3 pt ring of the ink (Arc's is white), the others
-# 26 pt.
 main-handle = 44.0
 main-ring = 3.0
 handle = 26.0
-# Ours: the small handles' ring isn't measured; the main one's, scaled.
 handle-ring = 2.0
 
 [theme-panel]
-# A Space's theme, set in the panel that hangs beside its name (P6, the drawing's screen 14), in
-# points from the panel's top left: 300 wide, 12 inside its edges, its parts 12 apart, with no
-# arrow. It hangs 8 right of the sidebar, its top at the name row's top, kept 8 off the browser
-# window's bottom (ours, as the picker's margin).
 width = 300.0
 padding = 12.0
 gap = 12.0
 radius = 16.0
 beside = 8.0
 margin = 8.0
-# The rims, the handles' and chosen dots' rings and the thumbs are white, as drawn; the lines and
-# dots on the bars are the palette's paper.
 white = 0xffffff
-# Its fill is `floating`, the pickers' card, with the Space's colours over it as drawn: the first at
-# this much, fading to the second at this much by 60% of the way across, at 150°.
 tint-from = 0.15
 tint-to = 0.08
 tint-reach = 0.6
 tint-angle = 150.0
-# The head, "Theme" in it 2 in, semibold (the drawing's 590, on our scale).
 head = 26.0
 title-size = 13.0
-# A label row, above the palettes and each bar and for the note: its text 11 high, 2 in. Reset's
-# target is its word and a little round it (ours).
 label = 14.0
 label-size = 11.0
 label-inset = 2.0
 reset-width = 32.0
-# Auto · Light · Dark at the head's right, as drawn: a frame 24 high, 2 inside, rounded 7, in the
-# field plate; three segments 20 high, the chosen one on the tab shown's plate rounded
-# 5, its word medium (the drawing's 510, on our scale). Each is 44 wide (ours: the drawing sizes each by its word, 9 either side,
-# and one width gives each the same target).
 segment-frame = 24.0
 segment-inset = 2.0
 segment-frame-radius = 7.0
 segment-height = 20.0
 segment-width = 44.0
 segment-radius = 5.0
-# The palettes: the row of eight discs 6 under their label, each in a 30 slot, spaced between. A
-# disc is 24 with a faint rim; the chosen one 22, ringed 1.5 in the text colour on its slot.
 palettes-gap = 6.0
 slot = 30.0
 disc = 24.0
 chosen-disc = 22.0
 chosen-ring = 1.5
 disc-rim = 0.15
-# The first disc is no colour, drawn as the drawing's plain one; the rest are a Space's colours, the
-# main first, as many of `palettes` as `palette-colors` says for each, two of them running from the
-# main at the top left to the second at the bottom right. `palette-names` names each
-# disc in the same order, the chosen one's shown at the right of the label.
 no-color = 0xede8df
 palette-colors = [2, 2, 2, 2, 2, 1, 2]
 palettes = [0x7a70f4, 0xe86ba8, 0x5fa9e8, 0x5fcb8d, 0xe5605f, 0xf08a4b, 0x6fa06a, 0xd3c97e, 0xedc95a, 0xe88bb3, 0x6b7088, 0x4a4f8c, 0x17181f]
 palette-names = ["None", "Dusk", "Lagoon", "Ember", "Meadow", "Sorbet", "Slate", "Midnight"]
 disc-angle = 135.0
-# The pad: the colours' handles on the hue they take, going once round from the left edge, and
-# their lightness, from the top down. Its ground and rim as drawn; its dots 10 apart from 13 and 14
-# in, 26 across and 15 down, as strong as drawn; its foot shaded from 40% of the way down, the shade
-# running down it.
 pad-width = 276.0
 pad-height = 168.0
 pad-radius = 12.0
@@ -4108,14 +2442,9 @@ dot-alpha = 0.45
 shade-from = 0.4
 shade = 0x17171bb8
 shade-angle = 180.0
-# The hue at the pad's left edge in turns, the drawing's green, and the lightness at its top and at
-# its foot (ours: the drawing's handles are its made-up data).
 hue-start = 0.4
 light-top = 0.9
 light-bottom = 0.1
-# The handles and the line between them: the main one 28 ringed 2.5 in white, the others 22 ringed
-# 2, each with a shadow `handle-shadow-y` down at a CSS blur of `handle-shadow-blur`, the line
-# 3 wide.
 line = 3.0
 main-handle = 28.0
 main-ring = 2.5
@@ -4124,8 +2453,6 @@ handle-ring = 2.0
 handle-shadow = 0x00000080
 handle-shadow-y = 3.0
 handle-shadow-blur = 10.0
-# The Points chip and the value field, 8 in from the pad's foot: the chip's discs 14 apart by 6, the
-# chosen one ringed 1.5 in white, then the plus while there's room for a colour; the field 64 wide.
 chip-inset = 8.0
 chip-height = 24.0
 chip-fill = 0x2e2e34
@@ -4138,10 +2465,6 @@ chip-ring = 1.5
 plus = 12.0
 plus-stroke = 1.4
 field-width = 64.0
-# The bars: a label row, then 4 under it a track 12 tall across the panel's inside less the label's
-# 2 each side, rimmed as drawn, with a white thumb 20 round on it, its shadow `thumb-shadow-y`
-# down at a CSS blur of `thumb-shadow-blur`; 9 between bars. Each track's
-# picture runs from its left to its right.
 bar-gap = 9.0
 bar-label-gap = 4.0
 track = 12.0
@@ -4151,22 +2474,15 @@ thumb-shadow = 0x00000080
 thumb-shadow-y = 2.0
 thumb-shadow-blur = 6.0
 track-angle = 90.0
-# Intensity's track, as drawn: the Space's first colour from this much to full by 62% of the way,
-# then the second. With no colour (Open) the bar is dimmed to this and doesn't move.
 intensity-from = 0.12
 intensity-full = 0.62
 dimmed = 0.4
-# Transparency's, as drawn: a solid ground from 8% of the way, darkening to the right, and three
-# dashed lines over it, panes of glass, fading in from 20 along to 62% off-white at the clear end.
-# Each dash is 4 square and 4 from the next, the middle line a dash along.
 glass-from = 0x565661
 glass-to = 0x1a1a1e
 glass-solid = 0.08
 glass-lines = 0.62
 glass-dash = 4.0
 glass-fade = 20.0
-# Grain's, as drawn: the field plate with three rows of dots 1.6 round, 5 apart, the middle row a
-# half step along, fading in across it to 85% off-white. Its word reads Off at none.
 grain-dot = 1.6
 grain-pitch = 5.0
 grain-dots = 0.85
@@ -4175,94 +2491,59 @@ grain-dots = 0.85
 height = 46.5
 text-left = 12.5
 text-right = 13.5
-# The chips sit about 10 in from its top and bottom, so with their 6 it's 16.
 radius = 16.0
-# Medium, and the key semibold. 13.5 makes Arc's toast 256.5 wide, as measured, where 14 makes it
-# 263.5.
 text-size = 13.0
 chip-height = 26.0
 chip-radius = 6.0
 chip-x = 9.0
 chip-gap = 8.0
 chip-fill = 0.1
-# A button's glyph, as Arc's Share is (Capture's toast at 3×).
 chip-glyph = 13.0
 key-gap = 5.0
-# The key in an Undo button, ours. It and the chips are alphas of the palette's ink.
 key-color = 0.6
-# Its window, at the browser window's top right, is as wide as the page under it, so no toast runs
-# past it (#1462), and tall enough for the popover level's shadow under the toast (`Level::reach`).
 window-height = 114.0
 note-height = 41.0
 note-top = 4.0
 
 [tooltip]
-# How far below a folder's row the tooltip's top is, or above it if it doesn't fit below. The gap
-# between two tiles, so it reads as the row's own and the row's edge shows.
 gap = 6.0
-# A button's or tile's tooltip hangs off the bottom right of a 16 pt box around its glyph: its top
-# left is this far right of the glyph's centre and this far below it (Arc 1.170).
 button-x = 8.0
 button-y = 7.0
-# How far in from the window's left and right edges a tooltip that would cross one stays (ours).
 edge-inset = 8.0
-# How far right of a footer button's plate the tooltip beside it starts (Arc).
 beside = 3.5
-# Arc's, from the Library button's: a capsule 27 tall and 161.5 wide for View Library ⇧⌘L, its
-# semibold text 11 in and its last chip 10 from its end. Arc's text is 12 pt, and ours is the
-# small size.
 height = 27.0
 window-width = 320.0
 near-radius = 6.0
-# The rim's thickness, 0.5 pt.
 rim = 0.5
 text-x = 11.0
 end = 10.0
 text-size = 11.0
-# A key's chip: 18.5 wide, wider for a key named in words, 8 after the text and 22 apart. Its
-# body is 16.25 tall, centred on the capsule, with a 2 pt lip showing under it (Arc).
 chip = 18.5
 chip-body = 16.25
 chip-lip = 2.0
 chip-radius = 6.0
 chip-padding = 3.0
 chip-after-text = 8.0
-# What's said of it after the name, as a Live Folder's rows' age: this far after it, in the
-# regular weight, the text's colour at this (ours, #2979's mock).
 detail-gap = 6.0
 detail = 0.7
 chip-gap = 3.5
 chip-text-size = 11.0
-# Arc's, measured at full opacity, are indigo: the plate #090C4B, the text #E2E5FF, the chips
-# #D2D3FC over a lip of #8486E3, their glyphs #1F2AFF. Ours (#319): the overlay's dark fill, Paper
-# text, Paper chips with Ink glyphs, over a lip of Paper at this on the fill.
 chip-lip-fill = 0.55
 
 [tooltip.motion]
-# Seconds: the rest before a tooltip shows, how soon after one went the next shows at once, and
-# its fade out (tooltip.rs says whose each is; #4108).
 delay = 1.6
 grace = 0.5
 fade-out = 0.27
 
 [transparency]
-# The Transparency picker (#4129), in Settings and the onboarding: three pictures across the row,
-# ringed, spaced and named as Settings' other pictures are (`settings` side-*), each a small ilo
-# over a drawn desktop with a bright window on it, drawn from its level's own tints in `palette`
-# (tint-less … overlay-fill-more over the material), the same on every OS. The material is drawn
-# as the fill that gives its measured colour over white and over black, without the blur. A
-# picture is 118 tall at a drawing's corner. The line under the three says what the chosen level
-# does, as a row's line does, 12 under their names.
 height = 118.0
 picture-radius = 9.0
 line-top = 12.0
-# The desktop: orange to violet, then into teal, at 125°.
 desktop-angle = 125.0
 desktop-from = 0xe9a13b
 desktop-to = 0x7a4bd6
 desktop-to-stop = 0.7
 desktop-last = 0x2f8f7a
-# The bright window behind the sidebar, its left edge off the picture's: white, with three lines.
 bright-x = -8.0
 bright-y = 12.0
 bright-width = 74.0
@@ -4276,8 +2557,6 @@ bright-line-height = 4.0
 bright-line-gap = 8.0
 bright-line-first = 0x2a2823
 bright-line = 0x2a2823
-# ilo's window: 16 from the picture's left, 10 from its right, 22 down and past its foot, its top
-# corners round, with a hairline and a shadow under it.
 window-x = 16.0
 window-right = 10.0
 window-y = 22.0
@@ -4286,9 +2565,6 @@ window-hairline = 0x00000080
 window-shadow = 0x00000059
 window-shadow-y = 6.0
 window-shadow-blur = 18.0
-# The sidebar on the glass, 74 wide: its buttons 4 across, 7 apart, 6 in, in the text colour at
-# 0.3; then four rows 13 tall in the window's text at 7, 15 down, 6 in, their words 5 in at the
-# drawing's corner, the first on a plate of the text at 0.14, the last two at 0.6.
 sidebar-width = 74.0
 sidebar-top = 15.0
 sidebar-x = 6.0
@@ -4302,8 +2578,6 @@ row-radius = 4.0
 row-plate = 0.14
 quiet = 0.6
 words = 7.0
-# The page, 4 from the window's right and top, a heading and three grey lines 1 in from its ends,
-# their tops this far under the heading's.
 page-right = 4.0
 page-top = 4.0
 page-radius = 5.0
@@ -4317,10 +2591,6 @@ page-line-width = 50.0
 page-line-height = 2.0
 page-lines = [11.0, 18.0, 25.0]
 page-line = 0xc9c7c1
-# A menu floating over the sidebar and the page, at the level's overlay fill over the material: 62
-# wide, 52 in and 40 down in the window, 3 inside it rows 12 tall, words 4 in at the menu's corner
-# less 3, the second on a plate of the text at 0.12, the shortcuts at 0.6. Its rim is white at 0.14
-# inside and black at 0.4 outside, with a shadow under it.
 menu-x = 52.0
 menu-y = 40.0
 menu-width = 62.0
@@ -4338,32 +2608,17 @@ menu-shadow-blur = 14.0
 hairline = 0.5
 
 [space-transparency]
-# A Space's Transparency bar (P6), from solid at 0 to 1, today's More, the clearest at which text
-# still holds its floor over a white window behind. Where today's Less sits on it, so a Space
-# carried over at Less looks as the app did.
 less = 0.3
-# Where today's Standard sits on it: the value a Space comes with and Reset gives.
 start = 0.4
-# The drawing's ground at the solid end, laid over the material at full strength, which a dark
-# window's black goes to from where Less sits (the drawing's screen 15, its Solid band).
 solid = 0x18181a
-# Past here, a dark window with no colour lets the title on a plate under the pointer read this
-# much over a white window behind, as at today's More, where it holds 4.5 everywhere else on the
-# bar (the lead, 2026-11-25).
 hovered-title-past = 0.95
 hovered-title = 4.2
 
 [zoom-hud]
-# Arc's, measured at 2× (Arc 1.170 rec): 41.5 tall, 8 inside the card's top right corner, the
-# percent 16 in from the pill's right, in the toast's fill, rim and shadow. Arc's percent is 14 pt;
-# ours is body.
 height = 41.5
 padding = 16.0
 radius = 12.0
 text-size = 13.0
-# The window reaches this far past the pill on every side, for the popover level's shadow
-# (`Level::reach`).
 margin = 40.0
-# Wide enough for "500%", and with the margin on both sides.
 window-width = 178.0
 window-height = 122.0

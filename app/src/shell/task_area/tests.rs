@@ -1,6 +1,3 @@
-//! A task's Space and the page area showing it, on a host that records what the shell asks of the
-//! core. The core's answers are played back as it posts them: the Space shown, then the tab.
-
 use std::{
     rc::Rc,
     sync::Arc,
@@ -22,9 +19,6 @@ use crate::tokens::shell::conversation::ilo::ARM;
 
 mod outline;
 
-/// The user's Space 1 with tabs 10 and 11, shown with 10, Claude Code's own Space 2 with tab 20,
-/// Space 3 of the task task-1, run by Claude Code, with tabs 30 and 31, and the user's empty
-/// Space 4.
 fn shell_with_task(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
@@ -119,13 +113,11 @@ fn still(cx: &mut VisualTestContext) {
     cx.update(|_, cx| cx.set_reduce_motion(true));
 }
 
-/// Draws the shell again, as the app's next frame does.
 fn draw(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
 }
 
-/// The card's frame, and where the page was laid out last.
 fn frames(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Bounds<Pixels>, Bounds<Pixels>) {
     shell.read_with(cx, |shell, _| {
         let (card, _) = shell.page_frame(shell.viewport);
@@ -133,11 +125,6 @@ fn frames(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Bounds<Pixels>,
     })
 }
 
-/// Cancel puts back all the window says of the view in the update that brings the view back: the
-/// row with the sidebar's plate, the URL field's tab and the page in place, live. With a page
-/// watched that's before the core says it shows the task's Space, which it says a turn after
-/// it's asked: a frame drawn meanwhile had the page back in a window still the user's page's
-/// (#4202). What the core then says changes nothing.
 #[gpui::test]
 fn a_refused_close_puts_the_whole_window_back_in_one_update(cx: &mut TestAppContext) {
     for watched in [false, true] {
@@ -192,7 +179,6 @@ fn away(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Pixels {
     })
 }
 
-/// The core shows the task's Space with `tab`, as it does when the shell selects one of its tabs.
 fn core_shows_task(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64) {
     shell.update(cx, |shell, cx| {
         shell.set_space(3, cx);
@@ -200,7 +186,6 @@ fn core_shows_task(shell: &Entity<Shell>, cx: &mut VisualTestContext, tab: u64) 
     });
 }
 
-/// And the user's Space again, with their tab.
 fn core_shows_users(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         let tab = shell.selected();
@@ -209,7 +194,6 @@ fn core_shows_users(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     });
 }
 
-/// The image the watched page is drawn with.
 fn page_image(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Arc<gpui::RenderImage>> {
     shell.read_with(cx, |shell, _| {
         let page = shell.task_area.as_ref()?.page.as_ref()?;
@@ -217,7 +201,6 @@ fn page_image(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Arc<g
     })
 }
 
-/// The watched page's zoom.
 fn zoom(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Zoom {
     shell.read_with(cx, |shell, _| {
         shell
@@ -244,7 +227,6 @@ fn set_zoom(shell: &Entity<Shell>, cx: &mut VisualTestContext, zoom: Zoom) {
     });
 }
 
-/// A conversation open, and the task's tab 30 watched, at rest in place, with the core showing it.
 fn watching(shell: &Entity<Shell>, host: &Recorder, cx: &mut VisualTestContext) {
     still(cx);
     let view = conversation(cx);
@@ -259,10 +241,6 @@ fn watching(shell: &Entity<Shell>, host: &Recorder, cx: &mut VisualTestContext) 
     host.shown.borrow_mut().clear();
 }
 
-/// A page ilo opens by itself, as at a handoff, never takes the keyboard, even one the user is
-/// handed; and for ARM after it opens it stays behind its picture, so a press meant for what
-/// stood there doesn't reach it. Then it's in place, where the user's first click gives it the
-/// keyboard, as on a page they opened.
 #[gpui::test]
 fn a_page_ilo_opens_takes_no_keyboard_and_no_click_at_first(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -308,9 +286,6 @@ fn a_page_ilo_opens_takes_no_keyboard_and_no_click_at_first(cx: &mut TestAppCont
     );
 }
 
-/// A task's Space, and an outside agent's, whose sessions are cards as tasks are (#1080), is in
-/// none of the window's lists of Spaces: not the Spaces menu, ⌃1 to ⌃9, Move to or Search Tabs.
-/// The task's tabs are kept for its conversation.
 #[gpui::test]
 fn a_tasks_space_is_never_listed(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -346,8 +321,6 @@ fn a_tasks_space_is_never_listed(cx: &mut TestAppContext) {
     assert_eq!(shell.read_with(cx, |shell, _| shell.task_tabs(3)), [30, 31]);
 }
 
-/// The core showing a task's Space without its page watched, as a launch that brings it back
-/// does, gives way to the user's Space, and the window's Space and tab stay the user's.
 #[gpui::test]
 fn the_core_showing_a_tasks_space_gives_way_to_the_users(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -359,8 +332,6 @@ fn the_core_showing_a_tasks_space_gives_way_to_the_users(cx: &mut TestAppContext
     );
 }
 
-/// The conversation pushes the Space's page out of the window at its size, as the Library pushes
-/// the card, and gives it back on the way out, which gives the page the keyboard again.
 #[gpui::test]
 fn the_conversation_pushes_the_page_out_and_gives_it_back(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -389,8 +360,6 @@ fn the_conversation_pushes_the_page_out_and_gives_it_back(cx: &mut TestAppContex
     );
 }
 
-/// Even with motion, the conversation shows in the page's place at once, as a tab switch does, the
-/// page going out with it, and the page comes back at once on the way out.
 #[gpui::test]
 fn the_conversation_shows_at_once(cx: &mut TestAppContext) {
     let (shell, _, cx) = shell_with_task(cx);
@@ -409,10 +378,6 @@ fn the_conversation_shows_at_once(cx: &mut TestAppContext) {
     assert_eq!(shell.read_with(cx, |shell, _| shell.task_shown()), None);
 }
 
-/// A task's page watched: the core shows the task's Space with it, laid out in place in the page's
-/// part beside the panel, filling it, while the window's Space, tab and selection stay the user's. Back gives the
-/// conversation, Escape with the UI's keyboard too, and the second Escape the user's page, and
-/// neither stops the agent.
 #[gpui::test]
 fn a_tasks_page_shows_in_place_and_steps_back(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -456,7 +421,6 @@ fn a_tasks_page_shows_in_place_and_steps_back(cx: &mut TestAppContext) {
     );
 }
 
-/// A dialog asked by tab `tab`'s page, as the core reports it.
 fn page_dialog(id: u64, kind: crate::shell::DialogKind) -> crate::shell::PageDialog {
     crate::shell::PageDialog {
         id,
@@ -472,16 +436,12 @@ fn page_dialog(id: u64, kind: crate::shell::DialogKind) -> crate::shell::PageDia
     }
 }
 
-/// What the shell asked about page dialogs since the last time.
 fn dialogs(host: &Recorder) -> Vec<String> {
     (host.take().into_iter())
         .filter(|call| call.contains("dialog"))
         .collect()
 }
 
-/// A task's page watched shows its sign-in over it, which only the user may answer (#3662), and
-/// takes it back as the area goes back to the conversation. Its other dialogs wait, as does the
-/// user's own page's while it's out of the window.
 #[gpui::test]
 fn a_tasks_page_watched_shows_its_sign_in(cx: &mut TestAppContext) {
     use crate::shell::DialogKind;
@@ -523,8 +483,6 @@ fn a_tasks_page_watched_shows_its_sign_in(cx: &mut TestAppContext) {
     assert_eq!(dialogs(&host), ["page dialog none"]);
 }
 
-/// A task's page watched asks for its sign-in while the user types in the command bar: the dialog
-/// waits, and goes up as the bar closes.
 #[gpui::test]
 fn a_tasks_sign_in_waits_while_the_user_types(cx: &mut TestAppContext) {
     use crate::shell::DialogKind;
@@ -543,9 +501,6 @@ fn a_tasks_sign_in_waits_while_the_user_types(cx: &mut TestAppContext) {
     assert_eq!(dialogs(&host), ["page dialog 30 1"]);
 }
 
-/// With motion, the page zooms out of its thumbnail, laid out out of the window till it's in
-/// place, and back into it from a picture of it as it is, the conversation having the keyboard as
-/// the page waits for it.
 #[gpui::test]
 fn a_tasks_page_zooms_out_of_its_thumbnail_and_back(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -555,8 +510,6 @@ fn a_tasks_page_zooms_out_of_its_thumbnail_and_back(cx: &mut TestAppContext) {
     cx.update(|_, cx| cx.set_reduce_motion(false));
     let thumb = Bounds::new(point(px(400.), px(300.)), size(px(160.), px(100.)));
     host.take();
-    // The zooms run on the real clock, so the test sets each one's start: a minute ahead holds it
-    // where it starts however slow the runner, and a second back has it over.
     let begun = Instant::now() + Duration::from_secs(60);
     let over = Instant::now() - Duration::from_secs(1);
     shell.update(cx, |shell, cx| {
@@ -597,7 +550,6 @@ fn a_tasks_page_zooms_out_of_its_thumbnail_and_back(cx: &mut TestAppContext) {
         Some(true),
         "it shrinks from a picture other than the one of it as it is"
     );
-    // The wait that bounded it ended with the answer.
     cx.executor()
         .advance_clock(Duration::from_secs_f32(PICTURE_WAIT * 2.));
     assert!(matches!(zoom(&shell, cx), Zoom::In(_)));
@@ -618,9 +570,6 @@ fn a_tasks_page_zooms_out_of_its_thumbnail_and_back(cx: &mut TestAppContext) {
     }));
 }
 
-/// A page whose picture of itself as it is never comes, as on a core that didn't answer (#4247),
-/// goes back once it has waited `PICTURE_WAIT`, with the picture it had, the conversation having
-/// had the keyboard from the press. One that comes after is nothing to the area.
 #[gpui::test]
 fn a_page_whose_picture_never_comes_goes_back_at_the_wait(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -683,8 +632,6 @@ fn a_page_whose_picture_never_comes_goes_back_at_the_wait(cx: &mut TestAppContex
     }));
 }
 
-/// A conversation whose pictures fill it, which counts the clicks on them, as a picture's watches
-/// its page.
 struct Pictures(Rc<std::cell::Cell<u32>>);
 
 impl Render for Pictures {
@@ -697,9 +644,6 @@ impl Render for Pictures {
     }
 }
 
-/// A click on another picture while the page watched goes back into its thumbnail reaches the
-/// picture, which watches its own page, as one does once the page is back (#3496). The page going
-/// back is drawn over the conversation, and its press there is for a page coming out alone.
 #[gpui::test]
 fn a_click_on_the_conversation_while_the_page_goes_back_reaches_it(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shell_with_task(cx);
@@ -716,7 +660,6 @@ fn a_click_on_the_conversation_while_the_page_goes_back_reaches_it(cx: &mut Test
     set_zoom(&shell, cx, Zoom::Out(over));
     draw(&shell, cx);
     let (card, _) = frames(&shell, cx);
-    // Held where the zoom back starts, the page still fills the area.
     set_zoom(
         &shell,
         cx,
@@ -728,16 +671,12 @@ fn a_click_on_the_conversation_while_the_page_goes_back_reaches_it(cx: &mut Test
     assert_eq!(clicks.get(), 1, "the click on the conversation was lost");
 }
 
-/// Selecting any of the user's tabs, the one selected too, or another Space leaves the area and
-/// shows it. The window's own commands, such as ⌘S, and Focus Agent Question leave the area as
-/// it is.
 #[gpui::test]
 fn selecting_a_tab_or_a_space_leaves_the_area(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
     watching(&shell, &host, cx);
     shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "ui", cx));
     assert!(shell.read_with(cx, |shell, _| shell.task_shown().is_some()));
-    // Focus Agent Question too, from the page or the UI: the card shows over the area (#3869).
     shell.update(cx, |shell, cx| {
         shell.run(Command::FocusAgentQuestion, "page", cx);
         shell.run(Command::FocusAgentQuestion, "ui", cx);
@@ -772,10 +711,6 @@ fn selecting_a_tab_or_a_space_leaves_the_area(cx: &mut TestAppContext) {
     core_shows_users(&shell, cx);
 }
 
-/// ⌘Q with a task's view shown asks first, and Cancel leaves the window as it was, the task's
-/// page watched still showing (#4202). Once the quit is decided it's as the window's close: the
-/// page watched goes back to the conversation, so the core shows the user's Space again, which
-/// the session then keeps for the window.
 #[gpui::test]
 fn quit_leaves_the_tasks_view_until_the_quit_is_decided(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -784,7 +719,6 @@ fn quit_leaves_the_tasks_view_until_the_quit_is_decided(cx: &mut TestAppContext)
     assert!(shown.is_some());
     shell.update(cx, |shell, cx| shell.run(Command::Quit, "ui", cx));
     assert_eq!(*host.app_asks.borrow(), ["quit"]);
-    // Cancel is the host never saying the quit goes ahead.
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.task_shown()),
         shown,
@@ -805,10 +739,6 @@ fn quit_leaves_the_tasks_view_until_the_quit_is_decided(cx: &mut TestAppContext)
     );
 }
 
-/// ⇧⌘W with a task's view shown leaves its conversation standing: the close is the core's, which
-/// asks the window's pages first, and their Cancel leaves the window as it was (#4202). A page of
-/// the task's watched goes back to the conversation before the close, so the core shows the
-/// user's Space again, which the session keeps for the window.
 #[gpui::test]
 fn close_window_leaves_the_tasks_conversation(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -819,7 +749,6 @@ fn close_window_leaves_the_tasks_conversation(cx: &mut TestAppContext) {
     host.take();
     shell.update(cx, |shell, cx| shell.run(Command::CloseWindow, "ui", cx));
     assert!(host.take().contains(&"close window".to_string()));
-    // Cancel is the core never saying the window closed.
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.task_shown()),
         Some((3, None)),
@@ -845,7 +774,6 @@ fn close_window_leaves_the_tasks_conversation(cx: &mut TestAppContext) {
     );
 }
 
-/// The user's page 10 asks whether to leave it, as the core reports it while the window closes.
 fn page_asks_to_stay(shell: &Entity<Shell>, cx: &mut VisualTestContext, id: u64) {
     use crate::shell::DialogKind;
     shell.update(cx, |shell, cx| {
@@ -854,7 +782,6 @@ fn page_asks_to_stay(shell: &Entity<Shell>, cx: &mut VisualTestContext, id: u64)
     draw(shell, cx);
 }
 
-/// The user's answer to that question.
 fn answer(shell: &Entity<Shell>, cx: &mut VisualTestContext, id: u64, leave: bool) {
     let reply = crate::shell::PageReply {
         accept: leave,
@@ -866,7 +793,6 @@ fn answer(shell: &Entity<Shell>, cx: &mut VisualTestContext, id: u64, leave: boo
     draw(shell, cx);
 }
 
-/// Closes the window one of the two ways: ⇧⌘W, or ⌘Q with its own question answered.
 fn close(shell: &Entity<Shell>, host: &Recorder, cx: &mut VisualTestContext, quit: bool) {
     if !quit {
         return shell.update(cx, |shell, cx| shell.run(Command::CloseWindow, "ui", cx));
@@ -877,10 +803,6 @@ fn close(shell: &Entity<Shell>, host: &Recorder, cx: &mut VisualTestContext, qui
     cx.update(|_, cx| going(cx));
 }
 
-/// ⇧⌘W, or a quit decided, with a task's conversation standing and a page of the user's that
-/// asks before it's left: the page and its question show, as no page's dialog is drawn over a
-/// conversation, and Cancel brings the conversation back with the keyboard, the page out of the
-/// window again (#4202). The core never says a close was refused: the page's answer is that word.
 #[gpui::test]
 fn a_page_that_refuses_the_close_brings_the_conversation_back(cx: &mut TestAppContext) {
     for quit in [false, true] {
@@ -926,7 +848,6 @@ fn a_page_that_refuses_the_close_brings_the_conversation_back(cx: &mut TestAppCo
             "the core was shown a Space it already showed"
         );
 
-        // The close it refused is over: a question the page asks by itself waits as ever.
         page_asks_to_stay(&shell, cx, 8);
         assert!(dialogs(&host).iter().all(|call| call == "page dialog none"));
         assert_eq!(
@@ -936,9 +857,6 @@ fn a_page_that_refuses_the_close_brings_the_conversation_back(cx: &mut TestAppCo
     }
 }
 
-/// The same from a page of the task's watched: it goes back to the conversation for the close,
-/// and Cancel on the user's page's question brings it back in place, watched, with the keyboard
-/// where a page watched has it: the page's if the user holds it, else the UI's.
 #[gpui::test]
 fn a_page_that_refuses_the_close_brings_the_page_watched_back(cx: &mut TestAppContext) {
     for (quit, held) in [(false, false), (true, false), (false, true)] {
@@ -998,8 +916,6 @@ fn a_page_that_refuses_the_close_brings_the_page_watched_back(cx: &mut TestAppCo
     }
 }
 
-/// Leave on that question goes on with the close, the window on the user's page, and what the
-/// user does next is no answer to the close: the view kept for its Cancel is let go.
 #[gpui::test]
 fn leaving_the_page_goes_on_with_the_close(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1017,7 +933,6 @@ fn leaving_the_page_goes_on_with_the_close(cx: &mut TestAppContext) {
     );
     assert_eq!(shell.read_with(cx, |shell, _| shell.task_shown()), None);
 
-    // A second page of theirs refuses: the conversation is back, as the window stays.
     page_asks_to_stay(&shell, cx, 8);
     answer(&shell, cx, 8, false);
     assert_eq!(
@@ -1025,7 +940,6 @@ fn leaving_the_page_goes_on_with_the_close(cx: &mut TestAppContext) {
         Some((3, None))
     );
 
-    // And a command meanwhile lets the view go: a later Cancel is some other question's.
     close(&shell, &host, cx, false);
     page_asks_to_stay(&shell, cx, 9);
     shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "ui", cx));
@@ -1033,9 +947,6 @@ fn leaving_the_page_goes_on_with_the_close(cx: &mut TestAppContext) {
     assert_eq!(shell.read_with(cx, |shell, _| shell.task_shown()), None);
 }
 
-/// The same close asked again while its question is up, ⇧⌘W twice or ⌘Q twice, is no other
-/// command: the question stays, the view stays kept, and Cancel brings it back as it stood, a
-/// page watched with it (#4202).
 #[gpui::test]
 fn the_same_close_again_keeps_the_view(cx: &mut TestAppContext) {
     for (quit, watched) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -1074,8 +985,6 @@ fn the_same_close_again_keeps_the_view(cx: &mut TestAppContext) {
     }
 }
 
-/// A command that isn't the user's own act in the window, as another launch's ask for a new
-/// window is, is no word of theirs on the close: the view stays kept for its Cancel.
 #[gpui::test]
 fn a_command_not_the_users_keeps_the_view(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1094,9 +1003,6 @@ fn a_command_not_the_users_keeps_the_view(cx: &mut TestAppContext) {
     );
 }
 
-/// A page of the task's the user watched after asking the close, before a page of theirs asked
-/// to stay, goes back for the question as one watched at the close does: the core shows the
-/// user's page to ask on, and Cancel brings the page watched back.
 #[gpui::test]
 fn a_page_watched_since_the_close_goes_back_for_the_question(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1133,8 +1039,6 @@ fn a_page_watched_since_the_close_goes_back_for_the_question(cx: &mut TestAppCon
     );
 }
 
-/// Clear Archive with a task's view shown leaves it standing: with nothing to clear, and once the
-/// archive is cleared, which it does at once, with its undo (#4202, #4409).
 #[gpui::test]
 fn clear_archive_leaves_the_tasks_view(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1170,8 +1074,6 @@ fn clear_archive_leaves_the_tasks_view(cx: &mut TestAppContext) {
     );
 }
 
-/// ⌘. on the page watched is Stop, and ⌘↩ is Back to Pinned URL's own: a thread's tab stays its
-/// own, so nothing takes it over or hands it back (#4462).
 #[gpui::test]
 fn the_strip_stops_and_never_takes_over(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1200,8 +1102,6 @@ fn the_strip_stops_and_never_takes_over(cx: &mut TestAppContext) {
     );
 }
 
-/// ⌘↩ in a thread's page is the page's own, as a form's Send in it: nothing takes the page over or
-/// hands it back (#4462).
 #[gpui::test]
 fn command_return_in_a_threads_page_is_the_pages(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1223,11 +1123,6 @@ fn command_return_in_a_threads_page_is_the_pages(cx: &mut TestAppContext) {
     assert!(host.take().is_empty());
 }
 
-/// A press in a thread's page watched gives it the keyboard, with the sidebar shown or hidden,
-/// and takes nothing over (#4518, #4462): typing follows the press, whether or not the press
-/// itself reached the page. One in the page beside it in its split view selects that page first,
-/// as a click there focuses it. The thread acting there asks for no keyboard, and a press in
-/// another thread's tab, or with no thread at work, does nothing.
 #[gpui::test]
 fn a_press_in_the_agents_page_focuses_it(cx: &mut TestAppContext) {
     for hidden in [false, true] {
@@ -1284,8 +1179,6 @@ fn a_press_in_the_agents_page_focuses_it(cx: &mut TestAppContext) {
     }
 }
 
-/// An agent at work in a tab it then closes is at work nowhere: the page watched, its Space's other
-/// tab, shows no bar for it, until it acts in a tab again.
 #[gpui::test]
 fn an_agent_is_at_work_in_no_tab_once_it_closes_the_one_it_was_in(cx: &mut TestAppContext) {
     use crate::shell::agent_bar::Bar;
@@ -1334,8 +1227,6 @@ fn an_agent_is_at_work_in_no_tab_once_it_closes_the_one_it_was_in(cx: &mut TestA
     assert_eq!(at_work(cx), Some(31));
 }
 
-/// Escape on a task's page watched steps back to the conversation from the page's keyboard, which
-/// a page the user clicked into has, as from the UI's, and stops neither the agent nor its load.
 #[gpui::test]
 fn escape_from_the_page_watched_steps_back(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1352,8 +1243,6 @@ fn escape_from_the_page_watched_steps_back(cx: &mut TestAppContext) {
     );
 }
 
-/// While a task's page is watched, the URL field shows its address, and Copy URL, Copy URL as
-/// Markdown, the Site Controls and Edit URL act on it, not on the user's tab under it.
 #[gpui::test]
 fn the_url_field_is_the_page_watcheds(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1386,7 +1275,6 @@ fn the_url_field_is_the_page_watcheds(cx: &mut TestAppContext) {
         host.site_controls.borrow().last().map(|(tab, _)| *tab),
         Some(30)
     );
-    // Edit URL opens the bar on the page watched, which stays in place under it.
     shell.update(cx, |shell, cx| shell.run(Command::EditUrl, "ui", cx));
     assert_eq!(*host.bar_edits.borrow(), [Some(30)]);
     assert_eq!(
@@ -1395,7 +1283,6 @@ fn the_url_field_is_the_page_watcheds(cx: &mut TestAppContext) {
         "it left the page"
     );
 
-    // Back in the conversation, the field shows no page, as nothing in the page area is one.
     shell.update(cx, |shell, cx| shell.run(Command::Stop, "ui", cx));
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.task_shown()),
@@ -1404,10 +1291,6 @@ fn the_url_field_is_the_page_watcheds(cx: &mut TestAppContext) {
     assert_eq!(shell.read_with(cx, |shell, _| shell.field_tab()), 0);
 }
 
-/// While a task's conversation is in the page area, no page is: the URL field reads as an empty
-/// card's, with the command bar's placeholder, Copy URL copies nothing and Edit URL edits no tab,
-/// and the Space's tab gives up its selected plate, which the task's card has. Back on the tab,
-/// both are the tab's again.
 #[gpui::test]
 fn the_conversation_shows_no_page_in_the_url_field_or_the_rows(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1462,10 +1345,6 @@ fn the_conversation_shows_no_page_in_the_url_field_or_the_rows(cx: &mut TestAppC
     });
 }
 
-/// On a thread, the URL field shows the thread's title, as its card has it (spec-sidebar), and
-/// that is all the title is: the field's click opens the bar with nothing in it, Copy URL copies
-/// nothing and the field's log line doesn't carry it. With the thread's page in place, the field
-/// has the page's site again.
 #[gpui::test]
 fn on_a_thread_the_url_field_shows_its_title_and_only_shows_it(cx: &mut TestAppContext) {
     use crate::agents::task::Dot;
@@ -1488,7 +1367,6 @@ fn on_a_thread_the_url_field_shows_its_title_and_only_shows_it(cx: &mut TestAppC
     });
     let words =
         |shell: &Shell, cx: &gpui::App| shell.url_field_words(&shell.url(shell.field_tab()), cx);
-    // The field logs its words when they change, so it is built again as if it had said none.
     crate::heard::listen();
     shell.update(cx, |shell, cx| {
         shell.url_field_drawn.replace(SharedString::default());
@@ -1522,7 +1400,6 @@ fn on_a_thread_the_url_field_shows_its_title_and_only_shows_it(cx: &mut TestAppC
         "the bar opened on an address"
     );
 
-    // The thread's page in place has its own address in the field.
     let thumb = Bounds::new(point(px(400.), px(300.)), size(px(160.), px(100.)));
     assert!(shell.update(cx, |shell, cx| {
         shell.watch_task_page(30, thumb, None, false, cx)
@@ -1533,8 +1410,6 @@ fn on_a_thread_the_url_field_shows_its_title_and_only_shows_it(cx: &mut TestAppC
     });
 }
 
-/// ⌘R and Back act on the page watched; ⌘T opens the bar over the conversation, the core showing
-/// the user's Space again first, so a tab it opens is the user's.
 #[gpui::test]
 fn page_commands_act_on_the_page_watched(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1553,7 +1428,6 @@ fn page_commands_act_on_the_page_watched(cx: &mut TestAppContext) {
     );
 }
 
-/// The task's Space going, or its page watched closing, leaves the area or the page.
 #[gpui::test]
 fn the_area_follows_the_task_going(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1595,8 +1469,6 @@ fn the_area_follows_the_task_going(cx: &mut TestAppContext) {
     assert_eq!(shell.read_with(cx, |shell, _| shell.task_shown()), None);
 }
 
-/// The agent's pointer comes to an element it acts on in a task's page watched, and not in its
-/// other tab or while only the conversation shows. It goes a moment after the agent's last action.
 #[gpui::test]
 fn the_agents_pointer_shows_where_it_acts_in_the_page_watched(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1621,7 +1493,6 @@ fn the_agents_pointer_shows_where_it_acts_in_the_page_watched(cx: &mut TestAppCo
     assert!(!shell.update(cx, |shell, _| shell.agent_pointer_shown()));
 }
 
-/// A working task's card shown, its page watched as the agent acts there.
 fn watching_working(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     use crate::agents::task::{Card, Dot, Word};
     still(cx);
@@ -1675,8 +1546,6 @@ fn watching_working(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     draw(shell, cx);
 }
 
-/// Return on the task's header does what a click on it does: with one of its pages watched it
-/// goes back to the task's view, and the ring leaves the strip.
 #[gpui::test]
 fn return_on_the_task_header_does_what_its_click_does(cx: &mut TestAppContext) {
     use crate::shell::page_ends::StripStop;
@@ -1699,8 +1568,6 @@ fn return_on_the_task_header_does_what_its_click_does(cx: &mut TestAppContext) {
     assert_eq!(stop, None, "the ring stayed in the strip");
 }
 
-/// The Library opened by its key from the page, then a task's page watched: the Library's key
-/// closing it gives the window the keyboard, never the agent's page (#3313).
 #[gpui::test]
 fn a_key_closing_the_library_never_gives_an_agents_page_the_keyboard(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1724,9 +1591,6 @@ fn a_key_closing_the_library_never_gives_an_agents_page_the_keyboard(cx: &mut Te
     assert!(root, "the field kept the UI's keyboard");
 }
 
-/// A press on the card of the agent's page watched whose renderer died, its Reload for one, loads
-/// the page again (#3433), and the tab stays the thread's, as with a press in its page (#4462):
-/// the press gives the page the keyboard, as one in a page with a renderer does (#4518).
 #[gpui::test]
 fn a_press_on_the_crash_card_of_the_agents_page_reloads_it(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1772,9 +1636,6 @@ fn a_press_on_the_crash_card_of_the_agents_page_reloads_it(cx: &mut TestAppConte
     assert_eq!(host.take(), ["focus page", "reload 30"]);
 }
 
-/// An agent's tab never takes the user's keyboard with its page's alert (#3461): split in its own
-/// Space, which no user's split shares, and watched in the task area, neither pane's alert shows,
-/// live or at rest. Only a sign-in shows there, which only the user may answer (#3662).
 #[gpui::test]
 fn an_agents_split_never_shows_its_pages_dialogs(cx: &mut TestAppContext) {
     use crate::shell::{DialogKind, PageDialog, Split};
@@ -1818,8 +1679,6 @@ fn an_agents_split_never_shows_its_pages_dialogs(cx: &mut TestAppContext) {
     assert!(shown.is_empty(), "{shown:?}");
 }
 
-/// A conversation open on a host whose core shows tiles, as the Mac's does, and the task's tab 30
-/// watched from its picture, at rest, with the agent at work in it.
 fn watching_tile(shell: &Entity<Shell>, host: &Rc<Recorder>, cx: &mut VisualTestContext) {
     still(cx);
     host.shows_tiles.set(Some(true));
@@ -1847,7 +1706,6 @@ fn at_work(held: Vec<(u64, SharedString)>) -> Vec<Status> {
     }]
 }
 
-/// Where the watched tile goes now: the watched page's place.
 fn tile_place(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Bounds<Pixels> {
     shell.read_with(cx, |shell, _| {
         let (card, _) = shell.page_frame(shell.viewport);
@@ -1865,8 +1723,6 @@ fn tile_line(at: Bounds<Pixels>) -> String {
     )
 }
 
-/// Nothing the shell asked of the core put the agent's page in the window, where it would have the
-/// window's size and place.
 fn page_untouched(asked: &[String]) {
     for line in asked {
         assert!(
@@ -1876,9 +1732,6 @@ fn page_untouched(asked: &[String]) {
     }
 }
 
-/// Watched where the core shows tiles, the agent's page is its tile grown to the area (#3788): out
-/// of its picture to the page's part of the card, the size the page was made at (#4355). The
-/// window never shows its tab, so the page keeps its size and place.
 #[gpui::test]
 fn a_watched_page_is_its_tile_grown_to_the_area(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1904,8 +1757,6 @@ fn a_watched_page_is_its_tile_grown_to_the_area(cx: &mut TestAppContext) {
     );
 }
 
-/// The page watched scrolls under the trackpad as in its tab, from its first frame in the tile to
-/// its rest, and the wheel goes with the tile once a click takes the page over (#4441).
 #[gpui::test]
 fn a_watched_page_takes_the_wheel_until_it_is_taken_over(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1928,10 +1779,6 @@ fn a_watched_page_takes_the_wheel_until_it_is_taken_over(cx: &mut TestAppContext
     assert!(host.tiles_taking_wheel.borrow().is_empty());
 }
 
-/// A window resized while a tile is watched moves the tile alone: the agent's page is never laid
-/// out, selected or shown in the window. Standing on another of the task's pages needs the
-/// conversation's own tiles, so its test is the conversation's
-/// (`standing_on_a_page_ends_the_conversations_other_tiles`).
 #[gpui::test]
 fn a_resize_moves_only_the_tile(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1952,9 +1799,6 @@ fn a_resize_moves_only_the_tile(cx: &mut TestAppContext) {
     );
 }
 
-/// A page watched in its tile is logged where the tile is, once it's in place, all of its part as
-/// the page is that size (#4355): a check presses the middle of the place it reads, which the tile
-/// takes. On its way out of its picture it's logged nowhere, as each frame moves it.
 #[gpui::test]
 fn a_page_in_its_tile_is_logged_where_the_tile_is_once_in_place(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -1984,8 +1828,6 @@ fn a_page_in_its_tile_is_logged_where_the_tile_is_once_in_place(cx: &mut TestApp
     assert_eq!(host.take(), ["focus page"]);
 }
 
-/// A press on the watched tile is using its page, never taking it (#4462): the page has the
-/// keyboard and stays the agent's, in its tile, the ARM past too.
 #[gpui::test]
 fn a_press_on_the_tile_uses_its_page_and_leaves_it_in_its_tile(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -2005,10 +1847,6 @@ fn a_press_on_the_tile_uses_its_page_and_leaves_it_in_its_tile(cx: &mut TestAppC
     );
 }
 
-/// The watched page in its tile whose renderer died leaves the tile's place to its card, as the
-/// window's page does its own (#3433). A press on the card's Reload is a press on the tile, which
-/// takes the page over, and loads the page again. The tile stays the area's meanwhile, so once the
-/// page is fine the watch is as it was, with no card.
 #[gpui::test]
 fn a_watched_tiles_page_that_died_shows_its_card_where_the_tile_is(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -2059,11 +1897,8 @@ fn a_watched_tiles_page_that_died_shows_its_card_where_the_tile_is(cx: &mut Test
     );
 }
 
-/// A click where the watched tile is while it goes back into its picture reaches the conversation
-/// under it, as one does under a page going back (#3496), and takes nothing over (#4267).
 #[gpui::test]
 fn a_click_on_the_conversation_while_the_tile_goes_back_reaches_it(cx: &mut TestAppContext) {
-    // With motion, as reduced motion takes the page back at once.
     let (shell, host, cx) = shell_with_task(cx);
     host.shows_tiles.set(Some(true));
     let tiles = LiveTiles::new(host.clone());
@@ -2086,7 +1921,6 @@ fn a_click_on_the_conversation_while_the_tile_goes_back_reaches_it(cx: &mut Test
     );
     draw(&shell, cx);
     let place = tile_place(&shell, cx);
-    // Held where its zoom back starts, the tile still fills the watched page's place.
     shell.update(cx, |shell, _| shell.hold_task_page_going_back());
     draw(&shell, cx);
     host.take();
@@ -2099,10 +1933,6 @@ fn a_click_on_the_conversation_while_the_tile_goes_back_reaches_it(cx: &mut Test
     );
 }
 
-/// A handoff or an ask while the user watches the tile is the agent's doing, not the user's, by
-/// the hold's kind and whatever words the agent gave it, none too: the page stays a tile for ARM,
-/// so a click meant for the tile reaches nothing, then it's the window's page with the keyboard
-/// left where it was, for the user's first click in the page to give it.
 #[gpui::test]
 fn a_handoff_while_a_tile_is_watched_asks_no_focus_page(cx: &mut TestAppContext) {
     for why in ["Sign in to continue", ""] {
@@ -2140,10 +1970,6 @@ fn a_handoff_while_a_tile_is_watched_asks_no_focus_page(cx: &mut TestAppContext)
     }
 }
 
-/// A page ilo opens by itself where the core shows tiles: one the agent has is its tile grown to
-/// the area, which takes no input, so it's in place at once and the keyboard stays where it was;
-/// one handed to the user is the window's page, behind its picture till ARM, the keyboard left
-/// where it was there too.
 #[gpui::test]
 fn a_page_ilo_opens_in_its_tile_or_the_window_leaves_the_keyboard(cx: &mut TestAppContext) {
     for handed in [false, true] {
@@ -2199,8 +2025,6 @@ fn a_page_ilo_opens_in_its_tile_or_the_window_leaves_the_keyboard(cx: &mut TestA
     }
 }
 
-/// A page the user holds, a handoff's sign-in too, opens as the real page, the user's tab, with
-/// no press between: its picture's tile ends, and the window shows it.
 #[gpui::test]
 fn a_held_page_opens_as_the_real_page(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -2229,7 +2053,6 @@ fn a_held_page_opens_as_the_real_page(cx: &mut TestAppContext) {
     );
 }
 
-/// Find, zoom and print on a watched tile do nothing: the page they'd act on isn't the window's.
 #[gpui::test]
 fn find_zoom_and_print_do_nothing_on_a_tile(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -2248,10 +2071,6 @@ fn find_zoom_and_print_do_nothing_on_a_tile(cx: &mut TestAppContext) {
     assert_eq!(host.take(), Vec::<String>::new());
 }
 
-/// The task's view stands where a page stands (#4205): with the sidebar hidden, ⌥ alone brings it
-/// out over the view and sends it away again, the pointer moving along the window's edge brings
-/// it out, and ⌘S docks it, the view staying up throughout. With the conversation alone and with
-/// a page of the task's in place in it, in a narrow window and in full screen.
 #[gpui::test]
 fn the_hidden_sidebar_comes_out_over_a_tasks_view(cx: &mut TestAppContext) {
     let cases = [
@@ -2299,7 +2118,6 @@ fn the_hidden_sidebar_comes_out_over_a_tasks_view(cx: &mut TestAppContext) {
         shell.update(cx, |shell, cx| shell.option_tapped(cx));
         assert!(!revealed(&shell, cx), "{case}: ⌥ again left it out");
 
-        // Into the strip at the window's edge, then a few points along it, as the window hears it.
         draw(&shell, cx);
         cx.simulate_mouse_move(point(px(1.), px(300.)), None, gpui::Modifiers::none());
         cx.simulate_mouse_move(point(px(1.), px(306.)), None, gpui::Modifiers::none());
@@ -2319,8 +2137,6 @@ fn the_hidden_sidebar_comes_out_over_a_tasks_view(cx: &mut TestAppContext) {
     }
 }
 
-/// Standing on a page, the conversation is a panel between the sidebar and the page: at the card's
-/// left, the page its own shape after a gap to its right, out to the card's right edge.
 #[test]
 fn the_panel_stands_between_the_sidebar_and_the_page() {
     use crate::tokens::shell::task_area::{BESIDE, BESIDE_GAP};
@@ -2345,10 +2161,6 @@ fn the_panel_stands_between_the_sidebar_and_the_page() {
     assert_eq!(page.size.height, card.size.height);
 }
 
-/// As the window narrows, the panel keeps its width while the page has its least beside it; then
-/// the page keeps its least and the panel gives way down to its own; narrower still, both give way
-/// in proportion to their least. Neither jumps between the ranges, and the two and the gap always
-/// fill the card.
 #[test]
 fn in_a_narrow_window_the_page_keeps_its_least_before_the_panel_gives_way() {
     use crate::tokens::shell::task_area::{BESIDE, BESIDE_GAP, BESIDE_LEAST, PAGE_LEAST};
@@ -2392,7 +2204,6 @@ fn in_a_narrow_window_the_page_keeps_its_least_before_the_panel_gives_way() {
         let share = panel / (panel + page);
         assert!((share - BESIDE_LEAST / (BESIDE_LEAST + PAGE_LEAST)).abs() < 1e-4);
     }
-    // No jump where one range meets the next.
     for edge in [wide, least] {
         let (a, b) = (widths(edge - 0.5), widths(edge + 0.5));
         assert!(
@@ -2402,9 +2213,6 @@ fn in_a_narrow_window_the_page_keeps_its_least_before_the_panel_gives_way() {
     }
 }
 
-/// Standing on one of a task's pages, a click on another in the panel's head stands on it at once,
-/// as a tab switch is, with no zoom, in the page's part beside the panel. For a tab that isn't the
-/// task's, nothing changes.
 #[gpui::test]
 fn the_panel_stands_on_another_page_at_once(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -2426,9 +2234,6 @@ fn the_panel_stands_on_another_page_at_once(cx: &mut TestAppContext) {
     assert_eq!(laid, watched(split(card).0), "it isn't in the page's part");
 }
 
-/// A thread's column is no card (#4396): with no page shown the area draws no card's line. Standing
-/// on one of its pages, the page is the one card, its line round all four sides, the side beside
-/// the column too, as the column is the window's.
 #[gpui::test]
 fn standing_on_a_threads_page_it_is_the_one_card_with_its_line_all_round(cx: &mut TestAppContext) {
     use crate::shell::PAGE_OUTLINES;
@@ -2464,17 +2269,12 @@ fn standing_on_a_threads_page_it_is_the_one_card_with_its_line_all_round(cx: &mu
     );
 }
 
-/// A web link in a thread's answer, clicked while the user watches one of the thread's pages or
-/// stands on it, ⌘ held or not, leaves the thread's area and opens as a tab of the user's own Space:
-/// nothing opens behind into the Space shown, which is the thread's, and the thread keeps the pages
-/// it had.
 #[gpui::test]
 fn a_web_link_from_a_threads_page_opens_in_the_users_space(cx: &mut TestAppContext) {
     for standing in [false, true] {
         let (shell, host, cx) = shell_with_task(cx);
         watching(&shell, &host, cx);
         if !standing {
-            // Going back into its picture is the one time a watched page isn't stood on.
             set_zoom(&shell, cx, Zoom::In(Instant::now()));
         }
         assert_eq!(
@@ -2510,8 +2310,6 @@ fn a_web_link_from_a_threads_page_opens_in_the_users_space(cx: &mut TestAppConte
     }
 }
 
-/// While a page is full screen, a watch has the whole card, so the core is told the card's size for
-/// an agent's page, and the size beside the conversation again once it's back (#4441).
 #[gpui::test]
 fn an_agents_page_takes_the_cards_size_while_a_page_is_full_screen(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);
@@ -2543,7 +2341,6 @@ fn an_agents_page_takes_the_cards_size_while_a_page_is_full_screen(cx: &mut Test
     assert_eq!(agent_page_sizes(&host.take()), [said(split(back).0.size)]);
 }
 
-/// The size the shell tells the core a thread's page has watched here, from `calls`.
 fn agent_page_sizes(calls: &[String]) -> Vec<String> {
     (calls.iter())
         .filter_map(|call| call.strip_prefix("agent page size "))
@@ -2551,9 +2348,6 @@ fn agent_page_sizes(calls: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The core makes an agent's page at the size the shell told it a watch gives, before any watch,
-/// so watching lays the page out at the size it already has and tells the core nothing new
-/// (#4355). The window's next size is told once, for the next page made.
 #[gpui::test]
 fn an_agents_page_is_made_at_the_size_a_watch_gives_it(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);

@@ -14,4 +14,4 @@ bool Checked() {
   return checked;
 }
 
-}  // namespace browser_core
+}

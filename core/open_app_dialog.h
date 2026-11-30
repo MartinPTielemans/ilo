@@ -13,21 +13,14 @@
 
 namespace browser_core {
 
-// Whether a page may open another app for a link of its scheme, such as Mail for mailto:, which the
-// app asks with its dialog over the tab's card (PageDialog) in place of Chrome's views dialog
-// (hooks.h). Chrome's ExternalProtocolHandler still decides when it's asked, and keeps the user's
-// "Always allow" in the profile's prefs. As Chrome's, it goes once its page goes to another site.
 class OpenAppDialog : public content::WebContentsObserver {
  public:
-  // g_browser_core_external_protocol_dialog. It deletes itself once answered or gone.
   static void Ask(const GURL& url,
                   content::WebContents* web_contents,
                   const std::optional<url::Origin>& initiating_origin,
                   content::WeakDocumentPtr initiator_document,
                   const std::u16string& program_name);
 
-  // Whether |contents|'s page may open another app at all: none in an agent's Space may, as
-  // agents never act outside the browser, so neither may the user's clicks there.
   static bool MayOpen(content::WebContents* contents);
 
   OpenAppDialog(const OpenAppDialog&) = delete;
@@ -42,7 +35,6 @@ class OpenAppDialog : public content::WebContentsObserver {
 
   void Answered(const PageDialog::Reply& reply);
 
-  // content::WebContentsObserver:
   void DidFinishNavigation(content::NavigationHandle* navigation) override;
   void WebContentsDestroyed() override;
 
@@ -53,6 +45,6 @@ class OpenAppDialog : public content::WebContentsObserver {
   base::WeakPtrFactory<OpenAppDialog> weak_factory_{this};
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_OPEN_APP_DIALOG_H_
+#endif

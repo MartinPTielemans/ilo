@@ -1,15 +1,3 @@
-"""The keys a LevelDB store's files hold, one a line, as Chromium's stores keep them: its log
-(*.log) and its tables (*.ldb). A key taken out stays in them until they compact, so a key here was
-written, not that it's still there. IndexedDB's keys are UTF-16, so each key's NUL bytes are left
-out, and they print as bytes.
-
-The files can't be grepped for a key: a table compresses its blocks with Snappy, and a block's keys
-share their prefixes, so once IndexedDB's log moves into a table, no key in it reads as text
-(#2514). A block holds entries until it passes 4 KB, so the value that ends a large one, such as
-uBlock Origin's selfie of tens of MB, follows every key in its first few KB, and only that much is
-taken out of Snappy.
-Usage: python3 -I check/leveldb_keys.py STORE..."""
-
 import glob
 import os
 import struct
@@ -28,7 +16,6 @@ def varint(b, i):
 
 
 def unsnappy(b, want):
-    """The block's length, and its first `want` bytes or more."""
     n, i = varint(b, 0)
     out = bytearray()
     while i < len(b) and len(out) < want:
@@ -69,7 +56,6 @@ def block_keys(data, offset, size, keys):
     while True:
         n, b = unsnappy(raw, want) if snappy else (size, raw)
         whole = len(b) >= n
-        # Past the block's last entry are its restarts, one each 16 entries, and their count.
         end = n - 4 - 4 * struct.unpack_from("<I", b, n - 4)[0] if whole else n
         i, key, found = 0, b"", []
         while i < end:
@@ -85,7 +71,7 @@ def block_keys(data, offset, size, keys):
                 found = None
                 break
             key = key[:shared] + b[i : i + unshared]
-            found.append(key[:-8])  # less its sequence number and kind
+            found.append(key[:-8])
             i += unshared + length
         if found is not None:
             keys += found
@@ -122,7 +108,6 @@ def log_keys(path, keys):
     data = open(path, "rb").read()
     record, i = b"", 0
     while i + 7 <= len(data):
-        # Records don't cross a 32 KB block, whose last few bytes are left as zeros.
         if 32768 - i % 32768 < 7:
             i += 32768 - i % 32768
             continue
@@ -155,8 +140,6 @@ keys = []
 for store in sys.argv[1:]:
     for pattern, read in (("*.log", log_keys), ("*.ldb", table_keys)):
         for path in sorted(glob.glob(os.path.join(glob.escape(store), pattern))):
-            # The store writes as this reads: a log's last record or a new table may be partial,
-            # or a file gone, and its keys come on a later read.
             try:
                 read(path, keys)
             except (IndexError, OSError, struct.error):

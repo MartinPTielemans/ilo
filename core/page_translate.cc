@@ -22,11 +22,6 @@ namespace browser_core {
 
 namespace {
 
-// The browser's script, run in Chrome's translate world, which shares the page's document but none
-// of its script: called with what to do ("read", "show" or "revert"), the read's request and the
-// texts to show. What it read stays in that world's global until the page goes. Each run keeps the
-// text the page had and the one shown, so a run the page has changed since is left as the page
-// has it either way.
 constexpr char16_t kScript[] =
     uR"js((function (op, request, texts) {
   const state = globalThis.__iloTranslate;
@@ -89,7 +84,7 @@ void ReportTexts(bc_id tab, uint64_t request, std::optional<std::string> texts) 
   }
 }
 
-}  // namespace
+}
 
 PageTranslate::PageTranslate(content::WebContents* contents, bc_id tab)
     : content::WebContentsObserver(contents),
@@ -109,7 +104,6 @@ void PageTranslate::ObserveDriver() {
 
 PageTranslate::~PageTranslate() = default;
 
-// static
 void PageTranslate::ReportNoTexts(bc_id tab, uint64_t request) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&ReportTexts, tab, request, std::optional<std::string>()));
@@ -122,8 +116,6 @@ void PageTranslate::Read(uint64_t request) {
 }
 
 void PageTranslate::Show(uint64_t request, std::string_view texts) {
-  // Only an array goes into the script, as the page's words came out of it: JSON, so nothing in a
-  // translation can be read as script.
   std::optional<base::Value> parsed = base::JSONReader::Read(texts, base::JSON_PARSE_RFC);
   if (!parsed || !parsed->is_list()) {
     return;
@@ -147,7 +139,6 @@ void PageTranslate::Run(std::string_view op,
     std::move(done).Run(base::Value());
     return;
   }
-  // The request as a string, as a JavaScript number can't hold every 64-bit one.
   frame->ExecuteJavaScriptInIsolatedWorld(
       base::StrCat({kScript, u"(\"", base::UTF8ToUTF16(op), u"\", \"",
                     base::NumberToString16(request), u"\", ", base::UTF8ToUTF16(texts), u")"}),
@@ -156,7 +147,6 @@ void PageTranslate::Run(std::string_view op,
 
 void PageTranslate::Gathered(uint64_t request, base::Value texts) {
   if (!reading_.erase(request)) {
-    // The page went first, and the app has heard.
     return;
   }
   std::optional<std::string> json;
@@ -175,11 +165,9 @@ void PageTranslate::ReportLanguage(const std::string& language) {
 }
 
 void PageTranslate::PrimaryPageChanged(content::Page& page) {
-  // A new document has none of what the script showed, nor its words to answer a read with.
   for (uint64_t request : std::exchange(reading_, {})) {
     ReportNoTexts(tab_, request);
   }
-  // Told even when the last page's was empty, so the app forgets a translation shown on it.
   ReportLanguage(std::string());
 }
 
@@ -195,7 +183,6 @@ void PageTranslate::OnTranslateDriverDestroyed(translate::TranslateDriver* drive
 }
 
 void PageTranslate::OnLanguageDetermined(const translate::LanguageDetectionDetails& details) {
-  // Each page is registered as it loads, and again after; only the page shown counts.
   if (details.url != GetWebContents().GetLastCommittedURL()) {
     return;
   }
@@ -207,4 +194,4 @@ void PageTranslate::OnLanguageDetermined(const translate::LanguageDetectionDetai
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PageTranslate);
 
-}  // namespace browser_core
+}

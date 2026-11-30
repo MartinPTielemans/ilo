@@ -1,9 +1,3 @@
-//! A thread's own files in its tools (#4367, #4368): read_file, and upload with `files`. Each
-//! file is judged where it is by the path floor and road B's table, at the level the thread is
-//! at as the call comes, so a level the user lowered mid-turn holds for its next call. Only the
-//! product's own threads Claude runs have them: an outside app's agent gets no file tool, and a
-//! Codex thread none until its deny-root profile lands, as its own tools read the whole disk.
-
 use std::path::PathBuf;
 
 use gpui::Context;
@@ -12,33 +6,24 @@ use super::files::read::Pdf;
 use super::runner::Cli;
 use super::{Act, Agents};
 
-/// What waits on a PDF read's answer, by the core's read.
 pub(super) type PdfDone = Box<dyn FnOnce(&mut Agents, Pdf, &mut Context<Agents>)>;
 
-/// An upload whose files wait on the core to go into the page's field.
 pub(super) struct Putting {
     pub act: Act,
-    /// The files by their names alone, for its lines and the log.
     pub names: Vec<String>,
     pub site: String,
-    /// The folder of this upload's copies, which goes if they never went in.
     pub into: PathBuf,
 }
 
-/// What a call to a file tool from a thread that has none is told.
 pub(super) const NO_FILES: &str =
     "Not done: this task has no file tools. Go on without the file, or ask the user for it.";
 
 impl Agents {
-    /// Whether `agent` is a thread whose file tools it may use: the product's own, and one Claude
-    /// runs.
     pub(super) fn has_files(&self, agent: &str) -> bool {
         self.task(agent)
             .is_some_and(|task| task.cli().is_some() && task.cli() != Some(Cli::Codex))
     }
 
-    /// The pages of a PDF read_file read, read by the engine (Browser::pdf_read), then `done` once
-    /// with what it answered. False for a read the core refused, with no answer.
     pub(super) fn read_pdf(
         &mut self,
         bytes: &[u8],
@@ -53,15 +38,12 @@ impl Agents {
         read != 0
     }
 
-    /// The core's answer to the PDF read `read`, for what waits on it.
     pub fn pdf_read_done(&mut self, read: u64, pdf: Pdf, cx: &mut Context<Self>) {
         if let Some(done) = self.pdf_reading.remove(&read) {
             done(self, pdf, cx);
         }
     }
 
-    /// What came of a thread's files put into the page's `field`: a BC_FILE_FIELD_ `result`,
-    /// and with PUT the `count` that went in.
     pub fn file_field_done(
         &mut self,
         field: u64,
@@ -96,8 +78,6 @@ mod unix {
     use crate::agents::tier::Tier;
     use crate::agents::{Act, Agents, ToolResult, site};
 
-    /// A thread's reach, as its call came: copied so the read is judged off the UI thread at
-    /// what the thread had then.
     pub(in crate::agents) struct Reaches {
         tier: Tier,
         folders: Vec<Listed>,
@@ -106,8 +86,6 @@ mod unix {
     }
 
     impl Reaches {
-        /// `with` the thread's reach, off the UI thread: the never list and its roots'
-        /// identities are taken here, as taking them reads the disk.
         fn with<T>(&self, with: impl FnOnce(&Reach) -> T) -> T {
             let never = Never::here(Some(self.tasks.clone()));
             let never_ids = NeverIds::of(&never.by_identity());
@@ -135,8 +113,6 @@ mod unix {
             })
         }
 
-        /// read_file: the file is resolved and judged, then read off the UI thread, a PDF's
-        /// pages by the engine. Its step names the file by what it resolved to.
         pub(in crate::agents) fn read_file(
             &mut self,
             agent: &str,
@@ -220,7 +196,6 @@ mod unix {
             .detach();
         }
 
-        /// A read's step says what it read, or why not, and the log has it, never its name.
         fn read_ended(
             &mut self,
             agent: &str,
@@ -234,8 +209,6 @@ mod unix {
             self.note(agent, connection, "read_file", "", &refused);
         }
 
-        /// The upload's `files`, the assistant's paths, from a thread that has file tools: None
-        /// for a call without them, which hands the field to the user as ever.
         pub(in crate::agents) fn upload_files(
             &self,
             agent: &str,
@@ -254,8 +227,6 @@ mod unix {
             })
         }
 
-        /// The thread's files go into the field the core described, `field`, as copies of what
-        /// was checked, or nothing does.
         pub(in crate::agents) fn put_files(
             &mut self,
             act: Act,
@@ -299,7 +270,6 @@ mod unix {
                     };
                     match given {
                         Ok(copies) if agents.browser.file_field_put(field, &copies) => {
-                            // check.sh reads this line, which names no file.
                             log!(
                                 "browser: agent {} puts {} files in {field}",
                                 putting.act.agent,
@@ -316,7 +286,6 @@ mod unix {
             .detach();
         }
 
-        /// The core's answer to the files put in the field.
         pub(in crate::agents) fn put_done(
             &mut self,
             putting: Putting,
@@ -355,8 +324,6 @@ mod unix {
             }
         }
 
-        /// Nothing went in: the copies go, and the step says why. `field`, unless 0, is the
-        /// core's still, and goes too.
         fn not_put(
             &mut self,
             putting: Putting,
@@ -387,16 +354,12 @@ mod unix {
             _ = putting.act.reply.send(ToolResult::error(told));
         }
 
-        /// An upload's step line, and its log entry: the files' names and the field's site,
-        /// never a path.
         fn upload_ended(&mut self, putting: &Putting, line: String, refused: &str) {
             let act = &putting.act;
             self.name_step(&act.agent, act.call, &putting.names.join(", "), line);
             let entry = ("", Vec::new(), "");
             let names = putting.names.join(", ");
             let by = (act.connection, act.tab);
-            // The upload ends after its call, so its entry is marked as that call's, for its
-            // answer to find (`note_failed`), as one logged while the call runs is.
             let was = std::mem::replace(&mut self.calling, act.call);
             self.note_entry(
                 &act.agent,

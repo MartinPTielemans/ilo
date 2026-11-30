@@ -1,8 +1,3 @@
-//! What moves in a task's conversation: only what changes while it shows, each from where it
-//! starts (chat-motion). Opening it, switching to it and relaunching show it as it is, at once.
-//! Each change is kept with when it began, which the view reads as it draws, and goes once it has
-//! run, so the view draws frames only while something moves.
-
 use std::collections::HashMap;
 use std::ops::Range;
 use std::time::Duration;
@@ -20,35 +15,27 @@ use crate::tokens::shell::task::motion::{
     CHIPS, CHIPS_DELAY, CHIPS_STAGGER, CROSSFADE, EASE, FADE, HEIGHT, ROLL, ROLL_RISE,
 };
 
-/// Runs of words that come within this of the last are one, so a run comes at most once a frame
-/// on a 120 Hz display.
 const FRAME: Duration = Duration::from_micros(8_333);
-/// What the user sent waits this long for its line before it lands as any line would.
 const SENT_WAIT: Duration = Duration::from_secs(2);
 
-/// What rises or grows in, by what it is.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Key {
     Line(usize),
     Step(usize),
-    /// What the agent said along the way, by its trace's key and its place in it.
     Aside(usize, usize),
     Picture(u64),
     Answer(usize),
     Open,
 }
 
-/// A line whose words changed: the old ones, and since when.
 #[derive(Clone, Debug)]
 pub(super) struct Was {
     pub title: SharedString,
     pub note: SharedString,
-    /// Whether it had a chevron, which otherwise comes with its new words.
     pub chevron: bool,
     pub since: Instant,
 }
 
-/// A stretch of an agent's message that fades in: from where in its blocks, and from when.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Run {
     pub block: usize,
@@ -56,29 +43,21 @@ pub(super) struct Run {
     pub since: Instant,
 }
 
-/// A message's words as they came: how many characters each of its blocks had, and the runs still
-/// fading in, in order.
 #[derive(Clone, Debug, Default)]
 struct Written {
     lengths: Vec<usize>,
     runs: Vec<Run>,
 }
 
-/// What the user sent, going from where they sent it to its plate in the lines.
 #[derive(Clone, Debug)]
 pub(super) struct Landing {
     pub text: SharedString,
-    /// Where it was, in the window.
     pub from: Bounds<Pixels>,
-    /// Whether it's an answer picked from its chip, whose plate it starts as.
     pub chip: bool,
     pub sent: Instant,
-    /// Its line, and since when, once the conversation has it.
     pub line: Option<(usize, Instant)>,
 }
 
-/// A question's answers going as one is picked or the user replies: the row closes where it was,
-/// before the line `at`, the picked one, if any, going on as the reply.
 #[derive(Clone, Debug)]
 pub(super) struct Answered {
     pub answers: Vec<SharedString>,
@@ -87,7 +66,6 @@ pub(super) struct Answered {
     pub since: Instant,
 }
 
-/// The lines following what came at their end, from where they were, and where they were last set.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Follow {
     pub from: f32,
@@ -97,20 +75,14 @@ pub(super) struct Follow {
 
 #[derive(Default)]
 pub(super) struct Motion {
-    /// Whether what changes moves: once the conversation has drawn, and until it goes.
     pub live: bool,
-    /// Whether motion is reduced, under which a trace folds at once and its answer doesn't wait.
     pub still: bool,
     came: HashMap<Key, Instant>,
     swaps: HashMap<Fold, Was>,
-    /// When each step finished, which its note fades in after.
     notes: HashMap<usize, Instant>,
-    /// A step that came in its trace's Thinking's row, by its key: its trace's key, and since
-    /// when the two crossfade there.
     thought: HashMap<usize, (usize, Instant)>,
     status: Option<(SharedString, Instant)>,
     stop: Option<Instant>,
-    /// The traces folding as their turn ended, by their keys.
     folded: HashMap<usize, Instant>,
     written: HashMap<usize, Written>,
     pub landing: Option<Landing>,
@@ -118,7 +90,6 @@ pub(super) struct Motion {
     pub follow: Option<Follow>,
 }
 
-/// How far a motion of `length` seconds from `since` is at `now`, 0 before it starts.
 pub(super) fn linear(since: Instant, now: Instant, length: f32) -> f32 {
     match now.checked_duration_since(since) {
         None => 0.,
@@ -127,14 +98,11 @@ pub(super) fn linear(since: Instant, now: Instant, length: f32) -> f32 {
     }
 }
 
-/// How far a motion of `length` seconds from `since` is at `now`, on the task's ease.
 pub(super) fn eased(since: Instant, now: Instant, length: f32) -> f32 {
     let [x1, y1, x2, y2] = EASE;
     cubic_bezier(x1, y1, x2, y2, linear(since, now, length))
 }
 
-/// Something rising `by` into its place over `length` from `since`, fading in as it does: its
-/// opacity, and how far under its place it is. With motion reduced, it only fades.
 pub(super) fn rise(
     since: Option<Instant>,
     now: Instant,
@@ -147,23 +115,16 @@ pub(super) fn rise(
     (done, if still { 0. } else { by * (1. - done) })
 }
 
-/// How far a step that takes Thinking's row has come in, `since` it came, from 0 to 1: Thinking
-/// goes as it comes, so between them the row is always whole.
 pub(super) fn crossfaded(since: Instant, now: Instant) -> f32 {
     eased(since, now, CROSSFADE)
 }
 
-/// New words rolling in from under old ones, which go up, from `since`: the old's opacity and how
-/// far up they are, then the new's and how far under their place. With motion reduced, they
-/// crossfade in place.
 pub(super) fn roll(since: Instant, now: Instant, still: bool) -> [(f32, f32); 2] {
     let done = eased(since, now, ROLL);
     let by = if still { 0. } else { ROLL_RISE };
     [(1. - done, -by * done), (done, by * (1. - done))]
 }
 
-/// Words crossfading to others from `since`: the old fade over `swap`, then the new come over the
-/// crossfade's rest. Whether the old still show, and the opacity of what shows.
 pub(super) fn swap(since: Instant, now: Instant) -> (bool, f32) {
     let gone = now.saturating_duration_since(since).as_secs_f32();
     match gone < SWAP {
@@ -172,8 +133,6 @@ pub(super) fn swap(since: Instant, now: Instant) -> (bool, f32) {
     }
 }
 
-/// How many characters each block of `text` shows, as its Markdown makes it, read as it will
-/// settle while it's `writing`: a table's all its cells'.
 pub(super) fn lengths(text: &str, writing: bool) -> Vec<usize> {
     let blocks = match writing {
         true => markdown::writing(text),
@@ -188,8 +147,6 @@ pub(super) fn lengths(text: &str, writing: bool) -> Vec<usize> {
         .collect()
 }
 
-/// Where in the blocks of `now` the words are that `was` didn't have: the end of its last block if
-/// that grew, else the start of the first block it didn't have.
 fn grew(was: &[usize], now: &[usize]) -> Option<(usize, usize)> {
     let Some(&last) = was.last() else {
         return (!now.is_empty()).then_some((0, 0));
@@ -201,7 +158,6 @@ fn grew(was: &[usize], now: &[usize]) -> Option<(usize, usize)> {
     }
 }
 
-/// A whole message's runs from `start`: a block each, `stagger` after the one before.
 pub(super) fn whole(blocks: usize, start: Instant) -> Vec<Run> {
     (0..blocks)
         .map(|block| Run {
@@ -212,8 +168,6 @@ pub(super) fn whole(blocks: usize, start: Instant) -> Vec<Run> {
         .collect()
 }
 
-/// The characters of block `block` of `chars` characters that are still fading in at `now` under
-/// `runs`, and their opacity: a character takes the last run that starts at or before it.
 pub(super) fn fading(
     runs: &[Run],
     block: usize,
@@ -221,7 +175,6 @@ pub(super) fn fading(
     now: Instant,
 ) -> Vec<(Range<usize>, f32)> {
     let mut fading = Vec::new();
-    // The run its first character is of, and where each run in it starts.
     let mut from = runs
         .iter()
         .rposition(|run| (run.block, run.char) <= (block, 0));
@@ -250,13 +203,10 @@ pub(super) fn fading(
     fading
 }
 
-/// Where a trace's steps are, each by its key, those of a turn's same step on several tabs too.
 fn steps(trace: &Trace) -> impl Iterator<Item = &TraceStep> {
     (trace.items.iter())
         .flat_map(|item| match item {
             TraceItem::Step(step) => vec![step],
-            // A helper's steps under its row (#4464), and its row's own step where that isn't
-            // one of them: the row of one that started before its first step.
             TraceItem::Helper { step, steps, .. } => {
                 let row = (!steps.iter().any(|each| each.key == step.key)).then_some(step);
                 row.into_iter().chain(steps).collect()
@@ -266,7 +216,6 @@ fn steps(trace: &Trace) -> impl Iterator<Item = &TraceStep> {
         .flat_map(and_inner)
 }
 
-/// A step, and each tab's line it opens to, as a turn's same step on several tabs.
 fn and_inner(step: &TraceStep) -> impl Iterator<Item = &TraceStep> {
     let inner = match &step.opens {
         Opens::Steps(steps) => steps.as_slice(),
@@ -275,14 +224,11 @@ fn and_inner(step: &TraceStep) -> impl Iterator<Item = &TraceStep> {
     std::iter::once(step).chain(inner)
 }
 
-/// The status at the end of what a conversation's header says it runs on: "Working".
 pub(super) fn status(about: &str) -> &str {
     about.rsplit(" · ").next().unwrap_or(about)
 }
 
 impl Motion {
-    /// The conversation changed from `old` to `new` while it showed, at `now`. A trace the user
-    /// left `opened` or folded stays so as its turn ends.
     pub(super) fn changed(
         &mut self,
         old: &Conversation,
@@ -301,7 +247,6 @@ impl Motion {
                 self.came.insert(Key::Picture(*tab), now);
             }
         }
-        // The answer comes once the trace above it has folded.
         let mut after = now;
         for (index, line) in new.lines.iter().enumerate() {
             match (old.lines.get(index), line) {
@@ -357,7 +302,6 @@ impl Motion {
                 _ => _ = self.came.insert(Key::Line(index), now),
             }
         }
-        // What the agent wrote under its trace goes into it as it calls a tool, where it showed.
         if let Some(Line::Said(written)) = old
             .lines
             .last()
@@ -394,8 +338,6 @@ impl Motion {
         }
     }
 
-    /// A trace of the conversation changed: what came in it rises, a step that finished says so,
-    /// its count rolls, and as its turn ends it `folds`. Returns when it will have folded.
     fn trace_changed(
         &mut self,
         was: &Trace,
@@ -404,8 +346,6 @@ impl Motion {
         now: Instant,
     ) -> Option<Instant> {
         self.steps_changed(steps(was), steps(trace), now);
-        // A step that comes where Thinking stood takes its row: the two crossfade there, the
-        // step's glyph and words where they'll rest, with no rise.
         let took = match (
             was.items.last(),
             trace.items.get(was.items.len().wrapping_sub(1)),
@@ -427,7 +367,6 @@ impl Motion {
                 self.came.insert(Key::Aside(trace.key, index), now);
             }
         }
-        // Its fold's words crossfade as its stretch ends, from Weaving to what it did.
         if was.took != trace.took {
             let (title, note) = super::fold_words(was, now);
             self.swaps.insert(
@@ -447,10 +386,6 @@ impl Motion {
         Some(now + Duration::from_secs_f32(HEIGHT))
     }
 
-    /// Steps changed from `was`: one that came rises, and one that finished says so, its title
-    /// crossfading to its past tense, then its note fading in. A step the assistant spoke to keeps
-    /// its words, and its account at the right fades in in its new tense. With motion reduced, a
-    /// step changes to its new words and colours at once, with no fade (TS7).
     fn steps_changed<'a>(
         &mut self,
         was: impl Iterator<Item = &'a TraceStep>,
@@ -482,8 +417,6 @@ impl Motion {
         }
     }
 
-    /// Message `line` grew to `text` as it's written: what it didn't have fades in, as one run
-    /// with what came within the frame.
     fn wrote(&mut self, line: usize, text: &str, now: Instant) {
         let written = self.written.entry(line).or_default();
         let lengths = lengths(text, true);
@@ -500,12 +433,10 @@ impl Motion {
         written.lengths = lengths;
     }
 
-    /// When `key` came or comes, while it's still coming in.
     pub(super) fn came(&self, key: Key) -> Option<Instant> {
         self.came.get(&key).copied()
     }
 
-    /// The trace whose Thinking step `key` took the row of, and since when, while they crossfade.
     pub(super) fn thought(&self, key: usize) -> Option<(usize, Instant)> {
         self.thought.get(&key).copied()
     }
@@ -514,7 +445,6 @@ impl Motion {
         self.swaps.get(&fold)
     }
 
-    /// The opacity of step `key`'s note, which fades in once its title has crossfaded.
     pub(super) fn note(&self, key: usize, now: Instant) -> f32 {
         let Some(&since) = self.notes.get(&key) else {
             return 1.;
@@ -526,23 +456,19 @@ impl Motion {
         self.status.as_ref()
     }
 
-    /// Stop's opacity as it comes, if it's showing, or goes.
     pub(super) fn stop(&self, showing: bool, now: Instant) -> f32 {
         let done = self.stop.map_or(1., |since| eased(since, now, RISE));
         if showing { done } else { 1. - done }
     }
 
-    /// Since when trace `key` has folded as its turn ended, while it does.
     pub(super) fn folded(&self, key: usize) -> Option<Instant> {
         self.folded.get(&key).copied()
     }
 
-    /// The runs of message `line` still fading in.
     pub(super) fn runs(&self, line: usize) -> &[Run] {
         self.written.get(&line).map_or(&[], |written| &written.runs)
     }
 
-    /// Lets go of what has run, and says whether anything still moves.
     pub(super) fn settle(&mut self, now: Instant) -> bool {
         let over = |since: Instant, length: f32| now >= since + Duration::from_secs_f32(length);
         self.came.retain(|key, since| {
@@ -597,8 +523,6 @@ impl Motion {
             || self.follow.is_some()
     }
 
-    /// The conversation stopped showing, or shows another's: nothing it had moves any more, and
-    /// what changes next shows at once.
     pub(super) fn reset(&mut self) {
         *self = Motion {
             still: self.still,

@@ -22,4 +22,4 @@ void SetTodayFolder(sync_spaces_pb::SpaceEntity& tab, const std::string& folder)
   }
 }
 
-}  // namespace browser_core::sync_spaces
+}

@@ -19,16 +19,14 @@ using performance_manager::execution_context_priority::VotingChannel;
 
 AgentJobVoter* g_voter = nullptr;
 
-}  // namespace
+}
 
-// static
 const char AgentJobVoter::kReason[] = "An agent's job works in the page.";
 
 AgentJobVoter::AgentJobVoter() = default;
 
 AgentJobVoter::~AgentJobVoter() = default;
 
-// static
 AgentJobVoter* AgentJobVoter::Get() {
   return g_voter;
 }
@@ -50,7 +48,6 @@ void AgentJobVoter::JobEnded(const PageNode* page) {
   }
 }
 
-// static
 base::ScopedClosureRunner AgentJobVoter::Lift(base::WeakPtr<PageNode> page) {
   AgentJobVoter* voter = Get();
   if (!page || !voter) {
@@ -85,8 +82,6 @@ void AgentJobVoter::UserLoadEnded(const PageNode* page) {
 }
 
 void AgentJobVoter::GiveVote(const PageNode* page) {
-  // User-visible and not user-blocking: a hidden agent page doesn't rank with the page the user is
-  // looking at.
   voting_channel_.SetVote(page, Vote(base::Process::Priority::kUserVisible, kReason));
 }
 
@@ -102,7 +97,6 @@ void AgentJobVoter::InitializeOnGraph(Graph* graph, VotingChannel voting_channel
 
 void AgentJobVoter::TearDownOnGraph(Graph* graph) {
   g_voter = nullptr;
-  // While a load of the user's counts, the jobs' pages have no vote to take.
   if (std::exchange(user_loads_, {}).empty()) {
     for (const auto& [page, count] : working_) {
       TakeVote(page);
@@ -114,7 +108,6 @@ void AgentJobVoter::TearDownOnGraph(Graph* graph) {
 }
 
 void AgentJobVoter::OnBeforePageNodeRemoved(const PageNode* page) {
-  // Every job under way in it ends with it; its jobs' own ends, later, find no page.
   if (working_.erase(page) && user_loads_.empty()) {
     TakeVote(page);
   }
@@ -131,8 +124,6 @@ void UserLoad::Started(int64_t navigation,
                        base::WeakPtr<const PageNode> page,
                        bool shown,
                        bool agents) {
-  // A navigation that replaces one in flight goes on counting as the same load. The tab's page
-  // having changed between them ends the first page's.
   if (counted_ && page.get() != page_.get()) {
     End();
   }
@@ -186,7 +177,6 @@ void UserLoad::Update() {
     return;
   }
   counted_ = counts;
-  // A page already gone has left the voter's count with its node.
   AgentJobVoter* voter = AgentJobVoter::Get();
   if (!voter || !page_) {
     return;
@@ -207,4 +197,4 @@ void AddAgentJobVoter() {
   }
 }
 
-}  // namespace browser_core
+}

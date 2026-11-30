@@ -1,53 +1,35 @@
-//! The capture menu's Boards (#3073): Add to Board's submenu of the profile's Boards, which opens
-//! beside the menu as menu.rs opens one, with its safe triangle and its keys, and what the core
-//! answers of a capture put on a Board. No log line names a Board, says how many there are, or
-//! where one is in the list: the log is no record of the user's Boards.
-
 use super::*;
 use crate::tokens::menu::{MAX_WIDTH, OVERLAP, SUBMENU_REST};
 
-/// The most Boards the submenu lists, the last changed first, so it fits any page: an eleventh is
-/// reached by opening it.
 pub(super) const LISTED: usize = 10;
-/// A Board takes no more while this many captures wait to land on it, which they do when it opens.
-/// It's the core's `board::kMaxArrived` (core/board_store.h), which refuses the next one.
 pub(super) const MOST_WAITING: usize = 100;
-/// What the log says of the toasts that name a Board, in place of their words.
 const ADDED: &str = "Added to a Board";
 const NO_ROOM: &str = "A Board has no room";
 
-/// A Board of the profile's: its id, which the core takes, and its name, which only the menu and
-/// its toasts show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Board {
     pub id: String,
     pub name: SharedString,
 }
 
-/// A capture put on a Board, waiting for the core's word on it, in the order they were put.
 pub(super) struct Boarding {
     board: Board,
     png: Rc<Vec<u8>>,
-    /// New Board's, whose Board opens with it: only a refusal says anything.
     new: bool,
 }
 
-/// What the core said of a capture put on Board `id`: whether it arrived.
 pub struct BoardAnswer<'a> {
     pub id: &'a str,
     pub arrived: bool,
 }
 
-/// What the pointer is over in the menu and the submenu.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Hit {
     Row(Action),
-    /// The menu's panel off its rows, or the submenu's (`true`).
     Panel(bool),
     Outside,
 }
 
-/// The Boards of the profile of `tab`'s page, the last changed first, which Add to Board lists.
 pub fn boards_listed(tab: u64, mut boards: Vec<Board>, cx: &mut App) {
     update(cx, |capture, window, cx| {
         let Some(session) = capture
@@ -65,26 +47,21 @@ pub fn boards_listed(tab: u64, mut boards: Vec<Board>, cx: &mut App) {
         session.boards_width =
             (2. * (PADDING + ROW_X) + GLYPH + GAP + widest).clamp(MENU_WIDTH, MAX_WIDTH);
         session.boards = boards;
-        // check.sh reads this line.
         log!("browser: capture boards listed");
         cx.notify();
     });
 }
 
-/// The core's word on a capture put on a Board: a toast says it's there, as Save to Library's
-/// does, or that the Board took none of it, naming the Board and what to do.
 pub fn board_answered(answer: BoardAnswer, cx: &mut App) {
     update(cx, |capture, _, cx| capture.board_answered(answer, cx));
 }
 
 impl Session {
-    /// The menu's panel, in the window, which covers the page.
     fn menu_bounds(&self, chosen: Bounds<Pixels>) -> Bounds<Pixels> {
         let origin = self.menu_origin(chosen);
         Bounds::new(origin, size(px(MENU_WIDTH), px(self.menu_height())))
     }
 
-    /// The menu's rows, its field first, each where it is in the window.
     fn menu_rows(&self, chosen: Bounds<Pixels>) -> Vec<(Action, Bounds<Pixels>)> {
         let origin = self.menu_origin(chosen);
         let row = |y: f32| {
@@ -107,9 +84,6 @@ impl Session {
         rows
     }
 
-    /// Add to Board's submenu, as menu.rs places one: OVERLAP over the menu's right edge with its
-    /// first row level with Add to Board's, or over its left edge where the page has no room on
-    /// the right, inside the page.
     pub(super) fn submenu_bounds(&self, chosen: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
         let (_, parent) = (self.menu_rows(chosen).into_iter())
             .find(|(action, _)| *action == Action::AddToBoard)?;
@@ -131,7 +105,6 @@ impl Session {
         ))
     }
 
-    /// The submenu's rows, each where it is in the window.
     fn board_rows(&self, submenu: Bounds<Pixels>) -> Vec<(Action, Bounds<Pixels>)> {
         (0..self.boards.len())
             .map(|at| {
@@ -146,7 +119,6 @@ impl Session {
             .collect()
     }
 
-    /// What's at `at`, while the menu shows.
     fn hit(&self, at: Point<Pixels>) -> Hit {
         let Some(chosen) = self.chosen.filter(|_| self.editing.is_none()) else {
             return Hit::Outside;
@@ -170,9 +142,6 @@ impl Session {
         }
     }
 
-    /// Lights what's at `at` and opens or closes the submenu, as menu.rs's `point_at` does: on
-    /// Add to Board it opens, on another of the menu's rows or its panel it closes, and over the
-    /// submenu or off the menu it stays as it is, Add to Board lit while it shows.
     fn point_at(&mut self, at: Point<Pixels>) {
         match self.hit(at) {
             Hit::Row(Action::AddToBoard) => {
@@ -193,9 +162,6 @@ impl Session {
         }
     }
 
-    /// Whether the pointer's move from `from` to `to` is on its way to the open submenu: from Add
-    /// to Board, inside the triangle from where it was to the submenu's two near corners, off Add
-    /// to Board's row and not yet in the submenu, as menu.rs's `safe` reads it.
     fn safe(&self, from: Point<Pixels>, to: Point<Pixels>) -> bool {
         let Some(chosen) = self.chosen else {
             return false;
@@ -222,13 +188,10 @@ impl Session {
         )
     }
 
-    /// The rows drawn lit: the one lit, and Add to Board while its submenu shows, as a
-    /// submenu's parent row stays lit in menu.rs, so the two read as one menu.
     pub(super) fn lit_rows(&self) -> [Option<Action>; 2] {
         [self.lit, self.submenu.then_some(Action::AddToBoard)]
     }
 
-    /// The rows the keys move through: the submenu's while it shows, else the menu's.
     fn key_rows(&self) -> Vec<Action> {
         match self.submenu {
             true => (0..self.boards.len()).map(Action::Board).collect(),
@@ -240,8 +203,6 @@ impl Session {
 }
 
 impl Capture {
-    /// The pointer moved to `at` over capture mode while its menu shows: what's under it lights,
-    /// unless it's on its way to the submenu, where what's under it lights once it rests there.
     pub(super) fn point(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(session) = self.session.as_mut().filter(|session| {
             session.chosen.is_some() && session.editing.is_none() && session.pointer != Some(at)
@@ -273,7 +234,6 @@ impl Capture {
         self.light(|session| session.point_at(at), cx);
     }
 
-    /// Changes what's lit and whether the submenu shows with `change`, and says so.
     pub(super) fn light(&mut self, change: impl FnOnce(&mut Session), cx: &mut Context<Self>) {
         let Some(session) = self.session.as_mut() else {
             return;
@@ -284,14 +244,12 @@ impl Capture {
             return;
         }
         if session.submenu != before.1 {
-            // check.sh reads this line.
             log!(
                 "browser: capture boards {}",
                 if session.submenu { "shown" } else { "hidden" }
             );
         }
         if session.lit != before.0 {
-            // check.sh reads this line.
             log!(
                 "browser: capture menu lit {}",
                 session.lit.map_or("nothing", Action::name)
@@ -300,8 +258,6 @@ impl Capture {
         cx.notify();
     }
 
-    /// ↑ and ↓ move what's lit through the deepest rows that show, staying at the ends, as
-    /// NSMenu's and menu.rs's do; from none, ↓ lights the first and ↑ the last.
     pub(super) fn step(&mut self, down: bool, cx: &mut Context<Self>) {
         if !self.menu_keys() {
             return;
@@ -329,8 +285,6 @@ impl Capture {
         );
     }
 
-    /// → or ↩ on Add to Board opens its submenu, its first Board lit, as menu.rs's
-    /// `open_submenu` does. Returns whether it did.
     pub(super) fn open_submenu(&mut self, cx: &mut Context<Self>) -> bool {
         let opens = self.menu_keys()
             && (self.session.as_ref()).is_some_and(|s| s.lit == Some(Action::AddToBoard));
@@ -346,8 +300,6 @@ impl Capture {
         opens
     }
 
-    /// ← or esc with the submenu open closes only it, Add to Board lit again. Returns whether it
-    /// did.
     pub(super) fn close_submenu(&mut self, cx: &mut Context<Self>) -> bool {
         let closes = self.menu_keys() && (self.session.as_ref()).is_some_and(|s| s.submenu);
         if closes {
@@ -362,7 +314,6 @@ impl Capture {
         closes
     }
 
-    /// ↩ with a row lit: Add to Board opens its submenu, and another row does what it says.
     pub(super) fn choose(&mut self, cx: &mut Context<Self>) {
         if self.open_submenu(cx) || !self.menu_keys() {
             return;
@@ -372,14 +323,12 @@ impl Capture {
         }
     }
 
-    /// Whether the keys are the menu's: it shows, with nothing on its way.
     fn menu_keys(&self) -> bool {
         self.session.as_ref().is_some_and(|session| {
             session.chosen.is_some() && session.editing.is_none() && session.pending.is_none()
         })
     }
 
-    /// Puts `png` onto `board`, for the core's word on it in `board_answered`.
     pub(super) fn add_to_board(
         &mut self,
         tab: u64,
@@ -398,8 +347,6 @@ impl Capture {
         });
     }
 
-    /// New Board with `png` on it: a Board of its own, named as New Board's are until its row's
-    /// field names it.
     pub(super) fn new_board(&mut self, tab: u64, png: Vec<u8>) {
         let board = Board {
             id: crate::boards::new_id(),
@@ -421,7 +368,6 @@ impl Capture {
         let Some(boarding) = self.boarding.remove(at) else {
             return;
         };
-        // check.sh reads this line.
         log!(
             "browser: capture board {}",
             if answer.arrived { "arrived" } else { "refused" }
@@ -436,8 +382,6 @@ impl Capture {
         }
     }
 
-    /// The Board took none of the capture: a toast names it and says what to do, with Open to go
-    /// there and Copy to keep the capture another way, as nothing of it was stored.
     fn refused(&mut self, board: Board, png: Rc<Vec<u8>>, cx: &mut Context<Self>) {
         let open = {
             let (host, id) = (self.host.clone(), board.id.clone());
@@ -466,7 +410,6 @@ impl Capture {
         cx.defer(move |cx| toast::show_logged_as(&text, NO_ROOM, buttons, TOAST_TIME, cx));
     }
 
-    /// Add to Board's submenu, beside the menu at `origin`, while it shows.
     pub(super) fn submenu(
         &self,
         session: &Session,

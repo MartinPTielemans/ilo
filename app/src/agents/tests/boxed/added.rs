@@ -1,11 +1,3 @@
-//! A folder or files the user adds to a live thread from its reply field's `+` (#4457): the
-//! conversation says so by name (G2), the log has it with none (G1), and its assistant is told
-//! with the next message (G3), which starts its run again with them. A file comes out by the
-//! files' chip, and the next message's run starts without it.
-//!
-//! The folders are made in the system's temporary folder, which the Mac's and Windows' never
-//! lists refuse as the system's own (as tests/folders.rs's are).
-
 use std::path::PathBuf;
 
 use super::*;
@@ -14,17 +6,14 @@ use crate::agents::task::TaskAction;
 use crate::agents::task::added::{added_logged, added_told, removed_logged, removed_told};
 use crate::agents::task::revoke::REVOKED_LOGGED;
 
-/// What the user says next, once the add is in.
 const NEXT: &str = "Book the window seat";
 
-/// A folder named `name` the user could pick, by its real path.
 fn picked_folder(run: &Run, name: &str) -> PathBuf {
     let at = run.profile.join("picked").join(name);
     std::fs::create_dir_all(&at).unwrap();
     at.canonicalize().unwrap()
 }
 
-/// A file named `name` in a folder of its own named `apart`, which the user could pick.
 fn picked_file(run: &Run, apart: &str, name: &str, text: &str) -> PathBuf {
     let dir = run.profile.join("picked").join(apart);
     std::fs::create_dir_all(&dir).unwrap();
@@ -33,7 +22,6 @@ fn picked_file(run: &Run, apart: &str, name: &str, text: &str) -> PathBuf {
     file.canonicalize().unwrap()
 }
 
-/// The panel's pick of `folder`, granted as the `+` grants one.
 fn granting(folder: &Path) -> Picked {
     Picked {
         pages: Vec::new(),
@@ -46,11 +34,9 @@ fn add(run: &Run, agent: &str, picked: Picked, cx: &mut TestAppContext) {
     (run.agents).update(cx, |agents, cx| {
         agents.task_action(agent, TaskAction::AddFiles(picked), cx)
     });
-    // ilo's copies are made off the UI thread.
     cx.run_until_parked();
 }
 
-/// A live task at `tier`, its turn over, on a system that gives a task files.
 fn going(name: &str, files: Given, tier: Tier, cx: &mut TestAppContext) -> (Run, String) {
     let (run, _, agent) = started(name, files, cx);
     (run.agents).update(cx, |agents, _| agents.tasks.files_available = true);
@@ -60,27 +46,20 @@ fn going(name: &str, files: Given, tier: Tier, cx: &mut TestAppContext) -> (Run,
     (run, agent)
 }
 
-/// What the task is to be told with its next message.
 fn told(run: &Run, agent: &str, cx: &mut TestAppContext) -> Option<String> {
     (run.agents).read_with(cx, |agents, _| agents.task(agent)?.told.clone())
 }
 
-/// What the task's next run reads, as its launch gives it.
 fn reads(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<PathBuf> {
     (run.agents).read_with(cx, |agents, _| agents.task(agent).unwrap().reads())
 }
 
-/// The files' chip under the reply field, by each file's name.
 fn shown_files(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
     (run.talk(agent, cx).files.into_iter())
         .map(|name| name.to_string())
         .collect()
 }
 
-/// A folder added to a thread that's going is its folder from the next message on: Folders in
-/// use and the reply field's chip list it, the conversation names it once, the log has the act
-/// with no name, and its assistant is told with that message, never in the run under way, which
-/// ends for a new one that reads the folder.
 #[gpui::test]
 fn a_folder_added_mid_thread_is_said_logged_and_told_with_the_next_message(
     cx: &mut TestAppContext,
@@ -118,9 +97,6 @@ fn a_folder_added_mid_thread_is_said_logged_and_told_with_the_next_message(
     assert_eq!(told(&run, &agent, cx), None);
 }
 
-/// What the assistant is told is the right it has: the folder's row in Settings › Folders met
-/// with the thread's level, so Look only reads as view, and a folder in Can view is edited only
-/// at Full access, as `files::decide` decides.
 #[gpui::test]
 fn the_added_folder_is_told_as_the_right_its_row_and_level_give(cx: &mut TestAppContext) {
     let cases = [
@@ -156,9 +132,6 @@ fn the_added_folder_is_told_as_the_right_its_row_and_level_give(cx: &mut TestApp
     }
 }
 
-/// Files added to a going thread are ilo's copies, read only, beside the ones it started with: a
-/// name met twice gets a number, the conversation names one by its name and more by their count,
-/// the log the same with no name, and its assistant is told every copy's path, as read only.
 #[gpui::test]
 fn files_added_mid_thread_are_copied_said_and_told_by_their_copies(cx: &mut TestAppContext) {
     let (run, agent) = going("add-files", Given::default(), Tier::Work, cx);
@@ -198,7 +171,6 @@ fn files_added_mid_thread_are_copied_said_and_told_by_their_copies(cx: &mut Test
     let started = tier::started_logged(Tier::Work, Default::default());
     let logs = [started.as_str(), "You added 2 files", "You added a file"];
     assert_eq!(logged(&run, &agent, cx), logs);
-    // Both adds are told with the one next message, the first first.
     let both = format!(
         "{}\n\n{}",
         added_told(&copies, false),
@@ -207,8 +179,6 @@ fn files_added_mid_thread_are_copied_said_and_told_by_their_copies(cx: &mut Test
     assert_eq!(told(&run, &agent, cx), Some(both));
 }
 
-/// A second folder takes the first one's place, as the composer's does: the first is revoked as
-/// Revoke would, its line still naming it, then the second is added, and both are told.
 #[gpui::test]
 fn a_second_folder_takes_the_first_ones_place_and_both_are_said(cx: &mut TestAppContext) {
     let (run, agent) = going("add-swap", folder(), Tier::Work, cx);
@@ -235,9 +205,6 @@ fn a_second_folder_takes_the_first_ones_place_and_both_are_said(cx: &mut TestApp
     assert_eq!(told(&run, &agent, cx), Some(both));
 }
 
-/// The folder is checked again by its real path, as a start's is: one that moved since the panel
-/// gave it, or one ilo never gives, its own tasks' folder among them, isn't added, and nothing
-/// says or tells it was.
 #[gpui::test]
 fn a_folder_ilo_doesnt_give_isnt_added_mid_thread(cx: &mut TestAppContext) {
     let (run, agent) = going("add-never", Given::default(), Tier::Work, cx);
@@ -263,8 +230,6 @@ fn a_folder_ilo_doesnt_give_isnt_added_mid_thread(cx: &mut TestAppContext) {
     assert_eq!(logged(&run, &agent, cx), [started.as_str()]);
 }
 
-/// A file comes out of the thread by the files' chip: ilo's copy goes, the chip lists what's
-/// left, and the next message's run starts without it; with none left the task reads no copies.
 #[gpui::test]
 fn a_file_removed_from_the_thread_goes_with_its_copy(cx: &mut TestAppContext) {
     let (run, agent) = going("remove-file", Given::default(), Tier::Work, cx);
@@ -276,7 +241,6 @@ fn a_file_removed_from_the_thread_goes_with_its_copy(cx: &mut TestAppContext) {
         folder: None,
     };
     add(&run, &agent, picked, cx);
-    // Its told goes with this message, which starts the run that reads both.
     (run.agents).update(cx, |agents, cx| agents.reply(&agent, NEXT, cx));
     run.ran(2);
     run.finish(&agent, cx);
@@ -299,8 +263,6 @@ fn a_file_removed_from_the_thread_goes_with_its_copy(cx: &mut TestAppContext) {
     assert!(shown_files(&run, &agent, cx).is_empty());
     assert!(reads(&run, &agent, cx).is_empty());
     assert!(!into.exists(), "the copies' folder stayed");
-    // Nothing left to remove, and the add's line and each removal's are all the conversation
-    // says (RF2), each removal logged with no name (RF1).
     remove(0, cx);
     assert_eq!(
         lines(&run, &agent, cx),
@@ -324,15 +286,12 @@ fn a_file_removed_from_the_thread_goes_with_its_copy(cx: &mut TestAppContext) {
         "You removed a file",
     ];
     assert_eq!(logged(&run, &agent, cx), logs);
-    // RF3: the assistant is told with the next message, by the path it could read.
     assert_eq!(
         told(&run, &agent, cx),
         Some(removed_told(&[into.join("plan.md")]))
     );
 }
 
-/// Two files removed with no message between are one line, counted (RF2), and the assistant is
-/// told of each (RF3); the log has each removal (RF1).
 #[gpui::test]
 fn files_removed_together_are_one_line_and_each_is_told(cx: &mut TestAppContext) {
     let (run, agent) = going("remove-files", Given::default(), Tier::Work, cx);
@@ -374,8 +333,6 @@ fn files_removed_together_are_one_line_and_each_is_told(cx: &mut TestAppContext)
     assert_eq!(removed[removed.len() - 2..], ["You removed a file"; 2]);
 }
 
-/// CF1: a copy that fails mid-thread adds nothing, and the conversation says so by the file's
-/// name, or by the count of several, not only the dev log; nothing is told or logged as added.
 #[gpui::test]
 fn a_copy_that_fails_mid_thread_is_said_in_the_conversation(cx: &mut TestAppContext) {
     let (run, agent) = going("copy-fails", Given::default(), Tier::Work, cx);
@@ -413,7 +370,6 @@ fn a_copy_that_fails_mid_thread_is_said_in_the_conversation(cx: &mut TestAppCont
     assert_eq!(logged(&run, &agent, cx), [started.as_str()]);
 }
 
-/// RF1 and RF3: a removal is logged with no name, and told by each path.
 #[test]
 fn a_removal_is_logged_with_no_name_and_told_by_its_path() {
     assert_eq!(removed_logged(1), "You removed a file");
@@ -424,7 +380,6 @@ fn a_removal_is_logged_with_no_name_and_told_by_its_path() {
     );
 }
 
-/// The words a thread's add is logged by, each with no name.
 #[test]
 fn an_add_is_logged_by_what_with_no_name() {
     let folder = files::Names {
@@ -444,7 +399,6 @@ fn an_add_is_logged_by_what_with_no_name() {
     assert_eq!(added_logged(&three), "You added 3 files");
 }
 
-/// The lines run `to` was sent, once it has `count`, as written.
 fn sent_raw(run: &Run, to: usize, count: usize) -> Vec<Value> {
     let path = beside(&run.program, &format!("in.{to}"));
     for _ in 0..500 {
@@ -459,8 +413,6 @@ fn sent_raw(run: &Run, to: usize, count: usize) -> Vec<Value> {
     panic!("run {to} wasn't sent {count} messages");
 }
 
-/// Row 2: images pasted with a reply go with it, as Claude Code's image blocks after its words,
-/// to the run under way; and with the first message of the run a reply starts.
 #[gpui::test]
 fn images_pasted_with_a_reply_go_with_it(cx: &mut TestAppContext) {
     use crate::agents::picture::{Kind, Picture};
@@ -482,7 +434,6 @@ fn images_pasted_with_a_reply_go_with_it(cx: &mut TestAppContext) {
     let content = &lines[1]["message"]["content"];
     assert_eq!(content[0]["text"], NEXT);
     assert_eq!(content[1], image);
-    // The message shows its image's chip in the conversation, by the words its composer's had.
     let you = (run.talk(&agent, cx).lines.into_iter())
         .filter_map(|line| match line {
             Line::You(text, images) if text == NEXT => Some(images),
@@ -493,14 +444,12 @@ fn images_pasted_with_a_reply_go_with_it(cx: &mut TestAppContext) {
     let titles: Vec<String> = you.iter().map(|chip| chip.title.to_string()).collect();
     assert_eq!(titles, ["Image"]);
     assert!(!ran(&run, 2), "it went to the run under way");
-    // The next has none of them.
     run.finish(&agent, cx);
     (run.agents).update(cx, |agents, cx| agents.reply(&agent, "And the aisle", cx));
     assert_eq!(
         sent_raw(&run, 1, 3)[2]["message"]["content"],
         "And the aisle"
     );
-    // A message that starts a run, as a reach changed since does, takes its images with it.
     run.finish(&agent, cx);
     let trip = picked_folder(&run, "Trip");
     add(&run, &agent, granting(&trip), cx);

@@ -1,9 +1,4 @@
 # check.sh runs this at 730, only when named.
-# A sign-in typed on the-internet.herokuapp.com/login, a public test site whose username and
-# password its own page gives, brings our offer to save the password, as passwords' local login
-# page does (#1290). It needs the network and that site, so it runs only when named:
-# ./check.sh passwords-live. The profile is the run's own and new, so nothing it saves reaches
-# another run or the owner's copy.
 
 site_login=https://the-internet.herokuapp.com/login
 log="$out/passwords-live.log"
@@ -16,7 +11,6 @@ start_with_cdp "$site_login" "$profile_dir" /login
 await_load
 await '^browser: title [0-9]* The Internet$' || fail "the-internet's login page didn't draw"
 tab=$(today)
-# What has the keyboard in the page, as cdp.py sees it: a field's id.
 focused() {
   asked=$(grep -c '^cdp: focus ' "$cdp_log" || true)
   echo "focus https://the-internet.herokuapp.com/" >&5
@@ -26,12 +20,8 @@ focused() {
   done
   grep '^cdp: focus ' "$cdp_log" | tail -1 | cut -d' ' -f3-
 }
-# A click in the content's card, above its heading and under the site's header bar, which is all a
-# link home, then tab to the username field, wherever the site lays it out.
 send click 700 130
 if [ "$active" != 1 ]; then
-  # Quits before cdp.py's pipe closes: the browser ends by itself as the pipe goes, and a quit
-  # asked then finds it ending, which the Mac answers with an error (#3870).
   quit
   exec 5>&-
   echo "skip: passwords-live. Browser wasn't the active app, so the page ignored the click."

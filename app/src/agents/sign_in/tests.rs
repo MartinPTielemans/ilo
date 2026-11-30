@@ -1,6 +1,3 @@
-//! Signing in and out, against stand-ins only: no test here starts this computer's Claude Code or
-//! Codex (`spawn` refuses a program outside the test's folder). Every value is made up.
-
 use std::io::{BufRead, BufReader, Write};
 use std::sync::mpsc;
 
@@ -10,12 +7,8 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// What the stand-in Codex was asked, method and params, in order.
 type Asked = mpsc::Receiver<(String, Value)>;
 
-/// A Codex app-server on this computer's every system: a thread on two pipes, which answers
-/// initialize as `version`, login/start as `start` answers its params, and then says each of
-/// `after`'s lines. It ends as its input closes.
 fn stand_in(
     version: &str,
     start: impl Fn(&Value) -> Value + Send + 'static,
@@ -54,7 +47,6 @@ fn stand_in(
     (codex, asked, heard)
 }
 
-/// A made-up page, with the state a real one carries.
 const PAGE: &str = "https://auth.example.test/oauth/authorize?state=made-up-state-0001";
 
 fn started(_: &Value) -> Value {
@@ -72,7 +64,6 @@ fn next(heard: &mut UnboundedReceiver<Heard>) -> Option<Heard> {
     futures::executor::block_on(heard.next())
 }
 
-/// What the stand-in was asked for `method`, the first time.
 fn asked_for(asked: &Asked, method: &str) -> Value {
     loop {
         let (each, params) = asked.recv().expect("the stand-in was asked for it");
@@ -130,7 +121,6 @@ fn a_failed_sign_in_says_codexs_words_unless_they_might_hold_what_it_carries() {
     assert_eq!(next(&mut heard), Some(Heard::Ended(Ended::Failed(None))));
 }
 
-/// A page that isn't https is never offered to open: the sign-in ends, failed (#4536).
 #[test]
 fn a_sign_in_page_that_isnt_https_ends_it() {
     for page in [
@@ -222,28 +212,22 @@ fn said_keeps_plain_words_and_drops_what_a_sign_in_carries() {
         said("  Error: couldn't reach the sign-in service\r"),
         Some("Error: couldn't reach the sign-in service".into())
     );
-    // An address can carry a code or a sign-in's state.
     assert_eq!(
         said("Open https://auth.example.test/cb?code=made-up to finish"),
         None
     );
     assert_eq!(said("Go to www.example.test/device"), None);
-    // A run of token characters, as an access token or a JWT.
     assert_eq!(
         said("Saved eyJhbGciOiJub25lIn0.eyJzdWIiOiJtYWRlLXVwIn0.c2ln"),
         None
     );
-    // A word mixing letters and digits, as a one-time code is.
     assert_eq!(said("Paste this code where asked: K7Q2-9XZ4"), None);
     assert_eq!(said("Enter ABC123 to continue"), None);
-    // Short ones, and plain words with numbers, stay.
     assert_eq!(
         said("Exited with status 1"),
         Some("Exited with status 1".into())
     );
     assert_eq!(said("   "), None);
-    // Its words up to the sentence that names a path: Claude Code's own when its save is refused
-    // (2.1.332), whose folder is a path of the user's (#4497).
     assert_eq!(
         said(&format!(
             "Couldn't log in: Couldn't save your login. Claude Code can't write to \
@@ -272,10 +256,8 @@ fn the_look_reads_codexs_plan_but_never_its_email() {
     let read = codex_account(&answer);
     assert_eq!(read, (Ready::SignedIn, Some("Plus".into())));
     assert!(!format!("{read:?}").contains("example.test"));
-    // An expired sign-in is out, though `codex login status` said in (#4099).
     let out = json!({ "id": 2, "result": { "account": null, "requiresOpenaiAuth": true } });
     assert_eq!(codex_account(&out), (Ready::SignedOut, None));
-    // A provider that needs no OpenAI sign-in runs tasks without one.
     let other = json!({ "id": 2, "result": { "account": null, "requiresOpenaiAuth": false } });
     assert_eq!(codex_account(&other), (Ready::SignedIn, None));
     let key = json!({ "id": 2, "result": { "account": { "type": "apiKey" }, "requiresOpenaiAuth": true } });
@@ -303,7 +285,6 @@ fn a_tab_is_quiet_while_it_shows_a_sign_in() {
     assert_eq!(quiet_title(77_001), None);
 }
 
-/// Claude Code's sign-in, as a stand-in script in the test's own folder says it ends.
 #[cfg(unix)]
 mod claude {
     use std::path::PathBuf;
@@ -311,10 +292,6 @@ mod claude {
 
     use super::*;
 
-    /// A stand-in `claude` running `script`, written by a shell of its own. Had this process
-    /// written it, another test's thread forking meanwhile would hand its child the open file
-    /// until that child ran its own program, and the stand-in wouldn't run then: "Text file
-    /// busy". Only the shell, which has ended, ever had it open for writing.
     fn stand_in(name: &str, script: &str) -> PathBuf {
         let folder =
             std::env::temp_dir().join(format!("ilo-sign-in-{}-{name}", std::process::id()));
@@ -343,8 +320,6 @@ mod claude {
         (session, end)
     }
 
-    /// A boxed Claude's home is woven's, the profile's folder: its box names it, its sign-in writes
-    /// there, and the user's own `~/.claude` gains nothing (#4497).
     #[test]
     fn a_boxed_claudes_sign_in_lands_in_wovens_home_and_never_the_users() {
         use crate::agents::wall;
@@ -356,7 +331,6 @@ mod claude {
         let user = std::env::temp_dir().join(format!("ilo-user-home-{}", std::process::id()));
         _ = std::fs::remove_dir_all(&user);
         std::fs::create_dir_all(&user).unwrap();
-        // It finds its home as Claude Code does: CLAUDE_CONFIG_DIR, else the user's ~/.claude.
         let program = stand_in(
             "home",
             r#"home="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -381,8 +355,6 @@ mod claude {
         _ = std::fs::remove_dir_all(&ours);
     }
 
-    /// A boxed Claude that says it's signed in is signed in for woven only while its box's file is
-    /// there: a sign-in made in a terminal, which the box can't reach, reads as signed out (#4497).
     #[test]
     fn a_boxed_claude_is_signed_in_only_while_its_boxs_file_is_there() {
         use crate::agents::ready::{Ready, claude_signed_in_here};
@@ -393,13 +365,10 @@ mod claude {
         assert_eq!(claude_signed_in_here(Some(&kept)), Ready::SignedOut);
         std::fs::write(&kept, "").unwrap();
         assert_eq!(claude_signed_in_here(Some(&kept)), Ready::SignedIn);
-        // Unboxed, Claude Code's own answer stands.
         assert_eq!(claude_signed_in_here(None), Ready::SignedIn);
         _ = std::fs::remove_dir_all(&folder);
     }
 
-    /// Sign Out of a sign-in from its box removes the box's file and runs no program, so a
-    /// sign-in the user made elsewhere stays (AP6, #4497); unboxed, Claude Code's own command runs.
     #[test]
     fn a_boxed_sign_out_removes_its_file_and_runs_nothing() {
         let program = stand_in("logout", r#"touch "$0.ran""#);
@@ -412,7 +381,6 @@ mod claude {
         );
         assert!(!kept.exists(), "the box's file is still there");
         assert!(!ran.exists(), "Sign Out ran the program");
-        // Gone already, it's signed out all the same.
         assert_eq!(
             super::sign_out(Cli::Claude, &program, None, Some(&kept)),
             Ok(())
@@ -423,7 +391,6 @@ mod claude {
 
     #[test]
     fn claude_signs_in_with_its_own_command_and_no_input() {
-        // It reads its arguments and its input, which ilo closes, so no code can be given.
         let program = stand_in(
             "done",
             r#"[ "$1 $2" = "auth login" ] || exit 9
@@ -450,7 +417,6 @@ mod claude {
 
     #[test]
     fn cancel_ends_claudes_sign_in() {
-        // It waits for nothing but its end.
         let program = stand_in("wait", "exec tail -f /dev/null");
         let (send, mut heard) = unbounded();
         let mut session = start(Cli::Claude, &program, None, Runs::Unboxed, send).unwrap();
@@ -458,8 +424,6 @@ mod claude {
         assert_eq!(next(&mut heard), Some(Heard::Ended(Ended::Cancelled)));
     }
 
-    /// A Codex that never answers its sign-out is ended once SIGN_OUT_MOST passes, and the row
-    /// says it didn't sign out, never left Signing out (#4538).
     #[test]
     fn a_codex_that_never_answers_its_sign_out_is_ended() {
         let program = stand_in("silent-codex", "exec sleep 60");
@@ -479,8 +443,6 @@ mod claude {
     }
 }
 
-/// The row in each state, the same wherever it's shown: a sign-in that failed or ran out reads as
-/// signed out, never as signed in, and a failed Sign Out leaves it signed in.
 #[test]
 fn a_row_says_its_state_and_offers_what_comes_next() {
     use crate::agents::ready::Ready;
@@ -498,7 +460,6 @@ fn a_row_says_its_state_and_offers_what_comes_next() {
         row(codex, Ready::NotFound, None, Row::Idle),
         says("Not installed", Offer::Get)
     );
-    // Older than the browser runs (AP27): said before any thread starts, with its maker's page.
     assert_eq!(
         row(codex, Ready::NeedsUpdate, None, Row::Idle),
         says("Needs an update", Offer::Update)
@@ -520,7 +481,6 @@ fn a_row_says_its_state_and_offers_what_comes_next() {
     );
     let failed = row(codex, Ready::SignedOut, None, Row::Failed(None));
     assert_eq!(failed, says("The sign-in didn't finish", Offer::TryAgain));
-    // Claude Code's command asked for a code, which ilo never gives it.
     let code = row(Cli::Claude, Ready::SignedOut, None, Row::Failed(None));
     assert_eq!(code.line, "Run claude auth login in a terminal");
     assert_eq!(&code.line[code.command().unwrap()], CLAUDE_SIGN_IN);
@@ -529,7 +489,6 @@ fn a_row_says_its_state_and_offers_what_comes_next() {
     assert_eq!(not_out, says("Couldn't sign out", Offer::SignedIn));
     let out = row(codex, Ready::SignedIn, None, Row::SigningOut);
     assert_eq!(out, says("Signing out…", Offer::Nothing));
-    // Claude Code missing installs first (AS1–AS4); Codex, with no installer road yet, keeps Get.
     let claude = Cli::Claude;
     let missing = row(claude, Ready::NotFound, None, Row::Idle);
     assert_eq!(

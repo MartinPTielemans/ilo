@@ -1,5 +1,3 @@
-//! How long the zoom HUD stays, on a host that records what the HUD asks of its window.
-
 use std::cell::RefCell;
 
 use gpui::TestAppContext;
@@ -31,7 +29,6 @@ fn zoom(cx: &mut TestAppContext, tab: u64, percent: i32) {
     cx.run_until_parked();
 }
 
-/// Moves the clock on by `seconds` and returns what the HUD asked of the host meanwhile.
 fn after(cx: &mut TestAppContext, host: &Recorder, seconds: f32) -> Vec<String> {
     cx.executor()
         .advance_clock(Duration::from_secs_f32(seconds));
@@ -47,7 +44,6 @@ fn each_zoom_starts_its_time_again(cx: &mut TestAppContext) {
     assert!(after(cx, &host, 4.).is_empty());
     zoom(cx, 1, 80);
     assert_eq!(host.0.take(), ["show"]);
-    // The first would have left at 5 s.
     assert!(after(cx, &host, 4.9).is_empty());
     assert!(after(cx, &host, 0.1).is_empty());
     assert_eq!(after(cx, &host, LEAVE), ["hide"]);

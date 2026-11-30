@@ -1,6 +1,3 @@
-//! Off the Mac, the footer's menu control opens ilo's menu, what the Mac's menu bar holds under
-//! ilo's name, above itself, and each of its items does what the menu bar's does (#3148).
-
 use std::rc::Rc;
 
 use gpui::{
@@ -24,7 +21,6 @@ const TITLES: [&str; 7] = [
     concat!("Quit ", env!("PRODUCT_NAME")),
 ];
 
-/// A window with two Spaces, drawn with the menu control as off the Mac if `control`.
 fn window(
     cx: &mut TestAppContext,
     control: bool,
@@ -57,7 +53,6 @@ fn window(
     (shell, cx, host)
 }
 
-/// The menu control's plate's top left, as the footer places it after the Library button.
 fn plate(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Point<Pixels> {
     shell.read_with(cx, |shell, _| {
         let x = crate::shell::library::LIBRARY_BACK_INSET + LIBRARY_BUTTON;
@@ -66,7 +61,6 @@ fn plate(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Point<Pixels> {
     })
 }
 
-/// Clicks the middle of the menu control, as the user does.
 fn click_control(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let middle = plate(shell, cx) + point(px(NAV_SIZE / 2.), px(NAV_SIZE / 2.));
     cx.simulate_click(middle, Modifiers::none());
@@ -79,9 +73,6 @@ fn last_menu(host: &Recorder) -> Vec<String> {
     items.iter().map(|(title, _)| title.to_string()).collect()
 }
 
-/// A click opens the menu with Settings… first, its foot above the control's plate and its left
-/// edge on the plate's, so the control and the + stay in sight, and the control stays lit while
-/// it's up.
 #[gpui::test]
 fn the_menu_control_opens_ilos_menu_above_itself(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, true);
@@ -99,17 +90,12 @@ fn the_menu_control_opens_ilos_menu_above_itself(cx: &mut TestAppContext) {
     );
     assert!(shell.read_with(cx, |shell, _| shell.app_menu && shell.menu_open));
 
-    // Closed without a choice, as Esc or a click outside closes it, nothing runs and the
-    // control lets go.
     cx.update(|_, cx| host.dismiss(cx));
     cx.run_until_parked();
     assert!(host.app_asks.borrow().is_empty());
     assert!(shell.read_with(cx, |shell, _| !shell.app_menu && !shell.menu_open));
 }
 
-/// The menu opens on the click's release, not its press: it opens above the control, away from
-/// the pointer, so a release it saw after opening would read as a drag let go outside it and
-/// close it, as Windows' did.
 #[gpui::test]
 fn the_menu_control_opens_its_menu_on_the_release(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, true);
@@ -122,7 +108,6 @@ fn the_menu_control_opens_its_menu_on_the_release(cx: &mut TestAppContext) {
     assert_eq!(last_menu(&host), TITLES);
 }
 
-/// Each item does what the menu bar's does.
 #[gpui::test]
 fn each_of_the_menus_items_does_what_the_menu_bars_does(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, true);
@@ -141,7 +126,6 @@ fn each_of_the_menus_items_does_what_the_menu_bars_does(cx: &mut TestAppContext)
     );
 }
 
-/// On the Mac the menu bar holds ilo's menu, so the footer has no control.
 #[gpui::test]
 fn the_mac_has_no_menu_control(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, false);
@@ -149,7 +133,6 @@ fn the_mac_has_no_menu_control(cx: &mut TestAppContext) {
     assert!(host.menus.borrow().is_empty());
 }
 
-/// Focus ilo Menu as F10 from `from` runs it: the page's, or the UI's.
 fn focus_menu(shell: &Entity<Shell>, from: &str, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| shell.run(Command::FocusMenu, from, cx));
     cx.run_until_parked();
@@ -159,9 +142,6 @@ fn keyed(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| shell.keyed_menu.is_some())
 }
 
-/// Focus ilo Menu, F10 off the Mac, rings the menu control with the UI holding the keyboard, as
-/// Chrome's rings its menu button, and a screen reader says the control. Return, Space and Down
-/// each open its menu where a click does, the ring giving way to the menu (#4030).
 #[gpui::test]
 fn focus_menu_rings_the_control_and_its_keys_open_the_menu(cx: &mut TestAppContext) {
     for key in ["enter", "space", "down"] {
@@ -200,8 +180,6 @@ fn focus_menu_rings_the_control_and_its_keys_open_the_menu(cx: &mut TestAppConte
     }
 }
 
-/// Escape, or Focus ilo Menu again, gives the keyboard back where it was: to the page if F10 came
-/// from it, else the window keeps it. Up goes nowhere, and nothing opens.
 #[gpui::test]
 fn escape_or_focus_menu_again_gives_the_keyboard_back(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, true);
@@ -232,8 +210,6 @@ fn escape_or_focus_menu_again_gives_the_keyboard_back(cx: &mut TestAppContext) {
     assert!(host.menus.borrow().is_empty());
 }
 
-/// Focus Sidebar from the control moves the ring to the tab shown's row, and a press anywhere ends
-/// it, as it ends a row's.
 #[gpui::test]
 fn the_sidebars_ring_and_a_press_end_the_controls(cx: &mut TestAppContext) {
     let (shell, cx, _) = window(cx, true);
@@ -255,7 +231,6 @@ fn the_sidebars_ring_and_a_press_end_the_controls(cx: &mut TestAppContext) {
     assert!(!keyed(&shell, cx));
 }
 
-/// On the Mac the menu bar holds ilo's menu, so there's no control to ring.
 #[gpui::test]
 fn the_mac_has_no_control_to_ring(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx, false);
@@ -264,8 +239,6 @@ fn the_mac_has_no_control_to_ring(cx: &mut TestAppContext) {
     assert!(!host.take().contains(&"focus ui".to_owned()));
 }
 
-/// The command bar finds Focus ilo Menu by its name, by "keyboard" as it finds Focus Sidebar, and
-/// by "open menu", which a user looking for the menu types.
 #[test]
 fn the_bar_finds_focus_ilo_menu() {
     let name = concat!("Focus ", env!("APP_NAME"), " Menu");
@@ -279,9 +252,6 @@ fn the_bar_finds_focus_ilo_menu() {
     }
 }
 
-/// The menu's About, Hide and Quit are found by the product's name: the command bar finds About
-/// and Quit by it, and Settings › Shortcuts lists the three under it. Where the bundle's files keep
-/// another name, that one finds none of the three.
 #[test]
 fn about_hide_and_quit_are_found_by_the_products_name() {
     let product = crate::product::PRODUCT;

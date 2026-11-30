@@ -1,11 +1,6 @@
-//! A task the user stopped: the last line of its log says so, with the pages it held then. An
-//! outside agent's pages are refused to its client from then, on every connection and at every
-//! level, until the user hands them back on that line.
-
 use super::*;
 use crate::agents::task::ilo::{self, IloButton, IloKind, IloLine};
 
-/// ilo's lines of the task `key`'s conversation that say the user stopped it.
 pub(super) fn you_stopped(
     agents: &Entity<Agents>,
     key: &str,
@@ -19,7 +14,6 @@ pub(super) fn you_stopped(
         .collect()
 }
 
-/// The user's Stop on Claude Code's task `key`.
 pub(super) fn stop(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| {
         agents.task_action(key, TaskAction::Stop, cx)
@@ -27,8 +21,6 @@ pub(super) fn stop(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) 
     assert!(card(agents, key, cx).status.starts_with("Stopped"));
 }
 
-/// The user's Stop is the last line of an outside agent's session's log: that they stopped it,
-/// with how many pages it held then, said once, and with one thing to press, Hand Back.
 #[gpui::test]
 fn the_users_stop_is_the_last_line_of_a_sessions_log(cx: &mut TestAppContext) {
     let (agents, _, first) = lowered(Tier::Work, cx);
@@ -50,12 +42,10 @@ fn the_users_stop_is_the_last_line_of_a_sessions_log(cx: &mut TestAppContext) {
     assert_eq!(you_stopped(&agents, &first, cx).len(), 1);
 }
 
-/// A session that held no page when the user stopped it has the line with no count.
 #[gpui::test]
 fn a_stopped_session_with_no_page_counts_none(cx: &mut TestAppContext) {
     let (agents, browser) = at_work(cx);
     let first = cards(&agents, cx)[0].agent.to_string();
-    // Its page left its Space, as one the user moved to their own does.
     browser.tabs.borrow_mut().retain(|tab| tab.0 != 20);
     stop(&agents, &first, cx);
     let lines = you_stopped(&agents, &first, cx);
@@ -69,7 +59,6 @@ fn a_stopped_session_with_no_page_counts_none(cx: &mut TestAppContext) {
     );
 }
 
-/// `answer` was refused at once, in the one text a stopped task's calls get.
 #[track_caller]
 fn refused_as_stopped(answer: mpsc::Receiver<ToolResult>) {
     let refused = answer.try_recv().expect("the call wasn't answered at once");
@@ -77,7 +66,6 @@ fn refused_as_stopped(answer: mpsc::Receiver<ToolResult>) {
     assert_eq!(refused.text, STOPPED);
 }
 
-/// The log's refusals of Claude Code's calls as stopped, newest first, each by its action.
 fn refusals(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<String> {
     agents.read_with(cx, |agents, _| {
         (agents.activity("claude-code"))
@@ -87,7 +75,6 @@ fn refusals(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<String> {
     })
 }
 
-/// The log's entries of a stopped task's pages handed back, each by its site and its count.
 fn handed_back(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<(String, String)> {
     agents.read_with(cx, |agents, _| {
         (agents.activity("claude-code"))
@@ -97,14 +84,12 @@ fn handed_back(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<(String,
     })
 }
 
-/// The user's press of Hand Back on the stopped line of the task `key`.
 fn hand_back(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) {
     agents.update(cx, |agents, cx| {
         agents.task_action(key, TaskAction::PagesBack, cx)
     });
 }
 
-/// As if the stopped line of the task `key` had stood past its guard.
 fn stood(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) {
     agents.update(cx, |agents, _| {
         let session = (agents.task_mut(key)).and_then(|task| task.session.as_mut());
@@ -113,7 +98,6 @@ fn stood(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) {
     });
 }
 
-/// The pages of the task `key`'s session.
 fn rail(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) -> Vec<u64> {
     agents.read_with(cx, |agents, _| {
         let session = agents.task(key).and_then(|task| task.session.as_ref());
@@ -121,10 +105,6 @@ fn rail(agents: &Entity<Agents>, key: &str, cx: &mut TestAppContext) -> Vec<u64>
     })
 }
 
-/// After the user's Stop, the task's page is refused to its client on the connection it worked
-/// on and on a new one, with the task at Full access, whatever the tool: each in the one text,
-/// which holds neither the page's title nor its site. Nothing goes to the page, no task starts,
-/// the stopped task's log gets no line, and the activity log has each refusal.
 #[gpui::test]
 fn a_stopped_tasks_page_is_refused_on_every_connection_whatever_the_tool(cx: &mut TestAppContext) {
     let (agents, browser, first) = lowered(Tier::Full, cx);
@@ -142,7 +122,6 @@ fn a_stopped_tasks_page_is_refused_on_every_connection_whatever_the_tool(cx: &mu
     let (pages, tabs) = (browser.pages.borrow().len(), browser.tabs.borrow().len());
     let now = std::time::Instant::now;
 
-    // Where it worked: a call that names the page, and one that names none and so is on it.
     refused_as_stopped(coupon(&agents, (1, 4, 20), cx));
     refused_as_stopped(call_on(&agents, 1, 5, "snapshot", json!({}), now(), cx));
 
@@ -190,7 +169,6 @@ fn a_stopped_tasks_page_is_refused_on_every_connection_whatever_the_tool(cx: &mu
             cx,
         ));
     }
-    // Under every tool, the one check of a page says the same.
     let floor = agents.update(cx, |agents, cx| {
         agents.may_act("claude-code", 20, "click", cx)
     });
@@ -212,9 +190,6 @@ fn a_stopped_tasks_page_is_refused_on_every_connection_whatever_the_tool(cx: &mu
     assert_eq!(logged[0], "add_to_split");
 }
 
-/// A call that came before the Stop and isn't answered yet is the stopped task's, whatever it
-/// would open: an open_tab that waited its turn opens nothing and starts no task (#4209). It's
-/// told by when it came, not by its connection: the next call there opens its page, a new task's.
 #[gpui::test]
 fn an_open_that_came_before_the_stop_opens_nothing_and_starts_no_task(cx: &mut TestAppContext) {
     let (agents, browser, first) = lowered(Tier::Work, cx);
@@ -244,9 +219,6 @@ fn an_open_that_came_before_the_stop_opens_nothing_and_starts_no_task(cx: &mut T
     assert_eq!(rail(&agents, &second, cx), [30]);
 }
 
-/// The refusal's entry has a site only from a page of that client's own sessions: a call that came
-/// before the Stop and names a tab of the user's leaves an entry with none, where one on the
-/// stopped task's own page has its site, as a refusal's entry does.
 #[gpui::test]
 fn a_refused_calls_entry_has_no_site_from_a_tab_that_isnt_its_clients(cx: &mut TestAppContext) {
     let (agents, browser, first) = lowered(Tier::Work, cx);
@@ -280,8 +252,6 @@ fn a_refused_calls_entry_has_no_site_from_a_tab_that_isnt_its_clients(cx: &mut T
     assert_eq!(sites(cx), [own, String::new()]);
 }
 
-/// A stopped task that is dropped, as the Archive keeps only so many, closes its pages: the
-/// withholding goes with the task, and its client reaches none of the pages it held.
 #[gpui::test]
 fn a_dropped_stopped_tasks_pages_close(cx: &mut TestAppContext) {
     let (agents, browser, first) = lowered(Tier::Work, cx);
@@ -309,9 +279,6 @@ fn a_dropped_stopped_tasks_pages_close(cx: &mut TestAppContext) {
     assert_eq!(listed.text, tools::tab_list(&[], None, &[]));
 }
 
-/// On a new connection the stopped task's page isn't listed, and a call that names no tab never
-/// falls on it. A page that connection opens is a new task's, at the level the stopped one was
-/// left at, and that task holds none of the stopped task's pages.
 #[gpui::test]
 fn a_new_task_has_none_of_the_stopped_tasks_pages(cx: &mut TestAppContext) {
     let (agents, browser, first) = lowered(Tier::Look, cx);
@@ -364,8 +331,6 @@ fn a_new_task_has_none_of_the_stopped_tasks_pages(cx: &mut TestAppContext) {
     assert_eq!(ids, ["30"], "{tabs}");
 }
 
-/// What the user does with a stopped task's page gives nothing back: opening it in their own
-/// Space. Only the stopped line's own Hand Back does.
 #[gpui::test]
 fn the_users_own_open_gives_nothing_back(cx: &mut TestAppContext) {
     let (agents, _, first) = lowered(Tier::Work, cx);
@@ -384,11 +349,6 @@ fn the_users_own_open_gives_nothing_back(cx: &mut TestAppContext) {
     assert_eq!(cards(&agents, cx).len(), 1);
 }
 
-/// Hand Back on the stopped line is the way back, and the user's press alone: one that comes as
-/// the line does is ignored. Past that, the pages are the client's again, the line keeps its
-/// words and loses its button, and the log has one entry, with a count and no site. A task of
-/// that client's then takes the page at no more than the stopped task's level, and the user's
-/// Stop of that task withholds it again.
 #[gpui::test]
 fn hand_back_gives_a_stopped_tasks_pages_back_at_its_level(cx: &mut TestAppContext) {
     let (agents, browser, first) = lowered(Tier::Look, cx);
@@ -423,7 +383,6 @@ fn hand_back_gives_a_stopped_tasks_pages_back_at_its_level(cx: &mut TestAppConte
         [(String::new(), "1 page".to_string())]
     );
 
-    // Taken by the new connection's task, which is held to Look only from then.
     let pages = browser.pages.borrow().len();
     refused_as_look_only(coupon(&agents, (2, 5, 20), cx));
     answered(&agents, 5, cx);
@@ -435,13 +394,11 @@ fn hand_back_gives_a_stopped_tasks_pages_back_at_its_level(cx: &mut TestAppConte
     assert_eq!(tier(&agents, &second, cx), Tier::Look);
     assert_eq!(rail(&agents, &second, cx), [20]);
 
-    // Stop again is the way out again.
     stop(&agents, &second, cx);
     hello_on(&agents, "claude-code", 3, "claude-code", cx);
     refused_as_stopped(coupon(&agents, (3, 6, 20), cx));
 }
 
-/// The entry of the hand back says how many pages, as the stopped line does, or none (Z32).
 #[test]
 fn the_hand_backs_entry_counts_its_pages() {
     let title = |pages: usize| {
@@ -457,12 +414,6 @@ fn the_hand_backs_entry_counts_its_pages() {
     assert_eq!(title(3), "You handed it back · 3 pages");
 }
 
-/// A call that names no tool of the agent's, in the words an entry of the browser's own or of the
-/// user's has, is answered as no tool and leaves nothing that could read as theirs: no entry in
-/// the activity log, which Settings › Agents and a past thread list, and no step in the task's
-/// trace. So while the task works on its page, and once the user stopped it, when every call on
-/// that page has an entry by its tool's name. The name the activity log gave the assistant's own
-/// web search, before threads searched with the browser's, is one.
 #[gpui::test]
 fn a_call_by_an_entrys_name_is_no_tool_and_leaves_nothing(cx: &mut TestAppContext) {
     const NAMES: [&str; 10] = [
@@ -509,7 +460,6 @@ fn a_call_by_an_entrys_name_is_no_tool_and_leaves_nothing(cx: &mut TestAppContex
     }
     assert_eq!(left(cx), before, "a call by an entry's name left something");
 
-    // Nothing the log holds reads as a permission the browser refused a page.
     for (action, site, _) in &before.0 {
         assert!(!NAMES.contains(&action.as_str()), "{action}");
         assert_eq!(tools::permission_stopped(action, site), None);

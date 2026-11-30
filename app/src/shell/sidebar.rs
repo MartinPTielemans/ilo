@@ -1,7 +1,3 @@
-//! The sidebar's width, which its edge drags; hiding and showing it, and while it's
-//! hidden, its reveal over the page (docs/ux-spec.md › Sidebar reveal); its gradient in the
-//! Space's colour; and the marker for the selected tab's row scrolled out of the list.
-
 use std::time::Instant;
 use std::{rc::Rc, time::Duration};
 
@@ -22,43 +18,27 @@ use super::{
 };
 use crate::tokens::shell::{FOOTER_HEIGHT, PLUS_INSET};
 
-/// What the toast says when a tab opens with the sidebar hidden, Arc's words, and for how long,
-/// counted again each time it's asked for (Arc 1.171, measured by an outside reverse-engineering,
-/// *interim*, #1404). The Space toast takes the same time (ours).
 pub(super) const OPENED: &str = "New Tab Created";
 const OPENED_TIME: Duration = Duration::from_millis(4800);
 
-/// Settings › Tabs & Sidebar's "Show the hidden sidebar at the window's edge", on unless the user
-/// turned it off: a display to the left, or a scrollbar against that edge, can set it off by
-/// accident. ⌘S and ⌥ still bring the sidebar out. The user's preference: agents have no call to
-/// change it.
 #[derive(Clone, Copy)]
 pub struct SidebarEdge(pub bool);
 
 impl gpui::Global for SidebarEdge {}
 
-/// Whether the pointer at the window's edge brings the hidden sidebar out.
 pub fn edge_reveals(cx: &gpui::App) -> bool {
     cx.try_global::<SidebarEdge>().is_none_or(|edge| edge.0)
 }
 
-/// Settings › Tabs & Sidebar's Sidebar position, Right rather than the default Left (#2375): the
-/// sidebar, the window's buttons and the reveal go to the window's right, and what opens toward the
-/// page opens to their left. This device's, not synced: a laptop and a desk with a second screen
-/// can want different sides. Every window follows at once. The user's preference: agents have no
-/// call to change it.
 #[derive(Clone, Copy)]
 pub struct SidebarRight(pub bool);
 
 impl gpui::Global for SidebarRight {}
 
-/// Whether Sidebar position is Right.
 pub fn sidebar_right(cx: &gpui::App) -> bool {
     cx.try_global::<SidebarRight>().is_some_and(|right| right.0)
 }
 
-/// `x` across a window `width` wide, measured from the sidebar's side: itself on the left, from the
-/// right edge on the right. Its own inverse.
 pub(super) fn from_side(right: bool, width: f32, x: f32) -> f32 {
     match right {
         true => width - x,
@@ -66,10 +46,6 @@ pub(super) fn from_side(right: bool, width: f32, x: f32) -> f32 {
     }
 }
 
-/// Whether `x`, across a window `width` wide, is in the edge strip on the sidebar's side: its
-/// points from the window's edge in, as the core counts them (`InPageEdgeStrip`), so a point the
-/// core leaves the UI over a page is one the UI takes. Mirrored, `from_side` would take the right
-/// edge's point past the window and not its first one in (#4484).
 pub(super) fn at_edge(right: bool, width: f32, x: f32) -> bool {
     match right {
         true => (width - EDGE_STRIP..width).contains(&x),
@@ -77,7 +53,6 @@ pub(super) fn at_edge(right: bool, width: f32, x: f32) -> bool {
     }
 }
 
-/// `frame` in a window `width` wide, mirrored when the sidebar is on the right.
 pub(super) fn mirrored(right: bool, width: Pixels, frame: Bounds<Pixels>) -> Bounds<Pixels> {
     match right {
         true => Bounds::new(
@@ -89,24 +64,18 @@ pub(super) fn mirrored(right: bool, width: Pixels, frame: Bounds<Pixels>) -> Bou
 }
 
 impl Shell {
-    /// Whether this window's sidebar is on the right (`SidebarRight`). A Little ilo window has
-    /// none.
     pub(super) fn right(&self) -> bool {
         self.right
     }
 
-    /// `x` across the window from the sidebar's side (`from_side`).
     pub(super) fn from_side(&self, x: f32) -> f32 {
         from_side(self.right, f32::from(self.viewport.width), x)
     }
 
-    /// Whether `x` across the window is in the edge strip on the sidebar's side (`at_edge`).
     pub(super) fn at_edge(&self, x: f32) -> bool {
         at_edge(self.right, f32::from(self.viewport.width), x)
     }
 
-    /// Where the docked sidebar's column starts across the window: 0, or its width in from the
-    /// right edge.
     pub(super) fn column_x(&self) -> f32 {
         match self.right {
             true => f32::from(self.viewport.width) - self.width(),
@@ -114,14 +83,10 @@ impl Shell {
         }
     }
 
-    /// The docked sidebar's edge toward the page, across the window, where what it opens beside
-    /// it points from.
     pub(super) fn page_edge_x(&self) -> f32 {
         self.column_x() + if self.right { 0. } else { self.width() }
     }
 
-    /// Follows Sidebar position: the window lays itself out on the other side, and its host moves
-    /// the window's buttons and the reveal's edge.
     pub fn set_sidebar_right(&mut self, right: bool, cx: &mut Context<Self>) {
         let right = right && self.little.is_none();
         if right == self.right {
@@ -130,7 +95,6 @@ impl Shell {
         self.right = right;
         self.conceal_now(cx);
         self.browser.set_sidebar_right(right, cx);
-        // check.sh waits for this line.
         log!(
             "browser: sidebar on the {}",
             if right { "right" } else { "left" }
@@ -139,8 +103,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The docked sidebar's width as drawn: with the pointer while its edge is dragged, then on its
-    /// way to where it rests.
     pub(super) fn width(&self) -> f32 {
         if let Some((_, way)) = self.resize {
             return way.clamp(SIDEBAR_MIN, SIDEBAR_MAX).round();
@@ -153,17 +115,12 @@ impl Shell {
         })
     }
 
-    /// The sidebar's edge toward the page, which drags its width and puts it back on a
-    /// double-click: the docked sidebar's, or with `revealed`, the reveal's panel's, inside it.
-    /// Buttons keep their plates: beside the header's it's the gap past reload, beside the
-    /// footer's + the gap past that, and down the rows it takes 2 of their plates too.
     pub(super) fn sidebar_edge(
         &self,
         revealed: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let width = self.width();
-        // Toward the page widens it, so the arrows turn with the side.
         let (wider, narrower) = match self.right {
             true => (CursorStyle::ResizeLeft, CursorStyle::ResizeRight),
             false => (CursorStyle::ResizeRight, CursorStyle::ResizeLeft),
@@ -176,8 +133,6 @@ impl Shell {
         let resizing = self.resize.is_some();
         let shell = cx.weak_entity();
         let right = self.right;
-        // Across the browser window. The reveal's window is a strip at the sidebar's side, which
-        // widens while its edge is dragged.
         let across = move |shell: &Shell, x: Pixels, window: &Window| -> f32 {
             match revealed {
                 true => shell.from_reveal(x.into(), window.viewport_size().width.into()),
@@ -202,7 +157,6 @@ impl Shell {
                     }),
                 )
         };
-        // The reveal's panel is the edge's container there, from its own left.
         let left = match (revealed, self.right) {
             (false, true) => self.column_x(),
             (true, true) => 0.,
@@ -224,7 +178,6 @@ impl Shell {
                     .bottom_0()
                     .h(px(FOOTER_HEIGHT)),
             )
-            // The pointer's moves and release anywhere in the window, while the edge is dragged.
             .child(
                 canvas(
                     |_, _, _| {},
@@ -268,10 +221,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The pointer dragging the edge is at `x` across the window. Past half the narrowest width, as
-    /// AppKit's split view collapses a pane, the docked sidebar hides in one frame and keeps the
-    /// width it had (Arc). The reveal's panel, over a sidebar already hidden, stops at the
-    /// narrowest.
     pub(super) fn drag_edge(&mut self, x: f32, cx: &mut Context<Self>) {
         let Some((grab, _)) = self.resize else {
             return;
@@ -287,7 +236,6 @@ impl Shell {
         self.sidebar_hover(false, cx);
         self.recent_downloads_gone(cx);
         self.update_menus(cx);
-        // check.sh waits for this line, then reads where the page is.
         self.logged_once_laid.push("browser: sidebar hidden".into());
         cx.notify();
     }
@@ -296,17 +244,12 @@ impl Shell {
         if let Some((_, way)) = self.resize.take() {
             let width = way.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
             self.set_width(width, width, cx);
-            // The reveal's panel stayed out through the drag: from where the pointer is now, it
-            // goes as it would have.
             if self.sidebar_hidden {
                 self.pointer_at(self.reveal_x, cx);
             }
         }
     }
 
-    /// Makes the reveal's window as wide as its panel at rest needs: its edge, past which the page
-    /// takes clicks again, or while the edge is dragged, as far as it can go, or while the width
-    /// settles, the wider of the two ends.
     pub(super) fn size_reveal(&mut self, cx: &mut Context<Self>) {
         let wide = match (self.resize, self.width_motion) {
             (Some(_), _) => SIDEBAR_MAX,
@@ -320,26 +263,21 @@ impl Shell {
         }
     }
 
-    /// Settles the docked sidebar at `to` wide from `from`, and keeps the width for the next
-    /// launch.
     fn set_width(&mut self, from: f32, to: f32, cx: &mut Context<Self>) {
         let to = to.round();
         if to != self.sidebar_width {
             self.sidebar_width = to;
             self.browser.set_sidebar_width(to, cx);
-            // A done card's finding wraps to the width.
             self.place_cards(cx);
         }
         self.width_motion = (from != to).then(|| (from, crate::motion::start(cx)));
         if self.width_motion.is_none() {
-            // check.sh waits for these lines, then reads where the page is.
             self.logged_once_laid
                 .push(format!("browser: sidebar width {to}"));
         }
         cx.notify();
     }
 
-    /// How far the sidebar has moved since `start`, or None once it's there.
     pub(super) fn sidebar_progress(&self, start: Instant) -> Option<f32> {
         let t = start.elapsed().as_secs_f32();
         let time = if self.sidebar_hidden {
@@ -350,17 +288,13 @@ impl Shell {
         (t < time).then(|| 1. - (1. - t / time).powi(3))
     }
 
-    /// Hides the docked sidebar, or shows it, from wherever it is.
     pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
-        // A full-screen page has no sidebar to hide.
         if self.page_fullscreen {
             return;
         }
         if self.dock(cx) {
             return;
         }
-        // ⌘S hides the sidebar whatever it shows (#4414): the Library goes back in as it goes, and
-        // the sidebar comes back without it. Its glyph opens it again.
         if !self.sidebar_hidden {
             self.set_library(false, cx);
         }
@@ -373,14 +307,10 @@ impl Shell {
         cx.notify();
     }
 
-    /// Tabs › Reveal Tab in Sidebar: shows the hidden sidebar, opens the closed folders the tab
-    /// shown is in and scrolls the list to its row, once more after the folders open. It moves
-    /// only the user's view, so agents get none; they open folders with `bc_folder_set_open`.
     pub(super) fn reveal_tab(&mut self, cx: &mut Context<Self>) {
         self.reveal_row(self.selected, cx);
     }
 
-    /// Reveal Tab in Sidebar for `tab`, if the Space shown still has it.
     fn reveal_row(&mut self, tab: u64, cx: &mut Context<Self>) {
         let listed = |space: &&Space| space.pinned.contains(&tab) || space.today.contains(&tab);
         let Some(space) = self.shown_space().filter(listed) else {
@@ -401,8 +331,6 @@ impl Shell {
         self.scroll_to_row(tab);
     }
 
-    /// Tabs opened in the Space shown while the sidebar is hidden, whose rows aren't seen: a toast
-    /// says so, and its Show reveals the top one's row (Arc's release notes), as the Spaces' does.
     pub(super) fn toast_opened(&mut self, tabs: &[u64], cx: &mut Context<Self>) {
         let Some(&tab) = tabs.first().filter(|_| self.unseen_sidebar()) else {
             return;
@@ -419,16 +347,10 @@ impl Shell {
             .toast_button(&text, ("Show", "show"), show, OPENED_TIME, cx);
     }
 
-    /// Whether what's added to the sidebar goes unseen: it's hidden, its reveal isn't out, and the
-    /// window is the one in front, where the toast shows.
     fn unseen_sidebar(&self) -> bool {
         self.sidebar_hidden && !self.reveal_shown() && self.browser.in_front()
     }
 
-    /// Spaces made while the sidebar is hidden, as by an import or an agent, whose icons in the
-    /// switcher aren't seen: a toast says so, and its Show shows the first with the sidebar back
-    /// (Arc's release notes; the words are ours). The form's own Space brings the sidebar back
-    /// itself. Spaces made while the toast still tells of others are told of with them.
     pub(super) fn toast_spaces(&mut self, made: Vec<u64>, cx: &mut Context<Self>) {
         let form = self.form.as_ref().map(|form| form.space);
         let made: Vec<u64> = made
@@ -465,7 +387,6 @@ impl Shell {
             .toast_button(&text, ("Show", "show"), show, OPENED_TIME, cx);
     }
 
-    /// The Space toast's Show: the Space, if it's still there, with the sidebar back.
     fn show_made_space(&mut self, space: u64, cx: &mut Context<Self>) {
         if !self.spaces.iter().any(|each| each.id == space) {
             return;
@@ -476,23 +397,17 @@ impl Shell {
         self.show_space(space, cx);
     }
 
-    /// Whether the selected tab's row is scrolled wholly out past the list's top (true) or its
-    /// bottom (false), as the list was last drawn. None while any of it shows.
     fn selected_row_past(&self) -> Option<bool> {
         let Some(Row::Tab(row)) = self.selected_row() else {
             return None;
         };
         let top = *self.layout().get(&Slot::Tab(row))? + self.tiles_room() - self.fixed_head();
         let height = f32::from(self.list_scroll.bounds().size.height);
-        // Where the list will draw: GPUI clamps a wheel's move past either end in the layout
-        // after this, and a marker drawn from the unclamped offset would flash up and stay.
         let most = f32::from(self.list_scroll.max_offset().y);
         let scrolled = (-f32::from(self.list_scroll.offset().y)).clamp(0., most.max(0.));
         past(top, scrolled, height)
     }
 
-    /// While the selected tab's row is scrolled out of the list, a sliver of its plate at the
-    /// edge it's past, over the list, which a click scrolls back to it (Arc; the look is ours).
     pub(super) fn shown_marker(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let past = self.selected_row_past();
         let list = self.list_scroll.bounds();
@@ -507,7 +422,6 @@ impl Shell {
             (top, Bounds::new(origin, size(width, px(SHOWN_MARKER_HIT))))
         });
         if self.marker_drawn.replace(drawn) != drawn {
-            // check.sh waits for these lines, and clicks the marker where it says, in the window.
             match drawn {
                 Some((top, frame)) => log!(
                     "browser: shown tab marker {} at {} {} {} {}",
@@ -535,7 +449,6 @@ impl Shell {
             .h(px(SHOWN_MARKER_HIT))
             .flex()
             .flex_col()
-            // At the scrolled rows' edge, under the name row that stays put.
             .map(|marker| match top {
                 true => marker.top(px(self.fixed_head())),
                 false => marker.bottom_0().justify_end(),
@@ -552,23 +465,19 @@ impl Shell {
         Some(marker)
     }
 
-    /// Whether the window's own buttons show (`window_buttons_at`).
     pub(super) fn window_buttons_shown(&self) -> bool {
         self.window_buttons_drawn().window
     }
 
-    /// Whether the Library's panel draws the window's buttons, on its column.
     pub(super) fn library_buttons(&self) -> bool {
         self.window_buttons_drawn().library
     }
 
-    /// Whether the sidebar draws the window's buttons, receding with it under the Library.
     pub(super) fn sidebar_buttons(&self) -> bool {
         self.window_buttons_drawn().sidebar
     }
 
     fn window_buttons_drawn(&self) -> WindowButtons {
-        // A Little ilo window's are over its bar, where the window's own go.
         if self.little.is_some() {
             return WindowButtons {
                 window: true,
@@ -584,7 +493,6 @@ impl Shell {
         )
     }
 
-    /// Docks the sidebar the reveal has out, in one frame (Arc), and returns whether it was out.
     pub(super) fn dock(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.reveal_shown() {
             return false;
@@ -592,24 +500,19 @@ impl Shell {
         self.conceal_now(cx);
         self.sidebar_hidden = false;
         self.sidebar_motion = None;
-        // The pointer that kept the panel out is over the sidebar, so its tools stay as they were.
         self.sidebar_hover(true, cx);
         self.tools_on = true;
         self.tools_fade = None;
         self.update_menus(cx);
-        // check.sh waits for this line.
         log!("browser: sidebar shown");
         cx.notify();
         true
     }
 
-    /// Whether the reveal's panel is on screen, moving or not.
     pub fn reveal_shown(&self) -> bool {
         self.revealed || self.reveal_motion.is_some()
     }
 
-    /// How far out the reveal's panel is while it moves: 0 off the window, 1 at rest over the page
-    /// and past 1 as it overshoots. None once it's at rest.
     pub(super) fn reveal_step(&self) -> Option<f32> {
         let (from, start) = self.reveal_motion?;
         let t = start.elapsed().as_secs_f32();
@@ -625,9 +528,6 @@ impl Shell {
             .unwrap_or(if self.revealed { 1. } else { 0. })
     }
 
-    /// The Space the window's colour is of, and while the sidebar pages between two, the one
-    /// beside and how far the colour has gone to it, 0 to 1: a switch next door changes the
-    /// colour ahead of the slide, anything else with the pages.
     pub(super) fn colored_pages(&self) -> (u64, Option<(u64, f32)>) {
         let pages = self.pages();
         let (space, x) = pages[0];
@@ -644,8 +544,6 @@ impl Shell {
         (space, Some((beside, t)))
     }
 
-    /// The Space's colour, its tint to lay over the window's ground: while the sidebar pages
-    /// between two Spaces, it cross-fades from one's to the other's as the pages move.
     pub(super) fn space_color(&self) -> Hsla {
         let (space, beside) = self.colored_pages();
         let from = self.space_color_of(space);
@@ -664,8 +562,6 @@ impl Shell {
         .into()
     }
 
-    /// `space`'s colour, to lay flat over the window's ground: its tint, a private window's shade,
-    /// or nothing without a colour.
     pub(super) fn space_color_of(&self, space: u64) -> Rgba {
         if self.private {
             return Rgba {
@@ -678,8 +574,6 @@ impl Shell {
         self.palette_of(space).space_tint
     }
 
-    /// `space`'s tint over an opaque copy of its sidebar with corners of `radius`, such as the
-    /// panel the hidden sidebar comes out in and its card in the Library.
     pub(super) fn space_tint_layer(&self, space: u64, radius: f32) -> gpui::Div {
         div()
             .absolute()
@@ -688,21 +582,14 @@ impl Shell {
             .bg(self.palette_of(space).space_tint)
     }
 
-    /// The window's look, opaque: what covers the rows it passes over, and the find bar's colour.
     pub fn window_fill(&self) -> Hsla {
         Hsla::from(self.palette.underlay).blend(self.space_color())
     }
 
-    /// The colours the chrome draws with over the Space shown, for what floats over the page in
-    /// the window's colour: a toast, the zoom HUD, a password offer.
     pub fn palette(&self) -> crate::palette::Palette {
         self.palette
     }
 
-    /// The strip at the hidden sidebar's side of the window, over the card: the card reaches the
-    /// window's edge then, and what it holds that takes the pointer, as a task's conversation does,
-    /// would keep moves there from the root's listener. It takes them for `pointer_over` itself,
-    /// and is under Linux's resize bands, whose presses still resize the window.
     pub(super) fn reveal_edge(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         if !self.sidebar_hidden || self.page_fullscreen || self.little.is_some() {
             return None;
@@ -724,23 +611,15 @@ impl Shell {
         })
     }
 
-    /// The pointer moved to `at` over the browser window's own view, which has the strip at its
-    /// left edge while the sidebar is hidden: it brings the sidebar out once it has moved a few
-    /// points up or down in the strip, not as it comes in, so one flung at the edge leaves the
-    /// sidebar hidden (Arc 1.171). Back in the strip soon after leaving the window across it, it
-    /// has moved there, as a pointer kept in at a screen's edge would have (#3989).
     pub(super) fn pointer_over(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         let (x, y) = (f32::from(at.x), f32::from(at.y));
         let side = self.from_side(x);
         let mut back = false;
         if y < 0. {
-            // Above the window, as GPUI's (-1, -1) before each leave on Linux and Windows: its
-            // last move in the window says which way it went.
             self.left_by_last_move(cx);
         } else {
             let toward = self.reveal_heard.is_some_and(|(from, _)| side <= from);
             self.reveal_heard = Some((side, toward));
-            // Its first move back over the window is its return.
             let left = self.reveal_left.take();
             let now = cx.background_executor().now();
             back = left.is_some_and(|left| now.duration_since(left) <= REVEAL_BACK);
@@ -753,9 +632,6 @@ impl Shell {
         self.pointer_at(x, cx);
     }
 
-    /// The pointer left the browser window's own view, onto the page or another window, so a wait
-    /// at the edge ends as one the pointer passed. On Linux and Windows the page is Chromium's
-    /// window, whose moves the shell doesn't hear, so its leave is how the shell knows.
     pub(super) fn pointer_left(&mut self, cx: &mut Context<Self>) {
         self.left_by_last_move(cx);
         if !self.revealed {
@@ -764,28 +640,19 @@ impl Shell {
         }
     }
 
-    /// The pointer left the window's view. From the strip, a last move away from the edge took it
-    /// onto the page, which starts where the strip ends, and one toward the edge or along it took
-    /// it out across the edge. A first move in, with none heard before it to tell, counts as
-    /// neither: a pointer jumping onto the page and one jumping out look the same.
     fn left_by_last_move(&mut self, cx: &mut Context<Self>) {
         if self.reveal_heard.take().is_some_and(|(_, toward)| toward) {
             self.left_across_edge(cx);
         }
     }
 
-    /// The pointer left the window across its edge on the sidebar's side: from the strip, with the
-    /// sidebar still to reveal, it's when its return counts.
     fn left_across_edge(&mut self, cx: &mut Context<Self>) {
         if self.can_reveal() && !self.revealed && self.reveal_strip.is_some() {
-            // check.sh reads this line.
             log!("browser: reveal left across the edge");
             self.reveal_left = Some(cx.background_executor().now());
         }
     }
 
-    /// `x` across the reveal's window, `width` wide, as across the browser window, whose edge on the
-    /// sidebar's side the reveal's window is at.
     pub fn from_reveal(&self, x: f32, width: f32) -> f32 {
         match self.right {
             true => f32::from(self.viewport.width) - width + x,
@@ -793,17 +660,12 @@ impl Shell {
         }
     }
 
-    /// The pointer is at `x` in the browser window: kept at its edge on the sidebar's side, unless
-    /// Settings › Tabs & Sidebar has the edge off, it brings the hidden sidebar out over the page,
-    /// and more than the hold zone past the panel's edge, and off a row's hover card, it sends it
-    /// away, and the card with it. The hosts say the pointer has gone with an `x` past any window.
     pub fn pointer_at(&mut self, x: f32, cx: &mut Context<Self>) {
         self.reveal_x = x;
         if !self.can_reveal() {
             return;
         }
         let at_edge = self.at_edge(x);
-        // From the sidebar's side, gone staying gone.
         let x = match x < f32::MAX {
             true => self.from_side(x),
             false => x,
@@ -815,15 +677,9 @@ impl Shell {
             }
             self.revealed_by_option = false;
         }
-        // The edge is the strip a page reaching the window's side leaves to the UI, the resize
-        // edge's width (core/page_edge_strips.h). Past it, out of the window, the pointer has gone
-        // to another window or display.
         if !at_edge {
             self.reveal_wait = None;
             self.reveal_strip = None;
-            // A question or a chooser keeps it out until it's answered, the Cast card and its
-            // menu until they close.
-            // A drag of its edge keeps it out until it's let go.
             if x > held
                 && self.revealed
                 && self.resize.is_none()
@@ -841,10 +697,6 @@ impl Shell {
             && edge_reveals(cx)
             && self.is_key_window(cx)
         {
-            // Arc waits a moment, so a pointer passing the edge on its way to another window or
-            // display leaves the sidebar where it is. Only the key window's comes out, as Arc's:
-            // a window behind leaves its edge to the pointer on its way to the one in front.
-            // check.sh reads this line.
             log!("browser: reveal waits");
             self.reveal_wait = Some(cx.spawn(async move |shell, cx| {
                 cx.background_executor().timer(REVEAL_WAIT).await;
@@ -860,9 +712,6 @@ impl Shell {
         }
     }
 
-    /// ⌥ was pressed and let go alone: it brings the hidden sidebar out over the page wherever the
-    /// pointer is, and sends away the panel it brought out (Arc's release notes; ours: a tap, so
-    /// ⌥ held for a shortcut, a typed character or an ⌥-click never does).
     pub fn option_tapped(&mut self, cx: &mut Context<Self>) {
         if !self.browser.option_reveals_sidebar() {
             return;
@@ -878,21 +727,16 @@ impl Shell {
         }
     }
 
-    /// Whether this is the window the user last made key, which stays the one while the app is
-    /// behind another's.
     fn is_key_window(&self, cx: &Context<Self>) -> bool {
         super::commands::key_shell(cx).is_none_or(|key| key == cx.weak_entity())
     }
 
-    /// Whether the sidebar is hidden and still, so the reveal can bring it out.
     pub(super) fn can_reveal(&self) -> bool {
         let still = self.sidebar_motion.is_none() && self.library.is_none();
         self.sidebar_hidden && still && !self.page_fullscreen
     }
 
-    /// Starts the reveal's panel moving out over the page, or away, from wherever it is.
     pub(super) fn set_revealed(&mut self, revealed: bool, cx: &mut Context<Self>) {
-        // A Little ilo window has no sidebar to reveal.
         if revealed == self.revealed || (revealed && self.little.is_some()) {
             return;
         }
@@ -903,13 +747,11 @@ impl Shell {
             self.reveal_window = REVEAL_INSET + self.width() + REVEAL_OVERSHOOT;
             self.browser.show_reveal(self.reveal_window, cx);
         } else {
-            // The panel takes them away, and the pointer it had.
             self.recent_downloads_gone(cx);
         }
         cx.notify();
     }
 
-    /// Takes the reveal's panel off screen at once.
     pub(super) fn conceal_now(&mut self, cx: &mut Context<Self>) {
         if self.reveal_shown() {
             self.revealed = false;
@@ -920,8 +762,6 @@ impl Shell {
         }
     }
 
-    /// The pointer is over the docked sidebar, or not. A hidden one has no pointer over it, so
-    /// ⌘S bringing it back shows its tools only once the pointer comes over it.
     pub(super) fn sidebar_hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
         let hovered = hovered && !self.sidebar_hidden;
         if hovered != self.sidebar_hovered {
@@ -932,8 +772,6 @@ impl Shell {
     }
 }
 
-/// Which of the window's buttons are drawn: its own, or a copy in the Library's panel or in the
-/// sidebar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct WindowButtons {
     pub window: bool,
@@ -941,12 +779,6 @@ pub(super) struct WindowButtons {
     pub sidebar: bool,
 }
 
-/// Where the window's buttons are drawn, given whether the Library is `open` or on its way there
-/// and whether it's `moving`, whether its panel is `at_rest` where it opens, and whether the
-/// sidebar is `docked`. Its own show over the docked sidebar at rest and over the open Library, as
-/// in Arc. While the Library moves they show only once its panel is at rest, where the panel's
-/// copy was, so the swap can't be seen. The sidebar hides them as it goes, and they come back
-/// once it's in. Short of that, the sidebar's copy recedes with it and the panel's slides in.
 pub(super) fn window_buttons_at(
     open: bool,
     moving: bool,
@@ -965,9 +797,6 @@ pub(super) fn window_buttons_at(
     }
 }
 
-/// Whether a row `top` down the list is wholly past its top (true) or bottom (false), with the list
-/// scrolled `scrolled` and `height` of it showing. None while any of it shows, and before the
-/// list's first layout.
 fn past(top: f32, scrolled: f32, height: f32) -> Option<bool> {
     match () {
         _ if height <= 0. => None,
@@ -997,9 +826,6 @@ mod tests {
     };
     use crate::tokens::shell::{FOOTER_HEIGHT, PLUS_INSET, WINDOW_BUTTON_Y};
 
-    /// A Space made while the sidebar is hidden gets a toast whose Show shows it with the sidebar
-    /// back. Spaces made one after another are told of together. None for the window's first
-    /// Spaces, one ⌘Z brings back, the form's own, a window behind another, or the sidebar shown.
     #[gpui::test]
     fn a_space_made_with_the_sidebar_hidden_is_toasted(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[1], Folders::default());
@@ -1056,9 +882,6 @@ mod tests {
         );
     }
 
-    /// A tab opening while the sidebar is hidden gets a toast whose Show, as the Spaces' toast has,
-    /// brings the sidebar back at its row; tabs moving, or opening with the sidebar shown, get
-    /// none.
     #[gpui::test]
     fn a_tab_opened_with_the_sidebar_hidden_is_toasted(cx: &mut TestAppContext) {
         let (shell, host) = shell_with(cx, &[], &[1], Folders::default());
@@ -1092,9 +915,6 @@ mod tests {
         );
     }
 
-    /// ⌥ tapped alone brings the hidden sidebar out wherever the pointer is, which keeps it out
-    /// until it has come over the panel and left, or ⌥ is tapped again; the switch turns it off,
-    /// and with the sidebar docked it does nothing.
     #[gpui::test]
     fn option_tapped_brings_the_hidden_sidebar_out(cx: &mut TestAppContext) {
         use crate::shell::drag::detents::shell_with;
@@ -1111,7 +931,6 @@ mod tests {
         assert!(revealed(cx), "the pointer over the page sent it away");
         shell.update(cx, |shell, cx| shell.option_tapped(cx));
         assert!(!revealed(cx), "a second ⌥ didn't send it away");
-        // Out again, the pointer comes over it, and leaving it then sends it away.
         shell.update(cx, |shell, cx| {
             shell.reveal_motion = None;
             shell.option_tapped(cx);
@@ -1127,7 +946,6 @@ mod tests {
         assert!(!revealed(cx), "⌥ brought it out with the switch off");
     }
 
-    /// The reveal's window, which draws the shell's panel, as the app's does.
     struct Reveal(Entity<Shell>);
 
     impl Render for Reveal {
@@ -1137,8 +955,6 @@ mod tests {
         }
     }
 
-    /// The hidden reveal's small window, drawing after the browser window's, leaves the docked
-    /// list's scroll alone: a tab shown that fits in the browser window scrolls nothing.
     #[gpui::test]
     fn a_hidden_reveal_leaves_the_docked_list_unscrolled(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1160,7 +976,6 @@ mod tests {
             shell.set_space(1, cx);
         });
         cx.run_until_parked();
-        // Tab 4's row fits in the browser window but is past the bottom of the reveal's list.
         shell.update(cx, |shell, cx| {
             shell.set_tabs(
                 1,
@@ -1179,8 +994,6 @@ mod tests {
         );
     }
 
-    /// Draws the shell again, as the app's next frame does, by when the list's glide to a row has
-    /// landed.
     fn draw(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         shell.update(cx, |shell, cx| {
             shell.land_list_glide();
@@ -1189,9 +1002,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// A shortcut the page handed back hides the row under the pointer until it moves (#2133).
-    /// With the sidebar hidden, its panel's window hears that move: ⌘S from the page, then ⌥, and
-    /// the pointer over a row in the panel shows that row's hover.
     #[gpui::test]
     fn a_move_in_the_revealed_panel_shows_its_row_after_a_page_key(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1231,7 +1041,6 @@ mod tests {
             "⌥ left it in"
         );
         let mut panel = VisualTestContext::from_window(window.into(), cx.deref_mut());
-        // Down the panel until the pointer is on a tab's row.
         let mut hovered = None;
         for y in (0..600).step_by(8) {
             panel.simulate_mouse_move(point(px(100.), px(y as f32)), None, Modifiers::none());
@@ -1247,9 +1056,6 @@ mod tests {
         );
     }
 
-    /// The selected tab's row scrolled out past the list's bottom, and then its top, puts a sliver
-    /// of its plate at that edge, and a click on it scrolls the list back to the row, which takes
-    /// it away.
     #[gpui::test]
     fn a_marker_shows_where_the_selected_row_scrolled_out_is(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1269,7 +1075,6 @@ mod tests {
             shell.set_selected(69, cx);
         });
         draw(&shell, cx);
-        // Showing it scrolled the list to its row; the wheel takes the list back up.
         shell.update(cx, |shell, _| {
             shell.list_scroll.set_offset(point(px(0.), px(0.)))
         });
@@ -1293,7 +1098,6 @@ mod tests {
             scrolled < px(0.),
             "a click on the marker didn't scroll to the row"
         );
-        // The top row selected there, past the list's top.
         shell.update(cx, |shell, cx| shell.set_selected(10, cx));
         draw(&shell, cx);
         shell.update(cx, |shell, _| {
@@ -1307,9 +1111,6 @@ mod tests {
         );
     }
 
-    /// The wheel takes the list up, as favorites.sh's does: a marker comes only once the selected
-    /// row is wholly under the list's bottom, also for a move past the list's top, which GPUI
-    /// clamps only after the shell has drawn, and it stays through the rest of the scroll.
     #[gpui::test]
     fn the_wheel_brings_the_marker_only_for_a_row_wholly_scrolled_out(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1331,7 +1132,6 @@ mod tests {
             shell.set_selected(12, cx);
         });
         draw(&shell, cx);
-        // What the shell reads as it draws next, once the wheel has moved the list.
         let wheel = |cx: &mut VisualTestContext, dy: f32| {
             let past = cx.update(|window, cx| {
                 let event = ScrollWheelEvent {
@@ -1345,9 +1145,7 @@ mod tests {
             cx.run_until_parked();
             past
         };
-        // At the list's top the last row still shows its top: a move past it marks nothing.
         assert_eq!(wheel(cx, 50.), None, "a marker for a row that still shows");
-        // Shorter, the row is wholly under the list's bottom at its top.
         cx.simulate_resize(size(px(1000.), px(280.)));
         shell.update(cx, |shell, cx| shell.set_selected(12, cx));
         draw(&shell, cx);
@@ -1382,7 +1180,6 @@ mod tests {
         );
     }
 
-    /// Presses the sidebar's edge where it's drawn, and drags it to `to`, a list of x's.
     fn drag_edge(shell: &Entity<Shell>, cx: &mut TestAppContext, to: &[f32]) {
         shell.update(cx, |shell, cx| {
             let at = shell.width() - 3.;
@@ -1400,8 +1197,6 @@ mod tests {
         });
     }
 
-    /// The edge drags the width between Arc's limits and stops at them, and let go, the width is
-    /// where it stopped, with nothing left to settle.
     #[gpui::test]
     fn the_width_stops_at_arcs_limits(cx: &mut TestAppContext) {
         let (shell, _) = shell_with(cx, &[], &[1], Folders::default());
@@ -1412,7 +1207,6 @@ mod tests {
             (shell.sidebar_width, shell.width_motion.is_some())
         });
         assert_eq!((width, settling), (SIDEBAR_MAX, false));
-        // Short of hiding, the narrowest it goes is the limit.
         drag_edge(&shell, cx, &[SIDEBAR_MIN - 20.]);
         assert_eq!(shell.read_with(cx, |shell, _| shell.width()), SIDEBAR_MIN);
         shell.update(cx, |shell, cx| shell.let_go_edge(cx));
@@ -1422,8 +1216,6 @@ mod tests {
         );
     }
 
-    /// Dragged on past half the narrowest width, the sidebar hides at once and keeps the width it
-    /// had, which ⌘S brings back; letting go then changes nothing.
     #[gpui::test]
     fn dragged_past_its_narrowest_the_sidebar_hides(cx: &mut TestAppContext) {
         let (shell, _) = shell_with(cx, &[], &[1], Folders::default());
@@ -1440,7 +1232,6 @@ mod tests {
         assert_eq!((hidden, width), (true, SIDEBAR_WIDTH));
     }
 
-    /// A shell in a window 340 tall, showing a Space with `today` tabs, drawn.
     fn list_shell(
         today: Vec<u64>,
         cx: &mut TestAppContext,
@@ -1458,9 +1249,6 @@ mod tests {
         (shell, cx)
     }
 
-    /// Scrolled, the rows go under the Space's name row, which stays put over them as Arc 1.170's:
-    /// the scrolled part starts under it, and a right-click on it still shows the Space's menu, not
-    /// the menu of a row scrolled under it.
     #[gpui::test]
     fn the_rows_scroll_under_the_name_row(cx: &mut TestAppContext) {
         let host = Rc::new(Recorder::default());
@@ -1513,9 +1301,6 @@ mod tests {
         assert!(space_menu, "a right-click on the name row showed {menu:?}");
     }
 
-    /// Rows hidden under the list's foot bring its edge line, and the list scrolled all the way
-    /// takes it away, though the room after the last row is still under it: there the last row's
-    /// plate ends 121 above the foot, as Arc's.
     #[gpui::test]
     fn the_foot_edge_shows_only_while_rows_are_hidden_under_it(cx: &mut TestAppContext) {
         let (shell, cx) = list_shell((10..30).collect(), cx);
@@ -1547,14 +1332,11 @@ mod tests {
             (ends - 121.).abs() < 0.5,
             "the last row's plate ends {ends} above the foot"
         );
-        // Rows that all fit bring no edge at the foot.
         let (shell, cx) = list_shell(vec![10, 11], cx.deref_mut());
         let foot = shell.read_with(cx, |shell, _| shell.foot_edge.shown);
         assert!(!foot, "rows that fit brought the foot's edge");
     }
 
-    /// Wheel ticks of a fraction of a line, as Windows' are, scrolled down and back leave the list
-    /// a rounding error off its top, which is its top: the edge under the favorites goes.
     #[gpui::test]
     fn the_list_back_at_its_top_hides_its_edge_after_fractional_ticks(cx: &mut TestAppContext) {
         let (shell, cx) = list_shell((10..30).collect(), cx);
@@ -1583,8 +1365,6 @@ mod tests {
         assert!(!top, "the list {offset} off its top kept its edge");
     }
 
-    /// The list glides to the row of a tab shown under its foot, and a scroll of the user's on the
-    /// way ends the glide where the user has it.
     #[gpui::test]
     fn a_scroll_on_the_way_to_a_row_ends_the_glide(cx: &mut TestAppContext) {
         let (shell, cx) = list_shell((10..70).collect(), cx);
@@ -1611,8 +1391,6 @@ mod tests {
         );
     }
 
-    /// ⌘T's command bar, with the list scrolled down to its last row, scrolls it back up to the
-    /// New Tab row, which ends at the list's top, as Arc's.
     #[gpui::test]
     fn new_tab_scrolls_the_list_to_its_row(cx: &mut TestAppContext) {
         let (shell, cx) = list_shell((10..70).collect(), cx);
@@ -1627,8 +1405,6 @@ mod tests {
         assert_eq!(offset, top, "the New Tab row isn't at the list's top");
     }
 
-    /// With two windows, the pointer at the edge of the one behind leaves its sidebar hidden, and
-    /// at the key window's brings it out.
     #[gpui::test]
     fn only_the_key_windows_edge_reveals(cx: &mut TestAppContext) {
         let (behind, _) = shell_with(cx, &[], &[1], Default::default());
@@ -1654,8 +1430,6 @@ mod tests {
         );
     }
 
-    /// With Settings' edge switch off, the pointer moving along the edge leaves the hidden sidebar
-    /// hidden, and ⌘S still brings it back.
     #[gpui::test]
     fn off_the_edge_brings_nothing_out(cx: &mut TestAppContext) {
         let (shell, _) = shell_with(cx, &[], &[1], Default::default());
@@ -1683,9 +1457,6 @@ mod tests {
         );
     }
 
-    /// A pointer that jumps into the strip at the window's edge and stays leaves the sidebar
-    /// hidden, one moving only across it too, and moving a few points up or down in it brings the
-    /// sidebar out, as Arc 1.171's does.
     #[gpui::test]
     fn the_pointer_has_to_move_in_the_edge_to_reveal(cx: &mut TestAppContext) {
         let (shell, _) = shell_with(cx, &[], &[1], Default::default());
@@ -1711,7 +1482,6 @@ mod tests {
             to(&shell, 1., 304., cx),
             "a few points down the edge didn't bring it out"
         );
-        // Out of the strip and back, it's a new jump in.
         shell.update(cx, |shell, cx| {
             shell.set_revealed(false, cx);
             shell.reveal_motion = None;
@@ -1730,8 +1500,6 @@ mod tests {
         );
     }
 
-    /// The same as GPUI tells it, with the sidebar hidden: the window hears the pointer leave its
-    /// own view for the page's, whose moves it doesn't hear, so the wait at the edge ends.
     #[gpui::test]
     fn the_hidden_sidebars_window_hears_the_pointer_leave_for_the_page(cx: &mut TestAppContext) {
         let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(Rc::new(Recorder::default()), cx));
@@ -1759,8 +1527,6 @@ mod tests {
         );
     }
 
-    /// A pointer that moves down the edge and goes on onto the page, which on Linux and Windows
-    /// is a window the shell doesn't hear the pointer in, leaves the sidebar hidden.
     #[gpui::test]
     fn a_pointer_leaving_the_edge_for_the_page_leaves_the_sidebar_hidden(cx: &mut TestAppContext) {
         let (shell, _) = shell_with(cx, &[], &[1], Default::default());
@@ -1777,14 +1543,11 @@ mod tests {
         );
     }
 
-    /// The pointer moving to `x`, `y` over a window, after `wait`.
     fn move_to(shell: &Entity<Shell>, wait: u64, x: f32, y: f32, cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_millis(wait));
         shell.update(cx, |shell, cx| shell.pointer_over(point(px(x), px(y)), cx));
     }
 
-    /// The pointer leaving the window's own view, after `wait`, as GPUI tells it on Linux and
-    /// Windows: a move to (-1, -1), then the leave.
     fn leave(shell: &Entity<Shell>, wait: u64, cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_millis(wait));
         shell.update(cx, |shell, cx| {
@@ -1793,21 +1556,18 @@ mod tests {
         });
     }
 
-    /// Whether the sidebar is out once the reveal's wait is over.
     fn out_after_the_wait(shell: &Entity<Shell>, cx: &mut TestAppContext) -> bool {
         cx.executor().advance_clock(super::REVEAL_WAIT * 2);
         cx.run_until_parked();
         shell.read_with(cx, |shell, _| shell.revealed)
     }
 
-    /// A window with its sidebar hidden.
     fn hidden_sidebar(cx: &mut TestAppContext) -> Entity<Shell> {
         let (shell, _) = shell_with(cx, &[], &[1], Default::default());
         shell.update(cx, |shell, _| shell.sidebar_hidden = true);
         shell
     }
 
-    /// Puts the revealed sidebar away and the pointer over the page.
     fn put_away(shell: &Entity<Shell>, cx: &mut TestAppContext) {
         shell.update(cx, |shell, cx| {
             shell.set_revealed(false, cx);
@@ -1816,9 +1576,6 @@ mod tests {
         move_to(shell, 0, 400., 300., cx);
     }
 
-    /// A pointer flung at the edge of a window away from the screen's edge overshoots out of the
-    /// window and comes back to the edge without moving along it, which brings the sidebar out, as
-    /// a pointer the screen's edge stopped would have (#3989).
     #[gpui::test]
     fn a_pointer_back_at_the_edge_after_an_overshoot_reveals(cx: &mut TestAppContext) {
         let shell = hidden_sidebar(cx);
@@ -1830,7 +1587,6 @@ mod tests {
             out_after_the_wait(&shell, cx),
             "back at the edge after an overshoot, the pointer didn't bring the sidebar out"
         );
-        // The Mac tells the leave alone.
         put_away(&shell, cx);
         move_to(&shell, 16, 2., 300., cx);
         cx.executor().advance_clock(Duration::from_millis(16));
@@ -1842,9 +1598,6 @@ mod tests {
         );
     }
 
-    /// On Linux and Windows the page is a window the shell doesn't hear the pointer in, so it hears
-    /// a pointer coming from the page first in the strip: heard twice on its way to the edge before
-    /// it overshoots, its return brings the sidebar out.
     #[gpui::test]
     fn a_pointer_heard_only_at_the_edge_reveals_after_an_overshoot(cx: &mut TestAppContext) {
         let shell = hidden_sidebar(cx);
@@ -1860,8 +1613,6 @@ mod tests {
         );
     }
 
-    /// A pointer heard once in the strip before it leaves may have jumped onto the page as well as
-    /// out across the edge: its jump back to the edge has to move along it, as one from the page.
     #[gpui::test]
     fn a_pointer_heard_once_at_the_edge_has_to_move_along_it_after_leaving(
         cx: &mut TestAppContext,
@@ -1877,8 +1628,6 @@ mod tests {
         );
     }
 
-    /// A pointer brought slowly to the edge and stopped there reveals as it drifts along the edge,
-    /// as before, and as it drifts out across the edge and back.
     #[gpui::test]
     fn a_pointer_stopped_at_the_edge_reveals_as_it_drifts(cx: &mut TestAppContext) {
         let shell = hidden_sidebar(cx);
@@ -1907,8 +1656,6 @@ mod tests {
         );
     }
 
-    /// A pointer passing out of the window across the edge, on its way to another window or
-    /// display, brings nothing out.
     #[gpui::test]
     fn a_pointer_passing_out_across_the_edge_brings_nothing_out(cx: &mut TestAppContext) {
         let shell = hidden_sidebar(cx);
@@ -1923,8 +1670,6 @@ mod tests {
         assert!(shell.read_with(cx, |shell, _| shell.reveal_wait.is_none()));
     }
 
-    /// Back at the edge later than `REVEAL_BACK` after leaving, the pointer has come in afresh and
-    /// has to move along the edge.
     #[gpui::test]
     fn a_late_return_has_to_move_along_the_edge(cx: &mut TestAppContext) {
         let shell = hidden_sidebar(cx);
@@ -1943,8 +1688,6 @@ mod tests {
         );
     }
 
-    /// A pointer that leaves the window's view on a move away from the edge has gone onto the
-    /// page, which starts where the strip ends, so its return isn't one from past the edge.
     #[gpui::test]
     fn a_pointer_back_from_the_page_has_to_move_along_the_edge(cx: &mut TestAppContext) {
         let shell = hidden_sidebar(cx);
@@ -1958,8 +1701,6 @@ mod tests {
         );
     }
 
-    /// A return that counts and goes on in, past the strip, before the wait is out brings
-    /// nothing out: a pointer passing through the edge on its way in.
     #[gpui::test]
     fn a_return_passing_on_in_brings_nothing_out(cx: &mut TestAppContext) {
         let shell = hidden_sidebar(cx);
@@ -1974,8 +1715,6 @@ mod tests {
         );
     }
 
-    /// A pointer leaving across the edge while the sidebar shows, docked or revealed, leaves
-    /// nothing behind: hidden again, its return is a fresh one in.
     #[gpui::test]
     fn a_leave_with_the_sidebar_out_leaves_nothing_behind(cx: &mut TestAppContext) {
         let shell = hidden_sidebar(cx);
@@ -1991,7 +1730,6 @@ mod tests {
         );
         move_to(&shell, 16, 1., 304., cx);
         assert!(out_after_the_wait(&shell, cx), "the edge didn't reveal");
-        // Out now: a leave and return leave it out, and once it's away count for nothing.
         move_to(&shell, 16, 2., 310., cx);
         leave(&shell, 16, cx);
         move_to(&shell, 200, 1., 310., cx);
@@ -2007,9 +1745,6 @@ mod tests {
         );
     }
 
-    /// A press in the band at the window's edge, on Linux, resizes the window, the window manager
-    /// taking the pointer from the strip: back in it as the drag ends, the pointer has come in
-    /// afresh and the sidebar stays hidden.
     #[cfg(target_os = "linux")]
     #[gpui::test]
     fn a_pointer_back_from_a_band_drag_leaves_the_sidebar_hidden(cx: &mut TestAppContext) {
@@ -2045,7 +1780,6 @@ mod tests {
         );
     }
 
-    /// A window showing Today tabs 11 and 12, 12 selected, drawn.
     fn edge_window<'a>(
         cx: &'a mut TestAppContext,
     ) -> (Entity<Shell>, Rc<Recorder>, &'a mut VisualTestContext) {
@@ -2071,7 +1805,6 @@ mod tests {
         (shell, host, cx)
     }
 
-    /// Whether a press at `x`, `y` across the window takes the sidebar's edge, let go at once.
     fn takes_edge(shell: &Entity<Shell>, cx: &mut VisualTestContext, x: f32, y: f32) -> bool {
         let at = point(px(x), px(y));
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
@@ -2081,8 +1814,6 @@ mod tests {
         took
     }
 
-    /// The edge is 10 wide down the rows, the margin right of them and 2 of their plates: a press
-    /// 9 in on a row drags it rather than selecting the tab, and one 11 in selects it.
     #[gpui::test]
     fn the_edge_takes_10_of_a_rows_side(cx: &mut TestAppContext) {
         let (shell, host, cx) = edge_window(cx);
@@ -2107,8 +1838,6 @@ mod tests {
         );
     }
 
-    /// The header's buttons and the footer's Space button keep their plates: beside reload the edge
-    /// is the 10 past it, and beside the Space button what's past its plate.
     #[gpui::test]
     fn the_edge_leaves_the_buttons_their_plates(cx: &mut TestAppContext) {
         let (shell, _, cx) = edge_window(cx);
@@ -2130,8 +1859,6 @@ mod tests {
         ));
     }
 
-    /// A drag from the edge that ends over a row's close button, the sidebar stopped at its
-    /// narrowest, closes nothing.
     #[gpui::test]
     fn a_drag_from_the_edge_let_go_over_a_close_button_closes_nothing(cx: &mut TestAppContext) {
         let (shell, host, cx) = edge_window(cx);
@@ -2141,7 +1868,6 @@ mod tests {
             MouseButton::Left,
             Modifiers::none(),
         );
-        // 24 in from the narrowest sidebar's edge, inside the close button, 13 to 39 in.
         let over_close = point(px(SIDEBAR_MIN - 24.), px(y));
         cx.simulate_mouse_move(over_close, Some(MouseButton::Left), Modifiers::none());
         host.take();
@@ -2157,7 +1883,6 @@ mod tests {
         );
     }
 
-    /// On the right the edge is the sidebar's left 10, mirrored.
     #[gpui::test]
     fn on_the_right_the_edge_is_the_sidebars_left_10(cx: &mut TestAppContext) {
         let (shell, host, cx) = edge_window(cx);
@@ -2179,8 +1904,6 @@ mod tests {
         assert!(host.take().contains(&"select 11".to_string()));
     }
 
-    /// The reveal's panel out over the page as the window's edge brings it, in a window of its own
-    /// at the browser window's left, with Today tabs 2 and 3, and that window's context.
     fn revealed_window<'a>(
         cx: &'a mut TestAppContext,
     ) -> (Entity<Shell>, &'a mut VisualTestContext, VisualTestContext) {
@@ -2214,7 +1937,6 @@ mod tests {
             shell.run_for_page(super::super::Command::ToggleSidebar, cx);
             shell.sidebar_motion = None;
             shell.option_tapped(cx);
-            // Out as the window's edge brings it, which the pointer's leaving sends away.
             shell.revealed_by_option = false;
             shell.reveal_motion = None;
             cx.notify();
@@ -2224,10 +1946,6 @@ mod tests {
         (shell, cx, panel)
     }
 
-    /// The reveal's panel has the edge too, inside its own: a drag sizes the panel and the one
-    /// width the docked sidebar keeps, stops at the narrowest rather than hiding anything, and
-    /// moves the page not at all. Through the drag the panel stays out wherever the pointer goes,
-    /// over the page or out of the window; let go, it goes from where the pointer is then.
     #[gpui::test]
     fn the_revealed_panels_edge_drags_the_width_and_keeps_it_out(cx: &mut TestAppContext) {
         let (shell, cx, mut panel) = revealed_window(cx);
@@ -2264,7 +1982,6 @@ mod tests {
             shell.read_with(&panel, |shell, _| shell.width()),
             SIDEBAR_WIDTH + 100.
         );
-        // Over the page, and then out of the window, the button still down.
         shell.update(&mut panel, |shell, cx| {
             shell.pointer_at(900., cx);
             shell.pointer_at(f32::MAX, cx);
@@ -2292,7 +2009,6 @@ mod tests {
         );
         assert!(!moving, "the panel's drag told the core the page moves");
         assert_eq!(card, page, "the panel's drag moved the page");
-        // Let go with the pointer last heard out of the window, it goes.
         panel.simulate_mouse_up(
             point(px(20.), px(300.)),
             MouseButton::Left,
@@ -2308,8 +2024,6 @@ mod tests {
         assert!(!out, "let go with the pointer gone, the panel stayed");
     }
 
-    /// Let go with the pointer still over it, the panel stays out, and its window ends at its edge
-    /// again.
     #[gpui::test]
     fn let_go_over_the_panel_it_stays_out(cx: &mut TestAppContext) {
         let (shell, _, mut panel) = revealed_window(cx);

@@ -1,12 +1,3 @@
-//! The popover that picks a Space's icon, Arc's: it hangs under the Space's name, its arrow at the
-//! icon, with Icon at its top, and a trash button after it once there's an icon to remove, and
-//! under them the glyphs (docs/ux-spec.md › Spaces › Icon). A Space's mark is a glyph only, so it
-//! offers no emoji (#4400). A tab's hangs the same way from its favicon, and a folder's from its
-//! folder, each with the Emoji tab only, a search and a grid of emoji, as their icons are emoji.
-//! GPUI can't draw over the page's native view, so it's a window of its own that the host shows
-//! over the browser window, as its child, with the keyboard, translucent over a blur in the shape
-//! drawn here. What it asks of its window goes through `Host`.
-
 use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc};
 
 use gpui::{
@@ -39,7 +30,6 @@ use crate::tokens::icon_picker::ARROW;
 use crate::tokens::icon_picker::ARROW_X;
 use crate::tokens::icon_picker::CARD;
 pub use crate::tokens::icon_picker::WIDTH;
-/// The arrow's tip in the window, which the picker grows in from as it opens.
 pub const ARROW_TIP: (f32, f32) = (ARROW_X, 0.);
 use crate::tokens::icon_picker::ARROW_FOOT_RADIUS;
 use crate::tokens::icon_picker::ARROW_TIP_RADIUS;
@@ -54,7 +44,6 @@ use crate::tokens::icon_picker::SEGMENTS_RADIUS;
 use crate::tokens::icon_picker::SEGMENTS_TOP;
 use crate::tokens::icon_picker::TRASH_GAP;
 use crate::tokens::icon_picker::TRASH_GLYPH;
-/// The glyphs, eight to a row on a 31 pt pitch, the first 12.25 in and 47.75 under the card's top.
 const COLUMNS: usize = 8;
 use crate::tokens::icon_picker::CARET;
 use crate::tokens::icon_picker::CHOSEN;
@@ -68,19 +57,10 @@ use crate::tokens::icon_picker::PLATE;
 use crate::tokens::icon_picker::PLATE_RADIUS;
 use crate::tokens::text;
 
-/// What the picker asks of its window.
 pub trait Host {
-    /// Shows the picker's window with its top left at `left`, `top` in browser window `window`,
-    /// the one that asked for it, with the keyboard.
     fn show(&self, window: u64, left: f32, top: f32);
-    /// Hides it, and the browser window gets the keyboard back.
     fn hide(&self);
-    /// The emoji picked last have changed: `recents` is what `Recents::to_text` makes of them, for
-    /// the host to keep and give `open` again after a relaunch.
     fn keep_recents(&self, recents: &str);
-    /// Whether the system's emoji font draws `emoji` as the one emoji it is. A system older than
-    /// the list draws a newer emoji as a missing glyph and a newer sequence as its parts, so the
-    /// grid leaves those out. A platform with no way to ask offers everything.
     fn draws(&self, _emoji: &str) -> bool {
         true
     }
@@ -92,7 +72,6 @@ pub enum Tab {
     Icon,
 }
 
-/// What the picker picks an icon for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Subject {
     Space(u64),
@@ -101,7 +80,6 @@ pub enum Subject {
 }
 
 impl Subject {
-    /// What an assistive app calls the picker.
     fn picker_name(self) -> &'static str {
         match self {
             Subject::Space(_) => "Space Icon",
@@ -110,8 +88,6 @@ impl Subject {
         }
     }
 
-    /// The tabs it offers: a tab's custom icon takes the favicon's place, and a folder's the
-    /// folder's, so each is a character the row draws, and a Space's mark is a glyph only.
     fn tabs(self) -> &'static [Tab] {
         match self {
             Subject::Space(_) => &[Tab::Icon],
@@ -121,7 +97,6 @@ impl Subject {
 }
 
 impl std::fmt::Display for Subject {
-    /// As check.sh reads it: a Space is its id, a tab "tab" and its id, a folder "folder" and its.
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Subject::Space(space) => write!(f, "{space}"),
@@ -131,7 +106,6 @@ impl std::fmt::Display for Subject {
     }
 }
 
-/// The icon a Space is to have: what the core keeps, `""` for none.
 pub type Picked = Rc<dyn Fn(&str, &mut App)>;
 
 struct Picking {
@@ -139,25 +113,17 @@ struct Picking {
     icon: SharedString,
     tab: Tab,
     picked: Picked,
-    /// What the Emoji tab lists for what's in its search, and the one on the plate, which ↩ picks.
     query: String,
     grid: Grid,
     selected: Option<usize>,
-    /// Whether the six skin tones are out along the search.
     tones: bool,
-    /// Whether it has drawn on screen since it was shown, before which a click finds nothing.
     drawn: bool,
-    /// Where its controls were drawn since it was shown or the tones came out or went in.
     placed: Placed,
     _edit: Option<Subscription>,
 }
 
-/// Each control's centre in the picker's window, by its name.
 type Placed = Rc<RefCell<HashMap<String, (i32, i32)>>>;
 
-/// Logs where the control `name` is drawn, its centre in the picker's window, as "browser: icon
-/// picker `name` at x y", each time it's drawn somewhere new since `placed` was cleared, for
-/// check.sh to click it there whatever the picker's layout.
 fn placed(placed: &Placed, name: String) -> impl IntoElement + use<> {
     let placed = placed.clone();
     gpui::canvas(
@@ -169,7 +135,6 @@ fn placed(placed: &Placed, name: String) -> impl IntoElement + use<> {
                 f32::from(centre.y).round() as i32,
             );
             if placed.borrow_mut().insert(name.clone(), at) != Some(at) {
-                // check.sh reads this line.
                 log!("browser: icon picker {name} at {} {}", at.0, at.1);
             }
         },
@@ -181,14 +146,11 @@ fn placed(placed: &Placed, name: String) -> impl IntoElement + use<> {
 pub struct IconPicker {
     host: Rc<dyn Host>,
     focus: FocusHandle,
-    /// The Emoji tab's search.
     search: Entity<TextInput>,
     scroll: UniformListScrollHandle,
     recents: Recents,
-    /// The emoji the system draws, asked of the host when the Emoji tab first shows, once a launch.
     drawable: Option<Drawable>,
     picking: Option<Picking>,
-    /// An assistive app asks for the tree, so the picker names what it draws.
     a11y: bool,
 }
 
@@ -196,8 +158,6 @@ struct IconPickerWindow(WindowHandle<IconPicker>);
 
 impl Global for IconPickerWindow {}
 
-/// Opens the picker's window, hidden, for `host` to show over the browser window, ahead of time as
-/// the command bar's is. `recents` are the emoji picked before.
 pub fn open(
     host: Rc<dyn Host>,
     recents: Recents,
@@ -207,7 +167,6 @@ pub fn open(
     open_at(host, recents, bounds, false, cx)
 }
 
-/// Opens the picker's window at `bounds`, shown if `show`, which the preview does.
 pub fn open_at(
     host: Rc<dyn Host>,
     recents: Recents,
@@ -223,7 +182,6 @@ pub fn open_at(
     ]);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        // The preview's has none, so it hasn't the window buttons the host's takes off.
         titlebar: (!show).then_some(TitlebarOptions {
             title: None,
             appears_transparent: true,
@@ -235,13 +193,11 @@ pub fn open_at(
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        // The card's shape is drawn, so the window around it is clear.
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
     let window = cx.open_window(options, |_, cx| {
         let search = cx.new(|cx| {
-            // The card is dark in every look, so the field's colours are the card's own.
             TextInput::new("Search", cx).follows(|_| Colors {
                 placeholder: rgba(HINT).into(),
                 caret: Some(rgb(CARET).into()),
@@ -271,8 +227,6 @@ pub fn open_at(
     }
 }
 
-/// The card's corners, from the window's top left, clockwise from the arrow's tip, each with the
-/// radius it's rounded by, for the host's blur and shadow and for the drawing here.
 pub fn corners() -> [(f32, f32, f32); 6] {
     [
         (ARROW_X, 0., ARROW_TIP_RADIUS),
@@ -284,10 +238,6 @@ pub fn corners() -> [(f32, f32, f32); 6] {
     ]
 }
 
-/// Shows the picker for `subject`, which has `icon`, its arrow at `anchor`, the middle of the
-/// icon's slot in browser window `over`, with its segment in the Space's accent. A Space whose
-/// icon is an emoji, kept from before marks were glyphs only, opens with no glyph chosen. `picked`
-/// gets the icon the user picks. A context menu in a window behind another asks for it there.
 pub fn show(
     over: u64,
     subject: Subject,
@@ -303,7 +253,6 @@ pub fn show(
     window
         .update(cx, |picker, window, cx| {
             let tab = subject.tabs()[0];
-            // check.sh reads this line.
             log!("browser: icon picker for {subject} on {}", tab.name());
             picker.picking = Some(Picking {
                 subject,
@@ -327,14 +276,10 @@ pub fn show(
         .ok();
 }
 
-/// The picker, for the window it hangs over to watch whether it still shows.
 pub fn entity(cx: &App) -> Option<Entity<IconPicker>> {
     cx.try_global::<IconPickerWindow>()?.0.entity(cx).ok()
 }
 
-/// The user left the picker without picking, such as with a click outside it.
-/// The Space it edits is going from under it, as a swipe turns the page: it closes as Esc closes
-/// it, where `dismissed` hears of a close the host has made.
 pub fn leave(cx: &mut App) {
     if let Some(window) = cx.try_global::<IconPickerWindow>().map(|picker| picker.0) {
         window
@@ -354,13 +299,10 @@ pub fn dismissed(cx: &mut App) {
     }
 }
 
-/// Whether the picker shows, for a click on the icon it points at to close it rather than open it
-/// again.
 pub fn is_open(cx: &App) -> bool {
     open_for(cx).is_some()
 }
 
-/// Whether the user types in the picker's search.
 pub fn typing(cx: &mut App) -> bool {
     let Some(picker) = cx.try_global::<IconPickerWindow>().map(|picker| picker.0) else {
         return false;
@@ -370,7 +312,6 @@ pub fn typing(cx: &mut App) -> bool {
             .unwrap_or(false)
 }
 
-/// What the picker shows for, if it shows.
 pub fn open_for(cx: &App) -> Option<Subject> {
     let picker = cx.try_global::<IconPickerWindow>()?.0.read(cx).ok()?;
     picker.picking.as_ref().map(|picking| picking.subject)
@@ -399,8 +340,6 @@ impl IconPicker {
             cx.notify();
             return;
         }
-        // The whole list, with the Space's emoji on the plate and in view. The table is static, so
-        // this is the work of a pass over it, and only when this tab shows.
         picking.query.clear();
         let host = &self.host;
         let drawable = self
@@ -423,8 +362,6 @@ impl IconPicker {
         cx.notify();
     }
 
-    /// The search has `text` in it: the list narrows to what matches, the first of which takes the
-    /// plate for ↩, and an empty search brings the whole list back at the Space's emoji.
     fn searched(&mut self, text: &str, cx: &mut Context<Self>) {
         let Some(picking) = &mut self.picking else {
             return;
@@ -432,7 +369,6 @@ impl IconPicker {
         if picking.tab != Tab::Emoji || picking.query == text {
             return;
         }
-        // Asked for when the tab showed, which any search follows.
         if self.drawable.is_none() {
             return;
         }
@@ -440,7 +376,6 @@ impl IconPicker {
         self.regrid(cx);
     }
 
-    /// Lists the emoji again for the search, as when it changes.
     fn regrid(&mut self, cx: &mut Context<Self>) {
         let (Some(picking), Some(drawable)) = (&mut self.picking, &self.drawable) else {
             return;
@@ -469,8 +404,6 @@ impl IconPicker {
         }
     }
 
-    /// Moves the plate `across` items or `down` rows, and into view. Whether there was a list to
-    /// move in.
     fn go(&mut self, across: isize, down: isize, cx: &mut Context<Self>) -> bool {
         let Some(picking) = self
             .picking
@@ -496,7 +429,6 @@ impl IconPicker {
         self.go(0, 1, cx);
     }
 
-    /// ← and → move the caret in a search that has something in it, else the plate.
     fn left(&mut self, _: &text_input::Left, _: &mut Window, cx: &mut Context<Self>) {
         if self.search.read(cx).text().is_empty() && self.go(-1, 0, cx) {
             cx.stop_propagation();
@@ -509,7 +441,6 @@ impl IconPicker {
         }
     }
 
-    /// Shows the grid's emoji in `tone`, and keeps it with the recents for the next time.
     fn pick_tone(&mut self, tone: SkinTone, cx: &mut Context<Self>) {
         let Some(picking) = &mut self.picking else {
             return;
@@ -528,7 +459,6 @@ impl IconPicker {
         cx.notify();
     }
 
-    /// The tone button at the search's right end, or the six tones along it once it's clicked.
     fn tone_button(&self, picking: &Picking, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let a11y = self.a11y;
         let plate = |id: (&'static str, usize), tone: SkinTone| {
@@ -580,7 +510,6 @@ impl IconPicker {
                     picking.placed.borrow_mut().clear();
                     cx.notify();
                 }
-                // The picker takes the keyboard on the press, and typing goes on in the search.
                 window.focus(&picker.search.focus_handle(cx), cx);
             }))
         });
@@ -595,7 +524,6 @@ impl IconPicker {
             .children(button)
     }
 
-    /// Gives the Space the emoji at `item` in the list, and puts it first among the recents.
     fn pick_emoji(&mut self, item: usize, cx: &mut Context<Self>) {
         let Some(emoji) = self
             .picking
@@ -610,7 +538,6 @@ impl IconPicker {
         self.pick(emoji, cx);
     }
 
-    /// Gives the Space `icon`, `""` for none, if it hasn't it already, and closes.
     fn pick(&mut self, icon: &str, cx: &mut Context<Self>) {
         let Some(picking) = self.picking.take() else {
             return;
@@ -622,19 +549,15 @@ impl IconPicker {
         cx.notify();
     }
 
-    /// Esc closes the picker, unless it was an input method's, composing in the search
-    /// (dismissal's rule).
     fn dismiss(&mut self, _: &Dismiss, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(close) = Close::escape_from([&self.search.clone()], cx) {
             self.close(close, cx);
         }
     }
 
-    /// Closes the picker for `close`, hiding it unless the host already has, as the user left it.
     fn close(&mut self, close: Close, cx: &mut Context<Self>) {
         if self.picking.take().is_some() {
             if !matches!(close.why, Why::PressOutside | Why::WindowLeft) {
-                // check.sh reads this line.
                 log!("browser: icon picker dismissed");
                 self.host.hide();
             }
@@ -642,8 +565,6 @@ impl IconPicker {
         }
     }
 
-    /// ↩ on the Emoji tab picks the emoji on the plate, unless it was an input method's,
-    /// composing in the search.
     fn keep(&mut self, _: &Keep, _: &mut Window, cx: &mut Context<Self>) {
         let Some(picking) = self
             .picking
@@ -661,8 +582,6 @@ impl IconPicker {
         }
     }
 
-    /// The one kind of icon it picks, Icon for a Space and Emoji for a tab or a folder, as a chosen
-    /// segment, and the trash button after it if there's an icon to remove.
     fn top(&self, picking: &Picking, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let a11y = self.a11y;
         let label = match picking.tab {
@@ -687,7 +606,6 @@ impl IconPicker {
             .bg(fill)
             .text_color(ink)
             .child(label);
-        // A Space draws no emoji, so one kept from before is no icon to take away there.
         let shows = match picking.subject {
             Subject::Space(_) => space_icon::has_glyph(&picking.icon),
             _ => has_icon(&picking.icon),
@@ -738,7 +656,6 @@ impl IconPicker {
             .children(trash)
     }
 
-    /// The glyphs, the Space's on a plate.
     fn glyphs(&self, picking: &Picking, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let chosen = match SpaceIcon::parse(&picking.icon) {
             SpaceIcon::Glyph(index) => Some(index),
@@ -770,8 +687,6 @@ impl IconPicker {
             .children(cells)
     }
 
-    /// The search, and under it the emoji in rows that scroll, of which only those in view are laid
-    /// out.
     fn emoji_grid(&self, picking: &Picking, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let list = if picking.grid.items.is_empty() {
             div()
@@ -827,7 +742,6 @@ impl IconPicker {
                     .bottom(px(emoji::LIST_BOTTOM))
                     .child(list),
             )
-            // A click anywhere else on the tab keeps the keyboard in the search.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|picker, _, window, cx| {
@@ -836,7 +750,6 @@ impl IconPicker {
             )
     }
 
-    /// The list's rows `rows` as the emoji tab shows them: a header, or up to eight emoji.
     fn emoji_rows(&self, rows: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(picking) = &self.picking else {
             return Vec::new();
@@ -860,7 +773,6 @@ impl IconPicker {
                         let emoji = picking.grid.items[item].as_str();
                         let glyph = div().text_size(px(emoji::EMOJI_SIZE)).child(emoji);
                         let selected = picking.selected == Some(item);
-                        // The system says an emoji by its name, as its own picker does.
                         cell(("emoji", item), selected, glyph)
                             .when(self.a11y, |cell| {
                                 cell.role(Role::ListBoxOption)
@@ -877,7 +789,6 @@ impl IconPicker {
     }
 }
 
-/// A grid cell: `content` centred on a plate that's chosen, or lights under the pointer.
 fn cell(id: (&'static str, usize), chosen: bool, content: impl IntoElement) -> Stateful<Div> {
     div()
         .id(id)
@@ -903,7 +814,6 @@ fn cell(id: (&'static str, usize), chosen: bool, content: impl IntoElement) -> S
         )
 }
 
-/// The place in `grid` of the emoji `icon` is, if it is one.
 fn current(icon: &str, grid: &Grid) -> Option<usize> {
     match SpaceIcon::parse(icon) {
         SpaceIcon::Emoji(emoji) => grid.position(emoji),
@@ -911,9 +821,6 @@ fn current(icon: &str, grid: &Grid) -> Option<usize> {
     }
 }
 
-/// The outline of the shape with `corners` (x, y and radius, clockwise) `inset` inside its edge:
-/// each corner moved in along both its sides, and its radius smaller where it bulges out and
-/// larger where it bends in.
 fn inset_corners(corners: &[(f32, f32, f32)], inset: f32) -> Vec<(Point<f32>, f32, bool)> {
     let count = corners.len();
     let at = |index: usize| {
@@ -929,7 +836,6 @@ fn inset_corners(corners: &[(f32, f32, f32)], inset: f32) -> Vec<(Point<f32>, f3
         .map(|index| {
             let (before, here, after) = (at(index + count - 1), at(index), at(index + 1));
             let (along_in, along_out) = (unit(before, here), unit(here, after));
-            // Clockwise on screen, each side's inside is to its right.
             let normal_in = point(-along_in.y, along_in.x);
             let normal_out = point(-along_out.y, along_out.x);
             let scale = inset / (1. + normal_in.x * normal_out.x + normal_in.y * normal_out.y);
@@ -951,8 +857,6 @@ fn inset_corners(corners: &[(f32, f32, f32)], inset: f32) -> Vec<(Point<f32>, f3
         .collect()
 }
 
-/// The outline of the shape with `corners` `inset` inside its edge, at `origin`, into `path`, as
-/// the host's blur and shadow take the shape.
 pub(crate) fn outline(
     path: &mut PathBuilder,
     origin: Point<Pixels>,
@@ -970,8 +874,6 @@ pub(crate) fn outline(
     });
 }
 
-/// The outline of the shape with `corners`, moved by `x` and `y`, as an SVG path's data, for a
-/// host that draws its shadow from a picture (platform/linux/shadows.rs).
 pub fn outline_svg(corners: &[(f32, f32, f32)], x: f32, y: f32) -> String {
     let mut data = String::new();
     trace(corners, 0., |step| {
@@ -992,8 +894,6 @@ pub fn outline_svg(corners: &[(f32, f32, f32)], x: f32, y: f32) -> String {
     data
 }
 
-/// A step along an outline: to a point, a line to one, an arc of a radius to one, clockwise if
-/// the corner bulges out, or back to the start.
 enum Step {
     Move(Point<f32>),
     Line(Point<f32>),
@@ -1001,8 +901,6 @@ enum Step {
     Close,
 }
 
-/// The steps round the shape with `corners` `inset` inside its edge, each corner rounded by its
-/// radius.
 fn trace(corners: &[(f32, f32, f32)], inset: f32, mut step: impl FnMut(Step)) {
     let corners = inset_corners(corners, inset);
     let count = corners.len();
@@ -1015,8 +913,6 @@ fn trace(corners: &[(f32, f32, f32)], inset: f32, mut step: impl FnMut(Step)) {
             let length = (dx * dx + dy * dy).sqrt();
             point(here.x + dx / length * by, here.y + dy / length * by)
         };
-        // Where the corner's arc meets its sides: as far along each as the radius over the tangent
-        // of half the angle between them.
         let (dx0, dy0) = (before.x - here.x, before.y - here.y);
         let (dx1, dy1) = (after.x - here.x, after.y - here.y);
         let lengths = ((dx0 * dx0 + dy0 * dy0) * (dx1 * dx1 + dy1 * dy1)).sqrt();
@@ -1036,7 +932,6 @@ fn trace(corners: &[(f32, f32, f32)], inset: f32, mut step: impl FnMut(Step)) {
     step(Step::Close);
 }
 
-/// A popover's card through `corners` at `origin`: its fill, and the modal level's rim round it.
 pub(crate) fn paint_card(
     origin: Point<Pixels>,
     corners: &[(f32, f32, f32)],
@@ -1048,7 +943,6 @@ pub(crate) fn paint_card(
     if let Ok(path) = fill.build() {
         window.paint_path(path, color);
     }
-    // The modal level's rim, 1 pt inside the edge; its outline and shadow are the host's.
     let mut edge = PathBuilder::stroke(px(1.));
     outline(&mut edge, origin, corners, 0.5);
     if let Ok(path) = edge.build() {
@@ -1070,12 +964,9 @@ impl Render for IconPicker {
             .key_context(KEY_CONTEXT)
             .size_full()
             .font_family(crate::face::UI);
-        // AppKit puts the window on screen some frames after it's asked to, and only then does
-        // GPUI draw it, as the theme picker's.
         if let Some(picking) = self.picking.as_mut().filter(|picking| !picking.drawn) {
             if window.is_visible() {
                 picking.drawn = true;
-                // check.sh waits for this line.
                 log!("browser: icon picker drawn");
             } else {
                 window.request_animation_frame();
@@ -1128,7 +1019,6 @@ impl Render for IconPicker {
 }
 
 impl IconPicker {
-    /// What it's picking for, and the tab it shows, while it shows.
     pub fn picking(&self) -> Option<(Subject, Tab)> {
         self.picking
             .as_ref()

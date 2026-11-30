@@ -1,7 +1,3 @@
-//! The edge knot (docs/ux-spec.md › Sidebar): with the sidebar hidden, a tab at the
-//! window's edge shows only while a thread of any Space needs the user, and a press on it brings
-//! the sidebar out and does nothing more.
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -14,7 +10,6 @@ use super::{Folders, Shell, recorder::Recorder};
 use crate::agents::task::Dot;
 use crate::tokens::shell::edge_knot::{HEIGHT, TOP, WIDTH};
 
-/// A drawn window showing tab 10 in Space 1, its sidebar hidden and still.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
     let host = Rc::new(Recorder::default());
     let (shell, cx) = cx.add_window_view({
@@ -35,14 +30,12 @@ fn window(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, &mut VisualT
     (shell, host, cx)
 }
 
-/// Thread 1 in state `dot`, and the sidebar in, as a reveal before it may have left it.
 fn waiting(shell: &Entity<Shell>, dot: Dot, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| shell.set_task_cards(vec![card(1, dot)], cx));
     cx.run_until_parked();
     away(shell, cx);
 }
 
-/// The sidebar brought out goes away, its motion done.
 fn away(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         shell.set_revealed(false, cx);
@@ -62,8 +55,6 @@ fn shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     shell.read_with(cx, |shell, _| shell.edge_knot_shown())
 }
 
-/// Shown at the window's edge, at its fixed place, as soon as a thread comes to need the user, the
-/// sidebar left hidden (#1080), and gone as none does.
 #[gpui::test]
 fn it_shows_while_a_thread_needs_the_user(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -95,7 +86,6 @@ fn it_shows_while_a_thread_needs_the_user(cx: &mut TestAppContext) {
     assert!(!shown(&shell, cx));
 }
 
-/// The thread needing the user can be another Space's: the card's Space isn't the window's.
 #[gpui::test]
 fn a_thread_of_another_space_shows_it(cx: &mut TestAppContext) {
     let (shell, _, cx) = window(cx);
@@ -108,8 +98,6 @@ fn a_thread_of_another_space_shows_it(cx: &mut TestAppContext) {
     assert!(shown(&shell, cx));
 }
 
-/// Not with the sidebar there, its panel out, the Library open, a page full screen or in a
-/// private window.
 #[gpui::test]
 fn it_shows_only_with_the_sidebar_hidden_and_in(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -152,7 +140,6 @@ fn it_shows_only_with_the_sidebar_hidden_and_in(cx: &mut TestAppContext) {
     host.take();
 }
 
-/// A Little window has no sidebar to bring out.
 #[gpui::test]
 fn a_little_window_has_none(cx: &mut TestAppContext) {
     let (main, _, cx) = window(cx);
@@ -167,8 +154,6 @@ fn a_little_window_has_none(cx: &mut TestAppContext) {
     assert!(!shown(&little, cx));
 }
 
-/// A press brings the sidebar out and does nothing more, but not in its first 500 ms after it
-/// came, when a click meant for the page's edge could land on it.
 #[gpui::test]
 fn a_press_brings_the_sidebar_out_after_the_guard(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -207,7 +192,6 @@ fn a_press_brings_the_sidebar_out_after_the_guard(cx: &mut TestAppContext) {
     );
 }
 
-/// The reveal's window, which draws the shell's panel and ends its motion, as the app's does.
 struct Reveal(Entity<Shell>);
 
 impl gpui::Render for Reveal {
@@ -221,8 +205,6 @@ impl gpui::Render for Reveal {
     }
 }
 
-/// The sidebar it brought out going, it comes back as that motion ends, though only the reveal's
-/// window draws then (#4499): nothing else moves the browser window to draw.
 #[gpui::test]
 fn it_comes_back_as_the_sidebar_it_brought_out_goes(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -251,8 +233,6 @@ fn it_comes_back_as_the_sidebar_it_brought_out_goes(cx: &mut TestAppContext) {
     );
 }
 
-/// Shown, it keeps to the window's edge: a resize, which on the right moves the edge, shows it
-/// again for the host to put there.
 #[gpui::test]
 fn a_resize_shows_it_again(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -266,8 +246,6 @@ fn a_resize_shows_it_again(cx: &mut TestAppContext) {
     );
 }
 
-/// It carries the mark and nothing else (#4091): no thread's title, site or count, so what it
-/// draws is the same whichever thread waits, however many do and whatever they're called.
 #[gpui::test]
 fn it_says_nothing_of_the_thread(cx: &mut TestAppContext) {
     let (shell, _, cx) = window(cx);
@@ -291,8 +269,6 @@ fn it_says_nothing_of_the_thread(cx: &mut TestAppContext) {
     assert_eq!(look(two, cx), one, "a second thread");
 }
 
-/// With the switch for the window's edge off it still shows, and a press on it still brings the
-/// sidebar out: the switch is for the pointer at the edge, not for the tab.
 #[gpui::test]
 fn with_the_edge_switch_off_it_still_shows_and_brings_the_sidebar_out(cx: &mut TestAppContext) {
     let (shell, _, cx) = window(cx);
@@ -308,7 +284,6 @@ fn with_the_edge_switch_off_it_still_shows_and_brings_the_sidebar_out(cx: &mut T
     );
 }
 
-/// Idle floor: shown or hidden and still, nothing wakes for it. No timer, no frame, no host call.
 #[gpui::test]
 fn a_still_knot_wakes_nothing(cx: &mut TestAppContext) {
     let (shell, host, cx) = window(cx);
@@ -332,7 +307,6 @@ fn a_still_knot_wakes_nothing(cx: &mut TestAppContext) {
     assert!(shown(&shell, cx));
 }
 
-/// The knot's window, as the app's holds it (edge_knot.rs in the app).
 struct KnotWindow(Entity<Shell>);
 
 impl gpui::Render for KnotWindow {
@@ -346,8 +320,6 @@ impl gpui::Render for KnotWindow {
     }
 }
 
-/// The knot moves as the thread's does while it waits, on the loading dots' clock, and stands whole
-/// and still with motion reduced, asking for no frame.
 #[gpui::test]
 fn the_knot_moves_while_it_waits_and_stands_still_with_motion_reduced(cx: &mut TestAppContext) {
     let (shell, _host, cx) = window(cx);
@@ -362,7 +334,6 @@ fn the_knot_moves_while_it_waits_and_stands_still_with_motion_reduced(cx: &mut T
     });
     for still in [true, false] {
         cx.update(|_, cx| cx.set_reduce_motion(still));
-        // The frame a moving sign asked for before comes, so only what is drawn now asks again.
         cx.executor().advance_clock(Duration::from_secs(1));
         knot.update(cx, |_, window, _| window.refresh()).unwrap();
         cx.run_until_parked();

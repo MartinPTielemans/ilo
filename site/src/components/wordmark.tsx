@@ -1,4 +1,3 @@
-// ilo's wordmark: a dot, two stems and a ring. The dot takes the colour of the field the page is on.
 export function Wordmark({ className, label }: { className?: string; label?: string }) {
   return (
     <svg

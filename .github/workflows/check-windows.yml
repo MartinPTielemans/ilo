@@ -1,22 +1,8 @@
-# The browser on Windows, run and checked by app/check.sh (AGENTS.md, Verifying) under Git Bash, on
-# the Windows engine built from this commit's core. It runs on main each night and by hand, which
-# the integrator does on main after each merge train (#871), on GitHub's hosted runners: never a
-# pull request, and never the self-hosted runner, which builds the engine and holds Microsoft's
-# toolchain. A commit whose core/public/browser_core.h no published engine has is skipped, as
-# nothing can run it: its check job shows as skipped, with a warning saying why. Every run in
-# app/check/ shows in the summary: passed, failed, or skipped and why. A failure on main opens an
-# issue, which the next run that passes closes (.github/scripts/main-check.sh).
 name: Check on Windows
 
 on:
-  # 04:23 UTC, after the Windows engine's nightly build at 02:00 (engine-windows-cross.yml).
   schedule:
     - cron: '23 4 * * *'
-    # 07:23 UTC, on windows-2025 beside the gate on windows-2022, until the suite moves there
-    # (#3011). It gates nothing: its jobs are named apart, so main-check.sh counts them only for
-    # its own nights; it waits in a concurrency group of its own; its red stays in the steps, so
-    # it passes the jobs, the run and main's checks, and complete's summary gives its verdict; and
-    # it opens no issue on main.
     - cron: '23 7 * * *'
   workflow_dispatch:
     inputs:
@@ -49,10 +35,6 @@ on:
           to download them
         default: ''
 
-# Main's run in progress finishes, and while it runs a newer dispatch's or the night's pending run
-# replaces the older pending one; a branch's newer dispatch cancels its older run. Runs on
-# windows-2025, the night's or dispatched, have a group of their own, so one that gates nothing
-# never waits for, delays or replaces one on the gate's windows-2022 (#3055).
 concurrency:
   group: check-windows-${{ github.ref }}${{ (github.event.schedule == '23 7 * * *' || inputs.runner == 'windows-2025') && '-windows-2025' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -61,8 +43,6 @@ permissions:
   contents: read
 
 jobs:
-  # Whether to check this commit: a scheduled run, in ilo itself and not a fork, checks only a commit
-  # no run has checked yet; a dispatched one always does.
   gate:
     if: github.event_name != 'schedule' || github.repository == 'MartinPTielemans/ilo'
     runs-on: ubuntu-24.04
@@ -82,9 +62,6 @@ jobs:
           CHECK_ON: ${{ (github.event.schedule == '23 7 * * *' || inputs.runner == 'windows-2025') && ' on windows-2025' || '' }}
         run: .github/scripts/main-check.sh seen
 
-  # Whether an engine fits, alone, so that a commit none fits shows its check as skipped, not as
-  # passed with nothing run. On Linux, so the answer costs no Windows runner (#2199): fetch.sh
-  # picks its engine by uname, which answers here as Git Bash on Windows does.
   engine:
     needs: gate
     if: needs.gate.outputs.check == 'true'
@@ -96,7 +73,6 @@ jobs:
     outputs:
       found: ${{ steps.engine.outputs.found }}
     steps:
-      # With the history, where fetch.sh looks for the engine's commit.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -120,8 +96,6 @@ jobs:
           *) exit "$status" ;;
           esac
 
-  # The app the check jobs run, built once for them all (#3917), or the one another check of this
-  # commit kept (app-artifact.sh).
   build:
     needs: engine
     if: ${{ needs.engine.outputs.found == 'true' }}
@@ -130,7 +104,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      # app-artifact.sh find reads the repository's artifacts.
       actions: read
     defaults:
       run:
@@ -139,16 +112,12 @@ jobs:
     outputs:
       run: ${{ steps.app.outputs.run }}
     steps:
-      # setup.sh and the patches it applies need the repository's line endings.
       - run: git config --global core.autocrlf false
         working-directory: .
-      # With the history, where fetch.sh looks for the engine's commit.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The app another check of this commit built, if one kept it, unless this run asked for a
-      # build.
       - id: kept
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,8 +130,6 @@ jobs:
       - if: ${{ steps.kept.outputs.run == '' }}
         run: rustup update stable --no-self-update
 
-      # Every ref reads main's build cache, and main alone saves one: a copy saved by each
-      # branch pushed main's out of the repository's 10 GB (#1969).
       - id: cache
         if: ${{ steps.kept.outputs.run == '' }}
         uses: actions/cache/restore@v4
@@ -180,7 +147,6 @@ jobs:
         if: ${{ steps.kept.outputs.run == '' }}
         run: ./setup.sh && ./build.sh
 
-      # For this run's check jobs, and for 3 days the next check of this commit's.
       - if: ${{ steps.build.outcome == 'success' }}
         run: ../.github/scripts/app-artifact.sh pack "$(../engine/fetch.sh)" "$RUNNER_TEMP/app.tar"
       - if: ${{ steps.build.outcome == 'success' }}
@@ -207,11 +173,7 @@ jobs:
 
   check:
     needs: build
-    # Named apart when it does other runs than the default ones, so it's no verdict on the commit.
     name: ${{ inputs.runs != '' && 'check (runs asked for)' || 'check' }}${{ matrix.shard != 0 && format(' {0}/{1}', matrix.shard, strategy.job-total) || '' }}${{ (github.event.schedule == '23 7 * * *' || inputs.runner == 'windows-2025') && ' on windows-2025' || '' }}
-    # The default runs and runs=all take longer than the job's 120 minutes, so they're dealt across
-    # four jobs and five, each with its share of the runs (.github/scripts/runs.sh, #2271, #2618,
-    # #3917). Any other list is one job's.
     strategy:
       fail-fast: false
       matrix:
@@ -220,23 +182,15 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-      # A re-run reads the run's earlier attempts (main-check.sh rerun), and the app is the build
-      # job's artifact, or another run's.
       actions: read
     defaults:
       run:
         shell: bash
         working-directory: app
     env:
-      # The areas of the app's debug log a dispatch asks for, on stderr, so in each run's log.
       BROWSER_LOG: ${{ inputs.log }}
-      # The driver sends the pointer and the keys as real input, as a hand's go through Windows'
-      # capture, foreground and hit test (platform/windows/drive.cc, #2544). The runner's desktop is
-      # the check's own, which the driver asks before it takes it.
       BROWSER_DRIVE_REAL: 1
-      # How many jobs the runs are dealt across, for runs.sh shard.
       SHARDS: ${{ strategy.job-total }}
-      # The runs the Windows driver (platform/windows/drive.cc) is meant to pass so far.
       WINDOWS_RUNS: >-
         load tabs dialogs crash about onboarding import agents access passkeys passwords quit quit-history relaunch
         private blank links link-cards capture board spaces pinned profiles devices pair history appearance adblock-live find
@@ -246,12 +200,7 @@ jobs:
         idle media notifications policies popup preview ranking switch-frames translate webrtc windows
         pictures boosts arrange-card foot-bar peek-motion rules overlays safe-start update-checks sidebar-right alt-click mini-bar
         page-menu arrange arrange-trade arrange-drop arrange-order panel-shadows share
-      # And at night alone: shots makes the Store's and the README's pictures of live sites and
-      # checks nothing past getting to them, and a train's red has to be about the PRs in it, not a
-      # site that didn't answer (#4074). Named, it runs on any dispatch.
       WINDOWS_NIGHTS: shots
-      # The runs that don't apply to Windows, a line each with why, which the summary gives. They're
-      # skipped even when named.
       WINDOWS_SKIPS: |
         scripting: AppleScript is the Mac's alone
         filled: it hides the Dock and the menu bar, so it runs only in a Mac check VM
@@ -260,25 +209,19 @@ jobs:
         tab-drag: it checks Wayland's drag; the windows run checks the drag on Windows
         updates: Windows' updater is only in a release build, which check.sh doesn't make
     steps:
-      # When the job started, for the Runs step's limit below.
       - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
         working-directory: .
-      # setup.sh and the patches it applies need the repository's line endings.
       - run: git config --global core.autocrlf false
         working-directory: .
-      # With the history, where fetch.sh looks for the engine's commit.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # A re-run's pass would show over the failure of the attempt before it.
       - if: ${{ github.run_attempt != '1' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: ../.github/scripts/main-check.sh rerun
 
-      # The runs this job does, and its share of check.sh's runs, each of which it gives a result
-      # line, done or skipped.
       - id: runs
         env:
           RUNS: ${{ inputs.runs }}
@@ -301,8 +244,6 @@ jobs:
           echo "share= $(echo $share) " >> "$GITHUB_OUTPUT"
           echo "list= $(echo $runs) " | tee -a "$GITHUB_OUTPUT"
 
-      # The runs call python3, which the runner names python. The access run reads UI Automation
-      # with comtypes (tools/uia-tree.sh).
       - run: |
           rustup update stable --no-self-update
           mkdir -p "$RUNNER_TEMP/bin"
@@ -311,9 +252,6 @@ jobs:
           cygpath -w "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           python -m pip install --disable-pip-version-check comtypes==1.4.17
 
-      # Chrome asks before a page opens another app only when Windows names an app for the link's
-      # scheme, and the runner has none for the dialogs run's maps: link, which the Mac opens in
-      # Maps. The run cancels it, so the stand-in never starts.
       - shell: pwsh
         run: |
           $maps = 'HKCU:\Software\Classes\maps'
@@ -321,8 +259,6 @@ jobs:
           Set-Item -Path $maps -Value 'URL:Maps'
           New-ItemProperty -Path $maps -Name 'URL Protocol' -Value '' -Force | Out-Null
 
-      # The app the build job made or found. A check job never builds one of its own: without the
-      # build job's, it fails, saying so.
       - id: download
         continue-on-error: true
         uses: actions/download-artifact@v4
@@ -343,9 +279,6 @@ jobs:
           fi
           ../.github/scripts/app-artifact.sh unpack "$(../engine/fetch.sh)" "$RUNNER_TEMP/app/app.tar"
 
-      # The runs that compile a check copy of their own with the feed and key they make (build.sh
-      # updates: update-checks, nightly) need the toolchain, the build's cache and setup.sh's .deps,
-      # which only job 1 sets up, as runs.sh deals them there. The copy is of the build job's app.
       - name: Toolchain
         id: toolchain
         env:
@@ -358,8 +291,6 @@ jobs:
           [ -n "$need" ] || { echo "No run compiles a check copy of its own, so no toolchain is set up."; exit 0; }
           echo "need=1" >> "$GITHUB_OUTPUT"
 
-      # Every ref reads main's build cache, and main alone saves one: a copy saved by each
-      # branch pushed main's out of the repository's 10 GB (#1969).
       - id: cache
         if: ${{ steps.toolchain.outputs.need == '1' }}
         uses: actions/cache/restore@v4
@@ -376,18 +307,12 @@ jobs:
       - if: ${{ steps.toolchain.outputs.need == '1' }}
         run: ./setup.sh
 
-      # The runner's screen is 1024 by 768, where the app's 1280 by 800 window doesn't fit and the
-      # windows the runs place are kept on screen elsewhere. A screen as big as the ones the Mac's
-      # and Linux's runs have, where they fit (#872).
       - shell: pwsh
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Add-Type -AssemblyName System.Windows.Forms
           "Screen: " + [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
-      # The notification area showing every icon, rather than keeping new ones in its overflow, so
-      # the little run's copy of it shows ilo's as a user who's dragged it out sees it. Explorer
-      # reads the setting as it starts, and starts again by itself when it's ended.
       - shell: pwsh
         run: |
           Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer' -Name EnableAutoTray -Value 0 -Type DWord
@@ -398,10 +323,6 @@ jobs:
           if (-not (& $started)) { Start-Process explorer.exe }
           "Explorer: " + (Get-Process explorer | ForEach-Object Id)
 
-      # Microsoft's Japanese and Korean IMEs, among the user's input methods, for the runs that
-      # compose with them (the driver's ime ja and ime ko), which look for them in the user's
-      # language list. Language.Basic is the capability that has each, about 100 s from Windows
-      # Update; Server 2022 has no Install-Language.
       - name: Japanese and Korean IMEs
         id: ime
         env:
@@ -425,9 +346,6 @@ jobs:
           Set-WinUserLanguageList $languages -Force
           Get-WinUserLanguageList | Format-List LanguageTag, InputMethodTips
 
-      # The Store's MSIX of this build, for the runs that send something to it, as the links run
-      # sends a link (#1427), packed as a release's is (platform/windows/package/msix.sh), when one
-      # of the runs reads CHECK_MSIX.
       - name: MSIX
         id: msix
         env:
@@ -445,9 +363,6 @@ jobs:
             echo "publisher=$(git config -f branding/windows-store.ini store.publisher)"
           } >> "$GITHUB_OUTPUT"
 
-      # Installed, signed with a certificate made here for the Store's publisher, which only this
-      # runner trusts, and named to the runs in CHECK_MSIX. Windows PowerShell, whose Appx module
-      # PowerShell 7 loads only through it.
       - name: MSIX install
         if: ${{ steps.msix.outputs.path != '' }}
         shell: powershell
@@ -475,9 +390,6 @@ jobs:
           "Installed $($package.PackageFullName) in $($package.InstallLocation)"
           "CHECK_MSIX=$($package.PackageFullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      # The sync-account, sync-devices and sync-extensions runs sign in to an ilo-server of their
-      # own, on SQLite with a throwaway account, never the hosted one: built from the server's repo
-      # at the commit check-linux.yml builds, when the runs include one.
       - id: server
         if: ${{ contains(steps.runs.outputs.list, ' sync-account ') || contains(steps.runs.outputs.list, ' sync-devices ') || contains(steps.runs.outputs.list, ' sync-extensions ') }}
         uses: actions/checkout@v4
@@ -486,7 +398,6 @@ jobs:
           ref: 882f2736e5a3b228543ae33b821aeeb52f80426d
           path: app/.deps/ilo-server
 
-      # Main alone saves, as for the build cache above (#1969).
       - id: server-cache
         if: ${{ steps.server.outcome == 'success' }}
         uses: actions/cache/restore@v4
@@ -497,11 +408,9 @@ jobs:
       - if: ${{ steps.server.outcome == 'success' }}
         working-directory: app/.deps/ilo-server
         run: |
-          # The server's passkeys link OpenSSL, which the runner's image has, or Chocolatey does.
           ssl="/c/Program Files/OpenSSL"
           [ -d "$ssl/include" ] || choco install openssl -y --no-progress > /dev/null
           [ -d "$ssl/include" ] || ssl="/c/Program Files/OpenSSL-Win64"
-          # OpenSSL 3's installer keeps its import libraries by compiler and runtime.
           for lib in "$ssl/lib/VC/x64/MD" "$ssl/lib/VC/x64/MT" "$ssl/lib"; do
             [ -e "$lib/libssl.lib" ] || continue
             export OPENSSL_LIB_DIR="$(cygpath -w "$lib")"
@@ -511,7 +420,6 @@ jobs:
           export OPENSSL_INCLUDE_DIR="$(cygpath -w "$ssl/include")"
           cargo build --release --locked
           echo "ILO_SERVER=$PWD/target/release/ilo-server.exe" >> "$GITHUB_ENV"
-          # Its DLLs, for the server to start.
           cygpath -w "$ssl/bin" >> "$GITHUB_PATH"
 
       - if: ${{ steps.server-cache.outcome == 'success' && steps.server-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
@@ -520,8 +428,6 @@ jobs:
           path: app/.deps/ilo-server/target
           key: ilo-server-windows-882f2736e5a3b228543ae33b821aeeb52f80426d
 
-      # The lists an earlier run's adblock-parity downloaded, on any OS, for this run's to block
-      # with, so the OSes' runs compare the engines on one snapshot (#2111).
       - if: ${{ inputs.lists_from != '' }}
         uses: actions/download-artifact@v4
         with:
@@ -530,21 +436,12 @@ jobs:
           run-id: ${{ inputs.lists_from }}
           github-token: ${{ github.token }}
 
-      # The Runs step's limit: what's left of the job's 120 minutes, less 3 for the steps after it.
-      # A job cut at its own limit is cancelled and runs nothing more, not even if: always() steps,
-      # and GitHub kept no log of one (45117074436); a step cut at its limit is killed, and the job
-      # goes on to name the run it was in and upload the results (#4036).
       - id: limit
         run: |
           minutes=$((117 - ($(date +%s) - JOB_START + 59) / 60))
           [ "$minutes" -ge 1 ] || minutes=1
           echo "minutes=$minutes" | tee -a "$GITHUB_OUTPUT"
 
-      # Each run alone, so one failing doesn't hide the rest, and each keeps its own build/check.
-      # Each of the job's share of check.sh's runs gets a line in its results, done or skipped, which
-      # the complete job reads.
-      # The 2025 night's red stays in this step and Microsoft sign-in's, which go on past it, so the
-      # job's check run on main passes (#3055). Its outcome goes to complete's summary.
       - name: Runs
         id: checks
         continue-on-error: ${{ github.event.schedule == '23 7 * * *' }}
@@ -562,8 +459,6 @@ jobs:
           mkdir -p "$out" "$(dirname "$RESULTS")"
           all=$SHARE
           runs=$RUNS
-          # check.sh runs on Windows, and the app has a driver there, only once
-          # feat/windows-drive-454 is in.
           windows=
           [ -e check/git-bash.sh ] && windows=1
           driver=
@@ -584,20 +479,13 @@ jobs:
             ":"*" $run "*)
               start=$SECONDS
               status=0
-              # Perf measures Chrome beside the app, and a lone adblock-native makes uBlock Origin's
-              # pass of the 50 sites before its own (#3260). Mcp's launches take 13 to 20 minutes
-              # here, every part moving to the end (#3972).
               limit=20m
               [ "$run" != perf ] || limit=40m
               [ "$run" != adblock-native ] || limit=40m
               [ "$run" != mcp ] || limit=30m
-              # The run going, for the step after this one if this step is cut at its limit.
               echo "$run" > "$RUNNING"
               timeout "$limit" ./check.sh "$run" > "$out/$run.log" 2>&1 || status=$?
-              # By the app's path, never by image name, which would reach any other Chrome. Before
-              # the move, as Windows won't move a folder a process still has a file open in.
               pkill -9 -f "$(cygpath -m "$PWD/build/Browser")/" || true
-              # Gone, so the next run doesn't find it still running.
               for _ in $(seq 20); do
                 pgrep -f "$(cygpath -m "$PWD/build/Browser")/" > /dev/null || break
                 sleep 0.5
@@ -607,20 +495,15 @@ jobs:
                 rm -rf build/check || true
               fi
               rm -f "$RUNNING"
-              # A run that skips all of itself, as one whose build lacks what it checks, says why on a
-              # "skip all: " line, and its row says skip, so nobody reads it as a pass (#2284).
               whole=$(grep -m1 '^skip all: ' "$out/$run.log" | cut -c11- | tr '|' '/') || true
               if [ "$status" = 0 ] && [ -n "$whole" ]; then
                 result="skip: $whole"
               elif [ "$status" = 0 ]; then
                 result="passed in $((SECONDS - start)) s"
               else
-                # A run that ends without a FAIL line, such as one whose tool is missing, mustn't
-                # end the loop: the step's shell is bash -eo pipefail.
                 said=$(grep -m1 '^FAIL' "$out/$run.log" | cut -c7-) || said=$(tail -1 "$out/$run.log")
                 said=$(echo "$said" | tr '|' '/')
                 result="failed ($status): $said"
-                # A quarantined failure shows, but doesn't fail the check (#2197).
                 if issue=$(sh check/quarantine.sh match windows "$run" "" "$said"); then
                   result="quarantined, $issue: $result"
                   echo "::warning::The $run run failed, quarantined under $issue. Its log: $run.log in the artifact."
@@ -643,9 +526,6 @@ jobs:
           { echo; sh check/quarantine.sh list windows; } | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$failed"
 
-      # A Runs step cut at its limit names the run it was in, with that run's last lines, and gives
-      # it a failed row, so the results and the check's artifact below say which run it was (#4036).
-      # The runs after it have no row, which complete names.
       - name: Cut run
         if: ${{ always() && steps.checks.outcome != 'skipped' }}
         continue-on-error: ${{ github.event.schedule == '23 7 * * *' }}
@@ -670,11 +550,6 @@ jobs:
           tail -40 "$out/$run.log" 2> /dev/null || echo "(no log)"
           exit 1
 
-      # Windows' own Microsoft sign-in, which Chromium logs on or off as it starts (#1345). The core
-      # turns it on by default only on a device joined or registered to a work or school directory,
-      # which a runner isn't, so here it's off until the CloudAPAuthEnabled policy turns it on, under
-      # ilo's key (docs/policies.md): Chromium's, which every other Chromium on the machine reads,
-      # leaves it off (engine/patches/ours/chromium-policy-windows-key.patch).
       - name: Microsoft sign-in
         id: sign-in
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
@@ -684,11 +559,8 @@ jobs:
           mkdir -p "$out"
           key='HKCU\SOFTWARE\Policies\ilo'
           chromium='HKCU\SOFTWARE\Policies\Chromium'
-          # Git Bash would take reg's and taskkill's switches for paths.
           export MSYS2_ARG_CONV_EXCL='*'
           trap 'for k in "$key" "$chromium"; do reg delete "$k" /v CloudAPAuthEnabled /f > /dev/null 2>&1 || true; done' EXIT
-          # Starts the app with a profile of its own, named $1, and checks that it logs $2: 0 for
-          # off, 1 for on.
           sign_in() {
             log="$out/sign-in-$1.log"
             build/Browser/chrome.exe "--user-data-dir=$(cygpath -w "$RUNNER_TEMP/sign-in-$1")" \
@@ -718,8 +590,6 @@ jobs:
           reg add "$key" /v CloudAPAuthEnabled /t REG_DWORD /d 1 /f > /dev/null
           sign_in policy-on 1
 
-      # The outcomes of the 2025 night's steps that go on past a failure, for complete's summary,
-      # beside the results (runs.sh reads only their .tsv files).
       - if: ${{ always() && github.event.schedule == '23 7 * * *' }}
         env:
           RUNS_OUTCOME: ${{ steps.checks.outcome }}
@@ -729,8 +599,6 @@ jobs:
           mkdir -p "$(dirname "$STEPS")"
           printf 'Runs\t%s\nMicrosoft sign-in\t%s\n' "${RUNS_OUTCOME:-skipped}" "${SIGN_IN_OUTCOME:-skipped}" > "$STEPS"
 
-      # The lists this run's adblock-parity blocked with, for a run on another OS to take with
-      # lists_from (#2111). A few MB, apart from the check's artifact, which can be a GB.
       - if: ${{ !cancelled() && hashFiles('app/build/adblock-parity-lists/snapshot.txt') != '' }}
         uses: actions/upload-artifact@v4
         with:
@@ -738,8 +606,6 @@ jobs:
           path: app/build/adblock-parity-lists
           overwrite: true
 
-      # The results first, a few hundred bytes, so complete still names each run's result when
-      # the check folder's upload doesn't end (#3471).
       - id: results
         if: ${{ always() }}
         continue-on-error: true
@@ -748,9 +614,6 @@ jobs:
           name: results-windows-${{ matrix.shard }}
           path: ${{ runner.temp }}/results
           if-no-files-found: ignore
-      # A failed first try gets a second, as a name lookup or GitHub's side can fail for a moment
-      # (ENOTFOUND on main's 44965780143). The first's failure alone doesn't fail the job; the
-      # second's does, and complete still fails a shard whose rows never came.
       - if: ${{ always() && steps.results.outcome == 'failure' }}
         run: sleep 15
       - if: ${{ always() && steps.results.outcome == 'failure' }}
@@ -760,8 +623,6 @@ jobs:
           path: ${{ runner.temp }}/results
           if-no-files-found: ignore
           overwrite: true
-      # About 500 MB, which takes 20 to 38 s. A stalled upload ends at the limit, so the job ends
-      # and keeps its log, where a hung one took the job's log with it (#3471).
       - if: ${{ always() }}
         timeout-minutes: 10
         uses: actions/upload-artifact@v4
@@ -770,8 +631,6 @@ jobs:
           path: ${{ runner.temp }}/check
           if-no-files-found: ignore
 
-  # A run with no result, such as one its job's time ran out before, fails the check, so a run
-  # missing from the summary can't read as passed (#2271).
   complete:
     needs: [engine, build, check]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
@@ -780,8 +639,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # With app/check, whose runs check.sh lists: without them it listed none, so this job
-          # passed whatever runs had no result (#3444).
           sparse-checkout: |
             .github/scripts
             app/check.sh
@@ -807,14 +664,11 @@ jobs:
             printf 'Failed: no result for %s.\n' "$missing" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-      # The 2025 night's verdict, whose reds pass its jobs (#3055): its failed runs, its steps that
-      # didn't pass, and whether every run has a result.
       - if: ${{ always() && github.event.schedule == '23 7 * * *' }}
         env:
           RESULTS: ${{ runner.temp }}/results
           COMPLETE: ${{ steps.results.outcome }}
         run: |
-          # It never fails itself, or its job's check run would fail on main.
           failed=$({ cat "$RESULTS"/*.tsv 2> /dev/null || true; } |
             awk -F'\t' '$2 ~ /^failed/ { print "- " $1 ": " $2 }')
           steps=
@@ -836,11 +690,6 @@ jobs:
             printf '%s\n' "$failed" "$steps" | sed '/^$/d'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # The default runs' verdict on main, the night's or a train's, keeps the workflow's issue: a
-  # dispatched run reports too, as its pass is the only one the night won't repeat on that commit.
-  # An engine that fails to fetch fails the run too, as does a check job that ran out of its time,
-  # which cancels it, as complete then runs and the run itself wasn't cancelled, or a run with no
-  # result.
   report:
     needs: [gate, engine, build, check, complete]
     if: ${{ always() && needs.gate.outputs.check == 'true' && github.ref == 'refs/heads/main' && github.repository == 'MartinPTielemans/ilo' && inputs.runs == '' && !(github.event.schedule == '23 7 * * *' || inputs.runner == 'windows-2025') }}
@@ -852,15 +701,11 @@ jobs:
       checks: read
       issues: write
     steps:
-      # With app/check, whose quarantine keeps a quarantined run's issue open.
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
             .github/scripts
             app/check
-      # A build job that runs out its time is cancelled, not failed, and skips the check jobs, so
-      # report would say nothing. The check job that built the app before #3917 failed the run when
-      # it ran out, so this counts it as a failure. A run someone cancelled is still no verdict.
       - id: timeout
         if: ${{ !cancelled() && needs.build.result == 'cancelled' }}
         run: echo "build=true" >> "$GITHUB_OUTPUT"

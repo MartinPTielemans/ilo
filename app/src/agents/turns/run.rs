@@ -1,8 +1,3 @@
-//! A thread in ilo's own loop (#4465), run as a vendor's program is: on a thread of its own, its
-//! lines on its task's channel, and each tool call it makes handed to the UI as the MCP server
-//! hands an outside agent's, so it meets the same one gate, log and trace (`Agents::call`).
-//! `Turns` decides every step; this only carries them out.
-
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
@@ -17,17 +12,12 @@ use super::super::runner::{self, Event, Out};
 use super::super::{Call, ToolResult};
 use super::{Step, Turns};
 
-/// The most a model may write in one step, short of a quarter of its context.
 const MAX_OUT: u32 = 16_384;
 
-/// Run numbers for threads in the loop, above any process's id so the two never meet.
 static NEXT_RUN: AtomicU32 = AtomicU32::new(1 << 31);
 
-/// One of the user's accounts a thread in the loop runs on: its maker's wire, the endpoint it's
-/// called at with its key, and the models it lists. accounts.rs keeps these.
 pub struct Account {
     pub id: String,
-    /// Who it calls, as its lines name it: the maker, or the app on this computer.
     pub maker: SharedString,
     pub wire: &'static dyn Wire,
     pub endpoint: Arc<Endpoint>,
@@ -40,7 +30,6 @@ impl Account {
     }
 }
 
-/// What a thread in the loop starts with.
 pub struct Start {
     pub agent: String,
     pub maker: SharedString,
@@ -50,10 +39,7 @@ pub struct Start {
     pub instructions: String,
     pub tools: Vec<Tool>,
     pub effort: Option<String>,
-    /// The conversation it goes on from, kept before, or none for a new one.
     pub history: Vec<Item>,
-    /// Whether each turn's end hands its conversation on (`Out::Kept`), for its thread to go on
-    /// from in another run or on another model: a thread's, never a strand's.
     pub keeps: bool,
 }
 
@@ -61,25 +47,21 @@ enum Cmd {
     Say(Vec<Part>, bool),
     Stop,
     Delta(u32, Delta),
-    /// A call's answer, and whether its words are never kept.
     Answer(String, ToolResult, bool),
     End,
 }
 
-/// Where a call's answer goes on to its thread in the loop, once the UI has heard it.
 pub struct Answer {
     inbox: UnboundedSender<Cmd>,
     id: String,
 }
 
 impl Answer {
-    /// The answer, `withheld` where its words are never to be kept (`Turns::withhold`).
     pub fn give(self, result: ToolResult, withheld: bool) {
         _ = (self.inbox).unbounded_send(Cmd::Answer(self.id, result, withheld));
     }
 }
 
-/// A running thread in the loop, as its task holds it in place of a program.
 pub struct Looped {
     inbox: UnboundedSender<Cmd>,
     run: u32,
@@ -87,8 +69,6 @@ pub struct Looped {
 }
 
 impl Looped {
-    /// Starts the thread with the user's first message: its lines go on `events`, and its calls
-    /// on `calls`, to be answered as an outside agent's are.
     pub fn start(
         start: Start,
         first: &str,
@@ -139,13 +119,10 @@ impl Looped {
         (self.inbox.unbounded_send(cmd)).map_err(|_| std::io::ErrorKind::BrokenPipe.into())
     }
 
-    /// The user's next message, after the turn under way if there is one.
     pub fn say(&mut self, text: &str) -> std::io::Result<()> {
         self.send(Cmd::Say(vec![Part::Text(text.into())], false))
     }
 
-    /// The user's message into the turn under way, with its next results where the model takes
-    /// that, else after it (`Turns::say`). No turn ends for it.
     pub fn steer(&mut self, text: &str) -> std::io::Result<bool> {
         self.send(Cmd::Say(vec![Part::Text(text.into())], true))
             .map(|()| false)
@@ -171,11 +148,9 @@ impl Drop for Looped {
     }
 }
 
-/// The loop's own thread, which owns the conversation and its model.
 struct Thread {
     agent: String,
     maker: SharedString,
-    /// Its model's name, as its maker lists it.
     name: String,
     run: u32,
     keeps: bool,
@@ -216,7 +191,6 @@ impl Thread {
             Step::Run { id, name, args } => self.call(id, name, args),
             Step::Out(out) => self.say(out),
             Step::Ended(failure) => {
-                // Before its end, so the card that keeps it has it by the Done.
                 if self.keeps {
                     self.say(Out::Kept(self.turns.kept()));
                 }
@@ -234,9 +208,6 @@ impl Thread {
         });
     }
 
-    /// Hands the call to the UI, as the server does an outside agent's, and its answer back to
-    /// the loop once it comes. A call the UI drops unanswered, as when the user turns agents off,
-    /// was stopped.
     fn call(&self, id: String, tool: String, arguments: serde_json::Value) {
         let (reply, answer) = mpsc::channel();
         let number = super::super::server::next_call();
@@ -274,7 +245,6 @@ impl Thread {
                     result,
                     answer,
                 };
-                // With the UI gone, nothing keeps it, and the loop goes on to its end.
                 if let Err(unsent) = calls.unbounded_send(event)
                     && let super::super::Event::LoopAnswered { result, .. } = unsent.into_inner()
                 {
@@ -291,8 +261,6 @@ fn stopped() -> ToolResult {
     ToolResult::failed(super::super::tools::Kind::Stopped, super::super::STOPPED)
 }
 
-/// A tool's answer as the model is shown it: the site's note, its words, its picture, as
-/// `ToolResult::to_json` gives an outside agent.
 pub fn parts(result: &ToolResult) -> Vec<Part> {
     let mut parts: Vec<Part> = (result.notes.iter())
         .map(|note| Part::Text(note.framed()))
@@ -309,7 +277,6 @@ pub fn parts(result: &ToolResult) -> Vec<Part> {
     parts
 }
 
-/// The tools a thread in the loop is given, as the browser's server lists them for its agent.
 pub fn tools(listed: &serde_json::Value) -> Vec<Tool> {
     (listed.as_array().into_iter().flatten())
         .filter_map(|tool| {
@@ -324,19 +291,13 @@ pub fn tools(listed: &serde_json::Value) -> Vec<Tool> {
         .collect()
 }
 
-/// How a model's failure ends its thread's turn, in the words of batch 30 (AP10, AP12–AP15).
 fn failure_of(maker: &str, model: &str, failure: Failure) -> runner::Failure {
     match failure {
         Failure::Limit(resets) => runner::Failure::Limit(resets),
-        // AP12
         Failure::Refused => runner::Failure::Other(format!("Your {maker} key stopped working.")),
-        // AP13
         Failure::Credit => runner::Failure::Other(format!("Your {maker} key is out of credit.")),
-        // AP14
         Failure::Unreachable => runner::Failure::Other(format!("Couldn't reach {maker}.")),
-        // AP15
         Failure::Busy => runner::Failure::Other(format!("{maker} is busy. Try again in a moment.")),
-        // AP10
         Failure::Withdrawn => runner::Failure::Other(format!(
             "{model} is no longer available. Pick another to go on."
         )),

@@ -3,16 +3,6 @@
 // b36b283021c48f1712714b8a0e2ad6ffb578920b). Copyright Zed Industries, Inc. Licensed under the
 // Apache License, Version 2.0. Changes: the character boundary nearest the point rather than the
 // glyph under it, and a point past the text its nearest end.
-//
-//! Words the user can select and copy but not edit, such as a thread's question, its answers and
-//! its steps' lines (#4454). Each text belongs to a group, one message, and a drag selects across
-//! a group's texts in their order but never past the group. A double-click selects a word and a
-//! triple-click the whole text. ⌘C copies the selection as plain text, and ⌘A selects the group the
-//! user last pressed in. A plain click on a link still opens it, and a drag that starts on one
-//! selects. GPUI has no such element: Zed's is in its markdown crate, which brings Zed's language,
-//! theme and settings crates with it.
-//!
-//! The selection is the user's alone: no agent's tool reads it.
 
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
@@ -25,7 +15,6 @@ use gpui::{
 
 actions!(selectable, [Copy, SelectAll]);
 
-/// The key context of the element `Selection::keys` gives the keyboard to.
 pub const CONTEXT: &str = "SelectableText";
 
 pub fn bind_keys(cx: &mut App) {
@@ -35,14 +24,12 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// A place in a group: a text by its place among the group's, and a byte in it.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Spot {
     pub piece: usize,
     pub at: usize,
 }
 
-/// What a drag grows by: what the press that started it selected.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Unit {
     Char,
@@ -50,13 +37,11 @@ enum Unit {
     Piece,
 }
 
-/// A text as this frame laid it out.
 struct Drawn {
     group: u64,
     piece: usize,
     text: SharedString,
     layout: TextLayout,
-    /// What a copy puts between it and the group's next text.
     joins: &'static str,
 }
 
@@ -64,8 +49,6 @@ struct Selected {
     group: u64,
     anchor: Spot,
     head: Spot,
-    /// The group's texts as they were selected, which a change of any of them ends the selection
-    /// over, as its places would no longer be the words selected.
     texts: Vec<(usize, SharedString)>,
 }
 
@@ -74,7 +57,6 @@ impl Selected {
         (self.anchor.min(self.head), self.anchor.max(self.head))
     }
 
-    /// What of `text`, the group's `piece`, is selected.
     fn within(&self, piece: usize, text: &str) -> Option<Range<usize>> {
         let (start, end) = self.ends();
         if piece < start.piece || piece > end.piece {
@@ -91,7 +73,6 @@ impl Selected {
     }
 }
 
-/// A press in a text: the boundary nearest it, the character under it, and how.
 struct Press {
     at: usize,
     glyph: Option<usize>,
@@ -102,12 +83,9 @@ struct Press {
 struct Drag {
     group: u64,
     unit: Unit,
-    /// What the press selected, which the selection always holds.
     origin: (Spot, Spot),
     down: Spot,
-    /// The character pressed on, if the press was on one, which a click is of.
     glyph: Option<usize>,
-    /// Whether it has selected anything, so its release is no click.
     moved: bool,
 }
 
@@ -117,9 +95,7 @@ struct State {
     drawn: Vec<Drawn>,
     selected: Option<Selected>,
     drag: Option<Drag>,
-    /// The group pressed in last, which Select All selects.
     last: Option<u64>,
-    /// Whether the last press selected rather than clicked.
     took: bool,
     hovered: Option<(u64, usize, Option<usize>)>,
     on_press: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
@@ -132,9 +108,6 @@ impl State {
         drawn
     }
 
-    /// The place in `group` nearest `position`: a point between two of its texts is the start of
-    /// the one below, and one past its last the end of that. Of texts side by side, as a table's
-    /// cells, it's in the last that starts left of it.
     fn hit(&self, group: u64, position: Point<Pixels>) -> Option<Spot> {
         let drawn = self.group(group);
         for (index, each) in drawn.iter().enumerate() {
@@ -171,7 +144,6 @@ impl State {
             .map(|d| &d.text)
     }
 
-    /// Ends the selection in `group` if its `piece` no longer says what was selected.
     fn check(&mut self, group: u64, piece: usize, text: &str) {
         let changed = self.selected.as_ref().is_some_and(|selected| {
             selected.group == group
@@ -240,7 +212,6 @@ impl State {
         });
     }
 
-    /// Grows the selection to `position` by the drag's unit. Returns whether it changed.
     fn drag_to(&mut self, position: Point<Pixels>) -> bool {
         let Some(drag) = &self.drag else { return false };
         let Some(spot) = self.hit(drag.group, position) else {
@@ -295,7 +266,6 @@ impl State {
         changed
     }
 
-    /// Ends the drag. Returns, if it was a click, the character it was on, if any.
     fn release(&mut self) -> Option<Option<usize>> {
         let drag = self.drag.take()?;
         let empty = (self.selected.as_ref()).is_none_or(|s| s.anchor == s.head);
@@ -307,7 +277,6 @@ impl State {
     }
 }
 
-/// The selection of a view's texts, and the keyboard it copies with. Clones share it.
 #[derive(Clone)]
 pub struct Selection {
     state: Rc<RefCell<State>>,
@@ -322,20 +291,16 @@ impl Selection {
         }
     }
 
-    /// Runs `press` as the user presses in a text, after the selection has the keyboard: as the
-    /// view takes it from a page that has it.
     pub fn on_press(&self, press: impl Fn(&mut Window, &mut App) + 'static) {
         self.state.borrow_mut().on_press = Some(Rc::new(press));
     }
 
-    /// Starts a frame whose selection is drawn in `color`, before its texts are.
     pub fn begin_frame(&self, color: Hsla) {
         let mut state = self.state.borrow_mut();
         state.color = color;
         state.drawn.clear();
     }
 
-    /// `text` as `group`'s `piece`, selectable.
     pub fn text(&self, group: u64, piece: usize, text: impl Into<SharedString>) -> SelectableText {
         SelectableText {
             selection: self.clone(),
@@ -351,7 +316,6 @@ impl Selection {
         }
     }
 
-    /// `element` with the selection's keyboard: ⌘C and ⌘A while it has it.
     pub fn keys<E: InteractiveElement>(&self, element: E) -> E {
         let (copy, all) = (self.clone(), self.clone());
         element
@@ -371,8 +335,6 @@ impl Selection {
         &self.focus
     }
 
-    /// The words selected, as plain text, a line between texts unless a text says otherwise, as a
-    /// table's cells do.
     pub fn copied(&self) -> Option<String> {
         let state = self.state.borrow();
         let selected = state.selected.as_ref()?;
@@ -390,7 +352,6 @@ impl Selection {
         (!copied.is_empty()).then_some(copied)
     }
 
-    /// Selects all of the group pressed in last. Returns whether there was one.
     pub fn select_all(&self) -> bool {
         let mut state = self.state.borrow_mut();
         let group = (state.selected.as_ref()).map(|s| s.group).or(state.last);
@@ -415,7 +376,6 @@ impl Selection {
         true
     }
 
-    /// The group selected in, and the selection's ends in it.
     pub fn selected(&self) -> Option<(u64, Spot, Spot)> {
         let state = self.state.borrow();
         let selected = state.selected.as_ref()?;
@@ -423,13 +383,10 @@ impl Selection {
         Some((selected.group, start, end))
     }
 
-    /// Whether the user's last press selected words rather than clicked, so a click that ends it
-    /// is no press of what holds the words.
     pub fn took_press(&self) -> bool {
         self.state.borrow().took
     }
 
-    /// How `group`'s `piece` was laid out last, for a test to point at its words.
     #[cfg(test)]
     pub fn drawn(&self, group: u64, piece: usize) -> Option<TextLayout> {
         let state = self.state.borrow();
@@ -438,7 +395,6 @@ impl Selection {
             .map(|d| d.layout.clone())
     }
 
-    /// What `group`'s `piece` said when it was laid out last, for a test.
     #[cfg(test)]
     pub fn drawn_text(&self, group: u64, piece: usize) -> Option<SharedString> {
         self.state.borrow().text(group, piece).cloned()
@@ -454,8 +410,6 @@ impl Selection {
 type OnLink = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type OnHover = Rc<dyn Fn(Option<usize>, &MouseMoveEvent, &mut Window, &mut App)>;
 
-/// A text the user can select, with its styles and links, as `StyledText` and `InteractiveText`
-/// draw them.
 pub struct SelectableText {
     selection: Selection,
     group: u64,
@@ -470,19 +424,16 @@ pub struct SelectableText {
 }
 
 impl SelectableText {
-    /// Its styles, in order and apart.
     pub fn highlights(mut self, highlights: Vec<(Range<usize>, HighlightStyle)>) -> Self {
         self.highlights = highlights;
         self
     }
 
-    /// What a copy puts between it and the group's next text, a line break unless this says.
     pub fn joins(mut self, joins: &'static str) -> Self {
         self.joins = joins;
         self
     }
 
-    /// Its links, which a plain click opens by their index.
     pub fn links(
         mut self,
         links: Vec<Range<usize>>,
@@ -493,7 +444,6 @@ impl SelectableText {
         self
     }
 
-    /// Hears the byte under the pointer as it moves over the text.
     pub fn on_hover(
         mut self,
         hover: impl Fn(Option<usize>, &MouseMoveEvent, &mut Window, &mut App) + 'static,
@@ -649,7 +599,6 @@ impl Element for SelectableText {
             }
         });
 
-        // A press anywhere but the group's words ends its selection.
         if selected_here {
             let selection = self.selection.clone();
             window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
@@ -669,8 +618,6 @@ impl Element for SelectableText {
 
         if dragging {
             let selection = self.selection.clone();
-            // The drag's moves are the words', so the window's background doesn't take them as
-            // a move of the window.
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                 if phase != DispatchPhase::Bubble || event.pressed_button != Some(MouseButton::Left)
                 {
@@ -690,7 +637,6 @@ impl Element for SelectableText {
                 }
                 let clicked = selection.state.borrow_mut().release();
                 window.refresh();
-                // A click is a link's if it went down and up on the same one.
                 let link = (clicked.flatten())
                     .filter(|_| hitbox.is_hovered(window))
                     .and_then(|down| {
@@ -727,7 +673,6 @@ impl Element for SelectableText {
     }
 }
 
-/// `highlights`, in order and apart, with `selected` drawn on `color` over them.
 fn with_selection(
     highlights: Vec<(Range<usize>, HighlightStyle)>,
     selected: Range<usize>,
@@ -739,7 +684,6 @@ fn with_selection(
     };
     let cut = |from: usize, to: usize| (from < to).then_some(from..to);
     let mut out = Vec::new();
-    // Where the selection isn't yet drawn from.
     let mut at = selected.start;
     for (range, style) in highlights {
         out.extend(cut(range.start, range.end.min(selected.start)).map(|r| (r, style)));
@@ -755,7 +699,6 @@ fn with_selection(
     out
 }
 
-/// The character boundary in `text`, as `layout` lays it out, nearest `position`.
 fn closest(layout: &TextLayout, text: &str, position: Point<Pixels>) -> usize {
     let bounds = layout.bounds();
     if position.y < bounds.top() {
@@ -770,8 +713,6 @@ fn closest(layout: &TextLayout, text: &str, position: Point<Pixels>) -> usize {
             let within = (line.closest_index_for_position(position - origin, line_height))
                 .unwrap_or_else(|at| at);
             let at = boundary(text, start + within);
-            // GPUI gives a point over a line's last character the line's end, however near the
-            // character's start it is, so that start is weighed here.
             let before = text[..at].char_indices().next_back().map(|(i, _)| i);
             let nearer_before =
                 before
@@ -793,7 +734,6 @@ fn closest(layout: &TextLayout, text: &str, position: Point<Pixels>) -> usize {
     text.len()
 }
 
-/// `at`, or the character boundary before it, within `text`.
 fn boundary(text: &str, at: usize) -> usize {
     let mut at = at.min(text.len());
     while !text.is_char_boundary(at) {

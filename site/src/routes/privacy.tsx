@@ -14,17 +14,6 @@ export const Route = createFileRoute("/privacy")({
   component: Privacy,
 });
 
-// The services, each with the hosts it reaches, as the browser's code on main names them: the
-// branding files (app/branding/update-feed, app/branding/crash-reports, app/branding/daily-count),
-// core/crash_reports.cc's and core/daily_count.cc's traffic annotations, core/search.cc and
-// core/suggest.h, core/link_card.cc, engine/README.md › What reaches Google, core/widevine.cc,
-// tools/flatpak-repo.sh's runtime repository, and uBlock Origin's own assets.json for the lists,
-// and for sync core/sync.cc, core/sync_guard.h, app/src/account.rs and ilo-server's README › What
-// the server can see. It says no more than the code does. Every host it names is in the browser's
-// app/check/hosts.txt, whose hosts run fails on any other the browser asks (#684).
-
-// The services below in a line each, as the page tells them: what, when and to whom. A change to a
-// service changes its row too.
 const GLANCE = [
   {
     id: "pages",
@@ -81,7 +70,6 @@ const GLANCE = [
     to: "ilo's sync server, or your own",
   },
 ];
-/** The page's sections, by id, as the index beside them names each. */
 const INDEX: [string, string][] = [
   ["at-a-glance", "At a glance"],
   ["pages", "The pages you open"],

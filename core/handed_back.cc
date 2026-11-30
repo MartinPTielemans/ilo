@@ -10,7 +10,6 @@ namespace browser_core::handed_back {
 namespace {
 
 void RejoinSplit(Space& home, bc_id tab, const std::vector<bc_id>& split) {
-  // A split's tabs are all pinned or all Today tabs.
   const bool pinned = home.IsPinned(tab);
   const auto self = std::ranges::find(split, tab);
   const auto with = std::ranges::find_if(split, [&](bc_id pane) {
@@ -29,10 +28,6 @@ void RejoinSplit(Space& home, bc_id tab, const std::vector<bc_id>& split) {
   home.MoveInSplit(tab, handed_place::InSplit(was_before));
 }
 
-// The folder of |home| a tab that left with |pin| and |node| is pinned in again, 0 for none: the
-// one that held it, or the nearest around that one |home| still has. |by| is the node whose place
-// it takes among what that folder holds: its own, else that of the folder it was in that's gone, so
-// where that folder was.
 bc_id FolderFor(const Space& home,
                 const Pin& pin,
                 const Space::Node& node,
@@ -46,7 +41,7 @@ bc_id FolderFor(const Space& home,
   return in < pin.folders.size() ? pin.folders[in].id : 0;
 }
 
-}  // namespace
+}
 
 std::optional<Pin> PinOf(const Space& space, bc_id tab) {
   if (!space.IsPinned(tab)) {
@@ -92,10 +87,8 @@ Pinned PinnedWith(const Space& home, const std::vector<Held>& held) {
   for (const Held& each : held) {
     const Space::Node* by = nullptr;
     const bc_id folder = FolderFor(home, each.pin, each.node, by);
-    // What the folder holds, and where each of those is among the rows.
     std::vector<bc_id> beside;
     std::vector<size_t> at;
-    // Past the folder and all that's in it, or past the last row for none.
     size_t end = with.rows.size();
     for (size_t i = 0; i < with.rows.size(); ++i) {
       const bc_id in = folder_of(with.rows[i]);
@@ -145,7 +138,6 @@ Today TodayWith(const Space& home, const std::vector<HeldToday>& held) {
     return its ? &its->position : nullptr;
   };
   for (const HeldToday& each : held) {
-    // The folder's tabs, and where each of those is among the rows. None once the folder is gone.
     std::vector<bc_id> beside;
     std::vector<size_t> at;
     for (size_t i = 0; each.folder && i < with.rows.size(); ++i) {
@@ -161,8 +153,6 @@ Today TodayWith(const Space& home, const std::vector<HeldToday>& held) {
       row = index < at.size() ? at[index] : at.back() + 1;
     } else {
       row = Among(home, with.rows, each.node, place_of);
-      // Between two tabs of one today's folder, it's in that one, as a tab put inside a folder's
-      // run is.
       const bc_id above = row > 0 && row < with.rows.size() ? folder_of(with.rows[row - 1]) : 0;
       if (above && folder_of(with.rows[row]) == above) {
         folder = above;
@@ -187,9 +177,6 @@ void Put(Space& home,
     const Space::Node* its = home.NodeOf(row);
     return its ? &its->position : nullptr;
   };
-  // Each row's node as it is, and each today's folder's. The tab moves with the place it got at
-  // the top of Today, which the Space may make room for by giving the row above it a new one, and
-  // none of them moved.
   std::map<bc_id, Space::Node> nodes;
   const std::vector<bc_id> today_folders = home.TodayFolders();
   for (const std::vector<bc_id>* rows : {&home.pinned_rows(), &home.today(), &today_folders}) {
@@ -208,22 +195,19 @@ void Put(Space& home,
         beside.push_back(row);
       }
     }
-    home.Move(tab, /*pinned=*/true, folder, Among(home, beside, *by, place_of),
+    home.Move(tab, true, folder, Among(home, beside, *by, place_of),
               [&](bc_id) { return pin->url; });
   } else if (home.IsTodayFolder(today_folder)) {
-    // Among the folder's tabs, so its first or last tab is in it again, as one from between two
-    // is.
-    home.Move(tab, /*pinned=*/false, today_folder,
+    home.Move(tab, false, today_folder,
               Among(home, home.TodayFolderTabs(today_folder), node, place_of),
               [](bc_id) { return GURL(); });
   } else {
     std::vector<bc_id> others = home.today();
     std::erase(others, tab);
-    home.Move(tab, /*pinned=*/false, 0, Among(home, others, node, place_of),
+    home.Move(tab, false, 0, Among(home, others, node, place_of),
               [](bc_id) { return GURL(); });
   }
   RejoinSplit(home, tab, split);
-  // Its own as it left with it, which fits where it's back unless the rows around it changed.
   if (node.id.is_valid()) {
     nodes[tab] = node;
   } else {
@@ -232,4 +216,4 @@ void Put(Space& home,
   home.RestoreNodes(home.node(), nodes);
 }
 
-}  // namespace browser_core::handed_back
+}

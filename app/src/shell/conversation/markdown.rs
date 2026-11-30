@@ -1,34 +1,22 @@
-//! The Markdown an agent writes, as its conversation shows it: CommonMark with tables (#4526),
-//! read by pulldown-cmark. Paragraphs, headings, bullet and numbered lists to three levels, code
-//! blocks, tables, and bold, italic, inline code and links in them. Raw HTML shows as written, and
-//! nothing in a reply runs. A line break in a paragraph stays one, as a chat's does, and a line at
-//! the margin under a list is a paragraph after it, as an agent's question under its options is.
-
 use std::borrow::Cow;
 use std::ops::Range;
 
 use gpui::SharedString;
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 
-/// A block of a message.
 #[derive(Debug, PartialEq)]
 pub(super) enum Block {
     Paragraph(Inline),
-    /// A heading, 1 for `#`, and its text.
     Heading {
         level: usize,
         text: Inline,
     },
-    /// A list's item: how deep it nests, its marker, "•" or "2.", and its text. Its words after a
-    /// list inside it come as one more, with no marker.
     Item {
         depth: usize,
         marker: SharedString,
         text: Inline,
     },
-    /// A code block's lines as written, unstyled.
     Code(Inline),
-    /// A table's head's cells, then its rows', each row as many as the head.
     Table {
         head: Vec<Inline>,
         rows: Vec<Vec<Inline>>,
@@ -36,7 +24,6 @@ pub(super) enum Block {
 }
 
 impl Block {
-    /// Its texts in reading order: a table's head's cells, then each row's.
     pub(super) fn texts(&self) -> Vec<&Inline> {
         match self {
             Block::Paragraph(text)
@@ -47,7 +34,6 @@ impl Block {
         }
     }
 
-    /// The block with each of its texts made by `made`.
     pub(super) fn map(self, mut made: impl FnMut(Inline) -> Inline) -> Block {
         match self {
             Block::Paragraph(text) => Block::Paragraph(made(text)),
@@ -75,11 +61,9 @@ impl Block {
     }
 }
 
-/// A block's text, with the stretches of it that are styled and those that link.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Inline {
     pub text: String,
-    /// In order, apart, and never plain.
     pub styled: Vec<(Range<usize>, Style)>,
     pub links: Vec<(Range<usize>, SharedString)>,
 }
@@ -92,17 +76,12 @@ pub(super) struct Style {
     pub link: bool,
 }
 
-/// How far a list in a list is in, at most, in levels.
 const DEPTH: usize = 3;
 
-/// `source`'s blocks, as it reads once it's all written.
 pub(super) fn blocks(source: &str) -> Vec<Block> {
     read(&apart(source))
 }
 
-/// `source`'s blocks while the agent is still writing it, as they'll read once the rest comes: a
-/// table's head is a table before its rule line has come, and a last line of marks alone, such as
-/// "1" or "|", waits until it says more. So the blocks written don't jump as the rest arrives.
 pub(super) fn writing(source: &str) -> Vec<Block> {
     read(&settled(&apart(source)))
 }
@@ -116,7 +95,6 @@ fn read(source: &str) -> Vec<Block> {
     reading.blocks
 }
 
-/// What a block being read is.
 #[derive(Clone, Debug)]
 enum Kind {
     Paragraph,
@@ -131,15 +109,11 @@ struct Reading {
     blocks: Vec<Block>,
     kind: Option<Kind>,
     text: Inline,
-    /// Words not yet in `text`, kept together so a bare address in them is found whole.
     words: String,
     bold: usize,
     italic: usize,
-    /// Where the link the words are in starts in `text`, and its address if it's one to open.
     link: Option<(usize, Option<SharedString>)>,
-    /// Each open list's next number, none for bullets.
     lists: Vec<Option<u64>>,
-    /// The depth of each open item.
     items: Vec<usize>,
     table: Option<(Vec<Inline>, Vec<Vec<Inline>>)>,
     in_head: bool,
@@ -183,7 +157,6 @@ impl Reading {
                 self.end(tag);
             }
             Event::Rule => self.end_block(),
-            // Math, footnotes and task boxes aren't asked for, so they show as nothing more.
             _ => {}
         }
     }
@@ -191,7 +164,6 @@ impl Reading {
     fn start(&mut self, tag: Tag) {
         match tag {
             Tag::Paragraph | Tag::HtmlBlock => match &self.kind {
-                // An item's next paragraph is its next line.
                 Some(Kind::Item(..)) if !self.text.text.is_empty() => self.words.push('\n'),
                 Some(_) => {}
                 None => self.begin(),
@@ -249,7 +221,6 @@ impl Reading {
                 };
                 self.link = Some((self.text.text.len(), url.map(Into::into)));
             }
-            // A picture is its words: nothing in a reply loads.
             Tag::Image { .. } => self.begin(),
             _ => {}
         }
@@ -305,7 +276,6 @@ impl Reading {
         }
     }
 
-    /// Words with no block to be in start one: a paragraph, or more of the item they're under.
     fn begin(&mut self) {
         if self.kind.is_none() {
             self.kind = Some(match self.items.last() {
@@ -315,7 +285,6 @@ impl Reading {
         }
     }
 
-    /// The words gathered into the text, each bare web address in them a link.
     fn flush(&mut self) {
         if self.words.is_empty() {
             return;
@@ -354,12 +323,10 @@ impl Reading {
         self.text.push(&words[plain..], style);
     }
 
-    /// The block being read, done.
     fn end_block(&mut self) {
         self.flush();
         let Some(kind) = self.kind.take() else { return };
         let mut text = std::mem::take(&mut self.text);
-        // A block of HTML ends in its line break, which shows as nothing.
         let kept = text.text.trim_end_matches('\n').len();
         text.text.truncate(kept);
         for range in (text.styled.iter_mut().map(|(range, _)| range))
@@ -405,9 +372,6 @@ impl Inline {
     }
 }
 
-/// `source` with a blank line before each line at the margin that follows a list's, so it's a
-/// paragraph after the list rather than more of its last item, and each "• " item a "- " one, as
-/// agents write both. Code blocks stay as written.
 fn apart(source: &str) -> Cow<'_, str> {
     let mut out = String::with_capacity(source.len() + 16);
     let (mut fence, mut listed, mut blank, mut changed) = (None::<char>, false, true, false);
@@ -451,8 +415,6 @@ fn apart(source: &str) -> Cow<'_, str> {
     }
 }
 
-/// Whether `line`, its indent taken off, starts a list's item: "- ", "* ", "+ " or "• ", or
-/// "3. " or "3) ".
 fn starts_item(line: &str) -> bool {
     if ["- ", "* ", "+ ", "• "]
         .iter()
@@ -467,12 +429,8 @@ fn starts_item(line: &str) -> bool {
     (1..=9).contains(&digits) && (rest.starts_with(". ") || rest.starts_with(") "))
 }
 
-/// `source` as it will settle: its last line held back while it's marks alone, and a table whose
-/// rule line hasn't fully come given one, as many columns as its head has.
 fn settled(source: &str) -> Cow<'_, str> {
     let mut source = Cow::Borrowed(source);
-    // An unfinished last line of marks alone, which could start a list, a table, a heading or a
-    // rule, and reads as words, or underlines the line above, until it does.
     let last = source.rsplit('\n').next().unwrap_or_default();
     if !last.is_empty()
         && last
@@ -502,7 +460,6 @@ fn settled(source: &str) -> Cow<'_, str> {
     let ruled = lines.get(first + 1).filter(|line| {
         let line = line.trim();
         line.chars().all(|char| "|-: ".contains(char)) && cells(line) == columns && {
-            // Every cell of it has its dash.
             line.trim_matches('|')
                 .split('|')
                 .all(|cell| cell.contains('-'))
@@ -521,7 +478,6 @@ fn settled(source: &str) -> Cow<'_, str> {
     Cow::Owned(out.join("\n"))
 }
 
-/// How many cells a table's line has.
 fn cells(line: &str) -> usize {
     let line = line.trim();
     let line = line.strip_prefix('|').unwrap_or(line);
@@ -529,8 +485,6 @@ fn cells(line: &str) -> usize {
     line.split('|').count()
 }
 
-/// A web address written out, "https://maat.pt/en": its address and its length. The punctuation
-/// that ends a sentence after it isn't part of it.
 fn bare_link(rest: &str, before: Option<char>) -> Option<(&str, usize)> {
     if !rest.starts_with("https://") && !rest.starts_with("http://") {
         return None;
@@ -542,7 +496,6 @@ fn bare_link(rest: &str, before: Option<char>) -> Option<(&str, usize)> {
         .find(|char: char| char.is_whitespace() || matches!(char, '<' | '>' | '"'))
         .unwrap_or(rest.len());
     let mut url = rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', '\'', '*', '_']);
-    // A closing parenthesis is the address's only when it opened one.
     while url.ends_with(')') && url.matches('(').count() < url.matches(')').count() {
         url = &url[..url.len() - 1];
     }
@@ -559,7 +512,6 @@ mod tests {
             .collect()
     }
 
-    /// The one paragraph `source` is.
     fn inline(source: &str) -> Inline {
         match blocks(source).remove(0) {
             Block::Paragraph(text) => text,
@@ -592,7 +544,6 @@ mod tests {
         link: true,
     };
 
-    /// Each block as its kind, depth and marker, and its words.
     fn shape(blocks: &[Block]) -> Vec<(String, String)> {
         (blocks.iter())
             .map(|block| match block {
@@ -624,8 +575,6 @@ mod tests {
             .collect()
     }
 
-    /// An agent's answer, as Claude writes one: paragraphs, a list of options with bold names and
-    /// a number list, then its question at the margin under the list.
     #[test]
     fn an_answer_shows_its_paragraphs_and_lists() {
         let answer = "Both are open **Saturday**.\n\n- **Gulbenkian**: 10:00–18:00\n- *MAAT*: 11:00–19:00,\n  closed Tuesdays\n\n1. Book online\n2. Go early\nWhich would you rather visit?";
@@ -651,8 +600,6 @@ mod tests {
         assert_eq!(styled(text), [("MAAT", ITALIC)]);
     }
 
-    /// The recipe the lead's run wrote (#4526): a heading, an ingredient list, a nested list, a
-    /// numbered method that starts at 3, a table and a code block, each its own block.
     #[test]
     fn a_recipe_reads_as_headings_lists_a_table_and_code() {
         let reply = "## Pancakes\n\nIngredients:\n- 200 g flour\n- 2 eggs\n  - at room temperature\n    - or one more\n- 300 ml milk\n\n3. Whisk\n4. Fry\n\n| Pancakes | Flour | Milk |\n|---|:-:|---:|\n| 8 | 200 g | 300 ml |\n| 16 | 400 g |\n\n```\nflour = 200 * **people**\n```\n\n# Done";
@@ -675,8 +622,6 @@ mod tests {
         );
     }
 
-    /// A list cut in two by the blank line the reply joins two answers with (#4525) is still one
-    /// list, its numbers going on.
     #[test]
     fn a_list_across_two_messages_is_one_list() {
         let reply = "1. Flour\n2. Eggs\n\n3. Milk";
@@ -686,7 +631,6 @@ mod tests {
         );
     }
 
-    /// Raw HTML shows as written: a script is words, and nothing in a reply runs.
     #[test]
     fn raw_html_shows_as_written() {
         let blocks =
@@ -740,7 +684,6 @@ mod tests {
                 ("both", both)
             ]
         );
-        // Code shows its marks as written.
         let text = inline("Run `a_*b*_c` then __go__.");
         assert_eq!(
             (text.text.as_str(), styled(&text)),
@@ -751,8 +694,6 @@ mod tests {
         );
     }
 
-    /// What isn't a mark shows as written: an underscore in a word, a star with space after it,
-    /// a mark never closed, and an escaped one.
     #[test]
     fn what_isnt_a_mark_shows_as_written() {
         for written in [
@@ -823,7 +764,6 @@ mod tests {
         );
     }
 
-    /// A table's cells keep their marks and links.
     #[test]
     fn a_tables_cells_keep_their_marks_and_links() {
         let blocks =
@@ -835,8 +775,6 @@ mod tests {
         assert_eq!(styled(&rows[0][1]), [("11–19", CODE)]);
     }
 
-    /// While a table is written, its head is a table already, a rule line half come is a whole one,
-    /// and a row half come is a row: each stage reads as the table it will be.
     #[test]
     fn a_table_being_written_reads_as_it_will_settle() {
         let whole = "Costs:\n\n| Item | Price |\n|---|---|\n| Flour | 2 € |\n| Milk | 1 € |";
@@ -857,7 +795,6 @@ mod tests {
                 "{cut}: {shown:?}"
             );
         }
-        // A line of marks alone waits.
         assert_eq!(
             shape(&writing("Steps:\n\n1. Mix\n2")),
             pairs(&[("p", "Steps:"), ("01.", "Mix")])
@@ -866,7 +803,6 @@ mod tests {
             shape(&writing("Ingredients\n-")),
             pairs(&[("p", "Ingredients")])
         );
-        // A code block isn't a table.
         assert_eq!(shape(&writing("```\n| a |")), pairs(&[("code", "| a |")]));
     }
 }

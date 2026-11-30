@@ -1,5 +1,3 @@
-//! The card of a window with no page, on a host that records what the shell asks of the core.
-
 use std::{
     rc::Rc,
     time::{Duration, Instant},
@@ -24,7 +22,6 @@ use crate::shell::{
     task_cards::tests::card,
 };
 
-/// A drawn shell showing one Space with Today tabs 1 and 2, and no tab shown, as a fresh window.
 fn window_with_no_tab(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -50,13 +47,10 @@ fn window_with_no_tab(
     (shell, cx, host)
 }
 
-/// The middle of the card, where a click is as far from the sidebar as from the window's edge.
 fn middle(shell: &Entity<Shell>, cx: &VisualTestContext) -> Point<Pixels> {
     shell.read_with(cx, |shell, _| shell.page_frame(shell.viewport).0.center())
 }
 
-/// The line is there with no tab selected, from nothing to all of it over the fade, and gone with
-/// the next frame once a tab is selected, without waiting for the fade to end.
 #[gpui::test]
 fn the_line_shows_only_while_no_tab_is_selected(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_no_tab(cx);
@@ -82,13 +76,11 @@ fn the_line_shows_only_while_no_tab_is_selected(cx: &mut TestAppContext) {
         "a page shown has no line, not a fading one"
     );
 
-    // The card is empty again once the page goes, and the fade starts over.
     shell.update(cx, |shell, cx| shell.set_selected(0, cx));
     cx.run_until_parked();
     assert!(shell.read_with(cx, |shell, _| shell.empty_since.is_some()));
 }
 
-/// Whether the field the empty card rests on has the keyboard.
 fn field_focused(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     cx.update(|window, cx| {
         let shell = shell.read(cx);
@@ -97,8 +89,6 @@ fn field_focused(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     })
 }
 
-/// A click anywhere on the empty card gives its field the keyboard and opens no command bar
-/// (#4140): the field is where ⌘T's bar was.
 #[gpui::test]
 fn a_click_on_the_empty_card_gives_its_field_the_keyboard(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -119,7 +109,6 @@ fn a_click_on_the_empty_card_gives_its_field_the_keyboard(cx: &mut TestAppContex
     }
 }
 
-/// With a tab selected the same place is the page's, so the card takes no click.
 #[gpui::test]
 fn a_page_shown_takes_the_card_away(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -129,8 +118,6 @@ fn a_page_shown_takes_the_card_away(cx: &mut TestAppContext) {
     assert!(host.command_bars.take().is_empty());
 }
 
-/// The sidebar's New Tab row and its URL field open the bar as the card does, so a click on either
-/// with the bar open closes it too.
 #[gpui::test]
 fn the_other_targets_that_open_the_bar_only_close_it_too(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -160,8 +147,6 @@ fn the_other_targets_that_open_the_bar_only_close_it_too(cx: &mut TestAppContext
     }
 }
 
-/// With no page the URL field says what typing there does, in the command bar's words and fading
-/// in with the card's mark; a page shown puts its host there, and closing it brings the words back.
 #[gpui::test]
 fn the_url_field_says_what_to_type_only_with_no_page(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_no_tab(cx);
@@ -190,7 +175,6 @@ fn the_url_field_says_what_to_type_only_with_no_page(cx: &mut TestAppContext) {
         shell.empty_since = Some(now - Duration::from_secs(1))
     });
     let (_, faded_in) = words(cx);
-    // Dimmer than a host where the window lets it be, and never under what gray text needs to read.
     let (floor, host) = shell.read_with(cx, |shell, _| {
         (shell.palette.gray_floor, shell.palette.text(SECONDARY).a)
     });
@@ -213,8 +197,6 @@ fn the_url_field_says_what_to_type_only_with_no_page(cx: &mut TestAppContext) {
     assert_eq!(words(cx).0, PLACEHOLDER_TEXT);
 }
 
-/// The first run's welcome stays until a page shows, and an empty card after that has the Space's
-/// name and line again, not the welcome.
 #[gpui::test]
 fn the_welcome_shows_once(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_no_tab(cx);
@@ -235,7 +217,6 @@ fn the_welcome_shows_once(cx: &mut TestAppContext) {
     );
 }
 
-/// A click on the welcome, in the card's middle, opens the command bar, as ⌘T and its button do.
 #[gpui::test]
 fn the_welcome_opens_a_new_tab(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -245,8 +226,6 @@ fn the_welcome_opens_a_new_tab(cx: &mut TestAppContext) {
     assert_eq!(host.command_bars.take(), [None]);
 }
 
-/// First run's hint on the welcome lies under ⌘T's bar's field, so it's drawn only while the bar is
-/// over the card: put up a frame before the bar, it stood alone beside the welcome's mark.
 #[gpui::test]
 fn the_welcomes_hint_shows_only_under_the_bar(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_no_tab(cx);
@@ -262,8 +241,6 @@ fn the_welcomes_hint_shows_only_under_the_bar(cx: &mut TestAppContext) {
     assert!(drawn(cx), "not drawn under the bar");
 }
 
-/// The welcome is the mark, its one line and the button: nothing stands between the line and the
-/// button, and the bar's mark isn't there with it.
 #[gpui::test]
 #[cfg_attr(
     not(debug_assertions),
@@ -284,7 +261,6 @@ fn the_welcome_has_no_line_under_its_title(cx: &mut TestAppContext) {
     assert_eq!(cx.debug_bounds("resting-bar"), None);
 }
 
-/// Whether the empty page's bar is the composer, and what its field says with nothing typed.
 fn composer(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (bool, String) {
     cx.update(|_, cx| {
         let resting = shell
@@ -297,16 +273,12 @@ fn composer(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (bool, String)
     })
 }
 
-/// What the empty page's bar asked of the core, without the assistants it looked for.
 fn rested(host: &Recorder) -> Vec<String> {
     (host.resting.take().into_iter())
         .filter(|call| call != "task agents" && call != "look for agents")
         .collect()
 }
 
-/// The empty card's field is made with the card's first frame and asks the core nothing for it:
-/// no suggestion, no task, until the user types or grows it with ⇥ (#4140). It reads only what the
-/// browser knows of the assistants, in memory, so its placeholder says it starts threads (#4393).
 #[gpui::test]
 fn the_empty_card_rests_on_a_field_that_asks_nothing(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -318,8 +290,6 @@ fn the_empty_card_rests_on_a_field_that_asks_nothing(cx: &mut TestAppContext) {
     );
 }
 
-/// A page shown drops the field, and no key the user presses after reaches it or the core through
-/// it; with no page again the card rests on a new one.
 #[gpui::test]
 fn a_page_shown_drops_the_field(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -341,9 +311,6 @@ fn a_page_shown_drops_the_field(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"command bar in place".to_string()));
 }
 
-/// ⇥ grows the page's bar into ⌘T's composer where it rests, and ⇥ again, ⇧⇥ or Esc take it back
-/// to search with what's typed; Esc in search leaves the page as it is, the field keeping the
-/// keyboard. Nothing opens at Today's top for it.
 #[gpui::test]
 fn tab_grows_the_bar_in_place_and_back_keeps_the_words(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -378,8 +345,6 @@ fn tab_grows_the_bar_in_place_and_back_keeps_the_words(cx: &mut TestAppContext) 
     );
 }
 
-/// Another empty Space shown while the composer is open at rest: the bar there is search, with
-/// the words kept (the bar's own test holds that the picks go).
 #[gpui::test]
 fn another_space_takes_the_bar_at_rest_back_to_search(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_no_tab(cx);
@@ -419,7 +384,6 @@ fn another_space_takes_the_bar_at_rest_back_to_search(cx: &mut TestAppContext) {
     );
 }
 
-/// Tab `id`, closed in Space `space` at `at`.
 fn closed(id: u64, space: u64, at: f64) -> Archived {
     Archived {
         id,
@@ -431,7 +395,6 @@ fn closed(id: u64, space: u64, at: f64) -> Archived {
     }
 }
 
-/// Thread `n`, asked in Space `home`, which ended at `at`.
 fn left(n: u64, home: u64, at: f64) -> ArchivedTask {
     ArchivedTask {
         agent: format!("task-{n}").into(),
@@ -445,7 +408,6 @@ fn left(n: u64, home: u64, at: f64) -> ArchivedTask {
     }
 }
 
-/// Spaces 1 and 2 are profile 7's, 3 is profile 8's, and no other is the user's.
 fn profile_of(space: u64) -> Option<u64> {
     match space {
         1 | 2 => Some(7),
@@ -463,9 +425,6 @@ fn names(recents: &[Recent]) -> Vec<String> {
         .collect()
 }
 
-/// The recents are the tabs closed and the threads left in any Space of the profile, never a
-/// Little Window's tab or one whose Space is gone, newest first and five at most; with threads
-/// off, the tabs alone, and with nothing, nothing.
 #[test]
 fn the_recents_are_the_profiles_closed_tabs_and_threads_newest_first_five_at_most() {
     let archive = vec![
@@ -493,9 +452,6 @@ fn the_recents_are_the_profiles_closed_tabs_and_threads_newest_first_five_at_mos
     assert!(recents(&[], &[], profile_of, 7, true).is_empty());
 }
 
-/// Build 17 reads the Archive, which doesn't say how a tab left: one the core's timer archived is
-/// listed by when it went, as one the user closed is, so it's above an older close. #4408 adds how
-/// a tab left, and changes this on purpose.
 #[test]
 fn a_tab_the_timer_archived_is_listed_as_a_closed_one_until_4408() {
     let closed_by_the_user = closed(1, 1, 100.);
@@ -505,9 +461,6 @@ fn a_tab_the_timer_archived_is_listed_as_a_closed_one_until_4408() {
     assert_eq!(names(&listed), ["tab 2", "tab 1"]);
 }
 
-/// A key window with no tab, its field with the keyboard, whose Space 1 has tabs 5 and 6 closed
-/// in it and thread 1 left there, and tab 7 closed in a Space that isn't the user's; threads on
-/// or off.
 fn resting_with_recents(
     threads: bool,
     cx: &mut TestAppContext,
@@ -521,7 +474,6 @@ fn resting_with_recents(
         shell.set_archived_tasks(vec![left(1, 1, 200.)], cx);
     });
     key_window(cx);
-    // The recents draw from the page's second frame, which a test delivers itself.
     cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
     assert!(field_focused(&shell, cx), "the field hasn't the keyboard");
@@ -538,9 +490,6 @@ fn recents_focused(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
     })
 }
 
-/// ↓ in the field with nothing typed moves into the recents at their first row; ↩ opens the row
-/// the keys are on, a closed tab as the Library's Reopen does and a thread with its conversation;
-/// ↑ from the first row and Esc go back to the field.
 #[gpui::test]
 fn down_moves_into_the_recents_and_return_opens_the_row(cx: &mut TestAppContext) {
     let (shell, cx, host) = resting_with_recents(true, cx);
@@ -573,8 +522,6 @@ fn down_moves_into_the_recents_and_return_opens_the_row(cx: &mut TestAppContext)
     assert!(field_focused(&shell, cx), "Esc didn't go back to the field");
 }
 
-/// The bar's recents list a thread with the knot, at rest, where a closed tab's row has its
-/// favicon, its title where the tab's is.
 #[gpui::test]
 fn a_recent_thread_has_the_knot_where_a_recent_tab_has_its_favicon(cx: &mut TestAppContext) {
     use crate::tokens::shell::FAVICON_DRAWN;
@@ -605,14 +552,12 @@ fn a_recent_thread_has_the_knot_where_a_recent_tab_has_its_favicon(cx: &mut Test
     );
 }
 
-/// With threads off the recents are the closed tabs alone.
 #[gpui::test]
 fn with_agents_off_the_recents_are_closed_tabs_alone(cx: &mut TestAppContext) {
     let (shell, cx, _) = resting_with_recents(false, cx);
     assert_eq!(listed(&shell, cx), ["tab 5", "tab 6"]);
 }
 
-/// A private window lists no recents, and ↓ leaves its field with the keyboard.
 #[gpui::test]
 fn a_private_window_lists_no_recents(cx: &mut TestAppContext) {
     let (shell, cx, _) = resting_with_recents(true, cx);
@@ -625,7 +570,6 @@ fn a_private_window_lists_no_recents(cx: &mut TestAppContext) {
     assert!(field_focused(&shell, cx), "↓ left a private window's field");
 }
 
-/// With nothing recent there's no plate and no heading, and ↓ leaves the field with the keyboard.
 #[gpui::test]
 fn with_nothing_recent_the_field_stands_alone(cx: &mut TestAppContext) {
     cx.update(crate::shell::bind_keys);
@@ -640,8 +584,6 @@ fn with_nothing_recent_the_field_stands_alone(cx: &mut TestAppContext) {
     );
 }
 
-/// The recents stand under the bar in its column and give way once something's typed; a click
-/// on a row opens it. GPUI records where an element was drawn only in a debug build.
 #[gpui::test]
 #[cfg_attr(
     not(debug_assertions),
@@ -669,12 +611,9 @@ fn the_recents_stand_under_the_bar_and_give_way_to_words(cx: &mut TestAppContext
     assert_eq!(cx.debug_bounds("resting-recents"), None, "words left them");
 }
 
-/// A window whose one Space has the unloaded pinned tab 20 and shows no page, so its field at
-/// rest has the keyboard, by itself.
 fn resting_by_a_pinned_tab(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
-    // ⌘Z and ⇧⌘Z are the window's keys and a field's, as the app binds them.
     cx.update(crate::shell::bind_keys);
     cx.update(crate::text_input::bind_keys);
     let host = Rc::new(Recorder::default());
@@ -696,7 +635,6 @@ fn resting_by_a_pinned_tab(
     (shell, cx, host)
 }
 
-/// Removes the pinned tab 20, as its row's button does, and the core reports it gone.
 fn remove_the_pinned_tab(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) {
     shell.update(cx, |shell, cx| {
         shell.remove_pinned(20, cx);
@@ -707,8 +645,6 @@ fn remove_the_pinned_tab(shell: &Entity<Shell>, cx: &mut VisualTestContext, host
     host.take_edits();
 }
 
-/// The field at rest takes the keyboard by itself as the last page leaves, so while it holds no
-/// text the user changed, ⌘Z is for what they did last: a pinned tab removed is pinned again.
 #[gpui::test]
 fn command_z_in_the_empty_field_at_rest_undoes_the_windows_last_step(cx: &mut TestAppContext) {
     let (shell, cx, host) = resting_by_a_pinned_tab(cx);
@@ -720,7 +656,6 @@ fn command_z_in_the_empty_field_at_rest_undoes_the_windows_last_step(cx: &mut Te
         ["reopen 20 as 1001", "move 1001 true 0 0"],
         "⌘Z stopped in the field"
     );
-    // The core reports the tab pinned again, under its new id.
     shell.update(cx, |shell, cx| {
         let folders = Folders::default();
         shell.set_tabs(1, vec![1001], Vec::new(), Vec::new(), folders, cx);
@@ -730,8 +665,6 @@ fn command_z_in_the_empty_field_at_rest_undoes_the_windows_last_step(cx: &mut Te
     assert!(!host.take_edits().is_empty(), "⇧⌘Z stopped in the field");
 }
 
-/// Once the user has typed in the field at rest, ⌘Z is the field's, as in any field, and undoes
-/// nothing of the window's, even once what was typed is gone.
 #[gpui::test]
 fn command_z_after_typing_in_the_field_at_rest_is_the_fields(cx: &mut TestAppContext) {
     let (shell, cx, host) = resting_by_a_pinned_tab(cx);
@@ -756,8 +689,6 @@ fn command_z_after_typing_in_the_field_at_rest_is_the_fields(cx: &mut TestAppCon
     );
 }
 
-/// While an input method composes in the field at rest, as Japanese does before it commits,
-/// ⌘Z is the field's, and the composition stays.
 #[gpui::test]
 fn command_z_while_composing_in_the_field_at_rest_is_the_fields(cx: &mut TestAppContext) {
     let (shell, cx, host) = resting_by_a_pinned_tab(cx);
@@ -784,9 +715,6 @@ fn command_z_while_composing_in_the_field_at_rest_is_the_fields(cx: &mut TestApp
     );
 }
 
-/// On a new profile ilo hasn't looked for an assistant yet: ⇥ grows the bar at rest into the
-/// composer and looks, once, as ⌘T's does. The assistant the browser finds after is the
-/// composer's, and ↩ starts the thread on it; before, ↩ starts nothing.
 #[gpui::test]
 fn an_assistant_found_later_shows_at_rest(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -821,7 +749,6 @@ fn an_assistant_found_later_shows_at_rest(cx: &mut TestAppContext) {
         "a thread started with no assistant"
     );
 
-    // The browser found Claude, and the window is sent what it knows (send_agents).
     host.unlearned.set(false);
     shell.update(cx, |shell, cx| shell.assistants_learned(cx));
     cx.run_until_parked();
@@ -833,8 +760,6 @@ fn an_assistant_found_later_shows_at_rest(cx: &mut TestAppContext) {
     );
 }
 
-/// ↩ in the composer at rest starts what was typed as a thread on the assistant, where the bar
-/// rests, at the level the composer shows, and empties the field.
 #[gpui::test]
 fn return_in_the_composer_at_rest_starts_the_thread(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -859,8 +784,6 @@ fn return_in_the_composer_at_rest_starts_the_thread(cx: &mut TestAppContext) {
     assert_eq!(typed, "");
 }
 
-/// The plus of the composer at rest adds as ⌘T's does: what the system's panel gave goes with
-/// the thread its ↩ starts there.
 #[gpui::test]
 fn the_composer_at_rest_starts_its_thread_with_what_the_plus_added(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -894,8 +817,6 @@ fn the_composer_at_rest_starts_its_thread_with_what_the_plus_added(cx: &mut Test
     );
 }
 
-/// ↩ in the composer at rest with "book a table" typed, on a window with no tab, as the host
-/// takes it: the start is the Space's, over the empty page.
 fn composed(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let (shell, cx, host) = window_with_no_tab(cx);
     cx.simulate_click(middle(&shell, cx), Modifiers::none());
@@ -909,8 +830,6 @@ fn composed(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, 
     (shell, cx, host)
 }
 
-/// Tasks of Space 1, each card's own Space made as the core makes it before its card comes, as
-/// the Agents do, so its view can open.
 fn made(cards: &[Card], shell: &Entity<Shell>, host: &Recorder, cx: &mut VisualTestContext) {
     let space = |id: u64, name: &str, agent: &str| {
         let (name, agent) = (name.to_string().into(), agent.to_string().into());
@@ -938,7 +857,6 @@ fn made(cards: &[Card], shell: &Entity<Shell>, host: &Recorder, cx: &mut VisualT
     });
 }
 
-/// The task whose view is open, once the cards are `cards`.
 fn opened(
     shell: &Entity<Shell>,
     cards: Vec<Card>,
@@ -949,8 +867,6 @@ fn opened(
     shell.read_with(cx, |shell, _| shell.talk_agent())
 }
 
-/// ↩ in Ask opens the started task's view as its card comes in, as the Space has no page to stay
-/// on; a card of another Space's task opens nothing.
 #[gpui::test]
 fn return_in_ask_opens_the_started_task(cx: &mut TestAppContext) {
     let (shell, cx, host) = composed(cx);
@@ -973,9 +889,6 @@ fn return_in_ask_opens_the_started_task(cx: &mut TestAppContext) {
     );
 }
 
-/// ↩ in Ask from the resting field opens the started task's conversation in the page's place,
-/// though its card comes before the window hears of the task's Space, as the core tells that
-/// after the call that made it: the start waits for the Space, and opens as it comes.
 #[gpui::test]
 fn return_in_ask_opens_its_task_when_its_space_comes_after_its_card(cx: &mut TestAppContext) {
     let (shell, cx, host) = composed(cx);
@@ -1004,9 +917,6 @@ fn return_in_ask_opens_its_task_when_its_space_comes_after_its_card(cx: &mut Tes
     );
 }
 
-/// ↩ in ⌘T's composer over a tab opens the task it started in that tab's place, though its card
-/// comes before its Space, as from the resting field; another tab shown by then stays, with the
-/// task's card at the foot.
 #[gpui::test]
 fn return_in_the_bars_composer_opens_its_task_over_the_tab(cx: &mut TestAppContext) {
     for (another_shown, opened) in [(false, Some("task-2")), (true, None)] {
@@ -1034,8 +944,6 @@ fn return_in_the_bars_composer_opens_its_task_over_the_tab(cx: &mut TestAppConte
     }
 }
 
-/// Once the Agents say which task ↩ started, that one's card alone opens a view: another of the
-/// same Space that comes first opens none.
 #[gpui::test]
 fn return_in_ask_opens_the_task_it_started_alone(cx: &mut TestAppContext) {
     let (shell, cx, host) = composed(cx);
@@ -1049,8 +957,6 @@ fn return_in_ask_opens_the_task_it_started_alone(cx: &mut TestAppContext) {
     );
 }
 
-/// A ↩ that started no task leaves no mark: the next task of that Space, another's, opens no view
-/// by itself.
 #[gpui::test]
 fn a_start_that_made_no_task_opens_no_later_one(cx: &mut TestAppContext) {
     let (shell, cx, host) = composed(cx);
@@ -1064,8 +970,6 @@ fn a_start_that_made_no_task_opens_no_later_one(cx: &mut TestAppContext) {
     );
 }
 
-/// The user who leaves the empty page after ↩, here for another task's conversation, leaves the
-/// start's mark behind: back on the empty page, the next task of that Space opens no view.
 #[gpui::test]
 fn leaving_the_empty_page_forgets_the_start(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -1088,7 +992,6 @@ fn leaving_the_empty_page_forgets_the_start(cx: &mut TestAppContext) {
     );
 }
 
-/// The bar rests a quarter of the way down the card, never nearer its top than `TOP`.
 #[test]
 fn the_bar_rests_a_quarter_of_the_way_down() {
     use crate::tokens::shell::composer::TOP;
@@ -1096,14 +999,11 @@ fn the_bar_rests_a_quarter_of_the_way_down() {
     assert_eq!(group_top(100.), TOP, "it went above TOP");
 }
 
-/// Makes the test's window the key one, as the user's window is when they're in it.
 fn key_window(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
 }
 
-/// The Space shows no page: its field has the keyboard once the window is key, and only then. It
-/// takes it once, so whatever the user gives the keyboard to after keeps it.
 #[gpui::test]
 fn an_empty_space_gives_its_field_the_keyboard_once_the_window_is_key(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -1127,10 +1027,6 @@ fn an_empty_space_gives_its_field_the_keyboard_once_the_window_is_key(cx: &mut T
     );
 }
 
-/// A fresh window on an empty Space, with no click: the field the caret is drawn in has the
-/// keyboard, in GPUI and in the window, so ⇥ grows it into the composer. GPUI's focus alone draws the caret,
-/// while the Mac sends a key to its window's first responder, which only the host's hold gives
-/// the UI; a click gives it by itself, so ⇥ reached the composer only after one.
 #[gpui::test]
 fn a_fresh_windows_field_takes_tab_without_a_click(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -1153,8 +1049,6 @@ fn a_fresh_windows_field_takes_tab_without_a_click(cx: &mut TestAppContext) {
     );
 }
 
-/// At launch the core can show the window's page before the shell hears of it. The field doesn't
-/// take the window's keys then: they're that page's, which comes in a moment.
 #[gpui::test]
 fn the_field_takes_no_window_keys_from_a_page_the_core_already_shows(cx: &mut TestAppContext) {
     let (_, cx, host) = window_with_no_tab(cx);
@@ -1167,10 +1061,6 @@ fn the_field_takes_no_window_keys_from_a_page_the_core_already_shows(cx: &mut Te
     );
 }
 
-/// At launch the field can hold the window's keys before the core shows the launch page (#4383).
-/// Held only for being shown, they go to that page as it shows, as with no field: the Mac's first
-/// responder stays the UI's view otherwise, and the page never has them. A field the user asked
-/// for, by a click or ⌘T, keeps them for the UI.
 #[gpui::test]
 fn the_page_shown_after_the_field_takes_the_keys_it_held(app: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(app);
@@ -1184,7 +1074,6 @@ fn the_page_shown_after_the_field_takes_the_keys_it_held(app: &mut TestAppContex
         "the page shown after the field never had the keys the field held for it"
     );
 
-    // Asked for, by a click and by ⌘T: the field's keys are the UI's, and stay so.
     for asked in ["click", "cmd-t"] {
         let (shell, cx, host) = window_with_no_tab(app);
         key_window(cx);
@@ -1206,9 +1095,6 @@ fn the_page_shown_after_the_field_takes_the_keys_it_held(app: &mut TestAppContex
     }
 }
 
-/// ⌘T and ⌘L, the sidebar's New Tab and URL field, and Return on a ringed New Tab give the field
-/// the keyboard and open no bar over it: the floating bar opens only over a page (#4542). Start
-/// Again's ask, which fills ⌘T's composer with its words, still opens the bar.
 #[gpui::test]
 fn cmd_t_and_cmd_l_give_the_field_the_keyboard_and_open_no_bar(cx: &mut TestAppContext) {
     use crate::shell::Command;
@@ -1239,14 +1125,10 @@ fn cmd_t_and_cmd_l_give_the_field_the_keyboard_and_open_no_bar(cx: &mut TestAppC
     );
 }
 
-/// ⌘N's window shows no page: once it's on screen the caret is in the field it rests on, and the
-/// floating bar doesn't open over it, nor the sidebar's New Tab take the plate the bar gives it
-/// (#4542). ⇧⌘N's window opens the same way.
 #[gpui::test]
 fn cmd_n_puts_the_caret_in_the_new_windows_field_and_opens_no_bar(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
     key_window(cx);
-    // The field's own keyboard, for being shown, is spent: only ⌘N's ask gives it now.
     cx.update(|window, cx| window.blur(cx));
     shell.update(cx, |shell, _| {
         shell.open_bar_when_shown(Instant::now(), false, false)
@@ -1267,7 +1149,6 @@ fn cmd_n_puts_the_caret_in_the_new_windows_field_and_opens_no_bar(cx: &mut TestA
     );
 }
 
-/// Over a page ⌘T and ⌘L still open the floating bar: the page has no field of its own.
 #[gpui::test]
 fn cmd_t_over_a_page_opens_the_floating_bar(cx: &mut TestAppContext) {
     use crate::shell::Command;
@@ -1288,7 +1169,6 @@ fn cmd_t_over_a_page_opens_the_floating_bar(cx: &mut TestAppContext) {
     }
 }
 
-/// The empty window's field, after ⌘T, with "ex" typed and the core's answer in.
 fn typed_at_rest(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     use crate::command_bar::{Suggestion, suggested};
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -1303,13 +1183,11 @@ fn typed_at_rest(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestCont
         text: "https://example.com/".into(),
         ..Suggestion::default()
     };
-    // As the core answers, from outside the window.
     cx.cx.update(|cx| suggested("ex".into(), vec![row], cx));
     cx.run_until_parked();
     (shell, cx, host)
 }
 
-/// The rows the empty window's field lists.
 fn resting_rows(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| {
         let resting = shell.read(cx).resting.as_ref().expect("no field");
@@ -1317,8 +1195,6 @@ fn resting_rows(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String
     })
 }
 
-/// Typed in, the field lists its suggestions in place, under it, where the recents stood: no
-/// floating bar opens for them (#4542).
 #[gpui::test]
 fn typing_in_the_field_drops_its_suggestions_under_it(cx: &mut TestAppContext) {
     let (shell, cx, host) = typed_at_rest(cx);
@@ -1337,7 +1213,6 @@ fn typing_in_the_field_drops_its_suggestions_under_it(cx: &mut TestAppContext) {
         "typing opened the floating bar"
     );
     assert!(field_focused(&shell, cx), "the rows took the caret");
-    // GPUI records where an element was drawn only in a debug build.
     #[cfg(debug_assertions)]
     {
         let top = shell.read_with(cx, |shell, _| {
@@ -1353,8 +1228,6 @@ fn typing_in_the_field_drops_its_suggestions_under_it(cx: &mut TestAppContext) {
     }
 }
 
-/// Esc in the field empties it and keeps the caret there: nothing closes, and the page stays the
-/// field's (#4542). Again with nothing typed, it does nothing.
 #[gpui::test]
 fn escape_in_the_field_empties_it_and_keeps_the_caret(cx: &mut TestAppContext) {
     let (shell, cx, host) = typed_at_rest(cx);
@@ -1379,9 +1252,6 @@ fn escape_in_the_field_empties_it_and_keeps_the_caret(cx: &mut TestAppContext) {
     }
 }
 
-/// ⌘T pressed before the shell has heard of the page the core shows, as one pressed as the window
-/// comes on screen with a page to open, opens the bar over that page: the field it would have gone
-/// to goes as the page is heard of, and took the key with it (#4268).
 #[gpui::test]
 fn cmd_t_before_the_shown_page_is_heard_of_opens_the_bar(cx: &mut TestAppContext) {
     use crate::shell::Command;
@@ -1401,7 +1271,6 @@ fn cmd_t_before_the_shown_page_is_heard_of_opens_the_bar(cx: &mut TestAppContext
     }
 }
 
-/// An open overlay keeps the keyboard: ⌘T's field waits for it to close.
 #[gpui::test]
 fn the_field_takes_no_keyboard_from_an_overlay(cx: &mut TestAppContext) {
     use crate::shell::Command;
@@ -1424,8 +1293,6 @@ fn the_field_takes_no_keyboard_from_an_overlay(cx: &mut TestAppContext) {
     );
 }
 
-/// Another empty Space shown slides in: its field takes the keyboard when the slide has settled,
-/// not while the pages move.
 #[gpui::test]
 fn another_empty_space_takes_the_keyboard_when_its_page_settles(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_no_tab(cx);
@@ -1468,8 +1335,6 @@ fn another_empty_space_takes_the_keyboard_when_its_page_settles(cx: &mut TestApp
     );
 }
 
-/// Closing the last tab rests the Space on its bar again, in search and with the keyboard,
-/// though it was the composer before the tab showed.
 #[gpui::test]
 fn closing_the_last_tab_returns_to_the_field_in_search(cx: &mut TestAppContext) {
     let (shell, cx, _) = window_with_no_tab(cx);
@@ -1495,14 +1360,10 @@ fn closing_the_last_tab_returns_to_the_field_in_search(cx: &mut TestAppContext) 
     );
 }
 
-/// A private window starts no thread, so its empty page's bar doesn't grow into the composer: ⇥
-/// there is search's. A window of the profile's grows it.
 #[gpui::test]
 fn a_private_windows_bar_composes_no_thread(cx: &mut TestAppContext) {
     for private in [true, false] {
         let (shell, cx, host) = window_with_no_tab(cx);
-        // The window learns it's private as it's made, which the bar then reads: its own, and
-        // the one in front, as it is.
         host.private_bar.set(private);
         shell.update(cx, |shell, cx| {
             shell.private = private;
@@ -1522,10 +1383,6 @@ fn a_private_windows_bar_composes_no_thread(cx: &mut TestAppContext) {
     }
 }
 
-/// Each window's bar at rest follows its own window, private or not, whichever window is in
-/// front: a regular window behind a private one still offers threads, and a private one behind a
-/// regular one never does (#4536). The front window's state is the hosts' one cell, as the
-/// browser's is.
 #[gpui::test]
 fn each_bar_at_rest_follows_its_own_windows_private_state(cx: &mut TestAppContext) {
     let front_private = Rc::new(std::cell::Cell::new(false));

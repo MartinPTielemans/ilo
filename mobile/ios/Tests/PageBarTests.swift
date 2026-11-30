@@ -4,9 +4,7 @@ import WebKit
 
 @testable import ilo
 
-/// The bar a swipe down tucks by hand.
 @Suite struct BarTuckTests {
-  /// A long page: 3,000 pt to scroll with the bar whole, which frees 51 as it shrinks.
   private func scroll(_ bar: inout BarShrink, to offset: CGFloat, byUser: Bool = true, whole: CGFloat = 3000) {
     bar.scrolled(to: offset, of: whole - (bar.shrunk ? 51 : 0), freed: 51, byUser: byUser)
   }
@@ -17,7 +15,6 @@ import WebKit
     #expect(!bar.shrunk)
     bar.tuck(at: 0)
     #expect(bar.shrunk)
-    // The page moves under a finger and comes back, and moves by itself.
     for offset in [12.0, 40, 0, -30, 0] { scroll(&bar, to: offset, whole: 60) }
     scroll(&bar, to: 20, byUser: false, whole: 60)
     #expect(bar.shrunk)
@@ -35,7 +32,6 @@ import WebKit
     tapped.tuck(at: 0)
     tapped.grow(at: 0)
     #expect(!tapped.shrunk)
-    // Whole again, it's the page's top that keeps it so.
     scroll(&tapped, to: 0)
     #expect(!tapped.shrunk)
 
@@ -46,7 +42,6 @@ import WebKit
     #expect(scrolled.shrunk)
     scroll(&scrolled, to: 370)
     #expect(!scrolled.shrunk)
-    // And from there the finger shrinks it as it does any bar.
     scroll(&scrolled, to: 400)
     #expect(scrolled.shrunk)
     scroll(&scrolled, to: 0)
@@ -58,12 +53,10 @@ import WebKit
     #expect(BarShrink.tucks(progress: 0.6, velocity: 0))
     #expect(BarShrink.tucks(progress: 0.1, velocity: SpacePull.flick + 1))
     #expect(!BarShrink.tucks(progress: 0.9, velocity: -SpacePull.flick - 1))
-    // Slower than a flick, where the bar is decides.
     #expect(BarShrink.tucks(progress: 0.6, velocity: -SpacePull.flick + 1))
   }
 }
 
-/// When a page is laid out for its bar's new size.
 @Suite struct BarRestTests {
   @Test func `the page is laid out for the bar's new size once the bar has got there, and once only`() {
     var rest = BarRest()
@@ -89,7 +82,6 @@ import WebKit
   @Test func `a bar that turns back on its way is waited for, and the page laid out once for where it ends`() {
     var rest = BarRest()
     rest.changed()
-    // The page stops under the finger while the bar is still on its way, and the bar turns back.
     let onTheWay = rest.fits(scrolling: false)
     rest.changed()
     let turnedBack = rest.fits(scrolling: false)
@@ -100,7 +92,6 @@ import WebKit
   }
 }
 
-/// A page under the bar, as WebKit lays it out: in a window, as the app shows it.
 @Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct PageUnderBarTests {
   private let directory = URL.temporaryDirectory.appending(path: "bar-tests-\(UUID().uuidString)")
 
@@ -112,8 +103,6 @@ import WebKit
       favicons: Favicons(directory: directory.appending(path: "favicons")), downloads: testDownloads(in: directory))
   }
 
-  /// A page that doesn't scroll, with a foot fixed to the screen's and a box as tall as the page
-  /// is told the screen is.
   private func page(_ mark: String) -> String {
     """
     <html data-mark="\(mark)"><head><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -124,7 +113,6 @@ import WebKit
     """
   }
 
-  /// The tab's web view on screen, from under the status bar to the screen's foot.
   private func window(showing tab: WebTab) throws -> UIWindow {
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
@@ -139,8 +127,6 @@ import WebKit
 
   private func show(_ html: String, mark: String, in tab: WebTab) async {
     tab.webView.loadHTMLString(html, baseURL: URL(string: "https://example.org/"))
-    // The new document is there once the page answers with its mark. The wait has an end of its
-    // own, so a load that never comes fails here, and no faster than a hundred asks a second.
     #expect(
       await eventually {
         (try? await tab.webView.callAsyncJavaScript("return document.documentElement.dataset.mark || ''", contentWorld: .defaultClient))
@@ -148,14 +134,12 @@ import WebKit
       })
   }
 
-  /// Where the foot of `id` is, down from the web view's top.
   private func foot(of id: String, in tab: WebTab) async throws -> CGFloat {
     let script = "return document.getElementById(id).getBoundingClientRect().bottom"
     let bottom = try await tab.webView.callAsyncJavaScript(script, arguments: ["id": id], contentWorld: .defaultClient) as? Double
     return CGFloat(try #require(bottom))
   }
 
-  /// Waits for the page to be laid out with its foot at or above `top`, and says where it is.
   private func settled(_ id: String, above top: CGFloat, in tab: WebTab) async throws -> CGFloat {
     var at = try await foot(of: id, in: tab)
     for _ in 0..<200 where at > top {
@@ -182,7 +166,6 @@ import WebKit
 
     let height = tab.webView.bounds.height
     let band = window.safeAreaInsets.bottom
-    // The bar's top and the small pill's, down from the web view's top.
     let whole = height - band - Bar.height
     let small = height - Bar.smallFoot(band: band) - Bar.small
 
@@ -194,11 +177,8 @@ import WebKit
 
     tab.tuckBar()
     #expect(tab.barHidden)
-    // With the bar on its way, what scrolls ends above the pill already, and the page keeps the
-    // layout it had: a new one would land in the middle of the bar's motion.
     #expect(tab.webView.scrollView.contentInset.bottom < Bar.height)
     #expect(tab.webView.obscuredContentInsets.bottom == Bar.height + Bar.clear + band)
-    // Once the bar is there, the page has the room it gave up, and still ends above the pill.
     for id in ["foot", "tall"] {
       var at = try await foot(of: id, in: tab)
       for _ in 0..<200 where at <= whole {
@@ -227,7 +207,6 @@ import WebKit
 
     tab.tuckBar()
     #expect(tab.barHidden)
-    // The page is moved and put back, as a bounce does.
     tab.webView.scrollView.contentOffset.y = 20
     tab.webView.scrollView.contentOffset.y = 0
     #expect(tab.barHidden)

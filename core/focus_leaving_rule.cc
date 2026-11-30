@@ -34,4 +34,4 @@ const char* Name(Kept kept) {
   return "page";
 }
 
-}  // namespace browser_core::focus_leaving_rule
+}

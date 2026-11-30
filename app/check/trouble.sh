@@ -1,19 +1,6 @@
 # check.sh runs this at 310.
-# Pages that break show ilo's own state. A page that stops answering for Chrome's hang timeout gets
-# the toast's Not responding with Wait and Reload, and a mark on its row: the note goes by itself
-# once the page answers, Wait gives it longer, and Reload ends its renderer and loads it again, with
-# no card. A page whose renderer dies, killed as macOS kills one under memory pressure, leaves its
-# pane to the card's This page stopped, whose Reload, or ⇧⌘R, loads it again, while a tab behind
-# whose renderer dies is unloaded instead and loads once it's shown, with no card. A load that fails
-# shows the core's error page, with the error's code, readable in Light as in Dark, and one refused
-# for want of a server loads again by itself, through Chromium's auto-reload, once the server is
-# there. Offline, the page offers ilo's game, which Space starts and a click doesn't, at
-# chrome://dino too, with ⌘L still the browser's over a run; and a page whose network comes back
-# mid-run loads once the run ends, while the user's own ⌘R mid-run loads at once.
 
 serve
-# Typing w in it keeps its renderer busy for 20 s, past Chrome's 15 s hang timeout, then the title
-# says so, counted, since a title that doesn't change logs nothing.
 printf '%s' '<title>loading</title><body style="background:#333">
 <script>
 requestAnimationFrame(() => setTimeout(() => document.title = "ready"));
@@ -30,7 +17,6 @@ onkeydown = e => {
 log="$out/trouble.log"
 step=0
 rm -f "$saved" "$launch_frame"
-# DevTools' port takes the tab offline later, as a lost network would.
 ports="$(dirname "$saved")/DevToolsActivePort"
 rm -f "$ports"
 BROWSER_DRIVE=1 BROWSER_URL="${site}busy.html" "$browser" --remote-debugging-port=0 \
@@ -48,8 +34,6 @@ if [ "$active" != 1 ]; then
   exit 0
 fi
 
-# expect_late, failing at once if the app exits: Chrome calls a page hung only 15 s after the input
-# it hasn't answered.
 expect_hung() {
   for _ in $(seq 300); do
     sed -n "/^browser: drive $step: /,\$p" "$log" | grep -q "$1" && return 0
@@ -58,9 +42,6 @@ expect_hung() {
   done
   fail "$2"
 }
-# The toast's buttons, from the right of the window's content, $width wide: it ends 18 in from the
-# window's edge, its last button 13.5 in from its own, each button 9 + its label + 9 wide, 8 apart,
-# all 41 down. Reload's middle is about 45 in from the toast's edge and Wait's about 106.
 send layout
 content=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout content' |
   sed 's/^browser: layout content \([0-9]*x[0-9]*\),.*/\1/')
@@ -76,14 +57,12 @@ hang() {
   expect '^browser: toast settled$' "$1: the toast didn't settle"
 }
 
-# Hung, the note shows with the row's mark, and goes by itself once the page answers.
 hang "hung"
 ../tools/window-screenshot.sh "$pid" "$out/hung.png" || fail "no window to capture"
 expect_hung "^browser: title $tab woke 1\$" "the busy page didn't wake"
 expect "^browser: page $tab trouble fine\$" "the page answering didn't make it fine"
 expect '^browser: toast hidden$' "the note stayed once the page answered"
 
-# Wait gives it Chrome's timeout again, which the page answers within.
 hang "wait"
 send move $toast_wait
 send click $toast_wait
@@ -92,7 +71,6 @@ expect "^browser: page $tab trouble fine\$" "Wait didn't make the page fine"
 expect_hung "^browser: title $tab woke 2\$" "the busy page didn't wake after Wait"
 none_since "page $tab trouble hung" || fail "the page was called hung again within Wait's time"
 
-# Reload ends the renderer and loads the page again, without the crash card.
 hang "reload"
 send move $toast_reload
 send click $toast_reload
@@ -101,7 +79,6 @@ expect "browser: tab $tab page gone" "Reload didn't end the hung renderer"
 expect "^browser: loaded $tab ${site}busy.html\$" "Reload didn't load the hung page again"
 none_since "page $tab trouble crashed" || fail "a page Reload ended showed the crash card"
 
-# A second tab, from the command bar. The first is behind it.
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send insert "${site}index.html"
@@ -110,18 +87,14 @@ expect "^browser: today [0-9]* $tab\$" "the second tab didn't open over the firs
 second=$(today | cut -d' ' -f1)
 expect "^browser: loaded $second " "the second tab didn't load"
 
-# Every page's renderer killed: the tab shown shows the card, and the one behind is unloaded,
-# with none.
 kill_pages || fail "no renderer to kill"
 expect "browser: tab $second page gone" "a killed renderer didn't report its page gone"
 expect "^browser: page $second trouble crashed\$" "the tab shown wasn't called crashed"
 expect "^browser: crash card shown $second\$" "the crash card didn't show"
 expect "^browser: page $tab unloaded 1\$" "the tab behind wasn't unloaded"
 none_since "page $tab trouble crashed" || fail "the tab behind was called crashed"
-# The bundled extension's process lives on, so it stays in the Extensions menu (#1091).
 none_since '^browser: extensions menu $' || fail "the pages' renderers took the extension with them"
 ../tools/window-screenshot.sh "$pid" "$out/crashed.png" || fail "no window to capture"
-# Its Reload, where the card says it is.
 at=$(sed -n "s/^browser: crash reload $second at \([0-9]*\) \([0-9]*\) \([0-9]*\) \([0-9]*\)$/\1 \2 \3 \4/p" \
   "$log" | tail -1)
 [ -n "$at" ] || fail "the crash card's Reload wasn't drawn"
@@ -131,7 +104,6 @@ expect "^browser: crash card reload $second\$" "the crash card's Reload wasn't p
 expect "^browser: loaded $second ${site}index.html\$" "Reload didn't load the dead page again"
 expect "^browser: page $second trouble fine\$" "the page loaded again wasn't fine"
 
-# Killed again, ⇧⌘R loads it, as Arc's does its Sad Tab, and the card goes.
 kill_pages || fail "no renderer to kill again"
 expect "^browser: page $second trouble crashed\$" "the tab shown wasn't called crashed again"
 expect "^browser: crash card shown $second\$" "the crash card didn't show again"
@@ -140,15 +112,11 @@ expect '^browser: command force-reload via [a-z]*$' "⇧⌘R didn't run Force Re
 expect "^browser: loaded $second ${site}index.html\$" "⇧⌘R didn't load the dead page again"
 expect "^browser: page $second trouble fine\$" "the page ⇧⌘R loaded wasn't fine"
 
-# The tab behind loads once it's shown, with no card.
 send click $(row 1)
 expect "^browser: selected $tab in " "the first tab wasn't shown"
 expect "^browser: loaded $tab ${site}busy.html\$" "the tab behind didn't load once shown"
 none_since "trouble crashed" || fail "the tab behind showed the crash card"
 
-# A host that doesn't resolve shows the core's error page, with no card and no mark. Typed with its
-# scheme, a .invalid host, which never resolves, is an address the bar goes to, where Chrome's would
-# search for it, and https, since over http Chromium's HTTPS-First warning would cover the page.
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 send insert "https://nothing.invalid/"
@@ -157,11 +125,7 @@ expect '^browser: command bar go https://nothing.invalid/$' "the bar didn't go t
 expect "^browser: page $tab trouble network -105\$" "a host that doesn't resolve wasn't a network error"
 await '^browser: title [0-9]* nothing.invalid$' || fail "the error page didn't take the host for its title"
 ../tools/window-screenshot.sh "$pid" "$out/network-error.png" || fail "no window to capture"
-# In Light its words are dark, in the palette's ink, on the pane, which is light then (#1567).
-# inked <capture>: how many pixels darker than 100 in each channel lie in the middle of the
-# window's right part, where the page's words are, away from the sidebar's.
 inked() {
-  # pixel leaves the capture as $out/pixel.bmp.
   pixel "$1" 0 0 > /dev/null
   python3 -I - "$out/pixel.bmp" << 'PY'
 import struct, sys
@@ -191,20 +155,15 @@ done
 send menu "$(cased 'Appearance › Automatic')"
 expect '^browser: appearance automatic$' \
   "View › Appearance › Automatic didn't give back the system's appearance"
-# Space on it starts no game, which only the offline page has. A click away from its Reload focuses
-# it; the refused step after gives a run that started time to say so.
 send click 300 120
 send key space
 
-# A port with no server is refused, and loads by itself once a server takes it.
 free=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 send insert "http://127.0.0.1:$free/"
 send key return
 expect "^browser: page $tab trouble network -102\$" "a port with no server wasn't refused"
-# A TCPServer, as site.sh's binds: http.server's looks 127.0.0.1's name up, which takes 35 s on the
-# hosted Mac (#2022).
 python3 -I -c '
 import functools, http.server, socketserver, sys
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[2])
@@ -217,12 +176,6 @@ kill "$stuck"
 stuck=
 grep -q 'browser: tab [0-9]* game running$' "$log" && fail "Space started a game on a page that wasn't offline"
 
-# Offline. A DevTools session on the tab, which DevTools' own Offline is, fails its loads with
-# ERR_INTERNET_DISCONNECTED until it says online. Its cache is off, as DevTools offers, since the
-# throttle sits under the HTTP cache and a fresh copy of a page loaded earlier would still load. It
-# takes "offline" or "online" on its input and says each back once Chromium has it. "hold" holds the
-# next request for the page $3 the tab loads, and says so once there is one; "online" answers it
-# with the page first, as Chromium answers no change of network while a request is held.
 cat > "$out/network.py" <<'PY'
 import base64, json, os, socket, struct, sys, time, urllib.request
 
@@ -322,8 +275,6 @@ for line in sys.stdin:
 PY
 rm -f "$out/network"
 mkfifo "$out/network"
-# Windows' Python can't open Git Bash's FIFO, so on Windows it reads a pipe that cat fills from it,
-# as windows_bridge does (git-bash.sh); a plain pipe, as the Mac's bash 3.2 parses this file --posix.
 if windows; then
   cat "$out/network" | python3 -I "$out/network.py" "$ports" "http://127.0.0.1:$free/" \
     "${site}index.html" > "$out/network.log" 2>&1 &
@@ -333,10 +284,7 @@ else
 fi
 network=$!
 exec 4> "$out/network"
-# Takes the tab $1, offline or online, or holds its page's next request; $2 says what a miss means.
-# It waits for the session to say $1 back, or $3 if given.
 network() {
-  # The session's earlier answers stay in its log, so it's the next one that's waited for.
   said=$(grep -cx "${3:-$1}" "$out/network.log" || true)
   echo "$1" >&4
   for _ in $(seq 100); do
@@ -354,21 +302,13 @@ expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 send insert "${site}index.html"
 send key return
 expect "^browser: page $tab trouble network -106\$" "offline, a load wasn't ERR_INTERNET_DISCONNECTED"
-# Chromium's auto-reload, due a second after the page and every few after, is under way when the
-# run starts, as it is for someone who presses Space as the page shows (#2676): DevTools holds its
-# request.
 network hold "no auto-reload of the offline page came in 10 s for DevTools to hold"
 ../tools/window-screenshot.sh "$pid" "$out/offline.png" || fail "no window to capture"
-# A click focuses the page and starts nothing: the run comes in Space's step, not the click's.
 send click $page_point
 send key space
 expect "browser: tab $tab game running\$" "Space didn't start a run on the offline page"
-# The network comes back mid-run and the reload gets the page, which waits for the run. The run ends
-# at the first column with no more hops.
 network online
 ../tools/window-screenshot.sh "$pid" "$out/offline-game.png" || fail "no window to capture"
-# The Mac's grep, BSD's, reads a "$" before "\|" as a dollar sign, so a pattern with a choice keeps
-# its anchors outside it.
 expect "^\(.*browser: tab $tab game over\|browser: loaded $tab ${site}index.html\)\$" \
   "the run didn't end at the first column, and the page didn't come back"
 sed -n "/browser: tab $tab game running\$/,/browser: tab $tab game over\$/p" "$log" |
@@ -377,10 +317,6 @@ sed -n "/browser: tab $tab game running\$/,/browser: tab $tab game over\$/p" "$l
 expect "browser: tab $tab game over\$" "the run didn't end at the first column"
 expect "^browser: loaded $tab ${site}index.html\$" "the page didn't load once the run ended"
 expect "^browser: page $tab trouble fine\$" "the page that came back wasn't fine"
-# Only the auto-reload waits for a run. Offline again with its reload held, the user's own ⌘R
-# mid-run, which the page doesn't keep, loads the page at once: Chromium's throttle is on any
-# navigation to the offline page's address while an auto-reload is under way, and the user's
-# replaces the auto-reload's, which never comes back over it (counted after chrome://dino's run).
 network offline
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
@@ -392,8 +328,6 @@ send click $page_point
 send key space
 expect "browser: tab $tab game running\$" "Space didn't start a second run on the offline page"
 second_run=$(grep -n "browser: tab $tab game running\$" "$log" | tail -1 | cut -d: -f1)
-# Chromium answers the change of network once the held auto-reload goes on, after the run, so ⌘R
-# goes once the held request has its page: mid-run.
 network online "DevTools didn't give the held auto-reload its page" given
 send key r cmd
 expect "^\(browser: loaded $tab ${site}index.html\|.*browser: tab $tab game over\)\$" \
@@ -405,9 +339,6 @@ tail -n +"$second_run" "$log" |
 exec 4>&-
 wait "$network" || fail "DevTools' session ended badly: $(cat "$out/network.log")"
 
-# chrome://dino opens the offline page, and ⌘L stays the browser's over a run, since the page
-# keeps only Space and ↑. The command bar takes the keys, which ends the run while it's open, well
-# before an untouched run ends at the first column, 2.4 s in.
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar"
 send insert "chrome://dino"
@@ -419,7 +350,6 @@ expect "browser: tab $tab game running\$" "Space didn't start a run at chrome://
 send key l cmd
 expect '^browser: command bar shown$' "⌘L didn't open the command bar over a run"
 expect "browser: tab $tab game over\$" "the run at chrome://dino didn't end with the command bar open"
-# Chromium's prefix has the time of day, hhmmss.micro, after the date.
 run="$(grep -E "browser: tab $tab game (running|over)\$" "$log" | tail -2 |
   sed -E 's|^[^/]*/([0-9]{2})([0-9]{2})([0-9.]+):.*|\1 \2 \3|' |
   awk '{ t = $1 * 3600 + $2 * 60 + $3 } NR == 2 { printf "%.2f", t - last } { last = t }')"
@@ -431,10 +361,6 @@ loads=$(tail -n +"$second_run" "$log" | grep -c "^browser: loaded $tab ${site}in
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"
 
-# DevTools' PUT /json/new, which names no window, opens its tab in the window's Space, at the top of
-# Today, as ⌘T's tab goes there (#1831). The Space is emptied first, so the window shows no page
-# and holds no Browser of its profile, which Chrome would find by itself, and opened a window of
-# its own, with a tab strip, without one.
 for _ in 1 2 3 4; do
   [ -z "$(today)" ] && break
   send key w cmd

@@ -13,10 +13,9 @@ namespace browser_core::platform {
 
 namespace {
 
-// Arc's: 2 points, inside the page's edge.
 constexpr float kWidth = 2;
 
-}  // namespace
+}
 
 FocusRing::FocusRing() {
   layer_->set_delegate(this);
@@ -70,10 +69,9 @@ void FocusRing::OnPaintLayer(const ui::PaintContext& context) {
   flags.setStyle(cc::PaintFlags::kStroke_Style);
   flags.setStrokeWidth(kWidth);
   flags.setColor(color_);
-  // The stroke's middle, half its width inside the edge, round as the page's corners are.
   gfx::RectF ring{gfx::SizeF(layer_->size())};
   ring.Inset(kWidth / 2);
   recorder.canvas()->DrawRoundRect(ring, std::max(radius_ - kWidth / 2, 0.f), flags);
 }
 
-}  // namespace browser_core::platform
+}

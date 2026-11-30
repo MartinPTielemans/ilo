@@ -1,23 +1,14 @@
-//! Link cards (#3080): ⇧ alone on a link, while its plate shows, asks the core for what the link's
-//! page says about itself (bc_tab_link_card), and the plate grows into a card of it. The core's
-//! fetch carries no cookie, referrer, certificate or sign-in; the app reads the page and decodes
-//! its picture off the main thread, and asks the picture only if the ad blocker lets it through.
-//! Nothing of it is logged but the card's states, and agents get none of it.
-
 use super::*;
 use browser::link_card::blocked;
 
-/// Where Settings' switch is kept off. On by default, so only its absence is kept.
 fn off_path() -> String {
     format!("{}/link-cards-off", profile_dir())
 }
 
-/// Whether ⇧ on a link asks for its card: Settings › Links' switch.
 pub(crate) fn on() -> bool {
     !std::path::Path::new(&off_path()).exists()
 }
 
-/// Settings' switch. Turned off, a card that shows goes.
 pub(crate) fn set_on(on: bool, cx: &mut App) {
     let path = off_path();
     _ = if on {
@@ -31,17 +22,13 @@ pub(crate) fn set_on(on: bool, cx: &mut App) {
 }
 
 thread_local! {
-    /// The profile each card was asked in, for the sites ad blocking is off on there.
     static PROFILES: RefCell<HashMap<u64, bc::bc_id>> = RefCell::default();
 }
 
-/// ⇧ on the link the pointer is on in `tab`'s page: the card's id, or 0 if the core asked
-/// nothing.
 pub(crate) fn ask(tab: u64) -> u64 {
     let card = unsafe { bc::bc_tab_link_card(tab) };
     if card != 0 {
         let profile = unsafe { bc::bc_tab_profile(tab) };
-        // A new card cancels the one before, so only the newest needs its profile.
         PROFILES.with_borrow_mut(|profiles| {
             profiles.clear();
             profiles.insert(card, profile);
@@ -50,18 +37,12 @@ pub(crate) fn ask(tab: u64) -> u64 {
     card
 }
 
-/// Asks `picture`, the picture `card`'s page at `page` named, if the ad blocker lets it through
-/// as an image of that page. Whether it was asked: a blocked picture is no picture.
 pub(crate) fn picture(card: u64, picture: &str, page: &str) -> bool {
     let Some(profile) = PROFILES.with_borrow(|profiles| profiles.get(&card).copied()) else {
         return false;
     };
     let picture = match ad_block_host::blocking_engine() {
-        // The extension blocks, and never sees the core's own requests: the picture is asked as
-        // it is, carrying no cookie, referrer or sign-in.
         None => Some(picture.to_string()),
-        // Still loading the first engine, which the main thread doesn't wait for: no picture
-        // rather than one unchecked.
         Some(None) => None,
         Some(Some(engine)) => {
             let off_sites = crate::name(bc::bc_ad_blocking_off_sites, profile);
@@ -78,14 +59,11 @@ pub(crate) fn picture(card: u64, picture: &str, page: &str) -> bool {
     true
 }
 
-/// The card is gone: the core stops its wait or fetch.
 pub(crate) fn cancel(card: u64) {
     PROFILES.with_borrow_mut(|profiles| profiles.remove(&card));
     unsafe { bc::bc_link_card_cancel(card) };
 }
 
-/// What `card`'s fetch came to (bc_host's link_card_fetched), copied for the card, which reads it
-/// off the main thread.
 pub(crate) unsafe extern "C" fn link_card_fetched(
     _: *mut c_void,
     card: u64,
@@ -113,7 +91,6 @@ pub(crate) unsafe extern "C" fn link_card_fetched(
     update_app_later(move |cx| link_target::card_fetched(card, status, url, mime, bytes, cx));
 }
 
-// The app's copies of the core's refusals, which its tests read without the engine, are the core's.
 const _: () = {
     use browser::link_card::outcome;
     assert!(outcome::PRIVATE == bc::BC_LINK_CARD_PRIVATE);

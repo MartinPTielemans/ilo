@@ -12,8 +12,6 @@ namespace browser_core::ad_block_list_check {
 
 namespace {
 
-// Whether |line|, trimmed, is a comment: `!` and `[Adblock Plus …]` in a filter list, and `#` in
-// a hosts file, but not `##` and the other cosmetic filters a site may leave out before them.
 bool IsComment(std::string_view line) {
   if (line.starts_with('!') || line.starts_with('[')) {
     return true;
@@ -24,7 +22,6 @@ bool IsComment(std::string_view line) {
   return line.size() == 1 || std::string_view("#@?$%").find(line[1]) == std::string_view::npos;
 }
 
-// The number of |digits| digits at |text|'s |at|, or null if they aren't all there.
 std::optional<int> Number(std::string_view text, size_t at, size_t digits) {
   int number = 0;
   if (at + digits > text.size() || !base::StringToInt(text.substr(at, digits), &number) ||
@@ -34,8 +31,6 @@ std::optional<int> Number(std::string_view text, size_t at, size_t digits) {
   return number;
 }
 
-// |text| as a time: ISO 8601 in UTC, such as URLhaus's `2026-11-19T00:10:18Z`, with or without
-// its time of day, or an HTTP date, such as EasyList's `Wed, 18 Nov 2026 12:15:39 +0000`.
 std::optional<base::Time> ReadTime(std::string_view text) {
   const std::optional<int> year = Number(text, 0, 4);
   if (year && text.size() >= 10 && text[4] == '-' && text[7] == '-') {
@@ -69,7 +64,7 @@ std::optional<base::Time> ReadTime(std::string_view text) {
                                                                   : std::nullopt;
 }
 
-}  // namespace
+}
 
 bool PageLooks(base::TimeTicks last_look, base::TimeTicks now) {
   return !last_look.is_null() && now - last_look >= kLookEvery;
@@ -135,4 +130,4 @@ Download Judge(std::string_view downloaded, std::optional<std::string_view> last
   return *updated == *held ? Download::kNothingNew : Download::kRefused;
 }
 
-}  // namespace browser_core::ad_block_list_check
+}

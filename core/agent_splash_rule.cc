@@ -7,7 +7,6 @@
 namespace browser_core {
 namespace {
 
-// Whether |node| has the boolean property |name|, set.
 bool Has(const base::DictValue& node, std::string_view name) {
   const base::ListValue* properties = node.FindList("properties");
   if (!properties) {
@@ -23,7 +22,7 @@ bool Has(const base::DictValue& node, std::string_view name) {
   return false;
 }
 
-}  // namespace
+}
 
 bool IsSplash(const std::vector<base::ListValue>& trees) {
   bool loading = false;
@@ -35,7 +34,6 @@ bool IsSplash(const std::vector<base::ListValue>& trees) {
       }
       const std::string* role = dict->FindStringByDottedPath("role.value");
       const std::string_view kind = role ? std::string_view(*role) : std::string_view();
-      // Each document takes focus, the page's and each frame's, and holds the rest.
       if (Has(*dict, "focusable") && kind != "RootWebArea" && kind != "Iframe") {
         return false;
       }
@@ -45,4 +43,4 @@ bool IsSplash(const std::vector<base::ListValue>& trees) {
   return loading;
 }
 
-}  // namespace browser_core
+}

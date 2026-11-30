@@ -1,8 +1,3 @@
-//! What VoiceOver and other assistive apps read of the sidebar: a role, a name and a state for
-//! each thing in it, and the presses and menus the mouse has. GPUI builds the tree only while an
-//! assistive app asks for it, and the shell names things only then (`Shell::a11y`), so with none
-//! running a frame costs what it did.
-
 use gpui::{
     A11ySubtreeBuilder, SharedString, StatefulInteractiveElement,
     accesskit::{Action, Node, NodeId, Rect, Role},
@@ -10,27 +5,21 @@ use gpui::{
 
 use super::Shell;
 
-/// The `accessibility_id`s the list's rows go by, which say which group each belongs in.
 pub(super) const NEW_TAB: &str = "new-tab";
 const TAB: &str = "tab-";
 const FOLDER: &str = "folder-";
 
 pub(super) trait Accessible: StatefulInteractiveElement + Sized {
-    /// Names it a button, as the tooltip does.
     fn button_named(self, name: impl Into<SharedString>) -> Self {
         self.role(Role::Button).aria_label(name)
     }
 
-    /// Says it opens a menu, as a pop-up button does.
     fn opens_menu(self) -> Self {
         self.a11y_synthetic_children(|builder| {
             (builder.parent_node()).set_has_popup(gpui::accesskit::HasPopup::Menu)
         })
     }
 
-    /// Lists the press and, with `menu`, the menu its mouse-down listeners answer, which GPUI
-    /// lists only for a click listener. GPUI answers them with a click or a right-click at its
-    /// middle.
     fn pressed_by_mouse_down(self, press: bool, menu: bool) -> Self {
         self.a11y_synthetic_children(move |builder| {
             let node = builder.parent_node();
@@ -47,7 +36,6 @@ pub(super) trait Accessible: StatefulInteractiveElement + Sized {
 impl<E: StatefulInteractiveElement> Accessible for E {}
 
 impl Shell {
-    /// What a tab is called: its title, then what it's doing, as Chrome's tab strip says it.
     pub(super) fn tab_label(&self, tab: u64) -> String {
         let page = self.page(tab);
         let states = [
@@ -68,7 +56,6 @@ impl Shell {
         label
     }
 
-    /// The `accessibility_id` of a tab's row, or a split view's segment for it.
     pub(super) fn tab_access_id(tab: u64) -> String {
         format!("{TAB}{tab}")
     }
@@ -78,9 +65,6 @@ impl Shell {
     }
 }
 
-/// Puts the list's rows in two groups VoiceOver reads as tab groups, Pinned before New Tab and
-/// Today after it, each saying how many tabs it has and where each stands. The list draws its
-/// rows flat, so that they move as one, and leaves itself out of the tree.
 pub(super) fn group_rows(builder: &mut A11ySubtreeBuilder) {
     let children = builder.parent_node().children().to_vec();
     let mut order = Vec::new();
@@ -151,7 +135,6 @@ pub(super) fn group_rows(builder: &mut A11ySubtreeBuilder) {
         .collect();
     let list = builder.parent_node();
     list.set_children(order);
-    // A container VoiceOver passes through, so its rows read as the sidebar's own.
     list.set_role(Role::GenericContainer);
 }
 
@@ -166,7 +149,6 @@ mod tests {
 
     use crate::shell::{Folders, Page, Shell, recorder::Recorder};
 
-    /// The tree GPUI last gave the system, as an assistive app reads it.
     struct Tree(TreeUpdate);
 
     impl Tree {
@@ -200,8 +182,6 @@ mod tests {
                 .collect()
         }
 
-        /// The labels of the nodes under `id` and the groups among them, in order, as VoiceOver
-        /// steps through them, which skips what holds them only.
         fn walk(&self, id: NodeId) -> Vec<String> {
             let mut out = Vec::new();
             for &child in self.node(id).children() {
@@ -219,8 +199,6 @@ mod tests {
         }
     }
 
-    /// A shell with Docs, Mail and Notes pinned, Wiki in a closed folder Work after them, and
-    /// News, Video and Search in Today, Video playing sound as it loads, and `shown` selected.
     fn shell(
         cx: &mut TestAppContext,
         shown: u64,
@@ -268,8 +246,6 @@ mod tests {
         (shell, cx, host)
     }
 
-    /// Without an assistive app, the shell names nothing and GPUI sends no tree, so a frame costs
-    /// what it did.
     #[gpui::test]
     fn no_tree_is_built_until_an_assistive_app_asks(cx: &mut TestAppContext) {
         let (shell, cx, _) = shell(cx, 2);
@@ -280,9 +256,6 @@ mod tests {
         assert!(cx.a11y_tree().is_some());
     }
 
-    /// With a second profile the name row shows the Space's profile after its name, and VoiceOver
-    /// reads it there (#2339): not with one profile, not where the names are the same, and not in
-    /// a private window, whose session has none of the profile's logins.
     #[gpui::test]
     fn the_name_row_says_the_spaces_profile_once_there_are_two(cx: &mut TestAppContext) {
         let (shell, cx, _) = shell(cx, 2);
@@ -306,9 +279,6 @@ mod tests {
         assert_eq!(heading(&shell, cx, &["Personal", "Work"]), "Home");
     }
 
-    /// VoiceOver reads the list as the user sees it: the Space's name, Pinned, New Tab and Today,
-    /// each group a list of tabs that says which is selected and where each stands, the mock's
-    /// "Mail, tab, selected, 2 of 3, Pinned". A tab says what it's doing after its title.
     #[gpui::test]
     fn the_rows_read_as_pinned_and_today_tab_groups(cx: &mut TestAppContext) {
         let (_, cx, _) = shell(cx, 2);
@@ -368,8 +338,6 @@ mod tests {
         assert!(at("New Tab") < at("Today"), "{order:?}");
     }
 
-    /// A tab in a call says what it's capturing, as its row's mark shows it, and the mark it
-    /// shows is the share's while it shares, the camera's over the microphone's.
     #[gpui::test]
     fn a_tab_in_a_call_says_what_it_captures(cx: &mut TestAppContext) {
         let (shell, cx, _) = shell(cx, 2);
@@ -401,8 +369,6 @@ mod tests {
         assert_eq!(glyph(sharing), Some("icons/screen-share.svg"));
     }
 
-    /// VoiceOver's press shows a tab, opens a folder, and VO-Shift-M shows a row's menu, as the
-    /// mouse's do.
     #[gpui::test]
     fn a_rows_press_and_menu_answer_voiceover(cx: &mut TestAppContext) {
         let (shell, cx, host) = shell(cx, 2);
@@ -430,8 +396,6 @@ mod tests {
         );
     }
 
-    /// The header's and the foot's buttons say what they do, and back says it can't while there's
-    /// no page to go back to.
     #[gpui::test]
     fn the_header_and_footer_buttons_are_named(cx: &mut TestAppContext) {
         let (_, cx, _) = shell(cx, 2);
@@ -441,7 +405,6 @@ mod tests {
         assert!(back.is_disabled());
         let (_, sidebar) = tree.named(Role::Button, "Hide Sidebar");
         assert!(!sidebar.is_disabled() && sidebar.supports_action(Action::Click));
-        // The Space button says the Space shown, and that it opens a menu (words SP1).
         let named = match cfg!(target_os = "linux") {
             true => "Space: Home",
             false => "Space",

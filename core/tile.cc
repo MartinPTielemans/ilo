@@ -31,18 +31,13 @@ TileRule& Rule() {
   return *rule;
 }
 
-// Keeps the dialog of a tile's tab, such as Chrome's warning before http, off the screen and
-// from taking the keyboard (TileRule::HoldsDialog). Chrome shows it again as its page becomes
-// visible, so each time it does, it's hidden again. The dialog may close while it's held, so
-// it's held weakly.
 class DialogHold : public views::WidgetObserver {
  public:
   explicit DialogHold(bc_id tab) : tab_(tab) { Take(); }
   DialogHold(const DialogHold&) = delete;
   DialogHold& operator=(const DialogHold&) = delete;
-  ~DialogHold() override { Let(/*show=*/false); }
+  ~DialogHold() override { Let(false); }
 
-  // Takes the dialog the tab has now, if this holds no other.
   void Take() {
     if (dialog_ && !dialog_->IsClosed()) {
       return;
@@ -53,15 +48,12 @@ class DialogHold : public views::WidgetObserver {
     }
     observation_.Reset();
     could_ = dialog->widget_delegate()->CanActivate();
-    // A dialog that can't be activated shows without the keyboard, for the moment it shows.
     dialog->widget_delegate()->SetCanActivate(false);
     dialog_ = dialog->GetWeakPtr();
     observation_.Observe(dialog);
     dialog->Hide();
   }
 
-  // Lets the dialog go: where |show|, Chrome shows it again over the page, without the keyboard,
-  // as it does as a page becomes visible, which it has been all along in the tile.
   void Let(bool show) {
     observation_.Reset();
     views::Widget* dialog = dialog_.get();
@@ -76,7 +68,6 @@ class DialogHold : public views::WidgetObserver {
     dialog->widget_delegate()->SetCanActivate(could_);
   }
 
-  // views::WidgetObserver:
   void OnWidgetVisibilityChanged(views::Widget* widget, bool visible) override {
     if (visible) {
       widget->Hide();
@@ -99,8 +90,6 @@ std::map<bc_id, std::unique_ptr<DialogHold>>& DialogHolds() {
   return *holds;
 }
 
-// |tab|'s page left its tile for a window or a card, which shows its dialog again where |show|,
-// or is going.
 void LetDialog(bc_id tab, bool show) {
   auto hold = DialogHolds().extract(tab);
   if (!hold.empty()) {
@@ -108,14 +97,11 @@ void LetDialog(bc_id tab, bool show) {
   }
 }
 
-// What each tile's line last said (SayTile).
 std::map<bc_id, std::string>& Said() {
   static base::NoDestructor<std::map<bc_id, std::string>> said;
   return *said;
 }
 
-// For the checks: whether |tab|'s page draws at its tile's size and its window's scale (#4441).
-// Once a change, as a tile's motion changes it each frame.
 void SayTile(bc_id tab, content::WebContents* contents) {
   std::string now = platform::DescribeTile(contents);
   if (now.empty() || Said()[tab] == now) {
@@ -130,8 +116,6 @@ void LogEnded(bc_id tab) {
   fprintf(stderr, "browser: tile %llu ended\n", static_cast<unsigned long long>(tab));
 }
 
-// The page of |tab|, which was a tile in |view| or |parked|, leaves both: out of its window as well
-// where it |leaves_window|. Returns whether it was either.
 bool Out(bc_id tab, const void* view, bool parked, bool leaves_window) {
   if (!view && !parked) {
     return false;
@@ -145,7 +129,7 @@ bool Out(bc_id tab, const void* view, bool parked, bool leaves_window) {
   return true;
 }
 
-}  // namespace
+}
 
 bool Show(bc_id tab, void* view, const gfx::Rect& frame, double corner_radius, bool takes_wheel) {
   content::WebContents* contents = Tab::FromId(tab);
@@ -154,7 +138,6 @@ bool Show(bc_id tab, void* view, const gfx::Rect& frame, double corner_radius, b
   }
   const TileRule::Shown shown = Rule().Show(tab, view, IsAgentTab(contents),
                                             Window::Showing(tab), platform::CanTile());
-  // Not for each frame the app moves it by.
   if (shown != TileRule::Shown::kFramed) {
     fprintf(stderr, "browser: tile %llu %s\n", static_cast<unsigned long long>(tab),
             TileRule::Name(shown));
@@ -163,23 +146,18 @@ bool Show(bc_id tab, void* view, const gfx::Rect& frame, double corner_radius, b
     case TileRule::Shown::kNew:
     case TileRule::Shown::kFramed:
     case TileRule::Shown::kMoved:
-      // Held before the page becomes visible in the tile, which is when Chrome shows the dialog.
       if (Rule().HoldsDialog(tab, IsAgentTab(contents), IsHeld(tab)) &&
           !DialogHolds().contains(tab)) {
         DialogHolds().emplace(tab, std::make_unique<DialogHold>(tab));
       }
       Rule().SetTakesWheel(tab, takes_wheel);
       platform::ShowTile(contents, view, frame, corner_radius, Rule().TakesWheel(tab));
-      // Into a tile, the page takes the size a watch gives it, whatever size the place it came from
-      // gave it, such as a window's pages', so the tile shows it at its own size (#4441).
       if (shown != TileRule::Shown::kFramed) {
         Window::GiveAgentPageItsSize(contents);
       }
       if (Checked()) {
         SayTile(tab, contents);
       }
-      // A tile made for a page that died draws nothing, as one whose page dies in it: one a window
-      // let go of, handed back with no reload. Not for each frame the app moves it by.
       if (shown != TileRule::Shown::kFramed) {
         const Tab* shows = Tab::Get(tab);
         platform::HideTile(contents, shows && shows->crashed());
@@ -192,18 +170,17 @@ bool Show(bc_id tab, void* view, const gfx::Rect& frame, double corner_radius, b
 
 void End(bc_id tab) {
   const bool parked = Rule().Parked(tab);
-  const bool was_tile = Out(tab, Rule().Left(tab), parked, /*leaves_window=*/true);
-  // A page that died in its tile or the park stayed crashed there, and no tile has it now.
+  const bool was_tile = Out(tab, Rule().Left(tab), parked, true);
   if (Tab* left = was_tile ? Tab::Get(tab) : nullptr) {
     left->LeftSight();
   }
-  LetDialog(tab, /*show=*/false);
+  LetDialog(tab, false);
 }
 
 void TakenByWindow(bc_id tab) {
   const bool parked = Rule().Parked(tab);
-  Out(tab, Rule().Left(tab), parked, /*leaves_window=*/false);
-  LetDialog(tab, /*show=*/true);
+  Out(tab, Rule().Left(tab), parked, false);
+  LetDialog(tab, true);
 }
 
 void EndTile(bc_id tab) {
@@ -221,8 +198,8 @@ void EndTile(bc_id tab) {
 
 void ShowInCard(bc_id tab) {
   const bool parked = Rule().Parked(tab);
-  Out(tab, Rule().ShowInCard(tab), parked, /*leaves_window=*/true);
-  LetDialog(tab, /*show=*/true);
+  Out(tab, Rule().ShowInCard(tab), parked, true);
+  LetDialog(tab, true);
   if (Tab* left = Tab::Get(tab)) {
     left->LeftSight();
   }
@@ -260,4 +237,4 @@ void Died(bc_id tab, bool died) {
   }
 }
 
-}  // namespace browser_core::tiles
+}

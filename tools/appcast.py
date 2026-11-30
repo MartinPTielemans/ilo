@@ -104,8 +104,6 @@ def finish(appcast, aside_path, windows):
         ET.SubElement(item, "pubDate").text = email.utils.formatdate(usegmt=True)
         ET.SubElement(item, s("version")).text = build
         ET.SubElement(item, s("shortVersionString")).text = version
-        # The release's changelog entry, for WinSparkle, which a copy from before ilo's own updater
-        # still runs.
         if notes:
             ET.SubElement(item, s("releaseNotesLink")).text = notes
         ET.SubElement(item, "enclosure", {
@@ -169,8 +167,6 @@ def delta(appcast, build, base, url, length, signature):
     sys.exit(f"{appcast} has no Mac update for build {build}")
 
 
-# Ed25519 (RFC 8032) on the standard library: the public key of a 32-byte seed, which is what
-# Sparkle's newer keys keep.
 P = 2**255 - 19
 D = -121665 * pow(121666, P - 2, P) % P
 

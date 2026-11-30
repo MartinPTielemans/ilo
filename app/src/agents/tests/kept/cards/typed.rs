@@ -1,12 +1,6 @@
-//! What an agent typed or chose in a field is seen again only where the core said the field may
-//! show it (`page::typed_shown`): in a step's line, the kept log, a refusal's line, the activity
-//! log, the app's log and a kept card's picture alike, by the tool or a step of run_steps. A field
-//! the core says nothing of, as today's core says nothing, shows none of it.
-
 use super::*;
 use crate::agents::tools::{self, Tense};
 
-/// What the agent puts in each field, none of it a word of the stand-in's answer.
 const SEAT: &str = "Aisle 12B";
 const CARD: &str = "4242 4242 4242 4242";
 const COACH: &str = "Q-7731";
@@ -15,9 +9,6 @@ const CLASS: &str = "First class";
 const SECRET: &str = "hunter2-swordfish";
 const CODE: &str = "882910";
 
-/// The page's tree as the core answers each act, a field in each kind: one the core says may show
-/// (e1, e5), one it says is a secret's (e2, e4), one it says nothing of (e3), a password field (e6)
-/// and one whose name says it's a secret (e7). `focused` is the node with the keyboard, if any.
 fn tree(focused: Option<&str>) -> Value {
     let field = |id: &str, role: &str, name: &str, backend: i64, facts: Value| {
         let mut node = json!({
@@ -47,12 +38,10 @@ fn tree(focused: Option<&str>) -> Value {
     ]})
 }
 
-/// A task at work on a page of the tree's, listening to the app's log.
 struct Typing {
     run: Run,
     agent: String,
     tab: u64,
-    /// How many page requests the core was asked, all answered.
     answered: usize,
 }
 
@@ -72,7 +61,6 @@ impl Typing {
         typing
     }
 
-    /// The core answers each page request it hasn't yet with the tree.
     fn answer(&mut self, focused: Option<&str>, cx: &mut TestAppContext) {
         loop {
             let request = {
@@ -89,7 +77,6 @@ impl Typing {
         }
     }
 
-    /// The agent calls `tool`, and the core answers.
     fn act(&mut self, tool: &str, arguments: Value, cx: &mut TestAppContext) -> Option<ToolResult> {
         self.act_on(tool, arguments, None, cx)
     }
@@ -121,8 +108,6 @@ impl Typing {
         });
     }
 
-    /// Everything of the task the user or a file could see again: its steps' lines, its
-    /// refusals, its activity entries and the page requests' texts aside, which are the core's.
     fn seen(&self, cx: &mut TestAppContext) -> String {
         let agent = self.agent.as_str();
         (self.run.agents).read_with(cx, |agents, _| {
@@ -138,7 +123,6 @@ impl Typing {
         })
     }
 
-    /// The task finishes: what it shows of what was typed, the kept log and the app's log included.
     fn finished(self, cx: &mut TestAppContext) -> String {
         let seen = self.seen(cx);
         self.run.finish(&self.agent, cx);
@@ -148,9 +132,6 @@ impl Typing {
     }
 }
 
-/// A type shows its text only in a field the core says may show it: a secret's field and one the
-/// core says nothing of show none of it, in any line or log, and keep the page's picture off a
-/// kept card until a new document.
 #[gpui::test]
 fn typed_text_shows_only_where_the_core_says_the_field_may(cx: &mut TestAppContext) {
     let mut typing = Typing::new("typed", cx);
@@ -182,8 +163,6 @@ fn typed_text_shows_only_where_the_core_says_the_field_may(cx: &mut TestAppConte
     }
 }
 
-/// A choice is held as typing is: an option chosen in a secret's list shows nowhere and keeps the
-/// picture off a kept card; one in a list the core says may show does both.
 #[gpui::test]
 fn a_choice_shows_only_where_the_core_says_the_list_may(cx: &mut TestAppContext) {
     let mut typing = Typing::new("chosen", cx);
@@ -206,8 +185,6 @@ fn a_choice_shows_only_where_the_core_says_the_list_may(cx: &mut TestAppContext)
     assert!(!seen.contains(EXPIRY), "{seen}");
 }
 
-/// A key pressed in a field names only the key, and moves nothing of the picture's keeping: the
-/// text in the field came by typing, which held it.
 #[gpui::test]
 fn a_key_on_a_field_shows_only_the_key(cx: &mut TestAppContext) {
     let mut typing = Typing::new("key", cx);
@@ -236,7 +213,6 @@ fn a_key_on_a_field_shows_only_the_key(cx: &mut TestAppContext) {
     assert!(!seen.contains(CARD), "{seen}");
 }
 
-/// A step of run_steps is held as the tool alone is, its line and its entry in the run's.
 #[gpui::test]
 fn a_run_s_steps_show_what_the_tool_alone_would(cx: &mut TestAppContext) {
     let mut typing = Typing::new("run-typed", cx);
@@ -261,8 +237,6 @@ fn a_run_s_steps_show_what_the_tool_alone_would(cx: &mut TestAppContext) {
     }
 }
 
-/// A refused type or choice names the site, not what it would have put in a secret's field: in
-/// the refusal's line, the kept log and the app's log. One that may show is named as before.
 #[gpui::test]
 fn a_refusal_names_the_site_not_what_was_typed(cx: &mut TestAppContext) {
     let mut typing = Typing::new("refused-typed", cx);
@@ -294,8 +268,6 @@ fn a_refusal_names_the_site_not_what_was_typed(cx: &mut TestAppContext) {
     }
 }
 
-/// A password field takes nothing, and one whose name says it's a secret shows nothing of what
-/// it takes, whatever the core says of it.
 #[gpui::test]
 fn a_password_field_takes_nothing_and_a_secret_s_name_shows_nothing(cx: &mut TestAppContext) {
     let mut typing = Typing::new("password", cx);
@@ -315,8 +287,6 @@ fn a_password_field_takes_nothing_and_a_secret_s_name_shows_nothing(cx: &mut Tes
     }
 }
 
-/// A private window's tab takes nothing an agent types: the call is refused before the core is
-/// asked, and nothing of it is seen again.
 #[gpui::test]
 fn a_private_window_s_tab_takes_nothing_typed(cx: &mut TestAppContext) {
     const PRIVATE: (u64, u64) = (90, 9);

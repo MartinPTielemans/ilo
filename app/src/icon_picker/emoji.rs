@@ -1,8 +1,3 @@
-//! The icon picker's Emoji tab: the emoji it lists, in Unicode's order under their groups after the
-//! ones used last, the search that narrows them, and the numbers its layout is drawn from. The
-//! layout is *interim* until Arc's Emoji tab is captured (docs/ux-spec.md › Spaces › Icon), and
-//! these are the numbers a capture changes. The columns, pitch and plates are the Icon tab's.
-
 use std::{collections::HashSet, ops::Range};
 
 use emojis::{Emoji, Group, SkinTone};
@@ -13,8 +8,6 @@ pub use crate::tokens::icon_picker::emoji::SEARCH_HEIGHT;
 pub use crate::tokens::icon_picker::emoji::SEARCH_PADDING;
 pub use crate::tokens::icon_picker::emoji::SEARCH_RADIUS;
 pub use crate::tokens::icon_picker::emoji::SEARCH_TOP;
-/// The list starts 6 under the field and ends 6 over the card's bottom, so its rows stop short of
-/// the corners' curve.
 pub const LIST_TOP: f32 = SEARCH_TOP + SEARCH_HEIGHT + 6.;
 pub use crate::tokens::icon_picker::emoji::EMOJI_SIZE;
 pub use crate::tokens::icon_picker::emoji::HEADER_BOTTOM;
@@ -23,11 +16,8 @@ pub use crate::tokens::icon_picker::emoji::HEADER_TEXT;
 pub use crate::tokens::icon_picker::emoji::LIST_BOTTOM;
 pub use crate::tokens::icon_picker::emoji::TONE_EMOJI;
 pub use crate::tokens::icon_picker::emoji::TONE_PLATE;
-/// How many emoji the picker remembers as used last.
 pub const RECENTS: usize = 16;
 
-/// The skin tones the grid offers, in Unicode's order: one each, none of the mixed ones a pair's
-/// two people can have.
 pub const TONES: [SkinTone; 6] = [
     SkinTone::Default,
     SkinTone::Light,
@@ -37,7 +27,6 @@ pub const TONES: [SkinTone; 6] = [
     SkinTone::Dark,
 ];
 
-/// What an assistive app calls `tone`, as the system's emoji picker does.
 pub fn tone_name(tone: SkinTone) -> &'static str {
     match tone {
         SkinTone::Light => "Light",
@@ -49,23 +38,17 @@ pub fn tone_name(tone: SkinTone) -> &'static str {
     }
 }
 
-/// The hand the tone button shows for `tone`.
 pub fn hand(tone: SkinTone) -> &'static str {
     let hand = emojis::get("✋").expect("✋ is in the table");
     hand.with_skin_tone(tone).unwrap_or(hand).as_str()
 }
 
-/// The line that keeps the skin tone among the recents, which a build without tones reads as no
-/// emoji and leaves out.
 const TONE_LINE: &str = "skin tone ";
 
-/// The emoji picked last, newest first, kept as one emoji to a line, and the skin tone the grid
-/// shows its emoji in, as its place in `TONES`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Recents(Vec<String>, usize);
 
 impl Recents {
-    /// Reads what `to_text` wrote, leaving out what the table doesn't know.
     pub fn parse(text: &str) -> Self {
         let lines = text.lines().map(str::trim);
         let tone = (lines.clone())
@@ -90,7 +73,6 @@ impl Recents {
         self.1 = TONES.iter().position(|&each| each == tone).unwrap_or(0);
     }
 
-    /// Puts `emoji` first, once.
     pub fn push(&mut self, emoji: &str) {
         self.0.retain(|each| each != emoji);
         self.0.insert(0, emoji.to_string());
@@ -102,14 +84,9 @@ impl Recents {
     }
 }
 
-/// The emoji the system can draw. The table knows the newest Unicode's, which an older system's
-/// font draws as a missing glyph, or as its parts when it's a sequence, so the grid offers only
-/// these. Only the emoji the grid lists are asked about, once, and a skin tone's when the grid
-/// first shows it.
 pub struct Drawable(HashSet<&'static str>, HashSet<u8>);
 
 impl Drawable {
-    /// Asks `draws` about each emoji the grid lists.
     pub fn new(draws: impl Fn(&str) -> bool) -> Self {
         let base = emojis::iter().filter(|emoji| is_base(emoji));
         let drawn = base
@@ -119,7 +96,6 @@ impl Drawable {
         Drawable(drawn, HashSet::from([SkinTone::Default as u8]))
     }
 
-    /// Asks `draws` about each emoji in `tone`, the first time.
     pub fn ask_tone(&mut self, tone: SkinTone, draws: impl Fn(&str) -> bool) {
         if !self.1.insert(tone as u8) {
             return;
@@ -140,14 +116,12 @@ impl Drawable {
     }
 }
 
-/// One row of the list: a header, or up to `COLUMNS` emoji, as a range of the grid's items.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
     Header(&'static str),
     Cells(Range<usize>),
 }
 
-/// What the Emoji tab lists for a search: its emoji in order, and the rows they fall in.
 #[derive(Default)]
 pub struct Grid {
     pub items: Vec<&'static Emoji>,
@@ -155,9 +129,6 @@ pub struct Grid {
 }
 
 impl Grid {
-    /// The recently used, then every group in Unicode's order, for no search; else the emoji whose
-    /// name or shortcode has each word searched for, with no headers. Only `drawable` emoji: a
-    /// recent one a newer system saved stays in `recents`, and shows again where that system is.
     pub fn new(query: &str, recents: &Recents, drawable: &Drawable) -> Self {
         let mut grid = Grid {
             items: Vec::new(),
@@ -200,21 +171,16 @@ impl Grid {
         }
     }
 
-    /// The first item that is `emoji`.
     pub fn position(&self, emoji: &str) -> Option<usize> {
         self.items.iter().position(|each| each.as_str() == emoji)
     }
 
-    /// The row `item` is in.
     pub fn row_of(&self, item: usize) -> Option<usize> {
         self.rows
             .iter()
             .position(|row| matches!(row, Row::Cells(cells) if cells.contains(&item)))
     }
 
-    /// The item a step from `from` lands on: along the items for `across`, which goes on to the
-    /// next row at a row's end, or down and up for `down`, keeping the column as far as the row
-    /// goes. `from` none steps onto the first item. Stays where it is at either end.
     pub fn step(&self, from: Option<usize>, across: isize, down: isize) -> Option<usize> {
         let Some(from) = from else {
             return (!self.items.is_empty()).then_some(0);
@@ -243,22 +209,18 @@ impl Grid {
     }
 }
 
-/// Emoji with no skin tone to pick, or in the one every emoji starts as, which the grid lists in
-/// the tone picked.
 fn is_base(emoji: &Emoji) -> bool {
     emoji
         .skin_tone()
         .is_none_or(|tone| tone == SkinTone::Default)
 }
 
-/// `emoji` in `tone` if it has one and the system draws it, else as it is.
 fn in_tone(emoji: &'static Emoji, tone: SkinTone, drawable: &Drawable) -> &'static Emoji {
     (emoji.with_skin_tone(tone))
         .filter(|toned| toned.skin_tone() == Some(tone) && drawable.has(toned))
         .unwrap_or(emoji)
 }
 
-/// Whether each of `words` (lowercase) is in the emoji's name or one of its shortcodes.
 fn matches(emoji: &Emoji, words: &[String]) -> bool {
     let name = emoji.name().to_lowercase();
     words.iter().all(|word| {
@@ -310,7 +272,6 @@ mod tests {
         assert_eq!(headers.last(), Some(&"Flags"));
         assert_eq!(grid.items[0].as_str(), "🦊");
         assert_eq!(grid.items[1].as_str(), "🌱");
-        // 😀 grinning face, Unicode's first, is the first of the Smileys.
         assert_eq!(grid.items[2].as_str(), "😀");
     }
 
@@ -343,7 +304,6 @@ mod tests {
         assert!(toned.position("👍🏾").is_some());
         assert!(toned.position("👍").is_none());
         assert!(toned.position("🦊").is_some());
-        // The same emoji, one for one, so the plate keeps its place.
         assert_eq!(
             toned.items.len(),
             Grid::new("", &Recents::default(), &all()).items.len()
@@ -375,7 +335,6 @@ mod tests {
         let read = Recents::parse(&recents.to_text());
         assert_eq!(read.tone(), SkinTone::Light);
         assert_eq!(read, recents);
-        // An old build reads only the emoji, as `parse` did before tones.
         let text = recents.to_text();
         let old: Vec<_> = (text.lines())
             .filter(|line| emojis::get(line).is_some())
@@ -390,7 +349,6 @@ mod tests {
         assert_eq!(grid.items[0].as_str(), "🦊");
         let grid = Grid::new("  GRINNING  face ", &Recents::default(), &all());
         assert_eq!(grid.items[0].as_str(), "😀");
-        // A shortcode that isn't in the name.
         let grid = Grid::new("+1", &Recents::default(), &all());
         assert!(grid.position("👍").is_some());
         assert!(
@@ -398,7 +356,6 @@ mod tests {
                 .items
                 .is_empty()
         );
-        // Found emoji have no headers.
         assert!(grid.rows.iter().all(|row| matches!(row, Row::Cells(_))));
     }
 
@@ -428,7 +385,6 @@ mod tests {
         assert_eq!(grid.step(Some(3 + COLUMNS), 0, -1), Some(3));
         assert_eq!(grid.step(Some(3), 0, -1), Some(3));
         assert_eq!(grid.step(Some(last), 0, 1), Some(last));
-        // Down from a column the last row doesn't reach lands on its last item.
         let first_of_last_row = last - last % COLUMNS;
         if first_of_last_row >= COLUMNS && last % COLUMNS < COLUMNS - 1 {
             assert_eq!(grid.step(Some(first_of_last_row - 1), 0, 1), Some(last));
@@ -473,15 +429,12 @@ mod tests {
         assert_eq!(Recents::parse(&recents.to_text()), recents);
     }
 
-    /// A system whose font stops at Unicode 13: it draws no emoji added after, a sequence of them
-    /// included, which `host_can_draw_emoji` finds out from the font.
     fn unicode_13(emoji: &str) -> bool {
         emojis::get(emoji).is_some_and(|emoji| emoji.unicode_version().major() <= 13)
     }
 
     #[test]
     fn the_grid_offers_only_what_the_system_draws() {
-        // 🫠 melting face is Unicode 14, and 🐦‍🔥 phoenix a 15.1 sequence of 🐦 and 🔥.
         let (melting, phoenix) = (emojis::get("🫠").unwrap(), emojis::get("🐦‍🔥").unwrap());
         assert!(phoenix.as_str().contains('\u{200d}'));
         let old = Drawable::new(unicode_13);
@@ -490,17 +443,14 @@ mod tests {
         assert!(grid.position(melting.as_str()).is_none());
         assert!(grid.position(phoenix.as_str()).is_none());
         assert!(grid.items.iter().all(|emoji| unicode_13(emoji.as_str())));
-        // The recents that draw are left, first.
         assert_eq!(grid.items[0].as_str(), "🦊");
         assert_eq!(grid.rows[0], Row::Header("Recently Used"));
-        // Searching doesn't find them either, while a newer system does.
         assert!(Grid::new("melting", &recents, &old).items.is_empty());
         assert!(
             Grid::new("melting", &recents, &all())
                 .position(melting.as_str())
                 .is_some()
         );
-        // The whole is still most of the list.
         assert!(grid.items.len() > 1_400, "{}", grid.items.len());
     }
 
@@ -512,7 +462,6 @@ mod tests {
             Grid::new("", &recents, &old).rows[0],
             Row::Header("Smileys & Emotion")
         );
-        // Picking another doesn't lose it, so a newer system sharing the profile still lists it.
         recents.push("🦊");
         assert_eq!(recents.to_text(), "🦊\n🫠\n");
         assert_eq!(Grid::new("", &recents, &all()).position("🫠"), Some(1));
@@ -526,7 +475,6 @@ mod tests {
             true
         });
         let listed = Grid::new("", &Recents::default(), &drawable).items.len();
-        // Searches and the whole list again ask nothing more.
         Grid::new("fox", &Recents::default(), &drawable);
         Grid::new("", &Recents::default(), &drawable);
         assert_eq!(asked.get(), listed);

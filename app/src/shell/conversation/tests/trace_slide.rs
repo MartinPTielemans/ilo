@@ -1,7 +1,3 @@
-//! Nothing in a conversation cuts sideways (#4527): the column slides as the pages' lane opens
-//! and closes, a step's words lay out whole from their first frame, and Thinking and the step that
-//! takes its row crossfade on it.
-
 use std::time::{Duration, Instant};
 
 use gpui::{Bounds, Entity, Pixels, SharedString, TestAppContext, VisualTestContext};
@@ -13,25 +9,18 @@ use crate::tokens::shell::task::{RAIL_EDGE, RAIL_WIDTH};
 
 type View = Entity<super::super::TalkView>;
 
-/// A display's frame.
 const FRAME: f32 = 1. / 60.;
 
-/// The most of its way a drawn frame may move the column. The slide's curve moves it a little over
-/// a tenth at most (`the_slide_moves_a_little_each_frame`); a frame drawn here is later than the
-/// clock it was set by, by however long a busy machine takes to draw it, so this leaves room.
 const STEP: f32 = 0.2;
 
 fn middle(column: Bounds<Pixels>) -> f32 {
     f32::from(column.left() + column.right()) / 2.
 }
 
-/// Task-1's conversation, its pages `tabs`, shown in an area 1572 wide: the column's place with no
-/// lane, and the room left of the lane's middle.
 fn staged(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (View, f32, f32) {
     staged_in(1572., shell, cx)
 }
 
-/// As `staged`, in an area `wide`.
 fn staged_in(wide: f32, shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (View, f32, f32) {
     let mut talk = conversation(1);
     talk.tabs = Vec::new();
@@ -51,14 +40,11 @@ fn paged(open: bool, shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
 }
 
-/// The column's middle as drawn now.
 fn column(shell: &Entity<Shell>, view: &View, cx: &mut VisualTestContext) -> f32 {
     redraw(shell, view, cx);
     middle((view.read_with(cx, |view, _| view.composer_drawn.get())).expect("no column"))
 }
 
-/// The column's middle on each display frame of the lane opening or closing, from its first until
-/// a frame past the slide's end.
 fn frames(
     opening: bool,
     shell: &Entity<Shell>,
@@ -75,10 +61,6 @@ fn frames(
         .collect()
 }
 
-/// The first page opens the lane, and the column slides from the area's middle to the room left
-/// of it over the large surfaces' `large`, on their curve: every frame on the way, none more than
-/// a small step from the one before, from one place to the other. Its last page closing slides it
-/// back the same way.
 #[gpui::test]
 fn the_column_slides_between_its_two_places_with_no_cut(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -112,7 +94,6 @@ fn the_column_slides_between_its_two_places_with_no_cut(cx: &mut TestAppContext)
                 "a frame moved it {step} of {travel}: {at:?}"
             );
         }
-        // Halfway through `large`, about halfway there, on its in-and-out curve.
         let half = at[(crate::motion::LARGE / FRAME / 2.).round() as usize];
         let part = (half - from) / (to - from);
         assert!(
@@ -122,8 +103,6 @@ fn the_column_slides_between_its_two_places_with_no_cut(cx: &mut TestAppContext)
     }
 }
 
-/// Where the column's left edge is, and the trace's head's words, on each display frame of the
-/// lane opening or closing, as `frames`.
 fn edges(
     opening: bool,
     shell: &Entity<Shell>,
@@ -149,9 +128,6 @@ fn edges(
     edges
 }
 
-/// Where the area is narrow enough that the column meets its inset before the lane is all in, its
-/// left edge, and the words on it, still go the whole way on the slide's curve: never all the way
-/// there by halfway and standing still for the rest while the column narrows.
 #[gpui::test]
 fn the_columns_left_edge_slides_the_whole_way_in_a_narrow_area(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -181,7 +157,6 @@ fn the_columns_left_edge_slides_the_whole_way_in_a_narrow_area(cx: &mut TestAppC
             );
         }
     }
-    // Each starts where it rested: where the other way ended, at rest.
     for (way, back) in ends[..2].iter().zip(&ends[2..]) {
         assert!(
             (way.0 - back.1).abs() < 0.5 && (way.1 - back.0).abs() < 0.5,
@@ -190,8 +165,6 @@ fn the_columns_left_edge_slides_the_whole_way_in_a_narrow_area(cx: &mut TestAppC
     }
 }
 
-/// Under Reduce Motion the column doesn't slide: it fades out where it is and back in where it
-/// goes, over the same `large`, and is never drawn between.
 #[gpui::test]
 fn under_reduce_motion_the_column_fades_to_its_place(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -218,8 +191,6 @@ fn under_reduce_motion_the_column_fades_to_its_place(cx: &mut TestAppContext) {
             assert!(here || there, "frame {frame} drawn between: {at:?}");
             assert!(!(gone && here), "frame {frame} went back: {at:?}");
             gone |= there;
-            // A frame is drawn later than the clock it was set by, by however long a busy
-            // machine takes to draw it, so the one within a frame of the half may be either side.
             let since = FRAME * frame as f32;
             if (since - half).abs() >= FRAME {
                 let place = if since < half { from } else { to };
@@ -232,7 +203,6 @@ fn under_reduce_motion_the_column_fades_to_its_place(cx: &mut TestAppContext) {
     }
 }
 
-/// The stretch running, `items` its own.
 fn running(items: Vec<TraceItem>) -> Conversation {
     let mut talk = conversation(1);
     let trace = its_trace(&mut talk);
@@ -252,7 +222,6 @@ fn drawn(view: &View, name: &str, cx: &mut VisualTestContext) -> Option<Bounds<P
     view.read_with(cx, |view, _| view.rows_drawn.borrow().get(name).copied())
 }
 
-/// A step that comes where Thinking was, its first frame and its last.
 fn handed_over(cx: &mut TestAppContext) -> (Entity<Shell>, View, &mut VisualTestContext) {
     let (shell, _, cx) = shown(cx);
     cx.update(|_, cx| cx.set_reduce_motion(false));
@@ -268,7 +237,6 @@ fn handed_over(cx: &mut TestAppContext) -> (Entity<Shell>, View, &mut VisualTest
     (shell, view, cx)
 }
 
-/// Lets what moves in the conversation finish, and draws it.
 fn settled(shell: &Entity<Shell>, view: &View, cx: &mut VisualTestContext) {
     view.update(cx, |view, _| {
         view.motion.settle(Instant::now() + Duration::from_secs(10));
@@ -276,8 +244,6 @@ fn settled(shell: &Entity<Shell>, view: &View, cx: &mut VisualTestContext) {
     redraw(shell, view, cx);
 }
 
-/// A step's words lay out at their whole width, and where they rest, on their first frame: never
-/// cut short while the step comes in, and its glyph's indent comes with it, not after.
 #[gpui::test]
 fn a_steps_words_lay_out_whole_on_their_first_frame(cx: &mut TestAppContext) {
     let (shell, view, cx) = handed_over(cx);
@@ -288,8 +254,6 @@ fn a_steps_words_lay_out_whole_on_their_first_frame(cx: &mut TestAppContext) {
     assert_eq!(first.origin.x, rest.origin.x, "its words moved sideways");
 }
 
-/// Thinking and the step that takes its row crossfade on that row: on the step's first frame
-/// Thinking is still drawn, where the step is, and goes once the crossfade is over.
 #[gpui::test]
 fn thinking_and_the_step_after_it_crossfade_on_one_row(cx: &mut TestAppContext) {
     let (shell, view, cx) = handed_over(cx);
@@ -305,8 +269,6 @@ fn thinking_and_the_step_after_it_crossfade_on_one_row(cx: &mut TestAppContext) 
     );
 }
 
-/// Under Reduce Motion the lane's change is a fade: opaque where it was, gone halfway through
-/// `large`, where it goes from then on, and over at its end.
 #[test]
 fn the_reduced_change_fades_out_and_back_in() {
     use super::super::rail_slid;
@@ -326,7 +288,6 @@ fn the_reduced_change_fades_out_and_back_in() {
         let (open, opacity) = rail_slid(opening, ago(0.9), now, true).unwrap();
         assert!(open == to && opacity > 0.75, "{open} {opacity}");
         assert_eq!(rail_slid(opening, ago(1.), now, true), None);
-        // With motion, never a fade.
         assert_eq!(
             rail_slid(opening, ago(0.5), now, false).map(|(_, o)| o),
             Some(1.)
@@ -334,8 +295,6 @@ fn the_reduced_change_fades_out_and_back_in() {
     }
 }
 
-/// No frame of the handover has neither Thinking nor the step: as one comes the other goes, on
-/// one curve, so the row is whole on every frame.
 #[test]
 fn no_frame_of_the_handover_is_empty() {
     use super::super::motion::crossfaded;
@@ -355,8 +314,6 @@ fn no_frame_of_the_handover_is_empty() {
     assert_eq!(last, 1., "Thinking stays");
 }
 
-/// The frame that brings the lane lays out its tile, which can take a while to reach the screen:
-/// the slide's clock starts on the frame after it, so the wait never shows as a jump at its start.
 #[gpui::test]
 fn the_slides_clock_starts_on_the_frame_after_the_lane_comes(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
@@ -370,7 +327,6 @@ fn the_slides_clock_starts_on_the_frame_after_the_lane_comes(cx: &mut TestAppCon
             ((part * 1000.).round() / 1000., opacity, sliding)
         };
         let since = || view.rail_slide.get().expect("no slide").1;
-        // The frame that brings it, then one that took long to come: the slide starts there.
         assert_eq!(open(0.), (0., 1., true));
         assert_eq!(since(), frame(0.));
         assert_eq!(open(0.1), (0., 1., true), "the wait ate the slide's start");
@@ -382,8 +338,6 @@ fn the_slides_clock_starts_on_the_frame_after_the_lane_comes(cx: &mut TestAppCon
     });
 }
 
-/// On a 60 Hz display the slide moves the column a little over a tenth of its way at most in a
-/// frame, at its middle, and none at its ends: on the large surfaces' in-and-out curve.
 #[test]
 fn the_slide_moves_a_little_each_frame() {
     use super::super::rail_slid;

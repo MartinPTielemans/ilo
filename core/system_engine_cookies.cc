@@ -9,7 +9,6 @@
 namespace browser_core::system_engine {
 
 base::Time SetAt(const net::CanonicalCookie& cookie, Store store) {
-  // A cookie Chromium's store took before it kept last updates has only its creation.
   if (store == Store::kChromium && !cookie.LastUpdateDate().is_null()) {
     return cookie.LastUpdateDate();
   }
@@ -51,8 +50,7 @@ void StoreWait::GoOn(bool answered) {
     return;
   }
   timer_.Stop();
-  // Last: the navigation going on can end it, and this with it.
   std::move(go_on_).Run(answered);
 }
 
-}  // namespace browser_core::system_engine
+}

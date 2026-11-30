@@ -1,7 +1,3 @@
-// An account to try the app on by hand: with ILO_HOLD naming a file, a local ilo-server stays up
-// with an account a computer made, the file says how to sign in to it, and it all ends when the
-// file is removed. Without ILO_HOLD this is skipped.
-
 import Foundation
 import XCTest
 

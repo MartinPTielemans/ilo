@@ -16,7 +16,6 @@ namespace browser_core {
 
 namespace {
 
-// SHA-256 of |label|, an ASCII label without its terminator, and then |keys|.
 std::array<uint8_t, 32> Labelled(std::string_view label,
                                  std::initializer_list<const PairingKey*> keys) {
   std::vector<uint8_t> data(label.begin(), label.end());
@@ -26,8 +25,6 @@ std::array<uint8_t, 32> Labelled(std::string_view label,
   return crypto::hash::Sha256(data);
 }
 
-// The key the secret is sealed with: HKDF-SHA256 of the X25519 secret the two keys share. None for
-// a low-order key, whose shared secret is all zeros.
 std::optional<std::array<uint8_t, 32>> SealKey(const PairingKeys& mine,
                                                const PairingKey& theirs,
                                                const PairingKey& requester,
@@ -42,10 +39,9 @@ std::optional<std::array<uint8_t, 32>> SealKey(const PairingKeys& mine,
                                base::as_byte_span(kInfo));
 }
 
-// Each key seals once, so the nonce can be all zeros.
 constexpr std::array<uint8_t, 12> kNonce = {};
 
-}  // namespace
+}
 
 PairingKeys::PairingKeys() {
   X25519_keypair(public_key.data(), private_key.data());
@@ -179,4 +175,4 @@ void PairingWait::GiveUp() {
   std::move(gave_up_).Run();
 }
 
-}  // namespace browser_core
+}

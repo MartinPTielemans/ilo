@@ -139,7 +139,6 @@ char Lower(char c) {
   return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
-// An attribute's keyword, which compares in any case.
 bool Is(std::string_view value, std::string_view keyword) {
   if (value.size() != keyword.size()) {
     return false;
@@ -152,8 +151,6 @@ bool Is(std::string_view value, std::string_view keyword) {
   return true;
 }
 
-// Whether a select's size attribute asks for more lines than one, read as HTML reads a number
-// that can't be negative: spaces, a plus sign, then digits, and whatever follows them ignored.
 bool ManyLines(std::string_view size) {
   size_t at = 0;
   while (at < size.size() && (size[at] == ' ' || size[at] == '\t' || size[at] == '\n' ||
@@ -166,7 +163,6 @@ bool ManyLines(std::string_view size) {
   bool many = false;
   bool digits = false;
   for (; at < size.size() && size[at] >= '0' && size[at] <= '9'; ++at) {
-    // Any digit after one that isn't a leading zero, or a first one over 1.
     many = many || digits || size[at] > '1';
     digits = digits || size[at] != '0';
   }
@@ -191,7 +187,7 @@ ShutField FieldOf(const Markup& element) {
   return ShutField::kNone;
 }
 
-}  // namespace
+}
 
 ShutField ShutFieldClicked(const Markup& element, const agent_space_rule::Tab& tab) {
   const ShutField field = FieldOf(element);
@@ -199,8 +195,6 @@ ShutField ShutFieldClicked(const Markup& element, const agent_space_rule::Tab& t
     case ShutField::kNone:
       return field;
     case ShutField::kSelect:
-      // The Mac draws it as the system's menu. Where it is a window of the page's, both are
-      // refused alike.
       return RefusesPagePopup(PagePopup::kSystemMenu, tab) ? field : ShutField::kNone;
     case ShutField::kDateOrTime:
     case ShutField::kColor:
@@ -268,4 +262,4 @@ Taken TakesRequest(bool link_handler_offer, const agent_space_rule::Tab& tab) {
   return link_handler_offer ? Taken::kDropped : Taken::kCancelled;
 }
 
-}  // namespace browser_core::agent_permission_rule
+}

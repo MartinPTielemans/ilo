@@ -15,4 +15,4 @@ std::optional<bool> PageInField::Closed() {
   return Update(Now{});
 }
 
-}  // namespace browser_core
+}

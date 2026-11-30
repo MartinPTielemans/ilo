@@ -26,13 +26,8 @@ namespace browser_core {
 
 namespace {
 
-// A quit waits this long at most for a cache to clear.
 constexpr base::TimeDelta kClearLimit = base::Seconds(5);
 
-// Says the cache is clear once the remover's task is done, then goes. check.sh waits for its line,
-// which names no address. Until then, or kClearLimit, it holds the browser up, so a quit with the
-// tab open ends only once its profile has let the pages go: the run loop goes on, and the profile
-// stays, while it's held.
 class WhenClear : public content::BrowsingDataRemover::Observer {
  public:
   WhenClear(content::BrowsingDataRemover* remover, bc_id tab)
@@ -49,9 +44,6 @@ class WhenClear : public content::BrowsingDataRemover::Observer {
   }
 
  private:
-  // Goes with its observing, and the keep-alive, so a remover that never replies keeps no
-  // observer to the profile's end; a late reply finds none, as the remover tells only the
-  // observers it still has (BrowsingDataRemoverImpl::Notify's HasObserver test).
   void RanOut() {
     LOG(ERROR) << "browser: tab " << tab_ << " still clearing its cache";
     delete this;
@@ -64,8 +56,6 @@ class WhenClear : public content::BrowsingDataRemover::Observer {
       observation_{this};
 };
 
-// The profile's ClosedPages, which holds what it takes out of recently closed to the profile's end,
-// as a window that closes later can record it again.
 class ProfileClosedPages : public base::SupportsUserData::Data {
  public:
   explicit ProfileClosedPages(sessions::TabRestoreService* service) : pages_(service) {}
@@ -86,19 +76,16 @@ class ProfileClosedPages : public base::SupportsUserData::Data {
   ClosedPages pages_;
 };
 
-}  // namespace
+}
 
 void ForgetPages(const PagesToForget& pages, Profile* profile, bc_id tab) {
   if (!profile || profile->IsOffTheRecord()) {
     return;
   }
-  // Out of recently closed first, as a window that closed with the tab in it has the tab there.
   ProfileClosedPages::For(profile).Forget(pages.navigations());
   if (pages.pages().empty()) {
     return;
   }
-  // History's deletion tells its observers, so the visited links and the favicons the pages had go
-  // with them.
   if (history::HistoryService* history =
           HistoryServiceFactory::GetForProfile(profile, ServiceAccessType::EXPLICIT_ACCESS)) {
     history->DeleteURLs(std::vector<GURL>(pages.pages().begin(), pages.pages().end()));
@@ -108,7 +95,6 @@ void ForgetPages(const PagesToForget& pages, Profile* profile, bc_id tab) {
   for (const url::Origin& origin : pages.origins()) {
     filter->AddOrigin(origin);
   }
-  // The tab is gone, and the removal runs to its end without it.
   using Remover = content::BrowsingDataRemover;
   Remover* remover = profile->GetBrowsingDataRemover();
   remover->RemoveWithFilterAndReply(base::Time(), base::Time::Max(), Remover::DATA_TYPE_CACHE,
@@ -116,4 +102,4 @@ void ForgetPages(const PagesToForget& pages, Profile* profile, bc_id tab) {
                                     new WhenClear(remover, tab));
 }
 
-}  // namespace browser_core
+}

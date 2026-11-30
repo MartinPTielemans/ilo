@@ -1,24 +1,3 @@
-//! The test driver's input under Wayland (drive.rs has the commands' language), which no client
-//! can hand another's surfaces: a virtual pointer and keyboard of sway's, as a device's, so the
-//! compositor's hit testing, focus, and enter and leave are in what the runs check. Only in
-//! tools/headless.sh's own sway session, which holds nothing but the app, as Xvfb does on X11:
-//! WAYLAND_DISPLAY has to be the session's (BROWSER_HEADLESS), sway's outputs all headless, and the
-//! pointer goes only where one of the app's own windows is, by their places sway reports.
-//!
-//! Points are in a window's content, which sway places at its rect's origin with no border, at the
-//! session's scale of 1. Keys go where sway's keyboard focus is, the browser window or Settings,
-//! and the core hands them on to the UI or an overlay as it does a real keyboard's. The done line's
-//! key window is sway's focused window, and in a browser window the overlay that has the keys, else
-//! whose the core says they are. Every window floats (tools/headless.sh), so sway stacks them as a
-//! desktop does, and moves and sizes them as it's told. Drags from another app come from a client
-//! of the driver's own, as another app's do (drive_drags.rs).
-//!
-//! drive.rs's scripted input method, and insert, are sway's input method for the seat
-//! (`zwp_input_method_v2`), made so by the first of them: sway gives what it composes and commits
-//! to the text input of the surface with the keys, as it would an fcitx5's, so which field takes it
-//! is the compositor's and the app's to say. sway has one input method per seat, so with another
-//! already bound the driver refuses and says so, rather than post into a field.
-
 use std::{
     cell::{Cell, RefCell},
     ffi::c_void,
@@ -54,21 +33,16 @@ use crate::{
     settings_window,
 };
 
-/// The modifiers, as drive.rs's X states hold them, which are the xkb masks of the keymap the
-/// driver's keyboard has.
 const SHIFT: u16 = 1;
 const CONTROL: u16 = 4;
 const ALT: u16 = 8;
-/// The left modifier keys, as evdev numbers them.
 const MODIFIER_KEYS: [(u16, u32); 3] = [(CONTROL, 29), (ALT, 56), (SHIFT, 42)];
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
 const BTN_SIDE: u32 = 0x113;
 const BTN_EXTRA: u32 = 0x114;
-/// The pointer's positions per point, so a point between pixels keeps its place.
 const SUBPOINTS: f64 = 100.;
-/// sway's IPC messages.
 const RUN_COMMAND: u32 = 0;
 const GET_WORKSPACES: u32 = 1;
 const GET_OUTPUTS: u32 = 3;
@@ -81,10 +55,8 @@ struct Session {
     keyboard: ZwpVirtualKeyboardV1,
     keymap: xkb::Keymap,
     seat: WlSeat,
-    /// sway's input methods, if it has them, and the driver's, once made (`input_method`).
     input_methods: Option<ZwpInputMethodManagerV2>,
     input_method: Option<ZwpInputMethodV2>,
-    /// The size of sway's layout, which the pointer's absolute positions are in.
     extent: (f64, f64),
     started: Instant,
 }
@@ -138,41 +110,24 @@ impl Dispatch<ZwpInputMethodV2, ()> for State {
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
-    /// Each browser window the app has made, in order: the window command's numbers. Numbered as
-    /// it's made, so one that closes before a command reaches it still counts, as on the Mac.
     static MADE: RefCell<Vec<bc::bc_id>> = const { RefCell::new(Vec::new()) };
-    /// Each browser window with sway's id for it, once sway lists it.
     static PAIRED: RefCell<Vec<(bc::bc_id, i64)>> = const { RefCell::new(Vec::new()) };
     static DRIVEN: Cell<usize> = const { Cell::new(0) };
-    /// The modifiers flags holds, and those the last key went with, as drive.rs keeps them.
     static FLAGS: Cell<u16> = const { Cell::new(0) };
     static KEY_FLAGS: Cell<u16> = const { Cell::new(0) };
-    /// Whether the Control the last key left is a ⌃Tab walk's, which a click keeps, as drive.rs's
-    /// WALK (#3340).
     static WALK: Cell<bool> = const { Cell::new(false) };
-    /// Whether the key held since the last key's events has been held to a repeat (`repeat`).
     static REPEATED: Cell<bool> = const { Cell::new(false) };
-    /// The last press: when, where in sway's layout, and its button.
     static LAST_CLICK: Cell<Option<(Instant, f64, f64, u32)>> = const { Cell::new(None) };
-    /// Where in sway's layout the pointer was last put.
     static POINTER: Cell<Option<(f64, f64)>> = const { Cell::new(None) };
-    /// A press on the Mini Player, or a browser window's edge: where in it, and its frame then.
     static PIP_HELD: Cell<Option<(f64, f64, [f64; 4])>> = const { Cell::new(None) };
-    /// The output `display add` plugged in, which `display remove` takes out.
     static ADDED: RefCell<Option<String>> = const { RefCell::new(None) };
-    /// The driver's input method: whether a text input has it active, as of its last `done` and as
-    /// that `done` will make it, how many `done`s it has had, which each commit names, and whether
-    /// sway said the seat has another.
     static IM_ACTIVE: Cell<bool> = const { Cell::new(false) };
     static IM_PENDING: Cell<Option<bool>> = const { Cell::new(None) };
     static IM_DONES: Cell<u32> = const { Cell::new(0) };
     static IM_UNAVAILABLE: Cell<bool> = const { Cell::new(false) };
-    /// Whether the input method is new and sway hasn't told it its state yet.
     static IM_FRESH: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Makes the driver's pointer and keyboard under Wayland, before the app's windows, so Chromium
-/// and GPUI have the seat's pointer and keyboard when they open.
 pub(crate) fn start() {
     if std::env::var_os("WAYLAND_DISPLAY").is_none() {
         return;
@@ -187,13 +142,8 @@ pub(crate) fn start() {
     }
 }
 
-/// Whether the driver's input is Wayland's, for the thread that reads its commands.
 static ON: AtomicBool = AtomicBool::new(false);
 
-/// Waits, on the thread that reads the commands, until sway has given one of the app's windows the
-/// keyboard, for up to 5 s. Input before that goes to no window, which lost a run's first command
-/// sent as the window comes on screen: its key, or a menu for a window the driver couldn't find yet
-/// (#1218, #1226).
 pub(crate) fn await_first_focus() {
     if !ON.load(Ordering::Relaxed) {
         return;
@@ -204,13 +154,10 @@ pub(crate) fn await_first_focus() {
     }
 }
 
-/// Whether the driver's input is Wayland's.
 pub(crate) fn on() -> bool {
     SESSION.with_borrow(Option::is_some)
 }
 
-/// The outputs of the sway at SWAYSOCK, if they're all headless, as tools/headless.sh's are and a
-/// desktop's never are: the driver's input there reaches nothing but the session's own windows.
 pub(crate) fn headless_sway() -> Result<Vec<Value>, String> {
     let outputs = sway(GET_OUTPUTS, "").ok_or("no sway at SWAYSOCK")?;
     let outputs = outputs.as_array().ok_or("sway listed no outputs")?;
@@ -246,14 +193,12 @@ fn open() -> Result<Session, String> {
     let keyboards: ZwpVirtualKeyboardManagerV1 = globals
         .bind(&handle, 1..=1, ())
         .map_err(|e| e.to_string())?;
-    // Bound only; the input method itself is made when a run first types through it.
     let input_methods: Option<ZwpInputMethodManagerV2> = globals.bind(&handle, 1..=1, ()).ok();
     let pointer = pointers.create_virtual_pointer(Some(&seat), &handle, ());
     let keyboard = keyboards.create_virtual_keyboard(&seat, &handle, ());
     let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
     let keymap = xkb::Keymap::new_from_names(&context, "evdev", "pc105", "us", "", None, 0)
         .ok_or("xkbcommon has no us keymap")?;
-    // The compositor maps the keymap from a file, with its NUL.
     let mut text = keymap
         .get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)
         .into_bytes();
@@ -283,7 +228,6 @@ fn open() -> Result<Session, String> {
     })
 }
 
-/// The size of sway's layout of `outputs`.
 fn extent(outputs: &[Value]) -> (f64, f64) {
     outputs
         .iter()
@@ -295,8 +239,6 @@ fn extent(outputs: &[Value]) -> (f64, f64) {
         })
 }
 
-/// sway's outputs' names, once `done` holds of them, for up to 2 s, as sway adds or takes out an
-/// output a moment after the command.
 fn outputs_once(done: impl Fn(&[String]) -> bool) -> Option<Vec<String>> {
     let until = Instant::now() + Duration::from_secs(2);
     loop {
@@ -316,14 +258,9 @@ fn outputs_once(done: impl Fn(&[String]) -> bool) -> Option<Vec<String>> {
     }
 }
 
-/// A display plugged in, `width` by `height`, as an output of sway's headless backend beside the
-/// others, as the Mac's driver plugs in a virtual one, logged where in place's terms, sway's layout.
-/// Under Wayland no output is the main one, so the Mac's "main" means nothing here.
 fn display_add(width: f64, height: f64) -> Option<()> {
     let before = outputs_once(|_| true)?;
     let (right, _) = SESSION.with_borrow(|session| session.as_ref().map(|s| s.extent))?;
-    // sway lays an output with no position of its own out after those with one, which put the
-    // session's to the new one's right; each keeps its place as a display does.
     for output in sway(GET_OUTPUTS, "")?.as_array()? {
         let (name, rect) = (output["name"].as_str()?, &output["rect"]);
         let (x, y) = (number(&rect["x"]), number(&rect["y"]));
@@ -341,9 +278,6 @@ fn display_add(width: f64, height: f64) -> Option<()> {
     Some(())
 }
 
-/// The display `display_add` plugged in, unplugged, which sway moves its windows off. sway moves
-/// its workspace to another output and leaves it hidden there behind that output's own, though it
-/// has the focus, so this switches to it, as a user does.
 fn display_remove() -> Option<()> {
     let name = ADDED.take()?;
     sway_command(&format!("output {name} unplug"))?;
@@ -355,7 +289,6 @@ fn display_remove() -> Option<()> {
         .iter()
         .find(|ws| is(ws, "focused") && !is(ws, "visible"))
     {
-        // Focus only moves, and shows a workspace, from elsewhere.
         let shown = workspaces
             .iter()
             .find(|ws| is(ws, "visible") && ws["output"] == hidden["output"])?;
@@ -371,7 +304,6 @@ fn number(value: &Value) -> f64 {
     value.as_f64().unwrap_or(0.)
 }
 
-/// Asks sway, through its IPC socket, and gives its answer.
 fn sway(kind: u32, payload: &str) -> Option<Value> {
     let mut stream = UnixStream::connect(std::env::var_os("SWAYSOCK")?).ok()?;
     let mut message = b"i3-ipc".to_vec();
@@ -387,7 +319,6 @@ fn sway(kind: u32, payload: &str) -> Option<Value> {
     serde_json::from_slice(&body).ok()
 }
 
-/// Has sway run `command`, such as "[con_id=4] focus".
 fn sway_command(command: &str) -> Option<()> {
     let answer = sway(RUN_COMMAND, command)?;
     (answer.as_array()?.iter())
@@ -395,11 +326,9 @@ fn sway_command(command: &str) -> Option<()> {
         .then_some(())
 }
 
-/// A window of the app's as sway has it, with its content's frame in the layout.
 #[derive(Clone)]
 struct Node {
     id: i64,
-    /// Chromium's windows have one, GPUI's Settings none.
     app_id: String,
     name: String,
     x: f64,
@@ -416,9 +345,6 @@ impl Node {
     }
 }
 
-/// The app's windows, as sway's tree has them. In the Flatpak the process's pid is its sandbox's,
-/// not the one sway knows, and the headless session (`open`) holds only the app the run started,
-/// so every window in it is the app's.
 fn ours() -> Vec<Node> {
     fn walk(node: &Value, out: &mut Vec<Node>) {
         let pid = node["pid"].as_u64();
@@ -453,8 +379,6 @@ fn ours() -> Vec<Node> {
     out
 }
 
-/// Every window in sway's tree, the app's and other apps', with its process, in the order `stacked`
-/// reads: sway's floating windows go up its list as they're focused.
 fn every_window() -> Vec<(Node, Option<u64>)> {
     fn walk(node: &Value, out: &mut Vec<(Node, Option<u64>)>) {
         if let Some(pid) = node["pid"].as_u64() {
@@ -490,15 +414,11 @@ fn every_window() -> Vec<(Node, Option<u64>)> {
     out
 }
 
-/// drive.rs's stack, from sway's tree: the windows over the driven browser window, front to back,
-/// where they overlap it, then "driven". A browser window is named as order names it, another of
-/// the app's "ilo <title>" and another app's "other <title>", an X11 one through Xwayland too.
 fn stack() -> Option<()> {
     let (_, driven) = driven()?;
     let own = u64::from(std::process::id());
     let open = browsers(&ours());
     let mut front: Vec<(Node, Option<u64>)> = every_window().into_iter().rev().collect();
-    // A window in full screen is over them all, as `stacked` has it.
     front.sort_by_key(|(node, _)| !node.full_screen);
     let overlaps = |node: &Node| {
         node.x < driven.x + driven.width
@@ -526,7 +446,6 @@ fn stack() -> Option<()> {
     Some(())
 }
 
-/// Logs the app's windows as sway has them, for a run that fails to find one.
 fn describe(nodes: &[Node]) {
     for node in nodes {
         log!(
@@ -543,8 +462,6 @@ fn describe(nodes: &[Node]) {
     }
 }
 
-/// The open browser windows, with sway's window for each. Both number their windows as they're
-/// made, so a window new to each is paired with the other's new one.
 fn browsers(nodes: &[Node]) -> Vec<(bc::bc_id, Node)> {
     let open: Vec<bc::bc_id> =
         WINDOWS.with_borrow(|windows| windows.iter().map(|w| w.id).collect());
@@ -568,12 +485,10 @@ fn browsers(nodes: &[Node]) -> Vec<(bc::bc_id, Node)> {
     })
 }
 
-/// Numbers the browser window the app just made, for the window command.
 pub(crate) fn window_made(id: bc::bc_id) {
     MADE.with_borrow_mut(|made| made.push(id));
 }
 
-/// The browser window the app made `index`th, from 0, while it's open.
 fn browser(index: usize) -> Option<(bc::bc_id, Node)> {
     let nodes = ours();
     let open = browsers(&nodes);
@@ -589,13 +504,10 @@ fn driven() -> Option<(bc::bc_id, Node)> {
     browser(DRIVEN.get())
 }
 
-/// The driven browser window's id, for drive.rs's commands.
 pub(crate) fn driven_id() -> Option<bc::bc_id> {
     driven().map(|(id, _)| id)
 }
 
-/// The open browser windows, front to back, as sway stacks them: its floating windows go up its
-/// list as they're focused, and a window in full screen is over them all.
 fn stacked() -> Vec<(bc::bc_id, Node)> {
     let nodes = ours();
     let open = browsers(&nodes);
@@ -606,8 +518,6 @@ fn stacked() -> Vec<(bc::bc_id, Node)> {
     open
 }
 
-/// A browser window as order and front name it: "window <n>", numbered as the window command
-/// numbers them.
 fn name_of(id: bc::bc_id) -> String {
     let index = MADE.with_borrow(|made| made.iter().position(|&each| each == id));
     index.map_or_else(
@@ -616,7 +526,6 @@ fn name_of(id: bc::bc_id) -> String {
     )
 }
 
-/// The browser window with sway's focus.
 fn focused_browser() -> Option<bc::bc_id> {
     let nodes = ours();
     let focused = nodes.iter().find(|node| node.focused)?;
@@ -626,8 +535,6 @@ fn focused_browser() -> Option<bc::bc_id> {
         .map(|(id, _)| id)
 }
 
-/// The title of the window with sway's focus, as drive.rs's key_title: a dialog of Chromium's in a
-/// browser window, which sway has no window for, by the core's.
 pub(crate) fn key_title() -> Option<String> {
     let nodes = ours();
     let focused = nodes.iter().find(|node| node.focused)?;
@@ -641,10 +548,6 @@ pub(crate) fn key_title() -> Option<String> {
     Some(focused.name.clone())
 }
 
-/// Moves the driven browser window's content to (`x`, `y`) in sway's layout, or keeps it where it
-/// is, as sway sizes a floating window about its centre, and sizes it `width` by `height`, which
-/// the command waits for the UI to have. The layout's, not its workspace's, as the tree reports
-/// it, so it lands on a display `display add` plugged in too.
 fn frame(at: Option<(f64, f64)>, width: f64, height: f64) -> Option<()> {
     let (id, node) = driven()?;
     let handle =
@@ -662,13 +565,11 @@ fn frame(at: Option<(f64, f64)>, width: f64, height: f64) -> Option<()> {
     Some(())
 }
 
-/// Settings while it has sway's focus.
 fn focused_settings(nodes: &[Node]) -> Option<Node> {
     settings_window::shown()?;
     nodes.iter().find(|n| n.focused && n.is_settings()).cloned()
 }
 
-/// Where in the content of its browser window the overlay of `view` shows.
 fn overlay_frame(view: *mut c_void) -> Option<(bc::bc_id, gpui::Bounds<gpui::Pixels>)> {
     let (ui_view, bounds) = (overlays::placed(view))
         .or_else(|| panels::placed(view))
@@ -680,10 +581,6 @@ fn overlay_frame(view: *mut c_void) -> Option<(bc::bc_id, gpui::Bounds<gpui::Pix
     Some((id, bounds))
 }
 
-/// Sway focuses Settings once it has mapped it, which as it first shows can come after the
-/// driver's next click, which then went to the browser window (#1180): the first click after a
-/// show waits for it, and says it's the first. Only that one, as a browser window can take the
-/// focus while Settings shows.
 fn await_settings_focus() -> bool {
     if !settings_window::take_shown_anew() {
         return false;
@@ -695,11 +592,6 @@ fn await_settings_focus() -> bool {
     true
 }
 
-/// The first click in Settings after it shows, at (`x`, `y`) in its content and (`at_x`, `at_y`)
-/// in sway's layout. sway lists Settings centred as soon as it has mapped it, but it moves the
-/// window there only once the app has drawn again, and until then a press goes where it was: a
-/// click aimed by the list missed what it was aimed at (#1897). A hand clicks where it sees the
-/// window, so the press waits, with the loop running, until GPUI has the pointer there.
 fn settings_click(
     (x, y): (f64, f64),
     (at_x, at_y): (f64, f64),
@@ -714,8 +606,6 @@ fn settings_click(
     Some(())
 }
 
-/// Clicks once GPUI has the pointer at (`x`, `y`) in Settings, or 2 s after `since`, moving it
-/// there again each 10 ms meanwhile, as sway places a window under the pointer on its next move.
 fn awaiting_pointer(
     (x, y): (f64, f64),
     (at_x, at_y): (f64, f64),
@@ -732,7 +622,6 @@ fn awaiting_pointer(
         drive::after(10, Box::new(retry));
         return;
     }
-    // check.sh's logs say how long sway took to put Settings where it lists it.
     let ms = since.elapsed().as_millis();
     match (there, at) {
         (true, _) => log!("browser: drive's pointer at {x:.0},{y:.0} in Settings after {ms} ms"),
@@ -747,13 +636,6 @@ fn awaiting_pointer(
     done();
 }
 
-/// The first scroll in Settings after it shows, at (`x`, `y`) in its content. sway focuses Settings
-/// once it has mapped it, and moves it where it lists it only once the app has drawn again (#1180,
-/// #1897): a swipe before then went by the browser window's place, and Settings never had it
-/// (#3841). So the swipe waits, with the loop running for the app to draw, until sway has focused
-/// Settings and GPUI has the pointer at (`x`, `y`) in it, as settings_click's press does. It waits
-/// up to 5 s, as the 2 s a click's focus waits fell short, inside the 30 s check.sh gives a
-/// command. `focused` is how long sway took to focus it, once it has.
 fn settings_scroll(
     (x, y): (f64, f64),
     by: (f64, f64),
@@ -774,7 +656,6 @@ fn settings_scroll(
         drive::after(10, Box::new(retry));
         return;
     }
-    // check.sh's logs say how long sway took to focus Settings and to put it where it lists it.
     let ms = since.elapsed().as_millis();
     match (focused, there, at) {
         (Some(focus), true, _) => log!(
@@ -798,7 +679,6 @@ fn settings_scroll(
     }
 }
 
-/// Where GPUI last had the pointer in Settings' window, in its content.
 fn settings_pointer() -> Option<(f64, f64)> {
     let view = settings_window::shown()?;
     let cx = CX.with_borrow(Clone::clone)?;
@@ -812,9 +692,6 @@ fn settings_pointer() -> Option<(f64, f64)> {
     at
 }
 
-/// The origin, in sway's layout, of the window with the keyboard, for clickkey: Settings with
-/// sway's focus, the overlay with the keys in its browser window, or the browser window with sway's
-/// focus, else the driven one.
 fn key_origin() -> Option<(f64, f64)> {
     let nodes = ours();
     if let Some(settings) = focused_settings(&nodes) {
@@ -823,13 +700,9 @@ fn key_origin() -> Option<(f64, f64)> {
     if let Some((id, bounds)) = gpui_linux::shown_keyboard_overlay().and_then(overlay_frame)
         && let Some((_, node)) = browsers(&nodes).into_iter().find(|&(each, _)| each == id)
     {
-        // At whole points, as a subsurface's place is, which GPUI truncates the overlay's to: a
-        // click in the theme picker, at a half point, landed half a point off.
         let origin = bounds.origin.map(|each| f64::from(each).trunc());
         return Some((node.x + origin.x, node.y + origin.y));
     }
-    // As drive.rs's is the X focus's: a Little ilo window the driven one opened has the keys, and
-    // its profile picker's click went to the driven window under it.
     let focused = nodes.iter().find(|node| node.focused).map(|node| node.id);
     let node = match browsers(&nodes)
         .into_iter()
@@ -841,7 +714,6 @@ fn key_origin() -> Option<(f64, f64)> {
     Some((node.x, node.y))
 }
 
-/// The done line's key window, focus and whether the app is active, as drive.rs names them.
 pub(crate) fn keyboard() -> (&'static str, &'static str, bool) {
     let nodes = ours();
     let Some(focused) = nodes.iter().find(|node| node.focused) else {
@@ -868,8 +740,6 @@ pub(crate) fn keyboard() -> (&'static str, &'static str, bool) {
     }
 }
 
-/// Waits for sway to have handled what the driver sent, and so to have sent the app what it made
-/// of it.
 pub(crate) fn sync() {
     SESSION.with_borrow_mut(|session| {
         if let Some(session) = session {
@@ -888,26 +758,19 @@ fn with_session<R>(f: impl FnOnce(&Session, u32) -> R) -> Option<R> {
     })
 }
 
-/// Has the keyboard hold `state`'s modifiers.
 fn hold(state: u16) -> Option<()> {
     with_session(|session, _| session.keyboard.modifiers(u32::from(state), 0, 0, 0))
 }
 
-/// What the keyboard holds between commands: what flags holds, and Control after a key with it,
-/// for the ⌃Tab walk, as drive.rs's X server holds it, until a pointer event lets it go.
 fn held() -> u16 {
     FLAGS.get() | KEY_FLAGS.get() & CONTROL
 }
 
-/// The Control a click `action` keeps: a ⌃Tab walk's (WALK), for a left click, as a hand's.
 fn walk_control(action: &str) -> u16 {
     let kept = matches!(action, "click" | "clickkey") && WALK.get();
     if kept { CONTROL } else { 0 }
 }
 
-/// The pointer to (`x`, `y`) in sway's layout, unless that's in another app's window or off the
-/// screen. Just outside one of the app's, it's sway's to take, as a press at the border it resizes
-/// windows by (#1572).
 fn motion(x: f64, y: f64) -> Option<()> {
     if others_at(x, y) {
         log!("browser: drive won't put the pointer at {x:.0},{y:.0}, in another app's window");
@@ -928,12 +791,9 @@ fn motion(x: f64, y: f64) -> Option<()> {
     })?
 }
 
-/// Whether (`x`, `y`) in sway's layout is in a window of another app's that's in front there,
-/// which would take the pointer's events: not one of the app's windows covers.
 fn others_at(x: f64, y: f64) -> bool {
     let own = u64::from(std::process::id());
     let mut front: Vec<(Node, Option<u64>)> = every_window().into_iter().rev().collect();
-    // A window in full screen is over them all, as `stacked` has it.
     front.sort_by_key(|(node, _)| !node.full_screen);
     front
         .iter()
@@ -957,8 +817,6 @@ fn button(which: u32, press: bool) -> Option<()> {
     })
 }
 
-/// Before a press, as drive.rs's `first_press`: unless it's `again`, the second of a double click,
-/// waits until neither GPUI nor Chromium would count it with the last press.
 fn first_press(x: f64, y: f64, which: u32, again: bool) {
     if !again
         && let Some((then, last_x, last_y, last_which)) = LAST_CLICK.get()
@@ -971,12 +829,6 @@ fn first_press(x: f64, y: f64, which: u32, again: bool) {
     LAST_CLICK.set(Some((Instant::now(), x, y, which)));
 }
 
-/// Has the pointer do `events` with the modifiers `state`, and those flags holds. Control held
-/// after a key for the ⌃Tab walk isn't one: drive.rs's X events each carry their own state, but
-/// Wayland gives a pointer's the keyboard's, so it goes up for them, ending the walk as a click
-/// would. With it, a wheel zoomed the page (#1219) and a drag pressed as a ⌃-click (#1221). It
-/// stays up after, as a hand's has: put back down, the next pointer event's lift made it a press
-/// of ⌃ alone, a key, which ended a hover card under the pointer before its click (#1223).
 fn with_modifiers(state: u16, events: impl FnOnce() -> Option<()>) -> Option<()> {
     hold(state | FLAGS.get())?;
     KEY_FLAGS.set(KEY_FLAGS.get() & !CONTROL);
@@ -986,7 +838,6 @@ fn with_modifiers(state: u16, events: impl FnOnce() -> Option<()>) -> Option<()>
     done
 }
 
-/// A click of `which` at (`x`, `y`) in sway's layout with the modifiers `state`.
 fn click(x: f64, y: f64, which: u32, state: u16, again: bool) -> Option<()> {
     first_press(x, y, which, again);
     motion(x, y)?;
@@ -996,31 +847,24 @@ fn click(x: f64, y: f64, which: u32, state: u16, again: bool) -> Option<()> {
     })
 }
 
-/// (`x`, `y`) in the driven browser window's content, in sway's layout.
 fn in_driven(x: f64, y: f64) -> Option<(f64, f64)> {
     let (_, node) = driven()?;
     Some((node.x + x, node.y + y))
 }
 
-/// The driven browser window, and (`x`, `y`) in its content in sway's layout, for a drag.
 pub(crate) fn in_driven_window(x: f64, y: f64) -> Option<(bc::bc_id, (f64, f64))> {
     let (id, node) = driven()?;
     Some((id, (node.x + x, node.y + y)))
 }
 
-/// The pointer to (`x`, `y`) in sway's layout, as `motion` puts it, for a drag.
 pub(crate) fn pointer_to(x: f64, y: f64) -> Option<()> {
     motion(x, y)
 }
 
-/// The left button down or up where the pointer is, with no modifiers, for a drag.
 pub(crate) fn left_button(press: bool) -> Option<()> {
     with_modifiers(0, || button(BTN_LEFT, press))
 }
 
-/// The middle of a square `size` across in the bottom right corner of the output with sway's
-/// focus, where the compositor puts a layer surface anchored there that names no output, in sway's
-/// layout.
 pub(crate) fn output_corner(size: f64) -> Option<(f64, f64)> {
     let outputs = sway(GET_OUTPUTS, "")?;
     let outputs = outputs.as_array()?;
@@ -1033,7 +877,6 @@ pub(crate) fn output_corner(size: f64) -> Option<(f64, f64)> {
     Some((right - size / 2., bottom - size / 2.))
 }
 
-/// The key that types `keysym`, as evdev numbers it, and whether with shift.
 fn keycode(keysym: u32) -> Option<(u32, bool)> {
     SESSION.with_borrow(|session| {
         let keymap = &session.as_ref()?.keymap;
@@ -1049,13 +892,11 @@ fn keycode(keysym: u32) -> Option<(u32, bool)> {
     })
 }
 
-/// Sends `key`'s presses and releases, `kinds` true for a press, with the modifiers `state`.
 fn key_events(key: &str, state: u16, kinds: &[bool]) -> Option<()> {
     let (code, shift) = keycode(drive::keysym(key)?)?;
     REPEATED.set(false);
     let state = state | FLAGS.get();
     KEY_FLAGS.set(state & (CONTROL | ALT | SHIFT));
-    // The walk's keys after its ⌃Tab, such as an arrow with Control, keep it.
     WALK.set(state & CONTROL != 0 && (key == "tab" || WALK.get()));
     hold(state | if shift { SHIFT } else { 0 })?;
     with_session(|session, time| {
@@ -1066,9 +907,6 @@ fn key_events(key: &str, state: u16, kinds: &[bool]) -> Option<()> {
     hold(held())
 }
 
-/// A held key's repeat. A Wayland client repeats a key itself, at the rate the compositor gives
-/// after its delay, so the key stays down until the client's next repeat, and is done then. A
-/// second press of a key that's down would reach the app as a press (#1571).
 fn repeat(key: &str) -> Option<()> {
     drive::keysym(key)?;
     let (delay, rate) = repeat_info();
@@ -1078,8 +916,6 @@ fn repeat(key: &str) -> Option<()> {
     Some(())
 }
 
-/// sway's keyboard repeat, as its delay and rate in ms and per second: its defaults unless a
-/// keyboard says.
 fn repeat_info() -> (u32, u32) {
     let number = |value: &Value| value.as_u64().and_then(|n| u32::try_from(n).ok());
     sway(GET_INPUTS, "")
@@ -1094,9 +930,6 @@ fn repeat_info() -> (u32, u32) {
         .unwrap_or((600, 25))
 }
 
-/// The surface whose GPUI field the done line reads the composition of: Settings' with sway's
-/// focus, or the browser window's while its UI or an overlay over it has the keys. Not while a page
-/// has them, whose composition is Chromium's, as on the Mac.
 pub(crate) fn ime_surface() -> Option<*mut c_void> {
     if focused_settings(&ours()).is_some() {
         return settings_window::shown();
@@ -1108,8 +941,6 @@ pub(crate) fn ime_surface() -> Option<*mut c_void> {
     WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.id == id).map(|w| w.ui_view))
 }
 
-/// Presses and releases `key` with the modifiers `state`, or composes it while drive.rs's
-/// scripted input method types, as drive.rs's key does.
 fn key(key: &str, state: u16) -> Option<()> {
     if drive::ime_key(key, state | FLAGS.get())? {
         return Some(());
@@ -1117,9 +948,6 @@ fn key(key: &str, state: u16) -> Option<()> {
     key_events(key, state, &[true, false])
 }
 
-/// Makes the driver sway's input method for the seat, the first time, and has sway's latest state
-/// of it. None, saying why, when sway has none to give or the seat has another already, as an
-/// fcitx5 would be: the driver doesn't take its place, or post into a field instead.
 pub(crate) fn input_method() -> Option<()> {
     let made = SESSION.with_borrow_mut(|session| {
         let session = session.as_mut()?;
@@ -1148,11 +976,6 @@ pub(crate) fn input_method() -> Option<()> {
     }
 }
 
-/// Sends what `pending` sets of the input method's state, and the commit that has sway give it to
-/// the text input it's active for. False, saying so, when none has it active: no field there takes
-/// text from an input method. An input method the command has just made waits for sway's first
-/// state of it, which comes once the text input with the keys has heard of it and enabled itself
-/// again; until then the command runs again (drive::again).
 fn input_method_commit(pending: impl FnOnce(&ZwpInputMethodV2)) -> bool {
     if input_method().is_none() {
         return false;
@@ -1173,8 +996,6 @@ fn input_method_commit(pending: impl FnOnce(&ZwpInputMethodV2)) -> bool {
     .is_some()
 }
 
-/// Composes `text` through the input method, with `selected`, in UTF-16 as GPUI has it, as its
-/// cursor, or ends the composition with `text` empty, as an input method cancelling does.
 pub(crate) fn compose(text: &str, selected: Option<std::ops::Range<usize>>) -> bool {
     let at = |utf16: usize| {
         let mut units = 0;
@@ -1193,22 +1014,15 @@ pub(crate) fn compose(text: &str, selected: Option<std::ops::Range<usize>>) -> b
     })
 }
 
-/// Commits `text` through the input method, in place of what it composed.
 pub(crate) fn commit(text: &str) -> bool {
     input_method_commit(|input_method| input_method.commit_string(text.into()))
 }
 
-/// Commits `text` to the field with the keys through the input method, a page's or the UI's, as
-/// drive.rs's insert does.
 fn insert(text: &str) -> Option<()> {
     commit(text).then_some(())
 }
 
-/// A turn of the wheel by `notches` along `axis` at (`x`, `y`) in sway's layout, down or right
-/// for a positive one.
 fn wheel(x: f64, y: f64, axis: wl_pointer::Axis, notches: i32, state: u16) -> Option<()> {
-    // The notches alone where the pointer already is, as drive.rs turns them: a move before them
-    // stops a page's scroll short of the notches' points, as the window run's did (#1573).
     if POINTER.get() != Some((x, y)) {
         motion(x, y)?;
     }
@@ -1226,9 +1040,6 @@ fn wheel(x: f64, y: f64, axis: wl_pointer::Axis, notches: i32, state: u16) -> Op
     })
 }
 
-/// Two fingers on the touchpad at (`x`, `y`), as the Mac's driver has them: `count` scrolls 8 ms
-/// apart, each `by` points right and down, then the fingers lift `rest` ms after the last, which
-/// ends the touch's phases. Done once they have.
 fn swipe(x: f64, y: f64, by: (f64, f64), count: u32, rest: u32) -> Option<()> {
     motion(x, y)?;
     fingers(by)?;
@@ -1236,7 +1047,6 @@ fn swipe(x: f64, y: f64, by: (f64, f64), count: u32, rest: u32) -> Option<()> {
     Some(())
 }
 
-/// The swipe's `left` scrolls, then its fingers lifting.
 fn swiping(by: (f64, f64), left: u32, rest: u32, done: Box<dyn FnOnce()>) {
     if left > 0 {
         drive::after(
@@ -1266,9 +1076,6 @@ fn swiping(by: (f64, f64), left: u32, rest: u32, done: Box<dyn FnOnce()>) {
     );
 }
 
-/// One scroll of two fingers, `dx` points right and `dy` down. GPUI scrolls a touchpad's axis
-/// value three times over, the other way. Each axis's source comes after it: wlroots gives a source
-/// to the axis named last, and sway aborts on a frame whose axes have different ones.
 fn fingers((dx, dy): (f64, f64)) -> Option<()> {
     with_session(|session, time| {
         let axes = [
@@ -1283,7 +1090,6 @@ fn fingers((dx, dy): (f64, f64)) -> Option<()> {
     })
 }
 
-/// The frames of Chromium's popups over `id`, from the content's top-left corner, bottom up.
 fn popups(id: bc::bc_id) -> Vec<bc::bc_rect> {
     let count = unsafe { bc::bc_window_popups(id, std::ptr::null_mut(), 0) };
     let mut frames = vec![
@@ -1300,9 +1106,6 @@ fn popups(id: bc::bc_id) -> Vec<bc::bc_rect> {
     frames
 }
 
-/// The driven browser window's scale, and the one each overlay that shows drew its first frame at
-/// since it showed, in the order the driver lists them (`drive::overlay_views`): "browser: scales
-/// window 2, overlays 2 2" (#2592). An overlay over another window may have that one's.
 fn scales() -> Option<()> {
     let (id, _) = driven()?;
     let ui_view =
@@ -1335,8 +1138,6 @@ fn layout() -> Option<()> {
     if let Some(dialog) = drive::dialog(id) {
         log!("browser: layout child {dialog}");
     }
-    // Chromium's popups, such as autofill's dropdown, are xdg_popups no other client sees, which
-    // the X11 driver finds on the X server.
     for bc::bc_rect {
         x,
         y,
@@ -1366,8 +1167,6 @@ fn layout() -> Option<()> {
     Some(())
 }
 
-/// Runs `action`, one of the commands whose input or windows are Wayland's here: Some with
-/// whether it could, or None for drive.rs's own.
 pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
     let mut words = line.split_whitespace();
     words.next();
@@ -1376,8 +1175,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
         "window" => (|| {
             let number: usize = words.next()?.parse().ok()?;
             let index = number.checked_sub(1)?;
-            // The core says a window opened before sway has mapped it, and windows pair as sway
-            // lists them, so an open one not paired yet is waited for (#1579).
             let Some((_, node)) = browser(index) else {
                 let unpaired = MADE
                     .with_borrow(|made| made.get(index).copied())
@@ -1401,8 +1198,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
                 "browser: drive window {number}{}",
                 if behind { " behind" } else { "" }
             );
-            // With behind, it stays where it is, as drive.rs's does, for another app's window over
-            // it. Otherwise to the front with the keyboard, as a click on it does.
             if behind {
                 return Some(());
             }
@@ -1428,7 +1223,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             }
             Some(())
         })(),
-        // A mouse's side buttons, which evdev names side and extra.
         "sideclick" => (|| {
             let (x, y) = drive::point(&mut words)?;
             let (x, y) = in_driven(x, y)?;
@@ -1442,7 +1236,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
         "clickkey" | "rightclickkey" | "doubleclickkey" => (|| {
             let (x, y) = drive::point(&mut words)?;
             let first = await_settings_focus();
-            // Settings' close button is the compositor's off the Mac, in its title bar.
             if action == "clickkey"
                 && x.max(y) < drive::CLOSE_CORNER
                 && let Some(settings) = focused_settings(&ours())
@@ -1483,7 +1276,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
                 Some(step) => (BTN_RIGHT, step),
                 None => (BTN_LEFT, action),
             };
-            // The keys named after the point, such as ⌥ for a drag that drops a copy.
             let keys = drive::click_modifiers(words);
             if step == "press" {
                 first_press(x, y, which, false);
@@ -1502,7 +1294,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             let (x, y) = in_driven_point(&mut words)?;
             motion(x, y)
         })(),
-        // sway's pointer is the display's, so X11's warp is move here, and with no point it stays.
         "warp" => (|| {
             let mut words = words.peekable();
             words.peek()?;
@@ -1510,9 +1301,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             motion(x, y)
         })()
         .or(Some(())),
-        // A page, Chromium's, scrolls a notch of the wheel an event, down for content moving up, as
-        // drive.rs's does. GPUI's windows scroll by the points asked, as the Mac's trackpad events
-        // do, with two fingers on the touchpad, where a notch moves three lines.
         "scroll" => (|| {
             let (x, y) = drive::point(&mut words)?;
             let dy: f64 = words.next()?.parse().ok()?;
@@ -1525,7 +1313,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             let notches = count.max(1) * if dy > 0. { 1 } else { -1 };
             wheel(x, y, wl_pointer::Axis::VerticalScroll, notches, 0)
         })(),
-        // In the window with the keyboard, as clickkey's point is: Settings, which is GPUI's.
         "scrollkey" => (|| {
             let (x, y) = drive::point(&mut words)?;
             let dy: f64 = words.next()?.parse().ok()?;
@@ -1549,7 +1336,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             let rest: u32 = words.next().map_or(Some(0), |rest| rest.parse().ok())?;
             swipe(x, y, (dx, dy), count, rest)
         })(),
-        // Lines right are the Mac's wheel's positive x, which GPUI reads from a turn left.
         "wheel" => (|| {
             let (x, y) = in_driven_point(&mut words)?;
             let dx: f64 = words.next()?.parse().ok()?;
@@ -1561,7 +1347,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             let name = words.next()?;
             let words: Vec<_> = words.collect();
             let mut state = drive::modifiers(words.iter().copied());
-            // ⌃Tab stays Ctrl+Tab, as keys.rs presses it, since Alt+Tab is the desktop's.
             if name == "tab" && words.contains(&"ctrl") && !words.contains(&"cmd") {
                 let option = if words.contains(&"alt") { ALT } else { 0 };
                 state = state & !ALT | CONTROL | option;
@@ -1572,8 +1357,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             }
             key(name, state)
         })(),
-        // Each modifier going down or up as its key does, after the modifiers the last key went
-        // with, which are held until the flags change, as on drive.rs's X server.
         "flags" => (|| {
             let to = drive::modifiers(words);
             FLAGS.set(FLAGS.get() | KEY_FLAGS.take());
@@ -1610,7 +1393,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             }
         })(),
         "stack" => stack(),
-        // Settings, with the keyboard, sized as resize sizes the driven browser window.
         "resizekey" => (|| {
             let numbers: Vec<f64> = words.map(|w| w.parse().ok()).collect::<Option<_>>()?;
             let &[width, height] = numbers.as_slice() else {
@@ -1646,8 +1428,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             log!("browser: front {first}, main {key}, key {key}, ax focused {key}, ax main {key}");
             Some(())
         }
-        // Handed to the app as drive.rs hands it, in the browser window's surface, where a
-        // touchpad's swipe comes from (gpui_linux::watch_embedder_swipes).
         "pageswipe" => (|| {
             let (x, y) = drive::point(&mut words)?;
             let back = match words.next()? {
@@ -1661,8 +1441,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             crate::swiped(surface, x, y, back);
             Some(())
         })(),
-        // As drive.rs's: what it carries, its kind, then the rest of the line, which can hold
-        // spaces.
         "dragover" | "dragdrop" => (|| {
             let (x, y) = drive::point(&mut words)?;
             let carried = words.next().map(|kind| {
@@ -1675,8 +1453,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             crate::drive_drags::leave();
             Some(())
         }
-        // A drag in the window with the keyboard, halfway first, so the view sees the drag start
-        // before it ends, as drive.rs's.
         "dragkey" => (|| {
             let (x, y) = drive::point(&mut words)?;
             let (x2, y2) = drive::point(&mut words)?;
@@ -1694,8 +1470,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
         "layout" => layout(),
         "scales" => scales(),
         "pip" => mini_player_command(words),
-        // hold press, hold dragto and hold release <x> <y>: as pip's, on the driven browser window,
-        // for its edges, which sway resizes it from with the display's pointer.
         "hold" => (|| {
             let step = words.next()?;
             let (x, y) = drive::point(&mut words)?;
@@ -1713,15 +1487,11 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
     })
 }
 
-/// Two numbers from `words`, a point in the driven browser window's content, in sway's layout.
 fn in_driven_point<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<(f64, f64)> {
     let (x, y) = drive::point(words)?;
     in_driven(x, y)
 }
 
-/// Chromium's Picture in Picture window, if one shows: a window of the app's that's neither a
-/// browser window nor Settings, as a video's, the Mini Player, and a page's, as a call floats in.
-/// The core's Mini Player has no app id, as Settings has none, so Settings is told by its title.
 fn mini_player() -> Option<Node> {
     let nodes = ours();
     let open = browsers(&nodes);
@@ -1735,8 +1505,6 @@ fn mini_player() -> Option<Node> {
     found
 }
 
-/// pip, and pip doubleclick, wheel, press, dragto and release, as drive.rs's, at points from the
-/// Mini Player's top-left corner as the command finds it, or as it was at the press.
 fn mini_player_command<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<()> {
     let Some(pip) = mini_player() else {
         log!("browser: pip none");
@@ -1763,7 +1531,6 @@ fn mini_player_command<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<(
             click(pip.x + x, pip.y + y, BTN_LEFT, 0, false)?;
             click(pip.x + x, pip.y + y, BTN_LEFT, 0, true)
         }
-        // pip wheel <x> <y> <notches> [cmd]: a notch for each, down for content moving up.
         "wheel" => {
             let notches: i32 = words.next()?.parse().ok()?;
             let state = drive::click_modifiers(words);
@@ -1775,9 +1542,6 @@ fn mini_player_command<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<(
     }
 }
 
-/// <what> press, dragto and release <x> <y> on sway's window `node`, at points from its top-left
-/// corner as it was at the press: the display's pointer, which sway moves or sizes the window with,
-/// as a hand's. The release logs where the drag left the window, as "browser: <what> at".
 fn hold_window(node: &Node, what: &str, action: &str, x: f64, y: f64) -> Option<()> {
     match action {
         "press" => {
@@ -1792,12 +1556,8 @@ fn hold_window(node: &Node, what: &str, action: &str, x: f64, y: f64) -> Option<
             let [left, top, ..] = start;
             let to = (left + x, top + y);
             motion(to.0, to.1)?;
-            // sway moves or sizes it with the pointer's moves from when Chromium asks it to, past
-            // the drag's threshold, so a move sent before then is lost to it: a hand that drags
-            // keeps moving, a point back and forth till sway has started, or 1 s.
             let frame_of = |node: Node| [node.x, node.y, node.width, node.height];
             let now = || ours().into_iter().find(|each| each.id == node.id);
-            // Asked after each move, as the point back puts it where it was if sway started there.
             let taken = || now().is_none_or(|now| frame_of(now) != start);
             if to != (left + held_x, top + held_y) && !taken() {
                 for _ in 0..20 {
@@ -1823,10 +1583,6 @@ fn hold_window(node: &Node, what: &str, action: &str, x: f64, y: f64) -> Option<
     }
 }
 
-/// Whether the Mini Player is in front at (`x`, `y`), raised if another window was. tools/headless.sh
-/// floats every window, so sway raises the browser window over it as that takes the keyboard,
-/// where on a desktop the browser window tiles and a floating one stays over it. sway raises the
-/// one it focuses, and a press on it gives it the keyboard anyway, as it does on X11.
 fn in_front(pip: &Node, x: f64, y: f64) -> Option<bool> {
     if front_at(x, y) != Some(pip.id) {
         sway_command(&format!("[con_id={}] focus", pip.id))?;
@@ -1834,7 +1590,6 @@ fn in_front(pip: &Node, x: f64, y: f64) -> Option<bool> {
     Some(front_at(x, y) == Some(pip.id))
 }
 
-/// sway's window in front at (`x`, `y`) in its layout, as `others_at` finds it.
 fn front_at(x: f64, y: f64) -> Option<i64> {
     let mut front: Vec<(Node, Option<u64>)> = every_window().into_iter().rev().collect();
     front.sort_by_key(|(node, _)| !node.full_screen);
@@ -1847,10 +1602,6 @@ fn front_at(x: f64, y: f64) -> Option<i64> {
         .map(|(node, _)| node.id)
 }
 
-/// Logs the Mini Player's frame each time window `con` moves or resizes, then "browser: pip gone"
-/// once it's gone, from a thread of its own, as drive.rs's X11 watcher does with the X server's
-/// events. sway sends none for a floating window's move, so it asks sway's tree every 50 ms while
-/// the Mini Player shows, the driver's alone.
 fn watch_mini_player(con: i64) {
     static WATCHED: std::sync::Mutex<Option<i64>> = std::sync::Mutex::new(None);
     {

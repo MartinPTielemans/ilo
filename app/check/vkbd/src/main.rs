@@ -1,15 +1,3 @@
-//! A keyboard and a pointer in the Wayland session in WAYLAND_DISPLAY, for check/ime.sh: a headless
-//! sway seat has neither until a client makes one.
-//! - `vkbd <text>` types the text into the focused window through a virtual keyboard with the US
-//!   keymap xkbcli makes: lowercase and capital letters, digits, `- ; . / , = : @`, spaces,
-//!   newlines as Enter, tabs as Tab, ESC as Escape, BS as Backspace, `^` for Ctrl with the next
-//!   key and `~` for Alt with it.
-//! - `vkbd --hold <seconds>` keeps a keyboard on the seat that long, as a desktop's is there all
-//!   along: with none left the compositor sends the app a keyboard leave.
-//! - `vkbd --click <x> <y>` clicks at that point of the 1280 by 800 output with a virtual pointer.
-//! Each waits a settle for clients to bind the seat's new keyboard or pointer before using it,
-//! VKBD_SETTLE milliseconds (500), as Xwayland takes longer than Wayland clients.
-
 use std::{io::Write as _, os::fd::AsFd as _, process::Command, time::Duration};
 
 use wayland_client::{
@@ -47,7 +35,6 @@ delegate_noop!(State: ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ZwlrVirtualPointerV1);
 
 const BUTTON_LEFT: u32 = 0x110;
-// Evdev's codes and xkb's modifier masks for the keys held with others.
 const CTRL: (u32, u32) = (29, 4);
 const ALT: (u32, u32) = (56, 8);
 const SHIFT: (u32, u32) = (42, 1);
@@ -99,7 +86,6 @@ fn click(x: u32, y: u32) {
     println!("vkbd: clicked {x},{y}");
 }
 
-/// Makes a keyboard, types `text` with it if there's any, and keeps it `after` before it goes.
 fn keyboard(text: Option<&str>, after: Duration) {
     let keymap = Command::new("xkbcli")
         .args(["compile-keymap", "--layout", "us"])
@@ -117,7 +103,6 @@ fn keyboard(text: Option<&str>, after: Duration) {
     let mut file = memfd();
     file.write_all(&keymap).unwrap();
     file.write_all(&[0]).unwrap();
-    // Format 1 is xkb's text keymap, ending in a NUL.
     keyboard.keymap(1, file.as_fd(), keymap.len() as u32 + 1);
     keyboard.modifiers(0, 0, 0, 0);
     queue.roundtrip(&mut State).unwrap();
@@ -155,7 +140,6 @@ fn keyboard(text: Option<&str>, after: Duration) {
                 held.push(ALT);
             }
             let code = code(c).unwrap_or_else(|| panic!("can't type {c:?}"));
-            // Each modifier's key goes down with its mask, and up with the mask left.
             let mut mask = 0;
             for &(modifier, bit) in &held {
                 mask |= bit;
@@ -175,7 +159,6 @@ fn keyboard(text: Option<&str>, after: Duration) {
     queue.roundtrip(&mut State).unwrap();
 }
 
-/// The evdev code of the key that types `c` on a US keyboard, without Shift.
 fn code(c: char) -> Option<u32> {
     const ROWS: [(&str, u32); 4] = [
         ("1234567890", 2),

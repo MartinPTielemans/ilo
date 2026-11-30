@@ -1,13 +1,9 @@
-//! The account page and its made-up states.
-
 use crate::*;
 
-/// Settings › Sync alone, on the card as Settings shows a section, in a window of Settings' size.
 pub(crate) fn preview_account(state: &str, cx: &mut App) {
     use account::{Device, State, Status};
     use browser::tokens::settings::{HEIGHT, WIDTH};
     account::bind_keys(cx);
-    // PREVIEW_SIZE=<width>x<height> as for the browser's window, Settings' own size by default.
     let (width, height) = states::var("PREVIEW_SIZE")
         .ok()
         .and_then(|size| {
@@ -15,7 +11,6 @@ pub(crate) fn preview_account(state: &str, cx: &mut App) {
             Some((width.parse().ok()?, height.parse().ok()?))
         })
         .unwrap_or((WIDTH, HEIGHT));
-    // PREVIEW_SCROLL=<points> scrolls the card that far down once it's drawn.
     let scroll: f32 = states::var("PREVIEW_SCROLL")
         .ok()
         .and_then(|points| points.parse().ok())
@@ -33,10 +28,7 @@ pub(crate) fn preview_account(state: &str, cx: &mut App) {
         _ => Status::SignedOut,
     };
     let no_server = state == "no-server";
-    // PREVIEW_SERVER=<address> signs in to a server of the user's, which the line names by its host.
     let own = states::var("PREVIEW_SERVER").ok();
-    // PREVIEW_GOOGLE=1 has the server offer Google, linked to the account once signed in, and
-    // PREVIEW_GOOGLE=failed has the link's last Remove fail too.
     let google_said = states::var("PREVIEW_GOOGLE").unwrap_or_default();
     let google = google_said == "1" || google_said == "failed";
     let state = State {
@@ -117,13 +109,10 @@ pub(crate) fn preview_account(state: &str, cx: &mut App) {
     }
 }
 
-/// The account's view on Settings' card, beside Settings' column with Sync lit, with the dialog
-/// it asks in over all of it, as Settings has on Linux.
 pub(crate) struct AccountPage {
     account: gpui::Entity<Account>,
     dialog: gpui::Entity<dialog::Dialog>,
     card: Card,
-    /// Settings' search field, at the column's top.
     search: gpui::Entity<browser::text_input::TextInput>,
 }
 
@@ -141,10 +130,8 @@ impl gpui::Render for AccountPage {
         use browser::tokens::settings::NAME;
         use browser::tokens::text;
         use gpui::{ParentElement, Styled, div, rgb};
-        // Dark, as Settings is in a dark system, unless PREVIEW_APPEARANCE=light.
         let dark = preview_tone() != Some(Tone::Light);
         let look = Look::settings(dark);
-        // The page's look is this frame's, so its field gets it as the page draws.
         let colors = look.field();
         self.search.update(cx, |search, _| search.wear(colors));
         self.account
@@ -194,10 +181,7 @@ impl gpui::Render for AccountPage {
     }
 }
 
-/// A made-up account: its recovery words are made-up words, and it asks nothing of a server. It
-/// asks the user in its window's dialog.
 pub(crate) struct PreviewAccount {
-    /// None for the onboarding's Welcome, which asks nothing of it.
     pub(crate) dialog: Option<gpui::Entity<dialog::Dialog>>,
 }
 
@@ -224,8 +208,6 @@ impl account::Host for PreviewAccount {
     fn read_devices(&self) {}
     fn remove_device(&self, _: &str) {}
     fn choose(&self, _: account::Choice, _: bool) {}
-    // PREVIEW_SYNC=never, offline, server-error, refused, sign-in, throttled, stopped or update
-    // shows that line, else synced at 15:04.
     fn activity(&self) -> account::Activity {
         let shown = states::var("PREVIEW_SYNC").unwrap_or_default();
         let trouble = match shown.as_str() {

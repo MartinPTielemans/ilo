@@ -1,33 +1,24 @@
-// Quiet until it needs you, outside ilo (app/src/needs_you.rs): the Dock icon's badge counts the
-// tasks waiting for the user, and a task that comes to need the user or finishes posts one
-// notification through UNUserNotificationCenter, as Settings › Agents' Notify says, whose
-// click brings ilo forward and opens its task.
-
 #import <Cocoa/Cocoa.h>
 #import <UserNotifications/UserNotifications.h>
 
 #include "../host.h"
 
-// host.mm's: the app's own activations, held after a launch that asked not to activate it, are let
-// go, as the user's click on a notification asks for the app.
 void HostUserActed();
 
 namespace {
 
 void (*g_clicked)(uint64_t id);
-// The system's leave is asked once a run, as the first notification is posted, never at launch.
 bool g_asked;
 
 NSString* const kNeed = @"need";
 
-}  // namespace
+}
 
 @interface NeedsYouDelegate : NSObject <UNUserNotificationCenterDelegate>
 @end
 
 @implementation NeedsYouDelegate
 
-// A click on one: the app comes forward, as a banner's click makes it active, and opens the task.
 - (void)userNotificationCenter:(UNUserNotificationCenter*)center
     didReceiveNotificationResponse:(UNNotificationResponse*)response
              withCompletionHandler:(void (^)(void))completionHandler {
@@ -45,8 +36,6 @@ NSString* const kNeed = @"need";
   completionHandler();
 }
 
-// One posted while ilo is in front, as Settings › Agents' Notify can choose, shows as one
-// posted from the background does: the app posts in front only when the user chose it.
 - (void)userNotificationCenter:(UNUserNotificationCenter*)center
        willPresentNotification:(UNNotification*)notification
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler {
@@ -63,7 +52,6 @@ UNUserNotificationCenter* Center() {
   if (!center.delegate) {
     center.delegate = delegate;
   } else if (center.delegate != delegate) {
-    // A click on one would reach no task.
     fprintf(stderr, "browser: needs you clicks are another's\n");
   }
   return center;
@@ -74,7 +62,6 @@ void Post(UNUserNotificationCenter* center, uint64_t id, NSString* title, NSStri
   content.title = title;
   content.body = body;
   content.userInfo = @{kNeed : @(id)};
-  // No sound of ilo's, nor the system's.
   content.sound = nil;
   NSString* name = [NSString stringWithFormat:@"needs-you-%llu", id];
   UNNotificationRequest* request = [UNNotificationRequest requestWithIdentifier:name
@@ -82,13 +69,12 @@ void Post(UNUserNotificationCenter* center, uint64_t id, NSString* title, NSStri
                                                                         trigger:nil];
   [center addNotificationRequest:request
            withCompletionHandler:^(NSError* error) {
-             // check.sh reads this line.
              fprintf(stderr, "browser: needs you posted %llu%s%s\n", id, error ? ": " : "",
                      error ? error.localizedDescription.UTF8String : "");
            }];
 }
 
-}  // namespace
+}
 
 bool host_app_active(void) {
   return NSApp.isActive;
@@ -96,7 +82,6 @@ bool host_app_active(void) {
 
 void host_needs_you_badge(int count) {
   NSApp.dockTile.badgeLabel = count > 0 ? [NSString stringWithFormat:@"%d", count] : nil;
-  // check.sh reads this line.
   fprintf(stderr, "browser: dock badge %s\n",
           NSApp.dockTile.badgeLabel ? NSApp.dockTile.badgeLabel.UTF8String : "none");
 }
@@ -116,7 +101,6 @@ void host_needs_you_notify(uint64_t id, const char* title, const char* body) {
           return;
         }
         g_asked = true;
-        // Banners and the list alone: the badge is the Dock tile's, and no sound.
         [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert
                               completionHandler:^(BOOL granted, NSError*) {
                                 fprintf(stderr, "browser: needs you asked: %s\n",

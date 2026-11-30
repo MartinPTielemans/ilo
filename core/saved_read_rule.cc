@@ -43,4 +43,4 @@ bool SavedReadFollows(const GURL& asked, const GURL& to) {
          url::Origin::Create(asked).IsSameOriginWith(url::Origin::Create(to));
 }
 
-}  // namespace browser_core
+}

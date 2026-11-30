@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-# Whether an install of the newest release before this one is offered this commit's build as an
-# update, by each updater's own rule (#4086): the version the user sees may start again (0.3.0 to
-# 0.1.0), but what each updater compares has to keep climbing.
-#   Mac: Sparkle compares CFBundleVersion with the feed's sparkle:version, the count of commits
-#     (app/build.sh), with its own SUStandardVersionComparator, ported below.
-#   Windows, the app's own updater: the compiled-in build with the feed's, as integers
-#     (app/platform/windows/updates.cc).
-#   Windows, MSIX and the installer's file version: the four-part version, part by part, which
-#     app/platform/windows/package/version.sh makes; a release before it had the shown one's.
-#   Flatpak: the portal offers the remote's commit when it isn't the installed one
-#     (app/src/flatpak.rs), so the release has only to be a later commit on the same line.
-#   winget compares the shown version with the installed one, so it's said, not required.
-# Usage: update-order.py [<release tag>] in a whole clone: the release before is the newest tag
-# v<x.y.z> or ilo-v<x.y.z> below HEAD but the one being made. Exits 1 if an updater would refuse.
 
 # The comparator is adapted from Sparkle 2.10.1's Sparkle/SUStandardVersionComparator.m
 # (https://github.com/sparkle-project/Sparkle, commit ab7d71291238df6e0492143b120c9b696a35f603),
@@ -52,8 +38,6 @@ NUMBER, STRING, PERIOD, PUNCTUATION, WHITESPACE, DASH = range(6)
 
 
 def kind(part):
-    """A part's type, as Sparkle reads it: by the whole part for "." and "-", else its first
-    character."""
     if part == ".":
         return PERIOD
     if part == "-":
@@ -79,7 +63,6 @@ def same_class(a, b):
 
 
 def split(version):
-    """Runs of one type, each separator alone, up to the first dash."""
     if not version:
         return []
     parts = []
@@ -109,7 +92,6 @@ def leading(parts):
 
 
 def balance(a, b):
-    """1.1 against 1.0.0 becomes 1.1.0, so 1.0 and 1.0.0 are equal."""
     count_a, count_b = leading(a), leading(b)
     short, long_, count_short, count_long = (b, a, count_b, count_a)
     if count_b > count_a:
@@ -119,7 +101,6 @@ def balance(a, b):
 
 
 def compare(version_a, version_b):
-    """Sparkle's order of two versions: -1 when b is newer, 1 when a is, 0 when they're equal."""
     a, b = split(version_a), split(version_b)
     balance(a, b)
     n = min(len(a), len(b))
@@ -137,11 +118,9 @@ def compare(version_a, version_b):
         elif type_a == STRING and type_b != STRING:
             return -1
         else:
-            # A number against a period: the period is wrong.
             return 1 if type_a == NUMBER else -1
     if len(a) != len(b):
         longer, shorter_wins = (a, -1) if len(a) > len(b) else (b, 1)
-        # A word left over is a prerelease, older; a number left over is newer.
         return shorter_wins if kind(longer[n]) == STRING else -shorter_wins
     return 0
 
@@ -156,14 +135,11 @@ def git(*args, root):
 
 
 def shown(commit, root):
-    """app/Cargo.toml's version at the commit, which the app shows."""
     text = git("show", f"{commit}:app/Cargo.toml", root=root)
     return re.search(r'^version = "(.*)"$', text, re.M).group(1)
 
 
 def four_part(commit, root):
-    """The four-part version the commit's Windows packages carry: version.sh's where the commit
-    has it, else the shown version and a 0, as package.sh made it before."""
     try:
         script = git("show", f"{commit}:app/platform/windows/package/version.sh", root=root)
     except subprocess.CalledProcessError:
@@ -175,7 +151,6 @@ def four_part(commit, root):
 
 
 def release_before(root, making):
-    """The newest release tag below HEAD but `making`, by its build."""
     found = []
     for tag in git("tag", "--merged", "HEAD", root=root).split():
         if TAG.match(tag) and tag != making:

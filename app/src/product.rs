@@ -1,33 +1,20 @@
-//! The product's name and mark, from this one place, so the next change of either is one commit.
-//! No other string spells the name out: one a user reads takes `PRODUCT`, as `{PRODUCT}` in a
-//! format string or `env!("PRODUCT_NAME")` in a `concat!`, and a test below fails on one that
-//! doesn't. The name itself is in branding/product. What an agent is told, the command an agent
-//! types and the name its clients list the server by take it too. Names in code, ids, the data
-//! folder, the bundle and its files keep branding/name.
-
 use gpui::{Styled, Svg, px, svg};
 
 use crate::palette::Palette;
 use crate::tokens::mark::{GHOST, INK, LARGE_FROM, REVEAL, SMALL_BELOW};
 
-/// The product's name as a user reads it: lowercase always, also where a sentence starts, and
-/// never followed by a word for what it is. From branding/product, so a fork changes one file; a
-/// fixed string takes it as `concat!(…, env!("PRODUCT_NAME"), …)`.
 pub const PRODUCT: &str = env!("PRODUCT_NAME");
 
 const SMALL: &str = "brand/knot-16.svg";
 const MIDDLE: &str = "brand/knot-32.svg";
 const LARGE: &str = "brand/knot.svg";
 
-/// The mark's drawings, black ink on nothing, each cut close to the cord so a slot of a size draws
-/// a mark of that size; the app tints them. The shell's assets serve them.
 pub(crate) const MARKS: [(&str, &[u8]); 3] = [
     (SMALL, include_bytes!("../assets/brand/knot-16.svg")),
     (MIDDLE, include_bytes!("../assets/brand/knot-32.svg")),
     (LARGE, include_bytes!("../assets/brand/knot.svg")),
 ];
 
-/// The drawing for a mark `size` points across.
 pub fn mark_path(size: f32) -> &'static str {
     if size < SMALL_BELOW {
         SMALL
@@ -38,8 +25,6 @@ pub fn mark_path(size: f32) -> &'static str {
     }
 }
 
-/// The mark, `size` points across, in the text's colour. It never turns or changes its outline; a
-/// thread's knot that moves breathes its ink (`shell::knot`).
 pub fn mark(size: f32, palette: &Palette) -> Svg {
     svg()
         .path(mark_path(size))
@@ -48,13 +33,8 @@ pub fn mark(size: f32, palette: &Palette) -> Svg {
         .text_color(palette.text(INK))
 }
 
-/// Where the assets serve the mark drawn part of the way along its cord (drawn_mark).
 const DRAWN: &str = "brand/drawn/";
 
-/// The drawing of the mark `size` points across drawn `fraction` of the way along its cord, as
-/// first run's progress and its entry draw it (first-run-v9 §1), in thousandths, so a motion asks
-/// for at most a thousand drawings of a size. Never the small drawing, which has no under-passes
-/// to close as the cord arrives.
 pub fn drawn_mark_path(size: f32, fraction: f32) -> String {
     let drawing = mark_path(size.max(SMALL_BELOW));
     let name = drawing
@@ -64,10 +44,6 @@ pub fn drawn_mark_path(size: f32, fraction: f32) -> String {
     format!("{DRAWN}{name}/{thousandths}.svg")
 }
 
-/// The drawing `drawn_mark_path` names: the mark's own, with its whole cord at `GHOST` under a copy
-/// cut by a mask that reveals the cord from where it starts, as a dash along it, each over-pass
-/// kept out until the cord has come a third further. The mark isn't redrawn: both copies are its
-/// own paths and its own under-pass mask.
 pub(crate) fn drawn_mark(path: &str) -> Option<String> {
     let (name, thousandths) = path
         .strip_prefix(DRAWN)?
@@ -88,8 +64,6 @@ fn drawn(svg: &str, fraction: f32) -> Option<String> {
     let (defs, rest) = svg.split_once("</defs>")?;
     let defs = defs.strip_prefix(open)?.strip_prefix("<defs>")?;
     let body = rest.strip_suffix("</svg>")?;
-    // The cord inside the under-passes' mask, then the over-passes, each where the cord comes to
-    // it in turn.
     let (cord, overs) = body.split_once("</g>")?;
     let d = |path: &str| -> Option<String> {
         let from = path.find(" d=\"")? + 4;
@@ -120,27 +94,22 @@ fn drawn(svg: &str, fraction: f32) -> Option<String> {
     ))
 }
 
-/// The small drawing, which is one path: its cord.
 #[cfg(test)]
 fn small() -> Option<&'static str> {
     let (_, bytes) = MARKS.iter().find(|(drawing, _)| *drawing == SMALL)?;
     std::str::from_utf8(bytes).ok()
 }
 
-/// The `d` of a drawing's first path.
 #[cfg(test)]
 fn cord_of(svg: &str) -> Option<&str> {
     let from = svg.find(" d=\"")? + 4;
     Some(&svg[from..from + svg[from..].find('"')?])
 }
 
-/// The length of a path of absolute moves, cubic curves (C and S) and lines, as the drawings'
-/// cords are, measured along each curve in short chords.
 fn cord_length(d: &str) -> Option<f32> {
     cord(d)?.last().map(|(_, along)| *along)
 }
 
-/// The points of such a path, each curve in short chords, with how far along the path each is.
 fn cord(d: &str) -> Option<Vec<((f32, f32), f32)>> {
     let mut words = Vec::new();
     let mut number = String::new();
@@ -200,10 +169,8 @@ fn cord(d: &str) -> Option<Vec<((f32, f32), f32)>> {
                 at = (p[0], p[1]);
                 start = at;
                 control = None;
-                // A move goes nowhere along the cord.
                 let along = points.last().map_or(0., |(_, along)| *along);
                 points.push((at, along));
-                // Pairs after a move are lines.
                 command = 'L';
             }
             'L' => {
@@ -220,7 +187,6 @@ fn cord(d: &str) -> Option<Vec<((f32, f32), f32)>> {
             }
             'S' => {
                 let p = numbers(&mut index, 4)?;
-                // The first control is the last one's mirror, or the point itself after no curve.
                 let a = control.map_or(at, |(x, y)| (2. * at.0 - x, 2. * at.1 - y));
                 let (b, to) = ((p[0], p[1]), (p[2], p[3]));
                 curve(at, a, b, to).for_each(|point| walk(&mut points, point));
@@ -232,7 +198,6 @@ fn cord(d: &str) -> Option<Vec<((f32, f32), f32)>> {
     Some(points)
 }
 
-/// Goes on along the cord to `to`.
 fn walk(points: &mut Vec<((f32, f32), f32)>, to: (f32, f32)) {
     let along = points.last().map_or(0., |&((x, y), along)| {
         along + ((to.0 - x).powi(2) + (to.1 - y).powi(2)).sqrt()
@@ -286,7 +251,6 @@ mod tests {
         }
     }
 
-    /// How much of `bytes`, drawn as GPUI draws a glyph, has any ink.
     fn inked(bytes: &[u8]) -> usize {
         let renderer = SvgRenderer::new(Arc::new(Assets));
         let image = renderer.render_single_frame(bytes, 1.).unwrap();
@@ -294,7 +258,6 @@ mod tests {
         pixels.chunks_exact(4).filter(|pixel| pixel[3] > 0).count()
     }
 
-    /// The ink a drawing lays, each pixel weighed by its alpha.
     fn ink(bytes: &[u8]) -> u64 {
         let renderer = SvgRenderer::new(Arc::new(Assets));
         let image = renderer.render_single_frame(bytes, 1.).unwrap();
@@ -302,8 +265,6 @@ mod tests {
         pixels.chunks_exact(4).map(|pixel| pixel[3] as u64).sum()
     }
 
-    /// First run's progress draws the mark along its cord: the whole cord faint before it starts,
-    /// more ink at each step along, and the mark itself at the end.
     #[test]
     fn the_drawn_mark_gains_ink_along_its_cord_and_ends_as_the_mark() {
         for size in [32., 72.] {
@@ -333,8 +294,6 @@ mod tests {
         }
     }
 
-    /// The small knot's ink is centred in its box, within a quarter point at a favicon's 16, so
-    /// a thread's knot centred where a tab's favicon is has its drawn mark there, not just its box.
     #[test]
     fn the_small_knots_ink_is_centred_in_its_box() {
         let svg = super::small().expect("no small drawing");
@@ -366,14 +325,11 @@ mod tests {
         );
     }
 
-    /// The small drawing has no under-passes to close, so the drawn mark never uses it.
     #[test]
     fn the_drawn_mark_is_never_the_small_drawing() {
         assert!(!drawn_mark_path(12., 0.5).contains("knot-16"));
     }
 
-    /// The large drawings' under-passes are cut by a mask, which GPUI's drawing keeps: without it
-    /// the cord would run unbroken where it passes under.
     #[test]
     fn the_under_passes_are_cut_where_gpui_draws_the_mark() {
         for path in [MIDDLE, LARGE] {
@@ -390,11 +346,6 @@ mod tests {
         }
     }
 
-    /// Where `text`, Rust source, has a string literal that spells the product's name out, as its
-    /// line. A string a user reads names the product through `PRODUCT`. What tells it from the
-    /// weaving words, which share the name's letters: the name never runs straight into "in", "at"
-    /// or a placeholder ("Woven in {duration}", "Woven at {time}", "Woven {time}", "You're woven
-    /// in."). Comments, names in code and characters are never strings.
     fn spelled_out(text: &str) -> Vec<usize> {
         let chars: Vec<char> = text.chars().collect();
         let (mut at, mut line, mut found) = (0, 1, Vec::new());
@@ -426,7 +377,6 @@ mod tests {
                     line += lines(from, at);
                 }
                 '\'' => {
-                    // A character, which may be a quote, or a lifetime, which has no end.
                     if get(at + 1) == Some('\\') {
                         at += 3;
                         while at < chars.len() && chars[at] != '\'' {
@@ -485,7 +435,6 @@ mod tests {
         found
     }
 
-    /// Whether what comes after `before` starts a word of its own, or a byte string's `b` does.
     fn starts_word(before: &[char]) -> bool {
         let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
         match before {
@@ -495,7 +444,6 @@ mod tests {
         }
     }
 
-    /// Whether a string's `text` spells the name out, by the rule `spelled_out` gives.
     fn names(text: &[char]) -> bool {
         let lower: Vec<char> = text.iter().flat_map(|c| c.to_lowercase()).collect();
         let name: Vec<char> = PRODUCT.chars().collect();
@@ -551,8 +499,6 @@ mod tests {
         assert_eq!(spelled_out(&format!("\n\n/*\n*/\nlet _ = \"{n}\";")), [5]);
     }
 
-    /// Every string in the app's source a user could read takes the name from `PRODUCT`; this file
-    /// is the one place that spells it.
     #[test]
     fn no_string_in_the_app_spells_the_name_out() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

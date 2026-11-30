@@ -7,7 +7,6 @@ import { SEND, SEND_LABEL } from "./send";
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0 Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) Mobile/15E148 Safari/604.1";
 
-/** A download link as the page gives it: the first platform's, or `get`'s alone. */
 function link(get: string) {
   let pressed: ((event: { preventDefault(): void }) => void) | undefined;
   return {
@@ -19,17 +18,11 @@ function link(get: string) {
   };
 }
 
-/**
- * Runs the script as a page does, as source with nothing of this module in reach, on a page with
- * the top's download and the Linux page's own. A name the script took from outside itself would
- * throw here.
- */
 function run(agent: string, navigator: object = {}) {
   const links = [link(""), link("linux")];
   runInNewContext(PAGE, {
     navigator: { userAgent: agent, maxTouchPoints: 0, ...navigator },
     document: {
-      // The page's canonical address, and nothing else: no clip view on this page.
       querySelector: (selector: string) =>
         selector.startsWith("link") ? { href: "https://ilobrowser.com/linux" } : null,
       querySelectorAll: (selector: string) => (selector.startsWith("a") ? links : []),

@@ -1,35 +1,4 @@
 #!/bin/sh
-# Screenshots one process's main window with its child windows (menus, the command bar) drawn
-# over it, as on screen, but nothing from other apps. A screen capture would include whatever
-# else is open on the owner's Mac. With "all", it takes every window of the process on that display,
-# such as two browser windows, in one picture. With "screen", the Mac takes the main window's whole
-# display with the process's windows alone drawn on it, such as a Mini Player at the display's
-# corner, and the others take it as "all".
-# On Windows, under Git Bash, it copies the screen where the windows show, as Windows composes it,
-# cut to their shapes, while no other app's window is in front of them there. Otherwise it takes
-# each of the process's windows with Windows.Graphics.Capture, as Windows composes them, in their
-# order on screen, so nothing of another app's can get into the picture. Where that can't capture,
-# it draws them with PrintWindow, and says so: PrintWindow draws what DirectComposition leaves
-# see-through, as an overlay's margin, black (#1257), and has the browser window repaint its
-# frame, where Windows' theme paints the caption under the UI, on screen too (#1262). PrintWindow
-# waits for the app, so it draws only a window that answers in 2 s, and a capture that hasn't
-# finished in 60 s gives up, saying what it was doing then (#2927).
-# On Linux it captures the private session tools/headless.sh --run starts, or check.sh's Xvfb,
-# which hold nothing but the app, and refuses outside one rather than capture the owner's screen.
-# There POINTER=1 draws the display's pointer in, where the driver's warp put it, with the cursor
-# the window under it shows.
-# On the Mac, with "floating", it takes only the process's window above the normal level at FRAME,
-# "<x> <y> <width> <height>" from the main display's top-left, such as Picture in Picture's, on its
-# own: the overlays over the browser window are above the normal level too. On the Mac too, a
-# capture that hasn't finished in 60 s gives up, saying what it was doing then: one taken while
-# another capture of the window was going sat in ScreenCaptureKit for 45 minutes (#3191).
-# On the Mac, with READY and GO set to two paths, it gets everything ready, makes READY, and takes
-# the picture once GO is there, so a step can have it right after what it watches: the Swift takes
-# 1 to 4 s to start on a hosted runner, longer than the Mini Player's controls stay (#3354).
-# With PICTURES at a count past 1, it takes that many pictures back to back, the second of
-# out.png as out-2.png, and prints "picture <n> asked <ms> back <ms>" for each, in ms since 1970:
-# a step can then tell a fade that came late from one that never came (#3354).
-# Usage: tools/window-screenshot.sh <pid> <output.png> [all | screen | floating]
 set -e
 { [ $# -eq 2 ] || { [ $# -eq 3 ] && { [ "$3" = all ] || [ "$3" = screen ]; }; }; } ||
   { [ $# -eq 3 ] && [ "$3" = floating ] && [ "$(uname)" = Darwin ]; } ||
@@ -37,8 +6,6 @@ set -e
 case "$(uname)" in
   MINGW* | MSYS*)
     [ -e "/proc/$1/winpid" ] || { echo "process $1 isn't running" >&2; exit 1; }
-    # Bounded, and it says where it was: one hung in a run until the run's timeout, while the app
-    # ran on (#2927).
     stage=$(mktemp)
     status=0
     env PID="$(cat "/proc/$1/winpid")" OUT="$(cygpath -w "$2")" ALL="${3:+all}" \
@@ -377,17 +344,11 @@ if [ "$(uname)" = Linux ]; then
   [ -n "${BROWSER_HEADLESS:-}" ] ||
     { echo "Captures only a session of tools/headless.sh --run or check.sh's Xvfb." >&2; exit 1; }
   kill -0 "$1" 2>/dev/null || { echo "process $1 isn't running" >&2; exit 1; }
-  # The largest window of the process on screen is its main one, captured at its own size and
-  # place with what's over it, as on the Mac, so a check reads a resized window's pixels where
-  # they are. With "all", or with no window found, the whole screen.
   area=
   if [ "$BROWSER_HEADLESS" = xvfb ]; then
-    # check.sh's Xvfb (BROWSER_XVFB), whose root window is its whole screen.
     [ -n "${3:-}" ] || area=$(
       best=0
-      # Its windows carry the number it has in its own namespace, a Flatpak's sandbox's.
       for window in $(xdotool search --onlyvisible --pid "$(awk '/^NSpid:/ { print $NF }' "/proc/$1/status")" 2> /dev/null); do
-        # WINDOW, X, Y, WIDTH, HEIGHT and SCREEN, X and Y from the root's corner.
         eval "$(xdotool getwindowgeometry --shell "$window")"
         [ $((WIDTH * HEIGHT)) -gt "$best" ] || continue
         best=$((WIDTH * HEIGHT))
@@ -395,7 +356,6 @@ if [ "$(uname)" = Linux ]; then
       done | tail -1
     )
     if [ -n "${POINTER:-}" ]; then
-      # import leaves the pointer out, and x11grab draws it.
       size=${area%%+*}
       offset=${area#"$size"}
       exec ffmpeg -loglevel error -y -f x11grab -draw_mouse 1 ${area:+-video_size "$size"} \
@@ -405,7 +365,6 @@ if [ "$(uname)" = Linux ]; then
     [ -z "$area" ] || exec import -window root -crop "$area" +repage "$2"
     exec import -window root "$2"
   fi
-  # tools/headless.sh's sway session, which names the app's windows' process in its tree.
   [ -n "${3:-}" ] || area=$(swaymsg -t get_tree 2> /dev/null | python3 -I -c '
 import json, sys
 def nodes(node):

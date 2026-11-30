@@ -1,14 +1,11 @@
 import Foundation
 import Translation
 
-/// A page in a language the user doesn't read, and the one it can be put into.
 nonisolated struct PageTranslation: Equatable, Sendable {
   var source: Locale.Language
   var target: Locale.Language
-  /// The page shows the translation now.
   var isOn = false
 
-  /// The target's name in the user's language, for "Translate to English".
   var targetName: String {
     target.languageCode.flatMap { Locale.current.localizedString(forLanguageCode: $0.identifier) } ?? "your language"
   }
@@ -17,15 +14,12 @@ nonisolated struct PageTranslation: Equatable, Sendable {
     isOn ? TranslationSession.Configuration(source: source, target: target) : nil
   }
 
-  /// The language to translate a page into: the user's first, unless the page is already in a
-  /// language they read, or its language isn't known.
   static func target(page: Locale.Language?, reads: [Locale.Language]) -> Locale.Language? {
     guard let code = page?.languageCode, let first = reads.first, first.languageCode != nil else { return nil }
     if reads.contains(where: { $0.languageCode == code }) { return nil }
     return first
   }
 
-  /// The offer for a page, if the system translates between the two on the phone.
   static func offer(for page: Locale.Language?) async -> PageTranslation? {
     let reads = Locale.preferredLanguages.map { Locale.Language(identifier: $0) }
     guard let page, let target = target(page: page, reads: reads) else { return nil }
@@ -34,16 +28,11 @@ nonisolated struct PageTranslation: Equatable, Sendable {
   }
 }
 
-/// Translates a page's blocks as they come into view, with the system's translator on the phone.
 nonisolated enum Translating {
-  /// The action for `translationTask`. It's made here, off the main actor, so the system's
-  /// session stays in the task it was given to. The tab is held weakly: the wait for blocks to
-  /// come into view lasts as long as the page is read, and a tab that's closed must go.
   static func action(_ reading: Reading, _ tab: WebTab?) -> (TranslationSession) async -> Void {
     { @concurrent [weak tab] session in
       guard let texts = await reading.translatable() else { return }
       do {
-        // The first use of a language asks to download it.
         try await session.prepareTranslation()
       } catch {
         await reading.declineTranslation()
@@ -66,12 +55,7 @@ nonisolated enum Translating {
   }
 }
 
-/// ilo's scripts for translating a page where it stands. They work on the article's blocks, which
-/// the reading world already holds, and change only the words a block owns: its pictures, its
-/// links' elements and the lists inside it stay where they are.
 enum TranslateScript {
-  /// The text nodes whose words a block was read from, as the reading read them: not those of a
-  /// list inside a list's item, which is a block of its own, nor of anything passed over.
   private static let owned = #"""
     function owned(el) {
       const skip = new Set(\#(ArticleScript.furniture));
@@ -95,8 +79,6 @@ enum TranslateScript {
     }
     """#
 
-  /// Puts every translated block's own words back, exactly, and stops watching: whoever waits
-  /// for blocks is answered none. For a script that has `state`.
   static let putBack = #"""
     if (state.watch) state.watch.disconnect();
     state.watch = null;
@@ -105,7 +87,6 @@ enum TranslateScript {
     state.kept = new Map();
     """#
 
-  /// Starts watching a reading's blocks: those near the screen are the ones to translate next.
   static let start = #"""
     const state = \#(ArticleScript.state);
     if (!state || state.reading !== reading || !state.blocks) return false;
@@ -131,7 +112,6 @@ enum TranslateScript {
     return true;
     """#
 
-  /// Answers the blocks that came into view since last asked, waiting until there are some.
   static let next = #"""
     const state = \#(ArticleScript.state);
     if (!state || !state.watch) return [];
@@ -140,7 +120,6 @@ enum TranslateScript {
     return new Promise(resolve => { state.waiting = resolve; });
     """#
 
-  /// Puts a block's translation in the place of its words, keeping them to put back.
   static let apply = #"""
     \#(owned)
     const state = \#(ArticleScript.state);
@@ -156,7 +135,6 @@ enum TranslateScript {
     return true;
     """#
 
-  /// Puts every block's own words back and stops watching.
   static let restore = #"""
     const state = \#(ArticleScript.state);
     if (!state) return false;

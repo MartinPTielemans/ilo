@@ -1,6 +1,3 @@
-//! A surface closing as the user meets it: a panel with a field, opened from a button, over a
-//! window whose own focus is the fallback.
-
 use gpui::{
     Context, Entity, EntityInputHandler as _, FocusHandle, Focusable, KeyBinding, Modifiers,
     Render, TestAppContext, VisualTestContext, actions, div, point, prelude::*, px, size,
@@ -82,7 +79,6 @@ impl Render for Host {
     }
 }
 
-/// A window with the opener focused and the panel opened from it.
 fn opened(cx: &mut TestAppContext) -> (Entity<Host>, &mut VisualTestContext) {
     cx.update(|cx| {
         cx.bind_keys([
@@ -179,7 +175,6 @@ fn what_the_user_moved_the_keyboard_to_keeps_it(cx: &mut TestAppContext) {
     assert!(focused(|host, _| host.other.clone(), &host, cx));
 }
 
-/// An input method composing "ぴ" in the panel's field, as Japanese input does before it's chosen.
 fn compose(host: &Entity<Host>, cx: &mut VisualTestContext) -> Entity<TextInput> {
     let field = host.read_with(cx, |host, _| host.field.clone());
     cx.update(|window, cx| {
@@ -191,8 +186,6 @@ fn compose(host: &Entity<Host>, cx: &mut VisualTestContext) -> Entity<TextInput>
     field
 }
 
-/// The input method ends its composition as it does when it takes the key itself: committing
-/// `text` in its place, or with `text` empty dropping it.
 fn end_composition(field: &Entity<TextInput>, text: &str, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         field.update(cx, |field, cx| {
@@ -202,13 +195,10 @@ fn end_composition(field: &Entity<TextInput>, text: &str, cx: &mut VisualTestCon
     cx.run_until_parked();
 }
 
-/// What the field shows, and whether it's still marked.
 fn marked(field: &Entity<TextInput>, cx: &mut VisualTestContext) -> (String, bool) {
     field.read_with(cx, |field, _| (field.text().to_string(), field.composing()))
 }
 
-/// Escape while an input method composes is the composition's: the panel stays and the marked
-/// text is left for the method. Once the method has dropped it, the next Escape closes the panel.
 #[gpui::test]
 fn escape_while_an_input_method_composes_closes_nothing(cx: &mut TestAppContext) {
     let (host, cx) = opened(cx);
@@ -229,8 +219,6 @@ fn escape_while_an_input_method_composes_closes_nothing(cx: &mut TestAppContext)
     assert_eq!(closes(&host, cx).0, [Close::new(Why::Escape, By::Keyboard)]);
 }
 
-/// Return while an input method composes is the composition's: nothing is submitted and the
-/// marked text is left for the method. Once the method has committed it, the next Return submits.
 #[gpui::test]
 fn return_while_an_input_method_composes_submits_nothing(cx: &mut TestAppContext) {
     let (host, cx) = opened(cx);
@@ -252,7 +240,6 @@ fn return_while_an_input_method_composes_submits_nothing(cx: &mut TestAppContext
     );
 }
 
-/// With nothing composing, Return submits at once.
 #[gpui::test]
 fn return_submits_with_nothing_composing(cx: &mut TestAppContext) {
     let (host, cx) = opened(cx);
@@ -266,8 +253,6 @@ fn return_submits_with_nothing_composing(cx: &mut TestAppContext) {
     );
 }
 
-/// Opened from the page, the panel gives the page the keyboard back on Escape, but not while
-/// another window of ours, as an overlay is, has the keyboard: the window's own focus takes it.
 #[gpui::test]
 fn the_page_gets_the_keyboard_back_only_while_no_other_overlay_has_it(cx: &mut TestAppContext) {
     let (host, cx) = opened(cx);
@@ -305,9 +290,6 @@ fn the_page_gets_the_keyboard_back_only_while_no_other_overlay_has_it(cx: &mut T
     assert!(focused(|host, _| host.window.clone(), &host, cx));
 }
 
-/// The rule for every reason a surface closes: Escape, its own key and a choice in it give the
-/// keyboard back to the opener, leaving it goes to the fallback, and whatever took the keyboard
-/// in the meantime, the user or the choice's own result, keeps it.
 #[gpui::test]
 fn where_the_keyboard_goes_for_each_reason_a_surface_closes(cx: &mut TestAppContext) {
     let reasons = [

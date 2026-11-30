@@ -1,40 +1,22 @@
-//! Saved reads (#3819): the core's read of a saved address on a profile's own session, with no tab
-//! (bc_profile_read), and what it answers. The tools that propose and use a read (#3822) build
-//! on these.
-
 use std::ffi::{CStr, c_char};
 
 use crate::bc;
 
-/// The most of a body a read keeps, as the core caps it.
 pub const MAX_BYTES: usize = 4 << 20;
-/// The longest a read waits, in milliseconds, as the core caps it.
 pub const MAX_MILLISECONDS: i64 = 30_000;
 
-/// How a read ended (bc_read_answer).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Answer {
-    /// The HTTP status, or 0 if none came.
     pub status: u16,
-    /// The address that answered, after redirects on the read's own origin.
     pub url: String,
-    /// A redirect to another origin, which the core told and didn't follow, such as to a sign-in.
     pub redirect: Option<String>,
-    /// The body's MIME type, or "".
     pub kind: String,
     pub body: Vec<u8>,
-    /// Whether the body is only its first part.
     pub cut: bool,
-    /// Why it wasn't sent or broke off.
     pub error: Option<String>,
 }
 
 impl Answer {
-    /// The answer the core gave, copied, as it lasts only for profile_read_done.
-    ///
-    /// # Safety
-    /// `answer`'s pointers are the core's: each null or a NUL-terminated string, and `body` null or
-    /// `size` bytes.
     pub unsafe fn from_core(answer: &bc::bc_read_answer) -> Self {
         let text = |text: *const c_char| {
             (!text.is_null()).then(|| {

@@ -1,6 +1,3 @@
-// The whole path against an ilo-server of the tests' own: a phone signs in to an account a
-// computer made, reads its Spaces, and changes them, with other devices watching.
-
 import Foundation
 import XCTest
 
@@ -8,8 +5,6 @@ import XCTest
 
 private func newID() -> String { UUID().uuidString.lowercased() }
 
-/// An account as a computer made it: two Spaces, and in the first of them pinned tabs, a folder
-/// and Today tabs, each after the one before it in the sidebar.
 @MainActor
 final class Desk {
   let computer: Computer
@@ -34,7 +29,6 @@ final class Desk {
     var inside = page(self.inside, .pin, "https://example.org/inside", title: "Inside")
     inside.parent = folder
     try await computer.put(inside)
-    // Its folder never came, so it sits at the top level.
     var orphan = page(self.orphan, .pin, "https://example.org/orphan", title: "Orphan")
     orphan.parent = newID()
     try await computer.put(orphan)
@@ -44,16 +38,12 @@ final class Desk {
     var second = page(self.second, .today, "https://example.org/second", title: "Second")
     second.seen = now - 60
     try await computer.put(second)
-    // A tab that was closed again.
     var closed = page(SpaceEntity.todayPrefix + newID(), .today, "https://example.org/closed", title: "Closed")
     closed.seen = now
     try await computer.put(closed)
     try await computer.delete(closed.id!)
-    // A pinned tab a newer ilo wrote, with a field 1000 this one has never heard of.
     let later = page(newer, .pin, "https://example.org/newer", title: "Newer")
     try await computer.put(later, bytes: later.serialized + [0xc0, 0x3e, 1])
-    // Two the computer's own Parse refuses: an id that isn't a lowercase UUID, and a Today tab
-    // without its prefix.
     try await computer.put(page(newID().uppercased(), .pin, "https://example.org/shouting", title: "Shouting"))
     try await computer.put(page(newID(), .today, "https://example.org/unprefixed", title: "Unprefixed"))
   }
@@ -98,13 +88,11 @@ final class IntegrationTests: XCTestCase {
     }
   }
 
-  /// A throwaway address, one for each account a test makes.
   private func address() -> String {
     Self.addresses += 1
     return "check-\(Int(Date().timeIntervalSince1970 * 1000))-\(Self.addresses)@example.org"
   }
 
-  /// A phone signed in to the desk's account, with its words entered.
   @MainActor
   private func phone(on desk: Desk, settle: Duration = .milliseconds(30)) async throws -> Phone {
     let phone = Phone(settle: settle)
@@ -114,7 +102,6 @@ final class IntegrationTests: XCTestCase {
     return phone
   }
 
-  /// One entity as the account has it now.
   @MainActor
   private func account(_ desk: Desk, _ id: String) async throws -> Computer.Entity? {
     try await desk.computer.entities()[id]
@@ -127,8 +114,6 @@ final class IntegrationTests: XCTestCase {
     }
   }
 
-  // MARK: Reading
-
   @MainActor
   func testSecondDeviceReadsTheAccount() async throws {
     let server = try self.server
@@ -137,7 +122,6 @@ final class IntegrationTests: XCTestCase {
     let account = phone.account
     XCTAssertEqual(account.phase, .signedOut)
 
-    // An answer to a sign-in the phone didn't start is refused.
     let page = account.beginSignIn(server: server.url)
     do {
       try await account.finishSignIn(redirect: URL(string: page.redirect.absoluteString + "?code=x&state=y")!)
@@ -154,7 +138,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(account.problem)
     XCTAssertEqual(account.spaces, [])
 
-    // Words that aren't the list's, words whose checksum is off, and another account's.
     for wrong in [
       "not the words", Array(repeating: "abandon", count: 24).joined(separator: " "),
       RecoveryWords.words(for: randomBytes(32)),
@@ -171,7 +154,6 @@ final class IntegrationTests: XCTestCase {
     }
     XCTAssertEqual(account.spaces, [])
 
-    // As typed: capitals, and more space than one.
     try await account.enterRecoveryWords("  " + desk.computer.words.uppercased().replacingOccurrences(of: " ", with: "  \n"))
     XCTAssertEqual(account.phase, .ready)
     XCTAssertNil(account.problem)
@@ -194,16 +176,13 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(account.node(desk.orphan)?.parent)
     XCTAssertEqual(account.node(desk.first)?.seen, Date(timeIntervalSince1970: Double(desk.now - 7200)))
     XCTAssertEqual(account.node(desk.first)?.label, "First")
-    // The two the computer would refuse, and the closed one, aren't there.
     XCTAssertEqual(account.state.records.count, 9)
 
-    // What a newer ilo wrote is shown and never written.
     XCTAssertNil(account.unpin(desk.newer))
     XCTAssertEqual(account.problem, Said.newer)
     XCTAssertEqual(account.node(desk.newer)?.kind, .pin)
     XCTAssertTrue(account.state.changes.isEmpty)
 
-    // A change made elsewhere comes by itself, on the relay's word.
     var third = SpaceEntity()
     third.id = newID()
     third.kind = .space
@@ -221,7 +200,6 @@ final class IntegrationTests: XCTestCase {
     await eventually("the closed tab goes") { account.node(desk.second) == nil }
     XCTAssertEqual(account.today(in: desk.work).map(\.id), [desk.first])
 
-    // The next launch has it all at once, before any answer from the server.
     account.setActive(false)
     let again = phone.relaunched()
     XCTAssertEqual(again.phase, .ready)
@@ -234,19 +212,15 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(again.spaces, account.spaces)
   }
 
-  // MARK: Writing
-
   @MainActor
   func testEachChangeReachesTheOtherDevices() async throws {
     let desk = try await Desk(server: try server, email: address())
     let phone = try await phone(on: desk).account
-    // A third device, which hears of each change from the relay alone.
     let other = try await self.phone(on: desk).account
     await eventually("both are on the relay") { phone.relayOpen && other.relayOpen }
     let before = try await desk.computer.entities()
     XCTAssertEqual(before.count, 11)
 
-    // Open: first among the Space's Today tabs, with what the computer writes for one.
     let opened = phone.openToday(url: URL(string: "https://example.org")!, title: "Example", in: desk.work)
     XCTAssertTrue(opened.id.hasPrefix("today:"))
     XCTAssertEqual(opened.url?.absoluteString, "https://example.org/")
@@ -273,7 +247,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertTrue(position.lessThan(UniquePosition(proto: before[desk.first]!.entity.position!)))
     XCTAssertEqual(all.count, 12)
 
-    // Update: the page went elsewhere.
     phone.updateToday(opened.id, url: URL(string: "https://example.org/moved?to=here")!, title: "Moved")
     XCTAssertEqual(phone.node(opened.id)?.title, "Moved")
     await eventually("the other phone has the tab's new page") { other.node(opened.id)?.title == "Moved" }
@@ -283,7 +256,6 @@ final class IntegrationTests: XCTestCase {
     all = try await desk.computer.entities()
     XCTAssertEqual(all[opened.id]?.bytes, expected.serialized)
 
-    // Saw: told to the account an hour on from the last it has, and not before.
     await settled(phone)
     let unseen = try XCTUnwrap(all[desk.second]?.version)
     phone.sawToday(desk.second)
@@ -299,7 +271,6 @@ final class IntegrationTests: XCTestCase {
     seen.seen = all[desk.first]?.entity.seen
     XCTAssertEqual(all[desk.first]?.bytes, seen.serialized)
 
-    // Rename: a folder, and a Space.
     phone.rename(desk.folder, to: "Later")
     phone.rename(desk.home, to: "House")
     XCTAssertEqual(phone.node(desk.folder)?.name, "Later")
@@ -312,7 +283,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(all[desk.home]?.bytes, renamed.serialized)
     XCTAssertEqual(all[desk.folder]?.entity.name, "Later")
 
-    // Pin: the Today tab's entity goes and a pinned one comes, last at the top level.
     let key = SpaceEntity.key(opened.id)
     let pinned = try XCTUnwrap(phone.pin(today: opened.id))
     XCTAssertEqual(pinned.id, key)
@@ -338,7 +308,6 @@ final class IntegrationTests: XCTestCase {
       UniquePosition(proto: before[desk.newer]!.entity.position!)
         .lessThan(UniquePosition(proto: try XCTUnwrap(tab.entity.position))))
 
-    // Unpin: back to a Today tab, first in its Space.
     let unpinned = try XCTUnwrap(phone.unpin(key))
     XCTAssertEqual(unpinned.id, opened.id)
     XCTAssertEqual(unpinned.kind, .today)
@@ -350,14 +319,12 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(all[opened.id]?.entity.url, "https://example.org/moved?to=here")
     XCTAssertNotNil(all[opened.id]?.entity.seen)
 
-    // A pinned tab the computer made unpins and pins the same way.
     let today = try XCTUnwrap(phone.unpin(desk.one))
     XCTAssertEqual(today.id, SpaceEntity.todayPrefix + desk.one)
     await eventually("the other phone has the computer's tab unpinned") { other.node(today.id) != nil }
     XCTAssertEqual(other.today(in: desk.work).first?.id, today.id)
     XCTAssertNil(other.node(desk.one))
 
-    // Close.
     phone.closeToday(opened.id)
     XCTAssertNil(phone.node(opened.id))
     await eventually("the other phone has it closed") { other.node(opened.id) == nil }
@@ -365,7 +332,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(all[opened.id])
     XCTAssertEqual(all.count, 11)
 
-    // What isn't a page isn't a tab of the account, only of the phone.
     let local = phone.openToday(url: URL(string: "file:///etc/hosts")!, title: "Hosts", in: desk.work)
     XCTAssertEqual(phone.node(local.id), local)
     XCTAssertTrue(phone.state.changes.isEmpty)
@@ -387,9 +353,7 @@ final class IntegrationTests: XCTestCase {
     let phone = device.account
     let tab = phone.openToday(url: URL(string: "https://example.org/a")!, title: "", in: desk.work)
     await settled(phone)
-    // The server counts an account's versions up by one for each entity it takes.
     var version = try XCTUnwrap(phone.state.records[tab.id]?.version)
-    // The page's first title goes by itself, so a tab opened here has one elsewhere.
     phone.updateToday(tab.id, url: URL(string: "https://example.org/a")!, title: "A")
     await settled(phone)
     version += 1
@@ -405,14 +369,12 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(all[tab.id]?.entity.url, "https://example.org/a/6")
     XCTAssertEqual(all[tab.id]?.entity.title, "Step 6")
 
-    // Another title alone waits for the tab's next real change, as the computer's does.
     phone.updateToday(tab.id, url: URL(string: "https://example.org/a/6")!, title: "Loaded")
     XCTAssertEqual(phone.node(tab.id)?.title, "Loaded")
     await eventually("the cycle ran") { phone.settleTask == nil && phone.syncTask == nil }
     XCTAssertEqual(phone.state.records[tab.id]?.version, version + 1)
     XCTAssertEqual(phone.state.changes[tab.id]?.title, "Loaded")
 
-    // The app is gone before a change is sent: the next launch shows it, and sends it.
     phone.rename(desk.folder, to: "Kept")
     XCTAssertNotNil(phone.settleTask)
     device.end()
@@ -435,12 +397,9 @@ final class IntegrationTests: XCTestCase {
   func testAChangeMadeElsewhereFirst() async throws {
     let desk = try await Desk(server: try server, email: address())
     let phone = try await phone(on: desk).account
-    // Off the relay, so only the commit's own answer says another device was first.
     phone.setActive(false)
     let before = try await desk.computer.entities()
 
-    // The computer gives a tab an icon while the phone's change to its page is on the way: the
-    // account ends with both.
     var starred = try XCTUnwrap(before[desk.first]?.entity)
     starred.icon = "⭐"
     phone.meanwhile = { _ = try? await desk.computer.put(starred) }
@@ -454,7 +413,6 @@ final class IntegrationTests: XCTestCase {
     starred.title = "Elsewhere"
     XCTAssertEqual(all[desk.first]?.bytes, starred.serialized)
 
-    // The computer closes a tab the phone is changing: it stays closed.
     phone.meanwhile = { _ = try? await desk.computer.delete(desk.second) }
     phone.updateToday(desk.second, url: URL(string: "https://example.org/too-late")!, title: "Too late")
     await settled(phone)
@@ -463,7 +421,6 @@ final class IntegrationTests: XCTestCase {
     all = try await desk.computer.entities()
     XCTAssertNil(all[desk.second])
 
-    // The computer renames a folder the phone renames too: the phone's name is the later one.
     var named = try XCTUnwrap(before[desk.folder]?.entity)
     named.name = "The computer's"
     phone.meanwhile = { _ = try? await desk.computer.put(named) }
@@ -474,8 +431,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(all.count, before.count - 1)
   }
 
-  // MARK: Moving to another Space
-
   private func place(_ entity: Computer.Entity?) throws -> UniquePosition {
     UniquePosition(proto: try XCTUnwrap(entity?.entity.position))
   }
@@ -484,7 +439,6 @@ final class IntegrationTests: XCTestCase {
   func testATabMovesToAnotherSpace() async throws {
     let desk = try await Desk(server: try server, email: address())
     let phone = try await phone(on: desk).account
-    // A third device, which hears of each move from the relay alone.
     let other = try await self.phone(on: desk).account
     await eventually("both are on the relay") { phone.relayOpen && other.relayOpen }
     let before = try await desk.computer.entities()
@@ -494,7 +448,6 @@ final class IntegrationTests: XCTestCase {
       return try await send()
     }
 
-    // A Today tab: the same entity in its new Space, as the computer writes one it moved.
     let first = try XCTUnwrap(phone.move(desk.first, to: desk.home))
     XCTAssertEqual(first.id, desk.first)
     XCTAssertEqual(first.space, desk.home)
@@ -510,12 +463,10 @@ final class IntegrationTests: XCTestCase {
     today.position = tab.entity.position
     XCTAssertEqual(tab.bytes, today.serialized)
     XCTAssertTrue(try place(tab).isValid)
-    // Changed where it was, in one entry: the server knows it by the id it had.
     XCTAssertEqual(tab.id, before[desk.first]?.id)
     XCTAssertEqual(commits.all, [[false]])
     XCTAssertEqual(all.count, before.count)
 
-    // The next one goes before it, first among the Space's Today tabs, where it was after it.
     XCTAssertEqual(phone.move(desk.second, to: desk.home)?.id, desk.second)
     XCTAssertEqual(phone.today(in: desk.home).map(\.id), [desk.second, desk.first])
     XCTAssertEqual(phone.today(in: desk.work), [])
@@ -526,8 +477,6 @@ final class IntegrationTests: XCTestCase {
     all = try await desk.computer.entities()
     XCTAssertTrue(try place(all[desk.second]).lessThan(try place(all[desk.first])))
 
-    // A pinned tab in a folder: its entity goes, and a new one comes under a new id, outside
-    // any folder, in one commit.
     let inside = try XCTUnwrap(phone.move(desk.inside, to: desk.home))
     XCTAssertNotEqual(inside.id, desk.inside)
     XCTAssertTrue(SpaceEntity.isLowercaseUUID(inside.id))
@@ -558,7 +507,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(tab.bytes, pin.serialized)
     XCTAssertTrue(try place(tab).isValid)
 
-    // One from the top level goes after it, last among the Space's pinned tabs.
     let one = try XCTUnwrap(phone.move(desk.one, to: desk.home))
     XCTAssertEqual(phone.pinned(in: desk.home, folder: nil).map(\.id), [inside.id, one.id])
     XCTAssertEqual(phone.pinned(in: desk.work, folder: nil).map(\.id), [desk.folder, desk.orphan, desk.newer])
@@ -573,7 +521,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(all[one.id]?.entity.parent)
     XCTAssertEqual(all.count, before.count)
 
-    // Nothing to do: the Space it's in, a folder, a Space, and what the account doesn't have.
     let sent = commits.all.count
     XCTAssertNil(phone.move(desk.first, to: desk.home))
     XCTAssertNil(phone.move(one.id, to: desk.home))
@@ -585,12 +532,10 @@ final class IntegrationTests: XCTestCase {
     XCTAssertTrue(phone.state.changes.isEmpty)
     XCTAssertNil(phone.problem)
     XCTAssertEqual(phone.today(in: desk.home).map(\.id), [desk.second, desk.first])
-    // What a newer ilo wrote stays where it is, which is said.
     XCTAssertNil(phone.move(desk.newer, to: desk.home))
     XCTAssertEqual(phone.problem, Said.newer)
     XCTAssertTrue(phone.state.changes.isEmpty)
     XCTAssertEqual(phone.node(desk.newer)?.space, desk.work)
-    // And a Today tab one wrote since.
     let written = try await desk.computer.entities()
     let later = try XCTUnwrap(written[desk.second]?.entity)
     try await desk.computer.put(later, bytes: later.serialized + [0xc0, 0x3e, 1])
@@ -600,8 +545,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertTrue(phone.state.changes.isEmpty)
     XCTAssertEqual(phone.today(in: desk.home).map(\.id), [desk.second, desk.first])
 
-    // A tab of the phone alone moves on the phone alone, and is the account's where it was
-    // moved to once it's at a page the account takes.
     let local = phone.openToday(url: URL(string: "file:///etc/hosts")!, title: "Hosts", in: desk.work)
     XCTAssertTrue(phone.isOnlyHere(local.id))
     XCTAssertFalse(phone.isOnlyHere(desk.second))
@@ -634,7 +577,6 @@ final class IntegrationTests: XCTestCase {
     let before = try await desk.computer.entities()
     let today = phone.today(in: desk.work)
     let folder = phone.pinned(in: desk.work, folder: desk.folder)
-    // A server that takes none of what the phone commits.
     let refused = Commits()
     phone.wire = { request, send in
       guard isCommit(request) else { return try await send() }
@@ -650,7 +592,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(phone.today(in: desk.work), today)
     XCTAssertEqual(phone.today(in: desk.home), [])
 
-    // Both of a pinned tab's entries: it's back in its folder, and there's none in the other Space.
     let inside = try XCTUnwrap(phone.move(desk.inside, to: desk.home))
     XCTAssertEqual(phone.pinned(in: desk.work, folder: desk.folder), [])
     await eventually("the pinned tab's move was refused") { refused.all.count == 2 && phone.syncTask == nil }
@@ -670,12 +611,9 @@ final class IntegrationTests: XCTestCase {
   func testAMoveMeetsAChangeMadeElsewhere() async throws {
     let desk = try await Desk(server: try server, email: address())
     let phone = try await phone(on: desk).account
-    // Off the relay, so only the commit's own answer says another device was first.
     phone.setActive(false)
     let before = try await desk.computer.entities()
 
-    // The computer takes a tab to another page while the phone's move of it is on the way:
-    // the account ends with both.
     var elsewhere = try XCTUnwrap(before[desk.first]?.entity)
     elsewhere.url = "https://example.org/elsewhere"
     elsewhere.title = "Elsewhere"
@@ -692,8 +630,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(phone.node(desk.first)?.title, "Elsewhere")
     XCTAssertEqual(phone.today(in: desk.home).map(\.id), [desk.first])
 
-    // The computer moves a tab there first, to a place of its own: the tab stays at it, and
-    // the phone sends nothing more.
     var theirs = try XCTUnwrap(all[desk.second]?.entity)
     theirs.space = desk.home
     theirs.position = UniquePosition.after(try place(all[desk.first]), suffix: UniquePosition.randomSuffix()).proto
@@ -708,7 +644,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(all[desk.second]?.version, try XCTUnwrap(version))
     XCTAssertEqual(phone.today(in: desk.home).map(\.id), [desk.first, desk.second])
 
-    // The computer closes a tab the phone is moving: it stays closed.
     phone.meanwhile = { _ = try? await desk.computer.delete(desk.first) }
     phone.move(desk.first, to: desk.work)
     await settled(phone)
@@ -717,8 +652,6 @@ final class IntegrationTests: XCTestCase {
     all = try await desk.computer.entities()
     XCTAssertNil(all[desk.first])
 
-    // The computer changes a pinned tab the phone is moving: the tab still moves, and is in
-    // the account once.
     var starred = try XCTUnwrap(all[desk.one]?.entity)
     starred.icon = "⭐"
     phone.meanwhile = { _ = try? await desk.computer.put(starred) }
@@ -733,8 +666,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(phone.node(desk.one))
     XCTAssertEqual(all.count, before.count - 1)
   }
-
-  // MARK: The sign-in
 
   @MainActor
   func testSigningOutErasesThePhone() async throws {
@@ -757,13 +688,11 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(phone.problem)
     for name in ["session", "secret", "keys"] { XCTAssertNil(device.secrets.read(name)) }
     XCTAssertNil(device.store.load())
-    // Nothing but the mark that this install signed in once, which says nothing of the account.
     let left = (try? FileManager.default.contentsOfDirectory(atPath: device.directory.path)) ?? []
     XCTAssertEqual(left, ["installed"])
     XCTAssertEqual(try Data(contentsOf: device.directory.appendingPathComponent("installed")), Data())
     XCTAssertEqual(device.relaunched().phase, .signedOut)
 
-    // And the server no longer knows the phone.
     do {
       _ = try await desk.computer.server.token([
         ("grant_type", "refresh_token"), ("client_id", "ilo"), ("refresh_token", refresh),
@@ -780,7 +709,6 @@ final class IntegrationTests: XCTestCase {
     let device = try await phone(on: desk)
     let phone = device.account
     await eventually("the phone is on the relay") { phone.relayOpen }
-    // Removed elsewhere: the server closes its relay, and refuses its tokens.
     await desk.computer.server.revoke(try XCTUnwrap(phone.session?.refresh))
     await eventually("the phone is signed out") { phone.phase == .signedOut }
     XCTAssertEqual(phone.problem, Said.removed)
@@ -800,7 +728,6 @@ final class IntegrationTests: XCTestCase {
     let first = try XCTUnwrap(phone.session)
     XCTAssertEqual(try saved(), first)
 
-    // The access token ran out.
     phone.session?.expires = .distantPast
     await phone.refresh()
     let second = try XCTUnwrap(phone.session)
@@ -810,7 +737,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertGreaterThan(second.expires, Date())
     XCTAssertEqual(try saved(), second)
 
-    // The server refuses the access token before its time: one refresh, and the answer.
     phone.session?.access = "not a token"
     phone.rename(desk.folder, to: "After a refresh")
     await settled(phone)
@@ -822,7 +748,6 @@ final class IntegrationTests: XCTestCase {
     let all = try await desk.computer.entities()
     XCTAssertEqual(all[desk.folder]?.entity.name, "After a refresh")
 
-    // The next launch signs in with what was saved.
     phone.setActive(false)
     let again = device.relaunched()
     again.session?.expires = .distantPast
@@ -831,8 +756,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(again.problem)
     XCTAssertNotEqual(again.session?.refresh, third.refresh)
   }
-
-  // MARK: The secret
 
   @MainActor
   func testAnAccountNoComputerSetUp() async throws {
@@ -853,11 +776,9 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(phone.pairing, PairingState.none)
     XCTAssertEqual(phone.problem, Said.setUpFirst)
     XCTAssertEqual(phone.phase, .needsSecret)
-    // The phone made the account nothing: its Nigori is as the server made it.
     XCTAssertEqual(phone.state.nigori?.isSetUp, false)
     XCTAssertNil(phone.state.nigori?.keybag)
 
-    // A computer sets it up, and the phone hears of it.
     await eventually("the phone is on the relay") { phone.relayOpen }
     let desk = try await Desk(server: server, email: email)
     await eventually("the phone has the account's keys to open") { phone.problem == nil }
@@ -877,8 +798,6 @@ final class IntegrationTests: XCTestCase {
     await eventually("the sign-in's own cycle ended") { phone.syncTask == nil }
     XCTAssertEqual(phone.phase, .needsSecret)
 
-    // The keys arrive, as a pairing's do, while a request that asked for the Nigori alone is
-    // being answered.
     let secret = desk.computer.secret
     let downloads = Times()
     phone.wire = { request, send in
@@ -891,11 +810,9 @@ final class IntegrationTests: XCTestCase {
     phone.meanwhile = { after = (phone.phase, phone.state.downloaded, phone.spaces.count) }
     await phone.refresh()
 
-    // That download asked for no Space, so it isn't the account's first download.
     XCTAssertEqual(after?.phase, .starting)
     XCTAssertEqual(after?.downloaded, false)
     XCTAssertEqual(after?.spaces, 0)
-    // The cycle the keys asked for is, and only then is the account open.
     await eventually("the Spaces came") { phone.phase == .ready }
     XCTAssertEqual(phone.spaces.map(\.name), ["Work", "Home"])
   }
@@ -907,7 +824,6 @@ final class IntegrationTests: XCTestCase {
     try await desk.computer.openRelay()
     defer { desk.computer.closeRelay() }
 
-    // The computer's user says yes.
     let device = Phone()
     let phone = device.account
     try await device.signIn(desk.computer.email, on: server)
@@ -918,7 +834,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(request["os"] as? String, "iOS")
     var shown = ""
     try await desk.computer.approve(request) { code in
-      // Both show the six digits by now, the phone since it told its key.
       shown = code
       XCTAssertEqual(phone.pairing, .waiting(code: code))
     }
@@ -929,7 +844,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(phone.spaces.map(\.name), ["Work", "Home"])
     XCTAssertEqual(device.secrets.read("secret"), Data(desk.computer.secret))
 
-    // The computer's user says no.
     let second = Phone()
     try await second.signIn(desk.computer.email, on: server)
     await second.account.requestPairing()
@@ -939,7 +853,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(second.account.phase, .needsSecret)
     XCTAssertNil(second.secrets.read("secret"))
 
-    // The phone's user thinks again.
     await second.account.requestPairing()
     request = try await desk.computer.frame("pair_request")
     await eventually("the server named the pairing") { second.account.ask?.id != nil }
@@ -960,8 +873,6 @@ final class IntegrationTests: XCTestCase {
     let birthday = phone.state.birthday
     XCTAssertFalse(birthday.isEmpty)
 
-    // The account's data is cleared and set up again with the same words: the phone starts
-    // over by itself.
     try await desk.computer.clearAccount()
     try await desk.computer.setUpAccount()
     var space = SpaceEntity()
@@ -979,7 +890,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNotEqual(phone.state.birthday, birthday)
     XCTAssertNil(phone.node(desk.one))
 
-    // Cleared again, and set up by a computer with other words: the phone asks for them.
     try await desk.computer.clearAccount()
     let other = try await Computer(server: server, email: desk.computer.email)
     try await other.setUpAccount()
@@ -996,27 +906,21 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(phone.spaces.map(\.name), ["Another's"])
   }
 
-  // MARK: What another device did meanwhile
-
   @MainActor
   func testAHeldTitleNeverTakesATabBackToItsOldPage() async throws {
     let desk = try await Desk(server: try server, email: address())
     let phone = try await phone(on: desk).account
-    // Off the relay, so the phone hears of the computer's change at its own next sync.
     phone.setActive(false)
     let before = try await desk.computer.entities()
 
-    // The page said its title again on the phone, which waits for the tab's next real change.
     phone.updateToday(desk.first, url: URL(string: "https://example.org/first")!, title: "First, loaded")
     await eventually("the cycle ran") { phone.settleTask == nil && phone.syncTask == nil }
     XCTAssertEqual(phone.node(desk.first)?.title, "First, loaded")
     XCTAssertEqual(phone.state.changes[desk.first]?.title, "First, loaded")
-    // The address isn't the phone's change, so it isn't the phone's to send.
     XCTAssertNil(phone.state.changes[desk.first]?.url)
     var kept = try await account(desk, desk.first)
     XCTAssertEqual(kept?.version, before[desk.first]?.version)
 
-    // The computer takes that tab elsewhere, and the phone syncs.
     var moved = try XCTUnwrap(before[desk.first]?.entity)
     moved.url = "https://example.org/moved"
     moved.title = "Moved"
@@ -1029,8 +933,6 @@ final class IntegrationTests: XCTestCase {
     var all = try await desk.computer.entities()
     XCTAssertEqual(all[desk.first]?.bytes, moved.serialized)
 
-    // A held title whose tab stayed where it was goes with the phone's next change to it, over
-    // whatever else the computer changed there.
     phone.updateToday(desk.second, url: URL(string: "https://example.org/second")!, title: "Second, loaded")
     await eventually("the cycle ran") { phone.settleTask == nil && phone.syncTask == nil }
     var starred = try XCTUnwrap(before[desk.second]?.entity)
@@ -1039,7 +941,6 @@ final class IntegrationTests: XCTestCase {
     await phone.refresh()
     XCTAssertEqual(phone.state.changes[desk.second]?.title, "Second, loaded")
     XCTAssertEqual(phone.node(desk.second)?.icon, "⭐")
-    // A page that hasn't said its title yet doesn't take one away.
     phone.updateToday(desk.second, url: URL(string: "https://example.org/second")!, title: "")
     XCTAssertEqual(phone.node(desk.second)?.title, "Second, loaded")
     phone.updateToday(desk.second, url: URL(string: "https://example.org/second/on")!, title: "")
@@ -1051,7 +952,6 @@ final class IntegrationTests: XCTestCase {
     starred.title = "On"
     XCTAssertEqual(all[desk.second]?.bytes, starred.serialized)
 
-    // Back where the account has it, the phone has nothing left to send.
     phone.updateToday(desk.second, url: URL(string: "https://example.org/away")!, title: "Away")
     phone.updateToday(desk.second, url: URL(string: "https://example.org/second/on")!, title: "On")
     XCTAssertNil(phone.state.changes[desk.second])
@@ -1066,7 +966,6 @@ final class IntegrationTests: XCTestCase {
     let device = try await phone(on: desk)
     let phone = device.account
     phone.setActive(false)
-    // The commit reaches the server, and iOS suspends the app before its answer comes.
     phone.wire = { request, send in
       let answer = try await send()
       if isCommit(request) { throw ServerFailure.unreachable("the answer was lost") }
@@ -1081,8 +980,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(phone.state.records[moved.id])
     device.end()
 
-    // The account has the tabs, and the computer goes on with them: one to another page, one
-    // closed, one given an icon.
     var all = try await desk.computer.entities()
     var elsewhere = try XCTUnwrap(all[moved.id]?.entity)
     elsewhere.url = "https://example.org/a/next"
@@ -1093,8 +990,6 @@ final class IntegrationTests: XCTestCase {
     starred.icon = "⭐"
     try await desk.computer.put(starred)
 
-    // The next launch has them as the phone left them, and the user goes on with one before
-    // the account has answered.
     let again = device.relaunched()
     XCTAssertEqual(again.node(moved.id)?.title, "A")
     XCTAssertNotNil(again.node(closed.id))
@@ -1103,13 +998,10 @@ final class IntegrationTests: XCTestCase {
     await settled(again)
     XCTAssertNil(again.problem)
     all = try await desk.computer.entities()
-    // The computer's page stays, and the phone follows it there.
     XCTAssertEqual(all[moved.id]?.bytes, elsewhere.serialized)
     XCTAssertEqual(again.node(moved.id)?.url?.absoluteString, "https://example.org/a/next")
-    // What the computer closed stays closed, on the phone too.
     XCTAssertNil(all[closed.id])
     XCTAssertNil(again.node(closed.id))
-    // What the phone did since is a change to what the account has, not the tab made again.
     starred.url = "https://example.org/c/later"
     starred.title = "Later"
     XCTAssertEqual(all[edited.id]?.bytes, starred.serialized)
@@ -1123,8 +1015,6 @@ final class IntegrationTests: XCTestCase {
     let phone = device.account
     let before = try await desk.computer.entities()
 
-    // Not a web page, or one at an address Chromium's GURL refuses: the computer would make no
-    // tab of it, and then delete it from the account.
     let addresses = ["about:blank", "file:///etc/hosts", "data:text/plain,hi", "http://example.org:99999/far"]
     var tabs: [SyncedNode] = []
     for address in addresses {
@@ -1142,7 +1032,6 @@ final class IntegrationTests: XCTestCase {
     var all = try await desk.computer.entities()
     XCTAssertEqual(Set(all.keys), Set(before.keys))
 
-    // It goes elsewhere the account doesn't take, is seen, and is still there at the next launch.
     phone.updateToday(tabs[0].id, url: URL(string: "about:srcdoc")!, title: "Still here only")
     phone.rename(tabs[0].id, to: "Mine")
     XCTAssertNil(phone.pin(today: tabs[0].id))
@@ -1153,7 +1042,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(again.node(tabs[0].id)?.title, "Still here only")
     XCTAssertEqual(again.today(in: desk.work).count, 2 + tabs.count)
 
-    // At a page the account takes, it's made there, as any tab the phone opens.
     again.updateToday(tabs[0].id, url: URL(string: "https://example.org/now")!, title: "Now")
     await settled(again)
     all = try await desk.computer.entities()
@@ -1170,13 +1058,11 @@ final class IntegrationTests: XCTestCase {
     expected.seen = all[tabs[0].id]?.entity.seen
     XCTAssertEqual(all[tabs[0].id]?.bytes, expected.serialized)
 
-    // One the account has stays at its page there when the phone takes it somewhere like that.
     again.updateToday(tabs[0].id, url: URL(string: "http://example.org:99999/far")!, title: "Far")
     again.updateToday(desk.first, url: URL(string: "about:blank")!, title: "")
     XCTAssertTrue(again.state.changes.isEmpty)
     XCTAssertEqual(again.node(desk.first)?.url?.absoluteString, "https://example.org/first")
 
-    // Closed, the phone's own tabs are gone without a word to the account.
     for tab in tabs.dropFirst() { again.closeToday(tab.id) }
     XCTAssertTrue(again.state.changes.isEmpty)
     XCTAssertEqual(again.today(in: desk.work).map(\.id), [tabs[0].id, desk.first, desk.second])
@@ -1187,7 +1073,6 @@ final class IntegrationTests: XCTestCase {
   func testATabsNameIsNotTheAccountsYet() async throws {
     let desk = try await Desk(server: try server, email: address())
     let phone = try await phone(on: desk).account
-    // The computer would put a tab's old name back, so the phone doesn't send one.
     phone.rename(desk.one, to: "Pinned, renamed")
     phone.rename(desk.first, to: "Today, renamed")
     XCTAssertTrue(phone.state.changes.isEmpty)
@@ -1196,9 +1081,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertNil(phone.problem)
   }
 
-  /// A Today tab in a today's folder on the computers carries its folder in field 13, which the
-  /// phone keeps on what it writes of the tab and never draws, so the tab stays the phone's to
-  /// change. Pinned, it's in no today's folder, so the pin carries none.
   @MainActor
   func testATodayTabInATodaysFolderStaysWritable() async throws {
     let desk = try await Desk(server: try server, email: address())
@@ -1211,7 +1093,6 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(phone.today(in: desk.work).map(\.id), [desk.first, desk.second])
     XCTAssertEqual(phone.state.records[desk.second]?.writable, true)
 
-    // A new page: the account has the tab as it came, with its page and title changed.
     phone.updateToday(desk.second, url: URL(string: "https://example.org/next")!, title: "Next")
     XCTAssertNil(phone.problem)
     await settled(phone)
@@ -1221,9 +1102,6 @@ final class IntegrationTests: XCTestCase {
     let updated = try await account(desk, desk.second)
     XCTAssertEqual(updated?.bytes, expected.serialized)
 
-    // Moved to another Space, it keeps the field, which names a folder of the Space it left. The
-    // computers take no tab into another Space's folder (TodayFolderOf in
-    // core/sync_today_folders.cc), so they put it in Today there loose and write it back without.
     XCTAssertEqual(phone.move(desk.second, to: desk.home)?.id, desk.second)
     await settled(phone)
     let movedEntry = try await account(desk, desk.second)
@@ -1246,7 +1124,6 @@ final class IntegrationTests: XCTestCase {
     let desk = try await Desk(server: try server, email: address())
     let phone = try await phone(on: desk).account
     let before = try await desk.computer.entities()
-    // The folder's next version is one the phone can't take: its id isn't the entity's own.
     var broken = try XCTUnwrap(before[desk.folder]?.entity)
     broken.name = "Unreadable"
     broken.id = desk.folder.uppercased()
@@ -1255,13 +1132,11 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(phone.node(desk.folder)?.name, "Reading")
     XCTAssertEqual(phone.state.records[desk.folder]?.stale, true)
 
-    // A change to it is said and not made, rather than sent to be refused.
     phone.rename(desk.folder, to: "Mine")
     XCTAssertEqual(phone.problem, Said.newer)
     XCTAssertTrue(phone.state.changes.isEmpty)
     XCTAssertEqual(phone.node(desk.folder)?.name, "Reading")
 
-    // The next one it can read is the folder again.
     var mended = try XCTUnwrap(before[desk.folder]?.entity)
     mended.name = "Mended"
     try await desk.computer.put(mended)
@@ -1273,24 +1148,19 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(mine?.entity.name, "Mine")
   }
 
-  // MARK: The sign-in, when something is in its way
-
   @MainActor
   func testNoTokenIsRefreshedInTheBackground() async throws {
     let desk = try await Desk(server: try server, email: address())
     let device = try await phone(on: desk, settle: .milliseconds(300))
     let phone = device.account
     let token = try XCTUnwrap(phone.session?.refresh)
-    // Nothing else of the phone's is on its way to the server, to refresh the token first.
     await eventually("the phone is on the relay, and at rest") { phone.relayOpen && phone.syncTask == nil }
 
-    // A change is waiting when the app leaves, and the access token has run out.
     phone.rename(desk.folder, to: "On the way out")
     XCTAssertNotNil(phone.settleTask)
     phone.session?.expires = .distantPast
     phone.setActive(false)
     await eventually("the way out is over") { phone.settleTask == nil && phone.syncTask == nil }
-    // A refresh whose answer iOS cut off would have spent the token for nothing: none started.
     XCTAssertEqual(phone.session?.refresh, token)
     XCTAssertNil(phone.refreshing)
     XCTAssertEqual(phone.state.changes[desk.folder]?.name, "On the way out")
@@ -1299,7 +1169,6 @@ final class IntegrationTests: XCTestCase {
     var folder = try await account(desk, desk.folder)
     XCTAssertEqual(folder?.entity.name, "Reading")
 
-    // Back in front, the phone signs in again and the change goes.
     phone.setActive(true)
     await settled(phone)
     let second = try XCTUnwrap(phone.session?.refresh)
@@ -1308,7 +1177,6 @@ final class IntegrationTests: XCTestCase {
     folder = try await account(desk, desk.folder)
     XCTAssertEqual(folder?.entity.name, "On the way out")
 
-    // With a live token, what waits goes on the way out.
     phone.rename(desk.folder, to: "Out in time")
     phone.setActive(false)
     await settled(phone)
@@ -1316,7 +1184,6 @@ final class IntegrationTests: XCTestCase {
     folder = try await account(desk, desk.folder)
     XCTAssertEqual(folder?.entity.name, "Out in time")
 
-    // A token with minutes left is renewed when the app comes to the front, ahead of its time.
     phone.session?.expires = Date(timeIntervalSinceNow: 300)
     phone.setActive(true)
     await eventually("the phone has a new token") { phone.session?.refresh != second && phone.refreshing == nil }
@@ -1338,7 +1205,6 @@ final class IntegrationTests: XCTestCase {
       }
     }
 
-    // A proxy's or the server's own trouble with the request isn't the account's word on the phone.
     for (status, error) in [(401, "invalid_grant"), (403, "invalid_grant"), (500, "server_error"), (400, "invalid_request")] {
       answer(status, error)
       phone.session?.expires = .distantPast
@@ -1348,7 +1214,6 @@ final class IntegrationTests: XCTestCase {
       XCTAssertEqual(phone.spaces.count, 2, "\(status)")
       for name in ["session", "secret", "keys"] { XCTAssertNotNil(device.secrets.read(name), "\(status)") }
     }
-    // Nor is no answer at all.
     phone.wire = { request, send in
       guard request.url?.path == "/token" else { return try await send() }
       throw ServerFailure.unreachable("offline")
@@ -1358,13 +1223,11 @@ final class IntegrationTests: XCTestCase {
     XCTAssertEqual(phone.problem, Said.unreachable(phone.server))
     XCTAssertEqual(phone.session?.refresh, token)
 
-    // The next try is with the same token, which the server still takes.
     phone.wire = nil
     await phone.refresh()
     XCTAssertNil(phone.problem)
     XCTAssertNotEqual(phone.session?.refresh, token)
 
-    // Its own no to the token is the one thing that signs the phone out.
     answer(400, "invalid_grant")
     phone.session?.expires = .distantPast
     await phone.refresh()
@@ -1374,7 +1237,6 @@ final class IntegrationTests: XCTestCase {
   }
 
   func testNoRedirectIsFollowed() async throws {
-    // What answers with a redirect gets the phone's tokens once, and where it points gets nothing.
     let redirector = try await Redirector()
     defer { redirector.stop() }
     let server = Server(base: redirector.url, session: Server.session())
@@ -1406,7 +1268,6 @@ final class IntegrationTests: XCTestCase {
     let device = try await phone(on: desk)
     device.end()
     for name in ["session", "secret", "keys"] { XCTAssertNotNil(device.secrets.read(name)) }
-    // The same install comes back signed in.
     let again = device.relaunched()
     XCTAssertEqual(again.phase, .ready)
     await again.refresh()
@@ -1414,28 +1275,22 @@ final class IntegrationTests: XCTestCase {
     again.active = false
     again.closeRelay()
 
-    // Deleted and installed again, the app finds the Keychain's items and none of its files.
     let fresh = device.reinstalled()
     XCTAssertEqual(fresh.phase, .signedOut)
     XCTAssertEqual(fresh.email, "")
     XCTAssertEqual(fresh.spaces, [])
     XCTAssertNil(fresh.session)
     for name in ["session", "secret", "keys"] { XCTAssertNil(device.secrets.read(name)) }
-    // And stays so.
     XCTAssertEqual(device.relaunched().phase, .signedOut)
   }
-
-  // MARK: The server asks for quiet
 
   @MainActor
   func testTheServersHoldIsWaitedOutOnce() async throws {
     let desk = try await Desk(server: try server, email: address())
     let device = try await phone(on: desk)
     let phone = device.account
-    // Off the relay, so nothing but the phone's own wake-up sends what waits.
     phone.setActive(false)
     let commits = Times()
-    // The server throttles the first commit, and says to wait no time at all.
     phone.wire = { request, send in
       guard isCommit(request), commits.next() == 1 else { return try await send() }
       return (throttled(seconds: 0), 200)
@@ -1446,22 +1301,18 @@ final class IntegrationTests: XCTestCase {
     XCTAssertGreaterThan(phone.heldUntil.timeIntervalSince(first), 4)
     XCTAssertLessThan(phone.heldUntil.timeIntervalSince(first), 7)
 
-    // Something else goes wrong meanwhile, with a wake-up of its own that comes sooner.
     let through = phone.wire
     phone.wire = { _, _ in throw ServerFailure.unreachable("offline") }
     await phone.refresh()
     XCTAssertEqual(phone.problem, Said.unreachable(phone.server))
     phone.wire = through
 
-    // The change goes all the same, once, and not before the hold is over.
     await eventually("the change is the account's", timeout: 30) { phone.state.changes.isEmpty && phone.syncTask == nil }
     XCTAssertEqual(commits.all.count, 2)
     XCTAssertGreaterThan(try XCTUnwrap(commits.all.last).timeIntervalSince(first), 4)
     let held = try await account(desk, desk.folder)
     XCTAssertEqual(held?.entity.name, "Held")
 
-    // A server that says to wait for days is asked again within the hour, and one that counts
-    // backwards isn't asked at once.
     for seconds in [Int64(1_000_000), -30] {
       phone.wire = { request, send in
         guard isCommit(request) else { return try await send() }

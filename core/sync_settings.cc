@@ -46,10 +46,8 @@ namespace {
 
 using Entity = sync_settings_pb::SettingEntity;
 
-// As the Spaces' bridge waits, so a run of changes is one look.
 constexpr base::TimeDelta kSettle = base::Seconds(1);
 
-// The switches that follow the account, by their entities' names, which never change.
 struct Switch {
   const char* name;
   bool Settings::* field;
@@ -67,15 +65,12 @@ constexpr Switch kSwitches[] = {
     {"notification_prompts", &Settings::notification_prompts},
     {"space_header", &Settings::space_header},
 };
-// And the numbers: seconds, bc_hover_kinds' four bits and bc_appearance's choice.
 constexpr char kLittleArchiveAfter[] = "little_archive_after";
 constexpr char kHoverKinds[] = "hover_kinds";
 constexpr char kAppearance[] = "appearance";
 
-// Whether the session has read the settings: before then, the device's are the defaults.
 bool g_read = false;
 
-// Each setting that follows the account, as its entity, by name.
 std::map<std::string, Entity> Current() {
   const Settings& settings = UserSettings();
   std::map<std::string, Entity> all;
@@ -94,7 +89,6 @@ std::map<std::string, Entity> Current() {
   return all;
 }
 
-// Sets |entity|'s setting, if it's one this version knows, with a value it takes.
 void Set(const Entity& entity, Settings& settings) {
   for (const Switch& each : kSwitches) {
     if (entity.name() == each.name && entity.has_on()) {
@@ -116,15 +110,12 @@ void Set(const Entity& entity, Settings& settings) {
   settings_values::FromEntity(entity, settings.values);
 }
 
-// Gives the device the settings that came from the account, and does what each changed asks, as
-// the C API's setters do.
 void Apply(const std::vector<Entity>& entities) {
   const std::map<std::string, Entity> before = Current();
   for (const Entity& entity : entities) {
     Set(entity, UserSettings());
   }
   const std::map<std::string, Entity> after = Current();
-  // The languages have no entity until the user chooses them, so one may be in |after| alone.
   const auto changed = [&](const std::string& name) {
     const auto was = before.find(name);
     const auto is = after.find(name);
@@ -139,7 +130,6 @@ void Apply(const std::vector<Entity>& entities) {
       continue;
     }
     any = true;
-    // check.sh reads it.
     if (entity.has_on()) {
       LOG(ERROR) << "browser: sync settings took " << name << (entity.on() ? " on" : " off");
     } else if (entity.has_text()) {
@@ -224,7 +214,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     }
   }
 
-  // The session has read the settings: those that came before it did go in now.
   void Read() {
     std::vector<Entity> came;
     for (const std::string& name : early_) {
@@ -237,13 +226,10 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     Changed();
   }
 
-  // syncer::DataTypeSyncBridge:
   std::unique_ptr<syncer::MetadataChangeList> CreateMetadataChangeList() override {
     return std::make_unique<syncer::InMemoryMetadataChangeList>();
   }
 
-  // A device turning Settings on takes the account's, as the user chose them on the devices
-  // already syncing, and gives it those the account hasn't, as on its first device.
   std::optional<syncer::ModelError> MergeFullSyncData(
       std::unique_ptr<syncer::MetadataChangeList> metadata_changes,
       syncer::EntityChangeList changes) override {
@@ -261,7 +247,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     std::vector<Entity> put;
     for (const std::unique_ptr<syncer::EntityChange>& change : changes) {
       const std::string& key = change->storage_key();
-      // A setting gone from the account stays as it is here, and goes up again.
       if (change->type() == syncer::EntityChange::ACTION_DELETE) {
         known_.erase(key);
         batch->DeleteData(key);
@@ -284,7 +269,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
         early_.insert(entity.name());
       }
     }
-    // Sends what the device has that the account hasn't, or a value this device doesn't take.
     Changed();
     return std::nullopt;
   }
@@ -307,8 +291,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     return batch;
   }
 
-  // Keyed with the account's secret, as a password's is (SyncPasswordTag), so the server can't
-  // tell which setting changed, or when.
   std::string GetClientTag(const syncer::EntityData& data) const override {
     std::optional<Entity> entity = Parse(data);
     return entity ? SyncPasswordTag("ilo setting " + entity->name()) : std::string();
@@ -319,7 +301,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     return entity ? entity->name() : std::string();
   }
 
-  // Turned off or signed out: the settings stay as they are, and the device forgets the account's.
   void ApplyDisableSyncChanges(
       std::unique_ptr<syncer::MetadataChangeList> metadata_changes) override {
     timer_.Stop();
@@ -335,13 +316,11 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     return Parse(data).has_value();
   }
 
-  // The specifics' one field is the core's own message, which this version reads all of.
   sync_pb::EntitySpecifics TrimAllSupportedFieldsFromRemoteSpecifics(
       const sync_pb::EntitySpecifics& specifics) const override {
     return sync_pb::EntitySpecifics();
   }
 
-  // ProfileObserver: the browser is quitting, and nothing here changes any more.
   void OnProfileWillBeDestroyed(Profile* profile) override {
     timer_.Stop();
     profile_observation_.Reset();
@@ -391,9 +370,6 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     }
   }
 
-  // Sends each setting that's new or different here since sync last heard. The session saves as
-  // each changes and once more at a quit, so after a launch the device's settings are the newest
-  // it had: one changed just before a quit, too soon for this to send it, goes up now.
   void Look() {
     if (!g_read || !store_ || !change_processor()->IsTrackingMetadata()) {
       return;
@@ -414,23 +390,18 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
 
   base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
   std::unique_ptr<syncer::DataTypeStore> store_;
-  // What sync last had of each setting, as the store keeps it, by name, with those this version
-  // doesn't know.
   std::map<std::string, Entity> known_;
-  // Those that came before the session read the settings.
   std::set<std::string> early_;
   base::OneShotTimer timer_;
   base::WeakPtrFactory<Bridge> weak_factory_{this};
 };
 
-// As the Spaces' bridges are kept (sync_spaces.cc): only the start profile's ever syncs, and none
-// is destroyed, as sync's controller calls it until the profile's sync has shut down.
 std::map<Profile*, Bridge*>& Bridges() {
   static base::NoDestructor<std::map<Profile*, Bridge*>> bridges;
   return *bridges;
 }
 
-}  // namespace
+}
 
 std::unique_ptr<syncer::DataTypeController> Controller(Profile* profile) {
   Bridge*& bridge = Bridges()[profile];
@@ -439,7 +410,6 @@ std::unique_ptr<syncer::DataTypeController> Controller(Profile* profile) {
   }
   syncer::DataTypeControllerDelegate* delegate =
       bridge->change_processor()->GetControllerDelegate().get();
-  // The same in transport mode, as the account is always signed in that way.
   return std::make_unique<syncer::DataTypeController>(
       syncer::ILO_SETTING,
       std::make_unique<syncer::ForwardingDataTypeControllerDelegate>(delegate),
@@ -459,4 +429,4 @@ void Changed() {
   }
 }
 
-}  // namespace browser_core::sync_settings
+}

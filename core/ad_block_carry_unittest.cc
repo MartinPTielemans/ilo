@@ -18,7 +18,6 @@ class AdBlockCarry : public testing::Test {
 
   base::FilePath Store() const { return dir_.GetPath().AppendASCII("store"); }
 
-  // Keeps |json| under |key| in the store, as chrome.storage.local keeps a value.
   void Keep(const std::string& key, const std::string& json) {
     leveldb_env::Options options;
     options.create_if_missing = true;
@@ -49,8 +48,6 @@ TEST_F(AdBlockCarry, AStoreItCantReadIsLeftAsItIs) {
   Keep("user-filters", "{}");
   EXPECT_EQ(OldFilters(Store()), std::nullopt) << "a value that isn't text";
 
-  // A store whose files aren't LevelDB's, as a broken disk leaves one: LevelDB's own repair would
-  // drop what it can't read, and value_store's would delete the store.
   ASSERT_TRUE(base::DeletePathRecursively(Store()));
   ASSERT_TRUE(base::CreateDirectory(Store()));
   ASSERT_TRUE(base::WriteFile(Store().AppendASCII("CURRENT"), "MANIFEST-000009\n"));
@@ -61,5 +58,5 @@ TEST_F(AdBlockCarry, AStoreItCantReadIsLeftAsItIs) {
   EXPECT_EQ(manifest, "not a manifest") << "the store is left for the way back";
 }
 
-}  // namespace
-}  // namespace browser_core::ad_block_carry
+}
+}

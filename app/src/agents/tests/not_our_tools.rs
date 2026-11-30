@@ -1,7 +1,3 @@
-//! A Claude thread whose run starts with a tool that isn't the browser's, or calls one
-//! (runner.rs): ilo ends the run before its first answer, says so in one line of its own (AP17),
-//! and the thread is Interrupted.
-
 use super::kept::Run;
 use super::*;
 use crate::agents::runner::{Cli, Out};
@@ -9,7 +5,6 @@ use crate::agents::task::ilo::IloKind;
 use crate::agents::task::{State, Word};
 use crate::product::PRODUCT;
 
-/// How many of ilo's lines about the run's tools the thread's conversation has.
 fn refused_lines(run: &Run, agent: &str, cx: &mut TestAppContext) -> usize {
     (run.ilo_lines(agent, cx).into_iter())
         .filter(|kind| *kind == IloKind::NotOurTools)
@@ -37,7 +32,6 @@ fn a_run_ilo_refuses_ends_the_turn_with_ilos_line(cx: &mut TestAppContext) {
     assert!(!why.contains("Bash"), "{why}");
     assert_eq!(Word::of(&state, false), Word::Interrupted);
     assert_eq!(refused_lines(&run, &agent, cx), 1);
-    // The run's end that follows changes nothing: no second line, and no other words.
     run.said(&agent, Out::Gone(String::new()), cx);
     assert_eq!(run.state(&agent, cx), state);
     assert_eq!(refused_lines(&run, &agent, cx), 1);

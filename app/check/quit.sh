@@ -1,28 +1,11 @@
 # check.sh runs this at 350.
-# Quitting through the menu and with ⌘Q, answering Quit when the app asks first, closes the window
-# after its tabs and ends every Chromium process with status 0. So does the menu's Quit as the
-# window comes on screen, before the UI has made the dialog that asks, which once never quit
-# (#905). So does each with a Little ilo window open over the window, its page loaded, and on
-# Windows each window's close button: all of them at once, as Windows asks each window to close
-# as it shuts down, the regular window's alone, which quits as the last regular window closes, or
-# the last window's with no Little ilo. One of those crashed (#1425). So, on Linux, does a quit by
-# signal just after a switch to a coloured Space, ten times, which crashed one launch in two
-# (#1478). So does a quit with a page playing music, and one with a link preview open. None
-# leaves a crash report, where on Linux a crash as the window closed once left one at every quit
-# (#474). A quit by signal, as the other runs' is, never closes the window as the user does, so
-# only a quit the user makes finds that one.
 
 serve
-# The reports Crashpad keeps until they're sent, in the profile's Crashpad folder, as crash.sh
-# finds them: on Windows its reports folder, which holds them all, as its handler sends none.
 waiting="$(dirname "$saved")/Crashpad/pending"
 ! windows || waiting="$(dirname "$saved")/Crashpad/reports"
 reports() {
   find "$waiting" -name '*.dmp' 2>/dev/null | wc -l | tr -d ' '
 }
-# Starts the app for the quit $1 with the driver, its log quit-$1.log, on a profile with no Spaces
-# saved, opening the page $2, or with none the link from another app in $3. The rest are
-# Chromium's switches.
 start() {
   way=$1
   page=$2
@@ -39,8 +22,6 @@ start() {
   pid=$!
   exec 3> "$out/drive"
 }
-# Quits through $1, menu, key or launch (the menu's), and answers Quit in the dialog if it asks,
-# which an earlier run may have turned off. Quit is the driver's last command.
 quit_through() {
   if [ "$1" != key ]; then
     post menu "Quit $product"
@@ -58,23 +39,16 @@ quit_through() {
   done
   exec 3>&-
 }
-# The app quit as the user asked: Chromium stopped as a quit does, every process ended with
-# status 0, and there's no new crash report.
 quit_cleanly() {
   exited 20
   grep -q '^browser: stopping$' "$log" || fail "$way: the app ended without stopping as a quit does"
   [ "$(reports)" = "$before" ] || fail "$way: the quit left a crash report"
 }
-# The Little ilo window that opened the link $1 from another app has loaded it.
 opened_little() {
   await "^browser: link from another app $1: tab [1-9][0-9]* in little window [0-9]* of space " ||
     fail "$way: the link $1 didn't open in Little ilo: $(grep '^browser: link' "$log" | tail -1)"
   await "^browser: loaded [0-9]* $1\$" || fail "$way: Little ilo didn't load $1"
 }
-# Sends the link $1 as another app does, which opens it in a Little ilo window of its own while no
-# rule says otherwise, and waits for the window to load it. Off the Mac it's a second launch on the
-# run's profile, which hands it to the running browser and exits, in a shell of its own, as on
-# Windows the launch replaces the shell it runs in.
 little() {
   if [ "$(uname)" = Darwin ]; then
     open -a "$app" "$1"
@@ -84,8 +58,6 @@ little() {
   fi
   opened_little "$1"
 }
-# Asks each of the app's browser windows to close, as its close button does, or with front the
-# one in front alone.
 close_windows() {
   exec 3>&-
   python3 -I check/app-windows.py close "$(cat "/proc/$pid/winpid")" ${1:+"$1"} ||
@@ -103,7 +75,6 @@ for way in menu key launch; do
   quit_cleanly
 done
 
-# With a Little ilo window open, through the menu and the key.
 for through in menu key; do
   start "little-$through" "$site"
   await_load
@@ -113,29 +84,22 @@ for through in menu key; do
 done
 
 if windows; then
-  # Every window's close button at once, with the Little ilo window a link opened at launch, as
-  # #1425's did.
   start little-launch "" "${site}?little-launch"
   opened_little "${site}?little-launch"
   close_windows
   quit_cleanly
-  # The regular window's close button alone, with Little ilo over it.
   start little-close-regular "$site"
   await_load
   little "${site}?little-close-regular"
   send window 1
   close_windows front
   quit_cleanly
-  # The last window's close button, with no Little ilo.
   start close-last "$site"
   await_load
   close_windows
   quit_cleanly
 fi
 
-# On Linux, quits by signal as a switch to a coloured Space cross-fades the window's colours: as
-# Chromium quits it closes every window before the core lets its window go, and the app setting
-# the colours of the closed one crashed about one launch in two (#1478), so ten launches.
 if [ "$(uname)" = Linux ]; then
   printf '%s' '<title>two</title><p style="font:24px system-ui">Space two</p>' \
     > "$out/site/quit-two.html"
@@ -172,8 +136,6 @@ if [ "$(uname)" = Linux ]; then
     BROWSER_DRIVE=1 "$browser" < "$out/drive" > "$log" 2>&1 &
     pid=$!
     exec 3> "$out/drive"
-    # A launch numbers the Spaces it brings back afresh, and the first launch's may have given a
-    # number to a download the profile kept, as import's extension, so the ids are this launch's.
     await '^browser: added space [0-9]* two$' || fail "$way: the second Space didn't come back"
     first=$(sed -n 's/^browser: added space \([0-9]*\) Space 1$/\1/p' "$log" | head -1)
     second=$(sed -n 's/^browser: added space \([0-9]*\) two$/\1/p' "$log" | head -1)
@@ -188,8 +150,6 @@ if [ "$(uname)" = Linux ]; then
   done
 fi
 
-# Music playing, which Chromium lets a page start without the user's click under this switch: the
-# media.sh page's ten seconds of silence, over and over, as music Chrome gives controls.
 printf '%s' '<title>loading</title><script>
 const rate = 8000, n = rate * 10, wav = new DataView(new ArrayBuffer(44 + n));
 const text = (at, s) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
@@ -214,7 +174,6 @@ await '^browser: page [0-9]* media 1 playing 1 ' || fail "music: the page's musi
 quit_through menu
 quit_cleanly
 
-# A link preview open over the window: a pinned tab's link to another site opens in one.
 target="http://localhost:$port/quit-target.html"
 printf '%s' "<title>loading</title>
 <a href=\"$target\" style=\"position:fixed;left:0;top:0;width:100%;height:40%;font:24px system-ui\">

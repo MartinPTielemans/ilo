@@ -1,12 +1,7 @@
-//! What a person reads for each command, in one place. The menu bar, the footer's ilo menu, the
-//! command bar and Settings › Shortcuts all take their names from here, so one name can't drift
-//! from another (#3722).
-
 use crate::{theme, updates};
 
 use super::{commands::Command, trace};
 
-/// The names of a command that does one thing or its opposite, by what it would do now.
 pub(super) const PIN_TAB: &str = "Pin Tab";
 pub(super) const UNPIN_TAB: &str = "Unpin Tab";
 pub(super) const TOGGLE_SIDEBAR: &str = "Toggle Sidebar";
@@ -18,20 +13,13 @@ pub const STAY_ON_TOP: &str = "Stay On Top";
 pub(super) const DONT_STAY_ON_TOP: &str = "Don't Stay On Top";
 pub(super) const SIDEBAR_TO_RIGHT: &str = "Move Sidebar to the Right";
 pub(super) const SIDEBAR_TO_LEFT: &str = "Move Sidebar to the Left";
-/// Arc's, in sentence case.
 pub(super) const DEVELOPER_MODE_ON: &str = "Turn on Developer Mode for this site";
 pub(super) const DEVELOPER_MODE_OFF: &str = "Turn off Developer Mode for this site";
-/// Arc's: horizontal is side by side, vertical stacked (Arc 1.171).
 pub(super) const CONVERT_VERTICAL: &str = "Convert to Vertical Split View";
 pub(super) const CONVERT_HORIZONTAL: &str = "Convert to Horizontal Split View";
-/// Arc's File menu item, which the menu bar keeps (docs/ux-spec.md › Menus).
 pub const BLANK_WINDOW_ITEM: &str = "Blank Window";
 
 impl Command {
-    /// Every name a person reads for the command. The first is its name where what it would do
-    /// isn't shown, as in Settings › Shortcuts. The others name what it does now, for the menu
-    /// bar's item and the command bar's rows. A command named by what it acts on (a tab, a
-    /// Space, a folder, a pane past the fourth, an extension, a sidebar backup) has none.
     pub(crate) const fn names(self) -> &'static [&'static str] {
         use Command::*;
         match self {
@@ -52,7 +40,6 @@ impl Command {
             RecentTabBack => &[],
             SelectTab(_) => &[],
             SelectLastTab => &["Last Tab"],
-            // Arc's menu names both with no tab shown.
             TogglePin => &["Pin/Unpin Tab", PIN_TAB, UNPIN_TAB],
             FavoriteTab => &["Favorite Tab"],
             DuplicateTab => &["Duplicate Current Tab"],
@@ -65,8 +52,6 @@ impl Command {
             RevealTab => &["Reveal Tab in Sidebar"],
             FocusSidebar => &["Focus Sidebar"],
             FocusAgentQuestion => &["Focus Agent Question"],
-            // It rings the control, as Focus Sidebar rings a row; if it ever opens the menu in one
-            // step, its name changes with it.
             FocusMenu => &[concat!("Focus ", env!("APP_NAME"), " Menu")],
             BackToPinnedUrl => &["Back to Pinned URL"],
             ResetSpaceTabs => &["Reset all tabs in this Space"],
@@ -195,11 +180,9 @@ impl Command {
             CheckForUpdates => &[updates::CHECK_FOR_UPDATES, updates::RESTART],
             Import => &["Import from Other Browsers…"],
             Passwords => &["Passwords"],
-            // Edit › AutoFill's two items, which open the same page.
             AutoFill => &["Contact…", "Credit Card…"],
             AutoFillPasswords => &["Passwords…"],
             Welcome => &[concat!("Welcome to ", env!("APP_NAME"))],
-            // View › Appearance's items name only the appearance, as Arc's.
             Appearance(theme::Appearance::Automatic) => &["Automatic Appearance", "Automatic"],
             Appearance(theme::Appearance::Light) => &["Light Appearance", "Light"],
             Appearance(theme::Appearance::Dark) => &["Dark Appearance", "Dark"],
@@ -212,8 +195,6 @@ impl Command {
         }
     }
 
-    /// The command's name where what it would do isn't shown, or empty for one named by what it
-    /// acts on.
     pub(crate) const fn title(self) -> &'static str {
         match self.names() {
             [name, ..] => name,
@@ -231,8 +212,6 @@ mod tests {
     use crate::menu_bar_items::menus;
     use crate::settings_shortcuts::{Keys, SHORTCUTS};
 
-    /// The commands named more than one way: by what they'd do now, or by each of their items.
-    /// Fixed here, so a name can't be made to pass by adding it to a command's list.
     const SEVERAL: &[Command] = &[
         Command::TogglePin,
         Command::ToggleSidebar,
@@ -264,7 +243,6 @@ mod tests {
         }
     }
 
-    /// The menu bar's items in each state its names follow.
     fn menu_bar_items() -> Vec<(String, Command)> {
         let mut out = Vec::new();
         for state in 0..2 {
@@ -292,8 +270,6 @@ mod tests {
         out
     }
 
-    /// The menu bar, the command bar and Settings › Shortcuts name a command by one of its names,
-    /// Settings with no "…". The footer's menu and the Today menu read `title` itself.
     #[test]
     fn every_surface_names_a_command_by_its_names() {
         let mut named: Vec<(&str, String, Command)> = Vec::new();
@@ -320,7 +296,6 @@ mod tests {
             .filter(|(place, name, command)| {
                 let names = command.names();
                 let settings = *place == "Settings › Shortcuts";
-                // Spaces, profiles and sidebar backups are named by what they are.
                 !names.is_empty()
                     && !names
                         .iter()
@@ -338,7 +313,6 @@ mod tests {
         );
     }
 
-    /// A command a surface lists has a name for it, unless it's named by what it acts on.
     #[test]
     fn a_listed_command_has_a_name() {
         let menu = menu_bar_items().into_iter().map(|(_, command)| command);

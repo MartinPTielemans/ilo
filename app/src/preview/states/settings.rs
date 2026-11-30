@@ -1,51 +1,40 @@
-//! Settings' pages, pictured with made-up states.
-
 use crate::*;
 
-/// A Settings group whose row is chosen from drawings, on its card as Settings draws it.
 #[derive(Clone, Copy)]
 pub(crate) enum Pictures {
-    /// Appearance: Appearance, the one `chosen`, Page zoom, and Sidebar position, `right` chosen.
     Appearance {
         appearance: browser::theme::Appearance,
         right: bool,
     },
-    /// General's groups as a profile has them, with the browser not the default, among several
-    /// profiles.
     General,
-    /// Tabs & Sidebar's Share favorites, the scope chosen, in its group of one.
     Favorites(browser::shell::FavoritesScope),
-    /// Agents' first row, its apps that connect, and the ilo command's row under them.
     CommandLine(CommandLine),
-    /// Your assistant's rows in their states, `signed_in` or before (#4100).
-    Assistants { signed_in: bool },
-    /// Your assistant with one signed in, its Model chosen, and one not, then Notifications.
+    Assistants {
+        signed_in: bool,
+    },
     Models,
-    /// Claude Code's install from its row (#4100): missing, installing and failed, or `installed`
-    /// by ilo with its way out, signed out and in.
-    Install { installed: bool },
-    /// Agents' Site notes (#4122): the switch, on, and the sites' rows, the first `open`.
-    SiteNotes { open: bool },
-    /// Threads' first row, your assistant's switch, `on` or off.
-    Threads { on: bool },
+    Install {
+        installed: bool,
+    },
+    SiteNotes {
+        open: bool,
+    },
+    Threads {
+        on: bool,
+    },
 }
 
-/// Where the ilo command is (#3667).
 #[derive(Clone, Copy)]
 pub(crate) enum CommandLine {
     Off,
     On,
-    /// In a folder the user's shell doesn't search.
     Unsearched,
-    /// In a Flatpak, not added, and added with the line to run on the host.
     FlatpakOff,
     FlatpakOn,
 }
 
-/// `shown`'s groups in a window of Settings' size.
 pub(crate) fn preview_pictures(shown: Pictures, cx: &mut App) {
     use browser::tokens::settings::{HEIGHT, WIDTH};
-    // PREVIEW_SETTINGS_WIDTH=<points> narrows the window, to Settings' least for one.
     let width = states::var("PREVIEW_SETTINGS_WIDTH")
         .ok()
         .and_then(|width| width.parse().ok())
@@ -56,7 +45,6 @@ pub(crate) fn preview_pictures(shown: Pictures, cx: &mut App) {
         point(px(x as f32), px(y as f32)),
         size(px(width), px(HEIGHT)),
     );
-    // As the app opens Settings, so a capture shows what it draws (#4129).
     let options = browser::settings_column::window_options(bounds, "Settings".into());
     let opened = cx.open_window(options, |_, cx| {
         cx.new(|cx| {
@@ -103,11 +91,9 @@ impl gpui::Render for PicturesPage {
             BUTTONS_TOP, DETAIL_LINE, FIRST_GROUP, GLYPH_PLATE, GLYPH_PLATE_GAP, GROUP_GAP,
             HEADING_BOTTOM, HEADING_TOP, NAME, POPUP_WIDTH, ROW_X, SHARE_TOP, SIDE_ROOM, TEXT_X,
         };
-        // Where a feature's own setting's text and the hairline over it start, as in Settings.
         const NESTED_X: f32 = ROW_X + GLYPH_PLATE + GLYPH_PLATE_GAP;
         use browser::tokens::text;
         use gpui::{ParentElement, Styled, div, prelude::FluentBuilder as _, rgb};
-        // Settings takes Light's or Dark's look when it's chosen, and the system's for Automatic.
         let dark = match self.shown {
             Pictures::Appearance {
                 appearance: Appearance::Light,
@@ -120,7 +106,6 @@ impl gpui::Render for PicturesPage {
             _ => preview_tone() != Some(Tone::Light),
         };
         let look = Look::settings(dark);
-        // The page's look is this frame's, so its field gets it as the page draws.
         let colors = look.field();
         self.search.update(cx, |search, _| search.wear(colors));
         let base = if dark { rgb(PAPER) } else { rgb(INK) };
@@ -161,13 +146,9 @@ impl gpui::Render for PicturesPage {
                 &look, name, name, on, 1., look.on, a11y,
             ))])
         };
-        // A line under the first group, as Settings' Reduce Transparency line is, or under the
-        // last, as Site notes' is.
         let mut under: Option<&str> = None;
         let mut foot: Option<&str> = None;
-        // A group whose heading has the chip saying whose settings it shows, and the profile's name.
         let mut scoped: Option<(usize, &str)> = None;
-        // The rows, by group and place, that are a feature's own settings under it.
         let mut nested: Vec<(usize, usize)> = Vec::new();
         let blocks: Vec<(Option<&str>, Vec<gpui::Div>)> = match self.shown {
             Pictures::Appearance { appearance, right } => {
@@ -227,7 +208,6 @@ impl gpui::Render for PicturesPage {
                         POPUP_WIDTH,
                         false,
                     ))]));
-                // Transparency under Appearance, at the level kept, as Settings has it (#4129).
                 let transparency = browser::transparency::row(
                     &look,
                     browser::transparency::has_glass(),
@@ -263,7 +243,6 @@ impl gpui::Render for PicturesPage {
                 groups
             }
             Pictures::Threads { on } => {
-                // As Settings draws it: off says what off does, on is bare.
                 let name = format!("Let your assistant use {}", browser::product::PRODUCT);
                 let line = (!on).then(|| "Off: no thread starts.".into());
                 let row = frame()
@@ -407,7 +386,6 @@ impl gpui::Render for PicturesPage {
                         .child(row_text(&look, name, Some(line.to_string().into())))
                         .child(end(controls))
                 };
-                // Other apps' own switch, on, as its page has it: S30's draft, bare when on.
                 let agents_on = format!("Let other apps' agents use {}", browser::product::PRODUCT);
                 let master = frame()
                     .child(row_text(&look, agents_on.clone(), None))
@@ -440,7 +418,6 @@ impl gpui::Render for PicturesPage {
                         vec![button("connect-other", "Connect")],
                     ),
                 ];
-                // The ilo command's actions, where the parity sheet waits for them to be drawn.
                 let action = |title: &'static str| {
                     gpui::IntoElement::into_any_element(
                         stop_button(&look, title, title, a11y)
@@ -509,7 +486,6 @@ impl gpui::Render for PicturesPage {
                         Rc::new(|_, _, _| {}),
                     )
                 };
-                // Its Model row, as Settings draws it under its row, on `chosen` or its default.
                 let model = |cli: Cli, chosen: Option<&str>| {
                     use browser::agents::task::{MODEL, model_default};
                     let label = chosen.map_or_else(|| model_default(cli), str::to_string);
@@ -519,16 +495,13 @@ impl gpui::Render for PicturesPage {
                         .child(end([gpui::IntoElement::into_any_element(popup)]))
                         .pl(px(NESTED_X))
                 };
-                // The group's last row, where the parity sheet waits for the rows to be drawn.
                 let last = || {
                     model(Cli::Codex, None)
                         .relative()
                         .child(drawn("assistant rows".into(), self.logged.clone()))
                 };
-                // A made-up assistant's words, as a failed sign-in shows them.
                 let said = "Your workspace doesn't allow Codex".to_string();
                 nested = vec![(0, 1), (0, 3)];
-                // Under the assistants, as Settings draws it.
                 under = Some(browser::settings_rows::SIGN_INS_STAY);
                 match self.shown {
                     Pictures::Install { installed: false } => {
@@ -568,7 +541,6 @@ impl gpui::Render for PicturesPage {
                                 .into_iter()
                                 .enumerate()
                                 .map(|(at, row)| match at {
-                                    // Where the parity sheet waits for the rows to be drawn.
                                     1 => row
                                         .relative()
                                         .child(drawn("assistant rows".into(), self.logged.clone())),
@@ -579,7 +551,6 @@ impl gpui::Render for PicturesPage {
                         ]
                     }
                     Pictures::Install { installed: true } => {
-                        // AS6's line under a row, set in as Model is.
                         let installed = |cli| {
                             browser::settings_rows::installed_row(
                                 &look,
@@ -604,7 +575,6 @@ impl gpui::Render for PicturesPage {
                                 vec![
                                     row(Cli::Claude, Ready::SignedIn, None, Row::Idle, true),
                                     installed(Cli::Claude),
-                                    // Where the parity sheet waits for the rows to be drawn.
                                     model(Cli::Claude, Some("Sonnet"))
                                         .relative()
                                         .child(drawn("assistant rows".into(), self.logged.clone())),
@@ -615,7 +585,6 @@ impl gpui::Render for PicturesPage {
                     Pictures::Models => {
                         use browser::agents::tier::{ACCESS, Tier};
                         use browser::needs_you::{Notify, WHEN_TO_NOTIFY};
-                        // Words only, as Settings has no control there.
                         let access = Tier::ALL
                             .map(|tier| {
                                 frame().child(row_text(
@@ -779,7 +748,6 @@ impl gpui::Render for PicturesPage {
                     ))
                     .children(under)
             });
-        // The page's name, and its sentence where it has one, as Settings draws them.
         let title = browser::shell::display_text(
             section.name(),
             browser::tokens::shell::library::TITLE_SIZE,

@@ -16,7 +16,6 @@ using ::testing::ReturnRefOfCopy;
 constexpr base::FilePath::CharType kHalfway[] =
     FILE_PATH_LITERAL("/downloads/report.docx.crdownload");
 
-// A download the user starts, or any not an agent's, is never held.
 TEST(AgentDownloadHoldTest, HoldsOnlyAnAgentsDownload) {
   NiceMock<download::MockDownloadItem> item;
   base::MockOnceClosure again;
@@ -24,8 +23,6 @@ TEST(AgentDownloadHoldTest, HoldsOnlyAnAgentsDownload) {
   EXPECT_FALSE(HoldCompletion(&item, again.Get()));
 }
 
-// A small file comes whole before the user answers: its completion waits, and the yes lets it
-// complete, asking Chrome again, after which nothing holds it.
 TEST(AgentDownloadHoldTest, AYesCompletesAFileThatCameWhileItAsked) {
   NiceMock<download::MockDownloadItem> item;
   MarkAgentDownload(&item, "claude-code", 20);
@@ -43,8 +40,6 @@ TEST(AgentDownloadHoldTest, AYesCompletesAFileThatCameWhileItAsked) {
   EXPECT_FALSE(HoldCompletion(&item, later.Get()));
 }
 
-// A no cancels a file that came whole while it asked, whose completion never runs, and takes it
-// off the list, which leaves nothing on disk.
 TEST(AgentDownloadHoldTest, ANoCancelsAFileThatCameWhileItAsked) {
   NiceMock<download::MockDownloadItem> item;
   MarkAgentDownload(&item, "claude-code", 20);
@@ -57,9 +52,6 @@ TEST(AgentDownloadHoldTest, ANoCancelsAFileThatCameWhileItAsked) {
   RefuseAgentDownload(&item);
 }
 
-// Chrome lets no download be paused before it's put where it goes: it must enter IN_PROGRESS
-// unpaused. So an agent's waits, unpaused, until its file has a path, and then asks to pause once.
-// The update itself never pauses it, as a pause inside an update tells the observers again.
 TEST(AgentDownloadHoldTest, AsksToPauseOnlyOnceItsTargetIsResolved) {
   NiceMock<download::MockDownloadItem> item;
   MarkAgentDownload(&item, "claude-code", 20);
@@ -77,8 +69,6 @@ TEST(AgentDownloadHoldTest, AsksToPauseOnlyOnceItsTargetIsResolved) {
   PauseHeld(&item);
 }
 
-// A download the user starts is never paused, nor one the user allowed, nor one that has ended by
-// the time its pause comes.
 TEST(AgentDownloadHoldTest, NeverPausesTheUsersOneAllowedOrOneEnded) {
   NiceMock<download::MockDownloadItem> users;
   ON_CALL(users, GetState()).WillByDefault(Return(download::DownloadItem::IN_PROGRESS));
@@ -103,7 +93,6 @@ TEST(AgentDownloadHoldTest, NeverPausesTheUsersOneAllowedOrOneEnded) {
   PauseHeld(&ended);
 }
 
-// Its agent and tab, for its report, until it ends.
 TEST(AgentDownloadHoldTest, KnowsItsAgentUntilItEnds) {
   NiceMock<download::MockDownloadItem> item;
   std::string agent;
@@ -117,5 +106,5 @@ TEST(AgentDownloadHoldTest, KnowsItsAgentUntilItEnds) {
   EXPECT_FALSE(AgentDownloadOf(&item, &agent, &tab));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

@@ -18,15 +18,10 @@
 namespace history {
 class HistoryBackend;
 class HistoryDatabase;
-}  // namespace history
+}
 
 namespace browser_core {
 
-// The history tasks of a window's removals (suggest.h), apart so browser_core_unittests tests them
-// on a history service alone.
-
-// A page a removal took out of history, as it was: its row, its visits oldest first and where each
-// came from, and the term it searched for, if it was a search's results.
 struct RemovedPage {
   RemovedPage();
   RemovedPage(const RemovedPage&);
@@ -38,14 +33,10 @@ struct RemovedPage {
   history::URLRow row;
   history::VisitVector visits;
   history::VisitSourceMap sources;
-  // Chromium 157 makes this an IdType, whose default is the invalid ID, 0.
   history::KeywordID keyword{};
   std::u16string term;
 };
 
-// What a removal took out of a profile's history, as it was. Filled and read only on the history
-// database's thread, in the order the tasks were posted there, so the main thread holds it without
-// reading it.
 struct RemovedHistory : base::RefCountedThreadSafe<RemovedHistory> {
   RemovedHistory();
 
@@ -56,12 +47,6 @@ struct RemovedHistory : base::RefCountedThreadSafe<RemovedHistory> {
   ~RemovedHistory();
 };
 
-// Reads what a removal takes out: |pages|, and the pages of each search for a term with an engine's
-// keyword, as Chrome's DeleteMatchingURLsForKeyword finds them. Each page's visits from |begin| to
-// |end|, as the Library's History removes a day's row, or all of them while |end| is null. With
-// |take_out|, takes them out then, in the same task, so nothing between could keep or show what it
-// read. Then |done|. Another task queued ahead of it on the history sequence runs it later than
-// what was posted after it, so what reads before a removal does the removal or has it done.
 class KeepHistory : public history::HistoryDBTask {
  public:
   KeepHistory(scoped_refptr<RemovedHistory> removed,
@@ -71,15 +56,12 @@ class KeepHistory : public history::HistoryDBTask {
               base::Time end,
               bool take_out,
               base::OnceClosure done);
-  // As above for every page visited from |begin| to |end|, taken out, as the Library's History
-  // clears browsing history.
   KeepHistory(scoped_refptr<RemovedHistory> removed,
               base::Time begin,
               base::Time end,
               base::OnceClosure done);
   ~KeepHistory() override;
 
-  // history::HistoryDBTask:
   bool RunOnDBThread(history::HistoryBackend* backend, history::HistoryDatabase* db) override;
   void DoneRunOnMainThread() override;
 
@@ -92,20 +74,15 @@ class KeepHistory : public history::HistoryDBTask {
   const base::Time begin_;
   const base::Time end_;
   const bool take_out_;
-  // Every page with a visit in the span, rather than |pages_| and |searches_|.
   const bool every_page_ = false;
   base::OnceClosure done_;
 };
 
-// Puts the pages a removal took out back: each visit again, at its time with its transition, so
-// the history service counts the page's visits and typed visits as it did the first time, then its
-// title and the term it searched for. Then |done|.
 class PutBackHistory : public history::HistoryDBTask {
  public:
   PutBackHistory(scoped_refptr<RemovedHistory> removed, base::OnceClosure done);
   ~PutBackHistory() override;
 
-  // history::HistoryDBTask:
   bool RunOnDBThread(history::HistoryBackend* backend, history::HistoryDatabase* db) override;
   void DoneRunOnMainThread() override;
 
@@ -114,6 +91,6 @@ class PutBackHistory : public history::HistoryDBTask {
   base::OnceClosure done_;
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_HISTORY_REMOVAL_H_
+#endif

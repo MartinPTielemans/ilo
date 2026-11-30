@@ -32,4 +32,4 @@ OverlayLend::Goes OverlayLend::LetGo(uint64_t selected,
   return Goes::kBack;
 }
 
-}  // namespace browser_core
+}

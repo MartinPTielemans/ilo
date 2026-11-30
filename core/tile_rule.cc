@@ -97,7 +97,6 @@ bool TileRule::KeepsCrashed(uint64_t tab, bool window_shows) const {
   return window_shows || InTile(tab);
 }
 
-// static
 const char* TileRule::Name(Shown shown) {
   switch (shown) {
     case Shown::kNew:
@@ -120,4 +119,4 @@ const char* TileRule::Name(Shown shown) {
   return "refused";
 }
 
-}  // namespace browser_core
+}

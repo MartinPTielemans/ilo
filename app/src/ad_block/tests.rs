@@ -1,7 +1,5 @@
 use super::*;
 
-/// A folder of its own for a test, laid out as uBlock Origin's: a list of its own, a list of a
-/// third party's, its redirect table and a stand-in.
 fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("ilo-ad-block-{name}-{}", std::process::id()));
     _ = fs::remove_dir_all(&folder);
@@ -77,12 +75,10 @@ fn the_lists_and_filters_block_except_where_an_exception_lets_go() {
         verdict("https://ads.example/ok.js", "script"),
         Verdict::Allow
     );
-    // A hosts file's line, as uBlock Origin reads it.
     assert_eq!(
         verdict("https://hosted.example/x.png", "image"),
         Verdict::Block
     );
-    // The user's own.
     assert_eq!(
         verdict("https://mine.example/x", "xmlhttprequest"),
         Verdict::Block
@@ -91,7 +87,6 @@ fn the_lists_and_filters_block_except_where_an_exception_lets_go() {
         verdict("https://news.example/story", "document"),
         Verdict::Allow
     );
-    // Not a request adblock-rust can read.
     assert_eq!(check(&engine, "not a url", page, "script"), Verdict::Allow);
 }
 
@@ -119,13 +114,11 @@ fn a_bare_hostname_blocks_its_host_and_its_pages_as_ublock_origin_reads_it() {
         verdict("https://ok.bad.example/x.js", "script"),
         Verdict::Allow
     );
-    // The page itself, as a link opens it, from no page.
     let opened = |url: &str| check(&engine, url, url, "document");
     assert_eq!(opened("http://1.2.3.44/"), Verdict::Block);
     assert_eq!(opened("https://bad.example/login"), Verdict::Block);
     assert_eq!(opened("https://ok.bad.example/"), Verdict::Allow);
     assert_eq!(opened("https://mine.example/"), Verdict::Block);
-    // A hosts file's, and a filter as EasyList writes one, block their pages as they did.
     assert_eq!(opened("https://hosted.example/"), Verdict::Block);
     assert_eq!(opened("https://ads.example/"), Verdict::Block);
     assert_eq!(opened("https://news.example/"), Verdict::Allow);
@@ -136,7 +129,6 @@ fn only_a_whole_hostname_is_read_as_one() {
     for (pattern, hostname) in [
         ("example.com", true),
         ("1.2.3.44", true),
-        // A last label of one character isn't, in uBlock Origin's pattern, so it stays a pattern.
         ("1.2.3.4", false),
         ("a_b.example-1.org", true),
         ("localhost", true),
@@ -191,11 +183,7 @@ fn a_popup_filter_closes_the_pages_it_names_and_blocks_no_request() {
         Verdict::Block
     );
     assert_eq!(opened("https://mine.example/", news), Verdict::Block);
-    // A filter of no type blocks the requests it names, but never closes a pop-up, as in uBlock
-    // Origin.
     assert_eq!(opened("https://ads.example/", news), Verdict::Allow);
-    // A pop-up's filter blocks no request, nor the page opened from a link, but one that names a
-    // type too blocks that.
     assert_eq!(
         check(&engine, "https://pop.example/x", news, "script"),
         Verdict::Allow
@@ -270,7 +258,6 @@ fn the_next_launch_loads_the_cache_and_a_changed_list_compiles_again() {
             Verdict::Redirect(_)
         ));
     }
-    // A list that changed names another, and the last goes.
     fs::write(
         folder.join("assets/ublock/filters.txt"),
         "||other.example^\n",
@@ -338,8 +325,6 @@ fn a_request_waits_for_the_engine_asked_for() {
         check(&first, "https://ads.example/a.js", page, "script"),
         Verdict::Block
     );
-    // A setup with the user's filter, held from coming in once loaded: a request has the last
-    // engine, where it waited for the next and got none once FIRST_WAIT ran out (#2826).
     let held = blocker.swap.lock().unwrap();
     blocker.use_setup(setup(&folder, "||mine.example^"), None);
     let engine = (blocker.engine()).expect("the last engine, while the next loads");
@@ -349,7 +334,6 @@ fn a_request_waits_for_the_engine_asked_for() {
         Verdict::Allow
     );
     drop(held);
-    // Once it's in, it answers.
     let deadline = Instant::now() + Duration::from_secs(10);
     let engine = loop {
         let engine = blocker.engine().unwrap();
@@ -364,7 +348,6 @@ fn a_request_waits_for_the_engine_asked_for() {
     );
 }
 
-/// The engine `blocker` answers with once it isn't `than`, within 10 s.
 fn other_engine(blocker: &Blocker, than: &Arc<Engine>) -> Arc<Engine> {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
@@ -383,11 +366,8 @@ fn a_launch_answers_with_the_last_engine_only_for_the_same_lists_and_filters() {
     let page = "https://news.example/";
     let chosen = setup(&folder, "||mine.example^");
     let list = folder.join("assets/ublock/filters.txt");
-    // The engine the last launch compiled, then the list updated.
     load(&chosen, Some(&cache));
     fs::write(&list, "||ads.example^\n||new.example^\n").unwrap();
-    // The same choices: the last engine answers from the first request, the current one held
-    // from compiling, then it comes in.
     let blocker = Arc::new(Blocker::new());
     let held = blocker.current.lock().unwrap();
     blocker.use_setup(chosen.clone(), Some(cache.clone()));
@@ -408,9 +388,6 @@ fn a_launch_answers_with_the_last_engine_only_for_the_same_lists_and_filters() {
         Verdict::Block,
         "the list's new copy"
     );
-    // A list switched off, or My filters changed: the launch waits for its own engine, as the
-    // last one's would block what the user let through. Held, the current one would never come
-    // in after a last one.
     let mut list_off = chosen.clone();
     list_off.lists.retain(|list| !list.ends_with("hosts.txt"));
     let cases = [
@@ -441,9 +418,6 @@ fn a_launch_answers_with_the_last_engine_only_for_the_same_lists_and_filters() {
     }
 }
 
-/// A kept engine in another layout, such as one laid out under the COMPILED before this one's, is
-/// never read as the last for the same lists: only a list's new copy is bridged, and the launch
-/// waits for its own engine, which then takes the folder's place alone.
 #[test]
 fn a_launch_never_answers_with_an_engine_kept_in_another_layout() {
     let folder = folder("layout");
@@ -452,7 +426,6 @@ fn a_launch_never_answers_with_an_engine_kept_in_another_layout() {
     let chosen = setup(&folder, "||mine.example^");
     let list = folder.join("assets/ublock/filters.txt");
     load(&chosen, Some(&cache));
-    // Named as the build before this one's COMPILED kept it.
     let name = cache_name(&chosen);
     let (_, copies) = name.rsplit_once('-').unwrap();
     let old = format!("engine-{:016x}-{copies}", kind(&chosen, COMPILED - 1));
@@ -491,7 +464,6 @@ fn a_page_hides_its_own_and_generic_selectors_and_runs_its_scriptlets() {
     let engine = compile(&setup(&folder, filters));
     let answer: serde_json::Value =
         serde_json::from_str(&page(&engine, "https://news.example/today")).unwrap();
-    // Its own, and the generic one that isn't a class or an id, which no element's classes find.
     assert_eq!(answer["hide"], serde_json::json!([".sponsor", "[data-ad]"]));
     assert_eq!(answer["generic"], true);
     let script = answer["script"].as_str().unwrap();
@@ -501,7 +473,6 @@ fn a_page_hides_its_own_and_generic_selectors_and_runs_its_scriptlets() {
         script.contains("setConstant(\"adsShown\", \"false\")"),
         "{script}"
     );
-    // The generic selectors that match its classes, but the one it makes an exception of.
     let exceptions: Vec<String> = (answer["exceptions"].as_array().unwrap().iter())
         .map(|each| each.as_str().unwrap().to_string())
         .collect();
@@ -514,7 +485,6 @@ fn a_page_hides_its_own_and_generic_selectors_and_runs_its_scriptlets() {
         hide(&engine, &classes, &[], &exceptions),
         r#"[".ad-banner"]"#
     );
-    // Another site hides only the generic one of them, and runs nothing.
     let other: serde_json::Value =
         serde_json::from_str(&page(&engine, "https://other.example/")).unwrap();
     assert_eq!(other["hide"], serde_json::json!(["[data-ad]"]));
@@ -535,7 +505,6 @@ fn a_pages_procedural_filters_run_isolated_and_a_plain_style_is_a_rule() {
         styles.contains(&serde_json::json!([".x", "height: 0 !important"])),
         "{styles:?}"
     );
-    // The upward one's style, by the attribute its script gives what it finds.
     assert_eq!(styles.len(), 2, "{styles:?}");
     let styled = styles
         .iter()
@@ -561,9 +530,7 @@ fn a_pages_procedural_filters_run_isolated_and_a_plain_style_is_a_rule() {
     }
     assert!(script.contains(&styled[1..styled.len() - 1]));
     assert!(script.contains(&hidden[1..hidden.len() - 1]));
-    // The plain style needs no script.
     assert!(!script.contains("height: 0"));
-    // Another site has none of them.
     let other: serde_json::Value =
         serde_json::from_str(&page(&engine, "https://other.example/")).unwrap();
     assert_eq!(other["styles"], serde_json::json!([]));
@@ -573,7 +540,6 @@ fn a_pages_procedural_filters_run_isolated_and_a_plain_style_is_a_rule() {
 #[test]
 fn a_lists_conditions_keep_only_what_ublock_origin_on_chromium_loads() {
     let folder = folder("conditions");
-    // One host a branch, each blocked only if its branch is kept.
     let list = "\
 !#if env_chromium
 ||chromium.example^
@@ -697,17 +663,14 @@ fn a_lists_conditions_keep_only_what_ublock_origin_on_chromium_loads() {
 
 #[test]
 fn a_condition_reads_as_the_preparser_reads_it() {
-    // An unknown first token gives way to `||` and stays unknown through `&&`.
     assert_eq!(if_holds("unknown_token || env_chromium"), Some(true));
     assert_eq!(if_holds("unknown_token || env_firefox"), Some(false));
     assert_eq!(if_holds("unknown_token && env_chromium"), None);
-    // Any later unknown token, or one not written as `op token`, makes it all unknown.
     assert_eq!(if_holds("env_chromium && unknown_token"), None);
     assert_eq!(if_holds("env_chromium &&env_mobile"), None);
     assert_eq!(if_holds("env_chromium env_mobile"), None);
     assert_eq!(if_holds("|| env_chromium"), None);
     assert_eq!(if_holds(""), None);
-    // Left to right, without precedence.
     assert_eq!(
         if_holds("env_firefox && env_mobile || env_chromium"),
         Some(true)
@@ -719,7 +682,6 @@ fn a_condition_reads_as_the_preparser_reads_it() {
     assert_eq!(if_holds("(!env_safari && !ext_abp)"), Some(true));
     assert_eq!(if_holds("!false"), Some(true));
     assert_eq!(if_holds("!cap_something_new"), Some(true));
-    // `!#ifdef` and `!#include` aren't conditions; a list without one is left as it is.
     assert_eq!(if_directive("!#ifdef x"), None);
     assert_eq!(if_directive("!#include other.txt"), None);
     let plain = "||a.example^\n! comment\n".to_string();

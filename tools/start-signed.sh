@@ -1,11 +1,4 @@
 #!/bin/bash
-# Whether macOS starts the signed app $1, or the app in the DMG $1. macOS checks an app's profile
-# and keys as its main executable starts, and kills one whose profile doesn't list its certificate,
-# isn't for its App ID or doesn't grant a key it claims, before its first line: an app nobody can
-# open. With BROWSER_PREWARM the app ends at its first line (main.rs), as an update's prewarm does,
-# so it reads no Keychain item and opens no window. tools/release.sh runs it on the app before
-# packing it, and release.yml on the DMG.
-# Usage: tools/start-signed.sh <app or dmg>
 set -euo pipefail
 target=$1
 mounted=
@@ -31,8 +24,6 @@ if [ -f "$app/Contents/embedded.provisionprofile" ]; then
     plutil -extract Name raw -o - - 2> /dev/null || echo unreadable)
 fi
 
-# A minute is far more than its first line needs; past it the app has gone on, so this build
-# has no BROWSER_PREWARM.
 started=$(date +%s)
 status=0
 BROWSER_PREWARM=1 perl -e 'alarm shift; exec @ARGV or die "$!\n"' 60 "$binary" < /dev/null || status=$?
@@ -43,7 +34,6 @@ if [ "$status" != 0 ]; then
     *) why="exit $status" ;;
   esac
   echo "macOS didn't start $app: $why." >&2
-  # What macOS said, which names the key or the profile it refused.
   log show --style compact --start "$(date -r "$started" '+%Y-%m-%d %H:%M:%S')" \
     --predicate 'process == "kernel" AND eventMessage CONTAINS[c] "AMFI" OR process == "amfid"' \
     2> /dev/null | tail -20 >&2 || true

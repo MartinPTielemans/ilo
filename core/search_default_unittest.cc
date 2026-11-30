@@ -24,8 +24,6 @@
 namespace browser_core {
 namespace {
 
-// A profile's default search engine as the DefaultSearchManager in its TemplateURLService decides
-// it, from the prefs and the policies a DefaultSearchProvider policy sets.
 class SearchDefaultTest : public testing::Test {
  protected:
   void SetUp() override {
@@ -40,7 +38,6 @@ class SearchDefaultTest : public testing::Test {
   sync_preferences::TestingPrefServiceSyncable* prefs() { return &environment_.pref_service(); }
   DefaultSearchManager* manager() { return manager_.get(); }
 
-  // The profile's engines, loaded.
   TemplateURLService* engines() {
     TemplateURLService* engines = environment_.template_url_service();
     engines->Load();
@@ -48,19 +45,16 @@ class SearchDefaultTest : public testing::Test {
   }
   const TemplateURL* Google() { return engines()->GetTemplateURLForKeyword(u"google.com"); }
 
-  // The default's keyword and where it comes from.
   std::string Default(DefaultSearchManager::Source* source) {
     const TemplateURLData* engine = manager_->GetDefaultSearchEngine(source);
     return engine ? base::UTF16ToUTF8(engine->keyword()) : std::string();
   }
 
-  // DuckDuckGo as the core picked it before, and as the user picks it in Settings › Profiles.
   void PickDuckDuckGo() {
     manager_->SetUserSelectedDefaultSearchEngine(
         *TemplateURLDataFromPrepopulatedEngine(TemplateURLPrepopulateData::duckduckgo));
   }
 
-  // A DefaultSearchProvider policy, mandatory or recommended.
   void SetPolicy(const std::string& keyword, bool mandatory) {
     std::unique_ptr<TemplateURLData> engine = GenerateDummyTemplateURLData(keyword);
     base::DictValue value = TemplateURLDataToDictionary(*engine);
@@ -90,7 +84,7 @@ TEST_F(SearchDefaultTest, DuckDuckGoIsTheDefaultNotAChoice) {
 }
 
 TEST_F(SearchDefaultTest, RecommendedPolicyOutranksTheDefault) {
-  SetPolicy("recommended", /*mandatory=*/false);
+  SetPolicy("recommended", false);
   DefaultSearchManager::Source source;
   EXPECT_EQ(Default(&source), "recommended");
   EXPECT_EQ(source, DefaultSearchManager::FROM_POLICY_RECOMMENDED);
@@ -98,7 +92,7 @@ TEST_F(SearchDefaultTest, RecommendedPolicyOutranksTheDefault) {
 
 TEST_F(SearchDefaultTest, UsersChoiceOutranksRecommendedPolicy) {
   manager()->SetUserSelectedDefaultSearchEngine(*GenerateDummyTemplateURLData("chosen"));
-  SetPolicy("recommended", /*mandatory=*/false);
+  SetPolicy("recommended", false);
   DefaultSearchManager::Source source;
   EXPECT_EQ(Default(&source), "chosen");
   EXPECT_EQ(source, DefaultSearchManager::FROM_USER);
@@ -106,16 +100,15 @@ TEST_F(SearchDefaultTest, UsersChoiceOutranksRecommendedPolicy) {
 
 TEST_F(SearchDefaultTest, MandatoryPolicyOutranksUsersChoice) {
   manager()->SetUserSelectedDefaultSearchEngine(*GenerateDummyTemplateURLData("chosen"));
-  SetPolicy("mandatory", /*mandatory=*/true);
+  SetPolicy("mandatory", true);
   DefaultSearchManager::Source source;
   EXPECT_EQ(Default(&source), "mandatory");
   EXPECT_EQ(source, DefaultSearchManager::FROM_POLICY);
 }
 
-// A profile the core picked DuckDuckGo for before it was the default.
 TEST_F(SearchDefaultTest, OldPickIsForgottenForRecommendedPolicy) {
   PickDuckDuckGo();
-  SetPolicy("recommended", /*mandatory=*/false);
+  SetPolicy("recommended", false);
   DefaultSearchManager::Source source;
   ASSERT_EQ(Default(&source), "duckduckgo.com");
   ASSERT_EQ(source, DefaultSearchManager::FROM_USER);
@@ -123,7 +116,6 @@ TEST_F(SearchDefaultTest, OldPickIsForgottenForRecommendedPolicy) {
   ForgetPickedDefault(prefs());
   EXPECT_EQ(Default(&source), "recommended");
   EXPECT_EQ(source, DefaultSearchManager::FROM_POLICY_RECOMMENDED);
-  // Without telling the user their engine was reset.
   EXPECT_FALSE(prefs()->GetBoolean(prefs::kUnacknowledgedDefaultSearchEngineResetOccurred));
 
   prefs()->RemoveRecommendedPref(DefaultSearchManager::kDefaultSearchProviderDataPrefName);
@@ -139,12 +131,11 @@ TEST_F(SearchDefaultTest, OtherChoiceIsKept) {
   EXPECT_EQ(source, DefaultSearchManager::FROM_USER);
 }
 
-// The user picks DuckDuckGo after the core forgot its own pick.
 TEST_F(SearchDefaultTest, LaterChoiceOfDuckDuckGoIsKept) {
   ForgetPickedDefault(prefs());
   PickDuckDuckGo();
   ForgetPickedDefault(prefs());
-  SetPolicy("recommended", /*mandatory=*/false);
+  SetPolicy("recommended", false);
   DefaultSearchManager::Source source;
   EXPECT_EQ(Default(&source), "duckduckgo.com");
   EXPECT_EQ(source, DefaultSearchManager::FROM_USER);
@@ -175,7 +166,7 @@ TEST_F(SearchDefaultTest, GoogleIsNeverTheDefault) {
 
 TEST_F(SearchDefaultTest, RecommendedPolicyOutranksTheDefaultWithGoogle) {
   AddGoogleChoice(prefs(), engines());
-  SetPolicy("recommended", /*mandatory=*/false);
+  SetPolicy("recommended", false);
   DefaultSearchManager::Source source;
   EXPECT_EQ(Default(&source), "recommended");
   EXPECT_EQ(source, DefaultSearchManager::FROM_POLICY_RECOMMENDED);
@@ -210,5 +201,5 @@ TEST_F(SearchDefaultTest, UsersOwnGoogleIsKept) {
   EXPECT_FALSE(IsGoogleChoice(*Google()));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

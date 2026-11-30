@@ -1,7 +1,3 @@
-//! Arc's bar commands that call what the menus do: Mute All Tabs and Unmute All Tabs, Enter and
-//! Exit Full Screen, Exit (View › Exit) and New Profile, each listed only while it would do
-//! something.
-
 use std::rc::Rc;
 
 use gpui::{AppContext, Entity, TestAppContext};
@@ -9,7 +5,6 @@ use gpui::{AppContext, Entity, TestAppContext};
 use crate::shell::commands::{ShellHandle, bar_commands};
 use crate::shell::{Command, Folders, Page, Shell, recorder::Recorder};
 
-/// A window showing one Space with `today`'s tabs, each with a page, the bar's key window.
 fn window(cx: &mut TestAppContext, today: &[u64]) -> (Entity<Shell>, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let shell = cx.new(|cx| Shell::new(host.clone(), cx));
@@ -39,7 +34,6 @@ fn window(cx: &mut TestAppContext, today: &[u64]) -> (Entity<Shell>, Rc<Recorder
     (shell, host)
 }
 
-/// What the bar lists for `typed` of `commands`, by name, with its key.
 fn listed(cx: &mut TestAppContext, typed: &str, commands: &[Command]) -> Vec<String> {
     let found = cx.update(|cx| bar_commands(typed, cx));
     (found.iter())
@@ -51,8 +45,6 @@ fn listed(cx: &mut TestAppContext, typed: &str, commands: &[Command]) -> Vec<Str
         .collect()
 }
 
-/// Mute All Tabs mutes each tab not muted, and Unmute All Tabs is listed while any tab is muted,
-/// the way back.
 #[gpui::test]
 fn mute_all_tabs_mutes_them_and_unmute_all_is_its_way_back(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, &[1, 2]);
@@ -86,8 +78,6 @@ fn mute_all_tabs_mutes_them_and_unmute_all_is_its_way_back(cx: &mut TestAppConte
     assert_eq!(host.muted.take(), [(1, false)]);
 }
 
-/// Enter Full Screen, found by "toggle" too, reads Exit Full Screen in full screen, and both do
-/// what View's item does.
 #[gpui::test]
 fn enter_full_screen_reads_exit_in_full_screen(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, &[1]);
@@ -101,8 +91,6 @@ fn enter_full_screen_reads_exit_in_full_screen(cx: &mut TestAppContext) {
     assert_eq!(listed(cx, "full screen", &full), ["Exit Full Screen"]);
 }
 
-/// Exit is View › Exit's: listed only in full screen, with ⎋'s key, and it takes the window out,
-/// a page full screen with it, as Exit Full Screen does.
 #[gpui::test]
 fn exit_leaves_full_screen_and_shows_escape(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, &[1]);
@@ -121,8 +109,6 @@ fn exit_leaves_full_screen_and_shows_escape(cx: &mut TestAppContext) {
     assert!(host.take().contains(&"toggle full screen".to_owned()));
 }
 
-/// New Profile is listed while the Space shown is empty, as the menus' is, and asks for the new
-/// profile's name in ilo's dialog first.
 #[gpui::test]
 fn new_profile_asks_its_name_in_an_empty_space(cx: &mut TestAppContext) {
     let profile = [Command::ChangeProfile(None)];
@@ -143,7 +129,6 @@ fn new_profile_asks_its_name_in_an_empty_space(cx: &mut TestAppContext) {
     );
 }
 
-/// Whether File › Reopen Closed Tab is dimmed in the menus the window gave the menu bar last.
 fn reopen_dimmed(host: &Recorder) -> bool {
     let bar = host.menu_bar.borrow().clone();
     let file = crate::menu_bar_items::menus(&bar, None, None, false, true)
@@ -166,7 +151,6 @@ fn reopen_dimmed(host: &Recorder) -> bool {
 
 const REOPEN: [Command; 1] = [Command::ReopenClosedTab];
 
-/// With a tab or window the core can bring back, File › Reopen Closed Tab takes a click (#4408).
 #[gpui::test]
 fn reopen_closed_tab_is_in_file_while_something_is_closed(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, &[1]);
@@ -174,8 +158,6 @@ fn reopen_closed_tab_is_in_file_while_something_is_closed(cx: &mut TestAppContex
     assert!(!reopen_dimmed(&host), "dimmed with a tab to reopen");
 }
 
-/// With nothing closed, File keeps Reopen Closed Tab, dimmed, until there's something it would
-/// bring back, here a task the user dismissed (#4408).
 #[gpui::test]
 fn reopen_closed_tab_is_dimmed_in_file_while_nothing_is(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, &[1]);
@@ -189,16 +171,12 @@ fn reopen_closed_tab_is_dimmed_in_file_while_nothing_is(cx: &mut TestAppContext)
     );
 }
 
-/// The command bar lists Reopen Closed Tab while ⇧⌘T would bring something back (#4408).
 #[gpui::test]
 fn reopen_closed_tab_is_listed_while_something_is_closed(cx: &mut TestAppContext) {
-    // Held, as the bar finds the window by a weak handle.
     let (_shell, _) = window(cx, &[1]);
     assert_eq!(listed(cx, "reopen", &REOPEN).len(), 1);
 }
 
-/// With nothing to bring back the bar leaves the row out entirely, not dimmed, and lists it again
-/// once there is (#4408).
 #[gpui::test]
 fn reopen_closed_tab_leaves_the_bar_while_nothing_is_closed(cx: &mut TestAppContext) {
     let (_shell, host) = window(cx, &[1]);

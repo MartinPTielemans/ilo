@@ -22,32 +22,27 @@ struct Asked {
   PageDialog::Answered answered;
 };
 
-// The dialogs, in the order Chrome asked them.
 std::vector<Asked>& Dialogs() {
   static base::NoDestructor<std::vector<Asked>> dialogs;
   return *dialogs;
 }
 
-// The dialog each tab last told the app it asks.
 std::map<bc_id, bc_id>& Told() {
   static base::NoDestructor<std::map<bc_id, bc_id>> told;
   return *told;
 }
 
-}  // namespace
+}
 
-// static
 bc_id PageDialog::Ask(bc_id tab, Words words, Answered answered) {
   const bc_id id = NewId();
   const int kind = words.kind;
   Dialogs().push_back(Asked{id, tab, std::move(words), std::move(answered)});
   Changed(tab);
-  // After the report is posted, so the app hears of the dialog before the job's answer.
   AgentPage::DialogShown(tab, kind);
   return id;
 }
 
-// static
 void PageDialog::Withdraw(bc_id dialog) {
   std::vector<Asked>& dialogs = Dialogs();
   auto found = std::ranges::find(dialogs, dialog, &Asked::id);
@@ -59,7 +54,6 @@ void PageDialog::Withdraw(bc_id dialog) {
   Changed(tab);
 }
 
-// static
 void PageDialog::Answer(bc_id tab, bc_id dialog, Reply reply) {
   std::vector<Asked>& dialogs = Dialogs();
   auto found = std::ranges::find(dialogs, dialog, &Asked::id);
@@ -69,23 +63,19 @@ void PageDialog::Answer(bc_id tab, bc_id dialog, Reply reply) {
   Answered answered = std::move(found->answered);
   dialogs.erase(found);
   Changed(tab);
-  // Posted: the page goes on inside the call, and can ask again or close its tab.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(std::move(answered), std::move(reply)));
 }
 
-// static
 bool PageDialog::Up(bc_id tab) {
   return std::ranges::contains(Dialogs(), tab, &Asked::tab);
 }
 
-// static
 void PageDialog::Changed(bc_id tab) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&PageDialog::Report, tab));
 }
 
-// static
 void PageDialog::Report(bc_id tab) {
   const auto first = std::ranges::find(Dialogs(), tab, &Asked::tab);
   const Asked* asked = first == Dialogs().end() ? nullptr : &*first;
@@ -116,4 +106,4 @@ void PageDialog::Report(bc_id tab) {
   Host().tab_dialog(Host().context, tab, &dialog);
 }
 
-}  // namespace browser_core
+}

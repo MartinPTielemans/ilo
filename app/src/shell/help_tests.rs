@@ -1,7 +1,3 @@
-//! The Help menu's pages and its report of a problem, on a host that records what the shell asks
-//! of it: each opens in a tab with no page needed, and the report and the build's details carry
-//! the version and system.
-
 use std::rc::Rc;
 
 use gpui::{AppContext, Entity, TestAppContext};
@@ -9,7 +5,6 @@ use gpui::{AppContext, Entity, TestAppContext};
 use crate::build_info::{self, BuildInfo};
 use crate::shell::{Command, Folders, Shell, recorder::Recorder};
 
-/// A window with one Space and no tab shown, as a new window is.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let shell = cx.new(|cx| Shell::new(host.clone(), cx));
@@ -29,8 +24,6 @@ fn window(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>) {
     (shell, host)
 }
 
-/// Help Center, What's New and Privacy Policy open the site's pages, from a window with no page
-/// too.
 #[gpui::test]
 fn help_center_whats_new_and_privacy_open_the_sites_pages(cx: &mut TestAppContext) {
     let (shell, host) = window(cx);
@@ -49,8 +42,6 @@ fn help_center_whats_new_and_privacy_open_the_sites_pages(cx: &mut TestAppContex
     assert!(pages.iter().all(|page| page.starts_with("https://")));
 }
 
-/// Report a Problem… opens a new issue on the bug report form with the build's details filled
-/// in, and sends nothing itself. Copy Build Info copies the same details and says so.
 #[gpui::test]
 fn report_a_problem_fills_the_issue_with_the_builds_details(cx: &mut TestAppContext) {
     let (shell, host) = window(cx);
@@ -70,8 +61,6 @@ fn report_a_problem_fills_the_issue_with_the_builds_details(cx: &mut TestAppCont
     assert_eq!(host.toasts.take(), ["Copied Build Info"]);
 }
 
-/// Check for Updates… is in the command bar, where Linux has no menu bar to show it, only in a
-/// build that updates itself, and asks the browser's updater.
 #[gpui::test]
 fn check_for_updates_is_in_the_bar_of_a_build_that_updates(cx: &mut TestAppContext) {
     let (shell, host) = window(cx);
@@ -92,8 +81,6 @@ fn check_for_updates_is_in_the_bar_of_a_build_that_updates(cx: &mut TestAppConte
     assert_eq!(host.checked_for_updates.get(), 1);
 }
 
-/// Once an update is ready, the command bar lists Check for Updates… as Restart to Update, and
-/// lists it once, as it does a toggle's row; it's Check for Updates… again for a dev build.
 #[gpui::test]
 fn check_for_updates_reads_restart_to_update_once_one_is_ready(cx: &mut TestAppContext) {
     use crate::shell::commands::{ShellHandle, bar_commands};

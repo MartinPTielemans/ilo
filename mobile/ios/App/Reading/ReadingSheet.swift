@@ -1,8 +1,6 @@
 import SwiftUI
 import Translation
 
-/// Everything of reading that lies over the browser: the summary's sheet and the Reader. It also
-/// follows the page on screen, so its article is read once when it has loaded.
 struct ReadingLayer: View {
   @Environment(Browser.self) private var browser
   @Environment(Reading.self) private var reading
@@ -11,7 +9,6 @@ struct ReadingLayer: View {
     var tab: String?
     var url: URL?
     var loading: Bool
-    /// WebKit's count of the tab's loads: a reload may leave all the rest as it was.
     var loads: Int
   }
 
@@ -26,12 +23,10 @@ struct ReadingLayer: View {
     .task(id: Page(tab: tab?.id, url: tab?.url, loading: tab?.isLoading ?? true, loads: reading.loads)) {
       await reading.watch(tab)
     }
-    // The system's translator, for as long as the page is shown translated.
     .translationTask(reading.translation?.configuration, action: Translating.action(reading, tab))
   }
 }
 
-/// The reading actions in the page's action sheet, each there only when the page has a use for it.
 struct ReadingRows: View {
   let tab: WebTab
 
@@ -86,9 +81,6 @@ struct ReadingRows: View {
   }
 }
 
-/// The summary and the questions after it, in a sheet from the foot of the screen: what's read
-/// above, the field to ask with at its foot. A tap on a point puts the sheet down to a strip and
-/// shows the page at the passage the point came from.
 struct ReadingSheet: View {
   @Environment(Reading.self) private var reading
   @Environment(\.palette) private var palette
@@ -132,7 +124,6 @@ struct ReadingSheet: View {
           .padding(.bottom, Bar.gap)
           .frame(maxWidth: Column.widest)
           .foregroundStyle(palette.text)
-          // Long text over a page reads worse through clear glass than on a ground of its own.
           .sheetGround(.solid, shadow: talk.lowered ? palette.shadow : .clear)
           .offset(y: pull > 0 ? pull : Motion.resist(pull))
           .transition(.move(edge: .bottom))
@@ -152,7 +143,6 @@ struct ReadingSheet: View {
     }
   }
 
-  /// What the model wrote, the newest at the foot, nearest the thumb.
   private func written(_ talk: Reading.Talk, most: CGFloat) -> some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -228,7 +218,6 @@ struct ReadingSheet: View {
         check(Point(id: 0, text: answer.text, block: answer.block))
       }
     } else {
-      // The page's silence is said the same way every time, whatever the model made of it.
       note("The page doesn't say.")
     }
   }
@@ -242,7 +231,6 @@ struct ReadingSheet: View {
       .padding(.vertical, 8)
   }
 
-  /// The field to ask with, where the thumb is. While the model writes, its button stops it.
   private func foot(_ talk: Reading.Talk) -> some View {
     HStack(spacing: 6) {
       TextField("", text: $question, prompt: Text("Ask about this page").foregroundStyle(palette.soft), axis: .vertical)
@@ -252,7 +240,6 @@ struct ReadingSheet: View {
         .tint(palette.accent)
         .submitLabel(.send)
         .onChange(of: question) {
-          // Return sends: a question is one line.
           if question.contains("\n") {
             question = question.replacingOccurrences(of: "\n", with: "")
             send()
@@ -288,7 +275,6 @@ struct ReadingSheet: View {
     .animation(Motion.quick, value: talk.isWorking)
   }
 
-  /// The sheet put down: the point being checked, and the way back up.
   private func strip(_ talk: Reading.Talk) -> some View {
     HStack(spacing: 4) {
       Button {
@@ -339,7 +325,6 @@ struct ReadingSheet: View {
   }
 }
 
-/// A point of the summary, or an answer. One the model tied to a real passage is a button to it.
 private struct PointRow: View {
   let text: String
   let linked: Bool
@@ -379,8 +364,6 @@ private struct PointRow: View {
   }
 }
 
-/// What the model is doing, said plainly: which part it's reading, with how far along when
-/// that's known.
 private struct Progress: View {
   let label: String
   let done: Double?

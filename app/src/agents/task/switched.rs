@@ -1,22 +1,10 @@
-//! A thread moved to another model, assistant or account mid-thread (#4465): the next message
-//! runs on the new one, handed the conversation so far. Into ilo's own loop it goes as the
-//! loop's own items; onto a program, as one first message built from them by a fixed template,
-//! with no model call. Either way it's built from what the thread keeps (`Turns::kept`), so a
-//! held page's words, which never reach a kept file, never reach the new assistant either.
-
 use super::super::kept::log::Record;
 use super::super::model::{Item, Part};
 use super::{Agents, Road, Task, Who, first_message, with_added};
 
-/// The most of a template, in bytes: about a quarter of the smallest window a program runs in,
-/// so the thread has room to go on.
 const TEMPLATE_MOST: usize = 200_000;
 
 impl Agents {
-    /// Before the first message after a switch: the run on the old model ends (`reply_way`), and
-    /// a thread moved off a program into the loop holds its conversation so far as the loop's
-    /// items, for its next run to go on from. Onto a program, the items it holds stay for that
-    /// run's first message (`first_again`).
     pub(super) fn take_switch(&mut self, agent: &str) {
         let items = match self.task(agent) {
             Some(task) => carried(task, self.kept_log(task).unwrap_or_default()),
@@ -33,11 +21,6 @@ impl Agents {
         }
     }
 
-    /// The first message of a program's run that can't go on with a conversation it kept: the
-    /// one the loop held before a switch, or the one a run before left in its kept log, then
-    /// `text`; else the conversation so far (`conversation`), as before any switch.
-    /// `last`, where given, is the user's message as its assistant is given it now, which the
-    /// conversation ends on in full, the tabs it handed too (`conversation_to`).
     pub(super) fn first_again(&self, task: &Task, text: &str, last: Option<&str>) -> String {
         let program = matches!(task.road, Some(Road::Program(_)));
         let log = self.kept_log(task).unwrap_or_default();
@@ -45,7 +28,6 @@ impl Agents {
             Some(items) if program => template(items, text),
             _ if program && !log.is_empty() => {
                 let mut items = carried(task, log);
-                // The reply is the template's own last line.
                 if matches!(items.last(), Some(Item::User(_))) {
                     items.pop();
                 }
@@ -56,9 +38,6 @@ impl Agents {
     }
 }
 
-/// What `task` said so far as the loop's items: what its kept log drew of a run before, then
-/// what was asked and each message since, the user's as theirs and the rest as the model's. A
-/// message the user just sent is left for its run to send.
 fn carried(task: &Task, log: &[Record]) -> Vec<Item> {
     let user = |text: &str| Item::User(vec![Part::Text(text.to_string())]);
     let mut items: Vec<Item> = (log.iter())
@@ -83,9 +62,6 @@ fn carried(task: &Task, log: &[Record]) -> Vec<Item> {
     items
 }
 
-/// The first message a program is handed for a thread it takes over: each item whole, oldest
-/// first, as many of the newest as fit `TEMPLATE_MOST`, saying how many older ones it left out,
-/// then the user's message. Fixed words, no model call.
 pub(super) fn template(items: &[Item], text: &str) -> String {
     let lines: Vec<String> = items.iter().filter_map(line).collect();
     let mut kept = 0;
@@ -117,7 +93,6 @@ pub(super) fn template(items: &[Item], text: &str) -> String {
     first
 }
 
-/// An item as the template says it, none for reasoning, which is its own maker's alone.
 fn line(item: &Item) -> Option<String> {
     let parts = |parts: &[Part]| -> String {
         let said: Vec<&str> = (parts.iter())
@@ -152,8 +127,6 @@ mod tests {
         Item::Said(text.into())
     }
 
-    /// The template keeps each entry whole, the newest that fit, says how many it left out, and
-    /// ends with the user's message.
     #[test]
     fn the_template_keeps_the_newest_whole_entries_that_fit_and_counts_the_rest() {
         let long = "x".repeat(TEMPLATE_MOST / 2);

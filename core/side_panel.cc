@@ -36,8 +36,6 @@ namespace browser_core {
 
 namespace {
 
-// On a side panel's view once its page has been asked to load. A view cached and shown again keeps
-// its page, and asking again would load it again.
 DEFINE_UI_CLASS_PROPERTY_KEY(bool, kPageStarted, false)
 
 content::WebContents* PageOf(views::View* view) {
@@ -45,9 +43,8 @@ content::WebContents* PageOf(views::View* view) {
   return web_view ? web_view->web_contents() : nullptr;
 }
 
-}  // namespace
+}
 
-// static
 SidePanel* SidePanel::From(BrowserWindowInterface* browser) {
   return static_cast<SidePanel*>(SidePanelUI::From(browser));
 }
@@ -59,12 +56,10 @@ SidePanel::SidePanel(BrowserWindowInterface* browser)
           SidePanelRegistry::From(browser))) {}
 
 SidePanel::~SidePanel() {
-  // As the Browser goes, so its tabs may be gone: no entry hears it hide, but the view going tells
-  // the extension its panel closed.
   Observe(nullptr);
   SetCurrentKey(std::nullopt);
   view_.reset();
-  SidePanelRegistry::From(browser())->ClearCachedEntryViews(/*include_active_entry=*/true);
+  SidePanelRegistry::From(browser())->ClearCachedEntryViews(true);
   extensions_.reset();
 }
 
@@ -102,8 +97,6 @@ void SidePanel::Close(SidePanelEntryHideReason reason, bool suppress_animations)
   if (entry) {
     entry->OnEntryWillHide(reason);
   }
-  // As Chrome's window does once its panel has hidden: the key first, so the entry hearing it
-  // hid can't close it again.
   SetCurrentKey(std::nullopt);
   Observe(nullptr);
   if (entry) {
@@ -113,7 +106,6 @@ void SidePanel::Close(SidePanelEntryHideReason reason, bool suppress_animations)
     contextual->ResetActiveEntry();
   }
   SidePanelRegistry::From(browser())->ResetActiveEntry();
-  // The views of panels still active in other tabs stay, for when those tabs show again.
   SidePanelRegistry::From(browser())->ClearCachedEntryViews();
   for (tabs::TabInterface* tab : *browser()->GetTabStripModel()) {
     if (SidePanelRegistry* registry = SidePanelRegistry::From(tab)) {
@@ -130,7 +122,7 @@ void SidePanel::Toggle(SidePanelEntryKey key, SidePanelOpenTrigger open_trigger)
     return;
   }
   if (std::optional<UniqueKey> unique_key = GetUniqueKeyForKey(key)) {
-    Show(*unique_key, open_trigger, /*suppress_animations=*/false);
+    Show(*unique_key, open_trigger, false);
   }
 }
 
@@ -182,8 +174,6 @@ void SidePanel::PopulateSidePanel(bool suppress_animations,
     previous->CacheView(std::move(view_));
   }
   view_ = std::move(view);
-  // Never in a widget, so key events reach the window's focus manager through this, as WebUI's
-  // browser window does for its panel.
   view_->SetProperty(views::kDetachedViewFocusManagerKey, window->widget()->GetFocusManager());
   if (GetActiveContextualRegistry()) {
     GetActiveContextualRegistry()->ResetActiveEntry();
@@ -192,7 +182,6 @@ void SidePanel::PopulateSidePanel(bool suppress_animations,
 
   content::WebContents* page = contents();
   Observe(page);
-  // A view in a widget starts its page as it's attached; this one never is.
   if (page && !view_->GetProperty(kPageStarted)) {
     view_->SetProperty(kPageStarted, true);
     if (extensions::ExtensionHost* host =
@@ -216,11 +205,8 @@ void SidePanel::PopulateSidePanel(bool suppress_animations,
             .AsImageSkia(),
         this);
   }
-  // In the window before the entry hears it shows, as it gives its page the keyboard then.
   Changed();
   if (tab_changed) {
-    // Chrome's window gives the keyboard back to the tab after a tab switch; this one leaves it
-    // where it was, for the window to give the tab shown.
     platform::KeepKeyboard(window->widget(), base::BindOnce(&SidePanelEntry::OnEntryShown,
                                                             base::Unretained(entry)));
   } else {
@@ -234,26 +220,23 @@ void SidePanel::PopulateSidePanel(bool suppress_animations,
 
 void SidePanel::MaybeShowEntryOnTabStripModelChanged(SidePanelRegistry* old_contextual_registry,
                                                      SidePanelRegistry* new_contextual_registry) {
-  // As Chrome's window: the new tab's panel, else the panel shown if it's for every tab, else
-  // none.
   if (IsSidePanelShowing()) {
     if (std::optional<UniqueKey> unique_key = GetNewActiveKeyOnTabChanged()) {
-      Show(*unique_key, SidePanelOpenTrigger::kTabChanged, /*suppress_animations=*/true);
+      Show(*unique_key, SidePanelOpenTrigger::kTabChanged, true);
       return;
     }
-    // The old tab's panel keeps its page, for when that tab shows again.
     std::optional<SidePanelEntry*> active =
         old_contextual_registry ? old_contextual_registry->GetActiveEntry() : std::nullopt;
     if (active && current_key()->tab_handle && (*active)->key() == current_key()->key && view_) {
       Observe(nullptr);
       (*active)->CacheView(std::move(view_));
     }
-    Close(SidePanelEntryHideReason::kBackgrounded, /*suppress_animations=*/true);
+    Close(SidePanelEntryHideReason::kBackgrounded, true);
   } else if (std::optional<SidePanelEntry*> active =
                  new_contextual_registry ? new_contextual_registry->GetActiveEntry()
                                          : std::nullopt) {
     Show({browser()->GetActiveTabInterface()->GetHandle(), (*active)->key()},
-         SidePanelOpenTrigger::kTabChanged, /*suppress_animations=*/true);
+         SidePanelOpenTrigger::kTabChanged, true);
   }
 }
 
@@ -275,4 +258,4 @@ void SidePanel::Changed() {
   }
 }
 
-}  // namespace browser_core
+}

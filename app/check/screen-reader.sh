@@ -1,27 +1,4 @@
 # check.sh runs this at 305, only when named.
-# What NVDA says as a screen-reader user moves through ilo on Windows, from a new profile's first
-# launch (#3151): the onboarding, Tab and ⇧Tab, the arrows, ⌃T and typing in the command bar, and a
-# page's own content. NVDA follows the keyboard's focus, as JAWS and Narrator do, so it says what
-# Windows tells it took the focus. It writes each thing it would say to its log, with the key it
-# heard before, so the run's record, screen-reader-speech.txt, is what each key made NVDA say, and
-# screen-reader-focus.txt is what UI Automation and the window manager had focused after it. It
-# judges the onboarding, the sidebar and the command bar: each step, each Tab through one, Tab
-# from the window in an empty Space, F6 from the page and the arrows down the rows have NVDA say
-# something, with UI Automation's focus off GPUI's unnamed root and, in the sidebar, on the ringed
-# row; Tab in the page ⌃T's ↩ loads has the page's focus on its first control; ↓ in the bar has
-# it say the suggestion selected and where it stands, ⇧Tab from a page's first control and Tab
-# past its last ring the tab shown's row, Tab and ⇧Tab from the ring go straight into the page,
-# with its focus back on its first and last control, and have NVDA say the page, and the Library's
-# key has it on the Library's search field, where ↓ has it say the row ringed and where it stands
-# and Tab has it on the Library's sections. ⇧Tab goes round the page's stops backwards, and
-# escape or F6 from the ring gives the page the keyboard, read as the page (#4030). An agent's
-# change ilo refuses has it say the task needs the user, and Focus Agent Question's key, with the
-# task's conversation shown, the first button of ilo's line (#4086, #4244). Elsewhere it records,
-# a Board's cards among them: read as the keyboard reaches them, moved and deleted, and what the
-# ring on a task's header made it say.
-# NVDA's portable copy (GPL) is fetched from NV Access' release on GitHub, its checksum pinned, into
-# the hosted runner's temporary folder, and never installed: with NVDA_DIR naming a portable copy,
-# the run uses that instead. Off a hosted Windows runner, and without NVDA_DIR, it skips.
 
 nvda_version=2026.3.1
 nvda_sha256=6f80a5b0ca720a7d0d314b5be212f37388bbe81a1107ac3298c1821a1cd3f052
@@ -38,7 +15,6 @@ if [ -z "$nvda_dir" ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
       "https://github.com/nvaccess/nvda/releases/download/release-$nvda_version/nvda_$nvda_version.exe" ||
       fail "NVDA $nvda_version didn't download"
     echo "$nvda_sha256  $launcher" | sha256sum -c --quiet - || fail "NVDA's launcher isn't the one pinned"
-    # The launcher unpacks itself and makes the copy, waited for by PowerShell, as it detaches.
     powershell -NoProfile -Command "Start-Process -Wait -FilePath '$(cygpath -w "$launcher")' \
       -ArgumentList '--create-portable-silent','--portable-path=$(cygpath -w "$nvda_dir")'" ||
       fail "NVDA's launcher didn't make a portable copy"
@@ -50,7 +26,6 @@ if [ -z "$nvda_dir" ]; then
   return 0
 fi
 
-# NVDA's settings: speech to its log only, through its silent synthesizer, nothing asked at start.
 nvda_config="$out/nvda-config"
 mkdir -p "$nvda_config"
 cat > "$nvda_config/nvda.ini" << 'INI'
@@ -66,25 +41,20 @@ cat > "$nvda_config/nvda.ini" << 'INI'
 INI
 nvda_log="$out/screen-reader-nvda.log"
 rm -f "$nvda_log"
-# Input/output, 12, logs each key NVDA hears and each thing it says. Its paths are absolute, as
-# NVDA starts in its own folder.
 "$nvda_dir/nvda.exe" -m --disable-addons -l 12 -c "$(cygpath -aw "$nvda_config")" \
   -f "$(cygpath -aw "$nvda_log")" &
 for _ in $(seq 300); do
   grep -q 'NVDA initialized' "$nvda_log" 2> /dev/null && break
   sleep 0.1
 done
-# Without its own log, NVDA's default one, in the temporary folder, says why.
 grep -q 'NVDA initialized' "$nvda_log" 2> /dev/null ||
   fail "NVDA didn't start: $(tail -5 "$nvda_log" "$(cygpath -u "${TEMP:-/tmp}")/nvda.log" 2> /dev/null)"
-# Once, from the run's end or from the cleanup after a failure the run judged.
 nvda_on=1
 nvda_quit() {
   [ -n "$nvda_on" ] || return 0
   nvda_on=
   "$nvda_dir/nvda.exe" -q > /dev/null 2>&1 || true
 }
-# The focus-event record's own process, from focus_events_start, stopped by its PID.
 events="$out/screen-reader-events.txt"
 recorder=
 bridge_pid=
@@ -98,12 +68,9 @@ screen_reader_undo() {
 run_undo=screen_reader_undo
 
 speech="$out/screen-reader-speech.txt"
-# Not $focus, which send sets.
 focus_file="$out/screen-reader-focus.txt"
 : > "$speech"
 : > "$focus_file"
-# What has focus by UI Automation, by the window manager and by MSAA, after step $1, and in the
-# page, MSAA's focus in Chromium's tree, which UI Automation doesn't reach.
 focused() {
   echo "== $1" >> "$focus_file"
   python3 -I - "$(cat "/proc/$pid/winpid")" >> "$focus_file" 2>&1 << 'PYTHON' || true
@@ -197,10 +164,6 @@ except Exception as error:
     print("MSAA page focus: none,", error)
 PYTHON
 }
-# Waits up to 5 s for NVDA to say something after the key or launch it last heard, so the next
-# step's key comes after what this one made it say. While $judging is set, as on the onboarding's
-# steps and Tab through them (#3151), silence fails, and so does UI Automation's focus left on
-# GPUI's unnamed root, where a reader has nothing to say.
 heard=0
 judging=
 spoken() {
@@ -219,19 +182,14 @@ spoken() {
   fi
   heard=$(wc -l < "$nvda_log")
 }
-# The sidebar's row called $1 has UI Automation's focus after $2, as GPUI's tree names it.
 on_row() {
   tail -n 4 "$focus_file" | grep -q "^UI Automation focus: [A-Za-z ]* \"$1\", framework AccessKit" ||
     fail "UI Automation's focus isn't on the sidebar's $1 row after $2: $focus_file"
 }
-# The page's own focus, MSAA's in Chromium's tree, is on its control named $1 with MSAA's role $2
-# after $3: that's the control the page's keyboard is on and the one NVDA hears the focus is on.
-# UI Automation's focus can't say, as it stops at Chromium's window.
 page_focus() {
   tail -n 4 "$focus_file" | grep -q "^MSAA page focus: \"$1\", role $2\$" ||
     fail "The page's focus isn't on its $1 after $3: $focus_file"
 }
-# NVDA says something matching $2 within 5 s of the log's line $1, or the run fails as $3 says.
 says() {
   for _ in $(seq 50); do
     tail -n "+$(($1 + 1))" "$nvda_log" | grep -q "^Speaking .*$2" && return 0
@@ -239,10 +197,6 @@ says() {
   done
   fail "$3: $nvda_log"
 }
-# Whether NVDA says $2 within 5 s of the log's line $1, counted in $back_said and never a fail. Back
-# onto the control the page last had, NVDA says it only when the control's focus event reaches it
-# in a cycle after the page's own (#3396). It keeps one focus event a cycle, the latest, and on a
-# document entered from outside it ignores one for the control focused there last, by design.
 back_said=0
 says_maybe() {
   for _ in $(seq 50); do
@@ -253,10 +207,6 @@ says_maybe() {
     sleep 0.1
   done
 }
-# Records each focus event ilo's process raises, as NVDA hears them, one line each in $events, with
-# the window it names and whether that's a top-level one. Only what the event says, without asking
-# ilo for the object: a reader's question into ilo on every event would shift NVDA's timing, which
-# #3396's steps are sensitive to.
 focus_events_start() {
   : > "$events"
   python3 -I -u - "$(cat "/proc/$pid/winpid")" >> "$events" 2>&1 << 'PYTHON' &
@@ -296,16 +246,11 @@ PYTHON
   done
   fail "the focus-event record didn't start: $events"
 }
-# No focus event since line $1 of $events named ilo's browser window itself, its top-level
-# Chromium window, after $2: the way into the page went straight to the page's own window. Before
-# #3411 the window took the focus first on nearly every return from the ring, and NVDA, busy with
-# its event, merged the page's own two and dropped the control's (#3396).
 straight_in() {
   if tail -n "+$(($1 + 1))" "$events" | grep -q ' focus top Chrome_WidgetWin_1 '; then
     fail "ilo's browser window took the focus on the way into the page after $2: $events"
   fi
 }
-# A key the driver sends as a hand's, as NVDA hears it.
 press() {
   heard=$(wc -l < "$nvda_log")
   send key "$@"
@@ -315,14 +260,12 @@ press() {
 log="$out/screen-reader.log"
 step=0
 rm -f "$saved" "$profile_dir/Account"
-# An agent of the run's own, whose change ilo refuses with a line (#4086), and a page for its tab.
 serve
 printf '%s' '<title>agent</title>' > "$out/site/agent.html"
 agent_token=$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')
 printf '{"on":true,"agents":[{"client":"mcp-client","token":"%s","name":"%s"}]}' "$agent_token" "$product" \
   > "$profile_dir/Agents"
 chmod 600 "$profile_dir/Agents"
-# An empty home for the import step, as a new user's may be, and never the runner's own browsers.
 mkdir -p "$out/screen-reader-home"
 BROWSER_IMPORT_HOME=$(cygpath -aw "$out/screen-reader-home") BROWSER_DRIVE=1 BROWSER_ONBOARDING=light \
   "$browser" < "$out/drive" > "$log" 2>&1 &
@@ -330,9 +273,6 @@ pid=$!
 exec 3> "$out/drive"
 await '^browser: onboarding started$' || fail "the onboarding didn't start"
 judging=1
-# On through the card's steps, each left the way that takes nothing it offers (pass_step), each
-# one's speech recorded as it comes. Your first Space (4), which every run shows, rests on its
-# swatches, where ⇥ goes on to Back and Next and ⇧⇥ back as far, so its ↩ is still Next's.
 for at in $(onboarding_steps); do
   step_settled "$at" "the onboarding's step $at didn't draw"
   spoken "step $at"
@@ -341,7 +281,6 @@ for at in $(onboarding_steps); do
     press tab
     press tab shift
     press tab shift
-    # An arrow on the swatches picks one, which may have nothing new to say.
     judging=
     press right
     judging=1
@@ -357,15 +296,10 @@ spoken "command bar after the onboarding"
 heard=$(wc -l < "$nvda_log")
 send type exa
 spoken "typed exa"
-# ↓ selects the next suggestion while the field keeps the keyboard, and the bar's live region says
-# it and where it stands, "…, 2 of 3" (#3236): the second, as the typed letters' late words name
-# the first.
 at=$(wc -l < "$nvda_log")
 press down
 says "$at" ", 2 of [0-9]*'" "NVDA didn't say the suggestion ↓ selected in the command bar"
 press escape
-# The Space the onboarding leaves has no tabs, and Tab rings New Tab's row, read as a button by
-# its name, where it said nothing before (#3151).
 judging=1
 press tab
 on_row "New Tab" tab
@@ -375,19 +309,13 @@ press tab shift
 press down
 press down
 press up
-# ⌃T as the driver names it, the Mac's ⌘.
 press t cmd
 heard=$(wc -l < "$nvda_log")
-# A # would end the page's markup and begin its fragment, so the link's is %23.
 send type 'data:text/html,<title>Reading</title><h1>Heading</h1><p>Text<a%20href=%23a>Link</a><button>Button</button>'
 spoken "typed a page's address"
 press return
 expect '^browser: loaded' "the page didn't load"
 spoken "the page loaded"
-# ⌃T's ↩ gives the page it loads the keyboard (#3239), so Tab puts the page's focus on its first
-# control, the link, and ⇧Tab from the link rings the tab shown's row, read by its name (#3237).
-# Whether NVDA says the link is a note, not judged: no count of it is yet clean enough to hold
-# main to.
 at=$(wc -l < "$nvda_log")
 press tab
 page_focus Link 30 "Tab in the page ⌃T's ↩ loaded"
@@ -402,7 +330,6 @@ press tab
 press down
 press down
 press tab shift
-# The same keys with the page holding the keyboard, given it by a click as a sighted user's is.
 heard=$(wc -l < "$nvda_log")
 send click $page_point
 spoken "a click on the page"
@@ -411,12 +338,6 @@ press tab
 press down
 press down
 press tab shift
-# ⇧Tab again, from the page's first control, the link, rings the tab shown's row, read by its
-# name, and Tab from the ring goes straight into the page with its focus back on the link; Tab past
-# the last control, the button, rings the row again, and ⇧Tab from it goes straight in with the
-# page's focus back on the button (#3220). Each time NVDA says the page. Whether it says the control
-# too is noted, not judged: back onto the control the page left from, NVDA drops it at times, in
-# Chrome too, as its own rules say (#3396). When it does say a control, it's that one.
 focus_events_start
 judging=1
 press tab shift
@@ -447,8 +368,6 @@ if tail -n "+$((at + 1))" "$nvda_log" | grep -q "^Speaking .*'Link', 'link'"; th
 fi
 press tab
 on_row Reading "Tab from where ⇧Tab from the ring left the keyboard, the page's last control"
-# ⇧Tab walks the same stops as Tab, backwards: from the ring the button, the link, then the ring
-# again (#4030).
 press tab shift
 page_focus Button 43 "⇧Tab from the ring, going round backwards"
 press tab shift
@@ -459,9 +378,6 @@ judging=
 kill "$recorder" 2> /dev/null || true
 recorder=
 echo "note: NVDA said the control the page's focus came back onto from the ring $back_said of 2 times (#3396)"
-# Out of the page into the sidebar with F6, Focus Sidebar, and along its rows: each is read by its
-# name, with UI Automation's focus on GPUI's node for it, not Chromium's window (#3151). A second
-# tab first, at the top of Today, so ↓ has the first page's row to go to.
 press t cmd
 heard=$(wc -l < "$nvda_log")
 send type 'data:text/html,<title>Second</title><p>Second</p>'
@@ -479,9 +395,6 @@ press down
 on_row Reading down
 press up
 on_row Second up
-# Escape from the ring gives the page the keyboard back, as a click in it does: Windows' focus on
-# Chromium's window, not GPUI's, UI Automation's off the sidebar's rows, and NVDA says the page.
-# F6 again from the ring does the same, as Chrome's F6 comes back round to the page (#4030).
 page_has_keys() {
   tail -n 6 "$focus_file" | grep -q '^focus window: Chrome_WidgetWin_1 ' ||
     fail "$1 didn't give the page's window the focus: $focus_file"
@@ -502,22 +415,16 @@ press f6
 expect '^browser: sidebar keys left by focus-sidebar$' \
   "f6 from the ring didn't leave it for the page, as Chrome's F6 comes back round to the page"
 page_has_keys "f6 from the ring" "$at"
-# Back on the row, where the steps after expect the ring.
 press f6
 on_row Second "f6 back to the ring"
 judging=1
 judging=
-# What the rest of the UI says, not judged yet: a row's menu and Settings.
 press f10 shift
 press down
 press escape
-# F10 from the page rings the footer's menu control, read by its name as a button, as Chrome's F10
-# rings its menu button. ↩ opens ilo's menu on its first item, and F10 from the control gives the
-# page the keyboard back, read as the page (#4030).
 heard=$(wc -l < "$nvda_log")
 send click $page_point
 spoken "a click on the second page before F10"
-# The window before and with the ring, for the PR's record of how it looks.
 ../tools/window-screenshot.sh "$pid" "$out/f10-before.png" || fail "no window to capture"
 judging=1
 at=$(wc -l < "$nvda_log")
@@ -545,21 +452,14 @@ expect '^browser: menu keys left by focus-menu$' "F10 from the menu control didn
 tail -n 6 "$focus_file" | grep -q '^focus window: Chrome_WidgetWin_1 ' ||
   fail "F10 from the menu control didn't give the page's window the focus: $focus_file"
 says "$at" "'Second', 'document'" "NVDA didn't say the page after F10 from the menu control"
-# The Library's key gives its search field, History's here, the keyboard, read by its name, where
-# it said only the window's before (#3238).
 judging=1
 press l cmd shift
 tail -n 4 "$focus_file" | grep -q '^UI Automation focus: [A-Za-z ]* "Search history", framework AccessKit' ||
   fail "UI Automation's focus isn't on the Library's search field after ⇧⌃L: $focus_file"
-# ↓ from the field rings History's first row, this run's pages, and NVDA says it and where it
-# stands, as it says the command bar's selected suggestion, while the field keeps the keyboard.
 before=$heard
 press down
 grep -q '^browser: library row keyed ' "$log" || fail "↓ from History's field rang no row: $log"
 says "$before" ', 1 of [0-9]' "NVDA didn't say History's ringed row and where it stands after ↓"
-# ⇧F10 from the field opens the ringed row's menu, a visited page's, under it on its first item,
-# and escape closes it, leaving the field the keyboard and the ring on the row (#3526). What NVDA
-# says of the menu isn't judged yet.
 judging=
 press f10 shift
 at=$step
@@ -572,8 +472,6 @@ expect '^browser: menu closed$' "escape didn't close History's row's menu"
 tail -n 4 "$focus_file" | grep -q '^UI Automation focus: [A-Za-z ]* "Search history", framework AccessKit' ||
   fail "UI Automation's focus isn't back on the Library's search field after the row's menu: $focus_file"
 none_since '^browser: library rows ring ended$' "$at" || fail "the row's menu ended the ring on History's row"
-# Tab from the field goes on to the Library's other controls, its sections first, which ↓ walks,
-# and ⇧Tab comes back, where Tab went nowhere before (#3238).
 judging=
 press up
 judging=1
@@ -583,7 +481,6 @@ in_library() {
 }
 before=$heard
 press tab
-# Its sections' column has Downloads first and History next (ba7a55490).
 in_library Downloads tab
 says "$before" "'Downloads', 'tab'" "NVDA didn't say the Library's Downloads section after Tab from History's field"
 press down
@@ -593,12 +490,6 @@ press tab shift
 in_library "Search history" "⇧Tab twice"
 judging=
 press escape
-# An agent's change that ilo refuses (#4086, #4244) asks nothing and takes no keyboard. With its
-# conversation not shown, NVDA is told the task needs the user as its sidebar line says it, once,
-# as it comes. ↩ on the ring on the task's row at the sidebar's foot shows the page the change was
-# refused on, over the conversation, and Escape steps back from it to the conversation, where
-# Focus Agent Question's key gives ilo's line the keyboard on its first
-# button, which NVDA says by its label, and Escape gives the keyboard back, pressing nothing.
 await '^browser: agents server on \\\\\.\\pipe\\.*-agents-[0-9a-f]*$' ||
   fail "the saved switch didn't start the agents' server"
 socket=$(grep '^browser: agents server on' "$log" | tail -1 | sed 's/^browser: agents server on //')
@@ -608,7 +499,6 @@ BROWSER_AGENT_TOKEN=$agent_token windows_bridge "$app/mcp-bridge.exe" "$socket" 
   "$out/screen-reader-in" "$out/screen-reader-out" 2>> "$out/screen-reader-bridge.log" &
 bridge_pid=$!
 exec 4> "$out/screen-reader-in" 5< "$out/screen-reader-out"
-# The bridge's next line within 30 s, as overlays' agent_line.
 agent_line() {
   perl -e 'alarm shift; my $line = "";
     while (sysread STDIN, my $byte, 1) { $line .= $byte; last if $byte eq "\n" }
@@ -639,13 +529,10 @@ says "$at" "Needs you" "NVDA didn't say the agent's task needs the user as ilo r
 spoken "the agent's change refused"
 arrival=$(tail -n "+$((at + 1))" "$nvda_log" | grep '^Speaking ' | tr '\n' ' ')
 echo "note: NVDA on the agent's change refused: $arrival"
-# The task's card stands at the top of Today, over the tabs opened before it (task_cards/tests.rs
-# reads the ring's order), and the Library stands in the sidebar's place while it's open.
 if [ "$(grep -c '^browser: library shown$' "$log" || true)" -gt "$(grep -c '^browser: library hidden$' "$log" || true)" ]; then
   press l cmd shift
   expect '^browser: library hidden$' "the Library's key didn't put the Library away"
 fi
-# From the page, as F6 from the ring would give the page the keyboard back.
 heard=$(wc -l < "$nvda_log")
 send click $page_point
 spoken "a click on the page"
@@ -683,7 +570,6 @@ expect '^browser: ilo keys back by escape$' "Escape on ilo's line didn't give th
 sed -n "/^browser: drive $chord: /,\$p" "$log" |
   grep -E '^browser: ilo key pressed |^browser: task page [0-9]* watched$|^browser: task [^ ]* access ' &&
   fail "Focus Agent Question's key or Escape pressed a button of ilo's line"
-# The conversation is put away, so the steps after start from a page as they did.
 press escape
 expect '^browser: task area [0-9]* closed$' "Escape didn't put the agent's task's conversation away"
 exec 4>&-
@@ -691,11 +577,6 @@ for _ in $(seq 100); do kill -0 "$bridge_pid" 2> /dev/null || break; sleep 0.1; 
 bridge_pid=
 exec 5<&-
 rm -f "$out/screen-reader-in" "$out/screen-reader-out"
-# A Board's cards (#3407), not judged yet, last of the steps as the Board stays open. New Board's
-# first note, offered with the page's keyboard, is read as an empty note. A Board whose file holds
-# two notes, opened by its address, is read card by card as Tab reaches each, and moving the second
-# with → and deleting it are said. NVDA's browse mode keeps → for its own reading, as it keeps ⌃C,
-# so a move is said only where a reader passes the arrows to the page.
 at=$(wc -l < "$nvda_log")
 press e ctrl shift
 expect '^browser: new board [0-9a-f]\{32\} tab [0-9]*$' "⌃⇧E made no Board"
@@ -734,8 +615,6 @@ for _ in $(seq 100); do
   grep "^browser: page $read_tab " "$log" | tail -1 | grep -q " loading 0 chrome://board/$notes\$" && break
   sleep 0.1
 done
-# Tab until the page's focus is on the first note, the cards being first in the page, so the note
-# below says whether Tab reached it at all.
 reached=no
 for _ in $(seq 20); do
   at=$(wc -l < "$nvda_log")
@@ -761,7 +640,6 @@ exec 3>&-
 quit
 nvda_quit
 
-# Each step's keys and what NVDA said after them, from its log.
 python3 -I - "$nvda_log" > "$speech" << 'PYTHON'
 import sys
 

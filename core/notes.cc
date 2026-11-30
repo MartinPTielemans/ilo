@@ -15,7 +15,6 @@ namespace {
 
 constexpr char kService[] = "browser_core.notes.service";
 
-// Builds no service: Chrome registers a profile's prefs through its factories.
 class PrefsFactory : public ProfileKeyedServiceFactory {
  public:
   static PrefsFactory* GetInstance() {
@@ -36,7 +35,7 @@ class PrefsFactory : public ProfileKeyedServiceFactory {
   }
 };
 
-}  // namespace
+}
 
 void RegisterProfilePrefs() {
   PrefsFactory::GetInstance();
@@ -50,4 +49,4 @@ void SetService(Profile* profile, const std::string& service) {
   profile->GetPrefs()->SetString(kService, service);
 }
 
-}  // namespace browser_core::notes
+}

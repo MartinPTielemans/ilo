@@ -24,14 +24,10 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/widget/widget.h"
 
-// A page the window shows, with its DevTools when they're docked.
 @interface BrowserCorePane : NSObject
 @property(weak, nonatomic) NSView* page;
 @property(weak, nonatomic) NSView* devtools;
-// The distance from each edge of the window to the page's frame, which it keeps as the window
-// resizes.
 @property(nonatomic) NSEdgeInsets insets;
-// With DevTools docked, where the page goes in its frame, from the frame's top-left.
 @property(nonatomic) NSRect pageInDevTools;
 @end
 
@@ -42,7 +38,6 @@
 @synthesize pageInDevTools = _pageInDevTools;
 @end
 
-// The ring inside the focused page's edge in a split view, over the page. Clicks go through it.
 @interface BrowserCoreFocusRing : NSView
 @end
 
@@ -52,8 +47,6 @@
 }
 @end
 
-// Chromium's occlusion checker, and the flag it keeps on each window, which content doesn't export
-// in a component build.
 @protocol BrowserCoreOcclusionChecker
 + (instancetype)sharedInstance;
 - (void)performOcclusionStateUpdates;
@@ -63,29 +56,18 @@
 - (BOOL)isOccluded;
 @end
 
-// Holds the app's UI view and, over it, the pages shown, left to right, with the focused one's ring
-// in a split view, and an extension's side panel. Flipped, so frames run from the top-left as the
-// core's do.
 @interface BrowserCoreWindowView : NSView
 @property(strong, nonatomic) NSView* uiView;
 @property(copy, nonatomic) NSArray<BrowserCorePane*>* panes;
 @property(nonatomic) NSUInteger focused;
 @property(strong, nonatomic) BrowserCoreFocusRing* ring;
 @property(strong, nonatomic) BrowserCorePane* sidePanel;
-// The views of the pages a switch replaced, kept over the pages it shows until those have drawn,
-// and those pages. A page shown again shows only its background until its first frame, 60 to 230 ms
-// on GitHub's hosted Mac, which over the old page would leave no page in the page area (#1438).
 @property(strong, nonatomic) NSHashTable<NSView*>* leaving;
 @property(strong, nonatomic) NSHashTable<NSView*>* awaited;
-// How many switches have kept pages, so the limit on keeping them ends only the last one's.
 @property(nonatomic) NSUInteger holds;
-// Lets the leaving pages go at the window's next frame once the pages shown have drawn, and what
-// runs then (letLeavingGoAtNextFrame:).
 @property(strong, nonatomic) CADisplayLink* leavingGoes API_AVAILABLE(macos(14.0));
 @property(copy, nonatomic) void (^leavingGone)(void);
-// What the panes are drawn at, about the centre of their frames (ScalePages); 0 is 1.
 @property(nonatomic) double pageScale;
-// Whether the window is a Little ilo one, which has no edge strips (SetLittle).
 @property(nonatomic) BOOL little;
 - (void)layOutPage;
 - (void)scalePages;
@@ -112,12 +94,6 @@
   return YES;
 }
 
-// Through the pages a switch is leaving, as if they had gone: they only stand in for the pages it
-// shows until those draw. The strip along the sidebar's side is the UI's, over a page that reaches
-// it too, in full screen as well (page_edge_strips.h). The app lays each browser window's title bar
-// out on its sidebar's side, right to left for one on the right and left to right otherwise, under
-// an Arabic or Hebrew system too (host.mm's PlaceTitlebarSide), which the core reads as the
-// sidebar's side; a Little ilo window has no strip, as macOS resizes the window itself.
 - (NSView*)hitTest:(NSPoint)point {
   NSPoint local = [self convertPoint:point fromView:self.superview];
   const browser_core::EdgeSides sides = browser_core::SidebarEdge(
@@ -160,11 +136,6 @@
   [self.leaving removeAllObjects];
 }
 
-// Lets the leaving pages go at the window's next frame, then runs |gone|. On the Mac a page's frame
-// counts as presented once the GPU process has committed it, before the window server shows it, so
-// letting go then showed the page under them with only its background for a frame (#4353). Every
-// presentation answer the core can ask for, Chrome's tab-switch timing's included, comes at that
-// commit, so the next frame is the first at which the page is known to be on screen.
 - (void)letLeavingGoAtNextFrame:(void (^)(void))gone {
   [self keepLeaving];
   if (@available(macOS 14, *)) {
@@ -186,8 +157,6 @@
   }
 }
 
-// Stops a release letLeavingGoAtNextFrame: asked for. The display link holds this view until then;
-// a window closed meanwhile stops it, and the limit on keeping pages lets them go.
 - (void)keepLeaving {
   if (@available(macOS 14, *)) {
     [self.leavingGoes invalidate];
@@ -196,8 +165,6 @@
   self.leavingGone = nil;
 }
 
-// After AppKit's pass rather than by autoresizing, which would resize the page twice: resizing the
-// UI view tells the app, which shows the page again at its new frame before AppKit reaches it.
 - (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
   [super resizeSubviewsWithOldSize:oldSize];
   [self layOutPage];
@@ -223,7 +190,6 @@
       continue;
     }
     devtools.frame = frame;
-    // The core places the page again for each new frame, and DevTools once they've laid out at it.
     page.frame = NSIntersectionRect(
         NSOffsetRect(pane.pageInDevTools, NSMinX(frame), NSMinY(frame)), frame);
   }
@@ -236,9 +202,6 @@
   [self scalePages];
 }
 
-// By each view's layer transform, so the pages are never laid out again for it. AppKit keeps each
-// layer's anchor point and which way up it is, so where a transform puts it is measured in this
-// view's layer rather than worked out.
 - (void)scalePages {
   NSMutableArray<CALayer*>* layers = [NSMutableArray array];
   for (BrowserCorePane* pane in self.panes) {
@@ -273,7 +236,6 @@
       const double dx = want.x - CGRectGetMinX(at);
       const double dy = want.y - CGRectGetMinY(at);
       layer.transform = CATransform3DConcat(scaled, CATransform3DMakeTranslation(dx, dy, 0));
-      // A layer upside down to this one moves the other way.
       if (std::abs(CGRectGetMinY(frame(layer)) - want.y) > 0.5) {
         layer.transform = CATransform3DConcat(scaled, CATransform3DMakeTranslation(dx, -dy, 0));
       }
@@ -283,11 +245,7 @@
 }
 @end
 
-// A tile's holder (#4115): clips the page to the tile's rounded frame, and takes no pointer, so a
-// click on the tile is the app's view's under it. The wheel too, unless it takes the wheel.
 @interface BrowserCoreTileView : NSView
-// Whether the wheel over the tile scrolls its page (#4441), as over the tile a thread's page is
-// watched in, rather than a rail of pictures that scrolls.
 @property(nonatomic) BOOL takesWheel;
 @end
 
@@ -299,8 +257,6 @@
 }
 
 - (NSView*)hitTest:(NSPoint)point {
-  // The window asks this of each event it hands to the view under the pointer. A tile's page
-  // takes only the scroll from the wheel (the engine's patch).
   if (self.takesWheel && NSApp.currentEvent.type == NSEventTypeScrollWheel) {
     return [super hitTest:point];
   }
@@ -308,10 +264,6 @@
 }
 @end
 
-// Between a tile and its page: shows the page at its own size, scaled to the tile's width by this
-// view's bounds, as NSScrollView's magnification scales its document. AppKit keeps a view's bounds
-// through its own layout; a transform set on the page's layer, which AppKit owns, showed the page
-// unscaled (#4115).
 @interface BrowserCoreTileScale : NSView
 @end
 
@@ -334,24 +286,16 @@ BrowserCoreWindowView* WindowView(views::Widget* widget) {
   return base::apple::ObjCCastStrict<BrowserCoreWindowView>(ContentView(widget).embeddedView);
 }
 
-// The tile holding |page|, which is in the tile's scale view, if it's in one.
 BrowserCoreTileView* TileOf(NSView* page) {
   return base::apple::ObjCCast<BrowserCoreTileView>(page.superview.superview);
 }
 
-// Shows a page's view, or its DevTools', which Chrome's views host leaves hidden while their tab is
-// in the background, unless |hidden| as its window is out of sight. Hidden, a page never draws, and
-// Chromium drops the keys it doesn't use instead of passing them to the window.
 void Unhide(NSView* view, bool hidden) {
   view.autoresizingMask = NSViewNotSizable;
   view.hidden = hidden;
-  // Clipped by Core Animation, which rounds the compositor's layers under it without redrawing
-  // them.
   view.wantsLayer = YES;
 }
 
-// On the continuous curve the Mac rounds its windows with, so the card's corners, the window's
-// radius less the frame, are concentric with the window's (the app's window-radius-mac token).
 void RoundCorners(NSView* view, double radius, CACornerMask corners) {
   view.layer.cornerCurve = kCACornerCurveContinuous;
   view.layer.cornerRadius = radius;
@@ -359,13 +303,11 @@ void RoundCorners(NSView* view, double radius, CACornerMask corners) {
   view.layer.masksToBounds = radius > 0 && corners;
 }
 
-// The corners of |frame| that |rect|, in it from its top-left, reaches.
 CACornerMask CornersReached(NSView* view, NSRect rect, NSSize frame) {
   const bool left = NSMinX(rect) <= 0;
   const bool right = NSMaxX(rect) >= frame.width;
   const bool top = NSMinY(rect) <= 0;
   const bool bottom = NSMaxY(rect) >= frame.height;
-  // A layer's minimum Y is its view's top if the view is flipped.
   const bool min_y = view.isFlipped ? top : bottom;
   const bool max_y = view.isFlipped ? bottom : top;
   return (left && min_y ? kCALayerMinXMinYCorner : 0) |
@@ -374,12 +316,6 @@ CACornerMask CornersReached(NSView* view, NSRect rect, NSSize frame) {
          (right && max_y ? kCALayerMaxXMaxYCorner : 0);
 }
 
-// Chromium's occlusion checker passes over a window with no Chromium page in it, so a window that
-// comes back from full screen or from behind another while the page is out, or holds only a
-// Safari's-engine page, can stay marked occluded, and a page put in it then never draws or hands
-// back the keys it doesn't use. Chrome's windows always hold a page. Asked again only for a window
-// marked occluded: the checker asks the window server about every window, which takes
-// milliseconds.
 void UpdateOcclusion(NSWindow* window) {
   if (![window respondsToSelector:@selector(isOccluded)] ||
       ![static_cast<id<BrowserCoreOccludedWindow>>(window) isOccluded]) {
@@ -389,23 +325,14 @@ void UpdateOcclusion(NSWindow* window) {
   [[checker sharedInstance] performOcclusionStateUpdates];
 }
 
-// How long the pages a switch left stay over one that hasn't drawn, such as one whose renderer is
-// stuck.
 constexpr base::TimeDelta kLeavingAtMost = base::Seconds(1);
 
-// Keeps the pages leaving |view| until each of |arrivals| has drawn in it. Asked once they're in
-// the window, so the frame each waits for is one drawn there. Not at the first frame of the page's
-// compositor, which can come before the page's own and, with the new layer it draws into, leaves
-// a frame of neither page on screen.
 void HoldLeaving(BrowserCoreWindowView* view,
                  base::span<const Pane> panes,
                  NSSet<NSView*>* arrivals) {
   const NSUInteger hold = ++view.holds;
   const base::TimeTicks since = base::TimeTicks::Now();
-  // check.sh's switch-frames run reads these lines.
   fprintf(stderr, "browser: switch keeps the page it left\n");
-  // An earlier switch's pages, drawn and waiting for the next frame, stay over these until they
-  // draw too.
   [view keepLeaving];
   __weak BrowserCoreWindowView* weak_view = view;
   for (const Pane& pane : panes) {
@@ -443,7 +370,7 @@ void HoldLeaving(BrowserCoreWindowView* view,
 constexpr CACornerMask kAllCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
                                      kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
 
-}  // namespace
+}
 
 void AddWindowViews(views::Widget* widget, void* ui_view) {
   BridgedContentView* content = ContentView(widget);
@@ -456,8 +383,6 @@ void AddWindowViews(views::Widget* widget, void* ui_view) {
     view.uiView = ui;
   }
   [content addSubview:view];
-  // Without this, the content view's hit test and accessibility would skip the page and the UI
-  // (engine/patches/ours/chromium-core-embedded-view.patch).
   content.embeddedView = view;
 }
 
@@ -489,8 +414,6 @@ void ShowPages(views::Widget* widget,
     view.leaving = [NSHashTable weakObjectsHashTable];
     view.awaited = [NSHashTable weakObjectsHashTable];
   }
-  // A page left that shows again is no longer leaving, and one awaited that no longer shows is no
-  // longer awaited.
   for (NSView* page in view.leaving.allObjects) {
     if ([staying containsObject:page]) {
       [view.leaving removeObject:page];
@@ -501,8 +424,6 @@ void ShowPages(views::Widget* widget,
       [view.awaited removeObject:page];
     }
   }
-  // The pages put in the window, each showing only its background until its renderer has drawn
-  // there, even one that was drawing unseen for a picture or in another window.
   NSMutableSet<NSView*>* arrivals = [NSMutableSet set];
   for (const Pane& pane : panes) {
     NSView* page_view = pane.page.GetNativeNSView();
@@ -511,8 +432,6 @@ void ShowPages(views::Widget* widget,
     }
   }
   const bool arriving = arrivals.count > 0;
-  // The pages that leave stay where they are, over the pages a switch shows, until those have
-  // drawn, as do the ones an earlier switch left while its pages haven't.
   NSWindow* window = view.window;
   for (NSView* subview in [view.subviews copy]) {
     if (subview == view.uiView || subview == view.ring || [staying containsObject:subview]) {
@@ -526,7 +445,6 @@ void ShowPages(views::Widget* widget,
     }
     if (!kept) {
       [view.leaving addObject:subview];
-      // The window has the keyboard once the page that had it leaves, as if it had gone.
       NSView* keyboard = base::apple::ObjCCast<NSView>(window.firstResponder);
       if ([keyboard isDescendantOf:subview]) {
         [window makeFirstResponder:nil];
@@ -534,7 +452,6 @@ void ShowPages(views::Widget* widget,
     }
   }
   const bool holding = arriving && view.leaving.count > 0;
-  // The pages put in the window go under the ones leaving it.
   NSView* lowest_leaving = nil;
   for (NSView* subview in view.subviews) {
     if ([view.leaving containsObject:subview]) {
@@ -569,8 +486,6 @@ void ShowPages(views::Widget* widget,
       RoundCorners(page_view, corner_radius, kAllCorners);
     }
     if (page_view.superview != view) {
-      // A tile's or a parked page goes from its tile to the window's pages within the window, so
-      // Chromium needn't hear it leave the window (#3788), and the tile it leaves goes.
       BrowserCoreTileView* tile = TileOf(page_view);
       if (lowest_leaving) {
         [view addSubview:page_view positioned:NSWindowBelow relativeTo:lowest_leaving];
@@ -580,7 +495,6 @@ void ShowPages(views::Widget* widget,
       [tile removeFromSuperview];
     }
     if (devtools_view) {
-      // Only when it's out of order: a view moved loses the keyboard.
       NSArray<NSView*>* subviews = view.subviews;
       const bool page_over =
           [subviews indexOfObject:page_view] > [subviews indexOfObject:devtools_view];
@@ -614,7 +528,6 @@ void ShowPages(views::Widget* widget,
     if (!view.ring) {
       view.ring = [[BrowserCoreFocusRing alloc] init];
       view.ring.wantsLayer = YES;
-      // Arc's: 2 pt, inside the page's edge.
       view.ring.layer.borderWidth = 2;
     }
     view.ring.layer.cornerCurve = kCACornerCurveContinuous;
@@ -624,7 +537,6 @@ void ShowPages(views::Widget* widget,
                                                        blue:(ring_color & 0xff) / 255.0
                                                       alpha:1]
                                       .CGColor;
-    // Moving the ring, which never has the keyboard, rather than a page.
     if (view.subviews.lastObject != view.ring) {
       [view addSubview:view.ring positioned:NSWindowAbove relativeTo:nil];
     }
@@ -632,9 +544,6 @@ void ShowPages(views::Widget* widget,
     [view.ring removeFromSuperview];
   }
   [view layOutPage];
-  // Also whenever a Chromium page arrives: the checker passed over the window while it held only
-  // a Safari's-engine page, which has none of Chromium's page views, so its mark can be stale
-  // though it had a pane all along (#2888).
   if ((!had_page && !panes.empty()) || arriving) {
     UpdateOcclusion(view.window);
   }
@@ -649,7 +558,6 @@ void ScalePages(views::Widget* widget, double scale) {
   [view scalePages];
 }
 
-// AppKit gives a view's points from its frame, which the layer's scale doesn't move.
 gfx::PointF LaidOutPagePoint(gfx::NativeView, const gfx::PointF& point) {
   return point;
 }
@@ -671,7 +579,6 @@ void HidePages(views::Widget* widget) {
   [view letLeavingGo];
 }
 
-// The page is in the app's view, over what it draws, so nothing waits for it to be on screen.
 void ShowPageIn(views::Widget*,
                 gfx::NativeView page,
                 void* view,
@@ -683,7 +590,7 @@ void ShowPageIn(views::Widget*,
   if (!holder || !page_view) {
     return;
   }
-  Unhide(page_view, /*hidden=*/false);
+  Unhide(page_view, false);
   RoundCorners(page_view, corner_radius, kAllCorners);
   if (page_view.superview != holder) {
     [holder addSubview:page_view];
@@ -696,13 +603,10 @@ void ShowPageIn(views::Widget*,
   UpdateOcclusion(holder.window);
 }
 
-// The page is in the app's view, which scales and fades it with the card.
 void DrawPageIn(views::Widget*, gfx::NativeView, float, const gfx::PointF&, float) {}
 
 namespace {
 
-// Fits |page|'s own width to |tile|'s, from the tile's top-left, and the tile cuts it at its foot:
-// tile width over page width, the page never laid out again for it.
 void FitTile(NSView* tile, NSView* page) {
   NSView* scale = page.superview;
   const NSSize own = page.frame.size;
@@ -720,7 +624,7 @@ void FitTile(NSView* tile, NSView* page) {
   }
 }
 
-}  // namespace
+}
 
 bool CanTile() {
   return true;
@@ -736,7 +640,6 @@ void ShowTile(content::WebContents* contents,
   if (!holder || !page_view) {
     return;
   }
-  // Before the page is in the tile's window, which tells it only that window's screen.
   content::SetPageTile(contents, true);
   BrowserCoreTileView* tile = TileOf(page_view);
   const bool placed = !tile || tile.superview != holder;
@@ -746,20 +649,16 @@ void ShowTile(content::WebContents* contents,
     NSView* scale = [[BrowserCoreTileScale alloc] initWithFrame:NSZeroRect];
     scale.autoresizingMask = NSViewNotSizable;
     [tile addSubview:scale];
-    Unhide(page_view, /*hidden=*/false);
+    Unhide(page_view, false);
     [page_view setFrameOrigin:NSZeroPoint];
     [scale addSubview:page_view];
   }
   if (tile.superview != holder) {
     [holder addSubview:tile];
-    // The app places a tile from the view's top and asks again only when that place changes,
-    // which a change of the window's height alone doesn't do, so the tile keeps its distance from
-    // the top: in an unflipped view, by a flexible bottom margin.
     tile.autoresizingMask = holder.isFlipped ? NSViewNotSizable : NSViewMinYMargin;
   }
   tile.takesWheel = takes_wheel;
   RoundCorners(tile, corner_radius, kAllCorners);
-  // A page taller than the tile at its width is cut at the tile's foot, whatever its corners.
   tile.layer.masksToBounds = YES;
   NSRect rect = frame.ToCGRect();
   if (!holder.isFlipped) {
@@ -767,8 +666,6 @@ void ShowTile(content::WebContents* contents,
   }
   tile.frame = rect;
   FitTile(tile, page_view);
-  // Not for each frame of a tile's motion, which the app calls again for, since asking the window
-  // server about every window takes milliseconds.
   if (placed) {
     UpdateOcclusion(holder.window);
   }
@@ -786,9 +683,6 @@ void ResizeTilePage(content::WebContents* contents, const gfx::Size& size) {
   if (NSEqualSizes(page_view.frame.size, own)) {
     return;
   }
-  // The page hears its views' size only while they're no tile's, and as the window measures them,
-  // so for this one change the tile shows them unscaled and lets them tell it. Nothing comes
-  // between, so no input reaches the page meanwhile.
   NSView* scale = page_view.superview;
   [scale setBoundsSize:scale.frame.size];
   content::SetPageTile(contents, false);
@@ -826,8 +720,6 @@ void EndTile(content::WebContents* contents, bool leaves_window) {
     [page_view removeFromSuperview];
     [tile removeFromSuperview];
   }
-  // Once it's out of the tile's window, so the page hears of the one it goes to next; or, staying
-  // in it, before the window's pages take it, so it hears the frame they give it.
   content::SetPageTile(contents, false);
 }
 
@@ -836,8 +728,6 @@ void ParkTile(content::WebContents* contents) {
   if (!tile) {
     return;
   }
-  // Shown at no size, where it was: in its window and not hidden, which is all Chromium asks of a
-  // visible page; the page keeps its own size, which a tile's views never tell it.
   NSRect frame = tile.frame;
   frame.size = NSZeroSize;
   tile.frame = frame;
@@ -845,7 +735,6 @@ void ParkTile(content::WebContents* contents) {
 }
 
 void HideTile(content::WebContents* contents, bool hidden) {
-  // Not -hidden, which Chromium takes for its page hidden: a tile's page is visible while it's one.
   TileOf(contents->GetNativeView().GetNativeNSView()).alphaValue = hidden ? 0 : 1;
 }
 
@@ -855,9 +744,6 @@ void TilePageChanged(content::WebContents* contents) {
   if (!TileOf(page_view) || !widget) {
     return;
   }
-  // Chromium sizes a committing page's view to its container as the window measures it, which is
-  // the tile's scaled size, so the page drew in a patch at its corner. The page keeps its own size,
-  // since a tile's views never tell it theirs, and its view takes that size back.
   NSView* view = widget->GetNativeView().GetNativeNSView();
   if (view.superview == page_view && !NSEqualRects(view.frame, page_view.bounds)) {
     view.frame = page_view.bounds;
@@ -865,25 +751,18 @@ void TilePageChanged(content::WebContents* contents) {
 }
 
 bool FocusSettledOnActivation() {
-  // AppKit can be part way through moving the keyboard, as when a committing page hides the view
-  // that had it and Chromium makes the window key: a page view focused inside that move believes
-  // it has the keyboard after AppKit has given it elsewhere.
   return false;
 }
 
 void PassPointerThrough(views::Widget*) {
-  // Views' accept_events makes the window ignore mouse events.
 }
 
 base::ScopedClosureRunner WatchOutlineMoves(views::Widget*,
                                             base::RepeatingCallback<void(const gfx::Point&)>) {
-  // The Mac moves the window itself as it's dragged.
   return base::ScopedClosureRunner();
 }
 
 std::optional<base::TimeTicks> PointerEventTime() {
-  // A move loop moves the window from its event monitor, which AppKit runs from sendEvent:, so the
-  // event being sent is the drag that moved it, or the release that ended the loop.
   NSEvent* event = NSApp.currentEvent;
   constexpr NSEventMask kPointer = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged |
                                    NSEventMaskLeftMouseUp | NSEventMaskMouseMoved;
@@ -894,14 +773,11 @@ std::optional<base::TimeTicks> PointerEventTime() {
 }
 
 bool PageDialogsInOwnWindow() {
-  // A child NSWindow either way.
   return false;
 }
 
 bool KeyboardForPage(views::Widget* widget) {
   NSWindow* window = widget->GetNativeWindow().GetNativeNSWindow();
-  // AppKit gives the keyboard to the window when the view that had it leaves, and views gives it to
-  // the content view as the window opens. Neither holds anything of the core's that takes it.
   if (window.firstResponder == window || window.firstResponder == window.contentView) {
     return true;
   }
@@ -931,7 +807,6 @@ bool OverlayHasKeyboard(views::Widget* widget) {
     return false;
   }
   NSWindow* window = widget->GetNativeWindow().GetNativeNSWindow();
-  // A submenu's window is the menu's child.
   for (NSWindow* over = NSApp.keyWindow.parentWindow; over; over = over.parentWindow) {
     if (over == window) {
       return true;
@@ -953,7 +828,6 @@ void WhenOverlayLetsGo(views::Widget* widget, base::OnceClosure let_go) {
                                         usingBlock:^(NSNotification*) {
                                           [center removeObserver:observer];
                                           observer = nil;
-                                          // Posted, as the next key window takes it after.
                                           base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
                                               FROM_HERE, std::move(*held));
                                         }];
@@ -977,4 +851,4 @@ base::ScopedClosureRunner DrawUnseen(views::Widget*, gfx::NativeView) {
   return base::ScopedClosureRunner();
 }
 
-}  // namespace browser_core::platform
+}

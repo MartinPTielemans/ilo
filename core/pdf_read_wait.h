@@ -15,18 +15,10 @@
 
 namespace browser_core {
 
-// How long a read may take, its reader's start included. A reader still reading then is taken
-// as stuck, so the read never waits on it for good.
 inline constexpr base::TimeDelta kPdfReadDeadline = base::Seconds(60);
 
-// Whether a read ended before its deadline, or the deadline passed first.
 enum class PdfReadTime { kInTime, kTimedOut };
 
-// One read in its reader (bc_pdf_read, #4367), apart so browser_core_unittests tests its ending
-// alone. It answers once: in time with what the reader read, or kBroken with no pages as the
-// reader's process goes, a crash in it too; or timed out, kBroken with no pages, as the deadline
-// passes first. Its remote goes as it answers, which ends the reader's process, and as it's
-// destroyed, which then answers nothing.
 class PdfReadWait {
  public:
   using Done = base::OnceCallback<void(PdfReadTime time,
@@ -60,6 +52,6 @@ class PdfReadWait {
   base::WeakPtrFactory<PdfReadWait> weak_{this};
 };
 
-}  // namespace browser_core
+}
 
-#endif  // BROWSER_CORE_PDF_READ_WAIT_H_
+#endif

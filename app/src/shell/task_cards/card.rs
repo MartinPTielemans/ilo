@@ -1,9 +1,3 @@
-//! A task's line in Today's list, the one place the list puts it (#4095). It is a tab's line: its
-//! mark and title, with no fill or outline but the shown thread's shape, and while it needs the
-//! user a second line in the product's words. Its mark and second line come from its task's state
-//! alone; the title is the only words of the assistant's on it. An ended thread's chip is in its
-//! conversation, under its last line.
-
 use gpui::{
     AnyElement, FontWeight, Hsla, MouseButton, SharedString, Window, canvas, div, prelude::*, px,
     rgb,
@@ -28,19 +22,14 @@ use crate::tokens::shell::task_card::{
 };
 use crate::tokens::text;
 
-// Each line `card_line` drew, its title and form, for a test to tell its own drawing from a copy.
 #[cfg(test)]
 thread_local! {
     pub(in crate::shell) static LINES: std::cell::RefCell<Vec<(SharedString, Form)>> =
         const { std::cell::RefCell::new(Vec::new()) };
-    // Each thread's knot it drew, by its task, and how strongly it was inked as it breathed, none
-    // while it stood still.
     pub(in crate::shell) static KNOTS: std::cell::RefCell<Vec<(SharedString, Option<f32>)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// `words`, then the site of the page the thread waits on, the host alone, which a long one cuts
-/// and never the words (words table, N1).
 fn at_site(words: &str, site: &str) -> SharedString {
     match site.is_empty() {
         true => words.into(),
@@ -48,10 +37,6 @@ fn at_site(words: &str, site: &str) -> SharedString {
     }
 }
 
-/// A waiting line's second line for each kind of wait, in the product's words alone: nothing of
-/// the agent's or the page's, so a page's button never names itself here (words table, N1a–N1k).
-/// A kind the browser doesn't know, a tab asked back and a site no level opens say N1's
-/// `Needs you`.
 fn waiting(wait: Wait, site: &str) -> SharedString {
     match wait {
         Wait::Asked => "Asked a question".into(),
@@ -59,8 +44,6 @@ fn waiting(wait: Wait, site: &str) -> SharedString {
         Wait::Step(Step::Files { many: false }) => at_site("Choose a file", site),
         Wait::Step(Step::Files { many: true }) => at_site("Choose files", site),
         Wait::Step(Step::HandOff) => at_site("Your step", site),
-        // A refused step the thread handed the user, by the refusal's kind: paying only where its
-        // form asks for a card (tier::Pause).
         Wait::Paused(pause) => match pause {
             Pause::Order => "Paused before an order",
             Pause::Paying => "Paused before paying",
@@ -77,19 +60,12 @@ fn waiting(wait: Wait, site: &str) -> SharedString {
     }
 }
 
-/// What the dot on a finished thread's line says: its answer hasn't been looked at here (words
-/// table, N2).
 pub(super) const UNREAD: &str = "Unread";
 
-/// What a thread's row is called after its name and state, as a tab's is called a tab (N3).
 pub(super) const THREAD: &str = "Thread";
 
-/// What a thread's ✕ and its menu's item do, as a tab's Archive Tab.
 pub(super) const ARCHIVE_THREAD: &str = "Archive Thread";
 
-/// What a card says to the screen reader after its title, as drawn (N3): at work the state's
-/// word, which its mark draws; waiting its second line; finished and not seen, the dot's word
-/// alone; at rest nothing.
 pub(super) fn spoken(card: &Card, form: Form, site: &str) -> SharedString {
     match form {
         Form::Working => card.word.after_name().into(),
@@ -99,8 +75,6 @@ pub(super) fn spoken(card: &Card, form: Form, site: &str) -> SharedString {
     }
 }
 
-/// A waiting line's second line: the product's words for its kind of wait alone, never the
-/// assistant's or a page's. Empty for a line in any other `form`, which has none.
 pub(super) fn second_line(card: &Card, form: Form, site: &str) -> SharedString {
     match form {
         Form::Waits => waiting(card.wait, site),
@@ -108,20 +82,14 @@ pub(super) fn second_line(card: &Card, form: Form, site: &str) -> SharedString {
     }
 }
 
-/// What a card shows of its task's state: its mark, its second line and its dot, read from the
-/// state alone, which the drawing and the tests both take.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Look {
     pub(super) mark: Option<Mark>,
-    /// The line under the title that says it needs the user.
     pub(super) needs: bool,
     pub(super) dot: bool,
-    /// The outside app's mark at the line's right.
     pub(super) from: bool,
 }
 
-/// The product's mark for an outside app's session, in `palette`'s ink at `from-ink`: its card's
-/// and its panel's.
 pub(in crate::shell) fn from_mark(palette: &Palette) -> impl IntoElement + use<> {
     let colour = Hsla::from(palette.ink).opacity(FROM_INK);
     canvas(
@@ -132,15 +100,10 @@ pub(in crate::shell) fn from_mark(palette: &Palette) -> impl IntoElement + use<>
     .size(px(FROM_MARK))
 }
 
-/// Whether `card` is an outside app's session rather than a thread: from the kind of its connection
-/// alone, a session with no task's token, which is also why the user doesn't reply to it here.
-/// Nothing the app says, its name included, decides it.
 pub(super) fn outside(card: &Card) -> bool {
     !card.replies
 }
 
-/// What `card` in `form` shows of its task's state. An ended task has today's glyph, which isn't a
-/// card's mark.
 pub(super) fn look(card: &Card, form: Form) -> Look {
     Look {
         mark: mark(card.dot),
@@ -150,8 +113,6 @@ pub(super) fn look(card: &Card, form: Form) -> Look {
     }
 }
 
-/// What a thread's knot says in `form`: it moves at work and while it waits on the user, and
-/// stands still otherwise.
 pub(super) fn says(form: Form) -> Option<Knot> {
     match form {
         Form::Working => Some(Knot::Working),
@@ -160,15 +121,12 @@ pub(super) fn says(form: Form) -> Option<Knot> {
     }
 }
 
-/// A line's frame: a shape of its own in its stage's colour, or none, as a tab's among the tabs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Framed {
     Own,
     Plain,
 }
 
-/// The mark of a task in state `dot`, its ring at the top: none for an ended one, which has
-/// today's glyph, nor for one at rest, which is just at rest (#4412).
 fn mark(dot: Dot) -> Option<Mark> {
     match dot {
         Dot::Working => Some(Mark::Ring { turns: 0. }),
@@ -178,7 +136,6 @@ fn mark(dot: Dot) -> Option<Mark> {
 }
 
 impl Shell {
-    /// The marks' colours.
     fn mark_inks(&self) -> MarkInks {
         MarkInks {
             ink: Hsla::from(self.palette.ink),
@@ -187,12 +144,10 @@ impl Shell {
         }
     }
 
-    /// A filled button's label's ink.
     fn on_primary(&self) -> Hsla {
         rgb(self.palette.toned(ON_PRIMARY, ON_PRIMARY_LIGHT)).into()
     }
 
-    /// How far round the ring at work is now: it holds at the top with motion reduced.
     fn ring_turns(&self) -> f32 {
         match self.task_list.still {
             true => 0.,
@@ -203,8 +158,6 @@ impl Shell {
         }
     }
 
-    /// A card's mark for its task's state, in the card's glyph box: an ended task's is today's
-    /// glyph at rest.
     pub(super) fn card_mark(&self, dot: Dot) -> AnyElement {
         let mark = match mark(dot) {
             Some(Mark::Ring { .. }) => Mark::Ring {
@@ -226,7 +179,6 @@ impl Shell {
         self.mark_canvas(mark)
     }
 
-    /// `mark` in the card's glyph box, in the window's ink.
     pub(super) fn mark_canvas(&self, mark: Mark) -> AnyElement {
         let inks = self.mark_inks();
         canvas(
@@ -238,14 +190,11 @@ impl Shell {
         .into_any_element()
     }
 
-    /// Text-2: the ink a step down, a step stronger on a light window.
     fn rest_ink(&self) -> Hsla {
         let palette = &self.palette;
         palette.text(palette.toned(TEXT_2, TEXT_2_LIGHT))
     }
 
-    /// The card numbered `n` in the list of the Space shown, in its place: its line, or ⌘T's
-    /// slot, sliding with the rows as they make room.
     pub(in crate::shell) fn task_card(&self, n: u64, cx: &mut Context<Self>) -> AnyElement {
         let placed = (self.shown_space())
             .and_then(|space| space.placed.iter().find(|card| card.n == n))
@@ -278,11 +227,9 @@ impl Shell {
         let rest = self.slide(Slot::Task(n)) == 0. && coming.is_none_or(|ease| !ease.moving(now));
         let opacity = coming.map_or(1., |ease| ease.at(now));
         let agent = card.agent.clone();
-        // Under the pointer its ✕ shows at the line's end, as a tab row's does.
         let hovered = self.task_list.hovered == Some(n) && !self.page_keyed;
         let close = hovered.then(|| self.thread_close(n, agent.clone(), cx));
         let body = self.card_line_with(card, placed.form, framed == Framed::Own, close);
-        // An outside app's name after the title, then what the card says of its state, as drawn.
         let mut name = card.title.to_string();
         if outside(card) {
             name = format!("{name}, {}", card.name);
@@ -302,14 +249,12 @@ impl Shell {
             .cursor_pointer();
         let frame = match framed {
             Framed::Own => {
-                // The open tab's pane, with no light: a thread has no icon of its own.
                 let look = crate::shell::pane::Pane {
                     tone: self.palette.tone,
                     glow: None,
                     hovered: 0.,
                 };
                 let shape = crate::shell::pane::pane(look, RADIUS, 1.);
-                // Placed from the frame's corner: left to itself it starts inside the room.
                 frame.child(div().absolute().inset_0().child(shape))
             }
             Framed::Plain => {
@@ -317,7 +262,6 @@ impl Shell {
                 frame.hover(move |style| style.bg(hover))
             }
         };
-        // A tab the user kept from it, over it, would go back to it: it shows so as a hovered row.
         let taking = self
             .drag
             .as_ref()
@@ -369,8 +313,6 @@ impl Shell {
         block.child(frame).into_any_element()
     }
 
-    /// The pointer came onto card `n`'s line or left it: its ✕ comes and goes with it, at once,
-    /// as a tab row's does.
     fn hover_thread(&mut self, n: u64, hovered: bool, cx: &mut Context<Self>) {
         let list = &mut self.task_list;
         match hovered {
@@ -381,7 +323,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// A thread's ✕, a tab row's in its place and form, which archives it.
     fn thread_close(
         &self,
         n: u64,
@@ -390,7 +331,6 @@ impl Shell {
     ) -> gpui::Stateful<gpui::Div> {
         let glyph = crate::shell::assets::bars_path(45.);
         self.row_end_button(("close-thread", n), ARCHIVE_THREAD, glyph, &self.palette)
-            // The line keeps `line-x` at its end; the button keeps a tab row's `close-right`.
             .mr(px(CLOSE_RIGHT - LINE_X))
             .on_click(cx.listener(move |shell, _, _, cx| {
                 cx.stop_propagation();
@@ -399,8 +339,6 @@ impl Shell {
             }))
     }
 
-    /// The menu a right-click on a thread's line shows: Archive Thread, as a tab's has Archive
-    /// Tab.
     pub(in crate::shell) fn thread_menu(
         &mut self,
         agent: SharedString,
@@ -416,8 +354,6 @@ impl Shell {
         self.show_menu(items, position, None, cx);
     }
 
-    /// How `card` is framed: in its stage's colour while its thread is the one shown and the
-    /// stage starts at the sidebar's edge; otherwise as a tab's line, with none.
     pub(super) fn card_framed(&self, card: &Card) -> Framed {
         match self.beside_page_area() && self.talk_agent().as_ref() == Some(&card.agent) {
             true => Framed::Own,
@@ -425,21 +361,17 @@ impl Shell {
         }
     }
 
-    /// What a card says of its state to the screen reader, after its title.
     fn said(&self, card: &Card, form: Form) -> SharedString {
         let site = self.waiting_site(card);
         spoken(card, form, &site)
     }
 
-    /// The site of the page a waiting task waits on, as the rail names it.
     fn waiting_site(&self, card: &Card) -> String {
         (self.waiting_page(card))
             .map(|tab| crate::agents::site(&self.page(tab).url))
             .unwrap_or_default()
     }
 
-    /// The slot ⌘T's bar folds into: its place in dashes, which go as the bar's plate lands in it
-    /// and its fill takes over.
     fn slot_plate(&self) -> impl IntoElement + use<> {
         let (fill, dashed) = self.landing_slot(clock());
         let dashes = (dashed > 0.).then(|| {
@@ -464,7 +396,6 @@ impl Shell {
             .child(drawn)
     }
 
-    /// A card's title on its line in `ink`: one line, cut with an ellipsis.
     fn card_title(&self, card: &Card, weight: FontWeight, ink: Hsla) -> impl IntoElement + use<> {
         div()
             .flex_1()
@@ -481,15 +412,10 @@ impl Shell {
             .child(card.title.clone())
     }
 
-    /// A card as one line, a tab's: its mark and its title, set heavier while its thread is the
-    /// one shown, as the open tab's is; while it needs the user, the line that says so under the
-    /// title, in the text's ink, nothing in it to press. First run's Other apps step draws its
-    /// sample with it too, so the sample can't drift from the sidebar's line.
     pub(in crate::shell) fn card_line(&self, card: &Card, form: Form, shown: bool) -> AnyElement {
         self.card_line_with(card, form, shown, None)
     }
 
-    /// `card_line`, with `close` at the title's end in place of its dot.
     fn card_line_with(
         &self,
         card: &Card,
@@ -503,31 +429,22 @@ impl Shell {
             true => FontWeight::SEMIBOLD,
             false => FontWeight::NORMAL,
         };
-        // At rest the title steps down to text-2, as a thread that needs nothing more; shown, it
-        // reads on its stage as the shown tab's does.
         let ink = match form == Form::Rest && !shown {
             true => self.rest_ink(),
             false => self.palette.text(TITLE),
         };
-        // After the title, the unread dot in the ink, or a thread's amber dot while it needs the
-        // user, which says so with motion reduced too: its knot is the text's colour.
         let dot = match form {
             Form::Unseen => Some(Hsla::from(self.palette.ink)),
             Form::Waits if !outside(card) => Some(Hsla::from(self.palette.needs_you)),
             _ => None,
         }
-        // The row's ✕ takes the dot's place while it shows, as on a tab's row.
         .filter(|_| close.is_none());
         let n = super::number(&card.agent);
         let dot = dot.map(|ink| {
             (div().flex_none().size(px(DOT)).rounded_full().bg(ink))
                 .children(noted(move || format!("dot task-{n}")))
         });
-        // An outside app's mark at the right; its name is the line's tooltip and spoken label, not
-        // drawn.
         let from = outside(card).then(|| from_mark(&self.palette));
-        // A thread's mark is the knot, where a tab's favicon is; an outside app's session keeps
-        // its state's mark.
         let mark = match outside(card) {
             true => self.card_mark(card.dot),
             false => {
@@ -561,12 +478,9 @@ impl Shell {
                 .truncate()
                 .text_size(px(text::SMALL))
                 .line_height(px(NEEDS_LINE))
-                // Amber, as its mark is, the one colour on the line (#4402).
                 .text_color(Hsla::from(self.palette.needs_you))
                 .child(words)
         });
-        // The title where it sits on any line, and the second line under it, as much room above
-        // the pair as below.
         div()
             .size_full()
             .px(px(LINE_X))

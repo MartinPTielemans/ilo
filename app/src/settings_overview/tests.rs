@@ -1,6 +1,3 @@
-//! Overview's tiles say only what the settings hold, and a loose end's ✕ keeps one key in the
-//! profile's folder and nothing else.
-
 use std::cell::Cell;
 
 use gpui::TestAppContext;
@@ -8,7 +5,6 @@ use gpui::TestAppContext;
 use super::*;
 use crate::default_browser::{DefaultBrowser, Os, System};
 
-/// A stand-in for the OS's default-browser setting, which counts each time it's asked anything.
 #[derive(Default)]
 struct Setting {
     default: Cell<bool>,
@@ -27,8 +23,6 @@ impl System for Setting {
     }
 }
 
-/// The notice shows while the product isn't the default and goes once it is; deciding whether
-/// it shows asks the OS nothing, and never asks it to change the default.
 #[gpui::test]
 fn the_notice_asks_the_os_nothing(cx: &mut TestAppContext) {
     let setting = std::rc::Rc::new(Setting::default());
@@ -50,7 +44,6 @@ fn the_notice_asks_the_os_nothing(cx: &mut TestAppContext) {
     assert_eq!(setting.asked.get(), 0);
 }
 
-/// Nothing known, nothing said: a tile with no fact behind a line leaves the line out.
 #[test]
 fn a_tile_says_nothing_it_doesnt_know() {
     for tile in tiles(&Facts::default()) {
@@ -63,7 +56,6 @@ fn a_tile_says_nothing_it_doesnt_know() {
     }
 }
 
-/// Every fact known, so each tile says both its lines.
 fn known() -> Facts {
     Facts {
         edge: true,
@@ -82,7 +74,6 @@ fn known() -> Facts {
     }
 }
 
-/// Each line comes from its fact, and each tile opens its own page.
 #[test]
 fn each_tile_says_what_its_settings_hold() {
     let facts = known();
@@ -111,7 +102,6 @@ fn each_tile_says_what_its_settings_hold() {
     );
 }
 
-/// The Agents tile never says how much of a plan is left: Usage left isn't built.
 #[test]
 fn the_agents_tile_has_no_usage_line() {
     let facts = Facts {
@@ -131,7 +121,6 @@ fn the_agents_tile_has_no_usage_line() {
     );
 }
 
-/// Devices are said only while signed in.
 #[test]
 fn devices_only_while_signed_in() {
     let facts = Facts {
@@ -145,8 +134,6 @@ fn devices_only_while_signed_in() {
     assert!(sync.lines.is_empty());
 }
 
-/// The ✕ keeps the loose end's key in the profile's folder, in its one file and nothing else,
-/// and a later launch reads it back.
 #[test]
 fn a_put_away_loose_end_stays_away() {
     let folder = std::env::temp_dir().join(format!(
@@ -171,7 +158,6 @@ fn a_put_away_loose_end_stays_away() {
     assert_eq!(kept, format!("{}\n", end.key()));
     assert!(PutAway::load(&folder).has(&end.key()));
 
-    // ⌘Z brings the last one back, and Show Hidden all of them, in the file too (#4409).
     let other = LooseEnd::SignIn(Cli::Claude);
     away.put_away(&other.key());
     assert_eq!(away.bring_back_last(), Some(other.key()));
@@ -187,7 +173,6 @@ fn a_put_away_loose_end_stays_away() {
     std::fs::remove_dir_all(&folder).ok();
 }
 
-/// Overview's tiles as Settings lays them out, in two rows of three.
 struct Grid(Facts);
 
 impl Render for Grid {
@@ -201,7 +186,6 @@ impl Render for Grid {
     }
 }
 
-/// The width `words` take in a tile's line.
 fn line_width(cx: &mut gpui::VisualTestContext, words: &str) -> f32 {
     cx.update(|window, _| {
         let run = window.text_style().to_run(words.len());
@@ -211,8 +195,6 @@ fn line_width(cx: &mut gpui::VisualTestContext, words: &str) -> f32 {
     })
 }
 
-/// Each tile as an assistive app is told of it: its name, what it says, and where it was drawn,
-/// its width and height. A release build keeps these, where it keeps no debug selector.
 fn told(cx: &mut gpui::VisualTestContext) -> Vec<(String, Option<String>, f32, f32)> {
     use gpui::accesskit::Role;
     let scale = cx.update(|window, _| f64::from(window.scale_factor()));
@@ -231,13 +213,9 @@ fn told(cx: &mut gpui::VisualTestContext) -> Vec<(String, Option<String>, f32, f
         .collect()
 }
 
-/// On tiles narrower than drawn, no tile's line is cut: one wider than its tile's text takes a
-/// second line, and its row grows for them only past the drawn height. An assistive app reads
-/// each tile's lines whole, after its page's name.
 #[gpui::test]
 fn a_tiles_line_is_never_cut(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|_, _| Grid(known()));
-    // Three tiles across 480, each about 150 wide: narrower than the drawing's.
     cx.simulate_resize(gpui::size(px(480.), px(600.)));
     cx.simulate_a11y_activation();
     cx.run_until_parked();
@@ -245,7 +223,6 @@ fn a_tiles_line_is_never_cut(cx: &mut TestAppContext) {
     let tiles = tiles(&known());
     let mut grew = false;
     for row in tiles.chunks(3) {
-        // A row's tiles are as tall as its tallest needs, and the drawn height at least.
         let mut needed = form::TILE;
         for tile in row {
             let (_, said, width, _) = (told.iter())
@@ -278,8 +255,6 @@ fn a_tiles_line_is_never_cut(cx: &mut TestAppContext) {
     );
 }
 
-/// Signed out, the Sync tile says so in its one line, and signed in it says that instead, with
-/// its devices; an assistive app reads the tile's line either way.
 #[gpui::test]
 fn the_sync_tile_says_whether_an_account_is_signed_in(cx: &mut TestAppContext) {
     let out = Facts {

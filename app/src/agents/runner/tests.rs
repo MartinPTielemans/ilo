@@ -1,5 +1,3 @@
-//! What a task's CLI is started with, and what its output says, as the CLIs write it.
-
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -29,7 +27,6 @@ pub(crate) fn launch(cli: Cli) -> Launch {
     }
 }
 
-/// What a run of `launch(Cli::Claude)`'s says, line by line.
 fn read(lines: &[Value]) -> Vec<Out> {
     let mut turn = Turn::of(&launch(Cli::Claude));
     lines
@@ -38,7 +35,6 @@ fn read(lines: &[Value]) -> Vec<Out> {
         .collect()
 }
 
-/// What ilo sets on a CLI's process, by name.
 fn set(launch: &Launch) -> Vec<(String, String)> {
     let mut command = crate::child::command(&launch.program);
     environment(&mut command, launch);
@@ -50,8 +46,6 @@ fn set(launch: &Launch) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A thread's start sets nothing of its assistant's own helpers, which it has none of: Claude's
-/// sets the PATH alone, and Codex's the PATH, its token and its home of ilo's.
 #[test]
 fn a_threads_start_sets_none_of_its_assistants_helper_variables() {
     let names = |cli| -> Vec<String> {
@@ -101,8 +95,6 @@ fn claude_gets_the_browser_alone() {
     }
     assert_eq!(after("--input-format"), "stream-json");
     assert_eq!(after("--output-format"), "stream-json");
-    // None of its own tools: it searches with the browser's, never its provider's, and never
-    // fetches.
     assert_eq!(after("--tools"), "");
     assert!(!args.iter().any(|arg| arg.contains("WebFetch")), "{args:?}");
     assert_eq!(after("--setting-sources"), "");
@@ -115,12 +107,9 @@ fn claude_gets_the_browser_alone() {
     );
     assert_eq!(after("--model"), "haiku");
     assert_eq!(after("--append-system-prompt-file"), "/tmp/Tasks/task-1.md");
-    // The token never goes on the command line, which other users can read.
     assert!(!args.iter().any(|arg| arg.contains("secret")));
 }
 
-/// Nothing on Claude's command line has a line break, which Windows can't hand npm's claude.cmd:
-/// the instructions, in paragraphs, go in a file (#1676).
 #[test]
 fn claudes_command_line_has_no_line_break() {
     let mut launch = launch(Cli::Claude);
@@ -132,15 +121,11 @@ fn claudes_command_line_has_no_line_break() {
     );
 }
 
-/// On Windows, a task starts through an npm .cmd shim, as through an .exe: Rust starts no .cmd
-/// with a line break in an argument, which was why 0.1.3's tasks couldn't start (#1676). Claude
-/// gets its instructions whole in their file.
 #[cfg(windows)]
 #[test]
 fn a_task_starts_through_a_cmd_shim() {
     let dir = std::env::temp_dir().join(format!("ilo-shim-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    // A shim that reads all it's given, as claude and codex do.
     let shim = dir.join("claude.cmd");
     std::fs::write(&shim, "@findstr \"^\" > nul\r\n").unwrap();
     let refused = crate::child::command(&shim)
@@ -173,8 +158,6 @@ fn a_task_starts_through_a_cmd_shim() {
     _ = std::fs::remove_dir_all(dir);
 }
 
-/// A level picked for the thread reaches Claude as its own `--effort`; with none picked, or one
-/// its program doesn't list, ilo passes nothing and Claude uses its own default.
 #[test]
 fn claude_gets_the_picked_effort_and_nothing_else() {
     let mut launch = launch(Cli::Claude);
@@ -192,8 +175,6 @@ fn claude_gets_the_picked_effort_and_nothing_else() {
     assert_eq!(effort(&launch), None, "a level Claude doesn't list");
 }
 
-/// The levels are Claude Code's `--effort` as its help prints them, in its order; Codex's help
-/// names no effort option, so it has none.
 #[test]
 fn only_claude_takes_an_effort() {
     assert_eq!(
@@ -224,8 +205,6 @@ fn claudes_config_names_the_browsers_server_alone() {
     );
 }
 
-/// Its thinking goes to the trace as a thought, its text is said, and its tool calls are neither,
-/// as the browser sees those itself.
 #[test]
 fn claudes_text_is_said_its_thinking_is_a_thought_and_its_tool_calls_are_neither() {
     let outs = read(&[
@@ -237,7 +216,6 @@ fn claudes_text_is_said_its_thinking_is_a_thought_and_its_tool_calls_are_neither
         ] } }),
         json!({ "type": "result", "subtype": "success", "is_error": false, "result": "Found one." }),
     ]);
-    // Its init line, with the browser's server and its tools alone, says nothing.
     let Out::Thought { text, .. } = &outs[0] else {
         panic!("{outs:?}")
     };
@@ -367,8 +345,6 @@ fn a_failure_says_why_in_words_never_a_code() {
     );
 }
 
-/// Codex runs in its home of ilo's, never the user's own: a start names it, a box keeps the name
-/// and its rules name the same home, so no thread of ilo's is in the user's history (#4507).
 #[test]
 fn codex_starts_in_its_home_of_ilos() {
     let home = (set(&launch(Cli::Codex)).into_iter())
@@ -399,7 +375,6 @@ fn codexs_thread_has_the_browser_alone() {
             "{feature}"
         );
     }
-    // Its provider's search is off whatever the user's config: it searches with the browser's.
     assert_eq!(config["web_search"], json!("disabled"));
     assert!(config.get("tools.web_search").is_none(), "{config}");
     assert_eq!(config["project_doc_max_bytes"], json!(0));
@@ -432,14 +407,11 @@ fn codexs_thread_has_the_browser_alone() {
     assert_eq!(params["approvalPolicy"], json!("never"));
     assert_eq!(params["permissions"], json!(NAME));
     assert!(params.get("sandbox").is_none(), "{params}");
-    // A start sets it by what the run keeps, and a thread gone on with takes none (codex.rs).
     assert_eq!(params.get("ephemeral"), None);
     assert_eq!(params["cwd"], json!("/tmp/Tasks/task-1"));
     assert_eq!(params["model"], json!("haiku"));
 }
 
-/// A thread's commands run under ilo's own profile: the root denied, no writes, no network, and
-/// for a thread with pages alone no read root at all, so a command reads nothing on this computer.
 #[test]
 fn a_thread_with_pages_alone_has_no_read_root() {
     let params = codex::thread_params(&launch(Cli::Codex), NAME);
@@ -449,7 +421,6 @@ fn a_thread_with_pages_alone_has_no_read_root() {
     );
 }
 
-/// A thread with files reads those alone, and writes nowhere: ilo's own tools do its file work.
 #[test]
 fn a_thread_with_files_reads_its_own_alone() {
     let reads = vec![
@@ -476,9 +447,6 @@ fn a_thread_with_files_reads_its_own_alone() {
     );
 }
 
-/// A thread starts only on a Codex new enough to take the profile, and only once its answer says
-/// the profile is the one it runs under. Otherwise it ends as one whose Codex needs an update
-/// (AP27), and no turn is asked for.
 #[test]
 fn no_thread_starts_without_its_profile() {
     for (agent, fits) in [
@@ -496,7 +464,6 @@ fn no_thread_starts_without_its_profile() {
     ] {
         assert_eq!(codex::fits(agent), fits, "{agent:?}");
     }
-    // What `codex --version` prints, which Settings › Models' row reads before any thread starts.
     for (printed, fits) in [
         ("codex-cli 0.172.0\n", true),
         ("codex-cli 0.180.2", true),
@@ -516,7 +483,6 @@ fn no_thread_starts_without_its_profile() {
         codex::read(&old, &codex::State::default(), &stdin, &launch)[..],
         [Out::Ended(Some(Failure::NeedsUpdate))]
     ));
-    // A thread answered before it was asked for names no profile it was asked to start under.
     let unasked = json!({ "id": 2, "result": { "thread": { "id": "t1" },
         "activePermissionProfile": { "id": NAME } } });
     assert!(matches!(
@@ -543,7 +509,6 @@ fn no_thread_starts_without_its_profile() {
         answered(Value::Null),
         answered(json!({ "id": ":read-only" })),
         answered(json!({ "id": ":workspace", "extends": asked })),
-        // Another start's, a stale one's, and one a user's config could have named beforehand.
         answered(json!({ "id": elsewhere })),
         answered(json!({ "id": NAME })),
         answered(json!({ "id": codex::PROFILE })),
@@ -563,8 +528,6 @@ fn no_thread_starts_without_its_profile() {
     );
 }
 
-/// Each start names a profile of its own, so neither the user's config nor another start can have
-/// written its table, and one start's answer naming another's profile starts no turn.
 #[test]
 fn each_start_names_its_own_profile() {
     let names: Vec<String> = (0..2).map(|_| codex::profile_name()).collect();
@@ -587,18 +550,12 @@ fn each_start_names_its_own_profile() {
     assert_eq!(codex::read(&answer(&one), &one, &stdin, &launch), vec![]);
 }
 
-/// A profile's name for the params' tests, as `codex::profile_name` makes one.
 const NAME: &str = "ilo-thread-0123456789abcdef";
 
-/// Codex's answer to initialize, from a version that takes the profile.
 static INITIALIZED: std::sync::LazyLock<Value> = std::sync::LazyLock::new(
     || json!({ "id": 1, "result": { "userAgent": "ilo/0.172.0 (Mac OS 26.1.0; arm64)" } }),
 );
 
-/// The stand-in row: a stand-in for Codex's app-server, never the real one, keeps what ilo sends
-/// it and asks to run a command that reads a file outside the thread's folders. ilo started the
-/// thread under the deny-root profile and declines the command. Codex's own sandbox holding the
-/// profile is read from its source, not run here.
 #[cfg(unix)]
 #[test]
 fn a_command_reading_outside_the_threads_folders_is_refused() {
@@ -609,7 +566,6 @@ fn a_command_reading_outside_the_threads_folders_is_refused() {
     std::fs::write(&outside, "not the thread's").unwrap();
     let run = |name: &str, profile: &str| {
         let stand_in = dir.join(name);
-        // It answers thread/start with `profile`, where `$name` is the one it was asked for.
         let script = r#"#!/bin/sh
 dir=$(dirname "$0")
 while IFS= read -r line; do
@@ -671,8 +627,6 @@ done
     assert_eq!(answer["result"], json!({ "decision": "decline" }));
     assert_eq!(outs.last(), Some(&Out::Ended(None)));
 
-    // One that doesn't say it took the profile it was asked for gets no turn, so nothing it
-    // could run is asked: none, or a stale start's.
     for (name, profile) in [
         ("unheld", "null"),
         ("stale", r#"{"id":"ilo-thread-0000000000000000"}"#),
@@ -748,8 +702,6 @@ fn codexs_messages_limits_and_failures() {
     );
 }
 
-/// One turn's stream from Codex's app-server, in its 0.172.0 shapes, its params cut to what's read:
-/// one message from the user, and its reply's lines. `item` is an agentMessage of the turn's.
 fn codex_turn(lines: &[Value]) -> Vec<Out> {
     let state = codex::State::default();
     let stdin = std::sync::Mutex::new(None);
@@ -782,11 +734,6 @@ fn codex_said(outs: &[Out]) -> Vec<String> {
         .collect()
 }
 
-/// A turn's reply is said once (#4508): Codex completes a message again under the same id to
-/// correct it, which replaces it (its own history upserts items by id,
-/// app-server-protocol/src/protocol/thread_history.rs:1878-1880, 4428-4463 at rust-v0.172.0), and
-/// a sampling it retries after its stream broke off says the turn's reply again under a new id,
-/// with the one before kept (core/src/session/turn.rs:2058-2221, responses_retry.rs:160-180).
 #[test]
 fn a_codex_turn_says_its_reply_once() {
     let started = json!({ "method": "turn/started", "params": { "threadId": "t1",
@@ -829,7 +776,6 @@ fn a_codex_turn_says_its_reply_once() {
         assert_eq!(outs.last(), Some(&Out::Ended(None)), "{name}");
     }
 
-    // A message before a call is said along the way, and the one after it is the reply.
     let call = |method: &str| {
         json!({ "method": method, "params": { "threadId": "t1", "turnId": "u1", "item": {
             "type": "mcpToolCall", "id": "call_1", "server": "browser", "tool": "open" } } })
@@ -856,7 +802,6 @@ fn claudes_sign_in_status() {
     assert!(!crate::agents::ready::claude_signed_in("Not logged in"));
 }
 
-/// Each model as id and name, as the lists keep them.
 fn pairs(models: &[(&str, &str)]) -> Vec<(String, String)> {
     (models.iter())
         .map(|(id, name)| (id.to_string(), name.to_string()))
@@ -866,7 +811,6 @@ fn pairs(models: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn claudes_models_are_its_own_named_with_their_versions_and_its_default_names_one() {
     use crate::agents::ready::{Models, claude_listed};
-    // Claude Code 2.1.322's answer to initialize, cut to its models.
     let answer: Value =
         serde_json::from_str(include_str!("answers/claude-2.1.322-initialize.json")).unwrap();
     assert_eq!(
@@ -883,7 +827,6 @@ fn claudes_models_are_its_own_named_with_their_versions_and_its_default_names_on
             more: Vec::new(),
         })
     );
-    // A model whose version can't be read keeps the name Claude gives it.
     let odd = json!({ "type": "control_response", "response": {
         "subtype": "success", "request_id": "models", "response": { "models": [
             { "value": "big", "resolvedModel": "claude-sonnet-5-5[1m]", "displayName": "Sonnet (1M)" },
@@ -899,11 +842,9 @@ fn claudes_models_are_its_own_named_with_their_versions_and_its_default_names_on
         (None, None),
         "no default entry, none named"
     );
-    // A Claude too old to list them answers without, or with an error.
     let error = json!({ "type": "control_response", "response": {
         "subtype": "error", "request_id": "models", "error": "Unknown subtype: initialize" } });
     assert_eq!(claude_listed(&error), None);
-    // An empty list is a list: Default alone.
     let empty = json!({ "type": "control_response", "response": {
         "subtype": "success", "request_id": "models", "response": { "models": [] } } });
     assert_eq!(claude_listed(&empty), Some(Models::default()));
@@ -936,7 +877,6 @@ fn a_claude_models_version_is_read_from_the_id_it_resolves_to() {
 #[test]
 fn codexs_models_are_kept_with_the_hidden_ones_apart() {
     use crate::agents::ready::{Found, Models, Ready, codex_listed};
-    // Codex 0.167.1's answer to model/list, cut to what ilo reads.
     let answer: Value =
         serde_json::from_str(include_str!("answers/codex-0.167.1-model-list.json")).unwrap();
     let listed = codex_listed(&answer);
@@ -981,7 +921,6 @@ fn codexs_models_are_kept_with_the_hidden_ones_apart() {
 #[test]
 fn a_list_saved_before_the_cli_named_its_default_is_read() {
     use crate::agents::ready::{Found, Models};
-    // As a browser before #2455 kept Codex's, and Claude's empty one, which said nothing.
     let codex = json!({ "ready": "signed-in", "models": [["gpt-5.5", "GPT-5.5"]] });
     assert_eq!(
         Found::from_saved(&codex).models,
@@ -1013,9 +952,6 @@ fn a_cli_is_found_on_the_path_given() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// The real `claude` on this computer, locked down, against a stub MCP server with one tool: what
-/// its init lists, and that the stub's tool is all it calls. Spends a cent of the user's plan, so
-/// it runs only when asked: `cargo test --release --lib -- --ignored claude_runs_locked_down`.
 #[cfg(unix)]
 #[test]
 #[ignore]
@@ -1080,10 +1016,6 @@ fn claude_runs_locked_down() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// The real `codex` on this computer, as the runner starts it, against the stub: the tools the
-/// model says it has, and that the stub's tool is all it calls. One turn on the model named by
-/// ILO_CODEX_MODEL, else Codex's default, from the user's plan, so it runs only when asked:
-/// `cargo test --release --lib -- --ignored codex_runs_locked_down --nocapture`.
 #[cfg(unix)]
 #[test]
 #[ignore]
@@ -1136,7 +1068,6 @@ fn codex_runs_locked_down() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// A stdio MCP server with one tool, which logs each message beside itself.
 #[cfg(unix)]
 const STUB: &str = r#"
 import json, os, sys
@@ -1160,7 +1091,6 @@ for line in sys.stdin:
     sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}) + "\n"); sys.stdout.flush()
 "#;
 
-/// A start inside a wall, as put_up answers one for a task with files.
 fn walled(cli: Cli, tmp: Option<&str>) -> Launch {
     Launch {
         wall: Some(Arc::new(Wall::for_test(tmp.map(PathBuf::from)))),
@@ -1168,10 +1098,6 @@ fn walled(cli: Cli, tmp: Option<&str>) -> Launch {
     }
 }
 
-/// A start with no wall is as it was: the PATH alone, and no setting of Claude Code's own.
-/// Inside a wall Claude Code is started with each knob that keeps its own files out of the
-/// user's folders, its temporary files in the wall's folder for them, and its own sandbox off
-/// (#4101). It keeps no conversation there, as on any run that isn't kept.
 #[test]
 fn only_a_walled_claude_is_started_with_the_walls_knobs() {
     let plain = launch(Cli::Claude);
@@ -1199,8 +1125,6 @@ fn only_a_walled_claude_is_started_with_the_walls_knobs() {
     assert_eq!(settings, json!({ "sandbox": { "enabled": false } }));
     assert!(args.iter().any(|arg| arg == "--no-session-persistence"));
 
-    // Its home is woven's, the profile's folder, never the user's own (#4497); a start with no
-    // wall keeps the user's.
     let home = (
         "CLAUDE_CONFIG_DIR".to_string(),
         crate::agents::wall::claude_home()
@@ -1214,13 +1138,11 @@ fn only_a_walled_claude_is_started_with_the_walls_knobs() {
             .any(|(name, _)| name == "CLAUDE_CONFIG_DIR")
     );
 
-    // A wall with no folder for them names none, and Codex's start is as it was.
     let bare = set(&walled(Cli::Claude, None));
     assert!(!bare.iter().any(|(name, _)| name == "CLAUDE_CODE_TMPDIR"));
     assert_eq!(set(&walled(Cli::Codex, None)), set(&launch(Cli::Codex)));
 }
 
-/// A start inside a wall whose listener is up, as put_up answers one.
 fn listening(cli: Cli) -> Launch {
     Launch {
         wall: Some(Arc::new(Wall::for_test_listening(cli))),
@@ -1228,16 +1150,10 @@ fn listening(cli: Cli) -> Launch {
     }
 }
 
-/// Whether two names are one variable, as the started program reads them: on Windows in any case,
-/// where a name keeps the spelling it was first given on the command, so a proxy name cleared in
-/// lower case and then set in upper case is spelled in lower case.
 fn same_name(one: &str, other: &str) -> bool {
     one == other || (cfg!(windows) && one.eq_ignore_ascii_case(other))
 }
 
-/// A walled start of either assistant names the wall's listener as its every proxy and clears
-/// what would exempt a host from it or name another; a start with no wall names none and clears
-/// nothing, as before.
 #[test]
 fn only_a_walled_start_names_the_listener_as_its_proxy() {
     let proxies = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"];
@@ -1297,9 +1213,6 @@ fn only_a_walled_start_names_the_listener_as_its_proxy() {
     }
 }
 
-/// Every name a start sets on its process is one the wall's launcher is told to keep: the wall
-/// drops every other on the way, and nothing would say so. The list itself is one the launcher
-/// takes: no name twice, and no more than it reads.
 #[test]
 fn every_name_a_start_sets_is_in_the_kept_list() {
     for cli in Cli::ALL {
@@ -1326,9 +1239,6 @@ fn every_name_a_start_sets_is_in_the_kept_list() {
     }
 }
 
-/// Inside a wall told to keep the runner's names, a program has each name the start set and no
-/// name outside the list, whatever the browser's own environment holds and whatever else is
-/// set on the command.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_walled_start_carries_no_name_outside_the_list() {
@@ -1355,7 +1265,6 @@ fn a_walled_start_carries_no_name_outside_the_list() {
     assert_eq!(rising.expect("a walled start").risen(), Ok(()));
     let output = child.wait_with_output().unwrap();
     let out = String::from_utf8_lossy(&output.stdout);
-    // Names alone are read: a value is never the test's to print.
     let has: Vec<&str> = (out.lines())
         .filter_map(|line| line.split('=').next())
         .collect();
@@ -1367,9 +1276,6 @@ fn a_walled_start_carries_no_name_outside_the_list() {
     }
 }
 
-/// A walled run's reap sweeps its place and answers its task with what the sweep found, by the
-/// run's own process; a wall with no place, or a run with no wall, sweeps nothing and says
-/// nothing. Off the Mac nothing is inside a wall, so the sweep finds nothing in one walk.
 #[test]
 fn a_walled_runs_reap_answers_its_task_with_the_sweep() {
     let root = std::env::temp_dir().join(format!("ilo-reaped-{}", std::process::id()));
@@ -1388,8 +1294,6 @@ fn a_walled_runs_reap_answers_its_task_with_the_sweep() {
     _ = std::fs::remove_dir_all(&root);
 }
 
-/// Claude's start has neither its provider's search nor its fetch, walled or not. The wall's hosts
-/// are the ones it had.
 #[test]
 fn claude_has_neither_its_providers_search_nor_its_fetch() {
     for launch in [launch(Cli::Claude), walled(Cli::Claude, None)] {
@@ -1415,7 +1319,6 @@ fn claude_has_neither_its_providers_search_nor_its_fetch() {
     assert_eq!(hosts(Cli::Codex), ["chatgpt.com", "auth.openai.com"]);
 }
 
-/// Claude's init line, listing `tools` and the servers `servers`.
 fn init(tools: &[&str], servers: &[&str]) -> Value {
     let servers: Vec<Value> = (servers.iter())
         .map(|name| json!({ "name": name, "status": "connected" }))
@@ -1423,8 +1326,6 @@ fn init(tools: &[&str], servers: &[&str]) -> Value {
     json!({ "type": "system", "subtype": "init", "tools": tools, "mcp_servers": servers })
 }
 
-/// Its arguments give Claude none of its own tools and no helper of its own: `--tools ""`, and no
-/// search, fetch, helper tool, helper kinds or helper denials, walled or not.
 #[test]
 fn claudes_tools_are_the_browsers_alone() {
     for launch in [launch(Cli::Claude), walled(Cli::Claude, None)] {
@@ -1452,9 +1353,6 @@ fn claudes_tools_are_the_browsers_alone() {
     }
 }
 
-/// A user's own servers and settings never reach a thread's Claude, whatever their own config
-/// holds (Hole 7): it reads the browser's config alone, which holds the browser's server alone,
-/// and no settings file.
 #[test]
 fn a_users_own_servers_and_settings_never_reach_a_thread() {
     let launch = launch(Cli::Claude);
@@ -1475,10 +1373,6 @@ fn a_users_own_servers_and_settings_never_reach_a_thread() {
     assert_eq!(after("--setting-sources"), "");
 }
 
-/// An init line with the browser's server and only its tools says nothing. Any other ends the run
-/// there, before its first answer, and nothing it says after is read: a tool of Claude's own, a
-/// second server, a tool of the browser's this thread wasn't given, no tools, or a line ilo can't
-/// read.
 #[test]
 fn an_init_line_with_a_tool_of_claudes_own_ends_the_run() {
     let ours = |tool: &str| format!("mcp__{SERVER}__{tool}");
@@ -1500,8 +1394,6 @@ fn an_init_line_with_a_tool_of_claudes_own_ends_the_run() {
         json!({ "type": "system", "subtype": "init", "tools": [&open] }),
         json!({ "type": "system", "subtype": "init", "tools": [1], "mcp_servers": [{ "name": SERVER }] }),
     ];
-    // What follows at once, words and a call of the browser's own, is nothing: no Said, no
-    // Calling, no end of a turn.
     let said = json!({ "type": "assistant", "message": { "content": [
         { "type": "text", "text": "Opening it." },
         { "type": "tool_use", "id": "o1", "name": &open, "input": {} },
@@ -1517,8 +1409,6 @@ fn an_init_line_with_a_tool_of_claudes_own_ends_the_run() {
     }
 }
 
-/// A call of a tool of Claude's own ends the run as it starts, or once its message comes whole,
-/// whatever its init line said, and nothing of the call is read: its words aren't in why.
 #[test]
 fn a_call_of_claudes_own_tool_ends_the_run() {
     let search = json!({ "type": "assistant", "message": { "content": [
@@ -1544,16 +1434,12 @@ fn a_call_of_claudes_own_tool_ends_the_run() {
         "content_block": { "type": "tool_use", "id": "b1", "name": "Bash", "input": {} },
     } });
     assert!(matches!(read(&[starts])[..], [Out::Refused(_)]));
-    // One of the browser's is a call like any.
     let ours = json!({ "type": "assistant", "message": { "content": [
         { "type": "tool_use", "id": "o1", "name": format!("mcp__{SERVER}__open_tab"), "input": {} },
     ] } });
     assert_eq!(read(&[ours]), [Out::Calling]);
 }
 
-/// The stand-in row: a stand-in for Claude Code, never the real one, reads its first message,
-/// says it started with Bash, and would act two seconds later. ilo ends it there, before it can:
-/// the run is refused, then gone, and it never acted.
 #[cfg(unix)]
 #[test]
 fn a_run_whose_init_lists_another_tool_ends_before_it_acts() {
@@ -1599,7 +1485,6 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"Done."}'
     _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Codex's own search item, which its config turns off, says nothing, whatever its action.
 #[test]
 fn codexs_own_search_says_nothing() {
     let state = codex::State::default();
@@ -1625,8 +1510,6 @@ fn codexs_own_search_says_nothing() {
     }
 }
 
-/// A walled start whose launcher couldn't go on was ended and reaped as it started, so its id is
-/// no longer its own: its process's end signals no group by it (#4538).
 #[cfg(all(unix, not(target_os = "macos")))]
 #[test]
 fn a_launcher_reaped_at_its_start_leaves_no_group_to_end() {

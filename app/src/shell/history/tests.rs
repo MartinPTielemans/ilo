@@ -1,6 +1,3 @@
-//! What the back, forward and reload buttons ask of the core when held, right-clicked,
-//! ⌘-clicked or middle-clicked, on a host that records it.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -13,12 +10,10 @@ use crate::shell::{
     CONTROLS_PLATE, CONTROLS_TOP, Folders, HistoryPage, Page, Shell, recorder::Recorder,
 };
 
-/// Back's, forward's and reload's plates in the 228 pt sidebar a window starts with.
 const BACK_X: f32 = 146.;
 const FORWARD_X: f32 = 170.;
 const RELOAD_X: f32 = 194.;
 
-/// A drawn shell showing tab 10 of 10 and 11, whose page can go back but not forward.
 fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
@@ -68,7 +63,6 @@ fn pages() -> Vec<HistoryPage> {
     ]
 }
 
-/// What the shell asked of the core, but the tooltips hovering the buttons asks for.
 fn calls(host: &Recorder) -> Vec<String> {
     host.take()
         .into_iter()
@@ -82,8 +76,6 @@ fn titles(host: &Recorder) -> Vec<String> {
     last.iter().map(|(title, _)| title.to_string()).collect()
 }
 
-/// A right-click on back asks for the pages back, lists them nearest first, an untitled one by
-/// its URL, each as a page, and picking one goes there.
 #[gpui::test]
 fn right_click_on_back_lists_the_pages_back(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -97,7 +89,6 @@ fn right_click_on_back_lists_the_pages_back(cx: &mut TestAppContext) {
     assert_eq!(calls(&host), ["go to -2 in 10"]);
 }
 
-/// Forward can't go anywhere, so it lists nothing.
 #[gpui::test]
 fn a_dimmed_button_lists_nothing(cx: &mut TestAppContext) {
     let (_shell, cx, host) = shell(cx);
@@ -108,8 +99,6 @@ fn a_dimmed_button_lists_nothing(cx: &mut TestAppContext) {
     assert!(calls(&host).is_empty());
 }
 
-/// Held for HOLD, back lists the pages back, and letting go doesn't go back too. A shorter press
-/// is a click.
 #[gpui::test]
 fn holding_back_lists_the_pages_back(cx: &mut TestAppContext) {
     let (_shell, cx, host) = shell(cx);
@@ -128,7 +117,6 @@ fn holding_back_lists_the_pages_back(cx: &mut TestAppContext) {
     assert_eq!(calls(&host), ["back 10"]);
 }
 
-/// The pages come for the tab they were asked for while it's shown, or no menu opens.
 #[gpui::test]
 fn pages_for_a_tab_no_longer_shown_open_no_menu(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -141,8 +129,6 @@ fn pages_for_a_tab_no_longer_shown_open_no_menu(cx: &mut TestAppContext) {
     assert!(host.menus.borrow().is_empty());
 }
 
-/// ⌘-click on back, or a middle click on reload, opens where it goes in a background tab, and
-/// doesn't go there in the tab shown.
 #[gpui::test]
 fn cmd_and_middle_clicks_open_in_the_background(cx: &mut TestAppContext) {
     let (_shell, cx, host) = shell(cx);
@@ -159,7 +145,6 @@ fn cmd_and_middle_clicks_open_in_the_background(cx: &mut TestAppContext) {
     assert!(calls(&host).is_empty());
 }
 
-/// The titles of the reload button's menu, as this platform writes them.
 fn reload_titles() -> Vec<String> {
     use crate::shell::MenuEntry;
     ["Reload", "Hard Reload", "", "Clear Site Data and Reload"]
@@ -167,8 +152,6 @@ fn reload_titles() -> Vec<String> {
         .into()
 }
 
-/// A right-click on reload lists Reload and Hard Reload with their keys, then the site's data
-/// cleared before a reload, and each runs its core call on the tab shown (#1959).
 #[gpui::test]
 fn right_click_on_reload_offers_its_kinds_of_reload(cx: &mut TestAppContext) {
     let (_shell, cx, host) = shell(cx);
@@ -205,7 +188,6 @@ fn right_click_on_reload_offers_its_kinds_of_reload(cx: &mut TestAppContext) {
     );
 }
 
-/// A page that isn't http(s) has no site whose data to clear: the menu still reloads it.
 #[gpui::test]
 fn a_page_with_no_site_dims_the_site_data(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -231,7 +213,6 @@ fn a_page_with_no_site_dims_the_site_data(cx: &mut TestAppContext) {
     assert_eq!(enabled, [true, true, false, false]);
 }
 
-/// While the page loads, the button is stop, and its menu still reloads.
 #[gpui::test]
 fn the_stop_button_has_the_reload_menu_too(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -253,8 +234,6 @@ fn the_stop_button_has_the_reload_menu_too(cx: &mut TestAppContext) {
     assert_eq!(calls(&host), ["reload 10 bypassing cache"]);
 }
 
-/// With no tab shown, as on a Space's empty card, the menu's items are dimmed, as the View menu's
-/// reloads are.
 #[gpui::test]
 fn with_no_tab_shown_the_menu_is_dimmed(cx: &mut TestAppContext) {
     let (shell, cx, host) = shell(cx);
@@ -273,8 +252,6 @@ fn with_no_tab_shown_the_menu_is_dimmed(cx: &mut TestAppContext) {
     assert_eq!(enabled, [false, false, false, false]);
 }
 
-/// A window opened on a page, its tab not yet heard of, as at launch: the empty card's field has
-/// the keyboard until the shell hears, the shell's own focus before it, as the window gave it.
 fn opened_on_a_page(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
@@ -306,7 +283,6 @@ fn opened_on_a_page(
     (shell, cx, host)
 }
 
-/// The page the window opened on is heard of, with somewhere to go both ways.
 fn page_heard(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, cx| {
         shell.set_selected(10, cx);
@@ -321,9 +297,6 @@ fn page_heard(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// The field goes as the page shows, and the keys with the UI still go back and forward: after
-/// a click on forward, which takes no focus itself, ⌘← goes back, as history.sh's step does. They
-/// went with the field's focus, so only a click elsewhere in the window brought them back.
 #[gpui::test]
 fn after_the_empty_cards_field_goes_cmd_left_with_the_ui_goes_back(cx: &mut TestAppContext) {
     let (shell, cx, host) = opened_on_a_page(cx);
@@ -336,8 +309,6 @@ fn after_the_empty_cards_field_goes_cmd_left_with_the_ui_goes_back(cx: &mut Test
     assert_eq!(calls(&host), ["forward 10", "back 10"]);
 }
 
-/// A page that took the keyboard while the field had GPUI's focus keeps it as the field goes:
-/// the shell asks the core to move no keyboard, and the keys stay the page's.
 #[gpui::test]
 fn the_field_going_leaves_the_page_its_keyboard(cx: &mut TestAppContext) {
     let (shell, cx, host) = opened_on_a_page(cx);

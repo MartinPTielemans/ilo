@@ -15,7 +15,6 @@
 namespace browser_core {
 namespace {
 
-// Chrome's delegate, which it passes every call to but TakeFocus from a tab's page.
 class FocusLeavingDelegate : public content::WebContentsViewDelegate {
  public:
   FocusLeavingDelegate(content::WebContents* contents,
@@ -27,7 +26,6 @@ class FocusLeavingDelegate : public content::WebContentsViewDelegate {
       return chrome_->TakeFocus(reverse);
     }
     FocusLeftPage(contents_, reverse);
-    // Answered, so neither Chrome's delegate nor, on the Mac, the window's key view loop moves it.
     return true;
   }
 
@@ -50,7 +48,6 @@ class FocusLeavingDelegate : public content::WebContentsViewDelegate {
   bool RestoreFocus() override { return chrome_->RestoreFocus(); }
   void ResetStoredFocus() override { chrome_->ResetStoredFocus(); }
   bool Focus() override { return chrome_->Focus(); }
-  // The Mac's is an Objective-C object, autoreleased, which this passes on untouched.
   void* GetDelegateForHost(content::RenderWidgetHost* render_widget_host, bool is_popup) override {
     return chrome_->GetDelegateForHost(render_widget_host, is_popup);
   }
@@ -61,12 +58,11 @@ class FocusLeavingDelegate : public content::WebContentsViewDelegate {
   void WebContentsDragEnded() override { chrome_->WebContentsDragEnded(); }
 
  private:
-  // The page view owns this delegate, and the page owns its view.
   const raw_ptr<content::WebContents> contents_;
   const std::unique_ptr<content::WebContentsViewDelegate> chrome_;
 };
 
-}  // namespace
+}
 
 bool FocusLeftPage(content::WebContents* contents, bool reverse) {
   const Tab* tab = Tab::FromWebContents(contents);
@@ -93,4 +89,4 @@ std::unique_ptr<content::WebContentsViewDelegate> AnswerFocusLeaving(
   return std::make_unique<FocusLeavingDelegate>(contents, std::move(chrome));
 }
 
-}  // namespace browser_core
+}

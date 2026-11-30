@@ -2,7 +2,6 @@ use super::*;
 
 const SITE: &str = "/* example.com: your CSS for its pages. */\nbody { margin: 0; }\n";
 
-/// The default writes nothing, and a file without a block reads as the default.
 #[test]
 fn the_default_writes_no_block() {
     assert_eq!(Style::default().block(), None);
@@ -10,7 +9,6 @@ fn the_default_writes_no_block() {
     assert_eq!(Style::of(SITE), Style::default());
 }
 
-/// What the block writes reads back as the same edits.
 #[test]
 fn a_block_reads_back_as_its_edits() {
     let style = Style {
@@ -43,8 +41,6 @@ fn a_block_reads_back_as_its_edits() {
     }
 }
 
-/// A change rewrites the block where it is, the user's lines and Zap's around it untouched, and
-/// the default takes it out with its line.
 #[test]
 fn a_change_rewrites_the_block_alone() {
     let zap = "#ad { display: none !important; } /* Zap */\n";
@@ -69,8 +65,6 @@ fn a_change_rewrites_the_block_alone() {
     assert_eq!(Style::default().into_file(&changed), format!("{SITE}{zap}"));
 }
 
-/// The ground's text is black or white, whichever reads, and the page size stays in Arc's bounds
-/// however the file was edited.
 #[test]
 fn text_reads_on_the_ground_and_sizes_stay_in_bounds() {
     assert_eq!(ink(0xffffff), 0x161618);
@@ -81,7 +75,6 @@ fn text_reads_on_the_ground_and_sizes_stay_in_bounds() {
     assert_eq!(Style::of(&file).size, LARGEST);
 }
 
-/// Shuffle picks two colours, a face this computer has and a case, and keeps the page size.
 #[test]
 fn shuffle_keeps_the_size_and_offers_only_faces_here() {
     let start = Style {
@@ -101,7 +94,6 @@ fn shuffle_keeps_the_size_and_offers_only_faces_here() {
     assert!(looks.len() > 30, "Shuffle hardly changes");
 }
 
-/// A name keeps to one line and can't end the comment that holds it.
 #[test]
 fn a_name_stays_in_its_comment() {
     assert_eq!(named("  News */ body {  "), Some("News  body {".into()));
@@ -114,8 +106,6 @@ fn a_name_stays_in_its_comment() {
     assert_eq!(Style::of(&style.into_file(SITE)), style);
 }
 
-/// Advanced's sliders filter the page by themselves, without Invert lightness, and a file edited
-/// by hand still reads as values they can show: in their range, on their step.
 #[test]
 fn advanced_filters_the_page_and_reads_back_on_its_steps() {
     let mut style = Style::default();
@@ -133,7 +123,6 @@ fn advanced_filters_the_page_and_reads_back_on_its_steps() {
     assert!(read.advanced);
 }
 
-/// Advanced left open is kept with the Boost, though it changes nothing on the page.
 #[test]
 fn advanced_open_is_kept_alone() {
     let open = Style {

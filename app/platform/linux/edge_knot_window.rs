@@ -1,7 +1,3 @@
-//! The edge knot of platform/host.h on Linux: the tab the hidden sidebar leaves at its browser
-//! window's edge while a thread needs the user, over the page without the keyboard, as its window
-//! does on the Mac. GPUI shows it as an overlay of that window (overlays.rs).
-
 use std::{
     cell::{Cell, RefCell},
     ffi::c_void,
@@ -10,10 +6,8 @@ use std::{
 use gpui::{Bounds, Pixels, point, px, size};
 
 thread_local! {
-    /// Each browser window's UI view, its knot's view, and while it shows, where in the content.
     static KNOTS: RefCell<Vec<(*mut c_void, *mut c_void, Option<Bounds<Pixels>>)>> =
         const { RefCell::new(Vec::new()) };
-    /// The room round the tab in its window, for its shadow, on every side but the window's edge.
     static MARGIN: Cell<f32> = const { Cell::new(0.) };
 }
 
@@ -53,8 +47,6 @@ pub extern "C" fn host_show_edge_knot(ui_view: *mut c_void, top: f64, width: f64
     }) else {
         return;
     };
-    // Only the tab takes the pointer; the margin round it lets it through to the page. Where its
-    // window can't blend with the page, it's cut to the tab, without the shadow, as the mini bar is.
     let left = if right { margin } else { 0. };
     let tab = Bounds::new(point(px(left), px(margin)), size(px(width), px(height)));
     gpui_linux::set_overlay_pointer(view, Some(&[tab]));
@@ -90,7 +82,6 @@ pub extern "C" fn host_hide_edge_knot(ui_view: *mut c_void) {
     }
 }
 
-/// The knots' views that show, for the test driver's layout.
 pub(crate) fn shown() -> Vec<*mut c_void> {
     KNOTS.with_borrow(|all| {
         (all.iter())
@@ -100,8 +91,6 @@ pub(crate) fn shown() -> Vec<*mut c_void> {
     })
 }
 
-/// The browser window's UI view a knot's `view` shows over, and where in its content, while it
-/// shows, for the Wayland driver's layout.
 pub(crate) fn placed(view: *mut c_void) -> Option<(*mut c_void, Bounds<Pixels>)> {
     KNOTS.with_borrow(|all| {
         (all.iter())
@@ -110,7 +99,6 @@ pub(crate) fn placed(view: *mut c_void) -> Option<(*mut c_void, Bounds<Pixels>)>
     })
 }
 
-/// `ui_view`'s window is closing: its knot goes.
 pub(crate) fn forget_window(ui_view: *mut c_void) {
     host_hide_edge_knot(ui_view);
     KNOTS.with_borrow_mut(|all| all.retain(|&(each, ..)| each != ui_view));

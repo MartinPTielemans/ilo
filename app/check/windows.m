@@ -1,9 +1,3 @@
-// The windows process PID has on screen, for rules.sh on the Mac: one a line, as "<level> <width>
-// <height>" in points. A list, a picker, a sheet or a dialog that a page gets drawn outside itself
-// is a window of the app's more, whatever draws it, so a run that lists them after a page's ask
-// sees one without knowing which it would be. It asks the window server, which names no window and
-// shows nothing of one's contents, so it needs no permission from the user.
-// Usage: windows PID
 #import <Cocoa/Cocoa.h>
 
 int main(int argc, const char* argv[]) {

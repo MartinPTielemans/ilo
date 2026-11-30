@@ -1,9 +1,3 @@
-//! A thread's own files in its tools (#4367, #4368): read_file reads a text file, a picture and a
-//! PDF's pages, upload puts the thread's copies of its files in a page's field, and each is judged
-//! as a read at the thread's level as the call comes. An outside app's agent and a Codex thread
-//! get no file tool. The thread's folder is a real one of the test's own; the engine is the
-//! stand-in, which records the PDF reads and the files put.
-
 use std::path::PathBuf;
 
 use super::*;
@@ -12,8 +6,6 @@ use crate::agents::ready::{Found, Ready};
 use crate::agents::task::State;
 use crate::agents::wall::Granted;
 
-/// A thread at `tier`, with the folder home/Taxes, which holds a text file
-/// and a PDF, in a tree of the test's own, its profile's folder in it too.
 struct Thread {
     agents: Entity<Agents>,
     browser: Rc<Made>,
@@ -23,7 +15,6 @@ struct Thread {
 
 impl Thread {
     fn new(name: &str, cli: Cli, tier: Tier, cx: &mut TestAppContext) -> Thread {
-        // On the Mac the temporary folder is under /private, which the never list holds.
         let root = match cfg!(target_os = "macos") {
             true => PathBuf::from(std::env::var_os("HOME").unwrap()).join("Library/Caches"),
             false => std::env::temp_dir(),
@@ -76,8 +67,6 @@ impl Thread {
         self.base.join(path).to_string_lossy().into_owned()
     }
 
-    /// Calls `tool` as the thread, as a call of its own whose step its trace has: its id, and its
-    /// answer's receiver once the UI and the background are idle.
     fn call(
         &self,
         tool: &str,
@@ -101,7 +90,6 @@ impl Thread {
         (id, answer)
     }
 
-    /// The answer to call `id`, which ends its step as the server's answer does.
     fn answer(
         &self,
         id: u64,
@@ -132,8 +120,6 @@ impl Thread {
         (self.agents).update(cx, |agents, cx| agents.set_tier(&agent, tier, cx));
     }
 
-    /// The thread's steps as its trace has them: each one's tool, its title, and whether it holds
-    /// a picture.
     fn steps(&self, cx: &mut TestAppContext) -> Vec<(String, String, bool)> {
         (self.agents).read_with(cx, |agents, _| {
             (agents.task(&self.agent).unwrap().trace.iter())
@@ -153,7 +139,6 @@ impl Thread {
         })
     }
 
-    /// The thread's log entries: each one's action, site, target and refusal.
     fn log(&self, cx: &mut TestAppContext) -> Vec<(String, String, String, String)> {
         (self.agents).read_with(cx, |agents, _| {
             (agents.activity(&self.agent))
@@ -177,8 +162,6 @@ impl Drop for Thread {
     }
 }
 
-/// An outside app's agent is given no file tool: read_file isn't in its list, nor upload's files,
-/// and a call with either reads nothing and puts nothing.
 #[gpui::test]
 fn an_outside_agent_has_no_file_tools(cx: &mut TestAppContext) {
     let outside = tools::list("claude-code");
@@ -210,12 +193,8 @@ fn an_outside_agent_has_no_file_tools(cx: &mut TestAppContext) {
     assert!(browser.puts.borrow().is_empty() && browser.pdf_reads.borrow().is_empty());
 }
 
-/// A Codex thread is handed no file tool, as its own tools read the whole disk until its deny-root
-/// profile lands, and a read it calls anyway is refused before anything is read. A thread Claude
-/// runs has them.
 #[gpui::test]
 fn a_codex_thread_is_handed_no_file_tools(cx: &mut TestAppContext) {
-    // A thread's strand is handed its thread's tools, so none of these either.
     for agent in ["task-1", "task-1-1"] {
         let (codex, claude) = (
             tools::handed(agent, Cli::Codex),
@@ -234,7 +213,6 @@ fn a_codex_thread_is_handed_no_file_tools(cx: &mut TestAppContext) {
     assert!(!read.text.contains("first"));
 }
 
-/// A text file reads as its numbered lines, and its step names it by its name alone.
 #[gpui::test]
 fn a_thread_reads_a_text_file_in_its_folder(cx: &mut TestAppContext) {
     let thread = Thread::new("text", Cli::Claude, Tier::Work, cx);
@@ -249,7 +227,6 @@ fn a_thread_reads_a_text_file_in_its_folder(cx: &mut TestAppContext) {
             false
         )
     );
-    // The log names neither the file nor where it is.
     let log = thread.log(cx);
     assert_eq!(
         log.first().unwrap(),
@@ -262,9 +239,6 @@ fn a_thread_reads_a_text_file_in_its_folder(cx: &mut TestAppContext) {
     );
 }
 
-/// The level is the thread's as each call comes: a file outside its folders read at Full is
-/// refused once the user lowers it to Work on pages, mid-turn. On the Mac the test's tree is in
-/// ~/Library, where all but a granted folder is never-listed whatever the level.
 #[cfg(not(target_os = "macos"))]
 #[gpui::test]
 fn a_level_lowered_mid_turn_refuses_the_next_read(cx: &mut TestAppContext) {
@@ -286,8 +260,6 @@ fn a_level_lowered_mid_turn_refuses_the_next_read(cx: &mut TestAppContext) {
     );
 }
 
-/// A PDF's bytes go to the engine's reader, from the page asked, and its pages come back headed
-/// with their numbers; a scan's picture reaches the model alone, never the step.
 #[gpui::test]
 fn a_pdf_is_read_by_the_engine_and_its_pictures_go_to_the_model_alone(cx: &mut TestAppContext) {
     let thread = Thread::new("pdf", Cli::Claude, Tier::Work, cx);
@@ -335,8 +307,6 @@ fn a_pdf_is_read_by_the_engine_and_its_pictures_go_to_the_model_alone(cx: &mut T
     );
 }
 
-/// A locked PDF is answered as one, in its step and to the assistant. A never-listed PDF is
-/// refused before the engine reads a byte of it.
 #[gpui::test]
 fn a_pdf_not_read_says_so_and_a_never_listed_one_reaches_no_engine(cx: &mut TestAppContext) {
     let thread = Thread::new("locked", Cli::Claude, Tier::Full, cx);
@@ -361,7 +331,6 @@ fn a_pdf_not_read_says_so_and_a_never_listed_one_reaches_no_engine(cx: &mut Test
     assert_eq!(thread.browser.pdf_reads.borrow().len(), 1);
 }
 
-/// The page whose one element is a file field, e1, in the thread's tab 30.
 fn at_the_form(thread: &Thread, cx: &mut TestAppContext) {
     (thread.browser.tabs.borrow_mut()).push((30, 100, "Apply", "https://jobs.example/apply"));
     let tree = json!({ "nodes": [
@@ -378,7 +347,6 @@ fn at_the_form(thread: &Thread, cx: &mut TestAppContext) {
     assert!(!thread.answer(id, answer, cx).error);
 }
 
-/// upload with files, once the core described the field: its id and answer's receiver.
 fn upload(
     thread: &Thread,
     files: Value,
@@ -398,8 +366,6 @@ fn upload(
     (id, answer)
 }
 
-/// A file in the thread's folder goes into the field as its copy, with no card, and the log
-/// names it and the site, never where it is. The copies go as the thread is closed.
 #[gpui::test]
 fn a_threads_file_goes_into_the_field_as_its_copy(cx: &mut TestAppContext) {
     let thread = Thread::new("upload", Cli::Claude, Tier::Work, cx);
@@ -436,8 +402,6 @@ fn a_threads_file_goes_into_the_field_as_its_copy(cx: &mut TestAppContext) {
     assert!(!thread.uploads().exists(), "its copies outlived it");
 }
 
-/// A file outside the thread's folders is refused at Work on pages, until the ask exists, and
-/// nothing goes into the field, the file in its folder named with it included.
 #[gpui::test]
 fn a_file_outside_its_folders_is_refused_and_nothing_goes_in(cx: &mut TestAppContext) {
     let thread = Thread::new("outside", Cli::Claude, Tier::Work, cx);

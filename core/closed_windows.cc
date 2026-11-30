@@ -11,7 +11,6 @@ namespace browser_core {
 
 namespace {
 
-// As long as the archive keeps a tab, and as many as Chrome's recently closed keeps.
 constexpr base::TimeDelta kKeepFor = base::Days(30);
 constexpr size_t kMaxClosedWindows = 25;
 
@@ -28,7 +27,7 @@ void Prune() {
   }
 }
 
-}  // namespace
+}
 
 const std::vector<ClosedWindow>& ClosedWindows() {
   return Windows();
@@ -60,4 +59,4 @@ std::optional<ClosedWindow> TakeClosedWindow(bc_id id) {
   return window;
 }
 
-}  // namespace browser_core
+}

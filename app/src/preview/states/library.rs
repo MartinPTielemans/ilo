@@ -1,8 +1,5 @@
-//! The Library's made-up archive, history and downloads.
-
 use crate::*;
 
-// The archive: tabs closed hours and days ago, newest first.
 pub(crate) const ARCHIVE: [(&str, &str, f64); 6] = [
     ("Wikipedia", "https://www.wikipedia.org/", 0.05),
     (
@@ -22,9 +19,6 @@ pub(crate) const ARCHIVE: [(&str, &str, f64); 6] = [
 
 pub(crate) const DAY: f64 = 86_400_000.;
 
-// The profile's visited pages, History lists beside the closed tabs: how many days ago each was
-// last visited, newest first. Wikipedia is a closed tab too, so it shows once, as the closed tab,
-// and Page 0 the first made-up agent task's page, so it shows as its tab's.
 pub(crate) const VISITED: [(&str, &str, f64); 13] = [
     (
         "Rust Programming Language",
@@ -65,8 +59,6 @@ pub(crate) const VISITED: [(&str, &str, f64); 13] = [
     ("Welcome to Python.org", "https://www.python.org/", 7.),
 ];
 
-// The downloads: one running, one paused, one held, and finished ones, newest first, with their
-// bytes so far and in all, and how many days ago they started.
 pub(crate) const DOWNLOADS: [(&str, &str, i64, i64, DownloadState, bool, f64); 6] = [
     (
         "zed-0.170.dmg",

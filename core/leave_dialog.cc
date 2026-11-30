@@ -26,7 +26,6 @@ namespace {
 
 using Factory = javascript_dialogs::AppModalDialogManager::AppModalViewFactory;
 
-// The view Chrome installed, for the dialogs of pages that aren't tabs'.
 Factory& ChromeFactory() {
   static base::NoDestructor<Factory> factory;
   return *factory;
@@ -41,9 +40,8 @@ javascript_dialogs::AppModalDialogView* Create(
   return new LeaveDialog(std::move(controller));
 }
 
-}  // namespace
+}
 
-// static
 void LeaveDialog::Install() {
   javascript_dialogs::AppModalDialogManager* manager =
       javascript_dialogs::AppModalDialogManager::GetInstance();
@@ -61,8 +59,6 @@ LeaveDialog::~LeaveDialog() {
 void LeaveDialog::ShowAppModalDialog() {
   showing_ = true;
   const bc_id tab = Tab::IdOf(controller_->web_contents());
-  // As Chrome's activates the tab: one no window shows, such as one closed from its row, comes to
-  // the front window to be answered, as every other app-wide dialog waits for it.
   if (!Window::Showing(tab)) {
     const std::vector<Window*> windows = Window::All();
     if (!windows.empty()) {
@@ -78,7 +74,6 @@ void LeaveDialog::ShowAppModalDialog() {
     words.accept = l10n_util::GetStringUTF8(controller_->is_reload()
                                                 ? IDS_BEFORERELOAD_MESSAGEBOX_OK_BUTTON_LABEL
                                                 : IDS_BEFOREUNLOAD_MESSAGEBOX_OK_BUTTON_LABEL);
-    // Chrome's says Cancel; Stay says what it does.
     words.cancel = "Stay";
   } else {
     switch (controller_->javascript_dialog_type()) {
@@ -96,7 +91,6 @@ void LeaveDialog::ShowAppModalDialog() {
         break;
     }
   }
-  // Chrome's spam guard: a page that asks again soon after is offered no more of its dialogs.
   if (controller_->display_suppress_checkbox()) {
     words.check = l10n_util::GetStringUTF8(IDS_JAVASCRIPT_MESSAGEBOX_SUPPRESS_OPTION);
   }
@@ -123,7 +117,6 @@ bool LeaveDialog::IsShowing() const {
 }
 
 void LeaveDialog::Answered(const PageDialog::Reply& reply) {
-  // Answered, so there's nothing to take back.
   id_ = 0;
   Finish(reply.accept ? Answer::kAccept : Answer::kCancel, reply.text, reply.checked);
 }
@@ -135,7 +128,6 @@ void LeaveDialog::Finish(Answer answer, const std::u16string& text, bool suppres
       break;
     case Answer::kCancel:
 #if BUILDFLAG(IS_MAC)
-      // Staying stops a quit that's under way, as Chrome's NSAlert does.
       if (controller_->is_before_unload_dialog()) {
         chrome_browser_application_mac::CancelTerminate();
       }
@@ -149,4 +141,4 @@ void LeaveDialog::Finish(Answer answer, const std::u16string& text, bool suppres
   delete this;
 }
 
-}  // namespace browser_core
+}

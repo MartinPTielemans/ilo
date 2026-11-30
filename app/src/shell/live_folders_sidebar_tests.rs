@@ -1,7 +1,3 @@
-//! A Live Folder in the sidebar (#2979): the Space's menu makes it and takes it away, what the
-//! user does asks for its lists and nothing else does, and its rows sit under the tabs opened from
-//! it, a press opening one in the folder.
-
 use std::{rc::Rc, time::Duration};
 
 use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
@@ -24,7 +20,6 @@ fn item(list: LiveList, number: u32) -> LiveItem {
     }
 }
 
-/// The user's Space 1, showing Today's tab 3, beside an agent's Space 2, under Reduce Motion.
 fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     cx.update(|cx| {
         bind_keys(cx);
@@ -33,7 +28,6 @@ fn window(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc
     window_on(cx, Rc::new(Recorder::default()))
 }
 
-/// The window of `window` on `host`, which another window may share, as the core is.
 fn window_on(
     cx: &mut TestAppContext,
     host: Rc<Recorder>,
@@ -72,7 +66,6 @@ fn draw(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// The core's report of Space 1 with the folder after pinned tab 1, open or not, holding `tabs`.
 fn report(shell: &Entity<Shell>, cx: &mut VisualTestContext, open: bool, tabs: &[u64]) {
     shell.update(cx, |shell, cx| {
         let mut folders = Folders::default();
@@ -89,7 +82,6 @@ fn report(shell: &Entity<Shell>, cx: &mut VisualTestContext, open: bool, tabs: &
     draw(shell, cx);
 }
 
-/// Now, in milliseconds since the Unix epoch, as the core gives an answer's time.
 fn just_now() -> i64 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     now.unwrap().as_millis() as i64
@@ -123,7 +115,6 @@ fn the_spaces_menu_makes_one_and_unticking_deletes_it(cx: &mut TestAppContext) {
         host.take_edits(),
         ["live folder 1001 1 PullRequests Pull Requests"]
     );
-    // The core reports it, and it asks for its lists at once.
     report(&shell, cx, true, &[]);
     assert_eq!(
         fetches(&host),
@@ -155,12 +146,9 @@ fn a_folder_made_asks_once_in_each_window_and_isnt_a_refresh(cx: &mut TestAppCon
         "fetch live folder {FOLDER} PullRequests refresh false"
     )];
     assert_eq!(fetches(&host), once);
-    // Drawn again, or reported again unchanged, it doesn't ask again.
     report(&shell, first, false, &[]);
     draw(&shell, first);
     assert!(fetches(&host).is_empty());
-    // Another window hears the same report from the core, and asks once too; the core joins the
-    // two, or answers the second from what it kept.
     let (other, second, _) = window_on(cx, host.clone());
     report(&other, second, false, &[]);
     assert_eq!(fetches(&host), once);
@@ -195,17 +183,13 @@ fn only_what_the_user_does_asks_and_only_refresh_skips_the_cores_two_minutes(
             cx,
         )
     });
-    // Drawn again and again, nothing asks.
     draw(&shell, cx);
     draw(&shell, cx);
     assert!(fetches(&host).is_empty());
-    // The window coming back, the folder opening and a page of the site ask, and the core answers
-    // what it has from inside its two minutes.
     cx.deactivate_window();
     draw(&shell, cx);
     cx.update(|window, _| window.activate_window());
     draw(&shell, cx);
-    // The window's ask is made once, when the frame that saw it active is drawn.
     assert_eq!(fetches(&host).len(), 1);
     cx.update(|window, cx| window.simulate_next_frame(cx));
     draw(&shell, cx);
@@ -219,7 +203,6 @@ fn only_what_the_user_does_asks_and_only_refresh_skips_the_cores_two_minutes(
         asked,
         vec![format!("fetch live folder {FOLDER} PullRequests refresh false"); 2]
     );
-    // Refresh asks the site inside them.
     shell.update(cx, |shell, cx| {
         shell.tab_menu(FOLDER, point(px(10.), px(10.)), cx)
     });
@@ -252,7 +235,6 @@ fn a_space_shown_asks_once_its_switch_is_drawn(cx: &mut TestAppContext) {
         shell.set_space(2, cx);
     });
     host.take();
-    // Another Space's folders don't ask.
     cx.executor().advance_clock(Duration::from_secs(2));
     draw(&shell, cx);
     draw(&shell, cx);
@@ -260,7 +242,6 @@ fn a_space_shown_asks_once_its_switch_is_drawn(cx: &mut TestAppContext) {
     assert!(fetches(&host).is_empty());
     shell.update(cx, |shell, cx| {
         shell.set_space(1, cx);
-        // Not in the update that shows it.
         assert!(
             !host
                 .take()
@@ -269,7 +250,6 @@ fn a_space_shown_asks_once_its_switch_is_drawn(cx: &mut TestAppContext) {
         );
         let _ = cx;
     });
-    // Its slide drawn to its end, the fetch follows that frame, once, without one of its own.
     cx.executor().advance_clock(Duration::from_secs(2));
     draw(&shell, cx);
     draw(&shell, cx);
@@ -298,7 +278,6 @@ fn a_pressed_row_opens_its_tab_in_its_place(cx: &mut TestAppContext) {
     });
     draw(&shell, cx);
     let room = 2. * HEADING_HEIGHT + 3. * ROW_PITCH;
-    // Review requests' heading and #3, Created by me's heading, then #7.
     let seven = shell.read_with(cx, |shell, _| {
         let layout = shell.layout();
         let live = layout[&Slot::Live(FOLDER, 0)];
@@ -316,7 +295,6 @@ fn a_pressed_row_opens_its_tab_in_its_place(cx: &mut TestAppContext) {
             "open https://github.com/harbor/web/pull/7 true {FOLDER} 0"
         )]
     );
-    // Opened, its tab's row is where its row was, and nothing else moves.
     host.pinned_urls.borrow_mut().insert(30, items[1].url());
     report(&shell, cx, true, &[30]);
     shell.read_with(cx, |shell, _| {
@@ -329,7 +307,6 @@ fn a_pressed_row_opens_its_tab_in_its_place(cx: &mut TestAppContext) {
         );
         assert_eq!(shell.live_item_of(30), Some(&items[1]));
     });
-    // Its item gone from the lists, it's a tab like the folder's others, over the headings.
     let without = vec![items[0].clone(), items[2].clone()];
     shell.update(cx, |shell, cx| {
         shell.set_live_answer(FOLDER, LiveAnswer::Items(without), just_now(), cx)
@@ -347,7 +324,6 @@ fn a_pressed_row_opens_its_tab_in_its_place(cx: &mut TestAppContext) {
         );
         assert_eq!(shell.live_item_of(30), None);
     });
-    // Closed, it has no rows, and its row ends with the review requests waiting.
     report(&shell, cx, false, &[30]);
     shell.read_with(cx, |shell, _| {
         assert!(!shell.layout().contains_key(&Slot::Live(FOLDER, 0)));
@@ -372,7 +348,6 @@ fn a_press_an_answer_moves_from_its_row_opens_nothing(cx: &mut TestAppContext) {
         draw(shell, cx);
     };
     answer(&shell, cx, &[7, 8]);
-    // Created by me's first row, #7's.
     let at = shell.read_with(cx, |shell, _| {
         let live = shell.layout()[&Slot::Live(FOLDER, 0)];
         let y = shell.drawn_list_top() + live + 2. * HEADING_HEIGHT + ROW_PITCH + ROW_HEIGHT / 2.;
@@ -381,12 +356,10 @@ fn a_press_an_answer_moves_from_its_row_opens_nothing(cx: &mut TestAppContext) {
     host.take();
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    // #5 comes in above it before the release, which is then over #5's row.
     answer(&shell, cx, &[5, 7, 8]);
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     assert!(!host.take().iter().any(|call| call.starts_with("open ")));
-    // Pressed and let go on it, #5's row opens #5.
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
@@ -401,8 +374,6 @@ fn a_press_an_answer_moves_from_its_row_opens_nothing(cx: &mut TestAppContext) {
     );
 }
 
-/// The folder holding tab 30 at #7, 31 at a page of its own and 32 at #3, in the order they were
-/// opened, and its lists' answer.
 fn three_tabs(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) {
     let items = vec![
         item(LiveList::ReviewRequests, 3),
@@ -425,7 +396,6 @@ fn next_and_previous_tab_go_down_the_rows_as_drawn(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
     three_tabs(&shell, cx, &host);
     shell.read_with(cx, |shell, _| {
-        // The page's own tab, then #3's under Review requests, then #7's under Created by me.
         assert_eq!(shell.sidebar_rows(), [1, 31, 32, 30, 3]);
         let layout = shell.layout();
         let tops: Vec<f32> = [31, 32, 30]
@@ -442,12 +412,10 @@ fn a_tab_in_its_items_place_stays_in_the_folder_and_leaves_it_as_a_tab(cx: &mut 
     let (shell, cx, host) = window(cx);
     three_tabs(&shell, cx, &host);
     host.take_edits();
-    // Dragged up among the folder's rows, it goes back to its item's place.
     let y = press(&shell, cx, 30);
     drag_to(&shell, cx, X, y - 2. * ROW_PITCH);
     shell.update(cx, |shell, cx| shell.drop_row(cx));
     assert_eq!(host.moves.get(), 0);
-    // Out of the folder, up by pinned tab 1, it's an ordinary pinned tab.
     let top = shell.read_with(cx, |shell, _| super::super::drag::detents::row_y(shell, 1));
     let y = press(&shell, cx, 30);
     drag_to(&shell, cx, X, y + 4.);
@@ -466,7 +434,6 @@ fn convert_to_folder_ends_its_lists_and_keeps_its_tabs(cx: &mut TestAppContext) 
     });
     cx.update(|_, cx| host.choose("Convert to Folder", cx));
     assert_eq!(host.take_edits(), [format!("end live folder {FOLDER}")]);
-    // Tabs in their items' places stay in the order they were drawn in.
     three_tabs(&shell, cx, &host);
     host.take_edits();
     shell.update(cx, |shell, cx| shell.convert_live_folder(FOLDER, cx));
@@ -478,7 +445,6 @@ fn convert_to_folder_ends_its_lists_and_keeps_its_tabs(cx: &mut TestAppContext) 
             format!("end live folder {FOLDER}"),
         ]
     );
-    // The core reports a plain folder: its lists are forgotten.
     shell.update(cx, |shell, cx| {
         let mut folders = Folders::default();
         folders
@@ -490,9 +456,6 @@ fn convert_to_folder_ends_its_lists_and_keeps_its_tabs(cx: &mut TestAppContext) 
     });
 }
 
-/// The core's report of Space 1 with `folder` after pinned tab 1, open and holding `tabs`: a Live
-/// Folder if `live`, else a plain one, or with no folder at all if `folder` is 0, `tabs` left
-/// after pinned tab 1, as deleting a folder leaves what it held.
 fn report_only(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -521,8 +484,6 @@ fn report_only(
     draw(shell, cx);
 }
 
-/// The Live Folder ⌘Z made again, in the edits that made it, put it back after pinned tab 1 and
-/// moved `tabs` back into it, in their order, then `after`.
 fn made_live(host: &Recorder, tabs: &[u64], after: &[String]) -> u64 {
     let edits = host.take_edits();
     let made: u64 = (edits.first().and_then(|edit| edit.split(' ').nth(2)))
@@ -554,7 +515,6 @@ fn undo_brings_a_live_folder_deleted_or_unticked_back_live(cx: &mut TestAppConte
     report_only(&shell, cx, 0, false, &tabs);
     assert!(shell.update(cx, |shell, cx| shell.undo(cx)));
     let made = made_live(&host, &tabs, &[]);
-    // Unticked in the Space's menu, it comes back live too, its tabs in it.
     report_only(&shell, cx, made, true, &tabs);
     shell.update(cx, |shell, cx| {
         shell.space_menu(1, point(px(10.), px(10.)), cx)
@@ -564,7 +524,6 @@ fn undo_brings_a_live_folder_deleted_or_unticked_back_live(cx: &mut TestAppConte
     report_only(&shell, cx, 0, false, &tabs);
     assert!(shell.update(cx, |shell, cx| shell.undo(cx)));
     let made = made_live(&host, &tabs, &[]);
-    // The core can't make it live any more: it comes back plain, with its tabs, not lost.
     report_only(&shell, cx, made, true, &tabs);
     shell.update(cx, |shell, cx| shell.delete_folder_now(made, cx));
     host.take_edits();
@@ -585,7 +544,6 @@ fn undo_makes_a_folder_converted_live_again_and_redo_converts_it_again(cx: &mut 
         shell.tab_menu(FOLDER, point(px(10.), px(10.)), cx)
     });
     cx.update(|_, cx| host.choose("Convert to Folder", cx));
-    // #3's tab and #7's go to the end, in the order they were drawn.
     assert_eq!(
         host.take_edits(),
         [
@@ -596,8 +554,6 @@ fn undo_makes_a_folder_converted_live_again_and_redo_converts_it_again(cx: &mut 
     );
     let tabs = [31, 32, 30];
     report_only(&shell, cx, FOLDER, false, &tabs);
-    // The core makes a Live Folder new, so one is made in the plain one's place, takes its tabs,
-    // and the plain one, emptied, goes.
     assert!(shell.update(cx, |shell, cx| shell.undo(cx)));
     let made = made_live(&host, &tabs, &[format!("delete folder {FOLDER}")]);
     report_only(&shell, cx, made, true, &tabs);
@@ -609,7 +565,6 @@ fn undo_makes_a_folder_converted_live_again_and_redo_converts_it_again(cx: &mut 
         shell.set_live_answer(made, LiveAnswer::Items(items), just_now(), cx)
     });
     draw(&shell, cx);
-    // Redone with another Space shown, it moves its own Space's tabs as Convert did.
     shell.update(cx, |shell, cx| shell.set_space(2, cx));
     draw(&shell, cx);
     host.take_edits();
@@ -632,7 +587,6 @@ fn undo_of_a_convert_the_core_cant_make_live_leaves_the_plain_folder(cx: &mut Te
     report_only(&shell, cx, FOLDER, false, &[]);
     host.take_edits();
     host.live_refused.set(true);
-    // The step can't be done: nothing is made or deleted, and there's no redo of it.
     shell.update(cx, |shell, cx| shell.undo(cx));
     assert!(host.take_edits().is_empty());
     assert!(!shell.update(cx, |shell, cx| shell.redo(cx)));
@@ -651,13 +605,11 @@ fn an_answer_the_folder_holds_already_draws_nothing(cx: &mut TestAppContext) {
     let drawn = std::rc::Rc::new(std::cell::Cell::new(0));
     let counted = drawn.clone();
     let _watch = cx.update(|_, cx| cx.observe(&shell, move |_, _| counted.set(counted.get() + 1)));
-    // The core's kept answer, for each ask inside its two minutes, is what the folder holds.
     shell.update(cx, |shell, cx| {
         shell.set_live_answer(FOLDER, items(), answered, cx);
         shell.set_live_answer(FOLDER, items(), answered, cx);
     });
     assert_eq!(drawn.get(), 0);
-    // The same rows the site gave again later make the folder's age new, and a failure shows.
     shell.update(cx, |shell, cx| {
         shell.set_live_answer(FOLDER, items(), answered + 1, cx)
     });
@@ -668,7 +620,6 @@ fn an_answer_the_folder_holds_already_draws_nothing(cx: &mut TestAppContext) {
     });
     let failed = drawn.get();
     assert!(failed > again);
-    // A failure again, the core's kept one or the site's, changes nothing either.
     shell.update(cx, |shell, cx| {
         shell.set_live_answer(FOLDER, LiveAnswer::Failed, answered + 3, cx)
     });
@@ -688,13 +639,11 @@ fn another_profile_for_the_space_drops_the_old_accounts_rows_and_asks(cx: &mut T
         )
     });
     host.take();
-    // The rows the sidebar draws, as Space 1's Live Folder rooms have them.
     let rows = |shell: &Shell| {
         let space = shell.spaces.iter().find(|space| space.id == 1).unwrap();
         (space.live_rooms.get(&FOLDER)).map_or(0, |layout| layout.rows.len())
     };
     assert!(shell.read_with(cx, |shell, _| rows(shell)) > 0);
-    // Set Profile: the core reports Space 1 in profile 2.
     shell.update(cx, |shell, cx| {
         let space = (1, "Space".into(), None, 2, "".into(), "".into(), "".into());
         let other = (2, "Other".into(), None, 1, "".into(), "".into(), "".into());
@@ -716,8 +665,6 @@ fn another_profile_for_the_space_drops_the_old_accounts_rows_and_asks(cx: &mut T
             "fetch live folder {FOLDER} PullRequests refresh false"
         )]
     );
-    // The core dropped that ask behind the old account's fetch, which it answers failed: the
-    // folder asks once more.
     shell.update(cx, |shell, cx| {
         shell.set_live_answer(FOLDER, LiveAnswer::Failed, just_now(), cx)
     });
@@ -727,7 +674,6 @@ fn another_profile_for_the_space_drops_the_old_accounts_rows_and_asks(cx: &mut T
             "fetch live folder {FOLDER} PullRequests refresh false"
         )]
     );
-    // The new account's fetch failing too keeps none of the old one's rows, and asks no more.
     shell.update(cx, |shell, cx| {
         shell.set_live_answer(FOLDER, LiveAnswer::Failed, just_now(), cx)
     });
@@ -753,8 +699,6 @@ fn an_answer_older_than_the_rows_shown_is_dropped(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_live_folder_made_in_a_space_with_no_tabs_asks(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
-    // The core reports a Space made after the window's first report with no tabs: its first
-    // report of tabs is when something is made in it, here the Live Folder.
     shell.update(cx, |shell, cx| {
         let space = (1, "Space".into(), None, 1, "".into(), "".into(), "".into());
         let other = (2, "Other".into(), None, 1, "".into(), "".into(), "".into());
@@ -792,7 +736,6 @@ fn a_live_folder_made_in_a_space_with_no_tabs_asks(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_live_folder_brought_back_with_its_space_doesnt_ask_as_made(cx: &mut TestAppContext) {
-    // The window's first report, as at launch: Space 4's folder is already there.
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
     let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));

@@ -13,7 +13,6 @@ namespace browser_core {
 
 namespace {
 
-// Where the last |labels| dot-separated labels of |host| begin, or 0 if it has fewer.
 size_t LabelsFrom(const std::u16string& host, size_t labels) {
   size_t from = host.size();
   for (size_t i = 0; i < labels; ++i) {
@@ -26,7 +25,7 @@ size_t LabelsFrom(const std::u16string& host, size_t labels) {
   return from + 1;
 }
 
-}  // namespace
+}
 
 LinkTarget FormatLinkTarget(const GURL& url) {
   url::Parsed parsed;
@@ -40,7 +39,6 @@ LinkTarget FormatLinkTarget(const GURL& url) {
   if (!parsed.host.is_nonempty()) {
     return target;
   }
-  // A trailing dot makes a host fully qualified; the registry's answer leaves it out.
   size_t host_end = parsed.host.begin + parsed.host.len;
   if (text[host_end - 1] == u'.') {
     --host_end;
@@ -51,8 +49,6 @@ LinkTarget FormatLinkTarget(const GURL& url) {
   if (!domain.empty() && domain.back() == '.') {
     domain.pop_back();
   }
-  // The domain is in the host's ASCII form and the text may show it in Unicode, but the labels
-  // are the same in number.
   size_t begin = 0;
   if (!domain.empty()) {
     begin = LabelsFrom(host, std::ranges::count(domain, '.') + 1);
@@ -78,4 +74,4 @@ std::string SiteOf(const GURL& url) {
   return site;
 }
 
-}  // namespace browser_core
+}

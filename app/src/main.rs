@@ -1,11 +1,5 @@
-//! The browser. The core (core/, in Chrome's framework) makes the browser window and puts the page
-//! in it, through its C API; GPUI draws the shell in a view inside that window, under the page.
-//! Chromium owns the application object and the run loop.
-
-// The Windows build names its crate Browser, for Browser.dll (windows/Cargo.toml).
 #![cfg_attr(target_os = "windows", allow(non_snake_case))]
 
-// The engine linked was built from another core/public/browser_core.h than the bindings (build.rs).
 #[cfg(engine_header_mismatch)]
 compile_error!(env!("ENGINE_HEADER_MISMATCH"));
 
@@ -202,34 +196,20 @@ use boosts_host::{tab_boost_zap_ended, tab_boost_zapped};
 
 use browser::bc;
 
-/// The AppKit side, in platform/mac/, or its Windows counterpart in platform/windows/.
 mod platform;
 
 thread_local! {
-    // The core calls back into the UI from Chromium's event handling, outside any GPUI update.
     static CX: RefCell<Option<AsyncApp>> = const { RefCell::new(None) };
-    // GPUI starts inside Chromium's run loop, from a callback, and lives as long as the process.
     static APP: RefCell<Option<ApplicationHandle>> = const { RefCell::new(None) };
-    // The most recently key first, as the core keeps its windows.
     static WINDOWS: RefCell<Vec<BrowserWindow>> = const { RefCell::new(Vec::new()) };
-    // The links other apps sent before the first window had brought back the Spaces, which they
-    // open over; None after.
     static LAUNCH_LINKS: RefCell<Option<Vec<String>>> = const { RefCell::new(Some(Vec::new())) };
-    // The release notes of the update this launch is the first of, which the first window opens.
     static UPDATE_NOTES: RefCell<Option<String>> = const { RefCell::new(None) };
-    // The account as the core last said, which it says first as it starts, before GPUI has: the
-    // first window hands it to Settings.
     static SYNC_STATE: RefCell<Option<account::State>> = const { RefCell::new(None) };
-    // What the menu bar was last built from, so a change to one part rebuilds it with the others.
     static MENUS: RefCell<Menus> = RefCell::default();
-    // Whether a menu bar built from MENUS waits for the menu open to close.
     static MENUS_HELD: Cell<bool> = const { Cell::new(false) };
-    // Whether the UI runs on Wayland, which it learns as it starts; never off Linux.
     static WAYLAND: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The keys area's line for `key`, which a page had, `when` the page sees it or after, gone to
-/// `route`: the chord, never the character typed (logging::chord).
 fn log_key(key: *const bc::bc_key, when: &str, route: &str) {
     if !browser::logging::on("keys") {
         return;
@@ -246,9 +226,6 @@ fn log_key(key: *const bc::bc_key, when: &str, route: &str) {
     );
 }
 
-/// ⇧ alone on a link, outside a field, grows its plate into the link's card (#3080), and the page
-/// still gets the ⇧, which a shift-click on the link needs; Esc takes a card that shows, and the
-/// page doesn't get it. Some(true) for the Esc kept, None for any other key.
 fn link_card_key(tab: bc::bc_id, key: &bc::bc_key) -> Option<bool> {
     let name = unsafe { CStr::from_ptr(key.key) };
     if name == c"Shift" && key.modifiers & !bc::BC_MODIFIER_SHIFT == 0 && !key.editing {
@@ -258,9 +235,7 @@ fn link_card_key(tab: bc::bc_id, key: &bc::bc_key) -> Option<bool> {
     (name == c"Escape" && cx.update(link_target::close_card)).then_some(true)
 }
 
-/// Whether ilo keeps `key` from the page that has it, and where it went.
 fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static str) {
-    // Read at each of the page's keys, whichever way it goes, so the next knows the one before.
     #[cfg(target_os = "linux")]
     let repeated_here = held_escape::page_key_repeated(&keystroke(unsafe { &*key }));
     #[cfg(not(target_os = "linux"))]
@@ -269,14 +244,10 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
     if held_escape::keeps_from_page(unsafe { &*key }) {
         return (true, "held escape");
     }
-    // Any key ends the hover card, as in Dia, the page's as the UI's, but a modifier alone, which
-    // starts a ⌘- or ⌥-click on its rows: the UI hears those as modifiers changed, never as a key.
     let name = unsafe { CStr::from_ptr((*key).key) };
     if ![c"Shift", c"Control", c"Alt", c"Meta"].contains(&name) {
         update_app(hover_card::close);
     }
-    // The page has the keyboard, so the sidebar's ring of Focus Sidebar has gone stale, as has
-    // the agent card's.
     update_tab_window(tab, |shell, cx| {
         shell.leave_keys("page", cx);
         shell.leave_ilo_keys(cx);
@@ -287,19 +258,15 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
     if let Some(lost) = link_preview_key(tab, key, true) {
         return (lost, "link preview");
     }
-    // As in Chrome, the reserved shortcuts come first, then the extensions' keys.
     if run_page_shortcut(tab, key, true) {
         return (true, "reserved shortcut");
     }
     let keystroke = keystroke(unsafe { &*key });
-    // ⌘. is the agent bar's Stop while it shows one, and ⌘↩ its Take Over or Hand Back, before
-    // the page could keep them.
     if update_tab_window(tab, |shell, cx| shell.run_agent_page_key(&keystroke, cx)).unwrap_or(false)
     {
         return (true, "agent bar");
     }
     let repeat = repeated_here || unsafe { platform::host_key_repeated() };
-    // Focus Agent Question's key gives an agent's card the keyboard while one shows (#3869).
     if update_tab_window(tab, |shell, cx| {
         shell.run_ilo_page_key(&keystroke, repeat, cx)
     })
@@ -307,7 +274,6 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
     {
         return (true, "agent card");
     }
-    // Escape ends Zap or Arrange on the page, which the page doesn't see (shell/boost.rs).
     if keystroke == "escape"
         && update_tab_window(tab, |shell, cx| {
             (shell.zapping(tab) || shell.arranging(tab)) && shell.escape_boost(cx)
@@ -316,7 +282,6 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
     {
         return (true, "zap or arrange");
     }
-    // Arrange's keys, ↑ ↓ ⌘Z and escape, are the mode's while it's on, not the page's.
     if update_tab_window(tab, |shell, cx| shell.run_arrange_key(tab, &keystroke, cx))
         .unwrap_or(false)
     {
@@ -330,34 +295,27 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
         return (true, "extension");
     }
     let cx = CX.with_borrow(Clone::clone);
-    // A shortcut the page gets first that it kept, pressed again at once, runs ilo's (Arc's).
     let shortcut = cx.as_ref().and_then(|cx| {
         cx.try_read_global(|keys: &shell::UserKeys, _| keys.command_for(&keystroke, false))
     });
     let now = Instant::now();
-    // Esc in full screen, pressed twice or held, leaves even when the page keeps it (Arc's).
     if keystroke == "escape"
         && update_tab_window(tab, |shell, cx| {
             shell.escape_in_full_screen(repeat, now, cx)
         })
         .unwrap_or(false)
     {
-        // ilo took this Esc, so the next is a first press again, not a second to the page's.
         SECOND_PRESS.with_borrow_mut(|second| second.declined(&keystroke));
         return (true, "escape in full screen");
     }
     let shortcut = shortcut.flatten().is_some();
     if SECOND_PRESS.with_borrow_mut(|second| second.press(tab, &keystroke, shortcut, repeat, now)) {
-        // check.sh reads this line.
         log!("browser: second press {keystroke}");
         return (run_page_shortcut(tab, key, false), "second press");
     }
-    // The keys typed after ⌘L would reach the page before it hands ⌘L back to open the bar.
     let holds = cx
         .and_then(|cx| cx.try_read_global(|keys: &shell::UserKeys, _| keys.holds_keys(&keystroke)));
     if holds == Some(true) {
-        // The core says when the page has answered the key and no field opens for it, and holds
-        // them itself where the host can't (bc_hold_keys).
         unsafe { bc::bc_hold_keys(cfg!(target_os = "linux")) };
         unsafe { platform::host_hold_keys() };
         #[cfg(target_os = "linux")]
@@ -367,11 +325,8 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
     (false, "page")
 }
 
-/// Opens the windows after the first that were open when the browser last quit, each behind the
-/// one before it, as they were.
 fn open_saved_windows(cx: &mut App) {
     for index in 1..saved_frames().len() {
-        // The window it goes behind, which it starts from as ⌘N's window does.
         let Some(above) = WINDOWS.with_borrow(|windows| windows.last().cloned()) else {
             return;
         };
@@ -379,11 +334,6 @@ fn open_saved_windows(cx: &mut App) {
     }
 }
 
-/// A window brought back in a Space an agent left, which this launch deletes with its pages
-/// (`end_old_tasks`), as a run quit with no window left can't (#1676), shows the user's Space of
-/// its profile instead. The pages the launch opens then go
-/// there and stay in front, where they went to the agent's Space and the window then showed
-/// another tab.
 fn leave_agent_space(window: bc::bc_id) {
     let shown = unsafe { bc::bc_window_space(window) };
     if shown == 0 || name(bc::bc_space_agent, shown).is_empty() {
@@ -400,21 +350,10 @@ fn leave_agent_space(window: bc::bc_id) {
     }
 }
 
-/// Shows the Spaces as the user left them in `window`, else a first Space, and says whether it
-/// brought them back. A page given in BROWSER_URL, an update's notes, and the links from other apps
-/// that launched the browser, open on top either way, in this window, the one in front, the links
-/// where Settings › Links sends them. With nothing to bring back and nothing to open, it's a new
-/// profile's first run: `shell` plays the onboarding, then shows the welcome on the empty card. On
-/// a profile ilo last opened, which the update brought over, it plays the move's card instead, over
-/// the user's own tabs (#4510). These are its only ways in at launch, so a launch that brings Spaces
-/// back reads only `restored` and the profile's first-run files (onboarding/resume.rs). check.sh
-/// sets BROWSER_ONBOARDING to "skip" for every run but the onboarding run's, which sets "light" or
-/// "dark".
 fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -> bool {
     let start = Instant::now();
     let restored = unsafe { bc::bc_window_restore(window) };
     if restored {
-        // check.sh reads this line.
         log!(
             "browser: restored in {:.1} ms",
             start.elapsed().as_secs_f64() * 1000.
@@ -423,17 +362,13 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
     } else {
         unsafe { bc::bc_window_show_space(window, create_space("Space 1", 0)) };
     }
-    // The rules name the Spaces by their places, so they're read once the Spaces are back.
     link_rules_host::read();
     let links = LAUNCH_LINKS.take().unwrap_or_default();
     let notes = UPDATE_NOTES.take().or_else(first_launch_notes);
     let notes = browser::updates::notes_to_open(notes, std::path::Path::new(&profile_dir()));
-    // Read whatever the launch opens, so a new profile is marked as one now (onboarding/resume.rs).
     let due = browser::shell::first_run_due(&profile_dir(), restored);
     let onboarding = std::env::var("BROWSER_ONBOARDING").ok();
     let url = std::env::var("BROWSER_URL").ok();
-    // The move's card says what the update brought, so it takes the place of the update's notes
-    // (#4510); where it doesn't play this launch, they open as ever.
     let moving = due == Some(browser::shell::FirstRunFlow::Moved)
         && url.is_none()
         && links.is_empty()
@@ -441,12 +376,10 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
     let notes = notes.filter(|_| !moving);
     match (url, due) {
         (Some(url), _) => open_tab(window, &url),
-        // A first run left under way by ⌘Q plays again at its step, though its Space came back.
         (None, Some(flow)) if links.is_empty() && notes.is_none() => {
             let new = flow == browser::shell::FirstRunFlow::New;
             shell
                 .update(cx, |shell, _, cx| {
-                    // The move lands on the user's own tabs, never the empty card.
                     if new {
                         shell.set_welcome(cx);
                     }
@@ -458,11 +391,8 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
         }
         _ => {}
     }
-    // An update's notes are ilo's own page, What's New, so they open here as the command's does,
-    // whatever Settings › Links says of links from other apps (#1484), and the links over them.
     if let Some(url) = notes {
         let (window, tab, space) = open_link_in(window, &url, 0);
-        // check.sh reads this line.
         log!("browser: update notes {url}: tab {tab} in space {space} of window {window}");
     }
     open_links_in(window, &links);
@@ -470,22 +400,15 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
 }
 
 unsafe extern "C" fn started(_: *mut c_void) {
-    // Before the first page, which Arrange may lift an element of.
     boosts_host::set_arrange_lift();
-    // Chromium's message loop dispatches GPUI's messages, as its run loop does on the Mac.
     #[cfg(target_os = "windows")]
     gpui_windows::embed();
-    // Under Wayland GPUI joins Chromium's display, and Chromium dispatches GPUI's events after its
-    // own, as what it reads can include them. On X11 GPUI has a connection of its own.
     #[cfg(target_os = "linux")]
     let wayland = {
         extern "C" fn dispatched() {
             gpui_linux::dispatch_embedded_after_read();
         }
-        // Every key reaches the browser window and the UI alike there, and the core says whose
-        // they are, as the X server does by its focus.
         fn window_in(surface: *mut c_void) -> Option<bc::bc_id> {
-            // GPUI's dispatch can run inside a call to the core made while the list changes.
             WINDOWS.with(|windows| {
                 let windows = windows.try_borrow().ok()?;
                 windows.iter().find(|w| w.ui_view == surface).map(|w| w.id)
@@ -497,8 +420,6 @@ unsafe extern "C" fn started(_: *mut c_void) {
                     unsafe { bc::bc_window_ui_takes_keyboard(window) };
                 }
             },
-            // The page is in the window's own surface, so GPUI's focus doesn't see it take the
-            // keyboard.
             page_pressed: |surface| {
                 if let Some(window) = window_in(surface) {
                     ui_keyboard_left_in(window);
@@ -532,15 +453,7 @@ unsafe extern "C" fn started(_: *mut c_void) {
         };
         let display = unsafe { bc::bc_wayland_display(Some(dispatched)) };
         match display.is_null() {
-            // GPUI's X11 scale is its own guess otherwise, from Xft.dpi, where Chromium also
-            // follows GDK_SCALE.
             true => {
-                // A click in the UI takes the keyboard there, to keep, as Wayland's does: moving
-                // X's input focus into GPUI's window tells the core nothing while it's there,
-                // as after ⌘W, where the UI holds the keys for the page shown next (#1209), nor
-                // while an overlay has the keyboard, where a window manager activating the window
-                // can put it back up to the window's own after GPUI moved it (#2789). GPUI names
-                // its own window, inside the one the core holds.
                 fn pressed(view: *mut c_void) {
                     let window = WINDOWS.with(|windows| {
                         let windows = windows.try_borrow().ok()?;
@@ -551,8 +464,6 @@ unsafe extern "C" fn started(_: *mut c_void) {
                     }
                 }
                 gpui_linux::embed_x11(unsafe { bc::bc_display_scale() } as f32, pressed);
-                // The clipboard's owner can be Chromium, which answers on this thread, so the UI's
-                // read has it answer while it waits (#999).
                 gpui_linux::answer_clipboard_reads_with(|| unsafe {
                     bc::bc_answer_clipboard_requests()
                 });
@@ -568,7 +479,6 @@ unsafe extern "C" fn started(_: *mut c_void) {
         !display.is_null()
     };
     let application = gpui_platform::application().with_assets(shell::Assets);
-    // On X11, as Chromium is, even with a Wayland display in the environment.
     #[cfg(target_os = "linux")]
     let application = match wayland {
         true => application,
@@ -581,7 +491,6 @@ unsafe extern "C" fn started(_: *mut c_void) {
     };
     let app = application.run_embedded(move |cx| {
         browser::face::register(cx);
-        // The user's keys, before the shortcuts are bound to them.
         settings::read_shortcuts(cx);
         shell::follow_layout(cx);
         settings::read_look(cx);
@@ -595,9 +504,6 @@ unsafe extern "C" fn started(_: *mut c_void) {
         #[cfg(target_os = "linux")]
         held_escape::watch(wayland, cx);
         let show_over: Rc<menu::ShowOver> = Rc::new(|window, request, cx| {
-            // A browser window's field by the view the host knows the window by, as its other
-            // menus are, which on Linux isn't GPUI's own: Chromium's surface or the X window GPUI
-            // opened in. An overlay's by its own.
             let browser = WINDOWS.with_borrow(|windows| {
                 windows
                     .iter()
@@ -638,16 +544,11 @@ unsafe extern "C" fn started(_: *mut c_void) {
             false,
             updates_available(),
         ));
-        // check.sh reads this line, as launches are timed from it.
         log!("browser: started at {:.1} ms", unsafe {
             platform::host_since_launch()
         });
         settings::read_switches(cx);
-        // The transparency level the window and what floats over it are drawn at, before the
-        // first window draws (#4128).
         browser::transparency::level(cx);
-        // The jump list's task off the Mac, which runs the browser for a new Little ilo window,
-        // which the host writes as the first window opens, under its AppUserModelID.
         if let (Ok(title), Ok(switch)) = (
             CString::new(little_launch::NEW_LITTLE_WINDOW),
             CString::new(little_launch::NEW_LITTLE_SWITCH),
@@ -659,19 +560,13 @@ unsafe extern "C" fn started(_: *mut c_void) {
         daily_count_host::start(cx);
         safe_start_host::start(cx);
         open_window(None, None, cx);
-        // Launched by New Incognito Window while ilo wasn't running, the private window opens
-        // over the first.
         if launch_asks_private_window() {
             cx.defer(|cx| new_window_in_front(true, "launch", cx));
         }
-        // A launch for a new Little ilo window, from the jump list or the launcher, once there's a
-        // window for it to open from; a later one comes through the core (window_open_little).
         if little_launch::asks_for_little(std::env::args()) {
             cx.defer(|cx| new_little_window("command line", cx));
         }
     });
-    // On Chromium's Wayland display, GPUI's windows and their surfaces are on a display Chromium
-    // has closed by the time the thread-locals go at exit, and dropping them there crashes (#474).
     #[cfg(target_os = "linux")]
     if wayland {
         std::mem::forget(app);
@@ -689,10 +584,8 @@ unsafe extern "C" fn started(_: *mut c_void) {
     }
 }
 
-/// AppKit has finished launching the app, and so has handed over the links that launched it.
 extern "C" fn finished_launching() {
     unsafe { platform::host_add_dock_items(dock_little, dock_chosen) };
-    // AppleScript, once the windows it reads can be there.
     scripting_host::answer_scripts();
     if little_in_menu_bar() && unsafe { bc::bc_little_windows() } {
         unsafe { platform::host_set_little_status_item(Some(status_item_clicked)) };
@@ -704,8 +597,6 @@ extern "C" fn finished_launching() {
     }
 }
 
-/// A download a page in an agent's Space started, which the core holds for the user's answer, or
-/// how one it let go on ended.
 unsafe extern "C" fn agent_download(_: *mut c_void, d: *const bc::bc_agent_download) {
     use browser::agents::{Download, DownloadEnd};
     let d = unsafe { &*d };
@@ -715,7 +606,6 @@ unsafe extern "C" fn agent_download(_: *mut c_void, d: *const bc::bc_agent_downl
             .into_owned()
     };
     let (id, name) = (d.download, text(d.name));
-    // check.sh reads this line.
     let (tab, request, state, bytes) = (d.tab, d.request, d.state, d.bytes);
     log!("browser: agent download {id} {tab} {request} state {state} {bytes} bytes: {name}");
     let end = match d.state as u32 {
@@ -743,7 +633,6 @@ unsafe extern "C" fn agent_download(_: *mut c_void, d: *const bc::bc_agent_downl
     agents_core::update(move |agents, cx| agents.download_ended(id, end, cx));
 }
 
-/// What an agent's close that asked the tab's page came to (#3256).
 unsafe extern "C" fn agent_close_answered(_: *mut c_void, tab: u64, answer: c_int) {
     use browser::agents::Closed;
     let closed = match answer as u32 {
@@ -754,15 +643,11 @@ unsafe extern "C" fn agent_close_answered(_: *mut c_void, tab: u64, answer: c_in
     agents_core::update(move |agents, cx| agents.close_answered(tab, closed, cx));
 }
 
-/// Whether the page of an agent's tab has the user's keyboard in a field, said as it changes: the
-/// agent's next call on it waits meanwhile (#4462). The build line's header has it before
-/// dev/rework's does (build.rs).
 #[cfg(header_page_in_field)]
 unsafe extern "C" fn tab_page_in_field(_: *mut c_void, tab: u64, in_field: bool) {
     agents_core::update(move |agents, cx| agents.page_in_field(tab, in_field, cx));
 }
 
-/// The core's answer to an agent's HTTP request (bc_agent_request).
 unsafe extern "C" fn agent_request_done(
     _: *mut c_void,
     request: u64,
@@ -798,8 +683,6 @@ unsafe extern "C" fn agent_request_done(
 unsafe extern "C" fn launching(_: *mut c_void) {
     safe_start_host::launching();
     ad_block_host::launching();
-    // While Chromium starts, about 280 ms before the first window opens (#2384). Not in a launch
-    // that hands its links to the running ilo: it exits while the drivers load, which crashes it.
     #[cfg(target_os = "linux")]
     if !browser::launch::exits_at_lock(std::path::Path::new(&profile_dir())) {
         gpui_wgpu::WgpuContext::make_instance_early();
@@ -812,10 +695,6 @@ unsafe extern "C" fn launching(_: *mut c_void) {
     let Ok(profile) = CString::new(profile_dir()) else {
         return;
     };
-    // Where the front window was, which the browser window opens at again, and whether it was
-    // maximized, which only Windows saves (save_launch_frame): the launch window shows before the
-    // core has read the windows it saved, whose state the browser window opens in
-    // (bc_saved_window_maximized).
     let saved = std::fs::read_to_string(launch_frame_path())
         .ok()
         .and_then(|text| {
@@ -858,21 +737,16 @@ unsafe extern "C" fn launching(_: *mut c_void) {
             false,
         )
     });
-    // The sidebar's picture, taken in a window near enough this one's size to show in it. A
-    // maximized one is another size, kept by none.
     let taken = std::fs::read_to_string(launch_layout_path())
         .ok()
         .and_then(|line| launch_picture::read(&line));
     if let Some(taken) = taken {
-        // check.sh reads this line.
         log!(
             "browser: launch picture taken at {:.0}x{:.0}",
             taken.width,
             taken.height
         );
     }
-    // A picture of the column on one side, from before the sidebar moved, is none of this
-    // window's (settings::set_sidebar_right).
     let right = settings::sidebar_right_kept();
     let picture =
         taken.filter(|taken| !maximized && launch_picture::shows(taken, width, height, right));
@@ -893,40 +767,31 @@ unsafe extern "C" fn launching(_: *mut c_void) {
             right,
         )
     };
-    // check.sh reads this line.
     let state = if maximized { " maximized" } else { "" };
     log!("browser: launch window frame {x:.0} {y:.0} {width:.0} {height:.0}{state}");
-    // The launch's times, from the process's start, for the performance gate.
     log!("browser: launch window at {:.1} ms", unsafe {
         platform::host_since_launch()
     });
 }
 
-/// Off to another app: a toast showing waits until the user is back.
 extern "C" fn resigning_active() {
     quitting::launch_picture_on_resigning();
     update_app_later(|cx| browser::toast::app_away(true, cx));
 }
 
-/// Back from another app, such as System Settings, where the user may have changed the default
-/// browser, given the app Full Disk Access or changed when scroll bars show.
 extern "C" fn became_active() {
-    // Later: AppKit can say so from inside the update that activated the app to show a window.
     update_app_later(|cx| {
         browser::toast::app_away(false, cx);
         settings::check_default_browser(cx);
         import_host::became_active(cx);
         daily_count_host::became_active(cx);
         browser::shell::follow_scroll_bars(cx);
-        // GTK's settings file, Linux's last word, says nothing as it changes.
         #[cfg(target_os = "linux")]
         follow_reduce_motion(cx);
         follow_clock(cx);
     });
 }
 
-/// Reads the system's 12- or 24-hour clock, which History's times follow, as the app comes back
-/// from another app, where the user may have changed it, and once after launch (window_opening).
 fn follow_clock(cx: &mut App) {
     #[cfg(not(target_os = "linux"))]
     browser::clock::set_twelve_hour(unsafe { platform::host_twelve_hour_clock() });
@@ -935,8 +800,6 @@ fn follow_clock(cx: &mut App) {
     let _ = cx;
 }
 
-/// Reads the system's Reduce Motion as the first window opens, before its first frame, and again
-/// as the system says it changed.
 fn follow_reduce_motion(cx: &mut App) {
     #[cfg(not(target_os = "linux"))]
     set_reduce_motion(unsafe { platform::host_reduce_motion() }, cx);
@@ -949,34 +812,24 @@ extern "C" fn reduce_motion_changed() {
     update_app_later(follow_reduce_motion);
 }
 
-/// What GPUI's animations and the UI's own motion follow (`App::reduce_motion`). A check that
-/// records motion on a runner whose system reduces it, as GitHub's hosted Mac and Windows do,
-/// launches with BROWSER_MOTION=full.
 fn set_reduce_motion(reduce: bool, cx: &mut App) {
     let reduce = reduce && std::env::var_os("BROWSER_MOTION").is_none_or(|motion| motion != "full");
     if reduce != cx.reduce_motion() {
-        // check.sh reads this line.
         log!(
             "browser: reduce motion {}",
             if reduce { "on" } else { "off" }
         );
         cx.set_reduce_motion(reduce);
-        // The pickers' grow and shrink are the platform's to draw.
         unsafe { platform::host_set_overlays_still(reduce) };
     }
 }
 
-/// Where Chromium keeps the profiles, and the app the user's keys (browser::profile_dir).
 fn profile_dir() -> String {
     browser::profile_dir()
 }
 
-/// What the app gives the core to start with: Chromium's switches, from the arguments the process
-/// was `given`, and the callbacks.
 fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
     browser::palette::set_window_material(unsafe { platform::host_has_window_material() });
-    // The Mac's floating windows lie on the window's glass, under their plates (glass.rs). Main's
-    // thread is the one that draws.
     #[cfg(target_os = "macos")]
     browser::glass::set_host(|window, plate| {
         let (at, size) = (plate.bounds.origin, plate.bounds.size);
@@ -994,41 +847,19 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
         }
     });
     let profile = profile_dir();
-    // The Flatpak's sandbox has no cameras: Chromium reaches one through PipeWire and the Camera
-    // portal, which asks the user, rather than through a grant of every device (#3166). Without a
-    // portal it falls back to the devices it can see, so it's off outside the sandbox only to keep
-    // a native install as Chrome is.
     #[cfg(target_os = "linux")]
     let portal_camera = flatpak::in_flatpak();
     #[cfg(not(target_os = "linux"))]
     let portal_camera = false;
     let mut args: Vec<String> = vec![
         format!("--user-data-dir={profile}"),
-        // Chrome would copy the app bundle to check its signature against, which an
-        // ad-hoc-signed build doesn't need. And off the Mac, every switch would copy and encode
-        // the tab it leaves for the hover cards of Chrome's tab strip, which ilo never shows: its
-        // own hover card takes its own picture (core/capture.cc, #2377). And Settings' user
-        // journeys, metrics nobody receives, tell Chrome's BrowserView of a change such as Make
-        // default in the search engines page, CHECKing it's there: ilo's windows have none (#2907).
-        // Chrome's toasts too, such as Link copied after a page menu's Copy Link Address: one
-        // anchors to the BrowserView, and with none Chrome CHECKs and ends the browser (#2950).
         concat!(
             "--disable-features=MacAppCodeSignClone,TabHoverCardImages,SettingsGlowupJourneys,",
             "LinkCopiedToast,ImageCopiedToast,VideoFrameCopiedToast,LinkToHighlightCopiedToast,",
             "ReadingListToast,TranslateToast"
         )
         .into(),
-        // An idle browser shouldn't wake: Chrome's stack sampling feeds metrics nobody receives,
-        // and the allocator's memory reclaim backs off from every 4 s while there's little to give
-        // back.
         "--disable-stack-profiler".into(),
-        // On the Mac, child processes start from Apéritif helpers, as Chrome's field trial has
-        // them: those link the framework at launch, so the kernel binds its constant data clean
-        // and shared, where the other helpers load it late and dyld dirties 11.7 MiB of it in each.
-        // On Windows a tab's dialog from Chromium's TabDialogManager, such as 157's warning before
-        // http, takes a window of its own, as the core has the older ones take
-        // (PageDialogsInOwnWindow): drawn in the browser window's, it would be under the pages'
-        // windows, out of sight, and a click on it would reach the page (#2651).
         format!(
             "--enable-features=PartitionAllocAdaptiveMemoryReclaimInterval{}",
             if cfg!(target_os = "macos") {
@@ -1042,43 +873,25 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
             }
         ),
     ];
-    // Chromium keeps its cookie encryption key in the Keychain. An ad-hoc-signed dev build asking
-    // for it gets a password prompt after every build, and every request that uses cookies waits.
-    // The prod build is signed alike every time (tools/install.sh), so macOS asks once.
     if !cfg!(feature = "prod") {
         args.push("--use-mock-keychain".into());
-        // The same on Linux, where the key is in the desktop's keyring, and asking for it can
-        // prompt too: a dev build keeps it in its profile.
         if cfg!(target_os = "linux") {
             args.push("--password-store=basic".into());
         }
     }
-    // The checks' stand-in for a streaming service, a host of their server that opens in Safari's
-    // engine as the listed services do (system_engine.cc). A prod build has no way to set one.
     const TEST_HOST: &str = "--streaming-test-host";
     if !cfg!(feature = "prod")
         && let Ok(host) = std::env::var("BROWSER_STREAMING_TEST_HOST")
     {
         args.push(format!("{TEST_HOST}={host}"));
     }
-    // A process that crashes prints its stack to the stderr the browser shares with its child
-    // processes, a piece at a time, so a line of the browser's written meanwhile lands in the
-    // middle of one, where the checks reading the log don't find it (#2496). check.sh keeps
-    // those stacks out with BROWSER_STACK_TRACES=off; a crash still ends the process as before.
     if std::env::var("BROWSER_STACK_TRACES").is_ok_and(|traces| traces.trim() == "off") {
         args.push("--disable-in-process-stack-traces".into());
     }
-    // The checks' crash, which has Crashpad write a minidump (core/crash_reports.h).
     const CRASH_TEST: &str = "--crash-after-start";
-    // Where the user's crash reports go if they send them, a default service URL that a fork or a
-    // self-hosted collector names in branding/crash-reports. Without one the build sends none, and
-    // Settings doesn't offer to. Only the prod build names it, as only it reaches users, so no dev
-    // build or check sends to the product's collector; crash.sh gives the app its own.
     let collector = include_str!("../branding/crash-reports").trim();
     if cfg!(feature = "prod") && !collector.is_empty() {
         args.push(format!("--crash-upload-url={collector}"));
-        // The version and channel the core marks each report with, so the rework's copy's and a
-        // nightly's crashes stay apart from a release's.
         #[cfg(not(target_os = "linux"))]
         let nightly = unsafe { platform::host_nightly_build() };
         #[cfg(target_os = "linux")]
@@ -1089,28 +902,16 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
             browser::build_info::channel(nightly)
         ));
     }
-    // Where the daily usage count goes, which only the prod build names, unless the process was
-    // given it, as a check is. The user's sync server doesn't change it.
     if let Some(switch) = daily_count_host::prepare(&given) {
         args.push(switch);
     }
-    // The sync server the account signs in to until the user names another, a default service URL
-    // a fork or a self-hosted server names in branding/sync-server (build.rs). Without one the
-    // build has none, and Settings › Sync asks for the address. A --sync-url given to the app wins,
-    // as a check's does: on Linux and Windows Chromium has it already, and a second would win.
     let sync_server = env!("SYNC_SERVER");
     if !sync_server.is_empty() && !given.iter().any(|arg| arg.starts_with("--sync-url=")) {
         args.push(format!("--sync-url={sync_server}"));
     }
-    // Whether this launch holds the extensions, which the app decides from its own mark and says
-    // at every launch, so a restart that gives the browser its switches again decides afresh.
     args.push(safe_start_host::prepare());
-    // Which ad blocker this launch runs, from the user's choice in Settings, decided afresh at
-    // every launch as safe start's is.
     let ad_blocker = ad_block_host::prepare(&given, &profile);
     args.extend(ad_blocker.switches());
-    // Chromium writes no ERROR line off a check, as the app's own log lines aren't (#3731). On
-    // Windows and Linux too, the core adds this before Chromium starts its logging.
     args.extend(launch::quiet_log_level(browser::checked(), &given));
     let given = given.into_iter().filter(|arg| {
         !arg.starts_with(browser::safe_start::SWITCH)
@@ -1118,7 +919,6 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
             && (!cfg!(feature = "prod")
                 || !(arg.starts_with(TEST_HOST) || arg.starts_with(CRASH_TEST)))
     });
-    // On Windows and Linux Chromium has started already, with what it was given.
     let chromium_started = cfg!(any(target_os = "windows", target_os = "linux"));
     let args = launch::chromium_args(given.collect(), args, chromium_started);
     let args: Vec<CString> = args
@@ -1270,7 +1070,6 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
         held_page: Some(held_page),
         #[cfg(header_held_files)]
         held_files_chosen: Some(held_files_chosen),
-        // The core copies it in bc_main: this one is the launch's, never freed.
         product: CString::new(browser::product::PRODUCT)
             .unwrap_or_default()
             .into_raw(),
@@ -1281,34 +1080,25 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
 
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 fn main() {
-    // Run by the version it's updating to, so macOS checks this copy before its first launch does
-    // (platform/mac/updates.mm).
     if std::env::var_os("BROWSER_PREWARM").is_some() {
         return;
     }
-    // The time from the process's start to here is mostly macOS's check of a version it hasn't run
-    // before, which warming an update saves its first launch.
     log!("browser: main at {:.1} ms", unsafe {
         platform::host_since_launch()
     });
     if cfg!(feature = "prod") {
-        // Chromium can't read the cookie key a new signature hasn't been granted, so it asks first.
         if !unsafe { platform::host_keep_keychain_key() } {
             return;
         }
     }
-    // The first launch of an update opens its release notes, over the Spaces it brings back. Only
-    // a build that carries Sparkle keeps them, and check.sh's links run, for its own build.
     unsafe { platform::host_take_update_notes(keep_update_notes) };
     let (args, host) = switches_and_host(std::env::args().collect());
     let mut argv: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();
     let code = unsafe { bc::bc_main(argv.len() as c_int, argv.as_mut_ptr(), &host) };
-    // The quit's last stage the log can show: what's left is the process's exit (#959).
     log!("browser: quit: chromium returned {code}");
     std::process::exit(code);
 }
 
-/// On Windows this program only says where the browser is: chrome.exe runs it from Browser.dll.
 #[cfg(target_os = "windows")]
 #[allow(dead_code)]
 fn main() {
@@ -1316,7 +1106,6 @@ fn main() {
     std::process::exit(1);
 }
 
-/// On Linux this program only says where the browser is: chrome runs it from libBrowser.so.
 #[cfg(target_os = "linux")]
 #[allow(dead_code)]
 fn main() {
@@ -1324,17 +1113,12 @@ fn main() {
     std::process::exit(1);
 }
 
-/// On Windows and Linux the browser is this library, which the core in Chromium's own executable
-/// loads as Chromium starts, in place of a main that calls bc_main (core/public/browser_core.h).
-/// What it returns lasts as long as the process.
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn bc_app_host(
     argc: *mut c_int,
     argv: *mut *const *const c_char,
 ) -> *const bc::bc_host {
-    // The arguments the process was given, from the core: Chromium on Linux has written its process
-    // title over the ones std::env::args reads, joining each to the next (#605).
     let given = match unsafe { (*argc, *argv) } {
         (count, given) if count > 0 && !given.is_null() => unsafe {
             std::slice::from_raw_parts(given, count as usize)
@@ -1342,9 +1126,6 @@ pub extern "C" fn bc_app_host(
         _ => &[],
     };
     let given = (given.iter()).map(|&arg| unsafe { CStr::from_ptr(arg) }.to_string_lossy().into());
-    // Chromium names the windows' X11 class and Wayland app id after this desktop entry, and the
-    // desktop takes their icon from the entry it matches: ilo's, not "chromium-browser" (#1350).
-    // The Flatpak's launcher sets the same. Chromium reads it later, when it opens a window.
     #[cfg(target_os = "linux")]
     if std::env::var_os("CHROME_DESKTOP").is_none_or(|desktop| desktop.is_empty()) {
         let desktop = format!("{}.desktop", include_str!("../branding/id").trim());

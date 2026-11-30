@@ -1,8 +1,3 @@
-//! The Settings window (docs/ux-spec.md › Settings): a window of the browser's own, its sections
-//! down a column on the window's ground and the one shown on a card, as a page is, its settings in
-//! groups of rows. It opens on ⌘, and hides when closed, keeping its place and its section until
-//! the browser quits.
-
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ffi::CString;
@@ -78,26 +73,20 @@ mod overview;
 
 actions!(settings, [CloseSettings, ReleaseHeldProfile]);
 
-/// What Arc offers for how long a Today tab waits unseen before it's archived, in seconds.
 const ARCHIVE_AFTER: [(&str, f64); 5] = [
     ("12 hours (default)", 12. * 3600.),
     ("24 hours", 24. * 3600.),
     ("7 days", 7. * 24. * 3600.),
     ("30 days", 30. * 24. * 3600.),
-    // Ours (#1636), Arc had none: Clear and ⌘W still archive (BC_ARCHIVE_NEVER).
     ("Never", ARCHIVE_NEVER),
 ];
 
-/// The core's BC_ARCHIVE_NEVER.
 const ARCHIVE_NEVER: f64 = -1.;
 
-/// The times Settings offers a profile's tabs to wait before the archive, in its order, as first
-/// run's bar has them.
 pub(crate) fn archive_times() -> Vec<f64> {
     ARCHIVE_AFTER.iter().map(|&(_, seconds)| seconds).collect()
 }
 
-/// Chrome's page zoom choices, as its settings page's.
 const PAGE_ZOOM: [(&str, f64); 11] = [
     ("50%", 0.5),
     ("67%", 2. / 3.),
@@ -112,8 +101,6 @@ const PAGE_ZOOM: [(&str, f64); 11] = [
     ("200%", 2.),
 ];
 
-/// What's offered for how long a Little ilo window that isn't in use stays open before it closes
-/// into the archive, in seconds. Arc's default is 6 hours; the rest are ours.
 const LITTLE_ARCHIVE_AFTER: [(&str, f64); 4] = [
     ("1 hour", 3600.),
     ("6 hours (default)", 6. * 3600.),
@@ -121,7 +108,6 @@ const LITTLE_ARCHIVE_AFTER: [(&str, f64); 4] = [
     ("24 hours", 24. * 3600.),
 ];
 
-/// How long a Today tab waits unseen before it's archived, in words: "12 hours".
 pub(crate) fn archive_after_words() -> String {
     let after = unsafe { bc::bc_archive_after() };
     match ARCHIVE_AFTER.iter().find(|&&(_, seconds)| seconds == after) {
@@ -130,37 +116,24 @@ pub(crate) fn archive_after_words() -> String {
     }
 }
 
-/// One of a page's parts, which the page spaces by what comes before it, as a heading sits 20
-/// under a group and 7 over its own.
 enum Block {
-    /// A heading over the group after it.
     Heading(SharedString),
-    /// A heading with what's inside it after a ›, quieter, as Import › Arc.
     Crumb(SharedString, SharedString),
-    /// A heading with the chip saying whose settings its group shows at its end.
     Scoped(SharedString, AnyElement),
     Group(gpui::Div),
-    /// A group of rows the search can find.
     Rows(Vec<Row>),
-    /// Buttons under the group before, such as New Profile.
     Under(gpui::Div),
-    /// A view that spaces its own groups, such as the import's.
     View(AnyElement),
 }
 
-/// A setting's row, with what Settings' search reads of it.
 struct Row {
     name: SharedString,
     line: Option<SharedString>,
-    /// The keys its chips show, a shortcut's, a line each.
     keys: Option<String>,
-    /// A feature's own setting, under it in its group with its text where the feature's name is.
     nested: bool,
     div: gpui::Div,
 }
 
-/// A section's page as its section builds it: the sentence under its name, what sits beside
-/// them, and its blocks, which the card draws, or the search reads the rows of.
 struct Page {
     section: Section,
     lede: SharedString,
@@ -179,45 +152,31 @@ impl Page {
     }
 }
 
-/// The choice that has a command's keys reach ilo before the page.
 const PREFER_ILO: &str = concat!("Prefer ", env!("PRODUCT_NAME"));
 
-/// General's rows, as drawn, which their controls are named by too.
 const DEFAULT_BROWSER: &str = "Default browser";
 const SEARCH_WITH: &str = "Search with";
 const SAVE_TO: &str = "Save downloads to";
-/// Little Window's name (the words table's Z41a).
 const LITTLE_WINDOW: &str = "Little Window";
 
-/// The pop-up buttons.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Popup {
     LittleArchiveAfter,
     PasswordsProfile,
-    /// A profile's, in General.
     SearchEngine(u64),
-    /// A profile's, in Tabs & Sidebar.
     ArchiveAfter(u64),
-    /// A profile's New Note service, in Features.
     Notes(u64),
-    /// A signed-in assistant's ⋯ menu, in Agents › Your assistant.
     Assistant(Cli),
-    /// An assistant's Model, under its row in Agents › Your assistant.
     Model(Cli),
-    /// Threads › A new thread starts with: its Access and its Model.
     NewThreadAccess,
     NewThreadModel,
     NewThreadEffort,
-    /// Other apps' Access: where an app's next task starts.
     OthersAccess,
-    /// General's Page zoom.
     PageZoom,
-    /// The chip saying whose settings a group shows.
     Scope,
 }
 
 impl Popup {
-    /// What an assistive app calls it: its row's name.
     fn spoken(self) -> SharedString {
         match self {
             Popup::LittleArchiveAfter => "Archive windows left unused after".into(),
@@ -240,106 +199,56 @@ impl Popup {
 pub struct Settings {
     section: Section,
     focus: FocusHandle,
-    /// Whether the window is dark, as View › Appearance or the system has it, which its rows,
-    /// pop-up menus and the views it shows follow.
     dark: bool,
-    /// View › Appearance's choice, which General's Appearance rings.
     appearance: Appearance,
     look: RowLook,
-    /// The card the section shows on, which a section starts at the top of.
     card: Card,
-    /// The column's sections, which scroll at the window's least height.
     sections: settings_column::Sections,
-    /// It was asked to show, or changed section, and logs the section it draws next.
     shown: bool,
-    /// An assistive app asks for the tree, so Settings names what it draws (#1381).
     a11y: bool,
-    /// Which switch last changed, and when, for its knob's slide.
     switched: Option<(SharedString, Instant)>,
-    /// The pop-up menu that is open, whose button shows pressed.
     choosing: Option<Popup>,
-    /// The profile whose name is in a field for renaming.
     renaming: Option<Renaming>,
-    /// Whether the field takes the keyboard once its row is drawn.
     focus_renaming: bool,
-    /// The command whose next key Shortcuts takes, and which of its chips the key goes in.
     recording: Option<(Command, usize)>,
-    /// Why the key pressed for this command wasn't given to it.
     refused: Option<(Command, SharedString)>,
-    /// The search at the column's top, whose rows found replace the section's page while it
-    /// holds any words.
     search: Entity<TextInput>,
-    /// Ad Blocking's field that adds a filter to My filters.
     filter: Entity<TextInput>,
-    /// Agents' field that adds a site to Always ask first, and whether it's open.
     fence_field: Entity<TextInput>,
     fence_adding: bool,
-    /// What the search last logged it found, for check.sh.
     searched: String,
-    /// The row a click on a found section's name showed, which flashes once, and when.
     flash: Option<(SharedString, Instant)>,
-    /// That row, which gives its control the keyboard once it has drawn, and the handle the row
-    /// takes for it, which is no stop of its own: the control is the stop after it.
     focus_row: Option<SharedString>,
     row_focus: FocusHandle,
     row_drawn: Rc<Cell<bool>>,
     default_browser: Entity<DefaultBrowser>,
     account: Entity<Account>,
-    /// The sites with ad blocking off, as Privacy last logged them for check.sh.
     off_sites_logged: Option<String>,
-    /// Where each control check.sh clicks has been logged, so it logs only where it moves to.
     drawn_logged: browser::settings_rows::Drawn,
-    /// Where each pop-up button's text starts, as last drawn, for its menu to put the chosen
-    /// item's over.
     popup_texts: Rc<RefCell<Vec<(Popup, gpui::Point<gpui::Pixels>)>>>,
-    /// The profile whose logins Passwords lists, once the user has picked one.
     passwords_profile: Option<u64>,
-    /// The profile General's search engine and downloads are shown for, once the user has picked
-    /// one from its chip.
     scope: Option<u64>,
-    /// Each profile's logins, as the core last told them.
     logins: HashMap<u64, Vec<Login>>,
-    /// Each profile's saved addresses and cards, as the core last told them.
     autofill: HashMap<u64, Vec<Saved>>,
-    /// The profiles whose logins were asked for since Passwords showed.
     asked: HashSet<u64>,
-    /// The loose ends Overview's ✕ put away, read from the profile's folder at Overview's first
-    /// draw, never at launch, when the search's index makes Settings.
     put_away: Option<browser::settings_overview::PutAway>,
-    /// The assistants the user clicked on Models while the inside switch is off, looked up and
-    /// shown as usual until the page is left.
     looked_up: HashSet<Cli>,
-    /// Made when Import & Export first shows, so the other browsers' files are read only once the
-    /// user asks.
     import: Option<Entity<ImportView>>,
-    /// Draws the page again as the import changes, for its heading's crumb.
     _import: Option<Subscription>,
-    /// The window's size as last drawn, logged as it changes for check.sh.
     drawn_size: Option<(f32, f32)>,
-    /// Links' view, made again each time it shows.
     links: Option<Entity<LinkRulesView>>,
-    /// Where it asks before deleting a profile, over all of it, as the browser window's dialog
-    /// can't go over it on Linux.
     #[cfg(target_os = "linux")]
     dialog: Entity<dialog::Dialog>,
     widevine: Entity<WidevineRow>,
-    /// Ad Blocking's way between the browser's own blocker and uBlock Origin.
     ad_blocker: Entity<EngineRow>,
-    /// About's first row, which says where the update stands.
     version: Entity<VersionRow>,
-    /// About's second row, where the build carries a nightly feed: Get nightly builds.
     nightly: Entity<NightlyRow>,
-    /// Draws Agents again as the agents change.
     _agents: Option<Subscription>,
-    /// The agents' requests opened in their activity, by entry, to show where each went and what
-    /// it sent (#2326), and those of them showing every line.
     requests_opened: HashSet<u64>,
     requests_all: HashSet<u64>,
-    /// The site notes opened to read, by name (#4122).
     notes_opened: HashSet<&'static str>,
 }
 
-/// Settings' dialog, which it draws in its own content, so there's nothing to show.
 #[cfg(target_os = "linux")]
 struct InWindow;
 
@@ -350,16 +259,11 @@ impl dialog::Host for InWindow {
     fn hide(&self) {}
 }
 
-/// The browser's account, as Sync asks the core for it.
 struct CoreAccount {
-    /// Where it asks before signing out or showing the words on Linux, which has no alert:
-    /// Settings' own dialog, or for a browser window's view, the browser's.
     #[cfg(target_os = "linux")]
     dialog: Option<Entity<dialog::Dialog>>,
 }
 
-/// The browser's account for a view of it in a browser window, as the first launch's step, which
-/// asks before starting over in an alert, or on Linux in the browser's dialog.
 pub fn browser_account() -> Rc<dyn account::Host> {
     Rc::new(CoreAccount {
         #[cfg(target_os = "linux")]
@@ -398,7 +302,6 @@ impl account::Host for CoreAccount {
     }
 
     fn recovery_words(&self) -> String {
-        // 24 words of at most 8 letters, and the spaces between them.
         let mut words = [0u8; 256];
         let length = unsafe { bc::bc_sync_recovery_words(words.as_mut_ptr().cast(), words.len()) };
         String::from_utf8_lossy(&words[..length.min(words.len() - 1)]).into_owned()
@@ -461,7 +364,6 @@ impl account::Host for CoreAccount {
             bc::BC_SYNC_TROUBLE_UPDATE => Some(account::Trouble::Update),
             _ => None,
         };
-        // check.sh waits for this line.
         log!(
             "browser: sync activity {} {trouble:?}",
             if activity.last_synced > 0. {
@@ -478,7 +380,6 @@ impl account::Host for CoreAccount {
     }
 
     fn open_sync_details(&self, cx: &mut App) {
-        // The account syncs the profile the core started with, the first bc_profiles gives.
         let profile = crate::ids(bc::bc_profiles).first().copied().unwrap_or(0);
         crate::open_in_users_window(profile, "chrome://sync-internals");
         hide(cx);
@@ -497,7 +398,6 @@ impl account::Host for CoreAccount {
         account::copy_for(text, kept, cx);
     }
 
-    /// In an alert, or on Linux in Settings' own dialog, as a profile's Delete asks.
     fn confirm(
         &self,
         message: String,
@@ -534,8 +434,6 @@ impl account::Host for CoreAccount {
     }
 }
 
-/// The browser's account changed: Settings' Sync tab shows it, and the first launch's account
-/// step follows it (account::Synced).
 pub fn sync_changed(state: account::State, cx: &mut App) {
     cx.set_global(account::Synced(state.clone()));
     let changed = move |settings: &mut Settings, cx: &mut Context<Settings>| {
@@ -546,7 +444,6 @@ pub fn sync_changed(state: account::State, cx: &mut App) {
     update_made(cx, changed);
 }
 
-/// The account's devices, which the Sync tab asked the core for.
 pub fn devices_changed(devices: Vec<account::Device>, cx: &mut App) {
     let changed = move |settings: &mut Settings, cx: &mut Context<Settings>| {
         settings
@@ -555,10 +452,8 @@ pub fn devices_changed(devices: Vec<account::Device>, cx: &mut App) {
     };
     update_made(cx, changed);
 }
-/// The activity the Agents tab lists, newest first: the log keeps more, for the run.
 const ACTIVITY_SHOWN: usize = 50;
 
-/// The system's default browser, for General's row.
 struct System;
 
 impl default_browser::System for System {
@@ -571,12 +466,10 @@ impl default_browser::System for System {
     }
 }
 
-/// Reads the system's answer into General's row, whoever asked.
 pub extern "C" fn default_browser_answered() {
     crate::update_app(check_default_browser);
 }
 
-/// Google's Widevine module, for Advanced's row.
 struct Module;
 
 impl widevine::Module for Module {
@@ -600,48 +493,33 @@ impl widevine::Module for Module {
 struct Renaming {
     profile: u64,
     name: Entity<TextInput>,
-    /// Keep the name once the field loses the keyboard, however it goes, as the sidebar's do.
     _watches: Vec<Subscription>,
 }
 
-/// A profile as Profiles lists it, and the rows a profile keeps name it.
 struct Profile {
     id: u64,
     name: SharedString,
     spaces: usize,
-    /// As the core has it: not the one it started with, nor one a Space is in.
     deletable: bool,
-    /// The favorites its tabs hold, which go with it.
     favorites: usize,
-    /// Why it has no Delete, for the line under its name.
     kept: Option<SharedString>,
-    /// Whether one of the user's Spaces is in it, for Clear Browsing Data's tab to open in.
     users_space: bool,
 }
 
-/// An address or a card a profile keeps, as Passwords lists it. A card's number stays in
-/// the core.
 #[derive(Clone)]
 pub struct Saved {
-    /// An address's name, or its email; a card's nickname, or the name on it.
     pub title: SharedString,
-    /// An address's first line and city; a card's network and expiry.
     pub detail: SharedString,
     pub card: bool,
-    /// The core's name for it.
     pub key: SharedString,
 }
 
-/// A site the user turned ad blocking off on, as Privacy lists it.
 struct OffSite {
     profile: u64,
-    /// The profile's name, shown only when there are others.
     profile_name: Option<SharedString>,
     site: SharedString,
 }
 
-/// The sites with ad blocking off, the first profile's first, each profile's in the order they
-/// were turned off.
 fn off_sites() -> Vec<OffSite> {
     let profiles = crate::ids(bc::bc_profiles);
     let several = profiles.len() > 1;
@@ -660,7 +538,6 @@ fn off_sites() -> Vec<OffSite> {
         .collect()
 }
 
-/// The core's profiles and the sites each has Developer Mode on for.
 struct CoreSites;
 
 impl developer_sites::Host for CoreSites {
@@ -684,21 +561,16 @@ impl developer_sites::Host for CoreSites {
     }
 }
 
-/// A page's Developer Mode changed, as the user's site menu or command bar turned it, which the
-/// list of sites in it follows, as the core's tab_state_changed says it.
 pub fn developer_mode_changed(cx: &mut App) {
     update_made(cx, |_, cx| cx.notify());
 }
 
-/// The profiles, the one the browser started with first.
 fn profiles() -> Vec<Profile> {
     let in_space = |space| unsafe { bc::bc_space_profile(space) };
     let spaces: Vec<u64> = crate::ids(bc::bc_spaces)
         .into_iter()
         .map(in_space)
         .collect();
-    // An agent's Space, a task's or an outside client's, is never listed as a Space (#1080), so its
-    // profile's count leaves it out, though it keeps the profile from being deleted.
     let users = crate::ids(bc::bc_spaces)
         .into_iter()
         .filter(|&space| crate::name(bc::bc_space_agent, space).is_empty());
@@ -730,12 +602,10 @@ fn profiles() -> Vec<Profile> {
         .collect()
 }
 
-/// The archive pop-up's text for `seconds`, and which of ARCHIVE_AFTER it is.
 fn archive_after(seconds: f64) -> (SharedString, Option<usize>) {
     chosen_time(&ARCHIVE_AFTER, seconds)
 }
 
-/// A time pop-up's text for `seconds`, and which of `times` it is.
 fn chosen_time(times: &[(&'static str, f64)], seconds: f64) -> (SharedString, Option<usize>) {
     let chosen = times.iter().position(|&(_, each)| each == seconds);
     let label = match chosen {
@@ -745,8 +615,6 @@ fn chosen_time(times: &[(&'static str, f64)], seconds: f64) -> (SharedString, Op
     (label, chosen)
 }
 
-/// The search engines `profile`'s default is picked from, each its keyword and name, and the
-/// keyword of the default, or None while it loads or a policy or an extension picks it.
 pub(crate) fn search_engines(
     profile: u64,
 ) -> Option<(Vec<(SharedString, SharedString)>, SharedString)> {
@@ -758,21 +626,14 @@ pub(crate) fn search_engines(
     (!engines.is_empty()).then(|| (engines, crate::name(bc::bc_profile_search_engine, profile)))
 }
 
-/// The keyword of the engine a profile searches with until the user picks one: DuckDuckGo, which
-/// the core puts in the place of the engine ungoogled-chromium removed
-/// (engine/patches/ours/chromium-search-default-duckduckgo.patch).
 const FALLBACK_ENGINE: &str = "duckduckgo.com";
 
-/// Makes the engine of `keyword`, named `name`, `profile`'s default, as Settings' pop-up and the
-/// first launch's step do.
 pub(crate) fn set_search_engine(profile: u64, keyword: &str, name: &str) {
-    // check.sh waits for this line.
     log!("browser: profile {profile} searches with {name}");
     let keyword = CString::new(keyword).unwrap_or_default();
     unsafe { bc::bc_profile_set_search_engine(profile, keyword.as_ptr()) };
 }
 
-/// Where `profile`'s downloads go, with ~ for the home folder, or None while it loads.
 fn download_folder(profile: u64) -> Option<SharedString> {
     let folder = crate::name(bc::bc_profile_download_folder, profile);
     if folder.is_empty() {
@@ -791,22 +652,18 @@ struct SettingsWindow(WindowHandle<Settings>);
 
 impl Global for SettingsWindow {}
 
-/// Shows the Settings window on Shortcuts.
 pub fn show_shortcuts(cx: &mut App) {
     show_on(Section::Shortcuts, cx);
 }
 
-/// Shows the Settings window on Other apps, with each agent's activity.
 pub fn show_agents(cx: &mut App) {
     show_on(Section::OtherApps, cx);
 }
 
-/// Shows the Settings window on About.
 pub fn show_about(cx: &mut App) {
     show_on(Section::About, cx);
 }
 
-/// Shows the Settings window on Sync & Import.
 pub fn show_import(cx: &mut App) {
     show_on(Section::SyncImport, cx);
 }
@@ -824,7 +681,6 @@ fn show_on(section: Section, cx: &mut App) {
     });
 }
 
-/// Shows the Settings window on Passwords, with `profile`'s logins, or those it showed.
 pub fn show_passwords(profile: Option<u64>, cx: &mut App) {
     cx.defer(move |cx| {
         show_now(cx);
@@ -839,9 +695,7 @@ pub fn show_passwords(profile: Option<u64>, cx: &mut App) {
     });
 }
 
-/// The profile's logins, which Passwords asked the core for, as they are now.
 pub fn logins_changed(profile: u64, logins: Vec<Login>, cx: &mut App) {
-    // check.sh waits for this line. The app has no passwords to log, only sites and usernames.
     log!(
         "browser: passwords {profile}: {}",
         passwords::describe(&logins)
@@ -853,9 +707,7 @@ pub fn logins_changed(profile: u64, logins: Vec<Login>, cx: &mut App) {
     update_made(cx, changed);
 }
 
-/// The profile's saved addresses and cards, which Passwords asked the core for.
 pub fn autofill_changed(profile: u64, saved: Vec<Saved>, cx: &mut App) {
-    // check.sh waits for this line, which names nothing saved.
     let cards = saved.iter().filter(|each| each.card).count();
     log!(
         "browser: autofill {profile}: {} addresses, {cards} cards",
@@ -868,14 +720,10 @@ pub fn autofill_changed(profile: u64, saved: Vec<Saved>, cx: &mut App) {
     update_made(cx, changed);
 }
 
-/// Shows the Settings window, opening it the first time, or brings it to the front.
 pub fn show(cx: &mut App) {
     cx.defer(show_now);
 }
 
-/// Shows it now, which can't be from inside its own window's update: a command from the menu bar
-/// while Settings is the key window runs in one, where reading the window panics and updating it
-/// does nothing.
 fn show_now(cx: &mut App) {
     if !cx.has_global::<SettingsWindow>() {
         open(cx);
@@ -885,17 +733,11 @@ fn show_now(cx: &mut App) {
     };
     window
         .update(cx, |settings, window, cx| {
-            // On Settings itself, unless it opens at a row: typing goes to the search, as a
-            // type-to-search list's does (type_to_search), while ⌘Z, Esc and the rest are
-            // Settings' and its views' as they were.
             if settings.focus_row.is_none() {
                 window.focus(&settings.focus, cx);
             }
             settings.shown = true;
-            // Each show logs where its controls are drawn again, so check.sh can take a place from
-            // this show rather than from one before it, which a hidden window's scroll left (#3841).
             settings.drawn_logged.borrow_mut().clear();
-            // A show is the page shown again: Models' rows show the name alone again.
             settings.looked_up.clear();
             if settings.section == Section::OtherApps {
                 look_for_clients(cx);
@@ -913,33 +755,27 @@ fn show_now(cx: &mut App) {
         .ok();
     check_default_browser(cx);
     unsafe { platform::host_show_settings() };
-    // check.sh waits for this line, which the Mac's and Linux's hosts log as they show the window.
     if cfg!(target_os = "windows") {
         log!("browser: settings shown {}", title());
     }
 }
 
-/// Looks again for the agent clients on this computer, as Agents shows.
 fn look_for_clients(cx: &mut App) {
     if let Some(agents) = agents::global(cx) {
         agents.update(cx, |agents, cx| {
             agents.look_for_clients(cx);
             agents.look_for_task_agents(cx);
-            // Whether the command's skill files are still in place, for its row.
             agents.look_skills(cx);
         });
     }
 }
 
-/// Looks for the assistants as Models opens, so its rows say what's on this computer.
 fn models_shown(cx: &mut App) {
     if let Some(agents) = agents::global(cx) {
         agents.update(cx, |agents, cx| agents.models_shown(cx));
     }
 }
 
-/// Reads again where Google's Widevine module is, as the core says it changed, once Settings has
-/// been made, which the command bar can make before its window.
 pub fn check_widevine(cx: &mut App) {
     let row = match cx.try_global::<SettingsWindow>().map(|settings| settings.0) {
         Some(window) => window
@@ -954,8 +790,6 @@ pub fn check_widevine(cx: &mut App) {
     }
 }
 
-/// Reads again whether the browser is the system's default, as Settings shows, the app becomes
-/// active, or the user has answered macOS, once Settings has been opened.
 pub fn check_default_browser(cx: &mut App) {
     let Some(window) = cx.try_global::<SettingsWindow>().map(|settings| settings.0) else {
         return;
@@ -967,7 +801,6 @@ pub fn check_default_browser(cx: &mut App) {
         row.check(cx);
         row.is_default()
     });
-    // check.sh waits for this line.
     log!(
         "browser: default browser {}",
         if default { "yes" } else { "no" }
@@ -975,18 +808,15 @@ pub fn check_default_browser(cx: &mut App) {
 }
 
 thread_local! {
-    /// The window's title, the name of the section it shows.
     static SHOWN_SECTION: Cell<&'static str> = const { Cell::new("") };
 }
 
-/// The window's title, logged as the Mac's host reads it off the window.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn title() -> &'static str {
     SHOWN_SECTION.get()
 }
 
 fn open(cx: &mut App) {
-    // ⌘W, pressed as Ctrl+W off the Mac, as the browser's own shortcuts are.
     let close = if crate::shell::OFF_THE_MAC {
         "ctrl-w"
     } else {
@@ -997,10 +827,8 @@ fn open(cx: &mut App) {
         CloseSettings,
         Some("Settings"),
     )]);
-    // ⌘Z, Ctrl+Z off the Mac, which has no menu bar to send it; a field's own comes first.
     let undo = Box::new(browser::text_input::Undo);
     cx.bind_keys([shell::view_binding("cmd-z", undo, "Settings", cx)]);
-    // A check run's key that lets the profile it holds back take its Spaces (import_host).
     if crate::import_host::holding() {
         let release = gpui::KeyBinding::new("shift-f12", ReleaseHeldProfile, Some("Settings"));
         cx.bind_keys([release]);
@@ -1018,25 +846,18 @@ fn open(cx: &mut App) {
     let window = cx.open_window(options, |window, cx| {
         let settings = view(cx);
         settings.update(cx, |settings, cx| {
-            // Closing it hides it, so it opens again where the user left it.
             window.on_window_should_close(cx, |_, cx| {
                 hide(cx);
                 false
             });
-            // The window follows View › Appearance, else the system, and the views it shows with
-            // it.
             let dark = settings.dark;
             settings.follow_appearance(window, cx);
-            // check.sh reads this line, and the one each change logs, which a change here did.
             if settings.dark == dark {
                 log!(
                     "browser: settings look {}",
                     if dark { "dark" } else { "light" }
                 );
             }
-            // A control that had the keyboard from ⇥ and went, as a Remove's row does once its
-            // Space or Return removed it, gives it back to Settings, or to the import it was in,
-            // so ⌘W, Esc and ⌘Z still reach them.
             cx.on_focus_out(&settings.focus.clone(), window, |_, _, window, cx| {
                 cx.defer_in(window, |settings, window, cx| {
                     settings.keep_the_keyboard(window, cx)
@@ -1047,9 +868,6 @@ fn open(cx: &mut App) {
                 settings.follow_appearance(window, cx)
             })
             .detach();
-            // A show's "settings drew" waits for the platform to report the window on screen
-            // (#3270). The line says, when it doesn't come, whether a report came and whether the
-            // window had a screen then; the frame asked here doesn't rely on a frame already asked.
             cx.observe_window_visibility(window, |_: &mut Settings, visibility, window, cx| {
                 log!(
                     "browser: settings visibility {} screen {}",
@@ -1071,9 +889,6 @@ fn open(cx: &mut App) {
                 settings.follow_appearance(window, cx)
             })
             .detach();
-            // The keyboard goes back to what had it as the dialog asked, or to Settings, once the
-            // dialog has gone, as the dialog's focus still counts as focused then, though nothing
-            // draws it.
             #[cfg(target_os = "linux")]
             {
                 let mut asked = false;
@@ -1097,7 +912,6 @@ fn open(cx: &mut App) {
         Ok(window) => {
             if let Ok(view) = window.update(cx, |_, window, cx| {
                 let view = ns_view(window);
-                // The link preview over a browser window closes as Settings takes the keyboard.
                 #[cfg(target_os = "linux")]
                 crate::system::watch_settings_activation(window, view, cx);
                 view
@@ -1110,16 +924,10 @@ fn open(cx: &mut App) {
     }
 }
 
-/// Settings itself, made the first time it's needed: by its window as it opens, or by the
-/// command bar, which finds its rows by what its own search reads (`index`), before any window.
 struct SettingsView(Entity<Settings>);
 
 impl Global for SettingsView {}
 
-/// Changes Settings with what the core reported, once it's made: the command bar makes it before
-/// its window for its index (#1873), and the window would open on what it read then. Through its
-/// window once that's open, which does nothing from inside the window's own update, as a core
-/// callback can come.
 fn update_made(cx: &mut App, change: impl FnOnce(&mut Settings, &mut Context<Settings>)) {
     if let Some(window) = cx.try_global::<SettingsWindow>().map(|settings| settings.0) {
         window
@@ -1136,8 +944,6 @@ fn view(cx: &mut App) -> Entity<Settings> {
     }
     let synced = account::synced(cx);
     let view = cx.new(|cx| {
-        // As the system is until its window opens and follows View › Appearance, else the
-        // system's, with the views it shows.
         let dark = dark_in(cx.window_appearance(), cx);
         let look = RowLook::settings(dark);
         let default_browser = cx.new(|_| DefaultBrowser::new(Rc::new(System), Os::current()));
@@ -1171,11 +977,9 @@ fn view(cx: &mut App) -> Entity<Settings> {
             row.set_look(look, cx);
             row
         });
-        // The row shows only where the updater can follow its choice, which it says at launch.
         updates::observe_view(cx, |_, cx| cx.notify()).detach();
         let agents = agents::global(cx);
         let agents = agents.map(|agents| cx.observe(&agents, |_, _, cx| cx.notify()));
-        // Each field takes the look Settings has as it draws, which follows the window.
         let settings: gpui::WeakEntity<Settings> = cx.weak_entity();
         let search = cx.new(|cx| {
             TextInput::new("Search", cx).follows(move |cx| {
@@ -1183,7 +987,6 @@ fn view(cx: &mut App) -> Entity<Settings> {
                     return Colors::default();
                 };
                 let settings = settings.read(cx);
-                // The field's "Search" over the field's own plate, not over a group's.
                 Colors {
                     placeholder: settings.base().opacity(SEARCH_PLACEHOLDER).into(),
                     ..settings.look.field()
@@ -1203,7 +1006,6 @@ fn view(cx: &mut App) -> Entity<Settings> {
                 .follows(colors)
                 .spoken(agents::fence::SPOKEN)
         });
-        // ⇥ stops at the field, after the sections.
         let _ = search.read(cx).focus_handle(cx).tab_stop(true);
         Settings {
             account,
@@ -1262,25 +1064,17 @@ fn view(cx: &mut App) -> Entity<Settings> {
     view
 }
 
-/// What Settings' search reads of its rows, for the command bar to find settings by the same
-/// names, other names and keys. The bar asks once a time it opens, as it's typed in.
 pub fn index() -> Option<Rc<Vec<Entry>>> {
     INDEX.with_borrow(Clone::clone)
 }
 
-/// Builds the index again in a task of its own, never on a frame of the command bar's: once after
-/// launch, and once Settings hides or the core changes what it holds. The bar goes on reading the
-/// one before until it's done.
 pub fn index_later(cx: &mut App) {
-    // Not before launch's own, after the UI shows, as a change the core reports while the
-    // window opens would put the build on launch's way.
     if !INDEX_AFTER_LAUNCH.get() || INDEXING.replace(true) {
         return;
     }
     cx.spawn(async move |cx| {
         cx.update(|cx| {
             INDEXING.set(false);
-            // Never while the bar shows, opening or typed in: it builds once the bar has gone.
             if browser::command_bar::is_open(cx) {
                 INDEX_WANTED.set(true);
                 return;
@@ -1291,7 +1085,6 @@ pub fn index_later(cx: &mut App) {
     .detach();
 }
 
-/// The command bar has gone: a build that waited for it starts.
 pub fn bar_hidden() {
     if INDEX_WANTED.take() {
         crate::browser_windows::update_app_later(index_later);
@@ -1300,14 +1093,11 @@ pub fn bar_hidden() {
 
 fn build_index(cx: &mut App) {
     let started = Instant::now();
-    // Its rows are built only to be read, so in an arena freed as it ends: the fallback one GPUI
-    // gives elements built outside a draw is never cleared, and each build added to it (#2138).
     let entries = gpui::with_scratch_element_arena(|| {
         view(cx).update(cx, |settings, cx| {
             settings.searched_rows(settings.look.on, cx).0
         })
     });
-    // check.sh reads this line.
     log!(
         "browser: settings index {} rows in {:.1} ms",
         entries.len(),
@@ -1317,25 +1107,17 @@ fn build_index(cx: &mut App) {
 }
 
 thread_local! {
-    /// The index as last built: building every section's rows takes milliseconds, and the first
-    /// time makes Settings, which the command bar's frames can't spare.
     static INDEX: RefCell<Option<Rc<Vec<Entry>>>> = const { RefCell::new(None) };
-    /// A build is on its way.
     static INDEXING: Cell<bool> = const { Cell::new(false) };
-    /// A build waits for the command bar to go.
     static INDEX_WANTED: Cell<bool> = const { Cell::new(false) };
-    /// Launch has shown the UI and made the overlays, so builds may start.
     static INDEX_AFTER_LAUNCH: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Launch's build, once the UI shows and the overlays are made: the first, which makes Settings.
 pub fn index_after_launch(cx: &mut App) {
     INDEX_AFTER_LAUNCH.set(true);
     index_later(cx);
 }
 
-/// Shows Settings on `section` at the row named `row`, scrolled to it and flashed once, as a click
-/// on a found section's name does: the command bar's settings rows.
 pub fn show_row(section: Section, row: SharedString, cx: &mut App) {
     cx.defer(move |cx| {
         show_now(cx);
@@ -1350,8 +1132,6 @@ pub fn show_row(section: Section, row: SharedString, cx: &mut App) {
     });
 }
 
-/// Shows Settings on the skill named `name`, open to its text, scrolled to it and flashed once: a
-/// thread's skill row (#4532).
 pub fn show_skill(name: &'static str, cx: &mut App) {
     cx.defer(move |cx| {
         show_now(cx);
@@ -1367,7 +1147,6 @@ pub fn show_skill(name: &'static str, cx: &mut App) {
     });
 }
 
-/// Shows what changed in the core, such as a profile made, renamed or deleted, if it's open.
 pub fn refresh(cx: &mut App) {
     index_later(cx);
     if let Some(window) = cx.try_global::<SettingsWindow>().map(|settings| settings.0) {
@@ -1375,12 +1154,10 @@ pub fn refresh(cx: &mut App) {
     }
 }
 
-/// Whether Settings is dark: as View › Appearance chose, else as the system is.
 fn dark(window: &Window, cx: &App) -> bool {
     dark_in(window.appearance(), cx)
 }
 
-/// Whether Settings is dark in a window or a system of `appearance`.
 fn dark_in(appearance: gpui::WindowAppearance, cx: &App) -> bool {
     match shell::app_appearance(cx) {
         Appearance::Light => false,
@@ -1392,10 +1169,6 @@ fn dark_in(appearance: gpui::WindowAppearance, cx: &App) -> bool {
     }
 }
 
-/// The window's close button, for a window without a frame to draw it: in the column's top left,
-/// where the browser window's is, on Linux and on Windows alike, as the browser window's buttons
-/// stay top left on Windows for now. Settings can't be minimized or zoomed, so it's alone. `at`
-/// logs where it's drawn.
 fn close_button(base: Rgba, at: gpui::Canvas<()>, a11y: bool) -> AnyElement {
     if cfg!(target_os = "windows") {
         return windows_close_button(base, at, a11y);
@@ -1411,7 +1184,6 @@ fn close_button(base: Rgba, at: gpui::Canvas<()>, a11y: bool) -> AnyElement {
         .rounded_full()
         .bg(rgb(colour))
         .group("close")
-        // A press here closes the window, and doesn't move it.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(|_, _, cx| hide(cx))
         .child(
@@ -1425,8 +1197,6 @@ fn close_button(base: Rgba, at: gpui::Canvas<()>, a11y: bool) -> AnyElement {
         .into_any_element()
 }
 
-/// Windows' close, as the browser window's (shell.rs's `windows_buttons`): the column's grey
-/// glyph, on Windows' red under the pointer, centred where the Mac's close is.
 fn windows_close_button(base: Rgba, at: gpui::Canvas<()>, a11y: bool) -> AnyElement {
     let (x, _) = shell::WINDOW_BUTTONS[0];
     div()
@@ -1442,7 +1212,6 @@ fn windows_close_button(base: Rgba, at: gpui::Canvas<()>, a11y: bool) -> AnyElem
         .rounded(px(radius::CONTROL))
         .group("close")
         .hover(|style| style.bg(rgb(WINDOWS_CLOSE_HOVERED)))
-        // A press here closes the window, and doesn't move it.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(|_, _, cx| hide(cx))
         .child(
@@ -1457,12 +1226,9 @@ fn windows_close_button(base: Rgba, at: gpui::Canvas<()>, a11y: bool) -> AnyElem
 }
 
 fn hide(cx: &mut App) {
-    // check.sh waits for this line.
     log!("browser: settings hidden");
     index_later(cx);
     unsafe { platform::host_hide_settings() };
-    // Later, as it can come from inside the window's own update. What Links' ⌘Z would bring back
-    // goes with the window, as the issue's "until Settings closes" (#1377).
     cx.defer(|cx| {
         if let Some(window) = cx.try_global::<SettingsWindow>().map(|settings| settings.0) {
             window
@@ -1473,9 +1239,6 @@ fn hide(cx: &mut App) {
 }
 
 impl Settings {
-    /// ⌘Z: on Links, the last rule its trash took comes back, and on Overview the last loose end
-    /// its ✕ put away (#4409). The other sections' changes show as they're made and are made back
-    /// the same way.
     fn undo(&mut self, cx: &mut Context<Self>) {
         let what = match self.section {
             Section::Links => {
@@ -1492,7 +1255,6 @@ impl Settings {
             _ => None,
         };
         let what = what.unwrap_or("had nothing");
-        // check.sh reads this line.
         log!("browser: settings undo {what}");
     }
 
@@ -1509,16 +1271,11 @@ impl Settings {
         self.keep_name(window, cx);
         self.recording = None;
         self.refused = None;
-        // Read again each time it shows: a profile closed since has the core forget it was asked.
         self.asked.clear();
-        // Models' rows show the name alone again once left, while the inside switch is off.
         self.looked_up.clear();
-        // check.sh waits for this line.
         log!("browser: settings tab {}", section.name());
         self.section = section;
-        // A section takes no click until it has drawn, so check.sh waits for its "settings drew".
         self.shown = true;
-        // Each section opens at its top.
         self.card.reset();
         if section == Section::SyncImport {
             self.show_import(cx);
@@ -1547,14 +1304,11 @@ impl Settings {
         cx.notify();
     }
 
-    /// The import's view, made the first time, else with the browsers found again, as they may
-    /// have changed since.
     fn show_import(&mut self, cx: &mut Context<Self>) {
         match &self.import {
             Some(import) => import.update(cx, |import, cx| import.refresh(cx)),
             None => {
                 let (host, look) = (Rc::new(crate::import_host::CoreImport), self.look);
-                // Its heading is the page's, naming the browser it's inside of, and it takes Esc.
                 let import = cx.new(|cx| {
                     let mut import = ImportView::new(host, false).headed();
                     import.set_look(look, cx);
@@ -1567,15 +1321,10 @@ impl Settings {
         }
     }
 
-    /// Takes the look View › Appearance, else the system, gives it now, and hands it to the views
-    /// it shows.
     fn follow_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A choice that leaves the look as it was, such as Automatic after Light on a light
-        // system, still moves Appearance's ring.
         let appearance = shell::app_appearance(cx);
         if appearance != self.appearance {
             self.appearance = appearance;
-            // check.sh waits for this line.
             log!(
                 "browser: settings appearance {}",
                 appearance_title(appearance)
@@ -1598,7 +1347,6 @@ impl Settings {
         if let Some(links) = &self.links {
             links.update(cx, |links, cx| links.set_look(look, cx));
         }
-        // check.sh waits for this line.
         log!(
             "browser: settings look {}",
             if dark { "dark" } else { "light" }
@@ -1606,18 +1354,14 @@ impl Settings {
         cx.notify();
     }
 
-    /// The paper in dark and the ink in light, which the window's text is alphas of.
     fn base(&self) -> Rgba {
         if self.dark { rgb(PAPER) } else { rgb(INK) }
     }
 
-    /// Pop-up menus light or dark as the window is.
     fn menu_look(&self) -> Look {
         Look::plain(!self.dark)
     }
 
-    /// A section's page: its name in the display face, or for About the app's, the sentence that
-    /// says what it's for, its action beside them, and its blocks, each spaced by what's before it.
     fn page(&self, page: Page, cx: &mut App) -> gpui::Div {
         let Page {
             section,
@@ -1625,14 +1369,11 @@ impl Settings {
             action,
             blocks,
         } = page;
-        // The one page whose heading is the app's name, with the line the first launch shows
-        // under the wordmark.
         let title = match section {
             Section::About => env!("PRODUCT_NAME"),
             section => section.name(),
         };
         let base = self.base();
-        // In the heading face, 22 on 28, semibold (docs/ux-spec.md › Settings).
         let title = shell::display_text(title, form::TITLE_SIZE, form::TITLE_LINE, cx)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(base.opacity(TITLE));
@@ -1687,7 +1428,6 @@ impl Settings {
             div().mt(px(top)).child(block)
         });
         let blocks: Vec<gpui::Div> = blocks.collect();
-        // One column, centred on the card (#4092).
         div()
             .w_full()
             .max_w(px(PAGE_WIDTH))
@@ -1698,7 +1438,6 @@ impl Settings {
             .children(blocks)
     }
 
-    /// A heading over the group after it, 4 in from the groups' edge, as drawn.
     fn heading(&self, heading: SharedString) -> gpui::Div {
         div()
             .relative()
@@ -1710,8 +1449,6 @@ impl Settings {
             .child(heading)
     }
 
-    /// A group of `rows`, a feature's own settings under it with the hairline from their text, and
-    /// the row a click on a found section's name went to flashing once.
     fn rows(&self, rows: Vec<Row>) -> gpui::Div {
         let x = ROW_X + GLYPH_PLATE + GLYPH_PLATE_GAP;
         let rows = rows.into_iter().map(|row| {
@@ -1724,8 +1461,6 @@ impl Settings {
         group_lined(&self.look, rows)
     }
 
-    /// `name`'s row once a profile, by what `control` gives each: a plain row with one profile,
-    /// else one a profile, its name in grey before its control, the line under the first alone.
     fn per_profile(
         &self,
         profiles: &[Profile],
@@ -1757,10 +1492,6 @@ impl Settings {
         rows
     }
 
-    /// General, as drawn (S2): whether the browser is the default, with Make Default while it
-    /// isn't; how it opens and quits; the search engine and downloads of the profile its chip
-    /// shows, which picks another while there are several; and Little Window's button where the
-    /// OS has a place every desktop shows.
     fn general(&self, profiles: &[Profile], accent: Rgba, cx: &mut Context<Self>) -> Page {
         let look = &self.look;
         let default = self.default_browser.read(cx);
@@ -1782,7 +1513,6 @@ impl Settings {
                         log!("browser: make default browser");
                         settings.default_browser.read(cx).make_default();
                     });
-                    // The page's one main button, a stop as every button here is.
                     browser::settings_rows::primary(look, "make-default-browser", "Make Default")
                         .when(self.a11y, |make| named_button(make, "Make Default"))
                         .tab_index(0)
@@ -1824,7 +1554,6 @@ impl Settings {
                         if back == restore {
                             return;
                         }
-                        // check.sh waits for this line.
                         log!(
                             "browser: restore windows {}",
                             if back { "on" } else { "off" }
@@ -1851,7 +1580,6 @@ impl Settings {
             ),
             setting(look, "Ask before quitting", None, vec![warn]),
         ];
-        // The profile the chip shows; each keeps its own, once the core has loaded it.
         let mut found = Vec::new();
         if let Some(id) = self.scoped(profiles) {
             if let Some((engines, keyword)) = search_engines(id) {
@@ -1874,7 +1602,6 @@ impl Settings {
                 ));
             }
             if let Some(folder) = download_folder(id) {
-                // The folder's own name, as drawn; an assistive app reads where it is.
                 let name = std::path::Path::new(folder.as_ref())
                     .file_name()
                     .map_or(folder.clone(), |name| {
@@ -1906,8 +1633,6 @@ impl Settings {
             None,
             vec![ask],
         ));
-        // The Mac's menu bar and Windows' notification area, each by its own name; Linux has no
-        // place every desktop shows (browser::little_launch). With Little Window off, none (#1636).
         let little_on = unsafe { bc::bc_little_windows() };
         let os = little_launch::os();
         let menu_bar = (little_launch::button(os).filter(|_| little_on)).map(|button| {
@@ -1946,8 +1671,6 @@ impl Settings {
         Page::new(Section::General, "", blocks)
     }
 
-    /// The profile whose settings General shows: the one picked from its chip while it's there,
-    /// or else the one the browser started with.
     fn scoped(&self, profiles: &[Profile]) -> Option<u64> {
         let picked = self
             .scope
@@ -1955,8 +1678,6 @@ impl Settings {
         picked.or(profiles.first().map(|profile| profile.id))
     }
 
-    /// The chip saying whose settings a group shows, which lists the profiles to pick another
-    /// from, while there are several.
     fn scope_chip(&self, profiles: &[Profile], cx: &mut Context<Self>) -> Option<AnyElement> {
         if profiles.len() < 2 {
             return None;
@@ -1972,7 +1693,6 @@ impl Settings {
             let (names, ids) = (names.clone(), ids.clone());
             settings.choose_profile(Popup::Scope, names, ids, chosen, window, cx)
         });
-        // Space or Return opens its menu as a press does.
         let keyed = cx.listener(
             move |settings: &mut Self, event: &gpui::ClickEvent, window, cx| {
                 if event.is_keyboard() {
@@ -1997,8 +1717,6 @@ impl Settings {
         Some(chip.into_any_element())
     }
 
-    /// Appearance (#4092): the settings whose choice is a picture, Appearance and Sidebar
-    /// position, with Page zoom beside them.
     fn appearance_page(&self, cx: &mut Context<Self>) -> Page {
         let look = &self.look;
         let appearance = self.appearance;
@@ -2020,7 +1738,6 @@ impl Settings {
             },
         )
         .relative()
-        // Drawn once for each choice the first time it's shown, which check.sh waits for.
         .child(self.drawn(format!("appearance {}", appearance_title(appearance))));
         let zoom = unsafe { bc::bc_page_zoom() };
         let zoom_chosen = PAGE_ZOOM
@@ -2048,7 +1765,6 @@ impl Settings {
                     .into_any_element(),
             ],
         );
-        // Transparency, directly under Appearance, where the window has glass to show through.
         let transparency = browser::transparency::row(
             look,
             browser::transparency::has_glass(),
@@ -2063,8 +1779,6 @@ impl Settings {
             nested: false,
         });
         let mut looks = vec![pictured(look, "Appearance", appearance_line, appearances)];
-        // On the Mac the system's Reduce Transparency is said under the group, so Page zoom
-        // starts the next one.
         let mut groups = match transparency {
             Some(transparency) if cfg!(target_os = "macos") => {
                 looks.push(transparency);
@@ -2092,7 +1806,6 @@ impl Settings {
             |side, _, cx| set_sidebar_right(side, cx),
         )
         .relative()
-        // Drawn again once the side changes, which check.sh waits for.
         .child(self.drawn(format!("sidebar position {}", side_title(right))));
         let position = pictured(
             look,
@@ -2105,8 +1818,6 @@ impl Settings {
         Page::new(Section::Window, "", groups)
     }
 
-    /// Tabs & Sidebar: when Today tabs are archived and unloaded, whether Battery Saver comes on, who
-    /// shares the favorites and how the sidebar comes while hidden.
     fn tabs_and_sidebar(&self, profiles: &[Profile], accent: Rgba, cx: &mut Context<Self>) -> Page {
         let look = &self.look;
         let reopen = shell::keystroke_label("shift-cmd-t");
@@ -2119,7 +1830,6 @@ impl Settings {
             ),
             |profile| {
                 let id = profile.id;
-                // Nothing to show until the core has loaded it, which Never (-1) isn't.
                 let after = unsafe { bc::bc_profile_archive_after(id) };
                 (after != 0.).then(|| {
                     let (label, chosen) = archive_after(after);
@@ -2183,20 +1893,15 @@ impl Settings {
             scope,
             self.a11y,
             self.drawn_logged.clone(),
-            // The core keeps the favorites it had, copying or merging the lists, and tells the
-            // windows (`favorites_changed`).
             move |scope, _, cx| {
-                // check.sh waits for this line.
                 log!("browser: favorites scope {}", scope.title());
                 unsafe { bc::bc_set_favorites_scope(scope.to_core()) };
                 settings.update(cx, |_, cx| cx.notify()).ok();
             },
         )
         .relative()
-        // Drawn again once the scope changes, which check.sh waits for.
         .child(self.drawn(format!("share favorites {}", scope.title())));
         let favorites_line: SharedString = "Which Spaces show the same favorites.".into();
-        // As Sidebar position's: the drawings under the row's line, their ring's room outside it.
         let favorites = Row {
             div: frame()
                 .flex_col()
@@ -2228,7 +1933,6 @@ impl Settings {
             Some("Its page loads again there, without this profile's logins and cookies.".into()),
             vec![moving],
         );
-        // Drawn only where the broom can be, which is also where the core keeps the switch.
         let broom = crate::broom_host::can_be(cx);
         let sort = self.per_profile(
             profiles,
@@ -2286,7 +1990,6 @@ impl Settings {
             ),
             vec![edge],
         )];
-        // Where the host watches for it (host_watch_option_taps), or on Windows the core.
         if cfg!(any(
             target_os = "macos",
             target_os = "linux",
@@ -2319,7 +2022,6 @@ impl Settings {
         }
         blocks.push(Block::Heading("The sidebar".into()));
         blocks.push(Block::Rows(hidden));
-        // The trackpad's, which the Mac alone has a host for.
         if cfg!(target_os = "macos") {
             let haptics = unsafe { bc::bc_haptics() };
             let haptics = self.toggle(
@@ -2341,7 +2043,6 @@ impl Settings {
             );
             blocks.push(Block::Rows(vec![row]));
         }
-        // Once the core has backed the sidebar up, which it does as it saves the Spaces.
         if front_shell().is_some_and(|shell| shell.read(cx).has_sidebar_backups()) {
             let restore = self
                 .button("restore-sidebar", "Restore…")
@@ -2362,9 +2063,6 @@ impl Settings {
         )
     }
 
-    /// Features: ilo's own tools, each its glyph, its name, its ways in and its switch, and its
-    /// own settings under it.
-    /// Links: the cards ⇧ shows of a link in a page, then where a link from another app opens.
     fn links(&self, accent: Rgba, cx: &mut Context<Self>) -> Page {
         let shift = if cfg!(target_os = "macos") {
             "⇧"
@@ -2379,7 +2077,6 @@ impl Settings {
             accent,
             cx,
         );
-        // The privacy page's line, as the switch's (#3080).
         let cards = setting(
             &self.look,
             "Link cards",
@@ -2425,7 +2122,6 @@ impl Settings {
             accent,
             cx,
         );
-        // Off, the line is the receipt: what's gone, and where things go instead.
         let little_line = match little_on {
             true => format!(
                 "A small window for a quick look: {little_keys}, {little_click} a link, or a link \
@@ -2474,7 +2170,6 @@ impl Settings {
             Some("When an app's sign-in finishes in a Little Window, the window closes.".into()),
             vec![sign_in_close],
         ));
-        // Its own settings only while it's on.
         let little: Vec<Row> = [little]
             .into_iter()
             .chain(little_on.then_some(little_archive))
@@ -2540,7 +2235,6 @@ impl Settings {
         let note_on = new_note_on(cx);
         let note_switch = self.toggle("new note", "New Note", note_on, set_new_note, accent, cx);
         let note_keys = shell::user_keys(cx).label(Command::NewNote);
-        // Off, the line is the receipt, as Little ilo's is.
         let note_line: SharedString = match (note_on, note_keys) {
             (true, Some(keys)) => {
                 format!("{keys} opens a new document in the service you pick.").into()
@@ -2555,8 +2249,6 @@ impl Settings {
                               documents it opened stay."
                 .into(),
         };
-        // One profile's service on the feature's row, else each profile's under it, and its
-        // services only while it's on.
         let note = match profiles {
             _ if !note_on => vec![feature(
                 look,
@@ -2600,7 +2292,6 @@ impl Settings {
             accent,
             cx,
         );
-        // Off, the line is the receipt, as Little ilo's is.
         let boosts_line = match boosts_on {
             true => {
                 "Your CSS and Zap on the sites you boost. New Boost in the command bar makes one."
@@ -2615,7 +2306,6 @@ impl Settings {
             vec![boosts],
         );
         let mut blocks = vec![Block::Rows(little), Block::Rows(vec![peek])];
-        // Not before this build's core can ask a site, where the switch would turn nothing off.
         if browser::recent::REACHED {
             blocks.push(Block::Rows(vec![recent]));
         }
@@ -2642,7 +2332,6 @@ impl Settings {
         )
     }
 
-    /// A profile's New Note service, in a pop-up, as Arc's Settings › Profiles has it.
     fn notes_popup(&self, id: u64, cx: &mut Context<Self>) -> AnyElement {
         let chosen = notes::service(&crate::name(bc::bc_profile_notes_service, id));
         let label = notes::SERVICES[chosen].1.into();
@@ -2659,10 +2348,6 @@ impl Settings {
             .into_any_element()
     }
 
-    /// Privacy: whether copied links leave out trackers, whether sites may ask to send
-    /// notifications, whether calls are only relayed, each
-    /// profile's browsing data, crash reports where the build names a collector, and the daily
-    /// usage count where it names a server.
     fn privacy(&self, profiles: &[Profile], accent: Rgba, cx: &mut Context<Self>) -> Page {
         let look = &self.look;
         let clean_links = self.toggle(
@@ -2683,8 +2368,6 @@ impl Settings {
             Some(line.into()),
             vec![clean_links],
         );
-        // The core's, for the front window's profile, read only here and after a click; no row
-        // where the core can't say (#4279).
         let window = crate::front().0;
         let secure = crate::update_window_in(window, cx, |shell, _| shell.secure_connections());
         let secure = secure.flatten().map(|on| {
@@ -2722,7 +2405,6 @@ impl Settings {
             Some(prompts_line.into()),
             vec![prompts_switch],
         );
-        // Second under Copy links without tracking, as the drawing has it.
         let every_site = [clean_links].into_iter().chain(secure).collect();
         let mut blocks = vec![Block::Rows(every_site), Block::Rows(vec![prompts])];
         let relay = unsafe { bc::bc_relay_calls() };
@@ -2737,7 +2419,6 @@ impl Settings {
         let line = "Calls always go through a relay. Some apps won't connect, and calls may lag.";
         let relay = setting(look, "Relay calls", Some(line.into()), vec![relay]);
         blocks.push(Block::Rows(vec![relay]));
-        // Only a profile one of the user's Spaces is in, for Clear Browsing Data's tab to open in.
         let clear = profiles
             .iter()
             .filter(|profile| profile.users_space)
@@ -2772,7 +2453,6 @@ impl Settings {
         if !clear.is_empty() {
             blocks.push(Block::Rows(clear));
         }
-        // What the browser sends of its own, one row each.
         let mut sending = Vec::new();
         let collector = crash_reports_collector();
         if !collector.is_empty() {
@@ -2792,7 +2472,6 @@ impl Settings {
             let row = setting(look, "Send crash reports", Some(line.into()), vec![send]);
             sending.push(row);
         }
-        // Only in a build that names a server, as only that build sends it (#1977).
         if crate::daily_count_host::named() {
             let count = self.toggle(
                 "send a daily usage count",
@@ -2814,8 +2493,6 @@ impl Settings {
         if !sending.is_empty() {
             blocks.push(Block::Rows(sending));
         }
-        // What it never does, in a line, beside the policy that names every service it talks to,
-        // as the owner asked (#684).
         let policy = self
             .button("privacy-policy", "Open")
             .relative()
@@ -2844,9 +2521,6 @@ impl Settings {
         )
     }
 
-    /// Ad Blocking: the switch for it everywhere, the sites it's off on, the user's own filters,
-    /// and its filter lists by group, each with its switch, or as an administrator's policy chose
-    /// them. The browser's model (bc_ad_block_lists), which the blocker applies.
     fn ad_blocking(&self, off_sites: &[OffSite], accent: Rgba, cx: &mut Context<Self>) -> Page {
         let look = &self.look;
         let on = unsafe { bc::bc_ad_blocking() };
@@ -2907,8 +2581,6 @@ impl Settings {
         Page::new(Section::Privacy, lede, blocks)
     }
 
-    /// Block with uBlock Origin: the way back to the extension and forward again, each taking
-    /// effect at the next launch, with the restart beside the switch once one is chosen.
     fn ad_blocker_row(&self, accent: Rgba, cx: &mut Context<Self>) -> Row {
         let row = self.ad_blocker.read(cx);
         let (title, detail, on) = (row.title(), row.detail(), row.on());
@@ -2936,8 +2608,6 @@ impl Settings {
         setting(&self.look, title, Some(detail), controls)
     }
 
-    /// My filters: the user's own, one a row with Remove, then the field that adds one; or an
-    /// administrator's, as their policy set them.
     fn my_filters(&self, cx: &mut Context<Self>) -> gpui::Div {
         let look = &self.look;
         let locked = unsafe { bc::bc_ad_block_filters_locked() };
@@ -2999,7 +2669,6 @@ impl Settings {
         group(look, rows)
     }
 
-    /// Adds the filter typed in My filters' field, after the others, and empties the field.
     fn add_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.filter.read(cx).text().trim().to_string();
         if typed.is_empty() {
@@ -3008,26 +2677,21 @@ impl Settings {
         let mut filters = ad_block_filters();
         filters.push(typed.clone());
         set_ad_block_filters(&filters);
-        // check.sh waits for this line.
         log!("browser: ad block filter added {typed}");
         (self.filter).update(cx, |field, cx| field.reset("".into(), window, cx));
         cx.notify();
     }
 
-    /// My filters' Remove on the filter at `index`.
     fn remove_filter(&mut self, index: usize, cx: &mut Context<Self>) {
         let mut filters = ad_block_filters();
         if index < filters.len() {
             let removed = filters.remove(index);
             set_ad_block_filters(&filters);
-            // check.sh waits for this line.
             log!("browser: ad block filter removed {removed}");
             cx.notify();
         }
     }
 
-    /// The languages a page's translate card said to always translate, each with Remove, after
-    /// which a page in it asks again (#671).
     fn always_translated(&self, languages: &[SharedString], cx: &mut Context<Self>) -> gpui::Div {
         let look = &self.look;
         let count = languages.len();
@@ -3047,7 +2711,6 @@ impl Settings {
                         .unwrap_or_default();
                     languages.retain(|each| *each != gone);
                     crate::translate_host::save_always(&languages);
-                    // check.sh waits for this line.
                     log!("browser: always translate {gone} off");
                     cx.set_global(shell::AlwaysTranslated(languages));
                     cx.refresh_windows();
@@ -3058,8 +2721,6 @@ impl Settings {
         group(look, rows)
     }
 
-    /// The sites the user turned ad blocking off on in their Site Controls, each with the way to
-    /// turn it on again, and its profile's name where there are others.
     fn off_sites(&self, sites: &[OffSite], cx: &mut Context<Self>) -> gpui::Div {
         let look = &self.look;
         let rows = sites.iter().enumerate().map(|(index, off)| {
@@ -3074,7 +2735,6 @@ impl Settings {
                     return;
                 };
                 unsafe { bc::bc_ad_blocking_turn_on_site(profile, text.as_ptr()) };
-                // check.sh waits for this line.
                 log!("browser: ad blocking on for {site}");
                 cx.notify();
             }));
@@ -3092,8 +2752,6 @@ impl Settings {
         group(look, rows)
     }
 
-    /// Logs the sites Ad Blocking lists with ad blocking off when they change, for check.sh: each
-    /// site, and its profile when there are others.
     fn log_off_sites(&mut self, sites: &[OffSite]) {
         let listed: Vec<String> = (sites.iter())
             .map(|off| match &off.profile_name {
@@ -3108,7 +2766,6 @@ impl Settings {
         }
     }
 
-    /// A push button with `title`, which an assistive app reads by it.
     fn button(
         &self,
         id: impl Into<gpui::ElementId>,
@@ -3117,13 +2774,10 @@ impl Settings {
         stop_button(&self.look, id, title, self.a11y)
     }
 
-    /// Logs where the element it fills is drawn (settings_rows::drawn). Put it in a relative one.
     fn drawn(&self, what: String) -> gpui::Canvas<()> {
         browser::settings_rows::drawn(what, self.drawn_logged.clone())
     }
 
-    /// A pop-up button showing `label`. It opens on a press, as a pop-up button does, and shows
-    /// pressed while its menu is open.
     fn popup(
         &self,
         which: Popup,
@@ -3159,7 +2813,6 @@ impl Settings {
         .on_mouse_down(MouseButton::Left, move |event, window, cx| {
             press(event, window, cx)
         })
-        // Space or Return opens its menu as a press does.
         .on_click(move |event, window, cx| {
             if event.is_keyboard() {
                 pressed(&MouseDownEvent::default(), window, cx)
@@ -3168,7 +2821,6 @@ impl Settings {
         .child(at)
     }
 
-    /// The switch `name`, `on` now, that calls `set` with the other way when clicked.
     fn toggle(
         &self,
         name: impl Into<SharedString>,
@@ -3196,7 +2848,6 @@ impl Settings {
             self.a11y,
         )
         .on_click(cx.listener(move |settings, _, _, cx| {
-            // check.sh waits for this line.
             log!("browser: {name} {}", if on { "off" } else { "on" });
             set(!on, cx);
             settings.switched = Some((name.clone(), browser::motion::start(cx)));
@@ -3206,8 +2857,6 @@ impl Settings {
         .into_any_element()
     }
 
-    /// Opens a profile's archive pop-up menu over its button, with the time chosen now, `chosen`,
-    /// over the button's text, as a pop-up button does, and sets the time picked.
     fn choose_archive_after(
         &mut self,
         profile: u64,
@@ -3228,7 +2877,6 @@ impl Settings {
         let settings = cx.weak_entity();
         let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
             if let Some((title, seconds)) = picked.map(|index| ARCHIVE_AFTER[index]) {
-                // check.sh waits for this line.
                 log!("browser: profile {profile} archive tabs after {title}");
                 unsafe { bc::bc_profile_set_archive_after(profile, seconds) };
             }
@@ -3237,8 +2885,6 @@ impl Settings {
         self.pop_up(Popup::ArchiveAfter(profile), items, picked, window, cx);
     }
 
-    /// Opens the Little ilo windows' archive pop-up menu over its button, as the archive's, and
-    /// sets how long one not in use stays open.
     fn choose_little_archive_after(
         &mut self,
         chosen: Option<usize>,
@@ -3266,8 +2912,6 @@ impl Settings {
         self.pop_up(Popup::LittleArchiveAfter, items, picked, window, cx);
     }
 
-    /// Opens a profile's search engine pop-up menu over its button, as the archive's, and makes
-    /// the engine picked its default.
     fn choose_search_engine(
         &mut self,
         profile: u64,
@@ -3276,7 +2920,6 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        // The engine ilo searches with until the user picks one is marked, as Page zoom's 100% is.
         let items: Vec<MenuEntry> = (engines.iter().enumerate())
             .map(|(index, (keyword, name))| {
                 let on = Some(index) == chosen;
@@ -3301,7 +2944,6 @@ impl Settings {
         self.pop_up(Popup::SearchEngine(profile), items, picked, window, cx);
     }
 
-    /// General's Page zoom: Chrome's choices, which every profile's pages take.
     fn choose_page_zoom(&mut self, chosen: Option<usize>, window: &Window, cx: &mut Context<Self>) {
         let items: Vec<MenuEntry> = (PAGE_ZOOM.iter().enumerate())
             .map(|(index, &(title, _))| {
@@ -3316,7 +2958,6 @@ impl Settings {
         let settings = cx.weak_entity();
         let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
             if let Some((title, factor)) = picked.map(|index| PAGE_ZOOM[index]) {
-                // check.sh waits for this line.
                 log!("browser: page zoom {title}");
                 unsafe { bc::bc_set_page_zoom(factor) };
             }
@@ -3325,8 +2966,6 @@ impl Settings {
         self.pop_up(Popup::PageZoom, items, picked, window, cx);
     }
 
-    /// Shows `which` pop-up's menu of `items` in ilo's menu over Settings' window, light or dark as
-    /// the window is, its button pressed until `picked` is called.
     fn pop_up(
         &mut self,
         which: Popup,
@@ -3357,15 +2996,11 @@ impl Settings {
         );
     }
 
-    /// The pop-up's menu closed.
     fn chose(&mut self, cx: &mut Context<Self>) {
         self.choosing = None;
         cx.notify();
     }
 
-    /// Profiles: a row for each profile, with how many Spaces are in it, Rename, and Delete for one
-    /// nothing is in, else why it has none, and New Profile under them. A double-click on a
-    /// profile's name renames it too, as on a Space's.
     fn profiles(&self, profiles: &[Profile], cx: &mut Context<Self>) -> Page {
         let look = &self.look;
         let rows = profiles.iter().map(|profile| {
@@ -3409,7 +3044,6 @@ impl Settings {
                 1 => "1 Space".to_string(),
                 count => format!("{count} Spaces"),
             };
-            // Why it has no Delete, after how many Spaces are in it.
             let line = match &profile.kept {
                 Some(why) => format!("{spaces}. {why}"),
                 None => spaces,
@@ -3466,8 +3100,6 @@ impl Settings {
         )
     }
 
-    /// Opens a profile's New Documents pop-up menu over its button, as the archive's, and keeps the
-    /// service picked for the profile.
     fn choose_notes(
         &mut self,
         profile: u64,
@@ -3478,7 +3110,6 @@ impl Settings {
         let items: Vec<MenuEntry> = (notes::SERVICES.iter().enumerate())
             .map(|(index, &(_, title, _))| {
                 let on = index == chosen;
-                // A service's name, as written, as Google Docs keeps its capital off the Mac too.
                 MenuEntry {
                     checked: on,
                     over: on,
@@ -3498,7 +3129,6 @@ impl Settings {
         self.pop_up(Popup::Notes(profile), items, picked, window, cx);
     }
 
-    /// Shows the profile's name in a field, all selected, to type a new one over.
     fn rename(&mut self, profile: u64, name: SharedString, cx: &mut Context<Self>) {
         let colors = browser::settings_rows::field_colors(cx, |settings: &Self| settings.look);
         let name = cx.new(|cx| {
@@ -3515,7 +3145,6 @@ impl Settings {
         cx.notify();
     }
 
-    /// Names the profile what the field holds, unless it's empty, and closes the field.
     fn keep_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(renaming) = self.renaming.take() else {
             return;
@@ -3531,21 +3160,17 @@ impl Settings {
 
     fn cancel_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.renaming.take().is_some() {
-            // check.sh waits for this line.
             log!("browser: rename cancelled");
             window.focus(&self.focus, cx);
             cx.notify();
         }
     }
 
-    /// Makes a profile, named as Chrome numbers them, with its name in a field once it's listed,
-    /// to name it at once, as Finder's New Folder does.
     fn new_profile(&mut self, cx: &mut Context<Self>) {
         let names: Vec<SharedString> = profiles().into_iter().map(|profile| profile.name).collect();
         let name = shell::new_profile_name(&names);
         let c_name = CString::new(name.as_str()).unwrap_or_default();
         let profile = unsafe { bc::bc_profile_create(c_name.as_ptr()) };
-        // check.sh waits for this line.
         log!("browser: create profile {profile} {name}");
         if let Some(folder) = crate::bar_picks_host::folder(profile) {
             log!("browser: profile {profile} folder {}", folder.display());
@@ -3555,8 +3180,6 @@ impl Settings {
         }
     }
 
-    /// Deletes the profile once the user confirms, in an alert, as the window has no room for the
-    /// browser window's dialog. Linux has no alert, so it asks in its own dialog over Settings.
     fn delete(
         &mut self,
         profile: u64,
@@ -3596,8 +3219,6 @@ impl Settings {
         }
     }
 
-    /// The profile Passwords lists: the one picked or asked for while it's there, or else the one
-    /// the browser started with.
     fn passwords_profile(&self, profiles: &[Profile]) -> Option<u64> {
         let picked = self
             .passwords_profile
@@ -3605,10 +3226,6 @@ impl Settings {
         picked.or(profiles.first().map(|profile| profile.id))
     }
 
-    /// Passwords: a pop-up picks the profile, if there are more than one, as each keeps its own,
-    /// over its switches for what it offers to save; then its saved logins, each with its username
-    /// under its site, the sites set to Never, each removable, and Manage Passwords…, which opens
-    /// Chrome's page; then its addresses and cards, while it has any.
     fn passwords(&mut self, profiles: &[Profile], accent: Rgba, cx: &mut Context<Self>) -> Page {
         const LEDE: &str = concat!(
             "What each profile saves and fills in. ",
@@ -3618,7 +3235,6 @@ impl Settings {
         let Some(profile) = self.passwords_profile(profiles) else {
             return Page::new(Section::Passwords, LEDE, Vec::new());
         };
-        // None until the core has loaded the profile, which has no logins to read before then.
         let offers = |what| {
             let mut offers = false;
             unsafe { bc::bc_profile_offers_to_save(profile, what, &mut offers) }.then_some(offers)
@@ -3633,8 +3249,6 @@ impl Settings {
         let login_row = |index: usize, login: &Login, cx: &mut Context<Self>| {
             let (site, username) = passwords::lines(login);
             let login = login.clone();
-            // Named by its login's key, so another's Remove never takes its name, and the keyboard
-            // with it, as a row goes (list_keys::removing); hashed, as the key holds the username.
             let named = {
                 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
                 BuildHasherDefault::<DefaultHasher>::default().hash_one(&login.key)
@@ -3657,7 +3271,6 @@ impl Settings {
                 vec![remove.into_any_element()],
             )
         };
-        // An address or a card as a login's row: its title over its detail, and Remove.
         let autofill = self.autofill.get(&profile).cloned().unwrap_or_default();
         let saved_row = |index: usize, saved: &Saved, cx: &mut Context<Self>| {
             let glyph = if saved.card {
@@ -3737,7 +3350,6 @@ impl Settings {
             );
             row("Profile", popup.into_any_element())
         });
-        // Chrome's words for each, as its settings pages have them.
         let switches = [
             (
                 bc::BC_SAVE_PASSWORDS,
@@ -3769,8 +3381,6 @@ impl Settings {
             .relative()
             .child(self.drawn("manage passwords".into()))
             .on_click(move |_, _, cx| manage_passwords(profile, cx));
-        // The passkeys kept on this Mac, which Chrome's password manager links to only once there's
-        // one, and which have no other list: where the user sees and deletes them.
         let passkeys = cfg!(target_os = "macos").then(|| {
             self.button("manage-passkeys", "Manage Passkeys…")
                 .relative()
@@ -3797,7 +3407,6 @@ impl Settings {
                 .child(manage)
                 .children(passkeys),
         ));
-        // Each only while it has one, as Chrome offers to save them as forms are filled.
         if !addresses.is_empty() {
             blocks.push(Block::Heading("Addresses".into()));
             blocks.push(Block::Group(group(&look, addresses)));
@@ -3809,8 +3418,6 @@ impl Settings {
         Page::new(Section::Passwords, LEDE, blocks)
     }
 
-    /// Opens the profiles' pop-up menu over `which`, as the archive's, and shows the profile
-    /// picked's logins, for Passwords', or its settings, for a group's chip.
     fn choose_profile(
         &mut self,
         which: Popup,
@@ -3835,7 +3442,6 @@ impl Settings {
             settings
                 .update(cx, |settings, cx| {
                     if let Some(&profile) = picked.and_then(|index| ids.get(index)) {
-                        // check.sh waits for these lines.
                         match which {
                             Popup::PasswordsProfile => {
                                 log!("browser: passwords profile {profile}");
@@ -3854,11 +3460,6 @@ impl Settings {
         self.pop_up(which, items, picked, window, cx);
     }
 
-    /// Removes a saved login once the user confirms, in an alert, or on Linux in Settings' own
-    /// dialog, as a profile's Delete asks, as nothing brings it back. A site set to Never comes off
-    /// it at once: the offer coming again is its way back. Its Remove pressed from the keys
-    /// (`from_keys`) hands the keyboard to the Remove of the row that takes its place, among the
-    /// saved or the Never rows it's listed in.
     fn remove(
         &mut self,
         profile: u64,
@@ -3877,8 +3478,6 @@ impl Settings {
             return;
         }
         let (message, detail) = passwords::question(&login);
-        // Settings' observer has given the keyboard back to this Remove by the time the answer
-        // runs, so it hands on from there.
         #[cfg(target_os = "linux")]
         let handle = window.window_handle();
         #[cfg(target_os = "linux")]
@@ -3911,8 +3510,6 @@ impl Settings {
         .detach();
     }
 
-    /// Removes a saved address or card once the user confirms, as a login, as nothing brings it
-    /// back.
     fn remove_autofill(
         &mut self,
         profile: u64,
@@ -3926,7 +3523,6 @@ impl Settings {
         };
         let detail = format!("{} won't fill it in again.", env!("PRODUCT_NAME"));
         let remove = move || {
-            // check.sh waits for this line, which names nothing saved.
             log!(
                 "browser: remove {} {profile}",
                 if saved.card { "card" } else { "address" }
@@ -3957,14 +3553,9 @@ impl Settings {
         }
     }
 
-    /// Agents: the switch that lets agents in, the tasks ⇥ asks in ⌘T, the apps that connect,
-    /// and each agent's permissions and what it did in this run, newest first.
-    /// Agents' pages, Threads, Models, Access and Other apps, in that order: what was one page of
-    /// agents, each part on the page the owner drew it on (docs/ux-spec.md › Settings).
     fn agents(&self, agents: &Entity<Agents>, accent: Rgba, cx: &mut Context<Self>) -> [Page; 4] {
         let look = &self.look;
         let on = agents.read(cx).threads();
-        // The inside switch: the user's own assistant, for threads. Other apps have theirs.
         let name = format!("Let your assistant use {PRODUCT}");
         let switch = {
             let agents = agents.clone();
@@ -3972,8 +3563,6 @@ impl Settings {
                 move |on, cx: &mut App| agents.update(cx, |agents, cx| agents.set_threads(on, cx));
             self.toggle("agents", name.clone(), on, set, accent, cx)
         };
-        // Off, the drawn line says what off does; on, the row is bare. The agents' trouble comes
-        // first, as it did.
         let about: Option<SharedString> = match agents.read(cx).trouble() {
             Some(trouble) => Some(trouble),
             None => (!on).then(|| "Off: no thread starts.".into()),
@@ -3984,11 +3573,8 @@ impl Settings {
             .iter()
             .map(|client| self.client(agents, *client, &listed, cx))
             .collect();
-        // Under the inside switch, while it's on: whether threads see the user's tabs (#4403),
-        // then what is kept of them (#4105).
         let your_tabs = on.then(|| self.your_tabs(agents, accent, cx));
         let keeps = on.then(|| self.kept_tasks(agents, cx));
-        // And under that, each one kept, which is the list of what is.
         let kept = match on {
             true => self.kept_rows(agents, cx),
             false => Vec::new(),
@@ -3999,7 +3585,6 @@ impl Settings {
             .chain(keeps)
             .chain(kept);
         let mut threads = vec![Block::Rows(rows.collect())];
-        // Where a new thread starts, while threads are on, as the drawing has it under the switch.
         if on {
             threads.extend(self.new_thread(agents, cx));
             let hint = agents::profiles::threads_one_stays_on();
@@ -4007,7 +3592,6 @@ impl Settings {
             threads.extend(self.profiles_may_use(agents, key, hint, accent, cx));
         }
         let (mut models, mut access) = (Vec::new(), Vec::new());
-        // Every assistant, in its state, whether agents and tasks are on or not (S9).
         models.push(Block::Heading("Your assistant".into()));
         models.push(Block::Group(self.assistants(agents, cx)));
         models.push(Block::Under(foot(
@@ -4016,18 +3600,14 @@ impl Settings {
         )));
         if on {
             access.extend(self.access());
-            // What a thread may reach: files and folders too, with the folders it holds to revoke.
             access.extend(self.files_not_here(agents, cx));
             access.extend(self.folders_in_use(agents, cx));
         }
-        // ⌘T's tasks and outside agents' sessions notify alike, so it's here while agents are on.
-        // The Mac, Windows and Linux each post them (needs_you_host.rs).
         if on {
             threads.push(Block::Heading(browser::needs_you::NOTIFICATIONS.into()));
             threads.push(Block::Rows(vec![self.when_to_notify(agents, cx)]));
         }
         let mut rows = vec![self.other_apps(agents, accent, cx)];
-        // Where their next task starts, while they may connect: the composer's level menu.
         if agents.read(cx).other_apps() {
             rows.push(self.others_access(agents, cx));
         }
@@ -4035,8 +3615,6 @@ impl Settings {
         blocks.push(Block::Heading(APPS_THAT_CONNECT.into()));
         let apps = SharedString::from(APPS_THAT_CONNECT);
         blocks.push(Block::Group(self.flashed(&apps, group(look, clients))));
-        // Shown as Apps that connect are, whether agents are on or off: the command says they're
-        // off when it's run.
         if agents.read(cx).command_offered() {
             blocks.push(Block::Heading("Command line".into()));
             blocks.push(Block::Rows(vec![self.command_line(agents, cx)]));
@@ -4045,12 +3623,9 @@ impl Settings {
         access.extend(self.developer_mode_sites(cx));
         access.extend(self.sensitive_sites(agents, cx));
         access.extend(self.site_notes(agents, accent, cx));
-        // AppleScript is the Mac's alone.
         if cfg!(target_os = "macos") {
             blocks.extend(self.scripts(agents, accent, cx));
         }
-        // A list for each agent, as each has its own Space (decision 8): what the user let it do
-        // or never do on a site, to revoke, then what it did.
         let model = agents.read(cx);
         let now = std::time::SystemTime::now();
         let mut listed_any = false;
@@ -4058,7 +3633,6 @@ impl Settings {
             let grants = self.grants(agents, client, cx);
             let entries: Vec<gpui::Div> = (model.activity(client.id()).take(ACTIVITY_SHOWN))
                 .map(|entry| {
-                    // Each entry in the words a task's trace says its steps in.
                     let title = |entry: &agents::Activity| {
                         let did = agents::tools::Did {
                             tool: entry.action.to_string(),
@@ -4069,7 +3643,6 @@ impl Settings {
                         let refused = !entry.refused.is_empty();
                         let failed = entry.failed.as_deref();
                         let title = match &entry.opened_in {
-                            // Where the tab opened and why (#4376), which only the log says.
                             Some(opened) => {
                                 let app = (!agents::is_task(&entry.agent))
                                     .then(|| model.agent_name(&entry.agent));
@@ -4077,15 +3650,12 @@ impl Settings {
                             }
                             None => agents::tools::entry_title(&did, refused, failed),
                         };
-                        // The call's answer carried a site's notes (#4122).
                         match entry.notes.is_empty() {
                             true => title,
                             false => agents::notes::logged(&title),
                         }
                     };
                     let what = title(entry);
-                    // Why it was refused, but for a permission the browser refused the page,
-                    // whose title says it whole.
                     let shown = |entry: &agents::Activity| {
                         agents::tools::refusal_shown(&entry.action, &entry.refused).to_string()
                     };
@@ -4109,7 +3679,6 @@ impl Settings {
                     self.request_row(agents, entry, what, detail, said, ago, cx)
                 })
                 .collect();
-            // The profiles it may use, for an app that's connected or did something (#4376).
             let profiles =
                 match model.is_connected(client) || grants.is_some() || !entries.is_empty() {
                     true => {
@@ -4124,8 +3693,6 @@ impl Settings {
                 continue;
             }
             listed_any = true;
-            // An app with no name of its own is "this app" here, as Another app would read as a
-            // name (table OA1).
             let heading = match model.nameless(client.id()) {
                 true => "What this app may do".into(),
                 false => format!("What {} may do", model.agent_name(client.id())).into(),
@@ -4137,7 +3704,6 @@ impl Settings {
                 blocks.push(Block::Group(group(look, entries)));
             }
         }
-        // ⌘T tasks' answers are their CLI's, as each task is new (#1913).
         let bar = shell::keystroke_label("cmd-t");
         for cli in Cli::ALL {
             let rows = self.answers(agents, &agents::task_answers(cli), cx);
@@ -4177,8 +3743,6 @@ impl Settings {
         ]
     }
 
-    /// The checkmarks of the profiles `key`'s agents may use (#4376), `hint` beside the last one
-    /// on, which stays on; none drawn while the user has one profile.
     fn profiles_may_use(
         &self,
         agents: &Entity<Agents>,
@@ -4208,7 +3772,6 @@ impl Settings {
                 .child(checked_row(look, on, profile.name, accent, look.knob_on).children(hint))
         });
         let rows = rows.map(|row| div().child(row));
-        // Threads' list has its own heading; an app's is a group of its page under the app's.
         match key {
             agents::profiles::THREADS => vec![
                 Block::Heading(agents::profiles::THREADS_MAY_USE.into()),
@@ -4221,8 +3784,6 @@ impl Settings {
         }
     }
 
-    /// Other apps' own switch (#4260), at the top of their page, where it is kept: only the user's
-    /// click sets it.
     fn other_apps(&self, agents: &Entity<Agents>, accent: Rgba, cx: &mut Context<Self>) -> Row {
         let name = format!("Let other apps' agents use {PRODUCT}");
         let on = agents.read(cx).other_apps();
@@ -4233,13 +3794,10 @@ impl Settings {
             };
             self.toggle("other apps", name.clone(), on, set, accent, cx)
         };
-        // S30, batch 12: off says what off does; on, the row is bare.
         let line = (!on).then(|| "Off: no app connects.".into());
         setting(&self.look, name, line, vec![switch])
     }
 
-    /// Whether threads may list the user's open tabs, by title and site, and open a copy of one in
-    /// a tab of their own (#4403). On until the user turns it off.
     fn your_tabs(&self, agents: &Entity<Agents>, accent: Rgba, cx: &mut Context<Self>) -> Row {
         let name = "Let threads see your open tabs".to_string();
         let on = agents.read(cx).your_tabs();
@@ -4258,8 +3816,6 @@ impl Settings {
         setting(&self.look, name, line, vec![switch])
     }
 
-    /// Other apps' Access (#4360): the level an app's next task starts at, from the composer's
-    /// level menu, Full access too; only the user's pick sets it, and it sets it back.
     fn others_access(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Row {
         let tier = agents.read(cx).others_start();
         let agents = agents.clone();
@@ -4286,8 +3842,6 @@ impl Settings {
         setting(&self.look, agents::tier::ACCESS, None, vec![popup])
     }
 
-    /// Access: what each tier lets a task do, in words only, since only a task's own menu sets
-    /// one. The level's menu opens Settings here, flashing the group (settings::show_row).
     fn access(&self) -> Vec<Block> {
         use agents::tier::{ACCESS, Tier};
         let look = &self.look;
@@ -4307,9 +3861,6 @@ impl Settings {
         ]
     }
 
-    /// Files and folders (#4101) on a system that can't wall a task in with them: why they aren't
-    /// offered (X9), under its own heading, where a user who looks for them finds it. A block of
-    /// its own, which leans on no other row, so it can move as Settings is regrouped.
     fn files_not_here(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Vec<Block> {
         use agents::files::words;
         if agents.read(cx).files_available() {
@@ -4322,9 +3873,6 @@ impl Settings {
         ]
     }
 
-    /// Each folder a live task holds (#4101), with Revoke, which acts at once, under its own
-    /// heading; not drawn while no task holds one, nor where files aren't available. A block of
-    /// its own, which leans on no other row, so it can move as Settings is regrouped.
     fn folders_in_use(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Vec<Block> {
         use agents::files::words;
         let look = &self.look;
@@ -4338,7 +3886,6 @@ impl Settings {
                 let revoke = self
                     .button(("agent-folder-revoke", index as u64), words::REVOKE)
                     .relative()
-                    // By its place, never the folder's name, as this line is logged.
                     .child(self.drawn(format!("revoke folder {index}")))
                     .on_click(move |_, _, cx| {
                         agents.update(cx, |agents, cx| agents.revoke_folder(&agent, cx))
@@ -4360,8 +3907,6 @@ impl Settings {
         ]
     }
 
-    /// Always ask first (#3724): the sites the user fenced, each with Remove, then Add Site…, which
-    /// opens the field that adds one, and what the list does.
     fn fenced_sites(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Vec<Block> {
         use agents::fence;
         let look = &self.look;
@@ -4429,7 +3974,6 @@ impl Settings {
                 .child(add);
             rows.push(adding);
         }
-        // Its last line's foot, where check.sh scrolls it into sight before it captures it whole.
         let end = div().absolute().left_0().right_0().bottom_0().h(px(1.));
         let foot = foot(look, fence::FOOT)
             .relative()
@@ -4451,7 +3995,6 @@ impl Settings {
                     .child(foot.mt(px(BUTTONS_TOP)))
             }
         };
-        // An ilo line's link opens here, flashing the list (Browser::off_limits).
         let heading: SharedString = fence::HEADING.into();
         vec![
             Block::Heading(heading.clone()),
@@ -4460,8 +4003,6 @@ impl Settings {
         ]
     }
 
-    /// Sites in Developer Mode (#4377): every profile's, each with Turn Off. The user's alone, as
-    /// the mode is: no tool lists these or changes them. Not drawn while there are none.
     fn developer_mode_sites(&self, cx: &mut Context<Self>) -> Vec<Block> {
         let sites = developer_sites::listed(&CoreSites);
         let each = sites.clone();
@@ -4483,9 +4024,6 @@ impl Settings {
         }
     }
 
-    /// Sensitive sites (#4369): each profile's, its profile named with two or more, each with
-    /// Remove, the way out of a mark the user or a sign-in made, and what the list does. A later
-    /// sign-in with a bank or government ID marks a removed site again.
     fn sensitive_sites(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Vec<Block> {
         use agents::sensitive;
         let look = &self.look;
@@ -4503,7 +4041,6 @@ impl Settings {
         let mut rows: Vec<gpui::Div> = (marked.into_iter().enumerate())
             .map(|(index, (folder, site, name))| {
                 let (agents, gone) = (agents.clone(), site.clone());
-                // The words table's SS8.
                 let remove = self
                     .button(("agent-sensitive-remove", index as u64), "Remove")
                     .relative()
@@ -4532,8 +4069,6 @@ impl Settings {
         ]
     }
 
-    /// Site notes (#4122): the switch, then a row for each site ilo has a note for, which opens
-    /// to the note's own text, as the agent gets it. The list is the app's, so nothing adds to it.
     fn site_notes(
         &self,
         agents: &Entity<Agents>,
@@ -4578,19 +4113,15 @@ impl Settings {
         ]
     }
 
-    /// Add Site…: opens Always ask first's field, empty, with the keyboard.
     fn open_fence(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fence_adding = true;
         (self.fence_field).update(cx, |field, cx| field.reset("".into(), window, cx));
         let field = self.fence_field.focus_handle(cx);
         window.focus(&field, cx);
-        // check.sh waits for this line.
         log!("browser: settings fence field open");
         cx.notify();
     }
 
-    /// Adds the site typed in Always ask first's field and closes it. A field holding no site
-    /// stays open, as it was.
     fn add_fence(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.fence_field.read(cx).text().to_string();
         let Some(agents) = agents::global(cx) else {
@@ -4606,7 +4137,6 @@ impl Settings {
         self.close_fence(window, cx);
     }
 
-    /// Cancel, or Escape in the field: closes it, adding nothing.
     fn close_fence(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fence_adding = false;
         (self.fence_field).update(cx, |field, cx| field.reset("".into(), window, cx));
@@ -4614,8 +4144,6 @@ impl Settings {
         cx.notify();
     }
 
-    /// Scripts (#704): the switch that lets AppleScript in, off at first, and what each script
-    /// did, refused or not, under the app that sent it.
     fn scripts(&self, agents: &Entity<Agents>, accent: Rgba, cx: &mut Context<Self>) -> Vec<Block> {
         let look = &self.look;
         let on = agents.read(cx).scripts_on();
@@ -4670,9 +4198,6 @@ impl Settings {
         blocks
     }
 
-    /// An entry of an agent's activity, its time at its end and then the chevron's place, which a
-    /// request fills: a press opens it to show where it went and what it sent (#2326). Every row
-    /// keeps the place, so every time ends on one edge.
     fn request_row(
         &self,
         agents: &Entity<Agents>,
@@ -4702,8 +4227,6 @@ impl Settings {
             .when(self.a11y, |head| {
                 named_button(head, what.clone()).aria_expanded(opened)
             })
-            // Its method, which check.sh tells reads from changes by, and no path: its "/" would
-            // end the run's pattern.
             .child(self.drawn(format!("request {id} {}", method(&entry.target))))
             .on_click({
                 let (agents, agent) = (agents.clone(), entry.agent.clone());
@@ -4716,7 +4239,6 @@ impl Settings {
         let colors = (look.ink.into(), look.detail.into());
         let more = cx.listener(move |settings: &mut Self, _: &gpui::ClickEvent, _, cx| {
             settings.requests_all.insert(id);
-            // check.sh waits for this line.
             log!("browser: settings request {id} shows all");
             cx.notify();
         });
@@ -4739,7 +4261,6 @@ impl Settings {
         div().child(head).children(part)
     }
 
-    /// Opens an agent's request in its activity, or closes it, and says what it shows.
     fn open_request(
         &mut self,
         agents: &Entity<Agents>,
@@ -4771,10 +4292,8 @@ impl Settings {
         if let (true, Some((.., words))) = (opened, &found)
             && !words.is_empty()
         {
-            // check.sh reads this line: the agent's words, first, as plain text.
             log!("browser: settings request {id} said: {words}");
         }
-        // check.sh reads this line: where it went, and what it sent, secrets hidden.
         match (opened, found.map(|(url, ok, sent, _)| (url, ok, sent))) {
             (true, Some((url, true, sent))) => {
                 log!("browser: settings request {id} opened to {url}, sent: {sent}")
@@ -4787,15 +4306,10 @@ impl Settings {
         cx.notify();
     }
 
-    /// What is kept of the threads, which no setting turns off: the row is named by how many ilo
-    /// holds a conversation's id for, which isn't a promise each still takes a reply, and has
-    /// Remove All…, which asks first, as nothing brings a conversation back. With none the row
-    /// stays, so what a Remove All did can be seen.
     fn kept_tasks(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Row {
         let look = &self.look;
         let (kept, stuck) = agents.read(cx).kept_tasks();
         let (name, removes) = browser::settings_rows::kept_row(kept);
-        // Every id held is counted, so those are among them.
         let stuck = (stuck > 0).then(|| {
             let said = format!("{stuck} of them couldn't be removed");
             div().text_color(look.detail).child(said).into_any_element()
@@ -4812,9 +4326,6 @@ impl Settings {
         nested(setting(look, name, Some(KEPT_AS.into()), controls))
     }
 
-    /// The finished tasks kept, the last to end first, each by its title and the Archive's own
-    /// words for it, with Remove, which asks first as Remove All… does: the list of what ilo
-    /// keeps of them, and the way out for one.
     fn kept_rows(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Vec<Row> {
         let kept = agents.read(cx).kept_list(cx);
         (kept.into_iter())
@@ -4831,9 +4342,6 @@ impl Settings {
             .collect()
     }
 
-    /// Asks before the `kept` finished tasks' conversations are removed, or `only` that task's,
-    /// as nothing brings them back: in an alert, or on Linux in Settings' own dialog, as a
-    /// profile's Delete asks.
     fn ask_remove_kept(
         &mut self,
         agents: &Entity<Agents>,
@@ -4842,8 +4350,6 @@ impl Settings {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Remove All asks for what it removes: a thread still at work keeps its own (#4537). As
-        // Clear does, with none it asks nothing.
         let kept = match only {
             Some(_) => kept,
             None => agents.read(cx).removable_kept(None),
@@ -4894,7 +4400,6 @@ impl Settings {
         }
     }
 
-    /// Where `which`'s menu opens: under the button the canvas fills, at its start.
     fn menu_at(&self, which: Popup) -> gpui::Canvas<()> {
         let texts = self.popup_texts.clone();
         canvas(
@@ -4910,15 +4415,11 @@ impl Settings {
         .inset_0()
     }
 
-    /// The sites where the user answered the agent for good, each with Revoke, and Revoke All
-    /// for several; None for none.
     fn grants(&self, agents: &Entity<Agents>, client: Client, cx: &App) -> Option<gpui::Div> {
         let rows = self.answers(agents, client.id(), cx);
         (!rows.is_empty()).then(|| group(&self.look, rows))
     }
 
-    /// The sites where the user answered for good, by `key`, the answers' keeper: a connected
-    /// app's id, or a ⌘T CLI's (agents::task_answers). Each has Revoke, and several Revoke All.
     fn answers(&self, agents: &Entity<Agents>, key: &str, cx: &App) -> Vec<gpui::Div> {
         let look = &self.look;
         let grants = agents.read(cx).grants(key);
@@ -4957,8 +4458,6 @@ impl Settings {
         rows
     }
 
-    /// A client's row: whether it's connected, and Connect, or Disconnect, with Copy Setup for a
-    /// client the browser can't set up itself.
     fn client(
         &self,
         agents: &Entity<Agents>,
@@ -4984,7 +4483,6 @@ impl Settings {
         } else if connected {
             client.set_up_line().into()
         } else if client == Client::Other {
-            // Says which it looked for, so one missing from the list isn't a mystery.
             let missing: Vec<&str> = (Client::APPS.into_iter())
                 .filter(|client| !listed.contains(client))
                 .map(Client::name)
@@ -5018,7 +4516,6 @@ impl Settings {
                     }),
                 "disconnect",
             ),
-            // One connected before the server took the product's name (CN2).
             false => (
                 self.button(
                     ("connect-agent", index),
@@ -5028,7 +4525,6 @@ impl Settings {
                     },
                 )
                 .on_click(move |_, _, cx| {
-                    // check.sh reads this line.
                     log!("browser: connect agent {}", client.id());
                     agents.update(cx, |agents, cx| agents.connect(client, cx))
                 }),
@@ -5051,8 +4547,6 @@ impl Settings {
         feature_row(look, glyph, client.name(), Some(detail), controls)
     }
 
-    /// The `ilo` command's row under Command line: Add, or where it's linked with Remove, and the
-    /// line to paste with Copy Line when the user's shell doesn't look there (agents::cli).
     fn command_line(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Row {
         let look = &self.look;
         let model = agents.read(cx);
@@ -5065,7 +4559,6 @@ impl Settings {
             model.command_flatpak_line().as_deref(),
             model.command_windows_folder().as_deref(),
         );
-        // After its own line: the skill written for each program, or one a Remove left (SK1, SK2).
         let (added, changed) = (model.skills(), model.skills_changed());
         let skill = match (added.is_empty(), changed.is_empty()) {
             (false, _) => Some(format!("Skill added for {}.", agents::named(&added))),
@@ -5087,11 +4580,8 @@ impl Settings {
                 .relative()
                 .child(self.drawn(format!("ilo-command {}", title.to_lowercase())))
                 .on_click(move |_, _, cx| {
-                    // Add follows the row, not the agent: on Windows a command whose PATH entry
-                    // was taken off is still connected, and Add puts the entry back (#3783).
                     agents.update(cx, |agents, cx| match agents.command_state() {
                         agents::cli::State::Off | agents::cli::State::Stale => {
-                            // check.sh reads this line.
                             log!("browser: connect agent {}", client.id());
                             agents.connect(client, cx)
                         }
@@ -5113,7 +4603,6 @@ impl Settings {
             controls.push(copy.into_any_element());
         }
         if let Some(path) = reveal {
-            // The app's words for the system's file manager.
             let title = match cfg!(target_os = "macos") {
                 true => "Show in Finder",
                 false => "Show in Folder",
@@ -5161,8 +4650,6 @@ impl Settings {
         }
     }
 
-    /// Google's Widevine module, where the core offers it: where it is, and the ways to get it,
-    /// load it or remove it. The user's, as the note's yes is.
     fn widevine_row(&self, cx: &mut Context<Self>) -> Row {
         let look = &self.look;
         let row = self.widevine.read(cx);
@@ -5183,8 +4670,6 @@ impl Settings {
         feature(look, "icons/video.svg", title, Some(detail.into()), buttons)
     }
 
-    /// Gives the renaming field the keyboard once its profile is listed, which a new one is once
-    /// Chrome has made it.
     fn focus_field(&mut self, profiles: &[Profile], window: &mut Window, cx: &mut Context<Self>) {
         let Some(renaming) = &mut self.renaming else {
             return;
@@ -5198,7 +4683,6 @@ impl Settings {
         }
         let field = renaming.name.focus_handle(cx);
         window.focus(&field, cx);
-        // check.sh waits for this line, which says the field has the keyboard.
         log!("browser: rename profile {}", renaming.profile);
         let name = renaming.name.clone();
         renaming._watches =
@@ -5207,13 +4691,8 @@ impl Settings {
             });
     }
 
-    /// Shortcuts: the search, then the commands it finds by the menus' sections, each with its
-    /// keys in a chip. A click on a command's chip records its next keys; escape leaves them and
-    /// ⌫ takes them away. ↺ gives a command its default back, and Restore Defaults every
-    /// command, with the favorites numbered and ⌘9 the last tab.
     fn shortcuts(&self, accent: Rgba, cx: &mut Context<Self>) -> Page {
         let mut blocks = Vec::new();
-        // Little ilo's commands and New Note's have no row while it's off.
         let little = unsafe { bc::bc_little_windows() };
         let note = new_note_on(cx);
         for (section, rows) in SHORTCUTS {
@@ -5222,7 +4701,6 @@ impl Settings {
                 .filter(|(_, keys)| match keys {
                     Keys::Of(Command::NewLittleWindow | Command::OpenInMainWindow) => little,
                     Keys::Of(Command::NewNote | Command::NewNoteSplit) => note,
-                    // The Mac's menu bar holds ilo's menu, so there's no control to ring.
                     Keys::Of(Command::FocusMenu) => shell::OFF_THE_MAC,
                     _ => true,
                 })
@@ -5274,7 +4752,6 @@ impl Settings {
             .child(self.drawn("restore shortcuts".into()));
         let restore = restore.on_click(cx.listener(|settings, _, _, cx| {
             shell::change_keys(cx, UserKeys::reset_all);
-            // check.sh waits for this line.
             log!("browser: shortcuts restored");
             settings.recording = None;
             settings.refused = None;
@@ -5289,14 +4766,10 @@ impl Settings {
         )
     }
 
-    /// Keys as a chip, as the command bar shows a command's (settings_rows::chip).
     fn chip(&self, keys: SharedString, kind: Chip) -> gpui::Div {
         chip(self.base(), keys, kind)
     }
 
-    /// `command`'s chip, which records its keys if they can be changed, after why the last keys
-    /// were refused and the way back to its default, if it has others. An assistive app reads
-    /// them by its row's `name`.
     fn shortcut(
         &self,
         command: Command,
@@ -5307,8 +4780,6 @@ impl Settings {
         let look = &self.look;
         let user = shell::user_keys(cx);
         let shown = user.shown_keys(command);
-        // Chrome's Alt keys that follow a key off the Mac, as Alt+Left does ⌘←, which only change
-        // with it.
         let twins = |chip: usize| {
             let key = shown.get(chip).and_then(|keys| keys.first());
             (key.map(|key| shell::chrome_twins(key))
@@ -5333,7 +4804,6 @@ impl Settings {
         let refused = (self.refused.as_ref())
             .filter(|(refused, _)| *refused == command)
             .map(|(_, why)| said(why.clone()));
-        // Who gets the keys first, once the user has chosen ilo, as the menu below says it.
         let preferred = user
             .prefers_ilo(command)
             .then(|| said(MenuEntry::label(PREFER_ILO)));
@@ -5343,8 +4813,6 @@ impl Settings {
                 .child(self.drawn(format!("restore {}", command.key_name())))
                 .on_click(cx.listener(move |settings, _, _, cx| settings.restore(command, cx)))
         });
-        // A chip each key, None when there's none, each recording only its own key. The first's
-        // names are the command's, as check.sh clicks them.
         let chips = (0..shown.len().max(1)).flat_map(|chip| {
             let recording = self.recording == Some((command, chip));
             let (keys, kind) = match shown.get(chip) {
@@ -5390,8 +4858,6 @@ impl Settings {
             .into_any_element()
     }
 
-    /// Bring in, take out: the import's view, as it is, then Export Spaces as Markdown, under one
-    /// heading as drawn (S6); inside an import, the crumb that names its browser.
     fn import_export(&self, cx: &mut Context<Self>) -> Page {
         const BRING_IN: &str = "Bring in, take out";
         let look = &self.look;
@@ -5407,7 +4873,6 @@ impl Settings {
             vec![export.into_any_element()],
         );
         let import = self.import.as_ref().map(|import| import.read(cx));
-        // Inside an import, the heading names the browser it's from, and Export waits for its end.
         let inside = import.and_then(ImportView::crumb).is_some();
         let heading = match import.and_then(ImportView::crumb) {
             Some(inside) => Block::Crumb("Import".into(), inside),
@@ -5423,7 +4888,6 @@ impl Settings {
         if !under_way {
             blocks.push(Block::Rows(vec![export]));
         }
-        // Inside an import the crumb says where it is, so the page's sentence gives way.
         let lede = match inside {
             true => "",
             false => "Bring your things from another browser, or take your Spaces with you.",
@@ -5431,13 +4895,8 @@ impl Settings {
         Page::new(Section::SyncImport, lede, blocks)
     }
 
-    /// About: the app's name as the page's heading, its version and its engine's, where its
-    /// update stands and, where the build carries a nightly feed, whether it takes nightly builds,
-    /// then the licence it's under and the notices of what it's built from, each of which opens in
-    /// a tab.
     fn about(&self, accent: Rgba, cx: &mut Context<Self>) -> Page {
         let look = &self.look;
-        // check.sh reads the engine's version here.
         let line = format!("browser: settings about {}", version(cx));
         ABOUT_LOGGED.with_borrow_mut(|logged| {
             if logged.insert(line.clone()) {
@@ -5446,7 +4905,6 @@ impl Settings {
         });
         let open = |id: &'static str, url: Option<String>| {
             url.map(|url| {
-                // check.sh clicks Open where this line says it is.
                 let at = canvas(
                     |_, _, _| {},
                     move |bounds, _, _, _| {
@@ -5515,8 +4973,6 @@ impl Settings {
             Some("Its notes open in a tab. What's New opens them any time.".into()),
             vec![whats_new],
         );
-        // The Mac's and Windows' own updater's: a Flatpak's updates are the system's, and the
-        // Store's are the Store's.
         let checks = (cfg!(not(target_os = "linux")) && updates::own_updater(cx)).then(|| {
             let on = automatic_update_checks(cx);
             let switch = self.toggle(
@@ -5549,10 +5005,6 @@ impl Settings {
         Page::new(Section::About, "a good tool.", blocks)
     }
 
-    /// A right-click on `command`'s chip: who gets its keys first when a page uses them too,
-    /// Prefer Websites, the default, or Prefer ilo, as Arc's Shortcuts offers. A reserved command's
-    /// are always ilo's, which the menu shows. A page that keeps keys still gives them up to a
-    /// second press.
     fn choose_preference(
         &mut self,
         command: Command,
@@ -5580,7 +5032,6 @@ impl Settings {
             let ilo = picked == 1;
             shell::change_keys(cx, |keys| keys.set_prefers_ilo(command, ilo));
             let who = if ilo { "ilo" } else { "websites" };
-            // check.sh waits for this line.
             log!("browser: shortcut {} prefers {who}", command.key_name());
             save_shortcuts(cx);
             settings.update(cx, |_, cx| cx.notify()).ok();
@@ -5596,8 +5047,6 @@ impl Settings {
         );
     }
 
-    /// Takes the next keys pressed for `command`'s `chip`th chip, or stops if it's taking them
-    /// already.
     fn start_recording(
         &mut self,
         command: Command,
@@ -5609,7 +5058,6 @@ impl Settings {
         self.recording = match self.recording == Some((command, chip)) {
             true => None,
             false => {
-                // check.sh waits for this line.
                 log!("browser: shortcut recording {}", command.key_name());
                 Some((command, chip))
             }
@@ -5618,9 +5066,6 @@ impl Settings {
         cx.notify();
     }
 
-    /// Gives the command being recorded `keystroke` in place of the chip's key, unless it's
-    /// escape, which leaves it, or ⌫, which takes it away. Keys that can't be its stay
-    /// recording, saying why.
     fn record(&mut self, keystroke: &Keystroke, cx: &mut Context<Self>) {
         let Some((command, chip)) = self.recording else {
             return;
@@ -5654,7 +5099,6 @@ impl Settings {
         cx.notify();
     }
 
-    /// Gives `command` its default keys back, unless another command keeps them.
     fn restore(&mut self, command: Command, cx: &mut Context<Self>) {
         match shell::change_keys(cx, |user| user.reset(command)) {
             Ok(_) => {
@@ -5667,12 +5111,10 @@ impl Settings {
     }
 }
 
-/// What the core has for who shares the favorites.
 fn favorites_scope() -> shell::FavoritesScope {
     shell::FavoritesScope::from_core(unsafe { bc::bc_favorites_scope() })
 }
 
-// The shell's FavoritesScope numbers are the core's.
 const _: () = {
     assert!(bc::BC_FAVORITES_EVERY == 0 && bc::BC_FAVORITES_PROFILE == 1);
     assert!(bc::BC_FAVORITES_SPACE == 2);
@@ -5698,13 +5140,10 @@ fn set_little_windows(on: bool, cx: &mut App) {
     crate::set_little_windows(on, cx);
 }
 
-/// Where New Note's switch is kept: there while it's off. The app's, not a profile's, as its keys
-/// and the command bar are.
 fn new_note_off_path() -> String {
     format!("{}/new-note-off", crate::profile_dir())
 }
 
-/// Reads New Note's switch, before the windows open and read it.
 pub fn read_new_note(cx: &mut App) {
     let on = !std::path::Path::new(&new_note_off_path()).exists();
     cx.set_global(shell::NewNoteOn(on));
@@ -5714,7 +5153,6 @@ fn new_note_on(cx: &App) -> bool {
     cx.try_global::<shell::NewNoteOn>().is_none_or(|on| on.0)
 }
 
-/// Every window follows at once; the tabs New Note opened stay.
 fn set_new_note(on: bool, cx: &mut App) {
     let path = new_note_off_path();
     _ = match on {
@@ -5725,16 +5163,12 @@ fn set_new_note(on: bool, cx: &mut App) {
     crate::browser_windows::update_shells_in(cx, |shell, cx| shell.set_new_note(on, cx));
 }
 
-/// Privacy's switch for the core's secure connections, the window's profile's (#4279).
 const SECURE_CONNECTIONS: &str = "Always use secure connections";
 
-/// Where Copy links without tracking is kept: there while it's off (#2351). The app's, not a
-/// profile's, as its copy paths are.
 fn clean_links_off_path() -> String {
     format!("{}/copy-links-as-is", crate::profile_dir())
 }
 
-/// Reads Copy links without tracking, before the windows open and read it.
 pub fn read_clean_links(cx: &mut App) {
     let on = !std::path::Path::new(&clean_links_off_path()).exists();
     cx.set_global(shell::CleanLinksOn(on));
@@ -5744,7 +5178,6 @@ fn clean_links_on(cx: &App) -> bool {
     cx.try_global::<shell::CleanLinksOn>().is_none_or(|on| on.0)
 }
 
-/// Every window follows at once.
 fn set_clean_links(on: bool, cx: &mut App) {
     let path = clean_links_off_path();
     _ = match on {
@@ -5759,18 +5192,14 @@ fn set_unload_idle_tabs(unload: bool, _: &mut App) {
     unsafe { bc::bc_set_unload_idle_tabs(unload) };
 }
 
-/// Chrome's Local State pref, so off turns Battery Saver off at once and it never comes on.
 fn set_battery_saver(on: bool, _: &mut App) {
     unsafe { bc::bc_set_battery_saver_enabled(on) };
 }
 
-/// In every profile; a site's own stays as the user set it in the Site Controls.
 fn set_ad_blocking(on: bool, _: &mut App) {
     unsafe { bc::bc_set_ad_blocking(on) };
 }
 
-/// Ad Blocking's groups of filter lists, in its order, as the core names them and as the page
-/// heads them.
 const AD_BLOCK_GROUPS: [(&str, &str); 7] = [
     ("default", "Built-in"),
     ("ads", "Ads"),
@@ -5781,7 +5210,6 @@ const AD_BLOCK_GROUPS: [(&str, &str); 7] = [
     ("regions", "Regional"),
 ];
 
-/// One of the ad blocker's filter lists, as Ad Blocking lists it.
 struct AdBlockList {
     key: SharedString,
     group: SharedString,
@@ -5789,7 +5217,6 @@ struct AdBlockList {
     on: bool,
 }
 
-/// The ad blocker's filter lists, by group and title, each on or off.
 fn ad_block_lists() -> Vec<AdBlockList> {
     let lists = core_string(bc::bc_ad_block_lists);
     (lists.lines())
@@ -5813,7 +5240,6 @@ fn set_ad_block_list(key: &str, on: bool) {
     unsafe { bc::bc_set_ad_block_list(key.as_ptr(), on) };
 }
 
-/// My filters, each line that holds one.
 fn ad_block_filters() -> Vec<String> {
     let filters = core_string(bc::bc_ad_block_filters);
     (filters.lines().map(str::trim))
@@ -5829,7 +5255,6 @@ fn set_ad_block_filters(filters: &[String]) {
     unsafe { bc::bc_set_ad_block_filters(filters.as_ptr()) };
 }
 
-/// A string the core's `copy` copies, as bc_crash_reports_collector does.
 fn core_string(copy: unsafe extern "C" fn(*mut std::ffi::c_char, usize) -> usize) -> String {
     let length = unsafe { copy(std::ptr::null_mut(), 0) };
     let mut text = vec![0u8; length + 1];
@@ -5838,12 +5263,10 @@ fn core_string(copy: unsafe extern "C" fn(*mut std::ffi::c_char, usize) -> usize
     String::from_utf8_lossy(&text).into_owned()
 }
 
-/// On, a page's WebRTC goes only through its TURN relays, as it does in a profile with a proxy.
 fn set_relay_calls(on: bool, _: &mut App) {
     unsafe { bc::bc_set_relay_calls(on) };
 }
 
-/// Off, the next launch opens one window with no Today tabs, theirs going in the archive.
 fn set_restore_windows(restore: bool, _: &mut App) {
     unsafe { bc::bc_set_restore_windows(restore) };
 }
@@ -5856,7 +5279,6 @@ pub(crate) fn set_send_crash_reports(send: bool, _: &mut App) {
     unsafe { bc::bc_set_send_crash_reports(send) };
 }
 
-/// What the Privacy tab calls the collector at `host`: Sentry, by its region, else its host.
 pub(crate) fn collector_name(host: &str) -> String {
     match host {
         _ if host.ends_with(".ingest.de.sentry.io") => "Sentry (EU region)".into(),
@@ -5867,7 +5289,6 @@ pub(crate) fn collector_name(host: &str) -> String {
     }
 }
 
-/// The host crash reports go to, or nothing in a build that names none.
 pub(crate) fn crash_reports_collector() -> String {
     core_string(bc::bc_crash_reports_collector)
 }
@@ -5876,20 +5297,13 @@ fn set_link_previews(previews: bool, _: &mut App) {
     unsafe { bc::bc_set_link_previews(previews) };
 }
 
-/// In every profile; a site the user allows in its Site Controls still floats.
 fn set_mini_player(on: bool, _: &mut App) {
     unsafe { bc::bc_set_auto_picture_in_picture(on) };
 }
 
-/// The app's own switches that are on unless the user turned them off, each a file in the
-/// profile directory while it's off, as the core keeps no settings of the app's own.
 const NO_EDGE_REVEAL: &str = "no-edge-reveal";
-/// What's recent in hover cards, off (#3074); and the sites Site Controls turned it off for, a line
-/// each.
 const NO_RECENT: &str = "no-recent-in-cards";
 const RECENT_SITES_OFF: &str = "recent-off-sites";
-/// Sidebar position, there while it's Right (#2375): this device's, as the other switches are, and
-/// never synced.
 const SIDEBAR_RIGHT: &str = "sidebar-right";
 
 fn off(name: &str) -> bool {
@@ -5904,7 +5318,6 @@ fn set_off(name: &str, is_off: bool) {
     };
 }
 
-/// Hands the app's switches to what they change, at launch.
 pub fn read_switches(cx: &mut App) {
     cx.set_global(shell::SidebarEdge(!off(NO_EDGE_REVEAL)));
     cx.set_global(shell::SidebarRight(off(SIDEBAR_RIGHT)));
@@ -5920,13 +5333,11 @@ fn recent_sites_off() -> HashSet<SharedString> {
         .collect()
 }
 
-/// Off, every profile's kept rows go with it, and no card asks again until it's back on.
 fn set_recent(on: bool, cx: &mut App) {
     set_off(NO_RECENT, !on);
     browser::recent::set_on(on, cx);
 }
 
-/// Site Controls' switch for `site` (#3074), kept on this device as General's is.
 pub fn set_recent_site(site: &str, on: bool, cx: &mut App) {
     browser::recent::set_site_on(site, on, cx);
     let mut sites: Vec<_> = cx
@@ -5943,13 +5354,10 @@ pub fn set_recent_site(site: &str, on: bool, cx: &mut App) {
     };
 }
 
-/// Whether Sidebar position is kept as Right, for the launch, before the windows read it.
 pub fn sidebar_right_kept() -> bool {
     off(SIDEBAR_RIGHT)
 }
 
-/// Moves the sidebar to the window's right, or back to its left: kept on this device, and every
-/// window follows at once, as each reads the side as it draws.
 pub fn set_sidebar_right(right: bool, cx: &mut App) {
     set_off(SIDEBAR_RIGHT, right);
     cx.set_global(shell::SidebarRight(right));
@@ -5961,8 +5369,6 @@ fn set_edge_reveals(reveals: bool, cx: &mut App) {
     cx.set_global(shell::SidebarEdge(reveals));
 }
 
-/// About's "Check for updates automatically", which only the Mac and Windows show. It reads the
-/// updates' own state first, so it shows what the update banner's Update Automatically set.
 fn automatic_update_checks(cx: &App) -> bool {
     if let Some(on) = updates::automatic(cx) {
         return on;
@@ -5973,7 +5379,6 @@ fn automatic_update_checks(cx: &App) -> bool {
     true
 }
 
-// Through the updates' own state, as the update banner reads it.
 fn set_automatic_update_checks(on: bool, cx: &mut App) {
     updates::set_automatic(on, cx);
 }
@@ -5994,15 +5399,11 @@ fn set_warn_moving_profiles(warn: bool, _: &mut App) {
     unsafe { bc::bc_set_warn_moving_profiles(warn) };
 }
 
-/// The browser window in front's shell, if there's one.
 fn front_shell() -> Option<Entity<shell::Shell>> {
     let (_, view) = crate::browser_windows::front();
     crate::browser_windows::shell_with_view(view).upgrade()
 }
 
-/// Tabs & Sidebar's Restore…: Settings goes, and the window in front lists the backups where its
-/// command bar was, newest first, each asking first, as the command bar's Restore Earlier
-/// Sidebar… does.
 fn restore_earlier_sidebar(cx: &mut App) {
     let Some(shell) = front_shell() else {
         return;
@@ -6022,8 +5423,6 @@ thread_local! {
     static ABOUT_LOGGED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
-/// The app's version and its engine's: a nightly's says so first, as long as a release's says
-/// Version, so About's first row reads the same width.
 fn version(cx: &App) -> String {
     let built = match updates::built(cx) {
         Track::Nightly => "Nightly",
@@ -6036,9 +5435,6 @@ fn version(cx: &App) -> String {
     }
 }
 
-/// The URL of `name`, one of the licence files the app carries (tools/licences.sh): in the bundle's
-/// Resources on the Mac, beside the binary elsewhere. None where the build left it out, as `cargo
-/// run` does.
 fn carried(name: &str) -> Option<String> {
     let mut folder = std::env::current_exe().ok()?.parent()?.to_path_buf();
     if cfg!(target_os = "macos") {
@@ -6049,13 +5445,11 @@ fn carried(name: &str) -> Option<String> {
         .then(|| shell::file_url(&path.to_string_lossy()))
 }
 
-/// Opens one of About's notices in a new tab and goes to it, as More Settings… does.
 fn open_notice(url: &str, cx: &mut App) {
     crate::open_tab(crate::front().0, url);
     hide(cx);
 }
 
-/// Asks for the folder `profile`'s downloads go to, in the system's panel, and sends them there.
 fn choose_download_folder(profile: u64, cx: &mut App) {
     let chosen = move |folder: Option<PathBuf>, cx: &mut App| {
         let Some(folder) = folder else {
@@ -6066,14 +5460,12 @@ fn choose_download_folder(profile: u64, cx: &mut App) {
         };
         let set = unsafe { bc::bc_profile_set_download_folder(profile, path.as_ptr()) };
         let done = if set { "set" } else { "refused" };
-        // check.sh waits for this line.
         log!(
             "browser: download folder of profile {profile} {} {done}",
             folder.display()
         );
         refresh(cx);
     };
-    // A check run names its made-up folder, as it can't drive the system's panel.
     if let Some(folder) = std::env::var_os("BROWSER_DOWNLOAD_FOLDER") {
         return chosen(Some(folder.into()), cx);
     }
@@ -6091,42 +5483,30 @@ fn choose_download_folder(profile: u64, cx: &mut App) {
     .detach();
 }
 
-/// Opens Chromium's settings in a new tab, for what this window doesn't offer yet, and goes to it.
 fn more_settings(cx: &mut App) {
-    // check.sh waits for this line.
     log!("browser: more settings");
     crate::open_tab(crate::front().0, "chrome://settings");
     hide(cx);
 }
 
-/// Opens Chrome's password manager page in a new tab of one of `profile`'s Spaces and goes to it.
-/// It's the one place a password is shown, copied, edited or exported, after the device's check,
-/// which the page asks for itself and keeps for five minutes, as Chrome's does.
 fn manage_passwords(profile: u64, cx: &mut App) {
-    // check.sh waits for this line.
     log!("browser: manage passwords {profile}");
     crate::open_in_profile(profile, "chrome://password-manager/passwords");
     hide(cx);
 }
 
-/// Opens Chrome's list of the passkeys this Mac keeps for `profile` in a new tab of one of its
-/// Spaces and goes to it, where each can be renamed or deleted.
 fn manage_passkeys(profile: u64, cx: &mut App) {
-    // check.sh waits for this line.
     log!("browser: manage passkeys {profile}");
     crate::open_in_profile(profile, "chrome://settings/passkeys");
     hide(cx);
 }
 
-/// A request's method, the first word of its target ("POST /api/items").
 fn method(target: &str) -> &str {
     target.split(' ').next().unwrap_or_default()
 }
 
-/// Apps that connect's heading.
 const APPS_THAT_CONNECT: &str = "Apps that connect";
 
-/// A line under a group that says more of it, in a row's line's grey, as Fenced sites' has.
 fn foot(look: &RowLook, line: impl Into<SharedString>) -> gpui::Div {
     div()
         .px(px(TEXT_X))
@@ -6136,7 +5516,6 @@ fn foot(look: &RowLook, line: impl Into<SharedString>) -> gpui::Div {
         .child(line.into())
 }
 
-/// A row: its name, the line under it, if any, and its controls at its end.
 fn line_row(
     look: &RowLook,
     name: impl Into<SharedString>,
@@ -6148,7 +5527,6 @@ fn line_row(
         .when(!controls.is_empty(), |row| row.child(end(controls)))
 }
 
-/// A feature's row, or a thing's in a list: its glyph on its quiet plate before its name.
 fn feature_row(
     look: &RowLook,
     glyph: &'static str,
@@ -6162,15 +5540,10 @@ fn feature_row(
         .when(!controls.is_empty(), |row| row.child(end(controls)))
 }
 
-/// The line under Settings › Agents' row for the threads kept (table KT2), and the buttons: a
-/// kept task's own, and the one for them all. An assistant that keeps none has no task in the
-/// list, which says it.
 const KEPT_AS: &str = "Threads are kept as you saw them. Your assistant keeps the conversation.";
 const REMOVE: &str = "Remove";
 const REMOVE_ALL: &str = "Remove All…";
 
-/// Asks before the kept conversations go, or `only` that task's (`Settings::ask_remove_kept`),
-/// once the click that asked is over, in Settings' window.
 fn ask_remove_kept(agents: Entity<Agents>, kept: usize, only: Option<SharedString>, cx: &mut App) {
     cx.defer(move |cx| {
         let Some(window) = cx.try_global::<SettingsWindow>().map(|w| w.0) else {
@@ -6183,10 +5556,8 @@ fn ask_remove_kept(agents: Entity<Agents>, kept: usize, only: Option<SharedStrin
     });
 }
 
-/// The `ilo` command's glyph, under Command line.
 const COMMAND_GLYPH: &str = "icons/square-code.svg";
 
-/// A setting's row: its name, its line and its controls, as the search reads it.
 fn setting(
     look: &RowLook,
     name: impl Into<SharedString>,
@@ -6203,7 +5574,6 @@ fn setting(
     }
 }
 
-/// A feature's row, its glyph on its quiet plate before its name, as the search reads it.
 fn feature(
     look: &RowLook,
     glyph: &'static str,
@@ -6221,7 +5591,6 @@ fn feature(
     }
 }
 
-/// A row whose control is drawn pictures, as Settings' search reads it.
 fn pictured(
     look: &RowLook,
     name: &'static str,
@@ -6237,8 +5606,6 @@ fn pictured(
     }
 }
 
-/// A feature's own setting, under it in its group, its text and the hairline over it starting
-/// where the feature's name does.
 fn nested(row: Row) -> Row {
     Row {
         nested: true,
@@ -6246,7 +5613,6 @@ fn nested(row: Row) -> Row {
     }
 }
 
-/// A row whose control fills it, such as a shortcut's chip: shorter than one with a line.
 fn short_row(name: impl Into<SharedString>, control: AnyElement) -> gpui::Div {
     div()
         .min_h(px(SHORT_ROW))
@@ -6258,10 +5624,8 @@ fn short_row(name: impl Into<SharedString>, control: AnyElement) -> gpui::Div {
         .child(end([control]))
 }
 
-/// Why keys weren't given to a command, as its row says it.
 fn refusal(refused: Refused) -> String {
     let holder = match refused {
-        // Off the Mac ⌘ is pressed as Ctrl and ⌃ as Alt.
         Refused::Plain if shell::OFF_THE_MAC => return "Add Ctrl or Alt".into(),
         Refused::Plain => return "Add ⌘ or ⌃".into(),
         Refused::Taken(Holder::System(name)) => name,
@@ -6270,7 +5634,6 @@ fn refusal(refused: Refused) -> String {
     format!("Used by {holder}")
 }
 
-/// `command`'s name in the Shortcuts tab.
 fn command_name(command: Command) -> &'static str {
     let rows = SHORTCUTS.iter().flat_map(|(_, rows)| rows.iter());
     let named = rows.filter_map(|(name, keys)| match keys {
@@ -6288,7 +5651,6 @@ fn command_name(command: Command) -> &'static str {
         .unwrap_or("another command")
 }
 
-/// The keys a Shortcuts row's chips show, a line each, which the search finds it by.
 fn keys_label(keys: &Keys, cx: &App) -> Option<String> {
     match keys {
         Keys::Of(command) => {
@@ -6305,7 +5667,6 @@ fn keys_label(keys: &Keys, cx: &App) -> Option<String> {
     }
 }
 
-/// A row's name as the tab shows it, with ⌘1–⌘8 in this OS's keys, Ctrl+1–Ctrl+8 off the Mac.
 fn shown(name: &str) -> String {
     let tabs = format!(
         "{}–{}",
@@ -6315,29 +5676,23 @@ fn shown(name: &str) -> String {
     name.replace("⌘1–⌘8", &tabs)
 }
 
-/// Where the user's keys are kept: in the profile directory, beside Chromium's profiles, as they
-/// stay with the computer (docs/ux-spec.md, Sync).
 fn shortcuts_path() -> String {
     format!("{}/Shortcuts", crate::profile_dir())
 }
 
-/// Reads the keys the user gave the commands.
 pub fn read_shortcuts(cx: &mut App) {
     let text = std::fs::read_to_string(shortcuts_path()).unwrap_or_default();
     cx.set_global(UserKeys::parse(&text));
 }
 
-/// Where View › Appearance's choice was kept before the core kept it, beside the keys.
 fn appearance_path() -> String {
     format!("{}/Appearance", crate::profile_dir())
 }
 
-/// Where Show Space Header's choice was kept before the core kept it.
 fn lone_header_path() -> String {
     format!("{}/Space Header", crate::profile_dir())
 }
 
-/// What an older version kept at `path`, which the core keeps from now on, so it goes.
 fn take_old(path: String) -> Option<String> {
     let text = std::fs::read_to_string(&path).ok()?;
     if let Err(error) = std::fs::remove_file(&path) {
@@ -6346,7 +5701,6 @@ fn take_old(path: String) -> Option<String> {
     Some(text)
 }
 
-/// View › Appearance's choice as the core keeps it.
 fn core_appearance() -> Appearance {
     match unsafe { bc::bc_appearance() } {
         1 => Appearance::Light,
@@ -6355,12 +5709,10 @@ fn core_appearance() -> Appearance {
     }
 }
 
-/// Where Portrait Mode's background is kept, in the profile.
 fn portrait_background_path() -> String {
     format!("{}/Portrait Background", crate::profile_dir())
 }
 
-/// Reads the background Portrait Mode last captured on, if it's kept.
 pub fn read_portrait_background(cx: &mut App) {
     let text = std::fs::read_to_string(portrait_background_path()).unwrap_or_default();
     if let Some(background) = crate::capture::portrait::Background::parse(&text) {
@@ -6374,15 +5726,11 @@ pub fn save_portrait_background(background: crate::capture::portrait::Background
     }
 }
 
-/// Whether Show Space Header keeps a lone unnamed Space's name row, which it doesn't at first.
-/// check.sh's runs keep it with BROWSER_SPACE_HEADER, as they place their clicks under it.
 fn lone_header_kept() -> bool {
     let kept = unsafe { bc::bc_space_header() };
     kept || std::env::var("BROWSER_SPACE_HEADER").is_ok_and(|env| env.trim() == "shown")
 }
 
-/// Reads View › Appearance's choice and Show Space Header's, which the core keeps, as they follow
-/// the account. Those an older version kept in files go to the core first.
 pub fn read_look(cx: &mut App) {
     let old = take_old(appearance_path()).and_then(|text| Appearance::named(text.trim()));
     if let Some(appearance) = old {
@@ -6395,12 +5743,9 @@ pub fn read_look(cx: &mut App) {
     cx.set_global(shell::LoneSpaceHeader(lone_header_kept()));
 }
 
-/// View › Appearance's choice or Show Space Header's may have come from the account
-/// (settings_synced): every window and the host take them.
 pub fn look_followed(cx: &mut App) {
     let appearance = core_appearance();
     if appearance != shell::app_appearance(cx) {
-        // check.sh waits for this line.
         log!("browser: appearance followed {}", appearance.name());
         crate::menu_bar::give_host_appearance(appearance);
     }
@@ -6413,13 +5758,11 @@ pub fn look_followed(cx: &mut App) {
     refresh(cx);
 }
 
-/// Include Favorites in ⌘1–⌘8, kept with the user's keys.
 fn set_favorites_numbered(numbered: bool, cx: &mut App) {
     shell::change_keys(cx, |keys| keys.set_favorites_numbered(numbered));
     save_shortcuts(cx);
 }
 
-/// Last Tab Goes to the Ninth Tab, kept with the user's keys.
 fn set_last_tab_ninth(ninth: bool, cx: &mut App) {
     shell::change_keys(cx, |keys| keys.set_last_tab_ninth(ninth));
     save_shortcuts(cx);
@@ -6435,10 +5778,7 @@ impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn_logged.borrow_mut().frame();
         self.a11y = window.is_a11y_active();
-        // What's on is neutral, the text colour, never green or a Space's colour (#4092).
         let accent = self.look.on;
-        // As Linux's client-side decorations leave it, and Windows', where GPUI hides the system's
-        // title bar and its buttons for a transparent one; AppKit's frame is always there.
         let frameless = cfg!(target_os = "windows")
             || matches!(
                 window.window_decorations(),
@@ -6451,9 +5791,6 @@ impl Render for Settings {
         {
             window.request_animation_frame();
         }
-        // Only a frame drawn on screen counts: AppKit puts the window there some frames after it's
-        // shown, and a click before then finds nothing to land on.
-        // The row opened at has drawn: its control takes the keyboard, the stop after the row.
         if self.focus_row.is_some() && self.row_drawn.get() {
             self.focus_row = None;
             window.focus(&self.row_focus, cx);
@@ -6462,11 +5799,7 @@ impl Render for Settings {
         if self.shown && !window.is_visible() {
             window.request_animation_frame();
         } else if std::mem::take(&mut self.shown) {
-            // check.sh waits for this line, the section each show or switch draws, whichever
-            // window was key.
             log!("browser: settings drew {}", self.section.name());
-            // Its places come after it, as frames drawn before the window was on screen logged
-            // them before (#3841).
             self.drawn_logged.borrow_mut().clear();
         }
         let size = window.viewport_size();
@@ -6475,7 +5808,6 @@ impl Render for Settings {
             f32::from(size.height).round(),
         );
         if self.drawn_size.replace(size) != Some(size) {
-            // check.sh waits for this line after it resizes the window.
             log!("browser: settings drawn at {}x{}", size.0, size.1);
         }
         if self
@@ -6517,7 +5849,6 @@ impl Render for Settings {
             },
             cx,
         );
-        // Keys typed there are the search's, not a command's being recorded.
         let field = div()
             .capture_any_mouse_down(cx.listener(|settings, _, _, cx| {
                 settings.recording = None;
@@ -6537,22 +5868,18 @@ impl Render for Settings {
             settings_column::Version::of(cx),
             self.a11y,
         );
-        // Once scrolled, the section's name and the heading gone under it hold at the card's top,
-        // and where rows go on under the card's foot, it fades into the card's fill.
         let colors = settings_card::Colors {
             line: self.look.line,
             name: base.opacity(NAME),
             heading: self.look.heading,
         };
         let card = self.card.draw(self.section.name(), page, self.dark, colors);
-        // The stand-in for the window's material, as the browser window's where it has none.
         let ground = if self.dark {
             rgb(STAND_IN)
         } else {
             rgb(LIGHT_STAND_IN)
         };
         div()
-            // While a command's key is recorded, every key is the recording's, ⌘W too.
             .when(self.recording.is_none(), |root| {
                 root.key_context("Settings")
             })
@@ -6613,9 +5940,6 @@ impl Render for Settings {
     }
 }
 
-/// `first`, with each of `rest`'s blocks after its own, on `first`'s page: today's pages that the
-/// owner's drawing puts on another's, until each part has its drawn place. A page that starts with
-/// rows of its own goes under its old `name`, so where it starts reads.
 fn joined<const N: usize>(first: Page, rest: [(&'static str, Page); N]) -> Page {
     let mut page = first;
     for (name, other) in rest {
@@ -6632,7 +5956,6 @@ fn joined<const N: usize>(first: Page, rest: [(&'static str, Page); N]) -> Page 
 }
 
 impl Settings {
-    /// `section`'s page, as it shows on the card.
     fn section_page(
         &mut self,
         section: Section,
@@ -6692,9 +6015,6 @@ impl Settings {
         }
     }
 
-    /// What `typed` finds, in place of the section's page, and the sections it's in. It reads the
-    /// sections of settings; the user's own things, their profiles, logins, rules and account,
-    /// are found where they're listed.
     fn results(
         &mut self,
         typed: &str,
@@ -6710,8 +6030,6 @@ impl Settings {
         self.show_results(found, under, cx)
     }
 
-    /// What the search reads of the sections of settings, in the column's order: each row's entry
-    /// and the row, and the buttons under each section's groups.
     #[allow(clippy::type_complexity)]
     fn searched_rows(
         &mut self,
@@ -6737,11 +6055,9 @@ impl Settings {
         pages.push(self.ad_blocking(&off_sites(), accent, cx));
         pages.push(self.import_export(cx));
         pages.push(self.about(accent, cx));
-        // In the column's order, as the results run.
         pages.sort_by_key(|page| Section::all().position(|each| each == page.section));
         let (mut entries, mut divs, mut under) = (Vec::new(), Vec::new(), Vec::new());
         for page in pages {
-            // The heading over the groups that follow it, which the search reads too.
             let mut group = None;
             for block in page.blocks {
                 let rows = match block {
@@ -6778,7 +6094,6 @@ impl Settings {
         (entries, divs, under)
     }
 
-    /// The rows the search found, in place of the section's page, and the sections they're in.
     fn show_results(
         &mut self,
         found: Vec<(Entry, gpui::Div)>,
@@ -6802,9 +6117,6 @@ impl Settings {
         (results, sections)
     }
 
-    /// Logs what the search found once it changes, for check.sh.
-    /// Logs what the search found once it changes, and what an input method composes in its
-    /// field, which finds nothing until it commits, for check.sh and check/ime.sh.
     fn log_search(&mut self, found: &[&str], cx: &App) {
         let input = self.search.read(cx);
         let (shown, composing) = (input.text().to_string(), input.composing());
@@ -6818,7 +6130,6 @@ impl Settings {
             return;
         }
         self.searched = now;
-        // check.sh and check/ime.sh wait for these lines.
         match (composing, typed) {
             (true, _) => log!("browser: settings search composing {shown:?}"),
             (false, "") => log!("browser: settings search cleared"),
@@ -6829,14 +6140,12 @@ impl Settings {
         }
     }
 
-    /// The card's page moves as `to` says, as Page Down, Page Up, Home and End ask.
     fn page_card(&mut self, to: Paging, cx: &mut Context<Self>) {
         if self.card.page(to) {
             cx.notify();
         }
     }
 
-    /// Space and ⇧Space page the card while Settings itself has the keyboard.
     fn space_pages(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(to) = Paging::space(&event.keystroke).filter(|_| self.focus.is_focused(window))
         else {
@@ -6846,8 +6155,6 @@ impl Settings {
         self.page_card(to, cx);
     }
 
-    /// Typing a character with Settings itself holding the keyboard, as it opens, starts a search
-    /// with it, as a type-to-search list does: the search field takes the keyboard and the text.
     fn type_to_search(
         &mut self,
         event: &KeyDownEvent,
@@ -6872,8 +6179,6 @@ impl Settings {
         });
     }
 
-    /// Settings, or the import while it shows, takes the keyboard back once nothing in the window
-    /// holds it.
     fn keep_the_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if window.focused(cx).is_some() {
             return;
@@ -6896,7 +6201,6 @@ impl Settings {
         window.focus(&import.unwrap_or_else(|| self.focus.clone()), cx);
     }
 
-    /// Esc: the field empties and the section shows again. False when there was nothing to end.
     fn end_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !settings_search::end(&self.search, window, cx) {
             return false;
@@ -6906,8 +6210,6 @@ impl Settings {
         true
     }
 
-    /// A click on a found group's section name: the section shows, scrolled to `row`, which
-    /// flashes once.
     fn show_found(
         &mut self,
         section: Section,
@@ -6917,7 +6219,6 @@ impl Settings {
     ) {
         self.end_search(window, cx);
         self.show_section(section, window, cx);
-        // check.sh waits for this line.
         log!("browser: settings found {} › {row}", section.name());
         self.card.reveal_next();
         self.row_drawn.set(false);
@@ -6926,8 +6227,6 @@ impl Settings {
         cx.notify();
     }
 
-    /// `div`, the row named `name`, with the plate that flashes once under it, up and back, after
-    /// a click on its section's name, and the card scrolled to it.
     fn flashed(&self, name: &SharedString, div: gpui::Div) -> gpui::Div {
         let Some((_, at)) = self.flash.as_ref().filter(|(flashed, _)| flashed == name) else {
             return div;

@@ -20,11 +20,6 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
-/**
- * One of ilo's clips: its window, whole, standing on the field. The page's script plays it while
- * it's on screen; a visitor who asked for no motion sees `still`, the moment its caption is about,
- * and gets its controls.
- */
 function Clip({ name, wide, still = true }: { name: string; wide?: boolean; still?: boolean }) {
   const size = wide ? { width: 2400, height: 1350 } : { width: 1600, height: 900 };
   return (
@@ -42,7 +37,6 @@ function Clip({ name, wide, still = true }: { name: string; wide?: boolean; stil
   );
 }
 
-/** The four small things: each with its name, how it's reached, and what it does. */
 const PARTS = [
   {
     clip: "zap",
@@ -70,7 +64,6 @@ const PARTS = [
   },
 ];
 
-/** The Spaces a visitor can turn the page to, each named and with its field's lit tone (src/land.js). */
 const SPACES = [
   ["Green", "#12A853"],
   ["Violet", "#7C60FF"],
@@ -87,9 +80,7 @@ function Home() {
       name="home"
       after={
         <>
-          {/* The page signs off with the mark, under the foot, and the switcher under that. */}
           <Wordmark className="wordmark giant" label="ilo" />
-          {/* As at the foot of ilo's sidebar: pick a colour and it crosses the page from the dot pressed. */}
           <div className="spaces" id="switcher" role="group" aria-label="Space colour">
             {SPACES.map(([name, colour], index) => (
               <button key={name} type="button" aria-label={name} aria-pressed={index === 0}>
@@ -127,8 +118,6 @@ function Home() {
             </p>
           </div>
           <figure className="win wide">
-            {/* This clip leads the page: at each swipe in it, every field moves on a colour as the
-                window does. data-swipes is when, and which way; data-from where the fingers are. */}
             <video
               id="swipes"
               muted

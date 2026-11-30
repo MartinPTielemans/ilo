@@ -1,15 +1,8 @@
-//! A step ilo refused leaves the thread at work, and becomes a wait only once the thread hands that
-//! page to the user: a hand-off of #4462's kind, whose card waits in amber with the refusal's own
-//! line (N1f–N1i) and whose knot waits with it, until the page moves past the step (#4361) or the
-//! user replies. Nothing takes the page over or hands it back (#4410, #4462).
-
 use super::*;
 use crate::agents::HeldPage;
 use crate::agents::task::ilo::{self, IloButton};
 use crate::agents::tier::Pause;
 
-/// What Claude Code's session shows: its card's dot, kind of wait and word, and whether its
-/// conversation's knot waits, which says what the card's dot says (#4410).
 fn shows(
     agents: &Entity<Agents>,
     cx: &mut TestAppContext,
@@ -28,7 +21,6 @@ fn shows(
     shown
 }
 
-/// At work with a refusal of `why` standing that `level` would lift: no amber, no wait (#4096).
 fn refused_at_work(why: Why, level: Tier) -> (task::Dot, task::Wait, task::Word, bool) {
     (
         task::Dot::Working,
@@ -38,7 +30,6 @@ fn refused_at_work(why: Why, level: Tier) -> (task::Dot, task::Wait, task::Word,
     )
 }
 
-/// At work with nothing refused standing.
 const AT_WORK: (task::Dot, task::Wait, task::Word, bool) = (
     task::Dot::Working,
     task::Wait::Other,
@@ -46,7 +37,6 @@ const AT_WORK: (task::Dot, task::Wait, task::Word, bool) = (
     false,
 );
 
-/// The thread waits on the refused step `pause`, in amber, its knot with it.
 fn waits_on(pause: Pause) -> (task::Dot, task::Wait, task::Word, bool) {
     (
         task::Dot::Waiting,
@@ -56,15 +46,11 @@ fn waits_on(pause: Pause) -> (task::Dot, task::Wait, task::Word, bool) {
     )
 }
 
-/// Claude Code hands `tab` to the user, as a thread does once it has nothing left that doesn't
-/// need the refused step.
 fn hands_off(agents: &Entity<Agents>, tab: u64, cx: &mut TestAppContext) {
     let reason = json!({ "tab": tab, "reason": "Place the order, please." });
     let _handed = call(agents, "claude-code", "hand_off", reason, cx);
 }
 
-/// The core reads `tab`'s page after the hand-off: with a password field, or with none of the
-/// user's steps left on it.
 fn page_read(agents: &Entity<Agents>, tab: u64, password: bool, cx: &mut TestAppContext) {
     let page = HeldPage {
         document: 2,
@@ -75,7 +61,6 @@ fn page_read(agents: &Entity<Agents>, tab: u64, password: bool, cx: &mut TestApp
     cx.run_until_parked();
 }
 
-/// Claude Code clicks "Place order" on the shop, which Work on pages refuses.
 fn order_refused(agents: &Entity<Agents>, browser: &Made, cx: &mut TestAppContext) {
     let answer = call(agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
     page_done(agents, browser, answer, shop_tree(), cx);
@@ -84,15 +69,12 @@ fn order_refused(agents: &Entity<Agents>, browser: &Made, cx: &mut TestAppContex
     assert!(clicked.try_recv().expect("refused at once").error);
 }
 
-/// A refused order with more work after it leaves the card and its knot at work; once the thread
-/// hands that page to the user, it waits in amber with the order's line, and its knot waits too.
 #[gpui::test]
 fn a_refusal_the_thread_then_waits_on_is_amber_with_its_kind(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
     order_refused(&agents, &browser, cx);
     assert_eq!(shows(&agents, cx), refused_at_work(Why::Order, Tier::Full));
 
-    // More work on the page goes on, and the card with it.
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
     page_done(&agents, &browser, answer, shop_tree(), cx);
     assert_eq!(
@@ -101,14 +83,10 @@ fn a_refusal_the_thread_then_waits_on_is_amber_with_its_kind(cx: &mut TestAppCon
         "more work after a refusal changed the card"
     );
 
-    // The shop's password field is marked secret too, but it's no card: an order, not paying.
     hands_off(&agents, 20, cx);
     assert_eq!(shows(&agents, cx), waits_on(Pause::Order));
 }
 
-/// The wait on a refused step ends once its page moves past it, as the browser reads it and never
-/// the agent, and the refusal with it, so the thread is at work with nothing standing. A page that
-/// still has a step of the user's on it keeps it waiting.
 #[gpui::test]
 fn a_wait_on_a_refused_step_clears_once_its_page_moves_on(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -127,8 +105,6 @@ fn a_wait_on_a_refused_step_clears_once_its_page_moves_on(cx: &mut TestAppContex
     );
 }
 
-/// A hand-off of a page with no refusal standing on it is the plain step, whatever was refused on
-/// another page: the refusal's line belongs to its own page.
 #[gpui::test]
 fn a_hand_off_of_another_page_is_the_plain_step(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -146,21 +122,14 @@ fn a_hand_off_of_another_page_is_the_plain_step(cx: &mut TestAppContext) {
     );
 }
 
-/// A field as the core outlines it, by the secret its autocomplete marks it for.
 #[derive(Clone, Copy, Debug)]
 enum Field {
-    /// A card's (`cc-number`): `BC_SECRET_KIND_CARD`.
     Card,
-    /// A one-time code's (`one-time-code`): `BC_SECRET_KIND_CODE`.
     Code,
-    /// A secret of no kind named, as a core outlines it that can't say which.
     Secret,
-    /// A field named a card's number that the page doesn't mark.
     Unmarked,
 }
 
-/// A form holding a field for each of `fields`, then `button`, as the core outlines it: a field's
-/// kind only, never what it holds.
 fn form_tree(button: &str, fields: &[Field]) -> String {
     let field = |(each, node): (&Field, i64)| {
         let name = match each {
@@ -193,7 +162,6 @@ fn form_tree(button: &str, fields: &[Field]) -> String {
     json!({ "nodes": nodes }).to_string()
 }
 
-/// Every button the ilo lines of Claude Code's conversation offer.
 fn offered(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<IloButton> {
     let key = session_key(agents, "claude-code", cx);
     agents.read_with(cx, |agents, cx| {
@@ -208,9 +176,6 @@ fn offered(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<IloButton> {
     })
 }
 
-/// A wait on a refused order is paying only where its form has a card's field, a `cc-*` kind: a
-/// form asking only for a one-time code, a secret too, is an order, and one asking for both is
-/// paying. Where the core names no kind, any secret stands for a card's (N1f, #4410).
 #[gpui::test]
 fn a_wait_on_a_refused_order_is_paying_only_over_a_cards_field(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -233,8 +198,6 @@ fn a_wait_on_a_refused_order_is_paying_only_over_a_cards_field(cx: &mut TestAppC
     }
 }
 
-/// A hand-off at a page asking for a one-time code, or a password, with nothing refused on it, is
-/// the plain step: a secret's field alone is no paying.
 #[gpui::test]
 fn a_hand_off_at_a_code_or_a_password_is_the_plain_step(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -254,15 +217,11 @@ fn a_hand_off_at_a_code_or_a_password_is_the_plain_step(cx: &mut TestAppContext)
     }
 }
 
-/// The user's reply to a ⌘T thread ends its wait on a refused step, as the page moving past it
-/// does: the card is at work again, its knot too, and the tab is the thread's (#4462). On unix
-/// alone, as the stand-in run is.
 #[cfg(unix)]
 #[gpui::test]
 fn a_reply_ends_a_wait_on_a_refused_step(cx: &mut TestAppContext) {
     let run = super::kept::Run::new("paying", cx);
     let agent = run.start(crate::agents::runner::Cli::Claude, cx);
-    // The thread's Space, the first the browser makes, holds its checkout.
     let tab = 41;
     let mut tabs = run.browser.tabs.borrow_mut();
     tabs.retain(|(_, space, ..)| *space != 100);
@@ -300,8 +259,6 @@ fn a_reply_ends_a_wait_on_a_refused_step(cx: &mut TestAppContext) {
     );
 }
 
-/// Waiting on a refused step, the thread's lines offer its page, never the page taken from the
-/// thread or handed back to it: a thread's tabs stay its tabs (#4462).
 #[gpui::test]
 fn a_wait_on_a_refused_step_offers_no_take_over_or_hand_back(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -320,9 +277,6 @@ fn a_wait_on_a_refused_step_offers_no_take_over_or_hand_back(cx: &mut TestAppCon
     }
 }
 
-/// A wait on a refused order is paying only where its form asks for a card, by its fields'
-/// autofill kinds, never by the page's words: a "Place order" over card fields is paying and a
-/// "Pay now" over a form with none marked is an order (N1f, #4369).
 #[gpui::test]
 fn a_wait_on_a_refused_order_is_paying_only_where_its_form_asks_for_a_card(
     cx: &mut TestAppContext,
@@ -345,8 +299,6 @@ fn a_wait_on_a_refused_order_is_paying_only_where_its_form_asks_for_a_card(
     }
 }
 
-/// A refused message, download and discard, each waited on, is amber with its own kind's line,
-/// until its page moves on. A refusal of another kind waited on is the plain step.
 #[gpui::test]
 fn each_refused_step_waited_on_says_its_kind(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -358,7 +310,6 @@ fn each_refused_step_waited_on_says_its_kind(cx: &mut TestAppContext) {
     page_read(&agents, 20, false, cx);
     assert_eq!(shows(&agents, cx), AT_WORK);
 
-    // A download's refusal is of the page that started it, which the hand-off gives the user.
     let looking = call(
         &agents,
         "claude-code",
@@ -376,7 +327,6 @@ fn each_refused_step_waited_on_says_its_kind(cx: &mut TestAppContext) {
     page_read(&agents, 20, false, cx);
     assert_eq!(shows(&agents, cx), AT_WORK);
 
-    // At Look a click is refused as changing a page: no step of a kind the user does on it.
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
     page_done(&agents, &browser, answer, shop_tree(), cx);
     let click = json!({ "tab": 20, "ref": "e1" });
@@ -386,7 +336,6 @@ fn each_refused_step_waited_on_says_its_kind(cx: &mut TestAppContext) {
     assert_eq!(shows(&agents, cx).1, task::Wait::Step(Step::HandOff));
     page_read(&agents, 20, false, cx);
 
-    // A tab the agent didn't open, in its Space, whose page asks to stay.
     for each in (browser.tabs.borrow_mut().iter_mut()).filter(|each| each.0 == 10) {
         each.1 = 2;
     }

@@ -1,5 +1,3 @@
-//! Downloads: the list, their icons, and the question a quit with downloads running asks.
-
 use super::*;
 
 pub(crate) unsafe extern "C" fn downloads_changed(
@@ -56,9 +54,6 @@ pub(crate) unsafe extern "C" fn download_icon(
     update_shells(|shell, cx| shell.set_download_icon(download, icon.clone(), cx));
 }
 
-/// On Linux and Windows, Chrome asks whether to quit, or close the last private window, cancelling
-/// `count` downloads running. In the words of Chrome's alert on the Mac, with the app's name where
-/// it names Chromium, and ↩ on Continue Downloading, as there.
 pub(crate) unsafe extern "C" fn window_downloads_question(
     _: *mut c_void,
     window: bc::bc_id,
@@ -81,7 +76,6 @@ pub(crate) unsafe extern "C" fn window_downloads_question(
         list: Vec::new(),
         action: "Quit".into(),
         cancel: "Continue Downloading".into(),
-        // Quit cancels the downloads, which can't be taken back.
         tone: dialog::Tone::Destructive,
         also: None,
         fields: Vec::new(),
@@ -91,12 +85,10 @@ pub(crate) unsafe extern "C" fn window_downloads_question(
     let answered = Box::new(move |cancel, _: &mut App| unsafe {
         bc::bc_window_answer_downloads(window, cancel)
     });
-    // With no UI to ask in, the browser stays open, as it does with no dialog to ask in.
     if CX.with_borrow(Option::is_none) {
         unsafe { bc::bc_window_answer_downloads(window, false) };
         return;
     }
-    // A private window's close can ask from inside the app's own call.
     update_app_later(move |cx| dialog::ask_chrome(question, answered, cx));
 }
 

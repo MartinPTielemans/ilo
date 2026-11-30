@@ -1,14 +1,9 @@
-// The keys an account's data is encrypted with, as Chromium's sync makes and uses them
-// (components/sync/model/crypto/nigori.cc, components/sync/nigori/).
-
 import CommonCrypto
 import CryptoKit
 import Foundation
 
-/// sync_pb.EncryptedData.
 struct EncryptedData: Equatable, Codable, Sendable {
   var keyName: String
-  /// Base64 of the IV, the ciphertext and its MAC.
   var blob: String
 
   init(keyName: String, blob: String) {
@@ -33,15 +28,12 @@ struct NigoriKey: Equatable, Codable, Sendable {
   var encryption: Bytes
   var mac: Bytes
 
-  /// A custom passphrase's key, by the one derivation ilo's accounts use: SCRYPT_8192_8_11.
   static func derive(passphrase: String, salt: Bytes) -> NigoriKey {
     let key = Scrypt.derive(
       password: Bytes(passphrase.utf8), salt: salt, n: 8192, r: 8, p: 11, length: 32)
     return NigoriKey(encryption: Bytes(key[..<16]), mac: Bytes(key[16...]))
   }
 
-  /// What a keybag and an entity call the key: the fixed text "nigori-key", encrypted with a
-  /// zero IV so that it's the same every time.
   var name: String {
     let stream: Bytes = [0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0, 10] + Bytes("nigori-key".utf8)
     let ciphertext = aes(kCCEncrypt, iv: Bytes(repeating: 0, count: 16), stream) ?? []
@@ -52,8 +44,6 @@ struct NigoriKey: Equatable, Codable, Sendable {
     var iv = Bytes(repeating: 0, count: 16)
     for i in iv.indices { iv[i] = UInt8.random(in: 0...255) }
     let ciphertext = aes(kCCEncrypt, iv: iv, plaintext) ?? []
-    // Over the ciphertext alone: Chromium's kSyncNigoriAuthenticateIV is off, and computers
-    // older than it read nothing else.
     return Data(iv + ciphertext + code(ciphertext)).base64EncodedString()
   }
 
@@ -75,7 +65,6 @@ struct NigoriKey: Equatable, Codable, Sendable {
     Bytes(HMAC<SHA256>.authenticationCode(for: bytes, using: SymmetricKey(data: mac)))
   }
 
-  /// AES-128-CBC with PKCS#7 padding.
   private func aes(_ operation: Int, iv: Bytes, _ input: Bytes) -> Bytes? {
     guard encryption.count == kCCKeySizeAES128, iv.count == kCCBlockSizeAES128 else { return nil }
     var out = Bytes(repeating: 0, count: input.count + kCCBlockSizeAES128)
@@ -89,7 +78,6 @@ struct NigoriKey: Equatable, Codable, Sendable {
   }
 }
 
-/// The account's keys by name, and the one new data is encrypted with.
 struct Keybag: Equatable, Codable, Sendable {
   var keys: [String: NigoriKey]
   var defaultName: String
@@ -103,7 +91,6 @@ struct Keybag: Equatable, Codable, Sendable {
   }
 }
 
-/// What the phone reads of sync_pb.NigoriSpecifics.
 struct NigoriSpecifics: Equatable, Codable, Sendable {
   static let customPassphrase = 4
   static let scrypt = 2
@@ -111,7 +98,6 @@ struct NigoriSpecifics: Equatable, Codable, Sendable {
   var keybag: EncryptedData?
   var passphraseType = 1
   var derivationMethod = 0
-  /// Base64 of the salt's bytes.
   var salt = ""
 
   init() {}
@@ -124,20 +110,17 @@ struct NigoriSpecifics: Equatable, Codable, Sendable {
     salt = fields.last(46)?.string ?? ""
   }
 
-  /// Whether a computer set the account up, with a passphrase the phone can derive a key from.
   var isSetUp: Bool {
     keybag != nil && passphraseType == Self.customPassphrase && derivationMethod == Self.scrypt
       && Data(base64Encoded: salt) != nil
   }
 
-  /// The account's keys, if `passphrase` is the one their keybag was sealed with.
   func open(passphrase: String) -> Keybag? {
     guard isSetUp, let keybag, let salt = Data(base64Encoded: salt) else { return nil }
     let key = NigoriKey.derive(passphrase: passphrase, salt: Bytes(salt))
     guard key.name == keybag.keyName, let plain = key.decrypt(keybag.blob),
       let fields = protoFields(plain)
     else { return nil }
-    // sync_pb.EncryptionKeys: each key's name is computed, never read.
     var keys: [String: NigoriKey] = [:]
     for field in fields where field.number == 2 {
       guard let inner = field.bytes.flatMap(protoFields),

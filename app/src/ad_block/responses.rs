@@ -1,23 +1,9 @@
-//! uBlock Origin's response-time filters (#2758), which adblock-rust doesn't read: `header=`, which
-//! blocks by a response header's value, and `ipaddress=`, by the server's address. They're parsed
-//! and matched here as uBlock Origin 1.75 does on Chromium.
-//!
-//! Chromium tells uBlock Origin no server address as a request starts or at its headers, so its
-//! `ipaddress=` matches only a host written as an IP address, as the request starts. This does the
-//! same, at the request: don't "fix" it to use the server's real address, which would block what
-//! uBlock Origin on Chromium never does. `header=` waits for the response, which the core asks
-//! about only for a request whose address one of them matched as it started, with the values of the
-//! headers they name and nothing else.
-
 use std::collections::HashMap;
 
 use fancy_regex::Regex;
 
-/// Why a filter of these isn't honoured, for one the app doesn't read in full.
 pub type NotHonoured = String;
 
-/// The options uBlock Origin 1.75 knows, its netOptionTokenDescriptors, by which it finds where a
-/// filter's options start.
 const OPTION_NAMES: &[&str] = &[
     "1p",
     "first-party",
@@ -88,7 +74,6 @@ const OPTION_NAMES: &[&str] = &[
     "websocket",
 ];
 
-/// The request types options name, each as the core names it.
 const TYPES: &[(&str, &str)] = &[
     ("script", "script"),
     ("xhr", "xmlhttprequest"),
@@ -109,8 +94,6 @@ const TYPES: &[(&str, &str)] = &[
     ("other", "other"),
 ];
 
-/// Where `line`'s options start, as uBlock Origin's indexOfNetAnchor finds it: the last `$` an
-/// option's name follows, as a regular expression's own `$` can come later.
 fn options_at(line: &str) -> Option<usize> {
     let mut end = line.len();
     while let Some(at) = line[..end].rfind('$') {
@@ -126,7 +109,6 @@ fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-/// Whether `text` starts with an option's name, `~` before it or not, as a word.
 fn starts_with_option(text: &str) -> bool {
     let text = text.strip_prefix('~').unwrap_or(text);
     OPTION_NAMES
@@ -134,9 +116,6 @@ fn starts_with_option(text: &str) -> bool {
         .any(|name| (text.strip_prefix(name)).is_some_and(|rest| !rest.starts_with(is_word)))
 }
 
-/// Whether an option starts at `text`, just after a comma, as uBlock Origin's reNetOptionComma
-/// takes one: a name of `~`, `1`, `3`, `a`–`z` and `-`, then `=` or the next comma or the end; or
-/// underscores alone. A comma in a value, `{2,}` or an escaped `\,`, is followed by neither.
 fn option_follows(text: &str) -> bool {
     let underscores = text.len() - text.trim_start_matches('_').len();
     if underscores > 0 {
@@ -152,8 +131,6 @@ fn option_follows(text: &str) -> bool {
     length > 0 && (rest.is_empty() || rest.starts_with([',', '=']))
 }
 
-/// The options in `text`, after the anchor's `$`, each `~name` or `name=value`, whose value runs
-/// to the next comma an option follows.
 fn options(text: &str) -> Vec<&str> {
     let mut found = Vec::new();
     let mut start = 0;
@@ -168,7 +145,6 @@ fn options(text: &str) -> Vec<&str> {
     found
 }
 
-/// Domains an option names, `a.com|~b.com`: where none it names but a `~` one is, any.
 #[derive(Default)]
 struct Domains {
     yes: Vec<String>,
@@ -186,7 +162,6 @@ impl Domains {
             if entry.is_empty() || entry.ends_with(".*") || entry.starts_with('/') {
                 return Err(format!("its domain {entry:?} isn't one the app reads"));
             }
-            // A host's IPv6 address is compared without its brackets, as host_of gives it.
             let entry = entry
                 .trim_start_matches('[')
                 .trim_end_matches(']')
@@ -208,41 +183,30 @@ impl Domains {
     }
 }
 
-/// What a filter tests that adblock-rust's don't.
 enum Test {
-    /// A response header: its first of `name`, present, or with a value `value` matches, or with
-    /// `not`, the opposite, as uBlock Origin's parseHeaderValue reads them.
     Header {
         name: String,
         not: bool,
         value: Option<Regex>,
     },
-    /// The host, written as an IP address.
     Address(Regex),
 }
 
-/// One of the filters.
 struct Filter {
     exception: bool,
     important: bool,
-    /// None for any address.
     url: Option<Regex>,
-    /// The types it's for, as the core names them; None for each but a page's own.
     types: Option<Vec<&'static str>>,
     not_types: Vec<&'static str>,
     first_party: Option<bool>,
     same_host: Option<bool>,
     from: Domains,
     to: Domains,
-    /// Lowercase, each with whether it's negated; none for any method.
     methods: Vec<(bool, String)>,
     test: Test,
-    /// The stand-in's name a `$redirect` names, which answers a request it blocks.
     redirect: Option<String>,
 }
 
-/// The regular expression of a filter's address pattern that isn't one already, as uBlock Origin
-/// matches it: `||` at a host or a label of it, `|` at an end, `*` anything, `^` a separator.
 fn pattern_regex(pattern: &str) -> String {
     let mut out = String::new();
     let mut rest = pattern;
@@ -274,9 +238,6 @@ fn regex(pattern: &str, case_insensitive: bool) -> Result<Regex, NotHonoured> {
         .map_err(|error| format!("its regular expression doesn't compile: {error}"))
 }
 
-/// The test of `header=`'s value, as uBlock Origin's parseHeaderValue reads it: a name, then after
-/// `:` an optional `~`, and a `/regular expression/`, one with `/i`, or text to find with `*` and `?`
-/// wildcards, in any case. With no value, the header being there.
 fn header_test(arg: &str) -> Result<Test, NotHonoured> {
     let arg = arg.trim();
     let (name, rest) = arg.split_once(':').unwrap_or((arg, ""));
@@ -317,8 +278,6 @@ fn header_test(arg: &str) -> Result<Test, NotHonoured> {
     })
 }
 
-/// The test of `ipaddress=`'s value, as uBlock Origin's FilterIPAddress reads it: a
-/// `/regular expression/`, an address ending in `*` for those it starts, or one address.
 fn address_test(value: &str) -> Result<Test, NotHonoured> {
     let pattern = match value {
         "lan" | "loopback" => return Err(format!("ipaddress={value} isn't one the app reads")),
@@ -334,7 +293,6 @@ fn address_test(value: &str) -> Result<Test, NotHonoured> {
 }
 
 impl Filter {
-    /// `line` as one of these filters, or None for one of none of their options.
     fn parse(line: &str) -> Result<Option<Self>, NotHonoured> {
         let Some(at) = options_at(line) else {
             return Ok(None);
@@ -446,7 +404,6 @@ impl Filter {
         Ok(Some(filter))
     }
 
-    /// Whether it's for a request of `asked`, but for its method and its test.
     fn is_for(&self, asked: &Asked) -> bool {
         let kind_fits = match &self.types {
             Some(types) => types.contains(&asked.kind),
@@ -463,7 +420,6 @@ impl Filter {
             && self.from.matches(&asked.source_host)
     }
 
-    /// Whether it's for `method`, or None while it isn't known.
     fn is_for_method(&self, method: Option<&str>) -> Option<bool> {
         if self.methods.is_empty() {
             return Some(true);
@@ -476,7 +432,6 @@ impl Filter {
         Some(!named(true) && (!has_positive || named(false)))
     }
 
-    /// Whether its address test passes for `asked`, false for a header's.
     fn address_matches(&self, asked: &Asked) -> bool {
         match (&self.test, &asked.address) {
             (Test::Address(pattern), Some(address)) => pattern.is_match(address).unwrap_or(false),
@@ -485,19 +440,15 @@ impl Filter {
     }
 }
 
-/// A request, as the filters read it.
 pub struct Asked<'a> {
     pub url: &'a str,
     pub kind: &'a str,
-    /// Lowercase, without a port, and an IPv6 address without its brackets.
     pub host: String,
     pub source_host: String,
-    /// Its host, if it's written as an IP address.
     pub address: Option<String>,
     pub third_party: bool,
 }
 
-/// The host of `url`, lowercase, without its user, port or an IPv6 address's brackets.
 pub fn host_of(url: &str) -> String {
     let rest = url.split_once("://").map_or("", |(_, rest)| rest);
     let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
@@ -511,8 +462,6 @@ pub fn host_of(url: &str) -> String {
     host.to_ascii_lowercase()
 }
 
-/// `host` if it's an IP address, as uBlock Origin's getIPAddress gives one: an IPv6 address, which
-/// a URL writes in brackets, or four numbers between dots.
 pub fn address_of(url: &str, host: &str) -> Option<String> {
     let after = url.split_once("://").map(|(_, rest)| rest)?;
     let after = after.rsplit_once('@').map_or(after, |(_, rest)| rest);
@@ -523,16 +472,12 @@ pub fn address_of(url: &str, host: &str) -> Option<String> {
     (after.starts_with('[') || v4).then(|| host.to_string())
 }
 
-/// What a request's filters of these say as it starts.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AtRequest {
-    /// Blocked by its host's address, answered by the stand-in named, if any.
     Block(Option<String>),
-    /// Asked about again at its responses, with the values of these headers, lowercase.
     Ask(Vec<String>),
 }
 
-/// The lists' filters of these, and their lines, which the cache keeps.
 #[derive(Default)]
 pub struct Responses {
     filters: Vec<Filter>,
@@ -540,7 +485,6 @@ pub struct Responses {
 }
 
 impl Responses {
-    /// The filters of `lines`, with each it can't honour and why.
     pub fn of(lines: &str) -> (Self, Vec<(String, NotHonoured)>) {
         let mut responses = Self::default();
         let mut not_honoured = Vec::new();
@@ -558,13 +502,10 @@ impl Responses {
         (responses, not_honoured)
     }
 
-    /// The lines of the filters it has, for `of` again.
     pub fn lines(&self) -> &str {
         &self.lines
     }
 
-    /// What its filters say about `asked` as it starts. `excepted` says whether an exception of
-    /// adblock-rust's lets it go, which only an important filter overrides.
     pub fn at_request(&self, asked: &Asked, excepted: impl Fn() -> bool) -> Option<AtRequest> {
         let mut block: Option<&Filter> = None;
         let mut ask: Vec<String> = Vec::new();
@@ -576,7 +517,6 @@ impl Responses {
             }
             let method = filter.is_for_method(None);
             match &filter.test {
-                // uBlock Origin filters no page's own headers.
                 Test::Header { .. } if asked.kind == "document" => {}
                 Test::Header { name, .. } => {
                     if !ask.contains(name) {
@@ -588,7 +528,6 @@ impl Responses {
                     Some(true) if block.is_none_or(|block| !block.important) => {
                         block = Some(filter);
                     }
-                    // Its method comes with the response.
                     None => {
                         later = true;
                         important |= filter.important;
@@ -610,9 +549,6 @@ impl Responses {
         ((!ask.is_empty() || later) && (important || !excepted())).then_some(AtRequest::Ask(ask))
     }
 
-    /// Whether its filters block `asked` at a response to the request, with `method`, whose
-    /// `headers` are lines of "name: value", those its answer as it started named. A redirect's
-    /// response is one, before the request goes on to the next address.
     pub fn at_response(
         &self,
         asked: &Asked,
@@ -636,8 +572,6 @@ impl Responses {
             || !(excepted() || self.excepted(asked, Some(method), headers))
     }
 
-    /// Whether an exception of these lets `asked` go: one of its address's as it starts, and at a
-    /// response one of its headers' too.
     fn excepted(&self, asked: &Asked, method: Option<&str>, headers: &str) -> bool {
         (self.filters.iter())
             .filter(|filter| filter.exception)
@@ -653,13 +587,11 @@ impl Responses {
             })
     }
 
-    /// Whether it has none.
     pub fn is_empty(&self) -> bool {
         self.filters.is_empty()
     }
 }
 
-/// Whether `filter`'s test passes for `asked` with the response's `headers`.
 fn test_passes(filter: &Filter, asked: &Asked, headers: &str) -> bool {
     match &filter.test {
         Test::Address(_) => filter.address_matches(asked),
@@ -680,7 +612,6 @@ fn test_passes(filter: &Filter, asked: &Asked, headers: &str) -> bool {
     }
 }
 
-/// `text` apart from the filters of these in it, and those lines.
 pub fn apart(text: String) -> (String, String) {
     if !text.contains("header=") && !text.contains("ipaddress=") {
         return (text, String::new());
@@ -707,7 +638,6 @@ pub fn apart(text: String) -> (String, String) {
     (rest, lines)
 }
 
-/// The stand-ins' data: URLs by each name and alias, for a `$redirect` of these.
 pub fn stand_in_urls(stand_ins: &[adblock::resources::Resource]) -> HashMap<String, String> {
     let mut urls = HashMap::new();
     for stand_in in stand_ins {

@@ -9,7 +9,7 @@ namespace browser_core {
 namespace {
 
 std::string Refusal(const char* url) {
-  return SavedReadRefusal(GURL(url), /*off_the_record=*/false, 1000, 1000);
+  return SavedReadRefusal(GURL(url), false, 1000, 1000);
 }
 
 TEST(SavedReadRuleTest, AnHttpOrHttpsAddressIsRead) {
@@ -18,7 +18,7 @@ TEST(SavedReadRuleTest, AnHttpOrHttpsAddressIsRead) {
 }
 
 TEST(SavedReadRuleTest, APrivateWindowsSessionIsRefused) {
-  EXPECT_NE(SavedReadRefusal(GURL("https://example.test/"), /*off_the_record=*/true, 1000, 1000),
+  EXPECT_NE(SavedReadRefusal(GURL("https://example.test/"), true, 1000, 1000),
             "");
 }
 
@@ -63,11 +63,9 @@ TEST(SavedReadRuleTest, ARedirectIsFollowedOnlyOnTheAddresssOwnOrigin) {
   const GURL asked("https://www.example.test/inbox");
   EXPECT_TRUE(SavedReadFollows(asked, GURL("https://www.example.test/inbox/2")));
   EXPECT_TRUE(SavedReadFollows(asked, GURL("https://www.example.test:443/")));
-  // Another host of the same site, such as its sign-in, is told.
   EXPECT_FALSE(SavedReadFollows(asked, GURL("https://login.example.test/")));
   EXPECT_FALSE(SavedReadFollows(asked, GURL("https://www.example.test:8443/")));
   EXPECT_FALSE(SavedReadFollows(asked, GURL("https://other.test/")));
-  // The upgrade too: the app can save the https address.
   EXPECT_FALSE(
       SavedReadFollows(GURL("http://www.example.test/"), GURL("https://www.example.test/")));
   EXPECT_FALSE(
@@ -76,5 +74,5 @@ TEST(SavedReadRuleTest, ARedirectIsFollowedOnlyOnTheAddresssOwnOrigin) {
   EXPECT_FALSE(SavedReadFollows(asked, GURL()));
 }
 
-}  // namespace
-}  // namespace browser_core
+}
+}

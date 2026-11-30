@@ -15,10 +15,7 @@ namespace browser_core::platform {
 
 namespace {
 
-// Each browser's user data folder, whose NativeMessagingHosts holds its user-level hosts'
-// manifests, as Chrome's does.
 #if BUILDFLAG(IS_MAC)
-// Under ~/Library/Application Support. Arc keeps its profiles a folder down.
 constexpr const char* kBrowsers[] = {
     "Google/Chrome",
     "Google/Chrome Beta",
@@ -34,7 +31,6 @@ constexpr const char* kBrowsers[] = {
     "Vivaldi",
 };
 #else
-// Under ~/.config, or $XDG_CONFIG_HOME. Chrome Dev is unstable there, and there's no Arc.
 constexpr const char* kBrowsers[] = {
     "google-chrome",
     "google-chrome-beta",
@@ -55,7 +51,6 @@ base::FilePath BrowsersFolder() {
     return command_line.GetSwitchValuePath(kOtherBrowsersDir);
   }
 #if BUILDFLAG(IS_MAC)
-  // The user's real home, as Chrome's own folders are: NSHomeDirectory ignores $HOME.
   return base::GetHomeDir().Append("Library").Append("Application Support");
 #else
   std::unique_ptr<base::Environment> env = base::Environment::Create();
@@ -64,7 +59,7 @@ base::FilePath BrowsersFolder() {
 #endif
 }
 
-}  // namespace
+}
 
 base::FilePath FindOtherBrowsersNativeHost(const std::string& name) {
   base::FilePath browsers = BrowsersFolder();
@@ -78,4 +73,4 @@ base::FilePath FindOtherBrowsersNativeHost(const std::string& name) {
   return base::FilePath();
 }
 
-}  // namespace browser_core::platform
+}

@@ -29,4 +29,4 @@ bool RefusesInAgentSpace(agent_space_rule::Ask ask, content::RenderFrameHost* fr
   return RefusesInAgentSpace(ask, content::WebContents::FromRenderFrameHost(frame));
 }
 
-}  // namespace browser_core
+}

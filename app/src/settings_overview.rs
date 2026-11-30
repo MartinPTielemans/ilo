@@ -1,9 +1,3 @@
-//! Settings › Overview (docs/ux-spec.md › Settings): the default browser's notice while the product
-//! isn't the default, which stays until it is; Loose ends, what setup left that the app already
-//! knows is undone, each put away for good by its ✕; and a tile for six pages, each saying what is
-//! true of that page's settings and opening it. Overview reads what the app holds: nothing of an
-//! assistant's program runs, and nothing is asked of the OS, because it draws.
-
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -18,73 +12,54 @@ use crate::settings_column::Section;
 use crate::settings_rows::{Look, SIGN_IN, assistant_name, button, frame, icon_button, text};
 use crate::tokens::settings::overview as form;
 
-/// What setup left, as Overview's heading says it (batch Z19).
 pub const LOOSE_ENDS: &str = "Loose ends";
-/// What Loose ends are, at the heading's end (the drawing's).
 pub const LEFT_FROM_SETUP: &str = "Left from setup. Skip what you don't use.";
-/// The notice's second line while the product isn't the default (the drawing's).
 pub const ELSEWHERE: &str = "Links from other apps open somewhere else.";
-/// The notice's one button, which asks the OS, as General's does.
 pub const MAKE_DEFAULT: &str = "Make Default";
-/// The file in the profile's folder that keeps which loose ends the user put away: on this
-/// computer alone, never synced.
 pub const PUT_AWAY_FILE: &str = "Loose ends put away";
 
-/// The Sync tile's line while no account is signed in (table OV4).
 pub const NOT_SIGNED_IN: &str = "Not signed in";
 
-/// The notice's name while the product isn't the default (the drawing's).
 pub fn not_default() -> String {
     format!("{PRODUCT} isn't your default browser")
 }
 
-/// The heading over the tiles (the drawing's).
 pub fn set_up() -> String {
     format!("How {PRODUCT} is set up")
 }
 
-/// The line under the tiles (the drawing's), with the keys that put the cursor in the search.
 pub fn search_note(find: &str) -> String {
     format!("Looking for one setting? Type its name in Search, or press {find}.")
 }
 
-/// Whether the default browser's notice shows: from what the app last read of the OS, which
-/// drawing never asks again. It stays, with no ✕, until the product is the default.
 pub fn notice_shows(default: &crate::default_browser::DefaultBrowser) -> bool {
     !default.is_default()
 }
 
-/// A thing setup left that the app already knows is undone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LooseEnd {
-    /// An assistant the app last found signed out or missing, while another is signed in, so
-    /// threads run without it.
     SignIn(Cli),
 }
 
 impl LooseEnd {
-    /// What its ✕ keeps, so it's never listed again on this computer.
     pub fn key(self) -> String {
         match self {
             LooseEnd::SignIn(cli) => format!("sign-in {}", cli.id()),
         }
     }
 
-    /// Its name (the drawing's), with the assistant's own.
     pub fn title(self) -> String {
         match self {
             LooseEnd::SignIn(cli) => format!("Sign in to {}", assistant_name(cli)),
         }
     }
 
-    /// Its second line (the drawing's): true only while another assistant runs threads.
     pub fn line(self) -> &'static str {
         match self {
             LooseEnd::SignIn(_) => "Only if you use it. Your threads run fine without it.",
         }
     }
 
-    /// Its one button, as the assistant's row on Models says it.
     pub fn action(self) -> &'static str {
         match self {
             LooseEnd::SignIn(_) => SIGN_IN,
@@ -92,10 +67,6 @@ impl LooseEnd {
     }
 }
 
-/// The loose ends to list: each one the app already knows is undone and the user hasn't put
-/// away. It reads what Agents last found and asks nothing: an assistant whose state isn't known
-/// is no loose end, and with the inside switch off there are none, as Models then shows names
-/// alone.
 pub fn loose_ends(agents: &Agents, put_away: &PutAway) -> Vec<LooseEnd> {
     if !agents.threads() {
         return Vec::new();
@@ -112,21 +83,16 @@ pub fn loose_ends(agents: &Agents, put_away: &PutAway) -> Vec<LooseEnd> {
         .collect()
 }
 
-/// Overview's button that brings back every loose end put away (TR3).
 pub const SHOW_DISMISSED: &str = "Show Dismissed";
 
-/// The loose ends the user put away, kept as one key a line in `PUT_AWAY_FILE` in the profile's
-/// folder, which nothing else reads and nothing syncs.
 #[derive(Debug, Default)]
 pub struct PutAway {
     path: Option<PathBuf>,
     keys: BTreeSet<String>,
-    /// Those put away in this run, in order, for ⌘Z to bring back the last first (#4409).
     order: Vec<String>,
 }
 
 impl PutAway {
-    /// What `folder`'s file keeps; none if it has none.
     pub fn load(folder: impl Into<PathBuf>) -> PutAway {
         let path = folder.into().join(PUT_AWAY_FILE);
         let keys = (std::fs::read_to_string(&path).unwrap_or_default().lines())
@@ -145,7 +111,6 @@ impl PutAway {
         self.keys.contains(key)
     }
 
-    /// ⌘Z on Overview: the loose end put away last in this run lists again. Its key, if any.
     pub fn bring_back_last(&mut self) -> Option<String> {
         let key = self.order.pop()?;
         self.keys.remove(&key);
@@ -153,19 +118,16 @@ impl PutAway {
         Some(key)
     }
 
-    /// Show Dismissed: every loose end put away lists again, from this run or before.
     pub fn bring_back_all(&mut self) {
         self.keys.clear();
         self.order.clear();
         self.save();
     }
 
-    /// Whether any is put away, which Show Dismissed brings back.
     pub fn any(&self) -> bool {
         !self.keys.is_empty()
     }
 
-    /// Keeps `key` until ⌘Z or Show Dismissed brings it back: the user's ✕ alone calls it.
     pub fn put_away(&mut self, key: &str) {
         if !self.keys.insert(key.into()) {
             return;
@@ -174,7 +136,6 @@ impl PutAway {
         self.save();
     }
 
-    /// Writes the keys to the file, which goes with the last of them.
     fn save(&self) {
         let Some(path) = &self.path else {
             return;
@@ -198,35 +159,23 @@ impl PutAway {
     }
 }
 
-/// What Overview's tiles say, each read from a setting the app already holds. A fact left `None`
-/// or false is a line the tile leaves out: a tile says only what's true, in the drawing's words.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
-    /// Whether the hidden sidebar shows at the window's edge.
     pub edge: bool,
-    /// The zoom pages open at, 1 for 100%.
     pub zoom: Option<f64>,
-    /// How long a Today tab waits before the archive, in words, while it's archived at all.
     pub archive: Option<String>,
     pub profiles: usize,
     pub spaces: usize,
-    /// The level a new thread starts at in the front Space, as Access names it.
     pub level: Option<SharedString>,
     pub ads_blocked: bool,
-    /// Whether the browser sends nothing of its own: crash reports and the daily count off.
     pub nothing_sent: bool,
-    /// Whether passwords are offered to be saved, and filled, in the passwords' profile.
     pub saved_and_filled: bool,
-    /// The logins the passwords' profile holds, once Settings has read them, and its name.
     pub logins: Option<(usize, SharedString)>,
     pub signed_in: bool,
-    /// Whether no account is signed in: signed out, or its sign-in window still open.
     pub signed_out: bool,
-    /// The account's devices, once Settings has read them.
     pub devices: Option<usize>,
 }
 
-/// One of Overview's tiles: the page it opens, named as the drawing names it, and its lines.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tile {
     pub section: Section,
@@ -235,7 +184,6 @@ pub struct Tile {
     pub lines: Vec<String>,
 }
 
-/// `n` of a thing, one or many.
 fn counted(n: usize, one: &str, many: &str) -> String {
     match n {
         1 => format!("1 {one}"),
@@ -243,8 +191,6 @@ fn counted(n: usize, one: &str, many: &str) -> String {
     }
 }
 
-/// The six tiles, in the drawing's two rows of three. The Agents tile leaves the plan's usage out
-/// until Models shows it.
 pub fn tiles(facts: &Facts) -> [Tile; 6] {
     let line = |on: bool, words: &str| on.then(|| words.to_string());
     let tile = |section, title, glyph, lines: [Option<String>; 2]| Tile {
@@ -323,8 +269,6 @@ pub fn tiles(facts: &Facts) -> [Tile; 6] {
     ]
 }
 
-/// A loose end's row: the empty ring, its name and line, its one button and its ✕. A press on
-/// the button calls `act`, on the ✕ `put_away`.
 pub fn loose_end_row(
     look: &Look,
     index: usize,
@@ -361,9 +305,6 @@ pub fn loose_end_row(
         .child(close)
 }
 
-/// A tile: its glyph and page's name, then its lines. A click anywhere on it calls `open`;
-/// nothing is changed from it. A line is never cut: on a tile narrower than drawn it takes a second
-/// line, and the tile grows only once its lines need more than the drawn height.
 pub fn tile_card(
     look: &Look,
     tile: &Tile,
@@ -424,7 +365,6 @@ pub fn tile_card(
         .on_click(move |_, window, cx| open(window, cx))
 }
 
-/// Two rows of three tiles, `TILE_GAP` apart.
 pub fn tiles_grid(cards: Vec<gpui::Stateful<gpui::Div>>) -> gpui::Div {
     let mut cards = cards.into_iter();
     let row = |cards: Vec<gpui::Stateful<gpui::Div>>| {
@@ -440,7 +380,6 @@ pub fn tiles_grid(cards: Vec<gpui::Stateful<gpui::Div>>) -> gpui::Div {
         .child(row(second))
 }
 
-/// The line under the tiles.
 pub fn note(look: &Look, find: &str) -> gpui::Div {
     div()
         .pt(px(form::NOTE_TOP))

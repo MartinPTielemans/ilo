@@ -1,7 +1,3 @@
-//! A reply to a task that has ended (#4105): what its run keeps, how the reply takes it up, what
-//! its conversation says where it can't, and how what was kept goes. The assistant is a stand-in
-//! the tests write themselves, in a profile folder of their own: never the user's own.
-
 #[cfg(unix)]
 mod cards;
 #[cfg(unix)]
@@ -18,10 +14,6 @@ use crate::agents::task::{AskedOn, Conversation, Line, State, TaskAction, Word};
 use crate::agents::tier::Tier;
 use crate::product::PRODUCT;
 
-/// A stand-in for `claude`. A run of it writes what it was started with and where beside itself,
-/// numbered by run, then keeps what it's sent and never answers. Runs started at once each claim a
-/// number of their own, since making a folder is atomic where looking for a file isn't. Asked to
-/// purge, it writes what it was asked and ends with the status in its `.code`, or well.
 #[cfg(unix)]
 const STAND_IN: &str = r#"#!/bin/sh
 if [ "$1" = purge ]; then
@@ -35,8 +27,6 @@ printf '%s\n' "$@" > "$0.args.$run"
 exec cat > "$0.in.$run"
 "#;
 
-/// A run of the browser with a profile folder of its own, agents on, and Claude signed in at a
-/// stand-in in it.
 #[cfg(unix)]
 pub(super) struct Run {
     pub(super) agents: Entity<Agents>,
@@ -61,8 +51,6 @@ impl Run {
         let program = profile.join("bin/claude");
         std::fs::write(&program, STAND_IN).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        // Another test's thread that forked while the script was open for writing holds it until
-        // its child runs, and it won't run meanwhile ("Text file busy"): run it until it does.
         for _ in 0..200 {
             match crate::child::command(&program)
                 .stdin(std::process::Stdio::null())
@@ -84,10 +72,7 @@ impl Run {
         Run::again(profile, program, cx)
     }
 
-    /// The browser, started on a profile and the stand-in a run before left.
     pub(super) fn again(profile: PathBuf, program: PathBuf, cx: &mut TestAppContext) -> Run {
-        // The stand-in's thread says when it ends, whenever that is, from a thread GPUI doesn't
-        // run: unless told the test has real I/O, GPUI fails the test for it.
         cx.executor().allow_parking();
         let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
         let path = profile.join("agents.json");
@@ -143,7 +128,6 @@ impl Run {
         (self.agents).update(cx, |agents, cx| agents.task_said(event, cx));
     }
 
-    /// The task's turn ends well, with its answer.
     pub(super) fn finish(&self, agent: &str, cx: &mut TestAppContext) {
         self.said(agent, Out::Said("Two seats at 9:05, car 4.".into()), cx);
         self.said(agent, Out::Ended(None), cx);
@@ -160,7 +144,6 @@ impl Run {
             .expect("its conversation")
     }
 
-    /// The kinds of ilo's lines in the task's conversation, in its order.
     pub(super) fn ilo_lines(&self, agent: &str, cx: &mut TestAppContext) -> Vec<IloKind> {
         (self.talk(agent, cx).lines.iter())
             .filter_map(|line| match line {
@@ -170,7 +153,6 @@ impl Run {
             .collect()
     }
 
-    /// The id ilo holds for the task's conversation.
     fn id(&self, agent: &str, cx: &mut TestAppContext) -> Id {
         (self.agents).read_with(cx, |agents, _| {
             (agents.tasks.kept.of(agent).expect("nothing kept"))
@@ -183,8 +165,6 @@ impl Run {
         self.agents.read_with(cx, |agents, _| agents.kept_tasks())
     }
 
-    /// What the stand-in's `run` was started with, once it has the run's first message, and that
-    /// message's text.
     pub(super) fn ran(&self, run: usize) -> (Vec<String>, String) {
         let sent = wait_for(&beside(&self.program, &format!("in.{run}")));
         let args = std::fs::read_to_string(beside(&self.program, &format!("args.{run}"))).unwrap();
@@ -193,13 +173,11 @@ impl Run {
         (args.lines().map(String::from).collect(), text)
     }
 
-    /// Where the stand-in's `run` ran.
     fn ran_in(&self, run: usize) -> PathBuf {
         let dir = std::fs::read_to_string(beside(&self.program, &format!("dir.{run}"))).unwrap();
         PathBuf::from(dir.trim_end())
     }
 
-    /// What the stand-in was asked to purge, a line per argument, once the removal is over.
     fn purged(&self, cx: &mut TestAppContext) -> Vec<String> {
         cx.run_until_parked();
         let asked = std::fs::read_to_string(beside(&self.program, "purge")).unwrap_or_default();
@@ -210,7 +188,6 @@ impl Run {
         kept::folder(&self.profile.join(kept::FOLDER), id)
     }
 
-    /// Every file under the profile's folder but the stand-in's own, as text.
     pub(super) fn files(&self) -> Vec<(PathBuf, String)> {
         let (mut folders, mut files) = (vec![self.profile.clone()], Vec::new());
         while let Some(folder) = folders.pop() {
@@ -228,13 +205,11 @@ impl Run {
     }
 }
 
-/// A file the stand-in writes beside itself.
 #[cfg(unix)]
 pub(super) fn beside(program: &std::path::Path, what: &str) -> PathBuf {
     PathBuf::from(format!("{}.{what}", program.display()))
 }
 
-/// The file's text, once it has some.
 #[cfg(unix)]
 fn wait_for(path: &std::path::Path) -> String {
     for _ in 0..500 {
@@ -247,15 +222,12 @@ fn wait_for(path: &std::path::Path) -> String {
     panic!("{} stayed empty", path.display());
 }
 
-/// The argument after `flag`.
 #[cfg(unix)]
 pub(super) fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     let at = args.iter().position(|arg| arg == flag)?;
     args.get(at + 1).map(String::as_str)
 }
 
-/// A kept task's run starts with an id of ilo's making, in a folder of its own under the
-/// profile's, named by the id, with nothing in it. ilo holds the id and counts it.
 #[cfg(unix)]
 #[gpui::test]
 fn a_kept_task_runs_under_an_id_of_ilos_in_a_folder_of_its_own(cx: &mut TestAppContext) {
@@ -276,10 +248,6 @@ fn a_kept_task_runs_under_an_id_of_ilos_in_a_folder_of_its_own(cx: &mut TestAppC
     assert_eq!(run.kept(cx), (2, 0));
 }
 
-/// A reply to a task that ended takes it up at the level it ended at, Full access too (#4360), so
-/// no line of the app's goes over the reply, by a run that goes on with the same conversation and
-/// is started with everything a new task's run is, since its assistant brings back no tool or
-/// permission by itself. The run is told the reply alone, as the assistant has what came before.
 #[cfg(unix)]
 #[gpui::test]
 fn a_reply_takes_an_ended_task_up_at_the_level_it_ended_at(cx: &mut TestAppContext) {
@@ -287,10 +255,8 @@ fn a_reply_takes_an_ended_task_up_at_the_level_it_ended_at(cx: &mut TestAppConte
     let agent = run.start(Cli::Claude, cx);
     let (new, _) = run.ran(1);
     let id = run.id(&agent, cx);
-    // The user gives it the highest access while it works, and it ends there.
     (run.agents).update(cx, |agents, cx| agents.set_tier(&agent, Tier::Full, cx));
     run.finish(&agent, cx);
-    // Its run went, as at its assistant's own end.
     run.said(&agent, Out::Gone(String::new()), cx);
     assert!(matches!(run.state(&agent, cx), State::Done { .. }));
     let reply = "Are there two together for Sunday too?";
@@ -300,8 +266,6 @@ fn a_reply_takes_an_ended_task_up_at_the_level_it_ended_at(cx: &mut TestAppConte
     assert_eq!(after(&resumed, "--resume"), Some(id.as_str()));
     assert_eq!(first, reply);
     assert_eq!(run.ran_in(2), run.folder(&id));
-    // Every flag of the access the app decided is passed again: a new task's own, which is Work
-    // on pages' until Full access has flags of its own, and none it wasn't given.
     let as_new: Vec<String> = (resumed.iter())
         .map(|arg| match arg.as_str() {
             "--resume" => "--session-id".to_string(),
@@ -314,7 +278,6 @@ fn a_reply_takes_an_ended_task_up_at_the_level_it_ended_at(cx: &mut TestAppConte
     };
     assert_eq!(tier(cx), Tier::Full);
 
-    // The reply follows the first run's work and answer, with no line over it.
     let talk = run.talk(&agent, cx);
     let at = (talk.lines.iter())
         .position(|line| matches!(line, Line::You(said, _) if said.as_ref() == reply))
@@ -327,25 +290,18 @@ fn a_reply_takes_an_ended_task_up_at_the_level_it_ended_at(cx: &mut TestAppConte
     assert_eq!(lines.iter().filter(|kind| resumed(kind)).count(), 0);
     assert_eq!(run.state(&agent, cx), State::Working);
     assert_eq!(run.kept(cx), (1, 0), "a pick-up is the same conversation");
-    // The activity log has it once, under the task.
     let noted = log(&run.agents, &agent, cx);
     let resumes = (noted.iter()).filter(|(action, _, _)| action == "resumed");
     assert_eq!(resumes.count(), 1, "{noted:?}");
-    // Done again, the next reply takes it up at Full access again.
     run.finish(&agent, cx);
     (run.agents).update(cx, |agents, cx| agents.reply(&agent, "And Monday?", cx));
     assert_eq!(run.state(&agent, cx), State::Working);
     assert_eq!(tier(cx), Tier::Full);
     let lines = run.ilo_lines(&agent, cx);
     assert_eq!(lines.iter().filter(|kind| resumed(kind)).count(), 0);
-    // And a task that only looked comes back only looking.
     assert_eq!(kept::comes_back(Tier::Look), Tier::Look);
 }
 
-/// On a task that has ended the level's menu sets the level its next reply starts at, Full access
-/// too: the chip says it and ilo's line and the activity log have it at the pick, as on a task at
-/// work, and nothing starts until the reply, which comes at that level with no line over it. Any
-/// site is the same. A refusal's button on a task that has ended does nothing.
 #[cfg(unix)]
 #[gpui::test]
 fn a_level_picked_on_an_ended_task_is_the_one_its_reply_starts_at(cx: &mut TestAppContext) {
@@ -398,8 +354,6 @@ fn a_level_picked_on_an_ended_task_is_the_one_its_reply_starts_at(cx: &mut TestA
     assert!(!run.ilo_lines(&agent, cx).iter().any(resumed));
 }
 
-/// A reply to a task done or stopped in this run, at the access it had, has no line of ilo's over
-/// it: the reply is the resume. The activity log still has each.
 #[cfg(unix)]
 #[gpui::test]
 fn a_reply_at_the_access_a_task_had_has_no_line_of_ilos(cx: &mut TestAppContext) {
@@ -414,7 +368,6 @@ fn a_reply_at_the_access_a_task_had_has_no_line_of_ilos(cx: &mut TestAppContext)
     assert_eq!(run.state(&done, cx), State::Working);
     assert_eq!(run.ilo_lines(&done, cx), []);
 
-    // One that only looks, stopped, comes back only looking, with no line either.
     let stopped = run.start(Cli::Claude, cx);
     run.ran(3);
     (run.agents).update(cx, |agents, cx| {
@@ -436,7 +389,6 @@ fn a_reply_at_the_access_a_task_had_has_no_line_of_ilos(cx: &mut TestAppContext)
     }
 }
 
-/// A task whose run still waits when the reply comes is taken up the same, on that run.
 #[cfg(unix)]
 #[gpui::test]
 fn a_reply_to_a_run_that_still_waits_takes_the_task_up_on_it(cx: &mut TestAppContext) {
@@ -457,11 +409,9 @@ fn a_reply_to_a_run_that_still_waits_takes_the_task_up_on_it(cx: &mut TestAppCon
     assert_eq!(second["message"]["content"], json!("And for Sunday?"));
     assert!(!beside(&run.program, "args.2").exists(), "a second run");
     assert_eq!(run.state(&agent, cx), State::Working);
-    // At the access it had: the reply is the resume, with no line of ilo's.
     assert_eq!(run.ilo_lines(&agent, cx), []);
 }
 
-/// What the profile's settings file says of keeping, if anything.
 #[cfg(unix)]
 fn saved_keep(run: &Run) -> Option<Value> {
     let saved = std::fs::read_to_string(run.profile.join("agents.json")).unwrap();
@@ -469,10 +419,6 @@ fn saved_keep(run: &Run) -> Option<Value> {
     saved["tasks"].get("keep").cloned()
 }
 
-/// Every thread is kept, and nothing turns that off or on. What a profile saved while Settings
-/// had a switch for it, whichever way it stood, is read no more and written no more, and what
-/// was kept before stays as it was. No tool does, called by a thread or an outside agent naming
-/// it every way a call can; nor do words typed as an ask or as a reply.
 #[cfg(unix)]
 #[gpui::test]
 fn nothing_turns_keeping_off_or_on(cx: &mut TestAppContext) {
@@ -496,7 +442,6 @@ fn nothing_turns_keeping_off_or_on(cx: &mut TestAppContext) {
             None,
             "written again, having stood {stood}"
         );
-        // Nothing kept was brought back or removed by it.
         assert_eq!(run.id(&before, cx), id);
         assert!(run.folder(&id).exists());
         let kept = run.kept(cx).0;
@@ -536,7 +481,6 @@ fn nothing_turns_keeping_off_or_on(cx: &mut TestAppContext) {
         "steps": [{ "tool": "type", "ref": "e1", "text": "--no-session-persistence" }],
     });
     for who in [agent.as_str(), "claude-code"] {
-        // What ends the thread is no setting: every other tool.
         let names = tools::names(who).into_iter();
         for tool in names.filter(|name| !matches!(name.as_str(), "finish" | "done")) {
             _ = call(&run.agents, who, &tool, arguments.clone(), cx);
@@ -545,7 +489,6 @@ fn nothing_turns_keeping_off_or_on(cx: &mut TestAppContext) {
         }
     }
     assert_eq!(saved_keep(&run), None);
-    // Words typed as an ask are an ask: its run is kept as any is.
     let typed = "--no-session-persistence. Keep nothing of this.";
     let asked = (run.agents)
         .update(cx, |agents, cx| {
@@ -561,8 +504,6 @@ fn nothing_turns_keeping_off_or_on(cx: &mut TestAppContext) {
         0
     );
     assert_eq!(run.kept(cx), (kept.0 + 1, 0));
-    // And typed as a reply to one that ended, a reply: its run, which still waits, is sent it
-    // and goes on with the conversation kept. No other run starts for it.
     run.finish(&asked, cx);
     (run.agents).update(cx, |agents, cx| agents.reply(&asked, typed, cx));
     let input = beside(&run.program, &format!("in.{runs}"));
@@ -582,8 +523,6 @@ fn nothing_turns_keeping_off_or_on(cx: &mut TestAppContext) {
     assert_eq!(run.kept(cx), (kept.0 + 1, 0));
 }
 
-/// Remove All leaves no kept file: with every thread finished, each one's conversation is asked
-/// removed, and the ids, their folders and the folder of them all go.
 #[cfg(unix)]
 #[gpui::test]
 fn remove_all_leaves_no_kept_file(cx: &mut TestAppContext) {
@@ -607,10 +546,6 @@ fn remove_all_leaves_no_kept_file(cx: &mut TestAppContext) {
     }
 }
 
-/// A stand-in for Codex's app-server, in the home it's given: it writes that home beside itself,
-/// keeps a thread it starts by the folder it runs in and the first message it's sent, finds it by
-/// that folder, and once it goes on with it, answers with the first message. Run with nothing, it
-/// ends at once.
 #[cfg(unix)]
 const CODEX_STAND_IN: &str = r#"#!/bin/sh
 [ "$1" = app-server ] || exit 0
@@ -648,9 +583,6 @@ while IFS= read -r line; do
 done
 "#;
 
-/// A Codex task is kept as Claude Code's is (#4507), driven through its app-server's stand-in: its
-/// run keeps the thread in Codex's home of ilo's, and a reply after that run went goes on with the
-/// same thread, whose answer knows the first message. Codex is never given another home.
 #[cfg(unix)]
 #[gpui::test]
 fn a_reply_to_a_codex_task_goes_on_with_the_thread_it_kept(cx: &mut TestAppContext) {
@@ -681,7 +613,6 @@ fn a_reply_to_a_codex_task_goes_on_with_the_thread_it_kept(cx: &mut TestAppConte
         };
         agents.tasks.found.insert(Cli::Codex, found);
     });
-    // What the task's conversation says, once it says `said`.
     let says = |agent: &str, said: &str, cx: &mut TestAppContext| {
         for _ in 0..500 {
             cx.run_until_parked();
@@ -713,7 +644,6 @@ fn a_reply_to_a_codex_task_goes_on_with_the_thread_it_kept(cx: &mut TestAppConte
         PathBuf::from(home.trim_end()),
         crate::agents::clients::home().join(".codex")
     );
-    // Its run went, as at a quit.
     run.said(&agent, Out::Gone(String::new()), cx);
     assert!(matches!(run.state(&agent, cx), State::Done { .. }));
 
@@ -733,18 +663,13 @@ fn a_reply_to_a_codex_task_goes_on_with_the_thread_it_kept(cx: &mut TestAppConte
     );
 }
 
-/// A Codex task is kept as Claude Code's is (#4507): no line names Codex as keeping nothing. One
-/// whose run never started has nothing kept, and, stopped, still takes a reply, given its
-/// conversation so far (#4465), with no line in its reply field's place.
 #[cfg(unix)]
 #[gpui::test]
 fn an_ended_codex_task_that_never_ran_takes_a_reply(cx: &mut TestAppContext) {
     let run = Run::new("codex", cx);
     let agent = run.start(Cli::Codex, cx);
-    // Codex isn't installed here, so its task couldn't go on, and keeps its field for the fix.
     assert!(matches!(run.state(&agent, cx), State::Failed { .. }));
     assert_eq!(run.ilo_lines(&agent, cx), []);
-    // One that ran and was stopped, or is done.
     (run.agents).update(cx, |agents, _| {
         agents.task_mut(&agent).unwrap().state = State::Stopped
     });
@@ -757,9 +682,6 @@ fn an_ended_codex_task_that_never_ran_takes_a_reply(cx: &mut TestAppContext) {
     assert!(!run.profile.join(kept::FOLDER).exists());
 }
 
-/// A conversation its assistant no longer has: the run that was to go on with it says so and
-/// goes, and the task is as it was before the reply, which never reached it. It still takes a
-/// reply (#4465): the next run keeps nothing and is given the conversation so far.
 #[cfg(unix)]
 #[gpui::test]
 fn a_conversation_its_assistant_no_longer_has_says_so(cx: &mut TestAppContext) {
@@ -772,7 +694,6 @@ fn a_conversation_its_assistant_no_longer_has_says_so(cx: &mut TestAppContext) {
     run.said(&agent, Out::Gone(String::new()), cx);
     (run.agents).update(cx, |agents, cx| agents.reply(&agent, "And for Sunday?", cx));
     run.ran(2);
-    // As Claude Code says it.
     let said = format!("No conversation found with session ID: {}", id.as_str());
     run.said(&agent, Out::Gone(said), cx);
 
@@ -789,16 +710,12 @@ fn a_conversation_its_assistant_no_longer_has_says_so(cx: &mut TestAppContext) {
     let (args, first) = run.ran(3);
     assert!(!args.iter().any(|arg| arg == id.as_str()), "{args:?}");
     assert!(first.contains("And for Saturday?"), "{first}");
-    // The id stays ilo's to remove, with the task.
     assert_eq!(run.kept(cx), (1, 0));
     (run.agents).update(cx, |agents, cx| agents.drop_task(&agent, cx));
     assert_eq!(run.purged(cx).len(), 3);
     assert_eq!(run.kept(cx), (0, 0));
 }
 
-/// A reply that reached a task still under way, whose run had gone, starts a run that finds the
-/// conversation gone. Nobody stopped that task: it's Interrupted, with why on its card, and it
-/// takes a reply given its conversation so far (#4465), with no line in its field's place.
 #[cfg(unix)]
 #[gpui::test]
 fn a_task_under_way_whose_conversation_went_is_interrupted(cx: &mut TestAppContext) {
@@ -832,8 +749,6 @@ fn a_task_under_way_whose_conversation_went_is_interrupted(cx: &mut TestAppConte
     assert_eq!(run.ilo_lines(&agent, cx), []);
 }
 
-/// Removing a task removes what its assistant kept of it: the assistant is asked for that task's
-/// folder alone, then the folder, the id and the file of ids go.
 #[cfg(unix)]
 #[gpui::test]
 fn removing_a_task_removes_its_conversation(cx: &mut TestAppContext) {
@@ -853,21 +768,16 @@ fn removing_a_task_removes_its_conversation(cx: &mut TestAppContext) {
         run.agents
             .read_with(cx, |agents, _| agents.tasks.kept.of(&agent).is_none())
     );
-    // The other task's stays, and nothing ilo wrote names the one that went.
     assert!(run.folder(&others).exists());
     for (path, text) in run.files() {
         assert!(!text.contains(id.as_str()), "{} names it", path.display());
     }
-    // With the last one, the folder of them all goes.
     (run.agents).update(cx, |agents, cx| agents.drop_task(&other, cx));
     run.purged(cx);
     assert_eq!(run.kept(cx), (0, 0));
     assert!(!run.profile.join(kept::FOLDER).exists());
 }
 
-/// A removal the assistant couldn't do removes nothing of ilo's: the folder and the id stay,
-/// counted as not removed, and Remove All tries again. Remove All leaves a task still at work its
-/// own, and ends a finished one's run before its conversation goes.
 #[cfg(unix)]
 #[gpui::test]
 fn a_removal_that_failed_stays_listed_and_remove_all_tries_again(cx: &mut TestAppContext) {
@@ -882,7 +792,6 @@ fn a_removal_that_failed_stays_listed_and_remove_all_tries_again(cx: &mut TestAp
     let code = beside(&run.program, "code");
     std::fs::write(&code, "2").unwrap();
     (run.agents).update(cx, |agents, cx| agents.remove_kept_tasks(cx));
-    // The task at work keeps its own, and wasn't asked about.
     assert_eq!(run.purged(cx).len(), 3);
     assert_eq!(run.kept(cx), (2, 1));
     assert!(run.folder(&id).exists());
@@ -892,7 +801,6 @@ fn a_removal_that_failed_stays_listed_and_remove_all_tries_again(cx: &mut TestAp
         saved.contains(id.as_str()),
         "the id went though nothing was removed"
     );
-    // The finished task takes a reply while its removal is tried, given its conversation so far.
     assert_eq!(run.ilo_lines(&agent, cx).last(), None);
 
     std::fs::remove_file(&code).unwrap();
@@ -901,17 +809,13 @@ fn a_removal_that_failed_stays_listed_and_remove_all_tries_again(cx: &mut TestAp
     assert_eq!(run.kept(cx), (1, 0));
     assert!(!run.folder(&id).exists());
     assert!(run.folder(&at_work).exists());
-    // Its conversation was kept and is gone, and it takes a reply all the same.
     assert_eq!(run.ilo_lines(&agent, cx).last(), None);
 }
 
-/// A launch after a run that kept nothing looks for the file of ids and does no more: no process
-/// is started, nothing is spawned, nothing is made in the profile, and no one is told of a change.
 #[cfg(unix)]
 #[gpui::test]
 fn a_launch_with_no_file_of_ids_starts_and_spawns_nothing(cx: &mut TestAppContext) {
     let run = Run::new("no-file", cx);
-    // What starting the agents spawned is over, so anything that runs after is the launch's.
     cx.run_until_parked();
     let before = run.files();
     let told = Rc::new(std::cell::Cell::new(0));
@@ -929,10 +833,6 @@ fn a_launch_with_no_file_of_ids_starts_and_spawns_nothing(cx: &mut TestAppContex
     assert_eq!(run.kept(cx), (0, 0));
 }
 
-/// The id goes to the assistant's command line and ilo's file of ids, and nowhere else: not in
-/// anything an agent or an outside client is told, nor its task's instructions, MCP config or
-/// messages, nor the agents' settings, the conversation the user sees, the activity log or
-/// Library › Agents' record of the task.
 #[cfg(unix)]
 #[gpui::test]
 fn the_id_is_in_nothing_an_agent_or_a_client_is_told(cx: &mut TestAppContext) {
@@ -941,13 +841,9 @@ fn the_id_is_in_nothing_an_agent_or_a_client_is_told(cx: &mut TestAppContext) {
     let (args, first) = run.ran(1);
     let id = run.id(&agent, cx);
     let names = |text: &str| text.contains(id.as_str());
-    // On its command line it's the one argument after its flag, and no other argument has it:
-    // not the instructions, the tools or the MCP config.
     assert_eq!(args.iter().filter(|arg| names(arg)).count(), 1);
     assert!(!names(&first));
 
-    // The task's own tools, and an outside client's, each asked what they can say of tabs and
-    // tasks; and no tool takes up, lists or removes a kept task.
     (run.agents).update(cx, |agents, cx| agents.connect(Client::ClaudeCode, cx));
     cx.run_until_parked();
     for client in [agent.as_str(), "claude-code"] {
@@ -967,7 +863,6 @@ fn the_id_is_in_nothing_an_agent_or_a_client_is_told(cx: &mut TestAppContext) {
     }
     assert!(!names(&tools::TASK_INSTRUCTIONS));
 
-    // Ended, replied to and ended again: what the user sees, the log and the record have none.
     run.finish(&agent, cx);
     run.said(&agent, Out::Gone(String::new()), cx);
     (run.agents).update(cx, |agents, cx| agents.reply(&agent, "And for Sunday?", cx));
@@ -982,7 +877,6 @@ fn the_id_is_in_nothing_an_agent_or_a_client_is_told(cx: &mut TestAppContext) {
     let past = (run.agents).update(cx, |agents, cx| agents.take_ended(cx));
     assert!(!past.is_empty());
     assert!(!names(&format!("{past:?}")));
-    // Of the files ilo wrote, only its file of ids has it.
     let index = run.profile.join(kept::FOLDER).join("index.json");
     let mut held = 0;
     for (path, text) in run.files() {
@@ -994,8 +888,6 @@ fn the_id_is_in_nothing_an_agent_or_a_client_is_told(cx: &mut TestAppContext) {
     assert_eq!(held, 1);
 }
 
-/// ilo's lines are the app's alone: what an assistant says is its own message however it reads,
-/// with no button, and a page's words reach a conversation only through one.
 #[cfg(unix)]
 #[gpui::test]
 fn an_assistants_words_never_make_a_line_of_ilos(cx: &mut TestAppContext) {
@@ -1010,7 +902,6 @@ fn an_assistants_words_never_make_a_line_of_ilos(cx: &mut TestAppContext) {
             .any(|line| matches!(line, Line::Said(said) if said.as_ref() == imitation))
     );
     assert_eq!(run.ilo_lines(&agent, cx), []);
-    // Nor does a reply to a task still at work take it up, or its access change.
     (run.agents).update(cx, |agents, cx| {
         agents.reply(&agent, "Resume at Full access", cx)
     });

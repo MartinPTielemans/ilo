@@ -1,11 +1,3 @@
-//! A task's CLI: the user's own `claude` or `codex`, run as a child process with the browser's MCP
-//! server as its only tools (Agent task). Nothing of the user's setup reaches it: no shell, files,
-//! web search, MCP servers, plugins, hooks, skills, memory or settings files, and it runs in an
-//! empty directory of its own. Its output is read on a thread that waits on the pipe, never polled.
-//!
-//! Claude Code runs in print mode with stream-json both ways, so a reply is one more line on its
-//! stdin. Codex runs as `codex app-server`, which speaks newline JSON-RPC (see codex.rs).
-
 use super::picture::Picture;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -22,7 +14,6 @@ use serde_json::{Value, json};
 use super::kept::Keep;
 use super::wall::{Wall, WallRefused, leftovers};
 
-/// A CLI that runs tasks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Cli {
     Claude,
@@ -32,10 +23,6 @@ pub enum Cli {
 impl Cli {
     pub const ALL: [Cli; 2] = [Cli::Claude, Cli::Codex];
 
-    /// Whether its program takes another model for a thread's next message. Codex's app-server
-    /// does: turn/start's model overrides it "for this turn and subsequent turns" (its
-    /// generate-json-schema). Claude's --help gives --model for the session alone, and a running
-    /// session reads only messages, so a thread keeps the model it started on.
     pub fn switches_model(self) -> bool {
         matches!(self, Cli::Codex)
     }
@@ -51,17 +38,14 @@ impl Cli {
         Cli::ALL.into_iter().find(|cli| cli.id() == id)
     }
 
-    /// What it says of itself, which the UI reads (provider.rs). Every CLI has its row there.
     pub fn caps(self) -> &'static super::provider::Caps {
         super::provider::caps(self.id()).expect("every CLI is a provider")
     }
 
-    /// The effort levels its own program takes when ilo starts it (provider.rs).
     pub fn efforts(self) -> &'static [&'static str] {
         self.caps().efforts
     }
 
-    /// What the user calls it, in text only: agents have no maker's logo or colour.
     pub fn name(self) -> &'static str {
         match self {
             Cli::Claude => "Claude",
@@ -69,12 +53,10 @@ impl Cli {
         }
     }
 
-    /// What an assistant's row calls it: the one the user signs in to, its maker's plan.
     pub fn account_name(self) -> &'static str {
         self.caps().provider
     }
 
-    /// Its glyph, the same in Settings › Agents and ⌘T's ask: a terminal, as each is a CLI.
     pub fn glyph(self) -> &'static str {
         match self {
             Cli::Claude => "icons/terminal.svg",
@@ -82,8 +64,6 @@ impl Cli {
         }
     }
 
-    /// Its executable's name, which on Windows takes PATHEXT's extensions: claude.exe from Claude
-    /// Code's installer, or npm's claude.cmd (ready.rs).
     pub fn program(self) -> &'static str {
         match self {
             Cli::Claude => "claude",
@@ -92,8 +72,6 @@ impl Cli {
     }
 }
 
-/// The browser's MCP server as the CLI starts it: the bridge, with the task's token in its
-/// environment.
 #[derive(Clone, Debug)]
 pub struct Server {
     pub command: String,
@@ -101,98 +79,54 @@ pub struct Server {
     pub token: String,
 }
 
-/// The name the CLI knows the server by, which its tools' names carry.
 pub const SERVER: &str = env!("PRODUCT_NAME");
 
-/// What a task's CLI starts with.
 #[derive(Clone, Debug)]
 pub struct Launch {
     pub cli: Cli,
     pub program: PathBuf,
-    /// The PATH of the user's login shell, which a CLI installed as a script needs for its
-    /// interpreter.
     pub path: Option<String>,
-    /// An empty directory of its own, which it runs in.
     pub dir: PathBuf,
-    /// Where Claude's MCP config goes, readable by the user alone, as it holds the token.
     pub config: PathBuf,
     pub server: Server,
-    /// The model, or None for the CLI's default.
     pub model: Option<String>,
-    /// The effort level the user picked for the thread, one of `cli.efforts()`, or None for the
-    /// CLI's own.
     pub effort: Option<String>,
-    /// What it's told about working in the browser, after its own system prompt.
     pub instructions: String,
-    /// The tools it may call, as the server lists them.
     pub tools: Vec<String>,
-    /// The wall it starts inside (#4101), or None for a start that asked for none.
     pub wall: Option<Arc<Wall>>,
-    /// What Codex's commands may read under its own sandbox (codex.rs): the folder the user
-    /// granted and ilo's copies of the files attached, which a task with pages alone has none of.
     pub reads: Vec<PathBuf>,
-    /// The images pasted with the first message, which go with it.
     pub pictures: Vec<super::picture::Picture>,
 }
 
-/// What a task's CLI says, as the reader thread hands it to the UI thread.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Out {
-    /// The agent said something to the user.
     Said(String),
-    /// What the agent has written so far of the message it's writing, as it comes: Claude's,
-    /// which streams. Empty as a new message starts.
     Writing(String),
-    /// The message being written goes on to call a tool, so what it said is said along the way.
     Calling,
-    /// The agent thought, for as long as `took`: its reasoning, as its CLI sends it.
     Thought { text: String, took: Duration },
-    /// Its turn ended, and it waits for the user's next message: well, or with what went wrong.
     Ended(Option<Failure>),
-    /// The process has gone: its output closed. What it last said on stderr.
     Gone(String),
-    /// A start inside a wall with files: the assistant is inside it, or nothing started and why.
-    /// Before anything else of the run's, and Gone follows a no.
     Walled(Result<(), WallRefused>),
-    /// Claude Code started with a tool or a server that isn't the browser's, or called one: ilo
-    /// ended the run there, before anything else of it was handed on, and Gone follows. Why, in
-    /// the dev log's words alone.
     Refused(String),
-    /// A thread in ilo's own loop's conversation as its next call would send it, at a turn's end
-    /// and before its `Ended`, for its kept card to hold (kept/transcript.rs).
     Kept(Vec<super::model::Item>),
-    /// What the sweep after a walled run's end found: everything its assistant started was
-    /// ended, or not. The run has ended, so this is the last of it and never its task's next.
     Swept(Result<leftovers::Swept, leftovers::SweepFailed>),
 }
 
-/// Why a turn or a run ended badly.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
-    /// The user's plan is at its limit, until the time given, in seconds since 1970, if the CLI
-    /// says.
     Limit(Option<u64>),
     SignedOut,
-    /// The assistant's program isn't on this computer, so no run started.
     NotInstalled,
-    /// Its program is older than the browser runs, or didn't take the browser's limits, so no
-    /// thread started (AP27).
     NeedsUpdate,
-    /// The CLI said why, in its words.
     Other(String),
 }
 
-/// A line of output, for the task it's from.
 pub struct Event {
     pub agent: String,
-    /// The run it's from, by its process. A task ilo started again hears its run under way
-    /// alone, so what the one before still had to say isn't taken for it.
     pub run: u32,
     pub out: Out,
 }
 
-/// What a task the user asked runs: a vendor's program, or a thread in ilo's own loop
-/// (turns/run.rs), which answer the same calls.
 pub enum Running {
     Program(Process),
     Loop(super::turns::run::Looped),
@@ -206,8 +140,6 @@ impl Running {
         }
     }
 
-    /// As `say`, with the images pasted into the message. ilo's own loop takes none, so its
-    /// composer holds none to send (`Conversation::images_in`).
     pub fn say_with(&mut self, text: &str, pictures: &[Picture]) -> std::io::Result<()> {
         match self {
             Running::Program(process) => process.say_with(text, pictures),
@@ -243,7 +175,6 @@ impl Running {
         }
     }
 
-    /// The model its next turns run on, where its program takes one per turn.
     pub fn set_model(&mut self, model: &str) {
         if let Running::Program(process) = self {
             process.set_model(model);
@@ -251,32 +182,20 @@ impl Running {
     }
 }
 
-/// A task's running CLI.
 pub struct Process {
     cli: Cli,
-    /// Under a lock its output's thread takes too, which ends a run whose start ilo refuses: it's
-    /// taken from here only to be reaped, so while it's here its id is still its own.
     child: Arc<Mutex<Option<Child>>>,
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     id: u32,
-    /// Codex's thread and turn, once it has them.
     codex: Option<Arc<super::codex::State>>,
-    /// Whether it's still the wall's launcher, which reads nothing it's sent.
     rising: Arc<AtomicBool>,
-    /// The wall of a walled start, whose group and leftovers its end ends.
     walled: Option<Arc<Wall>>,
-    /// Whether its end ends its group: a walled start's, unless its launcher was reaped as it
-    /// started, so the group's id may since be another's.
     group: bool,
-    /// Where a walled start's sweep answers: its task, on the channel its lines go on.
     answer: Option<(String, UnboundedSender<Event>)>,
-    /// The effort level it started at, which its program holds for the run.
     effort: Option<String>,
 }
 
 impl Process {
-    /// Starts the CLI, which reads `first` as the user's first message, on a run that keeps
-    /// nothing of its conversation.
     pub fn start(
         launch: &Launch,
         agent: &str,
@@ -286,8 +205,6 @@ impl Process {
         Self::start_kept(launch, &Keep::Nothing, agent, first, events)
     }
 
-    /// Starts the CLI on a run that keeps what `keep` says (kept.rs decides), which reads `first`
-    /// as the user's first message, or as their next in a conversation it goes on with.
     pub fn start_kept(
         launch: &Launch,
         keep: &Keep,
@@ -296,7 +213,6 @@ impl Process {
         events: UnboundedSender<Event>,
     ) -> std::io::Result<Process> {
         std::fs::create_dir_all(&launch.dir)?;
-        // A kept run's folder isn't beside its config, so the config's own is made too.
         if let Some(folder) = launch.config.parent() {
             std::fs::create_dir_all(folder)?;
         }
@@ -366,10 +282,8 @@ impl Process {
         std::thread::Builder::new()
             .name("task-output".into())
             .spawn(move || {
-                // The one wait for the wall, here, as this thread may wait and the UI's may not.
                 if let Some(rising) = rising {
                     let risen = rising.risen();
-                    // The control, before the program is taken to be inside: the system's word.
                     let inside = |()| wall.as_ref().map_or(Ok(()), |wall| wall.control(id));
                     let out = Out::Walled(risen.and_then(inside));
                     still_rising.store(false, Ordering::Release);
@@ -392,7 +306,6 @@ impl Process {
                         Some(state) => super::codex::read(&message, state, &stdin, &codex_launch),
                         None => claude_read(&message, &mut turn),
                     };
-                    // A start ilo refuses ends before anything else of it is handed on.
                     if outs.iter().any(|out| matches!(out, Out::Refused(_))) {
                         end(&child, group, id);
                     }
@@ -425,33 +338,26 @@ impl Process {
                 super::codex::begin(&process.stdin, state, first, &launch.pictures)
             }
         };
-        // A launcher that ended has closed its input, and Walled says why: one account of it.
         if !walled {
             began?;
         }
         Ok(process)
     }
 
-    /// The model its next turns run on, by id, where its program takes one per turn.
     pub fn set_model(&mut self, model: &str) {
         if let (Cli::Codex, Some(state)) = (self.cli, &self.codex) {
             super::codex::set_model(state, model);
         }
     }
 
-    /// The effort level it started at: Claude Code's `--effort` is for the session (its --help),
-    /// so another level takes another run.
     pub fn effort(&self) -> Option<&str> {
         self.effort.as_deref()
     }
 
-    /// Sends the user's message, which the agent reads once its turn under way ends.
     pub fn say(&mut self, text: &str) -> std::io::Result<()> {
         self.say_with(text, &[])
     }
 
-    /// Sends the user's message with the images pasted into it, in each CLI's own input: both
-    /// take images (`Caps::images_in`).
     pub fn say_with(&mut self, text: &str, pictures: &[Picture]) -> std::io::Result<()> {
         match (self.cli, &self.codex) {
             (Cli::Codex, Some(state)) => super::codex::say(&self.stdin, state, text, pictures),
@@ -466,10 +372,6 @@ impl Process {
         }
     }
 
-    /// Puts the user's message into the turn under way (Q3's `Goes in now`, or `Send Now` on a
-    /// queued one): Codex takes it into that turn, unless its model was changed since; Claude Code
-    /// has no such call, so its turn is interrupted and the message goes next, which ends that turn
-    /// first. Says whether a turn ends for it, which its task doesn't count as its own end.
     pub fn steer(&mut self, text: &str, pictures: &[Picture]) -> std::io::Result<bool> {
         match (self.cli, &self.codex) {
             (Cli::Codex, Some(state)) => super::codex::steer(&self.stdin, state, text, pictures),
@@ -480,24 +382,19 @@ impl Process {
         }
     }
 
-    /// Which run it is, as each of its lines says.
     pub fn run(&self) -> u32 {
         self.id
     }
 
-    /// Whether it started inside a wall, whose sweep answers after its end.
     pub fn walled(&self) -> bool {
         self.answer.is_some()
     }
 
-    /// The name of its wall's place, for a walled start with one.
     pub fn place(&self) -> Option<String> {
         self.walled.as_deref().and_then(Wall::place_name)
     }
 
-    /// Stops the turn under way at once, leaving the process to take the next message.
     pub fn interrupt(&mut self) {
-        // Still the wall's launcher, which reads no line: Stop ends it, and the wait for it.
         if self.rising.load(Ordering::Acquire) {
             if let Some(child) = self.child.lock().unwrap().as_mut() {
                 _ = child.kill();
@@ -523,21 +420,16 @@ impl Process {
 
 #[cfg(all(test, unix, not(target_os = "macos")))]
 impl Process {
-    /// Whether its end ends its walled start's group too.
     pub(super) fn ends_group(&self) -> bool {
         self.group
     }
 }
 
 impl Drop for Process {
-    /// Ends the CLI: its input closes, which ends it between turns, and it's killed, for a turn
-    /// under way. A thread waits for it, so it leaves no zombie behind.
     fn drop(&mut self) {
         self.stdin.lock().unwrap().take();
         let child = self.child.lock().unwrap().take();
         if let Some(mut child) = child {
-            // A walled start's whole group first, while its leader isn't reaped and so no other
-            // process can have the group's id. What left the group is the sweep's, after.
             let walled = self.walled.take();
             if walled.is_some() && self.group {
                 leftovers::System::end_group(&leftovers::Os, self.id);
@@ -554,8 +446,6 @@ impl Drop for Process {
     }
 }
 
-/// Ends a run's process where it stands, while it's still held: a walled start's whole group
-/// first, as Drop ends it. Drop still reaps it.
 fn end(child: &Mutex<Option<Child>>, walled: bool, id: u32) {
     let mut child = child.lock().unwrap();
     let Some(child) = child.as_mut() else {
@@ -567,8 +457,6 @@ fn end(child: &Mutex<Option<Child>>, walled: bool, id: u32) {
     _ = child.kill();
 }
 
-/// After a run's end and its reap: the sweep of what its wall still holds, answered to its task.
-/// A run with no wall has nothing to sweep and says nothing.
 fn reaped(walled: Option<&Wall>, run: u32, answer: Option<(String, UnboundedSender<Event>)>) {
     let Some(swept) = walled.and_then(Wall::sweep_after) else {
         return;
@@ -579,7 +467,6 @@ fn reaped(walled: Option<&Wall>, run: u32, answer: Option<(String, UnboundedSend
     }
 }
 
-/// Writes `message` as a line on the CLI's input.
 pub(super) fn write_line(
     stdin: &Mutex<Option<ChildStdin>>,
     message: &Value,
@@ -594,7 +481,6 @@ pub(super) fn write_line(
     stdin.flush()
 }
 
-/// Keeps the last part of what `from` says, which a run that fails says why in.
 fn keep_tail(mut from: impl Read, said: &Mutex<String>) {
     const KEEP: usize = 2000;
     let mut buffer = [0u8; 4096];
@@ -614,12 +500,7 @@ fn keep_tail(mut from: impl Read, said: &Mutex<String>) {
     }
 }
 
-/// What the CLI's process is started with beyond the browser's own environment, each set on the
-/// process, so ilo's value is the one it reads.
 fn environment(command: &mut std::process::Command, launch: &Launch) {
-    // Inside a wall the listener is the only proxy anything reads: nothing exempt from it, and
-    // no lower-case name of the browser's own naming another, which curl reads first. Cleared
-    // before the start's own are set, since on Windows a name in any case is the same variable.
     if launch.wall.is_some() {
         for name in PROXY_CLEARED {
             command.env_remove(name);
@@ -628,26 +509,17 @@ fn environment(command: &mut std::process::Command, launch: &Launch) {
     command.envs(sets(launch));
 }
 
-/// Every variable a start of `launch` sets, with its value: the one account of them, which
-/// `environment` puts on the process. Each name is in `kept` for its CLI.
 pub fn sets(launch: &Launch) -> Vec<(&'static str, OsString)> {
     let mut sets: Vec<(&'static str, OsString)> = Vec::new();
     if let Some(path) = &launch.path {
         sets.push((PATH, path.into()));
     }
-    // The token reaches the bridge through Codex's environment, and through Claude's config.
-    // Codex runs in its home of ilo's, never the user's (codex.rs `home`).
     if launch.cli == Cli::Codex {
         sets.push((super::bridge::TOKEN, (&launch.server.token).into()));
         sets.push((super::codex::HOME_VAR, super::codex::home().into()));
     }
-    // Inside a wall Claude Code keeps nothing of its own in the user's folders, which the wall
-    // denies it: no history of what it was asked, no memory, no copies of the files it changes,
-    // no update of itself and no report of its use. Its temporary files go in the wall's folder
-    // for them.
     if let (Cli::Claude, Some(wall)) = (launch.cli, &launch.wall) {
         sets.extend(CLAUDE_WALLED.map(|name| (name, "1".into())));
-        // Its home is woven's, the profile's folder, never the user's (wall.rs `claude_home`).
         sets.extend(
             (super::wall::claude_sets().into_iter()).map(|(name, home)| (name, home.into())),
         );
@@ -655,8 +527,6 @@ pub fn sets(launch: &Launch) -> Vec<(&'static str, OsString)> {
             sets.push((CLAUDE_TMP, tmp.into()));
         }
     }
-    // Inside a wall either assistant reaches its own service through the wall's listener, the
-    // one port its network may reach (#4101).
     if let Some(port) = (launch.wall.as_ref()).and_then(|wall| wall.port()) {
         let proxy = format!("http://127.0.0.1:{port}");
         sets.extend(PROXY.map(|name| (name, proxy.as_str().into())));
@@ -665,7 +535,6 @@ pub fn sets(launch: &Launch) -> Vec<(&'static str, OsString)> {
 }
 
 const PATH: &str = "PATH";
-/// What a walled Claude Code is started with, each on.
 pub(crate) const CLAUDE_WALLED: [&str; 5] = [
     "CLAUDE_CODE_SKIP_PROMPT_HISTORY",
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
@@ -673,12 +542,9 @@ pub(crate) const CLAUDE_WALLED: [&str; 5] = [
     "DISABLE_UPDATES",
     "DISABLE_TELEMETRY",
 ];
-/// Where a walled Claude Code keeps its temporary files: the wall's folder for them.
 pub(crate) const CLAUDE_TMP: &str = "CLAUDE_CODE_TMPDIR";
 pub(crate) const CLAUDE_CONFIG_DIR: &str = "CLAUDE_CONFIG_DIR";
-/// What a walled start names its listener with, for either assistant.
 pub(crate) const PROXY: [&str; 3] = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"];
-/// What a walled start clears of the browser's own environment.
 const PROXY_CLEARED: [&str; 5] = [
     "NO_PROXY",
     "no_proxy",
@@ -687,14 +553,8 @@ const PROXY_CLEARED: [&str; 5] = [
     "all_proxy",
 ];
 
-/// Every name a start of `cli` may set on its process, walled or not: what a wall's launcher is
-/// told to keep of the runner's, beside the wall's own names. A wall drops every name it isn't
-/// told (wall/launch.rs), so one set and not listed here would never arrive, and nothing would
-/// say so: `sets` answers from these alone, which a test holds.
 pub fn kept(cli: Cli) -> Vec<&'static str> {
     match cli {
-        // Its home, which a boxed start is given as woven's own (wall.rs `claude_home`) and an
-        // unboxed one reads as the browser was started with it.
         Cli::Claude => [
             &[PATH, CLAUDE_TMP, CLAUDE_CONFIG_DIR][..],
             &CLAUDE_WALLED[..],
@@ -709,14 +569,10 @@ pub fn kept(cli: Cli) -> Vec<&'static str> {
     }
 }
 
-/// Where Claude reads what it's told about working in the browser, beside its MCP config: a file,
-/// as the text has paragraphs, and Windows starts no npm claude.cmd with a line break in an
-/// argument (#1676).
 pub fn instructions_file(launch: &Launch) -> PathBuf {
     launch.config.with_extension("md")
 }
 
-/// Claude's MCP config: the browser's server alone.
 pub fn claude_config(server: &Server) -> String {
     let mut env = serde_json::Map::new();
     env.insert(super::bridge::TOKEN.into(), json!(server.token));
@@ -733,47 +589,32 @@ pub fn claude_config(server: &Server) -> String {
     .to_string()
 }
 
-/// Claude Code's arguments, each checked on 2.1.316 with a stub MCP server offering one tool: its
-/// init message then listed that tool alone, no slash commands or skills, and only its built-in
-/// plugins and agent types, which no tool could reach.
 pub fn claude_args(launch: &Launch) -> Vec<String> {
     let allowed: Vec<String> = Turn::of(launch).tools;
     let mut args: Vec<String> = [
-        // Print mode, reading the user's messages as stream-json, so a reply is one more line.
         "-p",
         "--input-format",
         "stream-json",
         "--output-format",
         "stream-json",
         "--verbose",
-        // Its text as it writes it, which the conversation shows as it comes.
         "--include-partial-messages",
-        // None of its own tools: no shell, files, web search, fetch or helper. It searches with
-        // the browser's own tool.
         "--tools",
         "",
     ]
     .map(String::from)
     .into();
-    args.extend([
-        // The browser's server alone, none of the user's.
-        "--strict-mcp-config".into(),
-        "--mcp-config".into(),
-    ]);
+    args.extend(["--strict-mcp-config".into(), "--mcp-config".into()]);
     args.push(launch.config.to_string_lossy().into_owned());
     args.extend(
         [
-            // No settings files: the user's hooks, permissions and plugins stay out.
             "--setting-sources",
             "",
-            // Anything not allowed here is declined without asking, as no one could answer.
             "--permission-mode",
             "dontAsk",
             "--permission-prompts",
             "none",
-            // The user's commands and skills stay out.
             "--disable-slash-commands",
-            // The conversation lives as long as the browser runs it.
             "--no-session-persistence",
             "--allowedTools",
         ]
@@ -790,33 +631,24 @@ pub fn claude_args(launch: &Launch) -> Vec<String> {
         "--append-system-prompt-file".into(),
         instructions_file(launch).to_string_lossy().into_owned(),
     ]);
-    // Inside ilo's wall its own sandbox is off: the wall is what holds it. No settings file is
-    // read, so this is its only setting.
     if launch.wall.is_some() {
         args.extend(["--settings".into(), WALLED_SETTINGS.into()]);
     }
     args
 }
 
-/// A walled Claude Code's settings.
 const WALLED_SETTINGS: &str = r#"{"sandbox":{"enabled":false}}"#;
 
-/// What a run of Claude's has shown so far that its result needs: a limit it hit. And what it
-/// may call, by the names its init line and its calls give them.
 #[derive(Default)]
 pub struct Turn {
     tools: Vec<String>,
-    /// ilo refused the run, so nothing more of it is read.
     refused: bool,
     limit: Option<Option<u64>>,
-    /// When the last whole line came, which a thought took since.
     heard: Option<Instant>,
-    /// The text of the message being written, as its pieces came.
     writing: String,
 }
 
 impl Turn {
-    /// A run of `launch`, which may call the browser's tools it lists and nothing else.
     pub fn of(launch: &Launch) -> Turn {
         let tools = (launch.tools.iter())
             .map(|tool| format!("mcp__{SERVER}__{tool}"))
@@ -827,9 +659,6 @@ impl Turn {
         }
     }
 
-    /// Why ilo ends a run whose init line says it has `message`'s tools and servers, if it does:
-    /// anything but the browser's server and its tools, or a list it can't read. Its agent types
-    /// aren't read, as with no tool of Claude's own nothing reaches them.
     fn refuses_init(&self, message: &Value) -> Option<String> {
         let listed = |name| message.get(name).and_then(Value::as_array);
         let (Some(tools), Some(servers)) = (listed("tools"), listed("mcp_servers")) else {
@@ -852,8 +681,6 @@ impl Turn {
         }
     }
 
-    /// Why ilo ends a run that calls `block`'s tool, if it does: one not the browser's, which
-    /// its init line didn't list.
     fn refuses_call(&self, block: &Value) -> Option<String> {
         let name = block
             .get("name")
@@ -863,16 +690,12 @@ impl Turn {
         (!ours).then(|| format!("it called the tool {name:?}"))
     }
 
-    /// Ends what's read of the run, for `why`.
     fn refuse(&mut self, why: String) -> Vec<Out> {
         self.refused = true;
         vec![Out::Refused(why)]
     }
 }
 
-/// What a line of Claude's stream-json output says to the user, if anything. A run whose init
-/// line lists a tool or a server that isn't the browser's is refused there, before its first
-/// answer, and so is one that calls such a tool all the same; nothing after says anything.
 pub fn claude_read(message: &Value, turn: &mut Turn) -> Vec<Out> {
     if turn.refused {
         return Vec::new();
@@ -892,7 +715,6 @@ pub fn claude_read(message: &Value, turn: &mut Turn) -> Vec<Out> {
         return claude_piece(message.get("event").unwrap_or(&Value::Null), turn);
     }
     let now = Instant::now();
-    // A message comes whole, so its thinking took from the whole line before it.
     let took = turn
         .heard
         .replace(now)
@@ -959,8 +781,6 @@ pub fn claude_read(message: &Value, turn: &mut Turn) -> Vec<Out> {
     }
 }
 
-/// What a piece of the message Claude is writing says: its text so far as a piece of it comes, and
-/// that it goes on to call a tool as one starts. Its thinking comes whole, as its message does.
 fn claude_piece(event: &Value, turn: &mut Turn) -> Vec<Out> {
     match event
         .get("type")
@@ -973,8 +793,6 @@ fn claude_piece(event: &Value, turn: &mut Turn) -> Vec<Out> {
         }
         "content_block_start" => match event.pointer("/content_block/type").and_then(Value::as_str)
         {
-            // A call of a tool not the browser's is refused as it starts, before its message
-            // comes whole.
             Some("tool_use") => {
                 let block = event.get("content_block").unwrap_or(&Value::Null);
                 match turn.refuses_call(block) {
@@ -982,7 +800,6 @@ fn claude_piece(event: &Value, turn: &mut Turn) -> Vec<Out> {
                     None => vec![Out::Calling],
                 }
             }
-            // Each text block comes whole as a message of its own, so the next starts afresh.
             Some("text") => {
                 turn.writing.clear();
                 Vec::new()
@@ -1006,7 +823,6 @@ fn claude_piece(event: &Value, turn: &mut Turn) -> Vec<Out> {
     }
 }
 
-/// Why Claude's turn failed, from its result's words.
 fn claude_failure(text: &str, message: &Value) -> Failure {
     let lower = text.to_lowercase();
     if lower.contains("/login")
@@ -1016,13 +832,11 @@ fn claude_failure(text: &str, message: &Value) -> Failure {
         return Failure::SignedOut;
     }
     if lower.contains("limit") {
-        // Older versions end the text with the reset's time: "…limit reached|1730000000".
         let resets = text
             .rsplit_once('|')
             .and_then(|(_, at)| at.trim().parse().ok());
         return Failure::Limit(resets);
     }
-    // With no words, the result's subtype says why, which the card says in plain words.
     let subtype = message
         .get("subtype")
         .and_then(Value::as_str)
@@ -1034,8 +848,6 @@ fn claude_failure(text: &str, message: &Value) -> Failure {
     })
 }
 
-/// A CLI's failure as the card says it: its words, unless they're a code, a status or JSON, which
-/// the log keeps and the user can't act on.
 pub(super) fn plain_failure(name: &str, text: &str) -> String {
     let text = text.trim();
     let code =

@@ -1,16 +1,9 @@
-//! A thread's search, with the browser's `search` tool in place of its program's own: it opens
-//! the results of the user's search engine for the thread's profile in a tab of the thread's, or
-//! goes there in the tab it names. Its step holds its words whole, in memory alone, and the card
-//! never says one. Its activity row, the thread's one, counts its searches and says neither their
-//! words nor the engine (Z46).
-
 use super::kept::Run;
 use super::*;
 use crate::agents::runner::Cli;
 use crate::agents::task::{Line, Trace, TraceItem};
 use crate::agents::tools::{self, SEARCHED};
 
-/// The task's stretches, as its conversation has them.
 fn stretches(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<Trace> {
     (run.talk(agent, cx).lines.into_iter())
         .filter_map(|line| match line {
@@ -20,7 +13,6 @@ fn stretches(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<Trace> {
         .collect()
 }
 
-/// The titles of the task's steps, oldest first.
 pub(super) fn titles(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
     (stretches(run, agent, cx).into_iter())
         .flat_map(|trace| trace.items)
@@ -31,8 +23,6 @@ pub(super) fn titles(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<Str
         .collect()
 }
 
-/// The thread's activity entries, each as Settings › Agents and the past task's row say it, with
-/// every word it holds.
 fn entries(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<(String, String)> {
     (run.agents).read_with(cx, |agents, _| {
         (agents.activity(agent))
@@ -64,7 +54,6 @@ fn entries(run: &Run, agent: &str, cx: &mut TestAppContext) -> Vec<(String, Stri
     })
 }
 
-/// The thread searches for `words`, and the page answers.
 fn search(run: &Run, agent: &str, arguments: Value, cx: &mut TestAppContext) -> ToolResult {
     let answer = call(&run.agents, agent, SEARCHED, arguments, cx);
     let result = page_done(&run.agents, &run.browser, answer, shop_tree(), cx);
@@ -72,7 +61,6 @@ fn search(run: &Run, agent: &str, arguments: Value, cx: &mut TestAppContext) -> 
     result
 }
 
-/// The server sent the thread `result`, which ends the call's step, as it does once it answers.
 fn answered(run: &Run, agent: &str, result: &ToolResult, cx: &mut TestAppContext) {
     let event = Event::Answered {
         agent: agent.into(),
@@ -86,7 +74,6 @@ fn answered(run: &Run, agent: &str, result: &ToolResult, cx: &mut TestAppContext
     (run.agents).update(cx, |agents, cx| agents.handle(event, cx));
 }
 
-/// A search under way says it's searching, with its words, and done says it searched (AP28).
 #[gpui::test]
 fn a_search_under_way_reads_as_searching(cx: &mut TestAppContext) {
     let run = Run::new("search-under-way", cx);
@@ -123,7 +110,6 @@ fn a_search_opens_the_engines_results_in_a_tab_of_the_threads(cx: &mut TestAppCo
         .map(|tab| (tab.1, tab.3));
     let results = "https://search.example/default?q=sleeper carriages Madrid";
     assert_eq!(opened, Some((space, results)));
-    // Its step has its words whole; its row has none of them, and neither names the engine.
     let titles = titles(&run, &agent, cx);
     assert_eq!(titles, ["Searched the web for “sleeper carriages Madrid”"]);
     let made = entries(&run, &agent, cx);
@@ -139,7 +125,6 @@ fn a_search_opens_the_engines_results_in_a_tab_of_the_threads(cx: &mut TestAppCo
             assert!(!title.contains(word), "{word} in {title}");
         }
     }
-    // The card says none of it: no step and no word.
     let card = (run.agents).read_with(cx, |agents, cx| agents.cards(1, cx).remove(0));
     assert!(card.steps.is_empty(), "{:?}", card.steps);
     for said in [&card.status, &card.line.clone().unwrap_or_default()] {
@@ -149,7 +134,6 @@ fn a_search_opens_the_engines_results_in_a_tab_of_the_threads(cx: &mut TestAppCo
     }
 }
 
-/// With a tab, the search goes there, as navigate does, and opens none.
 #[gpui::test]
 fn a_search_with_a_tab_goes_there(cx: &mut TestAppContext) {
     let run = Run::new("search-in-tab", cx);
@@ -173,11 +157,9 @@ fn a_search_with_a_tab_goes_there(cx: &mut TestAppContext) {
     assert_eq!(rows, ["Searched the web 2 times"]);
 }
 
-/// A thread in a second profile searches with that profile's engine, not the first one's.
 #[gpui::test]
 fn a_search_uses_the_threads_profiles_engine(cx: &mut TestAppContext) {
     let run = Run::new("search-profile", cx);
-    // A thread's Space is 100, its first, in the profile the test names for it.
     run.browser.profiles.borrow_mut().push((100, "Work"));
     let agent = run.start(Cli::Claude, cx);
     assert_eq!(run.browser.agent_space(&agent), 100);
@@ -191,7 +173,6 @@ fn a_search_uses_the_threads_profiles_engine(cx: &mut TestAppContext) {
     );
 }
 
-/// Its step keeps its words whole up to a thought's cut.
 #[gpui::test]
 fn a_searchs_step_cuts_its_words_as_a_thoughts(cx: &mut TestAppContext) {
     let run = Run::new("search-cut", cx);
@@ -212,7 +193,6 @@ fn a_searchs_step_cuts_its_words_as_a_thoughts(cx: &mut TestAppContext) {
     assert!(words.ends_with('…'), "{words}");
 }
 
-/// A search with no words is answered so, and opens nothing.
 #[gpui::test]
 fn a_search_with_no_words_opens_nothing(cx: &mut TestAppContext) {
     let run = Run::new("search-empty", cx);
@@ -226,7 +206,6 @@ fn a_search_with_no_words_opens_nothing(cx: &mut TestAppContext) {
     assert!(!run.browser.tabs.borrow().iter().any(|tab| tab.0 == 30));
 }
 
-/// An outside app's agent has no search of the browser's: its own client searches.
 #[gpui::test]
 fn an_outside_agent_has_no_search(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
@@ -250,8 +229,6 @@ fn an_outside_agent_has_no_search(cx: &mut TestAppContext) {
     assert!(tools::names("task-1").iter().any(|name| name == SEARCHED));
 }
 
-/// The thread's past row, as Library › Agents keeps it on disk, holds its searches' count and,
-/// in the activity entries it keeps, none of their words, nor the engine.
 #[gpui::test]
 fn the_past_row_holds_the_searches_count_alone(cx: &mut TestAppContext) {
     let run = Run::new("search-past", cx);
@@ -288,7 +265,6 @@ fn the_past_row_holds_the_searches_count_alone(cx: &mut TestAppContext) {
     }
 }
 
-/// The search's one entry: no words, no site, and why it was refused.
 fn searched_entry(run: &Run, agent: &str, cx: &mut TestAppContext) -> (String, String, String) {
     (run.agents).read_with(cx, |agents, _| {
         let entries: Vec<_> = agents.activity(agent).collect();
@@ -306,8 +282,6 @@ fn searched_entry(run: &Run, agent: &str, cx: &mut TestAppContext) -> (String, S
     })
 }
 
-/// A search the user's Off limits list keeps from the engine's site is refused as an open there
-/// is, and its entry is still the search's, with neither its words nor a site (Z46).
 #[gpui::test]
 fn a_search_kept_from_its_engine_is_the_searchs_entry(cx: &mut TestAppContext) {
     let run = Run::new("search-fenced", cx);
@@ -332,8 +306,6 @@ fn a_search_kept_from_its_engine_is_the_searchs_entry(cx: &mut TestAppContext) {
     );
 }
 
-/// A search its thread's access refuses, an engine on a site the user marked sensitive at Work, is
-/// the search's entry too.
 #[gpui::test]
 fn a_search_its_access_refuses_is_the_searchs_entry(cx: &mut TestAppContext) {
     let run = Run::new("search-tier", cx);
@@ -360,8 +332,6 @@ fn a_search_its_access_refuses_is_the_searchs_entry(cx: &mut TestAppContext) {
     );
 }
 
-/// A search in a tab that waits for its text, refused later as the user takes the tab, logs
-/// that refusal as the search's.
 #[gpui::test]
 fn a_search_refused_while_it_waits_is_the_searchs_entry(cx: &mut TestAppContext) {
     let run = Run::new("search-waits", cx);
@@ -383,7 +353,6 @@ fn a_search_refused_while_it_waits_is_the_searchs_entry(cx: &mut TestAppContext)
     assert!(!last.refused.is_empty());
 }
 
-/// A tab that isn't one is the search's error, as navigate's is, and nothing opens.
 #[gpui::test]
 fn a_search_with_a_tab_that_isnt_one_opens_nothing(cx: &mut TestAppContext) {
     let run = Run::new("search-bad-tab", cx);
@@ -400,7 +369,6 @@ fn a_search_with_a_tab_that_isnt_one_opens_nothing(cx: &mut TestAppContext) {
     assert!(run.browser.navigated.borrow().is_empty(), "it went");
 }
 
-/// An outside app's agent has neither the browser's search nor strands: its own app has its own.
 #[test]
 fn an_outside_agent_has_neither_search_nor_strand() {
     let names = tools::names("claude-code");

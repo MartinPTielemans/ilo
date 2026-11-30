@@ -1,29 +1,5 @@
 # check.sh runs this at 120.
-# ⌘F opens the find bar over the page with the keyboard, and what's typed right after it lands
-# there. Typing finds in the page, with "n/m", once Japanese input has committed, and escape while
-# it composes cancels the composition and leaves the bar open. Return, shift-return, ⌘G and ⇧⌘G and
-# the bar's arrows go through the matches, from the bar and from the page. A text the page doesn't have shows NOT FOUND. A click
-# on the page leaves the bar open, and the bar keeps its place through a resize and full screen.
-# Each tab has its own find, which a new tab starts from the text found last; escape and the bar's
-# close button close it and give its page the keyboard, though the sidebar had it before ⌘F, and
-# so does another page. ⌘J from the page and Edit › Find › Jump to
-# Selection scroll the page back to the match a find left selected. ⌘0 and ⌘- from the page and the
-# View menu's Zoom In zoom the page, and the zoom HUD shows the percent under the find bar for a
-# moment, and goes at once when another tab shows. ⌥⌘I from the page docks DevTools in the card,
-# filling it, with the page on its left, through a resize, and F12 closes them and gives the page
-# the keyboard. View › Developer's JavaScript Console opens them, where ⌘A, ⌘C and ⌘V are the
-# console's, a tab without them shows its page across the card, and View Source opens the page's
-# source in a tab under it. Help › Troubleshooting's Open Task Manager opens Chrome's, with the
-# keyboard, and ⌘W there closes it, not the tab. Its Record a Trace records until the toast's Stop,
-# which shows while it records, and the command bar offers to stop it meanwhile; Stop saves
-# Chromium's trace where the save panel picks. On Windows that's a Save As of the browser window's,
-# which closing the window cancels as it quits.
-# Undocked, after a relaunch, ⌥⌘J opens DevTools in a window of Chrome's, where ⌘C copies
-# the console's text to the run's own pasteboard and ⌘V pastes it, and ⌥⌘I from the page brings
-# them to the front.
 
-# Find in page, and zoom. The test page has three apples and one 日本語, and "far" well below
-# them, and puts its zoom and how far it's scrolled in its title as they change.
 page='data:text/html;charset=utf-8,<title>loading</title>
 <p style="font:24px system-ui">apple banana apple cherry apple 日本語</p>
 <p style="font:24px system-ui;margin-top:3000px">far</p>
@@ -52,20 +28,13 @@ if [ "$active" != 1 ]; then
   echo "skip: find in page. Browser wasn't the active app, so the page ignored the click."
   exit 0
 fi
-# The find bar, a window of GPUI's over the browser window, has the keyboard.
 in_find_bar() {
   [ "$key" = GPUIPanel ] && [ "$focus" = GPUIView ] ||
     fail "$1: the keyboard is in $key, on $focus"
 }
-# Waits for tab $1's find to be $2, as the core reports it: "closed", or "open", the selected
-# match, "of", how many there are and the text.
 expect_find() {
   expect "^browser: find $1 $2\$" "$3: $(grep "^browser: find $1 " "$log" | tail -1)"
 }
-# The find bar is 300 points wide and 32 high, one of the windows over the page, which in full
-# screen can also be its toast. It's twice the card's inset from the window's top right corner
-# (find_bar.rs), and the page's right edge is the card's inset from the window's. Sets $content to
-# the window's width.
 check_find_bar() {
   send layout
   children=$(sed -n "/^browser: drive $step: /,\$p" "$log" |
@@ -82,10 +51,6 @@ check_find_bar() {
   esac
 }
 
-# On X11 through sway's Xwayland the find bar can't keep the X focus, which wlroots' window
-# manager sends back to the browser window (#1646), so its steps, and the zoom HUD's under it, are
-# skipped there, and the tabs they leave are made from the command bar: the second tab at
-# one.html, and the first gone to two.html.
 if sway_xwayland; then
   echo "skip: the find bar's keys, its matches and the zoom HUD under it: sway's Xwayland" \
     "sends child windows' X focus back (#1646)"
@@ -103,14 +68,7 @@ if sway_xwayland; then
   send key return
   expect "^browser: loaded [0-9]* http://localhost:$port/two.html\$" "the first tab didn't load two.html"
 else
-  # What's typed right after ⌘F, with no wait, lands in the bar, though the page has ⌘F first: the
-  # app holds the keys that come before the bar has the keyboard, and the bar can have it before the
-  # first one comes, when there are none to hold (#905). All of it in the bar, which finds it, is
-  # none of it in the page. On the Mac nothing that forks, such as uname, comes between ⌘F and the
-  # keys, as the driver starts a command as its line comes.
   post key f cmd
-  # The app can handle ⌘F before the driver reads the next line, so its lines are looked for from
-  # ⌘F's step.
   shortcut=$step
   send type apple
   expect '^browser: command find via page$' "⌘F with the page focused didn't reach the UI" "$shortcut"
@@ -129,10 +87,6 @@ else
   check_find_bar "after ⌘F"
   ../tools/window-screenshot.sh "$pid" "$out/find.png" || fail "no window to capture"
 
-  # The pointer resting on next names it and its key in the tooltip, hung off its glyph as the
-  # header's buttons' are, and the click on it ends the tooltip. The bar is 16 down, twice the
-  # card's inset of 8, and the button 2 under its top and 28 tall, so its middle is at 32 and the
-  # tooltip's top 7 under that, at 39.
   send move $((content - 320 + 252)) 32
   next_keys=⌘G
   [ "$(uname)" = Darwin ] || next_keys=Ctrl+G
@@ -142,14 +96,12 @@ else
   expect '^browser: tooltip window shown$' "the find bar's next's tooltip didn't fade in"
   ../tools/window-screenshot.sh "$pid" "$out/find-tooltip.png" || fail "no window to capture"
 
-  # The bar's next and previous go through the matches. Arc's are 28 pt at 212 and 238 in the bar.
   send click $((content - 320 + 252)) 32
   expect '^browser: tooltip hidden$' "a click on the find bar's next didn't end its tooltip"
   expect_find "$first" "open 2 of 3 apple" \
     "a click on the find bar's next didn't go to the next match"
   send click $((content - 320 + 226)) 36
   expect_find "$first" "open 1 of 3 apple" "a click on the find bar's previous didn't go back a match"
-  # A text the page doesn't have shows NOT FOUND in place of the count and the arrows.
   send type z
   expect '^browser: find bar drew "applez" NOT FOUND$' \
     "a text the page doesn't have didn't show NOT FOUND"
@@ -157,9 +109,6 @@ else
   send key backspace
   expect_find "$first" "open [1-3] of 3 apple" "the find didn't find the text again"
 
-  # A click on the page after those on the bar's arrows takes the keyboard and leaves the bar open.
-  # What's typed then goes to the page, as does the ⌘G after it, which goes on from the page with
-  # the bar's text as it was: under Openbox the arrows' clicks once left the keys in the bar (#2684).
   send click $page_point
   in_browser RenderWidgetHostViewCocoa "after a click on the page under the find bar"
   send type x
@@ -172,7 +121,6 @@ else
     fail "x typed with the page focused went to the find bar"
   grep -q '^browser: find bar hidden$' "$log" && fail "a click on the page closed the find bar"
 
-  # ⌘F gives the open bar the keyboard. Japanese input composes in it, and it finds once committed.
   send key f cmd
   expect '^browser: find bar drew "apple" ' "⌘F with the bar open didn't keep its text"
   send state
@@ -188,8 +136,6 @@ else
   expect_find "$first" "open 1 of 1 日本語" "the find bar didn't find the committed text"
   grep -q '^browser: find [0-9]* open [0-9-]* of [0-9-]* n' "$log" &&
     fail "the find bar searched for the composition"
-  # Escape while a composition is open is the composition's: it cancels it and leaves the bar open,
-  # still finding what was committed, and the next Escape closes the bar (#4108).
   send ime on
   send type nihongo
   [ "$marked" != none ] || fail "the find bar didn't take the second composition"
@@ -201,25 +147,20 @@ else
   send key escape
   expect_find "$first" "closed" "escape after the composition didn't close the find"
   expect '^browser: find bar hidden$' "escape after the composition didn't hide the find bar"
-  # Open again from the page, as it was, on its match.
   send key f cmd
   expect '^browser: find bar drew "日本語" 0/1$' "⌘F didn't open the find again with its text"
   send key return
   expect_find "$first" "open 1 of 1 日本語" "return didn't go to the match again"
 
-  # A resize and full screen keep the bar by the window's top right corner.
   send resize 1000 700
   check_find_bar "after a resize"
   send fullscreen
   expect '^browser: window entered full screen$' "the window didn't go full screen"
-  # Captured first, so a bar out of place shows where it went.
   ../tools/window-screenshot.sh "$pid" "$out/find-fullscreen.png" || fail "no window to capture"
   check_find_bar "in full screen"
   send fullscreen
   expect '^browser: window left full screen$' "the window didn't leave full screen"
 
-  # Each tab has its own find. A new tab's starts from the text found last, and switching tabs shows
-  # each one's in the bar, or none.
   send key t cmd
   expect '^browser: command bar shown$' "⌘T in the find bar didn't open the command bar"
   send type "http://localhost:$port/one.html"
@@ -234,7 +175,6 @@ else
   send key 2 cmd
   expect "^browser: selected $first" "⌘2 in the find bar didn't show the first tab"
   expect '^browser: find bar drew "日本語" 1/1$' "the first tab didn't show its own find"
-  # Escape closes the tab's find and gives the keyboard back to its page.
   send key escape
   expect_find "$first" "closed" "escape didn't close the find"
   expect '^browser: find bar hidden$' "escape didn't hide the find bar"
@@ -249,18 +189,14 @@ else
   [ "$key" = BrowserCoreNSWindow ] || fail "switching to a tab with its find open moved the keyboard to $key"
   send key 2 cmd
   expect '^browser: find bar hidden$' "the first tab, its find closed, showed the find bar"
-  # ⌘F opens it again with the tab's last text, highlighting its match without selecting it.
   send key f cmd
   expect '^browser: find bar drew "日本語" 0/1$' "⌘F didn't open the find with the tab's last text"
-  # The bar's close button closes it too, and gives the page the keyboard.
   check_find_bar "before its close button"
   send click $((content - 320 + 284)) 36
   expect_find "$first" "closed" "a click on the find bar's close button didn't close the find"
   expect '^browser: find bar hidden$' "a click on the find bar's close button didn't hide it"
   send state
   in_browser RenderWidgetHostViewCocoa "after a click on the find bar's close button"
-  # Escape gives the page the keyboard too when the UI had it before ⌘F, as Chrome's and Arc's do
-  # (#4489).
   send click $sidebar_point
   send key f cmd
   expect '^browser: command find via ui$' "⌘F with the sidebar focused didn't reach the UI"
@@ -274,9 +210,6 @@ else
   send key f cmd
   expect '^browser: find bar shown$' "⌘F after the close button didn't open the find bar again"
 
-  # ⌘J from the page and Edit › Find › Jump to Selection scroll the page back to the match a find
-  # left selected. ⌘↑ is the page's own, to its top, and off the Mac that's Home. It ends there, where
-  # zooming doesn't scroll it.
   top="key up cmd"
   [ "$(uname)" = Darwin ] || top="key home"
   for _ in 1 2 3; do send key backspace; done
@@ -298,15 +231,10 @@ else
   send key f cmd
   expect '^browser: find bar shown$' "⌘F didn't open the find bar again"
 
-  # ⌘0 and ⌘- from the page and the View menu's Zoom In zoom it, for its site, which the profile
-  # keeps, so ⌘0 first. The HUD shows the zoom over the card's top right, 8 points under the find
-  # bar, its pill 16 inside its window, which leaves room for the shadow. A tab shown in its place
-  # takes it at once.
   send click $page_point
   send key 0 cmd
   expect '^browser: command actual-size via page$' "⌘0 with the page focused didn't reach the UI"
   expect "^browser: zoom $first 100%\$" "⌘0 didn't zoom the page to 100 %"
-  # The page may have loaded zoomed, by a failed run, so it takes its baseline from a click at 100 %.
   send click $page_point
   send key - cmd
   expect '^browser: command zoom-out via page$' "⌘- with the page focused didn't reach the UI"
@@ -314,9 +242,6 @@ else
   expect '^browser: title [0-9]* zoom 90$' "⌘- didn't zoom the page out"
   expect '^browser: zoom hud shown$' "⌘- didn't show the zoom HUD"
   send layout
-  # The HUD's window reaches 40 past its pill on every side, for the popover level's shadow, so the
-  # pill's right edge is the find bar's, its window 138 left of that, its top 8 under the bar's
-  # foot.
   hud=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout child .* 178x122$' |
     sed 's/^browser: layout child //')
   bar=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout child .* 300x32$' |
@@ -331,8 +256,6 @@ else
   expect '^browser: title [0-9]* zoom 110$' "the View menu's Zoom In didn't zoom the page in"
   send key 1 cmd
   expect "^browser: selected $second" "⌘1 didn't show the second tab"
-  # It shrinks out over 70 ms, as Arc's does on a tab switch, so it's gone well before its 5 s are up,
-  # which would take it anyway.
   hud_gone() { sed -n "/^browser: drive $step: /,\$p" "$log" | grep -q '^browser: zoom hud hidden$'; }
   for _ in $(seq 20); do hud_gone && break; sleep 0.1; done
   hud_gone || fail "the zoom HUD stayed over the tab shown in place of the one zoomed"
@@ -342,7 +265,6 @@ else
   expect '^browser: title [0-9]* zoom 100$' "⌘0 didn't zoom the page back to 100 %"
   expect '^browser: zoom hud hidden$' "the zoom HUD didn't go after a moment"
 
-  # Another page closes it.
   send key l cmd
   expect '^browser: command bar shown$' "⌘L in the find bar didn't open the command bar"
   send type "http://localhost:$port/two.html"
@@ -352,13 +274,6 @@ else
   expect "^browser: loaded [0-9]* http://localhost:$port/two.html\$" "the first tab didn't load two.html"
 fi
 
-# DevTools dock in the card on the right. They fill the page's frame, and the page keeps the rest
-# of it, from the frame's left, through a resize. Each tab has its own. Sets $views to the frames
-# of the views shown, DevTools' first, once there are $1 of them. DevTools fill the frame at once,
-# and the page moves aside once they've loaded, as in Arc, so with two it waits for that too.
-# Windows' driver lists the pages the UI lays out, and DevTools are an aura window in the same
-# Chromium window as the page, which Windows doesn't see, so there it doesn't check the views;
-# devtools.png shows them. Linux's driver lists docked DevTools too (drive.rs).
 sees_devtools=1
 if [ "$(uname)" != Darwin ] && [ "$(uname)" != Linux ]; then
   sees_devtools=
@@ -376,8 +291,6 @@ await_views() {
   done
   fail "$2: the window shows $(echo "$views" | wc -l | tr -d ' ') page views, not $1"
 }
-# DevTools fill the card, which is 228 from the left and 8 from the other edges, and the page
-# keeps its left part.
 check_docked() {
   [ -n "$sees_devtools" ] || return 0
   content=$(echo "$layout" | sed 's/^browser: layout content \([0-9]*x[0-9]*\),.*/\1/')
@@ -401,7 +314,6 @@ check_docked "after ⌥⌘I"
 send resize 1100 700
 await_views 2 "after a resize"
 check_docked "after a resize"
-# F12 closes them, as Dia's and Chrome's does, and the page has the keyboard.
 send key f12
 expect '^browser: command devtools via page$' "F12 with the page focused didn't reach the UI"
 await_views 1 "after F12"
@@ -411,14 +323,6 @@ send menu "JavaScript Console"
 expect '^browser: command javascript-console via ui$' \
   "the View menu's JavaScript Console didn't reach the UI"
 await_views 2 "after JavaScript Console"
-# In DevTools' console, ⌘A, ⌘C and ⌘V are the console's: ⌘C copies its text to the run's own
-# pasteboard, and ⌘V pastes it, which a second copy reads. The console copies once its renderer has
-# the keys, after the driver's done with them, so a read straight after ⌘C can come before the
-# copy, and each copy is tried until the pasteboard holds it; the first is also tried until the
-# console's prompt has the keyboard, once DevTools have loaded. On a new profile Chromium's guard
-# against pasted scams refuses the first paste until "allow pasting" is entered as a line of its
-# own; where it's off already, ↩ runs those words as a script that fails, and the paste reads the
-# same. $1 says where DevTools are, docked or undocked.
 console_keys() {
   local word=$1-copy
   console_copies "$word" || fail "⌘C in $1 DevTools didn't copy the console's text"
@@ -426,9 +330,6 @@ console_keys() {
   console_copies "allow pasting" ||
     fail "⌘C in $1 DevTools didn't copy \"allow pasting\" typed in the console"
   send key return
-  # ↩ runs the line only once the console has checked it's whole, which can be after keys typed
-  # next, and the line it runs and clears takes them with it (#3907). So nothing is typed until a
-  # copy shows the prompt has let go of the line.
   console_ran || {
     ../tools/window-screenshot.sh "$pid" "$out/devtools-$1-enter.png" all || true
     fail "↩ in $1 DevTools didn't run \"allow pasting\": the console's prompt still held it,"\
@@ -446,8 +347,6 @@ console_keys() {
   ../tools/window-screenshot.sh "$pid" "$out/devtools-$1-paste.png" all || true
   fail "⌘V in $1 DevTools didn't paste in the console, see $out/devtools-$1-paste.png"
 }
-# Types $1 in the console's prompt in place of what it holds, until a copy of it is on the
-# pasteboard.
 console_copies() {
   for _ in $(seq 50); do
     send key a cmd
@@ -458,8 +357,6 @@ console_copies() {
   done
   return 1
 }
-# The console has run or taken the line "allow pasting", which a copy put on the pasteboard
-# before ↩: a copy of its prompt no longer holds it.
 console_ran() {
   for _ in $(seq 50); do
     send key a cmd
@@ -468,9 +365,6 @@ console_ran() {
   done
   return 1
 }
-# The run's pasteboard holds $1, as the driver reads GPUI's. On Wayland a client hears of the
-# selection only while it has the keyboard, which DevTools' page has here. So there GPUI's reads
-# nothing, and the session's clipboard is read instead (#1575).
 holds() {
   if [ "$(uname)" = Linux ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
     clipboard_holds "$1"
@@ -481,7 +375,6 @@ holds() {
 }
 keys=$((step + 1))
 console_keys docked
-# A command logs "command <name> via <where>"; the command bar's own lines aren't commands.
 sed -n "/^browser: drive $keys: /,\$p" "$log" | grep -qE '^browser: command .* via ' &&
   fail "⌘A, ⌘C or ⌘V in docked DevTools ran a command of the app's"
 send key 1 cmd
@@ -491,19 +384,13 @@ send key 2 cmd
 expect "^browser: selected $first" "⌘2 didn't show the first tab again"
 await_views 2 "back on the tab with DevTools"
 check_docked "back on the tab with DevTools"
-# View Source opens the page's source in a tab under it.
 send menu "View Source"
 expect '^browser: command view-source via ui$' "the View menu's View Source didn't reach the UI"
 expect "^browser: page [0-9]* .* view-source:http://localhost:$port/two.html\$" \
   "View Source didn't open the page's source"
 source=$(grep '^browser: page [0-9]* .* view-source:' "$log" | tail -1 | cut -d' ' -f3)
 expect "^browser: today $second $first $source\$" "the source's tab isn't under the page's"
-# Loaded before the Task Manager opens: Chromium makes the window key as a committing page's view
-# replaces the focused one, which takes the keyboard back from a Task Manager that opened first.
 expect "^browser: loaded $source " "the source's tab didn't load"
-# Chrome's Task Manager, from the menu as Arc's, is a window of its own, which ⌘W closes as in
-# Chrome, giving the browser window the keyboard back with its tabs. Off the Mac it's Shift+Esc
-# from the page, as Chrome's there.
 if [ "$(uname)" = Linux ]; then
   send key escape shift
   expect '^browser: command task-manager via page$' "Shift+Esc in the page didn't reach the UI"
@@ -511,19 +398,16 @@ else
   send menu "Open Task Manager"
   expect '^browser: command task-manager via ui$' "Open Task Manager didn't reach the UI"
 fi
-# Off the Mac the window manager gives it the keyboard a moment after it opens.
 managed='^browser: key window titled Task Manager'
 for _ in $(seq 100); do
   send title
   sed -n "/^browser: drive $step: /,\$p" "$log" | grep -q "$managed" && break
   sleep 0.1
 done
-# Captured first, so a Task Manager that didn't take the keyboard shows whether it opened.
 ../tools/window-screenshot.sh "$pid" "$out/task-manager.png" all || fail "no window to capture"
 shown=1
 if [ "$(uname)" = Linux ] &&
   ! sed -n "/^browser: drive $step: /,\$p" "$log" | grep -q "$managed"; then
-  # In two of three runs on CI the core opened it and no window of it showed on the screen.
   shown=
   echo "skip: the Task Manager's window and ⌘W in it: it didn't show, likely openbox's" \
     "focus-stealing prevention keeping it under the browser window."
@@ -532,8 +416,6 @@ if [ -n "$shown" ]; then
   expect "$managed" "Open Task Manager didn't show Chrome's"
   send key w cmd
   if [ "$(uname)" != Darwin ]; then
-    # Off the Mac the Task Manager is Chromium's own window, which takes Ctrl+W itself, as
-    # Chrome's, and the window manager gives the keyboard back once it's gone.
     for _ in $(seq 100); do
       send state
       [ "$key" = BrowserCoreNSWindow ] && break
@@ -546,10 +428,6 @@ if [ -n "$shown" ]; then
   in_browser RenderWidgetHostViewCocoa "after ⌘W closed the Task Manager"
   [ "$(today)" = "$second $first $source" ] || fail "⌘W in the Task Manager closed a tab"
 fi
-# Help › Troubleshooting's Record a Trace records until the toast's Stop, which stays while it
-# records, and the command bar then offers to stop it in its place. Stop asks where to save it, and
-# the file is Chromium's trace. The toast's Stop is about 38 in from its right edge, 18 from the
-# window's, and 41 down.
 send menu "Record a Trace"
 expect '^browser: command record-trace via ui$' "Record a Trace didn't reach the UI"
 expect '^browser: trace recording$' "Record a Trace didn't start a trace"
@@ -575,7 +453,6 @@ expect '^browser: trace stopped$' "Stop didn't stop the trace"
 await '^browser: trace recorded [1-9][0-9]* bytes$' || fail "the core didn't give the trace back"
 expect '^browser: trace save panel shown$' "Stop didn't ask where to save the trace"
 if [ "$(uname)" = Darwin ]; then
-  # The app logs the absolute path it saved to.
   trace="$(cd "$out" && pwd)/trace.json"
   rm -f "$trace"
   send savepanel "$trace"
@@ -590,8 +467,6 @@ with open(sys.argv[1], encoding="utf-8") as f:
 assert trace["traceEvents"], "no events"
 ' "$out/trace.json" || fail "the saved trace isn't Chromium's"
 elif windows; then
-  # Windows' Save As is the browser window's, which it disables while the dialog shows, as Chrome's
-  # is. Without an owner it left the window usable and kept ilo from quitting (#1647).
   for _ in $(seq 50); do
     python3 -I check/app-windows.py list "$(cat "/proc/$pid/winpid")" > "$out/trace-dialog.txt"
     grep -q '#32770 "Save As" visible' "$out/trace-dialog.txt" && break
@@ -607,8 +482,6 @@ else
 fi
 none_since '^browser: toast shown Recording a trace' || fail "the trace's toast came back after Stop"
 if windows; then
-  # The keyboard is the dialog's, so the browser window closes, as the taskbar's Close window
-  # closes it, and the dialog goes with it as Cancel would.
   quit
 else
   quit_by_key
@@ -616,9 +489,6 @@ else
   exited
 fi
 
-# Undocked, as DevTools' Dock side menu leaves them for the next time, DevTools are a window of
-# Chrome's, where ⌘C and ⌘V are the console's, and ⌥⌘I from the page raises them, as Chrome's and
-# Arc's toggle does, rather than closing them. Sets where DevTools dock to $1.
 dock() {
   python3 -I -c '
 import json, sys
@@ -641,12 +511,10 @@ send click $page_point
 send key j cmd alt
 expect '^browser: command javascript-console via page$' \
   "⌥⌘J with the page focused didn't reach the UI"
-# The window takes the keyboard, and its title, a moment after the command.
 send title DevTools
 expect '^browser: key window titled DevTools' "⌥⌘J didn't open DevTools in a window of their own"
 await_views 1 "with DevTools undocked"
 console_keys undocked
-# A command logs "command <name> via <where>"; the command bar's own lines aren't commands.
 grep -E '^browser: command .* via ' "$log" | grep -qv ' javascript-console ' &&
   fail "⌘A, ⌘C or ⌘V in undocked DevTools ran a command of the app's"
 ../tools/window-screenshot.sh "$pid" "$out/devtools-undocked.png" || fail "no window to capture"

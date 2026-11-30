@@ -3,8 +3,7 @@
 //
 // BIP-39's English word list, from python-mnemonic (https://github.com/trezor/python-mnemonic) at
 // commit b57a5ad77a981e743f4167ab2f7927a55c1e82a8, src/mnemonic/wordlist/english.txt, the same
-// bytes as bitcoin/bips's bip-0039/english.txt, which states no license. As core/sync_words_list.cc
-// has it.
+// bytes as bitcoin/bips's bip-0039/english.txt, which states no license.
 
 let syncWords: [String] = [
   "abandon", "ability", "able", "about", "above", "absent", "absorb", "abstract", "absurd",

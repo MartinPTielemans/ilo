@@ -37,19 +37,16 @@ namespace browser_core {
 
 namespace {
 
-// The tabs' offers, one a tab at most, as Chrome's BubbleManager shows one bubble at a time.
 std::map<bc_id, std::unique_ptr<SaveUpdateBubbleController>>& Offers() {
   static base::NoDestructor<std::map<bc_id, std::unique_ptr<SaveUpdateBubbleController>>> offers;
   return *offers;
 }
 
-// The password's characters, counted by code point so that an emoji draws one dot.
 size_t CodePoints(std::u16string_view password) {
   return std::ranges::count_if(password,
                                [](char16_t unit) { return unit < 0xDC00 || unit > 0xDFFF; });
 }
 
-// The tab Moving keeps the offer of, or 0.
 bc_id& MovingTab() {
   static bc_id tab = 0;
   return tab;
@@ -60,9 +57,6 @@ bool IsOffer(password_manager::ui::State state) {
          state == password_manager::ui::PENDING_PASSWORD_UPDATE_STATE;
 }
 
-// The offer's login is still the one the password manager holds. It moves on without hiding the
-// offer, such as when the page logs in again, and answering a login it no longer holds would save
-// nothing or fail its checks.
 bool Current(const SaveUpdateBubbleController& offer) {
   content::WebContents* contents = offer.GetWebContents();
   base::WeakPtr<PasswordsModelDelegate> delegate =
@@ -70,9 +64,6 @@ bool Current(const SaveUpdateBubbleController& offer) {
   return delegate && delegate->GetState() == offer.state();
 }
 
-// The BC_PASSWORDS_ value for the password manager's state on |contents|'s page: no key where
-// Chrome's toolbar shows none, and where it shows one for an account chooser or an automatic
-// sign-in, which have no UI here.
 int KeyOf(content::WebContents* contents) {
   base::WeakPtr<PasswordsModelDelegate> delegate = PasswordsModelDelegateFromWebContents(contents);
   if (!delegate) {
@@ -92,12 +83,8 @@ int KeyOf(content::WebContents* contents) {
   }
 }
 
-}  // namespace
+}
 
-// Chrome's passwords page action for a tab, which its toolbar would show as the key, watched for
-// the app. Chrome changes it each time the password manager's state for the page does, and this
-// then tells the app what the key is for, from a task of its own, as Chrome changes it inside the
-// app's calls.
 class KeyIcon : public content::WebContentsUserData<KeyIcon>,
                 public page_actions::PageActionModelObserver {
  public:
@@ -170,10 +157,8 @@ void PasswordOffer::ShowAgain(bc_id tab) {
   if (!contents || KeyOf(contents) != BC_PASSWORDS_OFFER || Offers().contains(tab)) {
     return;
   }
-  // As a click on Chrome's key does: the password manager asks for its bubble, which Prompt shows
-  // as the app's offer.
   if (auto* passwords = ManagePasswordsUIController::FromWebContents(contents)) {
-    passwords->QueueOrShowBubble(/*user_action=*/true);
+    passwords->QueueOrShowBubble(true);
   }
 }
 
@@ -190,9 +175,6 @@ void PasswordOffer::Prompt(content::WebContents* contents, bool show) {
     return;
   }
   if (!IsOffer(delegate->GetState())) {
-    // Chrome's other password bubbles, such as the one confirming a save, show nothing: the Site
-    // Controls list a site's logins in place of its manage bubble, and Settings every one. Each
-    // closes as soon as it shows, as if the user had closed it, so the BubbleManager moves on.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
                        [](base::WeakPtr<PasswordsModelDelegate> delegate) {
@@ -204,7 +186,6 @@ void PasswordOffer::Prompt(content::WebContents* contents, bool show) {
     return;
   }
   Drop(tab);
-  // Made as Chrome's bubble makes it, which tells the password manager it's shown.
   Offers()[tab] = std::make_unique<SaveUpdateBubbleController>(
       delegate, PasswordBubbleControllerBase::DisplayReason::kAutomatic);
   Changed(tab);
@@ -221,8 +202,6 @@ void PasswordOffer::Answer(bc_id tab, int answer, const char* username) {
     return;
   }
   const bool update = offer.state() == password_manager::ui::PENDING_PASSWORD_UPDATE_STATE;
-  // As Chrome's bubble, which hands over the username field's text before each of its buttons,
-  // with the password it was given.
   if (username) {
     std::u16string edited;
     base::TrimString(base::UTF8ToUTF16(username), u" ", &edited);
@@ -233,7 +212,6 @@ void PasswordOffer::Answer(bc_id tab, int answer, const char* username) {
       offer.OnSaveClicked();
       break;
     case BC_OFFER_NEVER:
-      // An update has no Never: the site's passwords are already saved.
       if (!update) {
         offer.OnNeverForThisSiteClicked();
       }
@@ -246,7 +224,6 @@ void PasswordOffer::Answer(bc_id tab, int answer, const char* username) {
       }
       break;
   }
-  // Unless answering it showed another.
   if (found = Offers().find(tab); found != Offers().end() && found->second.get() == &offer) {
     Drop(tab);
   }
@@ -263,8 +240,6 @@ void PasswordOffer::Drop(bc_id tab) {
   if (found == Offers().end()) {
     return;
   }
-  // Chrome's widget destroys the controller, which tells the password manager the bubble is gone,
-  // from a task: here, inside the BubbleManager's own call to hide it, it would show the next.
   base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
                                                                 std::move(found->second));
   Offers().erase(found);
@@ -292,8 +267,6 @@ void PasswordOffer::Report(bc_id tab) {
   const SaveUpdateBubbleController& offer = *found->second;
   const bool update = offer.state() == password_manager::ui::PENDING_PASSWORD_UPDATE_STATE;
   const password_manager::PasswordForm& form = offer.pending_password();
-  // As Chrome's username field offers them: the one the page submitted, then the other fields'
-  // values that might be the username.
   std::vector<std::string> usernames;
   auto add = [&usernames](const std::u16string& username) {
     std::string utf8 = base::UTF16ToUTF8(username);
@@ -311,11 +284,9 @@ void PasswordOffer::Report(bc_id tab) {
   }
   const std::string title = base::UTF16ToUTF8(offer.GetTitle());
   const std::string username = base::UTF16ToUTF8(form.username_value);
-  // As Chrome's bubble names the site when it isn't the page's.
   const std::string site = base::UTF16ToUTF8(url_formatter::FormatOriginForSecurityDisplay(
       PasswordsModelDelegateFromWebContents(offer.GetWebContents())->GetOrigin(),
       url_formatter::SchemeDisplay::OMIT_HTTP_AND_HTTPS));
-  // Chrome's three-button save bubble, and its two-button update bubble.
   const std::string accept = l10n_util::GetStringUTF8(
       update ? IDS_PASSWORD_MANAGER_UPDATE_BUTTON : IDS_PASSWORD_MANAGER_SAVE_BUTTON);
   const std::string decline = l10n_util::GetStringUTF8(IDS_PASSWORD_MANAGER_CANCEL_BUTTON);
@@ -338,4 +309,4 @@ void PasswordOffer::Report(bc_id tab) {
   Host().tab_offer_changed(Host().context, tab, &reported);
 }
 
-}  // namespace browser_core
+}
