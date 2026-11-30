@@ -2,7 +2,7 @@ name: Parity ticks
 
 on:
   pull_request:
-    paths: ['docs/ux-parity/**']
+    paths: ['docs/ux-parity.md']
 
 permissions: {}
 
@@ -30,7 +30,7 @@ jobs:
           case "$HEAD_REF" in
             docs/parity-ticks-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) echo "the day's ticks PR"; exit 0 ;;
           esac
-          git diff -U0 HEAD^1 HEAD -- docs/ux-parity/ | python3 -I -c '
+          git diff -U0 HEAD^1 HEAD -- docs/ux-parity.md | python3 -I -c '
           import re, sys
           rows = {}
           path = None

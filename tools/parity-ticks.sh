@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-repo=${PARITY_REPO:-MartinPTielemans/ilo}
+repo=${PARITY_REPO:-MartinPTielemans/woven}
 since=${1:-$(gh pr list -R "$repo" --state merged --base main --limit 50 \
   --search 'head:docs/parity-ticks- sort:updated-desc' --json headRefName,mergedAt \
   --jq '[.[] | select(.headRefName | test("^docs/parity-ticks-[0-9]{4}-[0-9]{2}-[0-9]{2}$")) | .mergedAt] | max // empty')}

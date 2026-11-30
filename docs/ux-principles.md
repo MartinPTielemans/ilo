@@ -1,90 +1,90 @@
 # UX principles
 
-[ux-spec.md](ux-spec.md) says what Arc does, measured. This file says why, so we can make the calls Arc's recordings don't cover and design what Arc never had, such as agents, the same way.
+[ux-spec.md](ux-spec.md) records Arc's measured values. This file records why they work, to guide calls Arc's recordings don't cover and surfaces Arc never had (such as agents).
 
-Each principle has what was **seen**, with the spec section it comes from, our **reading** of why, and how it **applies** to new work. The reading is ours; when a measurement contradicts a principle, rewrite it.
+Each principle gives what was **seen**, our **reading** of why, and how it **applies** to new work. When a measurement contradicts a principle, rewrite the principle.
 
 ## Everything has a place, and motion shows where
 
-- **Seen.** The Library sits left of the first Space, and New Space past the last: two fingers past either end reach them (Spaces › Switching). The Library pushes the page aside instead of covering it, as one sheet beside it as wide as what it holds, and the sidebar under it shrinks toward the page as it goes (Motion › Library push, Library recede). The Space delete dialog drops 32 pt into place and leaves back up the same way. The Space form sinks as it leaves (Spaces › Creating). Back, forward and reload stay where they are while they can't act, dimmed to white 0.26 (Sidebar › Header and URL field). A click on the URL field opens the command bar over the field, its input lying where the field was; ⌘L opens the same bar centred, where ⌘T's is (Command bar › Opening). While the icon picker shows for a Space with no icon, a dashed square stands where the icon will go, the name already moved aside for it, and the picker's arrow points at it (Spaces › Icon). The theme picker hangs beside the form, its arrow at the Choose a Theme row; it grows out of the arrow and shrinks back into it (Themes); the Space menu's, arrowless over the page.
-- **Reading.** If you see where a thing came from, you know where to find it again. A place you remember replaces a menu you'd have to read. A click has a place, the thing clicked; a key has none, so what it opens goes where the keyboard's surfaces always are. A result has a place before it exists: shown while you choose, it tells you what the pick will change, and the pick then fills it without moving anything else. A look's picker stays off what it colours.
-- **Applies.** A new surface gets a place before it gets an animation. It comes in from that place and leaves the way it came. Only menus and popups at the pointer appear from nowhere. A surface a click opens sits on what was clicked; the same surface from a key opens where ⌘T's does. A picker that makes something new marks where it will land and makes room for it while it's open. What goes on by itself whichever Space shows, a player or an agent's task, has its place at the sidebar's foot, which a Space switch doesn't move, and the foot holds what's live or unread: what the user has seen finish leaves it for where it's kept.
+- **Seen.** The Library sits left of the first Space, and New Space past the last: two fingers past either end reach them. The Library pushes the page aside as one sheet as wide as what it holds while the sidebar shrinks toward the page underneath (`Motion › Library push, Library recede`). The Space delete dialog drops 32 pt into place and leaves back up; the Space form sinks as it leaves. Back, forward and reload stay in place while disabled, dimmed to white 0.26. Clicking the URL field opens the command bar over it; ⌘L opens the same bar centred where ⌘T's is. While the icon picker is open for an iconless Space, a dashed square holds the icon's slot with the name shifted aside and the picker's arrow pointing at it. The theme picker hangs beside the form, growing from and shrinking back into its arrow; from the Space menu, it sits arrowless over the page.
+- **Reading.** Seeing where something came from tells you where to find it again. Spatial memory beats reading menus. A click has a place (the clicked control); a key has none, so it opens where keyboard surfaces always appear. Showing a result's slot while choosing makes the effect obvious without shifting anything else. A colour picker stays off what it colours.
+- **Applies.** Give a new surface a place before giving it motion; it enters from that place and leaves the same way. Only pointer menus and popups appear from nowhere. Click-opened surfaces anchor to what was clicked; key-opened ones sit where ⌘T does. Pickers that create something reserve its slot while open. Background activity that persists across Spaces (media player, agent tasks) lives at the sidebar's foot, unaffected by Space switches, and leaves the foot once seen finished.
 
 ## Under the fingers, physics; otherwise, a fixed time
 
-- **Seen.** When the fingers lift, the Space pages settle on a spring that starts at the fingers' speed, ω ≈ 33 (Motion › Space settle). While a theme picker handle, its wave or its dial is dragged, the window takes the colours every frame, with no lag behind the pointer (Themes). The sidebar reveal springs about 4 pt past its rest. A key or a click moves things on fixed curves instead: ⌘S hides the sidebar in 110 ms, and the delete dialog moves 0.275 s, ease-in-out. Fingers in the Library's cards scroll them and stay theirs (Library › Spaces).
-- **Reading.** A dragged thing must keep the speed the hand gave it, or it stops feeling held. A key press gives no speed to keep, so a fixed curve is the predictable choice.
-- **Applies.** Whatever a gesture moves hands its speed to a spring when the gesture ends. Whatever a key or a click starts runs on a short fixed curve. A swipe moves one thing, however far the fingers go: one Space, never on into the Library (the owner, over a recording read as one swipe carrying on), or the list it starts in.
+- **Seen.** When fingers lift, Space pages settle on a spring carrying gesture velocity (`Motion › Space settle`, ω ≈ 33). Dragging a theme handle, wave or dial updates the window every frame with zero lag. Sidebar reveal springs ~4 pt past rest. Key or click actions use fixed curves instead: ⌘S hides the sidebar in 110 ms; the delete dialog runs 275 ms ease-in-out. Fingers over Library cards scroll those cards directly.
+- **Reading.** Dragged objects must preserve hand momentum or they stop feeling held. Keys and clicks impart no velocity, so short fixed curves are predictable.
+- **Applies.** Gestures hand their velocity to a spring on release; keys and clicks use short fixed curves. One swipe moves one thing, however far fingers travel: one Space (never carrying on into the Library, per owner) or the list it starts in.
 
 ## One change at a time, in an order you can follow
 
-- **Seen.** After Create, the Space form leaves from the bottom up: the buttons, the field 80 ms later, the title at 130 ms. The Space's rows show only once the title is gone (Spaces › Creating). Under the Library, the sidebar has faded out by 0.48 of the way while the Library comes at the page's pace (Motion › Library recede). After Delete, the Space switch waits until the dialog has gone, about 0.33 s after the click.
-- **Reading.** Cause and effect stay readable. You see your action finish, then what it changed.
-- **Applies.** When an action changes something elsewhere, such as a switch or a list, the thing acted on finishes leaving first. Staggered parts go in the order the eye meets them.
+- **Seen.** After Create, the Space form leaves bottom-up: buttons at 0 ms, field at 80 ms, title at 130 ms; the Space's rows appear only once the title is gone. Under the Library, the sidebar fades out by 0.48 of the travel while the Library moves with the page. After Delete, the Space switch waits until the dialog leaves (~0.33 s).
+- **Reading.** Cause and effect stay legible: you see your action finish, then what changed.
+- **Applies.** When an action changes something elsewhere (a switch, a list), let the acted-on surface finish leaving first. Stagger parts in reading/visual order.
 
 ## Readable at once, settled a moment later
 
-- **Seen.** The delete dialog is opaque after 0.135 s of its 0.275 s. Rows are within 0.75 pt of rest 83–92 ms after they start (Motion › Row motion). A click on the Library fades the sidebar out in 33 ms.
-- **Reading.** Motion is there to explain, never to make you wait. You can read and act before it ends.
-- **Applies.** Content is legible and takes input within about 130 ms. Motion can run past that, but never blocks a key or a click.
+- **Seen.** The delete dialog is opaque by 135 ms of its 275 ms travel. Rows reach within 0.75 pt of rest in 83–92 ms (`Motion › Row motion`). Clicking the Library fades the sidebar out in 33 ms.
+- **Reading.** Motion explains; it never makes you wait. You can read and act before motion ends.
+- **Applies.** Content is legible and accepts input within ~130 ms. Motion may finish after that, but must never block a key or click.
 
 ## A change shows that it happened
 
-- **Seen.** A click on Copy URL turns its link into a check that draws itself from its left end, down, then up (Sidebar › URL field, the owner's look at Arc). Reload becomes stop in 80 ms. One shape per action: ✕ closes, − unloads, trash removes (owner, 2026-11-02, #1349). Clear shows no toast: the rows leaving say what it did. Close and Keep Pinned on the tab shown shows the tab used before it, scrolls to its row and rings it (Pinned tabs).
-- **Reading.** A glyph that swaps in one frame is easy to miss, and a click that seems to do nothing gets clicked again. Motion on the thing clicked says it worked, where the eye already is, with nothing to read. When the browser picks what shows next, the pick is marked where it is.
-- **Applies.** A glyph that changes on the same thing moves into the new one (Motion › Glyph change). One that differs because something else is shown, such as another tab, shows at once: nothing changed, and a switch stays instant.
+- **Seen.** Clicking Copy URL draws a check along its path; reload morphs to stop in 80 ms. One shape per action: ✕ closes, − unloads, trash removes (owner 2026-11-02, #1349). Clear shows no toast because the rows leaving show what happened. Close and Keep Pinned switches to the prior tab, scrolls to its row and rings it.
+- **Reading.** A single-frame glyph swap is easy to miss, and a silent click gets clicked twice. Local motion confirms the action where the eye already is, with nothing to read. When the browser chooses what shows next, mark the choice in place.
+- **Applies.** A glyph changing on the same control animates (`Motion › Glyph change`). A glyph differing because another tab or Space was selected appears immediately so switches stay instant.
 
 ## Wait for intent before acting
 
-- **Seen.** The reveal waits about 100 ms at the window's edge, and after a fling there until the pointer moves a few points (Sidebar reveal), so one passing on leaves it shut. Ours counts a return within 1 s from past the edge as moved, as one passing never returns. A swipe let go short of halfway goes back. The New Space pull makes a Space only if it's let go once readied (Spaces › Switching). A dragged row's neighbours stay put while it's held, a line marking where it would drop (Tab rows › Reorder). The link target shows a long address whole once the pointer rests on its link 1.5 s (Link target).
-- **Reading.** An accidental trigger costs more than a short wait or a threshold. And a list that rearranges while the pointer aims moves the target it's aiming at, so every row passed on the way costs a reflow and a second look.
-- **Applies.** A gesture or a hover that opens something gets a threshold, and a visible, felt ready state before it commits. While something is dragged, what the drop would change is marked where it would happen; the change runs once it's let go.
+- **Seen.** Sidebar reveal waits ~100 ms at the edge, and after a fling waits until the pointer moves a few points (returning within 1 s from past the edge counts as moved). A swipe released short of halfway snaps back. The New Space pull creates a Space only if released once readied. Reordered rows stay put during a drag while a drop line marks the target. Link target expands long URLs only after 1.5 s of rest.
+- **Reading.** Accidental triggers cost more than a brief wait or threshold. Rearranging a list mid-drag moves the target you're aiming at and forces constant re-reading.
+- **Applies.** Edge hovers and gestures that open surfaces need a threshold and a felt ready state before committing. While dragging, preview the drop target in place and commit only on release.
 
 ## Quiet controls, loud thresholds
 
-- **Seen.** Create Space doesn't change under the pointer or while pressed. The dialog's Delete darkens to 0.9 under the pointer, and its Cancel lightens, as white 0.1 over it. The dialog's buttons are labelled in macOS's control font, 13 pt regular, and only its question is heavier, at medium (Spaces › Renaming and deleting). The New Space pull pops to 1.13×, glows and clicks the trackpad as it readies, and clicks again if it un-readies. Arc's other haptic is for reordering tabs; it has none for swiping between Spaces (Settings › Advanced). Clear is the word alone until it would close the tab shown too, when an arrow comes before it (Clear divider). In the command bar the row under the pointer takes a white 0.05 plate while the selection keeps the accent, and ↓ ↑ move only the selection (Command bar › Panel). A row's hover fill comes and goes in one frame as the pointer crosses the list, and only the selected row eases back from its hover, over about 170 ms (Motion › Row hover). The icon picker has its trash only when there's an icon to remove; with none, Emoji | Icon sits centred alone (Spaces › Icon).
-- **Reading.** The strongest feedback goes where a gesture crosses a line. Everyday buttons stay calm, and the one that destroys something reacts. A button marks the press that would reach further than it looks, before it's pressed. Hover only says where the pointer is, so it keeps up with it: a fade would leave a trail down the list behind a moving pointer. The selected row keeps a fill when the pointer leaves, so its step down reads as settling, not lag. A control with nothing to act on is noise, as is a lone Space's name, which tells it from no other, and a delete with nothing to delete reads as a mistake. Back and forward are fixtures the hand goes to; the trash belongs to what's there, so it goes with it.
-- **Applies.** Haptics, glows and overshoot are for threshold crossings. Every button still shows under the pointer that it can be clicked, quietly, in its kind's way: a plate, a fill, a step brighter or darker (the owner, 2026-10-26), unless measured to stay still. When a control's next press would take what's on screen, it says so before the press, quietly, on the control itself. A hover fill comes and goes in one frame; only a fill that stays, stepping down from its hover, eases. A control that acts on something shows only while that something exists, in a menu too; a fixture whose place is learned stays, dimmed, while it can't act.
+- **Seen.** Create Space doesn't react on hover or press; the delete dialog's destructive Delete darkens to 0.9 on hover while Cancel lightens by white 0.1, with 13 pt regular button labels and medium only on the question. New Space pull pops to 1.13×, glows and gives a trackpad click on ready and un-ready (Arc's other haptic is tab reorder; Space swipe has none). Clear shows an arrow only when it would also close the active tab. Command bar hover uses white 0.05 while selection keeps the accent; ↓/↑ move only selection. Row hover appears/disappears in 1 frame; only the selected row eases back from hover (~170 ms, `Motion › Row hover`). Icon picker shows trash only when an icon exists to remove.
+- **Reading.** Reserve strong feedback for threshold crossings. Everyday controls stay calm while destructive ones react. Warn quietly on a control when its next press reaches further than usual. Instant hover avoids trailing smears; easing back on the selected row reads as settling. Controls with nothing to act on (or a lone Space's header) are noise, whereas learned fixtures (back/forward) stay dimmed in place.
+- **Applies.** Haptics, glows and overshoot are for thresholds. Every clickable button still signals interactivity quietly on hover (plate, fill, or tint shift, owner 2026-10-26) unless measured still. Hover fills switch in 1 frame; only a persistent selected fill eases back. Hide contextual controls (including in menus) when there is nothing to act on; keep learned fixtures dimmed.
 
 ## Forgive rather than forbid
 
-- **Seen.** Deleting a Space asks first, then archives its tabs instead of destroying them, and a toast offers ⌘Z. Clear asks nothing, and ⌘Z brings the tabs back. A closed Today tab goes to the archive. Cancel on a new Space deletes it and goes back to the Space it was made from.
-- **Reading.** Confirmations train people to click through. Undo lets them act fast and recover.
-- **Applies.** A destructive action gets an undo instead of a question, an edit on the window's one ⌘Z history (ux-spec › Undo, everywhere), and it never asks, however much goes at once: Arc's Delete Space asks, ours doesn't (the owner, 2026-11-27). A private window keeps its history too, in memory alone. Only what no undo can bring back asks, every time: Clear History, deleting a profile with its cookies and logins, removing an extension with its data, and removing threads' kept conversations (Library › Threads' Clear, Settings › Threads' Remove All). Quitting ends every window's history.
+- **Seen.** Clear asks nothing and ⌘Z restores the tabs; closed Today tabs go to the archive; Cancel on a new Space removes it and returns to the prior Space.
+- **Reading.** Confirmations train people to click through. Undo lets people act fast and recover.
+- **Applies.** Destructive actions use undo on the window's single ⌘Z stack (`ux-spec.md` › Undo, everywhere) and never prompt, however much goes at once (unlike Arc's Delete Space, ours doesn't ask; owner 2026-11-27). Private windows keep undo in memory only; quitting ends history. Confirm only what undo cannot recover: Clear History, deleting a profile, removing an extension, and deleting kept agent conversations.
 
 ## Teach the keys where they're used
 
-- **Seen.** The delete dialog's buttons carry ESC and ↩ chips. The toast after a delete names ⌘Z. Every command in the command bar shows its key at its row's end, and a tab's menu shows Copy Link's ⇧⌘C; Help's Essential Keyboard Shortcuts is five keys, not a reference card (Command bar › Commands, Keyboard).
-- **Reading.** The keyboard path is learned at the moment it's useful, not from a help page.
-- **Applies.** A button with a key shows the key on the button. A message that can be undone names the undo's key.
+- **Seen.** Dialog buttons carry `ESC` and `↩` chips; undo toasts name `⌘Z`; command bar rows and menus show shortcuts; Help's Essential Keyboard Shortcuts is five keys, not a reference wall.
+- **Reading.** Shortcuts are learned at the moment they're useful, not from a manual.
+- **Applies.** A button with a shortcut shows the shortcut on the button. An undoable toast names the undo key.
 
 ## A modifier changes where, not what
 
-- **Seen.** ⌥↩ in the command bar opens its URL in a pane on the right (Split view › Creating a split). Dia puts the same ⌥ on "+ New Tab", and on a link with ⇧, since ⌥-click on a link downloads it; Chrome's is ⌥⌘-click. ⌘-click opens a link in a background tab and ⇧⌘-click in front (Keyboard).
-- **Reading.** The action stays one you know, and the modifier picks where its result goes. That's one more key to learn, not one more command.
-- **Applies.** A new destination for an existing action is a modifier on that action, not a new command. ⌥ puts the result beside the page. A modifier means the same in the command bar, the sidebar and the page.
+- **Seen.** `⌥↩` in the command bar opens the URL in a split pane; `⌥`-click on `+ New Tab` or links splits; `⌘`-click opens a background tab and `⇧⌘`-click foreground.
+- **Reading.** The action stays familiar while the modifier picks the destination — one modifier to learn instead of new commands.
+- **Applies.** Add a new destination via a modifier on an existing action, not a new command. `⌥` places the result beside the page. Modifiers mean the same across the command bar, sidebar and page.
 
 ## Delight on rare paths only
 
-- **Seen.** Making a Space plays an illustration for about 2 s, and the pull glows. Switching, closing and clearing tabs have no flourish. A press on a row shows its tab, and one on a folder opens or closes it, before the release, 100 to 300 ms sooner than a click would (Sidebar › Behavior › Showing a tab).
-- **Reading.** What you do a hundred times a day must be instant. What you do once a month can be a moment.
-- **Applies.** Decoration goes on rare paths. Hot paths stay plain and fast (the performance gate in [roadmap.md](roadmap.md)), and act on the press when a drag that follows can carry what it did. The command bar opens and closes in one frame, though Dia's moves: it's the hottest path there is, and the user's next keystroke is already on its way, so any motion would only stand between them and what they type. We skip Arc's illustrations: the art is Arc's, and a 2 s wait isn't how we want it to feel.
+- **Seen.** Creating a Space has a flourish; switching, closing and clearing tabs have none. Pressing a row selects its tab and pressing a folder toggles it on mouse-down (100–300 ms sooner than mouse-up).
+- **Reading.** What you do a hundred times a day must be instant; what you do once a month can have a moment.
+- **Applies.** Put flourish only on rare paths. Hot paths stay plain and fast ([roadmap.md](roadmap.md#performance-gate)) and fire on mouse-down when a drag can carry the action. The command bar opens and closes in 1 frame — any motion stands between the user and their next keystroke. Skip Arc's 2 s Space-creation illustrations.
 
 ## Pay when it's looked at
 
-- **Seen.** A tab opened behind loads only once it's first shown, and until then its row shows the address and the site's icon (Tabs › Opening rules, Dia).
-- **Reading.** Opening ten links to read later mustn't slow the page being read now. The cost moves to the moment someone looks, and the row still says what's waiting.
-- **Applies.** Work for something not yet seen waits until it's seen, and its place shows what it will be. Work the user started on purpose, such as a form they sent, runs at once.
+- **Seen.** A tab opened in the background loads only when first shown, displaying its address and favicon until then.
+- **Reading.** Opening ten links to read later must never slow the current page. Move cost to when the user looks while keeping the row informative.
+- **Applies.** Defer work for unseen surfaces until viewed while marking their place. Run explicit user-initiated work (such as form submissions) immediately.
 
 ## Not known yet
 
-Recordings could settle these. Until then, the calls listed in each PR stand.
+Recordings could settle these (#2177); until then, the calls in each PR stand:
 
-- Whether Arc's dialog and form colours follow the Space's theme or are fixed.
-- Whether a click outside the dialog cancels it.
+- Whether Arc's dialog and form colours follow the Space theme or stay fixed.
+- Whether clicking outside the dialog cancels it.
 - What Arc does under Reduce Motion.
-- Whether Arc's glyphs other than reload and stop change as those do, and how − turns back into ✕.
-- Where Arc shows pinned extensions, and whether only under the pointer.
-- How Arc asks about a page's permission request, such as for the camera: where it hangs, how it looks, and whether a hidden sidebar comes out for it. Ours hangs under the URL field, as Chrome's hangs under its address bar.
-- Where Arc's command bar opens for a click on the URL field while the sidebar is hidden and revealed. Ours opens centred as the reveal's panel makes way.
-- What Arc does with more favorites than its sidebar has room for. Ours scroll with the list once they're taller than 40 % of the window.
+- Whether Arc animates glyphs other than reload/stop, and how `−` turns back into `✕`.
+- Where Arc shows pinned extensions, and whether only on hover.
+- How Arc anchors permission prompts (ours hangs under the URL field, like Chrome).
+- Where Arc's command bar opens when clicking the URL field inside a revealed hidden sidebar (ours opens centred as the reveal panel makes way).
+- What Arc does when favorites exceed sidebar room (ours scroll with the list past 40% height).

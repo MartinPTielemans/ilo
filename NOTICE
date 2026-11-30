@@ -11,7 +11,7 @@ Blossom is OAI_OpenAI-Blossom_Black.svg from https://openai.com/brand/, and the 
 "Claude Spark - Clay.svg" from https://www.anthropic.com/press-kit.
 
 Ardia (https://github.com/mantrakp04/ardia), Apache License 2.0
-Used in docs/ux-spec.md, docs/ux-parity/, core/browser_window_stand_in.{h,cc},
+Used in docs/ux-spec.md, docs/ux-parity.md, core/browser_window_stand_in.{h,cc},
 engine/patches/ours/chromium-core-browser-window.patch,
 engine/patches/ours/chromium-core-embedded-view.patch and the patches in engine/patches/ardia/.
 

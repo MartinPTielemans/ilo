@@ -4,7 +4,7 @@
 - No line credits an AI tool. Authorship is human (CONTRIBUTING.md#sign-off): a Co-Authored-By
   with a tool's address or its fixed trailer's name, or a "Generated with" line naming a tool.
   These are the same rules DCO applies to commit messages.
-- A "Parity:" line names the docs/ux-parity/ rows the PR completes, or none, as the template asks.
+- A "Parity:" line names the docs/ux-parity.md rows the PR completes, or none, as the template asks.
   A batch PR (batch/*, scratch/batch-*, scratch/landing-*) carries its parts' lines and is skipped.
 - A PR that changes the look, app/design/tokens.toml or app/assets/, shows it: an image or a
   video in its body (CONTRIBUTING.md#evidence).
@@ -49,8 +49,8 @@ def broken(body, branch, files):
                          "(CONTRIBUTING.md#sign-off). Take the line out of the body.")
             break
     if not BATCH.match(branch) and not PARITY.search(body):
-        found.append("no \"Parity:\" line: add one naming the docs/ux-parity/ rows this completes, "
-                     "such as `Parity: spaces.md \"Swipe tracking\"`, or `Parity: none`, as the "
+        found.append("no \"Parity:\" line: add one naming the docs/ux-parity.md rows this completes, "
+                     "such as `Parity: \"Overlay scroller\"`, or `Parity: none`, as the "
                      "PR template has it.")
     look = [f for f in files if LOOK.match(f)]
     if look and not PICTURE.search(body):
@@ -68,7 +68,7 @@ def gh(*args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("number", type=int)
-    parser.add_argument("--repo", default="MartinPTielemans/ilo")
+    parser.add_argument("--repo", default="MartinPTielemans/woven")
     args = parser.parse_args()
     pr = json.loads(gh("pr", "view", str(args.number), "--repo", args.repo,
                        "--json", "body,headRefName"))

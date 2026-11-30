@@ -4,7 +4,7 @@
 A run passes, is skipped with the reason its CI workflow gives, or isn't listed. Under each run that
 passed, it prints the steps the run skipped and why, from that run's log. The table is what parity
 on these systems means: every run and step not proven on a system is in it with a reason. A tick
-in docs/ux-parity/ is the Mac's.
+in docs/ux-parity.md is the Mac's.
 
 Each skip's reason is one of three kinds. One that cites an issue (#N) is open and tracked; one that
 says "yet" or "so far" with none is open and untracked, listed again at the end, as each needs an

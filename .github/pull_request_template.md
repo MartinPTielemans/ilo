@@ -43,7 +43,6 @@ Upload images and video to GitHub and embed them here. Never commit PR-only
 assets. -->
 
 Parity: none
-<!-- Leave as `Parity: none` unless this completes a row in docs/ux-parity/
-(for example, `Parity: spaces.md "Swipe tracking"`). Leave their ticks and the
-roadmap's counts to the integrator's daily parity-ticks PR, which
-tools/parity-ticks.sh lists them for. -->
+<!-- Leave as `Parity: none` unless this completes a row in docs/ux-parity.md
+(for example, `Parity: "Overlay scroller"`). Leave row ticks and removals to the
+integrator's daily parity-ticks PR, which tools/parity-ticks.sh lists them for. -->
