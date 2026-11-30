@@ -57,6 +57,7 @@ pub(crate) const STATES: &[State] = &[
     State { name: "PREVIEW_MENU_LOOK", values: "light", shows: "menus as a light theme's Space draws them" },
     State { name: "PREVIEW_MINI_BAR", values: "selected, float, scrolls", shows: "Arrange's mini bar over a made-up thing on the page" },
     State { name: "PREVIEW_MODEL_MENU", values: "<claude|codex>[,<model>]", shows: "Settings › Agents' Model menu" },
+    State { name: "PREVIEW_NOTIFICATIONS", values: "<count>", shows: "the first favorite with that many unseen notifications, as its badge" },
     State { name: "PREVIEW_ONBOARDING", values: "1, light, dark", shows: "the onboarding over the welcome" },
     State { name: "PREVIEW_ONBOARDING_ASSISTANTS", values: "checking, start, signed-in", shows: "the onboarding's assistants' step with its rows in that state" },
     State { name: "PREVIEW_ONBOARDING_PICK", values: "<n>", shows: "the onboarding's Space step with the nth palette picked" },

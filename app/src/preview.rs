@@ -2805,12 +2805,12 @@ fn main() {
                     }
                     // PREVIEW_NOTIFICATIONS=<count> gives the first favorite unseen notifications,
                     // as a page that posted them while its tab wasn't shown, for its badge.
-                    if let Ok(count) = std::env::var("PREVIEW_NOTIFICATIONS") {
+                    if let Ok(count) = states::var("PREVIEW_NOTIFICATIONS") {
                         if let Ok(count) = count.parse::<u32>() {
                             let tab = favorites[0];
                             let page = Page {
                                 notifications: count,
-                                ..shell.page(tab)
+                                ..shell.page(tab).clone()
                             };
                             shell.set_page(tab, page, cx);
                         }
