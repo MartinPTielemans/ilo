@@ -922,3 +922,4 @@ std::string AdBlockedOn(content::WebContents* contents) {
 }
 
 }
+
