@@ -20,7 +20,7 @@ Each minor release has a branch `release/<major>.<minor>`, and `main` carries th
 
 A release's core batch lands first as one signed squash PR from `batch/<version>` (or `batch/<version>-<N>` when replayed), which the agent context budget accepts without the label because its folded PRs already passed (#2203). From that squash until the release branch is cut at its version commit, `main` accepts only checks, CI, docs and orchestrator-named release fixes.
 
-1. **Bump the version** on the release branch (`app/Cargo.toml`, `app/Cargo.lock`, Flatpak metainfo) before the gate runs, so the gate proves the exact commit being tagged.
+1. **Bump the version** on the release's branch or on `main` (`app/Cargo.toml`, `app/Cargo.lock`, Flatpak metainfo) before the gate runs, so the gate proves the exact commit being tagged. New minors (and releases cut straight from `main`, such as 0.2.x and 0.3.0) tag from `main`; when a batch lands on the previous version, the tag can go on a version-only child commit of the gated commit.
 2. **Ensure prebuilt engines exist for that commit** (every OS job stops without a matching engine):
    - Dispatch `engine-linux.yml` and `engine-windows-cross.yml` on `main` or `--ref release/<major>.<minor>`, and wait for `engine-linux-<commit>` and `engine-windows-<commit>`.
    - On a release branch, build the Mac engine on the owner's MacBook with `engine/build.sh`, then `tools/mac-engine-publish.sh` (`tools/mac-nightly.sh` builds `main` only).
@@ -48,7 +48,7 @@ A release's core batch lands first as one signed squash PR from `batch/<version>
 
 - **Commit selection** (`tools/nightly-commit.sh`): newest commit on `main` matching the Mac engine `engine/fetch.sh` fetches. Windows joins if its engine matches, otherwise keeps its previous build. Commits touching only `mobile/` or already on the feed build nothing. Because the appcast is signed beside the Mac build, a stale Mac engine skips the night.
 - **Outputs:** signed/notarized Mac DMG + deltas from the previous three nightlies, Windows `-setup.exe` (no MSIX/winget), and a check-only Flatpak bundle. Marked `APP_TRACK=nightly`. Published to prerelease `nightly` (`--latest=false`), keeping the newest three builds per OS.
-- **Turning off / on:** remove `app/branding/update-feed-nightly` from `main` to disable nightlies; restore it (`https://github.com/MartinPTielemans/woven/releases/download/nightly/appcast.xml`) to re-enable.
+- **Turning off / on:** remove `app/branding/update-feed-nightly` from `main` to disable nightlies; restore it pointing at the repository's `nightly/appcast.xml` release URL to re-enable.
 - **Testing from a branch:** `gh workflow run release.yml --ref <branch> -f tag=nightly-<name>` publishes to `nightly-<name>` (no feed file needed; delete release and tag when done). `-f tag=nightly` runs on `main` only.
 - **Failure tracking:** opens or comments on the single issue "Release fails on main", closed by the next passing night (`.github/scripts/main-check.sh`).
 
@@ -85,7 +85,7 @@ Public update key comes from `app/branding/update-key` (overridden by `UPDATE_PU
 
 The Developer ID provisioning profile is committed at `app/entitlements/developer-id.provisionprofile` so releases never call Apple's API. `tools/check-profile.sh` rejects a profile that doesn't match `MAC_CERTIFICATE_P12`, App ID `938WK3V9K9.app.woven.browser`, every key in `app/entitlements/release.plist`, or expires within 30 days (warns within 60 days so security releases aren't blocked). `tools/start-signed.sh` verifies macOS's entitlement/profile check after signing and again from the DMG. Renew the profile in Apple Developer Portal whenever the certificate (expires 2027-02-01) or `release.plist` keys change.
 
-**Crash report symbols** (`tools/symbols.sh`). Requires secret `SENTRY_AUTH_TOKEN` (org debug-file upload scope) and variables `SENTRY_URL`, `SENTRY_ORG`, `SENTRY_PROJECT` (`https://de.sentry.io`, `ilo-rg`, `ilo`). Without the token, packages still build with a warning. Missing Mac engine dSYMs can be uploaded later via `mac-symbols.yml`.
+**Crash report symbols** (`tools/symbols.sh`). Requires secret `SENTRY_AUTH_TOKEN` (org debug-file upload scope) and variables `SENTRY_URL`, `SENTRY_ORG`, `SENTRY_PROJECT` (`https://de.sentry.io`, `ilo-rg`, `ilo`). Each OS job uploads its own; `app/build.sh prod` uploads the Mac's with the same four variables in its environment, including engine dSYMs fetched via `engine/fetch.sh symbols`. Without the token, packages still build with a warning. Missing Mac engine dSYMs can be uploaded later via `mac-symbols.yml`.
 
 **Linux Flatpak repository** (`tools/flatpak-repo.sh`). Static OSTree repo in Cloudflare R2; without all of these, no Linux files or draft are produced:
 

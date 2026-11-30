@@ -1,10 +1,10 @@
 # UX parity checklist
 
-Open items from [ux-spec.md](ux-spec.md) not yet built or verified. Completed items leave this list once verified; git history and merged PRs are the record. The spec holds the full rule and wins when the two disagree; change both in the same commit.
+Open parity items not yet built or verified. For shipped behavior, the code (`app/src/`, `app/design/tokens.toml`, `core/`) is the source of truth; [ux-spec.md](ux-spec.md) holds measured Arc/Dia baselines, cross-cutting constraints and unbuilt specs. Completed items leave this list once verified; git history and merged PRs are the record.
 
 - Only the integrator's daily `docs/parity-ticks-<date>` PR ticks or removes a row once the running app matches its target, checked against a capture of our window (`AGENTS.md` › Verifying). A feature PR names the rows it completes on its `Parity:` line (#2204).
 - **Phase.** MVP is Phase 3, 4 is Phase 4, and later is not yet on the roadmap.
-- **Target.** "measure" means there's no number yet; see `docs/ux-spec.md` › What Arc still has to give us (#2177).
+- **Target.** "measure" means no Arc value was captured (#2177 was closed not planned on 2026-11-28; unmeasured items follow [ux-principles.md](ux-principles.md) and Dia baselines unless measured).
 - **Source.** `D›` is Ardia's `docs/dia-spec.md`, `P§` its `docs/dia-feature-parity.md`, `O` its `docs/omnibox-ux.md`.
 - **Attribution.** Items marked Dia, Arc (Ardia) and Ardia are adapted from Ardia (https://github.com/mantrakp04/ardia) at `v0.2.40-nightly.5`, commit `fce3a02ffb917d2902af4ce47b398ce8b03a440d`, Copyright 2026 Mantra Patel, Apache-2.0. See `docs/ux-spec.md` › Attribution for the full notice.
 
@@ -32,9 +32,10 @@ Open items from [ux-spec.md](ux-spec.md) not yet built or verified. Completed it
 | [ ] | Overlay scroller | MVP | Built: AppKit overlay scroller (4 pt knob, 3 in) and legacy 5 pt knob under Show scroll bars: Always. Legacy checked on hosted Mac. To tick: overlay knob verified on a Mac or VM with no mouse (`scroller.mp4`) | Arc 1.170 |
 | [ ] | Theme picker haptics | MVP | Built (#688): single trackpad detent when handle, intensity or dial hits a stop, respecting Settings' haptics switch. To tick: felt on a Mac trackpad with haptics on and off | Arc, #688 |
 | [ ] | The banner offers automatic updates | MVP | Built (#678): when automatic checks are off, the open update banner offers Update Automatically. To tick: capture on Mac (`PREVIEW_UPDATE=ready-open PREVIEW_UPDATE_CHECKS=off`) | Arc 1.170 |
+| [ ] | Get nightly builds | MVP | Built (#871): Settings › About switch under the version, on by default on nightlies, never downgrades when turned off (`check/nightly.sh`). To tick: verify the first nightly offered to a release build opted in | ours |
 | [ ] | Inactive, Reduce Transparency, Increase Contrast | MVP | Built: AppKit material follows active state and accessibility settings. Inactive and Reduce Transparency measured on VM. To tick: verify Increase Contrast via System Settings switch on a Mac VM | Dia 1.50.1 cap |
 | [ ] | No gap switching loaded tabs | MVP | `./check.sh switch-frames` passes on Mac and Windows; fails on Linux under X11 where Space switches still blank (#1438) | Arc 1.171 RE |
-| [ ] | ⌘W's note for an archived tab | MVP | Not shown; verify whether Arc shows one (#2177, take 6) | Arc 1.170 rec |
+| [ ] | ⌘W's note for an archived tab | MVP | Not shown; unverified whether Arc shows one | Arc 1.170 rec |
 
 ## Phase 4
 
@@ -42,14 +43,14 @@ Open items from [ux-spec.md](ux-spec.md) not yet built or verified. Completed it
 |---|---|---|---|---|
 | [ ] | Library's Boards | 4 | Arc's Easels & Notes counterpart (#3073): Library section after Spaces listing profile's Boards, Open/Delete menu, Window › View Boards…; none in private windows | Arc 1.170.0 cap |
 | [ ] | Boosts: scripts per site | 4 | Second slice after dedicated security review; runs on next load | Arc, Flecha |
-| [ ] | Boosts: seeing and turning off | 4 | Site Controls tile/switch/"…" items, command bar commands, Library › Boosts, Settings › Features toggle; Arc's look: measure | Arc |
+| [ ] | Boosts: seeing and turning off | 4 | Site Controls tile/switch/"…" items, command bar commands, Library › Boosts, Settings › Features toggle; Arc's look unmeasured | Arc |
 | [ ] | Boosts: script changed outside the browser | 4 | Stays off until re-enabled in the browser (ships with Boost scripts) | principle 3 |
-| [ ] | Peek: triggers | 4 | Measure Arc's triggers (#2177, take 8) | — |
-| [ ] | Peek: open, close, expand motion | 4 | Measure Arc's timings (#2177, take 8) | — |
-| [ ] | Little Arc: bar | 4 | Built: header bar, ⌘L/⌘T command bar inside, Copy Link, Open in Space ⌘O and 240 pt filterable Spaces menu. To tick: Arc's bar measured (#2177, take 8) | Arc (Ardia), Ardia, #1407 |
-| [ ] | Little Arc: archive | 4 | Built (#693): unused Little woven windows auto-archive (default 6 h, configurable in Settings › Features) and Archived Tabs filters to them. To tick: Arc's Filter menu measured (#2177, take 5) | #693, ours |
+| [ ] | Peek: triggers | 4 | Arc's triggers unmeasured | — |
+| [ ] | Peek: open, close, expand motion | 4 | Arc's timings unmeasured | — |
+| [ ] | Little Arc: bar | 4 | Built: header bar, ⌘L/⌘T command bar inside, Copy Link, Open in Space ⌘O and 240 pt filterable Spaces menu. To tick: Arc's bar measured or woven's confirmed | Arc (Ardia), Ardia, #1407 |
+| [ ] | Little Arc: archive | 4 | Built (#693): unused Little woven windows auto-archive (default 6 h, configurable in Settings › Features) and Archived Tabs filters to them. To tick: Arc's Filter menu measured or woven's confirmed | #693, ours |
 | [ ] | Little Arc: a full window | 4 | Built: current macOS desktop, over full-screen windows, full-screen video, pinned extensions. To tick: verify bringing one back from another desktop | Arc help centre |
-| [ ] | Little Arc: visuals and motion | 4 | Built on Mac: grows from 40 × 28 under pointer in 0.12 s without fade. To tick: Arc's size, radius, colours and closing measured (#2177, take 8) | #1407 |
+| [ ] | Little Arc: visuals and motion | 4 | Built on Mac: grows from 40 × 28 under pointer in 0.12 s without fade. To tick: Arc's size, radius, colours and closing measured or woven's confirmed | #1407 |
 | [ ] | Mini Player at rest | 4 | Built (off Windows): 6 pt corners, 1 pt white 0.17 rim. To tick: `media` run capture and ~125 ms appear delay measured | Dia 1.50.1 rec |
 | [ ] | Mini Player hover | 4 | Built: flat black 0.35 scrim over 200 ms, close top-left and back-to-tab top-right. To tick: `media` run capture under pointer | Dia 1.50.1 rec |
 | [ ] | Mini Player throw | 4 | Built (#2099): > 350 pt/s or > 6 pt throw to corner ±45°, 10 in, spring 0.9 s / ζ 0.9, 40 pt side catch. To tick: `./check.sh media` captures on Mac and manual throw check on Windows | Dia 1.53.0 bin, owner |

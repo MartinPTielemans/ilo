@@ -7,7 +7,7 @@ Each principle gives what was **seen**, our **reading** of why, and how it **app
 ## Everything has a place, and motion shows where
 
 - **Seen.** The Library sits left of the first Space, and New Space past the last: two fingers past either end reach them. The Library pushes the page aside as one sheet as wide as what it holds while the sidebar shrinks toward the page underneath (`Motion › Library push, Library recede`). The Space delete dialog drops 32 pt into place and leaves back up; the Space form sinks as it leaves. Back, forward and reload stay in place while disabled, dimmed to white 0.26. Clicking the URL field opens the command bar over it; ⌘L opens the same bar centred where ⌘T's is. While the icon picker is open for an iconless Space, a dashed square holds the icon's slot with the name shifted aside and the picker's arrow pointing at it. The theme picker hangs beside the form, growing from and shrinking back into its arrow; from the Space menu, it sits arrowless over the page.
-- **Reading.** Seeing where something came from tells you where to find it again. Spatial memory beats reading menus. A click has a place (the clicked control); a key has none, so it opens where keyboard surfaces always appear. Showing a result's slot while choosing makes the effect obvious without shifting anything else. A colour picker stays off what it colours.
+- **Reading.** Seeing where something came from tells you where to find it again. Spatial memory beats reading menus. A click has a place (the clicked control); a key has none, so it opens where keyboard surfaces always appear. Showing a result's slot while choosing makes the effect obvious without shifting anything else. A look's picker stays off what it colours.
 - **Applies.** Give a new surface a place before giving it motion; it enters from that place and leaves the same way. Only pointer menus and popups appear from nowhere. Click-opened surfaces anchor to what was clicked; key-opened ones sit where ⌘T does. Pickers that create something reserve its slot while open. Background activity that persists across Spaces (media player, agent tasks) lives at the sidebar's foot, unaffected by Space switches, and leaves the foot once seen finished.
 
 ## Under the fingers, physics; otherwise, a fixed time
@@ -43,12 +43,12 @@ Each principle gives what was **seen**, our **reading** of why, and how it **app
 ## Quiet controls, loud thresholds
 
 - **Seen.** Create Space doesn't react on hover or press; the delete dialog's destructive Delete darkens to 0.9 on hover while Cancel lightens by white 0.1, with 13 pt regular button labels and medium only on the question. New Space pull pops to 1.13×, glows and gives a trackpad click on ready and un-ready (Arc's other haptic is tab reorder; Space swipe has none). Clear shows an arrow only when it would also close the active tab. Command bar hover uses white 0.05 while selection keeps the accent; ↓/↑ move only selection. Row hover appears/disappears in 1 frame; only the selected row eases back from hover (~170 ms, `Motion › Row hover`). Icon picker shows trash only when an icon exists to remove.
-- **Reading.** Reserve strong feedback for threshold crossings. Everyday controls stay calm while destructive ones react. Warn quietly on a control when its next press reaches further than usual. Instant hover avoids trailing smears; easing back on the selected row reads as settling. Controls with nothing to act on (or a lone Space's header) are noise, whereas learned fixtures (back/forward) stay dimmed in place.
-- **Applies.** Haptics, glows and overshoot are for thresholds. Every clickable button still signals interactivity quietly on hover (plate, fill, or tint shift, owner 2026-10-26) unless measured still. Hover fills switch in 1 frame; only a persistent selected fill eases back. Hide contextual controls (including in menus) when there is nothing to act on; keep learned fixtures dimmed.
+- **Reading.** Reserve strong feedback for threshold crossings. Everyday controls stay calm while destructive ones react. A button marks a press that would reach further than it looks before it's pressed. Instant hover avoids trailing smears; easing back on the selected row reads as settling. Controls with nothing to act on (or a lone Space's header) are noise, and a delete with nothing to delete reads as a mistake. Back and forward are fixtures the hand goes to; the trash belongs to what's there, so it goes with it.
+- **Applies.** Haptics, glows and overshoot are for thresholds. Every clickable button still signals interactivity quietly on hover (plate, fill, or tint shift, owner 2026-10-26) unless measured still. When a control's next press would take what's on screen, it says so before the press, quietly, on the control itself. Hover fills switch in 1 frame; only a persistent selected fill eases back. Hide contextual controls (including in menus) when there is nothing to act on; keep learned fixtures dimmed.
 
 ## Forgive rather than forbid
 
-- **Seen.** Clear asks nothing and ⌘Z restores the tabs; closed Today tabs go to the archive; Cancel on a new Space removes it and returns to the prior Space.
+- **Seen.** Deleting a Space asks first, then archives its tabs instead of destroying them, and a toast offers ⌘Z. Clear asks nothing and ⌘Z restores the tabs; closed Today tabs go to the archive; Cancel on a new Space removes it and returns to the prior Space.
 - **Reading.** Confirmations train people to click through. Undo lets people act fast and recover.
 - **Applies.** Destructive actions use undo on the window's single ⌘Z stack (`ux-spec.md` › Undo, everywhere) and never prompt, however much goes at once (unlike Arc's Delete Space, ours doesn't ask; owner 2026-11-27). Private windows keep undo in memory only; quitting ends history. Confirm only what undo cannot recover: Clear History, deleting a profile, removing an extension, and deleting kept agent conversations.
 
@@ -78,7 +78,7 @@ Each principle gives what was **seen**, our **reading** of why, and how it **app
 
 ## Not known yet
 
-Recordings could settle these (#2177); until then, the calls in each PR stand:
+Unrecorded Arc details; the calls in each PR stand until evidence changes them:
 
 - Whether Arc's dialog and form colours follow the Space theme or stay fixed.
 - Whether clicking outside the dialog cancels it.

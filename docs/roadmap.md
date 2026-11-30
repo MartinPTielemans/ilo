@@ -6,7 +6,7 @@ Each phase ends with a check. Work that depends on a phase waits for its check. 
 
 Ardia's Dia spec and parity list, merged with Arc 1.170 captures (60–120 fps recordings, 2× screenshots, measured sizes and timings) into [ux-spec.md](ux-spec.md) and [ux-parity.md](ux-parity.md).
 
-**Done when** every Phase 3 feature has a spec entry with numbers. **Partly met:** remaining Arc takes are due before Arc shuts down on 2026-12-22 (#2177).
+**Done when** every Phase 3 feature has a spec entry with numbers. **Partly met:** Arc 1.170's core surfaces are captured; remaining capture takes (#2177) were closed not planned on 2026-11-28, so unmeasured items follow [ux-principles.md](ux-principles.md) and Dia baselines.
 
 ## Phase 1: architecture spike
 
@@ -28,11 +28,11 @@ Sidebar, Spaces (with the Agent Space kind in the data model), command bar, spli
 
 ## Phase 4: polish, parity and agents
 
-Peek, Little woven, link rules (Arc's Air Traffic Control), themes, Boosts, end-to-end encrypted sync, protected media (WebKit FairPlay on Mac, Widevine on Linux), passkeys, and Boards (#3073).
+Peek, Little woven, link rules (Arc's Air Traffic Control), themes, Boosts, end-to-end encrypted sync (not iCloud-only), Widevine, passkeys, and Boards (#3073).
 
 Agents (decision 8): built-in local MCP server, isolated Agent Spaces (#1080), unthrottled hidden tabs, engine-native page access, per-agent and per-site permissions with activity log, human handoff, and tasks asked from ⌘T using the user's own `claude` or `codex` CLI.
 
-**Partly met.** Built: Peek, Little woven, link rules, themes, Boosts (CSS, Zap, visual editor, Arrange), passkeys, end-to-end encrypted sync, protected media (Mac WebKit / Linux Widevine), and the agents stack (#1481, #1750, #1858). Open items (Boards, Boost scripts, remaining Arc measurements and checks) are in [ux-parity.md](ux-parity.md).
+**Partly met.** Built: Peek, Little woven, link rules, themes, Boosts (CSS, Zap, visual editor, Arrange), passkeys, Mac WebKit FairPlay and Linux Widevine DRM, and the agents stack (#1481, #1750, #1858). Open: sync (#589, core and UI implemented, tracking issue still open), Chromium Widevine on Mac and Windows (#649), Boards (#3073), Boost scripts, and remaining rows in [ux-parity.md](ux-parity.md).
 
 ## Phase 5: Windows, then Linux
 

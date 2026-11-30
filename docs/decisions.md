@@ -69,7 +69,7 @@ The look is woven's own: colour, window material, corner radii, type, icons, sha
 
 Dia's surfaces built around its assistant aren't copied: woven has none, and the user's agents (decision 8) are asked from Arc's bar. So ⌘T opens Arc's command bar over the page, not Dia's New Tab page, whose box is the assistant's chat field and whose card holds its answers: without the assistant, it's Arc's bar moved into a card that hides the page.
 
-- The spec holds Ardia's Dia values (Apache-2.0, credited) and our Arc 1.170 measurements; #2177 lists what's left.
+- The spec holds Ardia's Dia values (Apache-2.0, credited) and our Arc 1.170 measurements.
 - Never ship their assets or names.
 
 Revisit the look if Arc users moving over say woven doesn't feel like Arc continued, traced to the look rather than layout or motion.
