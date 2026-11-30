@@ -839,6 +839,18 @@ private fun PageBar(
                     }
                     Spacer(Modifier.width(Metrics.PrivateMark.barGap))
                 }
+                if (fault == null && tab.url?.startsWith("http://") == true) {
+                    // The pill carries the same broken lock as the full bar, at the small size.
+                    val notSecureName = stringResource(R.string.connection_not_secure)
+                    Canvas(
+                        Modifier
+                            .size(Metrics.PrivateMark.onBar)
+                            .semantics { contentDescription = notSecureName }
+                    ) {
+                        drawBrokenLockGlyph(look.glassText, size.width, size.height)
+                    }
+                    Spacer(Modifier.width(Metrics.PrivateMark.barGap))
+                }
                 Text(
                     // A private tab with no page yet is called what it is, as iOS's HostLabel does.
                     text = tab.title.ifEmpty { tab.url ?: if (tab.isPrivate) stringResource(R.string.private_tab) else "" },
@@ -899,6 +911,19 @@ private fun PageBar(
                             .semantics { contentDescription = infoName }
                     ) {
                         drawInfoGlyph(look.glassText, size.width, size.height)
+                    }
+                    Spacer(Modifier.width(Metrics.PrivateMark.barGap))
+                }
+                if (fault == null && tab.url?.startsWith("http://") == true) {
+                    // A page over plain http carries the broken lock, as iOS's HostLabel marks
+                    // every scheme but https; the mark a certificate fault gets is the (i) above.
+                    val notSecureName = stringResource(R.string.connection_not_secure)
+                    Canvas(
+                        Modifier
+                            .size(Metrics.PrivateMark.onBar)
+                            .semantics { contentDescription = notSecureName }
+                    ) {
+                        drawBrokenLockGlyph(look.glassText, size.width, size.height)
                     }
                     Spacer(Modifier.width(Metrics.PrivateMark.barGap))
                 }
