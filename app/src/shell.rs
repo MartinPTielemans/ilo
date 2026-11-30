@@ -512,6 +512,8 @@ struct Tab {
     page: Page,
     favicon: Option<Arc<Image>>,
     colour: Option<[f32; 3]>,
+    site_colour: Option<Option<[f32; 3]>>,
+    site_pinned_url: String,
     left_pinned_host: bool,
     background: Option<u32>,
 }
@@ -527,6 +529,12 @@ impl Tab {
             self.colour = self.favicon.as_deref().and_then(tile_theme::main_colour);
         }
         changed
+    }
+
+    fn take_site_colour(&mut self) {
+        if self.favicon.is_some() && !self.page.away_from_pinned_url && !self.page.loading {
+            self.site_colour = Some(self.colour);
+        }
     }
 
     fn keep_page(&mut self, page: Page) -> bool {
@@ -2750,6 +2758,9 @@ impl Shell {
         let tiles = self.drawn();
         self.all_favorites = favorites.iter().map(|&(tab, _)| tab).collect();
         self.favorite_holders = favorites.into_iter().collect();
+        for tab in self.all_favorites.clone() {
+            self.sync_site(tab);
+        }
         self.show_favorites();
         self.log_favorites();
         self.end_drag(true);
@@ -3050,10 +3061,11 @@ impl Shell {
 
     pub fn set_favicon(&mut self, tab: u64, favicon: Option<Arc<Image>>, cx: &mut Context<Self>) {
         let changed = self.tabs.entry(tab).or_default().keep_favicon(favicon);
+        let site = self.sync_site(tab);
         if changed {
             self.card_changed(tab, cx);
         }
-        self.tab_changed(tab, changed, cx);
+        self.tab_changed(tab, changed || site, cx);
     }
 
     pub fn set_tab_background(&mut self, tab: u64, color: Option<u32>, cx: &mut Context<Self>) {
@@ -3065,6 +3077,31 @@ impl Shell {
         let each = self.tabs.get(&tab).filter(|_| self.panes(tab).len() == 1)?;
         each.colour
             .filter(|_| !crate::space_icon::has_icon(&each.page.icon))
+    }
+
+    pub(super) fn site_colour(&self, tab: u64) -> Option<[f32; 3]> {
+        let each = self.tabs.get(&tab).filter(|_| self.panes(tab).len() == 1)?;
+        each.site_colour?
+            .filter(|_| !crate::space_icon::has_icon(&each.page.icon))
+    }
+
+    fn sync_site(&mut self, tab: u64) -> bool {
+        if !self.all_favorites.contains(&tab) {
+            return false;
+        }
+        let pinned = self.browser.pinned_url(tab);
+        let Some(entry) = self.tabs.get_mut(&tab) else {
+            return false;
+        };
+        let before = entry.site_colour;
+        if entry.site_pinned_url != pinned {
+            entry.site_pinned_url = pinned;
+            entry.site_colour = None;
+        }
+        if entry.site_colour.is_none() {
+            entry.take_site_colour();
+        }
+        before != entry.site_colour
     }
 
     pub fn tab_background(&self, tab: u64) -> Option<u32> {
@@ -3198,6 +3235,7 @@ impl Shell {
         let committed = url_changed.then(|| page.url.clone());
         let changed =
             entry.keep_page(page) | replace(&mut entry.left_pinned_host, left_pinned_host);
+        let site = self.sync_site(tab);
         if card_changed {
             self.card_changed(tab, cx);
         }
@@ -3207,7 +3245,7 @@ impl Shell {
         if changed && tab == self.selected {
             self.update_title(cx);
         }
-        self.tab_changed(tab, changed, cx);
+        self.tab_changed(tab, changed || site, cx);
         if media_changed && self.lists(tab) {
             self.media_players();
             cx.notify();

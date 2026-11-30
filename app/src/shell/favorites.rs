@@ -528,7 +528,7 @@ impl Shell {
     }
 
     fn tile_tint(&self, tab: u64) -> Option<Rgba> {
-        let colour = (self.icon_colour(tab)).filter(|_| !self.page(tab).developer_mode)?;
+        let colour = (self.site_colour(tab)).filter(|_| !self.page(tab).developer_mode)?;
         let backdrops = self.palette.over_backdrops(self.space_color());
         let amount = favorite_tint(colour, &self.palette, backdrops)?;
         let [r, g, b] = colour;
