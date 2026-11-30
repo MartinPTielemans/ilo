@@ -1053,8 +1053,7 @@ void main() {
       last = 0;
       try {
         lead.currentTime = 0;
-      } catch {
-      }
+      } catch {}
     });
   }
   reduce.addEventListener("change", () => {
