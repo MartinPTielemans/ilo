@@ -2,7 +2,6 @@
 
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
-#import <objc/runtime.h>
 
 #include <cmath>
 #include <cstdio>
@@ -295,41 +294,6 @@ void Unhide(NSView* view, bool hidden) {
   view.autoresizingMask = NSViewNotSizable;
   view.hidden = hidden;
   view.wantsLayer = YES;
-}
-
-const void* const kJoinsFullScreenSpacesKey = &kJoinsFullScreenSpacesKey;
-
-IMP g_is_nonactivating_panel = nullptr;
-
-BOOL MarkedNonactivatingPanel(id window) {
-  return objc_getAssociatedObject(window, kJoinsFullScreenSpacesKey) != nil ||
-         (g_is_nonactivating_panel &&
-          reinterpret_cast<BOOL (*)(id, SEL)>(g_is_nonactivating_panel)(
-              window, @selector(_isNonactivatingPanel)));
-}
-
-bool AnswerNonactivatingPanel() {
-  static dispatch_once_t once;
-  // Static, so every caller reads the one install's answer; a __block local would read its own
-  // false once the first call's block had run.
-  static bool installed = false;
-  dispatch_once(&once, ^{
-    Method method = class_getInstanceMethod(NSWindow.class, @selector(_isNonactivatingPanel));
-    if (!method) {
-      fprintf(stderr, "browser: no _isNonactivatingPanel to answer for the Mini Player\n");
-      return;
-    }
-    g_is_nonactivating_panel = method_getImplementation(method);
-    IMP marked = imp_implementationWithBlock(^BOOL(NSWindow* window) {
-      return MarkedNonactivatingPanel(window);
-    });
-    if (!class_addMethod(NSWindow.class, @selector(_isNonactivatingPanel), marked,
-                         method_getTypeEncoding(method))) {
-      method_setImplementation(method, marked);
-    }
-    installed = true;
-  });
-  return installed;
 }
 
 void RoundCorners(NSView* view, double radius, CACornerMask corners) {
@@ -793,21 +757,8 @@ bool FocusSettledOnActivation() {
 void PassPointerThrough(views::Widget*) {
 }
 
-void JoinSpacesBeforeFirstShow(views::Widget* widget) {
-  NSWindow* window = widget->GetNativeWindow().GetNativeNSWindow();
-  if (window.visible) {
-    return;
-  }
-  // Only a window whose answer is in place is marked: a mark with no answer behind it promises
-  // the joining bits a macOS that won't keep them.
-  if (!AnswerNonactivatingPanel()) {
-    return;
-  }
-  objc_setAssociatedObject(window, kJoinsFullScreenSpacesKey, @YES,
-                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-  // The public form of the joining bits, which clears Primary and FullScreenPrimary and sets
-  // FullScreenAuxiliary beside the CanJoinAllSpaces Init already set.
-  widget->SetCanAppearInExistingFullscreenSpaces(true);
+bool AppIsActive() {
+  return NSApp.active;
 }
 
 base::ScopedClosureRunner WatchOutlineMoves(views::Widget*,

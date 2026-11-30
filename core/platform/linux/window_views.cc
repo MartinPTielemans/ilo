@@ -1535,8 +1535,8 @@ void PassPointerThrough(views::Widget* widget) {
   }
 }
 
-void JoinSpacesBeforeFirstShow(views::Widget* widget) {
-  // No window manager keeps a window off the workspace it shows on, so there is nothing to join.
+bool AppIsActive() {
+  return true;
 }
 
 base::ScopedClosureRunner WatchOutlineMoves(views::Widget*,

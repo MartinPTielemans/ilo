@@ -25,6 +25,7 @@ int main() {
                                                        defer:NO];
     window.title = @"Other app";
     window.releasedWhenClosed = NO;
+    window.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
     [NSNotificationCenter.defaultCenter
         addObserverForName:NSApplicationDidBecomeActiveNotification
                     object:nil
@@ -67,7 +68,6 @@ int main() {
               Say([NSString stringWithFormat:@"no app of process %d", pid]);
               return;
             }
-            // Always, as the check runs on macOS 15, but this builds for older SDKs too.
             if (@available(macOS 14, *)) {
               [NSApp yieldActivationToApplication:to];
               [to activateFromApplication:NSRunningApplication.currentApplication options:0];
@@ -76,8 +76,6 @@ int main() {
           });
         } else if (strcmp(line, "fullscreen\n") == 0) {
           dispatch_async(dispatch_get_main_queue(), ^{
-            // The browser's own screen, as the host picks it (platform/mac/host.mm), so the full
-            // screen takes the Space the Mini Player is on and not the main display's.
             NSScreen* screen = NSScreen.screens.firstObject;
             if (strcmp(getenv("BROWSER_DISPLAY") ?: "", "builtin") == 0) {
               for (NSScreen* each in NSScreen.screens) {
@@ -87,8 +85,10 @@ int main() {
                 }
               }
             }
-            [window setFrameOrigin:NSMakePoint(screen.frame.origin.x + 20,
-                                               screen.frame.origin.y + 20)];
+            if (screen) {
+              [window setFrameOrigin:NSMakePoint(screen.frame.origin.x + 20,
+                                                 screen.frame.origin.y + 20)];
+            }
             [window toggleFullScreen:nil];
           });
         } else if (strcmp(line, "windowed\n") == 0) {
