@@ -332,7 +332,7 @@ pub(super) fn foot_span(step: Step) -> (f32, f32) {
 pub(super) fn column(step: Step) -> f32 {
     let [_, column] = t::COLUMN;
     match step {
-        Step::Assistant | Step::Moved => column,
+        Step::Assistant => column,
         Step::Space => t::SPACE_FOOT,
         _ => t::CENTRED_COLUMN,
     }

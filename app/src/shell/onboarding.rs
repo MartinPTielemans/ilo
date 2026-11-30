@@ -22,9 +22,7 @@ use card::Inks;
 mod bring;
 mod card;
 mod exit;
-mod moved;
 mod other_apps;
-mod reconnect;
 mod resume;
 mod space;
 mod window;
@@ -37,23 +35,13 @@ pub(super) use window::FirstRun;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Step {
     Account,
-    Moved,
     Assistant,
     Import,
     Favorites,
     Space,
     OtherApps,
-    Reconnect,
     Done,
 }
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Flow {
-    New,
-    Moved,
-}
-
-const MOVED: [Step; 3] = [Step::Moved, Step::Assistant, Step::Reconnect];
 
 const STEPS: [Step; 7] = [
     Step::Account,
@@ -69,24 +57,22 @@ impl Step {
     fn number(self) -> &'static str {
         match self {
             Step::Account => "1",
-            Step::Moved => "m1",
             Step::Assistant => "2",
             Step::Import => "3",
             Step::Favorites => "3b",
             Step::Space => "4",
             Step::OtherApps => "5",
-            Step::Reconnect => "m3",
             Step::Done => "6",
         }
     }
 
     fn place(self) -> u8 {
         match self {
-            Step::Account | Step::Moved => 1,
+            Step::Account => 1,
             Step::Assistant => 2,
             Step::Import | Step::Favorites => 3,
             Step::Space => 4,
-            Step::OtherApps | Step::Reconnect => 5,
+            Step::OtherApps => 5,
             Step::Done => 6,
         }
     }
@@ -107,20 +93,9 @@ impl Step {
             ),
             Step::Favorites => ("Your favorites".into(), "Click one to leave it out.".into()),
             Step::Space => ("Your first Space".into(), "".into()),
-            Step::Moved => (
-                format!("ilo is now {PRODUCT}").into(),
-                "Everything you had is still here. The update didn't sign you out.".into(),
-            ),
             Step::OtherApps => (
                 "Other apps".into(),
                 "Agents you run elsewhere can browse here, in tabs of their own.".into(),
-            ),
-            Step::Reconnect => (
-                "Other apps".into(),
-                format!(
-                    "These apps still look for ilo. Connect them again so they can reach {PRODUCT}."
-                )
-                .into(),
             ),
             Step::Done => ("You're woven in.".into(), "".into()),
         };
@@ -131,7 +106,7 @@ impl Step {
         Self::PICTURED.contains(&self)
     }
 
-    const PICTURED: &[Step] = &[Step::Space, Step::Moved];
+    const PICTURED: &[Step] = &[Step::Space];
 }
 
 pub(super) fn switch_look(inks: Inks) -> Look {
@@ -258,8 +233,6 @@ struct Signing {
 
 pub(super) struct Onboarding {
     steps: Vec<Step>,
-    flow: Flow,
-    reconnect: Vec<crate::agents::Client>,
     pub(super) step: Step,
     pub(super) space: Option<space::SpaceEditor>,
     os: Os,
@@ -378,16 +351,7 @@ impl Onboarding {
 
 impl Shell {
     pub fn start_onboarding(&mut self, appearance: Option<&str>, cx: &mut Context<Self>) {
-        self.start_first_run(Flow::New, appearance, cx);
-    }
-
-    pub fn start_first_run(
-        &mut self,
-        flow: Flow,
-        appearance: Option<&str>,
-        cx: &mut Context<Self>,
-    ) {
-        self.begin_onboarding(appearance, false, flow, cx);
+        self.begin_onboarding(appearance, false, cx);
     }
 
     fn new_profiles_steps(&mut self, cx: &mut Context<Self>) -> (Vec<Step>, Option<Signing>) {
@@ -431,45 +395,13 @@ impl Shell {
                 Step::Space => true,
                 Step::OtherApps => found_apps,
                 Step::Done => true,
-                Step::Moved | Step::Reconnect => false,
             })
             .collect();
         (steps, account)
     }
 
-    fn moved_steps(&mut self, cx: &mut Context<Self>) -> (Vec<Step>, Vec<crate::agents::Client>) {
-        self.browser.start_agents(cx);
-        let reconnect = (crate::agents::global(cx))
-            .map(|agents| reconnect::stale(agents.read(cx)))
-            .unwrap_or_default();
-        let steps = MOVED
-            .into_iter()
-            .filter(|&step| match step {
-                Step::Assistant => self.browser.threads(cx).is_some(),
-                Step::Reconnect => !reconnect.is_empty(),
-                _ => true,
-            })
-            .collect();
-        (steps, reconnect)
-    }
-
-    fn begin_onboarding(
-        &mut self,
-        appearance: Option<&str>,
-        replay: bool,
-        flow: Flow,
-        cx: &mut Context<Self>,
-    ) {
-        let (steps, account, reconnect) = match flow {
-            Flow::New => {
-                let (steps, account) = self.new_profiles_steps(cx);
-                (steps, account, Vec::new())
-            }
-            Flow::Moved => {
-                let (steps, reconnect) = self.moved_steps(cx);
-                (steps, None, reconnect)
-            }
-        };
+    fn begin_onboarding(&mut self, appearance: Option<&str>, replay: bool, cx: &mut Context<Self>) {
+        let (steps, account) = self.new_profiles_steps(cx);
         let kept = if replay { None } else { resume::read(cx) };
         let first = match kept {
             Some(kept) => (steps.iter().copied())
@@ -480,9 +412,6 @@ impl Shell {
         };
         if !replay {
             resume::keep(first.place(), cx);
-            if flow == Flow::Moved {
-                resume::moved(cx);
-            }
         }
         let numbers: Vec<&str> = steps.iter().map(|step| step.number()).collect();
         log!("browser: onboarding started");
@@ -491,8 +420,6 @@ impl Shell {
         let now = cx.background_executor().now();
         let mut onboarding = Onboarding {
             steps,
-            flow,
-            reconnect,
             step: first,
             space: None,
             os: self.browser.os(),
@@ -694,11 +621,6 @@ impl Shell {
         Some(signing.view.clone())
     }
 
-    fn onboarding_last(&self, step: Step) -> bool {
-        (self.onboarding.as_ref())
-            .is_some_and(|o| o.flow == Flow::Moved && o.steps.last() == Some(&step))
-    }
-
     fn onboarding_on(&self, step: Step) -> bool {
         self.onboarding
             .as_ref()
@@ -713,7 +635,7 @@ impl Shell {
     }
 
     pub(super) fn welcome_again(&mut self, cx: &mut Context<Self>) {
-        self.begin_onboarding(None, true, Flow::New, cx);
+        self.begin_onboarding(None, true, cx);
     }
 
     pub(super) fn onboarding_next(&mut self, cx: &mut Context<Self>) {
@@ -767,7 +689,7 @@ impl Shell {
                 }
             }
         }
-        if (self.onboarding.as_ref()).is_some_and(|o| o.grown_exit && o.flow == Flow::New) {
+        if (self.onboarding.as_ref()).is_some_and(|o| o.grown_exit) {
             self.show_hint(cx);
             self.run(Command::NewTab, "onboarding", cx);
         }
@@ -847,12 +769,7 @@ impl Shell {
         if step == Step::Space.number() {
             self.blurred = true;
         }
-        let flow = if step.starts_with('m') {
-            Flow::Moved
-        } else {
-            Flow::New
-        };
-        self.start_first_run(flow, appearance, cx);
+        self.start_onboarding(appearance, cx);
         if let Some(onboarding) = self.onboarding.as_mut() {
             onboarding.end_entry();
         }
@@ -864,24 +781,14 @@ impl Shell {
         let Some(onboarding) = self.onboarding.as_mut() else {
             return;
         };
-        let order: &[Step] = match onboarding.flow {
-            Flow::New => &STEPS,
-            Flow::Moved => &MOVED,
-        };
-        let Some(&step) = order.iter().find(|step| step.number() == number) else {
+        let Some(&step) = STEPS.iter().find(|step| step.number() == number) else {
             return;
         };
         let steps = std::mem::take(&mut onboarding.steps);
-        onboarding.steps = (order.iter().copied())
+        onboarding.steps = (STEPS.iter().copied())
             .filter(|each| *each == step || steps.contains(each))
             .collect();
         onboarding.shown_apps = step == Step::OtherApps && crate::agents::global(cx).is_none();
-        if step == Step::Reconnect && onboarding.reconnect.is_empty() {
-            onboarding.reconnect = vec![
-                crate::agents::Client::ClaudeCode,
-                crate::agents::Client::Codex,
-            ];
-        }
         onboarding.show(step, still);
         log!("browser: onboarding step {}", step.number());
         cx.notify();
@@ -1246,7 +1153,6 @@ impl Shell {
         let grown_fill = self.window_tint();
         let viewport = window.viewport_size();
         let viewport = (f32::from(viewport.width), f32::from(viewport.height));
-        let moved_playing = self.moved_playing(cx);
         let onboarding = self.onboarding.as_mut()?;
         let light = onboarding.light.unwrap_or_else(|| {
             matches!(
@@ -1278,7 +1184,6 @@ impl Shell {
                 (plate, (w, h, radius))
             });
             let grown_exit = onboarding.grown_exit;
-            let flow = onboarding.flow;
             self.onboarding = None;
             if last.is_some() {
                 self.content_since = Some(self.clock.now());
@@ -1286,7 +1191,7 @@ impl Shell {
             log!("browser: onboarding done");
             let first_run = self.first_run;
             let shell = cx.entity();
-            let opens_bar = !super::quit_gone_ahead() && !grown_exit && flow == Flow::New;
+            let opens_bar = !super::quit_gone_ahead() && !grown_exit;
             if opens_bar {
                 self.show_hint(cx);
             }
@@ -1374,14 +1279,8 @@ impl Shell {
             !still && onboarding.secs_since(onboarding.progress.2) < t::PROGRESS_MOTION;
         let ending = onboarding.ending.map(|at| onboarding.secs_since(at));
         let bringing = onboarding.bring.moving || onboarding.ways.moving;
-        let picturing = step == Step::Moved && window.is_visible() && moved_playing;
-        onboarding.drawing = !came
-            || entry.is_some()
-            || ending.is_some()
-            || sliding
-            || progressing
-            || bringing
-            || picturing;
+        onboarding.drawing =
+            !came || entry.is_some() || ending.is_some() || sliding || progressing || bringing;
         let hold = onboarding.grown_exit
             && !onboarding.held_for_bar
             && ending.is_some_and(|at| at < crate::tokens::shell::onboarding::exit::CONTENT);
@@ -1581,26 +1480,17 @@ impl Shell {
                     true => (div().into_any_element(), Some(controls)),
                     false => (controls, None),
                 };
-                let controls = match step {
-                    Step::Moved => self.moved_column(said.clone(), inks, cx),
-                    _ => controls,
-                };
                 let span = card::foot_span(step);
                 let back = back.filter(|_| !first).map(|back| back.into_any_element());
                 let mut trail_parts = Vec::new();
                 trail_parts.extend(skip);
                 trail_parts.extend(trail);
-                let [_, plane_top, _, plane_height] = t::PLANE;
                 let top = match step {
                     Step::Space => t::SPACE_EDITOR[0],
-                    Step::Moved => plane_top,
                     _ => t::BODY_TOP,
                 };
                 let [foot_top, _] = t::FOOT;
-                let height = match step {
-                    Step::Moved => plane_height,
-                    _ => foot_top - top - t::FOOT_GAP,
-                };
+                let height = foot_top - top - t::FOOT_GAP;
                 let column = match step.split() {
                     true => span.1 - span.0,
                     false => card::column(step),
@@ -1611,7 +1501,6 @@ impl Shell {
                 };
                 let picture = match step {
                     Step::Space => self.space_picture(cx),
-                    Step::Moved => self.moved_picture(cx),
                     _ => None,
                 };
                 div()
@@ -1621,13 +1510,11 @@ impl Shell {
                             .children(picture)
                             .children(self.place(step, "plane"))
                     }))
-                    .when(step != Step::Moved, |content| {
-                        content.child(
-                            card::heading((title, line), !step.split(), inks, cx)
-                                .size_full()
-                                .children(self.place(step, "heading")),
-                        )
-                    })
+                    .child(
+                        card::heading((title, line), !step.split(), inks, cx)
+                            .size_full()
+                            .children(self.place(step, "heading")),
+                    )
                     .child(
                         body.h(px(height))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -1699,7 +1586,6 @@ impl Shell {
             Step::Favorites => self.bring_tiles(bring, inks, cx),
             Step::Space => self.space_controls(inks).into_any_element(),
             Step::OtherApps => self.other_apps_ways(ways, inks, cx),
-            Step::Reconnect => self.reconnect_rows(inks, cx),
             _ => div().into_any_element(),
         };
         let signed_in = self.assistants_signed_in(cx);
@@ -1709,7 +1595,6 @@ impl Shell {
             Step::Import if running => None,
             Step::Import => Some("Import".into()),
             Step::Favorites if ticked > 0 => Some(format!("Add {ticked}").into()),
-            _ if self.onboarding_last(step) => Some("Start Browsing".into()),
             _ => Some("Next".into()),
         };
         let ready = (step != Step::Import)

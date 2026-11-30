@@ -159,35 +159,6 @@ impl Shell {
             }))
     }
 
-    pub(super) fn piece_sheet(&self, space: u64, frame: [f32; 3]) -> gpui::Div {
-        let [_, window_radius, _] = t::SPACE_PIECE;
-        let tone = gpui::Rgba {
-            a: t::MOVED_SHEET,
-            ..rgb(self.space_swatch(space).from)
-        };
-        self.piece_ground_in(space, frame, true).child(
-            div()
-                .absolute()
-                .inset_0()
-                .rounded_tl(px(window_radius))
-                .rounded_tr(px(window_radius))
-                .bg(tone),
-        )
-    }
-
-    pub(super) fn piece_backing(&self, space: u64, inset: f32) -> gpui::Div {
-        let [_, window_radius, _] = t::SPACE_PIECE;
-        div()
-            .absolute()
-            .left(px(inset))
-            .top(px(inset))
-            .right_0()
-            .bottom_0()
-            .rounded_tl(px(window_radius))
-            .rounded_br(px(t::PLANE_RADIUS))
-            .bg(self.palette_of(space).underlay)
-    }
-
     pub(super) fn piece_window(
         &self,
         space: u64,

@@ -2690,11 +2690,6 @@ fn main() {
                             (id, name.into(), color, 0, icon.into(), agent, "".into())
                         })
                         .collect();
-                    let moved_rich =
-                        states::var("PREVIEW_ONBOARDING_MOVED").as_deref() == Ok("rich");
-                    if moved_rich {
-                        spaces[0].2 = Some(MORE_COLORS[0]);
-                    }
                     if let Some(theme) = preview_theme() {
                         spaces[0].2 = Some(theme.main_color());
                         spaces[0].6 = theme.to_text().into();
@@ -2760,10 +2755,7 @@ fn main() {
                     });
                     browser.report_archive(cx);
                     browser.report_downloads(cx);
-                    let moved = states::var("PREVIEW_ONBOARDING_MOVED").ok();
-                    let onboarding_step = states::var("PREVIEW_ONBOARDING_STEP")
-                        .ok()
-                        .or(moved.as_ref().map(|_| "m1".into()));
+                    let onboarding_step = states::var("PREVIEW_ONBOARDING_STEP").ok();
                     let onboarding = states::var("PREVIEW_ONBOARDING")
                         .ok()
                         .or(onboarding_step.as_ref().map(|_| "1".into()));
@@ -3118,9 +3110,6 @@ fn main() {
                     }
                     if welcome {
                         shell.set_welcome(cx);
-                    }
-                    if moved.as_deref() == Some("sparse") {
-                        shell.onboarding_sparse(cx);
                     }
                     if let Some(given) = &onboarding {
                         let mut parts = given.split(':');

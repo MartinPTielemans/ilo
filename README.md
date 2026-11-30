@@ -2,7 +2,7 @@
 
 a good tool.
 
-<img alt="woven: a window with the sidebar of Spaces and tabs on the left and a web page on the right" src="docs/images/ilo-light.webp">
+<img alt="woven: a window with the sidebar of Spaces and tabs on the left and a web page on the right" src="docs/images/woven-light.webp">
 
 woven is an open-source web browser. Your tabs live in a sidebar, in Spaces: each Space keeps its own pinned tabs and today's tabs, and today's tabs you leave alone move to the archive. A command bar opens pages, tabs and commands, and two pages can share a window side by side. Underneath is Chromium, by way of ungoogled-chromium, so websites work as they should, and extensions install from the Chrome Web Store.
 

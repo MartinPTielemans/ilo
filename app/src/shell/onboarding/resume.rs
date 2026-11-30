@@ -31,31 +31,8 @@ pub fn waiting(dir: &str) -> bool {
     std::path::Path::new(dir).join(FILE).exists()
 }
 
-const FLOW: &str = "first-run";
-
-pub fn due(dir: &str, restored: bool) -> Option<super::Flow> {
-    use super::Flow;
-    let file = std::path::Path::new(dir).join(FLOW);
-    let had = std::fs::read_to_string(&file).ok();
-    if !restored {
-        if had.is_none() {
-            _ = std::fs::write(&file, "new");
-        }
-        return Some(Flow::New);
-    }
-    match had.as_deref().map(str::trim) {
-        None => Some(Flow::Moved),
-        Some(had) => waiting(dir).then_some(match had {
-            "moved" => Flow::Moved,
-            _ => Flow::New,
-        }),
-    }
-}
-
-pub(super) fn moved(cx: &App) {
-    if let Some(path) = path(cx) {
-        _ = std::fs::write(path.with_file_name(FLOW), "moved");
-    }
+pub fn due(dir: &str, restored: bool) -> bool {
+    !restored || waiting(dir)
 }
 
 pub(super) fn read(cx: &mut App) -> Option<u8> {

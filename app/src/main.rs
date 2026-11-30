@@ -370,22 +370,14 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
     let due = browser::shell::first_run_due(&profile_dir(), restored);
     let onboarding = std::env::var("BROWSER_ONBOARDING").ok();
     let url = std::env::var("BROWSER_URL").ok();
-    let moving = due == Some(browser::shell::FirstRunFlow::Moved)
-        && url.is_none()
-        && links.is_empty()
-        && onboarding.as_deref() != Some("skip");
-    let notes = notes.filter(|_| !moving);
     match (url, due) {
         (Some(url), _) => open_tab(window, &url),
-        (None, Some(flow)) if links.is_empty() && notes.is_none() => {
-            let new = flow == browser::shell::FirstRunFlow::New;
+        (None, true) if links.is_empty() && notes.is_none() => {
             shell
                 .update(cx, |shell, _, cx| {
-                    if new {
-                        shell.set_welcome(cx);
-                    }
+                    shell.set_welcome(cx);
                     if onboarding.as_deref() != Some("skip") {
-                        shell.start_first_run(flow, onboarding.as_deref(), cx);
+                        shell.start_onboarding(onboarding.as_deref(), cx);
                     }
                 })
                 .ok();
