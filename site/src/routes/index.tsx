@@ -7,13 +7,13 @@ import { PLATFORMS, PLATFORM_LIST, SOURCE, STAGE } from "../downloads";
 import { CONTRIBUTORS, FACES, FACES_SHOWN, STARS } from "../github";
 import { pageHead, structuredData } from "../seo";
 
-const description = `ilo is a free, open-source browser on Chromium: every part of your life in its own Space, a sidebar that tidies itself and one bar for every command. ${STAGE.charAt(0).toUpperCase()}${STAGE.slice(1)} for ${PLATFORM_LIST}.`;
+const description = `woven is a free, open-source browser on Chromium: every part of your life in its own Space, a sidebar that tidies itself and one bar for every command. ${STAGE.charAt(0).toUpperCase()}${STAGE.slice(1)} for ${PLATFORM_LIST}.`;
 
 export const Route = createFileRoute("/")({
   head: () =>
     pageHead({
       path: "/",
-      title: "ilo: a free, open-source browser you get to keep",
+      title: "woven: a free, open-source browser you get to keep",
       description,
       data: structuredData(description),
     }),
@@ -58,7 +58,7 @@ const PARTS = [
   },
   {
     clip: "little",
-    name: "Little ilo",
+    name: "Little woven",
     how: "⌥⌘N",
     what: "A small window for a single page, moved into the main window with one key.",
   },
@@ -73,14 +73,17 @@ const SPACES = [
 ] as const;
 
 function Home() {
-  const newest = published(RELEASES, import.meta.env.ILO_PUBLISHED)[0];
+  const newest = published(
+    RELEASES,
+    import.meta.env.WOVEN_PUBLISHED ?? import.meta.env.ILO_PUBLISHED,
+  )[0];
   const faces = CONTRIBUTORS.filter((one) => one.face).slice(0, FACES_SHOWN);
   return (
     <Shell
       name="home"
       after={
         <>
-          <Wordmark className="wordmark giant" label="ilo" />
+          <Wordmark className="wordmark giant" label="woven" />
           <div className="spaces" id="switcher" role="group" aria-label="Space colour">
             {SPACES.map(([name, colour], index) => (
               <button key={name} type="button" aria-label={name} aria-pressed={index === 0}>
@@ -93,7 +96,7 @@ function Home() {
     >
       <section className="hero" data-part="">
         <div className="hero-in">
-          <Wordmark className="wordmark" label="ilo" />
+          <Wordmark className="wordmark" label="woven" />
           <div data-clear="0">
             <h1>a browser you get to keep.</h1>
             <p className="lede">
@@ -191,7 +194,7 @@ function Home() {
             <div>
               <dt>Backups</dt>
               <dd>
-                ilo keeps sidebar backups, and{" "}
+                woven keeps sidebar backups, and{" "}
                 <span className="menu">Help › Restore Earlier Sidebar</span> brings one back.
               </dd>
             </div>
@@ -215,7 +218,8 @@ function Home() {
             <div>
               <dt>Open</dt>
               <dd>
-                All of ilo that runs on your computer is under the GPL-3.0. The source is on GitHub.
+                All of woven that runs on your computer is under the GPL-3.0. The source is on
+                GitHub.
                 <span className="counts">
                   <a href={`${SOURCE}/stargazers`}>
                     <span>
@@ -284,7 +288,7 @@ function Home() {
         {newest && (
           <p className="note new" data-clear="0">
             <a href="/changelog">
-              ilo {newest.version}, {newest.date}
+              woven {newest.version}, {newest.date}
             </a>
           </p>
         )}

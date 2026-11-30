@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: Deploy ilobrowser.com, rather than upload a preview
+        description: Deploy wovenbrowser.com, rather than upload a preview
         type: boolean
         default: false
 
@@ -58,7 +58,7 @@ jobs:
     if: ${{ inputs.deploy || (github.event_name == 'workflow_dispatch' && github.workflow == 'Site') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: ilobrowser.com
+    environment: wovenbrowser.com
     concurrency:
       group: site-deploy
       cancel-in-progress: false
@@ -73,10 +73,10 @@ jobs:
         run: |
           if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
             if [ "$SITE_DEPLOY" = live ]; then
-              echo "::error::SITE_DEPLOY is live, but this job has no CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID: the ilobrowser.com environment needs both, and a workflow calling site.yml has to pass them (docs/releasing.md). Nothing is deployed."
+              echo "::error::SITE_DEPLOY is live, but this job has no CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID: the wovenbrowser.com environment needs both, and a workflow calling site.yml has to pass them (docs/releasing.md). Nothing is deployed."
               exit 1
             fi
-            echo "::notice::No CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID in the ilobrowser.com environment (docs/releasing.md), so nothing is deployed."
+            echo "::notice::No CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID in the wovenbrowser.com environment (docs/releasing.md), so nothing is deployed."
             echo "mode=none" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -89,7 +89,7 @@ jobs:
           elif [ "$SITE_DEPLOY" = live ]; then
             echo "mode=live" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::The ilobrowser.com environment's SITE_DEPLOY isn't live (docs/releasing.md), so nothing is deployed."
+            echo "::notice::The wovenbrowser.com environment's SITE_DEPLOY isn't live (docs/releasing.md), so nothing is deployed."
             echo "mode=none" >> "$GITHUB_OUTPUT"
           fi
 
@@ -110,10 +110,10 @@ jobs:
             | select((.draft | not) and (.prerelease | not) and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))
             | .tag_name' | sed 's/^v//' | sort -V | tr '\n' ' ')
           if [ -z "$published" ]; then
-            echo "::error::No published release of ilo listed, so the changelog would show none."
+            echo "::error::No published release of woven listed, so the changelog would show none."
             exit 1
           fi
-          echo "ILO_PUBLISHED=$published" >> "$GITHUB_ENV"
+          echo "WOVEN_PUBLISHED=$published" >> "$GITHUB_ENV"
           echo "Published: $published" >> "$GITHUB_STEP_SUMMARY"
           node site/tools/numbers.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -133,7 +133,7 @@ jobs:
         if: ${{ steps.switch.outputs.mode != 'none' }}
         working-directory: site
         run: |
-          : "${ILO_PUBLISHED:?The Releases and counts step sets it; a build without it would publish every dated entry}"
+          : "${WOVEN_PUBLISHED:?The Releases and counts step sets it; a build without it would publish every dated entry}"
           vp build
 
       - name: Deploy

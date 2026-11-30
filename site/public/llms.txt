@@ -1,26 +1,26 @@
-# ilo
+# woven
 
-> ilo is a free, open-source web browser (GPL-3.0) for Mac, Windows and Linux, built on
+> woven is a free, open-source web browser (GPL-3.0) for Mac, Windows and Linux, built on
 > ungoogled-chromium with an interface of its own in Rust. It keeps each part of your life in its own
 > Space, down a sidebar that tidies itself, with one command bar for addresses, searches, tabs and
 > commands. Chrome's extensions work, uBlock Origin is built in, and it needs no account. It sends
-> one anonymous usage count a day, with no ID, only if the user turns that on. Sync is optional, with an ilo account, end-to-end encrypted. It is in beta on Mac, Windows and Linux.
+> one anonymous usage count a day, with no ID, only if the user turns that on. Sync is optional, with a woven account, end-to-end encrypted. It is in beta on Mac, Windows and Linux.
 
-The name is written lowercase, "ilo", and is Esperanto for "a tool".
+The name is written lowercase, "woven".
 
 ## Pages
 
-- [Home](https://ilobrowser.com/): what ilo is, and the download for your computer
-- [ilo for Mac](https://ilobrowser.com/mac): macOS 15 Sequoia or later, on Apple silicon
-- [ilo for Windows](https://ilobrowser.com/windows): 64-bit Windows 10 or later
-- [ilo for Linux](https://ilobrowser.com/linux): a Flatpak, for x64
-- [Help](https://ilobrowser.com/help): how ilo works, and answers to common questions
-- [Changelog](https://ilobrowser.com/changelog): what changed in each version, with clips of the new features
-- [Changelog feed](https://ilobrowser.com/changelog.xml): the changelog as an Atom feed
-- [Privacy](https://ilobrowser.com/privacy): every service ilo talks to, and what it sends
-- [What ilo means](https://ilobrowser.com/ilo): the word, and where the name comes from
+- [Home](https://wovenbrowser.com/): what woven is, and the download for your computer
+- [woven for Mac](https://wovenbrowser.com/mac): macOS 15 Sequoia or later, on Apple silicon
+- [woven for Windows](https://wovenbrowser.com/windows): 64-bit Windows 10 or later
+- [woven for Linux](https://wovenbrowser.com/linux): a Flatpak, for x64
+- [Help](https://wovenbrowser.com/help): how woven works, and answers to common questions
+- [Changelog](https://wovenbrowser.com/changelog): what changed in each version, with clips of the new features
+- [Changelog feed](https://wovenbrowser.com/changelog.xml): the changelog as an Atom feed
+- [Privacy](https://wovenbrowser.com/privacy): every service woven talks to, and what it sends
+- [Terms](https://wovenbrowser.com/terms): the terms for using woven and its account service
 
 ## Source
 
-- [The browser's source](https://github.com/MartinPTielemans/ilo)
-- [Releases](https://github.com/MartinPTielemans/ilo/releases)
+- [The browser's source](https://github.com/MartinPTielemans/woven)
+- [Releases](https://github.com/MartinPTielemans/woven/releases)

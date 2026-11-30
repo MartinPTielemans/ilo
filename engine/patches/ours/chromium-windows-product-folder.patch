@@ -1,10 +1,10 @@
-On Windows, Chromium's folders and registry key are ilo's own. chrome_elf starts Crashpad, and
+On Windows, Chromium's folders and registry key are woven's own. chrome_elf starts Crashpad, and
 chrome.exe looks for a running browser to hand its launch to, from the user data folder
 install_static names, before the core adds the app's --user-data-dir. As Chromium's, that was
-%LOCALAPPDATA%\Chromium\User Data, which any other Chromium on the machine shares: ilo's crash
+%LOCALAPPDATA%\Chromium\User Data, which any other Chromium on the machine shares: woven's crash
 reports went with theirs, and a launch while one ran opened in it instead. As app/branding/name's,
-it's %LOCALAPPDATA%\ilo\User Data, the prod app's profile folder, so its reports are in its own
-Crashpad folder and a launch goes to the ilo that's running.
+it's %LOCALAPPDATA%\woven\User Data, the prod app's profile folder, so its reports are in its own
+Crashpad folder and a launch goes to the woven that's running.
 
 --- a/chrome/install_static/chromium_install_modes.h
 +++ b/chrome/install_static/chromium_install_modes.h
@@ -14,9 +14,9 @@ Crashpad folder and a launch goes to the ilo that's running.
  // and user data directory paths.
 -inline constexpr wchar_t kProductPathName[] = L"Chromium";
 +// browser_core: app/branding/name's, so the folders and registry key chrome_elf
-+// and chrome.exe use before the app gives its --user-data-dir are ilo's, not
++// and chrome.exe use before the app gives its --user-data-dir are woven's, not
 +// every other Chromium's on the machine.
-+inline constexpr wchar_t kProductPathName[] = L"ilo";
++inline constexpr wchar_t kProductPathName[] = L"woven";
  
  // The brand-specific safe browsing client name.
  inline constexpr char kSafeBrowsingName[] = "chromium";

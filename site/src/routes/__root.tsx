@@ -23,7 +23,7 @@ export const Route = createRootRoute({
         crossOrigin: "anonymous",
       },
       { rel: "stylesheet", href: css },
-      { rel: "alternate", type: "application/atom+xml", title: "ilo's changelog", href: FEED },
+      { rel: "alternate", type: "application/atom+xml", title: "woven's changelog", href: FEED },
     ],
   }),
   shellComponent: Document,
@@ -46,7 +46,7 @@ function Document({ children }: { children: ReactNode }) {
 }
 
 const RELOAD = `import { createHotContext } from "/@vite/client";
-createHotContext("/page").on("ilo:changed", () => location.reload());`;
+createHotContext("/page").on("woven:changed", () => location.reload());`;
 
 function Head() {
   return useTags()

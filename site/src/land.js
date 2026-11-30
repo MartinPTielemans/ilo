@@ -645,7 +645,7 @@ void main() {
       gl.compileShader(sh);
       if (gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return sh;
       console.error(
-        "ilo land: the " + name + " shader did not compile\n" + gl.getShaderInfoLog(sh),
+        "woven land: the " + name + " shader did not compile\n" + gl.getShaderInfoLog(sh),
       );
       return null;
     };
@@ -658,7 +658,7 @@ void main() {
     gl.bindAttribLocation(prog, 0, "aPos");
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error("ilo land: the program did not link\n" + gl.getProgramInfoLog(prog));
+      console.error("woven land: the program did not link\n" + gl.getProgramInfoLog(prog));
       return false;
     }
     gl.useProgram(prog);
@@ -867,7 +867,7 @@ void main() {
   try {
     useGL = setupGL();
   } catch {
-    console.error("ilo land: WebGL2 failed to start", err);
+    console.error("woven land: WebGL2 failed to start", err);
     useGL = false;
   }
   if (useGL) {

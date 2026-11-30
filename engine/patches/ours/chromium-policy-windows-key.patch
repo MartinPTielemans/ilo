@@ -1,9 +1,9 @@
-On Windows, Chromium reads an administrator's policies from ilo's registry key, SOFTWARE\Policies\ilo
+On Windows, Chromium reads an administrator's policies from woven's registry key, SOFTWARE\Policies\woven
 and its Recommended subkey, under HKLM and HKCU, not Chromium's, which every other Chromium on the
 machine shares (docs/policies.md, #684). The loader's key is generated from
 generate_policy_source.py's CHROMIUM_POLICY_KEY in a Chromium-branded build, so it changes there,
 and the policy templates' writer names the same key, so the ADMX files an administrator imports
-agree. It's a constant at build time, as chromium-windows-product-folder.patch names ilo's folders.
+agree. It's a constant at build time, as chromium-windows-product-folder.patch names woven's folders.
 Other systems build the same files and use neither key. The writer sets the key after its table,
 whose indentation Chromium 157 changed, so one patch fits 156 and 157.
 
@@ -12,9 +12,9 @@ whose indentation Chromium 157 changed, so one patch fits 156 and 157.
 @@ -29,3 +29,5 @@
  CHROME_FOR_TESTING_POLICY_KEY = CHROME_POLICY_KEY + ' for Testing'
 -CHROMIUM_POLICY_KEY = 'SOFTWARE\\\\Policies\\\\Chromium'
-+# browser_core: ilo's own key, so an administrator's policies for every other Chromium on the
-+# machine aren't ilo's (docs/policies.md).
-+CHROMIUM_POLICY_KEY = 'SOFTWARE\\\\Policies\\\\ilo'
++# browser_core: woven's own key, so an administrator's policies for every other Chromium on the
++# machine aren't woven's (docs/policies.md).
++CHROMIUM_POLICY_KEY = 'SOFTWARE\\\\Policies\\\\woven'
  PLATFORM_STRINGS = {
 --- a/components/policy/tools/template_writers/writer_configuration.py
 +++ b/components/policy/tools/template_writers/writer_configuration.py
@@ -25,9 +25,9 @@ whose indentation Chromium 157 changed, so one patch fits 156 and 157.
 +  if '_chromium' in defines:
 +    # browser_core: the key the loader reads (generate_policy_source.py), set here rather than in
 +    # the table above, whose layout differs between Chromium versions.
-+    config['win_config']['win']['reg_mandatory_key_name'] = 'Software\\Policies\\ilo'
++    config['win_config']['win']['reg_mandatory_key_name'] = 'Software\\Policies\\woven'
 +    config['win_config']['win']['reg_recommended_key_name'] = (
-+        'Software\\Policies\\ilo\\Recommended')
++        'Software\\Policies\\woven\\Recommended')
    if 'version' in defines:
      config['version'] = defines['version']
    if 'major_version' in defines:

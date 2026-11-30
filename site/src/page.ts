@@ -1,4 +1,4 @@
-import { PLATFORMS, downloadUrl, platformIdFor, runsIlo } from "./downloads";
+import { PLATFORMS, downloadUrl, platformIdFor, runsWoven } from "./downloads";
 import { SEND, SEND_LABEL, type Sent, mailFor } from "./send";
 
 type Downloads = Record<string, { name: string; url: string }>;
@@ -192,4 +192,4 @@ const DOWNLOADS: Downloads = Object.fromEntries(
 
 const data = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
 
-export const PAGE = `(${String(page)})(${[runsIlo, platformIdFor, mailFor].map(String).join(",")},${data(DOWNLOADS)},${data({ label: SEND_LABEL, sent: SEND })})`;
+export const PAGE = `(${String(page)})(${[runsWoven, platformIdFor, mailFor].map(String).join(",")},${data(DOWNLOADS)},${data({ label: SEND_LABEL, sent: SEND })})`;

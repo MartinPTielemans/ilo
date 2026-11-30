@@ -24,7 +24,7 @@ function run(agent: string, navigator: object = {}) {
     navigator: { userAgent: agent, maxTouchPoints: 0, ...navigator },
     document: {
       querySelector: (selector: string) =>
-        selector.startsWith("link") ? { href: "https://ilobrowser.com/linux" } : null,
+        selector.startsWith("link") ? { href: "https://wovenbrowser.com/linux" } : null,
       querySelectorAll: (selector: string) => (selector.startsWith("a") ? links : []),
     },
     matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -42,13 +42,13 @@ describe("the pages' script", () => {
     expect(own.href).toBe("first");
   });
 
-  it("sends ilo to the visitor's computer from a phone, a platform's page by its own address", () => {
+  it("sends woven to the visitor's computer from a phone, a platform's page by its own address", () => {
     const [top, own] = run(IPHONE);
     expect(top.textContent).toBe(SEND_LABEL.brief);
     expect(top.href).toContain(encodeURIComponent(SEND.url));
     expect(own.textContent).toBe(SEND_LABEL.full);
-    expect(own.href).toMatch(/^mailto:\?subject=ilo&body=/);
-    expect(own.href).toContain(encodeURIComponent("https://ilobrowser.com/linux"));
+    expect(own.href).toMatch(/^mailto:\?subject=woven&body=/);
+    expect(own.href).toContain(encodeURIComponent("https://wovenbrowser.com/linux"));
   });
 
   it("opens the phone's share sheet where there is one, and the mail where there isn't", () => {

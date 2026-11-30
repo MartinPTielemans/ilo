@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const REPO = "MartinPTielemans/ilo";
+const REPO = process.env.GITHUB_REPOSITORY || "MartinPTielemans/woven";
 const json = new URL("../src/github.json", import.meta.url);
 const faces = new URL("../public/media/contributors/", import.meta.url);
 const headers = {

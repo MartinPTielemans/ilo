@@ -289,8 +289,8 @@ constexpr std::string_view kPageHead = R"html(<!doctype html>
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-/* ilo's share page (ilo-server's share.css), in error_page.cc's palette: Paper on the dark pane,
-   Ink in Light. The accent is the Space's colour, or ilo green. */
+/* woven's share page (ilo-server's share.css), in error_page.cc's palette: Paper on the dark pane,
+   Ink in Light. The accent is the Space's colour, or woven green. */
 :root { --ink: 243 240 232; --bg: #131313; --group: rgb(255 255 255 / 0.04); }
 @media (prefers-color-scheme: light) {
   :root { --ink: 22 20 15; --bg: #fbf9f4; --group: rgb(22 20 15 / 0.035); }
@@ -533,7 +533,7 @@ std::string SharePage(const ShareSnapshot& snapshot, std::string_view host) {
   std::string out(kPageHead);
   base::StrAppend(&out, {"<style>:root { --accent: ", accent, "; }</style>\n<title>",
                          base::EscapeForHTML(title), "</title>\n</head>\n<body>\n<main>\n",
-                         "<div class=\"from\">Shared from ilo · ", base::EscapeForHTML(host),
+                         "<div class=\"from\">Shared from woven · ", base::EscapeForHTML(host),
                          "</div>\n<header><div class=\"mark\">", base::EscapeForHTML(snapshot.icon),
                          "</div><div><h1>", base::EscapeForHTML(title), "</h1><p class=\"meta\">",
                          base::EscapeForHTML(meta), "</p></div></header>\n<div class=\"list\">"});
@@ -551,13 +551,13 @@ std::string ShareRefusedPage(bool gone, std::optional<ShareRefusal> refusal) {
         "This link can't be opened. Its key doesn't match what's shared, so it may have been "
         "copied wrong.";
   } else if (refusal == ShareRefusal::kNewer) {
-    why = "This link needs a newer version of ilo.";
+    why = "This link needs a newer version of woven.";
   } else if (refusal == ShareRefusal::kTooBig) {
-    why = "This link holds more than ilo opens.";
+    why = "This link holds more than woven opens.";
   }
   return base::StrCat({kPageHead,
-                       "<style>:root { --accent: #289054; }</style>\n<title>Shared from ilo"
-                       "</title>\n</head>\n<body>\n<main>\n<div class=\"from\">Shared from ilo"
+                       "<style>:root { --accent: #289054; }</style>\n<title>Shared from woven"
+                       "</title>\n</head>\n<body>\n<main>\n<div class=\"from\">Shared from woven"
                        "</div>\n<p class=\"note\">",
                        why, "</p>\n</main>\n</body>\n</html>\n"});
 }

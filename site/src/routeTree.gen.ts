@@ -13,10 +13,10 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as HelpRouteImport } from './routes/help'
-import { Route as IloRouteImport } from './routes/ilo'
 import { Route as LinuxRouteImport } from './routes/linux'
 import { Route as MacRouteImport } from './routes/mac'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WindowsRouteImport } from './routes/windows'
 
 const IndexRoute = IndexRouteImport.update({
@@ -39,11 +39,6 @@ const HelpRoute = HelpRouteImport.update({
   path: '/help',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IloRoute = IloRouteImport.update({
-  id: '/ilo',
-  path: '/ilo',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LinuxRoute = LinuxRouteImport.update({
   id: '/linux',
   path: '/linux',
@@ -59,6 +54,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WindowsRoute = WindowsRouteImport.update({
   id: '/windows',
   path: '/windows',
@@ -70,10 +70,10 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
   '/changelog': typeof ChangelogRoute
   '/help': typeof HelpRoute
-  '/ilo': typeof IloRoute
   '/linux': typeof LinuxRoute
   '/mac': typeof MacRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/windows': typeof WindowsRoute
 }
 export interface FileRoutesByTo {
@@ -81,10 +81,10 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/changelog': typeof ChangelogRoute
   '/help': typeof HelpRoute
-  '/ilo': typeof IloRoute
   '/linux': typeof LinuxRoute
   '/mac': typeof MacRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/windows': typeof WindowsRoute
 }
 export interface FileRoutesById {
@@ -93,10 +93,10 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/changelog': typeof ChangelogRoute
   '/help': typeof HelpRoute
-  '/ilo': typeof IloRoute
   '/linux': typeof LinuxRoute
   '/mac': typeof MacRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/windows': typeof WindowsRoute
 }
 export interface FileRouteTypes {
@@ -106,10 +106,10 @@ export interface FileRouteTypes {
     | '/$'
     | '/changelog'
     | '/help'
-    | '/ilo'
     | '/linux'
     | '/mac'
     | '/privacy'
+    | '/terms'
     | '/windows'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -117,10 +117,10 @@ export interface FileRouteTypes {
     | '/$'
     | '/changelog'
     | '/help'
-    | '/ilo'
     | '/linux'
     | '/mac'
     | '/privacy'
+    | '/terms'
     | '/windows'
   id:
     | '__root__'
@@ -128,10 +128,10 @@ export interface FileRouteTypes {
     | '/$'
     | '/changelog'
     | '/help'
-    | '/ilo'
     | '/linux'
     | '/mac'
     | '/privacy'
+    | '/terms'
     | '/windows'
   fileRoutesById: FileRoutesById
 }
@@ -140,10 +140,10 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   ChangelogRoute: typeof ChangelogRoute
   HelpRoute: typeof HelpRoute
-  IloRoute: typeof IloRoute
   LinuxRoute: typeof LinuxRoute
   MacRoute: typeof MacRoute
   PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   WindowsRoute: typeof WindowsRoute
 }
 
@@ -177,13 +177,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HelpRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/ilo': {
-      id: '/ilo'
-      path: '/ilo'
-      fullPath: '/ilo'
-      preLoaderRoute: typeof IloRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/linux': {
       id: '/linux'
       path: '/linux'
@@ -205,6 +198,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/windows': {
       id: '/windows'
       path: '/windows'
@@ -220,10 +220,10 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   ChangelogRoute: ChangelogRoute,
   HelpRoute: HelpRoute,
-  IloRoute: IloRoute,
   LinuxRoute: LinuxRoute,
   MacRoute: MacRoute,
   PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   WindowsRoute: WindowsRoute,
 }
 export const routeTree = rootRouteImport

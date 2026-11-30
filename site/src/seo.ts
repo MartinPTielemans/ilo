@@ -1,6 +1,6 @@
 import { PLATFORMS, type Platform, SOURCE, downloadUrl } from "./downloads";
 
-export const SITE = "https://ilobrowser.com";
+export const SITE = "https://wovenbrowser.com";
 
 export const FEED = "/changelog.xml";
 
@@ -8,7 +8,7 @@ export const SHARE_IMAGE = {
   url: `${SITE}/media/og.jpg`,
   width: 1200,
   height: 630,
-  alt: 'ilo\'s wordmark over the words "a browser you get to keep.", on a green field of dots',
+  alt: 'woven\'s wordmark over the words "a browser you get to keep.", on a green field of dots',
 };
 
 export function pageHead({
@@ -42,13 +42,13 @@ export const platformHead = (id: Platform["id"]) => {
   const { name, needs } = PLATFORMS.find((one) => one.id === id)!;
   return pageHead({
     path: `/${id}`,
-    title: `ilo for ${name}: a free, open-source browser`,
-    description: `Download ilo for ${name}, a free, open-source browser on Chromium (${needs.charAt(0).toLowerCase() + needs.slice(1)}): every part of your life in its own Space, a sidebar that tidies itself, one bar for every command and uBlock Origin built in.`,
+    title: `woven for ${name}: a free, open-source browser`,
+    description: `Download woven for ${name}, a free, open-source browser on Chromium (${needs.charAt(0).toLowerCase() + needs.slice(1)}): every part of your life in its own Space, a sidebar that tidies itself, one bar for every command and uBlock Origin built in.`,
   });
 };
 
 export const SITE_META = [
-  { property: "og:site_name", content: "ilo" },
+  { property: "og:site_name", content: "woven" },
   { property: "og:type", content: "website" },
   { property: "og:locale", content: "en_US" },
   { property: "og:image", content: SHARE_IMAGE.url },
@@ -74,15 +74,15 @@ export function structuredData(description: string) {
       {
         "@type": "WebSite",
         "@id": `${SITE}/#website`,
-        name: "ilo",
-        alternateName: "ilo browser",
+        name: "woven",
+        alternateName: "woven browser",
         url: `${SITE}/`,
         inLanguage: "en",
       },
       {
         "@type": "SoftwareApplication",
-        name: "ilo",
-        alternateName: "ilo browser",
+        name: "woven",
+        alternateName: "woven browser",
         description,
         url: `${SITE}/`,
         image: SHARE_IMAGE.url,

@@ -861,7 +861,7 @@ void MainDelegate::PreSandboxStartup() {
 #if BUILDFLAG(IS_LINUX)
   const base::FilePath policies(base::PathExists(base::FilePath("/.flatpak-info"))
                                     ? "/app/ilo/extensions/policies"
-                                    : "/etc/ilo/policies");
+                                    : "/etc/woven/policies");
   base::PathService::OverrideAndCreateIfNeeded(chrome::DIR_POLICY_FILES, policies,
                                                true, false);
 #endif

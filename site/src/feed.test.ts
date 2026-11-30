@@ -24,7 +24,9 @@ describe("the changelog's feed", () => {
       },
     ]);
     expect(feed).not.toContain("9.9.9");
-    expect(feed).toContain("<id>https://ilobrowser.com/changelog#0.0.2</id>");
+    expect(feed).toContain("<id>https://wovenbrowser.com/changelog#0.0.2</id>");
+    expect(feed).toContain("<title>woven's changelog</title>");
+    expect(feed).toContain("<title>woven 0.0.2</title>");
     expect(feed).toContain("<updated>2026-11-02T12:00:00Z</updated>");
     expect(feed).toContain("<summary>Tabs &amp; &lt;Spaces&gt;.</summary>");
     expect(feed).toContain("Tabs &amp;amp; &amp;lt;Spaces&amp;gt;.");

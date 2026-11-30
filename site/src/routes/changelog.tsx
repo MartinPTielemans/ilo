@@ -9,9 +9,9 @@ export const Route = createFileRoute("/changelog")({
   head: () =>
     pageHead({
       path: "/changelog",
-      title: "Changelog · ilo",
+      title: "Changelog · woven",
       description:
-        "What changed in each version of ilo, a free, open-source browser, with a short clip of what's new.",
+        "What changed in each version of woven, a free, open-source browser, with a short clip of what's new.",
     }),
   component: Changelog,
 });
@@ -137,7 +137,10 @@ function ReleasePanel({ release, newest }: { release: Release; newest: boolean }
 }
 
 function Changelog() {
-  const releases = published(RELEASES, import.meta.env.ILO_PUBLISHED);
+  const releases = published(
+    RELEASES,
+    import.meta.env.WOVEN_PUBLISHED ?? import.meta.env.ILO_PUBLISHED,
+  );
   return (
     <Shell
       here="/changelog"
@@ -163,7 +166,7 @@ function Changelog() {
         <div data-clear="0">
           <h1>Changelog</h1>
           <p className="lede">
-            What changed in each version of ilo. Also in{" "}
+            What changed in each version of woven (releases through 0.3.0 shipped as ilo). Also in{" "}
             <a href={`${SOURCE}/releases`}>GitHub releases</a> and as <a href={FEED}>a feed</a>.
           </p>
         </div>

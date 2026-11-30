@@ -4,7 +4,7 @@ import { defineConfig } from "vite-plus";
 import { changelogFeed } from "./src/feed";
 import { FEED } from "./src/seo";
 
-const PUBLISHED = process.env.ILO_PUBLISHED;
+const PUBLISHED = process.env.WOVEN_PUBLISHED ?? process.env.ILO_PUBLISHED;
 
 export default defineConfig({
   plugins: [
@@ -14,11 +14,11 @@ export default defineConfig({
         { path: "/404", prerender: { outputPath: "/404.html" }, sitemap: { exclude: true } },
         { path: FEED, prerender: { enabled: false }, sitemap: { exclude: true } },
       ],
-      sitemap: { enabled: true, host: "https://ilobrowser.com" },
+      sitemap: { enabled: true, host: "https://wovenbrowser.com" },
     }),
     viteReact(),
     {
-      name: "ilo:changelog-feed",
+      name: "woven:changelog-feed",
       generateBundle() {
         if (this.environment.name !== "client") return;
         this.emitFile({
@@ -35,15 +35,15 @@ export default defineConfig({
       },
     },
     {
-      name: "ilo:reload",
+      name: "woven:reload",
       configureServer(server) {
         server.watcher.on("change", (file) => {
-          if (file.includes("/src/")) server.ws.send({ type: "custom", event: "ilo:changed" });
+          if (file.includes("/src/")) server.ws.send({ type: "custom", event: "woven:changed" });
         });
       },
     },
   ],
-  envPrefix: ["VITE_", "ILO_PUBLISHED"],
+  envPrefix: ["VITE_", "WOVEN_PUBLISHED", "ILO_PUBLISHED"],
   fmt: { ignorePatterns: ["src/routeTree.gen.ts"] },
   lint: {
     ignorePatterns: ["src/routeTree.gen.ts"],

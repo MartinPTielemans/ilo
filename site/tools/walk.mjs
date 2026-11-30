@@ -20,7 +20,7 @@ if (process.platform === "darwin" && !process.env.WALK_ON_HOST) {
 }
 mkdirSync(out, { recursive: true });
 
-const profile = mkdtempSync(join(tmpdir(), "ilo-site-walk-"));
+const profile = mkdtempSync(join(tmpdir(), "woven-site-walk-"));
 const proc = spawn(
   chrome,
   [
@@ -247,10 +247,10 @@ async function walk() {
     ["changelog", "/changelog"],
     ["help", "/help"],
     ["privacy", "/privacy"],
+    ["terms", "/terms"],
     ["mac", "/mac"],
     ["windows", "/windows"],
     ["linux", "/linux"],
-    ["ilo", "/ilo"],
     ["404", "/404.html"],
   ];
   const inner = new Set();
@@ -400,7 +400,7 @@ async function walk() {
   }
 
   report.downloads = {};
-  const files = { windows: "ilo-windows-x64-setup.exe", linux: "ilo-linux-x86_64.flatpak" };
+  const files = { windows: "woven-windows-x64-setup.exe", linux: "woven-linux-x86_64.flatpak" };
   for (const who of ["windows", "linux"]) {
     await visitor(who);
     for (const path of ["/", "/mac", "/help"]) {
@@ -410,7 +410,7 @@ async function walk() {
       );
       report.downloads[`${who} ${path}`] = gets;
       for (const [own, file] of gets) {
-        const want = own === "mac" ? "ilo-mac-arm64.dmg" : files[who];
+        const want = own === "mac" ? "woven-mac-arm64.dmg" : files[who];
         if (file !== want) problems.push(`${path} on ${who}: a download is ${file}, not ${want}`);
       }
     }

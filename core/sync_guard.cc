@@ -77,11 +77,11 @@ bool HoldSyncCommit(syncer::DataType type, bool encrypted, syncer::PassphraseTyp
 
 std::string SyncDeviceLabel(const std::string& model) {
 #if BUILDFLAG(IS_MAC)
-  std::string label = "ilo on Mac";
+  std::string label = "woven on Mac";
 #elif BUILDFLAG(IS_WIN)
-  std::string label = "ilo on Windows";
+  std::string label = "woven on Windows";
 #else
-  std::string label = "ilo on Linux";
+  std::string label = "woven on Linux";
 #endif
   return model.empty() ? label : label + " (" + model + ")";
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { PLATFORM_LIST, platformFor, runsIlo } from "./downloads";
+import { PLATFORM_LIST, platformFor, runsWoven } from "./downloads";
 
 const offered = (agent: string) => platformFor(agent).id;
 
@@ -42,28 +42,28 @@ describe("platformFor", () => {
 const MAC =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
 
-describe("runsIlo", () => {
+describe("runsWoven", () => {
   it("is true on a computer", () => {
-    expect(runsIlo(MAC, 0)).toBe(true);
-    expect(runsIlo("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0", 0)).toBe(true);
-    expect(runsIlo("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0", 10)).toBe(true);
-    expect(runsIlo("Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0")).toBe(
-      true,
-    );
+    expect(runsWoven(MAC, 0)).toBe(true);
+    expect(runsWoven("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0", 0)).toBe(true);
+    expect(runsWoven("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0", 10)).toBe(true);
+    expect(
+      runsWoven("Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0"),
+    ).toBe(true);
   });
 
   it("is false on a phone, a tablet and a Chromebook", () => {
-    expect(runsIlo("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) Mobile/15E148", 5)).toBe(
-      false,
-    );
     expect(
-      runsIlo("Mozilla/5.0 (Linux; Android 10; K) Chrome/141.0.0.0 Mobile Safari/537.36"),
+      runsWoven("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) Mobile/15E148", 5),
     ).toBe(false);
-    expect(runsIlo("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/141.0.0.0")).toBe(false);
+    expect(
+      runsWoven("Mozilla/5.0 (Linux; Android 10; K) Chrome/141.0.0.0 Mobile Safari/537.36"),
+    ).toBe(false);
+    expect(runsWoven("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/141.0.0.0")).toBe(false);
   });
 
   it("tells an iPad, which says it's a Mac, by its touch screen", () => {
-    expect(runsIlo(MAC, 5)).toBe(false);
+    expect(runsWoven(MAC, 5)).toBe(false);
   });
 });
 

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://ilobrowser.com/sitemap.xml
+Sitemap: https://wovenbrowser.com/sitemap.xml

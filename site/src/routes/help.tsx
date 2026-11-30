@@ -9,9 +9,9 @@ export const Route = createFileRoute("/help")({
   head: () =>
     pageHead({
       path: "/help",
-      title: "Help · ilo",
+      title: "Help · woven",
       description:
-        "How to use ilo: installing it on Mac, Windows and Linux, Spaces and profiles, tabs, the command bar, split view, extensions, ad blocking and updates, and answers to common questions.",
+        "How to use woven: installing it on Mac, Windows and Linux, Spaces and profiles, tabs, the command bar, split view, extensions, ad blocking and updates, and answers to common questions.",
       data: faqData(),
     }),
   component: Help,
@@ -37,7 +37,7 @@ function Help() {
       index={INDEX}
       lead={
         <>
-          The short version of how ilo works. The keys are the Mac's: on Windows and Linux, press
+          The short version of how woven works. The keys are the Mac's: on Windows and Linux, press
           Ctrl for <kbd>⌘</kbd> and Alt for <kbd>⌃</kbd>. Settings › Shortcuts lists them all and
           lets you change them.
         </>
@@ -46,22 +46,22 @@ function Help() {
       <section id="install">
         <h2>Installing</h2>
         <p>
-          On a Mac, ilo needs macOS 15 Sequoia or later on Apple silicon. Open the download and drag
-          ilo into Applications.
+          On a Mac, woven needs macOS 15 Sequoia or later on Apple silicon. Open the download and
+          drag woven into Applications.
         </p>
         <p>
-          On Windows, ilo needs 64-bit Windows 10 or later. Run the installer, which installs ilo
-          for you alone and asks for no administrator. The installer isn't signed yet, so Windows
-          may say it protected your PC: choose More info, then Run anyway.
+          On Windows, woven needs 64-bit Windows 10 or later. Run the installer, which installs
+          woven for you alone and asks for no administrator. The installer isn't signed yet, so
+          Windows may say it protected your PC: choose More info, then Run anyway.
         </p>
         <p>
-          On Linux, ilo is a Flatpak for x64. Open the download with your software centre, or run{" "}
-          <code>flatpak install --user ilo-linux-x86_64.flatpak</code> where you saved it. Flatpak
-          fetches the runtime ilo runs on from Flathub if you don't have it.
+          On Linux, woven is a Flatpak for x64. Open the download with your software centre, or run{" "}
+          <code>flatpak install --user woven-linux-x86_64.flatpak</code> where you saved it. Flatpak
+          fetches the runtime woven runs on from Flathub if you don't have it.
         </p>
         <p>
           To bring your tabs, bookmarks and history from another browser, choose Import from Other
-          Browsers… in the ilo menu, or type "import" in the command bar.
+          Browsers… in the woven menu, or type "import" in the command bar.
         </p>
       </section>
 
@@ -116,9 +116,9 @@ function Help() {
       <section id="extensions">
         <h2>Extensions and ad blocking</h2>
         <p>
-          Chrome's extensions work in ilo: install them from the Chrome Web Store, and find them in
-          the Extensions menu. ilo blocks ads and trackers from the start. If a site breaks, turn
-          blocking off for that site in Site Controls, the button in the address field, or
+          Chrome's extensions work in woven: install them from the Chrome Web Store, and find them
+          in the Extensions menu. woven blocks ads and trackers from the start. If a site breaks,
+          turn blocking off for that site in Site Controls, the button in the address field, or
           everywhere in Settings › Ad Blocking.
         </p>
       </section>
@@ -126,7 +126,7 @@ function Help() {
       <section id="updates">
         <h2>Updates</h2>
         <p>
-          ilo updates itself. To look now, choose Check for Updates… in the ilo menu, or type
+          woven updates itself. To look now, choose Check for Updates… in the woven menu, or type
           "update" in the command bar. On Linux, Flatpak updates it with your other Flatpak apps.
           What changed is in the <a href="/changelog">changelog</a>.
         </p>
@@ -135,9 +135,9 @@ function Help() {
       <section id="problem">
         <h2>Reporting a problem</h2>
         <p>
-          Help › Report a Problem… opens a new issue on GitHub with ilo's version and your system
+          Help › Report a Problem… opens a new issue on GitHub with woven's version and your system
           filled in. Nothing is sent until you submit it. You can also{" "}
-          <a href={`${SOURCE}/issues`}>look through the issues</a> others have reported. What ilo
+          <a href={`${SOURCE}/issues`}>look through the issues</a> others have reported. What woven
           sends and where is on <a href="/privacy">Privacy</a>.
         </p>
       </section>

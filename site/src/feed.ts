@@ -47,7 +47,7 @@ export function changelogFeed(releases?: Release[], listed?: string) {
     const url = `${page}#${release.version}`;
     return `  <entry>
     <id>${url}</id>
-    <title>ilo ${release.version}</title>
+    <title>woven ${release.version}</title>
     <link href="${url}"/>
     <updated>${dayOf(release.date ?? "")}</updated>
     <summary>${escape(release.summary)}</summary>
@@ -57,12 +57,12 @@ export function changelogFeed(releases?: Release[], listed?: string) {
   return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <id>${page}</id>
-  <title>ilo's changelog</title>
-  <subtitle>What changed in each version of ilo, the free, open-source browser.</subtitle>
+  <title>woven's changelog</title>
+  <subtitle>What changed in each version of woven, the free, open-source browser.</subtitle>
   <link href="${page}"/>
   <link rel="self" href="${SITE}${FEED}"/>
   <updated>${out[0]?.date ? dayOf(out[0].date) : "1970-01-01T00:00:00Z"}</updated>
-  <author><name>ilo</name></author>
+  <author><name>woven</name></author>
 ${entries.join("\n")}
 </feed>
 `;

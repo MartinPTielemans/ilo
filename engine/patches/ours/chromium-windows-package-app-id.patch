@@ -1,12 +1,12 @@
 On Windows, an MSIX install's windows and notifications use its package's AppUserModelID. Chromium
-names them with ShellUtil::GetBrowserModelId: the base_app_id, ilo, plus the user's suffix for a
+names them with ShellUtil::GetBrowserModelId: the base_app_id, woven, plus the user's suffix for a
 per-user install. Under MSIX the executable is in Program Files\WindowsApps, so Chromium takes it
-for a system-level install and gives them plain "ilo". That isn't the package's ID, which its
+for a system-level install and gives them plain "woven". That isn't the package's ID, which its
 manifest gives the Start menu tile and the toast activator (app/platform/windows/package/
 AppxManifest.xml). So Windows doesn't put the notifications under the package's name, a click on
 one doesn't start the package's activator, and the windows don't group with the tile. A process
 with a package identity now gets that package's ID from Windows. The Inno Setup install has none,
-so it keeps the per-user ID its shortcut has (app/platform/windows/package/ilo.iss).
+so it keeps the per-user ID its shortcut has (app/platform/windows/package/woven.iss).
 
 --- a/chrome/installer/util/shell_util.cc
 +++ b/chrome/installer/util/shell_util.cc

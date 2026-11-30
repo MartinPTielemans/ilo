@@ -27,7 +27,7 @@ export function Shell({
       <canvas id="land" aria-hidden />
       <header className="nav" id="nav">
         <div className="nav-in">
-          <a className="nav-brand" href="/" aria-label="ilo, home" data-clear="0" data-pin="">
+          <a className="nav-brand" href="/" aria-label="woven, home" data-clear="0" data-pin="">
             <Wordmark />
           </a>
           <nav className="nav-links" aria-label="Site" data-clear="0" data-pin="">
@@ -62,12 +62,12 @@ export function Shell({
           <a href="/help">Help</a>
           <a href="/changelog">Changelog</a>
           <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
           <a href={SOURCE}>GitHub</a>
           <a href={`${SOURCE}/blob/main/LICENSE`}>GPL-3.0</a>
           <a href={`${SOURCE}/tree/main/site`}>This site's code</a>
-          <a href="/ilo">What ilo means</a>
         </nav>
-        <p>ilo is in beta. This site uses no cookies and no tracking.</p>
+        <p>woven is in beta. This site uses no cookies and no tracking.</p>
         {fine && <p>{fine}</p>}
       </footer>
       {after}

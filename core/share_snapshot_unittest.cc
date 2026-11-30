@@ -288,7 +288,7 @@ TEST(ShareSnapshot, FaviconsGoFirstWhenALinkWouldBeTooBig) {
   EXPECT_FALSE(SealShare(plain, link, kShareBlobCap)->favicons);
 }
 
-TEST(ShareSnapshot, ALinkIloMakesOpensInIlo) {
+TEST(ShareSnapshot, ALinkWovenMakesOpensInWoven) {
   const ShareLink link = NewShareLink();
   auto opens = [&](const ShareSnapshot& snapshot) {
     const std::optional<SealedShare> sealed = SealShare(snapshot, link, kShareBlobCap);

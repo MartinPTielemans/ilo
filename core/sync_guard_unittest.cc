@@ -151,11 +151,11 @@ TEST(SyncGuardTest, TrimsDeviceInfo) {
 
 TEST(SyncGuardTest, LabelsTheDevice) {
 #if BUILDFLAG(IS_MAC)
-  EXPECT_EQ(SyncDeviceLabel(""), "ilo on Mac");
-  EXPECT_EQ(SyncDeviceLabel("MacBookPro18,3"), "ilo on Mac (MacBookPro18,3)");
+  EXPECT_EQ(SyncDeviceLabel(""), "woven on Mac");
+  EXPECT_EQ(SyncDeviceLabel("MacBookPro18,3"), "woven on Mac (MacBookPro18,3)");
 #elif BUILDFLAG(IS_LINUX)
-  EXPECT_EQ(SyncDeviceLabel(""), "ilo on Linux");
-  EXPECT_EQ(SyncDeviceLabel("ThinkPad X1"), "ilo on Linux (ThinkPad X1)");
+  EXPECT_EQ(SyncDeviceLabel(""), "woven on Linux");
+  EXPECT_EQ(SyncDeviceLabel("ThinkPad X1"), "woven on Linux (ThinkPad X1)");
 #endif
 }
 

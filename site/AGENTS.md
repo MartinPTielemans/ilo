@@ -1,6 +1,6 @@
-# ilobrowser.com
+# wovenbrowser.com
 
-The website for ilo, the open-source browser, in `site/` of the browser's repository. The
+The website for woven, the open-source browser, in `site/` of the browser's repository. The
 repository's `AGENTS.md` is the browser's and doesn't apply here, nothing here is built into the
 browser, and the site is MIT (`LICENSE`) where the browser is GPL. Run every command below in
 `site/`.
@@ -20,14 +20,14 @@ serve.
    widgets. Video is lazy and muted, and loads only when it's on screen.
 2. **Native scrolling.** No smooth-scroll libraries and no scroll-jacking. Everything that moves
    can be interrupted: a click during an animation acts at once.
-3. **One goal per page.** The home page exists to get people to download ilo. Every section
+3. **One goal per page.** The home page exists to get people to download woven. Every section
    leads there or one layer deeper, and nothing competes with the download button.
 4. **One site, not nine pages.** Every page is the same shell (`src/components/shell.tsx`): the
    land, the bar, the foot and the two scripts. A page adds only what is its own, in the shapes
    the others already use (`.top`, `.cols`, `.side`, `.panel`, `.list` in `src/styles.css`), and
    something new on one page is reachable from the bar, the foot or a page that has it. A feature
    no other page leads to or follows from isn't finished.
-5. **Show the real product.** Real captures of ilo, never mockups passed off as the app, and
+5. **Show the real product.** Real captures of woven, never mockups passed off as the app, and
    never another browser's icons, fonts, images or names.
 
 ## Traps
@@ -61,17 +61,18 @@ serve.
   link scrapers take only absolute URLs, so the share image is named with the site's origin.
   `vp build` writes `sitemap.xml` from the pages it prerenders.
 - `public/llms.txt` is the site's summary for AI answer engines, written by hand: a new page, a new
-  platform or a change in what ilo needs goes there too. The answers in `src/faq.ts` reach search
+  platform or a change in what woven needs goes there too. The answers in `src/faq.ts` reach search
   engines as structured data, so each has to stand alone and say no more than the site does.
 - `src/changelog.ts` is the changelog. A release is its `changes`, one for each thing a reader
-  would name: its `kind` (security, new, changed or fixed), its `area` (the part of ilo, in a name
+  would name: its `kind` (security, new, changed or fixed), its `area` (the part of woven, in a name
   an earlier release already uses where one fits), its `text`, `only` the platforms it's for when
   not all (the text then doesn't open with "On the Mac,"), and `clip`, a clip's name when one shows
   it (`tools/clip.sh` makes the clip's three files, which a test checks are there). The page, the
   feed, the home page's version line and each platform's page all read it.
 - The changelog shows a release only once it's published: the deploy lists the published versions
-  in `ILO_PUBLISHED`, and `isOut` in `src/changelog.ts` reads it. Unset, as in the checks and
-  `vp dev`, every dated release shows.
+  in `WOVEN_PUBLISHED` (falling back to `ILO_PUBLISHED` for tags built under the older `site.yml`),
+  and `isOut` in `src/changelog.ts` reads it. Unset, as in the checks and `vp dev`, every dated
+  release shows.
 - The stars and contributors on the home page are `src/github.json` and the faces in
   `public/media/contributors`, which `tools/numbers.mjs` rewrites at each deploy and nothing
   commits. What's committed is what shows when GitHub doesn't answer. The site never asks GitHub
@@ -81,7 +82,7 @@ serve.
   Linux runner after a change to the shell, the land or a page's layout, and look at the pictures.
 - A change to `site/` runs the site's checks and nothing of the browser's
   (`.github/scripts/ci-changes.cjs`). On main it then deploys to Cloudflare
-  (`.github/workflows/site.yml`, `wrangler.jsonc`), so main is what ilobrowser.com serves.
+  (`.github/workflows/site.yml`, `wrangler.jsonc`), so main is what wovenbrowser.com serves.
   Publishing a release deploys too, with the workflow as it stood at the release's tag, so main's
   `site/` has to build under the last tag's `site.yml` as well as main's.
 - The download buttons link to `releases/latest/download/<file>` in the browser repo, with each
@@ -91,12 +92,12 @@ serve.
 
 ## Brand
 
-- The name is **ilo**, lowercase everywhere, even at the start of a sentence. The line under it is
+- The name is **woven**, lowercase everywhere, even at the start of a sentence. The line under it is
   "a browser you get to keep."
 - The look is fields of dots in a Space's colour, with dark panels (`--panel` `#0E0E11`) and white
   text on them. The five Spaces' colours are `SLOT` in `src/land.js`; green, `#07803F`, is the first
   and the one every page opens on. Type is Figtree, with DM Mono for keys and commands.
-- ilo is never sold on speed, never set against another browser by name, and isn't an AI
+- woven is never sold on speed, never set against another browser by name, and isn't an AI
   assistant.
 
 ## Commits and pull requests
