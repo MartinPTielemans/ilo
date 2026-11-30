@@ -411,3 +411,5 @@ mod tests {
         }
     }
 }
+
+const _PROBE_4555: () = ();
