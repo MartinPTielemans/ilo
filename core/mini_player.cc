@@ -105,13 +105,6 @@ void WidgetMoveToActiveFullscreenSpace(base::WeakPtr<views::Widget> window) {
     window->MoveToActiveFullscreenSpace();
   }
 }
-
-void WidgetMoveIfLeftBehind(base::WeakPtr<views::Widget> window) {
-  if (window && window->IsVisible() && !window->IsVisibleOnScreen()) {
-    window->MoveToActiveFullscreenSpace();
-    LOG(ERROR) << "browser: mini player brought back to the active Space";
-  }
-}
 #endif
 
 class MiniPlayerWatch : public views::WidgetObserver {
@@ -137,7 +130,8 @@ class MiniPlayerWatch : public views::WidgetObserver {
     }
     space_recovery_.Start(
         FROM_HERE, base::Milliseconds(600),
-        base::BindOnce(&WidgetMoveIfLeftBehind, widget->GetWeakPtr()));
+        base::BindOnce(&MiniPlayerWatch::RecoverSpace, base::Unretained(this),
+                       widget->GetWeakPtr(), 1));
   }
 #endif
 
@@ -198,6 +192,20 @@ class MiniPlayerWatch : public views::WidgetObserver {
 
  private:
 #if BUILDFLAG(IS_MAC)
+  void RecoverSpace(base::WeakPtr<views::Widget> window, int remaining) {
+    if (!window || !window->IsVisible() || window->IsVisibleOnScreen()) {
+      return;
+    }
+    window->MoveToActiveFullscreenSpace();
+    LOG(ERROR) << "browser: mini player brought back to the active Space";
+    if (remaining > 0) {
+      space_recovery_.Start(
+          FROM_HERE, base::Milliseconds(600),
+          base::BindOnce(&MiniPlayerWatch::RecoverSpace, base::Unretained(this), window,
+                         remaining - 1));
+    }
+  }
+
   base::OneShotTimer space_recovery_;
 #endif
   base::ScopedObservation<views::Widget, views::WidgetObserver> observation_{this};
@@ -723,7 +731,7 @@ void RegisterMiniPlayerPrefs(PrefRegistrySimple* registry) {
 }
 
 bool MiniPlayerHasKeyboard() {
-  return g_made && g_made->IsVisible() && g_made->IsActive();
+  return g_made && g_made->IsVisible() && g_made->IsActive() && platform::AppIsActive();
 }
 
 int MiniPlayerShows() {

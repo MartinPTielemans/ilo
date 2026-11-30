@@ -1132,8 +1132,10 @@ OVER
       "the Mini Player over the other app's full-screen window didn't hear a press"
     send pip release $((ow / 8)) $((oh / 2))
     send pip
-    none_since 'browser: mini player pressed gave the keyboard back$' "$over_click" ||
+    [ "$active" = 0 ] ||
       fail "clicking the Mini Player over another app's full-screen window activated the browser"
+    none_since 'browser: mini player pressed gave the keyboard back$' "$over_click" ||
+      fail "clicking the Mini Player over another app's full-screen window gave the browser the keyboard"
     echo "windowed" >&7
     for _ in $(seq 100); do grep -q '^windowed$' "$out/other-window.log" && break; sleep 0.1; done
     grep -q '^windowed$' "$out/other-window.log" ||
