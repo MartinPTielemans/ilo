@@ -3614,3 +3614,18 @@ fn the_main_button_sits_in_one_place_on_every_step(cx: &mut TestAppContext) {
         );
     }
 }
+
+#[gpui::test]
+fn a_launch_plays_onboarding_for_a_new_profile_or_one_left_under_way(cx: &mut TestAppContext) {
+    let dir = kept_dir(cx);
+    std::fs::create_dir_all(&dir).unwrap();
+    let at = dir.to_string_lossy().into_owned();
+    assert!(super::first_run_due(&at, false), "nothing restored is new");
+    assert!(!super::first_run_due(&at, true), "Spaces and no step left");
+    std::fs::write(dir.join("first-run-step"), "4").unwrap();
+    assert!(
+        super::first_run_due(&at, true),
+        "left under way, it resumes"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

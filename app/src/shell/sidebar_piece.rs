@@ -127,25 +127,20 @@ impl Shell {
     }
 
     pub(super) fn piece_ground(&self, space: u64, inset: f32) -> gpui::Div {
-        self.piece_ground_in(space, [inset, inset, 0.], false)
-    }
-
-    fn piece_ground_in(&self, space: u64, [left, top, right]: [f32; 3], strip: bool) -> gpui::Div {
         let palette = self.palette_of(space);
         let [_, window_radius, _] = t::SPACE_PIECE;
         let layer = || {
-            let layer = div().absolute().inset_0().rounded_tl(px(window_radius));
-            if strip {
-                layer.rounded_tr(px(window_radius))
-            } else {
-                layer.rounded_br(px(t::PLANE_RADIUS))
-            }
+            div()
+                .absolute()
+                .inset_0()
+                .rounded_tl(px(window_radius))
+                .rounded_br(px(t::PLANE_RADIUS))
         };
         div()
             .absolute()
-            .left(px(left))
-            .top(px(top))
-            .right(px(right))
+            .left(px(inset))
+            .top(px(inset))
+            .right_0()
             .bottom_0()
             .children(
                 self.glass_ground(&palette)
@@ -159,7 +154,7 @@ impl Shell {
             }))
     }
 
-    pub(super) fn piece_window(
+    fn piece_window(
         &self,
         space: u64,
         name: SharedString,
@@ -233,7 +228,7 @@ impl Shell {
         self.piece_ground(space, inset).child(sidebar).child(page)
     }
 
-    pub(super) fn piece_divider(&self, palette: &crate::palette::Palette) -> gpui::Div {
+    fn piece_divider(&self, palette: &crate::palette::Palette) -> gpui::Div {
         divider_box(palette, self.hairline(), None::<gpui::Div>)
     }
 }
