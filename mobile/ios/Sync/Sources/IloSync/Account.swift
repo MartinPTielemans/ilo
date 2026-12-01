@@ -126,7 +126,7 @@ public final class Account: IloAccount {
   static let firstDelay = Duration.seconds(2)
   static let longestDelay = Duration.seconds(300)
 
-  public static let defaultServer = URL(string: "https://sync.ilobrowser.com")!
+  public static let defaultServer = URL(string: "https://sync.wovenbrowser.com")!
 
   public init(
     secrets: any SecretStore, state: any SyncStateStore, deviceName: String = "ilo on iPhone",
