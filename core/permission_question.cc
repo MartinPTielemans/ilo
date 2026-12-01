@@ -16,6 +16,7 @@
 #include "browser_core/host.h"
 #include "browser_core/tab.h"
 #include "components/content_settings/core/common/content_settings_types.h"
+#include "components/permissions/embedded_permission_prompt_flow_model.h"
 #include "components/permissions/permission_request.h"
 #include "components/permissions/permission_request_enums.h"
 #include "components/permissions/permission_request_manager.h"
@@ -31,12 +32,22 @@ std::map<bc_id, raw_ptr<PermissionQuestion>>& Questions() {
   return *questions;
 }
 
+bool AsksTheSite(permissions::EmbeddedPermissionPromptFlowModel::Variant screen) {
+  using Screen = permissions::EmbeddedPermissionPromptFlowModel::Variant;
+  return screen == Screen::kAsk || screen == Screen::kPreviouslyDenied;
+}
+
 }
 
 std::unique_ptr<permissions::PermissionPrompt> PermissionQuestion::Create(
     content::WebContents* contents,
     permissions::PermissionPrompt::Delegate* delegate) {
   if (delegate->ShouldCurrentRequestUseQuietUI()) {
+    return nullptr;
+  }
+  if (const permissions::EmbeddedPermissionPromptFlowModel* flow =
+          delegate->GetEmbeddedPromptFlowModel();
+      flow && !AsksTheSite(flow->prompt_variant())) {
     return nullptr;
   }
   return base::WrapUnique(new PermissionQuestion(Tab::IdOf(contents), delegate));
