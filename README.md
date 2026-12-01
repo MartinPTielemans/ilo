@@ -29,7 +29,7 @@ woven is licensed under the GPL-3.0-or-later, with no paid features, no license 
 ## Install
 
 > [!NOTE]
-> woven's first build isn't out yet. Until it is, the latest download is [ilo 0.3.0](https://github.com/MartinPTielemans/woven/releases/tag/v0.3.0), woven's earlier release.
+> woven's first build isn't out yet. Until it is, the latest download is [ilo 0.3.0](https://github.com/MartinPTielemans/woven/releases/tag/ilo-v0.3.0), woven's earlier release.
 
 Releases are published on [GitHub Releases](https://github.com/MartinPTielemans/woven/releases) for macOS, Windows, and Linux (beta). Once installed, woven updates itself on macOS and Windows, and through Flatpak on Linux.
 

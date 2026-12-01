@@ -24,6 +24,8 @@ describe("the changelog", () => {
     expect([titled(woven), titled(ilo)]).toEqual(["0.1.0", "ilo 0.1.0"]);
     expect(isOut({ ...ilo, date: "1 November 2026" }, "0.1.0")).toBe(true);
     expect(isOut({ ...ilo, date: "1 November 2026" }, "0.2.0")).toBe(true);
+    expect(isOut({ ...ilo, date: "1 November 2026" }, "none")).toBe(true);
+    expect(isOut({ ...woven, date: "1 December 2026" }, "none")).toBe(false);
   });
 
   it("shows a release once it has its day and, where the deploy lists them, is published", () => {

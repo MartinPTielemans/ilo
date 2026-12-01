@@ -109,10 +109,7 @@ jobs:
           published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]
             | select((.draft | not) and (.prerelease | not) and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))
             | .tag_name' | sed 's/^v//' | sort -V | tr '\n' ' ')
-          if [ -z "$published" ]; then
-            echo "::error::No published release of woven listed, so the changelog would show none."
-            exit 1
-          fi
+          published=${published:-none}
           echo "WOVEN_PUBLISHED=$published" >> "$GITHUB_ENV"
           echo "Published: $published" >> "$GITHUB_STEP_SUMMARY"
           node site/tools/numbers.mjs | tee -a "$GITHUB_STEP_SUMMARY"

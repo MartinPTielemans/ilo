@@ -85,10 +85,11 @@ serve; only the card's live numbers need Cloudflare's Worker (`src/worker.ts`).
   not all (the text then doesn't open with "On the Mac,"), and `clip`, a clip's name when one shows
   it (`tools/clip.sh` makes the clip's three files, which a test checks are there). The page, the
   feed, the home page's version line and each platform's page all read it.
-- The changelog shows a release only once it's published: the deploy lists the published versions
-  in `WOVEN_PUBLISHED` (falling back to `ILO_PUBLISHED` for tags built under the older `site.yml`),
-  and `isOut` in `src/changelog.ts` reads it. Unset, as in the checks and `vp dev`, every dated
-  release shows.
+- The changelog shows a release only once it's published: the deploy lists the versions of the
+  published `v*` releases in `WOVEN_PUBLISHED`, or `none` before woven's first (falling back to
+  `ILO_PUBLISHED` for tags built under the older `site.yml`), and `isOut` in `src/changelog.ts`
+  reads it. ilo's releases are tagged `ilo-v*`, and a dated ilo entry always shows. Unset, as in
+  the checks and `vp dev`, every dated release shows.
 - The home page's open-source card shows the repository's stars and its contributors' faces
   (`src/github.ts`). The page is built with them as `tools/numbers.mjs` found them at the deploy
   (`site.yml`), or as committed in `src/github.json` when GitHub didn't answer, and the page
