@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ilo</string>
+    <string name="app_name">woven</string>
     <string name="search_hint">Search or enter address</string>
     <string name="new_tab">New tab</string>
     <string name="new_private_tab">New private tab</string>
     <string name="nothing_open">Nothing open here</string>
     <string name="private_tab">Private tab</string>
-    <string name="private_tab_words">ilo keeps no history of it, its cookies go when it closes, and it never reaches your other devices.</string>
+    <string name="private_tab_words">woven keeps no history of it, its cookies go when it closes, and it never reaches your other devices.</string>
     <string name="nothing_open_hint">Search below to open a tab.</string>
     <string name="tabs">Tabs</string>
     <string name="page_actions">Page actions</string>
@@ -35,7 +35,7 @@
     <string name="go_back">Go back</string>
     <string name="certificate_fingerprint_prefix">Certificate for %1$s</string>
     <string name="connection_not_private">This connection isn\'t private</string>
-    <string name="certificate_reason">%1$s couldn\'t prove it is who it says, so ilo didn\'t load it. Someone between you and the site could read or change what you see.</string>
+    <string name="certificate_reason">%1$s couldn\'t prove it is who it says, so woven didn\'t load it. Someone between you and the site could read or change what you see.</string>
     <string name="go_on_only_if">Go on only if you know why, such as a device of your own.</string>
     <string name="visit_anyway">Visit anyway</string>
     <string name="stop_trusting">Stop trusting this site</string>
@@ -83,7 +83,7 @@
     <string name="sync_signed_in">Signed in</string>
     <string name="sync_signed_out">Not signed in</string>
     <string name="about">About</string>
-    <string name="about_version">ilo 0.1.0</string>
+    <string name="about_version">woven 0.1.0</string>
     <string name="about_license">GPL-3.0</string>
 
     <!-- The switcher the deck opens -->
@@ -124,7 +124,7 @@
 
     <!-- The incognito button and the mode it turns on -->
     <string name="incognito">Incognito</string>
-    <string name="incognito_on">Incognito on. ilo keeps no history of it, its cookies go when it closes, and it never reaches your other devices.</string>
+    <string name="incognito_on">Incognito on. woven keeps no history of it, its cookies go when it closes, and it never reaches your other devices.</string>
     <string name="incognito_off">Incognito off</string>
 
     <!-- The notice a thrown card leaves, with its way back -->
