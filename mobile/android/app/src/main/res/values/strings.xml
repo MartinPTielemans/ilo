@@ -79,8 +79,9 @@
     <string name="filter_list_failed">Couldn\'t fetch that list. Check the address and try again.</string>
     <string name="add">Add</string>
     <string name="remove">Remove</string>
-    <string name="account">Account</string>
-    <string name="manage_account">Manage account</string>
+    <string name="sync">Sync</string>
+    <string name="sync_signed_in">Signed in</string>
+    <string name="sync_signed_out">Not signed in</string>
     <string name="about">About</string>
     <string name="about_version">ilo 0.1.0</string>
     <string name="about_license">GPL-3.0</string>

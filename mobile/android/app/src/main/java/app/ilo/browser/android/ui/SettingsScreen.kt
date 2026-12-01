@@ -59,6 +59,7 @@ import app.ilo.browser.android.browser.Browser
 import app.ilo.browser.android.browser.ExternalDecision
 import app.ilo.browser.android.browser.SiteAnswer
 import app.ilo.browser.android.browser.SitePermission
+import app.ilo.browser.android.sync.AccountState
 import app.ilo.browser.android.sync.IloAccount
 import kotlin.math.roundToInt
 
@@ -150,7 +151,8 @@ private fun SubTitle(text: String, look: Look) {
     )
 }
 
-/** The root list: the account lane and a row per submenu, each carrying what it stands at. */
+/** The root list: a row per submenu, each carrying what it stands at, with the account's
+ * Sync row among them where the desktop holds its Sync & Import. */
 @Composable
 private fun Root(
     browser: Browser,
@@ -159,11 +161,6 @@ private fun Root(
     inAccount: () -> Unit,
     open: (Page) -> Unit,
 ) {
-    if (account != null) {
-        TextRow(stringResource(R.string.manage_account), look) { inAccount() }
-    }
-    Rule(look)
-
     val dark = listOf(
         "system" to stringResource(R.string.dark_mode_system),
         "light" to stringResource(R.string.dark_mode_light),
@@ -178,6 +175,22 @@ private fun Root(
         stringResource(if (blockingOn) R.string.on else R.string.off),
         look,
     ) { open(Page.AdBlocking) }
+
+    if (account != null) {
+        val accountState by account.state.collectAsState()
+        PushRow(
+            stringResource(R.string.sync),
+            stringResource(
+                when (accountState) {
+                    AccountState.SignedOut, is AccountState.Failed -> R.string.sync_signed_out
+                    AccountState.SigningIn -> R.string.account_signing_in
+                    AccountState.NeedsSecret, AccountState.Starting, AccountState.SignedIn ->
+                        R.string.sync_signed_in
+                }
+            ),
+            look,
+        ) { inAccount() }
+    }
 
     PushRow(stringResource(R.string.search_engine), browser.settings.searchEngine.name, look) {
         open(Page.Search)
@@ -1060,34 +1073,6 @@ private fun KindRow(label: String, on: Boolean, look: Look, onCheckedChange: (Bo
             colors = SwitchDefaults.colors(checkedTrackColor = look.accent),
             modifier = Modifier.padding(end = Metrics.Column.inset),
         )
-    }
-}
-
-/** The line between the sheet's groups, as the iOS settings sheet's rules are. */
-@Composable
-private fun Rule(look: Look) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Metrics.Column.inset)
-            .padding(vertical = 8.dp)
-            .height(1.dp)
-            .background(look.text.copy(alpha = 0.12f))
-    )
-}
-
-/** A row of words to press, as the iOS RowLabel without an icon. */
-@Composable
-private fun TextRow(label: String, look: Look, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Metrics.Column.inset),
-    ) {
-        Text(label, color = look.text, fontSize = 16.sp, maxLines = 1)
     }
 }
 

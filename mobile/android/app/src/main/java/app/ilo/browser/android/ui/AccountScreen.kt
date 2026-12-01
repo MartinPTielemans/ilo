@@ -103,7 +103,7 @@ fun AccountScreen(account: IloAccount, onBack: () -> Unit) {
                 PlateButton(Glyph.BACK, stringResource(R.string.back), look, onClick = onBack)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    stringResource(R.string.account_title),
+                    stringResource(R.string.sync),
                     color = look.text,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.SemiBold,

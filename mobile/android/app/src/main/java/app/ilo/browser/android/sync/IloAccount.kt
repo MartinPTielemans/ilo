@@ -92,7 +92,7 @@ interface IloAccount {
 
     companion object {
         /** The default server's address, which the sign-in screen offers. */
-        const val DEFAULT_SERVER = "https://sync.ilobrowser.com"
+        const val DEFAULT_SERVER = "https://sync.wovenbrowser.com"
     }
 }
 
