@@ -580,9 +580,9 @@ fn the_space_steps_sidebar_piece_follows_each_control(cx: &mut TestAppContext) {
     use crate::tokens::theme_panel::{SEGMENT_HEIGHT, SEGMENT_WIDTH};
     use gpui::MouseButton;
     let (shell, cx, _host) = first_window(cx);
+    shell.update(cx, |shell, _| shell.blurred = true);
     started(&shell, cx);
     on_to(&shell, cx, Step::Space);
-    shell.update(cx, |shell, _| shell.blurred = true);
     let form = super::space::FORM;
     let (editor, plane) = (placed("editor", cx).unwrap(), placed("plane", cx).unwrap());
     let shown_row = placed("piece-shown", cx).expect("a Today tab is the one shown");
@@ -648,7 +648,7 @@ fn the_space_steps_sidebar_piece_follows_each_control(cx: &mut TestAppContext) {
         (Bar::Transparency, 0.95),
         (Bar::Grain, 0.9),
     ] {
-        let at = on_editor(form.thumb_x(value), form.track_y(bar), cx);
+        let at = on_editor(form.thumb_x(value), form.track_y(bar).unwrap(), cx);
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
         let drawn = piece(&shell, cx);
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
@@ -678,6 +678,67 @@ fn the_space_steps_sidebar_piece_follows_each_control(cx: &mut TestAppContext) {
         crate::palette::Tone::Dark => dark,
     };
     assert_eq!(auto, expected, "Auto: the system's, {system:?}");
+}
+
+#[gpui::test]
+fn without_window_material_the_space_step_hides_the_transparency_bar(cx: &mut TestAppContext) {
+    use crate::theme_picker::Bar;
+    use gpui::{MouseButton, accesskit::Role};
+    let (shell, cx, host) = first_window(cx);
+    shell.update(cx, |shell, cx| {
+        shell.set_spaces(
+            vec![(
+                1,
+                "Space 1".into(),
+                None,
+                0,
+                "".into(),
+                "".into(),
+                "transparency=0.250".into(),
+            )],
+            cx,
+        );
+    });
+    started(&shell, cx);
+    on_to(&shell, cx, Step::Space);
+    assert!(
+        shell.read_with(cx, |shell, _| !shell.blurred
+            && shell.glass_preview.is_none()),
+        "no glass preview without window material"
+    );
+    cx.simulate_a11y_activation();
+    cx.run_until_parked();
+    let tree = cx.a11y_tree().expect("no accessibility tree");
+    let sliders: Vec<&str> = tree
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::Slider)
+        .filter_map(|(_, node)| node.label())
+        .collect();
+    assert_eq!(sliders, ["Intensity", "Grain"]);
+
+    let form = super::space::FORM.with_glass(false);
+    let before = piece(&shell, cx);
+    let at = on_editor(form.thumb_x(0.8), form.track_y(Bar::Grain).unwrap(), cx);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    let drawn = piece(&shell, cx);
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_ne!(
+        drawn.grain, before.grain,
+        "Grain sits in the second bar's place"
+    );
+    let themes: Vec<String> = host
+        .take_edits()
+        .into_iter()
+        .filter(|edit| edit.starts_with("theme 1 "))
+        .collect();
+    assert!(
+        themes
+            .last()
+            .is_some_and(|edit| edit.ends_with(" transparency=0.250")),
+        "the Space's stored transparency stayed as is: {themes:?}"
+    );
 }
 
 #[gpui::test]

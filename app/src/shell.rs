@@ -291,8 +291,6 @@ const REVEAL_OUT_RESPONSE: f32 = 0.175;
 const REVEAL_OUT_DAMPING: f32 = 0.76;
 const REVEAL_OVERSHOOT: f32 = 8.;
 
-const BLURRED: bool = cfg!(target_os = "macos");
-
 use crate::tokens::shell::EDGE_STRIP;
 
 const ROW_RESPONSE: f32 = 0.13;
@@ -1865,7 +1863,7 @@ impl Shell {
             lone_header: false,
             right: false,
             forced_tone: None,
-            blurred: BLURRED,
+            blurred: crate::palette::window_material(),
             window_active: true,
             window_main: true,
             nav_dimmed_drawn: Cell::new(None),

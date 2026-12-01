@@ -25,7 +25,9 @@ cased() {
 colors=$(cased "Edit Theme Color…")
 themed=$(cased "$colors, Remove Theme Color")
 panel_at() {
-  awk -v part="$1" -v a="${2:-0}" -v b="${3:-0}" '
+  local glass=0
+  [ "$(uname)" = Darwin ] && glass=1
+  awk -v part="$1" -v a="${2:-0}" -v b="${3:-0}" -v glass="$glass" '
     /^\[/ { inside = ($0 == "[theme-panel]"); next }
     inside && $2 == "=" {
       t[$1] = $3
@@ -38,7 +40,7 @@ panel_at() {
       chip = pad + t["pad-height"] - t["chip-inset"] - t["chip-height"] / 2
       bars = pad + t["pad-height"] + t["gap"]
       step = t["label"] + t["bar-label-gap"] + t["thumb"] + t["bar-gap"]
-      note = bars + 2 * step + t["label"] + t["bar-label-gap"] + t["thumb"] + t["gap"]
+      note = bars + (glass ? 2 : 1) * step + t["label"] + t["bar-label-gap"] + t["thumb"] + t["gap"]
       if (part == "palette") {
         print p + t["slot"] / 2 + a * (inner - t["slot"]) / t["palette-colors"], palettes + t["slot"] / 2
       } else if (part == "look") {
@@ -58,7 +60,8 @@ panel_at() {
       } else if (part == "value") {
         print p + t["pad-width"] - t["chip-inset"] - t["field-width"] / 2, chip
       } else if (part == "bar") {
-        i = a == "transparency" ? 1 : a == "grain" ? 2 : 0
+        if (a == "transparency" && !glass) exit 1
+        i = a == "transparency" ? 1 : a == "grain" ? (glass ? 2 : 1) : 0
         print p + t["label-inset"] + t["thumb"] / 2 + b * (inner - 2 * t["label-inset"] - t["thumb"]), bars + i * step + t["label"] + t["bar-label-gap"] + t["thumb"] / 2
       } else if (part == "note") {
         print p + t["label-inset"] + a, note + t["label"] / 2

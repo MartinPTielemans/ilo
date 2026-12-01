@@ -23,6 +23,7 @@ use crate::{
     theme::{self, Appearance, MAX_COLORS, Theme},
 };
 
+#[cfg(test)]
 use layout::BARS;
 pub use layout::{Bar, Form, PANEL, palette_theme};
 
@@ -49,8 +50,15 @@ use crate::tokens::theme_picker::{
 };
 
 pub const WIDTH: f32 = crate::tokens::theme_panel::WIDTH;
-pub const HEIGHT: f32 = layout::height();
 pub const FORM_WIDTH: f32 = ARROW + CARD_WIDTH;
+
+pub fn panel() -> Form {
+    PANEL.with_glass(crate::transparency::has_glass())
+}
+
+pub fn height() -> f32 {
+    panel().height()
+}
 const TIP_SHORT: f32 = ARROW_TIP_RADIUS * (std::f32::consts::SQRT_2 - 1.);
 const HINT: &str = "Tap to pick a color for this space";
 const RING_GAP: f32 = 1.;
@@ -123,12 +131,26 @@ struct ThemePickerWindow(WindowHandle<ThemePicker>);
 impl Global for ThemePickerWindow {}
 
 pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<ThemePicker>> {
-    let bounds = Bounds::new(point(px(0.), px(0.)), size(px(WIDTH), px(HEIGHT)));
-    open_at(host, bounds, false, cx)
+    open_form(host, panel(), cx)
+}
+
+fn open_form(host: Rc<dyn Host>, form: Form, cx: &mut App) -> Option<WindowHandle<ThemePicker>> {
+    let bounds = Bounds::new(point(px(0.), px(0.)), size(px(WIDTH), px(form.height())));
+    open_at_form(host, form, bounds, false, cx)
 }
 
 pub fn open_at(
     host: Rc<dyn Host>,
+    bounds: Bounds<Pixels>,
+    show: bool,
+    cx: &mut App,
+) -> Option<WindowHandle<ThemePicker>> {
+    open_at_form(host, panel(), bounds, show, cx)
+}
+
+fn open_at_form(
+    host: Rc<dyn Host>,
+    form: Form,
     bounds: Bounds<Pixels>,
     show: bool,
     cx: &mut App,
@@ -155,7 +177,7 @@ pub fn open_at(
             host,
             focus: cx.focus_handle(),
             editing: None,
-            form: PANEL,
+            form,
             rest: None,
             origin: Rc::default(),
         })
@@ -243,11 +265,16 @@ pub enum At {
 }
 
 pub fn corners(left: bool) -> Vec<(f32, f32, f32)> {
+    corners_for(&panel(), left)
+}
+
+fn corners_for(form: &Form, left: bool) -> Vec<(f32, f32, f32)> {
+    let height = form.height();
     let corners = [
         (0., 0., RADIUS),
         (WIDTH, 0., RADIUS),
-        (WIDTH, HEIGHT, RADIUS),
-        (0., HEIGHT, RADIUS),
+        (WIDTH, height, RADIUS),
+        (0., height, RADIUS),
     ];
     let mut corners = corners.to_vec();
     if left {
@@ -292,12 +319,16 @@ pub fn card_x(left: bool) -> f32 {
 }
 
 pub fn placed(at: At, left: bool, height: f32) -> (f32, f32, Option<f32>) {
+    placed_for(&panel(), at, left, height)
+}
+
+fn placed_for(form: &Form, at: At, left: bool, height: f32) -> (f32, f32, Option<f32>) {
     let (x, top) = match at {
         At::Beside { edge, top } => (edge, top),
         At::Edge(edge) => (edge, MARGIN),
         At::Row(anchor) => (anchor.x, anchor.y - PADDING - HEAD / 2.),
     };
-    let top = top.min(height - MARGIN - HEIGHT).max(MARGIN);
+    let top = top.min(height - MARGIN - form.height()).max(MARGIN);
     let x = if left { x - BESIDE - WIDTH } else { x + BESIDE };
     (x, top, None)
 }
@@ -342,7 +373,7 @@ pub fn show(
     window
         .update(cx, |picker, window, cx| {
             log!("browser: theme picker for {space}");
-            let (x, top, _) = placed(at, left, height);
+            let (x, top, _) = placed_for(&picker.form, at, left, height);
             picker.editing = Some(Editing {
                 space,
                 theme,
@@ -361,7 +392,9 @@ pub fn show(
                 palette: Palette::of(theme.as_ref(), Tone::Dark),
             });
             window.focus(&picker.focus, cx);
-            picker.host.show(over, x, top, &corners(left));
+            picker
+                .host
+                .show(over, x, top, &corners_for(&picker.form, left));
             cx.notify();
         })
         .ok();
@@ -485,8 +518,10 @@ pub fn target_in(form: &Form, x: f32, y: f32, theme: Option<&Theme>) -> Option<T
         return Some(Target::Pad);
     }
     let (track_left, length) = form.track();
-    for bar in BARS {
-        let middle = form.track_y(bar);
+    for &bar in form.bars() {
+        let Some(middle) = form.track_y(bar) else {
+            continue;
+        };
         if (track_left..=track_left + length).contains(&x) && (y - middle).abs() <= THUMB / 2. {
             return Some(Target::Bar(bar));
         }
@@ -576,7 +611,7 @@ fn percent(value: f32) -> String {
     format!("{}%", (value * 100.).round() as i32)
 }
 
-fn key_stops(theme: Option<&Theme>) -> Vec<Vec<Target>> {
+fn key_stops(form: &Form, theme: Option<&Theme>) -> Vec<Vec<Target>> {
     let appearances = Appearance::ALL.iter().map(|&each| Target::Appearance(each));
     let palettes = (0..layout::palette_count()).map(Target::Palette).collect();
     let mut stops = vec![appearances.collect(), palettes];
@@ -588,12 +623,14 @@ fn key_stops(theme: Option<&Theme>) -> Vec<Vec<Target>> {
         stops.push(points);
         stops.push(vec![Target::Value]);
     }
-    for bar in BARS {
+    for &bar in form.bars() {
         if bar_value(bar, theme, 0.).is_some() {
             stops.push(vec![Target::Bar(bar)]);
         }
     }
-    stops.push(vec![Target::Reset]);
+    if form.glass || theme.is_some() {
+        stops.push(vec![Target::Reset]);
+    }
     stops
 }
 
@@ -720,7 +757,7 @@ impl ThemePicker {
                 self.changed(done, cx);
             }
             Bar::Transparency => {
-                if editing.glass == value && !done {
+                if !self.form.glass || (editing.glass == value && !done) {
                     return;
                 }
                 editing.glass = value;
@@ -839,13 +876,18 @@ impl ThemePicker {
             }
             (Target::Value, Some(_)) => self.type_value(window, cx),
             (Target::Reset, _) => {
+                if !self.form.glass && editing.theme.is_none() {
+                    return false;
+                }
                 if editing.theme.is_some() {
                     self.cleared(cx);
                 }
-                if let Some(editing) = self.editing.as_mut() {
-                    editing.glass = crate::space_transparency::START;
+                if self.form.glass {
+                    if let Some(editing) = self.editing.as_mut() {
+                        editing.glass = crate::space_transparency::START;
+                    }
+                    self.glassed(true, cx);
                 }
-                self.glassed(true, cx);
             }
             _ => return false,
         }
@@ -964,10 +1006,11 @@ impl ThemePicker {
 
     fn key_stop(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_value(window, cx);
+        let form = self.form;
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
             return;
         };
-        let stops = key_stops(editing.theme.as_ref());
+        let stops = key_stops(&form, editing.theme.as_ref());
         let at = editing
             .keyed
             .and_then(|keyed| stops.iter().position(|stop| stop.contains(&keyed)));
@@ -986,6 +1029,7 @@ impl ThemePicker {
     }
 
     fn key_along(&mut self, right: bool, by: f32, cx: &mut Context<Self>) {
+        let form = self.form;
         let Some(editing) = self.editing.as_mut().filter(|editing| editing.open) else {
             return;
         };
@@ -996,7 +1040,7 @@ impl ThemePicker {
             self.step(bar, if right { by } else { -by }, cx);
             return;
         }
-        let stops = key_stops(editing.theme.as_ref());
+        let stops = key_stops(&form, editing.theme.as_ref());
         let Some(stop) = stops.iter().find(|stop| stop.contains(&keyed)) else {
             return;
         };
@@ -1304,50 +1348,51 @@ impl Render for ThemePicker {
                 .border(px(KEYED_RING))
                 .border_color(ring_color)
         };
-        let keyed_ring = keyed.map(|keyed| match keyed {
+        let keyed_ring = keyed.and_then(|keyed| match keyed {
             Target::Appearance(appearance) => {
                 let index = Appearance::ALL.iter().position(|&each| each == appearance);
                 let (left, top) = form.segment(index.unwrap_or(0));
-                ring(
+                Some(ring(
                     left + SEGMENT_WIDTH / 2.,
                     top + SEGMENT_HEIGHT / 2.,
                     SEGMENT_WIDTH,
                     SEGMENT_HEIGHT,
-                )
+                ))
             }
             Target::Palette(index) => {
                 let (x, y) = form.disc(index);
-                ring(x, y, SLOT, SLOT)
+                Some(ring(x, y, SLOT, SLOT))
             }
             Target::Point(index) => {
                 let (x, y) = form.chip_item(colors.len(), index);
-                ring(x, y, CHIP_DOT, CHIP_DOT)
+                Some(ring(x, y, CHIP_DOT, CHIP_DOT))
             }
             Target::Add => {
                 let (x, y) = form.chip_item(colors.len(), colors.len());
-                ring(x, y, PLUS, PLUS)
+                Some(ring(x, y, PLUS, PLUS))
             }
             Target::Value => {
                 let (left, top) = form.value_field();
-                ring(
+                Some(ring(
                     left + FIELD_WIDTH / 2.,
                     top + CHIP_HEIGHT / 2.,
                     FIELD_WIDTH,
                     CHIP_HEIGHT,
-                )
+                ))
             }
             Target::Bar(bar) => {
                 let value = bar_value(bar, theme.as_ref(), editing.glass).unwrap_or(0.);
-                ring(form.thumb_x(value), form.track_y(bar), THUMB, THUMB)
+                form.track_y(bar)
+                    .map(|y| ring(form.thumb_x(value), y, THUMB, THUMB))
             }
             _ => {
                 let top = form.note_top();
-                ring(
+                Some(ring(
                     WIDTH - form.padding - RESET_WIDTH / 2.,
                     top + LABEL / 2.,
                     RESET_WIDTH,
                     LABEL,
-                )
+                ))
             }
         });
 
@@ -1357,7 +1402,12 @@ impl Render for ThemePicker {
             canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {
-                    icon_picker::paint_card(bounds.origin, &corners(left), card_fill, window)
+                    icon_picker::paint_card(
+                        bounds.origin,
+                        &corners_for(&form, left),
+                        card_fill,
+                        window,
+                    )
                 },
             )
             .absolute()
@@ -1752,10 +1802,11 @@ impl Render for ThemePicker {
             );
 
         let (track_left, track_length) = form.track();
-        let bars = BARS.iter().map(|&bar| {
+        let bars = form.bars().iter().filter_map(|&bar| {
+            let (bar_top, track_y) = (form.bar_top(bar)?, form.track_y(bar)?);
             let value = bar_value(bar, theme.as_ref(), editing.glass);
             let label = label_row(
-                form.bar_top(bar),
+                bar_top,
                 bar.name().into(),
                 text_2,
                 value.map(|value| reading(bar, value)),
@@ -1882,7 +1933,7 @@ impl Render for ThemePicker {
             )
             .absolute()
             .size_full();
-            let track_top = form.track_y(bar) - TRACK / 2.;
+            let track_top = track_y - TRACK / 2.;
             let track = div()
                 .absolute()
                 .left(px(track_left))
@@ -1903,7 +1954,7 @@ impl Render for ThemePicker {
             let thumb = div()
                 .absolute()
                 .left(px(form.thumb_x(value.unwrap_or(0.)) - THUMB / 2.))
-                .top(px(form.track_y(bar) - THUMB / 2.))
+                .top(px(track_y - THUMB / 2.))
                 .size(px(THUMB))
                 .rounded_full()
                 .bg(rgb(WHITE))
@@ -1918,22 +1969,28 @@ impl Render for ThemePicker {
                 .id(("theme-bar", bar as usize))
                 .absolute()
                 .left(px(track_left))
-                .top(px(form.track_y(bar) - THUMB / 2.))
+                .top(px(track_y - THUMB / 2.))
                 .w(px(track_length))
                 .h(px(THUMB));
             let spoken = a11y.then(|| slider(spoken, bar.name(), value, stepper));
-            div()
-                .absolute()
-                .size_full()
-                .when(value.is_none(), |bar| bar.opacity(DIMMED))
-                .child(label)
-                .child(track)
-                .child(thumb)
-                .children(spoken)
+            Some(
+                div()
+                    .absolute()
+                    .size_full()
+                    .when(value.is_none(), |bar| bar.opacity(DIMMED))
+                    .child(label)
+                    .child(track)
+                    .child(thumb)
+                    .children(spoken),
+            )
         });
 
         let note_top = form.note_top();
         let note = form.note.then(|| {
+            let words = match form.glass {
+                true => "For this Space only. Pages stay solid.",
+                false => "For this Space only.",
+            };
             div()
                 .absolute()
                 .left(px(form.padding + LABEL_INSET))
@@ -1943,8 +2000,9 @@ impl Render for ThemePicker {
                 .items_center()
                 .text_size(px(LABEL_SIZE))
                 .text_color(text_3)
-                .child("For this Space only. Pages stay solid.")
+                .child(words)
         });
+        let reset_active = form.glass || theme.is_some();
         let reset = form.note.then(|| {
             div()
                 .id("theme-reset")
@@ -1952,10 +2010,16 @@ impl Render for ThemePicker {
                     reset
                         .role(Role::Button)
                         .aria_label("Reset")
-                        .a11y_synthetic_children(|builder| {
-                            builder.parent_node().add_action(Action::Click)
+                        .a11y_synthetic_children(move |builder| {
+                            let node = builder.parent_node();
+                            if reset_active {
+                                node.add_action(Action::Click);
+                            } else {
+                                node.set_disabled();
+                            }
                         })
                 })
+                .when(!reset_active, |reset| reset.opacity(DIMMED))
                 .absolute()
                 .left(px(WIDTH - form.padding - RESET_WIDTH))
                 .top(px(note_top))

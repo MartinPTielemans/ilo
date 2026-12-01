@@ -20,6 +20,7 @@ pub(super) const FORM: Form = Form {
     bar_gap: t::SPACE_PAD[3],
     dots: t::SPACE_DOTS,
     note: false,
+    glass: true,
 };
 
 const HOME: &str = "Home";
@@ -57,6 +58,10 @@ fn started_look() -> Option<Theme> {
 }
 
 impl Shell {
+    fn space_editor_form(&self) -> Form {
+        FORM.with_glass(self.blurred)
+    }
+
     pub(super) fn space_editor(&mut self, light: bool, window: &Window, cx: &mut Context<Self>) {
         let tone = if light { Tone::Light } else { Tone::Dark };
         if let Some(editor) = self.onboarding.as_mut().and_then(|o| o.space.as_mut()) {
@@ -127,7 +132,7 @@ impl Shell {
         };
         let picker = theme_picker::inline(
             Rc::new(InCard),
-            FORM,
+            self.space_editor_form(),
             tone,
             space,
             theme,
@@ -188,7 +193,7 @@ impl Shell {
         div()
             .relative()
             .w(px(theme_picker::WIDTH))
-            .h(px(FORM.height()))
+            .h(px(self.space_editor_form().height()))
             .child(
                 div()
                     .absolute()
@@ -241,7 +246,9 @@ impl Shell {
         if let Some(theme) = started_look() {
             self.theme_changed(space, theme, false, cx);
         }
-        self.glass_changed(space, t::SPACE_START[2], false, cx);
+        if self.blurred {
+            self.glass_changed(space, t::SPACE_START[2], false, cx);
+        }
     }
 
     fn space_picked(&mut self, done: bool) {

@@ -3231,13 +3231,14 @@ fn main() {
                 }
             }
             if states::var_os("PREVIEW_THEME_PICKER").is_some() {
+                let height = theme_picker::height();
                 let bounds = Bounds::new(
                     point(px(x as f32 + 230.), px(y as f32 + 100.)),
-                    size(px(theme_picker::WIDTH), px(theme_picker::HEIGHT)),
+                    size(px(theme_picker::WIDTH), px(height)),
                 );
                 if theme_picker::open_at(Rc::new(PreviewPicker), bounds, true, cx).is_some() {
                     let changed: theme_picker::Changed = Rc::new(|_, _, _| {});
-                    let anchor = point(0., theme_picker::HEIGHT / 2. + 8.);
+                    let anchor = point(0., height / 2. + 8.);
                     let at = theme_picker::At::Row(anchor);
                     theme_picker::show(0, 1, preview_theme(), at, false, f32::MAX, changed, cx);
                 }

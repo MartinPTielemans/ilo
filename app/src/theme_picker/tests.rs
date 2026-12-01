@@ -62,11 +62,26 @@ impl Panel {
     }
 
     fn opened(theme: Option<Theme>, left: bool, cx: &mut TestAppContext) -> Self {
+        Self::opened_with(PANEL, theme, START, left, cx)
+    }
+
+    fn solid(theme: Option<Theme>, glass: f32, cx: &mut TestAppContext) -> Self {
+        Self::opened_with(PANEL.with_glass(false), theme, glass, false, cx)
+    }
+
+    fn opened_with(
+        form: Form,
+        theme: Option<Theme>,
+        glass: f32,
+        left: bool,
+        cx: &mut TestAppContext,
+    ) -> Self {
         let host = Rc::new(Recorder::default());
         let window = cx
-            .update(|cx| open(host.clone(), cx))
+            .update(|cx| open_form(host.clone(), form, cx))
             .expect("no window for the panel");
-        let (changed, also_) = (changed_for(&host), also_for(&host));
+        let (changed, mut also_) = (changed_for(&host), also_for(&host));
+        also_.transparency = glass;
         cx.update(|cx| {
             show(2, 7, theme, NAME_ROW, left, 900., changed, cx);
             also(also_, cx);
@@ -213,7 +228,7 @@ fn it_keeps_inside_the_window_and_opens_left_from_a_sidebar_on_the_right() {
         top: 700.,
     };
     let (_, top, arrow) = placed(low, false, 800.);
-    assert_eq!((top, arrow), (800. - MARGIN - HEIGHT, None));
+    assert_eq!((top, arrow), (800. - MARGIN - height(), None));
     let (left, top, _) = placed(NAME_ROW, true, 900.);
     assert_eq!((left, top), (240. - BESIDE - WIDTH, 120.));
     assert_eq!(corners(true)[0], (WIDTH, 0., RADIUS));
@@ -235,7 +250,8 @@ fn the_boost_editor_keeps_the_form_today_s_picker_had() {
 
 #[test]
 fn every_part_lies_inside_the_panel_in_the_drawn_order() {
-    let inside = |x: f32, y: f32| (0. ..=WIDTH).contains(&x) && (0. ..=HEIGHT).contains(&y);
+    let full = PANEL.height();
+    let inside = |x: f32, y: f32| (0. ..=WIDTH).contains(&x) && (0. ..=full).contains(&y);
     for index in 0..layout::palette_count() {
         let (x, y) = layout::disc(index);
         assert!(inside(x - SLOT / 2., y - SLOT / 2.) && inside(x + SLOT / 2., y + SLOT / 2.));
@@ -253,7 +269,7 @@ fn every_part_lies_inside_the_panel_in_the_drawn_order() {
         below = layout::track_y(bar) + THUMB / 2.;
     }
     assert!(layout::note_top() >= below);
-    assert_eq!(layout::note_top() + LABEL + PADDING, HEIGHT);
+    assert_eq!(layout::note_top() + LABEL + PADDING, full);
     let (left, length) = layout::track();
     assert_eq!(left + length, WIDTH - PADDING - LABEL_INSET);
     assert_eq!(layout::thumb_x(0.) - THUMB / 2., left);
@@ -1015,15 +1031,15 @@ fn the_panels_own_form_sets_its_parts_where_they_were() {
     assert_eq!(PANEL.palettes_top(), palettes_top);
     assert_eq!(PANEL.pad(), pad);
     for (index, bar) in layout::BARS.into_iter().enumerate() {
-        assert_eq!(PANEL.bar_top(bar), bar_top(index as f32), "{bar:?}");
-        assert_eq!(PANEL.track_y(bar), track_y(index as f32), "{bar:?}");
+        assert_eq!(PANEL.bar_top(bar), Some(bar_top(index as f32)), "{bar:?}");
+        assert_eq!(PANEL.track_y(bar), Some(track_y(index as f32)), "{bar:?}");
     }
     assert_eq!(
         PANEL.track(),
         (k::PADDING + k::LABEL_INSET, inner - 2. * k::LABEL_INSET)
     );
     assert_eq!(PANEL.note_top(), note_top);
-    assert_eq!(HEIGHT, note_top + k::LABEL + k::PADDING);
+    assert_eq!(PANEL.height(), note_top + k::LABEL + k::PADDING);
     let [left, top, across, down] = PANEL.dots;
     assert_eq!((left, top), (k::DOT_LEFT, k::DOT_TOP));
     assert_eq!((across / k::DOT_PITCH).round() + 1., k::DOTS_ACROSS);
@@ -1045,5 +1061,82 @@ fn the_panels_pad_keeps_its_own_ink_on_either_sheet() {
     assert_eq!(
         pad_ink(&light, theme.as_ref(), true),
         dark.on_overlay(dark.secondary())
+    );
+}
+
+#[gpui::test]
+fn without_window_material_the_transparency_bar_is_absent_and_reset_keeps_the_spaces_glass(
+    cx: &mut TestAppContext,
+) {
+    assert_eq!(panel().glass, crate::palette::window_material());
+    let form = PANEL.with_glass(false);
+    assert_eq!(form.bars(), &[Bar::Intensity, Bar::Grain]);
+    assert_eq!(form.track_y(Bar::Transparency), None);
+    assert_eq!(form.bar_top(Bar::Transparency), None);
+    assert_eq!(
+        form.track_y(Bar::Grain),
+        PANEL.track_y(Bar::Transparency),
+        "Grain moves into the second bar's place"
+    );
+    assert!(form.height() < PANEL.height());
+    let shape = corners_for(&form, false);
+    assert_eq!(shape[2].1, form.height());
+    assert_eq!(shape[3].1, form.height());
+
+    let theme = layout::palette_theme(1, None);
+    let middle = form.thumb_x(0.5);
+    for y in 0..form.height().ceil() as i32 {
+        assert_ne!(
+            target_in(&form, middle, y as f32, theme.as_ref()),
+            Some(Target::Bar(Bar::Transparency))
+        );
+    }
+
+    let kept = 0.25;
+    let mut panel = Panel::solid(theme, kept, cx);
+    panel.cx.simulate_a11y_activation();
+    panel.cx.run_until_parked();
+    let tree = panel.cx.a11y_tree().expect("no accessibility tree");
+    let sliders: Vec<&str> = tree
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::Slider)
+        .filter_map(|(_, node)| node.label())
+        .collect();
+    assert_eq!(sliders, ["Intensity", "Grain"]);
+
+    let grain_y = form.track_y(Bar::Grain).unwrap();
+    panel.click((form.thumb_x(0.6), grain_y));
+    assert!((panel.theme().unwrap().grain - 0.6).abs() < 0.01);
+    assert!(panel.glassed().is_empty());
+
+    panel.keys("tab tab tab tab tab");
+    assert_eq!(panel.keyed(), Some(Target::Bar(Bar::Intensity)));
+    panel.keys("tab");
+    assert_eq!(panel.keyed(), Some(Target::Bar(Bar::Grain)));
+    panel.keys("tab");
+    assert_eq!(panel.keyed(), Some(Target::Reset));
+
+    let note = form.note_top();
+    panel.click((WIDTH - PADDING - RESET_WIDTH / 2., note + LABEL / 2.));
+    assert_eq!(panel.theme(), None);
+    assert_eq!(*panel.host.cleared.borrow(), 1);
+    assert_eq!(panel.glass(), kept, "Reset left the Space's glass as is");
+    assert!(panel.glassed().is_empty(), "Reset didn't rewrite glass");
+
+    let mut plain = Panel::solid(None, kept, cx);
+    plain.cx.simulate_a11y_activation();
+    plain.cx.run_until_parked();
+    let (_, reset) = named(&mut plain, Role::Button, "Reset");
+    assert!(
+        reset.is_disabled(),
+        "Reset without a colour or window material"
+    );
+    plain.keys("tab tab");
+    assert_eq!(plain.keyed(), Some(Target::Palette(0)));
+    plain.keys("tab");
+    assert_eq!(
+        plain.keyed(),
+        Some(Target::Appearance(Appearance::Automatic))
     );
 }

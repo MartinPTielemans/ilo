@@ -3,7 +3,10 @@ use std::f32::consts::TAU;
 use crate::theme::{self, MAX_COLORS, Theme};
 use crate::tokens::theme_panel::*;
 
-pub const BARS: [Bar; 3] = [Bar::Intensity, Bar::Transparency, Bar::Grain];
+const ALL_BARS: [Bar; 3] = [Bar::Intensity, Bar::Transparency, Bar::Grain];
+const SOLID_BARS: [Bar; 2] = [Bar::Intensity, Bar::Grain];
+#[cfg(test)]
+pub const BARS: [Bar; 3] = ALL_BARS;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Bar {
@@ -20,14 +23,6 @@ impl Bar {
             Bar::Grain => "Grain",
         }
     }
-
-    const fn index(self) -> usize {
-        match self {
-            Bar::Intensity => 0,
-            Bar::Transparency => 1,
-            Bar::Grain => 2,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,6 +35,7 @@ pub struct Form {
     pub bar_gap: f32,
     pub dots: [f32; 4],
     pub note: bool,
+    pub glass: bool,
 }
 
 pub const PANEL: Form = Form {
@@ -56,9 +52,40 @@ pub const PANEL: Form = Form {
         DOT_PITCH * (DOTS_DOWN - 1.),
     ],
     note: true,
+    glass: true,
 };
 
 impl Form {
+    pub const fn with_glass(self, glass: bool) -> Form {
+        Form { glass, ..self }
+    }
+
+    pub const fn bars(&self) -> &'static [Bar] {
+        match self.glass {
+            true => &ALL_BARS,
+            false => &SOLID_BARS,
+        }
+    }
+
+    const fn bar_index(&self, bar: Bar) -> Option<usize> {
+        match (self.glass, bar) {
+            (_, Bar::Intensity) => Some(0),
+            (true, Bar::Transparency) => Some(1),
+            (false, Bar::Transparency) => None,
+            (true, Bar::Grain) => Some(2),
+            (false, Bar::Grain) => Some(1),
+        }
+    }
+
+    const fn bar_top_at(&self, index: usize) -> f32 {
+        let first = self.pad().1 + self.pad_height + self.bars_gap;
+        first + index as f32 * (LABEL + BAR_LABEL_GAP + THUMB + self.bar_gap)
+    }
+
+    const fn track_y_at(&self, index: usize) -> f32 {
+        self.bar_top_at(index) + LABEL + BAR_LABEL_GAP + THUMB / 2.
+    }
+
     pub const fn inner(&self) -> f32 {
         WIDTH - 2. * self.padding
     }
@@ -87,13 +114,18 @@ impl Form {
         )
     }
 
-    pub const fn bar_top(&self, bar: Bar) -> f32 {
-        let first = self.pad().1 + self.pad_height + self.bars_gap;
-        first + bar.index() as f32 * (LABEL + BAR_LABEL_GAP + THUMB + self.bar_gap)
+    pub const fn bar_top(&self, bar: Bar) -> Option<f32> {
+        match self.bar_index(bar) {
+            Some(index) => Some(self.bar_top_at(index)),
+            None => None,
+        }
     }
 
-    pub const fn track_y(&self, bar: Bar) -> f32 {
-        self.bar_top(bar) + LABEL + BAR_LABEL_GAP + THUMB / 2.
+    pub const fn track_y(&self, bar: Bar) -> Option<f32> {
+        match self.bar_index(bar) {
+            Some(index) => Some(self.track_y_at(index)),
+            None => None,
+        }
     }
 
     pub fn track(&self) -> (f32, f32) {
@@ -111,13 +143,13 @@ impl Form {
     }
 
     pub const fn note_top(&self) -> f32 {
-        self.track_y(BARS[BARS.len() - 1]) + THUMB / 2. + GAP
+        self.track_y_at(self.bars().len() - 1) + THUMB / 2. + GAP
     }
 
     pub const fn height(&self) -> f32 {
         match self.note {
             true => self.note_top() + LABEL + self.padding,
-            false => self.track_y(BARS[BARS.len() - 1]) + THUMB / 2. + self.padding,
+            false => self.track_y_at(self.bars().len() - 1) + THUMB / 2. + self.padding,
         }
     }
 
@@ -198,12 +230,12 @@ pub const fn pad() -> (f32, f32) {
 
 #[cfg(test)]
 pub const fn bar_top(bar: Bar) -> f32 {
-    PANEL.bar_top(bar)
+    PANEL.bar_top(bar).unwrap()
 }
 
 #[cfg(test)]
 pub const fn track_y(bar: Bar) -> f32 {
-    PANEL.track_y(bar)
+    PANEL.track_y(bar).unwrap()
 }
 
 #[cfg(test)]
@@ -219,10 +251,6 @@ pub fn thumb_x(value: f32) -> f32 {
 #[cfg(test)]
 pub const fn note_top() -> f32 {
     PANEL.note_top()
-}
-
-pub const fn height() -> f32 {
-    PANEL.height()
 }
 
 pub const fn palette_count() -> usize {
