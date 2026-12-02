@@ -1271,7 +1271,7 @@ const seen = [];
 const note = (what) => seen.push(Math.round(performance.now()) + "ms-" + what + "-" + document.visibilityState +
   "-dpr" + devicePixelRatio + "-vv" + visualViewport.width + "x" + visualViewport.height);
 const say = (what, drew) => fetch("/size?" + what + "=" + innerWidth + "x" + innerHeight + "&resized=" + resized +
-  "&drew=" + drew + "&seen=" + encodeURIComponent(seen.join("_")));
+  "&dpr=" + devicePixelRatio + "&drew=" + drew + "&seen=" + encodeURIComponent(seen.join("_")));
 const press = () => {
   const what = presses++ ? "watched" : "before";
   let said = false;
@@ -1287,19 +1287,19 @@ addEventListener("load", () => say("made", 0));
   sized_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
   [ -n "$sized_tab" ] || fail "open_tab sized.html answered: $opened"
   served "localhost:$port/size?made=" "the agent's sized.html never sent its size as it loaded"
-  sent_size() { sed -n "s|.*localhost:$port/size?$1=\([0-9]*x[0-9]*&resized=[0-9]*\).*|\1|p" "$out/site.log" | tail -1; }
+  sent_size() { sed -n "s|.*localhost:$port/size?$1=\([0-9]*x[0-9]*\)&resized=\([0-9]*\)&dpr=\([0-9.]*\)&.*|\1\&dpr=\3\&resized=\2|p" "$out/site.log" | tail -1; }
   sent_resizes() { sed -n "s|.*localhost:$port/size?$1=.*&drew=\([01]\)&seen=\([^ ]*\).*|drew \1, resizes \2|p" "$out/site.log" | tail -1; }
   made=$(sent_size made)
-  for site in 127.0.0.1 localhost; do
-    loads=$(grep -c "$site:$port/size?made=" "$out/site.log" || true)
-    navigated=$(call navigate "{\"tab\":$sized_tab,\"url\":\"$site:$port/sized.html?from-another-site\"}")
-    case "$navigated" in "error: "*) fail "the agent's navigate to sized.html on $site, from another site, answered: $navigated" ;; esac
+  for sized_host in 127.0.0.1 localhost; do
+    loads=$(grep -c "$sized_host:$port/size?made=" "$out/site.log" || true)
+    navigated=$(call navigate "{\"tab\":$sized_tab,\"url\":\"$sized_host:$port/sized.html?from-another-site\"}")
+    case "$navigated" in "error: "*) fail "the agent's navigate to sized.html on $sized_host, from another site, answered: $navigated" ;; esac
     for _ in $(seq 100); do
-      [ "$(grep -c "$site:$port/size?made=" "$out/site.log" || true)" -gt "$loads" ] && break
+      [ "$(grep -c "$sized_host:$port/size?made=" "$out/site.log" || true)" -gt "$loads" ] && break
       sleep 0.1
     done
-    [ "$(grep -c "$site:$port/size?made=" "$out/site.log" || true)" -gt "$loads" ] ||
-      fail "the agent's sized.html on $site, navigated to from another site, never sent its size as it loaded"
+    [ "$(grep -c "$sized_host:$port/size?made=" "$out/site.log" || true)" -gt "$loads" ] ||
+      fail "the agent's sized.html on $sized_host, navigated to from another site, never sent its size as it loaded"
   done
   [ "$(sent_size made)" = "$made" ] ||
     fail "the agent's page, back from another site in a new view, loaded at $(sent_size made), not at $made as at first ($(sent_resizes made))"

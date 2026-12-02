@@ -16,6 +16,8 @@ struct AgentPagePlace {
 
 AgentPagePlace PlaceAgentPage(const std::vector<gfx::Size>& front_to_back, const gfx::Size& last);
 
+void AgentPagesSpacesChanged();
+
 }
 
 #endif

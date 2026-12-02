@@ -253,6 +253,11 @@ std::set<bc_id>& TimerClosing() {
   return *closing;
 }
 
+std::set<bc_id>& FollowingAWindowsScreen() {
+  static base::NoDestructor<std::set<bc_id>> following;
+  return *following;
+}
+
 struct DeletedSpace {
   bc_id id = 0;
   SavedSpace saved;
@@ -649,6 +654,7 @@ void Window::GiveAgentPageItsSize(content::WebContents* contents) {
   }
   if (place.window) {
     platform::GiveAgentPageScreenOf(contents, windows[*place.window]->widget_.get());
+    FollowingAWindowsScreen().insert(Tab::IdOf(contents));
   }
   if (tiles::Holds(Tab::IdOf(contents))) {
     platform::ResizeTilePage(contents, place.area);
@@ -657,17 +663,31 @@ void Window::GiveAgentPageItsSize(content::WebContents* contents) {
   }
 }
 
-void Window::SetAgentPageSize(const gfx::Size& size) {
-  if (agent_page_size_ == size) {
-    return;
-  }
-  agent_page_size_ = size;
+void Window::GiveAgentPagesTheirSize() {
   for (Tab* tab : Tab::All()) {
     content::WebContents* contents = tab->web_contents();
     if (contents && IsAgentTab(contents)) {
       GiveAgentPageItsSize(contents);
     }
   }
+}
+
+void Window::SetAgentPageSize(const gfx::Size& size) {
+  if (agent_page_size_ == size) {
+    return;
+  }
+  agent_page_size_ = size;
+  GiveAgentPagesTheirSize();
+}
+
+void AgentPagesSpacesChanged() {
+  std::erase_if(FollowingAWindowsScreen(), [](bc_id tab) {
+    if (AgentSpaceOf(tab)) {
+      return false;
+    }
+    platform::GiveAgentPageScreenOf(Tab::FromId(tab), nullptr);
+    return true;
+  });
 }
 
 Window* Window::MiniPlayerTookKeyboard() {
@@ -1342,7 +1362,6 @@ bool Window::ReturnFavorite(bc_id tab, bc_id keeper) {
   in->Remove(tab);
   EndTabSession(tab, BC_AGENT_SESSION_RELEASED);
   handed::Left(tab);
-  platform::GiveAgentPageScreenOf(Tab::FromId(tab), nullptr);
   FollowMove(tab, tab, in->id(), 0, next, false);
   tiles::End(tab);
   CloseTab(keeper, true);
@@ -1621,9 +1640,6 @@ void Window::MoveToSpace(bc_id tab, bc_id space, bool to_agent, bool follows) {
   if (from->agent()) {
     EndTabSession(tab, BC_AGENT_SESSION_RELEASED);
     handed::Left(tab);
-  }
-  if (from->agent() && !to->agent()) {
-    platform::GiveAgentPageScreenOf(Tab::FromId(tab), nullptr);
   }
   if (kept.is_valid()) {
     to->RestoreNodes(to->node(), {{moved, Space::Node{kept, syncer::UniquePosition()}}});
@@ -3233,6 +3249,9 @@ void Window::Destroy() {
                return !entry.second->own_space_;
              })) {
     SessionChanged();
+  }
+  if (!own_space_ && !browser_shutdown::IsTryingToQuit()) {
+    GiveAgentPagesTheirSize();
   }
   InstallQuestion::WindowClosing(id_);
   if (Host().window_closed) {
