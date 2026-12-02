@@ -20,6 +20,8 @@ bool OffersGoogle(const base::DictValue& discovery);
 
 bool GoogleRemoved(int status);
 
+bool RefreshRefused(int status, const base::DictValue* answer);
+
 }
 
 #endif

@@ -3307,9 +3307,11 @@ bool host_is_default_browser(void) {
 }
 
 void host_make_default_browser(void (*answered)(void)) {
-  ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=woven", nullptr,
-                nullptr, SW_SHOWNORMAL);
-  Later([answered] { answered(); });
+  Later([answered] {
+    ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=woven", nullptr,
+                  nullptr, SW_SHOWNORMAL);
+    answered();
+  });
 }
 
 double host_since_launch(void) {
@@ -5290,7 +5292,9 @@ void host_open_elsewhere(const char* url) {
   if (GetEnvironmentVariableW(L"BROWSER_DRIVE", nullptr, 0) > 0) {
     return;
   }
-  ShellExecuteW(nullptr, L"open", Wide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  Later([page = Wide(url)] {
+    ShellExecuteW(nullptr, L"open", page.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  });
 }
 
 void host_share(void* ui_view,

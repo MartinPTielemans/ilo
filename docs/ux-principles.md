@@ -72,9 +72,9 @@ Each principle gives what was **seen**, our **reading** of why, and how it **app
 
 ## Pay when it's looked at
 
-- **Seen.** A tab opened in the background loads only when first shown, displaying its address and favicon until then.
-- **Reading.** Opening ten links to read later must never slow the current page. Move cost to when the user looks while keeping the row informative.
-- **Applies.** Defer work for unseen surfaces until viewed while marking their place. Run explicit user-initiated work (such as form submissions) immediately.
+- **Seen.** Restored and `⌘↩` tabs load once shown, showing the page's saved or history title, else address, and favicon. A link a page opens behind loads at once, as in Chrome (#4549).
+- **Reading.** A link opened behind is read next: it must be ready. Other unseen tabs wait, so launch is cheap.
+- **Applies.** Run what a page's click or form asked for at once. Defer other unseen work until viewed; mark its place.
 
 ## Not known yet
 

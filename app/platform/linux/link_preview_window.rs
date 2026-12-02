@@ -214,7 +214,13 @@ pub(crate) fn resized(ui_view: *mut c_void) {
 }
 
 pub(crate) fn forget_window(ui_view: *mut c_void) {
-    if PREVIEW.with_borrow(|preview| preview.shown.is_some_and(|shown| shown.ui_view == ui_view)) {
+    let dismissed = PREVIEW.with_borrow(|preview| {
+        (preview.shown)
+            .filter(|shown| shown.ui_view == ui_view)
+            .and(preview.dismissed)
+    });
+    if let Some(dismissed) = dismissed {
         host_hide_link_preview();
+        crate::overlays::later(dismissed);
     }
 }

@@ -1092,16 +1092,6 @@ void Window::AdjustNavigate(NavigateParams& params) {
       params.disposition == WindowOpenDisposition::NEW_WINDOW) {
     params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
   }
-  if (source && !for_agent && params.disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB &&
-      params.url.SchemeIsHTTPOrHTTPS() && !params.post_data && !params.contents_to_insert) {
-    content::WebContents* contents = window->OpenBehind(params);
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce(&Window::ReportTabOpened, window->weak_factory_.GetWeakPtr(),
-                                  Tab::IdOf(contents), source_id, false,
-                                  0, std::nullopt,
-                                  false, MadeFor(Tab::IdOf(contents), source_id)));
-    params.disposition = WindowOpenDisposition::IGNORE_ACTION;
-  }
   if (params.url.SchemeIs(content::kChromeUIScheme) &&
       params.url.host() == chrome::kChromeUIDownloadsHost) {
     params.disposition = WindowOpenDisposition::IGNORE_ACTION;

@@ -124,10 +124,18 @@ index 622c1cb604..697ce244f7 100644
          let bind_flag;
          let bytes_per_pixel;
 diff --git a/crates/gpui_windows/src/directx_renderer.rs b/crates/gpui_windows/src/directx_renderer.rs
-index 98a13f304c..22267df7e8 100644
+index 98a13f304c..1a4c74bc3d 100644
 --- a/crates/gpui_windows/src/directx_renderer.rs
 +++ b/crates/gpui_windows/src/directx_renderer.rs
-@@ -54,6 +54,9 @@ pub(crate) struct DirectXRenderer {
+@@ -44,6 +44,7 @@ pub(crate) struct DirectXRenderer {
+     globals: DirectXGlobalElements,
+     pipelines: DirectXRenderPipelines,
+     direct_composition: Option<DirectComposition>,
++    disable_direct_composition: bool,
+     font_info: &'static FontInfo,
+ 
+     width: u32,
+@@ -54,6 +55,9 @@ pub(crate) struct DirectXRenderer {
      /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
      /// meaning we lost all the allocated gpu textures and scene resources.
      skip_draws: bool,
@@ -137,7 +145,7 @@ index 98a13f304c..22267df7e8 100644
  }
  
  /// Direct3D objects
-@@ -73,16 +76,36 @@ struct DirectXResources {
+@@ -73,16 +77,36 @@ struct DirectXResources {
      render_target: Option<ID3D11Texture2D>,
      render_target_view: Option<ID3D11RenderTargetView>,
  
@@ -179,7 +187,7 @@ index 98a13f304c..22267df7e8 100644
  struct DirectXRenderPipelines {
      shadow_pipeline: PipelineState<Shadow>,
      quad_pipeline: PipelineState<Quad>,
-@@ -168,8 +191,11 @@ impl DirectXRenderer {
+@@ -168,8 +192,11 @@ impl DirectXRenderer {
              .context("Creating DirectX resources")?;
          let globals = DirectXGlobalElements::new(&devices.device)
              .context("Creating DirectX global elements")?;
@@ -193,7 +201,12 @@ index 98a13f304c..22267df7e8 100644
  
          let direct_composition = if disable_direct_composition {
              None
-@@ -194,6 +220,7 @@ impl DirectXRenderer {
+@@ -190,10 +217,12 @@ impl DirectXRenderer {
+             globals,
+             pipelines,
+             direct_composition,
++            disable_direct_composition,
+             font_info: Self::get_font_info(),
              width: 1,
              height: 1,
              skip_draws: false,
@@ -201,7 +214,46 @@ index 98a13f304c..22267df7e8 100644
          })
      }
  
-@@ -324,6 +351,7 @@ impl DirectXRenderer {
+@@ -202,11 +231,11 @@ impl DirectXRenderer {
+     }
+ 
+     fn pre_draw(&self, clear_color: &[f32; 4]) -> Result<()> {
+-        let resources = self.resources.as_ref().expect("resources missing");
++        let resources = self.resources.as_ref().context("resources missing")?;
+         let device_context = &self
+             .devices
+             .as_ref()
+-            .expect("devices missing")
++            .context("devices missing")?
+             .device_context;
+         update_buffer(
+             device_context,
+@@ -243,13 +272,8 @@ impl DirectXRenderer {
+ 
+     #[inline]
+     fn present(&mut self) -> Result<()> {
+-        let result = unsafe {
+-            self.resources
+-                .as_ref()
+-                .expect("resources missing")
+-                .swap_chain
+-                .Present(0, DXGI_PRESENT(0))
+-        };
++        let resources = self.resources.as_ref().context("resources missing")?;
++        let result = unsafe { resources.swap_chain.Present(0, DXGI_PRESENT(0)) };
+         result.ok().context("Presenting swap chain failed")
+     }
+ 
+@@ -261,7 +285,7 @@ impl DirectXRenderer {
+     }
+ 
+     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
+-        let disable_direct_composition = self.direct_composition.is_none();
++        let disable_direct_composition = self.disable_direct_composition;
+ 
+         unsafe {
+             #[cfg(debug_assertions)]
+@@ -324,6 +348,7 @@ impl DirectXRenderer {
          self.pipelines = pipelines;
          self.direct_composition = direct_composition;
          self.skip_draws = true;
@@ -209,7 +261,7 @@ index 98a13f304c..22267df7e8 100644
          Ok(())
      }
  
-@@ -338,7 +366,47 @@ impl DirectXRenderer {
+@@ -338,7 +363,47 @@ impl DirectXRenderer {
              return Ok(());
          }
          self.render(scene, background_appearance)?;
@@ -258,7 +310,7 @@ index 98a13f304c..22267df7e8 100644
      }
  
      /// Clear the render target for `background_appearance` and encode every
-@@ -409,7 +477,6 @@ impl DirectXRenderer {
+@@ -409,7 +474,6 @@ impl DirectXRenderer {
      /// goes through MetalRenderer; this is the Windows analogue). Draws into
      /// the existing render target, copies it into a `D3D11_USAGE_STAGING`
      /// texture, maps it, and converts BGRA to RGBA.
@@ -266,7 +318,7 @@ index 98a13f304c..22267df7e8 100644
      pub(crate) fn render_to_image(
          &mut self,
          scene: &Scene,
-@@ -618,16 +685,21 @@ impl DirectXRenderer {
+@@ -618,16 +682,21 @@ impl DirectXRenderer {
          }
  
          let devices = self.devices.as_ref().context("devices missing")?;
@@ -290,7 +342,7 @@ index 98a13f304c..22267df7e8 100644
                  None,
              );
          }
-@@ -660,9 +732,9 @@ impl DirectXRenderer {
+@@ -660,9 +729,9 @@ impl DirectXRenderer {
          // Resolve MSAA to non-MSAA intermediate texture
          unsafe {
              devices.device_context.ResolveSubresource(
@@ -302,7 +354,7 @@ index 98a13f304c..22267df7e8 100644
                  0,
                  RENDER_TARGET_FORMAT,
              );
-@@ -704,6 +776,10 @@ impl DirectXRenderer {
+@@ -704,6 +773,10 @@ impl DirectXRenderer {
  
          let devices = self.devices.as_ref().context("devices missing")?;
          let resources = self.resources.as_ref().context("resources missing")?;
@@ -313,7 +365,7 @@ index 98a13f304c..22267df7e8 100644
          self.pipelines.path_sprite_pipeline.update_buffer(
              &devices.device,
              &devices.device_context,
-@@ -713,7 +789,7 @@ impl DirectXRenderer {
+@@ -713,7 +786,7 @@ impl DirectXRenderer {
          // Draw the sprites with the path texture
          self.pipelines.path_sprite_pipeline.draw_with_texture(
              &devices.device_context,
@@ -322,7 +374,7 @@ index 98a13f304c..22267df7e8 100644
              slice::from_ref(&self.globals.sampler),
              sprites.len() as u32,
          )
-@@ -889,25 +965,15 @@ impl DirectXResources {
+@@ -889,25 +962,15 @@ impl DirectXResources {
              )?
          };
  
@@ -351,7 +403,7 @@ index 98a13f304c..22267df7e8 100644
              viewport,
          })
      }
-@@ -919,26 +985,38 @@ impl DirectXResources {
+@@ -919,26 +982,38 @@ impl DirectXResources {
          width: u32,
          height: u32,
      ) -> Result<()> {
@@ -403,7 +455,7 @@ index 98a13f304c..22267df7e8 100644
  impl DirectXRenderPipelines {
      pub fn new(device: &ID3D11Device) -> Result<Self> {
          let shadow_pipeline = PipelineState::new(
-@@ -1359,20 +1437,12 @@ fn create_resources(
+@@ -1359,20 +1434,12 @@ fn create_resources(
      width: u32,
      height: u32,
  ) -> Result<(
@@ -424,7 +476,7 @@ index 98a13f304c..22267df7e8 100644
      let viewport = D3D11_VIEWPORT {
          TopLeftX: 0.0,
          TopLeftY: 0.0,
-@@ -1381,15 +1451,7 @@ fn create_resources(
+@@ -1381,15 +1448,7 @@ fn create_resources(
          MinDepth: 0.0,
          MaxDepth: 1.0,
      };
@@ -442,7 +494,7 @@ index 98a13f304c..22267df7e8 100644
  
  #[inline]
 diff --git a/crates/gpui_windows/src/events.rs b/crates/gpui_windows/src/events.rs
-index 08f91bd626..e4e0e5bc8c 100644
+index 08f91bd626..ed40a7ea99 100644
 --- a/crates/gpui_windows/src/events.rs
 +++ b/crates/gpui_windows/src/events.rs
 @@ -1,4 +1,4 @@
@@ -1146,7 +1198,18 @@ index 08f91bd626..e4e0e5bc8c 100644
              WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
              _ => unreachable!(),
          }
-@@ -1335,6 +1545,8 @@ impl WindowsWindowInner {
+@@ -1323,7 +1533,9 @@ impl WindowsWindowInner {
+             .borrow_mut()
+             .handle_device_lost(&devices)
+         {
+-            panic!("Device lost: {err}");
++            log::error!("Device lost, and the window can't draw on the new device: {err:#}");
++            self.state.invalidate_devices.store(true, Ordering::Release);
++            return Some(0);
+         }
+         // Make sure the first `draw_window` after recovery (whether it comes
+         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
+@@ -1335,6 +1547,8 @@ impl WindowsWindowInner {
  
      fn handle_dm_pointer_hit_test(&self, wparam: WPARAM) -> Option<isize> {
          self.state.direct_manipulation.on_pointer_hit_test(wparam);
@@ -1155,7 +1218,7 @@ index 08f91bd626..e4e0e5bc8c 100644
          None
      }
  
-@@ -1347,25 +1559,32 @@ impl WindowsWindowInner {
+@@ -1347,25 +1561,32 @@ impl WindowsWindowInner {
              }
              // Validate the region so a nested message pump doesn't keep
              // re-dispatching WM_PAINT for the still-invalid region in a busy
@@ -1197,7 +1260,7 @@ index 08f91bd626..e4e0e5bc8c 100644
          }
  
          let force_render = force_render || self.state.force_render_pending.take();
-@@ -1455,6 +1674,90 @@ impl WindowsWindowInner {
+@@ -1455,6 +1676,90 @@ impl WindowsWindowInner {
          }
      }
  
@@ -1288,7 +1351,7 @@ index 08f91bd626..e4e0e5bc8c 100644
      fn with_input_handler<F, R>(&self, f: F) -> Option<R>
      where
          F: FnOnce(&mut PlatformInputHandler) -> R,
-@@ -1478,6 +1781,25 @@ impl WindowsWindowInner {
+@@ -1478,6 +1783,25 @@ impl WindowsWindowInner {
      }
  }
  
@@ -1314,7 +1377,7 @@ index 08f91bd626..e4e0e5bc8c 100644
  struct ImeContext {
      hwnd: HWND,
      himc: HIMC,
-@@ -1823,3 +2145,67 @@ fn notify_frame_changed(handle: HWND) {
+@@ -1823,3 +2147,67 @@ fn notify_frame_changed(handle: HWND) {
          .log_err();
      }
  }
@@ -1647,7 +1710,7 @@ index 8164bc1564..3f79550b4d 100644
      #[test]
      fn test_keyboard_mapper() {
 diff --git a/crates/gpui_windows/src/platform.rs b/crates/gpui_windows/src/platform.rs
-index 095e009e23..f9d2952734 100644
+index 095e009e23..8bb386e36b 100644
 --- a/crates/gpui_windows/src/platform.rs
 +++ b/crates/gpui_windows/src/platform.rs
 @@ -20,7 +20,10 @@ use windows::{
@@ -1762,7 +1825,7 @@ index 095e009e23..f9d2952734 100644
          }
          if let Some(text_system) = &self.direct_write_text_system {
              text_system.release_gpu();
-@@ -449,10 +477,18 @@ impl WindowsPlatform {
+@@ -449,44 +477,105 @@ impl WindowsPlatform {
          std::thread::Builder::new()
              .name("VSyncProvider".to_owned())
              .spawn(move || {
@@ -1777,16 +1840,38 @@ index 095e009e23..f9d2952734 100644
 +                if let Some(wake) = &mut device_removed {
 +                    wake.watch(&directx_device.device);
 +                }
++                let mut recovery = DeviceRecovery::default();
                  loop {
 -                    let signal_source = vsync_provider.wait_for_vsync();
 -                    let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
                      if stop.load(Ordering::Acquire) {
                          break;
                      }
-@@ -468,25 +504,66 @@ impl WindowsPlatform {
-                         ) {
-                             panic!("Device lost: {err}");
-                         }
+-                    if check_device_lost(&directx_device.device)
++                    let lost = check_device_lost(&directx_device.device)
+                         || invalidate_devices.fetch_and(false, Ordering::Acquire)
+-                    {
+-                        if let Err(err) = handle_gpu_device_lost(
++                        || recovery.owed();
++                    if lost && recovery.due(std::time::Instant::now()) {
++                        let recovered = handle_gpu_device_lost(
+                             &mut directx_device,
+                             platform_window.as_raw(),
+                             validation_number,
+                             &all_windows,
+                             &text_system,
+-                        ) {
+-                            panic!("Device lost: {err}");
++                        )
++                        .context("Recovering from a lost device")
++                        .log_err()
++                        .is_some()
++                            && !invalidate_devices.swap(false, Ordering::AcqRel);
++                        if recovered {
++                            recovery.recovered();
++                        } else {
++                            recovery.failed(std::time::Instant::now());
++                        }
 +                        if let Some(wake) = &mut device_removed {
 +                            wake.watch(&directx_device.device);
 +                        }
@@ -1799,7 +1884,10 @@ index 095e009e23..f9d2952734 100644
 +                    let wanted = windows.read().iter().any(|window| window.frame_want.wanted());
 +                    drop(windows);
 +                    if !wanted {
-+                        std::thread::park();
++                        match recovery.wait(std::time::Instant::now()) {
++                            Some(wait) => std::thread::park_timeout(wait),
++                            None => std::thread::park(),
+                         }
 +                        continue;
 +                    }
 +                    let signal_source = vsync_provider.wait_for_vsync();
@@ -1856,10 +1944,43 @@ index 095e009e23..f9d2952734 100644
                          }
                      }
                  }
-@@ -495,6 +572,84 @@ impl WindowsPlatform {
+@@ -495,6 +584,117 @@ impl WindowsPlatform {
      }
  }
  
++const DEVICE_RECOVERY_FIRST_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
++const DEVICE_RECOVERY_LAST_RETRY: std::time::Duration = std::time::Duration::from_secs(64);
++
++#[derive(Default)]
++struct DeviceRecovery {
++    retry: Option<(std::time::Instant, std::time::Duration)>,
++}
++
++impl DeviceRecovery {
++    fn owed(&self) -> bool {
++        self.retry.is_some()
++    }
++
++    fn due(&self, now: std::time::Instant) -> bool {
++        self.retry.is_none_or(|(at, _)| now >= at)
++    }
++
++    fn wait(&self, now: std::time::Instant) -> Option<std::time::Duration> {
++        self.retry.map(|(at, _)| at.saturating_duration_since(now))
++    }
++
++    fn failed(&mut self, now: std::time::Instant) {
++        let delay = self.retry.map_or(DEVICE_RECOVERY_FIRST_RETRY, |(_, delay)| {
++            (delay * 2).min(DEVICE_RECOVERY_LAST_RETRY)
++        });
++        self.retry = Some((now + delay, delay));
++    }
++
++    fn recovered(&mut self) {
++        self.retry = None;
++    }
++}
++
 +/// Wakes the vsync thread when Windows removes its D3D device, by the event Direct3D signals then,
 +/// so a removal while the thread is parked is recovered from before the next input.
 +struct DeviceRemovedWake {
@@ -1941,7 +2062,7 @@ index 095e009e23..f9d2952734 100644
  fn encode_restart_arguments(arguments: &[OsString]) -> OsString {
      // `Start-Process` accepts a single native command line, so quote each argument according to
      // the Windows argv parsing rules before passing the complete string through the environment.
-@@ -587,6 +742,11 @@ impl Platform for WindowsPlatform {
+@@ -587,6 +787,11 @@ impl Platform for WindowsPlatform {
          }
          on_finish_launching();
  
@@ -1953,7 +2074,7 @@ index 095e009e23..f9d2952734 100644
          let mut msg = MSG::default();
          unsafe {
              while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-@@ -748,6 +908,14 @@ impl Platform for WindowsPlatform {
+@@ -748,6 +953,14 @@ impl Platform for WindowsPlatform {
              .map(|inner| inner.handle)
      }
  
@@ -1968,7 +2089,7 @@ index 095e009e23..f9d2952734 100644
      fn open_window(
          &self,
          handle: AnyWindowHandle,
-@@ -761,6 +929,7 @@ impl Platform for WindowsPlatform {
+@@ -761,6 +974,7 @@ impl Platform for WindowsPlatform {
          self.raw_window_handles.write().push(TrackedWindow {
              handle: handle.into(),
              frame_signal: window.state.frame_signal.clone(),
@@ -1976,7 +2097,7 @@ index 095e009e23..f9d2952734 100644
          });
  
          Ok(Box::new(window))
-@@ -1163,7 +1332,12 @@ impl WindowsPlatformInner {
+@@ -1163,7 +1377,12 @@ impl WindowsPlatformInner {
      }
  
      fn translate_accelerator(&self, msg: &MSG) -> bool {
@@ -1990,7 +2111,7 @@ index 095e009e23..f9d2952734 100644
              return false;
          }
  
-@@ -1231,6 +1405,26 @@ impl WindowsPlatformInner {
+@@ -1231,6 +1450,26 @@ impl WindowsPlatformInner {
      }
  
      fn handle_display_change(&self, handle: HWND) -> Option<isize> {
@@ -2017,7 +2138,7 @@ index 095e009e23..f9d2952734 100644
          // Broadcasts can be delivered while the app is mid-update, e.g. inside a
          // COM call, so report the change from the message loop instead.
          unsafe {
-@@ -1253,21 +1447,11 @@ impl WindowsPlatformInner {
+@@ -1253,21 +1492,11 @@ impl WindowsPlatformInner {
          Some(0)
      }
  
@@ -2043,7 +2164,7 @@ index 095e009e23..f9d2952734 100644
          Some(0)
      }
  
-@@ -1373,6 +1557,7 @@ impl WindowsPlatformInner {
+@@ -1373,6 +1602,7 @@ impl WindowsPlatformInner {
      }
  
      fn handle_keyboard_layout_change(&self) -> Option<isize> {
@@ -2051,7 +2172,7 @@ index 095e009e23..f9d2952734 100644
          self.with_callback(
              |callbacks| &callbacks.keyboard_layout_change,
              |callback| callback(),
-@@ -1409,7 +1594,7 @@ impl WindowsPlatformInner {
+@@ -1409,7 +1639,7 @@ impl WindowsPlatformInner {
  impl Drop for WindowsPlatform {
      fn drop(&mut self) {
          if let Some(stop) = self.vsync_stop.borrow_mut().take() {
@@ -2060,7 +2181,7 @@ index 095e009e23..f9d2952734 100644
          }
          unsafe {
              if let Some(notification) = self.suspend_resume_notification.borrow_mut().take() {
-@@ -1637,10 +1822,43 @@ fn file_save_dialog(
+@@ -1637,10 +1867,43 @@ fn file_save_dialog(
  
  fn load_icon() -> Result<HICON> {
      let module = unsafe { GetModuleHandleW(None).context("unable to get module handle")? };
@@ -2105,7 +2226,7 @@ index 095e009e23..f9d2952734 100644
              IMAGE_ICON,
              0,
              0,
-@@ -1763,6 +1981,8 @@ fn handle_gpu_device_lost(
+@@ -1763,6 +2026,8 @@ fn handle_gpu_device_lost(
              }
          }
      }
@@ -2114,7 +2235,53 @@ index 095e009e23..f9d2952734 100644
      Ok(())
  }
  
-@@ -1980,3 +2200,52 @@ mod tests {
+@@ -1883,7 +2148,44 @@ mod tests {
+     };
+     use windows::core::{PCWSTR, PWSTR};
+ 
+-    use super::{encode_restart_arguments, username_and_password};
++    use super::{
++        DEVICE_RECOVERY_FIRST_RETRY, DEVICE_RECOVERY_LAST_RETRY, DeviceRecovery,
++        encode_restart_arguments, username_and_password,
++    };
++
++    #[test]
++    fn a_failed_device_recovery_is_retried_ever_less_often_until_one_succeeds() {
++        let start = std::time::Instant::now();
++        let mut recovery = DeviceRecovery::default();
++        assert!(!recovery.owed());
++        assert!(recovery.due(start));
++        assert_eq!(recovery.wait(start), None);
++
++        recovery.failed(start);
++        assert!(recovery.owed());
++        assert!(!recovery.due(start));
++        assert_eq!(recovery.wait(start), Some(DEVICE_RECOVERY_FIRST_RETRY));
++        let first = start + DEVICE_RECOVERY_FIRST_RETRY;
++        assert!(recovery.due(first));
++
++        recovery.failed(first);
++        assert!(!recovery.due(first + DEVICE_RECOVERY_FIRST_RETRY));
++        assert!(recovery.due(first + DEVICE_RECOVERY_FIRST_RETRY * 2));
++
++        let mut now = first;
++        for _ in 0..20 {
++            recovery.failed(now);
++        }
++        assert_eq!(recovery.wait(now), Some(DEVICE_RECOVERY_LAST_RETRY));
++        now += DEVICE_RECOVERY_LAST_RETRY;
++        assert!(recovery.due(now));
++
++        recovery.recovered();
++        assert!(!recovery.owed());
++        assert!(recovery.due(now));
++        recovery.failed(now);
++        assert_eq!(recovery.wait(now), Some(DEVICE_RECOVERY_FIRST_RETRY));
++    }
+ 
+     #[test]
+     fn test_read_credential_with_username() {
+@@ -1980,3 +2282,52 @@ mod tests {
          );
      }
  }

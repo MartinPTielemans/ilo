@@ -179,6 +179,14 @@ source_set("sync_trouble") {
   public_deps = [ "//components/sync" ]
 }
 
+source_set("sync_relay_wait") {
+  sources = [
+    "sync_relay_wait.cc",
+    "sync_relay_wait.h",
+  ]
+  deps = [ "//base" ]
+}
+
 source_set("sync_sign_in") {
   sources = [
     "sync_sign_in.cc",
@@ -1240,6 +1248,7 @@ source_set("browser_core") {
     ":sync_spaces_newer",
     ":sync_sign_in",
     ":sync_today_folders",
+    ":sync_relay_wait",
     ":sync_trouble",
     ":link_card_rule",
     ":launch_space_rule",
@@ -1628,6 +1637,7 @@ test("browser_core_unittests") {
     "split_view_unittest.cc",
     "sync_guard_unittest.cc",
     "sync_pairing_unittest.cc",
+    "sync_relay_wait_unittest.cc",
     "sync_shown_unittest.cc",
     "sync_sign_in_unittest.cc",
     "sync_spaces_handed_unittest.cc",
@@ -1726,6 +1736,7 @@ test("browser_core_unittests") {
     ":sync_spaces_newer",
     ":sync_sign_in",
     ":sync_today_folders",
+    ":sync_relay_wait",
     ":sync_trouble",
     ":link_card_rule",
     ":share_snapshot",

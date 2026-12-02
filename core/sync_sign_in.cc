@@ -33,4 +33,9 @@ bool GoogleRemoved(int status) {
   return status == 204 || status == 404;
 }
 
+bool RefreshRefused(int status, const base::DictValue* answer) {
+  const std::string* error = answer ? answer->FindString("error") : nullptr;
+  return status == 400 && error && *error == "invalid_grant";
+}
+
 }

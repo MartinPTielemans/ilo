@@ -319,6 +319,10 @@ void EndAppWindowTextInputs() {
   composer->widget.reset();
 }
 
+class WindowViews;
+
+std::map<views::Widget*, std::unique_ptr<WindowViews>>& AllWindowViews();
+
 class WindowViews : public views::WidgetObserver,
                     public aura::WindowObserver,
                     public aura::client::FocusChangeObserver,
@@ -890,7 +894,7 @@ class WindowViews : public views::WidgetObserver,
     }
   }
 
-  void OnWidgetDestroying(views::Widget*) override {
+  void OnWidgetDestroying(views::Widget* widget) override {
     weak_factory_.InvalidateWeakPtrs();
     ui_text_input_.SetKeyboard(false);
     x11_observation_.Reset();
@@ -912,8 +916,7 @@ class WindowViews : public views::WidgetObserver,
     panes_.clear();
     side_panel_ = Slot();
     preview_ = Slot();
-    kept_.RemoveAllObservations();
-    observation_.Reset();
+    AllWindowViews().erase(widget);
   }
 
   void OnWindowDestroying(aura::Window* window) override {

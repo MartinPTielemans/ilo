@@ -129,6 +129,7 @@ class Tab : public content::WebContentsObserver,
 
   void LoadWhenShown(content::NavigationController::LoadURLParams load);
   const content::NavigationController::LoadURLParams* waiting() const { return waiting_.get(); }
+  const std::u16string& waiting_title() const { return waiting_title_; }
 
   void StateChanged();
 
@@ -201,6 +202,8 @@ class Tab : public content::WebContentsObserver,
   void ReportClosed();
   void UpdateInField();
   void FindFavicon(const GURL& url);
+  void FindTitle(const GURL& url);
+  void StopWaiting();
 
   void DidStartNavigation(content::NavigationHandle* navigation) override;
   void DidRedirectNavigation(content::NavigationHandle* navigation) override;
@@ -353,6 +356,7 @@ class Tab : public content::WebContentsObserver,
   mojo::Receiver<media_session::mojom::MediaSessionObserver> media_observer_{this};
   std::set<content::MediaPlayerId> playing_;
   std::unique_ptr<content::NavigationController::LoadURLParams> waiting_;
+  std::u16string waiting_title_;
   bool crashed_ = false;
   base::RepeatingClosure restart_hang_monitor_;
   int hung_process_ = 0;
@@ -368,6 +372,7 @@ class Tab : public content::WebContentsObserver,
   std::string reported_title_;
   GURL output_restricted_at_;
   base::CancelableTaskTracker favicon_tracker_;
+  base::CancelableTaskTracker history_tracker_;
   int system_page_document_ = 0;
   enum class SystemPageIconState {
     kAsking,

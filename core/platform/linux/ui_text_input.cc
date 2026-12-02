@@ -32,7 +32,11 @@ aura::Window* FocusedWindowIn(views::Widget* widget) {
 UITextInput::UITextInput(views::Widget* widget, bool app_window)
     : widget_(widget), app_window_(app_window) {}
 
-UITextInput::~UITextInput() = default;
+UITextInput::~UITextInput() {
+  if (ui::InputMethod* ime = widget_->GetInputMethod()) {
+    ime->DetachTextInputClient(this);
+  }
+}
 
 void UITextInput::SetCaret(std::optional<gfx::Rect> caret) {
   const bool moved = caret_ && caret && *caret_ != *caret;

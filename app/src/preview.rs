@@ -4175,6 +4175,7 @@ impl site_controls::Host for PreviewSiteControls {
         &self,
         _: Vec<MenuEntry>,
         _: Point<Pixels>,
+        _: menu::Look,
         _: Box<dyn FnOnce(Option<usize>, &mut App)>,
         _: &mut App,
     ) {

@@ -70,6 +70,9 @@ pub extern "C" fn host_show_menu_window(
     if window == 0 && crate::settings_window::shown() != Some(ui_view) {
         return;
     }
+    if SHOWN.get().is_some_and(|(shown, _, _)| shown != ui_view) {
+        host_hide_menu_window();
+    }
     if SHOWN.get().is_none() {
         let content = gpui_linux::embedder_size(ui_view).unwrap_or_default();
         SHOWN.set(Some((ui_view, window, content)));
@@ -133,7 +136,8 @@ pub(crate) fn forget_window(ui_view: *mut c_void) {
     if SHOWN.get().is_some_and(|(over, _, _)| over == ui_view)
         && let Some(menu) = MENU.get()
     {
-        gpui_linux::leave_overlay(menu.view);
+        host_hide_menu_window();
+        overlays::later(menu.dismissed);
     }
 }
 
@@ -141,8 +145,9 @@ pub(crate) fn resized(ui_view: *mut c_void) {
     if let Some((over, _, content)) = SHOWN.get()
         && over == ui_view
         && gpui_linux::embedder_size(ui_view).unwrap_or_default() != content
+        && let Some(menu) = MENU.get()
     {
-        forget_window(ui_view);
+        gpui_linux::leave_overlay(menu.view);
     }
 }
 

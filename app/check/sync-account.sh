@@ -326,6 +326,40 @@ if [ -n "$sync_faults" ]; then
   done
   [ -n "$recovered" ] || fail "the server answered again and the line didn't turn green in 90 s"
   ../tools/window-screenshot.sh "$pid" "$out/sync-recovered.png" || fail "no window to capture"
+
+  refused() { grep -c '^unauthorized /token$' "$proxy_log" || true; }
+  stayed_signed_in() {
+    signed_out=$(since "$unauthorized_from" | grep '^browser: account SignedOut' || true)
+    [ -z "$signed_out" ] || fail "a 401 on /token signed the computer out: $signed_out"
+  }
+  unauthorized_from=$step
+  had=$(refused)
+  echo unauthorized > "$sync_faults"
+  extensions off
+  red=
+  for _ in $(seq 1200); do
+    red=$(since "$unauthorized_from" | grep -n '^browser: sync activity synced Some(ServerError)$' |
+      head -1 | cut -d: -f1)
+    [ -n "$red" ] && break
+    kill -0 "$pid" 2>/dev/null || gone
+    sleep 0.1
+  done
+  stayed_signed_in
+  [ "$(refused)" -gt "$had" ] || fail "sync, answered 401, didn't refresh its token: $(tail -3 "$proxy_log")"
+  [ -n "$red" ] || fail "/token answered 401 for 2 minutes and the line didn't say the server had errors"
+  ../tools/window-screenshot.sh "$pid" "$out/sync-token-refused.png" || fail "no window to capture"
+  : > "$sync_faults"
+  green=
+  for _ in $(seq 3000); do
+    since "$unauthorized_from" | tail -n +$((red + 1)) | grep -q '^browser: sync activity synced None$' &&
+      green=1 && break
+    kill -0 "$pid" 2>/dev/null || gone
+    sleep 0.1
+  done
+  stayed_signed_in
+  [ -n "$green" ] || fail "/token answered again and the line didn't turn green in 5 minutes"
+  extensions on
+  synced_extensions with "sync, once /token answered again, didn't go through with the extensions"
 fi
 
 while [ $(($(date +%s) - copied_at)) -le 100 ]; do

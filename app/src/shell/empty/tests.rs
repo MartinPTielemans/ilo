@@ -11,7 +11,7 @@ use gpui::{
 use crate::agents::task::{ArchivedTask, Card, Dot};
 use crate::command_bar::PLACEHOLDER_TEXT;
 use crate::shell::{
-    Folders, Page, ROW_HEIGHT, SECONDARY, Shell, Slot,
+    Command, Folders, Page, ROW_HEIGHT, SECONDARY, Shell, Slot,
     empty::{
         FADE,
         composer::group_top,
@@ -886,6 +886,130 @@ fn return_in_ask_opens_the_started_task(cx: &mut TestAppContext) {
         opened(&shell, vec![started, elsewhere], cx),
         Some("task-2".into()),
         "the started task's view didn't open"
+    );
+}
+
+fn thread_from_empty_space(
+    started: Card,
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
+    let (shell, cx, host) = composed(cx);
+    cx.update(|_, cx| {
+        crate::shell::commands::bind_keys(cx);
+        cx.set_reduce_motion(true);
+    });
+    made(std::slice::from_ref(&started), &shell, &host, cx);
+    let agent = started.agent.clone();
+    assert_eq!(opened(&shell, vec![started], cx), Some(agent));
+    host.bar_open.set(false);
+    (shell, cx, host)
+}
+
+#[gpui::test]
+fn cmd_t_and_cmd_l_open_the_bar_over_a_thread_asked_from_an_empty_space(cx: &mut TestAppContext) {
+    for key in ["cmd-t", "cmd-l"] {
+        for composer in [true, false] {
+            let (shell, cx, host) = thread_from_empty_space(card(2, Dot::Working), &mut *cx);
+            crate::shell::conversation::tests::thread_focused(composer, &shell, cx);
+            cx.simulate_keystrokes(key);
+            cx.run_until_parked();
+            let route = format!("{key}, composer {composer}");
+            assert!(
+                host.bar_open.take(),
+                "{route}: no bar opened over the thread"
+            );
+            assert_eq!(
+                host.bar_edits.borrow().last().cloned().flatten(),
+                None,
+                "{route}: the bar edits the thread in place of a new tab"
+            );
+            let agent = shell.read_with(&*cx, |shell, _| shell.talk_agent());
+            assert_eq!(agent.as_deref(), Some("task-2"), "{route}: the thread went");
+        }
+    }
+}
+
+#[gpui::test]
+fn cmd_t_and_cmd_l_from_a_watched_page_over_a_thread_asked_from_an_empty_space(
+    cx: &mut TestAppContext,
+) {
+    for (command, edits) in [(Command::NewTab, None), (Command::EditUrl, Some(1020))] {
+        let started = card(2, Dot::Working);
+        let (shell, cx, host) = thread_from_empty_space(started.clone(), &mut *cx);
+        let thumb = gpui::Bounds::new(point(px(400.), px(300.)), gpui::size(px(160.), px(100.)));
+        shell.update(cx, |shell, cx| {
+            assert!(shell.watch_task_page(1020, thumb, None, false, cx));
+            shell.set_space(started.space, cx);
+            shell.set_selected(1020, cx);
+        });
+        cx.run_until_parked();
+        let live = shell.read_with(&*cx, |shell, _| shell.task_page_live());
+        assert_eq!(live, Some(1020), "the watched page isn't live");
+        shell.update(cx, |shell, cx| shell.run_for_page(command, cx));
+        cx.run_until_parked();
+        let route = command.name();
+        assert!(host.bar_open.take(), "{route}: no bar opened over the page");
+        assert_eq!(
+            host.bar_edits.borrow().last().cloned().flatten(),
+            edits,
+            "{route}: the bar edits the wrong tab"
+        );
+        let (agent, watched) = shell.read_with(&*cx, |shell, _| {
+            (
+                shell.talk_agent(),
+                shell.watched_task_page().map(|(_, tab)| tab),
+            )
+        });
+        assert_eq!(agent.as_deref(), Some("task-2"), "{route}: the thread went");
+        let kept = (command == Command::EditUrl).then_some(1020);
+        assert_eq!(watched, kept, "{route}: the watched page");
+    }
+}
+
+#[gpui::test]
+fn cmd_t_opens_the_bar_over_the_library_on_an_empty_space(cx: &mut TestAppContext) {
+    let (shell, cx, host) = window_with_no_tab(cx);
+    cx.update(|window, cx| {
+        crate::shell::commands::bind_keys(cx);
+        cx.set_reduce_motion(true);
+        window.activate_window();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("cmd-shift-l");
+    cx.run_until_parked();
+    host.bar_open.set(false);
+    cx.simulate_keystrokes("cmd-t");
+    cx.run_until_parked();
+    assert!(host.bar_open.take(), "⌘T opened no bar over the Library");
+    shell.update(cx, |shell, cx| shell.set_library(false, cx));
+    cx.run_until_parked();
+    let asked = cx.update(|window, cx| shell.read(cx).field_asked(window, cx));
+    assert!(
+        !asked,
+        "the resting field took the keyboard as the Library closed"
+    );
+}
+
+#[gpui::test]
+fn a_thread_with_no_reply_keeps_the_keyboard_from_the_resting_field(cx: &mut TestAppContext) {
+    let (shell, cx, host) = window_with_no_tab(cx);
+    let started = Card {
+        replies: false,
+        ..card(2, Dot::Working)
+    };
+    made(std::slice::from_ref(&started), &shell, &host, cx);
+    shell.update(cx, |shell, cx| {
+        shell.set_task_cards(vec![started.clone()], cx);
+        shell.show_task(started.agent.clone(), cx);
+    });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let agent = shell.read_with(&*cx, |shell, _| shell.talk_agent());
+    assert_eq!(agent.as_deref(), Some("task-2"), "the thread didn't show");
+    let asked = cx.update(|window, cx| shell.read(cx).field_asked(window, cx));
+    assert!(
+        !asked,
+        "the resting field under the thread took the keyboard"
     );
 }
 

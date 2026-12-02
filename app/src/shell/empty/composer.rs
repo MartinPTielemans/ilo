@@ -103,8 +103,12 @@ impl Shell {
         self.give_resting_keys(window, cx);
     }
 
+    fn resting_uncovered(&self) -> bool {
+        self.rests_on_bar() && self.task_area.is_none() && self.library.is_none()
+    }
+
     pub(in crate::shell) fn keys_to_resting(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.rests_on_bar() {
+        if !self.resting_uncovered() {
             return false;
         }
         let Some(resting) = &mut self.resting else {
@@ -123,7 +127,7 @@ impl Shell {
         let still = self.swipe.is_none() && self.settle.is_none();
         let free = window.is_window_active()
             && !self.browser.command_bar_open(cx)
-            && self.library.is_none();
+            && self.resting_uncovered();
         let root = self.focus_handle.clone();
         let Some(resting) =
             (self.resting.as_mut()).filter(|resting| resting.wants_keys != Owed::No)

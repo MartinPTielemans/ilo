@@ -26,6 +26,8 @@ int Classify(const syncer::SyncerError& download,
              const syncer::SyncerError& commit,
              const Refused& refused);
 
+int FailedRefresh(int status);
+
 class Cycles {
  public:
   bool Ended(int trouble, const Refused& refused, base::Time started, base::Time ended);

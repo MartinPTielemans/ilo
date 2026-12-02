@@ -191,8 +191,10 @@ pub(crate) fn forget_window(ui_view: *mut c_void) {
         if with(kind, |p| {
             p.shown.is_some_and(|shown| shown.ui_view == ui_view)
         }) == Some(true)
+            && hide(kind)
+            && let Some(dismissed) = with(kind, |p| p.dismissed)
         {
-            hide(kind);
+            overlays::later(dismissed);
         }
     }
 }

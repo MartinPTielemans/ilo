@@ -75,6 +75,10 @@ int Classify(const syncer::SyncerError& download,
   return downloaded != BC_SYNC_TROUBLE_NONE ? downloaded : Trouble(commit, refused);
 }
 
+int FailedRefresh(int status) {
+  return status == 0 ? BC_SYNC_TROUBLE_OFFLINE : BC_SYNC_TROUBLE_SERVER;
+}
+
 bool Cycles::Ended(int trouble, const Refused& refused, base::Time started, base::Time ended) {
   const int was = shown_;
   const base::Time was_since = since_;

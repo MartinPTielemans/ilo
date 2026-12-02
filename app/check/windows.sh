@@ -236,9 +236,16 @@ counting "after Switch to Tab"
 ../tools/window-screenshot.sh "$pid" "$out/windows-switch.png" all || fail "no window to capture"
 
 send window 3
+send key t cmd
+expect '^browser: command bar shown$' "⌘T in ⇧↩'s window didn't open the command bar"
 send key w cmd shift
-expect "^browser: window closed $third\$" "⇧⌘W didn't close ⇧↩'s window"
+expect "^browser: window closed $third\$" "⇧⌘W with the command bar up didn't close ⇧↩'s window"
+expect '^browser: command bar hidden$' "the command bar didn't hide with its window"
 send window 1
+send key t cmd
+expect '^browser: command bar shown$' "⌘T after its window closed under it didn't open the command bar"
+send key escape
+expect '^browser: command bar hidden$' "escape didn't close the command bar"
 
 webkit_moved=
 if [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]; then

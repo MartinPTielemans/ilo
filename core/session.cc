@@ -265,6 +265,7 @@ SavedTab SaveTab(content::WebContents& contents) {
     sessions::SerializedNavigationEntry& entry = tab.history.emplace_back();
     entry.set_virtual_url(load.url);
     entry.set_original_request_url(load.url);
+    entry.set_title(waiting->waiting_title());
     entry.set_referrer_url(load.referrer.url);
     entry.set_referrer_policy(static_cast<int>(load.referrer.policy));
     entry.set_transition_type(load.transition_type);

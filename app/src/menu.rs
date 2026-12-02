@@ -122,6 +122,13 @@ impl Look {
         Look::plain(false)
     }
 
+    pub fn of(palette: &crate::palette::Palette) -> Self {
+        Look {
+            light: palette.tone == crate::palette::Tone::Light,
+            accent: Highlight::of(palette),
+        }
+    }
+
     pub fn plain(light: bool) -> Self {
         Look {
             light,
@@ -1963,10 +1970,9 @@ pub fn entries_menu(show: Rc<ShowOver>) -> EntriesMenu {
         let handle = window.window_handle();
         let show = show.clone();
         cx.defer(move |cx| {
-            let Ok(look) = cx.update_window(handle, |root, _, cx| {
-                root.downcast::<Shell>()
-                    .ok()
-                    .map_or_else(Look::dark, |shell| shell.read(cx).menu_look())
+            let Ok(look) = cx.update_window(handle, |root, _, cx| match root.downcast::<Shell>() {
+                Ok(shell) => shell.read(cx).menu_look(),
+                Err(_) => Look::of(&crate::palette::current(cx)),
             }) else {
                 return;
             };

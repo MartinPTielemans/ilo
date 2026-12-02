@@ -365,6 +365,7 @@ pub trait Host {
         &self,
         items: Vec<MenuEntry>,
         position: Point<Pixels>,
+        look: crate::menu::Look,
         chosen: Box<dyn FnOnce(Option<usize>, &mut App)>,
         cx: &mut App,
     );
@@ -1143,6 +1144,17 @@ impl SiteControls {
         self.run(tile.name, run, by, cx);
     }
 
+    fn show_menu(
+        &self,
+        items: Vec<MenuEntry>,
+        position: Point<Pixels>,
+        chosen: Box<dyn FnOnce(Option<usize>, &mut App)>,
+        cx: &mut App,
+    ) {
+        let look = crate::menu::Look::of(&palette::current(cx));
+        self.host.menu(items, position, look, chosen, cx);
+    }
+
     fn choose_value(
         &mut self,
         permission: Permission,
@@ -1178,7 +1190,7 @@ impl SiteControls {
                 })
                 .ok();
         });
-        self.host.menu(items, position, chosen, cx);
+        self.show_menu(items, position, chosen, cx);
     }
 
     fn choose_device(
@@ -1212,8 +1224,7 @@ impl SiteControls {
                 })
                 .ok();
         });
-        self.host
-            .menu(vec![MenuEntry::new("Remove", true)], position, chosen, cx);
+        self.show_menu(vec![MenuEntry::new("Remove", true)], position, chosen, cx);
     }
 
     fn profiles(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
@@ -1244,7 +1255,7 @@ impl SiteControls {
                 .update(cx, |panel, cx| panel.run(&name, run, By::Pointer, cx))
                 .ok();
         });
-        self.host.menu(items, position, chosen, cx);
+        self.show_menu(items, position, chosen, cx);
     }
 
     fn more(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
@@ -1267,7 +1278,7 @@ impl SiteControls {
                 .update(cx, |panel, cx| panel.run(&name, run, By::Pointer, cx))
                 .ok();
         });
-        self.host.menu(items, position, chosen, cx);
+        self.show_menu(items, position, chosen, cx);
     }
 
     fn choose_engine(&mut self, on: bool, position: Point<Pixels>, cx: &mut Context<Self>) {
@@ -1304,7 +1315,7 @@ impl SiteControls {
                 })
                 .ok();
         });
-        self.host.menu(items.to_vec(), position, chosen, cx);
+        self.show_menu(items.to_vec(), position, chosen, cx);
     }
 
     fn choose_login(
@@ -1344,7 +1355,7 @@ impl SiteControls {
                 })
                 .ok();
         });
-        self.host.menu(items, position, chosen, cx);
+        self.show_menu(items, position, chosen, cx);
     }
 
     fn extension_menu(&mut self, index: usize, position: Point<Pixels>, cx: &mut Context<Self>) {
@@ -1382,7 +1393,7 @@ impl SiteControls {
                 })
                 .ok();
         });
-        self.host.menu(items, position, chosen, cx);
+        self.show_menu(items, position, chosen, cx);
     }
 
     fn toggle_ad_blocking(&mut self, on: bool, cx: &mut Context<Self>) {

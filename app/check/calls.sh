@@ -7,13 +7,6 @@ const names = ["call", "listening", "quiet", "last", "extra"];
 const name = location.search.slice(1) || "call";
 requestAnimationFrame(() => setTimeout(() => document.title = name));
 const held = [];
-if (name == "call") {
-  const link = document.createElement("a");
-  link.href = "?behind";
-  link.style = "position: fixed; inset: 0";
-  link.onclick = e => e.metaKey || e.ctrlKey || e.preventDefault();
-  document.body.append(link);
-}
 const gathered = peer => new Promise(done => {
   const check = () => peer.iceGatheringState == "complete" && done();
   peer.onicegatheringstatechange = check;
@@ -80,9 +73,16 @@ send click $((qx + qw * 3 / 4)) $((qy + qh - 26))
 expect "^browser: title $a in a call\$" "Allow didn't give the call the camera and microphone"
 expect "^browser: page $a camera 1 microphone 1 sharing 0 shared 0\$" \
   "the call's tab didn't show it uses the camera"
-send click $page_point cmd
-expect "^browser: tab [0-9]* opened by $a in the background\$" \
-  "a ⌘-click on the call page's link didn't open a tab behind"
+send key t cmd
+expect '^browser: command bar shown$' "⌘T didn't open the command bar"
+before=$(today)
+send type "${site}calls.html?behind"
+send key return cmd
+expect "^browser: command bar behind ${site}calls.html?behind\$" "⌘↩ didn't open the call page behind"
+expect "^browser: today [0-9][0-9]* $before\$" "⌘↩'s tab didn't open at the top of Today"
+expect "^browser: page $(today | cut -d' ' -f1) unloaded 1\$" "⌘↩'s tab didn't wait to load"
+send key escape
+expect '^browser: command bar hidden$' "escape didn't close the command bar after ⌘↩"
 opened() {
   send click $page_point
   send key o

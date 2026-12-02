@@ -6,16 +6,36 @@ port, upstream, faults = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 lock = threading.Lock()
 
 
-def faulted():
+def fault(sync, token):
     with lock:
         try:
             with open(faults) as f:
                 mode = f.read().strip()
         except OSError:
-            return False
+            return None
+        if mode == "unauthorized":
+            return mode if sync or token else None
+        if not sync:
+            return None
         if mode == "once":
             open(faults, "w").close()
-        return mode in ("once", "drop")
+        return "drop" if mode in ("once", "drop") else None
+
+
+def unauthorized(client, headers, rest):
+    length = 0
+    for h in headers:
+        name, _, value = h.partition(b":")
+        if name.strip().lower() == b"content-length":
+            length = int(value.strip() or 0)
+    while len(rest) < length:
+        data = client.recv(65536)
+        if not data:
+            break
+        rest += data
+    body = b"Unauthorized"
+    client.sendall(b"HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\n"
+                   b"Content-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
 
 
 def pipe(source, sink):
@@ -51,8 +71,14 @@ def serve(client):
         upgrade = any(h.lower().startswith(b"upgrade:") for h in headers)
         sync = method == b"POST" and "client_id=" in target.partition("?")[2]
         path = target.partition("?")[0]
-        if sync and faulted():
+        token = method == b"POST" and path == "/token"
+        mode = fault(sync, token)
+        if mode == "drop":
             print(f"dropped {path}", flush=True)
+            return
+        if mode == "unauthorized":
+            unauthorized(client, headers, rest)
+            print(f"unauthorized {path}", flush=True)
             return
         if not upgrade:
             headers = [h for h in headers if not h.lower().startswith(b"connection:")]

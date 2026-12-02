@@ -5875,7 +5875,7 @@ mod selection_tests;
 #[cfg(test)]
 mod spoken_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PageRow {

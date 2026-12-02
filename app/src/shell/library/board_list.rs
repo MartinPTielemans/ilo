@@ -12,7 +12,6 @@ use super::{
     history_list::{history_text, history_when},
 };
 use crate::boards;
-use crate::menu::Look;
 
 impl Shell {
     fn boards_profile(&self) -> Option<(u64, PathBuf)> {
@@ -198,10 +197,7 @@ impl Shell {
             entries,
             position,
             false,
-            Look {
-                light: false,
-                ..self.menu_look()
-            },
+            self.menu_look(),
             Box::new(move |chosen, cx| {
                 shell
                     .update(cx, |shell, cx| match chosen {

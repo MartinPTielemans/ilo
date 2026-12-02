@@ -28,7 +28,6 @@ use crate::tokens::shell::EMOJI_SIZE;
 use crate::tokens::shell::task::GLYPH as TASK_GLYPH;
 use crate::{
     icon_picker::{self, Subject},
-    menu::Look,
     palette::Palette,
     text_input::TextInput,
     theme_picker,
@@ -1494,10 +1493,7 @@ impl Shell {
             entries,
             position,
             false,
-            Look {
-                light: false,
-                ..self.menu_look()
-            },
+            self.menu_look(),
             Box::new(move |chosen, cx| {
                 let command = match chosen {
                     Some(0) => Command::ClearArchive,
@@ -3220,10 +3216,7 @@ impl Shell {
             entries,
             position,
             false,
-            Look {
-                light: false,
-                ..self.menu_look()
-            },
+            self.menu_look(),
             Box::new(move |chosen, cx| {
                 shell
                     .update(cx, |shell, cx| match chosen {
@@ -3496,10 +3489,7 @@ impl Shell {
             entries,
             position,
             false,
-            Look {
-                light: false,
-                ..self.menu_look()
-            },
+            self.menu_look(),
             Box::new(move |at, cx| {
                 shell.update(cx, |shell, cx| chosen(at, shell, cx)).ok();
             }),
@@ -4605,6 +4595,42 @@ mod tests {
             shell.read_with(cx, |shell, _| shell.library_open),
             "the Library closed"
         );
+    }
+
+    #[gpui::test]
+    fn the_librarys_menus_take_the_windows_tone(cx: &mut TestAppContext) {
+        let host = Rc::new(Recorder::default());
+        let browser = host.clone();
+        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
+        shell.update(cx, |shell, cx| {
+            shell.set_library(true, cx);
+            shell.library_motion = None;
+            shell.sidebar_fade = None;
+        });
+        cx.run_until_parked();
+        let section = shell.read_with(cx, |shell, _| {
+            shell.buttons_drawn.borrow()["archive"].center()
+        });
+        for tone in [crate::palette::Tone::Light, crate::palette::Tone::Dark] {
+            shell.update(cx, |shell, cx| {
+                shell.force_tone(Some(tone));
+                cx.notify();
+            });
+            cx.run_until_parked();
+            cx.simulate_mouse_down(section, MouseButton::Right, Modifiers::none());
+            cx.simulate_mouse_up(section, MouseButton::Right, Modifiers::none());
+            cx.run_until_parked();
+            shell.update(cx, |shell, cx| {
+                shell.capture_menu("/tmp/capture.png".into(), section, cx);
+                shell.board_menu("board".into(), section, cx);
+            });
+            let looks = host.menu_looks.take();
+            assert_eq!(
+                looks.iter().map(|look| look.light).collect::<Vec<_>>(),
+                [tone == crate::palette::Tone::Light; 3],
+                "{tone:?}"
+            );
+        }
     }
 
     #[gpui::test]

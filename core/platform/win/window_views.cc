@@ -488,6 +488,10 @@ class EdgeStrips : public ui::HWNDMessageFilter {
   }
 };
 
+class WindowViews;
+
+std::map<views::Widget*, std::unique_ptr<WindowViews>>& AllWindowViews();
+
 class WindowViews : public views::WidgetObserver,
                     public aura::WindowObserver,
                     public ui::HWNDMessageFilter {
@@ -822,7 +826,7 @@ class WindowViews : public views::WidgetObserver,
     }
   }
 
-  void OnWidgetDestroying(views::Widget*) override {
+  void OnWidgetDestroying(views::Widget* widget) override {
     ring_.Hide();
     for (Slot& slot : panes_) {
       Empty(slot);
@@ -835,9 +839,7 @@ class WindowViews : public views::WidgetObserver,
     panes_.clear();
     side_panel_ = Slot();
     preview_ = Slot();
-    kept_.RemoveAllObservations();
-    observation_.Reset();
-    ui::HWNDSubclass::RemoveFilterFromAllTargets(this);
+    AllWindowViews().erase(widget);
   }
 
   bool FilterMessage(HWND hwnd,

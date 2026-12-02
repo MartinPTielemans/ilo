@@ -265,19 +265,12 @@ impl site_controls::Host for SiteControlsHost {
         &self,
         items: Vec<MenuEntry>,
         position: Point<Pixels>,
+        look: menu::Look,
         chosen: Box<dyn FnOnce(Option<usize>, &mut App)>,
         cx: &mut App,
     ) {
         let chosen = menu::picked(chosen);
-        show_menu(
-            self.view.get(),
-            items,
-            position,
-            false,
-            menu::Look::dark(),
-            chosen,
-            cx,
-        );
+        show_menu(self.view.get(), items, position, false, look, chosen, cx);
     }
 
     fn tooltip(&self, tip: Option<(SharedString, tooltip::Anchor)>, cx: &mut App) {

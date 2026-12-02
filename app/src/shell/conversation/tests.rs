@@ -6603,7 +6603,11 @@ fn an_ended_threads_chip_is_under_its_last_line(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(chip(&view, cx), None);
 }
-fn thread_focused(composer: bool, shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+pub(in crate::shell) fn thread_focused(
+    composer: bool,
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+) {
     let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
     let focus = view.read_with(cx, |view, cx| match composer {
         true => view.reply.focus_handle(cx),

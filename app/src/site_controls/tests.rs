@@ -10,6 +10,7 @@ struct Recorder {
     corners: RefCell<Vec<(f32, f32, f32)>>,
     tips: RefCell<Vec<String>>,
     answer: Cell<Option<usize>>,
+    looks: RefCell<Vec<crate::menu::Look>>,
     no_share_sheet: bool,
 }
 
@@ -104,9 +105,11 @@ impl Host for Recorder {
         &self,
         items: Vec<MenuEntry>,
         _: Point<Pixels>,
+        look: crate::menu::Look,
         chosen: Box<dyn FnOnce(Option<usize>, &mut App)>,
         cx: &mut App,
     ) {
+        self.looks.borrow_mut().push(look);
         let items: Vec<String> = (items.iter())
             .map(|item| format!("{}{}", item.title, if item.checked { "*" } else { "" }))
             .collect();
@@ -647,6 +650,19 @@ fn a_value_chosen_sets_the_permission(cx: &mut TestAppContext) {
         panel.calls(),
         ["menu Allow*, Block, Ask", "menu Allow*, Block, Ask"]
     );
+}
+
+#[gpui::test]
+fn a_values_menu_takes_the_panels_tone(cx: &mut TestAppContext) {
+    let mut panel = Panel::new(cx, site());
+    panel.host.answer.set(None);
+    for tone in [palette::Tone::Light, palette::Tone::Dark] {
+        let shown = Palette::of(None, tone);
+        panel.cx.cx.update(|cx| palette::set_current(shown, cx));
+        panel.click(line(1));
+        let look = panel.host.looks.borrow_mut().pop();
+        assert_eq!(look, Some(crate::menu::Look::of(&shown)), "{tone:?}");
+    }
 }
 
 #[gpui::test]

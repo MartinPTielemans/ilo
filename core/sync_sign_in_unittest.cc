@@ -85,5 +85,21 @@ TEST(SyncSignInTest, OnlyTheServerSayingSoRemovesGoogle) {
   EXPECT_FALSE(GoogleRemoved(503));
 }
 
+TEST(SyncSignInTest, OnlyInvalidGrantMeansTheDeviceWasRemoved) {
+  auto refused = [](int status, std::string_view json) {
+    std::optional<base::DictValue> answer = base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
+    return RefreshRefused(status, answer ? &*answer : nullptr);
+  };
+  EXPECT_TRUE(refused(400, R"({"error": "invalid_grant"})"));
+  EXPECT_FALSE(refused(400, R"({"error": "invalid_request"})"));
+  EXPECT_FALSE(refused(400, "not json"));
+  EXPECT_FALSE(refused(401, R"({"error": "invalid_grant"})"));
+  EXPECT_FALSE(refused(401, R"({"error": "invalid_client"})"));
+  EXPECT_FALSE(refused(401, "<html>Sign in to the network</html>"));
+  EXPECT_FALSE(refused(403, R"({"error": "invalid_grant"})"));
+  EXPECT_FALSE(refused(500, R"({"error": "invalid_grant"})"));
+  EXPECT_FALSE(refused(0, ""));
+}
+
 }
 }

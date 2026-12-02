@@ -2142,3 +2142,30 @@ fn a_menus_row_is_the_flat_plate_in_both_looks() {
         );
     }
 }
+
+#[gpui::test]
+fn a_menu_outside_the_browser_window_takes_the_current_palettes_look(cx: &mut TestAppContext) {
+    use crate::palette::{self, Palette, Tone};
+    let window = cx.add_window(|_, _| gpui::Empty);
+    let looks = Rc::new(RefCell::new(Vec::new()));
+    let shown = looks.clone();
+    let menu = super::entries_menu(Rc::new(move |_, request: Request, _: &mut App| {
+        shown.borrow_mut().push(request.look);
+    }));
+    for tone in [Tone::Light, Tone::Dark] {
+        let palette = Palette::of(None, tone);
+        cx.update(|cx| palette::set_current(palette, cx));
+        window
+            .update(cx, |_, window, cx| {
+                let items = vec![MenuEntry::new("Paste", true)];
+                (menu.0)(items, at(0., 0.), false, window, Box::new(|_, _, _| {}), cx)
+            })
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(
+            looks.borrow_mut().pop(),
+            Some(Look::of(&palette)),
+            "{tone:?}"
+        );
+    }
+}

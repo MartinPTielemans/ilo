@@ -265,6 +265,36 @@ fn the_library_row_edits_the_script(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_library_rows_menu_takes_the_windows_tone(cx: &mut TestAppContext) {
+    let (shell, host, _folder, cx) = window(cx);
+    shell.update(cx, |shell, cx| {
+        shell.run(Command::NewBoost, "ui", cx);
+        shell.start_zap(cx);
+        shell.boost_zapped(10, Some("#ad"), cx);
+        shell.stop_zap(cx);
+        shell.run(Command::ViewBoosts, "ui", cx);
+    });
+    cx.run_until_parked();
+    for tone in [crate::palette::Tone::Light, crate::palette::Tone::Dark] {
+        host.menu_looks.take();
+        shell.update(cx, |shell, cx| {
+            shell.force_tone(Some(tone));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        shell.update(cx, |shell, cx| {
+            shell.boost_menu("example.com".into(), point(px(40.), px(40.)), cx)
+        });
+        let looks = host.menu_looks.take();
+        assert_eq!(
+            looks.iter().map(|look| look.light).collect::<Vec<_>>(),
+            [tone == crate::palette::Tone::Light],
+            "{tone:?}"
+        );
+    }
+}
+
+#[gpui::test]
 fn no_boost_in_an_agents_space(cx: &mut TestAppContext) {
     let (shell, host, folder, cx) = window(cx);
     host.space_agents.borrow_mut().insert(1, "claude".into());

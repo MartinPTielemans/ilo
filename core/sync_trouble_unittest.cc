@@ -175,5 +175,18 @@ TEST(SyncTroubleTest, ResetForgetsTheRun) {
   EXPECT_FALSE(End(cycles, BC_SYNC_TROUBLE_SIGN_IN, kStart + base::Seconds(9)));
 }
 
+TEST(SyncTroubleTest, AFailedRefreshIsAnErrorTheLineShows) {
+  EXPECT_EQ(FailedRefresh(0), BC_SYNC_TROUBLE_OFFLINE);
+  EXPECT_EQ(FailedRefresh(401), BC_SYNC_TROUBLE_SERVER);
+  EXPECT_EQ(FailedRefresh(403), BC_SYNC_TROUBLE_SERVER);
+  EXPECT_EQ(FailedRefresh(500), BC_SYNC_TROUBLE_SERVER);
+  Cycles cycles;
+  for (int i = 0; i < 3; ++i) {
+    End(cycles, FailedRefresh(401), kStart + base::Seconds(i * 4));
+  }
+  EXPECT_EQ(Shown(cycles).trouble, BC_SYNC_TROUBLE_SERVER);
+  EXPECT_EQ(Shown(cycles).since, kStart.InMillisecondsFSinceUnixEpoch());
+}
+
 }
 }

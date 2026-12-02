@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     dialog::{Field, Question},
-    menu::{Highlight, Look, Swatch},
+    menu::{Look, Swatch},
     palette::Tone,
     space_icon::{SpaceIcon, has_glyph, has_icon},
     theme::Theme,
@@ -535,11 +535,7 @@ impl Shell {
     }
 
     pub fn menu_look(&self) -> Look {
-        let palette = self.palette_of(self.space);
-        Look {
-            light: palette.tone == Tone::Light,
-            accent: Highlight::of(&palette),
-        }
+        Look::of(&self.palette_of(self.space))
     }
 
     pub(super) fn show_menu(
