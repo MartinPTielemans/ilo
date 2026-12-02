@@ -438,7 +438,7 @@ void ShowPages(views::Widget* widget,
       continue;
     }
     const bool kept = [view.leaving containsObject:subview];
-    if (!arriving && !(kept && view.awaited.count > 0)) {
+    if (!arriving && !(kept && (view.awaited.count > 0 || view.leavingGone))) {
       [view.leaving removeObject:subview];
       [subview removeFromSuperview];
       continue;
