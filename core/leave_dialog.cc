@@ -1,5 +1,6 @@
 #include "browser_core/leave_dialog.h"
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "build/build_config.h"
 #include "components/javascript_dialogs/app_modal_dialog_controller.h"
 #include "components/javascript_dialogs/app_modal_dialog_manager.h"
+#include "components/javascript_dialogs/app_modal_dialog_queue.h"
 #include "components/strings/grit/components_strings.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/l10n/l10n_util.h"
@@ -49,6 +51,24 @@ void LeaveDialog::Install() {
   manager->SetNativeDialogFactory(base::BindRepeating(&Create));
 }
 
+void LeaveDialog::Withdraw(content::WebContents* contents) {
+  javascript_dialogs::AppModalDialogQueue* queue =
+      javascript_dialogs::AppModalDialogQueue::GetInstance();
+  const auto asking = [contents](const javascript_dialogs::AppModalDialogController* dialog) {
+    return dialog && dialog->web_contents() == contents;
+  };
+  if (!asking(queue->active_dialog()) &&
+      std::ranges::none_of(*queue, [&asking](const auto& dialog) { return asking(dialog.get()); })) {
+    return;
+  }
+  AskedAfterCloseWentOn(contents);
+  javascript_dialogs::AppModalDialogManager::GetInstance()->CancelDialogs(contents, false);
+}
+
+void LeaveDialog::AskedAfterCloseWentOn(content::WebContents* contents) {
+  LOG(ERROR) << "browser: page " << Tab::IdOf(contents) << " asked after its close went on";
+}
+
 LeaveDialog::LeaveDialog(std::unique_ptr<javascript_dialogs::AppModalDialogController> controller)
     : controller_(std::move(controller)) {}
 
@@ -57,8 +77,14 @@ LeaveDialog::~LeaveDialog() {
 }
 
 void LeaveDialog::ShowAppModalDialog() {
+  content::WebContents* contents = controller_->web_contents();
+  if (controller_->is_before_unload_dialog() && Tab::FromWebContents(contents)->close_went_on()) {
+    AskedAfterCloseWentOn(contents);
+    controller_->Invalidate();
+    return;
+  }
   showing_ = true;
-  const bc_id tab = Tab::IdOf(controller_->web_contents());
+  const bc_id tab = Tab::IdOf(contents);
   if (!Window::Showing(tab)) {
     const std::vector<Window*> windows = Window::All();
     if (!windows.empty()) {

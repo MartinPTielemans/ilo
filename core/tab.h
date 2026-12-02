@@ -122,6 +122,7 @@ class Tab : public content::WebContentsObserver,
   bool unloading() const { return unloading_; }
   bool Repoint(const GURL& url, const std::u16string& title);
   bool AsksBeforeLeaving() const;
+  bool close_went_on() const { return static_cast<bool>(close_went_on_); }
   content::WebContents* Wake(Window& window);
   void Close();
 
@@ -238,6 +239,7 @@ class Tab : public content::WebContentsObserver,
                            const content::MediaPlayerId& id,
                            MediaStoppedReason reason) override;
   void BeforeUnloadFired(bool proceed) override;
+  void CloseStopped(bool closing);
   void WebContentsDestroyed() override;
 
   void SystemPageChanged() override;
@@ -346,6 +348,7 @@ class Tab : public content::WebContentsObserver,
   base::ScopedObservation<favicon::FaviconDriver, favicon::FaviconDriverObserver>
       favicon_observation_{this};
   base::CallbackListSubscription audible_subscription_;
+  base::CallbackListSubscription close_went_on_;
   base::ScopedObservation<MediaStreamCaptureIndicator, MediaStreamCaptureIndicator::Observer>
       capture_observation_{this};
   base::ScopedObservation<infobars::InfoBarManager, infobars::InfoBarManager::Observer>

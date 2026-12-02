@@ -31,6 +31,7 @@
 #include "browser_core/handed.h"
 #include "browser_core/held_keys.h"
 #include "browser_core/host.h"
+#include "browser_core/leave_dialog.h"
 #include "browser_core/link_target.h"
 #include "browser_core/page_press.h"
 #include "browser_core/page_translate.h"
@@ -53,6 +54,7 @@
 #include "build/build_config.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
+#include "chrome/browser/lifetime/application_lifetime_desktop.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/profiles/profile.h"
@@ -2172,6 +2174,16 @@ void Tab::CaptureChanged(content::WebContents* contents) {
 void Tab::BeforeUnloadFired(bool proceed) {
   if (!proceed) {
     Window::ClosingKept(id_);
+    return;
+  }
+  close_went_on_ = chrome::AddClosingAllBrowsersCallback(
+      base::BindRepeating(&Tab::CloseStopped, base::Unretained(this)));
+  LeaveDialog::Withdraw(web_contents());
+}
+
+void Tab::CloseStopped(bool closing) {
+  if (!closing) {
+    close_went_on_ = {};
   }
 }
 
@@ -2184,6 +2196,7 @@ void Tab::WebContentsDestroyed() {
   infobar_observation_.Reset();
   media_observer_.reset();
   audible_subscription_ = {};
+  close_went_on_ = {};
   if (unloading_) {
     system_page_.reset();
     Observe(nullptr);
