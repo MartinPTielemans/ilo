@@ -274,7 +274,11 @@ quit
 serve
 asks='data:text/html,<title>asks</title><script>onkeydown = () => { onbeforeunload = e => e.preventDefault(); document.title = "armed" }</script>'
 asked_late() {
-  logged "^browser: late leave question from page $asking\$" "$quit_step"
+  logged "^browser: late leave question from page $asking\$\|^browser: close of page $asking went on with no leave answer\$" "$quit_step"
+}
+went_on_unseen() {
+  ! logged "^browser: page $asking dialog Leave " "$quit_step" ||
+    fail "the page's question showed at the quit, yet the quit went on without its answer (#4131): $(since "$quit_step" | grep -e "^browser: page $asking dialog " -e "^browser: late leave question " -e "^browser: close " | tr '\n' ' ')"
 }
 in_time() {
   wait_begins
@@ -315,10 +319,11 @@ while :; do
       in_time "^browser: close kept by page $asking\$" "Esc answered the page's question, but the quit went on" &&
       break
   fi
+  exited
+  went_on_unseen
   late_quits=$((late_quits + 1))
   [ "$late_quits" -lt 3 ] ||
     fail "the page's question came after the quit had gone on in 3 launches running, so none checked a quit it stopped (#4131)"
-  exited
   cp "$saved_before_stopped" "$saved"
   stopped_log=$out/relaunch-stopped-after-late-$late_quits.log
 done
@@ -335,9 +340,11 @@ if in_time "^browser: page $asking dialog Leave " "the second quit didn't ask th
   post key return
 else
   late_quits=$((late_quits + 1))
+  second_late=1
 fi
 exec 3>&-
 exited
+[ -z "${second_late:-}" ] || went_on_unseen
 launch_logged "$out/relaunch-after-stopped.log"
 await '^browser: restored in ' || fail "the relaunch after a quit the page stopped didn't restore the Spaces"
 await "^browser: page [0-9]* back [01] forward [01] loading [01] ${site}welcome.html\$" ||

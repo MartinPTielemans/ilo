@@ -9,6 +9,7 @@
 
 #include "base/auto_reset.h"
 #include "base/barrier_callback.h"
+#include "base/barrier_closure.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/ref_counted_memory.h"
@@ -1421,6 +1422,7 @@ void Tab::DidFinishNavigation(content::NavigationHandle* navigation) {
   user_load_.Finished(navigation->GetNavigationId(), navigation->HasCommitted());
   if (navigation->HasCommitted() && !navigation->IsSameDocument()) {
     unreturned_close_ = 0;
+    leave_accepted_ = false;
     net_error_ = navigation->IsErrorPage() ? navigation->GetNetErrorCode() : 0;
     if (net_error_) {
       LOG(ERROR) << "browser: tab " << id_ << " error " << net_error_;
@@ -2173,22 +2175,43 @@ void Tab::CaptureChanged(content::WebContents* contents) {
 }
 
 void Tab::BeforeUnloadFired(bool proceed) {
+  const bool accepted = std::exchange(leave_accepted_, false);
   if (!proceed) {
     LOG(ERROR) << "browser: close kept by page " << id_;
     Window::ClosingKept(id_);
     return;
   }
-  if (AsksBeforeLeaving()) {
-    unreturned_close_ = ++closes_;
-    web_contents()->GetPrimaryMainFrame()->GetCanonicalUrl(
-        mojo::WrapCallbackWithDefaultInvokeIfNotRun(
-            base::BindOnce(&Tab::HandlerReturned, weak_factory_.GetWeakPtr(), unreturned_close_),
-            std::optional<GURL>()));
+  if (!accepted && !LeaveDialog::Asking(web_contents())) {
+    LOG(ERROR) << "browser: close of page " << id_ << " went on with no leave answer";
+    AwaitHandlers();
   }
   LeaveDialog::Withdraw(web_contents());
 }
 
-void Tab::HandlerReturned(int close, const std::optional<GURL>&) {
+void Tab::AwaitHandlers() {
+  content::RenderFrameHost* main = web_contents()->GetPrimaryMainFrame();
+  std::vector<content::RenderFrameHost*> frames;
+  main->ForEachRenderFrameHost([main, &frames](content::RenderFrameHost* frame) {
+    if (frame == main || (frame->IsRenderFrameLive() &&
+                          frame->GetSuddenTerminationDisablerState(
+                              blink::mojom::SuddenTerminationDisablerType::kBeforeUnloadHandler))) {
+      frames.push_back(frame);
+    }
+  });
+  unreturned_close_ = ++closes_;
+  const base::RepeatingClosure returned = base::BarrierClosure(
+      frames.size(),
+      base::BindOnce(&Tab::HandlersReturned, weak_factory_.GetWeakPtr(), unreturned_close_));
+  for (content::RenderFrameHost* frame : frames) {
+    frame->GetCanonicalUrl(mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+        base::BindOnce([](const base::RepeatingClosure& returned,
+                          const std::optional<GURL>&) { returned.Run(); },
+                       returned),
+        std::optional<GURL>()));
+  }
+}
+
+void Tab::HandlersReturned(int close) {
   if (unreturned_close_ == close) {
     unreturned_close_ = 0;
   }
@@ -2204,6 +2227,7 @@ void Tab::WebContentsDestroyed() {
   media_observer_.reset();
   audible_subscription_ = {};
   unreturned_close_ = 0;
+  leave_accepted_ = false;
   if (unloading_) {
     system_page_.reset();
     Observe(nullptr);

@@ -22,6 +22,7 @@ class LeaveDialog : public javascript_dialogs::AppModalDialogView {
  public:
   static void Install();
   static void Withdraw(content::WebContents* contents);
+  static bool Asking(content::WebContents* contents);
 
   explicit LeaveDialog(std::unique_ptr<javascript_dialogs::AppModalDialogController> controller);
   LeaveDialog(const LeaveDialog&) = delete;
@@ -39,6 +40,7 @@ class LeaveDialog : public javascript_dialogs::AppModalDialogView {
   enum class Answer { kAccept, kCancel, kClose };
 
   static void AskedLate(content::WebContents* contents);
+  bool AnswerPosted() const;
   void Answered(const PageDialog::Reply& reply);
   void Finish(Answer answer, const std::u16string& text, bool suppress);
 

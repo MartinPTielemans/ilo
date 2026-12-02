@@ -1,11 +1,13 @@
 #include "browser_core/leave_dialog.h"
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
+#include "browser_core/script_dialog.h"
 #include "browser_core/tab.h"
 #include "browser_core/window.h"
 #include "build/build_config.h"
@@ -54,7 +56,8 @@ void LeaveDialog::Withdraw(content::WebContents* contents) {
   javascript_dialogs::AppModalDialogQueue* queue =
       javascript_dialogs::AppModalDialogQueue::GetInstance();
   const auto asks = [contents](javascript_dialogs::AppModalDialogController* dialog) {
-    return dialog && dialog->web_contents() == contents && dialog->is_before_unload_dialog();
+    return dialog && dialog->web_contents() == contents && dialog->is_before_unload_dialog() &&
+           dialog->IsValid();
   };
   std::vector<base::WeakPtr<javascript_dialogs::AppModalDialogController>> queued;
   for (const auto& dialog : *queue) {
@@ -69,10 +72,20 @@ void LeaveDialog::Withdraw(content::WebContents* contents) {
     }
   }
   javascript_dialogs::AppModalDialogController* active = queue->active_dialog();
-  if (asks(active)) {
+  if (asks(active) && !static_cast<LeaveDialog*>(active->view())->AnswerPosted()) {
     AskedLate(contents);
     active->Invalidate();
   }
+}
+
+bool LeaveDialog::Asking(content::WebContents* contents) {
+  javascript_dialogs::AppModalDialogQueue* queue =
+      javascript_dialogs::AppModalDialogQueue::GetInstance();
+  const auto asks = [contents](javascript_dialogs::AppModalDialogController* dialog) {
+    return dialog && dialog->web_contents() == contents && dialog->IsValid();
+  };
+  return ScriptDialogs::Running(contents) || asks(queue->active_dialog()) ||
+         std::ranges::any_of(*queue, [&asks](const auto& dialog) { return asks(dialog.get()); });
 }
 
 void LeaveDialog::AskedLate(content::WebContents* contents) {
@@ -153,12 +166,20 @@ bool LeaveDialog::IsShowing() const {
   return showing_;
 }
 
+bool LeaveDialog::AnswerPosted() const {
+  return id_ && !PageDialog::Unanswered(id_);
+}
+
 void LeaveDialog::Answered(const PageDialog::Reply& reply) {
   id_ = 0;
   Finish(reply.accept ? Answer::kAccept : Answer::kCancel, reply.text, reply.checked);
 }
 
 void LeaveDialog::Finish(Answer answer, const std::u16string& text, bool suppress) {
+  Tab* tab = Tab::FromWebContents(controller_->web_contents());
+  if (answer == Answer::kAccept && controller_->is_before_unload_dialog() && tab) {
+    tab->LeaveAccepted();
+  }
   switch (answer) {
     case Answer::kAccept:
       controller_->OnAccept(text, suppress);
