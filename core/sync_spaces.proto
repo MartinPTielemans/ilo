@@ -26,5 +26,5 @@ message SpaceEntity {
   optional string theme = 11;
   optional int64 seen = 12;
   optional string today_folder = 13;
-  optional string shown_by = 14;
+  repeated string shown = 14;
 }

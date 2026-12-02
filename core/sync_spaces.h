@@ -1,15 +1,14 @@
 #ifndef BROWSER_CORE_SYNC_SPACES_H_
 #define BROWSER_CORE_SYNC_SPACES_H_
 
+#include <map>
 #include <memory>
 
+#include "base/functional/callback_forward.h"
+#include "base/time/time.h"
 #include "browser_core/public/browser_core.h"
 
 class Profile;
-
-namespace browser_core {
-class Space;
-}
 
 namespace syncer {
 class DataTypeController;
@@ -21,7 +20,13 @@ std::unique_ptr<syncer::DataTypeController> Controller(Profile* profile);
 
 void Changed();
 
-bool ShownElsewhere(const Space& space, bc_id row);
+bool Heard();
+
+std::map<bc_id, base::Time> ShownElsewhere();
+
+void ShownChanged();
+
+void StopShowing(base::OnceClosure done);
 
 bool NeedsUpdate();
 

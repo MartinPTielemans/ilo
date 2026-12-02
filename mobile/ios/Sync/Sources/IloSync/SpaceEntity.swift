@@ -18,7 +18,6 @@ struct SpaceEntity: Equatable, Codable, Sendable {
   var theme: String?
   var seen: Int64?
   var todayFolder: String?
-  var shownBy: String?
 
   static func key(_ id: String) -> String {
     id.hasPrefix(todayPrefix) ? String(id.dropFirst(todayPrefix.count)) : id
@@ -31,7 +30,7 @@ struct SpaceEntity: Equatable, Codable, Sendable {
     for field in fields {
       switch (field.number, field.value) {
       case (1, .bytes), (3, .bytes), (4, .bytes), (6, .bytes), (7, .bytes), (8, .bytes),
-        (10, .bytes), (11, .bytes), (13, .bytes), (14, .bytes):
+        (10, .bytes), (11, .bytes), (13, .bytes):
         guard let text = field.string else {
           understood = false
           continue
@@ -45,8 +44,7 @@ struct SpaceEntity: Equatable, Codable, Sendable {
         case 8: entity.title = text
         case 10: entity.icon = text
         case 11: entity.theme = text
-        case 13: entity.todayFolder = text
-        default: entity.shownBy = text
+        default: entity.todayFolder = text
         }
       case (2, .varint(let value)):
         if let kind = Int32(exactly: Int64(bitPattern: value)).flatMap({ Kind(rawValue: Int($0)) }) {
@@ -83,7 +81,6 @@ struct SpaceEntity: Equatable, Codable, Sendable {
     if let theme { writer.string(11, theme) }
     if let seen { writer.int(12, seen) }
     if let todayFolder { writer.string(13, todayFolder) }
-    if let shownBy { writer.string(14, shownBy) }
     return writer.bytes
   }
 

@@ -40,15 +40,19 @@ TEST(ArchiveRule, ATabBackWaitsItsWholeTimeAgain) {
   EXPECT_LT(*DueAt(back - base::Hours(20), after), back);
 }
 
-TEST(ArchiveRule, ATabShownElsewhereWaitsForThatComputerUpToThirtyDays) {
-  const base::Time seen = base::Time::Now() - base::Days(3);
-  const std::optional<base::TimeDelta> after = ShownElsewhere(true, base::Hours(12));
-  ASSERT_TRUE(after);
-  EXPECT_GT(*DueAt(seen, after), base::Time::Now());
-  EXPECT_EQ(*DueAt(seen, after), seen + base::Days(30));
-  EXPECT_EQ(ShownElsewhere(false, base::Hours(12)), base::Hours(12));
-  EXPECT_EQ(ShownElsewhere(true, base::Days(60)), base::Days(60));
-  EXPECT_EQ(ShownElsewhere(true, std::nullopt), std::nullopt);
+TEST(ArchiveRule, ATabAnotherComputerShowsWaitsForItsListUpToThirtyDays) {
+  const base::Time now = base::Time::Now();
+  const std::optional<base::TimeDelta> after = InSpace(false, base::Hours(12));
+  const std::optional<base::Time> due = DueAt(now - base::Days(3), after);
+  ASSERT_TRUE(due);
+  EXPECT_LT(*due, now);
+  const std::optional<base::Time> held = ShownElsewhere(due, now - base::Days(2));
+  ASSERT_TRUE(held);
+  EXPECT_EQ(*held, now - base::Days(2) + base::Days(30));
+  EXPECT_LT(*ShownElsewhere(due, now - base::Days(31)), now);
+  EXPECT_EQ(ShownElsewhere(due, std::nullopt), due);
+  EXPECT_EQ(ShownElsewhere(DueAt(now, base::Days(60)), now), now + base::Days(60));
+  EXPECT_EQ(ShownElsewhere(DueAt(now, FromPref(kNever, base::Hours(12))), now), std::nullopt);
 }
 
 }

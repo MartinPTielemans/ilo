@@ -25,11 +25,12 @@ std::optional<base::TimeDelta> InSpace(bool agent, std::optional<base::TimeDelta
   return after;
 }
 
-std::optional<base::TimeDelta> ShownElsewhere(bool shown, std::optional<base::TimeDelta> after) {
-  if (!shown || !after) {
-    return after;
+std::optional<base::Time> ShownElsewhere(std::optional<base::Time> due,
+                                         std::optional<base::Time> since) {
+  if (!due || !since) {
+    return due;
   }
-  return std::max(*after, kShownElsewhereFor);
+  return std::max(*due, *since + kShownElsewhereFor);
 }
 
 }

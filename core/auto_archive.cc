@@ -1,6 +1,7 @@
 #include "browser_core/auto_archive.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -117,15 +118,25 @@ base::WallClockTimer& Timer() {
 
 bool g_schedule_posted = false;
 
-void ForEachUnseen(base::FunctionRef<void(bc_id, Tab*, std::optional<base::TimeDelta>)> each) {
+void ForEachUnseen(base::FunctionRef<void(bc_id, Tab*, base::Time)> each) {
+  if (!sync_spaces::Heard()) {
+    return;
+  }
+  const std::map<bc_id, base::Time> elsewhere = sync_spaces::ShownElsewhere();
   for (Space* space : Space::All()) {
     const std::optional<base::TimeDelta> after =
         archive_rule::InSpace(space->agent().has_value(), ArchiveAfter(*space));
     for (bc_id id : std::vector<bc_id>(space->today())) {
       Tab* tab = Tab::Get(id);
-      if (tab && !Window::Showing(id)) {
-        each(id, tab,
-             archive_rule::ShownElsewhere(sync_spaces::ShownElsewhere(*space, id), after));
+      if (!tab || Window::Showing(id)) {
+        continue;
+      }
+      auto shown = elsewhere.find(id);
+      const std::optional<base::Time> due = archive_rule::ShownElsewhere(
+          archive_rule::DueAt(tab->last_seen(), after),
+          shown != elsewhere.end() ? std::optional(shown->second) : std::nullopt);
+      if (due) {
+        each(id, tab, *due);
       }
     }
   }
@@ -147,9 +158,8 @@ void ArchiveDue() {
   }
   const base::Time now = base::Time::Now();
   std::vector<bc_id> due;
-  ForEachUnseen([&](bc_id id, Tab* tab, std::optional<base::TimeDelta> after) {
-    const std::optional<base::Time> at = archive_rule::DueAt(tab->last_seen(), after);
-    if (!at || *at > now) {
+  ForEachUnseen([&](bc_id id, Tab* tab, base::Time at) {
+    if (at > now) {
       return;
     }
     tab->set_last_seen(now);
@@ -198,11 +208,7 @@ void ArchiveDue() {
 void Schedule() {
   g_schedule_posted = false;
   std::optional<base::Time> next;
-  ForEachUnseen([&](bc_id, Tab* tab, std::optional<base::TimeDelta> after) {
-    if (const std::optional<base::Time> due = archive_rule::DueAt(tab->last_seen(), after)) {
-      next = next ? std::min(*next, *due) : *due;
-    }
-  });
+  ForEachUnseen([&](bc_id, Tab*, base::Time due) { next = next ? std::min(*next, due) : due; });
   ForEachUnusedLittle([&](Window*, base::Time due) { next = next ? std::min(*next, due) : due; });
   ForEachDueDownload([&](bc_id, base::Time due) { next = next ? std::min(*next, due) : due; });
   if (next) {

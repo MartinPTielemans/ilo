@@ -586,7 +586,7 @@ class Account : public syncer::SyncServiceObserver,
       return false;
     }
     if (SignedIn() || signing_in_) {
-      SignOut();
+      SignOutNow();
     }
     server_ = server.empty() ? GURL() : url.DeprecatedGetOriginAsURL();
     problem_ = BC_SYNC_PROBLEM_NONE;
@@ -654,6 +654,26 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void SignOut() {
+    if (leaving_) {
+      return;
+    }
+    if (!SignedIn()) {
+      SignOutNow();
+      return;
+    }
+    leaving_ = true;
+    sync_spaces::StopShowing(
+        base::BindOnce(&Account::Left, weak_factory_.GetWeakPtr(), generation_));
+  }
+
+  void Left(int generation) {
+    leaving_ = false;
+    if (generation == generation_) {
+      SignOutNow();
+    }
+  }
+
+  void SignOutNow() {
     if (SignedIn()) {
       Fetch("POST", Server().Resolve("/revoke"), std::string(),
             "token=" + base::EscapeUrlEncodedData(refresh_, true), base::DoNothing());
@@ -1976,6 +1996,7 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   bool loaded_ = false;
+  bool leaving_ = false;
   scoped_refptr<os_crypt_async::Encryptor> encryptor_;
   GURL server_;
   GURL google_;

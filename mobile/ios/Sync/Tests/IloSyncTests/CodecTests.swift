@@ -146,20 +146,12 @@ final class SpaceEntityTests: XCTestCase {
     XCTAssertEqual(parsed.entity.serialized, bytes)
   }
 
-  func testWhichComputerShowsATodayTabIsKeptAndWrittenBack() {
-    var tab = SpaceEntity()
-    tab.id = "today:0b0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a11"
-    tab.kind = .today
-    tab.space = "5c0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a22"
-    tab.url = "https://example.org/"
-    tab.seen = 1_800_000_000
-    var shown = ProtoWriter()
-    shown.string(14, "desk-cache-guid")
-    let bytes = tab.serialized + shown.bytes
-    let parsed = SpaceEntity.parse(bytes)!
-    XCTAssertTrue(parsed.understood)
-    XCTAssertEqual(parsed.entity.shownBy, "desk-cache-guid")
-    XCTAssertEqual(parsed.entity.serialized, bytes)
+  func testAComputersShownListIsNoEntityOfTheSpaces() {
+    var list = ProtoWriter()
+    list.string(1, "shown:desk-cache-guid")
+    list.int(12, 1_800_000_000)
+    list.string(14, "0b0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a11")
+    XCTAssertFalse(SpaceEntity.parse(list.bytes)!.entity.isValid)
   }
 
   func testAnEntityWithMoreIsNotUnderstood() {

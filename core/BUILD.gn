@@ -207,11 +207,13 @@ source_set("sync_spaces_handed") {
   public_deps = [ ":sync_spaces_proto" ]
 }
 
-source_set("sync_shown_by") {
+source_set("sync_shown") {
   sources = [
-    "sync_shown_by.cc",
-    "sync_shown_by.h",
+    "sync_shown.cc",
+    "sync_shown.h",
   ]
+  deps = [ "//base" ]
+  public_deps = [ ":sync_spaces_proto" ]
 }
 
 source_set("sync_today_folders") {
@@ -1233,7 +1235,7 @@ source_set("browser_core") {
     ":split_view",
     ":sync_guard",
     ":sync_keys",
-    ":sync_shown_by",
+    ":sync_shown",
     ":sync_spaces_handed",
     ":sync_spaces_newer",
     ":sync_sign_in",
@@ -1625,7 +1627,7 @@ test("browser_core_unittests") {
     "split_view_unittest.cc",
     "sync_guard_unittest.cc",
     "sync_pairing_unittest.cc",
-    "sync_shown_by_unittest.cc",
+    "sync_shown_unittest.cc",
     "sync_sign_in_unittest.cc",
     "sync_spaces_handed_unittest.cc",
     "sync_spaces_index.cc",
@@ -1718,7 +1720,7 @@ test("browser_core_unittests") {
     ":split_view",
     ":sync_guard",
     ":sync_keys",
-    ":sync_shown_by",
+    ":sync_shown",
     ":sync_spaces_handed",
     ":sync_spaces_newer",
     ":sync_sign_in",

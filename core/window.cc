@@ -56,6 +56,7 @@
 #include "browser_core/space.h"
 #include "browser_core/suggest.h"
 #include "browser_core/sync.h"
+#include "browser_core/sync_spaces.h"
 #include "browser_core/tab.h"
 #include "browser_core/tile.h"
 #include "browser_core/window_frames.h"
@@ -3234,6 +3235,9 @@ void Window::Destroy() {
                return !entry.second->own_space_;
              })) {
     SessionChanged();
+  }
+  if (!browser_shutdown::IsTryingToQuit()) {
+    sync_spaces::ShownChanged();
   }
   InstallQuestion::WindowClosing(id_);
   if (Host().window_closed) {
