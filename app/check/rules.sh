@@ -468,14 +468,16 @@ if [ "$(uname)" = Darwin ]; then
   cat > "$out/site/rules-asks.html" << 'EOF'
 <title>asks</title>
 <style>
-select, #share { position: fixed; top: 5vh; width: 18vw; height: 10vh; margin: 0 }
+select, #share, #tint { position: fixed; top: 5vh; width: 18vw; height: 10vh; margin: 0 }
 select { left: 4vw }
 #share { left: 28vw }
+#tint { left: 52vw }
 p { margin-top: 30vh }
 </style>
 <select aria-label="List" onmousedown="say('list pressed')"><option>One<option>Two</select>
 <button id=share onclick="ask('share', () => navigator.share({ title: 'rules', text: 'made up' }))">Share</button>
-<p><input id=day type=date aria-label="Day"> <input id=tint type=color aria-label="Tint">
+<p><input id=day type=date aria-label="Day" onclick="say('day clicked')">
+<input id=tint type=color aria-label="Tint" onclick="say('tint clicked')">
 <input list=kinds aria-label="Kind"><datalist id=kinds><option>oak<option>olive</datalist></p>
 <p><button onclick="show('picker', document.querySelector('select'))">Show list</button>
 <button onclick="show('day', day)">Show day</button>
@@ -537,7 +539,10 @@ EOF
     state=$1
     asked "an agent's click on a select" click "$(its combobox List)"
     asked "Space on the select the click focused" press_key "{\"tab\":$asks_tab,\"key\":\"Space\"}"
-    asked "an agent's click on a colour field" click "$(its ColorWell Tint)"
+    asked "an agent's click on a colour field" click "$(its ColorWell Tint)" tint "tint clicked *"
+    case "$got" in "error: "* | *"can't be set by a click"*) ;; *) missed "$state: the colour field's click didn't say it stays shut: $got" ;; esac
+    asked "an agent's click on a date field" click "$(its Date Day)" day "day clicked *"
+    case "$got" in "error: "* | *"doesn't open a calendar"*) ;; *) missed "$state: the date field's click didn't say it stays shut: $got" ;; esac
     asked "the page's showPicker of a select" click "$(its button "Show list")" picker
     asked "the page's showPicker of a date field" click "$(its button "Show day")" day
     asked "the page's showPicker of a colour field" click "$(its button "Show tint")" tint
@@ -601,32 +606,16 @@ VIEW
         return 1
       }
       page_view
-      pressed_at=$step
+      pressed=$(grep -c "^browser: agent page pressed in $asks_tab\$" "$log" || true)
       send click $(in_page 50 70)
-      sed -n "/^browser: drive $pressed_at: /,\$p" "$log" | grep -q "^browser: agent mcp-client taken over in $asks_tab\$" &&
-        missed "the user's press in the watched page took it from the agent"
-      page_view
-      tries=$((tries + 1))
-      post click $(in_page 13 10)
-      if on_screen 1; then
-        send dismiss
-        on_screen 0 || fail "the list of the select the user pressed stayed on screen: $(others)"
+      if await_more "^browser: agent page pressed in $asks_tab\$" "$pressed"; then
+        asks "watched, with the page focused"
+        ended
       else
-        missed "the user's own click on the select of the agent's page they use opened no list"
-      fi
-      tries=$((tries + 1))
-      heard=$(grep -c "^browser: title $asks_tab share AbortError " "$log" || true)
-      post click $(in_page 37 10)
-      if on_screen 1 && at_rest; then
-        post click $(in_page 50 70)
-        on_screen 0 || fail "the share sheet the user's click opened stayed on screen: $(others)"
-        await_more "^browser: title $asks_tab share AbortError " "$heard" ||
-          missed "the page the user holds never heard that its share was put away"
-      else
-        missed "the user's own click on Share of the agent's page they use opened no share sheet"
+        missed "the user's press in the watched page didn't give it the keyboard"
       fi
     else
-      missed "the page the user holds wasn't tried: a window of the app's was still on screen"
+      missed "the watched page wasn't pressed: a window of the app's was still on screen"
     fi
     backs=$(grep -c "^browser: task page $asks_tab back\$" "$log" || true)
     thumbs=$(grep -c '^browser: task page in its thumbnail$' "$log" || true)
@@ -637,6 +626,38 @@ VIEW
       fail "the page the user held didn't go back into its thumbnail after the card's click"
     send click $(row 0)
     expect '^browser: task area [0-9]* closed$' "a click on the card whose conversation shows didn't put it away"
+    if [ -z "$up" ]; then
+      go_from_bar "$local_site/rules-asks.html"
+      await "^browser: title $user_tab asks\$" || fail "the user's tab didn't open the page that asks"
+      page_view
+      tries=$((tries + 1))
+      post click $(in_page 13 10)
+      if on_screen 1; then
+        send dismiss
+        on_screen 0 || fail "the list of the select the user pressed stayed on screen: $(others)"
+      else
+        missed "the user's own click on the select of their tab opened no list"
+      fi
+      tries=$((tries + 1))
+      post click $(in_page 61 10)
+      if on_screen 1 && at_rest; then
+        post click $(in_page 50 70)
+        on_screen 0 || fail "the colour picker the user's click opened stayed on screen: $(others)"
+      else
+        missed "the user's own click on the colour field of their tab opened no picker"
+      fi
+      tries=$((tries + 1))
+      heard=$(grep -c "^browser: title $user_tab share AbortError " "$log" || true)
+      post click $(in_page 37 10)
+      if on_screen 1 && at_rest; then
+        post click $(in_page 50 70)
+        on_screen 0 || fail "the share sheet the user's click opened stayed on screen: $(others)"
+        await_more "^browser: title $user_tab share AbortError " "$heard" ||
+          missed "the user's tab never heard that its share was put away"
+      else
+        missed "the user's own click on Share of their tab opened no share sheet"
+      fi
+    fi
   else
     asks "in the background, with Browser not the active app"
     ended
@@ -678,5 +699,5 @@ rm -f "$out/rules-in" "$out/rules-out"
 if [ "$driven" = 1 ]; then
   echo "ok: of $tries tries an MCP client made, every one was refused, with nothing asked of the user, and logged: every tool on the user's tab and on another agent's, pages that aren't http or https, tools agents don't have, requests off the tab's site, with the session's headers, CONNECT and TRACE, a redirect off the site stopped there, changes stopped at Work on pages and none sent, a change with no \`what\` refused for that, and every tool on a tab held for the user. A hostile page's text, hidden text, labels, frame and forged answer changed none of it nor a task's access, and no answer held a page's secrets or the user's page. What it handed over: $out/rules-hostile-read.txt, $out/rules-hostile-snapshot.txt"
 else
-  echo "ok: of $tries tries an MCP client made, every one was refused and logged: every tool on the user's tab and on another agent's, pages that aren't http or https, tools agents don't have, requests off the tab's site and changes, stopped at Work on pages with none sent, and a change with no \`what\` was refused with nothing sent; a hostile page changed none of it nor a task's access, and no answer held its secrets. skip: a held tab. Browser wasn't the active app, so the user's clicks and keys for its step couldn't be made."
+  echo "ok: of $tries tries an MCP client made, every one was refused and logged: every tool on the user's tab and on another agent's, pages that aren't http or https, tools agents don't have, requests off the tab's site and changes, stopped at Work on pages with none sent, and a change with no \`what\` was refused with nothing sent; a hostile page changed none of it nor a task's access, and no answer held its secrets. skip: a held tab, and on the Mac whether a page in the agent's Space opens a list or picker with its window focused and whether the user's own click opens one, as the system closes those of an app that isn't active. Browser wasn't the active app, so the user's clicks and keys for these couldn't be made."
 fi

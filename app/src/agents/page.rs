@@ -29,6 +29,7 @@ const INTERACTIVE: &[&str] = &[
     "InputTime",
     "ColorWell",
 ];
+const PICKERS: &[&str] = &["Date", "DateTime", "InputTime", "ColorWell"];
 const SCROLLS: &[&str] = &[
     "Iframe",
     "IframePresentational",
@@ -909,8 +910,10 @@ impl<'a> Walk<'a> {
                 .and_then(Value::as_i64)
                 .or(outer);
         }
-        for child in self.children(node) {
-            self.node(child, next, &next_name, levels + 1);
+        if !PICKERS.contains(&role) {
+            for child in self.children(node) {
+                self.node(child, next, &next_name, levels + 1);
+            }
         }
         self.form = outer;
         if let Some((at, size)) = frame
@@ -1470,6 +1473,24 @@ mod tests {
             assert!(outline.contains(line), "{line} in {outline}");
         }
         assert!(!outline.contains("[e5]"), "{outline}");
+    }
+
+    #[test]
+    fn the_parts_a_date_field_draws_inside_itself_get_no_refs() {
+        let mut nodes = vec![
+            node("1", "RootWebArea", "Form", &["2"]),
+            node("2", "Date", "Day", &["3", "4"]),
+            node("3", "spinbutton", "Month", &[]),
+            node("4", "button", "Show date picker", &[]),
+        ];
+        for node in &mut nodes {
+            node["backendDOMNodeId"] =
+                json!(node["nodeId"].as_str().unwrap().parse::<i64>().unwrap());
+        }
+        let outline = outline(&tab(), &nodes, &mut Refs::default(), None).text();
+        assert!(outline.contains("- Date \"Day\" [e1]"), "{outline}");
+        assert!(!outline.contains("[e2]"), "{outline}");
+        assert!(!outline.contains("Show date picker"), "{outline}");
     }
 
     #[test]
