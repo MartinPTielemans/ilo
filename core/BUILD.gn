@@ -1268,6 +1268,7 @@ source_set("browser_core") {
     "//chrome/browser/net",
     "//chrome/browser/password_manager/factories",
     "//chrome/browser/performance_manager",
+    "//chrome/browser/permissions/system",
     "//chrome/browser/picture_in_picture",
     "//chrome/browser/printing",
     "//chrome/browser/profiles",

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -10,11 +12,13 @@
 #include "base/functional/bind.h"
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "browser_core/host.h"
 #include "browser_core/tab.h"
+#include "chrome/browser/permissions/system/system_permission_settings.h"
 #include "components/content_settings/core/common/content_settings_types.h"
 #include "components/permissions/embedded_permission_prompt_flow_model.h"
 #include "components/permissions/permission_request.h"
@@ -32,9 +36,57 @@ std::map<bc_id, raw_ptr<PermissionQuestion>>& Questions() {
   return *questions;
 }
 
-bool AsksTheSite(permissions::EmbeddedPermissionPromptFlowModel::Variant screen) {
-  using Screen = permissions::EmbeddedPermissionPromptFlowModel::Variant;
-  return screen == Screen::kAsk || screen == Screen::kPreviouslyDenied;
+using Screen = permissions::EmbeddedPermissionPromptFlowModel::Variant;
+
+class SystemAsk : public permissions::PermissionPrompt {
+ public:
+  explicit SystemAsk(permissions::PermissionPrompt::Delegate* delegate)
+      : delegate_(delegate->GetWeakPtr()) {
+    for (const std::unique_ptr<permissions::PermissionRequest>& request : delegate->Requests()) {
+      types_.push_back(request->GetContentSettingsType());
+    }
+    for (ContentSettingsType type : types_) {
+      system_permission_settings::Request(
+          type, base::BindOnce(&SystemAsk::Answered, weak_factory_.GetWeakPtr()));
+    }
+  }
+
+  bool UpdateAnchor() override { return true; }
+  TabSwitchingBehavior GetTabSwitchingBehavior() override { return kKeepPromptAlive; }
+  permissions::PermissionPromptDisposition GetPromptDisposition() const override {
+    return permissions::PermissionPromptDisposition::ELEMENT_ANCHORED_BUBBLE;
+  }
+  bool IsAskPrompt() const override { return false; }
+  std::optional<gfx::Rect> GetViewBoundsInScreen() const override { return std::nullopt; }
+  std::vector<permissions::ElementAnchoredBubbleVariant> GetPromptVariants() const override {
+    return {};
+  }
+  std::optional<permissions::feature_params::PermissionElementPromptPosition> GetPromptPosition()
+      const override {
+    return std::nullopt;
+  }
+
+ private:
+  void Answered() {
+    if (!delegate_ || std::ranges::any_of(types_, &system_permission_settings::CanPrompt)) {
+      return;
+    }
+    delegate_->AdvanceOrFinalizeEmbeddedPromptFlow();
+  }
+
+  const base::WeakPtr<permissions::PermissionPrompt::Delegate> delegate_;
+  std::vector<ContentSettingsType> types_;
+  base::WeakPtrFactory<SystemAsk> weak_factory_{this};
+};
+
+void OpenDeniedSettings(content::WebContents* contents,
+                        permissions::PermissionPrompt::Delegate* delegate) {
+  for (const std::unique_ptr<permissions::PermissionRequest>& request : delegate->Requests()) {
+    if (system_permission_settings::IsDenied(request->GetContentSettingsType())) {
+      system_permission_settings::OpenSystemSettings(contents, request->GetContentSettingsType());
+      return;
+    }
+  }
 }
 
 }
@@ -45,12 +97,25 @@ std::unique_ptr<permissions::PermissionPrompt> PermissionQuestion::Create(
   if (delegate->ShouldCurrentRequestUseQuietUI()) {
     return nullptr;
   }
-  if (const permissions::EmbeddedPermissionPromptFlowModel* flow =
-          delegate->GetEmbeddedPromptFlowModel();
-      flow && !AsksTheSite(flow->prompt_variant())) {
-    return nullptr;
+  const permissions::EmbeddedPermissionPromptFlowModel* flow =
+      delegate->GetEmbeddedPromptFlowModel();
+  switch (flow ? flow->prompt_variant() : Screen::kAsk) {
+    case Screen::kAsk:
+    case Screen::kPreviouslyDenied:
+      return base::WrapUnique(new PermissionQuestion(Tab::IdOf(contents), delegate));
+    case Screen::kOsPrompt:
+      return std::make_unique<SystemAsk>(delegate);
+    case Screen::kOsSystemSettings:
+      if (!delegate->WasCurrentRequestAlreadyDisplayed()) {
+        OpenDeniedSettings(contents, delegate);
+      }
+      return nullptr;
+    case Screen::kUninitialized:
+    case Screen::kAdministratorGranted:
+    case Screen::kPreviouslyGranted:
+    case Screen::kAdministratorDenied:
+      return nullptr;
   }
-  return base::WrapUnique(new PermissionQuestion(Tab::IdOf(contents), delegate));
 }
 
 PermissionQuestion::PermissionQuestion(bc_id tab, permissions::PermissionPrompt::Delegate* delegate)
