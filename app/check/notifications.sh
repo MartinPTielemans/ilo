@@ -145,13 +145,23 @@ PY
       return
     fi
     asked=$(grep '^pressed .* with Name:Allow' "$notes" | sed 's/^pressed \(“[^”]*”\) Notifications.*/\1/')
-    alerts=$app_name
-    if [ "$(plutil -extract BrowserCoreAlertHelperNamed raw -o - "$app/Contents/Info.plist" 2> /dev/null)" = true ]; then
-      alerts="$(plutil -extract CFBundleName raw -o - "$app/Contents/Info.plist") Alerts"
+    plist=$app/Contents/Info.plist
+    names=$(plutil -extract CFBundleDisplayName raw -o - "$plist") ||
+      fail "$app has no CFBundleDisplayName for macOS to ask by"
+    if [ "$(plutil -extract BrowserCoreAlertHelperNamed raw -o - "$plist" 2> /dev/null)" = true ]; then
+      names="$names
+$(plutil -extract CFBundleName raw -o - "$plist") Alerts"
     fi
+    for helper in "$app"/Contents/Frameworks/*Framework.framework/Helpers/*Alerts*.app; do
+      [ -d "$helper" ] || continue
+      helper_name=$(plutil -extract CFBundleDisplayName raw -o - "$helper/Contents/Info.plist") ||
+        fail "$helper has no CFBundleDisplayName for macOS to ask by"
+      names="$names
+$helper_name"
+    done
     while read -r each; do
-      [ "$each" = "“${app_name}”" ] || [ "$each" = "“${alerts}”" ] ||
-        fail "macOS asked whether $each may notify, not $app_name or $alerts"
+      echo "$names" | grep -qxF "$(echo "$each" | sed 's/^“\(.*\)”$/\1/')" ||
+        fail "macOS asked whether $each may notify, not one of: $(echo "$names" | paste -sd, - | sed 's/,/, /g')"
     done <<EOF
 $asked
 EOF

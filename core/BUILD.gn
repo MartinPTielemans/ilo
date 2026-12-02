@@ -28,6 +28,24 @@ source_set("ad_block_page_agent") {
   ]
 }
 
+mojom("extension_tracking") {
+  sources = [ "extension_tracking.mojom" ]
+}
+
+source_set("extension_tracking_agent") {
+  sources = [
+    "extension_tracking_agent.cc",
+    "extension_tracking_agent.h",
+  ]
+  deps = [
+    ":extension_tracking",
+    "//base",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public:blink",
+  ]
+}
+
 source_set("error_page") {
   sources = [
     "error_page.cc",
@@ -1179,6 +1197,7 @@ source_set("browser_core") {
     ":system_engine_choices",
     ":system_engine_cookies",
     ":ad_block_page",
+    ":extension_tracking",
     ":saved_read",
     ":saved_read_rule",
     ":archive_rule",

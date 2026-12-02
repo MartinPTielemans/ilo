@@ -3229,11 +3229,22 @@ mod tests {
             })
         };
 
-        drag_and_rest(cx, 200);
+        drag_and_rest(cx, 600);
         assert!(
             matches!(onto(&shell, cx), Some((None, Some(_)))),
             "a short rest keeps the line"
         );
+        let off_middle = point(to.x, to.y - px(ROW_HEIGHT / 5.));
+        cx.simulate_mouse_move(off_middle, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(1000));
+        cx.run_until_parked();
+        assert!(
+            matches!(onto(&shell, cx), Some((None, Some(_)))),
+            "a rest off the row's middle third keeps the line"
+        );
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
         cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(host.moves.get(), 1, "a short rest reorders");
@@ -3255,7 +3266,7 @@ mod tests {
             )
         });
         cx.run_until_parked();
-        drag_and_rest(cx, 500);
+        drag_and_rest(cx, 900);
         assert_eq!(onto(&shell, cx), Some((Some((2, true)), None)));
         assert_eq!(
             shell.read_with(cx, |shell, _| shell.hover_fill(Row::Tab(2))),

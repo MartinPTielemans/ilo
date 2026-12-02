@@ -16,7 +16,7 @@ use super::{
 const INCOMING: u64 = 0;
 const EDGE: f32 = 24.;
 pub(super) const EDGE_WAIT: Duration = Duration::from_millis(500);
-pub(super) const SPLIT_REST: Duration = Duration::from_millis(400);
+pub(super) const SPLIT_REST: Duration = Duration::from_millis(800);
 
 impl Shell {
     pub(super) fn move_rows(&mut self, before: HashMap<Slot, f32>, curve: Curve, cx: &gpui::App) {
@@ -234,6 +234,11 @@ impl Shell {
         (0. ..self.fixed_head()).contains(&(y - self.drawn_list_top()))
     }
 
+    pub(super) fn over_rows(&self, at: Point<f32>) -> bool {
+        let rows = self.drawn_list_top()..f32::from(self.viewport.height) - self.list_bottom();
+        (0. ..self.width()).contains(&at.x) && rows.contains(&at.y) && !self.on_fixed_head(at.y)
+    }
+
     pub(super) fn dragging(&self) -> Option<Slot> {
         self.drag
             .as_ref()
@@ -385,6 +390,11 @@ impl Shell {
         let pointer = in_sidebar(position, drag.origin);
         self.watch_edge(pointer.x, position, cx);
         if !incoming && self.drag_over_page(position, cx) {
+            if let Some(drag) = &mut self.drag {
+                drag.resting = None;
+                drag.onto = None;
+                drag.line = None;
+            }
             return;
         }
         let Some(drag) = &self.drag else {
@@ -485,7 +495,13 @@ impl Shell {
             (place, span, line.filter(|_| !stays))
         };
         let paging = self.drag.as_ref().is_some_and(|drag| drag.edge.is_some());
-        let rests = !incoming && !over_favorites && !paging;
+        let space_menu = self.drag.as_ref().is_some_and(|drag| drag.space_menu);
+        let rests = !incoming
+            && !over_favorites
+            && !paging
+            && !away
+            && !space_menu
+            && self.over_rows(pointer);
         let middle = rests.then(|| self.split_onto(tab, pointer.y)).flatten();
         let resting = self
             .drag
@@ -648,7 +664,7 @@ impl Shell {
         let Some(drag) = self
             .drag
             .as_mut()
-            .filter(|drag| !drag.dropped)
+            .filter(|drag| !drag.dropped && !drag.held && drag.over_page.is_none())
             .filter(resting)
         else {
             return;
@@ -674,7 +690,7 @@ impl Shell {
             let Slot::Tab(row) = slot else {
                 return None;
             };
-            let middle = top + ROW_HEIGHT / 4. <= y && y <= top + ROW_HEIGHT * 3. / 4.;
+            let middle = top + ROW_HEIGHT / 3. <= y && y <= top + ROW_HEIGHT * 2. / 3.;
             let room = !self.is_folder(row) && self.panes(row).len() < super::MAX_PANES;
             (row != tab && middle && room).then_some(row)
         })
@@ -752,6 +768,7 @@ impl Shell {
         self.dragged = true;
         if drag.shape.start.is_some() {
             drag.held = true;
+            drag.resting = None;
             return;
         }
         let (tab, to, drag_depth) = (drag.tab, drag.to, drag.depth);
@@ -1459,6 +1476,9 @@ mod copy;
 
 #[cfg(test)]
 mod to_space;
+
+#[cfg(test)]
+mod stray_joins;
 
 #[cfg(test)]
 mod window_drag;
