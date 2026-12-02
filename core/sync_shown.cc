@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/functional/bind.h"
 #include "base/strings/string_util.h"
 
 namespace browser_core::sync_spaces {
@@ -38,10 +39,16 @@ Entity Received(Entity list, base::Time now) {
   return list;
 }
 
+bool Gone(base::Time arrived, std::optional<base::Time> devices_heard, bool listed) {
+  return !listed && devices_heard && *devices_heard > arrived;
+}
+
 ShownWrite WriteShown(const ShownLists& lists,
                       const std::string& here,
                       base::FunctionRef<bool(const std::string& device)> ours,
+                      base::FunctionRef<bool(const std::string& device)> gone,
                       std::vector<std::string> tabs,
+                      bool used,
                       base::Time now) {
   ShownWrite write;
   if (here.empty()) {
@@ -49,7 +56,12 @@ ShownWrite WriteShown(const ShownLists& lists,
   }
   const std::string key = ShownKey(here);
   for (const auto& [each, list] : lists) {
-    if (each != key && IsShownKey(each) && ours(DeviceOf(each))) {
+    if (each == key || !IsShownKey(each)) {
+      continue;
+    }
+    const std::string device = DeviceOf(each);
+    if (ours(device) ||
+        (gone(device) && base::Time::FromTimeT(list.seen()) + kShownForgotten <= now)) {
       write.deleted.push_back(each);
     }
   }
@@ -61,13 +73,27 @@ ShownWrite WriteShown(const ShownLists& lists,
     return write;
   }
   Entity wanted = ShownList(here, std::move(tabs), now);
+  if (written != lists.end() && !used) {
+    wanted.set_seen(written->second.seen());
+  }
   if (written == lists.end() ||
       !std::equal(written->second.shown().begin(), written->second.shown().end(),
                   wanted.shown().begin(), wanted.shown().end()) ||
-      base::Time::FromTimeT(written->second.seen()) + kShownRenewal <= now) {
+      (used && base::Time::FromTimeT(written->second.seen()) + kShownRenewal <= now)) {
     write.put = std::move(wanted);
   }
   return write;
+}
+
+std::vector<std::string> ShownByUs(const ShownLists& lists,
+                                   base::FunctionRef<bool(const std::string& device)> ours) {
+  std::vector<std::string> keys;
+  for (const auto& [key, list] : lists) {
+    if (IsShownKey(key) && ours(DeviceOf(key))) {
+      keys.push_back(key);
+    }
+  }
+  return keys;
 }
 
 std::map<std::string, base::Time> ShownElsewhere(
@@ -87,6 +113,31 @@ std::map<std::string, base::Time> ShownElsewhere(
     }
   }
   return tabs;
+}
+
+Hearing::Hearing(base::RepeatingClosure heard) : on_heard_(std::move(heard)) {}
+
+Hearing::~Hearing() = default;
+
+void Hearing::Away() {
+  heard_ = false;
+  since_ = base::Time::Now();
+  fallback_.Start(FROM_HERE, kUnheardAtMost,
+                  base::BindOnce(&Hearing::Heard, base::Unretained(this)));
+}
+
+void Hearing::Downloaded(base::Time started) {
+  if (!heard_ && started >= since_) {
+    Heard();
+  }
+}
+
+void Hearing::Heard() {
+  fallback_.Stop();
+  if (!heard_) {
+    heard_ = true;
+    on_heard_.Run();
+  }
 }
 
 }

@@ -62,6 +62,7 @@
 #include "components/sync_device_info/device_info.h"
 #include "components/sync_device_info/device_info_sync_service.h"
 #include "components/sync_device_info/device_info_tracker.h"
+#include "ui/base/idle/idle.h"
 #include "ui/base/page_transition_types.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
@@ -77,9 +78,9 @@ constexpr int64_t kSeenStep = 60 * 60;
 
 constexpr base::TimeDelta kShownSettle = base::Minutes(2);
 
-constexpr base::TimeDelta kHearing = base::Minutes(2);
-
 constexpr base::TimeDelta kLeaving = base::Seconds(3);
+
+constexpr base::TimeDelta kInUse = base::Minutes(10);
 
 std::string TodayKey(const base::Uuid& id) {
   return kTodayPrefix + Key(id);
@@ -164,6 +165,10 @@ bool Syncs(const GURL& url) {
 
 int64_t SeenHere(bc_id row, const Tab& tab) {
   return (Window::Showing(row) ? base::Time::Now() : tab.last_seen()).ToTimeT();
+}
+
+bool InUse() {
+  return ui::CalculateIdleTime() < kInUse.InSeconds();
 }
 
 syncer::DeviceInfoSyncService* DevicesOf(Profile* profile) {
@@ -320,11 +325,24 @@ class Bridge : public syncer::DataTypeSyncBridge,
 
   bool paused() const { return paused_; }
 
-  bool heard() const { return heard_; }
+  bool off() const { return ready_ && !change_processor()->IsTrackingMetadata(); }
 
   void ShownChanged() {
-    if (store_ && !paused_ && change_processor()->IsTrackingMetadata()) {
-      WaitToShow();
+    if (store_ && !paused_ && change_processor()->IsTrackingMetadata() && !Space::All().empty()) {
+      WaitToShow(InUse());
+    }
+  }
+
+  void DevicesHeard(base::Time started) {
+    const std::optional<base::Time> before = devices_heard_;
+    devices_heard_ = before ? std::max(*before, started) : started;
+    const std::vector<std::string> account = AccountDevices();
+    if (std::ranges::any_of(shown_, [&](const auto& each) {
+          const bool listed = std::ranges::contains(account, DeviceOf(each.first));
+          return sync_spaces::Gone(Arrived(each.first), devices_heard_, listed) !=
+                 sync_spaces::Gone(Arrived(each.first), before, listed);
+        })) {
+      ScheduleAutoArchive();
     }
   }
 
@@ -332,30 +350,29 @@ class Bridge : public syncer::DataTypeSyncBridge,
     if (shown_.empty()) {
       return {};
     }
-    std::vector<std::string> account;
-    if (syncer::DeviceInfoSyncService* devices = DevicesOf(profile_observation_.GetSource())) {
-      for (const syncer::DeviceInfo* device : devices->GetDeviceInfoTracker()->GetAllDeviceInfo()) {
-        account.push_back(device->guid());
-      }
-    }
+    const std::vector<std::string> account = AccountDevices();
     return sync_spaces::ShownElsewhere(shown_, [&](const std::string& device) {
-      return !Ours(device) && (account.empty() || std::ranges::contains(account, device));
+      return !Ours(device) && !Gone(device, account);
     });
   }
 
   void StopShowing(base::OnceClosure done) {
     shown_timer_.Stop();
-    const std::string key = ShownKey(change_processor()->TrackedCacheGuid());
-    if (!store_ || paused_ || left_ || !change_processor()->IsTrackingMetadata() ||
-        !shown_.contains(key)) {
+    std::vector<std::string> ours;
+    if (store_ && !paused_ && !left_ && change_processor()->IsTrackingMetadata()) {
+      ours = ShownByUs(shown_, [&](const std::string& device) { return Ours(device); });
+    }
+    if (ours.empty()) {
       std::move(done).Run();
       return;
     }
     std::unique_ptr<syncer::DataTypeStore::WriteBatch> batch = store_->CreateWriteBatch();
-    Unshow(key, *batch);
+    for (const std::string& key : ours) {
+      Unshow(key, *batch);
+    }
     store_->CommitWriteBatch(std::move(batch),
                              base::BindOnce(&Bridge::OnCommit, weak_factory_.GetWeakPtr()));
-    leaving_ = key;
+    leaving_ = std::move(ours);
     left_ = std::move(done);
     leaving_timer_.Start(FROM_HERE, kLeaving,
                          base::BindOnce(&Bridge::Left, base::Unretained(this)));
@@ -383,13 +400,13 @@ class Bridge : public syncer::DataTypeSyncBridge,
     if (!error && !paused_ && untouched && account_has_spaces) {
       Drop(untouched->id());
     }
+    Changed();
     return error;
   }
 
   std::optional<syncer::ModelError> ApplyIncrementalSyncChanges(
       std::unique_ptr<syncer::MetadataChangeList> metadata_changes,
       syncer::EntityChangeList changes) override {
-    Hear();
     if (!store_) {
       return std::nullopt;
     }
@@ -412,9 +429,11 @@ class Bridge : public syncer::DataTypeSyncBridge,
         shown = true;
         if (change->type() == syncer::EntityChange::ACTION_DELETE) {
           shown_.erase(key);
+          arrived_.erase(key);
           batch->DeleteData(key);
         } else if (std::optional<Entity> list = ParseShown(change->data())) {
           Entity& kept = shown_[key] = Received(*std::move(list), base::Time::Now());
+          arrived_[key] = base::Time::Now();
           batch->WriteData(key, kept.SerializeAsString());
         }
         continue;
@@ -436,9 +455,14 @@ class Bridge : public syncer::DataTypeSyncBridge,
     }
     store_->CommitWriteBatch(std::move(batch),
                              base::BindOnce(&Bridge::OnCommit, weak_factory_.GetWeakPtr()));
+    const bool spaces = !put.empty() || !deleted.empty();
     Apply(std::move(put), deleted);
-    Changed();
-    if (left_ && !change_processor()->IsEntityUnsynced(leaving_)) {
+    if (spaces) {
+      Changed();
+    }
+    if (left_ && std::ranges::none_of(leaving_, [&](const std::string& key) {
+          return change_processor()->IsEntityUnsynced(key);
+        })) {
       Left();
     }
     if (shown) {
@@ -487,11 +511,12 @@ class Bridge : public syncer::DataTypeSyncBridge,
     shown_timer_.Stop();
     known_.clear();
     shown_.clear();
+    arrived_.clear();
+    devices_heard_.reset();
     waiting_.clear();
     pages_.clear();
     restoring_ = false;
     paused_ = false;
-    heard_ = true;
     Left();
     ScheduleAutoArchive();
     if (!store_) {
@@ -538,8 +563,14 @@ class Bridge : public syncer::DataTypeSyncBridge,
     }
     for (const syncer::DataTypeStore::Record& record : *records) {
       Entity entity;
-      if (entity.ParseFromString(record.value)) {
-        (IsShownKey(record.id) ? shown_ : known_)[record.id] = std::move(entity);
+      if (!entity.ParseFromString(record.value)) {
+        continue;
+      }
+      if (IsShownKey(record.id)) {
+        shown_[record.id] = std::move(entity);
+        arrived_[record.id] = base::Time::Now();
+      } else {
+        known_[record.id] = std::move(entity);
       }
     }
     store_->ReadAllMetadata(base::BindOnce(&Bridge::OnReadAllMetadata, weak_factory_.GetWeakPtr()));
@@ -552,22 +583,36 @@ class Bridge : public syncer::DataTypeSyncBridge,
       return;
     }
     change_processor()->ModelReadyToSync(std::move(metadata));
+    ready_ = true;
     if (syncer::DeviceInfoSyncService* devices = DevicesOf(profile_observation_.GetSource())) {
       devices_observation_.Observe(devices->GetDeviceInfoTracker());
     }
-    if (!change_processor()->IsTrackingMetadata()) {
-      Hear();
+    if (off()) {
+      ScheduleAutoArchive();
     }
     Changed();
   }
 
   void OnDeviceInfoChange() override { ScheduleAutoArchive(); }
 
-  void Hear() {
-    if (!heard_) {
-      heard_ = true;
-      ScheduleAutoArchive();
+  std::vector<std::string> AccountDevices() {
+    std::vector<std::string> guids;
+    if (syncer::DeviceInfoSyncService* devices = DevicesOf(profile_observation_.GetSource())) {
+      for (const syncer::DeviceInfo* device : devices->GetDeviceInfoTracker()->GetAllDeviceInfo()) {
+        guids.push_back(device->guid());
+      }
     }
+    return guids;
+  }
+
+  base::Time Arrived(const std::string& key) const {
+    auto it = arrived_.find(key);
+    return it != arrived_.end() ? it->second : base::Time();
+  }
+
+  bool Gone(const std::string& device, const std::vector<std::string>& account) const {
+    return sync_spaces::Gone(Arrived(ShownKey(device)), devices_heard_,
+                             std::ranges::contains(account, device));
   }
 
   bool Ours(const std::string& device) {
@@ -576,24 +621,37 @@ class Bridge : public syncer::DataTypeSyncBridge,
            (devices && devices->GetDeviceInfoTracker()->IsRecentLocalCacheGuid(device));
   }
 
-  ShownWrite ShownWriteNow() {
+  ShownWrite ShownWriteNow(bool used) {
+    const std::vector<std::string> account = AccountDevices();
     return WriteShown(
         shown_, change_processor()->TrackedCacheGuid(),
-        [&](const std::string& device) { return Ours(device); }, ShownHere(), base::Time::Now());
+        [&](const std::string& device) { return Ours(device); },
+        [&](const std::string& device) { return Gone(device, account); }, ShownHere(), used,
+        base::Time::Now());
   }
 
-  void WaitToShow() {
-    if (!left_ && !shown_timer_.IsRunning() && !ShownWriteNow().empty()) {
+  void WaitToShow(bool used) {
+    if (left_) {
+      return;
+    }
+    if (shown_timer_.IsRunning()) {
+      renew_ = renew_ || used;
+      return;
+    }
+    renew_ = used;
+    if (!ShownWriteNow(renew_).empty()) {
       shown_timer_.Start(FROM_HERE, kShownSettle,
                          base::BindOnce(&Bridge::Show, base::Unretained(this)));
     }
   }
 
   void Show() {
-    if (!store_ || paused_ || left_ || !change_processor()->IsTrackingMetadata()) {
+    const bool used = std::exchange(renew_, false);
+    if (!store_ || paused_ || left_ || !change_processor()->IsTrackingMetadata() ||
+        Space::All().empty()) {
       return;
     }
-    ShownWrite write = ShownWriteNow();
+    ShownWrite write = ShownWriteNow(used);
     if (write.empty()) {
       return;
     }
@@ -632,13 +690,10 @@ class Bridge : public syncer::DataTypeSyncBridge,
   }
 
   void Look() {
-    if (!store_ || paused_ || !change_processor()->IsTrackingMetadata()) {
+    if (!store_ || paused_ || !change_processor()->IsTrackingMetadata() || Space::All().empty()) {
       return;
     }
-    WaitToShow();
-    if (Space::All().empty()) {
-      return;
-    }
+    WaitToShow(InUse());
     if (restoring_) {
       restoring_ = false;
       const std::map<std::string, Entity> current = Current(known_);
@@ -1003,10 +1058,13 @@ class Bridge : public syncer::DataTypeSyncBridge,
   bool restoring_ = true;
   bool paused_ = false;
   base::OneShotTimer timer_;
+  bool ready_ = false;
   std::map<std::string, Entity> shown_;
+  std::map<std::string, base::Time> arrived_;
+  std::optional<base::Time> devices_heard_;
   base::OneShotTimer shown_timer_;
-  bool heard_ = false;
-  std::string leaving_;
+  bool renew_ = false;
+  std::vector<std::string> leaving_;
   base::OnceClosure left_;
   base::OneShotTimer leaving_timer_;
   base::ScopedObservation<syncer::DeviceInfoTracker, syncer::DeviceInfoTracker::Observer>
@@ -1017,6 +1075,11 @@ class Bridge : public syncer::DataTypeSyncBridge,
 std::map<Profile*, Bridge*>& Bridges() {
   static base::NoDestructor<std::map<Profile*, Bridge*>> bridges;
   return *bridges;
+}
+
+Hearing& AccountHearing() {
+  static base::NoDestructor<Hearing> hearing(base::BindRepeating(&ScheduleAutoArchive));
+  return *hearing;
 }
 
 }
@@ -1040,20 +1103,22 @@ void Changed() {
   }
 }
 
+void Away() {
+  AccountHearing().Away();
+}
+
+void Downloaded(base::Time started, bool spaces, bool devices) {
+  if (spaces) {
+    AccountHearing().Downloaded(started);
+  }
+  if (auto bridge = Bridges().find(StartProfile()); devices && bridge != Bridges().end()) {
+    bridge->second->DevicesHeard(started);
+  }
+}
+
 bool Heard() {
-  static base::NoDestructor<base::OneShotTimer> hearing;
-  static bool waited = false;
   auto bridge = Bridges().find(StartProfile());
-  if (waited || (bridge != Bridges().end() && bridge->second->heard())) {
-    return true;
-  }
-  if (!hearing->IsRunning()) {
-    hearing->Start(FROM_HERE, kHearing, base::BindOnce([] {
-                     waited = true;
-                     ScheduleAutoArchive();
-                   }));
-  }
-  return false;
+  return (bridge != Bridges().end() && bridge->second->off()) || AccountHearing().heard();
 }
 
 std::map<bc_id, base::Time> ShownElsewhere() {

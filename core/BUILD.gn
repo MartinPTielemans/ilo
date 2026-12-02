@@ -1417,6 +1417,7 @@ source_set("browser_core") {
     "//ui/accessibility",
     "//ui/base",
     "//ui/base/clipboard",
+    "//ui/base/idle",
     "//ui/compositor",
     "//ui/content_accelerators",
     "//ui/display",

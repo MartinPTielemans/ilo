@@ -20,6 +20,10 @@ std::unique_ptr<syncer::DataTypeController> Controller(Profile* profile);
 
 void Changed();
 
+void Away();
+
+void Downloaded(base::Time started, bool spaces, bool devices);
+
 bool Heard();
 
 std::map<bc_id, base::Time> ShownElsewhere();

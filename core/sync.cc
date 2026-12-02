@@ -29,8 +29,11 @@
 #include "base/no_destructor.h"
 #include "base/observer_list.h"
 #include "base/path_service.h"
+#include "base/power_monitor/power_monitor.h"
+#include "base/power_monitor/power_observer.h"
 #include "base/scoped_observation.h"
 #include "base/strings/escape.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/system/sys_info.h"
@@ -498,7 +501,8 @@ struct Asked {
 
 class Account : public syncer::SyncServiceObserver,
                 public syncer::ProtocolEventObserver,
-                public SyncRelay::Delegate {
+                public SyncRelay::Delegate,
+                public base::PowerSuspendObserver {
  public:
   static Account& Get() {
     static base::NoDestructor<Account> account;
@@ -571,6 +575,8 @@ class Account : public syncer::SyncServiceObserver,
   GURL SyncUrl() { return Server(); }
 
   void Start() {
+    base::PowerMonitor::GetInstance()->AddPowerSuspendObserver(this);
+    sync_spaces::Away();
     device_name_ = SyncDeviceLabel(std::string());
     base::SysInfo::GetHardwareInfo(base::BindOnce([](base::SysInfo::HardwareInfo info) {
       Get().device_name_ = SyncDeviceLabel(info.model);
@@ -1574,6 +1580,25 @@ class Account : public syncer::SyncServiceObserver,
     } else if (*type == "Commit Response") {
       CountRefused(value);
       commit_request_.reset();
+    } else if (*type == "GetUpdates Response") {
+      Answered(value);
+    }
+  }
+
+  void Answered(const base::DictValue& response) {
+    const base::ListValue* markers =
+        response.FindListByDottedPath("proto.get_updates.new_progress_marker");
+    if (!markers) {
+      return;
+    }
+    for (const base::Value& each : *markers) {
+      const base::DictValue* marker = each.GetIfDict();
+      const std::string* id = marker ? marker->FindString("data_type_id") : nullptr;
+      for (syncer::DataType type : {syncer::ILO_SPACE, syncer::DEVICE_INFO}) {
+        if (id && *id == base::NumberToString(syncer::GetSpecificsFieldNumberFromDataType(type))) {
+          answered_.Put(type);
+        }
+      }
     }
   }
 
@@ -1629,7 +1654,26 @@ class Account : public syncer::SyncServiceObserver,
                                                cycle.commit_result, cycle_refused_);
     trouble_cycles_.Ended(trouble, cycle_refused_, snapshot.sync_start_time(), base::Time::Now());
     cycle_refused_ = sync_trouble::Refused();
+    const bool downloaded =
+        cycle.last_download_updates_result.type() == syncer::SyncerError::Type::kSuccess &&
+        !sync->GetUserSettings()->IsPassphraseRequired();
+    const auto up_to_date = [&](syncer::DataType type) {
+      return downloaded && answered_.Has(type) &&
+             sync->GetDownloadStatusFor(type) ==
+                 syncer::SyncService::DataTypeDownloadStatus::kUpToDate;
+    };
+    sync_spaces::Downloaded(snapshot.sync_start_time(), up_to_date(syncer::ILO_SPACE),
+                            up_to_date(syncer::DEVICE_INFO));
+    answered_.Clear();
     OnStateChanged(sync);
+  }
+
+  void OnResume() override {
+    sync_spaces::Away();
+    if (syncer::SyncService* service = Service()) {
+      service->TriggerRefresh(syncer::SyncService::TriggerRefreshSource::kUnknown,
+                              {syncer::ILO_SPACE, syncer::DEVICE_INFO});
+    }
   }
   void OnSyncShutdown(syncer::SyncService* sync) override {
     setup_.reset();
@@ -1676,6 +1720,7 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void OnRelayOpen() override {
+    sync_spaces::Away();
     relay_open_ = true;
     relay_backoff_ = base::TimeDelta();
     if (request_) {
@@ -2053,6 +2098,7 @@ class Account : public syncer::SyncServiceObserver,
   sync_trouble::Cycles trouble_cycles_;
   sync_trouble::Refused cycle_refused_;
   std::unique_ptr<syncer::ProtocolEvent> commit_request_;
+  syncer::DataTypeSet answered_;
   std::string logged_state_;
 
   base::WeakPtrFactory<Account> weak_factory_{this};
