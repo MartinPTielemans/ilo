@@ -4006,6 +4006,7 @@ impl Shell {
     fn copy_download_path(&mut self, id: u64, cx: &mut Context<Self>) {
         if let Some(path) = (self.downloads.iter())
             .find(|each| each.id == id)
+            .filter(|each| each.state == DownloadState::Done && !each.held && !each.path.is_empty())
             .map(|each| each.path.clone())
         {
             self.copy(&path, "Copied Path", cx);
@@ -5370,20 +5371,46 @@ mod tests {
         let host = Rc::new(Recorder::default());
         let browser = host.clone();
         let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-        shell.update(cx, |shell, cx| {
-            shell.set_downloads(vec![download(DownloadState::Done, false)], cx);
-            shell.download_menu(1, point(px(100.), px(100.)), cx);
-        });
-        cx.run_until_parked();
-        host.take();
-        host.toasts.take();
+        let path = "/Users/someone/Downloads/Café report (最終).pdf";
+        let file = Download {
+            path: path.into(),
+            ..download(DownloadState::Done, false)
+        };
+        let open_menu = |file: &Download, cx: &mut gpui::VisualTestContext| {
+            shell.update(cx, |shell, cx| {
+                shell.set_downloads(vec![file.clone()], cx);
+                shell.download_menu(1, point(px(100.), px(100.)), cx);
+            });
+            cx.run_until_parked();
+            host.toasts.take();
+        };
+        open_menu(&file, cx);
         cx.update(|_, cx| host.choose("Copy Path", cx));
         cx.run_until_parked();
-        assert_eq!(
-            *host.copied.borrow(),
-            ["/Users/someone/Downloads/report.pdf"]
-        );
+        assert_eq!(host.copied.take(), [path]);
         assert_eq!(host.toasts.take(), ["Copied Path"]);
+
+        for changed in [
+            Download {
+                path: "".into(),
+                ..file.clone()
+            },
+            Download {
+                held: true,
+                ..file.clone()
+            },
+            Download {
+                state: DownloadState::Failed,
+                ..file.clone()
+            },
+        ] {
+            open_menu(&file, cx);
+            shell.update(cx, |shell, cx| shell.set_downloads(vec![changed], cx));
+            cx.update(|_, cx| host.choose("Copy Path", cx));
+            cx.run_until_parked();
+            assert!(host.copied.take().is_empty());
+            assert!(host.toasts.take().is_empty());
+        }
     }
 
     #[test]

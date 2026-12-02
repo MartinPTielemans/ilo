@@ -946,6 +946,40 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_menu_key_on_a_finished_download_copies_its_path(cx: &mut TestAppContext) {
+        let (shell, host, cx) = window(Section::Downloads, cx);
+        let path = "/Users/someone/Downloads/Café report (最終).pdf";
+        let file = crate::shell::Download {
+            id: 5,
+            name: "Café report (最終).pdf".into(),
+            url: "https://example.com/report.pdf".into(),
+            path: path.into(),
+            received: 1,
+            total: 1,
+            state: crate::shell::DownloadState::Done,
+            open_when_done: false,
+            held: false,
+            started: 0.,
+            profile: 0,
+            private: false,
+        };
+        shell.update(cx, |shell, cx| shell.set_downloads(vec![file], cx));
+        run(&shell, Command::ViewDownloads, cx);
+        host.take();
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("shift-f10");
+        cx.run_until_parked();
+        let menu = host.menus.borrow().last().cloned().expect("the row's menu");
+        assert!(menu.iter().any(|(title, _)| title.as_ref() == "Copy Path"));
+        host.toasts.take();
+        cx.update(|_, cx| host.choose("Copy Path", cx));
+        cx.run_until_parked();
+        assert_eq!(host.copied.take(), [path]);
+        assert_eq!(host.toasts.take(), ["Copied Path"]);
+    }
+
+    #[gpui::test]
     fn z_in_the_empty_field_undoes_clear_archive(cx: &mut TestAppContext) {
         let (shell, host, cx) = window(Section::Archive, cx);
         archive(&shell, &[7, 8], cx);
