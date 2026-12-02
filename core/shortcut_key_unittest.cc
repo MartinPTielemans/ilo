@@ -20,6 +20,7 @@ constexpr HeldKeys kControlShift = {.shift = true, .control = true};
 constexpr HeldKeys kAltShift = {.shift = true, .alt = true};
 constexpr HeldKeys kControlAltShift = {.shift = true, .control = true, .alt = true};
 constexpr HeldKeys kControlShiftCommand = {.shift = true, .control = true, .meta = true};
+constexpr HeldKeys kShiftCommand = {.shift = true, .meta = true};
 constexpr HeldKeys kOption = {.alt = true};
 constexpr int kBracketKey = 0xDB;
 constexpr int kProcessKey = 0xE5;
@@ -73,6 +74,16 @@ TEST(ShortcutKeyTest, SplitKeysAreHeldAsTheUiHoldsThem) {
     EXPECT_FALSE(SplitKeysHeld({.control = true}, platform));
     EXPECT_FALSE(SplitKeysHeld(kOption, platform));
   }
+}
+
+TEST(ShortcutKeyTest, TabKeysAreHeldAsTheUiHoldsThemOnTheMac) {
+  EXPECT_TRUE(TabKeysHeld(kShiftCommand, KeysPlatform::kMac));
+  EXPECT_TRUE(TabKeysHeld({.shift = true, .alt = true, .meta = true}, KeysPlatform::kMac));
+  EXPECT_FALSE(TabKeysHeld(kControlShiftCommand, KeysPlatform::kMac));
+  EXPECT_FALSE(TabKeysHeld({.meta = true}, KeysPlatform::kMac));
+  EXPECT_FALSE(TabKeysHeld(kControlShift, KeysPlatform::kMac));
+  EXPECT_FALSE(TabKeysHeld(kShiftCommand, KeysPlatform::kWindows));
+  EXPECT_FALSE(TabKeysHeld(kShiftCommand, KeysPlatform::kLinux));
 }
 
 struct TableLayout {
@@ -147,6 +158,29 @@ TEST(ShortcutKeyTest, SplitKeysRunOnTheKeysTheLayoutsTableSays) {
       EXPECT_EQ(ShortcutKeyName("&", windows_key_code, named, kControlShift, true), key)
           << line.name;
       EXPECT_EQ(ShortcutKeyName("&", windows_key_code, named, kAltShift, false), key)
+          << line.name;
+    }
+  }
+}
+
+TEST(ShortcutKeyTest, TabKeysRunWhereTheLayoutsTableRunsTheirSplitKeys) {
+  const std::vector<TableLayout> table = ReadTable();
+  ASSERT_GE(table.size(), 6u);
+  for (const TableLayout& line : table) {
+    const SplitLayout layout(line.keys);
+    for (const auto& [split, place] : line.runs_on) {
+      const std::string key(1, split);
+      for (const auto& [code, base] : line.keys) {
+        const bool runs_here = split != '-' && place != "none" && code == CodeAt(place);
+        EXPECT_EQ(TabKeyName(code, layout) == key, runs_here)
+            << line.name << " " << key << " at " << code;
+      }
+      if (split == '-' || place == "none") {
+        continue;
+      }
+      EXPECT_EQ(ShortcutKeyName("Å", kBracketKey, TabKeyName(CodeAt(place), layout),
+                                kShiftCommand, true),
+                key)
           << line.name;
     }
   }

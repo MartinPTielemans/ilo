@@ -34,6 +34,10 @@ bool SplitKeysHeld(const HeldKeys& held, KeysPlatform platform) {
   return false;
 }
 
+bool TabKeysHeld(const HeldKeys& held, KeysPlatform platform) {
+  return platform == KeysPlatform::kMac && held.meta && held.shift && !held.control;
+}
+
 SplitLayout::SplitLayout(LayoutKeys layout_keys) : keys(std::move(layout_keys)) {
   if (keys.empty()) {
     return;
@@ -72,6 +76,11 @@ std::string SplitKeyName(const std::string& code, const SplitLayout& layout) {
     }
   }
   return std::string();
+}
+
+std::string TabKeyName(const std::string& code, const SplitLayout& layout) {
+  std::string key = SplitKeyName(code, layout);
+  return key == "[" || key == "]" ? key : std::string();
 }
 
 std::string ShortcutKeyName(const std::string& typed,

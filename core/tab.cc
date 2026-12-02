@@ -567,12 +567,12 @@ std::string Tab::KeyName(const input::NativeWebKeyboardEvent& event,
 #else
   constexpr KeysPlatform kPlatform = KeysPlatform::kLinux;
 #endif
+  const std::string code =
+      ui::KeycodeConverter::DomCodeToCodeString(static_cast<ui::DomCode>(event.dom_code));
   const std::string split =
-      SplitKeysHeld(keys, kPlatform)
-          ? SplitKeyName(ui::KeycodeConverter::DomCodeToCodeString(
-                             static_cast<ui::DomCode>(event.dom_code)),
-                         platform::SplitLayoutOf(event))
-          : std::string();
+      SplitKeysHeld(keys, kPlatform) ? SplitKeyName(code, platform::SplitLayoutOf(event))
+      : TabKeysHeld(keys, kPlatform) ? TabKeyName(code, platform::SplitLayoutOf(event))
+                                     : std::string();
   if (split_key) {
     *split_key = !split.empty();
   }

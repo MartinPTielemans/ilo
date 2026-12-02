@@ -1981,6 +1981,7 @@ mod tests {
             let (key, shift) = gpui_macos::layout_key(
                 code,
                 control,
+                false,
                 shift,
                 unshifted.into(),
                 shifted.into(),
@@ -2116,7 +2117,13 @@ mod tests {
         Command::CloseSplitPane,
     ];
 
+    const TAB_COMMANDS: [Command; 2] = [Command::PreviousTab, Command::NextTab];
+
     fn split_commands_run_by(heard: &Keystroke, off_the_mac: bool) -> Vec<Command> {
+        commands_run_by(heard, off_the_mac, &SPLIT_COMMANDS)
+    }
+
+    fn commands_run_by(heard: &Keystroke, off_the_mac: bool, commands: &[Command]) -> Vec<Command> {
         let os = match off_the_mac {
             true => OperatingSystem::Linux,
             false => OperatingSystem::Mac,
@@ -2134,7 +2141,7 @@ mod tests {
             let runs = pressed
                 .iter()
                 .any(|key| same(key) || without_shift(key).is_some_and(|key| same(&key)));
-            if runs && SPLIT_COMMANDS.contains(&command) && !run.contains(&command) {
+            if runs && commands.contains(&command) && !run.contains(&command) {
                 run.push(command);
             }
         }
@@ -2212,6 +2219,15 @@ mod tests {
             };
             assert_eq!(tab(""), Some(Command::PreviousTab));
             assert_eq!(tab("}"), Some(Command::NextTab));
+        }
+    }
+
+    #[test]
+    fn a_pages_tab_keys_as_the_core_names_them_run_before_the_page_on_the_mac() {
+        use crate::bc::{BC_MODIFIER_META, BC_MODIFIER_SHIFT};
+        for (key, command) in ["[", "]"].into_iter().zip(TAB_COMMANDS) {
+            let pressed = pressed_in_page(key, "", BC_MODIFIER_META | BC_MODIFIER_SHIFT, false);
+            assert_eq!(DEFAULTS.command_for(&pressed, true), Some(command), "{key}");
         }
     }
 
@@ -2307,8 +2323,7 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
-    #[test]
-    fn mac_split_keys_run_on_the_keys_the_layouts_table_says() {
+    fn mac_keys_run_on_the_keys_the_layouts_table_says(command: bool, commands: &[Command]) {
         let code = |place| match place {
             '[' => 0x21,
             ']' => 0x1E,
@@ -2327,14 +2342,15 @@ mod tests {
             let by_place = gpui_macos::split_keys_on(base);
             let places = (layout.base.iter().map(|&(place, _)| place)).chain(gpui::SPLIT_KEYS);
             for place in places {
-                let runs: Vec<Command> = (SPLIT_COMMANDS.into_iter().zip(layout.runs_on))
+                let runs: Vec<Command> = (commands.iter().zip(layout.runs_on))
                     .filter(|&(_, on)| on == Some(place))
-                    .map(|(command, _)| command)
+                    .map(|(&command, _)| command)
                     .collect();
                 let typed = base(code(place)).map(String::from).unwrap_or_default();
                 let (key, shift) = gpui_macos::layout_key(
                     code(place),
-                    true,
+                    !command,
+                    command,
                     true,
                     typed,
                     String::new(),
@@ -2342,7 +2358,8 @@ mod tests {
                 );
                 let heard = Keystroke {
                     modifiers: Modifiers {
-                        control: true,
+                        control: !command,
+                        platform: command,
                         shift,
                         ..Default::default()
                     },
@@ -2350,13 +2367,25 @@ mod tests {
                     key_char: None,
                 };
                 assert_eq!(
-                    split_commands_run_by(&heard, false),
+                    commands_run_by(&heard, false, commands),
                     runs,
                     "{} at the US {place} place",
                     layout.name
                 );
             }
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_split_keys_run_on_the_keys_the_layouts_table_says() {
+        mac_keys_run_on_the_keys_the_layouts_table_says(false, &SPLIT_COMMANDS);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_tab_keys_run_on_the_keys_the_layouts_table_says() {
+        mac_keys_run_on_the_keys_the_layouts_table_says(true, &TAB_COMMANDS);
     }
 
     #[cfg(target_os = "windows")]

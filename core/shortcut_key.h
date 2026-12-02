@@ -19,6 +19,7 @@ struct HeldKeys {
 enum class KeysPlatform { kMac, kWindows, kLinux };
 
 bool SplitKeysHeld(const HeldKeys& held, KeysPlatform platform);
+bool TabKeysHeld(const HeldKeys& held, KeysPlatform platform);
 
 using LayoutKeys = base::flat_map<std::string, std::string>;
 
@@ -40,6 +41,7 @@ class SplitLayoutCache {
 };
 
 std::string SplitKeyName(const std::string& code, const SplitLayout& layout);
+std::string TabKeyName(const std::string& code, const SplitLayout& layout);
 
 std::string ShortcutKeyName(const std::string& typed,
                             int windows_key_code,
