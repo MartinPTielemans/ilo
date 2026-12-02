@@ -902,7 +902,7 @@ impl<'a> Walk<'a> {
             next_name = name;
         }
         let outer = self.form;
-        if role == "form" {
+        if role == "form" || role == "search" {
             self.form = node
                 .get("backendDOMNodeId")
                 .and_then(Value::as_i64)
@@ -1259,7 +1259,7 @@ pub fn pressing_risk(
         (None, Some(outline)) => outline.focus.clone(),
         (None, None) => Focus::Unknown,
     };
-    let form = match &focus {
+    let (form, searches) = match &focus {
         Focus::Page => return None,
         Focus::On(control) => {
             let role = control.role.as_str();
@@ -1278,18 +1278,21 @@ pub fn pressing_risk(
                         surely: false,
                     });
                 }
-                (false, _) => control.form,
+                (false, _) => (control.form, role == "searchbox"),
             }
         }
-        Focus::Unknown => None,
+        Focus::Unknown => (None, false),
     };
     let elements = outline.map(|outline| outline.elements.as_slice());
-    let mut elements = elements.unwrap_or_default().iter();
-    match form {
-        Some(form) => (elements.filter(|each| each.form.is_none_or(|each| each == form)))
-            .find_map(asks(false)),
-        None => elements.find_map(asks(false)),
-    }
+    let elements = elements.unwrap_or_default();
+    let own = |each: &Element| form.is_some() && each.form == form;
+    let own_button = elements
+        .iter()
+        .any(|each| own(each) && each.role == "button");
+    let outside = !searches && !own_button;
+    let counts =
+        |each: &&Element| own(each) || (outside && (form.is_none() || each.form.is_none()));
+    elements.iter().filter(counts).find_map(asks(false))
 }
 
 pub const ORDER: &str = "It looks like a payment or an order.";
@@ -2319,6 +2322,72 @@ mod tests {
             }
         }
         assert!(missed.is_empty(), "{}", missed.join("\n"));
+    }
+
+    fn entered(nodes: &mut [Value], field: &str) -> Option<Pressing> {
+        for each in nodes.iter_mut() {
+            let id: i64 = each["nodeId"].as_str().unwrap().parse().unwrap();
+            each["backendDOMNodeId"] = json!(id * 10);
+        }
+        let outline = outline(&tab(), nodes, &mut Refs::default(), None);
+        let field = outline.elements.iter().find(|each| each.name == field);
+        pressing_risk("shop.example", false, Some(&outline), "Enter", field)
+    }
+
+    #[test]
+    fn enter_in_a_search_field_ignores_a_risky_link_elsewhere() {
+        let mut form = [
+            node("1", "RootWebArea", "Shop", &["2", "5"]),
+            node("2", "form", "", &["3", "4"]),
+            node("3", "textbox", "Search", &[]),
+            node("4", "button", "Go", &[]),
+            node("5", "link", "Buy now", &[]),
+        ];
+        assert_eq!(entered(&mut form, "Search"), None);
+        let mut landmark = [
+            node("1", "RootWebArea", "Shop", &["2", "5"]),
+            node("2", "search", "", &["3", "4"]),
+            node("3", "textbox", "Search", &[]),
+            node("4", "button", "Go", &[]),
+            node("5", "link", "Online Purchase", &[]),
+        ];
+        assert_eq!(entered(&mut landmark, "Search"), None);
+        let mut searchbox = [
+            node("1", "RootWebArea", "Shop", &["3", "5"]),
+            node("3", "searchbox", "Search", &[]),
+            node("5", "link", "Order Shipping Supplies", &[]),
+        ];
+        assert_eq!(entered(&mut searchbox, "Search"), None);
+    }
+
+    #[test]
+    fn enter_in_a_checkout_form_asks_as_its_own_order_button() {
+        let mut nodes = [
+            node("1", "RootWebArea", "Checkout", &["2", "5"]),
+            node("2", "form", "", &["3", "4"]),
+            node("3", "textbox", "Address", &[]),
+            node("4", "button", "Place order", &[]),
+            node("5", "link", "Help", &[]),
+        ];
+        let pressing = entered(&mut nodes, "Address").unwrap();
+        assert_eq!(
+            (pressing.why, pressing.control.name.as_str()),
+            (ORDER, "Place order")
+        );
+    }
+
+    #[test]
+    fn enter_in_a_field_without_a_form_asks_as_an_order_button_on_the_page() {
+        let mut nodes = [
+            node("1", "RootWebArea", "Checkout", &["3", "4"]),
+            node("3", "textbox", "Address", &[]),
+            node("4", "button", "Place order", &[]),
+        ];
+        let pressing = entered(&mut nodes, "Address").unwrap();
+        assert_eq!(
+            (pressing.why, pressing.control.name.as_str()),
+            (ORDER, "Place order")
+        );
     }
 
     fn composed(send: &str, rich: bool, contents: Option<&str>) -> (Outline, Element) {
