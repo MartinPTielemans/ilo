@@ -1,16 +1,16 @@
 #include "browser_core/leave_dialog.h"
 
-#include <algorithm>
 #include <utility>
 #include <vector>
 
+#include "base/callback_list.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
-#include "browser_core/script_dialog.h"
 #include "browser_core/tab.h"
 #include "browser_core/window.h"
 #include "build/build_config.h"
+#include "chrome/browser/lifetime/application_lifetime_desktop.h"
 #include "components/javascript_dialogs/app_modal_dialog_controller.h"
 #include "components/javascript_dialogs/app_modal_dialog_manager.h"
 #include "components/javascript_dialogs/app_modal_dialog_queue.h"
@@ -50,6 +50,12 @@ void LeaveDialog::Install() {
       javascript_dialogs::AppModalDialogManager::GetInstance();
   ChromeFactory() = *manager->view_factory();
   manager->SetNativeDialogFactory(base::BindRepeating(&Create));
+  static base::NoDestructor<base::CallbackListSubscription> closes_stopped(
+      chrome::AddClosingAllBrowsersCallback(base::BindRepeating([](bool closing) {
+        if (!closing) {
+          Tab::ClosesStopped();
+        }
+      })));
 }
 
 void LeaveDialog::Withdraw(content::WebContents* contents) {
@@ -66,7 +72,7 @@ void LeaveDialog::Withdraw(content::WebContents* contents) {
     }
   }
   for (const auto& dialog : queued) {
-    if (dialog) {
+    if (dialog && asks(dialog.get())) {
       AskedLate(contents);
       dialog->Invalidate();
     }
@@ -76,16 +82,6 @@ void LeaveDialog::Withdraw(content::WebContents* contents) {
     AskedLate(contents);
     active->Invalidate();
   }
-}
-
-bool LeaveDialog::Asking(content::WebContents* contents) {
-  javascript_dialogs::AppModalDialogQueue* queue =
-      javascript_dialogs::AppModalDialogQueue::GetInstance();
-  const auto asks = [contents](javascript_dialogs::AppModalDialogController* dialog) {
-    return dialog && dialog->web_contents() == contents && dialog->IsValid();
-  };
-  return ScriptDialogs::Running(contents) || asks(queue->active_dialog()) ||
-         std::ranges::any_of(*queue, [&asks](const auto& dialog) { return asks(dialog.get()); });
 }
 
 void LeaveDialog::AskedLate(content::WebContents* contents) {
@@ -101,7 +97,7 @@ LeaveDialog::~LeaveDialog() {
 
 void LeaveDialog::ShowAppModalDialog() {
   content::WebContents* contents = controller_->web_contents();
-  if (controller_->is_before_unload_dialog() &&
+  if (controller_->is_before_unload_dialog() && !controller_->is_reload() &&
       Tab::FromWebContents(contents)->may_ask_after_close()) {
     AskedLate(contents);
     controller_->Invalidate();
@@ -176,10 +172,6 @@ void LeaveDialog::Answered(const PageDialog::Reply& reply) {
 }
 
 void LeaveDialog::Finish(Answer answer, const std::u16string& text, bool suppress) {
-  Tab* tab = Tab::FromWebContents(controller_->web_contents());
-  if (answer == Answer::kAccept && controller_->is_before_unload_dialog() && tab) {
-    tab->LeaveAccepted();
-  }
   switch (answer) {
     case Answer::kAccept:
       controller_->OnAccept(text, suppress);

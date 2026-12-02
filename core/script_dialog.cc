@@ -1,13 +1,11 @@
 #include "browser_core/script_dialog.h"
 
-#include <set>
 #include <utility>
 #include <vector>
 
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/memory/weak_ptr.h"
-#include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "browser_core/page_dialog.h"
 #include "browser_core/tab.h"
@@ -20,15 +18,6 @@
 #include "ui/strings/grit/ui_strings.h"
 
 namespace browser_core {
-
-namespace {
-
-std::set<content::WebContents*>& RunningIn() {
-  static base::NoDestructor<std::set<content::WebContents*>> running;
-  return *running;
-}
-
-}
 
 class ScriptDialog : public javascript_dialogs::TabModalDialogView {
  public:
@@ -105,10 +94,6 @@ void ScriptDialogs::Attach(content::WebContents* contents) {
       contents, std::make_unique<ScriptDialogs>(contents));
 }
 
-bool ScriptDialogs::Running(content::WebContents* contents) {
-  return RunningIn().contains(contents);
-}
-
 void ScriptDialogs::Cancel(content::WebContents* contents) {
   if (auto* manager = javascript_dialogs::TabModalDialogManager::FromWebContents(contents)) {
     manager->CancelDialogs(contents, true);
@@ -117,11 +102,7 @@ void ScriptDialogs::Cancel(content::WebContents* contents) {
 
 ScriptDialogs::ScriptDialogs(content::WebContents* contents) : contents_(contents) {}
 
-ScriptDialogs::~ScriptDialogs() {
-  if (running_) {
-    RunningIn().erase(contents_);
-  }
-}
+ScriptDialogs::~ScriptDialogs() = default;
 
 void ScriptDialogs::Gone(ScriptDialog* dialog) {
   if (dialog_.get() == dialog) {
@@ -143,15 +124,9 @@ base::WeakPtr<javascript_dialogs::TabModalDialogView> ScriptDialogs::CreateNewDi
   return dialog_->GetWeakPtr();
 }
 
-void ScriptDialogs::WillRunDialog() {
-  running_ = true;
-  RunningIn().insert(contents_);
-}
+void ScriptDialogs::WillRunDialog() {}
 
-void ScriptDialogs::DidCloseDialog() {
-  running_ = false;
-  RunningIn().erase(contents_);
-}
+void ScriptDialogs::DidCloseDialog() {}
 
 void ScriptDialogs::SetTabNeedsAttention(bool attention) {
   if (attention) {

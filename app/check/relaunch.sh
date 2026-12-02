@@ -274,7 +274,7 @@ quit
 serve
 asks='data:text/html,<title>asks</title><script>onkeydown = () => { onbeforeunload = e => e.preventDefault(); document.title = "armed" }</script>'
 asked_late() {
-  logged "^browser: \(late leave question from page $asking\|close of page $asking went on with no leave answer\)\$" "$quit_step"
+  logged "^browser: \(late leave question from page $asking\|close of page $asking went on\)\$" "$quit_step"
 }
 went_on_unseen() {
   ! logged "^browser: page $asking dialog Leave " "$quit_step" ||

@@ -19,7 +19,6 @@ class ScriptDialogs : public javascript_dialogs::TabModalDialogManagerDelegate {
  public:
   static void Attach(content::WebContents* contents);
   static void Cancel(content::WebContents* contents);
-  static bool Running(content::WebContents* contents);
 
   explicit ScriptDialogs(content::WebContents* contents);
   ScriptDialogs(const ScriptDialogs&) = delete;
@@ -46,7 +45,6 @@ class ScriptDialogs : public javascript_dialogs::TabModalDialogManagerDelegate {
  private:
   const raw_ptr<content::WebContents> contents_;
   std::unique_ptr<ScriptDialog> dialog_;
-  bool running_ = false;
 };
 
 }

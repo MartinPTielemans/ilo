@@ -67,6 +67,7 @@ class Tab : public content::WebContentsObserver,
   static Tab* Get(bc_id id);
   static content::WebContents* FromId(bc_id id);
   static std::vector<Tab*> All();
+  static void ClosesStopped();
   static void InFieldsMayChange();
   static bool Loaded(bc_id id);
   static GURL PageUrl(content::WebContents* contents);
@@ -123,7 +124,6 @@ class Tab : public content::WebContentsObserver,
   bool Repoint(const GURL& url, const std::u16string& title);
   bool AsksBeforeLeaving() const;
   bool may_ask_after_close() const { return unreturned_close_ != 0; }
-  void LeaveAccepted() { leave_accepted_ = true; }
   content::WebContents* Wake(Window& window);
   void Close();
 
@@ -329,7 +329,6 @@ class Tab : public content::WebContentsObserver,
   bool unloading_ = false;
   int closes_ = 0;
   int unreturned_close_ = 0;
-  bool leave_accepted_ = false;
   std::optional<PagesToForget> forgetting_;
   UserLoad user_load_;
   std::string name_;
