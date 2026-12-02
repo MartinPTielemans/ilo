@@ -1,5 +1,7 @@
 #include "browser_core/archive_rule.h"
 
+#include <algorithm>
+
 namespace browser_core::archive_rule {
 
 std::optional<base::TimeDelta> FromPref(double seconds, base::TimeDelta fallback) {
@@ -21,6 +23,13 @@ std::optional<base::TimeDelta> InSpace(bool agent, std::optional<base::TimeDelta
     return std::nullopt;
   }
   return after;
+}
+
+std::optional<base::TimeDelta> ShownElsewhere(bool shown, std::optional<base::TimeDelta> after) {
+  if (!shown || !after) {
+    return after;
+  }
+  return std::max(*after, kShownElsewhereFor);
 }
 
 }

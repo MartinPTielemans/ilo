@@ -19,6 +19,7 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/uuid.h"
+#include "browser_core/auto_archive.h"
 #include "browser_core/checked.h"
 #include "browser_core/favorites.h"
 #include "browser_core/handed.h"
@@ -27,6 +28,7 @@
 #include "browser_core/space_default.h"
 #include "browser_core/space.h"
 #include "browser_core/sync_other_tabs.h"
+#include "browser_core/sync_shown_by.h"
 #include "browser_core/sync_spaces.pb.h"
 #include "browser_core/sync_spaces_handed.h"
 #include "browser_core/sync_spaces_index.h"
@@ -37,6 +39,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_observer.h"
 #include "chrome/browser/sync/data_type_store_service_factory.h"
+#include "chrome/browser/sync/device_info_sync_service_factory.h"
 #include "chrome/common/channel_info.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
 #include "components/sync/base/data_type.h"
@@ -55,6 +58,10 @@
 #include "components/sync/protocol/entity_data.h"
 #include "components/sync/protocol/unique_position.pb.h"
 #include "components/sync/service/data_type_controller.h"
+#include "components/sync_device_info/device_info.h"
+#include "components/sync_device_info/device_info_sync_service.h"
+#include "components/sync_device_info/device_info_tracker.h"
+#include "components/sync_device_info/local_device_info_provider.h"
 #include "ui/base/page_transition_types.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
@@ -144,7 +151,29 @@ int64_t SeenHere(bc_id row, const Tab& tab) {
   return (Window::Showing(row) ? base::Time::Now() : tab.last_seen()).ToTimeT();
 }
 
-std::map<std::string, Entity> Current(const std::map<std::string, Entity>& known) {
+std::string ThisDevice(Profile* profile) {
+  syncer::DeviceInfoSyncService* devices =
+      profile ? DeviceInfoSyncServiceFactory::GetForProfile(profile) : nullptr;
+  const syncer::DeviceInfo* here =
+      devices ? devices->GetLocalDeviceInfoProvider()->GetLocalDeviceInfo() : nullptr;
+  return here ? here->guid() : std::string();
+}
+
+std::vector<std::string> AccountDevices(Profile* profile) {
+  std::vector<std::string> guids;
+  syncer::DeviceInfoSyncService* devices =
+      profile ? DeviceInfoSyncServiceFactory::GetForProfile(profile) : nullptr;
+  if (devices) {
+    for (const syncer::DeviceInfo* device : devices->GetDeviceInfoTracker()->GetAllDeviceInfo()) {
+      guids.push_back(device->guid());
+    }
+  }
+  return guids;
+}
+
+std::map<std::string, Entity> Current(const std::map<std::string, Entity>& known,
+                                      const std::string& here,
+                                      const std::vector<std::string>& account) {
   std::map<std::string, Entity> all;
   for (Space* space : Space::All()) {
     if (!Synced(space)) {
@@ -228,9 +257,15 @@ std::map<std::string, Entity> Current(const std::map<std::string, Entity>& known
       each.set_name(tab->name());
       each.set_title(tab->Title());
       each.set_icon(tab->icon());
-      const int64_t here = SeenHere(row, *tab);
+      const int64_t seen = SeenHere(row, *tab);
       const bool sent = was != known.end() && was->second.has_seen();
-      each.set_seen(sent && here < was->second.seen() + kSeenStep ? was->second.seen() : here);
+      each.set_seen(sent && seen < was->second.seen() + kSeenStep ? was->second.seen() : seen);
+      const std::string shown_by =
+          ShownBy(Window::Showing(row) != nullptr, here,
+                  was != known.end() ? was->second.shown_by() : std::string(), account);
+      if (!shown_by.empty()) {
+        each.set_shown_by(shown_by);
+      }
     }
     for (const auto& [tab, mark] : handed::All()) {
       if (mark.home == space->id() && mark.node.id.is_valid()) {
@@ -275,6 +310,16 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
   }
 
   bool paused() const { return paused_; }
+
+  bool ShownByAnother(const std::string& key) const {
+    auto it = known_.find(key);
+    if (it == known_.end() || it->second.shown_by().empty()) {
+      return false;
+    }
+    Profile* profile = profile_observation_.GetSource();
+    return sync_spaces::ShownElsewhere(it->second.shown_by(), ThisDevice(profile),
+                                       AccountDevices(profile));
+  }
 
   std::unique_ptr<syncer::MetadataChangeList> CreateMetadataChangeList() override {
     return std::make_unique<syncer::InMemoryMetadataChangeList>();
@@ -446,9 +491,12 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     if (!store_ || paused_ || !change_processor()->IsTrackingMetadata() || Space::All().empty()) {
       return;
     }
+    Profile* profile = profile_observation_.GetSource();
+    const std::string here = ThisDevice(profile);
+    const std::vector<std::string> account = AccountDevices(profile);
     if (restoring_) {
       restoring_ = false;
-      const std::map<std::string, Entity> current = Current(known_);
+      const std::map<std::string, Entity> current = Current(known_, here, account);
       std::vector<Entity> missed;
       for (const auto& [key, entity] : known_) {
         if (!current.contains(key)) {
@@ -457,7 +505,7 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
       }
       Apply(std::move(missed), {});
     }
-    std::map<std::string, Entity> current = Current(known_);
+    std::map<std::string, Entity> current = Current(known_, here, account);
     std::unique_ptr<syncer::DataTypeStore::WriteBatch> batch = store_->CreateWriteBatch();
     std::map<std::string, std::string> pages;
     size_t sent = 0;
@@ -560,6 +608,7 @@ class Bridge : public syncer::DataTypeSyncBridge, public ProfileObserver {
     }
     MakeTodayFolders();
     RefreshOtherTabs();
+    ScheduleAutoArchive();
   }
 
   void MakeTodayFolders() {
@@ -836,6 +885,15 @@ void Changed() {
   for (const auto& [profile, bridge] : Bridges()) {
     bridge->Changed();
   }
+}
+
+bool ShownElsewhere(const Space& space, bc_id row) {
+  const Space::Node* node = space.NodeOf(row);
+  if (!node || !node->id.is_valid() || !Synced(&space)) {
+    return false;
+  }
+  auto bridge = Bridges().find(ProfileFor(space.profile()));
+  return bridge != Bridges().end() && bridge->second->ShownByAnother(TodayKey(node->id));
 }
 
 bool NeedsUpdate() {

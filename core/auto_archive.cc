@@ -20,6 +20,7 @@
 #include "browser_core/host.h"
 #include "browser_core/session.h"
 #include "browser_core/space.h"
+#include "browser_core/sync_spaces.h"
 #include "browser_core/tab.h"
 #include "browser_core/window.h"
 #include "chrome/browser/browser_process.h"
@@ -123,7 +124,8 @@ void ForEachUnseen(base::FunctionRef<void(bc_id, Tab*, std::optional<base::TimeD
     for (bc_id id : std::vector<bc_id>(space->today())) {
       Tab* tab = Tab::Get(id);
       if (tab && !Window::Showing(id)) {
-        each(id, tab, after);
+        each(id, tab,
+             archive_rule::ShownElsewhere(sync_spaces::ShownElsewhere(*space, id), after));
       }
     }
   }
