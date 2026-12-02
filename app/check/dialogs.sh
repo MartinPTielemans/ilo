@@ -838,8 +838,144 @@ since $aged | grep -q "browser: tab $asking without its page\$" ||
   fail "the idle check kept the page out of sight that asked with its alert"
 expect "^browser: page $asking unloaded 1\$" "the row of the tab let go didn't show it without its page"
 send move $page_point
-exec 3>&-
-quit
+
+printf '%s' '<!doctype html><title>asks</title><script>
+onkeydown = e => { onbeforeunload = ev => ev.preventDefault(); document.title = "armed " + e.key }
+</script>' > "$out/site/asks.html"
+printf '%s' '<!doctype html><title>asks</title><script>
+onkeydown = e => {
+  onbeforeunload = ev => {
+    for (const end = performance.now() + 2000; performance.now() < end;) {}
+    ev.preventDefault()
+  }
+  document.title = "armed " + e.key
+}
+</script>' > "$out/site/asks-slowly.html"
+arm() {
+  send click $page_point
+  send key "$2"
+  expect "^browser: title $1 armed $2\$" "the page didn't ask to be asked before it's left ($3)"
+}
+fixed=
+! engine_has ../core/tab.cc ../core/leave_dialog.cc || fixed=1
+open_from_bar "${site}asks.html"
+one=$tab
+arm "$one" u "to reload"
+send key r cmd
+expect "^browser: page $one dialog Leave Reload site?\$" "reloading the page that asks before it's left didn't ask first"
+expect '^browser: dialog settled$' "Reload site? didn't settle"
+send key escape
+expect "^browser: page $one dialog answered cancel\$" "Esc didn't stay on the page it would reload"
+arm "$one" v "after Reload site?"
+slow_note=" This engine is from before #4131's late question, so a page whose handler runs past the close's timeout went unchecked."
+if [ -n "$fixed" ]; then
+  open_from_bar "${site}asks-slowly.html"
+  slow=$tab
+  arm "$slow" u "with a slow handler"
+  send key w cmd
+  closing=$step
+  expect "^browser: close of page $slow went on\$" \
+    "⌘W on the page whose handler runs 2 s didn't go on without it after Chromium's 500 ms (#4131)"
+  expect "^browser: late leave question from page $slow\$" \
+    "the slow page's question, asked after its close went on, wasn't dropped (#4131)"
+  expect "^browser: tab $slow closed\$" "the slow page's tab didn't close"
+  none_since "^browser: page $slow dialog " "$closing" ||
+    fail "the slow page's question showed after its close had gone on (#4131): $(since "$closing" | grep "^browser: page $slow dialog " | tr '\n' ' ')"
+  slow_note=" A page whose handler runs past the close's 500 ms closes, and the question it asks then never shows (#4131)."
+fi
+quit_asking() {
+  post key q cmd
+  expect "^browser: dialog shown Quit $product?\$" "⌘Q didn't ask before quitting$1"
+  expect '^browser: dialog settled$' "the dialog asking to quit didn't settle$1"
+  post key return
+  quit_step=$step
+}
+went_on() {
+  since "$quit_step" | grep -q "^browser: close of page $1 went on\$"
+}
+not_late() {
+  ! since "$quit_step" | grep -q "^browser: late leave question from page $1\$" || went_on "$1" ||
+    fail "page $1's question at the quit was dropped as a late one, though its close hadn't gone on (#4131)"
+}
+reasked=
+leave_all() {
+  answered=$(since "$quit_step" | grep -c '^browser: dialog settled$' || true)
+  for _ in $(seq 300); do
+    kill -0 "$pid" 2>/dev/null || break
+    if [ -n "${1:-}" ]; then
+      not_late "$1"
+      ! since "$quit_step" | grep -q "^browser: page $1 dialog Leave " || reasked=1
+    fi
+    settled=$(since "$quit_step" | grep -c '^browser: dialog settled$' || true)
+    if [ "$settled" -gt "$answered" ]; then
+      post key return
+      answered=$settled
+    fi
+    sleep 0.1
+  done
+  exec 3>&-
+  exited
+}
+asks_by() {
+  wait_begins
+  for _ in $(seq 100); do
+    since "$quit_step" | grep -q "^browser: page $1 dialog Leave " && return 0
+    not_late "$1"
+    went_on "$1" && return 1
+    kill -0 "$pid" 2>/dev/null || {
+      ran_out "^browser: page $1 dialog Leave " "$quit_step" exited
+      fail "the app exited: $2"
+    }
+    sleep 0.1
+  done
+  ran_out "^browser: page $1 dialog Leave " "$quit_step"
+  fail "$2"
+}
+if [ -z "$fixed" ]; then
+  reasked_note=" This engine is from before #4131's close generations, so a page that left at a quit another stopped wasn't asked again here."
+  quit_asking ""
+  leave_all
+else
+  reasked_note=" With two pages asking at a quit, one came only after its close had gone on, so a page that left at a quit another stopped wasn't asked again here."
+  open_from_bar "${site}asks.html"
+  two=$tab
+  arm "$two" u "beside the one to reload"
+  quit_asking ""
+  leaving=
+  wait_begins
+  for _ in $(seq 100); do
+    leaving=$(since "$quit_step" | grep -e "^browser: page $one dialog Leave " -e "^browser: page $two dialog Leave " |
+      head -1 | cut -d' ' -f3)
+    [ -z "$leaving" ] || break
+    not_late "$one"
+    not_late "$two"
+    if went_on "$one" || went_on "$two" || ! kill -0 "$pid" 2>/dev/null; then
+      break
+    fi
+    sleep 0.1
+  done
+  [ -n "$leaving" ] || went_on "$one" || went_on "$two" || fail "the quit asked neither page that asks before it's left"
+  staying=$one
+  [ "$leaving" != "$one" ] || staying=$two
+  if [ -n "$leaving" ] && expect '^browser: dialog settled$' "the first page's question at the quit didn't settle" &&
+    post key return &&
+    expect "^browser: close of page $leaving went on\$" "↩ on page $leaving's question didn't let its close go on" &&
+    asks_by "$staying" "the quit didn't ask its second page"; then
+    expect '^browser: dialog settled$' "the second page's question at the quit didn't settle"
+    send key escape
+    expect "^browser: page $staying dialog answered cancel\$" "Esc didn't answer the second page's question"
+    expect "^browser: close kept by page $staying\$" "Esc on page $staying's question didn't stop the quit"
+    quit_asking ", after a quit one page left and another stopped"
+    leave_all "$leaving"
+    if [ -n "$reasked" ]; then
+      reasked_note=" With two pages asking at a quit, the one that left asked again at the next quit, after the other stopped the first."
+    elif ! went_on "$leaving"; then
+      fail "page $leaving, which left at a quit page $staying stopped, didn't ask again at the next quit"
+    fi
+  else
+    leave_all
+  fi
+fi
 echo "ok: a page's alert, confirm and prompt ask over its card, answer with ↩ and Esc, and an alert"
 echo "  comes back with its tab. In a split view it covers its own pane and rests there as the page"
 echo "  beside takes a click or ⌃⇧2, the keys, Japanese input and a resize; a click on the resting"
@@ -852,6 +988,7 @@ echo "  and hides 20 times, between the command bar and a tab's menu, with no pa
 echo "  closed from its row by its − or a middle-click, and a Favorite by its tile's Close Tab, while"
 echo "  its page's alert is up, unloads, and ilo goes on. A page out of sight whose alert waits for its"
 echo "  tab is let go by the idle check after 2 hours unseen, and ilo goes on (#3549)."
+echo "  A reload asks Reload site?, and Esc stays.$slow_note$reasked_note"
 [ -z "$covered" ] || echo "  Under another app's window in front of ilo's ($covered), the" \
   "link target and the hover card show under it, and the link target over ilo's window once it's" \
   "gone. Windows: $out/link-target-covered-ilo.png, $out/link-target-covered-away.png," \

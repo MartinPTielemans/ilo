@@ -63,7 +63,7 @@ void LeaveDialog::Withdraw(content::WebContents* contents) {
       javascript_dialogs::AppModalDialogQueue::GetInstance();
   const auto asks = [contents](javascript_dialogs::AppModalDialogController* dialog) {
     return dialog && dialog->web_contents() == contents && dialog->is_before_unload_dialog() &&
-           dialog->IsValid();
+           !dialog->is_reload() && dialog->IsValid();
   };
   std::vector<base::WeakPtr<javascript_dialogs::AppModalDialogController>> queued;
   for (const auto& dialog : *queue) {
@@ -78,7 +78,8 @@ void LeaveDialog::Withdraw(content::WebContents* contents) {
     }
   }
   javascript_dialogs::AppModalDialogController* active = queue->active_dialog();
-  if (asks(active) && !static_cast<LeaveDialog*>(active->view())->AnswerPosted()) {
+  if (asks(active) &&
+      !(active->view() && static_cast<LeaveDialog*>(active->view())->AnswerPosted())) {
     AskedLate(contents);
     active->Invalidate();
   }

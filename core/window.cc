@@ -3280,6 +3280,12 @@ void Window::OnTabStripModelChanged(TabStripModel* tab_strip_model,
                                     const TabStripModelChange& change,
                                     const TabStripSelectionChange& selection) {
   if (change.type() == TabStripModelChange::kRemoved) {
+    for (const TabStripModelChange::RemovedTab& removed : change.GetRemove()->contents) {
+      Tab* tab = Tab::FromWebContents(removed.contents);
+      if (tab && removed.remove_reason == TabRemovedReason::kInsertedIntoOtherTabStrip) {
+        tab->CloseEnded();
+      }
+    }
     const Space* own = own_space_ ? Space::FromId(space_) : nullptr;
     if ((closing_ && !(own && (own->little() || own->blank()))) ||
         browser_shutdown::IsTryingToQuit()) {

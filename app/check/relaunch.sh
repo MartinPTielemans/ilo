@@ -296,6 +296,30 @@ in_time() {
   ran_out "$1" "$step"
   fail "$2"
 }
+quit_asking() {
+  post key q cmd
+  expect "^browser: dialog shown Quit $product?\$" "$1"
+  expect '^browser: dialog settled$' "the dialog asking to quit didn't settle${2:-}"
+  post key return
+  quit_step=$step
+}
+keeps_close=
+! engine_has ../core/tab.cc ../core/leave_dialog.cc || keeps_close=1
+stays() {
+  post key escape
+  in_time "^browser: page $asking dialog answered cancel\$" "Esc didn't answer the page's question at the quit" || return 1
+  [ -z "$keeps_close" ] ||
+    in_time "^browser: close kept by page $asking\$" "Esc answered the page's question, but the quit went on"
+}
+asks_again() {
+  open_from_bar "${site}welcome.html"
+  kept=$tab
+  kept_today=$(today)
+  quit_asking "⌘Q didn't ask before quitting, after a quit the page stopped" ", after a quit the page stopped"
+  in_time "^browser: page $asking dialog Leave " "the second quit didn't ask the page that asks before it's left" &&
+    in_time '^browser: dialog settled$' "the page's question at the second quit didn't settle" &&
+    post key return
+}
 saved_before_stopped=$out/relaunch-before-stopped.json
 cp "$saved" "$saved_before_stopped"
 late_quits=0
@@ -307,44 +331,21 @@ while :; do
   send click $page_point
   send key u
   expect "^browser: title $asking armed\$" "the page didn't ask to be asked before it's left"
-  post key q cmd
-  expect "^browser: dialog shown Quit $product?\$" "⌘Q didn't ask before quitting"
-  expect '^browser: dialog settled$' "the dialog asking to quit didn't settle"
-  post key return
-  quit_step=$step
+  quit_asking "⌘Q didn't ask before quitting"
   if in_time "^browser: page $asking dialog Leave " "the quit didn't ask the page that asks before it's left" &&
-    in_time '^browser: dialog settled$' "the page's question at the quit didn't settle"; then
-    post key escape
-    in_time "^browser: page $asking dialog answered cancel\$" "Esc didn't answer the page's question at the quit" &&
-      in_time "^browser: close kept by page $asking\$" "Esc answered the page's question, but the quit went on" &&
-      break
+    in_time '^browser: dialog settled$' "the page's question at the quit didn't settle" &&
+    stays && asks_again; then
+    exited
+    break
   fi
   exited
   went_on_unseen
   late_quits=$((late_quits + 1))
   [ "$late_quits" -lt 3 ] ||
-    fail "the page's question came after the quit had gone on in 3 launches running, so none checked a quit it stopped (#4131)"
+    fail "the page's question came after the quit had gone on in 3 launches running, so none checked both a quit it stopped and the quit after it (#4131)"
   cp "$saved_before_stopped" "$saved"
   stopped_log=$out/relaunch-stopped-after-late-$late_quits.log
 done
-open_from_bar "${site}welcome.html"
-kept=$tab
-kept_today=$(today)
-post key q cmd
-expect "^browser: dialog shown Quit $product?\$" "⌘Q didn't ask before quitting, after a quit the page stopped"
-expect '^browser: dialog settled$' "the dialog asking to quit didn't settle, after a quit the page stopped"
-post key return
-quit_step=$step
-if in_time "^browser: page $asking dialog Leave " "the second quit didn't ask the page that asks before it's left" &&
-  in_time '^browser: dialog settled$' "the page's question at the second quit didn't settle"; then
-  post key return
-else
-  late_quits=$((late_quits + 1))
-  second_late=1
-fi
-exec 3>&-
-exited
-[ -z "${second_late:-}" ] || went_on_unseen
 launch_logged "$out/relaunch-after-stopped.log"
 await '^browser: restored in ' || fail "the relaunch after a quit the page stopped didn't restore the Spaces"
 await "^browser: page [0-9]* back [01] forward [01] loading [01] ${site}welcome.html\$" ||

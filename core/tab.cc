@@ -59,6 +59,7 @@
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/desktop_browser_window_capabilities.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/recently_audible_helper.h"
@@ -1421,7 +1422,7 @@ void Tab::DidFinishNavigation(content::NavigationHandle* navigation) {
   }
   user_load_.Finished(navigation->GetNavigationId(), navigation->HasCommitted());
   if (navigation->HasCommitted() && !navigation->IsSameDocument()) {
-    unreturned_close_ = 0;
+    CloseEnded();
     net_error_ = navigation->IsErrorPage() ? navigation->GetNetErrorCode() : 0;
     if (net_error_) {
       LOG(ERROR) << "browser: tab " << id_ << " error " << net_error_;
@@ -2176,6 +2177,7 @@ void Tab::CaptureChanged(content::WebContents* contents) {
 void Tab::BeforeUnloadFired(bool proceed) {
   if (!proceed) {
     LOG(ERROR) << "browser: close kept by page " << id_;
+    CloseEnded();
     Window::ClosingKept(id_);
     return;
   }
@@ -2185,14 +2187,18 @@ void Tab::BeforeUnloadFired(bool proceed) {
 }
 
 void Tab::AwaitHandlers() {
+  content::RenderFrameHost* main = web_contents()->GetPrimaryMainFrame();
   std::vector<content::RenderFrameHost*> roots;
-  web_contents()->GetPrimaryMainFrame()->ForEachRenderFrameHost(
-      [&roots](content::RenderFrameHost* frame) {
-        content::RenderFrameHost* parent = frame->GetParent();
-        if (!parent || parent->GetProcess() != frame->GetProcess()) {
-          roots.push_back(frame);
-        }
-      });
+  main->ForEachRenderFrameHostWithAction([main, &roots](content::RenderFrameHost* frame) {
+    if (&frame->GetPage() != &main->GetPage()) {
+      return content::RenderFrameHost::FrameIterationAction::kSkipChildren;
+    }
+    content::RenderFrameHost* parent = frame->GetParent();
+    if (!parent || parent->GetRenderWidgetHost() != frame->GetRenderWidgetHost()) {
+      roots.push_back(frame);
+    }
+    return content::RenderFrameHost::FrameIterationAction::kContinue;
+  });
   unreturned_close_ = ++closes_;
   const base::RepeatingClosure returned = base::BarrierClosure(
       roots.size(),
@@ -2214,7 +2220,12 @@ void Tab::HandlersReturned(int close) {
 
 void Tab::ClosesStopped() {
   for (Tab* tab : All()) {
-    tab->unreturned_close_ = 0;
+    content::WebContents* contents = tab->web_contents();
+    tabs::TabInterface* in = contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
+    BrowserWindowInterface* browser = in ? in->GetBrowserWindowInterface() : nullptr;
+    if (!browser || !browser->capabilities()->IsAttemptingToCloseBrowser()) {
+      tab->CloseEnded();
+    }
   }
 }
 
@@ -2227,7 +2238,7 @@ void Tab::WebContentsDestroyed() {
   infobar_observation_.Reset();
   media_observer_.reset();
   audible_subscription_ = {};
-  unreturned_close_ = 0;
+  CloseEnded();
   if (unloading_) {
     system_page_.reset();
     Observe(nullptr);

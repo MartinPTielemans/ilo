@@ -124,6 +124,7 @@ class Tab : public content::WebContentsObserver,
   bool Repoint(const GURL& url, const std::u16string& title);
   bool AsksBeforeLeaving() const;
   bool may_ask_after_close() const { return unreturned_close_ != 0; }
+  void CloseEnded() { unreturned_close_ = 0; }
   content::WebContents* Wake(Window& window);
   void Close();
 
