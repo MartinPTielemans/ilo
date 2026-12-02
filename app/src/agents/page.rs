@@ -27,6 +27,7 @@ const INTERACTIVE: &[&str] = &[
     "Date",
     "DateTime",
     "InputTime",
+    "ColorWell",
 ];
 const SCROLLS: &[&str] = &[
     "Iframe",
@@ -1443,7 +1444,7 @@ mod tests {
     }
 
     #[test]
-    fn date_and_time_fields_get_refs_and_a_colour_field_still_has_none() {
+    fn date_time_and_colour_fields_get_refs() {
         let mut nodes = vec![
             node("1", "RootWebArea", "Form", &["2", "3", "4", "5", "6"]),
             node("2", "Date", "Day", &[]),
@@ -1463,12 +1464,12 @@ mod tests {
             "- Date \"Day\" [e1] (empty)\n",
             "- InputTime \"Start\" [e2]\n",
             "- DateTime \"Meeting\" [e3]\n",
-            "- ColorWell \"Tint\" (filled)\n",
+            "- ColorWell \"Tint\" [e4] (filled)\n",
             "- image \"Logo\"",
         ] {
             assert!(outline.contains(line), "{line} in {outline}");
         }
-        assert!(!outline.contains("[e4]"), "{outline}");
+        assert!(!outline.contains("[e5]"), "{outline}");
     }
 
     #[test]

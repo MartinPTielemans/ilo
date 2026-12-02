@@ -537,6 +537,7 @@ EOF
     state=$1
     asked "an agent's click on a select" click "$(its combobox List)"
     asked "Space on the select the click focused" press_key "{\"tab\":$asks_tab,\"key\":\"Space\"}"
+    asked "an agent's click on a colour field" click "$(its ColorWell Tint)"
     asked "the page's showPicker of a select" click "$(its button "Show list")" picker
     asked "the page's showPicker of a date field" click "$(its button "Show day")" day
     asked "the page's showPicker of a colour field" click "$(its button "Show tint")" tint
