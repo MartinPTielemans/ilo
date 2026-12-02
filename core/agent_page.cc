@@ -93,6 +93,9 @@ constexpr char kExtensionCovers[] =
 constexpr char kExtensionKeyboard[] =
     "An extension's control has the keyboard in this tab, and agents can't act on an "
     "extension's controls. Click the page outside it first, or ask the user.";
+constexpr char kKeyboardMoved[] =
+    "The page moved the keyboard away from the field, so typing stopped there. Take a new "
+    "snapshot.";
 constexpr base::TimeDelta kRest = base::Seconds(30);
 constexpr base::TimeDelta kDownloadStart = base::Seconds(5);
 
@@ -244,13 +247,16 @@ bool IsPassword(const base::DictValue& node) {
   return KindOf(AttributeOf(node, "type"), AttributeOf(node, "autocomplete")).password;
 }
 
+bool IsInput(const base::DictValue& node) {
+  const std::string* name = node.FindString("nodeName");
+  return name && base::EqualsCaseInsensitiveASCII(*name, "input");
+}
+
 bool FocusesASegment(const base::DictValue& node) {
   static constexpr std::string_view kSegmented[] = {"date", "datetime-local", "month", "week",
                                                     "time"};
-  const std::string* name = node.FindString("nodeName");
   const std::string type = base::ToLowerASCII(AttributeOf(node, "type").value_or(""));
-  return name && base::EqualsCaseInsensitiveASCII(*name, "input") &&
-         std::ranges::contains(kSegmented, std::string_view(type));
+  return IsInput(node) && std::ranges::contains(kSegmented, std::string_view(type));
 }
 
 bool FromExtension(const base::ListValue& nodes) {
@@ -1544,20 +1550,30 @@ void AgentPage::Focus(int64_t element, bool submit) {
                page->Fail("The element can't take typing. Take a new snapshot.");
                return;
              }
-             if (page->KeysInExtension()) {
-               page->RefuseExtension(kExtensionKeyboard);
-               return;
-             }
-             page->CheckFocused(element, submit);
+             page->CheckField(element,
+                              base::BindOnce(&AgentPage::FieldFocused, page, element, submit));
            },
            weak_factory_.GetWeakPtr(), element, submit),
        SlotOfElement(element));
 }
 
-void AgentPage::CheckFocused(int64_t element, bool submit) {
+void AgentPage::FieldFocused(int64_t element, bool submit, const base::DictValue& field) {
+  if (!job_) {
+    return;
+  }
+  if (FocusesASegment(field)) {
+    TypeDate(element, submit);
+    return;
+  }
+  HasKeyboard(element, base::BindOnce(&AgentPage::TypeText, weak_factory_.GetWeakPtr(),
+                                      FieldKeys(job_->text, IsInput(field)), submit));
+}
+
+void AgentPage::CheckField(int64_t element,
+                           base::OnceCallback<void(const base::DictValue&)> then) {
   Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
        base::BindOnce(
-           [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
+           [](base::WeakPtr<AgentPage> page, base::OnceCallback<void(const base::DictValue&)> then,
               const base::DictValue* described) {
              if (!page) {
                return;
@@ -1571,40 +1587,47 @@ void AgentPage::CheckFocused(int64_t element, bool submit) {
                page->FailPassword();
                return;
              }
-             if (FocusesASegment(*node)) {
-               page->StartTyping(element, submit);
-               return;
-             }
-             page->Send(
-                 "Accessibility.getPartialAXTree",
-                 base::DictValue()
-                     .Set("backendNodeId", NodeOfElement(element))
-                     .Set("fetchRelatives", false),
-                 base::BindOnce(
-                     [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
-                        const base::DictValue* tree) {
-                       if (!page) {
-                         return;
-                       }
-                       const base::ListValue* nodes = tree ? tree->FindList("nodes") : nullptr;
-                       const base::DictValue* field =
-                           nodes && !nodes->empty() ? nodes->front().GetIfDict() : nullptr;
-                       if (!field || !Has(*field, "focused") || FromExtension(*nodes)) {
-                         page->Fail(
-                             "The page moved the keyboard away from the field, so nothing was "
-                             "typed. Take a new snapshot.");
-                         return;
-                       }
-                       page->StartTyping(element, submit);
-                     },
-                     page, element, submit),
-                 SlotOfElement(element));
+             std::move(then).Run(*node);
            },
-           weak_factory_.GetWeakPtr(), element, submit),
+           weak_factory_.GetWeakPtr(), std::move(then)),
        SlotOfElement(element));
 }
 
-void AgentPage::StartTyping(int64_t element, bool submit) {
+void AgentPage::HasKeyboard(int64_t focused, base::OnceClosure then) {
+  Send("Accessibility.getPartialAXTree",
+       base::DictValue().Set("backendNodeId", NodeOfElement(focused)).Set("fetchRelatives", false),
+       base::BindOnce(
+           [](base::WeakPtr<AgentPage> page, base::OnceClosure then, const base::DictValue* tree) {
+             if (!page) {
+               return;
+             }
+             const base::ListValue* nodes = tree ? tree->FindList("nodes") : nullptr;
+             if (nodes && FromExtension(*nodes)) {
+               page->RefuseExtension(kExtensionKeyboard);
+               return;
+             }
+             const base::DictValue* node =
+                 nodes && !nodes->empty() ? nodes->front().GetIfDict() : nullptr;
+             if (!node || !Has(*node, "focused")) {
+               page->Fail(kKeyboardMoved);
+               return;
+             }
+             if (page->KeysInExtension()) {
+               page->RefuseExtension(kExtensionKeyboard);
+               return;
+             }
+             std::move(then).Run();
+           },
+           weak_factory_.GetWeakPtr(), std::move(then)),
+       SlotOfElement(focused));
+}
+
+void AgentPage::TypeText(std::vector<base::DictValue> keys, bool submit) {
+  SelectAll();
+  SendKeys(std::move(keys), base::BindOnce(&AgentPage::Typed, weak_factory_.GetWeakPtr(), submit));
+}
+
+void AgentPage::SelectAll() {
   const base::DictValue select = base::DictValue()
                                      .Set("key", "a")
                                      .Set("code", "KeyA")
@@ -1616,116 +1639,119 @@ void AgentPage::StartTyping(int64_t element, bool submit) {
            .Set("commands", base::ListValue().Append("selectAll")),
        base::DoNothing());
   Send("Input.dispatchKeyEvent", select.Clone().Set("type", "keyUp"), base::DoNothing());
-  TypeInto(element, submit);
 }
 
-void AgentPage::TypeInto(int64_t element, bool submit) {
-  std::u16string text = base::UTF8ToUTF16(job_->text);
-  base::ReplaceSubstringsAfterOffset(&text, 0, u"\r\n", u"\n");
-  std::ranges::replace(text, u'\r', u'\n');
-  if (text.find(u'\n') == std::u16string::npos) {
-    if (IsDateValueForm(job_->text)) {
-      TypeDate(element, submit);
-      return;
-    }
-    TypeKeys(std::move(text), submit);
+void AgentPage::SendKeys(std::vector<base::DictValue> keys, base::OnceClosure then) {
+  if (keys.empty()) {
+    std::move(then).Run();
     return;
   }
-  Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
+  base::DictValue last = std::move(keys.back());
+  keys.pop_back();
+  for (base::DictValue& key : keys) {
+    Send("Input.dispatchKeyEvent", std::move(key), base::DoNothing());
+  }
+  Send("Input.dispatchKeyEvent", std::move(last),
        base::BindOnce(
-           [](base::WeakPtr<AgentPage> page, std::u16string text, bool submit,
-              const base::DictValue* described) {
+           [](base::WeakPtr<AgentPage> page, base::OnceClosure then, const base::DictValue* typed) {
              if (!page) {
                return;
              }
-             const std::string* name =
-                 described ? described->FindStringByDottedPath("node.nodeName") : nullptr;
-             if (name && base::EqualsCaseInsensitiveASCII(*name, "input")) {
-               std::erase(text, u'\n');
+             if (!typed) {
+               page->Fail("The page didn't take the text.");
+               return;
              }
-             page->TypeKeys(std::move(text), submit);
+             std::move(then).Run();
            },
-           weak_factory_.GetWeakPtr(), std::move(text), submit),
-       SlotOfElement(element));
+           weak_factory_.GetWeakPtr(), std::move(then)));
+}
+
+void AgentPage::Typed(bool submit) {
+  if (submit) {
+    PressKey("Enter", base::BindOnce(&AgentPage::Settle, weak_factory_.GetWeakPtr()));
+  } else {
+    Settle();
+  }
 }
 
 void AgentPage::TypeDate(int64_t element, bool submit) {
-  const int slot = SlotOfElement(element);
   Send("DOM.describeNode",
        base::DictValue()
            .Set("backendNodeId", NodeOfElement(element))
            .Set("depth", 8)
            .Set("pierce", true),
        base::BindOnce(
-           [](base::WeakPtr<AgentPage> page, int slot, std::string text, bool submit,
+           [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
               const base::DictValue* described) {
-             if (!page) {
+             if (!page || !page->job_) {
                return;
              }
              const base::DictValue* node = described ? described->FindDict("node") : nullptr;
-             const std::string* name = node ? node->FindString("nodeName") : nullptr;
-             std::string type;
+             if (!node) {
+               page->Fail("The element isn't on the page any more. Take a new snapshot.");
+               return;
+             }
+             if (IsPassword(*node)) {
+               page->FailPassword();
+               return;
+             }
+             auto segments = std::make_unique<Segments>();
+             segments->field = element;
+             segments->submit = submit;
              std::vector<std::string> names;
-             std::vector<int> segments;
-             if (name && base::EqualsCaseInsensitiveASCII(*name, "input")) {
-               const auto attribute = [](const base::DictValue& each, std::string_view wanted) {
-                 return CdpAttribute(each, wanted).value_or(std::string());
-               };
-               type = base::ToLowerASCII(attribute(*node, "type"));
-               std::vector<const base::DictValue*> steps = {node};
-               while (!steps.empty()) {
-                 const base::DictValue* each = steps.back();
-                 steps.pop_back();
-                 const std::string pseudo = attribute(*each, "pseudo");
-                 const std::optional<int> id = each->FindInt("backendNodeId");
-                 if (pseudo.starts_with("-webkit-datetime-edit-") && pseudo.ends_with("-field") &&
-                     id) {
-                   names.push_back(pseudo);
-                   segments.push_back(*id);
-                 }
-                 std::vector<const base::DictValue*> inside;
-                 for (const char* key : {"shadowRoots", "children"}) {
-                   if (const base::ListValue* list = each->FindList(key)) {
-                     for (const base::Value& child : *list) {
-                       if (const base::DictValue* dict = child.GetIfDict()) {
-                         inside.push_back(dict);
-                       }
+             std::vector<const base::DictValue*> steps = {node};
+             while (!steps.empty()) {
+               const base::DictValue* each = steps.back();
+               steps.pop_back();
+               const std::string pseudo = CdpAttribute(*each, "pseudo").value_or(std::string());
+               const std::optional<int> id = each->FindInt("backendNodeId");
+               if (pseudo.starts_with("-webkit-datetime-edit-") && pseudo.ends_with("-field") &&
+                   id) {
+                 names.push_back(pseudo);
+                 segments->ids.push_back(ElementId(SlotOfElement(element), *id));
+               }
+               std::vector<const base::DictValue*> inside;
+               for (const char* key : {"shadowRoots", "children"}) {
+                 if (const base::ListValue* list = each->FindList(key)) {
+                   for (const base::Value& child : *list) {
+                     if (const base::DictValue* dict = child.GetIfDict()) {
+                       inside.push_back(dict);
                      }
                    }
                  }
-                 steps.insert(steps.end(), inside.rbegin(), inside.rend());
                }
+               steps.insert(steps.end(), inside.rbegin(), inside.rend());
              }
-             std::optional<std::vector<std::vector<base::DictValue>>> keys =
-                 DateFieldKeys(type, text, names);
-             if (!keys) {
-               page->TypeKeys(base::UTF8ToUTF16(text), submit);
+             const std::string& text = page->job_->text;
+             if (segments->ids.empty()) {
+               page->HasKeyboard(element, base::BindOnce(&AgentPage::TypeText, page,
+                                                         FieldKeys(text, true), submit));
                return;
              }
-             page->TypeSegments(slot, std::move(segments), std::move(*keys), 0, submit);
+             std::optional<std::vector<std::vector<base::DictValue>>> keys = DateFieldKeys(
+                 base::ToLowerASCII(AttributeOf(*node, "type").value_or(std::string())), text,
+                 names);
+             if (keys) {
+               segments->keys = std::move(*keys);
+             } else {
+               segments->ids.resize(1);
+               segments->keys.push_back(FieldKeys(text, true));
+             }
+             page->TypeSegments(std::move(segments));
            },
-           weak_factory_.GetWeakPtr(), slot, job_->text, submit),
-       slot);
+           weak_factory_.GetWeakPtr(), element, submit),
+       SlotOfElement(element));
 }
 
-void AgentPage::TypeSegments(int slot,
-                             std::vector<int> segments,
-                             std::vector<std::vector<base::DictValue>> keys,
-                             size_t next,
-                             bool submit) {
-  if (next == segments.size()) {
-    if (submit) {
-      PressKey("Enter", base::BindOnce(&AgentPage::Settle, weak_factory_.GetWeakPtr()));
-    } else {
-      Settle();
-    }
+void AgentPage::TypeSegments(std::unique_ptr<Segments> segments) {
+  if (segments->next == segments->ids.size()) {
+    Typed(segments->submit);
     return;
   }
-  const int segment = segments[next];
-  Send("DOM.focus", base::DictValue().Set("backendNodeId", segment),
+  const int64_t segment = segments->ids[segments->next];
+  Send("DOM.focus", base::DictValue().Set("backendNodeId", NodeOfElement(segment)),
        base::BindOnce(
-           [](base::WeakPtr<AgentPage> page, int slot, std::vector<int> segments,
-              std::vector<std::vector<base::DictValue>> keys, size_t next, bool submit,
+           [](base::WeakPtr<AgentPage> page, std::unique_ptr<Segments> segments,
               const base::DictValue* focused) {
              if (!page) {
                return;
@@ -1734,72 +1760,32 @@ void AgentPage::TypeSegments(int slot,
                page->Fail("The page didn't take the text.");
                return;
              }
-             std::vector<base::DictValue> typing = std::move(keys[next]);
-             base::DictValue last = std::move(typing.back());
-             typing.pop_back();
-             for (base::DictValue& key : typing) {
-               page->Send("Input.dispatchKeyEvent", std::move(key), base::DoNothing());
-             }
-             page->Send("Input.dispatchKeyEvent", std::move(last),
-                        base::BindOnce(
-                            [](base::WeakPtr<AgentPage> page, int slot, std::vector<int> segments,
-                               std::vector<std::vector<base::DictValue>> keys, size_t next,
-                               bool submit, const base::DictValue* typed) {
-                              if (!page) {
-                                return;
-                              }
-                              if (!typed) {
-                                page->Fail("The page didn't take the text.");
-                                return;
-                              }
-                              page->TypeSegments(slot, std::move(segments), std::move(keys),
-                                                 next + 1, submit);
-                            },
-                            page, slot, std::move(segments), std::move(keys), next, submit));
+             const int64_t field = segments->field;
+             page->CheckField(
+                 field, base::BindOnce(&AgentPage::SegmentFocused, page, std::move(segments)));
            },
-           weak_factory_.GetWeakPtr(), slot, std::move(segments), std::move(keys), next, submit),
-       slot);
+           weak_factory_.GetWeakPtr(), std::move(segments)),
+       SlotOfElement(segment));
 }
 
-void AgentPage::TypeKeys(std::u16string text, bool submit) {
-  auto typed = base::BindOnce(
-      [](base::WeakPtr<AgentPage> page, bool submit, const base::DictValue* typed) {
-        if (!page) {
-          return;
-        }
-        if (!typed) {
-          page->Fail("The page didn't take the text.");
-          return;
-        }
-        if (submit) {
-          page->PressKey("Enter", base::BindOnce(&AgentPage::Settle, page));
-        } else {
-          page->Settle();
-        }
-      },
-      weak_factory_.GetWeakPtr(), submit);
-  if (text.empty()) {
-    const base::DictValue key = base::DictValue()
-                                    .Set("key", "Delete")
-                                    .Set("code", "Delete")
-                                    .Set("windowsVirtualKeyCode", 46);
-    Send("Input.dispatchKeyEvent", key.Clone().Set("type", "rawKeyDown"), base::DoNothing());
-    Send("Input.dispatchKeyEvent", key.Clone().Set("type", "keyUp"), std::move(typed));
+void AgentPage::SegmentFocused(std::unique_ptr<Segments> segments, const base::DictValue& field) {
+  if (!FocusesASegment(field)) {
+    Fail(kKeyboardMoved);
     return;
   }
-  std::vector<base::DictValue> keys = TypingKeys(text);
-  if (keys.empty()) {
-    const base::DictValue none;
-    std::move(typed).Run(&none);
-    return;
+  const int64_t segment = segments->ids[segments->next];
+  HasKeyboard(segment, base::BindOnce(&AgentPage::TypeSegment, weak_factory_.GetWeakPtr(),
+                                      std::move(segments)));
+}
+
+void AgentPage::TypeSegment(std::unique_ptr<Segments> segments) {
+  if (segments->next == 0) {
+    SelectAll();
   }
-  for (size_t each = 0; each < keys.size(); ++each) {
-    if (each + 1 < keys.size()) {
-      Send("Input.dispatchKeyEvent", std::move(keys[each]), base::DoNothing());
-    } else {
-      Send("Input.dispatchKeyEvent", std::move(keys[each]), std::move(typed));
-    }
-  }
+  std::vector<base::DictValue> keys = std::move(segments->keys[segments->next]);
+  ++segments->next;
+  SendKeys(std::move(keys), base::BindOnce(&AgentPage::TypeSegments, weak_factory_.GetWeakPtr(),
+                                           std::move(segments)));
 }
 
 void AgentPage::PressKey(const std::string& name, base::OnceClosure then) {
@@ -2186,6 +2172,9 @@ void AgentPage::Rest() {
 
 AgentPage::Withholding::Withholding() = default;
 AgentPage::Withholding::~Withholding() = default;
+
+AgentPage::Segments::Segments() = default;
+AgentPage::Segments::~Segments() = default;
 
 void AgentPage::WithheldBoxes(Hatched hatched,
                               base::OnceCallback<void(std::optional<Boxes>)> then) {

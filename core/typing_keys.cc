@@ -1,10 +1,10 @@
 #include "browser_core/typing_keys.h"
 
 #include <algorithm>
-#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <set>
+#include <string>
 #include <utility>
 
 #include "base/strings/strcat.h"
@@ -138,10 +138,22 @@ std::optional<Parts> ValueParts(std::string_view type, std::string_view text) {
 
 }
 
-bool IsDateValueForm(std::string_view text) {
-  return std::ranges::any_of(
-      std::initializer_list<std::string_view>{"date", "time", "datetime-local", "month", "week"},
-      [text](std::string_view type) { return ValueParts(type, text).has_value(); });
+std::vector<base::DictValue> FieldKeys(std::string_view text, bool one_line) {
+  std::u16string typed = base::UTF8ToUTF16(text);
+  base::ReplaceSubstringsAfterOffset(&typed, 0, u"\r\n", u"\n");
+  std::ranges::replace(typed, u'\r', u'\n');
+  if (one_line) {
+    std::erase(typed, u'\n');
+  }
+  if (!typed.empty()) {
+    return TypingKeys(typed);
+  }
+  const base::DictValue key =
+      base::DictValue().Set("key", "Delete").Set("code", "Delete").Set("windowsVirtualKeyCode", 46);
+  std::vector<base::DictValue> keys;
+  keys.push_back(key.Clone().Set("type", "rawKeyDown"));
+  keys.push_back(key.Clone().Set("type", "keyUp"));
+  return keys;
 }
 
 std::optional<std::vector<std::vector<base::DictValue>>> DateFieldKeys(

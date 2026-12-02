@@ -12,7 +12,7 @@ namespace browser_core {
 
 std::vector<base::DictValue> TypingKeys(const std::u16string& text);
 
-bool IsDateValueForm(std::string_view text);
+std::vector<base::DictValue> FieldKeys(std::string_view text, bool one_line);
 
 std::optional<std::vector<std::vector<base::DictValue>>> DateFieldKeys(
     std::string_view type,

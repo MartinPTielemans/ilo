@@ -1847,8 +1847,16 @@ open(sys.argv[1], "wb").write(base64.b64decode(content["data"]))' "$out/agent-ty
 
   printf '%s' '<script src="painted.js"></script>
 <label>Day <input id=day type=date></label>
+<label>Handed day <input id=handed type=date></label>
+<label>Turned day <input id=turned type=date></label>
+<label>Pin <input id=pin type=password></label>
 <script>
 day.oninput = () => document.title = "dated " + day.value;
+handed.onfocus = () => pin.focus();
+turned.addEventListener("focusin", () => turned.type = "password");
+for (const field of [pin, turned]) {
+  field.oninput = () => document.title = "typed into " + field.id;
+}
 painted(() => document.title = "date");
 </script>' > "$out/site/date.html"
   call navigate "{\"tab\":$agent_tab,\"url\":\"localhost:$port/date.html\"}" > /dev/null
@@ -1869,6 +1877,19 @@ painted(() => document.title = "date");
     *'- Date "Day" [e'*'] (holds "2026-11-25")'*) ;;
     *) fail "the date field's line after the agent's typing didn't hold 2026-11-25: $typed" ;;
   esac
+  for each in "Handed day:The page moved the keyboard away:secret123" \
+    "Turned day:Password fields are off limits:2026-11-25"; do
+    name=${each%%:*}
+    rest=${each#*:}
+    field=$(ref_of Date "$name")
+    [ -n "$field" ] || fail "the outline had no ref for the $name field: $outline"
+    refused=$(call type "{\"tab\":$agent_tab,\"ref\":\"$field\",\"text\":\"${rest#*:}\"}")
+    printf '%s\n' "$refused" >> "$out/mcp-date.txt"
+    case "$refused" in
+      "error: ${rest%%:*}"*) ;;
+      *) fail "typing into the $name field answered: $refused" ;;
+    esac
+  done
 
   printf '%s' '<script src="painted.js"></script>
 <div role=combobox aria-label=Wrapped aria-haspopup=listbox aria-expanded=false aria-owns=wrapped-list>
