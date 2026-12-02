@@ -391,6 +391,15 @@ PICTURE
     fail "the hand-off that ended as its page moved on isn't in the activity log"
   got=$(second_answer | answered 2)
   case "$got" in "The user handed tab $own_tab back."*) ;; *) fail "hand_off answered: $got" ;; esac
+  if [ "$(grep "^browser: task page $own_tab \(watched\|back\)\$" "$log" | tail -1)" = "browser: task page $own_tab watched" ]; then
+    backs=$(grep -c "^browser: task page $own_tab back\$" "$log" || true)
+    thumbs=$(grep -c '^browser: task page in its thumbnail$' "$log" || true)
+    send click $(row 0)
+    await_more "^browser: task page $own_tab back\$" "$backs" ||
+      fail "a click on the card of the task whose handed page is watched didn't go back to its conversation"
+    await_more '^browser: task page in its thumbnail$' "$thumbs" ||
+      fail "the handed page didn't go back into its thumbnail after the card's click"
+  fi
   send click $(row 0)
   expect '^browser: task area [0-9]* closed$' "a click on the card whose conversation shows didn't put it away"
   exec 6>&-
@@ -541,6 +550,8 @@ EOF
     asked "Space on the select the click focused" press_key "{\"tab\":$asks_tab,\"key\":\"Space\"}"
     asked "an agent's click on a colour field" click "$(its ColorWell Tint)" tint "tint clicked *"
     case "$got" in "error: "* | *"can't be set by a click"*) ;; *) missed "$state: the colour field's click didn't say it stays shut: $got" ;; esac
+    asked "Space on the colour field the click focused" press_key "{\"tab\":$asks_tab,\"key\":\"Space\"}"
+    asked "Enter on the colour field" press_key "{\"tab\":$asks_tab,\"key\":\"Enter\"}"
     asked "an agent's click on a date field" click "$(its Date Day)" day "day clicked *"
     case "$got" in "error: "* | *"doesn't open a calendar"*) ;; *) missed "$state: the date field's click didn't say it stays shut: $got" ;; esac
     asked "the page's showPicker of a select" click "$(its button "Show list")" picker
@@ -608,7 +619,7 @@ VIEW
       }
       page_view
       pressed=$(grep -c "^browser: agent page pressed in $asks_tab\$" "$log" || true)
-      send click $(in_page 50 70)
+      send click $(in_page 85 90)
       if await_more "^browser: agent page pressed in $asks_tab\$" "$pressed"; then
         send state
         if [ "$focus" = RenderWidgetHostViewCocoa ]; then
@@ -647,7 +658,7 @@ VIEW
       tries=$((tries + 1))
       post click $(in_page 61 10)
       if on_screen 1 && at_rest; then
-        post click $(in_page 50 70)
+        post click $(in_page 85 90)
         on_screen 0 || fail "the colour picker the user's click opened stayed on screen: $(others)"
       else
         missed "the user's own click on the colour field of their tab opened no picker"
@@ -656,7 +667,7 @@ VIEW
       heard=$(grep -c "^browser: title $user_tab share AbortError " "$log" || true)
       post click $(in_page 37 10)
       if on_screen 1 && at_rest; then
-        post click $(in_page 50 70)
+        post click $(in_page 85 90)
         on_screen 0 || fail "the share sheet the user's click opened stayed on screen: $(others)"
         await_more "^browser: title $user_tab share AbortError " "$heard" ||
           missed "the user's tab never heard that its share was put away"
