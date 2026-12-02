@@ -1114,6 +1114,26 @@ fn swatches_widen_their_submenu() {
     assert_eq!(with.size.width - plain.size.width, px(super::SWATCH + GAP));
 }
 
+#[test]
+fn swatches_share_the_icons_column() {
+    let mut entries = tab_menu();
+    entries[7].title = "a reading list with a long name".into();
+    entries[6].icon = Some("icons/globe.svg");
+    let icons = level_of(
+        &lay_out(&entries, at(100., 100.), area(), &width_of),
+        Some(5),
+    );
+    entries[7].swatch = Some(Swatch {
+        from: 0x4f94ff,
+        to: 0xff7a3c,
+    });
+    let mixed = level_of(
+        &lay_out(&entries, at(100., 100.), area(), &width_of),
+        Some(5),
+    );
+    assert_eq!(mixed.size.width, icons.size.width);
+}
+
 #[gpui::test]
 fn voiceover_reads_the_menu_and_follows_the_keys(cx: &mut TestAppContext) {
     use gpui::accesskit::{HasPopup, NodeId, Role, Toggled, TreeUpdate};

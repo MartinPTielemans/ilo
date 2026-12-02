@@ -327,6 +327,7 @@ pub(crate) struct Level {
     bounds: Bounds<Pixels>,
     tops: Vec<f32>,
     checks: bool,
+    icons: bool,
     scroll: Option<Scroll>,
 }
 
@@ -479,18 +480,22 @@ fn panel_width(
         .iter()
         .any(|&at| entries.iter().any(|each| each.parent == Some(at)));
     let lead = if checks { CHECK + GAP } else { 0. };
-    let swatches = items.iter().any(|&at| entries[at].swatch.is_some());
+    let icons = has_icons(entries, items);
+    let swatches = !icons && items.iter().any(|&at| entries[at].swatch.is_some());
     let lead = lead + if swatches { SWATCH + GAP } else { 0. };
     let pages = items.iter().any(|&at| entries[at].page);
     let lead = lead + if pages { FAVICON + GAP } else { 0. };
-    let icons = (items.iter()).any(|&at| {
-        entries[at].icon.is_some() || entries[at].mark.is_some() || entries[at].maker_mark.is_some()
-    });
     let lead = lead + if icons { ICON + GAP } else { 0. };
     let chevron = if submenus { GAP + CHEVRON } else { 0. };
     let out = items.iter().any(|&at| entries[at].out);
     let chevron = chevron + if out { GAP + OUT_ARROW } else { 0. };
     (2. * (PADDING + ROW_X) + lead + widest + chevron).clamp(MIN_WIDTH, MAX_WIDTH)
+}
+
+fn has_icons(entries: &[MenuEntry], items: &[usize]) -> bool {
+    (items.iter()).any(|&at| {
+        entries[at].icon.is_some() || entries[at].mark.is_some() || entries[at].maker_mark.is_some()
+    })
 }
 
 fn alternate_of(entries: &[MenuEntry], item: usize) -> Option<usize> {
@@ -636,12 +641,14 @@ fn lay_out_wide(
             }
         };
         let bounds = Bounds::new(origin, gpui::size(px(size.0), px(size.1)));
+        let icons = has_icons(entries, &items);
         levels.push(Level {
             parent,
             items,
             bounds,
             tops,
             checks,
+            icons,
             scroll,
         });
     }
@@ -2421,9 +2428,13 @@ impl ContextMenu {
                 )
             })
         });
-        let swatch = entry
-            .swatch
-            .map(|swatch| swatch.dot(rgb(palette.fill >> 8)));
+        let swatch = entry.swatch.map(|swatch| {
+            let dot = swatch.dot(rgb(palette.fill >> 8));
+            match lay.icons {
+                true => (div().w(px(ICON)).flex_none().flex().justify_center()).child(dot),
+                false => dot,
+            }
+        });
         let favicon = entry.page.then(|| match entry.favicon.clone() {
             Some(favicon) => img(favicon)
                 .size(px(FAVICON))
