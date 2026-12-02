@@ -1,0 +1,5 @@
+module browser_core.mojom;
+
+interface ExtensionTracking {
+  Track(bool tracked);
+};

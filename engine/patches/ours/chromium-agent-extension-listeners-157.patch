@@ -1,23 +1,29 @@
-Keeps an agent's input from an extension's listeners (#2355): while Blink handles an input event
-that came through DevTools' Input domain, as the core's agent's clicks and keys do, it calls no
-listener an extension's content script added, for that event or the events it causes as it's
-handled, focus and click among them. The extension still hears the user's input, in an agent's
-tab at a handoff too. Needs chromium-agent-extension-nodes.patch, for the extension's world.
+Keeps an agent's input from an extension's listeners (#2355, #4348): while Blink handles an input
+event that came through DevTools' Input domain, as the core's agent's clicks and keys do, it calls
+no listener an extension added, for that event or the events it causes as it's handled, focus and
+click among them: none its content script added, in the extension's world, and none whose function,
+or whose object's handleEvent, comes from a script it put in the page's own world, in a frame that
+tracks extension scripts, as an agent's tabs do (chromium-agent-extension-tracking.patch). The
+extension still hears the user's input, in an agent's tab at a handoff too. Needs
+chromium-agent-extension-nodes.patch, for the extension's world.
 
 --- a/third_party/blink/renderer/core/dom/events/event_target.cc
 +++ b/third_party/blink/renderer/core/dom/events/event_target.cc
-@@ -37,6 +37,10 @@
+@@ -37,6 +37,13 @@
  #include "base/format_macros.h"
  #include "base/memory/raw_ptr_exclusion.h"
  #include "base/time/time.h"
 +// browser_core: for an agent's input.
 +#include "third_party/blink/public/common/input/web_input_event.h"
++#include "third_party/blink/renderer/core/ad_tracker/extension_script_tracker.h"
++#include "third_party/blink/renderer/core/frame/local_frame.h"
++#include "v8/include/v8-function.h"
 +#include "third_party/blink/renderer/core/events/current_input_event.h"
 +#include "third_party/blink/renderer/platform/bindings/dom_wrapper_world.h"
  #include "third_party/blink/renderer/bindings/core/v8/js_based_event_listener.h"
  #include "third_party/blink/renderer/bindings/core/v8/js_event_listener.h"
  #include "third_party/blink/renderer/bindings/core/v8/to_v8_traits.h"
-@@ -1017,6 +1021,13 @@
+@@ -1017,6 +1024,51 @@
    return GetDispatchEventResult(event);
  }
  
@@ -28,22 +34,58 @@ tab at a handoff too. Needs chromium-agent-extension-nodes.patch, for the extens
 +  return input && (input->GetModifiers() & WebInputEvent::kFromDebugger);
 +}
 +
++// browser_core: whether `listener` is an extension's: added by its content
++// script, in the extension's own world, or a function, or an object's
++// handleEvent, from a script it put in the page's world, in a frame that tracks
++// extension scripts, as an agent's tabs do.
++static bool IsExtensionListener(EventListener* listener,
++                                ExecutionContext* context,
++                                EventTarget& target) {
++  auto* js_listener = DynamicTo<JSBasedEventListener>(listener);
++  if (!js_listener) {
++    return false;
++  }
++  if (js_listener->GetWorldForInspector().IsExtensionWorld(
++          context->GetAgentClusterID())) {
++    return true;
++  }
++  auto* window = DynamicTo<LocalDOMWindow>(context);
++  LocalFrame* frame = window ? window->GetFrame() : nullptr;
++  ExtensionScriptTracker* tracker =
++      frame ? frame->GetExtensionScriptTracker() : nullptr;
++  v8::Isolate* isolate = context->GetIsolate();
++  if (!tracker || !isolate || isolate->IsExecutionTerminating()) {
++    return false;
++  }
++  v8::HandleScope handle_scope(isolate);
++  v8::Local<v8::Value> callback = js_listener->GetEffectiveFunction(target);
++  while (!callback.IsEmpty() && callback->IsFunction()) {
++    v8::Local<v8::Function> function = callback.As<v8::Function>();
++    v8::Local<v8::Value> bound = function->GetBoundFunction();
++    if (bound->IsFunction()) {
++      callback = bound;
++      continue;
++    }
++    int script_id = function->ScriptId();
++    return script_id > 0 && tracker->IsMarkedScript(V8ScriptId(script_id));
++  }
++  return false;
++}
++
  // Fire event listeners, creates a copy of EventListenerVector on being called.
  bool EventTarget::FireEventListeners(Event& event,
                                       EventTargetData* d,
-@@ -1080,6 +1091,17 @@
+@@ -1080,6 +1132,15 @@
      }
  
      EventListener* listener = registered_listener->Callback();
 +    // browser_core: an agent's input, which comes through DevTools' Input
-+    // domain, reaches no listener an extension's content script added, as an
-+    // agent may not act on an extension's controls (//browser_core/
-+    // agent_page.cc). Events the input causes as it's handled, focus and click
-+    // among them, are its too. The extension still hears the user's.
-+    if (FromDebuggerInput() && listener->IsJSBasedEventListener() &&
-+        To<JSBasedEventListener>(listener)
-+            ->GetWorldForInspector()
-+            .IsExtensionWorld(context->GetAgentClusterID())) {
++    // domain, reaches no extension's listener, as an agent may not act on an
++    // extension's controls (//browser_core/agent_page.cc). Events the input
++    // causes as it's handled, focus and click among them, are its too. The
++    // extension still hears the user's.
++    if (FromDebuggerInput() &&
++        IsExtensionListener(listener, context, *this)) {
 +      continue;
 +    }
      // The listener will be retained by Member<EventListener> in the

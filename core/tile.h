@@ -10,7 +10,9 @@ bool Show(bc_id tab, void* view, const gfx::Rect& frame, double corner_radius, b
 
 void End(bc_id tab);
 
-void TakenByWindow(bc_id tab);
+bool TakenByWindow(bc_id tab);
+
+void PlacedByWindow(bc_id tab);
 
 void EndTile(bc_id tab);
 

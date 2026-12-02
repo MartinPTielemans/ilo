@@ -1,0 +1,258 @@
+Tracks the scripts extensions run in an agent's tabs (#4348), so what an extension does in the
+page's own world counts as the extension's (chromium-agent-extension-nodes.patch,
+chromium-agent-extension-listeners.patch). Blink's ExtensionScriptTracker follows them from their
+injection, extension URLs and the scripts they start, in a frame whose script injection policy asks
+for it, which Chrome sets only on its default search engine's pages.
+
+- The policy for a committing frame comes from ContentBrowserClient::GetScriptInjectionPolicyForFrame,
+  which by default asks GetScriptInjectionPolicy, as before. The core returns kNavigationProtection
+  in an agent's tabs (//browser_core/main_delegate.cc).
+- A tab given to or taken from an agent keeps its page, so the core's renderer agent
+  (//browser_core/extension_tracking_agent.h) starts or stops tracking through
+  WebLocalFrame::SetExtensionScriptTracking, and the core flushes the tab's back/forward cache. A
+  page given to an agent knows only the extension scripts that run after it's given.
+- IsExtensionScriptOnTop asks only the top frame of the synchronous stack, with no async fallback,
+  so a page's own callback is the page's even when an extension's work started it, and a script
+  compiled under one, by eval or new Function, is the page's too.
+- AnyTracks says whether any frame on the main thread tracks, so a check made for every new node
+  costs a page with none a static load.
+
+--- a/content/public/browser/content_browser_client.h
++++ b/content/public/browser/content_browser_client.h
+@@ -1140,6 +1140,13 @@
+       BrowserContext* browser_context,
+       const GURL& url);
+ 
++  // browser_core: the script injection policy for the page `frame` commits,
++  // whose outermost page is at `url`. The core decides it per tab, and turns
++  // extension script tracking on in an agent's (//browser_core/main_delegate.cc).
++  virtual blink::mojom::ScriptInjectionPolicy GetScriptInjectionPolicyForFrame(
++      RenderFrameHost* frame,
++      const GURL& url);
++
+   // Allows the embedder to implement policy for whether an SCT auditing report
+   // should be sent.
+   virtual bool CanSendSCTAuditingReport(BrowserContext* browser_context);
+--- a/content/public/browser/content_browser_client.cc
++++ b/content/public/browser/content_browser_client.cc
+@@ -709,6 +709,12 @@
+   return blink::mojom::ScriptInjectionPolicy::kNone;
+ }
+ 
++blink::mojom::ScriptInjectionPolicy
++ContentBrowserClient::GetScriptInjectionPolicyForFrame(RenderFrameHost* frame,
++                                                       const GURL& url) {
++  return GetScriptInjectionPolicy(frame->GetBrowserContext(), url);
++}
++
+ bool ContentBrowserClient::CanSendSCTAuditingReport(
+     BrowserContext* browser_context) {
+   return false;
+--- a/content/browser/renderer_host/render_frame_host_impl.cc
++++ b/content/browser/renderer_host/render_frame_host_impl.cc
+@@ -17469,8 +17469,8 @@
+       IsOutermostMainFrame() ? navigation_request->GetURL()
+                              : GetOutermostMainFrame()->GetLastCommittedURL();
+   commit_params->script_injection_policy =
+-      GetContentClient()->browser()->GetScriptInjectionPolicy(
+-          GetSiteInstance()->GetBrowserContext(), url_to_check);
++      GetContentClient()->browser()->GetScriptInjectionPolicyForFrame(
++          this, url_to_check);
+ 
+   commit_params->commit_sent = base::TimeTicks::Now();
+   {
+--- a/third_party/blink/renderer/core/ad_tracker/extension_script_tracker.h
++++ b/third_party/blink/renderer/core/ad_tracker/extension_script_tracker.h
+@@ -39,12 +39,26 @@
+       StackType stack_type = StackType::kTopOnly,
+       MonkeyPatchableApi ignore_monkey_patch = MonkeyPatchableApi::kNone);
+ 
++  // browser_core: whether the top frame of the synchronous JavaScript stack is
++  // an extension script's, with no async fallback, so what a page's callback
++  // does is the page's even after an extension started it
++  // (//browser_core/agent_page.cc).
++  bool IsExtensionScriptOnTop() const;
++
++  // browser_core: whether any frame on the main thread tracks extension
++  // scripts, so a check can skip finding its frame's tracker when none does.
++  static bool AnyTracks() { return trackers_on_main_thread_; }
++
+   // ScriptAncestryTracker overrides:
+   ScriptAncestryTrackerType GetTrackerType() const override {
+     return ScriptAncestryTrackerType::kExtension;
+   }
+   void Shutdown() override;
+   bool IsMarkedScript(V8ScriptId) const override;
++  // browser_core: a script compiled with an unmarked page frame on top is the
++  // page's, even in a task an extension script started.
++  void DidRegisterDynamicScript(V8ScriptId script_id,
++                                LazyStackTrace& stack_trace) override;
+   void OnScriptRegistered(ExecutionContext& execution_context,
+                           V8ScriptId script_id,
+                           const String& url,
+@@ -61,6 +75,9 @@
+ 
+   String GetExtensionIdForScript(std::optional<V8ScriptId> script_id) const;
+ 
++  static size_t trackers_on_main_thread_;
++  bool counted_ = true;
++
+   HashMap<V8ScriptId, String> extension_scripts_;
+   // Test-only set of extension script URLs, populated when
+   // ExtensionScriptTaggingTestingAPI is enabled.
+--- a/third_party/blink/renderer/core/ad_tracker/extension_script_tracker.cc
++++ b/third_party/blink/renderer/core/ad_tracker/extension_script_tracker.cc
+@@ -56,6 +56,31 @@
+                                                ScriptInitiationMonitor* monitor)
+     : ScriptAncestryTracker(local_root, monitor) {
+   CHECK(monitor);
++  ++trackers_on_main_thread_;
++}
++
++size_t ExtensionScriptTracker::trackers_on_main_thread_ = 0;
++
++bool ExtensionScriptTracker::IsExtensionScriptOnTop() const {
++  v8::Isolate* isolate = GetIsolate();
++  if (!isolate || !isolate->InContext()) {
++    return false;
++  }
++  LazyStackTrace stack_trace(isolate);
++  base::span<const v8::StackTrace::ScriptData> top = stack_trace.GetStack(1);
++  return !top.empty() && top[0].id > 0 && IsMarkedScript(V8ScriptId(top[0].id));
++}
++
++void ExtensionScriptTracker::DidRegisterDynamicScript(
++    V8ScriptId script_id,
++    LazyStackTrace& stack_trace) {
++  if (stack_trace.GetStack(1).empty()) {
++    ScriptAncestryTracker::DidRegisterDynamicScript(script_id, stack_trace);
++    return;
++  }
++  RegisterScript(script_id, GetMarkedScriptInStack(
++                                StackType::kTopOnly, stack_trace,
++                                MonkeyPatchableApi::kNodeAppendChild));
+ }
+ 
+ ExtensionScriptTracker::~ExtensionScriptTracker() = default;
+@@ -83,6 +108,10 @@
+ }
+ 
+ void ExtensionScriptTracker::Shutdown() {
++  if (counted_) {
++    counted_ = false;
++    --trackers_on_main_thread_;
++  }
+   extension_scripts_.clear();
+   extension_script_urls_.clear();
+   ScriptAncestryTracker::Shutdown();
+--- a/third_party/blink/renderer/core/frame/local_frame.h
++++ b/third_party/blink/renderer/core/frame/local_frame.h
+@@ -557,6 +557,11 @@
+   // enabled.
+   void UpdateExtensionScriptTracking();
+ 
++  // browser_core: starts or stops extension script tracking for this frame if
++  // it's a local root, as the policy a page commits with does, for a tab given
++  // to or taken from an agent (//browser_core/extension_tracking_agent.cc).
++  void SetExtensionScriptTracking(bool should_track);
++
+   // Sets or overrides the ExtensionScriptTracker for testing.
+   void SetExtensionScriptTrackerForTesting(
+       ExtensionScriptTracker* extension_script_tracker);
+--- a/third_party/blink/renderer/core/frame/local_frame.cc
++++ b/third_party/blink/renderer/core/frame/local_frame.cc
+@@ -2525,7 +2525,14 @@
+       Loader().GetDocumentLoader()->GetScriptInjectionPolicy() !=
+           mojom::blink::ScriptInjectionPolicy::kNone &&
+       RuntimeEnabledFeatures::ExtensionScriptTaggingEnabled();
+-  if (should_track) {
++  SetExtensionScriptTracking(should_track);
++}
++
++void LocalFrame::SetExtensionScriptTracking(bool should_track) {
++  if (!IsLocalRoot()) {
++    return;
++  }
++  if (should_track && RuntimeEnabledFeatures::ExtensionScriptTaggingEnabled()) {
+     if (!extension_script_tracker_) {
+       extension_script_tracker_ = MakeGarbageCollected<ExtensionScriptTracker>(
+           this, GetOrCreateScriptInitiationMonitor());
+--- a/third_party/blink/public/web/web_local_frame.h
++++ b/third_party/blink/public/web/web_local_frame.h
+@@ -394,6 +394,11 @@
+   // Executes script in the context of the current page.
+   virtual void ExecuteScript(const WebScriptSource&) = 0;
+ 
++  // browser_core: starts or stops tracking the scripts extensions run here, if
++  // this frame is a local root, as its page's script injection policy does when
++  // it commits (//browser_core/extension_tracking_agent.cc).
++  virtual void SetExtensionScriptTracking(bool tracked) = 0;
++
+   // Executes JavaScript in a new world associated with the web frame.
+   // The script gets its own global scope and its own prototypes for
+   // intrinsic JavaScript objects (String, Array, and so-on). It also
+--- a/third_party/blink/renderer/core/frame/web_local_frame_impl.h
++++ b/third_party/blink/renderer/core/frame/web_local_frame_impl.h
+@@ -159,6 +159,7 @@
+   void BlinkFeatureUsageReport(blink::mojom::WebFeature feature) override;
+   WebPrintPageDescription GetPageDescription(uint32_t page_index) override;
+   void ExecuteScript(const WebScriptSource&) override;
++  void SetExtensionScriptTracking(bool tracked) override;
+   void ExecuteScriptInIsolatedWorld(
+       int32_t world_id,
+       const WebScriptSource&,
+--- a/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
++++ b/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
+@@ -1069,6 +1069,11 @@
+       GetFrame()->DomWindow());
+ }
+ 
++void WebLocalFrameImpl::SetExtensionScriptTracking(bool tracked) {
++  DCHECK(GetFrame());
++  GetFrame()->SetExtensionScriptTracking(tracked);
++}
++
+ void WebLocalFrameImpl::ExecuteScriptInIsolatedWorld(
+     int32_t world_id,
+     const WebScriptSource& source_in,
+--- a/chrome/renderer/BUILD.gn
++++ b/chrome/renderer/BUILD.gn
+@@ -130,6 +130,7 @@
+     ":process_state",
+     "//browser_core:error_page",
+     "//browser_core:ad_block_page_agent",
++    "//browser_core:extension_tracking_agent",
+     "//base/allocator:buildflags",
+     "//build:chromeos_buildflags",
+     "//chrome:resources",
+--- a/chrome/renderer/DEPS
++++ b/chrome/renderer/DEPS
+@@ -1,6 +1,7 @@
+ include_rules = [
+   "+ash/webui/file_manager/url_constants.h",
+   "+browser_core/ad_block_page_agent.h",
++  "+browser_core/extension_tracking_agent.h",
+   "+chrome/grit",
+   "+chrome/services/speech/buildflags/buildflags.h",
+   "+components/actor/public",
+--- a/chrome/renderer/chrome_content_renderer_client.cc
++++ b/chrome/renderer/chrome_content_renderer_client.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/renderer/chrome_content_renderer_client.h"
+ #include "browser_core/ad_block_page_agent.h"  // nogncheck
++#include "browser_core/extension_tracking_agent.h"  // nogncheck
+ 
+ #include <functional>
+ #include <memory>
+@@ -659,6 +660,10 @@
+   // browser_core: the browser's own ad blocker's agent
+   // (//browser_core/ad_block_page_agent.h).
+   browser_core::CreateAdBlockPageAgent(render_frame, ISOLATED_WORLD_ID_AD_BLOCK);
++  // browser_core: starts or stops tracking extension scripts when the tab
++  // moves into or out of an agent's Space (//browser_core/
++  // extension_tracking_agent.h).
++  browser_core::CreateExtensionTrackingAgent(render_frame);
+ 
+   new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
+ 

@@ -1,12 +1,15 @@
-Marks the nodes an extension's content script makes, for the core's agent (//browser_core/
-agent_page.cc): Blink sets a node's last free flag when it's made while script runs in an
-extension's isolated world, as a password manager's in-page button and menu are. DevTools'
+Marks the nodes an extension's scripts make, for the core's agent (//browser_core/agent_page.cc):
+Blink sets a node's last free flag when it's made while script runs in an extension's isolated
+world, as a password manager's in-page button and menu are, or while a script the extension put in
+the page's own world is on top of the synchronous stack, in a frame that tracks extension scripts,
+as an agent's tabs do (chromium-agent-extension-tracking.patch, which this needs). DevTools'
 accessibility tree gives such a node, and every node inside it, the property fromExtension, and an
 accessibility snapshot, which the core's read of a page takes, the HTML attribute fromExtension. An
 agent's outline and text leave them out, and the core refuses an agent's click that would land on
-one, so an agent never acts on an extension's controls as if they were the page's (#2355). Only a
-node made while script runs is checked, and only once a world other than the page's exists; the
-parser's never are.
+one, so an agent never acts on an extension's controls as if they were the page's (#2355, #4348).
+A node made by the parser, or by a page's callback that an extension's work started, is the
+page's. A page whose renderer has no extension world and no tracking frame pays two static loads
+for each node.
 
 --- a/third_party/blink/renderer/platform/bindings/dom_wrapper_world.h
 +++ b/third_party/blink/renderer/platform/bindings/dom_wrapper_world.h
@@ -73,11 +76,12 @@ parser's never are.
    ALWAYS_INLINE bool GetFlag(NodeFlags mask) const {
 --- a/third_party/blink/renderer/core/dom/node.cc
 +++ b/third_party/blink/renderer/core/dom/node.cc
-@@ -147,6 +147,12 @@
+@@ -148,6 +148,13 @@
  #include "third_party/blink/renderer/platform/bindings/dom_data_store.h"
  #include "third_party/blink/renderer/platform/bindings/exception_state.h"
  #include "third_party/blink/renderer/platform/bindings/v8_dom_wrapper.h"
-+// browser_core: for the world a node is made in.
++// browser_core: for the world and script a node is made in.
++#include "third_party/blink/renderer/core/ad_tracker/extension_script_tracker.h"
 +#include "third_party/blink/renderer/core/execution_context/execution_context.h"
 +#include "third_party/blink/renderer/platform/bindings/dom_wrapper_world.h"
 +#include "third_party/blink/renderer/platform/bindings/script_state.h"
@@ -86,32 +90,59 @@ parser's never are.
  #include "third_party/blink/renderer/platform/graphics/dom_node_id.h"
  #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_set.h"
  #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
-@@ -344,6 +350,24 @@
-   LiveNodeSet().insert(this);
+@@ -332,6 +339,36 @@
+ }
  #endif
-   InstanceCounters::IncrementCounter(InstanceCounters::kNodeCounter);
-+  // browser_core: a node an extension's content script makes is the
-+  // extension's. Only a node made while script runs is checked, and only once
-+  // a world other than the page's exists; the parser's nodes never are.
-+  if (DOMWrapperWorld::NonMainWorldsExistInMainThread() && IsMainThread()) {
-+    v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
+ 
++// browser_core: whether a node made now is an extension's: made by its
++// content script, in the extension's own world, or by a script it put in the
++// page's world, on top of the synchronous stack, in a frame that tracks
++// extension scripts, as an agent's tabs do. A page's own callback is the page's
++// even when an extension's work started it. Only a node made while script runs
++// can be one; the parser's never are.
++static bool ExtensionScriptRuns(TreeScope* tree_scope) {
++  v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
++  if (!isolate || !isolate->InContext()) {
++    return false;
++  }
++  if (DOMWrapperWorld::NonMainWorldsExistInMainThread()) {
 +    ScriptState* script_state =
-+        isolate && isolate->InContext()
-+            ? ScriptState::MaybeFrom(isolate, isolate->GetCurrentContext())
-+            : nullptr;
++        ScriptState::MaybeFrom(isolate, isolate->GetCurrentContext());
 +    if (script_state && script_state->World().GetWorldType() ==
 +                            DOMWrapperWorld::WorldType::kIsolated) {
 +      ExecutionContext* execution_context = ExecutionContext::From(script_state);
-+      if (execution_context && script_state->World().IsExtensionWorld(
-+                                   execution_context->GetAgentClusterID())) {
-+        SetFlag(kMadeByExtensionFlag);
-+      }
++      return execution_context && script_state->World().IsExtensionWorld(
++                                      execution_context->GetAgentClusterID());
 +    }
++  }
++  if (!ExtensionScriptTracker::AnyTracks() || !tree_scope) {
++    return false;
++  }
++  LocalFrame* frame = tree_scope->GetDocument().GetFrame();
++  ExtensionScriptTracker* tracker =
++      frame ? frame->GetExtensionScriptTracker() : nullptr;
++  return tracker && tracker->IsExtensionScriptOnTop();
++}
++
+ Node::Node(TreeScope* tree_scope, ConstructionType type)
+     : node_flags_(type),
+       tree_scope_(tree_scope),
+@@ -345,6 +382,14 @@
+   LiveNodeSet().insert(this);
+ #endif
+   InstanceCounters::IncrementCounter(InstanceCounters::kNodeCounter);
++  // browser_core: a node an extension's script makes is the extension's. A page
++  // with no extension world and no frame tracking extension scripts in its
++  // renderer pays two static loads.
++  if ((DOMWrapperWorld::NonMainWorldsExistInMainThread() ||
++       ExtensionScriptTracker::AnyTracks()) &&
++      IsMainThread() && ExtensionScriptRuns(tree_scope_)) {
++    SetFlag(kMadeByExtensionFlag);
 +  }
    // Document is required for probe sink.
    if (tree_scope_)
      probe::NodeCreated(this);
-@@ -353,6 +377,15 @@
+@@ -354,6 +399,15 @@
    InstanceCounters::DecrementCounter(InstanceCounters::kNodeCounter);
  }
  
@@ -150,7 +181,7 @@ parser's never are.
    if (parent) {
 --- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object.cc
-@@ -1194,6 +1194,15 @@
+@@ -1198,6 +1198,15 @@
    }
    node_data->id = AXObjectID();
  

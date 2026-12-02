@@ -1344,6 +1344,7 @@ bc_id Window::GiveFavorite(bc_id tab, bc_id space) {
     CloseTab(keeper, true);
     return 0;
   }
+  TrackExtensionScriptsAsItsSpaceSays(tab);
   PanesChanged();
   giving->StateChanged();
   return keeper;
@@ -1365,6 +1366,7 @@ bool Window::ReturnFavorite(bc_id tab, bc_id keeper) {
   FollowMove(tab, tab, in->id(), 0, next, false);
   tiles::End(tab);
   CloseTab(keeper, true);
+  TrackExtensionScriptsAsItsSpaceSays(tab);
   PanesChanged();
   returning->StateChanged();
   return true;
@@ -1650,6 +1652,9 @@ void Window::MoveToSpace(bc_id tab, bc_id space, bool to_agent, bool follows) {
   }
   if (moved != tab) {
     CloseTab(tab);
+  }
+  if (from->agent().has_value() != to->agent().has_value()) {
+    TrackExtensionScriptsAsItsSpaceSays(moved);
   }
   PanesChanged();
 }
@@ -2052,8 +2057,11 @@ void Window::Show(content::WebContents* contents, const gfx::Rect& frame) {
       Seen(pane);
     }
   }
+  std::vector<bc_id> taken;
   for (bc_id pane : panes) {
-    tiles::TakenByWindow(pane);
+    if (tiles::TakenByWindow(pane)) {
+      taken.push_back(pane);
+    }
   }
   panes_ = std::move(panes);
   const bool newly_shown = shown_.get() != contents;
@@ -2065,6 +2073,9 @@ void Window::Show(content::WebContents* contents, const gfx::Rect& frame) {
   }
   if (!platform::PagesHeldForResize(widget_.get())) {
     LayOutPage();
+  }
+  for (bc_id pane : taken) {
+    tiles::PlacedByWindow(pane);
   }
   if (newly_shown && !IsAgentTab(contents)) {
     tabs::TabFeatures* features = tabs::TabInterface::GetFromContents(contents)->GetTabFeatures();

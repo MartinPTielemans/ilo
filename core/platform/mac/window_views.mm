@@ -641,8 +641,11 @@ void ShowTile(content::WebContents* contents,
   if (!holder || !page_view) {
     return;
   }
-  content::SetPageTile(contents, true);
   BrowserCoreTileView* tile = TileOf(page_view);
+  if (!tile && page_view.superview) {
+    [page_view removeFromSuperview];
+  }
+  content::SetPageTile(contents, true);
   const bool placed = !tile || tile.superview != holder;
   if (!tile) {
     tile = [[BrowserCoreTileView alloc] initWithFrame:NSZeroRect];
@@ -726,6 +729,18 @@ void EndTile(content::WebContents* contents, bool leaves_window) {
     [tile removeFromSuperview];
   }
   content::SetPageTile(contents, false);
+  if (leaves_window) {
+    content::UpdatePageVisibility(contents);
+  }
+}
+
+void PlacedOutOfTile(content::WebContents* contents) {
+  NSView* page_view = contents->GetNativeView().GetNativeNSView();
+  if (BrowserCoreTileView* tile = TileOf(page_view)) {
+    [page_view removeFromSuperview];
+    [tile removeFromSuperview];
+  }
+  content::UpdatePageVisibility(contents);
 }
 
 void ParkTile(content::WebContents* contents) {

@@ -93,6 +93,8 @@ std::string DescribeTile(content::WebContents* contents);
 
 void EndTile(content::WebContents* contents, bool leaves_window);
 
+void PlacedOutOfTile(content::WebContents* contents);
+
 void ParkTile(content::WebContents* contents);
 
 void HideTile(content::WebContents* contents, bool hidden);

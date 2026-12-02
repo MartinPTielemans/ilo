@@ -118,6 +118,7 @@
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
+#include "third_party/blink/public/mojom/navigation/navigation_params.mojom-shared.h"
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -471,6 +472,15 @@ class ContentBrowserClient : public ChromeContentBrowserClient {
         network_context_params->persist_session_cookies) {
       network_context_params->restore_old_session_cookies = true;
     }
+  }
+
+  blink::mojom::ScriptInjectionPolicy GetScriptInjectionPolicyForFrame(
+      content::RenderFrameHost* frame,
+      const GURL& url) override {
+    if (RuleTabOf(content::WebContents::FromRenderFrameHost(frame)).agents) {
+      return blink::mojom::ScriptInjectionPolicy::kNavigationProtection;
+    }
+    return ChromeContentBrowserClient::GetScriptInjectionPolicyForFrame(frame, url);
   }
 
   bool IsClipboardPasteAllowed(content::RenderFrameHost* frame) override {

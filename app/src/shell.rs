@@ -2595,6 +2595,8 @@ impl Shell {
             Some(drag) => {
                 drag.to = Place::List(false, usize::MAX);
                 drag.line = None;
+                drag.resting = None;
+                drag.onto = None;
             }
             None => {
                 if let Some(drag) = self.drag.take().filter(|drag| !drag.dropped) {

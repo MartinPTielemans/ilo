@@ -83,6 +83,7 @@ ours/chromium-core-bluetooth-pair.patch
 ours/chromium-core-boost-script-world.patch
 ours/chromium-customize-chrome-private.patch
 ours/chromium-omnibox-match-last-visit.patch
+ours/chromium-agent-extension-tracking.patch
 ours/chromium-agent-extension-nodes.patch
 ours/chromium-agent-extension-listeners.patch <157
 ours/chromium-agent-extension-listeners-157.patch >=157

@@ -20,6 +20,8 @@ agent_space_rule::Tab RuleTabOf(content::WebContents* contents);
 bool RefusesInAgentSpace(agent_space_rule::Ask ask, content::WebContents* contents);
 bool RefusesInAgentSpace(agent_space_rule::Ask ask, content::RenderFrameHost* frame);
 
+void TrackExtensionScriptsAsItsSpaceSays(bc_id tab);
+
 }
 
 #endif
