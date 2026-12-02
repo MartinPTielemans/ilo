@@ -635,15 +635,20 @@ void Window::GiveAgentPageItsSize(content::WebContents* contents) {
   if (!contents || (view && view->IsShowing() && Showing(Tab::IdOf(contents)))) {
     return;
   }
+  std::vector<Window*> windows;
   std::vector<gfx::Size> front_to_back;
   for (bc_id id : Order()) {
     if (Window* window = FromId(id); window && !window->own_space_) {
+      windows.push_back(window);
       front_to_back.push_back(window->AgentPageSize());
     }
   }
   const gfx::Size area = AgentPageArea(front_to_back, g_last_agent_page_size);
   if (area.IsEmpty()) {
     return;
+  }
+  if (const std::optional<size_t> front = AgentPageWindow(front_to_back)) {
+    platform::GiveAgentPageScreenOf(contents, windows[*front]->widget_.get());
   }
   if (tiles::Holds(Tab::IdOf(contents))) {
     platform::ResizeTilePage(contents, area);

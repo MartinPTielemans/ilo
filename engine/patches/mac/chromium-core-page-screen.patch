@@ -1,0 +1,193 @@
+Lets the core give an agent's page the screen of the user's window it will be watched in (#4669),
+through content::SetPageScreenWindow. A page no window holds otherwise takes the screen of the key
+window its view was made under, the primary display's when another app is active, and the screen of
+the window it first joins, for a live tile or a hand-back, then reaches it as a change: on displays
+of different scales Blink takes it as a zoom and fires a resize at the same CSS size, and resolution
+media queries can lay the page out again, just from the user watching. With a window named, a view
+the page has, or a navigation to another site makes, takes that window's screen while no window
+holds it, and follows it to another screen, so joining it sends nothing new. A hook only: the core
+decides which window.
+
+--- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
++++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
+@@ -2017,9 +2017,17 @@ static NSWindow* __weak _deferredResignKeyWindow;
+   // are properly updated when running headless.
+   // See // https://crbug.com/375425824.
+   auto* screen = display::Screen::Get();
++  // browser_core: with no window, the screen of the window the core named for
++  // the page (content::SetPageScreenWindow), the one it will be watched in.
++  NSWindow* watchedIn =
++      self.window ? nil
++                  : base::apple::ObjCCast<WebContentsViewCocoa>(self.superview)
++                        .browserCoreScreenWindow;
++  const display::Display nearest =
++      watchedIn ? screen->GetDisplayNearestWindow(gfx::NativeWindow(watchedIn))
++                : screen->GetDisplayNearestView(gfx::NativeView(self));
+   const display::ScreenInfos newScreenInfos =
+-      screen->GetScreenInfosNearestDisplay(
+-          screen->GetDisplayNearestView(gfx::NativeView(self)).id());
++      screen->GetScreenInfosNearestDisplay(nearest.id());
+   _host->OnScreenInfosChanged(newScreenInfos);
+ }
+ 
+@@ -2937,6 +2945,17 @@ extern NSString* NSTextInputReplacementRangeAttributeName;
+   [self insertText:string replacementRange:NSMakeRange(NSNotFound, 0)];
+ }
+ 
++- (void)viewDidMoveToSuperview {
++  [super viewDidMoveToSuperview];
++  // browser_core: a view made for a page no window holds, as a navigation to
++  // another site makes, takes the screen the core named for the page.
++  if (!self.window &&
++      base::apple::ObjCCast<WebContentsViewCocoa>(self.superview)
++          .browserCoreScreenWindow) {
++    [self updateScreenProperties];
++  }
++}
++
+ - (void)viewDidMoveToWindow {
+   [super viewDidMoveToWindow];
+   // Update the window's frame, the view's bounds, focus, and the display info,
+--- a/content/app_shim_remote_cocoa/web_contents_view_cocoa.h
++++ b/content/app_shim_remote_cocoa/web_contents_view_cocoa.h
+@@ -59,6 +59,10 @@ CONTENT_EXPORT
+ - (void)clearViewsHostableView;
+ - (void)viewDidBecomeFirstResponder:(NSNotification*)notification;
+ 
++// browser_core: the window whose screen the page takes while no window holds this view
++// (content::SetPageScreenWindow).
++@property(nonatomic, weak) NSWindow* browserCoreScreenWindow;
++
+ // API exposed for testing.
+ 
+ // Used to set the web contents's visibility status to occluded after a delay.
+--- a/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
++++ b/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
+@@ -6,11 +6,13 @@
+ 
+ #include <AppKit/AppKit.h>
+ 
++#import "base/apple/foundation_util.h"
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #import "base/mac/mac_util.h"
+ #include "base/strings/sys_string_conversions.h"
+ #include "base/threading/thread_restrictions.h"
++#import "content/app_shim_remote_cocoa/render_widget_host_view_cocoa.h"
+ #import "content/app_shim_remote_cocoa/web_contents_occlusion_checker_mac.h"
+ #import "content/app_shim_remote_cocoa/web_drag_source_mac.h"
+ #import "content/browser/web_contents/web_contents_view_mac.h"
+@@ -612,6 +614,53 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+   [self updateWebContentsVisibility];
+ }
+ 
++@synthesize browserCoreScreenWindow = _browserCoreScreenWindow;
++
++- (void)updateBrowserCoreScreen {
++  if (self.window) {
++    return;
++  }
++  for (NSView* subview in self.subviews) {
++    [base::apple::ObjCCast<RenderWidgetHostViewCocoa>(subview)
++        updateScreenProperties];
++  }
++}
++
++- (void)setBrowserCoreScreenWindow:(NSWindow*)window {
++  if (_browserCoreScreenWindow == window) {
++    return;
++  }
++  NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
++  if (NSWindow* old = _browserCoreScreenWindow) {
++    [center removeObserver:self
++                      name:NSWindowDidChangeScreenNotification
++                    object:old];
++    [center removeObserver:self
++                      name:NSWindowDidChangeBackingPropertiesNotification
++                    object:old];
++  }
++  _browserCoreScreenWindow = window;
++  if (window) {
++    [center addObserver:self
++               selector:@selector(browserCoreScreenWindowChanged:)
++                   name:NSWindowDidChangeScreenNotification
++                 object:window];
++    [center addObserver:self
++               selector:@selector(browserCoreScreenWindowChanged:)
++                   name:NSWindowDidChangeBackingPropertiesNotification
++                 object:window];
++    [self updateBrowserCoreScreen];
++  }
++}
++
++- (void)browserCoreScreenWindowChanged:(NSNotification*)notification {
++  // Later, as RenderWidgetHostViewCocoa does for its own window, once
++  // display::ScreenMac has the screen's new display.
++  [self performSelector:@selector(updateBrowserCoreScreen)
++             withObject:nil
++             afterDelay:0];
++}
++
+ // ViewsHostable protocol implementation.
+ - (ui::ViewsHostableView*)viewsHostableView {
+   return _viewsHostableView;
+--- a/content/browser/web_contents/web_contents_view_mac.mm
++++ b/content/browser/web_contents/web_contents_view_mac.mm
+@@ -38,6 +38,7 @@
+ #include "content/common/web_contents_ns_view_bridge.mojom-shared.h"
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/clipboard_types.h"
++#include "content/public/browser/page_screen_mac.h"
+ #include "content/public/browser/page_tile_mac.h"
+ #include "content/public/browser/web_contents_delegate.h"
+ #include "content/public/browser/web_contents_view_delegate.h"
+@@ -530,6 +531,14 @@ RenderWidgetHostViewBase* WebContentsViewMac::CreateViewForChildWidget(
+   return view;
+ }
+ 
++void SetPageScreenWindow(WebContents* contents, gfx::NativeWindow window) {
++  WebContentsViewCocoa* view =
++      contents ? base::apple::ObjCCast<WebContentsViewCocoa>(
++                     contents->GetNativeView().GetNativeNSView())
++               : nil;
++  view.browserCoreScreenWindow = window.GetNativeNSWindow();
++}
++
+ void WebContentsViewMac::SetPageTitle(const std::u16string& title) {
+   // Meaningless on the Mac; widgets don't have a "title" attribute
+ }
+--- a/content/public/browser/BUILD.gn
++++ b/content/public/browser/BUILD.gn
+@@ -720,6 +720,7 @@ source_set("browser_sources") {
+       "native_event_processor_mac.h",
+       "native_event_processor_observer_mac.h",
+       "native_event_processor_observer_mac.mm",
++      "page_screen_mac.h",
+       "page_tile_mac.h",
+       "remote_cocoa.h",
+       "stretch_content_on_resize_mac.h",
+--- /dev/null
++++ b/content/public/browser/page_screen_mac.h
+@@ -0,0 +1,22 @@
++// browser_core: lets the core give an agent's page the screen of the window it will be watched in
++// (#4669).
++
++#ifndef CONTENT_PUBLIC_BROWSER_PAGE_SCREEN_MAC_H_
++#define CONTENT_PUBLIC_BROWSER_PAGE_SCREEN_MAC_H_
++
++#include "content/common/content_export.h"
++#include "ui/gfx/native_ui_types.h"
++
++namespace content {
++
++class WebContents;
++
++// The window whose screen |contents|' page takes while no window holds its view: its scale, color
++// space and work area, followed as the window moves to another screen, so that its view joining
++// that window changes nothing the page sees. A null window stops following one, and the page keeps
++// the screen it has.
++CONTENT_EXPORT void SetPageScreenWindow(WebContents* contents, gfx::NativeWindow window);
++
++}  // namespace content
++
++#endif  // CONTENT_PUBLIC_BROWSER_PAGE_SCREEN_MAC_H_

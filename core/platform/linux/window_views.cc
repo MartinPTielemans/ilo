@@ -1859,6 +1859,8 @@ void ResizeTilePage(content::WebContents* contents, const gfx::Size& size) {
   contents->Resize(gfx::Rect(size));
 }
 
+void GiveAgentPageScreenOf(content::WebContents*, views::Widget*) {}
+
 std::string DescribeTile(content::WebContents*) {
   return {};
 }
