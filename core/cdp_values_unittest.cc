@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "base/containers/span.h"
 #include "base/json/json_reader.h"
@@ -69,74 +70,141 @@ base::DictValue ShadowRoot(const char* kind, base::ListValue children) {
       .Set("children", std::move(children));
 }
 
-std::optional<int> TypedInto(const base::DictValue& node) {
-  return CdpTypingField(node).FindInt("backendNodeId");
+std::vector<int> FieldsInside(const base::DictValue& node) {
+  std::vector<int> ids;
+  for (const base::DictValue* field : CdpTypingFieldsInside(node)) {
+    ids.push_back(field->FindInt("backendNodeId").value_or(0));
+  }
+  return ids;
 }
 
-TEST(CdpValuesTest, AFieldThatTakesTextIsTypedIntoItself) {
-  EXPECT_EQ(TypedInto(Element("INPUT", 1, {"role", "combobox", "type", "text"})), 1);
-  EXPECT_EQ(TypedInto(Element("INPUT", 2, {"role", "combobox"})), 2);
-  EXPECT_EQ(TypedInto(Element("TEXTAREA", 3, {})), 3);
-  EXPECT_EQ(TypedInto(Element("DIV", 4, {"role", "combobox", "contenteditable", "true"},
-                              base::ListValue().Append(Element("INPUT", 5, {})))),
-            4);
+base::DictValue Wrapper(base::ListValue children) {
+  return Element("DIV", 1, {"role", "combobox"}, std::move(children));
 }
 
-TEST(CdpValuesTest, AComboboxWrapperIsTypedIntoTheFieldInsideIt) {
-  const base::DictValue wrapper = Element(
-      "DIV", 1, {"role", "combobox", "aria-expanded", "false"},
+TEST(CdpValuesTest, TextFieldsAndEditingHostsTakeText) {
+  EXPECT_TRUE(CdpTakesText(Element("INPUT", 1, {"role", "combobox"})));
+  EXPECT_TRUE(CdpTakesText(Element("input", 1, {"type", "Search"})));
+  EXPECT_TRUE(CdpTakesText(Element("INPUT", 1, {"type", "password"})));
+  EXPECT_TRUE(CdpTakesText(Element("INPUT", 1, {"type", "date"})));
+  EXPECT_TRUE(CdpTakesText(Element("TEXTAREA", 1, {})));
+  for (const char* editable : {"", "true", "TRUE", "plaintext-only", "Plaintext-Only"}) {
+    EXPECT_TRUE(CdpTakesText(Element("DIV", 1, {"contenteditable", editable}))) << editable;
+  }
+}
+
+TEST(CdpValuesTest, ButtonsChoicesAndOtherElementsTakeNoText) {
+  for (const char* type :
+       {"hidden", "checkbox", "radio", "button", "submit", "reset", "image", "file", "range",
+        "COLOR"}) {
+    EXPECT_FALSE(CdpTakesText(Element("INPUT", 1, {"type", type}))) << type;
+  }
+  for (const char* editable : {"false", "FALSE", "yes", "inherit", "caret"}) {
+    EXPECT_FALSE(CdpTakesText(Element("DIV", 1, {"contenteditable", editable}))) << editable;
+  }
+  EXPECT_FALSE(CdpTakesText(Element("DIV", 1, {"role", "combobox", "tabindex", "0"})));
+  EXPECT_FALSE(CdpTakesText(Element("SELECT", 1, {})));
+  EXPECT_FALSE(CdpTakesText(base::DictValue().Set("nodeType", 3).Set("nodeName", "#text")));
+}
+
+TEST(CdpValuesTest, AComboboxWrappersFieldsComeInDocumentOrder) {
+  const base::DictValue wrapper = Wrapper(
       base::ListValue()
           .Append(Element("SPAN", 2, {}))
           .Append(Element("DIV", 3, {},
                           base::ListValue()
                               .Append(Element("INPUT", 4, {"type", "hidden"}))
                               .Append(Element("INPUT", 5, {"type", "search"}))))
-          .Append(Element("INPUT", 6, {"type", "text"})));
-  EXPECT_EQ(TypedInto(wrapper), 5);
+          .Append(Element("DIV", 6, {"contenteditable", ""},
+                          base::ListValue().Append(Element("INPUT", 7, {}))))
+          .Append(Element("INPUT", 8, {"type", "text"})));
+  EXPECT_EQ(FieldsInside(wrapper), (std::vector<int>{5, 6, 8}));
 }
 
-TEST(CdpValuesTest, AnEditableElementInsideAWrapperTakesTheTyping) {
-  const base::DictValue wrapper = Element(
-      "DIV", 1, {"role", "combobox"},
-      base::ListValue()
-          .Append(Element("DIV", 2, {"contenteditable", "false"}))
-          .Append(Element("DIV", 3, {"contenteditable", ""})));
-  EXPECT_EQ(TypedInto(wrapper), 3);
+TEST(CdpValuesTest, AFieldThatCantTakeTypingIsPassedOver) {
+  const base::DictValue wrapper =
+      Wrapper(base::ListValue()
+                  .Append(Element("INPUT", 2, {"disabled", ""}))
+                  .Append(Element("INPUT", 3, {"readonly", ""}))
+                  .Append(Element("INPUT", 4, {"hidden", ""}))
+                  .Append(Element("TEXTAREA", 5, {"inert", ""}))
+                  .Append(Element("INPUT", 6, {"aria-hidden", "true"}))
+                  .Append(Element("DIV", 7, {"contenteditable", "false"}))
+                  .Append(Element("INPUT", 8, {"aria-hidden", "false"})));
+  EXPECT_EQ(FieldsInside(wrapper), (std::vector<int>{8}));
 }
 
-TEST(CdpValuesTest, AWrappersOpenShadowTreeIsSearchedButNotAFieldsOwn) {
-  const base::DictValue component =
-      Element("SEARCH-BOX", 1, {"role", "combobox"})
-          .Set("shadowRoots",
-               base::ListValue().Append(ShadowRoot(
-                   "open", base::ListValue().Append(Element("INPUT", 2, {"type", "text"})))));
-  EXPECT_EQ(TypedInto(component), 2);
+TEST(CdpValuesTest, HiddenInertAndDisabledSubtreesAreNotSearched) {
+  const auto holding = [](const char* name, int id, std::initializer_list<const char*> attributes) {
+    return Element(name, id, attributes,
+                   base::ListValue().Append(Element("INPUT", id + 1, {"type", "text"})));
+  };
+  const base::DictValue wrapper =
+      Wrapper(base::ListValue()
+                  .Append(holding("DIV", 10, {"hidden", "until-found"}))
+                  .Append(holding("DIV", 20, {"inert", ""}))
+                  .Append(holding("DIV", 30, {"aria-hidden", "TRUE"}))
+                  .Append(holding("FIELDSET", 40, {"disabled", ""}))
+                  .Append(holding("FIELDSET", 50, {})));
+  EXPECT_EQ(FieldsInside(wrapper), (std::vector<int>{51}));
+}
 
+TEST(CdpValuesTest, AListboxOrAnotherComboboxInsideIsNotSearched) {
+  const base::DictValue wrapper =
+      Wrapper(base::ListValue()
+                  .Append(Element("UL", 2, {"role", "listbox"},
+                                  base::ListValue().Append(Element("INPUT", 3, {}))))
+                  .Append(Element("DIV", 4, {"role", "Combobox listbox"},
+                                  base::ListValue().Append(Element("INPUT", 5, {}))))
+                  .Append(Element("INPUT", 6, {"role", "combobox"}))
+                  .Append(Element("DIV", 7, {"role", "group"},
+                                  base::ListValue().Append(Element("INPUT", 8, {})))));
+  EXPECT_EQ(FieldsInside(wrapper), (std::vector<int>{8}));
+}
+
+TEST(CdpValuesTest, AWrappersOpenAndClosedShadowTreesAreSearchedButNotTheBrowsers) {
+  for (const char* kind : {"open", "closed"}) {
+    const base::DictValue component =
+        Element("SEARCH-BOX", 1, {"role", "combobox"})
+            .Set("shadowRoots",
+                 base::ListValue().Append(ShadowRoot(
+                     kind, base::ListValue().Append(Element("INPUT", 2, {"type", "text"})))));
+    EXPECT_EQ(FieldsInside(component), (std::vector<int>{2})) << kind;
+  }
   base::ListValue inner =
       base::ListValue().Append(Element("DIV", 5, {"contenteditable", "true"}));
   const base::DictValue chooser =
       Element("SELECT", 3, {}, base::ListValue().Append(Element("OPTION", 4, {})))
           .Set("shadowRoots",
                base::ListValue().Append(ShadowRoot("user-agent", std::move(inner))));
-  EXPECT_EQ(TypedInto(chooser), 3);
+  EXPECT_TRUE(FieldsInside(chooser).empty());
 }
 
-TEST(CdpValuesTest, APasswordFieldInsideAWrapperIsTheOneFound) {
+TEST(CdpValuesTest, APasswordFieldInsideAWrapperIsFoundToBeRefused) {
   const base::DictValue wrapper =
-      Element("DIV", 1, {"role", "combobox"},
-              base::ListValue()
+      Wrapper(base::ListValue()
                   .Append(Element("INPUT", 2, {"type", "Password"}))
                   .Append(Element("INPUT", 3, {"type", "text"})));
-  EXPECT_EQ(TypedInto(wrapper), 2);
+  EXPECT_EQ(FieldsInside(wrapper), (std::vector<int>{2, 3}));
 }
 
-TEST(CdpValuesTest, AnElementWithNoFieldInsideIsTypedIntoItself) {
+TEST(CdpValuesTest, AnElementWithNoFieldInsideHasNone) {
   const base::DictValue buttons =
       Element("DIV", 1, {"role", "combobox", "tabindex", "0"},
               base::ListValue()
                   .Append(Element("INPUT", 2, {"type", "checkbox"}))
                   .Append(Element("BUTTON", 3, {})));
-  EXPECT_EQ(TypedInto(buttons), 1);
+  EXPECT_TRUE(FieldsInside(buttons).empty());
+}
+
+TEST(CdpValuesTest, AReplysIdIsReadFromItsStartWhenItWontParse) {
+  EXPECT_EQ(CdpReplyId(R"({"id":42,"result":{"node":[[[[)"), 42);
+  EXPECT_EQ(CdpReplyId(R"({"id":7})"), 7);
+  EXPECT_EQ(CdpReplyId(R"({"method":"DOM.documentUpdated","params":{}})"), std::nullopt);
+  EXPECT_EQ(CdpReplyId(R"({"id":,"result":{}})"), std::nullopt);
+  EXPECT_EQ(CdpReplyId(R"({"id":12)"), std::nullopt);
+  EXPECT_EQ(CdpReplyId(R"({"id":99999999999,"result":{}})"), std::nullopt);
+  EXPECT_EQ(CdpReplyId(""), std::nullopt);
 }
 
 TEST(CdpValuesTest, AQuadsBoundsHoldAllFourCorners) {

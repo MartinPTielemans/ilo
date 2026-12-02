@@ -80,6 +80,7 @@ class AgentPage : public content::WebContentsObserver,
     uint64_t request;
     int action;
     int64_t element;
+    int64_t named = 0;
     std::string text;
     base::TimeTicks deadline;
     bool busy = false;
@@ -151,7 +152,13 @@ class AgentPage : public content::WebContentsObserver,
   bool Shows(const base::ListValue& nodes);
   void EndChoosing();
   void Type(bool submit);
+  void TypeInCombobox(bool password, bool submit);
+  void TryField(std::vector<std::pair<int64_t, bool>> fields, size_t next, bool submit);
+  void TypeField(int64_t field, bool password, bool submit);
+  void FailPassword();
   void Focus(int64_t element, bool submit);
+  void CheckFocused(int64_t element, bool submit);
+  void StartTyping(int64_t element, bool submit);
   void TypeInto(int64_t element, bool submit);
   void TypeKeys(std::u16string text, bool submit);
   void TypeDate(int64_t element, bool submit);

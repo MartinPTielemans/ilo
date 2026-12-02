@@ -86,6 +86,7 @@ constexpr base::TimeDelta kQuiet = base::Milliseconds(500);
 constexpr base::TimeDelta kFrame = base::Hertz(60);
 constexpr base::TimeDelta kSplashLook = base::Milliseconds(100);
 constexpr base::TimeDelta kSettle = base::Milliseconds(400);
+constexpr int kComboboxDepth = 8;
 constexpr char kExtensionCovers[] =
     "An extension's control covers that spot on the page, and agents can't act on an "
     "extension's controls. Ask the user if it's in the way.";
@@ -237,6 +238,35 @@ bool IsRole(const base::DictValue& node, std::string_view role) {
 
 bool IsTextField(const base::DictValue& node) {
   return IsRole(node, "textbox") || IsRole(node, "searchbox");
+}
+
+bool IsPassword(const base::DictValue& node) {
+  return KindOf(AttributeOf(node, "type"), AttributeOf(node, "autocomplete")).password;
+}
+
+bool FocusesASegment(const base::DictValue& node) {
+  static constexpr std::string_view kSegmented[] = {"date", "datetime-local", "month", "week",
+                                                    "time"};
+  const std::string* name = node.FindString("nodeName");
+  const std::string type = base::ToLowerASCII(AttributeOf(node, "type").value_or(""));
+  return name && base::EqualsCaseInsensitiveASCII(*name, "input") &&
+         std::ranges::contains(kSegmented, std::string_view(type));
+}
+
+bool FromExtension(const base::ListValue& nodes) {
+  for (const base::Value& node : nodes) {
+    const base::DictValue* dict = node.GetIfDict();
+    if (dict && Has(*dict, "fromExtension")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool TakesTyping(const base::ListValue& nodes) {
+  const base::DictValue* field = nodes.empty() ? nullptr : nodes.front().GetIfDict();
+  return field && !field->FindBool("ignored").value_or(false) && !IsDisabled(nodes.front()) &&
+         !Has(*field, "readonly") && !FromExtension(nodes);
 }
 
 int64_t ElementId(int slot, int node) {
@@ -1378,11 +1408,7 @@ void AgentPage::Mouse(const char* type, gfx::PointF at, int slot, base::OnceClos
 
 void AgentPage::Type(bool submit) {
   const int64_t element = job_->element;
-  Send("DOM.describeNode",
-       base::DictValue()
-           .Set("backendNodeId", NodeOfElement(element))
-           .Set("depth", -1)
-           .Set("pierce", true),
+  Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
               const base::DictValue* described) {
@@ -1394,33 +1420,116 @@ void AgentPage::Type(bool submit) {
                page->Fail("The element isn't on the page any more. Take a new snapshot.");
                return;
              }
-             const base::DictValue& field = CdpTypingField(*node);
-             if (KindOf(AttributeOf(field, "type"), AttributeOf(field, "autocomplete")).password) {
-               page->Fail(
-                   "Password fields are off limits to agents: signing in is the "
-                   "user's to do.",
-                   BC_AGENT_FAILURE_PASSWORD_FIELD);
+             const bool password = IsPassword(*node);
+             if (CdpTakesText(*node)) {
+               page->TypeField(element, password, submit);
                return;
              }
-             const std::optional<int> backend = field.FindInt("backendNodeId");
-             const int64_t typed = backend ? ElementId(SlotOfElement(element), *backend) : element;
-             page->Ready(
-                 true,
+             page->Send(
+                 "Accessibility.getPartialAXTree",
+                 base::DictValue()
+                     .Set("backendNodeId", NodeOfElement(element))
+                     .Set("fetchRelatives", false),
                  base::BindOnce(
-                     [](base::WeakPtr<AgentPage> page, int64_t typed, bool submit,
-                        std::optional<gfx::RectF> box) {
+                     [](base::WeakPtr<AgentPage> page, int64_t element, bool password,
+                        bool submit, const base::DictValue* tree) {
                        if (!page) {
                          return;
                        }
-                       if (box) {
-                         page->Point(*box);
+                       const base::ListValue* nodes = tree ? tree->FindList("nodes") : nullptr;
+                       const base::DictValue* target =
+                           nodes && !nodes->empty() ? nodes->front().GetIfDict() : nullptr;
+                       if (target && IsRole(*target, "combobox")) {
+                         page->TypeInCombobox(password, submit);
+                       } else {
+                         page->TypeField(element, password, submit);
                        }
-                       page->Listen(base::BindOnce(&AgentPage::Focus, page, typed, submit));
                      },
-                     page, typed, submit));
+                     page, element, password, submit),
+                 SlotOfElement(element));
            },
            weak_factory_.GetWeakPtr(), element, submit),
        SlotOfElement(element));
+}
+
+void AgentPage::TypeInCombobox(bool password, bool submit) {
+  const int64_t element = job_->element;
+  Send("DOM.describeNode",
+       base::DictValue()
+           .Set("backendNodeId", NodeOfElement(element))
+           .Set("depth", kComboboxDepth)
+           .Set("pierce", true),
+       base::BindOnce(
+           [](base::WeakPtr<AgentPage> page, int64_t element, bool password, bool submit,
+              const base::DictValue* described) {
+             if (!page) {
+               return;
+             }
+             const base::DictValue* node = described ? described->FindDict("node") : nullptr;
+             std::vector<std::pair<int64_t, bool>> fields;
+             for (const base::DictValue* field :
+                  node ? CdpTypingFieldsInside(*node) : std::vector<const base::DictValue*>()) {
+               if (const std::optional<int> backend = field->FindInt("backendNodeId")) {
+                 fields.emplace_back(ElementId(SlotOfElement(element), *backend),
+                                     IsPassword(*field));
+               }
+             }
+             fields.emplace_back(element, password);
+             page->TryField(std::move(fields), 0, submit);
+           },
+           weak_factory_.GetWeakPtr(), element, password, submit),
+       SlotOfElement(element));
+}
+
+void AgentPage::TryField(std::vector<std::pair<int64_t, bool>> fields, size_t next, bool submit) {
+  const auto [field, password] = fields[next];
+  if (next + 1 == fields.size()) {
+    TypeField(field, password, submit);
+    return;
+  }
+  Send("Accessibility.getPartialAXTree",
+       base::DictValue().Set("backendNodeId", NodeOfElement(field)).Set("fetchRelatives", false),
+       base::BindOnce(
+           [](base::WeakPtr<AgentPage> page, std::vector<std::pair<int64_t, bool>> fields,
+              size_t next, bool submit, const base::DictValue* tree) {
+             if (!page) {
+               return;
+             }
+             const base::ListValue* nodes = tree ? tree->FindList("nodes") : nullptr;
+             if (nodes && TakesTyping(*nodes)) {
+               page->TypeField(fields[next].first, fields[next].second, submit);
+               return;
+             }
+             page->TryField(std::move(fields), next + 1, submit);
+           },
+           weak_factory_.GetWeakPtr(), std::move(fields), next, submit),
+       SlotOfElement(field));
+}
+
+void AgentPage::TypeField(int64_t field, bool password, bool submit) {
+  if (password) {
+    FailPassword();
+    return;
+  }
+  job_->named = job_->element;
+  job_->element = field;
+  Ready(true, base::BindOnce(
+                  [](base::WeakPtr<AgentPage> page, int64_t field, bool submit,
+                     std::optional<gfx::RectF> box) {
+                    if (!page) {
+                      return;
+                    }
+                    if (box) {
+                      page->Point(*box);
+                    }
+                    page->Listen(base::BindOnce(&AgentPage::Focus, page, field, submit));
+                  },
+                  weak_factory_.GetWeakPtr(), field, submit));
+}
+
+void AgentPage::FailPassword() {
+  Fail("Password fields are off limits to agents: signing in is the user's to do.",
+       BC_AGENT_FAILURE_PASSWORD_FIELD);
 }
 
 void AgentPage::Focus(int64_t element, bool submit) {
@@ -1439,22 +1548,75 @@ void AgentPage::Focus(int64_t element, bool submit) {
                page->RefuseExtension(kExtensionKeyboard);
                return;
              }
-             const base::DictValue select = base::DictValue()
-                                                .Set("key", "a")
-                                                .Set("code", "KeyA")
-                                                .Set("windowsVirtualKeyCode", 65)
-                                                .Set("modifiers", kSelectAllModifier);
-             page->Send("Input.dispatchKeyEvent",
-                        select.Clone()
-                            .Set("type", "rawKeyDown")
-                            .Set("commands", base::ListValue().Append("selectAll")),
-                        base::DoNothing());
-             page->Send("Input.dispatchKeyEvent", select.Clone().Set("type", "keyUp"),
-                        base::DoNothing());
-             page->TypeInto(element, submit);
+             page->CheckFocused(element, submit);
            },
            weak_factory_.GetWeakPtr(), element, submit),
        SlotOfElement(element));
+}
+
+void AgentPage::CheckFocused(int64_t element, bool submit) {
+  Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
+       base::BindOnce(
+           [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
+              const base::DictValue* described) {
+             if (!page) {
+               return;
+             }
+             const base::DictValue* node = described ? described->FindDict("node") : nullptr;
+             if (!node) {
+               page->Fail("The element isn't on the page any more. Take a new snapshot.");
+               return;
+             }
+             if (IsPassword(*node)) {
+               page->FailPassword();
+               return;
+             }
+             if (FocusesASegment(*node)) {
+               page->StartTyping(element, submit);
+               return;
+             }
+             page->Send(
+                 "Accessibility.getPartialAXTree",
+                 base::DictValue()
+                     .Set("backendNodeId", NodeOfElement(element))
+                     .Set("fetchRelatives", false),
+                 base::BindOnce(
+                     [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
+                        const base::DictValue* tree) {
+                       if (!page) {
+                         return;
+                       }
+                       const base::ListValue* nodes = tree ? tree->FindList("nodes") : nullptr;
+                       const base::DictValue* field =
+                           nodes && !nodes->empty() ? nodes->front().GetIfDict() : nullptr;
+                       if (!field || !Has(*field, "focused") || FromExtension(*nodes)) {
+                         page->Fail(
+                             "The page moved the keyboard away from the field, so nothing was "
+                             "typed. Take a new snapshot.");
+                         return;
+                       }
+                       page->StartTyping(element, submit);
+                     },
+                     page, element, submit),
+                 SlotOfElement(element));
+           },
+           weak_factory_.GetWeakPtr(), element, submit),
+       SlotOfElement(element));
+}
+
+void AgentPage::StartTyping(int64_t element, bool submit) {
+  const base::DictValue select = base::DictValue()
+                                     .Set("key", "a")
+                                     .Set("code", "KeyA")
+                                     .Set("windowsVirtualKeyCode", 65)
+                                     .Set("modifiers", kSelectAllModifier);
+  Send("Input.dispatchKeyEvent",
+       select.Clone()
+           .Set("type", "rawKeyDown")
+           .Set("commands", base::ListValue().Append("selectAll")),
+       base::DoNothing());
+  Send("Input.dispatchKeyEvent", select.Clone().Set("type", "keyUp"), base::DoNothing());
+  TypeInto(element, submit);
 }
 
 void AgentPage::TypeInto(int64_t element, bool submit) {
@@ -2590,6 +2752,9 @@ void AgentPage::CheckPasswords(base::ListValue nodes,
   if (fields.empty()) {
     if (job_ && (job_->action == BC_AGENT_PAGE_TYPE || job_->action == BC_AGENT_PAGE_TYPE_SUBMIT)) {
       KeepTyped(job_->element, base::UTF8ToUTF16(job_->text));
+      if (job_->named && job_->named != job_->element) {
+        KeepTyped(job_->named, base::UTF8ToUTF16(job_->text));
+      }
     } else if (choosing_ == Choosing::kChosen && field_) {
       KeepTyped(field_, base::UTF8ToUTF16(chosen_name_));
     }

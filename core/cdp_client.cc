@@ -1,6 +1,7 @@
 #include "browser_core/cdp_client.h"
 
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -114,17 +115,21 @@ void CdpClient::FailSession(std::string_view session) {
 void CdpClient::DispatchProtocolMessage(content::DevToolsAgentHost* agent_host,
                                         base::span<const uint8_t> message) {
   std::optional<base::DictValue> dict = CdpParse(message);
-  if (!dict) {
-    return;
-  }
-  if (std::optional<int> id = dict->FindInt("id")) {
+  const std::optional<int> id =
+      dict ? dict->FindInt("id")
+           : CdpReplyId(std::string_view(reinterpret_cast<const char*>(message.data()),
+                                         message.size()));
+  if (id) {
     auto pending = responses_.find(*id);
     if (pending == responses_.end()) {
       return;
     }
     Response run = std::move(pending->second.response);
     responses_.erase(pending);
-    std::move(run).Run(&*dict);
+    std::move(run).Run(dict ? &*dict : nullptr);
+    return;
+  }
+  if (!dict) {
     return;
   }
   const std::string* method = dict->FindString("method");

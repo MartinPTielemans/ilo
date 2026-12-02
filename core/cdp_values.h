@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/containers/span.h"
 #include "base/values.h"
@@ -24,7 +25,10 @@ std::optional<std::string> CdpAttributeAnyCase(const base::DictValue& node, std:
 
 std::optional<gfx::RectF> CdpQuadBounds(const base::ListValue& quad);
 
-const base::DictValue& CdpTypingField(const base::DictValue& node);
+bool CdpTakesText(const base::DictValue& node);
+std::vector<const base::DictValue*> CdpTypingFieldsInside(const base::DictValue& node);
+
+std::optional<int> CdpReplyId(std::string_view message);
 
 struct CdpOutcome {
   bool ok = false;
