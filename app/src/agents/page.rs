@@ -1499,7 +1499,10 @@ mod tests {
                         json!(node["nodeId"].as_str().unwrap().parse::<i64>().unwrap());
                 }
                 let outline = outline(&tab(), &nodes, &mut Refs::default(), None).text();
-                assert!(outline.contains(&format!("{role} \"Day\" [e1]")), "{outline}");
+                assert!(
+                    outline.contains(&format!("{role} \"Day\" [e1]")),
+                    "{outline}"
+                );
                 assert!(!outline.contains("[e2]"), "{outline}");
                 assert!(!outline.contains("Show picker"), "{outline}");
             }
