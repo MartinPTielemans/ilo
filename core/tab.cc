@@ -571,7 +571,7 @@ std::string Tab::KeyName(const input::NativeWebKeyboardEvent& event,
       ui::KeycodeConverter::DomCodeToCodeString(static_cast<ui::DomCode>(event.dom_code));
   const std::string split =
       SplitKeysHeld(keys, kPlatform) ? SplitKeyName(code, platform::SplitLayoutOf(event))
-      : TabKeysHeld(keys, kPlatform) ? TabKeyName(code, platform::SplitLayoutOf(event))
+      : TabKeysHeld(keys, kPlatform) ? TabKeyName(code, platform::TabKeysByPlaceOf(event))
                                      : std::string();
   if (split_key) {
     *split_key = !split.empty();

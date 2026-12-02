@@ -454,21 +454,31 @@ impl UserKeys {
     }
 
     fn command_with(&self, keystroke: &str) -> Option<Command> {
+        self.holders(keystroke).into_iter().next()
+    }
+
+    fn holders(&self, keystroke: &str) -> Vec<Command> {
         let given = |key: &str| {
+            let key = key.to_string();
             (self.set.iter())
-                .find(|(_, keys)| keys.iter().any(|each| each == key))
+                .filter(move |(_, keys)| keys.contains(&key))
                 .map(|&(command, _)| command)
         };
         let renamed = (self.renamed.iter())
             .filter(|(_, now)| now == keystroke)
-            .find_map(|(before, _)| given(before));
-        renamed.or_else(|| given(keystroke)).or_else(|| {
-            (SHORTCUTS.iter())
-                .find(|&&(key, command, _)| {
-                    key == keystroke && applies(key, OFF_THE_MAC) && !self.is_set(command)
-                })
-                .map(|&(_, command, _)| command)
-        })
+            .flat_map(|(before, _)| given(before));
+        let defaults = (SHORTCUTS.iter())
+            .filter(|&&(key, command, _)| {
+                key == keystroke && applies(key, OFF_THE_MAC) && !self.is_set(command)
+            })
+            .map(|&(_, command, _)| command);
+        let mut holders = Vec::new();
+        for command in renamed.chain(given(keystroke)).chain(defaults) {
+            if !holders.contains(&command) {
+                holders.push(command);
+            }
+        }
+        holders
     }
 
     fn heard_keys(&self, command: Command) -> Vec<&str> {
@@ -606,20 +616,18 @@ impl UserKeys {
             if let Some(&(_, name)) = SYSTEM_KEYS.iter().find(|(each, _)| each == key) {
                 return Err(Refused::Taken(Holder::System(name)));
             }
-            match self.command_with(key) {
-                Some(holder) if holder != command && (reserved(holder) || !rebindable(holder)) => {
-                    return Err(Refused::Taken(Holder::Command(holder)));
-                }
-                _ => {}
+            if let Some(holder) = (self.holders(key).into_iter())
+                .find(|&holder| holder != command && (reserved(holder) || !rebindable(holder)))
+            {
+                return Err(Refused::Taken(Holder::Command(holder)));
             }
         }
         let mut losers = Vec::new();
         for key in &keys {
-            for _ in 0..2 {
-                let Some(holder) = self.command_with(key).filter(|&holder| holder != command)
-                else {
-                    break;
-                };
+            for holder in self.holders(key) {
+                if holder == command {
+                    continue;
+                }
                 let left = (self.keys(holder).into_iter())
                     .filter(|&each| each != key && self.now_named(each) != Some(key));
                 let left = left.map(str::to_string).collect();
@@ -733,18 +741,27 @@ pub fn change_keys<R>(cx: &mut App, change: impl FnOnce(&mut UserKeys) -> R) -> 
         let keys = before.heard_keys(command).into_iter();
         keys.map(move |key| (key, command))
     });
-    let old: Vec<KeyBinding> = old
-        .flat_map(|(key, command)| bindings_of(key, command, Box::new(NoAction), cx))
+    let old: Vec<(&str, Command)> = old.collect();
+    let unbound: Vec<KeyBinding> = (old.iter())
+        .flat_map(|&(key, command)| bindings_of(key, command, Box::new(NoAction), cx))
         .collect();
     let app: &App = cx;
     let new = changed.iter().flat_map(|&command| {
         let keys = after.heard_keys(command).into_iter();
         keys.flat_map(move |key| bindings_of(key, command, Box::new(Run(command)), app))
     });
-    let new: Vec<KeyBinding> = new.collect();
-    cx.bind_keys(old);
+    let owned_again: Vec<(&str, Command)> = (old.iter())
+        .filter_map(|&(key, _)| Some((key, after.command_with(key)?)))
+        .filter(|(_, owner)| !changed.contains(owner))
+        .collect();
+    let owners = owned_again.iter();
+    let owners =
+        owners.flat_map(|&(key, owner)| bindings_of(key, owner, Box::new(Run(owner)), app));
+    let new: Vec<KeyBinding> = new.chain(owners).collect();
+    cx.bind_keys(unbound);
     cx.bind_keys(new);
-    if changed.contains(&Command::Stop) {
+    let stop = |&(_, owner): &(&str, Command)| owner == Command::Stop;
+    if changed.contains(&Command::Stop) || owned_again.iter().any(stop) {
         cx.bind_keys([
             super::drm_note::escape_binding(),
             super::translate::escape_binding(),
@@ -1981,7 +1998,6 @@ mod tests {
             let (key, shift) = gpui_macos::layout_key(
                 code,
                 control,
-                false,
                 shift,
                 unshifted.into(),
                 shifted.into(),
@@ -2117,13 +2133,7 @@ mod tests {
         Command::CloseSplitPane,
     ];
 
-    const TAB_COMMANDS: [Command; 2] = [Command::PreviousTab, Command::NextTab];
-
     fn split_commands_run_by(heard: &Keystroke, off_the_mac: bool) -> Vec<Command> {
-        commands_run_by(heard, off_the_mac, &SPLIT_COMMANDS)
-    }
-
-    fn commands_run_by(heard: &Keystroke, off_the_mac: bool, commands: &[Command]) -> Vec<Command> {
         let os = match off_the_mac {
             true => OperatingSystem::Linux,
             false => OperatingSystem::Mac,
@@ -2141,7 +2151,7 @@ mod tests {
             let runs = pressed
                 .iter()
                 .any(|key| same(key) || without_shift(key).is_some_and(|key| same(&key)));
-            if runs && commands.contains(&command) && !run.contains(&command) {
+            if runs && SPLIT_COMMANDS.contains(&command) && !run.contains(&command) {
                 run.push(command);
             }
         }
@@ -2219,15 +2229,6 @@ mod tests {
             };
             assert_eq!(tab(""), Some(Command::PreviousTab));
             assert_eq!(tab("}"), Some(Command::NextTab));
-        }
-    }
-
-    #[test]
-    fn a_pages_tab_keys_as_the_core_names_them_run_before_the_page_on_the_mac() {
-        use crate::bc::{BC_MODIFIER_META, BC_MODIFIER_SHIFT};
-        for (key, command) in ["[", "]"].into_iter().zip(TAB_COMMANDS) {
-            let pressed = pressed_in_page(key, "", BC_MODIFIER_META | BC_MODIFIER_SHIFT, false);
-            assert_eq!(DEFAULTS.command_for(&pressed, true), Some(command), "{key}");
         }
     }
 
@@ -2323,7 +2324,8 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
-    fn mac_keys_run_on_the_keys_the_layouts_table_says(command: bool, commands: &[Command]) {
+    #[test]
+    fn mac_split_keys_run_on_the_keys_the_layouts_table_says() {
         let code = |place| match place {
             '[' => 0x21,
             ']' => 0x1E,
@@ -2342,15 +2344,14 @@ mod tests {
             let by_place = gpui_macos::split_keys_on(base);
             let places = (layout.base.iter().map(|&(place, _)| place)).chain(gpui::SPLIT_KEYS);
             for place in places {
-                let runs: Vec<Command> = (commands.iter().zip(layout.runs_on))
+                let runs: Vec<Command> = (SPLIT_COMMANDS.into_iter().zip(layout.runs_on))
                     .filter(|&(_, on)| on == Some(place))
-                    .map(|(&command, _)| command)
+                    .map(|(command, _)| command)
                     .collect();
                 let typed = base(code(place)).map(String::from).unwrap_or_default();
                 let (key, shift) = gpui_macos::layout_key(
                     code(place),
-                    !command,
-                    command,
+                    true,
                     true,
                     typed,
                     String::new(),
@@ -2358,8 +2359,7 @@ mod tests {
                 );
                 let heard = Keystroke {
                     modifiers: Modifiers {
-                        control: !command,
-                        platform: command,
+                        control: true,
                         shift,
                         ..Default::default()
                     },
@@ -2367,25 +2367,13 @@ mod tests {
                     key_char: None,
                 };
                 assert_eq!(
-                    commands_run_by(&heard, false, commands),
+                    split_commands_run_by(&heard, false),
                     runs,
                     "{} at the US {place} place",
                     layout.name
                 );
             }
         }
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn mac_split_keys_run_on_the_keys_the_layouts_table_says() {
-        mac_keys_run_on_the_keys_the_layouts_table_says(false, &SPLIT_COMMANDS);
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn mac_tab_keys_run_on_the_keys_the_layouts_table_says() {
-        mac_keys_run_on_the_keys_the_layouts_table_says(true, &TAB_COMMANDS);
     }
 
     #[cfg(target_os = "windows")]
@@ -2478,6 +2466,297 @@ mod tests {
         assert_eq!(
             user.command_with("ctrl-shift-["),
             Some(Command::PreviousPane)
+        );
+    }
+
+    const TAB_COMMANDS: [Command; 2] = [Command::PreviousTab, Command::NextTab];
+
+    struct TabLayout {
+        name: &'static str,
+        keys: Vec<(char, [char; 4])>,
+        runs_on: [Option<char>; 2],
+        by_place: Vec<char>,
+    }
+
+    fn tab_layouts() -> Vec<TabLayout> {
+        let text = include_str!("../../../core/tab_keys_layouts.txt");
+        let lines = text
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.is_empty());
+        lines
+            .map(|line| {
+                let words: Vec<&'static str> = line.split_whitespace().collect();
+                let (keys, rest) = words[1..].split_at(words.len() - 4);
+                let keys = keys.iter().map(|key| {
+                    let chars: Vec<char> = key.chars().collect();
+                    assert_eq!((chars.len(), chars.get(1)), (6, Some(&'=')), "{line}");
+                    (chars[0], [chars[2], chars[3], chars[4], chars[5]])
+                });
+                let place = |word: &str| (word != "none").then(|| word.chars().next().unwrap());
+                TabLayout {
+                    name: words[0],
+                    keys: keys.collect(),
+                    runs_on: [place(rest[0]), place(rest[1])],
+                    by_place: match rest[2] {
+                        "none" => Vec::new(),
+                        places => places.chars().collect(),
+                    },
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn tab_keys_run_on_the_keys_the_tab_table_says() {
+        use crate::bc::{BC_MODIFIER_META, BC_MODIFIER_SHIFT};
+        let layouts = tab_layouts();
+        assert!(layouts.len() >= 14);
+        for layout in layouts {
+            let typed = |place: char, layer: usize| {
+                (layout.keys.iter())
+                    .find(|&&(at, _)| at == place)
+                    .map(|(_, typed)| typed[layer])
+            };
+            let shift_types = |shifted| layout.keys.iter().any(|(_, typed)| typed[1] == shifted);
+            let by_place = gpui::tab_keys_by_place(shift_types, |key| typed(key, 2));
+            assert_eq!(by_place, layout.by_place, "{}", layout.name);
+            for (index, (key, _)) in gpui::TAB_KEYS.into_iter().enumerate() {
+                if !by_place.contains(&key) {
+                    continue;
+                }
+                let command = TAB_COMMANDS[index];
+                assert_eq!(layout.runs_on[index], Some(key), "{}", layout.name);
+                let ui = Keystroke {
+                    modifiers: Modifiers {
+                        platform: true,
+                        shift: true,
+                        ..Default::default()
+                    },
+                    key: key.to_string(),
+                    key_char: None,
+                };
+                assert_eq!(run_by(&ui, false), [command], "{}", layout.name);
+                let held = BC_MODIFIER_META | BC_MODIFIER_SHIFT;
+                let page = pressed_in_page(&key.to_string(), "", held, false);
+                assert_eq!(DEFAULTS.command_for(&page, true), Some(command));
+            }
+        }
+    }
+
+    #[test]
+    fn a_key_a_renamed_user_key_holds_is_refused_while_a_reserved_command_has_it() {
+        let renamed = vec![("cmd-Å".to_string(), "shift-cmd-[".to_string())];
+        let mut user = UserKeys::default();
+        user.set(Command::NewNote, keys(&["cmd-Å"])).unwrap();
+        user.set_renamed(renamed.clone());
+        assert_eq!(
+            user.command_for("shift-cmd-[", false),
+            Some(Command::NewNote)
+        );
+        assert_eq!(
+            user.set(Command::NewBoard, keys(&["shift-cmd-["])),
+            Err(Refused::Taken(Holder::Command(Command::PreviousTab)))
+        );
+        assert_eq!(user.keys(Command::NewNote), ["cmd-Å"]);
+        assert!(user.keys(Command::PreviousTab).contains(&"shift-cmd-["));
+        user.set_renamed(Vec::new());
+        assert_eq!(
+            user.command_for("shift-cmd-[", true),
+            Some(Command::PreviousTab)
+        );
+        user.set_renamed(renamed);
+        user.set(Command::NewNote, keys(&["ctrl-shift-n"])).unwrap();
+        assert_eq!(
+            user.command_for("shift-cmd-[", true),
+            Some(Command::PreviousTab)
+        );
+    }
+
+    #[gpui::test]
+    fn a_key_a_renamed_user_key_leaves_with_the_layout_runs_its_own_command_again(
+        cx: &mut TestAppContext,
+    ) {
+        let ran: Rc<RefCell<Vec<Command>>> = Rc::default();
+        let runs = ran.clone();
+        cx.update(|cx| {
+            let mut user = UserKeys::default();
+            user.set(Command::NewNote, keys(&["cmd-Å"])).unwrap();
+            user.set_renamed(vec![("cmd-Å".to_string(), "shift-cmd-[".to_string())]);
+            cx.set_global(user);
+            cx.bind_keys(key_bindings(cx));
+            cx.on_action(move |run: &Run, _| runs.borrow_mut().push(run.0));
+        });
+        let window = cx.update(|cx| {
+            cx.open_window(Default::default(), |window, cx| {
+                cx.new(|cx| {
+                    let focus = cx.focus_handle();
+                    window.focus(&focus, cx);
+                    Root(focus)
+                })
+            })
+        });
+        let mut cx = VisualTestContext::from_window(window.unwrap().into(), cx);
+        cx.simulate_keystrokes("shift-cmd-[");
+        assert_eq!(ran.take(), [Command::NewNote]);
+        cx.update(|_, cx| change_keys(cx, |user| user.set_renamed(Vec::new())));
+        cx.simulate_keystrokes("shift-cmd-[");
+        assert_eq!(ran.take(), [Command::PreviousTab]);
+        cx.update(|_, cx| {
+            change_keys(cx, |user| {
+                user.set_renamed(vec![("cmd-Å".to_string(), "shift-cmd-[".to_string())])
+            })
+        });
+        cx.simulate_keystrokes("shift-cmd-[");
+        assert_eq!(ran.take(), [Command::NewNote]);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn bound_on_the_mac(heard: &Keystroke) -> Vec<Command> {
+        let same = |key: &str| {
+            Keystroke::parse_with_os(key, OperatingSystem::Mac)
+                .is_ok_and(|key| (&key.key, key.modifiers) == (&heard.key, heard.modifiers))
+        };
+        let mut bound = Vec::new();
+        for &(key, command, _) in SHORTCUTS {
+            let runs = same(key) || without_shift(key).is_some_and(|key| same(&key));
+            if runs && applies(key, false) && !bound.contains(&command) {
+                bound.push(command);
+            }
+        }
+        bound
+    }
+
+    #[cfg(target_os = "macos")]
+    fn mac_code(place: char) -> u16 {
+        match place {
+            '[' => 0x21,
+            ']' => 0x1E,
+            '-' => 0x1B,
+            '=' => 0x18,
+            '\\' => 0x2A,
+            '/' => 0x2C,
+            '`' => 0x32,
+            '§' => 0x0A,
+            place => panic!("no key code for the US {place} place"),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn mac_typed(layout: &TabLayout) -> impl Fn(u16, u32) -> String + '_ {
+        move |code, held| {
+            let layer = match held {
+                0 => 0,
+                2 => 1,
+                1 => 2,
+                3 => 3,
+                _ => return String::new(),
+            };
+            (layout.keys.iter())
+                .find(|&&(place, _)| mac_code(place) == code)
+                .map(|(_, typed)| typed[layer].to_string())
+                .unwrap_or_default()
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_tab_keys_run_where_the_tab_table_says_and_take_no_other_shortcut() {
+        for layout in tab_layouts() {
+            let typed = mac_typed(&layout);
+            let tabs = gpui_macos::tab_keys_on(&typed);
+            assert_eq!(tabs, layout.by_place, "{}", layout.name);
+            for &(place, _) in &layout.keys {
+                let code = mac_code(place);
+                let heard = |(key, shift)| Keystroke {
+                    modifiers: Modifiers {
+                        platform: true,
+                        shift,
+                        ..Default::default()
+                    },
+                    key,
+                    key_char: None,
+                };
+                let now =
+                    gpui_macos::key_named_on(&typed, code, false, true, true, Some(&[]), &tabs);
+                let before = gpui_macos::key_named_on(&typed, code, false, true, true, None, &[]);
+                let (now, before) = (heard(now), heard(before));
+                let runs: Vec<Command> = (TAB_COMMANDS.into_iter().zip(layout.runs_on))
+                    .filter(|&(_, on)| on == Some(place))
+                    .map(|(command, _)| command)
+                    .collect();
+                let tab_commands: Vec<Command> = (bound_on_the_mac(&now).into_iter())
+                    .filter(|command| TAB_COMMANDS.contains(command))
+                    .collect();
+                let name = now.unparse(OperatingSystem::Mac);
+                assert_eq!(
+                    tab_commands, runs,
+                    "{} at the US {place} place heard as {name}",
+                    layout.name
+                );
+                if now != before {
+                    assert!(layout.by_place.contains(&place), "{} {place}", layout.name);
+                    let taken: Vec<Command> = (bound_on_the_mac(&before).into_iter())
+                        .filter(|command| !runs.contains(command))
+                        .collect();
+                    assert_eq!(
+                        taken,
+                        [],
+                        "{} at the US {place} place took {} from its command",
+                        layout.name,
+                        before.unparse(OperatingSystem::Mac)
+                    );
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_keys_the_tab_keys_rename_keep_the_commands_users_gave_them() {
+        let renamed_on = |name: &str| {
+            let layout = (tab_layouts().into_iter())
+                .find(|layout| layout.name == name)
+                .unwrap();
+            let renamed = gpui_macos::keys_renamed_on(&mac_typed(&layout));
+            let renamed = renamed_names(&renamed).into_iter();
+            renamed
+                .filter(|(_, now)| now.contains("cmd-"))
+                .collect::<Vec<_>>()
+        };
+        let pair = |before: &str, now: &str| (before.to_string(), now.to_string());
+        assert_eq!(renamed_on("us"), []);
+        assert_eq!(renamed_on("dvorak-qwerty"), []);
+        assert_eq!(renamed_on("fa-qwerty"), []);
+        let danish = renamed_on("da");
+        assert!(danish.contains(&pair("cmd-Å", "shift-cmd-[")), "{danish:?}");
+        assert!(
+            danish.contains(&pair("alt-cmd-Å", "alt-shift-cmd-[")),
+            "{danish:?}"
+        );
+        assert!(danish.contains(&pair("cmd-^", "shift-cmd-]")), "{danish:?}");
+        let german = renamed_on("de");
+        assert!(german.contains(&pair("cmd-*", "shift-cmd-]")), "{german:?}");
+        let polish = renamed_on("pl");
+        assert!(
+            polish.iter().all(|(before, _)| before != "cmd-]"),
+            "{polish:?}"
+        );
+        let czech = renamed_on("cs");
+        assert!(
+            czech.iter().all(|(before, _)| before != "cmd-/"),
+            "{czech:?}"
+        );
+        assert!(czech.contains(&pair("cmd-(", "shift-cmd-]")), "{czech:?}");
+        let mut user = UserKeys::default();
+        user.set(Command::NewNote, keys(&["cmd-Å"])).unwrap();
+        user.set_renamed(danish);
+        assert_eq!(
+            user.command_for("shift-cmd-[", false),
+            Some(Command::NewNote)
+        );
+        assert_eq!(
+            user.command_for("shift-cmd-]", true),
+            Some(Command::NextTab)
         );
     }
 }

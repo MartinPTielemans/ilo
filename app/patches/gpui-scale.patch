@@ -490,10 +490,10 @@ index 27c20c00ba..2835e76b38 100644
      SelectAll,
  
 diff --git a/crates/gpui/src/platform/keystroke.rs b/crates/gpui/src/platform/keystroke.rs
-index aa89e62f3c..eafa9276c6 100644
+index aa89e62f3c..8266c9088b 100644
 --- a/crates/gpui/src/platform/keystroke.rs
 +++ b/crates/gpui/src/platform/keystroke.rs
-@@ -803,3 +803,22 @@ fn unparse(modifiers: &Modifiers, key: &str, os: OperatingSystem) -> String {
+@@ -803,3 +803,43 @@ fn unparse(modifiers: &Modifiers, key: &str, os: OperatingSystem) -> String {
      result.push_str(&key);
      result
  }
@@ -514,6 +514,27 @@ index aa89e62f3c..eafa9276c6 100644
 +    SPLIT_KEYS
 +        .into_iter()
 +        .filter(|&key| !own(key) && !others(at_us_place(key)))
++        .collect()
++}
++
++/// The keys of Previous Tab and Next Tab on the Mac, ⌘⇧[ and ⌘⇧] (ilo #3767), with the
++/// characters ⇧ types on them on the US layout.
++pub const TAB_KEYS: [(char, char); 2] = [('[', '{'), (']', '}')];
++
++/// The tab keys a Mac layout names by their place on the US layout. ⌘⇧[ runs where ⌘⇧ types {,
++/// as in Chrome, so a layout with a key that types { with ⇧, which `shift_types` says, needs no
++/// other. Where none does, as on Danish and German, it runs on the key at the US [ place, unless
++/// `at_us_place`, what that key types with ⌘, is nothing, or a letter or digit, whose shortcuts
++/// it keeps, as ⌘⇧W is Close Window on Turkish F. ⌘⇧] likewise.
++pub fn tab_keys_by_place(
++    shift_types: impl Fn(char) -> bool,
++    at_us_place: impl Fn(char) -> Option<char>,
++) -> Vec<char> {
++    let keeps = |at: Option<char>| at.is_none_or(|at| at.is_ascii_alphanumeric());
++    TAB_KEYS
++        .into_iter()
++        .filter(|&(key, shifted)| !shift_types(shifted) && !keeps(at_us_place(key)))
++        .map(|(key, _)| key)
 +        .collect()
 +}
 diff --git a/crates/gpui/src/platform/test/platform.rs b/crates/gpui/src/platform/test/platform.rs

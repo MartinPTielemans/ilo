@@ -167,6 +167,11 @@ const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent& event) {
   return OnWayland() ? WaylandSplitLayout() : X11SplitLayout(event.os_event);
 }
 
+const std::string& TabKeysByPlaceOf(const input::NativeWebKeyboardEvent&) {
+  static const std::string kNone;
+  return kNone;
+}
+
 void StopHearingLayouts() {
   SplitLayouts& split = Split();
   if (split.hearing) {

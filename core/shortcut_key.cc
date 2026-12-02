@@ -4,6 +4,8 @@
 #include <array>
 #include <utility>
 
+#include "base/strings/string_util.h"
+
 namespace browser_core {
 
 namespace {
@@ -13,6 +15,17 @@ constexpr std::array<std::pair<char, const char*>, 3> kSplitKeys = {{
     {']', "BracketRight"},
     {'-', "Minus"},
 }};
+
+constexpr std::array<std::pair<char, char>, 2> kTabKeys = {{{'[', '{'}, {']', '}'}}};
+
+const char* PlaceOf(char split) {
+  for (const auto& [key, place] : kSplitKeys) {
+    if (key == split) {
+      return place;
+    }
+  }
+  return "";
+}
 
 bool IsSplitKey(const std::string& key) {
   return key.size() == 1 && std::ranges::any_of(kSplitKeys, [&](const auto& split) {
@@ -78,9 +91,29 @@ std::string SplitKeyName(const std::string& code, const SplitLayout& layout) {
   return std::string();
 }
 
-std::string TabKeyName(const std::string& code, const SplitLayout& layout) {
-  std::string key = SplitKeyName(code, layout);
-  return key == "[" || key == "]" ? key : std::string();
+std::string TabKeysByPlace(const LayoutKeys& shifted, const LayoutKeys& with_command) {
+  std::string by_place;
+  for (const auto& [key, shifted_key] : kTabKeys) {
+    const std::string typed(1, shifted_key);
+    const bool shift_types =
+        std::ranges::any_of(shifted, [&](const auto& each) { return each.second == typed; });
+    auto at = with_command.find(PlaceOf(key));
+    const bool keeps = at == with_command.end() || at->second.empty() ||
+                       base::IsAsciiAlphaNumeric(at->second[0]);
+    if (!shift_types && !keeps) {
+      by_place.push_back(key);
+    }
+  }
+  return by_place;
+}
+
+std::string TabKeyName(const std::string& code, const std::string& tab_keys_by_place) {
+  for (const auto& tab : kTabKeys) {
+    if (code == PlaceOf(tab.first) && tab_keys_by_place.find(tab.first) != std::string::npos) {
+      return std::string(1, tab.first);
+    }
+  }
+  return std::string();
 }
 
 std::string ShortcutKeyName(const std::string& typed,

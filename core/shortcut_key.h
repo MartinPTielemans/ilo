@@ -41,7 +41,8 @@ class SplitLayoutCache {
 };
 
 std::string SplitKeyName(const std::string& code, const SplitLayout& layout);
-std::string TabKeyName(const std::string& code, const SplitLayout& layout);
+std::string TabKeysByPlace(const LayoutKeys& shifted, const LayoutKeys& with_command);
+std::string TabKeyName(const std::string& code, const std::string& tab_keys_by_place);
 
 std::string ShortcutKeyName(const std::string& typed,
                             int windows_key_code,

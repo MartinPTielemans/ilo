@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 
-const SPLIT_KEYS = /^core\/split_keys_layouts\.txt$/;
+const LAYOUT_TABLES = /^core\/(split|tab)_keys_layouts\.txt$/;
 
 const JOBS = {
   app_windows: [
@@ -10,13 +10,13 @@ const JOBS = {
     /^app\/build\.rs$/,
     /^app\/Cargo\.toml$/,
     /^\.github\/workflows\/app-windows\.yml$/,
-    SPLIT_KEYS,
+    LAYOUT_TABLES,
   ],
   core_linux: [/^core\//, /^engine\//, /^\.github\/workflows\/core-linux\.yml$/],
   app_linux: [
     /^app\//,
     /^core\/public\//,
-    SPLIT_KEYS,
+    LAYOUT_TABLES,
     /^tools\/(headless|parity)\.sh$/,
     /^\.github\/workflows\/app-linux\.yml$/,
     /^\.github\/actions\/apt-install\//,
@@ -25,7 +25,7 @@ const JOBS = {
   app_mac: [
     /^app\/(?!check\/)/,
     /^core\/public\//,
-    SPLIT_KEYS,
+    LAYOUT_TABLES,
     /^\.github\/workflows\/app-mac\.yml$/,
   ],
   engine_windows: [
@@ -59,7 +59,7 @@ const JOBS = {
     /^app\/(?!platform\/windows\/|windows\/|check\/[^/]+\.sh$)/,
     /^app\/check\/(lib|load|tabs|keys|blank|everyday|quarantine)\.sh$/,
     /^core\/public\//,
-    SPLIT_KEYS,
+    LAYOUT_TABLES,
     /^engine\/(fetch\.sh|prebuilt\.ini)$/,
     /^tools\/(window-screenshot\.(sh|swift)|headless\.sh)$/,
     /^\.github\/workflows\/check-(mac|linux)\.yml$/,
@@ -67,7 +67,7 @@ const JOBS = {
   ],
 };
 
-const CORE_IMPL = [/^core\/(?!public\/|split_keys_layouts\.txt$)/, /^engine\/series$/];
+const CORE_IMPL = [/^core\/(?!public\/|(split|tab)_keys_layouts\.txt$)/, /^engine\/series$/];
 
 const RUNS_EVERYTHING = [
   /^\.github\/workflows\/ci\.yml$/,
