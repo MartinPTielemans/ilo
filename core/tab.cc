@@ -54,7 +54,6 @@
 #include "build/build_config.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
-#include "chrome/browser/lifetime/application_lifetime_desktop.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/profiles/profile.h"
@@ -99,6 +98,7 @@
 #include "content/public/browser/web_contents_view_delegate.h"
 #include "content/public/common/drop_data.h"
 #include "content/public/common/result_codes.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "services/data_decoder/public/cpp/decode_image.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
@@ -1420,6 +1420,7 @@ void Tab::DidFinishNavigation(content::NavigationHandle* navigation) {
   }
   user_load_.Finished(navigation->GetNavigationId(), navigation->HasCommitted());
   if (navigation->HasCommitted() && !navigation->IsSameDocument()) {
+    unreturned_close_ = 0;
     net_error_ = navigation->IsErrorPage() ? navigation->GetNetErrorCode() : 0;
     if (net_error_) {
       LOG(ERROR) << "browser: tab " << id_ << " error " << net_error_;
@@ -2173,17 +2174,23 @@ void Tab::CaptureChanged(content::WebContents* contents) {
 
 void Tab::BeforeUnloadFired(bool proceed) {
   if (!proceed) {
+    LOG(ERROR) << "browser: close kept by page " << id_;
     Window::ClosingKept(id_);
     return;
   }
-  close_went_on_ = chrome::AddClosingAllBrowsersCallback(
-      base::BindRepeating(&Tab::CloseStopped, base::Unretained(this)));
+  if (AsksBeforeLeaving()) {
+    unreturned_close_ = ++closes_;
+    web_contents()->GetPrimaryMainFrame()->GetCanonicalUrl(
+        mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+            base::BindOnce(&Tab::HandlerReturned, weak_factory_.GetWeakPtr(), unreturned_close_),
+            std::optional<GURL>()));
+  }
   LeaveDialog::Withdraw(web_contents());
 }
 
-void Tab::CloseStopped(bool closing) {
-  if (!closing) {
-    close_went_on_ = {};
+void Tab::HandlerReturned(int close, const std::optional<GURL>&) {
+  if (unreturned_close_ == close) {
+    unreturned_close_ = 0;
   }
 }
 
@@ -2196,7 +2203,7 @@ void Tab::WebContentsDestroyed() {
   infobar_observation_.Reset();
   media_observer_.reset();
   audible_subscription_ = {};
-  close_went_on_ = {};
+  unreturned_close_ = 0;
   if (unloading_) {
     system_page_.reset();
     Observe(nullptr);

@@ -38,7 +38,7 @@ class LeaveDialog : public javascript_dialogs::AppModalDialogView {
  private:
   enum class Answer { kAccept, kCancel, kClose };
 
-  static void AskedAfterCloseWentOn(content::WebContents* contents);
+  static void AskedLate(content::WebContents* contents);
   void Answered(const PageDialog::Reply& reply);
   void Finish(Answer answer, const std::u16string& text, bool suppress);
 

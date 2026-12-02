@@ -1,6 +1,5 @@
 #include "browser_core/leave_dialog.h"
 
-#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -54,19 +53,30 @@ void LeaveDialog::Install() {
 void LeaveDialog::Withdraw(content::WebContents* contents) {
   javascript_dialogs::AppModalDialogQueue* queue =
       javascript_dialogs::AppModalDialogQueue::GetInstance();
-  const auto asking = [contents](const javascript_dialogs::AppModalDialogController* dialog) {
-    return dialog && dialog->web_contents() == contents;
+  const auto asks = [contents](javascript_dialogs::AppModalDialogController* dialog) {
+    return dialog && dialog->web_contents() == contents && dialog->is_before_unload_dialog();
   };
-  if (!asking(queue->active_dialog()) &&
-      std::ranges::none_of(*queue, [&asking](const auto& dialog) { return asking(dialog.get()); })) {
-    return;
+  std::vector<base::WeakPtr<javascript_dialogs::AppModalDialogController>> queued;
+  for (const auto& dialog : *queue) {
+    if (asks(dialog.get())) {
+      queued.push_back(dialog->GetWeakPtr());
+    }
   }
-  AskedAfterCloseWentOn(contents);
-  javascript_dialogs::AppModalDialogManager::GetInstance()->CancelDialogs(contents, false);
+  for (const auto& dialog : queued) {
+    if (dialog) {
+      AskedLate(contents);
+      dialog->Invalidate();
+    }
+  }
+  javascript_dialogs::AppModalDialogController* active = queue->active_dialog();
+  if (asks(active)) {
+    AskedLate(contents);
+    active->Invalidate();
+  }
 }
 
-void LeaveDialog::AskedAfterCloseWentOn(content::WebContents* contents) {
-  LOG(ERROR) << "browser: page " << Tab::IdOf(contents) << " asked after its close went on";
+void LeaveDialog::AskedLate(content::WebContents* contents) {
+  LOG(ERROR) << "browser: late leave question from page " << Tab::IdOf(contents);
 }
 
 LeaveDialog::LeaveDialog(std::unique_ptr<javascript_dialogs::AppModalDialogController> controller)
@@ -78,8 +88,9 @@ LeaveDialog::~LeaveDialog() {
 
 void LeaveDialog::ShowAppModalDialog() {
   content::WebContents* contents = controller_->web_contents();
-  if (controller_->is_before_unload_dialog() && Tab::FromWebContents(contents)->close_went_on()) {
-    AskedAfterCloseWentOn(contents);
+  if (controller_->is_before_unload_dialog() &&
+      Tab::FromWebContents(contents)->may_ask_after_close()) {
+    AskedLate(contents);
     controller_->Invalidate();
     return;
   }
