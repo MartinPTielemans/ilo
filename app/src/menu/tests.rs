@@ -10,8 +10,8 @@ use gpui::{
 };
 
 use super::{
-    CHECK, Closed, Closing, DETAIL_GAP, GAP, Key, Layout, Look, OUT_ARROW, Outcome, PADDING,
-    Pointer, QUIET_RADIUS, RADIUS, ROW_X, Request, SUBMENU_REST, Swatch, Tracking, as_held,
+    CHECK, Closed, Closing, DETAIL_GAP, GAP, ICON, Key, Layout, Look, OUT_ARROW, Outcome, PADDING,
+    Pointer, QUIET_RADIUS, RADIUS, ROW_X, Request, SUBMENU_REST, SWATCH, Swatch, Tracking, as_held,
     described, described_held, key_of, lay_out, lay_out_over, narrowed, title_ink,
 };
 use gpui::Focusable as _;
@@ -1470,6 +1470,51 @@ fn the_search_glyph_is_in_the_checks_column_and_the_out_arrow_at_the_right(
         assert_eq!(arrow.size.width, px(OUT_ARROW));
     }
     assert!(cx.debug_bounds("menu-out 3").is_none(), "a model went out");
+}
+
+#[gpui::test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "GPUI records debug selectors only in debug builds"
+)]
+fn a_swatch_beside_icons_sits_centred_in_their_column(cx: &mut TestAppContext) {
+    let (_, _, mut cx) = search_menu(cx);
+    let cx = &mut cx;
+    let swatch = Swatch {
+        from: 0x4f94ff,
+        to: 0xff7a3c,
+    };
+    let dotted = |title: &'static str| MenuEntry {
+        swatch: Some(swatch),
+        ..item(title)
+    };
+    show_items(
+        vec![dotted("Reading"), item("Leaf").icon("icons/leaf.svg")],
+        cx,
+    );
+    let (slot, dot, icon) = (
+        bounds(cx, "menu-swatch 0"),
+        bounds(cx, "menu-dot 0"),
+        bounds(cx, "menu-icon 1"),
+    );
+    assert_eq!(slot.size.width, px(ICON));
+    assert_eq!(dot.size.width, px(SWATCH));
+    assert_eq!(dot.center().x, slot.center().x);
+    assert_eq!(slot.origin.x, icon.origin.x);
+    assert_eq!(
+        bounds(cx, "menu-title 0").origin.x,
+        bounds(cx, "menu-title 1").origin.x
+    );
+    show_items(vec![dotted("Reading"), dotted("Home")], cx);
+    assert!(cx.debug_bounds("menu-swatch 0").is_none());
+    let dot = bounds(cx, "menu-dot 0");
+    assert_eq!(dot.size.width, px(SWATCH));
+    let title = bounds(cx, "menu-title 0");
+    assert_eq!(title.origin.x, dot.right() + px(GAP));
+}
+
+fn bounds(cx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
+    (cx.debug_bounds(name)).unwrap_or_else(|| panic!("no {name}"))
 }
 
 fn show_items(items: Vec<MenuEntry>, cx: &mut VisualTestContext) -> Rc<Cell<Option<Closed>>> {

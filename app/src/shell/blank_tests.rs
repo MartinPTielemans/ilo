@@ -124,7 +124,16 @@ fn a_blank_window_takes_the_spaces_from_the_window_it_came_from(cx: &mut TestApp
     let browser = host.clone();
     let from = cx.new(|cx| Shell::new(browser.clone(), cx));
     from.update(cx, |shell, cx| {
-        let work = (1, "Work".into(), None, 1, "".into(), "".into(), "".into());
+        let glyph = crate::space_icon::glyph(0);
+        let work = (
+            1,
+            "Work".into(),
+            None,
+            1,
+            glyph.into(),
+            "".into(),
+            "".into(),
+        );
         shell.set_spaces(vec![work], cx);
     });
     let shell = cx.new(|cx| Shell::blank_window(browser, 9, 1, Some(&from), cx));
@@ -134,13 +143,18 @@ fn a_blank_window_takes_the_spaces_from_the_window_it_came_from(cx: &mut TestApp
     });
     let shown = crate::menu::described(&host.entries.borrow());
     assert!(shown.contains("Move to › Work"), "{shown}");
+    let entries = host.entries.borrow();
+    let work = entries.iter().find(|entry| entry.title == "Work").unwrap();
+    let glyph = crate::space_icon::glyph(0);
+    let path = crate::space_icon::SpaceIcon::parse(&glyph).glyph_path();
+    assert_eq!((work.icon, work.swatch), (path, None));
 }
 
 #[gpui::test]
 fn a_blank_windows_move_to_is_the_users_spaces_themed_or_not(cx: &mut TestAppContext) {
     let (shell, host) = blank(cx);
     shell.read_with(cx, |shell, _| {
-        let targets: Vec<u64> = shell.blank_targets.iter().map(|(id, ..)| *id).collect();
+        let targets: Vec<u64> = shell.blank_targets.iter().map(|each| each.id).collect();
         assert_eq!(targets, [1, 2, 4]);
     });
     shell.update(cx, |shell, cx| {
@@ -149,4 +163,15 @@ fn a_blank_windows_move_to_is_the_users_spaces_themed_or_not(cx: &mut TestAppCon
     let shown = crate::menu::described(&host.entries.borrow());
     assert!(shown.contains("Move to › Themed"), "{shown}");
     assert!(!shown.contains("Agent"), "{shown}");
+    let entries = host.entries.borrow();
+    let swatch = |name: &str| {
+        (entries.iter())
+            .find(|entry| entry.title == name)
+            .unwrap()
+            .swatch
+    };
+    let themed = crate::theme::Theme::parse("x=0.2 y=0.3");
+    let shown = shell.read_with(cx, |shell, _| shell.swatch_of(themed, None));
+    assert_eq!(swatch("Themed"), Some(shown));
+    assert!(swatch("Work").is_some_and(|work| work != shown));
 }

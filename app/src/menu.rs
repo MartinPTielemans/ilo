@@ -460,6 +460,7 @@ fn panel_width(
     entries: &[MenuEntry],
     items: &[usize],
     checks: bool,
+    icons: bool,
     width_of: &dyn Fn(&str) -> f32,
 ) -> f32 {
     let widest = (items
@@ -480,7 +481,6 @@ fn panel_width(
         .iter()
         .any(|&at| entries.iter().any(|each| each.parent == Some(at)));
     let lead = if checks { CHECK + GAP } else { 0. };
-    let icons = has_icons(entries, items);
     let swatches = !icons && items.iter().any(|&at| entries[at].swatch.is_some());
     let lead = lead + if swatches { SWATCH + GAP } else { 0. };
     let pages = items.iter().any(|&at| entries[at].page);
@@ -529,7 +529,8 @@ pub(crate) fn root_width(entries: &[MenuEntry], window: &Window) -> f32 {
         .filter(|&at| entries[at].parent.is_none() && !entries[at].alternate)
         .collect();
     let checks = items.iter().any(|&at| marked(&entries[at]));
-    panel_width(entries, &items, checks, &measure(window))
+    let icons = has_icons(entries, &items);
+    panel_width(entries, &items, checks, icons, &measure(window))
 }
 
 pub(crate) fn height(entries: &[MenuEntry]) -> f32 {
@@ -601,7 +602,8 @@ fn lay_out_wide(
                 y -= whole - shown;
             }
         }
-        let width = panel_width(entries, &items, checks, width_of);
+        let icons = has_icons(entries, &items);
+        let width = panel_width(entries, &items, checks, icons, width_of);
         let width = if parent.is_none() {
             width.max(least)
         } else {
@@ -641,7 +643,6 @@ fn lay_out_wide(
             }
         };
         let bounds = Bounds::new(origin, gpui::size(px(size.0), px(size.1)));
-        let icons = has_icons(entries, &items);
         levels.push(Level {
             parent,
             items,
@@ -2429,9 +2430,12 @@ impl ContextMenu {
             })
         });
         let swatch = entry.swatch.map(|swatch| {
-            let dot = swatch.dot(rgb(palette.fill >> 8));
+            let dot = (swatch.dot(rgb(palette.fill >> 8)))
+                .debug_selector(move || format!("menu-dot {item}"));
             match lay.icons {
-                true => (div().w(px(ICON)).flex_none().flex().justify_center()).child(dot),
+                true => (div().w(px(ICON)).flex_none().flex().justify_center())
+                    .debug_selector(move || format!("menu-swatch {item}"))
+                    .child(dot),
                 false => dot,
             }
         });
@@ -2450,6 +2454,7 @@ impl ContextMenu {
         let icon = match (entry.icon, &entry.mark) {
             (Some(icon), _) => Some(
                 svg()
+                    .debug_selector(move || format!("menu-icon {item}"))
                     .path(icon)
                     .size(px(ICON))
                     .flex_none()
@@ -2553,6 +2558,7 @@ impl ContextMenu {
             .children(maker)
             .child(
                 div()
+                    .debug_selector(move || format!("menu-title {item}"))
                     .flex_1()
                     .min_w_0()
                     .truncate()

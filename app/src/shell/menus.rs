@@ -1286,16 +1286,20 @@ impl Shell {
         ));
         if self.blank {
             let profile = self.shown_space().map_or(0, |space| space.profile);
-            let targets: Vec<(u64, SharedString)> = (self.blank_targets.iter())
-                .filter(|(_, _, each)| *each == profile)
-                .map(|(space, name, _)| (*space, name.clone()))
+            let targets: Vec<(u64, MenuEntry)> = (self.blank_targets.iter())
+                .filter(|each| each.profile == profile)
+                .map(|each| {
+                    let entry =
+                        self.marked_entry(&each.name, true, &each.icon, each.theme, each.color);
+                    (each.id, entry)
+                })
                 .collect();
             if !targets.is_empty() {
                 let move_to = items.len();
                 items.push((MenuEntry::new("Move to", true), "", Box::new(|_, _| {})));
-                for (space, name) in targets {
+                for (space, entry) in targets {
                     items.push((
-                        MenuEntry::named(name, true).under(move_to),
+                        entry.under(move_to),
                         "move-to-space",
                         Box::new(move |shell, cx| shell.browser.move_out_of_blank(tab, space, cx)),
                     ));
@@ -1609,13 +1613,24 @@ impl Shell {
     }
 
     fn space_entry(&self, space: u64, name: impl Into<SharedString>, enabled: bool) -> MenuEntry {
+        let found = self.spaces.iter().find(|each| each.id == space);
+        let icon = found.map_or("", |each| &each.icon);
+        let color = found.and_then(|each| each.color);
+        self.marked_entry(name, enabled, icon, self.theme_of(space), color)
+    }
+
+    fn marked_entry(
+        &self,
+        name: impl Into<SharedString>,
+        enabled: bool,
+        icon: &str,
+        theme: Option<Theme>,
+        color: Option<u32>,
+    ) -> MenuEntry {
         let entry = MenuEntry::named(name, enabled);
-        let icon = (self.spaces.iter())
-            .find(|each| each.id == space)
-            .and_then(|each| SpaceIcon::parse(&each.icon).glyph_path());
-        match icon {
+        match SpaceIcon::parse(icon).glyph_path() {
             Some(path) => entry.icon(path),
-            None => entry.swatch(self.space_swatch(space)),
+            None => entry.swatch(self.swatch_of(theme, color)),
         }
     }
 
@@ -2375,26 +2390,36 @@ mod tests {
             let space = |id, name: &str, icon: &str| {
                 (id, name.into(), None, 0, icon.into(), "".into(), "".into())
             };
-            shell.set_spaces(vec![space(1, "Work", ""), space(2, "Home", &glyph)], cx);
+            let spaces = vec![
+                space(1, "Work", ""),
+                space(2, "Home", &glyph),
+                space(3, "Away", ""),
+            ];
+            shell.set_spaces(spaces, cx);
             shell.set_space(1, cx);
         });
         let marks = |entries: &[MenuEntry], parent: &str| {
             let parent = (entries.iter()).position(|entry| entry.title.starts_with(parent));
+            let spaces = ["Work", "Home", "Away"];
             (entries.iter())
-                .filter(|entry| entry.parent == parent && ["Work", "Home"].contains(&&*entry.title))
+                .filter(|entry| entry.parent == parent && spaces.contains(&&*entry.title))
                 .map(|entry| (entry.title.to_string(), entry.icon, entry.swatch.is_some()))
                 .collect::<Vec<_>>()
         };
-        let shown = [("Work".into(), None, true), ("Home".into(), path, false)];
+        let work = ("Work".to_string(), None, true);
+        let others = [("Home".into(), path, false), ("Away".into(), None, true)];
+        let every = [[work].as_slice(), &others].concat();
         tab_menu(&shell, &host, cx, 10);
-        assert_eq!(marks(&host.entries.borrow(), "Move to"), shown);
+        assert_eq!(marks(&host.entries.borrow(), "Move to"), every);
+        tab_menu(&shell, &host, cx, 1);
+        assert_eq!(marks(&host.entries.borrow(), "Move to Space"), others);
         let exports = shell.read_with(cx, |shell, cx| {
             let entries: Vec<MenuEntry> = (shell.space_items(1, false, cx).into_iter())
                 .map(|(entry, _)| entry)
                 .collect();
             marks(&entries, "Export “Work”")
         });
-        assert_eq!(exports, shown);
+        assert_eq!(exports, every);
     }
 
     #[gpui::test]
