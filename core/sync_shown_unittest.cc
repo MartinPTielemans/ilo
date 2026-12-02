@@ -9,6 +9,9 @@
 #include "base/uuid.h"
 #include "browser_core/sync_spaces_index.h"
 #include "browser_core/sync_today_folders.h"
+#include "components/sync/test/data_type_store_test_util.h"
+#include "components/sync/test/mock_data_type_local_change_processor.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace browser_core::sync_spaces {
@@ -169,13 +172,167 @@ TEST(SyncShown, OnlyAnotherComputersListHoldsATab) {
   EXPECT_TRUE(ShownElsewhere(lists, &Kept).empty());
 }
 
+class ShownRecordsTest : public testing::Test {
+ protected:
+  std::unique_ptr<syncer::DataTypeStore::WriteBatch> Batch() { return store_->CreateWriteBatch(); }
+
+  base::RepeatingClosure Count(int& count) {
+    return base::BindLambdaForTesting([&count] { ++count; });
+  }
+
+  base::test::TaskEnvironment task_environment_{
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME};
+  std::unique_ptr<syncer::DataTypeStore> store_ =
+      syncer::DataTypeStoreTestUtil::CreateInMemoryStoreForTest(syncer::ILO_SPACE);
+  testing::NiceMock<syncer::MockDataTypeLocalChangeProcessor> processor_;
+  ShownRecords records_{processor_};
+};
+
+TEST_F(ShownRecordsTest, AShownListAndItsTombstoneNeverReachTheSpaces) {
+  const base::Time now = base::Time::Now();
+  const Entity list = ShownList(kDesk, {kTab}, now);
+  std::unique_ptr<syncer::DataTypeStore::WriteBatch> batch = Batch();
+  EXPECT_TRUE(records_.Take(*syncer::EntityChange::CreateAdd(list.id(), std::move(*DataOf(list))),
+                            *batch, now));
+  ASSERT_TRUE(records_.lists().contains(ShownKey(kDesk)));
+  EXPECT_EQ(records_.Elsewhere(&Here, {kHere, kDesk}).size(), 1u);
+
+  EXPECT_TRUE(records_.Take(*syncer::EntityChange::CreateDelete(list.id(), syncer::EntityData()),
+                            *batch, now));
+  EXPECT_TRUE(records_.lists().empty());
+
+  Entity tab;
+  tab.set_id(std::string(kTodayPrefix) + kTab);
+  tab.set_kind(Entity::TODAY);
+  EXPECT_FALSE(records_.Take(
+      *syncer::EntityChange::CreateAdd(tab.id(), std::move(*DataOf(tab))), *batch, now));
+  EXPECT_FALSE(records_.Take(
+      *syncer::EntityChange::CreateDelete(tab.id(), syncer::EntityData()), *batch, now));
+  EXPECT_TRUE(records_.lists().empty());
+}
+
+TEST_F(ShownRecordsTest, WritingPutsAndDeletesThroughTheProcessor) {
+  const base::Time now = base::Time::Now();
+  records_.Load(ShownKey(kBefore), ShownList(kBefore, {kTab}, now), now);
+  const ShownWrite write = records_.Plan(kHere, &Laptop, {kHere}, {kTab}, true, now);
+  ASSERT_TRUE(write.put);
+  EXPECT_EQ(write.deleted, std::vector<std::string>{ShownKey(kBefore)});
+  EXPECT_CALL(processor_, Delete(ShownKey(kBefore), testing::_, testing::_));
+  EXPECT_CALL(processor_, Put(ShownKey(kHere), testing::_, testing::_));
+  records_.Write(write, *Batch());
+  EXPECT_TRUE(records_.lists().contains(ShownKey(kHere)));
+  EXPECT_FALSE(records_.lists().contains(ShownKey(kBefore)));
+}
+
+TEST_F(ShownRecordsTest, SigningOutDeletesEveryListOfOursAndEndsOnceTheDeletesAreSent) {
+  const base::Time now = base::Time::Now();
+  for (const char* device : {kHere, kBefore, kDesk}) {
+    records_.Load(ShownKey(device), ShownList(device, {kTab}, now), now);
+  }
+  EXPECT_CALL(processor_, Delete(ShownKey(kHere), testing::_, testing::_));
+  EXPECT_CALL(processor_, Delete(ShownKey(kBefore), testing::_, testing::_));
+  EXPECT_CALL(processor_, Delete(ShownKey(kDesk), testing::_, testing::_)).Times(0);
+  int left = 0;
+  records_.Leave(&Laptop, *Batch(), Count(left));
+  EXPECT_TRUE(records_.leaving());
+  EXPECT_EQ(records_.lists().size(), 1u);
+
+  EXPECT_CALL(processor_, IsEntityUnsynced(testing::_)).WillRepeatedly(testing::Return(true));
+  records_.Applied();
+  task_environment_.RunUntilIdle();
+  EXPECT_EQ(left, 0);
+  EXPECT_CALL(processor_, IsEntityUnsynced(testing::_)).WillRepeatedly(testing::Return(false));
+  records_.Applied();
+  task_environment_.RunUntilIdle();
+  EXPECT_EQ(left, 1);
+  EXPECT_FALSE(records_.leaving());
+  task_environment_.FastForwardBy(kLeavingAtMost * 2);
+  EXPECT_EQ(left, 1);
+}
+
+TEST_F(ShownRecordsTest, SigningOutOfflineEndsAfterThreeSeconds) {
+  const base::Time now = base::Time::Now();
+  records_.Load(ShownKey(kHere), ShownList(kHere, {kTab}, now), now);
+  EXPECT_CALL(processor_, IsEntityUnsynced(testing::_)).WillRepeatedly(testing::Return(true));
+  int left = 0;
+  records_.Leave(&Here, *Batch(), Count(left));
+  records_.Applied();
+  task_environment_.FastForwardBy(kLeavingAtMost - base::Milliseconds(1));
+  EXPECT_EQ(left, 0);
+  task_environment_.FastForwardBy(base::Milliseconds(1));
+  EXPECT_EQ(left, 1);
+  EXPECT_FALSE(records_.leaving());
+}
+
+TEST_F(ShownRecordsTest, SigningOutWithNoListOfOursEndsAtOnceAndSyncOffEndsALeave) {
+  const base::Time now = base::Time::Now();
+  records_.Load(ShownKey(kDesk), ShownList(kDesk, {kTab}, now), now);
+  EXPECT_CALL(processor_, Delete(testing::_, testing::_, testing::_)).Times(0);
+  int left = 0;
+  records_.Leave(&Laptop, *Batch(), Count(left));
+  EXPECT_EQ(left, 1);
+  EXPECT_FALSE(records_.leaving());
+  testing::Mock::VerifyAndClearExpectations(&processor_);
+
+  records_.Load(ShownKey(kHere), ShownList(kHere, {kTab}, now), now);
+  records_.Leave(&Laptop, *Batch(), Count(left));
+  ASSERT_TRUE(records_.leaving());
+  records_.Clear();
+  task_environment_.RunUntilIdle();
+  EXPECT_EQ(left, 2);
+  EXPECT_TRUE(records_.lists().empty());
+}
+
+TEST_F(ShownRecordsTest, ADeviceListHeardAfterAListCameTellsWhenItsComputerLeft) {
+  const base::Time arrived = base::Time::Now();
+  records_.Load(ShownKey(kDesk), ShownList(kDesk, {kTab}, arrived), arrived);
+  EXPECT_FALSE(records_.DevicesHeard(arrived - base::Seconds(1), {kHere}));
+  EXPECT_EQ(records_.Elsewhere(&Here, {kHere}).size(), 1u);
+  EXPECT_TRUE(records_.DevicesHeard(arrived + base::Seconds(1), {kHere}));
+  EXPECT_TRUE(records_.Elsewhere(&Here, {kHere}).empty());
+  EXPECT_FALSE(records_.DevicesHeard(arrived + base::Seconds(2), {kHere}));
+  EXPECT_EQ(records_.Elsewhere(&Here, {kHere, kDesk}).size(), 1u);
+}
+
 class HearingTest : public testing::Test {
  protected:
   base::test::TaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   int heard_ = 0;
-  Hearing hearing_{base::BindLambdaForTesting([this] { ++heard_; })};
+  int asked_ = 0;
+  Hearing hearing_{base::BindLambdaForTesting([this] { ++heard_; }),
+                   base::BindLambdaForTesting([this] { ++asked_; })};
 };
+
+TEST_F(HearingTest, AComputerAsksForTheDownloadOnceSyncRuns) {
+  hearing_.Away();
+  EXPECT_EQ(asked_, 0);
+  hearing_.Active(true);
+  EXPECT_EQ(asked_, 1);
+  hearing_.Active(true);
+  EXPECT_EQ(asked_, 1);
+  hearing_.Away();
+  EXPECT_EQ(asked_, 2);
+  hearing_.Downloaded(base::Time::Now());
+  ASSERT_TRUE(hearing_.heard());
+  hearing_.Active(false);
+  hearing_.Active(true);
+  EXPECT_EQ(asked_, 2);
+}
+
+TEST_F(HearingTest, AComputerWithSyncOffWaitsForNothingAndSetsNoTimer) {
+  EXPECT_EQ(task_environment_.NextMainThreadPendingTaskDelay(), base::TimeDelta::Max());
+  hearing_.Off();
+  EXPECT_TRUE(hearing_.heard());
+  EXPECT_EQ(task_environment_.NextMainThreadPendingTaskDelay(), base::TimeDelta::Max());
+  hearing_.Away();
+  EXPECT_FALSE(hearing_.heard());
+  hearing_.Off();
+  EXPECT_TRUE(hearing_.heard());
+  EXPECT_EQ(heard_, 2);
+  EXPECT_EQ(task_environment_.NextMainThreadPendingTaskDelay(), base::TimeDelta::Max());
+  EXPECT_EQ(asked_, 0);
+}
 
 TEST_F(HearingTest, AComputerBackWaitsForADownloadThatStartedAfterIt) {
   const base::Time before = base::Time::Now();

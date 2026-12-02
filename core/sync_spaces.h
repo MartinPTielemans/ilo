@@ -22,6 +22,10 @@ void Changed();
 
 void Away();
 
+void Off();
+
+void SyncActive(bool active);
+
 void Downloaded(base::Time started, bool spaces, bool devices);
 
 bool Heard();

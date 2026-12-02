@@ -239,7 +239,10 @@ source_set("sync_shown") {
     "sync_shown.h",
   ]
   deps = [ "//base" ]
-  public_deps = [ ":sync_spaces_proto" ]
+  public_deps = [
+    ":sync_spaces_proto",
+    "//components/sync",
+  ]
 }
 
 source_set("sync_today_folders") {

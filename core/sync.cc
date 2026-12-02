@@ -33,7 +33,6 @@
 #include "base/power_monitor/power_observer.h"
 #include "base/scoped_observation.h"
 #include "base/strings/escape.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/system/sys_info.h"
@@ -581,7 +580,6 @@ class Account : public syncer::SyncServiceObserver,
 
   void Start() {
     base::PowerMonitor::GetInstance()->AddPowerSuspendObserver(this);
-    sync_spaces::Away();
     device_name_ = SyncDeviceLabel(std::string());
     base::SysInfo::GetHardwareInfo(base::BindOnce([](base::SysInfo::HardwareInfo info) {
       Get().device_name_ = SyncDeviceLabel(info.model);
@@ -1124,6 +1122,8 @@ class Account : public syncer::SyncServiceObserver,
     if (SignedIn()) {
       StartSyncing();
       ConnectRelay();
+    } else {
+      sync_spaces::Off();
     }
     Notify();
   }
@@ -1449,6 +1449,8 @@ class Account : public syncer::SyncServiceObserver,
     trouble_cycles_.Reset();
     cycle_refused_ = sync_trouble::Refused();
     commit_request_.reset();
+    answered_.Clear();
+    sync_spaces::Off();
     refresh_.clear();
     access_.clear();
     SetSecret(std::nullopt);
@@ -1472,6 +1474,7 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void StartSyncing() {
+    sync_spaces::Away();
     syncer::SyncService* service = Service();
     if (service && !sync_observation_.IsObserving()) {
       ObserveService(service);
@@ -1593,24 +1596,7 @@ class Account : public syncer::SyncServiceObserver,
       CountRefused(value);
       commit_request_.reset();
     } else if (*type == "GetUpdates Response") {
-      Answered(value);
-    }
-  }
-
-  void Answered(const base::DictValue& response) {
-    const base::ListValue* markers =
-        response.FindListByDottedPath("proto.get_updates.new_progress_marker");
-    if (!markers) {
-      return;
-    }
-    for (const base::Value& each : *markers) {
-      const base::DictValue* marker = each.GetIfDict();
-      const std::string* id = marker ? marker->FindString("data_type_id") : nullptr;
-      for (syncer::DataType type : {syncer::ILO_SPACE, syncer::DEVICE_INFO}) {
-        if (id && *id == base::NumberToString(syncer::GetSpecificsFieldNumberFromDataType(type))) {
-          answered_.Put(type);
-        }
-      }
+      answered_.PutAll(sync_trouble::Answered(value));
     }
   }
 
@@ -1649,6 +1635,8 @@ class Account : public syncer::SyncServiceObserver,
 
   void OnStateChanged(syncer::SyncService* sync) override {
     LogState(sync);
+    sync_spaces::SyncActive(sync->GetTransportState() ==
+                            syncer::SyncService::TransportState::ACTIVE);
     if (starting_over_ && sync->IsEngineInitialized()) {
       starting_over_ = HasPassphrase().value_or(true);
       if (!starting_over_ && !setup_ &&
@@ -1681,10 +1669,8 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void OnResume() override {
-    sync_spaces::Away();
-    if (syncer::SyncService* service = Service()) {
-      service->TriggerRefresh(syncer::SyncService::TriggerRefreshSource::kUnknown,
-                              {syncer::ILO_SPACE, syncer::DEVICE_INFO});
+    if (SignedIn()) {
+      sync_spaces::Away();
     }
   }
   void OnSyncShutdown(syncer::SyncService* sync) override {
