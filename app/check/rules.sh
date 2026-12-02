@@ -599,6 +599,7 @@ VIEW
         was=
         for _ in $(seq 100); do
           now=$(others)
+          [ -n "$now" ] || return 1
           [ "$now" != "$was" ] || return 0
           was=$now
           sleep 0.1
@@ -609,8 +610,13 @@ VIEW
       pressed=$(grep -c "^browser: agent page pressed in $asks_tab\$" "$log" || true)
       send click $(in_page 50 70)
       if await_more "^browser: agent page pressed in $asks_tab\$" "$pressed"; then
-        asks "watched, with the page focused"
-        ended
+        send state
+        if [ "$focus" = RenderWidgetHostViewCocoa ]; then
+          asks "watched, with the page focused"
+          ended
+        else
+          missed "the user's press in the watched page left the keyboard with $key, $focus"
+        fi
       else
         missed "the user's press in the watched page didn't give it the keyboard"
       fi
@@ -623,7 +629,7 @@ VIEW
     await_more "^browser: task page $asks_tab back\$" "$backs" ||
       fail "a click on the card of the task whose page is watched didn't go back to its conversation"
     await_more '^browser: task page in its thumbnail$' "$thumbs" ||
-      fail "the page the user held didn't go back into its thumbnail after the card's click"
+      fail "the watched page didn't go back into its thumbnail after the card's click"
     send click $(row 0)
     expect '^browser: task area [0-9]* closed$' "a click on the card whose conversation shows didn't put it away"
     if [ -z "$up" ]; then
