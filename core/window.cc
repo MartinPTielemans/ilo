@@ -643,17 +643,17 @@ void Window::GiveAgentPageItsSize(content::WebContents* contents) {
       front_to_back.push_back(window->AgentPageSize());
     }
   }
-  const gfx::Size area = AgentPageArea(front_to_back, g_last_agent_page_size);
-  if (area.IsEmpty()) {
+  const AgentPagePlace place = PlaceAgentPage(front_to_back, g_last_agent_page_size);
+  if (place.area.IsEmpty()) {
     return;
   }
-  if (const std::optional<size_t> front = AgentPageWindow(front_to_back)) {
-    platform::GiveAgentPageScreenOf(contents, windows[*front]->widget_.get());
+  if (place.window) {
+    platform::GiveAgentPageScreenOf(contents, windows[*place.window]->widget_.get());
   }
   if (tiles::Holds(Tab::IdOf(contents))) {
-    platform::ResizeTilePage(contents, area);
+    platform::ResizeTilePage(contents, place.area);
   } else {
-    contents->Resize(gfx::Rect(area));
+    contents->Resize(gfx::Rect(place.area));
   }
 }
 
@@ -1342,6 +1342,7 @@ bool Window::ReturnFavorite(bc_id tab, bc_id keeper) {
   in->Remove(tab);
   EndTabSession(tab, BC_AGENT_SESSION_RELEASED);
   handed::Left(tab);
+  platform::GiveAgentPageScreenOf(Tab::FromId(tab), nullptr);
   FollowMove(tab, tab, in->id(), 0, next, false);
   tiles::End(tab);
   CloseTab(keeper, true);
@@ -1620,6 +1621,9 @@ void Window::MoveToSpace(bc_id tab, bc_id space, bool to_agent, bool follows) {
   if (from->agent()) {
     EndTabSession(tab, BC_AGENT_SESSION_RELEASED);
     handed::Left(tab);
+  }
+  if (from->agent() && !to->agent()) {
+    platform::GiveAgentPageScreenOf(Tab::FromId(tab), nullptr);
   }
   if (kept.is_valid()) {
     to->RestoreNodes(to->node(), {{moved, Space::Node{kept, syncer::UniquePosition()}}});

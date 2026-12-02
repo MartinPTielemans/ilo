@@ -1290,6 +1290,19 @@ addEventListener("load", () => say("made", 0));
   sent_size() { sed -n "s|.*localhost:$port/size?$1=\([0-9]*x[0-9]*&resized=[0-9]*\).*|\1|p" "$out/site.log" | tail -1; }
   sent_resizes() { sed -n "s|.*localhost:$port/size?$1=.*&drew=\([01]\)&seen=\([^ ]*\).*|drew \1, resizes \2|p" "$out/site.log" | tail -1; }
   made=$(sent_size made)
+  for site in 127.0.0.1 localhost; do
+    loads=$(grep -c "$site:$port/size?made=" "$out/site.log" || true)
+    navigated=$(call navigate "{\"tab\":$sized_tab,\"url\":\"$site:$port/sized.html?from-another-site\"}")
+    case "$navigated" in "error: "*) fail "the agent's navigate to sized.html on $site, from another site, answered: $navigated" ;; esac
+    for _ in $(seq 100); do
+      [ "$(grep -c "$site:$port/size?made=" "$out/site.log" || true)" -gt "$loads" ] && break
+      sleep 0.1
+    done
+    [ "$(grep -c "$site:$port/size?made=" "$out/site.log" || true)" -gt "$loads" ] ||
+      fail "the agent's sized.html on $site, navigated to from another site, never sent its size as it loaded"
+  done
+  [ "$(sent_size made)" = "$made" ] ||
+    fail "the agent's page, back from another site in a new view, loaded at $(sent_size made), not at $made as at first ($(sent_resizes made))"
   for when in before watched; do
     [ "$when" = before ] || watch "$sized_tab"
     ref=$(call snapshot "{\"tab\":$sized_tab}" | sed -n 's/.*- button "Say size" \[\(e[0-9]*\)\].*/\1/p' | head -1)

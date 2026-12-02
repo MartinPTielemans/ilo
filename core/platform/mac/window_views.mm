@@ -697,7 +697,7 @@ void ResizeTilePage(content::WebContents* contents, const gfx::Size& size) {
 }
 
 void GiveAgentPageScreenOf(content::WebContents* contents, views::Widget* window) {
-  content::SetPageScreenWindow(contents, window->GetNativeWindow());
+  content::SetPageScreenWindow(contents, window ? window->GetNativeWindow() : gfx::NativeWindow());
 }
 
 std::string DescribeTile(content::WebContents* contents) {

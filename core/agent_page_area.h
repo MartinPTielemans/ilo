@@ -9,9 +9,12 @@
 
 namespace browser_core {
 
-std::optional<size_t> AgentPageWindow(const std::vector<gfx::Size>& front_to_back);
+struct AgentPagePlace {
+  std::optional<size_t> window;
+  gfx::Size area;
+};
 
-gfx::Size AgentPageArea(const std::vector<gfx::Size>& front_to_back, const gfx::Size& last);
+AgentPagePlace PlaceAgentPage(const std::vector<gfx::Size>& front_to_back, const gfx::Size& last);
 
 }
 
