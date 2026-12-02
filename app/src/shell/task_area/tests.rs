@@ -1971,6 +1971,59 @@ fn a_handoff_while_a_tile_is_watched_asks_no_focus_page(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn a_page_handed_back_goes_back_live_into_its_picture(cx: &mut TestAppContext) {
+    let (shell, host, cx) = shell_with_task(cx);
+    still(cx);
+    host.shows_tiles.set(Some(true));
+    let tiles = LiveTiles::new(host.clone());
+    let view = conversation(cx);
+    shell.update(cx, |shell, cx| {
+        shell.open_task(3, view, cx);
+        shell.set_agent_status(at_work(Vec::new()), cx);
+        shell.agent_acted("task-1".into(), 30, cx);
+    });
+    let thumb = Bounds::new(point(px(400.), px(300.)), size(px(160.), px(100.)));
+    assert!(shell.update(cx, |shell, cx| {
+        shell.watch_task_page_from(30, thumb, None, false, Some(tiles.clone()), cx)
+    }));
+    draw(&shell, cx);
+    shell.update(cx, |shell, cx| {
+        shell.set_agent_status(at_work(vec![(30, "Sign in".into())]), cx)
+    });
+    draw(&shell, cx);
+    shell.update(cx, |shell, _| shell.age_watch_press());
+    draw(&shell, cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.watch_tile_shown()),
+        None
+    );
+
+    shell.update(cx, |shell, cx| {
+        shell.set_agent_status(at_work(Vec::new()), cx)
+    });
+    draw(&shell, cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.watch_tile_shown()),
+        Some(30),
+        "handed back, the page is its tile again"
+    );
+    host.take();
+    crate::heard::listen();
+    assert!(shell.update(cx, |shell, cx| shell.run_for_page(Command::Stop, cx)));
+    draw(&shell, cx);
+    let heard = crate::heard::take();
+    assert!(
+        heard.contains(&"browser: task tile 30 live".to_string()),
+        "{heard:?}"
+    );
+    assert!(
+        !host.take().contains(&"end tile 30".to_string()),
+        "the tile went back into its picture without ending"
+    );
+    drop(tiles);
+}
+
+#[gpui::test]
 fn a_page_ilo_opens_in_its_tile_or_the_window_leaves_the_keyboard(cx: &mut TestAppContext) {
     for handed in [false, true] {
         let (shell, host, cx) = shell_with_task(cx);

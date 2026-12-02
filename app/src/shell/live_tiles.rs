@@ -115,8 +115,10 @@ impl LiveTiles {
         if self.lent.get() == Some(tab) {
             self.lent.set(None);
         }
-        if let Some(at) = at {
-            self.live.borrow_mut().insert(tab, at);
+        if let Some(at) = at
+            && self.live.borrow_mut().insert(tab, at).is_none()
+        {
+            log!("browser: task tile {tab} live");
         }
     }
 
