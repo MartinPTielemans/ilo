@@ -1333,7 +1333,7 @@ addEventListener("load", () => say("made", 0));
   before=$(sent_size before)
   watched_size=$(sent_size watched)
   [ "$before" = "$made" ] ||
-    fail "the agent's page was laid out again before it was watched: loaded at ${made%%&*} after ${made##*=} resizes, at ${before%%&*} after ${before##*=} before the watch ($(sent_resizes before))"
+    fail "the agent's page was laid out again before it was watched: loaded at ${made%%&*} after ${made##*=} resizes, at ${before%%&*} after ${before##*=} before the watch (made: $(sent_resizes made); before: $(sent_resizes before))"
   [ "$watched_size" = "$before" ] ||
     fail "the agent's page was laid out again as it was watched: at ${before%%&*} after ${before##*=} resizes before the watch, watched at ${watched_size%%&*} after ${watched_size##*=} (before: $(sent_resizes before); watched: $(sent_resizes watched))"
   to_pages "tab $sized_tab"

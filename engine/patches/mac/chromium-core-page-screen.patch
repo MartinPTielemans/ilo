@@ -5,10 +5,10 @@ of the window it first joins, for a live tile or a hand-back, then reaches the p
 displays of different scales Blink takes it as a zoom and fires a resize at the same CSS size, and
 resolution media queries can lay the page out again, just from the user watching. With a window
 named, the page's views take that window's screen while no window holds them, the one a navigation
-to another site makes included, and follow it to another screen or scale, so joining it sends
-nothing new. Naming none, as the core does when the page leaves its agent, or the page's view
-losing its host, stops following and leaves the screen as it is. A hook only: the core decides
-which window.
+to another site makes included, follow it to another screen or scale, and take its screen again
+when they leave another window, so joining it sends nothing new. Naming none, as the core does when
+the page leaves its agent or no user window is left, or the page's view losing its host, stops
+following and leaves the screen as it is. A hook only: the core decides which window.
 
 --- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.h
 +++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.h
@@ -56,7 +56,7 @@ which window.
  
 --- a/content/app_shim_remote_cocoa/web_contents_view_cocoa.h
 +++ b/content/app_shim_remote_cocoa/web_contents_view_cocoa.h
-@@ -59,6 +59,10 @@ CONTENT_EXPORT
+@@ -63,6 +63,10 @@ CONTENT_EXPORT
  - (void)clearViewsHostableView;
  - (void)viewDidBecomeFirstResponder:(NSNotification*)notification;
  
@@ -83,7 +83,7 @@ which window.
  #import "content/app_shim_remote_cocoa/web_contents_occlusion_checker_mac.h"
  #import "content/app_shim_remote_cocoa/web_drag_source_mac.h"
  #import "content/browser/web_contents/web_contents_view_mac.h"
-@@ -435,6 +437,7 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+@@ -436,6 +438,7 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
  - (void)setHost:(remote_cocoa::mojom::WebContentsNSViewHost*)host {
    if (!host) {
      [_dragSource webContentsIsGone];
@@ -91,7 +91,21 @@ which window.
    }
    _host = host;
  }
-@@ -612,6 +615,56 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+@@ -606,6 +609,13 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+ - (void)viewDidMoveToWindow {
+   [super viewDidMoveToWindow];
+   [self updateWebContentsVisibility];
++  // browser_core: a page that leaves a window takes the screen of the one it
++  // follows again, in place of the screen of the window it left.
++  if (!self.window && _browserCoreScreenWindow) {
++    [self performSelector:@selector(updateBrowserCoreScreen)
++               withObject:nil
++               afterDelay:0];
++  }
+ }
+ 
+ - (void)viewDidHide {
+@@ -618,6 +628,56 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
    [self updateWebContentsVisibility];
  }
  

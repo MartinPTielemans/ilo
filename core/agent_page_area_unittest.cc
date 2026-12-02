@@ -1,5 +1,6 @@
 #include "browser_core/agent_page_area.h"
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -34,6 +35,30 @@ TEST(AgentPageAreaTest, WithNoWindowTheLastOnesAreaAndNoScreen) {
 
 TEST(AgentPageAreaTest, NoneBeforeAnyWindowLaidOutAPage) {
   EXPECT_TRUE(PlaceAgentPage({}, gfx::Size()).area.IsEmpty());
+}
+
+TEST(FollowedScreensTest, APageLeftWithNoWindowStopsFollowingTheOneItHad) {
+  FollowedScreens followed;
+  followed.Follow(7);
+  EXPECT_TRUE(followed.Unfollow(7));
+  EXPECT_FALSE(followed.Unfollow(7));
+}
+
+TEST(FollowedScreensTest, APageThatNeverFollowedHasNothingToStop) {
+  FollowedScreens followed;
+  followed.Follow(7);
+  EXPECT_FALSE(followed.Unfollow(8));
+  EXPECT_TRUE(followed.Unfollow(7));
+}
+
+TEST(FollowedScreensTest, OnlyPagesOutOfAgentSpacesStop) {
+  FollowedScreens followed;
+  followed.Follow(1);
+  followed.Follow(2);
+  const auto in_agent_space = [](uint64_t tab) { return tab == 1; };
+  EXPECT_EQ(followed.Left(in_agent_space), std::vector<uint64_t>{2});
+  EXPECT_TRUE(followed.Left(in_agent_space).empty());
+  EXPECT_TRUE(followed.Unfollow(1));
 }
 
 }

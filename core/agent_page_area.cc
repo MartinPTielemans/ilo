@@ -13,4 +13,24 @@ AgentPagePlace PlaceAgentPage(const std::vector<gfx::Size>& front_to_back, const
   return {.window = static_cast<size_t>(front - front_to_back.begin()), .area = *front};
 }
 
+void FollowedScreens::Follow(uint64_t tab) {
+  tabs_.insert(tab);
+}
+
+bool FollowedScreens::Unfollow(uint64_t tab) {
+  return tabs_.erase(tab) > 0;
+}
+
+std::vector<uint64_t> FollowedScreens::Left(base::FunctionRef<bool(uint64_t)> in_agent_space) {
+  std::vector<uint64_t> left;
+  std::erase_if(tabs_, [&](uint64_t tab) {
+    if (in_agent_space(tab)) {
+      return false;
+    }
+    left.push_back(tab);
+    return true;
+  });
+  return left;
+}
+
 }

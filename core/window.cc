@@ -253,9 +253,9 @@ std::set<bc_id>& TimerClosing() {
   return *closing;
 }
 
-std::set<bc_id>& FollowingAWindowsScreen() {
-  static base::NoDestructor<std::set<bc_id>> following;
-  return *following;
+FollowedScreens& Followed() {
+  static base::NoDestructor<FollowedScreens> followed;
+  return *followed;
 }
 
 struct DeletedSpace {
@@ -649,12 +649,14 @@ void Window::GiveAgentPageItsSize(content::WebContents* contents) {
     }
   }
   const AgentPagePlace place = PlaceAgentPage(front_to_back, g_last_agent_page_size);
-  if (place.area.IsEmpty()) {
-    return;
-  }
   if (place.window) {
     platform::GiveAgentPageScreenOf(contents, windows[*place.window]->widget_.get());
-    FollowingAWindowsScreen().insert(Tab::IdOf(contents));
+    Followed().Follow(Tab::IdOf(contents));
+  } else if (Followed().Unfollow(Tab::IdOf(contents))) {
+    platform::GiveAgentPageScreenOf(contents, nullptr);
+  }
+  if (place.area.IsEmpty()) {
+    return;
   }
   if (tiles::Holds(Tab::IdOf(contents))) {
     platform::ResizeTilePage(contents, place.area);
@@ -681,13 +683,9 @@ void Window::SetAgentPageSize(const gfx::Size& size) {
 }
 
 void AgentPagesSpacesChanged() {
-  std::erase_if(FollowingAWindowsScreen(), [](bc_id tab) {
-    if (AgentSpaceOf(tab)) {
-      return false;
-    }
+  for (bc_id tab : Followed().Left([](bc_id tab) { return AgentSpaceOf(tab) != nullptr; })) {
     platform::GiveAgentPageScreenOf(Tab::FromId(tab), nullptr);
-    return true;
-  });
+  }
 }
 
 Window* Window::MiniPlayerTookKeyboard() {
