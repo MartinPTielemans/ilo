@@ -25,7 +25,7 @@ std::string LatinKey(const input::NativeWebKeyboardEvent& event);
 
 const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent& event);
 
-const std::string& TabKeysByPlaceOf(const input::NativeWebKeyboardEvent& event);
+const TabKeys& TabKeysOf(const input::NativeWebKeyboardEvent& event);
 
 void StopHearingLayouts();
 

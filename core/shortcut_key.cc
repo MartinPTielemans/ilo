@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <utility>
+#include <vector>
 
 #include "base/strings/string_util.h"
 
@@ -91,29 +92,49 @@ std::string SplitKeyName(const std::string& code, const SplitLayout& layout) {
   return std::string();
 }
 
-std::string TabKeysByPlace(const LayoutKeys& shifted, const LayoutKeys& with_command) {
-  std::string by_place;
+TabKeys TabKeysOn(const LayoutKeys& shifted,
+                  const LayoutKeys& with_command,
+                  const LayoutKeys& with_command_shift) {
+  auto typed = [](const LayoutKeys& keys, const std::string& code) {
+    auto key = keys.find(code);
+    return key == keys.end() ? std::string() : key->second;
+  };
+  auto named = [&](const std::string& code) {
+    const std::string command = typed(with_command, code);
+    if (std::ranges::all_of(command, [](char c) { return base::IsAsciiLower(c); })) {
+      return std::string();
+    }
+    const std::string both = typed(with_command_shift, code);
+    if (both != command) {
+      return both;
+    }
+    const std::string upper = base::ToUpperASCII(command);
+    return upper != command ? upper : typed(shifted, code);
+  };
+  std::vector<std::pair<std::string, std::string>> tabs;
   for (const auto& [key, shifted_key] : kTabKeys) {
-    const std::string typed(1, shifted_key);
-    const bool shift_types =
-        std::ranges::any_of(shifted, [&](const auto& each) { return each.second == typed; });
-    auto at = with_command.find(PlaceOf(key));
-    const bool keeps = at == with_command.end() || at->second.empty() ||
-                       base::IsAsciiAlphaNumeric(at->second[0]);
-    if (!shift_types && !keeps) {
-      by_place.push_back(key);
+    const std::string name(1, shifted_key);
+    const std::string other(1, shifted_key == '{' ? '}' : '{');
+    bool named_so = false;
+    for (const auto& each : with_command) {
+      if (named(each.first) == name) {
+        tabs.emplace_back(each.first, name);
+        named_so = true;
+      }
+    }
+    const std::string place = PlaceOf(key);
+    const std::string at = typed(with_command, place);
+    const bool keeps = at.empty() || base::IsAsciiAlphaNumeric(at[0]);
+    if (!named_so && !keeps && named(place) != other) {
+      tabs.emplace_back(place, std::string(1, key));
     }
   }
-  return by_place;
+  return TabKeys(std::move(tabs));
 }
 
-std::string TabKeyName(const std::string& code, const std::string& tab_keys_by_place) {
-  for (const auto& tab : kTabKeys) {
-    if (code == PlaceOf(tab.first) && tab_keys_by_place.find(tab.first) != std::string::npos) {
-      return std::string(1, tab.first);
-    }
-  }
-  return std::string();
+std::string TabKeyName(const std::string& code, const TabKeys& tabs) {
+  auto tab = tabs.find(code);
+  return tab == tabs.end() ? std::string() : tab->second;
 }
 
 std::string ShortcutKeyName(const std::string& typed,

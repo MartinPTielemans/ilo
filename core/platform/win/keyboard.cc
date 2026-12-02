@@ -48,8 +48,8 @@ const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent& event) {
                       [] { return ui::GenerateDomKeyboardLayoutMap(); });
 }
 
-const std::string& TabKeysByPlaceOf(const input::NativeWebKeyboardEvent&) {
-  static const std::string kNone;
+const TabKeys& TabKeysOf(const input::NativeWebKeyboardEvent&) {
+  static const TabKeys kNone;
   return kNone;
 }
 

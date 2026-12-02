@@ -43,7 +43,7 @@ namespace {
 
 struct SplitLayouts {
   SplitLayout layout;
-  std::string tab_keys;
+  TabKeys tab_keys;
   bool stale = true;
   bool tabs_stale = true;
   bool hearing = false;
@@ -114,11 +114,11 @@ const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent&) {
   return split.layout;
 }
 
-const std::string& TabKeysByPlaceOf(const input::NativeWebKeyboardEvent&) {
+const TabKeys& TabKeysOf(const input::NativeWebKeyboardEvent&) {
   SplitLayouts& split = Heard();
   if (split.tabs_stale) {
-    split.tab_keys =
-        TabKeysByPlace(TypedWith((shiftKey >> 8) & 0xFF), TypedWith((cmdKey >> 8) & 0xFF));
+    split.tab_keys = TabKeysOn(TypedWith((shiftKey >> 8) & 0xFF), TypedWith((cmdKey >> 8) & 0xFF),
+                               TypedWith(((cmdKey | shiftKey) >> 8) & 0xFF));
     split.tabs_stale = false;
   }
   return split.tab_keys;

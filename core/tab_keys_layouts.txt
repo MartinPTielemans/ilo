@@ -1,29 +1,34 @@
 # Where Previous Tab and Next Tab, ⌘⇧[ and ⌘⇧], run on Mac layouts (#3767). The app's tests of
-# the names GPUI gives keys read it, and the core's tests of the names a page's keys get, so a key
-# that runs in the UI runs with the page focused too.
+# the names GPUI gives keys read it, and the core's tests of the names a page's keys get, so the
+# keys run alike in the UI and with a page focused.
 #
-# The rule: ⌘⇧[ runs where ⌘⇧ types {, as in Chrome. On a layout where no key types { with ⇧, it
-# runs on the key at the US [ place, unless that key types nothing with ⌘, or a letter or digit,
-# which keeps its own shortcuts. ⌘⇧] likewise, with } and the US ] place.
+# The rule: ⌘⇧[ runs on the keys ⌘⇧ names {, as Chrome runs it: a key names what it types with
+# ⌘⇧, or where that's what it types with ⌘, what it types with ⇧. A layout with no such key runs
+# it on the key at the US [ place, unless that key types nothing, a letter or a digit with ⌘, or
+# ⌘⇧ names it }. ⌘⇧] likewise, with } and the US ] place. A page names those keys as the UI
+# does, so neither its dead key nor its Latin layout changes them.
 #
-# A line is a layout, then its keys written US place=what the key types with no modifier, ⇧, ⌘
-# and ⌘⇧, then the US places of the keys ⌘⇧[ and ⌘⇧] run on, or none, then those of [ and ] the
-# layout runs on their US place by the rule, or none. A key not written types nothing that
-# matters here. The layouts are macOS's, from CLDR's keyboards/osx, but for jp, Apple's JIS
-# layout, tr-f and lt, Turkish F and Lithuanian LST 1582, which put letters at the US [ and ]
-# places, and x, which is made up and has no key at the US [ place.
-us              [=[{[[  ]=]}]]                    [ ] none
-jp              [=@`@@  ]=[{[[  \=]}]]            ] \ none
-da              [=åÅåå  ]=¨^¨¨                    [ ] []
-de              [=üÜüü  ]=+*+*                    [ ] []
-fr              [=^¨^¨  ]=$*$*                    [ ] []
-dvorak-qwerty   [=/?[[  ]==+]]  ==]}==  -=[{--    - = none
-he              [=]}[{  ]=[{]}                    [ ] none
-fa-qwerty       [=]}[[  ]=[{]]                    ] [ none
-ru              [=хХх{  ]=ъЪъ}  `=][]~            [ ] []
-pl              [=óźóó  ]=()((  ==[][[            [ ] []
-es              [=´º´´  ]=`¨``  §=[][[            [ ] []
-cs              [=ú/[[  ]=)(]]  =='ˇ//            [ ] []
-tr-f            [=qQqq  ]=wWww                    none none none
-lt              [=įĮįį  ]=wWww                    [ none [
-x               ]=¨^¨¨                            none ] ]
+# A line is a layout, then its keys written US place=what the key types with ⇧, ⌘ and ⌘⇧, then
+# the US places of the keys ⌘⇧[ and ⌘⇧] run on, or none, then which of [ and ] run on their US
+# place by the rule, or none. A key not written types nothing that matters here. The layouts are
+# macOS's, checked against UCKeyTranslate, jp and jp-kana on a JIS keyboard, but for x, y and z,
+# which are made up.
+us              [={[[  ]=}]]                       [ ] none
+jp              [=`@`  ]={[{  \=}]}                ] \ none
+jp-kana         [=゛@`  ]=「[{  \=」]}                ] \ none
+da              [=Ååå  ]=^¨¨                       [ ] []
+de              [=Üüü  ]=*+*                       [ ] []
+fr              [=¨^¨  ]=*$*                       [ ] []
+dvorak-qwerty   [=?[{  ]=+]}  ==}=+  -={-_         [ ] none
+he              [=}[{  ]={]}                       [ ] none
+fa-qwerty       [=}[{  ]={]}                       [ ] none
+yi-qwerty       [=}[[  ]={]]                       ] [ none
+ru              [=Х[{  ]=Ъ]}  `=[`~                [ ] none
+pl              [=źóó  ]=)((  ==][[                [ ] []
+es              [=º´´  ]=¨``  §=][[                [ ] []
+cs              [=/ú/  ]=()(  ==ˇ'ˇ                [ ] []
+tr-f            [=Qqq  ]=Www                       none none none
+lt              [=Įįį  ]=Www                       [ none [
+x               ]=^¨¨                              none ] ]
+y               [=¨^/  ]=*$*  -={-*  ==}=£  /=?//  [ ] []
+z               [=}[[  ]=)((                       none [ none
