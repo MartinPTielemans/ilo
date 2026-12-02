@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '!v*-nightly*']
   release:
     types: [published]
   schedule:
@@ -30,6 +30,7 @@ jobs:
       nightly: ${{ steps.check.outputs.nightly }}
       commit: ${{ steps.check.outputs.commit }}
       build: ${{ steps.check.outputs.build }}
+      release: ${{ steps.check.outputs.release }}
       go: ${{ steps.check.outputs.go }}
       windows: ${{ steps.check.outputs.windows }}
     steps:
@@ -76,7 +77,8 @@ jobs:
             printf '%s\n' "woven $version, nightly build $build, from $GITHUB_REF_NAME at ${commit:0:12}." > "$notes"
             {
               cat "$RUNNER_TEMP/night"
-              printf '%s\n' nightly=true trial=false "tag=$TAG" "version=$version" "build=$build" "go=$go"
+              printf '%s\n' nightly=true trial=false "tag=$TAG" "version=$version" "build=$build" "go=$go" \
+                "release=v$version-${TAG#woven-}.$build"
             } >> "$GITHUB_OUTPUT"
             exit 0
             ;;
@@ -540,6 +542,7 @@ jobs:
           version: ${{ needs.version.outputs.version }}
           NIGHTLY: ${{ needs.version.outputs.nightly }}
           TAG: ${{ needs.version.outputs.tag }}
+          RELEASE: ${{ needs.version.outputs.release }}
           BUILD: ${{ needs.version.outputs.build }}
         run: |
           mkdir -p build/release
@@ -551,11 +554,11 @@ jobs:
           installer=$RUNNER_TEMP/windows/woven-windows-x64-setup.exe
           args=()
           [ ! -f "$installer" ] || args+=(--windows "$installer")
-          [ "$NIGHTLY" != true ] || args+=(--nightly "$TAG")
+          [ "$NIGHTLY" != true ] || args+=(--nightly "$TAG" "$RELEASE")
           ../tools/appcast.sh "$RUNNER_TEMP/notes/notes.md" "${args[@]}"
           appcast=build/release/appcast/appcast.xml
           if [ "$NIGHTLY" = true ]; then
-            dmg=/releases/download/$TAG/woven-mac-arm64-$BUILD.dmg
+            dmg=/releases/download/$RELEASE/woven-mac-arm64-$BUILD.dmg
             if [ "$(grep -cF "$dmg\"" "$appcast")" != 1 ]; then
               echo "::error::The appcast doesn't name $dmg once."
               exit 1
@@ -709,40 +712,30 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.version.outputs.tag }}
+      RELEASE: ${{ needs.version.outputs.release }}
+      VERSION: ${{ needs.version.outputs.version }}
       COMMIT: ${{ needs.version.outputs.commit }}
       BUILD: ${{ needs.version.outputs.build }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/nightly-release.sh
+            tools/nightly-release.py
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           name: appcast
-          path: assets
+          path: ${{ runner.temp }}/assets
       - uses: actions/download-artifact@v4
         with:
           name: notes
-          path: notes
+          path: ${{ runner.temp }}/notes
 
       - run: |
-          r=(--repo "$GITHUB_REPOSITORY")
-          {
-            echo "Each night's build of woven's main branch, ahead of the next release. A copy with Get nightly builds on, in Settings › About, updates from this release's appcast.xml, which keeps each OS's newest three builds."
-            echo
-            echo "Newest: $(cat notes/notes.md)"
-          } > "$RUNNER_TEMP/body.md"
-          gh release view "$TAG" "${r[@]}" > /dev/null 2>&1 ||
-            gh release create "$TAG" "${r[@]}" --prerelease --latest=false --target "$COMMIT" \
-              --title "$TAG" --notes-file "$RUNNER_TEMP/body.md"
-          packages=(assets/woven-*)
-          gh release upload "$TAG" "${r[@]}" --clobber "${packages[@]}"
-          gh release upload "$TAG" "${r[@]}" --clobber assets/appcast.xml
-          for name in $(gh release view "$TAG" "${r[@]}" --json assets -q '.assets[].name'); do
-            [ "$name" = appcast.xml ] || grep -qF "/$TAG/$name\"" assets/appcast.xml ||
-              gh release delete-asset "$TAG" "$name" "${r[@]}" -y
-          done
-          gh release edit "$TAG" "${r[@]}" --notes-file "$RUNNER_TEMP/body.md"
-          feed=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/appcast.xml
-          curl -fsSL "$feed" | grep -q "<sparkle:version>$BUILD</sparkle:version>" ||
-            { echo "::error::$feed doesn't serve build $BUILD."; exit 1; }
-          echo "Build $BUILD is in $feed: $(gh release view "$TAG" "${r[@]}" --json url -q .url)" >> "$GITHUB_STEP_SUMMARY"
+          tools/nightly-release.sh "$TAG" "$RELEASE" "$COMMIT" "woven $VERSION nightly $BUILD (${COMMIT:0:7})" \
+            "$RUNNER_TEMP/notes/notes.md" "$RUNNER_TEMP/assets"
+          echo "Build $BUILD is $(gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" --json url -q .url), in $TAG's appcast.xml." >> "$GITHUB_STEP_SUMMARY"
 
   report:
     needs: [version, windows, linux, mac, appcast, nightly]
@@ -767,7 +760,7 @@ jobs:
         run: .github/scripts/main-check.sh report "$RESULT" "$FOUND"
 
   publish:
-    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') }}
+    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-nightly') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -826,7 +819,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   announce:
-    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') }}
+    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-nightly') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     continue-on-error: true
