@@ -358,13 +358,25 @@ void HoldLeaving(BrowserCoreWindowView* view,
   base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
       FROM_HERE, base::BindOnce(^{
         BrowserCoreWindowView* shown_in = weak_view;
-        if (shown_in.holds == hold && shown_in.leaving.count > 0) {
+        if (shown_in.holds == hold && (shown_in.leaving.count > 0 || shown_in.leavingGone)) {
           fprintf(stderr, "browser: switch let the page it left go at the limit\n");
           [shown_in.awaited removeAllObjects];
           [shown_in letLeavingGo];
         }
       }),
       kLeavingAtMost);
+}
+
+bool SamePages(NSArray<BrowserCorePane*>* shown, base::span<const Pane> panes) {
+  if (shown.count != panes.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < panes.size(); ++i) {
+    if (shown[i].page != panes[i].page.GetNativeNSView()) {
+      return false;
+    }
+  }
+  return true;
 }
 
 constexpr CACornerMask kAllCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
@@ -432,6 +444,9 @@ void ShowPages(views::Widget* widget,
     }
   }
   const bool arriving = arrivals.count > 0;
+  if (hidden || !SamePages(view.panes, panes)) {
+    [view keepLeaving];
+  }
   NSWindow* window = view.window;
   for (NSView* subview in [view.subviews copy]) {
     if (subview == view.uiView || subview == view.ring || [staying containsObject:subview]) {
