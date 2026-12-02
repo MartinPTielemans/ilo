@@ -26,6 +26,55 @@ std::optional<std::string> FindAttribute(const base::DictValue& node,
   return std::nullopt;
 }
 
+bool TakesText(const base::DictValue& node) {
+  if (node.FindInt("nodeType") != 1) {
+    return false;
+  }
+  const std::string* name = node.FindString("nodeName");
+  if (name && base::EqualsCaseInsensitiveASCII(*name, "textarea")) {
+    return true;
+  }
+  if (name && base::EqualsCaseInsensitiveASCII(*name, "input")) {
+    static constexpr std::string_view kNoText[] = {"hidden", "checkbox", "radio", "button",
+                                                   "submit", "reset",    "image", "file",
+                                                   "range",  "color"};
+    const std::string type = base::ToLowerASCII(CdpAttributeAnyCase(node, "type").value_or(""));
+    return !std::ranges::contains(kNoText, std::string_view(type));
+  }
+  const std::optional<std::string> editable = CdpAttributeAnyCase(node, "contenteditable");
+  return editable && !base::EqualsCaseInsensitiveASCII(*editable, "false");
+}
+
+const base::DictValue* TypingFieldInside(const base::DictValue& node) {
+  if (const base::ListValue* roots = node.FindList("shadowRoots")) {
+    for (const base::Value& root : *roots) {
+      const base::DictValue* dict = root.GetIfDict();
+      const std::string* kind = dict ? dict->FindString("shadowRootType") : nullptr;
+      if (!dict || (kind && *kind == "user-agent")) {
+        continue;
+      }
+      if (const base::DictValue* found = TypingFieldInside(*dict)) {
+        return found;
+      }
+    }
+  }
+  if (const base::ListValue* children = node.FindList("children")) {
+    for (const base::Value& child : *children) {
+      const base::DictValue* dict = child.GetIfDict();
+      if (!dict) {
+        continue;
+      }
+      if (TakesText(*dict)) {
+        return dict;
+      }
+      if (const base::DictValue* found = TypingFieldInside(*dict)) {
+        return found;
+      }
+    }
+  }
+  return nullptr;
+}
+
 std::string ErrorJson(std::string_view message) {
   return base::WriteJson(base::DictValue().Set("message", message)).value_or("{}");
 }
@@ -74,6 +123,14 @@ std::optional<gfx::RectF> CdpQuadBounds(const base::ListValue& quad) {
   const auto [top, bottom] = std::ranges::minmax(ys);
   return gfx::RectF(static_cast<float>(left), static_cast<float>(top),
                     static_cast<float>(right - left), static_cast<float>(bottom - top));
+}
+
+const base::DictValue& CdpTypingField(const base::DictValue& node) {
+  if (TakesText(node)) {
+    return node;
+  }
+  const base::DictValue* inside = TypingFieldInside(node);
+  return inside ? *inside : node;
 }
 
 CdpOutcome CdpOutcomeOf(const base::DictValue* response) {

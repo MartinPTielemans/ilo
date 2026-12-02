@@ -31,6 +31,7 @@
 #include "browser_core/agent_space_page.h"
 #include "browser_core/agent_splash_rule.h"
 #include "browser_core/ax_text.h"
+#include "browser_core/cdp_values.h"
 #include "browser_core/handed.h"
 #include "browser_core/host.h"
 #include "browser_core/platform/window_views.h"
@@ -1377,40 +1378,49 @@ void AgentPage::Mouse(const char* type, gfx::PointF at, int slot, base::OnceClos
 
 void AgentPage::Type(bool submit) {
   const int64_t element = job_->element;
-  ReadKindOf(element,
-             base::BindOnce(
-                 [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
-                    std::optional<FieldKind> kind) {
-                   if (!page) {
-                     return;
-                   }
-                   if (!kind) {
-                     page->Fail("The element isn't on the page any more. Take a new snapshot.");
-                     return;
-                   }
-                   if (kind->password) {
-                     page->Fail(
-                         "Password fields are off limits to agents: signing in is the "
-                         "user's to do.",
-                         BC_AGENT_FAILURE_PASSWORD_FIELD);
-                     return;
-                   }
-                   page->Ready(
-                       true,
-                       base::BindOnce(
-                           [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
-                              std::optional<gfx::RectF> box) {
-                             if (!page) {
-                               return;
-                             }
-                             if (box) {
-                               page->Point(*box);
-                             }
-                             page->Listen(base::BindOnce(&AgentPage::Focus, page, element, submit));
-                           },
-                           page, element, submit));
-                 },
-                 weak_factory_.GetWeakPtr(), element, submit));
+  Send("DOM.describeNode",
+       base::DictValue()
+           .Set("backendNodeId", NodeOfElement(element))
+           .Set("depth", -1)
+           .Set("pierce", true),
+       base::BindOnce(
+           [](base::WeakPtr<AgentPage> page, int64_t element, bool submit,
+              const base::DictValue* described) {
+             if (!page) {
+               return;
+             }
+             const base::DictValue* node = described ? described->FindDict("node") : nullptr;
+             if (!node) {
+               page->Fail("The element isn't on the page any more. Take a new snapshot.");
+               return;
+             }
+             const base::DictValue& field = CdpTypingField(*node);
+             if (KindOf(AttributeOf(field, "type"), AttributeOf(field, "autocomplete")).password) {
+               page->Fail(
+                   "Password fields are off limits to agents: signing in is the "
+                   "user's to do.",
+                   BC_AGENT_FAILURE_PASSWORD_FIELD);
+               return;
+             }
+             const std::optional<int> backend = field.FindInt("backendNodeId");
+             const int64_t typed = backend ? ElementId(SlotOfElement(element), *backend) : element;
+             page->Ready(
+                 true,
+                 base::BindOnce(
+                     [](base::WeakPtr<AgentPage> page, int64_t typed, bool submit,
+                        std::optional<gfx::RectF> box) {
+                       if (!page) {
+                         return;
+                       }
+                       if (box) {
+                         page->Point(*box);
+                       }
+                       page->Listen(base::BindOnce(&AgentPage::Focus, page, typed, submit));
+                     },
+                     page, typed, submit));
+           },
+           weak_factory_.GetWeakPtr(), element, submit),
+       SlotOfElement(element));
 }
 
 void AgentPage::Focus(int64_t element, bool submit) {

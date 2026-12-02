@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "base/containers/span.h"
 #include "base/json/json_reader.h"
@@ -48,6 +49,94 @@ TEST(CdpValuesTest, BrokenAttributeListsFindNothing) {
   base::DictValue numbers =
       base::DictValue().Set("attributes", base::ListValue().Append("id").Append(4));
   EXPECT_EQ(CdpAttribute(numbers, "id"), std::nullopt);
+}
+
+base::DictValue Element(const char* name,
+                        int id,
+                        std::initializer_list<const char*> attributes,
+                        base::ListValue children = base::ListValue()) {
+  return Node(attributes)
+      .Set("nodeType", 1)
+      .Set("nodeName", name)
+      .Set("backendNodeId", id)
+      .Set("children", std::move(children));
+}
+
+base::DictValue ShadowRoot(const char* kind, base::ListValue children) {
+  return base::DictValue()
+      .Set("nodeType", 11)
+      .Set("shadowRootType", kind)
+      .Set("children", std::move(children));
+}
+
+std::optional<int> TypedInto(const base::DictValue& node) {
+  return CdpTypingField(node).FindInt("backendNodeId");
+}
+
+TEST(CdpValuesTest, AFieldThatTakesTextIsTypedIntoItself) {
+  EXPECT_EQ(TypedInto(Element("INPUT", 1, {"role", "combobox", "type", "text"})), 1);
+  EXPECT_EQ(TypedInto(Element("INPUT", 2, {"role", "combobox"})), 2);
+  EXPECT_EQ(TypedInto(Element("TEXTAREA", 3, {})), 3);
+  EXPECT_EQ(TypedInto(Element("DIV", 4, {"role", "combobox", "contenteditable", "true"},
+                              base::ListValue().Append(Element("INPUT", 5, {})))),
+            4);
+}
+
+TEST(CdpValuesTest, AComboboxWrapperIsTypedIntoTheFieldInsideIt) {
+  const base::DictValue wrapper = Element(
+      "DIV", 1, {"role", "combobox", "aria-expanded", "false"},
+      base::ListValue()
+          .Append(Element("SPAN", 2, {}))
+          .Append(Element("DIV", 3, {},
+                          base::ListValue()
+                              .Append(Element("INPUT", 4, {"type", "hidden"}))
+                              .Append(Element("INPUT", 5, {"type", "search"}))))
+          .Append(Element("INPUT", 6, {"type", "text"})));
+  EXPECT_EQ(TypedInto(wrapper), 5);
+}
+
+TEST(CdpValuesTest, AnEditableElementInsideAWrapperTakesTheTyping) {
+  const base::DictValue wrapper = Element(
+      "DIV", 1, {"role", "combobox"},
+      base::ListValue()
+          .Append(Element("DIV", 2, {"contenteditable", "false"}))
+          .Append(Element("DIV", 3, {"contenteditable", ""})));
+  EXPECT_EQ(TypedInto(wrapper), 3);
+}
+
+TEST(CdpValuesTest, AWrappersOpenShadowTreeIsSearchedButNotAFieldsOwn) {
+  const base::DictValue component =
+      Element("SEARCH-BOX", 1, {"role", "combobox"})
+          .Set("shadowRoots",
+               base::ListValue().Append(ShadowRoot(
+                   "open", base::ListValue().Append(Element("INPUT", 2, {"type", "text"})))));
+  EXPECT_EQ(TypedInto(component), 2);
+
+  base::ListValue inner =
+      base::ListValue().Append(Element("DIV", 5, {"contenteditable", "true"}));
+  const base::DictValue chooser =
+      Element("SELECT", 3, {}, base::ListValue().Append(Element("OPTION", 4, {})))
+          .Set("shadowRoots",
+               base::ListValue().Append(ShadowRoot("user-agent", std::move(inner))));
+  EXPECT_EQ(TypedInto(chooser), 3);
+}
+
+TEST(CdpValuesTest, APasswordFieldInsideAWrapperIsTheOneFound) {
+  const base::DictValue wrapper =
+      Element("DIV", 1, {"role", "combobox"},
+              base::ListValue()
+                  .Append(Element("INPUT", 2, {"type", "Password"}))
+                  .Append(Element("INPUT", 3, {"type", "text"})));
+  EXPECT_EQ(TypedInto(wrapper), 2);
+}
+
+TEST(CdpValuesTest, AnElementWithNoFieldInsideIsTypedIntoItself) {
+  const base::DictValue buttons =
+      Element("DIV", 1, {"role", "combobox", "tabindex", "0"},
+              base::ListValue()
+                  .Append(Element("INPUT", 2, {"type", "checkbox"}))
+                  .Append(Element("BUTTON", 3, {})));
+  EXPECT_EQ(TypedInto(buttons), 1);
 }
 
 TEST(CdpValuesTest, AQuadsBoundsHoldAllFourCorners) {

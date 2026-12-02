@@ -1870,6 +1870,56 @@ painted(() => document.title = "date");
     *) fail "the date field's line after the agent's typing didn't hold 2026-11-25: $typed" ;;
   esac
 
+  printf '%s' '<script src="painted.js"></script>
+<div role=combobox aria-label=Wrapped aria-haspopup=listbox aria-expanded=false aria-owns=wrapped-list>
+  <input id=wrapped aria-autocomplete=list aria-controls=wrapped-list>
+</div>
+<ul role=listbox id=wrapped-list aria-label="Wrapped choices"></ul>
+<input role=combobox id=pattern aria-label=Pattern aria-autocomplete=list aria-expanded=false
+  aria-controls=pattern-list>
+<ul role=listbox id=pattern-list aria-label="Pattern choices"></ul>
+<div role=combobox contenteditable id=editable aria-label=Editable aria-expanded=false
+  aria-controls=editable-list></div>
+<ul role=listbox id=editable-list aria-label="Editable choices"></ul>
+<script>
+const offer = (combobox, field, list) => field.oninput = () => {
+  const typed = field.value ?? field.textContent;
+  list.replaceChildren(...["one", "two"].map((each) => {
+    const option = document.createElement("li");
+    option.setAttribute("role", "option");
+    option.textContent = typed + " " + each;
+    return option;
+  }));
+  combobox.setAttribute("aria-expanded", "true");
+  document.title = combobox.getAttribute("aria-label") + " " + typed;
+};
+offer(wrapped.parentElement, wrapped, document.getElementById("wrapped-list"));
+offer(pattern, pattern, document.getElementById("pattern-list"));
+offer(editable, editable, document.getElementById("editable-list"));
+painted(() => document.title = "comboboxes");
+</script>' > "$out/site/comboboxes.html"
+  call navigate "{\"tab\":$agent_tab,\"url\":\"localhost:$port/comboboxes.html\"}" > /dev/null
+  await_log "^browser: title $agent_tab comboboxes\$" "the comboboxes page didn't load in the agent's tab"
+  outline=$(call snapshot "{\"tab\":$agent_tab}")
+  printf '%s\n' "$outline" > "$out/mcp-comboboxes.txt"
+  for each in Wrapped:Lisbon Pattern:Porto Editable:Faro; do
+    name=${each%%:*}
+    text=${each#*:}
+    combobox=$(ref_of combobox "$name")
+    [ -n "$combobox" ] || fail "the outline had no ref for the $name combobox: $outline"
+    typed=$(call type "{\"tab\":$agent_tab,\"ref\":\"$combobox\",\"text\":\"$text\"}")
+    printf '%s\n' "$typed" >> "$out/mcp-comboboxes.txt"
+    case "$typed" in
+      "Typed into “$name”."*) ;;
+      *) fail "typing into the $name combobox answered: $typed" ;;
+    esac
+    await_log "^browser: title $agent_tab $name $text\$" "the agent's typing didn't reach the $name combobox's field"
+    case "$typed" in
+      *"option \"$text one\""*"option \"$text two\""*) ;;
+      *) fail "typing into the $name combobox didn't answer with the options it offered: $typed" ;;
+    esac
+  done
+
   printf '%s' '<p>Inner text</p><button>Inner button</button><input aria-label="Inner field">' \
     > "$out/site/inner.html"
   printf '%s' '<style>.skip { position: absolute; top: -2000px } .skip:focus { top: 0 }</style>

@@ -24,6 +24,8 @@ std::optional<std::string> CdpAttributeAnyCase(const base::DictValue& node, std:
 
 std::optional<gfx::RectF> CdpQuadBounds(const base::ListValue& quad);
 
+const base::DictValue& CdpTypingField(const base::DictValue& node);
+
 struct CdpOutcome {
   bool ok = false;
   std::string json;
