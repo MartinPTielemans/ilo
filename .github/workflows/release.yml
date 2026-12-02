@@ -760,7 +760,9 @@ jobs:
         run: .github/scripts/main-check.sh report "$RESULT" "$FOUND"
 
   publish:
-    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-nightly') }}
+    if: >-
+      ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') &&
+      !contains(github.event.release.tag_name, '-nightly') && !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -819,7 +821,9 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   announce:
-    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-nightly') }}
+    if: >-
+      ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') &&
+      !contains(github.event.release.tag_name, '-nightly') && !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     continue-on-error: true

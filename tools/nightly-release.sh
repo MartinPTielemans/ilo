@@ -12,16 +12,22 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
 releases() {
-  gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | {tag: .tag_name, assets: [.assets[].name]}'
+  gh api --paginate "repos/$repo/releases?per_page=100" \
+    --jq '.[] | select(.draft | not) | {tag: .tag_name, assets: [.assets[].name]}'
 }
 
 releases > "$scratch/before.jsonl"
-python3 -I "$tools/nightly-release.py" check "$repo" "$feed" "$release" "$dir/appcast.xml" "$dir" "$scratch/before.jsonl"
+python3 -I "$tools/nightly-release.py" check "$repo" "$feed" "$release" "$dir/appcast.xml" "$dir" "$scratch/before.jsonl" \
+  > "$scratch/packages"
+packages=()
+while IFS= read -r name; do
+  packages+=("$dir/$name")
+done < "$scratch/packages"
+[ ${#packages[@]} -gt 0 ] || { echo "$dir has no packages for $release." >&2; exit 1; }
 
 gh release view "$release" "${r[@]}" > /dev/null 2>&1 ||
   gh release create "$release" "${r[@]}" --prerelease --latest=false --target "$commit" \
     --title "$title" --notes-file "$notes"
-packages=("$dir"/woven-*)
 gh release upload "$release" "${r[@]}" --clobber "${packages[@]}"
 
 {
@@ -34,8 +40,15 @@ gh release view "$feed" "${r[@]}" > /dev/null 2>&1 ||
 gh release upload "$feed" "${r[@]}" --clobber "$dir/appcast.xml"
 gh release edit "$feed" "${r[@]}" --notes-file "$scratch/feed.md"
 url=https://github.com/$repo/releases/download/$feed/appcast.xml
-curl -fsSL --retry 3 "$url" | cmp -s - "$dir/appcast.xml" ||
-  { echo "$url isn't the appcast just uploaded, so nothing was deleted." >&2; exit 1; }
+served=
+for wait in 5 10 20 40 0; do
+  if curl -fsSL --retry 3 "$url" | cmp -s - "$dir/appcast.xml"; then
+    served=1
+    break
+  fi
+  [ "$wait" = 0 ] || sleep "$wait"
+done
+[ -n "$served" ] || { echo "$url isn't the appcast just uploaded, so nothing was deleted." >&2; exit 1; }
 
 releases > "$scratch/after.jsonl"
 python3 -I "$tools/nightly-release.py" prune "$repo" "$feed" "$dir/appcast.xml" "$scratch/after.jsonl" > "$scratch/prune"

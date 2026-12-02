@@ -6,11 +6,14 @@ without "woven-". tools/nightly-release.sh runs it, with RELEASES one JSON objec
 {"tag": ..., "assets": [names]}:
 
   nightly-release.py check REPO FEED RELEASE APPCAST DIR RELEASES
-      Fails unless RELEASE is a build of FEED's track and every file APPCAST points at is in DIR,
-      for RELEASE, or in a release already published, so the appcast names no missing file.
+      Prints the name of each of DIR's woven-* packages, the files RELEASE gets, and fails unless
+      there are some, RELEASE is a build of FEED's track and every file APPCAST points at is one of
+      them or in a release already published, so the appcast names no missing file.
   nightly-release.py prune REPO FEED APPCAST RELEASES
       Prints "release TAG" for each of the track's builds the appcast no longer points into, and
       "asset NAME" for each of FEED's files but appcast.xml it no longer points at.
+
+Drafts aren't published: RELEASES leaves them out, and a release with no tag is skipped.
 """
 
 import json
@@ -21,6 +24,8 @@ import xml.etree.ElementTree as ET
 
 
 def build_tag(feed):
+    if not re.fullmatch(r"woven-nightly(-[a-z0-9][a-z0-9.-]*)?", feed):
+        sys.exit(f"{feed} isn't woven-nightly or woven-nightly-<name>")
     return re.compile(r"^v\d+\.\d+\.\d+-" + re.escape(feed.removeprefix("woven-")) + r"\.\d+$")
 
 
@@ -38,16 +43,24 @@ def pointed(repo, appcast):
 
 def published(path):
     with open(path) as f:
-        return {release["tag"]: set(release["assets"]) for release in map(json.loads, f) if release}
+        releases = [json.loads(line) for line in f if line.strip()]
+    return {release["tag"]: set(release["assets"]) for release in releases if release.get("tag")}
+
+
+def packages(folder):
+    return sorted(
+        name for name in os.listdir(folder)
+        if name.startswith("woven-") and os.path.isfile(os.path.join(folder, name))
+    )
 
 
 def check(repo, feed, release, appcast, folder, releases):
-    if not re.fullmatch(r"woven-nightly(-[a-z0-9][a-z0-9.-]*)?", feed):
-        sys.exit(f"{feed} isn't woven-nightly or woven-nightly-<name>")
     if not build_tag(feed).match(release):
         sys.exit(f"{release} isn't a build of {feed}, v<version>-{feed.removeprefix('woven-')}.<build>")
+    local = packages(folder)
+    if not local:
+        sys.exit(f"{folder} has no woven-* packages for {release}")
     have = published(releases)
-    local = set(os.listdir(folder))
     missing = sorted(
         f"{tag}/{name}" for tag, name in pointed(repo, appcast)
         if not (tag == release and name in local) and name not in have.get(tag, ())
@@ -56,13 +69,16 @@ def check(repo, feed, release, appcast, folder, releases):
         sys.exit(f"{appcast} points at files nothing publishes: {', '.join(missing)}")
     if not any(tag == release for tag, _ in pointed(repo, appcast)):
         sys.exit(f"{appcast} points at nothing in {release}")
+    print(*local, sep="\n")
 
 
 def prune(repo, feed, appcast, releases):
+    match = build_tag(feed)
     files = pointed(repo, appcast)
+    if not files:
+        sys.exit(f"{appcast} points at nothing, so nothing is pruned")
     tags = {tag for tag, _ in files}
     have = published(releases)
-    match = build_tag(feed)
     for tag in sorted(have):
         if match.match(tag) and tag not in tags:
             print("release", tag)
