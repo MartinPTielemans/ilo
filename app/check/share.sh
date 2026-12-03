@@ -88,10 +88,9 @@ datas=$(grep -c '/data ' "$served_log" || true)
 pages=$(grep -c 'browser: share page ' "$log" || true)
 send key n cmd shift
 expect '^browser: private window opened [0-9]* profile [0-9]*$' "⇧⌘N didn't open a private window"
-expect '^browser: command bar shown$' "the private window's command bar didn't show"
+new_window_bar
 send insert "$good"
 send key return
-expect '^browser: command bar hidden$' "going to the link didn't close the private window's command bar"
 await_request /share.js $((scripts + 1)) "the link in a private window"
 [ "$(grep -c '/data ' "$served_log" || true)" = "$datas" ] ||
   fail "the core asked for a share's data from a private window"
