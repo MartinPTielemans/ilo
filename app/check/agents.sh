@@ -477,20 +477,22 @@ elif cli == "claude" and "-p" in args:
     say({"type": "result", "subtype": "success", "is_error": False, "result": "Done"})
     for line in sys.stdin:
         pass
+elif cli == "codex" and args == ["--version"]:
+    print("codex-cli 0.172.0")
 elif cli == "codex" and args == ["app-server"]:
     instructions = None
     for line in sys.stdin:
         message = json.loads(line)
         method, id = message.get("method"), message.get("id")
         if method == "initialize":
-            say({"id": id, "result": {}})
+            say({"id": id, "result": {"userAgent": "codex_cli/0.172.0 (check)"}})
         elif method == "account/read":
             say({"id": id, "result": {"account": {"type": "chatgpt", "planType": "plus"}, "requiresOpenaiAuth": True}})
         elif method == "model/list":
             say({"id": id, "result": {"data": [{"id": f"check-{kind}", "displayName": f"Check {kind}"}]}})
         elif method == "thread/start":
             instructions = message["params"].get("developerInstructions")
-            say({"id": id, "result": {"thread": {"id": "check-thread"}}})
+            say({"id": id, "result": {"thread": {"id": "check-thread"}, "activePermissionProfile": {"id": message["params"].get("permissions")}}})
         elif method == "turn/start":
             record(instructions, message["params"]["input"][0]["text"])
             say({"id": id, "result": {"turn": {"id": "check-turn"}}})
