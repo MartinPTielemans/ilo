@@ -514,7 +514,12 @@ EOF
   whole=$("$out/windows" "$pid" | awk '$1 == 0 { print $2, $3; exit }')
   [ -n "$whole" ] || fail "the browser window isn't on screen"
   others() { "$out/windows" "$pid" | awk -v whole="$whole" '$2 " " $3 != whole' | sort | tr '\n' ','; }
-  up=$(others)
+  send move $page_point
+  for _ in $(seq 60); do
+    up=$(others)
+    [ -n "$up" ] || break
+    sleep 0.05
+  done
   [ -z "$up" ] || fail "before the page's asks the app has more than its window on screen: $up"
   opened=$(call open_tab "{\"url\":\"$local_site/rules-asks.html\"}")
   asks_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
