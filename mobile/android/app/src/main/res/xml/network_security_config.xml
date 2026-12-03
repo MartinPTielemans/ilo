@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A browser that can't open a plain http page isn't a browser, as iOS's ATS allows every
+     load the web content asks for (Info.plist's NSAllowsArbitraryLoadsInWebContent) and the
+     bar carries its Not secure mark; the address a page is left at is the user's to judge. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -33,6 +33,7 @@ jobs:
       engine_windows: ${{ steps.detect.outputs.engine_windows }}
       app_windows: ${{ steps.proven.outputs.app_windows }}
       mobile_ios: ${{ steps.proven.outputs.mobile_ios }}
+      mobile_android: ${{ steps.proven.outputs.mobile_android }}
       site: ${{ steps.detect.outputs.site }}
       abi_breaking: ${{ steps.detect.outputs.abi_breaking }}
       queued_heads: ${{ steps.detect.outputs.queued_heads }}
@@ -90,12 +91,14 @@ jobs:
           MOBILE_IOS: ${{ steps.detect.outputs.mobile_ios }}
           BROWSER: ${{ steps.detect.outputs.browser }}
           BRANCH: ${{ github.ref != 'refs/heads/main' }}
+          MOBILE_ANDROID: ${{ steps.detect.outputs.mobile_android }}
         run: |
-          for job in core_linux app_mac mobile_ios; do
+          for job in core_linux app_mac mobile_ios mobile_android; do
             case $job in
               core_linux) needed=$CORE_LINUX ;;
               app_mac) needed=$APP_MAC ;;
               mobile_ios) needed=$MOBILE_IOS ;;
+              mobile_android) needed=$MOBILE_ANDROID ;;
             esac
             if [ "$MAIN" = true ] && [ "$needed" = true ] &&
               [ -n "$(.github/scripts/tree-proven.sh "ci-$job" "$TREE")" ]; then
@@ -188,6 +191,14 @@ jobs:
       contents: read
     uses: ./.github/workflows/mobile-ios.yml
 
+  mobile_android:
+    name: ilo for Android
+    needs: changes
+    if: needs.changes.outputs.mobile_android == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mobile-android.yml
+
   site:
     name: Site
     needs: changes
@@ -204,7 +215,7 @@ jobs:
   check:
     name: Check
     if: always() && github.event.action != 'destroyed'
-    needs: [changes, core_linux, app_linux, check_scripts, check_mac, check_linux, app_mac, app_windows, mobile_ios, site]
+    needs: [changes, core_linux, app_linux, check_scripts, check_mac, check_linux, app_mac, app_windows, mobile_ios, mobile_android, site]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

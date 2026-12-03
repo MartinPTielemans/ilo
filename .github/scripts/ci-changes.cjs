@@ -35,12 +35,18 @@ const JOBS = {
     /^\.github\/actions\/engine-windows-stage\//,
   ],
   mobile_ios: [
-    /^mobile\//,
+    /^mobile\/ios\//,
+    /^mobile\/AGENTS\.md$/,
+    /^mobile\/CLAUDE\.md$/,
     /^core\/sync/,
     /^core\/site_searches\.cc$/,
     /^app\/design\/tokens\.toml$/,
     /^app\/ublock\.ini$/,
     /^\.github\/workflows\/mobile-ios\.yml$/,
+  ],
+  mobile_android: [
+    /^mobile\/android\//,
+    /^\.github\/workflows\/mobile-android\.yml$/,
   ],
   site: [/^site\//, /^\.github\/workflows\/site\.yml$/],
   check_scripts: [

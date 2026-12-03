@@ -78,3 +78,9 @@ test("a workflow runs the check scripts alone, but ci.yml still runs everything"
 test("docs run nothing", () => {
   assert.deepEqual(started("docs/roadmap.md", "docs/x.txt"), []);
 });
+
+test("the phone's and the Android app's changes start their own job alone", () => {
+  // Each mobile platform owns its half of mobile/, so one change starts one job.
+  assert.deepEqual(started("mobile/ios/ilo/App.swift"), ["mobile_ios"]);
+  assert.deepEqual(started("mobile/android/app/src/main/res/values/strings.xml"), ["mobile_android"]);
+});
