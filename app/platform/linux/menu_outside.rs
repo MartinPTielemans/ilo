@@ -343,6 +343,11 @@ pub(crate) fn focus_moved_under() -> bool {
             false => tree.parent,
         };
     }
+    browser::log!(
+        "browser: menu focus went to {:#x}, browser {:#x}, kept {kept}",
+        focus.focus,
+        browser.unwrap_or_default()
+    );
     extern "C" fn pump_queued() {
         pump();
     }
