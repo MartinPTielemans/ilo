@@ -28,8 +28,8 @@ use browser::palette::{self, Palette, Tone};
 use browser::settings_card::Card;
 use browser::shell::{
     self, Archived, BarTab, Broom, Browser, Command, Download, DownloadAction, DownloadState,
-    Folders, LiveAnswer, LiveItem, LiveList, LiveSource, Match, MediaAction, MenuBar, MenuEntry,
-    Page, PullState, Shell, SpaceEntry, Split, Trouble, Visited, Volume, WindowButton,
+    Folders, LiveAnswer, LiveItem, LiveList, LiveSource, MediaAction, MenuBar, MenuEntry, Page,
+    PullState, Shell, SpaceEntry, Split, Trouble, Visited, Volume, WindowButton,
 };
 use browser::site_controls::{self, Connection, Permission, Site, Value};
 use browser::theme::{Appearance, Theme};
@@ -2348,7 +2348,7 @@ fn preview_task_ring(shell: WeakEntity<Shell>, cx: &mut App) {
     .detach();
 }
 
-fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
+fn bar_rows(mode: &str) -> (Vec<shell::BarTab>, &'static str, Vec<Suggestion>) {
     let page = |text: &str, detail: &str, url: &str, tab: u64| Suggestion {
         url: url.into(),
         text: text.to_string().into(),
@@ -2383,40 +2383,13 @@ fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
     .collect();
     let (typed, rows) = match mode {
         "empty" => ("", tabs.iter().cloned().map(Suggestion::from).collect()),
-        "commands" => {
-            let command = |name: &str, command, shortcut: Option<&str>, matched| {
-                Suggestion::from(shell::BarCommand {
-                    name: name.to_string().into(),
-                    command,
-                    shortcut: shortcut.map(|key| key.to_string().into()),
-                    matched,
-                })
-            };
-            let (cache, cookies) = (
-                Command::ClearCacheAndRefresh,
-                Command::ClearCookiesAndRefresh,
-            );
-            let clear_keys = shell::keystroke_label("shift-cmd-k");
-            let rows = vec![
-                command(
-                    "Clear Today",
-                    Command::Clear,
-                    Some(&clear_keys),
-                    Match::Name,
-                ),
+        "commands" => (
+            "clear",
+            vec![
                 search("clear"),
-                command("Clear Cache and Refresh", cache, None, Match::Name),
-                command("Clear Cookies and Refresh", cookies, None, Match::Name),
                 page("clearhaus", "clearhaus.com", "https://clearhaus.com/", 0),
-                command(
-                    "Collapse All Folders",
-                    Command::CollapseFolders,
-                    None,
-                    Match::Letters,
-                ),
-            ];
-            ("clear", rows)
-        }
+            ],
+        ),
         "places" => {
             let now = command_bar::Host::now(&PreviewBar);
             let history = |hours: f64, row: Suggestion| Suggestion {
@@ -2512,7 +2485,17 @@ fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
             ],
         ),
     };
-    let rows_shown = rows.len() + usize::from(mode == "library");
+    (tabs, typed, rows)
+}
+
+fn preview_bar(mode: &str, at: Point<Pixels>, cx: &mut App) {
+    let (tabs, typed, rows) = bar_rows(mode);
+    let rows_shown = rows.len()
+        + match mode {
+            "library" => 1,
+            "commands" => shell::bar_commands(typed, cx).len(),
+            _ => 0,
+        };
     let bounds = Bounds::new(
         at,
         size(px(command_bar::WIDTH), px(command_bar::height(rows_shown))),
@@ -4195,7 +4178,19 @@ mod tests {
     use browser::shell::{Browser, Folders, Shell};
     use gpui::TestAppContext;
 
-    use super::Fake;
+    use super::{Fake, bar_rows};
+
+    #[test]
+    fn the_bar_is_sent_only_what_the_engine_suggests() {
+        for mode in ["empty", "commands", "places", "library", "sites", "tabs"] {
+            let (_, _, rows) = bar_rows(mode);
+            let named: Vec<_> = (rows.iter())
+                .filter(|row| row.command.is_some())
+                .map(|row| row.text.clone())
+                .collect();
+            assert!(named.is_empty(), "{mode} sends commands {named:?}");
+        }
+    }
 
     #[gpui::test]
     fn a_space_left_keeps_the_tab_it_showed(cx: &mut TestAppContext) {

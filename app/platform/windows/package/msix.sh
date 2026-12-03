@@ -19,6 +19,9 @@ trap 'rm -rf "$stage"' EXIT
 cp -r "$from/." "$stage/"
 mkdir -p "$stage/Assets"
 cp "$here/Assets/"*.png "$stage/Assets/"
+commands=("$stage"/bin/*.exe)
+[ ${#commands[@]} = 1 ] && [ -f "${commands[0]}" ] || fail "$1/bin should hold one command, not: ${commands[*]##*/}"
+command=$(basename "${commands[0]}" .exe)
 shopt -u patsub_replacement 2>/dev/null || true
 xml() {
   local value=${1//&/&amp;}
@@ -33,6 +36,7 @@ manifest=${manifest//@PUBLISHER@/$(xml "$(store publisher)")}
 manifest=${manifest//@VERSION@/$("$here/version.sh")}
 manifest=${manifest//@NAME@/$(xml "$name")}
 manifest=${manifest//@PRODUCT@/$(xml "$product")}
+manifest=${manifest//@COMMAND@/$(xml "$command")}
 printf '%s\n' "$manifest" >"$stage/AppxManifest.xml"
 ! grep -q '@[A-Z_]*@' "$stage/AppxManifest.xml" || fail "AppxManifest.xml has a value msix.sh doesn't fill."
 

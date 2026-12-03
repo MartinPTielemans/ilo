@@ -67,6 +67,7 @@ class Tab : public content::WebContentsObserver,
   static Tab* Get(bc_id id);
   static content::WebContents* FromId(bc_id id);
   static std::vector<Tab*> All();
+  static void ClosesStopped();
   static void InFieldsMayChange();
   static bool Loaded(bc_id id);
   static GURL PageUrl(content::WebContents* contents);
@@ -122,6 +123,8 @@ class Tab : public content::WebContentsObserver,
   bool unloading() const { return unloading_; }
   bool Repoint(const GURL& url, const std::u16string& title);
   bool AsksBeforeLeaving() const;
+  bool may_ask_after_close() const { return unreturned_close_ != 0; }
+  void CloseEnded() { unreturned_close_ = 0; }
   content::WebContents* Wake(Window& window);
   void Close();
 
@@ -241,6 +244,8 @@ class Tab : public content::WebContentsObserver,
                            const content::MediaPlayerId& id,
                            MediaStoppedReason reason) override;
   void BeforeUnloadFired(bool proceed) override;
+  void AwaitHandlers();
+  void HandlersReturned(int close);
   void WebContentsDestroyed() override;
 
   void SystemPageChanged() override;
@@ -326,6 +331,8 @@ class Tab : public content::WebContentsObserver,
   std::optional<SavedTab> unloaded_;
   scoped_refptr<content::SessionStorageNamespaceHandle> storage_;
   bool unloading_ = false;
+  int closes_ = 0;
+  int unreturned_close_ = 0;
   std::optional<PagesToForget> forgetting_;
   UserLoad user_load_;
   std::string name_;

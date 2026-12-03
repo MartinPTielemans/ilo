@@ -490,10 +490,10 @@ index 27c20c00ba..2835e76b38 100644
      SelectAll,
  
 diff --git a/crates/gpui/src/platform/keystroke.rs b/crates/gpui/src/platform/keystroke.rs
-index aa89e62f3c..eafa9276c6 100644
+index aa89e62f3c..38ac04534b 100644
 --- a/crates/gpui/src/platform/keystroke.rs
 +++ b/crates/gpui/src/platform/keystroke.rs
-@@ -803,3 +803,22 @@ fn unparse(modifiers: &Modifiers, key: &str, os: OperatingSystem) -> String {
+@@ -803,3 +803,47 @@ fn unparse(modifiers: &Modifiers, key: &str, os: OperatingSystem) -> String {
      result.push_str(&key);
      result
  }
@@ -515,6 +515,31 @@ index aa89e62f3c..eafa9276c6 100644
 +        .into_iter()
 +        .filter(|&key| !own(key) && !others(at_us_place(key)))
 +        .collect()
++}
++
++/// The keys of Previous Tab and Next Tab on the Mac, ⌘⇧[ and ⌘⇧] (ilo #3767), with the
++/// characters ⇧ types on them on the US layout.
++pub const TAB_KEYS: [(char, char); 2] = [('[', '{'), (']', '}')];
++
++/// The keys a Mac layout runs ⌘⇧[ and ⌘⇧] on by their US place, in TAB_KEYS' order. ⌘⇧[ runs on
++/// the keys ⌘⇧ names {, which `named` says of each of `keys`, as Chrome runs it. A layout with
++/// none, as Danish and German, runs it on the key at the US [ place, `us_place`, unless that key
++/// types nothing, a letter or a digit with ⌘, which `with_command` says, as ⌘⇧W is Close Window
++/// on Turkish F, or ⌘⇧ names it }. ⌘⇧] likewise.
++pub fn tab_keys_by_place<K: Copy + PartialEq>(
++    keys: impl Iterator<Item = K> + Clone,
++    named: impl Fn(K) -> Option<char>,
++    with_command: impl Fn(K) -> Option<char>,
++    us_place: impl Fn(char) -> K,
++) -> [Option<K>; 2] {
++    TAB_KEYS.map(|(key, shifted)| {
++        let other = TAB_KEYS.into_iter().find(|&(each, _)| each != key);
++        let other = other.map(|(_, other)| other);
++        let place = us_place(key);
++        let named_so = keys.clone().any(|each| named(each) == Some(shifted));
++        let keeps = with_command(place).is_none_or(|typed| typed.is_ascii_alphanumeric());
++        (!named_so && !keeps && named(place) != other).then_some(place)
++    })
 +}
 diff --git a/crates/gpui/src/platform/test/platform.rs b/crates/gpui/src/platform/test/platform.rs
 index b5c081009a..a34b59b46c 100644

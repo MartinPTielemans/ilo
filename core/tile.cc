@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "base/functional/callback_helpers.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/scoped_observation.h"
@@ -18,6 +19,7 @@
 #include "browser_core/window.h"
 #include "chrome/browser/ui/tabs/public/tab_dialog_manager.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_delegate.h"
 #include "ui/views/widget/widget_observer.h"
@@ -97,6 +99,21 @@ void LetDialog(bc_id tab, bool show) {
   }
 }
 
+std::map<bc_id, base::ScopedClosureRunner>& Drawing() {
+  static base::NoDestructor<std::map<bc_id, base::ScopedClosureRunner>> drawing;
+  return *drawing;
+}
+
+void DrawHidden(bc_id tab, content::WebContents* contents) {
+  if (!Drawing().contains(tab)) {
+    Drawing().emplace(tab, contents->IncrementCapturerCount(gfx::Size(), true, false, false));
+  }
+}
+
+void StopDrawing(bc_id tab) {
+  Drawing().erase(tab);
+}
+
 std::map<bc_id, std::string>& Said() {
   static base::NoDestructor<std::map<bc_id, std::string>> said;
   return *said;
@@ -151,6 +168,7 @@ bool Show(bc_id tab, void* view, const gfx::Rect& frame, double corner_radius, b
         DialogHolds().emplace(tab, std::make_unique<DialogHold>(tab));
       }
       Rule().SetTakesWheel(tab, takes_wheel);
+      DrawHidden(tab, contents);
       platform::ShowTile(contents, view, frame, corner_radius, Rule().TakesWheel(tab));
       if (shown != TileRule::Shown::kFramed) {
         Window::GiveAgentPageItsSize(contents);
@@ -171,16 +189,25 @@ bool Show(bc_id tab, void* view, const gfx::Rect& frame, double corner_radius, b
 void End(bc_id tab) {
   const bool parked = Rule().Parked(tab);
   const bool was_tile = Out(tab, Rule().Left(tab), parked, true);
+  StopDrawing(tab);
   if (Tab* left = was_tile ? Tab::Get(tab) : nullptr) {
     left->LeftSight();
   }
   LetDialog(tab, false);
 }
 
-void TakenByWindow(bc_id tab) {
+bool TakenByWindow(bc_id tab) {
   const bool parked = Rule().Parked(tab);
-  Out(tab, Rule().Left(tab), parked, false);
+  const bool was_tile = Out(tab, Rule().Left(tab), parked, false);
   LetDialog(tab, true);
+  return was_tile;
+}
+
+void PlacedByWindow(bc_id tab) {
+  if (content::WebContents* contents = Tab::FromId(tab)) {
+    platform::PlacedOutOfTile(contents);
+  }
+  StopDrawing(tab);
 }
 
 void EndTile(bc_id tab) {
@@ -191,6 +218,7 @@ void EndTile(bc_id tab) {
   if (content::WebContents* contents = Tab::FromId(tab)) {
     platform::ParkTile(contents);
   }
+  StopDrawing(tab);
   if (Tab* left = Tab::Get(tab)) {
     left->LeftSight();
   }
@@ -199,6 +227,7 @@ void EndTile(bc_id tab) {
 void ShowInCard(bc_id tab) {
   const bool parked = Rule().Parked(tab);
   Out(tab, Rule().ShowInCard(tab), parked, true);
+  StopDrawing(tab);
   LetDialog(tab, true);
   if (Tab* left = Tab::Get(tab)) {
     left->LeftSight();

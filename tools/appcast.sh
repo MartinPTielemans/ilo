@@ -2,7 +2,7 @@
 set -euo pipefail
 tools="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$tools/../app" && pwd)"
-usage="usage: tools/appcast.sh notes.md [--windows installer.exe] [--publish | --nightly TAG]
+usage="usage: tools/appcast.sh notes.md [--windows installer.exe] [--publish | --nightly FEED RELEASE]
        tools/appcast.sh notes.md --local APP DIR URL KEYFILE [--informational]"
 notes=${1:?$usage}
 shift
@@ -29,11 +29,12 @@ fi
 windows=
 publish=
 nightly=
+release=
 while [ $# -gt 0 ]; do
   case $1 in
     --windows) windows=${2:?$usage} && shift 2 ;;
     --publish) publish=1 && shift ;;
-    --nightly) nightly=${2:?$usage} && shift 2 ;;
+    --nightly) nightly=${2:?$usage} && release=${3:?$usage} && shift 3 ;;
     *) echo "$usage" >&2 && exit 2 ;;
   esac
 done
@@ -63,7 +64,7 @@ prefix=$repo/releases/download/v$version/
 archive=$name.dmg
 if [ -n "$nightly" ]; then
   notes_url=
-  prefix=$repo/releases/download/$feed_tag/
+  prefix=$repo/releases/download/$release/
   archive=$name-mac-arm64-$build.dmg
   installer=$name-windows-x64-setup-$build.exe
 fi

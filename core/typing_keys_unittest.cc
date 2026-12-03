@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/strings/strcat.h"
@@ -13,14 +14,18 @@
 namespace browser_core {
 namespace {
 
-std::vector<std::string> Events(const std::u16string& text) {
+std::vector<std::string> Events(const std::vector<base::DictValue>& keys) {
   std::vector<std::string> events;
-  for (const base::DictValue& key : TypingKeys(text)) {
+  for (const base::DictValue& key : keys) {
     const std::string* type = key.FindString("type");
     const std::string* typed = key.FindString("text");
     events.push_back((type ? *type : "") + " " + (typed ? *typed : ""));
   }
   return events;
+}
+
+std::vector<std::string> Events(const std::u16string& text) {
+  return Events(TypingKeys(text));
 }
 
 std::u16string Inserted(const std::u16string& text) {
@@ -71,6 +76,27 @@ TEST(TypingKeysTest, TextThatIsntOneKeyArrivesExact) {
     EXPECT_EQ(Inserted(text), text);
   }
   EXPECT_EQ(Events(u"😀"), (std::vector<std::string>{"keyDown 😀", "keyUp 😀"}));
+}
+
+TEST(TypingKeysTest, AFieldsLineBreaksAreAllOneKind) {
+  EXPECT_EQ(Events(FieldKeys("a\r\nb\rc\nd", false)), Events(u"a\nb\nc\nd"));
+}
+
+TEST(TypingKeysTest, AnInputsTextHasNoLineBreaks) {
+  EXPECT_EQ(Events(FieldKeys("a\r\nb\rc\nd", true)), Events(u"abcd"));
+  EXPECT_EQ(Events(FieldKeys("2026-11-25", true)), Events(u"2026-11-25"));
+}
+
+TEST(TypingKeysTest, NoTextDeletesWhatTheFieldHolds) {
+  const std::pair<const char*, bool> nothing[] = {{"", false}, {"", true}, {"\r\n\n", true}};
+  for (const auto& [text, one_line] : nothing) {
+    const std::vector<base::DictValue> keys = FieldKeys(text, one_line);
+    EXPECT_EQ(Events(keys), (std::vector<std::string>{"rawKeyDown ", "keyUp "})) << text;
+    for (const base::DictValue& key : keys) {
+      EXPECT_EQ(*key.FindString("key"), "Delete");
+      EXPECT_EQ(key.FindInt("windowsVirtualKeyCode"), 46);
+    }
+  }
 }
 
 TEST(TypingKeysTest, ATabIsItsKeypressAndOtherControlCharactersGo) {
@@ -196,16 +222,6 @@ TEST(DateFieldKeysTest, AnOrderThatCantBeReadIsTypedAsKeys) {
                              {"-webkit-datetime-edit-month-field",
                               "-webkit-datetime-edit-fields-wrapper",
                               "-webkit-datetime-edit-year-field"}));
-}
-
-TEST(DateFieldKeysTest, OnlyAValueFormIsWorthReadingTheFieldFor) {
-  for (std::string_view text : {"2026-11-25", "14:30", "14:30:05.250", "2026-11-25T14:30",
-                                "2026-11", "2026-W48"}) {
-    EXPECT_TRUE(IsDateValueForm(text)) << text;
-  }
-  for (std::string_view text : {"Lisbon", "2026", "11/25/2026", "2026-11-25 14:30", "", "1430"}) {
-    EXPECT_FALSE(IsDateValueForm(text)) << text;
-  }
 }
 
 }

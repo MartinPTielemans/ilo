@@ -3,6 +3,11 @@
 #import <AppKit/AppKit.h>
 #include <Carbon/Carbon.h>
 
+#include <iterator>
+#include <string_view>
+#include <utility>
+#include <vector>
+
 #include "base/apple/foundation_util.h"
 #include "base/apple/owned_objc.h"
 #include "base/apple/scoped_cftyperef.h"
@@ -10,10 +15,13 @@
 #include "base/location.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "ui/events/event.h"
+#include "ui/events/keycodes/dom/dom_code.h"
 #include "ui/events/keycodes/dom/dom_keyboard_layout_map.h"
+#include "ui/events/keycodes/dom/keycode_converter.h"
 #include "ui/events/keycodes/keyboard_code_conversion_mac.h"
 
 @interface BrowserCoreKeyBinding : NSResponder
@@ -35,7 +43,9 @@ namespace {
 
 struct SplitLayouts {
   SplitLayout layout;
+  TabKeys tab_keys;
   bool stale = true;
+  bool tabs_stale = true;
   bool hearing = false;
 };
 
@@ -46,11 +56,10 @@ SplitLayouts& Split() {
 
 void LayoutChanged(CFNotificationCenterRef, void*, CFNotificationName, const void*, CFDictionaryRef) {
   Split().stale = true;
+  Split().tabs_stale = true;
 }
 
-}
-
-const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent&) {
+SplitLayouts& Heard() {
   SplitLayouts& split = Split();
   if (!split.hearing) {
     CFNotificationCenterAddObserver(CFNotificationCenterGetDistributedCenter(), &split,
@@ -58,11 +67,61 @@ const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent&) {
                                     nullptr, CFNotificationSuspensionBehaviorDeliverImmediately);
     split.hearing = true;
   }
+  return split;
+}
+
+LayoutKeys TypedWith(UInt32 modifiers) {
+  base::apple::ScopedCFTypeRef<TISInputSourceRef> source(TISCopyCurrentKeyboardLayoutInputSource());
+  CFDataRef data = source ? base::apple::CFCast<CFDataRef>(TISGetInputSourceProperty(
+                                source.get(), kTISPropertyUnicodeKeyLayoutData))
+                          : nullptr;
+  if (!data) {
+    return LayoutKeys();
+  }
+  const auto* layout = reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(data));
+  std::vector<std::pair<std::string, std::string>> typed;
+  for (UInt16 code = 0; code <= kVK_JIS_Underscore; code++) {
+    if (code > kVK_ANSI_Grave && code != kVK_JIS_Yen && code != kVK_JIS_Underscore) {
+      continue;
+    }
+    UInt32 dead = 0;
+    UniChar chars[4] = {};
+    UniCharCount length = 0;
+    UCKeyTranslate(layout, code, kUCKeyActionDown, modifiers, LMGetKbdType(), 0, &dead,
+                   std::size(chars), &length, chars);
+    if (dead) {
+      UCKeyTranslate(layout, kVK_Space, kUCKeyActionDown, modifiers, LMGetKbdType(), 0, &dead,
+                     std::size(chars), &length, chars);
+    }
+    const std::string name = ui::KeycodeConverter::DomCodeToCodeString(
+        ui::KeycodeConverter::NativeKeycodeToDomCode(code));
+    if (!name.empty()) {
+      typed.emplace_back(name, base::UTF16ToUTF8(std::u16string_view(
+                                   reinterpret_cast<const char16_t*>(chars), length)));
+    }
+  }
+  return LayoutKeys(std::move(typed));
+}
+
+}
+
+const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent&) {
+  SplitLayouts& split = Heard();
   if (split.stale) {
     split.layout = SplitLayout(ui::GenerateDomKeyboardLayoutMap());
     split.stale = false;
   }
   return split.layout;
+}
+
+const TabKeys& TabKeysOf(const input::NativeWebKeyboardEvent&) {
+  SplitLayouts& split = Heard();
+  if (split.tabs_stale) {
+    split.tab_keys = TabKeysOn(TypedWith((shiftKey >> 8) & 0xFF), TypedWith((cmdKey >> 8) & 0xFF),
+                               TypedWith(((cmdKey | shiftKey) >> 8) & 0xFF));
+    split.tabs_stale = false;
+  }
+  return split.tab_keys;
 }
 
 void StopHearingLayouts() {

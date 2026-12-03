@@ -457,9 +457,8 @@ impl Shell {
             let title = format!("Export “{name}” into {folder}");
             items.push((MenuEntry::named(title, true), Box::new(|_, _| {})));
             for (into, name, can) in targets {
-                let swatch = self.space_swatch(into);
                 items.push((
-                    MenuEntry::named(name, can).swatch(swatch).under(at),
+                    self.space_entry(into, name, can).under(at),
                     Box::new(move |shell, cx| {
                         log!("browser: command export-into-folder {space} {into} via space menu");
                         shell.export_into_folder(space, into, cx)
@@ -916,9 +915,7 @@ impl Shell {
         ));
         for (space, name, _) in others {
             items.push((
-                MenuEntry::named(name, true)
-                    .swatch(self.space_swatch(space))
-                    .under(move_to),
+                self.space_entry(space, name, true).under(move_to),
                 "move-to-space",
                 Box::new(move |shell, cx| shell.move_chosen_to_space(space, cx)),
             ));
@@ -1006,9 +1003,7 @@ impl Shell {
         ));
         for (space, name, _) in others {
             items.push((
-                MenuEntry::named(name, true)
-                    .swatch(self.space_swatch(space))
-                    .under(move_to),
+                self.space_entry(space, name, true).under(move_to),
                 "move-to-space",
                 Box::new(move |shell, cx| shell.move_to_space(folder, space, false, cx)),
             ));
@@ -1164,9 +1159,7 @@ impl Shell {
         ));
         for (space, name, _) in others {
             items.push((
-                MenuEntry::named(name, true)
-                    .swatch(self.space_swatch(space))
-                    .under(move_to),
+                self.space_entry(space, name, true).under(move_to),
                 "move-to-space",
                 Box::new(move |shell, cx| shell.move_to_space(tab, space, false, cx)),
             ));
@@ -1293,16 +1286,20 @@ impl Shell {
         ));
         if self.blank {
             let profile = self.shown_space().map_or(0, |space| space.profile);
-            let targets: Vec<(u64, SharedString)> = (self.blank_targets.iter())
-                .filter(|(_, _, each)| *each == profile)
-                .map(|(space, name, _)| (*space, name.clone()))
+            let targets: Vec<(u64, MenuEntry)> = (self.blank_targets.iter())
+                .filter(|each| each.profile == profile)
+                .map(|each| {
+                    let entry =
+                        self.marked_entry(&each.name, true, &each.icon, each.theme, each.color);
+                    (each.id, entry)
+                })
                 .collect();
             if !targets.is_empty() {
                 let move_to = items.len();
                 items.push((MenuEntry::new("Move to", true), "", Box::new(|_, _| {})));
-                for (space, name) in targets {
+                for (space, entry) in targets {
                     items.push((
-                        MenuEntry::named(name, true).under(move_to),
+                        entry.under(move_to),
                         "move-to-space",
                         Box::new(move |shell, cx| shell.browser.move_out_of_blank(tab, space, cx)),
                     ));
@@ -1314,9 +1311,8 @@ impl Shell {
             let move_to = items.len();
             items.push((MenuEntry::new("Move to", true), "", Box::new(|_, _| {})));
             for (space, name, shown) in self.spaces_to_move_to(true) {
-                let swatch = self.space_swatch(space);
                 let folders = self.folders_to_move_to(tab, space);
-                let entry = MenuEntry::named(name, true).checked(shown).swatch(swatch);
+                let entry = self.space_entry(space, name, true).checked(shown);
                 let to_space: MenuAction = Box::new(move |shell, cx| {
                     if !shown {
                         shell.move_to_space(tab, space, false, cx)
@@ -1419,11 +1415,9 @@ impl Shell {
             let move_to = items.len();
             items.push((MenuEntry::new("Move to", true), "", Box::new(|_, _| {})));
             for (space, name, shown) in self.spaces_to_move_to(true) {
-                let swatch = self.space_swatch(space);
                 items.push((
-                    MenuEntry::named(name, true)
+                    self.space_entry(space, name, true)
                         .checked(shown)
-                        .swatch(swatch)
                         .under(move_to),
                     "move-to-space",
                     Box::new(move |shell, cx| {
@@ -1616,6 +1610,28 @@ impl Shell {
         }
         self.send_to_space(tab, space, false, cx);
         self.browser.move_tab(tab, true, folder, 0, cx);
+    }
+
+    fn space_entry(&self, space: u64, name: impl Into<SharedString>, enabled: bool) -> MenuEntry {
+        let found = self.spaces.iter().find(|each| each.id == space);
+        let icon = found.map_or("", |each| &each.icon);
+        let color = found.and_then(|each| each.color);
+        self.marked_entry(name, enabled, icon, self.theme_of(space), color)
+    }
+
+    fn marked_entry(
+        &self,
+        name: impl Into<SharedString>,
+        enabled: bool,
+        icon: &str,
+        theme: Option<Theme>,
+        color: Option<u32>,
+    ) -> MenuEntry {
+        let entry = MenuEntry::named(name, enabled);
+        match SpaceIcon::parse(icon).glyph_path() {
+            Some(path) => entry.icon(path),
+            None => entry.swatch(self.swatch_of(theme, color)),
+        }
     }
 
     pub(super) fn space_swatch(&self, space: u64) -> Swatch {
@@ -2363,6 +2379,47 @@ mod tests {
         assert_eq!(swatches, [("Work", true), ("New Space…", false)]);
         let work = shell.read_with(cx, |shell, _| shell.space_swatch(shell.space));
         assert_eq!(entries[move_to + 1].swatch, Some(work));
+    }
+
+    #[gpui::test]
+    fn move_and_export_show_each_spaces_icon_or_else_its_swatch(cx: &mut TestAppContext) {
+        let (shell, host) = shell_with(cx, &[1], &[10, 11], Folders::default());
+        let glyph = crate::space_icon::glyph(0);
+        let path = crate::space_icon::SpaceIcon::parse(&glyph).glyph_path();
+        shell.update(cx, |shell, cx| {
+            let space = |id, name: &str, icon: &str| {
+                (id, name.into(), None, 0, icon.into(), "".into(), "".into())
+            };
+            let spaces = vec![
+                space(1, "Work", ""),
+                space(2, "Home", &glyph),
+                space(3, "Away", ""),
+            ];
+            shell.set_spaces(spaces, cx);
+            shell.set_space(1, cx);
+        });
+        let marks = |entries: &[MenuEntry], parent: &str| {
+            let parent = (entries.iter()).position(|entry| entry.title.starts_with(parent));
+            let spaces = ["Work", "Home", "Away"];
+            (entries.iter())
+                .filter(|entry| entry.parent == parent && spaces.contains(&&*entry.title))
+                .map(|entry| (entry.title.to_string(), entry.icon, entry.swatch.is_some()))
+                .collect::<Vec<_>>()
+        };
+        let work = ("Work".to_string(), None, true);
+        let others = [("Home".into(), path, false), ("Away".into(), None, true)];
+        let every = [[work].as_slice(), &others].concat();
+        tab_menu(&shell, &host, cx, 10);
+        assert_eq!(marks(&host.entries.borrow(), "Move to"), every);
+        tab_menu(&shell, &host, cx, 1);
+        assert_eq!(marks(&host.entries.borrow(), "Move to Space"), others);
+        let exports = shell.read_with(cx, |shell, cx| {
+            let entries: Vec<MenuEntry> = (shell.space_items(1, false, cx).into_iter())
+                .map(|(entry, _)| entry)
+                .collect();
+            marks(&entries, "Export “Work”")
+        });
+        assert_eq!(exports, every);
     }
 
     #[gpui::test]

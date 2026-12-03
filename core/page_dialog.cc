@@ -67,6 +67,10 @@ void PageDialog::Answer(bc_id tab, bc_id dialog, Reply reply) {
       FROM_HERE, base::BindOnce(std::move(answered), std::move(reply)));
 }
 
+bool PageDialog::Unanswered(bc_id dialog) {
+  return std::ranges::contains(Dialogs(), dialog, &Asked::id);
+}
+
 bool PageDialog::Up(bc_id tab) {
   return std::ranges::contains(Dialogs(), tab, &Asked::tab);
 }

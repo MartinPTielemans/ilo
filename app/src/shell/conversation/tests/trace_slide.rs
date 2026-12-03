@@ -45,6 +45,12 @@ fn column(shell: &Entity<Shell>, view: &View, cx: &mut VisualTestContext) -> f32
     middle((view.read_with(cx, |view, _| view.composer_drawn.get())).expect("no column"))
 }
 
+fn held_clock() -> Instant {
+    let now = Instant::now();
+    super::super::set_clock(now);
+    now
+}
+
 fn frames(
     opening: bool,
     shell: &Entity<Shell>,
@@ -52,9 +58,10 @@ fn frames(
     cx: &mut VisualTestContext,
 ) -> Vec<f32> {
     let count = (crate::motion::LARGE / FRAME).ceil() as usize + 2;
+    let now = held_clock();
     (0..=count)
         .map(|frame| {
-            let since = Instant::now() - Duration::from_secs_f32(FRAME * frame as f32);
+            let since = now - Duration::from_secs_f32(FRAME * frame as f32);
             view.update(cx, |view, _| view.rail_slide.set(Some((opening, since))));
             column(shell, view, cx)
         })
@@ -111,8 +118,9 @@ fn edges(
 ) -> [Vec<f32>; 2] {
     let count = (crate::motion::LARGE / FRAME).ceil() as usize + 2;
     let mut edges = [Vec::new(), Vec::new()];
+    let now = held_clock();
     for frame in 0..=count {
-        let since = Instant::now() - Duration::from_secs_f32(FRAME * frame as f32);
+        let since = now - Duration::from_secs_f32(FRAME * frame as f32);
         view.update(cx, |view, _| view.rail_slide.set(Some((opening, since))));
         redraw(shell, view, cx);
         let column = (view.read_with(cx, |view, _| view.composer_drawn.get())).expect("no column");

@@ -99,6 +99,26 @@ pub(crate) mod pages;
 mod picks;
 pub(crate) mod words;
 
+#[cfg(not(test))]
+fn clock() -> Instant {
+    Instant::now()
+}
+
+#[cfg(test)]
+thread_local! {
+    static CLOCK: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+#[cfg(test)]
+fn clock() -> Instant {
+    CLOCK.with(Cell::get).unwrap_or_else(Instant::now)
+}
+
+#[cfg(test)]
+fn set_clock(at: Instant) {
+    CLOCK.with(|clock| clock.set(Some(at)));
+}
+
 fn said_ink(palette: &super::Palette) -> Hsla {
     palette.text(WORDS)
 }
@@ -5465,7 +5485,7 @@ impl Render for TalkView {
             });
             self.reply_seen.1 = Some(heard);
         }
-        let now = Instant::now();
+        let now = clock();
         let still = crate::motion::still(cx);
         let asked = self
             .shown

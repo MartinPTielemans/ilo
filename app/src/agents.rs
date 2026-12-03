@@ -883,16 +883,16 @@ const NO_TAB: &str = "You have no tab open yet. Open one with open_tab.";
 const BUSY: &str = "The page was still busy after 5 s, so it may change yet.";
 const REQUESTS: &str = "The page held still, with requests it made still open after 5 s.";
 
+const COLOR_SHUT: &str = "This color field can't be set by a click or by typing. If it has to be \
+     set, hand the tab to the user with hand_off.";
+
 fn shut_line(field: &str) -> Option<&'static str> {
     match field {
         "select" => Some("A click doesn't open this list. Use select with the option's text."),
         "date_time" => {
             Some("A click doesn't open a calendar here. Type the date or time into the field.")
         }
-        "color" => Some(
-            "This color field can't be set by a click or by typing. If it has to be set, hand the \
-             tab to the user with hand_off.",
-        ),
+        "color" => Some(COLOR_SHUT),
         _ => None,
     }
 }
@@ -3794,6 +3794,10 @@ impl Agents {
                 if element.password {
                     let refused = Refused::of(tools::Kind::Password, PASSWORDS);
                     return self.refuse(act, &host, refused, cx);
+                }
+                if element.role == "ColorWell" {
+                    _ = act.reply.send(ToolResult::error(COLOR_SHUT));
+                    return;
                 }
                 let submit = arguments
                     .get("submit")

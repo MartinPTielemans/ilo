@@ -1482,7 +1482,7 @@ else
     read_black=
     if [ "$tone" = light ]; then
       light_shots=", $out/light.png, $out/light-menu.png, $out/appearance-dark.png"
-      appearance false || fail "System Events didn't turn the Mac light"
+      switch_appearance false || fail "System Events didn't turn the Mac light"
       expect '^browser: window light true$' "the window didn't turn light with the Mac"
       ../tools/window-screenshot.sh "$pid" "$out/light.png" || fail "no window to capture"
       post rightclick 100 112
@@ -1538,7 +1538,7 @@ else
   ../tools/window-screenshot.sh "$pid" "$out/appearance-dark.png" || fail "no window to capture"
   send menu "Appearance › Automatic"
   expect '^browser: window light true$' "View › Appearance › Automatic didn't give back the Mac's light"
-  appearance true || fail "System Events didn't turn the Mac dark again"
+  switch_appearance true || fail "System Events didn't turn the Mac dark again"
   expect '^browser: window light false$' "the window didn't turn dark again with the Mac"
   [ -z "$opaque" ] ||
     fail "the sidebar read the same over black and white in${opaque%,}, so it's opaque: $material"

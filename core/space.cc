@@ -14,6 +14,7 @@
 #include "base/memory/ptr_util.h"
 #include "base/no_destructor.h"
 #include "base/task/single_thread_task_runner.h"
+#include "browser_core/agent_page_area.h"
 #include "browser_core/agent_space_rule.h"
 #include "browser_core/auto_archive.h"
 #include "browser_core/boost_colors.h"
@@ -1209,6 +1210,7 @@ void Space::ReportChanged() {
                        BoostSpacesChanged();
                        PageLogsSpacesChanged();
                        PageInFieldsSpacesChanged();
+                       AgentPagesSpacesChanged();
                        if (FromId(id) && Host().space_changed) {
                          Host().space_changed(Host().context, id);
                        }

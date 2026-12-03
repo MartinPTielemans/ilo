@@ -130,7 +130,8 @@ cleanup() {
   [ -z "${buses:-}" ] || kill $buses 2>/dev/null || true
   [ -z "${run_undo:-}" ] || $run_undo || true
   [ -z "${scratch:-}" ] || rm -rf "$scratch"
-  [ -z "${dark_mode:-}" ] || appearance "$dark_mode" || true
+  [ -z "${dark_mode:-}" ] || switch_appearance "$dark_mode" ||
+    echo "the check couldn't put the Mac's appearance back to dark mode $dark_mode, so the next check puts it back from $appearance_note" >&2
   [ -z "${bars:-}" ] || show_bars || true
   for _ in $(seq 60); do
     ls "$profile_dir"/Crashpad/new/*.dmp > /dev/null 2>&1 || break
@@ -445,6 +446,19 @@ dark_mode_now() {
 appearance() {
   system_events_answers && osascript -e 'tell application "System Events"' \
     -e "tell appearance preferences to set dark mode to $1" -e 'end tell' > /dev/null
+}
+appearance_note="$HOME/Library/Caches/browser-app/check-appearance"
+switch_appearance() {
+  if [ "$1" = "$dark_mode" ]; then
+    [ -f "$appearance_note" ] || return 0
+    appearance "$1" && rm -f "$appearance_note"
+    return
+  fi
+  mkdir -p "${appearance_note%/*}" && printf '%s\n' "$dark_mode" > "$appearance_note" || return
+  system_events_answers || { rm -f "$appearance_note"; return 1; }
+  appearance "$1" && return
+  [ "$(dark_mode_now 2> /dev/null)" != "$dark_mode" ] || rm -f "$appearance_note"
+  return 1
 }
 hide_bars() {
   system_events_answers || fail "System Events didn't answer, so the Dock couldn't hide"

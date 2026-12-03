@@ -10,6 +10,7 @@
 #include "base/files/file_util.h"
 #include "base/path_service.h"
 #include "base/strings/string_split.h"
+#include "base/strings/utf_string_conversions.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace browser_core {
@@ -20,8 +21,10 @@ constexpr HeldKeys kControlShift = {.shift = true, .control = true};
 constexpr HeldKeys kAltShift = {.shift = true, .alt = true};
 constexpr HeldKeys kControlAltShift = {.shift = true, .control = true, .alt = true};
 constexpr HeldKeys kControlShiftCommand = {.shift = true, .control = true, .meta = true};
+constexpr HeldKeys kShiftCommand = {.shift = true, .meta = true};
 constexpr HeldKeys kOption = {.alt = true};
 constexpr int kBracketKey = 0xDB;
+constexpr int kMinusKey = 0xBD;
 constexpr int kProcessKey = 0xE5;
 
 TEST(ShortcutKeyTest, ControlShiftDigitIsNamedByItsPlaceOnTheMac) {
@@ -75,6 +78,16 @@ TEST(ShortcutKeyTest, SplitKeysAreHeldAsTheUiHoldsThem) {
   }
 }
 
+TEST(ShortcutKeyTest, TabKeysAreHeldAsTheUiHoldsThemOnTheMac) {
+  EXPECT_TRUE(TabKeysHeld(kShiftCommand, KeysPlatform::kMac));
+  EXPECT_TRUE(TabKeysHeld({.shift = true, .alt = true, .meta = true}, KeysPlatform::kMac));
+  EXPECT_FALSE(TabKeysHeld(kControlShiftCommand, KeysPlatform::kMac));
+  EXPECT_FALSE(TabKeysHeld({.meta = true}, KeysPlatform::kMac));
+  EXPECT_FALSE(TabKeysHeld(kControlShift, KeysPlatform::kMac));
+  EXPECT_FALSE(TabKeysHeld(kShiftCommand, KeysPlatform::kWindows));
+  EXPECT_FALSE(TabKeysHeld(kShiftCommand, KeysPlatform::kLinux));
+}
+
 struct TableLayout {
   std::string name;
   LayoutKeys keys;
@@ -83,19 +96,24 @@ struct TableLayout {
 
 std::string CodeAt(const std::string& place) {
   static const std::map<std::string, std::string> kCodes = {
-      {"[", "BracketLeft"}, {"]", "BracketRight"}, {"-", "Minus"},
-      {"\\", "Backslash"},  {"/", "Slash"},        {"6", "Digit6"},
+      {"[", "BracketLeft"}, {"]", "BracketRight"}, {"-", "Minus"},     {"=", "Equal"},
+      {"\\", "Backslash"},  {"/", "Slash"},        {"6", "Digit6"},    {"`", "Backquote"},
+      {"§", "IntlBackslash"},
   };
   auto code = kCodes.find(place);
   return code == kCodes.end() ? std::string() : code->second;
 }
 
-std::vector<TableLayout> ReadTable() {
+std::string ReadLayouts(const char* name) {
   base::FilePath root;
   EXPECT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
   std::string text;
-  EXPECT_TRUE(base::ReadFileToString(
-      root.AppendASCII("browser_core").AppendASCII("split_keys_layouts.txt"), &text));
+  EXPECT_TRUE(base::ReadFileToString(root.AppendASCII("browser_core").AppendASCII(name), &text));
+  return text;
+}
+
+std::vector<TableLayout> ReadTable() {
+  const std::string text = ReadLayouts("split_keys_layouts.txt");
   std::vector<TableLayout> layouts;
   for (const std::string& line :
        base::SplitString(text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
@@ -150,6 +168,106 @@ TEST(ShortcutKeyTest, SplitKeysRunOnTheKeysTheLayoutsTableSays) {
           << line.name;
     }
   }
+}
+
+struct TabTableLayout {
+  std::string name;
+  LayoutKeys shifted;
+  LayoutKeys with_command;
+  LayoutKeys with_command_shift;
+  TabKeys names;
+  std::vector<std::string> codes;
+};
+
+std::vector<TabTableLayout> ReadTabTable() {
+  const std::string text = ReadLayouts("tab_keys_layouts.txt");
+  std::vector<TabTableLayout> layouts;
+  for (const std::string& line :
+       base::SplitString(text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+    if (line.starts_with("#")) {
+      continue;
+    }
+    std::vector<std::string> words =
+        base::SplitString(line, " ", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
+    EXPECT_GE(words.size(), 5u) << line;
+    if (words.size() < 5) {
+      continue;
+    }
+    TabTableLayout layout{.name = words[0]};
+    std::vector<std::pair<std::string, std::string>> layers[3];
+    for (size_t i = 1; i + 3 < words.size(); i++) {
+      const std::u16string key = base::UTF8ToUTF16(words[i]);
+      EXPECT_EQ(key.size(), 5u) << line;
+      EXPECT_EQ(key.size() > 1 ? key[1] : u' ', u'=') << line;
+      if (key.size() != 5) {
+        continue;
+      }
+      const std::string code = CodeAt(base::UTF16ToUTF8(key.substr(0, 1)));
+      EXPECT_FALSE(code.empty()) << line;
+      layout.codes.push_back(code);
+      for (size_t layer = 0; layer < 3; layer++) {
+        layers[layer].emplace_back(code, base::UTF16ToUTF8(key.substr(2 + layer, 1)));
+      }
+    }
+    layout.shifted = LayoutKeys(std::move(layers[0]));
+    layout.with_command = LayoutKeys(std::move(layers[1]));
+    layout.with_command_shift = LayoutKeys(std::move(layers[2]));
+    const std::string& by_place = words.back();
+    std::vector<std::pair<std::string, std::string>> names;
+    for (size_t index = 0; index < 2; index++) {
+      const std::string& places = words[words.size() - 3 + index];
+      const char key = "[]"[index];
+      const bool placed = by_place != "none" && by_place.find(key) != std::string::npos;
+      const std::string name(1, placed ? key : "{}"[index]);
+      if (places == "none") {
+        continue;
+      }
+      for (const std::string& place :
+           base::SplitString(places, ",", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+        names.emplace_back(CodeAt(place), name);
+      }
+    }
+    layout.names = TabKeys(std::move(names));
+    layouts.push_back(std::move(layout));
+  }
+  return layouts;
+}
+
+TEST(ShortcutKeyTest, TabKeysRunOnTheKeysTheTabTableSays) {
+  const std::vector<TabTableLayout> table = ReadTabTable();
+  ASSERT_GE(table.size(), 19u);
+  for (const TabTableLayout& line : table) {
+    const TabKeys tabs = TabKeysOn(line.shifted, line.with_command, line.with_command_shift);
+    EXPECT_EQ(tabs, line.names) << line.name;
+    for (const std::string& code : line.codes) {
+      auto name = line.names.find(code);
+      const std::string key = name == line.names.end() ? std::string() : name->second;
+      EXPECT_EQ(TabKeyName(code, tabs), key) << line.name << " " << code;
+      if (!key.empty()) {
+        EXPECT_EQ(ShortcutKeyName("Dead", 0, TabKeyName(code, tabs), kShiftCommand, true), key)
+            << line.name << " " << code;
+      }
+    }
+  }
+}
+
+TEST(ShortcutKeyTest, WithCommandAndShiftOnlyTheTabKeysAreNamedByTheLayout) {
+  const TabKeys us({{"BracketLeft", "{"}, {"BracketRight", "}"}});
+  const TabKeys danish({{"BracketLeft", "["}, {"BracketRight", "]"}});
+  const TabKeys jis({{"BracketRight", "{"}, {"Backslash", "}"}});
+  EXPECT_EQ(TabKeyName("BracketLeft", us), "{");
+  EXPECT_EQ(TabKeyName("BracketLeft", danish), "[");
+  EXPECT_EQ(TabKeyName("BracketRight", jis), "{");
+  EXPECT_EQ(TabKeyName("Backslash", jis), "}");
+  EXPECT_EQ(TabKeyName("BracketLeft", jis), "");
+  EXPECT_EQ(TabKeyName("BracketLeft", TabKeys()), "");
+  for (const char* code : {"Minus", "Digit2", "KeyW", "Slash"}) {
+    EXPECT_EQ(TabKeyName(code, danish), "") << code;
+  }
+  EXPECT_EQ(ShortcutKeyName("_", kMinusKey, TabKeyName("Minus", danish), kShiftCommand, true),
+            "_");
+  EXPECT_EQ(ShortcutKeyName("@", '2', TabKeyName("Digit2", danish), kShiftCommand, true), "@");
+  EXPECT_EQ(ShortcutKeyName("\"", '2', "", kShiftCommand, true), "\"");
 }
 
 TEST(ShortcutKeyTest, OnlySplitKeysAreNamedByTheirLayout) {

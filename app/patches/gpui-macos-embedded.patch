@@ -14,10 +14,41 @@ index 658b9f24ac..7bd5c521e1 100644
          self.signal.take()
      }
 diff --git a/crates/gpui_macos/src/events.rs b/crates/gpui_macos/src/events.rs
-index 6ca05849a9..c503df93ab 100644
+index 6ca05849a9..ea015214b2 100644
 --- a/crates/gpui_macos/src/events.rs
 +++ b/crates/gpui_macos/src/events.rs
-@@ -466,18 +466,20 @@ fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
+@@ -430,30 +430,6 @@ fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
+             // * Russian          7 | 7    | cmd-7 | cmd-&        (shift-7 is . but when cmd is down, should use cmd layout)
+             // * German QWERTZ    ; | ö    | cmd-ö | cmd-Ö        (Zed's shift special case only applies to a-z)
+             //
+-            let mut chars_ignoring_modifiers =
+-                chars_for_modified_key(native_event.keyCode(), NO_MOD);
+-            let mut chars_with_shift = chars_for_modified_key(native_event.keyCode(), SHIFT_MOD);
+-            let always_use_cmd_layout = always_use_command_layout();
+-
+-            // Handle Dvorak+QWERTY / Russian / Armenian
+-            if command || always_use_cmd_layout {
+-                let chars_with_cmd = chars_for_modified_key(native_event.keyCode(), CMD_MOD);
+-                let chars_with_both =
+-                    chars_for_modified_key(native_event.keyCode(), CMD_MOD | SHIFT_MOD);
+-
+-                // We don't do this in the case that the shifted command key generates
+-                // the same character as the unshifted command key (Norwegian, e.g.)
+-                if chars_with_both != chars_with_cmd {
+-                    chars_with_shift = chars_with_both;
+-
+-                // Handle edge-case where cmd-shift-s reports cmd-s instead of
+-                // cmd-shift-s (Ukrainian, etc.)
+-                } else if chars_with_cmd.to_ascii_uppercase() != chars_with_cmd {
+-                    chars_with_shift = chars_with_cmd.to_ascii_uppercase();
+-                }
+-                chars_ignoring_modifiers = chars_with_cmd;
+-            }
+-
+             if !control && !command && !function {
+                 let mut mods = NO_MOD;
+                 if shift {
+@@ -466,18 +442,25 @@ fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
                  key_char = Some(chars_for_modified_key(native_event.keyCode(), mods));
              }
  
@@ -33,27 +64,94 @@ index 6ca05849a9..c503df93ab 100644
 -            } else {
 -                chars_ignoring_modifiers
 -            }
-+            let by_place = match control && !command && shift {
++            let split = match control && !command && shift {
 +                true => split_keys_by_place(),
 +                false => Vec::new(),
 +            };
-+            let (key, shifted) = layout_key(
++            let tabs = match command && !control && shift {
++                true => tab_keys_by_place(),
++                false => Default::default(),
++            };
++            let (key, shifted) = key_named_on(
++                &chars_for_modified_key,
 +                native_event.keyCode(),
-+                control && !command,
++                control,
++                command,
 +                shift,
-+                chars_ignoring_modifiers,
-+                chars_with_shift,
-+                Some(&by_place),
++                Some(&split),
++                &tabs,
 +            );
 +            shift = shifted;
 +            key
          }
      };
  
-@@ -494,6 +496,152 @@ fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
+@@ -494,12 +477,281 @@ fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
      }
  }
  
++/// The key GPUI names `key_code` with ⌃ (`control`), ⌘ (`command`) and ⇧ (`shift`) held, and
++/// whether shift stays with it, on the layout `chars` describes: what a key code types with
++/// UCKeyTranslate's modifier state, ⌘ 1 and ⇧ 2. With ⌘⇧ held and no ⌃, a key in `tabs` is
++/// named by its US place (tab_keys_on): ⌘⇧å is cmd-shift-[ on Danish, where it was cmd-Å. Other
++/// keys are named by layout_key, with the split keys in `split`.
++pub fn key_named_on(
++    chars: &dyn Fn(u16, u32) -> String,
++    key_code: u16,
++    control: bool,
++    command: bool,
++    shift: bool,
++    split: Option<&[char]>,
++    tabs: &[Option<u16>; 2],
++) -> (String, bool) {
++    let tab_key = match command && !control && shift {
++        true => tab_key_at(key_code, tabs),
++        false => None,
++    };
++    if let Some(key) = tab_key {
++        return (key.to_string(), true);
++    }
++    let (unshifted, shifted) = typed_with(chars, key_code, command || uses_command_layout(chars));
++    layout_key(
++        key_code,
++        control && !command,
++        shift,
++        unshifted,
++        shifted,
++        split,
++    )
++}
++
++/// The characters `key_code` types, unshifted and shifted, on the layout `chars` describes, on
++/// the layer ⌘ switches to where `command`.
++fn typed_with(
++    chars: &dyn Fn(u16, u32) -> String,
++    key_code: u16,
++    command: bool,
++) -> (String, String) {
++    let mut chars_ignoring_modifiers = chars(key_code, NO_MOD);
++    let mut chars_with_shift = chars(key_code, SHIFT_MOD);
++
++    // Handle Dvorak+QWERTY / Russian / Armenian
++    if command {
++        let chars_with_cmd = chars(key_code, CMD_MOD);
++        let chars_with_both = chars(key_code, CMD_MOD | SHIFT_MOD);
++
++        // We don't do this in the case that the shifted command key generates
++        // the same character as the unshifted command key (Norwegian, e.g.)
++        if chars_with_both != chars_with_cmd {
++            chars_with_shift = chars_with_both;
++
++        // Handle edge-case where cmd-shift-s reports cmd-s instead of
++        // cmd-shift-s (Ukrainian, etc.)
++        } else if chars_with_cmd.to_ascii_uppercase() != chars_with_cmd {
++            chars_with_shift = chars_with_cmd.to_ascii_uppercase();
++        }
++        chars_ignoring_modifiers = chars_with_cmd;
++    }
++    (chars_ignoring_modifiers, chars_with_shift)
++}
++
 +/// The key of `key_code`, and whether shift stays with it, from the characters the layout types
 +/// with it, `unshifted` and `shifted`. Shift stays only on a letter, as the shifted character
 +/// names a symbol: ⇧2 is "@" on the US layout. With ⌃ and ⇧ held and no ⌘, which type no text, a
@@ -101,16 +199,27 @@ index 6ca05849a9..c503df93ab 100644
 +    Some(gpui::SPLIT_KEYS[place])
 +}
 +
++/// The tab key, [ or ], `key_code` is by its US place on the layout whose tab keys by place are
++/// `tabs` (tab_keys_on).
++fn tab_key_at(key_code: u16, tabs: &[Option<u16>; 2]) -> Option<char> {
++    let index = tabs.iter().position(|&tab| tab == Some(key_code))?;
++    Some(gpui::TAB_KEYS[index].0)
++}
++
 +thread_local! {
 +    /// The current layout's split keys named by their place, asked of the layout once it changes
 +    /// (forget_split_keys), never on a key's press.
 +    static SPLIT_KEYS_BY_PLACE: std::cell::RefCell<Option<Vec<char>>> =
 +        const { std::cell::RefCell::new(None) };
++    /// The current layout's tab keys by place, asked as its split keys are.
++    static TAB_KEYS_BY_PLACE: std::cell::RefCell<Option<[Option<u16>; 2]>> =
++        const { std::cell::RefCell::new(None) };
 +}
 +
-+/// The layout changed, so its split keys are asked again.
++/// The layout changed, so its split and tab keys are asked again.
 +pub(crate) fn forget_split_keys() {
 +    SPLIT_KEYS_BY_PLACE.with_borrow_mut(|keys| *keys = None);
++    TAB_KEYS_BY_PLACE.with_borrow_mut(|keys| *keys = None);
 +}
 +
 +fn split_keys_by_place() -> Vec<char> {
@@ -122,6 +231,11 @@ index 6ca05849a9..c503df93ab 100644
 +    })
 +}
 +
++fn tab_keys_by_place() -> [Option<u16>; 2] {
++    TAB_KEYS_BY_PLACE
++        .with_borrow_mut(|keys| *keys.get_or_insert_with(|| tab_keys_on(&current_layout())))
++}
++
 +/// The split keys a layout names by their place, where `base` is the character the key at a key
 +/// code types with no modifier (gpui::split_keys_by_place).
 +pub fn split_keys_on(base: impl Fn(u16) -> Option<char>) -> Vec<char> {
@@ -131,9 +245,39 @@ index 6ca05849a9..c503df93ab 100644
 +    gpui::split_keys_by_place(own, at_us_place)
 +}
 +
++/// The keys the layout `chars` describes (key_named_on) runs ⌘⇧[ and ⌘⇧] on by their US place
++/// (gpui::tab_keys_by_place), from the names GPUI gives keys with ⌘⇧ and what the keys at the US
++/// places type with ⌘.
++pub fn tab_keys_on(chars: &dyn Fn(u16, u32) -> String) -> [Option<u16>; 2] {
++    let named = |code| {
++        let (key, shift) = key_named_on(chars, code, false, true, true, None, &Default::default());
++        let mut key = key.chars();
++        key.next().filter(|_| !shift && key.next().is_none())
++    };
++    let with_command = |code| chars(code, CMD_MOD).chars().next();
++    let us_place = |key| {
++        let index = gpui::SPLIT_KEYS.iter().position(|&each| each == key);
++        SPLIT_PLACES[index.unwrap_or_default()]
++    };
++    gpui::tab_keys_by_place(typing_keys(), named, with_command, us_place)
++}
++
++/// What the current layout types on each typing key with no modifier, ⇧, ⌘ and ⌘⇧, as
++/// key_named_on reads a layout, asked of the layout at once.
++fn current_layout() -> impl Fn(u16, u32) -> String {
++    let held = [NO_MOD, SHIFT_MOD, CMD_MOD, CMD_MOD | SHIFT_MOD];
++    let keys: Vec<(u16, u32)> = typing_keys()
++        .flat_map(|code| held.map(|held| (code, held)))
++        .collect();
++    let typed = typed_on_current_layout(&keys);
++    let typed: std::collections::HashMap<(u16, u32), String> =
++        keys.into_iter().zip(typed).collect();
++    move |code, held| typed.get(&(code, held)).cloned().unwrap_or_default()
++}
++
 +/// The keys that type, kVK_ANSI_A to kVK_ANSI_Grave, and JIS's yen and underscore, without the
 +/// keypad, whose minus isn't the typing one's.
-+fn typing_keys() -> impl Iterator<Item = u16> {
++fn typing_keys() -> impl Iterator<Item = u16> + Clone {
 +    (0..=0x32).chain([0x5D, 0x5E])
 +}
 +
@@ -141,43 +285,53 @@ index 6ca05849a9..c503df93ab 100644
 +/// kVK_ANSI_LeftBracket, RightBracket and Minus).
 +const SPLIT_PLACES: [u16; 3] = [0x21, 0x1E, 0x1B];
 +
-+/// For each key this layout names by its place, what GPUI named it before ilo #3509, and what it
-+/// names it now, with ⌃⇧ held and with ⌃⌥⇧, so the keys a user recorded on it still run their
-+/// command.
++/// For each key this layout names by its place, what GPUI named it before ilo #3509 and #3767,
++/// and what it names it now, with ⌃⇧ or ⌘⇧ held and with ⌥ too, so the keys a user recorded on
++/// it still run their command.
 +pub fn split_keys_renamed() -> Vec<(Keystroke, Keystroke)> {
-+    let by_place = split_keys_by_place();
++    keys_renamed_on(&current_layout())
++}
++
++/// split_keys_renamed on the layout `chars` describes (key_named_on). A name another key, or the
++/// key without ⇧, still has keeps its own meaning.
++pub fn keys_renamed_on(chars: &dyn Fn(u16, u32) -> String) -> Vec<(Keystroke, Keystroke)> {
++    let split = split_keys_on(|code| chars(code, NO_MOD).chars().next());
++    let tabs = tab_keys_on(chars);
 +    let mut renamed = Vec::new();
-+    for code in typing_keys() {
-+        let unshifted = chars_for_modified_key(code, NO_MOD);
-+        let shifted = chars_for_modified_key(code, SHIFT_MOD);
-+        let (now, _) = layout_key(
-+            code,
-+            true,
-+            true,
-+            unshifted.clone(),
-+            shifted.clone(),
-+            Some(&by_place),
-+        );
-+        let (before, before_shift) = layout_key(code, true, true, unshifted, shifted, None);
-+        if now == before {
-+            continue;
-+        }
-+        for alt in [false, true] {
-+            let held = |shift| Modifiers {
-+                control: true,
-+                alt,
-+                shift,
-+                ..Default::default()
-+            };
-+            let keystroke = |modifiers, key: &str| Keystroke {
-+                modifiers,
-+                key: key.to_string(),
-+                key_char: None,
-+            };
-+            renamed.push((
-+                keystroke(held(before_shift), &before),
-+                keystroke(held(true), &now),
-+            ));
++    for command in [false, true] {
++        let named = |code, shift, now: bool| match now {
++            true => key_named_on(chars, code, !command, command, shift, Some(&split), &tabs),
++            false => {
++                let tabs = Default::default();
++                key_named_on(chars, code, !command, command, shift, None, &tabs)
++            }
++        };
++        let names: Vec<(String, bool)> = typing_keys()
++            .flat_map(|code| [named(code, false, true), named(code, true, true)])
++            .collect();
++        for code in typing_keys() {
++            let (now, before) = (named(code, true, true), named(code, true, false));
++            if now == before || names.contains(&before) {
++                continue;
++            }
++            for alt in [false, true] {
++                let held = |shift| Modifiers {
++                    control: !command,
++                    alt,
++                    shift,
++                    platform: command,
++                    ..Default::default()
++                };
++                let keystroke = |modifiers, key: &str| Keystroke {
++                    modifiers,
++                    key: key.to_string(),
++                    key_char: None,
++                };
++                renamed.push((
++                    keystroke(held(before.1), &before.0),
++                    keystroke(held(true), &now.0),
++                ));
++            }
 +        }
 +    }
 +    renamed
@@ -201,17 +355,140 @@ index 6ca05849a9..c503df93ab 100644
 +}
 +
  fn always_use_command_layout() -> bool {
-     if chars_for_modified_key(0, NO_MOD).is_ascii() {
+-    if chars_for_modified_key(0, NO_MOD).is_ascii() {
++    uses_command_layout(&chars_for_modified_key)
++}
++
++/// Whether the layout `chars` describes types ASCII on its A key only with ⌘, as Armenian does.
++fn uses_command_layout(chars: &dyn Fn(u16, u32) -> String) -> bool {
++    if chars(0, NO_MOD).is_ascii() {
          return false;
+     }
+ 
+-    chars_for_modified_key(0, CMD_MOD).is_ascii()
++    chars(0, CMD_MOD).is_ascii()
+ }
+ 
+ const NO_MOD: u32 = 0;
+@@ -508,6 +760,14 @@ const SHIFT_MOD: u32 = 2;
+ const OPTION_MOD: u32 = 8;
+ 
+ fn chars_for_modified_key(code: CGKeyCode, modifiers: u32) -> String {
++    typed_on_current_layout(&[(code, modifiers)])
++        .pop()
++        .unwrap_or_default()
++}
++
++/// What the current layout types on each key code in `keys` with its modifier state, asking for
++/// the layout once.
++fn typed_on_current_layout(keys: &[(CGKeyCode, u32)]) -> Vec<String> {
+     // Values from: https://github.com/phracker/MacOSX-SDKs/blob/master/MacOSX10.6.sdk/System/Library/Frameworks/Carbon.framework/Versions/A/Frameworks/HIToolbox.framework/Versions/A/Headers/Events.h#L126
+     // shifted >> 8 for UCKeyTranslate
+     const CG_SPACE_KEY: u16 = 49;
+@@ -519,13 +779,10 @@ fn chars_for_modified_key(code: CGKeyCode, modifiers: u32) -> String {
+ 
+     let keyboard_type = unsafe { LMGetKbdType() as u32 };
+     const BUFFER_SIZE: usize = 4;
+-    let mut dead_key_state = 0;
+-    let mut buffer: [u16; BUFFER_SIZE] = [0; BUFFER_SIZE];
+-    let mut buffer_size: usize = 0;
+ 
+     let keyboard = unsafe { TISCopyCurrentKeyboardLayoutInputSource() };
+     if keyboard.is_null() {
+-        return "".to_string();
++        return vec![String::new(); keys.len()];
+     }
+     let layout_data = unsafe {
+         TISGetInputSourceProperty(keyboard, kTISPropertyUnicodeKeyLayoutData as *const c_void)
+@@ -535,38 +792,49 @@ fn chars_for_modified_key(code: CGKeyCode, modifiers: u32) -> String {
+         unsafe {
+             let _: () = msg_send![keyboard, release];
+         }
+-        return "".to_string();
++        return vec![String::new(); keys.len()];
+     }
+     let keyboard_layout = unsafe { CFDataGetBytePtr(layout_data) };
+ 
++    let typed = keys
++        .iter()
++        .map(|&(code, modifiers)| {
++            let mut dead_key_state = 0;
++            let mut buffer: [u16; BUFFER_SIZE] = [0; BUFFER_SIZE];
++            let mut buffer_size: usize = 0;
++            unsafe {
++                UCKeyTranslate(
++                    keyboard_layout as *const c_void,
++                    code,
++                    kUCKeyActionDown,
++                    modifiers,
++                    keyboard_type,
++                    kUCKeyTranslateNoDeadKeysMask,
++                    &mut dead_key_state,
++                    BUFFER_SIZE,
++                    &mut buffer_size as *mut usize,
++                    &mut buffer as *mut u16,
++                );
++                if dead_key_state != 0 {
++                    UCKeyTranslate(
++                        keyboard_layout as *const c_void,
++                        CG_SPACE_KEY,
++                        kUCKeyActionDown,
++                        modifiers,
++                        keyboard_type,
++                        kUCKeyTranslateNoDeadKeysMask,
++                        &mut dead_key_state,
++                        BUFFER_SIZE,
++                        &mut buffer_size as *mut usize,
++                        &mut buffer as *mut u16,
++                    );
++                }
++            }
++            String::from_utf16(&buffer[..buffer_size]).unwrap_or_default()
++        })
++        .collect();
+     unsafe {
+-        UCKeyTranslate(
+-            keyboard_layout as *const c_void,
+-            code,
+-            kUCKeyActionDown,
+-            modifiers,
+-            keyboard_type,
+-            kUCKeyTranslateNoDeadKeysMask,
+-            &mut dead_key_state,
+-            BUFFER_SIZE,
+-            &mut buffer_size as *mut usize,
+-            &mut buffer as *mut u16,
+-        );
+-        if dead_key_state != 0 {
+-            UCKeyTranslate(
+-                keyboard_layout as *const c_void,
+-                CG_SPACE_KEY,
+-                kUCKeyActionDown,
+-                modifiers,
+-                keyboard_type,
+-                kUCKeyTranslateNoDeadKeysMask,
+-                &mut dead_key_state,
+-                BUFFER_SIZE,
+-                &mut buffer_size as *mut usize,
+-                &mut buffer as *mut u16,
+-            );
+-        }
+         let _: () = msg_send![keyboard, release];
+     }
+-    String::from_utf16(&buffer[..buffer_size]).unwrap_or_default()
++    typed
+ }
 diff --git a/crates/gpui_macos/src/gpui_macos.rs b/crates/gpui_macos/src/gpui_macos.rs
-index 8732badd32..1b86d75ccb 100644
+index 8732badd32..81bcbdbb77 100644
 --- a/crates/gpui_macos/src/gpui_macos.rs
 +++ b/crates/gpui_macos/src/gpui_macos.rs
-@@ -42,7 +42,9 @@ pub(crate) use keyboard::*;
+@@ -42,7 +42,11 @@ pub(crate) use keyboard::*;
  pub(crate) use platform::*;
  pub(crate) use window::*;
  
-+pub use events::{layout_key, split_keys_on, split_keys_renamed};
++pub use events::{
++    key_named_on, keys_renamed_on, layout_key, split_keys_on, split_keys_renamed, tab_keys_on,
++};
  pub use platform::MacPlatform;
 +pub use window::open_next_window_in;
  

@@ -44,6 +44,7 @@ void ScheduleAutoArchive() {}
 void BoostSpacesChanged() {}
 void PageLogsSpacesChanged() {}
 void PageInFieldsSpacesChanged() {}
+void AgentPagesSpacesChanged() {}
 void BoostSpaceGone(bc_id) {}
 
 std::set<bc_id>& ShownFavorites() {

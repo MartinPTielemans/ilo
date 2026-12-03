@@ -280,6 +280,7 @@ pub enum DownloadAction {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum DownloadChoice {
     Act(DownloadAction),
+    CopyPath,
     Trash,
     Clear,
 }
@@ -333,14 +334,20 @@ fn download_menu_items(
                 Some(DownloadChoice::Act(DownloadAction::Open)),
             ),
         ],
-        DownloadState::Done => vec![
-            act("Open", DownloadAction::Open),
-            act(SHOW, DownloadAction::Show),
-            (
+        DownloadState::Done => {
+            let mut items = vec![
+                act("Open", DownloadAction::Open),
+                act(SHOW, DownloadAction::Show),
+            ];
+            if !download.path.is_empty() {
+                items.push(item("Copy Path", DownloadChoice::CopyPath));
+            }
+            items.push((
                 MenuEntry::new(TRASH, true).destructive(),
                 Some(DownloadChoice::Trash),
-            ),
-        ],
+            ));
+            items
+        }
         DownloadState::Cancelled | DownloadState::Failed => Vec::new(),
     };
     if !download.held {
@@ -3973,6 +3980,7 @@ impl Shell {
                     DownloadChoice::Act(action) => {
                         shell.act_on_download(id, action, "download menu", cx)
                     }
+                    DownloadChoice::CopyPath => shell.copy_download_path(id, cx),
                     DownloadChoice::Trash => shell.trash_download(id, cx),
                     DownloadChoice::Clear => {
                         log!("browser: command clear-downloads via download menu");
@@ -3993,6 +4001,16 @@ impl Shell {
     ) {
         log!("browser: download {id} {action:?} via {source}");
         self.browser.act_on_download(id, action, cx);
+    }
+
+    fn copy_download_path(&mut self, id: u64, cx: &mut Context<Self>) {
+        if let Some(path) = (self.downloads.iter())
+            .find(|each| each.id == id)
+            .filter(|each| each.state == DownloadState::Done && !each.held && !each.path.is_empty())
+            .map(|each| each.path.clone())
+        {
+            self.copy(&path, "Copied Path", cx);
+        }
     }
 
     fn trash_download(&mut self, id: u64, cx: &mut Context<Self>) {
@@ -5305,14 +5323,15 @@ mod tests {
             [
                 "Open",
                 "Show in Finder",
+                "Copy Path",
                 "Move to Trash",
                 "",
                 "Remove from List",
                 "Clear List"
             ]
         );
-        assert_eq!(done[2].1, Some(DownloadChoice::Trash));
-        assert_eq!(done[4].1, Some(DownloadChoice::Act(DownloadAction::Remove)));
+        assert_eq!(done[3].1, Some(DownloadChoice::Trash));
+        assert_eq!(done[5].1, Some(DownloadChoice::Act(DownloadAction::Remove)));
         let trashes = |state, held| {
             download_menu_items(&download(state, held), true)
                 .iter()
@@ -5323,6 +5342,75 @@ mod tests {
             assert!(!trashes(state, true));
         }
         assert!(!trashes(Done, true));
+    }
+
+    #[test]
+    fn only_a_finished_file_with_a_path_offers_its_path() {
+        use DownloadState::{Cancelled, Done, Failed, Paused, Running};
+        let offers = |download: Download| {
+            download_menu_items(&download, true)
+                .iter()
+                .any(|(_, choice)| *choice == Some(DownloadChoice::CopyPath))
+        };
+        assert!(offers(download(Done, false)));
+        for state in [Running, Paused, Cancelled, Failed, Done] {
+            assert!(!offers(download(state, true)));
+        }
+        for state in [Running, Paused, Cancelled, Failed] {
+            assert!(!offers(download(state, false)));
+        }
+        let pathless = Download {
+            path: "".into(),
+            ..download(Done, false)
+        };
+        assert!(!offers(pathless));
+    }
+
+    #[gpui::test]
+    fn copy_path_copies_the_file_s_path_and_says_so(cx: &mut TestAppContext) {
+        let host = Rc::new(Recorder::default());
+        let browser = host.clone();
+        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
+        let path = "/Users/someone/Downloads/Café report (最終).pdf";
+        let file = Download {
+            path: path.into(),
+            ..download(DownloadState::Done, false)
+        };
+        let open_menu = |file: &Download, cx: &mut gpui::VisualTestContext| {
+            shell.update(cx, |shell, cx| {
+                shell.set_downloads(vec![file.clone()], cx);
+                shell.download_menu(1, point(px(100.), px(100.)), cx);
+            });
+            cx.run_until_parked();
+            host.toasts.take();
+        };
+        open_menu(&file, cx);
+        cx.update(|_, cx| host.choose("Copy Path", cx));
+        cx.run_until_parked();
+        assert_eq!(host.copied.take(), [path]);
+        assert_eq!(host.toasts.take(), ["Copied Path"]);
+
+        for changed in [
+            Download {
+                path: "".into(),
+                ..file.clone()
+            },
+            Download {
+                held: true,
+                ..file.clone()
+            },
+            Download {
+                state: DownloadState::Failed,
+                ..file.clone()
+            },
+        ] {
+            open_menu(&file, cx);
+            shell.update(cx, |shell, cx| shell.set_downloads(vec![changed], cx));
+            cx.update(|_, cx| host.choose("Copy Path", cx));
+            cx.run_until_parked();
+            assert!(host.copied.take().is_empty());
+            assert!(host.toasts.take().is_empty());
+        }
     }
 
     #[test]

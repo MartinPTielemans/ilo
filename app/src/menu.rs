@@ -327,6 +327,7 @@ pub(crate) struct Level {
     bounds: Bounds<Pixels>,
     tops: Vec<f32>,
     checks: bool,
+    icons: bool,
     scroll: Option<Scroll>,
 }
 
@@ -459,6 +460,7 @@ fn panel_width(
     entries: &[MenuEntry],
     items: &[usize],
     checks: bool,
+    icons: bool,
     width_of: &dyn Fn(&str) -> f32,
 ) -> f32 {
     let widest = (items
@@ -479,18 +481,21 @@ fn panel_width(
         .iter()
         .any(|&at| entries.iter().any(|each| each.parent == Some(at)));
     let lead = if checks { CHECK + GAP } else { 0. };
-    let swatches = items.iter().any(|&at| entries[at].swatch.is_some());
+    let swatches = !icons && items.iter().any(|&at| entries[at].swatch.is_some());
     let lead = lead + if swatches { SWATCH + GAP } else { 0. };
     let pages = items.iter().any(|&at| entries[at].page);
     let lead = lead + if pages { FAVICON + GAP } else { 0. };
-    let icons = (items.iter()).any(|&at| {
-        entries[at].icon.is_some() || entries[at].mark.is_some() || entries[at].maker_mark.is_some()
-    });
     let lead = lead + if icons { ICON + GAP } else { 0. };
     let chevron = if submenus { GAP + CHEVRON } else { 0. };
     let out = items.iter().any(|&at| entries[at].out);
     let chevron = chevron + if out { GAP + OUT_ARROW } else { 0. };
     (2. * (PADDING + ROW_X) + lead + widest + chevron).clamp(MIN_WIDTH, MAX_WIDTH)
+}
+
+fn has_icons(entries: &[MenuEntry], items: &[usize]) -> bool {
+    (items.iter()).any(|&at| {
+        entries[at].icon.is_some() || entries[at].mark.is_some() || entries[at].maker_mark.is_some()
+    })
 }
 
 fn alternate_of(entries: &[MenuEntry], item: usize) -> Option<usize> {
@@ -524,7 +529,8 @@ pub(crate) fn root_width(entries: &[MenuEntry], window: &Window) -> f32 {
         .filter(|&at| entries[at].parent.is_none() && !entries[at].alternate)
         .collect();
     let checks = items.iter().any(|&at| marked(&entries[at]));
-    panel_width(entries, &items, checks, &measure(window))
+    let icons = has_icons(entries, &items);
+    panel_width(entries, &items, checks, icons, &measure(window))
 }
 
 pub(crate) fn height(entries: &[MenuEntry]) -> f32 {
@@ -596,7 +602,8 @@ fn lay_out_wide(
                 y -= whole - shown;
             }
         }
-        let width = panel_width(entries, &items, checks, width_of);
+        let icons = has_icons(entries, &items);
+        let width = panel_width(entries, &items, checks, icons, width_of);
         let width = if parent.is_none() {
             width.max(least)
         } else {
@@ -642,6 +649,7 @@ fn lay_out_wide(
             bounds,
             tops,
             checks,
+            icons,
             scroll,
         });
     }
@@ -2421,9 +2429,16 @@ impl ContextMenu {
                 )
             })
         });
-        let swatch = entry
-            .swatch
-            .map(|swatch| swatch.dot(rgb(palette.fill >> 8)));
+        let swatch = entry.swatch.map(|swatch| {
+            let dot = (swatch.dot(rgb(palette.fill >> 8)))
+                .debug_selector(move || format!("menu-dot {item}"));
+            match lay.icons {
+                true => (div().w(px(ICON)).flex_none().flex().justify_center())
+                    .debug_selector(move || format!("menu-swatch {item}"))
+                    .child(dot),
+                false => dot,
+            }
+        });
         let favicon = entry.page.then(|| match entry.favicon.clone() {
             Some(favicon) => img(favicon)
                 .size(px(FAVICON))
@@ -2439,6 +2454,7 @@ impl ContextMenu {
         let icon = match (entry.icon, &entry.mark) {
             (Some(icon), _) => Some(
                 svg()
+                    .debug_selector(move || format!("menu-icon {item}"))
                     .path(icon)
                     .size(px(ICON))
                     .flex_none()
@@ -2542,6 +2558,7 @@ impl ContextMenu {
             .children(maker)
             .child(
                 div()
+                    .debug_selector(move || format!("menu-title {item}"))
                     .flex_1()
                     .min_w_0()
                     .truncate()

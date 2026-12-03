@@ -61,7 +61,7 @@
         </uap5:Extension>
       </Extensions>
     </Application>
-    <Application Id="IloCommand" Executable="bin\@PRODUCT@.exe" EntryPoint="Windows.FullTrustApplication"
+    <Application Id="IloCommand" Executable="bin\@COMMAND@.exe" EntryPoint="Windows.FullTrustApplication"
       desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="The @PRODUCT@ command" Description="The @PRODUCT@ command"
         BackgroundColor="transparent" AppListEntry="none"
@@ -70,7 +70,7 @@
       <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias">
           <uap5:AppExecutionAlias desktop4:Subsystem="console">
-            <uap5:ExecutionAlias Alias="@PRODUCT@.exe" />
+            <uap5:ExecutionAlias Alias="@COMMAND@.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
       </Extensions>

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The release's tag, such as v0.2.2, woven-nightly, or a try release's woven-nightly-<name>
+        description: The release's tag, such as v0.2.2, a nightly's v0.2.2-nightly.<build>, or woven-nightly or woven-nightly-<name> for its newest
         required: true
       runs:
         description: The check runs, as check.sh names them, separated by spaces
@@ -33,8 +33,8 @@ jobs:
           TAG: ${{ inputs.tag }}
           RUNS: ${{ inputs.runs }}
         run: |
-          [[ $TAG =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|woven-nightly(-[a-z0-9-]+)?)$ ]] ||
-            { echo "::error::The tag must be vX.Y.Z, woven-nightly or woven-nightly-<name>"; exit 1; }
+          [[ $TAG =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-nightly(-[a-z0-9][a-z0-9.-]*)?\.[0-9]+)?|woven-nightly(-[a-z0-9][a-z0-9.-]*)?)$ ]] ||
+            { echo "::error::The tag must be vX.Y.Z, vX.Y.Z-nightly.<build>, woven-nightly or woven-nightly-<name>"; exit 1; }
           [[ $RUNS =~ ^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$ ]] ||
             { echo "::error::The runs must be check.sh's run names, separated by spaces"; exit 1; }
           known=" $(sh check.sh --runs) "
@@ -50,25 +50,38 @@ jobs:
         run: |
           dir=$RUNNER_TEMP/release
           mkdir -p "$dir"
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets > "$dir/assets.json"
-          name=$(jq -r '[.assets[] | select(.name | test("^woven-mac-arm64(-[0-9]+)?\\.dmg$"))]
+          release=$TAG
+          name=
+          case $TAG in woven-nightly*)
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p appcast.xml
+            newest=$(python3 -I ../tools/appcast.py bases "$dir/appcast.xml" 999999999 1)
+            url=${newest#* }
+            path=${url#"https://github.com/$GITHUB_REPOSITORY/releases/download/"}
+            [ -n "$url" ] && [ "$path" != "$url" ] ||
+              { echo "::error::$TAG's appcast lists no Mac build in this repository's releases"; exit 1; }
+            release=${path%%/*}
+            name=${path#*/}
+            ;;
+          esac
+          gh release view "$release" -R "$GITHUB_REPOSITORY" --json assets > "$dir/assets.json"
+          [ -n "$name" ] || name=$(jq -r '[.assets[] | select(.name | test("^woven-mac-arm64(-[0-9]+)?\\.dmg$"))]
             | sort_by(.createdAt) | last | .name // ""' "$dir/assets.json")
-          [[ $name =~ ^woven-mac-arm64(-[0-9]+)?\.dmg$ ]] || { echo "::error::$TAG has no Mac DMG"; exit 1; }
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name"
+          [[ $name =~ ^woven-mac-arm64(-[0-9]+)?\.dmg$ ]] || { echo "::error::$release has no Mac DMG"; exit 1; }
+          gh release download "$release" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name"
           sum=$(shasum -a 256 "$dir/$name" | cut -d' ' -f1)
           checked=
           digest=$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest // ""' "$dir/assets.json")
           if [ -n "$digest" ]; then
-            [ "$digest" = "sha256:$sum" ] || { echo "::error::$name is $sum, but $TAG publishes $digest"; exit 1; }
+            [ "$digest" = "sha256:$sum" ] || { echo "::error::$name is $sum, but $release publishes $digest"; exit 1; }
             checked="its digest"
           fi
           if jq -e '.assets[] | select(.name == "SHA256SUMS")' "$dir/assets.json" > /dev/null; then
-            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p SHA256SUMS
+            gh release download "$release" -R "$GITHUB_REPOSITORY" -D "$dir" -p SHA256SUMS
             listed=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1 }' "$dir/SHA256SUMS")
-            [ "$listed" = "$sum" ] || { echo "::error::$name is $sum, but $TAG's SHA256SUMS lists '$listed'"; exit 1; }
+            [ "$listed" = "$sum" ] || { echo "::error::$name is $sum, but $release's SHA256SUMS lists '$listed'"; exit 1; }
             checked="${checked:+$checked and }SHA256SUMS"
           fi
-          [ -n "$checked" ] || { echo "::error::$TAG publishes no sha256 for $name"; exit 1; }
+          [ -n "$checked" ] || { echo "::error::$release publishes no sha256 for $name"; exit 1; }
           hdiutil attach -nobrowse -readonly -mountpoint "$dir/volume" "$dir/$name" > /dev/null
           apps=("$dir"/volume/*.app)
           [ "${#apps[@]}" = 1 ] && [ -d "${apps[0]}" ] || { echo "::error::$name holds no one app"; exit 1; }
@@ -82,7 +95,7 @@ jobs:
             plutil -extract keychain-access-groups json -o - - 2> /dev/null || echo none)
           echo "APP=$app" >> "$GITHUB_ENV"
           {
-            echo "## $TAG: $name, woven $version"
+            echo "## $release: $name, woven $version"
             echo
             echo "- sha256 $sum, matching $checked"
             echo "- keychain-access-groups: \`$groups\`"

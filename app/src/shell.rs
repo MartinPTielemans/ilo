@@ -581,6 +581,15 @@ enum Pending {
     Theme(u64),
 }
 
+struct BlankTarget {
+    id: u64,
+    name: SharedString,
+    profile: u64,
+    icon: SharedString,
+    color: Option<u32>,
+    theme: Option<Theme>,
+}
+
 #[derive(Clone)]
 struct Space {
     id: u64,
@@ -1493,7 +1502,7 @@ pub struct Shell {
     card_move: Option<Subscription>,
     private: bool,
     blank: bool,
-    blank_targets: Vec<(u64, SharedString, u64)>,
+    blank_targets: Vec<BlankTarget>,
     little: Option<little::Little>,
 }
 
@@ -1937,7 +1946,14 @@ impl Shell {
         if let Some(from) = from {
             shell.blank_targets = (from.read(cx).spaces.iter())
                 .filter(|each| each.agent.is_empty())
-                .map(|each| (each.id, each.name.clone(), each.profile))
+                .map(|each| BlankTarget {
+                    id: each.id,
+                    name: each.name.clone(),
+                    profile: each.profile,
+                    icon: each.icon.clone(),
+                    color: each.color,
+                    theme: each.theme,
+                })
                 .collect();
         }
         shell.space = space;
@@ -2350,7 +2366,14 @@ impl Shell {
         if self.blank {
             self.blank_targets = (spaces.into_iter())
                 .filter(|(.., agent, _theme)| agent.is_empty())
-                .map(|(id, name, _, profile, ..)| (id, name, profile))
+                .map(|(id, name, color, profile, icon, _, theme)| BlankTarget {
+                    id,
+                    name,
+                    profile,
+                    icon,
+                    color,
+                    theme: Theme::parse(&theme),
+                })
                 .collect();
             return;
         }

@@ -5,8 +5,11 @@ its history (#4441). They never take the keyboard, and don't tell the page the f
 them to, so the page keeps its size and the core scales its layer into the tile. It takes the screen
 of the tile's window, as any page does of its window's, so a 2x window has a 2x page. Its select
 opens no menu, which would open over the user's window at the tile and take the pointer and keys.
-Visibility is untouched: the page draws while the tile is on screen, as one its window shows does. A
-hook only: the core decides which pages are tiles.
+Its window doesn't change its visibility, so the page can't tell when its tile is on screen (#4206):
+the core keeps it drawing while hidden, and gives it its window's visibility once it has placed the
+page out of the tile (content::UpdatePageVisibility). A document a navigation or crash reload makes
+while the page is hidden but painting starts that way, as Chrome's initially hidden but painting
+pages do, not visible. A hook only: the core decides which pages are tiles.
 
 --- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
 +++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
@@ -127,20 +130,24 @@ hook only: the core decides which pages are tiles.
    // NSWindow's invalidateCursorRectsForView: resets cursor rects but does not
 --- a/content/app_shim_remote_cocoa/web_contents_view_cocoa.h
 +++ b/content/app_shim_remote_cocoa/web_contents_view_cocoa.h
-@@ -36,6 +36,10 @@ CONTENT_EXPORT
+@@ -36,6 +36,14 @@ CONTENT_EXPORT
  
  - (void)setMouseDownCanMoveWindow:(BOOL)canMove;
  
 +// browser_core: the page is a tile in a view of the app's (content::SetPageTile). It takes no
-+// drops, and its RenderWidgetHostViewCocoa no input or focus.
++// drops, its RenderWidgetHostViewCocoa no input or focus, and its window doesn't change its
++// visibility.
 +@property(nonatomic, assign) BOOL browserCoreTile;
++
++// browser_core: sets the page's visibility from the view's window, as a view that joins one does.
++- (void)updateWebContentsVisibility;
 +
  // Enable the workaround for https://crbug.com/1148078. This is called by
  // in-PWA-process instances, to limit the workaround's effect to just PWAs.
  - (void)enableDroppedScreenShotCopier;
 --- a/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
 +++ b/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
-@@ -204,6 +204,20 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+@@ -204,6 +204,21 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
    return YES;
  }
  
@@ -153,6 +160,7 @@ hook only: the core decides which pages are tiles.
 +  _browserCoreTile = tile;
 +  if (tile) {
 +    [self unregisterDraggedTypes];
++    [self cancelDelayedSetWebContentsOccluded];
 +  } else {
 +    [self registerDragTypes];
 +  }
@@ -161,7 +169,7 @@ hook only: the core decides which pages are tiles.
  // Registers for the view for the appropriate drag types.
  - (void)registerDragTypes {
    [self registerForDraggedTypes:@[
-@@ -215,7 +229,7 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+@@ -215,7 +230,7 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
  }
  
  - (void)mouseEvent:(NSEvent*)theEvent {
@@ -170,6 +178,31 @@ hook only: the core decides which pages are tiles.
      return;
    _host->OnMouseEvent(ui::EventFromNative(base::apple::OwnedNSEvent(theEvent)));
  }
+@@ -496,6 +511,11 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+   if (!_host)
+     return;
+ 
++  // browser_core: a tile's page keeps the visibility it had, though its view is in a window the
++  // user sees, so that it can't tell when it's watched. Ending the tile sets it again.
++  if (_browserCoreTile)
++    return;
++
+   // When a web contents is marked something other than occluded, we want
+   // to act on that right away. For the occluded state, the urgency is
+   // lower and the cost of prematurely switching to the occluded state is
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -11734,7 +11734,9 @@ bool WebContentsImpl::CreateRenderViewForRenderManager(
+   }
+   // `CreateRenderView` initializes visibility from `IsHidden`, which cannot
+   // represent `kHiddenButPainting`. Set the full visibility state explicitly.
+-  if (!did_first_set_visible_ && initially_hidden_but_painting_) {
++  // browser_core: and whenever the page is hidden but painting, as an agent's page in a tile is,
++  // so a document a navigation or reload makes there starts hidden too (#4206).
++  if (GetPageVisibilityState() == PageVisibilityState::kHiddenButPainting) {
+     rvh_impl->SetFrameTreeVisibility(PageVisibilityState::kHiddenButPainting);
+   }
+ 
 --- a/content/browser/web_contents/web_contents_view_mac.mm
 +++ b/content/browser/web_contents/web_contents_view_mac.mm
 @@ -12,6 +12,7 @@
@@ -206,7 +239,7 @@ hook only: the core decides which pages are tiles.
    popup_menu_helper_ = std::make_unique<PopupMenuHelper>(
        this, render_frame_host, std::move(popup_client));
    popup_menu_helper_->ShowPopupMenu(bounds, item_font_size, selected_item,
-@@ -896,4 +905,12 @@ WebContentsViewMac::ViewsHostableGetAccessibilityElement() {
+@@ -896,4 +905,20 @@ WebContentsViewMac::ViewsHostableGetAccessibilityElement() {
    return rwhv->GetNativeViewAccessible();
  }
  
@@ -216,6 +249,14 @@ hook only: the core decides which pages are tiles.
 +                     contents->GetNativeView().GetNativeNSView())
 +               : nil;
 +  view.browserCoreTile = tile;
++}
++
++void UpdatePageVisibility(WebContents* contents) {
++  WebContentsViewCocoa* view =
++      contents ? base::apple::ObjCCast<WebContentsViewCocoa>(
++                     contents->GetNativeView().GetNativeNSView())
++               : nil;
++  [view updateWebContentsVisibility];
 +}
 +
  }  // namespace content
@@ -231,7 +272,7 @@ hook only: the core decides which pages are tiles.
      ]
 --- /dev/null
 +++ b/content/public/browser/page_tile_mac.h
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,24 @@
 +// browser_core: lets the core show an agent's page live in a view of the app's, as a tile (#4115).
 +
 +#ifndef CONTENT_PUBLIC_BROWSER_PAGE_TILE_MAC_H_
@@ -245,9 +286,13 @@ hook only: the core decides which pages are tiles.
 +
 +// Whether |contents|' page is a tile: its views take no pointer, cursor, tooltip or drop, never
 +// take the keyboard, and don't tell the page the frame the tile moves them to, so it keeps its
-+// size, though it takes its window's screen. Set before the core moves the view into the tile, and
-+// cleared after it moves it out.
++// size, though it takes its window's screen. Its window doesn't change its visibility, so the page
++// can't tell when the tile is on screen. Set before the core moves the view into the tile.
 +CONTENT_EXPORT void SetPageTile(WebContents* contents, bool tile);
++
++// Gives |contents|' page the visibility of the window its view is in, if any, unless it's a tile:
++// for the core once it has placed a page that was one, which a move within a window doesn't tell.
++CONTENT_EXPORT void UpdatePageVisibility(WebContents* contents);
 +
 +}  // namespace content
 +

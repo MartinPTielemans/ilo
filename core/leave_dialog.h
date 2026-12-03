@@ -8,6 +8,10 @@
 #include "browser_core/page_dialog.h"
 #include "components/javascript_dialogs/app_modal_dialog_view.h"
 
+namespace content {
+class WebContents;
+}
+
 namespace javascript_dialogs {
 class AppModalDialogController;
 }
@@ -17,6 +21,7 @@ namespace browser_core {
 class LeaveDialog : public javascript_dialogs::AppModalDialogView {
  public:
   static void Install();
+  static void Withdraw(content::WebContents* contents);
 
   explicit LeaveDialog(std::unique_ptr<javascript_dialogs::AppModalDialogController> controller);
   LeaveDialog(const LeaveDialog&) = delete;
@@ -33,6 +38,8 @@ class LeaveDialog : public javascript_dialogs::AppModalDialogView {
  private:
   enum class Answer { kAccept, kCancel, kClose };
 
+  static void AskedLate(content::WebContents* contents);
+  bool AnswerPosted() const;
   void Answered(const PageDialog::Reply& reply);
   void Finish(Answer answer, const std::u16string& text, bool suppress);
 

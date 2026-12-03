@@ -254,6 +254,11 @@ std::set<bc_id>& TimerClosing() {
   return *closing;
 }
 
+FollowedScreens& Followed() {
+  static base::NoDestructor<FollowedScreens> followed;
+  return *followed;
+}
+
 struct DeletedSpace {
   bc_id id = 0;
   SavedSpace saved;
@@ -636,20 +641,37 @@ void Window::GiveAgentPageItsSize(content::WebContents* contents) {
   if (!contents || (view && view->IsShowing() && Showing(Tab::IdOf(contents)))) {
     return;
   }
+  std::vector<Window*> windows;
   std::vector<gfx::Size> front_to_back;
   for (bc_id id : Order()) {
     if (Window* window = FromId(id); window && !window->own_space_) {
+      windows.push_back(window);
       front_to_back.push_back(window->AgentPageSize());
     }
   }
-  const gfx::Size area = AgentPageArea(front_to_back, g_last_agent_page_size);
-  if (area.IsEmpty()) {
+  const AgentPagePlace place = PlaceAgentPage(front_to_back, g_last_agent_page_size);
+  if (place.window) {
+    platform::GiveAgentPageScreenOf(contents, windows[*place.window]->widget_.get());
+    Followed().Follow(Tab::IdOf(contents));
+  } else if (Followed().Unfollow(Tab::IdOf(contents))) {
+    platform::GiveAgentPageScreenOf(contents, nullptr);
+  }
+  if (place.area.IsEmpty()) {
     return;
   }
   if (tiles::Holds(Tab::IdOf(contents))) {
-    platform::ResizeTilePage(contents, area);
+    platform::ResizeTilePage(contents, place.area);
   } else {
-    contents->Resize(gfx::Rect(area));
+    contents->Resize(gfx::Rect(place.area));
+  }
+}
+
+void Window::GiveAgentPagesTheirSize() {
+  for (Tab* tab : Tab::All()) {
+    content::WebContents* contents = tab->web_contents();
+    if (contents && IsAgentTab(contents)) {
+      GiveAgentPageItsSize(contents);
+    }
   }
 }
 
@@ -658,11 +680,12 @@ void Window::SetAgentPageSize(const gfx::Size& size) {
     return;
   }
   agent_page_size_ = size;
-  for (Tab* tab : Tab::All()) {
-    content::WebContents* contents = tab->web_contents();
-    if (contents && IsAgentTab(contents)) {
-      GiveAgentPageItsSize(contents);
-    }
+  GiveAgentPagesTheirSize();
+}
+
+void AgentPagesSpacesChanged() {
+  for (bc_id tab : Followed().Left([](bc_id tab) { return AgentSpaceOf(tab) != nullptr; })) {
+    platform::GiveAgentPageScreenOf(Tab::FromId(tab), nullptr);
   }
 }
 
@@ -2033,8 +2056,11 @@ void Window::Show(content::WebContents* contents, const gfx::Rect& frame) {
       Seen(pane);
     }
   }
+  std::vector<bc_id> taken;
   for (bc_id pane : panes) {
-    tiles::TakenByWindow(pane);
+    if (tiles::TakenByWindow(pane)) {
+      taken.push_back(pane);
+    }
   }
   panes_ = std::move(panes);
   const bool newly_shown = shown_.get() != contents;
@@ -2046,6 +2072,9 @@ void Window::Show(content::WebContents* contents, const gfx::Rect& frame) {
   }
   if (!platform::PagesHeldForResize(widget_.get())) {
     LayOutPage();
+  }
+  for (bc_id pane : taken) {
+    tiles::PlacedByWindow(pane);
   }
   if (newly_shown && !IsAgentTab(contents)) {
     tabs::TabFeatures* features = tabs::TabInterface::GetFromContents(contents)->GetTabFeatures();
@@ -3234,6 +3263,9 @@ void Window::Destroy() {
   if (!browser_shutdown::IsTryingToQuit()) {
     sync_spaces::ShownChanged();
   }
+  if (!own_space_ && !browser_shutdown::IsTryingToQuit()) {
+    GiveAgentPagesTheirSize();
+  }
   InstallQuestion::WindowClosing(id_);
   if (Host().window_closed) {
     Host().window_closed(Host().context, id_);
@@ -3279,6 +3311,12 @@ void Window::OnTabStripModelChanged(TabStripModel* tab_strip_model,
                                     const TabStripModelChange& change,
                                     const TabStripSelectionChange& selection) {
   if (change.type() == TabStripModelChange::kRemoved) {
+    for (const TabStripModelChange::RemovedTab& removed : change.GetRemove()->contents) {
+      Tab* tab = Tab::FromWebContents(removed.contents);
+      if (tab && removed.remove_reason == TabRemovedReason::kInsertedIntoOtherTabStrip) {
+        tab->CloseEnded();
+      }
+    }
     const Space* own = own_space_ ? Space::FromId(space_) : nullptr;
     if ((closing_ && !(own && (own->little() || own->blank()))) ||
         browser_shutdown::IsTryingToQuit()) {

@@ -81,6 +81,7 @@ class AgentPage : public content::WebContentsObserver,
     int action;
     int64_t element;
     std::string text;
+    int64_t named = 0;
     base::TimeTicks deadline;
     bool busy = false;
     bool requests = false;
@@ -115,6 +116,15 @@ class AgentPage : public content::WebContentsObserver,
     Hatched hatched = Hatched::kWithheld;
     Boxes boxes;
     base::OnceCallback<void(std::optional<Boxes>)> then;
+  };
+  struct Segments {
+    Segments();
+    ~Segments();
+    int64_t field = 0;
+    std::vector<int64_t> ids;
+    std::vector<std::vector<base::DictValue>> keys;
+    size_t next = 0;
+    bool submit = false;
   };
 
   explicit AgentPage(content::WebContents* contents);
@@ -151,15 +161,22 @@ class AgentPage : public content::WebContentsObserver,
   bool Shows(const base::ListValue& nodes);
   void EndChoosing();
   void Type(bool submit);
+  void TypeInCombobox(bool password, bool submit);
+  void TryField(std::vector<std::pair<int64_t, bool>> fields, size_t next, bool submit);
+  void TypeField(int64_t field, bool password, bool submit);
+  void FailPassword();
   void Focus(int64_t element, bool submit);
-  void TypeInto(int64_t element, bool submit);
-  void TypeKeys(std::u16string text, bool submit);
+  void FieldFocused(int64_t element, bool submit, const base::DictValue& field);
+  void CheckField(int64_t element, base::OnceCallback<void(const base::DictValue&)> then);
+  void HasKeyboard(int64_t focused, base::OnceClosure then);
+  void TypeText(std::vector<base::DictValue> keys, bool submit);
+  void SelectAll();
+  void SendKeys(std::vector<base::DictValue> keys, base::OnceClosure then);
+  void Typed(bool submit);
   void TypeDate(int64_t element, bool submit);
-  void TypeSegments(int slot,
-                    std::vector<int> segments,
-                    std::vector<std::vector<base::DictValue>> keys,
-                    size_t next,
-                    bool submit);
+  void TypeSegments(std::unique_ptr<Segments> segments);
+  void SegmentFocused(std::unique_ptr<Segments> segments, const base::DictValue& field);
+  void TypeSegment(std::unique_ptr<Segments> segments);
   void PressKey(const std::string& key, base::OnceClosure then);
   void Scroll(bool down);
   void TurnWheel(bool down);

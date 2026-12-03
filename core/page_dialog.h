@@ -35,6 +35,7 @@ class PageDialog {
   static void Withdraw(bc_id dialog);
   static void Answer(bc_id tab, bc_id dialog, Reply reply);
   static bool Up(bc_id tab);
+  static bool Unanswered(bc_id dialog);
 
  private:
   static void Changed(bc_id tab);

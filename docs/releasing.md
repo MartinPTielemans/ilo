@@ -47,9 +47,10 @@ A release's core batch lands first as one signed squash PR from `batch/<version>
 `release.yml` runs every 6 hours (or on demand via `gh workflow run release.yml --ref main -f tag=woven-nightly`, e.g., after a Chromium security point release).
 
 - **Commit selection** (`tools/nightly-commit.sh`): newest commit on `main` matching the Mac engine `engine/fetch.sh` fetches. Windows joins if its engine matches, otherwise keeps its previous build. Commits touching only `mobile/` or already on the feed build nothing. Because the appcast is signed beside the Mac build, a stale Mac engine skips the night.
-- **Outputs:** signed/notarized Mac DMG + deltas from the previous three nightlies, Windows `-setup.exe` (no MSIX/winget), and a check-only Flatpak bundle. Marked `APP_TRACK=nightly`. Published to prerelease `woven-nightly` (`--latest=false`), keeping the newest three builds per OS.
+- **Outputs:** signed/notarized Mac DMG + deltas from the previous three nightlies, Windows `-setup.exe` (no MSIX/winget), and a check-only Flatpak bundle. Marked `APP_TRACK=nightly`.
+- **Layout** (`tools/nightly-release.sh`): each build is its own prerelease (`--latest=false`), tagged `v<version>-nightly.<build>` on the commit it was built from and titled `woven <version> nightly <build> (<commit>)`, holding that build's DMG, deltas and installer. Release `woven-nightly` is the feed's fixed home and holds only `appcast.xml`, whose entries point into the builds' releases and keep each OS's newest three builds. The appcast goes up only once every file it names is published; after it, the builds and `woven-nightly` files it no longer names are deleted, tags included, so an updater is never pointed at a removed file. Builds from before this layout stay in `woven-nightly` until they age out the same way. The tag pattern stays clear of `v<version>` (`release.yml` ignores `v*-nightly*` tags and releases) and of branch trials.
 - **Turning off / on:** remove `app/branding/update-feed-nightly` from `main` to disable nightlies; restore it pointing at the repository's `woven-nightly/appcast.xml` release URL to re-enable.
-- **Testing from a branch:** `gh workflow run release.yml --ref <branch> -f tag=woven-nightly-<name>` publishes to `woven-nightly-<name>` (no feed file needed; delete release and tag when done). `-f tag=woven-nightly` runs on `main` only.
+- **Testing from a branch:** `gh workflow run release.yml --ref <branch> -f tag=woven-nightly-<name>` publishes the feed `woven-nightly-<name>` and builds `v<version>-nightly-<name>.<build>`, and prunes only those (no feed file needed; delete the releases and tags when done). `-f tag=woven-nightly` runs on `main` only.
 - **Failure tracking:** opens or comments on the single issue "Release fails on main", closed by the next passing night (`.github/scripts/main-check.sh`).
 
 ## Release outputs and post-publish jobs
@@ -67,7 +68,7 @@ Publishing the draft triggers:
 - `site`: deploys [wovenbrowser.com](https://wovenbrowser.com) using `site.yml` as it stood at the tag on `main`'s `site/` (trap: `main`'s `site/` must stay compatible with the latest tag's `site.yml` until the next tag). Prereleases don't deploy.
 - `announce`: notifies the announcement bot via webhook (or it picks up the release at 10:00, 16:00, 21:00 Copenhagen time). Releases never wait on it.
 
-Every non-release GitHub release (`woven-updates`, `woven-nightly`, and `engine-*` in [ilo-engine](https://github.com/MartinPTielemans/ilo-engine)) must use `--latest=false` so download links never point at them.
+Every non-release GitHub release (`woven-updates`, `woven-nightly`, each nightly's `v<version>-nightly.<build>`, and `engine-*` in [ilo-engine](https://github.com/MartinPTielemans/ilo-engine)) must use `--latest=false` so download links never point at them.
 
 ## Secrets and variables
 

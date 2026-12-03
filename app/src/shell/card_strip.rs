@@ -120,7 +120,7 @@ impl Shell {
         if !self.over_cards(x) {
             return false;
         }
-        let now = Instant::now();
+        let now = self.clock.now();
         let (room, at) = (self.cards_room(), self.cards_at());
         let to = (at - lines * WHEEL_LINE).clamp(0., room);
         let rested = self
@@ -160,7 +160,7 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use std::rc::Rc;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use gpui::{
         Entity, Modifiers, MouseButton, Point, ScrollDelta, ScrollEvent, TestAppContext,
@@ -386,9 +386,7 @@ mod tests {
             read(&shell, cx, |shell| shell.library_open),
             "ticks going on at the end left"
         );
-        shell.update(cx, |shell, _| {
-            shell.card_strip.wheeled = Some(Instant::now() - Duration::from_secs(1));
-        });
+        cx.executor().advance_clock(super::WHEEL_REST);
         wheel(cx, 600., -1.);
         assert!(
             !read(&shell, cx, |shell| shell.library_open),

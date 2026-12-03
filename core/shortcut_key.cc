@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <utility>
+#include <vector>
+
+#include "base/strings/string_util.h"
 
 namespace browser_core {
 
@@ -13,6 +16,17 @@ constexpr std::array<std::pair<char, const char*>, 3> kSplitKeys = {{
     {']', "BracketRight"},
     {'-', "Minus"},
 }};
+
+constexpr std::array<std::pair<char, char>, 2> kTabKeys = {{{'[', '{'}, {']', '}'}}};
+
+const char* PlaceOf(char split) {
+  for (const auto& [key, place] : kSplitKeys) {
+    if (key == split) {
+      return place;
+    }
+  }
+  return "";
+}
 
 bool IsSplitKey(const std::string& key) {
   return key.size() == 1 && std::ranges::any_of(kSplitKeys, [&](const auto& split) {
@@ -32,6 +46,10 @@ bool SplitKeysHeld(const HeldKeys& held, KeysPlatform platform) {
       return held.shift && (held.control || held.alt);
   }
   return false;
+}
+
+bool TabKeysHeld(const HeldKeys& held, KeysPlatform platform) {
+  return platform == KeysPlatform::kMac && held.meta && held.shift && !held.control;
 }
 
 SplitLayout::SplitLayout(LayoutKeys layout_keys) : keys(std::move(layout_keys)) {
@@ -72,6 +90,51 @@ std::string SplitKeyName(const std::string& code, const SplitLayout& layout) {
     }
   }
   return std::string();
+}
+
+TabKeys TabKeysOn(const LayoutKeys& shifted,
+                  const LayoutKeys& with_command,
+                  const LayoutKeys& with_command_shift) {
+  auto typed = [](const LayoutKeys& keys, const std::string& code) {
+    auto key = keys.find(code);
+    return key == keys.end() ? std::string() : key->second;
+  };
+  auto named = [&](const std::string& code) {
+    const std::string command = typed(with_command, code);
+    if (std::ranges::all_of(command, [](char c) { return base::IsAsciiLower(c); })) {
+      return std::string();
+    }
+    const std::string both = typed(with_command_shift, code);
+    if (both != command) {
+      return both;
+    }
+    const std::string upper = base::ToUpperASCII(command);
+    return upper != command ? upper : typed(shifted, code);
+  };
+  std::vector<std::pair<std::string, std::string>> tabs;
+  for (const auto& [key, shifted_key] : kTabKeys) {
+    const std::string name(1, shifted_key);
+    const std::string other(1, shifted_key == '{' ? '}' : '{');
+    bool named_so = false;
+    for (const auto& each : with_command) {
+      if (named(each.first) == name) {
+        tabs.emplace_back(each.first, name);
+        named_so = true;
+      }
+    }
+    const std::string place = PlaceOf(key);
+    const std::string at = typed(with_command, place);
+    const bool keeps = at.empty() || base::IsAsciiAlphaNumeric(at[0]);
+    if (!named_so && !keeps && named(place) != other) {
+      tabs.emplace_back(place, std::string(1, key));
+    }
+  }
+  return TabKeys(std::move(tabs));
+}
+
+std::string TabKeyName(const std::string& code, const TabKeys& tabs) {
+  auto tab = tabs.find(code);
+  return tab == tabs.end() ? std::string() : tab->second;
 }
 
 std::string ShortcutKeyName(const std::string& typed,

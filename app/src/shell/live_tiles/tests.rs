@@ -238,3 +238,26 @@ fn the_picture_an_end_asked_for_is_known_by_its_answer(cx: &mut TestAppContext) 
     assert_eq!(tiles.asked_at_end(request), Some(30));
     assert_eq!(tiles.asked_at_end(request), None, "answered once");
 }
+
+#[gpui::test]
+fn a_tile_the_watch_gives_back_is_live_in_the_rail_again(cx: &mut TestAppContext) {
+    let (host, tiles) = tiles(true);
+    let picture = bounds(120., 120., 200., 150.);
+    cx.update(|cx| tiles.place(&[(30, picture)], area(), false, cx));
+    host.take();
+    crate::heard::listen();
+    tiles.lend(30);
+    tiles.take_back(30, Some(page_in(picture)));
+    cx.update(|cx| tiles.place(&[(30, picture)], area(), false, cx));
+    assert_eq!(crate::heard::take(), ["browser: task tile 30 live"]);
+    assert_eq!(
+        host.take(),
+        Vec::<String>::new(),
+        "it's where the watch left it"
+    );
+
+    crate::heard::listen();
+    tiles.lend(30);
+    tiles.take_back(30, None);
+    assert_eq!(crate::heard::take(), Vec::<String>::new());
+}

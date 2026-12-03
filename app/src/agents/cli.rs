@@ -826,6 +826,40 @@ mod windows_tests {
     }
 
     #[test]
+    fn a_store_copy_declares_the_command_its_build_put_in_bin() {
+        let temp = Temp::new("manifest");
+        let bin = std::fs::read_dir(temp.0.join("app/bin"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect::<Vec<_>>();
+        let [command] = bin.as_slice() else {
+            panic!("bin holds one command: {bin:?}")
+        };
+        let manifest = include_str!("../../platform/windows/package/AppxManifest.xml")
+            .replace("@PRODUCT@", env!("PRODUCT_NAME"))
+            .replace("@COMMAND@", command.trim_end_matches(".exe"));
+        let application = manifest
+            .split("<Application ")
+            .find(|application| application.contains("Id=\"IloCommand\""))
+            .expect("the manifest declares the command");
+        assert!(application.contains(&format!(r#"Executable="bin\{command}""#)));
+        let local = r"C:\Users\someone\AppData\Local";
+        let install = Install::windows(
+            &super::super::bridge::store_alias(local),
+            local,
+            agent_file(&temp.0),
+        );
+        let program = install
+            .program
+            .to_str()
+            .unwrap()
+            .rsplit('\\')
+            .next()
+            .unwrap();
+        assert!(application.contains(&format!(r#"<uap5:ExecutionAlias Alias="{program}" />"#)));
+    }
+
+    #[test]
     fn an_entry_taken_off_the_path_is_added_again() {
         let temp = Temp::new("taken-off");
         let install = temp.install();

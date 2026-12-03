@@ -11,6 +11,11 @@ const SplitLayout& SplitLayoutOf(const input::NativeWebKeyboardEvent&) {
   return kNone;
 }
 
+const TabKeys& TabKeysOf(const input::NativeWebKeyboardEvent&) {
+  static const TabKeys kNone;
+  return kNone;
+}
+
 void StopHearingLayouts() {}
 
 }

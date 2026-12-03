@@ -54,6 +54,9 @@ jobs:
             tools/core-same-test.sh
             tools/nightly-commit.sh
             tools/nightly-commit-test.sh
+            tools/nightly-release.sh
+            tools/nightly-release.py
+            tools/nightly-release-test.sh
             tools/engine-fetch-test.sh
             tools/update-order.py
             tools/update-order-test.sh
@@ -66,6 +69,7 @@ jobs:
 
       - run: tools/core-same-test.sh
       - run: tools/nightly-commit-test.sh
+      - run: tools/nightly-release-test.sh
       - run: tools/engine-fetch-test.sh
       - run: python3 engine/core_syntax_test.py
       - run: tools/update-order-test.sh
