@@ -398,6 +398,7 @@ impl Shell {
 
     pub(super) fn hid_for_cards(&mut self, before: PaneList<u64>, cx: &mut Context<Self>) {
         let shown = self.panes(self.selected);
+        self.card_hidden.retain(|tab| !shown.contains(tab));
         self.card_hidden.extend(
             before
                 .into_iter()

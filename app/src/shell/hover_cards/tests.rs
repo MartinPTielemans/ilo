@@ -422,6 +422,26 @@ fn hidden_tabs_are_pictured_once_the_switches_are_quiet(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn a_tab_shown_again_before_the_switches_are_quiet_is_not_pictured_as_hidden(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx, host) = with_tabs(cx);
+    shell.update(cx, |shell, cx| {
+        shell.set_selected(3, cx);
+        shell.set_selected(2, cx);
+        shell.set_new_tab(true, cx);
+    });
+    cx.run_until_parked();
+    host.take();
+    cx.executor().advance_clock(PICTURE_HIDDEN);
+    cx.run_until_parked();
+    let pictured: Vec<String> = (host.take().into_iter())
+        .filter(|call| call.starts_with("card picture"))
+        .collect();
+    assert_eq!(pictured, ["card picture 3"]);
+}
+
+#[gpui::test]
 fn a_card_showing_pictures_its_tab_again(cx: &mut TestAppContext) {
     let (shell, cx, host) = with_tabs(cx);
     let mut asked = Vec::new();
