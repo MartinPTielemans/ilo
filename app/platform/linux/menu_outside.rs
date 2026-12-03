@@ -3,11 +3,12 @@ use std::{
     ffi::c_void,
     os::fd::AsRawFd as _,
     rc::Rc,
+    time::Duration,
 };
 
 use gpui::{
     App, AppContext as _, Bounds, Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, PlatformInput, Point, Render, ScrollEvent, Styled as _, Window,
+    Pixels, PlatformInput, Point, Render, ScrollEvent, Styled as _, Window,
     WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, canvas,
     point, px, size,
 };
@@ -20,6 +21,8 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
+use browser::menu::{self, Pointer};
+
 use crate::{bc, platform};
 
 const PRESSED: i32 = 1;
@@ -27,7 +30,7 @@ const RIGHT_PRESSED: i32 = 2;
 const RELEASED: i32 = 3;
 const SCROLLED: i32 = 4;
 
-type Pointer = extern "C" fn(i32, f64, f64) -> bool;
+type PointerFn = extern "C" fn(i32, f64, f64) -> bool;
 
 #[derive(Clone, Copy)]
 struct Shown {
@@ -39,17 +42,15 @@ struct Shown {
 struct Catcher;
 
 thread_local! {
-    static POINTER: Cell<Option<Pointer>> = const { Cell::new(None) };
+    static POINTER: Cell<Option<PointerFn>> = const { Cell::new(None) };
     static SHOWN: Cell<Option<Shown>> = const { Cell::new(None) };
     static X: RefCell<Option<Rc<RustConnection>>> = const { RefCell::new(None) };
     static GRABBED: RefCell<Vec<xproto::Window>> = const { RefCell::new(Vec::new()) };
     static CATCHER: Cell<Option<(WindowHandle<Catcher>, *mut c_void)>> = const { Cell::new(None) };
     static HELD: Cell<Option<*mut c_void>> = const { Cell::new(None) };
-    static CAUGHT: Cell<Option<(i32, Point<Pixels>)>> = const { Cell::new(None) };
-    static HIDE_ON_RELEASE: Cell<bool> = const { Cell::new(false) };
 }
 
-pub(crate) fn added(menu_view: *mut c_void, pointer: Pointer) {
+pub(crate) fn added(menu_view: *mut c_void, pointer: PointerFn) {
     POINTER.set(Some(pointer));
     if crate::WAYLAND.get() {
         crate::update_app_later(move |cx| open_catcher(menu_view, cx));
@@ -87,31 +88,11 @@ pub(crate) fn holds_over(view: *mut c_void) -> bool {
     HELD.get().is_some_and(|over| over == view)
 }
 
-pub(crate) fn forward_caught() -> bool {
-    let Some((kind, at)) = CAUGHT.take() else {
-        return false;
-    };
-    forward(kind, at);
-    true
-}
-
-fn forward(kind: i32, at: Point<Pixels>) {
-    let (Some(pointer), Some(shown)) = (POINTER.get(), SHOWN.get()) else {
+fn press_under(ui_view: *mut c_void, at: Point<Pixels>, cx: &mut App) {
+    let Some(handle) = crate::handle_with_view(ui_view) else {
         return;
     };
-    let in_menu = at - shown.origin;
-    let taken = pointer(kind, f64::from(in_menu.x), f64::from(in_menu.y));
-    browser::log!("browser: menu outside handed on {kind}, taken {taken}");
-    if kind == RIGHT_PRESSED && !taken && shown.over.is_none() {
-        press_under(shown.ui_view, at);
-    }
-}
-
-fn press_under(ui_view: *mut c_void, at: Point<Pixels>) {
-    crate::update_app(|cx| {
-        let Some(handle) = crate::handle_with_view(ui_view) else {
-            return;
-        };
+    cx.defer(move |cx| {
         handle
             .update(cx, |_, window, cx| {
                 let press = MouseDownEvent {
@@ -127,33 +108,21 @@ fn press_under(ui_view: *mut c_void, at: Point<Pixels>) {
     });
 }
 
-fn soon(run: impl FnOnce() + 'static) {
-    if let Some(cx) = crate::CX.with_borrow(Clone::clone) {
-        cx.foreground_executor()
-            .spawn(async move { run() })
-            .detach();
-    }
-}
-
 impl Render for Catcher {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         canvas(
             |_, _, _| {},
             |_, _, window, _| {
-                window.on_mouse_event(|event: &MouseDownEvent, phase, _, _| {
+                window.on_mouse_event(|event: &MouseDownEvent, phase, _, cx| {
                     if phase == DispatchPhase::Bubble {
-                        caught(event.button, event.position);
+                        caught(event.button, event.position, cx);
                     }
                 });
-                window.on_mouse_event(|_: &MouseUpEvent, phase, _, _| {
-                    if phase == DispatchPhase::Bubble {
-                        let_go();
-                    }
-                });
-                window.on_mouse_event(|event: &ScrollEvent, phase, _, _| {
-                    if phase == DispatchPhase::Bubble {
-                        let at = event.position;
-                        soon(move || forward(SCROLLED, at));
+                window.on_mouse_event(|event: &ScrollEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble
+                        && let Some(shown) = SHOWN.get()
+                    {
+                        menu::pointer(Pointer::Scrolled, event.position - shown.origin, cx);
                     }
                 });
             },
@@ -191,7 +160,6 @@ fn open_catcher(menu_view: *mut c_void, cx: &mut App) {
 fn ignore_left(_: *mut c_void) {}
 
 fn show_catcher(ui_view: *mut c_void) {
-    HIDE_ON_RELEASE.set(false);
     let Some((_, view)) = CATCHER.get() else {
         return;
     };
@@ -202,44 +170,47 @@ fn show_catcher(ui_view: *mut c_void) {
 
 fn hide_catcher() {
     if HELD.get().is_some() && gpui_linux::pointer_pressed() {
-        HIDE_ON_RELEASE.set(true);
+        hide_once_let_go();
         return;
     }
     HELD.set(None);
-    CAUGHT.set(None);
     if let Some((_, view)) = CATCHER.get() {
         gpui_linux::hide_overlay(view, || {});
     }
 }
 
-fn caught(button: MouseButton, at: Point<Pixels>) {
+fn hide_once_let_go() {
+    let Some(cx) = crate::CX.with_borrow(Clone::clone) else {
+        return;
+    };
+    let timers = cx.background_executor().clone();
+    cx.foreground_executor()
+        .spawn(async move {
+            while gpui_linux::pointer_pressed() {
+                timers.timer(Duration::from_millis(16)).await;
+            }
+            HELD.set(None);
+            if SHOWN.get().is_none() {
+                hide_catcher();
+            }
+        })
+        .detach();
+}
+
+fn caught(button: MouseButton, at: Point<Pixels>, cx: &mut App) {
     let Some(shown) = SHOWN.get() else {
         return;
     };
     HELD.set(Some(shown.over.unwrap_or(shown.ui_view)));
-    let kind = match button {
-        MouseButton::Right => RIGHT_PRESSED,
-        _ => PRESSED,
+    let event = match button {
+        MouseButton::Right => Pointer::RightPressed,
+        _ => Pointer::Pressed,
     };
-    CAUGHT.set(Some((kind, at)));
-    browser::log!(
-        "browser: menu outside caught a press at {:.0},{:.0}",
-        f32::from(at.x),
-        f32::from(at.y)
-    );
-}
-
-fn let_go() {
-    browser::log!("browser: menu outside let go");
-    if let Some((kind, at)) = CAUGHT.take() {
-        soon(move || forward(kind, at));
+    let taken = menu::pointer(event, at - shown.origin, cx);
+    browser::log!("browser: menu outside took a press: {taken}");
+    if event == Pointer::RightPressed && !taken && shown.over.is_none() {
+        press_under(shown.ui_view, at, cx);
     }
-    soon(|| {
-        HELD.set(None);
-        if HIDE_ON_RELEASE.take() && SHOWN.get().is_none() {
-            hide_catcher();
-        }
-    });
 }
 
 fn connection() -> Option<Rc<RustConnection>> {

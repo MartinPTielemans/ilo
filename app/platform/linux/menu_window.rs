@@ -193,7 +193,6 @@ pub(crate) fn dismiss() -> bool {
 }
 
 fn left_menu(_: *mut c_void) {
-    menu_outside::forward_caught();
     if SHOWN.get().is_some()
         && let Some(menu) = MENU.get()
     {
