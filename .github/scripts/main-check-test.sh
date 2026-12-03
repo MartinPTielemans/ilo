@@ -20,6 +20,16 @@ for ((i = 0; i < ${#args[@]}; i++)); do
 done
 case "$what $sub" in
 api*)
+  case $sub in
+  *per_page=100*)
+    if [ -f "$fx/fail-paged-jobs-call" ]; then
+      calls=$(($(cat "$fx/paged-jobs-calls" 2> /dev/null || echo 0) + 1))
+      echo "$calls" > "$fx/paged-jobs-calls"
+      [ "$calls" != "$(cat "$fx/fail-paged-jobs-call")" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+    fi
+    ;;
+  */runs/*/jobs) [ ! -e "$fx/fail-jobs-$(basename "${sub%/jobs}")" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; } ;;
+  esac
   sub=${sub%%\?*}
   case $sub in
   */actions/runs/*/jobs) id=${sub%/jobs} && file=jobs-${id##*/}.json ;;
@@ -188,6 +198,83 @@ failures spaces@xvfb > "$fx/ann-21.json"
 out=$(report failure true)
 expect "a Linux shard that didn't finish drops nothing" "$out" 'gh issue edit 9 .*`tabs@xvfb` since 2026-12-01T00:00:00Z: old links'
 
+case_dir ime "Check on Linux"
+issue 9 'These runs:
+
+- `spaces@xvfb` since 2026-12-01T00:00:00Z: old links.
+- `tabs@xvfb` since 2026-12-01T00:00:00Z: old links.
+'
+echo "{\"jobs\":[$(job 11 check failure failure)]}" > "$fx/jobs-1.json"
+failures spaces@xvfb tabs@xvfb > "$fx/ann-11.json"
+ime='{"id":24,"name":"check ime","conclusion":"success","steps":[{"name":"Runs","conclusion":"skipped"},{"name":"Run out=$RUNNER_TEMP/check","conclusion":"success"}]}'
+echo "{\"jobs\":[$(job 21 check failure failure),$(job 22 'check xvfb 1/2' success success),$(job 23 'check xvfb 2/2' success success),$ime]}" > "$fx/jobs-2.json"
+failures spaces@xvfb > "$fx/ann-21.json"
+out=$(report failure true)
+expect "a finished Linux run, with check ime, drops a run that passed" "$out" "gh issue edit 9 "
+reject "so tabs@xvfb is gone" "$out" '`tabs@xvfb`'
+
+case_dir imeunfinished "Check on Linux"
+cp "$scratch/ime/issues.json" "$scratch/ime/jobs-1.json" "$scratch/ime/ann-11.json" "$scratch/ime/ann-21.json" "$fx/"
+echo "{\"jobs\":[$(job 21 check failure failure),$(job 22 'check xvfb 1/2' success success),$(job 23 'check xvfb 2/2' success success),${ime/\"conclusion\":\"success\",\"steps/\"conclusion\":\"cancelled\",\"steps}]}" > "$fx/jobs-2.json"
+out=$(report failure true)
+expect "a check ime that didn't finish drops nothing" "$out" 'gh issue edit 9 .*`tabs@xvfb` since 2026-12-01T00:00:00Z: old links'
+
+case_dir jobsfail
+issue 9 "$listed"
+run_job 1 failure failure spaces tabs
+run_job 2 failure failure spaces
+touch "$fx/fail-jobs-2"
+out=$(report failure true)
+reject "a failed read of the run's jobs drops nothing" "$out" "gh issue (edit|close|create)"
+reject "and the report fails" "$out" '^exit=0$'
+
+case_dir finishfails
+issue 9 "$listed"
+run_job 1 failure failure spaces tabs
+run_job 2 failure failure spaces
+echo 2 > "$fx/fail-paged-jobs-call"
+out=$(report failure true)
+expect "a failed read in finished() counts the run as unfinished" "$out" 'gh issue edit 9 .*`tabs` since 2026-12-01T00:00:00Z: old links'
+
+case_dir closerace
+issue 9 "$listed"
+cp "$fx/issues.json" "$fx/issues-old.json"
+issue 9 "$listed- \`media\` since 2026-12-01T00:00:00Z: folded in meanwhile.
+"
+mv "$fx/issues.json" "$fx/issues-next.json"
+mv "$fx/issues-old.json" "$fx/issues.json"
+printf 't1\nt2 swap\nt2\nt2\n' > "$fx/updated"
+run_job 2 failure failure media
+echo '{"workflow_runs":[]}' > "$fx/runs.json"
+out=$(report failure true)
+reject "an issue a run joined meanwhile isn't closed" "$out" "gh issue close"
+expect "and the run that joined stays" "$out" 'gh issue edit 9 .*`media` since 2026-12-01T00:00:00Z: folded in meanwhile'
+
+case_dir exhausted
+issue 9 "$listed"
+printf 't1\nt2\nt3\nt4\nt5\nt6\nt7\n' > "$fx/updated"
+run_job 1 failure failure spaces tabs
+run_job 2 failure failure spaces
+out=$(report failure true)
+reject "an issue that keeps changing isn't edited" "$out" "gh issue (edit|close)"
+reject "and the report fails" "$out" '^exit=0$'
+
+case_dir noquarantine
+issue 9 "$listed"
+rm -f "$scratch/report/app/check/quarantine.mac"
+run_job 2 success success
+out=$(report success true)
+expect "a missing quarantine file reads as none" "$out" "gh issue close 9 "
+
+case_dir spaced
+issue 9 'These runs:
+
+- `spa ces` since 2026-12-01T00:00:00Z: old links.
+'
+run_job 2 success success
+out=$(report success true)
+reject "a run name with a space is a line it can't read" "$out" "gh issue (edit|close|create)"
+
 case_dir leg "Check on Linux"
 issue 9 'These runs:
 
@@ -292,7 +379,9 @@ issue 9 "$(printf 'These runs:\r\n\r\n- `spaces` since 2026-12-01T00:00:00Z: old
 jq '. + [
   {number: 8, title: "Check on macOS: the find run fails on main twice running", createdAt: "2026-12-01T00:00:00Z", body: "old"},
   {number: 7, title: "Check on Windows fails on main twice running", createdAt: "2026-12-01T00:00:00Z", body: "Fixed by hand."},
-  {number: 6, title: "Check on Linux: the media run fails on main twice running", createdAt: "2026-12-01T00:00:00Z", state: "CLOSED", body: "old"}
+  {number: 6, title: "Check on Linux: the media run fails on main twice running", createdAt: "2026-12-01T00:00:00Z", state: "CLOSED", body: "old"},
+  {number: 5, title: "Check on Linux fails on main twice running", createdAt: "2026-12-01T00:00:00Z", body: "- `pinned@xvfb` since 2026-99-99T00:00:00Z: bad day."},
+  {number: 4, title: "Check on macOS fails on main twice running", createdAt: "2026-12-01T00:00:00Z", body: "- `spa ces` since 2026-12-01T00:00:00Z: a space."}
 ]' "$fx/issues.json" > "$fx/i" && mv "$fx/i" "$fx/issues.json"
 rm -rf "$scratch/quarantine"
 mkdir -p "$scratch/quarantine"
@@ -310,6 +399,8 @@ reject "lint gives a run that just joined its hour" "$out" "lists the load run"
 expect "lint still reads a per-run issue" "$out" "#8, .* is open an hour on"
 expect "lint fails a grouped issue whose list it can't read" "$out" "#7, .*its list of runs can't be read"
 expect "lint fails a quarantine line under a closed issue" "$out" "its issue #6 isn't open"
-reject "lint reads every time it lists" "$out" "can't read the time|check.sh has no run"
+expect "lint fails a time it can't read" "$out" "#5, .*can't read the time \"2026-99-99T00:00:00Z\""
+expect "lint can't read a run name with a space" "$out" "#4, .*its list of runs can't be read"
+reject "lint reads every other time it lists" "$out" "#9, .*can't read the time|check.sh has no run"
 
 exit "$status"
